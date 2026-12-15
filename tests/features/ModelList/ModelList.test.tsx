@@ -403,8 +403,8 @@ function createModelListData() {
     setSelectedVerificationResults: vi.fn(),
     allAccountsExcludedGroupsByAccountId: {},
     setAllAccountsExcludedGroupsByAccountId: vi.fn(),
-    showRealPrice: false,
-    setShowRealPrice: vi.fn(),
+    currencyDisplay: "original",
+    setCurrencyDisplay: vi.fn(),
     showEndpointTypes: false,
     setShowEndpointTypes: vi.fn(),
     pricingData: {
@@ -920,6 +920,8 @@ describe("ModelList", () => {
     expect(getFilteredResultCount).toHaveBeenCalledWith({
       searchTerm: "target",
     })
-    expect(getFilteredModels).not.toHaveBeenCalled()
+    expect(getFilteredModels).toHaveBeenCalledWith({
+      showUnavailableModels: true,
+    })
   })
 })

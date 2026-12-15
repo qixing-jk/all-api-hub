@@ -1,4 +1,5 @@
 import {
+  excludesCacheUsage,
   getPricingMeasurementValue,
   matchesPricingCondition,
 } from "./pricingConditions"
@@ -62,7 +63,7 @@ export function getQuoteConditionDetails(
   return [...selections].flatMap(([axis, values]) => {
     const selected =
       axis === PRICING_SELECTION_AXES.SERVICE_TIER
-        ? scenario.serviceTier ?? PRICING_SERVICE_TIERS.STANDARD
+        ? (scenario.serviceTier ?? PRICING_SERVICE_TIERS.STANDARD)
         : scenario[axis]
     const normalized =
       selected && axis === PRICING_SELECTION_AXES.VIDEO_QUALITY
@@ -145,6 +146,7 @@ export function getQuoteRequirementDetails(
     )
   ) {
     const satisfied = new Set<string>()
+    const excludesCache = excludesCacheUsage(scenario, plan)
     for (const rule of plan.rules) {
       // Do not suggest conditions belonging to a different selected variant.
       if (
@@ -176,7 +178,7 @@ export function getQuoteRequirementDetails(
               : "at"
         evaluations.set(axis, [
           ...(evaluations.get(axis) ?? []),
-          matchesPricingCondition(condition, scenario) === true,
+          matchesPricingCondition(condition, scenario, excludesCache) === true,
         ])
         const value =
           axis === PRICING_RANGE_AXES.TOTAL_TOKENS

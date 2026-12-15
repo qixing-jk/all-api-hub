@@ -1,6 +1,7 @@
 import { http, HttpResponse } from "msw"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { CURRENCIES } from "~/constants/money"
 import { createAccountSource } from "~/features/ModelList/catalog/modelManagementSources"
 import { projectModelListMetadata } from "~/features/ModelList/catalog/modelMetadataProjection"
 import { prepareModelListSource } from "~/features/ModelList/catalog/sourcePreparation"
@@ -57,7 +58,7 @@ describe("Cubence catalog and announcements", () => {
         expandGroups,
         getGroupCandidates: () => ["72"],
         isPriceComparisonActive: true,
-        showRealPrice: false,
+        comparisonCurrency: CURRENCIES.USD,
         priceComparisonWeights: {
           input: 1,
           output: 0,

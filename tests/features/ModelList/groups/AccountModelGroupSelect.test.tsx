@@ -91,12 +91,12 @@ it("selects one account group and restores all groups", async () => {
   const view = render(<AccountModelGroupSelect {...props} />)
   await user.click(screen.getByRole("combobox"))
   await user.click(screen.getByRole("option", { name: "b (3x)" }))
-  expect(onChange).toHaveBeenLastCalledWith("b")
+  expect(onChange).toHaveBeenLastCalledWith({ kind: "group", group: "b" })
   view.rerender(<AccountModelGroupSelect {...props} selectedGroup="b" />)
   expect(screen.getByRole("combobox")).toHaveAttribute("title", "1/2")
   await user.click(screen.getByRole("combobox"))
   await user.click(
     screen.getByRole("option", { name: "modelList:allAccountGroups (2)" }),
   )
-  expect(onChange).toHaveBeenLastCalledWith(undefined)
+  expect(onChange).toHaveBeenLastCalledWith({ kind: "group", group: undefined })
 })

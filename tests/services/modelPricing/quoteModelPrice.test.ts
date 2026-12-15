@@ -311,26 +311,73 @@ describe("quoteModelPrice", () => {
       lines: [{ meter: "videoOutput", quantity: 1, amount: 12 }],
     })
   })
-  it("reports unresolved tier requirements independently of the provider", () => {
-    const tieredPlan: PricingPlan = {
-      ...plan,
-      rates: {},
-      requiresRuleMatch: true,
-      rules: [
+
+  const tieredPlan: PricingPlan = {
+    ...plan,
+    rates: {},
+    requiresRuleMatch: true,
+    rules: [
+      {
+        id: "input-tier",
+        conditions: [
+          {
+            kind: PRICING_CONDITION_KINDS.RANGE,
+            axis: PRICING_RANGE_AXES.INPUT_TOKENS_CACHE_BASIS_UNKNOWN,
+            min: 0,
+            maxExclusive: 32001,
+          },
+        ],
+        rates: { input: plan.rates.input },
+      },
+    ],
+  }
+
+  it("only requires 12-hour cache writes for tiers whose plan supports them", () => {
+    const quote = (pricing: PricingPlan, cacheWrite12h?: number | null) =>
+      quoteModelPrice(
+        pricing,
         {
-          id: "input-tier",
-          conditions: [
-            {
-              kind: PRICING_CONDITION_KINDS.RANGE,
-              axis: PRICING_RANGE_AXES.INPUT_TOKENS_CACHE_BASIS_UNKNOWN,
-              min: 0,
-              maxExclusive: 32001,
-            },
-          ],
-          rates: { input: plan.rates.input },
+          purpose: PRICING_PURPOSES.REQUEST,
+          inputTokens: 32000,
+          usage: {
+            input: 32000,
+            cacheRead: 0,
+            cacheWrite: 0,
+            cacheWrite1h: 0,
+            ...(cacheWrite12h === undefined ? {} : { cacheWrite12h }),
+          },
         },
-      ],
+        { groupMultiplier: 1 },
+      )
+    expect(quote(tieredPlan)).toMatchObject({
+      status: "complete",
+      amount: 0.16,
+    })
+    const writeRate = { cacheWrite12h: plan.rates.input }
+    const withWriteRate = { ...tieredPlan, rates: writeRate }
+    expect(quote(withWriteRate, 0).status).toBe("complete")
+    for (const result of [
+      quote(tieredPlan, null),
+      quote(tieredPlan, 1),
+      quote(withWriteRate),
+      quote(withWriteRate, 1),
+      quote({ ...tieredPlan, requiredUsage: [PRICING_METERS.CACHE_WRITE12H] }),
+      quote({
+        ...tieredPlan,
+        rules: tieredPlan.rules.map((rule) => ({
+          ...rule,
+          rates: { ...rule.rates, ...writeRate },
+        })),
+      }),
+    ]) {
+      expect(result.issues).toContainEqual({
+        code: "cache-basis-unknown",
+        meter: "input",
+      })
     }
+  })
+
+  it("reports unresolved tier requirements independently of the provider", () => {
     const quote = (
       purpose: "request" | "token-index",
       inputTokens?: number,

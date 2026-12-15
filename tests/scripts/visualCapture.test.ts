@@ -36,6 +36,7 @@ it("records a viewport and a focused artifact for each distinct view without col
     const page = {
       viewportSize: vi.fn().mockReturnValue({ width: 800, height: 600 }),
       setViewportSize: vi.fn(),
+      mouse: { move: vi.fn() },
       evaluate: vi.fn().mockResolvedValue({ language: "en", theme: "light" }),
       context: vi.fn().mockReturnValue({ browser: () => null }),
       screenshot: vi.fn().mockResolvedValue(Buffer.from("viewport")),

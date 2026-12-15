@@ -1,5 +1,5 @@
 import { ArrowLeftRight } from "lucide-react"
-import { useEffect, useId, useRef, useState } from "react"
+import { useContext, useEffect, useId, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import {
@@ -18,6 +18,8 @@ import {
 import type { ModelPricing } from "~/services/modelList/pricingModel"
 import { getErrorMessage } from "~/utils/core/error"
 
+import { LocalModelActions } from "../ModelCardActions"
+
 /** An explicit server write; local catalog filters never invoke this control. */
 export function ProviderGroupSelector({
   group,
@@ -27,6 +29,7 @@ export function ProviderGroupSelector({
   onSave: (group: string) => Promise<void>
 }) {
   const { t } = useTranslation("modelList")
+  const localActions = useContext(LocalModelActions)
   const descriptionId = useId()
   const [open, setOpen] = useState(false)
   const [selected, setSelected] = useState(group.selected)
@@ -67,7 +70,7 @@ export function ProviderGroupSelector({
   return (
     <div className="mt-3 space-y-2 text-sm">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-muted-foreground text-xs">
+        <span className="text-xs text-muted-foreground">
           {t("providerGroup.label")}:{" "}
           {group.selected || t("common:labels.notAvailable")}
         </span>
@@ -94,8 +97,8 @@ export function ProviderGroupSelector({
             className="w-80 max-w-[calc(100vw-1rem)] space-y-3"
           >
             <p className="text-sm font-medium">{t("providerGroup.action")}</p>
-            <p id={descriptionId} className="text-muted-foreground text-xs">
-              {t("providerGroup.description")}
+            <p id={descriptionId} className="text-xs text-muted-foreground">
+              {localActions?.saveDescription ?? t("providerGroup.description")}
             </p>
             <Select
               value={selected}
@@ -125,8 +128,10 @@ export function ProviderGroupSelector({
               </SelectContent>
             </Select>
             {error && (
-              <p role="alert" className="text-destructive text-xs">
-                {t("providerGroup.refreshRequired", { error })}
+              <p role="alert" className="text-xs text-destructive">
+                {localActions
+                  ? error
+                  : t("providerGroup.refreshRequired", { error })}
               </p>
             )}
             <div className="flex flex-wrap justify-end gap-2">
@@ -149,14 +154,15 @@ export function ProviderGroupSelector({
                 }
                 onClick={save}
               >
-                {t(pending ? "providerGroup.saving" : "providerGroup.apply")}
+                {localActions?.saveLabel ??
+                  t(pending ? "providerGroup.saving" : "providerGroup.apply")}
               </Button>
             </div>
           </PopoverContent>
         </Popover>
       </div>
       {group.locked && (
-        <p className="text-muted-foreground text-xs">
+        <p className="text-xs text-muted-foreground">
           {t("providerGroup.locked")}
         </p>
       )}

@@ -19,6 +19,7 @@ import type {
   ModelManagementSourceCapabilities,
 } from "~/features/ModelList/catalog/modelManagementSources"
 import { MODEL_MANAGEMENT_SOURCE_KINDS } from "~/features/ModelList/catalog/modelManagementSources"
+import type { ModelActionGroups } from "~/features/ModelList/groups/groupContext"
 import {
   MODEL_LIST_GROUP_SELECTION_SCOPES,
   type ModelListGroupSelectionScope,
@@ -34,10 +35,13 @@ import {
   MODEL_DISPLAY_ENTRY_KINDS,
   type ModelDisplayEntry,
 } from "~/features/ModelList/presentation/priceComparisonDisplayGroups"
+import type { PriceDisplay } from "~/features/ModelList/presentation/priceDisplay"
 import { useModelListHeight } from "~/features/ModelList/presentation/useModelListHeight"
-import { resolveAccountExchangeRate } from "~/features/ModelList/pricing/accountExchangeRate"
+import { resolveKnownAccountExchangeRate } from "~/features/ModelList/pricing/accountExchangeRate"
 import { MODEL_LIST_TEST_IDS } from "~/features/ModelList/testIds"
 import { cn } from "~/lib/utils"
+import { createDisplayAccountRequestContext } from "~/services/accounts/utils/apiServiceRequest"
+import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import type { ApiVerificationHistorySummary } from "~/services/verification/verificationResultHistory"
 import {
   createAccountModelVerificationHistoryTarget,
@@ -60,13 +64,13 @@ interface ModelDisplayProps {
   onVerifyModel?: (
     source: ModelManagementItemSource,
     modelId: string,
-    modelEnableGroups?: string[],
+    groups?: ModelActionGroups,
     supportedEndpointTypes?: string[],
   ) => void
   onVerifyCliSupport?: (
     source: ModelManagementItemSource,
     modelId: string,
-    modelEnableGroups?: string[],
+    groups?: ModelActionGroups,
   ) => void
   onOpenModelKeyDialog?: (
     account: Extract<
@@ -74,11 +78,11 @@ interface ModelDisplayProps {
       { kind: typeof MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT }
     >["account"],
     modelId: string,
-    modelEnableGroups?: string[],
+    groups?: ModelActionGroups,
   ) => void
   onModelClick?: (model: CalculatedModelItem) => void
   count?: number
-  showRealPrice: boolean
+  priceDisplay?: PriceDisplay
   showEndpointTypes: boolean
   showPriceComparisonGroups?: boolean
   handleGroupClick: (group: string) => void
@@ -86,6 +90,11 @@ interface ModelDisplayProps {
   isGroupSelectionInteractive?: boolean
   displayCapabilities?: ModelManagementSourceCapabilities
   onFilterAccount?: (accountId: string) => void
+  onResetFilters?: () => void
+  onShowUnavailableModels?: () => void
+  hasHiddenUnavailableModels?: boolean
+  isEmptyCatalog?: boolean
+  onRefreshModels?: () => void
 }
 
 const ModelRowsList = forwardRef<
@@ -153,7 +162,7 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
     onVerifyModel,
     onVerifyCliSupport,
     onOpenModelKeyDialog,
-    showRealPrice,
+    priceDisplay,
     showEndpointTypes,
     showPriceComparisonGroups = false,
     handleGroupClick,
@@ -161,6 +170,11 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
     isGroupSelectionInteractive = true,
     displayCapabilities,
     onFilterAccount,
+    onResetFilters,
+    onShowUnavailableModels,
+    hasHiddenUnavailableModels = false,
+    isEmptyCatalog = false,
+    onRefreshModels,
   } = props
   const { t } = useTranslation("modelList")
   const modelKeys = useMemo(() => models.map(getModelItemKey), [models])
@@ -242,11 +256,16 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
         sourceForModel.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT
           ? sourceForModel.account
           : undefined
-      const exchangeRate = resolveAccountExchangeRate(
+      const exchangeRate = resolveKnownAccountExchangeRate(
         accountForModel,
         item.model.price_metadata,
       )
       const modelId = item.model.model_name
+      const updateGroup =
+        accountForModel && item.model.providerGroup
+          ? getSiteTypeCapabilities(accountForModel.siteType).account
+              ?.modelPricing?.updateGroup
+          : undefined
       const historyTarget =
         sourceForModel.kind === MODEL_MANAGEMENT_SOURCE_KINDS.PROFILE
           ? createProfileModelVerificationHistoryTarget(
@@ -316,13 +335,25 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
                   }
                 : undefined
             }
-            onCatalogChanged={onCatalogChanged}
+            onSaveProviderGroup={
+              accountForModel && updateGroup
+                ? async (group) => {
+                    await updateGroup(
+                      createDisplayAccountRequestContext(accountForModel)
+                        .request,
+                      modelId,
+                      group,
+                    )
+                    await onCatalogChanged?.()
+                  }
+                : undefined
+            }
             model={item.model}
             resolvedVendor={item.resolvedVendor}
             modelMetadata={item.modelMetadata}
             calculatedPrice={item.calculatedPrice}
             exchangeRate={exchangeRate}
-            showRealPrice={showRealPrice}
+            priceDisplay={priceDisplay}
             showEndpointTypes={showEndpointTypes}
             groupRatios={item.groupRatios}
             groupContext={item.groupContext}
@@ -389,7 +420,9 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
             <div className="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-density-2 lg:w-auto lg:flex-1">
               <h2
                 id={headingId}
-                className="max-w-full min-w-0 font-mono text-sm font-semibold break-all text-foreground"
+                className={cn(
+                  "max-w-full min-w-0 font-mono text-sm font-semibold break-all text-foreground",
+                )}
               >
                 {group.modelName}
               </h2>
@@ -486,7 +519,7 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
     onVerifyModel,
     onVerifyCliSupport,
     onOpenModelKeyDialog,
-    showRealPrice,
+    priceDisplay,
     showEndpointTypes,
     handleGroupClick,
     groupSelectionScope,
@@ -500,10 +533,40 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
   ])
 
   if (models.length === 0) {
+    const hasUnavailableModels =
+      hasHiddenUnavailableModels && !!onShowUnavailableModels
+    const emptyTitle = isEmptyCatalog
+      ? t("emptyCatalogTitle")
+      : hasUnavailableModels
+        ? t("noAvailableModelsTitle")
+        : t("noMatchingModels")
+    const emptyDescription = isEmptyCatalog
+      ? t("emptyCatalogDescription")
+      : hasUnavailableModels
+        ? t("noAvailableModelsDescription")
+        : t("noMatchingModelsDescription")
     return (
       <EmptyState
         icon={<Cpu className="h-12 w-12" />}
-        title={t("noMatchingModels")}
+        title={emptyTitle}
+        description={emptyDescription}
+        actions={[
+          ...(isEmptyCatalog && onRefreshModels
+            ? [{ label: t("refreshCatalog"), onClick: onRefreshModels }]
+            : []),
+          ...(hasHiddenUnavailableModels && onShowUnavailableModels
+            ? [
+                {
+                  label: t("showUnavailableModels"),
+                  variant: "secondary" as const,
+                  onClick: onShowUnavailableModels,
+                },
+              ]
+            : []),
+          ...(!isEmptyCatalog && onResetFilters
+            ? [{ label: t("resetFilters"), onClick: onResetFilters }]
+            : []),
+        ]}
       />
     )
   }

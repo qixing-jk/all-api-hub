@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event"
 import React from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-import { CURRENCIES, DEFAULT_USD_TO_CNY_RATE } from "~/constants/money"
+import { CURRENCIES } from "~/constants/money"
 import { SITE_TYPES } from "~/constants/siteType"
 import {
   createAccountSource,
@@ -85,8 +85,27 @@ vi.mock("~/components/ui", () => ({
   Badge: ({ children }: { children: React.ReactNode }) => (
     <span>{children}</span>
   ),
-  EmptyState: ({ title }: { title: string }) => (
-    <div data-testid={TEST_IDS.emptyState}>{title}</div>
+  EmptyState: ({
+    title,
+    description,
+    action,
+    actions,
+  }: {
+    title: string
+    description?: string
+    action?: { label: string; onClick: () => void }
+    actions?: { label: string; onClick: () => void }[]
+  }) => (
+    <div data-testid={TEST_IDS.emptyState}>
+      {title}
+      {description}
+      {action && <button onClick={action.onClick}>{action.label}</button>}
+      {actions?.map((item) => (
+        <button key={item.label} onClick={item.onClick}>
+          {item.label}
+        </button>
+      ))}
+    </div>
   ),
 }))
 
@@ -405,7 +424,7 @@ describe("ModelDisplay", () => {
         <ModelDisplay
           models={[item]}
           verificationSummariesByKey={{}}
-          showRealPrice={false}
+          priceDisplay={{ target: CURRENCIES.USD }}
           showEndpointTypes={false}
           showPriceComparisonGroups
           handleGroupClick={vi.fn()}
@@ -428,7 +447,7 @@ describe("ModelDisplay", () => {
       <ModelDisplay
         models={[model]}
         verificationSummariesByKey={{}}
-        showRealPrice={false}
+        priceDisplay={{ target: CURRENCIES.USD }}
         showEndpointTypes={false}
         handleGroupClick={vi.fn()}
         selectedAccountId={ACCOUNT_FIXTURE.id}
@@ -448,7 +467,7 @@ describe("ModelDisplay", () => {
       <ModelDisplay
         models={[model]}
         verificationSummariesByKey={{}}
-        showRealPrice={false}
+        priceDisplay={{ target: CURRENCIES.USD }}
         showEndpointTypes={false}
         handleGroupClick={vi.fn()}
         selectedGroups={["vip"]}
@@ -482,7 +501,7 @@ describe("ModelDisplay", () => {
       <ModelDisplay
         models={[model]}
         verificationSummariesByKey={{}}
-        showRealPrice={false}
+        priceDisplay={{ target: CURRENCIES.USD }}
         showEndpointTypes={false}
         showPriceComparisonGroups
         handleGroupClick={vi.fn()}
@@ -536,7 +555,7 @@ describe("ModelDisplay", () => {
       <ModelDisplay
         models={models}
         verificationSummariesByKey={{}}
-        showRealPrice={false}
+        priceDisplay={{ target: CURRENCIES.USD }}
         showEndpointTypes={false}
         showPriceComparisonGroups
         handleGroupClick={vi.fn()}
@@ -562,7 +581,7 @@ describe("ModelDisplay", () => {
       })
       const props = {
         verificationSummariesByKey: {},
-        showRealPrice: true,
+        priceDisplay: { target: CURRENCIES.CNY },
         showEndpointTypes: true,
         handleGroupClick: vi.fn(),
         onModelGroupChange: vi.fn(),
@@ -607,7 +626,7 @@ describe("ModelDisplay", () => {
       })
       const props = {
         verificationSummariesByKey: {},
-        showRealPrice: true,
+        priceDisplay: { target: CURRENCIES.CNY },
         showEndpointTypes: true,
         handleGroupClick: vi.fn(),
         onModelGroupChange,
@@ -654,7 +673,7 @@ describe("ModelDisplay", () => {
     })
     const props = {
       verificationSummariesByKey: {},
-      showRealPrice: true,
+      priceDisplay: { target: CURRENCIES.CNY },
       showEndpointTypes: true,
       handleGroupClick: vi.fn(),
     }
@@ -700,7 +719,7 @@ describe("ModelDisplay", () => {
       <ModelDisplay
         models={[item]}
         verificationSummariesByKey={{}}
-        showRealPrice={false}
+        priceDisplay={{ target: CURRENCIES.USD }}
         showEndpointTypes={false}
         handleGroupClick={vi.fn()}
       />,
@@ -728,7 +747,7 @@ describe("ModelDisplay", () => {
         verificationSummariesByKey={{
           [summaryKey]: { status: "success" } as any,
         }}
-        showRealPrice={false}
+        priceDisplay={{ target: CURRENCIES.USD }}
         showEndpointTypes={false}
         handleGroupClick={vi.fn()}
       />,
@@ -755,7 +774,7 @@ describe("ModelDisplay", () => {
         verificationSummariesByKey={{
           [summaryKey]: { status: "success" } as any,
         }}
-        showRealPrice={false}
+        priceDisplay={{ target: CURRENCIES.USD }}
         showEndpointTypes={false}
         handleGroupClick={vi.fn()}
       />,
@@ -772,7 +791,7 @@ describe("ModelDisplay", () => {
     const models = [createCalculatedModel({}), survivor]
     const props = {
       verificationSummariesByKey: {},
-      showRealPrice: false,
+      priceDisplay: { target: CURRENCIES.USD },
       showEndpointTypes: false,
       handleGroupClick: vi.fn(),
       onModelGroupChange: vi.fn(),
@@ -798,21 +817,62 @@ describe("ModelDisplay", () => {
     ).toBeNull()
   })
 
-  it("shows an empty state when no filtered models are available", () => {
+  it("shows an empty state with a reset-filters action", async () => {
+    const onResetFilters = vi.fn()
+    const onShowUnavailableModels = vi.fn()
     render(
       <ModelDisplay
         models={[]}
         verificationSummariesByKey={{}}
-        showRealPrice={true}
+        priceDisplay={{ target: CURRENCIES.CNY }}
         showEndpointTypes={true}
         handleGroupClick={vi.fn()}
+        onResetFilters={onResetFilters}
+        hasHiddenUnavailableModels
+        onShowUnavailableModels={onShowUnavailableModels}
       />,
     )
 
     expect(screen.getByTestId(TEST_IDS.emptyState)).toHaveTextContent(
-      "modelList:noMatchingModels",
+      "modelList:noAvailableModelsTitle",
     )
     expect(screen.queryByTestId(TEST_IDS.virtuoso)).not.toBeInTheDocument()
+    expect(
+      screen.getByRole("button", { name: "modelList:resetFilters" }),
+    ).toBeInTheDocument()
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "modelList:resetFilters" }))
+    expect(onResetFilters).toHaveBeenCalledOnce()
+    await userEvent.setup().click(
+      screen.getByRole("button", {
+        name: "modelList:showUnavailableModels",
+      }),
+    )
+    expect(onShowUnavailableModels).toHaveBeenCalledOnce()
+  })
+
+  it("offers a catalog refresh when the selected source has no models", async () => {
+    const onRefreshModels = vi.fn()
+    render(
+      <ModelDisplay
+        models={[]}
+        verificationSummariesByKey={{}}
+        priceDisplay={{ target: CURRENCIES.CNY }}
+        showEndpointTypes={true}
+        handleGroupClick={vi.fn()}
+        isEmptyCatalog
+        onRefreshModels={onRefreshModels}
+      />,
+    )
+
+    expect(screen.getByTestId(TEST_IDS.emptyState)).toHaveTextContent(
+      "modelList:emptyCatalogTitle",
+    )
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "modelList:refreshCatalog" }))
+    expect(onRefreshModels).toHaveBeenCalledOnce()
   })
 
   it("shrinks the virtual model list container to measured content height", async () => {
@@ -824,7 +884,7 @@ describe("ModelDisplay", () => {
           }),
         ]}
         verificationSummariesByKey={{}}
-        showRealPrice={true}
+        priceDisplay={{ target: CURRENCIES.CNY }}
         showEndpointTypes={true}
         handleGroupClick={vi.fn()}
       />,
@@ -852,7 +912,7 @@ describe("ModelDisplay", () => {
           }),
         ]}
         verificationSummariesByKey={{}}
-        showRealPrice={true}
+        priceDisplay={{ target: CURRENCIES.CNY }}
         showEndpointTypes={true}
         handleGroupClick={vi.fn()}
       />,
@@ -883,7 +943,7 @@ describe("ModelDisplay", () => {
           }),
         ]}
         verificationSummariesByKey={{}}
-        showRealPrice={true}
+        priceDisplay={{ target: CURRENCIES.CNY }}
         showEndpointTypes={true}
         handleGroupClick={vi.fn()}
       />,
@@ -929,7 +989,7 @@ describe("ModelDisplay", () => {
       <ModelDisplay
         models={[textModel, videoModel]}
         verificationSummariesByKey={{}}
-        showRealPrice={false}
+        priceDisplay={{ target: CURRENCIES.USD }}
         showEndpointTypes={true}
         showPriceComparisonGroups={true}
         handleGroupClick={vi.fn()}
@@ -984,7 +1044,7 @@ describe("ModelDisplay", () => {
           }),
         ]}
         verificationSummariesByKey={{}}
-        showRealPrice={true}
+        priceDisplay={{ target: CURRENCIES.CNY }}
         showEndpointTypes={true}
         showPriceComparisonGroups={true}
         handleGroupClick={vi.fn()}
@@ -998,6 +1058,12 @@ describe("ModelDisplay", () => {
     const tokenGroup = screen.getByRole("region", {
       name: "shared-model ui:billing.tokenBased",
     })
+    expect(
+      within(tokenGroup).getByRole("heading", {
+        name: "shared-model",
+        level: 2,
+      }),
+    ).not.toHaveClass("sr-only")
     const perCallGroup = screen.getByRole("region", {
       name: "shared-model ui:billing.perCall",
     })
@@ -1055,7 +1121,7 @@ describe("ModelDisplay", () => {
           }),
         ]}
         verificationSummariesByKey={{}}
-        showRealPrice={true}
+        priceDisplay={{ target: CURRENCIES.CNY }}
         showEndpointTypes={true}
         showPriceComparisonGroups={true}
         handleGroupClick={vi.fn()}
@@ -1112,7 +1178,7 @@ describe("ModelDisplay", () => {
         onVerifyModel={onVerifyModel}
         onVerifyCliSupport={onVerifyCliSupport}
         onOpenModelKeyDialog={onOpenModelKeyDialog}
-        showRealPrice={true}
+        priceDisplay={{ target: CURRENCIES.CNY }}
         showEndpointTypes={true}
         handleGroupClick={handleGroupClick}
         displayCapabilities={{ canVerify: true } as any}
@@ -1141,10 +1207,7 @@ describe("ModelDisplay", () => {
       actionGroups: ["vip"],
     })
 
-    expect(defaultRateItem).toHaveAttribute(
-      "data-exchange-rate",
-      String(DEFAULT_USD_TO_CNY_RATE),
-    )
+    expect(defaultRateItem).toHaveAttribute("data-exchange-rate", "undefined")
     expect(defaultRateItem).toHaveAttribute("data-summary-status", "none")
 
     await user.click(screen.getByRole("button", { name: "verify-gpt-4o-mini" }))
@@ -1183,7 +1246,7 @@ describe("ModelDisplay", () => {
           }),
         ]}
         verificationSummariesByKey={{}}
-        showRealPrice={true}
+        priceDisplay={{ target: CURRENCIES.CNY }}
         showEndpointTypes={true}
         showPriceComparisonGroups={true}
         handleGroupClick={vi.fn()}
@@ -1217,7 +1280,7 @@ describe("ModelDisplay", () => {
         verificationSummariesByKey={{
           [profileSummaryKey]: { status: "failed" } as any,
         }}
-        showRealPrice={false}
+        priceDisplay={{ target: CURRENCIES.USD }}
         showEndpointTypes={false}
         handleGroupClick={vi.fn()}
       />,
@@ -1272,7 +1335,7 @@ describe("ModelDisplay", () => {
       <ModelDisplay
         models={initialModels}
         verificationSummariesByKey={{}}
-        showRealPrice={true}
+        priceDisplay={{ target: CURRENCIES.CNY }}
         showEndpointTypes={true}
         handleGroupClick={vi.fn()}
       />,
@@ -1289,7 +1352,7 @@ describe("ModelDisplay", () => {
       <ModelDisplay
         models={refreshedModels}
         verificationSummariesByKey={{}}
-        showRealPrice={true}
+        priceDisplay={{ target: CURRENCIES.CNY }}
         showEndpointTypes={true}
         handleGroupClick={vi.fn()}
       />,
@@ -1341,7 +1404,7 @@ describe("ModelDisplay", () => {
       <ModelDisplay
         models={initialModels}
         verificationSummariesByKey={{}}
-        showRealPrice={true}
+        priceDisplay={{ target: CURRENCIES.CNY }}
         showEndpointTypes={true}
         handleGroupClick={vi.fn()}
       />,
@@ -1358,7 +1421,7 @@ describe("ModelDisplay", () => {
       <ModelDisplay
         models={modelsWithoutExpandedRow}
         verificationSummariesByKey={{}}
-        showRealPrice={true}
+        priceDisplay={{ target: CURRENCIES.CNY }}
         showEndpointTypes={true}
         handleGroupClick={vi.fn()}
       />,
@@ -1368,7 +1431,7 @@ describe("ModelDisplay", () => {
       <ModelDisplay
         models={readdedModels}
         verificationSummariesByKey={{}}
-        showRealPrice={true}
+        priceDisplay={{ target: CURRENCIES.CNY }}
         showEndpointTypes={true}
         handleGroupClick={vi.fn()}
       />,

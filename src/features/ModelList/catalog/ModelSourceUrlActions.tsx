@@ -1,5 +1,5 @@
-import { ChevronDown, Copy, Funnel, X } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import { ChevronDown, Copy, Funnel, Globe, X } from "lucide-react"
+import { useContext, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { WorkflowTransitionIcon } from "~/components/icons/WorkflowTransitionIcon"
@@ -13,6 +13,7 @@ import {
   MODEL_MANAGEMENT_SOURCE_KINDS,
   type ModelManagementItemSource,
 } from "~/features/ModelList/catalog/modelManagementSources"
+import { LocalModelActions } from "~/features/ModelList/presentation/ModelCardActions"
 import { useProductAnalyticsActionTracking } from "~/hooks/analytics/useProductAnalyticsActionTracking"
 import { useMediaQuery } from "~/hooks/useMediaQuery"
 import toast from "~/lib/notify"
@@ -27,17 +28,19 @@ export function ModelSourceUrlActions({
   accountFilter,
   sourceBadge,
   showOpenLabel = false,
+  segmented = false,
 }: {
   source: ModelManagementItemSource
   accountFilter?: { label: string; active: boolean; onToggle: () => void }
   sourceBadge?: { label: string; title?: string }
   showOpenLabel?: boolean
+  segmented?: boolean
 }) {
   const { t } = useTranslation(["modelList", "common"])
   const isAccount = source.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT
-  const url = (
-    isAccount ? source.account.baseUrl : source.profile.baseUrl
-  )?.trim()
+  const url = !useContext(LocalModelActions)
+    ? (isAccount ? source.account.baseUrl : source.profile.baseUrl)?.trim()
+    : undefined
   const parsedUrl = tryParseUrl(url)
   const canOpen =
     parsedUrl?.protocol === "http:" || parsedUrl?.protocol === "https:"
@@ -112,7 +115,7 @@ export function ModelSourceUrlActions({
     const label = accountFilter?.label ?? sourceBadge!.label
     const title = accountFilter ? url || label : (sourceBadge!.title ?? label)
     const capsuleClassName = cn(
-      "inline-flex h-6 shrink-0 items-center gap-1 rounded-full px-2 text-2xs font-medium whitespace-nowrap transition-colors",
+      "inline-flex h-6 max-w-full min-w-0 items-center gap-1 rounded-full px-2 text-2xs font-medium whitespace-nowrap transition-colors",
       accountFilter
         ? cn(
             "focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none",
@@ -121,22 +124,31 @@ export function ModelSourceUrlActions({
               : "bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground",
           )
         : "border border-border bg-muted/40 text-muted-foreground",
+      // Reserve the site name's natural width up to half the header row.
+      segmented &&
+        "h-full max-w-[50cqw] shrink-0 rounded-e-none border-0 px-2.25 text-xs",
+      segmented &&
+        !accountFilter?.active &&
+        "bg-transparent text-secondary-foreground hover:bg-surface-subtle",
     )
 
     if (!accountFilter && !url) {
       return (
         <span data-slot="badge" className={capsuleClassName} title={title}>
-          <span>{label}</span>
+          <Globe aria-hidden="true" className="size-3 shrink-0" />
+          <span className="truncate">{label}</span>
         </span>
       )
     }
 
     const triggerContent = (
       <>
-        {accountFilter?.active && (
+        {accountFilter?.active ? (
           <Funnel aria-hidden="true" className="size-2.5 shrink-0" />
+        ) : (
+          <Globe aria-hidden="true" className="size-3 shrink-0" />
         )}
-        <span>{label}</span>
+        <span className="truncate">{label}</span>
         {accountFilter?.active ? (
           <span
             role="button"

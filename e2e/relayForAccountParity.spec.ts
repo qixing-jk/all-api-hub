@@ -28,6 +28,7 @@ test("RelayFor shows scoped allowances, access conditions, accepted routing and 
   let selected = "standard"
   const writes: unknown[] = []
   let overviewReads = 0
+  let modelReads = 0
   await context.route("https://relayfor.xyz/api/**", async (route) => {
     const request = route.request()
     const pathname = new URL(request.url()).pathname
@@ -70,7 +71,8 @@ test("RelayFor shows scoped allowances, access conditions, accepted routing and 
         },
       ]
     else if (pathname === "/api/user/checkin-campaigns") json = []
-    else if (pathname === "/api/user/models")
+    else if (pathname === "/api/user/models") {
+      modelReads++
       json = {
         items: [
           {
@@ -97,7 +99,7 @@ test("RelayFor shows scoped allowances, access conditions, accepted routing and 
           },
         ],
       }
-    else if (pathname === "/api/user/model-group") {
+    } else if (pathname === "/api/user/model-group") {
       const body = request.postDataJSON()
       writes.push(body)
       selected = body.group
@@ -242,6 +244,8 @@ test("RelayFor shows scoped allowances, access conditions, accepted routing and 
     name: "Change official routing group",
   })
   await expect(action).toBeEnabled()
+  const initialReads = modelReads
+  await expect(models).toContainText("$2.00")
   await expect(models.getByRole("combobox")).toHaveCount(0)
   await action.click()
   const editor = page.getByRole("dialog", {
@@ -261,6 +265,7 @@ test("RelayFor shows scoped allowances, access conditions, accepted routing and 
   await editor.getByRole("button", { name: "Cancel", exact: true }).click()
   await expect(editor).not.toBeVisible()
   expect(writes).toEqual([])
+  expect(modelReads).toBe(initialReads)
   await action.click()
   await expect(group).toContainText("standard")
   await group.click()
@@ -271,6 +276,9 @@ test("RelayFor shows scoped allowances, access conditions, accepted routing and 
     .toEqual([{ model: "gpt-4o", group: "premium" }])
   await expect(editor).not.toBeVisible()
   await expect(models).toContainText("Official routing group: premium")
+  await expect(models).toContainText("$4.00")
+  expect(modelReads).toBe(initialReads + 1)
+  expect(writes).toEqual([{ model: "gpt-4o", group: "premium" }])
   await page.mouse.move(0, 0)
   await expect(
     page.getByText("Model data loaded successfully", { exact: true }),
@@ -294,7 +302,9 @@ test("RelayFor shows scoped allowances, access conditions, accepted routing and 
   await page.keyboard.press("Escape")
   await expect(page.getByRole("listbox")).not.toBeVisible()
   await editor.getByRole("button", { name: "Cancel", exact: true }).click()
+  await expect(editor).not.toBeVisible()
   expect(writes).toEqual([{ model: "gpt-4o", group: "premium" }])
+  expect(modelReads).toBe(initialReads + 1)
   await models.screenshot({
     path: testInfo.outputPath("model-conditions-narrow.png"),
   })

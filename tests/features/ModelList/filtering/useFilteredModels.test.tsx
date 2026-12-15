@@ -145,7 +145,7 @@ function renderUseFilteredModels(
           cacheRead: 0,
           cacheWrite: 0,
         },
-        showRealPrice: false,
+        comparisonCurrency: CURRENCIES.USD,
         ...overrides,
       }),
     {
@@ -919,7 +919,7 @@ describe("useFilteredModels", () => {
       const convertedInputs = {
         ...inputs,
         pricingContexts: [converted, second],
-        showRealPrice: true,
+        comparisonCurrency: CURRENCIES.CNY,
       }
       const firstAmount = () =>
         result.current.filteredModels.find(
@@ -2292,7 +2292,7 @@ describe("useFilteredModels", () => {
         },
       ),
       selectedSource: createAccountSource(account),
-      showRealPrice: true,
+      comparisonCurrency: CURRENCIES.CNY,
     })
 
     await waitFor(() => {
@@ -2349,7 +2349,7 @@ describe("useFilteredModels", () => {
         },
       ],
       selectedSource: createAllAccountsSource(),
-      showRealPrice: true,
+      comparisonCurrency: CURRENCIES.CNY,
     })
 
     await waitFor(() => {
@@ -2395,7 +2395,7 @@ describe("useFilteredModels", () => {
         },
       ],
       selectedSource: createAllAccountsSource(),
-      showRealPrice: true,
+      comparisonCurrency: CURRENCIES.CNY,
     })
 
     await waitFor(() => {
@@ -2918,6 +2918,7 @@ describe("useFilteredModels", () => {
   it("uses code-point order without marking equal-price groups as optimal", async () => {
     const account = createDisplayAccount({
       id: "account-equal-group-price",
+      exchangeRate: 7,
       balance: { USD: 10, CNY: 70 },
     })
 
@@ -2940,7 +2941,7 @@ describe("useFilteredModels", () => {
         },
       ),
       selectedSource: createAccountSource(account),
-      showRealPrice: true,
+      comparisonCurrency: CURRENCIES.CNY,
     })
 
     await waitFor(() => {
@@ -4103,7 +4104,7 @@ describe("useFilteredModels", () => {
       pricingContexts,
       selectedSource: source,
       sortMode: MODEL_LIST_SORT_MODES.MODEL_CHEAPEST_FIRST,
-      showRealPrice: false,
+      comparisonCurrency: CURRENCIES.USD,
     })
 
     await waitFor(() => {
@@ -4122,7 +4123,7 @@ describe("useFilteredModels", () => {
       pricingContexts,
       selectedSource: source,
       sortMode: MODEL_LIST_SORT_MODES.MODEL_CHEAPEST_FIRST,
-      showRealPrice: true,
+      comparisonCurrency: CURRENCIES.CNY,
     })
 
     await waitFor(() => {
@@ -4138,7 +4139,7 @@ describe("useFilteredModels", () => {
     })
   })
 
-  it("falls back to the default exchange rate when real-price sorting compares per-call account rows without USD balances", async () => {
+  it("excludes a missing exchange rate from CNY comparison even for legacy per-call prices", async () => {
     const defaultRateAccount = createDisplayAccount({
       id: "account-default-rate",
       name: "Default Rate",
@@ -4182,7 +4183,7 @@ describe("useFilteredModels", () => {
       pricingContexts,
       selectedSource: source,
       sortMode: MODEL_LIST_SORT_MODES.MODEL_CHEAPEST_FIRST,
-      showRealPrice: false,
+      comparisonCurrency: CURRENCIES.USD,
     })
 
     await waitFor(() => {
@@ -4201,7 +4202,7 @@ describe("useFilteredModels", () => {
       pricingContexts,
       selectedSource: source,
       sortMode: MODEL_LIST_SORT_MODES.MODEL_CHEAPEST_FIRST,
-      showRealPrice: true,
+      comparisonCurrency: CURRENCIES.CNY,
     })
 
     await waitFor(() => {
@@ -4209,18 +4210,19 @@ describe("useFilteredModels", () => {
         result.current.filteredModels.map((item) => [
           item.source.kind === "account" ? item.source.account.id : "profile",
           item.isLowestPrice,
+          item.isPriceComparable,
           item.calculatedPrice.kind === CALCULATED_PRICE_KINDS.PER_CALL
             ? item.calculatedPrice.usdPerCall
             : undefined,
         ]),
       ).toEqual([
-        ["account-explicit-rate", true, 1],
-        ["account-default-rate", false, 0.9],
+        ["account-explicit-rate", false, true, 1],
+        ["account-default-rate", false, false, 0.9],
       ])
     })
   })
 
-  it("keeps profile-backed per-call sorting on raw prices when real-price mode is enabled", async () => {
+  it("leaves profile prices unranked when CNY comparison has no conversion rate", async () => {
     const profileSource = createProfileSource({
       id: "profile-per-call",
       name: "Reusable Key",
@@ -4250,13 +4252,16 @@ describe("useFilteredModels", () => {
       ]),
       selectedSource: profileSource,
       sortMode: MODEL_LIST_SORT_MODES.PRICE_ASC,
-      showRealPrice: true,
+      comparisonCurrency: CURRENCIES.CNY,
     })
 
     await waitFor(() => {
       expect(
         result.current.filteredModels.map((item) => item.model.model_name),
-      ).toEqual(["per-call-a", "per-call-b"])
+      ).toEqual(["per-call-b", "per-call-a"])
+      expect(
+        result.current.filteredModels.every((item) => !item.isPriceComparable),
+      ).toBe(true)
     })
   })
 
@@ -5608,7 +5613,7 @@ it("keeps catalog quotes out of recharge-cost comparisons without a purchase con
   const { result } = renderUseFilteredModels({
     selectedSource: createAccountSource(account),
     pricingData: createPricingResponse([{ pricingPlan: plan }]),
-    showRealPrice: true,
+    comparisonCurrency: CURRENCIES.CNY,
     pricingScenario: {
       purpose: PRICING_PURPOSES.TOKEN_INDEX,
       usage: { input: 1 },
@@ -5645,7 +5650,7 @@ it.each([0, -2])(
     const { result } = renderUseFilteredModels({
       selectedSource: createAccountSource(account),
       pricingData: createPricingResponse([{ pricingPlan: plan }]),
-      showRealPrice: true,
+      comparisonCurrency: CURRENCIES.CNY,
       pricingScenario: {
         purpose: PRICING_PURPOSES.TOKEN_INDEX,
         usage: { input: 1 },

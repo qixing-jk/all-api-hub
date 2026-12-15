@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next"
 
 import { Badge, SearchableSelect } from "~/components/ui"
 import { formatGroupLabelFromRatios } from "~/features/ModelList/groups/groupLabels"
+import { cn } from "~/lib/utils"
 
 const GROUP_SELECT_VALUES = {
   ALL: "all",
@@ -16,6 +17,8 @@ export function AccountModelGroupSelect({
   excludedGroups,
   groupRatios,
   displayNames,
+  selectionKind = "group",
+  segmented = false,
   onChange,
 }: {
   selectedGroup?: string
@@ -23,17 +26,29 @@ export function AccountModelGroupSelect({
   excludedGroups: string[]
   groupRatios: Record<string, number>
   displayNames?: Record<string, string>
-  onChange: (group: string | undefined) => void
+  selectionKind?: "group" | "route"
+  segmented?: boolean
+  onChange: (
+    selection:
+      | { kind: "group"; group: string | undefined }
+      | { kind: "route"; route: string | undefined },
+  ) => void
 }) {
   const { t } = useTranslation("modelList")
   const included = groups.filter((group) => !excludedGroups.includes(group))
+  const segmentClass =
+    segmented &&
+    "h-full rounded-full rounded-s-none border-0 bg-surface-subtle px-2.25 py-0 text-foreground"
   const [onlyGroup] = included
   if (included.length === 1 && onlyGroup !== undefined) {
     return (
       <Badge
         variant="secondary"
         size="sm"
-        className="max-w-full min-w-0 text-xs font-medium whitespace-nowrap"
+        className={cn(
+          "max-w-full min-w-0 text-xs font-medium whitespace-nowrap",
+          segmentClass,
+        )}
         title={t("modelList:accountGroupFilter.selectedSummary", {
           selected: 1,
           total: 1,
@@ -48,11 +63,23 @@ export function AccountModelGroupSelect({
   const hasOverride =
     selectedGroup !== undefined && included.includes(selectedGroup)
   const selectedCount = hasOverride ? 1 : included.length
+  const activeGroup = hasOverride ? selectedGroup : onlyGroup
+  const activeLabel = activeGroup
+    ? formatGroupLabelFromRatios(activeGroup, groupRatios, displayNames)
+    : t("allAccountGroups")
   return (
     <SearchableSelect
-      className="h-auto min-h-0 w-auto max-w-full min-w-0 gap-1 rounded-full border-transparent bg-secondary px-2 py-0.5 text-xs font-medium whitespace-nowrap text-secondary-foreground shadow-none hover:bg-secondary/80 dark:hover:bg-secondary/80 [&_svg]:size-3"
+      className={cn(
+        "h-auto min-h-0 w-auto max-w-full min-w-0 gap-1 rounded-full border-transparent bg-secondary px-2 py-0.5 text-xs font-medium whitespace-nowrap text-secondary-foreground shadow-none hover:bg-secondary/80 dark:hover:bg-secondary/80 [&_svg]:size-3",
+        segmentClass,
+        segmented && "hover:bg-secondary dark:hover:bg-secondary",
+      )}
       contentClassName="w-64 max-w-[calc(100vw-2rem)]"
-      aria-label={t("modelGroupQuickSelect")}
+      aria-label={
+        selectionKind === "route"
+          ? t("groupQuotes.currentRoute", { group: activeLabel })
+          : t("modelGroupQuickSelect")
+      }
       title={t("modelList:accountGroupFilter.selectedSummary", {
         selected: selectedCount,
         total: included.length,
@@ -78,13 +105,17 @@ export function AccountModelGroupSelect({
           label: formatGroupLabelFromRatios(group, groupRatios, displayNames),
         })),
       ]}
-      onChange={(value) =>
-        onChange(
+      onChange={(value) => {
+        const selection =
           value === GROUP_SELECT_VALUES.ALL
             ? undefined
-            : value.slice(GROUP_SELECT_VALUES.GROUP_PREFIX.length),
+            : value.slice(GROUP_SELECT_VALUES.GROUP_PREFIX.length)
+        onChange(
+          selectionKind === "route"
+            ? { kind: "route", route: selection }
+            : { kind: "group", group: selection },
         )
-      }
+      }}
     />
   )
 }

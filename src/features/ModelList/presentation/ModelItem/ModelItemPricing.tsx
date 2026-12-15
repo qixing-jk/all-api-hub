@@ -21,6 +21,7 @@ import { ModelPriceQuote } from "~/features/ModelList/presentation/ModelItem/Mod
 import { ModelPublishedPricing } from "~/features/ModelList/presentation/ModelItem/ModelPublishedPricing"
 import { ModelPublishedUnitPrices } from "~/features/ModelList/presentation/ModelItem/ModelPublishedUnitPrices"
 import { ModelQuotaPricing } from "~/features/ModelList/presentation/ModelItem/ModelQuotaPricing"
+import type { PriceDisplay } from "~/features/ModelList/presentation/priceDisplay"
 import {
   isModelPriceUnavailable,
   MODEL_PRICE_PRECISION_KINDS,
@@ -32,8 +33,14 @@ import {
 import {
   CALCULATED_PRICE_KINDS,
   PRICING_CONDITION_KINDS,
+  PRICING_ISSUE_CODES,
+  PRICING_METERS,
+  PRICING_SOURCE_KINDS,
 } from "~/services/modelPricing/pricingConstants"
-import { normalizePublishedSchedule } from "~/services/modelPricing/publishedPricing"
+import {
+  normalizePublishedSchedule,
+  type PublishedPricing,
+} from "~/services/modelPricing/publishedPricing"
 import {
   formatPriceCompact,
   isTokenBillingType,
@@ -41,13 +48,17 @@ import {
   type CalculatedPrice,
 } from "~/services/models/utils/modelPricing"
 
+import { ModelExternalLink } from "../ModelCardActions"
+
 interface ModelItemPricingProps {
   sourceLabel?: string
-  onShowDetails?: () => void
+  groupPriceNotice?: boolean
+  usesCardDisclosure?: boolean
   model: ModelPricing
   calculatedPrice: CalculatedPrice
-  exchangeRate: number
-  showRealPrice: boolean
+  publishedSchedule?: PublishedPricing["schedule"]
+  exchangeRate?: number
+  priceDisplay?: PriceDisplay
   showPricing: boolean
   isAvailableForUser: boolean
   isLowestPrice?: boolean
@@ -104,8 +115,13 @@ export function getUnavailablePriceReasonText(
       return t("unavailablePriceReasons.nativeQuotaOnly")
     case MODEL_UNAVAILABLE_PRICE_REASONS.OFFICIAL_PRICE_INVALID:
       return t("unavailablePriceReasons.officialPriceInvalid")
+    case MODEL_UNAVAILABLE_PRICE_REASONS.NO_FIXED_UNIT_PRICE:
+      return t("unavailablePriceReasons.noFixedUnitPrice")
+    case MODEL_UNAVAILABLE_PRICE_REASONS.UNSUPPORTED_RULE:
+      return t("scenario.unsupportedRule")
     case MODEL_UNAVAILABLE_PRICE_REASONS.PRICING_RULES_UNAVAILABLE:
-      return t("unavailablePriceReasons.pricingRulesUnavailable")
+      // This fallback renders no rate. Published reference rows own their qualifier.
+      return t("groupQuotes.unpublished")
     case MODEL_UNAVAILABLE_PRICE_REASONS.PRICING_SOURCE_UNAVAILABLE:
     default:
       return t("unavailablePriceReasons.pricingSourceUnavailable")
@@ -210,8 +226,9 @@ function resolvePriceMetaBadge(params: {
 const ModelItemPricingContent: React.FC<ModelItemPricingProps> = ({
   model,
   calculatedPrice,
+  publishedSchedule,
   exchangeRate,
-  showRealPrice,
+  priceDisplay,
   showPricing,
   isAvailableForUser,
   isLowestPrice = false,
@@ -220,7 +237,8 @@ const ModelItemPricingContent: React.FC<ModelItemPricingProps> = ({
   groupRatios,
   showsOptimalGroup = false,
   groupSelectionScope = MODEL_LIST_GROUP_SELECTION_SCOPES.SINGLE_SOURCE,
-  onShowDetails,
+  groupPriceNotice,
+  usesCardDisclosure = false,
   sourceLabel,
 }) => {
   const { t } = useTranslation("modelList")
@@ -295,16 +313,29 @@ const ModelItemPricingContent: React.FC<ModelItemPricingProps> = ({
             ? t("lowestPriceWithinAccountFilters")
             : t("lowestPriceWithinBillingMode")
           : undefined
-  const priceMeta = priceMetaBadge ? (
-    <Badge
-      variant={priceMetaBadge.variant}
-      size="sm"
-      className="shrink-0 text-3xs sm:text-xs"
-      title={priceMetaTitle}
-    >
-      {priceMetaLabel}
-    </Badge>
-  ) : null
+  const priceMeta = (
+    <>
+      {calculatedPrice.isStartingTier && (
+        <Badge
+          variant="secondary"
+          size="sm"
+          className="shrink-0 text-3xs sm:text-xs"
+        >
+          {t("scenario.startingRate")}
+        </Badge>
+      )}
+      {priceMetaBadge && (
+        <Badge
+          variant={priceMetaBadge.variant}
+          size="sm"
+          className="shrink-0 text-3xs sm:text-xs"
+          title={priceMetaTitle}
+        >
+          {priceMetaLabel}
+        </Badge>
+      )}
+    </>
+  )
   const priceEvidence = (
     <ModelPriceEvidenceBadge
       kind={model.price_metadata?.precision}
@@ -317,21 +348,26 @@ const ModelItemPricingContent: React.FC<ModelItemPricingProps> = ({
   if (
     calculatedPrice.isComparisonActive === false &&
     calculatedPrice.publishedPricing &&
-    (normalizePublishedSchedule(calculatedPrice.publishedPricing.schedule)
-      .length > 0 ||
+    ((
+      publishedSchedule ??
+      normalizePublishedSchedule(calculatedPrice.publishedPricing.schedule)
+    ).length > 0 ||
       calculatedPrice.publishedPricing.source.pricingDescription ||
       calculatedPrice.publishedPricing.source.notes?.length)
   )
     return (
       <ModelPublishedPricing
         pricing={calculatedPrice.publishedPricing}
+        schedule={publishedSchedule}
         metadata={priceMeta}
         exchangeRate={exchangeRate}
-        showRealPrice={showRealPrice}
+        priceDisplay={priceDisplay}
         isAvailableForUser={isAvailableForUser}
         pricePrecision={model.price_metadata?.precision}
         sourceLabel={sourceLabel}
         effectiveGroup={effectiveGroup}
+        isRouteOffer={isRouteOffer}
+        tiersDisplayedInDrawer={usesCardDisclosure}
       />
     )
 
@@ -343,6 +379,9 @@ const ModelItemPricingContent: React.FC<ModelItemPricingProps> = ({
     return (
       <ModelPriceQuote
         quote={calculatedPrice.quote}
+        priceDisplay={priceDisplay}
+        exchangeRate={exchangeRate}
+        summarySchedule={publishedSchedule}
         groupMultiplier={
           effectiveGroup
             ? resolveKnownGroupRatio(effectiveGroup, groupRatios)
@@ -350,11 +389,12 @@ const ModelItemPricingContent: React.FC<ModelItemPricingProps> = ({
         }
         isLowestPrice={isLowestPrice}
         metadata={
+          calculatedPrice.isStartingTier ||
           priceMetaBadge?.kind === PRICE_META_BADGE_KINDS.OptimalGroup
             ? priceMeta
             : undefined
         }
-        onShowDetails={onShowDetails}
+        showCalculationTrigger={!usesCardDisclosure}
         sourceLabel={sourceLabel}
         effectiveGroup={effectiveGroup}
         pricePrecision={model.price_metadata?.precision}
@@ -365,44 +405,80 @@ const ModelItemPricingContent: React.FC<ModelItemPricingProps> = ({
   // price-sort mode is active; the published currency flows through the calc.
   const nativeRates = calculatedPrice.perMillionTokens
   const nativePrices = nativeRates ? projectTokenPrices(nativeRates) : undefined
-  if (
-    nativePrices &&
-    calculatedPrice.isComparisonActive !== true &&
-    (showRealPrice || (Number.isFinite(exchangeRate) && exchangeRate > 0))
-  ) {
+  if (nativePrices && calculatedPrice.isComparisonActive !== true) {
     return (
-      <div className="mt-density-2 flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <PriceView
           prices={nativePrices.prices}
           sourceCurrency={nativePrices.currency}
           exchangeRate={exchangeRate}
-          showRealPrice={showRealPrice}
+          priceDisplay={priceDisplay}
           tokenBillingType={true}
           isAvailableForUser={isAvailableForUser}
           formatPriceCompact={formatPriceCompact}
         />
         {priceEvidence}
-        {nativePrices.currency !== (showRealPrice ? "CNY" : "USD") && (
-          <ModelPriceEvidenceBadge
-            kind={MODEL_PRICE_EVIDENCE_KINDS.CONVERTED}
-          />
-        )}
+        {priceDisplay?.target &&
+          nativePrices.currency !== priceDisplay.target &&
+          !!exchangeRate &&
+          exchangeRate > 0 &&
+          Number.isFinite(exchangeRate) && (
+            <ModelPriceEvidenceBadge
+              kind={MODEL_PRICE_EVIDENCE_KINDS.CONVERTED}
+            />
+          )}
       </div>
     )
   }
 
-  if (unavailableReason) {
+  // Missing catalog prices and synthetic legacy plans can also carry a bare
+  // unsupported issue. Only an explicit account plan can omit the rule reason.
+  const unsupportedRule = calculatedPrice.publishedPricing?.issues?.some(
+    (issue) =>
+      issue.code === PRICING_ISSUE_CODES.UNSUPPORTED_RULE &&
+      (issue.reason !== undefined ||
+        model.pricingPlan?.source.kind === PRICING_SOURCE_KINDS.ACCOUNT),
+  )
+  if (unavailableReason || unsupportedRule) {
+    const showRuleHint =
+      unsupportedRule &&
+      (!unavailableReason ||
+        unavailableReason ===
+          MODEL_UNAVAILABLE_PRICE_REASONS.PRICING_SOURCE_UNAVAILABLE)
+    const sourceUrl =
+      model.price_metadata?.source_url ??
+      (unsupportedRule && calculatedPrice.isComparisonActive === false
+        ? calculatedPrice.publishedPricing?.source.url
+        : undefined)
     return (
-      <div className="mt-density-2">
-        <span
-          className={`block max-w-full text-xs leading-snug font-medium sm:text-sm ${
-            isAvailableForUser
-              ? "text-muted-foreground dark:text-secondary-foreground"
-              : "text-muted-foreground"
-          }`}
-        >
-          {getUnavailablePriceReasonText(t, unavailableReason)}
-        </span>
+      <div>
+        {!groupPriceNotice && (
+          <span
+            className={`block max-w-full text-xs leading-snug font-medium sm:text-sm ${
+              isAvailableForUser
+                ? "text-muted-foreground dark:text-secondary-foreground"
+                : "text-muted-foreground"
+            }`}
+          >
+            {showRuleHint
+              ? t("scenario.unsupportedRule")
+              : unavailableReason ===
+                    MODEL_UNAVAILABLE_PRICE_REASONS.OFFICIAL_PRICE_MISSING &&
+                  model.publishedUnitPrices?.length
+                ? t("scenario.missingPrice")
+                : getUnavailablePriceReasonText(t, unavailableReason)}
+          </span>
+        )}
+        {sourceUrl && (
+          <ModelExternalLink
+            className="mt-1 inline-block text-xs text-primary underline underline-offset-2"
+            href={sourceUrl}
+            target="_blank"
+            rel="noreferrer"
+          >
+            {t("scenario.source")}
+          </ModelExternalLink>
+        )}
       </div>
     )
   }
@@ -412,13 +488,13 @@ const ModelItemPricingContent: React.FC<ModelItemPricingProps> = ({
   }
 
   return (
-    <div className="mt-density-2">
+    <div>
       {calculatedPrice.kind === CALCULATED_PRICE_KINDS.TOKEN ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-density-3 sm:gap-x-4 sm:gap-y-density-4 md:gap-x-6 md:gap-y-density-6">
           <PriceView
             prices={calculatedPrice.usdPerMillionTokens}
             exchangeRate={exchangeRate}
-            showRealPrice={showRealPrice}
+            priceDisplay={priceDisplay}
             tokenBillingType={tokenBillingType}
             isAvailableForUser={isAvailableForUser}
             formatPriceCompact={formatPriceCompact}
@@ -454,7 +530,7 @@ const ModelItemPricingContent: React.FC<ModelItemPricingProps> = ({
               perCallPrice={calculatedPrice.usdPerCall}
               isAvailableForUser={isAvailableForUser}
               exchangeRate={exchangeRate}
-              showRealPrice={showRealPrice}
+              priceDisplay={priceDisplay}
               tokenBillingType={tokenBillingType}
             />
             {priceMeta}
@@ -467,16 +543,43 @@ const ModelItemPricingContent: React.FC<ModelItemPricingProps> = ({
 }
 
 /** Keeps native-asset prices visible beside the existing currency pricing path. */
-export const ModelItemPricing: React.FC<ModelItemPricingProps> = (props) => (
-  <>
-    {props.showPricing && props.model.publishedUnitPrices?.length ? (
-      <ModelPublishedUnitPrices
-        prices={props.model.publishedUnitPrices}
-        isAvailableForUser={props.isAvailableForUser}
-        showRealPrice={props.showRealPrice}
-        exchangeRate={props.exchangeRate}
-      />
-    ) : null}
-    <ModelItemPricingContent {...props} />
-  </>
-)
+export const ModelItemPricing: React.FC<ModelItemPricingProps> = (props) => {
+  const publishedUnitPrices = props.model.publishedUnitPrices?.filter(
+    (price) => {
+      if (
+        price.meter !== PRICING_METERS.REQUEST ||
+        price.asset.kind !== "currency"
+      )
+        return true
+      const currencyCode = price.asset.code
+
+      const publishedSchedule =
+        props.calculatedPrice.publishedPricing?.schedule ??
+        props.calculatedPrice.quote?.publishedSchedule ??
+        []
+      return !publishedSchedule.some((rule) => {
+        const requestRate = rule.rates[PRICING_METERS.REQUEST]
+        return (
+          requestRate?.amount === price.amount &&
+          requestRate.currency === currencyCode &&
+          requestRate.unit === price.unit &&
+          (requestRate.per ?? 1) === price.per
+        )
+      })
+    },
+  )
+
+  return (
+    <>
+      {props.showPricing && publishedUnitPrices?.length ? (
+        <ModelPublishedUnitPrices
+          prices={publishedUnitPrices}
+          isAvailableForUser={props.isAvailableForUser}
+          priceDisplay={props.priceDisplay}
+          exchangeRate={props.exchangeRate}
+        />
+      ) : null}
+      <ModelItemPricingContent {...props} />
+    </>
+  )
+}

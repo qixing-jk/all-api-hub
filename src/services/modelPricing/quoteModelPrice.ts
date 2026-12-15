@@ -14,7 +14,10 @@ import {
   TOKENS_PER_MILLION,
 } from "~/services/modelPricing/pricingConstants"
 
-import { matchesPricingCondition } from "./pricingConditions"
+import {
+  excludesCacheUsage,
+  matchesPricingCondition,
+} from "./pricingConditions"
 import {
   getPriceMeterUnit,
   PRICE_METERS,
@@ -249,10 +252,11 @@ function calculateQuote(
     }
   }
   const rates = { ...plan.rates }
+  const excludesCache = excludesCacheUsage(scenario, plan)
   const unresolvedMeters = new Map<PriceMeter, QuoteResult["issues"]>()
   for (const rule of plan.rules) {
     const matches = rule.conditions.map((condition) =>
-      matchesPricingCondition(condition, scenario),
+      matchesPricingCondition(condition, scenario, excludesCache),
     )
     if (matches.includes(false)) continue
     const unresolved = matches.filter((match) => match !== true)

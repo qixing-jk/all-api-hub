@@ -23,7 +23,6 @@ import {
   TOKENS_PER_MILLION,
 } from "~/services/modelPricing/pricingConstants"
 import {
-  CACHE_TOKEN_METERS,
   pricingPlanSchema,
   type PriceMeter,
   type PricingPlan,
@@ -41,6 +40,9 @@ const variables = {
   ai: PRICING_METERS.AUDIO_INPUT,
   ao: PRICING_METERS.AUDIO_OUTPUT,
 } as const
+// Only v1 cache variables participate in prompt deductions and fallback rates.
+// Including another provider's meter would require its usage on every request.
+const cacheMeters = [variables.cr, variables.cc, variables.cc1h] as const
 const numberPattern = "(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?"
 
 /**
@@ -229,14 +231,12 @@ export function parseNewApiBillingExpression(expression: unknown): PricingPlan {
                           inputTokenDeductions: {
                             openai: (
                               [
-                                PRICING_METERS.CACHE_READ,
-                                PRICING_METERS.CACHE_WRITE,
-                                PRICING_METERS.CACHE_WRITE1H,
+                                ...cacheMeters,
                                 PRICING_METERS.IMAGE_INPUT,
                                 PRICING_METERS.AUDIO_INPUT,
                               ] as const
                             ).filter((meter) => used.has(meter)),
-                            anthropic: [...CACHE_TOKEN_METERS],
+                            anthropic: [...cacheMeters],
                           },
                         }
                       : {}),
@@ -303,7 +303,7 @@ export function parseNewApiBillingExpression(expression: unknown): PricingPlan {
       PRICING_RESPONSE_FORMATS.ANTHROPIC,
     ] as const) {
       const rates: PricingPlan["rates"] = {}
-      for (const meter of CACHE_TOKEN_METERS) {
+      for (const meter of cacheMeters) {
         if (!used.has(meter))
           rates[meter] = {
             ...rule.rates.input!,

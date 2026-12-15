@@ -83,8 +83,8 @@ it("only updates the account summary that received new catalog data", async () =
     showFreeModelsOnly: false,
     setShowFreeModelsOnly: vi.fn(),
     selectedGroups: [],
-    showRealPrice: false,
-    setShowRealPrice: vi.fn(),
+    currencyDisplay: "original",
+    setCurrencyDisplay: vi.fn(),
     searchTerm: "",
     pricingData: null,
     pricingContexts: [],
@@ -181,14 +181,14 @@ it("updates a quote without translating unused selectors or rebuilding unchanged
     </I18nextProvider>
   )
   const { rerender } = render(view(quote))
-  expect(screen.getByText("$1.000000")).toBeVisible()
+  expect(screen.getByText("$1")).toBeVisible()
   expect(
     translate.mock.calls.filter(([key]) => key === "scenario.serviceTier"),
   ).toHaveLength(0)
 
   translate.mockClear()
   rerender(view({ ...quote, amount: 2 }))
-  expect(screen.getByText("$2.000000")).toBeVisible()
+  expect(screen.getByText("$2")).toBeVisible()
   expect(
     translate.mock.calls.filter(([key]) => key === "scenario.pages"),
   ).toHaveLength(0)

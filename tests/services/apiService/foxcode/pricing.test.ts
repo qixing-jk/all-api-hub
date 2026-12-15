@@ -1,6 +1,7 @@
 import { http, HttpResponse } from "msw"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
+import { CURRENCIES } from "~/constants/money"
 import { createAccountSource } from "~/features/ModelList/catalog/modelManagementSources"
 import { prepareModelListSource } from "~/features/ModelList/catalog/sourcePreparation"
 import {
@@ -173,7 +174,7 @@ it.each([
         rawItems: filtered,
         getGroupCandidates: (item) =>
           getModelBillingGroupCandidates(item, undefined, billingMode),
-        showRealPrice: false,
+        comparisonCurrency: CURRENCIES.USD,
         priceComparisonWeights: {
           input: 1,
           output: 0,
@@ -345,7 +346,7 @@ it.each([
     ],
     getGroupCandidates: () => undefined,
     expandGroups: true,
-    showRealPrice: false,
+    comparisonCurrency: CURRENCIES.USD,
     priceComparisonWeights: weights,
     pricingScenario: { purpose: "token-index", usage: weights },
   }).sort((left, right) =>

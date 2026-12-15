@@ -1,5 +1,6 @@
 import { expect, it } from "vitest"
 
+import { CURRENCIES } from "~/constants/money"
 import { SITE_TYPES } from "~/constants/siteType"
 import { createAccountSource } from "~/features/ModelList/catalog/modelManagementSources"
 import { MODEL_GROUP_ACCESS_STATES } from "~/features/ModelList/groups/groupContext"
@@ -41,7 +42,7 @@ it("shows native quota rates on the model card", async () => {
         buildDisplaySiteData({ siteType: SITE_TYPES.EMRANK }),
       )}
       exchangeRate={7}
-      showRealPrice={false}
+      priceDisplay={{ target: CURRENCIES.USD }}
       showEndpointTypes={false}
       groupRatios={{}}
       groupContext={{

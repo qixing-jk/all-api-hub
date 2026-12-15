@@ -3,6 +3,7 @@ import { http, HttpResponse } from "msw"
 import { useState } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { CURRENCIES } from "~/constants/money"
 import { SITE_TYPES } from "~/constants/siteType"
 import { createAccountSource } from "~/features/ModelList/catalog/modelManagementSources"
 import { MODEL_LIST_SORT_MODES } from "~/features/ModelList/filtering/sortModes"
@@ -61,7 +62,7 @@ function ApiYiModelRow({
       cacheRead: 0,
       cacheWrite: 0,
     },
-    showRealPrice: false,
+    comparisonCurrency: CURRENCIES.USD,
   })
 
   return filteredModels.map((item) => (
@@ -69,7 +70,7 @@ function ApiYiModelRow({
       key={item.model.model_name}
       {...item}
       exchangeRate={7}
-      showRealPrice={false}
+      priceDisplay={{ target: CURRENCIES.USD }}
       showEndpointTypes={true}
       showsOptimalGroup={item.hasUniquelyOptimalGroup}
       onGroupClick={(group) => setSelectedGroups([group])}
@@ -102,7 +103,9 @@ describe("APIyi model groups and prices", () => {
     expect(await screen.findByText("gpt-6-astra")).toBeVisible()
     expect(screen.getByText("+3")).toBeVisible()
     await user.click(
-      screen.getByRole("button", { name: "modelList:expandDetails" }),
+      screen.getByRole("button", {
+        name: "modelList:disclosure.details modelList:disclosure.expand",
+      }),
     )
 
     for (const label of [
@@ -116,16 +119,14 @@ describe("APIyi model groups and prices", () => {
       }
     }
     await user.click(screen.getByText("CodexReverse (0.5x)"))
-    await user.click(
-      screen.getByRole("button", { name: "modelList:scenario.viewPriceTiers" }),
-    )
+    const details = screen.getByTestId("model-list-model-details")
     // The published schedule keeps the provider currency when comparison settings are incomplete.
-    expect(screen.getByText("$10.0000")).toBeVisible()
-    expect(screen.queryByText("$5.0000")).not.toBeInTheDocument()
+    expect(within(details).getByText("USD: $10.0000")).toBeVisible()
+    expect(within(details).queryByText("USD: $5.0000")).not.toBeInTheDocument()
 
     await user.click(screen.getByText("default (1x)"))
 
-    expect(screen.getByText("$10.0000")).toBeVisible()
+    expect(within(details).getByText("USD: $10.0000")).toBeVisible()
     expect(screen.getByText("+3")).toBeVisible()
     expect(screen.getByText("CodexReverse (0.5x)")).toBeVisible()
     expect(screen.getByText("svip (1x)")).toBeVisible()
@@ -149,13 +150,17 @@ describe("APIyi model groups and prices", () => {
       await screen.findByText("modelList:scenario.blendedPrice"),
     ).toBeVisible()
     await user.click(
-      screen.getByRole("button", { name: "modelList:expandDetails" }),
+      screen.getByRole("button", {
+        name: "modelList:disclosure.details modelList:disclosure.expand",
+      }),
     )
 
     await user.click(screen.getByText("CodexReverse (0.5x)"))
-    const tiers = screen.getAllByRole("group", {
-      name: "modelList:scenario.input · modelList:contextTokenRange",
+    const details = screen.getByTestId("model-list-model-details")
+    const tiers = within(details).getAllByRole("group", {
+      name: "modelList:scenario.inputCacheBasisUnknown · modelList:contextTokenRange",
     })
+    // The calculation already includes both tiers. Do not repeat the published table.
     expect(tiers).toHaveLength(2)
     expect(within(atIndex(tiers, 0)).getByText("USD: $5.0000")).toBeVisible()
     expect(within(atIndex(tiers, 0)).getByText("USD: $25.0000")).toBeVisible()
@@ -166,9 +171,10 @@ describe("APIyi model groups and prices", () => {
 
     await user.click(screen.getByText("svip (1x)"))
 
-    const fullPriceTiers = screen.getAllByRole("group", {
-      name: "modelList:scenario.input · modelList:contextTokenRange",
+    const fullPriceTiers = within(details).getAllByRole("group", {
+      name: "modelList:scenario.inputCacheBasisUnknown · modelList:contextTokenRange",
     })
+    expect(fullPriceTiers).toHaveLength(2)
     expect(
       within(atIndex(fullPriceTiers, 0)).getByText("USD: $10.0000"),
     ).toBeVisible()

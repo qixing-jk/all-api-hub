@@ -1,32 +1,34 @@
 import { useTranslation } from "react-i18next"
 
-import { cn } from "~/lib/utils"
+import { CURRENCIES } from "~/constants/money"
 import {
-  resolvePriceAmount,
-  type TokenPricesUSD,
-} from "~/services/models/utils/modelPricing"
+  formatProjectedPrice,
+  projectPrice,
+  type PriceDisplay,
+} from "~/features/ModelList/presentation/priceDisplay"
+import { cn } from "~/lib/utils"
+import { type TokenPricesUSD } from "~/services/models/utils/modelPricing"
 import { type CurrencyType } from "~/types"
 
 interface PriceViewProps {
   prices: Partial<TokenPricesUSD>
   sourceCurrency?: CurrencyType
-  exchangeRate: number
-  showRealPrice: boolean
+  exchangeRate?: number
+  priceDisplay?: PriceDisplay
   tokenBillingType: boolean
   isAvailableForUser: boolean
   formatPriceCompact: (price: number, currency?: CurrencyType) => string
 }
 export const PriceView = ({
   prices,
-  sourceCurrency = "USD",
+  sourceCurrency = CURRENCIES.USD,
   exchangeRate,
-  showRealPrice,
+  priceDisplay,
   tokenBillingType,
   isAvailableForUser,
   formatPriceCompact,
 }: PriceViewProps) => {
   const { t } = useTranslation("modelList")
-  const currency = showRealPrice ? "CNY" : "USD"
   const priceItems = [
     {
       key: "input",
@@ -68,17 +70,14 @@ export const PriceView = ({
             : [
                 {
                   ...item,
-                  value: formatPriceCompact(
-                    sourceCurrency === currency
-                      ? item.amount
-                      : sourceCurrency === "CNY"
-                        ? item.amount / exchangeRate
-                        : resolvePriceAmount(
-                            item.amount,
-                            currency,
-                            exchangeRate,
-                          ),
-                    currency,
+                  ...formatProjectedPrice(
+                    t,
+                    projectPrice(
+                      { amount: item.amount, currency: sourceCurrency },
+                      priceDisplay ?? {},
+                      exchangeRate,
+                    ),
+                    formatPriceCompact,
                   ),
                   suffix: tokenBillingType
                     ? "/M"
@@ -94,32 +93,28 @@ export const PriceView = ({
 export function PriceRateView({
   items,
   isAvailableForUser,
-  className,
 }: {
   items: {
     key: string
-    label: string
+    label?: string
     value: string
+    /** Optional converted equivalent shown under the main value. */
+    secondary?: string
     suffix?: string
     className: string
   }[]
   isAvailableForUser: boolean
-  className?: string
 }) {
   return (
-    <div
-      className={cn(
-        "flex flex-wrap items-center gap-x-6 gap-y-density-2",
-        className,
-      )}
-    >
-      {items.map((item) => (
-        <div key={item.key} className="flex items-center space-x-2">
-          <span className="text-sm text-muted-foreground dark:text-foreground">
-            {item.label}
-          </span>
+    <div className="flex flex-wrap items-center gap-x-6 gap-y-density-2">
+      {items.map((item) => {
+        const primary = (
           <span
-            className={`text-sm font-medium ${item.suffix ? "whitespace-nowrap" : ""} ${isAvailableForUser ? item.className : "text-muted-foreground"}`}
+            data-slot="model-rate-value"
+            className={cn(
+              "min-w-0 text-sm font-medium wrap-anywhere tabular-nums",
+              isAvailableForUser ? item.className : "text-muted-foreground",
+            )}
           >
             {item.value}
             {item.suffix && (
@@ -128,8 +123,36 @@ export function PriceRateView({
               </span>
             )}
           </span>
-        </div>
-      ))}
+        )
+        return (
+          <div
+            key={item.key}
+            data-slot="model-rate"
+            className="flex min-w-0 flex-wrap items-center gap-x-2"
+          >
+            {item.label && (
+              <span className="text-sm text-muted-foreground dark:text-foreground">
+                {item.label}
+              </span>
+            )}
+            {item.secondary ? (
+              <span className="flex min-w-0 flex-col wrap-anywhere">
+                {primary}
+                <span className="text-xs text-muted-foreground">
+                  {item.secondary}
+                  {item.suffix && (
+                    <span className="text-muted-foreground dark:text-secondary-foreground">
+                      {item.suffix}
+                    </span>
+                  )}
+                </span>
+              </span>
+            ) : (
+              primary
+            )}
+          </div>
+        )
+      })}
     </div>
   )
 }

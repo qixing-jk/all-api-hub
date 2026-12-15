@@ -4,6 +4,12 @@ import { useTranslation } from "react-i18next"
 import { Badge } from "~/components/ui"
 import { ModelPriceCalculationDetails } from "~/features/ModelList/presentation/ModelItem/ModelPriceCalculationDetails"
 import { ModelPriceEvidenceBadge } from "~/features/ModelList/presentation/ModelItem/ModelPriceEvidenceBadge"
+import {
+  formatProjectedPrice,
+  projectPrice,
+  projectQuote,
+  type PriceDisplay,
+} from "~/features/ModelList/presentation/priceDisplay"
 import { PricingConditionDetails } from "~/features/ModelList/pricing/PricingConditionDetails"
 import {
   getPricingConditionTarget,
@@ -12,6 +18,7 @@ import {
 } from "~/features/ModelList/pricing/pricingScenarioNavigation"
 import {
   compactPricingRateUnitLabels,
+  formatRateLabel,
   pricingMeterLabels,
   pricingQuoteUnitLabel,
   pricingRangeLabel,
@@ -35,34 +42,49 @@ import {
 } from "~/services/modelPricing/pricingConstants"
 import type {
   PriceMeter,
+  PriceRate,
   QuoteResult,
 } from "~/services/modelPricing/pricingPlan"
-import { normalizePublishedSchedule } from "~/services/modelPricing/publishedPricing"
+import {
+  normalizePublishedSchedule,
+  type PublishedPricing,
+} from "~/services/modelPricing/publishedPricing"
 import { projectMonetaryQuoteAmount } from "~/services/modelPricing/quoteAmount"
 import {
   formatPrice,
   formatPriceCompact,
+  formatPriceTrimmed,
 } from "~/services/models/utils/modelPricing"
 
 /** Displays a scenario quote and its calculation details. */
 export function ModelPriceQuote({
   quote,
+  priceDisplay,
+  exchangeRate,
+  calculationSchedule,
+  groupRateBasis,
+  summarySchedule,
   details = false,
   isLowestPrice = false,
   metadata,
   showSummary = true,
-  onShowDetails,
+  showCalculationTrigger = true,
   sourceLabel,
   effectiveGroup,
   groupMultiplier,
   pricePrecision,
 }: {
   quote: QuoteResult
+  priceDisplay?: PriceDisplay
+  exchangeRate?: number
+  calculationSchedule?: QuoteResult["schedule"]
+  groupRateBasis?: PublishedPricing["groupRateBasis"]
+  summarySchedule?: QuoteResult["schedule"]
   details?: boolean
   isLowestPrice?: boolean
   metadata?: ReactNode
   showSummary?: boolean
-  onShowDetails?: () => void
+  showCalculationTrigger?: boolean
   sourceLabel?: string
   effectiveGroup?: string
   groupMultiplier?: number
@@ -72,21 +94,38 @@ export function ModelPriceQuote({
   const calculationId = useId()
   const { t, i18n } = useTranslation("modelList")
   const quoteAmount = projectMonetaryQuoteAmount(quote).amount
-  const formattedQuoteAmount = (() => {
-    if (!quoteAmount) return undefined
-
-    const amount = Number(quoteAmount.value)
-    if (
-      quote.unit === QUOTE_UNITS.MILLION_SELECTED_TOKENS &&
-      amount > 0 &&
-      Number(amount.toFixed(6)) === 0
+  const quoteExchangeRate = quote.calculation?.cnyPerUsd ?? exchangeRate
+  const display = priceDisplay ?? { target: quote.currency }
+  const formattedQuoteAmount =
+    quoteAmount &&
+    formatProjectedPrice(
+      t,
+      projectQuote(quote, Number(quoteAmount.value), display, exchangeRate),
+      (amount, currency) => {
+        if (quote.unit !== QUOTE_UNITS.MILLION_SELECTED_TOKENS)
+          return formatPriceTrimmed(amount, currency)
+        return amount > 0 && Number(amount.toFixed(6)) === 0
+          ? formatPrice(amount, currency, 6)
+          : formatPriceCompact(amount, currency)
+      },
     )
-      return formatPrice(amount, quote.currency, 6)
-
-    return quote.unit === QUOTE_UNITS.MILLION_SELECTED_TOKENS
-      ? formatPriceCompact(amount, quote.currency)
-      : formatPrice(amount, quote.currency, 6)
-  })()
+  const publishedRate = (rate: PriceRate) => {
+    const { value, secondary } = formatProjectedPrice(
+      t,
+      projectPrice(rate, display, quoteExchangeRate),
+      (amount, currency) => formatPrice(amount, currency, 6),
+    )
+    return (
+      <>
+        {value} / {compactUnitLabels[rate.unit]}
+        {secondary && (
+          <span className="block">
+            {secondary} / {compactUnitLabels[rate.unit]}
+          </span>
+        )}
+      </>
+    )
+  }
   const navigation = usePricingScenarioNavigation()
   const conditionTarget = getPricingConditionTarget(quote)
   const conditionTargets = getPricingConditionTargets(quote)
@@ -130,7 +169,7 @@ export function ModelPriceQuote({
   const publishedSchedule = normalizePublishedSchedule(
     quote.publishedSchedule ?? [],
   )
-  const publishedBase = publishedSchedule.find(
+  const publishedBase = (summarySchedule ?? publishedSchedule).find(
     (rule) => rule.conditions.length === 0,
   )
   const hasPublishedPrices = publishedSchedule.length > 0
@@ -168,6 +207,14 @@ export function ModelPriceQuote({
             quote.unit === QUOTE_UNITS.AUDIO_SECOND
           ? compactUnitLabels.second
           : quoteUnitLabel
+  const displayTokenRate = (rate: PriceRate) => {
+    const { main } = projectPrice(
+      { ...rate, amount: (rate.amount / rate.per) * TOKENS_PER_MILLION },
+      display,
+      quoteExchangeRate,
+    )
+    return formatPrice(main.amount, main.currency)
+  }
   const activeRanges = quote.matchedRules.flatMap((rule) =>
     rule.conditions.filter(
       (condition) => condition.kind === PRICING_CONDITION_KINDS.RANGE,
@@ -329,7 +376,7 @@ export function ModelPriceQuote({
                   ? t("scenario.noComparisonPrice")
                   : t("scenario.noComparisonTotal")
                 : t("scenario.unavailable")
-              : formattedQuoteAmount}
+              : formattedQuoteAmount?.value}
           </span>
           {quote.amount !== null &&
             quote.unit !== QUOTE_UNITS.MILLION_SELECTED_TOKENS && (
@@ -343,6 +390,11 @@ export function ModelPriceQuote({
                 /M
               </span>
             )}
+          {formattedQuoteAmount?.secondary && (
+            <span className="text-muted-foreground">
+              {formattedQuoteAmount.secondary} /{summaryUnitLabel}
+            </span>
+          )}
           {configurationAction}
           {quote.status !== QUOTE_STATUSES.COMPLETE &&
             !hasKnownSubtotal &&
@@ -365,7 +417,7 @@ export function ModelPriceQuote({
         </div>
       )}
       {showSummary && !details && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-density-1 text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-density-1 text-muted-foreground empty:hidden">
           {quote.unit === QUOTE_UNITS.MILLION_SELECTED_TOKENS && (
             <span>{t("scenario.calculationHint")}</span>
           )}
@@ -375,21 +427,27 @@ export function ModelPriceQuote({
           {quote.calculation?.comparisonQuantity !== undefined && (
             <span>{t("scenario.taskBasis")}</span>
           )}
-          <button
-            type="button"
-            className="cursor-pointer text-link underline underline-offset-2"
-            aria-expanded={onShowDetails ? undefined : showCalculation}
-            aria-controls={onShowDetails ? undefined : calculationId}
-            onClick={() =>
-              onShowDetails
-                ? onShowDetails()
-                : setShowCalculation(!showCalculation)
-            }
-          >
-            {t("scenario.calculationDetails")}
-          </button>
+          {showCalculationTrigger && (
+            <button
+              type="button"
+              className="cursor-pointer text-link underline underline-offset-2"
+              aria-expanded={showCalculation}
+              aria-controls={calculationId}
+              onClick={() => setShowCalculation(!showCalculation)}
+            >
+              {t("scenario.calculationDetails")}
+            </button>
+          )}
         </div>
       )}
+      {showSummary &&
+        !details &&
+        !showCalculation &&
+        quote.source.hasUnpricedCharges && (
+          <p className="text-muted-foreground">
+            {t("scenario.additionalChargesExcluded")}
+          </p>
+        )}
       {showSummary &&
         publishedBase &&
         quote.status !== QUOTE_STATUSES.COMPLETE && (
@@ -398,9 +456,12 @@ export function ModelPriceQuote({
             <div className="flex flex-wrap gap-x-4 gap-y-density-1">
               {Object.entries(publishedBase.rates).map(([meter, rate]) => (
                 <span key={meter}>
-                  {itemLabels[meter as PriceMeter]}:{" "}
-                  {formatPrice(rate.amount, rate.currency, 6)} /{" "}
-                  {compactUnitLabels[rate.unit]}
+                  {formatRateLabel(
+                    itemLabels[meter as PriceMeter],
+                    rate,
+                    i18n.language,
+                  )}
+                  : {publishedRate(rate)}
                 </span>
               ))}
             </div>
@@ -454,14 +515,8 @@ export function ModelPriceQuote({
               <p key={line.meter}>
                 {t("scenario.rateChange", {
                   meter: meterLabels[line.meter],
-                  from: formatPrice(
-                    (base.amount / base.per) * TOKENS_PER_MILLION,
-                    base.currency,
-                  ),
-                  to: formatPrice(
-                    (current.amount / current.per) * TOKENS_PER_MILLION,
-                    current.currency,
-                  ),
+                  from: displayTokenRate(base),
+                  to: displayTokenRate(current),
                 })}
               </p>
             )
@@ -481,8 +536,15 @@ export function ModelPriceQuote({
       {(details || showCalculation) && (
         <ModelPriceCalculationDetails
           calculationId={calculationId}
+          priceDisplay={priceDisplay}
+          exchangeRate={exchangeRate}
           quote={quote}
-          displayedSchedule={displayedSchedule}
+          displayedSchedule={calculationSchedule ?? displayedSchedule}
+          groupRateBasis={
+            calculationSchedule || !groupRateBasis
+              ? groupRateBasis
+              : { ...groupRateBasis, included: !showsPublishedSchedule }
+          }
           showsPublishedSchedule={showsPublishedSchedule}
           indexUnitLabel={quoteUnitLabel}
           meterLabels={meterLabels}

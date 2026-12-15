@@ -1,0 +1,329 @@
+import type { TFunction } from "i18next"
+import type { ReactNode } from "react"
+
+import { Badge } from "~/components/ui"
+import {
+  formatProjectedPrice,
+  projectPrice,
+  projectQuote,
+  type PriceDisplay,
+} from "~/features/ModelList/presentation/priceDisplay"
+import {
+  getPriceRateTextClass,
+  pricingQuoteUnitLabel,
+  type compactPricingRateUnitLabels,
+  type pricingRateItemLabels,
+} from "~/features/ModelList/pricing/pricingScenarioOptions"
+import { cn } from "~/lib/utils"
+import { MODEL_PRICE_PRECISION_KINDS } from "~/services/modelList/pricingModel"
+import {
+  PRICING_ISSUE_CODES,
+  QUOTE_STATUSES,
+  QUOTE_UNITS,
+} from "~/services/modelPricing/pricingConstants"
+import { formatPriceCompact } from "~/services/models/utils/modelPricing"
+
+import type { projectOfferPrice } from "../modelCardProjection"
+import { PriceRateView } from "./ModelItemPicingView"
+import { ModelPriceEvidenceBadge } from "./ModelPriceEvidenceBadge"
+import { ModelPriceQuote } from "./ModelPriceQuote"
+import { ModelPublishedPricing } from "./ModelPublishedPricing"
+import { getScopePresentation, rateSuffix } from "./modelQuoteFormatting"
+import { compareRoutes, type RouteSwitchRow } from "./modelRouteComparison"
+import { ModelRouteLedger } from "./ModelRouteLedger"
+
+/**
+ * Pair the selected price with all switchable routes. On narrow cards with
+ * variable rate lists, keep the switches above the changing price column.
+ */
+export function ModelRouteQuoteSummary({
+  offer,
+  summary,
+  fallbackPricing,
+  rows,
+  onSelect,
+  actions,
+  t,
+  language,
+  rateLabels,
+  unitLabels,
+
+  exchangeRate,
+  priceDisplay = {},
+  isStartingTier,
+  isLowestPrice,
+}: {
+  offer: RouteSwitchRow["scope"]
+  summary?: ReturnType<typeof projectOfferPrice>
+  fallbackPricing?: ReactNode
+  rows: RouteSwitchRow[]
+  onSelect?: (group: string) => void
+  actions?: ReactNode
+  t: TFunction<"modelList">
+  language: string
+  rateLabels: ReturnType<typeof pricingRateItemLabels>
+  unitLabels: ReturnType<typeof compactPricingRateUnitLabels>
+
+  exchangeRate?: number
+  priceDisplay?: PriceDisplay
+  isStartingTier?: boolean
+  isLowestPrice?: boolean
+}) {
+  /** One price projection supplies the full rate column and compact ledger price. */
+  function priceEntries(price?: ReturnType<typeof projectOfferPrice>) {
+    const quote = price?.price?.quote
+    const amount = price?.amount ?? null
+    if (quote && amount !== null) {
+      const { value: text, secondary } = formatProjectedPrice(
+        t,
+        projectQuote(quote, amount, priceDisplay, exchangeRate),
+        formatPriceCompact,
+      )
+      const unit = pricingQuoteUnitLabel(t, quote.unit)
+      const suffix = unit ? " / " + unit : ""
+
+      return [
+        {
+          key: "quote",
+          value: text + suffix,
+          compact:
+            text +
+            (quote.unit === QUOTE_UNITS.MILLION_SELECTED_TOKENS
+              ? "/M"
+              : suffix),
+          secondary,
+          suffix,
+          className: "text-foreground",
+        },
+      ]
+    }
+    const rates = price?.rates ?? []
+    return rates.map(([meter, rate]) => {
+      const label = rateLabels[meter]
+      const suffix = rateSuffix(rate, unitLabels)
+      const { value: text, secondary } = formatProjectedPrice(
+        t,
+        projectPrice(rate, priceDisplay, exchangeRate),
+        formatPriceCompact,
+      )
+      return {
+        key: meter,
+        label,
+        value: text + suffix,
+        compact: (rates.length > 1 ? label + " " : "") + text + suffix,
+        secondary,
+        suffix,
+        className: getPriceRateTextClass(meter),
+      }
+    })
+  }
+
+  const routes = compareRoutes(rows, offer.id, t, rateLabels).map((route) => {
+    const entries = priceEntries(route.row)
+    return { ...route, entries, headline: entries[0]?.compact }
+  })
+  const active = routes.find((route) => route.selected)
+  const entries = active?.entries ?? priceEntries(summary)
+  const quote = (active?.row ?? summary)?.price?.quote
+  const missingConversionOnly =
+    quote?.amount === null &&
+    quote.issues.length > 0 &&
+    quote.issues.every(
+      (issue) => issue.code === PRICING_ISSUE_CODES.EXCHANGE_RATE_MISSING,
+    )
+  const incompleteQuote =
+    quote && !missingConversionOnly && quote.status !== QUOTE_STATUSES.COMPLETE
+      ? quote
+      : undefined
+  const showLedger = !!onSelect && routes.length > 1
+  const hasPriceColumn = entries.length > 0 || !!fallbackPricing
+  const priceRows =
+    showLedger && active
+      ? routes
+      : [{ scope: offer, selected: true, entries, row: summary }]
+  // A single quote and a missing-price message can share a compact slot.
+  // Put variable-length lists below the switches on stacked cards instead.
+  const variableRates =
+    showLedger &&
+    routes.some(
+      ({ entries: rates, row }) =>
+        Math.max(1, rates.length) !== Math.max(1, entries.length) ||
+        (!rates.length && row.hasConditions),
+    )
+  const { description, facts } = showLedger
+    ? { description: undefined, facts: [] }
+    : getScopePresentation(offer, t, language)
+  const hasDescription = Boolean(description) || facts.length > 0
+  const labelClass = "text-faint-foreground"
+  const rowClass =
+    "grid grid-cols-1 gap-y-density-1 text-xs @min-[720px]:grid-cols-[56px_minmax(0,1fr)] @min-[720px]:items-baseline @min-[720px]:gap-x-2"
+
+  return (
+    <div
+      className={cn(
+        "grid gap-y-density-3 border-b border-border-subtle pb-density-3 @min-[720px]:gap-x-0 @min-[720px]:gap-y-0 @min-[720px]:border-b-0 @min-[720px]:pb-0",
+        variableRates && "@max-[720px]:gap-y-density-1-5",
+        hasPriceColumn && "@min-[720px]:grid-cols-[236px_minmax(0,1fr)]",
+      )}
+    >
+      {hasPriceColumn && (
+        <div
+          className={cn(
+            "grid min-w-0 border-border-subtle @min-[720px]:border-e @min-[720px]:pe-6",
+            variableRates &&
+              "@max-[720px]:order-last @max-[720px]:border-t @max-[720px]:pt-density-1-5",
+          )}
+        >
+          {priceRows.map(({ scope, selected, entries, row }) => (
+            <div
+              key={scope.id}
+              aria-hidden={!selected}
+              className={cn(
+                "col-start-1 row-start-1 flex min-w-0 flex-col gap-y-density-1",
+                !selected && "invisible",
+                !selected && variableRates && "@max-[720px]:hidden",
+                showLedger &&
+                  !variableRates &&
+                  !entries.length &&
+                  "@max-[720px]:justify-center",
+                selected && entries.length > 0 && "model-route-price-summary",
+              )}
+            >
+              {entries.length > 0 &&
+                (selected ? isStartingTier : row?.price?.isStartingTier) && (
+                  <Badge
+                    variant="secondary"
+                    size="sm"
+                    className="model-route-starting-tier shrink-0 self-start"
+                  >
+                    {t("modelList:scenario.startingRate")}
+                  </Badge>
+                )}
+              {selected &&
+                entries.length > 0 &&
+                !incompleteQuote &&
+                summary?.precision ===
+                  MODEL_PRICE_PRECISION_KINDS.ESTIMATED && (
+                  <div className="flex">
+                    <ModelPriceEvidenceBadge kind={summary.precision} />
+                  </div>
+                )}
+              {selected && entries.length > 0 && isLowestPrice && (
+                <Badge
+                  variant="success"
+                  size="sm"
+                  className="self-start"
+                  title={t("modelList:lowestPriceWithinBillingMode")}
+                >
+                  {t("modelList:lowestPrice")}
+                </Badge>
+              )}
+              {selected && entries.length > 0 && missingConversionOnly && (
+                <span className="text-xs text-muted-foreground">
+                  {t("modelList:scenario.missingConversion")}
+                </span>
+              )}
+              {entries.length ? (
+                <PriceRateView
+                  isAvailableForUser
+                  items={entries.map(({ secondary, suffix, ...entry }) => ({
+                    ...entry,
+                    secondary: secondary && secondary + suffix,
+                  }))}
+                />
+              ) : selected ? (
+                fallbackPricing
+              ) : (
+                row?.hasConditions &&
+                row.price?.publishedPricing && (
+                  <ModelPublishedPricing
+                    pricing={row.price.publishedPricing}
+                    schedule={row.schedule}
+                    priceDisplay={priceDisplay}
+                    exchangeRate={exchangeRate}
+                    isRouteOffer
+                    tiersDisplayedInDrawer
+                  />
+                )
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {showLedger ? (
+        <ModelRouteLedger
+          routes={routes}
+          currentLabel={offer.label}
+          onSelect={onSelect}
+          actions={actions}
+          t={t}
+          language={language}
+        />
+      ) : (
+        <div
+          className={cn(
+            "flex min-w-0 flex-col gap-y-density-2",
+            entries.length > 0 && "@min-[720px]:ps-6",
+          )}
+        >
+          <div className={rowClass}>
+            <span className={labelClass}>
+              {t("modelList:groupQuotes.routeLabel")}
+            </span>
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-density-1">
+              <span className="text-sm font-medium text-foreground">
+                {offer.label}
+              </span>
+              <span className="rounded-full bg-muted px-density-1-5 text-xs text-secondary-foreground">
+                {t("modelList:groupQuotes.currentRouteBadge")}
+              </span>
+              {actions && (
+                <div className="ms-auto flex items-center gap-x-2">
+                  {actions}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {hasDescription && (
+            <div className={rowClass}>
+              <span className={labelClass}>
+                {t("modelList:groupQuotes.routeNoteLabel")}
+              </span>
+              <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-density-1 text-muted-foreground">
+                {description && (
+                  <span className="min-w-0 wrap-anywhere">{description}</span>
+                )}
+                {facts.length > 0 && (
+                  <span className="flex flex-wrap items-center gap-1">
+                    {facts.map((fact, index) => (
+                      <span
+                        key={`${fact}-${index}`}
+                        className="rounded-md bg-muted/70 px-density-1-5 py-0.5 text-xs text-secondary-foreground"
+                      >
+                        {fact}
+                      </span>
+                    ))}
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+      {entries.length > 0 && incompleteQuote && (
+        <div className="order-last col-span-full min-w-0">
+          <ModelPriceQuote
+            quote={incompleteQuote}
+            pricePrecision={summary?.precision}
+            priceDisplay={priceDisplay}
+            exchangeRate={exchangeRate}
+            summarySchedule={[]}
+            showCalculationTrigger={false}
+          />
+        </div>
+      )}
+    </div>
+  )
+}

@@ -1,9 +1,16 @@
-import type { BrowserContext } from "@playwright/test"
+import type { BrowserContext, Locator, Page } from "@playwright/test"
 
 import { OPTIONS_PAGE_PATH } from "~/constants/extensionPages"
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
 import { OPENROUTER_WEB_ORIGIN, SITE_TYPES } from "~/constants/siteType"
 import { API_CREDENTIAL_PROFILES_TEST_IDS } from "~/features/ApiCredentialProfiles/testIds"
+import {
+  emrank,
+  kimi,
+  routerPark,
+  specs,
+} from "~/features/DevPanel/modelCardCatalogResponses"
+import { sharedRows } from "~/features/DevPanel/modelCardResponses"
 import { MODEL_LIST_TEST_IDS } from "~/features/ModelList/testIds"
 import { OPENROUTER_API_BASE_URL } from "~/services/accountSiteDefinitions/identifiers"
 import { STORAGE_KEYS } from "~/services/core/storageKeys"
@@ -25,6 +32,12 @@ import {
   getServiceWorker,
 } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+import { assertModelSummaryRates } from "~~/e2e/utils/modelCardLayout"
+import {
+  assertModelDisclosure,
+  captureModelDisclosure,
+  disclosureOffset,
+} from "~~/e2e/utils/modelListDisclosure"
 import { parallelizeShardableSpec } from "~~/e2e/utils/parallelizeShardableSpec"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 import mediaPricingRows from "~~/tests/fixtures/newApi/mediaPricing.json" with { type: "json" }
@@ -87,6 +100,11 @@ const PRICING_MODELS: ModelPricing[] = [
   },
 ]
 
+const waitForModelToast = (page: Page) =>
+  page
+    .getByText("Model data loaded successfully", { exact: true })
+    .waitFor({ state: "hidden" })
+
 test("renders Chinese per-call prices with a distinct call unit", async ({
   context,
   extensionId,
@@ -108,10 +126,6 @@ test("renders Chinese per-call prices with a distinct call unit", async ({
     account: { accountId: "model-list-account" },
     expectations: { sourceLabel: "Model Catalog Account", totalModels: 1 },
   })
-  const currencyToggle = page.getByRole("switch", {
-    name: "CNY prices",
-  })
-  if (await currencyToggle.isChecked()) await currencyToggle.click()
   await forceExtensionLanguage(page, "zh-CN")
   await page.reload()
   await waitForExtensionRoot(page)
@@ -133,13 +147,18 @@ test("renders Chinese per-call prices with a distinct call unit", async ({
 async function seedModelListAccount(
   context: BrowserContext,
   pricingModels: ModelPricing[] = PRICING_MODELS,
+  siteName = "Model Catalog Account",
+  groups: Record<string, { desc: string; ratio: number }> = {
+    default: { desc: "Default", ratio: 1 },
+    vip: { desc: "VIP", ratio: 1.5 },
+  },
 ) {
   const serviceWorker = await getServiceWorker(context)
 
   await seedStoredAccounts(serviceWorker, [
     createStoredAccount({
       id: "model-list-account",
-      site_name: "Model Catalog Account",
+      site_name: siteName,
       site_url: MODEL_LIST_BASE_URL,
       account_info: {
         id: "51",
@@ -153,10 +172,7 @@ async function seedModelListAccount(
     baseUrl: MODEL_LIST_BASE_URL,
     models: pricingModels.map((model) => model.model_name),
     pricingModels,
-    groups: {
-      default: { desc: "Default", ratio: 1 },
-      vip: { desc: "VIP", ratio: 1.5 },
-    },
+    groups,
   })
 }
 
@@ -381,6 +397,103 @@ async function seedPriceComparisonAccounts(
   })
 }
 
+test("aligns group offers with the expanded base rates", async ({
+  context,
+  extensionDir,
+  extensionId,
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await seedPriceComparisonAccounts(context, true)
+  await verifyAccountModelCatalogUsage({
+    page,
+    extensionId,
+    account: { accountId: PRICE_COMPARISON_ACCOUNT_B_ID },
+    expectations: { totalModels: 1 },
+  })
+  const card = page
+    .getByTestId(MODEL_LIST_TEST_IDS.modelDisplay)
+    .locator('[data-slot="card"]')
+    .filter({ hasText: "Comparison Account B" })
+  await card.getByRole("button", { name: "Details Expand" }).click()
+  const vip = card.getByRole("button", { name: "View quote for vip" })
+  await vip.click()
+  await expect(vip).toHaveAttribute("aria-pressed", "true")
+  const reset = card.getByRole("button", { name: "Choose group automatically" })
+  await expect(reset).toBeVisible()
+  const base = card.getByRole("group", { name: "Base rates" })
+  await expect(base).toBeVisible()
+  const offers = card
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("button", { name: /^View quote for / }) })
+  await expect(offers).toHaveCount(2)
+  await expect(offers.nth(0).locator("dd")).toHaveText([
+    "$4.00/M≈ ¥28.00/M",
+    "$4.00/M≈ ¥28.00/M",
+    "$0 / call≈ ¥0 / call",
+  ])
+  await expect(offers.nth(1).locator("dd")).toHaveText([
+    "$12.00/M≈ ¥84.00/M",
+    "$12.00/M≈ ¥84.00/M",
+    "$0 / call≈ ¥0 / call",
+  ])
+  await expect(base.locator("dt")).toHaveText(["Input", "Output", "Request"])
+  await expect(base.locator("dd")).toHaveText([
+    /\$4\.0000/,
+    /\$4\.0000/,
+    /\$0 \/ call/,
+  ])
+  const columns = (row: Locator) =>
+    row.locator("dt").evaluateAll((labels) =>
+      labels.map((label) => {
+        const heading = label.getBoundingClientRect()
+        const value = label.nextElementSibling!.getBoundingClientRect()
+        return {
+          meter: label.textContent,
+          labelX: Math.round(heading.x),
+          valueX: Math.round(value.x),
+          stacked: value.top >= heading.bottom - 1,
+        }
+      }),
+    )
+  await page
+    .getByText("Model data loaded successfully", { exact: true })
+    .waitFor({ state: "hidden" })
+  for (const [id, width] of [
+    ["wide", 1536],
+    ["medium", 1100],
+    ["narrow", 390],
+  ] as const) {
+    await page.setViewportSize({ width, height: 1400 })
+    await captureVisualViews({
+      page,
+      extensionDir,
+      ready: reset,
+      captureTarget: card,
+      id: `group-rates-${id}`,
+    })
+    const expected = await columns(base)
+    for (const row of await offers.all()) {
+      const actual = await columns(row)
+      if (process.env.AAH_VISUAL_CAPTURE_DIR)
+        console.info(id, JSON.stringify({ actual, expected }))
+      expect(actual).toEqual(expected)
+    }
+    expect(
+      await card.evaluate((node) => node.scrollWidth - node.clientWidth),
+    ).toBeLessThanOrEqual(1)
+  }
+  await reset.click()
+  await expect(reset).toBeHidden()
+})
+
+function verticalCenter(control: Locator) {
+  return control.evaluate((node) => {
+    const { top, height } = node.getBoundingClientRect()
+    return top + height / 2
+  })
+}
+
 test("keeps all-account sources with their group controls", async ({
   context,
   extensionDir,
@@ -447,12 +560,9 @@ test("keeps all-account sources with their group controls", async ({
   await expect(accountA.getByRole("button", { name: "Open site" })).toHaveCount(
     0,
   )
-  const [sourceBounds, groupBounds] = await Promise.all([
-    source.boundingBox(),
-    group.boundingBox(),
-  ])
-  expect(sourceBounds!.y).toBeLessThan(groupBounds!.y + groupBounds!.height)
-  expect(groupBounds!.y).toBeLessThan(sourceBounds!.y + sourceBounds!.height)
+  expect(
+    Math.abs((await verticalCenter(source)) - (await verticalCenter(group))),
+  ).toBeLessThanOrEqual(1)
 
   await source.focus()
   await page.keyboard.press("Enter")
@@ -518,9 +628,9 @@ test("keeps all-account sources with their group controls", async ({
   await page.setViewportSize({ width: 1536, height: 940 })
   const [wideSource, details] = await Promise.all([
     source.boundingBox(),
-    accountA.getByRole("button", { name: "Expand details" }).boundingBox(),
+    accountA.getByRole("button", { name: "Details Expand" }).boundingBox(),
   ])
-  expect(details!.x - (wideSource!.x + wideSource!.width)).toBeLessThan(24)
+  expect(wideSource!.y + wideSource!.height).toBeLessThanOrEqual(details!.y)
 })
 
 async function seedMixedOpenRouterModelList(context: BrowserContext) {
@@ -831,8 +941,8 @@ test("keeps the fee captions on adjacent mixed and single-rate cards", async ({
   await forceExtensionLanguage(page, "zh-CN")
   await page.reload()
   await waitForExtensionRoot(page)
-  await expect(mixedCard.getByText("请求", { exact: true })).toBeVisible()
-  await expect(mixedCard.getByText("$0 / 次", { exact: true })).toBeVisible()
+  await expect(mixedCard.getByText("请求", { exact: true })).toHaveCount(0)
+  await expect(mixedCard.getByText("$0 / 次", { exact: true })).toHaveCount(0)
   await expect(mixedCard.getByText("缓存读取", { exact: true })).toBeVisible()
   await expect(imageCard.getByText("图片", { exact: true })).toBeVisible()
   await expect(
@@ -868,9 +978,12 @@ test("loads account-backed models from the options route", async ({
     .getByTestId(MODEL_LIST_TEST_IDS.headerPriceComparisonButton)
     .click()
   await page
-    .getByRole("button", { name: "View calculation", exact: true })
+    .getByRole("button", { name: "Details Expand", exact: true })
     .first()
     .click()
+  await expect(
+    page.getByRole("heading", { name: "View calculation", exact: true }),
+  ).toBeVisible()
   const sourceLink = page
     .getByRole("link", { name: "View pricing source", exact: true })
     .first()
@@ -884,6 +997,167 @@ test("loads account-backed models from the options route", async ({
   )
 })
 
+test("keeps model controls together above prices for a numeric site name", async ({
+  context,
+  extensionDir,
+  extensionId,
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await seedModelListAccount(context, [atIndex(PRICING_MODELS, 0)], "243344")
+  await verifyAccountModelCatalogUsage({
+    page,
+    extensionId,
+    account: { accountId: "model-list-account" },
+    expectations: { totalModels: 1 },
+  })
+  const card = page
+    .locator("[data-model-row-key]")
+    .filter({ hasText: "gpt-4o-mini" })
+  const title = card.getByRole("heading", { name: "gpt-4o-mini" })
+  const scope = card.getByRole("group", { name: "Site and group" })
+  const site = scope.getByRole("button", { name: "243344" })
+  const status = card.getByText("Not tested", { exact: true })
+  const group = scope.getByRole("combobox", { name: "Model group" })
+  const capabilities = card.getByRole("button", { name: "Model Capabilities" })
+  await expect(site).toBeVisible()
+  await expect(status).toBeVisible()
+  await expect(group).toBeVisible()
+  await expect(capabilities).toHaveText("")
+  await expect(capabilities).toHaveCSS("border-style", "dashed")
+  await page
+    .getByText("Model data loaded successfully", { exact: true })
+    .waitFor({ state: "hidden" })
+  for (const [id, width] of [
+    ["wide", 1536],
+    ["medium", 1100],
+    ["narrow", 390],
+  ] as const) {
+    await page.setViewportSize({ width, height: 1400 })
+    const groupY = await verticalCenter(group)
+    const siteEnd = await site.evaluate(
+      (node) => node.getBoundingClientRect().right,
+    )
+    const groupStart = await group.evaluate(
+      (node) => node.getBoundingClientRect().left,
+    )
+    expect(groupStart - siteEnd).toBeCloseTo(1)
+    expect(Math.abs((await verticalCenter(site)) - groupY)).toBeLessThanOrEqual(
+      1,
+    )
+    expect(
+      Math.abs((await verticalCenter(status)) - groupY),
+    ).toBeLessThanOrEqual(1)
+    expect(groupY).toBeLessThan(
+      await verticalCenter(card.getByText("Input", { exact: true })),
+    )
+    await expect(capabilities.locator("svg")).toBeVisible()
+    expect(
+      Math.abs(
+        (await verticalCenter(capabilities)) - (await verticalCenter(title)),
+      ),
+    ).toBeLessThanOrEqual(1)
+    expect(
+      await card.evaluate((node) => node.scrollWidth - node.clientWidth),
+    ).toBeLessThanOrEqual(1)
+    await captureVisualViews({
+      page,
+      extensionDir,
+      ready: group,
+      captureTarget: card,
+      id: `model-controls-${id}`,
+    })
+  }
+  await capabilities.click()
+  await expect(
+    page.getByText("Capability details are unavailable for this model."),
+  ).toBeVisible()
+  await page.keyboard.press("Escape")
+  await site.click()
+  await expect(
+    page.getByRole("dialog").getByRole("button", { name: "Copy site URL" }),
+  ).toBeVisible()
+})
+
+const LONG_GROUP_NAME =
+  "Long default route name that would otherwise push the selector beyond the card"
+
+test("keeps a numeric site readable beside long model groups", async ({
+  context,
+  extensionDir,
+  extensionId,
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  const model = {
+    ...atIndex(PRICING_MODELS, 0),
+    groupDisplayNames: { default: LONG_GROUP_NAME },
+  }
+  await seedModelListAccount(
+    context,
+    [
+      model,
+      {
+        ...model,
+        model_name: "single-group-model",
+        enable_groups: ["default"],
+      },
+    ],
+    "243344",
+  )
+  await verifyAccountModelCatalogUsage({
+    page,
+    extensionId,
+    account: { accountId: "model-list-account" },
+    expectations: { totalModels: 2 },
+  })
+  await page
+    .getByText("Model data loaded successfully", { exact: true })
+    .waitFor({ state: "hidden" })
+  const cards = page.locator("[data-model-row-key]")
+  const selectable = cards.filter({ hasText: model.model_name })
+  const single = cards.filter({ hasText: "single-group-model" })
+  const selector = selectable.getByRole("combobox", { name: "Model group" })
+  await selectable.getByRole("button", { name: "243344" }).focus()
+  await page.keyboard.press("Tab")
+  await expect(selector).toBeFocused()
+  await page.keyboard.press("Enter")
+  await page.getByRole("option", { name: LONG_GROUP_NAME }).click()
+  await expect(selector).toContainText(LONG_GROUP_NAME)
+  await expect(single.getByRole("combobox")).toHaveCount(0)
+
+  for (const width of [390, 340]) {
+    await page.setViewportSize({ width, height: 1400 })
+    for (const [state, card] of [
+      ["selected", selectable],
+      ["single", single],
+    ] as const) {
+      const scope = card.getByRole("group", { name: "Site and group" })
+      const site = scope.getByRole("button", { name: "243344" })
+      const label = site.getByText("243344", { exact: true })
+      const group = scope.getByText(LONG_GROUP_NAME)
+      await expect(group).toBeVisible()
+      await captureVisualViews({
+        page,
+        extensionDir,
+        ready: scope,
+        captureTarget: card,
+        id: `numeric-site-${state}-${width}`,
+      })
+      const { clientWidth, scrollWidth } = await label.evaluate((node) => ({
+        clientWidth: node.clientWidth,
+        scrollWidth: node.scrollWidth,
+      }))
+      expect(clientWidth).toBeGreaterThan(0)
+      expect(clientWidth, `${state} at ${width}px`).toBe(scrollWidth)
+      expect(
+        await card.evaluate((node) => node.scrollWidth - node.clientWidth),
+      ).toBeLessThanOrEqual(1)
+    }
+    await expectGroupSelectorInsideRow(selector)
+  }
+})
+
 test("keeps a long account group label inside its model row on narrow screens", async ({
   context,
   extensionId,
@@ -895,8 +1169,7 @@ test("keeps a long account group label inside its model row on narrow screens", 
       ...atIndex(PRICING_MODELS, 0),
       model_name: "long-group-label-model",
       groupDisplayNames: {
-        default:
-          "Long default route name that would otherwise push the selector beyond the card",
+        default: LONG_GROUP_NAME,
         vip: "Long premium route name that also needs a bounded selector width",
       },
     },
@@ -919,7 +1192,11 @@ test("keeps a long account group label inside its model row on narrow screens", 
     name: "Model group",
   })
   await groupSelector.click()
-  await page.getByRole("option", { name: /Long default route name/u }).click()
+  await page.getByRole("option", { name: LONG_GROUP_NAME }).click()
+  await expectGroupSelectorInsideRow(groupSelector)
+})
+
+async function expectGroupSelectorInsideRow(groupSelector: Locator) {
   const layout = await groupSelector.evaluate((selector) => {
     const selectorBounds = selector.getBoundingClientRect()
     const rowBounds = selector
@@ -937,6 +1214,7 @@ test("keeps a long account group label inside its model row on narrow screens", 
       arrowInsideSelector:
         arrowBounds !== undefined &&
         arrowBounds.width > 0 &&
+        arrowBounds.left >= selectorBounds.left - 1 &&
         arrowBounds.right <= selectorBounds.right + 1,
     }
   })
@@ -946,7 +1224,86 @@ test("keeps a long account group label inside its model row on narrow screens", 
     labelCanShrink: true,
     arrowInsideSelector: true,
   })
-})
+}
+
+for (const width of [1536, 390]) {
+  test(`keeps the account pricing link for an unresolved expression at ${width}px`, async ({
+    context,
+    extensionDir,
+    extensionId,
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 3000 })
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await stubLlmMetadataIndex(context)
+    const models = Object.entries({
+      "expression-model": "arbitrary()",
+      "expression-version": 'v9:tier("base", c * 2)',
+      "condition-syntax": 'c == 100 ? tier("a", c * 2) : tier("b", c * 3)',
+      "request-condition":
+        '(tier("base", c * 2)) * (header("x") == "y" ? 2 : 1)',
+    }).map(([model_name, billing_expr]) => ({
+      ...atIndex(PRICING_MODELS, 0),
+      model_name,
+      model_description: "",
+      billing_mode: "tiered_expr",
+      billing_expr,
+    }))
+    await seedModelListAccount(context, models)
+    await verifyAccountModelCatalogUsage({
+      page,
+      extensionId,
+      account: { accountId: "model-list-account" },
+      expectations: {
+        sourceLabel: "Model Catalog Account",
+        totalModels: models.length,
+      },
+    })
+    const display = page.getByTestId(MODEL_LIST_TEST_IDS.modelDisplay)
+    const cardFor = (name: string) =>
+      display.locator('[data-slot="card"]').filter({
+        has: page.getByRole("heading", { name, exact: true }),
+      })
+    for (const { model_name } of models) {
+      const card = cardFor(model_name)
+      await card.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton).click()
+      await assertModelDisclosure(card, true)
+    }
+    await captureVisualViews({
+      page,
+      extensionDir,
+      ready: display,
+      captureTarget: display,
+      beforeCapture: () => waitForModelToast(page),
+      id: `account-expressions-${width}`,
+    })
+    for (const { model_name } of models) {
+      const card = cardFor(model_name)
+      await expect(card).not.toContainText(
+        /Base rates|Item prices|Detailed Pricing|\$0/,
+      )
+      await expect(
+        card.getByText("No published price", { exact: true }),
+      ).toHaveCount(2)
+      await expect(card).toContainText(
+        "Some billing rules cannot currently be calculated",
+      )
+      const source = card.getByRole("link", { name: "View pricing source" })
+      const url = `${MODEL_LIST_BASE_URL}/pricing?search=${model_name}`
+      await expect(source).toHaveCount(1)
+      await expect(source).toBeVisible()
+      await expect(source).toHaveAttribute("href", url)
+      await card.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton).click()
+      await expect(source).toBeVisible()
+      await context.route(url, (route) => route.fulfill({ body: "Pricing" }))
+      const opened = page.waitForEvent("popup")
+      await source.click()
+      const pricing = await opened
+      await expect(pricing).toHaveURL(url)
+      await pricing.close()
+    }
+  })
+}
 
 test("explains unavailable legacy pricing in expanded comparison details", async ({
   context,
@@ -1032,7 +1389,7 @@ test("groups same-model offers when comparing prices at narrow options width", a
     name: `${PRICE_COMPARISON_MODEL_ID} Token-based billing`,
   })
   await expect(comparisonGroup).toBeVisible()
-  await expect(comparisonGroup).toContainText("Comparable offers: 2")
+  await expect(comparisonGroup).toContainText("Comparable models: 2")
   await expect(comparisonGroup).toContainText("Comparison Account A")
   await expect(comparisonGroup).toContainText("Comparison Account B")
 
@@ -1045,7 +1402,7 @@ test("groups same-model offers when comparing prices at narrow options width", a
 
   await page.getByRole("combobox", { name: "Use case" }).click()
   await page.getByRole("option", { name: "Coding agent" }).click()
-  await expect(comparisonGroup).toContainText("Comparable offers: 1")
+  await expect(comparisonGroup).toContainText("Comparable models: 1")
   await expect(comparisonGroup).toContainText(
     "Not compared under current conditions: 1",
   )
@@ -1061,6 +1418,146 @@ test("groups same-model offers when comparing prices at narrow options width", a
       (element) => element.scrollWidth <= element.clientWidth + 1,
     ),
   ).toBe(true)
+})
+
+test("compares peak rates across partial, unavailable and complete group quotes", async ({
+  context,
+  extensionDir,
+  extensionId,
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date("2026-12-14T10:00:00+08:00"))
+  await page.setViewportSize({ width: 1440, height: 5600 })
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await seedModelListAccount(
+    context,
+    [{ ...atIndex(PRICING_MODELS, 0), ...sharedRows.timed }],
+    "Model Catalog Account",
+    {
+      default: { desc: "Default", ratio: 1 },
+      priority: { desc: "Priority", ratio: 2 },
+    },
+  )
+  await verifyAccountModelCatalogUsage({
+    page,
+    extensionId,
+    account: { accountId: "model-list-account" },
+    expectations: { sourceLabel: "Model Catalog Account", totalModels: 1 },
+  })
+  await page
+    .getByTestId(MODEL_LIST_TEST_IDS.headerPriceComparisonButton)
+    .click()
+  const controls = page.getByRole("region", {
+    name: "Set conditions",
+    exact: true,
+  })
+  await page.getByRole("combobox", { name: "Price currency" }).click()
+  await page.getByRole("option", { name: "USD ($)" }).click()
+  const adjust = controls.getByText("Adjust comparison", { exact: true })
+  const setWeights = async (
+    input: number,
+    output: number,
+    cacheWrite: number,
+  ) => {
+    await adjust.click()
+    for (const [meter, value] of Object.entries({
+      input,
+      output,
+      cacheRead: 0,
+      cacheWrite,
+    })) {
+      await controls
+        .locator(`#model-price-comparison-weight-${meter}`)
+        .fill(String(value))
+    }
+    await adjust.click()
+  }
+  await setWeights(70, 20, 10)
+  const card = page.getByRole("region", {
+    name: "time-window-model Token-based billing",
+  })
+  await card.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton).click()
+  const group = card.getByRole("combobox", { name: "Model group" })
+  const capture = async (
+    state: string,
+    subtotal: string | null,
+    target = card,
+  ) => {
+    const details = target.getByRole("region", { name: "View calculation" })
+    if (subtotal) {
+      await expect(details.getByRole("table")).toContainText(subtotal)
+    } else {
+      await expect(target).toContainText("Choose Billing response format")
+      await expect(target).not.toContainText("Known price")
+      await expect(details.getByRole("table")).toHaveCount(0)
+    }
+    const peak = {
+      name: /^Asia\/Shanghai Hour >= 9 · Asia\/Shanghai Hour < 12$/,
+    }
+    const doubled = state !== "auto" && state !== "restored"
+    const current = details.getByRole("group", peak)
+    await expect(target.getByRole("group", peak)).toHaveCount(
+      target === card ? 2 : 1,
+    )
+    await expect(current).toContainText("Matched rule")
+    await expect(current).toContainText(doubled ? "$6.0000" : "$3.0000")
+    await expect(current).toContainText(doubled ? "$18.0000" : "$9.0000")
+    await expect(current).toContainText(doubled ? "$0.2000" : "$0.1000")
+    const openAI = details.getByRole("group", {
+      name: /^Asia\/Shanghai Hour >= 9 · Asia\/Shanghai Hour < 12 · Billing response format: OpenAI$/,
+    })
+    await expect(
+      openAI.getByText("Cache write", { exact: true }).locator(".."),
+    ).toContainText(doubled ? "$6.0000" : "$3.0000")
+    await captureVisualViews({
+      page,
+      extensionDir,
+      ready: details,
+      captureTarget: target,
+      id: "timed-" + state,
+    })
+  }
+  await capture("auto", "$3.900000")
+  await group.click()
+  await page.getByRole("option", { name: "priority (2x)" }).click()
+  await capture("locked", "$7.800000")
+  await adjust.click()
+  await controls.getByText("Other billing conditions", { exact: true }).click()
+  const format = controls.getByRole("combobox", {
+    name: "Billing response format",
+  })
+  const chooseFormat = async (name: "OpenAI" | "Unspecified") => {
+    await format.click()
+    await page.getByRole("option", { name, exact: true }).click()
+    await adjust.click()
+  }
+  await chooseFormat("OpenAI")
+  await capture("complete", "$8.400000")
+  await adjust.click()
+  await chooseFormat("Unspecified")
+  await group.click()
+  await page
+    .getByRole("option", { name: "All groups (2)", exact: true })
+    .click()
+  await capture("restored", "$3.900000")
+
+  await group.click()
+  await page.getByRole("option", { name: "priority (2x)" }).click()
+  await setWeights(1, 0, 99)
+  await capture("write-partial", "$0.060000")
+  await setWeights(0, 0, 100)
+  await capture("write-unavailable", null)
+  await adjust.click()
+  await chooseFormat("OpenAI")
+  await capture("write-complete", "$6.000000")
+  await adjust.click()
+  await chooseFormat("Unspecified")
+  await page.getByRole("switch", { name: "Expand account groups" }).click()
+  const fixed = card
+    .locator('[data-slot="card"]')
+    .filter({ hasText: "priority (2x)" })
+  await fixed.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton).click()
+  await capture("write-independent", null, fixed)
 })
 
 test("keeps mixed pricing settings compact and opens the missing condition group", async ({
@@ -1119,7 +1616,10 @@ test("keeps mixed pricing settings compact and opens the missing condition group
   ).toBeHidden()
   await expect(
     tieredCard.getByRole("button", { name: /^View \d+ price tiers$/u }),
-  ).toHaveAttribute("aria-expanded", "false")
+  ).toHaveCount(0)
+  await expect(
+    tieredCard.getByRole("button", { name: "Details Expand" }),
+  ).toBeVisible()
   await captureVisualViews({
     page,
     ready: referenceRate,
@@ -1178,16 +1678,14 @@ test("keeps mixed pricing settings compact and opens the missing condition group
     controls.getByLabel("Video quality", { exact: true }),
   ).toBeHidden()
   const url = page.url()
-  await page
-    .getByRole("button", { name: "Set conditions · Image size", exact: true })
-    .first()
-    .click()
+  await controls.getByText("Image settings", { exact: true }).click()
   const size = controls.getByRole("combobox", {
     name: "Image size",
     exact: true,
   })
-  await expect(size).toBeFocused()
   await expect(size).toBeVisible()
+  await size.focus()
+  await expect(size).toBeFocused()
   await expect(
     controls.getByLabel("Video quality", { exact: true }),
   ).toBeHidden()
@@ -1206,6 +1704,7 @@ test("keeps mixed pricing settings compact and opens the missing condition group
 
 test("loads personalized OpenRouter catalogs with visible provider fallback and retry", async ({
   context,
+  extensionDir,
   extensionId,
   page,
 }) => {
@@ -1261,9 +1760,8 @@ test("loads personalized OpenRouter catalogs with visible provider fallback and 
     name: "Reference input length (tokens, including cache) · Context: 200001–∞ tokens",
     exact: true,
   })
-  await page.getByRole("button", { name: /^View \d+ price tiers?$/u }).click()
   await expect(inputTier).toBeVisible()
-  await expect(inputTier.getByText("$3.0000/M", { exact: true })).toBeVisible()
+  await expect(inputTier).toContainText("$3.0000")
   await expect(
     page.getByRole("link", { name: "View pricing source", exact: true }),
   ).toHaveAttribute(
@@ -1288,6 +1786,21 @@ test("loads personalized OpenRouter catalogs with visible provider fallback and 
     "href",
     `${OPENROUTER_WEB_ORIGIN}/api/v1/models/${OPENROUTER_PERSONALIZED_MODEL_A_ID}/endpoints`,
   )
+  const personalizedModel = page.locator('[data-slot="card"]').filter({
+    has: page.getByRole("heading", {
+      name: OPENROUTER_PERSONALIZED_MODEL_A_NAME,
+      exact: true,
+    }),
+  })
+  await captureVisualViews({
+    page,
+    ready: personalizedModel,
+    captureTarget: personalizedModel,
+    beforeCapture: () => waitForModelToast(page),
+    id: "openrouter-personalized-metadata-expanded",
+    extensionDir,
+    views: [{ id: "desktop", width: 1280, height: 1800, theme: "light" }],
+  })
 
   await expect.poll(() => personalizedCatalogRequests.length).toBe(1)
   expect(personalizedCatalogRequests[0]).toEqual({
@@ -1319,21 +1832,90 @@ test("loads personalized OpenRouter catalogs with visible provider fallback and 
   const modelScroller = page
     .getByTestId(MODEL_LIST_TEST_IDS.modelDisplay)
     .locator("[data-virtuoso-scroller]")
-  await expect(async () => {
-    // The virtual list's total height can change as source rows are measured.
-    await modelScroller.evaluate((element) => {
-      element.scrollTop = element.scrollHeight
-    })
-    await expect(
-      page
-        .getByTestId(MODEL_LIST_TEST_IDS.modelDisplay)
-        .locator("span")
-        .getByText("OpenRouter · Provider Model Catalog", { exact: true }),
-    ).toBeVisible({ timeout: 1_000 })
-  }).toPass({ timeout: 10_000 })
   await expect(page.getByText("Using the provider-wide catalog")).toBeVisible()
   await expect(page.getByText(/^Total 3 models$/)).toBeVisible()
   await expect(page.getByText(/^Showing 3 models$/)).toBeVisible()
+  const providerFallback = page.locator('[data-slot="card"]').filter({
+    has: page.getByRole("heading", {
+      name: OPENROUTER_MODEL_DISPLAY_NAME,
+      exact: true,
+    }),
+  })
+  // Wait for all sources before scrolling. A late row can evict the fallback
+  // from the virtual list between finding its badge and measuring its rates.
+  const revealFallback = () =>
+    expect(async () => {
+      await modelScroller.evaluate((element) => {
+        element.scrollTop = element.scrollHeight
+      })
+      await expect(
+        providerFallback
+          .locator("span")
+          .getByText("OpenRouter · Provider Model Catalog", { exact: true }),
+      ).toBeVisible({ timeout: 1_000 })
+    }).toPass({ timeout: 10_000 })
+  await revealFallback()
+  await expect(
+    providerFallback.getByRole("button", { name: /View 2 price tiers/u }),
+  ).toHaveCount(0)
+  const fallbackToggle = providerFallback.getByRole("button", {
+    name: "Details Expand",
+    exact: true,
+  })
+  const captureFallback = (expanded: boolean) =>
+    captureModelDisclosure({
+      page,
+      card: providerFallback,
+      id: `openrouter-provider-catalog-fallback-${expanded ? "expanded" : "collapsed"}`,
+      expanded,
+      extensionDir,
+      desktopWidth: 1280,
+      // The full catalog facts exceed the virtual list's 70vh viewport.
+      desktopHeight: expanded ? 2100 : 1200,
+      narrowHeight: expanded ? 2800 : 1800,
+      beforeCapture: async () => {
+        await page
+          .getByText("Model data loaded successfully", { exact: true })
+          .waitFor({ state: "hidden" })
+        await revealFallback()
+      },
+    })
+  await assertModelDisclosure(providerFallback, false)
+  expect(await assertModelSummaryRates(providerFallback, 4)).toBe(1)
+  await captureFallback(false)
+  const initialOffset = await disclosureOffset(providerFallback)
+  await fallbackToggle.click()
+  const panel = await assertModelDisclosure(providerFallback, true)
+  expect(await disclosureOffset(providerFallback)).toBeCloseTo(initialOffset)
+  await expect(panel.getByTestId("model-list-model-details")).toBeVisible()
+  await expect(providerFallback).toContainText("Base rates")
+  await expect(providerFallback).toContainText("Context: 200001–∞ tokens")
+  await expect(
+    providerFallback.getByRole("button", { name: /View 2 price tiers/u }),
+  ).toHaveCount(0)
+  const facts = panel.getByTestId("model-presentation-details")
+  const pricing = await facts
+    .getByRole("heading", { name: "Pricing", exact: true })
+    .boundingBox()
+  const architecture = await facts
+    .getByRole("heading", { name: "Architecture" })
+    .boundingBox()
+  expect(architecture!.y).toBeCloseTo(pricing!.y)
+  expect(architecture!.x).toBeGreaterThan(pricing!.x + pricing!.width)
+  const routing = facts.getByRole("region", { name: "Routing provider" })
+  expect(
+    (await routing.getByText("Content moderation").boundingBox())!.y,
+  ).toBeCloseTo(
+    (await routing.getByText("Routing context limit").boundingBox())!.y,
+  )
+  await captureFallback(true)
+  await providerFallback
+    .getByRole("button", { name: "Details Collapse", exact: true })
+    .click()
+  await page.setViewportSize({ width: 390, height: 900 })
+  await revealFallback()
+  await assertModelDisclosure(providerFallback, false)
+  expect(await assertModelSummaryRates(providerFallback, 4)).toBeGreaterThan(1)
   expect(publicCatalogRequests).toHaveLength(1)
 
   const publicRequest = publicCatalogRequests[0]!
@@ -1372,6 +1954,71 @@ test("loads personalized OpenRouter catalogs with visible provider fallback and 
     }),
   ).toHaveCount(0)
   await expect(page.getByText(/^Total 3 models$/)).toBeVisible()
+})
+
+test("names the OpenRouter details disclosure by its visible Simplified Chinese labels", async ({
+  context,
+  extensionDir,
+  extensionId,
+  page,
+}) => {
+  await seedMixedOpenRouterModelList(context)
+  // The catalog details need enough room inside the virtual list's 70vh limit.
+  await page.setViewportSize({ width: 1280, height: 2100 })
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.goto(
+    `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}?accountId=all#${MENU_ITEM_IDS.MODELS}`,
+  )
+  await waitForExtensionRoot(page)
+  await page
+    .getByRole("button", { name: /^Interface language selector:/u })
+    .click()
+  await page
+    .getByRole("menuitemradio", { name: "Simplified Chinese", exact: true })
+    .click()
+  await expect(
+    page.getByRole("heading", { name: "当前使用提供商级目录" }),
+  ).toBeVisible()
+
+  const card = page.locator('[data-slot="card"]').filter({
+    has: page.getByRole("heading", {
+      name: OPENROUTER_MODEL_DISPLAY_NAME,
+      exact: true,
+    }),
+  })
+  const toggle = card.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton)
+  const capture = (state: "collapsed" | "expanded") =>
+    captureVisualViews({
+      page,
+      ready: card,
+      captureTarget: card,
+      id: `openrouter-details-zh-cn-${state}`,
+      extensionDir,
+      beforeCapture: async () => {
+        await page
+          .getByText("模型数据加载成功", { exact: true })
+          .waitFor({ state: "hidden" })
+        await card.scrollIntoViewIfNeeded()
+        await expect(card).toBeInViewport({ ratio: 0.99 })
+      },
+    })
+
+  await assertModelDisclosure(card, false)
+  await expect(toggle.getByText("详情", { exact: true })).toBeVisible()
+  await expect(toggle.getByText("展开", { exact: true })).toBeVisible()
+  await expect(toggle).toHaveAccessibleName("详情 展开")
+
+  await toggle.click()
+  await assertModelDisclosure(card, true)
+  await expect(toggle.getByText("详情", { exact: true })).toBeVisible()
+  await expect(toggle.getByText("收起", { exact: true })).toBeVisible()
+  await expect(toggle).toHaveAccessibleName("详情 收起")
+  await capture("expanded")
+
+  await toggle.click()
+  await assertModelDisclosure(card, false)
+  await expect(toggle).toHaveAccessibleName("详情 展开")
+  await capture("collapsed")
 })
 
 test("routes no-source setup CTAs to account and API credential management", async ({
@@ -1417,7 +2064,9 @@ test("creates an API profile from the empty model list and loads models from it"
   context,
   extensionId,
   page,
+  extensionDir,
 }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
   const serviceWorker = await getServiceWorker(context)
   await context.route(
     "https://first-model-profile.example.com/v1/models",
@@ -1525,6 +2174,22 @@ test("creates an API profile from the empty model list and loads models from it"
   await expect(
     page.getByText("Credential: First Model Profile", { exact: false }).first(),
   ).toBeVisible()
+  const rows = page.getByTestId(MODEL_LIST_TEST_IDS.modelDisplay)
+  await expect(
+    rows.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton),
+  ).toHaveCount(0)
+  await expect(
+    rows.getByTestId(MODEL_LIST_TEST_IDS.verifyApiButton),
+  ).toHaveCount(2)
+  await expect(rows).not.toContainText(/[$¥]/)
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: rows,
+    captureTarget: rows,
+    beforeCapture: () => waitForModelToast(page),
+    id: "credential-models",
+  })
 })
 
 test("switches account groups and expands independent group offers", async ({
@@ -1555,7 +2220,7 @@ test("switches account groups and expands independent group offers", async ({
   const group = page.getByRole("region", {
     name: `${PRICE_COMPARISON_MODEL_ID} Token-based billing`,
   })
-  await expect(group).toContainText("Comparable offers: 2")
+  await expect(group).toContainText("Comparable models: 2")
   await group.screenshot({
     path: testInfo.outputPath("account-group-dropdown.png"),
     animations: "disabled",
@@ -1607,8 +2272,8 @@ test("switches account groups and expands independent group offers", async ({
   for (const [name, hint] of [
     ["Expand account groups", "List each eligible group separately."],
     [
-      "CNY prices",
-      "Use the provider catalog exchange rate when available. Otherwise use the account's configured rate or, if it has no valid rate, the default rate.",
+      "Conversion reference",
+      "Conversion uses the catalog rate first, then the account rate.",
     ],
     ["Endpoint Types", "Show the API endpoint types supported by each model."],
     ["Also show models without account access", ""],
@@ -1618,13 +2283,13 @@ test("switches account groups and expands independent group offers", async ({
     const tooltip = page.getByRole("tooltip")
     await expect(tooltip).toBeVisible()
     if (hint) await expect(tooltip).toContainText(hint)
-    if (name === "CNY prices")
+    if (name === "Conversion reference")
       await captureVisualViews({
         page,
         extensionDir,
-        ready: tooltip,
-        captureTarget: tooltip,
+        ready: toggle,
         id: "model-list-cny-rate-help",
+        preserveHover: true,
       })
   }
   await page
@@ -1632,7 +2297,7 @@ test("switches account groups and expands independent group offers", async ({
     .getByText("Search Models", { exact: true })
     .hover()
   await page.getByRole("switch", { name: "Expand account groups" }).click()
-  await expect(group).toContainText("Comparable offers: 4")
+  await expect(group).toContainText("Comparable models: 4")
   await expect(group.locator("li")).toHaveCount(4)
   await expect(
     group.getByRole("combobox", { name: "Model group" }),
@@ -1661,7 +2326,7 @@ test("switches account groups and expands independent group offers", async ({
     animations: "disabled",
   })
   await page.getByRole("switch", { name: "Expand account groups" }).click()
-  await expect(group).toContainText("Comparable offers: 2")
+  await expect(group).toContainText("Comparable models: 2")
   await group.screenshot({
     path: testInfo.outputPath("account-group-dropdown-narrow.png"),
     animations: "disabled",
@@ -1791,7 +2456,7 @@ test("model group selection preserves other models and account group filters", a
       .last()
       .getByRole("combobox", { name: "Model group" }),
   ).toHaveText("vip (3x)")
-  await expect(defaultOnly).toContainText("Comparable offers: 2")
+  await expect(defaultOnly).toContainText("Comparable models: 2")
   await expect(defaultOnly).toContainText("Comparison Account A")
   await expect(
     defaultOnly.getByRole("combobox", { name: "Model group" }),
@@ -1819,7 +2484,7 @@ test("model group selection preserves other models and account group filters", a
   await expect(compared.locator("li").first()).toContainText(
     "Comparison Account A",
   )
-  await expect(defaultOnly).toContainText("Comparable offers: 2")
+  await expect(defaultOnly).toContainText("Comparable models: 2")
   await defaultOnly.scrollIntoViewIfNeeded()
   await defaultOnly.screenshot({
     path: testInfo.outputPath("other-models-preserved.png"),
@@ -1900,7 +2565,7 @@ for (const grouped of [true, false]) {
       page.getByRole("region", {
         name: `${PRICE_COMPARISON_MODEL_ID} Token-based billing`,
       }),
-    ).toContainText("Comparable offers: 80")
+    ).toContainText("Comparable models: 80")
     if (!grouped) {
       await page
         .getByRole("combobox")
@@ -1979,3 +2644,276 @@ for (const grouped of [true, false]) {
     await expectTargetSettledInView()
   })
 }
+
+test("copies the request ID from a specifications-only public catalog and skips empty details", async ({
+  context,
+  extensionDir,
+  extensionId,
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator.clipboard, "writeText", {
+      value: async (value: string) => {
+        document.body.dataset.copied = value
+      },
+    })
+  })
+  await stubLlmMetadataIndex(context)
+  await seedStoredAccounts(await getServiceWorker(context), [
+    createStoredAccount({
+      id: "specs-account",
+      site_name: "Public catalog",
+      site_url: OPENROUTER_WEB_ORIGIN,
+      site_type: SITE_TYPES.OPENROUTER,
+      account_info: { id: "demo", username: "demo", access_token: "" },
+    }),
+  ])
+  await context.route(`${OPENROUTER_API_BASE_URL}/models**`, (route) =>
+    route.fulfill({ json: specs }),
+  )
+  await page.goto(
+    `chrome-extension://${extensionId}/options.html?accountId=specs-account#models`,
+  )
+  const display = page.getByTestId(MODEL_LIST_TEST_IDS.modelDisplay)
+  const card = display
+    .locator('[data-slot="card"]')
+    .filter({ has: page.getByRole("heading", { name: "Catalog Vision" }) })
+  await expect(card).toContainText("demo/specs")
+  await expect(display.getByText("View pricing source")).toHaveCount(0)
+  await expect(display).toContainText("demo/empty")
+  const toggle = display.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton)
+  await expect(toggle).toHaveCount(1)
+  await toggle.press("Enter")
+  const body = await assertModelDisclosure(card, true)
+  await expect(body.getByRole("table")).toContainText("Document understanding")
+  await expect(body).not.toContainText(
+    /Base rates|Published prices|Calculation details|Supported parameters|[$¥]/,
+  )
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: card,
+    captureTarget: display,
+    beforeCapture: () => waitForModelToast(page),
+    id: "catalog-specs",
+    views: [
+      { id: "desktop", width: 1280, height: 1000, theme: "light" },
+      { id: "narrow", width: 390, height: 1200, theme: "dark" },
+    ],
+  })
+  await card.getByRole("button", { name: "Copy model name" }).click()
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-copied",
+    "demo/specs",
+  )
+  await page
+    .getByTestId(MODEL_LIST_TEST_IDS.headerPriceComparisonButton)
+    .click()
+  await expect(
+    page.getByText("Compare model prices", { exact: true }),
+  ).toBeVisible()
+  await expect(display).toContainText("demo/empty")
+  await expect(toggle).toHaveCount(1)
+  await expect(display).not.toContainText("Calculation details")
+})
+
+async function openKimiCatalog(
+  {
+    page,
+    context,
+    extensionId,
+  }: { page: Page; context: BrowserContext; extensionId: string },
+  others: ReturnType<typeof createStoredAccount>[] = [],
+) {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await stubLlmMetadataIndex(context)
+  await seedStoredAccounts(await getServiceWorker(context), [
+    ...others,
+    createStoredAccount({
+      id: "kimi-account",
+      site_name: "Kimi",
+      site_url: "https://platform.kimi.com",
+      site_type: SITE_TYPES.KIMI,
+      account_info: { id: "demo", username: "demo", access_token: "" },
+    }),
+  ])
+  await context.route("https://platform.kimi.com/docs/pricing.md", (route) =>
+    route.fulfill({ body: kimi, contentType: "text/markdown" }),
+  )
+  await page.goto(
+    `chrome-extension://${extensionId}/options.html?accountId=kimi-account#models`,
+  )
+}
+
+test("keeps both native cache lifetimes visible when hiding Kimi currency conversion", async ({
+  context,
+  extensionDir,
+  extensionId,
+  page,
+}) => {
+  await openKimiCatalog({ page, context, extensionId })
+  const display = page.getByTestId(MODEL_LIST_TEST_IDS.modelDisplay)
+  const rates = display.locator('[data-slot="model-rate-value"]')
+  const native = ["¥6.00/M", "¥20.00/M", "¥8.00/M", "¥12.00/M"]
+  await expect(rates).toHaveText(native)
+  await expect(display).toContainText("5 min")
+  await expect(display).toContainText("1-hour cache write")
+  const toggle = page.getByRole("switch", { name: "Conversion reference" })
+  await expect(display).toContainText("≈ $")
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: display,
+    beforeCapture: () => waitForModelToast(page),
+    id: "kimi-converted",
+  })
+  await toggle.click()
+  await expect(rates).toHaveText(native)
+  await expect(display).not.toContainText("$")
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: display,
+    id: "kimi-native",
+  })
+})
+
+test("preserves native quota warnings and cache lifetimes across comparison scenarios", async ({
+  context,
+  extensionDir,
+  extensionId,
+  page,
+}) => {
+  await page.setViewportSize({ width: 1536, height: 1700 })
+  await context.route("https://emrank.tech/**", (route) =>
+    route.fulfill({ json: emrank }),
+  )
+  await openKimiCatalog({ page, context, extensionId }, [
+    createStoredAccount({
+      id: "quota-account",
+      site_name: "EMRank",
+      site_url: "https://emrank.tech",
+      site_type: SITE_TYPES.EMRANK,
+      authType: AuthTypeEnum.Cookie,
+      cookieAuth: { sessionCookie: "__Host-gateway_session=e2e-fixture" },
+    }),
+  ])
+  const display = page.getByTestId(MODEL_LIST_TEST_IDS.modelDisplay)
+  await expect(display).toContainText("kimi-k2.6")
+  await page
+    .getByTestId(MODEL_LIST_TEST_IDS.headerPriceComparisonButton)
+    .click()
+  const controls = page.getByRole("region", {
+    name: "Set conditions",
+    exact: true,
+  })
+  const preset = controls.getByRole("combobox", { name: "Use case" })
+  const cards = display.locator('[data-slot="card"]')
+  const quota = cards.filter({ hasText: "example/embedding" })
+  const cache = cards.filter({ hasText: "kimi-k2.6" })
+  const capture = (id: string) =>
+    captureVisualViews({
+      page,
+      extensionDir,
+      ready: display,
+      beforeCapture: () => waitForModelToast(page),
+      id: "compare-" + id,
+      views: [
+        { id: "desktop", width: 1536, height: 1700, theme: "light" },
+        { id: "narrow", width: 390, height: 3000, theme: "dark" },
+      ],
+    })
+  await expect(quota).toContainText("/ million modeled tokens")
+  await expect(quota.getByText(/Base usage only/)).toHaveCount(1)
+  await capture("default")
+  await preset.click()
+  await page.getByRole("option", { name: "Coding agent", exact: true }).click()
+  await expect(cache).toContainText("1-hour cache write: ¥12.000000")
+  await expect(cache).toContainText("Not included: Cache read")
+  await expect(quota).not.toContainText("/ million modeled tokens")
+  await expect(quota).toContainText("0 M Token")
+  await expect(quota).toContainText("rounded down")
+  await expect(quota.getByText(/Base usage only/)).toHaveCount(1)
+  await expect(cache).toContainText("Cache write (5 min): ¥8.000000")
+  await capture("tracelab")
+  const adjust = controls.getByText("Adjust comparison", { exact: true })
+  await adjust.click()
+  for (const [meter, value] of Object.entries({
+    input: "60",
+    output: "20",
+    cacheRead: "",
+    cacheWrite: "20",
+  })) {
+    await controls
+      .locator(`#model-price-comparison-weight-${meter}`)
+      .fill(value)
+  }
+  await adjust.click()
+  await cache.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton).click()
+  const calculation = cache.getByRole("table")
+  const write = calculation
+    .getByRole("row")
+    .filter({ hasText: "Cache write (5 min)" })
+  await expect(write).toContainText("¥8.000000")
+  await expect(write).toContainText("20%")
+  await expect(write).toContainText("$0.228571")
+  await page.getByRole("combobox", { name: "Price currency" }).click()
+  await page.getByRole("option", { name: "CNY (¥)" }).click()
+  await expect(write).toContainText("¥1.600000")
+  await expect(calculation).toContainText("¥9.200000")
+  await capture("custom")
+  await preset.click()
+  await page.getByRole("option", { name: "General chat", exact: true }).click()
+  await expect(quota).toContainText("/ million modeled tokens")
+  await expect(quota.getByText(/Base usage only/)).toHaveCount(1)
+})
+
+test("retains verification on an unpriced account catalog with no expandable content", async ({
+  context,
+  extensionDir,
+  extensionId,
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await stubLlmMetadataIndex(context)
+  await seedStoredAccounts(await getServiceWorker(context), [
+    createStoredAccount({
+      id: "park-account",
+      site_name: "Router Park",
+      site_url: "https://routerpark.com",
+      site_type: SITE_TYPES.ROUTERPARK,
+      authType: AuthTypeEnum.Cookie,
+    }),
+  ])
+  await context.route("https://routerpark.com/v1/models", (route) =>
+    route.fulfill({ json: routerPark }),
+  )
+  await page.goto(
+    `chrome-extension://${extensionId}/options.html?accountId=park-account#models`,
+  )
+  const display = page.getByTestId(MODEL_LIST_TEST_IDS.modelDisplay)
+  await expect(
+    display.getByRole("heading", { name: "park-chat" }),
+  ).toBeVisible()
+  await expect(
+    display.getByRole("button", { name: "Copy model name" }),
+  ).toBeEnabled()
+  await expect(
+    display.getByTestId(MODEL_LIST_TEST_IDS.verifyApiButton),
+  ).toBeEnabled()
+  await expect(
+    display.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton),
+  ).toHaveCount(0)
+  await expect(display.getByRole("combobox")).toHaveCount(0)
+  await expect(display).not.toContainText(/[$¥]|Lowest price/)
+
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: display,
+    captureTarget: display,
+    beforeCapture: () => waitForModelToast(page),
+    id: "catalog-ids",
+  })
+})

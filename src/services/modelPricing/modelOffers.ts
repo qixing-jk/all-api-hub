@@ -2,6 +2,7 @@ import {
   MODEL_PRICE_PRECISION_KINDS,
   MODEL_PRICE_SOURCE_KINDS,
   MODEL_UNAVAILABLE_PRICE_REASONS,
+  type ModelOfferScopeDetail,
   type ModelPricing,
   type PublishedModelOffer,
 } from "~/services/modelList/pricingModel"
@@ -20,6 +21,8 @@ export type ModelOfferScope =
       kind: "group" | "route" | "key-bound" | "reference"
       id: string
       label: string
+      description?: string
+      details?: readonly ModelOfferScopeDetail[]
     }
 
 export interface ModelOffer {

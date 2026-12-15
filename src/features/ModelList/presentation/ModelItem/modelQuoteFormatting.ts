@@ -1,0 +1,91 @@
+import type { TFunction } from "i18next"
+
+import {
+  formatWeekdayList,
+  type compactPricingRateUnitLabels,
+} from "~/features/ModelList/pricing/pricingScenarioOptions"
+import {
+  MODEL_OFFER_DETAIL_KINDS,
+  type PublishedModelOffer,
+} from "~/services/modelList/pricingModel"
+import { PRICE_RATE_UNITS } from "~/services/modelPricing/pricingConstants"
+import type { PriceRate } from "~/services/modelPricing/pricingPlan"
+import { formatPriceCompact } from "~/services/models/utils/modelPricing"
+
+type ScopePresentation = {
+  description?: string
+  facts: string[]
+}
+
+/** Splits provider copy from app-owned facts so layouts can style them apart. */
+export function getScopePresentation(
+  scope: Pick<PublishedModelOffer["scope"], "description" | "details">,
+  t: TFunction<"modelList">,
+  language: string,
+): ScopePresentation {
+  const clock = (minute: number) =>
+    `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`
+  const facts = (scope.details ?? []).flatMap((detail) => {
+    switch (detail.kind) {
+      case MODEL_OFFER_DETAIL_KINDS.DISCOUNT:
+        return [t("groupQuotes.discount", { percent: detail.percent })]
+      case MODEL_OFFER_DETAIL_KINDS.CUSTOM_BADGE:
+        return [detail.text]
+      case MODEL_OFFER_DETAIL_KINDS.FREE_INPUT_IMAGES:
+        return [t("groupQuotes.freeInputImages", { count: detail.count })]
+      case MODEL_OFFER_DETAIL_KINDS.PEAK_WINDOW:
+        return [
+          t("groupQuotes.peakWindow", {
+            days: formatWeekdayList(detail.days, language),
+            windows: detail.windows
+              .map(
+                ({ startMinute, endMinute }) =>
+                  `${clock(startMinute)}–${clock(endMinute)}`,
+              )
+              .join(", "),
+            timeZone: detail.timeZone,
+          }),
+        ]
+      case MODEL_OFFER_DETAIL_KINDS.SEPARATE_IMAGE_METERS:
+        return [t("groupQuotes.separateImageMeters")]
+      case MODEL_OFFER_DETAIL_KINDS.EXCESS_INPUT_IMAGE:
+        return [
+          t("groupQuotes.excessInputImage", {
+            price: formatPriceCompact(detail.amount, detail.currency),
+          }),
+        ]
+      case MODEL_OFFER_DETAIL_KINDS.REFERENCE_VIDEO:
+        return [
+          t("groupQuotes.referenceVideo", {
+            rates: detail.rates
+              .map(
+                ({ label, amount }) =>
+                  `${label} ${formatPriceCompact(amount, detail.currency)}/s`,
+              )
+              .join(" · "),
+          }),
+        ]
+    }
+  })
+  return {
+    ...(scope.description ? { description: scope.description } : {}),
+    facts,
+  }
+}
+
+/** Localizes app-owned scope facts and appends the provider description. */
+export function formatScopeDescription(
+  scope: Pick<PublishedModelOffer["scope"], "description" | "details">,
+  t: TFunction<"modelList">,
+  language: string,
+) {
+  const { description, facts } = getScopePresentation(scope, t, language)
+  return [description, ...facts].filter(Boolean).join(" · ")
+}
+
+type UnitLabels = ReturnType<typeof compactPricingRateUnitLabels>
+
+/** Token rates use the compact per-million suffix throughout the card. */
+export function rateSuffix(rate: PriceRate, labels: UnitLabels) {
+  return rate.unit === PRICE_RATE_UNITS.TOKEN ? "/M" : ` / ${labels[rate.unit]}`
+}

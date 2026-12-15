@@ -103,22 +103,33 @@ test("preserves RightCode channel offers and distinguishes missing from zero req
     account: { accountId: "rightcode-prices" },
     expectations: { totalModels: 4 },
   })
-  const currency = page.getByRole("switch", { name: "CNY prices" })
-  await currency.setChecked(false)
+  await page.getByRole("combobox", { name: "Price currency" }).click()
+  await page.getByRole("option", { name: "USD ($)" }).click()
   const card = page
     .locator('[data-slot="card"]')
     .filter({ has: page.getByRole("heading", { name: model, exact: true }) })
-  await card.getByRole("button", { name: "View 2 offers" }).click()
+  await card.getByRole("button", { name: /^2 routes.*Expand$/ }).click()
   await card
     .getByRole("button", { name: "View quote for Output channel" })
     .click()
   await expect(
-    card.getByText("Quote route: Output channel", { exact: true }),
+    card.getByRole("combobox", {
+      name: "Quote route: Output channel",
+      exact: true,
+    }),
   ).toBeVisible()
   await expect(
-    card.getByText("$10.00/M", { exact: true }).first(),
+    card
+      .getByText("$10.00/M", { exact: true })
+      .filter({ visible: true })
+      .first(),
   ).toBeVisible()
-  await expect(card.getByText("$1.00/M", { exact: true }).first()).toBeVisible()
+  await expect(
+    card
+      .getByText("$1.00/M", { exact: true })
+      .filter({ visible: true })
+      .first(),
+  ).toBeVisible()
   await captureVisualViews({
     page,
     extensionDir,

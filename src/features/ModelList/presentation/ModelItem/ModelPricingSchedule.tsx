@@ -1,9 +1,17 @@
+import { isEqual } from "lodash-es"
 import { useTranslation } from "react-i18next"
 
 import { Badge } from "~/components/ui"
 import { ModelPricingTierComparison } from "~/features/ModelList/presentation/ModelItem/ModelPricingTierComparison"
 import {
+  formatProjectedPrice,
+  projectPrice,
+  type PriceDisplay,
+} from "~/features/ModelList/presentation/priceDisplay"
+import {
   compactPricingRateUnitLabels,
+  formatRateLabel,
+  formatWeekdayList,
   getPriceRateTextClass,
   pricingRangeLabel,
   pricingRateItemLabels,
@@ -19,29 +27,109 @@ import {
 } from "~/services/modelPricing/pricingConstants"
 import type {
   PriceMeter,
+  PriceRate,
   PricingPlan,
 } from "~/services/modelPricing/pricingPlan"
+import type { PublishedPricing } from "~/services/modelPricing/publishedPricing"
 import { formatPrice } from "~/services/models/utils/modelPricing"
+
+import { ModelPricingSource } from "./ModelDetailBand"
+import { modelQuoteRow, ModelRate, ModelRateGrid } from "./ModelQuoteLayout"
+
+/** A single meter priced on two selection axes (image mode × pixels or quality × reference). */
+function pivotSelectionRates(
+  schedule: PricingPlan["rules"],
+  meter: PriceMeter,
+  formatCondition: (
+    condition: PricingPlan["rules"][number]["conditions"][number],
+  ) => string,
+) {
+  const variants = new Set<string>()
+  const rows = new Map<string, Map<string, PriceRate>>()
+  for (const { conditions, rates } of schedule) {
+    const [row, column] = conditions
+    const rate = rates[meter]
+    if (
+      conditions.length !== 2 ||
+      row?.kind !== PRICING_CONDITION_KINDS.SELECTION ||
+      column?.kind !== PRICING_CONDITION_KINDS.SELECTION ||
+      !rate
+    )
+      return
+    const label = formatCondition(row)
+    const variant = formatCondition(column)
+    const cells = rows.get(label) ?? new Map<string, PriceRate>()
+    if (cells.has(variant)) return
+    variants.add(variant)
+    cells.set(variant, rate)
+    rows.set(label, cells)
+  }
+  return {
+    variants: [...variants],
+    rows: Array.from(rows, ([label, cells]) => ({
+      id: label,
+      label,
+      conditions: label,
+      rates: {},
+      cells,
+    })),
+  }
+}
+
+type Rule = PricingPlan["rules"][number]
+type TimeWindow = Extract<Rule["conditions"][number], { kind: "time-window" }>
+
+/** Group equal time-of-day alternatives for display only, never for evaluation. */
+function groupRouteWindows(schedule: PricingPlan["rules"]) {
+  const groups: { rule: Rule; windows: TimeWindow[] }[] = []
+  for (const rule of schedule) {
+    const [condition] = rule.conditions
+    if (
+      rule.conditions.length !== 1 ||
+      condition?.kind !== PRICING_CONDITION_KINDS.TIME_WINDOW
+    ) {
+      groups.push({ rule, windows: [] })
+      continue
+    }
+    const previous = groups.find(
+      ({ rule: other, windows: [first] }) =>
+        first?.timeZone === condition.timeZone &&
+        isEqual(first.days, condition.days) &&
+        isEqual(other.rates, rule.rates),
+    )
+    if (previous) previous.windows.push(condition)
+    else groups.push({ rule, windows: [condition] })
+  }
+  return groups
+}
 
 /** Shared display of rate predicates, units and source facts; no scenario evaluation. */
 export function ModelPricingSchedule({
   schedule,
   source,
+  groupRateBasis,
   matchedRuleIds = [],
   sourceLabel,
   effectiveGroup,
   explainQuote = false,
   compact = false,
+  routeMatrix = false,
   isAvailableForUser = true,
+  priceDisplay = {},
+  exchangeRate,
 }: {
   schedule: PricingPlan["rules"]
   source: PricingPlan["source"]
+  groupRateBasis?: PublishedPricing["groupRateBasis"]
   matchedRuleIds?: string[]
   sourceLabel?: string
   effectiveGroup?: string
   explainQuote?: boolean
   compact?: boolean
+  routeMatrix?: boolean
   isAvailableForUser?: boolean
+  priceDisplay?: PriceDisplay
+  exchangeRate?: number
 }) {
   const { t, i18n } = useTranslation("modelList")
   const options = pricingScenarioOptions(t)
@@ -53,7 +141,8 @@ export function ModelPricingSchedule({
     : (source.pricingDescription?.en ?? source.pricingDescription?.zh)
   /** Formats each published predicate separately from the schedule's markup. */
   const formatCondition = (
-    condition: PricingPlan["rules"][number]["conditions"][number],
+    condition: Rule["conditions"][number],
+    windows: TimeWindow[] = [],
   ): string => {
     if (condition.kind === PRICING_CONDITION_KINDS.CALENDAR)
       return `${condition.timeZone} ${options.calendarLabels[condition.part]} ${condition.operator} ${condition.value}`
@@ -82,21 +171,23 @@ export function ModelPricingSchedule({
         : "UTC"
     const clock = (minute: number) =>
       `${Math.floor(minute / 60)}:${String(minute % 60).padStart(2, "0")}`
-    const days =
-      condition.days
-        ?.map((day) =>
-          new Intl.DateTimeFormat(i18n.language, {
-            weekday: "short",
-            timeZone: "UTC",
-          }).format(new Date(Date.UTC(2026, 8, 6 + day))),
-        )
-        .join(", ") ?? ""
-    return `${timeZone} ${clock(condition.startMinute)}–${clock(condition.endMinute)} ${days}`
+    const days = condition.days
+      ? formatWeekdayList(condition.days, i18n.language)
+      : ""
+    const intervals = windows.length ? windows : [condition]
+    const times = intervals
+      .map(
+        ({ startMinute, endMinute }) =>
+          `${clock(startMinute)}–${clock(endMinute)}`,
+      )
+      .join(", ")
+    return `${timeZone} ${times} ${days}`
   }
 
   const meters = Array.from(
     new Set(schedule.flatMap(({ rates }) => Object.keys(rates))),
   ) as PriceMeter[]
+
   const showTierComparison =
     compact &&
     schedule.length > 1 &&
@@ -105,11 +196,18 @@ export function ModelPricingSchedule({
     schedule.every(({ rates }) =>
       Object.values(rates).every(({ unit }) => unit === PRICE_RATE_UNITS.TOKEN),
     )
+  const pivot =
+    routeMatrix && meters.length === 1
+      ? pivotSelectionRates(schedule, meters[0]!, formatCondition)
+      : undefined
   const numberFormat = new Intl.NumberFormat(i18n.language)
-  const rows = schedule.map((rule) => {
+  const groups = routeMatrix
+    ? groupRouteWindows(schedule)
+    : schedule.map((rule) => ({ rule, windows: [] }))
+  const rows = groups.map(({ rule, windows }) => {
     const matched = matchedRuleIds.includes(rule.id)
     const conditions = rule.conditions.map((condition) => {
-      const value = formatCondition(condition)
+      const value = formatCondition(condition, windows)
       if (condition.kind !== PRICING_CONDITION_KINDS.RANGE)
         return { value, display: value }
 
@@ -153,11 +251,32 @@ export function ModelPricingSchedule({
 
   return (
     <>
-      {showTierComparison ? (
+      {groupRateBasis &&
+        schedule.some((rule) => rule.conditions.length > 0) && (
+          <p className="text-xs text-muted-foreground">
+            {t(
+              groupRateBasis.included
+                ? "groupQuotes.groupRates"
+                : "groupQuotes.sourceRates",
+              {
+                multiplier: groupRateBasis.multiplier,
+              },
+            )}
+          </p>
+        )}
+      {showTierComparison || routeMatrix ? (
         <ModelPricingTierComparison
           meters={meters}
-          rows={rows}
+          variants={pivot?.variants}
+          rows={pivot?.rows ?? rows}
+          routeUnit={
+            routeMatrix
+              ? Object.values(schedule[0]?.rates ?? {})[0]?.unit
+              : undefined
+          }
           isAvailableForUser={isAvailableForUser}
+          priceDisplay={priceDisplay}
+          exchangeRate={exchangeRate}
           baseRates={
             schedule.find(({ conditions }) => conditions.length === 0)?.rates
           }
@@ -170,45 +289,67 @@ export function ModelPricingSchedule({
                 key={id}
                 role="group"
                 aria-label={label}
-                className={cn(
-                  "grid min-w-0 gap-x-4 gap-y-density-2 py-density-2 [@container(min-width:34rem)]:grid-cols-[11rem_minmax(0,1fr)]",
-                  matched && "bg-surface-subtle",
-                )}
+                className={cn(modelQuoteRow, matched && "bg-surface-subtle")}
               >
                 {conditions}
-                <dl className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,6.5rem),1fr))] gap-x-3 gap-y-density-2">
-                  {Object.entries(rates).map(([meter, rate]) => (
-                    <div key={meter}>
-                      <dt className="text-muted-foreground">
-                        {itemLabels[meter as PriceMeter]}
-                      </dt>
-                      <dd
-                        className={cn(
-                          "tabular-nums",
-                          compact &&
-                            (isAvailableForUser
-                              ? getPriceRateTextClass(meter as PriceMeter)
-                              : "text-muted-foreground"),
+                <ModelRateGrid>
+                  {Object.entries(rates).map(([meter, rate]) => {
+                    const projection = projectPrice(
+                      rate,
+                      priceDisplay,
+                      exchangeRate,
+                    )
+                    const { value, secondary } = formatProjectedPrice(
+                      t,
+                      projection,
+                      formatPrice,
+                    )
+                    const suffix =
+                      compact && rate.unit === PRICE_RATE_UNITS.TOKEN
+                        ? "/M"
+                        : ` / ${compact ? compactUnitLabels[rate.unit] : unitLabels[rate.unit]}`
+                    const mainRate = (
+                      <>
+                        {!compact && `${projection.main.currency}: `}
+                        {value}
+                        <span className="text-muted-foreground">{suffix}</span>
+                      </>
+                    )
+                    return (
+                      <ModelRate
+                        key={meter}
+                        label={formatRateLabel(
+                          itemLabels[meter as PriceMeter],
+                          rate,
+                          i18n.language,
                         )}
-                      >
-                        {!compact && `${rate.currency}: `}
-                        {formatPrice(rate.amount, rate.currency)}
-                        <span className="text-muted-foreground">
-                          {compact && rate.unit === PRICE_RATE_UNITS.TOKEN
-                            ? "/M"
-                            : ` / ${compact ? compactUnitLabels[rate.unit] : unitLabels[rate.unit]}`}
-                        </span>
-                      </dd>
-                      {!!rate.freeQuantity && (
-                        <dd className="text-muted-foreground">
-                          {t("scenario.freeQuantity", {
+                        tone={
+                          isAvailableForUser
+                            ? getPriceRateTextClass(meter as PriceMeter)
+                            : "text-muted-foreground"
+                        }
+                        note={
+                          !!rate.freeQuantity &&
+                          t("scenario.freeQuantity", {
                             value: rate.freeQuantity,
-                          })}
-                        </dd>
-                      )}
-                    </div>
-                  ))}
-                </dl>
+                          })
+                        }
+                      >
+                        {secondary ? (
+                          <span className="block">{mainRate}</span>
+                        ) : (
+                          mainRate
+                        )}
+                        {secondary && (
+                          <span className="block text-xs font-normal text-muted-foreground">
+                            {secondary}
+                            <span>{suffix}</span>
+                          </span>
+                        )}
+                      </ModelRate>
+                    )
+                  })}
+                </ModelRateGrid>
               </div>
             ))}
           </div>
@@ -243,21 +384,7 @@ export function ModelPricingSchedule({
           })}
         </p>
       )}
-      {source.capturedAt && (
-        <p className="text-muted-foreground">
-          {t("scenario.collected", { time: source.capturedAt })}
-        </p>
-      )}
-      {source.url && (
-        <a
-          href={source.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="underline"
-        >
-          {t("scenario.source")}
-        </a>
-      )}
+      <ModelPricingSource url={source.url} collected={source.capturedAt} />
     </>
   )
 }

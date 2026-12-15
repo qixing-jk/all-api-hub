@@ -262,7 +262,11 @@ export function createModelListFilterPipeline(params: {
 
     filtered = filtered.filter((item) => {
       const context = item.groupContext
-      if (isModelKnownUnavailable(context)) {
+      const hasNoUsableRoutes =
+        item.offerScopeKind === "route" &&
+        context.accessState === MODEL_GROUP_ACCESS_STATES.KNOWN &&
+        context.supportedGroups.length === 0
+      if (isModelKnownUnavailable(context) || hasNoUsableRoutes) {
         return nextShowUnavailableModels
       }
       if (

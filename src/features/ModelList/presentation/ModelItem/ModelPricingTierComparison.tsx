@@ -1,75 +1,111 @@
+import { isEqual } from "lodash-es"
 import type { CSSProperties, ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 
 import {
+  formatProjectedPrice,
+  projectPrice,
+  type PriceDisplay,
+} from "~/features/ModelList/presentation/priceDisplay"
+import {
   getPriceRateTextClass,
   pricingRateItemLabels,
+  pricingRateUnitLabels,
 } from "~/features/ModelList/pricing/pricingScenarioOptions"
 import { cn } from "~/lib/utils"
 import type {
   PriceMeter,
+  PriceRate,
   PricingPlan,
 } from "~/services/modelPricing/pricingPlan"
 import { formatPrice } from "~/services/models/utils/modelPricing"
 
 const wideColumns = "[@container(min-width:34rem)]:grid-cols-(--tier-columns)"
 
-/** Compare published token tiers in shared columns, with labelled rates on narrow cards. */
+/** Compare published tiers in shared columns, with labelled rates on narrow cards. */
 export function ModelPricingTierComparison({
   meters,
+  routeUnit,
+  variants,
   rows,
   baseRates,
   isAvailableForUser,
+  priceDisplay = {},
+  exchangeRate,
 }: {
   meters: PriceMeter[]
+  variants?: string[]
+  routeUnit?: PriceRate["unit"]
   rows: {
     id: string
     label: string
     conditions: ReactNode
     rates: PricingPlan["rates"]
+    cells?: Map<string, PriceRate>
   }[]
   baseRates?: PricingPlan["rates"]
   isAvailableForUser: boolean
+  priceDisplay?: PriceDisplay
+  exchangeRate?: number
 }) {
   const { t } = useTranslation("modelList")
   const labels = pricingRateItemLabels(t)
+  const unit = routeUnit
+    ? pricingRateUnitLabels(t)[routeUnit]
+    : t("scenario.perMillionTokens")
+  const headers = variants ?? meters.map((meter) => labels[meter])
   const columns = {
-    "--tier-columns": `minmax(8.5rem, 1.55fr) repeat(${meters.length}, minmax(0, 1fr))`,
+    "--tier-columns": `minmax(8.5rem, 1.55fr) repeat(${headers.length}, minmax(0, 1fr))`,
   } as CSSProperties
 
   return (
     <div className="@container">
+      {routeUnit && (
+        <p className="px-3 text-muted-foreground [@container(min-width:34rem)]:hidden">
+          {t("scenario.tiered")} · {unit}
+        </p>
+      )}
       <div
         role="table"
         aria-label={t("scenario.tiered")}
         style={columns}
-        className="divide-y divide-border rounded-md border border-border"
+        className={cn(
+          "divide-y divide-border",
+          !routeUnit && "rounded-md border border-border",
+        )}
       >
         <div
           role="row"
           className={cn(
-            "hidden items-end rounded-t-md bg-surface-subtle text-muted-foreground [@container(min-width:34rem)]:grid",
+            "hidden items-end text-muted-foreground [@container(min-width:34rem)]:grid",
+            routeUnit
+              ? "border-t border-border-subtle font-medium"
+              : "rounded-t-md bg-surface-subtle",
             wideColumns,
           )}
         >
           <div role="columnheader" className="px-3 py-density-2">
-            {t("scenario.tiered")} · / {t("scenario.perMillionTokens")}
+            {t("scenario.tiered")} · {routeUnit ? unit : `/ ${unit}`}
           </div>
-          {meters.map((meter) => (
+          {headers.map((header, index) => (
             <div
-              key={meter}
+              key={variants ? header : meters[index]}
               role="columnheader"
               className="px-2.5 py-density-2 text-right wrap-anywhere"
             >
-              {labels[meter]}
+              {header}
             </div>
           ))}
         </div>
-        {rows.map(({ id, label, conditions, rates }) => (
+        {rows.map(({ id, label, conditions, rates, cells }) => (
           <div
             key={id}
             role="row"
-            className={cn("grid grid-cols-2", wideColumns)}
+            className={cn(
+              "grid grid-cols-2",
+              wideColumns,
+              routeUnit && rates === baseRates && "bg-surface-subtle",
+            )}
           >
             <div
               role="rowheader"
@@ -78,43 +114,69 @@ export function ModelPricingTierComparison({
             >
               {conditions}
             </div>
-            {meters.map((meter) => {
-              const rate = rates[meter]
+            {headers.map((header, index) => {
+              const meter = meters[variants ? 0 : index]!
+              const rate = cells ? cells.get(header) : rates[meter]
               const base = baseRates?.[meter]
+              const sameAsBase =
+                routeUnit && rate && rates !== baseRates && isEqual(base, rate)
               const differsFromBase =
                 base &&
                 rate &&
                 rate.currency === base.currency &&
                 rate.amount !== base.amount
+              const projection =
+                rate && projectPrice(rate, priceDisplay, exchangeRate)
+              const formatted =
+                projection &&
+                formatProjectedPrice(t, projection, (value, currency) =>
+                  formatPrice(
+                    value,
+                    currency,
+                    projection.converted && !routeUnit ? 6 : 4,
+                  ),
+                )
               return (
                 <div
-                  key={meter}
+                  key={variants ? header : meter}
                   role="cell"
                   className={cn(
                     "min-w-0 px-2.5 py-density-2 tabular-nums [@container(min-width:34rem)]:text-right",
-                    differsFromBase && "font-semibold",
                     !rate &&
                       "hidden text-muted-foreground [@container(min-width:34rem)]:block",
                   )}
                 >
-                  {rate ? (
+                  {sameAsBase ? (
+                    <span className="text-muted-foreground">
+                      <span className="block [@container(min-width:34rem)]:hidden">
+                        {header}
+                      </span>
+                      {t("groupQuotes.sameAsBase")}
+                    </span>
+                  ) : rate ? (
                     <>
                       <span className="block text-muted-foreground [@container(min-width:34rem)]:hidden">
-                        {labels[meter]}
+                        {header}
                       </span>
                       <span
                         className={cn(
                           "wrap-anywhere",
+                          differsFromBase && "font-semibold",
                           isAvailableForUser
                             ? getPriceRateTextClass(meter)
                             : "text-muted-foreground",
                         )}
                       >
-                        {formatPrice(rate.amount, rate.currency)}
+                        {formatted?.value}
                       </span>
                       <span className="text-muted-foreground [@container(min-width:34rem)]:hidden">
-                        /M
+                        {!routeUnit && "/M"}
                       </span>
+                      {formatted?.secondary && (
+                        <span className="block text-xs text-muted-foreground">
+                          {formatted.secondary}
+                        </span>
+                      )}
                       {!!rate.freeQuantity && (
                         <span className="block text-muted-foreground">
                           {t("scenario.freeQuantity", {

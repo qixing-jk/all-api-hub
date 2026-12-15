@@ -4522,6 +4522,45 @@ describe("useModelData all-accounts loading", () => {
     expect(mockFetchDisplayAccountTokens).toHaveBeenCalledWith(account)
   })
 
+  it("does not load fallback keys after a 401 and exposes the expired-login state", async () => {
+    const fetchPricing = vi
+      .fn()
+      .mockRejectedValue(
+        new ApiError(
+          "private auth failure",
+          401,
+          "/api/pricing",
+          API_ERROR_CODES.HTTP_401,
+        ),
+      )
+    vi.mocked(getSiteTypeCapabilities).mockReturnValue(
+      createMockSiteTypeCapabilities(fetchPricing),
+    )
+    const account = createDisplayAccount({
+      id: "new-api-expired-login",
+      siteType: SITE_TYPES.NEW_API,
+      baseUrl: "https://new-api-expired.example.invalid",
+      userId: "expired-user",
+    })
+
+    const { result } = renderHook(
+      () =>
+        useModelData({
+          selectedSource: createAccountSource(account),
+          accounts: [account],
+        }),
+      { wrapper: createWrapper() },
+    )
+
+    await waitFor(() => {
+      expect(result.current.authenticationExpired).toBe(true)
+    })
+    expect(result.current.loadErrorMessage).toBe(
+      "modelList:status.authenticationExpired",
+    )
+    expect(mockFetchDisplayAccountTokens).not.toHaveBeenCalled()
+  })
+
   it("excludes inactive runtime keys from single-account fallback loading", async () => {
     const fetchPricing = vi
       .fn()

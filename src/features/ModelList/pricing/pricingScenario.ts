@@ -14,6 +14,8 @@ export interface ModelPricingScenarioSettings {
   serviceTier?: PricingScenario["serviceTier"]
   responseFormat?: PricingScenario["responseFormat"]
   imageSize?: PricingScenario["imageSize"]
+  imageMode?: PricingScenario["imageMode"]
+  imagePixelBucket?: PricingScenario["imagePixelBucket"]
   videoInput?: PricingScenario["videoInput"]
   imageQuality?: PricingScenario["imageQuality"]
   documentAnnotation?: PricingScenario["documentAnnotation"]

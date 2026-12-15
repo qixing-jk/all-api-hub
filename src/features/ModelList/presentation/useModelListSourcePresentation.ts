@@ -43,8 +43,6 @@ type SourcePresentationInput = Pick<
   | "showFreeModelsOnly"
   | "setShowFreeModelsOnly"
   | "selectedGroups"
-  | "showRealPrice"
-  | "setShowRealPrice"
   | "searchTerm"
   | "pricingData"
   | "pricingContexts"
@@ -71,8 +69,6 @@ export function useModelListSourcePresentation({
   showFreeModelsOnly,
   setShowFreeModelsOnly,
   selectedGroups,
-  showRealPrice,
-  setShowRealPrice,
   searchTerm,
   pricingData,
   pricingContexts,
@@ -137,7 +133,6 @@ export function useModelListSourcePresentation({
       selectedBillingMode,
       showFreeModelsOnly,
       selectedGroups,
-      showRealPrice,
     })
   const handleEnablePriceComparison = useCallback(() => {
     enableModelPriceComparison({
@@ -147,7 +142,6 @@ export function useModelListSourcePresentation({
       setSelectedBillingMode,
       setShowFreeModelsOnly,
       setSelectedGroups,
-      setShowRealPrice,
       searchTerm,
       surfaceId: PRODUCT_ANALYTICS_SURFACE_IDS.OptionsModelListPage,
     })
@@ -158,7 +152,6 @@ export function useModelListSourcePresentation({
     setSelectedBillingMode,
     setSelectedGroups,
     setShowFreeModelsOnly,
-    setShowRealPrice,
     setSortMode,
   ])
   const modelDisplayGroupSelectionScope = isAllAccountsScope

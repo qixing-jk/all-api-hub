@@ -49,6 +49,7 @@ import {
 import type { PricingScenario } from "~/services/modelPricing/pricingPlan"
 import type { ModelMetadata } from "~/services/models/modelMetadata/types"
 import { type ModelVendorFilterValue } from "~/services/models/modelVendor"
+import type { CurrencyType } from "~/types"
 
 const EMPTY_EXCLUDED_GROUPS: Record<string, string[]> = {}
 const EMPTY_ACCOUNT_IDS: string[] = []
@@ -72,7 +73,7 @@ interface UseFilteredModelsProps {
   priceComparisonWeights: ModelPriceComparisonWeights
   pricingScenario?: PricingScenario
   isPriceComparisonActive?: boolean
-  showRealPrice: boolean
+  comparisonCurrency: CurrencyType
   accountFilterAccountIds?: string[]
 }
 
@@ -110,7 +111,7 @@ export function useFilteredModels(params: UseFilteredModelsProps) {
     priceComparisonWeights,
     pricingScenario,
     isPriceComparisonActive,
-    showRealPrice,
+    comparisonCurrency,
     accountFilterAccountIds = EMPTY_ACCOUNT_IDS,
   } = params
 
@@ -425,7 +426,7 @@ export function useFilteredModels(params: UseFilteredModelsProps) {
         rawItems: accountFilteredBaseRawModels,
         getGroupCandidates: getPricingGroupCandidates,
         getOfferGroupCandidates,
-        showRealPrice,
+        comparisonCurrency,
         priceComparisonWeights,
         pricingScenario,
         isPriceComparisonActive,
@@ -440,7 +441,7 @@ export function useFilteredModels(params: UseFilteredModelsProps) {
       priceComparisonWeights,
       pricingScenario,
       isPriceComparisonActive,
-      showRealPrice,
+      comparisonCurrency,
     ],
   )
 
@@ -458,7 +459,7 @@ export function useFilteredModels(params: UseFilteredModelsProps) {
   const filteredModels = useMemo(() => {
     return rankModelListPrices({
       items: vendorFilteredModels,
-      showRealPrice,
+      comparisonCurrency,
       priceComparisonWeights,
       sortMode,
       compareAcrossSources:
@@ -468,7 +469,7 @@ export function useFilteredModels(params: UseFilteredModelsProps) {
     vendorFilteredModels,
     priceComparisonWeights,
     selectedSource?.kind,
-    showRealPrice,
+    comparisonCurrency,
     sortMode,
   ])
 

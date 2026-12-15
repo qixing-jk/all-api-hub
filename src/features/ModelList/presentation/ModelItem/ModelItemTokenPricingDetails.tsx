@@ -1,20 +1,29 @@
 import { useTranslation } from "react-i18next"
 
+import { CURRENCIES } from "~/constants/money"
+import {
+  formatProjectedPrice,
+  projectPrice,
+  type PriceDisplay,
+} from "~/features/ModelList/presentation/priceDisplay"
 import { CALCULATED_PRICE_KINDS } from "~/services/modelPricing/pricingConstants"
 import {
   formatPrice,
   projectTokenPrices,
-  resolvePriceAmount,
   type CalculatedPrice,
 } from "~/services/models/utils/modelPricing"
 
-/** Shows the available flat token prices in USD and the account's display currency. */
+import { ModelRate, ModelRateGrid } from "./ModelQuoteLayout"
+
+/** Shows the available flat token prices in the selected currency. */
 export function ModelItemTokenPricingDetails({
   calculatedPrice,
   exchangeRate,
+  priceDisplay = {},
 }: {
   calculatedPrice: CalculatedPrice
-  exchangeRate: number
+  exchangeRate?: number
+  priceDisplay?: PriceDisplay
 }) {
   const { t } = useTranslation("modelList")
   const projected = calculatedPrice.perMillionTokens
@@ -25,9 +34,27 @@ export function ModelItemTokenPricingDetails({
     (calculatedPrice.kind === CALCULATED_PRICE_KINDS.TOKEN
       ? calculatedPrice.usdPerMillionTokens
       : {})
-  const sourceCurrency = projected?.currency ?? "USD"
-  const usdAmount = (value: number) =>
-    sourceCurrency === "CNY" ? value / exchangeRate : value
+  const sourceCurrency = projected?.currency ?? CURRENCIES.USD
+  const format = (amount: number) => {
+    const projection = projectPrice(
+      { amount, currency: sourceCurrency },
+      priceDisplay,
+      exchangeRate,
+    )
+    const { value, secondary } = formatProjectedPrice(
+      t,
+      projection,
+      formatPrice,
+    )
+    return (
+      <>
+        <div className="font-medium text-foreground">
+          {projection.main.currency}: {value}
+        </div>
+        {secondary && <div className="text-muted-foreground">{secondary}</div>}
+      </>
+    )
+  }
   const details = [
     { key: "input", label: t("input1MTokens"), amount: prices.input },
     { key: "output", label: t("output1MTokens"), amount: prices.output },
@@ -44,34 +71,18 @@ export function ModelItemTokenPricingDetails({
   ]
 
   return (
-    <div className="gap-y-density-4 grid grid-cols-2 gap-x-4 text-xs">
+    <ModelRateGrid>
       {details.map((price) => (
-        <div key={price.key} className="space-y-density-1">
-          <div className="text-muted-foreground">{price.label}</div>
+        <ModelRate key={price.key} label={price.label}>
           {price.amount === undefined ? (
             <div className="text-muted-foreground">
               {t("ui:billing.notProvided")}
             </div>
           ) : (
-            <>
-              <div className="text-foreground font-medium">
-                USD: {formatPrice(usdAmount(price.amount), "USD")}
-              </div>
-              <div className="text-foreground font-medium">
-                CNY:{" "}
-                {formatPrice(
-                  resolvePriceAmount(
-                    usdAmount(price.amount),
-                    "CNY",
-                    exchangeRate,
-                  ),
-                  "CNY",
-                )}
-              </div>
-            </>
+            format(price.amount)
           )}
-        </div>
+        </ModelRate>
       ))}
-    </div>
+    </ModelRateGrid>
   )
 }

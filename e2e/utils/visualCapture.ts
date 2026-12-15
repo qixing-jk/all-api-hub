@@ -14,6 +14,7 @@ async function captureVisualCheckpoint({
   animations = "disabled",
   isContext = false,
   waitForAnimationFrames = true,
+  preserveHover = false,
 }: {
   page: Page
   ready: Locator
@@ -24,11 +25,17 @@ async function captureVisualCheckpoint({
   animations?: "disabled" | "allow"
   isContext?: boolean
   waitForAnimationFrames?: boolean
+  preserveHover?: boolean
 }) {
   if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/u.test(id))
     throw new Error("Visual checkpoint ID must be a safe filename")
   await ready.waitFor({ state: "visible" })
   await ready.scrollIntoViewIfNeeded()
+  if (!preserveHover) await page.mouse.move(0, 0)
+  await page.evaluate(() => {
+    const active = document.activeElement
+    if (active instanceof HTMLElement) active.blur()
+  })
   await page.evaluate(async (waitForAnimationFrames) => {
     await document.fonts.ready
     if (waitForAnimationFrames)
@@ -40,6 +47,7 @@ async function captureVisualCheckpoint({
     viewport: { width: innerWidth, height: innerHeight },
     deviceScaleFactor: devicePixelRatio,
     language: document.documentElement.lang || navigator.language,
+    density: document.documentElement.dataset.themeDensity ?? "default",
     theme: document.documentElement.classList.contains("dark")
       ? "dark"
       : "light",
@@ -88,6 +96,7 @@ async function captureVisualCheckpoint({
       extensionDir,
       animations,
       waitForAnimationFrames,
+      preserveHover,
     })
   }
 }
@@ -122,6 +131,7 @@ export async function captureVisualViews({
   beforeCapture,
   animations = "disabled",
   waitForAnimationFrames = true,
+  preserveHover = false,
 }: {
   page: Page
   ready: Locator
@@ -137,6 +147,8 @@ export async function captureVisualViews({
   animations?: "disabled" | "allow"
   /** Skip the frame wait when the test is holding the page clock paused. */
   waitForAnimationFrames?: boolean
+  /** Keep hover-triggered UI visible while capturing its target. */
+  preserveHover?: boolean
 }) {
   if (!directory) return
   const configured = process.env.AAH_VISUAL_CAPTURE_VIEWS
@@ -158,6 +170,7 @@ export async function captureVisualViews({
       extensionDir,
       animations,
       waitForAnimationFrames,
+      preserveHover,
     })
     return
   }
@@ -194,6 +207,7 @@ export async function captureVisualViews({
         extensionDir,
         animations,
         waitForAnimationFrames,
+        preserveHover,
       })
     }
   } finally {

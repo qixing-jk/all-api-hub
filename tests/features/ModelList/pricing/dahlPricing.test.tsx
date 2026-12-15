@@ -1,6 +1,7 @@
 import { http, HttpResponse } from "msw"
 import { expect, it } from "vitest"
 
+import { CURRENCIES } from "~/constants/money"
 import { SITE_TYPES } from "~/constants/siteType"
 import { createAccountSource } from "~/features/ModelList/catalog/modelManagementSources"
 import { prepareModelListSource } from "~/features/ModelList/catalog/sourcePreparation"
@@ -41,7 +42,7 @@ it("quotes and displays Dahl's input plus output Token deduction without turning
       },
       resolvedVendor: { state: "unknown" as const },
     })),
-    showRealPrice: false,
+    comparisonCurrency: CURRENCIES.USD,
     priceComparisonWeights: {
       input: 2,
       output: 1,
@@ -73,7 +74,7 @@ it("quotes and displays Dahl's input plus output Token deduction without turning
     <ModelItem
       {...item}
       exchangeRate={7}
-      showRealPrice={false}
+      priceDisplay={{ target: CURRENCIES.USD }}
       showEndpointTypes={false}
     />,
   )

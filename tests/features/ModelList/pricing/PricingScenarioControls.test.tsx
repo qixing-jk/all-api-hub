@@ -637,7 +637,7 @@ it("can refill image quantity after filtering from metered images to a fixed ima
   expect(quantity).toHaveFocus()
   await user.type(quantity, "2")
   await user.tab()
-  expect(screen.getByText("$0.200000")).toBeVisible()
+  expect(screen.getByText("$0.2")).toBeVisible()
 })
 it("keeps effective task quantities and pricing time visible when conditions are folded", async () => {
   render(
@@ -946,21 +946,21 @@ it("recovers missing image area with a dimension preset and recalculates task al
     }),
   ).toHaveFocus()
   await user.click(screen.getByRole("button", { name: "1536 × 1536" }))
-  expect(await screen.findByText("$0.050000")).toBeVisible()
+  expect(await screen.findByText("$0.05")).toBeVisible()
   const references = screen.getByRole("spinbutton", {
     name: "modelList:scenario.referenceImages",
   })
   await user.clear(references)
   await user.type(references, "5")
   await user.tab()
-  expect(await screen.findByText("$0.070000")).toBeVisible()
+  expect(await screen.findByText("$0.07")).toBeVisible()
   const outputs = screen.getByRole("spinbutton", {
     name: "modelList:scenario.outputImages",
   })
   await user.clear(outputs)
   await user.type(outputs, "2")
   await user.tab()
-  expect(await screen.findByText("$0.060000")).toBeVisible()
+  expect(await screen.findByText("$0.06")).toBeVisible()
   expect(
     screen.queryByRole("spinbutton", { name: "modelList:scenario.input" }),
   ).not.toBeInTheDocument()
@@ -1028,7 +1028,7 @@ it("derives video reference controls from the pricing rules and shows video outp
   await user.click(
     await screen.findByRole("option", { name: "modelList:scenario.withVideo" }),
   )
-  expect(await screen.findByText("$6.000000")).toBeVisible()
+  expect(await screen.findByText("$6")).toBeVisible()
   expect(
     screen.queryByText("modelList:scenario.calculationHint"),
   ).not.toBeInTheDocument()
@@ -1097,7 +1097,7 @@ it("selects image size and displays a per-image quote without token weights", as
     }),
   )
   await user.click(await screen.findByRole("option", { name: "2K" }))
-  expect(await screen.findByText("$0.200000")).toBeVisible()
+  expect(await screen.findByText("$0.2")).toBeVisible()
   expect(
     screen.getByText("/ modelList:scenario.compactRateUnits.image"),
   ).toBeVisible()
@@ -1180,7 +1180,7 @@ it("opens hidden comparison controls and focuses the missing image size from its
   expect(window.location.href).toBe(initialUrl)
   await user.click(size)
   await user.click(await screen.findByRole("option", { name: "2K" }))
-  expect(await screen.findByText("$0.200000")).toBeVisible()
+  expect(await screen.findByText("$0.2")).toBeVisible()
   expect(
     screen.queryByRole("button", { name: /modelList:scenario.configure/ }),
   ).not.toBeInTheDocument()
@@ -1490,7 +1490,7 @@ it("navigates to missing image quality, highlights it and quotes the selected ti
   expect(selector).toHaveAttribute("data-pricing-highlight", "true")
   await user.click(selector)
   await user.click(await screen.findByRole("option", { name: "Quality" }))
-  expect(await screen.findByText("$0.090000")).toBeVisible()
+  expect(await screen.findByText("$0.09")).toBeVisible()
 })
 
 it.each(["pages", PRICING_METERS.OUTPUT_MEGAPIXELS] as const)(
@@ -1558,7 +1558,7 @@ it.each(["pages", PRICING_METERS.OUTPUT_MEGAPIXELS] as const)(
     expect(input).toHaveAttribute("data-pricing-highlight", "true")
     await user.type(input, meter === PRICING_METERS.PAGES ? "3" : "2.5")
     await user.tab()
-    expect(await screen.findByText("$0.025000")).toBeVisible()
+    expect(await screen.findByText("$0.025")).toBeVisible()
     expect(input).toHaveValue(meter === "pages" ? 3 : 2.5)
   },
 )

@@ -118,8 +118,8 @@ vi.mock("~/features/ModelList/catalog/useModelListData", () => ({
     setSelectedGroups: vi.fn(),
 
     // Display options
-    showRealPrice: false,
-    setShowRealPrice: vi.fn(),
+    currencyDisplay: "original",
+    setCurrencyDisplay: vi.fn(),
     showEndpointTypes: false,
     setShowEndpointTypes: vi.fn(),
 

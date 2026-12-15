@@ -422,6 +422,45 @@ describe("ModelKeyDialog", () => {
     ).toBeInTheDocument()
   })
 
+  it("filters existing keys by model support without claiming or provisioning those groups", async () => {
+    const user = userEvent.setup()
+    fetchAccountTokensMock.mockResolvedValueOnce([{ ...TOKEN, group: "other" }])
+    prepareCreationMock.mockResolvedValueOnce({ kind: "input-required" })
+
+    render(
+      <ModelKeyDialog
+        isOpen
+        onClose={() => {}}
+        account={ACCOUNT}
+        modelId="gpt-4"
+        compatibleGroups={["standard", "plus"]}
+      />,
+    )
+
+    expect(
+      await screen.findByText("modelList:keyDialog.noCompatibleTitle"),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByText("modelList:keyDialog.createGroupAutoSelectedHint"),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByText("modelList:availability.unknownHint"),
+    ).toBeInTheDocument()
+    await user.click(
+      screen.getByRole("button", { name: "modelList:keyDialog.createKey" }),
+    )
+    expect(prepareCreationMock).toHaveBeenCalledWith(
+      ACCOUNT,
+      expect.objectContaining({
+        intent: expect.objectContaining({
+          preferredGroup: "default",
+          allowedGroups: undefined,
+        }),
+      }),
+    )
+    expect(createKeyMock).not.toHaveBeenCalled()
+  })
+
   it("shows a read-only auto-selected group when only one create group is available", async () => {
     fetchAccountTokensMock.mockResolvedValueOnce([])
 

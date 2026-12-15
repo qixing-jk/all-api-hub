@@ -1,7 +1,12 @@
 import { useTranslation } from "react-i18next"
 
-import { CURRENCIES, CURRENCY_SYMBOLS } from "~/constants/money"
+import { CURRENCY_SYMBOLS } from "~/constants/money"
 import { PriceRateView } from "~/features/ModelList/presentation/ModelItem/ModelItemPicingView"
+import {
+  formatProjectedPrice,
+  projectPrice,
+  type PriceDisplay,
+} from "~/features/ModelList/presentation/priceDisplay"
 import {
   compactPricingRateUnitLabels,
   getPriceRateTextClass,
@@ -80,23 +85,22 @@ function formatCurrencyUnitRate(
   return `${symbol}${formatScientificRate(amount, per, unitScale, conversionRate)}`
 }
 
-/** Displays provider-published rates with optional USD-to-CNY display conversion. */
+/** Displays provider-published rates with optional display conversion. */
 export function ModelPublishedUnitPrices({
   prices,
   isAvailableForUser,
-  showRealPrice = false,
-  exchangeRate = 1,
+  priceDisplay = {},
+  exchangeRate,
 }: {
   prices: readonly PublishedUnitPrice[]
   isAvailableForUser: boolean
-  showRealPrice?: boolean
+  priceDisplay?: PriceDisplay
   exchangeRate?: number
 }) {
   const { t, i18n } = useTranslation("modelList")
   const labels = pricingRateItemLabels(t)
   const units = compactPricingRateUnitLabels(t)
   let hasUnrecognizedUnit = false
-  const canConvert = Number.isFinite(exchangeRate) && exchangeRate > 0
   let hasConvertedPrice = false
   const items = prices.flatMap((price, index) => {
     const meterLabel = labels[price.meter]
@@ -119,18 +123,30 @@ export function ModelPublishedUnitPrices({
     const unitScale =
       price.unit === PRICE_RATE_UNITS.TOKEN ? TOKENS_PER_MILLION : 1
     let payment: string
+    let secondary: string | undefined
     if (price.asset.kind === "currency") {
-      const convert =
-        price.asset.code === CURRENCIES.USD && showRealPrice && canConvert
-      hasConvertedPrice ||= convert
-      payment = formatCurrencyUnitRate(
-        price.amount,
-        price.per,
-        unitScale,
-        convert ? exchangeRate : 1,
-        convert ? CURRENCIES.CNY : price.asset.code,
-        i18n.language,
+      // Project a unit factor: the decimal formatter applies it without underflow.
+      const projection = projectPrice(
+        { amount: 1, currency: price.asset.code },
+        priceDisplay,
+        exchangeRate,
       )
+      hasConvertedPrice ||= projection.converted
+      const formatted = formatProjectedPrice(
+        t,
+        projection,
+        (factor, currency) =>
+          formatCurrencyUnitRate(
+            price.amount,
+            price.per,
+            unitScale,
+            factor,
+            currency,
+            i18n.language,
+          ),
+      )
+      payment = formatted.value
+      secondary = formatted.secondary
     } else {
       const amount = (price.amount / price.per) * unitScale
       if (!Number.isFinite(amount)) return []
@@ -141,6 +157,7 @@ export function ModelPublishedUnitPrices({
         key: `${index}:${price.asset.kind}:${price.meter}:${price.unit}`,
         label: meterLabel,
         value: payment,
+        ...(secondary === undefined ? {} : { secondary }),
         suffix:
           price.unit === PRICE_RATE_UNITS.TOKEN ? "/M" : ` / ${unitLabel}`,
         className: getPriceRateTextClass(price.meter),

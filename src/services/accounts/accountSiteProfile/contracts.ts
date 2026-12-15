@@ -110,10 +110,14 @@ export type AccountSiteTokenFormProfile = {
   networkLimitPolicy: AccountSiteTokenFormNetworkLimitPolicy
 }
 
+export const MODEL_LIST_ROUTE_DETAILS = { SELECTED: "selected" } as const
+
 export type AccountSiteModelListProfile = {
   statusScope: AccountSiteModelListStatusScope
   displayCapabilitiesSource: AccountSiteModelListDisplayCapabilitySource
   groupSemantics: AccountSiteModelListGroupSemantics
+  /** Compare routes in one list and show only the active schedule below it. */
+  routeDetails?: typeof MODEL_LIST_ROUTE_DETAILS.SELECTED
 }
 
 export type AccountSiteMetricProfile = {

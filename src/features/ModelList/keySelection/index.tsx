@@ -102,6 +102,8 @@ interface ModelKeyDialogProps {
   account: DisplaySiteData
   modelId: string
   modelEnableGroups?: string[]
+  /** Model support can constrain existing keys independently of account membership. */
+  compatibleGroups?: string[]
   groupDisplayNames?: Readonly<Record<string, string>>
 }
 
@@ -176,6 +178,7 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
     account,
     modelId,
     modelEnableGroups,
+    compatibleGroups: props.compatibleGroups,
     onLateCreated: setLateCreation,
   })
   const oneTimeSecret = lateCreation?.createdSecret ?? currentOneTimeSecret
@@ -259,10 +262,10 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
 
   const header = (
     <div className="min-w-0 pr-10">
-      <h2 className="text-foreground truncate text-base font-semibold sm:text-lg">
+      <h2 className="truncate text-base font-semibold text-foreground sm:text-lg">
         {t("modelList:keyDialog.title")}
       </h2>
-      <p className="text-muted-foreground mt-density-1 truncate text-sm">
+      <p className="mt-density-1 truncate text-sm text-muted-foreground">
         {t("modelList:keyDialog.subtitle", {
           accountName: account.name,
           modelId,
@@ -291,9 +294,9 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
   const renderContent = () => {
     if (isLoading) {
       return (
-        <div className="py-density-10 flex flex-col items-center justify-center">
+        <div className="flex flex-col items-center justify-center py-density-10">
           <Spinner size="lg" aria-label={t("common:status.loading")} />
-          <p className="dark:text-secondary-foreground text-muted-foreground mt-density-3 text-sm">
+          <p className="mt-density-3 text-sm text-muted-foreground dark:text-secondary-foreground">
             {t("modelList:keyDialog.loading")}
           </p>
         </div>
@@ -374,7 +377,7 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
                   <div>
                     <label
                       htmlFor={createGroupSelectId}
-                      className="text-secondary-foreground text-sm font-medium"
+                      className="text-sm font-medium text-secondary-foreground"
                     >
                       {t("modelList:keyDialog.createGroupLabel")}
                     </label>
@@ -411,7 +414,7 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
                       ) : (
                         <div
                           id={createGroupSelectId}
-                          className="dark:bg-card dark:text-foreground border-border bg-surface-subtle text-secondary-foreground flex min-h-(--density-control) items-center rounded-md border px-3 text-sm font-medium"
+                          className="flex min-h-(--density-control) items-center rounded-md border border-border bg-surface-subtle px-3 text-sm font-medium text-secondary-foreground dark:bg-card dark:text-foreground"
                         >
                           {resolveGroupDisplayName(
                             createGroupOptions[0] ?? "",
@@ -420,10 +423,15 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
                         </div>
                       )}
                     </div>
-                    <p className="text-muted-foreground mt-density-2 text-sm">
-                      {requiresCreateGroupSelection
-                        ? t("modelList:keyDialog.createGroupHint")
-                        : t("modelList:keyDialog.createGroupAutoSelectedHint")}
+                    <p className="mt-density-2 text-sm text-muted-foreground">
+                      {modelEnableGroups === undefined &&
+                      props.compatibleGroups?.length
+                        ? t("modelList:availability.unknownHint")
+                        : requiresCreateGroupSelection
+                          ? t("modelList:keyDialog.createGroupHint")
+                          : t(
+                              "modelList:keyDialog.createGroupAutoSelectedHint",
+                            )}
                     </p>
                   </div>
 
@@ -468,7 +476,7 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
               <div>
                 <label
                   htmlFor={compatibleKeySelectId}
-                  className="text-secondary-foreground text-sm font-medium"
+                  className="text-sm font-medium text-secondary-foreground"
                 >
                   {t("modelList:keyDialog.selectLabel")}
                 </label>
@@ -498,7 +506,7 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
                   </Select>
                 </div>
                 {requiresExplicitSelection && selectedRuntimeKeyId === null ? (
-                  <p className="text-muted-foreground mt-density-2 text-sm">
+                  <p className="mt-density-2 text-sm text-muted-foreground">
                     {t("modelList:keyDialog.selectHint")}
                   </p>
                 ) : null}

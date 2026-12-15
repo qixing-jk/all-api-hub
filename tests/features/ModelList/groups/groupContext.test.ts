@@ -173,6 +173,19 @@ describe("resolveModelGroupContext", () => {
     })
   })
 
+  it("keeps unmatched candidates unconfirmed instead of declaring access denied", () => {
+    const context = createModelGroupResolver({
+      groupSemantics: MODEL_LIST_GROUP_SEMANTICS.ACCOUNT_OR_RUNTIME_KEY,
+      groupRatios: { default: 1 },
+      groupAccess: {
+        kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.COMPATIBLE_PRICED_FALLBACK,
+        candidateGroups: ["default"],
+      },
+    })({ enable_groups: ["vip"] })
+    expect(context.accessState).toBe(MODEL_GROUP_ACCESS_STATES.UNKNOWN)
+    expect(context.priceableGroups).toEqual([])
+  })
+
   it("keeps a nonempty usable map authoritative when it does not support the model", () => {
     expect(
       createModelGroupResolver({
