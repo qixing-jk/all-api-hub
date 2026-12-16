@@ -1,5 +1,6 @@
 import { parseArgs } from "node:util"
 
+import { CHECKIN_RESULT_STATUS } from "../../src/types/autoCheckin.ts"
 import {
   ACCOUNT_SCOPE,
   INSTALLATION_ID_PATTERN,
@@ -23,6 +24,7 @@ async function readAccount() {
     options: {
       "installation-id": { type: "string", multiple: true },
       "account-ref": { type: "string", multiple: true },
+      "run-checkin": { type: "boolean" },
     },
   })
   const ids = values["installation-id"]
@@ -51,13 +53,14 @@ async function readAccount() {
   })
   if (response?.status === 200) report.stage = "bridge-filter"
   else if (bridgeErrors.has(response?.error)) report.reason = response.error
-  return selectBridgeAccount(response)
+  const runCheckin = values["run-checkin"] === true
+  return { account: selectBridgeAccount(response, { runCheckin }), runCheckin }
 }
 
 // Exit codes distinguish input/bridge failures from browser/cleanup failures.
 let failureExitCode = 2
 try {
-  const account = await readAccount()
+  const { account, runCheckin } = await readAccount()
   failureExitCode = 1
   report.stage = "browser"
   // Disable Playwright protocol logging before its modules initialize.
@@ -68,10 +71,14 @@ try {
       report.interrupted = true
     })
   const { verifyAccount } = await import("./run-account.mjs")
-  await verifyAccount(account, report)
+  await verifyAccount(account, report, { runCheckin })
   if (report.interrupted) throw new Error("Interrupted")
   report.stage = "complete"
-  report.ok = true
+  report.ok =
+    !runCheckin ||
+    report.checkIn?.status === CHECKIN_RESULT_STATUS.SUCCESS ||
+    report.checkIn?.status === CHECKIN_RESULT_STATUS.ALREADY_CHECKED
+  if (!report.ok) process.exitCode = 1
 } catch {
   // Never print a server message, exception or Playwright call log.
   process.exitCode = failureExitCode

@@ -3,11 +3,14 @@ import { mkdtemp, realpath, rm } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
-import { chromium } from "@playwright/test"
+import { chromium, expect } from "@playwright/test"
 
 import { runScenarioWithCleanup } from "../../e2e/utils/scenarioErrors.ts"
+import { MENU_ITEM_IDS } from "../../src/constants/optionsMenuIds.ts"
 import { getAccountManagementListItemTestId } from "../../src/features/AccountManagement/testIds.ts"
+import { BASIC_SETTINGS_TEST_IDS } from "../../src/features/BasicSettings/testIds.ts"
 import {
+  AUTO_CHECKIN_STORAGE_KEYS,
   STORAGE_LOCKS,
   USER_PREFERENCES_STORAGE_KEYS,
 } from "../../src/services/core/storageKeys.ts"
@@ -15,6 +18,7 @@ import { findInstalledDevExtension } from "../cdp/browser-runtime.mjs"
 import { waitForUserDataDirRelease } from "../cdp/dev-browser-identity.mjs"
 import { getAccounts, withTemporaryAccount } from "../cdp/sandbox.mjs"
 import { testAccountCardFlow } from "../flows/account-card.mjs"
+import { summarizeCheckIn } from "./checkInResult.ts"
 
 const root = fileURLToPath(new URL("../../", import.meta.url))
 const extensionDir = path.join(root, ".output", "chrome-mv3")
@@ -38,6 +42,10 @@ async function disableAutomation(worker) {
               ...prefs?.autoCheckin,
               globalEnabled: false,
               pretriggerDailyOnUiOpen: false,
+              retryStrategy: {
+                ...prefs?.autoCheckin?.retryStrategy,
+                enabled: false,
+              },
             },
             accountAutoRefresh: {
               ...prefs?.accountAutoRefresh,
@@ -61,6 +69,7 @@ async function verifyStorage(worker, fixture) {
     return (
       prefs?.autoCheckin?.globalEnabled === false &&
       prefs.autoCheckin.pretriggerDailyOnUiOpen === false &&
+      prefs.autoCheckin.retryStrategy?.enabled === false &&
       prefs?.accountAutoRefresh?.enabled === false &&
       prefs.accountAutoRefresh.refreshOnOpen === false
     )
@@ -80,9 +89,50 @@ async function verifyStorage(worker, fixture) {
     saved.passwordAuth ||
     saved.sub2apiAuth ||
     saved.kimiOpenPlatformAuth ||
-    saved.checkIn?.automaticExecutionEnabled !== false
+    saved.checkIn?.automaticExecutionEnabled !==
+      fixture.checkIn.automaticExecutionEnabled ||
+    saved.checkIn?.selection?.methodId !== fixture.checkIn.selection.methodId
   )
     throw new Error("Unexpected saved account or automation state")
+}
+
+async function runCheckIn(page, worker, fixture, report) {
+  report.stage = "checkin-trigger"
+  await page.evaluate((menuId) => {
+    location.hash = menuId
+  }, MENU_ITEM_IDS.AUTO_CHECKIN)
+  const button = page.getByTestId(
+    BASIC_SETTINGS_TEST_IDS.autoCheckinRunNowButton,
+  )
+  await button.waitFor({ timeout: 15_000 })
+  // Run now is a batch action. Confirm the sole account and automation gates again.
+  await verifyStorage(worker, fixture)
+  await page.context().setOffline(false)
+  if (report.interrupted) throw new Error("Interrupted")
+  const started = Date.now()
+  await button.click({ timeout: 10_000 })
+  report.stage = "checkin-result"
+  let row
+  await expect
+    .poll(
+      async () => {
+        row = await worker.evaluate(
+          async ({ key, id }) => {
+            const { [key]: raw } = await chrome.storage.local.get(key)
+            const state = typeof raw === "string" ? JSON.parse(raw) : raw
+            return state?.perAccount?.[id]
+          },
+          {
+            key: AUTO_CHECKIN_STORAGE_KEYS.AUTO_CHECKIN_STATUS,
+            id: fixture.id,
+          },
+        )
+        return row?.accountId === fixture.id && row.timestamp >= started
+      },
+      { timeout: 60_000 },
+    )
+    .toBe(true)
+  report.checkIn = summarizeCheckIn(row)
 }
 
 async function verifyCard(context, extensionId, worker, fixture, report) {
@@ -105,10 +155,10 @@ async function verifyCard(context, extensionId, worker, fixture, report) {
     (await card.getAttribute("data-disabled")) ===
       (fixture.disabled ? "true" : null)
   if (!report.siteMatched) throw new Error("Rendered account mismatch")
-  report.stage = "remove-account"
+  return page
 }
 
-async function checkAccount(context, account, report) {
+async function checkAccount(context, account, report, runCheckin) {
   report.stage = "extension"
   const extensionId = await findInstalledDevExtension(
     context.browser(),
@@ -131,7 +181,17 @@ async function checkAccount(context, account, report) {
       withTemporaryAccount(
         worker,
         { ...account, configVersion: FIXTURE_CONFIG_VERSION },
-        (fixture) => verifyCard(context, extensionId, worker, fixture, report),
+        async (fixture) => {
+          const page = await verifyCard(
+            context,
+            extensionId,
+            worker,
+            fixture,
+            report,
+          )
+          if (runCheckin) await runCheckIn(page, worker, fixture, report)
+          report.stage = "remove-account"
+        },
       ),
     finalizers: [
       async () => {
@@ -146,7 +206,20 @@ async function checkAccount(context, account, report) {
 }
 
 /** Use Playwright's private CDP pipe. Never attach to a listening browser. */
-export async function verifyAccount(account, report) {
+export async function verifyAccount(
+  account,
+  report,
+  { runCheckin = false } = {},
+) {
+  const bypass = ["<-loopback>"]
+  if (runCheckin) {
+    const site = new URL(account.site_url)
+    const port = site.port || (site.protocol === "https:" ? "443" : "80")
+    // Chromium interprets wildcards, leading dots and list delimiters in bypass rules.
+    if (site.hostname.startsWith(".") || /[*;,]/.test(site.hostname))
+      throw new Error("Invalid proxy target")
+    bypass.push(`${site.protocol}//${site.hostname}:${port}`)
+  }
   const temp = await realpath(os.tmpdir())
   const relative = path.relative(await realpath(root), temp)
   if (
@@ -172,10 +245,10 @@ export async function verifyAccount(account, report) {
           `--disable-extensions-except=${extensionDir}`,
           `--load-extension=${extensionDir}`,
           "--proxy-server=http://127.0.0.1:1",
-          "--proxy-bypass-list=<-loopback>",
+          `--proxy-bypass-list=${bypass.join(";")}`,
         ],
       })
-      await checkAccount(context, account, report)
+      await checkAccount(context, account, report, runCheckin)
       report.stage = "cleanup"
     },
     finalizers: [

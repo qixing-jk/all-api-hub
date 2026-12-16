@@ -5,7 +5,7 @@
 
 import type { TFunction } from "i18next"
 
-import { type RuntimeActionIds } from "~/constants/runtimeActions"
+import type { RuntimeActionIds } from "~/constants/runtimeActions"
 import type { AccountSiteType } from "~/constants/siteType"
 import type { ConfirmedAward } from "~/services/amounts/awards"
 import type { QuotaAsset } from "~/services/quotaAssets/quotaAsset"

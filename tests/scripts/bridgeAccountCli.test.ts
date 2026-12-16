@@ -2,11 +2,21 @@ import { spawn } from "node:child_process"
 import { randomUUID } from "node:crypto"
 import { once } from "node:events"
 import { chmod, mkdtemp, readdir, rm } from "node:fs/promises"
+import { createServer } from "node:http"
 import net from "node:net"
 import os from "node:os"
 import path from "node:path"
 import { expect, it } from "vitest"
 
+import {
+  AUTO_CHECKIN_METHOD_IDS,
+  CHECK_IN_METHOD_DETECTION_EVIDENCE_SOURCES,
+  CHECK_IN_METHOD_DETECTION_OUTCOMES,
+  CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES,
+  CHECK_IN_METHOD_STATUS_OUTCOMES,
+  CHECK_IN_METHOD_TODAY_STATUSES,
+  CHECK_IN_SELECTION_MODES,
+} from "~/constants/checkIn"
 import { BRIDGE_SCOPES } from "~/services/devBridge/contracts"
 import {
   ensurePrivatePipeDirectory,
@@ -82,7 +92,7 @@ async function invoke(
           CDP_URL: "http://127.0.0.1:1",
           ...env,
         },
-        timeout: 45000,
+        timeout: args.includes("--run-checkin") ? 100_000 : 45_000,
       },
     )
     let output = ""
@@ -259,4 +269,222 @@ it.runIf(process.env.AAH_TEST_BRIDGE_BROWSER === "1")(
     })
   },
   60000,
+)
+
+function savedMethod(methodId: string, status?: object) {
+  return {
+    automaticExecutionEnabled: true,
+    selection: { mode: CHECK_IN_SELECTION_MODES.Automatic, methodId },
+    methodKnowledge: {
+      methods: {
+        [methodId]: {
+          status,
+          detection: {
+            outcome: CHECK_IN_METHOD_DETECTION_OUTCOMES.Matched,
+            evidence: {
+              source:
+                CHECK_IN_METHOD_DETECTION_EVIDENCE_SOURCES.CompatibilityRegistration,
+            },
+          },
+        },
+      },
+    },
+  }
+}
+
+const anyRouter = {
+  ...fixture,
+  site_type: "anyrouter",
+  authType: SAVED_AUTH.Cookie,
+  cookieAuth: { sessionCookie: "session=fixture-sensitive" },
+  checkIn: savedMethod(AUTO_CHECKIN_METHOD_IDS.AnyrouterDailyCheckIn),
+}
+
+it("requires the same raw grant for Run now and rejects a proxy wildcard", async () => {
+  const args = ["--account-ref", "3", "--run-checkin"]
+  const denied = await invoke(
+    '{"status":403,"error":"RAW_ACCESS_NOT_AUTHORIZED"}\n',
+    { args },
+  )
+  expect(denied.code).toBe(2)
+  expect(denied.requests).toMatchObject([{ raw: true, accountRef: 3 }])
+  expect(JSON.parse(denied.output)).toEqual({
+    stage: "bridge",
+    ok: false,
+    reason: "RAW_ACCESS_NOT_AUTHORIZED",
+  })
+  const unsafe = await invoke(
+    accountReply({
+      ...anyRouter,
+      site_url: "https://*.fixture-sensitive.invalid",
+    }),
+    { args },
+  )
+  expect(unsafe.code).toBe(1)
+  expect(JSON.parse(unsafe.output)).toEqual({ stage: "browser", ok: false })
+})
+
+it.runIf(process.env.AAH_TEST_BRIDGE_BROWSER === "1").each([
+  {
+    name: "AnyRouter endpoint failure",
+    statusCode: 404,
+    expected: {
+      status: "failed",
+      reasonCode: "endpoint_unavailable",
+      methodId: "anyrouter:daily-checkin",
+      retryable: false,
+      requestFailure: { httpStatus: 404, stage: "claim" },
+    },
+  },
+  {
+    name: "AnyRouter success",
+    success: true,
+    expected: { status: "success", methodId: "anyrouter:daily-checkin" },
+  },
+  {
+    name: "AnyRouter already checked",
+    message: "Already checked in",
+    expected: {
+      status: "already_checked",
+      methodId: "anyrouter:daily-checkin",
+    },
+  },
+  {
+    name: "AnyRouter uncertain response",
+    statusCode: 500,
+    expected: {
+      status: "uncertain",
+      reasonCode: "source_unavailable",
+      methodId: "anyrouter:daily-checkin",
+      retryable: true,
+      reconciliation: "unavailable",
+    },
+  },
+  {
+    name: "New API manual verification",
+    account: {
+      ...fixture,
+      checkIn: savedMethod(AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn),
+    },
+    message: "Turnstile",
+    expected: {
+      status: "failed",
+      reasonCode: "manual_verification_required",
+      methodId: "new-api:daily-checkin",
+      retryable: false,
+    },
+  },
+  {
+    name: "AnyRouter disabled account",
+    account: { ...anyRouter, disabled: true },
+    expected: {
+      status: "skipped",
+      reasonCode: "account_disabled",
+      methodId: "anyrouter:daily-checkin",
+    },
+  },
+  {
+    name: "AnyRouter opted out",
+    account: {
+      ...anyRouter,
+      checkIn: { ...anyRouter.checkIn, automaticExecutionEnabled: false },
+    },
+    expected: {
+      status: "skipped",
+      reasonCode: "auto_checkin_disabled",
+      methodId: "anyrouter:daily-checkin",
+    },
+  },
+  {
+    name: "AnyRouter already checked today in storage",
+    account: {
+      ...anyRouter,
+      checkIn: savedMethod(AUTO_CHECKIN_METHOD_IDS.AnyrouterDailyCheckIn, {
+        outcome: CHECK_IN_METHOD_STATUS_OUTCOMES.Known,
+        today: CHECK_IN_METHOD_TODAY_STATUSES.Checked,
+        evidence: {
+          source: CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES.Execution,
+          observedAt: Date.now(),
+        },
+      }),
+    },
+    expected: {
+      status: "skipped",
+      reasonCode: "already_checked_today",
+      methodId: "anyrouter:daily-checkin",
+    },
+  },
+  {
+    name: "AnyRouter without saved method",
+    account: { ...anyRouter, checkIn: fixture.checkIn },
+    expected: { status: "skipped", reasonCode: "no_selected_method" },
+  },
+])(
+  "runs $name through Run now and deletes the profile",
+  async ({
+    account = anyRouter,
+    success = false,
+    statusCode = 200,
+    message = "",
+    expected,
+  }) => {
+    const claims: boolean[] = []
+    const site = createServer((request, response) => {
+      if (request.method === "POST") {
+        claims.push(
+          account.authType === SAVED_AUTH.Cookie
+            ? request.url === "/api/user/sign_in" &&
+                request.headers.cookie === "session=fixture-sensitive"
+            : request.url === "/api/user/checkin" &&
+                request.headers.authorization === "Bearer fixture-sensitive",
+        )
+        response.writeHead(statusCode, { "content-type": "application/json" })
+        response.end(
+          JSON.stringify({ success, message: message + " fixture-sensitive" }),
+        )
+        return
+      }
+      if (request.url?.startsWith("/api/")) {
+        response.writeHead(200, { "content-type": "application/json" })
+        response.end(
+          JSON.stringify({
+            success: true,
+            data: { id: 42, enabled: true, stats: { checked_in_today: false } },
+          }),
+        )
+        return
+      }
+      response.writeHead(200, { "content-type": "text/html" })
+      response.end(
+        "<!doctype html><html><head><title>Fixture</title></head><body>Fixture</body></html>",
+      )
+    })
+    try {
+      site.listen(0, "127.0.0.1")
+      await once(site, "listening")
+      const { port } = site.address() as net.AddressInfo
+      const site_url = `http://127.0.0.1:${port}`
+      const result = await invoke(accountReply({ ...account, site_url }), {
+        args: ["--account-ref", "3", "--run-checkin"],
+      })
+      const ok = ["success", "already_checked"].includes(expected.status)
+      expect(result.code, result.output).toBe(ok ? 0 : 1)
+      expect(result.requests).toHaveLength(1)
+      expect(JSON.parse(result.output)).toEqual({
+        ok,
+        stage: "complete",
+        readback: true,
+        siteMatched: true,
+        accountCard: true,
+        checkIn: expected,
+        accountRemoved: true,
+        browserClosed: true,
+        profileRemoved: true,
+      })
+      expect(claims).toEqual(expected.status === "skipped" ? [] : [true])
+    } finally {
+      site.close()
+    }
+  },
+  110_000,
 )

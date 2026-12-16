@@ -55,7 +55,7 @@ Revoking the bridge immediately closes the read socket, clears session authoriza
 
 ## Verify one saved account in disposable Chromium
 
-Use [verify-account.mjs](../../scripts/dev-bridge/verify-account.mjs) for an offline saved-account check. It consumes the live response in memory. Avoid piping or redirecting `dev:bridge:read --raw`, which prints the raw record.
+Use [verify-account.mjs](../../scripts/dev-bridge/verify-account.mjs) to check a saved account offline by default. The optional [Run now mode](#run-now-for-one-authorized-account) can change the provider's state. Both modes consume the live bridge response in memory. Avoid piping or redirecting `dev:bridge:read --raw`, which prints the raw record.
 
 1. In a trusted checkout, use the Node.js version in [`.nvmrc`](../../.nvmrc) with its default TypeScript support. Install Playwright Chromium with `pnpm exec playwright install chromium` if needed and run `pnpm build`. The runner loads this checkout's `.output/chrome-mv3`. Rebuild after extension changes.
 2. The owner registers the host above for the **source** extension, unlocks developer mode, opens Basic Settings → General → Developer Data Bridge, enables it and grants `nativeMessaging`. Set the access password and authorize only **Accounts**. Keep the source browser open.
@@ -73,15 +73,57 @@ try {
 
 5. Revoke raw access in the source settings after the run. Disable the bridge when finished. Revocation or expiry stops new reads and cannot recall an in-flight copy.
 
-The runner makes one authenticated raw request as `verify-account`. It requires one account with an HTTP(S) base URL free of embedded credentials, query and fragment. It carries over site URL, site type, disabled state, site user ID and the active saved access token **or** session cookie. It generates a temporary local ID and label. It drops login passwords, refresh tokens, secondary credentials, notes, tags, check-in settings and usage history. Accounts relying on ambient browser login or missing saved credentials cannot be verified this way.
+The runner makes one authenticated raw request as `verify-account`. It requires one account with an HTTP(S) base URL free of embedded credentials, query and fragment. It carries over site URL, site type, disabled state, site user ID and the active saved access token **or** session cookie. It generates a temporary local ID and label. It drops login passwords, refresh tokens, secondary credentials, notes, tags and usage history. Accounts relying on ambient browser login or missing saved credentials cannot be verified this way.
 
-The target uses a private CDP pipe, a new OS temporary profile outside the checkout and offline Chromium with a loopback discard proxy. It ignores existing CDP sessions. Before importing it disables global automatic check-in, UI pretrigger and account refresh. The account also opts out of automatic check-in. No refresh credentials or website login state are provisioned for token rotation. The check reads back storage before and after opening the Options account card and matches its site, type and disabled state. It verifies neither provider login nor token validity, onboarding or check-in.
+The target uses a private CDP pipe and a new OS temporary profile outside the checkout. It ignores existing CDP sessions. Before importing, the runner disables global automatic check-in, UI pretrigger, automatic retries, scheduled account refresh and refresh on open. It reads back storage before and after opening the Options account card and matches its site, type and disabled state. The default mode drops check-in settings, opts the account out and keeps Chromium offline with a loopback discard proxy. This mode only verifies import and rendering. Neither mode tests onboarding, interactive login or credential acquisition.
 
-The CLI emits one JSON result without account fields, screenshots, traces or raw errors. Exit `0` requires the card checks, account removal, browser closure and profile deletion. Exit `2` indicates an input, authorization, transport or filtering problem. Exit `1` indicates a browser, scenario or cleanup failure. Inspect `stage`, any allowlisted `reason` and cleanup flags. If deletion fails, `remainingProfile` identifies the temporary directory by name. Forced termination or power loss can leave sensitive files. Close only the matching Chromium process and remove only its verified `aah-bridge-profile-*` directory. Ordinary deletion does not guarantee secure erasure.
+The CLI emits one JSON result without account fields, screenshots, traces or raw errors. Exit `0` requires the card checks, account removal, browser closure and profile deletion. Exit `2` indicates an input, authorization, bridge transport or filtering problem. Exit `1` indicates a browser, scenario, check-in or cleanup failure. Inspect `stage`, any allowlisted `reason` and cleanup flags. If deletion fails, `remainingProfile` identifies the temporary directory by name. Forced termination or power loss can leave sensitive files. Close only the matching Chromium process and remove only its verified `aah-bridge-profile-*` directory. Ordinary deletion does not guarantee secure erasure.
+
+### Run now for one authorized account
+
+**Obtain permission for a live check-in separately from the raw read.** A claim can consume today's reward. With that authorization, substitute this command in the PowerShell block above and revoke access afterwards.
+
+```powershell
+node scripts/dev-bridge/verify-account.mjs --installation-id <installation-id> --account-ref 3 --run-checkin
+```
+
+The runner retains the account's participation switch, selected matched method and relevant known status, including today's prior check-in. It omits custom URLs, route overrides, login recovery and page assistance settings. Use this mode for the provider's standard route with a saved credential. Legacy AnyRouter uses a session cookie for its POST. An access token alone supplies no browser session. The extension determines whether the saved site and method are compatible, including the New API deployment at `anyrouter.top`. The runner never migrates the account or forces another method.
+
+After verifying the card, the runner opens Options → Auto Check-in, confirms the sole account and disabled automation, takes Chromium online and clicks **Run now** once. Only the saved HTTP(S) origin bypasses the discard proxy. Cross-origin challenges or logins may fail. The provider may perform status reads, its own recovery requests or a balance refresh after success. The script never retries the action. Changes in the temporary extension stay local to the run. Removing the profile cannot undo a provider claim.
+
+The runner waits up to 60 seconds for a fresh `autoCheckin_status.perAccount` result matching the temporary ID and click time. It reports only `checkIn.status` and, when present and recognized, `methodId`, `reasonCode`, `retryable`, `reconciliation` and `requestFailure` (HTTP 404 or 405 and request stage). For example, a controlled endpoint failure produces this result.
+
+```json
+{
+  "stage": "complete",
+  "ok": false,
+  "readback": true,
+  "accountCard": true,
+  "siteMatched": true,
+  "checkIn": {
+    "status": "failed",
+    "methodId": "anyrouter:daily-checkin",
+    "reasonCode": "endpoint_unavailable",
+    "retryable": false,
+    "requestFailure": { "httpStatus": 404, "stage": "claim" }
+  },
+  "accountRemoved": true,
+  "browserClosed": true,
+  "profileRemoved": true
+}
+```
+
+| Result | Meaning |
+| --- | --- |
+| `success` or `already_checked` | Exit `0` when cleanup also succeeds. Only the first reports a new success. |
+| `skipped` | Exit `1`. Inspect the reason, for example `already_checked_today` from saved status, a disabled account or no selected method. |
+| `failed` | Exit `1`. For `manual_verification_required`, the owner must complete verification on the site. |
+| `uncertain` | Exit `1`. Check the site's record before any new attempt, even with `retryable: true`. |
+| No row at `checkin-trigger` or `checkin-result` | Exit `1`. The click or its outcome could not be confirmed. Do not replay automatically. |
 
 ### Reproduce with controlled data
 
-After building, run the following from the repository root. The tests serve synthetic replies on a fresh private pipe and launch the actual extension. They require no installed source bridge, account or password.
+After building, run the following from the repository root. The tests serve synthetic replies on a fresh private pipe and launch the actual extension. A loopback HTTP server verifies the saved Cookie or bearer header, one claim for executed scenarios and zero for skips. The tests cover success, already checked, 404, 500, manual verification, skips, redaction and cleanup. They require no installed source bridge, real account or password.
 
 ```powershell
 try {
