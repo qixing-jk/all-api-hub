@@ -49,6 +49,172 @@ function fixture() {
 }
 
 describe("developer bridge authorization", () => {
+  it.each([
+    null,
+    {
+      identity: "identity",
+      scopes: [],
+      redaction: "redacted",
+      expiresAt: null,
+      raw: "invalid",
+    },
+  ])("rejects malformed saved consent %j", async (local) => {
+    const { bridge, deps } = fixture()
+    await bridge.restore(undefined, 0, local)
+    expect(bridge.getState()).toMatchObject({
+      enabled: false,
+      grantEndReason: "invalidated",
+    })
+    expect(deps.publish).not.toHaveBeenCalled()
+  })
+
+  it("denies a transient identity failure without losing saved or active consent", async () => {
+    const { bridge, deps } = fixture()
+    const grant = {
+      identity: "identity",
+      scopes: ["runtime"],
+      redaction: "masked",
+      expiresAt: null,
+    }
+    deps.readGrantIdentity.mockRejectedValueOnce(new Error("storage offline"))
+    await bridge.restore(undefined, 0, grant)
+    expect(bridge.getState().enabled).toBe(false)
+    expect(deps.publish).not.toHaveBeenCalled()
+    expect(deps.saveSession).not.toHaveBeenCalled()
+    await bridge.restore(undefined, bridge.getStateVersion(), grant)
+    expect(bridge.getState().redaction).toBe(BRIDGE_REDACTION.Masked)
+    deps.readGrantIdentity.mockRejectedValueOnce(new Error("storage offline"))
+    const request = { token: "test-token", scopes: ["runtime"] }
+    expect(await bridge.read(request)).toMatchObject({ status: 403 })
+    expect(deps.readDomain).not.toHaveBeenCalled()
+    expect(deps.close).not.toHaveBeenCalled()
+    expect(await bridge.read(request)).toMatchObject({ status: 200 })
+  })
+
+  it("keeps a newer enable when a stale restore discovers an identity mismatch", async () => {
+    const { bridge, deps } = fixture()
+    deps.readGrantIdentity.mockImplementationOnce(async () => {
+      await bridge.configure({ enabled: true })
+      return "replacement"
+    })
+    await bridge.restore(undefined, 0, {
+      identity: "old",
+      scopes: ["runtime"],
+      redaction: "masked",
+      expiresAt: null,
+    })
+    expect(bridge.getState()).toMatchObject({ enabled: true, scopes: [] })
+    expect(deps.close).not.toHaveBeenCalled()
+  })
+
+  it("keeps an intervening revoke while restoring an unexpired grant", async () => {
+    const { bridge, deps } = fixture()
+    // Revoke after the deadline check, before restore resumes to save the grant.
+    const now = Date.now()
+    const clock = vi.spyOn(Date, "now").mockImplementationOnce(() => {
+      queueMicrotask(() => void bridge.configure({ enabled: false }))
+      return now
+    })
+    await bridge.restore(undefined, 0, {
+      identity: "identity",
+      scopes: ["runtime"],
+      redaction: "masked",
+      expiresAt: null,
+    })
+    clock.mockRestore()
+    expect(bridge.getState().enabled).toBe(false)
+    expect(deps.publish).not.toHaveBeenCalled()
+  })
+
+  it("propagates cleanup failures after publication fails", async () => {
+    const { bridge, deps } = fixture()
+    deps.publish.mockRejectedValueOnce(new Error("publish failed"))
+    deps.close.mockRejectedValueOnce(new Error("cleanup failed"))
+    await expect(bridge.configure({ enabled: true })).rejects.toThrow(
+      "cleanup failed",
+    )
+    expect(bridge.getState().enabled).toBe(false)
+  })
+
+  it("rejects a missing selected account and invalidates stale bound raw consent", async () => {
+    const { bridge, deps } = fixture()
+    await bridge.configure({ enabled: true })
+    await bridge.configure({
+      scopes: ["runtime"],
+      duration: GRANT_DURATION.Day,
+    })
+    const change = {
+      raw: { accountId: "missing", duration: GRANT_DURATION.Permanent },
+      selectionIdentity: "identity",
+    }
+    deps.readRawAccount.mockResolvedValueOnce(null)
+    await expect(bridge.configure(change)).rejects.toThrow(
+      "RAW_ACCESS_NOT_AUTHORIZED",
+    )
+    expect(bridge.getState().enabled).toBe(true)
+    deps.readGrantIdentity.mockResolvedValueOnce("new")
+    await expect(bridge.configure(change)).rejects.toThrow(
+      "RAW_SELECTION_CHANGED",
+    )
+    expect(bridge.getState()).toMatchObject({
+      enabled: false,
+      grantEndReason: "invalidated",
+    })
+  })
+
+  it("does not finish concurrent expiry checks with elapsed domains still active", async () => {
+    const { bridge, deps } = fixture()
+    await bridge.configure({ enabled: true })
+    await bridge.configure({
+      scopes: ["runtime"],
+      duration: GRANT_DURATION.FiveMinutes,
+    })
+    await bridge.configure({
+      raw: { allAccounts: true, duration: GRANT_DURATION.Permanent },
+      selectionIdentity: "identity",
+    })
+    const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 301000)
+    try {
+      let release!: () => void
+      const held = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      const permission = vi.fn(async () => {
+        await held
+        return true
+      })
+      let releaseSecond!: () => void
+      const next = new Promise<void>((resolve) => {
+        releaseSecond = resolve
+      })
+      deps.hasPermission
+        .mockImplementationOnce(permission)
+        .mockImplementationOnce(async () => {
+          await next
+          return true
+        })
+      const first = bridge.validateGrant()
+      await vi.waitFor(() => expect(permission).toHaveBeenCalledOnce())
+      const second = bridge.validateGrant()
+      const observed = first.then((valid) => ({
+        valid,
+        state: bridge.getState(),
+      }))
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      release()
+      const state = await observed
+      releaseSecond()
+      expect(state).toMatchObject({
+        valid: true,
+        state: { scopes: [], rawEnabled: true },
+      })
+      await second
+      expect(bridge.getRawAccess()).toMatchObject({ allAccounts: true })
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
   it("allows the five domains and individual raw reads for multiple accounts without widening snapshot detail", async () => {
     const { bridge, deps } = fixture()
     await bridge.configure({ enabled: true })

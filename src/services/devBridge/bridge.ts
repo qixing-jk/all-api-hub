@@ -60,6 +60,7 @@ export class DevBridge {
   private state = closedBridgeState()
   private grant?: ScopedGrant
   private rawAccess: RawBridgeAccess | undefined
+  private expiryUpdate?: { grant: ScopedGrant; pending: Promise<BridgeState> }
   private stateVersion = 0
   private rawAccessVersion = 0
   private rawSessionWrite: Promise<void> = Promise.resolve()
@@ -121,8 +122,9 @@ export class DevBridge {
     value: unknown,
     expectedVersion = this.stateVersion,
     local?: unknown,
+    signal?: AbortSignal,
   ): Promise<void> {
-    if (expectedVersion !== this.stateVersion) return
+    if (expectedVersion !== this.stateVersion || signal?.aborted) return
     const stateVersion = ++this.stateVersion
     this.state = closedBridgeState()
     this.grant = undefined
@@ -145,14 +147,18 @@ export class DevBridge {
         await this.configure({ enabled: false })
       return
     }
-    if (
-      grant &&
-      (await this.deps.readGrantIdentity().catch(() => null)) !== grant.identity
-    ) {
-      if (stateVersion === this.stateVersion) await this.endGrant(false)
-      return
+    if (grant) {
+      const identity = await this.deps
+        .readGrantIdentity()
+        .catch(() => undefined)
+      // An unreadable identity is not evidence that stored consent is stale.
+      if (identity === undefined || signal?.aborted) return
+      if (identity !== grant.identity) {
+        if (stateVersion === this.stateVersion) await this.endGrant(false)
+        return
+      }
     }
-    if (stateVersion !== this.stateVersion) return
+    if (stateVersion !== this.stateVersion || signal?.aborted) return
     this.grant = grant
     const restoredScopes = grant?.scopes.length
       ? grant.scopes
@@ -387,14 +393,18 @@ export class DevBridge {
     if (change.duration || change.raw) {
       if (!this.state.enabled || !(await this.deps.hasAccessCredential()))
         throw new Error(BRIDGE_ERROR.BridgeNotAuthorized)
-      const current = await this.deps.readGrantIdentity()
+      const current = await this.deps.readGrantIdentity().catch(() => undefined)
       if (stateVersion !== this.stateVersion) return this.getState()
+      if (current === undefined)
+        throw new Error(BRIDGE_ERROR.GrantIdentityUnavailable)
       if (change.raw && (!current || current !== change.selectionIdentity)) {
         if (identity && identity !== current) await this.endGrant(false)
         throw new Error(BRIDGE_ERROR.RawSelectionChanged)
       }
-      if (!current || (identity && current !== identity))
-        return this.endGrant(false)
+      if (!current || (identity && current !== identity)) {
+        await this.endGrant(false)
+        throw new Error(BRIDGE_ERROR.ConsentChanged)
+      }
       identity = current
       if (
         change.raw &&
@@ -452,7 +462,8 @@ export class DevBridge {
       if (stateVersion !== this.stateVersion) return this.getState()
       await this.deps.publish(nextState)
     } catch (error) {
-      if (stateVersion !== this.stateVersion) return this.getState()
+      // Report a failed replacement to the original caller without revoking newer consent.
+      if (stateVersion !== this.stateVersion) throw error
       this.state = {
         ...closedBridgeState(),
         generation: this.state.generation + 1,
@@ -469,13 +480,14 @@ export class DevBridge {
   async validateGrant(): Promise<boolean> {
     const grant = this.grant
     if (!grant) return true
-    const identity = await this.deps.readGrantIdentity().catch(() => null)
-    if (grant !== this.grant) return false
+    const identity = await this.deps.readGrantIdentity().catch(() => undefined)
+    if (identity === undefined || grant !== this.grant) return false
     if (identity !== grant.identity) {
       await this.endGrant(false)
       return false
     }
-    if (await this.expireGrant(grant)) return this.state.enabled
+    if (await this.expireGrant(grant))
+      return grant !== this.grant && this.state.enabled
     return grant === this.grant
   }
 
@@ -488,10 +500,20 @@ export class DevBridge {
     ) {
       await this.endGrant(true)
     } else {
-      await this.configure({
-        expiredAccess: expired.domains ? GRANT_KIND.Domains : GRANT_KIND.Raw,
-        ...(expired.raw && { raw: null }),
-      })
+      // A timer and a settings refresh can observe the same elapsed deadline.
+      // Share its write so neither validation supersedes the other's update.
+      if (this.expiryUpdate?.grant !== grant) {
+        const pending = this.configure({
+          expiredAccess: expired.domains ? GRANT_KIND.Domains : GRANT_KIND.Raw,
+          ...(expired.raw && { raw: null }),
+        })
+        this.expiryUpdate = { grant, pending }
+      }
+      try {
+        await this.expiryUpdate.pending
+      } finally {
+        if (this.expiryUpdate?.grant === grant) this.expiryUpdate = undefined
+      }
     }
     return true
   }

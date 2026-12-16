@@ -29,6 +29,7 @@ export const BRIDGE_ERROR = {
   InvalidScopes: "INVALID_SCOPES",
   RedactionNotAuthorized: "REDACTION_NOT_AUTHORIZED",
   ConsentChanged: "CONSENT_CHANGED",
+  GrantIdentityUnavailable: "GRANT_IDENTITY_UNAVAILABLE",
 } as const
 export const DEV_BRIDGE_HOST = "io.github.all_api_hub.dev_bridge"
 export const BRIDGE_SCOPES = [

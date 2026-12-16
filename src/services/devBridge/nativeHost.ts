@@ -99,16 +99,17 @@ const bridge = new DevBridge({
   readGrantIdentity: async () => (await import("./data")).readGrantIdentity(),
   saveSession: async (state, grant) => {
     const { session, local } = partitionConsent(state, grant)
-    const saved = await setSessionStorageValues({
-      [DEV_BRIDGE_SESSION_KEY]: session,
-    })
     try {
+      // Durably retire the old authority before a session change can be observed.
+      if (local) await setLocalStorage({ [DEV_BRIDGE_GRANT_KEY]: local })
+      else await removeLocalStorage(DEV_BRIDGE_GRANT_KEY)
+      const saved = await setSessionStorageValues({
+        [DEV_BRIDGE_SESSION_KEY]: session,
+      })
       if (!saved) {
         if (state.enabled) throw new Error("BRIDGE_SESSION_SAVE_FAILED")
         await removeSessionStorageValues(DEV_BRIDGE_SESSION_KEY)
       }
-      if (local) await setLocalStorage({ [DEV_BRIDGE_GRANT_KEY]: local })
-      else await removeLocalStorage(DEV_BRIDGE_GRANT_KEY)
       await removeLocalStorage(DEV_BRIDGE_REVOCATION_KEY)
     } catch (error) {
       if (!state.enabled)
@@ -208,18 +209,22 @@ async function publishBridgeStateAtGeneration(
   const readBridgeDomain = (await import("./data")).readBridgeDomain
   let snapshots: Record<string, unknown>
   try {
-    snapshots = Object.fromEntries(
-      await Promise.all(
-        state.scopes.map(async (scope) => [
-          scope,
-          await encryptSnapshot(
-            scope,
-            await readBridgeDomain(scope, state.redaction),
-            state.generation,
+    const key = state.scopes.length ? await getSnapshotKey() : undefined
+    snapshots = key
+      ? Object.fromEntries(
+          await Promise.all(
+            state.scopes.map(async (scope) => [
+              scope,
+              await encryptSnapshot(
+                key,
+                scope,
+                await readBridgeDomain(scope, state.redaction),
+                state.generation,
+              ),
+            ]),
           ),
-        ]),
-      ),
-    )
+        )
+      : {}
   } catch (error) {
     const replacement = latestPublication
     if (
@@ -235,10 +240,12 @@ async function publishBridgeStateAtGeneration(
     await waitForReplacementPublication(generation)
     return
   }
-  if ((state.persistent || state.rawEnabled) && !(await bridge.validateGrant()))
-    return
-  if (generation !== hostGeneration)
-    return waitForReplacementPublication(generation)
+  if (state.persistent || state.rawEnabled) {
+    const valid = await bridge.validateGrant()
+    if (generation !== hostGeneration)
+      return waitForReplacementPublication(generation)
+    if (!valid) return
+  }
   const activePort = port
   if (!activePort) throw new Error("Native messaging host disconnected")
   const publicationId = crypto.randomUUID()
@@ -336,6 +343,13 @@ function waitForHostConnection(
   })
 }
 
+/** Wait for an in-flight key creation before erasing the session key. */
+function removeSnapshotKey() {
+  return withExtensionStorageWriteLock(STORAGE_LOCKS.DEV_BRIDGE_SNAPSHOT, () =>
+    removeSessionStorageValues(DEV_BRIDGE_SNAPSHOT_KEY),
+  )
+}
+
 /** Removes snapshots and disconnects the browser-managed host process. */
 export async function closeNativeBridge(): Promise<void> {
   clearTimeout(expiryTimer)
@@ -344,7 +358,7 @@ export async function closeNativeBridge(): Promise<void> {
   for (const cancel of pendingPublicationCancellations) cancel()
   const activePort = port
   if (!activePort) {
-    await removeSessionStorageValues(DEV_BRIDGE_SNAPSHOT_KEY)
+    await removeSnapshotKey()
     return
   }
   await new Promise<void>((resolve) => {
@@ -361,7 +375,7 @@ export async function closeNativeBridge(): Promise<void> {
   activePort.disconnect()
   port = undefined
   hostDirectory = undefined
-  await removeSessionStorageValues(DEV_BRIDGE_SNAPSHOT_KEY)
+  await removeSnapshotKey()
 }
 
 /** Handles host-side requests only after rechecking current consent in background. */
@@ -422,10 +436,15 @@ async function saveHostAudit(value: unknown): Promise<void> {
 
 /** Installs background-owned runtime handlers and restores either explicit local consent or the current session. */
 export async function setupDevBridge(): Promise<void> {
+  const startup = new AbortController()
   onRuntimeMessage((message, sender, sendResponse) => {
     if (sender.id !== getRuntimeId() || message?.action !== "devBridge")
       return undefined
-    void handleBridgeAction(message).then(sendResponse, (error) =>
+    const result =
+      message.operation === BRIDGE_OPERATION.State
+        ? restored.then(() => handleBridgeAction(message))
+        : handleBridgeAction(message)
+    void result.then(sendResponse, (error) =>
       sendResponse({ success: false, error: String(error) }),
     )
     return true
@@ -436,6 +455,7 @@ export async function setupDevBridge(): Promise<void> {
   })
   onStorageChanged((_changes, area) => {
     if (area !== "local") return
+    if (_changes[DEV_BRIDGE_GRANT_KEY]) startup.abort()
     const { persistent, rawEnabled } = bridge.getState()
     if (
       (persistent || bridge.getRawAccess()?.session === false) &&
@@ -479,6 +499,14 @@ export async function setupDevBridge(): Promise<void> {
       void publishBridgeState(state).catch(() => undefined)
     }, 2000)
   })
+  const restoring = restoreBridge(startup.signal)
+  // A failed host startup must still allow settings to show the closed state.
+  const restored = restoring.catch(() => undefined)
+  await restoring
+}
+
+/** Restore previously granted access unless a local grant change overtakes startup. */
+async function restoreBridge(signal: AbortSignal) {
   const restoreVersion = bridge.getStateVersion()
   const rawAccessVersion = bridge.getRawAccessVersion()
   const local = await getLocalStorageValues([
@@ -491,6 +519,7 @@ export async function setupDevBridge(): Promise<void> {
     session[DEV_BRIDGE_SESSION_KEY],
     restoreVersion,
     local[DEV_BRIDGE_GRANT_KEY],
+    signal,
   )
   const rawSession = await getSessionStorageValues(DEV_BRIDGE_RAW_SESSION_KEY)
   await bridge.restoreRaw(
@@ -556,21 +585,34 @@ async function handleBridgeAction(
   message: Record<string, unknown>,
 ): Promise<BridgeResponse> {
   if (message.operation === BRIDGE_OPERATION.State) {
-    await bridge.validateGrant()
-    const raw = bridge.getRawAccess()
-    const accounts =
-      raw && "accountId" in raw
-        ? await loadGrantedAccount(raw.accountId)
-        : undefined
-    return {
-      accounts,
-      success: true,
-      state: bridge.getState(),
-      hostConnected: Boolean(port && hostDirectory),
-      installationId,
-      directory: hostDirectory,
-      hasAccessPassword: await hasAccessPassword(),
-      rawAccess: bridge.getRawAccess(),
+    while (true) {
+      const state = bridge.getState()
+      const rawVersion = bridge.getRawAccessVersion()
+      const valid = await bridge.validateGrant()
+      const raw = bridge.getRawAccess()
+      const accounts =
+        raw && "accountId" in raw
+          ? await loadGrantedAccount(raw.accountId)
+          : undefined
+      const hasPassword = await hasAccessPassword()
+      if (
+        state.generation !== bridge.getState().generation ||
+        rawVersion !== bridge.getRawAccessVersion() ||
+        Boolean(raw) !== Boolean(bridge.getRawAccess())
+      )
+        continue
+      if (!valid && state.enabled)
+        return { success: false, error: BRIDGE_ERROR.BridgeNotAuthorized }
+      return {
+        accounts,
+        success: true,
+        state,
+        hostConnected: Boolean(port && hostDirectory),
+        installationId,
+        directory: hostDirectory,
+        hasAccessPassword: hasPassword,
+        rawAccess: raw,
+      }
     }
   }
   if (!(await isBridgeDeveloperUnlocked()))
@@ -699,11 +741,13 @@ async function configureBridge(change: Parameters<DevBridge["configure"]>[0]) {
   } catch (error) {
     if (
       error instanceof Error &&
-      error.message === BRIDGE_ERROR.RawSelectionChanged
+      (error.message === BRIDGE_ERROR.RawSelectionChanged ||
+        error.message === BRIDGE_ERROR.ConsentChanged ||
+        error.message === BRIDGE_ERROR.GrantIdentityUnavailable)
     )
       return {
         success: false,
-        error: BRIDGE_ERROR.RawSelectionChanged,
+        error: error.message,
         state: bridge.getState(),
       }
     let reason = classifyNativeHostError(error)
@@ -733,30 +777,43 @@ async function hasAccessPassword(): Promise<boolean> {
   return isAccessCredentialVerifier(values[DEV_BRIDGE_ACCESS_KEY])
 }
 
-/** Encrypts a published domain snapshot with a browser-session key. */
-async function encryptSnapshot(
-  scope: BridgeScope,
-  data: unknown,
-  generation: number,
-) {
-  const keyValues = await getSessionStorageValues(DEV_BRIDGE_SNAPSHOT_KEY)
-  let encodedKey = keyValues[DEV_BRIDGE_SNAPSHOT_KEY]
-  if (typeof encodedKey !== "string") {
-    encodedKey = encodeBytesBase64(crypto.getRandomValues(new Uint8Array(32)))
-    if (
-      !(await setSessionStorageValues({
-        [DEV_BRIDGE_SNAPSHOT_KEY]: encodedKey,
-      }))
-    )
-      throw new Error("SNAPSHOT_ENCRYPTION_UNAVAILABLE")
-  }
-  const key = await crypto.subtle.importKey(
+/** Initialize once before any domain in the publication starts encrypting. */
+async function getSnapshotKey() {
+  const encodedKey = await withExtensionStorageWriteLock(
+    STORAGE_LOCKS.DEV_BRIDGE_SNAPSHOT,
+    async () => {
+      const keyValues = await getSessionStorageValues(DEV_BRIDGE_SNAPSHOT_KEY)
+      let encodedKey = keyValues[DEV_BRIDGE_SNAPSHOT_KEY]
+      if (typeof encodedKey !== "string") {
+        encodedKey = encodeBytesBase64(
+          crypto.getRandomValues(new Uint8Array(32)),
+        )
+        if (
+          !(await setSessionStorageValues({
+            [DEV_BRIDGE_SNAPSHOT_KEY]: encodedKey,
+          }))
+        )
+          throw new Error("SNAPSHOT_ENCRYPTION_UNAVAILABLE")
+      }
+      return encodedKey
+    },
+  )
+  return crypto.subtle.importKey(
     "raw",
     new Uint8Array(fromBase64(String(encodedKey))).buffer as ArrayBuffer,
     "AES-GCM",
     false,
     ["encrypt"],
   )
+}
+
+/** Encrypts a published domain snapshot with a browser-session key. */
+async function encryptSnapshot(
+  key: CryptoKey,
+  scope: BridgeScope,
+  data: unknown,
+  generation: number,
+) {
   const iv = crypto.getRandomValues(new Uint8Array(12))
   const ciphertext = await crypto.subtle.encrypt(
     { name: "AES-GCM", iv: new Uint8Array(iv).buffer as ArrayBuffer },

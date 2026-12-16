@@ -147,6 +147,30 @@ describe("accountReadModels", () => {
     vi.restoreAllMocks()
   })
 
+  it("reads account identities and layout together and propagates storage failures", async () => {
+    const accounts = [
+      buildNamedAccount("a", "alpha"),
+      buildNamedAccount("b", "beta"),
+    ]
+    const orderedAccountIds = ["b", "a"]
+    const read = vi
+      .spyOn(accountConfigStore, "readMigratedEnvelope")
+      .mockResolvedValueOnce({
+        ...createDefaultAccountStorageConfig(),
+        accounts,
+        orderedAccountIds,
+      })
+      .mockRejectedValueOnce(new Error("unavailable"))
+    expect(await accountQueries.getAccountsWithOrderOrThrow()).toEqual({
+      accounts,
+      orderedAccountIds,
+    })
+    expect(read).toHaveBeenCalledOnce()
+    await expect(accountQueries.getAccountsWithOrderOrThrow()).rejects.toThrow(
+      "unavailable",
+    )
+  })
+
   it("projects overview display data and statistics from one account snapshot", async () => {
     const accounts = [
       buildNamedAccount("account-a", "alpha", 1_000),

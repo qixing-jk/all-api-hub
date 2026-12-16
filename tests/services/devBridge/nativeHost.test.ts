@@ -29,7 +29,7 @@ describe("native bridge host snapshots", () => {
           responseOutput.subarray(4, length + 4).toString("utf8"),
         )
         responseOutput = responseOutput.subarray(length + 4)
-        if (message.command === "read")
+        if (message.command === "read" && message.token !== "pending")
           send({
             command: "readResult",
             reqId: message.reqId,
@@ -125,6 +125,10 @@ describe("native bridge host snapshots", () => {
             resolve(JSON.parse(response.slice(0, newline)))
           })
           socket.on("error", reject)
+          socket.once("close", () => {
+            if (!response.includes("\n"))
+              reject(new Error("missing pipe response"))
+          })
         })
       const [authorizedA, unauthorized, authorizedB, missingToken] =
         await Promise.all([
@@ -221,7 +225,12 @@ describe("native bridge host snapshots", () => {
         recursive: true,
         force: true,
       })
+      const denial = read(["accounts"], "pending").catch((error) =>
+        String(error),
+      )
+      expect(await waitFor("read")).toMatchObject({ token: "pending" })
       send({ command: "revoke", installationId: id })
+      expect(await denial).toEqual({ status: 403, error: "BRIDGE_DISABLED" })
       await waitFor("revoked")
       await expect(stat(published.directory)).rejects.toThrow()
     } finally {

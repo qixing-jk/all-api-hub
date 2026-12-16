@@ -46,6 +46,14 @@ vi.mock("~/utils/browser/runtime", () => ({ getManifest }))
 vi.mock("~/utils/core/logger", () => ({ sanitizeLogDetails }))
 
 describe("bridge data projection", () => {
+  it("does not bind grants without an installation and a password verifier", async () => {
+    getLocalStorageValues
+      .mockResolvedValueOnce({})
+      .mockResolvedValueOnce({ [DEV_BRIDGE_INSTALLATION_KEY]: "installed" })
+    expect(await readGrantIdentity()).toBeNull()
+    expect(await readGrantIdentity()).toBeNull()
+  })
+
   it("binds consent to this installation, verifier and ordered account identities, independent of refreshes", async () => {
     const stored = {
       [DEV_BRIDGE_INSTALLATION_KEY]: "a8e9d5a2-77da-4222-a8ef-5bfbc561d6e6",

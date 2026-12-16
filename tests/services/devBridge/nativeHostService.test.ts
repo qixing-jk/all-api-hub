@@ -10,6 +10,7 @@ import { STORAGE_KEYS } from "~/services/core/storageKeys"
 import {
   BRIDGE_OPERATION,
   BRIDGE_SCOPES,
+  DEV_BRIDGE_ACCESS_KEY,
   DEV_BRIDGE_GRANT_KEY,
   DEV_BRIDGE_RAW_SESSION_KEY,
   DEV_BRIDGE_REVOCATION_KEY,
@@ -318,6 +319,286 @@ describe("native bridge background service", () => {
     await setup()
     return action(BRIDGE_OPERATION.State)
   }
+
+  it("encrypts all selected domains with the same stored key and clears them together", async () => {
+    mocks.unlocked = true
+    await setup()
+    await action(BRIDGE_OPERATION.Enable, { enabled: true })
+    // Browser storage returns a snapshot, never a reference to subsequent writes.
+    mocks.getSessionStorageValues.mockImplementation(async () => ({
+      ...mocks.sessionValues,
+    }))
+    const all = await action(BRIDGE_OPERATION.Scope, {
+      all: true,
+      allowed: true,
+    })
+    expect(all.state?.scopes).toEqual(BRIDGE_SCOPES)
+    for (const scope of BRIDGE_SCOPES)
+      expect(await readPublishedSnapshot(scope)).toEqual({ scope })
+    expect(
+      (await action(BRIDGE_OPERATION.Scope, { all: true, allowed: false }))
+        .state?.scopes,
+    ).toEqual([])
+  })
+
+  it("fails domain renewal and clears stale consent when the identity changed", async () => {
+    await grantAll()
+    mocks.readGrantIdentity.mockResolvedValueOnce("replacement")
+    expect(
+      await action(BRIDGE_OPERATION.GrantDomains, {
+        duration: GRANT_DURATION.Hour,
+        scopes: ["runtime"],
+      }),
+    ).toMatchObject({
+      success: false,
+      error: "CONSENT_CHANGED",
+      state: { enabled: false, grantEndReason: "invalidated" },
+    })
+    expect(mocks.localValues[DEV_BRIDGE_GRANT_KEY]).toBeUndefined()
+  })
+
+  it.each([BRIDGE_OPERATION.Revoke, BRIDGE_OPERATION.RevokeRaw])(
+    "retires durable authority before recording %s in session storage",
+    async (operation) => {
+      await grantAll()
+      let atSessionWrite: Record<string, unknown> = {}
+      mocks.setSessionStorageValues.mockImplementationOnce(async (values) => {
+        Object.assign(mocks.sessionValues, values)
+        atSessionWrite = { ...mocks.localValues }
+        return true
+      })
+      expect(await action(operation)).toMatchObject({ success: true })
+      mocks.localValues = atSessionWrite
+      const restored = await restartBrowser()
+      expect(restored.rawAccess).toBeUndefined()
+      if (operation === BRIDGE_OPERATION.Revoke)
+        expect(restored.state?.enabled).toBe(false)
+    },
+  )
+
+  it.each(["session", "identity"])(
+    "cancels startup when a saved grant is removed during the %s read",
+    async (stage) => {
+      await grantAll()
+      const previous = publishCount()
+      const captured = { ...mocks.localValues }
+      mocks.getLocalStorageValues.mockResolvedValueOnce(captured)
+      const remove = () => {
+        delete mocks.localValues[DEV_BRIDGE_GRANT_KEY]
+        mocks.storageChanged?.(
+          {
+            [DEV_BRIDGE_GRANT_KEY]: {
+              oldValue: captured[DEV_BRIDGE_GRANT_KEY],
+            },
+          },
+          "local",
+        )
+      }
+      if (stage === "session")
+        mocks.getSessionStorageValues.mockImplementationOnce(async () => {
+          remove()
+          return {}
+        })
+      else
+        mocks.readGrantIdentity.mockImplementationOnce(async () => {
+          remove()
+          return "fixture-binding"
+        })
+      expect((await restartBrowser()).state?.enabled).toBe(false)
+      expect(publishCount()).toBe(previous)
+      expect(mocks.localValues[DEV_BRIDGE_GRANT_KEY]).toBeUndefined()
+    },
+  )
+
+  it("waits for the restored native host acknowledgment before answering State", async () => {
+    await grantAll()
+    const previous = publishCount()
+    mocks.holdPublishResponse = true
+    const startup = restartBrowser()
+    await vi.waitFor(() => expect(publishCount()).toBe(previous + 1))
+    const response = action(BRIDGE_OPERATION.State)
+    await vi.waitFor(() => expect(mocks.runtimeMessage).toBeDefined())
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    const last = mocks.port.postMessage.mock.calls.at(-1)![0]
+    emitHostMessage({
+      command: "published",
+      publicationId: last.publicationId,
+      directory: "bridge/restored",
+    })
+    await startup
+    expect(await response).toMatchObject({
+      hostConnected: true,
+      directory: "bridge/restored",
+    })
+  })
+
+  it("does not combine an old account label and a newer raw grant in State", async () => {
+    await grantAll()
+    const unlock = (accountId: string) =>
+      action(BRIDGE_OPERATION.UnlockRaw, {
+        accountId,
+        selectionIdentity: "fixture-binding",
+        duration: GRANT_DURATION.Permanent,
+      })
+    await unlock("account-1")
+    mocks.readRawBridgeAccounts
+      .mockImplementationOnce(async () => {
+        await unlock("account-2")
+        return [{ ref: 1, accountId: "account-1" }]
+      })
+      .mockResolvedValueOnce([{ ref: 2, accountId: "account-2" }])
+    expect(await action(BRIDGE_OPERATION.State)).toMatchObject({
+      accounts: [{ ref: 2, accountId: "account-2" }],
+      rawAccess: { accountId: "account-2" },
+    })
+    mocks.readRawBridgeAccounts.mockRejectedValueOnce(new Error("unavailable"))
+    expect(await action(BRIDGE_OPERATION.State)).toMatchObject({
+      accounts: undefined,
+      rawAccess: { accountId: "account-2" },
+    })
+  })
+
+  it("waits for the replacement when validation of the previous grant loses ownership", async () => {
+    await grantAll()
+    let resume!: (id: string) => void
+    mocks.readGrantIdentity.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resume = resolve
+        }),
+    )
+    const previous = publishCount()
+    const older = startAccountScopeChange()
+    await vi.waitFor(() => expect(resume).toBeDefined())
+    mocks.holdPublishResponse = true
+    const replacement = action(BRIDGE_OPERATION.RevokeRaw)
+    await vi.waitFor(() => expect(publishCount()).toBe(previous + 1))
+    resume("fixture-binding")
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const last = mocks.port.postMessage.mock.calls.at(-1)![0]
+    emitHostMessage({
+      command: "hostError",
+      publicationId: last.publicationId,
+      error: "replacement failed",
+    })
+    expect((await replacement).success).toBe(false)
+    expect(await older).toMatchObject({
+      success: false,
+      error: "HOST_CONNECT_FAILED",
+    })
+    expect(publishCount()).toBe(previous + 1)
+  })
+
+  it("preserves existing consent when a duration change cannot read the identity", async () => {
+    await grantAll()
+    const saved = mocks.localValues[DEV_BRIDGE_GRANT_KEY]
+    mocks.readGrantIdentity.mockRejectedValueOnce(new Error("storage offline"))
+    expect(
+      await action(BRIDGE_OPERATION.GrantDomains, {
+        duration: GRANT_DURATION.Day,
+        scopes: ["runtime"],
+      }),
+    ).toMatchObject({
+      success: false,
+      error: "GRANT_IDENTITY_UNAVAILABLE",
+      state: { enabled: true },
+    })
+    expect(mocks.localValues[DEV_BRIDGE_GRANT_KEY]).toEqual(saved)
+    mocks.readGrantIdentity.mockRejectedValueOnce(new Error("storage offline"))
+    expect((await action(BRIDGE_OPERATION.State)).success).toBe(false)
+    expect((await action(BRIDGE_OPERATION.State)).state?.scopes).toEqual(
+      BRIDGE_SCOPES,
+    )
+  })
+
+  it("discards State captured before revocation during password lookup", async () => {
+    await grantAll()
+    mocks.getLocalStorageValues.mockImplementationOnce(async () => {
+      await action(BRIDGE_OPERATION.Revoke)
+      return mocks.localValues
+    })
+    expect(await action(BRIDGE_OPERATION.State)).toMatchObject({
+      state: { enabled: false },
+      hostConnected: false,
+      rawAccess: undefined,
+    })
+  })
+
+  it("serializes the first snapshot key write across overlapping publications", async () => {
+    mocks.unlocked = true
+    await setup()
+    const { state } = await action(BRIDGE_OPERATION.Enable, { enabled: true })
+    assert.isDefined(state)
+    let resume!: () => void
+    const saved = new Promise<void>((resolve) => {
+      resume = resolve
+    })
+    mocks.setSessionStorageValues.mockImplementationOnce(async (values) => {
+      await saved
+      Object.assign(mocks.sessionValues, values)
+      return true
+    })
+    const next = { ...state, scopes: [...BRIDGE_SCOPES] }
+    const first = service.publishBridgeState(next)
+    await vi.waitFor(() =>
+      expect(mocks.setSessionStorageValues).toHaveBeenCalledWith(
+        expect.objectContaining({
+          [DEV_BRIDGE_SNAPSHOT_KEY]: expect.any(String),
+        }),
+      ),
+    )
+    const second = service.publishBridgeState(next)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    resume()
+    await Promise.all([first, second])
+    expect(await readPublishedSnapshot("runtime")).toEqual({ scope: "runtime" })
+  })
+
+  it("does not post snapshots on a failed identity lookup during publication", async () => {
+    const { state } = await grantAll()
+    assert.isDefined(state)
+    const previous = publishCount()
+    mocks.readGrantIdentity.mockRejectedValueOnce(new Error("offline"))
+    await service.publishBridgeState(state)
+    expect(publishCount()).toBe(previous)
+    expect(mocks.localValues[DEV_BRIDGE_GRANT_KEY]).toBeDefined()
+  })
+
+  it("rejects a configuration when developer mode locks during publication", async () => {
+    mocks.unlocked = true
+    await setup()
+    await action(BRIDGE_OPERATION.Enable, { enabled: true })
+    mocks.readBridgeDomain.mockImplementationOnce(async () => {
+      mocks.unlocked = false
+      throw new Error("locked")
+    })
+    expect(await startAccountScopeChange()).toMatchObject({
+      success: false,
+      error: "DEV_MODE_LOCKED",
+      state: { enabled: false },
+    })
+  })
+
+  it("drops legacy raw access after a password change in another tab", async () => {
+    mocks.unlocked = true
+    await setup()
+    await action(BRIDGE_OPERATION.Enable, { enabled: true })
+    await action(BRIDGE_OPERATION.SetAccessPassword, { password })
+    await startAccountScopeChange()
+    expect(
+      (
+        await action(BRIDGE_OPERATION.UnlockRaw, {
+          accountId: "account-1",
+          selectionIdentity: "fixture-binding",
+        })
+      ).success,
+    ).toBe(true)
+    mocks.storageChanged?.(
+      { [DEV_BRIDGE_ACCESS_KEY]: { newValue: "replacement" } },
+      "local",
+    )
+    expect((await action(BRIDGE_OPERATION.State)).rawAccess).toBeUndefined()
+  })
 
   it("persists just one domain without silently authorizing raw reads", async () => {
     mocks.unlocked = true
@@ -923,9 +1204,12 @@ describe("native bridge background service", () => {
     mocks.getLocalStorageValues.mockImplementationOnce(() =>
       new Promise((resolve) => (finishMarkerRead = resolve)).then(() => ({})),
     )
-    mocks.removeSessionStorageValues
-      .mockResolvedValueOnce(true)
-      .mockRejectedValueOnce(new Error("SESSION_REMOVE_FAILED"))
+    const remove = mocks.removeSessionStorageValues.getMockImplementation()!
+    mocks.removeSessionStorageValues.mockImplementation(async (key) => {
+      if (key === DEV_BRIDGE_SESSION_KEY)
+        throw new Error("SESSION_REMOVE_FAILED")
+      return remove(key)
+    })
 
     const startup = service.setupDevBridge()
     await vi.waitFor(() => expect(finishMarkerRead).toBeTypeOf("function"))
@@ -939,6 +1223,7 @@ describe("native bridge background service", () => {
     ).resolves.toMatchObject({ success: false })
     expect(mocks.localValues[DEV_BRIDGE_REVOCATION_KEY]).toBe(true)
 
+    mocks.removeSessionStorageValues.mockImplementation(remove)
     finishMarkerRead({})
     await startup
 
@@ -2046,12 +2331,12 @@ describe("native bridge background service", () => {
     }
   })
 
-  const readPublishedDiagnostics = async () => {
+  const readPublishedSnapshot = async (scope: string) => {
     const publish = mocks.port.postMessage.mock.calls
       .filter(([message]) => message.command === "publish")
       .map(([message]) => message)
       .at(-1) as { snapshots?: Record<string, unknown> } | undefined
-    const encrypted = publish?.snapshots?.diagnostics as
+    const encrypted = publish?.snapshots?.[scope] as
       { iv?: unknown; ciphertext?: unknown } | undefined
     const encodedKey = mocks.sessionValues[DEV_BRIDGE_SNAPSHOT_KEY]
     if (
@@ -2059,7 +2344,7 @@ describe("native bridge background service", () => {
       typeof encrypted?.iv !== "string" ||
       typeof encrypted.ciphertext !== "string"
     )
-      throw new Error("Published diagnostics snapshot is unavailable")
+      throw new Error("Published snapshot is unavailable")
     const decodeBase64 = (value: string) =>
       Uint8Array.from(atob(value), (character) => character.charCodeAt(0))
         .buffer as ArrayBuffer
@@ -2100,12 +2385,12 @@ describe("native bridge background service", () => {
         success: true,
         state: { persistent: { expiresAt: null } },
       })
-      expect(await readPublishedDiagnostics()).toEqual(history)
+      expect(await readPublishedSnapshot("diagnostics")).toEqual(history)
       expect(await restartBrowser()).toMatchObject({
         hostConnected: true,
         state: { persistent: { expiresAt: null } },
       })
-      expect(await readPublishedDiagnostics()).toEqual(history)
+      expect(await readPublishedSnapshot("diagnostics")).toEqual(history)
     } finally {
       mocks.readBridgeDomain.mockImplementation(original)
     }
@@ -2155,7 +2440,7 @@ describe("native bridge background service", () => {
         expect(publishCount()).toBeGreaterThan(beforeLogChange),
       )
       expect(diagnosticSnapshots.at(-1)).toEqual(diagnosticEntries)
-      expect(await readPublishedDiagnostics()).toEqual({
+      expect(await readPublishedSnapshot("diagnostics")).toEqual({
         entries: diagnosticEntries,
       })
 
@@ -2183,7 +2468,7 @@ describe("native bridge background service", () => {
         expect(publishCount()).toBeGreaterThan(beforeMixedChange),
       )
       expect(diagnosticSnapshots.at(-1)).toEqual(diagnosticEntries)
-      expect(await readPublishedDiagnostics()).toEqual({
+      expect(await readPublishedSnapshot("diagnostics")).toEqual({
         entries: diagnosticEntries,
       })
 

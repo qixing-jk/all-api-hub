@@ -33,6 +33,8 @@ export const INTERNAL_TAB_STORAGE_KEY_PREFIX = "internalBrowsingTab:"
 export const STORAGE_LOCKS = {
   /** Shares creation of the developer bridge installation identifier. */
   DEV_BRIDGE_INSTALLATION: "all-api-hub:dev-bridge-installation",
+  /** Shares one snapshot key across concurrent developer bridge publications. */
+  DEV_BRIDGE_SNAPSHOT: "all-api-hub:dev-bridge-snapshot",
   /** Serializes raw developer bridge grant updates across extension contexts. */
   DEV_BRIDGE_RAW_SESSION: "all-api-hub:dev-bridge-raw-session",
   /** Serializes explicit data cleanup operations in development builds. */

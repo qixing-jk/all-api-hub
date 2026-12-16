@@ -20,6 +20,7 @@ import {
   BRIDGE_OPERATION,
   BRIDGE_REDACTION,
   closedBridgeState,
+  DEV_BRIDGE_ACCESS_KEY,
   DEV_BRIDGE_GRANT_KEY,
   DEV_BRIDGE_SESSION_KEY,
   GRANT_END_REASON,
@@ -84,7 +85,8 @@ export default function DevBridgeSettings() {
     void refresh()
     const unsubscribe = onStorageChanged((changes, area) => {
       if (
-        (area === "local" && changes[DEV_BRIDGE_GRANT_KEY]) ||
+        (area === "local" &&
+          (changes[DEV_BRIDGE_GRANT_KEY] || changes[DEV_BRIDGE_ACCESS_KEY])) ||
         (area === "session" && changes[DEV_BRIDGE_SESSION_KEY])
       )
         void refresh()
@@ -130,7 +132,10 @@ export default function DevBridgeSettings() {
         if (result?.hostConnected !== undefined)
           setHostConnected(result.hostConnected)
         if (result && "directory" in result) setDirectory(result.directory)
-        if (result?.error !== BRIDGE_ERROR.RawSelectionChanged)
+        if (
+          result?.error !== BRIDGE_ERROR.RawSelectionChanged &&
+          result?.error !== BRIDGE_ERROR.ConsentChanged
+        )
           setError(result?.error ?? BRIDGE_ERROR.HostConnectFailed)
         return result
       }
@@ -233,9 +238,11 @@ export default function DevBridgeSettings() {
                 ? t("devBridge.passwordLength")
                 : error === BRIDGE_ERROR.DevModeLocked
                   ? t("devBridge.devModeRequired")
-                  : error
-                    ? t("devBridge.connectionFailed")
-                    : undefined
+                  : error === BRIDGE_ERROR.GrantIdentityUnavailable
+                    ? t("messages.runtimeRequestFailed")
+                    : error
+                      ? t("devBridge.connectionFailed")
+                      : undefined
 
   return (
     <SettingSection
@@ -288,7 +295,8 @@ export default function DevBridgeSettings() {
                 </Button>
               </div>
             ) : null}
-            {error !== BRIDGE_ERROR.DevModeLocked ? (
+            {error !== BRIDGE_ERROR.DevModeLocked &&
+            error !== BRIDGE_ERROR.GrantIdentityUnavailable ? (
               <Button
                 type="button"
                 variant="outline"

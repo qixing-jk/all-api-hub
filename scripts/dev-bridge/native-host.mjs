@@ -31,6 +31,8 @@ let windowsPipeHost
 let auditSequence = 0
 const pendingPipeReads = new Map()
 const activeSockets = new Set()
+const windowsReplies = new Map()
+const drainTimeoutMs = 500
 
 function writeMessage(message) {
   const body = Buffer.from(JSON.stringify(message))
@@ -136,6 +138,12 @@ async function startPipe(id) {
             resolve()
             continue
           }
+          if (line.startsWith("DONE ")) {
+            const id = line.slice(5)
+            windowsReplies.get(id)?.resolve()
+            windowsReplies.delete(id)
+            continue
+          }
           const separator = line.indexOf("\t")
           if (separator <= 0) continue
           const requestId = line.slice(0, separator)
@@ -143,6 +151,7 @@ async function startPipe(id) {
             line.slice(separator + 1),
             "base64",
           ).toString("utf8")
+          windowsReplies.set(requestId, Promise.withResolvers())
           void readPipeRequest(request)
             .catch(() => ({ status: 500, error: "READ_FAILED" }))
             .then((response) => {
@@ -275,14 +284,27 @@ async function stopPipe() {
   pendingPipeReads.clear()
   if (windowsPipeHost) {
     const helper = windowsPipeHost
+    // Keep the helper alive until it flushes the terminal denials to the clients.
+    if (windowsReplies.size) {
+      await Promise.race([
+        Promise.all([...windowsReplies.values()].map((reply) => reply.promise)),
+        new Promise((resolve) => setTimeout(resolve, drainTimeoutMs).unref()),
+      ])
+      windowsReplies.clear()
+    }
     windowsPipeHost = undefined
     helper.kill()
     if (helper.exitCode === null && helper.signalCode === null)
       await new Promise((resolve) => helper.once("exit", resolve))
   }
   if (pipeServer) {
-    for (const socket of activeSockets) socket.destroy()
+    // Refuse new connections and input while existing response writers drain.
+    for (const socket of activeSockets) socket.pause()
+    const timeout = setTimeout(() => {
+      for (const socket of activeSockets) socket.destroy()
+    }, drainTimeoutMs)
     await new Promise((resolve) => pipeServer.close(resolve))
+    clearTimeout(timeout)
     pipeServer = undefined
   }
   if (pipePath && process.platform !== "win32")
