@@ -234,6 +234,7 @@
     "alreadyCheckedToday": "今日已簽到",
     "checkinFailed": "簽到失敗，站點沒有回報具體原因。可稍後重試，或手動簽到。",
     "checkinSuccessful": "簽到成功",
+    "checkinVerificationRequired": "請在簽到頁完成驗證，核對今日簽到記錄，再回到擴充功能重新整理帳號。{{checkInUrl}}",
     "endpointNotSupported": "簽到過程中請求的介面無法使用或不受支援。請開啟網站確認登入和簽到流程；如仍失敗，請提供新的執行回饋。",
     "loginProviderRequired": "尚未設定帳號登入。請編輯帳號並完成「帳號登入」設定。",
     "nativePageIdentityMismatch": "擴充套件開啟該站點的簽到頁面時，頁面上登入的是另一個帳號，不是你要簽到的這個帳號。請先用這個帳號登入該站點，再重試：{{checkInUrl}}",

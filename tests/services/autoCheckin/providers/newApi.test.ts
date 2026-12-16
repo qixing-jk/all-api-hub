@@ -1,11 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { ACCOUNT_LOGIN_PROVIDERS } from "~/constants/accountLogin"
 import { RuntimeActionIds } from "~/constants/runtimeActions"
 import { SITE_TYPES } from "~/constants/siteType"
 import {
   resolveAccountSiteRouteUrl,
   SITE_ROUTE_KINDS,
 } from "~/services/accounts/utils/siteRouteResolver"
+import { ANYROUTER_CONSOLE } from "~/services/accountSiteDefinitions/deployments"
 import { OBSERVATION_STATUSES } from "~/services/amounts/financialConstants"
 import { newApiFamilyRequests } from "~/services/apiService/newApiFamily/request"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
@@ -19,7 +21,10 @@ import {
 } from "~/services/checkin/autoCheckin/providers/newApiProtocol"
 import { PROTECTION_BYPASS_USER_COMMANDS } from "~/services/protectionBypass/contracts"
 import { AuthTypeEnum, SiteHealthStatus } from "~/types"
-import { CHECKIN_RESULT_STATUS } from "~/types/autoCheckin"
+import {
+  AUTO_CHECKIN_SKIP_REASON,
+  CHECKIN_RESULT_STATUS,
+} from "~/types/autoCheckin"
 import {
   TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS,
   TEMP_WINDOW_REQUEST_SOURCES,
@@ -1719,6 +1724,125 @@ describe("newApiProvider", () => {
       reasonCode: "checkin_unconfirmed",
     })
     expect(clicked).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(["401", "login required", "invalid access token"])(
+    "does not start a native submission after AnyRouter browser recovery returns %s",
+    async (message) => {
+      const { account, clicked } = prepareAccountSession()
+      const mutationLifecycle = createAutoCheckinMutationLifecycle()
+      vi.mocked(newApiFamilyRequests.envelope)
+        .mockReset()
+        .mockImplementationOnce(async (_request, options) => {
+          mutationLifecycle.onDispatch()
+          await options.browserSessionFallback?.beforeMutationReplay?.()
+          mutationLifecycle.onResponse()
+          if (message === "401") {
+            throw new ApiError(
+              "Unauthorized",
+              401,
+              options.endpoint,
+              API_ERROR_CODES.HTTP_401,
+            )
+          }
+          return { success: false, message, data: null }
+        })
+      vi.mocked(newApiFamilyRequests.data).mockResolvedValue({
+        enabled: true,
+        stats: { checked_in_today: false },
+      })
+      const result = await checkInForTest(
+        {
+          ...account,
+          site_url: ANYROUTER_CONSOLE.origin,
+          login: { methodId: ACCOUNT_LOGIN_PROVIDERS.LinuxDo },
+        },
+        { ...DEFAULT_PROVIDER_CONTEXT, mutationLifecycle },
+      )
+      expect(login.loginAccount).not.toHaveBeenCalled()
+      expect(clicked).not.toHaveBeenCalled()
+      expect(result).toMatchObject({
+        status: CHECKIN_RESULT_STATUS.FAILED,
+        reasonCode: AUTO_CHECKIN_SKIP_REASON.AUTHENTICATION_REQUIRED,
+      })
+    },
+  )
+
+  it.each(["missing dispatch", "challenge after midnight"])(
+    "keeps a claim pending without a matching dispatch day (%s)",
+    async (scenario) => {
+      const { account } = prepareAccountSession()
+      const midnight = new Date(2026, 1, 1).getTime()
+      vi.useFakeTimers({ toFake: ["Date"], now: midnight - 20 })
+      try {
+        vi.mocked(newApiFamilyRequests.data).mockResolvedValue({
+          enabled: true,
+          stats: { checked_in_today: false },
+        })
+        const admission = vi.fn()
+        vi.mocked(newApiFamilyRequests.envelope)
+          .mockReset()
+          .mockImplementationOnce(async (request, options) => {
+            if (scenario === "challenge after midnight") {
+              request.observer?.onDispatch()
+              vi.setSystemTime(midnight)
+              request.observer?.onResponse()
+            }
+            admission(
+              await options.browserSessionFallback?.shouldReplayMutation?.(),
+            )
+            throw new ApiError(
+              "Verification required",
+              200,
+              options.endpoint,
+              API_ERROR_CODES.ROBOT_CHALLENGE,
+            )
+          })
+        const result = await checkInForTest(account)
+        expect(admission).toHaveBeenCalledWith(false)
+        expect(result).toMatchObject({
+          status: CHECKIN_RESULT_STATUS.UNCERTAIN,
+          reasonCode: AUTO_CHECKIN_SKIP_REASON.CHECKIN_UNCONFIRMED,
+          confirmation: { kind: "unavailable" },
+        })
+      } finally {
+        vi.useRealTimers()
+      }
+    },
+  )
+
+  it("retains the manual verification error when the check-in URL is unavailable", async () => {
+    const { account } = prepareAccountSession()
+    vi.mocked(resolveAccountSiteRouteUrl).mockRejectedValueOnce(
+      new Error("No route"),
+    )
+    vi.mocked(newApiFamilyRequests.data).mockResolvedValue({
+      enabled: true,
+      stats: { checked_in_today: false },
+    })
+    vi.mocked(newApiFamilyRequests.envelope)
+      .mockReset()
+      .mockImplementationOnce(async (request, options) => {
+        request.observer?.onDispatch()
+        throw new ApiError(
+          "Verification required",
+          200,
+          options.endpoint,
+          API_ERROR_CODES.ROBOT_CHALLENGE,
+        )
+      })
+    const result = await checkInForTest(account, {
+      ...DEFAULT_PROVIDER_CONTEXT,
+      mutationLifecycle: createAutoCheckinMutationLifecycle(),
+    })
+    expect(result).toMatchObject({
+      status: CHECKIN_RESULT_STATUS.FAILED,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+      rawMessage: "Verification required",
+    })
+    expect(result.messageKey).toBeUndefined()
+    expect(result.messageParams).toBeUndefined()
+    expect(newApiFamilyRequests.envelope).toHaveBeenCalledOnce()
   })
 
   it("prepares the configured login after an attributed HTTP 401 rejection", async () => {

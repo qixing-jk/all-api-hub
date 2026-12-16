@@ -1,3 +1,4 @@
+import { ACCOUNT_LOGIN_PROVIDERS } from "~/constants/accountLogin"
 import { SITE_TYPES } from "~/constants/siteType"
 import {
   ACCOUNT_MANAGEMENT_TEST_IDS,
@@ -5,6 +6,7 @@ import {
 } from "~/features/AccountManagement/testIds"
 import enFeedback from "~/locales/en/accountDialog.json" with { type: "json" }
 import enCommon from "~/locales/en/common.json" with { type: "json" }
+import { ANYROUTER_CONSOLE } from "~/services/accountSiteDefinitions/deployments"
 import { createCompatibilityCheckInConfig } from "~/services/checkin/autoCheckin/configuration/compatibilityConfig"
 import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
 import type { AutoCheckinStatus } from "~/types/autoCheckin"
@@ -25,14 +27,127 @@ import {
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 
-for (const protectedMethod of ["GET", "POST"] as const) {
-  test(`uses the saved New API token when protection affects ${protectedMethod}`, async ({
+const configuredClaimRequests = [
+  "GET",
+  "GET",
+  "POST",
+  "GET",
+  "GET",
+  "POST",
+] as const
+const manualClaimRequests = [...configuredClaimRequests, "GET", "GET"] as const
+const fixtureOrigin = "https://aliyun-checkin.example.invalid"
+const fixtureLogin = {
+  siteUrl: fixtureOrigin,
+  loginMethod: ACCOUNT_LOGIN_PROVIDERS.Github,
+}
+const anyRouterLogin = {
+  siteUrl: ANYROUTER_CONSOLE.origin,
+  loginMethod: ACCOUNT_LOGIN_PROVIDERS.LinuxDo,
+}
+
+// Preserve the observed inline challenge structure without replaying site code.
+const scriptChallenge = `<html><script>var arg1='${"0".repeat(40)}';document.cookie='acw_sc__v2='+value;</script></html>`
+const unexpectedPage = "<html><body>Unexpected page</body></html>"
+const tokenRequired = "Turnstile token is required"
+
+for (const fixture of [
+  {
+    scenario: "GET",
+    siteUrl: fixtureOrigin,
+    loginMethod: undefined,
+    protectedMethod: "GET",
+    expectedRequests: ["GET", "GET", "POST"],
+  },
+  {
+    scenario: "POST",
+    siteUrl: fixtureOrigin,
+    loginMethod: undefined,
+    protectedMethod: "POST",
+    expectedRequests: ["GET", "POST", "POST"],
+  },
+  {
+    scenario: "Linux DO",
+    ...anyRouterLogin,
+    protectedMethod: "both",
+    expectedRequests: configuredClaimRequests,
+  },
+  {
+    scenario: "unexpected HTML",
+    ...anyRouterLogin,
+    protectedMethod: "both",
+    directClaimHtml: unexpectedPage,
+    expectedRequests: ["GET", "GET", "POST", "GET", "GET"],
+  },
+  {
+    scenario: "browser HTML",
+    ...anyRouterLogin,
+    protectedMethod: "both",
+    browserHtml: unexpectedPage,
+    expectedRequests: manualClaimRequests,
+  },
+  {
+    scenario: "GitHub",
+    ...fixtureLogin,
+    protectedMethod: "both",
+    expectedRequests: configuredClaimRequests,
+  },
+  {
+    scenario: "manual verification",
+    browserHtml: scriptChallenge,
+    ...anyRouterLogin,
+    protectedMethod: "both",
+    expectedRequests: manualClaimRequests,
+  },
+  {
+    scenario: "Turnstile",
+    browserRejection: tokenRequired,
+    ...anyRouterLogin,
+    protectedMethod: "both",
+    expectedRequests: manualClaimRequests,
+  },
+  {
+    scenario: "Turnstile wording",
+    browserRejection: "Turnstile verification required",
+    ...fixtureLogin,
+    protectedMethod: "both",
+    expectedRequests: manualClaimRequests,
+  },
+  {
+    scenario: "Turnstile unavailable",
+    browserRejection: tokenRequired,
+    blockFinalReadback: true,
+    ...fixtureLogin,
+    protectedMethod: "both",
+    expectedRequests: manualClaimRequests,
+  },
+] as const) {
+  const {
+    scenario,
+    siteUrl,
+    loginMethod,
+    protectedMethod,
+    expectedRequests,
+    directClaimHtml,
+    browserHtml,
+    browserRejection,
+    blockFinalReadback,
+  } = {
+    directClaimHtml: scriptChallenge,
+    browserHtml: undefined,
+    browserRejection: undefined,
+    blockFinalReadback: false,
+    ...fixture,
+  }
+  test(`uses the saved New API token for ${scenario} protection`, async ({
     context,
     page,
     extensionId,
     extensionDir,
   }) => {
-    const siteUrl = "https://aliyun-checkin.example.invalid"
+    const unexpected =
+      directClaimHtml === unexpectedPage || browserHtml === unexpectedPage
+    const manual = Boolean(browserRejection) || browserHtml === scriptChallenge
     const accountId = "aliyun-new-api"
     let claims = 0
     let identityReadsBeforeClaim = 0
@@ -78,19 +193,35 @@ for (const protectedMethod of ["GET", "POST"] as const) {
       if (isClaim) {
         claims++
         if (claims === 1) expect(headers.cookie).toBeUndefined()
+        else {
+          expect(headers.cookie).toContain(
+            "checkin_fixture_session=browser-session",
+          )
+          expect(headers.authorization).toBe("Bearer e2e-token")
+          if (browserHtml)
+            return route.fulfill({
+              contentType: "text/html; charset=utf-8",
+              body: browserHtml,
+            })
+        }
       }
       if (
-        (request.method() === protectedMethod &&
+        (!isClaim && claims === 2 && blockFinalReadback) ||
+        ((protectedMethod === "both" || request.method() === protectedMethod) &&
           !headers.cookie?.includes(
             "checkin_fixture_session=browser-session",
           )) ||
         headers.authorization !== "Bearer e2e-token"
       ) {
         return route.fulfill({
-          contentType: "text/html",
-          body: '<html><script>const marker = "acw_sc__v2";</script></html>',
+          contentType: "text/html; charset=utf-8",
+          body: isClaim ? directClaimHtml : scriptChallenge,
         })
       }
+      if (isClaim && browserRejection)
+        return route.fulfill({
+          json: { success: false, message: browserRejection },
+        })
       if (isClaim) checkedIn = true
       return route.fulfill({
         json: {
@@ -110,6 +241,7 @@ for (const protectedMethod of ["GET", "POST"] as const) {
         site_name: "Aliyun New API fixture",
         site_url: siteUrl,
         site_type: SITE_TYPES.NEW_API,
+        ...(loginMethod ? { login: { methodId: loginMethod } } : {}),
         checkIn: createCompatibilityCheckInConfig({
           siteType: SITE_TYPES.NEW_API,
           supported: true,
@@ -142,30 +274,40 @@ for (const protectedMethod of ["GET", "POST"] as const) {
         return status?.perAccount?.[accountId]
       })
       .toMatchObject({
-        status: "success",
+        status: manual || unexpected ? "failed" : "success",
         methodId: "new-api:daily-checkin",
       })
-    expect(claims).toBe(protectedMethod === "GET" ? 1 : 2)
-    expect(checkInRequests).toEqual(
-      protectedMethod === "GET"
-        ? ["GET", "GET", "POST"]
-        : ["GET", "POST", "POST"],
+    expect(claims).toBe(
+      expectedRequests.filter((method) => method === "POST").length,
     )
+    expect(checkInRequests).toEqual(expectedRequests)
     expect(identityReadsBeforeClaim).toBe(0)
     if (protectedMethod === "POST") expect(siteVisits).toBe(1)
     const row = page
       .getByRole("row")
       .filter({ hasText: "Aliyun New API fixture" })
-    await expect(row).toContainText("Check-in successful")
+    await expect(row).toContainText(
+      unexpected
+        ? "check today’s record on the site"
+        : manual
+          ? "refresh the account in the extension"
+          : "Check-in successful",
+    )
+    if (manual) await expect(row).toContainText(`${siteUrl}/console/personal`)
     await captureVisualViews({
       page,
       ready: row,
       captureTarget: row,
-      id: `new-api-${protectedMethod.toLowerCase()}-protection`,
+      id: `new-api-${scenario.toLowerCase().replace(" ", "-")}-protection`,
       extensionDir,
       beforeCapture: () =>
         expect(
-          page.getByText("Auto check-in completed.", { exact: true }),
+          page.getByText(
+            manual || unexpected
+              ? "Auto check-in finished with failures. See the results for details."
+              : "Auto check-in completed.",
+            { exact: true },
+          ),
         ).toBeHidden(),
     })
   })

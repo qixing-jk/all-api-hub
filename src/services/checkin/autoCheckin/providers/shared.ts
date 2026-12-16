@@ -81,6 +81,8 @@ export const AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS = {
   alreadyCheckedToday: "autoCheckin:providerFallback.alreadyCheckedToday",
   checkinSuccessful: "autoCheckin:providerFallback.checkinSuccessful",
   checkinFailed: "autoCheckin:providerFallback.checkinFailed",
+  checkinVerificationRequired:
+    "autoCheckin:providerFallback.checkinVerificationRequired",
   oauthPreparationFailed: "autoCheckin:providerFallback.oauthPreparationFailed",
   checkinDisabled: "autoCheckin:providerWong.checkinDisabled",
   sessionBusy: "autoCheckin:providerFallback.sessionBusy",

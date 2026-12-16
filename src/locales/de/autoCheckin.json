@@ -238,6 +238,7 @@
     "alreadyCheckedToday": "Heute schon eingecheckt",
     "checkinFailed": "Check-in fehlgeschlagen, die Website hat keinen Grund genannt. Versuchen Sie es später erneut oder checken Sie manuell ein.",
     "checkinSuccessful": "Check-in erfolgreich",
+    "checkinVerificationRequired": "Schließen Sie die Verifizierung auf der Check-in-Seite ab. Prüfen Sie den heutigen Eintrag und aktualisieren Sie dann das Konto in der Erweiterung. {{checkInUrl}}",
     "endpointNotSupported": "Ein während des Check-ins angefragter Endpunkt ist nicht verfügbar oder wird nicht unterstützt. Öffnen Sie die Website und prüfen Sie den Anmelde- und Check-in-Ablauf. Falls das Problem weiterhin besteht, stellen Sie einen neuen Ausführungsbericht bereit.",
     "loginProviderRequired": "Kontoanmeldung nicht konfiguriert. Bearbeiten Sie das Konto und richten Sie die Anmeldung ein.",
     "nativePageIdentityMismatch": "Die geöffnete Check-in-Seite dieser Website war mit einem anderen Konto angemeldet als dem, das Sie einchecken. Melden Sie sich mit diesem Konto an der Website an und versuchen Sie es erneut: {{checkInUrl}}",

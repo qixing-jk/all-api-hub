@@ -234,6 +234,7 @@
     "alreadyCheckedToday": "Hôm nay đã điểm danh",
     "checkinFailed": "Điểm danh thất bại và trang không nêu lý do. Hãy thử lại sau hoặc điểm danh thủ công.",
     "checkinSuccessful": "Điểm danh thành công",
+    "checkinVerificationRequired": "Hoàn tất xác minh trên trang điểm danh. Kiểm tra lịch sử điểm danh hôm nay rồi làm mới tài khoản trong tiện ích. {{checkInUrl}}",
     "endpointNotSupported": "Điểm cuối được yêu cầu trong quá trình điểm danh không khả dụng hoặc không được hỗ trợ. Hãy mở trang web để kiểm tra đăng nhập và quy trình điểm danh; nếu vẫn lỗi, hãy cung cấp báo cáo thực thi mới.",
     "loginProviderRequired": "Chưa cấu hình đăng nhập. Hãy sửa tài khoản và hoàn tất cấu hình đăng nhập.",
     "nativePageIdentityMismatch": "Trang điểm danh mở cho site này đang đăng nhập bằng tài khoản khác, không phải tài khoản bạn đang điểm danh. Hãy đăng nhập site này bằng tài khoản đó rồi thử lại: {{checkInUrl}}",

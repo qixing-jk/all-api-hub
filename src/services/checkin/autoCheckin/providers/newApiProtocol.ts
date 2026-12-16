@@ -32,7 +32,10 @@ import {
 } from "~/services/apiTransport/errors"
 import { bindApiTransportRequest } from "~/services/apiTransport/recovery"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
-import type { ApiServiceRequest } from "~/services/apiTransport/type"
+import type {
+  ApiServiceRequest,
+  ApiTransportRequestObserver,
+} from "~/services/apiTransport/type"
 import { accountAward } from "~/services/checkin/autoCheckin/awards"
 import { readCheckInRoutePath } from "~/services/checkin/autoCheckin/configuration/routeOverrides"
 import {
@@ -40,7 +43,6 @@ import {
   withCheckInConfirmation,
   withCheckInResponseConfirmation,
 } from "~/services/checkin/autoCheckin/confirmation"
-import type { AutoCheckinProviderContext } from "~/services/checkin/autoCheckin/providers/contracts"
 import {
   AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS,
   AUTO_CHECKIN_USER_CHECKIN_ENDPOINT,
@@ -100,7 +102,7 @@ export function createCheckInRequest(
   account: SiteAccount,
   tempWindowRequestSource?: TempWindowRequestSource,
   protectionBypassExecution?: ProtectionBypassExecution,
-  mutationLifecycle?: AutoCheckinProviderContext["mutationLifecycle"],
+  observer?: ApiTransportRequestObserver,
 ): ApiServiceRequest {
   return bindApiTransportRequest(
     {
@@ -114,7 +116,7 @@ export function createCheckInRequest(
       },
       tempWindowRequestSource,
       protectionBypassExecution,
-      ...(mutationLifecycle ? { observer: mutationLifecycle } : {}),
+      ...(observer ? { observer } : {}),
     },
     API_DIRECT_REQUEST_REASONS.CallerManaged,
   )

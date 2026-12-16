@@ -234,6 +234,7 @@
     "alreadyCheckedToday": "今日已签到",
     "checkinFailed": "签到失败，站点没有返回具体原因。可稍后重试，或手动签到。",
     "checkinSuccessful": "签到成功",
+    "checkinVerificationRequired": "请在签到页完成验证，核对今日签到记录，再回到扩展刷新账号。{{checkInUrl}}",
     "endpointNotSupported": "签到过程中请求的接口不可用或不受支持。请打开网站确认登录和签到流程；如仍失败，请提供新的执行反馈。",
     "loginProviderRequired": "尚未配置账号登录。请编辑账号并完善「账号登录」设置。",
     "nativePageIdentityMismatch": "扩展打开该站点的签到页面时，页面上登录的是另一个账号，不是你要签到的这个账号。请先用这个账号登录该站点，再重试：{{checkInUrl}}",

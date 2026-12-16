@@ -112,6 +112,7 @@ describe("autoCheckin utils", () => {
     it.each([
       "autoCheckin:providerFallback.alreadyCheckedToday",
       "autoCheckin:providerFallback.checkinSuccessful",
+      "autoCheckin:providerFallback.checkinVerificationRequired",
       "autoCheckin:providerFallback.checkinFailed",
       "autoCheckin:providerFallback.endpointNotSupported",
       "autoCheckin:providerFallback.loginProviderRequired",
