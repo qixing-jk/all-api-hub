@@ -87,7 +87,10 @@ The account's check-in configuration retains your manual method choice and custo
 - **Completion**: Both Success and Already Checked In Today count as complete. A newly successful check-in also refreshes account data.
 - **Retry conditions**: When enabled, eligible failed and pending results are retried later the same day. Sign-in requirements, insufficient permissions, disabled or unsupported methods, an invalid execution environment, or missing account or credential prerequisites block automatic retries. Methods that cannot safely repeat a claim also skip automatic retries; confirm their result on the site first.
 - **Before a scheduled retry**: Methods that can read status check today's result first and skip submission if already complete. Methods without status readback retry directly.
-- **Verification during New API daily check-in**: With the default check-in endpoint and an Access Token, the extension can retry once in the browser using the same token during the current run, even with account login configured. If a verification page hides the result, the extension checks today's record first. It retries only if check-in is enabled and today's reward is still unclaimed. It stops if you already checked in or the result is unclear.
+- **New API daily check-ins can retry once in the browser.** This applies when you use the default check-in endpoint and an Access Token and the extension recognizes a verification page. The retry uses the same token during the current run.
+  - If account login is configured and the submission may have succeeded, the extension checks today's record first. It retries only if check-in is enabled and today's reward is still unclaimed.
+  - If account login is unconfigured or the extension can confirm the request was blocked before reaching the check-in endpoint, it can retry in the browser without this extra check.
+  - With account login configured, an HTTP 200 response containing an unrecognized page or unreadable JSON prompts a status check without another submission. If the result is still unclear, check today's record on the site.
 
 ## Supported Sites and Authentication
 
