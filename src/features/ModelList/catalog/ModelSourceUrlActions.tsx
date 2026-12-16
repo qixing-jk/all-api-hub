@@ -103,9 +103,9 @@ export function ModelSourceUrlActions({
       toast.error(t("common:feedback.copyFailed"))
     }
   }
-  const open = () => {
-    if (siteUrl) void createTab(siteUrl.toString(), true)
-  }
+  const openSite = siteUrl
+    ? () => void createTab(siteUrl.toString(), true)
+    : undefined
 
   if (!accountFilter && !sourceBadge && !url) return null
 
@@ -285,7 +285,7 @@ export function ModelSourceUrlActions({
                 <Copy aria-hidden="true" className="size-3.5" />
               </button>
             )}
-            {siteUrl && (
+            {openSite && (
               <button
                 type="button"
                 {...openTracking.getActionTrackingProps()}
@@ -294,7 +294,7 @@ export function ModelSourceUrlActions({
                 className="flex h-8 flex-1 items-center justify-center px-3 text-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
                 onClick={(event) => {
                   openTracking.getActionTrackingProps().onClick(event)
-                  open()
+                  openSite()
                   setIsPopoverOpen(false)
                 }}
               >
@@ -326,11 +326,11 @@ export function ModelSourceUrlActions({
       >
         <Copy className="size-3.5 text-muted-foreground" />
       </IconButton>
-      {siteUrl && (
+      {openSite && (
         <IconButton
           {...actionProps}
           aria-label={t("actions.openSite")}
-          onClick={open}
+          onClick={openSite}
           analyticsAction={openAction}
         >
           <WorkflowTransitionIcon className="size-3.5 text-muted-foreground" />

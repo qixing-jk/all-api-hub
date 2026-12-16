@@ -554,20 +554,35 @@ describe("ModelSourceUrlActions", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
   })
 
-  it("opens no site action for non-web URLs while keeping the URL copyable", () => {
-    const source = createProfileSource({
-      ...profileSource.profile,
-      baseUrl: "mailto:help@example.com",
-    })
-    render(<ModelSourceUrlActions source={source} />, renderOptions)
+  it.each(["inline", "popover"])(
+    "keeps non-web URLs copy-only in %s actions",
+    async (placement) => {
+      const user = userEvent.setup()
+      const source = createProfileSource({
+        ...profileSource.profile,
+        baseUrl: "mailto:help@example.com",
+      })
+      const sourceBadge =
+        placement === "popover" ? { label: "Reusable Key" } : undefined
+      render(
+        <ModelSourceUrlActions source={source} sourceBadge={sourceBadge} />,
+        renderOptions,
+      )
+      if (sourceBadge) {
+        await user.tab()
+        await user.keyboard("{Enter}")
+      }
 
-    expect(
-      screen.getByRole("button", { name: "modelList:actions.copySiteUrl" }),
-    ).toBeVisible()
-    expect(
-      screen.queryByRole("button", { name: "modelList:actions.openSite" }),
-    ).not.toBeInTheDocument()
-  })
+      expect(
+        screen.queryByRole("button", { name: "modelList:actions.openSite" }),
+      ).not.toBeInTheDocument()
+      await user.click(
+        screen.getByRole("button", { name: "modelList:actions.copySiteUrl" }),
+      )
+      expect(await navigator.clipboard.readText()).toBe(source.profile.baseUrl)
+      expect(createTab).not.toHaveBeenCalled()
+    },
+  )
 
   it("renders compact icon actions when no source badge is needed", () => {
     render(<ModelSourceUrlActions source={profileSource} />, renderOptions)
