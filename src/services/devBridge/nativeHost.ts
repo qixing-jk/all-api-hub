@@ -27,7 +27,11 @@ import {
   isAccessCredentialVerifier,
   verifyAccessCredential,
 } from "./accessCredential"
-import { DevBridge, LEGACY_RAW_GRANT_FIELD } from "./bridge"
+import {
+  DevBridge,
+  GrantIdentityUnavailableError,
+  LEGACY_RAW_GRANT_FIELD,
+} from "./bridge"
 import type { RawBridgeAccess } from "./bridge"
 import {
   ACCESS_PASSWORD_LENGTH,
@@ -75,6 +79,7 @@ let installationId: string | undefined
 let hostDisconnectReason: string | undefined
 let hostDirectory: string | undefined
 let hostGeneration = 0
+let closing: Promise<void> | undefined
 let expiryTimer: ReturnType<typeof setTimeout> | undefined
 let publishTimer: ReturnType<typeof setTimeout> | undefined
 let configurationOperation = 0
@@ -190,6 +195,11 @@ async function publishBridgeStateAtGeneration(
     await closeNativeBridge()
     return
   }
+  if (closing) {
+    await closing
+    if (generation !== hostGeneration)
+      return waitForReplacementPublication(generation)
+  }
   if (!port) {
     installationId = await (
       await import("./data")
@@ -244,7 +254,7 @@ async function publishBridgeStateAtGeneration(
     const valid = await bridge.validateGrant()
     if (generation !== hostGeneration)
       return waitForReplacementPublication(generation)
-    if (!valid) return
+    if (!valid) throw new GrantIdentityUnavailableError()
   }
   const activePort = port
   if (!activePort) throw new Error("Native messaging host disconnected")
@@ -356,6 +366,14 @@ export async function closeNativeBridge(): Promise<void> {
   clearTimeout(publishTimer)
   hostGeneration += 1
   for (const cancel of pendingPublicationCancellations) cancel()
+  closing ??= disconnectHost().finally(() => {
+    closing = undefined
+  })
+  await closing
+}
+
+/** Retire the port and key before any new publication can reuse them. */
+async function disconnectHost() {
   const activePort = port
   if (!activePort) {
     await removeSnapshotKey()
@@ -437,13 +455,48 @@ async function saveHostAudit(value: unknown): Promise<void> {
 /** Installs background-owned runtime handlers and restores either explicit local consent or the current session. */
 export async function setupDevBridge(): Promise<void> {
   const startup = new AbortController()
+  let enabling: Promise<BridgeResponse> | undefined
+
+  // Share each restore attempt across concurrent settings requests. A host
+  // failure reports the error once and leaves the closed state readable.
+  const beginRestore = () => {
+    const attempt = restoreBridge(startup.signal)
+    void attempt.catch(() => {
+      if (restoring === attempt) restoring = Promise.resolve(undefined)
+    })
+    return attempt
+  }
+  const canRetry = (version: number | undefined) =>
+    version === bridge.getStateVersion() && !startup.signal.aborted
+  const afterRestore = async (
+    message: Record<string, unknown>,
+  ): Promise<BridgeResponse> => {
+    const attempt = restoring
+    if (canRetry(await attempt) && attempt === restoring)
+      restoring = beginRestore()
+    if (canRetry(await restoring))
+      return { success: false, error: BRIDGE_ERROR.GrantIdentityUnavailable }
+    if (message.operation === BRIDGE_OPERATION.State && enabling) await enabling
+    return handleBridgeAction(message)
+  }
   onRuntimeMessage((message, sender, sendResponse) => {
     if (sender.id !== getRuntimeId() || message?.action !== "devBridge")
       return undefined
     const result =
-      message.operation === BRIDGE_OPERATION.State
-        ? restored.then(() => handleBridgeAction(message))
+      message.operation === BRIDGE_OPERATION.State ||
+      message.operation === BRIDGE_OPERATION.RevokeRaw
+        ? afterRestore(message)
         : handleBridgeAction(message)
+    if (
+      message.operation === BRIDGE_OPERATION.Enable &&
+      message.enabled === true
+    ) {
+      enabling = result
+      const clear = () => {
+        if (enabling === result) enabling = undefined
+      }
+      void result.then(clear, clear)
+    }
     void result.then(sendResponse, (error) =>
       sendResponse({ success: false, error: String(error) }),
     )
@@ -499,9 +552,7 @@ export async function setupDevBridge(): Promise<void> {
       void publishBridgeState(state).catch(() => undefined)
     }, 2000)
   })
-  const restoring = restoreBridge(startup.signal)
-  // A failed host startup must still allow settings to show the closed state.
-  const restored = restoring.catch(() => undefined)
+  let restoring: Promise<number | undefined> = beginRestore()
   await restoring
 }
 
@@ -515,12 +566,13 @@ async function restoreBridge(signal: AbortSignal) {
   ])
   if (local[DEV_BRIDGE_REVOCATION_KEY] === true) return
   const session = await getSessionStorageValues(DEV_BRIDGE_SESSION_KEY)
-  await bridge.restore(
+  const result = await bridge.restore(
     session[DEV_BRIDGE_SESSION_KEY],
     restoreVersion,
     local[DEV_BRIDGE_GRANT_KEY],
     signal,
   )
+  if (result !== undefined) return result
   const rawSession = await getSessionStorageValues(DEV_BRIDGE_RAW_SESSION_KEY)
   await bridge.restoreRaw(
     rawSession[DEV_BRIDGE_RAW_SESSION_KEY],

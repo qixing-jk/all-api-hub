@@ -22,6 +22,7 @@ import {
   type BridgeResponse,
   type GrantDuration,
 } from "~/services/devBridge/contracts"
+import { createDeferred } from "~~/tests/test-utils/deferred"
 
 const mocks = vi.hoisted(() => {
   const port = {
@@ -203,6 +204,7 @@ describe("native bridge background service", () => {
   beforeEach(async () => {
     vi.resetModules()
     vi.clearAllMocks()
+    mocks.readBridgeDomain.mockReset()
     mocks.port.onMessage.listeners = []
     mocks.port.onDisconnect.listeners = []
     mocks.port.postMessage.mockClear()
@@ -361,18 +363,30 @@ describe("native bridge background service", () => {
     "retires durable authority before recording %s in session storage",
     async (operation) => {
       await grantAll()
-      let atSessionWrite: Record<string, unknown> = {}
-      mocks.setSessionStorageValues.mockImplementationOnce(async (values) => {
-        Object.assign(mocks.sessionValues, values)
-        atSessionWrite = { ...mocks.localValues }
-        return true
+      let atSessionWrite: Record<string, unknown> | undefined
+      const save = mocks.setSessionStorageValues.getMockImplementation()!
+      mocks.setSessionStorageValues.mockImplementation(async (values) => {
+        if (Object.hasOwn(values, DEV_BRIDGE_SESSION_KEY))
+          atSessionWrite = { ...mocks.localValues }
+        return save(values)
       })
-      expect(await action(operation)).toMatchObject({ success: true })
+      try {
+        expect(await action(operation)).toMatchObject({ success: true })
+      } finally {
+        mocks.setSessionStorageValues.mockImplementation(save)
+      }
+      assert.isDefined(atSessionWrite)
       mocks.localValues = atSessionWrite
       const restored = await restartBrowser()
       expect(restored.rawAccess).toBeUndefined()
       if (operation === BRIDGE_OPERATION.Revoke)
         expect(restored.state?.enabled).toBe(false)
+      else
+        expect(restored.state).toMatchObject({
+          enabled: true,
+          scopes: BRIDGE_SCOPES,
+          persistent: { expiresAt: null },
+        })
     },
   )
 
@@ -409,6 +423,214 @@ describe("native bridge background service", () => {
       expect(mocks.localValues[DEV_BRIDGE_GRANT_KEY]).toBeUndefined()
     },
   )
+
+  it("waits for a pending live enable when State is requested during the session write", async () => {
+    mocks.unlocked = true
+    await setup()
+    mocks.holdPublishResponse = true
+    let refresh!: Promise<BridgeResponse>
+    mocks.setSessionStorageValues.mockImplementationOnce(async (values) => {
+      Object.assign(mocks.sessionValues, values)
+      refresh = action(BRIDGE_OPERATION.State)
+      return true
+    })
+    const enable = action(BRIDGE_OPERATION.Enable, { enabled: true })
+    await vi.waitFor(() => expect(publishCount()).toBe(1))
+    const last = mocks.port.postMessage.mock.calls.at(-1)![0]
+    emitHostMessage({
+      command: "published",
+      publicationId: last.publicationId,
+      directory: "bridge/live",
+    })
+    expect(await enable).toMatchObject({ success: true })
+    expect(await refresh).toMatchObject({
+      hostConnected: true,
+      directory: "bridge/live",
+    })
+  })
+
+  it.each([BRIDGE_OPERATION.RevokeRaw, BRIDGE_OPERATION.GrantDomains])(
+    "keeps %s durable if an overlapping identity check fails during its audit",
+    async (operation) => {
+      await grantAll()
+      const count = publishCount()
+      const paused = createDeferred<void>()
+      const started = createDeferred<void>()
+      mocks.appendLogHistory.mockImplementationOnce(async () => {
+        started.resolve()
+        await paused.promise
+      })
+      const first = action(operation, {
+        duration: GRANT_DURATION.Hour,
+        scopes: ["runtime"],
+      })
+      await started.promise
+      mocks.readGrantIdentity.mockRejectedValueOnce(
+        new Error("storage offline"),
+      )
+      const failed = await action(BRIDGE_OPERATION.GrantDomains, {
+        duration: GRANT_DURATION.Day,
+        scopes: ["accounts"],
+      })
+      paused.resolve()
+      expect(failed).toMatchObject({
+        success: false,
+        error: "GRANT_IDENTITY_UNAVAILABLE",
+      })
+      const applied = await first
+      expect(applied.success).toBe(true)
+      expect(publishCount()).toBe(count + 1)
+      const restored = await restartBrowser()
+      if (operation === BRIDGE_OPERATION.RevokeRaw) {
+        expect(restored.rawAccess).toBeUndefined()
+        expect(restored.state?.scopes).toEqual(BRIDGE_SCOPES)
+      } else {
+        expect(restored.state?.scopes).toEqual(["runtime"])
+        expect(restored.state?.persistent?.expiresAt).toEqual(
+          expect.any(Number),
+        )
+        expect(restored.state?.persistent).toEqual(applied.state?.persistent)
+      }
+    },
+  )
+
+  it("reports a retryable publication failure while preserving the saved grant", async () => {
+    await grantAll()
+    const count = publishCount()
+    mocks.readGrantIdentity.mockRejectedValueOnce(new Error("unavailable"))
+    expect(await action(BRIDGE_OPERATION.RevokeRaw)).toMatchObject({
+      success: false,
+      error: "GRANT_IDENTITY_UNAVAILABLE",
+      state: { enabled: true },
+    })
+    expect(publishCount()).toBe(count)
+    expect(mocks.localValues[DEV_BRIDGE_GRANT_KEY]).toMatchObject({
+      scopes: BRIDGE_SCOPES,
+    })
+    expect((await restartBrowser()).rawAccess).toBeUndefined()
+    expect(publishCount()).toBe(count + 1)
+  })
+
+  it("finishes startup raw revocation against the saved grant before acknowledging it", async () => {
+    await grantAll()
+    const pending = createDeferred<Record<string, unknown>>()
+    const reading = createDeferred<void>()
+    mocks.getSessionStorageValues.mockImplementationOnce(() => {
+      reading.resolve()
+      return pending.promise
+    })
+    const startup = restartBrowser()
+    await reading.promise
+    const revoke = action(BRIDGE_OPERATION.RevokeRaw)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    pending.resolve({})
+    await startup
+    expect((await revoke).success).toBe(true)
+    const restored = await restartBrowser()
+    expect(restored.rawAccess).toBeUndefined()
+    expect(restored.state?.scopes).toEqual(BRIDGE_SCOPES)
+  })
+
+  it("recovers a temporary startup identity failure on State without extending the deadline", async () => {
+    const { state } = await grantAll(GRANT_DURATION.Hour)
+    const count = publishCount()
+    mocks.readGrantIdentity.mockRejectedValueOnce(new Error("offline"))
+    const recovered = await restartBrowser()
+    expect(recovered.state?.persistent).toEqual(state?.persistent)
+    expect(recovered.rawAccess).toMatchObject({ allAccounts: true })
+    expect(publishCount()).toBe(count + 1)
+  })
+
+  it("does not acknowledge raw revocation while startup identity reads keep failing", async () => {
+    await grantAll()
+    mocks.readGrantIdentity
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockRejectedValueOnce(new Error("offline"))
+    vi.resetModules()
+    service = await import("~/services/devBridge/nativeHost")
+    await setup()
+    expect(await action(BRIDGE_OPERATION.RevokeRaw)).toMatchObject({
+      success: false,
+      error: "GRANT_IDENTITY_UNAVAILABLE",
+    })
+    expect((await action(BRIDGE_OPERATION.RevokeRaw)).success).toBe(true)
+    expect((await restartBrowser()).rawAccess).toBeUndefined()
+  })
+
+  it("retries startup publication after the second identity read recovers", async () => {
+    await grantAll()
+    const count = publishCount()
+    mocks.readGrantIdentity
+      .mockResolvedValueOnce("fixture-binding")
+      .mockRejectedValueOnce(new Error("offline"))
+    const recovered = await restartBrowser()
+    expect(recovered).toMatchObject({
+      success: true,
+      hostConnected: true,
+      rawAccess: { allAccounts: true },
+    })
+    expect(publishCount()).toBe(count + 1)
+  })
+
+  it("can still refresh settings if the retry encounters a host error", async () => {
+    await grantAll()
+    mocks.readGrantIdentity.mockRejectedValueOnce(new Error("offline"))
+    mocks.publishError = "HOST_START_FAILED"
+    expect((await restartBrowser()).success).toBe(false)
+    expect(await action(BRIDGE_OPERATION.State)).toMatchObject({
+      success: true,
+      state: { enabled: false },
+    })
+  })
+
+  it("does not retry a removed grant after a failed startup lookup", async () => {
+    await grantAll()
+    const count = publishCount()
+    mocks.readGrantIdentity.mockRejectedValueOnce(new Error("offline"))
+    vi.resetModules()
+    service = await import("~/services/devBridge/nativeHost")
+    await setup()
+    delete mocks.localValues[DEV_BRIDGE_GRANT_KEY]
+    mocks.storageChanged?.(
+      { [DEV_BRIDGE_GRANT_KEY]: { oldValue: {} } },
+      "local",
+    )
+    expect((await action(BRIDGE_OPERATION.State)).state?.enabled).toBe(false)
+    expect(publishCount()).toBe(count)
+  })
+
+  it("waits for an expiring port to disconnect before a new enable publishes", async () => {
+    await grantAll(GRANT_DURATION.Hour)
+    mocks.port.postMessage.mockImplementationOnce(() => {})
+    const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 3600001)
+    const count = publishCount()
+    try {
+      const expire = action(BRIDGE_OPERATION.State)
+      await vi.waitFor(() =>
+        expect(mocks.port.postMessage).toHaveBeenCalledWith(
+          expect.objectContaining({ command: "revoke" }),
+        ),
+      )
+      const enable = action(BRIDGE_OPERATION.Enable, { enabled: true })
+      await vi.waitFor(() =>
+        expect(mocks.sessionValues[DEV_BRIDGE_SESSION_KEY]).toMatchObject({
+          enabled: true,
+        }),
+      )
+      const beforeAck = publishCount()
+      emitHostMessage({ command: "revoked" })
+      await expire
+      expect(await enable).toMatchObject({ success: true, hostConnected: true })
+      expect(beforeAck).toBe(count)
+      expect(mocks.connectNativeHost).toHaveBeenCalledTimes(2)
+      expect(await action(BRIDGE_OPERATION.State)).toMatchObject({
+        hostConnected: true,
+        state: { enabled: true },
+      })
+    } finally {
+      clock.mockRestore()
+    }
+  })
 
   it("waits for the restored native host acknowledgment before answering State", async () => {
     await grantAll()
@@ -559,7 +781,9 @@ describe("native bridge background service", () => {
     assert.isDefined(state)
     const previous = publishCount()
     mocks.readGrantIdentity.mockRejectedValueOnce(new Error("offline"))
-    await service.publishBridgeState(state)
+    await expect(service.publishBridgeState(state)).rejects.toThrow(
+      "GRANT_IDENTITY_UNAVAILABLE",
+    )
     expect(publishCount()).toBe(previous)
     expect(mocks.localValues[DEV_BRIDGE_GRANT_KEY]).toBeDefined()
   })
@@ -1897,6 +2121,22 @@ describe("native bridge background service", () => {
     })
     await expect(later).rejects.toThrow("SNAPSHOT_WRITE_FAILED")
     await expect(earlier).rejects.toThrow("SNAPSHOT_WRITE_FAILED")
+  })
+
+  it("publishes only the latest state queued during port teardown", async () => {
+    mocks.unlocked = true
+    await setup()
+    const { state } = await action(BRIDGE_OPERATION.Enable, { enabled: true })
+    assert.isDefined(state)
+    const count = publishCount()
+    mocks.port.postMessage.mockImplementationOnce(() => {})
+    const closing = service.closeNativeBridge()
+    const earlier = service.publishBridgeState(state)
+    const latest = service.publishBridgeState({ ...state, scopes: ["runtime"] })
+    emitHostMessage({ command: "revoked" })
+    await Promise.all([closing, earlier, latest])
+    expect(publishCount()).toBe(count + 1)
+    expect(await readPublishedSnapshot("runtime")).toEqual({ scope: "runtime" })
   })
 
   it("waits for the replacement when superseded before connecting the host", async () => {

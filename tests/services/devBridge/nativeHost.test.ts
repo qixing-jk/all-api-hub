@@ -225,6 +225,21 @@ describe("native bridge host snapshots", () => {
         recursive: true,
         force: true,
       })
+      send({
+        command: "publish",
+        publicationId: "publication-before-revoke",
+        installationId: id,
+        state: {
+          enabled: true,
+          scopes: ["accounts"],
+          redaction: "redacted",
+          generation: 5,
+        },
+        snapshots: { accounts: [] },
+      })
+      expect(await waitFor("published")).toMatchObject({
+        publicationId: "publication-before-revoke",
+      })
       const denial = read(["accounts"], "pending").catch((error) =>
         String(error),
       )
