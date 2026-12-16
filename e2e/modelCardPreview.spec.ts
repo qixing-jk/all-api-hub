@@ -772,10 +772,8 @@ test("checks candidate groups and restores automatic route prices in the preview
     "30.00/M",
   )
   await expect(
-    peak
-      .getByRole("button", { pressed: false })
-      .filter({ hasText: "40% discount" }),
-  ).toBeVisible()
+    peak.getByRole("button", { name: "Standard", exact: true, pressed: false }),
+  ).toHaveAccessibleDescription(/40% discount/)
   await captureSample("peak-collapsed", peak)
   await toggle.click()
   await peak.getByRole("button", { name: "Restore auto" }).click()

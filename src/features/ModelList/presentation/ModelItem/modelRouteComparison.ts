@@ -15,7 +15,10 @@ import {
 } from "../modelCardProjection"
 
 export const NO_PRICE_DELTA = "—"
+export const ROUTE_QUOTE_KEY = "quote"
 export const ROUTE_PRICE_TONES = { UP: "up", DOWN: "down" } as const
+
+export type RouteDelta = { value: number; text: string }
 
 export type RouteSwitchRow = {
   scope: Omit<PublishedModelOffer["scope"], "kind">
@@ -49,13 +52,41 @@ function comparisonPoints(row: ProjectedQuoteRow) {
 }
 
 const PERCENT_DECIMALS = 10
+const HALF_PERCENT = 0.5
 
 /** Prefix only increases with a plus sign. */
 function percent(value: number) {
   // A shared multiplier can land on opposite sides of a half percent across meters.
   const magnitude = Number(Math.abs(value).toFixed(PERCENT_DECIMALS))
-  if (value !== 0 && magnitude < 0.5) return value > 0 ? "+<1%" : "-<1%"
+  if (value !== 0 && magnitude < HALF_PERCENT)
+    return value > 0 ? "+<1%" : "-<1%"
   return (value > 0 ? "+" : value < 0 ? "-" : "") + Math.round(magnitude) + "%"
+}
+
+/** Summarize only comparable changes. Opposing directions have no single tone. */
+function summarizeChanges(changes: RouteDelta[]) {
+  const first = changes[0]
+  if (!first) return undefined
+  let min = first
+  let max = first
+  for (const change of changes) {
+    if (change.value < min.value) min = change
+    if (change.value > max.value) max = change
+  }
+  const mixed = min.value < 0 && max.value > 0
+  const tone =
+    mixed || (min.value === 0 && max.value === 0)
+      ? undefined
+      : min.value >= 0
+        ? ROUTE_PRICE_TONES.UP
+        : ROUTE_PRICE_TONES.DOWN
+  const text =
+    min.text !== max.text
+      ? min.text + "~" + max.text
+      : min.value === 0
+        ? undefined
+        : min.text
+  return { text, tone, mixed }
 }
 
 /** Compare the unrounded amounts behind the displayed prices, meter by meter. */
@@ -70,6 +101,7 @@ export function compareRoutes(
     points: comparisonPoints(route.row),
   }))
   const active = routes.find((route) => route.scope.id === activeId)
+  const activeQuote = active?.row.price?.quote
   const baseline = new Map(
     active?.points.map((point) => [point.domain, point.amount]),
   )
@@ -95,61 +127,78 @@ export function compareRoutes(
       const base = baseline.get(domain)
       if (base === undefined || base <= 0) return []
       const value = ((amount - base) / base) * 100
-      return Number.isFinite(value) ? [{ value, meter }] : []
+      return Number.isFinite(value)
+        ? [{ value, meter, text: percent(value) }]
+        : []
     })
-    const values = differences.map(({ value }) => value)
-    const min = Math.min(...values)
-    const max = Math.max(...values)
-    const title = differences
-      .flatMap(({ value, meter }) =>
-        meter ? [`${labels[meter]}: ${percent(value)}`] : [],
-      )
-      .join(" · ")
+    const deltas = new Map(
+      differences.map(
+        (difference) =>
+          [difference.meter ?? ROUTE_QUOTE_KEY, difference] as const,
+      ),
+    )
+    const changes = summarizeChanges(differences)
+    const title =
+      row.offer.scope.kind === OFFER_SCOPE.GROUP
+        ? differences
+            .flatMap(({ text, meter }) =>
+              meter ? [`${labels[meter]}: ${text}`] : [],
+            )
+            .join(" · ")
+        : undefined
+    const conditional = row.hasConditions && !row.price?.quote
     const status = points.length
       ? undefined
-      : row.hasConditions && !row.price?.quote
+      : conditional
         ? t("scenario.conditional")
         : t("groupQuotes.noQuote")
+    const quote = row.price?.quote
+    const sameQuoteUnit = quote && quote.unit === activeQuote?.unit
+    let unmatchedReason
+    if (points.some(({ domain }) => !baseline.has(domain))) {
+      // Only the starting tier can separate priced quotes with the same currency and unit.
+      unmatchedReason =
+        baseline.size &&
+        sameQuoteUnit &&
+        quote.currency === activeQuote.currency
+          ? t("modelList:groupQuotes.differentStartingTier")
+          : t("modelList:groupQuotes.unmatchedRate")
+    }
     let text
     if (selected) text = t("groupQuotes.currentRouteBadge")
     else if (status) text = status
-    else if (!values.length) {
+    else if (changes) text = changes.text ?? t("groupQuotes.samePrice")
+    else {
       text =
         baseline.size &&
         !points.some(({ domain }) => baseline.has(domain)) &&
-        !(
-          row.price?.quote &&
-          row.price.quote.unit === active?.row.price?.quote?.unit
-        )
+        !sameQuoteUnit
           ? t("groupQuotes.differentUnit")
           : NO_PRICE_DELTA
-    } else {
-      const from = percent(min)
-      const to = percent(max)
-      text =
-        from !== to
-          ? from + "~" + to
-          : min === 0
-            ? t("groupQuotes.samePrice")
-            : from
     }
-    const tone =
-      !values.length || (min === 0 && max === 0)
-        ? undefined
-        : min >= 0
-          ? ROUTE_PRICE_TONES.UP
-          : max <= 0
-            ? ROUTE_PRICE_TONES.DOWN
-            : undefined
+    const meters = new Set(points.map(({ meter }) => meter))
     return {
       scope,
       row,
       selected,
+      conditional,
       status,
       lowest: lowest === scope.id,
       text,
-      tone,
+      tone: changes?.tone,
+      deltas,
+      mixed: changes?.mixed ?? false,
+      zeroBaseline: points.some(({ domain }) => baseline.get(domain) === 0),
+      unmatchedReason,
+      omittedRates:
+        points[0]?.meter && active
+          ? active.points.flatMap(({ meter }) =>
+              meter && !meters.has(meter) ? [labels[meter]] : [],
+            )
+          : [],
       title: selected ? undefined : title,
     }
   })
 }
+
+export type RouteComparison = ReturnType<typeof compareRoutes>[number]

@@ -276,6 +276,10 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
   const modelSearch = page.getByPlaceholder(
     "Enter model name or description...",
   )
+  const waitForModelToastToClear = () =>
+    page
+      .getByText("Model data loaded successfully")
+      .waitFor({ state: "hidden" })
   const pricingResponsiveViews = [
     { id: "light-wide", width: 1536, height: 900, theme: "light" as const },
     { id: "dark-wide", width: 1536, height: 900, theme: "dark" as const },
@@ -360,10 +364,7 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
     extensionDir,
     views: [{ id: "popover-wide", width: 1536, height: 900, theme: "light" }],
     useConfiguredViews: false,
-    beforeCapture: () =>
-      page
-        .getByText("Model data loaded successfully")
-        .waitFor({ state: "hidden" }),
+    beforeCapture: waitForModelToastToClear,
   })
   // Capture blurs the trigger. Escape dismisses the popover even after refocus.
   await tokenCapabilities.press("Escape")
@@ -379,6 +380,7 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
     tokenCard.getByText("All routes (2)", { exact: true }),
   ).toBeVisible()
   await modelSearch.fill("image-count-model")
+  await expect(tokenCard).toBeHidden()
   await expect(imageCard.getByText("Current", { exact: true })).toBeVisible()
   await expect(
     imageCard.getByRole("combobox", { name: "Model group" }),
@@ -386,9 +388,16 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
   await modelSearch.fill("")
   await expect(tokenCard.getByText("Current", { exact: true })).toBeVisible()
   const premiumQuickSwitch = tokenCard.getByRole("button", {
-    name: /Premium.*¥30\.00\/M/u,
+    name: "Premium",
+    exact: true,
   })
   await expect(premiumQuickSwitch).toBeVisible()
+  const currentRoute = tokenCard.getByRole("button", { pressed: true })
+  await expect(currentRoute).not.toContainText("¥")
+  await expect(premiumQuickSwitch).not.toContainText("¥")
+  await expect(tokenCard.locator(".model-route-price-summary")).toContainText(
+    "¥0.5000/M",
+  )
   await captureVisualViews({
     page,
     ready: tokenCard,
@@ -397,11 +406,32 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
     extensionDir,
     views: quoteLayoutViews,
     useConfiguredViews: false,
-    beforeCapture: () =>
-      page
-        .getByText("Model data loaded successfully")
-        .waitFor({ state: "hidden" }),
+    beforeCapture: waitForModelToastToClear,
   })
+  await premiumQuickSwitch.focus()
+  await page.keyboard.press("Tab")
+  const preview = page.getByRole("dialog", { name: /Compare routes.*Premium/ })
+  await expect(preview).toContainText("¥30.00/M")
+  await expect(preview).toContainText("¥90.00/M")
+  await expect(preview).toContainText(
+    "Only on the current route: Cache read · Cache write · 1-hour cache write",
+  )
+  const badge = tokenCard.getByRole("button", {
+    name: /Compare routes.*Premium/,
+  })
+  await expect(badge).toBeFocused()
+  await page.keyboard.press("Enter")
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: preview,
+    id: "bananarouter-keyboard-preview",
+    beforeCapture: waitForModelToastToClear,
+  })
+  await page.keyboard.press("Escape")
+  await expect(preview).toBeHidden()
+  await expect(badge).toBeFocused()
+  await expect(premiumQuickSwitch).toHaveAttribute("aria-pressed", "false")
   await premiumQuickSwitch.click()
   await expect(premiumQuickSwitch).toHaveAttribute("aria-pressed", "true")
   await page.setViewportSize({ width: 390, height: 1200 })
@@ -422,10 +452,7 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
     extensionDir,
     views: [{ id: "premium-wide", width: 1536, height: 900, theme: "light" }],
     useConfiguredViews: false,
-    beforeCapture: () =>
-      page
-        .getByText("Model data loaded successfully")
-        .waitFor({ state: "hidden" }),
+    beforeCapture: waitForModelToastToClear,
   })
   await page.evaluate(() =>
     document.documentElement.setAttribute("data-theme-density", "compact"),
@@ -503,9 +530,7 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
   await captureExpanded("locked")
   await resetRoute.click()
   await expect(tokenCard.getByText("Current", { exact: true })).toBeVisible()
-  await expect(
-    tokenCard.getByRole("button", { name: /Premium.*¥30\.00\/M/u }),
-  ).toBeVisible()
+  await expect(premiumQuickSwitch).toBeVisible()
   await expect(groupQuotes).toHaveAttribute("aria-expanded", "true")
   await groupQuotes.click()
   await expect(groupQuotes).toHaveAttribute("aria-expanded", "false")
@@ -541,10 +566,7 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
     captureTarget: modelCards,
     id: "bananarouter-model-rates",
     extensionDir,
-    beforeCapture: () =>
-      page
-        .getByText("Model data loaded successfully")
-        .waitFor({ state: "hidden" }),
+    beforeCapture: waitForModelToastToClear,
   })
   await modelSearch.fill("video-usage-model")
   await expect(videoUsageCard).toContainText("¥0.1000 / s")
@@ -558,10 +580,7 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
     captureTarget: videoUsageCard,
     id: "bananarouter-video-usage-published-list",
     extensionDir,
-    beforeCapture: () =>
-      page
-        .getByText("Model data loaded successfully")
-        .waitFor({ state: "hidden" }),
+    beforeCapture: waitForModelToastToClear,
   })
   const videoUsageDisclosure = videoUsageCard.getByTestId(
     MODEL_LIST_TEST_IDS.modelExpandButton,
@@ -577,15 +596,30 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
     extensionDir,
   })
   await videoUsageDisclosure.click()
-  const missing = videoUsageCard.getByRole("button", { name: /Unpriced Route/ })
+  const missing = videoUsageCard.getByRole("button", {
+    name: /^Unpriced Route/,
+  })
   await page.setViewportSize({ width: 390, height: 1200 })
   const videoNameWidth = () =>
     videoUsageCard
-      .getByRole("button", { name: /video-usage-model/ })
+      .getByRole("button", { name: /^video-usage-model/ })
       .getByText("video-usage-model", { exact: true })
       .evaluate((el) => el.clientWidth)
   const nameWidth = await videoNameWidth()
-  await expect(missing).toContainText("No quote")
+  const noQuote = videoUsageCard.getByRole("button", {
+    name: /Compare routes.*No quote/,
+  })
+  await noQuote.click()
+  const unavailable = page.getByRole("dialog", { name: /No quote/ })
+  await expect(unavailable).toContainText("No quote is available")
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: unavailable,
+    id: "bananarouter-no-quote",
+  })
+  await noQuote.press("Escape")
+  await expect(unavailable).toBeHidden()
   const offset = () =>
     missing.evaluate(
       (row) =>
@@ -604,11 +638,26 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
     exact: true,
   })
   await expect(conditional).toBeVisible()
+  await conditional.click()
+  const guidance = page.getByRole("dialog", { name: /Conditional pricing/ })
+  await expect(guidance).toContainText("Select this route")
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: guidance,
+    id: "bananarouter-conditional",
+  })
+  await page.keyboard.press("Escape")
+  await expect(guidance).toBeHidden()
   expect(
     await conditional.evaluate((el) => el.clientHeight),
   ).toBeLessThanOrEqual(20)
   await videoUsageCard
-    .getByRole("button", { pressed: false, name: /video-usage-model/ })
+    .getByRole("button", {
+      pressed: false,
+      name: "video-usage-model",
+      exact: true,
+    })
     .click()
   await expect(videoUsageCard).toContainText("Video output · Reference")
   await expect(videoUsageCard).toContainText(/480p\s*¥0\.1000 \/ s/)
@@ -863,10 +912,7 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
     captureTarget: unpricedImageCard,
     id: "bananarouter-unpriced-model",
     extensionDir,
-    beforeCapture: () =>
-      page
-        .getByText("Model data loaded successfully")
-        .waitFor({ state: "hidden" }),
+    beforeCapture: waitForModelToastToClear,
   })
   await modelSearch.fill(tokenModel)
   await expect(tokenCard).toBeVisible()
@@ -965,11 +1011,11 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
   await expect(from).toBeVisible()
   const startingLayout = await videoLayout()
   expect(startingLayout.tops).toHaveLength(2)
-  await videoOffer.getByRole("button", { name: /Unpriced Route/ }).click()
+  await videoOffer.getByRole("button", { name: /^Unpriced Route/ }).click()
   await expect(noPrice).toBeVisible()
   await expect(from).toBeHidden()
   expect(await videoLayout()).toEqual(startingLayout)
-  await videoOffer.getByRole("button", { name: /video-usage-model/ }).click()
+  await videoOffer.getByRole("button", { name: /^video-usage-model/ }).click()
   await expect(from).toBeVisible()
   await expect(noPrice).toBeHidden()
   expect(await videoLayout()).toEqual(startingLayout)
@@ -1176,10 +1222,7 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
       { id: "light-wide", width: 1536, height: 900, theme: "light" },
       { id: "dark-narrow", width: 480, height: 900, theme: "dark" },
     ],
-    beforeCapture: () =>
-      page
-        .getByText("Model data loaded successfully")
-        .waitFor({ state: "hidden" }),
+    beforeCapture: waitForModelToastToClear,
   })
   await page
     .getByRole("button", {
@@ -1215,9 +1258,6 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
       { id: "light-wide", width: 1536, height: 900, theme: "light" },
       { id: "dark-narrow", width: 480, height: 900, theme: "dark" },
     ],
-    beforeCapture: () =>
-      page
-        .getByText("Model data loaded successfully")
-        .waitFor({ state: "hidden" }),
+    beforeCapture: waitForModelToastToClear,
   })
 })

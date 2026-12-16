@@ -23,8 +23,18 @@ import {
 import { ModelPricingSchedule } from "./ModelPricingSchedule"
 import { ModelPublishedUnitPrices } from "./ModelPublishedUnitPrices"
 import { formatScopeDescription, rateSuffix } from "./modelQuoteFormatting"
-import { modelQuoteRow, ModelRate, ModelRateGrid } from "./ModelQuoteLayout"
-import { NO_PRICE_DELTA, type compareRoutes } from "./modelRouteComparison"
+import {
+  modelQuoteRow,
+  ModelRate,
+  ModelRateGrid,
+  QuoteSelectionIndicator,
+  RouteRateDelta,
+} from "./ModelQuoteLayout"
+import {
+  NO_PRICE_DELTA,
+  ROUTE_QUOTE_KEY,
+  type RouteComparison,
+} from "./modelRouteComparison"
 
 /** Shows the reference schedule, comparable quote, or published rates for one group. */
 export function ModelGroupQuoteRow({
@@ -55,7 +65,7 @@ export function ModelGroupQuoteRow({
   currentGroup?: string
   onSelect?: (group: string) => void
   comparison: boolean
-  delta?: ReturnType<typeof compareRoutes>[number]
+  delta?: RouteComparison
   currentSourceUrl?: string
   selectedRouteDetails: boolean
   isBestOffer: boolean
@@ -88,6 +98,10 @@ export function ModelGroupQuoteRow({
       i18n.resolvedLanguage ?? i18n.language,
     )
   const alternative = delta && !delta.selected
+  const routeDeltas =
+    alternative && offer.scope.kind === OFFER_SCOPE.ROUTE
+      ? delta.deltas
+      : undefined
   const conditionalRates = !selectedRouteDetails &&
     publishedPricing &&
     hasConditions &&
@@ -145,16 +159,7 @@ export function ModelGroupQuoteRow({
                 if (selectedRouteDetails || !selected) onSelect(group)
               }}
             >
-              {comparison && (
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    "grid size-3.5 shrink-0 place-items-center rounded-full border border-border-strong bg-card",
-                    selected &&
-                      "border-primary after:size-1.5 after:rounded-full after:bg-primary",
-                  )}
-                />
-              )}
+              {comparison && <QuoteSelectionIndicator selected={selected} />}
               {name}
             </button>
           ) : (
@@ -170,14 +175,17 @@ export function ModelGroupQuoteRow({
               {offer.multiplier}×
             </span>
           )}
-          {alternative && delta.text !== NO_PRICE_DELTA && !delta.status && (
-            <span
-              title={delta.title}
-              className="inline-block rounded-md bg-muted px-1.5 text-xs text-muted-foreground tabular-nums"
-            >
-              {delta.text}
-            </span>
-          )}
+          {alternative &&
+            !routeDeltas?.size &&
+            delta.text !== NO_PRICE_DELTA &&
+            !delta.status && (
+              <span
+                title={delta.title}
+                className="inline-block rounded-md bg-muted px-1.5 text-xs text-muted-foreground tabular-nums"
+              >
+                {delta.text}
+              </span>
+            )}
         </span>
         {description && (
           <p className="mt-density-1 text-xs text-muted-foreground">
@@ -230,6 +238,11 @@ export function ModelGroupQuoteRow({
                   {projectedQuote?.value ?? t("scenario.noComparisonPrice")}
                 </span>
                 {projectedQuote && ` / ${pricingQuoteUnitLabel(t, quote.unit)}`}
+                {routeDeltas?.has(ROUTE_QUOTE_KEY) && (
+                  <span className="ms-2 inline-block">
+                    <RouteRateDelta delta={routeDeltas.get(ROUTE_QUOTE_KEY)} />
+                  </span>
+                )}
                 {isBestOffer && (
                   <span
                     className={cn(
@@ -274,6 +287,9 @@ export function ModelGroupQuoteRow({
                       {text}
                       {suffix}
                     </span>
+                    {routeDeltas?.has(meter) && (
+                      <RouteRateDelta delta={routeDeltas.get(meter)} />
+                    )}
                     {secondary && (
                       <span className="block font-normal text-muted-foreground">
                         {secondary}

@@ -2,6 +2,8 @@ import { Children, type ReactNode } from "react"
 
 import { cn } from "~/lib/utils"
 
+import { NO_PRICE_DELTA, type RouteDelta } from "./modelRouteComparison"
+
 export const BALANCED_RATE_COUNT = 6
 
 // In Chrome 114/116 Tailwind's @property variables make font-variant-numeric fall back to normal.
@@ -61,5 +63,55 @@ export function ModelRate({
       <dd className={cn(modelRateAmount, tone)}>{children}</dd>
       {note && <dd className="text-muted-foreground">{note}</dd>}
     </div>
+  )
+}
+
+/** The parent button owns the pressed state and the selection action. */
+export function QuoteSelectionIndicator({ selected }: { selected: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "grid size-3.5 shrink-0 place-items-center rounded-full border border-border-strong bg-card",
+        selected &&
+          "border-primary after:size-1.5 after:rounded-full after:bg-primary",
+      )}
+    />
+  )
+}
+
+/** Keep the same benefits and conditions in the route summary and switcher. */
+export function ModelRouteFacts({
+  facts,
+  className,
+}: {
+  facts: readonly string[]
+  className?: string
+}) {
+  return facts.map((fact, index) => (
+    <span
+      key={`${fact}-${index}`}
+      className={cn(
+        "rounded-md bg-muted/70 px-density-1-5 py-0.5 text-secondary-foreground",
+        className,
+      )}
+    >
+      {fact}
+    </span>
+  ))
+}
+
+/** The sign and color refer to this amount only, even for mixed routes. */
+export function RouteRateDelta({ delta }: { delta?: RouteDelta }) {
+  return (
+    <span
+      className={cn(
+        "text-xs font-medium text-muted-foreground tabular-nums",
+        delta && delta.value < 0 && "text-success-text",
+        delta && delta.value > 0 && "text-warning-text",
+      )}
+    >
+      {delta?.text ?? NO_PRICE_DELTA}
+    </span>
   )
 }

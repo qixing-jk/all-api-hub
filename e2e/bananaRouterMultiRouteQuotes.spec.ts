@@ -15,6 +15,9 @@ import {
   captureModelDisclosure,
   disclosureOffset,
 } from "~~/e2e/utils/modelListDisclosure"
+import { captureVisualViews } from "~~/e2e/utils/visualCapture"
+
+test.use({ contextOptions: { hasTouch: true } })
 
 test("lays out mixed per-call and token routes in stable columns", async ({
   context,
@@ -147,6 +150,9 @@ test("lays out mixed per-call and token routes in stable columns", async ({
   await capture(false)
 
   const routes = card.locator("button[aria-pressed]")
+  const rows = card
+    .getByRole("group")
+    .filter({ has: page.locator("button[aria-pressed]") })
   const positions = () =>
     routes.evaluateAll((buttons) =>
       buttons.map((button) => {
@@ -161,14 +167,34 @@ test("lays out mixed per-call and token routes in stable columns", async ({
     await page.setViewportSize({ width, height: 1200 })
     await expect(routes).toHaveCount(3)
     await expect(routes.nth(0)).toHaveAttribute("aria-pressed", "true")
-    await expect(routes.nth(0)).toContainText("最低")
-    await expect(routes.nth(1)).toContainText("+200%")
-    await expect(routes.nth(2)).toContainText("异单位")
+    await expect(rows.nth(0)).toContainText("最低")
+    await expect(rows.nth(1)).toContainText("+200%")
+    await expect(rows.nth(2)).toContainText("异单位")
     if (width === 390) {
       const rightEdge = (text: string) =>
-        routes
+        rows
           .getByText(text, { exact: true })
           .evaluate((el) => el.getBoundingClientRect().right)
+      await rows
+        .nth(2)
+        .getByRole("button", { name: /异单位/ })
+        .tap()
+      const preview = page.getByRole("dialog", { name: /异单位/ })
+      await expect(preview).toContainText("¥25.00/M")
+      await expect(preview).toContainText("¥40.00/M")
+      await expect(preview).toContainText("¥150.00/M")
+      await expect(preview).toContainText("计费单位")
+      await expect(preview).not.toContainText("%")
+      await expect(preview).toBeInViewport({ ratio: 1 })
+      await captureVisualViews({
+        page,
+        extensionDir,
+        ready: preview,
+        id: "bananarouter-touch-unit-390",
+      })
+      await card.getByRole("heading", { name: "multi-route-model" }).tap()
+      await expect(preview).toBeHidden()
+      await expect(routes.nth(0)).toHaveAttribute("aria-pressed", "true")
       const end = await rightEdge("+200%")
       expect(await rightEdge("最低")).toBe(end)
       expect(await rightEdge("当前")).toBe(end)
@@ -178,14 +204,14 @@ test("lays out mixed per-call and token routes in stable columns", async ({
     const initial = await positions()
     await routes.nth(1).click()
     await expect(routes.nth(1)).toHaveAttribute("aria-pressed", "true")
-    await expect(routes.nth(0)).toContainText("-67%")
-    await expect(routes.nth(0)).toContainText("1.5k分辨率原生")
+    await expect(rows.nth(0)).toContainText("-67%")
+    await expect(rows.nth(0)).toContainText("1.5k分辨率原生")
     expect(await positions()).toEqual(initial)
     expect(await height()).toBe(callHeight)
     await routes.nth(2).click()
     await expect(routes.nth(2)).toHaveAttribute("aria-pressed", "true")
-    await expect(routes.nth(0)).toContainText("异单位")
-    await expect(routes.nth(2)).not.toContainText("最低")
+    await expect(rows.nth(0)).toContainText("异单位")
+    await expect(rows.nth(2)).not.toContainText("最低")
     expect(await positions()).toEqual(initial)
     // On stacked cards only the active rates should take space below the routes.
     if (width === 390) expect(await height()).toBeGreaterThan(callHeight)
@@ -243,6 +269,6 @@ test("lays out mixed per-call and token routes in stable columns", async ({
   await routeToggle.click()
   await assertModelDisclosure(card, false)
   await expect(
-    routes.nth(2).getByText("文本输入、图像输入和图像输出分别计费"),
+    rows.nth(2).getByText("文本输入、图像输入和图像输出分别计费"),
   ).toBeVisible()
 })

@@ -19,7 +19,6 @@ import { MODEL_PRICE_PRECISION_KINDS } from "~/services/modelList/pricingModel"
 import {
   PRICING_ISSUE_CODES,
   QUOTE_STATUSES,
-  QUOTE_UNITS,
 } from "~/services/modelPricing/pricingConstants"
 import { formatPriceCompact } from "~/services/models/utils/modelPricing"
 
@@ -29,7 +28,12 @@ import { ModelPriceEvidenceBadge } from "./ModelPriceEvidenceBadge"
 import { ModelPriceQuote } from "./ModelPriceQuote"
 import { ModelPublishedPricing } from "./ModelPublishedPricing"
 import { getScopePresentation, rateSuffix } from "./modelQuoteFormatting"
-import { compareRoutes, type RouteSwitchRow } from "./modelRouteComparison"
+import { ModelRouteFacts } from "./ModelQuoteLayout"
+import {
+  compareRoutes,
+  ROUTE_QUOTE_KEY,
+  type RouteSwitchRow,
+} from "./modelRouteComparison"
 import { ModelRouteLedger } from "./ModelRouteLedger"
 
 /**
@@ -54,7 +58,7 @@ export function ModelRouteQuoteSummary({
   isStartingTier,
   isLowestPrice,
 }: {
-  offer: RouteSwitchRow["scope"]
+  offer?: RouteSwitchRow["scope"]
   summary?: ReturnType<typeof projectOfferPrice>
   fallbackPricing?: ReactNode
   rows: RouteSwitchRow[]
@@ -71,7 +75,7 @@ export function ModelRouteQuoteSummary({
   isStartingTier?: boolean
   isLowestPrice?: boolean
 }) {
-  /** One price projection supplies the full rate column and compact ledger price. */
+  /** One price projection supplies the full rate column and comparison popovers. */
   function priceEntries(price?: ReturnType<typeof projectOfferPrice>) {
     const quote = price?.price?.quote
     const amount = price?.amount ?? null
@@ -86,17 +90,13 @@ export function ModelRouteQuoteSummary({
 
       return [
         {
-          key: "quote",
+          key: ROUTE_QUOTE_KEY,
           value: text + suffix,
-          compact:
-            text +
-            (quote.unit === QUOTE_UNITS.MILLION_SELECTED_TOKENS
-              ? "/M"
-              : suffix),
+          label: undefined,
           secondary,
           suffix,
           className: "text-foreground",
-        },
+        } as const,
       ]
     }
     const rates = price?.rates ?? []
@@ -112,7 +112,6 @@ export function ModelRouteQuoteSummary({
         key: meter,
         label,
         value: text + suffix,
-        compact: (rates.length > 1 ? label + " " : "") + text + suffix,
         secondary,
         suffix,
         className: getPriceRateTextClass(meter),
@@ -120,15 +119,25 @@ export function ModelRouteQuoteSummary({
     })
   }
 
-  const routes = compareRoutes(rows, offer.id, t, rateLabels).map((route) => {
-    const entries = priceEntries(route.row)
-    return {
-      ...route,
-      lowest: route.lowest && totalRoutes === rows.length,
-      entries,
-      headline: entries[0]?.compact,
-    }
-  })
+  const routes = compareRoutes(rows, offer?.id, t, rateLabels).map((route) => ({
+    ...route,
+    lowest: route.lowest && totalRoutes === rows.length,
+    entries: priceEntries(route.row),
+  }))
+  const ledger =
+    onSelect && routes.length > 1 ? (
+      <ModelRouteLedger
+        routes={routes}
+        totalRoutes={totalRoutes}
+        currentLabel={offer?.label}
+        onSelect={onSelect}
+        actions={actions}
+        t={t}
+        language={language}
+      />
+    ) : null
+  // A route preview can exist before the card has a current offer.
+  if (!offer) return ledger
   const active = routes.find((route) => route.selected)
   const entries = active?.entries ?? priceEntries(summary)
   const quote = (active?.row ?? summary)?.price?.quote
@@ -142,7 +151,7 @@ export function ModelRouteQuoteSummary({
     quote && !missingConversionOnly && quote.status !== QUOTE_STATUSES.COMPLETE
       ? quote
       : undefined
-  const showLedger = !!onSelect && routes.length > 1
+  const showLedger = !!ledger
   const hasPriceColumn = entries.length > 0 || !!fallbackPricing
   const priceRows =
     showLedger && active
@@ -258,17 +267,7 @@ export function ModelRouteQuoteSummary({
         </div>
       )}
 
-      {showLedger ? (
-        <ModelRouteLedger
-          routes={routes}
-          totalRoutes={totalRoutes}
-          currentLabel={offer.label}
-          onSelect={onSelect}
-          actions={actions}
-          t={t}
-          language={language}
-        />
-      ) : (
+      {ledger ?? (
         <div
           className={cn(
             "flex min-w-0 flex-col gap-y-density-2",
@@ -305,14 +304,7 @@ export function ModelRouteQuoteSummary({
                 )}
                 {facts.length > 0 && (
                   <span className="flex flex-wrap items-center gap-1">
-                    {facts.map((fact, index) => (
-                      <span
-                        key={`${fact}-${index}`}
-                        className="rounded-md bg-muted/70 px-density-1-5 py-0.5 text-xs text-secondary-foreground"
-                      >
-                        {fact}
-                      </span>
-                    ))}
+                    <ModelRouteFacts facts={facts} className="text-xs" />
                   </span>
                 )}
               </div>
