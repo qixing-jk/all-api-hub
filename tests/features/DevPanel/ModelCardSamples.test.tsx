@@ -370,7 +370,8 @@ it("keeps each group's effective peak rates through partial and complete quotes"
 it("keeps the current and alternative time windows in one place per group", async () => {
   const user = userEvent.setup()
   render(<ModelCardSamples samples={["timed"]} />)
-  expect(screen.getByText(/scenario.referenceRate/)).toBeVisible()
+  await user.click(screen.getByRole("button", { name: "14:30" }))
+  expect(screen.getAllByRole("slider")).toHaveLength(2)
   expect(screen.getByRole("article")).toHaveTextContent("$3.00/M")
   await user.click(screen.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton))
   const check = () => {

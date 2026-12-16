@@ -7,12 +7,18 @@ import {
 } from "~/features/ModelList/pricing/priceMinima"
 import type { pricingRateItemLabels } from "~/features/ModelList/pricing/pricingScenarioOptions"
 import type { PublishedModelOffer } from "~/services/modelList/pricingModel"
-import { MODEL_OFFER_SCOPE_KINDS as OFFER_SCOPE } from "~/services/modelPricing/pricingConstants"
+import {
+  MODEL_OFFER_SCOPE_KINDS as OFFER_SCOPE,
+  PRICE_RATE_UNITS,
+  PRICING_CONDITION_KINDS,
+  PRICING_RANGE_AXES,
+} from "~/services/modelPricing/pricingConstants"
 
 import {
   hasTieredTokenPricing,
   type ProjectedQuoteRow,
 } from "../modelCardProjection"
+import { priceZone, projectPriceSchedule } from "../priceSchedule"
 
 export const NO_PRICE_DELTA = "—"
 export const ROUTE_QUOTE_KEY = "quote"
@@ -23,6 +29,74 @@ export type RouteDelta = { value: number; text: string }
 export type RouteSwitchRow = {
   scope: Omit<PublishedModelOffer["scope"], "kind">
   row: ProjectedQuoteRow
+  incomplete?: boolean
+}
+
+/** Only published schedules without a scenario quote follow the preview clock. */
+function hasTimedRates(row: ProjectedQuoteRow) {
+  return (
+    !row.price?.quote &&
+    row.schedule.some((rule) => rule.conditions.some(priceZone))
+  )
+}
+
+/** The same scopes support local switching and price deltas. */
+export function switchableScope({ scope }: ProjectedQuoteRow["offer"]) {
+  return scope.kind === OFFER_SCOPE.GROUP || scope.kind === OFFER_SCOPE.ROUTE
+    ? scope
+    : undefined
+}
+
+/** Retain the original rows so detailed quotes can look up their deltas by identity. */
+export function switchRows(rows: ProjectedQuoteRow[]): RouteSwitchRow[] {
+  const meters = rows.some(hasTimedRates)
+    ? Array.from(
+        new Set(
+          rows.flatMap((row) =>
+            row.rates
+              .filter(([, r]) => r.unit === PRICE_RATE_UNITS.TOKEN)
+              .map(([meter]) => meter),
+          ),
+        ),
+      )
+    : undefined
+  return rows.flatMap((row) => {
+    const scope = switchableScope(row.offer)
+    const incomplete =
+      !!meters &&
+      row.rates.some(([, r]) => r.unit === PRICE_RATE_UNITS.TOKEN) &&
+      meters.some((meter) => !row.rates.some(([m]) => meter === m))
+    return scope ? [{ scope, row, incomplete }] : []
+  })
+}
+
+/** Keep the selected offer and its verification target intact while browsing another time. */
+export function previewRouteRows(rows: ProjectedQuoteRow[], at?: Date) {
+  if (!at || !rows.some(hasTimedRates)) return rows
+  return rows.map((row) => {
+    if (row.price?.quote) return row
+    const view = projectPriceSchedule(
+      row.schedule,
+      at,
+      row.price?.publishedPricing?.requiresRuleMatch,
+    )
+    if (!view?.time) return row
+    // Use only a published ordinary tier for the ledger, never a long-tier minimum.
+    const ordinary = view.time.active.rules.filter((rule) =>
+      rule.conditions.every(
+        (c) =>
+          priceZone(c) ||
+          (c.kind === PRICING_CONDITION_KINDS.RANGE &&
+            c.axis === PRICING_RANGE_AXES.INPUT_TOKENS &&
+            !c.min),
+      ),
+    )
+    const rates =
+      ordinary.length === 1
+        ? (Object.entries(ordinary[0]!.rates) as ProjectedQuoteRow["rates"])
+        : []
+    return { ...row, rates }
+  })
 }
 
 /** An incomplete estimate cannot be compared as though it were a flat rate. */
@@ -110,8 +184,8 @@ export function compareRoutes(
   const minimum =
     primary &&
     findPriceMinima(
-      routes.flatMap(({ points, scope }) =>
-        points[0] ? [{ ...points[0], id: scope.id }] : [],
+      routes.flatMap(({ points, scope, incomplete }) =>
+        points[0] && !incomplete ? [{ ...points[0], id: scope.id }] : [],
       ),
       (point) => point.domain,
       (a, b) => a.amount - b.amount,

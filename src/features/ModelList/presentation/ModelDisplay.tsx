@@ -50,6 +50,9 @@ import {
 } from "~/services/verification/verificationResultHistory"
 import { revealNavigationTarget } from "~/utils/dom/navigationTarget"
 
+import { PricePreview } from "./PricePreview"
+import { previewTimeZone, publishedOfferRules } from "./priceSchedule"
+
 interface ModelDisplayProps {
   emptyState?: {
     hasSourceModels: boolean
@@ -610,22 +613,33 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
     )
   }
 
+  const timeZone = previewTimeZone(
+    models.flatMap(({ model, calculatedPrice, offerPricingPlans }) => [
+      ...publishedOfferRules(model),
+      ...(calculatedPrice.publishedPricing?.schedule ??
+        calculatedPrice.quote?.publishedSchedule ??
+        []),
+      ...(offerPricingPlans?.flatMap((plan) => plan.rules) ?? []),
+    ]),
+  )
   return (
-    <div
-      data-testid={MODEL_LIST_TEST_IDS.modelDisplay}
-      className="max-h-[70vh] overflow-hidden"
-      style={{ height: listContainerHeight }}
-    >
-      <Virtuoso
-        ref={listRef}
-        className="h-full"
-        data={displayEntries}
-        computeItemKey={getDisplayEntryKey}
-        components={modelRowsComponents}
-        totalListHeightChanged={handleListHeightChanged}
-        style={{ height: "100%" }}
-        itemContent={renderDisplayEntry}
-      />
-    </div>
+    <PricePreview timeZone={timeZone} sticky>
+      <div
+        data-testid={MODEL_LIST_TEST_IDS.modelDisplay}
+        className="max-h-[70vh] overflow-hidden"
+        style={{ height: listContainerHeight }}
+      >
+        <Virtuoso
+          ref={listRef}
+          className="h-full"
+          data={displayEntries}
+          computeItemKey={getDisplayEntryKey}
+          components={modelRowsComponents}
+          totalListHeightChanged={handleListHeightChanged}
+          style={{ height: "100%" }}
+          itemContent={renderDisplayEntry}
+        />
+      </div>
+    </PricePreview>
   )
 })

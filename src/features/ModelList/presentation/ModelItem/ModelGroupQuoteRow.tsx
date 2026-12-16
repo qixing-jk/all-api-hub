@@ -49,6 +49,7 @@ export function ModelGroupQuoteRow({
     publishedUnitPrices,
     amount,
   },
+  remaining,
   currentGroup,
   onSelect,
   comparison,
@@ -61,6 +62,7 @@ export function ModelGroupQuoteRow({
   rateLabels,
   unitLabels,
 }: {
+  remaining?: ProjectedQuoteRow["schedule"]
   row: ProjectedQuoteRow
   currentGroup?: string
   onSelect?: (group: string) => void
@@ -107,7 +109,7 @@ export function ModelGroupQuoteRow({
     hasConditions &&
     !scheduleInCalculation && (
       <ModelPricingSchedule
-        schedule={schedule}
+        schedule={remaining ?? schedule}
         source={
           alternative &&
           currentSourceUrl &&

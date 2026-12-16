@@ -19,114 +19,32 @@ import {
 import {
   compactPricingRateUnitLabels,
   formatRateLabel,
-  formatWeekdayList,
   getPriceRateTextClass,
   pricingRateItemLabels,
   pricingScenarioOptions,
 } from "~/features/ModelList/pricing/pricingScenarioOptions"
 import { singleAxisTiers } from "~/features/ModelList/pricing/singleAxisTiers"
 import type { ModelPricePrecisionKind } from "~/services/modelList/pricingModel"
-import { matchesPricingCondition } from "~/services/modelPricing/pricingConditions"
 import {
   PRICE_RATE_UNITS,
   PRICING_CONDITION_KINDS,
   PRICING_ISSUE_REASONS,
   PRICING_METERS,
-  PRICING_PURPOSES,
   PRICING_SOURCE_NOTE_KINDS,
 } from "~/services/modelPricing/pricingConstants"
-import type {
-  PriceMeter,
-  PriceRate,
-  PricingPlan,
-  PricingScenario,
-} from "~/services/modelPricing/pricingPlan"
+import type { PriceMeter, PriceRate } from "~/services/modelPricing/pricingPlan"
 import {
   normalizePublishedSchedule,
   type PublishedPricing,
 } from "~/services/modelPricing/publishedPricing"
 import { formatPriceCompact } from "~/services/models/utils/modelPricing"
 
+import { CardPriceTime, usePricePreview } from "../PricePreview"
+import { projectPriceSchedule } from "../priceSchedule"
 import { ModelDetailBand } from "./ModelDetailBand"
 import { rateSuffix } from "./modelQuoteFormatting"
 
 type PublishedRateEntry = { key: string; meter: PriceMeter; rate: PriceRate }
-
-/** Resolves the published rate set that applies at the current time. */
-function getPeakSchedulePreview(
-  schedule: PricingPlan["rules"],
-  now: Date,
-  language: string,
-) {
-  const base = schedule.find(
-    (rule) => rule.conditions.length === 0 && rule.id === "base",
-  )
-  const peakRules = schedule.filter(
-    (rule) =>
-      rule.id.startsWith("peak-") &&
-      rule.conditions.length > 0 &&
-      rule.conditions.every(
-        (condition) => condition.kind === PRICING_CONDITION_KINDS.TIME_WINDOW,
-      ),
-  )
-  if (!base || peakRules.length === 0) return undefined
-
-  const scenario: PricingScenario = {
-    purpose: PRICING_PURPOSES.TOKEN_INDEX,
-    usage: {},
-    at: now.toISOString(),
-  }
-  const activePeakRules = peakRules.filter((rule) =>
-    rule.conditions.every(
-      (condition) => matchesPricingCondition(condition, scenario) === true,
-    ),
-  )
-  const isPeak = activePeakRules.length > 0
-  const activeRule = isPeak ? activePeakRules[0]! : base
-  const alternateRule = isPeak ? base : peakRules[0]!
-  const timeWindows = peakRules.flatMap((rule) => rule.conditions)
-  const scheduleText = Array.from(
-    new Set(
-      timeWindows.flatMap((condition) => {
-        if (condition.kind !== PRICING_CONDITION_KINDS.TIME_WINDOW) return []
-        const days = condition.days
-          ? formatWeekdayList(condition.days, language)
-          : undefined
-        const clock = (minute: number) =>
-          `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`
-        return [
-          `${days ? `${days} ` : ""}${clock(condition.startMinute)}–${clock(condition.endMinute)}`,
-        ]
-      }),
-    ),
-  ).join(", ")
-  const timeZone =
-    timeWindows[0]?.kind === PRICING_CONDITION_KINDS.TIME_WINDOW
-      ? timeWindows[0].timeZone
-      : undefined
-  let zoneLabel = timeZone
-  if (timeZone) {
-    try {
-      zoneLabel =
-        new Intl.DateTimeFormat("en", {
-          timeZone,
-          timeZoneName: "shortOffset",
-        })
-          .formatToParts(now)
-          .find((part) => part.type === "timeZoneName")?.value ?? timeZone
-    } catch {
-      zoneLabel = timeZone
-    }
-  }
-
-  return {
-    isPeak,
-    activeRates: activeRule.rates,
-    alternateRates: alternateRule.rates,
-    activeRuleIds: isPeak ? activePeakRules.map(({ id }) => id) : [base.id],
-    scheduleText: [scheduleText, zoneLabel].filter(Boolean).join(" · "),
-  }
-}
 
 /** Compare only rates for the same charge in the same currency and unit. */
 function selectConditionalPreview(
@@ -158,6 +76,7 @@ function selectConditionalPreview(
 /** Browses published rates without requiring a usage scenario. */
 export function ModelPublishedPricing({
   pricing,
+  preview: supplied,
   schedule = normalizePublishedSchedule(pricing.schedule),
   details = false,
   isAvailableForUser = true,
@@ -171,6 +90,7 @@ export function ModelPublishedPricing({
   tiersDisplayedInDrawer = false,
   routingInSummary = false,
 }: {
+  preview?: ReturnType<typeof projectPriceSchedule>
   pricing: PublishedPricing
   schedule?: PublishedPricing["schedule"]
   details?: boolean
@@ -197,12 +117,22 @@ export function ModelPublishedPricing({
       formatPriceCompact,
     )
   const conditional = schedule.some((rule) => rule.conditions.length > 0)
-  const peakSchedulePreview = !details
-    ? getPeakSchedulePreview(schedule, new Date(), i18n.language)
+  const clock = usePricePreview()
+  const preview = !details
+    ? (supplied ??
+      projectPriceSchedule(
+        schedule,
+        clock?.at ?? new Date(),
+        pricing.requiresRuleMatch,
+      ))
     : undefined
-  const expandedPeakSchedulePreview = details
-    ? getPeakSchedulePreview(schedule, new Date(), i18n.language)
-    : undefined
+  const single =
+    preview?.time &&
+    preview.summary.length === 1 &&
+    !preview.summary[0]?.conditions.some(
+      (c) => c.kind === PRICING_CONDITION_KINDS.RANGE,
+    ) &&
+    !Object.values(preview.summary[0]!.rates).some((rate) => rate.freeQuantity)
   const summarySchedule = conditional
     ? schedule.filter((rule) => rule.conditions.length === 0)
     : schedule
@@ -229,7 +159,7 @@ export function ModelPublishedPricing({
   const formatRateWithUnit = (rate: PriceRate) =>
     `${formatRate(rate).value}${rateSuffix(rate, unitLabels)}`
   const previewConditions =
-    !details && conditional && summarySchedule.length === 0
+    !details && !preview && conditional && summarySchedule.length === 0
   const conditionalPreview = previewConditions
     ? selectConditionalPreview(
         listRates(schedule),
@@ -259,14 +189,8 @@ export function ModelPublishedPricing({
   const tierBadges = startingTier
     ? tiers.filter(({ id }) => id !== startingTier.id)
     : tiers
-  const summaryRates = peakSchedulePreview
-    ? listRates([
-        {
-          id: peakSchedulePreview.isPeak ? "peak-current" : "base-current",
-          conditions: [],
-          rates: peakSchedulePreview.activeRates,
-        },
-      ])
+  const summaryRates = preview
+    ? listRates(preview.summary)
     : conditionalPreview
       ? [conditionalPreview.entry]
       : listRates(summarySchedule)
@@ -307,9 +231,8 @@ export function ModelPublishedPricing({
     <ModelPricingSchedule
       compact={!details}
       isAvailableForUser={isAvailableForUser}
-      schedule={schedule}
+      schedule={preview?.remaining ?? schedule}
       groupRateBasis={details ? pricing.groupRateBasis : undefined}
-      matchedRuleIds={expandedPeakSchedulePreview?.activeRuleIds}
       source={
         omitRouting
           ? {
@@ -329,6 +252,13 @@ export function ModelPublishedPricing({
       exchangeRate={exchangeRate}
     />
   )
+  const extra =
+    conditional &&
+    !tiersDisplayedInDrawer &&
+    (!preview ||
+      preview.remaining.length > 0 ||
+      hasExplanation ||
+      pricing.source.url)
   const tierActionLabel = tiersOpen
     ? t("scenario.hidePriceTiers")
     : t("scenario.viewPriceTiers", { count: schedule.length })
@@ -348,8 +278,22 @@ export function ModelPublishedPricing({
         </ModelDetailBand>
       ) : (
         <Collapsible open={tiersOpen} onOpenChange={setTiersOpen}>
+          {preview?.time && <CardPriceTime time={preview.time} />}
+          {preview && !single && preview.summary.length > 0 && (
+            <ModelPricingSchedule
+              compact
+              comparisonUnit={preview.unit}
+              timeSlots={preview.time?.slots}
+              schedule={preview.summary}
+              source={{ kind: pricing.source.kind }}
+              isAvailableForUser={isAvailableForUser}
+              matchedRuleIds={preview.activeIds}
+              priceDisplay={priceDisplay}
+              exchangeRate={exchangeRate}
+            />
+          )}
           <div className="flex flex-wrap items-center gap-x-2 gap-y-density-1">
-            {summaryRates.length > 0 && (
+            {(!preview || single) && summaryRates.length > 0 && (
               <PriceRateView
                 isAvailableForUser={isAvailableForUser}
                 items={summaryRates.map(({ key, meter, rate }) => {
@@ -368,15 +312,6 @@ export function ModelPublishedPricing({
                   }
                 })}
               />
-            )}
-            {peakSchedulePreview && (
-              <Badge variant="outline" size="sm">
-                {t(
-                  peakSchedulePreview.isPeak
-                    ? "scenario.currentPeak"
-                    : "scenario.currentOffPeak",
-                )}
-              </Badge>
             )}
             {tierBadges.length > 0 && (
               <div className="flex w-full flex-wrap gap-x-1.5 gap-y-density-1">
@@ -402,7 +337,7 @@ export function ModelPublishedPricing({
                 </span>
               )}
             {metadata}
-            {conditional && !tiersDisplayedInDrawer && (
+            {extra && (
               <CollapsibleTrigger asChild>
                 <Button
                   type="button"
@@ -432,31 +367,7 @@ export function ModelPublishedPricing({
               </Badge>
             )}
           </div>
-          {peakSchedulePreview && (
-            <p className="text-xs text-muted-foreground">
-              {t(
-                peakSchedulePreview.isPeak
-                  ? "scenario.offPeakRates"
-                  : "scenario.peakRates",
-                {
-                  rates: listRates([
-                    {
-                      id: "alternate",
-                      conditions: [],
-                      rates: peakSchedulePreview.alternateRates,
-                    },
-                  ])
-                    .map(
-                      ({ meter, rate }) =>
-                        `${labels[meter]} ${formatRateWithUnit(rate)}`,
-                    )
-                    .join(" · "),
-                  schedule: peakSchedulePreview.scheduleText,
-                },
-              )}
-            </p>
-          )}
-          {conditional && !tiersDisplayedInDrawer && (
+          {extra && (
             <CollapsibleContent className="mt-density-2 space-y-density-2">
               {priceSchedule}
             </CollapsibleContent>

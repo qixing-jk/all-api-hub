@@ -1215,7 +1215,11 @@ describe("Model item pricing and description", () => {
       />,
     )
 
-    expect(screen.getAllByText("scenario.rateItems.request")).toHaveLength(1)
+    expect(
+      screen.getByRole("columnheader", { name: "scenario.rateItems.request" }),
+    ).toBeVisible()
+    expect(screen.getAllByRole("cell")).toHaveLength(2)
+    expect(screen.getAllByText(/0\.005/)).toHaveLength(2)
     expect(
       screen.queryByRole("button", { name: "scenario.viewPriceTiers" }),
     ).not.toBeInTheDocument()

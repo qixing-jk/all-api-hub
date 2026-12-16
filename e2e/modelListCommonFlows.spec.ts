@@ -1708,6 +1708,8 @@ test("keeps mixed pricing settings compact and opens the missing condition group
     id: "model-conditional-group-chips",
     extensionDir,
   })
+  // Taller tier summaries can move the third row outside Virtuoso's render window.
+  await page.setViewportSize({ width: 1440, height: 1600 })
   const tieredCard = page.locator('[data-slot="card"]').filter({
     has: page.getByRole("heading", { name: "gpt-image-2", exact: true }),
   })
@@ -1807,6 +1809,72 @@ test("keeps mixed pricing settings compact and opens the missing condition group
   await controls.screenshot({
     path: testInfo.outputPath("pricing-image-expanded.png"),
   })
+})
+
+test("retains the full-day output price under a timed OpenRouter input price", async ({
+  context,
+  page,
+  extensionDir,
+  extensionId,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.clock.setFixedTime(new Date("2026-09-07T17:00Z"))
+  await page.setViewportSize({ width: 1280, height: 1300 })
+  await seedMixedOpenRouterModelList(context)
+  await context.route(`${OPENROUTER_API_BASE_URL}/models/user**`, (route) =>
+    route.fulfill({
+      json: {
+        data: [
+          {
+            id: "test/timed",
+            pricing: {
+              prompt: "0.000002",
+              completion: "0.000004",
+              overrides: [
+                {
+                  utc_start: 1630,
+                  utc_end: 30,
+                  utc_days: ["monday"],
+                  prompt: "0.000001",
+                },
+              ],
+            },
+          },
+        ],
+        total_count: 1,
+        links: { next: null },
+      },
+    }),
+  )
+  await verifyAccountModelCatalogUsage({
+    page,
+    extensionId,
+    account: { accountId: OPENROUTER_ACCOUNT_A_ID },
+    expectations: { sourceLabel: "Example OpenRouter A", totalModels: 1 },
+  })
+  const card = page
+    .getByTestId(MODEL_LIST_TEST_IDS.modelDisplay)
+    .locator('[data-slot="card"]')
+  const matched = card.getByRole("row").filter({ hasText: "Matched rule" })
+  await expect(matched).toContainText("$1.0000")
+  await card.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton).click()
+  const capture = (id: string) =>
+    captureVisualViews({
+      page,
+      extensionDir,
+      id,
+      ready: card,
+      captureTarget: card,
+      beforeCapture: () => waitForModelToast(page),
+    })
+  await capture("partial")
+  await page.getByRole("button", { name: "14:30" }).click()
+  await capture("outside")
+  await expect(matched).toContainText("$4.0000")
+  await expect(matched).not.toContainText("$1.0000")
+  await page.getByRole("button", { name: "Back to now" }).click()
+  await expect(matched).toContainText("$4.0000")
+  await expect(card).toContainText("Base rates")
 })
 
 test("loads personalized OpenRouter catalogs with visible provider fallback and retry", async ({
@@ -3028,4 +3096,350 @@ test("retains verification on an unpriced account catalog with no expandable con
     beforeCapture: () => waitForModelToast(page),
     id: "catalog-ids",
   })
+})
+
+test("shows scheduled call rates and recurring discounts across a fixed-price filter", async ({
+  context,
+  page,
+  extensionId,
+  extensionDir,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.clock.setFixedTime(new Date("2026-12-19T08:10:00Z"))
+  const fixed = atIndex(PRICING_MODELS, 0)
+  const rows = [
+    [
+      "call",
+      'hour("UTC") < 9 ? tier("free",fixed(0)) : tier("normal",fixed(0.2))',
+    ],
+    [
+      "half-hour",
+      '(tier("base", p * 1 + c * 2)) * (minute("UTC") < 30 ? 0.5 : 1)',
+    ],
+    [
+      "combined",
+      '(tier("base", p * 1 + c * 2)) * (weekday("UTC") >= 6 ? 0.8 : 1) * (hour("UTC") < 9 ? 0.5 : 1)',
+    ],
+  ].map(([name, billing_expr]) => ({
+    ...fixed,
+    model_name: name + "-clock",
+    billing_mode: "tiered_expr",
+    billing_expr,
+  }))
+  await seedModelListAccount(context, [...rows, fixed])
+  await page.setViewportSize({ width: 1440, height: 1800 })
+  await verifyAccountModelCatalogUsage({
+    page,
+    extensionId,
+    account: { accountId: "model-list-account" },
+    expectations: { sourceLabel: "Model Catalog Account", totalModels: 4 },
+  })
+  const controls = page.getByRole("region", { name: "Preview prices" })
+  const display = page.getByTestId(MODEL_LIST_TEST_IDS.modelDisplay)
+  const record = async (id: string) =>
+    captureVisualViews({
+      page,
+      extensionDir,
+      id,
+      ready: controls,
+      captureTarget: display,
+      beforeCapture: () => waitForModelToast(page),
+    })
+  await expect(controls).toContainText("08:10")
+  const card = (name: string) =>
+    display
+      .locator('[data-slot="card"]')
+      .filter({ has: page.getByRole("heading", { name }) })
+  const matched = (name: string) =>
+    card(name).getByRole("row").filter({ hasText: "Matched rule" })
+  await expect(
+    matched("call-clock").getByText("$0", { exact: true }),
+  ).toBeVisible()
+  await expect(card("call-clock")).not.toContainText(
+    /No published rate|Next rate/,
+  )
+  await expect(
+    card("half-hour-clock").getByRole("combobox", { name: "Time slot" }),
+  ).toHaveValue("480")
+  await expect(card("half-hour-clock")).toContainText("$0.5000")
+  await expect(matched("combined-clock")).toContainText("$0.4000")
+  await record("discounts")
+  const callColors = await card("call-clock")
+    .getByRole("slider")
+    .evaluate((slider) =>
+      Array.from(
+        slider.querySelectorAll(
+          ":scope > div:first-child > span:not(:last-child)",
+        ),
+        (segment) => getComputedStyle(segment).backgroundColor,
+      ),
+    )
+  expect.soft(new Set(callColors).size).toBe(2)
+  const search = page.getByRole("textbox", { name: "Search models" })
+  await search.fill(fixed.model_name)
+  await expect(controls).toHaveCount(0)
+  await expect(
+    display.getByRole("heading", { name: fixed.model_name }),
+  ).toBeVisible()
+  await page.clock.setFixedTime(new Date("2026-12-19T09:04:03Z"))
+  await search.clear()
+  await expect(controls).toBeVisible()
+  await expect(controls).toContainText("09:04")
+  await expect(matched("call-clock")).toContainText("$0.2000")
+  await record("resume")
+})
+
+test("separates required per-call tiers from timed token discounts", async ({
+  context,
+  page,
+  extensionId,
+  extensionDir,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.clock.setFixedTime(new Date("2026-12-18T23:59:00Z"))
+  const rows = [
+    'len <= 32000 ? tier("short", fixed(0.01)) : tier("long", fixed(0.03))',
+    '(len <= 200000 ? tier("short", p * 2 + c * 4) : tier("long", p * 4 + c * 8)) * (hour("Asia/Shanghai") >= 8 && hour("Asia/Shanghai") < 12 ? 0.5 : 1)',
+  ].map((billing_expr, index) => ({
+    ...atIndex(PRICING_MODELS, 0),
+    model_name: index ? "token-tiers" : "call-tiers",
+    enable_groups: ["default"],
+    billing_mode: "tiered_expr",
+    billing_expr,
+  }))
+  await seedModelListAccount(context, rows)
+  await page.setViewportSize({ width: 1440, height: 1800 })
+  await verifyAccountModelCatalogUsage({
+    page,
+    extensionId,
+    account: { accountId: "model-list-account" },
+    expectations: { sourceLabel: "Model Catalog Account", totalModels: 2 },
+  })
+  const display = page.getByTestId(MODEL_LIST_TEST_IDS.modelDisplay)
+  const controls = page.getByRole("region", { name: "Preview prices" })
+  const tokens = display.locator('[data-slot="card"]').filter({
+    has: page.getByRole("heading", { name: "token-tiers" }),
+  })
+  const record = (id: string, captureTarget = display) =>
+    captureVisualViews({
+      page,
+      extensionDir,
+      id,
+      ready: tokens,
+      captureTarget,
+      beforeCapture: () => waitForModelToast(page),
+    })
+  const calls = display.getByRole("table").filter({ hasText: "$0.0100" })
+  await expect(calls.getByRole("cell")).toHaveCount(2)
+  await expect(calls.getByRole("cell")).toContainText(["$0.0100", "$0.0300"])
+  const slot = tokens.getByRole("combobox", { name: "Time slot" })
+  const time = controls.locator('input[type="time"]')
+  const ordinary = ["$2.0000", "$4.0000", "$4.0000", "$8.0000"]
+  for (const [id, value, rates] of [
+    ["early", "07:59", ordinary],
+    ["discount", "08:00", ["$1.0000", "$2.0000", "$2.0000", "$4.0000"]],
+    ["noon", "12:00", ordinary],
+  ] as const) {
+    await time.fill(value)
+    await expect(controls).toContainText(value)
+    await expect(tokens.getByRole("cell")).toHaveCount(4)
+    await expect(tokens.getByRole("cell")).toContainText([...rates])
+    await record("required-tiers-" + id)
+  }
+  // Give the virtual list room for all response-format rows in the disclosure.
+  await page.setViewportSize({ width: 1440, height: 3400 })
+  await tokens.getByRole("button", { name: /Expand/ }).click()
+  const details = tokens.getByTestId("model-list-model-details")
+  await expect(details.getByText(/USD: \$0 \/ call/)).toHaveCount(2)
+  await record("required-tiers-full", tokens)
+  await expect(slot).toHaveValue("720")
+  await slot.selectOption("480")
+  await expect(time).toHaveValue("08:00")
+  await expect(tokens.getByRole("slider")).toHaveAttribute(
+    "aria-valuenow",
+    "480",
+  )
+})
+
+test("previews weekday and context rates together without changing the selected group", async ({
+  context,
+  page,
+  extensionId,
+  extensionDir,
+}) => {
+  await page.clock.setFixedTime(new Date("2026-12-16T00:30:00Z"))
+  const expression =
+    'weekday("Asia/Shanghai") >= 6 ? tier("weekend", p * 0.5 + c * 2) : hour("Asia/Shanghai") < 9 ? tier("early", p * 1 + c * 2) : tier("day", p * 2 + c * 4)'
+  const contextExpression =
+    'hour("Asia/Shanghai") < 9 && len <= 200000 ? tier("short", p * 1 + c * 2) : len <= 200000 ? tier("ordinary", p * 2 + c * 4) : tier("long", p * 3 + c * 6)'
+  const rows = [expression, contextExpression].map((billing_expr, index) => ({
+    ...atIndex(PRICING_MODELS, 0),
+    model_name: index ? "context-clock" : "weekday-clock",
+    enable_groups: ["default", "vip"],
+    billing_mode: "tiered_expr",
+    billing_expr,
+  }))
+  await seedModelListAccount(context, rows)
+  await page.setViewportSize({ width: 1440, height: 1600 })
+  await verifyAccountModelCatalogUsage({
+    page,
+    extensionId,
+    account: { accountId: "model-list-account" },
+    expectations: { sourceLabel: "Model Catalog Account", totalModels: 2 },
+  })
+  const controls = page.getByRole("region", { name: "Preview prices" })
+  const card = (name: string) =>
+    page
+      .locator('[data-slot="card"]')
+      .filter({ has: page.getByRole("heading", { name, exact: true }) })
+  const weekly = card("weekday-clock")
+  const contextCard = card("context-clock")
+  await expect(weekly.getByRole("slider")).toHaveAttribute(
+    "aria-valuenow",
+    "510",
+  )
+  await expect(contextCard.getByRole("table")).toContainText("$1.0000")
+  await weekly.getByRole("button", { name: "Sat", exact: true }).click()
+  await expect(controls.getByLabel("Preview date")).toHaveValue("2026-12-19")
+  await expect(weekly.getByRole("slider")).toHaveCount(0)
+  await expect(weekly).toContainText("$0.5000")
+  await captureVisualViews({
+    page,
+    extensionDir,
+    id: "weekend",
+    ready: weekly,
+    captureTarget: weekly,
+  })
+  const from = controls.getByRole("button", { name: "Sat", exact: true })
+  const to = controls.getByRole("button", { name: "Wed", exact: true })
+  await from.dragTo(to)
+  await expect(controls.getByLabel("Preview date")).toHaveValue("2026-12-16")
+  await contextCard
+    .getByRole("combobox", { name: "Time slot" })
+    .selectOption("540")
+  await expect(weekly.getByRole("slider")).toHaveAttribute(
+    "aria-valuenow",
+    "540",
+  )
+  await expect(contextCard.getByRole("table")).toContainText("$2.0000")
+  await captureVisualViews({
+    page,
+    extensionDir,
+    id: "weekday",
+    ready: weekly,
+    captureTarget: weekly,
+  })
+  await captureVisualViews({
+    page,
+    extensionDir,
+    id: "context-window",
+    ready: contextCard,
+    captureTarget: contextCard,
+  })
+  await expect(
+    contextCard.getByRole("button", { name: /vip/i, pressed: false }),
+  ).toBeVisible()
+  const checkPeak = async () => {
+    const selected = weekly.getByRole("button", { name: "Wed", pressed: true })
+    expect
+      .soft(
+        await selected.evaluate((button) => {
+          const peak = button.querySelector(
+            '[aria-hidden="true"] > :last-child',
+          )!
+          return (
+            getComputedStyle(peak).backgroundColor !==
+            getComputedStyle(button).backgroundColor
+          )
+        }),
+      )
+      .toBe(true)
+  }
+  await expect(controls).toHaveCSS("position", "sticky")
+  await checkPeak()
+  const heading = weekly.getByRole("heading", { name: "weekday-clock" })
+  const right = (role: "columnheader" | "cell") =>
+    weekly
+      .getByRole(role)
+      .last()
+      .evaluate(
+        (element) =>
+          element.getBoundingClientRect().right -
+          parseFloat(getComputedStyle(element).paddingRight),
+      )
+  expect.soft(await right("columnheader")).toBe(await right("cell"))
+  for (const width of [480, 639, 640, 768, 1023, 1024]) {
+    await page.setViewportSize({ width, height: 844 })
+    await page.evaluate(() =>
+      window.scrollTo({
+        top: document.documentElement.scrollHeight,
+        behavior: "instant",
+      }),
+    )
+    await expect(controls).toHaveCSS(
+      "position",
+      width < 1024 ? "static" : "sticky",
+    )
+    if (width < 1024) {
+      await expect
+        .poll(() =>
+          heading.evaluate((node) => {
+            const rect = node.getBoundingClientRect()
+            return node.contains(
+              document.elementFromPoint(
+                rect.x + rect.width / 2,
+                rect.y + rect.height / 2,
+              ),
+            )
+          }),
+        )
+        .toBe(true)
+    }
+    await captureVisualViews({
+      page,
+      extensionDir,
+      id: "weekday-" + width,
+      ready: heading,
+      beforeCapture: () => waitForModelToast(page),
+    })
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width)
+  }
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.evaluate(() => document.documentElement.classList.add("dark"))
+  await heading.scrollIntoViewIfNeeded()
+  await page.evaluate(() =>
+    window.scrollTo({
+      top: document.documentElement.scrollHeight,
+      behavior: "instant",
+    }),
+  )
+  await captureVisualViews({
+    page,
+    extensionDir,
+    id: "weekday-mobile",
+    ready: heading,
+  })
+  await checkPeak()
+  const row = weekly.getByRole("row").first()
+  const leftPadding = (name: "rowheader" | "cell") =>
+    row
+      .getByRole(name)
+      .first()
+      .evaluate((node) => getComputedStyle(node).paddingLeft)
+  expect.soft(await leftPadding("cell")).toBe(await leftPadding("rowheader"))
+  expect(
+    await controls.evaluate((node) => getComputedStyle(node).position),
+  ).not.toBe("sticky")
+  await page.setViewportSize({ width: 320, height: 844 })
+  await captureVisualViews({
+    page,
+    extensionDir,
+    id: "weekday-small",
+    ready: heading,
+  })
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320)
 })

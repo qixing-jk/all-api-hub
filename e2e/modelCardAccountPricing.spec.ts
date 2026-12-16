@@ -381,6 +381,134 @@ for (const fixture of cases) {
     for (const path of Object.keys(responses))
       expect(requests.has(path), path).toBe(true)
     if ("conditional" in fixture) {
+      const card = display.locator('[data-slot="card"]').filter({
+        has: page.getByRole("heading", { name: model }),
+      })
+      await captureVisualViews({
+        page,
+        extensionDir,
+        ready: card,
+        captureTarget: card,
+        id: "published-" + model,
+        beforeCapture: () =>
+          page
+            .getByText("Model data loaded successfully", { exact: true })
+            .waitFor({ state: "hidden" }),
+        views: [
+          { id: "wide", width: 1440, height: 1100, theme: "light" },
+          { id: "narrow", width: 390, height: 960, theme: "dark" },
+        ],
+      })
+      if (site === SITE_TYPES.DONE_HUB) {
+        await expect(card.getByRole("table").getByRole("row")).toHaveCount(3)
+        await expect(card.getByRole("table").getByRole("cell")).toHaveCount(10)
+      }
+      if (site === SITE_TYPES.NEW_API) {
+        const controls = page.getByRole("region", { name: "Preview prices" })
+        const top = controls.getByRole("slider")
+        const slider = card.getByRole("slider")
+        await controls.getByRole("button", { name: "08:30" }).click()
+        await expect(top).toHaveAttribute("aria-valuenow", "510")
+        await slider.press("PageUp")
+        await expect(top).toHaveAttribute("aria-valuenow", "570")
+        await expect(
+          card.locator('[data-slot="model-rate-value"]').first(),
+        ).toHaveText("$3.00/M")
+        const record = async (id: string, target: Locator) =>
+          captureVisualViews({
+            page,
+            extensionDir,
+            id,
+            ready: target,
+            captureTarget: target,
+          })
+        await record("keyboard-peak", card)
+        await slider.press("End")
+        await expect(top).toHaveAttribute("aria-valuenow", "1439")
+        await top.press("ArrowLeft")
+        await expect(slider).toHaveAttribute("aria-valuenow", "1438")
+        await controls.getByLabel("Preview date").fill("2026-12-16")
+        await controls
+          .getByLabel("Preview time", { exact: true })
+          .first()
+          .fill("08:59")
+        await expect(slider).toHaveAttribute("aria-valuenow", "539")
+        await slider.press("ArrowRight")
+        await expect(
+          card.locator('[data-slot="model-rate-value"]').first(),
+        ).toHaveText("$3.00/M")
+        await controls
+          .getByRole("combobox", { name: "Presets" })
+          .selectOption("2")
+        await expect(slider).toHaveAttribute("aria-valuenow", "1230")
+        await expect(controls.getByLabel("Preview date")).toHaveValue(
+          "2026-12-18",
+        )
+        await record("friday-preset", controls)
+        for (const track of [top, slider]) {
+          await track.scrollIntoViewIfNeeded()
+          const box = (await track.boundingBox())!
+          const x = (fraction: number) => box.x + fraction * box.width
+          const y = box.y + 10
+          await page.mouse.click(x(0.25), y)
+          await expect(slider).toHaveAttribute("aria-valuenow", "360")
+          await record(
+            track === top ? "click-top" : "click-card",
+            track === top ? controls : card,
+          )
+          await page.mouse.move(x(0.25), y)
+          await page.mouse.down()
+          await page.mouse.move(x(0.75), y, { steps: 5 })
+          await page.mouse.up()
+          await expect(top).toHaveAttribute("aria-valuenow", "1080")
+          await record(
+            track === top ? "drag-top" : "drag-card",
+            track === top ? controls : card,
+          )
+        }
+        await page.setViewportSize({ width: 390, height: 1000 })
+        await expect(controls).toBeVisible()
+        await expect(slider).toBeVisible()
+        await page.bringToFront()
+        const cdp = await page.context().newCDPSession(page)
+        await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true })
+        await slider.scrollIntoViewIfNeeded()
+        await slider.click({ trial: true })
+        const box = (await slider.boundingBox())!
+        for (const [type, position] of [
+          ["touchStart", 0.25],
+          ["touchMove", 0.5],
+          ["touchEnd", 0],
+        ] as const)
+          await cdp.send("Input.dispatchTouchEvent", {
+            type,
+            touchPoints: position
+              ? [{ x: box.x + box.width * position, y: box.y + 10 }]
+              : [],
+          })
+        await expect(top).toHaveAttribute("aria-valuenow", "720")
+        // Scrolling past a time scale must not enter a different price window.
+        for (const [type, offset] of [
+          ["touchStart", 0],
+          ["touchMove", -4],
+          ["touchMove", -60],
+          ["touchEnd", 0],
+        ] as const)
+          await cdp.send("Input.dispatchTouchEvent", {
+            type,
+            touchPoints:
+              type === "touchEnd"
+                ? []
+                : [{ x: box.x + box.width * 0.25, y: box.y + 10 + offset }],
+          })
+        await expect(top).toHaveAttribute("aria-valuenow", "720")
+        await cdp.detach()
+        await record("touch-noon", card)
+        await record("mobile-clock", controls)
+        await page.setViewportSize({ width: 1440, height: 1100 })
+        await controls.getByRole("button", { name: "Back to now" }).click()
+        await expect(controls).toContainText("Now")
+      }
       await display.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton).click()
       const source = display
         .locator('li[aria-current="true"]')
