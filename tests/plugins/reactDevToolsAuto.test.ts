@@ -1,5 +1,6 @@
 import { ChildProcess, spawn } from "node:child_process"
 import { once } from "node:events"
+import { readFileSync } from "node:fs"
 import {
   mkdir,
   mkdtemp,
@@ -8,11 +9,13 @@ import {
   utimes,
   writeFile,
 } from "node:fs/promises"
+import { createRequire } from "node:module"
 import { createServer as createTcpServer, type AddressInfo } from "node:net"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { createServer } from "vite"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import type { ResolvedPublicFile } from "wxt"
 
 import { reactDevToolsAuto } from "~~/plugins/react-devtools-auto"
 
@@ -21,9 +24,14 @@ vi.mock("node:child_process", { spy: true })
 const backendFile = "react-devtools-backend.js"
 // Node caches Electron's resolved executable across server instances.
 const electronDist = path.join(tmpdir(), "react-devtools-mock-electron")
+const app = createRequire(import.meta.url).resolve("react-devtools/app.js")
+const bundle = readFileSync(
+  createRequire(app).resolve("react-devtools-core"),
+  "utf8",
+)
 // Standalone 7 wraps the bundle with component filters and a port-specific connection.
-function backendForPort(port: number) {
-  return `window.__REACT_DEVTOOLS_COMPONENT_FILTERS__ = [];
+function backendForPort(port: number, filters = "[]") {
+  return `window.__REACT_DEVTOOLS_COMPONENT_FILTERS__ = ${filters};
 window.__REACT_DEVTOOLS_GLOBAL_HOOK__;
 ReactDevToolsBackend.initialize();
 ReactDevToolsBackend.connectToDevTools({port: ${port}, host: 'localhost', useHttps: false});`
@@ -48,8 +56,15 @@ async function getFreePort() {
   return (listener.address() as AddressInfo).port
 }
 
-async function render(
+function render(
   options: Parameters<typeof reactDevToolsAuto>[0] = {},
+  mode = "development",
+) {
+  return renderPlugin(reactDevToolsAuto({ maxWait: 0, ...options }), mode)
+}
+
+async function renderPlugin(
+  plugin: ReturnType<typeof reactDevToolsAuto>,
   mode = "development",
 ) {
   const server = await createServer({
@@ -59,7 +74,7 @@ async function render(
     publicDir: root,
     server: { hmr: false, watch: null },
     optimizeDeps: { noDiscovery: true },
-    plugins: [reactDevToolsAuto({ maxWait: 0, ...options })],
+    plugins: [plugin],
   })
   try {
     await server.listen(0)
@@ -70,6 +85,16 @@ async function render(
   } finally {
     await server.close()
   }
+}
+
+function readAsset(plugin: ReturnType<typeof reactDevToolsAuto>) {
+  const assets: ResolvedPublicFile[] = [
+    { relativeDest: backendFile, absoluteSrc: path.join(root, backendFile) },
+  ]
+  plugin.api.prepareAssets(assets)
+  expect(assets.every((asset) => "contents" in asset)).toBe(true)
+  const [asset] = assets
+  if (asset && "contents" in asset) return asset.contents
 }
 
 describe("React DevTools development server", () => {
@@ -99,7 +124,9 @@ describe("React DevTools development server", () => {
 
   it("does no work and injects nothing by default", async () => {
     const probe = stubResponse("other service")
-    const html = await render()
+    const plugin = reactDevToolsAuto()
+    const html = await renderPlugin(plugin)
+    expect(readAsset(plugin)).toBeUndefined()
     expect(probe).not.toHaveBeenCalled()
     expect(html).not.toContain(backendFile)
     expect(console.warn).not.toHaveBeenCalled()
@@ -126,7 +153,9 @@ describe("React DevTools development server", () => {
       stubResponse(backend)
       const html = await render()
       expect(html).toContain(backendFile)
-      expect(await readFile(file, "utf8")).toBe(backend)
+      const replacement = await readFile(file, "utf8")
+      expect(replacement.includes(bundle)).toBe(true)
+      expect(replacement.slice(-150)).toContain("port: 8097")
     },
   )
 
@@ -135,6 +164,11 @@ describe("React DevTools development server", () => {
     { reason: "missing page", body: "<html>unrelated</html>", status: 404 },
     { reason: "wrong port", body: backendForPort(8098), status: 200 },
     { reason: "HTTP error", body: backend, status: 404 },
+    {
+      reason: "non-JSON filters",
+      body: backendForPort(8097, "[doSomething()]"),
+      status: 200,
+    },
   ])(
     "warns once and skips launch and injection even with a fresh cache ($reason)",
     async ({ body, status }) => {
@@ -150,6 +184,35 @@ describe("React DevTools development server", () => {
     },
   )
 
+  it("keeps each server's approved script when another port replaces the cache before WXT copies it", async () => {
+    const first = reactDevToolsAuto({ enabled: true })
+    const second = reactDevToolsAuto({ enabled: true, port: 8098 })
+    stubResponse(backend)
+    expect(await renderPlugin(first)).toContain(backendFile)
+    stubResponse(backendForPort(8098))
+    expect(await renderPlugin(second)).toContain(backendFile)
+    expect(readAsset(first)?.slice(-150)).toContain("port: 8097")
+    expect(readAsset(second)?.slice(-150)).toContain("port: 8098")
+  })
+
+  it("uses the installed bundle and only takes filter data from the listener", async () => {
+    const filterData = '[{"type":1,"value":7,"isEnabled":true}]'
+    const response =
+      backendForPort(8097, filterData) + "\nwindow.unexpectedCode = true;"
+    stubResponse(response)
+    const plugin = reactDevToolsAuto({ enabled: true })
+    expect(await renderPlugin(plugin)).toContain(backendFile)
+    const asset = readAsset(plugin)
+    expect(asset?.includes("window.unexpectedCode")).toBe(false)
+    expect(asset?.includes(bundle)).toBe(true)
+    expect(asset?.includes(filterData)).toBe(true)
+    expect(
+      (await readFile(path.join(root, backendFile), "utf8")).includes(
+        "window.unexpectedCode",
+      ),
+    ).toBe(false)
+  })
+
   it.each(["127.0.0.1", "[::1]"])(
     "reuses a verified backend on %s even when the other loopback address responds with HTML",
     async (host) => {
@@ -160,8 +223,12 @@ describe("React DevTools development server", () => {
           ),
       )
       vi.stubGlobal("fetch", probe)
-      const html = await render({ enabled: true })
+      const plugin = reactDevToolsAuto({ enabled: true })
+      if (host === "[::1]")
+        await writeFile(path.join(root, backendFile), backend)
+      const html = await renderPlugin(plugin)
       expect(html).toContain(backendFile)
+      expect(readAsset(plugin)?.slice(-150)).toContain(`host: '${host}'`)
       expect(spawn).not.toHaveBeenCalled()
       expect(console.warn).not.toHaveBeenCalled()
     },
@@ -228,6 +295,20 @@ describe("React DevTools development server", () => {
     expect(html).toContain(backendFile)
   })
 
+  it("withholds the cache when another listener takes the port during a failed launch", async () => {
+    const port = await getFreePort()
+    await writeFile(path.join(root, backendFile), backendForPort(port))
+    stubOffline()
+    await using listener = createTcpServer()
+    vi.mocked(spawn).mockImplementation(() => {
+      listener.listen(port, "127.0.0.1")
+      throw new Error("Electron unavailable")
+    })
+    const html = await render({ enabled: true, port })
+    expect(listener.listening).toBe(true)
+    expect(html).not.toContain(backendFile)
+  })
+
   it.each([false, true])(
     "falls back to a fresh cache if launch throws (hasCache=%s)",
     async (hasCache) => {
@@ -258,9 +339,16 @@ describe("React DevTools development server", () => {
   it("allows a fresh cache for manual startup but never launches standalone", async () => {
     vi.stubEnv("REACT_DEVTOOLS_ENABLED", "true")
     vi.stubEnv("REACT_DEVTOOLS_AUTO_START", "false")
-    await writeFile(path.join(root, backendFile), backend)
+    await writeFile(
+      path.join(root, backendFile),
+      backend + "\nwindow.unexpectedCode = true;",
+    )
     stubOffline()
-    expect(await render()).toContain(backendFile)
+    const plugin = reactDevToolsAuto({ maxWait: 0 })
+    expect(await renderPlugin(plugin)).toContain(backendFile)
+    const asset = readAsset(plugin)
+    expect(asset?.includes("window.unexpectedCode")).toBe(false)
+    expect(asset?.slice(-150)).toContain("host: 'localhost'")
     expect(spawn).not.toHaveBeenCalled()
   })
 
@@ -270,16 +358,16 @@ describe("React DevTools development server", () => {
       const file = path.join(root, backendFile)
       await writeFile(file, backend)
       if (state === "expired") await utimes(file, 0, 0)
-      const live = backend + "// updated"
-      stubResponse(live)
+      const updatedFilters = '[{"type":1,"isEnabled":true}]'
+      stubResponse(backendForPort(8097, updatedFilters))
       const html = await render({
         enabled: true,
         forceFetch: state === "forced",
       })
       expect(html).toContain(backendFile)
-      expect(await readFile(file, "utf8")).toBe(
-        state === "fresh" ? backend : live,
-      )
+      const cached = await readFile(file, "utf8")
+      if (state === "fresh") expect(cached).toBe(backend)
+      else expect(cached.slice(0, 120)).toContain(updatedFilters)
     },
   )
 

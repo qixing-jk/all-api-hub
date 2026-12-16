@@ -139,6 +139,16 @@ export default defineConfig({
   outDirTemplate: getOutDirTemplate(),
   modules: ["@wxt-dev/auto-icons", "@wxt-dev/module-react"],
   hooks: {
+    ready(wxt) {
+      const devTools = reactDevToolsAuto()
+      wxt.hook("vite:devServer:extendConfig", (config) => {
+        config.plugins ??= []
+        config.plugins.push(devTools)
+      })
+      wxt.hook("build:publicAssets", (_, assets) => {
+        devTools.api.prepareAssets(assets)
+      })
+    },
     "build:publicAssets": async (wxt, assets) => {
       assets.push({
         relativeDest: "dompurify.es.mjs",
@@ -370,7 +380,6 @@ export default defineConfig({
         ),
       },
       plugins: [
-        reactDevToolsAuto(),
         env.mode !== "development" &&
           env.mode !== "test" &&
           excludePricingAudit(),
