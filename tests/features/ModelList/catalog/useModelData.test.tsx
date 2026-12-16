@@ -278,12 +278,12 @@ const createProviderCatalogModel = (modelName: string) => ({
   supported_endpoint_types: [],
 })
 
-const createWrapper = (retryDelay = 0) => {
+const createWrapper = () => {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: {
         retry: false,
-        retryDelay,
+        retryDelay: 0,
       },
     },
   })
@@ -4224,7 +4224,11 @@ describe("useModelData all-accounts loading", () => {
     toastSuccessMock.mockReset()
     toastErrorMock.mockReset()
 
-    const fetchPricing = vi.fn().mockRejectedValue(new Error("boom"))
+    const firstAttempt = createDeferred<never>()
+    const fetchPricing = vi
+      .fn()
+      .mockReturnValueOnce(firstAttempt.promise)
+      .mockRejectedValue(new Error("boom"))
     vi.mocked(getSiteTypeCapabilities).mockReturnValue(
       createMockSiteTypeCapabilities(fetchPricing),
     )
@@ -4285,29 +4289,26 @@ describe("useModelData all-accounts loading", () => {
       },
     })
 
-    // Retain the backoff window so the first attempt is observed before retry.
     const { result, rerender } = renderHook(
       ({ account }: { account: DisplaySiteData }) =>
         useModelData({
           selectedSource: createAccountSource(account),
           accounts: [account],
         }),
-      { initialProps: { account }, wrapper: createWrapper(1_000) },
+      { initialProps: { account }, wrapper: createWrapper() },
     )
 
     await waitFor(() => {
       expect(fetchPricing).toHaveBeenCalledTimes(1)
     })
-    await waitFor(
-      () => {
-        expect(toastErrorMock).not.toHaveBeenCalled()
-      },
-      { timeout: 3000 },
-    )
+    expect(mockFetchDisplayAccountRuntimeKeys).not.toHaveBeenCalled()
+    firstAttempt.reject(new Error("boom"))
 
     await waitFor(() => {
       expect(mockFetchDisplayAccountRuntimeKeys).toHaveBeenCalledTimes(1)
     })
+    expect(fetchPricing).toHaveBeenCalledTimes(2)
+    expect(toastErrorMock).not.toHaveBeenCalled()
 
     await waitFor(() => {
       expect(result.current.accountFallback?.runtimeKeys).toHaveLength(2)
@@ -4402,9 +4403,10 @@ describe("useModelData all-accounts loading", () => {
     toastSuccessMock.mockReset()
     toastErrorMock.mockReset()
 
+    const firstAttempt = createDeferred<never>()
     const fetchPricing = vi
       .fn()
-      .mockRejectedValueOnce(new Error("boom"))
+      .mockReturnValueOnce(firstAttempt.promise)
       .mockRejectedValueOnce(new Error("boom"))
     vi.mocked(getSiteTypeCapabilities).mockReturnValue(
       createMockSiteTypeCapabilities(fetchPricing),
@@ -4454,19 +4456,20 @@ describe("useModelData all-accounts loading", () => {
       .mockResolvedValueOnce(createFallbackPricing("stale-fallback-model"))
       .mockResolvedValueOnce(createFallbackPricing("fresh-fallback-model"))
 
-    // Retain the backoff window so the first attempt is observed before retry.
     const { result } = renderHook(
       () =>
         useModelData({
           selectedSource: createAccountSource(account),
           accounts: [account],
         }),
-      { wrapper: createWrapper(1_000) },
+      { wrapper: createWrapper() },
     )
 
     await waitFor(() => {
       expect(fetchPricing).toHaveBeenCalledTimes(1)
     })
+    expect(mockFetchDisplayAccountRuntimeKeys).not.toHaveBeenCalled()
+    firstAttempt.reject(new Error("boom"))
     await waitFor(
       () => {
         expect(result.current.loadErrorMessage).toBe(
@@ -4486,6 +4489,7 @@ describe("useModelData all-accounts loading", () => {
         "account_key_resource:fallback-reset-account:unknown:account:7",
       )
     })
+    expect(fetchPricing).toHaveBeenCalledTimes(2)
 
     await act(async () => {
       await result.current.accountFallback?.loadCatalog()

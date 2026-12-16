@@ -127,6 +127,19 @@
   "diagnostics": {
     "all": "全部报价",
     "attention": "需检查 {{value}}",
+    "audit": {
+      "copy": "复制 JSONL",
+      "empty": "当前选择没有可审计的定价样本。",
+      "fixtures": "固定样本",
+      "restore": "还原样本",
+      "scanned": "已扫描 {{count}} 份响应",
+      "scope": "按响应统计已注册的定价来源。缓存目录不含可核查的原始字段。",
+      "session": "本标签页 · 全部请求",
+      "simulate": "模拟字段变更",
+      "simulated": "模拟中 · 仅影响审计",
+      "title": "定价字段",
+      "unmapped": "未映射 {{value}} 项"
+    },
     "byGroup": "按计费分组",
     "byOrigin": "按站点 Origin",
     "clearSearch": "清空搜索",

@@ -185,6 +185,7 @@ afterEach(() => vi.restoreAllMocks())
 
 describe("BananaRouter account contract", () => {
   it("retains optional group promotion fields from the group-options response", async () => {
+    const warning = vi.spyOn(console, "warn").mockImplementation(() => {})
     mockAccount([
       http.get(`${origin}${BANANAROUTER_ENDPOINTS.TokenGroups}`, () =>
         HttpResponse.json({
@@ -197,6 +198,7 @@ describe("BananaRouter account contract", () => {
               pricingShape: "token",
               billingType: "per_token",
               priceInputTokens: 1,
+              priceCacheWrite24hTokens: 2,
               priceBadgeType: "discount",
               priceBadgeDiscount: 75,
               priceBadgeText: "",
@@ -207,7 +209,14 @@ describe("BananaRouter account contract", () => {
       ),
     ])
 
-    await expect(fetchBananaRouterGroups(request())).resolves.toMatchObject([
+    const groups = await fetchBananaRouterGroups(request())
+    expect(groups[0]?.prices).toEqual({ priceInputTokens: 1 })
+    expect(warning).toHaveBeenCalledWith(
+      expect.stringMatching(
+        /^\[pricing-audit\] .*groups\[\].priceCacheWrite24hTokens/,
+      ),
+    )
+    expect(groups).toMatchObject([
       {
         priceBadgeType: "discount",
         priceBadgeDiscount: 75,

@@ -58,6 +58,29 @@ Show the current route's conditional rates once, with shared units and a base ro
 - Show a group access explanation once and retain any pricing link. A confirmed group can have no published price. Distinguish unsupported rules, a missing fixed unit price and missing source data. None of these supplies a zero price. When a tariff applies only to per-request groups, keep it as a labelled fact outside the token calculation.
 - Preserve each native denominator and currency. Label the original amount or approximate conversion when shown as a reference, label estimates and preserve native quota rounding and adjustment notes. A specification-only model can expand without rates. An ID-only model with no further details has no disclosure.
 
+## Audit raw pricing fields
+
+Run `pnpm lint:pricing` offline after changing an adapter, a pricing source or a Dev Panel packet. Both `pnpm lint` and Vitest include this check. The [matrix](../../tests/pricingAudit/matrix.test.ts) compares account routes and [wire sources](../../src/services/modelPricing/audit/wire.ts) with the [raw packets](../../src/features/DevPanel/auditPackets.ts). It also checks public, personalized and fallback paths and records unsupported and management-only types. RouterPark has pricing disabled. ID-only catalogs have no amounts. Dahl assigns its fixed 1:1 quota in the adapter.
+
+The [replay registry](../../tests/pricingAudit/registry.ts) runs the real parser or catalog builder for each packet. [Single-field probes](../../tests/pricingAudit/replay.ts) compare rates, rules, unit prices, group evidence and selected display fields. A copied native property cannot by itself prove consumption. Test competing sources separately with the higher-priority value absent. Examples include Sub2API channels, group rates, available groups and the shared LiteLLM table. For AIHubMix check the embedded billing and image JSON. For Kimi check the pricing columns in each deployment's Markdown table.
+
+Missing sources, unknown pricing keys, unconsumed active fields, invalid values and failed scans fail the gate. Add a failing packet and its intended output test before updating the [declarations](../../src/services/modelPricing/audit/contracts.ts). Keep exceptions local to the relevant shape or fixture and identify the reason, such as an inactive billing mode or a higher-priority channel. A passing probe confirms an output changed in that scenario. It cannot establish the correct amount or cover unobserved provider variants.
+
+The following PowerShell commands write sorted UTF-8 JSONL and demonstrate the expected failure on controlled mutations. The second command injects zero-priced 24h cache writes and known unmapped charges into audit copies only.
+
+```powershell
+$env:PRICING_AUDIT_JSONL = "pricing.jsonl"
+pnpm lint:pricing
+$env:PRICING_AUDIT_JSONL = "pricing-drift.jsonl"
+$env:PRICING_AUDIT_SIMULATE = "1"
+pnpm lint:pricing
+Remove-Item Env:PRICING_AUDIT_SIMULATE, Env:PRICING_AUDIT_JSONL
+```
+
+In **Models → Dev panel → Current page → All sites**, expand **Pricing fields** and select **Simulate drift**. Copy JSONL exports all audit rows in the selected sample scope. The regular Models page in development builds shows counts across requests in that tab, independent of quote filters. Reloading clears this in-memory history. Cached catalogs have no raw-field evidence. Network drift emits a warning prefixed with `[pricing-audit]` and never gates a quote.
+
+Version 1 counts field occurrences by site, source, fixture, normalized path, classification and value kind. Arbitrary keys collapse to `<unknown>` and dictionary keys to `*`. The development panel checks declarations synchronously. A `declared` field still needs offline replay. Shape-specific checks can also report known mappings or unsupported combinations. Offline `mapped` and `display-only` rows describe observed effects. See `reason` for ignored fields and source exclusions. A `cache-only` entry records a snapshot read. Production builds omit the audit UI, observer, contracts and translations. The [build guard](../../plugins/pricing-audit.ts) rejects rendered audit modules and diagnostic markers.
+
 ## Dev Panel workbench
 
 Open **Models → Dev panel → Current page** in a development session. **Groups & routes** starts with a six-group New API packet. Expand the two hidden choices, lock express, inspect the selected comparison row and restore auto to return to vip. Other samples cover mixed billing units, endpoint changes, missing multipliers, candidate groups, bound keys, routing preferences and read-only references. **Edge cases** groups unavailable prices, ID-only and empty catalogs with explanations for sites without a source.

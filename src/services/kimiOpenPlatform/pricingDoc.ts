@@ -29,7 +29,7 @@ export type KimiPricingDocEntry = {
 }
 
 /** Column meanings we can attach confidently, matched against their titles. */
-const COLUMN_MATCHERS = {
+export const COLUMN_MATCHERS = {
   model: /^(?:model|模型)$/i,
   unit: /^(?:unit|计费单位)$/i,
   input: /^(?:input price|输入价格)$/i,
@@ -45,7 +45,7 @@ const COLUMN_MATCHERS = {
 
 type ColumnMeaning = keyof typeof COLUMN_MATCHERS
 
-const DOC_TABLE_PATTERN = /<DocTable\b([\s\S]*?)(?<!<)\/>/g
+export const DOC_TABLE_PATTERN = /<DocTable\b([\s\S]*?)(?<!<)\/>/g
 const ROWS_PATTERN = /rows=\{(\[[\s\S]*?\])\}/
 const ROW_PATTERN = /\[([^\]]*)\]/g
 /**
@@ -58,7 +58,7 @@ const CELL_PATTERN =
   /<>\{\s*"((?:[^"\\]|\\.)*)"\s*\}([^<]*)<\/>|"((?:[^"\\]|\\.)*)"/g
 
 /** Reads the column titles of one `<DocTable>` block, in order. */
-function readColumnTitles(block: string): string[] {
+export function readColumnTitles(block: string): string[] {
   const columnsBlock = /columns=\{(\[[\s\S]*?\])\}/.exec(block)?.[1] ?? ""
   return [...columnsBlock.matchAll(/title:\s*"((?:[^"\\]|\\.)*)"/g)].flatMap(
     (match) => (match[1] === undefined ? [] : [match[1]]),
@@ -89,12 +89,12 @@ function resolveColumnIndexes(
 /** Reads one cell's text, unwrapping the JSX form when it is used. */
 function readCellText(match: RegExpMatchArray): string {
   return match[1] === undefined
-    ? match[3] ?? ""
+    ? (match[3] ?? "")
     : `${match[1]}${match[2] ?? ""}`
 }
 
 /** Splits the `rows={[...]}` array into its cell texts, without interpreting them. */
-function readRowCells(block: string): string[][] {
+export function readRowCells(block: string): string[][] {
   const rowsBlock = ROWS_PATTERN.exec(block)?.[1]
   if (!rowsBlock) return []
   const rows: string[][] = []

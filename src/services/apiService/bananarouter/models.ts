@@ -124,7 +124,7 @@ export function getBananaRouterFixedCallPrice(group: BananaRouterGroup) {
     : undefined
 }
 
-const GROUP_PRICE_FIELDS = [
+export const GROUP_PRICE_FIELDS = [
   "price05k",
   "price1k",
   "price2k",
@@ -186,6 +186,8 @@ const GROUP_PRICE_FIELDS = [
   "priceSeedreamProLayerHigh",
   "priceSeedreamProLayerUltra",
 ] as const
+
+export type BananaRouterPriceField = (typeof GROUP_PRICE_FIELDS)[number]
 
 /**
  * Account-scoped groups and their price schedules. The console binds tokens to

@@ -148,15 +148,16 @@ import {
   refable,
 } from "./modelCardAccessResponses"
 import * as catalogs from "./modelCardCatalogResponses"
+import {
+  PRICING_SAMPLES,
+  routerPackets,
+  stationPackets,
+} from "./modelCardPricingPackets"
 import * as packets from "./modelCardProtocolResponses"
 import {
-  bananaGroupOptions,
-  bananaModels,
   emptyModels,
   foxCodeChannels,
   foxCodePricing,
-  meterGroups,
-  meterModels,
   midcodeChannels,
   newApiPricing,
   openRouterPage,
@@ -165,7 +166,6 @@ import {
   sharedChatModels,
   sharedPricingResponse,
   sixGroupPricing,
-  sub2Api,
 } from "./modelCardResponses"
 import { modelCardFixtures, type ModelCardSample } from "./modelCardScenarios"
 import { createReportPreviewAccounts } from "./reportPreviewAccounts"
@@ -196,10 +196,8 @@ function prepareSample(
 }
 
 /** Join the model and its native route schedules just as the account adapter does. */
-function routeSample(
-  models: unknown = bananaModels,
-  groups: unknown = bananaGroupOptions,
-) {
+function routeSample(id: keyof typeof routerPackets) {
+  const { models, groups } = routerPackets[id]
   return prepareSample(
     modelCardFixtures.route.site,
     modelCardFixtures.route.title,
@@ -289,10 +287,8 @@ function newApiSample(pricing: unknown) {
 }
 
 /** Replay runtime discovery with the same optional dashboard and table enrichment. */
-function sub2ApiSample(
-  id: "sub2api" | "sub-image" | "sub-missing" | "sub-ids",
-) {
-  const packet = id === "sub-image" ? packets.imagePricing : sub2Api
+function sub2ApiSample(id: keyof typeof stationPackets) {
+  const packet = stationPackets[id]
   const key = parseSub2ApiNativeKey(packet.key)
   const models = normalizeModelDescriptors(
     parseSub2ApiRuntimeModelIds(packet.runtime).map((id) => ({ id })),
@@ -300,7 +296,7 @@ function sub2ApiSample(
   return prepareSample(
     modelCardFixtures.sub2api.site,
     modelCardFixtures.sub2api.title,
-    id === "sub-ids"
+    id === PRICING_SAMPLES.Ids
       ? buildSub2ApiRuntimePricingResponse(models)
       : applySub2ApiPriceEstimates({
           models,
@@ -308,7 +304,7 @@ function sub2ApiSample(
             resourceId: String(key.id),
             resolvedKey: key.key,
             keys: [key],
-            groups: id === "sub-missing" ? [] : packet.groups,
+            groups: id === PRICING_SAMPLES.Missing ? [] : packet.groups,
           }),
           groupRates: packet.groupRates,
           pricingCatalogs: { plaza: packet.plaza },
@@ -489,8 +485,8 @@ export type SyncModelSample = Exclude<
 >
 const loaders: Record<SyncModelSample, (selected?: string) => ModelListItem[]> =
   {
-    route: () => routeSample(),
-    meters: () => routeSample(meterModels, meterGroups),
+    [PRICING_SAMPLES.Route]: () => routeSample(PRICING_SAMPLES.Route),
+    [PRICING_SAMPLES.Meters]: () => routeSample(PRICING_SAMPLES.Meters),
     ratios: sharedSample("ratios", "ratio"),
     direct: sharedSample("direct", "direct"),
     requests: sharedSample("requests", "request"),
@@ -550,10 +546,10 @@ const loaders: Record<SyncModelSample, (selected?: string) => ModelListItem[]> =
     ),
     "new-api": () => newApiSample(newApiPricing),
     "six-groups": () => newApiSample(sixGroupPricing),
-    sub2api: () => sub2ApiSample("sub2api"),
-    "sub-image": () => sub2ApiSample("sub-image"),
-    "sub-missing": () => sub2ApiSample("sub-missing"),
-    "sub-ids": () => sub2ApiSample("sub-ids"),
+    [PRICING_SAMPLES.Plaza]: () => sub2ApiSample(PRICING_SAMPLES.Plaza),
+    [PRICING_SAMPLES.Image]: () => sub2ApiSample(PRICING_SAMPLES.Image),
+    [PRICING_SAMPLES.Missing]: () => sub2ApiSample(PRICING_SAMPLES.Missing),
+    [PRICING_SAMPLES.Ids]: () => sub2ApiSample(PRICING_SAMPLES.Ids),
     cubence: accountPacket("cubence", () =>
       buildCubenceCatalog(
         parseCubenceModels(cubence.plaza),

@@ -34,6 +34,7 @@ import {
   API_TRANSPORT_CURRENT_TAB_FALLBACK_MODES,
   summarizeApiTransportFetchContext,
 } from "~/services/apiTransport/type"
+import { observePricingWire } from "~/services/modelPricing/audit/session"
 import { AuthTypeEnum } from "~/types"
 import type {
   TempWindowFetch,
@@ -555,6 +556,12 @@ const _fetchApiWithMapper = async <T, TResult>(
             options.endpoint,
             response.headers,
           )
+        if (
+          (import.meta.env.MODE === "development" ||
+            import.meta.env.MODE === "test") &&
+          response.ok
+        )
+          observePricingWire(request.siteType, url, response.body)
       }
       const mapObservedResponse: typeof mapResponse = (response) => {
         observeResponse(response)

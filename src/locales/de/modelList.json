@@ -134,6 +134,20 @@
   "diagnostics": {
     "all": "Alle Angebote",
     "attention": "{{value}} prüfen",
+    "audit": {
+      "copy": "JSONL kopieren",
+      "empty": "Für diese Auswahl sind keine Preisbeispiele verfügbar.",
+      "fixtures": "Beispiele",
+      "restore": "Beispiel zurücksetzen",
+      "scanned_one": "{{count}} geprüft",
+      "scanned_other": "{{count}} geprüft",
+      "scope": "Gezählt werden Antworten registrierter Preisquellen. Zwischengespeicherte Kataloge enthalten keine Rohfelder.",
+      "session": "Alle Anfragen dieses Tabs",
+      "simulate": "Änderung simulieren",
+      "simulated": "Simulation nur für die Prüfung",
+      "title": "Preisfelder",
+      "unmapped": "{{value}} ohne Zuordnung"
+    },
     "byGroup": "Nach Abrechnungsgruppe",
     "byOrigin": "Nach Website-Origin",
     "clearSearch": "Suche löschen",

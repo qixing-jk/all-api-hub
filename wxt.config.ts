@@ -10,6 +10,7 @@ import {
   readE2eBuildVariant,
 } from "./e2e/utils/e2eBuildVariants"
 import packageJson from "./package.json"
+import { excludePricingAudit } from "./plugins/pricing-audit"
 import { reactDevToolsAuto } from "./plugins/react-devtools-auto"
 import { isUserDataDirInUse } from "./scripts/cdp/dev-browser-identity.mjs"
 import {
@@ -368,7 +369,12 @@ export default defineConfig({
           buildBakedDevIdentity(env, getProjectRootPath()),
         ),
       },
-      plugins: [reactDevToolsAuto()],
+      plugins: [
+        reactDevToolsAuto(),
+        env.mode !== "development" &&
+          env.mode !== "test" &&
+          excludePricingAudit(),
+      ],
       content_security_policy: {
         extension_pages: {
           "script-src": ["'self'", "http://localhost:8097"],

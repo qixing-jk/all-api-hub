@@ -1,3 +1,4 @@
+import { observePriceTable } from "~/services/modelPricing/audit/session"
 import {
   buildLiteLlmPricingPlan,
   LITELLM_TOKEN_FIELDS,
@@ -51,7 +52,9 @@ const toUsdPerMillion = (value: unknown): number | undefined => {
     : undefined
 }
 
-const normalizeLiteLlmPriceTable = (payload: unknown): ModelPriceTable => {
+export const normalizeLiteLlmPriceTable = (
+  payload: unknown,
+): ModelPriceTable => {
   if (!isRecord(payload)) {
     throw new Error("Invalid LiteLLM price table payload")
   }
@@ -162,5 +165,8 @@ export async function loadModelPriceTable(
     throw new Error("Failed to load LiteLLM price table")
   }
 
-  return normalizeLiteLlmPriceTable(await response.json())
+  const body: unknown = await response.json()
+  if (import.meta.env.MODE === "development" || import.meta.env.MODE === "test")
+    observePriceTable(body)
+  return normalizeLiteLlmPriceTable(body)
 }

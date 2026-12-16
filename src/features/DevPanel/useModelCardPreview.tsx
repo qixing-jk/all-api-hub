@@ -82,8 +82,8 @@ export function useModelCardPreview() {
           </Button>
         }
       >
-        Prices and access are illustrative. Saves stay in memory. Copy, links,
-        verification, keys and CLI actions are disabled.
+        Prices and access are illustrative. Saves stay in memory. Card copy,
+        links, verification, keys and CLI actions are disabled.
       </Alert>
       <RootErrorBoundary
         key={visit}

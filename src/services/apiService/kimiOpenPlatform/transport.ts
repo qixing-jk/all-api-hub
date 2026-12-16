@@ -21,6 +21,7 @@ import {
   resolveKimiOpenPlatformDeployment,
   type KimiOpenPlatformDeployment,
 } from "~/services/kimiOpenPlatform/deployments"
+import { observePricingWire } from "~/services/modelPricing/audit/session"
 import type { SiteAccount } from "~/types"
 import { getErrorMessage } from "~/utils/core/error"
 import { joinUrl } from "~/utils/core/url"
@@ -386,6 +387,15 @@ export async function fetchKimiPlatformText(
           statusToErrorCode(response.status),
         )
       }
+      if (
+        import.meta.env.MODE === "development" ||
+        import.meta.env.MODE === "test"
+      )
+        observePricingWire(
+          deployment.siteType,
+          deployment.consoleOrigin + path,
+          text,
+        )
       return text
     },
   )

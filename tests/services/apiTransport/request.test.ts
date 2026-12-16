@@ -31,6 +31,7 @@ import {
   API_TRANSPORT_CURRENT_TAB_FALLBACK_MODES,
   API_TRANSPORT_FETCH_CONTEXT_KINDS,
 } from "~/services/apiTransport/type"
+import { readPricingAudit } from "~/services/modelPricing/audit/session"
 import { DEFAULT_AUTOMATIC_FEATURE_BYPASS } from "~/services/preferences/tempWindowFallbackPreferences"
 import { createUserCommandProtectionBypassExecution } from "~/services/protectionBypass/client"
 import {
@@ -229,6 +230,55 @@ async function expectTempWindowDisabledFallback(
 }
 
 describe("apiTransport request helpers", () => {
+  it.each(["direct", "current-tab", "temp-window"])(
+    "audits the raw pricing response exactly once before extracting data through %s",
+    async (route) => {
+      const body = { success: true, data: [{ model_ratio: 0 }] }
+      server.use(
+        http.get(BASE_URL + "api/pricing", () => HttpResponse.json(body)),
+      )
+      const response = { success: true, status: 200, data: body }
+      mockSendTabMessageWithRetry.mockResolvedValue(response)
+      mockSendRuntimeMessage.mockResolvedValue(response)
+      const count = () =>
+        readPricingAudit().find(
+          (row) =>
+            row.site === SITE_TYPES.NEW_API &&
+            row.path === "data[].model_ratio",
+        )?.count ?? 0
+      const before = count()
+      await expect(
+        fetchApiData(
+          {
+            baseUrl: BASE_URL,
+            siteType: SITE_TYPES.NEW_API,
+            auth: { authType: AuthTypeEnum.None },
+            protectionBypassExecution: backgroundProtectionBypassExecution,
+            ...(route === "current-tab"
+              ? {
+                  currentTabFallback:
+                    API_TRANSPORT_CURRENT_TAB_FALLBACK_MODES.Forbid,
+                  fetchContext: {
+                    kind: API_TRANSPORT_FETCH_CONTEXT_KINDS.CURRENT_TAB,
+                    tabId: 456,
+                    origin: "https://example.com",
+                  },
+                }
+              : { forceTempWindow: route === "temp-window" }),
+          },
+          { endpoint: "/api/pricing" },
+        ),
+      ).resolves.toEqual(body.data)
+      expect(mockSendTabMessageWithRetry).toHaveBeenCalledTimes(
+        route === "current-tab" ? 1 : 0,
+      )
+      expect(mockSendRuntimeMessage).toHaveBeenCalledTimes(
+        route === "temp-window" ? 1 : 0,
+      )
+      expect(count()).toBe(before + 1)
+    },
+  )
+
   it("rejects an unbound recovery policy before dispatching a site request", async () => {
     const fetchSpy = vi
       .spyOn(globalThis, "fetch")

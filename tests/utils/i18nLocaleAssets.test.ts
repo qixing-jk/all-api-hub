@@ -70,33 +70,47 @@ describe("locale asset generation", () => {
     )
   })
 
-  it("registers generated assets for every supported language", async () => {
-    let buildPublicAssets:
-      | ((wxt: Wxt, files: ResolvedPublicFile[]) => Promise<void>)
-      | undefined
-    const projectRoot = path.resolve(localeRoot, "../..")
-    const wxt = {
-      config: { root: projectRoot },
-      hooks: {
-        hook: vi.fn(
-          (
-            _name: string,
-            callback: (wxt: Wxt, files: ResolvedPublicFile[]) => Promise<void>,
-          ) => {
-            buildPublicAssets = callback
-          },
-        ),
-      },
-    } as unknown as Wxt
+  it.each(["development", "test", "production"])(
+    "registers the expected diagnostics in every %s locale",
+    async (mode) => {
+      let buildPublicAssets:
+        ((wxt: Wxt, files: ResolvedPublicFile[]) => Promise<void>) | undefined
+      const projectRoot = path.resolve(localeRoot, "../..")
+      const wxt = {
+        config: { root: projectRoot, mode },
+        hooks: {
+          hook: vi.fn(
+            (
+              _name: string,
+              callback: (
+                wxt: Wxt,
+                files: ResolvedPublicFile[],
+              ) => Promise<void>,
+            ) => {
+              buildPublicAssets = callback
+            },
+          ),
+        },
+      } as unknown as Wxt
 
-    await runtimeAssetsModule.setup?.(wxt)
-    expect(buildPublicAssets).toBeDefined()
-    const files: ResolvedPublicFile[] = []
-    await buildPublicAssets!(wxt, files)
+      await runtimeAssetsModule.setup?.(wxt)
+      expect(buildPublicAssets).toBeDefined()
+      const files: ResolvedPublicFile[] = []
+      await buildPublicAssets!(wxt, files)
 
-    expect(files).toHaveLength(SUPPORTED_UI_LANGUAGES.length)
-    expect(files.map((file) => file.relativeDest)).toEqual(
-      SUPPORTED_UI_LANGUAGES.map(getAppLocaleAssetPath),
-    )
-  })
+      for (const file of files) {
+        if (!("contents" in file) || typeof file.contents !== "string")
+          throw new Error("Expected a generated locale asset")
+        const messages: unknown = JSON.parse(file.contents)
+        expect(messages).toHaveProperty("modelList.diagnostics")
+        if (mode === "production")
+          expect(messages).not.toHaveProperty("modelList.diagnostics.audit")
+        else expect(messages).toHaveProperty("modelList.diagnostics.audit.copy")
+      }
+      expect(files).toHaveLength(SUPPORTED_UI_LANGUAGES.length)
+      expect(files.map((file) => file.relativeDest)).toEqual(
+        SUPPORTED_UI_LANGUAGES.map(getAppLocaleAssetPath),
+      )
+    },
+  )
 })

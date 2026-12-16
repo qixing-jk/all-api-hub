@@ -24,6 +24,7 @@ import {
   type ModelCatalogFailureCategory,
 } from "~/services/modelList/pricingModel"
 import { isValidProviderModelCatalogPricing } from "~/services/modelList/providerCatalogAdmission"
+import { notePricingCacheHit } from "~/services/modelPricing/audit/session"
 import { modelPricingCache } from "~/services/models/modelPricingCache"
 import { isAbortError } from "~/services/verification/aiApiVerification/utils"
 import type { DisplaySiteData } from "~/types"
@@ -57,8 +58,14 @@ export async function loadAccountModelCatalog(params: {
     ? null
     : await modelPricingCache.get(cacheKey)
   throwIfCatalogLoadAborted(params.abortSignal)
-  if (cached && hasValidCatalogFacts(cached))
+  if (cached && hasValidCatalogFacts(cached)) {
+    if (
+      import.meta.env.MODE === "development" ||
+      import.meta.env.MODE === "test"
+    )
+      notePricingCacheHit(params.account.siteType)
     return { pricing: cached, cacheHit: true }
+  }
   const pricing = await params.capability.fetchPricing(
     createAccountModelPricingRequest(params.account, params.abortSignal),
   )
@@ -176,6 +183,11 @@ async function loadProviderModelCatalogPricing(params: {
     cached &&
     isValidProviderModelCatalogPricing(cached, capability.source.provider)
   ) {
+    if (
+      import.meta.env.MODE === "development" ||
+      import.meta.env.MODE === "test"
+    )
+      notePricingCacheHit(capability.source.provider)
     return { pricing: cached, cacheHit: true }
   }
   if (cached) await modelPricingCache.invalidate(cacheKey)

@@ -26,6 +26,14 @@ export const SUB2API_PANEL_KEY_ERRORS = {
   IndependentSessionRequired: "PANEL_PROOF_INDEPENDENT_SESSION_REQUIRED",
 } as const
 
+export const SUB2API_BILLING_MODES = {
+  TOKEN: "token",
+  PER_REQUEST: "per_request",
+  IMAGE: "image",
+} as const
+
+export const SUB2API_WHOLE_REQUEST_BASIS = "whole_request"
+
 export const SUB2API_AUTH_ME_ENDPOINT = "/api/v1/auth/me"
 export const SUB2API_AUTH_LOGIN_ENDPOINT = "/api/v1/auth/login"
 export const SUB2API_AUTH_LOGOUT_ENDPOINT = "/api/v1/auth/logout"

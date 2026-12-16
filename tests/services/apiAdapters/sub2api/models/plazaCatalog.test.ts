@@ -28,6 +28,34 @@ describe("Sub2API account catalog", () => {
     vi.mocked(fetchSub2ApiData).mockReset()
   })
 
+  it("preserves the catalog when a new price field arrives", async () => {
+    const packet = (extra: object) => ({
+      groups: [
+        {
+          id: 1,
+          name: "private",
+          rate_multiplier: 1,
+          models: [
+            {
+              name: "private",
+              pricing: {
+                billing_mode: "token",
+                input_price: 1,
+                cache_write_12h_price: 1,
+                ...extra,
+              },
+            },
+          ],
+        },
+      ],
+    })
+    vi.mocked(fetchSub2ApiData)
+      .mockResolvedValueOnce(packet({}))
+      .mockResolvedValueOnce(packet({ cache_write_24h_price: 0 }))
+    const before = await readCatalog()
+    expect(await readCatalog()).toEqual(before)
+  })
+
   it("rejects duplicate group identities instead of merging their offers", async () => {
     vi.mocked(fetchSub2ApiData).mockResolvedValueOnce({
       groups: [

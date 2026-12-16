@@ -5,6 +5,7 @@ import {
   withSiteApiRequestTask,
 } from "~/services/apiTransport/siteRequestLimiter"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
+import { observePricingWire } from "~/services/modelPricing/audit/session"
 import { t } from "~/utils/i18n/core"
 
 import { extractAIHubMixData, fetchAIHubMixData } from "./transport"
@@ -192,7 +193,17 @@ async function fetchAIHubMixPublicData(endpoint: string): Promise<unknown> {
           response.status,
           endpoint,
         )
-      return extractAIHubMixData<unknown>(await response.json(), endpoint)
+      const body: unknown = await response.json()
+      if (
+        import.meta.env.MODE === "development" ||
+        import.meta.env.MODE === "test"
+      )
+        observePricingWire(
+          SITE_TYPES.AIHUBMIX,
+          AIHUBMIX_API_ORIGIN + endpoint,
+          body,
+        )
+      return extractAIHubMixData<unknown>(body, endpoint)
     },
     undefined,
     undefined,

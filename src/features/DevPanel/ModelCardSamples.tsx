@@ -30,6 +30,7 @@ import {
   type ModelCardSample,
 } from "./modelCardScenarios"
 import { modelCardUsage } from "./modelCardUsage"
+import { SamplePricingAudit } from "./SamplePricingAudit"
 
 const localActions = {
   saveLabel: "MOCK · Save in memory",
@@ -457,6 +458,16 @@ export default function ModelCardSamples({
               </>
             )}
           </p>
+          {(import.meta.env.MODE === "development" ||
+            import.meta.env.MODE === "test") &&
+            !loading &&
+            sections.length > 0 && (
+              <SamplePricingAudit
+                samples={sections.flatMap(({ results }) =>
+                  results.map(({ id }) => id),
+                )}
+              />
+            )}
           <LocalModelActions.Provider value={localActions}>
             {!loading &&
               sections.map((section) => (
