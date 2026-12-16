@@ -8,6 +8,7 @@ import { DEV_UNLOCK_KEY } from "~/services/devBridge/contracts"
 import { LITELLM_MODEL_PRICE_TABLE_URL } from "~/services/modelPricing/modelPriceTable"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
 import { readStoredAccounts } from "~~/e2e/scenarios/accountManualAdd"
+import { verifyAccountModelCatalog } from "~~/e2e/scenarios/modelListCatalog"
 import {
   createStoredAccount,
   forceExtensionLanguage,
@@ -20,6 +21,16 @@ import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 
 const origin = "https://sub2-plaza.example"
+const catalogPaths = {
+  plaza: "/api/v1/model-plaza",
+  keys: "/api/v1/keys",
+  models: "/v1/models",
+} as const
+const unavailableResponse = { status: 503, json: { message: "Unavailable" } }
+
+function isKeyCatalogRequest(path: string) {
+  return path === catalogPaths.keys || path === catalogPaths.models
+}
 
 async function seedPlazaAccount(
   context: BrowserContext,
@@ -81,7 +92,7 @@ test("renews the saved session before reading the plaza and verifies the account
         balance: 12,
       })
     }
-    if (path === "/api/v1/model-plaza") {
+    if (path === catalogPaths.plaza) {
       plazaAuth.push(request.headers().authorization ?? "")
       return send({
         groups: [
@@ -118,7 +129,7 @@ test("shows only the account-visible plaza models", async ({
     const path = new URL(route.request().url()).pathname
     reads.set(path, (reads.get(path) ?? 0) + 1)
     const data =
-      path === "/api/v1/model-plaza"
+      path === catalogPaths.plaza
         ? {
             groups: [
               {
@@ -150,8 +161,8 @@ test("shows only the account-visible plaza models", async ({
   await expect(
     page.getByRole("heading", { name: "model-standard", exact: true }),
   ).toBeVisible()
-  expect(reads.get("/api/v1/keys") ?? 0).toBe(0)
-  expect(reads.get("/v1/models") ?? 0).toBe(0)
+  expect(reads.get(catalogPaths.keys) ?? 0).toBe(0)
+  expect(reads.get(catalogPaths.models) ?? 0).toBe(0)
   await captureVisualViews({
     page,
     extensionDir,
@@ -180,7 +191,7 @@ test("distinguishes an empty plaza from filtered results", async ({
   const account = await seedPlazaAccount(context, page)
   await context.route(origin + "/**", async (route) => {
     const path = new URL(route.request().url()).pathname
-    const data = path === "/api/v1/model-plaza" ? { groups: [] } : []
+    const data = path === catalogPaths.plaza ? { groups: [] } : []
     await route.fulfill({ json: { code: 0, message: "success", data } })
   })
   await page.goto(
@@ -211,12 +222,12 @@ test("keeps plaza retry available when automatic key recovery has no keys", asyn
   let keyReads = 0
   await context.route(origin + "/**", async (route) => {
     const path = new URL(route.request().url()).pathname
-    if (path === "/api/v1/model-plaza") {
+    if (path === catalogPaths.plaza) {
       plazaReads++
-      await route.fulfill({ status: 503, json: { message: "Unavailable" } })
+      await route.fulfill(unavailableResponse)
       return
     }
-    if (path === "/api/v1/keys" || path === "/v1/models") keyReads++
+    if (isKeyCatalogRequest(path)) keyReads++
     await route.fulfill({ json: { code: 0, message: "success", data: [] } })
   })
   await page.goto(
@@ -274,6 +285,87 @@ test("keeps plaza retry available when automatic key recovery has no keys", asyn
   await expect(page).toHaveURL(new RegExp(`accountId=${account.id}#keys$`))
 })
 
+const runtimeKeyName = "AAH E2E Sub2API 123"
+
+test("uses the available plaza without requesting the temporary key", async ({
+  context,
+  page,
+  extensionId,
+}) => {
+  const account = await seedPlazaAccount(context, page, "en")
+  const keyReads: string[] = []
+  await context.route(origin + "/**", async (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (isKeyCatalogRequest(path)) keyReads.push(path)
+    const data =
+      path === catalogPaths.plaza
+        ? {
+            groups: [
+              { id: 1, name: "Standard", models: [{ name: "plaza-model" }] },
+            ],
+          }
+        : []
+    return route.fulfill({ json: { code: 0, message: "success", data } })
+  })
+  await verifyAccountModelCatalog({
+    page,
+    extensionId,
+    accountId: account.id,
+    expectations: { runtimeKeyName },
+  })
+  await expect(page.getByRole("heading", { name: "plaza-model" })).toBeVisible()
+  expect(keyReads).toEqual([])
+})
+
+for (const keyCount of [1, 4, 5]) {
+  test(`loads the temporary key's catalog (available keys: ${keyCount})`, async ({
+    context,
+    page,
+    extensionId,
+  }) => {
+    const account = await seedPlazaAccount(context, page, "en")
+    // Put the target last so picking the first prefix match cannot pass.
+    const temporaryKeyIndex = keyCount - 1
+    const keys = Array.from({ length: keyCount }, (_, index) => ({
+      id: index + 1,
+      user_id: 1,
+      key: `sk-fixture-key-${index}`,
+      name:
+        index === temporaryKeyIndex
+          ? runtimeKeyName
+          : `${runtimeKeyName}${index}`,
+      group_id: 1,
+      status: 1,
+      expired_time: -1,
+    }))
+    const modelAuth: string[] = []
+    await context.route(origin + "/**", async (route) => {
+      const request = route.request()
+      const path = new URL(request.url()).pathname
+      if (path === catalogPaths.plaza) {
+        return route.fulfill(unavailableResponse)
+      }
+      if (path === catalogPaths.models) {
+        modelAuth.push(request.headers().authorization ?? "")
+        return route.fulfill({ json: { data: [{ id: "temporary-model" }] } })
+      }
+      const data = path === catalogPaths.keys ? keys : []
+      return route.fulfill({ json: { code: 0, message: "success", data } })
+    })
+
+    await verifyAccountModelCatalog({
+      page,
+      extensionId,
+      accountId: account.id,
+      expectations: { runtimeKeyName },
+    })
+    await expect(
+      page.getByRole("heading", { name: "temporary-model" }),
+    ).toBeVisible()
+    expect(modelAuth).toEqual([`Bearer sk-fixture-key-${temporaryKeyIndex}`])
+  })
+}
+
 const malformedPlaza = {
   code: 0,
   message: "ok",
@@ -292,7 +384,7 @@ test("opens the site plaza from an initial format error without any keys", async
     if (path === "/model-plaza") return route.fulfill({ body: "Fixture plaza" })
     return route.fulfill({
       json:
-        path === "/api/v1/model-plaza"
+        path === catalogPaths.plaza
           ? malformedPlaza
           : { code: 0, message: "success", data: [] },
     })
@@ -331,16 +423,16 @@ for (const failure of ["unavailable", "malformed"] as const) {
     let modelReads = 0
     await context.route(origin + "/**", async (route) => {
       const path = new URL(route.request().url()).pathname
-      if (path === "/api/v1/model-plaza") {
+      if (path === catalogPaths.plaza) {
         plazaReads++
         await route.fulfill(
           failure === "malformed"
             ? { json: malformedPlaza }
-            : { status: 503, json: { message: "Unavailable" } },
+            : unavailableResponse,
         )
         return
       }
-      if (path === "/api/v1/keys") {
+      if (path === catalogPaths.keys) {
         await route.fulfill({
           json: {
             code: 0,
@@ -365,7 +457,7 @@ for (const failure of ["unavailable", "malformed"] as const) {
           json: { code: 503, message: "Groups unavailable" },
         })
       }
-      if (path === "/v1/models") {
+      if (path === catalogPaths.models) {
         modelReads++
         await route.fulfill({ json: { data: [{ id: "recovered-model" }] } })
         return
@@ -454,13 +546,13 @@ test("keeps plaza retry available when automatic key inventory loading fails", a
   let keyReads = 0
   await context.route(origin + "/**", async (route) => {
     const path = new URL(route.request().url()).pathname
-    if (path === "/api/v1/model-plaza") {
-      await route.fulfill({ status: 503, json: { message: "Unavailable" } })
+    if (path === catalogPaths.plaza) {
+      await route.fulfill(unavailableResponse)
       return
     }
-    if (path === "/api/v1/keys") {
+    if (path === catalogPaths.keys) {
       keyReads++
-      await route.fulfill({ status: 503, json: { message: "Unavailable" } })
+      await route.fulfill(unavailableResponse)
       return
     }
     await route.fulfill({ json: { code: 0, message: "success", data: [] } })
@@ -525,7 +617,7 @@ test("preserves proof recovery without adding key-catalog actions", async ({
   let keyReads = 0
   await context.route(origin + "/**", async (route) => {
     const path = new URL(route.request().url()).pathname
-    if (path === "/api/v1/model-plaza") {
+    if (path === catalogPaths.plaza) {
       proofResponses.push({
         status: 401,
         reason: SUB2API_PANEL_PROOF_REASONS.Invalid,
@@ -540,7 +632,7 @@ test("preserves proof recovery without adding key-catalog actions", async ({
       })
       return
     }
-    if (path === "/api/v1/keys") {
+    if (path === catalogPaths.keys) {
       keyReads++
       await route.fulfill({
         json: {
@@ -560,7 +652,7 @@ test("preserves proof recovery without adding key-catalog actions", async ({
       })
       return
     }
-    if (path === "/v1/models") {
+    if (path === catalogPaths.models) {
       runtimeModelReads++
       await route.fulfill({ json: { data: [{ id: "key-recovery-model" }] } })
       return
@@ -658,7 +750,7 @@ test("retains visible plaza models with proof recovery after refresh is rejected
   let plazaReads = 0
   await context.route(origin + "/**", async (route) => {
     const path = new URL(route.request().url()).pathname
-    if (path === "/api/v1/model-plaza") {
+    if (path === catalogPaths.plaza) {
       plazaReads += 1
       if (plazaReads === 1) {
         await route.fulfill({
@@ -748,7 +840,7 @@ for (const { language, width, label } of [
   }) => {
     const account = await seedPlazaAccount(context, page, language)
     await context.route(origin + "/**", async (route) => {
-      if (new URL(route.request().url()).pathname === "/api/v1/model-plaza") {
+      if (new URL(route.request().url()).pathname === catalogPaths.plaza) {
         await route.fulfill({
           status: 401,
           json: {
@@ -822,8 +914,7 @@ test("keeps pricing field drift visible across filters and distinguishes cache r
     if (msg.text().startsWith("[pricing-audit]")) warnings.push(msg.text())
   })
   await context.route(origin + "/**", (route) => {
-    const plaza =
-      new URL(route.request().url()).pathname === "/api/v1/model-plaza"
+    const plaza = new URL(route.request().url()).pathname === catalogPaths.plaza
     if (plaza) reads++
     return route.fulfill({
       json: {
@@ -932,7 +1023,7 @@ test("shows invalid pricing and failed scans before opening the audit", async ({
         code: 0,
         message: "success",
         data:
-          new URL(route.request().url()).pathname === "/api/v1/model-plaza"
+          new URL(route.request().url()).pathname === catalogPaths.plaza
             ? {
                 groups: [
                   {
