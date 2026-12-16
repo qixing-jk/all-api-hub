@@ -308,6 +308,8 @@ function createDailyClaimRecovery(
         AUTO_CHECKIN_USER_CHECKIN_ENDPOINT,
         API_ERROR_CODES.REQUEST_PROOF_INVALID,
       )
+    // Without a preparatory readback, bind confirmation to the retry day.
+    replayObservedAt ??= Date.now()
     retriedClaim = true
   }
 
@@ -420,6 +422,8 @@ async function checkinNewApi(
 
     if (!checkinResponse.success) {
       statusAfterFailure = await readStatus()
+      if (recovery.replayExpired())
+        return createUnconfirmedCheckInResult(account)
       if (statusAfterFailure?.enabled === false) {
         return withNewApiStatusConfirmation(
           account,
@@ -535,6 +539,8 @@ async function checkinNewApi(
         (recovery.retried || !isReplaySafeDirectHtmlResponseError(error))
       const status = needsReadback ? await readStatus() : undefined
       if (needsReadback) {
+        if (recovery.replayExpired())
+          return createUnconfirmedCheckInResult(account)
         const confirmed = confirmDailyClaim(account, status)
         if (confirmed) return confirmed
         if (status?.checkedInToday === undefined)
@@ -583,6 +589,8 @@ async function checkinNewApi(
           return createUnconfirmedCheckInResult(account)
         try {
           const status = await readStatus(true)
+          if (recovery.replayExpired())
+            return createUnconfirmedCheckInResult(account)
           const confirmed = confirmDailyClaim(account, status)
           if (confirmed) return confirmed
           return withNewApiStatusConfirmation(account, result, status)

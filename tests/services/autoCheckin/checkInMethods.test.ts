@@ -518,6 +518,7 @@ describe("check-in methods compatibility activation", () => {
     },
   ] as const
   const fixtureOrigin = "https://new-api.example.invalid"
+  const lostReply = "Lost browser response"
   it.each([
     { delayMs: 10, injectDeadline: false, dispatched: true },
     { delayMs: 50, injectDeadline: false, dispatched: false },
@@ -650,6 +651,48 @@ describe("check-in methods compatibility activation", () => {
   )
   it.each([
     ...configuredClaims,
+    ...[
+      { scenario: "lost reply", browserRejection: lostReply },
+      { scenario: "challenge", browserRejection: ALIYUN_SCRIPT_CHALLENGE_HTML },
+      { scenario: "rejection", browserRejection: verificationRequired },
+      {
+        scenario: "edge block",
+        browserRejection: lostReply,
+        edgeInterception: true,
+      },
+      {
+        scenario: "no login",
+        browserRejection: ALIYUN_SCRIPT_CHALLENGE_HTML,
+        tokenOnly: true,
+      },
+    ].map(({ scenario, browserRejection, edgeInterception, tokenOnly }) => ({
+      siteUrl: fixtureOrigin,
+      login: tokenOnly
+        ? undefined
+        : { methodId: ACCOUNT_LOGIN_PROVIDERS.LinuxDo },
+      method: tokenOnly ? "token only" : "Linux DO",
+      scenario: `midnight during readback: ${scenario}`,
+      browserRejection,
+      edgeInterception: Boolean(edgeInterception),
+      retryReadback: checked,
+      rolloverDuringReadback: true,
+      methods:
+        edgeInterception || tokenOnly
+          ? ["GET", "POST", "GET", "GET"]
+          : [...verifyRetry, "GET"],
+      status: CHECKIN_RESULT_STATUS.UNCERTAIN,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.CHECKIN_UNCONFIRMED,
+    })),
+    {
+      siteUrl: fixtureOrigin,
+      login: { methodId: ACCOUNT_LOGIN_PROVIDERS.LinuxDo },
+      method: "Linux DO",
+      scenario: "same-day readback after lost reply",
+      browserRejection: lostReply,
+      retryReadback: checked,
+      methods: verifyRetry,
+      status: CHECKIN_RESULT_STATUS.SUCCESS,
+    },
     {
       siteUrl: fixtureOrigin,
       login: { methodId: ACCOUNT_LOGIN_PROVIDERS.LinuxDo },
@@ -682,6 +725,7 @@ describe("check-in methods compatibility activation", () => {
         edgeInterception,
         rotateToken,
         crossMidnight,
+        rolloverDuringReadback,
       } = {
         directReadback: unchecked,
         retryReadback: unchecked,
@@ -689,6 +733,7 @@ describe("check-in methods compatibility activation", () => {
         edgeInterception: false,
         rotateToken: false,
         crossMidnight: false,
+        rolloverDuringReadback: false,
         ...testCase,
       }
       const account = {
@@ -706,6 +751,14 @@ describe("check-in methods compatibility activation", () => {
         ),
       )
       const requests: string[] = []
+      const advanceToTomorrow = () => {
+        const tomorrow = new Date()
+        tomorrow.setDate(tomorrow.getDate() + 1)
+        vi.useFakeTimers({ toFake: ["Date"], now: tomorrow })
+        onTestFinished(() => {
+          vi.useRealTimers()
+        })
+      }
       const recover = vi
         .fn()
         .mockImplementation(
@@ -732,6 +785,8 @@ describe("check-in methods compatibility activation", () => {
             requests.push(fetchOptions.method)
             const ok = { success: true, status: 200 }
             if (fetchOptions.method === "POST") {
+              if (browserRejection === lostReply)
+                return { success: false, error: lostReply }
               if (browserRejection === ALIYUN_SCRIPT_CHALLENGE_HTML)
                 return { ...ok, data: browserRejection }
               return {
@@ -746,6 +801,10 @@ describe("check-in methods compatibility activation", () => {
                       },
                     },
               }
+            }
+            if (rolloverDuringReadback && requests.at(-2) === "POST") {
+              advanceToTomorrow()
+              return { ...ok, data: { success: true, data: unchecked } }
             }
             const readback = requests.includes("POST")
               ? retryReadback
@@ -771,14 +830,7 @@ describe("check-in methods compatibility activation", () => {
         context: createExecutionContext(),
         async revalidateAccount(config) {
           const latest = await revalidateAccount(config)
-          if (crossMidnight && requests.length >= 2) {
-            const tomorrow = new Date()
-            tomorrow.setDate(tomorrow.getDate() + 1)
-            vi.useFakeTimers({ toFake: ["Date"], now: tomorrow })
-            onTestFinished(() => {
-              vi.useRealTimers()
-            })
-          }
+          if (crossMidnight && requests.length >= 2) advanceToTomorrow()
           if (rotateToken && requests.length >= 2) {
             return {
               ...latest,
@@ -798,6 +850,9 @@ describe("check-in methods compatibility activation", () => {
         kind: "executed",
         result: { status },
       })
+      if (rolloverDuringReadback) {
+        expect(outcome).toMatchObject({ confirmation: { kind: "unavailable" } })
+      }
       if (requests.includes("POST"))
         expect(recover).toHaveBeenCalledTimes(methods.length)
       if (status === CHECKIN_RESULT_STATUS.ALREADY_CHECKED) {
