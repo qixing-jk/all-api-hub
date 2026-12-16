@@ -1,4 +1,3 @@
-import { act, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { I18nextProvider } from "react-i18next"
 import { expect, it, vi } from "vitest"
@@ -25,6 +24,7 @@ import {
 import { notePricingCacheHit } from "~/services/modelPricing/audit/session"
 import { toggleDevUnlocked } from "~/utils/core/devMode"
 import { createResourceTestI18n } from "~~/tests/test-utils/i18n"
+import { act, render, screen, within } from "~~/tests/test-utils/render"
 
 vi.mock("~/lib/notify", () => ({
   default: { success: vi.fn(), error: vi.fn() },
@@ -57,7 +57,7 @@ it.each([
       </I18nextProvider>
     )
     const { rerender } = render(panel(1))
-    expect(screen.getByText(single)).toBeVisible()
+    expect(await screen.findByText(single)).toBeVisible()
     rerender(panel(2))
     expect(screen.getByText(plural)).toBeVisible()
   },
@@ -79,7 +79,9 @@ it("shows live observations only while unlocked and lets the user retry a failed
     toggleDevUnlocked()
   })
   try {
-    await user.click(screen.getByRole("button", { name: /cache-only × 1/ }))
+    await user.click(
+      await screen.findByRole("button", { name: /cache-only × 1/ }),
+    )
     const button = screen.getByRole("button", { name: "Copy JSONL" })
     await user.click(button)
     expect(toast.error).toHaveBeenCalledWith("Copy failed. Try again.")
@@ -108,7 +110,9 @@ it("explains a selection without samples and removes the empty export", async ()
       <SamplePricingAudit samples={[PRICING_SAMPLES.Route]} />
     </I18nextProvider>,
   )
-  await user.click(screen.getByRole("button", { name: /Pricing fields/ }))
+  await user.click(
+    await screen.findByRole("button", { name: /Pricing fields/ }),
+  )
   expect(screen.getByRole("button", { name: "Copy JSONL" })).toBeVisible()
   rerender(
     <I18nextProvider i18n={i18n}>
@@ -142,7 +146,9 @@ it("announces invalid values and failures before expansion and places review row
       <PricingFieldAudit rows={rows} />
     </I18nextProvider>,
   )
-  const panel = within(screen.getByRole("region", { name: "Pricing fields" }))
+  const panel = within(
+    await screen.findByRole("region", { name: "Pricing fields" }),
+  )
   const toggle = panel.getByRole("button", {
     name: /Pricing fields/,
     expanded: false,
