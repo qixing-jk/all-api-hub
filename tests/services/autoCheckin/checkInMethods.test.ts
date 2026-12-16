@@ -652,6 +652,30 @@ describe("check-in methods compatibility activation", () => {
   it.each([
     ...configuredClaims,
     ...[
+      { scenario: "unchecked", directReadback: unchecked },
+      { scenario: "checked", directReadback: checked },
+      { scenario: "disabled", directReadback: disabled },
+    ].map(({ scenario, directReadback }) => ({
+      siteUrl: fixtureOrigin,
+      login: { methodId: ACCOUNT_LOGIN_PROVIDERS.LinuxDo },
+      method: "Linux DO",
+      scenario: `midnight in claim readback: ${scenario}`,
+      directReadback,
+      rolloverDuringClaimReadback: true,
+      methods: ["GET", "GET", "GET"],
+      status: CHECKIN_RESULT_STATUS.UNCERTAIN,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.CHECKIN_UNCONFIRMED,
+    })),
+    {
+      siteUrl: fixtureOrigin,
+      login: { methodId: ACCOUNT_LOGIN_PROVIDERS.LinuxDo },
+      method: "Linux DO",
+      scenario: "midnight before initial dispatch",
+      rolloverBeforeClaim: true,
+      methods: retryClaim,
+      status: CHECKIN_RESULT_STATUS.SUCCESS,
+    },
+    ...[
       { scenario: "lost reply", browserRejection: lostReply },
       {
         scenario: "no login lost reply",
@@ -758,6 +782,8 @@ describe("check-in methods compatibility activation", () => {
         rotateToken,
         crossMidnight,
         rolloverDuringReadback,
+        rolloverDuringClaimReadback,
+        rolloverBeforeClaim,
       } = {
         directReadback: unchecked,
         retryReadback: unchecked,
@@ -766,6 +792,8 @@ describe("check-in methods compatibility activation", () => {
         rotateToken: false,
         crossMidnight: false,
         rolloverDuringReadback: false,
+        rolloverDuringClaimReadback: false,
+        rolloverBeforeClaim: false,
         ...testCase,
       }
       const account = {
@@ -835,7 +863,10 @@ describe("check-in methods compatibility activation", () => {
                     },
               }
             }
-            if (rolloverDuringReadback && requests.at(-2) === "POST") {
+            if (
+              (rolloverDuringReadback && requests.at(-2) === "POST") ||
+              (rolloverDuringClaimReadback && requests.length === 2)
+            ) {
               advanceToTomorrow()
               return { ...ok, data: { success: true, data: unchecked } }
             }
@@ -863,6 +894,7 @@ describe("check-in methods compatibility activation", () => {
         context: createExecutionContext(),
         async revalidateAccount(config) {
           const latest = await revalidateAccount(config)
+          if (rolloverBeforeClaim && requests.length === 1) advanceToTomorrow()
           if (crossMidnight && requests.length >= 2) advanceToTomorrow()
           if (rotateToken && requests.length >= 2) {
             return {
@@ -886,7 +918,7 @@ describe("check-in methods compatibility activation", () => {
         kind: "executed",
         result: { status },
       })
-      if (rolloverDuringReadback) {
+      if (rolloverDuringReadback || rolloverDuringClaimReadback) {
         expect(outcome).toMatchObject({ confirmation: { kind: "unavailable" } })
       }
       if (requests.includes("POST"))

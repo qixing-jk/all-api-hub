@@ -1768,6 +1768,49 @@ describe("newApiProvider", () => {
     },
   )
 
+  it.each(["missing dispatch", "challenge after midnight"])(
+    "keeps a claim pending without a matching dispatch day (%s)",
+    async (scenario) => {
+      const { account } = prepareAccountSession()
+      const midnight = new Date(2026, 1, 1).getTime()
+      vi.useFakeTimers({ toFake: ["Date"], now: midnight - 20 })
+      try {
+        vi.mocked(newApiFamilyRequests.data).mockResolvedValue({
+          enabled: true,
+          stats: { checked_in_today: false },
+        })
+        const admission = vi.fn()
+        vi.mocked(newApiFamilyRequests.envelope)
+          .mockReset()
+          .mockImplementationOnce(async (request, options) => {
+            if (scenario === "challenge after midnight") {
+              request.observer?.onDispatch()
+              vi.setSystemTime(midnight)
+              request.observer?.onResponse()
+            }
+            admission(
+              await options.browserSessionFallback?.shouldReplayMutation?.(),
+            )
+            throw new ApiError(
+              "Verification required",
+              200,
+              options.endpoint,
+              API_ERROR_CODES.ROBOT_CHALLENGE,
+            )
+          })
+        const result = await checkInForTest(account)
+        expect(admission).toHaveBeenCalledWith(false)
+        expect(result).toMatchObject({
+          status: CHECKIN_RESULT_STATUS.UNCERTAIN,
+          reasonCode: AUTO_CHECKIN_SKIP_REASON.CHECKIN_UNCONFIRMED,
+          confirmation: { kind: "unavailable" },
+        })
+      } finally {
+        vi.useRealTimers()
+      }
+    },
+  )
+
   it("retains the manual verification error when the check-in URL is unavailable", async () => {
     const { account } = prepareAccountSession()
     vi.mocked(resolveAccountSiteRouteUrl).mockRejectedValueOnce(

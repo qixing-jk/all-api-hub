@@ -22,6 +22,7 @@ import { bindApiTransportRequest } from "~/services/apiTransport/recovery"
 import { isReplaySafeDirectHtmlResponseError } from "~/services/apiTransport/response"
 import {
   API_DIRECT_REQUEST_REASONS,
+  type ApiTransportRequestObserver,
   type BrowserSessionFallback,
 } from "~/services/apiTransport/type"
 import {
@@ -176,7 +177,7 @@ async function performCheckin(
   account: SiteAccount,
   tempWindowRequestSource: TempWindowRequestSource,
   protectionBypassExecution: ProtectionBypassExecution,
-  mutationLifecycle?: AutoCheckinProviderContext["mutationLifecycle"],
+  observer?: ApiTransportRequestObserver,
   browserSessionFallback?: BrowserSessionFallback,
 ): Promise<NewApiCheckInResponse> {
   return await newApiFamilyRequests.envelope<NewApiCheckInRecord>(
@@ -184,7 +185,7 @@ async function performCheckin(
       account,
       tempWindowRequestSource,
       protectionBypassExecution,
-      mutationLifecycle,
+      observer,
     ),
     {
       endpoint: resolveCheckInEndpoint(account),
@@ -263,22 +264,47 @@ function createDailyClaimRecovery(
   // Configured login is separate from retrying the saved token in the browser.
   // A script response may hide a completed claim, so check before retrying.
   let directClaimResult: CheckinResult | undefined
+  let initialDispatchAt: number | undefined
+  const lifecycle = context.mutationLifecycle
+  const observer: ApiTransportRequestObserver | undefined =
+    recoverConfiguredClaim
+      ? {
+          ...lifecycle,
+          onDispatch() {
+            initialDispatchAt ??= Date.now()
+            lifecycle?.onDispatch()
+          },
+          onResponse: () => lifecycle?.onResponse(),
+        }
+      : lifecycle
   let replayObservedAt: number | undefined
   const replayExpired = () =>
     replayObservedAt !== undefined &&
     !isCheckInObservationCurrent(replayObservedAt)
   const shouldReplayMutation = async () => {
     const status = await readStatus(true).catch(() => undefined)
-    if (status?.enabled === true && status.checkedInToday === false) {
-      // Bound the content-side fetch to the same local day as the readback.
-      replayObservedAt = status.observedAt
+    // A day-stable read can retry after midnight and describe a different claim.
+    if (
+      initialDispatchAt === undefined ||
+      !status ||
+      !isCheckInObservationCurrent(
+        initialDispatchAt,
+        undefined,
+        status.observedAt,
+      )
+    ) {
+      directClaimResult = createUnconfirmedCheckInResult(account)
+      return false
+    }
+    if (status.enabled === true && status.checkedInToday === false) {
+      replayObservedAt = initialDispatchAt
       return {
         dispatchDeadlineAt: new Date(replayObservedAt).setHours(24, 0, 0, 0),
       }
     }
     const confirmed = confirmDailyClaim(account, status)
     if (confirmed) directClaimResult = confirmed
-    else if (status?.enabled === false)
+    else if (status.enabled === false)
       directClaimResult = withNewApiStatusConfirmation(
         account,
         {
@@ -322,6 +348,7 @@ function createDailyClaimRecovery(
     browserSessionFallback = { beforeMutationReplay }
 
   return {
+    observer,
     browserSessionFallback,
     isConfiguredTokenClaim: recoverConfiguredClaim,
     getVerificationGuidance,
@@ -416,7 +443,7 @@ async function checkinNewApi(
       account,
       tempWindowRequestSource,
       context.protectionBypassExecution,
-      context.mutationLifecycle,
+      recovery.observer,
       recovery.browserSessionFallback,
     )
     const responseMessage = normalizeCheckinMessage(checkinResponse.message)
