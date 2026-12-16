@@ -1,3 +1,5 @@
+import type { TFunction } from "i18next"
+
 /** Returns a finite group ratio when the source provides one. */
 export function resolveKnownGroupRatio(
   group: string,
@@ -29,6 +31,22 @@ export function resolveGroupDisplayName(
   displayNames?: Readonly<Record<string, string>>,
 ): string {
   return displayNames && Object.hasOwn(displayNames, group)
-    ? displayNames[group] ?? group
+    ? (displayNames[group] ?? group)
     : group
+}
+
+/** Explain the ranking scope whether the best group appears in a chip or a price badge. */
+export function optimalGroupTitle(
+  t: TFunction<"modelList">,
+  group: string | undefined,
+  allAccounts: boolean,
+  lowest: boolean,
+) {
+  if (lowest)
+    return allAccounts
+      ? t("optimalGroupLowestPriceWithinAccountFilters", { group })
+      : t("optimalGroupLowestPriceWithinBillingMode", { group })
+  return allAccounts
+    ? t("optimalGroupWithinAccountFilters", { group })
+    : t("optimalGroupWithinSelectedGroups", { group })
 }

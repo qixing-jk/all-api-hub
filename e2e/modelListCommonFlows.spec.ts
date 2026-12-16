@@ -415,11 +415,13 @@ test("aligns group offers with the expanded base rates", async ({
     .getByTestId(MODEL_LIST_TEST_IDS.modelDisplay)
     .locator('[data-slot="card"]')
     .filter({ hasText: "Comparison Account B" })
-  await card.getByRole("button", { name: "Details Expand" }).click()
+  await card
+    .getByRole("button", { name: "2 groups · Price details Expand" })
+    .click()
   const vip = card.getByRole("button", { name: "View quote for vip" })
   await vip.click()
   await expect(vip).toHaveAttribute("aria-pressed", "true")
-  const reset = card.getByRole("button", { name: "Choose group automatically" })
+  const reset = card.getByRole("button", { name: "Restore auto" })
   await expect(reset).toBeVisible()
   const base = card.getByRole("group", { name: "Base rates" })
   await expect(base).toBeVisible()
@@ -1504,6 +1506,14 @@ test("compares peak rates across partial, unavailable and complete group quotes"
     }
     const doubled = state !== "auto" && state !== "restored"
     const current = details.getByRole("group", peak)
+    const alternate = target.locator("li details")
+    if (target === card) {
+      await expect(alternate).toHaveCount(1)
+      if ((await alternate.getAttribute("open")) === null) {
+        await expect(target.getByRole("group", peak)).toHaveCount(1)
+        await alternate.locator("summary").click()
+      }
+    }
     await expect(target.getByRole("group", peak)).toHaveCount(
       target === card ? 2 : 1,
     )
@@ -1578,7 +1588,7 @@ test("keeps mixed pricing settings compact and opens the missing condition group
     {
       ...atIndex(PRICING_MODELS, 0),
       model_name: "tiered-chat",
-      enable_groups: ["default"],
+      enable_groups: ["default", "vip"],
       billing_mode: "tiered_expr",
       billing_expr:
         'len <= 100000 ? tier("short", p * 1 + c * 2) : tier("long", p * 3 + c * 4)',
@@ -1608,6 +1618,26 @@ test("keeps mixed pricing settings compact and opens the missing condition group
       sourceLabel: "Model Catalog Account",
       totalModels: pricingModels.length,
     },
+  })
+  const tokenCard = page.locator('[data-slot="card"]').filter({
+    has: page.getByRole("heading", { name: "tiered-chat", exact: true }),
+  })
+  const groups = tokenCard.getByRole("group", {
+    name: "Model group",
+    exact: true,
+  })
+  await expect(groups.getByRole("button", { pressed: true })).toContainText(
+    "Conditional pricing",
+  )
+  await expect(groups.getByRole("button", { pressed: false })).toContainText(
+    "Conditional pricing",
+  )
+  await captureVisualViews({
+    page,
+    ready: groups,
+    captureTarget: tokenCard,
+    id: "model-conditional-group-chips",
+    extensionDir,
   })
   const tieredCard = page.locator('[data-slot="card"]').filter({
     has: page.getByRole("heading", { name: "gpt-image-2", exact: true }),

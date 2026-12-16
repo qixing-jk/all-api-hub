@@ -123,10 +123,35 @@ it("retains key binding and the independent image multiplier for incomplete refe
   }
 })
 
+it("compares the active group against other rates and keeps only the active calculation open", async () => {
+  const user = userEvent.setup()
+  render(<ModelCardSamples samples={["donehub"]} />)
+  await user.click(screen.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton))
+  const alternative = screen.getByRole("listitem", { current: false })
+  expect(alternative).toHaveTextContent("+100%")
+  const preview = within(alternative).getByText(/scenario.conditional$/)
+  expect(preview).toBeVisible()
+  expect(within(alternative).getByText(/scenario.baseRates/)).not.toBeVisible()
+  expect(screen.getAllByText(/scenario.source$/)).toHaveLength(1)
+  await user.click(preview)
+  expect(within(alternative).getByText(/scenario.baseRates/)).toBeVisible()
+  expect(screen.getByRole("listitem", { current: true })).toHaveTextContent(
+    "default",
+  )
+  await user.click(within(alternative).getByRole("button", { pressed: false }))
+  expect(screen.getByRole("listitem", { current: true })).toHaveTextContent(
+    "priority",
+  )
+  expect(screen.getAllByText(/scenario.source$/)).toHaveLength(1)
+})
+
 it("keeps source rates stable when locking and restoring a group", async () => {
   const user = userEvent.setup()
   render(<ModelCardSamples samples={["ratios"]} />)
   await user.click(screen.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton))
+  expect(
+    screen.queryByRole("heading", { name: /currentUsableGroups/ }),
+  ).not.toBeInTheDocument()
   const checkBase = () => {
     const base = screen.getByRole("group", { name: /baseRates/ })
     expect(base).toHaveTextContent("$2.0000")
@@ -140,7 +165,7 @@ it("keeps source rates stable when locking and restoring a group", async () => {
     "$4.00/M",
   )
   checkBase()
-  await user.click(screen.getByText(/groupQuotes.automatic/))
+  await user.click(screen.getByText(/groupQuotes.restoreAuto/))
   checkBase()
 })
 
@@ -166,7 +191,7 @@ it.each(["requests", "super"] as const)(
       screen.getByText("priority", { exact: true, selector: "button" }),
     )
     check("$0.3200")
-    await user.click(screen.getByText(/groupQuotes.automatic/))
+    await user.click(screen.getByText(/groupQuotes.restoreAuto/))
     check("$0.1600")
   },
 )
@@ -362,7 +387,7 @@ it("keeps the current and alternative time windows in one place per group", asyn
   )
   check()
   expect(screen.getByRole("article")).toHaveTextContent("$6.00/M")
-  await user.click(screen.getByText(/groupQuotes.automatic/))
+  await user.click(screen.getByText(/groupQuotes.restoreAuto/))
   check()
 })
 
@@ -464,6 +489,12 @@ it("identifies the broken response while leaving the other cards usable", async 
   const toggle = screen.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton)
   await user.click(toggle)
   expect(toggle).toHaveAttribute("aria-expanded", "true")
+  await user.click(screen.getByRole("searchbox"))
+  await user.paste("Parse failed (detail)")
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    /OpenRouter.*parse failed/i,
+  )
+  expect(screen.queryAllByRole("article")).toHaveLength(0)
 })
 
 it("disables external commands even after disclosure", async () => {
@@ -509,10 +540,8 @@ it("keeps the published regional currency and both cache lifetimes in the summar
 it("shows native quota and text without monetary prices or group selectors", async () => {
   const user = userEvent.setup()
   render(<ModelCardSamples samples={mixedSamples} />)
-  await user.selectOptions(
-    screen.getByRole("combobox", { name: "Mock card shape" }),
-    "09",
-  )
+  await user.click(screen.getByText("Native quota"))
+  await user.click(screen.getByRole("button", { name: "Show shape 09" }))
   expect(await screen.findAllByRole("article")).toHaveLength(4)
   expect(screen.getAllByText("1 M Token")).toHaveLength(2)
   expect(screen.getByText("3 M Token")).toBeVisible()
@@ -529,10 +558,8 @@ it("shows native quota and text without monetary prices or group selectors", asy
 it("distinguishes missing inputs, unsupported sources and an empty catalog", async () => {
   const user = userEvent.setup()
   const { container } = render(<ModelCardSamples samples={mixedSamples} />)
-  await user.selectOptions(
-    screen.getByRole("combobox", { name: "Mock card shape" }),
-    "10",
-  )
+  await user.click(screen.getByText("IDs and unavailable sources"))
+  await user.click(screen.getByRole("button", { name: "Show shape 10" }))
   expect(await screen.findByText("free-chat")).toBeVisible()
   expect(container.querySelectorAll('[data-slot="card"]')).toHaveLength(3)
   expect(screen.getByText(/Inference route fallback/)).toBeVisible()
@@ -551,20 +578,20 @@ it("distinguishes missing inputs, unsupported sources and an empty catalog", asy
   expect(screen.getByRole("status")).toHaveTextContent("8 not applicable")
   expect(screen.queryByTestId(MODEL_LIST_TEST_IDS.modelExpandButton)).toBeNull()
   expect(screen.getByText(/No account model source/i)).toBeVisible()
-  expect(screen.getByText(/Management only/i)).toBeVisible()
+  expect(screen.getAllByText(/Management only/i)).toHaveLength(7)
   expect(screen.getByText(/Expected empty catalog/i)).toBeVisible()
   expect(screen.queryByText(/Missing response/i)).toBeNull()
-  const site = screen.getByRole("combobox", { name: "Mock site" })
-  await user.selectOptions(site, "octopus")
-  expect(
-    screen.getByRole("combobox", { name: "Mock card shape" }),
-  ).toHaveDisplayValue("All shapes for site")
+  await user.click(screen.getByRole("button", { name: "octopus" }))
+  expect(screen.getByRole("button", { name: "octopus" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  )
   expect(container.querySelector('[data-slot="card"]')).toBeNull()
   expect(screen.getByText(/Management only · octopus/)).toBeVisible()
-  await user.selectOptions(site, "voapi-v2")
+  await user.click(screen.getByRole("button", { name: "voapi-v2" }))
   expect(container.querySelector('[data-slot="card"]')).toBeNull()
   expect(screen.getByText(/No account model source · voapi-v2/)).toBeVisible()
-  await user.selectOptions(site, "")
+  await user.click(screen.getByRole("button", { name: "Show shape 10" }))
   expect(await screen.findByText("gpt-5-codex")).toBeVisible()
 })
 
@@ -731,6 +758,18 @@ it("shows missing selections and unpriced charges next to the public rates", asy
   expect(details).not.toHaveTextContent("groupQuotes.groupRates")
 })
 
+it("keeps the reference source available once with either or both disclosures open", async () => {
+  const user = userEvent.setup()
+  render(<ModelCardSamples samples={["reference"]} />)
+  await user.click(screen.getByRole("button", { name: /groupQuotes.view/ }))
+  expect(screen.getAllByText(/scenario.source$/)).toHaveLength(1)
+  const toggle = screen.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton)
+  await user.click(toggle)
+  expect(screen.getAllByText(/scenario.source$/)).toHaveLength(1)
+  await user.click(toggle)
+  expect(screen.getAllByText(/scenario.source$/)).toHaveLength(1)
+})
+
 it("keeps the key-bound published rates once with provenance and no inferred base", async () => {
   const user = userEvent.setup()
   const { container } = render(
@@ -781,4 +820,119 @@ it("explains unconfirmed groups, known denial, and unsupported schedules once pe
       /pricingSourceUnavailable|availability.unavailable|\$/,
     )
   }
+})
+
+it("shows four quick choices and lets a developer lock a sixth group then reset", async () => {
+  const user = userEvent.setup()
+  render(<ModelCardSamples samples={["six-groups"]} />)
+  const card = within(screen.getByRole("article"))
+  expect(card.getByText(/^\+2 /)).toBeVisible()
+  expect(card.queryByText(/^express/)).toBeNull()
+  await user.click(card.getByText(/^\+2 /))
+  await user.click(card.getByText(/^express/))
+  const currency = screen.getByRole("combobox", { name: "Price currency" })
+  await user.selectOptions(currency, "CNY")
+  expect(screen.getByRole("article")).toHaveTextContent("¥64.80/M")
+  await user.selectOptions(
+    screen.getByRole("combobox", { name: "Canvas width" }),
+    "390",
+  )
+  await user.selectOptions(currency, "USD")
+  expect(screen.getByRole("article")).toHaveTextContent("$9.00/M")
+  await user.selectOptions(currency, "")
+  expect(screen.getByRole("article")).toHaveTextContent("¥64.80/M")
+  expect(card.getByRole("button", { pressed: true })).toHaveTextContent(
+    "express",
+  )
+  await user.click(screen.getByRole("button", { name: "Reset cards" }))
+  expect(screen.queryByText(/^express/)).toBeNull()
+  expect(
+    within(screen.getByRole("article")).getByRole("button", { pressed: true }),
+  ).toHaveTextContent(/vip|optimal/i)
+})
+
+it("filters the full directory by source and finds models and candidate checks across shapes", async () => {
+  const user = userEvent.setup()
+  render(<ModelCardSamples samples={["route"]} />)
+  await user.click(screen.getByRole("button", { name: "No cards (8)" }))
+  expect(screen.queryAllByRole("article")).toHaveLength(0)
+  expect(screen.getByText(/No account model source · voapi-v2/)).toBeVisible()
+  expect(screen.getByText(/Management only · octopus/)).toBeVisible()
+  await user.click(
+    screen.getByText("IDs and unavailable sources", {
+      selector: "summary span",
+    }),
+  )
+  await user.click(screen.getByRole("button", { name: "Show shape 10" }))
+  expect(screen.queryAllByRole("article")).toHaveLength(0)
+  const search = screen.getByRole("searchbox")
+  await user.type(search, "six-group-chat")
+  expect(await screen.findByText("six-group-chat")).toBeVisible()
+  await user.clear(search)
+  await user.type(search, "候选")
+  expect(await screen.findAllByRole("article")).toHaveLength(1)
+  await user.click(screen.getByRole("checkbox", { name: "Check mode" }))
+  const sample = within(screen.getByRole("article"))
+  expect(sample.getByText(/Try/)).toBeVisible()
+  expect(sample.getByText(/Expect/)).toBeVisible()
+  expect(sample.getByText(/Avoid/)).toBeVisible()
+  await user.type(search, "xxx")
+  expect(screen.getByText(/No matching/)).toBeVisible()
+})
+
+it("finds the displayed empty catalog status even without a model name", async () => {
+  const user = userEvent.setup()
+  render(<ModelCardSamples samples={["route"]} />)
+  await user.click(screen.getByRole("searchbox"))
+  await user.paste("Expected empty catalog")
+  expect(
+    await screen.findByText(/SharedChat.*Expected empty catalog/i),
+  ).toBeVisible()
+  expect(screen.queryAllByRole("article")).toHaveLength(0)
+  await user.click(screen.getByRole("button", { name: "Route cards" }))
+  expect(screen.getByRole("searchbox")).toHaveValue("")
+  expect(screen.getByText("gpt-image-2")).toBeVisible()
+})
+
+it("finds the displayed model title and clears a miss back to the previous selection", async () => {
+  const user = userEvent.setup()
+  render(<ModelCardSamples samples={["route"]} />)
+  const search = screen.getByRole("searchbox")
+  await user.click(search)
+  await user.paste("GPT 5.6 Sol")
+  expect(
+    await screen.findByRole("heading", { name: "GPT 5.6 Sol" }),
+  ).toBeVisible()
+  expect(screen.getAllByRole("article")).toHaveLength(1)
+  await user.type(search, "x")
+  await user.click(screen.getByRole("button", { name: "Clear search" }))
+  expect(search).toHaveValue("")
+  expect(screen.getByText("gpt-image-2")).toBeVisible()
+})
+
+it("explains the shared offers disclosure and a valid empty catalog in Check mode", async () => {
+  const user = userEvent.setup()
+  render(<ModelCardSamples samples={["reference", "empty"]} />)
+  await screen.findByText(/Expected empty catalog/)
+  await user.click(screen.getByRole("checkbox", { name: "Check mode" }))
+  expect(screen.getByText(/View 2 offers/)).toBeVisible()
+  expect(screen.getByText(/independently of model details/)).toBeVisible()
+  expect(screen.getByText(/An empty catalog is valid/)).toBeVisible()
+  expect(screen.getByText(/Reporting a parser failure/)).toBeVisible()
+  expect(screen.getAllByRole("article")).toHaveLength(1)
+})
+
+it("only marks All when the directory shows all sites", async () => {
+  const user = userEvent.setup()
+  render(<ModelCardSamples samples={["route"]} />)
+  await screen.findByRole("article")
+  await user.click(screen.getByRole("button", { name: /Site directory/ }))
+  const all = screen.getByRole("button", { name: "All (54)" })
+  expect(all).toHaveAttribute("aria-pressed", "false")
+  await user.click(all)
+  expect(all).toHaveAttribute("aria-pressed", "true")
+  const search = screen.getByRole("searchbox")
+  await user.click(search)
+  await user.paste("gpt-image-2")
+  expect(all).toHaveAttribute("aria-pressed", "false")
 })

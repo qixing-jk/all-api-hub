@@ -56,14 +56,17 @@ export function ModelDetailBand({
 export function ModelPricingSource({
   url,
   collected,
+  label,
 }: {
   url?: string
   collected?: string
+  label?: string
 }) {
   const { t } = useTranslation("modelList")
-  if (!url && !collected) return null
+  if (!url && !collected && !label) return null
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-density-1 text-xs text-muted-foreground">
+      {label && <span className="wrap-anywhere">{label}</span>}
       {collected && (
         <span className="wrap-anywhere">
           {t("scenario.collected", { time: collected })}

@@ -11,6 +11,11 @@ import {
   pmSquare,
   refable,
 } from "~/features/DevPanel/modelCardAccessResponses"
+import {
+  doneHubModels,
+  hubGroups,
+} from "~/features/DevPanel/modelCardProtocolResponses"
+import { sharedPricingResponse } from "~/features/DevPanel/modelCardResponses"
 import { MODEL_LIST_TEST_IDS } from "~/features/ModelList/testIds"
 import { AuthTypeEnum } from "~/types"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
@@ -22,6 +27,7 @@ import {
   stubLlmMetadataIndex,
 } from "~~/e2e/utils/commonUserFlows"
 import { getServiceWorker } from "~~/e2e/utils/extensionState"
+import { assertSixMeterLayout } from "~~/e2e/utils/modelCardLayout"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 
 const user = { id: 1, username: "e2e-user" }
@@ -46,6 +52,55 @@ const inheritedKeys = [
   { id: "unsupported", grp: "", group: "other", supported: false },
 ] as const
 const cases = [
+  {
+    site: SITE_TYPES.DONE_HUB,
+    origin: "https://donehub.example.invalid",
+    model: "claude-sonnet-4-5",
+    responses: {
+      "/api/user_group_map": {
+        success: true,
+        data: {
+          standard: { symbol: "standard", ratio: 0.035 },
+          plus: { symbol: "plus", ratio: 0.05 },
+        },
+      },
+      "/api/available_model": {
+        success: true,
+        data: {
+          "claude-sonnet-4-5": {
+            groups: ["standard", "plus"],
+            owned_by: "Anthropic",
+            price: {
+              type: "tokens",
+              input: 1.5,
+              output: 7.5,
+              model: "claude-sonnet-4-5",
+              channel_type: 1,
+              locked: false,
+              extra_ratios: { cached_tokens: 0.1 },
+            },
+          },
+        },
+      },
+    },
+  },
+  {
+    site: SITE_TYPES.DONE_HUB,
+    origin: "https://donehub.example.invalid",
+    model: "long-context",
+    conditional: true,
+    responses: {
+      "/api/user_group_map": { success: true, data: hubGroups },
+      "/api/available_model": { success: true, data: doneHubModels },
+    },
+  },
+  {
+    site: SITE_TYPES.NEW_API,
+    origin: "https://newapi.example.invalid",
+    model: "time-window-model",
+    conditional: true,
+    responses: { "/api/pricing": sharedPricingResponse("timed") },
+  },
   pmApi,
   ...inheritedKeys.map((inherited) => ({
     ...pmApi,
@@ -282,7 +337,8 @@ for (const fixture of cases) {
   const { site, origin, model, responses } = fixture
   const variant =
     "inherited" in fixture ? " inherited " + fixture.inherited.id : ""
-  test(`account model prices and access for ${site}${variant}`, async ({
+  const suffix = "conditional" in fixture ? " conditional source" : variant
+  test(`account model prices and access for ${site}${suffix}`, async ({
     context,
     page,
     extensionId,
@@ -324,6 +380,20 @@ for (const fixture of cases) {
     await expect(display.getByRole("heading", { name: model })).toBeVisible()
     for (const path of Object.keys(responses))
       expect(requests.has(path), path).toBe(true)
+    if ("conditional" in fixture) {
+      await display.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton).click()
+      const source = display
+        .locator('li[aria-current="true"]')
+        .getByRole("link", { name: "View pricing source" })
+      await expect(source).toHaveCount(1)
+      await source.click({ trial: true, timeout: 3500 })
+      await display
+        .getByRole("button", { name: "View quote for priority" })
+        .click()
+      await expect(display).toContainText("Locked · priority")
+      await source.click({ trial: true, timeout: 3500 })
+      return
+    }
     if ("inherited" in fixture) {
       await expect(display).toContainText("Availability unconfirmed")
       await page.setViewportSize({ width: 1280, height: 1000 })
@@ -352,9 +422,25 @@ for (const fixture of cases) {
     if (site === SITE_TYPES.DAYA) await expect(verify).toHaveCount(0)
     else await expect(verify.first()).toBeEnabled()
     switch (site) {
+      case SITE_TYPES.DONE_HUB: {
+        await page.setViewportSize({ width: 1536, height: 1400 })
+        const card = display
+          .locator('[data-slot="card"]')
+          .filter({ has: page.getByRole("heading", { name: model }) })
+        await expect(card.getByText(/standard.*0\.035/)).toHaveCount(1)
+        await card.getByRole("button", { name: /plus.*\+43%/ }).click()
+        await card
+          .getByRole("button", { name: "2 groups · Price details Expand" })
+          .click()
+        await expect(card).toContainText("Locked · plus")
+        await assertSixMeterLayout(card)
+        await card.getByRole("button", { name: "Restore auto" }).click()
+        await expect(card).toContainText("Auto · standard")
+        break
+      }
       case SITE_TYPES.PMAPI:
         await expect(display).toContainText("Availability unconfirmed")
-        await expect(display).toContainText("Candidate groups")
+        await expect(display.getByText(/^Candidate groups/)).toHaveCount(1)
         await expect(display).not.toContainText(
           /Current usable groups|Best Group/,
         )

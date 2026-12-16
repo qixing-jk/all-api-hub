@@ -1,16 +1,20 @@
 import { describe, expect, it } from "vitest"
 
-import type { PublishedModelOffer } from "~/services/modelList/pricingModel"
+import {
+  MODEL_PRICING_BILLING_TYPES as BILLING,
+  type PublishedModelOffer,
+} from "~/services/modelList/pricingModel"
 import {
   resolveModelOffer,
   selectModelOfferGroups,
 } from "~/services/modelPricing/modelOffers"
+import { MODEL_OFFER_SCOPE_KINDS as OFFER_SCOPE } from "~/services/modelPricing/pricingConstants"
 import { pricingPlanSchema } from "~/services/modelPricing/pricingPlan"
 import { quoteCanonicalModelPrice } from "~/services/modelPricing/quoteCanonicalModelPrice"
 
 const route = (id: string, priority?: number) => ({
-  scope: { kind: "route" as const, id, label: id },
-  billingType: 1 as const,
+  scope: { kind: OFFER_SCOPE.ROUTE, id, label: id },
+  billingType: BILLING.PER_CALL,
   ...(priority === undefined ? {} : { browsePriority: priority }),
 })
 
@@ -34,7 +38,7 @@ describe("model offer selection", () => {
     )
 
     expect(offer).toMatchObject({
-      scope: { kind: "group", id: "vip", label: "Premium route" },
+      scope: { kind: OFFER_SCOPE.GROUP, id: "vip", label: "Premium route" },
       multiplier: 3,
       pricingFactor: 3,
     })
@@ -57,7 +61,11 @@ describe("model offer selection", () => {
       "vip",
     )
 
-    expect(offer.scope).toEqual({ kind: "group", id: "vip", label: "vip" })
+    expect(offer.scope).toEqual({
+      kind: OFFER_SCOPE.GROUP,
+      id: "vip",
+      label: "vip",
+    })
   })
 
   it("projects native unit prices from the selected published offer", () => {
@@ -152,7 +160,9 @@ it("quotes token-only routes without inventing a request charge", () => {
         completion_ratio: 1,
         enable_groups: ["public"],
         supported_endpoint_types: [],
-        publishedOffers: [{ ...route("public"), billingType: 0, pricingPlan }],
+        publishedOffers: [
+          { ...route("public"), billingType: BILLING.TOKEN, pricingPlan },
+        ],
       },
       groupRatios: {},
     },

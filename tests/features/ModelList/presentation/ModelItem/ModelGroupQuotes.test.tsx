@@ -18,8 +18,12 @@ import {
 } from "~/features/ModelList/pricing/priceEvaluation"
 import { PricingScenarioNavigation } from "~/features/ModelList/pricing/pricingScenarioNavigation"
 import enModelList from "~/locales/en/modelList.json"
-import { MODEL_OFFER_DETAIL_KINDS } from "~/services/modelList/pricingModel"
 import {
+  MODEL_PRICING_BILLING_TYPES as BILLING,
+  MODEL_OFFER_DETAIL_KINDS,
+} from "~/services/modelList/pricingModel"
+import {
+  MODEL_OFFER_SCOPE_KINDS as OFFER_SCOPE,
   PRICE_RATE_UNITS,
   QUOTE_STATUSES,
   QUOTE_UNITS,
@@ -73,7 +77,9 @@ describe("ModelGroupQuotes", () => {
         expanded
         readRows={rowsFor([
           {
-            offer: { scope: { kind: "group", id: "mixed", label: "Mixed" } },
+            offer: {
+              scope: { kind: OFFER_SCOPE.GROUP, id: "mixed", label: "Mixed" },
+            },
             price: {
               publishedPricing: {
                 source: { kind: "catalog" },
@@ -123,7 +129,9 @@ describe("ModelGroupQuotes", () => {
         output: baseSchedule.rates.input!,
       },
     })
-    const offer = { scope: { kind: "route" as const, id: "a", label: "Alpha" } }
+    const offer = {
+      scope: { kind: OFFER_SCOPE.ROUTE, id: "a", label: "Alpha" },
+    }
     const schedule = [
       {
         ...baseSchedule,
@@ -159,7 +167,9 @@ describe("ModelGroupQuotes", () => {
             },
           },
           {
-            offer: { scope: { kind: "route", id: "b", label: "Beta" } },
+            offer: {
+              scope: { kind: OFFER_SCOPE.ROUTE, id: "b", label: "Beta" },
+            },
             price: {
               publishedPricing: {
                 ...publishedPricing,
@@ -191,7 +201,7 @@ describe("ModelGroupQuotes", () => {
 
   it("compares two-axis image tiers by output mode and pixel bucket without filling missing prices", () => {
     const offer = {
-      scope: { kind: "route" as const, id: "image", label: "Image" },
+      scope: { kind: OFFER_SCOPE.ROUTE, id: "image", label: "Image" },
     }
     const schedule = ["single", "layer"].flatMap((mode, i) =>
       ["up-to-2.61mp", "up-to-4.63mp", "above-4.63mp"].flatMap((bucket, j) =>
@@ -264,7 +274,9 @@ describe("ModelGroupQuotes", () => {
   })
 
   it("shows the active weighted quote contributions immediately, without repeating base rates", () => {
-    const offer = { scope: { kind: "route" as const, id: "a", label: "Alpha" } }
+    const offer = {
+      scope: { kind: OFFER_SCOPE.ROUTE, id: "a", label: "Alpha" },
+    }
     const weighted: QuoteResult = {
       ...quote(0.4002),
       unit: QUOTE_UNITS.MILLION_SELECTED_TOKENS,
@@ -328,7 +340,7 @@ describe("ModelGroupQuotes", () => {
       {
         offer: {
           scope: {
-            kind: "route",
+            kind: OFFER_SCOPE.ROUTE,
             id: "default",
             label: "Default",
             description: "Supports all resolutions",
@@ -339,7 +351,7 @@ describe("ModelGroupQuotes", () => {
       {
         offer: {
           scope: {
-            kind: "route",
+            kind: OFFER_SCOPE.ROUTE,
             id: "economy",
             label: "Economy",
             description: "Native 1.5K, upscaled above",
@@ -354,7 +366,7 @@ describe("ModelGroupQuotes", () => {
         currentGroup="default"
         currentOffer={{
           scope: {
-            kind: "route",
+            kind: OFFER_SCOPE.ROUTE,
             id: "default",
             label: "Default",
             description: "Supports all resolutions",
@@ -387,7 +399,7 @@ describe("ModelGroupQuotes", () => {
     testI18n.addResourceBundle("en", "modelList", enModelList, true, true)
     try {
       const currentScope = {
-        kind: "route" as const,
+        kind: OFFER_SCOPE.ROUTE,
         id: "special",
         label: "Special",
         description: "Native 1.5K, upscaled above",
@@ -397,7 +409,7 @@ describe("ModelGroupQuotes", () => {
         ],
       }
       const otherScope = {
-        kind: "route" as const,
+        kind: OFFER_SCOPE.ROUTE,
         id: "default",
         label: "Default",
       }
@@ -458,7 +470,7 @@ describe("ModelGroupQuotes", () => {
       id: string,
       price?: ModelOfferPrice["price"],
     ): ModelOfferPrice => ({
-      offer: { scope: { kind: "route", id, label: id } },
+      offer: { scope: { kind: OFFER_SCOPE.ROUTE, id, label: id } },
       price,
     })
     const rates = (
@@ -486,6 +498,7 @@ describe("ModelGroupQuotes", () => {
       scoped("Base", rates(10, 50)),
       scoped("Premium", rates(18, 72)),
       scoped("Double", rates(20, 100)),
+      scoped("Uniform", rates(6.25, 31.25000000000001)),
       scoped("Different", rates(1, 2, "CNY")),
       scoped("Missing"),
       scoped("Equal", rates(10, 50)),
@@ -497,6 +510,7 @@ describe("ModelGroupQuotes", () => {
           "Base",
           "Premium",
           "Double",
+          "Uniform",
           "Different",
           "Missing",
           "Equal",
@@ -518,6 +532,8 @@ describe("ModelGroupQuotes", () => {
     expect(screen.getByText("+44%~+80%").title).toMatch(
       /input.*\+80%.*output.*\+44%/,
     )
+    expect(button(/^Uniform/)).toHaveTextContent("-38%")
+    expect(button(/^Uniform/)).not.toHaveTextContent("-37%")
     expect(button(/^Double/)).toHaveTextContent("+100%")
     expect(button(/^Double/)).toHaveTextContent("input $20.00/M")
     expect(button(/^Double/)).not.toHaveTextContent("$100.00/M")
@@ -529,7 +545,7 @@ describe("ModelGroupQuotes", () => {
 
   it("does not compare different starting resolutions in the ledger or drawer", () => {
     const rows: ModelOfferPrice[] = ["720p", "1080p"].map((value, index) => ({
-      offer: { scope: { kind: "route", id: value, label: value } },
+      offer: { scope: { kind: OFFER_SCOPE.ROUTE, id: value, label: value } },
       price: {
         isStartingTier: true,
         quote: {
@@ -564,11 +580,65 @@ describe("ModelGroupQuotes", () => {
     expect(screen.queryByText(/groupQuotes.lowest|scenario.lowest/)).toBeNull()
   })
 
+  it("compares flat zero request prices but labels required token tiers as conditional", () => {
+    const tier: PublishedPricing["schedule"][number] = {
+      ...baseSchedule,
+      id: "long",
+      conditions: [{ kind: "range", axis: "inputTokens", min: 128_000 }],
+    }
+    const group = (
+      id: string,
+      amount: number,
+      ...tiers: PublishedPricing["schedule"]
+    ): ModelOfferPrice => ({
+      offer: { scope: { kind: OFFER_SCOPE.GROUP, id, label: id } },
+      price: {
+        publishedPricing: {
+          source: { kind: "catalog" },
+          schedule: [
+            {
+              ...baseSchedule,
+              rates: {
+                request: { amount, currency: "USD", unit: "request", per: 1 },
+              },
+            },
+            ...tiers,
+          ],
+        },
+      },
+    })
+    const rows = [group("Paid", 1), group("Free", 0), group("Tiered", 0, tier)]
+    render(
+      <ModelGroupQuotes
+        groups={["Paid", "Free", "Tiered"]}
+        currentGroup="Paid"
+        showQuickSwitch
+        onSelect={vi.fn()}
+        readRows={rowsFor(rows)}
+        exchangeRate={7}
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    expect(screen.getByRole("button", { name: /^Tiered/ })).toHaveTextContent(
+      "scenario.conditional",
+    )
+    expect(screen.getByRole("button", { name: /^Free/ })).toHaveTextContent(
+      "-100%",
+    )
+    expect(screen.getByRole("button", { name: /^Free/ })).toHaveTextContent(
+      "groupQuotes.lowest",
+    )
+  })
+
   it("keeps small price changes signed and tiny positive rates distinct from zero", () => {
     const rows: ModelOfferPrice[] = [100, 100.4, 99.6, 0.0000004, 99.5].map(
       (amount, index) => ({
         offer: {
-          scope: { kind: "route", id: String(index), label: "Rate " + index },
+          scope: {
+            kind: OFFER_SCOPE.ROUTE,
+            id: String(index),
+            label: "Rate " + index,
+          },
         },
         price: { quote: quote(amount) },
       }),
@@ -598,7 +668,7 @@ describe("ModelGroupQuotes", () => {
       (amount, index) => ({
         offer: {
           scope: {
-            kind: "route" as const,
+            kind: OFFER_SCOPE.ROUTE,
             id: String(index),
             label: ["Free", "Paid", "Unavailable"][index]!,
           },
@@ -607,7 +677,7 @@ describe("ModelGroupQuotes", () => {
       }),
     )
     offers.push({
-      offer: { scope: { kind: "route", id: "3", label: "Partial" } },
+      offer: { scope: { kind: OFFER_SCOPE.ROUTE, id: "3", label: "Partial" } },
       price: {
         publishedPricing,
         quote: { ...quote(0.1), status: QUOTE_STATUSES.PARTIAL },
@@ -682,7 +752,7 @@ describe("ModelGroupQuotes", () => {
         },
       },
     ] as PublishedPricing["schedule"]
-    const scope = { kind: "route" as const, id: "default", label: "Default" }
+    const scope = { kind: OFFER_SCOPE.ROUTE, id: "default", label: "Default" }
 
     render(
       <ModelGroupQuotes
@@ -727,8 +797,8 @@ describe("ModelGroupQuotes", () => {
   it("keeps the route trigger while toggling controlled expansion", async () => {
     const user = userEvent.setup()
     const onExpand = vi.fn()
-    const scope = { kind: "route" as const, id: "default", label: "Default" }
-    const other = { kind: "route" as const, id: "alt", label: "Alt" }
+    const scope = { kind: OFFER_SCOPE.ROUTE, id: "default", label: "Default" }
+    const other = { kind: OFFER_SCOPE.ROUTE, id: "alt", label: "Alt" }
     const view = (expanded: boolean) => (
       <ModelGroupQuotes
         groups={["default", "alt"]}
@@ -766,7 +836,7 @@ describe("ModelGroupQuotes", () => {
     const onReset = vi.fn()
     const rows: ModelOfferPrice[] = ["Standard", "Other"].map(
       (label, index) => ({
-        offer: { scope: { kind: "route", id: label, label } },
+        offer: { scope: { kind: OFFER_SCOPE.ROUTE, id: label, label } },
         price: { quote: quote(index + 1) },
       }),
     )
@@ -808,7 +878,7 @@ describe("ModelGroupQuotes", () => {
     testI18n.addResourceBundle("en", "modelList", enModelList, true, true)
     try {
       const scope = {
-        kind: "route" as const,
+        kind: OFFER_SCOPE.ROUTE,
         id: "default",
         label: "Default",
         details: [
@@ -876,8 +946,12 @@ describe("ModelGroupQuotes", () => {
             ...raw.model,
             publishedOffers: [
               {
-                scope: { kind: "reference", id: "image", label: "Image offer" },
-                billingType: 1,
+                scope: {
+                  kind: OFFER_SCOPE.REFERENCE,
+                  id: "image",
+                  label: "Image offer",
+                },
+                billingType: BILLING.PER_CALL,
                 publishedUnitPrices: [
                   {
                     asset: {
@@ -905,7 +979,7 @@ describe("ModelGroupQuotes", () => {
     render(
       <ModelGroupQuotes
         groups={item!.referenceOfferIds!}
-        kind="reference"
+        kind={OFFER_SCOPE.REFERENCE}
         readRows={rowsFor(
           item!.readOfferPrices!(item!.referenceOfferIds!, "reference"),
         )}
@@ -918,6 +992,12 @@ describe("ModelGroupQuotes", () => {
     await user.click(
       screen.getByRole("button", { name: "modelList:groupQuotes.view" }),
     )
+    expect(
+      screen.getByText("modelList:groupQuotes.referenceReadOnly"),
+    ).toBeVisible()
+    expect(
+      screen.queryByRole("button", { pressed: false }),
+    ).not.toBeInTheDocument()
     expect(screen.getByText("Image offer").closest("li")).toHaveTextContent(
       "12 points / modelList:scenario.compactRateUnits.image",
     )
@@ -930,11 +1010,15 @@ describe("ModelGroupQuotes", () => {
     const onReset = vi.fn()
     const rows: ModelOfferPrice[] = [
       {
-        offer: { scope: { kind: "route", id: "default", label: "Default" } },
+        offer: {
+          scope: { kind: OFFER_SCOPE.ROUTE, id: "default", label: "Default" },
+        },
         price: { quote: quote(0.25) },
       },
       {
-        offer: { scope: { kind: "route", id: "economy", label: "Economy" } },
+        offer: {
+          scope: { kind: OFFER_SCOPE.ROUTE, id: "economy", label: "Economy" },
+        },
         price: { quote: quote(0.1) },
       },
     ]
@@ -944,7 +1028,7 @@ describe("ModelGroupQuotes", () => {
         groups={["default", "economy"]}
         currentGroup="default"
         currentOffer={{
-          scope: { kind: "route", id: "default", label: "Default" },
+          scope: { kind: OFFER_SCOPE.ROUTE, id: "default", label: "Default" },
         }}
         readRows={rowsFor(rows)}
         onSelect={onSelect}
@@ -986,11 +1070,15 @@ describe("ModelGroupQuotes", () => {
   it("trims insignificant zeroes while retaining quote precision", async () => {
     const rows: ModelOfferPrice[] = [
       {
-        offer: { scope: { kind: "route", id: "precise", label: "Precise" } },
+        offer: {
+          scope: { kind: OFFER_SCOPE.ROUTE, id: "precise", label: "Precise" },
+        },
         price: { quote: quote(0.123456) },
       },
       {
-        offer: { scope: { kind: "route", id: "rounded", label: "Rounded" } },
+        offer: {
+          scope: { kind: OFFER_SCOPE.ROUTE, id: "rounded", label: "Rounded" },
+        },
         price: { quote: quote(0.1) },
       },
     ]
@@ -1021,7 +1109,7 @@ describe("ModelGroupQuotes", () => {
         groups={["channel"]}
         currentGroup="channel"
         currentOffer={{
-          scope: { kind: "route", id: "channel", label: "Channel" },
+          scope: { kind: OFFER_SCOPE.ROUTE, id: "channel", label: "Channel" },
         }}
         readRows={() => []}
         onReset={onReset}
@@ -1046,7 +1134,11 @@ describe("ModelGroupQuotes", () => {
         groups={["route"]}
         currentGroup="route"
         currentOffer={{
-          scope: { kind: "route", id: "route", label: "Default route" },
+          scope: {
+            kind: OFFER_SCOPE.ROUTE,
+            id: "route",
+            label: "Default route",
+          },
         }}
         readRows={() => []}
         onReset={vi.fn()}
@@ -1101,7 +1193,11 @@ describe("ModelGroupQuotes", () => {
           readRows={rowsFor([
             {
               offer: {
-                scope: { kind: "route", id: "simple", label: "Simple" },
+                scope: {
+                  kind: OFFER_SCOPE.ROUTE,
+                  id: "simple",
+                  label: "Simple",
+                },
               },
               price: {
                 publishedPricing: {
@@ -1113,7 +1209,7 @@ describe("ModelGroupQuotes", () => {
             {
               offer: {
                 scope: {
-                  kind: "route",
+                  kind: OFFER_SCOPE.ROUTE,
                   id: "conditional",
                   label: "Conditional",
                 },
@@ -1148,7 +1244,7 @@ describe("ModelGroupQuotes", () => {
             {
               offer: {
                 scope: {
-                  kind: "route",
+                  kind: OFFER_SCOPE.ROUTE,
                   id: "unpublished",
                   label: "Unpublished",
                 },
@@ -1178,10 +1274,12 @@ describe("ModelGroupQuotes", () => {
     render(
       <ModelGroupQuotes
         groups={["vip"]}
-        kind="reference"
+        kind={OFFER_SCOPE.REFERENCE}
         readRows={rowsFor([
           {
-            offer: { scope: { kind: "reference", id: "vip", label: "VIP" } },
+            offer: {
+              scope: { kind: OFFER_SCOPE.REFERENCE, id: "vip", label: "VIP" },
+            },
             price: {
               publishedPricing: {
                 ...publishedPricing,
@@ -1200,14 +1298,18 @@ describe("ModelGroupQuotes", () => {
           },
           {
             offer: {
-              scope: { kind: "reference", id: "unknown", label: "Unknown" },
+              scope: {
+                kind: OFFER_SCOPE.REFERENCE,
+                id: "unknown",
+                label: "Unknown",
+              },
             },
             publishedPriceText: "Contact sales",
           },
           {
             offer: {
               scope: {
-                kind: "reference",
+                kind: OFFER_SCOPE.REFERENCE,
                 id: "unpublished",
                 label: "Unpublished",
               },
@@ -1248,12 +1350,12 @@ describe("ModelGroupQuotes", () => {
     const onSelect = vi.fn()
     const rows: ModelOfferPrice[] = [
       {
-        offer: { scope: { kind: "source" } },
+        offer: { scope: { kind: OFFER_SCOPE.SOURCE } },
         price: { quote: quote(4) },
       },
       {
         offer: {
-          scope: { kind: "route", id: "bound", label: "Bound route" },
+          scope: { kind: OFFER_SCOPE.ROUTE, id: "bound", label: "Bound route" },
         },
         price: {
           quote: { ...quote(1), status: QUOTE_STATUSES.PARTIAL, amount: null },
@@ -1261,7 +1363,11 @@ describe("ModelGroupQuotes", () => {
       },
       {
         offer: {
-          scope: { kind: "route", id: "request", label: "Request route" },
+          scope: {
+            kind: OFFER_SCOPE.ROUTE,
+            id: "request",
+            label: "Request route",
+          },
           multiplier: 2,
         },
         price: {
@@ -1285,7 +1391,9 @@ describe("ModelGroupQuotes", () => {
         },
       },
       {
-        offer: { scope: { kind: "route", id: "empty", label: "Empty route" } },
+        offer: {
+          scope: { kind: OFFER_SCOPE.ROUTE, id: "empty", label: "Empty route" },
+        },
         price: {
           publishedPricing: {
             source: { kind: "catalog" },
@@ -1297,7 +1405,7 @@ describe("ModelGroupQuotes", () => {
       {
         offer: {
           scope: {
-            kind: "route",
+            kind: OFFER_SCOPE.ROUTE,
             id: "unpublished",
             label: "Unpublished route",
           },
@@ -1307,7 +1415,9 @@ describe("ModelGroupQuotes", () => {
         },
       },
       {
-        offer: { scope: { kind: "route", id: "token", label: "Token route" } },
+        offer: {
+          scope: { kind: OFFER_SCOPE.ROUTE, id: "token", label: "Token route" },
+        },
         price: {
           publishedPricing: {
             source: { kind: "catalog" },
@@ -1335,7 +1445,11 @@ describe("ModelGroupQuotes", () => {
         groups={["bound", "request", "empty", "unpublished", "token"]}
         currentGroup="bound"
         currentOffer={{
-          scope: { kind: "key-bound", id: "bound", label: "Bound route" },
+          scope: {
+            kind: OFFER_SCOPE.KEY_BOUND,
+            id: "bound",
+            label: "Bound route",
+          },
         }}
         readRows={rowsFor(rows)}
         onSelect={onSelect}
@@ -1382,12 +1496,16 @@ describe("ModelGroupQuotes", () => {
       <ModelGroupQuotes
         groups={["default"]}
         currentOffer={{
-          scope: { kind: "route", id: "default", label: "default" },
+          scope: { kind: OFFER_SCOPE.ROUTE, id: "default", label: "default" },
         }}
         readRows={rowsFor([
           {
             offer: {
-              scope: { kind: "route", id: "default", label: "default" },
+              scope: {
+                kind: OFFER_SCOPE.ROUTE,
+                id: "default",
+                label: "default",
+              },
             },
             price: {
               publishedPricing: {
@@ -1463,12 +1581,20 @@ describe("ModelGroupQuotes", () => {
       <ModelGroupQuotes
         groups={["default"]}
         currentOffer={{
-          scope: { kind: "route", id: "default", label: "Default route" },
+          scope: {
+            kind: OFFER_SCOPE.ROUTE,
+            id: "default",
+            label: "Default route",
+          },
         }}
         readRows={rowsFor([
           {
             offer: {
-              scope: { kind: "route", id: "default", label: "Default route" },
+              scope: {
+                kind: OFFER_SCOPE.ROUTE,
+                id: "default",
+                label: "Default route",
+              },
             },
             price: {
               quote: quote(0.08),
@@ -1541,7 +1667,9 @@ describe("ModelGroupQuotes", () => {
   it("converts the footnote from the displayed main quote, not the USD source quote", () => {
     const rows: ModelOfferPrice[] = [
       {
-        offer: { scope: { kind: "route", id: "default", label: "Default" } },
+        offer: {
+          scope: { kind: OFFER_SCOPE.ROUTE, id: "default", label: "Default" },
+        },
         price: {
           quote: {
             ...quote(30),
@@ -1586,8 +1714,8 @@ describe("ModelGroupQuotes", () => {
     const rate = { currency: "USD", unit: "token", per: 1_000_000 } as const
     raw.model.publishedOffers = [
       {
-        scope: { kind: "route", id: "a", label: "Standard" },
-        billingType: 0,
+        scope: { kind: OFFER_SCOPE.ROUTE, id: "a", label: "Standard" },
+        billingType: BILLING.TOKEN,
         pricingPlan: {
           rates: {
             input: { ...rate, amount: 1 },
@@ -1659,7 +1787,9 @@ describe("ModelGroupQuotes", () => {
         <ModelGroupQuotes
           groups={["a"]}
           currentGroup="a"
-          currentOffer={{ scope: { kind: "route", id: "a", label: "A" } }}
+          currentOffer={{
+            scope: { kind: OFFER_SCOPE.ROUTE, id: "a", label: "A" },
+          }}
           currentPrice={projectOfferPrice({
             publishedPricing,
             quote: incomplete,
@@ -1676,7 +1806,7 @@ describe("ModelGroupQuotes", () => {
   })
 
   it("retains the published route rate and explains a missing comparison rate", () => {
-    const offer = { scope: { kind: "route" as const, id: "a", label: "A" } }
+    const offer = { scope: { kind: OFFER_SCOPE.ROUTE, id: "a", label: "A" } }
     const unpriced = {
       ...quote(0),
       status: "unavailable" as const,
@@ -1701,7 +1831,7 @@ describe("ModelGroupQuotes", () => {
 
   it("keeps route order, labels the original and converts each rate in the ledger and drawer", () => {
     const rows: ModelOfferPrice[] = ["a", "b", "c", "d"].map((id) => ({
-      offer: { scope: { kind: "route", id, label: id } },
+      offer: { scope: { kind: OFFER_SCOPE.ROUTE, id, label: id } },
       price: { publishedPricing },
     }))
     const view = (target?: "CNY" | "USD") => (
@@ -1756,7 +1886,9 @@ describe("ModelGroupQuotes", () => {
     }
     const rows: ModelOfferPrice[] = [
       {
-        offer: { scope: { kind: "route", id: "default", label: "Default" } },
+        offer: {
+          scope: { kind: OFFER_SCOPE.ROUTE, id: "default", label: "Default" },
+        },
         price: { publishedPricing: cnyPricing },
       },
     ]
@@ -1797,7 +1929,9 @@ describe("ModelGroupQuotes", () => {
     }
     const rows: ModelOfferPrice[] = [
       {
-        offer: { scope: { kind: "route", id: "default", label: "Default" } },
+        offer: {
+          scope: { kind: OFFER_SCOPE.ROUTE, id: "default", label: "Default" },
+        },
         price: { publishedPricing: cnyPricing },
       },
     ]

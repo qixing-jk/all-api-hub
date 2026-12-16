@@ -9,6 +9,8 @@ import zhModelList from "~/locales/zh-CN/modelList.json"
 import {
   PRICE_RATE_UNITS,
   PRICING_METERS,
+  PRICING_SOURCE_KINDS,
+  PRICING_SOURCE_NOTE_KINDS,
 } from "~/services/modelPricing/pricingConstants"
 import { cleanup, screen } from "~~/tests/test-utils/render"
 import { renderModelList as render } from "~~/tests/test-utils/renderModelList"
@@ -39,6 +41,53 @@ afterEach(() => {
   cleanup()
   locale.language = "en"
   vi.useRealTimers()
+})
+
+it("keeps the default routing note and its source once when the card expands", () => {
+  const pricing: Parameters<typeof ModelPublishedPricing>[0]["pricing"] = {
+    source: {
+      kind: PRICING_SOURCE_KINDS.CATALOG,
+      notes: [
+        {
+          kind: PRICING_SOURCE_NOTE_KINDS.ROUTING_CONTEXT,
+          routeName: "Direct",
+          dedicated: false,
+          multiplier: 1.8,
+        },
+      ],
+      url: "https://example.invalid/pricing",
+    },
+    schedule: [
+      {
+        id: "base",
+        conditions: [],
+        rates: {
+          input: {
+            amount: 3.6,
+            currency: CURRENCIES.USD,
+            unit: PRICE_RATE_UNITS.TOKEN,
+            per: 1000000,
+          },
+        },
+      },
+    ],
+  }
+  render(
+    <>
+      <ModelPublishedPricing pricing={pricing} tiersDisplayedInDrawer />
+      <ModelPublishedPricing
+        pricing={pricing}
+        details
+        routingInSummary
+        sourceLabel="Krill"
+      />
+    </>,
+  )
+  expect(screen.getAllByText(/pricingNotes.routingContext/)).toHaveLength(1)
+  expect(screen.getAllByRole("link", { name: "scenario.source" })).toHaveLength(
+    1,
+  )
+  expect(screen.getByText("Krill")).toBeVisible()
 })
 
 it("shows structured channel minima with a concise badge and keeps the explanation in details", () => {
@@ -823,12 +872,16 @@ it.each(["zh", "en"])(
             language === "zh" ? { en: "English source" } : { zh: "中文来源" },
           notes: [
             {
-              kind: "routing-context",
+              kind: PRICING_SOURCE_NOTE_KINDS.ROUTING_CONTEXT,
               channelName: "Dedicated",
               dedicated: true,
               multiplier: 1,
             },
-            { kind: "routing-context", dedicated: false, multiplier: 2 },
+            {
+              kind: PRICING_SOURCE_NOTE_KINDS.ROUTING_CONTEXT,
+              dedicated: false,
+              multiplier: 2,
+            },
           ],
         }}
       />,

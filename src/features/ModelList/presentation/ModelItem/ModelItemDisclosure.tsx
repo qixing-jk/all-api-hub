@@ -17,19 +17,23 @@ import { revealNavigationTarget } from "~/utils/dom/navigationTarget"
 
 import { LocalModelActions } from "../ModelCardActions"
 
-/** Provides one card-wide control for routes, model details, or both. */
+/** Describe the available quotes or facts in one card-wide disclosure. */
 export function ModelItemDisclosure({
   children,
   isExpanded,
   routeCount,
-  hasDetails,
+  groupCount,
+  bound,
+  specs,
   onToggle,
   analyticsAction,
 }: {
   children: ReactNode
   isExpanded: boolean
   routeCount: number
-  hasDetails: boolean
+  groupCount: number
+  bound: boolean
+  specs: boolean
   onToggle: () => void
   analyticsAction: ProductAnalyticsScopedActionConfig
 }) {
@@ -50,12 +54,16 @@ export function ModelItemDisclosure({
 
   const summaryId = `${panelId}-summary`
   const actionId = `${panelId}-action`
-  const showsRouteCount = routeCount > 1
-  const summary = showsRouteCount
-    ? hasDetails
-      ? t("disclosure.routesAndDetails", { count: routeCount })
-      : t("disclosure.routes", { count: routeCount })
-    : t("disclosure.details")
+  const summary =
+    routeCount > 1
+      ? t("disclosure.routes", { count: routeCount })
+      : groupCount > 1
+        ? t("disclosure.groups", { count: groupCount })
+        : bound
+          ? t("disclosure.rates")
+          : specs
+            ? t("disclosure.specs")
+            : t("disclosure.details")
 
   return (
     <>

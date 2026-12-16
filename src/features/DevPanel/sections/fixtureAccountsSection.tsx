@@ -20,7 +20,7 @@ import {
   clearDevFixtureAccounts,
   countDevFixtureAccounts,
 } from "../fixtureAccounts"
-import type { DevPanelSection } from "../types"
+import { DEV_PANEL_EFFECTS, type DevPanelSection } from "../types"
 
 const DEV_FIXTURE_ACCOUNT_KINDS = {
   Basic: "basic",
@@ -124,6 +124,7 @@ export function useFixtureAccountsDevSection(
   return useMemo(
     () => ({
       id: "fixture-accounts",
+      effect: DEV_PANEL_EFFECTS.SEED,
       title: "Fixture accounts",
       icon: Users,
       description:

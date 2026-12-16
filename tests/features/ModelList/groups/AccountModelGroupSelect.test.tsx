@@ -2,6 +2,7 @@ import userEvent from "@testing-library/user-event"
 import { expect, it, vi } from "vitest"
 
 import { AccountModelGroupSelect } from "~/features/ModelList/groups/AccountModelGroupSelect"
+import { MODEL_OFFER_SCOPE_KINDS as OFFER_SCOPE } from "~/services/modelPricing/pricingConstants"
 import { screen } from "~~/tests/test-utils/render"
 import { renderModelList as render } from "~~/tests/test-utils/renderModelList"
 
@@ -115,7 +116,7 @@ it("announces all routes before a route is selected", async () => {
       groups={["standard", "premium"]}
       excludedGroups={[]}
       groupRatios={{}}
-      selectionKind="route"
+      selectionKind={OFFER_SCOPE.ROUTE}
       onChange={onChange}
     />,
   )

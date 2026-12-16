@@ -21,6 +21,7 @@ import {
 import { resolveCanonicalPricingPlan } from "~/services/modelPricing/canonicalPricingPlan"
 import {
   CALCULATED_PRICE_KINDS,
+  MODEL_OFFER_SCOPE_KINDS as OFFER_SCOPE,
   PRICING_GROUP_MULTIPLIERS,
   PRICING_METERS,
   QUOTE_STATUSES,
@@ -61,6 +62,7 @@ interface CardContext {
   displayCapabilities?: ModelManagementSourceCapabilities
   isSelectedAccountRow?: boolean
   canSelect?: boolean
+  canFilterGroup?: boolean
   canSaveProviderGroup?: boolean
   selectedModelGroup?: string
   excludedAccountGroups?: string[]
@@ -78,7 +80,7 @@ export function projectOfferPrice(
   // The route terms already show the excess input-image charge. Keep it
   // in settlement, but don't use it as the starting price of an output.
   const schedule =
-    scope?.kind === "route" &&
+    scope?.kind === OFFER_SCOPE.ROUTE &&
     scope.details?.some(
       (detail) => detail.kind === MODEL_OFFER_DETAIL_KINDS.EXCESS_INPUT_IMAGE,
     )
@@ -104,6 +106,23 @@ export function projectOfferPrice(
 
 export type ProjectedQuoteRow = ModelOfferPrice &
   ReturnType<typeof projectOfferPrice> & { scheduleInCalculation?: boolean }
+
+/** A zero request fee alone does not price the tokens in a conditional schedule. */
+export function hasTieredTokenPricing({
+  rates,
+  schedule,
+}: ReturnType<typeof projectOfferPrice>) {
+  const [base] = rates
+  return (
+    rates.length === 1 &&
+    base?.[0] === PRICING_METERS.REQUEST &&
+    base[1].amount === 0 &&
+    schedule.some(
+      ({ conditions, rates }) =>
+        conditions.length > 0 && rates[PRICING_METERS.INPUT],
+    )
+  )
+}
 
 interface QuoteSection {
   key: string
@@ -149,7 +168,7 @@ export function projectQuoteSections(rows: ProjectedQuoteRow[]) {
   return Array.from(sections.values(), (section) => {
     const minimum = findPriceMinima(
       section.rows.flatMap((row) =>
-        row.offer.scope.kind === "reference" || row.amount === null
+        row.offer.scope.kind === OFFER_SCOPE.REFERENCE || row.amount === null
           ? []
           : [{ offer: row.offer, amount: row.amount }],
       ),
@@ -169,29 +188,44 @@ function quoteRows(
   groups: string[],
   read: NonNullable<CardItem["readOfferPrices"]>,
   current?: ProjectedQuoteRow,
-  kind?: "reference",
+  {
+    kind,
+    selectedGroup,
+  }: { kind?: typeof OFFER_SCOPE.REFERENCE; selectedGroup?: string } = {},
 ) {
   const scope = current?.offer.scope
-  const activeId = scope && scope.kind !== "source" ? scope.id : undefined
+  const activeId =
+    scope && scope.kind !== OFFER_SCOPE.SOURCE ? scope.id : undefined
+  const visibleSelection = activeId ?? selectedGroup
   let rows: ProjectedQuoteRow[] | undefined
+  const byId = new Map<string, ProjectedQuoteRow>()
+  if (current && activeId !== undefined) byId.set(activeId, current)
   /** Retain filtered order and never ask the alternatives for the active price. */
-  function readRows() {
-    if (rows) return rows
-    const alternatives = groups.filter((id) => id !== activeId)
-    const byId = new Map<string, ProjectedQuoteRow>()
-    if (current && activeId !== undefined) byId.set(activeId, current)
+  function readRows(limit?: number) {
+    const partial = limit !== undefined && limit < groups.length
+    if (!partial && rows) return rows
+    const visible = partial ? groups.slice(0, limit) : groups
+    if (
+      partial &&
+      visibleSelection !== undefined &&
+      groups.includes(visibleSelection) &&
+      !visible.includes(visibleSelection)
+    )
+      visible[visible.length - 1] = visibleSelection
+    const alternatives = visible.filter((id) => !byId.has(id))
     if (alternatives.length) {
       for (const row of read(alternatives, kind)) {
         const { scope } = row.offer
-        if (scope.kind === "source" || scope.id === activeId) continue
+        if (scope.kind === OFFER_SCOPE.SOURCE || scope.id === activeId) continue
         byId.set(scope.id, {
           ...row,
           ...projectOfferPrice(row.price, undefined, scope),
         })
       }
     }
-    rows = groups.flatMap((id) => byId.get(id) ?? [])
-    return rows
+    const result = visible.flatMap((id) => byId.get(id) ?? [])
+    if (!partial) rows = result
+    return result
   }
   return { groups, kind, readRows }
 }
@@ -220,8 +254,10 @@ function projectSelection(
       : [comparisonGroup]
   const scope = effectiveOffer?.scope
   const hasRouteOffer =
-    scope?.kind === "route" ||
-    !!model.publishedOffers?.some(({ scope }) => scope.kind === "route")
+    scope?.kind === OFFER_SCOPE.ROUTE ||
+    !!model.publishedOffers?.some(
+      ({ scope }) => scope.kind === OFFER_SCOPE.ROUTE,
+    )
   // A sole, explicitly selected unpriced group still has an action target.
   const [onlyActionGroup] = activeGroupContext.actionGroups
   const currentGroup =
@@ -242,7 +278,7 @@ function projectSelection(
     !!context.canSelect &&
     comparisonGroup === undefined &&
     showGroupDetails &&
-    scope?.kind !== "key-bound" &&
+    scope?.kind !== OFFER_SCOPE.KEY_BOUND &&
     !model.providerGroup
   const canReset = canSelect && lockedGroup !== undefined
   const labelGroups =
@@ -350,12 +386,12 @@ function projectGroupPricing(
   // Resolve published call components through the shared conversion, never
   // by dividing an effective price (the selected group may have a zero rate).
   const groupPlan =
-    scope?.kind === "group" &&
+    scope?.kind === OFFER_SCOPE.GROUP &&
     model.pricingPlan?.groupMultiplier === PRICING_GROUP_MULTIPLIERS.PENDING
       ? model.pricingPlan
       : undefined
   const baseRates =
-    scope?.kind === "group" &&
+    scope?.kind === OFFER_SCOPE.GROUP &&
     !model.pricingPlan &&
     calculatedPrice.kind === CALCULATED_PRICE_KINDS.PER_CALL
       ? resolveCanonicalPricingPlan(model, 1).rates
@@ -370,21 +406,20 @@ function projectGroupPricing(
   // required tiers. Keep that fee in details and preview a conditional rate.
   const summarySchedule =
     groupPlan?.requiresRuleMatch &&
-    summary.rates.length === 1 &&
     groupPlan.rates.request?.amount === 0 &&
-    summary.schedule.some(({ rates }) => rates[PRICING_METERS.INPUT])
+    hasTieredTokenPricing(summary)
       ? summary.schedule.filter(({ conditions }) => conditions.length > 0)
       : summary.schedule
   const hasGroupSchedule =
-    (groupPlan || scope?.kind === "key-bound") &&
+    (groupPlan || scope?.kind === OFFER_SCOPE.KEY_BOUND) &&
     summary.hasConditions &&
     calculatedPrice.publishedPricing
   const conditionsOwner = !hasGroupSchedule
     ? undefined
     : calculatedPrice.quote
       ? CONDITION_OWNERS.CALCULATION
-      : (scope?.kind === "key-bound" ||
-            (scope?.kind === "group" && groups.length > 1)) &&
+      : (scope?.kind === OFFER_SCOPE.KEY_BOUND ||
+            (scope?.kind === OFFER_SCOPE.GROUP && groups.length > 1)) &&
           groups.includes(scope.id)
         ? CONDITION_OWNERS.GROUP
         : undefined
@@ -429,6 +464,9 @@ function projectSections(
     !quotes
   const routeCount =
     quotes && selection.hasRouteOffer ? selection.groups.length : 0
+  const bound = scope?.kind === OFFER_SCOPE.KEY_BOUND
+  const groupCount =
+    quotes && !routeCount && !bound ? selection.groups.length : 0
   const selectedRouteDetails =
     !!routeCount &&
     !!account &&
@@ -474,7 +512,14 @@ function projectSections(
     !access.groupPriceNotice
   const detailQuote =
     showPricingDetails && !missingCatalogPrice ? details.quote : undefined
+  // Keep filter actions and unsupported groups even when all local quotes are visible.
+  const duplicatesComparison =
+    !context.canFilterGroup &&
+    groupCount > 1 &&
+    groupCount === details.groups?.usableGroups.length &&
+    !details.groups.supportedOnlyGroups.length
   const groups =
+    !duplicatesComparison &&
     !context.isSelectedAccountRow &&
     !routeCount &&
     details.groups &&
@@ -488,7 +533,7 @@ function projectSections(
   // A bound rate is already final. Preserve its source beneath the single
   // offer row without repeating it as an undiscounted price.
   const boundSource =
-    scope?.kind === "key-bound" &&
+    bound &&
     quotes &&
     !detailQuote &&
     !summary.hasConditions &&
@@ -522,9 +567,11 @@ function projectSections(
     !selectedRouteDetails ||
     routeCount > 1 ||
     selection.canReset ||
-    scope?.kind !== "route"
+    scope?.kind !== OFFER_SCOPE.ROUTE
   const route =
-    selectedRouteDetails && routeOwnsPricing && scope?.kind === "route"
+    selectedRouteDetails &&
+    routeOwnsPricing &&
+    scope?.kind === OFFER_SCOPE.ROUTE
       ? {
           schedule: summary.hasConditions ? summary.schedule : [],
           source,
@@ -544,6 +591,13 @@ function projectSections(
     showPricingSummary: showPricing && !referenceOnly,
     modelDetails,
     routeCount,
+    groupCount,
+    bound,
+    specs:
+      hasPresentationDetails &&
+      !showQuoteRows &&
+      !detailQuote &&
+      !showPublishedPricingDetails,
     selectedRouteDetails,
     showRouteList,
     route,
@@ -561,7 +615,7 @@ function withKeyBoundReference(item: CardItem): CardItem {
   const { usableGroups } = item.groupContext
   const [group] = usableGroups
   if (
-    item.effectiveOffer?.scope.kind !== "source" ||
+    item.effectiveOffer?.scope.kind !== OFFER_SCOPE.SOURCE ||
     item.sourceIdentity?.kind !==
       MODEL_LIST_SOURCE_IDENTITY_KINDS.ACCOUNT_RUNTIME_KEY ||
     item.model.price_metadata?.included_multiplier === undefined ||
@@ -576,7 +630,7 @@ function withKeyBoundReference(item: CardItem): CardItem {
     effectiveGroup: group,
     effectiveOffer: {
       scope: {
-        kind: "key-bound",
+        kind: OFFER_SCOPE.KEY_BOUND,
         id: group,
         label: item.model.groupDisplayNames?.[group] ?? group,
       },
@@ -596,7 +650,7 @@ export function projectModelCard(input: CardItem, context: CardContext) {
     groupContext: { accessState, supportedGroups },
   } = item
   const includedMultiplier =
-    evaluatedOffer?.scope.kind === "key-bound"
+    evaluatedOffer?.scope.kind === OFFER_SCOPE.KEY_BOUND
       ? model.price_metadata?.included_multiplier
       : undefined
   const effectiveOffer =
@@ -624,7 +678,7 @@ export function projectModelCard(input: CardItem, context: CardContext) {
     groups.length > 0 &&
     (hasRouteOffer ||
       groups.length > 1 ||
-      effectiveOffer?.scope.kind === "key-bound")
+      effectiveOffer?.scope.kind === OFFER_SCOPE.KEY_BOUND)
       ? quoteRows(
           groups,
           read,
@@ -634,11 +688,14 @@ export function projectModelCard(input: CardItem, context: CardContext) {
             scheduleInCalculation:
               groupPricing.conditionsOwner === CONDITION_OWNERS.CALCULATION,
           },
+          { selectedGroup: selection.currentGroup },
         )
       : undefined
   const reference =
     read && item.referenceOfferIds?.length
-      ? quoteRows(item.referenceOfferIds, read, undefined, "reference")
+      ? quoteRows(item.referenceOfferIds, read, undefined, {
+          kind: OFFER_SCOPE.REFERENCE,
+        })
       : undefined
   return {
     access,

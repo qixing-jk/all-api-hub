@@ -170,8 +170,10 @@
     "collapse": "收合",
     "details": "詳細資訊",
     "expand": "展開",
-    "routes_other": "{{count}} 條路線",
-    "routesAndDetails_other": "{{count}} 條路線與詳細資訊"
+    "groups_other": "{{count}} 個分組 · 價格明細",
+    "rates": "費率明細",
+    "routes_other": "{{count}} 條路線 · 費率與規則",
+    "specs": "規格與架構"
   },
   "displayFacts": {
     "accessReason": "存取條件",
@@ -364,7 +366,11 @@
     "automaticRoute": "自動選擇路線",
     "autoRoute": "自動選擇 · {{group}}",
     "bestRoute": "最佳路線：{{group}}",
+    "boundRates": "綁定費率",
+    "boundReadOnly": "金鑰綁定 · 唯讀",
     "breakdown": "比價公式拆解",
+    "candidate": "候選待確認",
+    "compareGroups": "分組比較",
     "compareRoutes": "路線比較",
     "current": "報價群組：{{group}}",
     "currentKeyGroup": "目前 Key 綁定群組：{{group}}",
@@ -379,6 +385,7 @@
     "lowest": "最低",
     "noQuote": "無報價",
     "peakWindow": "{{days}}高峰時段 {{windows}}（{{timeZone}}）",
+    "referenceReadOnly": "參考價 · 唯讀",
     "referenceVideo": "參考影片 {{rates}}",
     "relativeToRoute": "相對目前（{{group}}）",
     "restoreAuto": "恢復自動",

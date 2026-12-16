@@ -22,7 +22,14 @@ import {
   createPersonalizedCatalogModelListSourceIdentity,
   createProviderCatalogModelListSourceIdentity,
 } from "~/services/modelCatalog/sourceIdentity"
-import type { ModelPricing } from "~/services/modelList/pricingModel"
+import {
+  MODEL_PRICING_BILLING_TYPES as BILLING,
+  type ModelPricing,
+} from "~/services/modelList/pricingModel"
+import {
+  CALCULATED_PRICE_KINDS,
+  MODEL_OFFER_SCOPE_KINDS as OFFER_SCOPE,
+} from "~/services/modelPricing/pricingConstants"
 import {
   MODEL_DISPLAY_FACT_LABELS,
   MODEL_DISPLAY_FACT_TYPES,
@@ -198,7 +205,7 @@ vi.mock("~/features/ModelList/presentation/ModelItem/ModelItemPricing", () => ({
       data-testid="model-pricing"
       data-show-pricing={String(showPricing)}
       data-input-price={
-        calculatedPrice.kind === "token"
+        calculatedPrice.kind === CALCULATED_PRICE_KINDS.TOKEN
           ? calculatedPrice.usdPerMillionTokens.input
           : undefined
       }
@@ -283,7 +290,129 @@ function createExpandableProps() {
   return props
 }
 
+const sampleWeights = { input: 80, output: 20, cacheRead: 0, cacheWrite: 0 }
+
+async function pricedSample(id: Parameters<typeof loadModelCardSample>[0]) {
+  const raw = (await loadModelCardSample(id)).items[0]!
+  const [item] = calculateModelListPrices({
+    rawItems: [raw],
+    getGroupCandidates: () => undefined,
+    comparisonCurrency: CURRENCIES.USD,
+    priceComparisonWeights: sampleWeights,
+  })
+  return item!
+}
+
 describe("ModelItem", () => {
+  it("switches candidate group chips locally without locking the current chip", async () => {
+    const item = await pricedSample("pm-candidates")
+    const change = vi.fn()
+    const user = userEvent.setup()
+    render(
+      <ModelItem {...item} showEndpointTypes onModelGroupChange={change} />,
+    )
+    const current = screen.getByRole("button", {
+      name: /standard.*groupQuotes.currentRouteBadge/,
+      pressed: true,
+    })
+    expect(current).toHaveTextContent("groupQuotes.lowest")
+    await user.click(current)
+    expect(change).not.toHaveBeenCalled()
+    await user.click(
+      screen.getByRole("button", { name: /plus.*\+100%/, pressed: false }),
+    )
+    expect(change).toHaveBeenCalledWith("plus")
+    expect(
+      screen.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton),
+    ).toHaveAttribute("aria-expanded", "false")
+  })
+
+  it.each([OFFER_SCOPE.GROUP, OFFER_SCOPE.ROUTE] as const)(
+    "limits collapsed %s quotes and keeps a late selection visible",
+    async (kind) => {
+      const props = createExpandableProps()
+      const groups = Array.from({ length: 12 }, (_, i) => "option-" + i)
+      const offer = (id: string) => ({ scope: { kind, id, label: id } })
+      const read = vi.fn((ids: string[]) =>
+        ids.map((id) => ({ offer: offer(id) })),
+      )
+      const user = userEvent.setup()
+      render(
+        <ModelItem
+          {...props}
+          groupContext={{
+            ...props.groupContext,
+            usableGroups: groups,
+            supportedGroups: groups,
+          }}
+          effectiveGroup="option-11"
+          effectiveOffer={offer("option-11")}
+          onModelGroupChange={vi.fn()}
+          readOfferPrices={read}
+        />,
+      )
+      expect(
+        screen.getByRole("button", { name: /option-11/, pressed: true }),
+      ).toBeVisible()
+      expect(screen.getAllByRole("button", { pressed: false })).toHaveLength(3)
+      if (kind === OFFER_SCOPE.ROUTE)
+        expect(screen.getByText(/groupQuotes.allRoutes/)).toHaveTextContent(
+          "(12)",
+        )
+      expect(read).toHaveBeenCalledWith(groups.slice(0, 3), undefined)
+      const show = screen.getByRole("button", { name: /\+8/ })
+      await user.click(show)
+      expect(screen.getAllByRole("button", { pressed: false })).toHaveLength(11)
+      await user.click(show)
+      expect(screen.getAllByRole("button", { pressed: false })).toHaveLength(3)
+    },
+  )
+
+  it.each(["rightcode", "foxcode", "pm-candidates", "ratios"] as const)(
+    "compares %s in one selectable band and restores auto",
+    async (id) => {
+      const item = await pricedSample(id)
+      const change = vi.fn()
+      const user = userEvent.setup()
+      const group = item.effectiveGroup!
+      render(
+        <ModelItem
+          {...item}
+          showEndpointTypes
+          selectedModelGroup={group}
+          onModelGroupChange={change}
+        />,
+      )
+      const trigger = screen.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton)
+      const route = id === "rightcode" || id === "foxcode"
+      expect(trigger).toHaveTextContent(
+        route ? /disclosure.routes/ : "disclosure.groups:2",
+      )
+      await user.click(trigger)
+      expect(
+        screen.getByRole("region", {
+          name: route
+            ? "groupQuotes.compareRoutes"
+            : "groupQuotes.compareGroups",
+        }),
+      ).toBeVisible()
+      if (id === "pm-candidates")
+        expect(screen.getByText("groupQuotes.candidate")).toBeVisible()
+      await user.click(
+        screen.getByRole("button", {
+          name: /groupQuotes.select:/,
+          pressed: true,
+        }),
+      )
+      expect(change).not.toHaveBeenCalled()
+      await user.click(
+        screen.getByRole("button", { name: "groupQuotes.restoreAuto" }),
+      )
+      expect(change).toHaveBeenCalledWith(undefined)
+      expect(trigger).toHaveAttribute("aria-expanded", "true")
+    },
+  )
+
   it("uses the evaluated route for the summary and verification even when only alternatives are returned", async () => {
     const props = createExpandableProps()
     props.source.capabilities.supportsCredentialVerification = true
@@ -318,13 +447,17 @@ describe("ModelItem", () => {
         isLowestPrice
         effectiveGroup="vip"
         effectiveOffer={{
-          scope: { kind: "route", id: "vip", label: "Premium" },
+          scope: { kind: OFFER_SCOPE.ROUTE, id: "vip", label: "Premium" },
         }}
         priceDisplay={{ showReference: false }}
         readOfferPrices={() => [
           {
             offer: {
-              scope: { kind: "route", id: "default", label: "Default" },
+              scope: {
+                kind: OFFER_SCOPE.ROUTE,
+                id: "default",
+                label: "Default",
+              },
             },
             price: price(0.08),
           },
@@ -361,12 +494,7 @@ describe("ModelItem", () => {
         expandGroups: fixed,
         isPriceComparisonActive: compare,
         comparisonCurrency: CURRENCIES.USD,
-        priceComparisonWeights: {
-          input: 80,
-          output: 20,
-          cacheRead: 0,
-          cacheWrite: 0,
-        },
+        priceComparisonWeights: sampleWeights,
       })
       return (
         <ModelItem
@@ -418,12 +546,7 @@ describe("ModelItem", () => {
         rawItems: [raw],
         getGroupCandidates: () => (id ? [id] : undefined),
         comparisonCurrency: CURRENCIES.USD,
-        priceComparisonWeights: {
-          input: 80,
-          output: 20,
-          cacheRead: 0,
-          cacheWrite: 0,
-        },
+        priceComparisonWeights: sampleWeights,
       })
       return (
         <ModelItem
@@ -458,7 +581,7 @@ describe("ModelItem", () => {
     const props = createDefaultProps()
     props.source.account.siteType = SITE_TYPES.SUB2API
     const offer = {
-      scope: { kind: "key-bound" as const, id: "vip", label: "VIP" },
+      scope: { kind: OFFER_SCOPE.KEY_BOUND, id: "vip", label: "VIP" },
     }
     render(
       <ModelItem
@@ -469,14 +592,22 @@ describe("ModelItem", () => {
       />,
     )
     const toggle = screen.getByRole("button", {
-      name: "disclosure.details disclosure.expand",
+      name: "disclosure.rates disclosure.expand",
     })
     expect(
       screen.getByText("Account One").compareDocumentPosition(toggle) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
     await userEvent.click(toggle)
-    const panel = screen.getByRole("group", { name: "disclosure.details" })
+    const panel = screen.getByRole("group", { name: "disclosure.rates" })
+    expect(
+      screen.getByRole("region", { name: "groupQuotes.boundRates" }),
+    ).toBeVisible()
+    expect(screen.getByText("groupQuotes.boundReadOnly")).toBeVisible()
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", { name: /groupQuotes.select/ }),
+    ).not.toBeInTheDocument()
     expect(panel).toContainElement(
       screen.getByRole("listitem", { current: true }),
     )
@@ -502,11 +633,13 @@ describe("ModelItem", () => {
         model={{ ...props.model, supported_endpoint_types: ["openai"] }}
         showEndpointTypes
         effectiveGroup="vip"
-        effectiveOffer={{ scope: { kind: "route", id: "vip", label: "VIP" } }}
+        effectiveOffer={{
+          scope: { kind: OFFER_SCOPE.ROUTE, id: "vip", label: "VIP" },
+        }}
         onModelGroupChange={onModelGroupChange}
         readOfferPrices={(ids) =>
           ids.map((id) => ({
-            offer: { scope: { kind: "route", id, label: id } },
+            offer: { scope: { kind: OFFER_SCOPE.ROUTE, id, label: id } },
           }))
         }
       />,
@@ -514,7 +647,7 @@ describe("ModelItem", () => {
     )
 
     const toggle = screen.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton)
-    expect(toggle).toHaveTextContent("disclosure.routesAndDetails:2")
+    expect(toggle).toHaveTextContent("disclosure.routes:2")
     expect(toggle).toHaveTextContent("disclosure.expand")
     expect(toggle).toHaveAttribute("aria-expanded", "false")
     expect(container.firstElementChild).toContainElement(toggle)
@@ -535,7 +668,7 @@ describe("ModelItem", () => {
       toggle.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
     expect(panel).toHaveFocus()
-    expect(panel).toHaveAccessibleName("disclosure.routesAndDetails:2")
+    expect(panel).toHaveAccessibleName("disclosure.routes:2")
     expect(
       screen.getByRole("heading", { name: "groupQuotes.compareRoutes" }),
     ).toBeVisible()
@@ -606,9 +739,15 @@ describe("ModelItem", () => {
           },
         }}
         effectiveGroup="vip"
-        effectiveOffer={{ scope: { kind: "route", id: "vip", label: "VIP" } }}
+        effectiveOffer={{
+          scope: { kind: OFFER_SCOPE.ROUTE, id: "vip", label: "VIP" },
+        }}
         readOfferPrices={() => [
-          { offer: { scope: { kind: "route", id: "vip", label: "VIP" } } },
+          {
+            offer: {
+              scope: { kind: OFFER_SCOPE.ROUTE, id: "vip", label: "VIP" },
+            },
+          },
         ]}
       />,
       { withUserPreferencesProvider: false, withThemeProvider: false },
@@ -618,6 +757,82 @@ describe("ModelItem", () => {
     expect(
       screen.queryByTestId(MODEL_LIST_TEST_IDS.modelExpandButton),
     ).not.toBeInTheDocument()
+  })
+
+  it("keeps unpriced native routes selectable without inventing a current route", async () => {
+    const props = createExpandableProps()
+    const routes = props.groupContext.usableGroups.map((id) => ({
+      scope: { kind: OFFER_SCOPE.ROUTE, id, label: id },
+      billingType: BILLING.TOKEN,
+    }))
+    const change = vi.fn()
+    const user = userEvent.setup()
+    render(
+      <ModelItem
+        {...props}
+        model={{ ...props.model, publishedOffers: routes }}
+        activeGroupContext={{
+          ...props.activeGroupContext,
+          actionGroups: props.groupContext.usableGroups,
+        }}
+        calculatedPrice={{
+          kind: CALCULATED_PRICE_KINDS.UNAVAILABLE,
+          billingMode: "token",
+        }}
+        readOfferPrices={() => routes.map((offer) => ({ offer }))}
+        onModelGroupChange={change}
+      />,
+    )
+    await user.click(screen.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton))
+    expect(
+      screen.getByRole("heading", { name: "groupQuotes.compareRoutes" }),
+    ).toBeVisible()
+    expect(screen.queryByRole("button", { pressed: true })).toBeNull()
+    expect(
+      screen.queryByText(
+        /groupQuotes.autoRoute|groupQuotes.relativeToRoute|groupQuotes.lowest/,
+      ),
+    ).toBeNull()
+    await user.click(
+      screen.getByRole("button", {
+        name: /^vip.*groupQuotes.noQuote/,
+        pressed: false,
+      }),
+    )
+    expect(change).toHaveBeenCalledWith("vip")
+  })
+
+  it("retains a pinned group with no rate beyond the initial preview", () => {
+    const props = createExpandableProps()
+    const groups = ["a", "b", "c", "d", "vip"]
+    render(
+      <ModelItem
+        {...props}
+        groupContext={{
+          ...props.groupContext,
+          usableGroups: groups,
+          supportedGroups: groups,
+        }}
+        calculatedPrice={{
+          kind: CALCULATED_PRICE_KINDS.UNAVAILABLE,
+          billingMode: "token",
+        }}
+        selectedModelGroup="vip"
+        onModelGroupChange={vi.fn()}
+        readOfferPrices={(ids) =>
+          ids.map((id) => ({
+            offer: { scope: { kind: OFFER_SCOPE.GROUP, id, label: id } },
+          }))
+        }
+      />,
+    )
+    expect(
+      screen.getByRole("button", {
+        name: /vip.*groupQuotes.noQuote/,
+        pressed: true,
+      }),
+    ).toBeVisible()
+    expect(screen.getAllByRole("button", { pressed: false })).toHaveLength(3)
   })
 
   it("marks a pinned unpriced group as current in the offer disclosure", async () => {
@@ -634,12 +849,15 @@ describe("ModelItem", () => {
           supportedGroups: groups,
           usableGroups: groups,
         }}
-        calculatedPrice={{ kind: "unavailable", billingMode: "token" }}
+        calculatedPrice={{
+          kind: CALCULATED_PRICE_KINDS.UNAVAILABLE,
+          billingMode: "token",
+        }}
         selectedModelGroup="vip"
         onModelGroupChange={onModelGroupChange}
         readOfferPrices={(ids) =>
           ids.map((id) => ({
-            offer: { scope: { kind: "group", id, label: id } },
+            offer: { scope: { kind: OFFER_SCOPE.GROUP, id, label: id } },
           }))
         }
       />,
@@ -652,9 +870,21 @@ describe("ModelItem", () => {
     expect(
       screen.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton),
     ).toHaveAttribute("aria-expanded", "true")
-    expect(screen.getByText("groupQuotes.current:vip")).toBeVisible()
+    expect(
+      screen.getByRole("button", {
+        name: /vip.*groupQuotes.noQuote.*groupQuotes.currentRouteBadge/,
+        pressed: true,
+      }),
+    ).toBeVisible()
     await user.click(
-      screen.getByRole("button", { name: "groupQuotes.automatic" }),
+      screen.getByRole("button", {
+        name: /^default.*groupQuotes.noQuote/,
+        pressed: false,
+      }),
+    )
+    expect(onModelGroupChange).toHaveBeenCalledWith("default")
+    await user.click(
+      screen.getByRole("button", { name: "groupQuotes.restoreAuto" }),
     )
     expect(onModelGroupChange).toHaveBeenCalledWith(undefined)
     expect(
@@ -690,14 +920,14 @@ describe("ModelItem", () => {
         }}
         effectiveGroup="route-a"
         effectiveOffer={{
-          scope: { kind: "route", id: "route-a", label: "Route A" },
+          scope: { kind: OFFER_SCOPE.ROUTE, id: "route-a", label: "Route A" },
         }}
         onModelGroupChange={onModelGroupChange}
         readOfferPrices={(ids) =>
           ids.map((id) => ({
             offer: {
               scope: {
-                kind: "route",
+                kind: OFFER_SCOPE.ROUTE,
                 id,
                 label: id === "route-a" ? "Route A" : "Route B",
               },
@@ -774,7 +1004,11 @@ describe("ModelItem", () => {
         }}
         referenceOfferIds={["vip"]}
         readOfferPrices={() => [
-          { offer: { scope: { kind: "reference", id: "vip", label: "VIP" } } },
+          {
+            offer: {
+              scope: { kind: OFFER_SCOPE.REFERENCE, id: "vip", label: "VIP" },
+            },
+          },
         ]}
       />,
     )
@@ -795,8 +1029,12 @@ describe("ModelItem", () => {
           ...props.model,
           publishedOffers: [
             {
-              scope: { kind: "route", id: "standard", label: "Default" },
-              billingType: 1,
+              scope: {
+                kind: OFFER_SCOPE.ROUTE,
+                id: "standard",
+                label: "Default",
+              },
+              billingType: BILLING.PER_CALL,
             },
           ],
           groupDisplayNames: { promo: "Special offer", standard: "Default" },
@@ -1013,7 +1251,10 @@ describe("ModelItem", () => {
     render(
       <ModelItem
         {...props}
-        calculatedPrice={{ kind: "unavailable", billingMode: "per-call" }}
+        calculatedPrice={{
+          kind: CALCULATED_PRICE_KINDS.UNAVAILABLE,
+          billingMode: "per-call",
+        }}
         groupContext={{
           accessState: MODEL_GROUP_ACCESS_STATES.UNKNOWN,
           supportedGroups: [],
@@ -1472,7 +1713,7 @@ describe("ModelItem", () => {
     expect(screen.queryByRole("button", { name: "verify-cli" })).toBeNull()
 
     const expandButton = screen.getByRole("button", {
-      name: "disclosure.details disclosure.expand",
+      name: "disclosure.specs disclosure.expand",
     })
     expandButton.focus()
     await user.keyboard("{Enter}")

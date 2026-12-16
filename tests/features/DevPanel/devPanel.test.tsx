@@ -202,6 +202,7 @@ describe("DevPanel", () => {
       screen.getByRole("button", { name: "Dev: Add 5 fixture accounts" }),
     ).toBeVisible()
     expect(screen.queryByText("Dialogs")).not.toBeInTheDocument()
+    expect(screen.getByText("SEED")).toBeVisible()
     expect(
       screen.getByRole("group", { name: "Build information" }),
     ).toBeVisible()
@@ -219,6 +220,8 @@ describe("DevPanel", () => {
       screen.getByRole("group", { name: "Data maintenance" }),
     ).toBeVisible()
     expect(screen.queryByText("Dev pages")).not.toBeInTheDocument()
+    expect(screen.getByText("MOCK")).toBeVisible()
+    expect(screen.getAllByText("DIAG").length).toBeGreaterThan(1)
     // A single preview command is immediately actionable, without a wrapper toggle.
     expect(
       screen.getByRole("button", { name: "Dev: Preview key provisioning" }),
@@ -810,7 +813,13 @@ describe("DevPanel", () => {
               setIsPending(false)
             },
           },
-          { id: "reload", label: "Reload after action", run: reload },
+          {
+            id: "reload",
+            label: "Reload after action",
+            description: "Return to the current page",
+            closePanel: true,
+            run: reload,
+          },
         ],
       })
       return null
@@ -849,8 +858,10 @@ describe("DevPanel", () => {
       expect(screen.getByRole("button", { name: "Slow action" })).toBeEnabled()
     })
     expect(sibling).toBeEnabled()
+    expect(sibling).toHaveTextContent("Return to the current page")
     await userEvent.click(sibling)
     expect(reload).toHaveBeenCalledOnce()
+    expect(screen.queryByTestId("dev-panel")).toBeNull()
   })
 
   it("triggers the root translation crash fallback from the panel", async () => {

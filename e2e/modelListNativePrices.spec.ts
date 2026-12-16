@@ -482,11 +482,25 @@ test("shows complete route schedules in expanded price comparison", async ({
   await page.getByRole("combobox", { name: "Price currency" }).click()
   await page.getByRole("option", { name: "CNY (¥)" }).click()
   await expect(page.getByText("¥20.4932").first()).toBeVisible()
-  await expect(page.getByText(/CNY: ¥14\.0000 \/ million tokens/)).toHaveCount(
-    2,
-  )
-  await expect(page.getByText(/CNY: ¥7\.0000 \/ million tokens/)).toHaveCount(2)
-  await expect(page.getByText(/128000–∞ tokens/)).toHaveCount(2)
+  const routes = page.getByRole("region", { name: "Compare routes" })
+  const current = routes
+    .getByRole("listitem")
+    .filter({ hasText: "Default route" })
+  const economy = routes
+    .getByRole("listitem")
+    .filter({ hasText: "Economy route" })
+  await expect(current.getByText(/128000–∞ tokens/)).toBeVisible()
+  await expect(economy.getByText(/128000–∞ tokens/)).toBeHidden()
+  await economy.getByText("Conditional pricing", { exact: true }).click()
+  for (const route of [current, economy]) {
+    const rates = route.getByRole("definition")
+    await expect(rates.filter({ hasText: "CNY: ¥14.0000/M" })).toBeVisible()
+    await expect(rates.filter({ hasText: "CNY: ¥56.0000/M" })).toBeVisible()
+    await expect(
+      route.getByText(/CNY: ¥7\.0000 \/ million tokens/),
+    ).toBeVisible()
+    await expect(route.getByText(/128000–∞ tokens/)).toBeVisible()
+  }
   await expect(
     page.getByText("Model data loaded successfully", { exact: true }),
   ).toBeHidden()

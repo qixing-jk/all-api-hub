@@ -117,8 +117,10 @@ test("prices a token group that only publishes SVG authoring rates", async ({
     .click()
   await card.getByRole("button", { name: "Details Expand" }).click()
   await expect(card.getByText("Base rates")).toBeVisible()
-  await expect(card).toContainText("CNY: ¥8.0000 / million tokens")
-  await expect(card).toContainText("CNY: ¥40.0000 / million tokens")
+  await expect(card.getByRole("definition")).toHaveText([
+    /CNY: ¥8\.0000\/M\s*≈ \$1\.1111\/M/,
+    /CNY: ¥40\.0000\/M\s*≈ \$5\.5556\/M/,
+  ])
   await expect(
     card.getByRole("link", { name: "View pricing source", exact: true }),
   ).toHaveCount(1)

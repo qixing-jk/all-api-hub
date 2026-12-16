@@ -7,9 +7,14 @@ import {
 } from "~/features/ModelList/pricing/priceMinima"
 import type { pricingRateItemLabels } from "~/features/ModelList/pricing/pricingScenarioOptions"
 import type { PublishedModelOffer } from "~/services/modelList/pricingModel"
+import { MODEL_OFFER_SCOPE_KINDS as OFFER_SCOPE } from "~/services/modelPricing/pricingConstants"
 
-import type { ProjectedQuoteRow } from "../modelCardProjection"
+import {
+  hasTieredTokenPricing,
+  type ProjectedQuoteRow,
+} from "../modelCardProjection"
 
+export const NO_PRICE_DELTA = "—"
 export const ROUTE_PRICE_TONES = { UP: "up", DOWN: "down" } as const
 
 export type RouteSwitchRow = {
@@ -18,7 +23,8 @@ export type RouteSwitchRow = {
 }
 
 /** An incomplete estimate cannot be compared as though it were a flat rate. */
-function comparisonPoints({ price, amount, rates }: ProjectedQuoteRow) {
+function comparisonPoints(row: ProjectedQuoteRow) {
+  const { price, amount, rates } = row
   const quote = price?.quote
   if (quote)
     return amount === null
@@ -33,6 +39,8 @@ function comparisonPoints({ price, amount, rates }: ProjectedQuoteRow) {
             meter: undefined,
           },
         ]
+  if (row.offer.scope.kind === OFFER_SCOPE.GROUP && hasTieredTokenPricing(row))
+    return []
   return rates.map(([meter, rate]) => ({
     domain: JSON.stringify([meter, rate.currency, rate.unit, rate.per]),
     meter,
@@ -40,18 +48,20 @@ function comparisonPoints({ price, amount, rates }: ProjectedQuoteRow) {
   }))
 }
 
+const PERCENT_DECIMALS = 10
+
 /** Prefix only increases with a plus sign. */
 function percent(value: number) {
-  if (value !== 0 && Math.abs(value) < 0.5) return value > 0 ? "+<1%" : "-<1%"
-  return (
-    (value > 0 ? "+" : value < 0 ? "-" : "") + Math.round(Math.abs(value)) + "%"
-  )
+  // A shared multiplier can land on opposite sides of a half percent across meters.
+  const magnitude = Number(Math.abs(value).toFixed(PERCENT_DECIMALS))
+  if (value !== 0 && magnitude < 0.5) return value > 0 ? "+<1%" : "-<1%"
+  return (value > 0 ? "+" : value < 0 ? "-" : "") + Math.round(magnitude) + "%"
 }
 
 /** Compare the unrounded amounts behind the displayed prices, meter by meter. */
 export function compareRoutes(
   rows: RouteSwitchRow[],
-  activeId: string,
+  activeId: string | undefined,
   t: TFunction<"modelList">,
   labels: ReturnType<typeof pricingRateItemLabels>,
 ) {
@@ -112,10 +122,17 @@ export function compareRoutes(
           row.price.quote.unit === active?.row.price?.quote?.unit
         )
           ? t("groupQuotes.differentUnit")
-          : "—"
-    } else if (percent(min) !== percent(max))
-      text = `${percent(min)}~${percent(max)}`
-    else text = min === 0 ? t("groupQuotes.samePrice") : percent(min)
+          : NO_PRICE_DELTA
+    } else {
+      const from = percent(min)
+      const to = percent(max)
+      text =
+        from !== to
+          ? from + "~" + to
+          : min === 0
+            ? t("groupQuotes.samePrice")
+            : from
+    }
     const tone =
       !values.length || (min === 0 && max === 0)
         ? undefined

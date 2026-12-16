@@ -170,8 +170,10 @@
     "collapse": "收起",
     "details": "详情",
     "expand": "展开",
-    "routes": "{{count}} 条线路",
-    "routesAndDetails": "{{count}} 条线路与详情"
+    "groups": "{{count}} 个分组 · 价格明细",
+    "rates": "费率明细",
+    "routes": "{{count}} 条线路 · 费率与规则",
+    "specs": "规格与架构"
   },
   "displayFacts": {
     "accessReason": "访问条件",
@@ -363,7 +365,11 @@
     "automaticRoute": "自动选择线路",
     "autoRoute": "自动选择 · {{group}}",
     "bestRoute": "最优线路：{{group}}",
+    "boundRates": "绑定费率",
+    "boundReadOnly": "密钥绑定 · 只读",
     "breakdown": "比价公式拆分",
+    "candidate": "候选待确认",
+    "compareGroups": "分组对比",
     "compareRoutes": "线路对比",
     "current": "报价组：{{group}}",
     "currentKeyGroup": "当前 Key 绑定组：{{group}}",
@@ -378,6 +384,7 @@
     "lowest": "最低",
     "noQuote": "无报价",
     "peakWindow": "{{days}}高峰时段 {{windows}}（{{timeZone}}）",
+    "referenceReadOnly": "参考价 · 只读",
     "referenceVideo": "参考视频 {{rates}}",
     "relativeToRoute": "相对当前（{{group}}）",
     "restoreAuto": "恢复自动",

@@ -1,7 +1,8 @@
-import type { Page } from "@playwright/test"
+import type { Locator, Page } from "@playwright/test"
 
 import {
   modelCardScenarios,
+  MODEL_CARD_SCENARIO_IDS as SCENARIO,
   type ModelCardSample,
   type ModelCardScenario,
 } from "~/features/DevPanel/modelCardScenarios"
@@ -25,6 +26,7 @@ import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 
 // Independent expectations for every packet, including deliberately empty ones.
 const expectedModels = {
+  "six-groups": ["six-group-chat"],
   route: ["gpt-image-2"],
   detail: ["openai/gpt-4o"],
   "new-api": ["claude-sonnet-4-5"],
@@ -118,13 +120,32 @@ async function createPreviewSession(
     localStorage.setItem("aah_dev_features_unlocked", "true"),
   )
   await page.reload()
+  await expect(list).toBeVisible()
   const panel = page.getByRole("dialog", { name: "Dev panel", exact: true })
   const preview = page.getByRole("region", { name: "Model card preview" })
   const cards = preview.locator('[data-slot="card"]')
   await expect(open).toBeVisible()
   const pages = context.pages().length
 
-  const shape = preview.getByRole("combobox", { name: "Mock card shape" })
+  const directory = preview.getByRole("navigation", { name: "Site directory" })
+  const shape = async (id: string) => {
+    const group = directory
+      .locator("details")
+      .filter({ hasText: "Show shape " + id })
+    if ((await group.getAttribute("open")) === null)
+      await group.locator("summary").click()
+    await group.getByRole("button", { name: "Show shape " + id }).click()
+  }
+  const site = async (name: string) => {
+    const button = directory.getByRole("button", {
+      name,
+      exact: true,
+      includeHidden: true,
+    })
+    if (!(await button.isVisible()))
+      await button.locator("xpath=ancestor::details/summary").click()
+    await button.click()
+  }
   const sample = (id: ModelCardSample) =>
     preview.locator(`[data-sample="${id}"]`)
   const assertUnsupported = async () => {
@@ -140,7 +161,6 @@ async function createPreviewSession(
     ).toHaveAttribute("aria-disabled", "true")
   }
 
-  const site = preview.getByRole("combobox", { name: "Mock site" })
   const captureSample = (id: string, target: ReturnType<typeof sample>) =>
     captureVisualViews({
       page,
@@ -151,13 +171,21 @@ async function createPreviewSession(
     })
 
   const openScenario = async ({ label: name, id }: ModelCardScenario) => {
+    const shortcut =
+      id === SCENARIO.ROUTES ||
+      id === SCENARIO.TOKENS ||
+      id === SCENARIO.DETAILS
+    if (shortcut) {
+      await preview.getByRole("button", { name, exact: true }).click()
+      return
+    }
     await open.click()
     const action = panel.getByRole("button", {
-      name: `MOCK · ${name}`,
+      name,
       exact: true,
     })
     await expect(action).toBeVisible()
-    if (id === "routes") {
+    if (id === SCENARIO.CHANNELS) {
       await captureVisualViews({
         page,
         extensionDir,
@@ -167,15 +195,15 @@ async function createPreviewSession(
       })
     }
     await action.click()
-    await panel.getByRole("button", { name: "Close dev panel" }).click()
+    await expect(panel).toBeHidden()
     await expect(preview).toBeVisible()
     await expect(
       preview.getByText("MOCK · Simulated responses in production cards"),
     ).toBeVisible()
-    if (id === "mixed") {
+    if (id === SCENARIO.MIXED) {
       const count = preview.getByRole("status")
       await expect(count).toContainText(
-        "61/61 scenarios loaded · 74 cards · 46/46 applicable sites · 0 missing · 0 failed · 8 not applicable",
+        "62/62 scenarios loaded · 75 cards · 46/46 applicable sites · 0 missing · 0 failed · 8 not applicable",
       )
     }
   }
@@ -200,7 +228,7 @@ async function createPreviewSession(
   }
   const openMixed = async () => {
     const mixed = modelCardScenarios.find(
-      (scenario) => scenario.id === "mixed",
+      (scenario) => scenario.id === SCENARIO.MIXED,
     )!
     await openScenario(mixed)
     return mixed.samples
@@ -213,6 +241,7 @@ async function createPreviewSession(
     preview,
     cards,
     list,
+    directory,
     shape,
     site,
     sample,
@@ -246,8 +275,9 @@ test("previews model cards across site types without saved accounts", async ({
   for (const scenario of modelCardScenarios) {
     const { label: name, samples, id } = scenario
     await openScenario(scenario)
-    if (id !== "mixed") await checkInventory(samples)
-    if (id === "mixed") {
+    if (id !== SCENARIO.MIXED) await checkInventory(samples)
+    if (id === SCENARIO.CHANNELS || id === SCENARIO.BOUNDARIES) continue
+    if (id === SCENARIO.MIXED) {
       await page.setViewportSize({ width: 1536, height: 7500 })
       await captureVisualViews({
         page,
@@ -268,7 +298,7 @@ test("previews model cards across site types without saved accounts", async ({
       await expect(card).toContainText(model)
       const toggle = card.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton)
       await expect(toggle).toHaveAttribute("aria-expanded", "false")
-      if (id !== "mixed") {
+      if (id !== SCENARIO.MIXED) {
         await captureVisualViews({
           page,
           extensionDir,
@@ -290,7 +320,7 @@ test("previews model cards across site types without saved accounts", async ({
       await test.step(`${name} / ${site} / expanded quotes`, () =>
         assertModelQuoteLayout(disclosure, sample))
       expect(await disclosureOffset(card)).toBeCloseTo(offset, 0)
-      if (id === "details" && sample === "detail") {
+      if (id === SCENARIO.DETAILS && sample === "detail") {
         // Constrain only the outer fixture. Read the real disclosure width
         // after border and padding so each breakpoint is tested exactly.
         const host = card.locator("..")
@@ -314,7 +344,7 @@ test("previews model cards across site types without saved accounts", async ({
       await toggle.click()
       await expect(toggle).toHaveAttribute("aria-expanded", "true")
     }
-    if (id === "routes") {
+    if (id === SCENARIO.ROUTES) {
       await expect(preview).toContainText("Image input tokens")
       await preview
         .getByRole("listitem")
@@ -325,12 +355,12 @@ test("previews model cards across site types without saved accounts", async ({
         preview.getByRole("listitem").filter({ hasText: "OAI-5x" }),
       ).toHaveAttribute("aria-current", "true")
     }
-    if (id === "details") {
+    if (id === SCENARIO.DETAILS) {
       await expect(preview).toContainText("2026-12-14T00:00:00.000Z")
       await expect(preview).toContainText("16,384")
       await expect(preview).toContainText("structured_outputs")
     }
-    if (id === "tokens") {
+    if (id === SCENARIO.TOKENS) {
       await expect(cards.first()).toContainText("$0.3000")
       await expect(cards.first()).toContainText("$3.75")
       await expect(cards.last()).toContainText("Key-bound group: default")
@@ -345,7 +375,7 @@ test("previews model cards across site types without saved accounts", async ({
         })
       }
     }
-    if (id === "mixed") {
+    if (id === SCENARIO.MIXED) {
       await expect(
         preview.getByRole("listitem").filter({ hasText: "default-特价" }),
       ).toHaveAttribute("aria-current", "true")
@@ -375,7 +405,7 @@ test("previews model cards across site types without saved accounts", async ({
       await expect(offers).toHaveAttribute("aria-expanded", "true")
       await expect(preview.locator("a[href]")).toHaveCount(0)
     }
-    if (id === "mixed") {
+    if (id === SCENARIO.MIXED) {
       const height = await preview.evaluate((node) => node.scrollHeight)
       await page.setViewportSize({ width: 1536, height: height + 320 })
     }
@@ -395,14 +425,8 @@ test("verifies the mixed preview inventory and expanded layouts at 390px", async
   extensionDir,
   previewSession,
 }) => {
-  const {
-    preview,
-    cards,
-    openMixed,
-    checkInventory,
-    shape,
-    assertUnsupported,
-  } = previewSession
+  const { preview, cards, openMixed, checkInventory, assertUnsupported } =
+    previewSession
   await checkInventory(await openMixed())
   await preview.getByRole("button", { name: "Expand all" }).click()
   // Chromium can repeat the first scanlines after a 16K screenshot boundary.
@@ -426,9 +450,11 @@ test("verifies the mixed preview inventory and expanded layouts at 390px", async
   }
   const packets = preview.locator("[data-sample]")
   await expect(preview.getByText(/MOCK · Missing response/)).toHaveCount(0)
-  const footer = preview.getByText(/MOCK · Management only/).locator("..")
-  await expect(cards.last()).toContainText("time-window-model")
-  await expect(packets.last()).toContainText("Expected empty catalog")
+  const footer = preview.getByText(/Management only · magpie/).locator("..")
+  await expect(cards.last()).toContainText("park-chat")
+  await expect(preview.locator('[data-sample="empty"]')).toContainText(
+    "Expected empty catalog",
+  )
   const duration = packets.filter({
     has: page.getByText("duration", { exact: true }),
   })
@@ -445,8 +471,8 @@ test("verifies the mixed preview inventory and expanded layouts at 390px", async
   await assertUnsupported()
   const segments = [
     { id: "intro", target: preview.getByRole("alert") },
-    { id: "filters", target: shape.locator("..") },
-    { id: "controls", target: preview.getByRole("status").locator("..") },
+    { id: "filters", target: preview.getByRole("searchbox").locator("..") },
+    { id: "controls", target: preview.getByRole("status") },
     ...(await packets.all()).map((target, index) => ({
       id: String(index + 1).padStart(2, "0"),
       target,
@@ -506,7 +532,7 @@ test("checks candidate groups and restores automatic route prices in the preview
     assertUnsupported,
   } = previewSession
   await openMixed()
-  await shape.selectOption("03")
+  await shape("03")
   await expect(cards).toHaveCount(7)
   await expect(preview.getByRole("status")).toContainText(
     "2/2 applicable sites · 0 missing · 0 failed",
@@ -542,6 +568,10 @@ test("checks candidate groups and restores automatic route prices in the preview
   await expect(
     sample("pm-empty").getByText(/This account currently has no usable group/),
   ).toHaveCount(1)
+  await expect(candidates.getByText("Auto · standard")).not.toHaveCSS(
+    "background-color",
+    "rgba(0, 0, 0, 0)",
+  )
   await candidates.getByRole("button", { name: "View quote for plus" }).click()
   const summaryRate = candidates
     .locator('[data-slot="model-rate-value"]')
@@ -550,11 +580,9 @@ test("checks candidate groups and restores automatic route prices in the preview
   await expect(candidates).toContainText("Availability unconfirmed")
   await expect(sample("pm-empty")).not.toContainText("$")
   await captureSample("shape-03", preview)
-  await candidates
-    .getByRole("button", { name: "Choose group automatically" })
-    .click()
+  await candidates.getByRole("button", { name: "Restore auto" }).click()
   await expect(summaryRate).toContainText("$2.00")
-  await shape.selectOption("07")
+  await shape("07")
   await expect(cards).toHaveCount(7)
   await expect(preview.getByRole("status")).toContainText(
     "4/4 applicable sites · 0 missing · 0 failed",
@@ -592,8 +620,8 @@ test("checks candidate groups and restores automatic route prices in the preview
     "including channels unavailable to your plan",
   )
   await captureSample("shape-07", preview)
-  await shape.selectOption("01")
-  await expect(cards).toHaveCount(12)
+  await shape("01")
+  await expect(cards).toHaveCount(13)
   await expect(preview.getByRole("status")).toContainText(
     "10/10 applicable sites",
   )
@@ -618,9 +646,7 @@ test("checks candidate groups and restores automatic route prices in the preview
   ).toContainText("$4.00")
   await assertBase()
   await captureSample("ratio-locked", ratios)
-  await ratios
-    .getByRole("button", { name: "Choose group automatically" })
-    .click()
+  await ratios.getByRole("button", { name: "Restore auto" }).click()
   await expect(
     ratios.getByRole("listitem").filter({ hasText: "default" }),
   ).toHaveAttribute("aria-current", "true")
@@ -631,6 +657,7 @@ test("checks candidate groups and restores automatic route prices in the preview
   const height = await timed.evaluate((node) => node.scrollHeight)
   await page.setViewportSize({ width: 1536, height: height + 320 })
   const assertWindows = async (group: string) => {
+    await timed.locator("details:not([open]) > summary").click()
     await expect(timed).toContainText("Input · Reference")
     await expect(timed).toContainText(
       group === "priority" ? "$6.00/M" : "$3.00/M",
@@ -655,9 +682,7 @@ test("checks candidate groups and restores automatic route prices in the preview
   await timed.getByRole("button", { name: "View quote for priority" }).click()
   await assertWindows("priority")
   await captureSample("timed-locked", timed)
-  await timed
-    .getByRole("button", { name: "Choose group automatically" })
-    .click()
+  await timed.getByRole("button", { name: "Restore auto" }).click()
   await assertWindows("default")
   await captureSample("timed-restored", timed)
   await page.setViewportSize({ width: 1536, height: 1550 })
@@ -689,18 +714,31 @@ test("checks candidate groups and restores automatic route prices in the preview
       .getByRole("button", { name: "View quote for priority" })
       .click()
     await check("locked", "$0.3200")
-    await request
-      .getByRole("button", { name: "Choose group automatically" })
-      .click()
+    await request.getByRole("button", { name: "Restore auto" }).click()
     await check("restored", "$0.1600")
   }
   await expect(sample("cache")).toContainText("$0.2000")
-  await shape.selectOption("04")
+  await shape("04")
   await expect(cards).toHaveCount(7)
   await expect(preview.getByRole("status")).toContainText(
     "3/3 applicable sites",
   )
   await preview.getByRole("button", { name: "Expand all" }).click()
+  const alternative = sample("route")
+    .getByRole("listitem")
+    .filter({
+      has: page.getByRole("button", {
+        name: "View quote for default",
+        exact: true,
+      }),
+    })
+  const description = alternative.locator("p")
+  await expect(description).toBeVisible()
+  const circle = alternative.getByRole("button").locator('[aria-hidden="true"]')
+  const marker = await circle.boundingBox()
+  expect((await description.boundingBox())!.x).toBeGreaterThan(
+    marker!.x + marker!.width,
+  )
   const peak = sample("meters").filter({ hasText: "peak-token" })
   const right = sample("rightcode")
   await expect(peak.getByRole("table")).toContainText("Asia/Shanghai")
@@ -756,7 +794,7 @@ test("checks candidate groups and restores automatic route prices in the preview
   await fox.getByRole("button", { name: "View quote for Standard" }).click()
   await expect(foxDetails.getByText("anthropic", { exact: true })).toBeVisible()
   await captureSample("fox-locked", fox)
-  await fox.getByRole("button", { name: "Choose route automatically" }).click()
+  await fox.getByRole("button", { name: "Restore auto" }).click()
   await expect(foxDetails.getByText("openai", { exact: true })).toBeVisible()
   await captureSample("fox-restored", fox)
   await fox
@@ -788,7 +826,7 @@ test("checks pricing shapes and isolates mock management actions", async ({
     ["05", 9],
     ["08", 6],
   ] as const) {
-    await shape.selectOption(id)
+    await shape(id)
     await expect(cards).toHaveCount(count)
     await expect(preview.getByRole("status")).toContainText(
       "0 missing · 0 failed",
@@ -895,6 +933,7 @@ test("checks pricing shapes and isolates mock management actions", async ({
           has: page.getByRole("button", { name: "View quote for priority" }),
         })
         await expect(row).toContainText(total)
+        await row.locator("details > summary").click()
         await expect(row.getByText(basis, { exact: true })).toBeVisible()
         await expect(row.getByRole("group", { name: tier })).toContainText(
           "USD: " + rate,
@@ -915,7 +954,7 @@ test("checks pricing shapes and isolates mock management actions", async ({
     }
     await page.setViewportSize({ width: 1536, height: 1550 })
   }
-  await shape.selectOption("09")
+  await shape("09")
   await expect(cards).toHaveCount(4)
   await expect(
     sample("dahl").getByText("1 M Token", { exact: true }),
@@ -933,7 +972,7 @@ test("checks pricing shapes and isolates mock management actions", async ({
   for (const card of await cards.all())
     await expect(card).not.toContainText(/[$¥]|Lowest price/)
   await captureSample("shape-09", preview)
-  await shape.selectOption("06")
+  await shape("06")
   await expect(cards).toHaveCount(12)
   await expect(preview.getByRole("status")).toContainText(
     "6/6 applicable sites · 0 missing · 0 failed",
@@ -1026,7 +1065,7 @@ test("checks pricing shapes and isolates mock management actions", async ({
   })
   await captureSample("shape-06", preview)
   await page.setViewportSize({ width: 1536, height: 1550 })
-  await shape.selectOption("10")
+  await shape("10")
   await expect(cards).toHaveCount(3)
   await expect(cards).toContainText(["gpt-5-codex", "free-chat", "park-chat"])
   await expect(preview).toContainText("Inference route fallback")
@@ -1045,7 +1084,7 @@ test("checks pricing shapes and isolates mock management actions", async ({
     captureTarget: preview,
     id: "model-preview-boundaries",
   })
-  await site.selectOption("voapi-v2")
+  await site("voapi-v2")
   await expect(cards).toHaveCount(0)
   await expect(preview).toContainText("No account model source · voapi-v2")
   for (const managed of [
@@ -1057,11 +1096,11 @@ test("checks pricing shapes and isolates mock management actions", async ({
     "gpt-load",
     "magpie",
   ]) {
-    await site.selectOption(managed)
+    await site(managed)
     await expect(cards).toHaveCount(0)
     await expect(preview).toContainText("Management only · " + managed)
   }
-  await site.selectOption("relayfor")
+  await site("relayfor")
   await expect(cards).toHaveCount(3)
   const action = "Change official routing group"
   await expect(
@@ -1094,7 +1133,7 @@ test("checks pricing shapes and isolates mock management actions", async ({
   await expect(cards.first()).toContainText("Official routing group: standard")
   await expect(cards.first()).toContainText("$1.00")
   expect(await storage()).toEqual(before)
-  await site.selectOption("")
+  await shape("10")
   await expect(cards).toHaveCount(3)
   await preview.getByRole("button", { name: "Exit preview" }).click()
   await expect(preview).toHaveCount(0)
@@ -1102,4 +1141,345 @@ test("checks pricing shapes and isolates mock management actions", async ({
   await expect(
     list.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton),
   ).toHaveCount(0)
+})
+
+const workbenchViews = [1280, 720, 390].flatMap((width) =>
+  (["light", "dark"] as const).map((theme) => ({
+    id: theme + "-" + width,
+    theme,
+    width,
+    height: 1000,
+  })),
+)
+
+test("browses model card workbench", async ({
+  page,
+  extensionDir,
+  previewSession,
+}) => {
+  const capture = (id: string, ready: Locator, captureTarget?: Locator) =>
+    captureVisualViews({
+      page,
+      extensionDir,
+      id,
+      ready,
+      captureTarget,
+      views: workbenchViews,
+    })
+  const { preview, sample, site, shape, directory } = previewSession
+  const panel = page.getByTestId("dev-panel")
+  await page.getByTestId("dev-panel-trigger").click()
+  await expect(panel.getByText("MOCK", { exact: true })).toBeVisible()
+  await capture("drawer", panel, panel)
+  await panel.getByRole("tab", { name: "Toolbox" }).click()
+  await expect(panel.getByText("DIAG", { exact: true }).first()).toBeVisible()
+  await capture("tools", panel, panel)
+  await panel.getByRole("tab", { name: "Current page" }).click()
+  await panel.getByRole("button", { name: "Groups & routes" }).click()
+  await expect(panel).toBeHidden()
+  const search = preview.getByRole("searchbox")
+  await expect(sample("six-groups")).toBeVisible()
+  await capture("start", search)
+  await preview.getByRole("button", { name: "All sites", exact: true }).click()
+  await expect(preview.getByRole("status")).toContainText("75 cards")
+  await expect(directory.locator("summary").first()).toContainText(
+    "Common ratios",
+  )
+  await expect(directory.locator("summary").last()).toContainText(
+    "IDs and unavailable sources",
+  )
+  await capture("all-sites", search)
+  await shape("04")
+  await preview.getByRole("button", { name: "Expand all" }).click()
+  await capture("routes", sample("route"), sample("route"))
+  const fox = sample("foxcode")
+  await fox
+    .getByRole("button", { name: "View quote for Unknown multiplier" })
+    .click()
+  await expect(fox).toContainText("No price found")
+  await capture("missing", fox, fox)
+  await shape("03")
+  await preview.getByRole("button", { name: "Expand all" }).click()
+  const candidate = sample("pm-candidates")
+  await candidate.getByRole("button", { name: "View quote for plus" }).click()
+  await expect(candidate).toContainText("Availability unconfirmed")
+  await capture("candidate", candidate, candidate)
+  await site("voapi-v2")
+  await expect(preview).toContainText("No account model source")
+  await capture("no-source", search)
+})
+
+test("locks and restores a sixth group across workbench display settings", async ({
+  page,
+  extensionDir,
+  previewSession,
+}) => {
+  const { preview, sample, openScenario, directory, cards } = previewSession
+  await openScenario(
+    modelCardScenarios.find(({ id }) => id === SCENARIO.CHANNELS)!,
+  )
+  const six = sample("six-groups")
+  const capture = (id: string, ready: Locator, captureTarget?: Locator) =>
+    captureVisualViews({
+      page,
+      extensionDir,
+      id,
+      ready,
+      captureTarget,
+      views: captureTarget
+        ? workbenchViews.map((view) => ({ ...view, height: 3600 }))
+        : workbenchViews,
+    })
+  const quick = six.getByRole("group", { name: "Model group", exact: true })
+  const active = quick.getByRole("button", { pressed: true })
+  const price = six.locator('[data-slot="model-rate-value"]').first()
+  await expect(active).toContainText(/Best Group.*vip/i)
+  await expect(six).toContainText(
+    "open model details, then select Restore auto",
+  )
+  await expect(price).toContainText("$1.50")
+  await expect(quick.locator("button[aria-pressed]")).toHaveCount(4)
+  await quick.getByRole("button", { name: "+2 Expand" }).click()
+  await expect(quick.locator("button[aria-pressed]")).toHaveCount(6)
+  await quick.getByRole("button", { name: /express/ }).click()
+  await expect(price).toContainText("$9.00")
+  await expect(active).toContainText("express")
+  await preview.getByRole("checkbox", { name: "Check mode" }).check()
+  await expect(six).toContainText("Four shortcuts first")
+  await capture("lock", six, six)
+  await six.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton).click()
+  await expect(six).toContainText("Locked · express")
+  await expect(six.locator('li[aria-current="true"]')).toContainText("express")
+  await capture("details", six, six)
+  const currency = preview.getByRole("combobox", { name: "Price currency" })
+  await currency.selectOption({ label: "CNY" })
+  await expect(price).toContainText("¥64.80")
+  await expect(active).toContainText("express")
+  await capture("cny", six, six)
+  await currency.selectOption({ label: "USD" })
+  await expect(price).toContainText("$9.00")
+  await expect(price).not.toContainText("¥")
+  await six.getByRole("button", { name: "Restore auto" }).click()
+  await expect(price).toContainText("$1.50")
+  await expect(six).toContainText("Auto · vip")
+  await capture("restored", six, six)
+  const width = preview.getByRole("combobox", { name: "Canvas width" })
+  for (const w of [720, 390, 1280]) {
+    await width.selectOption(String(w))
+    const canvas = width.locator(
+      "xpath=ancestor::*[contains(@class,'@container')][1]",
+    )
+    expect((await canvas.boundingBox())!.width).toBeLessThanOrEqual(w)
+    expect(
+      await preview.evaluate((node) => node.scrollWidth - node.clientWidth),
+    ).toBeLessThanOrEqual(1)
+  }
+  await width.selectOption("")
+  await page.setViewportSize({ width: 390, height: 900 })
+  const toggle = directory.getByRole("button", { name: /Site directory/ })
+  await toggle.click()
+  await directory.getByRole("button", { name: "No cards (8)" }).press("Enter")
+  await expect(toggle).toBeFocused()
+  await expect(cards).toHaveCount(0)
+  await expect(preview.getByText(/Management only ·/)).toHaveCount(7)
+  await page.setViewportSize({ width: 1536, height: 1250 })
+  const direct = directory.getByRole("button", { name: "Direct (38)" })
+  await direct.press("Enter")
+  await expect(direct).toBeFocused()
+  await previewSession.site("sub2api")
+  await previewSession.checkInventory([
+    "sub2api",
+    "sub-image",
+    "sub-missing",
+    "sub-ids",
+  ])
+  await expect(sample("sub2api")).toContainText("Key-bound group")
+  await capture("direct-sub2api", directory)
+  await directory.getByRole("button", { name: "Runtime key (2)" }).click()
+  await expect(preview.getByRole("status")).toContainText(
+    "2/2 applicable sites",
+  )
+  const search = preview.getByRole("searchbox")
+  await search.fill("候选")
+  await expect(cards).toHaveCount(1)
+  await expect(sample("pm-candidates")).toContainText(
+    "Availability unconfirmed",
+  )
+  await capture("search", search)
+  await search.fill("not-an-existing-fixture")
+  await expect(preview.getByRole("status")).toContainText("No matching")
+  await capture("empty", search)
+})
+
+test("compares routes and read-only quotes in check mode", async ({
+  page,
+  extensionDir,
+  previewSession,
+}) => {
+  const { preview, sample } = previewSession
+  await page.getByTestId("dev-panel-trigger").click()
+  await page
+    .getByTestId("dev-panel")
+    .getByRole("button", { name: "Groups & routes" })
+    .click()
+  await preview.getByRole("checkbox", { name: "Check mode" }).check()
+  await preview.getByRole("button", { name: "Expand all" }).click()
+  const choose = async (id: ModelCardSample, group: string) => {
+    await sample(id)
+      .getByRole("button", { name: "View quote for " + group, exact: true })
+      .click()
+  }
+  await choose("pm-candidates", "plus")
+  await choose("rightcode", "Premium")
+  await choose("foxcode", "Unknown multiplier")
+  for (const [id, text] of [
+    ["route", "Different unit"],
+    ["rightcode", "messages"],
+    ["foxcode", "No price found"],
+    ["pm-candidates", "Availability unconfirmed"],
+    ["sub2api", "Key-bound group"],
+    ["reference", "VIP"],
+  ] as const) {
+    const target = sample(id)
+    const card = target.locator('[data-slot="card"]')
+    await expect(card).toContainText(text)
+    await expect(target.getByText("Avoid", { exact: true })).toBeVisible()
+    if (id === "sub2api" || id === "reference")
+      await expect(
+        card.getByRole("button", { name: /^View quote for/ }),
+      ).toHaveCount(0)
+    await captureVisualViews({
+      page,
+      extensionDir,
+      ready: target,
+      captureTarget: target,
+      id: "check-" + id,
+      views: workbenchViews.map((view) => ({ ...view, height: 3600 })),
+      beforeCapture: async () => {
+        await target.evaluate((node) =>
+          node.scrollIntoView({ block: "center" }),
+        )
+      },
+    })
+  }
+  await preview.getByRole("button", { name: "Edge cases", exact: true }).click()
+  await expect(sample("empty")).toContainText("Expected empty catalog")
+  await expect(preview.getByText(/Management only ·/)).toHaveCount(7)
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: preview.getByRole("searchbox"),
+    id: "edge",
+    views: workbenchViews,
+  })
+})
+
+test("navigates and searches the workbench across canvas widths", async ({
+  page,
+  extensionDir,
+  previewSession,
+}) => {
+  const { preview, sample, directory } = previewSession
+  const panel = page.getByTestId("dev-panel")
+  const capture = (id: string, ready: Locator, captureTarget?: Locator) =>
+    captureVisualViews({
+      page,
+      extensionDir,
+      id,
+      ready,
+      captureTarget,
+      views: workbenchViews,
+    })
+  await page.getByTestId("dev-panel-trigger").click()
+  await expect(
+    panel.getByRole("button", { name: "Groups & routes" }),
+  ).toBeVisible()
+  await panel.getByRole("tab", { name: "Toolbox" }).click()
+  const toolbox = panel.getByRole("tabpanel", { name: "Toolbox" })
+  await expect(toolbox.getByText("MOCK", { exact: true })).toBeVisible()
+  await capture("tool-badges", toolbox, panel)
+  const edges = await toolbox
+    .getByText(/^(MOCK|DIAG|SEED)$/)
+    .evaluateAll((nodes) =>
+      nodes.map((node) => node.getBoundingClientRect().right),
+    )
+  expect.soft(Math.max(...edges) - Math.min(...edges)).toBeLessThanOrEqual(1)
+  await panel.getByRole("tab", { name: "Current page" }).click()
+  await panel.getByRole("button", { name: "Groups & routes" }).click()
+  const search = preview.getByRole("searchbox")
+  const toolbar = search.locator("../..")
+  const canvas = toolbar.locator("..")
+  await expect(sample("route")).toBeVisible()
+  await expect(
+    directory.getByRole("button", { name: "All (54)" }),
+  ).toHaveAttribute("aria-pressed", "false")
+  await capture("preset", search)
+  const heading = sample("route").getByRole("heading", { level: 2 })
+  const scroll = () =>
+    heading.evaluate((node) => node.scrollIntoView({ block: "start" }))
+  for (const width of [390, 720, 860, 900, 960]) {
+    const viewport = { width: width < 860 ? width : 1360, height: 800 }
+    await page.setViewportSize(viewport)
+    // Exercise the actual rail threshold independent of the options sidebar.
+    if (width >= 860)
+      await canvas.evaluate(
+        (node, w) => (node.style.maxWidth = w + "px"),
+        width,
+      )
+    await scroll()
+    await captureVisualViews({
+      page,
+      extensionDir,
+      id: "scroll-" + width,
+      ready: heading,
+      views: (["light", "dark"] as const).map((theme) => ({
+        ...viewport,
+        theme,
+        id: theme,
+      })),
+      beforeCapture: scroll,
+    })
+    await scroll()
+    const bar = (await toolbar.boundingBox())!
+    const rail = (await directory.boundingBox())!
+    const title = (await heading.boundingBox())!
+    if (process.env.AAH_VISUAL_CAPTURE_DIR)
+      console.info("geometry", width, JSON.stringify({ bar, rail, title }))
+    expect.soft(title.y).toBeGreaterThanOrEqual(bar.y + bar.height)
+    if (width >= 860) {
+      const header = page.getByRole("banner")
+      const bounds = (await header.boundingBox())!
+      expect.soft(bar.y).toBeGreaterThanOrEqual(bounds.y + bounds.height)
+      expect.soft(rail.y).toBeGreaterThanOrEqual(bar.y + bar.height)
+      expect(rail.y + rail.height).toBeLessThanOrEqual(viewport.height)
+    }
+  }
+  await canvas.evaluate((node) => node.style.removeProperty("max-width"))
+  await page.setViewportSize({ width: 1536, height: 1200 })
+  await preview.getByRole("checkbox", { name: "Check mode" }).check()
+  await search.fill("gpt-5.6-sol")
+  const reference = sample("reference")
+  await expect(reference).toBeVisible()
+  await reference.getByRole("button", { name: "View 2 offers" }).click()
+  await expect(
+    reference.getByText("gpt-pro · VIP", { exact: true }),
+  ).toBeVisible()
+  await capture("reference-hint", reference, reference)
+  await search.fill("GPT 5.6 Sol")
+  await expect(search).toHaveValue("GPT 5.6 Sol")
+  await capture("display", search)
+  await expect(
+    reference.getByRole("heading", { name: "GPT 5.6 Sol" }),
+  ).toBeVisible()
+  await search.fill("空目录")
+  await expect(sample("empty")).toContainText("Expected empty catalog")
+  await search.fill("Expected empty catalog")
+  await expect(sample("empty")).toBeVisible()
+  await capture("empty-catalog", search)
+  await search.fill("no-such-model")
+  await expect(preview.getByRole("status")).toContainText("No matching")
+  await capture("clear-search", search)
+  await preview.getByRole("button", { name: "Clear search" }).click()
+  await expect(search).toBeFocused()
+  await expect(sample("route")).toBeVisible()
 })

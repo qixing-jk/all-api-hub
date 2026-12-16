@@ -14,6 +14,7 @@ type LedgerRow = ReturnType<typeof compareRoutes>[number] & {
 /** Keep each route in its original row, including the current selection. */
 export function ModelRouteLedger({
   routes,
+  totalRoutes,
   currentLabel,
   onSelect,
   actions,
@@ -21,7 +22,8 @@ export function ModelRouteLedger({
   language,
 }: {
   routes: LedgerRow[]
-  currentLabel: string
+  totalRoutes: number
+  currentLabel?: string
   onSelect: (id: string) => void
   actions?: ReactNode
   t: TFunction<"modelList">
@@ -29,13 +31,17 @@ export function ModelRouteLedger({
 }) {
   return (
     <div className="@container min-w-0 text-xs @min-[720px]:ps-6">
-      <div className="flex items-center justify-between gap-2 pb-density-1 text-muted-foreground">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-density-1 text-muted-foreground">
         <span>
-          {t("modelList:groupQuotes.allRoutes")} ({routes.length})
+          {t("modelList:groupQuotes.allRoutes")} ({totalRoutes})
         </span>
-        <span className="truncate">
-          {t("modelList:groupQuotes.relativeToRoute", { group: currentLabel })}
-        </span>
+        {currentLabel !== undefined && (
+          <span className="truncate">
+            {t("modelList:groupQuotes.relativeToRoute", {
+              group: currentLabel,
+            })}
+          </span>
+        )}
         {actions}
       </div>
       <div className="divide-y divide-border-subtle border-t border-border-subtle">
@@ -85,21 +91,22 @@ export function ModelRouteLedger({
                 <span className="truncate font-semibold" title={scope.label}>
                   {scope.label}
                 </span>
-                <span className="col-span-2 col-start-2 row-start-2 flex min-w-0 flex-wrap items-center gap-1 wrap-anywhere text-muted-foreground @min-[620px]:col-auto @min-[620px]:row-auto">
-                  {description && <span>{description}</span>}
-                  {facts.map((fact, index) => (
-                    <span
-                      key={`${fact}-${index}`}
-                      className="rounded-md bg-muted/70 px-density-1-5 py-0.5 text-secondary-foreground"
-                    >
-                      {fact}
-                    </span>
-                  ))}
-                  {!description && !facts.length && "—"}
-                </span>
+                {(description || facts.length > 0) && (
+                  <span className="col-span-2 col-start-2 row-start-2 flex min-w-0 flex-wrap items-center gap-1 wrap-anywhere text-muted-foreground @min-[620px]:col-auto @min-[620px]:row-auto">
+                    {description && <span>{description}</span>}
+                    {facts.map((fact, index) => (
+                      <span
+                        key={`${fact}-${index}`}
+                        className="rounded-md bg-muted/70 px-density-1-5 py-0.5 text-secondary-foreground"
+                      >
+                        {fact}
+                      </span>
+                    ))}
+                  </span>
+                )}
                 <span
                   className={cn(
-                    "flex max-w-[68cqw] items-center justify-end gap-1 tabular-nums @max-[410px]:text-end @min-[410px]:gap-2",
+                    "col-start-3 row-start-1 flex max-w-[68cqw] items-center justify-end gap-1 tabular-nums @max-[410px]:text-end @min-[410px]:gap-2 @min-[620px]:col-start-4",
                     statusOnly &&
                       "@max-[410px]:w-36 @max-[410px]:flex-col @max-[410px]:items-end @max-[410px]:gap-0",
                     statusOnly && !selected && "@max-[410px]:py-2",

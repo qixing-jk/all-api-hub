@@ -23,7 +23,10 @@ import {
   type ModelActionGroups,
   type ModelGroupContext,
 } from "~/features/ModelList/groups/groupContext"
-import { formatGroupLabelFromRatios } from "~/features/ModelList/groups/groupLabels"
+import {
+  formatGroupLabelFromRatios,
+  optimalGroupTitle,
+} from "~/features/ModelList/groups/groupLabels"
 import {
   MODEL_LIST_GROUP_SELECTION_SCOPES,
   type ModelListGroupSelectionScope,
@@ -55,6 +58,7 @@ import { cn } from "~/lib/utils"
 import type { ModelListSourceIdentity } from "~/services/modelCatalog/sourceIdentity"
 import { MODEL_LIST_SOURCE_IDENTITY_KINDS } from "~/services/modelCatalog/sourceIdentity"
 import type { ModelPricing } from "~/services/modelList/pricingModel"
+import { MODEL_OFFER_SCOPE_KINDS as OFFER_SCOPE } from "~/services/modelPricing/pricingConstants"
 import type {
   ModelMetadata,
   ResolvedModelVendor,
@@ -234,6 +238,8 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
     selectedModelGroup: props.selectedModelGroup,
     excludedAccountGroups: props.excludedAccountGroups,
     canSelect: !!props.onModelGroupChange,
+    canFilterGroup:
+      !!props.onGroupClick && props.isGroupSelectionInteractive !== false,
     canSaveProviderGroup: !!props.onSaveProviderGroup,
   })
   const { routeCount, showQuoteRows, hasDetails, canExpand } = sections
@@ -341,7 +347,7 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
   // Switchable routes place fallback guidance beside the route list.
   // Single routes keep it in the header.
   const usesRouteQuoteLayout =
-    effectiveOffer?.scope.kind === "route" && !!quotes
+    effectiveOffer?.scope.kind === OFFER_SCOPE.ROUTE && !!quotes
   const routePrice =
     usesRouteQuoteLayout &&
     (summary.amount !== null || summary.rates.length > 0)
@@ -349,6 +355,20 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
       : undefined
   const hasRouteSwitches =
     usesRouteQuoteLayout && canSelect && quotes.groups.length > 1
+  const hasGroupChips =
+    !!quotes && canSelect && !hasRouteOffer && quotes.groups.length > 1
+  const optimalLabel =
+    hasGroupChips &&
+    showsOptimalGroup &&
+    !candidateOnly &&
+    effectiveGroup &&
+    quotes.groups.includes(effectiveGroup)
+      ? formatGroupLabelFromRatios(
+          effectiveGroup,
+          accountRatios,
+          model.groupDisplayNames,
+        )
+      : undefined
   const groupQuoteProps = quotes
     ? {
         ...quotes,
@@ -361,16 +381,40 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
           : undefined,
         priceDisplay,
         exchangeRate,
-        showQuickSwitch: hasRouteOffer,
+        showQuickSwitch: true,
+        hasRouteOffer,
+        optimalGroup: optimalLabel
+          ? {
+              label: t("optimalGroup", { group: optimalLabel }),
+              title: optimalGroupTitle(
+                t,
+                optimalLabel,
+                groupSelectionScope ===
+                  MODEL_LIST_GROUP_SELECTION_SCOPES.ALL_ACCOUNTS,
+                isLowestPrice,
+              ),
+            }
+          : undefined,
+        candidateOnly,
         isStartingTier: calculatedPrice.isStartingTier,
         isLowestPrice,
       }
+    : undefined
+  const detailSourceUrl = isExpanded
+    ? (sections.modelDetails?.quote?.source.url ??
+      (sections.modelDetails?.showPricingDetails
+        ? calculatedPrice.publishedPricing?.source.url
+        : undefined))
     : undefined
   const referenceQuoteContent = reference && (
     <ModelGroupQuotes
       {...reference}
       {...props.referenceExpansion}
-      pricingSourceUrl={model.price_metadata?.source_url}
+      pricingSourceUrl={
+        detailSourceUrl === model.price_metadata?.source_url
+          ? undefined
+          : model.price_metadata?.source_url
+      }
       priceDisplay={priceDisplay}
       exchangeRate={exchangeRate}
     />
@@ -394,6 +438,7 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
   const groupSummary =
     !isSelectedAccountRow &&
     !routeCount &&
+    !sections.bound &&
     groupDetails &&
     primaryUsableGroupLabel
       ? {
@@ -421,10 +466,12 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
       excludedGroups={props.excludedAccountGroups ?? []}
       groupRatios={groupRatios}
       displayNames={model.groupDisplayNames}
-      selectionKind={hasRouteOffer ? "route" : "group"}
+      selectionKind={hasRouteOffer ? OFFER_SCOPE.ROUTE : OFFER_SCOPE.GROUP}
       onChange={(selection) =>
         props.onModelGroupChange?.(
-          selection.kind === "route" ? selection.route : selection.group,
+          selection.kind === OFFER_SCOPE.ROUTE
+            ? selection.route
+            : selection.group,
         )
       }
     />
@@ -499,7 +546,7 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
         effectiveGroup={effectiveGroup}
         isRouteOffer={hasRouteOffer}
         groupRatios={groupRatios}
-        showsOptimalGroup={showsOptimalGroup && !candidateOnly}
+        showsOptimalGroup={showsOptimalGroup && !candidateOnly && !optimalLabel}
         groupSelectionScope={groupSelectionScope}
       />
     </div>
@@ -649,7 +696,11 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
                     })
                 : undefined
             }
-            groupDetails={groupDetails}
+            groupDetails={
+              hasGroupChips && quotes.groups.length === usableGroupLabels.length
+                ? undefined
+                : groupDetails
+            }
           />
           <ModelItemDescription
             model={model}
@@ -682,7 +733,9 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
         <ModelItemDisclosure
           isExpanded={isExpanded}
           routeCount={routeCount}
-          hasDetails={hasDetails}
+          groupCount={sections.groupCount}
+          bound={sections.bound}
+          specs={sections.specs}
           analyticsAction={disclosureAnalyticsAction}
           onToggle={handleToggleExpand}
         >
@@ -702,7 +755,6 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
               schedule={[]}
               source={sections.boundSource}
               sourceLabel={sourceLabel.label}
-              effectiveGroup={effectiveGroup}
             />
           )}
           {details}

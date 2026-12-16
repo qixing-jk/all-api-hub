@@ -1,11 +1,4 @@
-import {
-  Coins,
-  FileText,
-  FlaskConical,
-  LayoutGrid,
-  Route,
-  X,
-} from "lucide-react"
+import { FlaskConical, LayoutGrid, Route, TriangleAlert, X } from "lucide-react"
 import { lazy, Suspense, useMemo, useState } from "react"
 
 import { RootErrorBoundary } from "~/components/RootErrorBoundary"
@@ -15,44 +8,52 @@ import { useDevUnlocked } from "~/utils/core/devMode"
 
 import { useRegisterDevPanelSection } from "./DevPanelSectionsContext"
 import {
-  modelCardScenarios,
+  MODEL_CARD_SCENARIO_IDS,
+  modelCardPresets,
   type ModelCardScenario,
 } from "./modelCardScenarios"
-import type { DevPanelSection } from "./types"
+import { DEV_PANEL_EFFECTS, type DevPanelSection } from "./types"
 
 const ModelCardSamples = lazy(() => import("./ModelCardSamples"))
 const icons = {
-  routes: Route,
-  details: FileText,
-  tokens: Coins,
-  mixed: LayoutGrid,
+  [MODEL_CARD_SCENARIO_IDS.CHANNELS]: Route,
+  [MODEL_CARD_SCENARIO_IDS.BOUNDARIES]: TriangleAlert,
+  [MODEL_CARD_SCENARIO_IDS.MIXED]: LayoutGrid,
 }
 
 /** Keep sample selection local to the open Models page. */
 export function useModelCardPreview() {
   const unlocked = useDevUnlocked()
+  const [visit, setVisit] = useState(0)
   const [scenario, setScenario] = useState<ModelCardScenario>()
   const section = useMemo<DevPanelSection>(
     () => ({
       id: "model-card-preview",
-      title: "Model card preview",
+      title: "Model card workbench",
       category: "preview",
+      effect: DEV_PANEL_EFFECTS.MOCK,
       icon: FlaskConical,
       pages: [MENU_ITEM_IDS.MODELS],
       surfaces: ["options"],
       order: -1,
-      description: "MOCK · Simulated responses in production model cards.",
+      description:
+        "Open production cards with local fixtures. No requests or saved changes.",
       actions: [
-        ...modelCardScenarios.map((item) => ({
+        ...modelCardPresets.map((item) => ({
           id: item.id,
-          label: `MOCK · ${item.label}`,
+          label: item.label,
+          description: item.description,
+          closePanel: true,
           icon: icons[item.id],
-          disabled: scenario === item,
-          run: () => setScenario(item),
+          run: () => {
+            setScenario(item)
+            setVisit((value) => value + 1)
+          },
         })),
         {
           id: "exit",
           label: "Dev: Exit preview",
+          closePanel: true,
           icon: X,
           disabled: !scenario,
           run: () => setScenario(undefined),
@@ -66,7 +67,7 @@ export function useModelCardPreview() {
   if (!unlocked || !scenario) return null
   return (
     <section
-      aria-label={section.title}
+      aria-label="Model card preview"
       className="space-y-density-4 px-4 py-density-4 sm:px-6 sm:py-density-6"
     >
       <Alert
@@ -85,7 +86,7 @@ export function useModelCardPreview() {
         verification, keys and CLI actions are disabled.
       </Alert>
       <RootErrorBoundary
-        key={scenario.id}
+        key={visit}
         fallback={
           <p role="alert">
             Could not load mock responses. Exit preview to return to your

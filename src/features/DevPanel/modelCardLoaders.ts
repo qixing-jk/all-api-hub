@@ -164,6 +164,7 @@ import {
   rightCodeUpstreams,
   sharedChatModels,
   sharedPricingResponse,
+  sixGroupPricing,
   sub2Api,
 } from "./modelCardResponses"
 import { modelCardFixtures, type ModelCardSample } from "./modelCardScenarios"
@@ -279,11 +280,11 @@ function kimiSample(region: keyof typeof KIMI_OPEN_PLATFORM_DEPLOYMENTS) {
 }
 
 /** Let the New API adapter derive token and cache prices from native ratios. */
-function newApiSample() {
+function newApiSample(pricing: unknown) {
   return prepareSample(
     modelCardFixtures["new-api"].site,
     modelCardFixtures["new-api"].title,
-    normalizeNewApiModelPricingResponse(newApiPricing),
+    normalizeNewApiModelPricingResponse(pricing),
   )
 }
 
@@ -547,7 +548,8 @@ const loaders: Record<SyncModelSample, (selected?: string) => ModelListItem[]> =
         true,
       ),
     ),
-    "new-api": newApiSample,
+    "new-api": () => newApiSample(newApiPricing),
+    "six-groups": () => newApiSample(sixGroupPricing),
     sub2api: () => sub2ApiSample("sub2api"),
     "sub-image": () => sub2ApiSample("sub-image"),
     "sub-missing": () => sub2ApiSample("sub-missing"),

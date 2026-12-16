@@ -14,6 +14,7 @@ import {
   type PublishedUnitPrice,
 } from "~/services/modelList/pricingModel"
 import type { ModelOffer } from "~/services/modelPricing/modelOffers"
+import type { MODEL_OFFER_SCOPE_KINDS } from "~/services/modelPricing/pricingConstants"
 import type { PricingPlan } from "~/services/modelPricing/pricingPlan"
 import type { ComparableModelIdentity } from "~/services/models/modelMetadata/modelIdentityIndex"
 import type {
@@ -37,7 +38,7 @@ export interface ModelOfferPrice {
 
 export type ReadModelOfferPrices = (
   groups: string[],
-  kind?: "reference",
+  kind?: typeof MODEL_OFFER_SCOPE_KINDS.REFERENCE,
 ) => ModelOfferPrice[]
 
 export type CalculatedModelItem = {

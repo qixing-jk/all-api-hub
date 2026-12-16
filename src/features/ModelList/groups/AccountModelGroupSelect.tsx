@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next"
 import { Badge, SearchableSelect } from "~/components/ui"
 import { formatGroupLabelFromRatios } from "~/features/ModelList/groups/groupLabels"
 import { cn } from "~/lib/utils"
+import { MODEL_OFFER_SCOPE_KINDS as OFFER_SCOPE } from "~/services/modelPricing/pricingConstants"
 
 const GROUP_SELECT_VALUES = {
   ALL: "all",
@@ -17,7 +18,7 @@ export function AccountModelGroupSelect({
   excludedGroups,
   groupRatios,
   displayNames,
-  selectionKind = "group",
+  selectionKind = OFFER_SCOPE.GROUP,
   segmented = false,
   onChange,
 }: {
@@ -26,12 +27,12 @@ export function AccountModelGroupSelect({
   excludedGroups: string[]
   groupRatios: Record<string, number>
   displayNames?: Record<string, string>
-  selectionKind?: "group" | "route"
+  selectionKind?: typeof OFFER_SCOPE.GROUP | typeof OFFER_SCOPE.ROUTE
   segmented?: boolean
   onChange: (
     selection:
-      | { kind: "group"; group: string | undefined }
-      | { kind: "route"; route: string | undefined },
+      | { kind: typeof OFFER_SCOPE.GROUP; group: string | undefined }
+      | { kind: typeof OFFER_SCOPE.ROUTE; route: string | undefined },
   ) => void
 }) {
   const { t } = useTranslation("modelList")
@@ -75,7 +76,7 @@ export function AccountModelGroupSelect({
       )}
       contentClassName="w-64 max-w-[calc(100vw-2rem)]"
       aria-label={
-        selectionKind === "route"
+        selectionKind === OFFER_SCOPE.ROUTE
           ? t("groupQuotes.currentRoute", { group: activeLabel })
           : t("modelGroupQuickSelect")
       }
@@ -110,9 +111,9 @@ export function AccountModelGroupSelect({
             ? undefined
             : value.slice(GROUP_SELECT_VALUES.GROUP_PREFIX.length)
         onChange(
-          selectionKind === "route"
-            ? { kind: "route", route: selection }
-            : { kind: "group", group: selection },
+          selectionKind === OFFER_SCOPE.ROUTE
+            ? { kind: OFFER_SCOPE.ROUTE, route: selection }
+            : { kind: OFFER_SCOPE.GROUP, group: selection },
         )
       }}
     />

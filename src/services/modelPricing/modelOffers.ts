@@ -1,4 +1,5 @@
 import {
+  MODEL_PRICING_BILLING_TYPES as BILLING,
   MODEL_PRICE_PRECISION_KINDS,
   MODEL_PRICE_SOURCE_KINDS,
   MODEL_UNAVAILABLE_PRICE_REASONS,
@@ -8,6 +9,7 @@ import {
 } from "~/services/modelList/pricingModel"
 
 import {
+  MODEL_OFFER_SCOPE_KINDS as OFFER_SCOPE,
   PRICING_GROUP_MULTIPLIERS,
   PRICING_SOURCE_KINDS,
   PRICING_USAGE_MODES,
@@ -15,10 +17,12 @@ import {
 import type { PricingPlan } from "./pricingPlan"
 import { hasPricingPlanRates } from "./pricingRates"
 
+type ScopeKind = (typeof OFFER_SCOPE)[keyof typeof OFFER_SCOPE]
+
 export type ModelOfferScope =
-  | { kind: "source" }
+  | { kind: typeof OFFER_SCOPE.SOURCE }
   | {
-      kind: "group" | "route" | "key-bound" | "reference"
+      kind: Exclude<ScopeKind, typeof OFFER_SCOPE.SOURCE>
       id: string
       label: string
       description?: string
@@ -50,7 +54,10 @@ function getPublishedNativeOffers(
   if (!native) {
     const index = new Map<string, PublishedModelOffer>()
     for (const offer of offers) {
-      if (offer.scope.kind !== "reference" && !index.has(offer.scope.id))
+      if (
+        offer.scope.kind !== OFFER_SCOPE.REFERENCE &&
+        !index.has(offer.scope.id)
+      )
         index.set(offer.scope.id, offer)
     }
     native = index
@@ -67,7 +74,10 @@ export function hasPublishedNativeOffers(model: ModelPricing) {
 export interface ModelOfferInput {
   model: ModelPricing
   groupRatios: Readonly<Record<string, number>>
-  offerScopeKind?: "group" | "route" | "key-bound"
+  offerScopeKind?: Exclude<
+    ScopeKind,
+    typeof OFFER_SCOPE.SOURCE | typeof OFFER_SCOPE.REFERENCE
+  >
 }
 
 /** Projects catalog facts into a source-level or native scoped model offer. */
@@ -75,9 +85,9 @@ export function resolveModelOffer(
   input: ModelOfferInput,
   group?: string,
 ): ModelOffer {
-  const { model, groupRatios, offerScopeKind = "group" } = input
+  const { model, groupRatios, offerScopeKind = OFFER_SCOPE.GROUP } = input
   if (group === undefined)
-    return { scope: { kind: "source" }, model, pricingFactor: 1 }
+    return { scope: { kind: OFFER_SCOPE.SOURCE }, model, pricingFactor: 1 }
   const published = getPublishedNativeOffers(model)?.get(group)
   const names = model.groupDisplayNames
   return {
@@ -141,15 +151,15 @@ function resolveBillingType(
   known: boolean,
 ) {
   if (plan?.usageMode === PRICING_USAGE_MODES.CUSTOM) return undefined
-  if (plan?.usageMode === PRICING_USAGE_MODES.TOKENS) return 0
-  if (plan?.usageMode === PRICING_USAGE_MODES.REQUEST) return 1
+  if (plan?.usageMode === PRICING_USAGE_MODES.TOKENS) return BILLING.TOKEN
+  if (plan?.usageMode === PRICING_USAGE_MODES.REQUEST) return BILLING.PER_CALL
   return known ? fallback : undefined
 }
 
 /** Projects published reference prices without granting group access or changing the default price. */
 export function resolveReferenceModelOffers(model: ModelPricing): ModelOffer[] {
   return (model.publishedOffers ?? []).flatMap((published) => {
-    if (published.scope.kind !== "reference") return []
+    if (published.scope.kind !== OFFER_SCOPE.REFERENCE) return []
     return [
       {
         scope: published.scope,
@@ -177,7 +187,7 @@ function applyPublishedOffer(
     ...model,
     pricingPlan: plan,
     publishedUnitPrices:
-      offer.scope.kind === "reference"
+      offer.scope.kind === OFFER_SCOPE.REFERENCE
         ? offer.publishedUnitPrices
         : (offer.publishedUnitPrices ?? model.publishedUnitPrices),
     presentation: offer.presentation ?? model.presentation,

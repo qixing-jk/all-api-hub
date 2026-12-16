@@ -170,8 +170,10 @@
     "collapse": "Thu gọn",
     "details": "Chi tiết",
     "expand": "Mở rộng",
-    "routes_other": "{{count}} tuyến",
-    "routesAndDetails_other": "{{count}} tuyến và chi tiết"
+    "groups_other": "{{count}} nhóm · Chi tiết giá",
+    "rates": "Chi tiết đơn giá",
+    "routes_other": "{{count}} tuyến · Đơn giá và quy tắc",
+    "specs": "Thông số và kiến trúc"
   },
   "displayFacts": {
     "accessReason": "Điều kiện truy cập",
@@ -364,7 +366,11 @@
     "automaticRoute": "Tự động chọn tuyến",
     "autoRoute": "Tự động · {{group}}",
     "bestRoute": "Tuyến tốt nhất: {{group}}",
+    "boundRates": "Đơn giá liên kết",
+    "boundReadOnly": "Liên kết với khóa · Chỉ đọc",
     "breakdown": "Chi tiết giá",
+    "candidate": "Ứng viên chưa xác nhận",
+    "compareGroups": "So sánh nhóm",
     "compareRoutes": "So sánh tuyến",
     "current": "Nhóm báo giá: {{group}}",
     "currentKeyGroup": "Nhóm gắn với khóa: {{group}}",
@@ -379,6 +385,7 @@
     "lowest": "Thấp nhất",
     "noQuote": "Chưa có giá",
     "peakWindow": "Giá cao điểm {{days}} {{windows}} ({{timeZone}})",
+    "referenceReadOnly": "Tham khảo · Chỉ đọc",
     "referenceVideo": "Video tham chiếu {{rates}}",
     "relativeToRoute": "So với {{group}}",
     "restoreAuto": "Khôi phục tự động",

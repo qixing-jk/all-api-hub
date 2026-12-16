@@ -11,7 +11,7 @@ import {
   clearDevFixtureApiCredentials,
   countDevFixtureApiCredentials,
 } from "../fixtureApiCredentials"
-import type { DevPanelSection } from "../types"
+import { DEV_PANEL_EFFECTS, type DevPanelSection } from "../types"
 
 type FixtureAction = "add" | "allowance" | "clear"
 
@@ -69,6 +69,7 @@ export function useFixtureApiCredentialsDevSection(
   return useMemo(
     () => ({
       id: "fixture-api-credentials",
+      effect: DEV_PANEL_EFFECTS.SEED,
       title: "Fixture API credentials",
       icon: KeyRound,
       description:

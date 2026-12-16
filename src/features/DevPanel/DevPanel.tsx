@@ -1,5 +1,5 @@
 import { Bug, ChevronRight, Copy, Terminal, Wrench, X } from "lucide-react"
-import { useCallback, useState } from "react"
+import { createContext, useCallback, useContext, useState } from "react"
 
 import { HelpHintIcon } from "~/components/icons/productIcons"
 import Tooltip from "~/components/Tooltip"
@@ -29,11 +29,37 @@ import { useStarPromotionDevSection } from "./sections/starPromotionSection"
 import { useTempContextDevSection } from "./sections/tempContextSection"
 import { useUninstallSurveyDevSection } from "./sections/uninstallSurveySection"
 import {
+  DEV_PANEL_EFFECTS,
   isDevPanelSectionVisible,
   type DevPanelAction,
   type DevPanelInfoRow,
   type DevPanelSection,
 } from "./types"
+
+const ClosePanel = createContext<() => void>(() => {})
+
+/** A preview category can include stateful tools. Only explicit mocks are isolated. */
+function EffectBadge({ section }: { section: DevPanelSection }) {
+  if (section.placement === "footer") return null
+  const effect = section.effect ?? DEV_PANEL_EFFECTS.DIAG
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "shrink-0 rounded px-1.5 py-0.5 font-mono text-xs font-medium",
+        effect === DEV_PANEL_EFFECTS.MOCK
+          ? "bg-primary-soft text-link"
+          : effect === DEV_PANEL_EFFECTS.SEED
+            ? "bg-warning-soft text-warning-text"
+            : section.category === "data"
+              ? "bg-destructive-soft text-destructive-soft-foreground"
+              : "bg-muted text-muted-foreground",
+      )}
+    >
+      {effect}
+    </span>
+  )
+}
 
 const PANEL_TRIGGER_LABEL = "Dev: Open dev panel"
 
@@ -123,12 +149,16 @@ function DevPanelActionView({
   standalone?: boolean
   sectionBusy?: boolean
 }) {
+  const closePanel = useContext(ClosePanel)
   const ActionIcon = action.icon ?? Terminal
   return (
     <button
       type="button"
       aria-label={action.label}
-      onClick={() => void action.run()}
+      onClick={() => {
+        void action.run()
+        if (action.closePanel) closePanel()
+      }}
       disabled={sectionBusy || action.disabled || action.loading}
       aria-busy={action.loading || undefined}
       className={cn(
@@ -149,6 +179,11 @@ function DevPanelActionView({
       )}
       <span className="min-w-0 flex-1 wrap-break-word">
         {action.label.replace(/^Dev:\s*/, "")}
+        {action.description && (
+          <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
+            {action.description}
+          </span>
+        )}
       </span>
     </button>
   )
@@ -185,8 +220,14 @@ function DevPanelSectionView({
     !section.defaultCollapsed
   if (isSingleCommand) {
     return (
-      <div className="flex min-h-11 items-center gap-1">
+      <div
+        className={cn(
+          "flex min-h-11 items-center gap-1",
+          !isCurrentPage && !section.description && "pr-10",
+        )}
+      >
         <DevPanelActionView action={singleAction} standalone />
+        <EffectBadge section={section} />
         {section.description ? (
           <Tooltip
             content={section.description}
@@ -197,7 +238,10 @@ function DevPanelSectionView({
             <button
               type="button"
               aria-label={`About ${section.title}`}
-              className="mr-1 shrink-0 rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
+              className={cn(
+                "shrink-0 rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden",
+                isCurrentPage ? "mr-1" : "mr-1.5",
+              )}
             >
               <HelpHintIcon aria-hidden="true" className="size-3.5" />
             </button>
@@ -225,6 +269,7 @@ function DevPanelSectionView({
           </span>
         ) : null}
       </span>
+      <EffectBadge section={section} />
     </>
   )
 
@@ -556,11 +601,13 @@ function DevPanelBall() {
               </button>
             </Tooltip>
           </div>
-          <DevPanelSectionGroups
-            key={`${surface}:${page ?? ""}`}
-            sections={visibleSections}
-            page={page}
-          />
+          <ClosePanel.Provider value={() => setIsOpen(false)}>
+            <DevPanelSectionGroups
+              key={`${surface}:${page ?? ""}`}
+              sections={visibleSections}
+              page={page}
+            />
+          </ClosePanel.Provider>
         </div>
       ) : null}
     </>
