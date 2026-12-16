@@ -3,7 +3,7 @@ import { useContext, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { WorkflowTransitionIcon } from "~/components/icons/WorkflowTransitionIcon"
-import { Button, IconButton } from "~/components/ui"
+import { IconButton } from "~/components/ui"
 import {
   Popover,
   PopoverContent,
@@ -20,32 +20,28 @@ import toast from "~/lib/notify"
 import { cn } from "~/lib/utils"
 import { PRODUCT_ANALYTICS_ACTION_IDS } from "~/services/productAnalytics/contracts"
 import { createTab } from "~/utils/browser/tabs"
-import { tryParseUrl } from "~/utils/core/urlParsing"
+import { tryParseHttpUrl } from "~/utils/core/urlParsing"
 
 /** Provides the site address commands for an account or saved credential. */
 export function ModelSourceUrlActions({
   source,
   accountFilter,
   sourceBadge,
-  showOpenLabel = false,
+  inSelector = false,
   segmented = false,
-  iconOnlyActions = false,
 }: {
   source: ModelManagementItemSource
   accountFilter?: { label: string; active: boolean; onToggle: () => void }
   sourceBadge?: { label: string; title?: string }
-  showOpenLabel?: boolean
+  inSelector?: boolean
   segmented?: boolean
-  iconOnlyActions?: boolean
 }) {
   const { t } = useTranslation(["modelList", "common"])
   const isAccount = source.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT
   const url = !useContext(LocalModelActions)
     ? (isAccount ? source.account.baseUrl : source.profile.baseUrl)?.trim()
     : undefined
-  const parsedUrl = tryParseUrl(url)
-  const canOpen =
-    parsedUrl?.protocol === "http:" || parsedUrl?.protocol === "https:"
+  const siteUrl = tryParseHttpUrl(url)
   const copyAction = isAccount
     ? PRODUCT_ANALYTICS_ACTION_IDS.CopyAccountSiteUrl
     : PRODUCT_ANALYTICS_ACTION_IDS.CopyBaseUrl
@@ -108,12 +104,12 @@ export function ModelSourceUrlActions({
     }
   }
   const open = () => {
-    if (canOpen) void createTab(parsedUrl.toString(), true)
+    if (siteUrl) void createTab(siteUrl.toString(), true)
   }
 
   if (!accountFilter && !sourceBadge && !url) return null
 
-  if (!showOpenLabel && (accountFilter || sourceBadge)) {
+  if (accountFilter || sourceBadge) {
     const label = accountFilter?.label ?? sourceBadge!.label
     const title = accountFilter ? url || label : (sourceBadge!.title ?? label)
     const capsuleClassName = cn(
@@ -289,7 +285,7 @@ export function ModelSourceUrlActions({
                 <Copy aria-hidden="true" className="size-3.5" />
               </button>
             )}
-            {canOpen && (
+            {siteUrl && (
               <button
                 type="button"
                 {...openTracking.getActionTrackingProps()}
@@ -314,45 +310,32 @@ export function ModelSourceUrlActions({
     )
   }
 
+  const actionProps = {
+    variant: "ghost",
+    size: inSelector ? "none" : "xs",
+    className: inSelector ? "size-8" : undefined,
+  } as const
+
   return (
     <div className="inline-flex min-w-0 items-center gap-0.5">
       <IconButton
-        variant="ghost"
-        size={iconOnlyActions ? "none" : showOpenLabel ? "sm" : "xs"}
-        className={iconOnlyActions ? "size-8" : undefined}
-        title={t("actions.copySiteUrl")}
+        {...actionProps}
         aria-label={t("actions.copySiteUrl")}
         onClick={copy}
         analyticsAction={copyAction}
       >
         <Copy className="size-3.5 text-muted-foreground" />
       </IconButton>
-      {canOpen &&
-        (showOpenLabel && !iconOnlyActions ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            className="shrink-0 whitespace-nowrap"
-            rightIcon={<WorkflowTransitionIcon className="size-3.5" />}
-            onClick={open}
-            analyticsAction={openAction}
-          >
-            {t("actions.openSite")}
-          </Button>
-        ) : (
-          <IconButton
-            variant="ghost"
-            size={iconOnlyActions ? "none" : "xs"}
-            className={iconOnlyActions ? "size-8" : undefined}
-            title={t("actions.openSite")}
-            aria-label={t("actions.openSite")}
-            onClick={open}
-            analyticsAction={openAction}
-          >
-            <WorkflowTransitionIcon className="size-3.5 text-muted-foreground" />
-          </IconButton>
-        ))}
+      {siteUrl && (
+        <IconButton
+          {...actionProps}
+          aria-label={t("actions.openSite")}
+          onClick={open}
+          analyticsAction={openAction}
+        >
+          <WorkflowTransitionIcon className="size-3.5 text-muted-foreground" />
+        </IconButton>
+      )}
     </div>
   )
 }

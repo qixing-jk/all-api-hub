@@ -9,6 +9,7 @@ import {
   createProfileSource,
 } from "~/features/ModelList/catalog/modelManagementSources"
 import { ModelSourceUrlActions } from "~/features/ModelList/catalog/ModelSourceUrlActions"
+import toast from "~/lib/notify"
 import {
   PRODUCT_ANALYTICS_ACTION_IDS,
   PRODUCT_ANALYTICS_ENTRYPOINTS,
@@ -26,6 +27,10 @@ const { trackProductAnalyticsActionStartedMock } = vi.hoisted(() => ({
 
 vi.mock("~/utils/browser/tabs", () => ({
   createTab: vi.fn().mockResolvedValue(undefined),
+}))
+
+vi.mock("~/lib/notify", () => ({
+  default: { success: vi.fn(), error: vi.fn() },
 }))
 
 vi.mock("~/services/productAnalytics/actions", async (importOriginal) => ({
@@ -325,54 +330,99 @@ describe("ModelSourceUrlActions", () => {
     expect(trigger).toBeInTheDocument()
   })
 
-  it("exposes the copy and open actions when the source is not a compact badge", async () => {
+  it("copies the trimmed account URL and opens it in a new tab from the selector", async () => {
     const user = userEvent.setup()
     const writeText = vi.spyOn(navigator.clipboard, "writeText")
-    const source = createAccountSource(
-      buildModelListAccountFixture(SITE_TYPES.NEW_API),
-    )
-    render(
-      <ModelSourceUrlActions source={source} showOpenLabel />,
-      renderOptions,
-    )
+    const source = createAccountSource({
+      ...buildModelListAccountFixture(SITE_TYPES.NEW_API),
+      baseUrl: "  http://account.example.invalid  ",
+    })
+    render(<ModelSourceUrlActions source={source} inSelector />, renderOptions)
 
     await user.click(
       screen.getByRole("button", { name: "modelList:actions.copySiteUrl" }),
     )
     await waitFor(() =>
-      expect(writeText).toHaveBeenCalledWith(source.account.baseUrl),
+      expect(writeText).toHaveBeenCalledWith("http://account.example.invalid"),
     )
 
     await user.click(
       screen.getByRole("button", { name: "modelList:actions.openSite" }),
     )
     expect(createTab).toHaveBeenCalledWith(
-      "https://account.example.invalid/",
+      "http://account.example.invalid/",
       true,
     )
   })
 
-  it("uses equal-size ghost icon actions when requested for the source row", () => {
+  it("allows retrying a failed copy from the same selector button", async () => {
+    const user = userEvent.setup()
+    vi.spyOn(navigator.clipboard, "writeText").mockRejectedValueOnce(
+      new Error("denied"),
+    )
     const source = createAccountSource(
       buildModelListAccountFixture(SITE_TYPES.NEW_API),
     )
-    render(
-      <ModelSourceUrlActions source={source} showOpenLabel iconOnlyActions />,
-      renderOptions,
-    )
+    render(<ModelSourceUrlActions source={source} inSelector />, renderOptions)
+    const copy = screen.getByRole("button", {
+      name: "modelList:actions.copySiteUrl",
+    })
 
-    for (const name of [
-      "modelList:actions.copySiteUrl",
-      "modelList:actions.openSite",
-    ]) {
-      const action = screen.getByRole("button", { name })
-      expect(action).toHaveClass("size-8")
-      expect(action).toHaveClass("bg-transparent")
-    }
-    expect(
-      screen.queryByText("modelList:actions.openSite"),
-    ).not.toBeInTheDocument()
+    await user.click(copy)
+    expect(toast.error).toHaveBeenCalledWith("common:feedback.copyFailed")
+    expect(toast.success).not.toHaveBeenCalled()
+    await user.click(copy)
+    expect(await navigator.clipboard.readText()).toBe(source.account.baseUrl)
+    expect(toast.success).toHaveBeenCalledWith(
+      "modelList:messages.siteUrlCopied",
+    )
   })
+
+  it.each([SITE_TYPES.NEW_API, SITE_TYPES.SUB2API])(
+    "uses equal-size ghost icons for both %s account selector actions",
+    (siteType) => {
+      const source = createAccountSource(buildModelListAccountFixture(siteType))
+      render(
+        <ModelSourceUrlActions source={source} inSelector />,
+        renderOptions,
+      )
+
+      for (const name of [
+        "modelList:actions.copySiteUrl",
+        "modelList:actions.openSite",
+      ]) {
+        const action = screen.getByRole("button", { name })
+        expect(action).toHaveClass("size-8", "bg-transparent")
+        expect(action.textContent).toBe("")
+      }
+    },
+  )
+
+  it.each([
+    ["mailto:help@example.com", 1],
+    ["invalid", 1],
+    ["   ", 0],
+  ] as const)(
+    "hides open and shows the expected copy action count for account URL %j",
+    (baseUrl, copyCount) => {
+      const source = createAccountSource({
+        ...buildModelListAccountFixture(SITE_TYPES.NEW_API),
+        baseUrl,
+      })
+      render(
+        <ModelSourceUrlActions source={source} inSelector />,
+        renderOptions,
+      )
+      expect(
+        screen.queryByRole("button", { name: "modelList:actions.openSite" }),
+      ).not.toBeInTheDocument()
+      expect(
+        screen.queryAllByRole("button", {
+          name: "modelList:actions.copySiteUrl",
+        }),
+      ).toHaveLength(copyCount)
+    },
+  )
 
   it("renders a source label without a URL as a non-interactive badge", () => {
     const source = createProfileSource({
@@ -509,10 +559,7 @@ describe("ModelSourceUrlActions", () => {
       ...profileSource.profile,
       baseUrl: "mailto:help@example.com",
     })
-    render(
-      <ModelSourceUrlActions source={source} showOpenLabel />,
-      renderOptions,
-    )
+    render(<ModelSourceUrlActions source={source} />, renderOptions)
 
     expect(
       screen.getByRole("button", { name: "modelList:actions.copySiteUrl" }),
