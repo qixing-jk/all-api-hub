@@ -745,6 +745,225 @@ describe("native bridge background service", () => {
     },
   )
 
+  const redact = () =>
+    action(BRIDGE_OPERATION.Redaction, { redaction: "masked" })
+  const rawSelection = {
+    accountId: "account-1",
+    selectionIdentity: "fixture-binding",
+    duration: GRANT_DURATION.Permanent,
+  }
+  const authorizeRaw = () => action(BRIDGE_OPERATION.UnlockRaw, rawSelection)
+
+  it("reports a superseded raw revoke while the other tab retains raw access", async () => {
+    await grantAll()
+    mocks.containsPermissions.mockImplementationOnce(async () => {
+      await redact()
+      return true
+    })
+    expect(await action(BRIDGE_OPERATION.RevokeRaw)).toMatchObject({
+      success: false,
+      error: "CONSENT_CHANGED",
+      state: { rawEnabled: true, redaction: "masked" },
+    })
+    expect((await restartBrowser()).rawAccess).toMatchObject({
+      allAccounts: true,
+    })
+  })
+
+  it("rejects a superseded raw unlock while reading the selected account", async () => {
+    await grantAll()
+    await action(BRIDGE_OPERATION.RevokeRaw)
+    mocks.readRawBridgeAccount.mockImplementationOnce(async () => {
+      await redact()
+      return { id: "account-1" }
+    })
+    expect(await authorizeRaw()).toMatchObject({
+      success: false,
+      error: "CONSENT_CHANGED",
+      state: { enabled: true, redaction: "masked" },
+    })
+    expect((await restartBrowser()).rawAccess).toBeUndefined()
+  })
+
+  it.each([true, false])(
+    "waits for carried raw consent to be saved and published, revoke = %s",
+    async (revoke) => {
+      await grantAll()
+      if (!revoke) await action(BRIDGE_OPERATION.RevokeRaw)
+      const audit = createDeferred<void>()
+      const releaseAudit = createDeferred<void>()
+      const saving = createDeferred<void>()
+      const releaseSave = createDeferred<void>()
+      mocks.appendLogHistory.mockImplementationOnce(async () => {
+        audit.resolve()
+        await releaseAudit.promise
+      })
+      mocks.setLocalStorage.mockImplementationOnce(async (values) => {
+        saving.resolve()
+        await releaseSave.promise
+        return Object.assign(mocks.localValues, values)
+      })
+      mocks.holdPublishResponse = true
+      const before = publishCount()
+      const respond = vi.fn()
+      mocks.runtimeMessage?.(
+        {
+          action: "devBridge",
+          ...(revoke
+            ? { operation: BRIDGE_OPERATION.RevokeRaw }
+            : { operation: BRIDGE_OPERATION.UnlockRaw, ...rawSelection }),
+        },
+        { id: "test-extension-id" },
+        respond,
+      )
+      await audit.promise
+      const replacement = redact()
+      const publishing = () =>
+        vi.waitFor(() => expect(publishCount()).toBe(before + 1))
+      // Revocation saves first. New access waits for host confirmation first.
+      if (revoke) await saving.promise
+      else await publishing()
+      releaseAudit.resolve()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(respond).not.toHaveBeenCalled()
+      const acknowledge = () =>
+        emitHostMessage({
+          command: "published",
+          publicationId:
+            mocks.port.postMessage.mock.calls.at(-1)![0].publicationId,
+          directory: "bridge/live",
+        })
+      if (revoke) {
+        releaseSave.resolve()
+        await publishing()
+        expect(respond).not.toHaveBeenCalled()
+        acknowledge()
+      } else {
+        acknowledge()
+        await saving.promise
+        expect(respond).not.toHaveBeenCalled()
+        releaseSave.resolve()
+      }
+      expect((await replacement).success).toBe(true)
+      await vi.waitFor(() =>
+        expect(respond).toHaveBeenCalledWith(
+          expect.objectContaining({ success: true }),
+        ),
+      )
+      mocks.holdPublishResponse = false
+      const restored = await restartBrowser()
+      if (revoke) expect(restored.rawAccess).toBeUndefined()
+      else expect(restored.rawAccess).toMatchObject({ accountId: "account-1" })
+    },
+  )
+
+  it("rejects a superseded raw unlock if a different raw decision wins", async () => {
+    await grantAll()
+    mocks.appendLogHistory.mockImplementationOnce(async () => {
+      expect((await action(BRIDGE_OPERATION.RevokeRaw)).success).toBe(true)
+    })
+    expect(await authorizeRaw()).toMatchObject({
+      success: false,
+      error: "CONSENT_CHANGED",
+    })
+    expect((await restartBrowser()).rawAccess).toBeUndefined()
+  })
+
+  it("preserves the previously authorized target after a failed raw replacement", async () => {
+    await grantAll()
+    mocks.readGrantIdentity
+      .mockResolvedValueOnce("fixture-binding")
+      .mockRejectedValueOnce(new Error("offline"))
+    expect(await authorizeRaw()).toMatchObject({
+      success: false,
+      error: "GRANT_IDENTITY_UNAVAILABLE",
+    })
+    expect((await restartBrowser()).rawAccess).toMatchObject({
+      allAccounts: true,
+    })
+  })
+
+  it("fails closed when a local deletion cannot be verified", async () => {
+    await grantAll()
+    const oldValue = mocks.localValues[DEV_BRIDGE_GRANT_KEY]
+    delete mocks.localValues[DEV_BRIDGE_GRANT_KEY]
+    mocks.getLocalStorageValues.mockRejectedValueOnce(new Error("offline"))
+    mocks.storageChanged?.({ [DEV_BRIDGE_GRANT_KEY]: { oldValue } }, "local")
+    await vi.waitFor(() => expect(mocks.port.disconnect).toHaveBeenCalled())
+    expect((await action(BRIDGE_OPERATION.State)).state?.enabled).toBe(false)
+  })
+
+  it("never stores unpublished raw authority for restart", async () => {
+    await grantAll()
+    await action(BRIDGE_OPERATION.RevokeRaw)
+    const count = publishCount()
+    mocks.holdPublishResponse = true
+    const unlock = authorizeRaw()
+    await vi.waitFor(() => expect(publishCount()).toBe(count + 1))
+    const publication = mocks.port.postMessage.mock.calls.at(-1)![0]
+    const interrupted = structuredClone(mocks.localValues)
+    emitHostMessage({
+      command: "read",
+      reqId: "unconfirmed",
+      scopes: ["accounts"],
+      token: password,
+      raw: true,
+      accountRef: 1,
+    })
+    await vi.waitFor(() =>
+      expect(mocks.port.postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ reqId: "unconfirmed", status: 403 }),
+      ),
+    )
+    emitHostMessage({
+      command: "published",
+      publicationId: publication.publicationId,
+      directory: "bridge/live",
+    })
+    expect((await unlock).success).toBe(true)
+    mocks.holdPublishResponse = false
+    mocks.localValues = interrupted
+    const restored = await restartBrowser()
+    expect(restored.rawAccess).toBeUndefined()
+    expect(restored.state?.scopes).toEqual(BRIDGE_SCOPES)
+  })
+
+  it("ignores an older deletion while replacement durable consent is queued", async () => {
+    await grantAll()
+    await action(BRIDGE_OPERATION.RevokeRaw)
+    const oldValue = mocks.localValues[DEV_BRIDGE_GRANT_KEY]
+    const removing = createDeferred<void>()
+    const finish = createDeferred<void>()
+    mocks.removeLocalStorage.mockImplementationOnce(async (key) => {
+      removing.resolve()
+      await finish.promise
+      delete mocks.localValues[key]
+      mocks.storageChanged?.({ [key]: { oldValue } }, "local")
+      return true
+    })
+    const cleared = action(BRIDGE_OPERATION.GrantDomains, {
+      duration: GRANT_DURATION.Session,
+      scopes: ["accounts"],
+    })
+    await removing.promise
+    const replacement = action(BRIDGE_OPERATION.GrantDomains, {
+      duration: GRANT_DURATION.Hour,
+      scopes: ["runtime"],
+    })
+    await vi.waitFor(async () =>
+      expect((await action(BRIDGE_OPERATION.State)).state?.scopes).toEqual([
+        "runtime",
+      ]),
+    )
+    finish.resolve()
+    await cleared
+    expect(await replacement).toMatchObject({
+      success: true,
+      state: { enabled: true },
+    })
+    expect((await restartBrowser()).state?.scopes).toEqual(["runtime"])
+  })
+
   it("reports a superseded duration while its replacement is still saving", async () => {
     await grantAll()
     const audit = createDeferred<void>()

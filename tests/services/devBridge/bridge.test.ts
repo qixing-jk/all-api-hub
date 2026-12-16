@@ -275,7 +275,9 @@ describe("developer bridge authorization", () => {
       return { id: "account-1" }
     })
     const raw = { accountId: "account-1", duration: GRANT_DURATION.Permanent }
-    await bridge.configure({ raw, selectionIdentity: "identity" })
+    await expect(
+      bridge.configure({ raw, selectionIdentity: "identity" }),
+    ).rejects.toThrow("CONSENT_CHANGED")
     expect(bridge.getRawAccess()).toBeUndefined()
     await bridge.configure({ raw, selectionIdentity: "identity" })
     expect(bridge.getRawAccess()).toMatchObject({ accountId: "account-1" })
@@ -310,15 +312,13 @@ describe("developer bridge authorization", () => {
       await bridge.configure({ enabled: false })
       return "identity"
     })
-    expect(
-      await bridge.configure({
+    await expect(
+      bridge.configure({
         scopes: [...BRIDGE_SCOPES],
         duration: GRANT_DURATION.Permanent,
       }),
-    ).toMatchObject({
-      enabled: false,
-      scopes: [],
-    })
+    ).rejects.toThrow("CONSENT_CHANGED")
+    expect(bridge.getState()).toMatchObject({ enabled: false, scopes: [] })
     expect(bridge.getState().persistent).toBeUndefined()
     expect(deps.publish).toHaveBeenCalledOnce()
   })

@@ -509,7 +509,7 @@ export async function setupDevBridge(): Promise<void> {
   })
   onStorageChanged((_changes, area) => {
     if (area !== "local") return
-    const { enabled, persistent, rawEnabled } = bridge.getState()
+    const { enabled, persistent, rawEnabled, generation } = bridge.getState()
     const grantChange = _changes[DEV_BRIDGE_GRANT_KEY]
     if (grantChange) {
       // Invalidate the captured record. A retry always reads fresh storage,
@@ -523,7 +523,7 @@ export async function setupDevBridge(): Promise<void> {
       grantChange &&
       !grantChange.newValue
     ) {
-      void configureBridge({ enabled: false })
+      void checkRemovedGrant(generation)
       return
     }
     if (
@@ -562,6 +562,19 @@ export async function setupDevBridge(): Promise<void> {
   })
   let restoring: Promise<number | undefined> = beginRestore()
   await restoring
+}
+
+/** A delayed removal can belong to the previous grant while its successor is saving. */
+async function checkRemovedGrant(generation: number) {
+  await bridge.waitForCurrentCommit().catch(() => undefined)
+  const stored = await getLocalStorageValues(DEV_BRIDGE_GRANT_KEY).catch(
+    () => undefined,
+  )
+  if (
+    !stored?.[DEV_BRIDGE_GRANT_KEY] &&
+    generation === bridge.getState().generation
+  )
+    await configureBridge({ enabled: false })
 }
 
 /** Restore previously granted access unless a local grant change overtakes startup. */
