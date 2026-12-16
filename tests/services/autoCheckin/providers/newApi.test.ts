@@ -1768,6 +1768,40 @@ describe("newApiProvider", () => {
     },
   )
 
+  it("retains the manual verification error when the check-in URL is unavailable", async () => {
+    const { account } = prepareAccountSession()
+    vi.mocked(resolveAccountSiteRouteUrl).mockRejectedValueOnce(
+      new Error("No route"),
+    )
+    vi.mocked(newApiFamilyRequests.data).mockResolvedValue({
+      enabled: true,
+      stats: { checked_in_today: false },
+    })
+    vi.mocked(newApiFamilyRequests.envelope)
+      .mockReset()
+      .mockImplementationOnce(async (request, options) => {
+        request.observer?.onDispatch()
+        throw new ApiError(
+          "Verification required",
+          200,
+          options.endpoint,
+          API_ERROR_CODES.ROBOT_CHALLENGE,
+        )
+      })
+    const result = await checkInForTest(account, {
+      ...DEFAULT_PROVIDER_CONTEXT,
+      mutationLifecycle: createAutoCheckinMutationLifecycle(),
+    })
+    expect(result).toMatchObject({
+      status: CHECKIN_RESULT_STATUS.FAILED,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+      rawMessage: "Verification required",
+    })
+    expect(result.messageKey).toBeUndefined()
+    expect(result.messageParams).toBeUndefined()
+    expect(newApiFamilyRequests.envelope).toHaveBeenCalledOnce()
+  })
+
   it("prepares the configured login after an attributed HTTP 401 rejection", async () => {
     const { account, clicked } = prepareAccountSession()
     const mutationLifecycle = createAutoCheckinMutationLifecycle()

@@ -340,12 +340,29 @@ describe("check-in methods compatibility activation", () => {
   const retryClaim = [...readOnly, "POST"] as const
   const verifyRetry = [...retryClaim, "GET"] as const
   it.each([
-    { readback: checked, expected: CHECKIN_RESULT_STATUS.SUCCESS },
-    { readback: unchecked, expected: CHECKIN_RESULT_STATUS.FAILED },
-    { readback: undefined, expected: CHECKIN_RESULT_STATUS.UNCERTAIN },
+    {
+      response: "unrecognized HTML",
+      readback: checked,
+      expected: CHECKIN_RESULT_STATUS.SUCCESS,
+    },
+    {
+      response: "unrecognized HTML",
+      readback: unchecked,
+      expected: CHECKIN_RESULT_STATUS.FAILED,
+    },
+    {
+      response: "unrecognized HTML",
+      readback: undefined,
+      expected: CHECKIN_RESULT_STATUS.UNCERTAIN,
+    },
+    {
+      response: "invalid JSON",
+      readback: checked,
+      expected: CHECKIN_RESULT_STATUS.SUCCESS,
+    },
   ])(
-    "reconciles unrecognized HTML after a daily claim without replay ($expected)",
-    async ({ readback, expected }) => {
+    "reconciles $response after a daily claim without replay ($expected)",
+    async ({ response, readback, expected }) => {
       const account = {
         ...createNewApiExecutionAccount(),
         site_url: ANYROUTER_CONSOLE.origin,
@@ -363,6 +380,10 @@ describe("check-in methods compatibility activation", () => {
         }),
         http.post(endpoint, () => {
           methods.push("POST")
+          if (response === "invalid JSON")
+            return new HttpResponse('{"success":', {
+              headers: { "content-type": "application/json" },
+            })
           return HttpResponse.html(
             "<html><body>Unexpected page</body></html>",
             {
@@ -520,6 +541,16 @@ describe("check-in methods compatibility activation", () => {
   it.each([
     ...configuredClaims,
     {
+      siteUrl: fixtureOrigin,
+      login: { methodId: ACCOUNT_LOGIN_PROVIDERS.LinuxDo },
+      method: "Linux DO",
+      scenario: "day changed after readback",
+      crossMidnight: true,
+      methods: readOnly,
+      status: CHECKIN_RESULT_STATUS.UNCERTAIN,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.CHECKIN_UNCONFIRMED,
+    },
+    {
       siteUrl: ANYROUTER_CONSOLE.origin,
       login: undefined,
       method: "token only",
@@ -540,12 +571,14 @@ describe("check-in methods compatibility activation", () => {
         browserRejection,
         edgeInterception,
         rotateToken,
+        crossMidnight,
       } = {
         directReadback: unchecked,
         retryReadback: unchecked,
         browserRejection: undefined,
         edgeInterception: false,
         rotateToken: false,
+        crossMidnight: false,
         ...testCase,
       }
       const account = {
@@ -626,6 +659,14 @@ describe("check-in methods compatibility activation", () => {
         context: createExecutionContext(),
         async revalidateAccount(config) {
           const latest = await revalidateAccount(config)
+          if (crossMidnight && requests.length >= 2) {
+            const tomorrow = new Date()
+            tomorrow.setDate(tomorrow.getDate() + 1)
+            vi.useFakeTimers({ toFake: ["Date"], now: tomorrow })
+            onTestFinished(() => {
+              vi.useRealTimers()
+            })
+          }
           if (rotateToken && requests.length >= 2) {
             return {
               ...latest,

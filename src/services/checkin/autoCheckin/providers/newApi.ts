@@ -68,6 +68,7 @@ import {
   resolveProviderErrorResult,
 } from "~/services/checkin/autoCheckin/providers/shared"
 import type { AutoCheckinProviderOutcome } from "~/services/checkin/autoCheckin/providers/types"
+import { isCheckInObservationCurrent } from "~/services/checkin/statusObservation"
 import type { ProtectionBypassExecution } from "~/services/protectionBypass/contracts"
 import type { SiteAccount } from "~/types"
 import { AuthTypeEnum } from "~/types"
@@ -260,9 +261,13 @@ function createDailyClaimRecovery(
   // Configured login is separate from retrying the saved token in the browser.
   // A script response may hide a completed claim, so check before retrying.
   let directClaimResult: CheckinResult | undefined
+  let replayObservedAt: number | undefined
   const shouldReplayMutation = async () => {
     const status = await readStatus(true).catch(() => undefined)
-    if (status?.enabled === true && status.checkedInToday === false) return true
+    if (status?.enabled === true && status.checkedInToday === false) {
+      replayObservedAt = status.observedAt
+      return true
+    }
     const confirmed = confirmDailyClaim(account, status)
     if (confirmed) directClaimResult = confirmed
     else if (status?.enabled === false)
@@ -285,7 +290,16 @@ function createDailyClaimRecovery(
         getEffectiveAuthType(latest) === getEffectiveAuthType(account) &&
         latest.account_info.access_token === account.account_info.access_token
     })
-    if (stillAdmitted === false || !sameToken)
+    const accountCurrent = stillAdmitted !== false && sameToken
+    // The browser can finish verification after the day we checked has ended.
+    if (
+      accountCurrent &&
+      replayObservedAt !== undefined &&
+      !isCheckInObservationCurrent(replayObservedAt)
+    ) {
+      directClaimResult = createUnconfirmedCheckInResult(account)
+    }
+    if (!accountCurrent || directClaimResult)
       throw new ApiError(
         "The saved check-in request is no longer current",
         undefined,
