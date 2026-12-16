@@ -4,6 +4,7 @@ import { OPTIONS_PAGE_PATH } from "~/constants/extensionPages"
 import { SITE_TYPES } from "~/constants/siteType"
 import { SUB2API_PANEL_PROOF_REASONS } from "~/constants/sub2api"
 import { MODEL_LIST_TEST_IDS } from "~/features/ModelList/testIds"
+import { DEV_UNLOCK_KEY } from "~/services/devBridge/contracts"
 import { LITELLM_MODEL_PRICE_TABLE_URL } from "~/services/modelPricing/modelPriceTable"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
 import { readStoredAccounts } from "~~/e2e/scenarios/accountManualAdd"
@@ -801,3 +802,184 @@ for (const { language, width, label } of [
     })
   })
 }
+
+test("keeps pricing field drift visible across filters and distinguishes cache reads", async ({
+  context,
+  page,
+  extensionId,
+  extensionDir,
+}) => {
+  const account = await seedPlazaAccount(context, page, "en")
+  await page.setViewportSize({ width: 1280, height: 850 })
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.addInitScript(
+    (key) => localStorage.setItem(key, "true"),
+    DEV_UNLOCK_KEY,
+  )
+  let reads = 0
+  const warnings: string[] = []
+  page.on("console", (msg) => {
+    if (msg.text().startsWith("[pricing-audit]")) warnings.push(msg.text())
+  })
+  await context.route(origin + "/**", (route) => {
+    const plaza =
+      new URL(route.request().url()).pathname === "/api/v1/model-plaza"
+    if (plaza) reads++
+    return route.fulfill({
+      json: {
+        code: 0,
+        message: "success",
+        data: plaza
+          ? {
+              groups: [
+                {
+                  id: 1,
+                  name: "standard",
+                  rate_multiplier: 1,
+                  models: [
+                    {
+                      name: "audit-model",
+                      pricing: {
+                        billing_mode: "token",
+                        input_price: 0.000002,
+                        output_price: 0.000005,
+                        cache_write_12h_price: 1,
+                        cache_write_24h_price: 0,
+                      },
+                    },
+                  ],
+                },
+              ],
+            }
+          : [],
+      },
+    })
+  })
+  await page.goto(
+    `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}?accountId=${account.id}#models`,
+  )
+  const heading = page.getByRole("heading", { name: "audit-model" })
+  await expect(heading).toBeVisible()
+  const audit = page.getByRole("region", { name: "Pricing fields" })
+  const summary = audit.getByRole("button", { name: /Pricing fields/ })
+  await expect(summary).toContainText("1 unmapped", { timeout: 4000 })
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: summary,
+    id: "audit-live",
+  })
+  await expect(summary).toBeInViewport({ ratio: 1 })
+  expect(warnings.join("")).toContain("cache_write_24h_price")
+  expect(warnings.join("")).not.toContain("audit-model")
+  await summary.click()
+  await expect(
+    page.getByText(/groups\[\]\.models\[\]\.pricing\.cache_write_24h_price/),
+  ).toBeVisible()
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: summary,
+    id: "audit-live-open",
+  })
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: audit,
+    id: "audit-live",
+    views: [
+      { id: "dark", width: 1280, height: 850, theme: "dark" },
+      { id: "mobile", width: 390, height: 844, theme: "dark" },
+    ],
+    beforeCapture: () =>
+      audit.evaluate((panel) => panel.scrollIntoView({ block: "center" })),
+  })
+  await page
+    .getByPlaceholder("Enter model name or description...")
+    .fill("no-results")
+  await expect(heading).toHaveCount(0)
+  await expect(summary).toContainText("1 unmapped")
+  await page.reload()
+  await expect(heading).toBeVisible()
+  await expect(summary).toContainText("cache-only")
+  expect(reads).toBe(1)
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: summary,
+    id: "audit-cache",
+  })
+})
+
+test("shows invalid pricing and failed scans before opening the audit", async ({
+  context,
+  page,
+  extensionId,
+  extensionDir,
+}) => {
+  const account = await seedPlazaAccount(context, page, "en")
+  await page.setViewportSize({ width: 1280, height: 850 })
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.addInitScript(
+    (key) => localStorage.setItem(key, "true"),
+    DEV_UNLOCK_KEY,
+  )
+  // One unparseable model makes this a failed scan. The preceding
+  // invalid price still needs to surface in the same response.
+  await context.route(origin + "/**", (route) =>
+    route.fulfill({
+      json: {
+        code: 0,
+        message: "success",
+        data:
+          new URL(route.request().url()).pathname === "/api/v1/model-plaza"
+            ? {
+                groups: [
+                  {
+                    id: 1,
+                    name: "standard",
+                    models: [
+                      {
+                        name: "bad-rate",
+                        pricing: { billing_mode: "token", input_price: -1 },
+                      },
+                      null,
+                    ],
+                  },
+                ],
+              }
+            : [],
+      },
+    }),
+  )
+  await page.goto(
+    `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}?accountId=${account.id}#models`,
+  )
+  const audit = page.getByRole("region", { name: "Pricing fields" })
+  const toggle = audit.getByRole("button", { name: /Pricing fields/ })
+  await expect(toggle).toHaveAttribute("aria-expanded", "false")
+  await expect(toggle).toContainText(/invalid-value × [1-9]/)
+  await expect(toggle).toContainText(/failed × [1-9]/)
+  await expect(
+    page.getByText("Loading model data...", { exact: true }),
+  ).toBeHidden({ timeout: 15000 })
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: toggle,
+    id: "audit-error",
+  })
+  await toggle.click()
+  await expect(
+    audit.getByText("groups[].models[].pricing.input_price"),
+  ).toBeVisible()
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: audit,
+    id: "audit-error",
+    views: [{ id: "mobile", width: 390, height: 844, theme: "dark" }],
+    beforeCapture: () =>
+      audit.evaluate((panel) => panel.scrollIntoView({ block: "center" })),
+  })
+})

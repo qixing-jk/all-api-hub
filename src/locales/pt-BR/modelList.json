@@ -141,6 +141,19 @@
   "diagnostics": {
     "all": "Todas as ofertas",
     "attention": "Revisar {{value}}",
+    "audit": {
+      "copy": "Copiar JSONL",
+      "empty": "Não há amostras de preços para esta seleção.",
+      "fixtures": "Amostras",
+      "restore": "Restaurar amostra",
+      "scanned": "{{value}} analisadas",
+      "scope": "Contagem de respostas das fontes de preços registradas. Os catálogos em cache não contêm os campos originais.",
+      "session": "Todas as solicitações desta aba",
+      "simulate": "Simular mudanças",
+      "simulated": "Simulação apenas para auditoria",
+      "title": "Campos de preços",
+      "unmapped": "{{value}} sem mapeamento"
+    },
     "byGroup": "Por grupo de cobrança",
     "byOrigin": "Por origem do site",
     "clearSearch": "Limpar busca",

@@ -7,6 +7,8 @@ import {
   type ModelCardScenario,
 } from "~/features/DevPanel/modelCardScenarios"
 import { MODEL_LIST_TEST_IDS } from "~/features/ModelList/testIds"
+import { SITE_TYPES } from "~/services/accountSiteDefinitions/identifiers"
+import { DEV_UNLOCK_KEY } from "~/services/devBridge/contracts"
 import { test as base, expect } from "~~/e2e/fixtures/extensionTest"
 import {
   forceExtensionLanguage,
@@ -115,11 +117,16 @@ async function createPreviewSession(
   const list = page.getByTestId(MODEL_LIST_TEST_IDS.page)
   await expect(list).toBeVisible()
   const open = page.getByRole("button", { name: "Dev: Open dev panel" })
-  await expect(open).toHaveCount(0)
-  await page.evaluate(() =>
-    localStorage.setItem("aah_dev_features_unlocked", "true"),
-  )
-  await page.reload()
+  // Development builds permanently enable the panel. The default test
+  // build must still demonstrate the locked state and explicit unlock.
+  if (process.env.AAH_E2E_DIAGNOSTICS !== "1") {
+    await expect(open).toHaveCount(0)
+    await page.evaluate(
+      (key) => localStorage.setItem(key, "true"),
+      DEV_UNLOCK_KEY,
+    )
+    await page.reload()
+  }
   await expect(list).toBeVisible()
   const panel = page.getByRole("dialog", { name: "Dev panel", exact: true })
   const preview = page.getByRole("region", { name: "Model card preview" })
@@ -1482,4 +1489,161 @@ test("navigates and searches the workbench across canvas widths", async ({
   await preview.getByRole("button", { name: "Clear search" }).click()
   await expect(search).toBeFocused()
   await expect(sample("route")).toBeVisible()
+})
+
+test("scopes simulated drift to the visible pricing samples during search", async ({
+  page,
+  extensionDir,
+  previewSession,
+}) => {
+  const { preview, openMixed, site } = previewSession
+  await openMixed()
+  await site(SITE_TYPES.BANANAROUTER)
+  await page.setViewportSize({ width: 1280, height: 730 })
+  const audit = preview.getByRole("region", { name: "Pricing fields" })
+  const summary = audit.getByRole("button", { name: /Pricing fields/ })
+  await summary.click()
+  const simulate = audit.getByRole("button", { name: "Simulate drift" })
+  const restore = audit.getByRole("button", { name: "Restore sample" })
+  await simulate.click()
+  await expect(summary).toContainText("Simulation · Audit only")
+  await expect(summary).toContainText("2 unmapped")
+
+  const search = preview.getByRole("searchbox", { name: "Search all samples" })
+  await search.fill("six-group-chat")
+  await expect(
+    preview.getByRole("heading", { name: "six-group-chat" }),
+  ).toBeVisible()
+  await expect(audit.getByRole("list")).toContainText("six-groups")
+  await expect(audit).not.toContainText("priceCacheWrite24hTokens")
+  await expect(summary).toContainText("0 unmapped")
+  await expect(restore).toHaveCount(0)
+  await expect(simulate).toHaveCount(0)
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: audit,
+    id: "audit-search",
+  })
+  await expect(summary).toContainText("Samples")
+  await expect(summary).not.toContainText("Simulation")
+
+  await search.clear()
+  await expect(summary).toContainText("Simulation · Audit only")
+  await expect(summary).toContainText("2 unmapped")
+  await expect(restore).toBeVisible()
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: audit,
+    id: "audit-search-cleared",
+  })
+  await restore.click()
+  await expect(summary).toContainText("Samples")
+  await expect(summary).toContainText("0 unmapped")
+})
+
+test("audits raw pricing fields independently of the rendered quotes", async ({
+  page,
+  extensionDir,
+  previewSession,
+}) => {
+  const { preview, openMixed, site } = previewSession
+  await openMixed()
+  await site(SITE_TYPES.BANANAROUTER)
+  const ready = preview.getByRole("status")
+  await expect(ready).toContainText("2/2 scenarios loaded")
+  await page.setViewportSize({ width: 1280, height: 730 })
+  await captureVisualViews({ page, extensionDir, ready, id: "audit-summary" })
+  const audit = preview.getByRole("region", { name: "Pricing fields" })
+  const summary = audit.getByRole("button", { name: /Pricing fields/ })
+  await expect(summary).toContainText("0 unmapped", { timeout: 3000 })
+  await summary.click()
+  await preview.getByRole("button", { name: "Simulate drift" }).click()
+  await expect(summary).toContainText("2 unmapped")
+  await expect(
+    preview.getByText(/groups\[\]\.priceCacheWrite24hTokens/),
+  ).toBeVisible()
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: audit,
+    beforeCapture: () =>
+      audit.evaluate((panel) => {
+        if (window.innerWidth < 640) panel.scrollIntoView({ block: "center" })
+      }),
+    id: "audit-drift",
+    views: [
+      { id: "desktop", width: 1280, height: 730, theme: "light" },
+      { id: "mobile", width: 390, height: 844, theme: "dark" },
+    ],
+  })
+  await page.setViewportSize({ width: 390, height: 844 })
+  const restore = audit.getByRole("button", { name: "Restore sample" })
+  const copy = audit.getByRole("button", { name: "Copy JSONL" })
+  await expect(restore).toBeVisible()
+  await expect(copy).toBeVisible()
+  expect((await restore.boundingBox())!.y).toBeCloseTo(
+    (await copy.boundingBox())!.y,
+    0,
+  )
+  const list = audit.getByRole("list")
+  const trigger = page.getByRole("button", { name: "Dev: Open dev panel" })
+  expect(await list.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  )
+  expect(
+    await list.evaluate((el) => el.getBoundingClientRect().right),
+  ).toBeLessThan((await trigger.boundingBox())!.x)
+  await page.setViewportSize({ width: 1280, height: 730 })
+  // Never touch the host clipboard, including in headed runs.
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: async (text: string) => {
+          document.documentElement.dataset.auditCopy = text
+        },
+      },
+    })
+  })
+  await copy.click()
+  const exported = await page.evaluate(
+    () => document.documentElement.dataset.auditCopy!,
+  )
+  expect(exported.split("\n").map((line) => JSON.parse(line))).toContainEqual(
+    expect.objectContaining({
+      v: 1,
+      fixture: "route",
+      code: "unknown-key",
+      path: "groups[].priceCacheWrite24hTokens",
+    }),
+  )
+  expect(exported).not.toMatch(/gpt-image|default-特价|0\.04/)
+  const toast = page.getByText("Diagnostic report copied", { exact: true })
+  await expect(toast).toBeVisible()
+  await restore.click()
+  await expect(summary).toContainText("0 unmapped")
+  await expect(toast).toBeHidden({ timeout: 10000 })
+  await site(SITE_TYPES.NEW_API)
+  await expect(summary).toContainText("4 scanned")
+  await expect(summary).toContainText("0 unmapped")
+  await expect(summary).not.toContainText("not-instrumented")
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: summary,
+    id: "audit-family",
+  })
+  for (const id of [SITE_TYPES.CLI_PROXY_API, SITE_TYPES.VO_API_V2]) {
+    await site(id)
+    await expect(audit).toContainText("No pricing samples for this selection.")
+    await expect(copy).toHaveCount(0)
+    await expect(audit.getByRole("list")).toHaveCount(0)
+    await captureVisualViews({
+      page,
+      extensionDir,
+      ready: audit,
+      id: "audit-empty-" + id,
+    })
+  }
 })

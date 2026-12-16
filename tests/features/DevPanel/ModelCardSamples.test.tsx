@@ -851,6 +851,41 @@ it("shows four quick choices and lets a developer lock a sixth group then reset"
   ).toHaveTextContent(/vip|optimal/i)
 })
 
+it("limits the simulated audit to matching samples during a model search", async () => {
+  const user = userEvent.setup()
+  render(<ModelCardSamples samples={["route"]} />)
+  const audit = within(
+    await screen.findByRole("region", { name: /diagnostics.audit.title/ }),
+  )
+  const summary = audit.getByRole("button", { name: /diagnostics.audit.title/ })
+  await user.click(summary)
+  await user.click(
+    audit.getByRole("button", { name: /diagnostics.audit.simulate/ }),
+  )
+  const drift = "groups[].priceCacheWrite24hTokens"
+  expect(audit.getByText(drift)).toBeVisible()
+  expect(summary).toHaveTextContent("diagnostics.audit.simulated")
+
+  const search = screen.getByRole("searchbox")
+  await user.click(search)
+  await user.paste("six-group-chat")
+  expect(await screen.findByText("six-group-chat")).toBeVisible()
+  expect(audit.queryByText(drift)).not.toBeInTheDocument()
+  expect(
+    audit.queryByRole("button", { name: /diagnostics.audit.restore/ }),
+  ).toBeNull()
+  expect(summary).toHaveTextContent("diagnostics.audit.fixtures")
+
+  await user.clear(search)
+  expect(summary).toHaveTextContent("diagnostics.audit.simulated")
+  expect(audit.getByText(drift)).toBeVisible()
+  await user.click(
+    audit.getByRole("button", { name: /diagnostics.audit.restore/ }),
+  )
+  expect(summary).toHaveTextContent("diagnostics.audit.fixtures")
+  expect(audit.queryByText(drift)).not.toBeInTheDocument()
+})
+
 it("filters the full directory by source and finds models and candidate checks across shapes", async () => {
   const user = userEvent.setup()
   render(<ModelCardSamples samples={["route"]} />)

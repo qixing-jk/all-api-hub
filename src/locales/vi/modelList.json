@@ -127,6 +127,19 @@
   "diagnostics": {
     "all": "Tất cả báo giá",
     "attention": "Kiểm tra {{value}}",
+    "audit": {
+      "copy": "Sao chép JSONL",
+      "empty": "Không có mẫu giá cho lựa chọn này.",
+      "fixtures": "Mẫu",
+      "restore": "Khôi phục mẫu",
+      "scanned": "Đã quét {{value}}",
+      "scope": "Đếm phản hồi từ các nguồn giá đã đăng ký. Danh mục trong bộ nhớ đệm không chứa trường gốc để kiểm tra.",
+      "session": "Mọi yêu cầu trong thẻ này",
+      "simulate": "Mô phỏng thay đổi",
+      "simulated": "Chỉ mô phỏng kiểm tra",
+      "title": "Trường giá",
+      "unmapped": "{{value}} chưa ánh xạ"
+    },
     "byGroup": "Theo nhóm tính phí",
     "byOrigin": "Theo origin của trang",
     "clearSearch": "Xóa tìm kiếm",

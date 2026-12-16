@@ -18,6 +18,7 @@ import type {
   ApiTransportRequestObserver,
   ApiTransportResponse,
 } from "~/services/apiTransport/type"
+import { observePricingWire } from "~/services/modelPricing/audit/session"
 import { createLogger } from "~/utils/core/logger"
 
 /** Execution controls shared by protocol-specific request preparation. */
@@ -234,6 +235,12 @@ export async function fetchPreparedJsonResponse(
         response.headers,
       )
 
+      if (
+        (import.meta.env.MODE === "development" ||
+          import.meta.env.MODE === "test") &&
+        response.ok
+      )
+        observePricingWire(request.siteType, prepared.url, body)
       return {
         ok: response.ok,
         status: response.status,

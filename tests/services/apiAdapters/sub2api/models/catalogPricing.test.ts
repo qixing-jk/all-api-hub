@@ -673,6 +673,39 @@ it.each([
   },
 )
 
+it("scales channel token prices by the dashboard rate independently of channel group multipliers", () => {
+  const price = (channelRate: number, dashboardRate: number) => {
+    const group = {
+      id: 9,
+      rate_multiplier: channelRate,
+      user_rate_multiplier: channelRate,
+    }
+    const model = {
+      name: "example-priced-model",
+      pricing: {
+        billing_mode: "token",
+        input_price: 0.000001,
+        output_price: 0.000002,
+      },
+    }
+    const response = applySub2ApiPriceEstimates({
+      models: [{ id: model.name }],
+      group: { groupId: "9", groupName: "vip" },
+      groupRates: { "9": dashboardRate },
+      priceTable,
+      pricingCatalogs: {
+        channels: [
+          { platforms: [{ groups: [group], supported_models: [model] }] },
+        ],
+      },
+    })
+    return atIndex(response.data, 0).token_price_usd_per_million?.input
+  }
+  expect(price(7, 1)).toBe(1)
+  expect(price(19, 1)).toBe(1)
+  expect(price(19, 2)).toBe(2)
+})
+
 it("keeps unresolved channel policy and ambiguous station rows out of estimated fallback", () => {
   const item = {
     name: "example-priced-model",

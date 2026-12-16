@@ -127,6 +127,19 @@
   "diagnostics": {
     "all": "すべての料金",
     "attention": "{{value}} 件を確認",
+    "audit": {
+      "copy": "JSONL をコピー",
+      "empty": "選択した項目に価格サンプルはありません。",
+      "fixtures": "サンプル",
+      "restore": "サンプルを戻す",
+      "scanned": "スキャン済み {{value}} 件",
+      "scope": "登録された料金情報源の応答を集計します。キャッシュには確認用の元フィールドがありません。",
+      "session": "このタブの全リクエスト",
+      "simulate": "変更をシミュレート",
+      "simulated": "監査のみシミュレーション中",
+      "title": "料金フィールド",
+      "unmapped": "未対応 {{value}} 件"
+    },
     "byGroup": "課金グループ別",
     "byOrigin": "サイトのオリジン別",
     "clearSearch": "検索をクリア",

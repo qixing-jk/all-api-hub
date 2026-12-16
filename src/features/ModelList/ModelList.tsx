@@ -40,6 +40,7 @@ import { StatusIndicator } from "~/features/ModelList/presentation/StatusIndicat
 import { useModelListSourcePresentation } from "~/features/ModelList/presentation/useModelListSourcePresentation"
 import { MODEL_LIST_BILLING_MODES } from "~/features/ModelList/pricing/billingModes"
 import { PricingDiagnostics } from "~/features/ModelList/pricing/PricingDiagnosticsPanel"
+import { LivePricingFieldAudit } from "~/features/ModelList/pricing/PricingFieldAudit"
 import { PricingScenarioNavigation } from "~/features/ModelList/pricing/pricingScenarioNavigation"
 import { BatchVerifyModelsDialog } from "~/features/ModelList/verification/BatchVerifyModelsDialog"
 import { useModelListVerificationResults } from "~/features/ModelList/verification/useModelListVerificationResults"
@@ -539,6 +540,8 @@ export default function ModelList(props: {
         selectorTriggerRef={sourceSelectorTriggerRef}
       />
 
+      {(import.meta.env.MODE === "development" ||
+        import.meta.env.MODE === "test") && <LivePricingFieldAudit />}
       {shouldShowSourceSetupEmptyState ? (
         <EmptyState
           icon={<Cpu className="h-12 w-12" />}

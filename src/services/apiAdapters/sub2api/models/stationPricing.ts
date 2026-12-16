@@ -2,6 +2,10 @@ import { z } from "zod"
 
 import { CURRENCIES } from "~/constants/money"
 import {
+  SUB2API_BILLING_MODES as STATION_BILLING_MODES,
+  SUB2API_WHOLE_REQUEST_BASIS as WHOLE_REQUEST_BASIS,
+} from "~/services/apiService/sub2api/type"
+import {
   MODEL_PRICE_PRECISION_KINDS,
   MODEL_PRICE_SOURCE_KINDS,
   MODEL_PRICING_BILLING_TYPES,
@@ -28,14 +32,6 @@ import {
 } from "~/services/modelPricing/pricingPlan"
 import { scalePricingRates } from "~/services/modelPricing/pricingRates"
 import { isRecord } from "~/utils/core/object"
-
-const STATION_BILLING_MODES = {
-  TOKEN: "token",
-  PER_REQUEST: "per_request",
-  IMAGE: "image",
-} as const
-
-const WHOLE_REQUEST_BASIS = "whole_request"
 
 const amount = z.number().finite().nonnegative().nullish()
 const priceFields = {
@@ -89,6 +85,11 @@ const modelSchema = z.object({
     })
     .nullish(),
 })
+/** Keep the diagnostic field inventory checked against both wire projections. */
+export type StationPriceField =
+  | keyof z.infer<typeof modelSchema>["pricing"]
+  | keyof z.infer<typeof intervalSchema>
+
 const tokenFields = [
   {
     meter: PRICING_METERS.INPUT,

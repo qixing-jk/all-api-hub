@@ -14,6 +14,7 @@ import {
 export async function createLocaleAssetContents(
   localeRoot: string,
   language: SupportedUiLanguage,
+  includeDiagnostics = true,
 ) {
   const languageDir = path.join(localeRoot, language)
   const namespaceFiles = (await readdir(languageDir, { withFileTypes: true }))
@@ -29,7 +30,14 @@ export async function createLocaleAssetContents(
     namespaceFiles.map(async (filename) => {
       const namespace = filename.slice(0, -".json".length)
       const contents = await readFile(path.join(languageDir, filename), "utf8")
-      return [namespace, JSON.parse(contents)] as const
+      const messages = JSON.parse(contents)
+      if (
+        !includeDiagnostics &&
+        namespace === "modelList" &&
+        messages.diagnostics
+      )
+        delete messages.diagnostics.audit
+      return [namespace, messages] as const
     }),
   )
 
@@ -42,7 +50,11 @@ export default defineWxtModule((wxt) => {
   wxt.hooks.hook("build:publicAssets", async (_wxt, files) => {
     const assets = await Promise.all(
       SUPPORTED_UI_LANGUAGES.map(async (language) => ({
-        contents: await createLocaleAssetContents(localeRoot, language),
+        contents: await createLocaleAssetContents(
+          localeRoot,
+          language,
+          wxt.config.mode === "development" || wxt.config.mode === "test",
+        ),
         relativeDest: getAppLocaleAssetPath(language),
       })),
     )

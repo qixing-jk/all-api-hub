@@ -134,6 +134,19 @@
   "diagnostics": {
     "all": "All offers",
     "attention": "Review {{value}}",
+    "audit": {
+      "copy": "Copy JSONL",
+      "empty": "No pricing samples for this selection.",
+      "fixtures": "Samples",
+      "restore": "Restore sample",
+      "scanned": "{{value}} scanned",
+      "scope": "Counts include responses from registered pricing sources. Cached catalogs have no raw fields to check.",
+      "session": "This tab · All requests",
+      "simulate": "Simulate drift",
+      "simulated": "Simulation · Audit only",
+      "title": "Pricing fields",
+      "unmapped": "{{value}} unmapped"
+    },
     "byGroup": "By billing group",
     "byOrigin": "By site origin",
     "clearSearch": "Clear search",
