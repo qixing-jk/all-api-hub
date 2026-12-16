@@ -49,7 +49,48 @@ pnpm dev:bridge:read -- --installation-id <installation-id> --scope accounts --s
 
 The installation ID and current snapshot directory appear in the bridge settings. Set `AAH_DEV_BRIDGE_CLIENT` to label a CLI caller in the local audit history.
 
+If the pipe closes before a complete response arrives or stays idle for 15 seconds, `dev:bridge:read` reports `BRIDGE_UNAVAILABLE` and exits with code `2`.
+
 Revoking the bridge immediately closes the read socket, clears session authorizations, and deletes snapshots. Other processes may already have copied data they read. Local files and socket ACLs isolate other users on supported systems, while processes running as the same user remain within the same OS trust boundary.
+
+## Verify one saved account in disposable Chromium
+
+Use [verify-account.mjs](../../scripts/dev-bridge/verify-account.mjs) for an offline saved-account check. It consumes the live response in memory. Avoid piping or redirecting `dev:bridge:read --raw`, which prints the raw record.
+
+1. In a trusted checkout, use the Node.js version in [`.nvmrc`](../../.nvmrc) with its default TypeScript support. Install Playwright Chromium with `pnpm exec playwright install chromium` if needed and run `pnpm build`. The runner loads this checkout's `.output/chrome-mv3`. Rebuild after extension changes.
+2. The owner registers the host above for the **source** extension, unlocks developer mode, opens Basic Settings → General → Developer Data Bridge, enables it and grants `nativeMessaging`. Set the access password and authorize only **Accounts**. Keep the source browser open.
+3. In the raw access selector, confirm the site, note the number before its name and grant that one account access for five minutes. Give the agent the installation ID and this number. The bridge resolves the number against the current list and checks the stable ID. If the list changes, check the selection again. Never probe successive numbers.
+4. Supply `AAH_DEV_BRIDGE_TOKEN` through the runner's process environment only. Keep passwords out of chat, command arguments, history and files. For an owner-operated PowerShell 7.1+ session, replace the two example arguments below.
+
+```powershell
+try {
+  $env:AAH_DEV_BRIDGE_TOKEN = Read-Host "Bridge password" -MaskInput
+  node scripts/dev-bridge/verify-account.mjs --installation-id <installation-id> --account-ref 3
+} finally {
+  Remove-Item Env:AAH_DEV_BRIDGE_TOKEN -ErrorAction SilentlyContinue
+}
+```
+
+5. Revoke raw access in the source settings after the run. Disable the bridge when finished. Revocation or expiry stops new reads and cannot recall an in-flight copy.
+
+The runner makes one authenticated raw request as `verify-account`. It requires one account with an HTTP(S) base URL free of embedded credentials, query and fragment. It carries over site URL, site type, disabled state, site user ID and the active saved access token **or** session cookie. It generates a temporary local ID and label. It drops login passwords, refresh tokens, secondary credentials, notes, tags, check-in settings and usage history. Accounts relying on ambient browser login or missing saved credentials cannot be verified this way.
+
+The target uses a private CDP pipe, a new OS temporary profile outside the checkout and offline Chromium with a loopback discard proxy. It ignores existing CDP sessions. Before importing it disables global automatic check-in, UI pretrigger and account refresh. The account also opts out of automatic check-in. No refresh credentials or website login state are provisioned for token rotation. The check reads back storage before and after opening the Options account card and matches its site, type and disabled state. It verifies neither provider login nor token validity, onboarding or check-in.
+
+The CLI emits one JSON result without account fields, screenshots, traces or raw errors. Exit `0` requires the card checks, account removal, browser closure and profile deletion. Exit `2` indicates an input, authorization, transport or filtering problem. Exit `1` indicates a browser, scenario or cleanup failure. Inspect `stage`, any allowlisted `reason` and cleanup flags. If deletion fails, `remainingProfile` identifies the temporary directory by name. Forced termination or power loss can leave sensitive files. Close only the matching Chromium process and remove only its verified `aah-bridge-profile-*` directory. Ordinary deletion does not guarantee secure erasure.
+
+### Reproduce with controlled data
+
+After building, run the following from the repository root. The tests serve synthetic replies on a fresh private pipe and launch the actual extension. They require no installed source bridge, account or password.
+
+```powershell
+try {
+  $env:AAH_TEST_BRIDGE_BROWSER = "1"
+  pnpm exec vitest run tests/scripts/bridgeAccount.test.ts tests/scripts/bridgeAccountCli.test.ts tests/services/devBridge
+} finally {
+  Remove-Item Env:AAH_TEST_BRIDGE_BROWSER -ErrorAction SilentlyContinue
+}
+```
 
 ## Validation boundary
 

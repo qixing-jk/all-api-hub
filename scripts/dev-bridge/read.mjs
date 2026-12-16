@@ -1,8 +1,21 @@
-import net from "node:net"
 import process from "node:process"
 
 import { readOption } from "./arguments.mjs"
-import { getPipePath, verifyPrivatePipePath } from "./pipe-path.mjs"
+import {
+  ACCOUNT_SCOPE,
+  INSTALLATION_ID_PATTERN,
+  requestBridge,
+  SCOPE_NOT_AUTHORIZED,
+} from "./request.mjs"
+
+// Keep the standalone reader usable without Node's TypeScript loader.
+const supportedScopes = new Set([
+  ACCOUNT_SCOPE,
+  "configs",
+  "diagnostics",
+  "preferences",
+  "runtime",
+])
 
 const args = process.argv.slice(2)
 const installationId = readOption(args, "--installation-id")
@@ -15,29 +28,18 @@ for (let index = 0; index < args.length; index++) {
 }
 if (
   !installationId ||
-  !/^[0-9a-f-]{36}$/i.test(installationId) ||
+  !INSTALLATION_ID_PATTERN.test(installationId) ||
   scopes.length === 0
 )
   throw new Error(
     "Usage: pnpm dev:bridge:read -- --installation-id <id> --scope accounts [--scope configs]",
   )
-if (
-  scopes.some(
-    (scope) =>
-      ![
-        "accounts",
-        "configs",
-        "diagnostics",
-        "preferences",
-        "runtime",
-      ].includes(scope),
-  )
-)
+if (scopes.some((scope) => !supportedScopes.has(scope)))
   throw new Error("Unsupported bridge scope")
 if (
   raw &&
   (scopes.length !== 1 ||
-    scopes[0] !== "accounts" ||
+    scopes[0] !== ACCOUNT_SCOPE ||
     !Number.isSafeInteger(accountRef) ||
     accountRef < 1)
 )
@@ -48,37 +50,13 @@ if (!process.env.AAH_DEV_BRIDGE_TOKEN)
   throw new Error(
     "Set AAH_DEV_BRIDGE_TOKEN in this agent or MCP server environment before reading bridge data",
   )
-const pipePath = getPipePath(installationId)
 let response
 try {
-  await verifyPrivatePipePath(pipePath)
-  response = await new Promise((resolve, reject) => {
-    const socket = net.createConnection(pipePath)
-    let output = ""
-    socket.setEncoding("utf8")
-    socket.on("connect", () =>
-      socket.write(
-        `${JSON.stringify({
-          scopes,
-          client: process.env.AAH_DEV_BRIDGE_CLIENT ?? "cli",
-          token: process.env.AAH_DEV_BRIDGE_TOKEN,
-          ...(raw ? { raw: true, accountRef } : {}),
-        })}\n`,
-      ),
-    )
-    socket.on("data", (chunk) => {
-      output += chunk
-      const newline = output.indexOf("\n")
-      if (newline >= 0) {
-        socket.end()
-        try {
-          resolve(JSON.parse(output.slice(0, newline)))
-        } catch (error) {
-          reject(error)
-        }
-      }
-    })
-    socket.on("error", reject)
+  response = await requestBridge(installationId, {
+    scopes,
+    client: process.env.AAH_DEV_BRIDGE_CLIENT ?? "cli",
+    token: process.env.AAH_DEV_BRIDGE_TOKEN,
+    ...(raw ? { raw: true, accountRef } : {}),
   })
 } catch (error) {
   process.exitCode = 2
@@ -88,7 +66,7 @@ try {
 if (!response) process.exit(process.exitCode)
 if (response.status !== 200) {
   process.exitCode = 2
-  process.stderr.write(`${response.error ?? "SCOPE_NOT_AUTHORIZED"}\n`)
+  process.stderr.write(`${response.error ?? SCOPE_NOT_AUTHORIZED}\n`)
 } else {
   process.stdout.write(`${JSON.stringify(response.snapshots, null, 2)}\n`)
 }

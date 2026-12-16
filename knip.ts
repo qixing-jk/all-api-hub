@@ -9,6 +9,8 @@ const config: KnipConfig = {
     "vitest.config.ts",
     // Tailwind 4 loads its imports/plugins from the CSS linked by WXT HTML.
     "src/styles/style.css",
+    // Invoked directly by Node, documented in docs/development/dev-bridge.md.
+    "scripts/dev-bridge/verify-account.mjs",
     "scripts/diagnostics/collect-extension-memory.mjs",
     "scripts/diagnostics/compare-extension-memory.mjs",
     "scripts/diagnostics/compare-lazy-loading.mjs",
