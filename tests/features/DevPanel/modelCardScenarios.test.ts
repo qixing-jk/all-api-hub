@@ -62,7 +62,7 @@ it("keeps all cross-cutting variants under their owning site without duplicating
   ).toEqual({
     bananarouter: ["route", "meters"],
     openrouter: ["detail", "specs", "personal", "public-retry"],
-    "new-api": ["new-api", "unresolved", "timed"],
+    "new-api": ["six-groups", "new-api", "unresolved", "timed"],
     sub2api: ["sub2api", "sub-image", "sub-missing", "sub-ids"],
     relayfor: ["relay", "relay-error"],
     midcode: ["reference", "reference-text"],

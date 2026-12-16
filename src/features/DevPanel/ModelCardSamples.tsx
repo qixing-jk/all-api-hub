@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from "react"
+import { useLayoutEffect, useMemo, useRef, useState } from "react"
 
 import { Button } from "~/components/ui"
 import { CURRENCIES } from "~/constants/money"
-import { isAccountSiteType, type SiteType } from "~/constants/siteType"
+import { isAccountSiteType } from "~/constants/siteType"
 import { MODEL_MANAGEMENT_SOURCE_KINDS } from "~/features/ModelList/catalog/modelManagementSources"
 import { LocalModelActions } from "~/features/ModelList/presentation/ModelCardActions"
 import ModelItem from "~/features/ModelList/presentation/ModelItem"
@@ -13,19 +13,20 @@ import {
 import { resolveKnownAccountExchangeRate } from "~/features/ModelList/pricing/accountExchangeRate"
 import { DEFAULT_MODEL_PRICE_COMPARISON_WEIGHTS } from "~/features/ModelList/pricing/priceComparison"
 import { calculateModelListPrices } from "~/features/ModelList/pricing/priceEvaluation"
-import {
-  MODEL_LIST_ACCOUNT_SOURCE_ROUTES,
-  resolveModelListAccountSourceReadiness,
-} from "~/services/modelList/accountSources/readiness"
+import type { CurrencyType } from "~/types"
 
+import { modelCardChecks } from "./modelCardChecks"
+import { ModelCardDirectory } from "./ModelCardDirectory"
 import {
-  loadModelCardSample,
-  type LoadedModelCardSample,
-} from "./modelCardLoaders"
+  CARD_SCOPE_KINDS,
+  selectSamples,
+  useSamples,
+  type CardScope,
+} from "./modelCardInventory"
+import { loadModelCardSample } from "./modelCardLoaders"
 import {
-  mixedSamples,
   modelCardFixtures,
-  modelCardShapes,
+  modelCardScenarios,
   type ModelCardSample,
 } from "./modelCardScenarios"
 import { modelCardUsage } from "./modelCardUsage"
@@ -36,20 +37,44 @@ const localActions = {
     "This change affects only this sample. Reset cards to restore the fixture.",
 }
 const weights = DEFAULT_MODEL_PRICE_COMPARISON_WEIGHTS
-const shapes = Object.entries(modelCardShapes)
-const sites: SiteType[] = shapes.flatMap(([, shape]) => shape.sites).sort()
+
+/** Empty protocol responses still have an expected outcome to verify. */
+function SampleCheck({ id, checks }: { id: ModelCardSample; checks: boolean }) {
+  const check = modelCardChecks[id]
+  return !checks ? (
+    <p className="text-xs text-muted-foreground">
+      <span className="font-medium text-link">Try</span> · {check.action}
+    </p>
+  ) : (
+    <div className="space-y-1 border-l-2 border-primary/30 pl-3 text-xs leading-relaxed">
+      <p>
+        <strong>Try</strong> · {check.action}
+      </p>
+      <p className="text-success-text">
+        <strong>Expect</strong> · {check.expect}
+      </p>
+      <p className="text-destructive">
+        <strong>Avoid</strong> · {check.avoid}
+      </p>
+    </div>
+  )
+}
 
 /** Re-evaluate the current model independently when its local selection changes. */
 function SampleCard({
   id,
   raw,
   variant,
+  checks,
+  currency,
   expanded,
   toggle,
   referenceExpansion,
 }: {
   id: ModelCardSample
   variant: string
+  checks: boolean
+  currency?: CurrencyType
   raw: ModelListItem
   expanded: boolean
   toggle: () => void
@@ -63,7 +88,7 @@ function SampleCard({
     pricingScenario: usage?.scenario,
     rawItems: [current],
     getGroupCandidates: () => (selected ? [selected] : undefined),
-    comparisonCurrency: CURRENCIES.USD,
+    comparisonCurrency: currency ?? CURRENCIES.USD,
     priceComparisonWeights: weights,
   })
   const save = async (group: string) => {
@@ -93,6 +118,7 @@ function SampleCard({
           )}
         </span>
       </header>
+      <SampleCheck id={id} checks={checks} />
       {items.map((item) => {
         return (
           <ModelItem
@@ -104,8 +130,9 @@ function SampleCard({
                 : undefined,
               item.model.price_metadata,
             )}
+            showsOptimalGroup={item.hasUniquelyOptimalGroup}
             showEndpointTypes
-            priceDisplay={{ showReference: true }}
+            priceDisplay={{ target: currency, showReference: !currency }}
             selectedModelGroup={selected}
             onModelGroupChange={setSelected}
             onSaveProviderGroup={
@@ -123,216 +150,326 @@ function SampleCard({
   )
 }
 
-/** Hold the main and reference disclosure state by fixture and model identity. */
-function SampleGrid({
+/** Reference disclosures are independent of the main card disclosure. */
+function referenceKey(key: string) {
+  return "ref:" + key
+}
+
+/** Render a shape with its cards, parse failures and sites without fixtures. */
+function SampleSection({
+  section: { id, label, expected, results },
+  expanded,
+  toggle,
+  checks,
+  currency,
+}: {
+  section: ReturnType<typeof selectSamples>["sections"][number]
+  expanded: readonly string[]
+  toggle: (key: string) => void
+  checks: boolean
+  currency?: CurrencyType
+}) {
+  return (
+    <section aria-label={label} className="space-y-3">
+      <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b pb-2">
+        <h2 className="text-sm font-semibold">
+          <span className="mr-2 font-mono text-link">{id}</span>
+          {label}
+        </h2>
+        <span className="text-xs wrap-anywhere text-muted-foreground">
+          {expected.map((entry) => entry.site).join(" · ")}
+        </span>
+      </header>
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,max(26rem,45%)),1fr))] items-start gap-5">
+        {results.map(({ id, title, variant, failed, cards }) =>
+          failed ? (
+            <p
+              data-sample={id}
+              key={id}
+              role="alert"
+              className="text-destructive"
+            >
+              MOCK · {title} · Parse failed ({id})
+            </p>
+          ) : !cards.length ? (
+            <div key={id} data-sample={id} className="space-y-2 text-sm">
+              <p>MOCK · {title} · Expected empty catalog</p>
+              {checks && <SampleCheck id={id} checks={checks} />}
+            </div>
+          ) : (
+            cards.map(({ key, raw }) => (
+              <SampleCard
+                key={key}
+                raw={raw}
+                id={id}
+                variant={variant}
+                currency={currency}
+                checks={checks}
+                expanded={expanded.includes(key)}
+                toggle={() => toggle(key)}
+                referenceExpansion={{
+                  expanded: expanded.includes(referenceKey(key)),
+                  onExpand: () => toggle(referenceKey(key)),
+                }}
+              />
+            ))
+          ),
+        )}
+        {expected.map(({ site, reason, samples }) =>
+          reason || !samples.length ? (
+            <div
+              key={site}
+              className="space-y-1 border-l-2 border-muted-foreground/40 pl-3 text-xs"
+            >
+              <strong>
+                {reason ?? "Missing response"} · {site}
+              </strong>
+              <p className="text-muted-foreground">
+                {!reason
+                  ? "A supported source needs a fixture."
+                  : isAccountSiteType(site)
+                    ? "This account type exposes no model catalog or pricing source."
+                    : "This integration manages resources without an account model catalog."}
+              </p>
+            </div>
+          ) : null,
+        )}
+      </div>
+    </section>
+  )
+}
+
+const control =
+  "min-w-0 max-w-full rounded-md border bg-card px-2 py-1.5 text-xs"
+
+/** Filters change the fixture scope. Display controls preserve local selections. */
+export default function ModelCardSamples({
   samples,
-  expected,
 }: {
   samples: readonly ModelCardSample[]
-  expected: SiteType[]
 }) {
-  const [expanded, setExpanded] = useState<string[]>([])
-  // The grid is remounted on scope changes and reset. Wait for native async
-  // replays before enabling bulk expansion so every card participates.
-  const [responses, setResponses] = useState(() =>
-    samples.map((id) => loadModelCardSample(id)),
-  )
-  const results = useMemo(() => {
-    if (
-      !responses.every(
-        (result): result is LoadedModelCardSample =>
-          !(result instanceof Promise),
+  const canvas = useRef<HTMLDivElement>(null)
+  const toolbar = useRef<HTMLDivElement>(null)
+  const searchInput = useRef<HTMLInputElement>(null)
+  // Control rows wrap independently of the directory breakpoint.
+  useLayoutEffect(() => {
+    const container = canvas.current
+    const bar = toolbar.current
+    if (!container || !bar) return
+    const measure = () =>
+      container.style.setProperty(
+        "--preview-toolbar-height",
+        bar.offsetHeight + "px",
       )
-    )
-      return null
-    return responses.map((result) => {
-      const cards = result.items.map((raw) => ({
-        raw,
-        key: result.id + ":" + getModelItemKey(raw),
-      }))
-      return { ...result, cards }
-    })
-  }, [responses])
-  useEffect(() => {
-    if (!results) void Promise.all(responses).then(setResponses)
-  }, [results, responses])
-  if (!results) return <p role="status">Loading mock responses…</p>
-  const keys = results.flatMap((result) => result.cards.map((card) => card.key))
+    measure()
+    if (typeof ResizeObserver === "undefined") return
+    const observer = new ResizeObserver(measure)
+    observer.observe(bar)
+    return () => observer.disconnect()
+  }, [])
+  const { packets, counts } = useSamples()
+  const [scope, setScope] = useState<CardScope>({
+    kind: CARD_SCOPE_KINDS.SAMPLES,
+    samples,
+  })
+  const [search, setSearch] = useState("")
+  const [checks, setChecks] = useState(false)
+  const [width, setWidth] = useState("")
+  const [currency, setCurrency] = useState<CurrencyType>()
+  const [expanded, setExpanded] = useState<string[]>([])
+  const [reset, setReset] = useState(0)
+  const query = search.trim().toLowerCase()
+  const {
+    sections,
+    keys,
+    failed,
+    covered,
+    missing,
+    skipped,
+    applicable,
+    total,
+    loading,
+  } = useMemo(
+    () => selectSamples(packets, scope, query),
+    [packets, scope, query],
+  )
   const toggle = (key: string) =>
     setExpanded((previous) =>
       previous.includes(key)
         ? previous.filter((k) => k !== key)
         : [...previous, key],
     )
-  const failures = results.filter((result) => result.failed)
-  const covered = new Set(
-    results
-      .filter((result) => result.items.length)
-      .map((result) => result.site),
-  )
-  const missing: SiteType[] = []
-  const unsupported: SiteType[] = []
-  const managed: SiteType[] = []
-  for (const site of expected) {
-    if (!isAccountSiteType(site)) managed.push(site)
-    else if (
-      resolveModelListAccountSourceReadiness({ siteType: site }).route ===
-      MODEL_LIST_ACCOUNT_SOURCE_ROUTES.Unsupported
-    )
-      unsupported.push(site)
-    else if (!results.some((result) => result.site === site)) missing.push(site)
+  const clear = () => {
+    setExpanded([])
+    setReset((value) => value + 1)
   }
-  const notApplicable = unsupported.length + managed.length
+  const scrollToStart = () => {
+    if (canvas.current && canvas.current.getBoundingClientRect().top < 0)
+      canvas.current.scrollIntoView({ block: "start" })
+  }
+  const select = (next: CardScope) => {
+    scrollToStart()
+    setScope(next)
+    setSearch("")
+    clear()
+  }
   return (
-    <>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p role="status" className="text-sm">
-          {results.length - failures.length}/{results.length}{" "}
-          {results.length === 1 ? "scenario" : "scenarios"} loaded ·{" "}
-          {keys.length} {keys.length === 1 ? "card" : "cards"} · {covered.size}/
-          {expected.length - notApplicable} applicable{" "}
-          {expected.length - notApplicable === 1 ? "site" : "sites"} ·{" "}
-          {missing.length} missing · {failures.length} failed · {notApplicable}{" "}
-          not applicable
-        </p>
-        <div className="flex flex-wrap gap-2">
+    <div
+      ref={canvas}
+      className="@container mx-auto w-full"
+      style={{ maxWidth: width ? Number(width) : undefined }}
+    >
+      <div
+        ref={toolbar}
+        className="z-10 mb-3 space-y-2 border-b bg-background py-2 @min-[860px]:sticky @min-[860px]:top-(--options-header-height)"
+      >
+        <div className="flex flex-wrap items-center gap-1">
+          {modelCardScenarios.map((item) => (
+            <button
+              type="button"
+              key={item.id}
+              aria-pressed={
+                !query &&
+                scope.kind === CARD_SCOPE_KINDS.SAMPLES &&
+                scope.samples === item.samples
+              }
+              onClick={() =>
+                select({
+                  kind: CARD_SCOPE_KINDS.SAMPLES,
+                  samples: item.samples,
+                })
+              }
+              className="rounded-full px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-accent aria-pressed:bg-primary-soft aria-pressed:text-link"
+            >
+              {item.label}
+            </button>
+          ))}
+          <input
+            ref={searchInput}
+            type="search"
+            aria-label="Search all samples"
+            placeholder="Site, model or status…"
+            className={control + " ml-auto min-w-36 flex-1"}
+            value={search}
+            onChange={(event) => {
+              scrollToStart()
+              setSearch(event.target.value)
+              setExpanded([])
+            }}
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <select
+            aria-label="Price currency"
+            className={control}
+            value={currency ?? ""}
+            onChange={(event) =>
+              setCurrency(
+                event.target.value === CURRENCIES.CNY
+                  ? CURRENCIES.CNY
+                  : event.target.value === CURRENCIES.USD
+                    ? CURRENCIES.USD
+                    : undefined,
+              )
+            }
+          >
+            <option value="">Original + estimate</option>
+            <option value={CURRENCIES.USD}>USD</option>
+            <option value={CURRENCIES.CNY}>CNY</option>
+          </select>
+          <select
+            aria-label="Canvas width"
+            className={control}
+            value={width}
+            onChange={(event) => setWidth(event.target.value)}
+          >
+            <option value="">Fit width</option>
+            {[1280, 720, 390].map((w) => (
+              <option key={w} value={w}>
+                {w}px
+              </option>
+            ))}
+          </select>
+          <label className="mr-auto flex cursor-pointer items-center gap-1.5 px-1 text-xs">
+            <input
+              type="checkbox"
+              checked={checks}
+              onChange={(event) => setChecks(event.target.checked)}
+            />
+            Check mode
+          </label>
           <Button
-            size="sm"
+            size="xs"
             variant="outline"
+            disabled={loading || !keys.length}
             onClick={() =>
-              setExpanded(keys.flatMap((key) => [key, "ref:" + key]))
+              setExpanded(keys.flatMap((key) => [key, referenceKey(key)]))
             }
           >
             Expand all
           </Button>
-          <Button size="sm" variant="outline" onClick={() => setExpanded([])}>
+          <Button size="xs" variant="outline" onClick={() => setExpanded([])}>
             Collapse all
+          </Button>
+          <Button size="xs" variant="ghost" onClick={clear}>
+            Reset cards
           </Button>
         </div>
       </div>
-      <LocalModelActions.Provider value={localActions}>
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,max(28rem,45%)),1fr))] items-start gap-4">
-          {results.map(({ id, title, variant, failed, cards }) =>
-            failed ? (
-              <p
-                data-sample={id}
-                key={id}
-                role="alert"
-                className="text-destructive"
-              >
-                MOCK · {title} · Parse failed ({id})
-              </p>
-            ) : !cards.length ? (
-              <p data-sample={id} key={id}>
-                MOCK · {title} · Expected empty catalog
-              </p>
+      <div className="grid items-start gap-4 [--directory-top:calc(var(--options-header-height)+var(--preview-toolbar-height)+0.75rem)] @min-[860px]:grid-cols-[238px_minmax(0,1fr)]">
+        <ModelCardDirectory
+          scope={query ? undefined : scope}
+          counts={counts}
+          select={select}
+        />
+        <div
+          key={reset}
+          className="min-w-0 space-y-5 @min-[860px]:[&_*]:scroll-mt-(--preview-toolbar-height)"
+        >
+          <p role="status" className="text-xs text-muted-foreground">
+            {loading ? (
+              "Loading mock responses…"
+            ) : !sections.length ? (
+              <>
+                No matching sites or models.{" "}
+                {query && (
+                  <Button
+                    size="xs"
+                    variant="link"
+                    onClick={() => {
+                      setSearch("")
+                      searchInput.current?.focus()
+                    }}
+                  >
+                    Clear search
+                  </Button>
+                )}
+              </>
             ) : (
-              cards.map(({ key, raw }) => (
-                <SampleCard
-                  key={key}
-                  id={id}
-                  raw={raw}
-                  variant={variant}
-                  expanded={expanded.includes(key)}
-                  toggle={() => toggle(key)}
-                  referenceExpansion={{
-                    expanded: expanded.includes("ref:" + key),
-                    onExpand: () => toggle("ref:" + key),
-                  }}
+              <>
+                {total - failed}/{total}{" "}
+                {total === 1 ? "scenario" : "scenarios"} loaded · {keys.length}{" "}
+                {keys.length === 1 ? "card" : "cards"} · {covered}/{applicable}{" "}
+                applicable {applicable === 1 ? "site" : "sites"} · {missing}{" "}
+                missing · {failed} failed · {skipped} not applicable
+              </>
+            )}
+          </p>
+          <LocalModelActions.Provider value={localActions}>
+            {!loading &&
+              sections.map((section) => (
+                <SampleSection
+                  key={section.id}
+                  section={section}
+                  expanded={expanded}
+                  toggle={toggle}
+                  checks={checks}
+                  currency={currency}
                 />
-              ))
-            ),
-          )}
+              ))}
+          </LocalModelActions.Provider>
         </div>
-      </LocalModelActions.Provider>
-      <div className="space-y-1 text-xs wrap-anywhere text-muted-foreground">
-        {unsupported.length > 0 && (
-          <p>MOCK · No account model source · {unsupported.join(", ")}</p>
-        )}
-        {managed.length > 0 && (
-          <p>MOCK · Management only · {managed.join(", ")}</p>
-        )}
-        {missing.length > 0 && (
-          <p>MOCK · Missing response · {missing.join(", ")}</p>
-        )}
       </div>
-    </>
-  )
-}
-
-/** Scope changes remount local card state. A site filter searches across all shapes. */
-export default function ModelCardSamples({
-  samples,
-}: {
-  samples: readonly ModelCardSample[]
-}) {
-  const [shape, setShape] = useState("")
-  const [site, setSite] = useState("")
-  const [reset, setReset] = useState(0)
-  const selected = shapes.find(([id]) => id === shape)
-  const expected = site
-    ? sites.filter((value) => value === site)
-    : selected
-      ? selected[1].sites
-      : samples === mixedSamples
-        ? sites
-        : [...new Set(samples.map((id) => modelCardFixtures[id].site))]
-  const visible =
-    site || selected
-      ? mixedSamples.filter((id) =>
-          expected.includes(modelCardFixtures[id].site),
-        )
-      : samples
-  return (
-    <>
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <select
-          aria-label="Mock card shape"
-          className="max-w-full rounded-md border bg-card px-2 py-1"
-          value={site ? "focused" : shape}
-          onChange={(event) => {
-            setShape(event.target.value)
-            setSite("")
-          }}
-        >
-          {site && (
-            <option value="focused" disabled>
-              All shapes for site
-            </option>
-          )}
-          <option value="">
-            {samples === mixedSamples ? "All shapes" : "Selected samples"}
-          </option>
-          {shapes.map(([id, { label }]) => (
-            <option key={id} value={id}>
-              {id} · {label}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="Mock site"
-          className="max-w-full rounded-md border bg-card px-2 py-1"
-          value={site}
-          onChange={(event) => setSite(event.target.value)}
-        >
-          <option value="">All sites</option>
-          {sites.map((value) => (
-            <option key={value}>{value}</option>
-          ))}
-        </select>
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={() => setReset((value) => value + 1)}
-        >
-          Reset cards
-        </Button>
-      </div>
-      <SampleGrid
-        key={[shape, site, reset].join(":")}
-        samples={visible}
-        expected={expected}
-      />
-    </>
+    </div>
   )
 }

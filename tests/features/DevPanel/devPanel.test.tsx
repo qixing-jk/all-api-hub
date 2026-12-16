@@ -202,6 +202,7 @@ describe("DevPanel", () => {
       screen.getByRole("button", { name: "Dev: Add 5 fixture accounts" }),
     ).toBeVisible()
     expect(screen.queryByText("Dialogs")).not.toBeInTheDocument()
+    expect(screen.getByText("SEED")).toBeVisible()
     expect(
       screen.getByRole("group", { name: "Build information" }),
     ).toBeVisible()
@@ -219,6 +220,8 @@ describe("DevPanel", () => {
       screen.getByRole("group", { name: "Data maintenance" }),
     ).toBeVisible()
     expect(screen.queryByText("Dev pages")).not.toBeInTheDocument()
+    expect(screen.getByText("MOCK")).toBeVisible()
+    expect(screen.getAllByText("DIAG").length).toBeGreaterThan(1)
     // A single preview command is immediately actionable, without a wrapper toggle.
     expect(
       screen.getByRole("button", { name: "Dev: Preview key provisioning" }),

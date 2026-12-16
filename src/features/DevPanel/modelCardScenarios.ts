@@ -121,6 +121,11 @@ function protocol<T extends SiteType>(
 
 /** Protocol examples, fixed against the 2026-12-14 adapter contracts. */
 export const modelCardFixtures = {
+  "six-groups": protocol(
+    SITE_TYPES.NEW_API,
+    "New API",
+    "Six groups · unequal ratios",
+  ),
   route: {
     site: SITE_TYPES.BANANAROUTER,
     title: "BananaRouter",
@@ -393,11 +398,80 @@ export const modelCardFixtures = {
 export type ModelCardSample = keyof typeof modelCardFixtures
 export const mixedSamples = Object.keys(modelCardFixtures) as ModelCardSample[]
 
-/** Preserve the original shortcuts. The mixed view includes every registered fixture. */
+export const MODEL_CARD_SCENARIO_IDS = {
+  CHANNELS: "channels",
+  MIXED: "mixed",
+  BOUNDARIES: "boundaries",
+  ROUTES: "routes",
+  DETAILS: "details",
+  TOKENS: "tokens",
+} as const
+
+/** Drawer presets. The original focused samples remain available in the workbench. */
+export const modelCardPresets = [
+  {
+    id: MODEL_CARD_SCENARIO_IDS.CHANNELS,
+    label: "Groups & routes",
+    description:
+      "Item 149 · Switch six groups, compare routes and inspect read-only quotes.",
+    samples: [
+      "six-groups",
+      "route",
+      "rightcode",
+      "foxcode",
+      "pm-candidates",
+      "sub2api",
+      "krill",
+      "relay",
+      "relay-error",
+      "reference",
+    ],
+  },
+  {
+    id: MODEL_CARD_SCENARIO_IDS.MIXED,
+    label: "All sites",
+    description: "Browse every source by site type and card shape.",
+    samples: mixedSamples,
+  },
+  {
+    id: MODEL_CARD_SCENARIO_IDS.BOUNDARIES,
+    label: "Edge cases",
+    description:
+      "Check missing prices, empty catalogs and sites without a model source.",
+    samples: [
+      "unresolved",
+      "foxcode",
+      "pm-unknown",
+      "pm-empty",
+      "pm-unpriced",
+      "sub-missing",
+      "ids",
+      "empty",
+    ],
+  },
+] as const satisfies readonly {
+  id: string
+  label: string
+  description: string
+  samples: readonly ModelCardSample[]
+}[]
+
 export const modelCardScenarios = [
-  { id: "routes", label: "Route cards", samples: ["route"] },
-  { id: "details", label: "Detail cards", samples: ["detail"] },
-  { id: "tokens", label: "Token pricing", samples: ["new-api", "sub2api"] },
-  { id: "mixed", label: "Mixed cards", samples: mixedSamples },
+  ...modelCardPresets,
+  {
+    id: MODEL_CARD_SCENARIO_IDS.ROUTES,
+    label: "Route cards",
+    samples: ["route"],
+  },
+  {
+    id: MODEL_CARD_SCENARIO_IDS.DETAILS,
+    label: "Detail cards",
+    samples: ["detail"],
+  },
+  {
+    id: MODEL_CARD_SCENARIO_IDS.TOKENS,
+    label: "Token pricing",
+    samples: ["new-api", "sub2api"],
+  },
 ] as const
 export type ModelCardScenario = (typeof modelCardScenarios)[number]

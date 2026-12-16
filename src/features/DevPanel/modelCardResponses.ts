@@ -145,6 +145,27 @@ export const newApiPricing = {
   usable_group: { default: "Default", priority: "Priority" },
 }
 
+const ratios = {
+  default: 1,
+  vip: 0.5,
+  standard: 1.2,
+  priority: 1.5,
+  turbo: 2,
+  express: 3,
+}
+export const sixGroupPricing = {
+  ...newApiPricing,
+  data: newApiPricing.data.map((row) => ({
+    ...row,
+    model_name: "six-group-chat",
+    enable_groups: Object.keys(ratios),
+  })),
+  group_ratio: ratios,
+  usable_group: Object.fromEntries(
+    Object.keys(ratios).map((group) => [group, group]),
+  ),
+}
+
 // Sub2API /v1/models plus dashboard data after envelope removal. The key's
 // group binds the visible model to the station's per-token USD prices.
 export const sub2Api = {

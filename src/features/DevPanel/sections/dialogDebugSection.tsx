@@ -156,6 +156,8 @@ export function useDialogDebugDevSections(): {
         id: "dialog-debug",
         category: "preview",
         title: "Dialogs",
+        description:
+          "Open extension dialogs or queue a hint. Update and hint actions can change local state.",
         icon: PanelsTopLeft,
         surfaces: ["options", "popup", "sidepanel"] as const,
         actions: [

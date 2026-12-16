@@ -56,6 +56,14 @@ Show the current route's conditional rates once, with shared units and a base ro
 - Show a group access explanation once and retain any pricing link. A confirmed group can have no published price. Distinguish unsupported rules, a missing fixed unit price and missing source data. None of these supplies a zero price. When a tariff applies only to per-request groups, keep it as a labelled fact outside the token calculation.
 - Preserve each native denominator and currency. Label the original amount or approximate conversion when shown as a reference, label estimates and preserve native quota rounding and adjustment notes. A specification-only model can expand without rates. An ID-only model with no further details has no disclosure.
 
+## Dev Panel workbench
+
+Open **Models → Dev panel → Current page** in a development session. **Groups & routes** starts with a six-group New API packet. Expand the two hidden choices, lock express, inspect the selected comparison row and restore auto to return to vip. Other samples cover mixed billing units, endpoint changes, missing multipliers, candidate groups, bound keys, routing preferences and read-only references. **Edge cases** groups unavailable prices, ID-only and empty catalogs with explanations for sites without a source.
+
+**All sites** groups every packet by shape. Filter the directory by source, open a shape, then select the whole shape or one site. Below 860px of canvas width, the toolbar scrolls with the cards. Open **Site directory** above the results. Search spans all sites, model IDs, display names and check terms such as `read-only`, `候选` and `缺价`. Clear it to return to your last scope. **Route cards**, **Detail cards** and **Token pricing** remain in the toolbar.
+
+Each heading names the scenario. **Check mode** adds expected and forbidden outcomes to the interaction hint. It is a manual checklist. Price currency, width and check mode preserve selections. Canvas widths are maxima within the available space. Use a real resized browser to check viewport media queries. **Reset cards** restores local choices and disclosures. Changing scope or exiting discards card state. Sample saves never update an account. The drawer marks local previews with **MOCK**, fixture storage tools with **SEED** and diagnostics or cleanup with **DIAG**.
+
 ## Browser matrix
 
 Run the complete controlled Chromium matrix from the repository root.
@@ -66,15 +74,15 @@ pnpm e2e e2e/bananaRouterBillingItems.spec.ts e2e/bananaRouterModelPricing.spec.
 
 The default build skips [pricing diagnostics](../../e2e/modelListPricingDiagnostics.spec.ts). Run that spec separately with `--no-deps`, `AAH_E2E_DIAGNOSTICS=1` and `AAH_EXTENSION_DIR` pointing to a development-mode build with current E2E metadata.
 
-For a focused check, run `pnpm e2e e2e/modelCardPreview.spec.ts e2e/modelCardAccountPricing.spec.ts --project=chromium --retries=0`. [Account pricing](../../e2e/modelCardAccountPricing.spec.ts) uses intercepted native responses in the ordinary Models page. This includes a narrow German plan card in dark mode with comfortable density. The [preview workflow](../../e2e/modelCardPreview.spec.ts) covers the three focused shortcuts, mixed mode and all ten shape filters. It checks the mixed grid at 1536px and stack at 390px and verifies mock action isolation. Its independent model inventory includes the expected empty catalog. These checks cover rendering and interaction with controlled inputs. Live availability, billing and writes require separate evidence.
+For a focused check, run `pnpm e2e e2e/modelCardPreview.spec.ts e2e/modelCardAccountPricing.spec.ts --project=chromium --retries=0`. [Account pricing](../../e2e/modelCardAccountPricing.spec.ts) uses intercepted native responses in the ordinary Models page. This includes a narrow German plan card in dark mode with comfortable density. The [preview workflow](../../e2e/modelCardPreview.spec.ts) covers the drawer presets, focused shortcuts, all ten shape filters and the six-group price and lock transitions. It checks the mixed grid at 1536px and stack at 390px and verifies mock action isolation. Its independent model inventory includes the expected empty catalog. These checks cover rendering and interaction with controlled inputs. Live availability, billing and writes require separate evidence.
 
 ### Coverage by primary site
 
-The [registry check](../../tests/features/DevPanel/modelCardScenarios.test.ts) compares the union of account and management identifiers with the primary assignments and checks every applicable account source against the actual replay results. The 54 identifiers include 46 with a model source (37 direct, six provider catalogs and three runtime-key catalogs), one without a source and seven management-only types. The 61 packets produce 74 cards. A packet can return several models, or none. Shapes organize the samples. They never select a layout.
+The [registry check](../../tests/features/DevPanel/modelCardScenarios.test.ts) compares the union of account and management identifiers with the primary assignments and checks every applicable account source against the actual replay results. The 54 identifiers include 46 with a model source (38 direct, six provider catalogs and two runtime-key catalogs), one without a source and seven management-only types. The 62 packets produce 75 cards. A packet can return several models, or none. Shapes organize the samples. They never select a layout.
 
 | Shape | Sites | Packets | Cards | Distinguishing cases |
 | --- | ---: | ---: | ---: | --- |
-| 01 Common ratios | 10 | 12 | 12 | Equal and unequal ratios, direct, call and cache prices, time windows, unresolved expressions |
+| 01 Common ratios | 10 | 13 | 13 | Six-group overflow, equal and unequal ratios, direct, call and cache prices, time windows, unresolved expressions |
 | 02 Protocol variants | 7 | 7 | 7 | Group mapping, context boundaries, cache uncertainty, multimodal and dual per-call rates |
 | 03 Group access | 2 | 5 | 7 | PM-API candidates, unknown, empty and unpriced groups. Cubence flat, scheduled and tiered prices |
 | 04 Mixed routes | 3 | 4 | 7 | Automatic, pinned and restored offers, missing multipliers, endpoint overrides and conditional units |
@@ -85,7 +93,7 @@ The [registry check](../../tests/features/DevPanel/modelCardScenarios.test.ts) c
 | 09 Native quota | 3 | 3 | 4 | Token consumption, real zero output, adjustments, label-only and unpriced rows |
 | 10 IDs and unavailable sources | 11 | 4 | 3 | Runtime IDs, disabled pricing, empty discovery, one unsupported account type and seven management-only types |
 
-Cross-cutting cases stay with their site. For example, Sub2API covers ID-only discovery under 05, New API covers time windows under 01 and PM-Plan combines eligibility and estimates under 07. Filtering by site keeps all its packets, even when several use the same model ID. Mixed mode counts each packet once. The [RelayFor workflow](../../e2e/relayForAccountParity.spec.ts) checks the account request and catalog refresh. [Common flows](../../e2e/modelListCommonFlows.spec.ts) cover API credentials, source switching and comparison.
+Cross-cutting cases stay with their site. Sub2API belongs to Direct because its primary source is the [account model plaza](../../e2e/sub2ApiModelPlaza.spec.ts). Its shape 05 packets exercise the key fallback, including ID-only discovery. New API covers time windows under 01 and PM-Plan combines eligibility and estimates under 07. Filtering by site keeps all its packets, even when several use the same model ID. Mixed mode counts each packet once. The [RelayFor workflow](../../e2e/relayForAccountParity.spec.ts) checks the account request and catalog refresh. [Common flows](../../e2e/modelListCommonFlows.spec.ts) cover API credentials, source switching and comparison.
 
 ### Geometry and keyboard checks
 
@@ -100,8 +108,8 @@ Cross-cutting cases stay with their site. For example, Sub2API covers ID-only di
 | pm-candidates | PM-API | 2 | 3, 3 | 3 | Both candidate groups against base |
 | refable | Refable | 2 | None | 2 | Token base excludes conditional request fact |
 
-The New API packet uses equal multipliers to expose both group rows without changing the base quote. Production group selection also checks unequal multipliers at 1536, 1100 and 390px. OpenRouter fallback adds four base rates with a prompt-length override. It checks a single line at 1280px and wrapped lines at 390px. Measure the space between rendered rate edges. A wrapper with `display: contents` can report the expected CSS gap even when another element lays out its children.
+The `new-api` packet uses equal multipliers to expose both group rows without changing the base quote. The separate `six-groups` packet uses six unequal multipliers for overflow, locking and restoring auto. Production group selection also checks unequal multipliers at 1536, 1100 and 390px. OpenRouter fallback adds four base rates with a prompt-length override. It checks a single line at 1280px and wrapped lines at 390px. Measure the space between rendered rate edges. A wrapper with `display: contents` can report the expected CSS gap even when another element lays out its children.
 
 ## Adding a card type
 
-Register each site once in [modelCardScenarios.ts](../../src/features/DevPanel/modelCardScenarios.ts). Give each protocol variant a stable packet ID, source scope and description. Supply native inputs and replay them through the production parser and adapter in [modelCardLoaders.ts](../../src/features/DevPanel/modelCardLoaders.ts). Use [fixed scenario inputs](../../src/features/DevPanel/modelCardUsage.ts) for conditional quotes. Add independent model IDs, visible and forbidden values, action arguments and disclosure assertions. Extend `modelCardCases` for new geometry. Update the matrix above when counts change.
+Register each site once in [modelCardScenarios.ts](../../src/features/DevPanel/modelCardScenarios.ts). Give each protocol variant a stable packet ID, source scope and description. Add its interaction hint, expected result, forbidden outcome and optional search terms to [modelCardChecks.ts](../../src/features/DevPanel/modelCardChecks.ts). Supply native inputs and replay them through the production parser and adapter in [modelCardLoaders.ts](../../src/features/DevPanel/modelCardLoaders.ts). Use [fixed scenario inputs](../../src/features/DevPanel/modelCardUsage.ts) for conditional quotes. Add independent model IDs, visible and forbidden values, action arguments and disclosure assertions. Extend `modelCardCases` for new geometry. Update the matrix above when counts change.

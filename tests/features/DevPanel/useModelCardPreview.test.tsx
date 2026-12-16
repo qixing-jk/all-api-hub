@@ -2,6 +2,7 @@ import { act } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { expect, it, vi } from "vitest"
 
+import { MODEL_CARD_SCENARIO_IDS } from "~/features/DevPanel/modelCardScenarios"
 import type { DevPanelSection } from "~/features/DevPanel/types"
 import { useModelCardPreview } from "~/features/DevPanel/useModelCardPreview"
 import { render, screen } from "~~/tests/test-utils/render"
@@ -31,13 +32,13 @@ it("keeps both exit controls available after a preview load failure", async () =
   })
   expect(action("exit").disabled).toBe(true)
   await act(async () => {
-    await action("tokens").run()
+    await action(MODEL_CARD_SCENARIO_IDS.CHANNELS).run()
   })
   expect(await screen.findByText(/could not load/i)).toBeVisible()
   await user.click(screen.getByRole("button", { name: "Exit preview" }))
   expect(screen.getByText("Real models")).toBeVisible()
   await act(async () => {
-    await action("mixed").run()
+    await action(MODEL_CARD_SCENARIO_IDS.MIXED).run()
   })
   await act(async () => {
     await action("exit").run()

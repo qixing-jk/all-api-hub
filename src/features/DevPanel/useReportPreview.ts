@@ -6,7 +6,7 @@ import { useDevUnlocked } from "~/utils/core/devMode"
 
 import { useRegisterDevPanelSection } from "./DevPanelSectionsContext"
 import type { ReportPreviewScenario } from "./reportPreviewScenarios"
-import type { DevPanelSection } from "./types"
+import { DEV_PANEL_EFFECTS, type DevPanelSection } from "./types"
 
 export type { ReportPreviewScenario } from "./reportPreviewScenarios"
 
@@ -26,6 +26,7 @@ export function useReportPreview<T>(
       id: `${page}-preview`,
       title,
       category: "preview",
+      effect: DEV_PANEL_EFFECTS.MOCK,
       pages: [page],
       surfaces: ["options"],
       icon: FlaskConical,

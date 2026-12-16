@@ -25,7 +25,7 @@ import {
   prepareKeyProvisioningPreview,
   type KeyProvisioningPreviewScenario,
 } from "../keyProvisioningPreview"
-import type { DevPanelSection } from "../types"
+import { DEV_PANEL_EFFECTS, type DevPanelSection } from "../types"
 
 const scenarioLabels: Record<KeyProvisioningPreviewScenario, string> = {
   normal: "Normal creation (multiple groups / channels)",
@@ -130,6 +130,7 @@ export function KeyProvisioningPreviewSection() {
       id: "key-provisioning-preview",
       title: "Key provisioning preview",
       category: "preview",
+      effect: DEV_PANEL_EFFECTS.MOCK,
       description:
         "Preview key creation, required inputs, and one-time secrets across site types.",
       icon: KeyRound,
@@ -183,7 +184,7 @@ export function KeyProvisioningPreviewSection() {
         }}
         title="Key provisioning preview"
         header={
-          <h2 className="text-foreground text-lg font-semibold">
+          <h2 className="text-lg font-semibold text-foreground">
             Key provisioning preview
           </h2>
         }
@@ -197,7 +198,7 @@ export function KeyProvisioningPreviewSection() {
           />
           <div className="space-y-2">
             <p className="text-sm font-medium">Quick scenarios</p>
-            <p className="text-muted-foreground text-sm">
+            <p className="text-sm text-muted-foreground">
               Start a preset directly. During the run, use the real toast or
               dialog; this panel returns when the preview finishes.
             </p>
@@ -272,7 +273,7 @@ export function KeyProvisioningPreviewSection() {
               />
             </FormField>
           </div>
-          <p className="text-muted-foreground text-sm">{profile.description}</p>
+          <p className="text-sm text-muted-foreground">{profile.description}</p>
           <Button
             onClick={() => start()}
             disabled={
@@ -287,7 +288,7 @@ export function KeyProvisioningPreviewSection() {
             <div
               role="status"
               aria-label="Preview results"
-              className="bg-muted rounded-lg p-3 text-sm"
+              className="rounded-lg bg-muted p-3 text-sm"
             >
               <p>{run ? "Preview running" : "Preview finished"}</p>
               <p>Created in preview: {created.length}</p>
