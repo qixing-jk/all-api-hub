@@ -2,10 +2,133 @@ import { expect, it, vi } from "vitest"
 
 import { SITE_TYPES as S } from "~/constants/siteType"
 import {
+  AUDIT_SOURCES,
+  needsPricingReview,
+  pricingAuditJsonl,
+} from "~/services/modelPricing/audit/report"
+import { scanPricingPacket } from "~/services/modelPricing/audit/scan"
+import {
   observePricingWire,
   readPricingAudit,
 } from "~/services/modelPricing/audit/session"
 import { pricingWirePacket } from "~/services/modelPricing/audit/wire"
+
+it("rejects malformed embedded pricing JSON and redacts path-like field names", () => {
+  const rows = scanPricingPacket(S.AIHUBMIX, AUDIT_SOURCES.Website, {
+    data: [
+      {
+        billing_config: "{private",
+        "private.price": 0,
+        "private.name": "ignored",
+      },
+    ],
+  })
+  expect(
+    rows
+      .filter(needsPricingReview)
+      .map((row) => row.path)
+      .sort(),
+  ).toEqual(["data[].<unknown>", "data[].billing_config"])
+  expect(pricingAuditJsonl(rows)).not.toContain("private")
+})
+
+it("distinguishes missing Markdown from unrelated non-pricing columns", () => {
+  const scan = (body: unknown) =>
+    scanPricingPacket(S.KIMI, AUDIT_SOURCES.Markdown, body)
+  expect(scan({})).toMatchObject([{ code: "failed" }])
+  const rows = scan(
+    '<DocTable columns={[{title:"Notes"},{title:"Input Price"}]} rows={[["private","¥0"]]} />',
+  )
+  expect(rows.map((row) => row.code).sort()).toEqual(["declared", "scanned"])
+  expect(rows).toContainEqual(
+    expect.objectContaining({ path: "DocTable[].input" }),
+  )
+})
+
+it("wraps bare AIHubMix arrays and exposes missing FoxCode pricing for the failure gate", () => {
+  const data = [{ pricing: { input: 0 } }]
+  expect(
+    pricingWirePacket(S.AIHUBMIX, "https://aihubmix.com/api/v1/models", data),
+  ).toMatchObject({ body: { data } })
+  const packet = pricingWirePacket(
+    S.FOXCODE,
+    "https://example.org/api/model-pricing",
+    { data: null },
+  )
+  expect(packet).toEqual({
+    site: S.FOXCODE,
+    source: AUDIT_SOURCES.Pricing,
+    body: undefined,
+  })
+  expect(
+    scanPricingPacket(S.FOXCODE, AUDIT_SOURCES.Pricing, packet?.body),
+  ).toMatchObject([{ code: "failed" }])
+})
+
+it("warns for malformed pricing containers without hiding valid adjacent rows", () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+  try {
+    observePricingWire(S.OPENROUTER, "https://openrouter.ai/api/v1/models", {
+      data: [
+        { pricing: "private" },
+        { pricing: [] },
+        { pricing: { overrides: {} } },
+        { pricing: { overrides: ["private", { prompt: "0" }] } },
+      ],
+    })
+    expect(warn).toHaveBeenCalledTimes(4)
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("private")
+    expect(readPricingAudit()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          path: "data[].pricing",
+          code: "invalid-value",
+          kind: "string",
+        }),
+        expect.objectContaining({
+          path: "data[].pricing",
+          code: "invalid-value",
+          kind: "array",
+        }),
+        expect.objectContaining({
+          path: "data[].pricing.overrides",
+          code: "invalid-value",
+        }),
+        expect.objectContaining({
+          path: "data[].pricing.overrides[]",
+          code: "invalid-value",
+        }),
+        expect.objectContaining({
+          path: "data[].pricing.overrides[].prompt",
+          code: "declared",
+        }),
+      ]),
+    )
+  } finally {
+    warn.mockRestore()
+  }
+})
+
+it("does not silently skip an unexpected array in place of a catalog object", () => {
+  expect(
+    scanPricingPacket(S.DAHL, AUDIT_SOURCES.Catalog, []).filter(
+      needsPricingReview,
+    ),
+  ).toMatchObject([{ code: "invalid-value", kind: "array" }])
+})
+
+it("accepts empty catalogs and optional pricing objects and overrides", () => {
+  for (const data of [
+    [],
+    [{}, { pricing: null }, { pricing: { overrides: null } }],
+  ]) {
+    expect(
+      scanPricingPacket(S.OPENROUTER, AUDIT_SOURCES.Public, { data }).filter(
+        needsPricingReview,
+      ),
+    ).toEqual([])
+  }
+})
 
 it.each([
   [S.SUB2API, "/api/v1/model-plaza", "model-plaza"],

@@ -168,7 +168,7 @@ function AuditMetrics({ rows }: { rows: readonly AuditRow[] }) {
       )}
       <Metric
         label={t("diagnostics.audit.scanned", {
-          value: counts.get(AUDIT_STATUS.Scanned) ?? 0,
+          count: counts.get(AUDIT_STATUS.Scanned) ?? 0,
         })}
       />
     </span>

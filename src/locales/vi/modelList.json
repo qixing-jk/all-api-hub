@@ -132,7 +132,7 @@
       "empty": "Không có mẫu giá cho lựa chọn này.",
       "fixtures": "Mẫu",
       "restore": "Khôi phục mẫu",
-      "scanned": "Đã quét {{value}}",
+      "scanned_other": "Đã quét {{count}}",
       "scope": "Đếm phản hồi từ các nguồn giá đã đăng ký. Danh mục trong bộ nhớ đệm không chứa trường gốc để kiểm tra.",
       "session": "Mọi yêu cầu trong thẻ này",
       "simulate": "Mô phỏng thay đổi",

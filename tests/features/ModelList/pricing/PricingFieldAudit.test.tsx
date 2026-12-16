@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react"
+import { act, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { I18nextProvider } from "react-i18next"
 import { expect, it, vi } from "vitest"
@@ -6,8 +6,14 @@ import { expect, it, vi } from "vitest"
 import { SITE_TYPES } from "~/constants/siteType"
 import { PRICING_SAMPLES } from "~/features/DevPanel/modelCardPricingPackets"
 import { SamplePricingAudit } from "~/features/DevPanel/SamplePricingAudit"
-import { PricingFieldAudit } from "~/features/ModelList/pricing/PricingFieldAudit"
+import {
+  LivePricingFieldAudit,
+  PricingFieldAudit,
+} from "~/features/ModelList/pricing/PricingFieldAudit"
+import toast from "~/lib/notify"
 import modelList from "~/locales/en/modelList.json"
+import spanish from "~/locales/es-419/modelList.json"
+import portuguese from "~/locales/pt-BR/modelList.json"
 import {
   AUDIT_KINDS,
   AUDIT_SOURCES,
@@ -16,7 +22,13 @@ import {
   FIELD_CODES,
   type AuditRow,
 } from "~/services/modelPricing/audit/report"
+import { notePricingCacheHit } from "~/services/modelPricing/audit/session"
+import { toggleDevUnlocked } from "~/utils/core/devMode"
 import { createResourceTestI18n } from "~~/tests/test-utils/i18n"
+
+vi.mock("~/lib/notify", () => ({
+  default: { success: vi.fn(), error: vi.fn() },
+}))
 
 const i18n = await createResourceTestI18n({ en: { modelList } })
 const row = {
@@ -28,6 +40,65 @@ const row = {
   path: "",
   code: AUDIT_STATUS.Scanned,
 } as const satisfies AuditRow
+
+it.each([
+  ["es-419", spanish, "1 analizada", "2 analizadas"],
+  ["pt-BR", portuguese, "1 analisada", "2 analisadas"],
+] as const)(
+  "uses the scanned response count for %s grammar",
+  async (locale, messages, single, plural) => {
+    const language = await createResourceTestI18n(
+      { [locale]: { modelList: messages } },
+      locale,
+    )
+    const panel = (count: number) => (
+      <I18nextProvider i18n={language}>
+        <PricingFieldAudit rows={[{ ...row, count }]} />
+      </I18nextProvider>
+    )
+    const { rerender } = render(panel(1))
+    expect(screen.getByText(single)).toBeVisible()
+    rerender(panel(2))
+    expect(screen.getByText(plural)).toBeVisible()
+  },
+)
+
+it("shows live observations only while unlocked and lets the user retry a failed copy", async () => {
+  const user = userEvent.setup()
+  const copy = vi
+    .spyOn(navigator.clipboard, "writeText")
+    .mockRejectedValueOnce(new Error("denied"))
+  render(
+    <I18nextProvider i18n={i18n}>
+      <LivePricingFieldAudit />
+    </I18nextProvider>,
+  )
+  act(() => notePricingCacheHit(SITE_TYPES.SUB2API))
+  expect(screen.queryByRole("region")).not.toBeInTheDocument()
+  act(() => {
+    toggleDevUnlocked()
+  })
+  try {
+    await user.click(screen.getByRole("button", { name: /cache-only × 1/ }))
+    const button = screen.getByRole("button", { name: "Copy JSONL" })
+    await user.click(button)
+    expect(toast.error).toHaveBeenCalledWith("Copy failed. Try again.")
+    expect(toast.success).not.toHaveBeenCalled()
+    await user.click(button)
+    expect(toast.success).toHaveBeenCalledWith("Diagnostic report copied")
+    expect(JSON.parse(copy.mock.calls[1]![0])).toMatchObject({
+      site: SITE_TYPES.SUB2API,
+      code: "cache-only",
+      count: 1,
+    })
+  } finally {
+    act(() => {
+      toggleDevUnlocked()
+    })
+    copy.mockRestore()
+  }
+  expect(screen.queryByRole("region")).not.toBeInTheDocument()
+})
 
 it("explains a selection without samples and removes the empty export", async () => {
   const user = userEvent.setup()

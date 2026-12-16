@@ -132,7 +132,7 @@
       "empty": "目前的選項沒有可稽核的定價樣本。",
       "fixtures": "固定樣本",
       "restore": "還原樣本",
-      "scanned": "已掃描 {{value}} 份回應",
+      "scanned_other": "已掃描 {{count}} 份回應",
       "scope": "按回應統計已註冊的定價來源。快取目錄不含可核查的原始欄位。",
       "session": "本分頁 · 所有請求",
       "simulate": "模擬欄位變更",

@@ -115,6 +115,41 @@ it("replays all required native packets and exports only safe stable evidence", 
   expect(report).not.toMatch(/daily-window|gpt-5-mini|gpt-image-2|0\.000001/)
 })
 
+it("reports new BananaRouter model prices even when parsing drops them and reference prices are absent", async () => {
+  const rows = await replaySource({
+    site: SITE_TYPES.BANANAROUTER,
+    source: AUDIT_SOURCES.Models,
+    fixture: "model-rates",
+    body: [
+      { ...meterModels[0], priceCacheWrite24hTokens: 0 },
+      {
+        ...meterModels[1],
+        privateCost: 0,
+        officialTokenPrices: { inputTokens: 1 },
+      },
+    ],
+    project: (body) =>
+      buildBananaRouterModelCatalog(
+        parseBananaRouterModels(body),
+        [],
+        "https://preview.example.invalid",
+      ),
+  })
+  expect(rows.filter(needsPricingReview)).toMatchObject([
+    { path: "[].priceCacheWrite24hTokens", code: "unknown-key" },
+    { path: "[].<unknown>", code: "unknown-key" },
+  ])
+  expect(rows).toContainEqual(
+    expect.objectContaining({
+      path: "[].officialTokenPrices.inputTokens",
+      reason: "provider-reference",
+    }),
+  )
+  expect(pricingAuditJsonl(rows)).not.toMatch(
+    /privateCost|allowedPricingShapes/,
+  )
+})
+
 it("recognizes MidCode channel fallback and group-specific context rules", async () => {
   const rows = await replayPacket("reference", projections.reference)
   expect(rows.filter(needsPricingReview)).toEqual([])

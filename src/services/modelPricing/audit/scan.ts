@@ -103,11 +103,12 @@ export function scanPricingPacket(
   const fields = pricingContract(site, source)
   const parents = Object.keys(fields ?? {})
   const visit = (value: unknown, path: string) => {
-    if (Array.isArray(value)) {
+    if (parents.some((parent) => parent.startsWith(path + "[]"))) {
+      if (!Array.isArray(value)) return record(path, value, FIELD_CODES.Invalid)
       for (const item of value) visit(item, path + "[]")
       return
     }
-    if (!isRecord(value)) return
+    if (!isRecord(value)) return record(path, value, FIELD_CODES.Invalid)
     const keys = fields?.[path]?.split(" ") ?? []
     const closed = isClosedPricingObject(site, source, path)
     const prefix = path ? path + "." : ""
@@ -131,6 +132,7 @@ export function scanPricingPacket(
           p.startsWith(child + "[]"),
       )
       if (branch) {
+        if (raw == null) continue
         if (
           (key === "billing_config" || key === "img_price_config") &&
           typeof raw === "string"

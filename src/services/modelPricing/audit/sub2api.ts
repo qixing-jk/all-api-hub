@@ -117,6 +117,8 @@ function walkPrice(
   }
 }
 
+const chargeKey = /pric(?:e|ing)|multiplier|surcharge|cost|fee|billing_rate/i
+
 /** Traverse only the published pricing and time schedule, before Zod projection. */
 export function auditStationModel(
   model: Record<string, unknown>,
@@ -125,12 +127,7 @@ export function auditStationModel(
 ) {
   const price = model.pricing
   for (const [key, value] of Object.entries(model)) {
-    if (
-      key !== "pricing" &&
-      key !== "time_pricing" &&
-      (key === "billing_rate" ||
-        /pric(?:e|ing)|multiplier|surcharge|cost|fee/i.test(key))
-    )
+    if (key !== "pricing" && key !== "time_pricing" && chargeKey.test(key))
       record(path + "." + unknownField(key), value, FIELD_CODES.Unknown)
   }
   if (isRecord(price))
@@ -219,10 +216,7 @@ export function auditStationGroup(
       )
     else if (key === "peak_rate_enabled")
       record(field, value, FIELD_CODES.Unsupported, "missing-server-timezone")
-    else if (
-      key === "service_fee" ||
-      /pric(?:e|ing)|multiplier|peak_rate/.test(key)
-    )
+    else if (chargeKey.test(key) || /peak_rate/i.test(key))
       record(path + "." + unknownField(key), value, FIELD_CODES.Unknown)
   }
 }

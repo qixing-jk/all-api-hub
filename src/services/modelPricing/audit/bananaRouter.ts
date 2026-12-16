@@ -85,11 +85,21 @@ const consumers = {
   priceSeedreamProLayerUltra: image,
 } satisfies Record<BananaRouterPriceField | typeof freeCount, PricingShape[]>
 
+const pricingKey = /price|pricing|multiplier|surcharge|discount|cost|fee|rate/i
+
 /** Public reference prices do not supply the account's route schedule. */
 export function auditRouterModel(
   row: Record<string, unknown>,
   record: RecordField,
 ) {
+  for (const [key, value] of Object.entries(row)) {
+    if (
+      key !== "allowedPricingShapes" &&
+      key !== "officialTokenPrices" &&
+      pricingKey.test(key)
+    )
+      record("[]." + unknownField(key), value, FIELD_CODES.Unknown)
+  }
   const prices = row.officialTokenPrices
   if (prices == null) return
   const path = "[].officialTokenPrices"
@@ -146,9 +156,7 @@ export function auditRouterGroup(
         record(path, value, valid ? FIELD_CODES.Display : FIELD_CODES.Invalid)
     } else if (Object.hasOwn(consumers, key)) {
       auditRouteRate(row, key as keyof typeof consumers, value, record)
-    } else if (
-      /price|pricing|multiplier|surcharge|discount|cost|fee|rate/i.test(key)
-    )
+    } else if (pricingKey.test(key))
       record("groups[]." + unknownField(key), value, FIELD_CODES.Unknown)
   }
 }

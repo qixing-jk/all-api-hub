@@ -43,6 +43,40 @@ it("distinguishes Sub2API plaza rates from channel metadata and preserves indepe
   }
 })
 
+it.each([AUDIT_SOURCES.Plaza, AUDIT_SOURCES.Channels])(
+  "flags zero group charges on %s without disclosing unknown keys",
+  (source) => {
+    const group = {
+      surcharge: 0,
+      service_fee: 0,
+      cost: 0,
+      privateFee: 0,
+      billing_rate: 0,
+      models: [],
+    }
+    const plaza = source === AUDIT_SOURCES.Plaza
+    const rows = auditPricingFields(
+      source,
+      plaza
+        ? { groups: [group] }
+        : [{ platforms: [{ groups: [group], supported_models: [] }] }],
+    )
+    expect(rows.filter(needsPricingReview)).toMatchObject([
+      {
+        path: plaza
+          ? "groups[].<unknown>"
+          : "[].platforms[].groups[].<unknown>",
+        code: "unknown-key",
+        kind: "number",
+        count: 5,
+      },
+    ])
+    expect(pricingAuditJsonl(rows)).not.toMatch(
+      /surcharge|service_fee|cost|privateFee|billing_rate/,
+    )
+  },
+)
+
 it("reports zero service fees and billing rates without exposing arbitrary field names", () => {
   const rows = auditPricingFields(AUDIT_SOURCES.Plaza, {
     groups: [{ service_fee: 0, models: [{ billing_rate: 0 }] }],
@@ -287,6 +321,9 @@ it("separates unsupported shapes, display fields and whitelist-only prices", () 
   expect(pricingAuditJsonl(rows)).not.toMatch(/secret|private|123456/i)
 })
 it("keeps simulated drift out of the clean fixtures", () => {
+  expect(auditModelCardSamples([PRICING_SAMPLES.Meters], true)).toEqual(
+    auditModelCardSamples([PRICING_SAMPLES.Meters]),
+  )
   expect(
     auditModelCardSamples([PRICING_SAMPLES.Route, PRICING_SAMPLES.Plaza], true)
       .filter(needsPricingReview)
