@@ -511,13 +511,7 @@ export default function ModelList(props: {
               featureId={PRODUCT_ANALYTICS_FEATURE_IDS.ModelList}
               surfaceId={PRODUCT_ANALYTICS_SURFACE_IDS.OptionsModelListPage}
             >
-              <ModelSourceUrlActions
-                source={selectedSource}
-                showOpenLabel
-                iconOnlyActions={isAccountVisiblePlazaModelList(
-                  selectedSource.account.siteType,
-                )}
-              />
+              <ModelSourceUrlActions source={selectedSource} inSelector />
             </ProductAnalyticsScope>
           ) : undefined
         }

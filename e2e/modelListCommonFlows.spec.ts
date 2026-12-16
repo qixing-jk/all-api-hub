@@ -105,6 +105,50 @@ const waitForModelToast = (page: Page) =>
     .getByText("Model data loaded successfully", { exact: true })
     .waitFor({ state: "hidden" })
 
+async function expectSiteActionsInSelectorRow(
+  page: Page,
+  copy: Locator,
+  open: Locator,
+) {
+  const selector = page.getByTestId(MODEL_LIST_TEST_IDS.sourceSelector)
+  const [row, trigger, copyBox, openBox] = await Promise.all([
+    selector.locator("../..").boundingBox(),
+    selector.boundingBox(),
+    copy.boundingBox(),
+    open.boundingBox(),
+  ])
+  if (!row || !trigger || !copyBox || !openBox) {
+    throw new Error("Expected a visible account selector and both site actions")
+  }
+  expect(trigger.x).toBeGreaterThanOrEqual(row.x)
+  expect(trigger.x + trigger.width).toBeLessThanOrEqual(copyBox.x)
+  expect(copyBox.x + copyBox.width).toBeLessThanOrEqual(openBox.x)
+  expect(openBox.x + openBox.width).toBeLessThanOrEqual(row.x + row.width)
+  for (const action of [copyBox, openBox]) {
+    expect(action).toMatchObject({ width: 32, height: 32 })
+    expect(action.y).toBeGreaterThanOrEqual(row.y)
+    expect(action.y + action.height).toBeLessThanOrEqual(row.y + row.height)
+    expect(action.y + action.height / 2).toBeCloseTo(
+      trigger.y + trigger.height / 2,
+      0,
+    )
+  }
+}
+
+async function expectFocusedSiteActionToOpen(page: Page, baseUrl: string) {
+  const context = page.context()
+  const destination = `${baseUrl}/`
+  await context.route(destination, (route) =>
+    route.fulfill({ body: "Model source site" }),
+  )
+  const [site] = await Promise.all([
+    context.waitForEvent("page"),
+    page.keyboard.press("Enter"),
+  ])
+  await expect(site).toHaveURL(destination)
+  await site.close()
+}
+
 test("renders Chinese per-call prices with a distinct call unit", async ({
   context,
   extensionId,
@@ -597,15 +641,7 @@ test("keeps all-account sources with their group controls", async ({
   await page.keyboard.press("Tab")
   await page.keyboard.press("Tab")
   await expect(toolbar.getByRole("button", { name: "Open site" })).toBeFocused()
-  await context.route(`${PRICE_COMPARISON_BASE_URL_A}/`, (route) =>
-    route.fulfill({ body: "Model source site" }),
-  )
-  const [openedSite] = await Promise.all([
-    context.waitForEvent("page"),
-    page.keyboard.press("Enter"),
-  ])
-  await expect(openedSite).toHaveURL(`${PRICE_COMPARISON_BASE_URL_A}/`)
-  await openedSite.close()
+  await expectFocusedSiteActionToOpen(page, PRICE_COMPARISON_BASE_URL_A)
 
   await expect(source).toBeFocused()
   await page.keyboard.press("Enter")
@@ -961,9 +997,12 @@ test("keeps the fee captions on adjacent mixed and single-rate cards", async ({
 
 test("loads account-backed models from the options route", async ({
   context,
+  extensionDir,
   extensionId,
   page,
 }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await context.grantPermissions(["clipboard-read", "clipboard-write"])
   await seedModelListAccount(context)
 
   await verifyAccountModelCatalogUsage({
@@ -976,6 +1015,36 @@ test("loads account-backed models from the options route", async ({
       totalModels: 3,
     },
   })
+  const copy = page.getByRole("button", { name: "Copy site URL", exact: true })
+  const open = page.getByRole("button", { name: "Open site", exact: true })
+  const originalViewport = page.viewportSize()
+  const narrow = { width: 390, height: 800 }
+  await page.setViewportSize(narrow)
+  await expect(open).toBeInViewport({ ratio: 1 })
+  await expectSiteActionsInSelectorRow(page, copy, open)
+  if (originalViewport) await page.setViewportSize(originalViewport)
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: open,
+    captureTarget: open.locator(".."),
+    id: "account-source-actions",
+    beforeCapture: () => waitForModelToast(page),
+    views: [
+      { id: "desktop", width: 1280, height: 800, theme: "light" },
+      { id: "narrow", ...narrow, theme: "dark" },
+    ],
+  })
+  await expect(open).toHaveText("")
+  await open.hover()
+  await expect(page.getByRole("tooltip")).toHaveText("Open site")
+  await copy.click()
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe(MODEL_LIST_BASE_URL)
+  await page.keyboard.press("Tab")
+  await expect(open).toBeFocused()
+  await expectFocusedSiteActionToOpen(page, MODEL_LIST_BASE_URL)
   await page
     .getByTestId(MODEL_LIST_TEST_IDS.headerPriceComparisonButton)
     .click()
