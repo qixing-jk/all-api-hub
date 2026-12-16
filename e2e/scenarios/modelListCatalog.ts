@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test"
+import { escapeRegExp } from "lodash-es"
 
 import { OPTIONS_PAGE_PATH } from "~/constants/extensionPages"
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
@@ -6,6 +7,9 @@ import { MODEL_LIST_TEST_IDS } from "~/features/ModelList/testIds"
 import { expect } from "~~/e2e/fixtures/extensionTest"
 import { expectPermissionOnboardingHidden } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+
+const CATALOG_TIMEOUT_MS = 30_000
+const KEY_ACTION_TIMEOUT_MS = 10_000
 
 type ModelListCatalogSourceTarget =
   | {
@@ -68,7 +72,7 @@ async function expectModelListCatalog(params: {
   const { page, expectations } = params
 
   await expect(page.getByTestId(MODEL_LIST_TEST_IDS.controlPanel)).toBeVisible({
-    timeout: 30_000,
+    timeout: CATALOG_TIMEOUT_MS,
   })
   if (!expectations?.allowEmptyCatalog) {
     await expect(
@@ -109,6 +113,37 @@ async function expectModelListCatalog(params: {
   }
 }
 
+/** Load the named key only when the primary catalog offers fallback. */
+async function loadFallbackCatalog(page: Page, runtimeKeyName: string) {
+  const picker = { name: "Key for fallback loading", exact: true }
+  const buttons = page.getByRole("group", picker)
+  const select = page.getByRole("combobox", picker)
+  const panel = page.getByTestId(MODEL_LIST_TEST_IDS.controlPanel)
+  await expect(buttons.or(select).or(panel)).toBeVisible({
+    timeout: CATALOG_TIMEOUT_MS,
+  })
+  if (await panel.isVisible()) return
+
+  if (await buttons.isVisible()) {
+    await buttons
+      .getByRole("button")
+      .filter({ has: page.getByText(runtimeKeyName, { exact: true }) })
+      .click({ timeout: KEY_ACTION_TIMEOUT_MS })
+  } else {
+    await select.click({ timeout: KEY_ACTION_TIMEOUT_MS })
+    // SearchableSelect appends masked key details after the name.
+    await page
+      .getByRole("option", {
+        name: new RegExp(`^${escapeRegExp(runtimeKeyName)} · `, "u"),
+      })
+      .click({ timeout: KEY_ACTION_TIMEOUT_MS })
+  }
+  // Even a preselected key needs an explicit load after a plaza failure.
+  await page
+    .getByRole("button", { name: "Load with selected key", exact: true })
+    .click({ timeout: KEY_ACTION_TIMEOUT_MS })
+}
+
 export async function runModelListCatalogScenario(params: {
   page: Page
   extensionId: string
@@ -117,29 +152,7 @@ export async function runModelListCatalogScenario(params: {
 }) {
   const page = await openModelListCatalogPage(params)
   if (params.expectations?.runtimeKeyName) {
-    const keySelector = page.getByRole("combobox", {
-      name: "Key for fallback loading",
-      exact: true,
-    })
-    // A sole eligible key is loaded automatically; multiple keys need selection.
-    await expect(
-      keySelector.or(page.getByTestId(MODEL_LIST_TEST_IDS.controlPanel)),
-    ).toBeVisible({ timeout: 30_000 })
-    if (await keySelector.isVisible()) {
-      await keySelector.click({ timeout: 10_000 })
-      await page
-        .getByRole("option", {
-          name: params.expectations.runtimeKeyName,
-          exact: true,
-        })
-        .click({ timeout: 10_000 })
-      await page
-        .getByRole("button", {
-          name: "Load with selected key",
-          exact: true,
-        })
-        .click({ timeout: 10_000 })
-    }
+    await loadFallbackCatalog(page, params.expectations.runtimeKeyName)
   }
   await expectModelListCatalog({
     page,
