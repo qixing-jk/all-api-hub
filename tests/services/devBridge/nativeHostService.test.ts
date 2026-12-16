@@ -572,6 +572,218 @@ describe("native bridge background service", () => {
     expect(publishCount()).toBe(count + 1)
   })
 
+  it.each([true, false])(
+    "retries the saved reduced grant after startup publication fails, raw expired = %s",
+    async (rawExpired) => {
+      const original = await grantAll(GRANT_DURATION.Hour)
+      const grant = mocks.localValues[DEV_BRIDGE_GRANT_KEY] as {
+        expiresAt: number
+        raw: { expiresAt: number }
+      }
+      if (rawExpired) grant.raw.expiresAt = Date.now() - 1
+      else grant.expiresAt = Date.now() - 1
+      const count = publishCount()
+      mocks.readGrantIdentity
+        .mockResolvedValueOnce("fixture-binding")
+        .mockRejectedValueOnce(new Error("offline"))
+      // A real local write also emits a storage change during startup.
+      mocks.setLocalStorage.mockImplementationOnce(async (values) => {
+        Object.assign(mocks.localValues, values)
+        mocks.storageChanged?.(
+          {
+            [DEV_BRIDGE_GRANT_KEY]: {
+              oldValue: grant,
+              newValue: values[DEV_BRIDGE_GRANT_KEY],
+            },
+          },
+          "local",
+        )
+        return values
+      })
+      const recovered = await restartBrowser()
+      expect(recovered).toMatchObject({
+        success: true,
+        hostConnected: true,
+        state: {
+          expiredAccess: rawExpired ? GRANT_KIND.Raw : GRANT_KIND.Domains,
+        },
+      })
+      expect(recovered.state?.persistent).toEqual(
+        rawExpired ? original.state?.persistent : undefined,
+      )
+      expect(recovered.rawAccess).toEqual(
+        rawExpired ? undefined : original.rawAccess,
+      )
+      expect(publishCount()).toBe(count + 1)
+      const restored = await restartBrowser()
+      expect(restored.state?.persistent).toEqual(recovered.state?.persistent)
+      expect(restored.rawAccess).toEqual(recovered.rawAccess)
+    },
+  )
+
+  it("retries permanent domains without reviving five-minute raw access on worker wake", async () => {
+    await grantAll()
+    const raw = await action(BRIDGE_OPERATION.UnlockRaw, {
+      selectionIdentity: "fixture-binding",
+      duration: GRANT_DURATION.FiveMinutes,
+      accountId: "account-1",
+    })
+    const deadline = raw.rawAccess?.expiresAt
+    if (typeof deadline !== "number") throw new Error("Missing raw deadline")
+    const clock = vi.spyOn(Date, "now").mockReturnValue(deadline + 1)
+    try {
+      const count = publishCount()
+      mocks.readGrantIdentity
+        .mockResolvedValueOnce("fixture-binding")
+        .mockRejectedValueOnce(new Error("offline"))
+      vi.resetModules()
+      service = await import("~/services/devBridge/nativeHost")
+      await setup()
+      expect(mocks.sessionValues[DEV_BRIDGE_SESSION_KEY]).not.toHaveProperty(
+        "sessionRaw",
+      )
+      const recovered = await action(BRIDGE_OPERATION.State)
+      expect(recovered).toMatchObject({
+        success: true,
+        hostConnected: true,
+        state: {
+          scopes: BRIDGE_SCOPES,
+          persistent: { expiresAt: null },
+          expiredAccess: GRANT_KIND.Raw,
+        },
+      })
+      expect(recovered.rawAccess).toBeUndefined()
+      expect(publishCount()).toBe(count + 1)
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it("retries the reduced grant after a late storage notification during disconnect", async () => {
+    const original = await grantAll(GRANT_DURATION.Hour)
+    const grant = mocks.localValues[DEV_BRIDGE_GRANT_KEY] as {
+      raw: { expiresAt: number }
+    }
+    grant.raw.expiresAt = Date.now() - 1
+    mocks.readGrantIdentity
+      .mockResolvedValueOnce("fixture-binding")
+      .mockRejectedValueOnce(new Error("offline"))
+    const remove = mocks.removeSessionStorageValues.getMockImplementation()!
+    mocks.removeSessionStorageValues
+      .mockImplementationOnce(remove)
+      .mockImplementationOnce(async (key) => {
+        expect(key).toBe(DEV_BRIDGE_SNAPSHOT_KEY)
+        mocks.storageChanged?.(
+          {
+            [DEV_BRIDGE_GRANT_KEY]: {
+              oldValue: grant,
+              newValue: mocks.localValues[DEV_BRIDGE_GRANT_KEY],
+            },
+          },
+          "local",
+        )
+        return remove(key)
+      })
+    const recovered = await restartBrowser()
+    expect(recovered.hostConnected).toBe(true)
+    expect(recovered.state?.persistent).toEqual(original.state?.persistent)
+    expect(recovered.rawAccess).toBeUndefined()
+  })
+
+  it("cleans up once when startup partial expiry fails with a host error", async () => {
+    await grantAll()
+    const grant = mocks.localValues[DEV_BRIDGE_GRANT_KEY] as {
+      raw: { expiresAt: number }
+    }
+    grant.raw.expiresAt = Date.now() - 1
+    mocks.publishError = "HOST_START_FAILED"
+    mocks.port.disconnect.mockClear()
+    await expect(restartBrowser()).rejects.toThrow("HOST_START_FAILED")
+    expect(mocks.port.disconnect).toHaveBeenCalledTimes(1)
+    expect(mocks.localValues[DEV_BRIDGE_GRANT_KEY]).toBeUndefined()
+    expect((await action(BRIDGE_OPERATION.State)).state?.enabled).toBe(false)
+  })
+
+  it("retries permanent raw revocation when startup snapshot cleanup rejects", async () => {
+    await grantAll()
+    mocks.readGrantIdentity
+      .mockResolvedValueOnce("fixture-binding")
+      .mockRejectedValueOnce(new Error("offline"))
+    mocks.removeSessionStorageValues.mockImplementationOnce(async (key) => {
+      expect(key).toBe(DEV_BRIDGE_SNAPSHOT_KEY)
+      throw new Error("key cleanup failed")
+    })
+    await expect(restartBrowser()).rejects.toThrow("key cleanup failed")
+    expect((await action(BRIDGE_OPERATION.RevokeRaw)).success).toBe(true)
+    const restored = await restartBrowser()
+    expect(restored.rawAccess).toBeUndefined()
+    expect(restored.state?.scopes).toEqual(BRIDGE_SCOPES)
+  })
+
+  it.each([GRANT_DURATION.Permanent, GRANT_DURATION.FiveMinutes])(
+    "does not authorize a failed raw unlock in memory or after restart for %s",
+    async (duration) => {
+      await grantAll()
+      await action(BRIDGE_OPERATION.RevokeRaw)
+      mocks.readGrantIdentity
+        .mockResolvedValueOnce("fixture-binding")
+        .mockRejectedValueOnce(new Error("offline"))
+      expect(
+        await action(BRIDGE_OPERATION.UnlockRaw, {
+          selectionIdentity: "fixture-binding",
+          duration,
+          allAccounts: true,
+        }),
+      ).toMatchObject({ success: false, error: "GRANT_IDENTITY_UNAVAILABLE" })
+      expect((await action(BRIDGE_OPERATION.State)).rawAccess).toBeUndefined()
+      expect(mocks.sessionValues[DEV_BRIDGE_SESSION_KEY]).not.toHaveProperty(
+        "sessionRaw",
+      )
+      const restored = await restartBrowser()
+      expect(restored.rawAccess).toBeUndefined()
+      expect(restored.state?.scopes).toEqual(BRIDGE_SCOPES)
+    },
+  )
+
+  it("reports a superseded duration while its replacement is still saving", async () => {
+    await grantAll()
+    const audit = createDeferred<void>()
+    const saving = createDeferred<void>()
+    const resume = createDeferred<void>()
+    mocks.appendLogHistory.mockImplementationOnce(async () => {
+      audit.resolve()
+      await saving.promise
+    })
+    mocks.setLocalStorage.mockImplementationOnce(async (values) => {
+      saving.resolve()
+      await resume.promise
+      return Object.assign(mocks.localValues, values)
+    })
+    const duration = action(BRIDGE_OPERATION.GrantDomains, {
+      duration: GRANT_DURATION.Hour,
+      scopes: ["runtime"],
+    })
+    await audit.promise
+    const replacement = action(BRIDGE_OPERATION.Redaction, {
+      redaction: "masked",
+    })
+    try {
+      expect(await duration).toMatchObject({
+        success: false,
+        error: "CONSENT_CHANGED",
+      })
+      expect(mocks.localValues[DEV_BRIDGE_GRANT_KEY]).toMatchObject({
+        expiresAt: null,
+      })
+    } finally {
+      resume.resolve()
+    }
+    expect((await replacement).success).toBe(true)
+    expect(mocks.localValues[DEV_BRIDGE_GRANT_KEY]).toMatchObject({
+      expiresAt: expect.any(Number),
+    })
+  })
+
   it("can still refresh settings if the retry encounters a host error", async () => {
     await grantAll()
     mocks.readGrantIdentity.mockRejectedValueOnce(new Error("offline"))

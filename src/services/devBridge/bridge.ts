@@ -197,15 +197,25 @@ export class DevBridge {
         this.state.scopes.length)
     )
       this.state.expiredAccess = stored.expiredAccess
-    if (grant && (await this.expireGrant(grant))) return
-    if (stateVersion !== this.stateVersion) return
-    const restoredState = this.getState()
+    // Partial expiry starts a configuration of its own. Its saved, reduced
+    // grant must be retried under that version if publication is interrupted.
+    const expiry = grant && this.expireGrant(grant)
+    const publicationVersion = this.stateVersion
     try {
+      if (expiry && (await expiry)) return
+      if (stateVersion !== this.stateVersion) return
+      const restoredState = this.getState()
       await this.saveBridgeSession(restoredState)
       if (stateVersion === this.stateVersion)
         await this.deps.publish(restoredState)
     } catch (error) {
-      if (stateVersion !== this.stateVersion) return
+      if (publicationVersion !== this.stateVersion) return
+      // The expiry configuration already cleans up non-retryable failures.
+      if (
+        publicationVersion !== stateVersion &&
+        !(error instanceof GrantIdentityUnavailableError)
+      )
+        throw error
       this.grant = undefined
       this.state = {
         ...closedBridgeState(),
@@ -213,7 +223,7 @@ export class DevBridge {
       }
       if (error instanceof GrantIdentityUnavailableError) {
         await this.deps.close()
-        return stateVersion
+        return publicationVersion
       }
       return this.cleanupFailedPublication(error)
     }
@@ -435,6 +445,7 @@ export class DevBridge {
       if (change.allowed) scopes.add(change.scope)
       else scopes.delete(change.scope)
     }
+    const previousGrant = this.grant
     this.state = {
       enabled: change.enabled ?? this.state.enabled,
       scopes: [...scopes],
@@ -446,6 +457,10 @@ export class DevBridge {
     // A newer request may fail before changing consent. Only an applied change
     // can take over this generation's persistence and publication.
     const nextState = this.getState()
+    const superseded = () => {
+      if (change.duration) throw new Error(BRIDGE_ERROR.ConsentChanged)
+      return this.getState()
+    }
     try {
       if (
         change.raw !== undefined ||
@@ -453,7 +468,7 @@ export class DevBridge {
         (change.scope === "accounts" && !change.allowed)
       )
         await this.clearRawSession()
-      if (nextState.generation !== this.state.generation) return this.getState()
+      if (nextState.generation !== this.state.generation) return superseded()
       if (change.raw !== undefined)
         await this.deps.audit({
           action: !change.raw
@@ -470,17 +485,22 @@ export class DevBridge {
           scopes: nextState.scopes,
           status: 200,
         })
-      if (nextState.generation !== this.state.generation) return this.getState()
+      if (nextState.generation !== this.state.generation) return superseded()
       await this.saveBridgeSession(nextState)
-      if (nextState.generation !== this.state.generation) return this.getState()
+      if (nextState.generation !== this.state.generation) return superseded()
       await this.deps.publish(nextState)
     } catch (error) {
       // Report a failed replacement to the original caller without revoking newer consent.
-      if (
-        nextState.generation !== this.state.generation ||
-        error instanceof GrantIdentityUnavailableError
-      )
+      if (nextState.generation !== this.state.generation) throw error
+      if (error instanceof GrantIdentityUnavailableError) {
+        // Roll back new raw access while keeping revocations and expiry committed.
+        if (change.raw) {
+          this.grant = previousGrant
+          this.state.generation += 1
+          await this.saveBridgeSession(this.getState())
+        }
         throw error
+      }
       this.state = {
         ...closedBridgeState(),
         generation: this.state.generation + 1,

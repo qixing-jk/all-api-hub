@@ -454,15 +454,16 @@ async function saveHostAudit(value: unknown): Promise<void> {
 
 /** Installs background-owned runtime handlers and restores either explicit local consent or the current session. */
 export async function setupDevBridge(): Promise<void> {
-  const startup = new AbortController()
+  let startup = new AbortController()
   let enabling: Promise<BridgeResponse> | undefined
 
-  // Share each restore attempt across concurrent settings requests. A host
-  // failure reports the error once and leaves the closed state readable.
+  // A rejected attempt can still leave saved consent, e.g. if key removal
+  // failed after disconnect. Re-read storage before acknowledging revocation.
   const beginRestore = () => {
     const attempt = restoreBridge(startup.signal)
     void attempt.catch(() => {
-      if (restoring === attempt) restoring = Promise.resolve(undefined)
+      if (restoring === attempt)
+        restoring = Promise.resolve(bridge.getStateVersion())
     })
     return attempt
   }
@@ -508,12 +509,19 @@ export async function setupDevBridge(): Promise<void> {
   })
   onStorageChanged((_changes, area) => {
     if (area !== "local") return
-    if (_changes[DEV_BRIDGE_GRANT_KEY]) startup.abort()
-    const { persistent, rawEnabled } = bridge.getState()
+    const { enabled, persistent, rawEnabled } = bridge.getState()
+    const grantChange = _changes[DEV_BRIDGE_GRANT_KEY]
+    if (grantChange) {
+      // Invalidate the captured record. A retry always reads fresh storage,
+      // including a reduced grant written by startup itself. A deletion
+      // before adoption must also cancel any deferred retry.
+      startup.abort()
+      if (grantChange.newValue || enabled) startup = new AbortController()
+    }
     if (
       (persistent || bridge.getRawAccess()?.session === false) &&
-      _changes[DEV_BRIDGE_GRANT_KEY] &&
-      !_changes[DEV_BRIDGE_GRANT_KEY].newValue
+      grantChange &&
+      !grantChange.newValue
     ) {
       void configureBridge({ enabled: false })
       return
