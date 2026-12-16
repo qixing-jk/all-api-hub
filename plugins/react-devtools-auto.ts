@@ -1,8 +1,10 @@
-import { spawn, type ChildProcess } from "child_process"
-import fs from "fs/promises"
-import { Socket } from "net"
-import path from "path"
-import type { PluginOption, ResolvedConfig, ViteDevServer } from "vite"
+import { spawn, type ChildProcess } from "node:child_process"
+import fs from "node:fs/promises"
+import { createRequire } from "node:module"
+import { createServer } from "node:net"
+import path from "node:path"
+import type { Plugin, ResolvedConfig, ViteDevServer } from "vite"
+import type { ResolvedPublicFile } from "wxt"
 
 interface ReactDevToolsOptions {
   enabled?: boolean // 是否启用整个 React DevTools 插件
@@ -13,21 +15,55 @@ interface ReactDevToolsOptions {
   forceFetch?: boolean // 是否强制更新 backend.js
 }
 
+const BACKEND_FILE = "react-devtools-backend.js"
+const PROBE_TIMEOUT_MS = 1000
+const RETRY_INTERVAL_MS = 200
+const LOOPBACK = { ipv4: "127.0.0.1", ipv6: "::1" } as const
+const PROBE_HOSTS = [LOOPBACK.ipv4, `[${LOOPBACK.ipv6}]`] as const
+const IPV6_UNAVAILABLE_CODES = new Set(["EAFNOSUPPORT", "EADDRNOTAVAIL"])
+
+const ProbeStatus = {
+  Ready: "ready",
+  Other: "other",
+  Unknown: "unknown",
+} as const
+
+type Probe =
+  | { status: typeof ProbeStatus.Ready; filters: string; host: string }
+  | { status: typeof ProbeStatus.Other | typeof ProbeStatus.Unknown }
+
+const CacheState = {
+  Valid: "valid",
+  Invalid: "invalid",
+  Expired: "expired",
+  Unavailable: "unavailable",
+} as const
+
+function boolEnv(envValue: string | undefined, defaultValue: boolean) {
+  if (envValue === "true") return true
+  if (envValue === "false") return false
+  return defaultValue
+}
+
+function numEnv(envValue: string | undefined, defaultValue: number) {
+  return envValue ? Number(envValue) : defaultValue
+}
+
+function warnStartFailure(error: unknown) {
+  console.warn("⚠️ Failed to start React DevTools", error)
+}
+
 let devtoolsProcess: ChildProcess | null = null
-let ownsDevtoolsProcess = false
 
 /**
  * Vite plugin that auto-starts React DevTools standalone and injects the backend script during dev.
- * Handles caching of backend bundle to avoid repeated fetches between sessions.
+ * Reuses a verified standalone or launches one when explicitly enabled.
  */
-export function reactDevToolsAuto(
-  options: ReactDevToolsOptions = {},
-): PluginOption {
+export function reactDevToolsAuto(options: ReactDevToolsOptions = {}) {
   const env = process.env
 
-  // ======== 参数合并与优先级 ========
   const config = {
-    enabled: options.enabled ?? boolEnv(env.REACT_DEVTOOLS_ENABLED, true),
+    enabled: options.enabled ?? boolEnv(env.REACT_DEVTOOLS_ENABLED, false),
     autoStart:
       options.autoStart ?? boolEnv(env.REACT_DEVTOOLS_AUTO_START, true),
     port: options.port ?? numEnv(env.REACT_DEVTOOLS_PORT, 8097),
@@ -40,236 +76,269 @@ export function reactDevToolsAuto(
   }
 
   let resolvedPublicDir = path.resolve(process.cwd(), "public")
+  let backend: string | undefined
 
-  /**
-   * Returns the backend script path.
-   */
   function getBackendPath() {
-    return path.join(resolvedPublicDir, "react-devtools-backend.js")
+    return path.join(resolvedPublicDir, BACKEND_FILE)
   }
 
-  /**
-   * Read a boolean flag from environment variables with fallback default.
-   * @param envValue 环境变量中的原始字符串
-   * @param defaultValue 若无法解析时使用的默认值
-   * @returns boolean 形式的环境值
-   */
-  function boolEnv(envValue: string | undefined, defaultValue: boolean) {
-    if (envValue === "true") return true
-    if (envValue === "false") return false
-    return defaultValue
+  function readFilters(content: string) {
+    // Standalone embeds the WebSocket port in the downloaded script.
+    const port = content.match(
+      /ReactDevToolsBackend\.connectToDevTools\(\{\s*port:\s*(\d+)/,
+    )?.[1]
+    if (
+      (port !== undefined && Number(port) !== config.port) ||
+      !content.includes("__REACT_DEVTOOLS_GLOBAL_HOOK__")
+    )
+      return
+    const data = content.match(
+      /^\s*window\.__REACT_DEVTOOLS_COMPONENT_FILTERS__\s*=\s*(\[.*\]);/,
+    )?.[1]
+    if (!data) return
+    try {
+      const filters: unknown = JSON.parse(data)
+      if (Array.isArray(filters)) return JSON.stringify(filters)
+    } catch {
+      // The assignment must contain JSON, never an executable expression.
+    }
   }
 
-  /**
-   * Read a numeric flag from environment variables with fallback default.
-   * @param envValue 环境变量中的原始字符串
-   * @param defaultValue 若无法解析时使用的默认值
-   * @returns number 形式的环境值
-   */
-  function numEnv(envValue: string | undefined, defaultValue: number) {
-    return envValue ? Number(envValue) : defaultValue
+  // Neither a loopback response nor a cache file is a trusted script source.
+  async function createBackend(filters: string, host: string) {
+    const app = createRequire(import.meta.url).resolve("react-devtools/app.js")
+    const bundle = await fs.readFile(
+      createRequire(app).resolve("react-devtools-core"),
+      "utf8",
+    )
+    return [
+      `window.__REACT_DEVTOOLS_COMPONENT_FILTERS__ = ${filters};`,
+      bundle,
+      ";ReactDevToolsBackend.initialize();",
+      `ReactDevToolsBackend.connectToDevTools({port: ${config.port}, host: '${host}', useHttps: false});`,
+    ].join("\n")
   }
 
-  // ======== 辅助函数 ========
-  /**
-   * Heuristically verify the fetched script really looks like the React DevTools backend bundle.
-   * @param content HTTP response body from the local DevTools server
-   */
-  function isDevToolsBackend(content: string) {
+  async function probeHost(host: string, timeout: number): Promise<Probe> {
+    try {
+      const response = await fetch(`http://${host}:${config.port}`, {
+        signal: AbortSignal.timeout(timeout),
+        redirect: "manual",
+      })
+      if (!response.ok) return { status: ProbeStatus.Other }
+      const filters = readFilters(await response.text())
+      return filters
+        ? { status: ProbeStatus.Ready, filters, host }
+        : { status: ProbeStatus.Other }
+    } catch {
+      return { status: ProbeStatus.Unknown }
+    }
+  }
+
+  // IPv4 and IPv6 loopback can have different listeners on the same port.
+  async function probe(timeout = PROBE_TIMEOUT_MS): Promise<Probe> {
+    const results = await Promise.all(
+      PROBE_HOSTS.map((host) => probeHost(host, timeout)),
+    )
     return (
-      content.includes("__REACT_DEVTOOLS_GLOBAL_HOOK__") &&
-      content.includes("window.__REACT_DEVTOOLS_COMPONENT_FILTERS__")
+      results.find((result) => result.status === ProbeStatus.Ready) ??
+      results.find((result) => result.status === ProbeStatus.Other) ?? {
+        status: ProbeStatus.Unknown,
+      }
     )
   }
 
-  /**
-   * Fetch the local React DevTools backend if available.
-   * @param logUnexpectedResponse whether to warn when the port responds with unexpected content
-   */
-  async function getDevToolsBackend(
-    logUnexpectedResponse = false,
-  ): Promise<string | null> {
-    try {
-      const res = await fetch(`http://localhost:${config.port}`)
-      if (!res.ok) return null
-
-      const content = await res.text()
-      if (!isDevToolsBackend(content)) {
-        if (logUnexpectedResponse) {
-          console.warn(
-            `⚠️ Port ${config.port} responded, but it does not look like React DevTools. Skipping auto-fetch.`,
-          )
-        }
-        return null
-      }
-
-      return content
-    } catch {
-      return null
-    }
-  }
-
-  /**
-   * Check whether the configured local port is already occupied.
-   * @returns true when the port appears to be in use by any process
-   */
-  async function isPortInUse(): Promise<boolean> {
+  // On Windows an IPv6 connect can fail with EACCES even on an unused port,
+  // and a wildcard bind can succeed alongside a loopback-only listener.
+  function canBind(host?: string): Promise<boolean> {
     return new Promise((resolve) => {
-      const socket = new Socket()
-
-      const finalize = (inUse: boolean) => {
-        socket.removeAllListeners()
-        socket.destroy()
-        resolve(inUse)
-      }
-
-      socket.setTimeout(300)
-      socket.once("connect", () => finalize(true))
-      socket.once("timeout", () => finalize(true))
-      socket.once("error", (error: NodeJS.ErrnoException) => {
-        if (error.code === "ECONNREFUSED") {
-          finalize(false)
-          return
-        }
-        finalize(true)
-      })
-
-      socket.connect(config.port, "localhost")
+      const server = createServer()
+      server.once("error", (error: NodeJS.ErrnoException) =>
+        resolve(
+          host === LOOPBACK.ipv6 &&
+            error.code !== undefined &&
+            IPV6_UNAVAILABLE_CODES.has(error.code),
+        ),
+      )
+      server.listen(config.port, host, () => server.close(() => resolve(true)))
     })
   }
 
-  /**
-   * Poll local React DevTools server until reachable or timeout.
-   * @returns backend script content when DevTools becomes reachable
-   */
-  async function waitForDevTools(): Promise<string | null> {
-    const start = Date.now()
-    while (Date.now() - start < config.maxWait) {
-      const content = await getDevToolsBackend()
-      if (content) return content
-      await new Promise((resolve) => setTimeout(resolve, 200))
-    }
-    return null
+  async function canListen() {
+    return (
+      (await canBind(LOOPBACK.ipv4)) &&
+      (await canBind(LOOPBACK.ipv6)) &&
+      (await canBind())
+    )
   }
 
-  /**
-   * 判断缓存文件是否已经过期。
-   * @param filePath 缓存文件路径
-   * @returns true 表示需要刷新缓存
-   */
-  async function isCacheExpired(filePath: string): Promise<boolean> {
+  async function waitForDevTools(result: Probe) {
+    const deadline = Date.now() + config.maxWait
+    while (result.status === ProbeStatus.Unknown && Date.now() < deadline) {
+      await new Promise((resolve) =>
+        setTimeout(resolve, Math.min(RETRY_INTERVAL_MS, deadline - Date.now())),
+      )
+      const remaining = deadline - Date.now()
+      if (remaining <= 0) break
+      result = await probe(Math.min(PROBE_TIMEOUT_MS, remaining))
+    }
+    return result
+  }
+
+  async function getCacheState() {
     try {
-      const stats = await fs.stat(filePath)
-      return Date.now() - stats.mtimeMs > config.cacheDuration
+      const backendPath = getBackendPath()
+      const stats = await fs.stat(backendPath)
+      if (Date.now() - stats.mtimeMs > config.cacheDuration)
+        return { state: CacheState.Expired }
+      const filters = readFilters(await fs.readFile(backendPath, "utf8"))
+      return filters
+        ? { state: CacheState.Valid, filters }
+        : { state: CacheState.Invalid }
     } catch {
-      return true
+      return { state: CacheState.Unavailable }
     }
   }
 
-  /**
-   * Persist the fetched React DevTools backend into the public directory cache.
-   */
   async function writeBackend(content: string) {
     try {
       const backendPath = getBackendPath()
       await fs.mkdir(path.dirname(backendPath), { recursive: true })
       await fs.writeFile(backendPath, content)
       console.log("✅ React DevTools backend updated")
+      return content
     } catch (error) {
       console.warn("⚠️ Failed to cache React DevTools backend:", error)
-      console.log("💡 You can manually run: npx react-devtools")
+      return undefined
     }
   }
 
-  // ======== Vite 插件逻辑 ========
-  const plugin = {
+  function startStandalone(server: ViteDevServer) {
+    // The CLI wraps Electron in pnpm and node processes. Killing the wrapper
+    // leaves the actual listener behind on Windows.
+    const app = createRequire(import.meta.url).resolve("react-devtools/app.js")
+    const electron: string = createRequire(app)("electron")
+    const child = spawn(electron, [app], {
+      env: { ...process.env, REACT_DEVTOOLS_PORT: String(config.port) },
+      stdio: "ignore",
+    })
+    devtoolsProcess = child
+    child.once("error", warnStartFailure)
+    child.once("close", () => {
+      if (devtoolsProcess === child) devtoolsProcess = null
+    })
+    server.httpServer?.once("close", () => {
+      if (devtoolsProcess === child) {
+        child.kill()
+        devtoolsProcess = null
+      }
+    })
+    console.log(
+      `🚀 React DevTools standalone starting on port ${config.port}...`,
+    )
+  }
+
+  return {
     name: "wxt-react-devtools-auto",
-    apply: "serve",
+    api: {
+      prepareAssets(assets: ResolvedPublicFile[]) {
+        // WXT copies public files after rendering HTML. Another server may
+        // have refreshed the shared cache since this server validated it.
+        const index = assets.findIndex(
+          (file) => file.relativeDest === BACKEND_FILE,
+        )
+        if (index !== -1) assets.splice(index, 1)
+        if (backend)
+          assets.push({ relativeDest: BACKEND_FILE, contents: backend })
+      },
+    },
+    apply: (_, { command, mode }) =>
+      config.enabled && command === "serve" && mode === "development",
 
     configResolved(config: ResolvedConfig) {
       if (config.publicDir) resolvedPublicDir = config.publicDir
     },
 
     async configureServer(server: ViteDevServer) {
-      const { mode } = server.config
-      // 只在 development 模式运行
-      if (mode !== "development") {
-        console.log("⏭️  React DevTools skipped (not in development mode)")
-        return
-      }
-      if (!config.enabled) {
-        console.log("⏭️  React DevTools skipped (disabled by env)")
-        return
+      backend = undefined
+      let result = await probe()
+      let launchFailed = false
+      if (result.status === ProbeStatus.Ready) {
+        console.log(`✅ Reusing React DevTools on port ${config.port}`)
+      } else if (
+        result.status === ProbeStatus.Unknown &&
+        config.autoStart &&
+        !devtoolsProcess &&
+        (await canListen())
+      ) {
+        try {
+          startStandalone(server)
+        } catch (error) {
+          warnStartFailure(error)
+          launchFailed = true
+        }
       }
 
-      let backendContent = await getDevToolsBackend(true)
-
-      if (backendContent) {
-        console.log(
-          `✅ React DevTools already running on port ${config.port}, reusing existing instance`,
+      if (!launchFailed) result = await waitForDevTools(result)
+      if (result.status === ProbeStatus.Other) {
+        console.warn(
+          `⚠️ Port ${config.port} did not return a React DevTools backend. Skipping injection. Check REACT_DEVTOOLS_PORT.`,
         )
-      } else if (config.autoStart && !devtoolsProcess) {
-        const portInUse = await isPortInUse()
-        if (portInUse) {
-          console.warn(
-            `⚠️ Port ${config.port} is already in use by another process. Skipping React DevTools auto-start.`,
+        return
+      }
+      const cache = await getCacheState()
+      // A listener can appear while standalone starts. Recheck before falling
+      // back to a cached script that would keep connecting to an unknown service.
+      if (
+        result.status === ProbeStatus.Unknown &&
+        config.autoStart &&
+        cache.filters &&
+        !(await canListen())
+      ) {
+        console.warn(
+          `⚠️ Could not verify React DevTools on port ${config.port}. Skipping cached backend injection. Check REACT_DEVTOOLS_PORT.`,
+        )
+        return
+      }
+      try {
+        if (
+          result.status === ProbeStatus.Ready &&
+          (config.forceFetch || !cache.filters)
+        ) {
+          backend = await writeBackend(
+            await createBackend(result.filters, result.host),
           )
+        } else if (cache.filters) {
+          backend = await createBackend(
+            cache.filters,
+            result.status === ProbeStatus.Ready ? result.host : "localhost",
+          )
+          console.log("✅ React DevTools backend cache is valid")
         } else {
-          devtoolsProcess = spawn("pnpm", ["react-devtools"], {
-            env: {
-              ...process.env,
-              REACT_DEVTOOLS_PORT: String(config.port),
-            },
-            stdio: "inherit",
-            shell: true,
-          })
-          ownsDevtoolsProcess = true
-          devtoolsProcess.once("exit", () => {
-            devtoolsProcess = null
-            ownsDevtoolsProcess = false
-          })
-          console.log(
-            `🚀 React DevTools standalone starting on port ${config.port}...`,
+          console.warn(
+            `⚠️ Could not verify React DevTools on port ${config.port}, backend cache ${cache.state}. Skipping injection.`,
           )
         }
+      } catch (error) {
+        console.warn(
+          "⚠️ Failed to load the installed React DevTools backend:",
+          error,
+        )
       }
-
-      backendContent ??= await waitForDevTools()
-      const expired = await isCacheExpired(getBackendPath())
-
-      if (backendContent && (config.forceFetch || expired)) {
-        await writeBackend(backendContent)
-      } else if (!expired) {
-        console.log("✅ React DevTools backend cache is valid")
-      } else if (!backendContent && expired) {
-        console.warn("⚠️ DevTools not started, using stale backend (if exists)")
-      }
-
-      server.httpServer?.once("close", () => {
-        if (devtoolsProcess && ownsDevtoolsProcess) {
-          devtoolsProcess.kill()
-          devtoolsProcess = null
-          ownsDevtoolsProcess = false
-          console.log("🛑 React DevTools standalone stopped")
-        }
-      })
     },
 
     transformIndexHtml: {
       order: "pre",
       handler(html: string) {
-        if (!config.enabled) return html
-        if (html.includes("react-devtools-backend.js")) return html
+        if (!backend || html.includes(BACKEND_FILE)) return html
         return [
           {
             tag: "script",
-            attrs: { src: "/react-devtools-backend.js" },
+            attrs: { src: `/${BACKEND_FILE}` },
             injectTo: "head-prepend",
           },
         ]
       },
     },
-  } satisfies PluginOption
-
-  return plugin
+  } satisfies Plugin
 }
