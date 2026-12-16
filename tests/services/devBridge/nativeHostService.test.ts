@@ -883,6 +883,154 @@ describe("native bridge background service", () => {
     })
   })
 
+  it("expires at the previous Hour deadline after a failed raw replacement", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] })
+    try {
+      await grantAll(GRANT_DURATION.Hour)
+      await action(BRIDGE_OPERATION.Scope, { all: true, allowed: false })
+      const previous = (await action(BRIDGE_OPERATION.State)).rawAccess
+      const deadline = previous?.expiresAt
+      if (typeof deadline !== "number") throw new Error("Missing hour deadline")
+      await vi.advanceTimersByTimeAsync(60000)
+      const count = publishCount()
+      mocks.readGrantIdentity
+        .mockResolvedValueOnce("fixture-binding")
+        .mockRejectedValueOnce(new Error("offline"))
+      expect(await authorizeRaw()).toMatchObject({
+        success: false,
+        error: "GRANT_IDENTITY_UNAVAILABLE",
+      })
+      expect(publishCount()).toBe(count)
+      await vi.advanceTimersByTimeAsync(deadline - Date.now() - 1)
+      expect(mocks.port.disconnect).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(mocks.port.disconnect).toHaveBeenCalledOnce()
+      expect(mocks.localValues[DEV_BRIDGE_GRANT_KEY]).toBeUndefined()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("keeps the prior deadline after a failed snapshot extension", async () => {
+    const original = await grantAll(GRANT_DURATION.Hour)
+    mocks.readGrantIdentity
+      .mockResolvedValueOnce("fixture-binding")
+      .mockRejectedValueOnce(new Error("offline"))
+    const result = await action(BRIDGE_OPERATION.GrantDomains, {
+      duration: GRANT_DURATION.Permanent,
+      scopes: BRIDGE_SCOPES,
+    })
+    expect(result).toMatchObject({
+      success: false,
+      error: "GRANT_IDENTITY_UNAVAILABLE",
+      state: { persistent: original.state?.persistent },
+    })
+    const restored = await restartBrowser()
+    expect(restored.state?.persistent).toEqual(original.state?.persistent)
+    expect(restored.rawAccess).toEqual(original.rawAccess)
+  })
+
+  it("keeps interrupted snapshot consent session-only until the host confirms", async () => {
+    await grantAll(GRANT_DURATION.Session)
+    const count = publishCount()
+    mocks.holdPublishResponse = true
+    const pending = action(BRIDGE_OPERATION.GrantDomains, {
+      duration: GRANT_DURATION.Permanent,
+      scopes: BRIDGE_SCOPES,
+    })
+    await vi.waitFor(() => expect(publishCount()).toBe(count + 1))
+    const beforeAck = structuredClone(mocks.localValues)
+    const message = mocks.port.postMessage.mock.calls.at(-1)![0]
+    emitHostMessage({
+      command: "published",
+      publicationId: message.publicationId,
+      directory: "bridge/live",
+    })
+    expect((await pending).success).toBe(true)
+    mocks.holdPublishResponse = false
+    mocks.localValues = beforeAck
+    expect((await restartBrowser()).state?.enabled).toBe(false)
+  })
+
+  it.each(["permission", "audit"])(
+    "joins simultaneous raw revokes during %s before reporting durable success",
+    async (stage) => {
+      await grantAll()
+      const started = createDeferred<void>()
+      const resume = createDeferred<void>()
+      const pause = async () => {
+        started.resolve()
+        await resume.promise
+      }
+      if (stage === "audit")
+        mocks.appendLogHistory.mockImplementationOnce(pause)
+      else
+        mocks.containsPermissions.mockImplementationOnce(async () => {
+          await pause()
+          return true
+        })
+      const first = action(BRIDGE_OPERATION.RevokeRaw)
+      await started.promise
+      const respond = vi.fn()
+      mocks.runtimeMessage?.(
+        { action: "devBridge", operation: BRIDGE_OPERATION.RevokeRaw },
+        { id: "test-extension-id" },
+        respond,
+      )
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      const premature = respond.mock.calls.length
+      resume.resolve()
+      expect((await first).success).toBe(true)
+      await vi.waitFor(() =>
+        expect(respond).toHaveBeenCalledWith(
+          expect.objectContaining({ success: true }),
+        ),
+      )
+      expect(premature).toBe(0)
+      expect((await restartBrowser()).rawAccess).toBeUndefined()
+    },
+  )
+
+  it("can retry an unresolved removal when cleanup and a second storage read fail", async () => {
+    const original = await grantAll(GRANT_DURATION.Hour)
+    const oldValue = mocks.localValues[DEV_BRIDGE_GRANT_KEY]
+    mocks.getLocalStorageValues
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockRejectedValueOnce(new Error("still offline"))
+    mocks.removeSessionStorageValues.mockRejectedValueOnce(
+      new Error("cleanup unavailable"),
+    )
+    mocks.storageChanged?.({ [DEV_BRIDGE_GRANT_KEY]: { oldValue } }, "local")
+    await vi.waitFor(() => expect(mocks.port.disconnect).toHaveBeenCalledOnce())
+    expect(mocks.localValues[DEV_BRIDGE_GRANT_KEY]).toEqual(oldValue)
+    const recovered = await action(BRIDGE_OPERATION.State)
+    expect(recovered).toMatchObject({
+      hostConnected: true,
+      state: { persistent: original.state?.persistent },
+      rawAccess: original.rawAccess,
+    })
+  })
+
+  it("restores session-only domains after a failed snapshot promotion", async () => {
+    await grantAll(GRANT_DURATION.Session)
+    await action(BRIDGE_OPERATION.RevokeRaw)
+    mocks.readGrantIdentity
+      .mockResolvedValueOnce("fixture-binding")
+      .mockRejectedValueOnce(new Error("offline"))
+    const result = await action(BRIDGE_OPERATION.GrantDomains, {
+      duration: GRANT_DURATION.Hour,
+      scopes: ["runtime"],
+    })
+    expect(result).toMatchObject({
+      success: false,
+      error: "GRANT_IDENTITY_UNAVAILABLE",
+      state: { scopes: BRIDGE_SCOPES },
+    })
+    expect(result.state?.persistent).toBeUndefined()
+    expect(mocks.localValues[DEV_BRIDGE_GRANT_KEY]).toBeUndefined()
+    expect((await restartBrowser()).state?.enabled).toBe(false)
+  })
+
   it("fails closed when a local deletion cannot be verified", async () => {
     await grantAll()
     const oldValue = mocks.localValues[DEV_BRIDGE_GRANT_KEY]
@@ -928,41 +1076,53 @@ describe("native bridge background service", () => {
     expect(restored.state?.scopes).toEqual(BRIDGE_SCOPES)
   })
 
-  it("ignores an older deletion while replacement durable consent is queued", async () => {
-    await grantAll()
-    await action(BRIDGE_OPERATION.RevokeRaw)
-    const oldValue = mocks.localValues[DEV_BRIDGE_GRANT_KEY]
-    const removing = createDeferred<void>()
-    const finish = createDeferred<void>()
-    mocks.removeLocalStorage.mockImplementationOnce(async (key) => {
-      removing.resolve()
-      await finish.promise
-      delete mocks.localValues[key]
-      mocks.storageChanged?.({ [key]: { oldValue } }, "local")
-      return true
-    })
-    const cleared = action(BRIDGE_OPERATION.GrantDomains, {
-      duration: GRANT_DURATION.Session,
-      scopes: ["accounts"],
-    })
-    await removing.promise
-    const replacement = action(BRIDGE_OPERATION.GrantDomains, {
-      duration: GRANT_DURATION.Hour,
-      scopes: ["runtime"],
-    })
-    await vi.waitFor(async () =>
-      expect((await action(BRIDGE_OPERATION.State)).state?.scopes).toEqual([
-        "runtime",
-      ]),
-    )
-    finish.resolve()
-    await cleared
-    expect(await replacement).toMatchObject({
-      success: true,
-      state: { enabled: true },
-    })
-    expect((await restartBrowser()).state?.scopes).toEqual(["runtime"])
-  })
+  it.each([false, true])(
+    "ignores an older deletion while replacement durable consent is queued, re-read fails = %s",
+    async (failRead) => {
+      await grantAll()
+      await action(BRIDGE_OPERATION.RevokeRaw)
+      const oldValue = mocks.localValues[DEV_BRIDGE_GRANT_KEY]
+      const removing = createDeferred<void>()
+      const finish = createDeferred<void>()
+      mocks.removeLocalStorage.mockImplementationOnce(async (key) => {
+        removing.resolve()
+        await finish.promise
+        delete mocks.localValues[key]
+        if (failRead)
+          mocks.getLocalStorageValues.mockRejectedValueOnce(
+            new Error("offline"),
+          )
+        mocks.storageChanged?.({ [key]: { oldValue } }, "local")
+        return true
+      })
+      const cleared = action(BRIDGE_OPERATION.GrantDomains, {
+        duration: GRANT_DURATION.Session,
+        scopes: ["accounts"],
+      })
+      await removing.promise
+      const replacement = action(BRIDGE_OPERATION.GrantDomains, {
+        duration: GRANT_DURATION.Hour,
+        scopes: ["runtime"],
+      })
+      await vi.waitFor(async () =>
+        expect((await action(BRIDGE_OPERATION.State)).state?.scopes).toEqual([
+          "runtime",
+        ]),
+      )
+      finish.resolve()
+      await cleared
+      const applied = await replacement
+      expect(applied).toMatchObject({ success: true, state: { enabled: true } })
+      if (failRead) {
+        await vi.waitFor(() => expect(mocks.port.disconnect).toHaveBeenCalled())
+        expect(await action(BRIDGE_OPERATION.State)).toMatchObject({
+          hostConnected: true,
+          state: { persistent: applied.state?.persistent },
+        })
+      }
+      expect((await restartBrowser()).state?.scopes).toEqual(["runtime"])
+    },
+  )
 
   it("reports a superseded duration while its replacement is still saving", async () => {
     await grantAll()

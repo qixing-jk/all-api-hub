@@ -162,6 +162,42 @@ describe("developer bridge authorization", () => {
     })
   })
 
+  it("revalidates a superseded expiry before loading or auditing an expired scope", async () => {
+    const { bridge, deps } = fixture()
+    await bridge.configure({ enabled: true })
+    await bridge.configure({
+      scopes: ["runtime"],
+      duration: GRANT_DURATION.FiveMinutes,
+    })
+    await bridge.configure({
+      raw: { allAccounts: true, duration: GRANT_DURATION.Permanent },
+      selectionIdentity: "identity",
+    })
+    const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 301000)
+    try {
+      deps.hasPermission.mockImplementationOnce(async () => {
+        await bridge.configure({ redaction: BRIDGE_REDACTION.Masked })
+        return true
+      })
+      const result = await bridge.read({
+        token: "test-token",
+        scopes: ["runtime"],
+      })
+      expect(result.status).toBe(403)
+      expect(deps.readDomain).not.toHaveBeenCalled()
+      expect(deps.audit).not.toHaveBeenCalledWith(
+        expect.objectContaining({ action: "read", status: 200 }),
+      )
+      expect(bridge.getState()).toMatchObject({
+        enabled: true,
+        scopes: [],
+        rawEnabled: true,
+      })
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
   it("does not finish concurrent expiry checks with elapsed domains still active", async () => {
     const { bridge, deps } = fixture()
     await bridge.configure({ enabled: true })

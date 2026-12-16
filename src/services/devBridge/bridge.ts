@@ -80,6 +80,7 @@ export class DevBridge {
   private expiryUpdate?: { grant: ScopedGrant; pending: Promise<BridgeState> }
   private latestCommit: Promise<void> = Promise.resolve()
   private pendingRaw?: { previous: ScopedGrant["raw"] }
+  private pendingDomains?: BridgeState
   private stateVersion = 0
   private rawAccessVersion = 0
   private rawSessionWrite: Promise<void> = Promise.resolve()
@@ -136,6 +137,19 @@ export class DevBridge {
     return this.stateVersion
   }
 
+  /** Stop serving an unverifiable record without deleting either consent store. */
+  async suspend(): Promise<void> {
+    this.stateVersion += 1
+    this.rawAccessVersion += 1
+    this.grant = undefined
+    this.rawAccess = undefined
+    this.state = {
+      ...closedBridgeState(),
+      generation: this.state.generation + 1,
+    }
+    await this.deps.close()
+  }
+
   /** Restore both consent stores. A temporary lookup failure returns the version eligible for retry. */
   async restore(
     value: unknown,
@@ -147,6 +161,7 @@ export class DevBridge {
     const stateVersion = ++this.stateVersion
     this.state = closedBridgeState()
     this.pendingRaw = undefined
+    this.pendingDomains = undefined
     this.grant = undefined
     const grant = restoreGrant(value, local)
     const stored = (value ?? {}) as Partial<BridgeState>
@@ -379,6 +394,7 @@ export class DevBridge {
       const previousScopes = this.state.scopes
       const hadGrant = Boolean(this.grant)
       this.pendingRaw = undefined
+      this.pendingDomains = undefined
       this.grant = undefined
       this.state = {
         ...closedBridgeState(),
@@ -457,6 +473,7 @@ export class DevBridge {
       if (change.allowed) scopes.add(change.scope)
       else scopes.delete(change.scope)
     }
+    const previous = this.getState()
     if (change.raw) this.pendingRaw ??= { previous: this.grant?.raw }
     else if (change.raw === null) this.pendingRaw = undefined
     this.state = {
@@ -467,6 +484,12 @@ export class DevBridge {
     }
     if (change.expiredAccess) this.state.expiredAccess = change.expiredAccess
     this.grant = updateGrant(this.grant, identity, this.state, change)
+    if (!this.grant?.scopes.length) this.pendingDomains = undefined
+    else if (
+      change.duration ||
+      this.grant.scopes.some((scope) => !previous.scopes.includes(scope))
+    )
+      this.pendingDomains ??= previous
     const nextState = this.getState()
     const target = this.grant?.raw
     const commit = this.commitChange(change, nextState)
@@ -524,13 +547,15 @@ export class DevBridge {
           status: 200,
         })
       if (!current()) return
-      // New raw authority is never durable until the host acknowledges it.
-      // Revocations still retire stored authority before notifying the host.
-      if (this.pendingRaw) {
+      // Do not let a restart restore new authority before host confirmation.
+      if (this.pendingRaw || this.pendingDomains) {
         await this.deps.publish(nextState)
         if (!current()) return
         await this.saveBridgeSession(nextState)
-        if (current()) this.pendingRaw = undefined
+        if (current()) {
+          this.pendingRaw = undefined
+          this.pendingDomains = undefined
+        }
       } else {
         await this.saveBridgeSession(nextState)
         if (current()) await this.deps.publish(nextState)
@@ -539,14 +564,28 @@ export class DevBridge {
       // Report a failed replacement to the original caller without revoking newer consent.
       if (!current()) throw error
       const pending = this.pendingRaw
+      const domains = this.pendingDomains
       this.pendingRaw = undefined
+      this.pendingDomains = undefined
       if (error instanceof GrantIdentityUnavailableError) {
+        if (domains && this.grant) {
+          this.state.scopes = domains.scopes
+          this.grant = {
+            ...this.grant,
+            scopes: domains.persistent ? domains.scopes : [],
+            expiresAt: domains.persistent?.expiresAt ?? null,
+          }
+        }
         if (pending && this.grant) {
           this.grant = pending.previous
             ? { ...this.grant, raw: pending.previous }
             : updateGrant(this.grant, this.grant.identity, this.state, {
                 raw: null,
               })
+        }
+        if (pending || domains) {
+          if (!this.grant?.raw && !this.grant?.scopes.length)
+            this.grant = undefined
           this.state.generation += 1
           await this.saveBridgeSession(this.getState())
         }
@@ -573,9 +612,10 @@ export class DevBridge {
       await this.endGrant(false)
       return false
     }
-    if (await this.expireGrant(grant))
-      return grant !== this.grant && this.state.enabled
-    return grant === this.grant
+    if (!(await this.expireGrant(grant))) return grant === this.grant
+    // A concurrent edit may have inherited the elapsed deadline.
+    if (!this.state.enabled || grant === this.grant) return false
+    return this.validateGrant()
   }
 
   private async expireGrant(grant: ScopedGrant) {

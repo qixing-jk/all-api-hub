@@ -83,6 +83,8 @@ let closing: Promise<void> | undefined
 let expiryTimer: ReturnType<typeof setTimeout> | undefined
 let publishTimer: ReturnType<typeof setTimeout> | undefined
 let configurationOperation = 0
+let revokingRaw:
+  { version: number; result: Promise<BridgeResponse> } | undefined
 let latestPublication:
   { generation: number; promise: Promise<void> } | undefined
 const pendingPublicationCancellations = new Set<() => void>()
@@ -162,21 +164,26 @@ const bridge = new DevBridge({
     })
   },
   publish: async (state) => {
-    clearTimeout(expiryTimer)
-    const deadline = Math.min(
-      state.persistent?.expiresAt ?? Infinity,
-      bridge.getRawAccess()?.expiresAt ?? Infinity,
-    )
-    if (Number.isFinite(deadline)) {
-      expiryTimer = setTimeout(
-        () => void bridge.validateGrant(),
-        Math.max(0, deadline - Date.now()),
-      )
-    }
+    scheduleExpiry(state)
     await publishBridgeState(state)
   },
   close: closeNativeBridge,
 })
+
+/** Arm the original absolute deadline, including after a failed replacement. */
+function scheduleExpiry(state: BridgeState) {
+  clearTimeout(expiryTimer)
+  const deadline = Math.min(
+    state.persistent?.expiresAt ?? Infinity,
+    bridge.getRawAccess()?.expiresAt ?? Infinity,
+  )
+  if (Number.isFinite(deadline)) {
+    expiryTimer = setTimeout(
+      () => void bridge.validateGrant(),
+      Math.max(0, deadline - Date.now()),
+    )
+  }
+}
 
 /** Publishes the latest state and waits for a superseding publication when needed. */
 export function publishBridgeState(state: BridgeState): Promise<void> {
@@ -456,11 +463,12 @@ async function saveHostAudit(value: unknown): Promise<void> {
 export async function setupDevBridge(): Promise<void> {
   let startup = new AbortController()
   let enabling: Promise<BridgeResponse> | undefined
+  let requireLocalGrant = false
 
   // A rejected attempt can still leave saved consent, e.g. if key removal
   // failed after disconnect. Re-read storage before acknowledging revocation.
-  const beginRestore = () => {
-    const attempt = restoreBridge(startup.signal)
+  const beginRestore = (closing?: Promise<void>) => {
+    const attempt = restoreBridge(startup.signal, requireLocalGrant, closing)
     void attempt.catch(() => {
       if (restoring === attempt)
         restoring = Promise.resolve(bridge.getStateVersion())
@@ -560,32 +568,48 @@ export async function setupDevBridge(): Promise<void> {
       void publishBridgeState(state).catch(() => undefined)
     }, 2000)
   })
+  /** Recheck the stored grant after a delayed deletion and any successor write. */
+  async function checkRemovedGrant(generation: number) {
+    await bridge.waitForCurrentCommit().catch(() => undefined)
+    const stored = await getLocalStorageValues(DEV_BRIDGE_GRANT_KEY).catch(
+      () => undefined,
+    )
+    if (generation !== bridge.getState().generation) return
+    if (!stored) {
+      // Share recovery with State and RevokeRaw. An unreadable record is not
+      // proof that the replacement grant was removed.
+      requireLocalGrant = true
+      restoring = beginRestore(bridge.suspend())
+    } else if (!stored[DEV_BRIDGE_GRANT_KEY])
+      await configureBridge({ enabled: false })
+  }
+
   let restoring: Promise<number | undefined> = beginRestore()
   await restoring
 }
 
-/** A delayed removal can belong to the previous grant while its successor is saving. */
-async function checkRemovedGrant(generation: number) {
-  await bridge.waitForCurrentCommit().catch(() => undefined)
-  const stored = await getLocalStorageValues(DEV_BRIDGE_GRANT_KEY).catch(
-    () => undefined,
-  )
-  if (
-    !stored?.[DEV_BRIDGE_GRANT_KEY] &&
-    generation === bridge.getState().generation
-  )
-    await configureBridge({ enabled: false })
-}
-
 /** Restore previously granted access unless a local grant change overtakes startup. */
-async function restoreBridge(signal: AbortSignal) {
+async function restoreBridge(
+  signal: AbortSignal,
+  requireLocalGrant: boolean,
+  closing?: Promise<void>,
+) {
   const restoreVersion = bridge.getStateVersion()
   const rawAccessVersion = bridge.getRawAccessVersion()
+  if (closing) {
+    await closing.catch(() => undefined)
+    if (signal.aborted || restoreVersion !== bridge.getStateVersion()) return
+  }
   const local = await getLocalStorageValues([
     DEV_BRIDGE_REVOCATION_KEY,
     DEV_BRIDGE_GRANT_KEY,
   ])
   if (local[DEV_BRIDGE_REVOCATION_KEY] === true) return
+  if (requireLocalGrant && !local[DEV_BRIDGE_GRANT_KEY]) {
+    if (restoreVersion === bridge.getStateVersion() && !signal.aborted)
+      await bridge.configure({ enabled: false })
+    return
+  }
   const session = await getSessionStorageValues(DEV_BRIDGE_SESSION_KEY)
   const result = await bridge.restore(
     session[DEV_BRIDGE_SESSION_KEY],
@@ -783,7 +807,20 @@ async function handleBridgeAction(
     }
   }
   if (message.operation === BRIDGE_OPERATION.RevokeRaw) {
-    if (bridge.getState().rawEnabled) return configureBridge({ raw: null })
+    const version = bridge.getRawAccessVersion()
+    const { rawEnabled } = bridge.getState()
+    // Other tabs can still see the old target while its removal is saving.
+    if (revokingRaw && (!rawEnabled || revokingRaw.version === version))
+      return revokingRaw.result
+    if (rawEnabled) {
+      const result = configureBridge({ raw: null })
+      revokingRaw = { version, result }
+      try {
+        return await result
+      } finally {
+        if (revokingRaw?.result === result) revokingRaw = undefined
+      }
+    }
     await bridge.revokeRaw()
     return { success: true, state: bridge.getState() }
   }
@@ -812,6 +849,8 @@ async function configureBridge(change: Parameters<DevBridge["configure"]>[0]) {
       directory: hostDirectory,
     }
   } catch (error) {
+    if (error instanceof GrantIdentityUnavailableError)
+      scheduleExpiry(bridge.getState())
     if (
       error instanceof Error &&
       (error.message === BRIDGE_ERROR.RawSelectionChanged ||
