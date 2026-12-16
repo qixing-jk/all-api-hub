@@ -793,9 +793,12 @@ describe("ModelItem", () => {
         /groupQuotes.autoRoute|groupQuotes.relativeToRoute|groupQuotes.lowest/,
       ),
     ).toBeNull()
+    expect(screen.getByRole("group", { name: "vip" })).toHaveTextContent(
+      "groupQuotes.noQuote",
+    )
     await user.click(
       screen.getByRole("button", {
-        name: /^vip.*groupQuotes.noQuote/,
+        name: "vip",
         pressed: false,
       }),
     )
@@ -942,7 +945,9 @@ describe("ModelItem", () => {
         name: "groupQuotes.currentRoute:route-a",
       }),
     ).toBeVisible()
-    await user.click(screen.getByRole("button", { name: /Route B/ }))
+    await user.click(
+      screen.getByRole("button", { name: "Route B", pressed: false }),
+    )
     expect(onModelGroupChange).toHaveBeenCalledWith("route-b")
   })
 

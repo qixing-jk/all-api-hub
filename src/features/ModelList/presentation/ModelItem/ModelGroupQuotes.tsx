@@ -34,7 +34,6 @@ import { formatScopeDescription } from "./modelQuoteFormatting"
 import { ModelGroupChips, ModelQuoteSelection } from "./ModelQuoteSelection"
 import { ModelRouteBreakdown } from "./ModelRouteBreakdown"
 import { compareRoutes } from "./modelRouteComparison"
-import { ModelRouteLedger } from "./ModelRouteLedger"
 import { ModelRouteQuoteSummary } from "./ModelRouteQuoteSummary"
 
 export const QUOTE_PARTS = { SUMMARY: "summary", ROWS: "rows" } as const
@@ -170,7 +169,7 @@ export function ModelGroupQuotes({
     </Button>
   )
   const preview =
-    !routeScope && quickSwitchRows.length > 1
+    !isRouteScoped && quickSwitchRows.length > 1
       ? compareRoutes(quickSwitchRows, currentGroup, t, rateLabels)
       : []
   const detailRows = open && showsRows && showRouteList ? readRows() : []
@@ -241,15 +240,19 @@ export function ModelGroupQuotes({
     formatScopeDescription(currentOffer.scope, t, language)
   const summary = showsSummary && (
     <>
-      {routeScope ? (
+      {routeScope || (isRouteScoped && quickSwitchRows.length > 1) ? (
         <ModelRouteQuoteSummary
-          offer={routeScope}
+          offer={
+            routeScope ??
+            quickSwitchRows.find(({ scope }) => scope.id === currentGroup)
+              ?.scope
+          }
           summary={currentPrice}
           fallbackPricing={fallbackPricing}
           rows={quickSwitchRows}
           onSelect={onSelect}
           totalRoutes={groups.length}
-          actions={more || routeSummaryActions}
+          actions={more || (routeScope && routeSummaryActions)}
           t={t}
           language={language}
           rateLabels={rateLabels}
@@ -258,15 +261,6 @@ export function ModelGroupQuotes({
           priceDisplay={priceDisplay}
           isStartingTier={isStartingTier}
           isLowestPrice={isLowestPrice}
-        />
-      ) : isRouteScoped && onSelect && preview.length > 0 ? (
-        <ModelRouteLedger
-          routes={preview}
-          totalRoutes={groups.length}
-          onSelect={onSelect}
-          actions={more}
-          t={t}
-          language={language}
         />
       ) : (
         <>

@@ -30,13 +30,21 @@ import {
 } from "~/services/modelPricing/pricingConstants"
 import type { QuoteResult } from "~/services/modelPricing/pricingPlan"
 import type { PublishedPricing } from "~/services/modelPricing/publishedPricing"
+import type { CurrencyType } from "~/types"
 import { testI18n } from "~~/tests/test-utils/i18n"
 import { buildModelListItemFixture } from "~~/tests/test-utils/modelListSource"
-import { render, screen } from "~~/tests/test-utils/render"
+import { render, screen, within } from "~~/tests/test-utils/render"
 
 function rowsFor(offers: ModelOfferPrice[]) {
   return () =>
     offers.map((row) => ({ ...row, ...projectOfferPrice(row.price) }))
+}
+
+function routeOffer(id: string, price?: ModelOfferPrice["price"]) {
+  return {
+    offer: { scope: { kind: OFFER_SCOPE.ROUTE, id, label: id } },
+    price,
+  } satisfies ModelOfferPrice
 }
 
 const publishedPricing: PublishedPricing = {
@@ -68,6 +76,28 @@ const quote = (amount: number): QuoteResult => ({
   issues: [],
   source: { kind: "catalog" },
 })
+
+function rates(
+  input: number,
+  output: number,
+  currency: CurrencyType = CURRENCIES.USD,
+): ModelOfferPrice["price"] {
+  const token = { ...baseSchedule.rates.input!, currency }
+  return {
+    publishedPricing: {
+      ...publishedPricing,
+      schedule: [
+        {
+          ...baseSchedule,
+          rates: {
+            input: { ...token, amount: input },
+            output: { ...token, amount: output },
+          },
+        },
+      ],
+    },
+  }
+}
 
 describe("ModelGroupQuotes", () => {
   it("keeps per-call and token rates out of a shared per-million heading", () => {
@@ -333,7 +363,7 @@ describe("ModelGroupQuotes", () => {
     ).not.toBeInTheDocument()
   })
 
-  it("shows route prices and descriptions beside quick switches", async () => {
+  it("keeps prices in the summary and previews a quote without switching", async () => {
     const user = userEvent.setup()
     const onSelect = vi.fn()
     const rows: ModelOfferPrice[] = [
@@ -364,14 +394,7 @@ describe("ModelGroupQuotes", () => {
       <ModelGroupQuotes
         groups={["default", "economy"]}
         currentGroup="default"
-        currentOffer={{
-          scope: {
-            kind: OFFER_SCOPE.ROUTE,
-            id: "default",
-            label: "Default",
-            description: "Supports all resolutions",
-          },
-        }}
+        currentOffer={rows[0]!.offer}
         readRows={rowsFor(rows)}
         onSelect={onSelect}
         showQuickSwitch
@@ -383,8 +406,24 @@ describe("ModelGroupQuotes", () => {
 
     expect(screen.getByText("Supports all resolutions")).toBeVisible()
     expect(screen.getByText("Native 1.5K, upscaled above")).toBeVisible()
-    expect(screen.getByText("-60%")).toBeVisible()
-    const economy = screen.getByRole("button", { name: /Economy.*\$0\.1/ })
+    const comparison = screen.getByRole("button", {
+      name: /groupQuotes.compareRoutes.*Economy.*-60%/,
+    })
+    expect(comparison).toBeVisible()
+    const economy = screen.getByRole("button", {
+      name: /^Economy/,
+      pressed: false,
+    })
+    expect(economy).toHaveAccessibleDescription("Native 1.5K, upscaled above")
+    expect(economy).not.toHaveTextContent("$")
+    expect(screen.getByRole("button", { pressed: true })).not.toHaveTextContent(
+      "$",
+    )
+    await user.click(comparison)
+    expect(screen.getByRole("dialog")).toHaveTextContent(/\$0\.1000 \/.*-60%/)
+    expect(onSelect).not.toHaveBeenCalled()
+    await user.keyboard("{Escape}")
+    expect(comparison).toHaveFocus()
     await user.click(economy)
     expect(onSelect).toHaveBeenCalledWith("economy")
     await user.click(
@@ -439,22 +478,30 @@ describe("ModelGroupQuotes", () => {
       })
 
       const rows = () =>
-        screen.getAllByRole("button", { name: /Special|Default/ })
+        screen.getAllByRole("group", { name: /Special|Default/ })
       const [special, standard] = rows()
-      expect(special).toHaveAttribute("aria-pressed", "true")
-      expect(special).toHaveTextContent("$0.0400 / call")
-      expect(standard).toHaveTextContent("$0.1200 / call")
+      expect(within(special!).getByRole("button")).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      )
+      expect(screen.getByText("$0.0400 / call")).toBeVisible()
+      expect(standard).not.toHaveTextContent("$")
       expect(standard).toHaveTextContent("+200%")
       expect(special).toHaveTextContent("Lowest")
       expect(standard).not.toHaveTextContent("Lowest")
       expect(screen.getByText("From")).toBeVisible()
-      await user.click(special!)
+      await user.click(within(special!).getByRole("button"))
       expect(onSelect).not.toHaveBeenCalled()
-      await user.click(standard!)
+      await user.click(
+        within(standard!).getByRole("button", { pressed: false }),
+      )
       expect(onSelect).toHaveBeenCalledWith("default")
       rerender(card(otherScope))
       expect(rows()).toEqual([special, standard])
-      expect(standard).toHaveAttribute("aria-pressed", "true")
+      expect(within(standard!).getByRole("button")).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      )
       expect(special).toHaveTextContent("-67%")
       expect(special).toHaveTextContent("Lowest")
       expect(special).toHaveTextContent("Native 1.5K, upscaled above")
@@ -465,57 +512,126 @@ describe("ModelGroupQuotes", () => {
     }
   })
 
-  it("compares shared positive meters and distinguishes incompatible or missing prices", () => {
-    const scoped = (
-      id: string,
-      price?: ModelOfferPrice["price"],
-    ): ModelOfferPrice => ({
-      offer: { scope: { kind: OFFER_SCOPE.ROUTE, id, label: id } },
-      price,
+  it("retains route status and switching without a current offer", async () => {
+    const user = userEvent.setup()
+    const onSelect = vi.fn()
+    const rows = [routeOffer("Empty"), routeOffer("Paid", { quote: quote(1) })]
+    render(
+      <ModelGroupQuotes
+        groups={rows.map(({ offer }) => offer.scope.id)}
+        currentGroup="Empty"
+        hasRouteOffer
+        showQuickSwitch
+        onSelect={onSelect}
+        readRows={rowsFor(rows)}
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    const current = screen.getByRole("button", {
+      name: /^Empty/,
+      pressed: true,
     })
-    const rates = (
-      input: number,
-      output: number,
-      currency: "USD" | "CNY" = "USD",
-    ): ModelOfferPrice["price"] => {
-      const token = { ...baseSchedule.rates.input!, currency }
-      return {
+    expect(screen.getByRole("group", { name: "Empty" })).toHaveTextContent(
+      "groupQuotes.noQuote",
+    )
+    await user.click(screen.getByText("—"))
+    expect(screen.getByRole("dialog")).toHaveTextContent("$1.00 /")
+    await user.keyboard("{Escape}")
+    await user.click(current)
+    expect(onSelect).not.toHaveBeenCalled()
+    await user.click(screen.getByRole("button", { name: /^Paid/ }))
+    expect(onSelect).toHaveBeenCalledWith("Paid")
+  })
+
+  it("reveals previews for hidden routes and only ranks a complete list", async () => {
+    const user = userEvent.setup()
+    const rows = [1, 2, 3, 4, 0].map((amount, index) =>
+      routeOffer("Option " + index, { quote: quote(amount) }),
+    )
+    render(
+      <ModelGroupQuotes
+        currentOffer={rows[0]!.offer}
+        groups={rows.map(({ offer }) => offer.scope.id)}
+        readRows={(limit) => rowsFor(rows.slice(0, limit))()}
+        onSelect={vi.fn()}
+        showQuickSwitch
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    expect(screen.queryByText(/groupQuotes.lowest/)).toBeNull()
+    expect(screen.queryByText("Option 4")).toBeNull()
+    await user.click(screen.getByRole("button", { name: /disclosure.expand/ }))
+    const last = screen.getByRole("group", { name: "Option 4" })
+    expect(last).toHaveTextContent("groupQuotes.lowest")
+    await user.click(within(last).getByText("-100%"))
+    expect(screen.getByRole("dialog")).toHaveTextContent("$0 /")
+    await user.keyboard("{Escape}")
+    await user.click(
+      screen.getByRole("button", { name: /disclosure.collapse/ }),
+    )
+    expect(screen.queryByText("Option 4")).toBeNull()
+  })
+
+  it("explains opposing changes, the lowest marker, and omitted meters in the preview", async () => {
+    const user = userEvent.setup()
+    const token = baseSchedule.rates.input!
+    const rows = [
+      routeOffer("Base", {
         publishedPricing: {
           ...publishedPricing,
           schedule: [
             {
               ...baseSchedule,
               rates: {
-                input: { ...token, amount: input },
-                output: { ...token, amount: output },
+                input: { ...token, amount: 10 },
+                output: { ...token, amount: 1 },
+                cacheRead: token,
               },
             },
           ],
         },
-      }
+      }),
+      routeOffer("Other", rates(1, 100)),
+    ]
+    const props = {
+      groups: ["Base", "Other"],
+      currentGroup: "Base",
+      currentOffer: rows[0]!.offer,
+      readRows: rowsFor(rows),
+      onSelect: vi.fn(),
     }
+    const { rerender } = render(
+      <ModelGroupQuotes {...props} showQuickSwitch />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    await user.click(screen.getByText("-90%~+9900%"))
+    const details = screen.getByRole("dialog")
+    expect(details).toHaveTextContent("groupQuotes.mixedRates")
+    expect(details).toHaveTextContent("groupQuotes.lowestMeter")
+    expect(details).toHaveTextContent("groupQuotes.omittedRates")
+    rerender(<ModelGroupQuotes {...props} expanded part={QUOTE_PARTS.ROWS} />)
+    expect(screen.queryByText("-90%~+9900%")).toBeNull()
+    expect(screen.getByText("-90%").closest("dd")).toHaveTextContent("$1.00/M")
+    expect(screen.getByText("+9900%").closest("dd")).toHaveTextContent(
+      "$100.00/M",
+    )
+    expect(screen.getByText("Base").closest("li")).not.toHaveTextContent("%")
+  })
+
+  it("compares shared positive meters and distinguishes incompatible or missing prices", async () => {
     const rows = [
-      scoped("Base", rates(10, 50)),
-      scoped("Premium", rates(18, 72)),
-      scoped("Double", rates(20, 100)),
-      scoped("Uniform", rates(6.25, 31.25000000000001)),
-      scoped("Different", rates(1, 2, "CNY")),
-      scoped("Missing"),
-      scoped("Equal", rates(10, 50)),
-      scoped("Call", { quote: quote(0.5) }),
+      routeOffer("Base", rates(10, 50)),
+      routeOffer("Premium", rates(18, 72)),
+      routeOffer("Double", rates(20, 100)),
+      routeOffer("Uniform", rates(6.25, 31.25000000000001)),
+      routeOffer("Different", rates(1, 2, CURRENCIES.CNY)),
+      routeOffer("Missing"),
+      routeOffer("Equal", rates(10, 50)),
+      routeOffer("Call", { quote: quote(0.5) }),
     ]
     render(
       <ModelGroupQuotes
-        groups={[
-          "Base",
-          "Premium",
-          "Double",
-          "Uniform",
-          "Different",
-          "Missing",
-          "Equal",
-          "Call",
-        ]}
+        groups={rows.map(({ offer }) => offer.scope.id)}
         currentOffer={rows[0]!.offer}
         currentPrice={projectOfferPrice(rows[0]!.price)}
         readRows={rowsFor(rows)}
@@ -527,29 +643,39 @@ describe("ModelGroupQuotes", () => {
       />,
       { withUserPreferencesProvider: false, withThemeProvider: false },
     )
-    const button = (name: RegExp) => screen.getByRole("button", { name })
-    expect(button(/^Premium/)).toHaveTextContent("+44%~+80%")
-    expect(screen.getByText("+44%~+80%").title).toMatch(
-      /input.*\+80%.*output.*\+44%/,
+    const row = (name: string) => screen.getByRole("group", { name })
+    expect(row("Base")).not.toHaveTextContent("$")
+    expect(row("Premium")).not.toHaveTextContent("$")
+    expect(row("Premium")).toHaveTextContent("+44%~+80%")
+    expect(row("Uniform")).toHaveTextContent("-38%")
+    expect(row("Uniform")).not.toHaveTextContent("-37%")
+    expect(row("Double")).toHaveTextContent("+100%")
+    expect(row("Different")).toHaveTextContent("groupQuotes.differentUnit")
+    expect(row("Missing")).toHaveTextContent("groupQuotes.noQuote")
+    expect(row("Call")).not.toHaveTextContent("%")
+    expect(row("Equal")).toHaveTextContent("groupQuotes.samePrice")
+    const user = userEvent.setup()
+    await user.click(screen.getByText("+44%~+80%"))
+    const details = screen.getByRole("dialog")
+    expect(details).toHaveTextContent(
+      /input.*\$18.00\/M.*\+80%.*output.*\$72.00\/M.*\+44%/,
     )
-    expect(button(/^Uniform/)).toHaveTextContent("-38%")
-    expect(button(/^Uniform/)).not.toHaveTextContent("-37%")
-    expect(button(/^Double/)).toHaveTextContent("+100%")
-    expect(button(/^Double/)).toHaveTextContent("input $20.00/M")
-    expect(button(/^Double/)).not.toHaveTextContent("$100.00/M")
-    expect(button(/^Different/)).toHaveTextContent("groupQuotes.differentUnit")
-    expect(button(/^Missing/)).toHaveTextContent("groupQuotes.noQuote")
-    expect(button(/^Call/)).not.toHaveTextContent("%")
-    expect(button(/^Equal/)).toHaveTextContent("groupQuotes.samePrice")
+    await user.keyboard("{Escape}")
+    await user.click(screen.getByText("+100%"))
+    expect(screen.getByRole("dialog")).toHaveTextContent(
+      /\$20.00\/M.*\+100%.*\$100.00\/M.*\+100%/,
+    )
   })
 
-  it("does not compare different starting resolutions in the ledger or drawer", () => {
+  it("explains different starting resolutions without comparing them in the ledger or drawer", async () => {
+    const user = userEvent.setup()
     const rows: ModelOfferPrice[] = ["720p", "1080p"].map((value, index) => ({
       offer: { scope: { kind: OFFER_SCOPE.ROUTE, id: value, label: value } },
       price: {
         isStartingTier: true,
         quote: {
-          ...quote(index + 1),
+          ...quote(index === 0 ? 0.7 : 0.8),
+          currency: CURRENCIES.CNY,
           unit: QUOTE_UNITS.VIDEO_SECOND,
           matchedRules: [
             {
@@ -561,22 +687,32 @@ describe("ModelGroupQuotes", () => {
         },
       },
     }))
-    render(
-      <ModelGroupQuotes
-        groups={["720p", "1080p"]}
-        currentGroup="720p"
-        currentOffer={rows[0]!.offer}
-        currentPrice={projectOfferPrice(rows[0]!.price)}
-        readRows={rowsFor(rows)}
-        expanded
-        showQuickSwitch
-        onSelect={vi.fn()}
-      />,
+    const props = {
+      groups: ["720p", "1080p"],
+      currentGroup: "720p",
+      currentOffer: rows[0]!.offer,
+      currentPrice: projectOfferPrice(rows[0]!.price),
+      readRows: rowsFor(rows),
+      onSelect: vi.fn(),
+    }
+    const { rerender } = render(
+      <ModelGroupQuotes {...props} showQuickSwitch />,
       { withUserPreferencesProvider: false, withThemeProvider: false },
     )
-    expect(
-      screen.getByRole("button", { name: /^1080p/ }),
-    ).not.toHaveTextContent("+100%")
+    const badge = within(
+      screen.getByRole("group", { name: "1080p" }),
+    ).getByRole("button", { name: /groupQuotes.compareRoutes/ })
+    expect(badge).toHaveTextContent(/^—$/)
+    expect(screen.queryByText(/groupQuotes.lowest|scenario.lowest/)).toBeNull()
+    await user.click(badge)
+    const preview = screen.getByRole("dialog")
+    expect(preview).toHaveTextContent("¥0.8000")
+    expect(preview).not.toHaveTextContent("%")
+    expect(preview).toHaveTextContent("groupQuotes.differentStartingTier")
+    expect(preview).not.toHaveTextContent("groupQuotes.unmatchedRate")
+    expect(props.onSelect).not.toHaveBeenCalled()
+    rerender(<ModelGroupQuotes {...props} expanded part={QUOTE_PARTS.ROWS} />)
+    expect(screen.getByText("1080p").closest("li")).not.toHaveTextContent("%")
     expect(screen.queryByText(/groupQuotes.lowest|scenario.lowest/)).toBeNull()
   })
 
@@ -630,7 +766,7 @@ describe("ModelGroupQuotes", () => {
     )
   })
 
-  it("keeps small price changes signed and tiny positive rates distinct from zero", () => {
+  it("keeps small price changes signed and tiny positive rates distinct from zero", async () => {
     const rows: ModelOfferPrice[] = [100, 100.4, 99.6, 0.0000004, 99.5].map(
       (amount, index) => ({
         offer: {
@@ -656,14 +792,15 @@ describe("ModelGroupQuotes", () => {
       { withUserPreferencesProvider: false, withThemeProvider: false },
     )
     const row = (index: number) =>
-      screen.getByRole("button", { name: new RegExp("^Rate " + index) })
+      screen.getByRole("group", { name: new RegExp("^Rate " + index) })
     expect.soft(row(1)).toHaveTextContent("+<1%")
     expect.soft(row(2)).toHaveTextContent("-<1%")
-    expect(row(3)).toHaveTextContent("$4.00e-7")
+    await userEvent.setup().click(within(row(3)).getByText("-100%"))
+    expect(screen.getByRole("dialog")).toHaveTextContent("$4.00e-7")
     expect(row(4)).toHaveTextContent("-1%")
   })
 
-  it("distinguishes zero, missing and partial quotes with published rates when selected", () => {
+  it("distinguishes zero, missing and partial quotes with published rates when selected", async () => {
     const offers: ModelOfferPrice[] = [0, 1, undefined].map(
       (amount, index) => ({
         offer: {
@@ -700,27 +837,37 @@ describe("ModelGroupQuotes", () => {
       withUserPreferencesProvider: false,
       withThemeProvider: false,
     })
-    const free = screen.getByRole("button", { name: /^Free/ })
-    const missing = screen.getByRole("button", { name: /^Unavailable/ })
-    expect(free).toHaveTextContent("$0 /")
+    const free = screen.getByRole("group", { name: "Free" })
+    const missing = screen.getByRole("group", { name: "Unavailable" })
+    expect(screen.getByText(/^\$0 \//)).toBeVisible()
     expect(free).toHaveTextContent("groupQuotes.lowest")
-    expect(screen.getByRole("button", { name: /^Paid/ })).not.toHaveTextContent(
-      /%|Infinity|NaN/,
+    const user = userEvent.setup()
+    await user.click(screen.getByText("—"))
+    expect(screen.getByRole("dialog")).toHaveTextContent(
+      "groupQuotes.zeroBaseline",
     )
+    expect(screen.getByRole("dialog")).not.toHaveTextContent(/%|Infinity|NaN/)
+    await user.keyboard("{Escape}")
     rerender(card(1))
     expect(free).toHaveTextContent("-100%")
-    const partialRow = screen.getByRole("button", { name: /^Partial/ })
-    expect(partialRow).toHaveTextContent("$0.2500/M")
-    expect(partialRow).toHaveTextContent("groupQuotes.noQuote")
+    const partialRow = screen.getByRole("group", { name: "Partial" })
+    await user.click(within(partialRow).getByText(/groupQuotes.noQuote/))
+    expect(screen.getByRole("dialog")).toHaveTextContent("$0.2500/M")
+    expect(screen.getByRole("dialog")).toHaveTextContent(
+      "groupQuotes.routeNoQuote",
+    )
+    await user.keyboard("{Escape}")
     expect(partialRow).not.toHaveTextContent(/%|groupQuotes.lowest/)
     rerender(card(2))
     expect(missing).toHaveTextContent("groupQuotes.noQuote")
-    expect(missing).toHaveAttribute("aria-pressed", "true")
+    expect(within(missing).getByRole("button", { pressed: true })).toBeVisible()
     expect(free).not.toHaveTextContent(/%|groupQuotes.lowest/)
     rerender(card(3))
-    expect(partialRow).toHaveAttribute("aria-pressed", "true")
+    expect(
+      within(partialRow).getByRole("button", { pressed: true }),
+    ).toBeVisible()
     expect(partialRow).toHaveTextContent("groupQuotes.currentRouteBadge")
-    expect(partialRow).toHaveTextContent("$0.2500/M")
+    expect(screen.getByText("$0.2500/M")).toBeVisible()
     expect(partialRow).toHaveTextContent("groupQuotes.noQuote")
     expect(free).not.toHaveTextContent(/%|groupQuotes.lowest/)
   })
@@ -861,6 +1008,10 @@ describe("ModelGroupQuotes", () => {
     const current = screen.getByText("Standard")
     expect(current.closest("li")).toHaveTextContent(
       "$1.00 / modelList:scenario.requestUnit",
+    )
+    expect(current.closest("li")).not.toHaveTextContent("%")
+    expect(screen.getByText("Other").closest("li")).toHaveTextContent(
+      /\$2\.00 \/ modelList:scenario.requestUnit\s*\+100%/,
     )
     await user.click(current)
     expect(onSelect).toHaveBeenCalledWith("Standard")
@@ -1829,7 +1980,7 @@ describe("ModelGroupQuotes", () => {
     expect(container).not.toHaveTextContent("scenario.unavailable")
   })
 
-  it("keeps route order, labels the original and converts each rate in the ledger and drawer", () => {
+  it("keeps route order, labels the original and converts each rate in the summary and drawer", () => {
     const rows: ModelOfferPrice[] = ["a", "b", "c", "d"].map((id) => ({
       offer: { scope: { kind: OFFER_SCOPE.ROUTE, id, label: id } },
       price: { publishedPricing },
@@ -1857,12 +2008,16 @@ describe("ModelGroupQuotes", () => {
       ledger().map((row) => row.querySelector("[title]")?.textContent),
     ).toEqual(["a", "b", "c", "d"])
     expect(ledger()[1]).toHaveAttribute("aria-pressed", "true")
-    expect(ledger()[1]).toHaveTextContent("¥2.00/M")
+    expect(
+      container.querySelector(".model-route-price-summary"),
+    ).toHaveTextContent("¥2.00/M")
     expect(container.querySelector("li")).toHaveTextContent(
       "originalPrice $0.2500/M",
     )
     rerender(view())
-    expect(ledger()[1]).toHaveTextContent("$0.2500/M")
+    expect(
+      container.querySelector(".model-route-price-summary"),
+    ).toHaveTextContent("$0.2500/M")
     expect(container.querySelector("li")).toHaveTextContent("≈ ¥2.00/M")
   })
 
