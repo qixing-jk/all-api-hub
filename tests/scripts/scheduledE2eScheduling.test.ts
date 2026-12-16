@@ -18,6 +18,25 @@ function job(source: string, name: string) {
   return body
 }
 
+function compatibilitySteps() {
+  const source = job(workflow("e2e-browser-compat"), "chrome-compat")
+  const [header = "", ...steps] = source.split(/^ {6}- /m)
+  function step(name: string) {
+    const body = steps.find(
+      (text) => text.split(/\r?\n/, 1)[0] === `name: ${name}`,
+    )
+    if (!body) throw new Error(`Missing Chrome compatibility step: ${name}`)
+    return body
+  }
+  return {
+    header,
+    setup: step("Setup Chrome ${{ matrix.chrome_version }}"),
+    suite: step("Run browser compatibility E2E"),
+    performance: step("Run isolated performance E2E"),
+    upload: step("Upload performance measurements"),
+  }
+}
+
 function compatibilityMatrix(...inputs: string[]) {
   return spawnSync(
     process.execPath,
@@ -348,23 +367,37 @@ describe("scheduled E2E build reuse", () => {
     },
   )
 
-  it("isolates performance measurements from concurrent browser contexts", () => {
-    const source = workflow("e2e-browser-compat")
-    expect(source).toContain('--grep-invert="major pages with"')
-    const performance = source
-      .split("      - name: Run isolated performance E2E")[1]
-      ?.split("      - name:")[0]
-    expect(performance).toBeDefined()
-    expect(performance).toContain(
-      "if: ${{ !cancelled() && matrix.shard == 2 }}",
+  it("uses the hosted Chrome libraries and leaves time for performance and artifacts", () => {
+    const { header, setup, suite, performance } = compatibilitySteps()
+    expect(setup).toContain("id: setup_chrome")
+    expect(setup).toContain("uses: browser-actions/setup-chrome@")
+    expect(setup).toContain("install-dependencies: false")
+    const minutes = (text: string) =>
+      Number(text.match(/timeout-minutes: (\d+)/)?.[1])
+    const budget = Number(suite.match(/--global-timeout=(\d+)/)?.[1]) / 60_000
+    expect(budget).toBeGreaterThanOrEqual(60)
+    expect(minutes(suite)).toBeGreaterThan(budget)
+    expect(minutes(header)).toBeGreaterThan(
+      minutes(suite) + minutes(performance),
     )
+    expect(suite).toContain("--fail-on-flaky-tests")
+  })
+
+  it("isolates performance measurements from concurrent browser contexts", () => {
+    const { suite, performance, upload } = compatibilitySteps()
+    expect(suite).toContain('--grep-invert="major pages with"')
+    for (const step of [performance, upload]) {
+      expect(step).toContain(
+        "if: ${{ !cancelled() && matrix.shard == 2 && steps.setup_chrome.outcome == 'success' }}",
+      )
+    }
     expect(performance).toContain('AAH_E2E_WORKERS: "1"')
     expect(performance).toContain("e2e/multiAccountPerformance.spec.ts")
     expect(performance).not.toContain("--shard=")
     expect(performance).toContain(
       "PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/performance",
     )
-    expect(source).toContain(
+    expect(suite).toContain(
       "PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/compatibility",
     )
   })

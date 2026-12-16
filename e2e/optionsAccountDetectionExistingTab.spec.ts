@@ -604,7 +604,6 @@ test("Options detects and saves a white-label AuthBundle account through a tempo
   const origin = new URL(baseUrl).origin
   const managementPat = E2E_NEW_API_RC22_AUTH.managementPat
   const dashboardToken = E2E_NEW_API_RC22_AUTH.dashboardToken
-  const refreshPageUrls: string[] = []
   let unauthorizedSelfReads = 0
 
   await forceExtensionLanguage(page, "en")
@@ -648,11 +647,6 @@ test("Options detects and saves a white-label AuthBundle account through a tempo
       }),
     })
   })
-  await context.route(`${origin}/api/user/auth/refresh`, async (route) => {
-    refreshPageUrls.push(route.request().frame().page().url())
-    await route.fallback()
-  })
-
   const serviceWorker = await getServiceWorker(context)
   await seedUserPreferences(serviceWorker, {
     autoFillCurrentSiteUrlOnAccountAdd: false,
@@ -672,19 +666,23 @@ test("Options detects and saves a white-label AuthBundle account through a tempo
   // With no open site tab, this explicit add flow must read the site through
   // its temporary browsing context. The visible title/status name are custom,
   // while the unauthenticated identity endpoint only reports a generic 401.
-  const temporaryPagePromise = context.waitForEvent("page")
+  // Capture the initiating tab while the request is live. The first page
+  // event can belong to another tab or precede the site's navigation.
+  const existingPages = new Set(context.pages())
+  const refreshPageUrls: string[] = []
+  await context.route(`${origin}/api/user/auth/refresh`, async (route) => {
+    const tab = route.request().frame().page()
+    if (!existingPages.has(tab)) refreshPageUrls.push(tab.url())
+    await route.fallback()
+  })
   await dialog.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.autoDetectButton).click()
-  const temporaryPage = await temporaryPagePromise
   await expect(
     dialog.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.userIdInput),
   ).toHaveValue("1")
   await expect(
     dialog.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.siteTypeTrigger),
   ).toHaveAttribute("data-site-type", SITE_TYPES.NEW_API)
-  expect(new URL(temporaryPage.url()).origin).toBe(origin)
-  expect(refreshPageUrls.some((url) => new URL(url).origin === origin)).toBe(
-    true,
-  )
+  expect(refreshPageUrls.some((url) => url.startsWith(`${origin}/`))).toBe(true)
   expect(unauthorizedSelfReads).toBeGreaterThan(0)
   await expect(
     dialog.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.accessTokenInput),

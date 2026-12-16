@@ -1,6 +1,6 @@
 import { createServer, type ServerResponse } from "node:http"
 import type { AddressInfo } from "node:net"
-import type { Page, Worker } from "@playwright/test"
+import type { BrowserContext, Page, Request, Worker } from "@playwright/test"
 
 import { OPTIONS_PAGE_PATH } from "~/constants/extensionPages"
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
@@ -491,6 +491,30 @@ async function createNativeCheckinFixture(
   }
 }
 
+// A passing retry trace cannot show where the first navigation stalled.
+// Record only local fixture paths, without headers, queries or bodies.
+function trackFixtureNavigation(context: BrowserContext, siteUrl: string) {
+  const navigationTypes = new Set(["document", "script"])
+  const started = Date.now()
+  const navigation: string[] = []
+  const record = (request: Request, event: string) => {
+    if (!navigationTypes.has(request.resourceType())) return
+    const url = new URL(request.url())
+    if (url.origin === siteUrl) {
+      navigation.push(`${Date.now() - started}ms ${url.pathname} ${event}`)
+    }
+  }
+  context.on("request", (request) => record(request, "started"))
+  context.on("response", (response) =>
+    record(response.request(), String(response.status())),
+  )
+  context.on("requestfinished", (request) => record(request, "finished"))
+  context.on("requestfailed", (request) =>
+    record(request, request.failure()?.errorText ?? "failed"),
+  )
+  return navigation
+}
+
 for (const { language, partial } of [
   { language: "en", partial: false },
   { language: "zh-CN", partial: false },
@@ -588,6 +612,7 @@ for (const { language, partial } of [
         views,
       })
       const statusReads = fixture.counts.statusCheckCount
+      const navigation = trackFixtureNavigation(context, fixture.siteUrl)
       await dialog
         .getByRole("button", {
           name: copy.form.checkIn.discovery.label,
@@ -597,7 +622,9 @@ for (const { language, partial } of [
       const candidates = dialog.getByRole("list", {
         name: copy.form.checkIn.discovery.candidates,
       })
-      const candidate = candidates.getByText("/rewards/daily", { exact: true })
+      const candidate = candidates.getByText(DAILY_REWARDS_PATH, {
+        exact: true,
+      })
       const failed = dialog.getByRole("alert").filter({
         hasText: copy.form.checkIn.discovery.failed,
       })
@@ -608,7 +635,7 @@ for (const { language, partial } of [
       })
       if (await failed.isVisible()) {
         throw new Error(
-          `Native page inspection unavailable. Fixture requests ${JSON.stringify(fixture.counts)}`,
+          `Native page inspection unavailable. Fixture requests ${JSON.stringify(fixture.counts)}. Browser events ${JSON.stringify(navigation)}`,
         )
       }
       await expect(candidate).toBeVisible()
@@ -644,7 +671,9 @@ for (const { language, partial } of [
         .getByRole("button", { name: copy.form.checkIn.page.open, exact: true })
         .click()
       const reviewPage = await openedPage
-      await expect(reviewPage).toHaveURL(`${fixture.siteUrl}/rewards/daily`)
+      await expect(reviewPage).toHaveURL(
+        `${fixture.siteUrl}${DAILY_REWARDS_PATH}`,
+      )
       await reviewPage.close()
       await expect(path).toHaveValue("")
       expect(fixture.counts.nativePageClickCount).toBe(0)
@@ -652,13 +681,13 @@ for (const { language, partial } of [
       await candidates
         .getByRole("button", { name: copy.form.checkIn.page.use, exact: true })
         .click()
-      await expect(path).toHaveValue("/rewards/daily")
+      await expect(path).toHaveValue(DAILY_REWARDS_PATH)
       await dialog
         .getByRole("button", { name: copy.actions.saveChanges, exact: true })
         .click()
       await expect(dialog).toBeHidden()
       await openEditor()
-      await expect(path).toHaveValue("/rewards/daily")
+      await expect(path).toHaveValue(DAILY_REWARDS_PATH)
       await captureVisualViews({
         page,
         ready: path,

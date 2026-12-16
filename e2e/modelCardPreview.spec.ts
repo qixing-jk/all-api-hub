@@ -9,10 +9,11 @@ import {
 import { MODEL_LIST_TEST_IDS } from "~/features/ModelList/testIds"
 import { SITE_TYPES } from "~/services/accountSiteDefinitions/identifiers"
 import { DEV_UNLOCK_KEY } from "~/services/devBridge/contracts"
+import { PRODUCT_ANNOUNCEMENT_REMOTE_URL } from "~/services/productAnnouncements/remoteFeed"
 import { test as base, expect } from "~~/e2e/fixtures/extensionTest"
 import {
   forceExtensionLanguage,
-  stubLlmMetadataIndex,
+  stubIsolatedPreviewNetwork,
 } from "~~/e2e/utils/commonUserFlows"
 import {
   assertModelCardFrame,
@@ -103,14 +104,7 @@ async function createPreviewSession(
 ) {
   const context = page.context()
   await forceExtensionLanguage(page, "en")
-  // Let the two options-shell fixtures registered below handle their exact URLs.
-  // Block and count all other HTTP traffic, including calls from newly opened tabs.
-  const calls: string[] = []
-  await context.route(/^https?:/, (route) => {
-    calls.push(new URL(route.request().url()).origin)
-    return route.abort()
-  })
-  await stubLlmMetadataIndex(context)
+  const calls = await stubIsolatedPreviewNetwork(context)
   await page.emulateMedia({ reducedMotion: "reduce" })
   await page.setViewportSize({ width: 1536, height: 1550 })
   await page.goto(`chrome-extension://${extensionId}/options.html#models`)
@@ -1164,6 +1158,13 @@ test("browses model card workbench", async ({
   extensionDir,
   previewSession,
 }) => {
+  // Exercise a late refresh even when the background page finished during startup.
+  expect(
+    await page.evaluate(
+      async (url) => (await fetch(url)).ok,
+      PRODUCT_ANNOUNCEMENT_REMOTE_URL,
+    ),
+  ).toBe(true)
   const capture = (id: string, ready: Locator, captureTarget?: Locator) =>
     captureVisualViews({
       page,

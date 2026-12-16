@@ -10,7 +10,7 @@ import { cn } from "~/lib/utils"
 import { type TokenPricesUSD } from "~/services/models/utils/modelPricing"
 import { type CurrencyType } from "~/types"
 
-import { BALANCED_RATE_COUNT } from "./ModelQuoteLayout"
+import { BALANCED_RATE_COUNT, modelRateAmount } from "./ModelQuoteLayout"
 
 interface PriceViewProps {
   prices: Partial<TokenPricesUSD>
@@ -122,7 +122,8 @@ export function PriceRateView({
           <span
             data-slot="model-rate-value"
             className={cn(
-              "min-w-0 text-sm font-medium wrap-anywhere tabular-nums",
+              "min-w-0 text-sm wrap-anywhere",
+              modelRateAmount,
               isAvailableForUser ? item.className : "text-muted-foreground",
             )}
           >

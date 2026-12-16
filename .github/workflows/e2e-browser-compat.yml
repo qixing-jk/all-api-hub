@@ -54,9 +54,8 @@ jobs:
     name: Chrome ${{ matrix.chrome_version }} compatibility (${{ matrix.shard }}/2)
     needs: [browser-compat-matrix, e2e-build]
     runs-on: ubuntu-latest
-    # Covers the 50-minute test budget plus setup, the failure report, and
-    # artifact upload, so a timeout never truncates the evidence.
-    timeout-minutes: 65
+    # Allow setup and artifact uploads around both bounded test steps.
+    timeout-minutes: 80
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.browser-compat-matrix.outputs.matrix) }}
@@ -106,7 +105,9 @@ jobs:
         uses: browser-actions/setup-chrome@v2
         with:
           chrome-version: ${{ matrix.chrome_version }}
-          install-dependencies: true
+          # Hosted Ubuntu already runs Chrome. Avoid upgrading system packages
+          # and depending on unrelated apt repositories for each matrix cell.
+          install-dependencies: false
 
       - name: Restore E2E spec durations
         # Every version and retry uses the same profile frozen by this run's build.
@@ -116,7 +117,7 @@ jobs:
           name: e2e-shard-duration-profile
 
       - name: Run browser compatibility E2E
-        timeout-minutes: 55
+        timeout-minutes: 65
         env:
           AAH_E2E_CHROME_EXECUTABLE_PATH: ${{ steps.setup_chrome.outputs.chrome-path }}
           AAH_SKIP_E2E_BUILD: "1"
@@ -130,7 +131,7 @@ jobs:
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/compatibility
         # Two shards keep the eight-version matrix at sixteen jobs, below the
         # 20-job concurrency limit; each shard carries about 1.5x the previous
-        # three-shard work. The 50-minute budget leaves headroom for a retry.
+        # three-shard work. Slower runners have reached 50 minutes without retries.
         # Playwright finishes its report before the step or job is cancelled.
         # The list reporter preserves per-test progress even during a timeout.
         run: |
@@ -142,13 +143,13 @@ jobs:
           else
             spec_args=("--shard=${AAH_E2E_SHARD_INDEX}/${AAH_E2E_SHARD_TOTAL}")
           fi
-          pnpm run e2e:default "${spec_args[@]}" --grep-invert="major pages with" --output=test-results/compatibility --global-timeout=3000000 --fail-on-flaky-tests --reporter=list,github,html
+          pnpm run e2e:default "${spec_args[@]}" --grep-invert="major pages with" --output=test-results/compatibility --global-timeout=3600000 --fail-on-flaky-tests --reporter=list,github,html
 
       # Performance measurements need a single browser context on the runner.
       # Execute the complete file once per Chrome version, outside the sharded
       # functional suite, retaining its timing and virtualization assertions.
       - name: Run isolated performance E2E
-        if: ${{ !cancelled() && matrix.shard == 2 }}
+        if: ${{ !cancelled() && matrix.shard == 2 && steps.setup_chrome.outcome == 'success' }}
         timeout-minutes: 10
         env:
           AAH_E2E_CHROME_EXECUTABLE_PATH: ${{ steps.setup_chrome.outputs.chrome-path }}
@@ -159,7 +160,7 @@ jobs:
         run: pnpm exec playwright test e2e/multiAccountPerformance.spec.ts --project=chromium --output=test-results/performance --reporter=list,github,html
 
       - name: Upload performance measurements
-        if: ${{ !cancelled() && matrix.shard == 2 }}
+        if: ${{ !cancelled() && matrix.shard == 2 && steps.setup_chrome.outcome == 'success' }}
         uses: actions/upload-artifact@v7
         with:
           name: playwright-performance-${{ matrix.chrome_version }}-${{ github.run_attempt }}
