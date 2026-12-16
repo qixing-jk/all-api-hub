@@ -18,9 +18,11 @@ import {
   PRICING_USAGE_MODES,
   TOKENS_PER_MILLION,
 } from "~/services/modelPricing/pricingConstants"
-import type {
-  PriceMeter,
-  QuoteResult,
+import {
+  CACHE_TOKEN_METERS,
+  FLAT_TOKEN_METERS,
+  type PriceMeter,
+  type QuoteResult,
 } from "~/services/modelPricing/pricingPlan"
 import type { PublishedPricing } from "~/services/modelPricing/publishedPricing"
 import type { QuotaQuote } from "~/services/modelPricing/quotaPricing"
@@ -40,19 +42,14 @@ export type CalculatedPrice = (
   perMillionTokens?: Partial<TokenPricesByCurrency>
 }
 
-export interface TokenPricesUSD {
-  input: number
-  output: number
-  cacheRead?: number
-  cacheWrite?: number
-}
+type FlatTokenMeter = (typeof FLAT_TOKEN_METERS)[number]
+
+export type TokenPricesUSD = Record<"input" | "output", number> &
+  Partial<Record<FlatTokenMeter, number>>
 
 /** The plan's published per-million-Token prices, inside the rate currency. */
 export type TokenPricesByCurrency = {
-  input: { amount: number; currency: CurrencyType }
-  output: { amount: number; currency: CurrencyType }
-  cacheRead?: { amount: number; currency: CurrencyType }
-  cacheWrite?: { amount: number; currency: CurrencyType }
+  [Meter in keyof TokenPricesUSD]: { amount: number; currency: CurrencyType }
 }
 
 export interface CalculatedTokenPrice {
@@ -170,23 +167,13 @@ const publishedTokenRates = (
   // currencies stay here without inventing prices for absent meters.
   if (input?.currency === CURRENCIES.USD && output?.currency === CURRENCIES.USD)
     return undefined
-  if (
-    !input &&
-    !output &&
-    !rate(PRICING_METERS.CACHE_READ) &&
-    !rate(PRICING_METERS.CACHE_WRITE)
+  const rates = Object.fromEntries(
+    FLAT_TOKEN_METERS.flatMap((meter) => {
+      const value = rate(meter)
+      return value ? [[meter, value]] : []
+    }),
   )
-    return undefined
-  return {
-    ...(input ? { input } : {}),
-    ...(output ? { output } : {}),
-    ...(rate(PRICING_METERS.CACHE_READ) === undefined
-      ? {}
-      : { cacheRead: rate(PRICING_METERS.CACHE_READ)! }),
-    ...(rate(PRICING_METERS.CACHE_WRITE) === undefined
-      ? {}
-      : { cacheWrite: rate(PRICING_METERS.CACHE_WRITE)! }),
-  }
+  return Object.keys(rates).length ? rates : undefined
 }
 
 /**
@@ -245,17 +232,15 @@ export const calculateModelPrice = (
     planInput !== undefined &&
     planOutput !== undefined
   ) {
-    const cacheRead = basePrice(PRICING_METERS.CACHE_READ),
-      cacheWrite = basePrice(PRICING_METERS.CACHE_WRITE)
-    return {
-      kind: CALCULATED_PRICE_KINDS.TOKEN,
-      usdPerMillionTokens: {
-        input: planInput,
-        output: planOutput,
-        ...(cacheRead !== undefined ? { cacheRead } : {}),
-        ...(cacheWrite !== undefined ? { cacheWrite } : {}),
-      },
+    const usdPerMillionTokens: TokenPricesUSD = {
+      input: planInput,
+      output: planOutput,
     }
+    for (const meter of CACHE_TOKEN_METERS) {
+      const amount = basePrice(meter)
+      if (amount !== undefined) usdPerMillionTokens[meter] = amount
+    }
+    return { kind: CALCULATED_PRICE_KINDS.TOKEN, usdPerMillionTokens }
   }
   const planRequest = basePrice(PRICING_METERS.REQUEST)
   if (!isTokenBillingType(model.quota_type) && planRequest !== undefined)
@@ -299,8 +284,14 @@ export const calculateModelPrice = (
       input,
     )
 
+    const cacheRates = {
+      cacheRead,
+      cacheWrite,
+      cacheWrite1h: model.token_price_usd_per_million?.cache_write_1h,
+      cacheWrite12h: model.token_price_usd_per_million?.cache_write_12h,
+    }
     if (!isFiniteTokenPrice(input) || !isFiniteTokenPrice(output)) {
-      const rates = { input, output, cacheRead, cacheWrite }
+      const rates = { input, output, ...cacheRates }
       const perMillionTokens = Object.fromEntries(
         Object.entries(rates).flatMap(([meter, amount]) =>
           isFiniteTokenPrice(amount)
@@ -315,15 +306,12 @@ export const calculateModelPrice = (
       }
     }
 
-    return {
-      kind: CALCULATED_PRICE_KINDS.TOKEN,
-      usdPerMillionTokens: {
-        input,
-        output,
-        ...(cacheRead !== undefined ? { cacheRead } : {}),
-        ...(cacheWrite !== undefined ? { cacheWrite } : {}),
-      },
+    const usdPerMillionTokens: TokenPricesUSD = { input, output }
+    for (const meter of CACHE_TOKEN_METERS) {
+      const amount = cacheRates[meter]
+      if (isFiniteTokenPrice(amount)) usdPerMillionTokens[meter] = amount
     }
+    return { kind: CALCULATED_PRICE_KINDS.TOKEN, usdPerMillionTokens }
   } else {
     // 按次计费
     if (model.publishedUnitPrices?.length && model.model_price === 0)
@@ -366,20 +354,18 @@ export const resolvePriceAmount = (
 export const projectTokenPrices = (
   rates: Partial<TokenPricesByCurrency>,
 ): { prices: Partial<TokenPricesUSD>; currency: CurrencyType } | undefined => {
-  const first =
-    rates.input ?? rates.output ?? rates.cacheRead ?? rates.cacheWrite
+  const first = Object.values(rates).find((rate) => rate !== undefined)
   if (!first) return undefined
   // A single-currency row cannot represent a mixed published schedule.
   if (Object.values(rates).some((rate) => rate?.currency !== first.currency))
     return undefined
   return {
     currency: first.currency,
-    prices: {
-      ...(rates.input ? { input: rates.input.amount } : {}),
-      ...(rates.output ? { output: rates.output.amount } : {}),
-      ...(rates.cacheRead ? { cacheRead: rates.cacheRead.amount } : {}),
-      ...(rates.cacheWrite ? { cacheWrite: rates.cacheWrite.amount } : {}),
-    },
+    prices: Object.fromEntries(
+      Object.entries(rates).flatMap(([meter, rate]) =>
+        rate ? [[meter, rate.amount]] : [],
+      ),
+    ),
   }
 }
 // todo: 考虑其他站点的计算方式

@@ -15,6 +15,11 @@ export const MODEL_DISPLAY_FACT_TYPES = {
   BenchmarkList: "benchmark-list",
 } as const
 
+export const MODEL_DISPLAY_NUMBER_UNITS = {
+  Millisecond: "millisecond",
+  Percent: "percent",
+} as const
+
 /** Meter units supported by the shared currency-price renderer. */
 export const MODEL_DISPLAY_PRICE_UNITS = {
   MillionInputTokens: "million-input-tokens",
@@ -166,6 +171,7 @@ export type ModelDisplayFact =
     }
   | {
       type: typeof MODEL_DISPLAY_FACT_TYPES.Number
+      unit?: (typeof MODEL_DISPLAY_NUMBER_UNITS)[keyof typeof MODEL_DISPLAY_NUMBER_UNITS]
       label: ModelDisplayLabel
       value: number
     }

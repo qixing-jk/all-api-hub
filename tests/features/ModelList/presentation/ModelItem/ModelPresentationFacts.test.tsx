@@ -7,6 +7,7 @@ import {
 import {
   MODEL_DISPLAY_FACT_LABELS,
   MODEL_DISPLAY_FACT_TYPES,
+  MODEL_DISPLAY_NUMBER_UNITS,
   MODEL_DISPLAY_PRICE_CONDITION_TYPES,
   MODEL_DISPLAY_PRICE_UNITS,
   MODEL_DISPLAY_SECTION_LABELS,
@@ -172,6 +173,41 @@ describe("generic model presentation facts", () => {
       expect(screen.getByText(`${formatted} / request`)).toBeVisible()
     },
   )
+  it("formats route latency and cache hits without scaling ordinary numbers", () => {
+    const latency = {
+      type: MODEL_DISPLAY_FACT_TYPES.Number,
+      label: { fallback: "Median time to first token" },
+      unit: MODEL_DISPLAY_NUMBER_UNITS.Millisecond,
+      value: 3211,
+    } as const
+    render(
+      <ModelPresentationSummary
+        presentation={{
+          summaryFacts: [
+            latency,
+            { ...latency, value: 85 },
+            {
+              type: MODEL_DISPLAY_FACT_TYPES.Number,
+              label: { fallback: "Cache hit rate" },
+              unit: MODEL_DISPLAY_NUMBER_UNITS.Percent,
+              value: 26.660117,
+            },
+            {
+              type: MODEL_DISPLAY_FACT_TYPES.Number,
+              label: { fallback: "Requests" },
+              value: 3211,
+            },
+          ],
+        }}
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    expect(screen.getByText("3.21 sec")).toBeVisible()
+    expect(screen.getByText("85 ms")).toBeVisible()
+    expect(screen.getByText("26.66%")).toBeVisible()
+    expect(screen.getByText("3,211")).toBeVisible()
+  })
+
   it("preserves open-plan order and highlights only a current value present in the list", () => {
     const presentation: ModelPresentation = {
       summaryLayout: MODEL_PRESENTATION_SUMMARY_LAYOUTS.Inline,

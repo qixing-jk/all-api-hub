@@ -1,10 +1,6 @@
 import type { TFunction } from "i18next"
 
-import {
-  findPriceMinima,
-  priceComparisonDomain,
-  quotePriceAsset,
-} from "~/features/ModelList/pricing/priceMinima"
+import { findPriceMinima } from "~/features/ModelList/pricing/priceMinima"
 import type { pricingRateItemLabels } from "~/features/ModelList/pricing/pricingScenarioOptions"
 import type { PublishedModelOffer } from "~/services/modelList/pricingModel"
 import { MODEL_OFFER_SCOPE_KINDS as OFFER_SCOPE } from "~/services/modelPricing/pricingConstants"
@@ -27,27 +23,18 @@ export type RouteSwitchRow = {
 
 /** An incomplete estimate cannot be compared as though it were a flat rate. */
 function comparisonPoints(row: ProjectedQuoteRow) {
-  const { price, amount, rates } = row
-  const quote = price?.quote
-  if (quote)
-    return amount === null
-      ? []
-      : [
-          {
-            domain: priceComparisonDomain(
-              quotePriceAsset(quote, price?.isStartingTier),
-              quote.unit,
-            ),
-            amount,
-            meter: undefined,
-          },
-        ]
+  if (row.routeQuote) {
+    const { domain, amount } = row.routeQuote
+    return domain && amount !== null
+      ? [{ domain, amount, meter: undefined }]
+      : []
+  }
   if (row.offer.scope.kind === OFFER_SCOPE.GROUP && hasTieredTokenPricing(row))
     return []
-  return rates.map(([meter, rate]) => ({
-    domain: JSON.stringify([meter, rate.currency, rate.unit, rate.per]),
-    meter,
-    amount: rate.amount,
+  return row.flatRates.map(({ domain, price }) => ({
+    domain,
+    meter: price.meter,
+    amount: price.amount,
   }))
 }
 
@@ -146,7 +133,8 @@ export function compareRoutes(
             )
             .join(" · ")
         : undefined
-    const conditional = row.hasConditions && !row.price?.quote
+    const conditional =
+      (row.hasConditions || row.unitRates.hasConditions) && !row.price?.quote
     const status = points.length
       ? undefined
       : conditional

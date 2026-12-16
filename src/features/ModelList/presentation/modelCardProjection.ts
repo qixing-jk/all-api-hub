@@ -5,15 +5,19 @@ import {
 import { MODEL_GROUP_ACCESS_STATES } from "~/features/ModelList/groups/groupContext"
 import {
   completeQuoteAmount,
+  currencyPriceAsset,
   findPriceMinima,
   priceComparisonDomain,
+  quotaQuotePrice,
   quotePriceAsset,
 } from "~/features/ModelList/pricing/priceMinima"
 import { MODEL_LIST_ROUTE_DETAILS } from "~/services/accounts/accountSiteProfile/contracts"
 import { getAccountSiteModelListProfile } from "~/services/accounts/accountSiteProfile/modelList"
+import { assetIdentity } from "~/services/amounts/assets"
 import { MODEL_LIST_SOURCE_IDENTITY_KINDS } from "~/services/modelCatalog/sourceIdentity"
 import {
   isModelPriceUnavailable,
+  isPublishedQuotaRate,
   MODEL_OFFER_DETAIL_KINDS,
   MODEL_UNAVAILABLE_PRICE_REASONS,
   type ModelPricePrecisionKind,
@@ -32,6 +36,7 @@ import type {
   QuoteResult,
 } from "~/services/modelPricing/pricingPlan"
 import { normalizePublishedSchedule } from "~/services/modelPricing/publishedPricing"
+import { QUOTA_QUOTE_STATUSES } from "~/services/modelPricing/quotaPricing"
 import { isTokenBillingType } from "~/services/models/utils/modelPricing"
 
 import {
@@ -39,6 +44,11 @@ import {
   visibleModelDetails,
 } from "./modelDetailProjection"
 import type { CalculatedModelItem, ModelOfferPrice } from "./modelListItems"
+import {
+  flatOfferRates,
+  projectUnitRates,
+  type OfferRateSource,
+} from "./offerRates"
 
 type CardItem = Pick<
   CalculatedModelItem,
@@ -73,10 +83,13 @@ export function projectOfferPrice(
   price: ModelOfferPrice["price"],
   precision?: ModelPricePrecisionKind,
   scope?: ModelOfferPrice["offer"]["scope"],
+  source: OfferRateSource = {},
+  owner?: CardItem["source"],
 ) {
-  const published = normalizePublishedSchedule(
-    price?.publishedPricing?.schedule ?? price?.quote?.publishedSchedule ?? [],
-  )
+  const rawSchedule =
+    price?.publishedPricing?.schedule ?? price?.quote?.publishedSchedule ?? []
+  const published = normalizePublishedSchedule(rawSchedule)
+  const unitRates = projectUnitRates(source, rawSchedule)
   // The route terms already show the excess input-image charge. Keep it
   // in settlement, but don't use it as the starting price of an output.
   const schedule =
@@ -91,15 +104,43 @@ export function projectOfferPrice(
             Object.keys(rule.rates).length > 1,
         )
       : published
+  const rates = schedule.flatMap((rule) =>
+    rule.conditions.length
+      ? []
+      : (Object.entries(rule.rates) as [PriceMeter, PriceRate][]),
+  )
+  // Only a monetary quote replaces the full price column. A quota quote
+  // supplements native rates and billing rules, including when it is missing.
+  const amount = price?.quote ? completeQuoteAmount(price.quote) : null
+  const quotaPlan = price?.isComparisonActive ? source.quotaPricing : undefined
+  const quota =
+    quotaPlan &&
+    owner &&
+    price?.quotaQuote?.status === QUOTA_QUOTE_STATUSES.Complete
+      ? quotaQuotePrice(quotaPlan, price.quotaQuote, owner)
+      : undefined
+  const routeQuote = price?.quote
+    ? {
+        amount,
+        domain: priceComparisonDomain(
+          quotePriceAsset(price.quote, price.isStartingTier),
+          price.quote.unit,
+        ),
+      }
+    : quotaPlan && {
+        quotaUnit: quotaPlan.unit,
+        amount: quota?.primary ?? null,
+        domain: quota && priceComparisonDomain(quota.asset, quota.unit),
+      }
   return {
     price,
     precision,
-    amount: price?.quote ? completeQuoteAmount(price.quote) : null,
+    unitRates,
+    flatRates: flatOfferRates(rates, unitRates),
+    amount,
+    routeQuote,
     schedule,
-    // Object.entries widens the pricing schema's meter keys to string.
-    rates: Object.entries(
-      schedule.find((rule) => !rule.conditions.length)?.rates ?? {},
-    ) as [PriceMeter, PriceRate][],
+    rates,
     hasConditions: schedule.some((rule) => rule.conditions.length > 0),
   }
 }
@@ -136,26 +177,32 @@ export function projectQuoteSections(rows: ProjectedQuoteRow[]) {
   const sections = new Map<string, QuoteSection>()
   for (const row of rows) {
     const quote = row.price?.quote
-    const rates = row.schedule.flatMap((rule) => Object.values(rule.rates))
+    const rates = [
+      ...row.schedule.flatMap((rule) =>
+        Object.values(rule.rates).map((rate) => ({
+          ...rate,
+          asset: currencyPriceAsset(rate.currency),
+        })),
+      ),
+      ...row.unitRates.prices.map((rate) => ({
+        ...rate,
+        asset: assetIdentity(rate.asset),
+      })),
+    ]
     const first = rates[0]
     const common =
       first &&
       rates.every(
         (rate) =>
           rate.unit === first.unit &&
-          rate.currency === first.currency &&
+          rate.asset === first.asset &&
           rate.per === first.per,
       )
         ? first
         : undefined
-    const key = quote
-      ? priceComparisonDomain(
-          quotePriceAsset(quote, row.price?.isStartingTier),
-          quote.unit,
-        )
-      : common
-        ? JSON.stringify([common.currency, common.unit, common.per])
-        : ""
+    const key =
+      (quote && row.routeQuote?.domain) ??
+      (common ? JSON.stringify([common.asset, common.unit, common.per]) : "")
     const section: QuoteSection = sections.get(key) ?? {
       key,
       quoteUnit: quote?.unit,
@@ -187,6 +234,7 @@ export function projectQuoteSections(rows: ProjectedQuoteRow[]) {
 function quoteRows(
   groups: string[],
   read: NonNullable<CardItem["readOfferPrices"]>,
+  owner: CardItem["source"],
   current?: ProjectedQuoteRow,
   {
     kind,
@@ -219,7 +267,7 @@ function quoteRows(
         if (scope.kind === OFFER_SCOPE.SOURCE || scope.id === activeId) continue
         byId.set(scope.id, {
           ...row,
-          ...projectOfferPrice(row.price, undefined, scope),
+          ...projectOfferPrice(row.price, undefined, scope, row, owner),
         })
       }
     }
@@ -665,6 +713,8 @@ export function projectModelCard(input: CardItem, context: CardContext) {
     calculatedPrice,
     model.price_metadata?.precision,
     effectiveOffer?.scope,
+    model,
+    item.source,
   )
   const read = showPricing ? item.readOfferPrices : undefined
   const groupPricing = projectGroupPricing(
@@ -682,6 +732,7 @@ export function projectModelCard(input: CardItem, context: CardContext) {
       ? quoteRows(
           groups,
           read,
+          item.source,
           effectiveOffer && {
             offer: effectiveOffer,
             ...summary,
@@ -693,9 +744,20 @@ export function projectModelCard(input: CardItem, context: CardContext) {
       : undefined
   const reference =
     read && item.referenceOfferIds?.length
-      ? quoteRows(item.referenceOfferIds, read, undefined, {
-          kind: OFFER_SCOPE.REFERENCE,
-        })
+      ? {
+          ...quoteRows(item.referenceOfferIds, read, item.source, undefined, {
+            kind: OFFER_SCOPE.REFERENCE,
+          }),
+          // Only fill an empty summary. A source with its own unit prices
+          // keeps reference offers in their separate disclosure.
+          previewReference:
+            !summary.unitRates.prices.length &&
+            !!model.publishedOffers?.some(
+              (offer) =>
+                offer.scope.kind === OFFER_SCOPE.REFERENCE &&
+                offer.publishedUnitPrices?.some(isPublishedQuotaRate),
+            ),
+        }
       : undefined
   return {
     access,

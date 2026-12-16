@@ -2,6 +2,7 @@ import { Badge } from "~/components/ui"
 import { cn } from "~/lib/utils"
 import {
   MODEL_DISPLAY_FACT_TYPES,
+  MODEL_DISPLAY_NUMBER_UNITS,
   MODEL_PRESENTATION_SUMMARY_LAYOUTS,
   type ModelDisplayFact,
   type ModelPresentation,
@@ -17,6 +18,7 @@ import { useModelDisplayFactText } from "./useModelDisplayFactText"
 function ModelDisplayFactValue({ fact }: { fact: ModelDisplayFact }) {
   const {
     formatDate,
+    formatDuration,
     formatNumber,
     formatPercent,
     formatPrice,
@@ -72,6 +74,10 @@ function ModelDisplayFactValue({ fact }: { fact: ModelDisplayFact }) {
         </span>
       )
     case MODEL_DISPLAY_FACT_TYPES.Number:
+      if (fact.unit === MODEL_DISPLAY_NUMBER_UNITS.Percent)
+        return <span>{formatPercent(fact.value)}</span>
+      if (fact.unit === MODEL_DISPLAY_NUMBER_UNITS.Millisecond)
+        return <span>{formatDuration(fact.value)}</span>
       return <span>{formatNumber(fact.value)}</span>
     case MODEL_DISPLAY_FACT_TYPES.Date:
       return <time dateTime={fact.value}>{formatDate(fact.value)}</time>

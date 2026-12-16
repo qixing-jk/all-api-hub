@@ -190,6 +190,8 @@ export function ModelCapabilityPopover({
   const { t } = useTranslation("modelList")
   const count = getModelCapabilityBadges(modelMetadata).length
   const titleId = useId()
+  if (!count) return null
+
   const label = t("modelCapabilityFilter.label")
 
   return (
@@ -204,35 +206,24 @@ export function ModelCapabilityPopover({
           type="button"
           variant="ghost"
           size="none"
-          className={cn(
-            "h-5.5 shrink-0 gap-1 rounded-full border border-border bg-surface-subtle px-1.75 text-secondary-foreground hover:border-primary/35 hover:bg-primary-soft hover:text-link dark:hover:bg-primary-soft",
-            count === 0 && "border-dashed bg-transparent text-muted-foreground",
-          )}
+          className="h-5.5 shrink-0 gap-1 rounded-full border border-border bg-surface-subtle px-1.75 text-secondary-foreground hover:border-primary/35 hover:bg-primary-soft hover:text-link dark:hover:bg-primary-soft"
           aria-label={label}
           disableAutoTooltip
           disableAutoTitle
           {...triggerProps}
         >
           <Brain className="size-3.25" aria-hidden="true" />
-          {count > 0 && (
-            <span className="text-xs tabular-nums" aria-hidden="true">
-              {count}
-            </span>
-          )}
+          <span className="text-xs tabular-nums" aria-hidden="true">
+            {count}
+          </span>
         </IconButton>
       )}
     >
       <PopoverTitle id={titleId}>{label}</PopoverTitle>
-      {count > 0 ? (
-        <ModelCapabilityBadges
-          modelMetadata={modelMetadata}
-          className="flex-col items-start gap-y-density-2"
-        />
-      ) : (
-        <p className="text-sm text-muted-foreground">
-          {t("modelCapabilityFilter.missing")}
-        </p>
-      )}
+      <ModelCapabilityBadges
+        modelMetadata={modelMetadata}
+        className="flex-col items-start gap-y-density-2"
+      />
     </HoverPopover>
   )
 }

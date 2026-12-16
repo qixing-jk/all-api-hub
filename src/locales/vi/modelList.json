@@ -204,6 +204,7 @@
       "no": "Không",
       "yes": "Có"
     },
+    "cacheHitRate": "Tỷ lệ trúng bộ nhớ đệm",
     "callExamples": "Ví dụ gọi API",
     "catalogOwner": "Chủ sở hữu danh mục",
     "catalogScope": "Phạm vi danh mục",
@@ -214,6 +215,7 @@
     "defaultDimensions": "Số chiều mặc định",
     "inputModalities": "Phương thức đầu vào",
     "maximumOutputTokens": "Số token đầu ra tối đa",
+    "medianTtft": "Trung vị thời gian đến token đầu tiên",
     "midcodeGroupPrice": "Giá theo nhóm",
     "midcodeNoPublishedPrice": "Kênh này không công bố giá",
     "midcodePublishedPrice": "Giá công bố (văn bản trên trang)",
@@ -496,7 +498,6 @@
       "output": "Đầu ra:"
     },
     "label": "Năng lực mô hình",
-    "missing": "Chưa có thông tin về khả năng của mô hình này.",
     "options": {
       "all": "Tất cả năng lực",
       "attachment": "Tệp đính kèm",

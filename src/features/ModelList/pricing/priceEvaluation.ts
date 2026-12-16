@@ -33,6 +33,7 @@ import {
   currencyPriceAsset,
   findPriceMinima,
   priceComparisonDomain,
+  quotaQuotePrice,
   quotePriceAsset,
   type ComparablePrice,
 } from "~/features/ModelList/pricing/priceMinima"
@@ -70,11 +71,7 @@ import {
   normalizePublishedSchedule,
   readPublishedPricing,
 } from "~/services/modelPricing/publishedPricing"
-import {
-  QUOTA_COMPARISON_SCOPES,
-  QUOTA_QUOTE_STATUSES,
-  quoteQuotaUsage,
-} from "~/services/modelPricing/quotaPricing"
+import { quoteQuotaUsage } from "~/services/modelPricing/quotaPricing"
 import { quoteCanonicalModelPrice } from "~/services/modelPricing/quoteCanonicalModelPrice"
 import { compareCodePoints } from "~/services/models/modelVendor"
 import {
@@ -120,28 +117,13 @@ function getQuotedPriceKey(
 ): ComparablePriceKey {
   const asset = currencyPriceAsset(currency)
   if (item.model.quotaPricing) {
-    const plan = item.model.quotaPricing
-    const quote = item.calculatedPrice.quotaQuote
-    const sourceId =
-      item.source.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT
-        ? item.source.account.id
-        : item.source.profile.id
-    const scope =
-      plan.comparisonScope === QUOTA_COMPARISON_SCOPES.Unit &&
-      quote?.status === QUOTA_QUOTE_STATUSES.Complete
-        ? QUOTA_COMPARISON_SCOPES.Unit
-        : `${item.source.kind}:${sourceId}`
     return {
-      asset: JSON.stringify(["quota", plan.unit.id, scope, quote?.status]),
-      unit: QUOTE_UNITS.MILLION_SELECTED_TOKENS,
+      ...quotaQuotePrice(
+        item.model.quotaPricing,
+        item.calculatedPrice.quotaQuote,
+        item.source,
+      ),
       billingMode: MODEL_LIST_BILLING_MODES.TOKEN_BASED,
-      primary:
-        quote?.status === QUOTA_QUOTE_STATUSES.Complete
-          ? quote.amount
-          : quote?.status === QUOTA_QUOTE_STATUSES.Reference
-            ? quote.baseAmount
-            : null,
-      secondary: null,
     }
   }
   if (quote) {
@@ -496,6 +478,9 @@ function createModelOfferEvaluator(
                       ? getOfferPrice(offer, pricingFactor)
                       : undefined,
                 publishedPriceText,
+                ...(model.quotaPricing && scope.kind !== OFFER_SCOPE.REFERENCE
+                  ? { quotaPricing: model.quotaPricing }
+                  : {}),
                 ...(model.publishedUnitPrices?.length
                   ? { publishedUnitPrices: model.publishedUnitPrices }
                   : {}),

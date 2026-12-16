@@ -234,6 +234,7 @@
       "no": "Нет",
       "yes": "Да"
     },
+    "cacheHitRate": "Доля попаданий в кеш",
     "callExamples": "Примеры звонков",
     "catalogOwner": "Владелец каталога",
     "catalogScope": "Объем каталога",
@@ -244,6 +245,7 @@
     "defaultDimensions": "Размеры по умолчанию",
     "inputModalities": "Способы ввода",
     "maximumOutputTokens": "Максимальное количество токенов вывода",
+    "medianTtft": "Медианное время до первого токена",
     "midcodeGroupPrice": "Цена группы",
     "midcodeNoPublishedPrice": "Цена этого канала не опубликована",
     "midcodePublishedPrice": "Опубликованная цена (текст сайта)",
@@ -543,7 +545,6 @@
       "output": "Выход:"
     },
     "label": "Возможности модели",
-    "missing": "Сведения о возможностях этой модели недоступны.",
     "options": {
       "all": "Все возможности",
       "attachment": "Вложения",

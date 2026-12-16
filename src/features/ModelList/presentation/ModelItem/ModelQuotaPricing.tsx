@@ -2,7 +2,6 @@ import { useId } from "react"
 import { useTranslation } from "react-i18next"
 
 import { PriceRateView } from "~/features/ModelList/presentation/ModelItem/ModelItemPicingView"
-import { TOKENS_PER_MILLION } from "~/services/modelPricing/pricingConstants"
 import {
   QUOTA_QUOTE_STATUSES,
   QUOTA_ROUNDING_MODES,
@@ -17,14 +16,18 @@ import {
 import { formatQuotaAmount } from "~/services/quotaAssets/quotaAsset"
 
 import { ModelExternalLink } from "../ModelCardActions"
+import { projectUnitRates, type UnitRates } from "../offerRates"
+import { publishedRateItems } from "../publishedRateDisplay"
 
 /** Adapts native assets to the same published-rate rows used by currency prices. */
 export function ModelQuotaPricing({
   plan,
+  rates,
   quote,
   isComparisonActive = false,
   isAvailableForUser = true,
 }: {
+  rates?: UnitRates["quotaTokens"]
   plan: QuotaPricingPlan
   quote?: QuotaQuote
   isComparisonActive?: boolean
@@ -44,32 +47,12 @@ export function ModelQuotaPricing({
     ? projectQuotaQuoteAmount(current, quote, QUOTE_AMOUNT_KINDS.UnitComparison)
         .amount
     : undefined
-  const quantity = (value: number) =>
+  const quantity = (value: number | string) =>
     formatQuotaAmount(value, current.unit, i18n.language)
-  const meters = [
-    { key: "input", label: t("input"), className: "text-pricing-input" },
-    { key: "output", label: t("output"), className: "text-pricing-output" },
-    {
-      key: "cacheRead",
-      label: t("cacheRead"),
-      className: "text-pricing-cache-read",
-    },
-    {
-      key: "cacheWrite",
-      label: t("cacheWrite"),
-      className: "text-pricing-cache-write",
-    },
-  ] as const
-  const items = meters.flatMap((meter) => {
-    const rate = current.rates[meter.key]
-    return rate
-      ? [
-          {
-            ...meter,
-            value: quantity((rate.amount / rate.per) * TOKENS_PER_MILLION),
-          },
-        ]
-      : []
+  const tokens =
+    rates ?? projectUnitRates({ quotaPricing: current }).quotaTokens
+  const { items } = publishedRateItems(tokens, t, i18n.language, {
+    perMillionHeading: true,
   })
   const showComparison =
     isComparisonActive &&

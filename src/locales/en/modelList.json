@@ -214,6 +214,7 @@
       "no": "No",
       "yes": "Yes"
     },
+    "cacheHitRate": "Cache hit rate",
     "callExamples": "Call examples",
     "catalogOwner": "Catalog owner",
     "catalogScope": "Catalog scope",
@@ -224,6 +225,7 @@
     "defaultDimensions": "Default dimensions",
     "inputModalities": "Input modalities",
     "maximumOutputTokens": "Maximum output tokens",
+    "medianTtft": "Median time to first token",
     "midcodeGroupPrice": "Group price",
     "midcodeNoPublishedPrice": "This channel publishes no price",
     "midcodePublishedPrice": "Published price (site text)",
@@ -511,7 +513,6 @@
       "output": "Output:"
     },
     "label": "Model Capabilities",
-    "missing": "Capability details are unavailable for this model.",
     "options": {
       "all": "All Capabilities",
       "attachment": "Attachments",

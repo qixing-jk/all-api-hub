@@ -224,6 +224,7 @@
       "no": "No",
       "yes": "Sí"
     },
+    "cacheHitRate": "Tasa de aciertos de caché",
     "callExamples": "Ejemplos de llamadas",
     "catalogOwner": "Propietario del catálogo",
     "catalogScope": "Alcance del catálogo",
@@ -234,6 +235,7 @@
     "defaultDimensions": "Dimensiones predeterminadas",
     "inputModalities": "Modalidades de entrada",
     "maximumOutputTokens": "Máximo de tokens de salida",
+    "medianTtft": "Mediana del tiempo hasta el primer token",
     "midcodeGroupPrice": "Precio del grupo",
     "midcodeNoPublishedPrice": "Este canal no publica ningún precio",
     "midcodePublishedPrice": "Precio publicado (texto del sitio)",
@@ -527,7 +529,6 @@
       "output": "Salida:"
     },
     "label": "Capacidades del modelo",
-    "missing": "No hay información sobre las capacidades de este modelo.",
     "options": {
       "all": "Todas las capacidades",
       "attachment": "Adjuntos",

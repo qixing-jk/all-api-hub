@@ -12,6 +12,8 @@ import {
   type ModelDisplayPriceUnit,
 } from "~/services/models/modelDisplayFacts"
 
+import { formatDuration, formatPercent } from "./modelFactFormatting"
+
 /** Keep each unit's translation key and fallback together. */
 const PRICE_UNIT_LABELS: Record<ModelDisplayPriceUnit, ModelDisplayLabel> = {
   [MODEL_DISPLAY_PRICE_UNITS.MillionInputTokens]: createModelDisplayLabel(
@@ -88,12 +90,6 @@ export function useModelDisplayFactText() {
       maximumFractionDigits: 8,
     }).format(value)
 
-  const formatPercent = (value: number) =>
-    new Intl.NumberFormat(i18n.language, {
-      style: "percent",
-      maximumFractionDigits: 2,
-    }).format(value / 100)
-
   const formatCurrency = (price: ModelDisplayPrice) =>
     new Intl.NumberFormat(i18n.language, {
       style: "currency",
@@ -144,8 +140,9 @@ export function useModelDisplayFactText() {
 
   return {
     formatDate,
+    formatDuration: (value: number) => formatDuration(value, i18n.language),
     formatNumber,
-    formatPercent,
+    formatPercent: (value: number) => formatPercent(value, i18n.language),
     formatPrice,
     formatPriceCondition,
     resolveLabel,

@@ -204,6 +204,7 @@
       "no": "否",
       "yes": "是"
     },
+    "cacheHitRate": "缓存命中率",
     "callExamples": "调用示例",
     "catalogOwner": "目录归属",
     "catalogScope": "目录范围",
@@ -214,6 +215,7 @@
     "defaultDimensions": "默认维度",
     "inputModalities": "输入模态",
     "maximumOutputTokens": "最大输出 Token 数",
+    "medianTtft": "首字延迟中位数",
     "midcodeGroupPrice": "分组价格",
     "midcodeNoPublishedPrice": "该渠道未公布价格",
     "midcodePublishedPrice": "公布价格（站点原文）",
@@ -494,7 +496,6 @@
       "output": "输出:"
     },
     "label": "模型能力",
-    "missing": "暂无此模型的能力信息。",
     "options": {
       "all": "全部能力",
       "attachment": "附件",

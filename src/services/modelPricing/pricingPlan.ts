@@ -95,6 +95,13 @@ export const CACHE_TOKEN_METERS = [
   PRICING_METERS.CACHE_WRITE1H,
 ] as const
 
+/** Flat currency and quota plans share these token meters. */
+export const FLAT_TOKEN_METERS = [
+  PRICING_METERS.INPUT,
+  PRICING_METERS.OUTPUT,
+  ...CACHE_TOKEN_METERS,
+] as const
+
 export const INPUT_TOKEN_METERS = [
   PRICING_METERS.VIDEO_INPUT_TOKENS,
   PRICING_METERS.IMAGE_CACHE,

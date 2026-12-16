@@ -33,6 +33,7 @@ import { MODEL_VENDOR_EVIDENCE_KINDS } from "~/services/models/modelDescriptor"
 import {
   isModelDisplayTranslationKey,
   MODEL_DISPLAY_FACT_TYPES,
+  MODEL_DISPLAY_NUMBER_UNITS,
   MODEL_DISPLAY_PRICE_CONDITION_TYPES,
   MODEL_DISPLAY_PRICE_UNITS,
 } from "~/services/models/modelDisplayFacts"
@@ -161,6 +162,7 @@ const modelDisplayFactSchema = z.discriminatedUnion("type", [
   }),
   z.strictObject({
     type: z.literal(MODEL_DISPLAY_FACT_TYPES.Number),
+    unit: z.enum(MODEL_DISPLAY_NUMBER_UNITS).optional(),
     label: modelDisplayLabelSchema,
     value: z.number().finite(),
   }),
@@ -390,9 +392,13 @@ const productCanonicalModelSchema = z
     }
 
     const prices = model.token_price_usd_per_million
+    const hasPublishedOfferRate = model.publishedOffers?.some(
+      (offer) => offer.publishedUnitPrices?.length,
+    )
     if (
       !hasPrimaryPlanRate &&
       !model.publishedUnitPrices?.length &&
+      !hasPublishedOfferRate &&
       (prices?.input === undefined || prices.output === undefined)
     ) {
       context.addIssue({

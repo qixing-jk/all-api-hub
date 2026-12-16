@@ -169,7 +169,10 @@ export const ModelItemHeader: React.FC<ModelItemHeaderProps> = ({
       {(onVerifyApi || groupControl || groupSummary || trailingContent) && (
         <div className="@container flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-density-1-5 sm:gap-x-2">
           {onVerifyApi && (
-            <VerificationHistorySummary summary={verificationSummary} />
+            <VerificationHistorySummary
+              summary={verificationSummary}
+              badgeClassName={groupControl ? "min-h-6.25 text-xs" : undefined}
+            />
           )}
           {groupControl ??
             (groupSummary && (

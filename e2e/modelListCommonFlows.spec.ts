@@ -1094,8 +1094,7 @@ test("keeps model controls together above prices for a numeric site name", async
   await expect(site).toBeVisible()
   await expect(status).toBeVisible()
   await expect(group).toBeVisible()
-  await expect(capabilities).toHaveText("")
-  await expect(capabilities).toHaveCSS("border-style", "dashed")
+  await expect(capabilities).toHaveCount(0)
   await page
     .getByText("Model data loaded successfully", { exact: true })
     .waitFor({ state: "hidden" })
@@ -1122,12 +1121,11 @@ test("keeps model controls together above prices for a numeric site name", async
     expect(groupY).toBeLessThan(
       await verticalCenter(card.getByText("Input", { exact: true })),
     )
-    await expect(capabilities.locator("svg")).toBeVisible()
-    expect(
-      Math.abs(
-        (await verticalCenter(capabilities)) - (await verticalCenter(title)),
-      ),
-    ).toBeLessThanOrEqual(1)
+    await expect(title).toBeVisible()
+    await expect(status).toHaveCSS(
+      "height",
+      await scope.evaluate((node) => getComputedStyle(node).height),
+    )
     expect(
       await card.evaluate((node) => node.scrollWidth - node.clientWidth),
     ).toBeLessThanOrEqual(1)
@@ -1139,11 +1137,6 @@ test("keeps model controls together above prices for a numeric site name", async
       id: `model-controls-${id}`,
     })
   }
-  await capabilities.click()
-  await expect(
-    page.getByText("Capability details are unavailable for this model."),
-  ).toBeVisible()
-  await page.keyboard.press("Escape")
   await site.click()
   await expect(
     page.getByRole("dialog").getByRole("button", { name: "Copy site URL" }),

@@ -72,6 +72,7 @@ export function ModelGroupQuotes({
   expanded,
   onExpand,
   showQuickSwitch = false,
+  previewReference = false,
   hasRouteOffer = false,
   optimalGroup,
   candidateOnly = false,
@@ -97,6 +98,7 @@ export function ModelGroupQuotes({
   expanded?: boolean
   onExpand?: () => void
   showQuickSwitch?: boolean
+  previewReference?: boolean
   hasRouteOffer?: boolean
   optimalGroup?: { label: string; title: string }
   candidateOnly?: boolean
@@ -172,7 +174,12 @@ export function ModelGroupQuotes({
     !isRouteScoped && quickSwitchRows.length > 1
       ? compareRoutes(quickSwitchRows, currentGroup, t, rateLabels)
       : []
-  const detailRows = open && showsRows && showRouteList ? readRows() : []
+  const previewOnly =
+    previewReference && kind === OFFER_SCOPE.REFERENCE && !open
+  const detailRows =
+    showsRows && showRouteList && (open || previewOnly)
+      ? readRows(previewOnly ? 1 : undefined)
+      : []
   const sections = detailRows.length ? projectQuoteSections(detailRows) : []
   const deltas =
     part === QUOTE_PARTS.ROWS &&
@@ -429,6 +436,7 @@ export function ModelGroupQuotes({
       className="@container space-y-density-2"
     >
       {summary}
+      {previewOnly && offerLists}
       <CollapsibleContent
         className={cn(
           "space-y-density-3 pt-density-2",

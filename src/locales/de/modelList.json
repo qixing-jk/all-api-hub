@@ -214,6 +214,7 @@
       "no": "Nein",
       "yes": "Ja"
     },
+    "cacheHitRate": "Cache-Trefferquote",
     "callExamples": "Aufrufbeispiele",
     "catalogOwner": "Kataloginhaber",
     "catalogScope": "Katalogumfang",
@@ -224,6 +225,7 @@
     "defaultDimensions": "Standarddimensionen",
     "inputModalities": "Eingabemodalitäten",
     "maximumOutputTokens": "Maximale Ausgabe-Token",
+    "medianTtft": "Median der Zeit bis zum ersten Token",
     "midcodeGroupPrice": "Gruppenpreis",
     "midcodeNoPublishedPrice": "Für diesen Kanal ist kein Preis veröffentlicht",
     "midcodePublishedPrice": "Veröffentlichter Preis (Website-Text)",
@@ -511,7 +513,6 @@
       "output": "Ausgabe:"
     },
     "label": "Modellfähigkeiten",
-    "missing": "Für dieses Modell liegen keine Angaben zu den Fähigkeiten vor.",
     "options": {
       "all": "Alle Funktionen",
       "attachment": "Anhänge",

@@ -6,7 +6,12 @@ import {
   projectPrice,
   type PriceDisplay,
 } from "~/features/ModelList/presentation/priceDisplay"
+import {
+  getPriceRateTextClass,
+  pricingRateItemLabels,
+} from "~/features/ModelList/pricing/pricingScenarioOptions"
 import { cn } from "~/lib/utils"
+import { FLAT_TOKEN_METERS } from "~/services/modelPricing/pricingPlan"
 import { type TokenPricesUSD } from "~/services/models/utils/modelPricing"
 import { type CurrencyType } from "~/types"
 
@@ -31,32 +36,13 @@ export const PriceView = ({
   formatPriceCompact,
 }: PriceViewProps) => {
   const { t } = useTranslation("modelList")
-  const priceItems = [
-    {
-      key: "input",
-      label: t("scenario.meters.input"),
-      amount: prices.input,
-      className: "text-pricing-input",
-    },
-    {
-      key: "output",
-      label: t("scenario.meters.output"),
-      amount: prices.output,
-      className: "text-pricing-output",
-    },
-    {
-      key: "cache-read",
-      label: t("scenario.meters.cacheRead"),
-      amount: prices.cacheRead,
-      className: "text-pricing-cache-read",
-    },
-    {
-      key: "cache-write",
-      label: t("scenario.meters.cacheWrite"),
-      amount: prices.cacheWrite,
-      className: "text-pricing-cache-write",
-    },
-  ]
+  const labels = pricingRateItemLabels(t)
+  const priceItems = FLAT_TOKEN_METERS.map((key) => ({
+    key,
+    label: labels[key],
+    amount: prices[key],
+    className: getPriceRateTextClass(key),
+  }))
 
   return (
     <PriceRateView

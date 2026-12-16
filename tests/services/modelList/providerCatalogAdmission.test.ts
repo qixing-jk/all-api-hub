@@ -413,6 +413,21 @@ it("admits native-asset prices with independent payment and meter units", () => 
   expect(
     isValidProviderModelCatalogPricing(
       createProviderResponse({
+        token_price_usd_per_million: undefined,
+        publishedOffers: [
+          {
+            scope: { kind: "reference", id: "image-offer", label: "Image" },
+            billingType: 1,
+            publishedUnitPrices: prices,
+          },
+        ],
+      }),
+      SITE_TYPES.OPENROUTER,
+    ),
+  ).toBe(true)
+  expect(
+    isValidProviderModelCatalogPricing(
+      createProviderResponse({
         publishedUnitPrices: [{ ...prices[0], unit: PRICE_RATE_UNITS.TOKEN }],
       }),
       SITE_TYPES.OPENROUTER,

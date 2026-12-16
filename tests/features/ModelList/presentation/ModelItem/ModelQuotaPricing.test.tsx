@@ -150,3 +150,31 @@ it("uses the standard per-million rate rows without a separate calculator or def
     ),
   ).toBeVisible()
 })
+
+it("formats per-million quota prices without binary floating-point artifacts", async () => {
+  const i18n = createInstance()
+  await i18n.init({
+    lng: "en",
+    resources: { en: { modelList: en } },
+    interpolation: { escapeValue: false },
+  })
+  render(
+    <I18nextProvider i18n={i18n}>
+      <ModelQuotaPricing
+        plan={{
+          ...plan,
+          unit: {
+            id: "qulink:daily-points",
+            label: "Qulink daily points",
+            displayScale: 1,
+            displayLabel: "points",
+          },
+          rates: { input: { amount: 3133.44, per: 200_000 } },
+          adjustments: [],
+        }}
+      />
+    </I18nextProvider>,
+  )
+
+  expect(screen.getByText("15,667.2 points")).toBeVisible()
+})
