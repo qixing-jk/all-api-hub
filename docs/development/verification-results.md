@@ -21,6 +21,8 @@ The request viewer shows the request URL and body after profile transforms. Each
 
 Treat copied diagnostics as potentially sensitive. Keep raw exchanges in the current run and out of history, logs and telemetry. Do not add request headers to the viewer. Use synthetic credentials for tests and screenshots.
 
+See [Model authenticity research](model-authenticity-research.md) for why Dubias and ModelTrace share three requests, when the result stays unknown and how Meow and BazaarLink approach the same problem.
+
 ## Regression check
 
 Run the Chromium matrix from the repository root.
