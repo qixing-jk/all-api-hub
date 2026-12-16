@@ -2,6 +2,7 @@ import {
   CHECK_IN_METHOD_UNKNOWN_REASON_CODES,
   CHECK_IN_PROVIDER_READINESS_REASONS,
 } from "~/constants/checkIn"
+import { SITE_TYPES } from "~/constants/siteType"
 import { getAccountLoginMethods } from "~/services/accountLogin/capabilities"
 import {
   isAccountLoginConfigured,
@@ -19,7 +20,10 @@ import {
 } from "~/services/apiTransport/errors"
 import { bindApiTransportRequest } from "~/services/apiTransport/recovery"
 import { isReplaySafeDirectHtmlResponseError } from "~/services/apiTransport/response"
-import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
+import {
+  API_DIRECT_REQUEST_REASONS,
+  type BrowserSessionFallback,
+} from "~/services/apiTransport/type"
 import {
   completeSessionCheckIn,
   createUnconfirmedCheckInResult,
@@ -42,6 +46,7 @@ import {
   probeCheckInRoute,
   readNewApiAwards,
   resolveCheckInEndpoint,
+  resolveCheckInUrl,
   resolveNewApiCheckInReadback,
   resolveStandardCheckinResult,
   toNewApiMethodStatus,
@@ -145,33 +150,19 @@ function isRateLimitedMessage(message: string): boolean {
 }
 
 /**
- * Detect direct check-in failures that should keep their original API result.
- */
-function isNativePageFallbackBlockedFailure(params: {
-  message: string
-  error?: unknown
-}): boolean {
-  return (
-    isAlreadyCheckedMessage(params.message) ||
-    isTurnstileRelatedMessage(params.message) ||
-    isEndpointUnsupportedFailure(params) ||
-    isAuthOrPermissionFailureMessage(params.message) ||
-    isRateLimitedMessage(params.message)
-  )
-}
-
-/**
  * Decide whether a failed direct check-in should retry through the native page.
  */
 function shouldAttemptNativePageCheckinFallback(params: {
-  success: boolean
   message: string
   error?: unknown
 }): boolean {
   return (
-    !params.success &&
     !!params.message &&
-    !isNativePageFallbackBlockedFailure(params)
+    !isAlreadyCheckedMessage(params.message) &&
+    !isTurnstileRelatedMessage(params.message) &&
+    !isEndpointUnsupportedFailure(params) &&
+    !isAuthOrPermissionFailureMessage(params.message) &&
+    !isRateLimitedMessage(params.message)
   )
 }
 
@@ -183,7 +174,7 @@ async function performCheckin(
   tempWindowRequestSource: TempWindowRequestSource,
   protectionBypassExecution: ProtectionBypassExecution,
   mutationLifecycle?: AutoCheckinProviderContext["mutationLifecycle"],
-  beforeMutationReplay?: () => Promise<void>,
+  browserSessionFallback?: BrowserSessionFallback,
 ): Promise<NewApiCheckInResponse> {
   return await newApiFamilyRequests.envelope<NewApiCheckInRecord>(
     createCheckInRequest(
@@ -194,9 +185,7 @@ async function performCheckin(
     ),
     {
       endpoint: resolveCheckInEndpoint(account),
-      ...(beforeMutationReplay
-        ? { browserSessionFallback: { beforeMutationReplay } }
-        : {}),
+      ...(browserSessionFallback ? { browserSessionFallback } : {}),
       options: {
         method: "POST",
         body: "{}",
@@ -232,6 +221,98 @@ function resolveDirectFailureReason(params: {
   return AUTO_CHECKIN_SKIP_REASON.UPSTREAM_ERROR
 }
 
+type DailyStatus = Awaited<ReturnType<typeof fetchCheckedInTodayStatus>>
+
+/** A successful readback after dispatch confirms the pending claim. */
+function confirmDailyClaim(account: SiteAccount, status: DailyStatus) {
+  return resolveNewApiCheckInReadback(status, {
+    account,
+    status: CHECKIN_RESULT_STATUS.SUCCESS,
+  })
+}
+
+/** Keep the browser retry and its outcome scoped to one check-in attempt. */
+function createDailyClaimRecovery(
+  account: SiteAccount,
+  context: AutoCheckinProviderContext,
+  configuredLogin: boolean,
+  readStatus: (strictResponse: boolean) => Promise<DailyStatus>,
+) {
+  const dailyClaim =
+    resolveCheckInEndpoint(account) === AUTO_CHECKIN_USER_CHECKIN_ENDPOINT
+  const recoverConfiguredClaim =
+    dailyClaim &&
+    configuredLogin &&
+    account.site_type === SITE_TYPES.NEW_API &&
+    getEffectiveAuthType(account) === AuthTypeEnum.AccessToken
+  const getVerificationGuidance = async () => {
+    if (!recoverConfiguredClaim) return {}
+    const checkInUrl = await resolveCheckInUrl(account).catch(() => null)
+    return checkInUrl
+      ? {
+          messageKey:
+            AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS.checkinVerificationRequired,
+          messageParams: { checkInUrl },
+        }
+      : {}
+  }
+  let retriedClaim = false
+  // Configured login is separate from retrying the saved token in the browser.
+  // A script response may hide a completed claim, so check before retrying.
+  let directClaimResult: CheckinResult | undefined
+  const shouldReplayMutation = async () => {
+    const status = await readStatus(true).catch(() => undefined)
+    if (status?.enabled === true && status.checkedInToday === false) return true
+    const confirmed = confirmDailyClaim(account, status)
+    if (confirmed) directClaimResult = confirmed
+    else if (status?.enabled === false)
+      directClaimResult = withNewApiStatusConfirmation(
+        account,
+        {
+          status: CHECKIN_RESULT_STATUS.FAILED,
+          reasonCode: AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED,
+        },
+        status,
+      )
+    else directClaimResult = createUnconfirmedCheckInResult(account)
+    return false
+  }
+  // The canonical endpoint enforces one reward per account and day.
+  const beforeMutationReplay = async () => {
+    let sameToken = true
+    const stillAdmitted = await context.beforeRecoveredMutation?.((latest) => {
+      sameToken =
+        getEffectiveAuthType(latest) === getEffectiveAuthType(account) &&
+        latest.account_info.access_token === account.account_info.access_token
+    })
+    if (stillAdmitted === false || !sameToken)
+      throw new ApiError(
+        "The saved check-in request is no longer current",
+        undefined,
+        AUTO_CHECKIN_USER_CHECKIN_ENDPOINT,
+        API_ERROR_CODES.REQUEST_PROOF_INVALID,
+      )
+    retriedClaim = true
+  }
+
+  let browserSessionFallback: BrowserSessionFallback | undefined
+  if (recoverConfiguredClaim)
+    browserSessionFallback = { beforeMutationReplay, shouldReplayMutation }
+  else if (dailyClaim && !configuredLogin)
+    browserSessionFallback = { beforeMutationReplay }
+
+  return {
+    browserSessionFallback,
+    getVerificationGuidance,
+    get retried() {
+      return retriedClaim
+    },
+    get directResult() {
+      return directClaimResult
+    },
+  }
+}
+
 /**
  * Provider entry: execute check-in directly and normalize the response.
  */
@@ -251,28 +332,13 @@ async function checkinNewApi(
       undefined,
       strictResponse,
     )
-  const configuredLogin = resolveAccountLogin(account)
-  const canRetryDailyClaim =
-    !configuredLogin &&
-    resolveCheckInEndpoint(account) === AUTO_CHECKIN_USER_CHECKIN_ENDPOINT
-  let retriedClaim = false
-  // The canonical endpoint enforces one reward per account and day.
-  const beforeMutationReplay = async () => {
-    let sameToken = true
-    const stillAdmitted = await context.beforeRecoveredMutation?.((latest) => {
-      sameToken =
-        getEffectiveAuthType(latest) === getEffectiveAuthType(account) &&
-        latest.account_info.access_token === account.account_info.access_token
-    })
-    if (stillAdmitted === false || !sameToken)
-      throw new ApiError(
-        "The saved check-in request is no longer current",
-        undefined,
-        AUTO_CHECKIN_USER_CHECKIN_ENDPOINT,
-        API_ERROR_CODES.REQUEST_PROOF_INVALID,
-      )
-    retriedClaim = true
-  }
+  const configuredLogin = Boolean(resolveAccountLogin(account))
+  const recovery = createDailyClaimRecovery(
+    account,
+    context,
+    configuredLogin,
+    readStatus,
+  )
   const nativeFallback = (responseMessage: string) =>
     resolveNativePageCheckinResult({
       account,
@@ -329,10 +395,10 @@ async function checkinNewApi(
       tempWindowRequestSource,
       context.protectionBypassExecution,
       context.mutationLifecycle,
-      canRetryDailyClaim ? beforeMutationReplay : undefined,
+      recovery.browserSessionFallback,
     )
     const responseMessage = normalizeCheckinMessage(checkinResponse.message)
-    let statusAfterFailure: Awaited<ReturnType<typeof readStatus>>
+    let statusAfterFailure: DailyStatus
 
     if (!checkinResponse.success) {
       statusAfterFailure = await readStatus()
@@ -353,7 +419,7 @@ async function checkinNewApi(
       const terminalReason = matchTerminalFailureReason(responseMessage)
       if (
         (terminalReason === AUTO_CHECKIN_SKIP_REASON.AUTHENTICATION_REQUIRED &&
-          !configuredLogin) ||
+          (!configuredLogin || recovery.retried)) ||
         terminalReason === AUTO_CHECKIN_SKIP_REASON.PERMISSION_DENIED
       )
         return withNewApiStatusConfirmation(
@@ -385,42 +451,36 @@ async function checkinNewApi(
     if (standardResult) {
       return standardResult
     }
-    if (
-      configuredLogin &&
-      !checkinResponse.success &&
-      isAuthOrPermissionFailureMessage(responseMessage) &&
-      !isPermissionFailureMessage(responseMessage)
-    )
-      return nativeFallback(responseMessage)
 
-    if (
-      !retriedClaim &&
-      responseMessage &&
-      isTurnstileRequiredMessage(responseMessage) &&
-      !checkinResponse.success
-    ) {
-      if (configuredLogin) return nativeFallback(responseMessage)
-      return await resolveTurnstileAssistedCheckinResult({
-        account,
-        responseMessage,
-        tempWindowRequestSource,
-        protectionBypassExecution: context.protectionBypassExecution,
-      })
-    }
+    // A browser retry consumes the only fallback submission for this claim.
+    if (!recovery.retried && !checkinResponse.success) {
+      if (
+        configuredLogin &&
+        isAuthOrPermissionFailureMessage(responseMessage) &&
+        !isPermissionFailureMessage(responseMessage)
+      )
+        return nativeFallback(responseMessage)
 
-    if (
-      !retriedClaim &&
-      shouldAttemptNativePageCheckinFallback({
-        success: checkinResponse.success,
-        message: responseMessage,
-      })
-    ) {
-      return await nativeFallback(responseMessage)
+      if (responseMessage && isTurnstileRequiredMessage(responseMessage)) {
+        if (configuredLogin) return nativeFallback(responseMessage)
+        return await resolveTurnstileAssistedCheckinResult({
+          account,
+          responseMessage,
+          tempWindowRequestSource,
+          protectionBypassExecution: context.protectionBypassExecution,
+        })
+      }
+
+      if (shouldAttemptNativePageCheckinFallback({ message: responseMessage }))
+        return await nativeFallback(responseMessage)
     }
 
     const directReason = resolveDirectFailureReason({
       message: responseMessage,
     })
+    const needsVerificationGuidance =
+      recovery.retried &&
+      directReason === AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED
     const result: CheckinResult = {
       status: CHECKIN_RESULT_STATUS.FAILED,
       reasonCode: directReason,
@@ -428,12 +488,16 @@ async function checkinNewApi(
       messageKey: responseMessage
         ? undefined
         : AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS.checkinFailed,
+      ...(needsVerificationGuidance
+        ? await recovery.getVerificationGuidance()
+        : {}),
       data: checkinResponse ?? undefined,
     }
     return statusAfterFailure
       ? withNewApiStatusConfirmation(account, result, statusAfterFailure)
       : result
   } catch (error: unknown) {
+    if (recovery.directResult) return recovery.directResult
     if (
       error instanceof ApiError &&
       error.code === API_ERROR_CODES.REQUEST_PROOF_INVALID
@@ -447,32 +511,30 @@ async function checkinNewApi(
       (error.code === API_ERROR_CODES.ROBOT_CHALLENGE ||
         error.originalCode === API_ERROR_CODES.ROBOT_CHALLENGE)
     ) {
+      // Resolve help only after checking whether the grant succeeded.
+      const needsReadback =
+        context.mutationLifecycle?.dispatched &&
+        (recovery.retried || !isReplaySafeDirectHtmlResponseError(error))
+      const status = needsReadback ? await readStatus() : undefined
+      if (needsReadback) {
+        const confirmed = confirmDailyClaim(account, status)
+        if (confirmed) return confirmed
+        if (status?.checkedInToday === undefined)
+          return createUnconfirmedCheckInResult(account)
+      }
       const result = {
         status: CHECKIN_RESULT_STATUS.FAILED,
         reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
         rawMessage: error.message,
+        ...(await recovery.getVerificationGuidance()),
       } as const
-      // An explicit edge interception can rule out the initial write. A script
-      // challenge (including after browser recovery) cannot do so on its own.
-      if (
-        context.mutationLifecycle?.dispatched &&
-        (retriedClaim || !isReplaySafeDirectHtmlResponseError(error))
-      ) {
-        const status = await readStatus()
-        const confirmed = resolveNewApiCheckInReadback(status, {
-          account,
-          status: CHECKIN_RESULT_STATUS.SUCCESS,
-        })
-        if (confirmed) return confirmed
-        return status?.checkedInToday === undefined
-          ? createUnconfirmedCheckInResult(account)
-          : withNewApiStatusConfirmation(account, result, status)
-      }
-      return result
+      return status
+        ? withNewApiStatusConfirmation(account, result, status)
+        : result
     }
     // An attributed 401 confirms rejection; a lost response cannot permit replay.
     if (isAuthenticationRequiredError(error))
-      return configuredLogin
+      return configuredLogin && !recovery.retried
         ? nativeFallback(getProviderErrorMessage(error))
         : {
             status: CHECKIN_RESULT_STATUS.FAILED,
@@ -492,10 +554,7 @@ async function checkinNewApi(
       ) {
         try {
           const status = await readStatus(true)
-          const confirmed = resolveNewApiCheckInReadback(status, {
-            account,
-            status: CHECKIN_RESULT_STATUS.SUCCESS,
-          })
+          const confirmed = confirmDailyClaim(account, status)
           if (confirmed) return confirmed
           return withNewApiStatusConfirmation(account, result, status)
         } catch {
@@ -522,7 +581,6 @@ async function checkinNewApi(
     }
     if (
       shouldAttemptNativePageCheckinFallback({
-        success: false,
         message: errorMessage,
         error,
       })

@@ -2,6 +2,10 @@ import { http, HttpResponse } from "msw"
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest"
 
 import {
+  ACCOUNT_LOGIN_METHODS,
+  ACCOUNT_LOGIN_PROVIDERS,
+} from "~/constants/accountLogin"
+import {
   AUTO_CHECKIN_METHOD_IDS,
   CHECK_IN_METHOD_AVAILABILITIES,
   CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES,
@@ -11,8 +15,11 @@ import {
   CHECK_IN_ROUTE_OVERRIDE_SOURCES,
 } from "~/constants/checkIn"
 import { SITE_TYPES, type AccountSiteType } from "~/constants/siteType"
+import { ANYROUTER_CONSOLE } from "~/services/accountSiteDefinitions/deployments"
+import { NEW_API_OAUTH_PROVIDERS } from "~/services/apiService/newApiFamily/oauth/contracts"
 import { newApiFamilyRequests } from "~/services/apiService/newApiFamily/request"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
+import type { TempContextTaskLocalHooks } from "~/services/browsingContext/tempPage/contracts"
 import { createCompatibilityCheckInConfig } from "~/services/checkin/autoCheckin/configuration/compatibilityConfig"
 import {
   discoverCheckInMethods,
@@ -33,7 +40,10 @@ import {
   createAutoCheckinMethodRegistry,
   getLegacyAutoCheckinMethodIds,
 } from "~/services/checkin/autoCheckin/providers/registry"
-import { AUTO_CHECKIN_USER_CHECKIN_ENDPOINT } from "~/services/checkin/autoCheckin/providers/shared"
+import {
+  AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS,
+  AUTO_CHECKIN_USER_CHECKIN_ENDPOINT,
+} from "~/services/checkin/autoCheckin/providers/shared"
 import { refreshSelectedStatus } from "~/services/checkin/autoCheckin/scheduling/refresh"
 import {
   markCheckInMethodExecuted,
@@ -47,6 +57,7 @@ import { buildCheckInFeedbackDetails } from "~/services/checkin/feedback/report"
 import {
   PROTECTION_BYPASS_USER_COMMANDS,
   TEMP_CONTEXT_TASK_KINDS,
+  type ProtectionBypassExecuteRequest,
 } from "~/services/protectionBypass/contracts"
 import { AuthTypeEnum } from "~/types"
 import {
@@ -312,6 +323,303 @@ describe("check-in methods compatibility activation", () => {
     },
   )
 
+  function claimChallenge(edgeInterception = false) {
+    return edgeInterception
+      ? HttpResponse.html("<html>Challenge</html>", {
+          headers: { "cf-mitigated": "challenge" },
+        })
+      : HttpResponse.html(ALIYUN_SCRIPT_CHALLENGE_HTML)
+  }
+
+  const unchecked = { enabled: true, stats: { checked_in_today: false } }
+  const checked = { enabled: true, stats: { checked_in_today: true } }
+  const disabled = { ...unchecked, enabled: false }
+  const tokenRequired = "Turnstile token is required"
+  const verificationRequired = "Turnstile verification required"
+  const readOnly = ["GET", "GET"] as const
+  const retryClaim = [...readOnly, "POST"] as const
+  const verifyRetry = [...retryClaim, "GET"] as const
+  const configuredClaimScenarios = [
+    {
+      scenario: "not yet granted",
+      methods: retryClaim,
+      status: CHECKIN_RESULT_STATUS.SUCCESS,
+    },
+    {
+      scenario: "edge interception",
+      edgeInterception: true,
+      methods: ["GET", "POST"],
+      status: CHECKIN_RESULT_STATUS.SUCCESS,
+    },
+    {
+      scenario: "already granted",
+      directReadback: checked,
+      methods: readOnly,
+      status: CHECKIN_RESULT_STATUS.SUCCESS,
+    },
+    {
+      scenario: "unknown",
+      directReadback: ALIYUN_SCRIPT_CHALLENGE_HTML,
+      methods: readOnly,
+      status: CHECKIN_RESULT_STATUS.UNCERTAIN,
+    },
+    {
+      scenario: "missing enabled flag",
+      directReadback: { stats: unchecked.stats },
+      methods: readOnly,
+      status: CHECKIN_RESULT_STATUS.UNCERTAIN,
+    },
+    {
+      scenario: "disabled",
+      directReadback: disabled,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED,
+      methods: readOnly,
+      status: CHECKIN_RESULT_STATUS.FAILED,
+    },
+    {
+      scenario: "token changed",
+      rotateToken: true,
+      methods: readOnly,
+      status: CHECKIN_RESULT_STATUS.SKIPPED,
+    },
+    {
+      scenario: "still protected",
+      browserRejection: ALIYUN_SCRIPT_CHALLENGE_HTML,
+      methods: verifyRetry,
+      status: CHECKIN_RESULT_STATUS.FAILED,
+    },
+    {
+      scenario: "Turnstile required after recovery",
+      browserRejection: tokenRequired,
+      methods: verifyRetry,
+      status: CHECKIN_RESULT_STATUS.FAILED,
+    },
+    {
+      scenario: "Turnstile verification wording",
+      browserRejection: verificationRequired,
+      methods: verifyRetry,
+      status: CHECKIN_RESULT_STATUS.FAILED,
+    },
+    {
+      scenario: "Turnstile readback unavailable",
+      browserRejection: tokenRequired,
+      retryReadback: ALIYUN_SCRIPT_CHALLENGE_HTML,
+      methods: verifyRetry,
+      status: CHECKIN_RESULT_STATUS.FAILED,
+    },
+    {
+      scenario: "Turnstile readback checked",
+      browserRejection: verificationRequired,
+      retryReadback: checked,
+      methods: verifyRetry,
+      status: CHECKIN_RESULT_STATUS.ALREADY_CHECKED,
+    },
+    {
+      scenario: "Turnstile readback disabled",
+      browserRejection: verificationRequired,
+      retryReadback: disabled,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED,
+      methods: verifyRetry,
+      status: CHECKIN_RESULT_STATUS.FAILED,
+    },
+    {
+      scenario: "confirmed after recovery",
+      browserRejection: ALIYUN_SCRIPT_CHALLENGE_HTML,
+      retryReadback: checked,
+      methods: verifyRetry,
+      status: CHECKIN_RESULT_STATUS.SUCCESS,
+    },
+  ] as const
+  const fixtureOrigin = "https://new-api.example.invalid"
+  const configuredClaims = [
+    {
+      siteUrl: ANYROUTER_CONSOLE.origin,
+      login: { methodId: ACCOUNT_LOGIN_PROVIDERS.LinuxDo },
+    },
+    ...Object.values(NEW_API_OAUTH_PROVIDERS).map((methodId) => ({
+      siteUrl: fixtureOrigin,
+      login: { methodId },
+    })),
+    {
+      siteUrl: fixtureOrigin,
+      login: {
+        methodId: ACCOUNT_LOGIN_METHODS.Password,
+        credentials: { username: "target", password: "fixture" },
+      },
+    },
+  ].flatMap(({ siteUrl, login }) =>
+    configuredClaimScenarios.map((scenario) => ({
+      ...scenario,
+      siteUrl,
+      login,
+      method: login.methodId,
+    })),
+  )
+  it.each([
+    ...configuredClaims,
+    {
+      siteUrl: ANYROUTER_CONSOLE.origin,
+      login: undefined,
+      method: "token only",
+      scenario: "no login",
+      methods: ["GET", "POST"],
+      status: CHECKIN_RESULT_STATUS.SUCCESS,
+    },
+  ])(
+    "reconciles a challenged New API daily claim on $siteUrl with $method ($scenario)",
+    async (testCase) => {
+      const {
+        methods,
+        status,
+        siteUrl,
+        login,
+        directReadback,
+        retryReadback,
+        browserRejection,
+        edgeInterception,
+        rotateToken,
+      } = {
+        directReadback: unchecked,
+        retryReadback: unchecked,
+        browserRejection: undefined,
+        edgeInterception: false,
+        rotateToken: false,
+        ...testCase,
+      }
+      const account = {
+        ...createNewApiExecutionAccount(),
+        site_url: siteUrl,
+        login,
+      }
+      const endpoint = `${account.site_url}${AUTO_CHECKIN_USER_CHECKIN_ENDPOINT}`
+      const claim = vi.fn(() => claimChallenge(edgeInterception))
+      server.use(
+        http.get(endpoint, () => claimChallenge()),
+        http.post(endpoint, claim),
+        http.get(`${account.site_url}/api/status`, () =>
+          HttpResponse.json({ success: true, data: { checkin_enabled: true } }),
+        ),
+      )
+      const requests: string[] = []
+      const recover = vi
+        .fn()
+        .mockImplementation(
+          async (
+            message: ProtectionBypassExecuteRequest,
+            hooks?: TempContextTaskLocalHooks,
+          ) => {
+            if (message.task.kind !== TEMP_CONTEXT_TASK_KINDS.ApiFallbackFetch)
+              throw new Error("Expected browser API fetch")
+            const { fetchOptions } = message.task.params
+            if (!fetchOptions?.method)
+              throw new Error("Missing browser request method")
+            expect(fetchOptions).toMatchObject({
+              credentials: "include",
+              redirect: "error",
+              headers: {
+                Authorization: "Bearer test-token",
+                "New-API-User": String(account.account_info.id),
+              },
+            })
+            await hooks?.beforeFetchDispatch?.()
+            requests.push(fetchOptions.method)
+            const ok = { success: true, status: 200 }
+            if (fetchOptions.method === "POST") {
+              if (browserRejection === ALIYUN_SCRIPT_CHALLENGE_HTML)
+                return { ...ok, data: browserRejection }
+              return {
+                ...ok,
+                data: browserRejection
+                  ? { success: false, message: browserRejection }
+                  : {
+                      success: true,
+                      data: {
+                        checkin_date: formatLocalDayKey(),
+                        quota_awarded: 500,
+                      },
+                    },
+              }
+            }
+            const readback = requests.includes("POST")
+              ? retryReadback
+              : directReadback
+            const data = requests.length === 1 ? unchecked : readback
+            return {
+              ...ok,
+              data:
+                data === ALIYUN_SCRIPT_CHALLENGE_HTML
+                  ? data
+                  : { success: true, data },
+            }
+          },
+        )
+      onTestFinished(
+        registerBackgroundProtectionBypassExecutor({ execute: recover }),
+      )
+
+      const { revalidateAccount } = createMergingRevalidate(account)
+      const outcome = await executeSelectedCheckIn({
+        account,
+        globalAutomaticExecutionEnabled: true,
+        context: createExecutionContext(),
+        async revalidateAccount(config) {
+          const latest = await revalidateAccount(config)
+          if (rotateToken && requests.length >= 2) {
+            return {
+              ...latest,
+              account_info: {
+                ...latest.account_info,
+                access_token: "new-token",
+              },
+            }
+          }
+          return latest
+        },
+      })
+
+      expect(claim).toHaveBeenCalledOnce()
+      expect(requests).toEqual(methods)
+      expect(outcome).toMatchObject({
+        kind: "executed",
+        result: { status },
+      })
+      if (requests.includes("POST"))
+        expect(recover).toHaveBeenCalledTimes(methods.length)
+      if (status === CHECKIN_RESULT_STATUS.ALREADY_CHECKED) {
+        expect(outcome).toMatchObject({
+          confirmation: {
+            status: { today: CHECK_IN_METHOD_TODAY_STATUSES.Checked },
+          },
+        })
+      } else if ("reasonCode" in testCase) {
+        expect(outcome).toMatchObject({
+          result: { reasonCode: testCase.reasonCode },
+        })
+      } else if (status === CHECKIN_RESULT_STATUS.FAILED && browserRejection) {
+        expect(outcome).toMatchObject({
+          retryable: false,
+          confirmation:
+            retryReadback === ALIYUN_SCRIPT_CHALLENGE_HTML
+              ? { kind: "unavailable" }
+              : {
+                  status: { today: CHECK_IN_METHOD_TODAY_STATUSES.NotChecked },
+                },
+          result: {
+            reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+            ...(browserRejection === ALIYUN_SCRIPT_CHALLENGE_HTML
+              ? {}
+              : { rawMessage: browserRejection }),
+            messageKey:
+              AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS.checkinVerificationRequired,
+            messageParams: {
+              checkInUrl: `${siteUrl}/console/personal`,
+            },
+          },
+        })
+      }
+    },
+  )
+
   it.each([
     { scenario: "granted", status: CHECKIN_RESULT_STATUS.SUCCESS },
     {
@@ -432,7 +740,7 @@ describe("check-in methods compatibility activation", () => {
                 status: 200,
                 data: {
                   success: false,
-                  message: "Turnstile token is required",
+                  message: tokenRequired,
                 },
               }
             if (alreadyRecorded)
@@ -501,6 +809,13 @@ describe("check-in methods compatibility activation", () => {
       expect(identity).not.toHaveBeenCalled()
       expect(claim).toHaveBeenCalledOnce()
       if (scenario === "granted") expect(reads).toBe(1)
+      if (scenario === "manual verification")
+        expect(outcome).toMatchObject({
+          result: {
+            messageKey: undefined,
+            rawMessage: "Turnstile token is required",
+          },
+        })
     },
   )
 
@@ -508,37 +823,66 @@ describe("check-in methods compatibility activation", () => {
     {
       readback: "unavailable",
       checked: undefined,
-      status: "uncertain",
+      status: CHECKIN_RESULT_STATUS.UNCERTAIN,
       reasonCode: AUTO_CHECKIN_SKIP_REASON.CHECKIN_UNCONFIRMED,
     },
-    { readback: "checked", checked: true, status: "success" },
+    {
+      readback: "checked",
+      checked: true,
+      status: CHECKIN_RESULT_STATUS.SUCCESS,
+    },
+    {
+      readback: "configured login with a custom route",
+      configured: true,
+      checked: false,
+      status: CHECKIN_RESULT_STATUS.FAILED,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+    },
+    {
+      readback: "configured login with Cookie authentication",
+      configured: true,
+      cookie: true,
+      checked: false,
+      status: CHECKIN_RESULT_STATUS.FAILED,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+    },
     {
       readback: "unavailable after confirmed edge interception",
       checked: undefined,
-      status: "failed",
+      status: CHECKIN_RESULT_STATUS.FAILED,
       reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
       edgeInterception: true,
     },
   ])(
-    "reconciles a challenged custom New API POST with $readback readback and no replay",
-    async ({ checked, status, reasonCode, edgeInterception }) => {
+    "does not replay a challenged New API POST outside token recovery ($readback)",
+    async ({
+      checked,
+      status,
+      reasonCode,
+      edgeInterception,
+      configured,
+      cookie,
+    }) => {
       const account = createNewApiExecutionAccount()
-      const path = "/api/user/custom-checkin"
-      account.checkIn.routeOverrides = {
-        [AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn]: {
-          path,
-          source: CHECK_IN_ROUTE_OVERRIDE_SOURCES.Manual,
-          observedAt: Date.now(),
-        },
+      if (configured)
+        account.login = { methodId: ACCOUNT_LOGIN_PROVIDERS.Github }
+      const path = cookie
+        ? AUTO_CHECKIN_USER_CHECKIN_ENDPOINT
+        : "/api/user/custom-checkin"
+      if (cookie) {
+        account.authType = AuthTypeEnum.Cookie
+        account.cookieAuth = { sessionCookie: "session=fixture" }
+      } else {
+        account.checkIn.routeOverrides = {
+          [AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn]: {
+            path,
+            source: CHECK_IN_ROUTE_OVERRIDE_SOURCES.Manual,
+            observedAt: Date.now(),
+          },
+        }
       }
       const endpoint = `${account.site_url}${path}`
-      const claim = vi.fn(() =>
-        edgeInterception
-          ? HttpResponse.html("<html>Challenge</html>", {
-              headers: { "cf-mitigated": "challenge" },
-            })
-          : HttpResponse.html(ALIYUN_SCRIPT_CHALLENGE_HTML),
-      )
+      const claim = vi.fn(() => claimChallenge(edgeInterception))
       let reads = 0
       server.use(
         http.get(endpoint, () => {

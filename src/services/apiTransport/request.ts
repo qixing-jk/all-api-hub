@@ -9,12 +9,15 @@ import {
 } from "~/services/apiTransport/currentTabTransport"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import { createMinIntervalLimiter } from "~/services/apiTransport/minIntervalLimiter"
+import { isReplaySafeRemoteFetch } from "~/services/apiTransport/remoteLifecycle"
 import { executePreparedRequest } from "~/services/apiTransport/requestExecution"
 import {
   assertNotDirectProtectionResponse,
   assertNotProtectionResponse,
   extractDataFromApiResponseBody,
   isApiResponseBody,
+  isClassifiedProtectionResponseError,
+  isReplaySafeDirectHtmlResponseError,
   recordReplaySafeDirectHtmlResponse,
 } from "~/services/apiTransport/response"
 import { withSafariNativeCookieSession } from "~/services/apiTransport/safariNativeCookie"
@@ -485,9 +488,43 @@ const _fetchApiWithMapper = async <T, TResult>(
     })
   }
 
-  return await executePreparedRequest(
-    request,
-    { url, options: fetchOptions, beforeDispatch: options.beforeDispatch },
+  const shouldReplayMutation =
+    browserSessionFallback?.beforeMutationReplay &&
+    !context.forceTempWindow &&
+    !isReplaySafeRemoteFetch(fetchOptions, options.operationSemantics)
+      ? browserSessionFallback.shouldReplayMutation
+      : undefined
+  let pendingChallenge: ApiError | undefined
+  const prepared = {
+    url,
+    options: fetchOptions,
+    beforeDispatch: options.beforeDispatch,
+  }
+  const executeWithReadback = async (
+    run: Parameters<typeof executePreparedRequest<TResult>>[2],
+  ) => {
+    const execute = () => executePreparedRequest(request, prepared, run)
+    try {
+      return await execute()
+    } catch (error) {
+      // Status readback needs its own site slot and may itself need the temp page.
+      // Release the direct request's lease before either operation.
+      if (
+        !shouldReplayMutation ||
+        !pendingChallenge ||
+        error !== pendingChallenge
+      )
+        throw error
+      if (
+        !isReplaySafeDirectHtmlResponseError(error) &&
+        !(await shouldReplayMutation())
+      )
+        throw error
+      return await execute()
+    }
+  }
+
+  return await executeWithReadback(
     async ({
       options: dispatchedFetchOptions,
       beforeDispatch,
@@ -500,7 +537,7 @@ const _fetchApiWithMapper = async <T, TResult>(
         ...context,
         fetchOptions: dispatchedFetchOptions,
       }
-      const mapObservedResponse: typeof mapResponse = (response) => {
+      const observeResponse = (response: AcquiredTransportResponse<T>) => {
         if (response.status === 429)
           onRateLimit(response.headers["retry-after"])
         if (responseType === "json")
@@ -510,9 +547,15 @@ const _fetchApiWithMapper = async <T, TResult>(
             options.endpoint,
             response.headers,
           )
+      }
+      const mapObservedResponse: typeof mapResponse = (response) => {
+        observeResponse(response)
         return mapResponse(response)
       }
       const primaryRequest = async () => {
+        // On resumption, give the original response to the normal policy and
+        // browser fallback. Never send the direct mutation a second time.
+        if (pendingChallenge) throw pendingChallenge
         const response = await readApiResponse<T>(
           await dispatch(),
           options.endpoint,
@@ -546,6 +589,18 @@ const _fetchApiWithMapper = async <T, TResult>(
           return await primaryRequest()
         }
 
+        if (shouldReplayMutation && !pendingChallenge) {
+          try {
+            return await primaryRequest()
+          } catch (error) {
+            if (
+              error instanceof ApiError &&
+              isClassifiedProtectionResponseError(error)
+            )
+              pendingChallenge = error
+            throw error
+          }
+        }
         return await executeWithTempWindowFallback(
           {
             ...dispatchedContext,
@@ -556,19 +611,9 @@ const _fetchApiWithMapper = async <T, TResult>(
           },
           primaryRequest,
           (response) => {
-            const normalized = normalizeMessageFetchResponse<T>(
-              response,
-              options.endpoint,
+            observeResponse(
+              normalizeMessageFetchResponse<T>(response, options.endpoint),
             )
-            if (normalized.status === 429)
-              onRateLimit(normalized.headers["retry-after"])
-            if (responseType === "json")
-              assertNotProtectionResponse(
-                normalized.body,
-                normalized.status,
-                options.endpoint,
-                normalized.headers,
-              )
             return mapTempWindowResponse(response)
           },
         )
@@ -594,7 +639,10 @@ const _fetchApiWithMapper = async <T, TResult>(
         fetchContext &&
         request.currentTabFallback ===
           API_TRANSPORT_CURRENT_TAB_FALLBACK_MODES.Forbid
-      if (dispatchedContext.forceTempWindow && !requiresCurrentTab)
+      if (
+        pendingChallenge ||
+        (dispatchedContext.forceTempWindow && !requiresCurrentTab)
+      )
         return await fallback()
 
       return await executeWithCurrentTabContentPreference<T, TResult>(

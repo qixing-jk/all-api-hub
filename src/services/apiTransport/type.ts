@@ -216,6 +216,8 @@ export interface ApiTransportRequestFields {
 export type ApiServiceRequest = ApiTransportRequest
 
 export interface BrowserSessionFallback {
+  /** Check the outcome of an ambiguous direct mutation before opening a browser task. */
+  shouldReplayMutation?: () => Promise<boolean>
   /**
    * Opts a server-deduplicated mutation into one retry on a recognized challenge.
    * Revalidates the operation immediately before browser dispatch.

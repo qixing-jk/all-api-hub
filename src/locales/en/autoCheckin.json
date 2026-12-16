@@ -238,6 +238,7 @@
     "alreadyCheckedToday": "Already checked in today",
     "checkinFailed": "Check-in failed and the site did not say why. Try again later, or check in manually.",
     "checkinSuccessful": "Check-in successful",
+    "checkinVerificationRequired": "Complete verification on the check-in page. Check today’s record, then refresh the account in the extension. {{checkInUrl}}",
     "endpointNotSupported": "A request made during check-in reached an unavailable or unsupported endpoint. Open the site to check its login and check-in flow; include a fresh execution report if the problem persists.",
     "loginProviderRequired": "Account login not configured. Edit the account to configure login for check-in.",
     "nativePageIdentityMismatch": "The check-in page opened for this site was signed in as a different account, not the account you are checking in. Sign in to this site with that account, then retry: {{checkInUrl}}",
