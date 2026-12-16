@@ -316,6 +316,11 @@ export function translateAutoCheckinMessageKey(
       )
     case "autoCheckin:providerFallback.checkinSuccessful":
       return t("autoCheckin:providerFallback.checkinSuccessful", messageParams)
+    case "autoCheckin:providerFallback.checkinVerificationRequired":
+      return t(
+        "autoCheckin:providerFallback.checkinVerificationRequired",
+        messageParams,
+      )
     case "autoCheckin:providerFallback.checkinFailed":
       return t("autoCheckin:providerFallback.checkinFailed", messageParams)
     case "autoCheckin:providerFallback.oauthPreparationFailed":

@@ -427,7 +427,10 @@ describe("apiTransport request helpers", () => {
             options: { method },
             browserSessionFallback: {
               ...(method === "POST"
-                ? { beforeMutationReplay: async () => {} }
+                ? {
+                    beforeMutationReplay: async () => {},
+                    shouldReplayMutation: async () => true,
+                  }
                 : {}),
             },
           },
@@ -438,6 +441,9 @@ describe("apiTransport request helpers", () => {
         credentials: "omit",
       })
       expect(recover).toHaveBeenCalledOnce()
+      expect(
+        recover.mock.calls[0]?.[0].task.params.fetchOptions,
+      ).not.toHaveProperty("dispatchDeadlineAt")
       expect(recover.mock.calls[0]?.[0]).toMatchObject({
         task: {
           params: {

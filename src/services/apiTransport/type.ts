@@ -216,6 +216,8 @@ export interface ApiTransportRequestFields {
 export type ApiServiceRequest = ApiTransportRequest
 
 export interface BrowserSessionFallback {
+  /** A readback may authorize replay only until an absolute dispatch deadline. */
+  shouldReplayMutation?: () => Promise<boolean | { dispatchDeadlineAt: number }>
   /**
    * Opts a server-deduplicated mutation into one retry on a recognized challenge.
    * Revalidates the operation immediately before browser dispatch.
