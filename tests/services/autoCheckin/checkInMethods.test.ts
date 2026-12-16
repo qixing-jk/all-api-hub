@@ -15,6 +15,7 @@ import {
   CHECK_IN_ROUTE_OVERRIDE_SOURCES,
 } from "~/constants/checkIn"
 import { SITE_TYPES, type AccountSiteType } from "~/constants/siteType"
+import { handlePerformTempWindowFetch } from "~/entrypoints/content/messageHandlers/handlers/tempWindowFetch"
 import { ANYROUTER_CONSOLE } from "~/services/accountSiteDefinitions/deployments"
 import { NEW_API_OAUTH_PROVIDERS } from "~/services/apiService/newApiFamily/oauth/contracts"
 import { newApiFamilyRequests } from "~/services/apiService/newApiFamily/request"
@@ -66,7 +67,10 @@ import {
   isSiteTypeRelatedSkipReason,
 } from "~/types/autoCheckin"
 import type { CheckInConfig } from "~/types/checkIn"
-import { TEMP_WINDOW_REQUEST_SOURCES } from "~/types/tempWindowFetch"
+import {
+  TEMP_WINDOW_REQUEST_SOURCES,
+  type TempWindowFetch,
+} from "~/types/tempWindowFetch"
 import { registerBackgroundProtectionBypassExecutor } from "~/utils/browser/tempWindowFetch"
 import { formatLocalDayKey } from "~/utils/core/dayKey"
 import { server } from "~~/tests/msw/server"
@@ -514,6 +518,112 @@ describe("check-in methods compatibility activation", () => {
     },
   ] as const
   const fixtureOrigin = "https://new-api.example.invalid"
+  it.each([
+    { delayMs: 10, injectDeadline: false, dispatched: true },
+    { delayMs: 50, injectDeadline: false, dispatched: false },
+    { delayMs: 50, injectDeadline: true, dispatched: false },
+  ])(
+    "bounds a readback-based POST at content dispatch (delay=$delayMs ms, injected deadline=$injectDeadline)",
+    async ({ delayMs, injectDeadline, dispatched }) => {
+      const account = {
+        ...createNewApiExecutionAccount(),
+        site_url: fixtureOrigin,
+        login: { methodId: ACCOUNT_LOGIN_PROVIDERS.LinuxDo },
+      }
+      const endpoint = fixtureOrigin + AUTO_CHECKIN_USER_CHECKIN_ENDPOINT
+      const midnight = new Date().setHours(24, 0, 0, 0)
+      const beforeSend = midnight - 20
+      vi.useFakeTimers({ toFake: ["Date"], now: beforeSend })
+      vi.stubGlobal("location", { origin: fixtureOrigin })
+      onTestFinished(() => {
+        vi.useRealTimers()
+        vi.unstubAllGlobals()
+      })
+      const read = vi.fn(() =>
+        HttpResponse.json({ success: true, data: unchecked }),
+      )
+      const claim = vi.fn(() => claimChallenge())
+      server.use(http.get(endpoint, read), http.post(endpoint, claim))
+
+      const browserFetch = vi.fn(async () =>
+        Response.json({
+          success: true,
+          data: { checkin_date: formatLocalDayKey(), quota_awarded: 500 },
+        }),
+      )
+      let receivedOptions: RequestInit | undefined
+      let reply: TempWindowFetch | undefined
+      const execute = vi
+        .fn()
+        .mockImplementation(
+          async (
+            message: ProtectionBypassExecuteRequest,
+            hooks?: TempContextTaskLocalHooks,
+          ) => {
+            if (message.task.kind !== TEMP_CONTEXT_TASK_KINDS.ApiFallbackFetch)
+              throw new Error("Expected browser API fetch")
+            if (!hooks?.beforeFetchDispatch)
+              throw new Error("Missing replay guard")
+            await hooks.beforeFetchDispatch()
+            const { fetchUrl, fetchOptions } = structuredClone(
+              message.task.params,
+            )
+            receivedOptions = fetchOptions
+            vi.setSystemTime(beforeSend + delayMs)
+            const fetchSpy = vi
+              .spyOn(globalThis, "fetch")
+              .mockImplementation(browserFetch)
+            try {
+              reply = await new Promise<TempWindowFetch>((resolve) => {
+                handlePerformTempWindowFetch(
+                  {
+                    expectedOrigin: fixtureOrigin,
+                    fetchUrl,
+                    fetchOptions: injectDeadline
+                      ? { ...fetchOptions, dispatchDeadlineAt: midnight }
+                      : fetchOptions,
+                  },
+                  resolve,
+                )
+              })
+              return reply
+            } finally {
+              fetchSpy.mockRestore()
+            }
+          },
+        )
+      onTestFinished(registerBackgroundProtectionBypassExecutor({ execute }))
+      const outcome = await executeSelectedCheckIn({
+        account,
+        globalAutomaticExecutionEnabled: true,
+        context: createExecutionContext(),
+        revalidateAccount: createMergingRevalidate(account).revalidateAccount,
+      })
+      expect(claim).toHaveBeenCalledOnce()
+      expect(execute).toHaveBeenCalledOnce()
+      expect(browserFetch).toHaveBeenCalledTimes(dispatched ? 1 : 0)
+      expect(reply?.transportLifecycle).toEqual({
+        upstreamRequestDispatched: dispatched,
+        upstreamResponseReceived: dispatched,
+      })
+      expect(outcome).toMatchObject({
+        kind: "executed",
+        result: dispatched
+          ? { status: CHECKIN_RESULT_STATUS.SUCCESS }
+          : {
+              status: CHECKIN_RESULT_STATUS.UNCERTAIN,
+              reasonCode: AUTO_CHECKIN_SKIP_REASON.CHECKIN_UNCONFIRMED,
+            },
+      })
+      expect(read).toHaveBeenCalledTimes(2)
+      if (!injectDeadline)
+        expect(receivedOptions).toMatchObject({
+          method: "POST",
+          dispatchDeadlineAt: midnight,
+        })
+    },
+  )
+
   const configuredClaims = [
     {
       siteUrl: ANYROUTER_CONSOLE.origin,
@@ -608,6 +718,8 @@ describe("check-in methods compatibility activation", () => {
             const { fetchOptions } = message.task.params
             if (!fetchOptions?.method)
               throw new Error("Missing browser request method")
+            if (fetchOptions.method === "GET" || !login || edgeInterception)
+              expect(fetchOptions).not.toHaveProperty("dispatchDeadlineAt")
             expect(fetchOptions).toMatchObject({
               credentials: "include",
               redirect: "error",

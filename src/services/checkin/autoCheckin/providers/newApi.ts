@@ -262,11 +262,17 @@ function createDailyClaimRecovery(
   // A script response may hide a completed claim, so check before retrying.
   let directClaimResult: CheckinResult | undefined
   let replayObservedAt: number | undefined
+  const replayExpired = () =>
+    replayObservedAt !== undefined &&
+    !isCheckInObservationCurrent(replayObservedAt)
   const shouldReplayMutation = async () => {
     const status = await readStatus(true).catch(() => undefined)
     if (status?.enabled === true && status.checkedInToday === false) {
+      // Bound the content-side fetch to the same local day as the readback.
       replayObservedAt = status.observedAt
-      return true
+      return {
+        dispatchDeadlineAt: new Date(replayObservedAt).setHours(24, 0, 0, 0),
+      }
     }
     const confirmed = confirmDailyClaim(account, status)
     if (confirmed) directClaimResult = confirmed
@@ -292,11 +298,7 @@ function createDailyClaimRecovery(
     })
     const accountCurrent = stillAdmitted !== false && sameToken
     // The browser can finish verification after the day we checked has ended.
-    if (
-      accountCurrent &&
-      replayObservedAt !== undefined &&
-      !isCheckInObservationCurrent(replayObservedAt)
-    ) {
+    if (accountCurrent && replayExpired()) {
       directClaimResult = createUnconfirmedCheckInResult(account)
     }
     if (!accountCurrent || directClaimResult)
@@ -322,6 +324,7 @@ function createDailyClaimRecovery(
     get retried() {
       return retriedClaim
     },
+    replayExpired,
     get directResult() {
       return directClaimResult
     },
@@ -574,6 +577,10 @@ async function checkinNewApi(
         configuredLogin &&
         result.status === CHECKIN_RESULT_STATUS.UNCERTAIN
       ) {
+        // A late browser message can expire after the background guard passed.
+        // Today's status cannot settle yesterday's ambiguous direct claim.
+        if (recovery.replayExpired())
+          return createUnconfirmedCheckInResult(account)
         try {
           const status = await readStatus(true)
           const confirmed = confirmDailyClaim(account, status)

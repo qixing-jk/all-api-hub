@@ -46,7 +46,10 @@ import {
   COOKIE_AUTH_HEADER_NAME,
   COOKIE_SESSION_OVERRIDE_HEADER_NAME,
 } from "~/utils/browser/cookieHelper"
-import { normalizeHeaderInit } from "~/utils/browser/requestInitMessage"
+import {
+  normalizeHeaderInit,
+  type DispatchBoundRequestInit,
+} from "~/utils/browser/requestInitMessage"
 import { executeWithTempWindowFallback } from "~/utils/browser/tempWindowFetch"
 import { isTestMode } from "~/utils/core/environment"
 import { createLogger } from "~/utils/core/logger"
@@ -495,15 +498,15 @@ const _fetchApiWithMapper = async <T, TResult>(
       ? browserSessionFallback.shouldReplayMutation
       : undefined
   let pendingChallenge: ApiError | undefined
-  const prepared = {
-    url,
-    options: fetchOptions,
-    beforeDispatch: options.beforeDispatch,
-  }
   const executeWithReadback = async (
     run: Parameters<typeof executePreparedRequest<TResult>>[2],
   ) => {
-    const execute = () => executePreparedRequest(request, prepared, run)
+    const execute = (init: DispatchBoundRequestInit = fetchOptions) =>
+      executePreparedRequest(
+        request,
+        { url, options: init, beforeDispatch: options.beforeDispatch },
+        run,
+      )
     try {
       return await execute()
     } catch (error) {
@@ -515,12 +518,17 @@ const _fetchApiWithMapper = async <T, TResult>(
         error !== pendingChallenge
       )
         throw error
-      if (
-        !isReplaySafeDirectHtmlResponseError(error) &&
-        !(await shouldReplayMutation())
+      if (isReplaySafeDirectHtmlResponseError(error)) return await execute()
+      const replay = await shouldReplayMutation()
+      if (!replay) throw error
+      return await execute(
+        replay === true
+          ? fetchOptions
+          : {
+              ...fetchOptions,
+              dispatchDeadlineAt: replay.dispatchDeadlineAt,
+            },
       )
-        throw error
-      return await execute()
     }
   }
 
