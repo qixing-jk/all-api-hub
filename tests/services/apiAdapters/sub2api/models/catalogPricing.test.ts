@@ -15,6 +15,10 @@ import {
   PRICING_IMAGE_SIZES,
   PRICING_PURPOSES,
 } from "~/services/modelPricing/pricingConstants"
+import {
+  normalizePublishedSchedule,
+  readPublishedPricing,
+} from "~/services/modelPricing/publishedPricing"
 import { quoteCanonicalModelPrice } from "~/services/modelPricing/quoteCanonicalModelPrice"
 import { calculateModelPrice } from "~/services/models/utils/modelPricing"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
@@ -115,7 +119,8 @@ describe("applySub2ApiPriceEstimates", () => {
     const result = applySub2ApiPriceEstimates({
       models: [{ id: "example-priced-model" }, { id: "example-cache-model" }],
       group: { groupId: "9", groupName: "vip", rate_multiplier: 1.5 },
-      groupRates: { "9": "invalid", "10": 0 } as any,
+      // @ts-expect-error The dashboard can send a malformed group rate.
+      groupRates: { "9": "invalid", "10": 0 },
       priceTable,
     })
 
@@ -179,7 +184,8 @@ describe("applySub2ApiPriceEstimates", () => {
       group: {
         groupId: "9",
         groupName: "vip",
-        rate_multiplier: "invalid" as any,
+        // @ts-expect-error Exercise the fallback for malformed dashboard data.
+        rate_multiplier: "invalid",
       },
       groupRates: {},
       priceTable,
@@ -270,6 +276,66 @@ describe("applySub2ApiPriceEstimates", () => {
       cache_read: 0.375,
       cache_write: 0.75,
     })
+  })
+
+  it("scales flat cache write duration estimates once for display and quotes", () => {
+    const result = applySub2ApiPriceEstimates({
+      models: [{ id: "example-cache-model" }],
+      group: { groupId: "9", groupName: "vip", rate_multiplier: 1.5 },
+      groupRates: { "9": 0.5 },
+      priceTable: {
+        ...priceTable,
+        models: {
+          "example-cache-model": {
+            ...priceTable.models["example-cache-model"],
+            cache_write_1h: "0.875",
+            cache_write_12h: 1.75,
+          },
+        },
+      },
+    })
+    const model = atIndex(result.data, 0)
+    expect(model.token_price_usd_per_million).toMatchObject({
+      cache_write: 0.25,
+      cache_write_1h: 0.4375,
+      cache_write_12h: 0.875,
+    })
+    const quote = quoteCanonicalModelPrice(
+      model,
+      {
+        purpose: PRICING_PURPOSES.TOKEN_INDEX,
+        usage: { cacheWrite1h: 1, cacheWrite12h: 1 },
+      },
+      { groupMultiplier: 0.5 },
+    )
+    expect(quote).toMatchObject({ status: "complete", amount: 0.65625 })
+  })
+
+  it("keeps zero duration prices and omits missing or invalid cache estimates", () => {
+    const response = applySub2ApiPriceEstimates({
+      models: [{ id: "example" }],
+      group: { groupId: "9", groupName: "vip" },
+      groupRates: { "9": 0.5 },
+      priceTable: {
+        ...priceTable,
+        models: {
+          example: {
+            input: "2",
+            output: 6,
+            cache_write: null,
+            cache_write_1h: "invalid",
+            cache_write_12h: "0",
+          },
+        },
+      },
+    })
+    expect(atIndex(response.data, 0).token_price_usd_per_million).toStrictEqual(
+      {
+        input: 1,
+        output: 3,
+        cache_write_12h: 0,
+      },
+    )
   })
 
   it("disables estimation when the selected key group is unknown", () => {
@@ -444,6 +510,59 @@ it("prefers the selected runtime group's station schedule over LiteLLM and appli
   expect(atIndex(response.data, 0).enable_groups).toEqual(["9"])
 })
 
+it("publishes separate station cache write durations with group, interval and time rates applied once", () => {
+  const item = {
+    name: "example-cache-model",
+    long_context_basis: "whole_request",
+    pricing: {
+      billing_mode: "token",
+      input_price: 0.0000007,
+      output_price: 0.000002,
+      cache_read_price: 0.00000007,
+      cache_write_price: 0.000000875,
+      cache_write_1h_price: 0.00000125,
+      cache_write_12h_price: 0.00000175,
+      intervals: [
+        { min_tokens: 100, max_tokens: 200, cache_write_multiplier: 2 },
+        {
+          min_tokens: 200,
+          cache_write_multiplier: 3,
+          cache_write_12h_price: 0,
+        },
+      ],
+    },
+    time_pricing: {
+      timezone: "UTC",
+      periods: [{ start_time: "09:00", end_time: "17:00", multiplier: 0.5 }],
+    },
+  }
+  const response = applySub2ApiPriceEstimates({
+    models: [{ id: item.name }],
+    group: { groupId: "9", groupName: "vip", rate_multiplier: 2 },
+    groupRates: { "9": 0.5 },
+    priceTable,
+    pricingCatalogs: { plaza: { groups: [{ id: 9, models: [item] }] } },
+  })
+  const model = atIndex(response.data, 0)
+  const schedule = normalizePublishedSchedule(
+    readPublishedPricing(model.pricingPlan!, 0.5).schedule,
+  )
+  expect(schedule[0]?.rates).toMatchObject({
+    cacheRead: { amount: 0.035 },
+    cacheWrite: { amount: 0.4375 },
+    cacheWrite1h: { amount: 0.625 },
+    cacheWrite12h: { amount: 0.875, currency: "USD", per: 1_000_000 },
+  })
+  // Base and both intervals, followed by the same schedule at half price.
+  expect(schedule.map(({ rates }) => rates.cacheWrite12h?.amount)).toEqual([
+    0.875, 1.75, 0, 0.4375, 0.875, 0,
+  ])
+  expect(model.token_price_usd_per_million).toMatchObject({
+    cache_write_1h: 0.625,
+    cache_write_12h: 0.875,
+  })
+})
+
 it("preserves station interval gaps, inclusive upper bounds and explicit-price precedence", () => {
   const response = applySub2ApiPriceEstimates({
     models: [{ id: "example-priced-model" }],
@@ -495,6 +614,64 @@ it("preserves station interval gaps, inclusive upper bounds and explicit-price p
   expect(quote(200).amount).toBe(8.5)
   expect(quote(201).amount).toBe(4)
 })
+
+it.each([
+  { base12h: 0.000004, expected: [2, 3, 0, 4] },
+  { base12h: null, expected: [undefined, undefined, 0, undefined] },
+])(
+  "resolves channel write overrides without inventing 12h rates for base $base12h",
+  ({ base12h, expected }) => {
+    const item = {
+      name: "example-cache-model",
+      pricing: {
+        billing_mode: "token",
+        cache_write_price: 0.000002,
+        cache_write_12h_price: base12h,
+        intervals: [
+          { min_tokens: 100, max_tokens: 200, cache_write_price: 0.000006 },
+          {
+            min_tokens: 200,
+            max_tokens: 300,
+            cache_write_price: 0.000008,
+            cache_write_12h_price: 0,
+          },
+          { min_tokens: 300, cache_write_multiplier: 2 },
+        ],
+      },
+    }
+    const response = applySub2ApiPriceEstimates({
+      models: [{ id: item.name }],
+      group: { groupId: "9", groupName: "vip" },
+      groupRates: { "9": 0.5 },
+      priceTable,
+      pricingCatalogs: {
+        channels: [
+          { platforms: [{ groups: [{ id: 9 }], supported_models: [item] }] },
+        ],
+      },
+    })
+    const model = atIndex(response.data, 0)
+    const schedule = normalizePublishedSchedule(
+      readPublishedPricing(model.pricingPlan!, 0.5).schedule,
+    )
+    expect(model.price_metadata?.precision).toBe(
+      MODEL_PRICE_PRECISION_KINDS.UNAVAILABLE,
+    )
+    expect(model.token_price_usd_per_million).not.toHaveProperty(
+      "cache_write_1h",
+    )
+    if (base12h === null)
+      expect(model.token_price_usd_per_million).not.toHaveProperty(
+        "cache_write_12h",
+      )
+    expect(schedule.map(({ rates }) => rates.cacheWrite?.amount)).toEqual([
+      1, 3, 4, 2,
+    ])
+    expect(schedule.map(({ rates }) => rates.cacheWrite12h?.amount)).toEqual(
+      expected,
+    )
+  },
+)
 
 it("keeps unresolved channel policy and ambiguous station rows out of estimated fallback", () => {
   const item = {

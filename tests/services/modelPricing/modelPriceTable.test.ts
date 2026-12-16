@@ -9,6 +9,7 @@ import {
   PRICING_PURPOSES,
   PRICING_SERVICE_TIERS,
 } from "~/services/modelPricing/pricingConstants"
+import type { PricingScenario } from "~/services/modelPricing/pricingPlan"
 import { quoteModelPrice } from "~/services/modelPricing/quoteModelPrice"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
@@ -29,6 +30,8 @@ describe("loadModelPriceTable", () => {
             output_cost_per_token: 0.000006,
             input_cost_per_token_batches: 0.000001,
             output_cost_per_token_batches: 0.000003,
+            cache_creation_input_token_cost_above_12hr: 0.000005,
+            cache_creation_input_token_cost_above_12hr_batches: 0.0000035,
             input_cost_per_token_above_200k_tokens: 0.000004,
             off_peak_pricing: {
               hours_utc: "10:00-12:00",
@@ -48,12 +51,12 @@ describe("loadModelPriceTable", () => {
         purpose: PRICING_PURPOSES.TOKEN_INDEX,
         serviceTier: PRICING_SERVICE_TIERS.BATCH,
         inputTokens: 300000,
-        usage: { input: 1, cacheRead: 1, output: 1 },
+        usage: { input: 1, cacheRead: 1, output: 1, cacheWrite12h: 1 },
       },
       { groupMultiplier: 1 },
     )
     expect(quote.status).toBe("complete")
-    expect(quote.amount).toBeCloseTo(5 / 3)
+    expect(quote.amount).toBeCloseTo((1 + 1 + 3 + 3.5) / 4)
   })
 
   it("quotes the chosen service tier including context overrides without silently substituting standard prices", async () => {
@@ -78,7 +81,7 @@ describe("loadModelPriceTable", () => {
       "example",
     ).pricingPlan!
     const quote = (
-      serviceTier: "standard" | "priority" | "flex",
+      serviceTier: NonNullable<PricingScenario["serviceTier"]>,
       inputTokens = 200000,
     ) =>
       quoteModelPrice(
@@ -91,10 +94,54 @@ describe("loadModelPriceTable", () => {
         },
         { groupMultiplier: 1 },
       )
-    expect(quote("standard").amount).toBe(2)
-    expect(quote("priority").amount).toBe(4)
-    expect(quote("priority", 200001).amount).toBe(7)
-    expect(quote("flex")).toMatchObject({ status: "unavailable", amount: null })
+    expect(quote(PRICING_SERVICE_TIERS.STANDARD).amount).toBe(2)
+    expect(quote(PRICING_SERVICE_TIERS.PRIORITY).amount).toBe(4)
+    expect(quote(PRICING_SERVICE_TIERS.PRIORITY, 200001).amount).toBe(7)
+    expect(quote(PRICING_SERVICE_TIERS.FLEX)).toMatchObject({
+      status: "unavailable",
+      amount: null,
+    })
+  })
+
+  it("keeps the standard 1h write price when a priority tier overrides 12h", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          example: {
+            input_cost_per_token: 0.000001,
+            input_cost_per_token_priority: 0.000002,
+            cache_creation_input_token_cost_above_1hr: 0.000006,
+            cache_creation_input_token_cost_above_1hr_priority: 0.000009,
+            cache_creation_input_token_cost_above_12hr: 0.000012,
+            cache_creation_input_token_cost_above_12hr_priority: 0.000018,
+          },
+        }),
+      }),
+    )
+    const plan = atIndex(
+      (await loadModelPriceTable()).models,
+      "example",
+    ).pricingPlan!
+    const quote = (usage: PricingScenario["usage"]) =>
+      quoteModelPrice(
+        plan,
+        {
+          purpose: PRICING_PURPOSES.TOKEN_INDEX,
+          serviceTier: PRICING_SERVICE_TIERS.PRIORITY,
+          usage,
+        },
+        { groupMultiplier: 1 },
+      )
+    expect(quote({ cacheWrite1h: 1 })).toMatchObject({
+      status: "complete",
+      amount: 6,
+    })
+    expect(quote({ cacheWrite12h: 1 })).toMatchObject({
+      status: "complete",
+      amount: 18,
+    })
   })
 
   it("selects LiteLLM interval tiers for the whole request with last-tier gap fallback", async () => {
@@ -179,7 +226,7 @@ describe("loadModelPriceTable", () => {
     expect(quote("2026-09-07T18:00:00Z").amount).toBe(2.5)
   })
 
-  it("preserves whole-request context thresholds and independent one-hour cache rates", async () => {
+  it("preserves whole-request context thresholds and independent cache write durations", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue({
@@ -190,6 +237,8 @@ describe("loadModelPriceTable", () => {
             input_cost_per_token: 0.00000125,
             output_cost_per_token: 0.00001,
             cache_creation_input_token_cost_above_1hr: 0.000006,
+            cache_creation_input_token_cost_above_12hr: 0.000012,
+            cache_creation_input_token_cost_above_12hr_above_200k_tokens: 0.000024,
             input_cost_per_token_above_200k_tokens: 0.0000025,
             output_cost_per_token_above_200k_tokens: 0.000015,
           },
@@ -212,6 +261,22 @@ describe("loadModelPriceTable", () => {
     expect(quote(200000).amount).toBe(5.625)
     expect(quote(200001).amount).toBe(8.75)
     expect(plan.rates.cacheWrite1h?.amount).toBe(0.000006)
+    expect(plan.rates.cacheWrite12h?.amount).toBe(0.000012)
+    expect(
+      quoteModelPrice(
+        plan,
+        {
+          purpose: PRICING_PURPOSES.TOKEN_INDEX,
+          inputTokens: 200001,
+          usage: { cacheWrite12h: 1 },
+        },
+        { groupMultiplier: 1 },
+      ),
+    ).toMatchObject({ status: "complete", amount: 24 })
+    expect(table.models.example).toMatchObject({
+      cache_write_1h: 6,
+      cache_write_12h: 12,
+    })
   })
 
   it("loads and normalizes LiteLLM token prices into USD-per-million units", async () => {

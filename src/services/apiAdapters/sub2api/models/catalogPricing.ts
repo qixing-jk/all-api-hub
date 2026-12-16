@@ -62,8 +62,12 @@ const toSafeRateMultiplier = (value: unknown): number => {
   return parsed && parsed > 0 ? parsed : 1
 }
 
-const hasFinitePrice = (value: number | undefined): value is number =>
-  typeof value === "number" && Number.isFinite(value)
+const CACHE_PRICE_FIELDS = [
+  "cache_read",
+  "cache_write",
+  "cache_write_1h",
+  "cache_write_12h",
+] as const
 
 const createEstimatedModel = (
   model: ModelPricing,
@@ -73,11 +77,15 @@ const createEstimatedModel = (
   const officialPrice = priceTable.models[model.model_name]
   const input = toFiniteNumber(officialPrice?.input)
   const output = toFiniteNumber(officialPrice?.output)
-  const cacheRead = toFiniteNumber(officialPrice?.cache_read)
-  const cacheWrite = toFiniteNumber(officialPrice?.cache_write)
+  if (input === undefined || output === undefined) return model
 
-  if (!hasFinitePrice(input) || !hasFinitePrice(output)) {
-    return model
+  const prices: NonNullable<ModelPricing["token_price_usd_per_million"]> = {
+    input: input * effectiveRate,
+    output: output * effectiveRate,
+  }
+  for (const field of CACHE_PRICE_FIELDS) {
+    const price = toFiniteNumber(officialPrice?.[field])
+    if (price !== undefined) prices[field] = price * effectiveRate
   }
 
   return {
@@ -98,16 +106,7 @@ const createEstimatedModel = (
           },
         }
       : {}),
-    token_price_usd_per_million: {
-      input: input * effectiveRate,
-      output: output * effectiveRate,
-      ...(hasFinitePrice(cacheRead)
-        ? { cache_read: cacheRead * effectiveRate }
-        : {}),
-      ...(hasFinitePrice(cacheWrite)
-        ? { cache_write: cacheWrite * effectiveRate }
-        : {}),
-    },
+    token_price_usd_per_million: prices,
     price_metadata: {
       source: MODEL_PRICE_SOURCE_KINDS.OFFICIAL_RATE_ESTIMATE,
       ...(/^https?:\/\//i.test(priceTable.source)

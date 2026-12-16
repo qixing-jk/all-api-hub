@@ -124,6 +124,8 @@ export interface ProductCanonicalModel {
     output?: number
     cache_read?: number
     cache_write?: number
+    cache_write_1h?: number
+    cache_write_12h?: number
   }
   /** Cache meter multipliers relative to the effective input token price. */
   token_price_ratios_to_input?: {
