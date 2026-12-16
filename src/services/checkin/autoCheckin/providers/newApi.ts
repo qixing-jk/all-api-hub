@@ -25,8 +25,10 @@ import {
   type BrowserSessionFallback,
 } from "~/services/apiTransport/type"
 import {
+  CHECK_IN_CONFIRMATION_KINDS,
   completeSessionCheckIn,
   createUnconfirmedCheckInResult,
+  withCheckInConfirmation,
 } from "~/services/checkin/autoCheckin/confirmation"
 import { getCheckInMethodUnknownReason } from "~/services/checkin/autoCheckin/errors"
 import {
@@ -577,26 +579,35 @@ async function checkinNewApi(
       const result = unexpectedResponse
         ? createUnconfirmedCheckInResult(account)
         : resolveProviderErrorResult({ error, mutationDispatched: true })
-      // Configured login makes this provider own readback even when the direct
-      // API path ran. A lost response must never start a native-page mutation.
+      // Only the provider knows the retry day. Supply the final observation
+      // here so the outer reconciler never reads a second, unbound status.
       if (
-        configuredLogin &&
+        (configuredLogin || recovery.retried) &&
         result.status === CHECKIN_RESULT_STATUS.UNCERTAIN
       ) {
         // A late browser message can expire after the background guard passed.
         // Today's status cannot settle yesterday's ambiguous direct claim.
         if (recovery.replayExpired())
           return createUnconfirmedCheckInResult(account)
-        try {
-          const status = await readStatus(true)
-          if (recovery.replayExpired())
-            return createUnconfirmedCheckInResult(account)
-          const confirmed = confirmDailyClaim(account, status)
-          if (confirmed) return confirmed
-          return withNewApiStatusConfirmation(account, result, status)
-        } catch {
-          // Unavailable readback leaves the original dispatch uncertain.
+        const status = await readStatus(true).catch(() => undefined)
+        if (recovery.replayExpired())
+          return createUnconfirmedCheckInResult(account)
+        if (!configuredLogin) {
+          // As with getStatus, pass only the status to the shared reconciler.
+          const methodStatus = toNewApiMethodStatus(
+            status,
+            status?.observedAt ?? Date.now(),
+          )
+          if (!methodStatus) return completeSessionCheckIn(account, result)
+          return withCheckInConfirmation(account, result, {
+            kind: CHECK_IN_CONFIRMATION_KINDS.Observed,
+            status: methodStatus,
+          })
         }
+        return (
+          confirmDailyClaim(account, status) ??
+          withNewApiStatusConfirmation(account, result, status)
+        )
       }
       return result
     }

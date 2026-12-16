@@ -653,6 +653,11 @@ describe("check-in methods compatibility activation", () => {
     ...configuredClaims,
     ...[
       { scenario: "lost reply", browserRejection: lostReply },
+      {
+        scenario: "no login lost reply",
+        browserRejection: lostReply,
+        tokenOnly: true,
+      },
       { scenario: "challenge", browserRejection: ALIYUN_SCRIPT_CHALLENGE_HTML },
       { scenario: "rejection", browserRejection: verificationRequired },
       {
@@ -693,6 +698,33 @@ describe("check-in methods compatibility activation", () => {
       methods: verifyRetry,
       status: CHECKIN_RESULT_STATUS.SUCCESS,
     },
+    ...[
+      {
+        retryReadback: checked,
+        status: CHECKIN_RESULT_STATUS.SUCCESS,
+        reconciliation: "checked",
+      },
+      {
+        retryReadback: unchecked,
+        status: CHECKIN_RESULT_STATUS.FAILED,
+        reconciliation: "not_checked",
+      },
+      {
+        retryReadback: ALIYUN_SCRIPT_CHALLENGE_HTML,
+        status: CHECKIN_RESULT_STATUS.UNCERTAIN,
+        reconciliation: "unavailable",
+      },
+    ].map(({ retryReadback, status, reconciliation }) => ({
+      siteUrl: fixtureOrigin,
+      login: undefined,
+      method: "token only",
+      scenario: `lost reply same day: ${reconciliation}`,
+      browserRejection: lostReply,
+      retryReadback,
+      methods: ["GET", "POST", "GET"],
+      status,
+      reconciliation,
+    })),
     {
       siteUrl: fixtureOrigin,
       login: { methodId: ACCOUNT_LOGIN_PROVIDERS.LinuxDo },
@@ -743,8 +775,9 @@ describe("check-in methods compatibility activation", () => {
       }
       const endpoint = `${account.site_url}${AUTO_CHECKIN_USER_CHECKIN_ENDPOINT}`
       const claim = vi.fn(() => claimChallenge(edgeInterception))
+      const read = vi.fn(() => claimChallenge())
       server.use(
-        http.get(endpoint, () => claimChallenge()),
+        http.get(endpoint, read),
         http.post(endpoint, claim),
         http.get(`${account.site_url}/api/status`, () =>
           HttpResponse.json({ success: true, data: { checkin_enabled: true } }),
@@ -845,6 +878,9 @@ describe("check-in methods compatibility activation", () => {
       })
 
       expect(claim).toHaveBeenCalledOnce()
+      expect(read).toHaveBeenCalledTimes(
+        methods.filter((method) => method === "GET").length,
+      )
       expect(requests).toEqual(methods)
       expect(outcome).toMatchObject({
         kind: "executed",
@@ -864,6 +900,10 @@ describe("check-in methods compatibility activation", () => {
       } else if ("reasonCode" in testCase) {
         expect(outcome).toMatchObject({
           result: { reasonCode: testCase.reasonCode },
+        })
+      } else if ("reconciliation" in testCase) {
+        expect(outcome).toMatchObject({
+          result: { reconciliation: testCase.reconciliation },
         })
       } else if (status === CHECKIN_RESULT_STATUS.FAILED && browserRejection) {
         expect(outcome).toMatchObject({
