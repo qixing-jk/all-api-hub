@@ -29,7 +29,7 @@ describe("native bridge host snapshots", () => {
           responseOutput.subarray(4, length + 4).toString("utf8"),
         )
         responseOutput = responseOutput.subarray(length + 4)
-        if (message.command === "read")
+        if (message.command === "read" && message.token !== "pending")
           send({
             command: "readResult",
             reqId: message.reqId,
@@ -101,6 +101,7 @@ describe("native bridge host snapshots", () => {
       const read = (
         requestedScopes: string[],
         token: string | null = "test-token",
+        raw = false,
       ) =>
         new Promise<Record<string, unknown>>((resolve, reject) => {
           const socket = net.createConnection(published.pipe)
@@ -111,6 +112,7 @@ describe("native bridge host snapshots", () => {
               `${JSON.stringify({
                 scopes: requestedScopes,
                 client: "native-host-test",
+                ...(raw && { raw, accountRef: 1 }),
                 ...(token === null ? {} : { token }),
               })}\n`,
             ),
@@ -123,6 +125,10 @@ describe("native bridge host snapshots", () => {
             resolve(JSON.parse(response.slice(0, newline)))
           })
           socket.on("error", reject)
+          socket.once("close", () => {
+            if (!response.includes("\n"))
+              reject(new Error("missing pipe response"))
+          })
         })
       const [authorizedA, unauthorized, authorizedB, missingToken] =
         await Promise.all([
@@ -179,6 +185,26 @@ describe("native bridge host snapshots", () => {
         }),
       )
       expect(JSON.stringify(auditResponse.entries)).not.toContain("test-token")
+      send({
+        command: "publish",
+        installationId: id,
+        state: {
+          enabled: true,
+          scopes: [],
+          rawEnabled: true,
+          redaction: "redacted",
+          generation: 4,
+        },
+        snapshots: {},
+      })
+      await waitFor("published")
+      await expect(stat(filename)).rejects.toThrow()
+      expect((await read(["accounts"])).status).toBe(403)
+      expect((await read(["accounts"], "test-token", true)).status).toBe(200)
+      expect((await read(["configs"], "test-token", true)).status).toBe(403)
+      expect(
+        (await read(["accounts", "configs"], "test-token", true)).status,
+      ).toBe(403)
       await mkdir(path.join(published.directory, "configs.json"))
       send({
         command: "publish",
@@ -199,7 +225,27 @@ describe("native bridge host snapshots", () => {
         recursive: true,
         force: true,
       })
+      send({
+        command: "publish",
+        publicationId: "publication-before-revoke",
+        installationId: id,
+        state: {
+          enabled: true,
+          scopes: ["accounts"],
+          redaction: "redacted",
+          generation: 5,
+        },
+        snapshots: { accounts: [] },
+      })
+      expect(await waitFor("published")).toMatchObject({
+        publicationId: "publication-before-revoke",
+      })
+      const denial = read(["accounts"], "pending").catch((error) =>
+        String(error),
+      )
+      expect(await waitFor("read")).toMatchObject({ token: "pending" })
       send({ command: "revoke", installationId: id })
+      expect(await denial).toEqual({ status: 403, error: "BRIDGE_DISABLED" })
       await waitFor("revoked")
       await expect(stat(published.directory)).rejects.toThrow()
     } finally {

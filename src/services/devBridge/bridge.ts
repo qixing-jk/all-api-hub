@@ -1,5 +1,11 @@
 import {
+  BRIDGE_ERROR,
+  BRIDGE_REDACTION,
+  BRIDGE_SCOPES,
   closedBridgeState,
+  GRANT_END_REASON,
+  GRANT_KIND,
+  isBridgeRedaction,
   isBridgeScope,
   type BridgeReadRequest,
   type BridgeRedaction,
@@ -7,8 +13,27 @@ import {
   type BridgeScope,
   type BridgeState,
 } from "./contracts"
+import {
+  elapsed,
+  rawAccessDurationMs,
+  restoreGrant,
+  updateGrant,
+  type ConsentChange,
+  type ScopedGrant,
+} from "./grants"
+
+type BridgeChange = ConsentChange & {
+  grantEndReason?: BridgeState["grantEndReason"]
+  expiredAccess?: BridgeState["expiredAccess"]
+  scopes?: BridgeScope[]
+  enabled?: boolean
+  scope?: BridgeScope
+  allowed?: boolean
+  redaction?: BridgeRedaction
+}
 
 interface BridgeDependencies {
+  readGrantIdentity: () => Promise<string | null>
   isUnlocked: () => Promise<boolean>
   hasPermission: () => Promise<boolean>
   hasAccessCredential: () => Promise<boolean>
@@ -19,7 +44,7 @@ interface BridgeDependencies {
   ) => Promise<unknown>
   resolveRawAccountId: (accountRef: number) => Promise<string | null>
   readRawAccount: (accountId: string) => Promise<unknown>
-  saveSession: (state: BridgeState) => Promise<void>
+  saveSession: (state: BridgeState, grant?: ScopedGrant) => Promise<void>
   saveRawSession: (value: RawBridgeAccess | undefined) => Promise<void>
   clearRawSessionIfMatches: (value: RawBridgeAccess) => Promise<void>
   audit: (event: {
@@ -31,6 +56,13 @@ interface BridgeDependencies {
   close: () => Promise<void>
 }
 
+/** A temporary lookup failure leaves the saved grant available for retry. */
+export class GrantIdentityUnavailableError extends Error {
+  constructor() {
+    super(BRIDGE_ERROR.GrantIdentityUnavailable)
+  }
+}
+
 export interface RawBridgeAccess {
   accountId: string
   expiresAt: number
@@ -40,20 +72,26 @@ export interface RawBridgeAccess {
 /** Previous session records used this field until their five-minute expiry. */
 export const LEGACY_RAW_GRANT_FIELD = "grant" + "Id"
 
-const rawAccessDurationMs = 5 * 60 * 1000
-
 /** Owns authorization and invalidates reads immediately when consent changes. */
 export class DevBridge {
   private state = closedBridgeState()
+  private grant?: ScopedGrant
   private rawAccess: RawBridgeAccess | undefined
+  private expiryUpdate?: { grant: ScopedGrant; pending: Promise<BridgeState> }
+  private latestCommit: Promise<void> = Promise.resolve()
+  private pendingRaw?: { previous: ScopedGrant["raw"] }
+  private pendingDomains?: BridgeState
   private stateVersion = 0
   private rawAccessVersion = 0
   private rawSessionWrite: Promise<void> = Promise.resolve()
   private bridgeSessionWrite: Promise<void> = Promise.resolve()
 
   private saveBridgeSession(state: BridgeState): Promise<void> {
+    const grant = this.grant
     const write = this.bridgeSessionWrite.then(() =>
-      this.deps.saveSession(state),
+      grant
+        ? this.deps.saveSession(state, grant)
+        : this.deps.saveSession(state),
     )
     this.bridgeSessionWrite = write.catch(() => {})
     return write
@@ -71,7 +109,27 @@ export class DevBridge {
 
   /** Returns a copy so callers cannot mutate consent. */
   getState(): BridgeState {
-    return { ...this.state, scopes: [...this.state.scopes] }
+    return {
+      ...this.state,
+      scopes: [...this.state.scopes],
+      ...(this.grant?.raw && { rawEnabled: true }),
+      ...(!!this.grant?.scopes.length && {
+        persistent: { expiresAt: this.grant.expiresAt },
+      }),
+    }
+  }
+
+  /** Expose the selected target only to the settings page, never the host. */
+  getRawAccess() {
+    if (this.grant?.raw) return { ...this.grant.raw }
+    const access = this.rawAccess
+    return access && access.expiresAt > Date.now()
+      ? {
+          accountId: access.accountId,
+          expiresAt: access.expiresAt,
+          session: true,
+        }
+      : undefined
   }
 
   /** Returns the version used to reject stale asynchronous state restoration. */
@@ -79,55 +137,136 @@ export class DevBridge {
     return this.stateVersion
   }
 
-  /** Resumes worker state only from the browser's memory-only session store. */
+  /** Stop serving an unverifiable record without deleting either consent store. */
+  async suspend(): Promise<void> {
+    this.stateVersion += 1
+    this.rawAccessVersion += 1
+    this.grant = undefined
+    this.rawAccess = undefined
+    this.state = {
+      ...closedBridgeState(),
+      generation: this.state.generation + 1,
+    }
+    await this.deps.close()
+  }
+
+  /** Restore both consent stores. A temporary lookup failure returns the version eligible for retry. */
   async restore(
     value: unknown,
     expectedVersion = this.stateVersion,
-  ): Promise<void> {
-    if (expectedVersion !== this.stateVersion) return
+    local?: unknown,
+    signal?: AbortSignal,
+  ): Promise<number | undefined> {
+    if (expectedVersion !== this.stateVersion || signal?.aborted) return
     const stateVersion = ++this.stateVersion
     this.state = closedBridgeState()
-    if (!value || typeof value !== "object") return
-    const stored = value as Partial<BridgeState>
-    if (
-      stored.enabled !== true ||
-      !(await this.deps.isUnlocked()) ||
-      !(await this.deps.hasPermission())
-    )
+    this.pendingRaw = undefined
+    this.pendingDomains = undefined
+    this.grant = undefined
+    const grant = restoreGrant(value, local)
+    const stored = (value ?? {}) as Partial<BridgeState>
+    if (grant === null) {
+      await this.endGrant(false)
       return
-    if (stateVersion !== this.stateVersion) return
+    }
+    if (!grant && stored.enabled !== true) {
+      if (
+        stored.grantEndReason === GRANT_END_REASON.Expired ||
+        stored.grantEndReason === GRANT_END_REASON.Invalidated
+      )
+        this.state.grantEndReason = stored.grantEndReason
+      return
+    }
+    if (!(await this.deps.isUnlocked()) || !(await this.deps.hasPermission())) {
+      if (grant && stateVersion === this.stateVersion)
+        await this.configure({ enabled: false })
+      return
+    }
+    if (grant) {
+      const identity = await this.deps
+        .readGrantIdentity()
+        .catch(() => undefined)
+      // An unreadable identity is not evidence that stored consent is stale.
+      if (signal?.aborted || stateVersion !== this.stateVersion) return
+      if (identity === undefined) return stateVersion
+      if (identity !== grant.identity) {
+        await this.endGrant(false)
+        return
+      }
+    }
+    if (stateVersion !== this.stateVersion || signal?.aborted) return
+    this.grant = grant
+    const restoredScopes = grant?.scopes.length
+      ? grant.scopes
+      : stored.enabled === true
+        ? stored.scopes
+        : []
     this.state = {
       enabled: true,
-      scopes: Array.isArray(stored.scopes)
-        ? [...new Set(stored.scopes.filter(isBridgeScope))]
+      scopes: Array.isArray(restoredScopes)
+        ? [...new Set(restoredScopes.filter(isBridgeScope))]
         : [],
-      redaction: stored.redaction === "masked" ? "masked" : "redacted",
+      redaction:
+        (grant?.redaction ?? stored.redaction) === BRIDGE_REDACTION.Masked
+          ? BRIDGE_REDACTION.Masked
+          : BRIDGE_REDACTION.Redacted,
       generation:
         Math.max(
           this.state.generation,
           Number.isSafeInteger(stored.generation) ? stored.generation! : 0,
         ) + 1,
     }
-    const restoredState = this.getState()
+    if (
+      (stored.expiredAccess === GRANT_KIND.Domains &&
+        !this.state.scopes.length &&
+        grant?.raw) ||
+      (stored.expiredAccess === GRANT_KIND.Raw &&
+        !grant?.raw &&
+        this.state.scopes.length)
+    )
+      this.state.expiredAccess = stored.expiredAccess
+    // Partial expiry starts a configuration of its own. Its saved, reduced
+    // grant must be retried under that version if publication is interrupted.
+    const expiry = grant && this.expireGrant(grant)
+    const publicationVersion = this.stateVersion
     try {
+      if (expiry && (await expiry)) return
+      if (stateVersion !== this.stateVersion) return
+      const restoredState = this.getState()
       await this.saveBridgeSession(restoredState)
       if (stateVersion === this.stateVersion)
         await this.deps.publish(restoredState)
     } catch (error) {
-      if (stateVersion !== this.stateVersion) return
+      if (publicationVersion !== this.stateVersion) return
+      // The expiry configuration already cleans up non-retryable failures.
+      if (
+        publicationVersion !== stateVersion &&
+        !(error instanceof GrantIdentityUnavailableError)
+      )
+        throw error
+      this.grant = undefined
       this.state = {
         ...closedBridgeState(),
         generation: this.state.generation + 1,
       }
-      const cleanup = await Promise.allSettled([
-        this.saveRawSession(undefined),
-        this.saveBridgeSession(this.getState()),
-        this.deps.close(),
-      ])
-      const failure = cleanup.find((result) => result.status === "rejected")
-      if (failure?.status === "rejected") throw failure.reason
-      throw error
+      if (error instanceof GrantIdentityUnavailableError) {
+        await this.deps.close()
+        return publicationVersion
+      }
+      return this.cleanupFailedPublication(error)
     }
+  }
+
+  /** Finish every cleanup operation before propagating the first cleanup or publication error. */
+  private async cleanupFailedPublication(error: unknown): Promise<never> {
+    const cleanup = await Promise.allSettled([
+      this.saveRawSession(undefined),
+      this.saveBridgeSession(this.getState()),
+      this.deps.close(),
+    ])
+    const failure = cleanup.find((result) => result.status === "rejected")
+    if (failure?.status === "rejected") throw failure.reason
+    throw error
   }
 
   /** Restores a short-lived raw grant only while its account scope remains authorized. */
@@ -142,6 +281,7 @@ export class DevBridge {
     const rawGrantId =
       candidate?.rawGrantId ?? candidate?.[LEGACY_RAW_GRANT_FIELD]
     if (
+      !this.grant?.raw &&
       this.state.enabled &&
       this.state.scopes.includes("accounts") &&
       typeof candidate?.accountId === "string" &&
@@ -168,9 +308,13 @@ export class DevBridge {
   }
 
   /** Grants raw access to one selected account for five minutes. */
-  async unlockRaw(accountId: string): Promise<RawBridgeAccess> {
+  async unlockRaw(
+    accountId: string,
+    selectionIdentity: string,
+  ): Promise<RawBridgeAccess> {
     const accessVersion = ++this.rawAccessVersion
     if (
+      this.grant?.raw ||
       !this.state.enabled ||
       !this.state.scopes.includes("accounts") ||
       !(await this.deps.hasAccessCredential()) ||
@@ -181,13 +325,15 @@ export class DevBridge {
       accountId.length === 0 ||
       !(await this.deps.readRawAccount(accountId))
     )
-      throw new Error("RAW_ACCESS_NOT_AUTHORIZED")
+      throw new Error(BRIDGE_ERROR.RawAccessNotAuthorized)
+    if ((await this.deps.readGrantIdentity()) !== selectionIdentity)
+      throw new Error(BRIDGE_ERROR.RawSelectionChanged)
     if (
       accessVersion !== this.rawAccessVersion ||
       !this.state.enabled ||
       !this.state.scopes.includes("accounts")
     )
-      throw new Error("RAW_ACCESS_NOT_AUTHORIZED")
+      throw new Error(BRIDGE_ERROR.RawAccessNotAuthorized)
     const access: RawBridgeAccess = {
       accountId,
       expiresAt: Date.now() + rawAccessDurationMs,
@@ -200,7 +346,7 @@ export class DevBridge {
         !this.state.enabled ||
         !this.state.scopes.includes("accounts")
       )
-        throw new Error("RAW_ACCESS_NOT_AUTHORIZED")
+        throw new Error(BRIDGE_ERROR.RawAccessNotAuthorized)
       this.rawAccess = access
       await this.deps.audit({
         action: "raw_unlock",
@@ -208,7 +354,7 @@ export class DevBridge {
         status: 200,
       })
       if (accessVersion !== this.rawAccessVersion)
-        throw new Error("RAW_ACCESS_NOT_AUTHORIZED")
+        throw new Error(BRIDGE_ERROR.RawAccessNotAuthorized)
       return { accountId: access.accountId, expiresAt: access.expiresAt }
     } catch (error) {
       if (this.rawAccess?.rawGrantId === access.rawGrantId)
@@ -218,8 +364,16 @@ export class DevBridge {
     }
   }
 
-  /** Revokes the current session's raw account grant. */
+  /** Revoke either grant format, including an unlock still awaiting the account. */
   async revokeRaw(): Promise<void> {
+    if (this.grant?.raw) {
+      await this.configure({ raw: null })
+      return
+    }
+    await this.clearRawSession()
+  }
+
+  private async clearRawSession(): Promise<void> {
     const hadGrant = this.rawAccess !== undefined
     this.rawAccessVersion += 1
     this.rawAccess = undefined
@@ -233,21 +387,30 @@ export class DevBridge {
   }
 
   /** Applies a single user consent change before publishing updated snapshots. */
-  async configure(change: {
-    enabled?: boolean
-    scope?: BridgeScope
-    allowed?: boolean
-    redaction?: BridgeRedaction
-  }): Promise<BridgeState> {
+  async configure(change: BridgeChange): Promise<BridgeState> {
     const stateVersion = ++this.stateVersion
+    const rawVersion = this.rawAccessVersion
     if (change.enabled === false) {
+      const previousScopes = this.state.scopes
+      const hadGrant = Boolean(this.grant)
+      this.pendingRaw = undefined
+      this.pendingDomains = undefined
+      this.grant = undefined
       this.state = {
         ...closedBridgeState(),
         generation: this.state.generation + 1,
       }
+      if (change.grantEndReason)
+        this.state.grantEndReason = change.grantEndReason
       const nextState = this.getState()
       const cleanup = await Promise.allSettled([
-        this.revokeRaw(),
+        this.clearRawSession(),
+        hadGrant &&
+          this.deps.audit({
+            action: "revoke_all",
+            scopes: previousScopes,
+            status: 200,
+          }),
         this.saveBridgeSession(nextState),
         this.deps.close(),
       ])
@@ -255,94 +418,287 @@ export class DevBridge {
       if (failure?.status === "rejected") throw failure.reason
       return this.getState()
     }
+    const superseded = () => {
+      if (
+        !change.expiredAccess &&
+        (change.duration || change.raw !== undefined)
+      )
+        throw new Error(BRIDGE_ERROR.ConsentChanged)
+      return this.getState()
+    }
     const isUnlocked = await this.deps.isUnlocked()
     const hasPermission = await this.deps.hasPermission()
-    if (stateVersion !== this.stateVersion) return this.getState()
+    if (stateVersion !== this.stateVersion) return superseded()
     if (!isUnlocked || !hasPermission) {
-      throw new Error("BRIDGE_NOT_AUTHORIZED")
+      throw new Error(BRIDGE_ERROR.BridgeNotAuthorized)
     }
-    const scopes = new Set(this.state.scopes)
+    if (change.scopes && !this.state.enabled)
+      throw new Error(BRIDGE_ERROR.BridgeDisabled)
+    const scopes = new Set(
+      change.expiredAccess === GRANT_KIND.Domains
+        ? []
+        : (change.scopes ?? this.state.scopes),
+    )
+    let identity = this.grant?.identity
+    if (change.duration || change.raw) {
+      if (!this.state.enabled || !(await this.deps.hasAccessCredential()))
+        throw new Error(BRIDGE_ERROR.BridgeNotAuthorized)
+      const current = await this.deps.readGrantIdentity().catch(() => undefined)
+      if (stateVersion !== this.stateVersion) return superseded()
+      if (current === undefined) throw new GrantIdentityUnavailableError()
+      if (change.raw && (!current || current !== change.selectionIdentity)) {
+        if (identity && identity !== current) await this.endGrant(false)
+        throw new Error(BRIDGE_ERROR.RawSelectionChanged)
+      }
+      if (!current || (identity && current !== identity)) {
+        await this.endGrant(false)
+        throw new Error(BRIDGE_ERROR.ConsentChanged)
+      }
+      identity = current
+      if (
+        change.raw &&
+        "accountId" in change.raw &&
+        !(await this.deps.readRawAccount(change.raw.accountId))
+      )
+        throw new Error(BRIDGE_ERROR.RawAccessNotAuthorized)
+      if (
+        stateVersion !== this.stateVersion ||
+        (change.raw && rawVersion !== this.rawAccessVersion)
+      )
+        return superseded()
+    }
     if (change.scope) {
       if (!this.state.enabled || !isBridgeScope(change.scope))
-        throw new Error("BRIDGE_DISABLED")
+        throw new Error(BRIDGE_ERROR.BridgeDisabled)
       if (change.allowed) scopes.add(change.scope)
       else scopes.delete(change.scope)
     }
+    const previous = this.getState()
+    if (change.raw) this.pendingRaw ??= { previous: this.grant?.raw }
+    else if (change.raw === null) this.pendingRaw = undefined
     this.state = {
       enabled: change.enabled ?? this.state.enabled,
       scopes: [...scopes],
       redaction: change.redaction ?? this.state.redaction,
       generation: this.state.generation + 1,
     }
+    if (change.expiredAccess) this.state.expiredAccess = change.expiredAccess
+    this.grant = updateGrant(this.grant, identity, this.state, change)
+    if (!this.grant?.scopes.length) this.pendingDomains = undefined
+    else if (
+      change.duration ||
+      this.grant.scopes.some((scope) => !previous.scopes.includes(scope))
+    )
+      this.pendingDomains ??= previous
     const nextState = this.getState()
+    const target = this.grant?.raw
+    const commit = this.commitChange(change, nextState)
+    this.latestCommit = commit
+    await commit
+    if (change.raw !== undefined && !change.expiredAccess) {
+      // A redaction or scope edit can carry this exact raw selection forward.
+      // Require its save and publication, even across multiple replacements.
+      await this.waitForCurrentCommit()
+      if (!this.state.enabled || this.grant?.raw !== target) return superseded()
+    } else if (
+      change.duration &&
+      nextState.generation !== this.state.generation
+    )
+      return superseded()
+    return this.getState()
+  }
+
+  /** Wait for the latest applied change, including any successor during the wait. */
+  async waitForCurrentCommit(): Promise<void> {
+    let current
+    do {
+      current = this.latestCommit
+      await current
+    } while (current !== this.latestCommit)
+  }
+
+  private async commitChange(
+    change: BridgeChange,
+    nextState: BridgeState,
+  ): Promise<void> {
+    const current = () => nextState.generation === this.state.generation
     try {
-      const cleanup =
-        change.scope === "accounts" && !change.allowed
-          ? this.revokeRaw()
-          : Promise.resolve()
-      await cleanup
-      if (stateVersion !== this.stateVersion) return this.getState()
-      await this.saveBridgeSession(nextState)
-      if (stateVersion !== this.stateVersion) return this.getState()
-      await this.deps.publish(nextState)
+      if (
+        change.raw !== undefined ||
+        (change.scopes && !nextState.scopes.includes("accounts")) ||
+        (change.scope === "accounts" && !change.allowed)
+      )
+        await this.clearRawSession()
+      if (!current()) return
+      if (change.raw !== undefined)
+        await this.deps.audit({
+          action: !change.raw
+            ? "raw_revoke"
+            : "allAccounts" in change.raw
+              ? "raw_unlock_all"
+              : "raw_unlock",
+          scopes: ["accounts"],
+          status: 200,
+        })
+      if (change.duration)
+        await this.deps.audit({
+          action: "grant_domains",
+          scopes: nextState.scopes,
+          status: 200,
+        })
+      if (!current()) return
+      // Do not let a restart restore new authority before host confirmation.
+      if (this.pendingRaw || this.pendingDomains) {
+        await this.deps.publish(nextState)
+        if (!current()) return
+        await this.saveBridgeSession(nextState)
+        if (current()) {
+          this.pendingRaw = undefined
+          this.pendingDomains = undefined
+        }
+      } else {
+        await this.saveBridgeSession(nextState)
+        if (current()) await this.deps.publish(nextState)
+      }
     } catch (error) {
-      if (stateVersion !== this.stateVersion) return this.getState()
+      // Report a failed replacement to the original caller without revoking newer consent.
+      if (!current()) throw error
+      const pending = this.pendingRaw
+      const domains = this.pendingDomains
+      this.pendingRaw = undefined
+      this.pendingDomains = undefined
+      if (error instanceof GrantIdentityUnavailableError) {
+        if (domains && this.grant) {
+          this.state.scopes = domains.scopes
+          this.grant = {
+            ...this.grant,
+            scopes: domains.persistent ? domains.scopes : [],
+            expiresAt: domains.persistent?.expiresAt ?? null,
+          }
+        }
+        if (pending && this.grant) {
+          this.grant = pending.previous
+            ? { ...this.grant, raw: pending.previous }
+            : updateGrant(this.grant, this.grant.identity, this.state, {
+                raw: null,
+              })
+        }
+        if (pending || domains) {
+          if (!this.grant?.raw && !this.grant?.scopes.length)
+            this.grant = undefined
+          this.state.generation += 1
+          await this.saveBridgeSession(this.getState())
+        }
+        throw error
+      }
       this.state = {
         ...closedBridgeState(),
         generation: this.state.generation + 1,
       }
+      this.grant = undefined
       this.rawAccessVersion += 1
       this.rawAccess = undefined
-      const cleanup = await Promise.allSettled([
-        this.saveRawSession(undefined),
-        this.saveBridgeSession(this.getState()),
-        this.deps.close(),
-      ])
-      const failure = cleanup.find((result) => result.status === "rejected")
-      if (failure?.status === "rejected") throw failure.reason
-      throw error
+      return this.cleanupFailedPublication(error)
     }
-    return this.getState()
+  }
+
+  /** Check on use as well as on storage changes. A sleeping worker may miss a timer. */
+  async validateGrant(): Promise<boolean> {
+    const grant = this.grant
+    if (!grant) return true
+    const identity = await this.deps.readGrantIdentity().catch(() => undefined)
+    if (identity === undefined || grant !== this.grant) return false
+    if (identity !== grant.identity) {
+      await this.endGrant(false)
+      return false
+    }
+    if (!(await this.expireGrant(grant))) return grant === this.grant
+    // A concurrent edit may have inherited the elapsed deadline.
+    if (!this.state.enabled || grant === this.grant) return false
+    return this.validateGrant()
+  }
+
+  private async expireGrant(grant: ScopedGrant) {
+    const expired = elapsed(grant)
+    if (!expired.domains && !expired.raw) return false
+    if (
+      (expired.domains || !this.state.scopes.length) &&
+      (expired.raw || !grant.raw)
+    ) {
+      await this.endGrant(true)
+    } else {
+      // A timer and a settings refresh can observe the same elapsed deadline.
+      // Share its write so neither validation supersedes the other's update.
+      if (this.expiryUpdate?.grant !== grant) {
+        const pending = this.configure({
+          expiredAccess: expired.domains ? GRANT_KIND.Domains : GRANT_KIND.Raw,
+          ...(expired.raw && { raw: null }),
+        })
+        this.expiryUpdate = { grant, pending }
+      }
+      try {
+        await this.expiryUpdate.pending
+      } finally {
+        if (this.expiryUpdate?.grant === grant) this.expiryUpdate = undefined
+      }
+    }
+    return true
+  }
+
+  private endGrant(expired: boolean): Promise<BridgeState> {
+    return this.configure({
+      enabled: false,
+      grantEndReason: expired
+        ? GRANT_END_REASON.Expired
+        : GRANT_END_REASON.Invalidated,
+    })
   }
 
   /** Rejects the entire batch before loading any domain when consent is missing. */
   async read(request: BridgeReadRequest): Promise<BridgeResult> {
     if (
+      (this.grant && !(await this.validateGrant())) ||
       !this.state.enabled ||
       !(await this.deps.isUnlocked()) ||
       !(await this.deps.hasPermission())
     ) {
-      return { status: 403, error: "BRIDGE_DISABLED" }
+      return { status: 403, error: BRIDGE_ERROR.BridgeDisabled }
     }
     if (typeof request.token !== "string" || request.token.length === 0)
-      return { status: 401, error: "ACCESS_TOKEN_REQUIRED" }
+      return { status: 401, error: BRIDGE_ERROR.AccessTokenRequired }
     if (!(await this.deps.hasAccessCredential()))
-      return { status: 403, error: "ACCESS_PASSWORD_NOT_CONFIGURED" }
+      return { status: 403, error: BRIDGE_ERROR.AccessPasswordNotConfigured }
     if (!(await this.deps.verifyAccessToken(request.token))) {
       await this.deps.audit({ action: "read", scopes: [], status: 401 })
-      return { status: 401, error: "INVALID_ACCESS_TOKEN" }
+      return { status: 401, error: BRIDGE_ERROR.InvalidAccessToken }
     }
     const scopes = request.scopes
     if (
       !Array.isArray(scopes) ||
       scopes.length === 0 ||
-      scopes.length > 5 ||
+      scopes.length > BRIDGE_SCOPES.length ||
       !scopes.every(isBridgeScope)
     ) {
-      return { status: 400, error: "INVALID_SCOPES" }
+      return { status: 400, error: BRIDGE_ERROR.InvalidScopes }
     }
-    if (!scopes.every((scope) => this.state.scopes.includes(scope))) {
+    if (
+      !(request.raw === true && this.grant?.raw) &&
+      !scopes.every((scope) => this.state.scopes.includes(scope))
+    ) {
       await this.deps.audit({ action: "read", scopes: [], status: 403 })
-      return { status: 403, error: "SCOPE_NOT_AUTHORIZED" }
+      return { status: 403, error: BRIDGE_ERROR.ScopeNotAuthorized }
     }
     if (request.raw === true)
-      return this.readRaw(request, scopes as BridgeScope[], request.token)
+      return this.readRaw(request, scopes, request.token)
     const generation = this.state.generation
     const redaction = request.redaction ?? this.state.redaction
-    if (redaction !== "redacted" && redaction !== "masked")
-      return { status: 403, error: "REDACTION_NOT_AUTHORIZED" }
-    if (redaction === "masked" && this.state.redaction !== "masked")
-      return { status: 403, error: "REDACTION_NOT_AUTHORIZED" }
+    if (!isBridgeRedaction(redaction))
+      return { status: 403, error: BRIDGE_ERROR.RedactionNotAuthorized }
+    if (
+      redaction === BRIDGE_REDACTION.Masked &&
+      this.state.redaction !== BRIDGE_REDACTION.Masked
+    )
+      return { status: 403, error: BRIDGE_ERROR.RedactionNotAuthorized }
     const snapshots = Object.fromEntries(
       await Promise.all(
         scopes.map(async (scope) => [
@@ -358,18 +714,19 @@ export class DevBridge {
       !(await this.deps.hasPermission()) ||
       !(await this.deps.verifyAccessToken(request.token))
     ) {
-      return { status: 403, error: "CONSENT_CHANGED" }
+      return { status: 403, error: BRIDGE_ERROR.ConsentChanged }
     }
     await this.deps.audit({ action: "read", scopes, status: 200 })
     if (
       !(await this.deps.isUnlocked()) ||
       !(await this.deps.hasPermission()) ||
       !(await this.deps.verifyAccessToken(request.token)) ||
+      (this.grant && !(await this.validateGrant())) ||
       generation !== this.state.generation ||
       !this.state.enabled ||
       !scopes.every((scope) => this.state.scopes.includes(scope))
     )
-      return { status: 403, error: "CONSENT_CHANGED" }
+      return { status: 403, error: BRIDGE_ERROR.ConsentChanged }
     return { status: 200, snapshots }
   }
 
@@ -380,37 +737,44 @@ export class DevBridge {
   ): Promise<BridgeResult> {
     if (!(await this.deps.hasAccessCredential())) {
       await this.revokeRaw()
-      return { status: 403, error: "ACCESS_PASSWORD_NOT_CONFIGURED" }
+      return { status: 403, error: BRIDGE_ERROR.AccessPasswordNotConfigured }
     }
-    const access = this.rawAccess
+    const access = this.pendingRaw
+      ? undefined
+      : (this.grant?.raw ?? this.rawAccess)
+    const accessVersion = this.rawAccessVersion
     const requestedAccountId = Number.isSafeInteger(request.accountRef)
       ? await this.deps.resolveRawAccountId(request.accountRef as number)
       : null
-    const accessVersion = this.rawAccessVersion
+    const authorized = () =>
+      !!access &&
+      (this.grant?.raw ?? this.rawAccess) === access &&
+      (access.expiresAt === null || access.expiresAt > Date.now()) &&
+      (this.grant?.raw === access || this.state.scopes.includes("accounts"))
     if (
       scopes.length !== 1 ||
       scopes[0] !== "accounts" ||
+      !requestedAccountId ||
       !access ||
-      access.expiresAt <= Date.now() ||
-      requestedAccountId !== access.accountId
+      !authorized() ||
+      ("accountId" in access && requestedAccountId !== access.accountId)
     ) {
-      if (access && access.expiresAt <= Date.now()) await this.revokeRaw()
+      if (this.rawAccess && this.rawAccess.expiresAt <= Date.now())
+        await this.revokeRaw()
       await this.deps.audit({ action: "raw_read", scopes: [], status: 403 })
-      return { status: 403, error: "RAW_ACCESS_NOT_AUTHORIZED" }
+      return { status: 403, error: BRIDGE_ERROR.RawAccessNotAuthorized }
     }
-    const account = await this.deps.readRawAccount(access.accountId)
+    const account = await this.deps.readRawAccount(requestedAccountId)
     if (
       !account ||
-      this.rawAccess?.expiresAt !== access.expiresAt ||
-      access.expiresAt <= Date.now() ||
+      !authorized() ||
       !this.state.enabled ||
-      !this.state.scopes.includes("accounts") ||
       !(await this.deps.isUnlocked()) ||
       !(await this.deps.hasPermission()) ||
       !(await this.deps.verifyAccessToken(token))
     ) {
       await this.deps.audit({ action: "raw_read", scopes: [], status: 403 })
-      return { status: 403, error: "RAW_ACCESS_NOT_AUTHORIZED" }
+      return { status: 403, error: BRIDGE_ERROR.RawAccessNotAuthorized }
     }
     await this.deps.audit({
       action: "raw_read",
@@ -421,13 +785,12 @@ export class DevBridge {
       !(await this.deps.isUnlocked()) ||
       !(await this.deps.hasPermission()) ||
       !(await this.deps.verifyAccessToken(token)) ||
+      (this.grant && !(await this.validateGrant())) ||
       accessVersion !== this.rawAccessVersion ||
-      this.rawAccess !== access ||
-      access.expiresAt <= Date.now() ||
-      !this.state.enabled ||
-      !this.state.scopes.includes("accounts")
+      !authorized() ||
+      !this.state.enabled
     )
-      return { status: 403, error: "RAW_ACCESS_NOT_AUTHORIZED" }
+      return { status: 403, error: BRIDGE_ERROR.RawAccessNotAuthorized }
     return { status: 200, snapshots: { accounts: [account] } }
   }
 }

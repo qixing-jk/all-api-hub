@@ -1,22 +1,31 @@
 import { describe, expect, it, vi } from "vitest"
 
 import {
+  BRIDGE_REDACTION,
+  DEV_BRIDGE_ACCESS_KEY,
+  DEV_BRIDGE_INSTALLATION_KEY,
+} from "~/services/devBridge/contracts"
+import {
   ensureDevBridgeInstallationId,
   projectDomain,
   readBridgeDomain,
+  readGrantIdentity,
   readRawBridgeAccount,
   readRawBridgeAccounts,
+  readRawBridgeSelection,
   resolveRawBridgeAccountId,
 } from "~/services/devBridge/data"
 
 const {
   getAllAccountsOrThrow,
+  getAccountsWithOrderOrThrow,
   getLocalStorageValues,
   setLocalStorage,
   getManifest,
   sanitizeLogDetails,
 } = vi.hoisted(() => ({
   getAllAccountsOrThrow: vi.fn(),
+  getAccountsWithOrderOrThrow: vi.fn(),
   getLocalStorageValues: vi.fn(),
   setLocalStorage: vi.fn(),
   getManifest: vi.fn(() => ({})),
@@ -24,7 +33,7 @@ const {
 }))
 
 vi.mock("~/services/accounts/accountStorage/accountQueries", () => ({
-  accountQueries: { getAllAccountsOrThrow },
+  accountQueries: { getAllAccountsOrThrow, getAccountsWithOrderOrThrow },
 }))
 
 vi.mock("~/utils/browser/storage", () => ({
@@ -37,6 +46,114 @@ vi.mock("~/utils/browser/runtime", () => ({ getManifest }))
 vi.mock("~/utils/core/logger", () => ({ sanitizeLogDetails }))
 
 describe("bridge data projection", () => {
+  it("does not bind grants without an installation and a password verifier", async () => {
+    getLocalStorageValues
+      .mockResolvedValueOnce({})
+      .mockResolvedValueOnce({ [DEV_BRIDGE_INSTALLATION_KEY]: "installed" })
+    expect(await readGrantIdentity()).toBeNull()
+    expect(await readGrantIdentity()).toBeNull()
+  })
+
+  it("binds consent to this installation, verifier and ordered account identities, independent of refreshes", async () => {
+    const stored = {
+      [DEV_BRIDGE_INSTALLATION_KEY]: "a8e9d5a2-77da-4222-a8ef-5bfbc561d6e6",
+      [DEV_BRIDGE_ACCESS_KEY]: {
+        salt: "a".repeat(32),
+        verifier: "b".repeat(64),
+        iterations: 210000,
+      },
+    }
+    getLocalStorageValues.mockResolvedValue(stored)
+    const account = {
+      id: "one",
+      site_type: "kimi-open-platform",
+      site_url: "https://site.test",
+      account_info: { id: "17", today_requests_count: 1 },
+    }
+    const second = { ...account, id: "two" }
+    getAllAccountsOrThrow.mockResolvedValue([account, second])
+    getAccountsWithOrderOrThrow.mockImplementation(async () => ({
+      accounts: await getAllAccountsOrThrow(),
+      orderedAccountIds: ["one", "two"],
+    }))
+    const binding = await readGrantIdentity()
+    expect(binding).toMatch(/^[0-9a-f]{64}$/)
+    getAccountsWithOrderOrThrow.mockResolvedValueOnce({
+      accounts: [account, second],
+      orderedAccountIds: ["two", "one"],
+    })
+    expect(await readGrantIdentity()).not.toBe(binding)
+    expect(await resolveRawBridgeAccountId(1)).toBe("one")
+    getAccountsWithOrderOrThrow.mockResolvedValueOnce({
+      accounts: [account, second],
+      orderedAccountIds: ["one", "bookmark", "two"],
+    })
+    expect(await readGrantIdentity()).toBe(binding)
+    account.account_info.today_requests_count++
+    expect(await readGrantIdentity()).toBe(binding)
+    for (const changed of [
+      [
+        { ...account, kimiOpenPlatformAuth: { organizationId: "other-org" } },
+        second,
+      ],
+      [second, account],
+      [account],
+      [account, second, { ...account, id: "three" }],
+      [{ ...account, site_url: "https://other.test" }, second],
+      [{ ...account, account_info: { id: "18" } }, second],
+    ]) {
+      getAllAccountsOrThrow.mockResolvedValueOnce(changed)
+      expect(await readGrantIdentity()).not.toBe(binding)
+    }
+    stored[DEV_BRIDGE_ACCESS_KEY].salt = "c".repeat(32)
+    expect(await readGrantIdentity()).not.toBe(binding)
+    stored[DEV_BRIDGE_ACCESS_KEY].salt = "a".repeat(32)
+    stored[DEV_BRIDGE_INSTALLATION_KEY] = "b8e9d5a2-77da-4222-a8ef-5bfbc561d6e6"
+    expect(await readGrantIdentity()).not.toBe(binding)
+  })
+
+  it("binds the options and grant identity to one account snapshot even when the local ID is reused", async () => {
+    getLocalStorageValues.mockResolvedValue({
+      [DEV_BRIDGE_INSTALLATION_KEY]: "a8e9d5a2-77da-4222-a8ef-5bfbc561d6e6",
+      [DEV_BRIDGE_ACCESS_KEY]: {
+        salt: "a".repeat(32),
+        verifier: "b".repeat(64),
+        iterations: 210000,
+      },
+    })
+    const account = {
+      id: "same",
+      site_type: "new-api",
+      site_url: "https://a.test",
+      account_info: { id: 17, access_token: "fixture-secret" },
+    }
+    const original = { accounts: [account], orderedAccountIds: ["same"] }
+    const replacement = {
+      accounts: [{ ...account, account_info: { id: 18 } }],
+      orderedAccountIds: ["same"],
+    }
+    getAccountsWithOrderOrThrow
+      .mockResolvedValueOnce(original)
+      .mockResolvedValueOnce(original)
+      .mockResolvedValueOnce(replacement)
+    const identity = await readGrantIdentity()
+    const options = await readRawBridgeSelection()
+    expect(options).toEqual({
+      accounts: [
+        {
+          ref: 1,
+          accountId: "same",
+          siteType: "new-api",
+          origin: "https://a.test",
+        },
+      ],
+      selectionIdentity: identity,
+    })
+    expect((await readRawBridgeSelection()).selectionIdentity).not.toBe(
+      options.selectionIdentity,
+    )
+  })
+
   it("projects masked accounts defensively when URLs and fields are malformed", () => {
     expect(
       projectDomain(
@@ -93,7 +210,14 @@ describe("bridge data projection", () => {
   })
 
   it.each([
-    ["configs", { channel: { apiKey: "hidden", name: "safe" } }],
+    [
+      "configs",
+      {
+        channel_resource_configs: {
+          channel: { apiKey: "hidden", name: "safe" },
+        },
+      },
+    ],
     [
       "preferences",
       { user_preferences: { theme: "dark", password: "hidden" } },
@@ -111,6 +235,89 @@ describe("bridge data projection", () => {
       expect(result).toBeDefined()
       expect(JSON.stringify(result)).not.toContain("hidden")
       expect(getLocalStorageValues).toHaveBeenCalled()
+    },
+  )
+
+  it.each(Object.values(BRIDGE_REDACTION))(
+    "decodes stored JSON before %s projection and removes current and legacy credentials",
+    async (redaction) => {
+      sanitizeLogDetails.mockImplementation((input) => input)
+      const preferences = {
+        theme: "dark",
+        webdav: {
+          password: "hidden",
+          backupEncryptionPassword: "hidden",
+          githubGist: { token: "hidden" },
+        },
+        newApi: { adminToken: "hidden", baseUrl: "https://private.test" },
+        newApiAdminToken: "hidden",
+        gptLoad: { managementKey: "hidden" },
+        magpie: { webKey: "hidden" },
+        cliProxyApi: { adminToken: "hidden" },
+        claudeCodeRouter: { apiKey: "hidden" },
+      }
+      getLocalStorageValues.mockResolvedValue({
+        user_preferences: JSON.stringify(preferences),
+        channel_resource_configs: JSON.stringify({
+          entries: [{ adminToken: "hidden", name: "safe" }],
+        }),
+        logHistory_v1: JSON.stringify({
+          version: 1,
+          entries: [{ message: "safe", password: "hidden" }],
+        }),
+      })
+      const prefs = await readBridgeDomain("preferences", redaction)
+      expect(prefs).toMatchObject({
+        theme: "dark",
+        newApi: { baseUrl: "[masked-url]" },
+      })
+      expect(JSON.stringify(prefs)).not.toContain("hidden")
+      expect(await readBridgeDomain("configs", redaction)).toEqual({
+        channel_resource_configs: { entries: [{ name: "safe" }] },
+      })
+      expect(await readBridgeDomain("diagnostics", redaction)).toEqual({
+        version: 1,
+        entries: [{ message: "safe" }],
+      })
+      for (const malformed of [
+        '{"password":"hidden"',
+        JSON.stringify("hidden"),
+      ]) {
+        getLocalStorageValues.mockResolvedValueOnce({
+          user_preferences: malformed,
+        })
+        expect(await readBridgeDomain("preferences", redaction)).toBeNull()
+      }
+    },
+  )
+
+  it.each(Object.values(BRIDGE_REDACTION))(
+    "omits standalone notification webhook keys from %s preferences JSON",
+    async (redaction) => {
+      getLocalStorageValues.mockResolvedValueOnce({
+        user_preferences: JSON.stringify({
+          taskNotifications: {
+            channels: {
+              feishu: { enabled: true, webhookKey: "feishu-private" },
+              dingtalk: { enabled: false, webhookKey: "dingtalk-private" },
+              wecom: { enabled: true, webhookKey: "wecom-private" },
+            },
+          },
+        }),
+      })
+
+      const output = JSON.stringify(
+        await readBridgeDomain("preferences", redaction),
+      )
+      expect(JSON.parse(output)).toEqual({
+        taskNotifications: {
+          channels: {
+            feishu: { enabled: true },
+            dingtalk: { enabled: false },
+            wecom: { enabled: true },
+          },
+        },
+      })
     },
   )
 

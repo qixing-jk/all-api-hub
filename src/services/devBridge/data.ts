@@ -1,3 +1,4 @@
+import { filterKnownUniqueEntryIds } from "~/services/accounts/accountEntryLayoutPolicy"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import {
   CHANNEL_CONFIG_STORAGE_KEYS,
@@ -11,14 +12,19 @@ import { getManifest } from "~/utils/browser/runtime"
 import { getLocalStorageValues, setLocalStorage } from "~/utils/browser/storage"
 import { sanitizeLogDetails } from "~/utils/core/logger"
 
+import { isAccessCredentialVerifier, toHex } from "./accessCredential"
 import {
+  BRIDGE_REDACTION,
+  BRIDGE_SCOPES,
+  DEV_BRIDGE_ACCESS_KEY,
   DEV_BRIDGE_INSTALLATION_KEY,
   type BridgeRedaction,
   type BridgeScope,
 } from "./contracts"
+import { decodeStoredRecord } from "./storedRecord"
 
 const PRIVATE_KEY =
-  /(?:access.?token|refresh.?token|authorization|password|secret|cookie|api.?key|credential|session|^token$|^id$|username|user.?name|email|display.?name|account.?name)/i
+  /(?:token$|access.?token|refresh.?token|management.?key|web.?key|webhook.?key|authorization|password|secret|cookie|api.?key|credential|session|^id$|username|user.?name|email|display.?name|account.?name)/i
 
 /** Removes secret-bearing values recursively while retaining useful config shape. */
 function removePrivateFields(value: unknown): unknown {
@@ -57,7 +63,10 @@ export function projectDomain(
         disabled: account.disabled === true,
         requestsToday: Number(account.account_info?.today_requests_count) || 0,
       }
-      if (redaction === "masked" && typeof account.site_url === "string") {
+      if (
+        redaction === BRIDGE_REDACTION.Masked &&
+        typeof account.site_url === "string"
+      ) {
         try {
           result.origin = new URL(account.site_url).origin
         } catch {
@@ -83,10 +92,13 @@ export async function readBridgeDomain(
         redaction,
       )
     case "configs": {
-      const values = await getLocalStorageValues(
-        CHANNEL_CONFIG_STORAGE_KEYS.CHANNEL_RESOURCE_CONFIGS,
+      const key = CHANNEL_CONFIG_STORAGE_KEYS.CHANNEL_RESOURCE_CONFIGS
+      const values = await getLocalStorageValues(key)
+      return projectDomain(
+        scope,
+        { [key]: decodeStoredRecord(values[key]) },
+        redaction,
       )
-      return projectDomain(scope, values, redaction)
     }
     case "preferences": {
       const values = await getLocalStorageValues(
@@ -94,7 +106,9 @@ export async function readBridgeDomain(
       )
       return projectDomain(
         scope,
-        values[USER_PREFERENCES_STORAGE_KEYS.USER_PREFERENCES],
+        decodeStoredRecord(
+          values[USER_PREFERENCES_STORAGE_KEYS.USER_PREFERENCES],
+        ),
         redaction,
       )
     }
@@ -102,7 +116,10 @@ export async function readBridgeDomain(
       const values = await getLocalStorageValues(STORAGE_KEYS.LOG_HISTORY)
       return projectDomain(
         scope,
-        sanitizeLogDetails(values[STORAGE_KEYS.LOG_HISTORY], true),
+        sanitizeLogDetails(
+          decodeStoredRecord(values[STORAGE_KEYS.LOG_HISTORY]),
+          true,
+        ),
         redaction,
       )
     }
@@ -120,16 +137,8 @@ export async function readBridgeDomain(
   }
 }
 
-/** Lists accounts eligible for explicit raw access without exposing their stored IDs in snapshots. */
-export async function readRawBridgeAccounts(): Promise<
-  Array<{
-    ref: number
-    accountId: string
-    siteType?: string
-    origin?: string
-  }>
-> {
-  const accounts = await accountQueries.getAllAccountsOrThrow()
+/** Only expose the fields used to label a raw account option. */
+function rawAccountOptions(accounts: SiteAccount[]) {
   if (!Array.isArray(accounts)) return []
   return accounts.flatMap((account, index) => {
     if (typeof account.id !== "string" || account.id.length === 0) return []
@@ -148,6 +157,20 @@ export async function readRawBridgeAccounts(): Promise<
       },
     ]
   })
+}
+
+/** Resolve the display label of an active grant without exposing account secrets. */
+export async function readRawBridgeAccounts() {
+  return rawAccountOptions(await accountQueries.getAllAccountsOrThrow())
+}
+
+/** Capture labels and the identity used for consent from the same storage read. */
+export async function readRawBridgeSelection() {
+  const snapshot = await accountQueries.getAccountsWithOrderOrThrow()
+  return {
+    accounts: rawAccountOptions(snapshot.accounts),
+    selectionIdentity: await readGrantIdentity(snapshot),
+  }
 }
 
 /** Resolves a public snapshot reference to its current stable account identity. */
@@ -171,6 +194,53 @@ export async function readRawBridgeAccount(
   return Array.isArray(accounts)
     ? (accounts.find((account) => account.id === accountId) ?? null)
     : null
+}
+
+/** Bind ordinal references to their original identities without storing a second account list. */
+export async function readGrantIdentity(
+  snapshot?: Awaited<
+    ReturnType<typeof accountQueries.getAccountsWithOrderOrThrow>
+  >,
+): Promise<string | null> {
+  const stored = await getLocalStorageValues([
+    DEV_BRIDGE_INSTALLATION_KEY,
+    DEV_BRIDGE_ACCESS_KEY,
+  ])
+  const installation = stored[DEV_BRIDGE_INSTALLATION_KEY]
+  const credential = stored[DEV_BRIDGE_ACCESS_KEY]
+  if (
+    typeof installation !== "string" ||
+    !isAccessCredentialVerifier(credential)
+  )
+    return null
+  const { accounts, orderedAccountIds } =
+    snapshot ?? (await accountQueries.getAccountsWithOrderOrThrow())
+  // Bookmarks share the layout list but do not affect account consent or bridge numbering.
+  const accountOrder = filterKnownUniqueEntryIds(
+    orderedAccountIds,
+    new Set(accounts.map((account) => account.id)),
+  )
+  const identities = accounts.map((account) => [
+    account.id,
+    account.site_type,
+    account.site_url,
+    account.account_info?.id,
+    account.kimiOpenPlatformAuth?.organizationId,
+  ])
+  const payload = JSON.stringify([
+    installation,
+    credential.salt,
+    credential.verifier,
+    BRIDGE_SCOPES,
+    BRIDGE_REDACTION,
+    identities,
+    accountOrder,
+  ])
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(payload),
+  )
+  return toHex(new Uint8Array(digest))
 }
 
 /** Keeps snapshots separated across extension installations and browser profiles. */

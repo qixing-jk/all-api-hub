@@ -12,15 +12,14 @@ import {
   getPipePath as getInstallationPipePath,
   verifyPrivatePipePath,
 } from "./pipe-path.mjs"
+import {
+  ACCOUNT_SCOPE,
+  INSTALLATION_ID_PATTERN,
+  SCOPE_NOT_AUTHORIZED,
+  supportedScopes as scopes,
+} from "./request.mjs"
 
 const maximumMessageBytes = 8 * 1024 * 1024
-const scopes = new Set([
-  "accounts",
-  "configs",
-  "diagnostics",
-  "preferences",
-  "runtime",
-])
 let pending = Buffer.alloc(0)
 let processing = Promise.resolve()
 let active = { enabled: false, scopes: [], generation: 0 }
@@ -32,6 +31,8 @@ let windowsPipeHost
 let auditSequence = 0
 const pendingPipeReads = new Map()
 const activeSockets = new Set()
+const windowsReplies = new Map()
+const drainTimeoutMs = 500
 
 function writeMessage(message) {
   const body = Buffer.from(JSON.stringify(message))
@@ -137,6 +138,12 @@ async function startPipe(id) {
             resolve()
             continue
           }
+          if (line.startsWith("DONE ")) {
+            const id = line.slice(5)
+            windowsReplies.get(id)?.resolve()
+            windowsReplies.delete(id)
+            continue
+          }
           const separator = line.indexOf("\t")
           if (separator <= 0) continue
           const requestId = line.slice(0, separator)
@@ -144,6 +151,7 @@ async function startPipe(id) {
             line.slice(separator + 1),
             "base64",
           ).toString("utf8")
+          windowsReplies.set(requestId, Promise.withResolvers())
           void readPipeRequest(request)
             .catch(() => ({ status: 500, error: "READ_FAILED" }))
             .then((response) => {
@@ -205,6 +213,11 @@ async function readPipeRequest(line) {
     return { status: 400, error: "INVALID_REQUEST" }
   }
   const requested = Array.isArray(request.scopes) ? request.scopes : []
+  const rawAccount =
+    active.rawEnabled &&
+    request.raw === true &&
+    requested.length === 1 &&
+    requested[0] === ACCOUNT_SCOPE
   const client =
     typeof request.client === "string"
       ? request.client.slice(0, 80).replace(/[^a-zA-Z0-9._ -]/g, "")
@@ -215,7 +228,8 @@ async function readPipeRequest(line) {
     requested.length > scopes.size ||
     new Set(requested).size !== requested.length ||
     requested.some(
-      (scope) => !scopes.has(scope) || !active.scopes.includes(scope),
+      (scope) =>
+        !scopes.has(scope) || (!rawAccount && !active.scopes.includes(scope)),
     )
   ) {
     recordAudit(
@@ -223,7 +237,7 @@ async function readPipeRequest(line) {
       `${client}:${requested.filter((scope) => scopes.has(scope)).join(",")}`,
       403,
     )
-    return { status: 403, error: "SCOPE_NOT_AUTHORIZED" }
+    return { status: 403, error: SCOPE_NOT_AUTHORIZED }
   }
   if (typeof request.token !== "string" || request.token.length === 0) {
     recordAudit("pipe_read", `${client}:${requested.join(",")}`, 401)
@@ -270,14 +284,27 @@ async function stopPipe() {
   pendingPipeReads.clear()
   if (windowsPipeHost) {
     const helper = windowsPipeHost
+    // Keep the helper alive until it flushes the terminal denials to the clients.
+    if (windowsReplies.size) {
+      await Promise.race([
+        Promise.all([...windowsReplies.values()].map((reply) => reply.promise)),
+        new Promise((resolve) => setTimeout(resolve, drainTimeoutMs).unref()),
+      ])
+      windowsReplies.clear()
+    }
     windowsPipeHost = undefined
     helper.kill()
     if (helper.exitCode === null && helper.signalCode === null)
       await new Promise((resolve) => helper.once("exit", resolve))
   }
   if (pipeServer) {
-    for (const socket of activeSockets) socket.destroy()
+    // Refuse new connections and input while existing response writers drain.
+    for (const socket of activeSockets) socket.pause()
+    const timeout = setTimeout(() => {
+      for (const socket of activeSockets) socket.destroy()
+    }, drainTimeoutMs)
     await new Promise((resolve) => pipeServer.close(resolve))
+    clearTimeout(timeout)
     pipeServer = undefined
   }
   if (pipePath && process.platform !== "win32")
@@ -297,7 +324,7 @@ async function handle(message) {
     const id = message.installationId
     if (
       typeof id !== "string" ||
-      !/^[0-9a-f-]{36}$/i.test(id) ||
+      !INSTALLATION_ID_PATTERN.test(id) ||
       state?.enabled !== true ||
       !Array.isArray(state.scopes) ||
       state.scopes.length > scopes.size ||
@@ -314,6 +341,7 @@ async function handle(message) {
     active = {
       enabled: true,
       scopes: authorized,
+      rawEnabled: state.rawEnabled === true,
       generation: Number(state.generation) || 0,
     }
     snapshotsDirectory = path.join(rootDirectory(), id, "live")
@@ -353,7 +381,7 @@ async function handle(message) {
     }
     if (
       typeof message.installationId === "string" &&
-      /^[0-9a-f-]{36}$/i.test(message.installationId)
+      INSTALLATION_ID_PATTERN.test(message.installationId)
     ) {
       await rm(path.join(rootDirectory(), message.installationId, "live"), {
         recursive: true,
@@ -389,7 +417,7 @@ async function handle(message) {
       writeMessage({
         reqId: message.reqId,
         status: 403,
-        error: "SCOPE_NOT_AUTHORIZED",
+        error: SCOPE_NOT_AUTHORIZED,
       })
       return
     }
@@ -410,7 +438,7 @@ async function handle(message) {
         writeMessage({
           reqId: message.reqId,
           status: 403,
-          error: "SCOPE_NOT_AUTHORIZED",
+          error: SCOPE_NOT_AUTHORIZED,
         })
         return
       }

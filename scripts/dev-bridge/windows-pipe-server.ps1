@@ -83,6 +83,7 @@ public static class AahDevBridgePipeServer
             {
                 TaskCompletionSource<string> ignored;
                 Pending.TryRemove(requestId, out ignored);
+                lock (OutputLock) Console.Out.WriteLine("DONE " + requestId);
             }
         }
     }
