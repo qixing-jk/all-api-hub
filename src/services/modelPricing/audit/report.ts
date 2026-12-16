@@ -104,16 +104,35 @@ export type RecordField = (
   reason?: string,
 ) => void
 
-/** Collapse repeated occurrences without retaining a model, group, URL or response. */
-export function aggregateAudit(rows: readonly AuditRow[]) {
+/** Index only redacted rows. Replace changed counters so prior snapshots stay immutable. */
+export function createAuditHistory() {
   const byField = new Map<string, AuditRow>()
-  for (const row of rows) {
-    const key = JSON.stringify({ ...row, count: 0 })
-    const existing = byField.get(key)
-    if (existing) existing.count += row.count
-    else byField.set(key, { ...row })
+  let keys: string[] = []
+  let snapshot: AuditRow[] | undefined
+
+  /** Update only fields present in the incoming packet. */
+  function add(rows: readonly AuditRow[]) {
+    for (const row of rows) {
+      const key = JSON.stringify({ ...row, count: 0 })
+      const count = (byField.get(key)?.count ?? 0) + row.count
+      byField.set(key, { ...row, count })
+    }
+    snapshot = undefined
   }
-  return [...byField.keys()].sort().map((key) => byField.get(key)!)
+
+  /** Reuse the snapshot between reads and the sorted order until a new field arrives. */
+  function read() {
+    if (keys.length !== byField.size) keys = [...byField.keys()].sort()
+    return (snapshot ??= keys.map((key) => byField.get(key)!))
+  }
+  return { add, read }
+}
+
+/** Collapse one packet independently of the document's live history. */
+export function aggregateAudit(rows: readonly AuditRow[]) {
+  const history = createAuditHistory()
+  history.add(rows)
+  return history.read()
 }
 
 /** Each line stands alone. The console prefix is deliberately outside JSONL. */

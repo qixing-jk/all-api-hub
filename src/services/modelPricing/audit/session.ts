@@ -4,21 +4,21 @@ import {
 } from "~/services/accountSiteDefinitions/identifiers"
 
 import {
-  aggregateAudit,
   AUDIT_KINDS,
   AUDIT_PREFIX,
   AUDIT_SOURCES,
   AUDIT_STATUS,
   AUDIT_VERSION,
+  createAuditHistory,
   needsPricingReview,
   type AuditRow,
 } from "./report"
 import { scanPricingPacket } from "./scan"
 import { pricingWirePacket } from "./wire"
 
-let snapshot: AuditRow[] = []
+const history = createAuditHistory()
 const listeners = new Set<() => void>()
-export const readPricingAudit = () => snapshot
+export const readPricingAudit = history.read
 
 /** Subscribe in the current extension document only. */
 export function subscribePricingAudit(listener: () => void) {
@@ -30,7 +30,7 @@ export function subscribePricingAudit(listener: () => void) {
 
 /** Keep aggregate counts across concurrent loads. Do not forward to log history. */
 function publish(rows: AuditRow[]) {
-  snapshot = aggregateAudit([...snapshot, ...rows])
+  history.add(rows)
   for (const listener of listeners) listener()
   for (const row of rows.filter(needsPricingReview)) {
     // eslint-disable-next-line no-console -- machine-readable development signal must bypass persistent log history
