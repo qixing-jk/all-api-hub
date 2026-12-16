@@ -4,6 +4,9 @@ import { cn } from "~/lib/utils"
 
 export const BALANCED_RATE_COUNT = 6
 
+// In Chrome 114/116 Tailwind's @property variables make font-variant-numeric fall back to normal.
+export const modelRateAmount = "font-medium [font-variant-numeric:tabular-nums]"
+
 /** Both list items and named schedule groups reserve the same label gutter. */
 export const modelQuoteRow =
   "grid min-w-0 gap-x-4 gap-y-density-2 py-density-2 [@container(min-width:34rem)]:grid-cols-[11rem_minmax(0,1fr)]"
@@ -55,7 +58,7 @@ export function ModelRate({
   return (
     <div className="min-w-0 wrap-anywhere only:col-span-full only:flex only:flex-wrap only:items-baseline only:gap-x-2">
       <dt className="text-muted-foreground">{label}</dt>
-      <dd className={cn("font-medium tabular-nums", tone)}>{children}</dd>
+      <dd className={cn(modelRateAmount, tone)}>{children}</dd>
       {note && <dd className="text-muted-foreground">{note}</dd>}
     </div>
   )

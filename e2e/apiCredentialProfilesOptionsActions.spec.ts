@@ -1559,7 +1559,9 @@ test("recovers missing batch models and invalidates discovery when request heade
   await page.setViewportSize({ width: 1440, height: 900 })
   const worker = await getServiceWorker(context)
   const baseUrl = "https://manual.example.invalid"
+  // Storage sorts newest first. Manual must lead the completed catalog.
   const manual = createStoredApiCredentialProfile({
+    updatedAt: 2000,
     id: "manual",
     name: "Manual",
     baseUrl,
@@ -1567,6 +1569,7 @@ test("recovers missing batch models and invalidates discovery when request heade
     requestHeaders: { "X-Workspace": "private-fixture" },
   })
   const ready = createStoredApiCredentialProfile({
+    updatedAt: 1000,
     id: "ready",
     name: "Ready",
     baseUrl,

@@ -48,7 +48,8 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
   const desktopViewport = { width: 1536, height: 900 }
   await page.setViewportSize(desktopViewport)
   await page.emulateMedia({ reducedMotion: "reduce" })
-  await page.clock.install({ time: new Date("2026-12-04T02:00:00.000Z") })
+  // The clock is shared by both language tabs. Only the wall time matters.
+  await page.clock.setFixedTime(new Date("2026-12-04T02:00:00.000Z"))
   const models = [
     { id: 1, modelCode: tokenModel, shape: "token", type: "llm" },
     { id: 2, modelCode: "image-model", shape: "fixed_call", type: "image" },
@@ -1000,9 +1001,6 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
     flatComparison.locator('[data-slot="card"]').first(),
   )
   const chinesePage = await context.newPage()
-  await chinesePage.clock.install({
-    time: new Date("2026-12-04T02:00:00.000Z"),
-  })
   await forceExtensionLanguage(chinesePage, "zh-CN")
   await chinesePage.goto(
     `chrome-extension://${extensionId}/options.html?accountId=${accountId}#models`,
