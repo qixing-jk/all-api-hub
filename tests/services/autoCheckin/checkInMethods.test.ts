@@ -339,6 +339,68 @@ describe("check-in methods compatibility activation", () => {
   const readOnly = ["GET", "GET"] as const
   const retryClaim = [...readOnly, "POST"] as const
   const verifyRetry = [...retryClaim, "GET"] as const
+  it.each([
+    { readback: checked, expected: CHECKIN_RESULT_STATUS.SUCCESS },
+    { readback: unchecked, expected: CHECKIN_RESULT_STATUS.FAILED },
+    { readback: undefined, expected: CHECKIN_RESULT_STATUS.UNCERTAIN },
+  ])(
+    "reconciles unrecognized HTML after a daily claim without replay ($expected)",
+    async ({ readback, expected }) => {
+      const account = {
+        ...createNewApiExecutionAccount(),
+        site_url: ANYROUTER_CONSOLE.origin,
+        login: { methodId: ACCOUNT_LOGIN_PROVIDERS.LinuxDo },
+      }
+      const endpoint = `${account.site_url}${AUTO_CHECKIN_USER_CHECKIN_ENDPOINT}`
+      const methods: string[] = []
+      server.use(
+        http.get(endpoint, () => {
+          methods.push("GET")
+          const data = methods.length === 1 ? unchecked : readback
+          return data
+            ? HttpResponse.json({ success: true, data })
+            : HttpResponse.error()
+        }),
+        http.post(endpoint, () => {
+          methods.push("POST")
+          return HttpResponse.html(
+            "<html><body>Unexpected page</body></html>",
+            {
+              headers: { "content-type": "text/html; charset=utf-8" },
+            },
+          )
+        }),
+        http.get(`${account.site_url}/api/status`, () =>
+          HttpResponse.json({ success: true, data: { checkin_enabled: true } }),
+        ),
+      )
+      const recover = vi.fn()
+      onTestFinished(
+        registerBackgroundProtectionBypassExecutor({ execute: recover }),
+      )
+      const outcome = await executeSelectedCheckIn({
+        account,
+        globalAutomaticExecutionEnabled: true,
+        context: createExecutionContext(),
+        revalidateAccount: createMergingRevalidate(account).revalidateAccount,
+      })
+      expect(methods).toEqual(["GET", "POST", "GET"])
+      expect(recover).not.toHaveBeenCalled()
+      expect(outcome).toMatchObject({
+        kind: "executed",
+        result: {
+          status: expected,
+          ...(expected === CHECKIN_RESULT_STATUS.SUCCESS
+            ? {}
+            : {
+                reasonCode: AUTO_CHECKIN_SKIP_REASON.CHECKIN_UNCONFIRMED,
+                messageKey: "autoCheckin:skipReasons.checkin_unconfirmed",
+              }),
+        },
+      })
+    },
+  )
+
   const configuredClaimScenarios = [
     {
       scenario: "not yet granted",

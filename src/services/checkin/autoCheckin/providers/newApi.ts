@@ -303,6 +303,7 @@ function createDailyClaimRecovery(
 
   return {
     browserSessionFallback,
+    isConfiguredTokenClaim: recoverConfiguredClaim,
     getVerificationGuidance,
     get retried() {
       return retriedClaim
@@ -542,10 +543,17 @@ async function checkinNewApi(
             rawMessage: error.message,
           }
     if (context.mutationLifecycle?.dispatched) {
-      const result = resolveProviderErrorResult({
-        error,
-        mutationDispatched: true,
-      })
+      // An unexpected page can hide a grant. It supplies neither an upstream
+      // rejection nor evidence that a browser may safely repeat the claim.
+      const unexpectedResponse =
+        recovery.isConfiguredTokenClaim &&
+        error instanceof ApiError &&
+        error.statusCode === 200 &&
+        (error.code === API_ERROR_CODES.CONTENT_TYPE_MISMATCH ||
+          error.code === API_ERROR_CODES.JSON_PARSE_ERROR)
+      const result = unexpectedResponse
+        ? createUnconfirmedCheckInResult(account)
+        : resolveProviderErrorResult({ error, mutationDispatched: true })
       // Configured login makes this provider own readback even when the direct
       // API path ran. A lost response must never start a native-page mutation.
       if (

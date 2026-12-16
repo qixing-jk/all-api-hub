@@ -46,8 +46,9 @@ const anyRouterLogin = {
   loginMethod: ACCOUNT_LOGIN_PROVIDERS.LinuxDo,
 }
 
-const scriptChallenge =
-  '<html><script>const marker = "acw_sc__v2";</script></html>'
+// Preserve the observed inline challenge structure without replaying site code.
+const scriptChallenge = `<html><script>var arg1='${"0".repeat(40)}';document.cookie='acw_sc__v2='+value;</script></html>`
+const unexpectedPage = "<html><body>Unexpected page</body></html>"
 const tokenRequired = "Turnstile token is required"
 
 for (const fixture of [
@@ -72,6 +73,20 @@ for (const fixture of [
     expectedRequests: configuredClaimRequests,
   },
   {
+    scenario: "unexpected HTML",
+    ...anyRouterLogin,
+    protectedMethod: "both",
+    directClaimHtml: unexpectedPage,
+    expectedRequests: ["GET", "GET", "POST", "GET", "GET"],
+  },
+  {
+    scenario: "browser HTML",
+    ...anyRouterLogin,
+    protectedMethod: "both",
+    browserHtml: unexpectedPage,
+    expectedRequests: manualClaimRequests,
+  },
+  {
     scenario: "GitHub",
     ...fixtureLogin,
     protectedMethod: "both",
@@ -79,7 +94,7 @@ for (const fixture of [
   },
   {
     scenario: "manual verification",
-    browserRejection: scriptChallenge,
+    browserHtml: scriptChallenge,
     ...anyRouterLogin,
     protectedMethod: "both",
     expectedRequests: manualClaimRequests,
@@ -113,9 +128,13 @@ for (const fixture of [
     loginMethod,
     protectedMethod,
     expectedRequests,
+    directClaimHtml,
+    browserHtml,
     browserRejection,
     blockFinalReadback,
   } = {
+    directClaimHtml: scriptChallenge,
+    browserHtml: undefined,
     browserRejection: undefined,
     blockFinalReadback: false,
     ...fixture,
@@ -126,7 +145,9 @@ for (const fixture of [
     extensionId,
     extensionDir,
   }) => {
-    const manual = Boolean(browserRejection)
+    const unexpected =
+      directClaimHtml === unexpectedPage || browserHtml === unexpectedPage
+    const manual = Boolean(browserRejection) || browserHtml === scriptChallenge
     const accountId = "aliyun-new-api"
     let claims = 0
     let identityReadsBeforeClaim = 0
@@ -172,9 +193,19 @@ for (const fixture of [
       if (isClaim) {
         claims++
         if (claims === 1) expect(headers.cookie).toBeUndefined()
+        else {
+          expect(headers.cookie).toContain(
+            "checkin_fixture_session=browser-session",
+          )
+          expect(headers.authorization).toBe("Bearer e2e-token")
+          if (browserHtml)
+            return route.fulfill({
+              contentType: "text/html; charset=utf-8",
+              body: browserHtml,
+            })
+        }
       }
       if (
-        (isClaim && browserRejection === scriptChallenge) ||
         (!isClaim && claims === 2 && blockFinalReadback) ||
         ((protectedMethod === "both" || request.method() === protectedMethod) &&
           !headers.cookie?.includes(
@@ -183,8 +214,8 @@ for (const fixture of [
         headers.authorization !== "Bearer e2e-token"
       ) {
         return route.fulfill({
-          contentType: "text/html",
-          body: scriptChallenge,
+          contentType: "text/html; charset=utf-8",
+          body: isClaim ? directClaimHtml : scriptChallenge,
         })
       }
       if (isClaim && browserRejection)
@@ -243,10 +274,12 @@ for (const fixture of [
         return status?.perAccount?.[accountId]
       })
       .toMatchObject({
-        status: manual ? "failed" : "success",
+        status: manual || unexpected ? "failed" : "success",
         methodId: "new-api:daily-checkin",
       })
-    expect(claims).toBe(protectedMethod === "GET" ? 1 : 2)
+    expect(claims).toBe(
+      expectedRequests.filter((method) => method === "POST").length,
+    )
     expect(checkInRequests).toEqual(expectedRequests)
     expect(identityReadsBeforeClaim).toBe(0)
     if (protectedMethod === "POST") expect(siteVisits).toBe(1)
@@ -254,7 +287,11 @@ for (const fixture of [
       .getByRole("row")
       .filter({ hasText: "Aliyun New API fixture" })
     await expect(row).toContainText(
-      manual ? "refresh the account in the extension" : "Check-in successful",
+      unexpected
+        ? "check today’s record on the site"
+        : manual
+          ? "refresh the account in the extension"
+          : "Check-in successful",
     )
     if (manual) await expect(row).toContainText(`${siteUrl}/console/personal`)
     await captureVisualViews({
@@ -266,7 +303,7 @@ for (const fixture of [
       beforeCapture: () =>
         expect(
           page.getByText(
-            manual
+            manual || unexpected
               ? "Auto check-in finished with failures. See the results for details."
               : "Auto check-in completed.",
             { exact: true },
