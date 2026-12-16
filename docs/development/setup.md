@@ -39,6 +39,18 @@ To load the development extension in your own browser while the server is runnin
 
 For live desktop automation or Android Firefox, Edge, and Lemur debugging, use the [live-extension-ui-automation skill](../../.agents/skills/live-extension-ui-automation/SKILL.md). The [Android workflow](../../.agents/skills/live-extension-ui-automation/references/mobile-debugging.md) covers installed extensions, development installation, and hot updates.
 
+### React DevTools
+
+WXT development servers leave React DevTools off by default. Set `REACT_DEVTOOLS_ENABLED=true` in this checkout's `.env.local` or in the launching shell and restart the server to opt in. If you copied an older `.env.example`, remove that setting or set it to `false` to disable both startup and script injection.
+
+When enabled, the plugin checks IPv4 and IPv6 loopback for the standalone backend on `REACT_DEVTOOLS_PORT` (default `8097`). A matching backend on either address takes priority. If neither matches and a different HTTP service responds, the plugin skips injection. Choose a different port if another service needs that one.
+
+By default, the plugin starts the installed standalone when the port is free. It stops only the instance it started when the development server closes. Set `REACT_DEVTOOLS_AUTO_START=false` to manage the standalone yourself.
+
+If the first probe is inconclusive, the plugin waits up to `REACT_DEVTOOLS_MAX_WAIT` (default 5000 ms) for the backend. If the port is still unavailable and the listener cannot be identified, automatic mode warns and skips injection even with a fresh cache. Manual mode (`REACT_DEVTOOLS_AUTO_START=false`) still allows a fresh cache so you can start DevTools later.
+
+A cached script stays fresh for `REACT_DEVTOOLS_CACHE_DURATION` (default 86400000 ms, one day). A missing, expired, invalid or wrong-port cache needs a live backend before injection. Use `REACT_DEVTOOLS_FORCE_FETCH=true` to replace a fresh cache with the live script too.
+
 ## JetBrains project settings
 
 Open the worktree root as its own WebStorm project. WebStorm generates local project metadata under `.idea/`, which Git ignores. Keep that metadata with the checkout that generated it.
