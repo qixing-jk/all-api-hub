@@ -7,9 +7,11 @@ import {
   SPONSOR_REMOTE_CATALOG_V5_URL,
 } from "~/features/AccountManagement/sponsors/constants"
 import { MODEL_METADATA_URL } from "~/services/models/modelMetadata/constants"
+import { PRODUCT_ANNOUNCEMENT_REMOTE_URL } from "~/services/productAnnouncements/remoteFeed"
 import {
   installExtensionPageGuards,
   stubCommunityRemoteCatalog,
+  stubIsolatedPreviewNetwork,
   stubLlmMetadataIndex,
   stubSponsorRemoteCatalog,
   type ExtensionPageGuardOptions,
@@ -92,6 +94,32 @@ function createRouteContext() {
 }
 
 describe("E2E external route stubs", () => {
+  it("covers startup requests while the browser is still installing preview routes", async () => {
+    const { context, route } = createRouteContext()
+    const installing = stubIsolatedPreviewNetwork(context)
+    // The running service worker can fetch before the first route promise resolves.
+    const [guard, block] = route.mock.calls[0]!
+    const initialRoutes = route.mock.calls.slice(1).map(([matcher]) => matcher)
+    const calls = await installing
+    expect(guard).toEqual(/^https?:/)
+    expect(initialRoutes).toEqual(
+      expect.arrayContaining([
+        PRODUCT_ANNOUNCEMENT_REMOTE_URL,
+        MODEL_METADATA_URL,
+        SPONSOR_REMOTE_CATALOG_V5_URL,
+        "https://raw.githubusercontent.com/qixing-jk/all-api-hub/main/public/community-resources.v1.json",
+      ]),
+    )
+    const request = () => ({ url: () => "https://models.dev/other?private=1" })
+    const abort = vi.fn()
+    await block(
+      { request, abort } as unknown as Route,
+      request() as ReturnType<Route["request"]>,
+    )
+    expect(abort).toHaveBeenCalled()
+    expect(calls).toEqual(["https://models.dev"])
+  })
+
   it("serves a valid empty community catalog without using the network", async () => {
     const { context, route: registerRoute } = createRouteContext()
     await stubCommunityRemoteCatalog(context)

@@ -982,6 +982,9 @@ test("OpenRouter auto-detect bootstrap creates and saves one management key", as
 }) => {
   const serviceWorker = await getServiceWorker(context)
   await seedUserPreferences(serviceWorker, {
+    // Saving starts a background history sync against /api/log/self, outside
+    // this management-key fixture. Keep unexpected OpenRouter requests fatal.
+    usageHistory: { enabled: false },
     tempWindowFallback: {
       enabled: false,
     },

@@ -13,8 +13,7 @@ import { PRODUCT_ANNOUNCEMENT_REMOTE_URL } from "~/services/productAnnouncements
 import { test as base, expect } from "~~/e2e/fixtures/extensionTest"
 import {
   forceExtensionLanguage,
-  stubBackgroundRemoteFeeds,
-  stubLlmMetadataIndex,
+  stubIsolatedPreviewNetwork,
 } from "~~/e2e/utils/commonUserFlows"
 import {
   assertModelCardFrame,
@@ -105,15 +104,7 @@ async function createPreviewSession(
 ) {
   const context = page.context()
   await forceExtensionLanguage(page, "en")
-  // Register shell fixtures after this guard so Playwright tries them first.
-  // Block and count all other HTTP traffic, including calls from newly opened tabs.
-  const calls: string[] = []
-  await context.route(/^https?:/, (route) => {
-    calls.push(new URL(route.request().url()).origin)
-    return route.abort()
-  })
-  await stubBackgroundRemoteFeeds(context)
-  await stubLlmMetadataIndex(context)
+  const calls = await stubIsolatedPreviewNetwork(context)
   await page.emulateMedia({ reducedMotion: "reduce" })
   await page.setViewportSize({ width: 1536, height: 1550 })
   await page.goto(`chrome-extension://${extensionId}/options.html#models`)

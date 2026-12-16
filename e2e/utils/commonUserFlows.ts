@@ -203,15 +203,17 @@ export async function stubLlmMetadataIndex(
       },
     )
   }
-  await context.route(MODEL_METADATA_URL, (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({ models: [] }),
-    }),
-  )
-  await stubSponsorRemoteCatalog(context)
-  await stubCommunityRemoteCatalog(context)
+  await Promise.all([
+    context.route(MODEL_METADATA_URL, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ models: [] }),
+      }),
+    ),
+    stubSponsorRemoteCatalog(context),
+    stubCommunityRemoteCatalog(context),
+  ])
 }
 
 /**
@@ -219,22 +221,24 @@ export async function stubLlmMetadataIndex(
  * refreshes do not depend on a PR branch asset already existing on main.
  */
 export async function stubSponsorRemoteCatalog(context: BrowserContext) {
-  await context.route(SPONSOR_REMOTE_CATALOG_V5_URL, (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify(E2E_SPONSOR_CATALOG_PAYLOAD),
-    }),
-  )
-  await context.route(
-    "https://raw.githubusercontent.com/qixing-jk/all-api-hub/main/resources/partners/icons/**",
-    (route) =>
+  await Promise.all([
+    context.route(SPONSOR_REMOTE_CATALOG_V5_URL, (route) =>
       route.fulfill({
-        status: 404,
-        contentType: "text/plain",
-        body: "Not Found",
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(E2E_SPONSOR_CATALOG_PAYLOAD),
       }),
-  )
+    ),
+    context.route(
+      "https://raw.githubusercontent.com/qixing-jk/all-api-hub/main/resources/partners/icons/**",
+      (route) =>
+        route.fulfill({
+          status: 404,
+          contentType: "text/plain",
+          body: "Not Found",
+        }),
+    ),
+  ])
 }
 
 /** Keeps community preloading independent of remote availability in unrelated E2E flows. */
@@ -247,12 +251,30 @@ export async function stubCommunityRemoteCatalog(context: BrowserContext) {
 
 /** Keep incidental feed refreshes local; scenario routes registered later override these. */
 export async function stubBackgroundRemoteFeeds(context: BrowserContext) {
-  await context.route(PRODUCT_ANNOUNCEMENT_REMOTE_URL, (route) =>
-    route.fulfill({ json: bundledAnnouncements }),
-  )
-  await context.route(`${LDOH_ORIGIN}${LDOH_SITES_ENDPOINT}`, (route) =>
-    route.fulfill({ json: { sites: [] } }),
-  )
+  await Promise.all([
+    context.route(PRODUCT_ANNOUNCEMENT_REMOTE_URL, (route) =>
+      route.fulfill({ json: bundledAnnouncements }),
+    ),
+    context.route(`${LDOH_ORIGIN}${LDOH_SITES_ENDPOINT}`, (route) =>
+      route.fulfill({ json: { sites: [] } }),
+    ),
+  ])
+}
+
+/** Block and record non-fixture HTTP traffic from every tab and the service worker. */
+export async function stubIsolatedPreviewNetwork(context: BrowserContext) {
+  const calls: string[] = []
+  // Playwright checks the last registered handler first. Register the guard
+  // and every shell fixture before yielding to in-flight startup requests.
+  await Promise.all([
+    context.route(/^https?:/, (route) => {
+      calls.push(new URL(route.request().url()).origin)
+      return route.abort()
+    }),
+    stubBackgroundRemoteFeeds(context),
+    stubLlmMetadataIndex(context),
+  ])
+  return calls
 }
 
 /**
