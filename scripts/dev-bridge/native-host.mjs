@@ -12,15 +12,14 @@ import {
   getPipePath as getInstallationPipePath,
   verifyPrivatePipePath,
 } from "./pipe-path.mjs"
+import {
+  ACCOUNT_SCOPE,
+  INSTALLATION_ID_PATTERN,
+  SCOPE_NOT_AUTHORIZED,
+  supportedScopes as scopes,
+} from "./request.mjs"
 
 const maximumMessageBytes = 8 * 1024 * 1024
-const scopes = new Set([
-  "accounts",
-  "configs",
-  "diagnostics",
-  "preferences",
-  "runtime",
-])
 let pending = Buffer.alloc(0)
 let processing = Promise.resolve()
 let active = { enabled: false, scopes: [], generation: 0 }
@@ -205,6 +204,11 @@ async function readPipeRequest(line) {
     return { status: 400, error: "INVALID_REQUEST" }
   }
   const requested = Array.isArray(request.scopes) ? request.scopes : []
+  const rawAccount =
+    active.rawEnabled &&
+    request.raw === true &&
+    requested.length === 1 &&
+    requested[0] === ACCOUNT_SCOPE
   const client =
     typeof request.client === "string"
       ? request.client.slice(0, 80).replace(/[^a-zA-Z0-9._ -]/g, "")
@@ -215,7 +219,8 @@ async function readPipeRequest(line) {
     requested.length > scopes.size ||
     new Set(requested).size !== requested.length ||
     requested.some(
-      (scope) => !scopes.has(scope) || !active.scopes.includes(scope),
+      (scope) =>
+        !scopes.has(scope) || (!rawAccount && !active.scopes.includes(scope)),
     )
   ) {
     recordAudit(
@@ -223,7 +228,7 @@ async function readPipeRequest(line) {
       `${client}:${requested.filter((scope) => scopes.has(scope)).join(",")}`,
       403,
     )
-    return { status: 403, error: "SCOPE_NOT_AUTHORIZED" }
+    return { status: 403, error: SCOPE_NOT_AUTHORIZED }
   }
   if (typeof request.token !== "string" || request.token.length === 0) {
     recordAudit("pipe_read", `${client}:${requested.join(",")}`, 401)
@@ -297,7 +302,7 @@ async function handle(message) {
     const id = message.installationId
     if (
       typeof id !== "string" ||
-      !/^[0-9a-f-]{36}$/i.test(id) ||
+      !INSTALLATION_ID_PATTERN.test(id) ||
       state?.enabled !== true ||
       !Array.isArray(state.scopes) ||
       state.scopes.length > scopes.size ||
@@ -314,6 +319,7 @@ async function handle(message) {
     active = {
       enabled: true,
       scopes: authorized,
+      rawEnabled: state.rawEnabled === true,
       generation: Number(state.generation) || 0,
     }
     snapshotsDirectory = path.join(rootDirectory(), id, "live")
@@ -353,7 +359,7 @@ async function handle(message) {
     }
     if (
       typeof message.installationId === "string" &&
-      /^[0-9a-f-]{36}$/i.test(message.installationId)
+      INSTALLATION_ID_PATTERN.test(message.installationId)
     ) {
       await rm(path.join(rootDirectory(), message.installationId, "live"), {
         recursive: true,
@@ -389,7 +395,7 @@ async function handle(message) {
       writeMessage({
         reqId: message.reqId,
         status: 403,
-        error: "SCOPE_NOT_AUTHORIZED",
+        error: SCOPE_NOT_AUTHORIZED,
       })
       return
     }
@@ -410,7 +416,7 @@ async function handle(message) {
         writeMessage({
           reqId: message.reqId,
           status: 403,
-          error: "SCOPE_NOT_AUTHORIZED",
+          error: SCOPE_NOT_AUTHORIZED,
         })
         return
       }

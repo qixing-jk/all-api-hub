@@ -101,6 +101,7 @@ describe("native bridge host snapshots", () => {
       const read = (
         requestedScopes: string[],
         token: string | null = "test-token",
+        raw = false,
       ) =>
         new Promise<Record<string, unknown>>((resolve, reject) => {
           const socket = net.createConnection(published.pipe)
@@ -111,6 +112,7 @@ describe("native bridge host snapshots", () => {
               `${JSON.stringify({
                 scopes: requestedScopes,
                 client: "native-host-test",
+                ...(raw && { raw, accountRef: 1 }),
                 ...(token === null ? {} : { token }),
               })}\n`,
             ),
@@ -179,6 +181,26 @@ describe("native bridge host snapshots", () => {
         }),
       )
       expect(JSON.stringify(auditResponse.entries)).not.toContain("test-token")
+      send({
+        command: "publish",
+        installationId: id,
+        state: {
+          enabled: true,
+          scopes: [],
+          rawEnabled: true,
+          redaction: "redacted",
+          generation: 4,
+        },
+        snapshots: {},
+      })
+      await waitFor("published")
+      await expect(stat(filename)).rejects.toThrow()
+      expect((await read(["accounts"])).status).toBe(403)
+      expect((await read(["accounts"], "test-token", true)).status).toBe(200)
+      expect((await read(["configs"], "test-token", true)).status).toBe(403)
+      expect(
+        (await read(["accounts", "configs"], "test-token", true)).status,
+      ).toBe(403)
       await mkdir(path.join(published.directory, "configs.json"))
       send({
         command: "publish",

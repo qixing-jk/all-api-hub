@@ -1,9 +1,15 @@
 import { describe, expect, it, vi } from "vitest"
 
 import { DevBridge } from "~/services/devBridge/bridge"
+import {
+  BRIDGE_REDACTION,
+  BRIDGE_SCOPES,
+  GRANT_DURATION,
+} from "~/services/devBridge/contracts"
 
 function fixture() {
   const deps = {
+    readGrantIdentity: vi.fn(async () => "identity"),
     isUnlocked: vi.fn(async () => true),
     hasPermission: vi.fn(async () => true),
     hasAccessCredential: vi.fn(async () => true),
@@ -43,6 +49,114 @@ function fixture() {
 }
 
 describe("developer bridge authorization", () => {
+  it("allows the five domains and individual raw reads for multiple accounts without widening snapshot detail", async () => {
+    const { bridge, deps } = fixture()
+    await bridge.configure({ enabled: true })
+    const before = Date.now()
+    const { persistent } = await bridge.configure({
+      scopes: [...BRIDGE_SCOPES],
+      duration: GRANT_DURATION.Day,
+    })
+    expect(persistent?.expiresAt).toBeGreaterThanOrEqual(before + 86_400_000)
+    expect(persistent?.expiresAt).toBeLessThanOrEqual(Date.now() + 86_400_000)
+    await bridge.configure({
+      raw: { allAccounts: true, duration: GRANT_DURATION.Day },
+      selectionIdentity: "identity",
+    })
+    const token = "test-token"
+    const scopes = [
+      "accounts",
+      "configs",
+      "preferences",
+      "diagnostics",
+      "runtime",
+    ]
+    expect(await bridge.read({ token, scopes })).toMatchObject({ status: 200 })
+    expect(
+      await bridge.read({ token, scopes, redaction: BRIDGE_REDACTION.Masked }),
+    ).toMatchObject({ status: 403 })
+    for (const accountRef of [1, 2]) {
+      expect(
+        await bridge.read({
+          token,
+          scopes: ["accounts"],
+          raw: true,
+          accountRef,
+        }),
+      ).toMatchObject({
+        status: 200,
+        snapshots: { accounts: [{ id: "account-" + accountRef }] },
+      })
+    }
+    expect(
+      await bridge.read({ token, scopes, raw: true, accountRef: 1 }),
+    ).toMatchObject({ status: 403 })
+    expect(
+      await bridge.read({ token, scopes: ["accounts"], raw: true }),
+    ).toMatchObject({ status: 403 })
+    expect(deps.readRawAccount).toHaveBeenCalledTimes(2)
+  })
+
+  it("cancels a pending explicit raw grant and revokes active raw access without ending snapshots", async () => {
+    const { bridge, deps } = fixture()
+    await bridge.configure({ enabled: true })
+    await bridge.configure({
+      scopes: ["runtime"],
+      duration: GRANT_DURATION.Permanent,
+    })
+    deps.readRawAccount.mockImplementationOnce(async () => {
+      await bridge.revokeRaw()
+      return { id: "account-1" }
+    })
+    const raw = { accountId: "account-1", duration: GRANT_DURATION.Permanent }
+    await bridge.configure({ raw, selectionIdentity: "identity" })
+    expect(bridge.getRawAccess()).toBeUndefined()
+    await bridge.configure({ raw, selectionIdentity: "identity" })
+    expect(bridge.getRawAccess()).toMatchObject({ accountId: "account-1" })
+    await bridge.revokeRaw()
+    expect(bridge.getRawAccess()).toBeUndefined()
+    expect(bridge.getState()).toMatchObject({
+      scopes: ["runtime"],
+      persistent: { expiresAt: null },
+    })
+  })
+
+  it("rejects an in-flight full snapshot after account replacement during the audit", async () => {
+    const { bridge, deps } = fixture()
+    await bridge.configure({ enabled: true })
+    await bridge.configure({
+      scopes: [...BRIDGE_SCOPES],
+      duration: GRANT_DURATION.Permanent,
+    })
+    deps.audit.mockImplementationOnce(async () => {
+      deps.readGrantIdentity.mockResolvedValue("other-account")
+    })
+    expect(
+      await bridge.read({ token: "test-token", scopes: ["accounts"] }),
+    ).toMatchObject({ status: 403 })
+    expect(bridge.getState().enabled).toBe(false)
+  })
+
+  it("never completes a pending full consent after a newer revocation", async () => {
+    const { bridge, deps } = fixture()
+    await bridge.configure({ enabled: true })
+    deps.readGrantIdentity.mockImplementationOnce(async () => {
+      await bridge.configure({ enabled: false })
+      return "identity"
+    })
+    expect(
+      await bridge.configure({
+        scopes: [...BRIDGE_SCOPES],
+        duration: GRANT_DURATION.Permanent,
+      }),
+    ).toMatchObject({
+      enabled: false,
+      scopes: [],
+    })
+    expect(bridge.getState().persistent).toBeUndefined()
+    expect(deps.publish).toHaveBeenCalledOnce()
+  })
+
   it("requires the master switch and explicit domain consent before reading", async () => {
     const { bridge, deps } = fixture()
     expect(
@@ -377,7 +491,7 @@ describe("developer bridge authorization", () => {
     const { bridge, deps } = fixture()
     await bridge.configure({ enabled: true })
     await bridge.configure({ scope: "accounts", allowed: true })
-    await bridge.unlockRaw("account-1")
+    await bridge.unlockRaw("account-1", "identity")
 
     expect(
       await bridge.read({
@@ -394,7 +508,7 @@ describe("developer bridge authorization", () => {
     const { bridge, deps } = fixture()
     await bridge.configure({ enabled: true })
     await bridge.configure({ scope: "accounts", allowed: true })
-    const grant = await bridge.unlockRaw("account-2")
+    const grant = await bridge.unlockRaw("account-2", "identity")
     deps.readRawAccount.mockClear()
 
     expect(grant.expiresAt - Date.now()).toBeLessThanOrEqual(5 * 60 * 1000)
@@ -439,7 +553,7 @@ describe("developer bridge authorization", () => {
     const { bridge, deps } = fixture()
     await bridge.configure({ enabled: true })
     await bridge.configure({ scope: "accounts", allowed: true })
-    await bridge.unlockRaw("account-1")
+    await bridge.unlockRaw("account-1", "identity")
     deps.hasAccessCredential
       .mockResolvedValueOnce(true)
       .mockResolvedValueOnce(false)
@@ -454,7 +568,7 @@ describe("developer bridge authorization", () => {
     ).toEqual({ status: 403, error: "ACCESS_PASSWORD_NOT_CONFIGURED" })
     expect(deps.saveRawSession).toHaveBeenLastCalledWith(undefined)
 
-    await bridge.unlockRaw("account-1")
+    await bridge.unlockRaw("account-1", "identity")
     deps.readRawAccount.mockResolvedValueOnce(null)
     expect(
       await bridge.read({
@@ -470,7 +584,7 @@ describe("developer bridge authorization", () => {
     const { bridge, deps } = fixture()
     await bridge.configure({ enabled: true })
     await bridge.configure({ scope: "accounts", allowed: true })
-    await bridge.unlockRaw("stable-account-a")
+    await bridge.unlockRaw("stable-account-a", "identity")
     deps.readRawAccount.mockClear()
     deps.resolveRawAccountId.mockResolvedValueOnce("stable-account-b")
 
@@ -492,7 +606,7 @@ describe("developer bridge authorization", () => {
       const { bridge, deps } = fixture()
       await bridge.configure({ enabled: true })
       await bridge.configure({ scope: "accounts", allowed: true })
-      await bridge.unlockRaw("account-2")
+      await bridge.unlockRaw("account-2", "identity")
       deps.readRawAccount.mockClear()
       vi.advanceTimersByTime(5 * 60 * 1000)
 
@@ -547,7 +661,7 @@ describe("developer bridge authorization", () => {
       () => new Promise((resolve) => (finishRead = resolve)),
     )
 
-    const unlock = bridge.unlockRaw("account-1")
+    const unlock = bridge.unlockRaw("account-1", "identity")
     await vi.waitFor(() => expect(finishRead).toBeTypeOf("function"))
     await bridge.revokeRaw()
     finishRead({ id: "account-1", apiKey: "raw-secret" })
@@ -572,7 +686,7 @@ describe("developer bridge authorization", () => {
       () => new Promise((resolve) => (finishSave = resolve)),
     )
 
-    const unlock = bridge.unlockRaw("account-1")
+    const unlock = bridge.unlockRaw("account-1", "identity")
     await vi.waitFor(() => expect(finishSave).toBeTypeOf("function"))
     const revoke = bridge.revokeRaw()
     finishSave()
@@ -599,7 +713,7 @@ describe("developer bridge authorization", () => {
       () => new Promise((resolve) => (finishAudit = resolve)),
     )
 
-    const unlock = bridge.unlockRaw("account-1")
+    const unlock = bridge.unlockRaw("account-1", "identity")
     await vi.waitFor(() => expect(finishAudit).toBeTypeOf("function"))
     await bridge.revokeRaw()
     finishAudit()
@@ -621,7 +735,7 @@ describe("developer bridge authorization", () => {
     await bridge.configure({ scope: "accounts", allowed: true })
     deps.saveRawSession.mockRejectedValueOnce(new Error("SESSION_WRITE_FAILED"))
 
-    await expect(bridge.unlockRaw("account-1")).rejects.toThrow(
+    await expect(bridge.unlockRaw("account-1", "identity")).rejects.toThrow(
       "SESSION_WRITE_FAILED",
     )
     expect(
@@ -656,9 +770,9 @@ describe("developer bridge authorization", () => {
       if (persisted?.rawGrantId === expected.rawGrantId) persisted = undefined
     })
 
-    const olderUnlock = bridge.unlockRaw("account-1")
+    const olderUnlock = bridge.unlockRaw("account-1", "identity")
     await vi.waitFor(() => expect(failOlderSave).toBeTypeOf("function"))
-    const newerUnlock = bridge.unlockRaw("account-2")
+    const newerUnlock = bridge.unlockRaw("account-2", "identity")
     failOlderSave(new Error("OLDER_SESSION_SAVE_FAILED"))
 
     await expect(olderUnlock).rejects.toThrow("OLDER_SESSION_SAVE_FAILED")
@@ -692,10 +806,10 @@ describe("developer bridge authorization", () => {
       if (persisted?.rawGrantId === expected.rawGrantId) persisted = undefined
     })
 
-    const olderUnlock = bridge.unlockRaw("account-1")
+    const olderUnlock = bridge.unlockRaw("account-1", "identity")
     await vi.waitFor(() => expect(finishSave).toBeTypeOf("function"))
     deps.hasAccessCredential.mockResolvedValueOnce(false)
-    await expect(bridge.unlockRaw("account-2")).rejects.toThrow(
+    await expect(bridge.unlockRaw("account-2", "identity")).rejects.toThrow(
       "RAW_ACCESS_NOT_AUTHORIZED",
     )
     finishSave()
@@ -732,10 +846,10 @@ describe("developer bridge authorization", () => {
       if (persisted?.rawGrantId === expected.rawGrantId) persisted = undefined
     })
 
-    const olderUnlock = bridge.unlockRaw("account-1")
+    const olderUnlock = bridge.unlockRaw("account-1", "identity")
     await vi.waitFor(() => expect(finishAudit).toBeTypeOf("function"))
     deps.hasAccessCredential.mockResolvedValueOnce(false)
-    await expect(bridge.unlockRaw("account-2")).rejects.toThrow(
+    await expect(bridge.unlockRaw("account-2", "identity")).rejects.toThrow(
       "RAW_ACCESS_NOT_AUTHORIZED",
     )
     finishAudit()
@@ -793,9 +907,9 @@ describe("developer bridge authorization", () => {
       if (persisted?.rawGrantId === expected.rawGrantId) persisted = undefined
     })
 
-    const olderUnlock = bridge.unlockRaw("account-1")
+    const olderUnlock = bridge.unlockRaw("account-1", "identity")
     await vi.waitFor(() => expect(failOlderSave).toBeTypeOf("function"))
-    const newerUnlock = bridge.unlockRaw("account-2")
+    const newerUnlock = bridge.unlockRaw("account-2", "identity")
     failOlderSave(new Error("OLDER_SESSION_SAVE_FAILED"))
     await olderCleanupStarted
     await newerSaveFinished
@@ -879,7 +993,7 @@ describe("developer bridge authorization", () => {
     const { bridge, deps } = fixture()
     await bridge.configure({ enabled: true })
     await bridge.configure({ scope: "accounts", allowed: true })
-    await bridge.unlockRaw("account-1")
+    await bridge.unlockRaw("account-1", "identity")
     let finishAudit!: () => void
     deps.audit.mockImplementationOnce(
       () => new Promise((resolve) => (finishAudit = resolve)),
@@ -926,7 +1040,7 @@ describe("developer bridge authorization", () => {
     const { bridge, deps } = fixture()
     await bridge.configure({ enabled: true })
     await bridge.configure({ scope: "accounts", allowed: true })
-    await bridge.unlockRaw("account-1")
+    await bridge.unlockRaw("account-1", "identity")
     let finishTokenCheck!: (value: boolean) => void
     let tokenChecks = 0
     deps.verifyAccessToken.mockImplementation(async () => {
@@ -956,7 +1070,7 @@ describe("developer bridge authorization", () => {
     const { bridge, deps } = fixture()
     await bridge.configure({ enabled: true })
     await bridge.configure({ scope: "accounts", allowed: true })
-    await bridge.unlockRaw("account-1")
+    await bridge.unlockRaw("account-1", "identity")
     deps.publish.mockRejectedValueOnce(new Error("HOST_PUBLISH_FAILED"))
 
     await expect(bridge.configure({ redaction: "masked" })).rejects.toThrow(
@@ -980,7 +1094,7 @@ describe("developer bridge authorization", () => {
       const { bridge, deps } = fixture()
       await bridge.configure({ enabled: true })
       await bridge.configure({ scope: "accounts", allowed: true })
-      await bridge.unlockRaw("account-1")
+      await bridge.unlockRaw("account-1", "identity")
       let finishAudit!: () => void
       deps.audit.mockImplementationOnce(
         () => new Promise((resolve) => (finishAudit = resolve)),

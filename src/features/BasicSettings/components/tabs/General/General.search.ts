@@ -74,7 +74,22 @@ export const generalSearchSections: OptionsSearchItemDefinition[] = [
     207,
     {
       descriptionKey: "settings:devBridge.description",
-      keywords: ["native host", "snapshot", "external tools", "developer"],
+      keywords: [
+        "native host",
+        "snapshot",
+        "external tools",
+        "developer",
+        "persistent",
+        "raw",
+        "grant all",
+        "duration",
+        "all accounts",
+        "有效期",
+        "全部账号",
+        "永久",
+        "明文",
+        "授权全部",
+      ],
     },
   ),
   buildSectionDefinition(

@@ -6,6 +6,15 @@ export const INSTALLATION_ID_PATTERN = /^[0-9a-f-]{36}$/i
 export const ACCOUNT_SCOPE = "accounts"
 export const SCOPE_NOT_AUTHORIZED = "SCOPE_NOT_AUTHORIZED"
 
+// Keep both the host and the standalone reader usable without a TypeScript loader.
+export const supportedScopes = new Set([
+  ACCOUNT_SCOPE,
+  "configs",
+  "diagnostics",
+  "preferences",
+  "runtime",
+])
+
 // Leave time for the host to return its own 10-second READ_TIMEOUT.
 const PIPE_IDLE_TIMEOUT_MS = 15_000
 

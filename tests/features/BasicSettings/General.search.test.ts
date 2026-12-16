@@ -8,6 +8,18 @@ import {
 import { LOGGING_SETTINGS_TARGET_IDS } from "~/features/BasicSettings/components/tabs/General/searchTargets"
 
 describe("general settings search definitions", () => {
+  it("routes duration and account scope searches to the developer bridge", () => {
+    const section = generalSearchSections.find(
+      (item) => item.id === "section:developer-data-bridge",
+    )
+    expect(section?.keywords).toEqual(
+      expect.arrayContaining(["duration", "全部账号"]),
+    )
+    expect(section?.targetId).toBe("developer-data-bridge")
+    expect(BASIC_SETTINGS_ANCHOR_TO_TAB["developer-data-bridge"]).toBe(
+      "general",
+    )
+  })
   it("keeps the log history control and its deep-link target in general settings", () => {
     const control = generalSearchControls.find(
       (item) => item.id === "control:logging-history",

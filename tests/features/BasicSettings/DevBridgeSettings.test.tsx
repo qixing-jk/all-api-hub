@@ -3,6 +3,13 @@ import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import DevBridgeSettings from "~/features/BasicSettings/components/tabs/General/DevBridgeSettings"
+import enSettings from "~/locales/en/settings.json"
+import zhCnSettings from "~/locales/zh-CN/settings.json"
+import {
+  BRIDGE_ERROR,
+  GRANT_END_REASON,
+  GRANT_KIND,
+} from "~/services/devBridge/contracts"
 
 const {
   sendRuntimeMessageMock,
@@ -104,8 +111,12 @@ describe("DevBridgeSettings", () => {
   })
 
   it.each([
-    ["HOST_START_TIMEOUT", "settings:devBridge.hostStartTimeout", true],
-    ["DEV_MODE_LOCKED", "settings:devBridge.devModeRequired", false],
+    [
+      BRIDGE_ERROR.HostStartTimeout,
+      "settings:devBridge.hostStartTimeout",
+      true,
+    ],
+    [BRIDGE_ERROR.DevModeLocked, "settings:devBridge.devModeRequired", false],
   ])(
     "shows recovery appropriate to %s from the host",
     async (error, message, retryAvailable) => {
@@ -149,7 +160,10 @@ describe("DevBridgeSettings", () => {
           generation: 0,
         },
       })
-      .mockResolvedValueOnce({ success: false, error: "HOST_NOT_FOUND" })
+      .mockResolvedValueOnce({
+        success: false,
+        error: BRIDGE_ERROR.HostNotFound,
+      })
       .mockResolvedValueOnce({
         success: true,
         state: {
@@ -236,6 +250,7 @@ describe("DevBridgeSettings", () => {
       expect(sendRuntimeMessageMock).toHaveBeenLastCalledWith({
         action: "devBridge",
         operation: "rawAccounts",
+        explicit: true,
       })
     })
   })
@@ -389,7 +404,7 @@ describe("DevBridgeSettings", () => {
       })
       .mockResolvedValueOnce({
         success: false,
-        error: "HOST_DISCONNECTED",
+        error: BRIDGE_ERROR.HostDisconnected,
         state: {
           enabled: false,
           scopes: [],
@@ -430,7 +445,7 @@ describe("DevBridgeSettings", () => {
       })
       .mockResolvedValueOnce({
         success: false,
-        error: "HOST_NOT_FOUND",
+        error: BRIDGE_ERROR.HostNotFound,
         state: {
           enabled: false,
           scopes: [],
@@ -499,7 +514,10 @@ describe("DevBridgeSettings", () => {
             generation: 0,
           },
         })
-        .mockResolvedValueOnce({ success: false, error: "HOST_NOT_FOUND" })
+        .mockResolvedValueOnce({
+          success: false,
+          error: BRIDGE_ERROR.HostNotFound,
+        })
 
       render(<DevBridgeSettings />)
       await userEvent.setup().click(await screen.findByRole("switch"))
@@ -613,7 +631,7 @@ describe("DevBridgeSettings", () => {
       })
       .mockResolvedValueOnce({
         success: false,
-        error: "ACCESS_PASSWORD_LENGTH",
+        error: BRIDGE_ERROR.AccessPasswordLength,
       })
 
     render(<DevBridgeSettings />)
@@ -634,6 +652,468 @@ describe("DevBridgeSettings", () => {
     expect(password).toHaveValue("a sufficiently long password")
   })
 
+  it.each(Object.values(GRANT_END_REASON))(
+    "explains why the bridge closed when access is %s",
+    async (reason) => {
+      sendRuntimeMessageMock.mockResolvedValueOnce({
+        success: true,
+        state: {
+          enabled: false,
+          scopes: [],
+          redaction: "redacted",
+          generation: 2,
+          grantEndReason: reason,
+        },
+      })
+      render(<DevBridgeSettings />)
+      expect(await screen.findByRole("status")).toHaveTextContent(
+        reason === GRANT_END_REASON.Expired
+          ? "settings:devBridge.grantExpired"
+          : "settings:devBridge.grantInvalidated",
+      )
+    },
+  )
+
+  it.each(Object.values(GRANT_KIND))(
+    "identifies expired %s without claiming the bridge closed",
+    async (expiredAccess) => {
+      const rawEnabled = expiredAccess === GRANT_KIND.Domains
+      sendRuntimeMessageMock.mockResolvedValueOnce({
+        success: true,
+        state: {
+          enabled: true,
+          scopes: rawEnabled ? [] : ["runtime"],
+          rawEnabled,
+          expiredAccess,
+          redaction: "redacted",
+          generation: 2,
+        },
+        hasAccessPassword: true,
+        hostConnected: true,
+        rawAccess: rawEnabled
+          ? { allAccounts: true, expiresAt: null, session: false }
+          : undefined,
+      })
+      render(<DevBridgeSettings />)
+      expect(
+        (
+          await screen.findByText(
+            "settings:devBridge." + expiredAccess + "Expired",
+          )
+        ).closest('[role="status"]'),
+      ).toBeInTheDocument()
+      expect(
+        screen.queryByText("settings:devBridge.grantExpired"),
+      ).not.toBeInTheDocument()
+      expect(
+        screen.getByText(
+          rawEnabled
+            ? "settings:devBridge.connectedRaw"
+            : "settings:devBridge.connected",
+        ),
+      ).toBeInTheDocument()
+    },
+  )
+
+  it("explains session raw revocation on password change without hiding session domains", async () => {
+    const state = {
+      enabled: true,
+      scopes: ["runtime"],
+      redaction: "redacted",
+      generation: 1,
+    }
+    sendRuntimeMessageMock
+      .mockResolvedValueOnce({
+        success: true,
+        state: { ...state, rawEnabled: true },
+        hasAccessPassword: true,
+        rawAccess: { allAccounts: true, expiresAt: null, session: true },
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        state,
+        hasAccessPassword: true,
+      })
+    render(<DevBridgeSettings />)
+    fireEvent.change(
+      await screen.findByLabelText("settings:devBridge.accessPassword"),
+      { target: { value: "changed-synthetic-password" } },
+    )
+    fireEvent.click(
+      screen.getByRole("button", { name: "settings:devBridge.changePassword" }),
+    )
+    expect(
+      await screen.findByText("settings:devBridge.passwordChangedRawRevoked"),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByText("settings:devBridge.passwordChanged"),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByRole("switch", { name: "settings:devBridge.scopes.runtime" }),
+    ).toBeChecked()
+    expect(
+      screen.queryByRole("button", { name: "settings:devBridge.revokeRaw" }),
+    ).not.toBeInTheDocument()
+  })
+
+  it("confirms a password change and clears the domain status", async () => {
+    const state = {
+      enabled: true,
+      scopes: ["accounts"],
+      redaction: "redacted",
+      generation: 1,
+    }
+    sendRuntimeMessageMock
+      .mockResolvedValueOnce({
+        success: true,
+        state: { ...state, persistent: { expiresAt: null } },
+        hasAccessPassword: true,
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        state: { ...state, enabled: false, scopes: [] },
+        hasAccessPassword: true,
+      })
+    render(<DevBridgeSettings />)
+    expect(
+      await screen.findByText("settings:devBridge.permanentActive"),
+    ).toBeInTheDocument()
+    fireEvent.change(
+      screen.getByLabelText("settings:devBridge.accessPassword"),
+      { target: { value: "changed-synthetic-password" } },
+    )
+    fireEvent.click(
+      screen.getByRole("button", { name: "settings:devBridge.changePassword" }),
+    )
+    expect(
+      await screen.findByText("settings:devBridge.passwordChanged"),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByText("settings:devBridge.permanentActive"),
+    ).not.toBeInTheDocument()
+  })
+
+  it("confirms clearing all snapshot domains while raw access stays active", async () => {
+    const state = {
+      enabled: true,
+      scopes: ["runtime"],
+      rawEnabled: true,
+      redaction: "redacted",
+      generation: 1,
+    }
+    sendRuntimeMessageMock
+      .mockResolvedValueOnce({
+        success: true,
+        state,
+        hasAccessPassword: true,
+        rawAccess: { allAccounts: true, expiresAt: null, session: true },
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        state: { ...state, scopes: [] },
+      })
+    render(<DevBridgeSettings />)
+    fireEvent.click(
+      await screen.findByRole("switch", {
+        name: "settings:devBridge.scopes.runtime",
+      }),
+    )
+    expect(
+      await screen.findByText("settings:devBridge.domainsRevoked"),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole("button", { name: "settings:devBridge.revokeRaw" }),
+    ).toBeEnabled()
+  })
+
+  it("applies a duration only to selected domains and leaves raw duration at five minutes", async () => {
+    const state = {
+      enabled: true,
+      scopes: ["accounts"],
+      redaction: "redacted",
+      generation: 1,
+    }
+    sendRuntimeMessageMock
+      .mockResolvedValueOnce({ success: true, state, hasAccessPassword: true })
+      .mockResolvedValueOnce({
+        success: true,
+        state: { ...state, persistent: { expiresAt: null } },
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        state: { ...state, enabled: false, scopes: [] },
+      })
+    const user = userEvent.setup()
+    render(<DevBridgeSettings />)
+    const duration = await screen.findByRole("combobox", {
+      name: "settings:devBridge.duration",
+    })
+    expect(duration).toHaveTextContent("settings:devBridge.session")
+    expect(
+      screen.getByRole("combobox", { name: "settings:devBridge.rawDuration" }),
+    ).toHaveTextContent("settings:devBridge.fiveMinutes")
+    await user.click(duration)
+    await user.click(
+      await screen.findByRole("option", {
+        name: "settings:devBridge.permanent",
+      }),
+    )
+    expect(sendRuntimeMessageMock).toHaveBeenCalledTimes(1)
+    await user.click(
+      screen.getByRole("button", { name: "settings:devBridge.applyDuration" }),
+    )
+    expect(sendRuntimeMessageMock).toHaveBeenLastCalledWith({
+      action: "devBridge",
+      operation: "grantDomains",
+      scopes: ["accounts"],
+      duration: "permanent",
+    })
+    expect(
+      await screen.findByText("settings:devBridge.permanentActive"),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByText("settings:devBridge.sessionOnly"),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByRole("button", { name: "settings:devBridge.unlockRaw" }),
+    ).toBeDisabled()
+    await user.click(
+      screen.getByRole("button", { name: "settings:devBridge.revoke" }),
+    )
+    expect(
+      await screen.findByText("settings:devBridge.revoked"),
+    ).toBeInTheDocument()
+  })
+
+  it("selects all domains without raw access, then explicitly grants all accounts for this session", async () => {
+    const state = {
+      enabled: true,
+      scopes: [],
+      redaction: "redacted",
+      generation: 1,
+    }
+    sendRuntimeMessageMock
+      .mockResolvedValueOnce({ success: true, state, hasAccessPassword: true })
+      .mockResolvedValueOnce({
+        success: true,
+        state: {
+          ...state,
+          scopes: [
+            "accounts",
+            "runtime",
+            "preferences",
+            "configs",
+            "diagnostics",
+          ],
+        },
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        accounts: [],
+        selectionIdentity: "current",
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        rawAccess: { allAccounts: true, expiresAt: null, session: true },
+      })
+    const user = userEvent.setup()
+    render(<DevBridgeSettings />)
+    const domainDuration = await screen.findByRole("combobox", {
+      name: "settings:devBridge.duration",
+    })
+    expect(domainDuration).toBeDisabled()
+    expect(
+      screen.getByRole("button", { name: "settings:devBridge.applyDuration" }),
+    ).toBeDisabled()
+    expect(
+      screen.getByRole("combobox", { name: "settings:devBridge.rawDuration" }),
+    ).toBeEnabled()
+    await user.click(
+      await screen.findByRole("button", {
+        name: "settings:devBridge.allDomains",
+      }),
+    )
+    expect(sendRuntimeMessageMock).toHaveBeenLastCalledWith({
+      action: "devBridge",
+      operation: "scope",
+      all: true,
+      allowed: true,
+    })
+    expect(domainDuration).toBeEnabled()
+    await user.click(
+      screen.getByRole("combobox", { name: "settings:devBridge.rawAccount" }),
+    )
+    await user.click(
+      await screen.findByRole("option", {
+        name: "settings:devBridge.allAccounts",
+      }),
+    )
+    await user.click(
+      screen.getByRole("combobox", { name: "settings:devBridge.rawDuration" }),
+    )
+    expect(screen.getAllByRole("option")).toHaveLength(5)
+    await user.click(
+      screen.getByRole("option", { name: "settings:devBridge.session" }),
+    )
+    await user.click(
+      screen.getByRole("button", { name: "settings:devBridge.unlockRaw" }),
+    )
+    expect(sendRuntimeMessageMock).toHaveBeenLastCalledWith({
+      action: "devBridge",
+      operation: "unlockRaw",
+      selectionIdentity: "current",
+      allAccounts: true,
+      duration: "session",
+    })
+    expect(
+      await screen.findByText("settings:devBridge.allAccounts"),
+    ).toBeInTheDocument()
+  })
+
+  it("asks for reselection without blaming the account when only the password changed", () => {
+    expect(zhCnSettings.devBridge.rawSelectionChanged).toBe(
+      "授权条件已变化，请重新选择。",
+    )
+    expect(enSettings.devBridge.rawSelectionChanged).toBe(
+      "Authorization conditions changed. Please choose again.",
+    )
+  })
+
+  it("requires a new selection after an account is replaced at the same local ID", async () => {
+    const state = {
+      enabled: true,
+      scopes: [],
+      redaction: "redacted",
+      generation: 1,
+    }
+    const options = (id: string) => ({
+      success: true,
+      selectionIdentity: id,
+      accounts: [
+        {
+          ref: 1,
+          accountId: "same",
+          siteType: "New API",
+          origin: "https://" + id + ".test",
+        },
+      ],
+    })
+    sendRuntimeMessageMock
+      .mockResolvedValueOnce({
+        success: true,
+        state,
+        hasAccessPassword: true,
+        hostConnected: true,
+      })
+      .mockResolvedValueOnce(options("original"))
+      .mockResolvedValueOnce({
+        success: false,
+        error: BRIDGE_ERROR.RawSelectionChanged,
+        state,
+      })
+      .mockResolvedValueOnce(options("replacement"))
+      .mockResolvedValueOnce(options("replacement"))
+      .mockResolvedValueOnce({
+        success: true,
+        rawAccess: { accountId: "same", expiresAt: null, session: false },
+      })
+    const user = userEvent.setup()
+    render(<DevBridgeSettings />)
+    const selector = await screen.findByRole("combobox", {
+      name: "settings:devBridge.rawAccount",
+    })
+    const unlock = screen.getByRole("button", {
+      name: "settings:devBridge.unlockRaw",
+    })
+    await user.click(selector)
+    await user.click(
+      await screen.findByRole("option", { name: /original.test/ }),
+    )
+    await user.click(
+      screen.getByRole("combobox", { name: "settings:devBridge.rawDuration" }),
+    )
+    await user.click(
+      screen.getByRole("option", { name: "settings:devBridge.permanent" }),
+    )
+    await user.click(unlock)
+    expect(sendRuntimeMessageMock).toHaveBeenNthCalledWith(
+      3,
+      expect.objectContaining({
+        operation: "unlockRaw",
+        accountId: "same",
+        duration: "permanent",
+        selectionIdentity: "original",
+      }),
+    )
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "settings:devBridge.rawSelectionChanged",
+    )
+    expect(
+      screen.queryByText("settings:devBridge.retry"),
+    ).not.toBeInTheDocument()
+    expect(sendRuntimeMessageMock).toHaveBeenNthCalledWith(
+      4,
+      expect.objectContaining({ operation: "rawAccounts" }),
+    )
+    expect(unlock).toBeDisabled()
+    expect(selector).toHaveTextContent("settings:devBridge.chooseAccount")
+    await user.click(selector)
+    await user.click(
+      await screen.findByRole("option", { name: /replacement.test/ }),
+    )
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+    await user.click(unlock)
+    expect(sendRuntimeMessageMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        operation: "unlockRaw",
+        accountId: "same",
+        duration: "permanent",
+        selectionIdentity: "replacement",
+      }),
+    )
+    expect(await screen.findByText(/replacement.test/)).toBeInTheDocument()
+  })
+
+  it("does not carry a selection across a menu refresh with identical account labels", async () => {
+    const accounts = [{ ref: 1, accountId: "same", siteType: "New API" }]
+    sendRuntimeMessageMock
+      .mockResolvedValueOnce({
+        success: true,
+        state: {
+          enabled: true,
+          scopes: [],
+          redaction: "redacted",
+          generation: 1,
+        },
+        hasAccessPassword: true,
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        accounts,
+        selectionIdentity: "original",
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        accounts,
+        selectionIdentity: "replacement",
+      })
+    const user = userEvent.setup()
+    render(<DevBridgeSettings />)
+    const selector = await screen.findByRole("combobox", {
+      name: "settings:devBridge.rawAccount",
+    })
+    await user.click(selector)
+    await user.click(await screen.findByRole("option", { name: /New API/ }))
+    await user.click(selector)
+    await user.keyboard("{Escape}")
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "settings:devBridge.rawSelectionChanged",
+    )
+    expect(
+      screen.getByRole("button", { name: "settings:devBridge.unlockRaw" }),
+    ).toBeDisabled()
+  })
+
   it("lists account details, grants and revokes raw access, and changes redaction", async () => {
     const expiresAt = Date.now() + 60_000
     sendRuntimeMessageMock
@@ -649,6 +1129,7 @@ describe("DevBridgeSettings", () => {
       })
       .mockResolvedValueOnce({
         success: true,
+        selectionIdentity: "current",
         accounts: [
           {
             ref: 1,
@@ -704,6 +1185,9 @@ describe("DevBridgeSettings", () => {
     await user.click(
       screen.getByRole("button", { name: "settings:devBridge.revokeRaw" }),
     )
+    expect(
+      await screen.findByText("settings:devBridge.rawRevoked"),
+    ).toBeInTheDocument()
     await waitFor(() =>
       expect(
         screen.queryByText("settings:devBridge.rawAccessActive"),

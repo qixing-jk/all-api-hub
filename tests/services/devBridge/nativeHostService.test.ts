@@ -4,14 +4,22 @@ import { mkdtemp, readFile, rm } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { assert, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { STORAGE_KEYS } from "~/services/core/storageKeys"
 import {
+  BRIDGE_OPERATION,
+  BRIDGE_SCOPES,
+  DEV_BRIDGE_GRANT_KEY,
   DEV_BRIDGE_RAW_SESSION_KEY,
   DEV_BRIDGE_REVOCATION_KEY,
   DEV_BRIDGE_SESSION_KEY,
   DEV_BRIDGE_SNAPSHOT_KEY,
+  GRANT_DURATION,
+  GRANT_KIND,
+  type BridgeOperation,
+  type BridgeResponse,
+  type GrantDuration,
 } from "~/services/devBridge/contracts"
 
 const mocks = vi.hoisted(() => {
@@ -76,9 +84,9 @@ const mocks = vi.hoisted(() => {
     port,
     runtimeMessage: undefined as
       | ((
-          message: any,
+          message: Record<string, unknown>,
           sender: { id: string },
-          sendResponse: (value: any) => void,
+          sendResponse: (value: BridgeResponse) => void,
         ) => unknown)
       | undefined,
     permissionsRemoved: undefined as
@@ -133,6 +141,7 @@ const mocks = vi.hoisted(() => {
     readBridgeDomain: vi.fn(async (scope: string): Promise<unknown> => ({
       scope,
     })),
+    readGrantIdentity: vi.fn(async () => "fixture-binding"),
     readRawBridgeAccount: vi.fn(async () => ({ id: "account-1" })),
     resolveRawBridgeAccountId: vi.fn(async () => "account-1"),
     readRawBridgeAccounts: vi.fn(async () => [
@@ -173,9 +182,14 @@ vi.mock("~/utils/core/devMode", () => ({ isDevUnlocked: mocks.isDevUnlocked }))
 vi.mock("~/services/devBridge/data", () => ({
   ensureDevBridgeInstallationId: mocks.ensureDevBridgeInstallationId,
   readBridgeDomain: mocks.readBridgeDomain,
+  readGrantIdentity: mocks.readGrantIdentity,
   readRawBridgeAccount: mocks.readRawBridgeAccount,
   resolveRawBridgeAccountId: mocks.resolveRawBridgeAccountId,
   readRawBridgeAccounts: mocks.readRawBridgeAccounts,
+  readRawBridgeSelection: async () => ({
+    accounts: await mocks.readRawBridgeAccounts(),
+    selectionIdentity: "fixture-binding",
+  }),
 }))
 
 vi.mock("~/services/logging/logHistory", () => ({
@@ -237,15 +251,32 @@ describe("native bridge background service", () => {
       throw new Error("runtime listener not registered")
   }
 
-  async function send(message: Record<string, unknown>) {
+  async function send(message: Record<string, unknown>, timeout?: number) {
     const listener = mocks.runtimeMessage
     if (!listener) throw new Error("runtime listener not registered")
-    let response: unknown
+    let response: BridgeResponse | undefined
     listener(message, { id: "test-extension-id" }, (value) => {
       response = value
     })
-    await vi.waitFor(() => expect(response).toBeDefined())
-    return response as Record<string, any>
+    await vi.waitFor(() => expect(response).toBeDefined(), timeout)
+    assert.isDefined(response)
+    return response
+  }
+
+  // Keep this request pending while another publication takes its place.
+  function startAccountScopeChange() {
+    return new Promise<BridgeResponse>((resolve) => {
+      mocks.runtimeMessage?.(
+        {
+          action: "devBridge",
+          operation: BRIDGE_OPERATION.Scope,
+          scope: "accounts",
+          allowed: true,
+        },
+        { id: "test-extension-id" },
+        resolve,
+      )
+    })
   }
 
   function publishCount() {
@@ -257,6 +288,575 @@ describe("native bridge background service", () => {
   function emitHostMessage(message: unknown) {
     for (const listener of mocks.port.onMessage.listeners) listener(message)
   }
+
+  const password = "synthetic-bridge-password"
+  const action = (operation: BridgeOperation, values = {}) =>
+    send({ action: "devBridge", operation, ...values })
+
+  async function grantAll(duration: GrantDuration = GRANT_DURATION.Permanent) {
+    mocks.unlocked = true
+    await setup()
+    await action(BRIDGE_OPERATION.Enable, { enabled: true })
+    await action(BRIDGE_OPERATION.SetAccessPassword, { password })
+    await action(BRIDGE_OPERATION.GrantDomains, {
+      scopes: BRIDGE_SCOPES,
+      duration,
+    })
+    return action(BRIDGE_OPERATION.UnlockRaw, {
+      allAccounts: true,
+      duration,
+      selectionIdentity: "fixture-binding",
+    })
+  }
+
+  async function restartBrowser() {
+    vi.resetModules()
+    mocks.port.onMessage.listeners = []
+    mocks.port.onDisconnect.listeners = []
+    mocks.sessionValues = {}
+    service = await import("~/services/devBridge/nativeHost")
+    await setup()
+    return action(BRIDGE_OPERATION.State)
+  }
+
+  it("persists just one domain without silently authorizing raw reads", async () => {
+    mocks.unlocked = true
+    await setup()
+    await action(BRIDGE_OPERATION.Enable, { enabled: true })
+    await action(BRIDGE_OPERATION.SetAccessPassword, { password })
+    expect(
+      await action(BRIDGE_OPERATION.GrantDomains, {
+        scopes: ["accounts"],
+        duration: GRANT_DURATION.Permanent,
+      }),
+    ).toMatchObject({ success: true })
+    const restored = await restartBrowser()
+    expect(restored.state?.scopes).toEqual(["accounts"])
+    expect(restored.rawAccess).toBeUndefined()
+    emitHostMessage({
+      command: "read",
+      reqId: "denied",
+      token: password,
+      scopes: ["accounts"],
+      raw: true,
+      accountRef: 1,
+    })
+    await vi.waitFor(() =>
+      expect(mocks.port.postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ reqId: "denied", status: 403 }),
+      ),
+    )
+    expect(mocks.readRawBridgeAccount).not.toHaveBeenCalled()
+  })
+
+  it.each([{ accountId: "account-1" }, { allAccounts: true }])(
+    "rejects a stale raw selection for %j without closing unrelated session snapshots",
+    async (target) => {
+      mocks.unlocked = true
+      await setup()
+      await action(BRIDGE_OPERATION.Enable, { enabled: true })
+      await action(BRIDGE_OPERATION.SetAccessPassword, { password })
+      await action(BRIDGE_OPERATION.Scope, { scope: "runtime", allowed: true })
+      const options = await action(BRIDGE_OPERATION.RawAccounts, {
+        explicit: true,
+      })
+      mocks.readGrantIdentity.mockResolvedValueOnce("reused-local-id")
+      const result = await action(BRIDGE_OPERATION.UnlockRaw, {
+        ...target,
+        duration: GRANT_DURATION.Permanent,
+        selectionIdentity: options.selectionIdentity,
+      })
+      expect(result).toMatchObject({
+        success: false,
+        error: "RAW_SELECTION_CHANGED",
+      })
+      expect(options.selectionIdentity).toBe("fixture-binding")
+      expect(mocks.localValues[DEV_BRIDGE_GRANT_KEY]).toBeUndefined()
+      expect(mocks.readRawBridgeAccount).not.toHaveBeenCalled()
+      expect(await action(BRIDGE_OPERATION.State)).toMatchObject({
+        state: { enabled: true, scopes: ["runtime"] },
+        rawAccess: undefined,
+      })
+      expect(
+        await action(BRIDGE_OPERATION.UnlockRaw, {
+          ...target,
+          duration: GRANT_DURATION.Permanent,
+        }),
+      ).toMatchObject({ success: false })
+    },
+  )
+
+  it("rejects an unbound or outdated legacy five-minute request", async () => {
+    mocks.unlocked = true
+    await setup()
+    await action(BRIDGE_OPERATION.Enable, { enabled: true })
+    await action(BRIDGE_OPERATION.SetAccessPassword, { password })
+    await action(BRIDGE_OPERATION.Scope, { scope: "accounts", allowed: true })
+    for (const selectionIdentity of [undefined, "old-binding"]) {
+      expect(
+        await action(BRIDGE_OPERATION.UnlockRaw, {
+          accountId: "account-1",
+          selectionIdentity,
+        }),
+      ).toMatchObject({ success: false })
+    }
+    expect(mocks.sessionValues[DEV_BRIDGE_RAW_SESSION_KEY]).toBeUndefined()
+  })
+
+  it("restores independent single-account consent without exposing other accounts or snapshots", async () => {
+    mocks.unlocked = true
+    await setup()
+    await action(BRIDGE_OPERATION.Enable, { enabled: true })
+    await action(BRIDGE_OPERATION.SetAccessPassword, { password })
+    await action(BRIDGE_OPERATION.GrantDomains, {
+      scopes: ["runtime"],
+      duration: GRANT_DURATION.Permanent,
+    })
+    expect(
+      await action(BRIDGE_OPERATION.UnlockRaw, {
+        selectionIdentity: "fixture-binding",
+        accountId: "account-1",
+        duration: GRANT_DURATION.Permanent,
+      }),
+    ).toMatchObject({
+      success: true,
+      rawAccess: { accountId: "account-1", expiresAt: null },
+    })
+    const restored = await restartBrowser()
+    expect(restored.state?.scopes).toEqual(["runtime"])
+    expect(restored.rawAccess).toMatchObject({
+      accountId: "account-1",
+      expiresAt: null,
+    })
+    for (const [accountRef, raw, status] of [
+      [1, true, 200],
+      [2, true, 403],
+      [1, false, 403],
+    ] as const) {
+      mocks.resolveRawBridgeAccountId.mockResolvedValueOnce(
+        "account-" + accountRef,
+      )
+      const reqId = String(accountRef) + String(raw)
+      emitHostMessage({
+        command: "read",
+        reqId,
+        token: password,
+        scopes: ["accounts"],
+        raw,
+        accountRef,
+      })
+      await vi.waitFor(() =>
+        expect(mocks.port.postMessage).toHaveBeenCalledWith(
+          expect.objectContaining({ reqId, status }),
+        ),
+      )
+    }
+    await action(BRIDGE_OPERATION.RevokeRaw)
+    const revoked = await restartBrowser()
+    expect(revoked.rawAccess).toBeUndefined()
+    expect(revoked.state?.scopes).toEqual(["runtime"])
+  })
+
+  it("retains all-account session consent across a worker restart only", async () => {
+    const result = await grantAll(GRANT_DURATION.Session)
+    expect(result.rawAccess).toMatchObject({
+      allAccounts: true,
+      session: true,
+      expiresAt: null,
+    })
+    expect(mocks.localValues[DEV_BRIDGE_GRANT_KEY]).toBeUndefined()
+    vi.resetModules()
+    service = await import("~/services/devBridge/nativeHost")
+    await setup()
+    expect(await action(BRIDGE_OPERATION.State)).toMatchObject({
+      state: { scopes: BRIDGE_SCOPES },
+      rawAccess: { allAccounts: true, session: true },
+    })
+    const closed = await restartBrowser()
+    expect(closed.state?.enabled).toBe(false)
+    expect(closed.rawAccess).toBeUndefined()
+  })
+
+  it.each([true, false])(
+    "expires only the shorter grant, domains first = %s",
+    async (domainsFirst) => {
+      vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] })
+      try {
+        await grantAll()
+        if (domainsFirst)
+          await action(BRIDGE_OPERATION.GrantDomains, {
+            duration: GRANT_DURATION.FiveMinutes,
+            scopes: ["runtime"],
+          })
+        else
+          await action(BRIDGE_OPERATION.UnlockRaw, {
+            selectionIdentity: "fixture-binding",
+            duration: GRANT_DURATION.FiveMinutes,
+            accountId: "account-1",
+          })
+        await vi.advanceTimersByTimeAsync(300001)
+        const after = await action(BRIDGE_OPERATION.State)
+        expect(after.state?.enabled).toBe(true)
+        expect(after.state?.scopes).toEqual(domainsFirst ? [] : BRIDGE_SCOPES)
+        if (domainsFirst)
+          expect(after.rawAccess).toMatchObject({ allAccounts: true })
+        else expect(after.rawAccess).toBeUndefined()
+        const expired = domainsFirst ? GRANT_KIND.Domains : GRANT_KIND.Raw
+        expect(after.state?.expiredAccess).toBe(expired)
+        vi.resetModules()
+        service = await import("~/services/devBridge/nativeHost")
+        await setup()
+        expect(
+          (await action(BRIDGE_OPERATION.State)).state?.expiredAccess,
+        ).toBe(expired)
+        const restored = await restartBrowser()
+        expect(restored.state?.expiredAccess).toBeUndefined()
+        expect(restored.state?.scopes).toEqual(after.state?.scopes)
+        expect(restored.rawAccess).toEqual(after.rawAccess)
+      } finally {
+        vi.useRealTimers()
+      }
+    },
+  )
+
+  it("retains only persistent consent across a browser restart for mixed grants", async () => {
+    await grantAll(GRANT_DURATION.Session)
+    await action(BRIDGE_OPERATION.UnlockRaw, {
+      selectionIdentity: "fixture-binding",
+      duration: GRANT_DURATION.Hour,
+      accountId: "account-1",
+    })
+    const rawOnly = await restartBrowser()
+    expect(rawOnly.state?.scopes).toEqual([])
+    expect(rawOnly.rawAccess).toMatchObject({
+      accountId: "account-1",
+      session: false,
+    })
+    await action(BRIDGE_OPERATION.GrantDomains, {
+      duration: GRANT_DURATION.Day,
+      scopes: ["configs"],
+    })
+    await action(BRIDGE_OPERATION.UnlockRaw, {
+      selectionIdentity: "fixture-binding",
+      duration: GRANT_DURATION.Session,
+      allAccounts: true,
+    })
+    const domainsOnly = await restartBrowser()
+    expect(domainsOnly.state?.scopes).toEqual(["configs"])
+    expect(domainsOnly.rawAccess).toBeUndefined()
+  })
+
+  it("rejects ambiguous raw targets, unknown domains and malformed saved raw grants", async () => {
+    await grantAll()
+    for (const values of [
+      { allAccounts: true, accountId: "account-1" },
+      { accountId: "" },
+      {},
+    ]) {
+      expect(
+        await action(BRIDGE_OPERATION.UnlockRaw, {
+          selectionIdentity: "fixture-binding",
+          duration: GRANT_DURATION.Permanent,
+          ...values,
+        }),
+      ).toMatchObject({ success: false })
+    }
+    expect(
+      await action(BRIDGE_OPERATION.GrantDomains, {
+        duration: GRANT_DURATION.Permanent,
+        scopes: ["unknown"],
+      }),
+    ).toMatchObject({ success: false })
+    Object.assign(mocks.localValues[DEV_BRIDGE_GRANT_KEY] as object, {
+      raw: { expiresAt: null, session: false },
+    })
+    expect(await restartBrowser()).toMatchObject({
+      state: { enabled: false, grantEndReason: "invalidated" },
+    })
+    expect(mocks.localValues[DEV_BRIDGE_GRANT_KEY]).toBeUndefined()
+  })
+
+  it("restores explicit full consent across browser sessions and authenticates each raw read", async () => {
+    expect(await grantAll()).toMatchObject({
+      success: true,
+      state: {
+        enabled: true,
+        scopes: BRIDGE_SCOPES,
+        persistent: { expiresAt: null },
+      },
+    })
+    expect(
+      JSON.stringify(mocks.localValues[DEV_BRIDGE_GRANT_KEY]),
+    ).not.toContain(password)
+    expect(await restartBrowser()).toMatchObject({
+      state: {
+        enabled: true,
+        scopes: BRIDGE_SCOPES,
+        persistent: { expiresAt: null },
+      },
+      hostConnected: true,
+    })
+    for (const [reqId, token, status] of [
+      ["wrong", "wrong", 401],
+      ["correct", password, 200],
+    ] as const) {
+      emitHostMessage({
+        command: "read",
+        reqId,
+        scopes: ["accounts"],
+        token,
+        raw: true,
+        accountRef: 1,
+      })
+      await vi.waitFor(() =>
+        expect(mocks.port.postMessage).toHaveBeenCalledWith(
+          expect.objectContaining({ command: "readResult", reqId, status }),
+        ),
+      )
+    }
+    expect(mocks.readRawBridgeAccount).toHaveBeenCalledOnce()
+    expect(mocks.appendLogHistory).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: expect.stringContaining("raw_unlock_all"),
+      }),
+    )
+    await action(BRIDGE_OPERATION.Revoke)
+    expect(mocks.localValues[DEV_BRIDGE_GRANT_KEY]).toBeUndefined()
+    expect(await restartBrowser()).toMatchObject({ state: { enabled: false } })
+  })
+
+  it("invalidates full consent before returning data if account identity changes during a read", async () => {
+    await grantAll()
+    mocks.readRawBridgeAccount.mockImplementationOnce(async () => {
+      mocks.readGrantIdentity.mockResolvedValueOnce("another-user")
+      return { id: "account-1" }
+    })
+    emitHostMessage({
+      command: "read",
+      reqId: "changed",
+      scopes: ["accounts"],
+      raw: true,
+      token: password,
+      accountRef: 1,
+    })
+    await vi.waitFor(() =>
+      expect(mocks.readRawBridgeAccount).toHaveBeenCalled(),
+    )
+    await vi.waitFor(() =>
+      expect(mocks.localValues[DEV_BRIDGE_GRANT_KEY]).toBeUndefined(),
+    )
+    expect(mocks.port.postMessage).not.toHaveBeenCalledWith(
+      expect.objectContaining({ reqId: "changed", status: 200 }),
+    )
+    expect(await action(BRIDGE_OPERATION.State)).toMatchObject({
+      state: { enabled: false },
+    })
+  })
+
+  it("removes finite consent and snapshots at the original deadline after restart", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] })
+    try {
+      await grantAll(GRANT_DURATION.Hour)
+      await action(BRIDGE_OPERATION.RevokeRaw)
+      const deadline = (await action(BRIDGE_OPERATION.State)).state?.persistent
+        ?.expiresAt
+      assert(typeof deadline === "number")
+      expect(deadline - Date.now()).toBeGreaterThan(3_599_000)
+      expect(deadline - Date.now()).toBeLessThanOrEqual(3_600_000)
+      vi.clearAllTimers()
+      vi.setSystemTime(deadline - 60_000)
+      expect(await restartBrowser()).toMatchObject({
+        state: { persistent: { expiresAt: deadline } },
+      })
+      await vi.advanceTimersByTimeAsync(60_000)
+      await vi.waitFor(() =>
+        expect(mocks.localValues[DEV_BRIDGE_GRANT_KEY]).toBeUndefined(),
+      )
+      expect(mocks.sessionValues[DEV_BRIDGE_SNAPSHOT_KEY]).toBeUndefined()
+      expect(await action(BRIDGE_OPERATION.State)).toMatchObject({
+        state: { enabled: false, grantEndReason: "expired" },
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("revokes an active grant on account identity change without waiting for a read", async () => {
+    await grantAll()
+    mocks.readGrantIdentity.mockResolvedValueOnce("changed")
+    mocks.storageChanged?.(
+      { [STORAGE_KEYS.ACCOUNTS]: { newValue: {} } },
+      "local",
+    )
+    await vi.waitFor(() =>
+      expect(mocks.localValues[DEV_BRIDGE_GRANT_KEY]).toBeUndefined(),
+    )
+    expect(mocks.port.disconnect).toHaveBeenCalledOnce()
+    expect(await action(BRIDGE_OPERATION.State)).toMatchObject({
+      state: { enabled: false, grantEndReason: "invalidated" },
+    })
+    vi.resetModules()
+    service = await import("~/services/devBridge/nativeHost")
+    await setup()
+    expect(await action(BRIDGE_OPERATION.State)).toMatchObject({
+      state: { enabled: false, grantEndReason: "invalidated" },
+    })
+    const reopened = await action(BRIDGE_OPERATION.Enable, { enabled: true })
+    assert.isDefined(reopened.state)
+    expect(reopened.state.grantEndReason).toBeUndefined()
+  })
+
+  it("clears persistent consent when changing the bridge password", async () => {
+    await grantAll()
+    const result = await action(BRIDGE_OPERATION.SetAccessPassword, {
+      password: "new-synthetic-password",
+    })
+    expect(result).toMatchObject({
+      success: true,
+      hasAccessPassword: true,
+      state: { enabled: false },
+    })
+    expect(mocks.localValues[DEV_BRIDGE_GRANT_KEY]).toBeUndefined()
+    expect(await restartBrowser()).toMatchObject({ state: { enabled: false } })
+  })
+
+  it("cannot keep using a full grant removed from local storage", async () => {
+    await grantAll()
+    const oldValue = mocks.localValues[DEV_BRIDGE_GRANT_KEY]
+    delete mocks.localValues[DEV_BRIDGE_GRANT_KEY]
+    mocks.storageChanged?.({ [DEV_BRIDGE_GRANT_KEY]: { oldValue } }, "local")
+    expect(await action(BRIDGE_OPERATION.State)).toMatchObject({
+      state: { enabled: false },
+    })
+    expect(mocks.sessionValues[DEV_BRIDGE_SESSION_KEY]).toMatchObject({
+      enabled: false,
+    })
+  })
+
+  it("keeps the default bridge and five-minute grant session-only", async () => {
+    mocks.unlocked = true
+    await setup()
+    expect(await action(BRIDGE_OPERATION.State)).toMatchObject({
+      state: { enabled: false, scopes: [] },
+    })
+    expect(
+      await action(BRIDGE_OPERATION.Enable, { enabled: true }),
+    ).toMatchObject({
+      state: { enabled: true, scopes: [] },
+    })
+    await action(BRIDGE_OPERATION.SetAccessPassword, { password })
+    await action(BRIDGE_OPERATION.Scope, { scope: "accounts", allowed: true })
+    const before = Date.now()
+    const { rawAccess } = await action(BRIDGE_OPERATION.UnlockRaw, {
+      selectionIdentity: "fixture-binding",
+      accountId: "account-1",
+    })
+    assert.isDefined(rawAccess)
+    expect(rawAccess.expiresAt).toBeGreaterThanOrEqual(before + 300_000)
+    expect(rawAccess.expiresAt).toBeLessThanOrEqual(Date.now() + 300_000)
+    expect(mocks.localValues[DEV_BRIDGE_GRANT_KEY]).toBeUndefined()
+    const restarted = await restartBrowser()
+    expect(restarted.state).toMatchObject({ enabled: false, scopes: [] })
+    expect(restarted.rawAccess).toBeUndefined()
+  })
+
+  it("keeps default snapshot switches on password change but revokes the five-minute raw grant", async () => {
+    mocks.unlocked = true
+    await setup()
+    await action(BRIDGE_OPERATION.Enable, { enabled: true })
+    await action(BRIDGE_OPERATION.SetAccessPassword, { password })
+    await action(BRIDGE_OPERATION.Scope, { scope: "accounts", allowed: true })
+    const granted = await action(BRIDGE_OPERATION.UnlockRaw, {
+      selectionIdentity: "fixture-binding",
+      duration: GRANT_DURATION.FiveMinutes,
+      accountId: "account-1",
+    })
+    expect(granted.rawAccess).toMatchObject({
+      accountId: "account-1",
+      session: true,
+    })
+    expect(mocks.localValues[DEV_BRIDGE_GRANT_KEY]).toBeUndefined()
+    await action(BRIDGE_OPERATION.SetAccessPassword, {
+      password: "new-synthetic-password",
+    })
+    const after = await action(BRIDGE_OPERATION.State)
+    expect(after.rawAccess).toBeUndefined()
+    expect(after.state).toMatchObject({ enabled: true, scopes: ["accounts"] })
+  })
+
+  it("requires enablement, a password and an explicit supported duration", async () => {
+    mocks.unlocked = true
+    await setup()
+    expect(
+      await action(BRIDGE_OPERATION.GrantDomains, {
+        scopes: ["runtime"],
+        duration: GRANT_DURATION.Permanent,
+      }),
+    ).toMatchObject({
+      success: false,
+    })
+    await action(BRIDGE_OPERATION.Enable, { enabled: true })
+    expect(
+      await action(BRIDGE_OPERATION.GrantDomains, {
+        scopes: ["runtime"],
+        duration: GRANT_DURATION.Day,
+      }),
+    ).toMatchObject({
+      success: false,
+    })
+    await action(BRIDGE_OPERATION.Enable, { enabled: true })
+    await action(BRIDGE_OPERATION.SetAccessPassword, { password })
+    expect(await action(BRIDGE_OPERATION.GrantDomains)).toMatchObject({
+      success: false,
+    })
+    expect(
+      await action(BRIDGE_OPERATION.GrantDomains, { duration: "invalid" }),
+    ).toMatchObject({
+      success: false,
+    })
+    expect(mocks.localValues[DEV_BRIDGE_GRANT_KEY]).toBeUndefined()
+  })
+
+  it.each(["expired", "identity", "permission", "locked", "malformed"])(
+    "drops %s consent before publishing at startup",
+    async (reason) => {
+      await grantAll()
+      if (reason === "expired" || reason === "malformed") {
+        Object.assign(mocks.localValues[DEV_BRIDGE_GRANT_KEY] as object, {
+          expiresAt: reason === "expired" ? Date.now() - 1 : undefined,
+          ...(reason === "expired" && { raw: undefined }),
+        })
+      }
+      if (reason === "identity")
+        mocks.readGrantIdentity.mockResolvedValueOnce("replacement")
+      if (reason === "permission") mocks.permission = false
+      if (reason === "locked") mocks.unlocked = false
+      const before = publishCount()
+      expect(await restartBrowser()).toMatchObject({
+        state: { enabled: false, scopes: [] },
+      })
+      if (reason === "expired" || reason === "identity")
+        expect(await action(BRIDGE_OPERATION.State)).toMatchObject({
+          state: {
+            grantEndReason: reason === "expired" ? "expired" : "invalidated",
+          },
+        })
+      expect(publishCount()).toBe(before)
+      expect(mocks.localValues[DEV_BRIDGE_GRANT_KEY]).toBeUndefined()
+    },
+  )
+
+  it("does not restore a revoked grant if local removal fails and the user re-enables the default mode", async () => {
+    await grantAll()
+    mocks.removeLocalStorage.mockRejectedValueOnce(new Error("remove failed"))
+    expect(await action(BRIDGE_OPERATION.Revoke)).toMatchObject({
+      success: false,
+    })
+    expect(await restartBrowser()).toMatchObject({ state: { enabled: false } })
+    await action(BRIDGE_OPERATION.Enable, { enabled: true })
+    expect(await restartBrowser()).toMatchObject({ state: { enabled: false } })
+    expect(mocks.localValues[DEV_BRIDGE_GRANT_KEY]).toBeUndefined()
+  })
 
   it("registers revocation observers when restoring the bridge fails", async () => {
     mocks.sessionValues[DEV_BRIDGE_SESSION_KEY] = {
@@ -387,6 +987,7 @@ describe("native bridge background service", () => {
     const unlock = send({
       action: "devBridge",
       operation: "unlockRaw",
+      selectionIdentity: "fixture-binding",
       accountId: "account-1",
     })
     await vi.waitFor(() => expect(finishAudit).toBeTypeOf("function"))
@@ -504,16 +1105,7 @@ describe("native bridge background service", () => {
     })
     const sendToHost = async (message: Record<string, unknown>) => {
       try {
-        let response: unknown
-        mocks.runtimeMessage?.(
-          { action: "devBridge", ...message },
-          { id: "test-extension-id" },
-          (value) => (response = value),
-        )
-        await vi.waitFor(() => expect(response).toBeDefined(), {
-          timeout: 15_000,
-        })
-        return response as Record<string, any>
+        return await send({ action: "devBridge", ...message }, 15_000)
       } catch (error) {
         throw new Error(`${String(error)}\n${hostStderr}`, { cause: error })
       }
@@ -612,6 +1204,7 @@ describe("native bridge background service", () => {
       await send({
         action: "devBridge",
         operation: "unlockRaw",
+        selectionIdentity: "fixture-binding",
         accountId: "account-1",
       }),
     ).toMatchObject({ success: false, error: "RAW_ACCESS_NOT_AUTHORIZED" })
@@ -631,6 +1224,7 @@ describe("native bridge background service", () => {
       await send({
         action: "devBridge",
         operation: "unlockRaw",
+        selectionIdentity: "fixture-binding",
         accountId: "account-1",
       }),
     ).toMatchObject({ success: true, rawAccess: { accountId: "account-1" } })
@@ -660,6 +1254,7 @@ describe("native bridge background service", () => {
       await send({
         action: "devBridge",
         operation: "unlockRaw",
+        selectionIdentity: "fixture-binding",
         accountId: "account-1",
       }),
     ).toMatchObject({ success: false, error: "RAW_ACCESS_NOT_AUTHORIZED" })
@@ -788,6 +1383,7 @@ describe("native bridge background service", () => {
     await send({
       action: "devBridge",
       operation: "unlockRaw",
+      selectionIdentity: "fixture-binding",
       accountId: "account-1",
     })
     message({
@@ -1162,18 +1758,7 @@ describe("native bridge background service", () => {
     await send({ action: "devBridge", operation: "enable", enabled: true })
     const previousCount = publishCount()
     mocks.holdPublishResponse = true
-    const settingsChange = new Promise<Record<string, any>>((resolve) => {
-      mocks.runtimeMessage?.(
-        {
-          action: "devBridge",
-          operation: "scope",
-          scope: "accounts",
-          allowed: true,
-        },
-        { id: "test-extension-id" },
-        resolve,
-      )
-    })
+    const settingsChange = startAccountScopeChange()
     await vi.waitFor(() => expect(publishCount()).toBe(previousCount + 1))
     mocks.storageChanged?.({ example: { newValue: true } }, "local")
     await vi.waitFor(() => expect(publishCount()).toBe(previousCount + 2), {
@@ -1208,18 +1793,7 @@ describe("native bridge background service", () => {
     await send({ action: "devBridge", operation: "enable", enabled: true })
     const previousCount = publishCount()
     mocks.holdPublishResponse = true
-    const settingsChange = new Promise<Record<string, any>>((resolve) => {
-      mocks.runtimeMessage?.(
-        {
-          action: "devBridge",
-          operation: "scope",
-          scope: "accounts",
-          allowed: true,
-        },
-        { id: "test-extension-id" },
-        resolve,
-      )
-    })
+    const settingsChange = startAccountScopeChange()
     await vi.waitFor(() => expect(publishCount()).toBe(previousCount + 1))
     mocks.storageChanged?.({ example: { newValue: true } }, "local")
     await vi.waitFor(() => expect(publishCount()).toBe(previousCount + 2), {
@@ -1259,18 +1833,7 @@ describe("native bridge background service", () => {
       () => new Promise((_resolve, reject) => (failRead = reject)),
     )
     mocks.holdPublishResponse = true
-    const settingsChange = new Promise<Record<string, any>>((resolve) => {
-      mocks.runtimeMessage?.(
-        {
-          action: "devBridge",
-          operation: "scope",
-          scope: "accounts",
-          allowed: true,
-        },
-        { id: "test-extension-id" },
-        resolve,
-      )
-    })
+    const settingsChange = startAccountScopeChange()
     await vi.waitFor(() => expect(failRead).toBeTypeOf("function"))
     const replacement = service.publishBridgeState({
       enabled: true,
@@ -1449,6 +2012,105 @@ describe("native bridge background service", () => {
     }
   })
 
+  it("ignores serialized publish audits across all domains but still republishes ordinary entries", async () => {
+    await grantAll()
+    const before = publishCount()
+    const audits = BRIDGE_SCOPES.map((id) => ({ id, scope: "native_bridge" }))
+    const history = (entries: unknown[]) =>
+      JSON.stringify({ version: 1, entries })
+    const change = (oldValue: unknown, newValue: unknown) =>
+      mocks.storageChanged?.(
+        { [STORAGE_KEYS.LOG_HISTORY]: { oldValue, newValue } },
+        "local",
+      )
+    mocks.readBridgeDomain.mockClear()
+    vi.useFakeTimers()
+    try {
+      change(undefined, history(audits))
+      await vi.advanceTimersByTimeAsync(2100)
+      change(
+        history(audits),
+        history([{ id: "read", scope: "native_read" }, ...audits]),
+      )
+      await vi.advanceTimersByTimeAsync(4100)
+      expect(mocks.readBridgeDomain).not.toHaveBeenCalled()
+      expect(publishCount()).toBe(before)
+      change(
+        history(audits),
+        history([{ id: "user", scope: "settings" }, ...audits]),
+      )
+      await vi.advanceTimersByTimeAsync(2100)
+      await vi.waitFor(() => expect(publishCount()).toBe(before + 1))
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  const readPublishedDiagnostics = async () => {
+    const publish = mocks.port.postMessage.mock.calls
+      .filter(([message]) => message.command === "publish")
+      .map(([message]) => message)
+      .at(-1) as { snapshots?: Record<string, unknown> } | undefined
+    const encrypted = publish?.snapshots?.diagnostics as
+      { iv?: unknown; ciphertext?: unknown } | undefined
+    const encodedKey = mocks.sessionValues[DEV_BRIDGE_SNAPSHOT_KEY]
+    if (
+      typeof encodedKey !== "string" ||
+      typeof encrypted?.iv !== "string" ||
+      typeof encrypted.ciphertext !== "string"
+    )
+      throw new Error("Published diagnostics snapshot is unavailable")
+    const decodeBase64 = (value: string) =>
+      Uint8Array.from(atob(value), (character) => character.charCodeAt(0))
+        .buffer as ArrayBuffer
+    const key = await crypto.subtle.importKey(
+      "raw",
+      decodeBase64(encodedKey),
+      "AES-GCM",
+      false,
+      ["decrypt"],
+    )
+    const plaintext = await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: decodeBase64(encrypted.iv) },
+      key,
+      decodeBase64(encrypted.ciphertext),
+    )
+    return JSON.parse(new TextDecoder().decode(plaintext)) as unknown
+  }
+
+  it("publishes a large audit history and restores the permanent grant with decryptable diagnostics", async () => {
+    const history = {
+      version: 1,
+      entries: Array.from({ length: 750 }, (_, i) => ({
+        id: crypto.randomUUID(),
+        timestamp: Date.now() - i,
+        level: "info",
+        context: "Unknown",
+        scope: "native_bridge",
+        message: "snapshot_write 200 (diagnostics)",
+        details: "x".repeat(850),
+      })),
+    }
+    const original = mocks.readBridgeDomain.getMockImplementation()!
+    mocks.readBridgeDomain.mockImplementation(async (scope) =>
+      scope === "diagnostics" ? history : { scope },
+    )
+    try {
+      expect(await grantAll()).toMatchObject({
+        success: true,
+        state: { persistent: { expiresAt: null } },
+      })
+      expect(await readPublishedDiagnostics()).toEqual(history)
+      expect(await restartBrowser()).toMatchObject({
+        hostConnected: true,
+        state: { persistent: { expiresAt: null } },
+      })
+      expect(await readPublishedDiagnostics()).toEqual(history)
+    } finally {
+      mocks.readBridgeDomain.mockImplementation(original)
+    }
+  })
+
   it("publishes diagnostics changes for ordinary and mixed log updates", async () => {
     mocks.unlocked = true
     await setup()
@@ -1469,37 +2131,6 @@ describe("native bridge background service", () => {
       }
       return { scope }
     })
-    const readPublishedDiagnostics = async () => {
-      const publish = mocks.port.postMessage.mock.calls
-        .filter(([message]) => message.command === "publish")
-        .map(([message]) => message)
-        .at(-1) as { snapshots?: Record<string, unknown> } | undefined
-      const encrypted = publish?.snapshots?.diagnostics as
-        { iv?: unknown; ciphertext?: unknown } | undefined
-      const encodedKey = mocks.sessionValues[DEV_BRIDGE_SNAPSHOT_KEY]
-      if (
-        typeof encodedKey !== "string" ||
-        typeof encrypted?.iv !== "string" ||
-        typeof encrypted.ciphertext !== "string"
-      )
-        throw new Error("Published diagnostics snapshot is unavailable")
-      const decodeBase64 = (value: string) =>
-        Uint8Array.from(atob(value), (character) => character.charCodeAt(0))
-          .buffer as ArrayBuffer
-      const key = await crypto.subtle.importKey(
-        "raw",
-        decodeBase64(encodedKey),
-        "AES-GCM",
-        false,
-        ["decrypt"],
-      )
-      const plaintext = await crypto.subtle.decrypt(
-        { name: "AES-GCM", iv: decodeBase64(encrypted.iv) },
-        key,
-        decodeBase64(encrypted.ciphertext),
-      )
-      return JSON.parse(new TextDecoder().decode(plaintext)) as unknown
-    }
     const beforeLogChange = publishCount()
 
     vi.useFakeTimers()
@@ -1632,6 +2263,7 @@ describe("native bridge background service", () => {
           })
         })
       })
+      assert.isDefined(configured.state)
       await service.publishBridgeState(configured.state)
       await vi.waitFor(() =>
         expect(mocks.appendLogHistory).toHaveBeenCalledOnce(),

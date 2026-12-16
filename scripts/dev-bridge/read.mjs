@@ -6,16 +6,8 @@ import {
   INSTALLATION_ID_PATTERN,
   requestBridge,
   SCOPE_NOT_AUTHORIZED,
+  supportedScopes,
 } from "./request.mjs"
-
-// Keep the standalone reader usable without Node's TypeScript loader.
-const supportedScopes = new Set([
-  ACCOUNT_SCOPE,
-  "configs",
-  "diagnostics",
-  "preferences",
-  "runtime",
-])
 
 const args = process.argv.slice(2)
 const installationId = readOption(args, "--installation-id")
