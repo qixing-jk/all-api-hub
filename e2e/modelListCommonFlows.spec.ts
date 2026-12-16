@@ -1588,7 +1588,7 @@ test("keeps mixed pricing settings compact and opens the missing condition group
     {
       ...atIndex(PRICING_MODELS, 0),
       model_name: "tiered-chat",
-      enable_groups: ["default"],
+      enable_groups: ["default", "vip"],
       billing_mode: "tiered_expr",
       billing_expr:
         'len <= 100000 ? tier("short", p * 1 + c * 2) : tier("long", p * 3 + c * 4)',
@@ -1618,6 +1618,26 @@ test("keeps mixed pricing settings compact and opens the missing condition group
       sourceLabel: "Model Catalog Account",
       totalModels: pricingModels.length,
     },
+  })
+  const tokenCard = page.locator('[data-slot="card"]').filter({
+    has: page.getByRole("heading", { name: "tiered-chat", exact: true }),
+  })
+  const groups = tokenCard.getByRole("group", {
+    name: "Model group",
+    exact: true,
+  })
+  await expect(groups.getByRole("button", { pressed: true })).toContainText(
+    "Conditional pricing",
+  )
+  await expect(groups.getByRole("button", { pressed: false })).toContainText(
+    "Conditional pricing",
+  )
+  await captureVisualViews({
+    page,
+    ready: groups,
+    captureTarget: tokenCard,
+    id: "model-conditional-group-chips",
+    extensionDir,
   })
   const tieredCard = page.locator('[data-slot="card"]').filter({
     has: page.getByRole("heading", { name: "gpt-image-2", exact: true }),

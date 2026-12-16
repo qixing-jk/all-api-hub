@@ -489,6 +489,12 @@ it("identifies the broken response while leaving the other cards usable", async 
   const toggle = screen.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton)
   await user.click(toggle)
   expect(toggle).toHaveAttribute("aria-expanded", "true")
+  await user.click(screen.getByRole("searchbox"))
+  await user.paste("Parse failed (detail)")
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    /OpenRouter.*parse failed/i,
+  )
+  expect(screen.queryAllByRole("article")).toHaveLength(0)
 })
 
 it("disables external commands even after disclosure", async () => {
@@ -824,6 +830,17 @@ it("shows four quick choices and lets a developer lock a sixth group then reset"
   expect(card.queryByText(/^express/)).toBeNull()
   await user.click(card.getByText(/^\+2 /))
   await user.click(card.getByText(/^express/))
+  const currency = screen.getByRole("combobox", { name: "Price currency" })
+  await user.selectOptions(currency, "CNY")
+  expect(screen.getByRole("article")).toHaveTextContent("¥64.80/M")
+  await user.selectOptions(
+    screen.getByRole("combobox", { name: "Canvas width" }),
+    "390",
+  )
+  await user.selectOptions(currency, "USD")
+  expect(screen.getByRole("article")).toHaveTextContent("$9.00/M")
+  await user.selectOptions(currency, "")
+  expect(screen.getByRole("article")).toHaveTextContent("¥64.80/M")
   expect(card.getByRole("button", { pressed: true })).toHaveTextContent(
     "express",
   )
@@ -861,6 +878,20 @@ it("filters the full directory by source and finds models and candidate checks a
   expect(sample.getByText(/Avoid/)).toBeVisible()
   await user.type(search, "xxx")
   expect(screen.getByText(/No matching/)).toBeVisible()
+})
+
+it("finds the displayed empty catalog status even without a model name", async () => {
+  const user = userEvent.setup()
+  render(<ModelCardSamples samples={["route"]} />)
+  await user.click(screen.getByRole("searchbox"))
+  await user.paste("Expected empty catalog")
+  expect(
+    await screen.findByText(/SharedChat.*Expected empty catalog/i),
+  ).toBeVisible()
+  expect(screen.queryAllByRole("article")).toHaveLength(0)
+  await user.click(screen.getByRole("button", { name: "Route cards" }))
+  expect(screen.getByRole("searchbox")).toHaveValue("")
+  expect(screen.getByText("gpt-image-2")).toBeVisible()
 })
 
 it("finds the displayed model title and clears a miss back to the previous selection", async () => {

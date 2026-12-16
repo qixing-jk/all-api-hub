@@ -181,7 +181,7 @@ function SampleSection({
         </span>
       </header>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,max(26rem,45%)),1fr))] items-start gap-5">
-        {results.map(({ id, title, variant, failed, cards }) =>
+        {results.map(({ id, title, variant, failed, status, cards }) =>
           failed ? (
             <p
               data-sample={id}
@@ -189,11 +189,13 @@ function SampleSection({
               role="alert"
               className="text-destructive"
             >
-              MOCK · {title} · Parse failed ({id})
+              MOCK · {title} · {status}
             </p>
           ) : !cards.length ? (
             <div key={id} data-sample={id} className="space-y-2 text-sm">
-              <p>MOCK · {title} · Expected empty catalog</p>
+              <p>
+                MOCK · {title} · {status}
+              </p>
               {checks && <SampleCheck id={id} checks={checks} />}
             </div>
           ) : (

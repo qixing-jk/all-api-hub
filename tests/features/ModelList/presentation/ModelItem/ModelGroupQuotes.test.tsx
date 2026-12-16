@@ -580,6 +580,56 @@ describe("ModelGroupQuotes", () => {
     expect(screen.queryByText(/groupQuotes.lowest|scenario.lowest/)).toBeNull()
   })
 
+  it("compares flat zero request prices but labels required token tiers as conditional", () => {
+    const tier: PublishedPricing["schedule"][number] = {
+      ...baseSchedule,
+      id: "long",
+      conditions: [{ kind: "range", axis: "inputTokens", min: 128_000 }],
+    }
+    const group = (
+      id: string,
+      amount: number,
+      ...tiers: PublishedPricing["schedule"]
+    ): ModelOfferPrice => ({
+      offer: { scope: { kind: OFFER_SCOPE.GROUP, id, label: id } },
+      price: {
+        publishedPricing: {
+          source: { kind: "catalog" },
+          schedule: [
+            {
+              ...baseSchedule,
+              rates: {
+                request: { amount, currency: "USD", unit: "request", per: 1 },
+              },
+            },
+            ...tiers,
+          ],
+        },
+      },
+    })
+    const rows = [group("Paid", 1), group("Free", 0), group("Tiered", 0, tier)]
+    render(
+      <ModelGroupQuotes
+        groups={["Paid", "Free", "Tiered"]}
+        currentGroup="Paid"
+        showQuickSwitch
+        onSelect={vi.fn()}
+        readRows={rowsFor(rows)}
+        exchangeRate={7}
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    expect(screen.getByRole("button", { name: /^Tiered/ })).toHaveTextContent(
+      "scenario.conditional",
+    )
+    expect(screen.getByRole("button", { name: /^Free/ })).toHaveTextContent(
+      "-100%",
+    )
+    expect(screen.getByRole("button", { name: /^Free/ })).toHaveTextContent(
+      "groupQuotes.lowest",
+    )
+  })
+
   it("keeps small price changes signed and tiny positive rates distinct from zero", () => {
     const rows: ModelOfferPrice[] = [100, 100.4, 99.6, 0.0000004, 99.5].map(
       (amount, index) => ({

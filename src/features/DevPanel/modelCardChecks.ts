@@ -46,7 +46,7 @@ export const modelCardChecks = {
     "Showing a false discount.",
   ),
   "six-groups": check(
-    "Expand +2, lock express, then restore auto.",
+    "Select +2 Expand, lock express, open model details, then select Restore auto.",
     "Four shortcuts first. Auto picks vip at 0.5×.",
     "A stale price or lock after restoring.",
     "vip 多分组 溢出",

@@ -813,7 +813,13 @@ describe("DevPanel", () => {
               setIsPending(false)
             },
           },
-          { id: "reload", label: "Reload after action", run: reload },
+          {
+            id: "reload",
+            label: "Reload after action",
+            description: "Return to the current page",
+            closePanel: true,
+            run: reload,
+          },
         ],
       })
       return null
@@ -852,8 +858,10 @@ describe("DevPanel", () => {
       expect(screen.getByRole("button", { name: "Slow action" })).toBeEnabled()
     })
     expect(sibling).toBeEnabled()
+    expect(sibling).toHaveTextContent("Return to the current page")
     await userEvent.click(sibling)
     expect(reload).toHaveBeenCalledOnce()
+    expect(screen.queryByTestId("dev-panel")).toBeNull()
   })
 
   it("triggers the root translation crash fallback from the panel", async () => {

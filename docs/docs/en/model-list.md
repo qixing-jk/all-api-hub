@@ -97,7 +97,7 @@ Model rows show purpose, availability on the site and any published context limi
 
 Use the group filter to choose which groups to compare. If a model offers several groups or routes, click one on the card to see its quote. The card initially shows up to four options, including the current selection. Click **`+N Expand`** to see the rest.
 
-Expand the price details to compare individual rates. After choosing a group or route manually, click **`Restore auto`** to return to automatic selection. Switching leaves the provider's settings unchanged. When you verify the model, the extension uses the group and endpoint information for your current selection. Check with the provider to confirm whether you can use a candidate group. Rates tied to an API key and reference prices are read-only.
+Expand the price details to compare individual rates. After choosing a group or route manually, click **`Restore auto`** to return to automatic selection. Switching leaves the provider's settings unchanged. When group access is confirmed, verification uses the selected group and its endpoint information. For a candidate group, the verification dialog may default to a compatible key from another group. Check the key before running verification and confirm group access with the provider. Rates tied to an API key and reference prices are read-only.
 
 **The extension calculates "Best Group" locally using the current filters and comparison conditions.** The label does not imply a provider recommendation or a long-term guarantee.
 

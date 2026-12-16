@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronRight } from "lucide-react"
-import { useState } from "react"
+import { useRef, useState } from "react"
 
 import type { SiteType } from "~/constants/siteType"
 import { cn } from "~/lib/utils"
@@ -25,6 +25,7 @@ export function ModelCardDirectory({
   select: (scope: CardScope) => void
 }) {
   const [open, setOpen] = useState(false)
+  const toggle = useRef<HTMLButtonElement>(null)
   const source =
     !scope || scope.kind === CARD_SCOPE_KINDS.SAMPLES
       ? ALL_SOURCES
@@ -36,6 +37,7 @@ export function ModelCardDirectory({
   const choose = (value: CardScope) => {
     select(value)
     setOpen(false)
+    if (open) toggle.current?.focus()
   }
   return (
     <nav
@@ -43,6 +45,7 @@ export function ModelCardDirectory({
       className="min-w-0 text-xs @min-[860px]:sticky @min-[860px]:top-(--directory-top) @min-[860px]:max-h-[calc(100dvh-var(--directory-top)-1rem)] @min-[860px]:overflow-y-auto @min-[860px]:border-r @min-[860px]:pr-3"
     >
       <button
+        ref={toggle}
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(!open)}

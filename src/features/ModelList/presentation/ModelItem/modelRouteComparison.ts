@@ -7,8 +7,12 @@ import {
 } from "~/features/ModelList/pricing/priceMinima"
 import type { pricingRateItemLabels } from "~/features/ModelList/pricing/pricingScenarioOptions"
 import type { PublishedModelOffer } from "~/services/modelList/pricingModel"
+import { MODEL_OFFER_SCOPE_KINDS as OFFER_SCOPE } from "~/services/modelPricing/pricingConstants"
 
-import type { ProjectedQuoteRow } from "../modelCardProjection"
+import {
+  hasTieredTokenPricing,
+  type ProjectedQuoteRow,
+} from "../modelCardProjection"
 
 export const NO_PRICE_DELTA = "—"
 export const ROUTE_PRICE_TONES = { UP: "up", DOWN: "down" } as const
@@ -19,7 +23,8 @@ export type RouteSwitchRow = {
 }
 
 /** An incomplete estimate cannot be compared as though it were a flat rate. */
-function comparisonPoints({ price, amount, rates }: ProjectedQuoteRow) {
+function comparisonPoints(row: ProjectedQuoteRow) {
+  const { price, amount, rates } = row
   const quote = price?.quote
   if (quote)
     return amount === null
@@ -34,6 +39,8 @@ function comparisonPoints({ price, amount, rates }: ProjectedQuoteRow) {
             meter: undefined,
           },
         ]
+  if (row.offer.scope.kind === OFFER_SCOPE.GROUP && hasTieredTokenPricing(row))
+    return []
   return rates.map(([meter, rate]) => ({
     domain: JSON.stringify([meter, rate.currency, rate.unit, rate.per]),
     meter,

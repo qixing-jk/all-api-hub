@@ -1234,6 +1234,9 @@ test("locks and restores a sixth group across workbench display settings", async
   const active = quick.getByRole("button", { pressed: true })
   const price = six.locator('[data-slot="model-rate-value"]').first()
   await expect(active).toContainText(/Best Group.*vip/i)
+  await expect(six).toContainText(
+    "open model details, then select Restore auto",
+  )
   await expect(price).toContainText("$1.50")
   await expect(quick.locator("button[aria-pressed]")).toHaveCount(4)
   await quick.getByRole("button", { name: "+2 Expand" }).click()
@@ -1273,12 +1276,16 @@ test("locks and restores a sixth group across workbench display settings", async
   }
   await width.selectOption("")
   await page.setViewportSize({ width: 390, height: 900 })
-  await directory.getByRole("button", { name: /Site directory/ }).click()
-  await directory.getByRole("button", { name: "No cards (8)" }).click()
+  const toggle = directory.getByRole("button", { name: /Site directory/ })
+  await toggle.click()
+  await directory.getByRole("button", { name: "No cards (8)" }).press("Enter")
+  await expect(toggle).toBeFocused()
   await expect(cards).toHaveCount(0)
   await expect(preview.getByText(/Management only ·/)).toHaveCount(7)
   await page.setViewportSize({ width: 1536, height: 1250 })
-  await directory.getByRole("button", { name: "Direct (38)" }).click()
+  const direct = directory.getByRole("button", { name: "Direct (38)" })
+  await direct.press("Enter")
+  await expect(direct).toBeFocused()
   await previewSession.site("sub2api")
   await previewSession.checkInventory([
     "sub2api",
@@ -1466,6 +1473,8 @@ test("navigates and searches the workbench across canvas widths", async ({
   ).toBeVisible()
   await search.fill("空目录")
   await expect(sample("empty")).toContainText("Expected empty catalog")
+  await search.fill("Expected empty catalog")
+  await expect(sample("empty")).toBeVisible()
   await capture("empty-catalog", search)
   await search.fill("no-such-model")
   await expect(preview.getByRole("status")).toContainText("No matching")

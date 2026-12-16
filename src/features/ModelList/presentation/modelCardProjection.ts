@@ -107,6 +107,23 @@ export function projectOfferPrice(
 export type ProjectedQuoteRow = ModelOfferPrice &
   ReturnType<typeof projectOfferPrice> & { scheduleInCalculation?: boolean }
 
+/** A zero request fee alone does not price the tokens in a conditional schedule. */
+export function hasTieredTokenPricing({
+  rates,
+  schedule,
+}: ReturnType<typeof projectOfferPrice>) {
+  const [base] = rates
+  return (
+    rates.length === 1 &&
+    base?.[0] === PRICING_METERS.REQUEST &&
+    base[1].amount === 0 &&
+    schedule.some(
+      ({ conditions, rates }) =>
+        conditions.length > 0 && rates[PRICING_METERS.INPUT],
+    )
+  )
+}
+
 interface QuoteSection {
   key: string
   quoteUnit?: QuoteResult["unit"]
@@ -389,9 +406,8 @@ function projectGroupPricing(
   // required tiers. Keep that fee in details and preview a conditional rate.
   const summarySchedule =
     groupPlan?.requiresRuleMatch &&
-    summary.rates.length === 1 &&
     groupPlan.rates.request?.amount === 0 &&
-    summary.schedule.some(({ rates }) => rates[PRICING_METERS.INPUT])
+    hasTieredTokenPricing(summary)
       ? summary.schedule.filter(({ conditions }) => conditions.length > 0)
       : summary.schedule
   const hasGroupSchedule =

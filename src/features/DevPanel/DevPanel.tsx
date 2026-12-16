@@ -52,7 +52,7 @@ function EffectBadge({ section }: { section: DevPanelSection }) {
           : effect === DEV_PANEL_EFFECTS.SEED
             ? "bg-warning-soft text-warning-text"
             : section.category === "data"
-              ? "bg-destructive/10 text-destructive"
+              ? "bg-destructive-soft text-destructive-soft-foreground"
               : "bg-muted text-muted-foreground",
       )}
     >

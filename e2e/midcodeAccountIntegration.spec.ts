@@ -626,11 +626,24 @@ test("renders native CNY prices and creates a recoverable key with ordered group
   await expect(vipOffer).toContainText("计费条件不完整")
   const vipOfferDisclosureId =
     await referenceOffers.getAttribute("aria-controls")
-  await expect(
-    page
-      .locator(`[id="${vipOfferDisclosureId}"]`)
-      .getByRole("link", { name: "查看定价来源" }),
-  ).toHaveAttribute("href", "https://midcode.cc/models")
+  const referenceSource = page
+    .locator(`[id="${vipOfferDisclosureId}"]`)
+    .getByRole("link", { name: "查看定价来源" })
+  await expect(referenceSource).toHaveAttribute(
+    "href",
+    "https://midcode.cc/models",
+  )
+  const details = display.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton)
+  await details.click()
+  await expect(details).toHaveAttribute("aria-expanded", "true")
+  await expect(vipOffer).toBeVisible()
+  const sharedSource = display.getByRole("link", { name: "查看定价来源" })
+  await expect(sharedSource).toHaveCount(1)
+  await expect(sharedSource).toBeVisible()
+  await expect(sharedSource).toHaveAttribute(
+    "href",
+    "https://midcode.cc/models",
+  )
   await captureVisualViews({
     page,
     ready: vipOffer,
@@ -638,6 +651,8 @@ test("renders native CNY prices and creates a recoverable key with ordered group
     id: "midcode-reference-token-offers",
     extensionDir,
   })
+  await details.click()
+  await expect(referenceSource).toBeVisible()
   await referenceOffers.click()
   if (process.env.AAH_VISUAL_CAPTURE_DIR)
     await page.screenshot({

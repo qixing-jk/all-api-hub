@@ -74,7 +74,11 @@ export type CardScope =
   | { kind: typeof CARD_SCOPE_KINDS.SOURCE; source: Source }
 
 /** Match protocol labels and developer terminology independently of the model ID. */
-function matchesSample(sample: LoadedModelCardSample, query: string) {
+function matchesSample(
+  sample: LoadedModelCardSample,
+  status: string,
+  query: string,
+) {
   const check = modelCardChecks[sample.id]
   return [
     sample.id,
@@ -82,6 +86,7 @@ function matchesSample(sample: LoadedModelCardSample, query: string) {
     sample.title,
     sample.variant,
     sample.scope,
+    status,
     check.keywords,
     check.expect,
   ]
@@ -149,7 +154,12 @@ function matchesScope(
 
 /** Match one packet by its scenario or narrow it to the matching model names. */
 function matchingCards(result: LoadedModelCardSample, query: string) {
-  const match = !query || matchesSample(result, query)
+  const status = result.failed
+    ? `Parse failed (${result.id})`
+    : result.items.length === 0
+      ? "Expected empty catalog"
+      : ""
+  const match = !query || matchesSample(result, status, query)
   const items = match
     ? result.items
     : result.items.filter(
@@ -162,7 +172,7 @@ function matchingCards(result: LoadedModelCardSample, query: string) {
     raw,
     key: result.id + ":" + getModelItemKey(raw),
   }))
-  return [{ ...result, cards }]
+  return [{ ...result, status, cards }]
 }
 
 /** Search spans all shapes. Clearing it restores the previous directory scope. */

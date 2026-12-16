@@ -16,6 +16,8 @@
 
 Use [ModelDetailBand](../../src/features/ModelList/presentation/ModelItem/ModelDetailBand.tsx) for route comparison, conditional pricing, calculations, published prices and model facts. Give each visible section a named region and a semibold XS heading. The decorative numbers follow reading order within one disclosure. Leave density-2 below each heading and density-3 on each side of the fine divider between bands. Keep the pricing source link at the trailing edge of its own section.
 
+When the main details and reference offers share a pricing URL, show that link once in the main details while both are open. The reference disclosure keeps its own link when the main details are closed or the URLs differ.
+
 Use the same meter colors as the summary. Model facts reuse the grid gaps and XS text with auto-fitting 8rem tracks. Tables, overrides and long parameter lists span their section. At 720px of disclosure content width, two non-table sections can sit side by side.
 
 ## Price currency and cross-account ranking
