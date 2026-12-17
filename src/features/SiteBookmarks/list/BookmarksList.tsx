@@ -35,11 +35,13 @@ import {
 } from "~/services/productAnalytics/contracts"
 
 interface BookmarksListProps {
+  hasPageHeader?: boolean
   initialSearchQuery?: string
 }
 
 /** Presents the bookmark workspace and translates drag gestures to reorder commands. */
 export default function BookmarksList({
+  hasPageHeader = false,
   initialSearchQuery,
 }: BookmarksListProps) {
   const { t } = useTranslation(["bookmark", "common"])
@@ -83,7 +85,7 @@ export default function BookmarksList({
         data-testid={SITE_BOOKMARKS_TEST_IDS.listView}
         data-options-page-pending
         role="status"
-        className="text-muted-foreground gap-y-density-2 py-density-8 flex items-center justify-center gap-x-2 px-4 text-sm"
+        className="flex items-center justify-center gap-x-2 gap-y-density-2 px-4 py-density-8 text-sm text-muted-foreground"
       >
         <Spinner size="sm" />
         {t("common:status.loading")}
@@ -103,6 +105,7 @@ export default function BookmarksList({
         <PopupTabOnboarding
           data-testid={SITE_BOOKMARKS_TEST_IDS.listView}
           data-options-page-pending={isInitialLoad ? "" : undefined}
+          hasPageHeader={hasPageHeader}
           icon={Bookmark}
           title={t("bookmark:emptyState")}
           titleId="popup-bookmark-onboarding-title"
@@ -148,7 +151,7 @@ export default function BookmarksList({
     <div data-testid={SITE_BOOKMARKS_TEST_IDS.listView}>
       <Card>
         <CardContent padding={"none"} spacing={"none"}>
-          <div className="dark:bg-background border-border bg-card py-density-2 sm:py-density-3 rounded-t-[var(--corner-inner-radius)] border-b px-3 sm:px-5">
+          <div className="rounded-t-[var(--corner-inner-radius)] border-b border-border bg-card px-3 py-density-2 sm:px-5 sm:py-density-3 dark:bg-background">
             <BookmarkSearchInput
               value={query}
               onChange={setQuery}
@@ -156,7 +159,7 @@ export default function BookmarksList({
             />
           </div>
 
-          <div className="border-border py-density-2 border-b px-3 sm:px-5">
+          <div className="border-b border-border px-3 py-density-2 sm:px-5">
             <TagFilter
               options={tagFilterOptions}
               value={selectedTagIds}

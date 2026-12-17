@@ -13,8 +13,10 @@ export interface PopupTabOnboardingAction {
   testId?: string
 }
 
-export interface PopupTabOnboardingProps
-  extends Omit<React.HTMLAttributes<HTMLDivElement>, "title"> {
+export interface PopupTabOnboardingProps extends Omit<
+  React.HTMLAttributes<HTMLDivElement>,
+  "title"
+> {
   icon: ComponentType<{
     className?: string
     "aria-hidden"?: boolean | "true" | "false"
@@ -26,13 +28,12 @@ export interface PopupTabOnboardingProps
   extra?: ReactNode
   sponsors?: ReactNode
   padded?: boolean
+  /** De-emphasize the badge at the same breakpoint that PageHeader shows its icon. */
+  hasPageHeader?: boolean
 }
 
 /**
- * Unified onboarding layout for popup tabs (Accounts, Bookmarks, Credentials)
- * when no items exist. Presents a branded icon badge, title, description,
- * primary full-width action button, optional footnote (e.g. Notice), and
- * sponsor recommendations.
+ * First-use guidance shared by management pages, popup tabs and the side panel.
  */
 export function PopupTabOnboarding({
   icon: Icon,
@@ -43,6 +44,7 @@ export function PopupTabOnboarding({
   extra,
   sponsors,
   padded = true,
+  hasPageHeader = false,
   className,
   ...props
 }: PopupTabOnboardingProps) {
@@ -50,33 +52,39 @@ export function PopupTabOnboarding({
     <div
       className={cn(
         "space-y-density-3",
-        padded && "py-density-3 sm:py-density-4 px-3 sm:px-4",
+        padded && "px-3 py-density-3 sm:px-4 sm:py-density-4",
         className,
       )}
       {...props}
     >
-      <div className="gap-y-density-3 flex flex-col">
-        <div className="gap-y-density-1-5 flex flex-col">
+      <div className="flex flex-col gap-y-density-3">
+        <div className="flex flex-col gap-y-density-1-5">
           <div className="flex items-center gap-x-2">
-            <div className="bg-primary-soft text-primary-soft-foreground flex size-6 shrink-0 items-center justify-center rounded-md">
+            <div
+              className={cn(
+                "flex size-6 shrink-0 items-center justify-center rounded-md bg-primary-soft text-primary-soft-foreground",
+                hasPageHeader &&
+                  "sm:w-auto sm:bg-transparent sm:text-muted-foreground",
+              )}
+            >
               <Icon aria-hidden="true" className="size-3.5" />
             </div>
             <h2
               id={titleId}
-              className="text-foreground text-sm leading-snug font-semibold sm:text-base"
+              className="text-sm leading-snug font-semibold text-foreground sm:text-base"
             >
               {title}
             </h2>
           </div>
-          <p className="dark:text-secondary-foreground text-muted-foreground text-xs leading-5 sm:text-sm">
+          <p className="text-xs leading-5 text-muted-foreground sm:text-sm dark:text-secondary-foreground">
             {description}
           </p>
         </div>
         {(action || extra) && (
-          <div className="gap-y-density-2 flex flex-col">
+          <div className="flex flex-col gap-y-density-2">
             {action && (
               <Button
-                className="w-full"
+                className="self-start"
                 onClick={action.onClick}
                 leftIcon={
                   action.leftIcon ?? (

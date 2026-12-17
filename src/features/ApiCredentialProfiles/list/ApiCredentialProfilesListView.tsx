@@ -117,8 +117,11 @@ export function ApiCredentialProfilesListView({
     request: number
   } | null>(null)
 
-  const searchInputSize =
-    variant === API_CREDENTIAL_PROFILES_VIEW_VARIANTS.Popup ? "sm" : "default"
+  const isPopup = variant === API_CREDENTIAL_PROFILES_VIEW_VARIANTS.Popup
+  const searchInputSize = isPopup ? "sm" : "default"
+  const entrypoint = isPopup
+    ? PRODUCT_ANALYTICS_ENTRYPOINTS.Popup
+    : PRODUCT_ANALYTICS_ENTRYPOINTS.Options
 
   const clearSearch = useCallback(() => {
     setSearchTerm("")
@@ -225,14 +228,10 @@ export function ApiCredentialProfilesListView({
       void trackProductAnalyticsActionCompleted({
         featureId: PRODUCT_ANALYTICS_FEATURE_IDS.ApiCredentialProfiles,
         actionId: PRODUCT_ANALYTICS_ACTION_IDS.FilterApiCredentialProfiles,
-        surfaceId:
-          variant === API_CREDENTIAL_PROFILES_VIEW_VARIANTS.Popup
-            ? PRODUCT_ANALYTICS_SURFACE_IDS.PopupViewTabs
-            : PRODUCT_ANALYTICS_SURFACE_IDS.OptionsApiCredentialProfilesPage,
-        entrypoint:
-          variant === API_CREDENTIAL_PROFILES_VIEW_VARIANTS.Popup
-            ? PRODUCT_ANALYTICS_ENTRYPOINTS.Popup
-            : PRODUCT_ANALYTICS_ENTRYPOINTS.Options,
+        surfaceId: isPopup
+          ? PRODUCT_ANALYTICS_SURFACE_IDS.PopupViewTabs
+          : PRODUCT_ANALYTICS_SURFACE_IDS.OptionsApiCredentialProfilesPage,
+        entrypoint,
         result: PRODUCT_ANALYTICS_RESULTS.Success,
         insights: {
           mode: analyticsMode,
@@ -256,28 +255,19 @@ export function ApiCredentialProfilesListView({
     activeFilterCount,
     analyticsMode,
     apiTypeFilter,
+    entrypoint,
     filteredProfiles.length,
-    variant,
+    isPopup,
   ])
 
-  const emptyStateAddAnalyticsAction =
-    variant === API_CREDENTIAL_PROFILES_VIEW_VARIANTS.Popup
-      ? {
-          featureId: PRODUCT_ANALYTICS_FEATURE_IDS.ApiCredentialProfiles,
-          actionId:
-            PRODUCT_ANALYTICS_ACTION_IDS.OpenCreateApiCredentialProfileDialog,
-          surfaceId:
-            PRODUCT_ANALYTICS_SURFACE_IDS.PopupApiCredentialProfilesEmptyState,
-          entrypoint: PRODUCT_ANALYTICS_ENTRYPOINTS.Popup,
-        }
-      : {
-          featureId: PRODUCT_ANALYTICS_FEATURE_IDS.ApiCredentialProfiles,
-          actionId:
-            PRODUCT_ANALYTICS_ACTION_IDS.OpenCreateApiCredentialProfileDialog,
-          surfaceId:
-            PRODUCT_ANALYTICS_SURFACE_IDS.OptionsApiCredentialProfilesEmptyState,
-          entrypoint: PRODUCT_ANALYTICS_ENTRYPOINTS.Options,
-        }
+  const emptyStateAddAnalyticsAction = {
+    featureId: PRODUCT_ANALYTICS_FEATURE_IDS.ApiCredentialProfiles,
+    actionId: PRODUCT_ANALYTICS_ACTION_IDS.OpenCreateApiCredentialProfileDialog,
+    surfaceId: isPopup
+      ? PRODUCT_ANALYTICS_SURFACE_IDS.PopupApiCredentialProfilesEmptyState
+      : PRODUCT_ANALYTICS_SURFACE_IDS.OptionsApiCredentialProfilesEmptyState,
+    entrypoint,
+  }
 
   const handleOpenKeyManagement = useCallback(() => {
     void openKeysPage()
@@ -417,8 +407,7 @@ export function ApiCredentialProfilesListView({
                 "apiCredentialProfiles:controls.apiTypePlaceholder",
               )}
               className={cn(
-                variant === API_CREDENTIAL_PROFILES_VIEW_VARIANTS.Popup &&
-                  "min-h-(--density-control-sm) px-2 text-xs",
+                isPopup && "min-h-(--density-control-sm) px-2 text-xs",
               )}
             />
           </div>
@@ -463,7 +452,8 @@ export function ApiCredentialProfilesListView({
       ) : filteredProfiles.length === 0 ? (
         controller.profiles.length === 0 ? (
           <PopupTabOnboarding
-            padded={variant !== API_CREDENTIAL_PROFILES_VIEW_VARIANTS.Popup}
+            hasPageHeader={!isPopup}
+            padded={!isPopup}
             icon={ApiCredentialLibraryIcon}
             title={t("apiCredentialProfiles:empty.title")}
             titleId="popup-api-credential-profiles-onboarding-title"

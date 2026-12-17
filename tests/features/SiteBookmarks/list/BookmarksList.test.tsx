@@ -219,6 +219,18 @@ beforeEach(() => {
 })
 
 describe("BookmarksList", () => {
+  it("keeps the empty bookmark badge unless the host provides a page header", async () => {
+    const { rerender } = render(<BookmarksList />)
+    const heading = await screen.findByRole("heading", {
+      name: "bookmark:emptyState",
+    })
+    expect(heading.previousElementSibling).toHaveClass("bg-primary-soft")
+    expect(heading.previousElementSibling).not.toHaveClass("sm:bg-transparent")
+
+    rerender(<BookmarksList hasPageHeader />)
+    expect(heading.previousElementSibling).toHaveClass("sm:bg-transparent")
+  })
+
   it("waits for saved bookmarks before showing first-use guidance", async () => {
     isInitialLoadMock = true
     const { rerender } = render(<BookmarksList />)
