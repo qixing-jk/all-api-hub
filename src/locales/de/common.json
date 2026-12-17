@@ -64,6 +64,20 @@
     "title": "Seitenanzeige fehlgeschlagen",
     "translationDescription": "Wenn Sie die automatische Übersetzung verwenden, schalten Sie sie für diese Seite aus oder wechseln Sie in den Erweiterungseinstellungen zur gewünschten Sprache."
   },
+  "secret": {
+    "copied": "Kopiert.",
+    "copy": "Passwort kopieren",
+    "copyError": "Kopieren fehlgeschlagen. Manuell kopieren oder erneut versuchen.",
+    "generate": "Erzeugen",
+    "grouped": "Einfach einzugeben · 5 × 4",
+    "groupedHelp": "Zur manuellen Eingabe",
+    "guide": "Anleitung",
+    "medium": "Mittel",
+    "random": "Zufällig · 32 Zeichen",
+    "randomHelp": "Für Passwortmanager",
+    "strong": "Stark",
+    "weak": "Schwach · Passwort erzeugen"
+  },
   "status": {
     "applying": "Wird angewendet...",
     "cancelled": "Abgebrochen",

@@ -39,6 +39,17 @@ function deadline(duration: GrantDuration) {
 /** Require an explicit target and reject ambiguous all/single selections. */
 export function isRawTarget(value: unknown): value is RawTarget {
   if (!value || typeof value !== "object") return false
+  if ("accountIds" in value) {
+    const ids = value.accountIds
+    return (
+      !("accountId" in value) &&
+      !("allAccounts" in value) &&
+      Array.isArray(ids) &&
+      ids.length > 0 &&
+      ids.every((id) => typeof id === "string" && id.length > 0) &&
+      new Set(ids).size === ids.length
+    )
+  }
   if ("allAccounts" in value)
     return value.allAccounts === true && !("accountId" in value)
   return (

@@ -9,6 +9,10 @@ import {
 
 function fixture() {
   const deps = {
+    readRawSelection: vi.fn(async () => ({
+      selectionIdentity: "identity",
+      accounts: [{ accountId: "account-1" }],
+    })),
     readGrantIdentity: vi.fn(async () => "identity"),
     isUnlocked: vi.fn(async () => true),
     hasPermission: vi.fn(async () => true),
@@ -49,6 +53,30 @@ function fixture() {
 }
 
 describe("developer bridge authorization", () => {
+  it("expands legacy all-account consent only after checking the original binding and keeps its deadline", async () => {
+    const { bridge } = fixture()
+    const expiresAt = Date.now() + 3600000
+    await bridge.restore(undefined, 0, {
+      identity: "identity",
+      redaction: "redacted",
+      scopes: [],
+      expiresAt: null,
+      raw: { allAccounts: true, session: false, expiresAt },
+    })
+    expect(bridge.getRawAccess()).toEqual({
+      accountIds: ["account-1"],
+      session: false,
+      expiresAt,
+    })
+    const outside = await bridge.read({
+      token: "test-token",
+      scopes: ["accounts"],
+      raw: true,
+      accountRef: 2,
+    })
+    expect(outside.status).toBe(403)
+  })
+
   it.each([
     null,
     {

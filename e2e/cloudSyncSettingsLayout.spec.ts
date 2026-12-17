@@ -1,9 +1,12 @@
+import type { Page } from "@playwright/test"
+
 import { OPTIONS_PAGE_PATH } from "~/constants/extensionPages"
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
 import {
   WEBDAV_AUTO_SYNC_TARGET_IDS,
   WEBDAV_TARGET_IDS,
 } from "~/features/ImportExport/searchTargets"
+import { USER_PREFERENCES_STORAGE_KEYS } from "~/services/core/storageKeys"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
 import {
   forceExtensionLanguage,
@@ -20,6 +23,7 @@ import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
 for (const viewport of [
   { width: 1440, height: 1000 },
   { width: 420, height: 900 },
+  { width: 340, height: 900 },
 ]) {
   test(`saves cloud data scope from its configuration card at ${viewport.width}px`, async ({
     context,
@@ -70,6 +74,47 @@ for (const viewport of [
     const encryptionPassword = configuration.getByTitle("加密密码", {
       exact: true,
     })
+    if (viewport.width <= 420) {
+      const fieldWidth = await encryptionPassword.evaluate((input) => ({
+        text:
+          input.clientWidth -
+          parseFloat(getComputedStyle(input).paddingInlineStart) -
+          parseFloat(getComputedStyle(input).paddingInlineEnd),
+        container: input.closest('[data-slot="input-group"]')!.clientWidth,
+      }))
+      expect(fieldWidth.text).toBeGreaterThanOrEqual(fieldWidth.container - 32)
+    }
+    const encryption = configuration.locator(`#${WEBDAV_TARGET_IDS.encryption}`)
+    const generate = encryption.getByRole("button", {
+      name: "生成",
+      exact: true,
+    })
+    await generate.scrollIntoViewIfNeeded()
+    const scopePosition = () =>
+      accounts.evaluate((element) => {
+        const { left, top } = element.getBoundingClientRect()
+        return [left + window.scrollX, top + window.scrollY]
+      })
+    if (viewport.width <= 420) {
+      const instructions = encryption.getByText(/使用密码加密 WebDAV 备份/)
+      expect(
+        await instructions.evaluate((el) => el.clientWidth),
+      ).toBeGreaterThanOrEqual(
+        await encryptionPassword.evaluate((el) => el.clientWidth),
+      )
+    }
+    const beforeGeneration = await scopePosition()
+    await generate.click()
+    await expect(encryption.getByText(/已生成并保存/)).toBeVisible()
+    const generated = await encryptionPassword.inputValue()
+    expect(generated).toHaveLength(32)
+    expect(await scopePosition()).toEqual(beforeGeneration)
+    await generate.click()
+    const confirm = page.getByRole("dialog", { name: "替换本机加密密码？" })
+    await expect(confirm).toBeVisible()
+    expect(await scopePosition()).toEqual(beforeGeneration)
+    await confirm.getByRole("button", { name: "关闭", exact: true }).click()
+    await expect(encryptionPassword).toHaveValue(generated)
     await encryptionPassword.fill("demo-backup-secret")
     await encryptionPassword.press("Tab")
     await expect
@@ -149,4 +194,129 @@ for (const viewport of [
       )
       .toBe(true)
   })
+}
+
+test("long backup feedback keeps the scope still and all actions visible", async ({
+  page,
+  context,
+  extensionId,
+}) => {
+  await stubLlmMetadataIndex(context)
+  await forceExtensionLanguage(page, "de")
+  await page.addInitScript((key) => {
+    chrome.storage.local.set = new Proxy(chrome.storage.local.set, {
+      apply(set, target, args) {
+        if (sessionStorage.getItem("failReplacement") && key in args[0]) {
+          if (typeof args.at(-1) === "function") throw new Error("denied")
+          return Promise.reject(new Error("denied"))
+        }
+        return Reflect.apply(set, target, args)
+      },
+    })
+  }, USER_PREFERENCES_STORAGE_KEYS.USER_PREFERENCES)
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.setViewportSize({ width: 340, height: 900 })
+  await page.goto(
+    `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}#${MENU_ITEM_IDS.IMPORT_EXPORT}`,
+  )
+  const encryption = page.locator(`#${WEBDAV_TARGET_IDS.encryption}`)
+  const generate = encryption.getByRole("button", {
+    name: "Erzeugen",
+    exact: true,
+  })
+  const password = encryption.locator("input[autocomplete=new-password]")
+  await generate.waitFor()
+  const height = () =>
+    encryption.evaluate((el) => el.getBoundingClientRect().height)
+  const empty = await height()
+  await password.fill("demo")
+  expect.soft(await height()).toEqual(empty)
+  await password.clear()
+  await generate.click()
+  const enable = encryption.getByRole("button", {
+    name: "Verschlüsselung aktivieren",
+  })
+  await expect(enable).toBeVisible()
+  await encryption.evaluate((el) =>
+    el.scrollIntoView({ block: "center", behavior: "instant" }),
+  )
+  await expect.soft(enable).toBeInViewport({ ratio: 1, timeout: 1500 })
+  expect.soft(await height()).toEqual(empty)
+  const before = await syncDataOffset(page)
+  await page.evaluate(() => sessionStorage.setItem("failReplacement", "1"))
+  await generate.click()
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Neues Passwort erzeugen" })
+    .click()
+  const undo = encryption.getByRole("button", { name: /Vorheriges/ })
+  const retry = encryption.getByRole("button", { name: /Erneut versuchen/ })
+  await expect(retry).toBeVisible()
+  const replacement = await password.inputValue()
+  await expect(encryption.getByRole("switch")).not.toBeChecked()
+  for (const action of [retry, undo, enable]) {
+    await action.scrollIntoViewIfNeeded()
+    await expect(action).toBeInViewport({ ratio: 1 })
+  }
+  expect.soft(await height()).toEqual(empty)
+  expect.soft(await syncDataOffset(page)).toEqual(before)
+  await page.evaluate(() => sessionStorage.removeItem("failReplacement"))
+  await retry.click()
+  await expect(encryption.getByText(/Lokal gespeichert/)).toBeVisible()
+  await expect(password).toHaveValue(replacement)
+  expect(await syncDataOffset(page)).toEqual(before)
+  await expect(undo).toBeVisible()
+  expect.soft(await height()).toEqual(empty)
+  for (const width of [340, 768]) {
+    await page.setViewportSize({ width, height: 900 })
+    await encryption.evaluate((el) =>
+      el.scrollIntoView({ block: "center", behavior: "instant" }),
+    )
+    await expect.soft(enable).toBeInViewport({ ratio: 1, timeout: 1500 })
+    await expect.soft(undo).toBeInViewport({ ratio: 1, timeout: 1500 })
+  }
+})
+
+test("direct copy denial for a weak backup password keeps sync data still", async ({
+  page,
+  context,
+  extensionId,
+}) => {
+  await stubLlmMetadataIndex(context)
+  await forceExtensionLanguage(page, "en")
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.setViewportSize({ width: 768, height: 900 })
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: async () => {
+          throw new Error("denied")
+        },
+      },
+    })
+  })
+  await page.goto(
+    `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}#${MENU_ITEM_IDS.IMPORT_EXPORT}`,
+  )
+  const encryption = page.locator(`#${WEBDAV_TARGET_IDS.encryption}`)
+  const password = encryption.locator("input[autocomplete=new-password]")
+  await password.fill("demo")
+  const before = await syncDataOffset(page)
+  await encryption
+    .getByRole("button", { name: "Copy password", exact: true })
+    .click()
+  await expect(encryption.getByRole("alert")).toContainText("Copy failed")
+  expect(await syncDataOffset(page)).toEqual(before)
+})
+
+/** Measure from the card top so scrolling to the action does not mask reflow. */
+async function syncDataOffset(page: Page) {
+  return page
+    .locator(`#${WEBDAV_TARGET_IDS.syncDataAccounts}`)
+    .evaluate(
+      (accounts, id) =>
+        accounts.getBoundingClientRect().top -
+        document.getElementById(id)!.getBoundingClientRect().top,
+      WEBDAV_TARGET_IDS.encryption,
+    )
 }

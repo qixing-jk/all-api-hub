@@ -7,7 +7,9 @@ import {
   USER_PREFERENCES_STORAGE_KEYS,
 } from "~/services/core/storageKeys"
 import { withExtensionStorageWriteLock } from "~/services/core/storageWriteLock"
+import { tagStorage } from "~/services/tags/tagStorage"
 import type { SiteAccount } from "~/types"
+import { AuthTypeEnum } from "~/types/auth"
 import { getManifest } from "~/utils/browser/runtime"
 import { getLocalStorageValues, setLocalStorage } from "~/utils/browser/storage"
 import { sanitizeLogDetails } from "~/utils/core/logger"
@@ -22,6 +24,8 @@ import {
   type BridgeScope,
 } from "./contracts"
 import { decodeStoredRecord } from "./storedRecord"
+
+const ACCOUNT_NOTE_PREVIEW_LENGTH = 80
 
 const PRIVATE_KEY =
   /(?:token$|access.?token|refresh.?token|management.?key|web.?key|webhook.?key|authorization|password|secret|cookie|api.?key|credential|session|^id$|username|user.?name|email|display.?name|account.?name)/i
@@ -138,8 +142,11 @@ export async function readBridgeDomain(
 }
 
 /** Only expose the fields used to label a raw account option. */
-function rawAccountOptions(accounts: SiteAccount[]) {
+async function rawAccountOptions(accounts: SiteAccount[]) {
   if (!Array.isArray(accounts)) return []
+  const tags = accounts.some((account) => account.tagIds?.length)
+    ? await tagStorage.getTagStore().catch(() => undefined)
+    : undefined
   return accounts.flatMap((account, index) => {
     if (typeof account.id !== "string" || account.id.length === 0) return []
     let origin: string | undefined
@@ -152,6 +159,26 @@ function rawAccountOptions(accounts: SiteAccount[]) {
       {
         ref: index + 1,
         accountId: account.id,
+        siteName: account.site_name,
+        username: account.account_info?.username,
+        siteUserId:
+          account.account_info?.id != null
+            ? String(account.account_info.id)
+            : undefined,
+        notes: account.notes?.slice(0, ACCOUNT_NOTE_PREVIEW_LENGTH),
+        disabled: account.disabled,
+        authType: account.authType,
+        healthStatus: account.health?.status,
+        tags:
+          tags &&
+          account.tagIds?.flatMap((id) => tags.tagsById[id]?.name ?? []),
+        ...(((account.authType === AuthTypeEnum.AccessToken &&
+          !account.account_info?.access_token) ||
+          (account.authType === AuthTypeEnum.Cookie &&
+            !account.cookieAuth?.sessionCookie) ||
+          account.authType === AuthTypeEnum.None) && {
+          missingCredential: true,
+        }),
         siteType: account.site_type,
         ...(origin ? { origin } : {}),
       },
@@ -168,7 +195,7 @@ export async function readRawBridgeAccounts() {
 export async function readRawBridgeSelection() {
   const snapshot = await accountQueries.getAccountsWithOrderOrThrow()
   return {
-    accounts: rawAccountOptions(snapshot.accounts),
+    accounts: await rawAccountOptions(snapshot.accounts),
     selectionIdentity: await readGrantIdentity(snapshot),
   }
 }

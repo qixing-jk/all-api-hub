@@ -5,6 +5,7 @@ import {
   closedBridgeState,
   GRANT_END_REASON,
   GRANT_KIND,
+  includesRawAccount,
   isBridgeRedaction,
   isBridgeScope,
   type BridgeReadRequest,
@@ -32,7 +33,18 @@ type BridgeChange = ConsentChange & {
   redaction?: BridgeRedaction
 }
 
+interface RawSelection {
+  selectionIdentity: string | null
+  accounts: { accountId: string }[]
+}
+
+/** Use the same unique candidate IDs for legacy restoration and new grants. */
+function candidateIds(selection?: RawSelection) {
+  return new Set(selection?.accounts.map((account) => account.accountId))
+}
+
 interface BridgeDependencies {
+  readRawSelection: () => Promise<RawSelection>
   readGrantIdentity: () => Promise<string | null>
   isUnlocked: () => Promise<boolean>
   hasPermission: () => Promise<boolean>
@@ -121,7 +133,11 @@ export class DevBridge {
 
   /** Expose the selected target only to the settings page, never the host. */
   getRawAccess() {
-    if (this.grant?.raw) return { ...this.grant.raw }
+    const raw = this.grant?.raw
+    if (raw)
+      return "accountIds" in raw
+        ? { ...raw, accountIds: [...raw.accountIds] }
+        : { ...raw }
     const access = this.rawAccess
     return access && access.expiresAt > Date.now()
       ? {
@@ -192,6 +208,24 @@ export class DevBridge {
       if (identity !== grant.identity) {
         await this.endGrant(false)
         return
+      }
+      if (grant.raw && "allAccounts" in grant.raw) {
+        // Materialize the original set only from a second, equally bound snapshot.
+        const selection = await this.deps
+          .readRawSelection()
+          .catch(() => undefined)
+        if (signal?.aborted || stateVersion !== this.stateVersion) return
+        if (!selection) return stateVersion
+        const accountIds = [...candidateIds(selection)]
+        if (selection.selectionIdentity !== identity || !accountIds.length) {
+          await this.endGrant(false)
+          return
+        }
+        grant.raw = {
+          accountIds,
+          session: grant.raw.session,
+          expiresAt: grant.raw.expiresAt,
+        }
       }
     }
     if (stateVersion !== this.stateVersion || signal?.aborted) return
@@ -439,11 +473,21 @@ export class DevBridge {
         ? []
         : (change.scopes ?? this.state.scopes),
     )
+    let fullSelection = false
     let identity = this.grant?.identity
     if (change.duration || change.raw) {
       if (!this.state.enabled || !(await this.deps.hasAccessCredential()))
         throw new Error(BRIDGE_ERROR.BridgeNotAuthorized)
-      const current = await this.deps.readGrantIdentity().catch(() => undefined)
+      const ids =
+        change.raw && "accountIds" in change.raw
+          ? change.raw.accountIds
+          : undefined
+      const selection = ids
+        ? await this.deps.readRawSelection().catch(() => undefined)
+        : undefined
+      const current = ids
+        ? selection?.selectionIdentity
+        : await this.deps.readGrantIdentity().catch(() => undefined)
       if (stateVersion !== this.stateVersion) return superseded()
       if (current === undefined) throw new GrantIdentityUnavailableError()
       if (change.raw && (!current || current !== change.selectionIdentity)) {
@@ -453,6 +497,12 @@ export class DevBridge {
       if (!current || (identity && current !== identity)) {
         await this.endGrant(false)
         throw new Error(BRIDGE_ERROR.ConsentChanged)
+      }
+      if (ids) {
+        const candidates = candidateIds(selection)
+        fullSelection = ids.length === candidates.size
+        if (!ids.every((id) => candidates.has(id)))
+          throw new Error(BRIDGE_ERROR.RawSelectionChanged)
       }
       identity = current
       if (
@@ -492,7 +542,7 @@ export class DevBridge {
       this.pendingDomains ??= previous
     const nextState = this.getState()
     const target = this.grant?.raw
-    const commit = this.commitChange(change, nextState)
+    const commit = this.commitChange(change, nextState, fullSelection)
     this.latestCommit = commit
     await commit
     if (change.raw !== undefined && !change.expiredAccess) {
@@ -520,6 +570,7 @@ export class DevBridge {
   private async commitChange(
     change: BridgeChange,
     nextState: BridgeState,
+    fullSelection: boolean,
   ): Promise<void> {
     const current = () => nextState.generation === this.state.generation
     try {
@@ -534,7 +585,7 @@ export class DevBridge {
         await this.deps.audit({
           action: !change.raw
             ? "raw_revoke"
-            : "allAccounts" in change.raw
+            : fullSelection || "allAccounts" in change.raw
               ? "raw_unlock_all"
               : "raw_unlock",
           scopes: ["accounts"],
@@ -757,7 +808,7 @@ export class DevBridge {
       !requestedAccountId ||
       !access ||
       !authorized() ||
-      ("accountId" in access && requestedAccountId !== access.accountId)
+      !includesRawAccount(access, requestedAccountId)
     ) {
       if (this.rawAccess && this.rawAccess.expiresAt <= Date.now())
         await this.revokeRaw()

@@ -36,6 +36,11 @@ vi.mock("~/services/accounts/accountStorage/accountQueries", () => ({
   accountQueries: { getAllAccountsOrThrow, getAccountsWithOrderOrThrow },
 }))
 
+vi.mock("~/services/tags/tagStorage", () => ({
+  tagStorage: {
+    getTagStore: async () => ({ tagsById: { tag: { name: "Personal" } } }),
+  },
+}))
 vi.mock("~/utils/browser/storage", () => ({
   getLocalStorageValues,
   setLocalStorage,
@@ -125,7 +130,16 @@ describe("bridge data projection", () => {
       id: "same",
       site_type: "new-api",
       site_url: "https://a.test",
-      account_info: { id: 17, access_token: "fixture-secret" },
+      site_name: "Fixture",
+      tagIds: ["tag", "deleted"],
+      notes: "only for options",
+      authType: "access_token",
+      account_info: {
+        id: 17,
+        username: "alice",
+        access_token: "fixture-secret",
+      },
+      cookieAuth: { sessionCookie: "private" },
     }
     const original = { accounts: [account], orderedAccountIds: ["same"] }
     const replacement = {
@@ -143,6 +157,12 @@ describe("bridge data projection", () => {
         {
           ref: 1,
           accountId: "same",
+          siteName: "Fixture",
+          tags: ["Personal"],
+          username: "alice",
+          siteUserId: "17",
+          authType: "access_token",
+          notes: "only for options",
           siteType: "new-api",
           origin: "https://a.test",
         },

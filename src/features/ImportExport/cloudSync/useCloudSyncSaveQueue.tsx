@@ -51,16 +51,20 @@ function useSaveQueue() {
       await enqueue(failure.save, key)
     }
   }, [enqueue])
-  const needsSave = useCallback(
-    (key: string) =>
-      failures.current.has(key) || (pendingKeys.current.get(key) ?? 0) > 0,
+  const isSaving = useCallback(
+    (key: string) => (pendingKeys.current.get(key) ?? 0) > 0,
     [],
+  )
+  const needsSave = useCallback(
+    (key: string) => failures.current.has(key) || isSaving(key),
+    [isSaving],
   )
   return {
     enqueue,
     flush,
     retry,
     needsSave,
+    isSaving,
     saving: pending > 0,
     failedKeys: [...failures.current.keys()],
   }

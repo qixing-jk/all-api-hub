@@ -13,6 +13,22 @@ Back up shared data such as accounts and bookmarks to WebDAV or GitHub Secret Gi
 - **Upload verification**: Read back and compare the cloud backup after upload, reporting success only after confirming that it was saved.
 - **GitHub Secret Gist**: Connect an existing Secret Gist with a GitHub token, or create a new unlisted Gist. Gist uploads always use encrypted backups.
 
+<a id="backup-encryption"></a>
+
+## Backup encryption and password management
+
+Encryption is optional for WebDAV. With encryption off, uploaded backups may contain credentials in plain text. GitHub Secret Gist backups are always encrypted. Both providers share one local **Encryption password**. This password is separate from your WebDAV login password, GitHub token and [bridge access password](./dev-bridge.md).
+
+1. **Create a password.** Under **Data encryption**, click **Generate**. The default is a random string of 32 characters. For easier typing on a phone, choose five groups of four characters and include the hyphens when typing. The extension saves the generated password on this device immediately. Confirm the save succeeded, then copy it to a password manager. For WebDAV, turn encryption on separately. Generating a password leaves the switch unchanged.
+2. **Restore on another device.** Enter the original password and leave the field to save it, or enter it when prompted to decrypt the backup. A strength warning still lets you use a short existing password. Generating another password on the new device will not unlock an existing backup.
+3. **Change the password.** Confirming a replacement changes only the local password. Existing backups remain encrypted with the old one. Before uploading to the same location, the extension tries to read the existing backup with the currently saved password. If decryption fails, the upload stops without asking for the old password.
+   - Pause automatic sync on all devices. Verify that the old password restores the old backup and that the local data is complete. Keep the old password and backup.
+   - Confirm the new password was saved. Use a new WebDAV file URL with encryption enabled, or leave the Gist ID blank to create a new Secret Gist. Upload manually and verify that you can restore the backup with the new password. Then switch the other devices to the new location and password and resume sync.
+   - To return to the old backup, click **Restore previous local password** or enter the old password manually. Check the original location. Undoing the change restores only the local password and leaves remote files untouched.
+4. **Recover a forgotten password.** Check the encryption password field on another device or your password manager. If you lose every copy of the password, you cannot decrypt the old backup. If this device still has all the data, make a separate backup before creating a new encrypted one.
+
+The extension derives the key with PBKDF2-SHA256 and encrypts the backup with AES-256-GCM. Preferences shared through the cloud exclude this password. Protect manually exported JSON files, which may contain the password in WebDAV mode.
+
 ## Prerequisites
 
 1. Choose WebDAV (such as Nextcloud, Nutstore, Alist WebDAV, or a NAS) or GitHub Secret Gist.

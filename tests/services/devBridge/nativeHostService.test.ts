@@ -11,6 +11,7 @@ import {
   BRIDGE_OPERATION,
   BRIDGE_SCOPES,
   DEV_BRIDGE_ACCESS_KEY,
+  DEV_BRIDGE_ACTION,
   DEV_BRIDGE_GRANT_KEY,
   DEV_BRIDGE_RAW_SESSION_KEY,
   DEV_BRIDGE_REVOCATION_KEY,
@@ -294,7 +295,7 @@ describe("native bridge background service", () => {
 
   const password = "synthetic-bridge-password"
   const action = (operation: BridgeOperation, values = {}) =>
-    send({ action: "devBridge", operation, ...values })
+    send({ action: DEV_BRIDGE_ACTION, operation, ...values })
 
   async function grantAll(duration: GrantDuration = GRANT_DURATION.Permanent) {
     mocks.unlocked = true
@@ -537,7 +538,7 @@ describe("native bridge background service", () => {
     mocks.readGrantIdentity.mockRejectedValueOnce(new Error("offline"))
     const recovered = await restartBrowser()
     expect(recovered.state?.persistent).toEqual(state?.persistent)
-    expect(recovered.rawAccess).toMatchObject({ allAccounts: true })
+    expect(recovered.rawAccess).toMatchObject({ accountIds: ["account-1"] })
     expect(publishCount()).toBe(count + 1)
   })
 
@@ -567,7 +568,7 @@ describe("native bridge background service", () => {
     expect(recovered).toMatchObject({
       success: true,
       hostConnected: true,
-      rawAccess: { allAccounts: true },
+      rawAccess: { accountIds: ["account-1"] },
     })
     expect(publishCount()).toBe(count + 1)
   })
@@ -612,7 +613,13 @@ describe("native bridge background service", () => {
         rawExpired ? original.state?.persistent : undefined,
       )
       expect(recovered.rawAccess).toEqual(
-        rawExpired ? undefined : original.rawAccess,
+        rawExpired
+          ? undefined
+          : original.rawAccess && {
+              accountIds: ["account-1"],
+              expiresAt: original.rawAccess.expiresAt,
+              session: original.rawAccess.session,
+            },
       )
       expect(publishCount()).toBe(count + 1)
       const restored = await restartBrowser()
@@ -766,7 +773,7 @@ describe("native bridge background service", () => {
       state: { rawEnabled: true, redaction: "masked" },
     })
     expect((await restartBrowser()).rawAccess).toMatchObject({
-      allAccounts: true,
+      accountIds: ["account-1"],
     })
   })
 
@@ -879,7 +886,7 @@ describe("native bridge background service", () => {
       error: "GRANT_IDENTITY_UNAVAILABLE",
     })
     expect((await restartBrowser()).rawAccess).toMatchObject({
-      allAccounts: true,
+      accountIds: ["account-1"],
     })
   })
 
@@ -927,7 +934,13 @@ describe("native bridge background service", () => {
     })
     const restored = await restartBrowser()
     expect(restored.state?.persistent).toEqual(original.state?.persistent)
-    expect(restored.rawAccess).toEqual(original.rawAccess)
+    expect(restored.rawAccess).toEqual(
+      original.rawAccess && {
+        accountIds: ["account-1"],
+        expiresAt: original.rawAccess.expiresAt,
+        session: original.rawAccess.session,
+      },
+    )
   })
 
   it("keeps interrupted snapshot consent session-only until the host confirms", async () => {
@@ -1007,7 +1020,11 @@ describe("native bridge background service", () => {
     expect(recovered).toMatchObject({
       hostConnected: true,
       state: { persistent: original.state?.persistent },
-      rawAccess: original.rawAccess,
+      rawAccess: original.rawAccess && {
+        accountIds: ["account-1"],
+        expiresAt: original.rawAccess.expiresAt,
+        session: original.rawAccess.session,
+      },
     })
   })
 
@@ -1499,6 +1516,104 @@ describe("native bridge background service", () => {
     expect(mocks.sessionValues[DEV_BRIDGE_RAW_SESSION_KEY]).toBeUndefined()
   })
 
+  it("keeps a fixed full selection across worker wake and revokes it as one session grant", async () => {
+    mocks.unlocked = true
+    await setup()
+    await action(BRIDGE_OPERATION.Enable, { enabled: true })
+    await action(BRIDGE_OPERATION.SetAccessPassword, { password })
+    const grant = await action(BRIDGE_OPERATION.UnlockRaw, {
+      accountIds: ["account-1"],
+      selectionIdentity: "fixture-binding",
+      duration: GRANT_DURATION.FiveMinutes,
+    })
+    expect(grant.rawAccess).toMatchObject({
+      accountIds: ["account-1"],
+      session: true,
+      expiresAt: expect.any(Number),
+    })
+    expect(mocks.localValues[DEV_BRIDGE_GRANT_KEY]).toBeUndefined()
+    vi.resetModules()
+    service = await import("~/services/devBridge/nativeHost")
+    await setup()
+    expect((await action(BRIDGE_OPERATION.State)).rawAccess).toEqual(
+      grant.rawAccess,
+    )
+    expect(await action(BRIDGE_OPERATION.RevokeRaw)).toMatchObject({
+      success: true,
+    })
+    expect((await action(BRIDGE_OPERATION.State)).rawAccess).toBeUndefined()
+    expect(mocks.appendLogHistory).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: expect.stringContaining("raw_unlock_all"),
+      }),
+    )
+  })
+
+  it("binds a subset to one snapshot, restores it and only reads one authorized reference", async () => {
+    mocks.unlocked = true
+    await setup()
+    await action(BRIDGE_OPERATION.Enable, { enabled: true })
+    await action(BRIDGE_OPERATION.SetAccessPassword, { password })
+    const accounts = [1, 2, 3].map((ref) => ({
+      ref,
+      accountId: "account-" + ref,
+    }))
+    mocks.readRawBridgeAccounts.mockResolvedValue(accounts)
+    const grant = (accountIds: string[]) =>
+      action(BRIDGE_OPERATION.UnlockRaw, {
+        accountIds,
+        selectionIdentity: "fixture-binding",
+        duration: GRANT_DURATION.Hour,
+      })
+    for (const ids of [
+      [],
+      ["account-1", "account-1"],
+      ["account-1", "missing"],
+    ]) {
+      expect(await grant(ids)).toMatchObject({ success: false })
+    }
+    const accountIds = ["account-1", "account-3"]
+    const result = await grant(accountIds)
+    expect(result).toMatchObject({
+      success: true,
+      rawAccess: { accountIds, session: false },
+    })
+    const restored = await restartBrowser()
+    expect(restored.rawAccess).toEqual(result.rawAccess)
+    expect(restored.accounts).toEqual([accounts[0], accounts[2]])
+    expect(restored.totalAccounts).toBe(3)
+    for (const accountRef of [1, 2, 3, undefined]) {
+      if (accountRef)
+        mocks.resolveRawBridgeAccountId.mockResolvedValueOnce(
+          "account-" + accountRef,
+        )
+      const reqId = "subset-" + accountRef
+      emitHostMessage({
+        command: "read",
+        reqId,
+        token: password,
+        scopes: ["accounts"],
+        raw: true,
+        accountRef,
+      })
+      const status = accountRef === 1 || accountRef === 3 ? 200 : 403
+      await vi.waitFor(() =>
+        expect(mocks.port.postMessage).toHaveBeenCalledWith(
+          expect.objectContaining({ reqId, status }),
+        ),
+      )
+    }
+    expect(mocks.readRawBridgeAccount.mock.calls).toEqual([
+      ["account-1"],
+      ["account-3"],
+    ])
+    mocks.readGrantIdentity.mockResolvedValueOnce("changed-order")
+    expect(await action(BRIDGE_OPERATION.State)).toMatchObject({
+      state: { enabled: false, grantEndReason: "invalidated" },
+    })
+    mocks.readRawBridgeAccounts.mockResolvedValue(accounts.slice(0, 1))
+  })
+
   it("restores independent single-account consent without exposing other accounts or snapshots", async () => {
     mocks.unlocked = true
     await setup()
@@ -1566,7 +1681,7 @@ describe("native bridge background service", () => {
     await setup()
     expect(await action(BRIDGE_OPERATION.State)).toMatchObject({
       state: { scopes: BRIDGE_SCOPES },
-      rawAccess: { allAccounts: true, session: true },
+      rawAccess: { accountIds: ["account-1"], session: true },
     })
     const closed = await restartBrowser()
     expect(closed.state?.enabled).toBe(false)
@@ -1608,7 +1723,13 @@ describe("native bridge background service", () => {
         const restored = await restartBrowser()
         expect(restored.state?.expiredAccess).toBeUndefined()
         expect(restored.state?.scopes).toEqual(after.state?.scopes)
-        expect(restored.rawAccess).toEqual(after.rawAccess)
+        expect(restored.rawAccess).toEqual(
+          after.rawAccess && {
+            accountIds: ["account-1"],
+            expiresAt: after.rawAccess.expiresAt,
+            session: after.rawAccess.session,
+          },
+        )
       } finally {
         vi.useRealTimers()
       }
@@ -2273,13 +2394,17 @@ describe("native bridge background service", () => {
         password: "short",
       }),
     ).toMatchObject({ success: false, error: "ACCESS_PASSWORD_LENGTH" })
-    expect(
-      await send({
-        action: "devBridge",
-        operation: "setAccessPassword",
-        password: "long-enough-password",
-      }),
-    ).toMatchObject({ success: true, hasAccessPassword: true })
+    const saved = await action(BRIDGE_OPERATION.SetAccessPassword, {
+      password: "long-enough-password",
+    })
+    expect(saved).toMatchObject({
+      success: true,
+      hasAccessPassword: true,
+      passwordRevision: expect.any(String),
+    })
+    expect(mocks.localValues[DEV_BRIDGE_ACCESS_KEY]).toMatchObject({
+      salt: saved.passwordRevision,
+    })
     expect(
       await send({ action: "devBridge", operation: "clearAccessPassword" }),
     ).toMatchObject({ success: true, hasAccessPassword: false })

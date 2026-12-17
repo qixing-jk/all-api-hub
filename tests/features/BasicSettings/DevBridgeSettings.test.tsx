@@ -12,12 +12,15 @@ import {
   GRANT_END_REASON,
   GRANT_KIND,
 } from "~/services/devBridge/contracts"
+import { SiteHealthStatus } from "~/types"
+import { AuthTypeEnum } from "~/types/auth"
 import {
   act,
   fireEvent,
   render,
   screen,
   waitFor,
+  within,
 } from "~~/tests/test-utils/render"
 
 const {
@@ -98,6 +101,77 @@ describe("DevBridgeSettings", () => {
     })
   })
 
+  it("opens the generator only in the password dialog and discards a cancelled draft", async () => {
+    sendRuntimeMessageMock.mockResolvedValue({
+      success: true,
+      state: {
+        enabled: true,
+        scopes: [],
+        redaction: "redacted",
+        generation: 1,
+      },
+    })
+    renderSettings()
+    const open = await screen.findByRole("button", {
+      name: "settings:devBridge.setPassword",
+    })
+    expect(
+      screen.queryByRole("button", { name: "common:secret.generate" }),
+    ).toBeNull()
+    fireEvent.click(open)
+    expect(
+      await screen.findByRole("dialog", {
+        name: "settings:devBridge.accessPassword",
+      }),
+    ).toBeVisible()
+    fireEvent.click(
+      screen.getByRole("button", { name: "common:secret.generate" }),
+    )
+    fireEvent.click(
+      screen.getByRole("button", { name: "common:actions.cancel" }),
+    )
+    fireEvent.click(open)
+    expect(
+      screen.getByLabelText("settings:devBridge.accessPassword", {
+        selector: "input",
+      }),
+    ).toHaveValue("")
+    expect(sendRuntimeMessageMock).toHaveBeenCalledTimes(1)
+  })
+
+  it("keeps snapshot controls inside the dialog and applies switches immediately", async () => {
+    const state = {
+      enabled: true,
+      scopes: [],
+      redaction: "redacted",
+      generation: 1,
+    }
+    sendRuntimeMessageMock.mockResolvedValue({ success: true, state })
+    renderSettings()
+    const open = await screen.findByRole("button", {
+      name: "settings:devBridge.configure",
+    })
+    expect(
+      screen.queryByRole("switch", {
+        name: "settings:devBridge.scopes.runtime",
+      }),
+    ).toBeNull()
+    fireEvent.click(open)
+    expect(
+      await screen.findByRole("dialog", {
+        name: "settings:devBridge.configure",
+      }),
+    ).toBeVisible()
+    await userEvent.setup().click(
+      screen.getByRole("switch", {
+        name: "settings:devBridge.scopes.runtime",
+      }),
+    )
+    expect(sendRuntimeMessageMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ scope: "runtime", allowed: true }),
+    )
+  })
+
   it("refreshes after a password change in another tab and listens to both grant stores", async () => {
     const state = {
       enabled: true,
@@ -108,7 +182,7 @@ describe("DevBridgeSettings", () => {
     const initial = { state, success: true, hasAccessPassword: false }
     sendRuntimeMessageMock.mockResolvedValue(initial)
     renderSettings()
-    await screen.findByText("settings:devBridge.sessionOnly")
+    await screen.findByText("settings:devBridge.session")
     const notify = onStorageChangedMock.mock.calls.at(-1)![0]
     const change = async (key: string, area: string) =>
       act(async () => notify({ [key]: { newValue: true } }, area))
@@ -120,7 +194,7 @@ describe("DevBridgeSettings", () => {
     })
     await change(DEV_BRIDGE_ACCESS_KEY, "local")
     expect(
-      screen.getByRole("combobox", { name: "settings:devBridge.rawAccount" }),
+      screen.getByRole("button", { name: "settings:devBridge.rawAccount" }),
     ).toBeInTheDocument()
     sendRuntimeMessageMock.mockResolvedValueOnce({
       ...initial,
@@ -133,12 +207,17 @@ describe("DevBridgeSettings", () => {
     expect(
       screen.getByText("settings:devBridge.finiteActive"),
     ).toBeInTheDocument()
-    expect(screen.getByText("1. test")).toBeInTheDocument()
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "settings:devBridge.commands",
+      }),
+    )
+    expect(screen.getByText("test")).toBeInTheDocument()
     sendRuntimeMessageMock.mockResolvedValueOnce({ success: false })
     await change(DEV_BRIDGE_SESSION_KEY, "session")
-    expect(screen.getByText("1. test")).toBeInTheDocument()
+    expect(screen.getByText("test")).toBeInTheDocument()
     await change(DEV_BRIDGE_SESSION_KEY, "session")
-    expect(screen.queryByText("1. test")).not.toBeInTheDocument()
+    expect(screen.queryByText("test")).not.toBeInTheDocument()
   })
 
   it("keeps active domains visible and allows retry after a temporary identity read failure", async () => {
@@ -158,12 +237,19 @@ describe("DevBridgeSettings", () => {
         error: "GRANT_IDENTITY_UNAVAILABLE",
       })
     renderSettings()
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "settings:devBridge.configure",
+      }),
+    )
     const apply = await screen.findByRole("button", {
       name: "settings:devBridge.applyDuration",
     })
     fireEvent.click(apply)
     expect(
-      await screen.findByText("settings:messages.runtimeRequestFailed"),
+      await within(screen.getByRole("dialog")).findByText(
+        "settings:messages.runtimeRequestFailed",
+      ),
     ).toBeInTheDocument()
     expect(apply).toBeEnabled()
     expect(
@@ -197,6 +283,11 @@ describe("DevBridgeSettings", () => {
     renderSettings()
     fireEvent.click(
       await screen.findByRole("button", {
+        name: "settings:devBridge.configure",
+      }),
+    )
+    fireEvent.click(
+      await screen.findByRole("button", {
         name: "settings:devBridge.applyDuration",
       }),
     )
@@ -226,13 +317,18 @@ describe("DevBridgeSettings", () => {
       })
     renderSettings()
     await user.click(
-      await screen.findByRole("combobox", {
+      await screen.findByRole("button", {
         name: "settings:devBridge.rawAccount",
       }),
     )
-    await user.click(await screen.findByRole("option", { name: "1. test" }))
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "settings:devBridge.bindingUnavailable",
+    )
+    expect(
+      screen.queryByRole("checkbox", { name: /test/ }),
+    ).not.toBeInTheDocument()
     const grant = screen.getByRole("button", {
-      name: "settings:devBridge.unlockRaw",
+      name: /settings:devBridge.unlock(Raw|All)/,
     })
     expect(grant).toBeDisabled()
     await user.click(grant)
@@ -255,15 +351,53 @@ describe("DevBridgeSettings", () => {
       .mockResolvedValueOnce({ success: false })
     renderSettings()
     await user.click(
-      await screen.findByRole("combobox", {
+      await screen.findByRole("button", {
         name: "settings:devBridge.rawAccount",
       }),
     )
-    await user.keyboard("{Escape}")
     expect(
-      screen.getByRole("button", { name: "settings:devBridge.unlockRaw" }),
+      screen.getByRole("button", {
+        name: /settings:devBridge.unlock(Raw|All)/,
+      }),
     ).toBeDisabled()
-    expect(screen.getByRole("alert")).toBeInTheDocument()
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "settings:devBridge.listFailed",
+    )
+    expect(
+      screen.queryByText("settings:devBridge.retry"),
+    ).not.toBeInTheDocument()
+    const options = { success: true, accounts: [], selectionIdentity: "first" }
+    sendRuntimeMessageMock
+      .mockResolvedValueOnce(options)
+      .mockRejectedValueOnce(new Error("unavailable"))
+      .mockResolvedValueOnce({ success: false })
+      .mockResolvedValueOnce({
+        ...options,
+        accounts: [{ ref: 1, accountId: "a", siteName: "Lab" }],
+      })
+    await user.click(
+      screen.getByRole("button", { name: "common:actions.retry" }),
+    )
+    expect(await screen.findByText("settings:devBridge.empty")).toBeVisible()
+    await user.click(
+      screen.getByRole("button", { name: "common:actions.refresh" }),
+    )
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "settings:devBridge.listFailed",
+    )
+    expect(
+      screen.queryByText("settings:devBridge.empty"),
+    ).not.toBeInTheDocument()
+    await user.click(
+      screen.getByRole("button", { name: "common:actions.retry" }),
+    )
+    expect(await screen.findByRole("checkbox", { name: /Lab/ })).toBeEnabled()
+    expect(sendRuntimeMessageMock).toHaveBeenLastCalledWith({
+      action: "devBridge",
+      operation: "rawAccounts",
+      explicit: true,
+    })
+    expect(requestPermissionsMock).not.toHaveBeenCalled()
   })
 
   it("shows the Native Messaging and host registration prerequisites before enabling", async () => {
@@ -419,7 +553,147 @@ describe("DevBridgeSettings", () => {
     ).toBeInTheDocument()
   })
 
-  it("loads raw-access account choices through the shared Select control", async () => {
+  it("keeps selections across searches and limits handoff to the authorized subset", async () => {
+    const accounts = [
+      {
+        ref: 1,
+        accountId: "a",
+        siteName: "Lab",
+        username: "alice",
+        authType: AuthTypeEnum.Cookie,
+        healthStatus: SiteHealthStatus.Warning,
+        tags: ["team"],
+      },
+      {
+        ref: 2,
+        accountId: "b",
+        siteName: "Lab",
+        username: "bob",
+        authType: AuthTypeEnum.AccessToken,
+        healthStatus: SiteHealthStatus.Error,
+        missingCredential: true,
+        disabled: true,
+      },
+      {
+        ref: 3,
+        accountId: "c",
+        siteName: "Lab",
+        username: "carol",
+        siteType: "new-api",
+      },
+    ]
+    sendRuntimeMessageMock
+      .mockResolvedValueOnce({
+        success: true,
+        state: {
+          enabled: true,
+          scopes: [],
+          redaction: "redacted",
+          generation: 1,
+        },
+        hasAccessPassword: true,
+        installationId: "example-install",
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        accounts,
+        selectionIdentity: "same",
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        rawAccess: { accountIds: ["a", "c"], session: true, expiresAt: 1234 },
+      })
+    renderSettings()
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "settings:devBridge.rawAccount",
+      }),
+    )
+    expect(
+      await screen.findByRole("dialog", {
+        name: "settings:devBridge.rawAccess",
+      }),
+    ).toBeVisible()
+    const search = await screen.findByRole("searchbox")
+    fireEvent.click(screen.getByRole("button", { name: "Token" }))
+    expect(screen.queryByRole("checkbox", { name: /alice/ })).toBeNull()
+    expect(screen.getByRole("checkbox", { name: /bob/ })).toHaveAccessibleName(
+      /common:status.error/,
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Cookie" }))
+    expect(screen.queryByRole("checkbox", { name: /bob/ })).toBeNull()
+    expect(
+      screen.getByRole("checkbox", { name: /alice/ }),
+    ).toHaveAccessibleName(/settings:devBridge.warning/)
+    fireEvent.click(
+      screen.getByRole("button", { name: "common:status.enabled" }),
+    )
+    expect(screen.queryByRole("checkbox", { name: /bob/ })).toBeNull()
+    expect(screen.getByRole("checkbox", { name: /carol/ })).toBeInTheDocument()
+    fireEvent.click(
+      screen.getByRole("button", { name: "settings:devBridge.all" }),
+    )
+    fireEvent.change(search, { target: { value: "team" } })
+    fireEvent.keyDown(search, { key: "ArrowDown" })
+    fireEvent.keyDown(search, { key: "Enter" })
+    const all = screen.getByRole("checkbox", {
+      name: /settings:devBridge.allAccounts/,
+    })
+    expect(all).toBePartiallyChecked()
+    fireEvent.click(all)
+    expect(all).toBeChecked()
+    fireEvent.change(search, { target: { value: "ref:2" } })
+    const missing = screen.getByRole("checkbox", { name: /bob/ })
+    expect(missing).toHaveAccessibleName(/settings:devBridge.missingCredential/)
+    expect(missing).not.toHaveAccessibleName(/· Token/)
+    fireEvent.click(missing)
+    fireEvent.change(search, { target: { value: "missing" } })
+    expect(screen.getByText("settings:devBridge.noMatches")).toBeInTheDocument()
+    fireEvent.click(
+      screen.getByRole("button", { name: /settings:devBridge.unlockRaw/ }),
+    )
+    await waitFor(() =>
+      expect(sendRuntimeMessageMock).toHaveBeenLastCalledWith({
+        action: "devBridge",
+        operation: "unlockRaw",
+        accountIds: ["a", "c"],
+        duration: "fiveMinutes",
+        selectionIdentity: "same",
+      }),
+    )
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "settings:devBridge.commands",
+      }),
+    )
+    const chooser = await screen.findByRole("combobox", {
+      name: "settings:devBridge.readAccount",
+    })
+    expect(chooser).not.toHaveTextContent("bob")
+    expect(
+      screen.getByText(/settings:devBridge.rawAccessActive/),
+    ).not.toHaveTextContent("settings:devBridge.allAccounts")
+    fireEvent.change(chooser, { target: { value: "c" } })
+    expect(screen.getByText(/--account-ref 3/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Bash" }))
+    expect(screen.getByText(/--account-ref 3/)).toHaveTextContent(
+      "unset AAH_DEV_BRIDGE_TOKEN",
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Agent JSON" }))
+    expect(screen.getByText(/"accountRef"/)).not.toHaveTextContent("alice")
+    fireEvent.click(
+      screen.getByRole("button", { name: "settings:devBridge.summary" }),
+    )
+    await screen.findByText("common:secret.copied")
+    expect(JSON.parse(clipboardWriteMock.mock.calls.at(-1)![0])).toEqual({
+      installationId: "example-install",
+      accountRef: 3,
+      expiresAt: 1234,
+      siteType: "new-api",
+    })
+  })
+
+  it("loads raw account choices on opening the picker", async () => {
     sendRuntimeMessageMock.mockResolvedValue({
       success: true,
       state: {
@@ -435,7 +709,7 @@ describe("DevBridgeSettings", () => {
     const user = userEvent.setup()
 
     await user.click(
-      await screen.findByRole("combobox", {
+      await screen.findByRole("button", {
         name: "settings:devBridge.rawAccount",
       }),
     )
@@ -473,8 +747,13 @@ describe("DevBridgeSettings", () => {
       })
 
     renderSettings()
-    await waitFor(() => expect(screen.getAllByRole("switch")).toHaveLength(6))
-    fireEvent.click(screen.getAllByRole("switch")[1]!)
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "settings:devBridge.configure",
+      }),
+    )
+    await waitFor(() => expect(screen.getAllByRole("switch")).toHaveLength(5))
+    fireEvent.click(screen.getAllByRole("switch")[0]!)
 
     expect(
       await screen.findByText("settings:devBridge.connectedNoDomains"),
@@ -501,6 +780,60 @@ describe("DevBridgeSettings", () => {
     expect(
       status.closest('[data-slot="inline-message"]')?.querySelectorAll("svg"),
     ).toHaveLength(1)
+  })
+
+  it("offers a state refresh when a restored grant has no handoff and distinguishes subset from full coverage", async () => {
+    const accounts = [{ accountId: "a", ref: 5, siteName: "Lab" }]
+    const saved = {
+      success: true,
+      hasAccessPassword: true,
+      state: {
+        enabled: true,
+        scopes: [],
+        redaction: "redacted",
+        generation: 1,
+        rawEnabled: true,
+      },
+      rawAccess: { accountIds: ["a"], session: true, expiresAt: null },
+    }
+    sendRuntimeMessageMock
+      .mockResolvedValueOnce(saved)
+      .mockResolvedValueOnce({ ...saved, accounts, totalAccounts: 2 })
+    renderSettings()
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "settings:devBridge.handoffFailed",
+    )
+    expect(screen.getByText("settings:devBridge.revokeRaw")).toBeEnabled()
+    fireEvent.click(
+      screen.getByRole("button", { name: "common:actions.retry" }),
+    )
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "settings:devBridge.commands",
+      }),
+    )
+    await screen.findByText(/#5/)
+    fireEvent.click(
+      screen.getByRole("button", { name: "common:actions.close" }),
+    )
+    expect(sendRuntimeMessageMock).toHaveBeenLastCalledWith({
+      action: "devBridge",
+      operation: "state",
+    })
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+    const active = () => screen.getByText(/settings:devBridge.rawAccessActive/)
+    expect(active()).toHaveTextContent("settings:devBridge.accountCount")
+    expect(active()).not.toHaveTextContent("settings:devBridge.allAccounts")
+    sendRuntimeMessageMock.mockResolvedValueOnce({
+      ...saved,
+      accounts: [{ ...accounts[0], ref: 1 }],
+      totalAccounts: 1,
+    })
+    const notify = onStorageChangedMock.mock.calls.at(-1)![0]
+    await act(async () =>
+      notify({ [DEV_BRIDGE_SESSION_KEY]: { newValue: {} } }, "session"),
+    )
+    expect(active()).toHaveTextContent("settings:devBridge.allAccounts")
   })
 
   it("keeps the raw grant visible when revocation fails", async () => {
@@ -650,9 +983,14 @@ describe("DevBridgeSettings", () => {
       })
 
     renderSettings()
-    await waitFor(() => expect(screen.getAllByRole("switch")).toHaveLength(6))
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "settings:devBridge.configure",
+      }),
+    )
+    await waitFor(() => expect(screen.getAllByRole("switch")).toHaveLength(5))
     const switches = screen.getAllByRole("switch")
-    fireEvent.click(switches[1]!)
+    fireEvent.click(switches[0]!)
 
     expect(
       await screen.findByText("settings:devBridge.hostMissing"),
@@ -777,6 +1115,178 @@ describe("DevBridgeSettings", () => {
     ).toBeInTheDocument()
   })
 
+  it.each(["before", "after"])(
+    "keeps its own password event %s the reply but drops a replaced handoff",
+    async (order) => {
+      const state = {
+        enabled: true,
+        scopes: [],
+        redaction: "redacted",
+        generation: 1,
+      }
+      const saved = { success: true, hasAccessPassword: true, state }
+      sendRuntimeMessageMock
+        .mockResolvedValueOnce({ success: true, state })
+        .mockResolvedValue(saved)
+      renderSettings()
+      fireEvent.click(
+        await screen.findByRole("button", {
+          name: "settings:devBridge.setPassword",
+        }),
+      )
+      fireEvent.click(
+        await screen.findByRole("button", { name: "common:secret.generate" }),
+      )
+      const notify = onStorageChangedMock.mock.calls.at(-1)![0]
+      const changed = (salt: string) =>
+        notify({ [DEV_BRIDGE_ACCESS_KEY]: { newValue: { salt } } }, "local")
+      sendRuntimeMessageMock.mockImplementationOnce(async () => {
+        if (order === "before") changed("first")
+        return { ...saved, passwordRevision: "first" }
+      })
+      fireEvent.click(
+        screen.getByRole("button", { name: "settings:devBridge.saveOnly" }),
+      )
+      const copy = await screen.findByRole("button", {
+        name: "settings:devBridge.copyAgain",
+      })
+      await act(async () => {
+        if (order === "after") changed("first")
+        notify({ [DEV_BRIDGE_GRANT_KEY]: { newValue: {} } }, "local")
+      })
+      expect(copy).toBeInTheDocument()
+      await act(async () => changed("second"))
+      expect(copy).not.toBeInTheDocument()
+      expect(
+        screen.getByText("settings:devBridge.configured"),
+      ).toBeInTheDocument()
+    },
+  )
+
+  it("removes the in-memory handoff when another tab clears the password", async () => {
+    const state = {
+      enabled: true,
+      scopes: [],
+      redaction: "redacted",
+      generation: 1,
+    }
+    sendRuntimeMessageMock
+      .mockResolvedValueOnce({ success: true, state })
+      .mockResolvedValueOnce({ success: true, hasAccessPassword: true })
+      .mockResolvedValueOnce({ success: true, state, hasAccessPassword: false })
+    renderSettings()
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "settings:devBridge.setPassword",
+      }),
+    )
+    fireEvent.click(
+      await screen.findByRole("button", { name: "common:secret.generate" }),
+    )
+    fireEvent.click(
+      screen.getByRole("button", { name: "settings:devBridge.saveOnly" }),
+    )
+    const copy = await screen.findByRole("button", {
+      name: "settings:devBridge.copyAgain",
+    })
+    const notify = onStorageChangedMock.mock.calls.at(-1)![0]
+    await act(async () =>
+      notify({ [DEV_BRIDGE_ACCESS_KEY]: { oldValue: {} } }, "local"),
+    )
+    expect(copy).not.toBeInTheDocument()
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "settings:devBridge.setPassword",
+      }),
+    )
+    expect(
+      screen.getByLabelText("settings:devBridge.accessPassword", {
+        selector: "input",
+      }),
+    ).toHaveValue("")
+  })
+
+  it("replaces failed copy-and-save feedback when the field copy succeeds", async () => {
+    sendRuntimeMessageMock.mockResolvedValue({
+      success: true,
+      state: {
+        enabled: true,
+        scopes: [],
+        redaction: "redacted",
+        generation: 1,
+      },
+    })
+    renderSettings()
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "settings:devBridge.setPassword",
+      }),
+    )
+    fireEvent.click(
+      await screen.findByRole("button", { name: "common:secret.generate" }),
+    )
+    clipboardWriteMock.mockRejectedValueOnce(new Error("denied"))
+    fireEvent.click(
+      screen.getByRole("button", { name: "settings:devBridge.copySave" }),
+    )
+    await screen.findByText("common:secret.copyError")
+    fireEvent.click(screen.getByRole("button", { name: "common:secret.copy" }))
+    await screen.findByText("common:secret.copied")
+    expect(
+      screen.queryByText("common:secret.copyError"),
+    ).not.toBeInTheDocument()
+    expect(sendRuntimeMessageMock).toHaveBeenCalledTimes(1)
+  })
+
+  it("copies a generated password before saving, keeps failed drafts and clears the handoff on dismissal", async () => {
+    sendRuntimeMessageMock
+      .mockResolvedValueOnce({
+        success: true,
+        state: {
+          enabled: true,
+          scopes: [],
+          redaction: "redacted",
+          generation: 1,
+        },
+      })
+      .mockResolvedValueOnce({ success: false, error: "save" })
+      .mockResolvedValueOnce({ success: true, hasAccessPassword: true })
+    renderSettings()
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "settings:devBridge.setPassword",
+      }),
+    )
+    fireEvent.click(
+      await screen.findByRole("button", { name: "common:secret.generate" }),
+    )
+    const input = screen.getByLabelText("settings:devBridge.accessPassword", {
+      selector: "input",
+    }) as HTMLInputElement
+    const password = input.value
+    expect(password).toMatch(/^[a-zA-Z0-9]{32}$/)
+    clipboardWriteMock.mockRejectedValueOnce(new Error("denied"))
+    const save = screen.getByRole("button", {
+      name: "settings:devBridge.copySave",
+    })
+    fireEvent.click(save)
+    await screen.findByText("common:secret.copyError")
+    expect(sendRuntimeMessageMock).toHaveBeenCalledTimes(1)
+    fireEvent.click(save)
+    await screen.findByText("settings:devBridge.saveError")
+    expect(input).toHaveValue(password)
+    fireEvent.click(save)
+    const copy = await screen.findByRole("button", {
+      name: "settings:devBridge.copyAgain",
+    })
+    expect(clipboardWriteMock).toHaveBeenCalledWith(password)
+    expect(screen.getByText(/Read-Host/)).not.toHaveTextContent(password)
+    fireEvent.click(
+      screen.getByRole("button", { name: "common:actions.close" }),
+    )
+    expect(copy).not.toBeInTheDocument()
+  })
+
   it("sets and clears an access password after a successful update", async () => {
     sendRuntimeMessageMock
       .mockResolvedValueOnce({
@@ -791,9 +1301,15 @@ describe("DevBridgeSettings", () => {
       .mockResolvedValueOnce({ success: true, hasAccessPassword: true })
 
     renderSettings()
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "settings:devBridge.setPassword",
+      }),
+    )
     const user = userEvent.setup()
     const password = await screen.findByLabelText(
       "settings:devBridge.accessPassword",
+      { selector: "input" },
     )
     await user.type(password, "correct horse battery staple")
     await user.click(
@@ -801,9 +1317,13 @@ describe("DevBridgeSettings", () => {
     )
 
     expect(
-      await screen.findByText("settings:devBridge.passwordThreatModel"),
+      await screen.findByText("settings:devBridge.handoff"),
     ).toBeInTheDocument()
-    expect(password).toHaveValue("")
+    expect(
+      screen.queryByLabelText("settings:devBridge.accessPassword", {
+        selector: "input",
+      }),
+    ).not.toBeInTheDocument()
     expect(sendRuntimeMessageMock).toHaveBeenLastCalledWith({
       action: "devBridge",
       operation: "setAccessPassword",
@@ -829,9 +1349,15 @@ describe("DevBridgeSettings", () => {
       })
 
     renderSettings()
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "settings:devBridge.setPassword",
+      }),
+    )
     const user = userEvent.setup()
     const password = await screen.findByLabelText(
       "settings:devBridge.accessPassword",
+      { selector: "input" },
     )
     await user.type(password, "a sufficiently long password")
     await user.click(
@@ -929,8 +1455,15 @@ describe("DevBridgeSettings", () => {
         hasAccessPassword: true,
       })
     renderSettings()
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "settings:devBridge.changePassword",
+      }),
+    )
     fireEvent.change(
-      await screen.findByLabelText("settings:devBridge.accessPassword"),
+      await screen.findByLabelText("settings:devBridge.accessPassword", {
+        selector: "input",
+      }),
       { target: { value: "changed-synthetic-password" } },
     )
     fireEvent.click(
@@ -942,6 +1475,14 @@ describe("DevBridgeSettings", () => {
     expect(
       screen.queryByText("settings:devBridge.passwordChanged"),
     ).not.toBeInTheDocument()
+    fireEvent.click(
+      screen.getByRole("button", { name: "common:actions.close" }),
+    )
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "settings:devBridge.configure",
+      }),
+    )
     expect(
       screen.getByRole("switch", { name: "settings:devBridge.scopes.runtime" }),
     ).toBeChecked()
@@ -949,6 +1490,81 @@ describe("DevBridgeSettings", () => {
       screen.queryByRole("button", { name: "settings:devBridge.revokeRaw" }),
     ).not.toBeInTheDocument()
   })
+
+  it.each(["before", "after"])(
+    "keeps the draft recoverable when persistent access ends %s a failed save",
+    async (order) => {
+      const state = {
+        enabled: false,
+        scopes: [],
+        redaction: "redacted",
+        generation: 2,
+      }
+      const closed = { success: true, hasAccessPassword: true, state }
+      sendRuntimeMessageMock
+        .mockResolvedValueOnce({
+          ...closed,
+          state: {
+            ...state,
+            enabled: true,
+            scopes: ["accounts"],
+            persistent: { expiresAt: null },
+          },
+        })
+        .mockResolvedValue(closed)
+      renderSettings()
+      fireEvent.click(
+        await screen.findByRole("button", {
+          name: "settings:devBridge.changePassword",
+        }),
+      )
+      fireEvent.click(
+        screen.getByRole("button", { name: "common:secret.generate" }),
+      )
+      const draft = (
+        screen.getByLabelText("settings:devBridge.accessPassword", {
+          selector: "input",
+        }) as HTMLInputElement
+      ).value
+      const notify = onStorageChangedMock.mock.calls.at(-1)![0]
+      const close = () =>
+        notify({ [DEV_BRIDGE_SESSION_KEY]: { oldValue: {} } }, "session")
+      sendRuntimeMessageMock.mockImplementationOnce(async () => {
+        if (order === "before") close()
+        return { success: false }
+      })
+      fireEvent.click(
+        screen.getByRole("button", { name: "settings:devBridge.copySave" }),
+      )
+      if (order === "after") {
+        await screen.findByRole("alert")
+        await act(async () => close())
+      }
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "settings:devBridge.saveClosed",
+      )
+      expect(
+        screen.getByLabelText("settings:devBridge.accessPassword", {
+          selector: "input",
+        }),
+      ).toHaveValue(draft)
+      fireEvent.click(
+        screen.getByRole("button", { name: "settings:devBridge.saveOnly" }),
+      )
+      await screen.findByText("settings:devBridge.copyAgain")
+      expect(sendRuntimeMessageMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          operation: "setAccessPassword",
+          password: draft,
+        }),
+      )
+      expect(requestPermissionsMock).not.toHaveBeenCalled()
+      fireEvent.click(
+        screen.getByRole("button", { name: "common:actions.close" }),
+      )
+      expect(screen.getByRole("switch")).not.toBeChecked()
+    },
+  )
 
   it("confirms a password change and clears the domain status", async () => {
     const state = {
@@ -972,15 +1588,24 @@ describe("DevBridgeSettings", () => {
     expect(
       await screen.findByText("settings:devBridge.permanentActive"),
     ).toBeInTheDocument()
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "settings:devBridge.changePassword",
+      }),
+    )
     fireEvent.change(
-      screen.getByLabelText("settings:devBridge.accessPassword"),
+      screen.getByLabelText("settings:devBridge.accessPassword", {
+        selector: "input",
+      }),
       { target: { value: "changed-synthetic-password" } },
     )
     fireEvent.click(
       screen.getByRole("button", { name: "settings:devBridge.changePassword" }),
     )
     expect(
-      await screen.findByText("settings:devBridge.passwordChanged"),
+      await within(screen.getByRole("dialog")).findByText(
+        "settings:devBridge.passwordChanged",
+      ),
     ).toBeInTheDocument()
     expect(
       screen.queryByText("settings:devBridge.permanentActive"),
@@ -1008,6 +1633,11 @@ describe("DevBridgeSettings", () => {
       })
     renderSettings()
     fireEvent.click(
+      await screen.findByRole("button", {
+        name: "settings:devBridge.configure",
+      }),
+    )
+    fireEvent.click(
       await screen.findByRole("switch", {
         name: "settings:devBridge.scopes.runtime",
       }),
@@ -1015,6 +1645,9 @@ describe("DevBridgeSettings", () => {
     expect(
       await screen.findByText("settings:devBridge.domainsRevoked"),
     ).toBeInTheDocument()
+    fireEvent.click(
+      screen.getByRole("button", { name: "common:actions.close" }),
+    )
     expect(
       screen.getByRole("button", { name: "settings:devBridge.revokeRaw" }),
     ).toBeEnabled()
@@ -1035,17 +1668,24 @@ describe("DevBridgeSettings", () => {
       })
       .mockResolvedValueOnce({
         success: true,
+        accounts: [],
+        selectionIdentity: "same",
+      })
+      .mockResolvedValueOnce({
+        success: true,
         state: { ...state, enabled: false, scopes: [] },
       })
     const user = userEvent.setup()
     renderSettings()
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "settings:devBridge.configure",
+      }),
+    )
     const duration = await screen.findByRole("combobox", {
       name: "settings:devBridge.duration",
     })
     expect(duration).toHaveTextContent("settings:devBridge.session")
-    expect(
-      screen.getByRole("combobox", { name: "settings:devBridge.rawDuration" }),
-    ).toHaveTextContent("settings:devBridge.fiveMinutes")
     await user.click(duration)
     await user.click(
       await screen.findByRole("option", {
@@ -1068,11 +1708,32 @@ describe("DevBridgeSettings", () => {
     expect(
       screen.queryByText("settings:devBridge.sessionOnly"),
     ).not.toBeInTheDocument()
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "settings:devBridge.rawAccount",
+      }),
+    )
     expect(
-      screen.getByRole("button", { name: "settings:devBridge.unlockRaw" }),
+      screen.getByRole("combobox", { name: "settings:devBridge.rawDuration" }),
+    ).toHaveTextContent("settings:devBridge.fiveMinutes")
+    expect(
+      screen.getByRole("button", {
+        name: /settings:devBridge.unlock(Raw|All)/,
+      }),
     ).toBeDisabled()
+    fireEvent.click(
+      screen.getByRole("button", { name: "common:actions.close" }),
+    )
     await user.click(
       screen.getByRole("button", { name: "settings:devBridge.revoke" }),
+    )
+    expect(await screen.findByRole("dialog")).toHaveTextContent(
+      "settings:devBridge.confirmRevoke",
+    )
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "settings:devBridge.revoke",
+      }),
     )
     expect(
       await screen.findByText("settings:devBridge.revoked"),
@@ -1103,7 +1764,7 @@ describe("DevBridgeSettings", () => {
       })
       .mockResolvedValueOnce({
         success: true,
-        accounts: [],
+        accounts: [{ ref: 1, accountId: "one" }],
         selectionIdentity: "current",
       })
       .mockResolvedValueOnce({
@@ -1112,6 +1773,11 @@ describe("DevBridgeSettings", () => {
       })
     const user = userEvent.setup()
     renderSettings()
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "settings:devBridge.configure",
+      }),
+    )
     const domainDuration = await screen.findByRole("combobox", {
       name: "settings:devBridge.duration",
     })
@@ -1119,9 +1785,7 @@ describe("DevBridgeSettings", () => {
     expect(
       screen.getByRole("button", { name: "settings:devBridge.applyDuration" }),
     ).toBeDisabled()
-    expect(
-      screen.getByRole("combobox", { name: "settings:devBridge.rawDuration" }),
-    ).toBeEnabled()
+
     await user.click(
       await screen.findByRole("button", {
         name: "settings:devBridge.allDomains",
@@ -1134,12 +1798,15 @@ describe("DevBridgeSettings", () => {
       allowed: true,
     })
     expect(domainDuration).toBeEnabled()
-    await user.click(
-      screen.getByRole("combobox", { name: "settings:devBridge.rawAccount" }),
+    fireEvent.click(
+      screen.getByRole("button", { name: "common:actions.close" }),
     )
     await user.click(
-      await screen.findByRole("option", {
-        name: "settings:devBridge.allAccounts",
+      screen.getByRole("button", { name: "settings:devBridge.rawAccount" }),
+    )
+    await user.click(
+      await screen.findByRole("checkbox", {
+        name: /settings:devBridge.allAccounts/,
       }),
     )
     await user.click(
@@ -1150,18 +1817,80 @@ describe("DevBridgeSettings", () => {
       screen.getByRole("option", { name: "settings:devBridge.session" }),
     )
     await user.click(
-      screen.getByRole("button", { name: "settings:devBridge.unlockRaw" }),
+      screen.getByRole("button", {
+        name: /settings:devBridge.unlock(Raw|All)/,
+      }),
     )
     expect(sendRuntimeMessageMock).toHaveBeenLastCalledWith({
       action: "devBridge",
       operation: "unlockRaw",
       selectionIdentity: "current",
-      allAccounts: true,
+      accountIds: ["one"],
       duration: "session",
     })
     expect(
-      await screen.findByText("settings:devBridge.allAccounts"),
+      await screen.findByText(/settings:devBridge.allAccounts/),
     ).toBeInTheDocument()
+  })
+
+  it("summarizes a dismissed permanent draft without granting until confirmed", async () => {
+    const options = {
+      success: true,
+      selectionIdentity: "current",
+      accounts: [{ ref: 1, accountId: "one", username: "Alice" }],
+    }
+    sendRuntimeMessageMock
+      .mockResolvedValueOnce({
+        success: true,
+        state: {
+          enabled: true,
+          scopes: [],
+          redaction: "redacted",
+          generation: 1,
+        },
+        hasAccessPassword: true,
+      })
+      .mockResolvedValueOnce(options)
+      .mockResolvedValueOnce(options)
+      .mockResolvedValueOnce({
+        success: true,
+        rawAccess: { accountIds: ["one"], expiresAt: null, session: false },
+      })
+    const user = userEvent.setup()
+    renderSettings()
+    const choose = await screen.findByRole("button", {
+      name: "settings:devBridge.rawAccount",
+    })
+    await user.click(choose)
+    await user.click(await screen.findByRole("checkbox", { name: /Alice/ }))
+    await user.click(screen.getByRole("combobox"))
+    await user.click(
+      screen.getByRole("option", { name: "settings:devBridge.permanent" }),
+    )
+    await user.keyboard("{Escape}")
+    expect(sendRuntimeMessageMock).toHaveBeenCalledTimes(2)
+    expect(screen.getByText(/settings:devBridge.selected 1/)).toHaveTextContent(
+      "settings:devBridge.notGranted",
+    )
+    expect(screen.getByText(/settings:devBridge.permanent/)).toBeVisible()
+    expect(
+      screen.queryByText(/settings:devBridge.fiveMinutes/),
+    ).not.toBeInTheDocument()
+    await user.click(choose)
+    expect(await screen.findByRole("checkbox", { name: /Alice/ })).toBeChecked()
+    expect(screen.getByRole("combobox")).toHaveTextContent(
+      "settings:devBridge.permanent",
+    )
+    await user.click(
+      screen.getByRole("button", { name: /settings:devBridge.unlockAll/ }),
+    )
+    expect(sendRuntimeMessageMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        operation: "unlockRaw",
+        duration: "permanent",
+        accountIds: ["one"],
+      }),
+    )
   })
 
   it("asks for reselection without blaming the account when only the password changed", () => {
@@ -1173,100 +1902,108 @@ describe("DevBridgeSettings", () => {
     )
   })
 
-  it("requires a new selection after an account is replaced at the same local ID", async () => {
-    const state = {
-      enabled: true,
-      scopes: [],
-      redaction: "redacted",
-      generation: 1,
-    }
-    const options = (id: string) => ({
-      success: true,
-      selectionIdentity: id,
-      accounts: [
-        {
-          ref: 1,
-          accountId: "same",
-          siteType: "New API",
-          origin: "https://" + id + ".test",
-        },
-      ],
-    })
-    sendRuntimeMessageMock
-      .mockResolvedValueOnce({
+  it.each([BRIDGE_ERROR.RawSelectionChanged, BRIDGE_ERROR.ConsentChanged])(
+    "requires a new selection after %s at the same local ID",
+    async (error) => {
+      const state = {
+        enabled: true,
+        scopes: [],
+        redaction: "redacted",
+        generation: 1,
+      }
+      const options = (id: string) => ({
         success: true,
-        state,
-        hasAccessPassword: true,
-        hostConnected: true,
+        selectionIdentity: id,
+        accounts: [
+          {
+            ref: 1,
+            accountId: "same",
+            siteType: "New API",
+            origin: "https://" + id + ".test",
+          },
+        ],
       })
-      .mockResolvedValueOnce(options("original"))
-      .mockResolvedValueOnce({
-        success: false,
-        error: BRIDGE_ERROR.RawSelectionChanged,
-        state,
+      sendRuntimeMessageMock
+        .mockResolvedValueOnce({
+          success: true,
+          state,
+          hasAccessPassword: true,
+          hostConnected: true,
+        })
+        .mockResolvedValueOnce(options("original"))
+        .mockResolvedValueOnce({
+          success: false,
+          error,
+          state,
+        })
+        .mockResolvedValueOnce(options("replacement"))
+        .mockResolvedValueOnce({
+          success: true,
+          rawAccess: { accountId: "same", expiresAt: null, session: false },
+        })
+      const user = userEvent.setup()
+      renderSettings()
+      const selector = await screen.findByRole("button", {
+        name: "settings:devBridge.rawAccount",
       })
-      .mockResolvedValueOnce(options("replacement"))
-      .mockResolvedValueOnce(options("replacement"))
-      .mockResolvedValueOnce({
-        success: true,
-        rawAccess: { accountId: "same", expiresAt: null, session: false },
+      await user.click(selector)
+      const unlock = screen.getByRole("button", {
+        name: /settings:devBridge.unlock(Raw|All)/,
       })
-    const user = userEvent.setup()
-    renderSettings()
-    const selector = await screen.findByRole("combobox", {
-      name: "settings:devBridge.rawAccount",
-    })
-    const unlock = screen.getByRole("button", {
-      name: "settings:devBridge.unlockRaw",
-    })
-    await user.click(selector)
-    await user.click(
-      await screen.findByRole("option", { name: /original.test/ }),
-    )
-    await user.click(
-      screen.getByRole("combobox", { name: "settings:devBridge.rawDuration" }),
-    )
-    await user.click(
-      screen.getByRole("option", { name: "settings:devBridge.permanent" }),
-    )
-    await user.click(unlock)
-    expect(sendRuntimeMessageMock).toHaveBeenNthCalledWith(
-      3,
-      expect.objectContaining({
-        operation: "unlockRaw",
-        accountId: "same",
-        duration: "permanent",
-        selectionIdentity: "original",
-      }),
-    )
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "settings:devBridge.rawSelectionChanged",
-    )
-    expect(
-      screen.queryByText("settings:devBridge.retry"),
-    ).not.toBeInTheDocument()
-    expect(sendRuntimeMessageMock).toHaveBeenNthCalledWith(
-      4,
-      expect.objectContaining({ operation: "rawAccounts" }),
-    )
-    expect(unlock).toBeDisabled()
-    expect(selector).toHaveTextContent("settings:devBridge.chooseAccount")
-    await user.click(selector)
-    await user.click(
-      await screen.findByRole("option", { name: /replacement.test/ }),
-    )
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
-    await user.click(unlock)
-    expect(sendRuntimeMessageMock).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        operation: "unlockRaw",
-        accountId: "same",
-        duration: "permanent",
-        selectionIdentity: "replacement",
-      }),
-    )
-    expect(await screen.findByText(/replacement.test/)).toBeInTheDocument()
-  })
+      await user.click(
+        await screen.findByRole("checkbox", { name: /original.test/ }),
+      )
+      await user.click(
+        screen.getByRole("combobox", {
+          name: "settings:devBridge.rawDuration",
+        }),
+      )
+      await user.click(
+        screen.getByRole("option", { name: "settings:devBridge.permanent" }),
+      )
+      await user.click(unlock)
+      expect(sendRuntimeMessageMock).toHaveBeenNthCalledWith(
+        3,
+        expect.objectContaining({
+          operation: "unlockRaw",
+          accountIds: ["same"],
+          duration: "permanent",
+          selectionIdentity: "original",
+        }),
+      )
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "settings:devBridge.rawSelectionChanged",
+      )
+      expect(
+        screen.queryByText("settings:devBridge.retry"),
+      ).not.toBeInTheDocument()
+      expect(sendRuntimeMessageMock).toHaveBeenNthCalledWith(
+        4,
+        expect.objectContaining({ operation: "rawAccounts" }),
+      )
+      expect(unlock).toBeDisabled()
+      expect(selector).toHaveAttribute("aria-expanded", "true")
+      await user.click(
+        await screen.findByRole("checkbox", { name: /replacement.test/ }),
+      )
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+      await user.click(unlock)
+      expect(sendRuntimeMessageMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          operation: "unlockRaw",
+          accountIds: ["same"],
+          duration: "permanent",
+          selectionIdentity: "replacement",
+        }),
+      )
+      fireEvent.click(
+        await screen.findByRole("button", {
+          name: "settings:devBridge.commands",
+        }),
+      )
+      expect(await screen.findByText(/replacement.test/)).toBeInTheDocument()
+    },
+  )
 
   it("does not carry a selection across a menu refresh with identical account labels", async () => {
     const accounts = [{ ref: 1, accountId: "same", siteType: "New API" }]
@@ -1293,18 +2030,22 @@ describe("DevBridgeSettings", () => {
       })
     const user = userEvent.setup()
     renderSettings()
-    const selector = await screen.findByRole("combobox", {
+    const selector = await screen.findByRole("button", {
       name: "settings:devBridge.rawAccount",
     })
     await user.click(selector)
-    await user.click(await screen.findByRole("option", { name: /New API/ }))
+    await user.click(await screen.findByRole("checkbox", { name: /New API/ }))
+    fireEvent.click(
+      screen.getByRole("button", { name: "common:actions.close" }),
+    )
     await user.click(selector)
-    await user.keyboard("{Escape}")
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "settings:devBridge.rawSelectionChanged",
     )
     expect(
-      screen.getByRole("button", { name: "settings:devBridge.unlockRaw" }),
+      screen.getByRole("button", {
+        name: /settings:devBridge.unlock(Raw|All)/,
+      }),
     ).toBeDisabled()
   })
 
@@ -1352,19 +2093,23 @@ describe("DevBridgeSettings", () => {
     renderSettings()
     const user = userEvent.setup()
     await user.click(
-      await screen.findByRole("combobox", {
+      await screen.findByRole("button", {
         name: "settings:devBridge.rawAccount",
       }),
     )
-    const accountOption = await screen.findByRole("option", {
-      name: "1. New API · https://api.example.test",
+    const accountOption = await screen.findByRole("checkbox", {
+      name: /New API/,
     })
     expect(
-      screen.getByRole("option", { name: "2. Account" }),
+      screen.getByRole("checkbox", {
+        name: /settings:devBridge.scopes.accounts/,
+      }),
     ).toBeInTheDocument()
     await user.click(accountOption)
     await user.click(
-      screen.getByRole("button", { name: "settings:devBridge.unlockRaw" }),
+      screen.getByRole("button", {
+        name: /settings:devBridge.unlock(Raw|All)/,
+      }),
     )
 
     expect(
@@ -1374,7 +2119,15 @@ describe("DevBridgeSettings", () => {
           status.textContent?.includes("settings:devBridge.rawAccessActive"),
         ),
     ).toBe(true)
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "settings:devBridge.commands",
+      }),
+    )
     expect(screen.getByText(/New API/)).toBeInTheDocument()
+    fireEvent.click(
+      screen.getByRole("button", { name: "common:actions.close" }),
+    )
 
     await user.click(
       screen.getByRole("button", { name: "settings:devBridge.revokeRaw" }),
@@ -1388,11 +2141,13 @@ describe("DevBridgeSettings", () => {
       ).not.toBeInTheDocument(),
     )
 
-    await user.click(
-      screen.getByRole("combobox", { name: "settings:devBridge.redaction" }),
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "settings:devBridge.configure",
+      }),
     )
     await user.click(
-      await screen.findByRole("option", { name: "settings:devBridge.masked" }),
+      await screen.findByRole("button", { name: "settings:devBridge.masked" }),
     )
     expect(sendRuntimeMessageMock).toHaveBeenLastCalledWith({
       action: "devBridge",
@@ -1460,6 +2215,14 @@ describe("DevBridgeSettings", () => {
     const user = userEvent.setup()
     await user.click(
       await screen.findByRole("button", { name: "settings:devBridge.revoke" }),
+    )
+    expect(await screen.findByRole("dialog")).toHaveTextContent(
+      "settings:devBridge.confirmRevoke",
+    )
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "settings:devBridge.revoke",
+      }),
     )
 
     expect(sendRuntimeMessageMock).toHaveBeenLastCalledWith({

@@ -1,3 +1,7 @@
+import type { SiteHealthStatus } from "~/types"
+import type { AuthTypeEnum } from "~/types/auth"
+
+export const DEV_BRIDGE_ACTION = "devBridge"
 export const DEV_UNLOCK_KEY = "aah_dev_features_unlocked"
 export const DEV_BRIDGE_GRANT_KEY = "devBridge_scoped_grant_v1"
 export const DEV_BRIDGE_SESSION_KEY = "devBridge_session_v1"
@@ -92,7 +96,8 @@ export const GRANT_END_REASON = {
   Invalidated: "invalidated",
 } as const
 
-export type RawTarget = { accountId: string } | { allAccounts: true }
+export type RawTarget =
+  { accountIds: string[] } | { accountId: string } | { allAccounts: true }
 export type RawConsent = RawTarget & {
   expiresAt: number | null
   session: boolean
@@ -110,6 +115,32 @@ export interface BridgeState {
   generation: number
 }
 
+/** Settings-only labels. Never sent to the native host. */
+export interface RawBridgeAccountOption {
+  ref: number
+  accountId: string
+  siteType?: string
+  origin?: string
+  siteName?: string
+  username?: string
+  siteUserId?: string
+  authType?: AuthTypeEnum
+  disabled?: boolean
+  missingCredential?: boolean
+  healthStatus?: SiteHealthStatus
+  tags?: string[]
+  notes?: string
+}
+
+/** Legacy all-account grants are evaluated only against their identity-bound snapshot. */
+export function includesRawAccount(target: RawTarget, id: string) {
+  return "accountIds" in target
+    ? target.accountIds.includes(id)
+    : "accountId" in target
+      ? target.accountId === id
+      : target.allAccounts === true
+}
+
 export interface BridgeResponse {
   success: boolean
   state?: BridgeState
@@ -117,13 +148,11 @@ export interface BridgeResponse {
   directory?: string
   hostConnected?: boolean
   hasAccessPassword?: boolean
+  /** Fresh salt of this settings write, used only to invalidate the in-memory handoff. */
+  passwordRevision?: string
   selectionIdentity?: string | null
-  accounts?: Array<{
-    ref: number
-    accountId: string
-    siteType?: string
-    origin?: string
-  }>
+  accounts?: RawBridgeAccountOption[]
+  totalAccounts?: number
   /** Legacy five-minute unlock replies only carry the account and deadline. */
   rawAccess?:
     RawConsent | { accountId: string; expiresAt: number; session?: never }

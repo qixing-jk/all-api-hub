@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
@@ -22,6 +22,144 @@ await vi.hoisted(
 
 describe("Cloud settings autosave", () => {
   setupWebdavSettingsTestHarness()
+
+  it("shares one copy result between the generated notice and field", async () => {
+    const user = userEvent.setup()
+    render(<WebDAVSettings />)
+    await screen.findByDisplayValue("alice")
+    await user.click(
+      screen.getByRole("button", { name: "common:secret.generate" }),
+    )
+    await user.click(
+      screen.getByRole("button", {
+        name: "importExport:webdav.encryption.replace",
+      }),
+    )
+    await screen.findByText(/importExport:webdav.encryption.generated/)
+    const [field, notice] = screen.getAllByRole("button", {
+      name: "common:secret.copy",
+    })
+    const write = vi
+      .spyOn(navigator.clipboard, "writeText")
+      .mockRejectedValueOnce(new Error("denied"))
+      .mockResolvedValue(undefined)
+    await user.click(notice!)
+    await screen.findByText("common:secret.copyError")
+    await user.click(field!)
+    await screen.findByText("common:secret.copied")
+    expect(
+      screen.queryByText("common:secret.copyError"),
+    ).not.toBeInTheDocument()
+    write.mockRestore()
+  })
+
+  it("shows pending and failed password writes locally and retries the same value", async () => {
+    const user = userEvent.setup()
+    render(<WebDAVSettings />)
+    await screen.findByDisplayValue("alice")
+    const section = within(
+      document.getElementById(WEBDAV_TARGET_IDS.encryption)!,
+    )
+    await user.click(
+      section.getByRole("button", { name: "common:secret.generate" }),
+    )
+    let fail!: () => void
+    mockUserPreferences.savePreferencesWithResult.mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          fail = () => reject(new Error("storage unavailable"))
+        }),
+    )
+    await user.click(
+      screen.getByRole("button", {
+        name: "importExport:webdav.encryption.replace",
+      }),
+    )
+    const value = (
+      document.getElementById(
+        WEBDAV_TARGET_IDS.encryptionPassword,
+      ) as HTMLInputElement
+    ).value
+    expect(
+      section.getByText(/importExport:webdav.encryption.saving/),
+    ).toBeVisible()
+    await act(async () => fail())
+    expect(await section.findByRole("alert")).toHaveTextContent(
+      "importExport:webdav.encryption.saveFailed",
+    )
+    expect(
+      section.queryByText(/importExport:webdav.encryption.generated/),
+    ).not.toBeInTheDocument()
+    await user.click(
+      section.getByRole("button", { name: "importExport:webdav.retrySave" }),
+    )
+    await section.findByText(/importExport:webdav.encryption.generated/)
+    expect(
+      (await mockUserPreferences.getPreferences()).webdav
+        .backupEncryptionPassword,
+    ).toBe(value)
+  })
+
+  it("saves generation immediately without enabling encryption and confirms or undoes replacement", async () => {
+    const user = userEvent.setup()
+    render(<WebDAVSettings />)
+    await screen.findByDisplayValue("alice")
+    await user.click(
+      document.getElementById(WEBDAV_TARGET_IDS.encryptionEnable)!,
+    )
+    const input = document.getElementById(
+      WEBDAV_TARGET_IDS.encryptionPassword,
+    ) as HTMLInputElement
+    await user.clear(input)
+    await user.tab()
+    const generate = screen.getByRole("button", {
+      name: "common:secret.generate",
+    })
+    const saved = async () =>
+      (await mockUserPreferences.getPreferences()).webdav
+    await user.click(generate)
+    const first = input.value
+    expect(first).toMatch(/^[a-zA-Z0-9]{32}$/)
+    await waitFor(async () =>
+      expect(await saved()).toMatchObject({
+        backupEncryptionPassword: first,
+        backupEncryptionEnabled: false,
+      }),
+    )
+    await user.click(
+      screen.getByRole("button", { name: "common:secret.generate" }),
+    )
+    expect(input.value).toBe(first)
+    const confirm = await screen.findByRole("dialog", {
+      name: "importExport:webdav.encryption.replaceTitle",
+    })
+    expect(confirm).toHaveTextContent("importExport:webdav.encryption.warning")
+    await user.click(
+      within(confirm).getByRole("button", { name: "common:actions.cancel" }),
+    )
+    expect(input.value).toBe(first)
+    expect(screen.queryByText("common:secret.random")).toBeNull()
+    await user.click(generate)
+    await user.click(
+      screen.getByRole("button", {
+        name: "importExport:webdav.encryption.replace",
+      }),
+    )
+    await waitFor(async () =>
+      expect((await saved()).backupEncryptionPassword).not.toEqual(first),
+    )
+    await user.click(
+      await screen.findByRole("button", {
+        name: "importExport:webdav.encryption.undo",
+      }),
+    )
+    await waitFor(async () =>
+      expect((await saved()).backupEncryptionPassword).toEqual(first),
+    )
+    expect(
+      await screen.findByText(/importExport:webdav.encryption.restored/),
+    ).toBeVisible()
+  })
 
   it.each([
     ["url", WEBDAV_TARGET_IDS.url, false],

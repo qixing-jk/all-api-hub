@@ -1,5 +1,7 @@
 # Developer & Advanced Tools
 
+To let a local tool read a redacted snapshot or verify a saved account, see [Developer data bridge](./dev-bridge.md).
+
 > Built-in utility tools for advanced users and developers, used for debugging, visual customization, or in-depth troubleshooting.
 
 ## Mesh Gradient Debugging Tool

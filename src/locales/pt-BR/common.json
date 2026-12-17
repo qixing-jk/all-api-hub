@@ -64,6 +64,20 @@
     "title": "Falha ao exibir a página",
     "translationDescription": "Se você estiver usando a tradução automática, desative-a para esta página ou mude para o idioma necessário nas configurações da extensão."
   },
+  "secret": {
+    "copied": "Copiado.",
+    "copy": "Copiar senha",
+    "copyError": "Falha ao copiar. Copie manualmente ou tente novamente.",
+    "generate": "Gerar",
+    "grouped": "Fácil de digitar · 5 × 4",
+    "groupedHelp": "Para digitar à mão",
+    "guide": "Guia",
+    "medium": "Média",
+    "random": "Aleatória · 32 caracteres",
+    "randomHelp": "Para um gerenciador de senhas",
+    "strong": "Forte",
+    "weak": "Fraca · gere uma senha"
+  },
   "status": {
     "applying": "Aplicando...",
     "cancelled": "Cancelado",

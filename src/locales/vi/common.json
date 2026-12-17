@@ -64,6 +64,20 @@
     "title": "Không hiển thị được trang",
     "translationDescription": "Nếu bạn đang dùng tính năng tự động dịch của trình duyệt, hãy tắt tự động dịch cho trang này hoặc chuyển sang ngôn ngữ bạn cần trong cài đặt tiện ích."
   },
+  "secret": {
+    "copied": "Đã sao chép.",
+    "copy": "Sao chép mật khẩu",
+    "copyError": "Không sao chép được. Hãy sao chép thủ công hoặc thử lại.",
+    "generate": "Tạo",
+    "grouped": "Dễ nhập · 5 × 4",
+    "groupedHelp": "Để nhập thủ công",
+    "guide": "Hướng dẫn",
+    "medium": "Trung bình",
+    "random": "Ngẫu nhiên · 32 ký tự",
+    "randomHelp": "Cho trình quản lý mật khẩu",
+    "strong": "Mạnh",
+    "weak": "Yếu · nên tạo mật khẩu"
+  },
   "status": {
     "applying": "Đang áp dụng...",
     "cancelled": "Đã hủy",

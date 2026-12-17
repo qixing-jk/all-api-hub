@@ -64,6 +64,20 @@
     "title": "Falló la visualización de la página",
     "translationDescription": "Si estás usando traducción automática, desactívala para esta página o cambia al idioma que necesitas en la configuración de la extensión."
   },
+  "secret": {
+    "copied": "Se copió.",
+    "copy": "Copiar contraseña",
+    "copyError": "No se pudo copiar. Copia manualmente o vuelve a intentarlo.",
+    "generate": "Generar",
+    "grouped": "Fácil de escribir · 5 × 4",
+    "groupedHelp": "Para escribir a mano",
+    "guide": "Guía",
+    "medium": "Media",
+    "random": "Aleatoria · 32 caracteres",
+    "randomHelp": "Para un gestor de contraseñas",
+    "strong": "Segura",
+    "weak": "Débil · genera una contraseña"
+  },
   "status": {
     "applying": "Aplicando...",
     "cancelled": "Cancelado",

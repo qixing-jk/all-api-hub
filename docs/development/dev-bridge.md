@@ -22,21 +22,7 @@ Unlock developer mode, open the Basic Settings general tab, enable the bridge, a
 
 The host writes one JSON file per authorized domain under the user data directory. Reads use a Windows named pipe with a protected DACL for the current Windows user SID and a mode-0600 Unix socket on macOS and Linux. Multiple clients can read concurrently. Each client sends a self-reported name, requested domains, and receives a per-domain snapshot response. The host audits snapshot writes, deletions, and pipe reads in the extension's local diagnostic history.
 
-Set a bridge access password in the extension before reading data. Only a salted PBKDF2 verifier is stored by the extension. Configure the same password in each agent or MCP server environment as `AAH_DEV_BRIDGE_TOKEN`. Every read request, including raw access, requires this value. For example, a local MCP server entry can pass it through its own environment configuration:
-
-```json
-{
-  "mcpServers": {
-    "all-api-hub": {
-      "command": "pnpm",
-      "args": ["dev:bridge:read", "--", "--installation-id", "<installation-id>", "--scope", "accounts"],
-      "env": {
-        "AAH_DEV_BRIDGE_TOKEN": "<the-password-set-in-the-extension>"
-      }
-    }
-  }
-}
-```
+Set a bridge access password in the extension before reading data. Only a salted PBKDF2 verifier is stored by the extension. Configure the same password in each agent or MCP server environment as `AAH_DEV_BRIDGE_TOKEN`. Every read request, including raw access, requires this value. See the [agent guide](../agents/dev-bridge.md) for environment injection, the owner handoff, scoped verification and exit codes. The [user guide](../docs/dev-bridge.md) walks through setup. The read CLI is a one-shot process and does not implement an MCP server.
 
 The CLI reads `AAH_DEV_BRIDGE_TOKEN` from its environment and submits it with each request. Snapshot files contain encrypted data. The encryption key exists only in the browser session. Software without the password cannot read through the bridge, though this does not protect against malicious software that can read the agent's local environment or MCP configuration files.
 
@@ -45,12 +31,12 @@ The CLI reads `AAH_DEV_BRIDGE_TOKEN` from its environment and submits it with ea
 The bridge starts with no domains and no raw access. After setting a password, choose **This session**, **5 minutes**, **1 hour**, **24 hours**, or **Until revoked** separately for snapshots and raw account reads. Selecting a duration alone changes nothing.
 
 - **Data domains** controls redacted or masked snapshots. Toggle individual domains or use **Select all domains**. Switches take effect immediately and share the current deadline, initially the end of this browser session. Use **Apply duration** to set a new deadline for the selected domains. Clearing the last domain resets the next selection to session access.
-- **Raw account access** lets tools with the password read the complete saved record, including credentials. Choose one account by its numbered site entry or explicitly choose **All current accounts**, then click **Allow raw access**. The default is five minutes for a selected account. If the account list or an account identity changes between selection and confirmation, the bridge refreshes the choices and asks you to select again. Reusing a local ID does not transfer your selection to another account. Each request must still specify one reference. Raw values travel only in the authenticated response and are never written to snapshot files or audit events.
+- **Raw account access** lets tools with the password read the complete saved record, including credentials. Search and check one or more accounts. **All current accounts** includes filtered and disabled rows. Review the selection and explicitly grant access. The default is five minutes for the entire fixed set. If the account list or an account identity changes between selection and confirmation, the bridge refreshes the choices and asks you to select again. Reusing a local ID does not transfer your selection to another account. Each request must still specify one reference. Raw values travel only in the authenticated response and are never written to snapshot files or audit events.
 - **Revoke raw access** ends only raw reads. Revoke before choosing another account or duration. Clearing snapshot domains, including Accounts, leaves a separately granted raw permission in effect. For example, you can keep Runtime snapshots for a session and allow raw reads for one account until revoked, without sharing Accounts snapshots.
 
 Closing the browser clears session grants and ends five-minute raw access early. Other timed grants survive a restart with their original deadlines. When one grant expires, the settings panel shows which access ended and which remains active. The bridge closes when the last grant expires. Use **Revoke access and delete snapshots** or turn the bridge off to end both immediately. The access password remains configured unless you reset the section.
 
-The saved grant records the selected scopes, snapshot detail, any chosen account ID or all-accounts flag, deadlines and an identity fingerprint. It contains no copy of the credentials. The fingerprint binds consent to this installation, password verifier, supported domains, account identities in bridge reference order and the saved account order. Adding, removing or reordering accounts, changing a site, user ID or organization, or changing the password invalidates bound consent. Changing the password with only session access revokes raw reads and preserves the session’s domain switches. Use the numbered bridge references for reads. Temporary sorting, moving bookmarks alone and refreshing usage statistics do not change the binding. Removing Native Messaging permission, locking developer mode or failing to reconnect to the host during restoration also clears consent.
+The saved grant records the selected scopes, snapshot detail, the selected stable account IDs (legacy single and all-account targets retain their original binding), deadlines and an identity fingerprint. It contains no copy of the credentials. The fingerprint binds consent to this installation, password verifier, supported domains, account identities in bridge reference order and the saved account order. Adding, removing or reordering accounts, changing a site, user ID or organization, or changing the password invalidates bound consent. Changing the password with only session access revokes raw reads and preserves the session’s domain switches. Use the numbered bridge references for reads. Temporary sorting, moving bookmarks alone and refreshing usage statistics do not change the binding. Removing Native Messaging permission, locking developer mode or failing to reconnect to the host during restoration also clears consent.
 
 ### Read from the CLI
 
@@ -71,7 +57,7 @@ Use [verify-account.mjs](../../scripts/dev-bridge/verify-account.mjs) to check a
 
 1. In a trusted checkout, use the Node.js version in [`.nvmrc`](../../.nvmrc) with its default TypeScript support. Install Playwright Chromium with `pnpm exec playwright install chromium` if needed and run `pnpm build`. The runner loads this checkout's `.output/chrome-mv3`. Rebuild after extension changes.
 2. The owner registers the host above for the **source** extension, unlocks developer mode, opens Basic Settings → General → Developer Data Bridge, enables it and grants `nativeMessaging`. Set the access password. The runner only needs raw access, so you can leave snapshot domains off. Keep the source browser open.
-3. For the default session workflow, in the raw access selector, confirm the site, note the number before its name and grant that one account access for five minutes. Give the agent the installation ID and this number. The bridge resolves the number against the current list and checks the stable ID. If the list changes, check the selection again. Never probe successive numbers.
+3. For the default session workflow, in the raw access selector, confirm the site and username and grant that account access for five minutes. Copy its reference from the active grant. Give the agent the installation ID and this number. The bridge resolves the number against the current list and checks the stable ID. If the list changes, check the selection again. Never probe successive numbers.
 4. Supply `AAH_DEV_BRIDGE_TOKEN` through the runner's process environment only. Keep passwords out of chat, command arguments, history and files. For an owner-operated PowerShell 7.1+ session, replace the two example arguments below.
 
 ```powershell
