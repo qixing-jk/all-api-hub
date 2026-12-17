@@ -204,6 +204,7 @@
       "no": "Không",
       "yes": "Có"
     },
+    "cacheHitRate": "Tỷ lệ trúng bộ nhớ đệm",
     "callExamples": "Ví dụ gọi API",
     "catalogOwner": "Chủ sở hữu danh mục",
     "catalogScope": "Phạm vi danh mục",
@@ -214,6 +215,7 @@
     "defaultDimensions": "Số chiều mặc định",
     "inputModalities": "Phương thức đầu vào",
     "maximumOutputTokens": "Số token đầu ra tối đa",
+    "medianTtft": "Trung vị thời gian đến token đầu tiên",
     "midcodeGroupPrice": "Giá theo nhóm",
     "midcodeNoPublishedPrice": "Kênh này không công bố giá",
     "midcodePublishedPrice": "Giá công bố (văn bản trên trang)",
@@ -435,6 +437,7 @@
     "createAnotherKey": "Tạo thêm một khóa khác",
     "createCustomKey": "Tạo tùy chỉnh",
     "createDisabledTitle": "Không thể tạo khóa",
+    "createdSecretUnavailable": "Trang web hiện không cung cấp toàn bộ giá trị của khóa nên bạn không thể sao chép. Hãy xem khóa mới trong phần quản lý khóa.",
     "createErrorTitle": "Tạo khóa thất bại",
     "createFailed": "Tạo thất bại: {{error}}",
     "createGroupAutoSelectedHint": "Mô hình này chỉ hỗ trợ nhóm này. Nhóm này sẽ được dùng tự động khi tạo khóa.",
@@ -459,11 +462,13 @@
     "noCompatibleFoundAfterCreate": "Tạo khóa thành công, nhưng vẫn không tìm thấy khóa nào khả dụng cho {{modelId}}.",
     "noCompatibleTitle": "{{modelId}} không có khóa khả dụng",
     "openKeyManagement": "Đi đến quản lý khóa của {{accountName}}",
+    "secretUnavailable": "Có khóa phù hợp với mô hình và tuyến này nhưng không thể đọc toàn bộ giá trị. Hãy kiểm tra trong phần quản lý khóa.",
     "selectHint": "Vui lòng chọn khóa muốn sử dụng cho mô hình này.",
     "selectLabel": "Khóa khả dụng",
     "selectPlaceholder": "Vui lòng chọn khóa",
     "subtitle": "Tài khoản: {{accountName}} · Mô hình: {{modelId}}",
-    "title": "Khóa tương ứng với mô hình"
+    "title": "Khóa tương ứng với mô hình",
+    "unreadableTitle": "Không có khóa nào để sao chép"
   },
   "lowestPrice": "Giá thấp nhất",
   "lowestPriceWithinAccountFilters": "Trong bộ lọc tài khoản hiện tại, đây là giá ước tính thấp nhất trong các báo giá có thể so sánh cho cùng mô hình và phương thức tính phí.",
@@ -496,7 +501,6 @@
       "output": "Đầu ra:"
     },
     "label": "Năng lực mô hình",
-    "missing": "Chưa có thông tin về khả năng của mô hình này.",
     "options": {
       "all": "Tất cả năng lực",
       "attachment": "Tệp đính kèm",

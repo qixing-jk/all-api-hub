@@ -1,5 +1,5 @@
 import { http, HttpResponse } from "msw"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
 import { createAccountSource } from "~/features/ModelList/catalog/modelManagementSources"
@@ -11,11 +11,13 @@ import {
   resolveDisplayAccountRuntimeKeySecret,
 } from "~/services/accounts/utils/apiServiceRequest"
 import { resolveAssociatedProfileSecret } from "~/services/apiCredentialProfiles/accountImport/accountRuntimeKeyRecovery"
+import { apiCredentialProfilesStorage } from "~/services/apiCredentialProfiles/storage/profiles"
 import {
   API_VERIFICATION_MODES,
   API_VERIFICATION_PROBE_IDS,
 } from "~/services/verification/aiApiVerification"
 import { runApiVerificationProbe } from "~/services/verification/aiApiVerification/apiVerificationService"
+import { API_CREDENTIAL_PROFILES_CONFIG_VERSION } from "~/types/apiCredentialProfiles"
 import { server } from "~~/tests/msw/server"
 import {
   buildApiCredentialProfile,
@@ -115,6 +117,34 @@ describe("Novita runtime credentials", () => {
         apiKey: "sk_inference",
         baseUrl: "https://api.novita.ai/openai",
       })
+      const getConfig = vi
+        .spyOn(apiCredentialProfilesStorage, "getConfig")
+        .mockResolvedValue({
+          version: API_CREDENTIAL_PROFILES_CONFIG_VERSION,
+          profiles: [profile],
+          links: [
+            {
+              id: "link",
+              state: "active",
+              linkedBy: "user",
+              profileId: profile.id,
+              createdAt: 1,
+              updatedAt: 1,
+              locator: {
+                source: "account_key_resource",
+                ref: {
+                  accountId: account.id,
+                  siteType: account.siteType,
+                  scopeKey: "default",
+                  resourceId: row.stringId,
+                },
+              },
+            },
+          ],
+          linkTombstones: [],
+          lastUpdated: 1,
+        })
+      onTestFinished(() => getConfig.mockRestore())
       vi.mocked(resolveAssociatedProfileSecret).mockResolvedValue({
         status: "resolved",
         secret: profile.apiKey,

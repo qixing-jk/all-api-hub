@@ -150,3 +150,39 @@ it("uses the standard per-million rate rows without a separate calculator or def
     ),
   ).toBeVisible()
 })
+
+it.each([
+  [3133.44, 200_000, "15,667.2"],
+  [1e-31, 1, "0." + "0".repeat(24) + "1"],
+  [1e-25, 1_000_000, "0." + "0".repeat(24) + "1"],
+  [0, 1, "0"],
+])(
+  "formats %s per %s without losing small positive quota rates",
+  async (amount, per, expected) => {
+    const i18n = createInstance()
+    await i18n.init({
+      lng: "en",
+      resources: { en: { modelList: en } },
+      interpolation: { escapeValue: false },
+    })
+    render(
+      <I18nextProvider i18n={i18n}>
+        <ModelQuotaPricing
+          plan={{
+            ...plan,
+            unit: {
+              id: "qulink:daily-points",
+              label: "Qulink daily points",
+              displayScale: 1,
+              displayLabel: "points",
+            },
+            rates: { input: { amount, per } },
+            adjustments: [],
+          }}
+        />
+      </I18nextProvider>,
+    )
+
+    expect(screen.getByText(expected + " points")).toBeVisible()
+  },
+)

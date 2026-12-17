@@ -4,9 +4,9 @@ import { useTranslation } from "react-i18next"
 import { useFeatureGuidanceContext } from "~/contexts/FeatureGuidanceContext"
 import { useUserPreferencesContext } from "~/contexts/UserPreferencesContext"
 import { useChannelDialog } from "~/features/ManagedSiteChannels/editor/ChannelDialog"
+import { resolveAccountKeyForUserCommand } from "~/services/accounts/keys/accountKeyCommands"
 import type { AccountRuntimeKey } from "~/services/accounts/keys/accountRuntimeKeys"
 import { collectAccountRuntimeKeySecrets } from "~/services/accounts/keys/accountRuntimeKeys"
-import { resolveDisplayAccountRuntimeKeySecret } from "~/services/accounts/utils/apiServiceRequest"
 import { resolveAccountRuntimeKeyExternalApiBaseUrl } from "~/services/accounts/utils/credentialExport"
 import { buildApiCredentialProfileName } from "~/services/apiCredentialProfiles/accountImport/accountTokenProfileName"
 import { createProfileCredentialExportData } from "~/services/apiCredentialProfiles/credentialExport"
@@ -269,7 +269,7 @@ export function useRuntimeKeyIntegrationActions({
         tracker.complete(PRODUCT_ANALYTICS_RESULTS.Success)
         return
       }
-      const resolvedKey = await resolveDisplayAccountRuntimeKeySecret(
+      const resolvedKey = await resolveAccountKeyForUserCommand(
         account,
         runtimeKey,
       )
@@ -316,7 +316,7 @@ export function useRuntimeKeyIntegrationActions({
     }
     const exportEpoch = ++kelivoExportEpochRef.current
     try {
-      const resolvedKey = await resolveDisplayAccountRuntimeKeySecret(
+      const resolvedKey = await resolveAccountKeyForUserCommand(
         account,
         runtimeKey,
       )

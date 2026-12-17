@@ -8,10 +8,15 @@ import {
 } from "~/features/CredentialExport/useProviderModelDiscovery"
 import {
   getAccountRuntimeKeyExportId,
+  isInferenceCapableAccountRuntimeKey,
   type AccountRuntimeKey,
 } from "~/services/accounts/keys/accountRuntimeKeys"
 import { KILO_CODE_PROVIDER_PROTOCOLS } from "~/services/integrations/kiloCode/kiloCodeExport"
 import type { DisplaySiteData } from "~/types"
+
+/** A readable management credential must never reach an inference client. */
+export const canExportToKiloCode = (key: AccountRuntimeKey) =>
+  key.capabilities.export !== false && isInferenceCapableAccountRuntimeKey(key)
 
 export const KILO_CODE_INVENTORY_STATUSES = {
   Idle: "idle",

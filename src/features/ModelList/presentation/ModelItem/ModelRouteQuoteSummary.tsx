@@ -23,11 +23,17 @@ import {
 import { formatPriceCompact } from "~/services/models/utils/modelPricing"
 
 import type { projectOfferPrice } from "../modelCardProjection"
+import { publishedRateItems } from "../publishedRateDisplay"
 import { PriceRateView } from "./ModelItemPicingView"
 import { ModelPriceEvidenceBadge } from "./ModelPriceEvidenceBadge"
 import { ModelPriceQuote } from "./ModelPriceQuote"
 import { ModelPublishedPricing } from "./ModelPublishedPricing"
-import { getScopePresentation, rateSuffix } from "./modelQuoteFormatting"
+import { ModelPublishedUnitPrices } from "./ModelPublishedUnitPrices"
+import {
+  formatQuotaRouteQuote,
+  getScopePresentation,
+  rateSuffix,
+} from "./modelQuoteFormatting"
 import { ModelRouteFacts } from "./ModelQuoteLayout"
 import {
   compareRoutes,
@@ -119,11 +125,45 @@ export function ModelRouteQuoteSummary({
     })
   }
 
-  const routes = compareRoutes(rows, offer?.id, t, rateLabels).map((route) => ({
-    ...route,
-    lowest: route.lowest && totalRoutes === rows.length,
-    entries: priceEntries(route.row),
-  }))
+  /** Show a weighted amount in the preview while keeping native meters in the price column. */
+  function nativePreviewEntries(row: RouteSwitchRow["row"]) {
+    const value = formatQuotaRouteQuote(row.routeQuote, language)
+    if (value) {
+      return [
+        {
+          key: ROUTE_QUOTE_KEY,
+          value,
+          className: "text-foreground",
+        } as const,
+      ]
+    }
+    const { items } = publishedRateItems(
+      row.flatRates.map(({ price }) => price),
+      t,
+      language,
+      { priceDisplay, exchangeRate },
+    )
+    return items.map(({ meter, label, value, suffix, className }) => ({
+      key: meter,
+      label,
+      value: value + suffix,
+      className,
+    }))
+  }
+
+  const routes = compareRoutes(rows, offer?.id, t, rateLabels).map((route) => {
+    const prices = priceEntries(route.row)
+    return {
+      ...route,
+      lowest: route.lowest && totalRoutes === rows.length,
+      prices,
+      entries: prices.length ? prices : nativePreviewEntries(route.row),
+      rateCount: Math.max(
+        1,
+        prices.length || route.row.unitRates.prices.length,
+      ),
+    }
+  })
   const ledger =
     onSelect && routes.length > 1 ? (
       <ModelRouteLedger
@@ -139,7 +179,7 @@ export function ModelRouteQuoteSummary({
   // A route preview can exist before the card has a current offer.
   if (!offer) return ledger
   const active = routes.find((route) => route.selected)
-  const entries = active?.entries ?? priceEntries(summary)
+  const entries = active?.prices ?? priceEntries(summary)
   const quote = (active?.row ?? summary)?.price?.quote
   const missingConversionOnly =
     quote?.amount === null &&
@@ -156,15 +196,15 @@ export function ModelRouteQuoteSummary({
   const priceRows =
     showLedger && active
       ? routes
-      : [{ scope: offer, selected: true, entries, row: summary }]
+      : [{ scope: offer, selected: true, prices: entries, row: summary }]
   // A single quote and a missing-price message can share a compact slot.
   // Put variable-length lists below the switches on stacked cards instead.
   const variableRates =
     showLedger &&
     routes.some(
-      ({ entries: rates, row }) =>
-        Math.max(1, rates.length) !== Math.max(1, entries.length) ||
-        (!rates.length && row.hasConditions),
+      ({ prices: rates, row, rateCount }) =>
+        rateCount !== (active?.rateCount ?? Math.max(1, entries.length)) ||
+        (!rates.length && (row.hasConditions || row.unitRates.hasConditions)),
     )
   const { description, facts } = showLedger
     ? { description: undefined, facts: [] }
@@ -190,7 +230,7 @@ export function ModelRouteQuoteSummary({
               "@max-[720px]:order-last @max-[720px]:border-t @max-[720px]:pt-density-1-5",
           )}
         >
-          {priceRows.map(({ scope, selected, entries, row }) => (
+          {priceRows.map(({ scope, selected, prices: entries, row }) => (
             <div
               key={scope.id}
               aria-hidden={!selected}
@@ -238,6 +278,14 @@ export function ModelRouteQuoteSummary({
                 <span className="text-xs text-muted-foreground">
                   {t("modelList:scenario.missingConversion")}
                 </span>
+              )}
+              {entries.length > 0 && !!row?.unitRates.additional.length && (
+                <ModelPublishedUnitPrices
+                  prices={row.unitRates.additional}
+                  isAvailableForUser
+                  priceDisplay={priceDisplay}
+                  exchangeRate={exchangeRate}
+                />
               )}
               {entries.length ? (
                 <PriceRateView

@@ -7,7 +7,7 @@ import toast from "~/lib/notify"
 import { accountPresentation } from "~/services/accounts/accountStorage/accountPresentation"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { accountReadModels } from "~/services/accounts/accountStorage/accountReadModels"
-import { ensureAccountKey } from "~/services/accounts/keys/accountKeyCreation"
+import { ensureAccountKeyForUserCommand } from "~/services/accounts/keys/accountKeyCommands"
 import type { CreatedRuntimeSecret } from "~/services/accounts/keys/createdRuntimeSecret"
 import { fetchDisplayAccountRuntimeKeys } from "~/services/accounts/utils/apiServiceRequest"
 import type { DisplaySiteData } from "~/types"
@@ -169,7 +169,7 @@ export function useAccountPostSaveProvisioning({
       if (!isCurrentRun()) return
 
       const signal = session.beginCreation()
-      const ensureResult = await ensureAccountKey(
+      const ensureResult = await ensureAccountKeyForUserCommand(
         accountPresentation.convertToDisplayData(savedAccount),
         { allowOneTimeSecret: true, signal },
       )

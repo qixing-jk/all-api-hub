@@ -1,5 +1,13 @@
 import { normalizeList } from "~/utils/core/string"
 
+export const CREDENTIAL_ACCESS_INTENTS = {
+  Automatic: "automatic",
+  UserCommand: "user-command",
+} as const
+
+export type CredentialAccessIntent =
+  (typeof CREDENTIAL_ACCESS_INTENTS)[keyof typeof CREDENTIAL_ACCESS_INTENTS]
+
 /** Provider metadata and a resolved API key required by external integrations. */
 export interface CredentialExportData {
   providerId: string
@@ -29,7 +37,8 @@ export interface CredentialExportSource {
   notes?: string
   /** Changes when endpoint or credential-resolution inputs change. */
   cacheKey: string
-  resolveApiKey: () => Promise<string>
+  /** Automatic discovery must not claim an explicit credential-management command. */
+  resolveApiKey: (intent?: CredentialAccessIntent) => Promise<string>
 }
 
 /** Resolve only the credential fields accepted by external integrations. */

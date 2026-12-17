@@ -576,6 +576,8 @@
     "allowanceExpiry": "有効期限：{{time}}",
     "completion": "補完",
     "estimatedNetInflow": "推定純流入",
+    "lifetimeRequests": "累計リクエスト数",
+    "lifetimeTokens": "累計トークン数",
     "prompt": "プロンプト",
     "subscriptionRemainingCount": "サブスクリプション残り回数",
     "subscriptionRemainingTokens": "残りのトークン",

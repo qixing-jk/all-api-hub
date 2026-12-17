@@ -51,6 +51,33 @@ import qulinkGptImage2 from "../../fixtures/qulink-gpt-image-2.json"
 const priceText = (value: string) =>
   screen.getByText((_text, element) => element?.textContent === value)
 
+it("retains flat cache lifetimes through both the price summary and token details", () => {
+  isTokenBillingTypeMock.mockReturnValueOnce(true)
+  const model = createModel({
+    token_price_usd_per_million: {
+      input: 1,
+      output: 2,
+      cache_write_1h: 0,
+      cache_write_12h: 4,
+    },
+  })
+  const calculatedPrice = calculateModelPrice(model, 1)
+  const { rerender } = render(
+    <ModelItemPricing
+      model={model}
+      calculatedPrice={calculatedPrice}
+      showPricing
+      isAvailableForUser
+      groupRatios={{}}
+    />,
+  )
+  expect(priceText("USD:0/M")).toBeVisible()
+  expect(priceText("USD:4/M")).toBeVisible()
+  rerender(<ModelItemTokenPricingDetails calculatedPrice={calculatedPrice} />)
+  expect(screen.getByText(/scenario.cacheWrite1h/)).toBeVisible()
+  expect(screen.getByText(/scenario.cacheWrite12h/)).toBeVisible()
+})
+
 it("shows one currency and one group badge for calculated per-call pricing", () => {
   render(
     <ModelItemPricing

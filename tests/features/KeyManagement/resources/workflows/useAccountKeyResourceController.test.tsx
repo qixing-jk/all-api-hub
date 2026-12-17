@@ -3138,80 +3138,97 @@ describe("useAccountKeyResourceController", () => {
     },
   )
 
-  it("aborts obsolete editor option loads and ignores their late options", async () => {
-    const firstOptions = deferred<any>()
-    const secondOptions = deferred<any>()
-    const loadOptions = vi
-      .fn()
-      .mockImplementationOnce(() => firstOptions.promise)
-      .mockImplementationOnce(() => secondOptions.promise)
-    const scope = {
-      scopeKey: "workspace-default-id",
-      routeKey: "team",
-      displayName: "Team",
-      isDefault: true,
-    }
-    const session = {
-      resolveDefaultScope: vi.fn().mockResolvedValue(scope),
-      listScopes: vi.fn().mockResolvedValue([scope]),
-      openCollection: vi.fn().mockResolvedValue({
-        list: vi.fn().mockResolvedValue({ items: [] }),
-      }),
-      openCreateEditor: vi.fn().mockResolvedValue({
-        fields: [{ fieldId: "creator", type: "select", options: [] }],
-        initialValues: {},
-        validate: vi.fn().mockReturnValue({ valid: true }),
-        loadOptions,
-        submit: vi.fn(),
-      }),
-    }
-    mockNativeResourceSession(vi.fn().mockResolvedValue(session))
-    const { result } = renderHook(() =>
-      useAccountKeyResourceController({
-        accounts: [createAccount("account-example")],
-        selectedAccount: "account-example",
-        routeParams: { accountId: "account-example", workspace: "team" },
-      }),
-    )
-
-    await waitFor(() => expect(result.current.selectedScope).toEqual(scope))
-    await act(async () => {
-      await result.current.openCreate()
-    })
-    act(() => {
-      void result.current.loadEditorOptions(
-        result.current.editor!.editorId,
-        "creator",
-        {},
-      )
-    })
-    await waitFor(() => expect(loadOptions).toHaveBeenCalledTimes(1))
-    const firstSignal = (
-      loadOptions.mock.calls[0]?.[2] as {
-        signal?: AbortSignal
+  it.each(["select", "multi-select"] as const)(
+    "ignores late %s options after a dependency changes",
+    async (type) => {
+      const firstOptions = deferred<any>()
+      const secondOptions = deferred<any>()
+      const loadOptions = vi
+        .fn()
+        .mockImplementationOnce(() => firstOptions.promise)
+        .mockImplementationOnce(() => secondOptions.promise)
+      const scope = {
+        scopeKey: "workspace-default-id",
+        routeKey: "team",
+        displayName: "Team",
+        isDefault: true,
       }
-    )?.signal
-    act(() => {
-      void result.current.loadEditorOptions(
-        result.current.editor!.editorId,
-        "creator",
-        {},
+      const session = {
+        resolveDefaultScope: vi.fn().mockResolvedValue(scope),
+        listScopes: vi.fn().mockResolvedValue([scope]),
+        openCollection: vi.fn().mockResolvedValue({
+          list: vi.fn().mockResolvedValue({ items: [] }),
+        }),
+        openCreateEditor: vi.fn().mockResolvedValue({
+          fields: [
+            {
+              fieldId: "creator",
+              type,
+              options: [],
+              optionLoader: {
+                dependsOn: ["scope"],
+                selectAllOnDependencyChange: type === "multi-select",
+              },
+            },
+          ],
+          initialValues: {},
+          validate: vi.fn().mockReturnValue({ valid: true }),
+          loadOptions,
+          submit: vi.fn(),
+        }),
+      }
+      mockNativeResourceSession(vi.fn().mockResolvedValue(session))
+      const { result } = renderHook(() =>
+        useAccountKeyResourceController({
+          accounts: [createAccount("account-example")],
+          selectedAccount: "account-example",
+          routeParams: { accountId: "account-example", workspace: "team" },
+        }),
       )
-    })
-    await waitFor(() => expect(loadOptions).toHaveBeenCalledTimes(2))
-    expect(firstSignal?.aborted).toBe(true)
 
-    await act(async () => {
-      firstOptions.resolve([{ value: "late" }])
-      secondOptions.resolve([{ value: "current" }])
-    })
+      await waitFor(() => expect(result.current.selectedScope).toEqual(scope))
+      await act(async () => {
+        await result.current.openCreate()
+      })
+      act(() => {
+        void result.current.loadEditorOptions(
+          result.current.editor!.editorId,
+          "creator",
+          { scope: "first" },
+        )
+      })
+      await waitFor(() => expect(loadOptions).toHaveBeenCalledTimes(1))
+      const firstSignal = (
+        loadOptions.mock.calls[0]?.[2] as {
+          signal?: AbortSignal
+        }
+      )?.signal
+      act(() => {
+        void result.current.loadEditorOptions(
+          result.current.editor!.editorId,
+          "creator",
+          { scope: "second" },
+        )
+      })
+      await waitFor(() => expect(loadOptions).toHaveBeenCalledTimes(2))
+      expect(firstSignal?.aborted).toBe(true)
 
-    await waitFor(() =>
-      expect(result.current.editor?.optionsByField.creator).toEqual([
-        { value: "current" },
-      ]),
-    )
-  })
+      await act(async () => {
+        firstOptions.resolve([{ value: "late" }])
+        secondOptions.resolve([{ value: "current" }, { value: "second" }])
+      })
+
+      await waitFor(() =>
+        expect(result.current.editor?.optionsByField.creator).toEqual([
+          { value: "current" },
+          { value: "second" },
+        ]),
+      )
+      expect(result.current.editor?.values.creator).toEqual(
+        type === "multi-select" ? ["current", "second"] : undefined,
+      )
+    },
+  )
 
   it("does not apply late options from an editor replaced by a new session", async () => {
     const staleOptions = deferred<any>()

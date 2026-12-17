@@ -15,6 +15,7 @@ import {
   type AccountKeyResourceEditor,
   type EditableResourceProjection,
 } from "~/services/apiAdapters/contracts/accountKeyResource"
+import { RESOURCE_FIELD_TYPES } from "~/services/apiAdapters/contracts/resourceNative"
 
 type WorkflowInputs = {
   runtime: {
@@ -156,9 +157,18 @@ export function useAccountKeyResourceEditorOptionsWorkflow({
                   options,
                 )
               : current.values
+          const selectAll =
+            dependenciesChanged &&
+            field?.type === RESOURCE_FIELD_TYPES.MultiSelect &&
+            field.optionLoader?.selectAllOnDependencyChange
           return {
             ...current,
-            values: valuesWithInvalidOptionCleared,
+            values: selectAll
+              ? {
+                  ...current.values,
+                  [fieldId]: options.map((option) => option.value),
+                }
+              : valuesWithInvalidOptionCleared,
             optionsByField: {
               ...current.optionsByField,
               [fieldId]: options,

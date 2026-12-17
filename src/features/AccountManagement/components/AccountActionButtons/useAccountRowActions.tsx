@@ -12,6 +12,7 @@ import { useCheckInFeedback } from "~/features/CheckInFeedback/useCheckInFeedbac
 import { exportShareSnapshotWithToast } from "~/features/ShareSnapshots/utils/exportShareSnapshotWithToast"
 import { useAccountKeyProvisioning } from "~/features/TokenProvisioning/creation/useAccountKeyProvisioning"
 import toast from "~/lib/notify"
+import { resolveAccountKeyForUserCommand } from "~/services/accounts/keys/accountKeyCommands"
 import {
   canCreateAccountKeyResources,
   canResolveAccountRuntimeKeySecret,
@@ -22,10 +23,7 @@ import {
   getDisplayConsumptionProjection,
   getDisplayIncomeProjection,
 } from "~/services/accounts/metrics/consumptionProjection"
-import {
-  fetchDisplayAccountRuntimeKeys,
-  resolveDisplayAccountRuntimeKeySecret,
-} from "~/services/accounts/utils/apiServiceRequest"
+import { fetchDisplayAccountRuntimeKeys } from "~/services/accounts/utils/apiServiceRequest"
 import {
   getStaticAccountSiteRouteUrl,
   SITE_ROUTE_KINDS,
@@ -231,7 +229,11 @@ export function useAccountRowActions({
       addRuntimeKeyRedactionSecrets(secretsToRedact, runtimeKeys)
 
       const [runtimeKey] = runtimeKeys
-      if (runtimeKeys.length !== 1 || !runtimeKey) {
+      if (
+        runtimeKeys.length !== 1 ||
+        !runtimeKey ||
+        runtimeKey.capabilities.copy === false
+      ) {
         onCopyKey(site)
         tracker.complete(PRODUCT_ANALYTICS_RESULTS.ActionRequired, {
           insights: {
@@ -241,7 +243,7 @@ export function useAccountRowActions({
         })
       } else {
         failureStage = PRODUCT_ANALYTICS_FAILURE_STAGES.Response
-        const resolvedRuntimeKey = await resolveDisplayAccountRuntimeKeySecret(
+        const resolvedRuntimeKey = await resolveAccountKeyForUserCommand(
           site,
           runtimeKey,
         )

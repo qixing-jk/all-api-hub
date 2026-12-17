@@ -753,6 +753,30 @@ describe("VerifyApiDialog", () => {
     },
   )
 
+  it.each([
+    [undefined, "aiApiVerification:verifyDialog.unreadableKeyHint"],
+    ["gpt-test", "modelList:keyDialog.secretUnavailable"],
+  ])(
+    "guides unreadable key recovery for model %s",
+    async (initialModelId, hint) => {
+      const account = buildDisplaySiteData()
+      const key = buildNewApiRuntimeKey(account, buildNewApiToken({ key: "" }))
+      mockFetchDisplayAccountRuntimeKeys.mockResolvedValue([
+        { ...key, capabilities: { ...key.capabilities, verify: false } },
+      ])
+      render(
+        <VerifyApiDialog
+          isOpen
+          onClose={vi.fn()}
+          account={account}
+          initialModelId={initialModelId}
+        />,
+      )
+      expect(await screen.findByText(hint)).toBeVisible()
+      expect(mockRunApiVerificationProbe).not.toHaveBeenCalled()
+    },
+  )
+
   it("blocks capacity when no runtime key is available", async () => {
     mockFetchDisplayAccountRuntimeKeys.mockResolvedValue([])
     const { result } = renderHook(useVerifyApiDialogViewModel, {

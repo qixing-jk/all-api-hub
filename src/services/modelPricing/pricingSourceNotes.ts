@@ -3,7 +3,7 @@ import { z } from "zod"
 import {
   PRICING_SOURCE_NOTE_KINDS as kinds,
   PRICING_SOURCE_KINDS,
-} from "./pricingConstants"
+} from "~/services/modelPricing/pricingConstants"
 
 /** Product-owned explanations are data; upstream prose stays in pricingDescription. */
 export const pricingSourceNoteSchema = z.discriminatedUnion("kind", [

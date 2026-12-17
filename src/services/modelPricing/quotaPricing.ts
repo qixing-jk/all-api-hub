@@ -8,11 +8,15 @@ import {
   multiplyDecimal,
   parseDecimal,
 } from "~/services/amounts/decimal"
+import { ASSET_KINDS } from "~/services/amounts/financialConstants"
+import type { PublishedUnitPrice } from "~/services/modelList/pricingModel"
 import {
-  PRICING_METERS,
+  PRICE_RATE_UNITS,
   QUOTE_STATUSES,
   TOKENS_PER_MILLION,
 } from "~/services/modelPricing/pricingConstants"
+
+import { FLAT_TOKEN_METERS } from "./pricingPlan"
 
 /** Runtime values shared by quota plan validation, evaluation and presentation. */
 export const QUOTA_QUOTE_STATUSES = {
@@ -37,13 +41,6 @@ export const QUOTA_ROUNDING_MODES = {
   None: "none",
 } as const
 
-const quotaMeters = [
-  PRICING_METERS.INPUT,
-  PRICING_METERS.OUTPUT,
-  PRICING_METERS.CACHE_READ,
-  PRICING_METERS.CACHE_WRITE,
-] as const
-
 const nonnegative = z.number().finite().nonnegative()
 
 /** Quota assets have their own identity; matching labels do not imply equivalence. */
@@ -52,7 +49,7 @@ export const quotaPricingPlanSchema = z.strictObject({
   /** Amount of the atomic quota asset consumed per measured model Token. */
   rates: z
     .partialRecord(
-      z.enum(quotaMeters),
+      z.enum(FLAT_TOKEN_METERS),
       z.strictObject({
         amount: nonnegative,
         per: z.number().finite().positive(),
@@ -80,6 +77,26 @@ export const quotaPricingPlanSchema = z.strictObject({
 })
 
 export type QuotaPricingPlan = z.infer<typeof quotaPricingPlanSchema>
+
+/** Only unconditional token rates in the plan's own asset can price a workload. */
+export function quotaTokenRates(
+  prices: readonly PublishedUnitPrice[],
+  assetId: string,
+): QuotaPricingPlan["rates"] {
+  const rates: QuotaPricingPlan["rates"] = {}
+  for (const price of prices) {
+    if (
+      price.asset.kind !== ASSET_KINDS.Quota ||
+      price.asset.id !== assetId ||
+      price.condition ||
+      price.unit !== PRICE_RATE_UNITS.TOKEN
+    )
+      continue
+    const meter = FLAT_TOKEN_METERS.find((key) => key === price.meter)
+    if (meter) rates[meter] = { amount: price.amount, per: price.per }
+  }
+  return rates
+}
 
 export type QuotaUsage = Partial<
   Record<keyof QuotaPricingPlan["rates"], number | null>
@@ -117,7 +134,7 @@ export function quoteQuotaUsage(
   // Retain exact terminating native arithmetic until the provider's final floor.
   // Weighted comparisons and other denominators remain approximate quotes.
   let exactTotal: string | undefined = options.comparison ? undefined : "0"
-  for (const meter of quotaMeters) {
+  for (const meter of FLAT_TOKEN_METERS) {
     const value = usage[meter] === undefined ? 0 : usage[meter]
     if (options.comparison && value == null) continue
     if (

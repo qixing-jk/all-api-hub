@@ -6,6 +6,7 @@ import {
 } from "~/services/modelList/pricingModel"
 import {
   resolveModelOffer,
+  resolveReferenceModelOffers,
   selectModelOfferGroups,
 } from "~/services/modelPricing/modelOffers"
 import { MODEL_OFFER_SCOPE_KINDS as OFFER_SCOPE } from "~/services/modelPricing/pricingConstants"
@@ -102,6 +103,51 @@ describe("model offer selection", () => {
     )
 
     expect(offer.model.publishedUnitPrices).toEqual(prices)
+  })
+
+  it("keeps scoped native rates eligible as exact prices after projection", () => {
+    const publishedOffer: PublishedModelOffer = {
+      scope: { kind: "reference", id: "quote-a", label: "Image provider" },
+      billingType: 1,
+      publishedUnitPrices: [
+        {
+          asset: {
+            kind: "quota",
+            id: "qulink:daily-points",
+            label: "Qulink daily points",
+            displayScale: 1,
+            displayLabel: "points",
+          },
+          meter: "image",
+          unit: "image",
+          amount: 12,
+          per: 1,
+        },
+      ],
+    }
+    const [offer] = resolveReferenceModelOffers({
+      model_name: "gpt-image-2",
+      quota_type: 0,
+      model_ratio: 0,
+      model_price: 0,
+      completion_ratio: 1,
+      enable_groups: [],
+      supported_endpoint_types: [],
+      publishedOffers: [publishedOffer],
+      price_metadata: {
+        source: "provider-catalog",
+        precision: "exact",
+      },
+    })
+
+    expect(offer?.model).toMatchObject({
+      publishedUnitPrices: publishedOffer.publishedUnitPrices,
+      price_metadata: {
+        source: "provider-catalog",
+        precision: "exact",
+      },
+    })
+    expect(offer?.model.price_metadata?.unavailable_reason).toBeUndefined()
   })
 
   it("uses native browse priority and breaks ties in publication order", () => {

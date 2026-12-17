@@ -11,7 +11,7 @@ import {
   buildAccountKeyResourceRuntimeKeyFromFacts,
   type AccountRuntimeKey,
 } from "~/services/accounts/keys/accountRuntimeKeys"
-import { supportsRecoverableAccountRuntimeKeySecrets } from "~/services/accounts/keys/keyProductCapabilities"
+import { canRecoverInventorySecret } from "~/services/accounts/keys/keyProductCapabilities"
 import { INVENTORY_SECRET_AVAILABILITIES } from "~/services/apiAdapters/contracts/inventorySecret"
 import type { CredentialExportSource } from "~/services/integrations/credentialExport"
 import { PRODUCT_ANALYTICS_SURFACE_IDS } from "~/services/productAnalytics/contracts"
@@ -53,7 +53,10 @@ export function AccountKeyResourceItem({
     account,
     runtimeKey,
     associatedProfile,
-    recoverable: supportsRecoverableAccountRuntimeKeySecrets(account.siteType),
+    recoverable: canRecoverInventorySecret(
+      account.siteType,
+      row.facts.runtimeKey?.secretAvailable,
+    ),
     maskedLabel: row.facts.maskedLabel,
     displayName: row.facts.displayName,
   })

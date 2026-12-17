@@ -167,7 +167,7 @@ describe("key workflow language changes", () => {
       await i18n.changeLanguage("zh-CN")
     })
 
-    expect(result.current.createError).toBe(
+    expect(result.current.createNotice?.description).toBe(
       i18n.t("modelList:keyDialog.createGroupRequired"),
     )
     expect(result.current.selectedRuntimeKeyId).toBe(runtimeKey.id)

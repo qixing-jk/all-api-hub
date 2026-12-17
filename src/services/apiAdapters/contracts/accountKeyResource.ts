@@ -340,6 +340,8 @@ export type AccountKeyResourceFacts = {
   readonly keyMask?: KeyMaskEvidence
   /** Safe machine policy projected by the provider, never parsed from display fields. */
   readonly runtimeKey?: {
+    /** Explicit per-key exception to provider-wide plaintext recovery. */
+    readonly secretAvailable?: boolean
     readonly modelAccess: AccountRuntimeKeyModelAccess
     /**
      * Whether the provider treats this key as an inference credential.
@@ -511,17 +513,22 @@ export type AccountKeyResourceOpenInput = {
   request: ApiServiceRequest
 }
 
-export interface AccountKeyResourceCapability {
+export interface AccountKeyResourcePolicy {
   /** Credential-scoped native operations; omitted providers support all three. */
   readonly operations?: (auth: ApiServiceRequest["auth"]) => {
     create: boolean
     update: boolean
     delete: boolean
   }
+  /** Cookie key actions must run from a same-origin page even without a challenge. */
+  readonly requiresCookiePage?: boolean
   /** Declares whether an inventory item can yield a complete runtime secret. */
   readonly inventorySecretAvailability?: InventorySecretAvailability
   /** The adapter decides whether its defaults are safe to submit without a form. */
   readonly defaultCreation?: AccountKeyDefaultCreationPolicy
+}
+
+export interface AccountKeyResourceCapability extends AccountKeyResourcePolicy {
   open(
     input: AccountKeyResourceOpenInput,
     options?: ResourceOperationOptions,

@@ -1,10 +1,9 @@
-import { useMemo, useState } from "react"
+import { useCallback, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import {
-  findDefaultSelectableAccountRuntimeKey,
-  isAccountRuntimeKeyCompatibleWithModel,
-  isSelectableAccountRuntimeKey,
+  MODEL_KEY_ACTIONS,
+  selectRuntimeKeysForModelAction,
   sortAccountRuntimeKeysActiveFirst,
   type AccountRuntimeKey,
 } from "~/services/accounts/keys/accountRuntimeKeys"
@@ -16,25 +15,6 @@ import { filterVerificationRedactions as filterRedactions } from "../verificatio
 import type { VerifyApiDialogProps } from "./types"
 
 const logger = createLogger("VerifyApiDialog")
-
-/**
- * Applies model/group context to the owner-projected runtime-key policy.
- */
-function isRuntimeKeyCompatibleWithModel(
-  runtimeKey: AccountRuntimeKey,
-  options: {
-    hasModelContext: boolean
-    requestedModelId: string
-    modelEnableGroups: VerifyApiDialogProps["modelEnableGroups"]
-  },
-) {
-  if (!isSelectableAccountRuntimeKey(runtimeKey)) return false
-  if (!options.hasModelContext) return true
-  return isAccountRuntimeKeyCompatibleWithModel(runtimeKey, {
-    id: options.requestedModelId,
-    enableGroups: options.modelEnableGroups,
-  })
-}
 
 /** Own runtime-key loading, selection and model compatibility for account verification. */
 export function useAccountVerificationRuntimeKeys({
@@ -48,7 +28,7 @@ export function useAccountVerificationRuntimeKeys({
   modelEnableGroups: VerifyApiDialogProps["modelEnableGroups"]
   captureContext: () => () => boolean
 }) {
-  const { t } = useTranslation("aiApiVerification")
+  const { t } = useTranslation(["aiApiVerification", "modelList"])
   const [isLoadingRuntimeKeys, setIsLoadingRuntimeKeys] = useState(false)
   const [runtimeKeysLoadFailed, setRuntimeKeysLoadFailed] = useState(false)
   const [accountRuntimeKeys, setAccountRuntimeKeys] = useState<
@@ -60,15 +40,21 @@ export function useAccountVerificationRuntimeKeys({
   )
 
   const hasModelContext = requestedModelId.length > 0
-  const compatibleRuntimeKeys = useMemo(() => {
-    return accountRuntimeKeys.filter((runtimeKey) =>
-      isRuntimeKeyCompatibleWithModel(runtimeKey, {
-        hasModelContext,
-        requestedModelId,
-        modelEnableGroups,
-      }),
-    )
-  }, [accountRuntimeKeys, hasModelContext, modelEnableGroups, requestedModelId])
+  const selectKeys = useCallback(
+    (keys: AccountRuntimeKey[]) =>
+      selectRuntimeKeysForModelAction(
+        keys,
+        hasModelContext
+          ? { id: requestedModelId, enableGroups: modelEnableGroups }
+          : null,
+        MODEL_KEY_ACTIONS.Verify,
+      ),
+    [hasModelContext, requestedModelId, modelEnableGroups],
+  )
+  const { compatibleRuntimeKeys, hasUnreadableMatch } = useMemo(
+    () => selectKeys(accountRuntimeKeys),
+    [accountRuntimeKeys, selectKeys],
+  )
   const compatibleRuntimeKeyIds = useMemo(
     () => new Set(compatibleRuntimeKeys.map((runtimeKey) => runtimeKey.id)),
     [compatibleRuntimeKeys],
@@ -85,11 +71,16 @@ export function useAccountVerificationRuntimeKeys({
     hasModelContext &&
     selectedRuntimeKey !== undefined &&
     !selectedRuntimeKeyIsCompatible
-  const runtimeKeyCompatibilityHint = hasNoCompatibleRuntimeKey
-    ? t("verifyDialog.noCompatibleRuntimeKeyHint")
-    : hasIncompatibleSelectedRuntimeKey
-      ? t("verifyDialog.selectedRuntimeKeyIncompatibleHint")
-      : null
+  const runtimeKeyCompatibilityHint =
+    hasLoadedRuntimeKeys && hasUnreadableMatch
+      ? hasModelContext
+        ? t("modelList:keyDialog.secretUnavailable")
+        : t("verifyDialog.unreadableKeyHint")
+      : hasNoCompatibleRuntimeKey
+        ? t("verifyDialog.noCompatibleRuntimeKeyHint")
+        : hasIncompatibleSelectedRuntimeKey
+          ? t("verifyDialog.selectedRuntimeKeyIncompatibleHint")
+          : null
 
   const tokenModelHint = selectedRuntimeKey?.modelAccess.suggestedModelIds[0]
 
@@ -105,15 +96,7 @@ export function useAccountVerificationRuntimeKeys({
 
       setAccountRuntimeKeys(sorted)
 
-      const defaultRuntimeKey = hasModelContext
-        ? (sorted.find((runtimeKey) =>
-            isRuntimeKeyCompatibleWithModel(runtimeKey, {
-              hasModelContext,
-              requestedModelId,
-              modelEnableGroups,
-            }),
-          ) ?? null)
-        : findDefaultSelectableAccountRuntimeKey(sorted)
+      const { defaultRuntimeKey } = selectKeys(sorted)
       setSelectedRuntimeKeyId(defaultRuntimeKey ? defaultRuntimeKey.id : "")
     } catch (error) {
       if (!isCurrentContext()) return

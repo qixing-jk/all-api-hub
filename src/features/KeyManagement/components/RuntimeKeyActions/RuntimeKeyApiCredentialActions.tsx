@@ -9,12 +9,10 @@ import {
 import type { KeyResourceActionPolicy } from "~/features/KeyManagement/presentation/keyResourceCard"
 import { TOKEN_PROVISIONING_TEST_IDS } from "~/features/TokenProvisioning/testIds"
 import toast from "~/lib/notify"
+import { resolveAccountKeyForUserCommand } from "~/services/accounts/keys/accountKeyCommands"
 import { getAccountRuntimeKeyLocator } from "~/services/accounts/keys/accountRuntimeKeys"
 import type { AccountRuntimeKey } from "~/services/accounts/keys/accountRuntimeKeys"
-import {
-  ACCOUNT_RUNTIME_KEY_SECRET_SOURCES,
-  resolveDisplayAccountRuntimeKeySecret,
-} from "~/services/accounts/utils/apiServiceRequest"
+import { ACCOUNT_RUNTIME_KEY_SECRET_SOURCES } from "~/services/accounts/utils/apiServiceRequest"
 import { captureProfileFromAccountToken } from "~/services/apiCredentialProfiles/accountImport/accountTokenImport"
 import { API_CREDENTIAL_PROFILE_CAPTURE_STATUSES } from "~/services/apiCredentialProfiles/links/contracts"
 import { startProductAnalyticsAction } from "~/services/productAnalytics/actions"
@@ -91,15 +89,11 @@ export function RuntimeKeyApiCredentialActions({
     let resolvedKey = runtimeKey
 
     try {
-      resolvedKey = await resolveDisplayAccountRuntimeKeySecret(
-        account,
-        runtimeKey,
-        {
-          abortSignal: source.signal,
-          secretSource:
-            ACCOUNT_RUNTIME_KEY_SECRET_SOURCES.ProviderThenAssociatedProfile,
-        },
-      )
+      resolvedKey = await resolveAccountKeyForUserCommand(account, runtimeKey, {
+        abortSignal: source.signal,
+        secretSource:
+          ACCOUNT_RUNTIME_KEY_SECRET_SOURCES.ProviderThenAssociatedProfile,
+      })
       if (source.signal.aborted) {
         tracker.complete(PRODUCT_ANALYTICS_RESULTS.Cancelled)
         return
@@ -118,7 +112,7 @@ export function RuntimeKeyApiCredentialActions({
         API_CREDENTIAL_PROFILE_CAPTURE_STATUSES.AssociationConflict
       toast.success(
         (toastInstance) => (
-          <div className="gap-y-density-2 flex min-w-0 items-center gap-x-2">
+          <div className="flex min-w-0 items-center gap-x-2 gap-y-density-2">
             <span className="min-w-0 truncate">
               {hasAssociationConflict
                 ? t(
@@ -133,7 +127,7 @@ export function RuntimeKeyApiCredentialActions({
               data-testid={
                 TOKEN_PROVISIONING_TEST_IDS.openApiProfilesToastButton
               }
-              className="bg-primary text-primary-foreground hover:bg-primary/90 py-density-1 min-h-(--density-control-xs) shrink-0 rounded-md px-2 text-xs font-medium"
+              className="min-h-(--density-control-xs) shrink-0 rounded-md bg-primary px-2 py-density-1 text-xs font-medium text-primary-foreground hover:bg-primary/90"
               onClick={() => {
                 openApiCredentialProfilesPage()
                 toast.dismiss(toastInstance.id)

@@ -608,6 +608,8 @@
     "allowanceExpiry": "Expires: {{time}}",
     "completion": "Completion",
     "estimatedNetInflow": "Estimated net inflow",
+    "lifetimeRequests": "Lifetime requests",
+    "lifetimeTokens": "Lifetime tokens",
     "prompt": "Prompt",
     "subscriptionRemainingCount": "Remaining subscription requests",
     "subscriptionRemainingTokens": "Remaining tokens",

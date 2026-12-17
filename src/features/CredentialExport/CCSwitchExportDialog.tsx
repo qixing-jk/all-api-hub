@@ -3,7 +3,14 @@ import Google from "@lobehub/icons/es/Google/components/Color"
 import OpenAI from "@lobehub/icons/es/OpenAI/components/Mono"
 import type { IconType } from "@lobehub/icons/es/types"
 import type { TFunction } from "i18next"
-import { useEffect, useId, useMemo, useState, type FormEvent } from "react"
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react"
 import { useTranslation } from "react-i18next"
 
 import { CCSwitchIcon } from "~/components/icons/CCSwitchIcon"
@@ -52,6 +59,7 @@ import {
   type CCSwitchFormat,
 } from "~/services/integrations/ccSwitchFormats"
 import {
+  CREDENTIAL_ACCESS_INTENTS,
   resolveCredentialExport,
   type CredentialExportSource,
 } from "~/services/integrations/credentialExport"
@@ -342,6 +350,7 @@ export function CCSwitchExportDialog(props: CCSwitchExportDialogProps) {
     { value: string; label: string }[]
   >([])
   const [modelFetchAttempt, setModelFetchAttempt] = useState(0)
+  const lastFetchAttempt = useRef(0)
   const [modelFetchResult, setModelFetchResult] =
     useState<SelectFetchResult | null>(null)
   const [isLoadingModels, setIsLoadingModels] = useState(false)
@@ -395,6 +404,9 @@ export function CCSwitchExportDialog(props: CCSwitchExportDialogProps) {
   }, [defaultProviderName, isOpen, source.baseUrl, source.id, source.notes])
 
   useEffect(() => {
+    // Consume the retry even if this request is cancelled during the debounce.
+    const isRetry = lastFetchAttempt.current !== modelFetchAttempt
+    lastFetchAttempt.current = modelFetchAttempt
     if (!isOpen) return
 
     if (!upstreamBaseUrl) {
@@ -411,7 +423,11 @@ export function CCSwitchExportDialog(props: CCSwitchExportDialogProps) {
         try {
           setIsLoadingModels(true)
           setModelFetchResult(null)
-          const apiKey = await source.resolveApiKey()
+          const apiKey = await source.resolveApiKey(
+            isRetry
+              ? CREDENTIAL_ACCESS_INTENTS.UserCommand
+              : CREDENTIAL_ACCESS_INTENTS.Automatic,
+          )
           const discovery = await discoverOpenAICompatibleModels({
             baseUrl: upstreamBaseUrl,
             apiKey,

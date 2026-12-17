@@ -106,9 +106,12 @@ test("Novita exposes account-bound model actions and masked key recovery", async
   }
   await page.getByTestId(ids.modelKeyDialogButton).click()
   await expect(page.getByTestId(ids.modelKeyDialog)).toBeVisible()
-  await expect(
-    page.getByLabel("Compatible key", { exact: true }),
-  ).toContainText("Novita inference key")
+  await expect(page.getByTestId(ids.modelKeyDialog)).toContainText(
+    "A key matches this model and route, but its full value is unavailable. Check the key in Key Management.",
+  )
+  await expect(page.getByLabel("Compatible key", { exact: true })).toHaveCount(
+    0,
+  )
   await page.getByTestId(ids.modelKeyDialog).screenshot({
     path: testInfo.outputPath("model-key.png"),
     animations: "disabled",
@@ -132,7 +135,10 @@ test("Novita exposes account-bound model actions and masked key recovery", async
       .getByRole("dialog")
       .getByRole("combobox", { name: "Client simulation", exact: true }),
   ).toContainText("Claude Code")
-  await expect(page.getByRole("dialog")).toContainText("Novita inference key")
+  await expect(page.getByRole("dialog")).toContainText("API Credential Library")
+  await expect(page.getByRole("dialog")).toContainText(
+    "its full value is unavailable",
+  )
   await page.keyboard.press("Escape")
   await expect(page.getByRole("dialog")).toBeHidden()
 

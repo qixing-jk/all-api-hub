@@ -31,6 +31,7 @@ import {
   getDisplayIncomeProjection,
 } from "~/services/accounts/metrics/consumptionProjection"
 import { buildAccountRefreshUpdate } from "~/services/accounts/refresh/accountRefreshUpdate"
+import { acceptUsageState } from "~/services/accounts/refresh/usageAcceptance"
 import { balancePosition, observeAmount } from "~/services/amounts/balance"
 import { budgetConstraint } from "~/services/amounts/budgets"
 import {
@@ -1796,7 +1797,9 @@ describe("BalanceDisplay", () => {
       })
       expect(row).toHaveTextContent("account:financial.lastKnown")
       expect(
-        within(row).getByTitle(new Date(observedAt).toLocaleString()),
+        within(row).getByTitle(
+          new Date(observedAt).toLocaleString(testI18n.language),
+        ),
       ).toBeVisible()
       expect(row).toHaveTextContent("7")
       if (showTodayCashflow) expect(row).toHaveTextContent("2.5")
@@ -2211,7 +2214,7 @@ describe("BalanceDisplay", () => {
     expect(handleRefreshAccount).toHaveBeenCalledWith(updatedSite, true)
   })
 
-  it("keeps missing baseline neutral but signals a partial estimate", () => {
+  it("keeps missing baseline neutral but signals a partial estimate", async () => {
     mockUseUserPreferencesContext.mockReturnValue({
       currencyType: CURRENCIES.USD,
       showTodayCashflow: true,
@@ -2250,7 +2253,47 @@ describe("BalanceDisplay", () => {
         }}
       />,
     )
-    expect(toggle).toHaveAccessibleDescription("account:financial.attention")
+    expect(toggle).toHaveAccessibleDescription(
+      /estimatedNetInflow.*financial.partial/,
+    )
+    rerender(
+      <BalanceDisplay
+        site={{
+          ...site,
+          netInflowEstimate: {
+            status: "invalid_estimate",
+            estimates: [
+              {
+                ...buildNetInflowItem(),
+                netInflow: {
+                  status: "unavailable",
+                  reason: "consumption-interval-mismatch",
+                },
+              },
+            ],
+          },
+        }}
+      />,
+    )
+    expect(toggle).toHaveAccessibleDescription(
+      /estimatedNetInflow.*netInflow.reasons.interval/,
+    )
+    rerender(
+      <BalanceDisplay
+        site={{
+          ...site,
+          netInflowEstimate: { status: "history_unavailable", estimates: [] },
+        }}
+      />,
+    )
+    await userEvent.setup().hover(toggle)
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      /estimatedNetInflow.*balanceHistory:messages.error.loadTitle/,
+    )
+    fireEvent.click(toggle)
+    expect(screen.getByRole("region")).toHaveTextContent(
+      /estimatedNetInflow.*balanceHistory:messages.error.loadTitle/,
+    )
   })
 
   it("preserves available and unavailable native ledgers in the same row", () => {
@@ -2707,6 +2750,56 @@ describe("BalanceDisplay", () => {
     ).toBeNull()
     expect(screen.queryByTestId("countup")).toBeNull()
     expect(balanceNode).toHaveTextContent("account:financial.unavailable")
+  })
+
+  it("dates retained lifetime counters only until the next successful refresh", () => {
+    const observedAt = Date.now() - 60000
+    const usage = {
+      scope: ACCOUNT_USAGE_SCOPES.Lifetime,
+      totalRequests: 23,
+      totalTokens: 530,
+      observedAt,
+    }
+    const current = acceptUsageState({}, { usage })
+    const site = buildDisplaySiteData(current)
+    const { rerender } = render(<BalanceDisplay site={site} />)
+    fireEvent.click(
+      screen.getByRole("button", { name: "account:financial.details" }),
+    )
+    const details = screen.getByRole("region")
+    expect(details).not.toHaveTextContent("account:financial.lastKnown")
+    const failed = acceptUsageState(current, undefined)
+    rerender(<BalanceDisplay site={{ ...site, ...failed }} />)
+    expect(details).toHaveTextContent("account:stats.lifetimeRequests 23")
+    expect(details).toHaveTextContent("account:stats.lifetimeTokens 530")
+    expect(details).toHaveTextContent("account:financial.lastKnown")
+    expect(
+      within(details).getByTitle(
+        new Date(observedAt).toLocaleString(testI18n.language),
+      ),
+    ).toBeVisible()
+    const recovered = acceptUsageState(failed, {
+      usage: { ...usage, totalRequests: 24, observedAt: Date.now() },
+    })
+    rerender(<BalanceDisplay site={{ ...site, ...recovered }} />)
+    expect(details).toHaveTextContent("account:stats.lifetimeRequests 24")
+    expect(details).not.toHaveTextContent("account:financial.lastKnown")
+  })
+
+  it("labels lifetime requests separately from the daily counters", () => {
+    render(
+      <BalanceDisplay
+        site={buildDisplaySiteData({
+          usage: { scope: ACCOUNT_USAGE_SCOPES.Lifetime, totalRequests: 23 },
+        })}
+      />,
+    )
+    fireEvent.click(
+      screen.getByRole("button", { name: "account:financial.details" }),
+    )
+    expect(screen.getByRole("region")).toHaveTextContent(
+      "account:stats.lifetimeRequests",
+    )
   })
 
   it.each([

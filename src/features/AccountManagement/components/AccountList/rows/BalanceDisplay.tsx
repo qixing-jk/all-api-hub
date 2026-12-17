@@ -65,16 +65,27 @@ const BalanceDisplay: React.FC<BalanceDisplayProps> = React.memo(({ site }) => {
   }
 
   const estimate = site.netInflowEstimate
-  const netWarning =
-    netInflowEnabled &&
-    (estimate?.status === TODAY_INCOME_ESTIMATE_STATUS.historyUnavailable ||
-      estimate?.status === TODAY_INCOME_ESTIMATE_STATUS.invalidEstimate ||
-      estimate?.estimates.some(({ netInflow }) =>
-        netInflow?.status === NET_INFLOW_STATUSES.Available
-          ? netInflow.partial
-          : netInflow?.status === NET_INFLOW_STATUSES.Unavailable &&
-            netInflow.reason !== NET_INFLOW_REASONS.Observation,
-      ))
+  const netWarnings = new Set<string>()
+  if (netInflowEnabled && estimate) {
+    for (const { netInflow } of estimate.estimates) {
+      if (
+        netInflow?.status === NET_INFLOW_STATUSES.Available &&
+        netInflow.partial
+      )
+        netWarnings.add(t("keyManagement:financial.partial"))
+      if (
+        netInflow?.status === NET_INFLOW_STATUSES.Unavailable &&
+        netInflow.reason !== NET_INFLOW_REASONS.Observation
+      )
+        netWarnings.add(getNetInflowReasonLabel(netInflow.reason, t))
+    }
+    if (
+      !netWarnings.size &&
+      (estimate.status === TODAY_INCOME_ESTIMATE_STATUS.historyUnavailable ||
+        estimate.status === TODAY_INCOME_ESTIMATE_STATUS.invalidEstimate)
+    )
+      netWarnings.add(getNetInflowReasonLabel(estimate.status, t))
+  }
   const { expense, income } = useAccountCashflow(
     site,
     asOf,
@@ -85,7 +96,7 @@ const BalanceDisplay: React.FC<BalanceDisplayProps> = React.memo(({ site }) => {
   const showNet =
     netInflowEnabled &&
     (hasCashflow ||
-      netWarning ||
+      netWarnings.size > 0 ||
       estimate?.estimates.some(
         (item) => item.netInflow?.status === NET_INFLOW_STATUSES.Available,
       ))
@@ -117,7 +128,15 @@ const BalanceDisplay: React.FC<BalanceDisplayProps> = React.memo(({ site }) => {
       onVisit={() => void openAccountBaseUrl(site).catch(() => undefined)}
       onRefresh={() => void refreshAccount().catch(() => undefined)}
       activityWarning={
-        showTodayCashflow && !!(netWarning || expense.warning || income.warning)
+        showTodayCashflow &&
+        [
+          expense.warning && [expense.label, expense.help].join(" · "),
+          income.warning && [income.label, income.help].join(" · "),
+          netWarnings.size > 0 &&
+            [t("stats.estimatedNetInflow"), ...netWarnings].join(" · "),
+        ]
+          .filter(Boolean)
+          .join(" · ")
       }
       summary={
         showActivity && (

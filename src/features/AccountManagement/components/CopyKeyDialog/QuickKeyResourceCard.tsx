@@ -129,7 +129,9 @@ export function QuickKeyResourceCard({
           // Creation-only guidance is shown once in the dialog overview.
           message={
             presentation.secretAvailability ===
-            INVENTORY_SECRET_AVAILABILITIES.WebsiteVerification
+              INVENTORY_SECRET_AVAILABILITIES.WebsiteVerification ||
+            presentation.secretAvailability ===
+              INVENTORY_SECRET_AVAILABILITIES.Unavailable
               ? presentation.secretAvailabilityMessage
               : undefined
           }

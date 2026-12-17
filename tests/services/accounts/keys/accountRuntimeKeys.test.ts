@@ -19,6 +19,7 @@ import {
   isAccountRuntimeKeyLocatorEqual,
   isInferenceCapableAccountRuntimeKey,
   isSelectableAccountRuntimeKey,
+  selectRuntimeKeysForModelAction,
   sortAccountRuntimeKeysActiveFirst,
 } from "~/services/accounts/keys/accountRuntimeKeys"
 import * as siteDefinitions from "~/services/accountSiteDefinitions/registry"
@@ -56,6 +57,84 @@ const service = (authenticated = true) =>
   })
 
 describe("account runtime keys", () => {
+  it.each(["copy", "verify"] as const)(
+    "keeps the %s candidate and absence reason consistent with scope and status",
+    (action) => {
+      const key = buildAccountKeyResourceRuntimeKey(account, {
+        ref,
+        label: "Archive",
+        secret: "",
+        status: "active",
+        secretAvailable: false,
+        modelAccess: {
+          groups: ["route"],
+          allowedModelIds: ["model"],
+          suggestedModelIds: [],
+        },
+      })
+      const model = { id: "model", enableGroups: ["route"] }
+      expect(
+        selectRuntimeKeysForModelAction([key], model, action),
+      ).toMatchObject({
+        defaultRuntimeKey: null,
+        compatibleRuntimeKeys: [],
+        hasUnreadableMatch: true,
+      })
+      expect(
+        selectRuntimeKeysForModelAction(
+          [{ ...key, status: "inactive" }],
+          model,
+          action,
+        ).hasUnreadableMatch,
+      ).toBe(false)
+      expect(
+        selectRuntimeKeysForModelAction(
+          [key],
+          { ...model, enableGroups: ["other"] },
+          action,
+        ).hasUnreadableMatch,
+      ).toBe(false)
+      const readable = service()
+      expect(
+        selectRuntimeKeysForModelAction([key, readable], model, action),
+      ).toEqual({
+        defaultRuntimeKey: readable,
+        compatibleRuntimeKeys: [readable],
+        hasUnreadableMatch: false,
+      })
+      const denied = {
+        ...readable,
+        capabilities: { ...readable.capabilities, [action]: false },
+      }
+      expect(
+        selectRuntimeKeysForModelAction([denied], model, action),
+      ).toMatchObject({ defaultRuntimeKey: null, hasUnreadableMatch: false })
+      expect(
+        selectRuntimeKeysForModelAction(
+          [denied],
+          null,
+          action === "copy" ? "verify" : "copy",
+        ).defaultRuntimeKey,
+      ).toBe(denied)
+    },
+  )
+
+  it("never defaults to an undisclosable resource ahead of a readable credential", () => {
+    const hidden = buildAccountKeyResourceRuntimeKey(account, {
+      ref,
+      label: "Archive",
+      status: "active",
+      secret: "",
+      secretAvailable: false,
+    })
+    const readable = service()
+    expect(findDefaultSelectableAccountRuntimeKey([hidden, readable])).toBe(
+      readable,
+    )
+    expect(findDefaultSelectableAccountRuntimeKey([hidden])).toBeNull()
+    expect(hidden.capabilities.fetchRuntimeModels).toBe(false)
+  })
+
   it("excludes denied models even when the key otherwise permits all models", () => {
     const key = {
       ...native(),

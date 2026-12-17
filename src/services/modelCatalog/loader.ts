@@ -350,6 +350,7 @@ export async function loadCatalogWithPublicFallback(params: {
 /** Native inventories may omit secrets; resolve a selectable active key on load. */
 const isUsableCatalogRuntimeKey = (runtimeKey: AccountRuntimeKey) =>
   runtimeKey.status === ACCOUNT_RUNTIME_KEY_STATUSES.Active &&
+  runtimeKey.capabilities.fetchRuntimeModels !== false &&
   isSelectableAccountRuntimeKey(runtimeKey)
 
 /** Both selected-account and comparison fallback use the originating Model List policy. */

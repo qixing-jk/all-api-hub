@@ -11,15 +11,19 @@ import { useTranslation } from "react-i18next"
 
 import toast from "~/lib/notify"
 import {
+  prepareAccountKeyCreationForUserCommand,
+  resolveAccountKeyForUserCommand,
+} from "~/services/accounts/keys/accountKeyCommands"
+import {
   getCreatedAccountRuntimeKey,
   getCreatedAccountRuntimeKeyId,
-  prepareDefaultAccountKeyCreation,
   type AccountKeyCreationResult,
 } from "~/services/accounts/keys/accountKeyCreation"
 import { getDefaultAccountKeyName } from "~/services/accounts/keys/accountKeyNames"
 import {
   appendOrReplaceAccountRuntimeKey,
-  isAccountRuntimeKeyCompatibleWithModel,
+  MODEL_KEY_ACTIONS,
+  selectRuntimeKeysForModelAction,
   type AccountRuntimeKey,
 } from "~/services/accounts/keys/accountRuntimeKeys"
 import type { CreatedRuntimeSecret } from "~/services/accounts/keys/createdRuntimeSecret"
@@ -27,10 +31,7 @@ import {
   canCreateAccountKeyResources,
   canListAccountRuntimeKeys,
 } from "~/services/accounts/keys/keyProductCapabilities"
-import {
-  fetchDisplayAccountRuntimeKeys,
-  resolveDisplayAccountRuntimeKeySecret,
-} from "~/services/accounts/utils/apiServiceRequest"
+import { fetchDisplayAccountRuntimeKeys } from "~/services/accounts/utils/apiServiceRequest"
 import { AccountKeyResourceError } from "~/services/apiAdapters/contracts/accountKeyResource"
 import { AuthTypeEnum, type DisplaySiteData } from "~/types"
 import { sleep } from "~/utils/core/async"
@@ -44,32 +45,88 @@ const logger = createLogger("ModelKeyDialogHook")
 const POST_CREATE_TOKEN_REFRESH_ATTEMPTS = 5
 const POST_CREATE_TOKEN_REFRESH_INTERVAL_MS = 1_000
 
-type CreateFailure =
-  | { kind: "unsupported" | "group-required" }
-  | { kind: "no-compatible-key"; modelId: string }
-  | { kind: "failed"; message: string }
+const feedbackKinds = {
+  CreatedWithoutSecret: "created-without-secret",
+  Unsupported: "unsupported",
+  GroupRequired: "group-required",
+  NoCompatibleKey: "no-compatible-key",
+  Failed: "failed",
+  ReadbackFailed: "readback-failed",
+} as const
+
+type CreateFeedback =
+  | { kind: typeof feedbackKinds.CreatedWithoutSecret }
+  | {
+      kind:
+        typeof feedbackKinds.Unsupported | typeof feedbackKinds.GroupRequired
+    }
+  | { kind: typeof feedbackKinds.NoCompatibleKey; modelId: string }
+  | {
+      kind: typeof feedbackKinds.Failed | typeof feedbackKinds.ReadbackFailed
+      message: string
+    }
 
 /** Translates create outcomes while preserving the attempted model context. */
-function presentCreateFailure(failure: CreateFailure | null, t: TFunction) {
-  if (!failure) return null
-  switch (failure.kind) {
-    case "unsupported":
-      return t("modelList:keyDialog.createNotSupported")
-    case "group-required":
-      return t("modelList:keyDialog.createGroupRequired")
-    case "no-compatible-key":
-      return t("modelList:keyDialog.noCompatibleFoundAfterCreate", {
-        modelId: failure.modelId,
-      })
-    case "failed":
-      return t("modelList:keyDialog.createFailed", {
-        error: failure.message || t("messages:errors.unknown"),
-      })
+function presentCreateFeedback(feedback: CreateFeedback | null, t: TFunction) {
+  if (!feedback) return null
+  const confirmed = {
+    title: t("modelList:keyDialog.createSuccess"),
+    variant: "info" as const,
+  }
+  const failed = {
+    title: t("modelList:keyDialog.createErrorTitle"),
+    variant: "destructive" as const,
+  }
+  switch (feedback.kind) {
+    case feedbackKinds.CreatedWithoutSecret:
+      return {
+        ...confirmed,
+        description: t("modelList:keyDialog.createdSecretUnavailable"),
+      }
+    case feedbackKinds.NoCompatibleKey:
+      // The localized description already includes the successful write.
+      return {
+        variant: "info" as const,
+        description: t("modelList:keyDialog.noCompatibleFoundAfterCreate", {
+          modelId: feedback.modelId,
+        }),
+      }
+    case feedbackKinds.ReadbackFailed:
+      return {
+        ...confirmed,
+        description: t("modelList:keyDialog.loadFailed", {
+          error: feedback.message || t("messages:errors.unknown"),
+        }),
+      }
+    case feedbackKinds.Unsupported:
+      return {
+        ...failed,
+        description: t("modelList:keyDialog.createNotSupported"),
+      }
+    case feedbackKinds.GroupRequired:
+      return {
+        ...failed,
+        description: t("modelList:keyDialog.createGroupRequired"),
+      }
+    case feedbackKinds.Failed:
+      return {
+        ...failed,
+        description: t("modelList:keyDialog.createFailed", {
+          error: feedback.message || t("messages:errors.unknown"),
+        }),
+      }
   }
 }
 
+export const MODEL_KEY_CREATE_RESULTS = {
+  Success: "success",
+  Failure: "failure",
+  Skipped: "skipped",
+  InputRequired: "input-required",
+} as const
+
 export type ModelKeyDialogCreateResult =
-  "success" | "failure" | "skipped" | "input-required"
+  (typeof MODEL_KEY_CREATE_RESULTS)[keyof typeof MODEL_KEY_CREATE_RESULTS]
 
 /**
  * Input params for `useModelKeyDialog`.
@@ -124,12 +181,14 @@ export function useModelKeyDialog(params: UseModelKeyDialogParams) {
   >(null)
 
   const [isCreating, setIsCreating] = useState(false)
-  const [createFailure, setCreateError] = useState<CreateFailure | null>(null)
+  const [createFeedback, setCreateFeedback] = useState<CreateFeedback | null>(
+    null,
+  )
   const [oneTimeSecret, setOneTimeSecret] =
     useState<CreatedRuntimeSecret | null>(null)
   useEffect(() => {
     setIsCreating(false)
-    setCreateError(null)
+    setCreateFeedback(null)
     setOneTimeSecret(null)
     return () => {
       creationAbort.current?.abort()
@@ -168,7 +227,7 @@ export function useModelKeyDialog(params: UseModelKeyDialogParams) {
       setRuntimeKeys([])
       setSelectedRuntimeKeyId(null)
       setError(null)
-      setCreateError(null)
+      setCreateFeedback(null)
       setOneTimeSecret(null)
       setIsLoading(false)
       return false
@@ -177,7 +236,7 @@ export function useModelKeyDialog(params: UseModelKeyDialogParams) {
     const requestId = (fetchRequestIdRef.current += 1)
     setIsLoading(true)
     setError(null)
-    setCreateError(null)
+    setCreateFeedback(null)
 
     try {
       const fetchedRuntimeKeys = await fetchDisplayAccountRuntimeKeys(account)
@@ -218,10 +277,12 @@ export function useModelKeyDialog(params: UseModelKeyDialogParams) {
     [compatibleGroups, modelId],
   )
 
-  const compatibleRuntimeKeys = useMemo(
+  const { compatibleRuntimeKeys, hasUnreadableMatch } = useMemo(
     () =>
-      runtimeKeys.filter((runtimeKey) =>
-        isAccountRuntimeKeyCompatibleWithModel(runtimeKey, modelContext),
+      selectRuntimeKeysForModelAction(
+        runtimeKeys,
+        modelContext,
+        MODEL_KEY_ACTIONS.Copy,
       ),
     [modelContext, runtimeKeys],
   )
@@ -233,7 +294,7 @@ export function useModelKeyDialog(params: UseModelKeyDialogParams) {
       setError(null)
       setSelectedRuntimeKeyId(null)
       setIsCreating(false)
-      setCreateError(null)
+      setCreateFeedback(null)
       setOneTimeSecret(null)
       return
     }
@@ -290,29 +351,26 @@ export function useModelKeyDialog(params: UseModelKeyDialogParams) {
         attempt <= POST_CREATE_TOKEN_REFRESH_ATTEMPTS;
         attempt++
       ) {
-        if (!isCurrent())
-          return { refreshedRuntimeKeys: [], refreshedCompatible: [] }
-        const refreshedRuntimeKeys =
-          await fetchDisplayAccountRuntimeKeys(currentAccount)
-        if (!isCurrent())
-          return { refreshedRuntimeKeys: [], refreshedCompatible: [] }
-        const refreshedCompatible = refreshedRuntimeKeys.filter(
-          (runtimeKey) =>
-            runtimeKey.id === createdId &&
-            isAccountRuntimeKeyCompatibleWithModel(runtimeKey, modelContext),
-        )
-
+        if (!isCurrent()) return null
+        const keys = await fetchDisplayAccountRuntimeKeys(currentAccount)
+        if (!isCurrent()) return null
+        const key = keys.find((candidate) => candidate.id === createdId)
         if (
-          refreshedCompatible.length > 0 ||
+          (key &&
+            selectRuntimeKeysForModelAction(
+              [key],
+              modelContext,
+              MODEL_KEY_ACTIONS.Copy,
+            ).defaultRuntimeKey) ||
           attempt === POST_CREATE_TOKEN_REFRESH_ATTEMPTS
         ) {
-          return { refreshedRuntimeKeys, refreshedCompatible }
+          return { keys, key }
         }
 
         await sleep(POST_CREATE_TOKEN_REFRESH_INTERVAL_MS)
       }
 
-      return { refreshedRuntimeKeys: [], refreshedCompatible: [] }
+      return null
     },
     [modelContext],
   )
@@ -321,7 +379,7 @@ export function useModelKeyDialog(params: UseModelKeyDialogParams) {
     if (!account || !selectedRuntimeKey) return
 
     try {
-      const resolvedRuntimeKey = await resolveDisplayAccountRuntimeKeySecret(
+      const resolvedRuntimeKey = await resolveAccountKeyForUserCommand(
         account,
         selectedRuntimeKey,
       )
@@ -344,56 +402,57 @@ export function useModelKeyDialog(params: UseModelKeyDialogParams) {
 
   const refreshRuntimeKeysAfterCreate = useCallback(
     async (created: AccountKeyCreationResult) => {
-      if (!account || sourceRef.current !== sourceKey) return "skipped" as const
+      if (!account || sourceRef.current !== sourceKey)
+        return MODEL_KEY_CREATE_RESULTS.Skipped
 
       if (!canCreateToken) {
-        setCreateError({ kind: "unsupported" })
-        return "skipped" as const
+        setCreateFeedback({ kind: feedbackKinds.Unsupported })
+        return MODEL_KEY_CREATE_RESULTS.Skipped
       }
 
-      setCreateError(null)
+      setCreateFeedback(null)
       setIsLoading(true)
 
       try {
         if (created.createdSecret) setOneTimeSecret(created.createdSecret)
-        const createdRuntimeKey = getCreatedAccountRuntimeKey(account, created)
-        if (createdRuntimeKey) {
+        let key = getCreatedAccountRuntimeKey(account, created)
+        if (key) {
+          const createdKey = key
           setRuntimeKeys((keys) =>
-            appendOrReplaceAccountRuntimeKey(keys, createdRuntimeKey),
+            appendOrReplaceAccountRuntimeKey(keys, createdKey),
           )
-          if (
-            isAccountRuntimeKeyCompatibleWithModel(
-              createdRuntimeKey,
-              modelContext,
-            )
-          ) {
-            setSelectedRuntimeKeyId(createdRuntimeKey.id)
-            toast.success(t("modelList:keyDialog.createSuccess"))
-            return "success" as const
-          }
-          setCreateError({ kind: "no-compatible-key", modelId })
-          return "failure" as const
-        }
-        const { refreshedRuntimeKeys, refreshedCompatible } =
-          await fetchRuntimeKeysUntilCompatibleAfterCreate(
+        } else {
+          const refreshed = await fetchRuntimeKeysUntilCompatibleAfterCreate(
             account,
             getCreatedAccountRuntimeKeyId(created),
             () => sourceRef.current === sourceKey,
           )
-        if (sourceRef.current !== sourceKey) return "skipped" as const
-        setRuntimeKeys(refreshedRuntimeKeys)
-
-        const [firstCompatibleKey] = refreshedCompatible
-        if (!firstCompatibleKey) {
-          setCreateError({ kind: "no-compatible-key", modelId })
-          return "failure" as const
+          if (!refreshed || sourceRef.current !== sourceKey)
+            return MODEL_KEY_CREATE_RESULTS.Skipped
+          setRuntimeKeys(refreshed.keys)
+          key = refreshed.key ?? null
         }
 
-        setSelectedRuntimeKeyId(firstCompatibleKey.id)
+        const selection = selectRuntimeKeysForModelAction(
+          key ? [key] : [],
+          modelContext,
+          MODEL_KEY_ACTIONS.Copy,
+        )
+        if (selection.hasUnreadableMatch) {
+          setCreateFeedback({ kind: feedbackKinds.CreatedWithoutSecret })
+          return MODEL_KEY_CREATE_RESULTS.Success
+        }
+        if (!key || !selection.defaultRuntimeKey) {
+          setCreateFeedback({ kind: feedbackKinds.NoCompatibleKey, modelId })
+          return MODEL_KEY_CREATE_RESULTS.Failure
+        }
+
+        setSelectedRuntimeKeyId(key.id)
         toast.success(t("modelList:keyDialog.createSuccess"))
-        return "success" as const
+        return MODEL_KEY_CREATE_RESULTS.Success
       } catch (error) {
-        if (sourceRef.current !== sourceKey) return "skipped" as const
+        if (sourceRef.current !== sourceKey)
+          return MODEL_KEY_CREATE_RESULTS.Skipped
         const errorMessage = getErrorMessage(error)
         logger.error(
           "Failed to refresh runtime-key list after create (model key dialog)",
@@ -404,8 +463,11 @@ export function useModelKeyDialog(params: UseModelKeyDialogParams) {
             siteType: account.siteType,
           },
         )
-        setCreateError({ kind: "failed", message: errorMessage })
-        return "failure" as const
+        setCreateFeedback({
+          kind: feedbackKinds.ReadbackFailed,
+          message: errorMessage,
+        })
+        return MODEL_KEY_CREATE_RESULTS.Failure
       } finally {
         if (sourceRef.current === sourceKey) setIsLoading(false)
       }
@@ -423,17 +485,17 @@ export function useModelKeyDialog(params: UseModelKeyDialogParams) {
 
   const createDefaultKey = useCallback(
     async (group: string, groupDisplayName?: string) => {
-      if (!account) return "skipped" as const
+      if (!account) return MODEL_KEY_CREATE_RESULTS.Skipped
 
       if (!canCreateToken) {
-        setCreateError({ kind: "unsupported" })
-        return "skipped" as const
+        setCreateFeedback({ kind: feedbackKinds.Unsupported })
+        return MODEL_KEY_CREATE_RESULTS.Skipped
       }
 
       const normalizedGroup = typeof group === "string" ? group.trim() : ""
       if (!normalizedGroup) {
-        setCreateError({ kind: "group-required" })
-        return "skipped" as const
+        setCreateFeedback({ kind: feedbackKinds.GroupRequired })
+        return MODEL_KEY_CREATE_RESULTS.Skipped
       }
 
       const writeKey = JSON.stringify([
@@ -445,14 +507,14 @@ export function useModelKeyDialog(params: UseModelKeyDialogParams) {
         [...(modelEnableGroups ?? [])].map((value) => value.trim()).sort(),
       ])
       if (creationAbort.current || uncertainSources.current.has(writeKey))
-        return "skipped" as const
+        return MODEL_KEY_CREATE_RESULTS.Skipped
       setIsCreating(true)
-      setCreateError(null)
+      setCreateFeedback(null)
 
       try {
         const controller = new AbortController()
         creationAbort.current = controller
-        const plan = await prepareDefaultAccountKeyCreation(account, {
+        const plan = await prepareAccountKeyCreationForUserCommand(account, {
           signal: controller.signal,
           intent: {
             nameHint: getDefaultAccountKeyName(
@@ -463,12 +525,12 @@ export function useModelKeyDialog(params: UseModelKeyDialogParams) {
           },
         })
         if (sourceRef.current !== sourceKey || controller.signal.aborted)
-          return "skipped" as const
-        if (plan.kind !== "ready") return "input-required" as const
+          return MODEL_KEY_CREATE_RESULTS.Skipped
+        if (plan.kind !== "ready") return MODEL_KEY_CREATE_RESULTS.InputRequired
         const created = await plan.create()
         if (sourceRef.current !== sourceKey || controller.signal.aborted) {
           lateCreatedObserver.current?.(created)
-          return "skipped" as const
+          return MODEL_KEY_CREATE_RESULTS.Skipped
         }
         return await refreshRuntimeKeysAfterCreate(created)
       } catch (error) {
@@ -477,7 +539,8 @@ export function useModelKeyDialog(params: UseModelKeyDialogParams) {
           error.failure.code === "mutation_state_uncertain"
         )
           uncertainSources.current.add(writeKey)
-        if (sourceRef.current !== sourceKey) return "skipped" as const
+        if (sourceRef.current !== sourceKey)
+          return MODEL_KEY_CREATE_RESULTS.Skipped
         const errorMessage = getErrorMessage(error)
         logger.error("Failed to create default token (model key dialog)", {
           message: errorMessage,
@@ -485,8 +548,8 @@ export function useModelKeyDialog(params: UseModelKeyDialogParams) {
           baseUrl: account.baseUrl,
           siteType: account.siteType,
         })
-        setCreateError({ kind: "failed", message: errorMessage })
-        return "failure" as const
+        setCreateFeedback({ kind: feedbackKinds.Failed, message: errorMessage })
+        return MODEL_KEY_CREATE_RESULTS.Failure
       } finally {
         if (sourceRef.current === sourceKey) {
           creationAbort.current = null
@@ -506,6 +569,7 @@ export function useModelKeyDialog(params: UseModelKeyDialogParams) {
   return {
     runtimeKeys,
     compatibleRuntimeKeys,
+    hasUnreadableMatch,
     isLoading,
     error:
       loadError !== null
@@ -519,7 +583,9 @@ export function useModelKeyDialog(params: UseModelKeyDialogParams) {
     canCreateToken,
     ineligibleDescription,
     isCreating,
-    createError: presentCreateFailure(createFailure, t),
+    createdWithoutSecret:
+      createFeedback?.kind === feedbackKinds.CreatedWithoutSecret,
+    createNotice: presentCreateFeedback(createFeedback, t),
     oneTimeSecret,
     fetchRuntimeKeys,
     copySelectedKey,

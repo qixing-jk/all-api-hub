@@ -596,6 +596,7 @@
       "stop": "Stop",
       "stopped": "Stopped before finishing; nothing was recorded."
     },
+    "unreadableKeyHint": "No full API key is available. Check your keys in Key Management.",
     "unsupportedProbeForApiType": "{{probe}} probe is not supported for this API type.",
     "warning": "Results apply only to the API, model and request configuration used in this test.",
     "workspace": {

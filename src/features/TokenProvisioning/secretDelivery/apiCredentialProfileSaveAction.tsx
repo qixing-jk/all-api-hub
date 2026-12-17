@@ -2,6 +2,7 @@ import type { TFunction } from "i18next"
 
 import { TOKEN_PROVISIONING_TEST_IDS } from "~/features/TokenProvisioning/testIds"
 import toast from "~/lib/notify"
+import { resolveAccountKeyForUserCommand } from "~/services/accounts/keys/accountKeyCommands"
 import {
   collectAccountRuntimeKeySecrets,
   getAccountRuntimeKeyLocator,
@@ -12,7 +13,6 @@ import {
   getCreatedRuntimeSecretLocator,
   type CreatedRuntimeSecret,
 } from "~/services/accounts/keys/createdRuntimeSecret"
-import { resolveDisplayAccountRuntimeKeySecret } from "~/services/accounts/utils/apiServiceRequest"
 import {
   captureProfileFromAccountToken,
   type ApiCredentialProfileLinkedBy,
@@ -211,7 +211,7 @@ export async function saveAccountRuntimeKeysToApiCredentialProfiles({
   t,
   logger,
   source,
-  resolveRuntimeKeySecret = resolveDisplayAccountRuntimeKeySecret,
+  resolveRuntimeKeySecret = resolveAccountKeyForUserCommand,
 }: SaveAccountRuntimeKeysToApiCredentialProfilesParams): Promise<{
   savedCount: number
 }> {
@@ -243,7 +243,7 @@ export async function saveAccountRuntimeKeysToApiCredentialProfiles({
 
     toast.success(
       (toastInstance) => (
-        <div className="gap-y-density-2 flex min-w-0 items-center gap-x-2">
+        <div className="flex min-w-0 items-center gap-x-2 gap-y-density-2">
           <span className="min-w-0 truncate">
             {t(
               associationConflictCount > 0
@@ -254,7 +254,7 @@ export async function saveAccountRuntimeKeysToApiCredentialProfiles({
           <button
             type="button"
             data-testid={TOKEN_PROVISIONING_TEST_IDS.openApiProfilesToastButton}
-            className="bg-primary text-primary-foreground hover:bg-primary/90 py-density-1 min-h-(--density-control-xs) shrink-0 rounded-md px-2 text-xs font-medium"
+            className="min-h-(--density-control-xs) shrink-0 rounded-md bg-primary px-2 py-density-1 text-xs font-medium text-primary-foreground hover:bg-primary/90"
             onClick={() => {
               openApiCredentialProfilesPage()
               toast.dismiss(toastInstance.id)

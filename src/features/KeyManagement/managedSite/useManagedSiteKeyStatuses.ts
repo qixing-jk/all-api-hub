@@ -8,8 +8,8 @@ import {
 } from "react"
 
 import { useUserPreferencesContext } from "~/contexts/UserPreferencesContext"
+import { resolveAccountKeyForUserCommand } from "~/services/accounts/keys/accountKeyCommands"
 import type { AccountRuntimeKey } from "~/services/accounts/keys/accountRuntimeKeys"
-import { resolveDisplayAccountRuntimeKeySecret } from "~/services/accounts/utils/apiServiceRequest"
 import type { ManagedResourceRef } from "~/services/apiAdapters/contracts/managedResourceNative"
 import { REQUEST_SCHEDULING_PRIORITIES } from "~/services/apiTransport/requestScheduling"
 import { hashProviderCatalogValue } from "~/services/integrations/providerCatalogExport"
@@ -314,7 +314,7 @@ export function useManagedSiteKeyStatuses(
       const target = targetsRef.current.get(key.id)
       const before = statesRef.current[key.id]
       if (!target || !before || !supported) return
-      const resolved = await resolveDisplayAccountRuntimeKeySecret(
+      const resolved = await resolveAccountKeyForUserCommand(
         target.key.account,
         target.key,
       )

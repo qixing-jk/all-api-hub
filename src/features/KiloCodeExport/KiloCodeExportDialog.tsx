@@ -19,6 +19,7 @@ import { useKiloCodeTokenInventory } from "~/features/KiloCodeExport/hooks/useKi
 import { type KiloCodeAccountExportSelection } from "~/features/KiloCodeExport/kiloCodeAccountExport"
 import { KiloCodeExportGuidance } from "~/features/KiloCodeExport/KiloCodeExportGuidance"
 import {
+  canExportToKiloCode,
   getSiteDisplayName,
   getTokenLabel,
   getTokenSelectionKey,
@@ -65,8 +66,11 @@ export function KiloCodeExportDialog({
   initialSelectedTokenIdsBySite,
 }: KiloCodeExportDialogProps) {
   const { t } = useTranslation(["exportTools", "common", "messages"])
-  const { enabledAccounts: accounts, enabledDisplayData: displayData } =
-    useAccountData()
+  const {
+    enabledAccounts: accounts,
+    enabledDisplayData: displayData,
+    isInitialLoad,
+  } = useAccountData()
 
   const [selectedSiteIds, setSelectedSiteIds] = useState<string[]>([])
   const [exportTarget, setExportTarget] = useState<KiloCodeExportTarget>(
@@ -119,7 +123,9 @@ export function KiloCodeExportDialog({
 
   useEffect(() => {
     if (!isOpen) return
-    if (initialSelectionAppliedRef.current) return
+    // Wait for the first account snapshot so pruning cannot discard the
+    // requested key while the list of enabled accounts is still empty.
+    if (isInitialLoad || initialSelectionAppliedRef.current) return
 
     const tokenSelectionMap = initialSelectedTokenIdsBySite ?? {}
     const siteIdsFromTokens = Object.keys(tokenSelectionMap)
@@ -138,6 +144,7 @@ export function KiloCodeExportDialog({
     initialSelectionAppliedRef.current = true
   }, [
     isOpen,
+    isInitialLoad,
     initialSelectedSiteIds,
     initialSelectedTokenIdsBySite,
     setSelectedTokenIdsBySite,
@@ -170,10 +177,10 @@ export function KiloCodeExportDialog({
 
     setSelectedSiteIds(nextSelectedSiteIds)
     setSelectedTokenIdsBySite((prev) => {
-      const next: Record<string, string[]> = {}
+      const next: typeof prev = {}
       for (const siteId of nextSelectedSiteIds) {
         const tokenIds = prev[siteId]
-        if (Array.isArray(tokenIds) && tokenIds.length > 0) {
+        if (tokenIds !== undefined) {
           next[siteId] = tokenIds
         }
       }
@@ -199,7 +206,7 @@ export function KiloCodeExportDialog({
         const token = inventory.tokens.find(
           (candidate) => getAccountRuntimeKeyExportId(candidate) === tokenId,
         )
-        if (!token) continue
+        if (!token || !canExportToKiloCode(token)) continue
 
         const selectionId = getTokenSelectionKey(
           siteId,

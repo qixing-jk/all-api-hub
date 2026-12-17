@@ -17,12 +17,19 @@ export const KEY_RESOURCE_DETAIL_STATUSES = {
   Error: "error",
 } as const
 
+export const KEY_RESOURCE_FACT_LAYOUTS = {
+  Stacked: "stacked",
+  Scrollable: "scrollable",
+} as const
+
 export type KeyResourceFact = {
   id: string
   label: string
   value: string
   /** Typed milliseconds or ISO date; the UI owns the live clock and disclosure. */
   timestamp?: { value: number | string; mode: TimeDisplayMode }
+  /** Long detail values occupy one bounded, scrollable row. */
+  layout?: (typeof KEY_RESOURCE_FACT_LAYOUTS)[keyof typeof KEY_RESOURCE_FACT_LAYOUTS]
   /** Full typed budget for aligned metrics; value remains the exact fallback. */
   budget?: BudgetConstraint
 }

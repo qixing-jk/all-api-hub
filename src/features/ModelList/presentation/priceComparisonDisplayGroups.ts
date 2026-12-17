@@ -14,23 +14,10 @@ import {
   PRICE_RATE_UNITS,
   QUOTE_UNITS,
 } from "~/services/modelPricing/pricingConstants"
-import {
-  getPriceMeterUnit,
-  type QuoteResult,
-} from "~/services/modelPricing/pricingPlan"
+import { type QuoteResult } from "~/services/modelPricing/pricingPlan"
 import { getBillingModeText } from "~/services/models/utils/modelPricing"
 
-const publishedComparisonUnits = new Set<PublishedUnitPrice["unit"]>([
-  PRICE_RATE_UNITS.TOKEN,
-  PRICE_RATE_UNITS.REQUEST,
-  PRICE_RATE_UNITS.IMAGE,
-  PRICE_RATE_UNITS.SECOND,
-  PRICE_RATE_UNITS.CHARACTER,
-  PRICE_RATE_UNITS.PAGE,
-  PRICE_RATE_UNITS.MEGAPIXEL,
-  PRICE_RATE_UNITS.SEARCH,
-  PRICE_RATE_UNITS.SEARCH_UNIT,
-])
+import { hasKnownRateUnit } from "./offerRates"
 
 const PUBLISHED_UNIT_PRICE_DOMAIN = "published-unit-prices"
 const UNRECOGNIZED_PUBLISHED_UNIT = "unrecognized"
@@ -74,14 +61,12 @@ export function createPriceComparisonDisplayGroups(
         : billingMode === MODEL_LIST_BILLING_MODES.TOKEN_BASED
           ? QUOTE_UNITS.MILLION_SELECTED_TOKENS
           : QUOTE_UNITS.REQUEST)
-    const publishedPrices = item.calculatedPrice.quote
-      ? undefined
-      : item.model.publishedUnitPrices
+    const publishedPrices =
+      item.calculatedPrice.quote || item.model.quotaPricing
+        ? undefined
+        : item.model.publishedUnitPrices
     const hasPublishedUnitPrices = Boolean(publishedPrices?.length)
-    const publishedUnit = publishedPrices?.find(
-      ({ meter, unit }) =>
-        publishedComparisonUnits.has(unit) && getPriceMeterUnit(meter) === unit,
-    )?.unit
+    const publishedUnit = publishedPrices?.find(hasKnownRateUnit)?.unit
     const key = JSON.stringify([
       item.comparableModelIdentity.key,
       hasPublishedUnitPrices

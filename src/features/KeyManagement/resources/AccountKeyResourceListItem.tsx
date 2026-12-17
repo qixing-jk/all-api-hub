@@ -25,7 +25,7 @@ import type {
 import { resolveAccountCredentialIdentity } from "~/services/accounts/keys/accountCredentialIdentity"
 import { getAccountKeyAuthenticationSecret } from "~/services/accounts/keys/accountKeyAuthenticationSecret"
 import { buildAccountKeyResourceRuntimeKeyFromFacts } from "~/services/accounts/keys/accountRuntimeKeys"
-import { supportsRecoverableAccountRuntimeKeySecrets } from "~/services/accounts/keys/keyProductCapabilities"
+import { canRecoverInventorySecret } from "~/services/accounts/keys/keyProductCapabilities"
 import {
   ACCOUNT_KEY_DETAIL_AVAILABILITIES,
   ACCOUNT_KEY_RESOURCE_EDIT_ACTIONS as editActions,
@@ -127,8 +127,10 @@ export function AccountKeyResourceListItem({
   // The account's own credential resolves from the stored token, so its
   // plaintext is readable even when the provider only returns it at creation.
   const recoverable =
-    supportsRecoverableAccountRuntimeKeySecrets(account.siteType) ||
-    runtimeKey.accountCredential === true
+    canRecoverInventorySecret(
+      account.siteType,
+      row.facts.runtimeKey?.secretAvailable,
+    ) || runtimeKey.accountCredential === true
   const {
     secret,
     secretControls,
@@ -323,9 +325,15 @@ export function AccountKeyResourceListItem({
                 account={account}
                 runtimeKey={runtimeKey}
                 actionPolicy={presentation.actions}
+                pendingAction={pendingAction}
                 association={association}
                 copyKey={copyDisclosedKey}
                 handleEditKey={(_key, intent) => {
+                  if (
+                    intent === editActions.Enable ||
+                    intent === editActions.Disable
+                  )
+                    return runAction(intent)
                   return onEdit(row.facts.ref, intent)
                 }}
                 handleDeleteKey={() => onDelete(row.facts.ref)}

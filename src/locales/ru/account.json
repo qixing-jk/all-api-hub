@@ -678,6 +678,8 @@
     "allowanceExpiry": "Срок действия истекает: {{time}}",
     "completion": "Ответ",
     "estimatedNetInflow": "Предполагаемый чистый приток",
+    "lifetimeRequests": "Всего запросов",
+    "lifetimeTokens": "Всего токенов",
     "prompt": "Запрос",
     "subscriptionRemainingCount": "Осталось запросов по подписке",
     "subscriptionRemainingTokens": "Оставшиеся токены",

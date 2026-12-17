@@ -537,6 +537,7 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
         model={model}
         calculatedPrice={calculatedPrice}
         publishedSchedule={sections.summarySchedule}
+        unitRates={summary.unitRates}
         exchangeRate={exchangeRate}
         priceDisplay={priceDisplay}
         showPricing={sections.showPricingSummary}

@@ -14,18 +14,15 @@ import {
   PRICING_SERVICE_TIERS,
   PRICING_SOURCE_KINDS,
   PRICING_USAGE_MODES,
+  type PRICING_IMAGE_SIZES,
   type PRICING_PURPOSES,
   type PRICING_RESPONSE_FORMATS,
+  type PRICING_VIDEO_AUDIO_MODES,
+  type PRICING_VIDEO_INPUTS,
   type QUOTE_STATUSES,
   type QUOTE_UNITS,
 } from "~/services/modelPricing/pricingConstants"
-
-import {
-  type PRICING_IMAGE_SIZES,
-  type PRICING_VIDEO_AUDIO_MODES,
-  type PRICING_VIDEO_INPUTS,
-} from "./pricingConstants"
-import { pricingSourceNoteSchema } from "./pricingSourceNotes"
+import { pricingSourceNoteSchema } from "~/services/modelPricing/pricingSourceNotes"
 
 export const SERVICE_TIERS = [
   PRICING_SERVICE_TIERS.STANDARD,
@@ -93,6 +90,13 @@ export const CACHE_TOKEN_METERS = [
   PRICING_METERS.CACHE_WRITE,
   PRICING_METERS.CACHE_WRITE12H,
   PRICING_METERS.CACHE_WRITE1H,
+] as const
+
+/** Flat currency and quota plans share these token meters. */
+export const FLAT_TOKEN_METERS = [
+  PRICING_METERS.INPUT,
+  PRICING_METERS.OUTPUT,
+  ...CACHE_TOKEN_METERS,
 ] as const
 
 export const INPUT_TOKEN_METERS = [

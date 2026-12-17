@@ -21,7 +21,9 @@ import {
   type AccountRuntimeKey,
 } from "~/services/accounts/keys/accountRuntimeKeys"
 import { createAccountRuntimeKeyExportSource } from "~/services/accounts/utils/credentialExport"
+import { hasUsableApiTokenKey } from "~/services/accountTokens/apiTokenKey"
 import { ACCOUNT_KEY_RESOURCE_STATUSES } from "~/services/apiAdapters/contracts/accountKeyResource"
+import { getLinkedProfileSnapshot } from "~/services/apiCredentialProfiles/accountImport/accountRuntimeKeyRecovery"
 import type { DisplaySiteData } from "~/types"
 
 type TokenInventoryInputs = Pick<
@@ -87,7 +89,13 @@ export function useTokenListInventoryViewModel({
               row.rowKey,
               {
                 id: runtimeKey.id,
-                runtimeKey,
+                runtimeKey:
+                  profile && hasUsableApiTokenKey(profile.apiKey)
+                    ? {
+                        ...runtimeKey,
+                        linkedProfile: getLinkedProfileSnapshot(profile),
+                      }
+                    : runtimeKey,
                 uiState: {},
               } satisfies KeyManagementEntry,
             ] as const,

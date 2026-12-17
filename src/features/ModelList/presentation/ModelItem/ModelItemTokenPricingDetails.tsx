@@ -6,7 +6,9 @@ import {
   projectPrice,
   type PriceDisplay,
 } from "~/features/ModelList/presentation/priceDisplay"
+import { pricingRateItemLabels } from "~/features/ModelList/pricing/pricingScenarioOptions"
 import { CALCULATED_PRICE_KINDS } from "~/services/modelPricing/pricingConstants"
+import { FLAT_TOKEN_METERS } from "~/services/modelPricing/pricingPlan"
 import {
   formatPrice,
   projectTokenPrices,
@@ -55,20 +57,20 @@ export function ModelItemTokenPricingDetails({
       </>
     )
   }
-  const details = [
-    { key: "input", label: t("input1MTokens"), amount: prices.input },
-    { key: "output", label: t("output1MTokens"), amount: prices.output },
-    {
-      key: "cache-read",
-      label: t("cacheRead1MTokens"),
-      amount: prices.cacheRead,
-    },
-    {
-      key: "cache-write",
-      label: t("cacheWrite1MTokens"),
-      amount: prices.cacheWrite,
-    },
-  ]
+  const labels: Partial<Record<keyof typeof prices, string>> = {
+    input: t("input1MTokens"),
+    output: t("output1MTokens"),
+    cacheRead: t("cacheRead1MTokens"),
+    cacheWrite: t("cacheWrite1MTokens"),
+  }
+  const meterLabels = pricingRateItemLabels(t)
+  const details = FLAT_TOKEN_METERS.flatMap((key) => {
+    const amount = prices[key]
+    // Keep the four existing unknown-price placeholders. Only show duration
+    // variants when explicitly supplied.
+    if (amount === undefined && !labels[key]) return []
+    return [{ key, amount, label: labels[key] ?? meterLabels[key] + " /M" }]
+  })
 
   return (
     <ModelRateGrid>

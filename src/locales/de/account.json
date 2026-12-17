@@ -608,6 +608,8 @@
     "allowanceExpiry": "Läuft ab: {{time}}",
     "completion": "Ausgabe",
     "estimatedNetInflow": "Geschätzter Nettozufluss",
+    "lifetimeRequests": "Anfragen insgesamt",
+    "lifetimeTokens": "Token insgesamt",
     "prompt": "Eingabe",
     "subscriptionRemainingCount": "Verbleibende Abonnementanfragen",
     "subscriptionRemainingTokens": "Verbleibende Tokens",

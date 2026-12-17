@@ -9,8 +9,16 @@ export const INVENTORY_SECRET_AVAILABILITIES = {
 export type InventorySecretAvailability =
   (typeof INVENTORY_SECRET_AVAILABILITIES)[keyof typeof INVENTORY_SECRET_AVAILABILITIES]
 
-export const getInventorySecretAvailability = (capability: {
-  inventorySecretAvailability?: InventorySecretAvailability
-}): InventorySecretAvailability =>
-  capability.inventorySecretAvailability ??
-  INVENTORY_SECRET_AVAILABILITIES.Recoverable
+/** An explicit resource denial wins. An omitted flag inherits the adapter policy. */
+export const getInventorySecretAvailability = (
+  capability:
+    | {
+        inventorySecretAvailability?: InventorySecretAvailability
+      }
+    | undefined,
+  secretAvailable?: boolean,
+): InventorySecretAvailability =>
+  !capability || secretAvailable === false
+    ? INVENTORY_SECRET_AVAILABILITIES.Unavailable
+    : (capability.inventorySecretAvailability ??
+      INVENTORY_SECRET_AVAILABILITIES.Recoverable)

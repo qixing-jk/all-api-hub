@@ -31,6 +31,7 @@ export const BATCH_VERIFY_ROW_SUMMARIES = {
   Pending: "pending",
   Running: "running",
   NoKey: "no-key",
+  SecretUnavailable: "secret-unavailable",
   NoProbes: "no-probes",
   Results: "results",
   Failed: "failed",

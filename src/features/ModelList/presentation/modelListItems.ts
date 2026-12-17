@@ -9,10 +9,7 @@ import type {
 } from "~/features/ModelList/groups/groupContext"
 import type { ModelCatalogSnapshot } from "~/services/modelCatalog/snapshot"
 import { type ModelListSourceIdentity } from "~/services/modelCatalog/sourceIdentity"
-import {
-  isModelPriceUnavailable,
-  type PublishedUnitPrice,
-} from "~/services/modelList/pricingModel"
+import { isModelPriceUnavailable } from "~/services/modelList/pricingModel"
 import type { ModelOffer } from "~/services/modelPricing/modelOffers"
 import type { MODEL_OFFER_SCOPE_KINDS } from "~/services/modelPricing/pricingConstants"
 import type { PricingPlan } from "~/services/modelPricing/pricingPlan"
@@ -23,16 +20,24 @@ import type {
 } from "~/services/models/modelMetadata/types"
 import type { CalculatedPrice } from "~/services/models/utils/modelPricing"
 
+import type { OfferRateSource } from "./offerRates"
+
 export interface AccountGroupOption {
   name: string
   displayName?: string
   ratio?: number
 }
 
-export interface ModelOfferPrice {
+export interface ModelOfferPrice extends OfferRateSource {
   offer: Pick<ModelOffer, "scope" | "multiplier">
-  price?: Pick<CalculatedPrice, "publishedPricing" | "quote" | "isStartingTier">
-  publishedUnitPrices?: readonly PublishedUnitPrice[]
+  price?: Pick<
+    CalculatedPrice,
+    | "publishedPricing"
+    | "quote"
+    | "quotaQuote"
+    | "isComparisonActive"
+    | "isStartingTier"
+  >
   publishedPriceText?: string
 }
 

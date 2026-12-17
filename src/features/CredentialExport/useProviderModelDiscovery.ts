@@ -11,6 +11,11 @@ import { fetchOpenAICompatibleModelIds } from "~/services/aiApi/openaiCompatible
 import { toProtocolRoot } from "~/services/aiApi/protocolAddress"
 import { sanitizeHeaderOverrideError } from "~/services/apiTransport/headerOverrides"
 import {
+  CREDENTIAL_ACCESS_INTENTS,
+  type CredentialAccessIntent,
+  type CredentialExportSource,
+} from "~/services/integrations/credentialExport"
+import {
   hashProviderCatalogValue,
   normalizeProviderCatalogModelIds,
 } from "~/services/integrations/providerCatalogExport"
@@ -40,7 +45,7 @@ interface ProviderModelDiscoverySource {
   /** Changes whenever credentials or endpoint facts can change discovery output. */
   cacheKey: string
   baseUrl: string
-  resolveApiKey: () => Promise<string>
+  resolveApiKey: CredentialExportSource["resolveApiKey"]
 }
 
 type FetchProviderModelIds = (input: {
@@ -165,7 +170,10 @@ export function useProviderModelDiscovery({
   }, [isOpen])
 
   const loadModels = useCallback(
-    async (selectionId: string) => {
+    async (
+      selectionId: string,
+      intent: CredentialAccessIntent = CREDENTIAL_ACCESS_INTENTS.UserCommand,
+    ) => {
       const source = sourceById.get(selectionId)
       if (!source || !isOpenRef.current || !isMountedRef.current) return
 
@@ -181,7 +189,7 @@ export function useProviderModelDiscovery({
       }))
 
       try {
-        const apiKey = await source.resolveApiKey()
+        const apiKey = await source.resolveApiKey(intent)
         // Credential recovery may outlive the dialog or its selected source.
         // Invalidate before sending a request, not only before storing results.
         if (
@@ -258,7 +266,7 @@ export function useProviderModelDiscovery({
         inventory.cacheKey !== source.cacheKey ||
         inventory.status === PROVIDER_MODEL_DISCOVERY_STATUSES.Idle
       ) {
-        void loadModels(source.selectionId)
+        void loadModels(source.selectionId, CREDENTIAL_ACCESS_INTENTS.Automatic)
       }
     }
   }, [inventories, isOpen, loadModels, sources])

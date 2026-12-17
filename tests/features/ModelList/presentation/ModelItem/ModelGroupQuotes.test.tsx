@@ -37,7 +37,10 @@ import { render, screen, within } from "~~/tests/test-utils/render"
 
 function rowsFor(offers: ModelOfferPrice[]) {
   return () =>
-    offers.map((row) => ({ ...row, ...projectOfferPrice(row.price) }))
+    offers.map((row) => ({
+      ...row,
+      ...projectOfferPrice(row.price, undefined, row.offer.scope, row),
+    }))
 }
 
 function routeOffer(id: string, price?: ModelOfferPrice["price"]) {
@@ -100,6 +103,307 @@ function rates(
 }
 
 describe("ModelGroupQuotes", () => {
+  it("compares rates per token and per million without changing the displayed units", () => {
+    const rows: ModelOfferPrice[] = ["Base", "Other"].map((id, index) => ({
+      ...routeOffer(id),
+      publishedUnitPrices: [
+        {
+          meter: "input",
+          unit: "token",
+          asset: {
+            kind: "quota",
+            id: "points",
+            label: "points",
+            displayLabel: "points",
+            displayScale: 1,
+          },
+          amount: index ? 2_000_000 : 1,
+          per: index ? 1_000_000 : 1,
+        },
+      ],
+    }))
+    const props = {
+      groups: ["Base", "Other"],
+      readRows: rowsFor(rows),
+      currentOffer: rows[0]!.offer,
+      currentGroup: "Base",
+      showQuickSwitch: true,
+      onSelect: vi.fn(),
+      expanded: true,
+    }
+    render(
+      <>
+        <ModelGroupQuotes {...props} part={QUOTE_PARTS.SUMMARY} />
+        <ModelGroupQuotes {...props} part={QUOTE_PARTS.ROWS} />
+      </>,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    expect(screen.getByRole("group", { name: /^Other/ })).toHaveTextContent(
+      "+100%",
+    )
+    expect(screen.getByRole("group", { name: /^Base/ })).toHaveTextContent(
+      "groupQuotes.lowest",
+    )
+    expect(
+      screen.getByText("2,000,000 points/M").closest("dd"),
+    ).toHaveTextContent("+100%")
+  })
+
+  it("compares flat rates in the ledger, previews amounts and keeps all rates in details", async () => {
+    const user = userEvent.setup()
+    const asset = {
+      kind: "quota",
+      id: "seconds",
+      label: "credits",
+      displayLabel: "credits",
+      displayScale: 1,
+    } as const
+    const rows: ModelOfferPrice[] = ["Base", "Other", "Tier"].map(
+      (id, index) => ({
+        offer: { scope: { kind: OFFER_SCOPE.ROUTE, id, label: id } },
+        publishedUnitPrices: [
+          {
+            meter: "videoSeconds",
+            unit: "second",
+            asset,
+            amount: 100,
+            per: 10,
+            condition: "Long video",
+          },
+          ...(index === 2
+            ? []
+            : ([
+                {
+                  meter: "videoSeconds",
+                  unit: "second",
+                  asset,
+                  amount: index ? 30 : 20,
+                  per: 10,
+                },
+                {
+                  meter: "image",
+                  unit: "image",
+                  asset,
+                  amount: index ? 2 : 4,
+                  per: 1,
+                },
+                {
+                  meter: "request",
+                  unit: "request",
+                  asset,
+                  amount: 1,
+                  per: index ? 2 : 1,
+                },
+              ] as const)),
+        ],
+      }),
+    )
+    render(
+      <ModelGroupQuotes
+        groups={["Base", "Other", "Tier"]}
+        readRows={rowsFor(rows)}
+        currentOffer={rows[0]!.offer}
+        currentGroup="Base"
+        showQuickSwitch
+        onSelect={vi.fn()}
+        expanded
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    const alternate = screen.getByRole("group", { name: /^Other/ })
+    expect(alternate).not.toHaveTextContent("credits")
+    expect(alternate).toHaveTextContent("-50%~+50%")
+    expect(screen.getByRole("group", { name: /^Tier/ })).toHaveTextContent(
+      "scenario.conditional",
+    )
+    expect(screen.getAllByText("Long video")).toHaveLength(3)
+    expect(screen.getByText("0.5 credits")).toBeVisible()
+    await user.click(within(alternate).getByText("-50%~+50%"))
+    const preview = await screen.findByRole("dialog")
+    expect(preview).toHaveTextContent(
+      "3 credits / modelList:scenario.compactRateUnits.second",
+    )
+    expect(preview).not.toHaveTextContent("Long video")
+  })
+
+  it.each([true, false])(
+    "prices each route from its own published cache rate (available: %s)",
+    async (available) => {
+      const user = userEvent.setup()
+      const raw = buildModelListItemFixture("rates", { a: 1, b: 1 })
+      const unit = {
+        id: "credits",
+        label: "credits",
+        displayLabel: "credits",
+        displayScale: 1,
+      }
+      const asset = { kind: "quota", ...unit } as const
+      const publishedOffers = ["a", "b"].map((id, index) => ({
+        scope: {
+          kind: OFFER_SCOPE.ROUTE,
+          id,
+          label: "Route " + id,
+          details: [
+            { kind: MODEL_OFFER_DETAIL_KINDS.MEDIAN_TTFT, milliseconds: 800 },
+            { kind: MODEL_OFFER_DETAIL_KINDS.CACHE_HIT_RATE, percent: 0 },
+          ],
+        },
+        billingType: 0 as const,
+        quotaPricing: {
+          unit,
+          rates: { input: { amount: 1, per: 1_000_000 } },
+          adjustments: [],
+          comparisonScope: "unit" as const,
+          rounding: "none" as const,
+        },
+        publishedUnitPrices: [
+          {
+            meter: "input" as const,
+            unit: "token" as const,
+            asset,
+            amount: 1,
+            per: 1_000_000,
+          },
+          ...(index && !available
+            ? []
+            : [
+                {
+                  meter: "cacheRead" as const,
+                  unit: "token" as const,
+                  asset,
+                  amount: index ? 4 : 2,
+                  per: 1_000_000,
+                },
+              ]),
+          ...(index
+            ? []
+            : [
+                {
+                  meter: "cacheRead" as const,
+                  unit: "token" as const,
+                  asset,
+                  amount: 30,
+                  per: 1_000_000,
+                  condition: "Peak",
+                },
+              ]),
+          {
+            meter: "imageCache" as const,
+            unit: "token" as const,
+            asset,
+            amount: 100,
+            per: 1_000_000,
+          },
+          {
+            meter: "output" as const,
+            unit: "token" as const,
+            asset: { ...asset, id: "other" },
+            amount: 90,
+            per: 1_000_000,
+          },
+        ],
+      }))
+      const [item] = calculateModelListPrices({
+        rawItems: [{ ...raw, model: { ...raw.model, publishedOffers } }],
+        getGroupCandidates: () => undefined,
+        comparisonCurrency: CURRENCIES.USD,
+        isPriceComparisonActive: true,
+        priceComparisonWeights: {
+          input: 0,
+          output: 0,
+          cacheRead: 1,
+          cacheWrite: 0,
+        },
+      })
+      const groups = ["a", "b"]
+      const prices = item!.readOfferPrices!(groups)
+      expect(prices[0]?.quotaPricing?.rates).toEqual({
+        input: { amount: 1, per: 1_000_000 },
+        cacheRead: { amount: 2, per: 1_000_000 },
+      })
+      const props = {
+        groups,
+        currentGroup: "a",
+        currentOffer: prices[0]!.offer,
+        readRows: () =>
+          prices.map((row) => ({
+            ...row,
+            ...projectOfferPrice(
+              row.price,
+              undefined,
+              row.offer.scope,
+              row,
+              raw.source,
+            ),
+          })),
+        showQuickSwitch: true,
+        onSelect: vi.fn(),
+        expanded: true,
+      }
+      render(
+        <>
+          <ModelGroupQuotes {...props} part={QUOTE_PARTS.SUMMARY} />
+          <ModelGroupQuotes {...props} part={QUOTE_PARTS.ROWS} />
+        </>,
+        { withUserPreferencesProvider: false, withThemeProvider: false },
+      )
+      const other = screen.getByRole("group", { name: "Route b" })
+      expect(other).toHaveTextContent(/800 ms.*0%/)
+      const label = available ? "+100%" : "modelList:groupQuotes.noQuote"
+      expect(other).toHaveTextContent(label)
+      await user.click(within(other).getByText(label))
+      expect(await screen.findByRole("dialog")).toHaveTextContent(
+        available ? "4 credits/M" : "1 credits/M",
+      )
+      expect(screen.getByText("Peak")).toBeVisible()
+    },
+  )
+
+  it("does not label an out-of-range quota price as free", () => {
+    const rows: ModelOfferPrice[] = [
+      {
+        ...routeOffer("Extreme"),
+        publishedUnitPrices: [
+          {
+            asset: {
+              kind: "quota",
+              id: "credits",
+              label: "credits",
+              displayLabel: "credits",
+              displayScale: 1,
+            },
+            meter: "input",
+            unit: "token",
+            amount: Number.MIN_VALUE,
+            per: Number.MAX_VALUE,
+          },
+          {
+            asset: {
+              kind: "quota",
+              id: "credits",
+              label: "credits",
+              displayLabel: "credits",
+              displayScale: 1,
+            },
+            meter: "output",
+            unit: "token",
+            amount: 0,
+            per: 1,
+          },
+        ],
+      },
+    ]
+    render(
+      <ModelGroupQuotes
+        groups={["Extreme"]}
+        expanded
+        readRows={rowsFor(rows)}
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    expect(screen.getAllByText("0 credits")).toHaveLength(1)
+  })
+
   it("keeps per-call and token rates out of a shared per-million heading", () => {
     render(
       <ModelGroupQuotes
@@ -1083,6 +1387,144 @@ describe("ModelGroupQuotes", () => {
       )
     } finally {
       testI18n.removeResourceBundle("en", "modelList")
+    }
+  })
+
+  it("shows the condition and native price of a selectable route", () => {
+    render(
+      <ModelGroupQuotes
+        groups={["r"]}
+        expanded
+        hasRouteOffer
+        readRows={rowsFor([
+          {
+            offer: {
+              scope: { kind: OFFER_SCOPE.ROUTE, id: "r", label: "Merchant" },
+            },
+            publishedUnitPrices: [
+              {
+                asset: {
+                  kind: "quota",
+                  id: "points",
+                  label: "credits",
+                  displayLabel: "points",
+                  displayScale: 1,
+                },
+                meter: "input",
+                unit: "token",
+                amount: 6.25,
+                per: 1000000,
+                condition: "Context ≤ 128k",
+              },
+            ],
+          },
+        ])}
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    expect(screen.getByText("Context ≤ 128k")).toBeVisible()
+    expect(screen.getByText("6.25 points")).toBeVisible()
+  })
+
+  it("preserves the published decimal when Qulink already quotes per million", () => {
+    render(
+      <ModelGroupQuotes
+        groups={["q"]}
+        kind={OFFER_SCOPE.REFERENCE}
+        expanded
+        readRows={rowsFor([
+          {
+            offer: {
+              scope: { kind: OFFER_SCOPE.REFERENCE, id: "q", label: "P62018" },
+            },
+            publishedUnitPrices: [
+              {
+                asset: {
+                  kind: "quota",
+                  id: "qulink:daily-points",
+                  label: "Qulink daily points",
+                  displayLabel: "points",
+                  displayScale: 1,
+                },
+                meter: "output",
+                unit: "token",
+                amount: 15667.2,
+                per: 1_000_000,
+              },
+            ],
+          },
+        ])}
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    expect(screen.getByText("15,667.2 points")).toBeVisible()
+  })
+
+  it("previews a scoped native price before expanding the remaining offers", async () => {
+    const user = userEvent.setup()
+    const raw = buildModelListItemFixture("gpt-image-2", { a: 1 })
+    const offers = [
+      { id: "quote-a", provider: "Image Provider A", amount: 12 },
+      { id: "quote-b", provider: "Image Provider B", amount: 6 },
+      { id: "quote-c", provider: "Image Provider C", amount: 6 },
+    ].map(({ id, provider, amount }) => ({
+      scope: { kind: "reference" as const, id, label: provider },
+      billingType: 1 as const,
+      publishedUnitPrices: [
+        {
+          asset: {
+            kind: "quota" as const,
+            id: "qulink:daily-points",
+            label: "Qulink daily points",
+            displayLabel: "points",
+            displayScale: 1,
+          },
+          meter: "image" as const,
+          unit: PRICE_RATE_UNITS.IMAGE,
+          amount,
+          per: 1,
+        },
+      ],
+    }))
+    const [item] = calculateModelListPrices({
+      rawItems: [{ ...raw, model: { ...raw.model, publishedOffers: offers } }],
+      getGroupCandidates: () => undefined,
+      comparisonCurrency: CURRENCIES.USD,
+      priceComparisonWeights: DEFAULT_MODEL_PRICE_COMPARISON_WEIGHTS,
+    })
+    render(
+      <ModelGroupQuotes
+        groups={item!.referenceOfferIds!}
+        kind={OFFER_SCOPE.REFERENCE}
+        previewReference
+        readRows={(limit) =>
+          rowsFor(
+            item!.readOfferPrices!(item!.referenceOfferIds!, "reference"),
+          )().slice(0, limit)
+        }
+        priceDisplay={{ target: CURRENCIES.USD }}
+        exchangeRate={1}
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+
+    expect(
+      screen.getByText("Image Provider A").closest("li"),
+    ).toHaveTextContent("12 points")
+    expect(screen.queryByText("Image Provider B")).not.toBeInTheDocument()
+    await user.click(
+      screen.getByRole("button", { name: "modelList:groupQuotes.view" }),
+    )
+
+    for (const { provider, amount } of offers.map((offer, index) => ({
+      provider: offer.scope.label,
+      amount: [12, 6, 6][index],
+    }))) {
+      const row = screen.getByText(provider).closest("li")
+      expect(row).toHaveTextContent(`${amount} points`)
+      expect(row).toHaveTextContent(
+        "/ modelList:scenario.compactRateUnits.image",
+      )
     }
   })
 

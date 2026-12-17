@@ -13,8 +13,8 @@ import {
 import { accountPresentation } from "~/services/accounts/accountStorage/accountPresentation"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { accountReadModels } from "~/services/accounts/accountStorage/accountReadModels"
+import { ensureAccountKeyForUserCommand } from "~/services/accounts/keys/accountKeyCommands"
 import {
-  ensureAccountKey,
   getCreatedAccountRuntimeKey,
   resolveCreatedAccountRuntimeKey,
   type AccountKeyCreationResult,
@@ -466,7 +466,7 @@ export function useAccountPostSaveWorkflow({
         ACCOUNT_POST_SAVE_WORKFLOW_STEPS.CheckingToken,
       )
       const signal = session.beginCreation()
-      const ensureResult = await ensureAccountKey(
+      const ensureResult = await ensureAccountKeyForUserCommand(
         accountPresentation.convertToDisplayData(savedSiteAccount),
         { allowOneTimeSecret: true, signal },
       )

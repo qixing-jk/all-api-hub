@@ -5,7 +5,11 @@ import { useTranslation } from "react-i18next"
 import { IconButton } from "~/components/ui"
 import { useRuntimeKeyDisclosure } from "~/features/KeyManagement/components/RuntimeKeyActions/useRuntimeKeyDisclosure"
 import toast from "~/lib/notify"
-import type { AccountRuntimeKey } from "~/services/accounts/keys/accountRuntimeKeys"
+import {
+  hasLinkedRuntimeKeySecret,
+  isAccountKeyResourceRuntimeKey,
+  type AccountRuntimeKey,
+} from "~/services/accounts/keys/accountRuntimeKeys"
 import type { DisplaySiteData } from "~/types"
 import type { ApiCredentialProfile } from "~/types/apiCredentialProfiles"
 import {
@@ -37,7 +41,12 @@ export function useAccountKeySecretDisclosure({
     accountId: string
     runtimeKeyId: string
   } | null>(null)
-  const associatedProfileWithSecret = associatedProfile?.apiKey.trim()
+  const associatedProfileWithSecret = hasLinkedRuntimeKeySecret(
+    associatedProfile?.apiKey,
+    isAccountKeyResourceRuntimeKey(runtimeKey)
+      ? runtimeKey.providerSecretAvailable
+      : undefined,
+  )
     ? associatedProfile
     : undefined
   const isSecretVisible =

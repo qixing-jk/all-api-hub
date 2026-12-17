@@ -20,6 +20,7 @@ import { KeyBudgetDetails } from "~/features/KeyManagement/inventory/KeyBudgetDe
 import {
   KEY_RESOURCE_CARD_STATUSES,
   KEY_RESOURCE_DETAIL_STATUSES,
+  KEY_RESOURCE_FACT_LAYOUTS,
   type KeyResourceCardPresentation,
   type KeyResourceDetailState,
   type KeyResourceFact,
@@ -361,7 +362,13 @@ export function KeyResourceFactList({
           className={
             fact.budget
               ? cn("min-w-0 space-y-2", !compact && "col-span-full")
-              : "flex min-w-0 flex-wrap items-baseline gap-x-2 break-words"
+              : fact.layout
+                ? cn(
+                    "flex min-w-0 flex-col gap-1",
+                    fact.layout === KEY_RESOURCE_FACT_LAYOUTS.Scrollable &&
+                      "col-span-full",
+                  )
+                : "flex min-w-0 flex-wrap items-baseline gap-x-2 break-words"
           }
         >
           <span className="text-xs text-muted-foreground sm:text-sm">
@@ -370,7 +377,13 @@ export function KeyResourceFactList({
           {fact.budget ? (
             <KeyBudgetDetails budget={fact.budget} compact={compact} />
           ) : (
-            <span className="min-w-0 text-xs font-medium break-words text-foreground sm:text-sm">
+            <span
+              className={cn(
+                "min-w-0 text-xs font-medium break-words text-foreground sm:text-sm",
+                fact.layout === KEY_RESOURCE_FACT_LAYOUTS.Scrollable &&
+                  "block max-h-36 overflow-y-auto pr-2",
+              )}
+            >
               {fact.timestamp ? (
                 <DateTime
                   value={new Date(fact.timestamp.value)}

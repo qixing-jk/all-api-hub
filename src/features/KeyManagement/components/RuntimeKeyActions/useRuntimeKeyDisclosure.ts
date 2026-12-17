@@ -2,8 +2,8 @@ import { useLayoutEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import toast from "~/lib/notify"
+import { resolveAccountKeyForUserCommand } from "~/services/accounts/keys/accountKeyCommands"
 import type { AccountRuntimeKey } from "~/services/accounts/keys/accountRuntimeKeys"
-import { resolveDisplayAccountRuntimeKeySecret } from "~/services/accounts/utils/apiServiceRequest"
 import { startProductAnalyticsAction } from "~/services/productAnalytics/actions"
 import {
   PRODUCT_ANALYTICS_ACTION_IDS,
@@ -93,13 +93,11 @@ export function useRuntimeKeyDisclosure(
     }
 
     try {
-      let resolved: Awaited<
-        ReturnType<typeof resolveDisplayAccountRuntimeKeySecret>
-      >
+      let resolved: Awaited<ReturnType<typeof resolveAccountKeyForUserCommand>>
       try {
         resolved = secret
           ? { ...runtimeKey, secret }
-          : await resolveDisplayAccountRuntimeKeySecret(account, runtimeKey, {
+          : await resolveAccountKeyForUserCommand(account, runtimeKey, {
               abortSignal: source.signal,
             })
       } catch {
