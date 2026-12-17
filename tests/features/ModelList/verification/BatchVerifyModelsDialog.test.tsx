@@ -18,6 +18,7 @@ import {
 } from "~/features/ModelList/verification/batchVerificationState"
 import { BatchVerifyModelsDialog } from "~/features/ModelList/verification/BatchVerifyModelsDialog"
 import {
+  buildAccountKeyResourceRuntimeKey,
   buildAccountRuntimeKeyAccount,
   buildServiceCredentialRuntimeKey,
 } from "~/services/accounts/keys/accountRuntimeKeys"
@@ -30,6 +31,7 @@ import {
   PRODUCT_ANALYTICS_SURFACE_IDS,
 } from "~/services/productAnalytics/contracts"
 import { API_TYPES } from "~/services/verification/aiApiVerification"
+import { AuthTypeEnum } from "~/types"
 import { buildNewApiRuntimeKey } from "~~/tests/test-utils/accountKeyFixtures"
 import { buildNewApiToken } from "~~/tests/test-utils/factories"
 import { testI18n } from "~~/tests/test-utils/i18n"
@@ -484,6 +486,53 @@ describe("BatchVerifyModelsDialog", () => {
     })
 
     expect(listContainer).toHaveStyle({ height: "48px" })
+  })
+
+  it("uses a user command to reveal a Qulink Cookie key for batch verification", async () => {
+    const points = {
+      ...account,
+      siteType: SITE_TYPES.QULINK,
+      baseUrl: "https://qulink.cyou",
+      authType: AuthTypeEnum.Cookie,
+    }
+    mockNewApiInventory.mockResolvedValueOnce([
+      { id: 1, name: "Studio", key: "", status: 1, group: "default" },
+    ])
+    mockNewApiSecret.mockResolvedValueOnce({ key: "sk-fixture" })
+    mockRunApiVerificationProbe.mockResolvedValueOnce({
+      id: "text-generation",
+      status: "pass",
+      latencyMs: 1,
+      summary: "OK",
+    })
+    renderDialog([
+      {
+        key: "points",
+        modelId: "gpt-5.6",
+        enableGroups: null,
+        source: { kind: "account", account: points },
+      },
+    ])
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "modelList:batchVerify.actions.start",
+      }),
+    )
+    await waitFor(() =>
+      expect(mockRunApiVerificationProbe).toHaveBeenCalledWith(
+        expect.objectContaining({ apiKey: "sk-fixture", modelId: "gpt-5.6" }),
+      ),
+    )
+    expect(mockResolveDisplayAccountRuntimeKeySecret).toHaveBeenCalledWith(
+      points,
+      expect.anything(),
+      expect.objectContaining({
+        protectionBypassExecution: expect.objectContaining({
+          kind: "user_command",
+          command: "manage_api_keys",
+        }),
+      }),
+    )
   })
 
   it("uses the first compatible account token and runs text-generation for the model", async () => {
@@ -1933,6 +1982,49 @@ describe("BatchVerifyModelsDialog", () => {
     expect(
       await screen.findByText("modelList:batchVerify.status.skipped"),
     ).toBeInTheDocument()
+  })
+
+  it("explains an exact unreadable match without sending a probe or using a different key", async () => {
+    const site = { ...account, siteType: SITE_TYPES.QULINK }
+    const [first, second] = ["free:1", "free:2"].map((resourceId) =>
+      buildAccountKeyResourceRuntimeKey(site, {
+        ref: {
+          accountId: site.id,
+          siteType: site.siteType,
+          scopeKey: "account",
+          resourceId,
+        },
+        status: "active",
+        secret: "",
+        label: resourceId,
+        secretAvailable: resourceId === "free:2",
+      }),
+    )
+    mockFetchDisplayAccountRuntimeKeys.mockResolvedValueOnce([first, second])
+    renderDialog([
+      {
+        key: "account:acc-1:model:gpt-4o",
+        modelId: "gpt-4o",
+        enableGroups: ["default"],
+        source: { kind: "account", account: site },
+        sourceIdentity: {
+          kind: "account-runtime-key",
+          id: first!.id,
+          runtimeKeyId: first!.id,
+          runtimeKeyName: first!.label,
+        },
+      },
+    ])
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "modelList:batchVerify.actions.start",
+      }),
+    )
+    expect(
+      await screen.findByText("modelList:keyDialog.secretUnavailable"),
+    ).toBeVisible()
+    expect(mockResolveDisplayAccountRuntimeKeySecret).not.toHaveBeenCalled()
+    expect(mockRunApiVerificationProbe).not.toHaveBeenCalled()
   })
 
   it("skips an account model when no compatible runtime key exists", async () => {

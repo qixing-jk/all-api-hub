@@ -13,6 +13,7 @@ import { SITE_TYPES, type AccountSiteType } from "~/constants/siteType"
 import {
   AGENT_ROUTER_ORIGINS,
   ANYROUTER_CONSOLE,
+  isQulinkBaseUrl,
 } from "~/services/accountSiteDefinitions/deployments"
 import {
   HUBWAY_ORIGIN,
@@ -500,7 +501,9 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     discoveryPriority: CHECK_IN_DISCOVERY_PRIORITIES.Generic,
     accountLogin: CHECK_IN_ACCOUNT_LOGIN_MODES.NativePage,
     id: AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
-    siteTypes: [SITE_TYPES.NEW_API, SITE_TYPES.MODELFLARE],
+    // Qulink reports its calendar. Other New API deployments retain the device default.
+    reportsResetTimeZone: true,
+    siteTypes: [SITE_TYPES.NEW_API, SITE_TYPES.MODELFLARE, SITE_TYPES.QULINK],
     // Agent Router uses login check-in instead of this deployment's protocol.
     // A confirmed specific fork protocol outranks this generic candidate,
     // including when the retained upstream check-in route is disabled.
@@ -1075,7 +1078,11 @@ export function getCheckInMethodNativePagePath(
 /** Whether persisted observations of this method may carry a site-reported zone. */
 export function reportsCheckInResetTimeZone(
   methodId: CheckInMethodId,
+  siteUrl?: string,
 ): boolean {
+  // Generic New API imports cannot establish a deployment calendar on their own.
+  if (methodId === AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn)
+    return Boolean(siteUrl && isQulinkBaseUrl(siteUrl))
   const definition: AutoCheckinMethodDefinition =
     AUTO_CHECKIN_METHOD_DEFINITIONS[methodId]
   return definition.reportsResetTimeZone === true

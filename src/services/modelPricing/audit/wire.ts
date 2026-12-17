@@ -139,6 +139,9 @@ const endpoints: Partial<Record<SiteType, Endpoint[]>> = {
   [S.RIGHT_CODE]: [
     [RIGHTCODE_ENDPOINTS.modelPricing, sourceIds.Effective, envelope.Upstreams],
   ],
+  [S.QULINK]: [
+    ["/api/dist/marketplace/models", sourceIds.Pricing, envelope.Data],
+  ],
   [S.GRSAI]: [
     [GRSAI_ENDPOINTS.modelList, sourceIds.Catalog, envelope.Data],
     [GRSAI_ENDPOINTS.modelListV2, sourceIds.Catalog, envelope.Data],

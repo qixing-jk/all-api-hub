@@ -6,6 +6,7 @@ import {
   prepareDefaultAccountKeyCreation,
   resolveCreatedAccountRuntimeKey,
 } from "~/services/accounts/keys/accountKeyCreation"
+import { buildAccountKeyResourceRuntimeKeyFromFacts } from "~/services/accounts/keys/accountRuntimeKeys"
 import {
   AccountKeyResourceError,
   ACCOUNT_KEY_DEFAULT_CREATION_POLICIES as creationPolicies,
@@ -537,6 +538,19 @@ describe("native account key creation", () => {
         facts: null,
       }),
     ).toEqual(runtime)
+    // The provider cannot reveal the key again, but the matching creation response can.
+    inventory.mockResolvedValue([
+      {
+        ...runtime,
+        capabilities: {
+          ...runtime.capabilities,
+          copy: false,
+          verify: false,
+          export: false,
+          fetchRuntimeModels: false,
+        },
+      },
+    ])
     expect(
       await resolveCreatedAccountRuntimeKey(owner, {
         ref: facts(owner).ref,
@@ -615,3 +629,27 @@ it.each(["possibly-applied", "partially-applied"] as const)(
     expect(provision).toHaveBeenCalledTimes(1)
   },
 )
+
+it("prefers a readable existing key and treats an undisclosable key as coverage without duplicating it", async () => {
+  const owner = { ...account(), siteType: "qulink" as const }
+  const visible = buildAccountKeyResourceRuntimeKeyFromFacts(
+    owner,
+    facts(owner),
+  )
+  const hidden = buildAccountKeyResourceRuntimeKeyFromFacts(owner, {
+    ...facts(owner),
+    ref: { ...facts(owner).ref, resourceId: "free:8" },
+    runtimeKey: { ...facts(owner).runtimeKey!, secretAvailable: false },
+  })
+  inventory
+    .mockResolvedValueOnce([visible, hidden])
+    .mockResolvedValueOnce([hidden])
+  await expect(ensureAccountKey(owner)).resolves.toEqual({
+    kind: "ready",
+    runtimeKey: visible,
+  })
+  await expect(ensureAccountKey(owner)).resolves.toEqual({
+    kind: "ready",
+    runtimeKey: hidden,
+  })
+})

@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { ACCOUNT_LOGIN_PROVIDERS } from "~/constants/accountLogin"
 import { RuntimeActionIds } from "~/constants/runtimeActions"
 import { SITE_TYPES } from "~/constants/siteType"
+import { accountCheckInState } from "~/services/accounts/accountStorage/accountCheckInState"
+import { normalizeSiteAccount } from "~/services/accounts/editing/accountDefaults"
 import {
   resolveAccountSiteRouteUrl,
   SITE_ROUTE_KINDS,
@@ -12,6 +14,9 @@ import { OBSERVATION_STATUSES } from "~/services/amounts/financialConstants"
 import { newApiFamilyRequests } from "~/services/apiService/newApiFamily/request"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import { createCompatibilityCheckInConfig } from "~/services/checkin/autoCheckin/configuration/compatibilityConfig"
+import { isCheckInMethodStatusCurrent } from "~/services/checkin/autoCheckin/domain"
+import { executeAccountCheckin } from "~/services/checkin/autoCheckin/execution/accountExecution"
+import { canAutomaticallyRetryCheckinResult } from "~/services/checkin/autoCheckin/execution/resultPolicy"
 import { executeSelectedCheckIn } from "~/services/checkin/autoCheckin/methods"
 import { autoCheckinMethodRegistry } from "~/services/checkin/autoCheckin/providers"
 import { newApiProvider } from "~/services/checkin/autoCheckin/providers/newApi"
@@ -53,6 +58,7 @@ vi.mock("~/services/apiService/newApiFamily/request", () => ({
   newApiFamilyRequests: {
     data: vi.fn(),
     envelope: vi.fn(),
+    payload: vi.fn(),
   },
 }))
 
@@ -222,6 +228,655 @@ function prepareAccountSession(
 }
 
 describe("newApiProvider", () => {
+  describe("Qulink points check-in", () => {
+    const qulinkAccount = buildSiteAccount({
+      ...mockAccount,
+      site_url: "https://qulink.cyou",
+      account_info: { ...mockAccount.account_info, id: "35852" },
+    })
+    const preview = {
+      day: "2026-12-02",
+      timeZone: "Asia/Shanghai",
+      rewardPoints: 10,
+      rawQuotaPerPoint: 500_000,
+      rewardRaw: 5_000_000,
+      checkedIn: false,
+      claimedAt: null,
+      serverTime: "2026-12-01T22:59:56.814Z",
+      nextCheckInAt: "2026-12-02T16:00:00.000Z",
+      token: "preview-token",
+    }
+
+    const executableAccount = {
+      ...qulinkAccount,
+      checkIn: createCompatibilityCheckInConfig({
+        siteType: SITE_TYPES.NEW_API,
+        supported: true,
+        automaticExecutionEnabled: true,
+      }),
+    }
+    const runQulink = () =>
+      executeSelectedCheckIn({
+        account: executableAccount,
+        globalAutomaticExecutionEnabled: true,
+        context: DEFAULT_PROVIDER_CONTEXT,
+      })
+
+    it.each([false, true])(
+      "does not reconcile a lost claim with tomorrow's status (checked=%s)",
+      async (checkedIn) => {
+        vi.useFakeTimers()
+        try {
+          vi.setSystemTime("2026-12-02T15:59:59Z")
+          const tomorrow = {
+            ...preview,
+            day: "2026-12-03",
+            serverTime: "2026-12-02T16:00:02Z",
+            nextCheckInAt: "2026-12-03T16:00:00Z",
+            checkedIn,
+            claimedAt: checkedIn ? "2026-12-02T16:00:01Z" : null,
+          }
+          const payload = vi.mocked(newApiFamilyRequests.payload)
+          payload.mockImplementation(async (request, options) => {
+            if (options.options?.method === "POST") {
+              request.observer?.onDispatch()
+              vi.setSystemTime(tomorrow.serverTime)
+              throw new Error("response lost")
+            }
+            return Date.now() < Date.parse(preview.nextCheckInAt)
+              ? preview
+              : tomorrow
+          })
+          await expect(runQulink()).resolves.toMatchObject({
+            kind: "executed",
+            result: {
+              status: "uncertain",
+              reasonCode: "mutation_outcome_unknown",
+              reconciliation: "unavailable",
+            },
+            confirmation: { kind: "unavailable" },
+            retryable: false,
+          })
+          expect(
+            payload.mock.calls.map(
+              ([, options]) => options.options?.method ?? "GET",
+            ),
+          ).toEqual(["GET", "GET", "POST", "GET"])
+        } finally {
+          vi.useRealTimers()
+        }
+      },
+    )
+
+    it("refreshes a preview that crosses Shanghai midnight before reporting today", async () => {
+      vi.useFakeTimers()
+      try {
+        const observedAt = Date.parse("2026-12-02T15:59:59Z")
+        vi.setSystemTime(observedAt)
+        const serverTime = "2026-12-02T16:00:02Z"
+        const payload = vi.mocked(newApiFamilyRequests.payload)
+        payload
+          .mockImplementationOnce(async () => {
+            vi.setSystemTime(serverTime)
+            return {
+              ...preview,
+              checkedIn: true,
+              claimedAt: preview.serverTime,
+            }
+          })
+          .mockResolvedValueOnce({
+            ...preview,
+            day: "2026-12-03",
+            serverTime,
+            nextCheckInAt: "2026-12-03T16:00:00Z",
+          })
+        await expect(
+          newApiProvider.getStatus!({ account: qulinkAccount, observedAt }),
+        ).resolves.toMatchObject({
+          today: "not_checked",
+          resetTimeZone: "Asia/Shanghai",
+          evidence: { observedAt: Date.parse(serverTime) },
+        })
+        expect(payload).toHaveBeenCalledTimes(2)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it("expires persisted Qulink status at Shanghai midnight even on a UTC device", async () => {
+      const methodId = "new-api:daily-checkin"
+      const observedAt = Date.parse("2026-12-02T15:59:59Z")
+      vi.mocked(newApiFamilyRequests.payload).mockResolvedValueOnce({
+        ...preview,
+        checkedIn: true,
+        claimedAt: "2026-12-02T00:00:01+08:00",
+      })
+      const status = await newApiProvider.getStatus!({
+        account: qulinkAccount,
+        observedAt,
+      })
+      const { checkIn: config } = normalizeSiteAccount({
+        ...qulinkAccount,
+        checkIn: {
+          ...qulinkAccount.checkIn,
+          methodKnowledge: {
+            methods: {
+              [methodId]: {
+                detection: {
+                  outcome: "matched",
+                  evidence: { source: "probe", observedAt },
+                },
+                status,
+              },
+            },
+          },
+        },
+      })
+      const ordinary = normalizeSiteAccount({
+        ...qulinkAccount,
+        site_url: "https://qulink.cyou.example.org",
+        checkIn: config,
+      })
+      expect(
+        ordinary.checkIn.methodKnowledge.methods[methodId]?.status,
+      ).not.toHaveProperty("resetTimeZone")
+      const stored = config.methodKnowledge.methods[methodId]?.status
+      expect(stored).toMatchObject({
+        today: "checked",
+        resetTimeZone: "Asia/Shanghai",
+      })
+      expect(isCheckInMethodStatusCurrent(methodId, stored, observedAt)).toBe(
+        true,
+      )
+      expect(
+        isCheckInMethodStatusCurrent(
+          methodId,
+          stored,
+          Date.parse("2026-12-02T16:00:00Z"),
+        ),
+      ).toBe(false)
+    })
+
+    it("retains the grant's Shanghai date when the response arrives after reset", async () => {
+      vi.useFakeTimers()
+      try {
+        const claimedAt = "2026-12-02T15:59:59Z"
+        vi.setSystemTime(claimedAt)
+        vi.mocked(newApiFamilyRequests.payload)
+          .mockResolvedValueOnce(preview)
+          .mockResolvedValueOnce(preview)
+          .mockImplementationOnce(async () => {
+            vi.setSystemTime("2026-12-02T16:00:02Z")
+            return {
+              ...preview,
+              serverTime: claimedAt,
+              claimedAt,
+              checkedIn: true,
+              claimed: true,
+            }
+          })
+        await expect(runQulink()).resolves.toMatchObject({
+          kind: "executed",
+          result: { status: "success" },
+          confirmation: {
+            kind: "response",
+            completedAt: Date.parse(claimedAt),
+            resetTimeZone: "Asia/Shanghai",
+          },
+        })
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it("attributes a negative readback received after Shanghai midnight to its server day", async () => {
+      const account = executableAccount
+      const prepare = vi
+        .spyOn(accountCheckInState, "prepareAccountForSelectedCheckIn")
+        .mockResolvedValue(account)
+      vi.useFakeTimers()
+      try {
+        vi.setSystemTime("2026-12-02T23:59:59.800+08:00")
+        const receivedAt = Date.parse("2026-12-03T00:00:00.100+08:00")
+        const payload = vi.mocked(newApiFamilyRequests.payload)
+        payload
+          .mockResolvedValueOnce(preview)
+          .mockResolvedValueOnce(preview)
+          .mockImplementationOnce(async (request) => {
+            request.observer?.onDispatch()
+            throw new Error("response lost")
+          })
+          .mockImplementationOnce(async () => {
+            vi.setSystemTime(receivedAt)
+            return { ...preview, serverTime: "2026-12-02T23:59:59.950+08:00" }
+          })
+
+        const { result } = await executeAccountCheckin(
+          account,
+          account.site_name,
+          DEFAULT_PROVIDER_CONTEXT.tempWindowRequestSource,
+          DEFAULT_PROVIDER_CONTEXT.protectionBypassExecution,
+        )
+        expect(result).toMatchObject({
+          status: "failed",
+          siteDay: "2026-12-02",
+          resetTimeZone: "Asia/Shanghai",
+          timestamp: receivedAt,
+          retryable: true,
+        })
+        expect(
+          payload.mock.calls.map(
+            ([, options]) => options.options?.method ?? "GET",
+          ),
+        ).toEqual(["GET", "GET", "POST", "GET"])
+      } finally {
+        prepare.mockRestore()
+        vi.useRealTimers()
+      }
+    })
+
+    it("keeps an unresolved execution on the original site day in account history", async () => {
+      const account = executableAccount
+      const prepare = vi
+        .spyOn(accountCheckInState, "prepareAccountForSelectedCheckIn")
+        .mockResolvedValue(account)
+      vi.useFakeTimers()
+      try {
+        vi.setSystemTime("2026-12-02T15:59:59Z")
+        vi.mocked(newApiFamilyRequests.payload)
+          .mockResolvedValueOnce(preview)
+          .mockResolvedValueOnce(preview)
+          .mockImplementationOnce(async (request) => {
+            request.observer?.onDispatch()
+            vi.setSystemTime("2026-12-02T16:00:02Z")
+            throw new Error("response lost")
+          })
+          .mockRejectedValue(new Error("unavailable"))
+        const { result } = await executeAccountCheckin(
+          account,
+          account.site_name,
+          DEFAULT_PROVIDER_CONTEXT.tempWindowRequestSource,
+          DEFAULT_PROVIDER_CONTEXT.protectionBypassExecution,
+        )
+        expect(result).toMatchObject({
+          status: "uncertain",
+          siteDay: "2026-12-02",
+          resetTimeZone: "Asia/Shanghai",
+          retryable: false,
+        })
+        expect(result.timestamp).toBe(Date.now())
+      } finally {
+        prepare.mockRestore()
+        vi.useRealTimers()
+      }
+    })
+
+    it.each([true, false])(
+      "keeps a same-day final readback without another GET (checked=%s)",
+      async (checkedIn) => {
+        const payload = vi.mocked(newApiFamilyRequests.payload)
+        payload
+          .mockResolvedValueOnce(preview)
+          .mockResolvedValueOnce(preview)
+          .mockResolvedValueOnce({})
+          .mockResolvedValueOnce({
+            ...preview,
+            checkedIn,
+            claimedAt: checkedIn ? "2026-12-02T00:00:01+08:00" : null,
+          })
+        await expect(runQulink()).resolves.toMatchObject({
+          kind: "executed",
+          result: { status: checkedIn ? "already_checked" : "failed" },
+          retryable: !checkedIn,
+        })
+        expect(payload).toHaveBeenCalledTimes(4)
+      },
+    )
+
+    it("does not count preview dispatch as a submitted claim when POST permission is denied", async () => {
+      const mutationLifecycle = createAutoCheckinMutationLifecycle()
+      const denied = new Error("Missing host permission")
+      const payload = vi.mocked(newApiFamilyRequests.payload)
+      payload
+        .mockImplementationOnce(async (request) => {
+          request.observer?.onDispatch()
+          request.observer?.onResponse()
+          return preview
+        })
+        .mockRejectedValueOnce(denied)
+        .mockRejectedValue(new Error("readback unavailable"))
+      await expect(
+        checkInForTest(qulinkAccount, {
+          ...DEFAULT_PROVIDER_CONTEXT,
+          mutationLifecycle,
+        }),
+      ).rejects.toBe(denied)
+      expect(mutationLifecycle.dispatched).toBe(false)
+      expect(payload).toHaveBeenCalledTimes(2)
+    })
+
+    it("observes the POST alone when its response is lost and readback succeeds", async () => {
+      const mutationLifecycle = createAutoCheckinMutationLifecycle()
+      const payload = vi.mocked(newApiFamilyRequests.payload)
+      payload.mockImplementation(async (request, options) => {
+        request.observer?.onDispatch()
+        if (options.options?.method === "POST")
+          throw new Error("connection reset")
+        request.observer?.onResponse()
+        return preview
+      })
+      await expect(
+        checkInForTest(qulinkAccount, {
+          ...DEFAULT_PROVIDER_CONTEXT,
+          mutationLifecycle,
+        }),
+      ).resolves.toMatchObject({ status: "failed" })
+      expect(payload.mock.calls.map(([request]) => request.observer)).toEqual([
+        undefined,
+        mutationLifecycle,
+        undefined,
+      ])
+      expect(mutationLifecycle).toMatchObject({
+        dispatched: true,
+        responseReceived: false,
+      })
+    })
+
+    it("discovers check-in status from Qulink's points route", async () => {
+      vi.mocked(newApiFamilyRequests.payload).mockResolvedValueOnce(preview)
+
+      await expect(
+        newApiProvider.detect!({ account: qulinkAccount, observedAt: 701 }),
+      ).resolves.toMatchObject({
+        detection: {
+          outcome: "matched",
+          evidence: { source: "probe", observedAt: 701 },
+        },
+        status: {
+          outcome: "known",
+          availability: "enabled",
+          today: "not_checked",
+          evidence: { source: "probe", observedAt: 701 },
+        },
+      })
+      expect(newApiFamilyRequests.payload).toHaveBeenCalledWith(
+        expect.objectContaining({
+          baseUrl: "https://qulink.cyou",
+          auth: expect.objectContaining({ userId: "35852" }),
+        }),
+        { endpoint: "/api/points/check-in" },
+      )
+      expect(newApiFamilyRequests.envelope).not.toHaveBeenCalled()
+    })
+
+    it("reads the checked-in state from Qulink's bare points response", async () => {
+      vi.mocked(newApiFamilyRequests.payload).mockResolvedValueOnce({
+        ...preview,
+        checkedIn: true,
+        claimedAt: "2026-12-02T00:00:01.000+08:00",
+      })
+
+      await expect(
+        newApiProvider.getStatus!({
+          account: qulinkAccount,
+          observedAt: 702,
+        }),
+      ).resolves.toMatchObject({
+        outcome: "known",
+        availability: "enabled",
+        today: "checked",
+        evidence: { source: "probe", observedAt: 702 },
+      })
+      expect(newApiFamilyRequests.payload).toHaveBeenCalledWith(
+        expect.objectContaining({
+          baseUrl: "https://qulink.cyou",
+          auth: expect.objectContaining({ userId: "35852" }),
+        }),
+        { endpoint: "/api/points/check-in" },
+      )
+    })
+
+    it("claims the previewed reward with the native request contract", async () => {
+      vi.mocked(newApiFamilyRequests.payload)
+        .mockResolvedValueOnce(preview)
+        .mockResolvedValueOnce({
+          ...preview,
+          checkedIn: true,
+          claimedAt: "2026-12-02T00:00:01.000+08:00",
+          claimed: true,
+        })
+
+      const result = await newApiProvider.checkIn(
+        {
+          ...qulinkAccount,
+          site_type: SITE_TYPES.QULINK,
+          authType: AuthTypeEnum.Cookie,
+        },
+        DEFAULT_PROVIDER_CONTEXT,
+      )
+      expect(result).toMatchObject({ status: CHECKIN_RESULT_STATUS.SUCCESS })
+      expect(JSON.stringify(result)).not.toContain("preview-token")
+      expect(
+        vi.mocked(newApiFamilyRequests.payload).mock.calls[1]?.[0]
+          .requestHeaders,
+      ).toBeUndefined()
+      expect(newApiFamilyRequests.payload).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({
+          auth: expect.objectContaining({ userId: "35852" }),
+        }),
+        { endpoint: "/api/points/check-in" },
+      )
+      expect(newApiFamilyRequests.payload).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({
+          forceTempWindow: true,
+          auth: expect.objectContaining({ userId: "35852" }),
+        }),
+        {
+          endpoint: "/api/points/check-in",
+          options: {
+            method: "POST",
+            body: "{}",
+            headers: { "x-preview-token": "preview-token" },
+          },
+        },
+      )
+      expect(newApiFamilyRequests.envelope).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ["network failure", new Error("connection reset")],
+      ["timeout", new Error("request timed out")],
+    ])("reads back after a dispatched Qulink POST %s", async (_case, error) => {
+      const lifecycle = createAutoCheckinMutationLifecycle()
+      vi.mocked(newApiFamilyRequests.payload)
+        .mockResolvedValueOnce(preview)
+        .mockImplementationOnce(async (_request, options) => {
+          if (options?.options?.method === "POST") lifecycle.onDispatch()
+          throw error
+        })
+        .mockResolvedValueOnce({
+          ...preview,
+          checkedIn: true,
+          claimedAt: "2026-12-02T00:00:01.000+08:00",
+        })
+
+      const result = await checkInForTest(qulinkAccount, {
+        ...DEFAULT_PROVIDER_CONTEXT,
+        mutationLifecycle: lifecycle,
+      })
+
+      expect(result.status).toBe(CHECKIN_RESULT_STATUS.ALREADY_CHECKED)
+      expect(lifecycle.dispatched).toBe(true)
+      expect(newApiFamilyRequests.payload).toHaveBeenCalledTimes(3)
+      expect(newApiFamilyRequests.payload).toHaveBeenNthCalledWith(
+        3,
+        expect.anything(),
+        { endpoint: "/api/points/check-in" },
+      )
+    })
+
+    it.each([
+      {
+        name: "matching-day not-checked state",
+        readback: { ...preview, checkedIn: false },
+        expected: CHECKIN_RESULT_STATUS.FAILED,
+      },
+      {
+        name: "matching-day checked state",
+        readback: {
+          ...preview,
+          checkedIn: true,
+          claimedAt: "2026-12-02T00:00:01.000+08:00",
+        },
+        expected: CHECKIN_RESULT_STATUS.ALREADY_CHECKED,
+      },
+      {
+        name: "different-day checked state",
+        readback: {
+          ...preview,
+          day: "2026-12-01",
+          serverTime: "2026-12-01T12:00:00.000+08:00",
+          nextCheckInAt: "2026-12-02T00:00:00.000+08:00",
+          checkedIn: true,
+          claimedAt: "2026-12-01T12:00:01.000+08:00",
+        },
+        expected: CHECKIN_RESULT_STATUS.UNCERTAIN,
+      },
+      {
+        name: "missing-day checked state",
+        readback: {
+          ...preview,
+          day: undefined,
+          checkedIn: true,
+          claimedAt: "2026-12-02T00:00:01.000+08:00",
+        },
+        expected: CHECKIN_RESULT_STATUS.UNCERTAIN,
+      },
+      {
+        name: "missing-token checked state",
+        readback: {
+          ...preview,
+          token: undefined,
+          checkedIn: true,
+          claimedAt: "2026-12-02T00:00:01.000+08:00",
+        },
+        expected: CHECKIN_RESULT_STATUS.UNCERTAIN,
+      },
+      {
+        name: "malformed checked state",
+        readback: {
+          ...preview,
+          rewardPoints: 0,
+          checkedIn: true,
+          claimedAt: "2026-12-02T00:00:01.000+08:00",
+        },
+        expected: CHECKIN_RESULT_STATUS.UNCERTAIN,
+      },
+    ])(
+      "only permits retry after a valid readback for the previewed day ($name)",
+      async ({ readback, expected }) => {
+        const lifecycle = createAutoCheckinMutationLifecycle()
+        vi.mocked(newApiFamilyRequests.payload)
+          .mockResolvedValueOnce(preview)
+          .mockImplementationOnce(async (_request, options) => {
+            if (options?.options?.method === "POST") lifecycle.onDispatch()
+            return { checkedIn: false }
+          })
+          .mockResolvedValueOnce(readback)
+
+        const result = await checkInForTest(qulinkAccount, {
+          ...DEFAULT_PROVIDER_CONTEXT,
+          mutationLifecycle: lifecycle,
+        })
+
+        expect(result.status).toBe(expected)
+        expect(
+          canAutomaticallyRetryCheckinResult(result, "new-api:daily-checkin"),
+        ).toBe(expected === CHECKIN_RESULT_STATUS.FAILED)
+        expect(newApiFamilyRequests.payload).toHaveBeenCalledTimes(3)
+      },
+    )
+
+    it("reads back when a successful HTTP response has an incomplete claim body", async () => {
+      const lifecycle = createAutoCheckinMutationLifecycle()
+      vi.mocked(newApiFamilyRequests.payload)
+        .mockResolvedValueOnce(preview)
+        .mockImplementationOnce(async (_request, options) => {
+          if (options?.options?.method === "POST") lifecycle.onDispatch()
+          lifecycle.onResponse()
+          return { checkedIn: true }
+        })
+        .mockResolvedValueOnce({
+          ...preview,
+          checkedIn: true,
+          claimedAt: "2026-12-02T00:00:01.000+08:00",
+        })
+
+      const result = await checkInForTest(qulinkAccount, {
+        ...DEFAULT_PROVIDER_CONTEXT,
+        mutationLifecycle: lifecycle,
+      })
+
+      expect(result.status).toBe(CHECKIN_RESULT_STATUS.ALREADY_CHECKED)
+      expect(newApiFamilyRequests.payload).toHaveBeenCalledTimes(3)
+    })
+
+    it("does not retry when Qulink readback cannot establish today's status", async () => {
+      const lifecycle = createAutoCheckinMutationLifecycle()
+      vi.mocked(newApiFamilyRequests.payload)
+        .mockResolvedValueOnce(preview)
+        .mockImplementationOnce(async (_request, options) => {
+          if (options?.options?.method === "POST") lifecycle.onDispatch()
+          throw new Error("response lost")
+        })
+        .mockResolvedValueOnce({ checkedIn: "false" })
+
+      const result = await checkInForTest(qulinkAccount, {
+        ...DEFAULT_PROVIDER_CONTEXT,
+        mutationLifecycle: lifecycle,
+      })
+
+      expect(result.status).toBe(CHECKIN_RESULT_STATUS.UNCERTAIN)
+      expect(
+        canAutomaticallyRetryCheckinResult(result, "new-api:daily-checkin"),
+      ).toBe(false)
+      expect(newApiFamilyRequests.payload).toHaveBeenCalledTimes(3)
+    })
+
+    it("does not post again when the status preview says today's reward is claimed", async () => {
+      vi.mocked(newApiFamilyRequests.payload).mockResolvedValueOnce({
+        ...preview,
+        checkedIn: true,
+        claimedAt: "2026-12-02T00:00:01.000+08:00",
+      })
+
+      await expect(
+        newApiProvider.checkIn(qulinkAccount, DEFAULT_PROVIDER_CONTEXT),
+      ).resolves.toMatchObject({
+        status: CHECKIN_RESULT_STATUS.ALREADY_CHECKED,
+      })
+      expect(newApiFamilyRequests.payload).toHaveBeenCalledTimes(1)
+      expect(newApiFamilyRequests.envelope).not.toHaveBeenCalled()
+    })
+
+    it("rejects malformed status without sending a claim", async () => {
+      vi.mocked(newApiFamilyRequests.payload).mockResolvedValueOnce({
+        ...preview,
+        rewardPoints: 0,
+      })
+
+      await expect(
+        newApiProvider.checkIn(qulinkAccount, DEFAULT_PROVIDER_CONTEXT),
+      ).resolves.toMatchObject({
+        status: CHECKIN_RESULT_STATUS.FAILED,
+        reasonCode: "checkin_unconfirmed",
+      })
+      expect(newApiFamilyRequests.payload).toHaveBeenCalledTimes(1)
+    })
+  })
+
   it.each([
     "flowbee.top",
     "https://flowbee.top.other.example",

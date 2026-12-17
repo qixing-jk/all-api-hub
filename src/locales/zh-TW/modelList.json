@@ -463,6 +463,7 @@
     "noCompatibleTitle": "{{modelId}} 無可用金鑰",
     "openKeyManagement": "前往 {{accountName}} 的金鑰管理",
     "secretUnavailable": "已有金鑰符合此模型和路線，但無法讀取完整值。請前往金鑰管理查看。",
+    "selectedRouteHint": "新金鑰將使用目前選取的路線。",
     "selectHint": "請選擇要用於該模型的金鑰。",
     "selectLabel": "可用金鑰",
     "selectPlaceholder": "請選擇金鑰",

@@ -71,6 +71,15 @@ function getConfirmedSiteAttribution(
   timestamp: number,
   confirmation?: CheckInConfirmation,
 ): Pick<CheckinAccountResult, "siteDay" | "resetTimeZone"> {
+  if (
+    confirmation?.kind === CHECK_IN_CONFIRMATION_KINDS.Unavailable &&
+    confirmation.attempt
+  )
+    return getCheckInSiteAttribution(
+      methodId,
+      confirmation.attempt.startedAt,
+      confirmation.attempt.resetTimeZone,
+    )
   if (confirmation?.kind === CHECK_IN_CONFIRMATION_KINDS.Response)
     return getCheckInSiteAttribution(
       methodId,
@@ -84,7 +93,8 @@ function getConfirmedSiteAttribution(
     const { evidence, resetTimeZone } = confirmation.status
     return getCheckInSiteAttribution(
       methodId,
-      "observedAt" in evidence ? evidence.observedAt : timestamp,
+      confirmation.serverTime ??
+        ("observedAt" in evidence ? evidence.observedAt : timestamp),
       resetTimeZone,
     )
   }

@@ -39,9 +39,16 @@ import {
   type MetricAggregationCoverage,
   type TodayTimestampRange,
 } from "~/services/apiService/newApiFamily/default/accountDataUtils"
+import { isQulinkBaseUrl } from "~/services/apiService/newApiFamily/dialect"
 import { NEW_API_FINANCIAL_CONTRACT_VERSIONS } from "~/services/apiService/newApiFamily/financialContractVersions"
 import { newApiFinancialAmount } from "~/services/apiService/newApiFamily/quotaAsset"
 import { newApiFamilyRequests } from "~/services/apiService/newApiFamily/request"
+import {
+  fetchPointsIncome,
+  fetchPointsUsage,
+  fetchQulinkBalance,
+  fetchQulinkPointsWalletBalance,
+} from "~/services/apiService/newApiFamily/variants/qulinkStats"
 import { REQUEST_CONFIG } from "~/services/apiTransport/constant"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
 import { LogType } from "~/services/history/usageHistory/usageLogModel"
@@ -58,7 +65,6 @@ import { createLogger } from "~/utils/core/logger"
 
 const logger = createLogger("NewApiFamilyAccountData")
 const NEW_API_FINANCIAL_ADAPTER = "new-api-family"
-
 const EMPTY_TODAY_USAGE: TodayUsageData = {
   today_quota_consumption: 0,
   today_prompt_tokens: 0,
@@ -236,6 +242,9 @@ const classifyMetricCollection = <T>(
 export async function fetchAccountQuota(
   request: ApiServiceRequest,
 ): Promise<unknown> {
+  if (isQulinkBaseUrl(request.baseUrl)) {
+    return (await fetchQulinkPointsWalletBalance(request)).points
+  }
   const userData = await newApiFamilyRequests.data<{ quota?: unknown }>(
     request,
     {
@@ -252,6 +261,9 @@ export async function fetchAccountBalance(
   request: ApiServiceAccountRequest,
   readQuota = fetchAccountQuota,
 ) {
+  if (isQulinkBaseUrl(request.baseUrl)) {
+    return fetchQulinkBalance(request, NEW_API_FINANCIAL_ADAPTER)
+  }
   const value = await readQuota(request)
   const nativeAmount = newApiFinancialAmount(
     value,
@@ -696,6 +708,7 @@ export async function fetchTodayUsage(
     }
   }
 
+  if (isQulinkBaseUrl(request.baseUrl)) return fetchPointsUsage(request)
   try {
     return await fetchTodayUsageFast(request, timestampRange, queryConfig)
   } catch (error) {
@@ -728,6 +741,7 @@ export async function fetchTodayIncome(
     }
   }
 
+  if (isQulinkBaseUrl(request.baseUrl)) return fetchPointsIncome(request)
   const exchangeRate =
     typeof request.exchangeRate === "number" &&
     Number.isFinite(request.exchangeRate) &&

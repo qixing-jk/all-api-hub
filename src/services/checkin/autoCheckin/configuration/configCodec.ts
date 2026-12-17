@@ -408,7 +408,10 @@ const normalizeRouteOverrides = (
 /**
  * Strictly normalizes persisted V7 check-in state without making any method executable.
  */
-export function normalizeCheckInConfigV7(value: unknown): CheckInConfig {
+export function normalizeCheckInConfigV7(
+  value: unknown,
+  siteUrl?: string,
+): CheckInConfig {
   const raw = isRecord(value) ? value : {}
   const rawMethodKnowledge = isRecord(raw.methodKnowledge)
     ? raw.methodKnowledge
@@ -429,7 +432,7 @@ export function normalizeCheckInConfigV7(value: unknown): CheckInConfig {
     if (!detection) continue
     const status = normalizeStatus(
       rawKnowledge.status,
-      reportsCheckInResetTimeZone(methodId),
+      reportsCheckInResetTimeZone(methodId, siteUrl),
     )
     methods[methodId] = {
       detection,

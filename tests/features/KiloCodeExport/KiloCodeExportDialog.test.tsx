@@ -612,6 +612,72 @@ describe("KiloCodeExportDialog", () => {
     },
   )
 
+  it("distinguishes an unavailable last key, its recovery and an empty inventory", async () => {
+    const user = userEvent.setup()
+    const site = createDisplayAccount({ siteType: SITE_TYPES.QULINK })
+    mockUseAccountData.mockReturnValue({
+      enabledAccounts: [],
+      enabledDisplayData: [site],
+    })
+    const archive = buildAccountKeyResourceRuntimeKey(site, {
+      ref: {
+        accountId: site.id,
+        siteType: site.siteType,
+        scopeKey: "account",
+        resourceId: "free:1",
+      },
+      label: "Archive",
+      secret: "sk-archive",
+      status: "active",
+    })
+    const fetch = vi
+      .spyOn(requests, "fetchDisplayAccountRuntimeKeys")
+      .mockResolvedValueOnce([archive])
+      .mockResolvedValueOnce([
+        {
+          ...archive,
+          secret: "",
+          capabilities: { ...archive.capabilities, export: false },
+        },
+      ])
+      .mockResolvedValueOnce([archive])
+      .mockResolvedValueOnce([])
+    onTestFinished(() => fetch.mockRestore())
+    render(
+      <KiloCodeExportDialog
+        isOpen
+        onClose={() => {}}
+        initialSelectedSiteIds={[site.id]}
+      />,
+    )
+    const refresh = () =>
+      user.click(screen.getByRole("button", { name: "common:actions.refresh" }))
+    const copy = await screen.findByRole("button", {
+      name: "exportTools:kiloCode.actions.copyKiloV7Provider",
+    })
+    await waitFor(() => expect(copy).toBeEnabled())
+    await refresh()
+    const unavailable = "exportTools:kiloCode.messages.noExportableTokens"
+    const cleared = "exportTools:kiloCode.messages.selectionUnavailable"
+    expect(await screen.findByText(unavailable)).toBeVisible()
+    expect(screen.queryByText(cleared)).toBeNull()
+    expect(copy).toBeDisabled()
+    await refresh()
+    expect(await screen.findByText(cleared)).toBeVisible()
+    expect(screen.queryByText(unavailable)).toBeNull()
+    expect(screen.getByText("0/1")).toBeVisible()
+    expect(copy).toBeDisabled()
+    await refresh()
+    expect(
+      await screen.findByText(
+        "exportTools:kiloCode.messages.noTokensDescription",
+      ),
+    ).toBeVisible()
+    expect(screen.queryByText(cleared)).toBeNull()
+    expect(screen.queryByText(unavailable)).toBeNull()
+    expect(mockFetchOpenAICompatibleModelIds).toHaveBeenCalledTimes(1)
+  })
+
   it.each(["initial", "refresh", "partial"])(
     "never substitutes another key for an unavailable selection on %s",
     async (phase) => {

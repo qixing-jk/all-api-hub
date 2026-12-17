@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
+import { compatibleUserContentSessionExtractor } from "~/services/accountSiteOnboarding/contentSession/compatibleUser"
 import { extractContentSession } from "~/services/accountSiteOnboarding/contentSession/extraction"
+import { newApiAuthBundleContentSessionExtractor } from "~/services/accountSiteOnboarding/contentSession/newApiAuthBundle"
 import { ContentSessionProtocolError } from "~/services/accountSiteOnboarding/contracts"
 import type {
   ContentSessionExtractionContext,
@@ -63,6 +65,31 @@ describe("extractContentSession", () => {
     expect(probe).toHaveBeenCalledTimes(1)
     expect(extract).not.toHaveBeenCalled()
     expect(assertOrigin).toHaveBeenCalledTimes(2)
+  })
+
+  it("uses Qulink's cached identity without attempting New API session refresh", async () => {
+    const values = new Map([["dist_user_id", "42"]])
+    vi.stubGlobal("location", { origin: "https://qulink.cyou" })
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => values.get(key) ?? null,
+    })
+    const fetchMock = vi.fn()
+    vi.stubGlobal("fetch", fetchMock)
+    mockGetContentSessionExtractors.mockReturnValue([
+      newApiAuthBundleContentSessionExtractor,
+      compatibleUserContentSessionExtractor,
+    ])
+
+    await expect(
+      extractContentSession(
+        context({
+          url: "https://qulink.cyou/dashboard",
+          siteTypeHint: SITE_TYPES.QULINK,
+        }),
+        vi.fn(),
+      ),
+    ).resolves.toMatchObject({ userId: "42" })
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it.each([

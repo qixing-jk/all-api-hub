@@ -463,6 +463,7 @@
     "noCompatibleTitle": "{{modelId}} に対応するキーがありません",
     "openKeyManagement": "{{accountName}} のキー管理を開く",
     "secretUnavailable": "このモデルとルートに対応するキーがありますが、完全な値を取得できません。キー管理で確認してください。",
+    "selectedRouteHint": "新しいキーには現在選択中のルートを使用します。",
     "selectHint": "このモデルに使用するキーを選択してください。",
     "selectLabel": "対応キー",
     "selectPlaceholder": "キーを選択",

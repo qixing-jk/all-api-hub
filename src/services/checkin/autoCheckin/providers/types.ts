@@ -18,7 +18,7 @@ import {
  *
  * There is deliberately no `retryable` field: whether an outcome may be retried
  * the same day belongs to the retry policy, which derives it from the reason
- * code, and a provider-side flag was ignored at every call site.
+ * code.
  */
 export interface AutoCheckinProviderResult<
   TData = unknown,

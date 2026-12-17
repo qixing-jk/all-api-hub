@@ -23,6 +23,11 @@ import {
   type ResourceFieldOption,
 } from "~/services/apiAdapters/contracts/accountKeyResource"
 import { DAHL_KEY_RESOURCE_FIELDS as fields } from "~/services/apiAdapters/dahl/keyResourceFields"
+import { createPointsKeyEditor } from "~/services/apiAdapters/newApi/keys/qulinkEditor"
+import {
+  POINTS_KEY_FIELDS,
+  POINTS_KEY_STRATEGIES,
+} from "~/services/apiAdapters/newApi/keys/qulinkKeyFields"
 import {
   OPENROUTER_KEY_FIELD_IDS,
   OPENROUTER_KEY_LIMIT_MODES,
@@ -923,6 +928,47 @@ describe("useAccountKeyResourceController", () => {
       }),
     }),
     ...overrides,
+  })
+
+  it("preselects all Qulink models only when switching providers, including back to automatic routing", async () => {
+    const editor = createPointsKeyEditor(
+      {
+        maxPoints: 1250,
+        routes: [
+          { id: "a", asset: "free", public_code: "A", models: ["one", "two"] },
+          { id: "b", asset: "free", public_code: "B", models: ["three"] },
+        ],
+      },
+      { modelContext: { modelId: "one" } },
+    )
+    const { result } = renderRecoveryController(
+      recoverySession({ openCreateEditor: vi.fn().mockResolvedValue(editor) }),
+    )
+    await waitFor(() => expect(result.current.rows).toHaveLength(1))
+    await act(async () => result.current.openCreate())
+    const id = result.current.editor!.editorId
+    const change = async (pointsRoute: string, models: string[]) => {
+      const values = {
+        ...editor.initialValues,
+        [POINTS_KEY_FIELDS.Route]: pointsRoute,
+        [POINTS_KEY_FIELDS.Models]: models,
+      }
+      act(() => result.current.setEditorValues(id, values))
+      await act(async () =>
+        result.current.loadEditorOptions(id, POINTS_KEY_FIELDS.Models, values),
+      )
+      return result.current.editor?.values[POINTS_KEY_FIELDS.Models]
+    }
+    expect(await change(POINTS_KEY_STRATEGIES.Marketplace, ["one"])).toEqual([
+      "one",
+    ])
+    expect(await change("a", [])).toEqual(["one", "two"])
+    expect(await change("a", ["two"])).toEqual(["two"])
+    expect(await change(POINTS_KEY_STRATEGIES.Marketplace, [])).toEqual([
+      "one",
+      "three",
+      "two",
+    ])
   })
 
   it("shows a validation exception without dispatching a mutation", async () => {

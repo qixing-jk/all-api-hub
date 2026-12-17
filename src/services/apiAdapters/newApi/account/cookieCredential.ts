@@ -1,3 +1,4 @@
+import { resolveNewApiFamilyEndpoint } from "~/services/apiService/newApiFamily/dialect"
 import { getCookieHeaderForUrlResult } from "~/utils/browser/cookieHelper"
 import { getAllCookieStores } from "~/utils/browser/cookies"
 
@@ -12,7 +13,7 @@ export async function captureNewApiLoginCookieCredential(
   const store = stores.find((candidate) => candidate.tabIds.includes(tabId))
   if (!store) return null
   const result = await getCookieHeaderForUrlResult(
-    new URL("/api/user/self", origin).href,
+    new URL(resolveNewApiFamilyEndpoint(origin, "/api/user/self"), origin).href,
     {
       storeId: store.id,
       includeSession: true,

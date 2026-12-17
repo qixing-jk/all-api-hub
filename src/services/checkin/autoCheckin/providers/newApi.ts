@@ -61,6 +61,11 @@ import {
   resolveTurnstileAssistedCheckinResult,
 } from "~/services/checkin/autoCheckin/providers/newApiTurnstile"
 import {
+  getQulinkCheckInStatus,
+  isQulinkCheckInAccount,
+  performQulinkCheckIn,
+} from "~/services/checkin/autoCheckin/providers/qulink"
+import {
   AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS,
   AUTO_CHECKIN_USER_CHECKIN_ENDPOINT,
   getEffectiveAuthType,
@@ -369,6 +374,9 @@ async function checkinNewApi(
   account: SiteAccount,
   context: AutoCheckinProviderContext,
 ): Promise<CheckinResult> {
+  if (isQulinkCheckInAccount(account))
+    return performQulinkCheckIn(account, context)
+
   const tempWindowRequestSource = normalizeTempWindowRequestSource(
     context.tempWindowRequestSource,
   )
@@ -708,6 +716,14 @@ const getStatus: NonNullable<AutoCheckinProvider["getStatus"]> = async ({
   signal,
   dayBoundaryGuardOwner,
 }) => {
+  if (account && isQulinkCheckInAccount(account)) {
+    return getQulinkCheckInStatus({
+      account,
+      observedAt,
+      ...(request ? { request } : {}),
+      ...(signal ? { signal } : {}),
+    })
+  }
   const startedDay = formatLocalDayKey()
   const readStatus =
     dayBoundaryGuardOwner === CHECK_IN_STATUS_DAY_GUARD_OWNERS.Caller

@@ -493,6 +493,7 @@
     "noCompatibleTitle": "No hay claves compatibles para {{modelId}}",
     "openKeyManagement": "Abrir gestión de claves para {{accountName}}",
     "secretUnavailable": "Hay una clave para este modelo y esta ruta, pero no se puede obtener su valor completo. Revísala en la gestión de claves.",
+    "selectedRouteHint": "La nueva clave usará la ruta seleccionada actualmente.",
     "selectHint": "Selecciona qué clave quieres usar para este modelo.",
     "selectLabel": "Clave compatible",
     "selectPlaceholder": "Seleccionar una clave",

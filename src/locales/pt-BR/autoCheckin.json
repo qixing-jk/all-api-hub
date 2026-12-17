@@ -317,6 +317,7 @@
     "method_not_matched": "O método de check-in não corresponde mais a este site. Detecte-o novamente.",
     "method_unavailable": "O método de check-in selecionado está indisponível. Detecte-o novamente.",
     "method_unsupported": "Este site não suporta o método de check-in selecionado. Detecte novamente ou escolha outro.",
+    "mutation_outcome_unknown": "A solicitação de check-in foi enviada, mas o site não conseguiu confirmar o resultado. Confira o registro de hoje antes de tentar novamente.",
     "network_error": "A conexão de rede falhou e o check-in não terminou. Verifique a conexão e tente novamente.",
     "no_available_method": "Nenhum método de check-in integrado disponível. Use uma URL externa ou solicite suporte.",
     "no_provider": "O tipo de site desta conta ainda não suporta check-in automático.",

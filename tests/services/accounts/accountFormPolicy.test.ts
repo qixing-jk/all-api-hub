@@ -71,6 +71,26 @@ describe("registered account form policy", () => {
     ])
   })
 
+  it.each([
+    [SITE_TYPES.QULINK, true],
+    [SITE_TYPES.NEW_API, false],
+  ] as const)(
+    "scopes browser Cookie access by site type %s",
+    (siteType, supported) => {
+      const policy = getAccountDialogSitePolicy(siteType)
+      expect(Boolean(policy.usesBrowserCookieSession)).toBe(supported)
+      expect(
+        getAccountFormIssues({
+          ...fields,
+          userId: "42",
+          siteType,
+          authType: AuthTypeEnum.Cookie,
+          cookieAuthSessionCookie: " ",
+        }),
+      ).toEqual(supported ? [] : [{ field: "cookie", kind: "missing" }])
+    },
+  )
+
   it("requires a nonblank New API username", () => {
     expect(
       getAccountFormIssues({

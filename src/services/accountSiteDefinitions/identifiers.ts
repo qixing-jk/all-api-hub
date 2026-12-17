@@ -13,6 +13,7 @@ export const SITE_TYPES = {
   APIYI: "apiyi",
   LAOZHANG: "laozhang",
   SHELL_API: "shell-api",
+  QULINK: "qulink",
   MODELFLARE: "ModelFlare",
   ANYROUTER: "anyrouter",
   VELOERA: "Veloera",
@@ -91,6 +92,13 @@ export const MODELFLARE_HOSTNAME = "modelflare.dev"
  * deployment-specific header: https://modelflare.dev/
  */
 export const MODELFLARE_USER_ID_HEADER_NAME = "X-ModelFlare-User"
+
+/**
+ * Qulink is a branded New API fork whose console keeps the shared account
+ * origin but serves account routes under `/api/dist`.
+ */
+export const QULINK_HOSTNAMES = ["qulink.cyou"] as const
+export const QULINK_USER_ID_KEY = "dist_user_id"
 
 export const AIHUBMIX_API_ORIGIN = "https://aihubmix.com"
 export const AIHUBMIX_WEB_ORIGIN = "https://console.aihubmix.com"
@@ -515,3 +523,10 @@ export function isCanonicalMidcodeUrl(value: string): boolean {
     return false
   }
 }
+
+/** Storage formats can be shared by several deployments. */
+export const BROWSER_USER_STORES = {
+  ApiYi: "apiyi",
+  VApi: "v-api",
+  Qulink: "qulink",
+} as const

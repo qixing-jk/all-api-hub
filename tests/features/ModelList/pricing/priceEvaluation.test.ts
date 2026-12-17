@@ -25,6 +25,7 @@ import {
 } from "~/features/ModelList/pricing/priceEvaluation"
 import { createBatchVerifyModelItems } from "~/features/ModelList/verification/batchVerification"
 import { buildAIHubMixPricingResponse } from "~/services/apiAdapters/aihubmix/models/catalogMapping"
+import { normalizeQulinkModelPricingResponse } from "~/services/apiAdapters/newApi/pricing/qulinkModelPricing"
 import { createOpenRouterCatalogPricingResponse } from "~/services/apiAdapters/openrouter/models/providerModelCatalog"
 import {
   MODEL_PRICING_BILLING_TYPES as BILLING,
@@ -45,6 +46,7 @@ import {
 import { createModelIdentityIndex } from "~/services/models/modelMetadata/modelIdentityIndex"
 import { API_TYPES } from "~/services/verification/aiApiVerification"
 import type { CurrencyType } from "~/types"
+import tieredPointsQuote from "~~/tests/services/apiAdapters/newApi/pricing/fixtures/qulink-tiered-points.json"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 import {
   buildModelListAccountFixture,
@@ -435,6 +437,44 @@ describe("model list price evaluation", () => {
       missingAdjustments: ["account-level", "rpm"],
     })
   })
+  it("exposes both Qulink context tiers without using either tier for model comparisons", () => {
+    const [catalogModel] = normalizeQulinkModelPricingResponse({
+      mode: "points",
+      quotes: [{ ...tieredPointsQuote, provider_id: "P62018", quote_id: "q1" }],
+    }).data
+    const raw = buildModelListItemFixture("tiered-points", {})
+    raw.groupContext = { ...raw.groupContext, accessState: "not-applicable" }
+    raw.model = { ...raw.model, ...catalogModel! }
+
+    const [item] = calculate([raw])
+    const [ranked] = rankModelListPrices({
+      ...options,
+      items: [item!],
+      sortMode: MODEL_LIST_SORT_MODES.PRICE_ASC,
+      compareAcrossSources: true,
+    })
+
+    expect(ranked?.model.quotaPricing).toBeUndefined()
+    expect(ranked?.calculatedPrice.quotaQuote).toBeUndefined()
+    expect(
+      ranked?.readOfferPrices?.(
+        ranked.referenceOfferIds ?? [],
+        OFFER_SCOPE.REFERENCE,
+      ),
+    ).toMatchObject([
+      {
+        offer: { scope: { label: "P62018 · 输入上下文 ≤ 272,000 Token" } },
+        publishedUnitPrices: [{ amount: 3133.44 }, { amount: 15667.2 }],
+      },
+      {
+        offer: { scope: { label: "P62018 · 输入上下文 > 272,000 Token" } },
+        publishedUnitPrices: [{ amount: 6266.88 }, { amount: 23500.8 }],
+      },
+    ])
+    expect(ranked?.isPriceComparable).toBe(false)
+    expect(ranked?.isLowestPrice).toBe(false)
+  })
+
   it("keeps published search rates in the search-unit group", () => {
     const raw = buildModelListItemFixture("native-search", {})
     raw.model.publishedUnitPrices = [

@@ -14,6 +14,41 @@ const authorizeAtAcquire = async () => {
   throw new Error("Authorization is handled by the stubbed acquisition")
 }
 
+it.each([
+  ["/api/points/keys", "/api/dist/site/info"],
+  ["/api/points/key-secret", "/api/dist/site/info"],
+  ["/api/points/key-status", "/api/dist/site/info"],
+  ["/api/points/check-in", ""],
+])(
+  "uses a lightweight document only for Qulink points key actions (%s)",
+  async (path, page) => {
+    const origin = "https://qulink.cyou"
+    const acquire = vi
+      .spyOn(tempWindowBackgroundRuntime, "acquire")
+      .mockRejectedValue(new Error("Stopped before opening a page"))
+    try {
+      await executeAuthorizedTempContextTask(
+        {
+          kind: TEMP_CONTEXT_TASK_KINDS.ExplicitPageFetch,
+          params: {
+            siteType: SITE_TYPES.QULINK,
+            originUrl: origin,
+            fetchUrl: origin + path,
+            fetchOptions: { method: "POST" },
+            authType: AuthTypeEnum.Cookie,
+          },
+        },
+        PROTECTION_BYPASS_SURFACES.Options,
+        authorizeAtAcquire,
+        vi.fn(),
+      )
+      expect(acquire.mock.calls[0]?.[0]).toBe(origin + page)
+    } finally {
+      acquire.mockRestore()
+    }
+  },
+)
+
 it("opens a temporary bearer request in its pinned browser cookie store", async () => {
   const acquire = vi
     .spyOn(tempWindowBackgroundRuntime, "acquire")

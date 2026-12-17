@@ -1,7 +1,18 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
 
 import type { KiloCodeAccountExportSelection } from "~/features/KiloCodeExport/kiloCodeAccountExport"
 import { useKiloCodeAccountModelDiscovery } from "~/features/KiloCodeExport/useKiloCodeAccountModelDiscovery"
+import { fetchDisplayAccountRuntimeKeys } from "~/services/accounts/utils/apiServiceRequest"
+import { createAccountRuntimeKeyExportSource } from "~/services/accounts/utils/credentialExport"
+import { apiCredentialProfilesStorage } from "~/services/apiCredentialProfiles/storage/profiles"
+import { newApiFamilyRequests } from "~/services/apiService/newApiFamily/request"
+import { resolveCredentialExport } from "~/services/integrations/credentialExport"
+import { AuthTypeEnum } from "~/types"
+import { API_CREDENTIAL_PROFILES_CONFIG_VERSION } from "~/types/apiCredentialProfiles"
+import {
+  buildApiCredentialProfile,
+  buildDisplaySiteData,
+} from "~~/tests/test-utils/factories"
 import { act, renderHook, waitFor } from "~~/tests/test-utils/render"
 
 const fetchOpenAICompatibleModelIdsMock = vi.fn()
@@ -47,6 +58,180 @@ function createSelection({
 describe("useKiloCodeAccountModelDiscovery", () => {
   beforeEach(() => {
     fetchOpenAICompatibleModelIdsMock.mockReset()
+  })
+
+  const account = buildDisplaySiteData({
+    siteType: "qulink",
+    baseUrl: "https://qulink.cyou",
+    authType: AuthTypeEnum.Cookie,
+  })
+  const row = {
+    id: "free:1",
+    name: "Archive",
+    asset: "free",
+    enabled: true,
+    models: ["model-a"],
+  }
+
+  async function readSelection() {
+    const [key] = await fetchDisplayAccountRuntimeKeys(account)
+    const credential = createAccountRuntimeKeyExportSource(account, key!, {
+      preferCurrentSecret: true,
+    })
+    const selection = createSelection({
+      baseUrl: credential.baseUrl,
+      tokenKey: key!.secret,
+      accountAccessToken: "",
+    })
+    return { ...selection, credential }
+  }
+
+  it("keeps Cookie discovery automatic until explicit retry or export", async () => {
+    onTestFinished(() => {
+      vi.restoreAllMocks()
+    })
+    const payload = vi
+      .spyOn(newApiFamilyRequests, "payload")
+      .mockImplementation(async (_request, { endpoint }) => {
+        if (endpoint === "/api/points/keys")
+          return { keys: [row], micro_per_point: 1000000 }
+        if (endpoint === "/api/points/wallets") return { token: "preview" }
+        if (endpoint === "/api/points/key-secret")
+          return {
+            success: true,
+            data: { keyId: row.id, secret: "sk-fixture" },
+          }
+        throw new Error("Unexpected request")
+      })
+    const selected = await readSelection()
+    fetchOpenAICompatibleModelIdsMock.mockResolvedValue(["model"])
+    const selections = [selected]
+    const { result } = renderHook(() =>
+      useKiloCodeAccountModelDiscovery({ isOpen: true, selections }),
+    )
+    await waitFor(() =>
+      expect(fetchOpenAICompatibleModelIdsMock).toHaveBeenCalledTimes(1),
+    )
+    await act(async () => result.current.loadModels(selected.selectionId))
+    await resolveCredentialExport(selected.credential)
+    expect(
+      payload.mock.calls
+        .filter(
+          ([, operation]) => operation.endpoint === "/api/points/key-secret",
+        )
+        .map(([request]) => request.protectionBypassExecution),
+    ).toMatchObject([
+      { kind: "automatic", feature: "key_management" },
+      { kind: "user_command", command: "manage_api_keys" },
+      { kind: "user_command", command: "manage_api_keys" },
+    ])
+  })
+
+  it("keeps discovery and export bound to the exact linked gateway and invalidates a changed association", async () => {
+    onTestFinished(() => {
+      vi.restoreAllMocks()
+    })
+    vi.spyOn(newApiFamilyRequests, "payload").mockResolvedValue({
+      keys: [{ ...row, secretAvailable: false }],
+      micro_per_point: 1000000,
+    })
+    const profile = buildApiCredentialProfile({
+      baseUrl: "https://other.example/v1",
+      apiKey: "sk-other",
+    })
+    const link = {
+      id: "test-link",
+      profileId: profile.id,
+      state: "active",
+      linkedBy: "user",
+      createdAt: 1,
+      updatedAt: 1,
+      locator: {
+        source: "account_key_resource",
+        ref: {
+          accountId: account.id,
+          siteType: account.siteType,
+          scopeKey: "account",
+          resourceId: row.id,
+        },
+      },
+    } as const
+    const config = {
+      version: API_CREDENTIAL_PROFILES_CONFIG_VERSION,
+      profiles: [profile],
+      links: [link],
+      linkTombstones: [],
+      lastUpdated: 1,
+    }
+    vi.spyOn(apiCredentialProfilesStorage, "getConfig").mockResolvedValue(
+      config,
+    )
+    const original = await readSelection()
+    let release!: (models: string[]) => void
+    fetchOpenAICompatibleModelIdsMock
+      .mockReturnValueOnce(
+        new Promise<string[]>((resolve) => {
+          release = resolve
+        }),
+      )
+      .mockResolvedValue(["current-model"])
+    const { result, rerender } = renderHook(
+      ({ selections }) =>
+        useKiloCodeAccountModelDiscovery({ isOpen: true, selections }),
+      { initialProps: { selections: [original] } },
+    )
+    await waitFor(() =>
+      expect(fetchOpenAICompatibleModelIdsMock).toHaveBeenCalledTimes(1),
+    )
+    expect(fetchOpenAICompatibleModelIdsMock).toHaveBeenCalledWith({
+      baseUrl: "https://other.example",
+      apiKey: "sk-other",
+    })
+    await expect(
+      resolveCredentialExport(original.credential),
+    ).resolves.toMatchObject({
+      baseUrl: "https://other.example",
+      apiKey: "sk-other",
+    })
+
+    profile.baseUrl = account.baseUrl + "/v1"
+    profile.apiKey = "sk-current"
+    await expect(resolveCredentialExport(original.credential)).rejects.toThrow()
+    const current = await readSelection()
+    rerender({ selections: [current] })
+    await waitFor(() =>
+      expect(fetchOpenAICompatibleModelIdsMock).toHaveBeenCalledTimes(2),
+    )
+    await act(async () => release(["stale-model"]))
+    expect(result.current.v7Selections[0]?.discoveredModelIds).toEqual([
+      "current-model",
+    ])
+    expect(fetchOpenAICompatibleModelIdsMock).toHaveBeenLastCalledWith({
+      baseUrl: account.baseUrl,
+      apiKey: "sk-current",
+    })
+    await expect(
+      resolveCredentialExport(current.credential),
+    ).resolves.toMatchObject({ baseUrl: account.baseUrl, apiKey: "sk-current" })
+
+    fetchOpenAICompatibleModelIdsMock.mockResolvedValue(["rotated-model"])
+    profile.apiKey = "sk-rotated"
+    await expect(current.credential.resolveApiKey()).rejects.toThrow()
+    rerender({ selections: [await readSelection()] })
+    await waitFor(() =>
+      expect(fetchOpenAICompatibleModelIdsMock).toHaveBeenCalledTimes(3),
+    )
+    expect(fetchOpenAICompatibleModelIdsMock).toHaveBeenLastCalledWith({
+      baseUrl: account.baseUrl,
+      apiKey: "sk-rotated",
+    })
+    await waitFor(() =>
+      expect(result.current.legacySelections[0]?.legacyModelId).toBe(
+        "rotated-model",
+      ),
+    )
+    config.links.length = 0
+    await expect(current.credential.resolveApiKey()).rejects.toThrow()
   })
 
   it("reloads the same selection ID when primitive runtime source facts change and ignores the old result", async () => {

@@ -72,7 +72,7 @@ it("accounts for every supported route and every required raw dependency", () =>
       )
     else expect(bySite(siteType).length, siteType).toBeGreaterThan(0)
   }
-  expect(shared).toHaveLength(17)
+  expect(shared).toHaveLength(18)
   expect(new Set(providers)).toEqual(
     new Set([
       SITE_TYPES.KIMI,
@@ -84,7 +84,7 @@ it("accounts for every supported route and every required raw dependency", () =>
     ]),
   )
   expect(Object.fromEntries(counts)).toEqual({
-    [routes.DirectPricing]: 38,
+    [routes.DirectPricing]: 39,
     [routes.ProviderCatalog]: 6,
     [routes.TokenScopedRuntimeCatalog]: 2,
     [routes.Unsupported]: 1,

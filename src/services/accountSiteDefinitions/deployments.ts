@@ -1,4 +1,23 @@
-import { AGENT_ROUTER_ORIGIN, SITE_TYPES } from "./identifiers"
+import {
+  AGENT_ROUTER_ORIGIN,
+  QULINK_HOSTNAMES,
+  SITE_TYPES,
+} from "./identifiers"
+
+/** Identify accounts using Qulink's points inventory within the New API family. */
+export function isQulinkSiteType(siteType: string): boolean {
+  return siteType === SITE_TYPES.QULINK
+}
+
+/** Identify the Qulink deployment by its registered hostname. */
+export function isQulinkBaseUrl(baseUrl: string): boolean {
+  try {
+    const hostname = new URL(baseUrl).hostname.toLowerCase()
+    return QULINK_HOSTNAMES.some((candidate) => candidate === hostname)
+  } catch {
+    return false
+  }
+}
 
 /** The hosted console verified against New API rc.52. */
 export const ANYROUTER_CONSOLE = {

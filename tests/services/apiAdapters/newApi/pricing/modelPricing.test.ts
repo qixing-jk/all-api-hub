@@ -4,6 +4,7 @@ import { SITE_TYPES } from "~/constants/siteType"
 import { createNewApiModelPricing } from "~/services/apiAdapters/newApi/pricing/modelPricing"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import { MODEL_GROUP_ACCESS_EVIDENCE_KINDS } from "~/services/modelCatalog/snapshot"
+import { resolveModelOffer } from "~/services/modelPricing/modelOffers"
 import {
   PRICE_RATE_UNITS,
   PRICING_IMAGE_SIZES,
@@ -77,6 +78,96 @@ const pricingResponse = (extensions: Record<string, unknown> = {}) => ({
 })
 
 describe("New API model pricing adapter", () => {
+  it("binds points actions to the account and prices each distinct merchant route independently", async () => {
+    const quotes = [
+      {
+        route_choice: "route_111111",
+        points_input_price: 10,
+        points_output_price: 20,
+      },
+      {
+        route_choice: "route_222222",
+        points_input_price: 5,
+        points_output_price: 15,
+      },
+      {
+        route_choice: "route_333333",
+        billing_type: "per_call",
+        billing_mode: "fixed",
+        price_currency: "POINTS",
+        price_unit: "per_image",
+        points_fixed_price: 7,
+      },
+    ].map((q) => ({ ...q, provider_name: "P1", model_name: "text" }))
+    for (const accountId of [undefined, "account-1"]) {
+      fetchModelPricingMock.mockResolvedValueOnce({ mode: "points", quotes })
+      const result = await createNewApiModelPricing(
+        SITE_TYPES.QULINK,
+      ).fetchPricing({ ...request, accountId, baseUrl: "https://qulink.cyou" })
+      expect(result.model_list_source).toMatchObject({
+        offerScopeKind: "route",
+        actionPolicy: {
+          supportsGroupFiltering: true,
+          supportsTokenCompatibility: !!accountId,
+          supportsCredentialVerification: !!accountId,
+          supportsBatchCredentialVerification: !!accountId,
+          supportsCliVerification: !!accountId,
+        },
+      })
+      const model = atIndex(result.data, 0)
+      expect(model.enable_groups).toEqual([
+        "route_111111",
+        "route_222222",
+        "route_333333",
+      ])
+      expect(new Set(Object.values(model.groupDisplayNames ?? {})).size).toBe(3)
+      const input = { model, groupRatios: result.groupRatios }
+      expect(resolveModelOffer(input, "route_111111")).toMatchObject({
+        scope: { kind: "route" },
+        pricingFactor: 1,
+        model: { quotaPricing: { rates: { input: { amount: 10 } } } },
+      })
+      expect(
+        resolveModelOffer(input, "route_222222").model.quotaPricing?.rates.input
+          ?.amount,
+      ).toBe(5)
+      const fixed = resolveModelOffer(input, "route_333333")
+      expect(fixed.model.quotaPricing).toBeUndefined()
+      expect(fixed.model.publishedUnitPrices).toMatchObject([{ amount: 7 }])
+    }
+  })
+  it("uses Qulink's marketplace catalog for Qulink accounts", async () => {
+    fetchModelPricingMock.mockResolvedValueOnce({
+      quotes: [
+        {
+          model_name: "qulink-model",
+          price_currency: "USD",
+          price_unit: "per_million_tokens",
+          final_input_price: 0.5,
+          final_output_price: 1,
+        },
+      ],
+      siteStatus: { usd_exchange_rate: 7.3 },
+    })
+
+    const result = await createNewApiModelPricing(
+      SITE_TYPES.QULINK,
+    ).fetchPricing({
+      ...request,
+      baseUrl: "https://qulink.cyou",
+    })
+
+    expect(result.model_list_source).toMatchObject({
+      provider: SITE_TYPES.QULINK,
+    })
+    expect(result.data).toMatchObject([
+      {
+        model_name: "qulink-model",
+        token_price_usd_per_million: { input: 0.5, output: 1 },
+      },
+    ])
+  })
+
   it.each([
     [SITE_TYPES.ONE_HUB, false],
     [SITE_TYPES.DONE_HUB, true],

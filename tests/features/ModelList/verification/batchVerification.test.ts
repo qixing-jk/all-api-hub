@@ -220,6 +220,46 @@ describe("model list batch verification helpers", () => {
     ])
   })
 
+  it("skips unreadable keys without substituting another key for a scoped row", () => {
+    const account = { ...createAccountFixture(), siteType: SITE_TYPES.QULINK }
+    const key = (resourceId: string, secretAvailable: boolean) =>
+      buildAccountKeyResourceRuntimeKey(account, {
+        ref: {
+          accountId: account.id,
+          siteType: account.siteType,
+          scopeKey: "account",
+          resourceId,
+        },
+        label: resourceId,
+        secret: "",
+        status: "active",
+        secretAvailable,
+        modelAccess: {
+          groups: null,
+          allowedModelIds: ["gpt-5.6"],
+          suggestedModelIds: [],
+        },
+      })
+    const first = key("free:1", false)
+    const second = key("free:2", true)
+    const item = { modelId: "gpt-5.6", enableGroups: null }
+    expect(pickBatchVerifyCompatibleRuntimeKey([first, second], item)).toBe(
+      second,
+    )
+    expect(pickBatchVerifyCompatibleRuntimeKey([first], item)).toBeNull()
+    expect(
+      pickBatchVerifyCompatibleRuntimeKey([first, second], {
+        ...item,
+        sourceIdentity: {
+          kind: MODEL_LIST_SOURCE_IDENTITY_KINDS.ACCOUNT_RUNTIME_KEY,
+          id: first.id,
+          runtimeKeyId: first.id,
+          runtimeKeyName: first.label,
+        },
+      }),
+    ).toBeNull()
+  })
+
   it("retains legacy row identity when inventory keys become native resources", () => {
     const account = createAccountFixture()
     const keys = [51, 52].map((id) =>

@@ -150,3 +150,56 @@ const columns =
   'columns={[{title:"Model"},{title:"Unit"},{title:"Input Price"},{title:"Output Price"},{title:"Cache Write Price (TTL 5 min)"},{title:"Cache Write Price (TTL 1 h)"},{title:"Context Window"}]}'
 export const kimi = `<DocTable ${columns} rows={[["kimi-k2.6","1M tokens","¥6","¥20","¥8","¥12","262,144 tokens"]]} />`
 export const globalDoc = `<DocTable ${columns} rows={[["kimi-k2.6","1M tokens","$1","$4","$1.25","$2","262,144 tokens"]]} />`
+
+export const qulink = [
+  ...[
+    {
+      route: "P46512",
+      amounts: [50.292, 251.46, 5.0292, 62.865, 100.584],
+      median_ttft: 3211,
+      cache_hit_rate: 26.660117111717202,
+    },
+    {
+      route: "Alternate",
+      amounts: [50.292, 251.46, 0, 62.865, 201.168],
+      median_ttft: 85,
+      cache_hit_rate: 0,
+    },
+  ].map(({ route, amounts, ...metrics }) => ({
+    ...metrics,
+    model_name: "gpt-5.6",
+    points_enabled: true,
+    route_choice: route,
+    provider_name: route,
+    public_pricing: {
+      version: 1,
+      status: "complete",
+      currency: "POINTS",
+      kind: "tokens",
+      groups: [
+        {
+          items: [
+            "input",
+            "output",
+            "cache_read",
+            "cache_write",
+            "cache_write_1h",
+          ].map((key, index) => ({
+            key,
+            amount: amounts[index],
+            unit: "million_tokens",
+          })),
+        },
+      ],
+    },
+  })),
+  {
+    model_name: "image",
+    points_enabled: true,
+    billing_type: "per_call",
+    billing_mode: "fixed",
+    price_currency: "POINTS",
+    price_unit: "per_image",
+    points_fixed_price: 1.25,
+  },
+]

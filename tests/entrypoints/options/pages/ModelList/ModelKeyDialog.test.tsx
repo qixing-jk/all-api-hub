@@ -6,6 +6,7 @@ import ModelKeyDialog from "~/features/ModelList/keySelection"
 import { useModelKeyDialog } from "~/features/ModelList/keySelection/hooks/useModelKeyDialog"
 import { TOKEN_PROVISIONING_TEST_IDS } from "~/features/TokenProvisioning/testIds"
 import type { AccountKeyCreationResult } from "~/services/accounts/keys/accountKeyCreation"
+import { buildAccountKeyResourceRuntimeKeyFromFacts } from "~/services/accounts/keys/accountRuntimeKeys"
 import {
   createAccountKeyResourceCreatedRuntimeSecret,
   createUnattributedAccountCreatedRuntimeSecret,
@@ -90,6 +91,10 @@ vi.mock(
         }
         if (!Array.isArray(inventory))
           throw new AccountKeyResourceError({ code: "unexpected" })
+        if (account.siteType === SITE_TYPES.QULINK)
+          return inventory.map((facts) =>
+            buildAccountKeyResourceRuntimeKeyFromFacts(account, facts),
+          )
         return inventory.map((token) => buildNewApiRuntimeKey(account, token))
       },
       resolveDisplayAccountRuntimeKeySecret: (...args: any[]) =>
@@ -186,6 +191,29 @@ const AIHUBMIX_ACCOUNT = {
   siteType: SITE_TYPES.AIHUBMIX,
   baseUrl: "https://aihubmix.com",
 }
+
+const pointsAccount = { ...ACCOUNT, siteType: SITE_TYPES.QULINK }
+const unreadableKey = {
+  ref: {
+    accountId: pointsAccount.id,
+    siteType: SITE_TYPES.QULINK,
+    scopeKey: "account",
+    resourceId: "free:1",
+  },
+  displayName: "Archive",
+  maskedLabel: "sk-****",
+  status: "enabled",
+  runtimeKey: {
+    secretAvailable: false,
+    modelAccess: {
+      groups: ["default"],
+      allowedModelIds: ["gpt-4"],
+      suggestedModelIds: [],
+    },
+  },
+  fields: [],
+  actions: { canUpdate: true, canDelete: true },
+} satisfies NonNullable<AccountKeyCreationResult["facts"]>
 
 const TOKEN = {
   id: 1,
@@ -549,6 +577,125 @@ describe("ModelKeyDialog", () => {
     )
     return { user, writeText, ...view }
   }
+
+  it.each(["default", "other"])(
+    "explains an unreadable Qulink key only when the selected route matches (%s)",
+    async (route) => {
+      fetchAccountTokensMock.mockResolvedValue([unreadableKey])
+      render(
+        <ModelKeyDialog
+          isOpen
+          onClose={() => {}}
+          account={pointsAccount}
+          modelId="gpt-4"
+          modelEnableGroups={[route]}
+        />,
+      )
+      expect(
+        await screen.findByText("modelList:keyDialog.selectedRouteHint"),
+      ).toBeVisible()
+      if (route === "default") {
+        expect(
+          screen.getByText("modelList:keyDialog.secretUnavailable"),
+        ).toBeVisible()
+        expect(
+          screen.queryByText("modelList:keyDialog.noCompatibleDescription"),
+        ).toBeNull()
+      } else {
+        expect(
+          screen.queryByText("modelList:keyDialog.secretUnavailable"),
+        ).toBeNull()
+      }
+      expect(
+        screen.getByRole("button", { name: "modelList:keyDialog.createKey" }),
+      ).toBeEnabled()
+      expect(
+        screen.getByRole("button", {
+          name: "modelList:keyDialog.createCustomKey",
+        }),
+      ).toBeEnabled()
+      expect(
+        screen.queryByRole("button", { name: "common:actions.copyKey" }),
+      ).toBeNull()
+    },
+  )
+
+  it("does not label a confirmed write as failed when the returned key has a different scope", async () => {
+    fetchAccountTokensMock.mockResolvedValue([])
+    createKeyMock.mockResolvedValue({
+      ref: unreadableKey.ref,
+      facts: {
+        ...unreadableKey,
+        runtimeKey: {
+          ...unreadableKey.runtimeKey,
+          modelAccess: {
+            ...unreadableKey.runtimeKey.modelAccess,
+            allowedModelIds: ["another-model"],
+          },
+        },
+      },
+    })
+    await beginCreate(pointsAccount)
+    expect(
+      await screen.findByText(
+        "modelList:keyDialog.noCompatibleFoundAfterCreate",
+      ),
+    ).toBeVisible()
+    expect(
+      screen.queryByText("modelList:keyDialog.createErrorTitle"),
+    ).toBeNull()
+    expect(
+      screen.queryByText("modelList:keyDialog.createdSecretUnavailable"),
+    ).toBeNull()
+    expect(createKeyMock).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(["detail", "reference"])(
+    "confirms an unreadable Qulink key created by %s without inviting a duplicate write",
+    async (source) => {
+      fetchAccountTokensMock
+        .mockResolvedValueOnce([])
+        .mockResolvedValue([unreadableKey])
+      createKeyMock.mockResolvedValue({
+        ref: unreadableKey.ref,
+        facts: source === "detail" ? unreadableKey : null,
+      })
+      const { user, writeText } = await beginCreate(pointsAccount)
+      expect(
+        await screen.findByText(
+          "modelList:keyDialog.createSuccess",
+          {},
+          { timeout: 6000 },
+        ),
+      ).toBeVisible()
+      expect(
+        screen.getByText("modelList:keyDialog.createdSecretUnavailable"),
+      ).toBeVisible()
+      expect(
+        screen.queryByText("modelList:keyDialog.createErrorTitle"),
+      ).toBeNull()
+      expect(
+        screen.queryByText("modelList:keyDialog.noCompatibleDescription"),
+      ).toBeNull()
+      expect(
+        screen.queryByRole("button", { name: "common:actions.copyKey" }),
+      ).toBeNull()
+      expect(
+        screen.queryByRole("button", { name: "modelList:keyDialog.createKey" }),
+      ).toBeNull()
+      await user.click(
+        screen.getByRole("button", {
+          name: "modelList:keyDialog.openKeyManagement",
+        }),
+      )
+      expect(openKeysPageMock).toHaveBeenCalledWith(pointsAccount.id)
+      expect(writeText).not.toHaveBeenCalled()
+      expect(completeProductAnalyticsActionMock).toHaveBeenCalledWith(
+        PRODUCT_ANALYTICS_RESULTS.Success,
+      )
+      expect(createKeyMock).toHaveBeenCalledTimes(1)
+    },
+  )
 
   it.each(["sk-created-full-secret", "created-full-secret"])(
     "preserves a provider-native one-time secret unchanged: %s",

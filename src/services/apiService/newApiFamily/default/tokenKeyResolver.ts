@@ -1,5 +1,6 @@
 import { normalizeApiTokenKeyValue } from "~/services/accountTokens/apiTokenKey"
 import { resolveApiTokenKeyWithFetcher } from "~/services/accountTokens/tokenKeyResolver"
+import { isQulinkBaseUrl } from "~/services/apiService/newApiFamily/dialect"
 import { newApiFamilyRequests } from "~/services/apiService/newApiFamily/request"
 import type { NewApiToken } from "~/services/apiService/newApiFamily/tokenTypes"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
@@ -16,7 +17,12 @@ export async function fetchTokenSecretKeyById(
 ): Promise<string> {
   const response = await newApiFamilyRequests.data<{ key?: string }>(request, {
     endpoint: `/api/token/${tokenId}/key`,
-    options: { method: "POST" },
+    options: {
+      method: "POST",
+      ...(isQulinkBaseUrl(request.baseUrl)
+        ? { headers: { "X-Qulink-Reveal": "1" } }
+        : {}),
+    },
   })
 
   const normalizedKey = normalizeApiTokenKeyValue(response?.key ?? "")

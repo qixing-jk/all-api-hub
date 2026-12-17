@@ -493,6 +493,7 @@
     "noCompatibleTitle": "Nenhuma chave compatível com {{modelId}}",
     "openKeyManagement": "Abrir o gerenciamento de chaves de {{accountName}}",
     "secretUnavailable": "Há uma chave para este modelo e esta rota, mas o valor completo está indisponível. Confira a chave no gerenciamento de chaves.",
+    "selectedRouteHint": "A nova chave usará a rota selecionada no momento.",
     "selectHint": "Selecione a chave que deseja usar com este modelo.",
     "selectLabel": "Chave compatível",
     "selectPlaceholder": "Selecione uma chave",

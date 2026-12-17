@@ -103,6 +103,14 @@ const native: Partial<Record<SiteType, Record<string, Fields>>> = {
     models: { "list[]": tokenFields },
     config: { currency: "cnyRate" },
   },
+  [S.QULINK]: {
+    pricing: {
+      "[]": "points_input_price points_output_price points_fixed_price billing_mode billing_type price_unit price_currency route_choice",
+      "[].public_pricing": "version status kind currency",
+      "[].public_pricing.groups[]": "condition",
+      "[].public_pricing.groups[].items[]": "key amount unit",
+    },
+  },
   [S.GRSAI]: { catalog: { "list[]": "credits" } },
   [S.PMPLAN]: {
     square: { "models[]": "input_micro output_micro" },

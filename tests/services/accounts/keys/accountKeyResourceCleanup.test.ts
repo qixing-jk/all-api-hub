@@ -29,6 +29,25 @@ const ref = {
 describe("account key resource linked cleanup input", () => {
   beforeEach(() => vi.resetAllMocks())
 
+  it("honors resource-level denial even for a recoverable provider", async () => {
+    vi.mocked(resolveAssociatedProfileSecret).mockResolvedValue({
+      status: "not-found",
+    })
+    const resolveProvider = vi.fn(async () => ({
+      kind: "resolved" as const,
+      secret: "sk-incorrect",
+    }))
+    await expect(
+      buildAccountKeyResourceLinkedCleanupInput({
+        account: { ...account, siteType: SITE_TYPES.QULINK },
+        ref: { ...ref, siteType: SITE_TYPES.QULINK },
+        secretAvailable: false,
+        resolveProvider,
+      }),
+    ).rejects.toMatchObject({ failure: { code: "unavailable" } })
+    expect(resolveProvider).not.toHaveBeenCalled()
+  })
+
   it("uses an active associated credential and its gateway URL when the provider cannot reveal the key", async () => {
     vi.mocked(resolveAssociatedProfileSecret).mockResolvedValue({
       status: "resolved",
