@@ -19,6 +19,7 @@ import { getChatflowsCheckInPeriodBounds } from "~/services/apiService/sub2api/c
 import { discoverCheckInMethods } from "~/services/checkin/autoCheckin/discovery/discovery"
 import { canAutomaticallyRetryCheckinResult } from "~/services/checkin/autoCheckin/execution/resultPolicy"
 import { executeSelectedCheckIn } from "~/services/checkin/autoCheckin/methods"
+import { gogogoProvider } from "~/services/checkin/autoCheckin/providers/gogogo"
 import { AUTO_CHECKIN_METHOD_DEFINITIONS } from "~/services/checkin/autoCheckin/providers/registry"
 import { refreshSelectedStatus } from "~/services/checkin/autoCheckin/scheduling/refresh"
 import { PROTECTION_BYPASS_USER_COMMANDS } from "~/services/protectionBypass/contracts"
@@ -43,8 +44,7 @@ type HttpCheckInProtocol = {
   receipt?: () => unknown
 }
 
-// The deployment confirmed a checked status and a duplicate receipt.
-// Unchecked status and a fresh grant are simulated.
+// Sanitized status and receipt fields. The fixture controls the day and grant amount.
 const gogogoStatus = (checked: boolean) => ({
   enabled: true,
   checked_in_today: checked,
@@ -613,6 +613,13 @@ async function withHttpSite<T>(
   }
 }
 
+const executionContext = () => ({
+  tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Background,
+  protectionBypassExecution: userCommandExecution(
+    PROTECTION_BYPASS_USER_COMMANDS.ManualCheckin,
+  ),
+})
+
 function executeHttpScenario(
   protocol: HttpCheckInProtocol,
   scenario: Scenario,
@@ -623,12 +630,7 @@ function executeHttpScenario(
     return executeSelectedCheckIn({
       account,
       globalAutomaticExecutionEnabled: true,
-      context: {
-        tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Background,
-        protectionBypassExecution: userCommandExecution(
-          PROTECTION_BYPASS_USER_COMMANDS.ManualCheckin,
-        ),
-      },
+      context: executionContext(),
     })
   })
 }
@@ -639,6 +641,83 @@ const discover = (account: SiteAccount) =>
   discoverCheckInMethods({ account, config: buildCheckInConfig() })
 
 describe("Gogogo daily check-in over HTTP", () => {
+  it("rejects direct claims with missing or undated admission evidence", async () => {
+    const { trace, result } = await withHttpSite(
+      gogogoProtocol,
+      SCENARIOS.Healthy,
+      async (account) => {
+        const context = executionContext()
+        return [
+          await gogogoProvider.checkIn(account, context),
+          await gogogoProvider.checkIn(account, {
+            ...context,
+            statusProof: {
+              outcome: "known",
+              availability: "enabled",
+              today: "not_checked",
+              evidence: { source: "probe", observedAt: Date.now() },
+            },
+          }),
+        ]
+      },
+    )
+    expect(trace).toEqual([])
+    for (const outcome of result)
+      expect(outcome).toMatchObject({
+        status: "failed",
+        reasonCode: "status_unavailable",
+      })
+  })
+
+  it.each([
+    ["account intent changes", "account_unavailable"],
+    ["the device day expires", "status_unavailable"],
+  ] as const)(
+    "blocks dispatch when %s after the final status read",
+    async (change, reasonCode) => {
+      const clock = vi
+        .spyOn(Date, "now")
+        .mockReturnValue(new Date(2026, 11, 17, 23, 59, 59).getTime())
+      let reads = 0
+      const { trace, result } = await withHttpSite(
+        {
+          ...gogogoProtocol,
+          status: (checked) => {
+            reads++
+            return gogogoStatus(checked)
+          },
+        },
+        SCENARIOS.Healthy,
+        async (account) => {
+          const proof = await gogogoProvider.getStatus!({
+            account,
+            observedAt: Date.now(),
+          })
+          if (proof?.outcome !== "known")
+            throw new Error("Expected dated admission")
+          return gogogoProvider.checkIn(account, {
+            ...executionContext(),
+            statusProof: proof,
+            beforeRecoveredMutation: async () => {
+              if (reads < 2) return true
+              if (change === "account intent changes") return false
+              clock.mockReturnValue(new Date(2026, 11, 18).getTime())
+              return true
+            },
+          })
+        },
+      )
+      expect(trace).toEqual([
+        "GET /api/v1/check-in/status",
+        "GET /api/v1/check-in/status",
+      ])
+      expect(result).toMatchObject({
+        status: "failed",
+        reasonCode,
+      })
+    },
+  )
+
   it("discovers the read-only streak and makeup status without a timezone or Turnstile flag", async () => {
     const { result, trace } = await withHttpSite(
       gogogoProtocol,
@@ -712,12 +791,57 @@ describe("Gogogo daily check-in over HTTP", () => {
     })
   })
 
+  it.each([
+    [
+      "a new day",
+      { check_in_date: "2026-12-18" },
+      { status: "failed", reasonCode: "status_unavailable" },
+    ],
+    [
+      "a disabled method",
+      { enabled: false },
+      { status: "failed", reasonCode: "method_disabled" },
+    ],
+    [
+      "a completed check-in",
+      { checked_in_today: true },
+      { status: "already_checked" },
+    ],
+  ] as const)(
+    "does not submit when the final status shows %s",
+    async (_, changed, outcome) => {
+      let reads = 0
+      const { result, trace } = await executeHttpScenario(
+        {
+          ...gogogoProtocol,
+          status: () => ({
+            ...gogogoStatus(false),
+            check_in_date: "2026-12-17",
+            ...(reads++ ? changed : {}),
+          }),
+        },
+        SCENARIOS.Healthy,
+      )
+      expect(trace).toEqual([
+        "GET /api/v1/check-in/status",
+        "GET /api/v1/check-in/status",
+      ])
+      expect(result).toMatchObject({
+        kind: "executed",
+        result: outcome,
+        confirmation: { kind: "observed" },
+      })
+      expect(result).not.toHaveProperty("result.awards")
+    },
+  )
+
   it("submits one bodyless claim and retains only the reported grant without inventing a currency", async () => {
     const { result, trace } = await executeHttpScenario(
       gogogoProtocol,
       SCENARIOS.Healthy,
     )
     expect(trace).toEqual([
+      "GET /api/v1/check-in/status",
       "GET /api/v1/check-in/status",
       "POST /api/v1/check-in",
     ])
@@ -742,6 +866,79 @@ describe("Gogogo daily check-in over HTTP", () => {
     })
   })
 
+  it.each([
+    [false, "success"],
+    [true, "already_checked"],
+  ] as const)(
+    "keeps the receipt day for a late claim (duplicate=%s)",
+    async (duplicate, outcome) => {
+      const day = "2026-12-17"
+      const clock = vi
+        .spyOn(Date, "now")
+        .mockReturnValue(new Date(2026, 11, 17, 23, 59, 59).getTime())
+      const { result } = await executeHttpScenario(
+        {
+          ...gogogoProtocol,
+          status: (checked) => ({
+            ...gogogoStatus(checked),
+            check_in_date: day,
+          }),
+          receipt: () => {
+            clock.mockReturnValue(new Date(2026, 11, 18, 0, 0, 1).getTime())
+            return {
+              ...gogogoProtocol.receipt(),
+              check_in_date: day,
+              already_checked_in: duplicate,
+            }
+          },
+        },
+        SCENARIOS.Healthy,
+      )
+      expect(result).toMatchObject({
+        kind: "executed",
+        result: { status: outcome },
+        confirmation: { kind: "response" },
+      })
+      expect(result).toHaveProperty(
+        "completedAt",
+        new Date(2026, 11, 18).getTime() - 1,
+      )
+    },
+  )
+
+  it.each([
+    [true, "checked"],
+    [false, "not_checked"],
+  ] as const)(
+    "records the new day's status (%s) without settling yesterday's lost claim",
+    async (today, expected) => {
+      const { result, trace } = await executeHttpScenario(
+        {
+          ...gogogoProtocol,
+          status: (claimed) =>
+            claimed
+              ? { ...gogogoStatus(today), check_in_date: "2026-12-18" }
+              : { ...gogogoStatus(false), check_in_date: "2026-12-17" },
+          receipt: () => ({}),
+        },
+        SCENARIOS.Healthy,
+      )
+      expect(result).toMatchObject({
+        kind: "executed",
+        result: { status: "uncertain", reconciliation: "unavailable" },
+        retryable: false,
+        confirmation: {
+          kind: "observed",
+          status: { today: expected, evidence: { periodKey: "2026-12-18" } },
+        },
+      })
+      expect(result).not.toHaveProperty("result.awards")
+      expect(trace.filter((request) => request.startsWith("POST"))).toEqual([
+        "POST /api/v1/check-in",
+      ])
+    },
+  )
+
   it("does not count the reward echoed by a duplicate receipt as a fresh grant", async () => {
     const { result, trace } = await executeHttpScenario(
       {
@@ -761,6 +958,7 @@ describe("Gogogo daily check-in over HTTP", () => {
     })
     expect(result).not.toHaveProperty("result.awards")
     expect(trace).toEqual([
+      "GET /api/v1/check-in/status",
       "GET /api/v1/check-in/status",
       "POST /api/v1/check-in",
     ])
@@ -784,6 +982,7 @@ describe("Gogogo daily check-in over HTTP", () => {
         SCENARIOS.Healthy,
       )
       expect(trace).toEqual([
+        "GET /api/v1/check-in/status",
         "GET /api/v1/check-in/status",
         "POST /api/v1/check-in",
         "GET /api/v1/check-in/status",
@@ -981,7 +1180,9 @@ describe.each(protocols)("$name check-in over HTTP", (protocol) => {
   const beforeClaim =
     protocol.methodId === AUTO_CHECKIN_METHOD_IDS.VcDailyCheckIn
       ? [get, "GET /api/v1/settings/public"]
-      : []
+      : protocol.methodId === gogogoProtocol.methodId
+        ? [get]
+        : []
   const afterClaim =
     protocol.methodId === AUTO_CHECKIN_METHOD_IDS.XingchiDailyCheckIn
       ? [get]

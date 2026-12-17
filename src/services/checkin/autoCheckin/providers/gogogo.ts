@@ -12,6 +12,11 @@ import {
   GOGOGO_REWARD_FIELD,
 } from "~/services/apiService/sub2api/checkin/gogogoCheckInProtocol"
 import { accountAward } from "~/services/checkin/autoCheckin/awards"
+import {
+  CHECK_IN_CONFIRMATION_KINDS,
+  withCheckInConfirmation,
+  withCheckInResponseConfirmation,
+} from "~/services/checkin/autoCheckin/confirmation"
 import type { SiteAccount } from "~/types"
 import {
   AUTO_CHECKIN_SKIP_REASON,
@@ -50,31 +55,62 @@ export const gogogoProvider = withSub2ApiCheckInExecution({
       return failedSub2ApiCheckIn(AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE)
 
     const site = account as SiteAccount
+    const day = status.evidence.periodKey
+    if (context.mutationLifecycle)
+      context.mutationLifecycle.admittedPeriodKey = day
     try {
       const result = await performGogogoCheckIn(
         attempt?.request ?? createSub2ApiCheckInMutationRequest(site, context),
-        status.evidence.periodKey,
+        day,
         context.beforeRecoveredMutation,
       )
-      if (result.alreadyChecked)
-        return {
-          status: CHECKIN_RESULT_STATUS.ALREADY_CHECKED,
-          messageKey: messages.alreadyCheckedToday,
-        }
-      return {
-        status: CHECKIN_RESULT_STATUS.SUCCESS,
-        messageKey: messages.checkinSuccessful,
-        awards: [
-          accountAward(site, {
-            id: GOGOGO_REWARD_FIELD,
-            operation: GOGOGO_CHECK_IN_ENDPOINT,
-            field: GOGOGO_REWARD_FIELD,
-            value: result.rewardAmount,
-            // The native unit and its conversion have not been verified.
-            asset: { kind: ASSET_KINDS.Unknown },
-          }),
-        ],
+      if (result.kind === "observed") {
+        const { status, observedAt } = result
+        return withCheckInConfirmation(
+          site,
+          status.checkedInToday
+            ? {
+                status: CHECKIN_RESULT_STATUS.ALREADY_CHECKED,
+                messageKey: messages.alreadyCheckedToday,
+              }
+            : failedSub2ApiCheckIn(
+                status.enabled
+                  ? AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE
+                  : AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED,
+              ),
+          {
+            kind: CHECK_IN_CONFIRMATION_KINDS.Observed,
+            status: toSub2ApiCheckInStatus(status, observedAt),
+          },
+        )
       }
+      if (result.alreadyChecked)
+        return withCheckInResponseConfirmation(
+          site,
+          {
+            status: CHECKIN_RESULT_STATUS.ALREADY_CHECKED,
+            messageKey: messages.alreadyCheckedToday,
+          },
+          { day },
+        )
+      return withCheckInResponseConfirmation(
+        site,
+        {
+          status: CHECKIN_RESULT_STATUS.SUCCESS,
+          messageKey: messages.checkinSuccessful,
+          awards: [
+            accountAward(site, {
+              id: GOGOGO_REWARD_FIELD,
+              operation: GOGOGO_CHECK_IN_ENDPOINT,
+              field: GOGOGO_REWARD_FIELD,
+              value: result.rewardAmount,
+              // The native unit and its conversion have not been verified.
+              asset: { kind: ASSET_KINDS.Unknown },
+            }),
+          ],
+        },
+        { day },
+      )
     } catch (error) {
       return mapSub2ApiCheckInMutationError(error, context, site)
     }

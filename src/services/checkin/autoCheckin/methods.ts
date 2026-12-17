@@ -302,6 +302,7 @@ const reconcileProviderResult = async (input: {
   providerResult: AutoCheckinProviderOutcome
   startedAt: number
   mutationStartedAt?: number
+  admittedPeriodKey?: string
   resetTimeZone?: string
   getStatus?: NonNullable<AutoCheckinProvider["getStatus"]>
 }): Promise<{
@@ -314,6 +315,7 @@ const reconcileProviderResult = async (input: {
     result: input.providerResult,
     startedAt: input.startedAt,
     mutationStartedAt: input.mutationStartedAt,
+    admittedPeriodKey: input.admittedPeriodKey,
     readStatus: input.getStatus
       ? async () => {
           const status = await input.getStatus!({
@@ -1031,6 +1033,7 @@ async function executeSelectedCheckInOnce(
       mutationLifecycle.admittedMutation?.resetTimeZone ??
       statusProof?.resetTimeZone,
     mutationStartedAt: mutationLifecycle.admittedMutation?.startedAt,
+    admittedPeriodKey: mutationLifecycle.admittedPeriodKey,
     getStatus: operations.getStatus,
   })
   return {

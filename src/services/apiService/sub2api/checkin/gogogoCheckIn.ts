@@ -1,5 +1,7 @@
+import { executeAuthenticatedSub2ApiRequest } from "~/services/apiService/sub2api/auth/authLifecycle"
 import { fetchApiResponse } from "~/services/apiTransport/request"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
+import { isCheckInObservationCurrent } from "~/services/checkin/statusObservation"
 import { parseDayKey } from "~/utils/core/dayKey"
 
 import { createCheckInCodeEnvelopeParser } from "./codeEnvelope"
@@ -11,10 +13,14 @@ import {
 } from "./gogogoCheckInProtocol"
 import { postSub2ApiCheckIn } from "./mutationRequest"
 import {
+  PASSIVE_CHECK_IN_AUTH,
   readAuthenticatedCheckInStatus,
   type Sub2ApiCheckInStatusAuth,
 } from "./statusAuthentication"
-import { executeSub2ApiCheckInWithRecovery } from "./unauthorizedRecovery"
+import {
+  SUB2API_CHECK_IN_RECOVERY_REASONS,
+  Sub2ApiCheckInRecoveryBlockedError,
+} from "./unauthorizedRecovery"
 
 const { parseEnvelopeData, invalidResponse } = createCheckInCodeEnvelopeParser(
   GOGOGO_CHECK_IN_SOURCE,
@@ -25,35 +31,38 @@ export function fetchGogogoCheckInStatus(
   request: ApiServiceRequest,
   auth?: Sub2ApiCheckInStatusAuth,
 ) {
-  const endpoint = GOGOGO_CHECK_IN_STATUS_ENDPOINT
   return readAuthenticatedCheckInStatus(
     request,
-    endpoint,
-    async (authenticated) => {
-      const response = await fetchApiResponse(authenticated, {
-        endpoint,
-        options: { method: "GET", cache: "no-store" },
-      })
-      const data = parseEnvelopeData(response, endpoint)
-      // Linxi has the same path but a different challenge and claim contract.
-      if (
-        typeof data.enabled !== "boolean" ||
-        typeof data.checked_in_today !== "boolean" ||
-        typeof data.streak_broken !== "boolean" ||
-        typeof data.makeup_enabled !== "boolean" ||
-        Object.hasOwn(data, "turnstile_required") ||
-        typeof data.check_in_date !== "string" ||
-        !parseDayKey(data.check_in_date)
-      )
-        throw invalidResponse(endpoint)
-      return {
-        enabled: data.enabled,
-        checkedInToday: data.checked_in_today,
-        periodKey: data.check_in_date,
-      }
-    },
+    GOGOGO_CHECK_IN_STATUS_ENDPOINT,
+    readGogogoStatus,
     auth,
   )
+}
+
+/** Read with the caller's authenticated transport without starting another recovery. */
+async function readGogogoStatus(authenticated: ApiServiceRequest) {
+  const endpoint = GOGOGO_CHECK_IN_STATUS_ENDPOINT
+  const response = await fetchApiResponse(authenticated, {
+    endpoint,
+    options: { method: "GET", cache: "no-store" },
+  })
+  const data = parseEnvelopeData(response, endpoint)
+  // Linxi has the same path but a different challenge and claim contract.
+  if (
+    typeof data.enabled !== "boolean" ||
+    typeof data.checked_in_today !== "boolean" ||
+    typeof data.streak_broken !== "boolean" ||
+    typeof data.makeup_enabled !== "boolean" ||
+    Object.hasOwn(data, "turnstile_required") ||
+    typeof data.check_in_date !== "string" ||
+    !parseDayKey(data.check_in_date)
+  )
+    throw invalidResponse(endpoint)
+  return {
+    enabled: data.enabled,
+    checkedInToday: data.checked_in_today,
+    periodKey: data.check_in_date,
+  }
 }
 
 /** Only the admission GET may renew authentication. The executor reconciles an ambiguous receipt by GET. */
@@ -63,11 +72,32 @@ export function performGogogoCheckIn(
   beforeRecoveredMutation?: () => Promise<boolean>,
 ) {
   const endpoint = GOGOGO_CHECK_IN_ENDPOINT
-  return executeSub2ApiCheckInWithRecovery(
+  return executeAuthenticatedSub2ApiRequest(
     request,
     endpoint,
     async (authenticated) => {
-      const response = await postSub2ApiCheckIn(authenticated, endpoint)
+      // The bodyless claim has no known date precondition. Recheck on the
+      // same transport and still verify the receipt across an in-flight reset.
+      const observedAt = Date.now()
+      const status = await readGogogoStatus({
+        ...authenticated,
+        observer: undefined,
+      })
+      if (!status.enabled || status.checkedInToday || status.periodKey !== day)
+        return { kind: "observed" as const, status, observedAt }
+      const response = await postSub2ApiCheckIn(authenticated, endpoint, {
+        beforeDispatch: async () => {
+          if (beforeRecoveredMutation && !(await beforeRecoveredMutation()))
+            throw new Sub2ApiCheckInRecoveryBlockedError(
+              SUB2API_CHECK_IN_RECOVERY_REASONS.PreconditionFailed,
+            )
+          // Expire queued evidence at the same device-day boundary as the status cache.
+          if (!isCheckInObservationCurrent(observedAt))
+            throw new Sub2ApiCheckInRecoveryBlockedError(
+              SUB2API_CHECK_IN_RECOVERY_REASONS.StatusUnavailable,
+            )
+        },
+      })
       // A duplicate can be returned as just { code: 0, data }.
       const data = parseEnvelopeData(response, endpoint, {
         allowMissingSuccessMessage: true,
@@ -79,11 +109,11 @@ export function performGogogoCheckIn(
       )
         throw invalidResponse(endpoint)
       return {
+        kind: "receipt" as const,
         alreadyChecked: data.already_checked_in,
         rewardAmount: data[GOGOGO_REWARD_FIELD],
       }
     },
-    fetchGogogoCheckInStatus,
-    { allowAuthenticationRecovery: false, beforeRecoveredMutation },
+    PASSIVE_CHECK_IN_AUTH,
   )
 }
