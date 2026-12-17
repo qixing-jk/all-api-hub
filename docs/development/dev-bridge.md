@@ -105,7 +105,7 @@ The runner retains the account's participation switch, selected matched method a
 
 After verifying the card, the runner opens Options → Auto Check-in, confirms the sole account and disabled automation, takes Chromium online and clicks **Run now** once. Only the saved HTTP(S) origin bypasses the discard proxy. Cross-origin challenges or logins may fail. The provider may perform status reads, its own recovery requests or a balance refresh after success. The script never retries the action. Changes in the temporary extension stay local to the run. Removing the profile cannot undo a provider claim.
 
-The runner waits up to 60 seconds for a fresh `autoCheckin_status.perAccount` result matching the temporary ID and click time. It reports only `checkIn.status` and, when present and recognized, `methodId`, `reasonCode`, `retryable`, `reconciliation` and `requestFailure` (HTTP 404 or 405 and request stage). For example, a controlled endpoint failure produces this result.
+By default the runner waits up to 60 seconds for a fresh `autoCheckin_status.perAccount` result matching the temporary ID and click time. It reports only `checkIn.status` and, when present and recognized, `methodId`, `reasonCode`, `retryable`, `reconciliation` and `requestFailure` (HTTP 404 or 405 and request stage). For example, a controlled endpoint failure produces this result.
 
 ```json
 {
@@ -135,7 +135,34 @@ The runner waits up to 60 seconds for a fresh `autoCheckin_status.perAccount` re
 | `uncertain` | Exit `1`. Check the site's record before any new attempt, even with `retryable: true`. |
 | No row at `checkin-trigger` or `checkin-result` | Exit `1`. The click or its outcome could not be confirmed. Do not replay automatically. |
 
+### Observe a slow check-in
+
+Both options below require `--run-checkin`. Choose them **before** the authorized attempt. A missing result does not make another click safe.
+
+```powershell
+node scripts/dev-bridge/verify-account.mjs --installation-id <installation-id> --account-ref 3 --preserve-login --run-checkin --checkin-timeout-ms 420000 --checkin-diagnostics
+```
+
+- `--checkin-timeout-ms` sets the result wait after the click to 1–900000 milliseconds. The example allows seven minutes for multiple steps. Login navigation can take 30 seconds, page protection and password observation can each add 45 seconds, and interactive OAuth can wait 120 seconds. These are individual budgets. The option changes neither provider deadlines nor the number of clicks.
+- `--checkin-diagnostics` writes a JSON progress line to **stderr** after the click and every 15 seconds while waiting. Keep stderr separate from the single final JSON report on **stdout**. The final report includes `checkInDiagnostics` even when the result wait expires. It omits URLs, identities, credentials, headers, bodies, messages and exception text.
+
+The network policy stays unchanged. New API password login, identity checks and check-in use the saved origin. A Turnstile widget may also need `https://challenges.cloudflare.com`. GitHub and Linux DO authorization use `https://github.com` and `https://connect.linux.do` respectively. Those other origins still go to the discard proxy. A fresh headless profile cannot complete an interactive challenge or borrow an OAuth session. Waiting longer cannot resolve those dependencies.
+
+| Field in `checkInDiagnostics` | Interpretation |
+| --- | --- |
+| `timeoutMs`, `elapsedMs`, `timedOut`, `polls`, `rowState` | Elapsed time includes the click. The latest row observation is `unread`, `missing`, `mismatch`, `stale`, `read-error` or `fresh`. Only a fresh matching row can supply `checkIn`. |
+| `protectionHistory` | The temporary extension's local protection history, filtered by origin, click time and Options manual check-in command. For an `api_fallback_fetch`, `fallbackDiagnostic.code: ROBOT_CHALLENGE` means the extension classified the **primary request** as challenged. Check `method` and `fallbackDiagnostic.statusCode` even for HTTP 200. HTTP 403 or a content-type mismatch alone is inconclusive. |
+| `protectionHistory[].status` | The browser task was `started`, `completed`, `failed`, `denied` or `unavailable`. A recorded `contextMode` indicates acquisition. Optional `httpStatus`, `errorCode` and `turnstileStatus` describe the browser task. Use the separate `checkIn.status` for the provider outcome. An empty history leaves the challenge and recovery unconfirmed. The history has no endpoint path and may include related reads. |
+| `pagesOpened`, `loginPosts`, `checkInReads`, `checkInPosts`, `workerCheckInReads`, `workerCheckInPosts` | Playwright event counts. The worker subset requires the exact extension service worker on the saved site's standard check-in routes. Page or request counts alone establish neither a challenge nor a successful claim. |
+| `siteRequests`, `siteFailures`, `turnstileRequests`, `turnstileFailures`, `otherOriginRequests`, `otherOriginFailures` | Observed HTTP(S) requests and transport failures by origin group. HTTP error responses do not count as transport failures. |
+
 ### Reproduce with controlled data
+
+Run the synthetic result and challenge history tests without a bridge, browser or check-in.
+
+```powershell
+pnpm exec vitest run tests/scripts/bridgeCheckInWait.test.ts
+```
 
 To verify login import, redaction and cleanup without running check-in, use synthetic replies and offline Chromium after building.
 

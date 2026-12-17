@@ -26,11 +26,21 @@ async function readAccount() {
       "account-ref": { type: "string", multiple: true },
       "run-checkin": { type: "boolean" },
       "preserve-login": { type: "boolean" },
+      "checkin-timeout-ms": { type: "string", multiple: true },
+      "checkin-diagnostics": { type: "boolean" },
     },
   })
   const ids = values["installation-id"]
   const refs = values["account-ref"]
+  const timeouts = values["checkin-timeout-ms"]
+  const runCheckin = values["run-checkin"] === true
+  const checkinDiagnostics = values["checkin-diagnostics"] === true
   if (
+    (!runCheckin && (timeouts || checkinDiagnostics)) ||
+    (timeouts &&
+      (timeouts.length !== 1 ||
+        !/^[1-9]\d*$/.test(timeouts[0]) ||
+        Number(timeouts[0]) > 900_000)) ||
     ids?.length !== 1 ||
     !INSTALLATION_ID_PATTERN.test(ids[0]) ||
     refs?.length !== 1 ||
@@ -55,7 +65,9 @@ async function readAccount() {
   if (response?.status === 200) report.stage = "bridge-filter"
   else if (bridgeErrors.has(response?.error)) report.reason = response.error
   const options = {
-    runCheckin: values["run-checkin"] === true,
+    runCheckin,
+    checkinDiagnostics,
+    checkinTimeoutMs: timeouts ? Number(timeouts[0]) : undefined,
     preserveLogin: values["preserve-login"] === true,
   }
   return { account: selectBridgeAccount(response, options), options }

@@ -132,6 +132,46 @@ it.each(["0", "03", "1e0", "9007199254740992"])(
 )
 
 it.each([
+  ["--preserve-login", "--checkin-diagnostics"],
+  ["--checkin-timeout-ms", "420000"],
+  ["--run-checkin", "--checkin-timeout-ms", "0"],
+  ["--run-checkin", "--checkin-timeout-ms", "900001"],
+  ["--run-checkin", "--checkin-timeout-ms", "1e4"],
+  ["--run-checkin", "--checkin-timeout-ms", "1", "--checkin-timeout-ms", "2"],
+])(
+  "rejects unsafe check-in wait options before requesting data (#%#)",
+  async (...args) => {
+    const result = await invoke("", { args: ["--account-ref", "3", ...args] })
+    expect(result.requests).toEqual([])
+    expect(result.code).toBe(2)
+    expect(JSON.parse(result.output)).toEqual({ stage: "arguments", ok: false })
+  },
+)
+
+it("accepts a longer diagnostic wait without changing the raw grant", async () => {
+  const result = await invoke(
+    '{"status":403,"error":"RAW_ACCESS_NOT_AUTHORIZED"}\n',
+    {
+      args: [
+        "--account-ref",
+        "3",
+        "--run-checkin",
+        "--preserve-login",
+        "--checkin-timeout-ms",
+        "420000",
+        "--checkin-diagnostics",
+      ],
+    },
+  )
+  expect(result.requests).toMatchObject([{ raw: true, accountRef: 3 }])
+  expect(JSON.parse(result.output)).toEqual({
+    stage: "bridge",
+    reason: "RAW_ACCESS_NOT_AUTHORIZED",
+    ok: false,
+  })
+})
+
+it.each([
   ['{"status":403,"error":"fixture-sensitive"}\n', "bridge"],
   [accountReply(fixture, fixture), "bridge-filter"],
   ["fixture-sensitive\n", "bridge"],

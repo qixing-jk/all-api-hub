@@ -4,7 +4,7 @@ import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { isDeepStrictEqual } from "node:util"
-import { chromium, expect } from "@playwright/test"
+import { chromium } from "@playwright/test"
 
 import { runScenarioWithCleanup } from "../../e2e/utils/scenarioErrors.ts"
 import { MENU_ITEM_IDS } from "../../src/constants/optionsMenuIds.ts"
@@ -13,6 +13,7 @@ import { BASIC_SETTINGS_TEST_IDS } from "../../src/features/BasicSettings/testId
 import { resolveAccountLogin } from "../../src/services/accountLogin/configCodec.ts"
 import {
   AUTO_CHECKIN_STORAGE_KEYS,
+  STORAGE_KEYS,
   STORAGE_LOCKS,
   USER_PREFERENCES_STORAGE_KEYS,
 } from "../../src/services/core/storageKeys.ts"
@@ -20,7 +21,7 @@ import { findInstalledDevExtension } from "../cdp/browser-runtime.mjs"
 import { waitForUserDataDirRelease } from "../cdp/dev-browser-identity.mjs"
 import { getAccounts, withTemporaryAccount } from "../cdp/sandbox.mjs"
 import { testAccountCardFlow } from "../flows/account-card.mjs"
-import { summarizeCheckIn } from "./checkInResult.ts"
+import { observeCheckIn } from "./checkInWait.ts"
 
 const root = fileURLToPath(new URL("../../", import.meta.url))
 const extensionDir = path.join(root, ".output", "chrome-mv3")
@@ -99,7 +100,7 @@ async function verifyStorage(worker, fixture) {
   return Boolean(resolveAccountLogin(saved))
 }
 
-async function runCheckIn(page, worker, fixture, report) {
+async function runCheckIn(page, worker, fixture, report, options) {
   report.stage = "checkin-trigger"
   await page.evaluate((menuId) => {
     location.hash = menuId
@@ -112,30 +113,42 @@ async function runCheckIn(page, worker, fixture, report) {
   await verifyStorage(worker, fixture)
   await page.context().setOffline(false)
   if (report.interrupted) throw new Error("Interrupted")
-  const started = Date.now()
-  await button.click({ timeout: 10_000 })
-  report.stage = "checkin-result"
-  let row
-  await expect
-    .poll(
-      async () => {
-        row = await worker.evaluate(
-          async ({ key, id }) => {
-            const { [key]: raw } = await chrome.storage.local.get(key)
-            const state = typeof raw === "string" ? JSON.parse(raw) : raw
-            return state?.perAccount?.[id]
-          },
-          {
-            key: AUTO_CHECKIN_STORAGE_KEYS.AUTO_CHECKIN_STATUS,
-            id: fixture.id,
-          },
-        )
-        return row?.accountId === fixture.id && row.timestamp >= started
-      },
-      { timeout: 60_000 },
-    )
-    .toBe(true)
-  report.checkIn = summarizeCheckIn(row)
+  await observeCheckIn({
+    report,
+    accountId: fixture.id,
+    siteUrl: fixture.site_url,
+    context: page.context(),
+    worker,
+    timeoutMs: options.checkinTimeoutMs,
+    onProgress: options.checkinDiagnostics
+      ? (checkInDiagnostics) =>
+          process.stderr.write(
+            JSON.stringify({ stage: report.stage, checkInDiagnostics }) + "\n",
+          )
+      : undefined,
+    click: () => button.click({ timeout: 10_000 }),
+    readState: () =>
+      worker.evaluate(
+        async ({ key, id, historyKey }) => {
+          const stored = await chrome.storage.local.get(
+            historyKey ? [key, historyKey] : key,
+          )
+          const raw = stored[key]
+          const state = typeof raw === "string" ? JSON.parse(raw) : raw
+          return {
+            row: state?.perAccount?.[id],
+            history: historyKey ? stored[historyKey] : undefined,
+          }
+        },
+        {
+          key: AUTO_CHECKIN_STORAGE_KEYS.AUTO_CHECKIN_STATUS,
+          historyKey: options.checkinDiagnostics
+            ? STORAGE_KEYS.PROTECTION_BYPASS_HISTORY
+            : undefined,
+          id: fixture.id,
+        },
+      ),
+  })
 }
 
 async function verifyCard(context, extensionId, worker, fixture, report) {
@@ -194,7 +207,7 @@ async function checkAccount(context, account, report, options) {
             report,
           )
           if (options.runCheckin)
-            await runCheckIn(page, worker, fixture, report)
+            await runCheckIn(page, worker, fixture, report, options)
           report.stage = "remove-account"
         },
       ),
