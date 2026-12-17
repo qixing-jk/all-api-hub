@@ -1,14 +1,23 @@
-import { OBSERVATION_STATUSES } from "~/services/amounts/financialConstants"
+import type { Asset } from "~/services/amounts/assets"
+import {
+  ASSET_KINDS,
+  OBSERVATION_STATUSES,
+} from "~/services/amounts/financialConstants"
 import { DAILY_BALANCE_HISTORY_METRICS } from "~/services/history/dailyBalanceHistory/constants"
-import type {
-  buildAccountRangeSummaries,
+import {
   buildFinancialHistorySeries,
-  buildPerAccountDailyBalanceMoneySeries,
-  DailyBalanceHistoryMetric,
-  FinancialHistorySeries,
+  type buildAccountRangeSummaries,
+  type buildPerAccountDailyBalanceMoneySeries,
+  type DailyBalanceHistoryMetric,
+  type FinancialHistorySeries,
 } from "~/services/history/dailyBalanceHistory/selectors"
+import type { DailyBalanceHistoryStore } from "~/types/dailyBalanceHistory"
 import { getDayKeyFromUnixSeconds } from "~/utils/core/dayKey"
 
+import {
+  HISTORY_CURRENCY_FILTERS,
+  type HistoryCurrencyFilter,
+} from "../contracts"
 import type { BalanceHistoryAccountSummaryRow } from "./accountSummary"
 import { lastObservedIndex } from "./financialHistorySelection"
 import type { presentNativeHistoryActivity } from "./nativeHistoryActivity"
@@ -181,6 +190,57 @@ export function buildHistoryAccountSummaryRows(
   }))
 }
 
+/** Apply the same native currency filter to the report and its retry readback. */
+export function matchesHistoryCurrency(
+  asset: Asset,
+  currency: HistoryCurrencyFilter,
+) {
+  return (
+    currency === HISTORY_CURRENCY_FILTERS.All ||
+    (asset.kind === ASSET_KINDS.Currency && asset.code === currency)
+  )
+}
+
+/** Unlimited windows are valid observations without a numeric remaining amount. */
+function latestKnownDay(item: FinancialHistorySeries) {
+  for (let i = item.observations.length - 1; i >= 0; i--) {
+    const observation = item.observations[i]!
+    if (observation.status === OBSERVATION_STATUSES.Known)
+      return getDayKeyFromUnixSeconds(observation.at / 1000)
+  }
+  return undefined
+}
+
+/** An activity-only capture is a successful write but does not clear Pending. */
+export function hasUpdatedHistory(
+  store: DailyBalanceHistoryStore,
+  accountIds: string[],
+  currency: HistoryCurrencyFilter,
+) {
+  const asOf = Date.now()
+  const today = getDayKeyFromUnixSeconds(asOf / 1000)
+  const { series } = buildFinancialHistorySeries({
+    store,
+    accountIds,
+    asOf,
+    startDayKey: today,
+    endDayKey: today,
+  })
+  const updated = new Set<string>()
+  for (const item of series) {
+    if (
+      matchesHistoryCurrency(item.position.asset, currency) &&
+      latestKnownDay(item) === today
+    )
+      updated.add(item.accountId)
+  }
+  return accountIds.every(
+    (id) =>
+      updated.has(id) ||
+      Boolean(store.referenceSnapshotsByAccountId[id]?.[today]),
+  )
+}
+
 /** Count observations independently of whether their amounts can be totaled. */
 export function buildHistoryCoverage({
   financialHistory,
@@ -203,15 +263,8 @@ export function buildHistoryCoverage({
   const record = (id: string, day: string | undefined) => {
     if (day && day > (latest.get(id) ?? "")) latest.set(id, day)
   }
-  for (const item of financialHistory.series) {
-    // Unlimited windows are valid observations without a numeric remaining amount.
-    for (let i = item.observations.length - 1; i >= 0; i--) {
-      const observation = item.observations[i]!
-      if (observation.status !== OBSERVATION_STATUSES.Known) continue
-      record(item.accountId, getDayKeyFromUnixSeconds(observation.at / 1000))
-      break
-    }
-  }
+  for (const item of financialHistory.series)
+    record(item.accountId, latestKnownDay(item))
   for (const { id } of tableRows)
     record(
       id,

@@ -140,6 +140,7 @@
       "settingsSaved": "Configuración guardada"
     },
     "warning": {
+      "missingObservations": "Aún faltan datos del saldo o la cuota de hoy en algunas cuentas.",
       "refreshIncomplete": "Captura incompleta. Registrado: {{captured}}; sin registrar: {{uncaptured}}."
     }
   },

@@ -108,7 +108,7 @@ export function useBalanceHistoryViewModel(
     isRefreshing,
     handleRefreshNow,
     handlePruneNow,
-  } = useBalanceHistoryData(selectedAccountIds, !preview)
+  } = useBalanceHistoryData(selectedAccountIds, !preview, nativeCurrency)
   const accounts = preview?.accounts ?? savedAccounts
   const store = preview?.store ?? savedStore
   const tagStore = preview ? null : savedTags
@@ -177,6 +177,7 @@ export function useBalanceHistoryViewModel(
     }))
   }, [accounts, tagStore])
 
+  const allAccountIds = useMemo(() => accounts.map(({ id }) => id), [accounts])
   const accountsForSelectedTags = useMemo(() => {
     if (selectedTagIds.length === 0) {
       return accounts
@@ -536,6 +537,7 @@ export function useBalanceHistoryViewModel(
     nativeCurrency,
     store,
     asOf,
+    allAccountIds,
     effectiveAccountIds,
     effectiveRange,
     currencyType,

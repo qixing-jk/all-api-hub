@@ -136,6 +136,7 @@
       "settingsSaved": "設定を保存しました"
     },
     "warning": {
+      "missingObservations": "一部のアカウントでは、本日の残高または利用枠をまだ取得できていません。",
       "refreshIncomplete": "履歴の取得は不完全です。記録済み：{{captured}}、未記録：{{uncaptured}}。"
     }
   },

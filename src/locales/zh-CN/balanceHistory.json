@@ -136,6 +136,7 @@
       "settingsSaved": "设置已保存"
     },
     "warning": {
+      "missingObservations": "部分账户仍缺少今天的余额或额度记录。",
       "refreshIncomplete": "历史采集不完整。已记录：{{captured}}；未记录：{{uncaptured}}。"
     }
   },

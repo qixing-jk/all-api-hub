@@ -138,6 +138,7 @@
       "settingsSaved": "Settings saved"
     },
     "warning": {
+      "missingObservations": "Some accounts still lack a balance or allowance reading for today.",
       "refreshIncomplete": "History capture incomplete. Recorded: {{captured}}; not recorded: {{uncaptured}}."
     }
   },

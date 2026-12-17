@@ -63,6 +63,7 @@ function buildOptions(
         },
       },
     },
+    allAccountIds: overrides.effectiveAccountIds ?? ["alpha", "beta"],
     effectiveAccountIds: ["alpha", "beta"],
     effectiveRange: { startDayKey: "2026-10-01", endDayKey: "2026-10-02" },
     currencyType: CURRENCIES.USD,
@@ -1526,4 +1527,25 @@ it("isolates overlapping wallets from native totals and converts only independen
   expect(result.current.nativeActivity.every((entry) => entry.excluded)).toBe(
     true,
   )
+
+  // Account and tag selections hide the peer but cannot change wallet identity.
+  options.nativeCurrency = "all"
+  options.effectiveAccountIds = ["alpha", "delta"]
+  rerender()
+  expect(result.current.conflicts).toEqual(new Set(["alpha"]))
+  expect(result.current.tableRows.map(({ id }) => id)).toEqual([
+    "alpha",
+    "delta",
+  ])
+  expect(result.current.walletTotals).toMatchObject([{ value: "16" }])
+  expect(
+    result.current.nativeActivity.filter((entry) => !entry.excluded),
+  ).toMatchObject([{ amount: "2 CNY" }])
+  expect(
+    result.current.financialHistory.series.map(({ accountId }) => accountId),
+  ).toEqual(["alpha", "delta"])
+  options.allAccountIds = ["alpha", "delta"]
+  rerender()
+  expect(result.current.conflicts.size).toBe(0)
+  expect(result.current.walletTotals).toMatchObject([{ value: "116" }])
 })

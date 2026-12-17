@@ -136,6 +136,7 @@
       "settingsSaved": "設定已儲存"
     },
     "warning": {
+      "missingObservations": "部分帳戶仍缺少今天的餘額或額度紀錄。",
       "refreshIncomplete": "歷史擷取不完整。已記錄：{{captured}}；未記錄：{{uncaptured}}。"
     }
   },

@@ -746,6 +746,55 @@ describe("BalanceHistory options page", () => {
     )
   })
 
+  it("warns when a missing-account retry only writes site usage and confirms a later balance", async () => {
+    const { accounts, store } = loadMixedReport()
+    const id = accounts[3]!.id
+    const snapshots = store.financialSnapshotsByAccountId![id]!
+    const today = snapshots.pop()!
+    const { asset, scope, amount } = today.balance!.positions[0]!
+    const usageOnly = structuredClone(store)
+    usageOnly.financialSnapshotsByAccountId![id]!.push({
+      source: today.source,
+      reportedDayCosts: [
+        { asset, scope, amount: observeAmount("1", amount.source, Date.now()) },
+      ],
+    })
+    const complete = structuredClone(usageOnly)
+    complete.financialSnapshotsByAccountId![id]!.push(today)
+    vi.mocked(dailyBalanceHistoryStorage.getStore)
+      .mockResolvedValueOnce(store)
+      .mockResolvedValueOnce(usageOnly)
+      .mockResolvedValueOnce(complete)
+    vi.mocked(sendBalanceHistoryMessage).mockResolvedValue({
+      success: true,
+      data: { success: 1, failed: 0, refreshedCount: 1 },
+    })
+    const user = userEvent.setup()
+    render(<BalanceHistory />)
+    const retry = await screen.findByRole("button", {
+      name: /dashboard.retryMissing/,
+    })
+    await user.click(retry)
+    await waitFor(() =>
+      expect(toast.warning).toHaveBeenCalledWith(
+        "balanceHistory:messages.warning.missingObservations",
+        { id: "toast-id" },
+      ),
+    )
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(retry).toBeEnabled()
+    await user.click(retry)
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        "balanceHistory:messages.success.refreshCompleted",
+        { id: "toast-id" },
+      ),
+    )
+    expect(
+      screen.queryByRole("button", { name: /dashboard.retryMissing/ }),
+    ).toBeNull()
+  })
+
   it("opens the supplementary drawer without USD and breaks down mixed observation dates", async () => {
     const { accounts, store } = loadMixedReport()
     const history = store.financialSnapshotsByAccountId!

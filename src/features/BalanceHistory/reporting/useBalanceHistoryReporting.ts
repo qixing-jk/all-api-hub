@@ -26,8 +26,6 @@ import {
   getBalanceHistoryMetricLabel,
   historyAccountLabel,
 } from "~/features/BalanceHistory/reporting/presentation"
-import type { Asset } from "~/services/amounts/assets"
-import { ASSET_KINDS } from "~/services/amounts/financialConstants"
 import { buildFinancialHistoryActivity } from "~/services/history/dailyBalanceHistory/activity"
 import { DAILY_BALANCE_HISTORY_METRICS } from "~/services/history/dailyBalanceHistory/constants"
 import {
@@ -50,12 +48,14 @@ import {
   buildHistoryOverviewTotals,
   buildHistoryTrendCoverage,
   buildHistoryTrendTotals,
+  matchesHistoryCurrency,
 } from "./reportingSelectors"
 
 /** Derive chart and account-summary projections through existing history selectors. */
 export function useBalanceHistoryReporting({
   store,
   asOf,
+  allAccountIds,
   effectiveAccountIds: requestedIds,
   nativeCurrency = HISTORY_CURRENCY_FILTERS.All,
   effectiveRange,
@@ -78,6 +78,7 @@ export function useBalanceHistoryReporting({
 }: {
   store: DailyBalanceHistoryStore | null
   asOf: number
+  allAccountIds: string[]
   effectiveAccountIds: string[]
   nativeCurrency?: HistoryCurrencyFilter
   effectiveRange: { startDayKey: string; endDayKey: string }
@@ -107,16 +108,16 @@ export function useBalanceHistoryReporting({
       buildFinancialHistorySeries({
         store,
         asOf,
-        accountIds: requestedIds,
+        accountIds: allAccountIds,
         ...effectiveRange,
       }),
-    [store, requestedIds, effectiveRange, asOf],
+    [store, allAccountIds, effectiveRange, asOf],
   )
   const allActivity = useMemo(
     () => [
       ...buildFinancialHistoryActivity({
         store,
-        accountIds: requestedIds,
+        accountIds: allAccountIds,
         dayKeys: allHistory.dayKeys,
         asOf,
       }),
@@ -124,29 +125,31 @@ export function useBalanceHistoryReporting({
         ? buildNativeHistoryEstimates(allHistory.series, allHistory.dayKeys)
         : []),
     ],
-    [store, requestedIds, allHistory, estimatedTodayIncomeEnabled, asOf],
+    [store, allAccountIds, allHistory, estimatedTodayIncomeEnabled, asOf],
   )
 
   const { financialHistory, activity, effectiveAccountIds } = useMemo(() => {
-    if (nativeCurrency === HISTORY_CURRENCY_FILTERS.All)
-      return {
-        financialHistory: allHistory,
-        activity: allActivity,
-        effectiveAccountIds: requestedIds,
-      }
-    const matchesCurrency = (asset: Asset) =>
-      asset.kind === ASSET_KINDS.Currency && asset.code === nativeCurrency
-    const series = allHistory.series.filter(({ position }) =>
-      matchesCurrency(position.asset),
+    const selected = new Set(requestedIds)
+    const series = allHistory.series.filter(
+      ({ accountId, position }) =>
+        selected.has(accountId) &&
+        matchesHistoryCurrency(position.asset, nativeCurrency),
     )
-    const activity = allActivity.filter(({ asset }) => matchesCurrency(asset))
+    const activity = allActivity.filter(
+      ({ accountId, asset }) =>
+        selected.has(accountId) &&
+        matchesHistoryCurrency(asset, nativeCurrency),
+    )
     const ids = new Set(
       [...series, ...activity].map(({ accountId }) => accountId),
     )
     return {
       financialHistory: { ...allHistory, series },
       activity,
-      effectiveAccountIds: requestedIds.filter((id) => ids.has(id)),
+      effectiveAccountIds:
+        nativeCurrency === HISTORY_CURRENCY_FILTERS.All
+          ? requestedIds
+          : requestedIds.filter((id) => ids.has(id)),
     }
   }, [allHistory, allActivity, nativeCurrency, requestedIds])
   const perAccountSeries = useMemo(() => {

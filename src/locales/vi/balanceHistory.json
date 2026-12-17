@@ -136,6 +136,7 @@
       "settingsSaved": "Đã lưu cài đặt"
     },
     "warning": {
+      "missingObservations": "Một số tài khoản vẫn thiếu dữ liệu số dư hoặc hạn mức hôm nay.",
       "refreshIncomplete": "Thu thập lịch sử chưa đầy đủ. Đã ghi: {{captured}}; chưa ghi: {{uncaptured}}."
     }
   },

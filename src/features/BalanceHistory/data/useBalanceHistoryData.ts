@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
+import {
+  HISTORY_CURRENCY_FILTERS,
+  type HistoryCurrencyFilter,
+} from "~/features/BalanceHistory/contracts"
+import { hasUpdatedHistory } from "~/features/BalanceHistory/reporting/reportingSelectors"
 import toast from "~/lib/notify"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { sendBalanceHistoryMessage } from "~/services/history/dailyBalanceHistory/messaging"
@@ -34,6 +39,7 @@ const balanceHistorySurface =
 export function useBalanceHistoryData(
   selectedAccountIds: string[],
   enabled = true,
+  nativeCurrency: HistoryCurrencyFilter = HISTORY_CURRENCY_FILTERS.All,
 ) {
   const mountedRef = useRef(false)
   const loadGenerationRef = useRef(0)
@@ -45,6 +51,8 @@ export function useBalanceHistoryData(
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
 
+  // Only the current read returns a store or null (failure). Superseded reads
+  // return undefined so they cannot overwrite newer feedback.
   const loadData = useCallback(async () => {
     if (!mountedRef.current) return
     const generation = ++loadGenerationRef.current
@@ -61,21 +69,27 @@ export function useBalanceHistoryData(
         setStore(nextStore)
         setTagStore(nextTagStore)
         setLoadError(null)
+        return nextStore
       }
     } catch (error) {
       if (isCurrent()) {
         logger.error("Failed to load data", error)
         setLoadError(getErrorMessage(error, "balance_history_load_failed"))
+        return null
       }
     } finally {
       if (isCurrent()) setIsLoading(false)
     }
   }, [])
 
+  const retryLoad = useCallback(async () => {
+    await loadData()
+  }, [loadData])
+
   useEffect(() => {
     if (!enabled) return
     mountedRef.current = true
-    void loadData()
+    void retryLoad()
     const loadingToastIds = loadingToastIdsRef.current
     return () => {
       mountedRef.current = false
@@ -83,7 +97,7 @@ export function useBalanceHistoryData(
       for (const id of loadingToastIds) toast.dismiss(id)
       loadingToastIds.clear()
     }
-  }, [enabled, loadData])
+  }, [enabled, retryLoad])
 
   const [isRefreshing, setRefreshing] = useState(false)
   const handleRefreshNow = useCallback(
@@ -120,22 +134,37 @@ export function useBalanceHistoryData(
             if (!response.data)
               throw new Error(t("messages.error.captureResultUnavailable"))
 
-            captureComplete = response.data.failed === 0
-            const counts = {
-              captured: response.data.success,
-              uncaptured: response.data.failed,
-            }
+            // Only a targeted retry promises to clear pending observations.
+            const reloaded = missing ? await loadData() : undefined
+            const { success: captured, failed: uncaptured } = response.data
+            captureComplete =
+              uncaptured === 0 &&
+              (!missing ||
+                (!!reloaded &&
+                  hasUpdatedHistory(reloaded, missing, nativeCurrency)))
             if (mountedRef.current) {
-              if (captureComplete)
-                toast.success(t("messages.success.refreshCompleted", counts), {
+              if (missing && reloaded === undefined) toast.dismiss(toastId)
+              else if (captureComplete)
+                toast.success(t("messages.success.refreshCompleted"), {
                   id: toastId,
                 })
+              else if (uncaptured)
+                toast.warning(
+                  t("messages.warning.refreshIncomplete", {
+                    captured,
+                    uncaptured,
+                  }),
+                  { id: toastId },
+                )
               else
-                toast.warning(t("messages.warning.refreshIncomplete", counts), {
-                  id: toastId,
-                })
+                toast.warning(
+                  reloaded
+                    ? t("messages.warning.missingObservations")
+                    : t("messages.error.loadTitle"),
+                  { id: toastId },
+                )
             }
-            await loadData()
+            if (!missing) await loadData()
           },
         )
         if (captureComplete) tracker.complete(PRODUCT_ANALYTICS_RESULTS.Success)
@@ -159,7 +188,7 @@ export function useBalanceHistoryData(
         if (toastId) loadingToastIdsRef.current.delete(toastId)
       }
     },
-    [loadData, selectedAccountIds, t],
+    [loadData, selectedAccountIds, nativeCurrency, t],
   )
 
   const handlePruneNow = useCallback(async () => {
@@ -206,7 +235,7 @@ export function useBalanceHistoryData(
     store,
     isLoading,
     loadError,
-    retryLoad: loadData,
+    retryLoad,
     hasLoadedData: store !== null,
     isRefreshing,
     handleRefreshNow,

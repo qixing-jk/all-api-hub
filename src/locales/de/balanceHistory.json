@@ -138,6 +138,7 @@
       "settingsSaved": "Einstellungen gespeichert"
     },
     "warning": {
+      "missingObservations": "Bei einigen Konten fehlt heute noch der Kontostand oder das Kontingent.",
       "refreshIncomplete": "Historie unvollständig erfasst. Erfasst: {{captured}}; nicht erfasst: {{uncaptured}}."
     }
   },

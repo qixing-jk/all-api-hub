@@ -140,6 +140,7 @@
       "settingsSaved": "Configurações salvas"
     },
     "warning": {
+      "missingObservations": "Algumas contas ainda estão sem dados de saldo ou cota de hoje.",
       "refreshIncomplete": "Captura incompleta. Registrado: {{captured}}; não registrado: {{uncaptured}}."
     }
   },
