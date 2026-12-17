@@ -99,6 +99,7 @@ describe("useBalanceHistoryViewModel", () => {
   }
 
   const defaultReportingResult = {
+    nativeActivity: [],
     financialHistory: { dayKeys: [], series: [] },
     perAccountSeries: {
       coverageByDay: [
@@ -146,6 +147,7 @@ describe("useBalanceHistoryViewModel", () => {
       tagStore: sampleTagStore,
       store: sampleStore,
       isLoading: false,
+      isRefreshing: false,
       handleRefreshNow: handleRefreshNowMock,
       handlePruneNow: handlePruneNowMock,
     })
@@ -341,7 +343,7 @@ describe("useBalanceHistoryViewModel", () => {
     expect(result.current.shouldShowCashflowWarning).toBe(true)
   })
 
-  it("computes shouldShowEnableBalanceHistoryHint when balance history is disabled", () => {
+  it("keeps saved data accessible when balance history is disabled", () => {
     vi.mocked(useUserPreferencesContext).mockReturnValue({
       preferences: {
         ...defaultPreferences,
@@ -354,7 +356,8 @@ describe("useBalanceHistoryViewModel", () => {
     } as unknown as ReturnType<typeof useUserPreferencesContext>)
 
     const { result } = renderHook(() => useBalanceHistoryViewModel())
-    expect(result.current.shouldShowEnableBalanceHistoryHint).toBe(true)
+    expect(result.current.shouldShowEnableBalanceHistoryHint).toBe(false)
+    expect(result.current.paused).toBe(true)
   })
 
   it("clamps custom date range within retention window", () => {

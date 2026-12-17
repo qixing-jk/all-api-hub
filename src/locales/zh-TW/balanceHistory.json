@@ -16,12 +16,42 @@
     "coverage": "{{covered}}/{{total}} 個帳戶有資料",
     "empty": "該分佈暫無可展示的資料。",
     "hints": {
-      "pieDisabledForNegative": "存在負值時無法使用餅圖。"
+      "pieDisabledForNegative": "存在負值時無法使用餅圖。",
+      "pieDisabledForZero": "所有值均為零，無法使用餅圖。",
+      "pieNotSummable": "此指標無法加總，無法使用餅圖。",
+      "switchedToBars": "已切換至長條圖。"
     },
     "title": "帳戶分佈"
   },
   "charts": {
     "view": "圖表檢視"
+  },
+  "dashboard": {
+    "active": "有用量",
+    "all": "全部",
+    "archive": "最後記錄",
+    "capture": "立即擷取快照",
+    "conflict": "衝突 · 未計入",
+    "currency": "原幣篩選",
+    "excludedCount": "衝突 {{total}} · 未計入",
+    "explanation": "餘額採用各帳戶在區間內最近的有效快照，日期可能不同。即使已更新，可能共用錢包的帳戶也不計入原幣餘額和收支合計。",
+    "extras": "其他額度",
+    "latestSnapshot": "最近快照",
+    "noBillingDay": "最近一筆讀數 · 站台未提供計費日",
+    "noFlow": "暫無收支 · 查看原因",
+    "noFlowHint": "區間內可計入的帳戶沒有收支記錄。請擴大區間或檢查擷取設定。",
+    "noWallet": "沒有可加總的美元或人民幣餘額",
+    "paused": "已暫停新記錄，仍可查看已儲存的歷史。",
+    "pending": "待重新整理",
+    "pendingCount_other": "{{count}} 待重新整理",
+    "reference": "參考",
+    "resume": "恢復記錄",
+    "retryMissing": "補抓缺少的快照",
+    "sharedWallet": "可能共用錢包，未計入總額",
+    "singleDay": "趨勢至少需要兩天的記錄。可擴大區間或改日再重新整理。",
+    "updated": "今日已更新 {{updated}}/{{total}}",
+    "version": "目前版本無法讀取此歷史格式。請更新擴充功能後重試，已儲存的資料會保留。",
+    "zero": "無用量"
   },
   "description": "查看各帳戶的餘額與額度變化。",
   "empty": {
@@ -77,6 +107,7 @@
     "coverage": "參考金額覆蓋",
     "currency": "參考貨幣",
     "currencyHint": "人民幣金額按帳戶目前的匯率換算。",
+    "missingEnd": "區間末日（{{day}}）沒有舊餘額快照。下方最近快照僅供參考，不計入原幣總額。",
     "referenceRate": "{{account}} · {{date}} 參考：1 USD = {{rate}} CNY",
     "referenceRates": "參考匯率",
     "showColumns": "顯示換算金額欄",
@@ -105,6 +136,7 @@
       "settingsSaved": "設定已儲存"
     },
     "warning": {
+      "missingObservations": "部分帳戶仍缺少今天的餘額或額度紀錄。",
       "refreshIncomplete": "歷史擷取不完整。已記錄：{{captured}}；未記錄：{{uncaptured}}。"
     }
   },
@@ -151,7 +183,7 @@
     "ended": "已結束",
     "expired": "已到期",
     "firstRecord": "首筆記錄",
-    "gaps": "折線中斷表示當天沒有可顯示的數值。",
+    "gaps": "斷開處無值",
     "latest": "最近一筆",
     "netInflow": "估算淨流入",
     "netInflowHint": "— 表示資料不足，暫時無法估算淨流入。",
@@ -245,7 +277,7 @@
   "warnings": {
     "cashflowDisabled": {
       "description": "已關閉“顯示今日收支”，且未啟用“日終抓取”。請啟用其中任意一項以記錄收入/支出。",
-      "title": "收入/支出歷史將為空"
+      "title": "已暫停記錄新收支"
     }
   }
 }

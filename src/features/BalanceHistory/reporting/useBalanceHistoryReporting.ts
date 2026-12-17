@@ -6,20 +6,26 @@ import {
   BALANCE_HISTORY_BREAKDOWN_CHART_TYPES,
   BALANCE_HISTORY_TREND_CHART_TYPES,
   BALANCE_HISTORY_TREND_SERIES_SCOPES,
+  HISTORY_CURRENCY_FILTERS,
+  HISTORY_METRIC_PREFIXES,
   type BalanceHistoryBreakdownChartType,
+  type BalanceHistoryTrendChartType,
   type BalanceHistoryTrendSeriesScope,
+  type HistoryCurrencyFilter,
 } from "~/features/BalanceHistory/contracts"
 import {
   buildAccountBreakdownPieOption,
   buildMultiSeriesTrendOption,
-  type BalanceHistoryTrendChartType,
 } from "~/features/BalanceHistory/reporting/echartsOptions"
 import { getFinancialHistoryPresentation } from "~/features/BalanceHistory/reporting/financialHistoryPresentation"
 import {
   buildNativeHistoryEstimates,
   presentNativeHistoryActivity,
 } from "~/features/BalanceHistory/reporting/nativeHistoryActivity"
-import { getBalanceHistoryMetricLabel } from "~/features/BalanceHistory/reporting/presentation"
+import {
+  getBalanceHistoryMetricLabel,
+  historyAccountLabel,
+} from "~/features/BalanceHistory/reporting/presentation"
 import { buildFinancialHistoryActivity } from "~/services/history/dailyBalanceHistory/activity"
 import { DAILY_BALANCE_HISTORY_METRICS } from "~/services/history/dailyBalanceHistory/constants"
 import {
@@ -32,19 +38,26 @@ import type { CurrencyType } from "~/types"
 import type { DailyBalanceHistoryStore } from "~/types/dailyBalanceHistory"
 import { subtractDaysFromDayKey } from "~/utils/core/dayKey"
 
+import {
+  buildWalletTotals,
+  findHistoryConflicts,
+} from "./financialHistorySelection"
 import { buildNativeBalanceHistoryMetrics } from "./nativeBalanceHistoryMetrics"
 import {
   buildHistoryAccountSummaryRows,
   buildHistoryOverviewTotals,
   buildHistoryTrendCoverage,
   buildHistoryTrendTotals,
+  matchesHistoryCurrency,
 } from "./reportingSelectors"
 
 /** Derive chart and account-summary projections through existing history selectors. */
 export function useBalanceHistoryReporting({
   store,
   asOf,
-  effectiveAccountIds,
+  allAccountIds,
+  effectiveAccountIds: requestedIds,
+  nativeCurrency = HISTORY_CURRENCY_FILTERS.All,
   effectiveRange,
   currencyType,
   exchangeRateByAccountId,
@@ -65,7 +78,9 @@ export function useBalanceHistoryReporting({
 }: {
   store: DailyBalanceHistoryStore | null
   asOf: number
+  allAccountIds: string[]
   effectiveAccountIds: string[]
+  nativeCurrency?: HistoryCurrencyFilter
   effectiveRange: { startDayKey: string; endDayKey: string }
   currencyType: CurrencyType
   exchangeRateByAccountId: Map<string, number>
@@ -88,16 +103,55 @@ export function useBalanceHistoryReporting({
   breakdownBalanceKey?: string | null
 }) {
   const { t, i18n } = useTranslation("balanceHistory")
-  const financialHistory = useMemo(
+  const allHistory = useMemo(
     () =>
       buildFinancialHistorySeries({
         store,
         asOf,
-        accountIds: effectiveAccountIds,
+        accountIds: allAccountIds,
         ...effectiveRange,
       }),
-    [store, effectiveAccountIds, effectiveRange, asOf],
+    [store, allAccountIds, effectiveRange, asOf],
   )
+  const allActivity = useMemo(
+    () => [
+      ...buildFinancialHistoryActivity({
+        store,
+        accountIds: allAccountIds,
+        dayKeys: allHistory.dayKeys,
+        asOf,
+      }),
+      ...(estimatedTodayIncomeEnabled
+        ? buildNativeHistoryEstimates(allHistory.series, allHistory.dayKeys)
+        : []),
+    ],
+    [store, allAccountIds, allHistory, estimatedTodayIncomeEnabled, asOf],
+  )
+
+  const { financialHistory, activity, effectiveAccountIds } = useMemo(() => {
+    const selected = new Set(requestedIds)
+    const series = allHistory.series.filter(
+      ({ accountId, position }) =>
+        selected.has(accountId) &&
+        matchesHistoryCurrency(position.asset, nativeCurrency),
+    )
+    const activity = allActivity.filter(
+      ({ accountId, asset }) =>
+        selected.has(accountId) &&
+        matchesHistoryCurrency(asset, nativeCurrency),
+    )
+    const ids = new Set(
+      [...series, ...activity].map(({ accountId }) => accountId),
+    )
+    return {
+      financialHistory: { ...allHistory, series },
+      activity,
+      effectiveAccountIds:
+        nativeCurrency === HISTORY_CURRENCY_FILTERS.All
+          ? requestedIds
+          : requestedIds.filter((id) => ids.has(id)),
+    }
+  }, [allHistory, allActivity, nativeCurrency, requestedIds])
   const perAccountSeries = useMemo(() => {
     return buildPerAccountDailyBalanceMoneySeries({
       store,
@@ -129,9 +183,25 @@ export function useBalanceHistoryReporting({
       ),
     [financialHistory.series, i18n.language, t],
   )
+  const conflicts = useMemo(() => {
+    // Filtering a peer out of view cannot establish wallet independence.
+    const all = findHistoryConflicts(allHistory.series, allActivity)
+    return new Set(effectiveAccountIds.filter((id) => all.has(id)))
+  }, [allHistory.series, allActivity, effectiveAccountIds])
+  const walletTotals = useMemo(
+    () =>
+      buildWalletTotals(
+        financialHistory.series,
+        financialHistory.dayKeys,
+        conflicts,
+        exchangeRateByAccountId,
+      ),
+    [financialHistory, conflicts, exchangeRateByAccountId],
+  )
   const nativeBalanceMetrics = useMemo(
     () =>
       buildNativeBalanceHistoryMetrics({
+        conflicts,
         financialHistory: {
           series: financialHistory.series,
           dayKeys: financialHistory.dayKeys,
@@ -141,6 +211,7 @@ export function useBalanceHistoryReporting({
         t,
       }),
     [
+      conflicts,
       accountDisplayLabelById,
       financialHistory.dayKeys,
       financialHistory.series,
@@ -151,35 +222,13 @@ export function useBalanceHistoryReporting({
   const reportedActivity = useMemo(
     () =>
       presentNativeHistoryActivity({
-        activity: [
-          ...buildFinancialHistoryActivity({
-            store,
-            accountIds: effectiveAccountIds,
-            dayKeys: financialHistory.dayKeys,
-            asOf,
-          }),
-          ...(estimatedTodayIncomeEnabled
-            ? buildNativeHistoryEstimates(
-                financialHistory.series,
-                financialHistory.dayKeys,
-              )
-            : []),
-        ],
+        activity,
+        conflicts,
         presentation: historyPresentation,
         accountLabels: accountDisplayLabelById,
         t,
       }),
-    [
-      store,
-      effectiveAccountIds,
-      financialHistory.dayKeys,
-      financialHistory.series,
-      estimatedTodayIncomeEnabled,
-      asOf,
-      historyPresentation,
-      accountDisplayLabelById,
-      t,
-    ],
+    [conflicts, activity, historyPresentation, accountDisplayLabelById, t],
   )
   const nativeMetrics = useMemo(
     () => [...nativeBalanceMetrics, ...reportedActivity.metrics],
@@ -213,7 +262,7 @@ export function useBalanceHistoryReporting({
     metric: DailyBalanceHistoryMetric,
     options = nativeMetrics,
   ) => {
-    if (key?.startsWith("reference:"))
+    if (key?.startsWith(HISTORY_METRIC_PREFIXES.Reference))
       return referenceMetrics.includes(metric) ? undefined : options[0]
     const explicit = options.find((item) => item.key === key)
     if (explicit) return explicit
@@ -312,9 +361,7 @@ export function useBalanceHistoryReporting({
     }> = []
 
     if (trendScope === BALANCE_HISTORY_TREND_SERIES_SCOPES.Total) {
-      const hasAnyData = totalTrendValues.some(
-        (value) => typeof value === "number" && Number.isFinite(value),
-      )
+      const hasAnyData = totalTrendValues.some(Number.isFinite)
 
       return hasAnyData
         ? [
@@ -331,13 +378,11 @@ export function useBalanceHistoryReporting({
         perAccountSeries.seriesByAccountId[accountId]?.[effectiveTrendMetric] ??
         perAccountSeries.dayKeys.map(() => null)
 
-      const hasAnyData = values.some(
-        (value) => typeof value === "number" && Number.isFinite(value),
-      )
+      const hasAnyData = values.some(Number.isFinite)
       if (!hasAnyData) continue
 
       series.push({
-        name: accountDisplayLabelById.get(accountId) ?? accountId,
+        name: historyAccountLabel(accountDisplayLabelById, accountId),
         values,
         ...(effectiveTrendMetric ===
         DAILY_BALANCE_HISTORY_METRICS.EstimatedIncome
@@ -411,8 +456,6 @@ export function useBalanceHistoryReporting({
       valueFormatter: (value: number | string, index: number) =>
         valueFormatter(value, index + first),
     }))
-    const onlySeries = series.length === 1 ? series[0] : undefined
-    const onlyValue = onlySeries?.values[0]
     return {
       dayKeys,
       series,
@@ -421,12 +464,14 @@ export function useBalanceHistoryReporting({
         end: dates[last]!,
         isCropped: first > 0 || last < dates.length - 1,
         hasGaps: series.some(({ values }) => values.includes(null)),
-        singleObservation:
-          first === last && onlySeries && onlyValue != null
-            ? {
-                account: onlySeries.name,
-                amount: onlySeries.valueFormatter(onlyValue, 0),
-              }
+        singleDayRows:
+          first === last
+            ? series.flatMap(({ name, values, valueFormatter }) => {
+                const value = values[0]
+                return value == null
+                  ? []
+                  : [{ account: name, amount: valueFormatter(value, 0) }]
+              })
             : undefined,
       },
     }
@@ -523,7 +568,7 @@ export function useBalanceHistoryReporting({
         if (typeof value !== "number" || !Number.isFinite(value)) continue
 
         entries.push({
-          name: accountDisplayLabelById.get(accountId) ?? accountId,
+          name: historyAccountLabel(accountDisplayLabelById, accountId),
           value,
           formattedValue: formatTooltipMoneyValue(value, referenceIndex),
         })
@@ -543,8 +588,7 @@ export function useBalanceHistoryReporting({
         if (typeof value !== "number" || !Number.isFinite(value)) continue
 
         entries.push({
-          name:
-            accountDisplayLabelById.get(summary.accountId) ?? summary.accountId,
+          name: historyAccountLabel(accountDisplayLabelById, summary.accountId),
           value,
           formattedValue: formatTooltipMoneyValue(value, 0),
         })
@@ -637,6 +681,8 @@ export function useBalanceHistoryReporting({
   )
 
   return {
+    walletTotals,
+    conflicts,
     financialHistory,
     perAccountSeries,
     totalTrendValues,

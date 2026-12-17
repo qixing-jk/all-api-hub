@@ -384,6 +384,13 @@ export function buildFinancialHistoryActivity({
               key,
               kind: FINANCIAL_HISTORY_ACTIVITY_KINDS.Consumption,
               siteDay: true as const,
+              observedAt: Math.max(
+                ...Array.from(costs.values(), ({ amount }) =>
+                  amount.status === OBSERVATION_STATUSES.Known
+                    ? amount.observedAt
+                    : 0,
+                ),
+              ),
               ...(!first.dayKey ? { latestReading: true as const } : {}),
               partial: true,
               accountId,

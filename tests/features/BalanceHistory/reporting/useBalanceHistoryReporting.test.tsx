@@ -1,3 +1,4 @@
+import userEvent from "@testing-library/user-event"
 import { describe, expect, it, onTestFinished } from "vitest"
 
 import { CURRENCIES } from "~/constants/money"
@@ -5,6 +6,7 @@ import {
   BALANCE_HISTORY_BREAKDOWN_CHART_TYPES,
   BALANCE_HISTORY_TREND_CHART_TYPES,
   BALANCE_HISTORY_TREND_SERIES_SCOPES,
+  HISTORY_METRIC_PREFIXES,
 } from "~/features/BalanceHistory/contracts"
 import { BalanceHistoryBreakdown } from "~/features/BalanceHistory/reporting/BalanceHistoryBreakdown"
 import { buildNativeHistoryEstimates } from "~/features/BalanceHistory/reporting/nativeHistoryActivity"
@@ -17,6 +19,7 @@ import {
 import { balancePosition, observeAmount } from "~/services/amounts/balance"
 import {
   ASSET_KINDS,
+  BALANCE_NATURES,
   BALANCE_ROLES,
   EVIDENCE_KINDS,
   FINANCIAL_COVERAGE,
@@ -60,6 +63,7 @@ function buildOptions(
         },
       },
     },
+    allAccountIds: overrides.effectiveAccountIds ?? ["alpha", "beta"],
     effectiveAccountIds: ["alpha", "beta"],
     effectiveRange: { startDayKey: "2026-10-01", endDayKey: "2026-10-02" },
     currencyType: CURRENCIES.USD,
@@ -118,7 +122,9 @@ describe("useBalanceHistoryReporting", () => {
         estimatedTodayIncomeEnabled: true,
         trendScope: BALANCE_HISTORY_TREND_SERIES_SCOPES.Accounts,
         effectiveTrendMetric: DAILY_BALANCE_HISTORY_METRICS.EstimatedIncome,
-        trendBalanceKey: "reference:estimatedIncome",
+        trendBalanceKey:
+          HISTORY_METRIC_PREFIXES.Reference +
+          DAILY_BALANCE_HISTORY_METRICS.EstimatedIncome,
       })
 
       const { result } = renderHook(() => useBalanceHistoryReporting(options))
@@ -197,6 +203,57 @@ describe("useBalanceHistoryReporting", () => {
     ])
   })
 
+  it("distinguishes same-name balances by their financial nature", async () => {
+    const options = buildOptions()
+    const at = new Date(2026, 9, 1, 12).getTime()
+    options.store!.financialSnapshotsByAccountId = Object.fromEntries(
+      options.effectiveAccountIds.map((accountId, index) => {
+        const scope = accountBalanceScope({
+          accountId,
+          baseUrl: "https://" + accountId + ".invalid",
+        })
+        const position = balancePosition({
+          id: "wallet",
+          scope,
+          asset: { kind: ASSET_KINDS.Currency, code: CURRENCIES.USD },
+          value: "4",
+          observedAt: at,
+          source: {
+            adapter: "fixture",
+            operation: "wallet",
+            contractVersion: "1",
+            kind: EVIDENCE_KINDS.Reported,
+          },
+        })
+        position.nature =
+          index === 0 ? BALANCE_NATURES.Prepaid : BALANCE_NATURES.Credit
+        return [
+          accountId,
+          [
+            {
+              source: "refresh",
+              balance: accountBalanceSnapshot(
+                scope,
+                [position],
+                at,
+                "complete",
+              ),
+            },
+          ],
+        ]
+      }),
+    )
+    const { result } = renderHook(() => useBalanceHistoryReporting(options))
+    await waitFor(() =>
+      expect(
+        result.current?.nativeBalanceMetrics.map((metric) => metric.label),
+      ).toEqual([
+        expect.stringContaining("financial.prepaid"),
+        expect.stringContaining("financial.credit"),
+      ]),
+    )
+  })
+
   it("keeps duplicate native wallet balances readable without offering pie shares", async () => {
     const at = new Date(2026, 9, 1, 12).getTime()
     const options = buildOptions({ asOf: at, trendBalanceKey: null })
@@ -264,11 +321,16 @@ describe("useBalanceHistoryReporting", () => {
         }}
       />,
     )
-    expect(
-      await screen.findByRole("button", {
-        name: "balanceHistory:breakdown.chartTypes.pie",
-      }),
-    ).toBeDisabled()
+    const pie = await screen.findByRole("button", {
+      name: "balanceHistory:breakdown.chartTypes.pie",
+    })
+    expect(pie).toHaveAttribute("aria-disabled", "true")
+    const user = userEvent.setup()
+    await user.click(pie)
+    expect(pie).toHaveAccessibleDescription(
+      "balanceHistory:breakdown.hints.pieNotSummable",
+    )
+    await user.keyboard("{Escape}")
     expect(screen.getByText("Alpha")).toBeVisible()
     expect(screen.getByText("Beta")).toBeVisible()
     const referenceDay = screen.getByLabelText(
@@ -368,9 +430,15 @@ describe("useBalanceHistoryReporting", () => {
       const pie = await screen.findByRole("button", {
         name: "balanceHistory:breakdown.chartTypes.pie",
       })
-      if (canUsePie) expect(pie).toBeEnabled()
+      if (canUsePie) expect(pie).not.toHaveAttribute("aria-disabled")
       else {
-        expect(pie).toBeDisabled()
+        expect(pie).toHaveAttribute("aria-disabled", "true")
+        await userEvent.setup().click(pie)
+        expect(pie).toHaveAccessibleDescription(
+          alpha === "0"
+            ? "balanceHistory:breakdown.hints.pieDisabledForZero"
+            : "balanceHistory:breakdown.hints.pieDisabledForNegative",
+        )
         expect(screen.getByText("Alpha")).toBeVisible()
         expect(screen.getByText("Beta")).toBeVisible()
       }
@@ -702,7 +770,9 @@ describe("useBalanceHistoryReporting", () => {
       settlement: "settled" as const,
       coverage: "complete" as const,
     })
-    const options = buildOptions()
+    const options = buildOptions({
+      effectiveRange: { startDayKey: "2026-09-30", endDayKey: "2026-10-02" },
+    })
     const { result, rerender } = renderHook(
       ({
         trendBalanceKey,
@@ -785,6 +855,7 @@ describe("useBalanceHistoryReporting", () => {
     const spendingMetric = result.current.nativeMetrics.find(
       ({ kind }) => kind === "consumption",
     )!
+    expect(spendingMetric.totalSeries?.values).toEqual([null, 3.45, 5])
     rerender({ trendBalanceKey: spendingMetric.key })
     expect(result.current.nativeTrendCanSum).toBe(true)
     expect(result.current.trendOption.series).toEqual([
@@ -961,7 +1032,14 @@ describe("useBalanceHistoryReporting", () => {
           breakdownBalanceKey: key,
           breakdownBalanceDayKey: "2026-10-02",
         }),
-      { initialProps: { key: "reference:balance", startDayKey: "2026-10-01" } },
+      {
+        initialProps: {
+          key:
+            HISTORY_METRIC_PREFIXES.Reference +
+            DAILY_BALANCE_HISTORY_METRICS.Balance,
+          startDayKey: "2026-10-01",
+        },
+      },
     )
     await waitFor(() => expect(result.current).not.toBeNull())
     expect(result.current.trendOption.series).toEqual([
@@ -972,7 +1050,12 @@ describe("useBalanceHistoryReporting", () => {
     expect(result.current.trendOption.series).toEqual([
       expect.objectContaining({ data: [4] }),
     ])
-    rerender({ key: "reference:balance", startDayKey: "2026-10-02" })
+    rerender({
+      key:
+        HISTORY_METRIC_PREFIXES.Reference +
+        DAILY_BALANCE_HISTORY_METRICS.Balance,
+      startDayKey: "2026-10-02",
+    })
     expect(result.current.nativeTrend?.key).toBe(nativeKey)
     expect(result.current.nativeBreakdown?.key).toBe(nativeKey)
     expect(result.current.trendOption.series).toEqual([
@@ -1268,7 +1351,11 @@ describe("useBalanceHistoryReporting", () => {
       expect(
         widerRange.result.current?.nativeMetrics[0]?.overviewEntries,
       ).toEqual([
-        expect.objectContaining({ amount: undefined, covered: 0, total: 1 }),
+        expect.objectContaining({
+          amount: "3.25 M Token",
+          covered: 1,
+          total: 1,
+        }),
       ]),
     )
     const chart = widerRange.result.current.trendOption
@@ -1331,4 +1418,134 @@ describe("useBalanceHistoryReporting", () => {
 
     expect(result.current.breakdownData.values).toEqual([])
   })
+})
+
+it("isolates overlapping wallets from native totals and converts only independent latest readings at each account rate", async () => {
+  const ids = ["alpha", "beta", "gamma", "delta"]
+  const rates = new Map([
+    ["gamma", 7],
+    ["delta", 8],
+  ])
+  const options = buildOptions({
+    effectiveAccountIds: ids,
+    exchangeRateByAccountId: rates,
+    asOf: new Date(2026, 9, 2, 15).getTime(),
+  })
+  options.store!.financialSnapshotsByAccountId = Object.fromEntries(
+    ids.map((id, i) => {
+      const at = new Date(2026, 9, i === 2 ? 1 : 2, 12).getTime()
+      const scope = accountBalanceScope({
+        accountId: id,
+        baseUrl:
+          i < 2 ? "https://shared.invalid" : "https://" + id + ".invalid",
+      })
+      const asset = {
+        kind: ASSET_KINDS.Currency,
+        code: i === 1 ? CURRENCIES.USD : CURRENCIES.CNY,
+      } as const
+      const source = {
+        adapter: "fixture",
+        operation: "wallet",
+        contractVersion: "1",
+        kind: EVIDENCE_KINDS.Reported,
+      } as const
+      const position = balancePosition({
+        id: "wallet",
+        scope,
+        asset,
+        source,
+        value: i === 2 ? "70" : i === 3 ? "16" : "100",
+        observedAt: at,
+      })
+      const expense = {
+        asset,
+        scope,
+        amount: observeAmount("2", source, at),
+        window: { start: at - 1000, end: at, timeZone: "UTC" },
+        coverage: FINANCIAL_COVERAGE.Complete,
+        settlement: FINANCIAL_SETTLEMENT_STATUSES.Settled,
+      } as const
+      return [
+        id,
+        [
+          {
+            source: DAILY_BALANCE_HISTORY_CAPTURE_SOURCES.Refresh,
+            balance: accountBalanceSnapshot(
+              scope,
+              [position],
+              at,
+              FINANCIAL_COVERAGE.Complete,
+            ),
+            settledConsumption: [expense],
+          },
+        ],
+      ]
+    }),
+  )
+  const { result, rerender } = renderHook(() =>
+    useBalanceHistoryReporting(options),
+  )
+  await waitFor(() => expect(result.current?.nativeMetrics).toBeDefined())
+  expect(result.current.conflicts).toEqual(new Set(["alpha", "beta"]))
+  expect(result.current.tableRows).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ id: "alpha", label: "Alpha" }),
+      expect.objectContaining({ id: "gamma", label: "gamma" }),
+    ]),
+  )
+  expect(result.current.nativeTrend?.series.map(({ name }) => name)).toEqual(
+    expect.arrayContaining(["gamma", "delta"]),
+  )
+  expect(result.current.walletTotals).toMatchObject([
+    {
+      code: "CNY",
+      value: "86",
+      usd: "12",
+      rows: [{ day: "2026-10-01" }, { day: "2026-10-02" }],
+    },
+  ])
+  expect(
+    result.current.nativeActivity.filter((entry) => !entry.excluded),
+  ).toMatchObject([{ amount: "4 CNY" }])
+  expect(result.current.tableRows[0]?.nativeActivity).toHaveLength(1)
+  expect(result.current.nativeTrend?.totalSeries?.values).toEqual([70, 16])
+  options.exchangeRateByAccountId = new Map([["delta", 8]])
+  rerender()
+  expect(result.current.walletTotals[0]?.usd).toBeUndefined()
+  expect(result.current.walletTotals[0]?.value).toBe("86")
+  options.nativeCurrency = CURRENCIES.CNY
+  rerender()
+  expect(result.current.conflicts).toEqual(new Set(["alpha"]))
+  expect(result.current.walletTotals).toMatchObject([{ value: "86" }])
+  expect(
+    result.current.nativeActivity.filter((entry) => !entry.excluded),
+  ).toMatchObject([{ amount: "4 CNY" }])
+  options.nativeCurrency = CURRENCIES.USD
+  rerender()
+  expect(result.current.conflicts).toEqual(new Set(["beta"]))
+  expect(result.current.walletTotals).toEqual([])
+  expect(result.current.nativeActivity.every((entry) => entry.excluded)).toBe(
+    true,
+  )
+
+  // Account and tag selections hide the peer but cannot change wallet identity.
+  options.nativeCurrency = "all"
+  options.effectiveAccountIds = ["alpha", "delta"]
+  rerender()
+  expect(result.current.conflicts).toEqual(new Set(["alpha"]))
+  expect(result.current.tableRows.map(({ id }) => id)).toEqual([
+    "alpha",
+    "delta",
+  ])
+  expect(result.current.walletTotals).toMatchObject([{ value: "16" }])
+  expect(
+    result.current.nativeActivity.filter((entry) => !entry.excluded),
+  ).toMatchObject([{ amount: "2 CNY" }])
+  expect(
+    result.current.financialHistory.series.map(({ accountId }) => accountId),
+  ).toEqual(["alpha", "delta"])
+  options.allAccountIds = ["alpha", "delta"]
+  rerender()
+  expect(result.current.conflicts.size).toBe(0)
+  expect(result.current.walletTotals).toMatchObject([{ value: "116" }])
 })

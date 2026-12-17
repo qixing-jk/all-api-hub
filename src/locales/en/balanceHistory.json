@@ -16,12 +16,43 @@
     "coverage": "{{covered}}/{{total}} accounts with data",
     "empty": "No data to display for this breakdown.",
     "hints": {
-      "pieDisabledForNegative": "Pie charts are unavailable for negative values."
+      "pieDisabledForNegative": "Pie charts are unavailable for negative values.",
+      "pieDisabledForZero": "Pie charts are unavailable when all values are zero.",
+      "pieNotSummable": "This metric cannot be summed for a pie chart.",
+      "switchedToBars": "Switched to bars."
     },
     "title": "Account breakdown"
   },
   "charts": {
     "view": "Chart view"
+  },
+  "dashboard": {
+    "active": "With usage",
+    "all": "All",
+    "archive": "Last record",
+    "capture": "Capture now",
+    "conflict": "Conflict · excluded",
+    "currency": "Native currency",
+    "excludedCount": "{{total}} excluded · wallet conflict",
+    "explanation": "Totals use each account’s latest valid balance in the period. Dates may differ between accounts. Accounts that may share a wallet are excluded from native balance and cashflow totals, even when updated.",
+    "extras": "Other assets",
+    "latestSnapshot": "Latest snapshot",
+    "noBillingDay": "Latest reading · billing day unavailable",
+    "noFlow": "No cashflow · why?",
+    "noFlowHint": "This period has no recorded income or spending for eligible wallets. Try a longer range or check capture settings.",
+    "noWallet": "No USD or CNY balances to total",
+    "paused": "Recording paused. Saved history is still available.",
+    "pending": "Pending",
+    "pendingCount_one": "{{count}} pending",
+    "pendingCount_other": "{{count}} pending",
+    "reference": "Reference",
+    "resume": "Resume recording",
+    "retryMissing": "Refresh missing",
+    "sharedWallet": "Possible shared wallet · excluded from totals",
+    "singleDay": "A trend needs at least two days of data. Extend the range or refresh on another day.",
+    "updated": "Updated today {{updated}}/{{total}}",
+    "version": "This history format is unsupported. Update the extension and retry. Saved data is unchanged.",
+    "zero": "No usage"
   },
   "description": "See how your balances and allowances change over time.",
   "empty": {
@@ -78,6 +109,7 @@
     "coverage": "Days with reference figures",
     "currency": "Reference currency",
     "currencyHint": "CNY uses the account’s current exchange rate.",
+    "missingEnd": "No converted balance was recorded on {{day}}, the last day of the period. The latest snapshots below are for reference and excluded from native totals.",
     "referenceRate": "{{account}} · Reference on {{date}}: 1 USD = {{rate}} CNY",
     "referenceRates": "Reference exchange rates",
     "showColumns": "Show converted columns",
@@ -106,6 +138,7 @@
       "settingsSaved": "Settings saved"
     },
     "warning": {
+      "missingObservations": "Some accounts still lack a balance or allowance reading for today.",
       "refreshIncomplete": "History capture incomplete. Recorded: {{captured}}; not recorded: {{uncaptured}}."
     }
   },
@@ -152,7 +185,7 @@
     "ended": "Ended",
     "expired": "Expired",
     "firstRecord": "First record",
-    "gaps": "Gaps show dates without a value.",
+    "gaps": "Gaps = no value",
     "latest": "Latest record",
     "netInflow": "Estimated net inflow",
     "netInflowHint": "— means there is not enough data to estimate net inflow.",
@@ -246,7 +279,7 @@
   "warnings": {
     "cashflowDisabled": {
       "description": "Today's cashflow fetching is disabled and end-of-day capture is disabled. Enable either \"Show today cashflow\" or \"End-of-day capture\" to record income/outcome values.",
-      "title": "Income/outcome history will be empty"
+      "title": "New cashflow capture is off"
     }
   }
 }

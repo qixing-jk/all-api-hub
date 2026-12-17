@@ -8,12 +8,19 @@ import {
   type Row,
   type SortingState,
 } from "@tanstack/react-table"
-import { ChevronDown, ChevronUp } from "lucide-react"
-import { useId, useMemo, useRef, useState } from "react"
+import {
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  Search,
+  X,
+} from "lucide-react"
+import { useId, useMemo, useRef, useState, type Ref } from "react"
 import { useTranslation } from "react-i18next"
 
 import AccountLinkButton from "~/components/AccountLinkButton"
-import { Button, Checkbox } from "~/components/ui"
+import { Button, Checkbox, Input } from "~/components/ui"
 import { Dialog, DialogContent, DialogTitle } from "~/components/ui/dialog"
 import {
   DropdownMenu,
@@ -42,6 +49,7 @@ import { FINANCIAL_HISTORY_ACTIVITY_KINDS } from "~/services/history/dailyBalanc
 import type { FinancialHistorySeries } from "~/services/history/dailyBalanceHistory/selectors"
 import { formatMoneyFixed } from "~/utils/core/money"
 
+import { HISTORY_METRIC_PREFIXES, HISTORY_TABLE_FILTERS } from "../contracts"
 import {
   BALANCE_HISTORY_REFERENCE_MODES,
   BALANCE_HISTORY_SUMMARY_COLUMNS,
@@ -52,6 +60,10 @@ import type { BalanceHistoryAccountSummaryRow } from "./accountSummary"
 import { FinancialHistoryAmounts } from "./FinancialHistoryAmounts"
 import { getFinancialHistoryPresentation } from "./financialHistoryPresentation"
 import { FinancialHistoryRecords } from "./FinancialHistoryRecords"
+import {
+  useHistoryTableNavigation,
+  type HistoryTableHandle,
+} from "./useHistoryTableNavigation"
 
 export type { BalanceHistoryAccountSummaryRow } from "./accountSummary"
 
@@ -59,7 +71,13 @@ const DEFAULT_SORTING: SortingState = [
   { id: BALANCE_HISTORY_SUMMARY_COLUMNS.Account, desc: false },
 ]
 
+export type { HistoryTableHandle } from "./useHistoryTableNavigation"
+
 interface BalanceHistoryAccountSummaryTableProps {
+  archived?: boolean
+  navigationRef?: Ref<HistoryTableHandle>
+  pending?: string[]
+  conflicts?: Set<string>
   rows: BalanceHistoryAccountSummaryRow[]
   isLoading: boolean
   currencySymbol: string
@@ -90,6 +108,10 @@ function sortNullableNumber<RowType extends Record<string, unknown>>(
  * Unified multi-account summary table for the Balance History options page.
  */
 export default function BalanceHistoryAccountSummaryTable({
+  navigationRef,
+  archived = false,
+  pending,
+  conflicts,
   rows,
   isLoading,
   currencySymbol,
@@ -203,7 +225,7 @@ export default function BalanceHistoryAccountSummaryTable({
         ]) {
           if (value !== null && !entries.some((entry) => entry.kind === kind))
             entries.push({
-              key: `reference:${kind}`,
+              key: `${HISTORY_METRIC_PREFIXES.Reference}${kind}`,
               label: referenceLabel(column),
               amount: formatMoney(value),
               kind,
@@ -482,7 +504,7 @@ export default function BalanceHistoryAccountSummaryTable({
 
   const nativeOrder = nativeSorting && nativeSortOptions.get(nativeSorting.id)
   const sortedRows = table.getRowModel().rows
-  const visibleRows = nativeOrder
+  const orderedRows = nativeOrder
     ? [...sortedRows].sort((left, right) => {
         const a = nativeOrder.values.get(left.id)
         const b = nativeOrder.values.get(right.id)
@@ -491,6 +513,26 @@ export default function BalanceHistoryAccountSummaryTable({
         return compareDecimal(a, b) * (nativeSorting!.desc ? -1 : 1)
       })
     : sortedRows
+  const {
+    filter,
+    query,
+    current,
+    pages,
+    visibleRows,
+    goToPage,
+    matchCount,
+    isFiltered,
+    clearFilter,
+    search,
+  } = useHistoryTableNavigation({
+    orderedRows,
+    tableRef,
+    navigationRef,
+    archived,
+    pending,
+    conflicts,
+  })
+  const emptyLabel = isFiltered ? t("filters.noResults") : t("table.empty")
   const visibleColumns = table.getVisibleLeafColumns().length
   const regularSortOptions = isMobile
     ? table
@@ -502,9 +544,38 @@ export default function BalanceHistoryAccountSummaryTable({
     : []
   const sortedColumn = table.getColumn(effectiveSorting[0]!.id)
   return (
-    <div ref={tableRef} tabIndex={-1} className="min-w-0 space-y-density-2">
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-density-1">
-        <h2 className="text-sm font-medium">{t("table.title")}</h2>
+    <div ref={tableRef} tabIndex={-1} className="min-w-0 space-y-density-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-density-2">
+        <div className="me-auto flex flex-wrap items-center gap-2">
+          <h2 className="text-base font-semibold">
+            {t("table.title")} · {matchCount}
+          </h2>
+          {filter && (
+            <Button
+              size="sm"
+              variant="secondary"
+              title={t("keyManagement:clearFilters")}
+              onClick={clearFilter}
+            >
+              {filter === HISTORY_TABLE_FILTERS.Pending
+                ? t("dashboard.pending")
+                : t("dashboard.conflict")}{" "}
+              <X aria-hidden className="size-3" />
+              <span className="sr-only">{t("keyManagement:clearFilters")}</span>
+            </Button>
+          )}
+        </div>
+        {(rows.length > 1 || query) && (
+          <Input
+            type="search"
+            containerClassName="w-full sm:w-56"
+            leftIcon={<Search aria-hidden className="size-4" />}
+            placeholder={t("filters.searchAccounts")}
+            aria-label={t("filters.searchAccounts")}
+            value={query}
+            onChange={(event) => search(event.target.value)}
+          />
+        )}
         {(nativeSortOptions.size > 0 || regularSortOptions.length > 0) &&
           rows.length > 1 && (
             <div className="flex min-w-0 items-center gap-1">
@@ -512,7 +583,6 @@ export default function BalanceHistoryAccountSummaryTable({
                 <DropdownMenuTrigger asChild>
                   <Button
                     type="button"
-                    size="sm"
                     variant="outline"
                     aria-label={t("account:list.sortMenu")}
                     className="min-w-0"
@@ -555,7 +625,7 @@ export default function BalanceHistoryAccountSummaryTable({
               {(nativeOrder || isMobile) && (
                 <Button
                   type="button"
-                  size="sm"
+                  size="icon"
                   variant="ghost"
                   aria-label={t("account:list.toggleSortOrder")}
                   onClick={() => {
@@ -581,7 +651,7 @@ export default function BalanceHistoryAccountSummaryTable({
             </div>
           )}
         {hasOptionalReferences && (
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 sm:ms-1">
             <Checkbox
               id={checkboxId}
               aria-controls={tableId}
@@ -606,7 +676,10 @@ export default function BalanceHistoryAccountSummaryTable({
                 }))
               }}
             />
-            <label htmlFor={checkboxId} className="cursor-pointer text-xs">
+            <label
+              htmlFor={checkboxId}
+              className="cursor-pointer text-xs sm:text-sm"
+            >
               {t(isMobile ? "legacy.accountDetails" : "legacy.showColumns")}
             </label>
           </div>
@@ -694,7 +767,7 @@ export default function BalanceHistoryAccountSummaryTable({
           </ul>
         ) : (
           <p className="py-density-4 text-center text-sm text-muted-foreground">
-            {t(isInitialLoading ? "table.loading" : "table.empty")}
+            {isInitialLoading ? t("table.loading") : emptyLabel}
           </p>
         )
       ) : (
@@ -811,13 +884,36 @@ export default function BalanceHistoryAccountSummaryTable({
                     className="h-32 text-center"
                   >
                     <div className="text-sm text-muted-foreground">
-                      {t("table.empty")}
+                      {emptyLabel}
                     </div>
                   </TableCell>
                 </TableRow>
               )}
             </TableBody>
           </Table>
+        </div>
+      )}
+      {pages > 1 && (
+        <div className="flex items-center justify-end gap-2 text-xs tabular-nums">
+          <Button
+            variant="outline"
+            size="sm"
+            aria-label={t("autoCheckin:execution.pagination.previous")}
+            disabled={current === 0}
+            onClick={() => goToPage(current - 1)}
+          >
+            <ChevronLeft aria-hidden />
+          </Button>
+          {current + 1} / {pages}
+          <Button
+            variant="outline"
+            size="sm"
+            aria-label={t("autoCheckin:execution.pagination.next")}
+            disabled={current + 1 >= pages}
+            onClick={() => goToPage(current + 1)}
+          >
+            <ChevronRight aria-hidden />
+          </Button>
         </div>
       )}
       <Dialog

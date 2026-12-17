@@ -16,12 +16,43 @@
     "coverage": "{{covered}}/{{total}} Konten mit Daten",
     "empty": "Für diese Aufschlüsselung können keine Daten angezeigt werden.",
     "hints": {
-      "pieDisabledForNegative": "Kreisdiagramme sind für negative Werte nicht verfügbar."
+      "pieDisabledForNegative": "Kreisdiagramme sind für negative Werte nicht verfügbar.",
+      "pieDisabledForZero": "Wenn alle Werte null sind, ist kein Kreisdiagramm möglich.",
+      "pieNotSummable": "Diese Kennzahl lässt sich für ein Kreisdiagramm nicht summieren.",
+      "switchedToBars": "Zum Balkendiagramm gewechselt."
     },
     "title": "Kontoaufschlüsselung"
   },
   "charts": {
     "view": "Diagrammansicht"
+  },
+  "dashboard": {
+    "active": "Mit Nutzung",
+    "all": "Alle",
+    "archive": "Letzter Eintrag",
+    "capture": "Jetzt erfassen",
+    "conflict": "Konflikt · ausgenommen",
+    "currency": "Originalwährung",
+    "excludedCount": "Ausgeschlossen wegen Konflikt · {{total}}",
+    "explanation": "Pro Konto zählt der letzte gültige Saldo im Zeitraum. Die Stichtage können sich je nach Konto unterscheiden. Konten mit möglicherweise gemeinsamem Guthaben bleiben auch nach der Aktualisierung von den Summen für Guthaben und Zahlungsflüsse in Originalwährung ausgeschlossen.",
+    "extras": "Weitere Kontingente",
+    "latestSnapshot": "Letzter Stand",
+    "noBillingDay": "Letzte Ablesung · Abrechnungstag fehlt",
+    "noFlow": "Keine Zahlungsflüsse · Warum?",
+    "noFlowHint": "Keine Einnahmen oder Ausgaben für die berücksichtigten Konten. Zeitraum erweitern oder Erfassung prüfen.",
+    "noWallet": "Keine addierbaren USD- oder CNY-Guthaben",
+    "paused": "Aufzeichnung pausiert. Gespeicherte Daten bleiben sichtbar.",
+    "pending": "Ausstehend",
+    "pendingCount_one": "{{count}} ausstehend",
+    "pendingCount_other": "{{count}} ausstehend",
+    "reference": "Referenz",
+    "resume": "Aufzeichnung fortsetzen",
+    "retryMissing": "Fehlende aktualisieren",
+    "sharedWallet": "Möglicherweise gemeinsame Wallet · nicht eingerechnet",
+    "singleDay": "Für einen Trend sind mindestens zwei Tage nötig. Zeitraum erweitern oder an einem anderen Tag aktualisieren.",
+    "updated": "Heute aktualisiert {{updated}}/{{total}}",
+    "version": "Dieses Verlaufsformat wird nicht unterstützt. Erweiterung aktualisieren und erneut versuchen. Gespeicherte Daten bleiben erhalten.",
+    "zero": "Ohne Nutzung"
   },
   "description": "Sieh dir an, wie sich Guthaben und Kontingente ändern.",
   "empty": {
@@ -78,6 +109,7 @@
     "coverage": "Tage mit Referenzwerten",
     "currency": "Referenzwährung",
     "currencyHint": "Beträge in CNY werden zum aktuellen Wechselkurs des Kontos umgerechnet.",
+    "missingEnd": "Am letzten Tag des Zeitraums ({{day}}) fehlt der historische Kontostand. Die letzten Werte unten dienen nur als Referenz und zählen nicht zu den Summen in Originalwährung.",
     "referenceRate": "{{account}} · Referenz am {{date}}: 1 USD = {{rate}} CNY",
     "referenceRates": "Referenzwechselkurse",
     "showColumns": "Umgerechnete Beträge einblenden",
@@ -106,6 +138,7 @@
       "settingsSaved": "Einstellungen gespeichert"
     },
     "warning": {
+      "missingObservations": "Bei einigen Konten fehlt heute noch der Kontostand oder das Kontingent.",
       "refreshIncomplete": "Historie unvollständig erfasst. Erfasst: {{captured}}; nicht erfasst: {{uncaptured}}."
     }
   },
@@ -152,7 +185,7 @@
     "ended": "Beendet",
     "expired": "Abgelaufen",
     "firstRecord": "Erster Eintrag",
-    "gaps": "Lücken zeigen Tage ohne verfügbaren Wert.",
+    "gaps": "Lücke = kein Wert",
     "latest": "Letzter Eintrag",
     "netInflow": "Geschätzter Nettozufluss",
     "netInflowHint": "— bedeutet, dass für eine Schätzung des Nettozuflusses Daten fehlen.",
@@ -246,7 +279,7 @@
   "warnings": {
     "cashflowDisabled": {
       "description": "Der Abruf des heutigen Cashflows ist deaktiviert und die Erfassung am Tagesende ist deaktiviert. Aktivieren Sie entweder „Heutigen Cashflow anzeigen“ oder „Erfassung am Tagesende“, um Einnahmen-/Ausgabenwerte aufzuzeichnen.",
-      "title": "Die Einnahmen-/Ausgabenhistorie ist leer"
+      "title": "Neue Zahlungsflüsse werden nicht erfasst"
     }
   }
 }

@@ -18,10 +18,9 @@ import {
   OBSERVATION_STATUSES,
 } from "~/services/amounts/financialConstants"
 import { NET_INFLOW_STATUSES } from "~/services/history/dailyBalanceHistory/netInflow"
-import {
-  FINANCIAL_HISTORY_LIFECYCLE_STATUSES,
-  type FinancialHistoryObservation,
-  type FinancialHistorySeries,
+import type {
+  FinancialHistoryObservation,
+  FinancialHistorySeries,
 } from "~/services/history/dailyBalanceHistory/selectors"
 import {
   formatBalanceScope,
@@ -34,10 +33,7 @@ import {
 } from "~/utils/core/budgetPresentation"
 
 import { getFinancialHistoryPresentation } from "./financialHistoryPresentation"
-
-const lifecycleStatuses: ReadonlySet<string> = new Set(
-  Object.values(FINANCIAL_HISTORY_LIFECYCLE_STATUSES),
-)
+import { historyLifecycleStatuses } from "./financialHistorySelection"
 
 /** Dated values and lifecycle details for one balance or allowance. */
 export function FinancialHistoryRecords({
@@ -61,7 +57,13 @@ export function FinancialHistoryRecords({
   const first = item.observations[0]
   const latest = observations[0]
   const showCurrentConstraint =
-    item.allowance && !lifecycleStatuses.has(latest?.status ?? "")
+    item.allowance && !historyLifecycleStatuses.has(latest?.status ?? "")
+  const previousPlan = ({ allowance }: FinancialHistoryObservation) =>
+    allowance?.label && allowance.label !== item.allowance?.label ? (
+      <span className="block [overflow-wrap:anywhere] text-muted-foreground">
+        {allowance.label}
+      </span>
+    ) : null
   const recordAmount = (observation: FinancialHistoryObservation) =>
     observation.allowance
       ? formatBudgetAmount(
@@ -82,7 +84,7 @@ export function FinancialHistoryRecords({
     first.value !== null &&
     latest.value !== null &&
     asset.kind !== ASSET_KINDS.Unknown &&
-    !observations.some(({ status }) => lifecycleStatuses.has(status))
+    !observations.some(({ status }) => historyLifecycleStatuses.has(status))
   ) {
     try {
       rangeChange = displayAmount(
@@ -117,6 +119,7 @@ export function FinancialHistoryRecords({
                 {recordAmount(record)}
               </dd>
               <dd className="text-xs text-muted-foreground">
+                {previousPlan(record)}
                 {new Date(record.at).toLocaleString(i18n.language)}
               </dd>
               {record.status !== OBSERVATION_STATUSES.Known && (
@@ -162,6 +165,7 @@ export function FinancialHistoryRecords({
             {observations.map((observation, index) => (
               <TableRow key={`${observation.at}-${index}`}>
                 <TableCell className="text-xs [overflow-wrap:normal]">
+                  {previousPlan(observation)}
                   {new Date(observation.at).toLocaleString(i18n.language)}
                   {observation.observedAt !== undefined &&
                     observation.observedAt !== observation.at && (

@@ -4,7 +4,11 @@ import { useTranslation } from "react-i18next"
 import { SegmentedControl } from "~/components/SegmentedControl"
 import { ActionGroup, Button, Label } from "~/components/ui"
 import { useDatePickerLocale } from "~/components/ui/useDatePickerLocale"
-import { QUICK_RANGES } from "~/features/BalanceHistory/contracts"
+import { CURRENCY_TYPES } from "~/constants/money"
+import {
+  HISTORY_CURRENCY_FILTERS,
+  QUICK_RANGES,
+} from "~/features/BalanceHistory/contracts"
 import { BalanceHistoryDateField } from "~/features/BalanceHistory/filtering/BalanceHistoryDateField"
 import { BalanceHistoryOptionFilter } from "~/features/BalanceHistory/filtering/BalanceHistoryOptionFilter"
 import { getBalanceHistoryQuickRangeLabel } from "~/features/BalanceHistory/reporting/presentation"
@@ -22,6 +26,8 @@ export function BalanceHistoryFilters({
     | "accountOptions"
     | "selectedAccountIds"
     | "setSelectedAccountIds"
+    | "nativeCurrency"
+    | "setNativeCurrency"
     | "currencyType"
     | "handleCurrencyChange"
     | "safeRetentionDays"
@@ -91,6 +97,20 @@ export function BalanceHistoryFilters({
       />
 
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-density-2 py-density-4">
+        <Label>{t("dashboard.currency")}</Label>
+        <SegmentedControl
+          layout="fit"
+          size="sm"
+          aria-label={t("dashboard.currency")}
+          value={model.nativeCurrency}
+          onValueChange={model.setNativeCurrency}
+          options={[
+            { value: HISTORY_CURRENCY_FILTERS.All, label: t("dashboard.all") },
+            ...CURRENCY_TYPES.map((value) => ({ value, label: value })),
+          ]}
+        />
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-density-2 py-density-4">
         <div>
           <Label className="text-sm font-medium">{t("legacy.currency")}</Label>
           <div className="text-xs text-muted-foreground">
@@ -105,8 +125,14 @@ export function BalanceHistoryFilters({
           value={currencyType}
           onValueChange={handleCurrencyChange}
           options={[
-            { value: "USD", label: t("settings:display.usd") },
-            { value: "CNY", label: t("settings:display.cny") },
+            {
+              value: HISTORY_CURRENCY_FILTERS.USD,
+              label: t("settings:display.usd"),
+            },
+            {
+              value: HISTORY_CURRENCY_FILTERS.CNY,
+              label: t("settings:display.cny"),
+            },
           ]}
         />
       </div>
