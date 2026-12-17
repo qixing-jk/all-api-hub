@@ -6,12 +6,13 @@ Supported desktop browser targets are Chrome, Edge, and Firefox. Safari uses the
 
 ## Register the host
 
-Install Node.js on the development machine, then register the extension ID used by the browser. Store builds use their published IDs by default. Unpacked or development builds need their current extension ID passed explicitly.
+Install Node.js, open **View setup steps** in the bridge settings, and run the prefilled command from the repository root. The Node.js script works without pnpm, installing dependencies or building the extension. Store builds use their published IDs by default. Unpacked or development builds need their current extension ID passed explicitly.
 
 ```powershell
-pnpm dev:bridge:register -- --browser chrome --extension-id <extension-id>
-pnpm dev:bridge:register -- --browser edge --extension-id <extension-id>
-pnpm dev:bridge:register -- --browser firefox --extension-id <gecko-extension-id>
+node scripts/dev-bridge/register.mjs --browser chrome --extension-id "<extension-id>"
+pnpm dev:bridge:register -- --browser chrome --extension-id "<extension-id>"
+pnpm dev:bridge:register -- --browser edge --extension-id "<extension-id>"
+pnpm dev:bridge:register -- --browser firefox --extension-id "<gecko-extension-id>"
 ```
 
 Registration writes a user-level native messaging manifest and, on Windows, a per-user registry entry. If an extension ID changes, rerun registration for the new ID. The host executable path points into this checkout, so removing or moving the checkout requires registration again.

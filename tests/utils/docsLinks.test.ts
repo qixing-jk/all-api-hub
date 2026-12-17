@@ -33,9 +33,14 @@ describe("docsLinks", () => {
         "docs/docs",
         getDocsLocalePath(language),
       )
-      expect(readFileSync(resolve(docs, "dev-bridge.md"), "utf8")).toContain(
-        "AAH_DEV_BRIDGE_TOKEN",
-      )
+      const bridge = readFileSync(resolve(docs, "dev-bridge.md"), "utf8")
+      expect(bridge).toContain("AAH_DEV_BRIDGE_TOKEN")
+      for (const command of [
+        "pnpm dev:bridge:register --",
+        "node scripts/dev-bridge/register.mjs",
+      ]) {
+        expect(bridge).toContain(`${command} --browser chrome --extension-id`)
+      }
       expect(readFileSync(resolve(docs, "webdav-sync.md"), "utf8")).toContain(
         '<a id="backup-encryption"></a>',
       )

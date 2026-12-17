@@ -1,5 +1,6 @@
 import { OPTIONS_PAGE_PATH } from "~/constants/extensionPages"
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
+import { SETTINGS_ANCHORS } from "~/constants/settingsAnchors"
 import { DEV_UNLOCK_KEY } from "~/services/devBridge/contracts"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
 import {
@@ -179,4 +180,81 @@ test("direct copy denial for a weak password keeps generation still", async ({
   await expect(dialog.getByRole("alert")).toContainText("复制失败")
   await expect(password).toHaveValue("123456789012")
   expect(await generate.boundingBox()).toEqual(before)
+})
+
+test("bridge guide keeps the main switch and registration controls stable on narrow screens", async ({
+  page,
+  extensionId,
+}) => {
+  await page.setViewportSize({ width: 340, height: 640 })
+  await forceExtensionLanguage(page, "zh-CN")
+  await page.goto(
+    `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}?tab=general#${MENU_ITEM_IDS.BASIC}`,
+  )
+  const panel = page.locator("#" + SETTINGS_ANCHORS.DEV_BRIDGE)
+  // Radix hides the background from the accessibility tree while the guide is open.
+  const toggle = panel.getByRole("switch", { includeHidden: true })
+  await expect(toggle).toBeChecked()
+  const open = panel.getByRole("button", { name: "使用指南" })
+  await open.evaluate((element) =>
+    element.scrollIntoView({ block: "center", behavior: "instant" }),
+  )
+  const before = await toggle.boundingBox()
+  await open.click()
+  const guide = page.getByRole("dialog")
+  await expect(guide).toBeVisible()
+  expect(await toggle.boundingBox()).toEqual(before)
+  await expect(guide.getByRole("button", { name: /立即启用/ })).toHaveCount(0)
+  const docs = guide.getByRole("link", { name: /在线文档/ })
+  expect((await docs.boundingBox())!.width).toBeGreaterThan(
+    (await guide.boundingBox())!.width * 0.85,
+  )
+  const copy = guide.getByRole("button", { name: "复制命令", exact: true })
+  const command = guide.locator('code[aria-hidden="false"]')
+  await expect(command).toHaveText(
+    `pnpm dev:bridge:register -- --browser chrome --extension-id ${extensionId}`,
+  )
+  const rect = await command.boundingBox()
+  await guide.getByRole("button", { name: "仅 Node.js" }).click()
+  await expect(command).toHaveText(
+    `node scripts/dev-bridge/register.mjs --browser chrome --extension-id ${extensionId}`,
+  )
+  expect(await command.boundingBox()).toEqual(rect)
+  const copyPosition = await copy.boundingBox()
+  await copy.click()
+  await expect(guide.getByRole("status")).toContainText("复制失败")
+  expect((await copy.boundingBox())!.x).toBe(copyPosition!.x)
+  expect(
+    await guide.evaluate(
+      (element) => element.scrollWidth - element.clientWidth,
+    ),
+  ).toBe(0)
+  await page.keyboard.press("Escape")
+  await expect(guide).toHaveCount(0)
+  await expect(open).toBeFocused()
+  expect(await toggle.boundingBox()).toEqual(before)
+})
+
+test("bridge guide keeps copy controls aligned when a desktop copy fails", async ({
+  page,
+  extensionId,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 940 })
+  await forceExtensionLanguage(page, "zh-CN")
+  await page.goto(
+    `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}?tab=general#${MENU_ITEM_IDS.BASIC}`,
+  )
+  const panel = page.locator("#" + SETTINGS_ANCHORS.DEV_BRIDGE)
+  await panel.getByRole("button", { name: "使用指南" }).click()
+  const guide = page.getByRole("dialog")
+  await guide.locator("summary").click()
+  for (const [index, name] of [/^复制命令$/, /^Git · 复制命令$/].entries()) {
+    const copy = guide.getByRole("button", { name })
+    const before = await copy.boundingBox()
+    await copy.click()
+    await expect(
+      guide.getByRole("status").filter({ hasText: "复制失败" }),
+    ).toHaveCount(index + 1)
+    expect((await copy.boundingBox())!.x).toBe(before!.x)
+  }
 })

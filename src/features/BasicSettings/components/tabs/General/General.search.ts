@@ -76,6 +76,11 @@ export const generalSearchSections: OptionsSearchItemDefinition[] = [
       descriptionKey: "settings:devBridge.description",
       keywords: [
         "native host",
+        "setup steps",
+        "register",
+        "开启步骤",
+        "注册命令",
+        "nativeMessaging",
         "generate password",
         "AAH_DEV_BRIDGE_TOKEN",
         "生成口令",

@@ -12,11 +12,28 @@ import {
   type BridgeOperation,
   type BridgeResponse,
 } from "~/services/devBridge/contracts"
-import { requestPermissionsDetailed } from "~/utils/browser/permissions"
+import {
+  containsPermissions,
+  onPermissionsAdded,
+  onPermissionsRemoved,
+  PERMISSION_OPERATION_FAILURE_REASONS,
+  requestPermissionsDetailed,
+} from "~/utils/browser/permissions"
 import { getRuntimeId } from "~/utils/browser/runtime"
 import { sendRuntimeMessage } from "~/utils/browser/runtimeMessages"
 import { onStorageChanged } from "~/utils/browser/storage"
 import { useDevUnlocked } from "~/utils/core/devMode"
+
+const NATIVE_MESSAGING = "nativeMessaging"
+const NATIVE_PERMISSION: browser.permissions.Permissions = {
+  permissions: [NATIVE_MESSAGING],
+}
+
+const FAILURE_SOURCE = {
+  Permission: "permission",
+  Enable: "enable",
+  Operation: "operation",
+} as const
 
 export const NOTICE = {
   Revoked: "REVOKED",
@@ -40,14 +57,42 @@ export function useDevBridgeSettings() {
   const [rawAccess, setRawAccess] = useState<BridgeResponse["rawAccess"]>()
   const [pending, setPending] = useState(false)
   const [permissionPending, setPermissionPending] = useState(false)
-  const [error, setError] = useState<string>()
+  const [failure, setFailure] = useState<{
+    code: string
+    source: (typeof FAILURE_SOURCE)[keyof typeof FAILURE_SOURCE]
+  }>()
   const [notice, setNotice] = useState<(typeof NOTICE)[keyof typeof NOTICE]>()
   const extensionId = getRuntimeId()
   const browser = getNativeBridgeBrowser()
-  const registrationCommand =
-    browser && extensionId
-      ? `pnpm dev:bridge:register -- --browser ${browser} --extension-id ${extensionId}`
-      : undefined
+  const [hasNativePermission, setHasNativePermission] = useState<boolean>()
+  const [enabling, setEnabling] = useState(false)
+
+  useEffect(() => {
+    if (!isUnlocked || !browser) return
+    let active = true
+    // A later permission event or explicit request takes precedence over this read.
+    void containsPermissions(NATIVE_PERMISSION).then((granted) => {
+      if (active) setHasNativePermission((previous) => previous ?? granted)
+    })
+    const added = onPermissionsAdded(({ permissions }) => {
+      if (!permissions?.includes(NATIVE_MESSAGING)) return
+      setHasNativePermission(true)
+      setFailure((previous) =>
+        previous?.source === FAILURE_SOURCE.Permission &&
+        previous.code === BRIDGE_ERROR.NativePermissionRequired
+          ? undefined
+          : previous,
+      )
+    })
+    const removed = onPermissionsRemoved(({ permissions }) => {
+      if (permissions?.includes(NATIVE_MESSAGING)) setHasNativePermission(false)
+    })
+    return () => {
+      active = false
+      added()
+      removed()
+    }
+  }, [isUnlocked, browser])
 
   const refresh = useCallback(async () => {
     const request = Symbol()
@@ -62,6 +107,12 @@ export function useDevBridgeSettings() {
     setInstallationId(result.installationId)
     setDirectory(result.directory)
     setHostConnected(Boolean(result.hostConnected))
+    if (result.state.enabled && result.hostConnected) {
+      // Another page may have connected. Its success says nothing about a failed grant or revoke.
+      setFailure((previous) =>
+        previous?.source === FAILURE_SOURCE.Operation ? previous : undefined,
+      )
+    }
     setHasAccessPassword(Boolean(result.hasAccessPassword))
     setRawAccess(result.rawAccess)
     setAccounts(result.accounts ?? [])
@@ -110,7 +161,11 @@ export function useDevBridgeSettings() {
       operation === BRIDGE_OPERATION.RawAccounts
     activeRefresh.current = null
     setPending(true)
-    setError(undefined)
+    const source =
+      operation === BRIDGE_OPERATION.Enable && values.enabled === true
+        ? FAILURE_SOURCE.Enable
+        : FAILURE_SOURCE.Operation
+    setFailure(undefined)
     setNotice(undefined)
     try {
       const result = await sendRuntimeMessage<BridgeResponse>({
@@ -131,7 +186,10 @@ export function useDevBridgeSettings() {
           result?.error !== BRIDGE_ERROR.RawSelectionChanged &&
           result?.error !== BRIDGE_ERROR.ConsentChanged
         )
-          setError(result?.error ?? BRIDGE_ERROR.HostConnectFailed)
+          setFailure({
+            code: result?.error ?? BRIDGE_ERROR.HostConnectFailed,
+            source,
+          })
         return result
       }
       if (result.state) {
@@ -175,7 +233,8 @@ export function useDevBridgeSettings() {
         setNotice(NOTICE.PasswordChanged)
       return result
     } catch {
-      if (!handlesErrorLocally) setError(BRIDGE_ERROR.HostConnectFailed)
+      if (!handlesErrorLocally)
+        setFailure({ code: BRIDGE_ERROR.HostConnectFailed, source })
       void refresh()
       return undefined
     } finally {
@@ -186,31 +245,39 @@ export function useDevBridgeSettings() {
   const toggleBridge = async (enabled: boolean) => {
     if (enabled) {
       if (!browser) {
-        setError(BRIDGE_ERROR.NativeUnavailable)
+        setFailure({
+          code: BRIDGE_ERROR.NativeUnavailable,
+          source: FAILURE_SOURCE.Permission,
+        })
         return
       }
-      setError(undefined)
+      setFailure(undefined)
       setPermissionPending(true)
       let permission: Awaited<ReturnType<typeof requestPermissionsDetailed>>
       try {
-        permission = await requestPermissionsDetailed({
-          permissions: [
-            "nativeMessaging",
-          ] as browser._manifest.OptionalPermission[],
-        })
+        permission = await requestPermissionsDetailed(NATIVE_PERMISSION)
+        setHasNativePermission(permission.success)
       } finally {
         setPermissionPending(false)
       }
       if (!permission.success) {
-        setError(
-          permission.failureReason === "api_exception"
-            ? BRIDGE_ERROR.NativeUnavailable
-            : BRIDGE_ERROR.NativePermissionRequired,
-        )
+        setFailure({
+          source: FAILURE_SOURCE.Permission,
+          code:
+            permission.failureReason ===
+            PERMISSION_OPERATION_FAILURE_REASONS.ApiException
+              ? BRIDGE_ERROR.NativeUnavailable
+              : BRIDGE_ERROR.NativePermissionRequired,
+        })
         return
       }
     }
-    await update(BRIDGE_OPERATION.Enable, { enabled })
+    setEnabling(enabled)
+    try {
+      await update(BRIDGE_OPERATION.Enable, { enabled })
+    } finally {
+      setEnabling(false)
+    }
   }
 
   const savePassword = (password: string) => {
@@ -222,7 +289,19 @@ export function useDevBridgeSettings() {
   return {
     isUnlocked,
     state,
-    registrationCommand,
+    browser,
+    browserName: Object.keys(REGISTRATION_BROWSER).find(
+      (name) => name.toLowerCase() === browser,
+    ),
+    extensionId,
+    hasNativePermission,
+    enabling,
+    connectionLost:
+      state.enabled &&
+      !hostConnected &&
+      !enabling &&
+      !permissionPending &&
+      !failure?.code,
     directory,
     hostConnected,
     hasAccessPassword,
@@ -233,7 +312,7 @@ export function useDevBridgeSettings() {
     rawAccess,
     pending,
     permissionPending,
-    error,
+    error: failure?.code,
     notice,
     refresh,
     update,
@@ -243,7 +322,7 @@ export function useDevBridgeSettings() {
   }
 }
 
-const REGISTRATION_BROWSER = {
+export const REGISTRATION_BROWSER = {
   Chrome: "chrome",
   Edge: "edge",
   Firefox: "firefox",
@@ -252,6 +331,7 @@ const REGISTRATION_BROWSER = {
 /** Identifies the supported browser for the native-host registration command. */
 function getNativeBridgeBrowser() {
   const userAgent = navigator.userAgent
+  if (/Android|Mobile|iPhone|iPad|iPod/i.test(userAgent)) return undefined
   if (/Firefox\//.test(userAgent)) return REGISTRATION_BROWSER.Firefox
   if (/Edg\//.test(userAgent)) return REGISTRATION_BROWSER.Edge
   if (/Chrome\//.test(userAgent)) return REGISTRATION_BROWSER.Chrome

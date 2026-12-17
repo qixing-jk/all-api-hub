@@ -14,6 +14,7 @@ import {
 } from "~/services/devBridge/contracts"
 import { SiteHealthStatus } from "~/types"
 import { AuthTypeEnum } from "~/types/auth"
+import { PERMISSION_OPERATION_FAILURE_REASONS } from "~/utils/browser/permissions"
 import {
   act,
   fireEvent,
@@ -27,8 +28,12 @@ const {
   onStorageChangedMock,
   sendRuntimeMessageMock,
   requestPermissionsMock,
+  containsMock,
+  addedMock,
+  removedMock,
   isUnlockedMock,
   clipboardWriteMock,
+  runtimeIdMock,
 } = vi.hoisted(() => ({
   onStorageChangedMock: vi.fn(
     (_callback: (changes: Record<string, unknown>, area: string) => void) =>
@@ -36,8 +41,12 @@ const {
   ),
   sendRuntimeMessageMock: vi.fn(),
   requestPermissionsMock: vi.fn(),
+  containsMock: vi.fn(),
+  addedMock: vi.fn(),
+  removedMock: vi.fn(),
   isUnlockedMock: vi.fn(),
   clipboardWriteMock: vi.fn(),
+  runtimeIdMock: vi.fn(),
 }))
 
 vi.mock("~/utils/browser/storage", async (importOriginal) => ({
@@ -49,8 +58,12 @@ vi.mock("~/utils/browser/runtimeMessages", () => ({
   sendRuntimeMessage: sendRuntimeMessageMock,
 }))
 
-vi.mock("~/utils/browser/permissions", () => ({
+vi.mock("~/utils/browser/permissions", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("~/utils/browser/permissions")>()),
   requestPermissionsDetailed: requestPermissionsMock,
+  containsPermissions: containsMock,
+  onPermissionsAdded: addedMock,
+  onPermissionsRemoved: removedMock,
 }))
 
 vi.mock("~/utils/core/devMode", () => ({
@@ -58,7 +71,7 @@ vi.mock("~/utils/core/devMode", () => ({
 }))
 
 vi.mock("~/utils/browser/runtime", () => ({
-  getRuntimeId: () => "dev-extension-id",
+  getRuntimeId: runtimeIdMock,
 }))
 
 function setBrowserEnvironment(userAgent: string) {
@@ -84,8 +97,12 @@ describe("DevBridgeSettings", () => {
     vi.clearAllMocks()
     sendRuntimeMessageMock.mockReset()
     requestPermissionsMock.mockReset()
+    containsMock.mockResolvedValue(false)
+    addedMock.mockReturnValue(vi.fn())
+    removedMock.mockReturnValue(vi.fn())
     clipboardWriteMock.mockReset()
     isUnlockedMock.mockReset()
+    runtimeIdMock.mockReturnValue("dev-extension-id")
     isUnlockedMock.mockReturnValue(true)
     setBrowserEnvironment("Mozilla/5.0 Chrome/130.0")
     clipboardWriteMock.mockResolvedValue(undefined)
@@ -302,6 +319,7 @@ describe("DevBridgeSettings", () => {
     sendRuntimeMessageMock
       .mockResolvedValueOnce({
         success: true,
+        hostConnected: true,
         state: {
           enabled: true,
           scopes: [],
@@ -340,6 +358,7 @@ describe("DevBridgeSettings", () => {
     sendRuntimeMessageMock
       .mockResolvedValueOnce({
         success: true,
+        hostConnected: true,
         state: {
           enabled: true,
           scopes: [],
@@ -400,12 +419,187 @@ describe("DevBridgeSettings", () => {
     expect(requestPermissionsMock).not.toHaveBeenCalled()
   })
 
-  it("shows the Native Messaging and host registration prerequisites before enabling", async () => {
+  it("offers local registration before requesting permission and connects directly from the guide", async () => {
     renderSettings()
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "settings:devBridge.setupSteps",
+      }),
+    )
+    const guide = within(
+      screen.getByRole("dialog", { name: "settings:devBridge.setupTitle" }),
+    )
+    expect(guide.getAllByRole("listitem")).toHaveLength(3)
+    expect(guide.getByText(/pnpm dev:bridge:register/)).toHaveTextContent(
+      "--browser chrome --extension-id dev-extension-id",
+    )
+    fireEvent.click(
+      guide.getByRole("button", { name: "settings:devBridge.nodeOnly" }),
+    )
+    fireEvent.click(
+      guide.getByRole("button", { name: "settings:devBridge.copyCommand" }),
+    )
+    expect(clipboardWriteMock).toHaveBeenCalledWith(
+      "node scripts/dev-bridge/register.mjs --browser chrome --extension-id dev-extension-id",
+    )
+    fireEvent.click(
+      guide.getByRole("button", { name: "settings:devBridge.copyId" }),
+    )
+    expect(clipboardWriteMock).toHaveBeenCalledWith("dev-extension-id")
+    expect(requestPermissionsMock).not.toHaveBeenCalled()
+    fireEvent.click(
+      guide.getByRole("button", { name: "settings:devBridge.enableNow" }),
+    )
+    expect(requestPermissionsMock).toHaveBeenCalledTimes(1)
+    await waitFor(() =>
+      expect(sendRuntimeMessageMock).toHaveBeenLastCalledWith({
+        action: "devBridge",
+        operation: "enable",
+        enabled: true,
+      }),
+    )
+    expect(screen.queryByRole("dialog")).toBeNull()
+  })
 
+  it("quotes a braced Firefox ID so PowerShell passes the literal extension ID", async () => {
+    setBrowserEnvironment("Mozilla/5.0 Firefox/130.0")
+    runtimeIdMock.mockReturnValue("{bc73541a-133d-4b50-b261-36ea20df0d24}")
+    renderSettings()
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "settings:devBridge.setupSteps",
+      }),
+    )
+    fireEvent.click(
+      screen.getByRole("button", { name: "settings:devBridge.copyCommand" }),
+    )
+    expect(clipboardWriteMock).toHaveBeenCalledWith(
+      'pnpm dev:bridge:register -- --browser firefox --extension-id "{bc73541a-133d-4b50-b261-36ea20df0d24}"',
+    )
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "settings:devBridge.copied",
+    )
+  })
+
+  it("locks the switch during startup and allows closing once connected", async () => {
+    renderSettings()
+    const toggle = await screen.findByRole("switch")
+    let complete!: (response: unknown) => void
+    sendRuntimeMessageMock.mockReturnValueOnce(
+      new Promise((resolve) => {
+        complete = resolve
+      }),
+    )
+    fireEvent.click(toggle)
+    await screen.findByText("settings:devBridge.connecting")
+    expect(toggle).toBeChecked()
+    expect(toggle).toBeDisabled()
+    await act(async () =>
+      complete({
+        success: true,
+        state: { enabled: true, scopes: [] },
+        hostConnected: true,
+      }),
+    )
+    expect(toggle).toBeEnabled()
+    fireEvent.click(toggle)
+    await waitFor(() => expect(toggle).not.toBeChecked())
+    expect(requestPermissionsMock).toHaveBeenCalledTimes(1)
+  })
+
+  it("can turn off or reconnect an enabled bridge after the host exits", async () => {
+    containsMock.mockResolvedValue(true)
+    const connected = {
+      success: true,
+      state: { enabled: true, scopes: [] },
+      hostConnected: true,
+    }
+    const disconnected = { ...connected, hostConnected: false }
+    sendRuntimeMessageMock.mockResolvedValueOnce(connected)
+    const first = renderSettings()
+    await screen.findByText("settings:devBridge.connectedNoDomains")
+    first.unmount()
+
+    sendRuntimeMessageMock.mockResolvedValueOnce(disconnected)
+    renderSettings()
+    const toggle = await screen.findByRole("switch", { checked: true })
+    expect(toggle).toBeEnabled()
+    expect(screen.getByText("settings:devBridge.interrupted")).toBeVisible()
+    fireEvent.click(
+      screen.getByRole("button", { name: "settings:devBridge.setupSteps" }),
+    )
+    const guide = within(screen.getByRole("dialog"))
+    expect(guide.getByText("settings:devBridge.retryHelp")).toBeVisible()
+    expect(guide.queryByText("settings:devBridge.ready")).toBeNull()
+    expect(guide.queryByText("settings:devBridge.enableNow")).toBeNull()
+    await userEvent.keyboard("{Escape}")
+    expect(toggle).toBeChecked()
+
+    sendRuntimeMessageMock.mockResolvedValueOnce(connected)
+    fireEvent.click(
+      screen.getByRole("button", { name: "settings:devBridge.retry" }),
+    )
+    await screen.findByText("settings:devBridge.connectedNoDomains")
+
+    sendRuntimeMessageMock.mockResolvedValueOnce(disconnected)
+    const notify = onStorageChangedMock.mock.calls.at(-1)![0]
+    act(() => notify({ [DEV_BRIDGE_SESSION_KEY]: {} }, "session"))
+    await screen.findByText("settings:devBridge.interrupted")
+    fireEvent.click(toggle)
+    await waitFor(() => expect(toggle).not.toBeChecked())
+    expect(sendRuntimeMessageMock).toHaveBeenLastCalledWith({
+      action: "devBridge",
+      operation: "enable",
+      enabled: false,
+    })
+  })
+
+  it("tracks native permission changes without prompting or treating them as registration", async () => {
+    containsMock.mockResolvedValue(true)
+    const { unmount } = renderSettings()
+    await screen.findByText("settings:devBridge.permissionGranted")
+    expect(containsMock).toHaveBeenCalledWith({
+      permissions: ["nativeMessaging"],
+    })
+    fireEvent.click(screen.getByRole("button", { name: "common:secret.guide" }))
+    const guide = within(screen.getByRole("dialog"))
+    act(() =>
+      removedMock.mock.calls.at(-1)![0]({ permissions: ["nativeMessaging"] }),
+    )
+    expect(guide.getByText("settings:devBridge.permissionTodo")).toBeVisible()
+    act(() =>
+      addedMock.mock.calls.at(-1)![0]({ permissions: ["nativeMessaging"] }),
+    )
     expect(
-      await screen.findByText("settings:devBridge.prerequisites"),
-    ).toBeInTheDocument()
+      guide.getByText("settings:devBridge.permissionGranted"),
+    ).toBeVisible()
+    expect(requestPermissionsMock).not.toHaveBeenCalled()
+    unmount()
+    expect(addedMock.mock.results.at(-1)!.value).toHaveBeenCalled()
+    expect(removedMock.mock.results.at(-1)!.value).toHaveBeenCalled()
+  })
+
+  it.each([
+    "Mozilla/5.0 Android Chrome/130.0",
+    "Mobile Firefox/120",
+    "Safari/605.1",
+  ])("offers store commands without enabling on %s", async (ua) => {
+    setBrowserEnvironment(ua)
+    renderSettings()
+    expect(await screen.findByRole("switch")).toBeDisabled()
+    expect(screen.queryByText("settings:devBridge.retry")).toBeNull()
+    fireEvent.click(
+      screen.getByRole("button", { name: "settings:devBridge.setupSteps" }),
+    )
+    const guide = within(screen.getByRole("dialog"))
+    fireEvent.click(guide.getByRole("button", { name: "Firefox" }))
+    expect(guide.getByText(/pnpm dev:bridge:register/).textContent).toMatch(
+      /--browser firefox$/,
+    )
+    expect(guide.queryByText("settings:devBridge.enableNow")).toBeNull()
+    expect(guide.getByText("settings:devBridge.desktopConnect")).toBeVisible()
+    expect(guide.queryByText("settings:devBridge.nativeUnavailable")).toBeNull()
+    expect(requestPermissionsMock).not.toHaveBeenCalled()
   })
 
   it("shows feedback while the browser permission prompt is pending", async () => {
@@ -419,11 +613,39 @@ describe("DevBridgeSettings", () => {
       permissions: ["nativeMessaging"],
     })
     const pendingMessage = await screen.findByText(
-      "settings:devBridge.permissionRequired",
+      "settings:devBridge.permissionPrompt",
     )
     expect(pendingMessage.closest('[role="status"]')).toBeInTheDocument()
     expect(bridgeSwitch).toBeDisabled()
     expect(sendRuntimeMessageMock).toHaveBeenCalledTimes(1)
+  })
+
+  it("offers registration checks when native access fails after permission was granted", async () => {
+    renderSettings()
+    const toggle = await screen.findByRole("switch")
+    sendRuntimeMessageMock.mockResolvedValueOnce({
+      success: false,
+      error: BRIDGE_ERROR.NativePermissionRequired,
+    })
+    fireEvent.click(toggle)
+    const alert = await screen.findByRole("alert")
+    expect(alert).toHaveTextContent("settings:devBridge.checkId")
+    expect(alert).toHaveTextContent("settings:devBridge.reregister")
+    expect(alert).not.toHaveTextContent("settings:devBridge.requestPermission")
+    expect(alert).toHaveTextContent("--extension-id dev-extension-id")
+    act(() =>
+      addedMock.mock.calls.at(-1)![0]({ permissions: ["nativeMessaging"] }),
+    )
+    sendRuntimeMessageMock.mockResolvedValueOnce({
+      success: true,
+      state: { enabled: true, scopes: [] },
+      hostConnected: true,
+    })
+    fireEvent.click(
+      screen.getByRole("button", { name: "settings:devBridge.reconnect" }),
+    )
+    await screen.findByText("settings:devBridge.connectedNoDomains")
+    expect(screen.queryByRole("alert")).toBeNull()
   })
 
   it("shows feedback when the browser denies Native Messaging permission", async () => {
@@ -436,9 +658,26 @@ describe("DevBridgeSettings", () => {
       "settings:devBridge.permissionRequired",
     )
     expect(sendRuntimeMessageMock).toHaveBeenCalledTimes(1)
+    requestPermissionsMock.mockResolvedValue({ success: true })
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "settings:devBridge.requestPermission",
+      }),
+    )
+    await waitFor(() => expect(sendRuntimeMessageMock).toHaveBeenCalledTimes(2))
   })
 
   it.each([
+    [
+      BRIDGE_ERROR.HostDisconnected,
+      "settings:devBridge.hostDisconnected",
+      true,
+    ],
+    [
+      BRIDGE_ERROR.HostConnectFailed,
+      "settings:devBridge.connectionFailed",
+      true,
+    ],
     [
       BRIDGE_ERROR.HostStartTimeout,
       "settings:devBridge.hostStartTimeout",
@@ -466,6 +705,10 @@ describe("DevBridgeSettings", () => {
 
       expect(await screen.findByRole("alert")).toHaveTextContent(message)
       if (retryAvailable) {
+        fireEvent.click(
+          screen.getByText("settings:devBridge.registrationCommand"),
+        )
+        expect(screen.getByText(/pnpm dev:bridge:register/)).toBeVisible()
         expect(
           screen.getByRole("button", { name: "settings:devBridge.retry" }),
         ).toBeInTheDocument()
@@ -476,6 +719,47 @@ describe("DevBridgeSettings", () => {
       }
     },
   )
+
+  it("clears stale registration recovery when another tab connects", async () => {
+    renderSettings()
+    const toggle = await screen.findByRole("switch")
+    sendRuntimeMessageMock.mockResolvedValueOnce({
+      success: false,
+      error: BRIDGE_ERROR.HostNotFound,
+    })
+    fireEvent.click(toggle)
+    await screen.findByText("settings:devBridge.reconnect")
+    const notify = onStorageChangedMock.mock.calls.at(-1)![0]
+    sendRuntimeMessageMock.mockResolvedValueOnce({
+      success: true,
+      state: { enabled: true, scopes: [] },
+      hostConnected: true,
+    })
+    act(() => notify({ [DEV_BRIDGE_SESSION_KEY]: {} }, "session"))
+    await screen.findByText("settings:devBridge.connectedNoDomains")
+    expect(screen.queryByText("settings:devBridge.reconnect")).toBeNull()
+    expect(screen.queryByText("settings:devBridge.hostMissing")).toBeNull()
+    expect(toggle).toBeEnabled()
+  })
+
+  it("keeps a failed switch-off visible when a refresh confirms the bridge is still connected", async () => {
+    sendRuntimeMessageMock.mockResolvedValue({
+      success: true,
+      state: { enabled: true, scopes: [] },
+      hostConnected: true,
+    })
+    renderSettings()
+    const toggle = await screen.findByRole("switch", { checked: true })
+    sendRuntimeMessageMock.mockRejectedValueOnce(
+      new Error("runtime unavailable"),
+    )
+    fireEvent.click(toggle)
+    await waitFor(() => expect(sendRuntimeMessageMock).toHaveBeenCalledTimes(3))
+    expect(toggle).toBeChecked()
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "settings:devBridge.connectionFailed",
+    )
+  })
 
   it("shows the host registration command and retries connection", async () => {
     sendRuntimeMessageMock
@@ -520,7 +804,7 @@ describe("DevBridgeSettings", () => {
       ),
     )
     fireEvent.click(
-      screen.getByRole("button", { name: "settings:devBridge.retry" }),
+      screen.getByRole("button", { name: "settings:devBridge.reconnect" }),
     )
 
     await waitFor(() => {
@@ -778,7 +1062,7 @@ describe("DevBridgeSettings", () => {
 
     const status = await screen.findByText("settings:devBridge.connected")
     expect(
-      status.closest('[data-slot="inline-message"]')?.querySelectorAll("svg"),
+      status.closest('[data-slot="badge"]')?.querySelectorAll("svg"),
     ).toHaveLength(1)
   })
 
@@ -786,6 +1070,7 @@ describe("DevBridgeSettings", () => {
     const accounts = [{ accountId: "a", ref: 5, siteName: "Lab" }]
     const saved = {
       success: true,
+      hostConnected: true,
       hasAccessPassword: true,
       state: {
         enabled: true,
@@ -850,6 +1135,13 @@ describe("DevBridgeSettings", () => {
         rawAccess: { accountId: "account-1", expiresAt: Date.now() + 60_000 },
       })
       .mockResolvedValueOnce({ success: false, error: "SESSION_REMOVE_FAILED" })
+      .mockResolvedValueOnce({
+        success: true,
+        state: { enabled: true, scopes: ["accounts"] },
+        hostConnected: true,
+        hasAccessPassword: true,
+        rawAccess: { accountId: "account-1", expiresAt: Date.now() + 60_000 },
+      })
 
     renderSettings()
     const revokeButton = await screen.findByRole("button", {
@@ -857,8 +1149,12 @@ describe("DevBridgeSettings", () => {
     })
     fireEvent.click(revokeButton)
 
+    await screen.findByText("settings:devBridge.connectionFailed")
+    const notify = onStorageChangedMock.mock.calls.at(-1)![0]
+    act(() => notify({ [DEV_BRIDGE_SESSION_KEY]: {} }, "session"))
+    await screen.findByText("settings:devBridge.connected")
     expect(
-      await screen.findByText("settings:devBridge.connectionFailed"),
+      screen.getByText("settings:devBridge.connectionFailed"),
     ).toBeInTheDocument()
     expect(
       screen.getByRole("button", { name: "settings:devBridge.revokeRaw" }),
@@ -1008,13 +1304,7 @@ describe("DevBridgeSettings", () => {
     expect(
       screen.queryByText("C:/bridge/install-id/live"),
     ).not.toBeInTheDocument()
-    expect(
-      screen
-        .getByRole("alert")
-        .compareDocumentPosition(
-          screen.getByText("settings:devBridge.prerequisites"),
-        ) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
+    expect(screen.queryByText("settings:devBridge.prerequisites")).toBeNull()
   })
 
   it("reports an unavailable browser when Native Messaging is unsupported", async () => {
@@ -1065,7 +1355,7 @@ describe("DevBridgeSettings", () => {
   it("maps browser permission API exceptions to the Native Messaging error", async () => {
     requestPermissionsMock.mockResolvedValue({
       success: false,
-      failureReason: "api_exception",
+      failureReason: PERMISSION_OPERATION_FAILURE_REASONS.ApiException,
     })
 
     renderSettings()
@@ -1105,11 +1395,9 @@ describe("DevBridgeSettings", () => {
     await userEvent.setup().click(await screen.findByRole("switch"))
 
     expect(
-      await screen.findByText("settings:devBridge.connectionFailed"),
-    ).toBeInTheDocument()
-    expect(
       await screen.findByText("C:/bridge/install-id/live"),
     ).toBeInTheDocument()
+    expect(screen.queryByText("settings:devBridge.connectionFailed")).toBeNull()
     expect(
       await screen.findByText("settings:devBridge.connected"),
     ).toBeInTheDocument()
@@ -1504,6 +1792,7 @@ describe("DevBridgeSettings", () => {
       sendRuntimeMessageMock
         .mockResolvedValueOnce({
           ...closed,
+          hostConnected: true,
           state: {
             ...state,
             enabled: true,
@@ -2010,6 +2299,7 @@ describe("DevBridgeSettings", () => {
     sendRuntimeMessageMock
       .mockResolvedValueOnce({
         success: true,
+        hostConnected: true,
         state: {
           enabled: true,
           scopes: [],

@@ -5,13 +5,21 @@ The developer data bridge (DevBridge) lets a local command-line tool or a truste
 ## First-time setup
 
 1. On the extension’s **About** page, click the version number seven times and wait for the page to reload. Development builds already have developer features unlocked. Go to **Settings → General → Developer data bridge**.
-2. Prepare a trusted local checkout of [All API Hub](https://github.com/qixing-jk/all-api-hub), Node.js and pnpm. Run the registration command below from the repository root with your browser (`chrome`, `edge` or `firefox`) and extension ID. Register again if the path or extension ID changes. Turn on **Enable local data bridge** and grant the optional Native Messaging permission. If the host is missing, you can copy the registration command from the error message.
-3. Click **Set password**, then **Generate**. The default is a 32-character random string. The menu also offers five groups of easy-to-type characters. You can enter your own password of 12–512 characters. Click **Copy and save** and immediately store the password in a password manager. If copying fails, the extension skips the save. You can copy manually and click **Save only**. If the save is unconfirmed, check the current status before retrying. Previous grants may already have been revoked.
-4. Set the `AAH_DEV_BRIDGE_TOKEN` environment variable for the trusted tool’s process to the password. Choose the snapshot domains you need or grant raw access as described below. Keep the source browser open.
+2. In desktop Chrome, Edge or Firefox, select **View setup steps** or **Guide**. Install Node.js and get a trusted copy of the [All API Hub repository](https://github.com/qixing-jk/all-api-hub). Expand the Git commands or download and extract the repository from GitHub. Copy the registration command with your browser and extension ID already filled in. Run it once in a terminal at the repository root. **Node.js only** needs no pnpm, dependency installation or build. The extension cannot change your system settings for you.
+3. Select **I ran the command, enable and connect** or turn on the main switch. Allow local communication (Native Messaging) when prompted. Viewing the guide does not request permission. A granted permission only confirms browser consent. Registration is checked when you connect.
+4. Click **Set password**, then **Generate**. The default is a 32-character random string. The menu also offers five groups of easy-to-type characters. You can enter your own password of 12–512 characters. Click **Copy and save** and immediately store the password in a password manager. If copying fails, the extension skips the save. You can copy manually and click **Save only**. If the save is unconfirmed, check the current status before retrying. Previous grants may already have been revoked.
+5. Set the `AAH_DEV_BRIDGE_TOKEN` environment variable for the trusted tool’s process to the password. Choose the snapshot domains you need or grant raw access as described below. Keep the source browser open.
+
+Run either command below with your actual browser and ID. Register again after moving the repository, changing the Node.js path or switching between store and development builds.
 
 ```sh
-pnpm dev:bridge:register -- --browser chrome --extension-id <extension-id>
+node scripts/dev-bridge/register.mjs --browser chrome --extension-id "<extension-id>"
+pnpm dev:bridge:register -- --browser chrome --extension-id "<extension-id>"
 ```
+
+- If you denied browser permission, select **Request permission**. If the browser granted permission but access was denied, check the current extension ID, run the registration command again and select **I ran it, reconnect**.
+- If startup times out or the bridge disconnects before it is ready, run `node -v`, check the extension ID, expand the registration command and run it again before retrying.
+- If an established connection drops, reopen Settings to check its status. If the switch is still on, leave it on. Close the guide and select **Retry connection** below the switch. Turning off the bridge clears existing grants.
 
 The extension persists only a salted PBKDF2 verifier. You can copy the password again from the handoff dialog after saving. Once you close it or leave the page, the extension cannot recover it. The PowerShell 7.1+ and Bash examples prompt for hidden input. The MCP snippet contains only a placeholder. Keep the password out of chats, command-line arguments and shared files. Clear the system clipboard after use. If you forget the password, change it and update the tool’s configuration. Store it separately from your [backup encryption password](./webdav-sync.md#backup-encryption).
 

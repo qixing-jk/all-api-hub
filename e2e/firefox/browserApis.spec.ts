@@ -4,12 +4,14 @@ import type { AddressInfo } from "node:net"
 import { BASIC_SETTINGS_TAB_IDS } from "~/constants/basicSettingsTabs"
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
 import { RuntimeActionIds } from "~/constants/runtimeActions"
+import { SETTINGS_ANCHORS } from "~/constants/settingsAnchors"
 import { POPUP_TEST_IDS } from "~/entrypoints/popup/testIds"
 import { API_CREDENTIAL_PROFILES_TEST_IDS } from "~/features/ApiCredentialProfiles/testIds"
 import { SHIELD_SETTINGS_TARGET_IDS } from "~/features/BasicSettings/components/tabs/Refresh/searchTargets"
 import { BASIC_SETTINGS_TEST_IDS } from "~/features/BasicSettings/testIds"
 import { OPTIONS_OVERVIEW_TEST_IDS } from "~/features/OptionsOverview/testIds"
 import { STORAGE_KEYS, STORAGE_LOCKS } from "~/services/core/storageKeys"
+import { DEV_UNLOCK_KEY } from "~/services/devBridge/contracts"
 import { API_CREDENTIAL_PROFILES_CONFIG_VERSION } from "~/types/apiCredentialProfiles"
 import { createStoredApiCredentialProfile } from "~~/e2e/utils/commonUserFlows"
 
@@ -287,4 +289,53 @@ test("Firefox copies a credential with native activation and recovers from clipb
   expect(await readClipboard()).toBe("Firefox clipboard retry sentinel")
   await popup.nativeClickSelector(copyButton)
   await expect.poll(readClipboard).toBe("sk-firefox-synthetic-copy")
+})
+
+test("Firefox bridge setup uses the installed Gecko ID and requests permission only on connect", async ({
+  firefoxExtension: popup,
+}, testInfo) => {
+  await popup.openPopup()
+  await popup.evaluate(
+    `(localStorage.setItem("${DEV_UNLOCK_KEY}", "true"), true)`,
+  )
+  await popup.closePopup()
+  const options = popup.page("options.html")
+  await options.openInTab("?tab=general#basic")
+  const panel = "#" + SETTINGS_ANCHORS.DEV_BRIDGE
+  const granted = () =>
+    options.evaluateAsync<boolean>(
+      "browser.permissions.contains({permissions:['nativeMessaging']})",
+    )
+  await options.nativeClickSelector(panel + ' button[aria-haspopup="dialog"]')
+  await expect
+    .poll(() =>
+      options.evaluate<string>(
+        `document.querySelector('[role="dialog"] code[aria-hidden="false"]')?.textContent ?? ""`,
+      ),
+    )
+    .toContain(`--browser firefox --extension-id "${popup.extensionId}"`)
+  expect(await granted()).toBe(false)
+  await options.evaluateAsync(
+    `Promise.all(document.querySelector('[role="dialog"]').getAnimations().map(animation=>animation.finished)).then(()=>true)`,
+  )
+  await options.screenshot(testInfo.outputPath("firefox-setup.png"))
+  await options.nativeClickSelector(
+    '[role="dialog"] button[data-variant="default"]',
+  )
+  await options.respondToPermissionPrompt(false)
+  await expect
+    .poll(() =>
+      options.evaluate<string>(
+        `document.querySelector('${panel} [role="alert"]')?.textContent ?? ""`,
+      ),
+    )
+    .toContain("Request permission")
+  expect(await granted()).toBe(false)
+  await options.evaluate(
+    `(document.querySelector('${panel}').scrollIntoView({block:"center",behavior:"instant"}), true)`,
+  )
+  await options.evaluateAsync(
+    `Promise.all(document.querySelector('${panel}').getAnimations({subtree:true}).map(animation=>animation.finished)).then(()=>true)`,
+  )
+  await options.screenshot(testInfo.outputPath("firefox-denied.png"))
 })
