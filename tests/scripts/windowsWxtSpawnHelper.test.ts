@@ -8,13 +8,6 @@ describe("Windows WXT spawn helper", () => {
   it.each(["pwsh", "powershell"])(
     "returns a failing status and preserves diagnostics when Start-Process fails in %s",
     (executable) => {
-      const availability = spawnSync(executable, [
-        "-NoProfile",
-        "-Command",
-        "exit 0",
-      ])
-      if (availability.status !== 0) return
-
       const root = fs.mkdtempSync(path.join(os.tmpdir(), "aah-wxt-spawn-test-"))
       try {
         const helper = path.resolve("scripts/spawn-browser-windows.ps1")
@@ -32,6 +25,11 @@ describe("Windows WXT spawn helper", () => {
           { encoding: "utf8" },
         )
 
+        // Use the real invocation as the availability check to avoid a second shell startup.
+        if (result.error) {
+          if ("code" in result.error && result.error.code === "ENOENT") return
+          throw result.error
+        }
         expect(result.status).not.toBe(0)
         expect(`${result.stderr}${result.stdout}`).toMatch(
           /Start-Process|missing-node|cannot find (the )?file/i,
