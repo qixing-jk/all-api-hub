@@ -1428,6 +1428,48 @@ describe("KiloCodeExportDialog", () => {
     })
   })
 
+  it("preserves the selected key of a remaining site when another site is removed", async () => {
+    const first = createDisplayAccount({ id: "first", name: "First site" })
+    const second = createDisplayAccount({ id: "second", name: "Second site" })
+    mockUseAccountData.mockReturnValue({
+      enabledAccounts: [],
+      enabledDisplayData: [first, second],
+    })
+    mockFetchAccountTokens.mockResolvedValue([
+      { id: 1, name: "Default", key: "sk-default" },
+      { id: 2, name: "Chosen", key: "sk-chosen" },
+    ])
+    const dialog = () => (
+      <KiloCodeExportDialog
+        isOpen
+        onClose={vi.fn()}
+        initialSelectedTokenIdsBySite={{ first: ["1"], second: ["2"] }}
+      />
+    )
+    const { rerender } = render(dialog())
+    const copy = await screen.findByRole("button", {
+      name: "exportTools:kiloCode.actions.copyKiloV7Provider",
+    })
+    await waitFor(() => expect(copy).toBeEnabled())
+    mockUseAccountData.mockReturnValue({
+      enabledAccounts: [],
+      enabledDisplayData: [second],
+    })
+    rerender(dialog())
+    await waitFor(() => expect(screen.queryByText("First site")).toBeNull())
+    await userEvent.setup().click(copy)
+    expect(mockBuildKiloCodeExportOutput).toHaveBeenCalledWith(
+      expect.objectContaining({
+        selections: [
+          expect.objectContaining({
+            accountId: "second",
+            tokenKey: "sk-chosen",
+          }),
+        ],
+      }),
+    )
+  })
+
   it("prunes stale selected sites when live account data no longer includes them", async () => {
     const site = createDisplayAccount({
       id: "b",

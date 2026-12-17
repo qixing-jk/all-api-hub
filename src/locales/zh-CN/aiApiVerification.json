@@ -588,6 +588,7 @@
       "stop": "停止",
       "stopped": "已停止，本次结果未记录。"
     },
+    "unreadableKeyHint": "没有可用的完整密钥，请前往密钥管理检查。",
     "unsupportedProbeForApiType": "当前接口类型不支持 {{probe}} 探测。",
     "warning": "结果仅适用于本次测试的接口、模型和请求配置。",
     "workspace": {

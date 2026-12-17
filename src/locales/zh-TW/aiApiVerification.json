@@ -594,6 +594,7 @@
       "stop": "停止",
       "stopped": "已停止，本次結果未記錄。"
     },
+    "unreadableKeyHint": "沒有可用的完整金鑰，請前往金鑰管理檢查。",
     "unsupportedProbeForApiType": "當前介面型別不支援 {{probe}} 探測。",
     "warning": "結果僅適用於本次測試的介面、模型和請求設定。",
     "workspace": {

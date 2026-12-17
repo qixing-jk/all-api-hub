@@ -594,6 +594,7 @@
       "stop": "Dừng",
       "stopped": "Đã dừng trước khi hoàn tất; không lưu kết quả."
     },
+    "unreadableKeyHint": "Không có khóa API đầy đủ. Hãy kiểm tra các khóa trong phần Quản lý khóa.",
     "unsupportedProbeForApiType": "Loại API hiện tại không hỗ trợ thăm dò {{probe}}.",
     "warning": "Kết quả chỉ áp dụng cho API, mô hình và cấu hình yêu cầu được sử dụng trong lần kiểm tra này.",
     "workspace": {

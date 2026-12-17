@@ -7,6 +7,7 @@ import {
   fetchDisplayAccountRuntimeKeys,
   resolveDisplayAccountRuntimeKeySecret,
 } from "~/services/accounts/utils/apiServiceRequest"
+import { createAccountRuntimeKeyExportSource } from "~/services/accounts/utils/credentialExport"
 import { aihubmixAccountKeyResources } from "~/services/apiAdapters/aihubmix/keys/accountKeyResource"
 import {
   ACCOUNT_KEY_DISPLAY_FACT_KINDS,
@@ -152,6 +153,21 @@ describe("AIHubMix native account keys", () => {
           selected.defaultRuntimeKey!,
         ),
       ).resolves.toMatchObject({ secret: "sk-second" })
+      const source = createAccountRuntimeKeyExportSource(
+        account,
+        selected.defaultRuntimeKey!,
+      )
+      expect(source.baseUrl).toBe(AIHUBMIX_API_ORIGIN)
+      await expect(source.resolveApiKey()).resolves.toBe("sk-second")
+      profile.baseUrl = "https://changed.example"
+      await expect(source.resolveApiKey()).rejects.toThrow(
+        "Credential association changed",
+      )
+      profile.baseUrl = AIHUBMIX_API_ORIGIN
+      profile.apiKey = "sk-rotated"
+      await expect(source.resolveApiKey()).rejects.toThrow(
+        "Credential association changed",
+      )
       profile.apiKey = "sk-****"
       const blocked = await fetchDisplayAccountRuntimeKeys(account)
       expect(
@@ -167,6 +183,9 @@ describe("AIHubMix native account keys", () => {
           selected.defaultRuntimeKey!,
         ),
       ).rejects.toThrow()
+      const config = await getConfig()
+      config.profiles = []
+      await expect(source.resolveApiKey()).rejects.toThrow()
       getConfig.mockRejectedValue(new Error("storage unavailable"))
       const unavailable = await fetchDisplayAccountRuntimeKeys(account)
       expect(unavailable.every((item) => !item.capabilities.export)).toBe(true)

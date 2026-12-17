@@ -26,7 +26,11 @@ import { formatQuotaAmount } from "~/services/quotaAssets/quotaAsset"
 import type { CurrencyType } from "~/types"
 import { formatExactDecimal } from "~/utils/core/decimalFormatting"
 
-import { hasKnownRateUnit, hasValidRateAmount } from "./offerRates"
+import {
+  hasKnownRateUnit,
+  hasValidRateAmount,
+  scaledRateAmount,
+} from "./offerRates"
 
 /** Split a positive finite number into its scientific significand and exponent. */
 function getScientificParts(value: number) {
@@ -151,20 +155,8 @@ export function publishedRateItems(
       payment = formatted.value
       secondary = formatted.secondary
     } else {
-      // Re-scaling an already per-million quote can introduce decimal noise.
-      let amount: string | number = price.amount
-      if (price.per !== unitScale) {
-        try {
-          amount = divideDecimal(
-            multiplyDecimal(String(price.amount), String(unitScale)),
-            String(price.per),
-            24,
-          )
-        } catch {
-          amount = (price.amount / price.per) * unitScale
-          if (!Number.isFinite(amount)) return []
-        }
-      }
+      const amount = scaledRateAmount(price)
+      if (!Number.isFinite(Number(amount))) return []
       payment = formatQuotaAmount(amount, price.asset, language)
     }
     return [

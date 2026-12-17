@@ -7,6 +7,7 @@ import {
 } from "~/utils/core/balancePresentation"
 
 it.each([
+  ["subscriptionBalance", "subscription"],
   ["normalBalance", "normalBalance"],
   ["charityBalance", "charityBalance"],
   ["basicBalance", "basicBalance"],

@@ -1,11 +1,15 @@
 import { assetIdentity } from "~/services/amounts/assets"
+import { divideDecimal, multiplyDecimal } from "~/services/amounts/decimal"
 import { ASSET_KINDS } from "~/services/amounts/financialConstants"
 import {
   isPublishedQuotaRate,
   type ModelPricing,
   type PublishedUnitPrice,
 } from "~/services/modelList/pricingModel"
-import { PRICE_RATE_UNITS } from "~/services/modelPricing/pricingConstants"
+import {
+  PRICE_RATE_UNITS,
+  TOKENS_PER_MILLION,
+} from "~/services/modelPricing/pricingConstants"
 import {
   getPriceMeterUnit,
   type PriceMeter,
@@ -89,7 +93,28 @@ export function projectUnitRates(
 
 export type UnitRates = ReturnType<typeof projectUnitRates>
 
-/** Use the displayed meters, preserving the native asset and denominator. */
+/** Compare and display token prices per million and other rates per single unit. */
+export function scaledRateAmount({ amount, per, unit }: PublishedUnitPrice) {
+  const scale = unit === PRICE_RATE_UNITS.TOKEN ? TOKENS_PER_MILLION : 1
+  if (per === scale || amount === 0) return amount
+  try {
+    // Keep significant digits even when a small positive rate needs more than 24 places.
+    const places = Math.max(
+      24,
+      16 + Math.ceil(Math.log10(per) - Math.log10(amount) - Math.log10(scale)),
+    )
+    return divideDecimal(
+      multiplyDecimal(String(amount), String(scale)),
+      String(per),
+      places,
+    )
+  } catch {
+    const approximate = amount / (per / scale)
+    return approximate === 0 ? Number.NaN : approximate
+  }
+}
+
+/** Group comparable meters by asset and unit, preserving the original price for display. */
 export function flatOfferRates(
   rates: [PriceMeter, PriceRate][],
   units: UnitRates,
@@ -117,7 +142,6 @@ export function flatOfferRates(
       price.meter,
       assetIdentity(price.asset),
       price.unit,
-      price.per,
     ]),
   }))
 }
