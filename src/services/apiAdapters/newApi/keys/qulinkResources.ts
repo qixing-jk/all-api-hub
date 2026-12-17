@@ -41,6 +41,7 @@ import {
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
 
 import { ACCOUNT_SCOPE_KEY } from "./accountKeyIdentity"
+import { requestWithOptions } from "./accountKeyInventory"
 import {
   createPointsKeyEditor,
   renamePointsKey,
@@ -140,16 +141,20 @@ export const qulinkKeyResources = defineAccountKeyResourceCapability({
   locatorFromDetail: (key: QulinkKey) => key.id,
   toListFacts: facts,
   toDetailFacts: facts,
-  list: async (config) => ({ items: await listPointsKeys(config.request) }),
-  get: async (config, _scope, id) => readKey(config.request, id),
+  list: async (config, _scope, _query, options) => ({
+    items: await listPointsKeys(requestWithOptions(config, options)),
+  }),
+  get: async (config, _scope, id, options) =>
+    readKey(requestWithOptions(config, options), id),
   runtimeKey: {
-    resolve: async (config, ref) => {
+    resolve: async (config, ref, options) => {
+      const request = requestWithOptions(config, options)
       try {
         // Resolution can run in a new session with only an opaque reference.
         const keyId = checkedId(ref.resourceId)
-        if ((await readKey(config.request, keyId)).secretAvailable === false)
+        if ((await readKey(request, keyId)).secretAvailable === false)
           return { kind: resolution.Unavailable }
-        const secret = await pointsKeyAction(config.request, actions.Reveal, {
+        const secret = await pointsKeyAction(request, actions.Reveal, {
           keyId,
         })
         if (typeof secret !== "string") throw new Error("missing_points_secret")
@@ -169,12 +174,15 @@ export const qulinkKeyResources = defineAccountKeyResourceCapability({
       buildCommand: () => ({ enabled: false }),
     },
   },
-  createEditor: async (config, _scope, _options, _inventory, intent) =>
-    createPointsKeyEditor(await getPointsRoutes(config.request), intent),
+  createEditor: async (config, _scope, options, _inventory, intent) =>
+    createPointsKeyEditor(
+      await getPointsRoutes(requestWithOptions(config, options)),
+      intent,
+    ),
   editEditor: (_config, _scope, key) => renamePointsKey(key.name),
-  create: (config, _scope, command) =>
+  create: (config, _scope, command, options) =>
     runNativeResourceMutation({
-      request: config.request,
+      request: requestWithOptions(config, options),
       mapFailure,
       execute: async (request) => {
         const detail = await pointsKeyAction(request, actions.Create, command)
@@ -183,9 +191,9 @@ export const qulinkKeyResources = defineAccountKeyResourceCapability({
         return { detail }
       },
     }),
-  update: (config, _scope, { baseline }, command: PointsKeyEdit) =>
+  update: (config, _scope, { baseline }, command: PointsKeyEdit, options) =>
     runNativeResourceMutation({
-      request: config.request,
+      request: requestWithOptions(config, options),
       mapFailure,
       execute: async (request) => {
         await pointsKeyAction(
@@ -197,9 +205,9 @@ export const qulinkKeyResources = defineAccountKeyResourceCapability({
         return readKey(request, baseline.id)
       },
     }),
-  delete: (config, _scope, keyId) =>
+  delete: (config, _scope, keyId, options) =>
     runNativeResourceMutation({
-      request: config.request,
+      request: requestWithOptions(config, options),
       mapFailure,
       execute: async (request) => {
         await pointsKeyAction(request, actions.Delete, { keyId })

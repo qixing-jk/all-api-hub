@@ -134,6 +134,7 @@ export async function pointsKeyAction(
     read,
     { endpoint: QULINK_POINTS_WALLET_ENDPOINT },
   )
+  request.abortSignal?.throwIfAborted()
   if (typeof token !== "string" || !token)
     throw new Error("missing_points_preview")
   const response = await newApiFamilyRequests.payload<{

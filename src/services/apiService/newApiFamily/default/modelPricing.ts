@@ -1,4 +1,5 @@
 import { ACCOUNT_CREDENTIAL_RECOVERY_OPERATIONS } from "~/constants/accountLogin"
+import { SITE_TYPES } from "~/constants/siteType"
 import { isQulinkBaseUrl } from "~/services/apiService/newApiFamily/dialect"
 import { newApiFamilyRequests } from "~/services/apiService/newApiFamily/request"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
@@ -14,9 +15,13 @@ interface ModelPricingImplementation {
 export const defaultModelPricingImplementation: ModelPricingImplementation = {
   fetchModelPricing: async (request) => {
     try {
-      if (isQulinkBaseUrl(request.baseUrl)) {
+      if (
+        request.siteType === SITE_TYPES.QULINK ||
+        isQulinkBaseUrl(request.baseUrl)
+      ) {
         const quotes = await newApiFamilyRequests.data<unknown>(request, {
-          endpoint: "/api/marketplace/models?mode=points&page=1&page_size=5000",
+          endpoint:
+            "/api/dist/marketplace/models?mode=points&page=1&page_size=5000",
           credentialRecovery: ACCOUNT_CREDENTIAL_RECOVERY_OPERATIONS.Read,
         })
         return { quotes, mode: "points" }

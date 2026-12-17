@@ -116,6 +116,40 @@ it("shows one currency and one group badge for calculated per-call pricing", () 
   expect(screen.queryByText(/^CNY:/)).not.toBeInTheDocument()
 })
 
+it("describes the missing route quote without dismissing independent reference rates", () => {
+  render(
+    <ModelItemPricing
+      model={createModel({
+        price_metadata: {
+          source: MODEL_PRICE_SOURCE_KINDS.PROVIDER_CATALOG,
+          precision: MODEL_PRICE_PRECISION_KINDS.UNAVAILABLE,
+          unavailable_reason:
+            MODEL_UNAVAILABLE_PRICE_REASONS.OFFICIAL_PRICE_MISSING,
+        },
+        publishedOffers: [
+          {
+            scope: { kind: "reference", id: "ref", label: "image" },
+            billingType: 1,
+            publishedUnitPrices: qulinkGptImage2.publishedUnitPrices,
+          },
+        ],
+      })}
+      calculatedPrice={{
+        kind: CALCULATED_PRICE_KINDS.UNAVAILABLE,
+        billingMode: "per-call",
+        isComparisonActive: false,
+      }}
+      isRouteOffer
+      showPricing
+      isAvailableForUser
+      groupRatios={{}}
+    />,
+  )
+  expect(screen.getByText("groupQuotes.routeNoQuote")).toBeVisible()
+  expect(
+    screen.queryByText("unavailablePriceReasons.officialPriceMissing"),
+  ).not.toBeInTheDocument()
+})
 it("shows Qulink native image prices in points per image", () => {
   render(
     <ModelItemPricing

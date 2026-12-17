@@ -287,6 +287,22 @@ describe("newApiFamily accountData", () => {
     expect(result.usage).toBeUndefined()
   })
 
+  it("attributes a host-detected Qulink wallet without a saved site type to the family adapter", async () => {
+    mockFetchApiPayload.mockResolvedValueOnce({
+      micro_per_point: 1000000,
+      wallets: { available: { free: 30000000 } },
+    })
+    const result = await fetchAccountData({
+      ...baseRequest,
+      siteType: undefined,
+      baseUrl: "https://qulink.cyou",
+      includeTodayCashflow: false,
+    })
+    expect(result.balance?.positions[0]?.amount).toMatchObject({
+      value: "30",
+      source: { adapter: "new-api-family" },
+    })
+  })
   it("uses Qulink's available points wallet for account balance", async () => {
     mockFetchApiPayload.mockResolvedValueOnce({
       identity: { stationUserId: "user-1" },
@@ -492,33 +508,40 @@ describe("newApiFamily accountData", () => {
     },
   )
 
-  it("uses the Qulink points day summary without treating the paid wallet as spending", async () => {
-    mockFetchApiPayload.mockResolvedValueOnce({
-      micro_per_point: 1000000,
-      partial: false,
-      summary: {
-        requests: 3,
-        inputTokens: 101,
-        outputTokens: 11,
-        freeMicro: 1250000,
-        unverifiedChargeRequests: 0,
-      },
-    })
-    const result = await fetchTodayUsage({
-      ...baseRequest,
-      baseUrl: "https://qulink.cyou",
-      siteType: "qulink",
-    })
-    expect(result).toMatchObject({
-      today_requests_count: 3,
-      today_prompt_tokens: 101,
-      today_completion_tokens: 11,
-      settledConsumption: [
-        { asset: { id: "qulink:daily-points" }, amount: { value: "1.25" } },
-      ],
-    })
-    expect(mockFetchApiData).not.toHaveBeenCalled()
-  })
+  it.each(["user-1", ""])(
+    "uses the Qulink points day summary without treating the paid wallet as spending (user=%s)",
+    async (userId) => {
+      mockFetchApiPayload.mockResolvedValueOnce({
+        micro_per_point: 1000000,
+        partial: false,
+        summary: {
+          requests: 3,
+          inputTokens: 101,
+          outputTokens: 11,
+          freeMicro: 1250000,
+          unverifiedChargeRequests: 0,
+        },
+      })
+      const result = await fetchTodayUsage({
+        ...baseRequest,
+        baseUrl: "https://qulink.cyou",
+        siteType: "qulink",
+        auth: { ...baseRequest.auth, userId },
+      })
+      expect(result.settledConsumption?.[0]?.scope.walletId).toBe(
+        userId ? "user:user-1" : undefined,
+      )
+      expect(result).toMatchObject({
+        today_requests_count: 3,
+        today_prompt_tokens: 101,
+        today_completion_tokens: 11,
+        settledConsumption: [
+          { asset: { id: "qulink:daily-points" }, amount: { value: "1.25" } },
+        ],
+      })
+      expect(mockFetchApiData).not.toHaveBeenCalled()
+    },
+  )
 
   it.each([true, false])(
     "shows confirmed zero only for unambiguous Qulink usage (overlap %s)",

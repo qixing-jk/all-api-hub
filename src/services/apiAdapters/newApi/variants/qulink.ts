@@ -1,3 +1,4 @@
+import { SITE_TYPES } from "~/constants/siteType"
 import type { CompatibleAccountVariant } from "~/services/apiAdapters/compatibleAccountVariantContract"
 import { normalizeQulinkModelPricingResponse } from "~/services/apiAdapters/newApi/pricing/qulinkModelPricing"
 import { fetchUserInfo } from "~/services/apiService/newApiFamily/default/accountBootstrap"
@@ -27,7 +28,10 @@ export const qulinkVariant: CompatibleAccountVariant = {
   },
   pricing: async (request) =>
     normalizeQulinkModelPricingResponse(
-      await defaultModelPricingImplementation.fetchModelPricing(request),
+      await defaultModelPricingImplementation.fetchModelPricing({
+        ...request,
+        siteType: SITE_TYPES.QULINK,
+      }),
       Boolean(request.accountId?.trim()),
     ),
 }

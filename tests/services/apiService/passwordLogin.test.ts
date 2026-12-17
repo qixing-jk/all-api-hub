@@ -119,33 +119,42 @@ describe("password login content protocol", () => {
     },
   )
 
-  it("cleans up only its own legacy New API login and cached user", async () => {
-    fetchMock.mockResolvedValueOnce(Response.json({ success: true, data: {} }))
-    fetchMock.mockResolvedValueOnce(
-      Response.json({ success: true, data: { id: 17 } }),
-    )
-    fetchMock.mockResolvedValueOnce(
-      Response.json({ success: true, data: { id: 17 } }),
-    )
-    await invoke()
-    fetchMock.mockResolvedValueOnce(
-      Response.json({ success: true, data: { id: 17 } }),
-    )
-    fetchMock.mockResolvedValueOnce(Response.json({ success: true }))
-    await new Promise((resolve) =>
-      handleClearNewApiPasswordLogin(request, resolve),
-    )
-    expect(localStorage.getItem("user")).toBeNull()
-    expect(fetchMock).toHaveBeenLastCalledWith(
-      "https://gateway.example/api/user/logout",
-      expect.anything(),
-    )
-    const count = fetchMock.mock.calls.length
-    await new Promise((resolve) =>
-      handleClearNewApiPasswordLogin(request, resolve),
-    )
-    expect(fetchMock).toHaveBeenCalledTimes(count)
-  })
+  it.each([null, 17, 18])(
+    "cleans up only its own legacy New API login when the cache now holds %s",
+    async (id) => {
+      fetchMock.mockResolvedValueOnce(
+        Response.json({ success: true, data: {} }),
+      )
+      fetchMock.mockResolvedValueOnce(
+        Response.json({ success: true, data: { id: 17 } }),
+      )
+      fetchMock.mockResolvedValueOnce(
+        Response.json({ success: true, data: { id: 17 } }),
+      )
+      await invoke()
+      if (id === null) localStorage.removeItem("user")
+      else if (id !== 17) localStorage.setItem("user", JSON.stringify({ id }))
+      fetchMock.mockResolvedValueOnce(
+        Response.json({ success: true, data: { id: 17 } }),
+      )
+      fetchMock.mockResolvedValueOnce(Response.json({ success: true }))
+      await new Promise((resolve) =>
+        handleClearNewApiPasswordLogin(request, resolve),
+      )
+      expect(localStorage.getItem("user")).toBe(
+        id === 18 ? JSON.stringify({ id }) : null,
+      )
+      expect(fetchMock).toHaveBeenLastCalledWith(
+        "https://gateway.example/api/user/logout",
+        expect.anything(),
+      )
+      const count = fetchMock.mock.calls.length
+      await new Promise((resolve) =>
+        handleClearNewApiPasswordLogin(request, resolve),
+      )
+      expect(fetchMock).toHaveBeenCalledTimes(count)
+    },
+  )
 
   it("preserves a newer legacy New API session during cleanup", async () => {
     fetchMock.mockResolvedValueOnce(Response.json({ success: true, data: {} }))

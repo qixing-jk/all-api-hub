@@ -49,6 +49,83 @@ describe("Qulink points keys", () => {
   beforeEach(() => {
     vi.restoreAllMocks()
   })
+  it.each(["preview", "dispatch"])(
+    "cancels key writes at %s without replaying them",
+    async (stage) => {
+      const controller = new AbortController()
+      const payload = vi
+        .spyOn(newApiFamilyRequests, "payload")
+        .mockImplementation(async (request, { endpoint, options }) => {
+          if (endpoint === "/api/points/wallets") {
+            if (stage === "preview") controller.abort()
+            return { token: "preview" }
+          }
+          if (options?.method === "POST") {
+            request.observer?.onDispatch()
+            controller.abort()
+            request.abortSignal?.throwIfAborted()
+            return { result: { deleted: true } }
+          }
+          return { keys: [row], micro_per_point: 1000000 }
+        })
+      const collection = await (await open()).openCollection("account")
+      const ref = (await collection.list()).items[0]!.ref
+      const result = collection.delete(ref, { signal: controller.signal })
+      if (stage === "dispatch")
+        await expect(result).rejects.toMatchObject({
+          failure: { code: "mutation_state_uncertain" },
+        })
+      else
+        await expect(result).rejects.toMatchObject({
+          failure: { code: "aborted" },
+        })
+      expect(
+        payload.mock.calls.filter(
+          ([, options]) => options.options?.method === "POST",
+        ),
+      ).toHaveLength(stage === "preview" ? 0 : 1)
+      expect(payload.mock.calls.at(-1)?.[0].abortSignal).toBe(controller.signal)
+    },
+  )
+  it("binds each inventory, editor and secret read to its own caller", async () => {
+    const payload = vi
+      .spyOn(newApiFamilyRequests, "payload")
+      .mockImplementation(async (_request, { endpoint }) => {
+        if (endpoint === "/api/points/catalogue")
+          return {
+            routeChoices: [
+              { id: "r", asset: "free", public_code: "", models: ["a"] },
+            ],
+          }
+        if (endpoint === "/api/points/wallets") return { token: "preview" }
+        if (endpoint === "/api/points/key-secret")
+          return { result: { keyId: row.id, secret: "sk-test" } }
+        return { keys: [row], micro_per_point: 1000000 }
+      })
+    const session = await open()
+    const collection = await session.openCollection("account")
+    const signals = Array.from(
+      { length: 4 },
+      () => new AbortController().signal,
+    )
+    const ref = (await collection.list(undefined, { signal: signals[0] }))
+      .items[0]!.ref
+    await collection.openEditEditor(ref, { signal: signals[1] })
+    const editor = await session.openCreateEditor("account", {
+      signal: signals[2],
+    })
+    expect(editor.fields).toContainEqual(
+      expect.objectContaining({
+        options: expect.arrayContaining([{ value: "r", displayLabel: "r" }]),
+      }),
+    )
+    await session.runtimeKey!.resolve(ref, { signal: signals[3] })
+    const expected = [...signals, signals[3], signals[3]]
+    expect(payload).toHaveBeenCalledTimes(expected.length)
+    payload.mock.calls.forEach(([request], i) =>
+      expect(request.abortSignal).toBe(expected[i]),
+    )
+  })
   it.each([AuthTypeEnum.Cookie, AuthTypeEnum.AccessToken])(
     "binds %s disclosure to the originating execution without promoting automatic inventory or reads",
     async (authType) => {
@@ -228,8 +305,9 @@ describe("Qulink points keys", () => {
   it("creates with selected catalogue models and a lifetime cap then renames, toggles and deletes by opaque ID", async () => {
     let current = { ...row }
     const writes: Record<string, unknown>[] = []
-    vi.spyOn(newApiFamilyRequests, "payload").mockImplementation(
-      async (_request, { endpoint, options }) => {
+    const payload = vi
+      .spyOn(newApiFamilyRequests, "payload")
+      .mockImplementation(async (_request, { endpoint, options }) => {
         if (endpoint === "/api/points/wallets") return { token: "preview" }
         if (endpoint === "/api/points/catalogue")
           return {
@@ -255,8 +333,7 @@ describe("Qulink points keys", () => {
         return {
           result: { ...body, id: body.keyId, deleted: true, updated: true },
         }
-      },
-    )
+      })
     const session = await open()
     const editor = await session.openCreateEditor("account")
     expect(
@@ -280,11 +357,16 @@ describe("Qulink points keys", () => {
         [POINTS_KEY_FIELDS.Route]: "removed",
       }),
     ).toMatchObject({ valid: false })
-    const result = await editor.submit({
-      ...editor.initialValues,
-      name: "Demo",
-      [POINTS_KEY_FIELDS.Cap]: 1,
-    })
+    const creating = new AbortController()
+    const result = await editor.submit(
+      {
+        ...editor.initialValues,
+        name: "Demo",
+        [POINTS_KEY_FIELDS.Cap]: 1,
+      },
+      { signal: creating.signal },
+    )
+    expect(payload.mock.calls.at(-1)?.[0].abortSignal).toBe(creating.signal)
     const ref = result.facts!.ref
     expect(writes[0]).toMatchObject({
       name: "Demo",
@@ -299,7 +381,13 @@ describe("Qulink points keys", () => {
     const edit = await collection.openEditEditor(ref)
     expect(edit.initialValues).toEqual({ name: "Demo" })
     current = { ...current, enabled: false }
-    const renamed = await edit.submit({ name: "Changed" })
+    const updating = new AbortController()
+    const renamed = await edit.submit(
+      { name: "Changed" },
+      { signal: updating.signal },
+    )
+    for (const [request] of payload.mock.calls.slice(-3))
+      expect(request.abortSignal).toBe(updating.signal)
     expect(renamed.facts).toMatchObject({
       displayName: "Changed",
       status: "disabled",

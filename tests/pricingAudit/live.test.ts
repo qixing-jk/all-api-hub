@@ -14,6 +14,35 @@ import {
 } from "~/services/modelPricing/audit/session"
 import { pricingWirePacket } from "~/services/modelPricing/audit/wire"
 
+it.each(["2", -1, Number.POSITIVE_INFINITY, 0, 2])(
+  "checks Qulink wire rates %j",
+  (amount) => {
+    const rows = scanPricingPacket(S.QULINK, AUDIT_SOURCES.Pricing, [
+      {},
+      {
+        points_input_price: amount,
+        points_output_price: amount,
+        points_fixed_price: amount,
+        public_pricing: { groups: [{ items: [{ amount }] }] },
+      },
+    ])
+    expect(
+      rows
+        .filter(needsPricingReview)
+        .map((row) => row.path)
+        .sort(),
+    ).toEqual(
+      amount === 0 || amount === 2
+        ? []
+        : [
+            "[].points_fixed_price",
+            "[].points_input_price",
+            "[].points_output_price",
+            "[].public_pricing.groups[].items[].amount",
+          ],
+    )
+  },
+)
 it.each([false, true])(
   "scans Qulink quotes and flags unsupported notes (nested=%s)",
   (nested) => {

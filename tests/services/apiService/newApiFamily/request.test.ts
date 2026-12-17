@@ -42,10 +42,13 @@ describe("newApiFamilyRequests", () => {
     ["/api/log/self/stat", "/api/dist/user/logs/stat"],
     ["/api/token/?p=1&size=100", "/api/dist/token/list?p=1&size=100"],
   ])("resolves Qulink %s to %s", async (endpoint, resolvedEndpoint) => {
+    const expected = new URL(resolvedEndpoint, "https://qulink.cyou")
+    let query: URLSearchParams | undefined
     server.use(
-      http.get(`https://qulink.cyou${resolvedEndpoint}`, () =>
-        HttpResponse.json({ success: true, data: [] }),
-      ),
+      http.get(expected.origin + expected.pathname, ({ request }) => {
+        query = new URL(request.url).searchParams
+        return HttpResponse.json({ success: true, data: [] })
+      }),
     )
 
     await expect(
@@ -54,6 +57,7 @@ describe("newApiFamilyRequests", () => {
         { endpoint },
       ),
     ).resolves.toEqual([])
+    expect(Array.from(query ?? [])).toEqual(Array.from(expected.searchParams))
   })
 
   it.each(["qulink.cyou", "https://qulink.cyou.example"])(

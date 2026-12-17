@@ -510,6 +510,21 @@ describe("New API OAuth protocol", () => {
     expect(sessionStorage.getItem("all-api-hub:oauth")).toBeNull()
   })
 
+  it("skips remote legacy logout if the cached identity disappeared after verification", async () => {
+    history.replaceState({}, "", "/dashboard")
+    storeFlow(false)
+    localStorage.setItem("user", JSON.stringify({ id: 17 }))
+    const fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(ok({ id: 17 }))
+    expect(await run(handleCompleteNewApiOAuth)).toMatchObject({
+      success: true,
+    })
+    localStorage.removeItem("user")
+    expect(await run(handleClearNewApiOAuthEvidence)).toEqual({ success: true })
+    expect(fetch).toHaveBeenCalledOnce()
+  })
+
   it("revokes only the observed legacy session after failed identity verification", async () => {
     history.replaceState({}, "", "/dashboard")
     storeFlow(false)

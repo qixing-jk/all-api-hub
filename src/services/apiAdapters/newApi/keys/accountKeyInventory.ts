@@ -16,7 +16,7 @@ import type { NewApiToken } from "~/services/apiService/newApiFamily/tokenTypes"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
 
 export const requestWithOptions = (
-  config: NewApiAccountKeyResourceConfig,
+  config: Pick<NewApiAccountKeyResourceConfig, "request">,
   options?: ResourceOperationOptions,
 ): ApiServiceRequest =>
   options?.signal

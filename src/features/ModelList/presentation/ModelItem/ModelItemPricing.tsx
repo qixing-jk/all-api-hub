@@ -28,6 +28,7 @@ import {
   MODEL_PRICE_PRECISION_KINDS,
   MODEL_PRICE_SOURCE_KINDS,
   MODEL_UNAVAILABLE_PRICE_REASONS,
+  PUBLISHED_MODEL_OFFER_SCOPE_KINDS,
   type ModelPricing,
   type ModelUnavailablePriceReason,
 } from "~/services/modelList/pricingModel"
@@ -438,6 +439,15 @@ const ModelItemPricingContent: React.FC<ModelItemPricingProps> = ({
         model.pricingPlan?.source.kind === PRICING_SOURCE_KINDS.ACCOUNT),
   )
   if (unavailableReason || unsupportedRule) {
+    const hasSeparateReference =
+      isRouteOffer &&
+      unavailableReason ===
+        MODEL_UNAVAILABLE_PRICE_REASONS.OFFICIAL_PRICE_MISSING &&
+      model.publishedOffers?.some(
+        (offer) =>
+          offer.scope.kind === PUBLISHED_MODEL_OFFER_SCOPE_KINDS.REFERENCE &&
+          offer.publishedUnitPrices?.length,
+      )
     const showRuleHint =
       unsupportedRule &&
       (!unavailableReason ||
@@ -458,13 +468,15 @@ const ModelItemPricingContent: React.FC<ModelItemPricingProps> = ({
                 : "text-muted-foreground"
             }`}
           >
-            {showRuleHint
-              ? t("scenario.unsupportedRule")
-              : unavailableReason ===
-                    MODEL_UNAVAILABLE_PRICE_REASONS.OFFICIAL_PRICE_MISSING &&
-                  model.publishedUnitPrices?.length
-                ? t("scenario.missingPrice")
-                : getUnavailablePriceReasonText(t, unavailableReason)}
+            {hasSeparateReference
+              ? t("groupQuotes.routeNoQuote")
+              : showRuleHint
+                ? t("scenario.unsupportedRule")
+                : unavailableReason ===
+                      MODEL_UNAVAILABLE_PRICE_REASONS.OFFICIAL_PRICE_MISSING &&
+                    model.publishedUnitPrices?.length
+                  ? t("scenario.missingPrice")
+                  : getUnavailablePriceReasonText(t, unavailableReason)}
           </span>
         )}
         {sourceUrl && (

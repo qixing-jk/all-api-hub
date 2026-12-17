@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { SITE_TYPES } from "~/constants/siteType"
+import { createNewApiModelPricing } from "~/services/apiAdapters/newApi/pricing/modelPricing"
 import { defaultModelPricingImplementation } from "~/services/apiService/newApiFamily/default/modelPricing"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import { AuthTypeEnum } from "~/types"
@@ -55,7 +57,7 @@ const nativePricingResponse = {
 
 describe("newApiFamily modelPricing", () => {
   beforeEach(() => {
-    vi.clearAllMocks()
+    vi.resetAllMocks()
   })
 
   it("returns the native pricing payload without claiming adapter normalization", async () => {
@@ -73,6 +75,23 @@ describe("newApiFamily modelPricing", () => {
     })
   })
 
+  it("uses the marketplace for a manually selected Qulink deployment on another host", async () => {
+    fetchApiDataMock.mockResolvedValueOnce([
+      { model_name: "test", points_input_price: 1 },
+    ])
+    const result = await createNewApiModelPricing(
+      SITE_TYPES.QULINK,
+    ).fetchPricing(request)
+    expect(result.data[0]?.model_name).toBe("test")
+    expect(fetchApiDataMock).toHaveBeenCalledWith(
+      expect.objectContaining({ baseUrl: request.baseUrl }),
+      expect.objectContaining({
+        endpoint:
+          "/api/dist/marketplace/models?mode=points&page=1&page_size=5000",
+      }),
+    )
+    expect(fetchApiMock).not.toHaveBeenCalled()
+  })
   it("loads Qulink's points catalog in the wallet's native unit", async () => {
     const qulinkRequest = {
       ...request,
@@ -88,7 +107,8 @@ describe("newApiFamily modelPricing", () => {
 
     expect(fetchApiDataMock).toHaveBeenNthCalledWith(1, qulinkRequest, {
       credentialRecovery: "read",
-      endpoint: "/api/marketplace/models?mode=points&page=1&page_size=5000",
+      endpoint:
+        "/api/dist/marketplace/models?mode=points&page=1&page_size=5000",
     })
   })
 
@@ -107,7 +127,8 @@ describe("newApiFamily modelPricing", () => {
     expect(fetchApiDataMock).toHaveBeenCalledOnce()
     expect(fetchApiDataMock).toHaveBeenCalledWith(qulinkRequest, {
       credentialRecovery: "read",
-      endpoint: "/api/marketplace/models?mode=points&page=1&page_size=5000",
+      endpoint:
+        "/api/dist/marketplace/models?mode=points&page=1&page_size=5000",
     })
   })
 

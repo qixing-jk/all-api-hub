@@ -271,6 +271,13 @@ export function expectsNumericRate(
   path: string,
 ) {
   if (source !== AUDIT_SOURCES.Pricing) return false
+  if (site === S.QULINK)
+    return [
+      "[].points_input_price",
+      "[].points_output_price",
+      "[].points_fixed_price",
+      "[].public_pricing.groups[].items[].amount",
+    ].includes(path)
   if (site === S.FOXCODE) return path.startsWith("*.") && path !== "*.times"
   return (
     (familySites.includes(site) || shellSites.includes(site)) &&

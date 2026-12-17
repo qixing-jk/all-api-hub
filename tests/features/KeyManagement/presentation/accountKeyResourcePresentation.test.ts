@@ -263,6 +263,7 @@ it("keeps Qulink metadata actions and compact route summaries while disclosing e
   )
   expect(JSON.stringify(card.summaryFacts)).not.toContain("model-213")
   for (const [strategy, preference, label] of [
+    ["marketplace", "unknown", "All points providers (auto-route)"],
     ["marketplace", "stability_first", "Success rate first"],
     ["fixed", "", "Fixed provider · seller"],
   ] as const) {
@@ -294,7 +295,7 @@ it("keeps Qulink metadata actions and compact route summaries while disclosing e
       { hasAssociatedSecret: false },
     )
     expect(configured.summaryFacts.map((f) => f.value)).toContainEqual(
-      expect.stringContaining(label),
+      preference === "unknown" ? label : expect.stringContaining(label),
     )
   }
   const unknownScope = adapter.buildPresentation(

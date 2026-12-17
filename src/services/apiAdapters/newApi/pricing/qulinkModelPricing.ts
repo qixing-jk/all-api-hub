@@ -571,6 +571,65 @@ function quoteCost(model: ModelCatalogModel, mode: MarketplaceMode): number {
   return (quotaRates?.input?.amount ?? 0) + (quotaRates?.output?.amount ?? 0)
 }
 
+/** Choose the flat summary separately from all published prices and their availability. */
+function mergeModelQuotes(
+  rows: ModelCatalogModel[],
+  mode: MarketplaceMode,
+): ModelCatalogModel {
+  if (rows.length === 1) return rows[0]!
+  const selected = rows.reduce((best, model) => {
+    const difference =
+      quoteCompleteness(model, mode) - quoteCompleteness(best, mode)
+    return difference > 0 ||
+      (difference === 0 && quoteCost(model, mode) < quoteCost(best, mode))
+      ? model
+      : best
+  })
+  const publishedUnitPrices = rows.flatMap(
+    (row) => row.publishedUnitPrices ?? [],
+  )
+  const publishedOffers = rows.flatMap((row) => row.publishedOffers ?? [])
+  // A selected merchant hides the source rates. Keep unscoped prices in the
+  // read-only references, outside the merchant picker and price comparisons.
+  if (publishedUnitPrices.length && publishedOffers.length) {
+    let id = "qulink:source"
+    const ids = new Set(publishedOffers.map((offer) => offer.scope.id))
+    while (ids.has(id)) id += "_"
+    publishedOffers.push({
+      scope: {
+        kind: PUBLISHED_MODEL_OFFER_SCOPE_KINDS.REFERENCE,
+        id,
+        label: selected.model_name,
+      },
+      billingType: BillingType.PER_CALL,
+      publishedUnitPrices,
+    })
+  }
+  const metadata =
+    selected.price_metadata?.precision === MODEL_PRICE_PRECISION_KINDS.EXACT
+      ? selected.price_metadata
+      : (
+          rows.find(
+            (row) =>
+              row.price_metadata?.precision ===
+              MODEL_PRICE_PRECISION_KINDS.EXACT,
+          ) ??
+          rows.find(
+            (row) =>
+              row.price_metadata?.unavailable_reason ===
+              MODEL_UNAVAILABLE_PRICE_REASONS.PRICING_RULES_UNAVAILABLE,
+          ) ??
+          selected
+        ).price_metadata
+  return {
+    ...selected,
+    price_metadata: metadata,
+    enable_groups: rows.flatMap((row) => row.enable_groups),
+    ...(publishedUnitPrices.length ? { publishedUnitPrices } : {}),
+    ...(publishedOffers.length ? { publishedOffers } : {}),
+  }
+}
+
 /** Public provider codes can be reused by multiple distinct routes. */
 function pointsRouteNames(quotes: Record<string, unknown>[]) {
   const seen = new Set<string>()
@@ -621,38 +680,20 @@ export function normalizeQulinkModelPricingResponse(
     mode === MARKETPLACE_MODES.Points
       ? pointsRouteNames(quotes)
       : new Map<string, string>()
-  const modelsByName = new Map<string, ModelCatalogModel>()
+  const modelsByName = new Map<string, ModelCatalogModel[]>()
   for (const quote of quotes) {
     const model = normalizeQuote(quote, usdToCnyRate, mode, routeNames)
     if (!model) continue
-    const previous = modelsByName.get(model.model_name)
-    const useCurrentQuote =
-      !previous ||
-      quoteCompleteness(model, mode) > quoteCompleteness(previous, mode) ||
-      (quoteCompleteness(model, mode) === quoteCompleteness(previous, mode) &&
-        quoteCost(model, mode) < quoteCost(previous, mode))
-    const publishedUnitPrices = [
-      ...(previous?.publishedUnitPrices ?? []),
-      ...(model.publishedUnitPrices ?? []),
-    ]
-    const publishedOffers = [
-      ...(previous?.publishedOffers ?? []),
-      ...(model.publishedOffers ?? []),
-    ]
-    const selected = useCurrentQuote ? model : previous
-    modelsByName.set(model.model_name, {
-      ...selected,
-      enable_groups: [
-        ...(previous?.enable_groups ?? []),
-        ...model.enable_groups,
-      ],
-      ...(publishedUnitPrices.length > 0 ? { publishedUnitPrices } : {}),
-      ...(publishedOffers.length > 0 ? { publishedOffers } : {}),
-    })
+    const rows = modelsByName.get(model.model_name)
+    if (rows) rows.push(model)
+    else modelsByName.set(model.model_name, [model])
   }
 
+  const data = Array.from(modelsByName.values(), (rows) =>
+    mergeModelQuotes(rows, mode),
+  )
   const hasRoutes = routeNames.size > 0
-  for (const model of modelsByName.values()) {
+  for (const model of data) {
     if (!hasRoutes) break
     if (!model.enable_groups.length) {
       model.groupAccess = {
@@ -671,7 +712,7 @@ export function normalizeQulinkModelPricingResponse(
     if (selected) selected.browsePriority = 0
   }
   return {
-    data: [...modelsByName.values()],
+    data,
     success: true,
     groupRatios: {},
     groupAccess: hasRoutes

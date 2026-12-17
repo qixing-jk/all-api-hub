@@ -6,7 +6,10 @@ import {
   MODEL_PRICE_PRECISION_KINDS,
   MODEL_UNAVAILABLE_PRICE_REASONS,
 } from "~/services/modelList/pricingModel"
-import { resolveModelOffer } from "~/services/modelPricing/modelOffers"
+import {
+  resolveModelOffer,
+  resolveReferenceModelOffers,
+} from "~/services/modelPricing/modelOffers"
 
 import tieredPointsQuote from "./fixtures/qulink-tiered-points.json"
 
@@ -79,6 +82,12 @@ describe("Qulink model pricing", () => {
       ],
     }).data
     expect(model?.publishedUnitPrices?.[0]?.amount).toBe(7)
+    expect(resolveReferenceModelOffers(model!)).toMatchObject([
+      {
+        scope: { kind: "reference", label: "image" },
+        model: { publishedUnitPrices: [{ unit: "image", amount: 7 }] },
+      },
+    ])
     const route = resolveModelOffer({ model: model!, groupRatios: {} }, "route")
     expect(route.model.publishedUnitPrices ?? []).toEqual([])
     expect(route.model.price_metadata?.precision).toBe(
@@ -86,6 +95,91 @@ describe("Qulink model pricing", () => {
     )
   })
 
+  it("keeps the source reference distinct when an upstream quote uses the same ID", () => {
+    const fixed = {
+      model_name: "image",
+      billing_type: "per_call",
+      billing_mode: "fixed",
+      price_unit: "per_image",
+      price_currency: "POINTS",
+      points_fixed_price: 7,
+    }
+    const [model] = normalizeQulinkModelPricingResponse({
+      mode: "points",
+      quotes: [
+        { ...fixed, quote_id: "qulink:source", points_fixed_price: 3 },
+        fixed,
+      ],
+    }).data
+    const refs = resolveReferenceModelOffers(model!)
+    expect(
+      new Set(
+        refs.flatMap(({ scope }) =>
+          scope.kind === "reference" ? [scope.id] : [],
+        ),
+      ).size,
+    ).toBe(2)
+    expect(
+      refs.map((ref) => ref.model.publishedUnitPrices?.[0]?.amount),
+    ).toEqual([3, 7])
+  })
+  it.each([true, false])(
+    "derives source availability independently of input order (reverse=%s)",
+    (reverse) => {
+      const invalid = { model_name: "image", billing_mode: "tiered_expr" }
+      const fixed = {
+        model_name: "image",
+        billing_type: "per_call",
+        billing_mode: "fixed",
+        price_unit: "per_image",
+        price_currency: "POINTS",
+        points_fixed_price: 7,
+      }
+      const read = (other: Record<string, unknown>) =>
+        normalizeQulinkModelPricingResponse({
+          mode: "points",
+          quotes: reverse ? [other, invalid] : [invalid, other],
+        }).data[0]!
+      expect(read(fixed).price_metadata?.precision).toBe(
+        MODEL_PRICE_PRECISION_KINDS.EXACT,
+      )
+      expect(read(fixed).price_metadata?.unavailable_reason).toBeUndefined()
+      expect(
+        read({ model_name: "image" }).price_metadata?.unavailable_reason,
+      ).toBe(MODEL_UNAVAILABLE_PRICE_REASONS.PRICING_RULES_UNAVAILABLE)
+    },
+  )
+  it("keeps a model without any published merchant rates unavailable", () => {
+    const [model] = normalizeQulinkModelPricingResponse({
+      mode: "points",
+      quotes: ["r1", "r2"].map((route_choice) => ({
+        model_name: "image",
+        route_choice,
+      })),
+    }).data
+    expect(model?.price_metadata?.unavailable_reason).toBe(
+      MODEL_UNAVAILABLE_PRICE_REASONS.PRICING_SOURCE_UNAVAILABLE,
+    )
+    expect(resolveReferenceModelOffers(model!)).toEqual([])
+  })
+  it("retains publication order and picks the lowest complete quote in a full page of routes", () => {
+    const quotes = Array.from({ length: 5000 }, (_, i) => ({
+      model_name: "model",
+      route_choice: "r" + i,
+      points_input_price: 5000 - i,
+      points_output_price: 2,
+    }))
+    const [model] = normalizeQulinkModelPricingResponse({
+      mode: "points",
+      quotes,
+    }).data
+    expect(model?.enable_groups).toEqual(quotes.map((q) => q.route_choice))
+    expect(model?.publishedOffers?.map((offer) => offer.scope.id)).toEqual(
+      model?.enable_groups,
+    )
+    expect(model?.publishedOffers?.at(-1)?.browsePriority).toBe(0)
+    expect(model?.quotaPricing?.rates.input?.amount).toBe(1)
+  })
   it.each([null, { quotes: {} }, { quotes: [null] }])(
     "rejects malformed marketplace packets %j",
     (value) => {
