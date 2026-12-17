@@ -7,6 +7,7 @@ import {
   forceExtensionLanguage,
   stubLlmMetadataIndex,
 } from "~~/e2e/utils/commonUserFlows"
+import { expectGroupedPasswordToFit } from "~~/e2e/utils/groupedPasswordLayout"
 
 test.beforeEach(async ({ context, page }) => {
   await stubLlmMetadataIndex(context)
@@ -48,7 +49,7 @@ test.beforeEach(async ({ context, page }) => {
                   generation: 1,
                   redaction: "redacted",
                 },
-                hasAccessPassword: true,
+                hasAccessPassword: !sessionStorage.getItem("fixtureNoPassword"),
                 hostConnected: true,
               }
         const callback = args.at(-1)
@@ -57,6 +58,31 @@ test.beforeEach(async ({ context, page }) => {
       },
     })
   }, DEV_UNLOCK_KEY)
+})
+
+test("unconfigured snapshot only shows its close footer on wider screens", async ({
+  page,
+  extensionId,
+}) => {
+  await page.addInitScript(() =>
+    sessionStorage.setItem("fixtureNoPassword", "1"),
+  )
+  await page.setViewportSize({ width: 479, height: 844 })
+  await forceExtensionLanguage(page, "en")
+  await page.goto(
+    `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}?tab=general#${MENU_ITEM_IDS.BASIC}`,
+  )
+  await page.getByRole("button", { name: "Configure snapshot" }).click()
+  const dialog = page.getByRole("dialog")
+  const footer = dialog.locator('[data-slot="dialog-footer"]')
+  await expect(dialog).toBeVisible()
+  await expect(footer).toBeHidden()
+  await expect(
+    dialog.getByRole("button", { name: "Close", exact: true }),
+  ).toBeVisible()
+  await page.setViewportSize({ width: 480, height: 844 })
+  await footer.getByRole("button", { name: "Close" }).click()
+  await expect(dialog).toBeHidden()
 })
 
 test("short raw picker keeps rows, review and grant controls reachable", async ({
@@ -72,6 +98,15 @@ test("short raw picker keeps rows, review and grant controls reachable", async (
   const dialog = page.getByRole("dialog")
   const row = dialog.locator("label").filter({ hasText: "user-0" })
   const first = row.getByRole("checkbox")
+  const all = dialog.getByRole("checkbox", { name: /全部当前/ })
+  expect((await first.boundingBox())!.x).toEqual((await all.boundingBox())!.x)
+  await expect(dialog).toHaveAttribute("data-side", "bottom")
+  const header = dialog.locator('[data-slot="sheet-header"]')
+  const insets = await header.evaluate((element) => {
+    const style = getComputedStyle(element)
+    return [style.paddingLeft, style.paddingRight]
+  })
+  expect(insets).toEqual(["24px", "24px"])
   await expect(first).not.toBeChecked()
   await row.click()
   await expect(first).toBeChecked()
@@ -85,6 +120,35 @@ test("short raw picker keeps rows, review and grant controls reachable", async (
     .getByRole("button", { name: /允许读取全部/ })
     .click({ trial: true })
 })
+
+for (const [lang, width, height, remove, clear, grant] of [
+  ["en", 568, 320, "Remove", "Clear selection", "Allow raw access"],
+  ["ru", 640, 320, "Удалить", "Снять выбор", "Разрешить исходные данные"],
+  ["de", 667, 350, "Entfernen", "Auswahl aufheben", "Rohdatenzugriff erlauben"],
+] as const) {
+  test(`short ${lang} sheet lets users review and clear all selections`, async ({
+    page,
+    extensionId,
+  }) => {
+    await page.setViewportSize({ width, height })
+    await forceExtensionLanguage(page, lang)
+    await page.goto(
+      `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}?tab=general#${MENU_ITEM_IDS.BASIC}`,
+    )
+    await page.getByRole("button", { name: "Account for raw access" }).click()
+    const dialog = page.getByRole("dialog")
+    const all = dialog.getByRole("checkbox").first()
+    const buttons = dialog.getByRole("button", { name: remove, exact: true })
+    await all.click()
+    await expect(buttons).toHaveCount(12)
+    await dialog.getByRole("combobox").click({ trial: true })
+    await buttons.last().click({ timeout: 3000 })
+    await expect(buttons).toHaveCount(11)
+    await dialog.getByRole("button", { name: clear }).click({ timeout: 3000 })
+    await expect(buttons).toHaveCount(0)
+    await expect(dialog.getByRole("button", { name: grant })).toBeDisabled()
+  })
+}
 
 test("long translations keep password and authorization controls still", async ({
   page,
@@ -160,6 +224,20 @@ test("short wide picker allows removing hidden selections beside account warning
   await grant.click({ trial: true })
 })
 
+test("the entire grouped bridge password fits beside reveal and copy on narrow screens", async ({
+  page,
+  extensionId,
+}) => {
+  await page.setViewportSize({ width: 340, height: 800 })
+  await forceExtensionLanguage(page, "zh-CN")
+  await page.goto(
+    `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}?tab=general#${MENU_ITEM_IDS.BASIC}`,
+  )
+  await page.getByRole("button", { name: "更改口令" }).click()
+  const dialog = page.getByRole("dialog")
+  await expectGroupedPasswordToFit(dialog, dialog.locator("input"))
+})
+
 test("direct copy denial for a weak password keeps generation still", async ({
   page,
   extensionId,
@@ -210,9 +288,14 @@ test("bridge guide keeps the main switch and registration controls stable on nar
     (await guide.boundingBox())!.width * 0.85,
   )
   const copy = guide.getByRole("button", { name: "复制命令", exact: true })
-  const command = guide.locator('code[aria-hidden="false"]')
+  const command = guide.locator('code[aria-hidden="false"]:visible')
   await expect(command).toHaveText(
     `pnpm dev:bridge:register -- --browser chrome --extension-id ${extensionId}`,
+  )
+  const header = guide.getByRole("heading").first()
+  const description = guide.locator('[data-slot="dialog-description"]')
+  expect((await description.boundingBox())!.x).toEqual(
+    (await header.boundingBox())!.x,
   )
   const rect = await command.boundingBox()
   await guide.getByRole("button", { name: "仅 Node.js" }).click()
@@ -248,6 +331,14 @@ test("bridge guide keeps copy controls aligned when a desktop copy fails", async
   await panel.getByRole("button", { name: "使用指南" }).click()
   const guide = page.getByRole("dialog")
   await guide.locator("summary").click()
+  const gap = await guide
+    .locator("summary")
+    .evaluate(
+      (summary) =>
+        summary.nextElementSibling!.getBoundingClientRect().top -
+        summary.getBoundingClientRect().bottom,
+    )
+  expect(gap).toBeGreaterThanOrEqual(6)
   for (const [index, name] of [/^复制命令$/, /^Git · 复制命令$/].entries()) {
     const copy = guide.getByRole("button", { name })
     const before = await copy.boundingBox()
@@ -257,4 +348,34 @@ test("bridge guide keeps copy controls aligned when a desktop copy fails", async
     ).toHaveCount(index + 1)
     expect((await copy.boundingBox())!.x).toBe(before!.x)
   }
+})
+
+test("desktop bridge actions fit their labels and share the switch right edge", async ({
+  page,
+  extensionId,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 940 })
+  await forceExtensionLanguage(page, "en")
+  await page.goto(
+    `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}?tab=general#${MENU_ITEM_IDS.BASIC}`,
+  )
+  const panel = page.locator("#" + SETTINGS_ANCHORS.DEV_BRIDGE)
+  const actions = panel.locator('[data-slot="card-item-control"] > button')
+  await expect(actions).toHaveCount(5)
+  const rects = await actions.evaluateAll((buttons) =>
+    buttons.map((button) => {
+      const { right, width } = button.getBoundingClientRect()
+      return { right, width }
+    }),
+  )
+  expect(new Set(rects.map(({ right }) => right)).size).toBe(1)
+  expect(rects[1]!.width).not.toBe(rects[2]!.width)
+  await actions.nth(1).click()
+  const dialog = page.getByRole("dialog")
+  const group = dialog.locator('[data-slot="input-group"]')
+  const generate = dialog.getByRole("button", { name: "Generate", exact: true })
+  const box = await group.boundingBox()
+  const action = await generate.boundingBox()
+  expect(action!.x).toBeGreaterThan(box!.x + box!.width)
+  expect(action!.height).toBe(box!.height)
 })

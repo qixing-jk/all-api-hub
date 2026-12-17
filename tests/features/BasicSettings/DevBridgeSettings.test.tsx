@@ -92,6 +92,22 @@ function renderSettings() {
   })
 }
 
+/** The terminal check mark must describe the latest copy in this dialog. */
+async function copyCommandThen(
+  target: HTMLElement,
+  expectedFeedback = "common:secret.copied",
+) {
+  const command = screen.getByRole("button", {
+    name: "settings:devBridge.copyCommand",
+  })
+  fireEvent.click(command)
+  await screen.findByText("common:secret.copied")
+  expect(command.querySelector(".lucide-check")).toBeInTheDocument()
+  fireEvent.click(target)
+  expect(command.querySelector(".lucide-check")).not.toBeInTheDocument()
+  await screen.findByText(expectedFeedback)
+}
+
 describe("DevBridgeSettings", () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -141,6 +157,11 @@ describe("DevBridgeSettings", () => {
         name: "settings:devBridge.accessPassword",
       }),
     ).toBeVisible()
+    expect(
+      screen.getByLabelText("settings:devBridge.accessPassword", {
+        selector: "input",
+      }),
+    ).toHaveAccessibleDescription("settings:devBridge.passwordLength")
     fireEvent.click(
       screen.getByRole("button", { name: "common:secret.generate" }),
     )
@@ -429,6 +450,11 @@ describe("DevBridgeSettings", () => {
     const guide = within(
       screen.getByRole("dialog", { name: "settings:devBridge.setupTitle" }),
     )
+    expect(
+      guide.getByRole("group", {
+        name: "settings:devBridge.registrationCommand",
+      }),
+    ).toBeVisible()
     expect(guide.getAllByRole("listitem")).toHaveLength(3)
     expect(guide.getByText(/pnpm dev:bridge:register/)).toHaveTextContent(
       "--browser chrome --extension-id dev-extension-id",
@@ -835,6 +861,12 @@ describe("DevBridgeSettings", () => {
     expect(
       await screen.findByText("C:/bridge/install-id/live"),
     ).toBeInTheDocument()
+    expect(
+      screen.getByRole("heading", {
+        name: "settings:devBridge.snapshotPathLabel",
+      }),
+    ).toBeVisible()
+    expect(screen.getByText(/1\/5 · settings:devBridge.active/)).toBeVisible()
   })
 
   it("keeps selections across searches and limits handoff to the authorized subset", async () => {
@@ -957,24 +989,47 @@ describe("DevBridgeSettings", () => {
     expect(
       screen.getByText(/settings:devBridge.rawAccessActive/),
     ).not.toHaveTextContent("settings:devBridge.allAccounts")
-    fireEvent.change(chooser, { target: { value: "c" } })
-    expect(screen.getByText(/--account-ref 3/)).toBeInTheDocument()
+    const reader = userEvent.setup()
+    setBrowserEnvironment(navigator.userAgent)
+    await reader.click(chooser)
+    expect(screen.queryByRole("option", { name: /bob/ })).toBeNull()
+    await reader.click(screen.getByRole("option", { name: /#3/ }))
+    await copyCommandThen(
+      screen.getByRole("button", { name: "settings:devBridge.copyRef" }),
+    )
+    expect(clipboardWriteMock).toHaveBeenLastCalledWith("3")
+    await copyCommandThen(
+      screen.getByRole("button", {
+        name: "settings:devBridge.copyInstallationId",
+      }),
+    )
+    expect(clipboardWriteMock).toHaveBeenLastCalledWith("example-install")
+    const invocation =
+      "node scripts/dev-bridge/verify-account.mjs --installation-id example-install --account-ref 3"
+    expect(screen.getByText(/--account-ref 3/).textContent).toBe(
+      '$env:AAH_DEV_BRIDGE_TOKEN = Read-Host "Bridge password" -MaskInput\n' +
+        `try { ${invocation} } finally { Remove-Item Env:AAH_DEV_BRIDGE_TOKEN }`,
+    )
     fireEvent.click(screen.getByRole("button", { name: "Bash" }))
-    expect(screen.getByText(/--account-ref 3/)).toHaveTextContent(
-      "unset AAH_DEV_BRIDGE_TOKEN",
+    expect(screen.getByText(/--account-ref 3/).textContent).toBe(
+      'read -rs -p "Bridge password: " AAH_DEV_BRIDGE_TOKEN\nexport AAH_DEV_BRIDGE_TOKEN\n' +
+        `${invocation}\nunset AAH_DEV_BRIDGE_TOKEN`,
     )
     fireEvent.click(screen.getByRole("button", { name: "Agent JSON" }))
     expect(screen.getByText(/"accountRef"/)).not.toHaveTextContent("alice")
-    fireEvent.click(
+    await copyCommandThen(
       screen.getByRole("button", { name: "settings:devBridge.summary" }),
     )
-    await screen.findByText("common:secret.copied")
-    expect(JSON.parse(clipboardWriteMock.mock.calls.at(-1)![0])).toEqual({
+    const summary = {
       installationId: "example-install",
       accountRef: 3,
       expiresAt: 1234,
       siteType: "new-api",
-    })
+    }
+    expect(clipboardWriteMock.mock.calls.at(-2)![0]).toBe(
+      JSON.stringify(summary, null, 2),
+    )
+    expect(clipboardWriteMock).toHaveBeenLastCalledWith(JSON.stringify(summary))
   })
 
   it("loads raw account choices on opening the picker", async () => {
@@ -1099,7 +1154,7 @@ describe("DevBridgeSettings", () => {
     )
     await screen.findByText(/#5/)
     fireEvent.click(
-      screen.getByRole("button", { name: "common:actions.close" }),
+      screen.getAllByRole("button", { name: "common:actions.close" })[0]!,
     )
     expect(sendRuntimeMessageMock).toHaveBeenLastCalledWith({
       action: "devBridge",
@@ -1397,6 +1452,7 @@ describe("DevBridgeSettings", () => {
     expect(
       await screen.findByText("C:/bridge/install-id/live"),
     ).toBeInTheDocument()
+
     expect(screen.queryByText("settings:devBridge.connectionFailed")).toBeNull()
     expect(
       await screen.findByText("settings:devBridge.connected"),
@@ -1569,6 +1625,12 @@ describe("DevBridgeSettings", () => {
     })
     expect(clipboardWriteMock).toHaveBeenCalledWith(password)
     expect(screen.getByText(/Read-Host/)).not.toHaveTextContent(password)
+    await copyCommandThen(copy)
+    expect(clipboardWriteMock).toHaveBeenLastCalledWith(password)
+    clipboardWriteMock
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("denied"))
+    await copyCommandThen(copy, "common:secret.copyError")
     fireEvent.click(
       screen.getByRole("button", { name: "common:actions.close" }),
     )
@@ -1974,6 +2036,9 @@ describe("DevBridgeSettings", () => {
     const duration = await screen.findByRole("combobox", {
       name: "settings:devBridge.duration",
     })
+    expect(duration).toHaveAccessibleDescription(
+      "settings:devBridge.sessionOnly",
+    )
     expect(duration).toHaveTextContent("settings:devBridge.session")
     await user.click(duration)
     await user.click(
@@ -2416,7 +2481,7 @@ describe("DevBridgeSettings", () => {
     )
     expect(screen.getByText(/New API/)).toBeInTheDocument()
     fireEvent.click(
-      screen.getByRole("button", { name: "common:actions.close" }),
+      screen.getAllByRole("button", { name: "common:actions.close" })[0]!,
     )
 
     await user.click(

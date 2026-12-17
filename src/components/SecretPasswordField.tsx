@@ -6,7 +6,13 @@ import {
   EyeOff,
   WandSparkles,
 } from "lucide-react"
-import { useEffect, useState, type ComponentProps, type ReactNode } from "react"
+import {
+  useEffect,
+  useId,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react"
 import { useTranslation } from "react-i18next"
 
 import { SizingText } from "~/components/SizingText"
@@ -23,6 +29,7 @@ import {
   PopoverTrigger,
 } from "~/components/ui/popover"
 import toast from "~/lib/notify"
+import { cn } from "~/lib/utils"
 import {
   generateSecret,
   SECRET_FORMAT,
@@ -44,6 +51,7 @@ type SecretProps = Omit<
   copy: (value: string) => Promise<boolean>
   onCopied?: () => void
   copyFeedback?: (trailing: ReactNode) => ReactNode
+  hint?: string
   replacement?: { title: string; description: string; action: string }
 }
 
@@ -55,10 +63,12 @@ export function SecretPasswordField({
   copy,
   onCopied,
   replacement,
+  hint,
   copyFeedback,
   ...input
 }: SecretProps) {
   const { t } = useTranslation("common")
+  const hintId = useId()
   const [visible, setVisible] = useState(false)
   const [revealedGeneration, setRevealedGeneration] = useState<string>()
   useEffect(() => {
@@ -114,56 +124,72 @@ export function SecretPasswordField({
     setVisible(true)
   }
   const action = (
-    <InputGroupButton
-      variant="secondary"
+    <Button
+      type="button"
+      variant="outline"
       disabled={input.disabled}
-      className="ml-1 rounded-r-none border-r-0"
+      className="flex-1 rounded-r-none border-r-0 sm:flex-auto"
       onClick={replacement && value ? () => setConfirming(true) : generate}
     >
       <WandSparkles aria-hidden />
       {t("secret.generate")}
-    </InputGroupButton>
+    </Button>
   )
   return (
     <div className="min-w-0 space-y-1.5">
-      <InputGroup className="flex-wrap [&>div:first-child]:basis-80">
-        <InputGroupInput
-          {...input}
-          className="px-1.5 font-mono text-sm"
-          type={visible ? "text" : "password"}
-          value={value}
-          autoComplete="new-password"
-          spellCheck={false}
-          autoCapitalize="none"
-          onChange={(event) => onEdit(event.currentTarget.value)}
-        />
-        <InputGroupAddon
-          align="inline-end"
-          className="ml-auto max-w-full flex-wrap gap-0"
-        >
-          <InputGroupButton
-            size="icon-xs"
-            disabled={input.disabled}
-            aria-label={reveal}
-            title={reveal}
-            onClick={() => {
-              setRevealedGeneration(undefined)
-              setVisible(!visible)
-            }}
+      <div className="flex flex-col gap-2 sm:flex-row">
+        {/* Fit all five groups beside the two actions even inside a narrow settings card. */}
+        <InputGroup className="@container sm:flex-1">
+          <InputGroupInput
+            {...input}
+            aria-describedby={
+              hint && !copyFeedback ? hintId : input["aria-describedby"]
+            }
+            className={cn(
+              "px-3 font-mono text-sm @max-[17rem]:pr-0.5 @max-[17rem]:pl-1.5 @max-[15.5rem]:text-xs",
+              // At 12px, 24 characters have 160px. Match Consolas (0.55em)
+              // on wider monospace fonts without changing the user's text size.
+              visible &&
+                /^(?:[a-z0-9]{4}-){4}[a-z0-9]{4}$/.test(value) &&
+                "@max-[18rem]:tracking-[clamp(-0.055em,0.55em_-_1ch,0em)]",
+            )}
+            type={visible ? "text" : "password"}
+            value={value}
+            autoComplete="new-password"
+            spellCheck={false}
+            autoCapitalize="none"
+            onChange={(event) => onEdit(event.currentTarget.value)}
+          />
+          <InputGroupAddon
+            align="inline-end"
+            className="gap-1 py-0 @max-[17rem]:gap-0 @max-[17rem]:pr-2"
           >
-            {visible ? <EyeOff /> : <Eye />}
-          </InputGroupButton>
-          <InputGroupButton
-            size="icon-xs"
-            disabled={input.disabled || !value}
-            title={t("secret.copy")}
-            aria-label={t("secret.copy")}
-            onClick={async () => {
-              if (await copy(value)) onCopied?.()
-            }}
-          >
-            <Copy />
-          </InputGroupButton>
+            <InputGroupButton
+              size="icon-xs"
+              disabled={input.disabled}
+              aria-label={reveal}
+              title={reveal}
+              onClick={() => {
+                setRevealedGeneration(undefined)
+                setVisible(!visible)
+              }}
+            >
+              {visible ? <EyeOff /> : <Eye />}
+            </InputGroupButton>
+            <InputGroupButton
+              size="icon-xs"
+              disabled={input.disabled || !value}
+              title={t("secret.copy")}
+              aria-label={t("secret.copy")}
+              onClick={async () => {
+                if (await copy(value)) onCopied?.()
+              }}
+            >
+              <Copy />
+            </InputGroupButton>
+          </InputGroupAddon>
+        </InputGroup>
+        <div className="flex min-w-0 rounded-md shadow-xs">
           {action}
           {replacement && !!value && (
             <ConfirmDialog
@@ -181,16 +207,17 @@ export function SecretPasswordField({
           )}
           <Popover open={choosing} onOpenChange={setChoosing}>
             <PopoverTrigger asChild>
-              <InputGroupButton
-                size="icon-xs"
+              <Button
+                type="button"
+                size="icon"
                 disabled={input.disabled}
-                variant="secondary"
+                variant="outline"
                 className="rounded-l-none"
                 title={formatLabel}
                 aria-label={formatLabel}
               >
                 <ChevronDown />
-              </InputGroupButton>
+              </Button>
             </PopoverTrigger>
             <PopoverContent
               align="end"
@@ -229,9 +256,9 @@ export function SecretPasswordField({
               ))}
             </PopoverContent>
           </Popover>
-        </InputGroupAddon>
-      </InputGroup>
-      <div className="grid grid-cols-1 items-center text-xs text-muted-foreground">
+        </div>
+      </div>
+      <div className="grid min-h-5 grid-cols-1 items-center text-xs text-muted-foreground">
         {/* The meter and clipboard status share a row. Size it for wrapping at the actual field width. */}
         <SizingText
           className="col-start-1 row-start-1 pl-[4.75rem]"
@@ -256,13 +283,18 @@ export function SecretPasswordField({
           </div>
         ) : (
           <div className="col-start-1 row-start-1 flex items-center justify-end gap-2">
+            {hint && (
+              <span id={hintId} className="mr-auto">
+                {hint}
+              </span>
+            )}
             {value && (
-              <span aria-hidden className="flex gap-1">
+              <span aria-hidden className="flex shrink-0 gap-1">
                 {[1, 2, 3].map((step) => (
                   <span
                     key={step}
                     className={
-                      "h-1 w-5 rounded-full " +
+                      "h-1 w-3 rounded-full sm:w-5 " +
                       (step > bars
                         ? "bg-border"
                         : bars === 1

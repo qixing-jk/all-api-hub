@@ -9,16 +9,10 @@ import {
   Badge,
   Button,
   CardItem,
+  FormField,
   InlineMessage,
-  NoticeActionButton,
 } from "~/components/ui"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-  DialogTrigger,
-} from "~/components/ui/dialog"
+import { Dialog, DialogClose, DialogTrigger } from "~/components/ui/dialog"
 import { useCopyFeedback } from "~/hooks/useCopyFeedback"
 import {
   ACCESS_PASSWORD_LENGTH,
@@ -26,8 +20,9 @@ import {
   type BridgeResponse,
 } from "~/services/devBridge/contracts"
 
-import { BridgeCommand } from "./BridgeCommand"
-import { PASSWORD_SNIPPETS } from "./devBridgeCommands"
+import { CommandBlock } from "./BridgeCommand"
+import { BridgeCancel, BridgeDialog } from "./BridgeDialog"
+import { COMMAND_FORMAT, PASSWORD_SNIPPETS } from "./devBridgeCommands"
 
 /** Keep the handoff available even when replacing a persistent password closes the bridge. */
 export function DevBridgePassword({
@@ -57,7 +52,8 @@ export function DevBridgePassword({
     password: string
     revision?: string
   }>()
-  const { copy, feedback, fieldFeedback, clear } = useCopyFeedback()
+  const clipboard = useCopyFeedback()
+  const { copy, feedback, fieldFeedback, clear } = clipboard
   useEffect(() => {
     if (
       handoff &&
@@ -119,29 +115,36 @@ export function DevBridgePassword({
     >
       {enabled && (
         <CardItem
-          icon={<KeyRound className="size-4" />}
+          icon={<KeyRound className="size-5 text-muted-foreground" />}
           title={title}
           titleContent={
-            <FieldHelpPopover
-              label={t("devBridge.verifier")}
-              content={
-                <>
-                  {t("devBridge.passwordThreatModel")}{" "}
-                  {t("devBridge.passwordEnvReminder")}
-                </>
-              }
-            />
+            <>
+              <FieldHelpPopover
+                label={t("devBridge.verifier")}
+                content={
+                  <>
+                    {t("devBridge.passwordThreatModel")}{" "}
+                    {t("devBridge.passwordEnvReminder")}
+                  </>
+                }
+              />
+              <Badge variant={configured ? "success" : "secondary"}>
+                {configured ? t("devBridge.configured") : t("devBridge.notSet")}
+              </Badge>
+            </>
           }
           description={
-            <Badge variant={configured ? "success" : "secondary"}>
-              {configured ? t("devBridge.configured") : t("devBridge.notSet")}
-            </Badge>
+            <span className="block text-xs">
+              {configured
+                ? t("devBridge.verifierConfigured")
+                : t("devBridge.verifierRequired")}
+            </span>
           }
           rightContent={
             <DialogTrigger asChild>
               <Button
                 type="button"
-                className="w-full sm:w-40"
+                className="w-full sm:w-auto"
                 variant={configured ? "outline" : "default"}
                 size="sm"
                 disabled={disabled}
@@ -152,109 +155,47 @@ export function DevBridgePassword({
           }
         />
       )}
-      <DialogContent
-        className="max-h-[calc(100dvh-2rem)] grid-cols-1 gap-3 overflow-y-auto p-4 text-sm wrap-anywhere sm:max-w-xl sm:p-5"
+      <BridgeDialog
+        // Center for both stacked actions before generation, leaving room below for Save only.
+        className={
+          !handoff && !generated
+            ? "max-sm:top-[calc(50%-var(--save-row)/2)] max-sm:max-h-[calc(94dvh-var(--save-row))] max-sm:[--save-row:calc(var(--density-control)+0.5rem*var(--density-space-scale))]"
+            : undefined
+        }
+        icon={KeyRound}
+        title={title}
+        description={handoff ? t("devBridge.handoff") : t("devBridge.verifier")}
         showCloseButton={!busy}
-      >
-        <DialogTitle className="pr-6">{title}</DialogTitle>
-        {handoff ? (
-          <>
-            <DialogDescription>{t("devBridge.handoff")}</DialogDescription>
-            {changed && (
-              <InlineMessage size="sm" tone="success">
-                {enabled
-                  ? t("devBridge.passwordChangedRawRevoked")
-                  : t("devBridge.passwordChanged")}
-              </InlineMessage>
-            )}
-            <div className="flex flex-wrap items-center justify-between gap-1">
-              <NoticeActionButton onClick={() => void copy(handoff.password)}>
-                {t("devBridge.copyAgain")}
-              </NoticeActionButton>
-              {feedback}
-            </div>
-            <p className="text-xs text-muted-foreground">
-              {t("devBridge.accessPasswordHelp")}{" "}
-              {t("devBridge.passwordEnvReminder")}
-            </p>
-            <BridgeCommand
-              snippets={PASSWORD_SNIPPETS}
-              copy={copy}
-              clear={clear}
-            />
-          </>
-        ) : (
-          <>
-            <DialogDescription>{t("devBridge.verifier")}</DialogDescription>
-            {enabled && configured && (
-              <InlineMessage role="note" size="sm" tone="warning">
-                {persistent
-                  ? t("devBridge.replacePersistent")
-                  : t("devBridge.replaceSession")}
-              </InlineMessage>
-            )}
-            <SecretPasswordField
-              aria-label={t("devBridge.accessPassword")}
-              minLength={ACCESS_PASSWORD_LENGTH.Min}
-              maxLength={ACCESS_PASSWORD_LENGTH.Max}
-              disabled={disabled}
-              value={draft}
-              copy={copy}
-              copyFeedback={fieldFeedback}
-              onEdit={edit}
-              onGenerate={(value) => edit(value, true)}
-              onCopied={() => setGenerated(false)}
-            />
-
-            {error && (
-              <InlineMessage role="alert" tone="destructive" size="sm">
-                {enabled ? error : t("devBridge.saveClosed")}
-              </InlineMessage>
-            )}
-            <div className="grid grid-cols-2 items-stretch gap-2 sm:grid-cols-3">
+        footer={
+          handoff ? (
+            <>
+              {feedback && <div className="min-w-0 sm:mr-auto">{feedback}</div>}
               <Button
                 type="button"
-                size="sm"
-                className="hidden sm:inline-flex"
-                variant="ghost"
-                disabled={disabled}
-                onClick={() => {
-                  setEditing(false)
-                  setError(undefined)
-                  edit("")
-                }}
+                variant="outline"
+                onClick={() => void copy(handoff.password)}
               >
-                {t("common:actions.cancel")}
+                {t("devBridge.copyAgain")}
               </Button>
-              <div className="grid grid-cols-1 items-center">
-                <SizingText
-                  className="col-start-1 row-start-1 text-xs"
-                  text={t("devBridge.passwordLength")}
-                />
-                <SizingText
-                  className="col-start-1 row-start-1 border px-3 py-density-1 text-center text-sm font-medium"
-                  text={t("devBridge.saveOnly")}
-                />
-                {generated ? (
-                  <Button
-                    className="col-start-1 row-start-1 self-stretch"
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={disabled}
-                    onClick={() => void submit(false)}
-                  >
-                    {t("devBridge.saveOnly")}
-                  </Button>
-                ) : (
-                  <span className="col-start-1 row-start-1 text-xs text-muted-foreground">
-                    {tooShort && t("devBridge.passwordLength")}
-                  </span>
-                )}
-              </div>
+              <DialogClose asChild>
+                <Button type="button">{t("devBridge.done")}</Button>
+              </DialogClose>
+            </>
+          ) : (
+            <>
+              <BridgeCancel disabled={disabled} />
+              {generated && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={disabled}
+                  onClick={() => void submit(false)}
+                >
+                  {t("devBridge.saveOnly")}
+                </Button>
+              )}
               <Button
                 type="button"
-                size="sm"
                 disabled={disabled || tooShort}
                 onClick={() => void submit(generated)}
               >
@@ -268,10 +209,65 @@ export function DevBridgePassword({
                   </span>
                 </span>
               </Button>
-            </div>
+            </>
+          )
+        }
+      >
+        {handoff ? (
+          <>
+            {changed && (
+              <InlineMessage size="sm" tone="success">
+                {enabled
+                  ? t("devBridge.passwordChangedRawRevoked")
+                  : t("devBridge.passwordChanged")}
+              </InlineMessage>
+            )}
+            <p className="text-xs text-muted-foreground">
+              {t("devBridge.accessPasswordHelp")}{" "}
+              {t("devBridge.passwordEnvReminder")}
+            </p>
+            <CommandBlock
+              initial={COMMAND_FORMAT.PowerShell}
+              snippets={PASSWORD_SNIPPETS}
+              handoff={clipboard}
+            />
+          </>
+        ) : (
+          <>
+            {enabled && configured && (
+              <InlineMessage role="note" size="sm" tone="warning">
+                {persistent
+                  ? t("devBridge.replacePersistent")
+                  : t("devBridge.replaceSession")}
+              </InlineMessage>
+            )}
+            <FormField label={t("devBridge.newPassword")}>
+              {({ id }) => (
+                <SecretPasswordField
+                  id={id}
+                  hint={tooShort ? t("devBridge.passwordLength") : undefined}
+                  aria-label={t("devBridge.accessPassword")}
+                  minLength={ACCESS_PASSWORD_LENGTH.Min}
+                  maxLength={ACCESS_PASSWORD_LENGTH.Max}
+                  disabled={disabled}
+                  value={draft}
+                  copy={copy}
+                  copyFeedback={fieldFeedback}
+                  onEdit={edit}
+                  onGenerate={(value) => edit(value, true)}
+                  onCopied={() => setGenerated(false)}
+                />
+              )}
+            </FormField>
+
+            {error && (
+              <InlineMessage role="alert" tone="destructive" size="sm">
+                {enabled ? error : t("devBridge.saveClosed")}
+              </InlineMessage>
+            )}
           </>
         )}
-      </DialogContent>
+      </BridgeDialog>
     </Dialog>
   )
 }

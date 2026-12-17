@@ -3,6 +3,15 @@
 :root,
 :host,
 [data-color-scope] {
+  /* Terminal commands keep a dark palette in every application theme. */
+  --terminal-background: #0b1120;
+  --terminal-toolbar: #141c2c;
+  --terminal-foreground: #e2e8f0;
+  --terminal-muted: #94a3b8;
+  --terminal-emphasis: #ffffff;
+  --terminal-border: #1e293b;
+  --terminal-success: #34d399;
+  --terminal-error: #fca5a5;
   --background: #ffffff;
   /* Options canvas is separate from data cards and floating surfaces. */
   --workspace: var(--background);
@@ -144,6 +153,7 @@
 }
 
 .dark {
+  --terminal-border: #334155;
   --background: #0f172a;
   --workspace: #171d27;
   --sidebar: #111720;

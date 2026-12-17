@@ -3,7 +3,7 @@ import { useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { FieldHelpPopover } from "~/components/FieldHelpPopover"
-import { Button, CardItem } from "~/components/ui"
+import { Badge, Button, CardItem } from "~/components/ui"
 import { Dialog, DialogTrigger } from "~/components/ui/dialog"
 import {
   BRIDGE_ERROR,
@@ -16,7 +16,6 @@ import {
 
 import {
   AccessNotice,
-  DurationControl,
   useDurationLabels,
   type AccessProps,
 } from "./DevBridgeGrantControls"
@@ -70,64 +69,57 @@ export function RawAccess({
   return (
     <CardItem
       rightContentClassName="min-h-(--density-control-sm)"
-      icon={<ShieldAlert className="size-4" />}
+      icon={<ShieldAlert className="size-5 text-muted-foreground" />}
       title={t("devBridge.rawAccess")}
       titleContent={
-        <FieldHelpPopover
-          label={t("devBridge.rawAccess")}
-          content={t("devBridge.rawAccessHelp")}
-        />
-      }
-      leftContent={
-        <div className="text-xs text-muted-foreground">
+        <>
+          <FieldHelpPopover
+            label={t("devBridge.rawAccess")}
+            content={t("devBridge.rawAccessHelp")}
+          />
           {rawAccess ? (
-            <div role="status">
-              <div className="truncate text-warning-soft-foreground">
-                {t("devBridge.rawAccessActive")} ·{" "}
-                {grantedCount
-                  ? t("devBridge.accountCount", { count: grantedCount })
-                  : ""}
-                {grantedAll ? " · " + t("devBridge.allAccounts") : ""}
-              </div>
-              <div className="truncate" title={deadline}>
-                {deadline}
-              </div>
-            </div>
-          ) : state.expiredAccess === GRANT_KIND.Raw ||
-            revokedAccess === GRANT_KIND.Raw ? (
-            <div className="h-8 overflow-auto">
-              <AccessNotice
-                kind={GRANT_KIND.Raw}
-                expired={state.expiredAccess}
-                revoked={revokedAccess}
-              />
-            </div>
+            <Badge role="status" variant="warning">
+              {t("devBridge.rawAccessActive")}
+              {grantedCount
+                ? " · " + t("devBridge.accountCount", { count: grantedCount })
+                : ""}
+              {grantedAll ? " · " + t("devBridge.allAccounts") : ""}
+            </Badge>
           ) : (
-            <div className="h-8 overflow-auto">
-              {hasAccessPassword ? (
-                <>
-                  <div>
-                    {t("devBridge.notGranted")}
-                    {ids.length > 0 &&
-                      ` · ${t("devBridge.selected")} ${ids.length}`}
-                  </div>
-                  <div>
-                    {!ids.length &&
-                      duration === GRANT_DURATION.FiveMinutes &&
-                      `${t("devBridge.rawDuration")} · `}
-                    {labels[duration]}
-                  </div>
-                </>
-              ) : (
-                t("devBridge.passwordRequired")
-              )}
-            </div>
+            <Badge variant="secondary">
+              {t("devBridge.notGranted")}
+              {ids.length > 0 && ` · ${t("devBridge.selected")} ${ids.length}`}
+            </Badge>
           )}
-        </div>
+        </>
+      }
+      description={
+        rawAccess ? (
+          <span className="block text-xs" title={deadline}>
+            {deadline}
+          </span>
+        ) : state.expiredAccess === GRANT_KIND.Raw ||
+          revokedAccess === GRANT_KIND.Raw ? (
+          <AccessNotice
+            kind={GRANT_KIND.Raw}
+            expired={state.expiredAccess}
+            revoked={revokedAccess}
+          />
+        ) : (
+          <span className="block text-xs">
+            {hasAccessPassword ? (
+              <>
+                {t("devBridge.rawDuration")} · {labels[duration]}
+              </>
+            ) : (
+              t("devBridge.passwordRequired")
+            )}
+          </span>
+        )
       }
       rightContent={
         rawAccess ? (
-          <div className="flex w-full items-center justify-end gap-1 sm:w-auto">
+          <div className="flex w-full flex-col justify-end gap-1 sm:w-auto sm:flex-row sm:items-center">
             <Button
               type="button"
               size="sm"
@@ -200,8 +192,6 @@ function RawGrant({
     setOptions(next)
   }
   const selectionReady = !failed && !!options?.selectionIdentity
-  const all =
-    !failed && ids.length > 0 && ids.length === options?.accounts?.length
   return (
     <Dialog
       open={open}
@@ -214,7 +204,7 @@ function RawGrant({
         <Button
           type="button"
           variant="outline"
-          className="w-full sm:w-40"
+          className="w-full sm:w-auto"
           size="sm"
           aria-label={t("devBridge.rawAccount")}
           disabled={pending || !hasAccessPassword}
@@ -225,6 +215,8 @@ function RawGrant({
       {hasAccessPassword && (
         <RawAccountPicker
           refresh={refresh}
+          duration={duration}
+          setDuration={setDuration}
           pending={pending}
           accounts={failed ? undefined : options?.accounts}
           failure={
@@ -240,43 +232,30 @@ function RawGrant({
             setIds(next)
             setChanged(false)
           }}
-          warning={all ? t("devBridge.allWarning") : undefined}
           error={changed ? t("devBridge.rawSelectionChanged") : errorMessage}
-        >
-          <DurationControl
-            raw={{
-              total: options?.accounts?.length ?? 0,
-              selected: failed ? 0 : ids.length,
-              all,
+          onGrant={async () => {
+            const response = await update(BRIDGE_OPERATION.UnlockRaw, {
               duration,
-              setDuration,
-            }}
-            pending={pending}
-            disabled={!ids.length || !selectionReady}
-            onGrant={async (duration) => {
-              const response = await update(BRIDGE_OPERATION.UnlockRaw, {
-                duration,
-                selectionIdentity: options?.selectionIdentity,
-                accountIds: ids,
-              })
-              if (response?.success) {
-                setIds([])
-                setOpen(false)
-                setOptions(undefined)
-              }
-              if (
-                (response?.error === BRIDGE_ERROR.RawSelectionChanged ||
-                  response?.error === BRIDGE_ERROR.ConsentChanged) &&
-                response.state?.enabled !== false
-              ) {
-                setIds([])
-                setChanged(true)
-                setOpen(true)
-                await refresh()
-              }
-            }}
-          />
-        </RawAccountPicker>
+              selectionIdentity: options?.selectionIdentity,
+              accountIds: ids,
+            })
+            if (response?.success) {
+              setIds([])
+              setOpen(false)
+              setOptions(undefined)
+            }
+            if (
+              (response?.error === BRIDGE_ERROR.RawSelectionChanged ||
+                response?.error === BRIDGE_ERROR.ConsentChanged) &&
+              response.state?.enabled !== false
+            ) {
+              setIds([])
+              setChanged(true)
+              setOpen(true)
+              await refresh()
+            }
+          }}
+        />
       )}
     </Dialog>
   )

@@ -3,26 +3,27 @@ import { useTranslation } from "react-i18next"
 
 import { InlineMessage } from "~/components/ui"
 
-/** Keep only the outcome, never a copy of the secret, in clipboard feedback. */
+/** Keep the outcome and optional control ID, never a copy of the secret. */
 export function useCopyFeedback() {
   const { t } = useTranslation("common")
-  const [success, setSuccess] = useState<boolean>()
+  const [result, setResult] = useState<{ success: boolean; target?: string }>()
+  const success = result?.success
   const attempt = useRef(0)
   const clear = useCallback(() => {
     attempt.current++
-    setSuccess(undefined)
+    setResult(undefined)
   }, [])
   /** Return false on denial so callers can preserve the draft. */
-  async function copy(value: string) {
+  async function copy(value: string, target?: string) {
     clear()
     const current = attempt.current
     try {
       await navigator.clipboard.writeText(value)
       if (current !== attempt.current) return false
-      setSuccess(true)
+      setResult({ success: true, target })
       return true
     } catch {
-      if (current === attempt.current) setSuccess(false)
+      if (current === attempt.current) setResult({ success: false })
       return false
     }
   }
@@ -42,6 +43,7 @@ export function useCopyFeedback() {
   return {
     copy,
     clear,
+    copiedTarget: result?.target,
     feedback: success !== undefined && renderFeedback(),
     fieldFeedback: success !== undefined ? renderFeedback : undefined,
   }

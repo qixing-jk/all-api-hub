@@ -330,7 +330,7 @@ export function DevBridgeEnable({
     <div className="space-y-3 px-4 py-density-3 wrap-anywhere sm:px-6 sm:py-density-4">
       <CardItem
         padding="none"
-        icon={<Plug className="size-4" />}
+        icon={<Plug className="size-5 text-muted-foreground" />}
         title={t("devBridge.enabled")}
         titleContent={
           <>
@@ -352,7 +352,13 @@ export function DevBridgeEnable({
             )}
           </>
         }
-        description={description}
+        description={
+          connected ? (
+            <span className="block text-xs">{t("devBridge.scopeSummary")}</span>
+          ) : (
+            description
+          )
+        }
         rightContent={
           <Switch
             aria-label={t("devBridge.enabled")}

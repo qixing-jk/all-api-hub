@@ -1,14 +1,14 @@
 import type { TFunction } from "i18next"
-import { BookOpen, Copy, CopyCheck } from "lucide-react"
+import { BookOpen, Copy, CopyCheck, FolderOpen } from "lucide-react"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import {
   Button,
   Card,
+  CardItem,
   CardList,
   ConfirmDialog,
-  InlineMessage,
 } from "~/components/ui"
 import { SETTINGS_ANCHORS } from "~/constants/settingsAnchors"
 import { PreferenceSettingSection as SettingSection } from "~/features/BasicSettings/components/shared/PreferenceSettingSection"
@@ -147,69 +147,73 @@ export default function DevBridgeSettings() {
                 update={update}
               />
 
-              <div className="flex flex-wrap items-center justify-between gap-2 bg-muted/30 px-4 py-3 sm:px-6">
-                {directory ? (
-                  <div className="flex min-w-0 flex-1 basis-56 items-center gap-2 text-xs text-muted-foreground">
-                    <span className="shrink-0 font-medium">
-                      {t("devBridge.snapshotPathLabel")}
-                    </span>
+              <CardItem
+                className="bg-surface-subtle/60"
+                icon={<FolderOpen className="size-5 text-muted-foreground" />}
+                title={t("devBridge.snapshotPathLabel")}
+                titleContent={
+                  directory && (
+                    <>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        aria-label={t("devBridge.copyPath")}
+                        onClick={() => void copyValue(directory)}
+                      >
+                        {copiedValue === directory ? (
+                          <CopyCheck aria-hidden="true" />
+                        ) : (
+                          <Copy aria-hidden="true" />
+                        )}
+                      </Button>
+
+                      {copiedValue === directory && (
+                        <span role="status" className="sr-only">
+                          {t("devBridge.copied")}
+                        </span>
+                      )}
+                    </>
+                  )
+                }
+                description={
+                  directory && (
                     <code
                       title={directory}
-                      className="min-w-0 flex-1 truncate font-mono text-foreground"
+                      className="block truncate font-mono text-xs"
                     >
                       {directory}
                     </code>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="xs"
-                      aria-label={t("devBridge.copyPath")}
-                      onClick={() => void copyValue(directory)}
-                    >
-                      {copiedValue === directory ? (
-                        <CopyCheck aria-hidden="true" />
-                      ) : (
-                        <Copy aria-hidden="true" />
-                      )}
-                    </Button>
-                  </div>
-                ) : null}
-                {copiedValue ? (
-                  <InlineMessage
-                    className="sr-only"
-                    role="status"
+                  )
+                }
+                rightContent={
+                  <Button
+                    type="button"
+                    disabled={pending}
+                    variant="outline"
+                    className="w-full border-destructive-border text-destructive-text hover:bg-destructive-soft sm:w-auto"
                     size="sm"
-                    tone="success"
+                    onClick={() => setConfirm(true)}
                   >
-                    {t("devBridge.copied")}
-                  </InlineMessage>
-                ) : null}
-                <Button
-                  type="button"
-                  disabled={pending}
-                  variant="ghost"
-                  className="ml-auto text-destructive-text"
-                  size="sm"
-                  onClick={() => setConfirm(true)}
-                >
-                  {t("devBridge.revoke")}
-                </Button>
-                <ConfirmDialog
-                  isOpen={confirm}
-                  intent="destructive"
-                  title={t("devBridge.revoke")}
-                  description={t("devBridge.confirmRevoke")}
-                  onClose={() => setConfirm(false)}
-                  cancelLabel={t("common:actions.cancel")}
-                  confirmLabel={t("devBridge.revoke")}
-                  hideCancelOnNarrow
-                  isWorking={pending}
-                  onConfirm={() => {
-                    setConfirm(false)
-                    void update(BRIDGE_OPERATION.Revoke)
-                  }}
-                />
-              </div>
+                    {t("devBridge.revoke")}
+                  </Button>
+                }
+              />
+              <ConfirmDialog
+                isOpen={confirm}
+                intent="destructive"
+                title={t("devBridge.revoke")}
+                description={t("devBridge.confirmRevoke")}
+                onClose={() => setConfirm(false)}
+                cancelLabel={t("common:actions.cancel")}
+                confirmLabel={t("devBridge.revoke")}
+                hideCancelOnNarrow
+                isWorking={pending}
+                onConfirm={() => {
+                  setConfirm(false)
+                  void update(BRIDGE_OPERATION.Revoke)
+                }}
+              />
             </>
           ) : null}
         </CardList>

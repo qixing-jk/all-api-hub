@@ -18,6 +18,7 @@ import {
   getServiceWorker,
   getStoredUserPreferences,
 } from "~~/e2e/utils/extensionState"
+import { expectGroupedPasswordToFit } from "~~/e2e/utils/groupedPasswordLayout"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
 
 for (const viewport of [
@@ -74,16 +75,6 @@ for (const viewport of [
     const encryptionPassword = configuration.getByTitle("加密密码", {
       exact: true,
     })
-    if (viewport.width <= 420) {
-      const fieldWidth = await encryptionPassword.evaluate((input) => ({
-        text:
-          input.clientWidth -
-          parseFloat(getComputedStyle(input).paddingInlineStart) -
-          parseFloat(getComputedStyle(input).paddingInlineEnd),
-        container: input.closest('[data-slot="input-group"]')!.clientWidth,
-      }))
-      expect(fieldWidth.text).toBeGreaterThanOrEqual(fieldWidth.container - 32)
-    }
     const encryption = configuration.locator(`#${WEBDAV_TARGET_IDS.encryption}`)
     const generate = encryption.getByRole("button", {
       name: "生成",
@@ -193,6 +184,30 @@ for (const viewport of [
         ),
       )
       .toBe(true)
+  })
+}
+
+for (const provider of ["WebDAV", "GitHub Secret Gist"]) {
+  test(`the entire grouped backup password fits beside reveal and copy on narrow screens (${provider})`, async ({
+    page,
+    context,
+    extensionId,
+  }) => {
+    await stubLlmMetadataIndex(context)
+    await forceExtensionLanguage(page, "zh-CN")
+    await page.setViewportSize({ width: 340, height: 900 })
+    await page.goto(
+      `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}#${MENU_ITEM_IDS.IMPORT_EXPORT}`,
+    )
+    if (provider === "GitHub Secret Gist") {
+      await page.getByRole("button", { name: provider, exact: true }).click()
+      await expect(page.getByText("始终加密", { exact: true })).toBeVisible()
+    }
+    const encryption = page.locator(`#${WEBDAV_TARGET_IDS.encryption}`)
+    await expectGroupedPasswordToFit(
+      encryption,
+      encryption.getByTitle("加密密码", { exact: true }),
+    )
   })
 }
 

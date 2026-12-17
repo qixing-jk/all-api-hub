@@ -310,7 +310,8 @@ test("Firefox bridge setup uses the installed Gecko ID and requests permission o
   await expect
     .poll(() =>
       options.evaluate<string>(
-        `document.querySelector('[role="dialog"] code[aria-hidden="false"]')?.textContent ?? ""`,
+        `Array.from(document.querySelectorAll('[role="dialog"] code[aria-hidden="false"]'))
+          .find(code => code.checkVisibility() && code.textContent.includes("dev:bridge:register"))?.textContent ?? ""`,
       ),
     )
     .toContain(`--browser firefox --extension-id "${popup.extensionId}"`)

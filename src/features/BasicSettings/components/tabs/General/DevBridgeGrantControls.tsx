@@ -1,10 +1,8 @@
-import { useState } from "react"
+import { CircleCheck, TriangleAlert } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
-import { SizingText } from "~/components/SizingText"
 import {
-  Button,
-  InlineMessage,
+  FormField,
   Select,
   SelectContent,
   SelectItem,
@@ -52,11 +50,12 @@ export function AccessNotice({
   if (expired !== kind && revoked !== kind) return null
   const domains = kind === GRANT_KIND.Domains
   return (
-    <InlineMessage
-      role="status"
-      size="sm"
-      tone={expired === kind ? "warning" : "success"}
-    >
+    <span role="status" className="flex items-start gap-1 text-xs">
+      {expired === kind ? (
+        <TriangleAlert className="size-3.5 shrink-0 text-warning-indicator" />
+      ) : (
+        <CircleCheck className="size-3.5 shrink-0 text-success-indicator" />
+      )}
       {expired === kind
         ? domains
           ? t("devBridge.domainsExpired")
@@ -64,7 +63,7 @@ export function AccessNotice({
         : domains
           ? t("devBridge.domainsRevoked")
           : t("devBridge.rawRevoked")}
-    </InlineMessage>
+    </span>
   )
 }
 
@@ -80,102 +79,46 @@ export function useDurationLabels() {
   } satisfies Record<GrantDuration, string>
 }
 
-type DurationProps = {
-  pending: boolean
-  disabled: boolean
-  onGrant: (duration: GrantDuration) => void
-} & (
-  | { initial?: GrantDuration; raw?: never }
-  | {
-      initial?: never
-      raw: {
-        total: number
-        selected: number
-        all: boolean
-        duration: GrantDuration
-        setDuration: (duration: GrantDuration) => void
-      }
-    }
-)
-
-/** Snapshot drafts reset with the deadline. Raw drafts survive closing the picker. */
+/** Keep the selector independent of the action so the dialog footer can stay in view. */
 export function DurationControl({
-  raw,
-  pending,
-  initial,
+  label,
+  description,
+  duration,
   disabled,
-  onGrant,
-}: DurationProps) {
+  onChange,
+}: {
+  label: string
+  description?: string
+  duration?: GrantDuration
+  disabled: boolean
+  onChange: (value: GrantDuration) => void
+}) {
   const { t } = useTranslation("settings")
-  const [localDuration, setDuration] = useState<GrantDuration | undefined>(
-    initial,
-  )
-  const duration = raw?.duration ?? localDuration
-  const label = raw ? t("devBridge.rawDuration") : t("devBridge.duration")
-  const rawAction = raw?.all
-    ? t("devBridge.unlockAll")
-    : t("devBridge.unlockRaw")
   const choices = useDurationLabels()
   return (
-    <div
-      className={
-        raw
-          ? "grid grid-cols-1 gap-2"
-          : "grid grid-cols-1 items-center gap-2 sm:grid-cols-2"
-      }
-    >
-      <span
-        className={
-          raw
-            ? "text-xs text-muted-foreground"
-            : "text-xs text-muted-foreground sm:col-span-2"
-        }
-      >
-        {label}
-      </span>
-      <Select
-        value={duration ?? ""}
-        disabled={pending || (!raw && disabled)}
-        onValueChange={(value) =>
-          (raw?.setDuration ?? setDuration)(value as GrantDuration)
-        }
-      >
-        <SelectTrigger
-          size="sm"
-          className="w-full min-w-0 data-placeholder:text-muted-foreground"
-          aria-label={label}
+    <FormField label={label} description={description} disabled={disabled}>
+      {({ id, "aria-describedby": describedBy }) => (
+        <Select
+          value={duration ?? ""}
+          disabled={disabled}
+          onValueChange={(value) => onChange(value as GrantDuration)}
         >
-          <SelectValue placeholder={t("devBridge.changeDuration")} />
-        </SelectTrigger>
-        <SelectContent>
-          {Object.values(GRANT_DURATION).map((value) => (
-            <SelectItem key={value} value={value}>
-              {choices[value]}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <Button
-        type="button"
-        size="sm"
-        variant={raw?.all ? "warning" : "default"}
-        disabled={pending || disabled || !duration}
-        onClick={() => duration && onGrant(duration)}
-      >
-        {raw ? (
-          <span className="grid min-w-0 flex-1 grid-cols-1 items-center">
-            <SizingText
-              className="col-start-1 row-start-1"
-              text={`${t("devBridge.unlockAll")} · ${raw.total}`}
-            />
-            <span className="col-start-1 row-start-1">
-              {raw.selected ? `${rawAction} · ${raw.selected}` : rawAction}
-            </span>
-          </span>
-        ) : (
-          t("devBridge.applyDuration")
-        )}
-      </Button>
-    </div>
+          <SelectTrigger
+            id={id}
+            aria-describedby={describedBy}
+            className="data-placeholder:text-muted-foreground"
+          >
+            <SelectValue placeholder={t("devBridge.changeDuration")} />
+          </SelectTrigger>
+          <SelectContent>
+            {Object.values(GRANT_DURATION).map((value) => (
+              <SelectItem key={value} value={value}>
+                {choices[value]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
+    </FormField>
   )
 }
