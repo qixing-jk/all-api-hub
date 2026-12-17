@@ -23,6 +23,8 @@ export const BALANCE_HISTORY_QUICK_RANGE_IDS = {
   Days365: "365d",
 } as const
 
+export const END_OF_DAY_REFRESH_TIME_LABEL = "23:55"
+
 export const EXTENDED_HISTORY_RANGE = {
   id: BALANCE_HISTORY_QUICK_RANGE_IDS.Days90,
   days: 90,

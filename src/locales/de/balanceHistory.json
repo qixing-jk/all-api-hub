@@ -1,8 +1,17 @@
 {
   "actions": {
+    "accounts": "Konten verwalten",
+    "addAccount": "Konto hinzufügen",
+    "adjust": "Filter anpassen",
     "applySettings": "Einstellungen übernehmen",
-    "prune": "Beschneiden",
-    "refreshNow": "Jetzt aktualisieren"
+    "extend": "Letzte 90 Tage anzeigen",
+    "prune": "Abgelaufene Einträge löschen",
+    "pruneHint": "Einträge aller Konten löschen, die älter als {{days}} Tage sind",
+    "refreshNow": "Alle Konten aktualisieren",
+    "refreshSelected_one": "{{count}} ausgewähltes Konto aktualisieren",
+    "refreshSelected_other": "{{count}} ausgewählte Konten aktualisieren",
+    "reload": "Verlauf neu laden",
+    "reset": "Filter zurücksetzen"
   },
   "breakdown": {
     "chartTypes": {
@@ -30,7 +39,6 @@
     "active": "Mit Nutzung",
     "all": "Alle",
     "archive": "Letzter Eintrag",
-    "capture": "Jetzt erfassen",
     "conflict": "Konflikt · ausgenommen",
     "currency": "Originalwährung",
     "excludedCount": "Ausgeschlossen wegen Konflikt · {{total}}",
@@ -46,8 +54,8 @@
     "pendingCount_one": "{{count}} ausstehend",
     "pendingCount_other": "{{count}} ausstehend",
     "reference": "Referenz",
-    "resume": "Aufzeichnung fortsetzen",
-    "retryMissing": "Fehlende aktualisieren",
+    "retryMissing_one": "Nur {{count}} ausstehendes Konto aktualisieren",
+    "retryMissing_other": "Nur {{count}} ausstehende Konten aktualisieren",
     "sharedWallet": "Möglicherweise gemeinsame Wallet · nicht eingerechnet",
     "singleDay": "Für einen Trend sind mindestens zwei Tage nötig. Zeitraum erweitern oder an einem anderen Tag aktualisieren.",
     "updated": "Heute aktualisiert {{updated}}/{{total}}",
@@ -56,12 +64,23 @@
   },
   "description": "Sieh dir an, wie sich Guthaben und Kontingente ändern.",
   "empty": {
-    "description": "Aktivieren Sie den Kontostandverlauf und aktualisieren Sie ein Konto, um den ersten Schnappschuss aufzuzeichnen.",
-    "title": "Noch keine Schnappschüsse"
+    "addHint": "Füge ein Konto hinzu. Nach erfolgreicher Aktualisierung werden die heutigen Kontostände und Kontingente gespeichert.",
+    "allDisabled": "Keine aktiven Konten",
+    "description": "Nach erfolgreicher Aktualisierung werden die heutigen Kontostände und Kontingente gespeichert.",
+    "disabled_one": "Dein {{count}} Konto ist deaktiviert. Aktiviere es oder füge ein Konto hinzu, um bei der Aktualisierung den Kontostand zu erfassen.",
+    "disabled_other": "Alle {{count}} Konten sind deaktiviert. Aktiviere eines oder füge ein Konto hinzu, um bei der Aktualisierung den Kontostand zu erfassen.",
+    "noAccounts": "Noch keine Konten",
+    "savedDisabled_one": "Dein {{count}} Konto ist deaktiviert. Aktiviere es, um den gespeicherten Verlauf zu sehen.",
+    "savedDisabled_other": "Alle {{count}} Konten sind deaktiviert. Aktiviere ein Konto, um den gespeicherten Verlauf zu sehen.",
+    "title": "Noch keine Kontostände erfasst"
   },
   "emptyRange": {
-    "description": "Es sind Schnappschüsse vorhanden, aber keiner fällt in den ausgewählten Datumsbereich. Versuchen Sie, den Bereich zu erweitern oder ein Konto zu aktualisieren.",
-    "title": "Keine Schnappschüsse in diesem Bereich"
+    "description": "Für andere Tage liegen Einträge vor. Erweitere den Zeitraum.",
+    "enableHint": "Wenn du ein Konto deaktiviert hast, aktiviere es wieder, um den gespeicherten Verlauf anzusehen.",
+    "filtered": "Keine passenden Einträge",
+    "filterHint": "Setze die Filter zurück oder ändere Konten, Währung oder Zeitraum.",
+    "noEnabledHistory": "Keine Einträge für aktive Konten",
+    "title": "Keine Einträge in diesem Zeitraum"
   },
   "filters": {
     "accountCount_one": "{{count}} Konto",
@@ -87,16 +106,29 @@
     "searchTags": "Tags suchen",
     "startDay": "Startdatum",
     "tags": "Tags",
+    "tagScope": "Tags filtern nur den Bericht. Alle aktiven Konten werden aktualisiert.",
     "tagsHint": "Konten nach Tags filtern.",
     "title": "Filter"
+  },
+  "help": {
+    "automatic": "Automatische Erfassung",
+    "automaticText": "Der Verlauf ist standardmäßig aktiv. Erfolgreiche manuelle und automatische Aktualisierungen einzelner oder aller Konten aktualisieren den heutigen Eintrag. Kontostände, Kontingente und Zahlungsflüsse hängen von den Daten der Website ab.",
+    "description": "Erfahre, was bei jeder Aktualisierung erfasst wird und wann Trends sichtbar sind.",
+    "night": "Automatische Aktualisierung zum Tagesende (standardmäßig aus)",
+    "nightText": "In den Einstellungen aktivierbar. Gegen {{time}} wird eine zusätzliche Aktualisierung für die Zahlungsflüsse versucht. Dafür muss der Browser Aufgaben planen können. Der Erfolg ist nicht täglich garantiert. Normale Aktualisierungen laufen unabhängig davon.",
+    "refresh": "Was bewirkt die Aktualisierung?",
+    "refreshText": "Die neuesten Daten der Website werden für heute gespeichert. Nur ausgewählte Konten werden aktualisiert, ohne Auswahl alle aktiven Konten. Datum, Originalwährung und Tags filtern nur den Bericht.",
+    "title": "Wie wird der Verlauf erfasst?",
+    "trend": "Warum fehlt der Trend?",
+    "trendText": "Aktualisierungen am selben Tag ändern denselben Eintrag. Trends erfordern mindestens zwei Tage. Frühere Kontostände lassen sich nicht nachtragen."
   },
   "hints": {
     "disabled": {
       "actions": {
-        "openSettings": "Einstellungen öffnen"
+        "openSettings": "Zu den Einstellungen"
       },
-      "description": "Aktivieren Sie den Kontostandverlauf in den Einstellungen, um mit der Aufzeichnung von Schnappschüssen zu beginnen.",
-      "title": "Der Kontostandverlauf ist deaktiviert"
+      "description": "Aktiviere „Kontostandverlauf aufzeichnen“, um bei erfolgreicher Aktualisierung Kontostände und Kontingente zu speichern.",
+      "title": "Kontostandverlauf ist aus"
     },
     "incompleteSelection": {
       "description": "Die Gesamtsummen werden nach bestem Wissen und Gewissen berechnet, indem Konten summiert werden, die für jeden Tag Daten haben. Bei unvollständiger Deckung (Konten {{minCovered}}–{{maxCovered}}/{{totalAccounts}}) können die Gesamtbeträge unterschätzt werden.",
@@ -119,6 +151,7 @@
   "messages": {
     "error": {
       "captureResultUnavailable": "Erfassungsergebnis nicht verfügbar.",
+      "firstRefresh": "Aktualisierung fehlgeschlagen. Prüfe die Verbindung und versuche es erneut.",
       "lastLoadedDescription": "Die zuletzt geladene Historie wird angezeigt. Erneutes Laden fehlgeschlagen; zum Aktualisieren erneut versuchen.",
       "loadDescription": "Gespeicherte Daten wurden nicht ersetzt. Erneut versuchen oder eine kompatible App-Version verwenden.",
       "loadTitle": "Historie konnte nicht geladen werden",
@@ -139,7 +172,7 @@
     },
     "warning": {
       "missingObservations": "Bei einigen Konten fehlt heute noch der Kontostand oder das Kontingent.",
-      "refreshIncomplete": "Historie unvollständig erfasst. Erfasst: {{captured}}; nicht erfasst: {{uncaptured}}."
+      "refreshIncomplete": "Erfasste Konten: {{captured}}. Nicht erfasst: {{uncaptured}}."
     }
   },
   "metricHelp": {
@@ -226,11 +259,11 @@
     "viewTrend": "Verlauf anzeigen: {{metric}}, {{amount}}"
   },
   "settings": {
-    "alarmUnsupported": "Die Alarm-API ist in diesem Browser nicht verfügbar. Die Erfassung am Tagesende kann nicht aktiviert werden.",
-    "enabled": "Kontostandverlauf aktivieren",
-    "enabledHint": "Wenn deaktiviert, werden keine Schnappschüsse aufgezeichnet und die geplante Erfassung ist deaktiviert.",
-    "endOfDayCapture": "Tagesabschlussaufnahme",
-    "endOfDayCaptureHint": "Die tägliche Erfassung wird möglichst nahe an {{time}} durchgeführt (erfordert die Alarm-API).",
+    "alarmUnsupported": "Dieser Browser kann keine Aufgaben planen. Die automatische Aktualisierung zum Tagesende ist nicht verfügbar.",
+    "enabled": "Kontostandverlauf aufzeichnen",
+    "enabledHint": "Bei erfolgreicher Aktualisierung aufzeichnen. Ausschalten behält den Verlauf und stoppt die Aufzeichnung und die Aktualisierung zum Tagesende.",
+    "endOfDayCapture": "Automatische Aktualisierung zum Tagesende",
+    "endOfDayCaptureHint": "Gegen {{time}} eine zusätzliche Aktualisierung für die Zahlungsflüsse des Tages versuchen.",
     "estimatedTodayIncome": "Geschätzten Nettozufluss anzeigen",
     "estimatedTodayIncomeHint": "Den Nettozufluss anhand vergleichbarer Salden nahe dem Tagesbeginn und abgerechneter Nutzung im ungefähr gleichen Zeitraum schätzen.",
     "retentionDays": "Aufbewahrung (Tage)"
@@ -278,8 +311,7 @@
   },
   "warnings": {
     "cashflowDisabled": {
-      "description": "Der Abruf des heutigen Cashflows ist deaktiviert und die Erfassung am Tagesende ist deaktiviert. Aktivieren Sie entweder „Heutigen Cashflow anzeigen“ oder „Erfassung am Tagesende“, um Einnahmen-/Ausgabenwerte aufzuzeichnen.",
-      "title": "Neue Zahlungsflüsse werden nicht erfasst"
+      "description": "Kontostände werden weiter erfasst. Für Zahlungsflüsse aktiviere „Heutigen Cashflow anzeigen“ oder „Automatische Aktualisierung zum Tagesende“."
     }
   }
 }

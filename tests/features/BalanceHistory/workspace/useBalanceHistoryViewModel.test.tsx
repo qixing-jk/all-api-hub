@@ -144,6 +144,8 @@ describe("useBalanceHistoryViewModel", () => {
       retryLoad: vi.fn(async () => {}),
       hasLoadedData: true,
       accounts: sampleAccounts,
+      totalAccounts: sampleAccounts.length,
+      hasDisabledHistory: false,
       tagStore: sampleTagStore,
       store: sampleStore,
       isLoading: false,

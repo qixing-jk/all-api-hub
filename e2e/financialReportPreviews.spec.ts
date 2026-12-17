@@ -132,10 +132,10 @@ for (const fixture of [
     heading: "Balance History",
     sample: "146 CNY",
     action: "Dev: Preview mixed balances",
-    empty: "No snapshots yet",
+    empty: "No balance records yet",
     standardAction: "Dev: Preview USD balances",
     standardSample: "146 USD",
-    writeAction: "Refresh now",
+    writeAction: "Refresh all accounts",
   },
   {
     page: MENU_ITEM_IDS.USAGE_ANALYTICS,
@@ -733,7 +733,7 @@ for (const fixture of [
       await page.keyboard.press("Escape")
       await page
         .getByRole("group", { name: "Filters" })
-        .getByRole("button", { name: "Reset", exact: true })
+        .getByRole("button", { name: "Reset filters", exact: true })
         .click()
     }
     for (const [name, text] of [

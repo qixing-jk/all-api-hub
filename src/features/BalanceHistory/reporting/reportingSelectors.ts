@@ -28,6 +28,24 @@ type PerAccountSeries = ReturnType<
 >
 type RangeSummaries = ReturnType<typeof buildAccountRangeSummaries>
 
+/** Empty account buckets can survive pruning without any actual records. */
+export function isHistoryStoreEmpty(
+  store: DailyBalanceHistoryStore | null,
+  accountIds?: string[],
+) {
+  if (!store) return true
+  const financial = store.financialSnapshotsByAccountId ?? {}
+  const reference = store.referenceSnapshotsByAccountId ?? {}
+  return (
+    !(accountIds ?? Object.keys(financial)).some(
+      (id) => financial[id]?.length,
+    ) &&
+    !(accountIds ?? Object.keys(reference)).some(
+      (id) => Object.keys(reference[id] ?? {}).length,
+    )
+  )
+}
+
 /** Sum available accounts while leaving wholly unobserved days as gaps. */
 export function buildHistoryTrendTotals(
   effectiveAccountIds: string[],
