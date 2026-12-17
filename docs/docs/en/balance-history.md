@@ -79,19 +79,22 @@ Supports filtering by the following dimensions:
 - Accounts
 - Time Range
 - Quick Intervals (Last 7 Days, 30 Days, 90 Days, 180 Days, 1 Year)
-- Currency Unit (Follows global currency settings)
+- Native currency (All, USD, CNY). This filter applies only to the current report. The reference currency for older snapshots still follows the global currency setting.
 
 ### Overview
 
-Displays core summary metrics for the current filtered interval, such as:
+The overview totals USD and CNY balances separately. It uses each account's latest valid balance in the selected interval, so the dates may vary by account. Click an amount to check the accounts, dates, and values at full precision. The overview converts each CNY balance to USD at that account's exchange rate and shows the sum for reference. This reference total is hidden if any account lacks a reliable rate. It never counts toward the USD balance.
 
-- Ending Balance
-- Net Change in Interval
-- Income in Interval
-- Expenses in Interval
-- Number of Accounts Covered
+- **Updated today** shows how many accounts have a record for today. Click the **pending** or **wallet conflict** count to filter the account table. Even after a refresh, accounts that may share a wallet are excluded from native currency balance, income, and expense totals. You can still view their details.
+- Click **Range net** or **Outcome total** to check income, expenses, and coverage. The site's daily usage appears separately. If the site provides no billing date, check the latest reading and the time it was recorded.
+- You can still view saved history while recording is paused. The overview shows the last recorded date when you view a past interval or pause recording. If only older snapshots are available, amounts appear in the reference currency. If the last day of the interval has no snapshot, you can check each account's latest record.
+- If the interval has no data, follow the prompts to extend the time range or reset the filters.
 
 ### Trend Chart
+
+On narrow screens, use the **Trend** and **Account breakdown** tabs above the chart to switch views. If there are many accounts, click the arrows next to the legend to page through them. Hover over a name to see it in full.
+
+If a native currency metric has only one day of data, the page lists that day's amounts. To see changes over time, extend the time range or wait for the next day's record.
 
 Allows switching to view:
 
@@ -117,11 +120,11 @@ Used to view the distribution of a specific day's or metric's data across differ
 
 Supports:
 
-- Pie chart / Histogram switching
-- Selecting a reference date
+- Switching between bar and pie charts
+- Typing a reference date or choosing one from the calendar when viewing balances
 - Switching between Balance / Income / Expenses / Net Change
 
-If the current metric has negative values, the pie chart will be inapplicable, which is a normal limitation.
+With only one record, the page shows the amount directly. With multiple records, it shows a bar chart if any value is negative, all values are zero, or the metric cannot be summed. Click the disabled **Pie** button to see why. If you change the date or metric and a pie chart is no longer available, the page automatically switches back to a bar chart.
 
 ### Account Summary Table
 
@@ -135,7 +138,7 @@ The table summarizes each account's data within the current interval:
 - Snapshot Coverage Rate
 - Transaction Coverage Rate
 
-This is very useful for manual reconciliation or quickly identifying anomalous accounts.
+The account table shows 20 rows per page. Searches cover all pages. Selecting pending accounts or wallet conflicts from the overview clears the table search and returns you to the first page. The time range and native currency filters stay in place.
 
 ## Common Operations
 
@@ -147,13 +150,17 @@ Clicking **`Refresh Now`** actively fetches the latest snapshot for the currentl
 - Immediately updating today's data.
 - Comparing changes before and after a top-up/consumption event.
 
+### Refresh missing
+
+Click **Refresh missing** to refresh only the accounts currently listed as pending. This action is unavailable while recording is paused or when viewing a past interval. It updates today's records without filling gaps on earlier dates.
+
 ### Clean Up Now
 
 Clicking **`Clean Up Now`** deletes records older than the retention period based on the set retention days. This is useful for manually trimming data after reducing the retention period.
 
 ## Important Limitations
 
-- **Native allowances are excluded**: Native assets such as credits and Tokens, and RelayFor's timed, subscription and group USD allowances, remain visible on account cards but do not contribute to total balance, balance history or income estimates. Balance sorting places them after comparable monetary balances. Confirmed USD spending still contributes to consumption statistics.
+- **Other assets** lists separately tracked allowances with recorded values, such as credit limits or total token quotas. It omits vouchers already included in the balance, key allocations, outstanding debts, and pending charges to avoid double counting. If a plan becomes unlimited, Balance History still shows the remaining allowance recorded before the change.
 - **Best-Effort**: Browser sleep, network anomalies, or site restrictions may result in missing snapshots for certain dates.
 - **No Historical Backfill**: Does not retroactively scan entire historical logs to fill in past dates, avoiding excessive requests.
 - **Local Storage Only**: In the current version, balance history data is stored locally and is not migrated with regular data import/export or WebDAV.
