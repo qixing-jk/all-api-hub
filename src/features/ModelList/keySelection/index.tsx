@@ -33,6 +33,7 @@ import {
   getPreferredAccountKeyGroup,
 } from "~/services/accounts/keys/accountKeyNames"
 import { type AccountRuntimeKey } from "~/services/accounts/keys/accountRuntimeKeys"
+import { isQulinkSiteType } from "~/services/accountSiteDefinitions/deployments"
 import { normalizeGroupNames } from "~/services/modelCatalog/groupFacts"
 import { DEFAULT_MODEL_GROUP } from "~/services/models/constants"
 import { startProductAnalyticsAction } from "~/services/productAnalytics/actions"
@@ -146,7 +147,9 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
       ? t("modelList:availability.unknownHint")
       : requiresCreateGroupSelection
         ? t("modelList:keyDialog.createGroupHint")
-        : t("modelList:keyDialog.createGroupAutoSelectedHint")
+        : modelEnableGroups && isQulinkSiteType(account.siteType)
+          ? t("modelList:keyDialog.selectedRouteHint")
+          : t("modelList:keyDialog.createGroupAutoSelectedHint")
 
   useEffect(() => {
     if (!isOpen || hasStrictEmptyGroupScope) {

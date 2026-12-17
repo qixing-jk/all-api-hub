@@ -44,6 +44,7 @@ import {
   normalizeNewApiModelPricingResponse,
   normalizeVApiModelPricingResponse,
 } from "~/services/apiAdapters/newApi/pricing/modelPricingDto"
+import { normalizeQulinkModelPricingResponse } from "~/services/apiAdapters/newApi/pricing/qulinkModelPricing"
 import { normalizeRixApiModelPricingResponse } from "~/services/apiAdapters/newApi/pricing/rixApiModelPricing"
 import {
   bindNovitaCatalog,
@@ -572,6 +573,12 @@ const loaders: Record<SyncModelSample, (selected?: string) => ModelListItem[]> =
         parsePmplanModels(pmEligible),
         "https://preview-pmplan.example.invalid",
       ),
+    ),
+    qulink: accountPacket("qulink", () =>
+      normalizeQulinkModelPricingResponse({
+        quotes: catalogs.qulink,
+        mode: "points",
+      }),
     ),
     grsai: accountPacket("grsai", () => {
       if (!isGrsaiModelList(grsai)) throw new Error("Invalid credit catalog")

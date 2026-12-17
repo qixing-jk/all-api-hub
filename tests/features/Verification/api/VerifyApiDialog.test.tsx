@@ -10,7 +10,10 @@ import { useAccountVerificationRuntimeKeys } from "~/features/Verification/api/u
 import { useVerifyApiDialogViewModel } from "~/features/Verification/api/useVerifyApiDialogViewModel"
 import enVerification from "~/locales/en/aiApiVerification.json"
 import enCommon from "~/locales/en/common.json"
-import { buildServiceCredentialRuntimeKey } from "~/services/accounts/keys/accountRuntimeKeys"
+import {
+  buildAccountKeyResourceRuntimeKey,
+  buildServiceCredentialRuntimeKey,
+} from "~/services/accounts/keys/accountRuntimeKeys"
 import type { AccountRuntimeKey } from "~/services/accounts/keys/accountRuntimeKeys"
 import * as siteCapabilities from "~/services/apiAdapters/registry"
 import {
@@ -32,6 +35,7 @@ import {
   createVerificationHistorySummary,
   verificationResultHistoryStorage,
 } from "~/services/verification/verificationResultHistory"
+import { AuthTypeEnum } from "~/types"
 import { server } from "~~/tests/msw/server"
 import { serveFingerprintDownloads } from "~~/tests/services/modelQuality/fingerprintFixtures"
 import { buildNewApiRuntimeKey } from "~~/tests/test-utils/accountKeyFixtures"
@@ -1384,6 +1388,102 @@ describe("VerifyApiDialog", () => {
     expect(await within(probeCard).findByText(/"foo": 1/)).toBeInTheDocument()
 
     expect(await within(probeCard).findByText(/"bar": 2/)).toBeInTheDocument()
+  })
+
+  it("explains an unreadable Qulink key instead of a group mismatch during verification", async () => {
+    const account = buildDisplaySiteData({ siteType: SITE_TYPES.QULINK })
+    mockFetchDisplayAccountRuntimeKeys.mockResolvedValue([
+      buildAccountKeyResourceRuntimeKey(account, {
+        ref: {
+          accountId: account.id,
+          siteType: account.siteType,
+          scopeKey: "account",
+          resourceId: "free:1",
+        },
+        label: "Archive",
+        status: "active",
+        secret: "",
+        secretAvailable: false,
+      }),
+    ])
+    render(
+      <VerifyApiDialog
+        isOpen
+        onClose={() => {}}
+        account={account}
+        initialModelId="gpt-5.6"
+      />,
+    )
+    expect(
+      await screen.findByText("modelList:keyDialog.secretUnavailable"),
+    ).toBeVisible()
+    expect(
+      screen.queryByText(
+        "aiApiVerification:verifyDialog.noCompatibleRuntimeKeyHint",
+      ),
+    ).toBeNull()
+    expect(mockResolveDisplayAccountRuntimeKeySecret).not.toHaveBeenCalled()
+  })
+
+  it("uses the first readable Qulink key for an explicit verification request", async () => {
+    const account = buildDisplaySiteData({
+      id: "points",
+      siteType: SITE_TYPES.QULINK,
+      baseUrl: "https://qulink.cyou",
+      authType: AuthTypeEnum.Cookie,
+    })
+    const realRegistry = await vi.importActual<
+      typeof import("~/services/apiAdapters/registry")
+    >("~/services/apiAdapters/registry")
+    vi.spyOn(siteCapabilities, "getSiteTypeCapabilities").mockReturnValue(
+      realRegistry.getSiteTypeCapabilities(account.siteType),
+    )
+    const keys = [false, true].map((secretAvailable, index) =>
+      buildAccountKeyResourceRuntimeKey(account, {
+        ref: {
+          accountId: account.id,
+          siteType: account.siteType,
+          scopeKey: "account",
+          resourceId: String(index),
+        },
+        label: String(index),
+        status: "active",
+        secret: "",
+        secretAvailable,
+      }),
+    )
+    mockFetchDisplayAccountRuntimeKeys.mockResolvedValue(keys)
+    mockResolveDisplayAccountRuntimeKeySecret.mockResolvedValue({
+      ...keys[1],
+      secret: "sk-fixture",
+    })
+    mockRunApiVerificationProbe.mockResolvedValue({
+      id: "text-generation",
+      status: "pass",
+      latencyMs: 1,
+      summary: "OK",
+    })
+    const { result } = renderHook(useVerifyApiDialogViewModel, {
+      initialProps: { isOpen: true, account, initialModelId: "gpt-5.6" },
+    })
+    await waitFor(() => expect(result.current.selectedRuntimeKey).toBeDefined())
+    expect(result.current.selectedRuntimeKey).toBe(keys[1])
+    act(() => result.current.runSingleProbe("text-generation"))
+    await waitFor(() =>
+      expect(mockRunApiVerificationProbe).toHaveBeenCalledWith(
+        expect.objectContaining({ apiKey: "sk-fixture", modelId: "gpt-5.6" }),
+      ),
+    )
+    expect(mockResolveDisplayAccountRuntimeKeySecret).toHaveBeenCalledWith(
+      account,
+      keys[1],
+      expect.objectContaining({
+        protectionBypassExecution: expect.objectContaining({
+          kind: "user_command",
+          command: "manage_api_keys",
+        }),
+      }),
+    )
   })
 
   it("defaults to a token compatible with the requested model group", async () => {

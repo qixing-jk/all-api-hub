@@ -59,6 +59,7 @@ const expectedModels = {
   daya: ["discount-chat", "image-only"],
   refable: ["dual-price"],
   pmplan: ["plan-chat", "plan-pro"],
+  qulink: ["gpt-5.6", "image"],
   grsai: ["credit-image", "variable-video"],
   vapi: ["group-names"],
   apiyi: ["context-tiers"],
@@ -204,7 +205,7 @@ async function createPreviewSession(
     if (id === SCENARIO.MIXED) {
       const count = preview.getByRole("status")
       await expect(count).toContainText(
-        "62/62 scenarios loaded · 75 cards · 46/46 applicable sites · 0 missing · 0 failed · 8 not applicable",
+        "63/63 scenarios loaded · 77 cards · 47/47 applicable sites · 0 missing · 0 failed · 8 not applicable",
       )
     }
   }
@@ -584,9 +585,9 @@ test("checks candidate groups and restores automatic route prices in the preview
   await candidates.getByRole("button", { name: "Restore auto" }).click()
   await expect(summaryRate).toContainText("$2.00")
   await shape("07")
-  await expect(cards).toHaveCount(7)
+  await expect(cards).toHaveCount(9)
   await expect(preview.getByRole("status")).toContainText(
-    "4/4 applicable sites · 0 missing · 0 failed",
+    "5/5 applicable sites · 0 missing · 0 failed",
   )
   const discounted = sample("daya").first()
   await expect(discounted).toContainText("$2.00/M")
@@ -602,6 +603,36 @@ test("checks candidate groups and restores automatic route prices in the preview
   await expect(plan.last()).toContainText("$2.00/M")
   for (const card of await plan.all())
     await expect(card).toContainText("Estimated channel minimum")
+  const points = sample("qulink")
+  await expect(points.first()).toContainText("50.292 points")
+  await expect(points.first()).toContainText("251.46 points")
+  await expect(points.first()).toContainText("5.0292 points")
+  await expect(points.first()).toContainText("62.865 points")
+  await expect(points.first()).toContainText("100.584 points")
+  const primary = points.first().getByRole("group", { name: "P46512" })
+  const alternate = points.first().getByRole("group", { name: "Alternate" })
+  await expect(primary).toContainText("Median time to first token 3.21 sec")
+  await expect(primary).toContainText("Cache hit rate 26.66%")
+  await expect(primary).not.toContainText("points")
+  await expect(alternate).toContainText("Cache hit rate 0%")
+  await expect(alternate).not.toContainText("points")
+  const select = alternate.getByRole("button", {
+    name: "Alternate",
+    exact: true,
+  })
+  const compare = alternate.getByRole("button", { name: /Compare routes/ })
+  await expect(compare).toContainText("-100%~+100%")
+  await compare.click()
+  await expect(page.getByRole("dialog")).toContainText("201.168 points/M")
+  await expect(select).toHaveAttribute("aria-pressed", "false")
+  await page.keyboard.press("Escape")
+  await select.click()
+  await expect(primary).toContainText("Cache hit rate 26.66%")
+  await expect(alternate).toContainText("Median time to first token 85 ms")
+  await expect(alternate).not.toContainText("points")
+  await expect(points.first()).toContainText("201.168 points")
+  await expect(points.first()).not.toContainText("100.584 points")
+  await expect(points.last()).toContainText("1.25 points")
   const credit = sample("grsai")
   await expect(credit.first()).toContainText("$0.0500 / call")
   await expect(credit.first()).toContainText("Estimated")
@@ -1187,7 +1218,7 @@ test("browses model card workbench", async ({
   await expect(sample("six-groups")).toBeVisible()
   await capture("start", search)
   await preview.getByRole("button", { name: "All sites", exact: true }).click()
-  await expect(preview.getByRole("status")).toContainText("75 cards")
+  await expect(preview.getByRole("status")).toContainText("77 cards")
   await expect(directory.locator("summary").first()).toContainText(
     "Common ratios",
   )
@@ -1289,7 +1320,7 @@ test("locks and restores a sixth group across workbench display settings", async
   await expect(cards).toHaveCount(0)
   await expect(preview.getByText(/Management only ·/)).toHaveCount(7)
   await page.setViewportSize({ width: 1536, height: 1250 })
-  const direct = directory.getByRole("button", { name: "Direct (38)" })
+  const direct = directory.getByRole("button", { name: "Direct (39)" })
   await direct.press("Enter")
   await expect(direct).toBeFocused()
   await previewSession.site("sub2api")
@@ -1417,7 +1448,7 @@ test("navigates and searches the workbench across canvas widths", async ({
   const canvas = toolbar.locator("..")
   await expect(sample("route")).toBeVisible()
   await expect(
-    directory.getByRole("button", { name: "All (54)" }),
+    directory.getByRole("button", { name: "All (55)" }),
   ).toHaveAttribute("aria-pressed", "false")
   await capture("preset", search)
   const heading = sample("route").getByRole("heading", { level: 2 })

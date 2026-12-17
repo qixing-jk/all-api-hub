@@ -95,6 +95,7 @@ import {
   BANANAROUTER_DISPLAY_NAME,
   BANANAROUTER_HOSTNAMES,
   BANANAROUTER_WEB_ORIGIN,
+  BROWSER_USER_STORES,
   CUBENCE_API_ORIGIN,
   CUBENCE_HOSTNAMES,
   CUBENCE_WEB_ORIGIN,
@@ -151,6 +152,7 @@ import {
   PMAPI_HOSTNAMES,
   PMPLAN_DISPLAY_NAME,
   PMPLAN_HOSTNAMES,
+  QULINK_HOSTNAMES,
   REFABLE_API_BASE_URL,
   REFABLE_DISPLAY_NAME,
   REFABLE_HOSTNAMES,
@@ -262,6 +264,7 @@ export const ACCOUNT_SITE_TYPE_ORDER = [
   SITE_TYPES.LAOZHANG,
   SITE_TYPES.SHELL_API,
   SITE_TYPES.MODELFLARE,
+  SITE_TYPES.QULINK,
   SITE_TYPES.ANYROUTER,
   SITE_TYPES.VELOERA,
   SITE_TYPES.ONE_HUB,
@@ -907,7 +910,7 @@ const ACCOUNT_SITE_DEFINITIONS = [
     legacyAccountTokenScope: "account",
     onboarding: {
       detection: { hostnames: [APIYI_HOSTNAME] },
-      browserUserStorage: "apiyi",
+      browserUserStorage: BROWSER_USER_STORES.ApiYi,
       accessTokenVerificationGuide: {
         copy: ACCOUNT_SITE_ACCESS_TOKEN_GUIDES.ApiYi,
         showRotationWarning: false,
@@ -934,7 +937,7 @@ const ACCOUNT_SITE_DEFINITIONS = [
     legacyAccountTokenScope: "account",
     onboarding: {
       displayName: "LaoZhang API",
-      browserUserStorage: "apiyi",
+      browserUserStorage: BROWSER_USER_STORES.ApiYi,
       accessTokenVerificationGuide: {
         copy: ACCOUNT_SITE_ACCESS_TOKEN_GUIDES.LaoZhang,
         showRotationWarning: false,
@@ -975,7 +978,7 @@ const ACCOUNT_SITE_DEFINITIONS = [
     legacyAccountTokenScope: "account",
     onboarding: {
       displayName: "Shell API",
-      browserUserStorage: "apiyi",
+      browserUserStorage: BROWSER_USER_STORES.ApiYi,
       accessTokenVerificationGuide: {
         copy: ACCOUNT_SITE_ACCESS_TOKEN_GUIDES.ShellApi,
         showRotationWarning: true,
@@ -996,6 +999,34 @@ const ACCOUNT_SITE_DEFINITIONS = [
         usesBrowserCookieSession: true,
         defaultAuthType: ACCOUNT_SITE_AUTH_TYPES.AccessToken,
       },
+    },
+  },
+  {
+    siteType: SITE_TYPES.QULINK,
+    scopes: ACCOUNT_SCOPE,
+    adapterFamily: ACCOUNT_SITE_ADAPTER_FAMILIES.NewApiFamily,
+    onboarding: {
+      displayName: "Qulink",
+      browserUserStorage: BROWSER_USER_STORES.Qulink,
+      detection: { hostnames: QULINK_HOSTNAMES },
+      routes: {
+        pricingPath: "/points/models",
+        usagePath: "/points/account?tab=usage",
+        checkInPath: "/points/check-in",
+        loginPath: "/login",
+        adminCredentialsPath: null,
+        accessTokenPath: null,
+        redeemPath: null,
+        siteAnnouncementsPath: "/",
+      },
+    },
+    productProfile: {
+      auth: {
+        usesBrowserCookieSession: true,
+        defaultAuthType: ACCOUNT_SITE_AUTH_TYPES.Cookie,
+        defaultAuthHostnames: QULINK_HOSTNAMES,
+      },
+      urls: { recognizedHostnames: QULINK_HOSTNAMES, inferFromHostname: true },
     },
   },
   {
@@ -2515,7 +2546,7 @@ const COMPATIBLE_ACCOUNT_SITE_DEFINITIONS = [
         titlePatterns: [makeTitleRegex(SITE_TYPES.V_API)],
         compatUserIdHeaderNames: ["X-Api-User"],
       },
-      browserUserStorage: "v-api",
+      browserUserStorage: BROWSER_USER_STORES.VApi,
       routes: {
         usagePath: "/panel/log",
         checkInPath: "/panel/profile",

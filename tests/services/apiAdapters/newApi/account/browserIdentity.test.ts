@@ -100,6 +100,29 @@ describe("New API family passive browser identity", () => {
     await verifyHint(SITE_TYPES.NEW_API, "99")
   })
 
+  it("uses Qulink's stored identity header for a read-only self verification", async () => {
+    vi.stubGlobal("location", { origin: "https://qulink.cyou" })
+    localStorage.setItem("dist_user_id", "42")
+    localStorage.setItem("user", JSON.stringify({ id: 99 }))
+    await verifyHint(SITE_TYPES.NEW_API, "99")
+    const observation = newApiBrowserIdentity.observe({
+      origin: "https://qulink.cyou",
+      siteType: SITE_TYPES.QULINK,
+      candidateUserIds: [],
+    })!
+    const read = vi.fn().mockResolvedValue({
+      success: true,
+      data: { id: "42" },
+    })
+
+    await expect(observation.verify(read)).resolves.toBe("42")
+    expect(read).toHaveBeenCalledExactlyOnceWith({
+      url: "https://qulink.cyou/api/dist/user/self",
+      headers: expect.objectContaining({ "New-API-User": "42" }),
+    })
+    expect(read.mock.calls[0]?.[0].headers).not.toHaveProperty("Authorization")
+  })
+
   it("uses the same declared store for onboarding selection and passive verification", async () => {
     const definition = siteDefinitions.getAccountSiteDefinition(
       SITE_TYPES.MODELFLARE,

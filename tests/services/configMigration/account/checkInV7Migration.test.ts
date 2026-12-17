@@ -94,6 +94,10 @@ describe("migrateSiteAccountCheckInToV7", () => {
         siteType: SITE_TYPES.MODELFLARE,
       },
       {
+        methodId: "new-api:daily-checkin",
+        siteType: SITE_TYPES.QULINK,
+      },
+      {
         methodId: "voapi-v2:daily-checkin",
         siteType: SITE_TYPES.VO_API_V2,
       },

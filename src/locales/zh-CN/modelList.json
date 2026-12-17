@@ -462,6 +462,7 @@
     "noCompatibleTitle": "{{modelId}} 无可用密钥",
     "openKeyManagement": "前往 {{accountName}} 的密钥管理",
     "secretUnavailable": "已有密钥匹配该模型和线路，但无法读取完整值。请前往密钥管理查看。",
+    "selectedRouteHint": "新密钥将使用当前选中的线路。",
     "selectHint": "请选择要用于该模型的密钥。",
     "selectLabel": "可用密钥",
     "selectPlaceholder": "请选择密钥",

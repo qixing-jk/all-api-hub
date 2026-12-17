@@ -309,6 +309,7 @@
     "method_not_matched": "Phương thức điểm danh không còn khớp với site này. Hãy phát hiện lại.",
     "method_unavailable": "Phương thức điểm danh đã chọn không khả dụng. Hãy phát hiện lại.",
     "method_unsupported": "Site này không hỗ trợ phương thức điểm danh đã chọn. Hãy phát hiện lại hoặc chọn cách khác.",
+    "mutation_outcome_unknown": "Điểm danh chưa được xác nhận. Hãy kiểm tra bản ghi của ngày đã điểm danh trước khi thử lại.",
     "network_error": "Kết nối mạng thất bại, điểm danh chưa xong. Hãy kiểm tra mạng rồi thử lại.",
     "no_available_method": "Không có phương thức điểm danh tích hợp khả dụng. Dùng URL bên ngoài hoặc yêu cầu hỗ trợ.",
     "no_provider": "Loại trang web của tài khoản này chưa hỗ trợ điểm danh tự động.",

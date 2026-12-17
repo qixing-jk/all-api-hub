@@ -177,7 +177,7 @@ function normalizeRecoveryState(
   ) {
     draft.novitaCredentialMode = rawDraft.novitaCredentialMode
   }
-  draft.checkIn = normalizeCheckInConfigV7(rawDraft.checkIn)
+  draft.checkIn = normalizeCheckInConfigV7(rawDraft.checkIn, state.url)
 
   return {
     ...(detectionError ? { detectionError } : {}),

@@ -103,6 +103,14 @@ const native: Partial<Record<SiteType, Record<string, Fields>>> = {
     models: { "list[]": tokenFields },
     config: { currency: "cnyRate" },
   },
+  [S.QULINK]: {
+    pricing: {
+      "[]": "points_input_price points_output_price points_fixed_price billing_mode billing_type price_unit price_currency route_choice",
+      "[].public_pricing": "version status kind currency",
+      "[].public_pricing.groups[]": "condition notes",
+      "[].public_pricing.groups[].items[]": "key amount unit",
+    },
+  },
   [S.GRSAI]: { catalog: { "list[]": "credits" } },
   [S.PMPLAN]: {
     square: { "models[]": "input_micro output_micro" },
@@ -251,6 +259,11 @@ export function isClosedPricingObject(
   )
 }
 
+/** Notes can carry pricing conditions that the Qulink normalizer cannot apply. */
+export function expectsEmptyNotes(site: SiteType, path: string) {
+  return site === S.QULINK && path === "[].public_pricing.groups[].notes"
+}
+
 /** These wire fields require a finite nonnegative number before any projection. */
 export function expectsNumericRate(
   site: SiteType,
@@ -258,6 +271,13 @@ export function expectsNumericRate(
   path: string,
 ) {
   if (source !== AUDIT_SOURCES.Pricing) return false
+  if (site === S.QULINK)
+    return [
+      "[].points_input_price",
+      "[].points_output_price",
+      "[].points_fixed_price",
+      "[].public_pricing.groups[].items[].amount",
+    ].includes(path)
   if (site === S.FOXCODE) return path.startsWith("*.") && path !== "*.times"
   return (
     (familySites.includes(site) || shellSites.includes(site)) &&

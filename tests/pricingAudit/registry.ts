@@ -28,6 +28,7 @@ import {
   normalizeNewApiModelPricingResponse,
   normalizeVApiModelPricingResponse,
 } from "~/services/apiAdapters/newApi/pricing/modelPricingDto"
+import { normalizeQulinkModelPricingResponse } from "~/services/apiAdapters/newApi/pricing/qulinkModelPricing"
 import { normalizeRixApiModelPricingResponse } from "~/services/apiAdapters/newApi/pricing/rixApiModelPricing"
 import {
   bindNovitaCatalog,
@@ -241,6 +242,8 @@ export const projections: {
       parsePmplanModels(p.eligible),
       base,
     ),
+  qulink: (p) =>
+    normalizeQulinkModelPricingResponse({ quotes: p.pricing, mode: "points" }),
   grsai: (p) => {
     if (!isGrsaiModelList(p.catalog)) throw new Error("Invalid credit catalog")
     return buildGrsaiPricingResponse(p.catalog.list)

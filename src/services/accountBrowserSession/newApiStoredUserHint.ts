@@ -1,11 +1,19 @@
+import { normalizeAccountIdentity } from "~/services/accounts/identity/accountIdentity"
 import {
   getAccountSiteDefinition,
   type AccountSiteDefinitionOnboardingMetadata,
   type AccountSiteType,
 } from "~/services/accountSiteDefinitions"
+import {
+  BROWSER_USER_STORES,
+  QULINK_USER_ID_KEY,
+} from "~/services/accountSiteDefinitions/identifiers"
 import { isRecord } from "~/utils/core/object"
 
-import { readIdentityStorageRecord } from "./localIdentityState"
+import {
+  readIdentityStorageRecord,
+  readIdentityStorageString,
+} from "./localIdentityState"
 
 type PrimaryUserStorage = NonNullable<
   AccountSiteDefinitionOnboardingMetadata["browserUserStorage"]
@@ -41,7 +49,7 @@ export const compatibleStoredUserHint = createStoredUserHint(
 // store their dashboard user in USER_STATE.user. Callers select identity fields;
 // the page's X-S-Token is unnecessary for cookie API reads.
 export const apiyiStoredUserHint = createStoredUserHint(
-  "apiyi",
+  BROWSER_USER_STORES.ApiYi,
   "USER_STATE",
   (record) => (isRecord(record?.user) ? record.user : null),
 )
@@ -49,7 +57,7 @@ export const apiyiStoredUserHint = createStoredUserHint(
 // The current V-API dashboard at https://gpt.ge uses this Zustand envelope.
 // Older deployments continue through the compatible `user` store.
 export const vApiStoredUserHint = createStoredUserHint(
-  "v-api",
+  BROWSER_USER_STORES.VApi,
   "user-storage",
   (record) => {
     const state = record?.state
@@ -57,9 +65,21 @@ export const vApiStoredUserHint = createStoredUserHint(
   },
 )
 
+const qulinkStoredUserHint: StoredUserHint = {
+  kind: BROWSER_USER_STORES.Qulink,
+  isPresent: () => readIdentityStorageString(QULINK_USER_ID_KEY) !== null,
+  read: () => {
+    const id = normalizeAccountIdentity(
+      readIdentityStorageString(QULINK_USER_ID_KEY),
+    )
+    return id ? { id } : null
+  },
+}
+
 const primaryStores: Record<PrimaryUserStorage, StoredUserHint> = {
-  apiyi: apiyiStoredUserHint,
-  "v-api": vApiStoredUserHint,
+  [BROWSER_USER_STORES.ApiYi]: apiyiStoredUserHint,
+  [BROWSER_USER_STORES.VApi]: vApiStoredUserHint,
+  [BROWSER_USER_STORES.Qulink]: qulinkStoredUserHint,
 }
 
 /** Shares the declared store between onboarding selection and passive verification. */

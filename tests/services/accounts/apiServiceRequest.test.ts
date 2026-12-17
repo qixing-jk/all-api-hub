@@ -556,6 +556,18 @@ describe("display account API context and native runtime keys", () => {
     }
   })
 
+  it("admits the Qulink browser session without a stored cookie", () => {
+    const context = createDisplayAccountRequestContext({
+      ...ACCOUNT,
+      tagIds: [],
+      baseUrl: "https://qulink.cyou",
+      siteType: "qulink",
+      authType: AuthTypeEnum.Cookie,
+      token: "",
+    })
+    expect(context.request.auth.authType).toBe(AuthTypeEnum.Cookie)
+  })
+
   it("keeps cookie-auth sessions in request auth for display snapshots", () => {
     const context = createDisplayAccountRequestContext({
       ...ACCOUNT,

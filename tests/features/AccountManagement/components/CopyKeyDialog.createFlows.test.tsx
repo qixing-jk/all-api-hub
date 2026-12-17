@@ -1,11 +1,12 @@
 import "./copyKeyDialogMocks"
 
 import userEvent from "@testing-library/user-event"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
 
 import CopyKeyDialog from "~/features/AccountManagement/components/CopyKeyDialog"
 import { useCopyKeyDialog } from "~/features/AccountManagement/components/CopyKeyDialog/hooks/useCopyKeyDialog"
 import type { AccountKeyCreationResult } from "~/services/accounts/keys/accountKeyCreation"
+import * as keyInventory from "~/services/accounts/keys/accountKeyResourceInventory"
 import { createUnattributedAccountCreatedRuntimeSecret } from "~/services/accounts/keys/createdRuntimeSecret"
 import { AccountKeyResourceError } from "~/services/apiAdapters/contracts/accountKeyResource"
 import { buildNewApiKeyCreationResult } from "~~/tests/test-utils/accountKeyFixtures"
@@ -20,6 +21,7 @@ import {
 import {
   fetchAccountTokensMock,
   resolveApiTokenKeyMock,
+  toastErrorMock,
   toastSuccessMock,
 } from "./copyKeyDialogMocks"
 import {
@@ -82,6 +84,70 @@ describe("CopyKeyDialog native creation handoff", () => {
     expect(create).toHaveBeenCalledTimes(1)
     expect(fetchAccountTokensMock).toHaveBeenCalledTimes(2)
   })
+
+  it.each(["creation", "refresh"])(
+    "skips automatic copy when Qulink marks the created key unreadable on %s",
+    async (stage) => {
+      const account = {
+        ...ACCOUNT,
+        siteType: "qulink",
+        baseUrl: "https://qulink.cyou",
+      }
+      const ref = {
+        accountId: account.id,
+        siteType: account.siteType,
+        scopeKey: "account",
+        resourceId: "free:1",
+      }
+      const facts = {
+        ref,
+        displayName: "Studio",
+        maskedLabel: "sk-••••",
+        status: "enabled" as const,
+        fields: [],
+        actions: { canUpdate: true, canDelete: true },
+        runtimeKey: {
+          modelAccess: {
+            groups: null,
+            allowedModelIds: ["gpt-5.6"],
+            suggestedModelIds: [],
+          },
+        },
+      }
+      const hidden = {
+        ...facts,
+        runtimeKey: { ...facts.runtimeKey, secretAvailable: false },
+      }
+      const scope = {
+        scopeKey: "account",
+        routeKey: "account",
+        displayName: "Account",
+        isDefault: true,
+      }
+      const inventory = vi
+        .spyOn(keyInventory, "fetchDisplayAccountKeyResourceInventory")
+        .mockResolvedValueOnce({ scope, items: [] })
+        .mockResolvedValue({
+          scope,
+          items: [stage === "refresh" ? hidden : facts],
+        })
+      onTestFinished(() => inventory.mockRestore())
+      const { result } = renderHook(() => useCopyKeyDialog(true, account))
+      await waitFor(() => expect(result.current.isLoading).toBe(false))
+      await act(() =>
+        result.current.refreshRuntimeKeysAfterCreate({
+          ref,
+          facts: stage === "creation" ? hidden : facts,
+        }),
+      )
+      expect(result.current.nativeKeyRows).toHaveLength(1)
+      expect(resolveApiTokenKeyMock).not.toHaveBeenCalled()
+      expect(toastErrorMock).not.toHaveBeenCalled()
+      expect(toastSuccessMock).toHaveBeenCalledWith(
+        "keyManagement:copyKeyDialog.createSuccess",
+      )
+    },
+  )
 
   it("recovers only the returned reference and never guesses from a single unrelated key", async () => {
     fetchAccountTokensMock

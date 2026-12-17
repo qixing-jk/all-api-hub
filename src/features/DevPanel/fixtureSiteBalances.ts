@@ -53,7 +53,10 @@ import { DAHL_TOKEN_ASSET } from "~/services/apiService/dahl/constants"
 import { EMRANK_TOKEN_ASSET } from "~/services/apiService/emrank/constants"
 import { GRSAI_CREDIT_ASSET } from "~/services/apiService/grsai/constants"
 import { parseKimiFinancialData } from "~/services/apiService/kimiOpenPlatform/balance"
-import { newApiFinancialAmount } from "~/services/apiService/newApiFamily/quotaAsset"
+import {
+  newApiFinancialAmount,
+  QULINK_POINTS_ASSET,
+} from "~/services/apiService/newApiFamily/quotaAsset"
 
 const STANDARD_QUOTA_TYPES = new Set<AccountSiteType>([
   SITE_TYPES.ONE_API,
@@ -540,6 +543,11 @@ export function buildDevSiteFinancialScenarios(
                 ...EMRANK_TOKEN_ASSET,
               },
             }),
+          ]
+          break
+        case SITE_TYPES.QULINK:
+          positions = [
+            position("points", "12.34", { asset: QULINK_POINTS_ASSET }),
           ]
           break
         case SITE_TYPES.GRSAI:

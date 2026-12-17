@@ -4,6 +4,7 @@ import { getAccountSiteDefinition } from "~/services/accountSiteDefinitions"
 const DISPLAY_NAME_FALLBACKS: Partial<Record<AccountSiteType, string>> = {
   [SITE_TYPES.ONE_API]: "One API",
   [SITE_TYPES.APIYI]: "APIYi",
+  [SITE_TYPES.QULINK]: "Qulink",
   [SITE_TYPES.MODELFLARE]: "ModelFlare",
   [SITE_TYPES.VELOERA]: "Veloera",
   [SITE_TYPES.ONE_HUB]: "One Hub",

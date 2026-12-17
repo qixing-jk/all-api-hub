@@ -463,6 +463,7 @@
     "noCompatibleTitle": "{{modelId}} không có khóa khả dụng",
     "openKeyManagement": "Đi đến quản lý khóa của {{accountName}}",
     "secretUnavailable": "Có khóa phù hợp với mô hình và tuyến này nhưng không thể đọc toàn bộ giá trị. Hãy kiểm tra trong phần quản lý khóa.",
+    "selectedRouteHint": "Khóa mới sẽ dùng tuyến đang chọn.",
     "selectHint": "Vui lòng chọn khóa muốn sử dụng cho mô hình này.",
     "selectLabel": "Khóa khả dụng",
     "selectPlaceholder": "Vui lòng chọn khóa",

@@ -7,6 +7,7 @@ import userEvent from "@testing-library/user-event"
 import { describe, expect, it, onTestFinished, vi } from "vitest"
 
 import AccountActionButtons from "~/features/AccountManagement/components/AccountActionButtons"
+import { buildAccountKeyResourceRuntimeKey } from "~/services/accounts/keys/accountRuntimeKeys"
 import {
   PRODUCT_ANALYTICS_ACTION_IDS,
   PRODUCT_ANALYTICS_ENTRYPOINTS,
@@ -16,6 +17,7 @@ import {
   PRODUCT_ANALYTICS_SURFACE_IDS,
   PRODUCT_ANALYTICS_TARGET_STATES,
 } from "~/services/productAnalytics/contracts"
+import { AuthTypeEnum } from "~/types"
 import { buildNewApiToken } from "~~/tests/test-utils/factories"
 import { render } from "~~/tests/test-utils/render"
 
@@ -24,6 +26,7 @@ import {
   completeProductAnalyticsActionMock,
   fetchAccountTokensMock,
   mockHandleSetAccountDisabled,
+  resolveDisplayAccountRuntimeKeySecretMock,
   resolveProductAnalyticsErrorCategoryFromErrorMock,
   startProductAnalyticsActionMock,
   toastErrorMock,
@@ -36,6 +39,95 @@ import {
 
 describe("AccountActionButtons", () => {
   setupAccountActionButtonsTest()
+
+  it("opens the list without a failed copy attempt for a lone unreadable Qulink key", async () => {
+    const site = buildDisplaySiteData({
+      siteType: "qulink",
+      baseUrl: "https://qulink.cyou",
+      authType: AuthTypeEnum.Cookie,
+      cookieAuthSessionCookie: "session=fixture",
+    })
+    fetchAccountTokensMock.mockResolvedValueOnce([
+      buildAccountKeyResourceRuntimeKey(site, {
+        ref: {
+          accountId: site.id,
+          siteType: site.siteType,
+          scopeKey: "account",
+          resourceId: "free:1",
+        },
+        label: "Archive",
+        status: "active",
+        secret: "",
+        secretAvailable: false,
+      }),
+    ])
+    const user = userEvent.setup()
+    const onCopyKey = vi.fn()
+    render(
+      <AccountActionButtons
+        site={site}
+        onCopyKey={onCopyKey}
+        onDeleteAccount={vi.fn()}
+      />,
+    )
+    await user.click(
+      screen.getByRole("button", { name: "account:actions.copyKey" }),
+    )
+    expect(fetchAccountTokensMock).toHaveBeenCalledTimes(1)
+    expect(resolveDisplayAccountRuntimeKeySecretMock).not.toHaveBeenCalled()
+    expect(onCopyKey).toHaveBeenCalledWith(site)
+    expect(toastErrorMock).not.toHaveBeenCalled()
+    expect(completeProductAnalyticsActionMock).toHaveBeenCalledWith(
+      PRODUCT_ANALYTICS_RESULTS.ActionRequired,
+      { insights: { fallbackUsed: true, itemCount: 1 } },
+    )
+  })
+
+  it("carries the explicit Cookie command through smart copy for a readable Qulink key", async () => {
+    const site = buildDisplaySiteData({
+      siteType: "qulink",
+      baseUrl: "https://qulink.cyou",
+      authType: AuthTypeEnum.Cookie,
+    })
+    const key = buildAccountKeyResourceRuntimeKey(site, {
+      ref: {
+        accountId: site.id,
+        siteType: site.siteType,
+        scopeKey: "account",
+        resourceId: "free:1",
+      },
+      label: "Primary",
+      status: "active",
+      secret: "",
+    })
+    fetchAccountTokensMock.mockResolvedValueOnce([key])
+    resolveDisplayAccountRuntimeKeySecretMock.mockResolvedValueOnce({
+      ...key,
+      secret: "sk-fixture",
+    })
+    const user = userEvent.setup()
+    render(
+      <AccountActionButtons
+        site={site}
+        onCopyKey={vi.fn()}
+        onDeleteAccount={vi.fn()}
+      />,
+    )
+    await user.click(
+      screen.getByRole("button", { name: "account:actions.copyKey" }),
+    )
+    expect(resolveDisplayAccountRuntimeKeySecretMock).toHaveBeenCalledWith(
+      site,
+      key,
+      {
+        protectionBypassExecution: expect.objectContaining({
+          kind: "user_command",
+          command: "manage_api_keys",
+        }),
+      },
+    )
+    expect(toastSuccessMock).toHaveBeenCalledWith("account:actions.keyCopied")
+  })
 
   it("copies a single token directly when smart copy finds exactly one key", async () => {
     fetchAccountTokensMock.mockResolvedValueOnce([

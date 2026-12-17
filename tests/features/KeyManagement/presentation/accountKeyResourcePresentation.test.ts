@@ -9,13 +9,18 @@ import {
   shouldShowAccountKeyScopeSelector,
 } from "~/features/KeyManagement/presentation/accountKeyResourcePresentation"
 import { formatKeyFinancialFact } from "~/features/KeyManagement/presentation/keyBudgetPresentation"
-import { KEY_RESOURCE_CARD_STATUSES } from "~/features/KeyManagement/presentation/keyResourceCard"
+import {
+  KEY_RESOURCE_CARD_STATUSES,
+  KEY_RESOURCE_FACT_LAYOUTS,
+} from "~/features/KeyManagement/presentation/keyResourceCard"
 import { getKeyResourcePresentationPolicy } from "~/features/KeyManagement/presentation/keyResourcePresentationPolicy"
+import { buildNewApiFamilyFields } from "~/features/KeyManagement/presentation/newApiFamilyKeyResourceFieldPolicy"
 import { openRouterKeyResourceCardAdapter } from "~/features/KeyManagement/presentation/openRouterKeyResourceCard"
 import {
   KEY_MANAGEMENT_DISPLAY_ROW_KINDS,
   type NativeKeyManagementRow,
 } from "~/features/KeyManagement/types"
+import { getResourceFieldOptionLabel } from "~/features/ResourceEditor/model/resourceFieldPolicy"
 import enKeyManagement from "~/locales/en/keyManagement.json"
 import { balancePosition } from "~/services/amounts/balance"
 import {
@@ -36,6 +41,11 @@ import {
   ACCOUNT_KEY_RESTRICTION_ROLES,
   type AccountKeyResourceStatus,
 } from "~/services/apiAdapters/contracts/accountKeyResource"
+import { createPointsKeyEditor } from "~/services/apiAdapters/newApi/keys/qulinkEditor"
+import {
+  POINTS_KEY_FIELDS,
+  POINTS_KEY_STRATEGIES,
+} from "~/services/apiAdapters/newApi/keys/qulinkKeyFields"
 import { formatLocaleDateTime } from "~/utils/core/formatters"
 import { TIME_DISPLAY_MODES } from "~/utils/core/timeDisplay"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
@@ -181,6 +191,188 @@ it("labels NanoGPT provider limits in key details and explains missing managemen
       SITE_TYPES.NANOGPT,
     ).createUnavailableReason?.(t),
   ).toBe("keyManagement:native.scope.nanoGptManagementOptional")
+})
+
+it("keeps Qulink metadata actions and compact route summaries while disclosing every model in details", async () => {
+  const i18n = createInstance()
+  await i18n.init({
+    lng: "en",
+    resources: { en: { keyManagement: enKeyManagement } },
+  })
+  const siteType = SITE_TYPES.QULINK
+  const adapter = getAccountKeyResourceCardAdapter(siteType)
+  const models = Array.from({ length: 214 }, (_, i) => "model-" + i)
+  const row: NativeKeyManagementRow = {
+    kind: KEY_MANAGEMENT_DISPLAY_ROW_KINDS.AccountKeyResource,
+    accountId: "q",
+    rowKey: "q1",
+    accountName: "Qulink",
+    scopeName: "Account",
+    facts: {
+      ref: {
+        siteType,
+        accountId: "q",
+        scopeKey: "account",
+        resourceId: "free:1",
+      },
+      displayName: "First",
+      maskedLabel: "masked",
+      status: "enabled",
+      detailAvailability: "complete",
+      fields: [
+        {
+          fieldId: POINTS_KEY_FIELDS.Strategy,
+          kind: "text",
+          value: POINTS_KEY_STRATEGIES.Marketplace,
+        },
+        {
+          fieldId: POINTS_KEY_FIELDS.Preference,
+          kind: "text",
+          value: "price_first",
+        },
+      ],
+      runtimeKey: {
+        secretAvailable: false,
+        modelAccess: {
+          groups: null,
+          allowedModelIds: models,
+          suggestedModelIds: [],
+        },
+      },
+      actions: { canUpdate: true, canDelete: true, canDisable: true },
+    },
+  }
+  const card = adapter.buildPresentation(row, i18n.t, {
+    hasAssociatedSecret: false,
+  })
+  expect(card.actions).toMatchObject({
+    copySecret: false,
+    verifySecret: false,
+    revealSecret: false,
+    exportSecret: false,
+    batchSelect: false,
+    edit: true,
+    delete: true,
+    disable: true,
+  })
+  expect(card.summaryFacts.map((f) => f.value)).toEqual(
+    expect.arrayContaining([
+      "214 models",
+      expect.stringContaining("Price first"),
+    ]),
+  )
+  expect(JSON.stringify(card.summaryFacts)).not.toContain("model-213")
+  for (const [strategy, preference, label] of [
+    ["marketplace", "unknown", "All points providers (auto-route)"],
+    ["marketplace", "stability_first", "Success rate first"],
+    ["fixed", "", "Fixed provider · seller"],
+  ] as const) {
+    const configured = adapter.buildPresentation(
+      {
+        ...row,
+        facts: {
+          ...row.facts,
+          fields: [
+            {
+              fieldId: POINTS_KEY_FIELDS.Strategy,
+              kind: "text",
+              value: strategy,
+            },
+            {
+              fieldId: POINTS_KEY_FIELDS.Preference,
+              kind: "text",
+              value: preference,
+            },
+            {
+              fieldId: POINTS_KEY_FIELDS.Choice,
+              kind: "text",
+              value: "seller",
+            },
+          ],
+        },
+      },
+      i18n.t,
+      { hasAssociatedSecret: false },
+    )
+    expect(configured.summaryFacts.map((f) => f.value)).toContainEqual(
+      preference === "unknown" ? label : expect.stringContaining(label),
+    )
+  }
+  const unknownScope = adapter.buildPresentation(
+    {
+      ...row,
+      facts: {
+        ...row.facts,
+        runtimeKey: {
+          modelAccess: {
+            groups: null,
+            allowedModelIds: undefined,
+            suggestedModelIds: [],
+          },
+        },
+      },
+    },
+    t,
+    { hasAssociatedSecret: false },
+  )
+  expect(unknownScope.summaryFacts).toContainEqual(
+    expect.objectContaining({
+      id: "modelCount",
+      value: "common:labels.notAvailable",
+    }),
+  )
+  expect(unknownScope.detailFacts.some((fact) => fact.id === "models")).toBe(
+    false,
+  )
+  for (const details of [
+    card.detailFacts,
+    adapter.buildDetailFacts(row.facts, i18n.t),
+  ]) {
+    expect(details).toContainEqual(
+      expect.objectContaining({
+        value: models.join(", "),
+        layout: KEY_RESOURCE_FACT_LAYOUTS.Scrollable,
+      }),
+    )
+  }
+})
+
+it("localizes the automatic route and distinguishes Qulink providers with the same code", async () => {
+  const i18n = createInstance()
+  await i18n.init({
+    lng: "en",
+    resources: { en: { keyManagement: enKeyManagement } },
+  })
+  const { fields } = createPointsKeyEditor({
+    maxPoints: 1250,
+    routes: ["a", "b"].map((id) => ({
+      id,
+      asset: "free",
+      public_code: "P1",
+      models: ["one", "two"],
+    })),
+  })
+  const policy = buildNewApiFamilyFields(fields).fields.find(
+    (f) => f.fieldId === POINTS_KEY_FIELDS.Route,
+  )!
+  expect(policy.resolveLabel?.(i18n.t)).toBe("Points provider")
+  const cap = buildNewApiFamilyFields(fields).fields.find(
+    (f) => f.fieldId === POINTS_KEY_FIELDS.Cap,
+  )!
+  expect(cap.resolveLabel?.(i18n.t)).toBe("Lifetime limit (points)")
+  expect(getResourceFieldOptionLabel(policy, "removed", i18n.t)).toBe("removed")
+  const field = fields.find((f) => f.fieldId === POINTS_KEY_FIELDS.Route)!
+  if (!("options" in field)) throw Error("Missing provider options")
+  expect(
+    field.options.map(
+      (o) =>
+        o.displayLabel ?? getResourceFieldOptionLabel(policy, o.value, i18n.t),
+    ),
+  ).toEqual([
+    "All points providers (auto-route)",
+    "P1 · 2 models (a)",
+    "P1 · 2 models (b)",
+  ])
 })
 
 it("directs NanoGPT users to website verification for existing secrets", () => {

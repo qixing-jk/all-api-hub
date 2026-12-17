@@ -5,6 +5,7 @@ import {
 import { BROWSER_OAUTH_REQUEST_FAILURE_REASONS } from "~/constants/browserOAuth"
 import { normalizePasswordCredentials } from "~/services/accountLogin/passwordCredentials"
 import type { AccountLoginResult } from "~/services/apiAdapters/contracts/accountLogin"
+import { resolveNewApiFamilyEndpoint } from "~/services/apiService/newApiFamily/dialect"
 import {
   BrowserLoginResponseError,
   readBrowserLoginJson,
@@ -87,10 +88,12 @@ export async function passwordLoginRequest(
   headers?: Record<string, string>,
   mutationRisk = body !== undefined,
 ) {
+  const method = body === undefined ? "GET" : "POST"
+  const endpoint = resolveNewApiFamilyEndpoint(location.origin, path, method)
   const response = await fetchBrowserOAuthRequest(
-    path,
+    endpoint,
     {
-      method: body === undefined ? "GET" : "POST",
+      method,
       headers: {
         Accept: "application/json",
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),

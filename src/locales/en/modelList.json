@@ -478,6 +478,7 @@
     "noCompatibleTitle": "No compatible keys for {{modelId}}",
     "openKeyManagement": "Open key management for {{accountName}}",
     "secretUnavailable": "A key matches this model and route, but its full value is unavailable. Check the key in Key Management.",
+    "selectedRouteHint": "The new key will use the currently selected route.",
     "selectHint": "Select which key you want to use for this model.",
     "selectLabel": "Compatible key",
     "selectPlaceholder": "Select a key",

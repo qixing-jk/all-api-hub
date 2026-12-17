@@ -169,6 +169,7 @@ export const auditPackets = {
   cubence: access.cubence,
   daya: { catalog: access.daya },
   refable: access.refable,
+  qulink: { pricing: catalog.qulink },
   grsai: { catalog: access.grsai },
   pmplan: { square: access.pmSquare, eligible: access.pmEligible },
   rightcode: { effective: raw.rightCodeUpstreams },

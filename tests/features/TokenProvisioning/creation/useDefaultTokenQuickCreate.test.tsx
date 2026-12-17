@@ -3,6 +3,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { useDefaultTokenQuickCreate } from "~/features/TokenProvisioning/creation/useDefaultTokenQuickCreate"
 import { AccountKeyResourceError } from "~/services/apiAdapters/contracts/accountKeyResource"
+import { PROTECTION_BYPASS_USER_COMMANDS } from "~/services/protectionBypass/contracts"
+import { AuthTypeEnum } from "~/types"
+import { getCurrentTempWindowRequestSource } from "~/utils/browser/tempWindowRequestSource"
 import { buildNewApiKeyCreationResult } from "~~/tests/test-utils/accountKeyFixtures"
 import { createDeferred } from "~~/tests/test-utils/deferred"
 import {
@@ -48,6 +51,27 @@ describe("native default key quick creation", () => {
   beforeEach(() => {
     prepare.mockReset()
   })
+
+  it.each([
+    ["qulink", AuthTypeEnum.Cookie, true],
+    ["qulink", AuthTypeEnum.AccessToken, false],
+    ["new-api", AuthTypeEnum.Cookie, false],
+  ] as const)(
+    "provides the key command only for Qulink Cookie creation (%s, %s)",
+    async (siteType, authType, needsCommand) => {
+      prepare.mockResolvedValue({ kind: "ready", create: async () => created })
+      const { result, rerender } = setup()
+      rerender(buildDisplaySiteData({ siteType, authType }))
+      await act(() => result.current.start())
+      const execution = prepare.mock.calls[0]?.[1].protectionBypassExecution
+      if (needsCommand)
+        expect(execution).toMatchObject({
+          command: PROTECTION_BYPASS_USER_COMMANDS.ManageApiKeys,
+          surface: getCurrentTempWindowRequestSource(),
+        })
+      else expect(execution).toBeUndefined()
+    },
+  )
 
   it("keeps selection actionable when confirming an unknown requirement", async () => {
     prepare.mockResolvedValue({

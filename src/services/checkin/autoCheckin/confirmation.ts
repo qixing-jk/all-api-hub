@@ -59,6 +59,8 @@ type ConfirmationEvidence =
   | {
       kind: typeof CHECK_IN_CONFIRMATION_KINDS.Observed
       status: CheckInMethodStatus
+      /** Site clock for day attribution only. Local receipt time determines freshness. */
+      serverTime?: number
       reward?: CheckInReward
       awards?: ConfirmedAward[]
     }
@@ -69,8 +71,12 @@ type ConfirmationEvidence =
       resetTimeZone?: string
     }
   | {
+      kind: typeof CHECK_IN_CONFIRMATION_KINDS.Unavailable
+      /** The protocol can identify the attempted day even when a receipt is lost. */
+      attempt?: { startedAt: number; resetTimeZone: string }
+    }
+  | {
       kind:
-        | typeof CHECK_IN_CONFIRMATION_KINDS.Unavailable
         | typeof CHECK_IN_CONFIRMATION_KINDS.Unsupported
         | typeof CHECK_IN_CONFIRMATION_KINDS.NotRequired
     }

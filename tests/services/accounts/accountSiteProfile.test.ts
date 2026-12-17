@@ -213,6 +213,29 @@ describe("accountSiteProfile", () => {
     expect(profile.auth.defaultAuthHostnames).toEqual([MODELFLARE_HOSTNAME])
   })
 
+  it("defaults Qulink to its verified browser Cookie session while preserving token auth", () => {
+    expect(
+      resolveAccountSiteDefaultAuthType({
+        siteType: SITE_TYPES.QULINK,
+        url: "https://qulink.cyou",
+      }),
+    ).toBe(AuthTypeEnum.Cookie)
+    expect(
+      resolveAccountSiteDefaultAuthType({ url: "https://qulink.cyou" }),
+    ).toBe(AuthTypeEnum.Cookie)
+    expect(
+      isAccountAuthTypeAllowed(SITE_TYPES.QULINK, AuthTypeEnum.AccessToken),
+    ).toBe(true)
+    expect(
+      getAccountSiteProductProfile(SITE_TYPES.QULINK).auth
+        .usesBrowserCookieSession,
+    ).toBe(true)
+    expect(
+      getAccountSiteProductProfile(SITE_TYPES.NEW_API).auth
+        .usesBrowserCookieSession,
+    ).toBeFalsy()
+  })
+
   it("keeps OpenRouter identity as ordinary optional account metadata", () => {
     expect(
       getAccountSiteProductProfile(SITE_TYPES.OPENROUTER).identity,

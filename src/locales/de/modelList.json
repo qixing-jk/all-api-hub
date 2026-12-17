@@ -478,6 +478,7 @@
     "noCompatibleTitle": "Keine kompatiblen Schlüssel für {{modelId}}",
     "openKeyManagement": "Schlüsselverwaltung öffnen für {{accountName}}",
     "secretUnavailable": "Ein Schlüssel passt zu diesem Modell und dieser Route, aber sein vollständiger Wert ist nicht verfügbar. Prüfen Sie ihn in der Schlüsselverwaltung.",
+    "selectedRouteHint": "Der neue Schlüssel verwendet die aktuell ausgewählte Route.",
     "selectHint": "Wählen Sie aus, welchen Schlüssel Sie für dieses Modell verwenden möchten.",
     "selectLabel": "Kompatibler Schlüssel",
     "selectPlaceholder": "Schlüssel auswählen",

@@ -137,7 +137,11 @@ describe("autoCheckinMethodRegistry", () => {
         },
         {
           id: "new-api:daily-checkin",
-          candidateSiteTypes: [SITE_TYPES.NEW_API, SITE_TYPES.MODELFLARE],
+          candidateSiteTypes: [
+            SITE_TYPES.NEW_API,
+            SITE_TYPES.MODELFLARE,
+            SITE_TYPES.QULINK,
+          ],
           provider: newApiProvider,
         },
         {

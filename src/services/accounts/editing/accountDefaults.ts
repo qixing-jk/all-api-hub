@@ -475,8 +475,8 @@ function normalizeHealthStatus(raw: Partial<HealthStatus> | undefined) {
  * Normalizes canonical check-in state and applies the independent custom
  * URL flow's backward-compatible open policy.
  */
-function normalizeCheckInConfig(raw: unknown): CheckInConfig {
-  const normalized = normalizeCheckInConfigV7(raw)
+function normalizeCheckInConfig(raw: unknown, siteUrl: string): CheckInConfig {
+  const normalized = normalizeCheckInConfigV7(raw, siteUrl)
   const customCheckIn = normalized.customCheckIn
     ? {
         ...normalized.customCheckIn,
@@ -595,7 +595,7 @@ export function normalizeSiteAccount(raw: SiteAccount): SiteAccount {
     authType: VALID_AUTH_TYPES.has(merged.authType)
       ? merged.authType
       : AuthTypeEnum.AccessToken,
-    checkIn: normalizeCheckInConfig(merged.checkIn),
+    checkIn: normalizeCheckInConfig(merged.checkIn, merged.site_url),
     login: resolveAccountLogin(merged),
   }
 

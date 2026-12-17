@@ -5,7 +5,7 @@ import type {
 import type { AccountSiteProductProfileOverride } from "~/services/accounts/accountSiteProfile/contracts"
 import type { RedemptionCodeKind } from "~/services/redemption/utils/redemptionCode"
 
-import type { SiteType } from "./identifiers"
+import type { BROWSER_USER_STORES, SiteType } from "./identifiers"
 import type { NewApiAccountLoginProtocolConfig } from "./loginProtocols/newApi"
 
 type AccountSitePagePath = `/${string}`
@@ -218,8 +218,8 @@ export interface AccountSiteDefinitionOnboardingMetadata {
   routes: AccountSiteRouteConfig
   manualAddGuideAnchor?: AccountSiteManualAddGuideAnchor
   accessTokenVerificationGuide?: AccountSiteAccessTokenVerificationGuide
-  /** Primary dashboard user store; absent keeps the compatible `user` store. */
-  browserUserStorage?: "apiyi" | "v-api"
+  /** Primary dashboard identity store; absent keeps the compatible `user` store. */
+  browserUserStorage?: (typeof BROWSER_USER_STORES)[keyof typeof BROWSER_USER_STORES]
 }
 
 /** Static login adoption; methods and their execution semantics belong to the registered adapter. */

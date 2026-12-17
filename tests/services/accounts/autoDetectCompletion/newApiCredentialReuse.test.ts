@@ -48,6 +48,47 @@ describe("New API account credential reuse", () => {
     )
   })
 
+  it.each([undefined, "existing-pat"])(
+    "only reads identity for Qulink access token completion (%s)",
+    async (existingAccessToken) => {
+      const url = "https://qulink.cyou"
+      const tokenRequests: string[] = []
+      const identityReads: (string | null)[] = []
+      server.use(
+        http.all(url + "/api/*", ({ request }) => {
+          const path = new URL(request.url).pathname
+          if (path === "/api/dist/user/self") {
+            identityReads.push(request.headers.get("Authorization"))
+            return HttpResponse.json({
+              success: true,
+              data: { id: 7, username: "alice" },
+            })
+          }
+          if (path.includes("token")) tokenRequests.push(path)
+          return HttpResponse.json({ success: true, data: { name: "Qulink" } })
+        }),
+      )
+      const result = completeAutoDetectedAccount({
+        url,
+        requestedAuthType: AuthTypeEnum.AccessToken,
+        existingAccessToken,
+        detected: { siteType: SITE_TYPES.QULINK, userId: "7" },
+      })
+      if (existingAccessToken)
+        await expect(result).resolves.toMatchObject({
+          accessToken: existingAccessToken,
+        })
+      else
+        await expect(result).rejects.toMatchObject({
+          reason: AUTO_DETECT_FAILURE_REASONS.AccessTokenMissing,
+        })
+      expect(identityReads).toEqual([
+        existingAccessToken ? "Bearer existing-pat" : null,
+      ])
+      expect(tokenRequests).toEqual([])
+    },
+  )
+
   it("keeps a valid existing PAT when the user endpoint omits the token", async () => {
     let tokenCreations = 0
     const credentialChecks: Array<{

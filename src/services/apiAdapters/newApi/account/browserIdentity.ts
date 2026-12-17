@@ -11,6 +11,7 @@ import {
 import { newApiAuthBundleContentSessionExtractor } from "~/services/accountSiteOnboarding/contentSession/newApiAuthBundle"
 import { NEW_API_DASHBOARD_TRANSIENT_AUTH_KIND } from "~/services/accountSiteOnboarding/contracts"
 import type { AccountBrowserIdentityCapability } from "~/services/apiAdapters/contracts/accountBrowserIdentity"
+import { resolveNewApiFamilyEndpoint } from "~/services/apiService/newApiFamily/dialect"
 import { buildCompatUserIdHeaders } from "~/services/apiTransport/compatHeaders"
 import { isRecord } from "~/utils/core/object"
 
@@ -56,7 +57,10 @@ export const newApiBrowserIdentity: AccountBrowserIdentityCapability = {
       sessionKey: JSON.stringify([hint, readIdentityCookieState()]),
       async verify(read) {
         const body = await read({
-          url: `${origin}/api/user/self`,
+          url: new URL(
+            resolveNewApiFamilyEndpoint(origin, "/api/user/self"),
+            origin,
+          ).href,
           headers: buildCompatUserIdHeaders(hint),
         })
         return body?.success === true && isRecord(body.data)

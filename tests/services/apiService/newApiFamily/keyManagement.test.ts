@@ -91,6 +91,194 @@ describe("newApiFamily keyManagement", () => {
     key: token.key,
   }
 
+  it.each(["items", "tokens"])(
+    "reads a Qulink %s inventory and rejects invalid pages",
+    async (key) => {
+      const account = { ...request, baseUrl: "https://qulink.cyou" }
+      mockFetchApiData
+        .mockResolvedValueOnce({ [key]: [{ id: 4, key: " sk-demo " }] })
+        .mockResolvedValueOnce({ tokens: "invalid" })
+      await expect(fetchAccountTokens(account)).resolves.toMatchObject([
+        { id: 4, key: "sk-demo" },
+      ])
+      await expect(fetchAccountTokens(account)).rejects.toThrow(
+        "invalid_token_page_payload",
+      )
+    },
+  )
+  it("reads alternate model ids and drops malformed rows", async () => {
+    mockFetchApiData
+      .mockResolvedValueOnce({
+        data: [
+          null,
+          { id: 1 },
+          { name: "demo" },
+          { model_name: " " },
+          { id: "other" },
+        ],
+      })
+      .mockResolvedValueOnce({})
+    await expect(fetchAccountAvailableModels(request)).resolves.toEqual([
+      "demo",
+      "other",
+    ])
+    await expect(fetchAccountAvailableModels(request)).resolves.toEqual([])
+  })
+
+  it("uses Qulink token routes and normalizes its site model catalog", async () => {
+    const qulinkRequest = {
+      ...request,
+      baseUrl: "https://qulink.cyou",
+    }
+    mockFetchApiData
+      .mockResolvedValueOnce([
+        { id: 1, key: " sk-qulink ", name: "Qulink key" },
+      ])
+      .mockResolvedValueOnce({
+        data: [{ model_name: "gpt-4o" }, { model_name: "claude-3-7-sonnet" }],
+      })
+    mockFetchApi
+      .mockResolvedValueOnce({ success: true })
+      .mockResolvedValueOnce({ success: true })
+      .mockResolvedValueOnce({ success: true })
+
+    await expect(fetchAccountTokens(qulinkRequest)).resolves.toMatchObject([
+      { id: 1, key: "sk-qulink" },
+    ])
+    await expect(fetchAccountAvailableModels(qulinkRequest)).resolves.toEqual([
+      "gpt-4o",
+      "claude-3-7-sonnet",
+    ])
+    await expect(createApiToken(qulinkRequest, tokenData)).resolves.toBe(true)
+    await expect(updateApiToken(qulinkRequest, 1, tokenData)).resolves.toBe(
+      true,
+    )
+    await expect(deleteApiToken(qulinkRequest, 1)).resolves.toBe(true)
+
+    expect(mockFetchApiData).toHaveBeenNthCalledWith(1, qulinkRequest, {
+      credentialRecovery: "read",
+      endpoint: "/api/token/list",
+    })
+    expect(mockFetchApiData).toHaveBeenNthCalledWith(2, qulinkRequest, {
+      credentialRecovery: "read",
+      endpoint: "/api/user/models",
+    })
+    expect(mockFetchApi).toHaveBeenCalledWith(qulinkRequest, {
+      endpoint: "/api/token/",
+      options: {
+        method: "POST",
+        body: JSON.stringify(tokenData),
+      },
+    })
+    expect(mockFetchApi).toHaveBeenNthCalledWith(2, qulinkRequest, {
+      endpoint: "/api/token/1",
+      options: {
+        method: "PUT",
+        body: JSON.stringify(tokenData),
+      },
+    })
+    expect(mockFetchApi).toHaveBeenNthCalledWith(3, qulinkRequest, {
+      endpoint: "/api/token/1",
+      options: { method: "DELETE" },
+    })
+  })
+
+  it("uses the Qulink site context for Cookie-authenticated token creation and deletion", async () => {
+    const cookieRequest = {
+      ...request,
+      baseUrl: "https://qulink.cyou",
+      auth: {
+        authType: AuthTypeEnum.Cookie,
+        userId: 35852,
+        cookie: "ql_dist_session=fixture",
+      },
+    }
+    mockFetchApi
+      .mockResolvedValueOnce({ success: true })
+      .mockResolvedValueOnce({ success: true })
+
+    await expect(createApiToken(cookieRequest, tokenData)).resolves.toBe(true)
+    await expect(deleteApiToken(cookieRequest, 1)).resolves.toBe(true)
+
+    expect(mockFetchApi).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        ...cookieRequest,
+        forceTempWindow: true,
+      }),
+      expect.objectContaining({
+        endpoint: "/api/token/",
+        options: expect.objectContaining({ method: "POST" }),
+      }),
+    )
+    expect(mockFetchApi).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        ...cookieRequest,
+        forceTempWindow: true,
+      }),
+      expect.objectContaining({
+        endpoint: "/api/token/1",
+        options: { method: "DELETE" },
+      }),
+    )
+  })
+
+  it("uses the Qulink site context when updating Cookie-authenticated tokens", async () => {
+    const cookieRequest = {
+      ...request,
+      baseUrl: "https://qulink.cyou",
+      auth: {
+        authType: AuthTypeEnum.Cookie,
+        userId: 35852,
+        cookie: "ql_dist_session=fixture",
+      },
+    }
+    mockFetchApi
+      .mockResolvedValueOnce({ success: true })
+      .mockResolvedValueOnce({ success: false, message: "update failed" })
+
+    await expect(updateApiToken(cookieRequest, 1, tokenData)).resolves.toBe(
+      true,
+    )
+    await expect(
+      updateApiToken(cookieRequest, 1, tokenData),
+    ).rejects.toMatchObject({
+      message: "update failed",
+      code: API_ERROR_CODES.BUSINESS_ERROR,
+    })
+
+    expect(mockFetchApi).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        ...cookieRequest,
+        forceTempWindow: true,
+      }),
+      {
+        endpoint: "/api/token/1",
+        options: {
+          method: "PUT",
+          body: JSON.stringify(tokenData),
+        },
+      },
+    )
+    expect(mockFetchApi).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        ...cookieRequest,
+        forceTempWindow: true,
+      }),
+      {
+        endpoint: "/api/token/1",
+        options: {
+          method: "PUT",
+          body: JSON.stringify(tokenData),
+        },
+      },
+    )
+    expect(mockInvalidateResolvedApiTokenKeyCache).toHaveBeenCalledTimes(1)
+  })
+
   const tokenData = {
     name: "Example token",
     remain_quota: 500000,

@@ -27,6 +27,7 @@ import {
   ACCOUNT_KEY_RESOURCE_EDIT_ACTIONS as editActions,
 } from "~/services/apiAdapters/contracts/accountKeyResource"
 import { server } from "~~/tests/msw/server"
+import { createDeferred } from "~~/tests/test-utils/deferred"
 import { buildApiCredentialProfile } from "~~/tests/test-utils/factories"
 import { render, renderHook, screen, waitFor } from "~~/tests/test-utils/render"
 import { createAccount } from "~~/tests/utils/keyManagementFactories"
@@ -1155,6 +1156,53 @@ describe("AccountKeyResourceListItem", () => {
               : "keyManagement:native.actions.disable",
         }),
       ).not.toBeInTheDocument()
+    },
+  )
+
+  it.each([
+    ["qulink", editActions.Enable],
+    ["qulink", editActions.Disable],
+    ["new-api", editActions.Disable],
+  ] as const)(
+    "shows pending feedback during %s %s on a recoverable key",
+    async (siteType, intent) => {
+      const user = userEvent.setup()
+      const pending = createDeferred<void>()
+      const onEdit = vi.fn(() => pending.promise)
+      const ref = { ...row.facts.ref, siteType }
+      const enabled = intent === editActions.Disable
+      const pointsRow: NativeKeyManagementRow = {
+        ...row,
+        facts: {
+          ...row.facts,
+          ref,
+          runtimeSecret: "fixture-key",
+          status: enabled ? "enabled" : "disabled",
+          actions: {
+            ...row.facts.actions,
+            canDisable: enabled,
+            canEnable: !enabled,
+          },
+        },
+      }
+      render(
+        <AccountKeyResourceListItem
+          row={pointsRow}
+          cardAdapter={getAccountKeyResourceCardAdapter(ref.siteType)}
+          onExpandedChange={vi.fn()}
+          onEdit={onEdit}
+          onDelete={vi.fn()}
+        />,
+      )
+      const button = await screen.findByRole("button", {
+        name: `keyManagement:native.actions.${intent}`,
+      })
+      await user.click(button)
+      expect(button).toHaveAttribute("aria-busy", "true")
+      expect(button).toBeDisabled()
+      expect(onEdit).toHaveBeenCalledExactlyOnceWith(ref, intent)
+      pending.resolve()
+      await waitFor(() => expect(button).toBeEnabled())
     },
   )
 

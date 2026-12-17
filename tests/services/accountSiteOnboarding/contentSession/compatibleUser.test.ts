@@ -66,6 +66,37 @@ describe("compatibleUserContentSessionExtractor", () => {
     })
   })
 
+  it("extracts Qulink's stored identity without acquiring session credentials", async () => {
+    localStorage.setItem("dist_user_id", "42")
+
+    expect(
+      compatibleUserContentSessionExtractor.canExtract({
+        url: "https://qulink.cyou/dashboard",
+        siteTypeHint: SITE_TYPES.QULINK,
+      }),
+    ).toBe(true)
+    await expect(
+      compatibleUserContentSessionExtractor.extract({
+        url: "https://qulink.cyou/dashboard",
+        siteTypeHint: SITE_TYPES.QULINK,
+      }),
+    ).resolves.toEqual({
+      userId: "42",
+      user: { id: "42" },
+      siteTypeHint: SITE_TYPES.QULINK,
+    })
+  })
+
+  it("does not use a blank Qulink identity", async () => {
+    localStorage.setItem("dist_user_id", "  ")
+    await expect(
+      compatibleUserContentSessionExtractor.extract({
+        url: "https://qulink.cyou/dashboard",
+        siteTypeHint: SITE_TYPES.QULINK,
+      }),
+    ).resolves.toBeNull()
+  })
+
   it("omits siteTypeHint when the explicit site type is unknown", async () => {
     localStorage.setItem(
       "user",

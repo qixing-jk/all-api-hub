@@ -8,6 +8,7 @@ import {
 import { isRecord } from "~/utils/core/object"
 
 import {
+  expectsEmptyNotes,
   expectsNumericRate,
   isClosedPricingObject,
   pricingContract,
@@ -149,7 +150,10 @@ export function scanPricingPacket(
         (source === AUDIT_SOURCES.LiteLLM &&
           keys.includes(segment.replace(liteSuffix, "")))
       ) {
-        if (child === "data[].pricing_version")
+        if (expectsEmptyNotes(site, child)) {
+          if (!Array.isArray(raw) || raw.length)
+            record(child, raw, FIELD_CODES.Invalid)
+        } else if (child === "data[].pricing_version")
           record(child, raw, FIELD_CODES.Ignored, "protocol-version")
         else if (
           raw != null &&
