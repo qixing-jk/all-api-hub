@@ -16,7 +16,10 @@
     "coverage": "{{covered}}/{{total}} accounts with data",
     "empty": "No data to display for this breakdown.",
     "hints": {
-      "pieDisabledForNegative": "Pie charts are unavailable for negative values."
+      "pieDisabledForNegative": "Pie charts are unavailable for negative values.",
+      "pieDisabledForZero": "Pie charts are unavailable when all values are zero.",
+      "pieNotSummable": "This metric cannot be summed for a pie chart.",
+      "switchedToBars": "Switched to bars."
     },
     "title": "Account breakdown"
   },
@@ -181,7 +184,7 @@
     "ended": "Ended",
     "expired": "Expired",
     "firstRecord": "First record",
-    "gaps": "Gaps show dates without a value.",
+    "gaps": "Gaps = no value",
     "latest": "Latest record",
     "netInflow": "Estimated net inflow",
     "netInflowHint": "— means there is not enough data to estimate net inflow.",

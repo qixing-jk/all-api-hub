@@ -8,7 +8,11 @@ import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
 import { SITE_TYPES } from "~/constants/siteType"
 import { useUserPreferencesContext } from "~/contexts/UserPreferencesContext"
 import BalanceHistory from "~/entrypoints/options/pages/BalanceHistory"
-import { BALANCE_HISTORY_TREND_CHART_TYPES } from "~/features/BalanceHistory/contracts"
+import {
+  BALANCE_HISTORY_CHART_VIEWS,
+  BALANCE_HISTORY_TREND_CHART_TYPES,
+  type BalanceHistoryChartView,
+} from "~/features/BalanceHistory/contracts"
 import { BALANCE_HISTORY_TEST_IDS } from "~/features/BalanceHistory/testIds"
 import {
   DevPanelProvider,
@@ -67,7 +71,7 @@ import {
 } from "~~/tests/test-utils/render"
 
 const getMetricDropdownButtonName = (
-  section: "breakdown" | "trend",
+  section: BalanceHistoryChartView,
   metric: string,
 ) =>
   new RegExp(
@@ -1354,7 +1358,7 @@ describe("BalanceHistory options page", () => {
         await user.click(
           screen.getByRole("button", {
             name: getMetricDropdownButtonName(
-              "trend",
+              BALANCE_HISTORY_CHART_VIEWS.Trend,
               "balanceHistory:metricMenu.convertedBalance · balanceHistory:legacy.title",
             ),
           }),
@@ -1968,7 +1972,7 @@ describe("BalanceHistory options page", () => {
       await user.click(
         screen.getByRole("button", {
           name: getMetricDropdownButtonName(
-            "breakdown",
+            BALANCE_HISTORY_CHART_VIEWS.Breakdown,
             "balanceHistory:metricMenu.convertedBalance · balanceHistory:legacy.title",
           ),
         }),
@@ -1981,7 +1985,7 @@ describe("BalanceHistory options page", () => {
       expect(
         screen.getByRole("button", {
           name: getMetricDropdownButtonName(
-            "breakdown",
+            BALANCE_HISTORY_CHART_VIEWS.Breakdown,
             "balanceHistory:metrics.outcome · balanceHistory:legacy.title",
           ),
         }),
@@ -1990,7 +1994,7 @@ describe("BalanceHistory options page", () => {
       await user.click(
         screen.getByRole("button", {
           name: getMetricDropdownButtonName(
-            "breakdown",
+            BALANCE_HISTORY_CHART_VIEWS.Breakdown,
             "balanceHistory:metrics.outcome · balanceHistory:legacy.title",
           ),
         }),
@@ -2005,27 +2009,31 @@ describe("BalanceHistory options page", () => {
         expect(
           screen.getByRole("button", {
             name: getMetricDropdownButtonName(
-              "breakdown",
+              BALANCE_HISTORY_CHART_VIEWS.Breakdown,
               "balanceHistory:metrics.net · balanceHistory:legacy.title",
             ),
           }),
         ).toBeInTheDocument()
       })
 
+      const pie = screen.getByRole("button", {
+        name: "balanceHistory:breakdown.chartTypes.pie",
+      })
+      const reason = "balanceHistory:breakdown.hints.pieDisabledForNegative"
+      expect(pie).toHaveAttribute("aria-disabled", "true")
+      expect(screen.queryByText(reason)).not.toBeInTheDocument()
+      await user.click(pie)
+      expect(await screen.findByText(reason)).toBeVisible()
+      expect(pie).toHaveAccessibleDescription(reason)
       expect(
-        screen.getByText(
-          "balanceHistory:breakdown.hints.pieDisabledForNegative",
-        ),
-      ).toBeInTheDocument()
-      expect(
-        screen.getByRole("button", {
-          name: "balanceHistory:breakdown.chartTypes.pie",
-        }),
-      ).toBeDisabled()
-      await user.click(
         screen.getByRole("button", {
           name: "balanceHistory:breakdown.chartTypes.bars",
+          pressed: true,
         }),
+      ).toBeVisible()
+      await user.keyboard("{Escape}")
+      await waitFor(() =>
+        expect(screen.queryByText(reason)).not.toBeInTheDocument(),
       )
     } finally {
       dateNowSpy.mockRestore()
@@ -2179,7 +2187,7 @@ describe("BalanceHistory options page", () => {
       await user.click(
         screen.getByRole("button", {
           name: getMetricDropdownButtonName(
-            "breakdown",
+            BALANCE_HISTORY_CHART_VIEWS.Breakdown,
             "balanceHistory:metricMenu.convertedBalance · balanceHistory:legacy.title",
           ),
         }),
@@ -2192,7 +2200,7 @@ describe("BalanceHistory options page", () => {
       await user.click(
         screen.getByRole("button", {
           name: getMetricDropdownButtonName(
-            "trend",
+            BALANCE_HISTORY_CHART_VIEWS.Trend,
             "balanceHistory:metricMenu.convertedBalance · balanceHistory:legacy.title",
           ),
         }),
@@ -2206,7 +2214,7 @@ describe("BalanceHistory options page", () => {
       expect(
         screen.getByRole("button", {
           name: getMetricDropdownButtonName(
-            "breakdown",
+            BALANCE_HISTORY_CHART_VIEWS.Breakdown,
             "balanceHistory:metrics.estimatedIncome · balanceHistory:legacy.title",
           ),
         }),
@@ -2214,7 +2222,7 @@ describe("BalanceHistory options page", () => {
       expect(
         screen.getByRole("button", {
           name: getMetricDropdownButtonName(
-            "trend",
+            BALANCE_HISTORY_CHART_VIEWS.Trend,
             "balanceHistory:metrics.estimatedIncome · balanceHistory:legacy.title",
           ),
         }),
@@ -2238,7 +2246,7 @@ describe("BalanceHistory options page", () => {
       expect(
         screen.queryByRole("button", {
           name: getMetricDropdownButtonName(
-            "breakdown",
+            BALANCE_HISTORY_CHART_VIEWS.Breakdown,
             "balanceHistory:metrics.estimatedIncome · balanceHistory:legacy.title",
           ),
         }),
@@ -2246,7 +2254,7 @@ describe("BalanceHistory options page", () => {
       expect(
         screen.queryByRole("button", {
           name: getMetricDropdownButtonName(
-            "trend",
+            BALANCE_HISTORY_CHART_VIEWS.Trend,
             "balanceHistory:metrics.estimatedIncome · balanceHistory:legacy.title",
           ),
         }),
@@ -2254,7 +2262,7 @@ describe("BalanceHistory options page", () => {
       expect(
         screen.getByRole("button", {
           name: getMetricDropdownButtonName(
-            "breakdown",
+            BALANCE_HISTORY_CHART_VIEWS.Breakdown,
             "balanceHistory:metrics.income",
           ),
         }),
@@ -2262,7 +2270,7 @@ describe("BalanceHistory options page", () => {
       expect(
         screen.getByRole("button", {
           name: getMetricDropdownButtonName(
-            "trend",
+            BALANCE_HISTORY_CHART_VIEWS.Trend,
             "balanceHistory:metrics.income",
           ),
         }),
@@ -2271,7 +2279,7 @@ describe("BalanceHistory options page", () => {
       await user.click(
         screen.getByRole("button", {
           name: getMetricDropdownButtonName(
-            "breakdown",
+            BALANCE_HISTORY_CHART_VIEWS.Breakdown,
             "balanceHistory:metrics.income",
           ),
         }),

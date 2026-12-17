@@ -16,7 +16,10 @@
     "coverage": "{{covered}}/{{total}} Konten mit Daten",
     "empty": "Für diese Aufschlüsselung können keine Daten angezeigt werden.",
     "hints": {
-      "pieDisabledForNegative": "Kreisdiagramme sind für negative Werte nicht verfügbar."
+      "pieDisabledForNegative": "Kreisdiagramme sind für negative Werte nicht verfügbar.",
+      "pieDisabledForZero": "Wenn alle Werte null sind, ist kein Kreisdiagramm möglich.",
+      "pieNotSummable": "Diese Kennzahl lässt sich für ein Kreisdiagramm nicht summieren.",
+      "switchedToBars": "Zum Balkendiagramm gewechselt."
     },
     "title": "Kontoaufschlüsselung"
   },
@@ -181,7 +184,7 @@
     "ended": "Beendet",
     "expired": "Abgelaufen",
     "firstRecord": "Erster Eintrag",
-    "gaps": "Lücken zeigen Tage ohne verfügbaren Wert.",
+    "gaps": "Lücke = kein Wert",
     "latest": "Letzter Eintrag",
     "netInflow": "Geschätzter Nettozufluss",
     "netInflowHint": "— bedeutet, dass für eine Schätzung des Nettozuflusses Daten fehlen.",

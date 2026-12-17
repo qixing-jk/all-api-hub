@@ -3,7 +3,6 @@ import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { OptionsPageSettingsTitleAction } from "~/components/OptionsPageSettingsTitleAction"
-import { SegmentedControl } from "~/components/SegmentedControl"
 import {
   ActionGroup,
   Alert,
@@ -22,14 +21,11 @@ import { createBalanceHistoryPreview } from "~/features/BalanceHistory/data/crea
 import BalanceHistoryAccountSummaryTable, {
   type HistoryTableHandle,
 } from "~/features/BalanceHistory/reporting/BalanceHistoryAccountSummaryTable"
-import { BalanceHistoryBreakdown } from "~/features/BalanceHistory/reporting/BalanceHistoryBreakdown"
+import { BalanceHistoryCharts } from "~/features/BalanceHistory/reporting/BalanceHistoryCharts"
 import { BalanceHistoryOverview } from "~/features/BalanceHistory/reporting/BalanceHistoryOverview"
-import { BalanceHistoryTrend } from "~/features/BalanceHistory/reporting/BalanceHistoryTrend"
 import { useBalanceHistoryViewModel } from "~/features/BalanceHistory/workspace/useBalanceHistoryViewModel"
 import { ReportPreviewNotice } from "~/features/DevPanel/ReportPreviewNotice"
 import { useReportPreview } from "~/features/DevPanel/useReportPreview"
-import { useMediaQuery } from "~/hooks/useMediaQuery"
-import { cn } from "~/lib/utils"
 import { UNSUPPORTED_BALANCE_HISTORY_VERSION } from "~/services/history/dailyBalanceHistory/constants"
 import {
   PRODUCT_ANALYTICS_ACTION_IDS,
@@ -78,9 +74,6 @@ function BalanceHistoryPage({
   const [chartView, setChartView] = useState<BalanceHistoryChartView>(
     BALANCE_HISTORY_CHART_VIEWS.Trend,
   )
-  const showBothCharts = useMediaQuery("(min-width: 1200px)")
-  const showBreakdownRail =
-    showBothCharts && viewModel.breakdownData.entries.length > 1
   const {
     isInitialLoading,
     handleRefreshNow,
@@ -318,55 +311,12 @@ function BalanceHistoryPage({
             </Card>
           ) : (
             <div className="space-y-density-3 sm:space-y-density-4">
-              <Card padding="md" className="space-y-density-3 sm:py-density-5">
-                {!showBothCharts && (
-                  <SegmentedControl
-                    aria-label={t("charts.view")}
-                    layout="fit"
-                    size="default"
-                    value={chartView}
-                    onValueChange={setChartView}
-                    options={[
-                      {
-                        value: BALANCE_HISTORY_CHART_VIEWS.Trend,
-                        label: t("trend.title"),
-                      },
-                      {
-                        value: BALANCE_HISTORY_CHART_VIEWS.Breakdown,
-                        label: t("breakdown.title"),
-                      },
-                    ]}
-                  />
-                )}
-                <div
-                  className={cn(
-                    "grid min-w-0 items-start gap-6",
-                    showBreakdownRail &&
-                      "grid-cols-[minmax(0,2fr)_minmax(0,1fr)]",
-                  )}
-                >
-                  {(showBothCharts ||
-                    chartView === BALANCE_HISTORY_CHART_VIEWS.Trend) && (
-                    <BalanceHistoryTrend
-                      model={viewModel}
-                      metricTriggerRef={trendMetricTrigger}
-                    />
-                  )}
-                  {(showBothCharts ||
-                    chartView === BALANCE_HISTORY_CHART_VIEWS.Breakdown) && (
-                    <BalanceHistoryBreakdown
-                      model={viewModel}
-                      className={
-                        showBreakdownRail
-                          ? "self-stretch border-s border-border ps-6"
-                          : showBothCharts
-                            ? "border-t border-border pt-density-3"
-                            : undefined
-                      }
-                    />
-                  )}
-                </div>
-              </Card>
+              <BalanceHistoryCharts
+                model={viewModel}
+                chartView={chartView}
+                setChartView={setChartView}
+                trendMetricTrigger={trendMetricTrigger}
+              />
 
               <Card
                 padding="md"

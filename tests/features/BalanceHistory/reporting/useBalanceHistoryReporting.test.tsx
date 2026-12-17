@@ -1,3 +1,4 @@
+import userEvent from "@testing-library/user-event"
 import { describe, expect, it, onTestFinished } from "vitest"
 
 import { CURRENCIES } from "~/constants/money"
@@ -267,11 +268,16 @@ describe("useBalanceHistoryReporting", () => {
         }}
       />,
     )
-    expect(
-      await screen.findByRole("button", {
-        name: "balanceHistory:breakdown.chartTypes.pie",
-      }),
-    ).toBeDisabled()
+    const pie = await screen.findByRole("button", {
+      name: "balanceHistory:breakdown.chartTypes.pie",
+    })
+    expect(pie).toHaveAttribute("aria-disabled", "true")
+    const user = userEvent.setup()
+    await user.click(pie)
+    expect(pie).toHaveAccessibleDescription(
+      "balanceHistory:breakdown.hints.pieNotSummable",
+    )
+    await user.keyboard("{Escape}")
     expect(screen.getByText("Alpha")).toBeVisible()
     expect(screen.getByText("Beta")).toBeVisible()
     const referenceDay = screen.getByLabelText(
@@ -371,9 +377,15 @@ describe("useBalanceHistoryReporting", () => {
       const pie = await screen.findByRole("button", {
         name: "balanceHistory:breakdown.chartTypes.pie",
       })
-      if (canUsePie) expect(pie).toBeEnabled()
+      if (canUsePie) expect(pie).not.toHaveAttribute("aria-disabled")
       else {
-        expect(pie).toBeDisabled()
+        expect(pie).toHaveAttribute("aria-disabled", "true")
+        await userEvent.setup().click(pie)
+        expect(pie).toHaveAccessibleDescription(
+          alpha === "0"
+            ? "balanceHistory:breakdown.hints.pieDisabledForZero"
+            : "balanceHistory:breakdown.hints.pieDisabledForNegative",
+        )
         expect(screen.getByText("Alpha")).toBeVisible()
         expect(screen.getByText("Beta")).toBeVisible()
       }

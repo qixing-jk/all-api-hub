@@ -4,6 +4,7 @@ import { BALANCE_HISTORY_TREND_CHART_TYPES } from "~/features/BalanceHistory/con
 import {
   buildAccountBreakdownPieOption,
   buildMultiSeriesTrendOption,
+  getTrendLegendInfo,
 } from "~/features/BalanceHistory/reporting/echartsOptions"
 
 describe("BalanceHistory echartsOptions", () => {
@@ -79,6 +80,11 @@ describe("BalanceHistory echartsOptions", () => {
       chartType: BALANCE_HISTORY_TREND_CHART_TYPES.Line,
     })
 
+    // The dashed bridge belongs to Alpha, so the legend still has just two accounts.
+    expect(getTrendLegendInfo(option)).toEqual({
+      hasGapBridge: true,
+      crowdedLegend: false,
+    })
     expect(option.series).toEqual([
       expect.objectContaining({
         name: "Alpha",
@@ -102,6 +108,18 @@ describe("BalanceHistory echartsOptions", () => {
         lineStyle: expect.objectContaining({ type: "dashed" }),
       }),
     ])
+  })
+
+  it("reserves a separate narrow row for notes starting at three accounts", () => {
+    const option = buildMultiSeriesTrendOption({
+      dayKeys: ["2026-01-01"],
+      series: ["Alpha", "Beta", "Gamma"].map((name) => ({ name, values: [5] })),
+      chartType: BALANCE_HISTORY_TREND_CHART_TYPES.Bar,
+    })
+    expect(getTrendLegendInfo(option)).toEqual({
+      hasGapBridge: false,
+      crowdedLegend: true,
+    })
   })
 
   it("shows the observed points on either side of a long gap without joining them", () => {

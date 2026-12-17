@@ -816,16 +816,14 @@ test("keeps the Chinese balance metric menu keyboard accessible in a narrow view
       ),
     )
     .toBe(true)
-  const chartSwitch = page.getByRole("group", { name: "图表视图" })
+  const chartSwitch = page.getByRole("tablist", { name: "图表视图" })
   await expect(
-    chartSwitch.getByRole("button", { name: "趋势", pressed: true }),
+    chartSwitch.getByRole("tab", { name: "趋势", selected: true }),
   ).toBeVisible()
   await expect(
     page.getByRole("button", { name: /^账户分布[：:]/ }),
   ).toBeHidden()
-  await chartSwitch
-    .getByRole("button", { name: "账户分布", exact: true })
-    .click()
+  await chartSwitch.getByRole("tab", { name: "账户分布", exact: true }).click()
   const trigger = page.getByRole("button", { name: /^账户分布[：:]/ })
   await expectMetricFits(trigger, "账面余额 · CNY")
   await trigger.focus()
@@ -893,7 +891,7 @@ test("keeps the Chinese balance metric menu keyboard accessible in a narrow view
   await jump.focus()
   await page.keyboard.press("Enter")
   await expect(
-    chartSwitch.getByRole("button", { name: "趋势", pressed: true }),
+    chartSwitch.getByRole("tab", { name: "趋势", selected: true }),
   ).toBeVisible()
   await expect(page.getByRole("button", { name: /^趋势.*Token/ })).toBeFocused()
   await expect(trigger).toBeHidden()

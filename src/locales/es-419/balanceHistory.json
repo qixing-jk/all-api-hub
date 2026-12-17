@@ -16,7 +16,10 @@
     "coverage": "{{covered}}/{{total}} cuentas con datos",
     "empty": "No hay datos para mostrar en este desglose.",
     "hints": {
-      "pieDisabledForNegative": "Los gráficos circulares no están disponibles para valores negativos."
+      "pieDisabledForNegative": "Los gráficos circulares no están disponibles para valores negativos.",
+      "pieDisabledForZero": "Los gráficos circulares no están disponibles cuando todos los valores son cero.",
+      "pieNotSummable": "Esta métrica no se puede sumar para crear un gráfico circular.",
+      "switchedToBars": "Se cambió al gráfico de barras."
     },
     "title": "Desglose de cuentas"
   },
@@ -183,7 +186,7 @@
     "ended": "Finalizado",
     "expired": "Vencido",
     "firstRecord": "Primer registro",
-    "gaps": "Los espacios en el gráfico señalan días sin datos.",
+    "gaps": "Hueco = sin valor",
     "latest": "Último registro",
     "netInflow": "Entrada neta estimada",
     "netInflowHint": "— indica que faltan datos para estimar el flujo neto.",

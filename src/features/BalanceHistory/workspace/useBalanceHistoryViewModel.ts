@@ -17,13 +17,13 @@ import {
   HISTORY_METRIC_PREFIXES,
   QUICK_RANGES,
   type BalanceHistoryBreakdownChartType,
+  type BalanceHistoryTrendChartType,
   type BalanceHistoryTrendSeriesScope,
   type BalanceHistoryVisibleMetric,
   type HistoryCurrencyFilter,
 } from "~/features/BalanceHistory/contracts"
 import type { createBalanceHistoryPreview } from "~/features/BalanceHistory/data/createBalanceHistoryPreview"
 import { useBalanceHistoryData } from "~/features/BalanceHistory/data/useBalanceHistoryData"
-import { type BalanceHistoryTrendChartType } from "~/features/BalanceHistory/reporting/echartsOptions"
 import { useBalanceHistoryReporting } from "~/features/BalanceHistory/reporting/useBalanceHistoryReporting"
 import {
   buildAccountDisplayNameMap,
@@ -690,9 +690,7 @@ export function useBalanceHistoryViewModel(
             : cashflowAvailableDays > 0
 
   const hasAnyTotalTrendMetricData = useMemo(() => {
-    return totalTrendValues.some(
-      (value) => typeof value === "number" && Number.isFinite(value),
-    )
+    return totalTrendValues.some(Number.isFinite)
   }, [totalTrendValues])
 
   const hasAnyTrendMetricData = nativeTrend

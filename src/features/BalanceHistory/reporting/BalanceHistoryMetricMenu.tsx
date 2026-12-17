@@ -1,5 +1,5 @@
 import { ChevronDown } from "lucide-react"
-import type { ReactNode, Ref } from "react"
+import type { Ref } from "react"
 import { useTranslation } from "react-i18next"
 
 import {
@@ -27,6 +27,8 @@ import type { CurrencyType } from "~/types"
 
 import { BalanceHistoryMetricHelp } from "./BalanceHistoryMetricHelp"
 import { getBalanceHistoryMetricLabel } from "./presentation"
+
+export const chartControlClass = `${ANIMATIONS.transition.base} inline-flex h-[30px] min-w-0 items-center gap-1 rounded-lg border border-border bg-surface-subtle px-2 text-[length:calc(0.8125rem+var(--text-size-increment))] font-medium hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none`
 
 const metricIcons = {
   [DAILY_BALANCE_HISTORY_METRICS.Balance]: FINANCIAL_METRIC_KINDS.Balance,
@@ -58,7 +60,6 @@ export function BalanceHistoryMetricMenu({
   estimatedTodayIncomeEnabled,
   onChange,
   triggerRef,
-  children,
 }: {
   title: string
   metric: BalanceHistoryVisibleMetric
@@ -69,7 +70,6 @@ export function BalanceHistoryMetricMenu({
   currencyType: CurrencyType
   estimatedTodayIncomeEnabled: boolean
   onChange: (key: string) => void
-  children?: ReactNode
   triggerRef?: Ref<HTMLButtonElement>
 }) {
   const { t } = useTranslation("balanceHistory")
@@ -145,67 +145,76 @@ export function BalanceHistoryMetricMenu({
   const options = groups.flatMap((group) => group.options)
   const selected =
     options.find(({ key }) => key === preferred.key) ?? options[0]
-  if (!selected)
-    return <div className="text-xs text-muted-foreground">{children}</div>
+  if (!selected) return null
   return (
-    <>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <button
-            ref={triggerRef}
-            type="button"
-            aria-label={`${title}: ${selected.label}`}
-            className={`${ANIMATIONS.transition.base} inline-flex max-w-full min-w-0 flex-col items-start gap-0.5 rounded-md text-start [overflow-wrap:anywhere] hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none dark:hover:bg-secondary`}
-          >
-            <span className="text-base font-semibold">{title}</span>
-            <span className="inline-flex max-w-full items-center gap-1 text-sm font-medium text-secondary-foreground">
-              <FinancialMetricIcon kind={selected.kind} />
-              <span className="min-w-0">{selected.label}</span>
-              <ChevronDown aria-hidden className="size-4 shrink-0 opacity-70" />
-            </span>
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent
-          align="start"
-          className="max-h-[min(26rem,var(--radix-dropdown-menu-content-available-height))] max-w-72 min-w-48"
+    <div className="@container flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 min-[1200px]:overflow-clip min-[1200px]:[overflow-clip-margin:4px]">
+      <h3 className="sr-only text-base font-semibold min-[1200px]:not-sr-only min-[1200px]:w-min min-[1200px]:leading-[1.1] min-[1200px]:wrap-normal min-[1200px]:break-keep @min-[23rem]:w-auto">
+        {title}
+      </h3>
+      <div className="relative flex min-w-0 flex-1 items-center gap-1 min-[1200px]:basis-48">
+        {/* Keep the separator in the column gap, outside the clip when controls wrap. */}
+        <span
+          aria-hidden
+          className="absolute -start-3 hidden text-muted-foreground min-[1200px]:inline"
         >
-          <DropdownMenuRadioGroup value={selected.key} onValueChange={onChange}>
-            {groups.map(({ label, options }, index) => (
-              <DropdownMenuGroup key={label} aria-label={label}>
-                {index > 0 && <DropdownMenuSeparator />}
-                <DropdownMenuLabel
-                  inset
-                  className="py-1 text-xs text-muted-foreground"
-                >
-                  {label}
-                </DropdownMenuLabel>
-                {options.map((option) => (
-                  <DropdownMenuRadioItem
-                    key={option.key}
-                    value={option.key}
-                    textValue={option.label}
-                    className="gap-2"
+          /
+        </span>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              ref={triggerRef}
+              type="button"
+              aria-label={`${title}: ${selected.label}`}
+              title={selected.label}
+              className={`${chartControlClass} min-[1200px]:px-1.5`}
+            >
+              <FinancialMetricIcon kind={selected.kind} />
+              <span className="truncate">{selected.label}</span>
+              <ChevronDown aria-hidden className="size-4 shrink-0 opacity-70" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            align="start"
+            className="max-h-[min(26rem,var(--radix-dropdown-menu-content-available-height))] max-w-72 min-w-48"
+          >
+            <DropdownMenuRadioGroup
+              value={selected.key}
+              onValueChange={onChange}
+            >
+              {groups.map(({ label, options }, index) => (
+                <DropdownMenuGroup key={label} aria-label={label}>
+                  {index > 0 && <DropdownMenuSeparator />}
+                  <DropdownMenuLabel
+                    inset
+                    className="py-1 text-xs text-muted-foreground"
                   >
-                    <FinancialMetricIcon
-                      kind={option.kind}
-                      className="text-muted-foreground"
-                    />
-                    <span>{option.label}</span>
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuGroup>
-            ))}
-          </DropdownMenuRadioGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <div className="order-last flex basis-full flex-wrap items-center gap-x-3 gap-y-density-1 text-xs text-muted-foreground">
-        {children}
+                    {label}
+                  </DropdownMenuLabel>
+                  {options.map((option) => (
+                    <DropdownMenuRadioItem
+                      key={option.key}
+                      value={option.key}
+                      textValue={option.label}
+                      className="gap-2"
+                    >
+                      <FinancialMetricIcon
+                        kind={option.kind}
+                        className="text-muted-foreground"
+                      />
+                      <span>{option.label}</span>
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuGroup>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
         <BalanceHistoryMetricHelp
           chart={title}
-          options={groups.flatMap(({ options }) => options)}
+          options={options}
           selectedKey={selected.key}
         />
       </div>
-    </>
+    </div>
   )
 }

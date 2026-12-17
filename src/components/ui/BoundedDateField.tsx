@@ -1,5 +1,7 @@
 import { useTranslation } from "react-i18next"
 
+import { cn } from "~/lib/utils"
+
 import { DatePicker } from "./DatePicker"
 import { FormField } from "./FormField"
 
@@ -23,7 +25,12 @@ export function BoundedDateField({
 }) {
   const { t, i18n } = useTranslation()
   return (
-    <FormField label={label} className={className} disabled={!min || !max}>
+    <FormField
+      label={label}
+      labelClassName={compactCalendar ? "sr-only" : undefined}
+      className={cn(compactCalendar && "gap-y-0", className)}
+      disabled={!min || !max}
+    >
       {({ id }) => (
         <DatePicker
           id={id}

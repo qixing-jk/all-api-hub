@@ -125,6 +125,10 @@ test("groups balance history controls on desktop and narrow screens", async ({
 }) => {
   const worker = await getServiceWorker(context)
   const { accounts, store } = createBalanceHistoryPreview("mixed")
+  for (const snapshots of Object.values(store.financialSnapshotsByAccountId!)) {
+    const amount = snapshots.at(-2)!.balance!.positions[0]!.amount
+    if (amount.status === "known") amount.value = "0"
+  }
   await seedStoredAccounts(worker, accounts)
   await seedUserPreferences(worker, { autoRefresh: false })
   await setPlasmoStorageValue(
@@ -150,28 +154,87 @@ test("groups balance history controls on desktop and narrow screens", async ({
     name: "Account breakdown",
     exact: true,
   })
-  const chartType = { name: "Chart type", exact: true }
-  for (const width of [1536, 1280]) {
-    await page.setViewportSize({ width, height: 960 })
-    const line = await trend.getByRole("group", chartType).boundingBox()
-    const bars = await breakdown.getByRole("group", chartType).boundingBox()
-    expect(bars!.y).toBeCloseTo(line!.y)
-    expect(bars!.height).toBeCloseTo(line!.height)
+  const pie = breakdown.getByRole("button", { name: "Pie", exact: true })
+  const bars = breakdown.getByRole("button", { name: "Bars", pressed: true })
+  const reference = breakdown.getByRole("textbox", { name: "Reference" })
+  const today = await reference.inputValue()
+  const selectDate = async (daysAgo: number) => {
+    await reference.fill(subtractDaysFromDayKey(today, daysAgo))
+    await reference.press("Enter")
   }
+  await expect(pie).toBeDisabled()
+  await expect(bars).toBeVisible()
+  await selectDate(6)
+  await pie.click()
+  await expect(breakdown.locator("canvas")).toBeVisible()
+  await selectDate(1)
+  await expect(bars).toBeVisible()
+  await expect(pie).toBeDisabled()
   await expect(
-    breakdown.getByRole("button", { name: "Pie", exact: true }),
-  ).toBeDisabled()
-  await expect(
-    breakdown.getByRole("button", { name: "Bars", pressed: true }),
+    page.getByRole("status").filter({ hasText: /zero/ }),
   ).toBeVisible()
-  await expect(breakdown.getByRole("note")).toHaveText(
+  await pie.focus()
+  const hint = page.getByRole("dialog", { name: "Pie" })
+  await expect(hint).toContainText("zero")
+  await page.keyboard.press("Escape")
+  await expect(hint).toBeHidden()
+  await selectDate(0)
+  await page.mouse.move(0, 0)
+  await pie.hover()
+  await expect(hint).toHaveText(
     "Pie charts are unavailable for negative values.",
   )
-  await page.setViewportSize({ width: 390, height: 900 })
-  await page
-    .getByRole("button", { name: "Account breakdown", exact: true })
-    .click()
-  await expect(breakdown.getByText("-12 CNY", { exact: true })).toBeVisible()
+  await page.keyboard.press("Escape")
+  await page.mouse.move(0, 0)
+  const chartType = { name: "Chart type", exact: true }
+  const trendTypes = trend.getByRole("group", chartType)
+  const breakdownTypes = breakdown.getByRole("group", chartType)
+  for (const width of [1536, 1280]) {
+    await page.setViewportSize({ width, height: 960 })
+    const metricLabel = breakdown.getByText("Ledger balance · CNY", {
+      exact: true,
+    })
+    await expect(metricLabel).toBeVisible()
+    expect(
+      await metricLabel.evaluate((el) => el.scrollWidth <= el.clientWidth),
+    ).toBe(true)
+    const line = (await trendTypes.boundingBox())!
+    const bars = (await breakdownTypes.boundingBox())!
+    expect(line.height).toBe(30)
+    expect(bars.height).toBe(line.height)
+    expect(bars.y).toBeGreaterThan(line.y)
+    expect(
+      (await trend.getByRole("button", { name: /^Trend:/ }).boundingBox())!.y,
+    ).toBeCloseTo(line.y)
+    expect((await reference.boundingBox())!.y).toBeCloseTo(bars.y + 1)
+  }
+  for (const width of [340, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    const tabs = page.getByRole("tablist", { name: "Chart view" })
+    const trendTab = tabs.getByRole("tab", { name: "Trend" })
+    await trendTab.click()
+    const offset = async (group: typeof trendTypes) =>
+      (await group.boundingBox())!.y - (await tabs.boundingBox())!.y
+    const top = await offset(trendTypes)
+    await trend.getByRole("button", { name: /^Trend:/ }).click()
+    await page
+      .getByRole("menuitemradio", { name: /Recorded spending/ })
+      .first()
+      .click()
+    await trend.getByRole("button", { name: "Bar", exact: true }).click()
+    expect(await offset(trendTypes)).toBeCloseTo(top)
+    await tabs.getByRole("tab", { name: "Account breakdown" }).click()
+    await expect(breakdown.getByText("-12 CNY", { exact: true })).toBeVisible()
+    expect(await offset(breakdownTypes)).toBeCloseTo(top)
+    await trendTab.click()
+    await expect(
+      trend.getByRole("button", { name: /^Trend: Recorded spending/ }),
+    ).toBeVisible()
+    await expect(
+      trend.getByRole("button", { name: "Bar", pressed: true }),
+    ).toBeVisible()
+    await trendTab.press("ArrowRight")
+  }
   const mobileSearch = await summary.getByRole("searchbox").boundingBox()
   expect(mobileSearch!.width).toBeGreaterThan(
     (await summary.boundingBox())!.width * 0.85,
@@ -179,7 +242,6 @@ test("groups balance history controls on desktop and narrow screens", async ({
   const calendar = breakdown.getByRole("button", {
     name: "Reference: Open calendar",
   })
-  const reference = breakdown.getByRole("textbox", { name: "Reference" })
   expect((await calendar.boundingBox())!.height).toBeLessThanOrEqual(
     (await reference.boundingBox())!.height,
   )
@@ -331,10 +393,10 @@ test("selects recorded cashflow by native unit and keeps converted balance histo
     exact: true,
   })
   const showBreakdownForCapture = async () => {
-    const chartSwitch = page.getByRole("group", { name: "Chart view" })
+    const chartSwitch = page.getByRole("tablist", { name: "Chart view" })
     if (await chartSwitch.isVisible())
       await chartSwitch
-        .getByRole("button", { name: "Account breakdown", exact: true })
+        .getByRole("tab", { name: "Account breakdown", exact: true })
         .click()
   }
   const summary = page.getByTestId(BALANCE_HISTORY_TEST_IDS.accountSummary)
@@ -570,10 +632,10 @@ test("uses the space for sparse native balance history", async ({
   ).toHaveCount(0)
 
   await page.setViewportSize({ width: 390, height: 900 })
-  const chartSwitch = page.getByRole("group", { name: "Chart view" })
+  const chartSwitch = page.getByRole("tablist", { name: "Chart view" })
   await expect(breakdown).toBeHidden()
   await chartSwitch
-    .getByRole("button", { name: "Account breakdown", exact: true })
+    .getByRole("tab", { name: "Account breakdown", exact: true })
     .click()
   await expect(
     breakdown.getByText("0.037252 USD", { exact: true }),
@@ -1988,7 +2050,7 @@ for (const width of [320, 390]) {
       "extra-large",
     )
     await expect(page.locator("canvas").last()).toBeVisible()
-    const chartSwitch = page.getByRole("group", { name: "Chart view" })
+    const chartSwitch = page.getByRole("tablist", { name: "Chart view" })
     const lineButton = page.getByRole("button", { name: "Line", exact: true })
     const barButton = page.getByRole("button", { name: "Bar", exact: true })
     for (const scope of ["By account", "Total"]) {
@@ -2003,7 +2065,7 @@ for (const width of [320, 390]) {
         ["Bars", "Bar"],
       ]) {
         await chartSwitch
-          .getByRole("button", { name: "Account breakdown", exact: true })
+          .getByRole("tab", { name: "Account breakdown", exact: true })
           .click()
         await page.getByRole("button", { name: breakdown, exact: true }).click()
         if (breakdown === "Pie") {
@@ -2015,7 +2077,7 @@ for (const width of [320, 390]) {
           expect(bounds.x + bounds.width).toBeLessThanOrEqual(width)
         }
         await chartSwitch
-          .getByRole("button", { name: "Trend", exact: true })
+          .getByRole("tab", { name: "Trend", exact: true })
           .click()
         await page.getByRole("button", { name: trend, exact: true }).click()
         const lineBounds = (await lineButton.boundingBox())!

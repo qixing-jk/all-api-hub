@@ -16,7 +16,10 @@
     "coverage": "{{covered}}/{{total}} 个账户有数据",
     "empty": "该分布暂无可展示的数据。",
     "hints": {
-      "pieDisabledForNegative": "存在负值时无法使用饼图。"
+      "pieDisabledForNegative": "存在负值时无法使用饼图。",
+      "pieDisabledForZero": "所有值均为零，无法使用饼图。",
+      "pieNotSummable": "该指标无法求和，无法使用饼图。",
+      "switchedToBars": "已切换为条形图。"
     },
     "title": "账户分布"
   },
@@ -179,7 +182,7 @@
     "ended": "已结束",
     "expired": "已过期",
     "firstRecord": "首笔记录",
-    "gaps": "折线断开表示当天没有可显示的数值。",
+    "gaps": "断开处无值",
     "latest": "最近一笔",
     "netInflow": "估算净流入",
     "netInflowHint": "— 表示数据不足，暂无法估算净流入。",

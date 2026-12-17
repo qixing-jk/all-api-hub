@@ -230,6 +230,7 @@ export function DatePicker({
   )
 
   if (naturalInputLabels) {
+    const calendarLabel = `${labels.trigger}: ${naturalInputLabels.openCalendar}`
     const feedbackText = naturalInputIsInvalid
       ? ((inputOutsideRange ? range?.invalidMessage : undefined) ??
         naturalInputLabels.invalid)
@@ -244,8 +245,19 @@ export function DatePicker({
       <div className={cn("space-y-density-1", className)}>
         <Popover open={open && !disabled} onOpenChange={setOpen}>
           <PopoverAnchor asChild>
-            <InputGroup onBlur={handleNaturalInputBlur}>
+            <InputGroup
+              onBlur={handleNaturalInputBlur}
+              className={cn(
+                compactCalendar &&
+                  "min-h-[30px] w-[8.5rem] rounded-lg border-border bg-surface-subtle shadow-none dark:bg-surface-subtle",
+              )}
+            >
               <InputGroupInput
+                title={compactCalendar ? labels.trigger : undefined}
+                className={cn(
+                  compactCalendar &&
+                    "h-7 min-h-0 px-1 py-0 text-sm tabular-nums",
+                )}
                 id={id}
                 value={naturalInputValue}
                 onChange={(event) => setNaturalInputValue(event.target.value)}
@@ -264,22 +276,22 @@ export function DatePicker({
                 disabled={disabled}
               />
               <InputGroupAddon
-                align="inline-end"
+                align={compactCalendar ? "inline-start" : "inline-end"}
                 className={cn(
                   "max-w-1/2 shrink-0 gap-density-1 py-0 ps-1 pe-2 before:h-4 before:border-s before:border-border",
-                  compactCalendar && "pe-1 has-[>button]:mr-0",
+                  compactCalendar &&
+                    "gap-0 px-0 before:hidden has-[>button]:ml-0",
                 )}
               >
                 <PopoverTrigger asChild disabled={disabled}>
                   <InputGroupButton
                     size={compactCalendar ? "icon-sm" : "xs"}
-                    title={
-                      compactCalendar
-                        ? naturalInputLabels.openCalendar
-                        : undefined
-                    }
-                    className="mr-0 font-normal text-muted-foreground hover:text-foreground"
-                    aria-label={`${labels.trigger}: ${naturalInputLabels.openCalendar}`}
+                    title={compactCalendar ? calendarLabel : undefined}
+                    className={cn(
+                      "mr-0 font-normal text-muted-foreground hover:text-foreground",
+                      compactCalendar && "size-7",
+                    )}
+                    aria-label={calendarLabel}
                     disabled={disabled}
                   >
                     <CalendarIcon aria-hidden />

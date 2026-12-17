@@ -9,13 +9,13 @@ import {
   HISTORY_CURRENCY_FILTERS,
   HISTORY_METRIC_PREFIXES,
   type BalanceHistoryBreakdownChartType,
+  type BalanceHistoryTrendChartType,
   type BalanceHistoryTrendSeriesScope,
   type HistoryCurrencyFilter,
 } from "~/features/BalanceHistory/contracts"
 import {
   buildAccountBreakdownPieOption,
   buildMultiSeriesTrendOption,
-  type BalanceHistoryTrendChartType,
 } from "~/features/BalanceHistory/reporting/echartsOptions"
 import { getFinancialHistoryPresentation } from "~/features/BalanceHistory/reporting/financialHistoryPresentation"
 import {
@@ -357,9 +357,7 @@ export function useBalanceHistoryReporting({
     }> = []
 
     if (trendScope === BALANCE_HISTORY_TREND_SERIES_SCOPES.Total) {
-      const hasAnyData = totalTrendValues.some(
-        (value) => typeof value === "number" && Number.isFinite(value),
-      )
+      const hasAnyData = totalTrendValues.some(Number.isFinite)
 
       return hasAnyData
         ? [
@@ -376,9 +374,7 @@ export function useBalanceHistoryReporting({
         perAccountSeries.seriesByAccountId[accountId]?.[effectiveTrendMetric] ??
         perAccountSeries.dayKeys.map(() => null)
 
-      const hasAnyData = values.some(
-        (value) => typeof value === "number" && Number.isFinite(value),
-      )
+      const hasAnyData = values.some(Number.isFinite)
       if (!hasAnyData) continue
 
       series.push({

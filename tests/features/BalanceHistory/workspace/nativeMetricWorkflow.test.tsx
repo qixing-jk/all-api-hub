@@ -471,7 +471,7 @@ it("counts known unlimited windows as observations without inventing a monetary 
   expect(result.current.coverage.pending).toEqual([])
   expect(result.current.walletTotals).toEqual([])
 
-  render(<BalanceHistoryTrend model={result.current} />)
+  render(<BalanceHistoryTrend model={result.current} wide={false} />)
   const trend = within(
     await screen.findByRole("region", { name: /trend.title/ }),
   )

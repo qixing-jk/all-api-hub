@@ -16,7 +16,10 @@
     "coverage": "データあり {{covered}}/{{total}} アカウント",
     "empty": "この内訳に表示できるデータがありません。",
     "hints": {
-      "pieDisabledForNegative": "負の値では円グラフを利用できません。"
+      "pieDisabledForNegative": "負の値では円グラフを利用できません。",
+      "pieDisabledForZero": "すべての値がゼロのため、円グラフは利用できません。",
+      "pieNotSummable": "この指標は合計できないため、円グラフは利用できません。",
+      "switchedToBars": "棒グラフに切り替えました。"
     },
     "title": "アカウント内訳"
   },
@@ -179,7 +182,7 @@
     "ended": "終了",
     "expired": "期限切れ",
     "firstRecord": "最初の記録",
-    "gaps": "グラフの途切れは、その日に値がないことを示します。",
+    "gaps": "空白は値なし",
     "latest": "最新の記録",
     "netInflow": "推定純流入",
     "netInflowHint": "— は、データ不足で純流入額を推定できないことを示します。",

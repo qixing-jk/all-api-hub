@@ -1,9 +1,14 @@
-import { ChevronDown } from "lucide-react"
-import type { Ref } from "react"
+import {
+  ChartColumn,
+  ChevronDown,
+  Layers,
+  TrendingUp,
+  Users,
+} from "lucide-react"
+import { useMemo, type Ref } from "react"
 import { useTranslation } from "react-i18next"
 
 import { EChart } from "~/components/charts/EChart"
-import { SegmentedControl } from "~/components/SegmentedControl"
 import { InlineMessage } from "~/components/ui"
 import {
   DropdownMenu,
@@ -12,25 +17,33 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu"
-import { ANIMATIONS } from "~/constants/designTokens"
 import {
   BALANCE_HISTORY_TREND_CHART_TYPES,
   BALANCE_HISTORY_TREND_SERIES_SCOPES,
   type BalanceHistoryTrendSeriesScope,
 } from "~/features/BalanceHistory/contracts"
-import { BalanceHistoryMetricMenu } from "~/features/BalanceHistory/reporting/BalanceHistoryMetricMenu"
+import {
+  BalanceHistoryMetricMenu,
+  chartControlClass,
+} from "~/features/BalanceHistory/reporting/BalanceHistoryMetricMenu"
 import {
   getBalanceHistoryMetricLabel,
   getBalanceHistoryTrendScopeLabel,
 } from "~/features/BalanceHistory/reporting/presentation"
 import { type useBalanceHistoryViewModel } from "~/features/BalanceHistory/workspace/useBalanceHistoryViewModel"
+import { cn } from "~/lib/utils"
 import { DAILY_BALANCE_HISTORY_METRICS } from "~/services/history/dailyBalanceHistory/constants"
+
+import { BalanceHistoryChartSwitch } from "./BalanceHistoryChartSwitch"
+import { getTrendLegendInfo, reserveTrendNoteSpace } from "./echartsOptions"
 
 /** Render this reporting section from its existing ViewModel snapshot. */
 export function BalanceHistoryTrend({
   model,
+  wide,
   metricTriggerRef,
 }: {
+  wide: boolean
   metricTriggerRef?: Ref<HTMLButtonElement>
   model: Pick<
     ReturnType<typeof useBalanceHistoryViewModel>,
@@ -74,6 +87,37 @@ export function BalanceHistoryTrend({
   } = model
   const metricLabel =
     nativeTrend?.label ?? getBalanceHistoryMetricLabel(t, effectiveTrendMetric)
+  const singleDayRows = nativeTrendPresentation?.singleDayRows
+  const { hasGapBridge, crowdedLegend } = getTrendLegendInfo(trendOption)
+  const recordedRange =
+    nativeTrendPresentation &&
+    (nativeTrendPresentation.isCropped || singleDayRows)
+      ? new Intl.DateTimeFormat(i18n.resolvedLanguage ?? i18n.language, {
+          dateStyle: "medium",
+          timeZone: "UTC",
+        }).formatRange(
+          new Date(nativeTrendPresentation.start),
+          new Date(nativeTrendPresentation.end),
+        )
+      : undefined
+  const gaps = nativeTrendPresentation?.hasGaps
+    ? t("native.gaps")
+    : hasGapBridge
+      ? t("trend.gapBridge")
+      : undefined
+  const date = recordedRange && (
+    <span>{t("native.recordedRange", { range: recordedRange })}</span>
+  )
+  const showNotes = Boolean((wide && date) || gaps)
+  const shareLegend = showNotes && (wide || !crowdedLegend)
+  const chartOption = useMemo(
+    () =>
+      shareLegend ? reserveTrendNoteSpace(trendOption, wide) : trendOption,
+    [shareLegend, trendOption, wide],
+  )
+  const scopeLabel = getBalanceHistoryTrendScopeLabel(t, trendScope)
+  const ScopeIcon =
+    trendScope === BALANCE_HISTORY_TREND_SERIES_SCOPES.Total ? Layers : Users
   if (!nativeTrendMetrics.length && model.referenceMetrics.length === 0) {
     return (
       <section
@@ -87,29 +131,10 @@ export function BalanceHistoryTrend({
       </section>
     )
   }
-  const singleDayRows = nativeTrendPresentation?.singleDayRows
-  const hasGapBridge =
-    Array.isArray(trendOption.series) &&
-    trendOption.series.some(
-      (series) =>
-        series.type === BALANCE_HISTORY_TREND_CHART_TYPES.Line &&
-        series.lineStyle?.type === "dashed",
-    )
-  const recordedRange =
-    nativeTrendPresentation &&
-    (nativeTrendPresentation.isCropped || singleDayRows)
-      ? new Intl.DateTimeFormat(i18n.resolvedLanguage ?? i18n.language, {
-          dateStyle: "medium",
-          timeZone: "UTC",
-        }).formatRange(
-          new Date(nativeTrendPresentation.start),
-          new Date(nativeTrendPresentation.end),
-        )
-      : undefined
   return (
     <section aria-label={t("trend.title")} className="min-w-0">
-      <div className="space-y-density-3">
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-density-1">
+      <div className="space-y-2">
+        <div className="grid min-w-0 items-center gap-2 min-[1200px]:grid-cols-[minmax(0,1fr)_auto]">
           <BalanceHistoryMetricMenu
             triggerRef={metricTriggerRef}
             title={t("trend.title")}
@@ -121,39 +146,25 @@ export function BalanceHistoryTrend({
             currencyType={model.currencyType}
             estimatedTodayIncomeEnabled={estimatedTodayIncomeEnabled}
             onChange={selectTrendMetric}
-          >
-            {recordedRange && (
-              <span>{t("native.recordedRange", { range: recordedRange })}</span>
-            )}
-            {!nativeTrend &&
-              effectiveTrendMetric ===
-                DAILY_BALANCE_HISTORY_METRICS.EstimatedIncome && (
-                <span>{t("metricHelp.estimatedHint")}</span>
-              )}
-            {nativeTrend
-              ? nativeTrendPresentation?.hasGaps
-                ? t("native.gaps")
-                : null
-              : trendScope === BALANCE_HISTORY_TREND_SERIES_SCOPES.Total
-                ? t("trend.subtitleTotal")
-                : trendChartType === BALANCE_HISTORY_TREND_CHART_TYPES.Bar
-                  ? t("trend.subtitle")
-                  : null}
-          </BalanceHistoryMetricMenu>
-
-          <div className="ms-auto flex w-full min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-density-1 sm:w-auto">
+          />
+          <div className="flex min-w-0 items-center gap-2 empty:hidden">
             {(!nativeTrend || model.nativeTrendCanSum) && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <button
                     type="button"
-                    className={`${ANIMATIONS.transition.base} inline-flex min-h-(--density-control) max-w-full min-w-0 items-center gap-x-1 gap-y-density-1 rounded-md px-1 py-0.5 text-sm font-medium hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none dark:hover:bg-secondary`}
+                    aria-label={`${t("trend.controls.scope")}: ${scopeLabel}`}
+                    className={chartControlClass}
                   >
-                    <span className="min-w-0 text-start [overflow-wrap:anywhere] whitespace-normal">
-                      {t("trend.controls.scope")}:{" "}
-                      {getBalanceHistoryTrendScopeLabel(t, trendScope)}
-                    </span>
-                    <ChevronDown className="h-4 w-4 shrink-0 opacity-70" />
+                    <ScopeIcon
+                      aria-hidden
+                      className="size-3.5 shrink-0 text-muted-foreground"
+                    />
+                    <span className="truncate">{scopeLabel}</span>
+                    <ChevronDown
+                      aria-hidden
+                      className="size-4 shrink-0 opacity-70"
+                    />
                   </button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start" className="w-40">
@@ -179,27 +190,43 @@ export function BalanceHistoryTrend({
             )}
 
             {!singleDayRows && (
-              <SegmentedControl
-                layout="fit"
-                size="sm"
-                className="ms-auto shrink-0 flex-nowrap [&>button]:min-h-7 [&>button]:min-w-10"
-                aria-label={t("trend.controls.chartType")}
-                value={trendChartType}
-                onValueChange={setTrendChartType}
-                options={[
-                  {
-                    value: BALANCE_HISTORY_TREND_CHART_TYPES.Line,
-                    label: t("trend.chartTypes.line"),
-                  },
-                  {
-                    value: BALANCE_HISTORY_TREND_CHART_TYPES.Bar,
-                    label: t("trend.chartTypes.bar"),
-                  },
-                ]}
-              />
+              <div className="ms-auto flex">
+                <BalanceHistoryChartSwitch
+                  label={t("trend.controls.chartType")}
+                  value={trendChartType}
+                  onChange={setTrendChartType}
+                  options={[
+                    {
+                      value: BALANCE_HISTORY_TREND_CHART_TYPES.Line,
+                      label: t("trend.chartTypes.line"),
+                      icon: TrendingUp,
+                    },
+                    {
+                      value: BALANCE_HISTORY_TREND_CHART_TYPES.Bar,
+                      label: t("trend.chartTypes.bar"),
+                      icon: ChartColumn,
+                    },
+                  ]}
+                />
+              </div>
             )}
           </div>
         </div>
+        {!nativeTrend && (
+          <div className="space-y-1 text-xs text-muted-foreground empty:hidden">
+            {effectiveTrendMetric ===
+              DAILY_BALANCE_HISTORY_METRICS.EstimatedIncome && (
+              <p>{t("metricHelp.estimatedHint")}</p>
+            )}
+            {trendScope === BALANCE_HISTORY_TREND_SERIES_SCOPES.Total ? (
+              <p>{t("trend.subtitleTotal")}</p>
+            ) : (
+              trendChartType === BALANCE_HISTORY_TREND_CHART_TYPES.Bar && (
+                <p>{t("trend.subtitle")}</p>
+              )
+            )}
+          </div>
+        )}
         {shouldShowIncompleteTotalHint && (
           <InlineMessage
             role="note"
@@ -216,6 +243,7 @@ export function BalanceHistoryTrend({
         )}
         {singleDayRows ? (
           <div className="space-y-density-2 border-t border-border pt-density-2">
+            <div className="text-xs text-muted-foreground">{date}</div>
             <InlineMessage role="note" size="sm">
               {t("dashboard.singleDay")}
             </InlineMessage>
@@ -232,27 +260,41 @@ export function BalanceHistoryTrend({
             </ul>
           </div>
         ) : hasAnyTrendMetricData ? (
-          <div className="space-y-density-3">
-            {hasGapBridge && (
-              <div className="flex items-center justify-end gap-1.5 text-xs text-muted-foreground">
-                <span
-                  aria-hidden="true"
-                  className="w-4 border-t-2 border-dashed border-current opacity-60"
-                />
-                {t("trend.gapBridge")}
+          <div className="grid min-w-0 text-xs text-muted-foreground">
+            {/* Share only the chart header. Taller translations push the plot down. */}
+            {showNotes && (
+              <div
+                className={cn(
+                  "pointer-events-none ms-auto flex flex-wrap items-center justify-end gap-x-2 self-start text-end",
+                  shareLegend
+                    ? "z-10 -mb-12 min-h-6 max-w-[42%] min-[1200px]:max-w-1/2"
+                    : "mb-2",
+                )}
+              >
+                {wide && date}
+                {gaps && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      aria-hidden="true"
+                      className="w-4 shrink-0 border-t-2 border-dashed border-current opacity-60"
+                    />
+                    {gaps}
+                  </span>
+                )}
               </div>
             )}
             <div
-              className="h-56 w-full sm:h-80"
+              className="h-56 w-full min-w-0 sm:h-80"
               role={nativeTrend ? "img" : undefined}
               aria-label={
                 nativeTrend
-                  ? `${metricLabel}. ${trendScope === BALANCE_HISTORY_TREND_SERIES_SCOPES.Total ? t("trend.scopes.total") : t("trend.scopes.accounts")}. ${nativeTrend.series.map(({ name }) => name).join(", ")}`
+                  ? `${metricLabel}. ${scopeLabel}. ${nativeTrend.series.map(({ name }) => name).join(", ")}`
                   : undefined
               }
             >
-              <EChart option={trendOption} />
+              <EChart option={chartOption} />
             </div>
+            {!wide && date && <div className="mt-2">{date}</div>}
           </div>
         ) : (
           <div className="text-sm text-muted-foreground dark:text-secondary-foreground">

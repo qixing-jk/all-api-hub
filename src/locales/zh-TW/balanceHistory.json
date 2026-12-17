@@ -16,7 +16,10 @@
     "coverage": "{{covered}}/{{total}} 個帳戶有資料",
     "empty": "該分佈暫無可展示的資料。",
     "hints": {
-      "pieDisabledForNegative": "存在負值時無法使用餅圖。"
+      "pieDisabledForNegative": "存在負值時無法使用餅圖。",
+      "pieDisabledForZero": "所有值均為零，無法使用餅圖。",
+      "pieNotSummable": "此指標無法加總，無法使用餅圖。",
+      "switchedToBars": "已切換至長條圖。"
     },
     "title": "帳戶分佈"
   },
@@ -179,7 +182,7 @@
     "ended": "已結束",
     "expired": "已到期",
     "firstRecord": "首筆記錄",
-    "gaps": "折線中斷表示當天沒有可顯示的數值。",
+    "gaps": "斷開處無值",
     "latest": "最近一筆",
     "netInflow": "估算淨流入",
     "netInflowHint": "— 表示資料不足，暫時無法估算淨流入。",
