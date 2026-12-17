@@ -53,6 +53,7 @@ export interface DatePickerProps {
   language?: string
   portalContainer?: HTMLElement | null
   naturalInput?: boolean
+  compactCalendar?: boolean
   range?: { min: string; max: string; invalidMessage: string }
 }
 
@@ -70,6 +71,7 @@ export function DatePicker({
   language,
   portalContainer,
   naturalInput = false,
+  compactCalendar = false,
   range,
 }: DatePickerProps) {
   const [open, setOpen] = useState(false)
@@ -263,16 +265,25 @@ export function DatePicker({
               />
               <InputGroupAddon
                 align="inline-end"
-                className="max-w-1/2 shrink-0 gap-density-1 py-0 ps-1 pe-2 before:h-4 before:border-s before:border-border"
+                className={cn(
+                  "max-w-1/2 shrink-0 gap-density-1 py-0 ps-1 pe-2 before:h-4 before:border-s before:border-border",
+                  compactCalendar && "pe-1 has-[>button]:mr-0",
+                )}
               >
                 <PopoverTrigger asChild disabled={disabled}>
                   <InputGroupButton
+                    size={compactCalendar ? "icon-sm" : "xs"}
+                    title={
+                      compactCalendar
+                        ? naturalInputLabels.openCalendar
+                        : undefined
+                    }
                     className="mr-0 font-normal text-muted-foreground hover:text-foreground"
                     aria-label={`${labels.trigger}: ${naturalInputLabels.openCalendar}`}
                     disabled={disabled}
                   >
                     <CalendarIcon aria-hidden />
-                    {naturalInputLabels.openCalendar}
+                    {!compactCalendar && naturalInputLabels.openCalendar}
                   </InputGroupButton>
                 </PopoverTrigger>
               </InputGroupAddon>

@@ -1,5 +1,5 @@
 import { ChevronDown } from "lucide-react"
-import type { Ref } from "react"
+import type { ReactNode, Ref } from "react"
 import { useTranslation } from "react-i18next"
 
 import {
@@ -18,7 +18,10 @@ import {
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu"
 import { ANIMATIONS } from "~/constants/designTokens"
-import type { BalanceHistoryVisibleMetric } from "~/features/BalanceHistory/contracts"
+import {
+  HISTORY_METRIC_PREFIXES,
+  type BalanceHistoryVisibleMetric,
+} from "~/features/BalanceHistory/contracts"
 import { DAILY_BALANCE_HISTORY_METRICS } from "~/services/history/dailyBalanceHistory/constants"
 import type { CurrencyType } from "~/types"
 
@@ -55,6 +58,7 @@ export function BalanceHistoryMetricMenu({
   estimatedTodayIncomeEnabled,
   onChange,
   triggerRef,
+  children,
 }: {
   title: string
   metric: BalanceHistoryVisibleMetric
@@ -65,6 +69,7 @@ export function BalanceHistoryMetricMenu({
   currencyType: CurrencyType
   estimatedTodayIncomeEnabled: boolean
   onChange: (key: string) => void
+  children?: ReactNode
   triggerRef?: Ref<HTMLButtonElement>
 }) {
   const { t } = useTranslation("balanceHistory")
@@ -76,7 +81,7 @@ export function BalanceHistoryMetricMenu({
     estimatedIncome: t("metricHelp.estimatedHint"),
   } satisfies Record<BalanceHistoryVisibleMetric, string>
   const commonOption = (key: BalanceHistoryVisibleMetric): MetricOption => ({
-    key: `reference:${key}`,
+    key: `${HISTORY_METRIC_PREFIXES.Reference}${key}`,
     label:
       nativeMetrics.length > 0 ||
       hasReferenceBalance ||
@@ -140,24 +145,24 @@ export function BalanceHistoryMetricMenu({
   const options = groups.flatMap((group) => group.options)
   const selected =
     options.find(({ key }) => key === preferred.key) ?? options[0]
-  if (!selected) return null
+  if (!selected)
+    return <div className="text-xs text-muted-foreground">{children}</div>
   return (
-    <div className="flex min-w-0 items-center gap-1">
+    <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button
             ref={triggerRef}
             type="button"
-            className={`${ANIMATIONS.transition.base} inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-md px-1 py-0.5 text-sm font-medium hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none dark:hover:bg-secondary`}
+            aria-label={`${title}: ${selected.label}`}
+            className={`${ANIMATIONS.transition.base} inline-flex max-w-full min-w-0 flex-col items-start gap-0.5 rounded-md text-start [overflow-wrap:anywhere] hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none dark:hover:bg-secondary`}
           >
-            <FinancialMetricIcon kind={selected.kind} />
-            <span className="min-w-0 text-start [overflow-wrap:anywhere] whitespace-normal">
-              {title}: {selected.label}
+            <span className="text-base font-semibold">{title}</span>
+            <span className="inline-flex max-w-full items-center gap-1 text-sm font-medium text-secondary-foreground">
+              <FinancialMetricIcon kind={selected.kind} />
+              <span className="min-w-0">{selected.label}</span>
+              <ChevronDown aria-hidden className="size-4 shrink-0 opacity-70" />
             </span>
-            <ChevronDown
-              aria-hidden="true"
-              className="size-4 shrink-0 opacity-70"
-            />
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent
@@ -193,11 +198,14 @@ export function BalanceHistoryMetricMenu({
           </DropdownMenuRadioGroup>
         </DropdownMenuContent>
       </DropdownMenu>
-      <BalanceHistoryMetricHelp
-        chart={title}
-        options={groups.flatMap(({ options }) => options)}
-        selectedKey={selected.key}
-      />
-    </div>
+      <div className="order-last flex basis-full flex-wrap items-center gap-x-3 gap-y-density-1 text-xs text-muted-foreground">
+        {children}
+        <BalanceHistoryMetricHelp
+          chart={title}
+          options={groups.flatMap(({ options }) => options)}
+          selectedKey={selected.key}
+        />
+      </div>
+    </>
   )
 }

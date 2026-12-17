@@ -23,6 +23,35 @@
   "charts": {
     "view": "Visualização do gráfico"
   },
+  "dashboard": {
+    "active": "Com uso",
+    "all": "Todos",
+    "archive": "Último registro",
+    "capture": "Capturar agora",
+    "conflict": "Conflito · excluído",
+    "currency": "Moeda original",
+    "excludedCount": "Exclusões por conflito · {{total}}",
+    "explanation": "É usado o último saldo de cada conta no período. Contas que podem compartilhar uma carteira ficam fora dos totais de saldo e fluxo na moeda original, mesmo após a atualização.",
+    "extras": "Outras cotas",
+    "latestSnapshot": "Último registro",
+    "noBillingDay": "Última leitura · dia de cobrança ausente",
+    "noFlow": "Sem movimentação · Saiba por quê",
+    "noFlowHint": "Não há receitas ou despesas nas contas incluídas. Amplie o período ou verifique as configurações de captura.",
+    "noWallet": "Sem saldos em USD ou CNY para somar",
+    "paused": "Registro pausado. O histórico salvo continua disponível.",
+    "pending": "Pendentes",
+    "pendingCount_one": "{{count}} pendente",
+    "pendingCount_many": "{{count}} pendentes",
+    "pendingCount_other": "{{count}} pendentes",
+    "reference": "Referência",
+    "resume": "Retomar registro",
+    "retryMissing": "Atualizar pendentes",
+    "sharedWallet": "Possível carteira compartilhada · fora do total",
+    "singleDay": "A tendência requer dados de dois dias. Amplie o período ou atualize em outro dia.",
+    "updated": "Atualizadas hoje {{updated}}/{{total}}",
+    "version": "Formato de histórico incompatível. Atualize a extensão e tente novamente. Os dados foram preservados.",
+    "zero": "Sem uso"
+  },
   "description": "Veja como os saldos e as cotas das suas contas mudam.",
   "empty": {
     "description": "Ative o histórico de saldo e atualize uma conta para registrar o primeiro instantâneo.",
@@ -79,6 +108,7 @@
     "coverage": "Dias com valores de referência",
     "currency": "Moeda de referência",
     "currencyHint": "Os valores em CNY usam a taxa de câmbio atual da conta.",
+    "missingEnd": "Nenhum saldo antigo registrado no último dia do período ({{day}}). Os últimos registros abaixo servem de referência e ficam fora dos totais na moeda original.",
     "referenceRate": "{{account}} · Referência em {{date}}: 1 USD = {{rate}} CNY",
     "referenceRates": "Taxas de câmbio de referência",
     "showColumns": "Mostrar colunas de valores convertidos",
@@ -247,7 +277,7 @@
   "warnings": {
     "cashflowDisabled": {
       "description": "A busca de fluxo de caixa de hoje está desativada e a captura de final do dia está desativada. Ative \"Mostrar fluxo de caixa de hoje\" ou \"Captura de final do dia\" para registrar valores de receitas/gastos.",
-      "title": "O histórico de receitas/gastos estará vazio"
+      "title": "Registro de novas movimentações desativado"
     }
   }
 }

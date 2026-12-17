@@ -1,6 +1,7 @@
 import { OPTIONS_PAGE_PATH } from "~/constants/extensionPages"
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
 import { THEME_ATTRIBUTES, THEME_PRESET } from "~/constants/theme"
+import { createBalanceHistoryPreview } from "~/features/BalanceHistory/data/createBalanceHistoryPreview"
 import { BALANCE_HISTORY_TEST_IDS } from "~/features/BalanceHistory/testIds"
 import {
   accountBalanceScope,
@@ -11,6 +12,7 @@ import { STORAGE_KEYS, STORAGE_LOCKS } from "~/services/core/storageKeys"
 import { getFinancialSeriesKey } from "~/services/history/dailyBalanceHistory/identity"
 import { AuthTypeEnum } from "~/types"
 import {
+  DAILY_BALANCE_HISTORY_CAPTURE_SOURCES,
   DAILY_BALANCE_HISTORY_STORE_SCHEMA_VERSION,
   type DailyBalanceHistoryStore,
 } from "~/types/dailyBalanceHistory"
@@ -46,6 +48,8 @@ import {
   setVisualThemeAttribute,
 } from "~~/e2e/utils/visualTheme"
 
+const DAY_MS = 86_400_000
+
 const BALANCE_HISTORY_URL = (extensionId: string) =>
   `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}#${MENU_ITEM_IDS.BALANCE_HISTORY}`
 
@@ -70,22 +74,22 @@ function createBalanceSnapshots(now = Date.now()): ArchivedBalanceHistorySeed {
         quota: 10_000_000,
         today_income: 1_500_000,
         today_quota_consumption: 500_000,
-        capturedAt: now - 2 * 86_400_000,
-        source: "refresh",
+        capturedAt: now - 2 * DAY_MS,
+        source: DAILY_BALANCE_HISTORY_CAPTURE_SOURCES.Refresh,
       },
       [yesterdayKey]: {
         quota: 12_000_000,
         today_income: 2_000_000,
         today_quota_consumption: 700_000,
-        capturedAt: now - 86_400_000,
-        source: "refresh",
+        capturedAt: now - DAY_MS,
+        source: DAILY_BALANCE_HISTORY_CAPTURE_SOURCES.Refresh,
       },
       [todayKey]: {
         quota: 13_000_000,
         today_income: 1_000_000,
         today_quota_consumption: 600_000,
         capturedAt: now,
-        source: "refresh",
+        source: DAILY_BALANCE_HISTORY_CAPTURE_SOURCES.Refresh,
       },
     },
     "balance-account-b": {
@@ -93,15 +97,15 @@ function createBalanceSnapshots(now = Date.now()): ArchivedBalanceHistorySeed {
         quota: 8_000_000,
         today_income: 300_000,
         today_quota_consumption: 900_000,
-        capturedAt: now - 8 * 86_400_000,
-        source: "refresh",
+        capturedAt: now - 8 * DAY_MS,
+        source: DAILY_BALANCE_HISTORY_CAPTURE_SOURCES.Refresh,
       },
       [todayKey]: {
         quota: 7_500_000,
         today_income: 200_000,
         today_quota_consumption: 400_000,
         capturedAt: now,
-        source: "refresh",
+        source: DAILY_BALANCE_HISTORY_CAPTURE_SOURCES.Refresh,
       },
     },
   }
@@ -112,6 +116,78 @@ test.beforeEach(async ({ context, page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" })
   await forceExtensionLanguage(page, "en")
   await stubLlmMetadataIndex(context)
+})
+
+test("groups balance history controls on desktop and narrow screens", async ({
+  context,
+  page,
+  extensionId,
+}) => {
+  const worker = await getServiceWorker(context)
+  const { accounts, store } = createBalanceHistoryPreview("mixed")
+  await seedStoredAccounts(worker, accounts)
+  await seedUserPreferences(worker, { autoRefresh: false })
+  await setPlasmoStorageValue(
+    worker,
+    STORAGE_KEYS.DAILY_BALANCE_HISTORY_STORE,
+    store,
+  )
+  await page.setViewportSize({ width: 1536, height: 960 })
+  await page.goto(BALANCE_HISTORY_URL(extensionId))
+  const summary = page.getByTestId(BALANCE_HISTORY_TEST_IDS.accountSummary)
+  await expect(
+    summary.getByRole("heading", { name: "Account summary · 4" }),
+  ).toBeVisible()
+  const search = await summary.getByRole("searchbox").boundingBox()
+  const sort = await summary
+    .getByRole("button", { name: "Sort by", exact: true })
+    .boundingBox()
+  expect(search!.height).toBeCloseTo(sort!.height)
+  expect(search!.y).toBeCloseTo(sort!.y)
+  expect(sort!.x - (search!.x + search!.width)).toBeLessThanOrEqual(16)
+  const trend = page.getByRole("region", { name: "Trend", exact: true })
+  const breakdown = page.getByRole("region", {
+    name: "Account breakdown",
+    exact: true,
+  })
+  const chartType = { name: "Chart type", exact: true }
+  for (const width of [1536, 1280]) {
+    await page.setViewportSize({ width, height: 960 })
+    const line = await trend.getByRole("group", chartType).boundingBox()
+    const bars = await breakdown.getByRole("group", chartType).boundingBox()
+    expect(bars!.y).toBeCloseTo(line!.y)
+    expect(bars!.height).toBeCloseTo(line!.height)
+  }
+  await expect(
+    breakdown.getByRole("button", { name: "Pie", exact: true }),
+  ).toBeDisabled()
+  await expect(
+    breakdown.getByRole("button", { name: "Bars", pressed: true }),
+  ).toBeVisible()
+  await expect(breakdown.getByRole("note")).toHaveText(
+    "Pie charts are unavailable for negative values.",
+  )
+  await page.setViewportSize({ width: 390, height: 900 })
+  await page
+    .getByRole("button", { name: "Account breakdown", exact: true })
+    .click()
+  await expect(breakdown.getByText("-12 CNY", { exact: true })).toBeVisible()
+  const mobileSearch = await summary.getByRole("searchbox").boundingBox()
+  expect(mobileSearch!.width).toBeGreaterThan(
+    (await summary.boundingBox())!.width * 0.85,
+  )
+  const calendar = breakdown.getByRole("button", {
+    name: "Reference: Open calendar",
+  })
+  const reference = breakdown.getByRole("textbox", { name: "Reference" })
+  expect((await calendar.boundingBox())!.height).toBeLessThanOrEqual(
+    (await reference.boundingBox())!.height,
+  )
+  for (const panel of [summary, breakdown]) {
+    expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+      true,
+    )
+  }
 })
 
 test("selects recorded cashflow by native unit and keeps converted balance history visible", async ({
@@ -172,7 +248,7 @@ test("selects recorded cashflow by native unit and keeps converted balance histo
             coverage: "complete" as const,
           }
           return {
-            source: "refresh" as const,
+            source: DAILY_BALANCE_HISTORY_CAPTURE_SOURCES.Refresh,
             balance: accountBalanceSnapshot(
               scope,
               [
@@ -227,7 +303,7 @@ test("selects recorded cashflow by native unit and keeps converted balance histo
             incomeUsd: 4.5,
             consumptionUsd: 2.25,
             capturedAt: now,
-            source: "refresh",
+            source: DAILY_BALANCE_HISTORY_CAPTURE_SOURCES.Refresh,
           },
         },
         "native-usd": {
@@ -235,8 +311,8 @@ test("selects recorded cashflow by native unit and keeps converted balance histo
             balanceUsd: 10,
             incomeUsd: 1.25,
             consumptionUsd: 0.75,
-            capturedAt: now - 2 * 86_400_000,
-            source: "refresh",
+            capturedAt: now - 2 * DAY_MS,
+            source: DAILY_BALANCE_HISTORY_CAPTURE_SOURCES.Refresh,
           },
         },
       },
@@ -265,6 +341,30 @@ test("selects recorded cashflow by native unit and keeps converted balance histo
   await expect(summary.getByText("$123.45", { exact: true })).toBeVisible()
   await expect(summary.getByText("$4.50", { exact: true })).toBeVisible()
   await expect(summary.getByText("$2.25", { exact: true })).toBeVisible()
+  const overview = page.getByTestId(BALANCE_HISTORY_TEST_IDS.overview)
+  const measureAmount = (text: string) =>
+    overview.getByText(text, { exact: true }).evaluate((node) => ({
+      top: node.getBoundingClientRect().top,
+      size: parseFloat(getComputedStyle(node).fontSize),
+    }))
+  const originalViewport = page.viewportSize()!
+  for (const width of [1366, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    const [balance, yuan, net, expense] = await Promise.all([
+      measureAmount("$8.00"),
+      measureAmount("¥9.00"),
+      measureAmount("+$3.00"),
+      measureAmount("$3.00"),
+    ])
+    expect(balance.size).toBeGreaterThanOrEqual(width === 1366 ? 25 : 21)
+    expect(balance.size).toBeGreaterThan(net.size)
+    expect(yuan).toEqual(balance)
+    expect(net.top).toBe(expense.top)
+    if (width === 390)
+      expect(net.top).toBeGreaterThan(balance.top + balance.size)
+    else expect(net.top).toBe(balance.top)
+  }
+  await page.setViewportSize(originalViewport)
   await expect(
     summary.getByText("Converted history · End balance", { exact: true }),
   ).toBeVisible()
@@ -399,7 +499,7 @@ test("uses the space for sparse native balance history", async ({
       referenceSnapshotsByAccountId: {},
       financialSnapshotsByAccountId: {
         [accountId]: intervals.map(({ value, observedAt }) => ({
-          source: "refresh",
+          source: DAILY_BALANCE_HISTORY_CAPTURE_SOURCES.Refresh,
           balance: accountBalanceSnapshot(
             scope,
             [
@@ -437,7 +537,7 @@ test("uses the space for sparse native balance history", async ({
     name: "Account breakdown",
     exact: true,
   })
-  const amount = overview.getByText("0.037252 USD", { exact: true })
+  const amount = overview.getByText("$0.04", { exact: true })
   await expect(amount).toBeVisible()
   await expect(trend.locator("canvas")).toBeVisible()
   await captureVisualViews({
@@ -447,12 +547,9 @@ test("uses the space for sparse native balance history", async ({
     extensionDir,
   })
 
-  await expect(
-    overview.getByText("1 of 41 accounts have records"),
-  ).toBeVisible()
-  const amountButton = overview.getByRole("button", {
-    name: /View trend.*0\.037252 USD/,
-  })
+  await expect(overview.getByText("Updated today 1/41")).toBeVisible()
+  const amountButton = overview.getByRole("button", { name: /^USD.*balance/i })
+  await expect(amountButton).toHaveAttribute("title", /0.037252 USD/)
   const [overviewBounds, amountBounds, trendBounds, breakdownBounds] =
     await Promise.all([
       overview.boundingBox(),
@@ -460,7 +557,7 @@ test("uses the space for sparse native balance history", async ({
       trend.boundingBox(),
       breakdown.boundingBox(),
     ])
-  expect(amountBounds!.width).toBeGreaterThan(overviewBounds!.width * 0.8)
+  expect(amountBounds!.width).toBeGreaterThan(overviewBounds!.width * 0.3)
   expect(breakdownBounds!.y).toBeGreaterThanOrEqual(
     trendBounds!.y + trendBounds!.height,
   )
@@ -520,6 +617,14 @@ test("uses the space for sparse native balance history", async ({
   ).toBeVisible()
   await expect(trend).toBeHidden()
   await amountButton.click()
+  const wallet = page.getByRole("dialog")
+  await expect(
+    wallet.getByText("0.037252 USD", { exact: true }).first(),
+  ).toBeVisible()
+  await wallet
+    .getByRole("button", { name: /View trend/ })
+    .first()
+    .click()
   await expect(trend.getByRole("button", { name: /^Trend:/ })).toBeFocused()
 
   await page.getByRole("button", { name: "Filters", exact: true }).click()
@@ -550,7 +655,7 @@ test("keeps native asset history independent from legacy reference currency", as
 }) => {
   const worker = await getServiceWorker(context)
   const now = Date.now()
-  const earlier = now - 2 * 86_400_000
+  const earlier = now - 2 * DAY_MS
   const today = getDayKeyFromUnixSeconds(Math.floor(now / 1000))
   const referenceHistory = createBalanceSnapshots(now)["balance-account-a"]!
   const scope = {
@@ -590,7 +695,7 @@ test("keeps native asset history independent from legacy reference currency", as
     value: "4500",
     observedAt: earlier,
     source: { ...source, adapter: "token-fixture" },
-    validity: { kind: "expires", at: now - 86_400_000 },
+    validity: { kind: "expires", at: now - DAY_MS },
   })
   const fresh = balancePosition({
     ...cny,
@@ -671,7 +776,7 @@ test("keeps native asset history independent from legacy reference currency", as
       financialSnapshotsByAccountId: {
         "balance-peer": [
           {
-            source: "refresh",
+            source: DAILY_BALANCE_HISTORY_CAPTURE_SOURCES.Refresh,
             ...cashflow(peerScope, "5", "4"),
             balance: accountBalanceSnapshot(
               peerScope,
@@ -681,7 +786,7 @@ test("keeps native asset history independent from legacy reference currency", as
             ),
           },
           {
-            source: "refresh",
+            source: DAILY_BALANCE_HISTORY_CAPTURE_SOURCES.Refresh,
             balance: accountBalanceSnapshot(
               peerScope,
               [peerPosition("150", estimateStart)],
@@ -690,7 +795,7 @@ test("keeps native asset history independent from legacy reference currency", as
             ),
           },
           {
-            source: "refresh",
+            source: DAILY_BALANCE_HISTORY_CAPTURE_SOURCES.Refresh,
             balance: accountBalanceSnapshot(
               peerScope,
               [peerPosition("125", now)],
@@ -719,7 +824,7 @@ test("keeps native asset history independent from legacy reference currency", as
         ],
         "balance-account-a": [
           {
-            source: "refresh",
+            source: DAILY_BALANCE_HISTORY_CAPTURE_SOURCES.Refresh,
             ...cashflow(scope, "4", "7"),
             balance: accountBalanceSnapshot(
               scope,
@@ -729,7 +834,7 @@ test("keeps native asset history independent from legacy reference currency", as
             ),
           },
           {
-            source: "refresh",
+            source: DAILY_BALANCE_HISTORY_CAPTURE_SOURCES.Refresh,
             balance: accountBalanceSnapshot(
               scope,
               [fresh, inference],
@@ -925,12 +1030,21 @@ test("keeps native asset history independent from legacy reference currency", as
   await page.keyboard.press("Escape")
   await page
     .getByTestId(BALANCE_HISTORY_TEST_IDS.overview)
+    .getByRole("button", { name: "Converted history" })
+    .click()
+  await page
+    .getByRole("dialog")
     .getByRole("button", { name: "Reference exchange rates" })
     .click()
   await expect(
     page.getByText(/Native History · Reference.*1 USD = .* CNY/),
   ).toBeVisible()
   await page.keyboard.press("Escape")
+  await expect(
+    page.getByRole("dialog", { name: "Reference exchange rates" }),
+  ).toBeHidden()
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("dialog")).toBeHidden()
   records = await openRecords(/Ledger balance.*Console/)
   await expect(
     records.getByRole("cell", { name: "76.583 CNY", exact: true }),
@@ -957,15 +1071,27 @@ test("keeps native asset history independent from legacy reference currency", as
     await closeRecords()
   }
 
-  const periodSummary = page.getByRole("region", { name: "Period summary" })
+  await page
+    .getByTestId(BALANCE_HISTORY_TEST_IDS.overview)
+    .getByRole("button", { name: /Range net/ })
+    .click()
+  const periodSummary = page.getByRole("dialog", { name: "Period summary" })
   await expect(periodSummary.getByText("-2 CNY", { exact: true })).toBeVisible()
+  await page.keyboard.press("Escape")
   await expect(summary.getByText("-3 CNY", { exact: true })).toBeVisible()
   for (const label of ["Trend", "Account breakdown"]) {
     await page.getByRole("button", { name: new RegExp(`^${label}:`) }).click()
     await page.getByRole("menuitemradio", { name: "Net change · CNY" }).click()
   }
-  const netTrend = page.getByRole("img", { name: /Net change.*CNY/ })
-  await expect(netTrend.locator("canvas")).toBeVisible()
+  const netTrend = page.getByRole("region", { name: "Trend", exact: true })
+  await expect(
+    netTrend.getByRole("button", { name: /^Trend: Net change.*CNY/ }),
+  ).toBeVisible()
+  await expect(netTrend.getByRole("listitem")).toHaveText([
+    /Native History\s*-3 CNY/,
+    /Peer History\s*1 CNY/,
+  ])
+  await expect(netTrend.locator("canvas")).toHaveCount(0)
   const breakdown = page.getByRole("region", { name: "Account breakdown" })
   await expect(breakdown.getByText("-3 CNY", { exact: true })).toBeVisible()
   await expect(breakdown.getByText("1 CNY", { exact: true })).toBeVisible()
@@ -1790,7 +1916,7 @@ test("refreshes balance snapshots through the background runtime", async ({
     })
     .toEqual([
       expect.objectContaining({
-        source: "refresh",
+        source: DAILY_BALANCE_HISTORY_CAPTURE_SOURCES.Refresh,
         generation: expect.any(Number),
         balance: expect.objectContaining({
           positions: expect.arrayContaining([
@@ -1819,10 +1945,13 @@ test("refreshes balance snapshots through the background runtime", async ({
       .getByTestId(BALANCE_HISTORY_TEST_IDS.accountSummary)
       .getByRole("row", { name: /Balance Refresh Hub/ }),
   ).toBeVisible()
+  const spending = page
+    .getByTestId(BALANCE_HISTORY_TEST_IDS.overview)
+    .getByRole("button", { name: /Outcome total/ })
+  await expect(spending).toContainText("$0.47")
+  await spending.click()
   await expect(
-    page
-      .getByRole("region", { name: "Period summary" })
-      .getByText("0.469134 USD", { exact: true }),
+    page.getByRole("dialog").getByText("0.469134 USD", { exact: true }).first(),
   ).toBeVisible()
 })
 
@@ -1917,3 +2046,67 @@ for (const width of [320, 390]) {
     }
   })
 }
+
+test("refreshes only missing accounts and restores the full list after a coverage jump", async ({
+  page,
+  context,
+  extensionId,
+}) => {
+  const worker = await getServiceWorker(context)
+  const today = getDayKeyFromUnixSeconds(Date.now() / 1000)
+  const accounts = ["recorded", "pending"].map((id) =>
+    createStoredAccount({
+      id,
+      site_name: "Site " + id,
+      site_url: "https://" + id + ".example.com",
+    }),
+  )
+  await seedStoredAccounts(worker, accounts)
+  await seedUserPreferences(worker, {
+    balanceHistory: { enabled: true, retentionDays: 90 },
+  })
+  await seedDailyBalanceHistoryStore(worker, {
+    recorded: {
+      [today]: {
+        quota: 1000000,
+        today_income: null,
+        today_quota_consumption: null,
+        capturedAt: Date.now(),
+        source: DAILY_BALANCE_HISTORY_CAPTURE_SOURCES.Refresh,
+      },
+    },
+  })
+  for (const account of accounts)
+    await stubNewApiSiteRoutes(context, { baseUrl: account.site_url })
+  await page.goto(BALANCE_HISTORY_URL(extensionId))
+  const overview = page.getByTestId(BALANCE_HISTORY_TEST_IDS.overview)
+  const table = page.getByTestId(BALANCE_HISTORY_TEST_IDS.accountSummary)
+  await expect(overview.getByText("Updated today 1/2")).toBeVisible()
+  await table.getByRole("searchbox").fill("recorded")
+  await overview.getByRole("button", { name: /1 pending/ }).click()
+  await expect(table.getByRole("searchbox")).toHaveValue("")
+  await expect(table.getByText("Site recorded")).toHaveCount(0)
+  await expect(table.getByText("Site pending")).toBeVisible()
+  await table.getByRole("button", { name: /Clear/ }).click()
+  await expect(table.getByText("Site recorded")).toBeVisible()
+  const requests: string[] = []
+  context.on("request", (request) =>
+    requests.push(new URL(request.url()).hostname),
+  )
+  await overview.getByRole("button", { name: /1 pending/ }).click()
+  await overview.getByRole("button", { name: "Updated today 1/2" }).click()
+  const coverage = page.getByRole("dialog")
+  await coverage.getByRole("button", { name: "Refresh missing" }).click()
+  await expect(coverage.getByText("Updated today 2/2")).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(coverage).toBeHidden()
+  await expect(overview.getByText("Updated today 2/2")).toBeVisible()
+  await expect(table.getByText("Site recorded")).toBeVisible()
+  await expect(table.getByText("Site pending")).toBeVisible()
+  expect(requests).not.toContain("recorded.example.com")
+  expect(requests).toContain("pending.example.com")
+  expect(
+    (await readDailyBalanceHistoryStore(worker))?.financialSnapshotsByAccountId
+      ?.recorded,
+  ).toBeUndefined()
+})

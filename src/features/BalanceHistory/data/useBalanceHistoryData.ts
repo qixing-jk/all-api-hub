@@ -85,75 +85,82 @@ export function useBalanceHistoryData(
     }
   }, [enabled, loadData])
 
-  const handleRefreshNow = useCallback(async () => {
-    if (!mountedRef.current) return
-    const tracker = startProductAnalyticsAction({
-      featureId: PRODUCT_ANALYTICS_FEATURE_IDS.BalanceHistory,
-      actionId: PRODUCT_ANALYTICS_ACTION_IDS.RefreshBalanceHistorySnapshots,
-      surfaceId: balanceHistorySurface,
-      entrypoint: optionsEntrypoint,
-    })
-    let toastId: string | undefined
-    let captureComplete = false
-    try {
-      toastId = toast.loading(t("messages.loading.refreshing"))
-      loadingToastIdsRef.current.add(toastId)
-      await withProtectionBypassUserCommand(
-        PROTECTION_BYPASS_USER_COMMANDS.RefreshAllAccounts,
-        PROTECTION_BYPASS_SURFACES.Options,
-        async (protectionBypassExecution) => {
-          const response = await sendBalanceHistoryMessage(
-            BalanceHistoryMessageTypes.RefreshNow,
-            {
-              ...(selectedAccountIds.length
-                ? { accountIds: selectedAccountIds }
-                : {}),
-              protectionBypassExecution,
-            },
+  const [isRefreshing, setRefreshing] = useState(false)
+  const handleRefreshNow = useCallback(
+    async (missing?: string[]) => {
+      if (!mountedRef.current || missing?.length === 0) return
+      const targets = missing ?? selectedAccountIds
+      setRefreshing(true)
+      const tracker = startProductAnalyticsAction({
+        featureId: PRODUCT_ANALYTICS_FEATURE_IDS.BalanceHistory,
+        actionId: PRODUCT_ANALYTICS_ACTION_IDS.RefreshBalanceHistorySnapshots,
+        surfaceId: balanceHistorySurface,
+        entrypoint: optionsEntrypoint,
+      })
+      let toastId: string | undefined
+      let captureComplete = false
+      try {
+        toastId = toast.loading(t("messages.loading.refreshing"))
+        loadingToastIdsRef.current.add(toastId)
+        await withProtectionBypassUserCommand(
+          PROTECTION_BYPASS_USER_COMMANDS.RefreshAllAccounts,
+          PROTECTION_BYPASS_SURFACES.Options,
+          async (protectionBypassExecution) => {
+            const response = await sendBalanceHistoryMessage(
+              BalanceHistoryMessageTypes.RefreshNow,
+              {
+                ...(targets.length ? { accountIds: targets } : {}),
+                protectionBypassExecution,
+              },
+            )
+
+            if (!response?.success) {
+              throw new Error(response?.error || "Unknown error")
+            }
+            if (!response.data)
+              throw new Error(t("messages.error.captureResultUnavailable"))
+
+            captureComplete = response.data.failed === 0
+            const counts = {
+              captured: response.data.success,
+              uncaptured: response.data.failed,
+            }
+            if (mountedRef.current) {
+              if (captureComplete)
+                toast.success(t("messages.success.refreshCompleted", counts), {
+                  id: toastId,
+                })
+              else
+                toast.warning(t("messages.warning.refreshIncomplete", counts), {
+                  id: toastId,
+                })
+            }
+            await loadData()
+          },
+        )
+        if (captureComplete) tracker.complete(PRODUCT_ANALYTICS_RESULTS.Success)
+        else
+          tracker.complete(PRODUCT_ANALYTICS_RESULTS.Failure, {
+            errorCategory: PRODUCT_ANALYTICS_ERROR_CATEGORIES.Unknown,
+          })
+      } catch (error) {
+        if (mountedRef.current)
+          toast.error(
+            t("messages.error.refreshFailed", {
+              error: getErrorMessage(error),
+            }),
+            { id: toastId },
           )
-
-          if (!response?.success) {
-            throw new Error(response?.error || "Unknown error")
-          }
-          if (!response.data)
-            throw new Error(t("messages.error.captureResultUnavailable"))
-
-          captureComplete = response.data.failed === 0
-          const counts = {
-            captured: response.data.success,
-            uncaptured: response.data.failed,
-          }
-          if (mountedRef.current) {
-            if (captureComplete)
-              toast.success(t("messages.success.refreshCompleted", counts), {
-                id: toastId,
-              })
-            else
-              toast.warning(t("messages.warning.refreshIncomplete", counts), {
-                id: toastId,
-              })
-          }
-          await loadData()
-        },
-      )
-      if (captureComplete) tracker.complete(PRODUCT_ANALYTICS_RESULTS.Success)
-      else
         tracker.complete(PRODUCT_ANALYTICS_RESULTS.Failure, {
           errorCategory: PRODUCT_ANALYTICS_ERROR_CATEGORIES.Unknown,
         })
-    } catch (error) {
-      if (mountedRef.current)
-        toast.error(
-          t("messages.error.refreshFailed", { error: getErrorMessage(error) }),
-          { id: toastId },
-        )
-      tracker.complete(PRODUCT_ANALYTICS_RESULTS.Failure, {
-        errorCategory: PRODUCT_ANALYTICS_ERROR_CATEGORIES.Unknown,
-      })
-    } finally {
-      if (toastId) loadingToastIdsRef.current.delete(toastId)
-    }
-  }, [loadData, selectedAccountIds, t])
+      } finally {
+        if (mountedRef.current) setRefreshing(false)
+        if (toastId) loadingToastIdsRef.current.delete(toastId)
+      }
+    },
+    [loadData, selectedAccountIds, t],
+  )
 
   const handlePruneNow = useCallback(async () => {
     if (!mountedRef.current) return
@@ -201,6 +208,7 @@ export function useBalanceHistoryData(
     loadError,
     retryLoad: loadData,
     hasLoadedData: store !== null,
+    isRefreshing,
     handleRefreshNow,
     handlePruneNow,
   }

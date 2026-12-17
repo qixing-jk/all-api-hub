@@ -179,7 +179,13 @@ export function buildMultiSeriesTrendOption(params: {
         ellipsis: "…",
       },
     },
-    grid: { left: 16, right: 16, top: 40, bottom: 24, containLabel: true },
+    grid: {
+      left: 16,
+      right: 16,
+      top: yAxisLabel ? 62 : 40,
+      bottom: 24,
+      containLabel: true,
+    },
     xAxis: {
       type: "category",
       data: dayKeys,

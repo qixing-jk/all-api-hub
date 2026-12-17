@@ -55,6 +55,7 @@ describe("BalanceHistory echartsOptions", () => {
       showSymbol: true,
       connectNulls: false,
     })
+    expect(option.grid.top).toBeGreaterThanOrEqual(56)
     expect(option.yAxis.axisLabel.formatter(12, 0)).toBe("$12")
     expect(
       option.tooltip.valueFormatter(new Date("2026-01-01T00:00:00Z"), 2),

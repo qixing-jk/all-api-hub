@@ -2,8 +2,9 @@ import { useTranslation } from "react-i18next"
 
 import { EChart } from "~/components/charts/EChart"
 import { SegmentedControl } from "~/components/SegmentedControl"
+import { InlineMessage } from "~/components/ui"
 import { BoundedDateField } from "~/components/ui/BoundedDateField"
-import { BALANCE_HISTORY_TREND_CHART_TYPES } from "~/features/BalanceHistory/contracts"
+import { BALANCE_HISTORY_BREAKDOWN_CHART_TYPES } from "~/features/BalanceHistory/contracts"
 import { BalanceHistoryMetricMenu } from "~/features/BalanceHistory/reporting/BalanceHistoryMetricMenu"
 import { type useBalanceHistoryViewModel } from "~/features/BalanceHistory/workspace/useBalanceHistoryViewModel"
 import { cn } from "~/lib/utils"
@@ -80,29 +81,29 @@ export function BalanceHistoryBreakdown({
             : "flex flex-wrap items-center gap-x-4 gap-y-density-3"
         }
       >
-        <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-3 gap-y-density-3">
-          <div className="min-w-0 space-y-density-1">
-            <BalanceHistoryMetricMenu
-              title={t("breakdown.title")}
-              metric={effectiveBreakdownMetric}
-              nativeMetric={nativeBreakdown}
-              nativeMetrics={nativeMetrics}
-              hasReferenceBalance={hasReferenceBalance}
-              referenceMetrics={model.referenceMetrics}
-              currencyType={model.currencyType}
-              estimatedTodayIncomeEnabled={estimatedTodayIncomeEnabled}
-              onChange={selectBreakdownMetric}
-            />
-            <div className="text-xs text-muted-foreground">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-1 gap-y-density-1">
+          <BalanceHistoryMetricMenu
+            title={t("breakdown.title")}
+            metric={effectiveBreakdownMetric}
+            nativeMetric={nativeBreakdown}
+            nativeMetrics={nativeMetrics}
+            hasReferenceBalance={hasReferenceBalance}
+            referenceMetrics={model.referenceMetrics}
+            currencyType={model.currencyType}
+            estimatedTodayIncomeEnabled={estimatedTodayIncomeEnabled}
+            onChange={selectBreakdownMetric}
+          >
+            <span>
               {t("breakdown.coverage", {
                 covered: breakdownData.coveredAccounts,
                 total: breakdownData.totalAccounts,
               })}
-            </div>
-          </div>
+            </span>
+          </BalanceHistoryMetricMenu>
 
           {hasComparison && (
             <SegmentedControl
+              className="ms-auto [&>button]:min-h-7 [&>button]:min-w-10"
               layout="fit"
               size="sm"
               aria-label={t("breakdown.controls.chartType")}
@@ -110,12 +111,12 @@ export function BalanceHistoryBreakdown({
               onValueChange={setBreakdownChartType}
               options={[
                 {
-                  value: "pie",
+                  value: BALANCE_HISTORY_BREAKDOWN_CHART_TYPES.Pie,
                   label: t("breakdown.chartTypes.pie"),
                   disabled: !breakdownData.canUsePie,
                 },
                 {
-                  value: BALANCE_HISTORY_TREND_CHART_TYPES.Bar,
+                  value: BALANCE_HISTORY_BREAKDOWN_CHART_TYPES.Bar,
                   label: t("breakdown.chartTypes.bars"),
                 },
               ]}
@@ -123,21 +124,22 @@ export function BalanceHistoryBreakdown({
           )}
         </div>
 
+        {hasComparison && hasNegativeValues && (
+          <InlineMessage size="sm" tone="info" role="note">
+            {t("breakdown.hints.pieDisabledForNegative")}
+          </InlineMessage>
+        )}
+
         {isBalanceMetric && (
           <BoundedDateField
-            className="w-72 max-w-full"
+            compactCalendar
+            className="flex w-full max-w-sm flex-wrap items-center gap-x-3 [&>[data-slot=field-content]]:flex-[1_1_11rem]"
             label={t("breakdown.controls.reference")}
             value={breakdownBalanceDayKey || effectiveRange.endDayKey}
             min={effectiveRange.startDayKey}
             max={effectiveRange.endDayKey}
             onChange={setBreakdownBalanceDayKey}
           />
-        )}
-
-        {hasComparison && hasNegativeValues && (
-          <div className="text-xs text-muted-foreground">
-            {t("breakdown.hints.pieDisabledForNegative")}
-          </div>
         )}
 
         {singleEntry ? (
@@ -152,18 +154,18 @@ export function BalanceHistoryBreakdown({
             <EChart option={breakdownOption} />
           </div>
         ) : entries.length > 0 ? (
-          <ul className="max-h-80 space-y-density-3 overflow-y-auto pr-1">
+          <ul className="max-h-80 space-y-density-3 overflow-y-auto pr-1 min-[1200px]:max-h-56">
             {entries.map(({ name, value, formattedValue }) => (
               <li key={name} className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-xs [overflow-wrap:anywhere]">
                   <span>{name}</span>
-                  <span className="ms-auto font-medium tabular-nums">
+                  <span className="ms-auto text-[length:calc(0.8125rem+var(--text-size-increment))] font-semibold tabular-nums">
                     {formattedValue}
                   </span>
                 </div>
                 <div
                   aria-hidden="true"
-                  className="relative h-2 rounded-sm bg-surface-subtle"
+                  className="relative h-1.5 rounded-full bg-border"
                 >
                   {hasNegativeValues && (
                     <span

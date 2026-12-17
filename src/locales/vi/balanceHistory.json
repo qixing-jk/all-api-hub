@@ -23,6 +23,33 @@
   "charts": {
     "view": "Chế độ xem biểu đồ"
   },
+  "dashboard": {
+    "active": "Có sử dụng",
+    "all": "Tất cả",
+    "archive": "Bản ghi cuối",
+    "capture": "Ghi ngay",
+    "conflict": "Xung đột · đã loại",
+    "currency": "Tiền tệ gốc",
+    "excludedCount": "Loại do xung đột · {{total}}",
+    "explanation": "Dùng số dư gần nhất trong kỳ của từng tài khoản. Tài khoản có thể dùng chung ví sẽ không được tính vào tổng số dư và thu chi theo tiền gốc dù đã cập nhật.",
+    "extras": "Hạn mức khác",
+    "latestSnapshot": "Bản ghi mới nhất",
+    "noBillingDay": "Số liệu mới nhất · thiếu ngày tính phí",
+    "noFlow": "Không có thu chi · Xem lý do",
+    "noFlowHint": "Không có thu chi đã ghi cho các tài khoản được tính. Hãy mở rộng khoảng thời gian hoặc kiểm tra cài đặt ghi dữ liệu.",
+    "noWallet": "Không có số dư USD hoặc CNY để cộng",
+    "paused": "Đã tạm dừng ghi. Bạn vẫn có thể xem lịch sử đã lưu.",
+    "pending": "Chờ cập nhật",
+    "pendingCount_other": "{{count}} chờ cập nhật",
+    "reference": "Tham khảo",
+    "resume": "Tiếp tục ghi",
+    "retryMissing": "Cập nhật phần thiếu",
+    "sharedWallet": "Có thể dùng chung ví · không tính vào tổng",
+    "singleDay": "Cần ít nhất hai ngày dữ liệu để xem xu hướng. Hãy mở rộng khoảng thời gian hoặc cập nhật vào ngày khác.",
+    "updated": "Đã cập nhật hôm nay {{updated}}/{{total}}",
+    "version": "Định dạng lịch sử không được hỗ trợ. Hãy cập nhật tiện ích và thử lại. Dữ liệu đã lưu vẫn được giữ nguyên.",
+    "zero": "Không sử dụng"
+  },
   "description": "Xem số dư và hạn mức của từng tài khoản thay đổi theo thời gian.",
   "empty": {
     "description": "Bật lịch sử số dư và làm mới bất kỳ tài khoản nào để ghi lại ảnh chụp nhanh đầu tiên.",
@@ -77,6 +104,7 @@
     "coverage": "Số ngày có giá trị tham khảo",
     "currency": "Tiền tệ tham khảo",
     "currencyHint": "Số tiền bằng CNY dùng tỷ giá hiện tại của tài khoản.",
+    "missingEnd": "Không có bản ghi số dư cũ vào ngày cuối kỳ ({{day}}). Các bản ghi mới nhất bên dưới chỉ để tham khảo và không tính vào tổng theo nguyên tệ.",
     "referenceRate": "{{account}} · Tham khảo ngày {{date}}: 1 USD = {{rate}} CNY",
     "referenceRates": "Tỷ giá tham chiếu",
     "showColumns": "Hiện các cột số tiền quy đổi",
@@ -245,7 +273,7 @@
   "warnings": {
     "cashflowDisabled": {
       "description": "Đã tắt \"Hiển thị thu chi hôm nay\" và chưa bật \"Thu thập cuối ngày\". Vui lòng bật một trong hai để ghi lại thu nhập/chi phí.",
-      "title": "Lịch sử thu nhập/chi phí sẽ trống"
+      "title": "Đã tắt ghi nhận thu chi mới"
     }
   }
 }

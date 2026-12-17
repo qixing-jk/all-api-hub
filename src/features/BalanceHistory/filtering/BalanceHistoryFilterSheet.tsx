@@ -1,5 +1,5 @@
-import { Funnel } from "lucide-react"
-import { useRef, type ComponentProps, type ReactNode } from "react"
+import { CalendarDays, Funnel } from "lucide-react"
+import { useRef, type ComponentProps } from "react"
 import { useTranslation } from "react-i18next"
 
 import { Button } from "~/components/ui"
@@ -13,8 +13,8 @@ import {
 } from "~/components/ui/sheet"
 import { getBalanceHistoryQuickRangeLabel } from "~/features/BalanceHistory/reporting/presentation"
 import type { useBalanceHistoryViewModel } from "~/features/BalanceHistory/workspace/useBalanceHistoryViewModel"
-import { cn } from "~/lib/utils"
 
+import { HISTORY_CURRENCY_FILTERS } from "../contracts"
 import { BalanceHistoryFilters } from "./BalanceHistoryFilters"
 
 type FilterSummaryModel = Pick<
@@ -28,11 +28,7 @@ type FilterSummaryModel = Pick<
 /** Show the report filter summary and open its controls on demand. */
 export function BalanceHistoryFilterSheet({
   model,
-  heading,
-  periodEnd,
 }: {
-  heading?: string
-  periodEnd?: ReactNode
   model: ComponentProps<typeof BalanceHistoryFilters>["model"] &
     FilterSummaryModel
 }) {
@@ -57,6 +53,8 @@ export function BalanceHistoryFilterSheet({
   ).format(selectedTags)
   const summary = [
     dateRange,
+    model.nativeCurrency !== HISTORY_CURRENCY_FILTERS.All &&
+      model.nativeCurrency,
     t("filters.accountCount", { count: model.effectiveAccountCount }),
     tagSummary,
   ]
@@ -67,33 +65,15 @@ export function BalanceHistoryFilterSheet({
     <div
       role="group"
       aria-label={t("filters.title")}
-      className={cn(
-        "max-w-full min-w-0 items-center gap-x-3 gap-y-density-1",
-        heading ? "grid grid-cols-[minmax(0,1fr)_auto]" : "flex flex-wrap",
-      )}
+      className="flex max-w-full min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-density-1"
     >
-      {heading && (
-        <h2 className="col-start-1 row-start-1 text-sm font-semibold [overflow-wrap:anywhere]">
-          {heading}
-        </h2>
-      )}
-      <div
-        className={cn(
-          "flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-density-1 text-xs text-muted-foreground",
-          heading && "col-span-2 col-start-1 row-start-2",
-        )}
-      >
-        <span className="max-w-full min-w-0 truncate" title={summary}>
+      <div className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
+        <CalendarDays aria-hidden className="size-4 shrink-0" />
+        <span className="truncate" title={summary}>
           {summary}
         </span>
-        {periodEnd}
       </div>
-      <div
-        className={cn(
-          "flex shrink-0 items-center gap-x-2",
-          heading && "col-start-2 row-start-1",
-        )}
-      >
+      <div className="flex shrink-0 items-center gap-x-2">
         {model.hasActiveFilters && (
           <Button
             size="sm"

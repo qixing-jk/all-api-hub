@@ -1,10 +1,12 @@
 import userEvent from "@testing-library/user-event"
-import type { ReactNode } from "react"
+import { createRef, type ReactNode } from "react"
 import { describe, expect, it, vi } from "vitest"
 
 import { CURRENCIES } from "~/constants/money"
+import { HISTORY_TABLE_FILTERS } from "~/features/BalanceHistory/contracts"
 import BalanceHistoryAccountSummaryTable, {
   type BalanceHistoryAccountSummaryRow,
+  type HistoryTableHandle,
 } from "~/features/BalanceHistory/reporting/BalanceHistoryAccountSummaryTable"
 import { accountBalanceScope } from "~/services/accounts/balanceSnapshot"
 import { balancePosition } from "~/services/amounts/balance"
@@ -14,7 +16,7 @@ import {
   OBSERVATION_STATUSES,
 } from "~/services/amounts/financialConstants"
 import { FINANCIAL_HISTORY_ACTIVITY_KINDS } from "~/services/history/dailyBalanceHistory/constants"
-import { render, screen, within } from "~~/tests/test-utils/render"
+import { act, render, screen, within } from "~~/tests/test-utils/render"
 
 vi.mock("react-i18next", async (importOriginal) => {
   const actual = await importOriginal<typeof import("react-i18next")>()
@@ -663,3 +665,59 @@ describe("BalanceHistoryAccountSummaryTable", () => {
     expect(getAccountOrder()).toEqual(["Alpha", "Zulu", "Mike"])
   })
 })
+
+it("searches across all pages and returns to the first page of matching accounts", async () => {
+  const user = userEvent.setup()
+  const rows = Array.from({ length: 27 }, (_, i) =>
+    buildRow({ id: String(i), label: "Cloud " + String(i).padStart(2, "0") }),
+  )
+  render(
+    <BalanceHistoryAccountSummaryTable
+      rows={rows}
+      currencySymbol="$"
+      isLoading={false}
+    />,
+  )
+  expect(await screen.findByText("Cloud 00")).toBeVisible()
+  expect(screen.queryByText("Cloud 26")).toBeNull()
+  await user.click(screen.getByRole("button", { name: /pagination.next/ }))
+  expect(screen.getByText("Cloud 26")).toBeVisible()
+  await user.type(screen.getByRole("searchbox"), "cloud 01")
+  expect(getAccountOrder()).toEqual(["Cloud 01"])
+})
+
+it.each(Object.values(HISTORY_TABLE_FILTERS))(
+  "resets an obsolete %s status and distinguishes a mobile search miss",
+  async (filter) => {
+    useIsMobile.mockReturnValue(true)
+    try {
+      const user = userEvent.setup()
+      const navigationRef = createRef<HistoryTableHandle>()
+      const rows = [
+        buildRow({ id: "a", label: "Alpha" }),
+        buildRow({ id: "b", label: "Beta" }),
+      ]
+      const table = (ids: string[]) => (
+        <BalanceHistoryAccountSummaryTable
+          navigationRef={navigationRef}
+          rows={rows}
+          pending={ids}
+          conflicts={new Set(ids)}
+          isLoading={false}
+          currencySymbol="$"
+        />
+      )
+      const { rerender } = render(table(["a"]))
+      act(() => navigationRef.current!.jump(filter))
+      expect(screen.queryByText("Beta")).toBeNull()
+      rerender(table([]))
+      expect(screen.getByText("Beta")).toBeVisible()
+      rerender(table(["a"]))
+      expect(screen.getByText("Beta")).toBeVisible()
+      await user.type(screen.getByRole("searchbox"), "zzz")
+      expect(screen.getByText("balanceHistory:filters.noResults")).toBeVisible()
+    } finally {
+      useIsMobile.mockReturnValue(false)
+    }
+  },
+)

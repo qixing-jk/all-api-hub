@@ -1,25 +1,55 @@
+import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
 import { CURRENCIES } from "~/constants/money"
+import { HISTORY_METRIC_PREFIXES } from "~/features/BalanceHistory/contracts"
 import { createBalanceHistoryPreview } from "~/features/BalanceHistory/data/createBalanceHistoryPreview"
+import { BalanceHistoryOverview } from "~/features/BalanceHistory/reporting/BalanceHistoryOverview"
+import { BalanceHistoryTrend } from "~/features/BalanceHistory/reporting/BalanceHistoryTrend"
+import { FinancialHistoryRecords } from "~/features/BalanceHistory/reporting/FinancialHistoryRecords"
+import { BALANCE_HISTORY_TEST_IDS } from "~/features/BalanceHistory/testIds"
 import { useBalanceHistoryViewModel } from "~/features/BalanceHistory/workspace/useBalanceHistoryViewModel"
 import { REPORT_PREVIEW_SCENARIOS } from "~/features/DevPanel/reportPreviewScenarios"
+import {
+  accountAllowanceObservation,
+  ALLOWANCE_IDENTITY_KINDS,
+} from "~/services/accounts/allowances"
 import {
   accountBalanceScope,
   accountBalanceSnapshot,
 } from "~/services/accounts/balanceSnapshot"
 import { balancePosition, observeAmount } from "~/services/amounts/balance"
+import { budgetConstraint } from "~/services/amounts/budgets"
 import {
   ASSET_KINDS,
+  BALANCE_INSTRUMENTS,
+  BALANCE_RELATIONS,
+  BALANCE_ROLES,
+  BALANCE_VALIDITY_KINDS,
+  BUDGET_LIMIT_STATES,
+  EVIDENCE_KINDS,
+  FINANCIAL_COVERAGE,
+  FINANCIAL_ENUMERATION,
   FINANCIAL_SETTLEMENT_STATUSES,
   INCOME_CLASSIFICATIONS,
+  OBSERVATION_STATUSES,
 } from "~/services/amounts/financialConstants"
 import { DAILY_BALANCE_HISTORY_METRICS } from "~/services/history/dailyBalanceHistory/constants"
+import { DAILY_BALANCE_HISTORY_CAPTURE_SOURCES } from "~/types/dailyBalanceHistory"
 import {
   getDayKeyFromUnixSeconds,
   subtractDaysFromDayKey,
 } from "~/utils/core/dayKey"
-import { act, renderHook, waitFor } from "~~/tests/test-utils/render"
+import {
+  act,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from "~~/tests/test-utils/render"
+
+const DAY_MS = 86_400_000
 
 it("builds the mixed preview with archived days, native balances and distinct activity", () => {
   vi.useFakeTimers({ toFake: ["Date"] })
@@ -84,7 +114,7 @@ function activityPreview() {
       adapter: "fixture",
       operation: "cashflow",
       contractVersion: "1",
-      kind: "reported" as const,
+      kind: EVIDENCE_KINDS.Reported,
     }
     const observation = {
       asset,
@@ -94,11 +124,11 @@ function activityPreview() {
         end: now,
         timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       },
-      coverage: "complete" as const,
+      coverage: FINANCIAL_COVERAGE.Complete,
     }
     preview.store.financialSnapshotsByAccountId![account.id] = [
       {
-        source: "refresh",
+        source: DAILY_BALANCE_HISTORY_CAPTURE_SOURCES.Refresh,
         balance: accountBalanceSnapshot(
           scope,
           [
@@ -137,8 +167,8 @@ function activityPreview() {
       balanceUsd: 10,
       incomeUsd: 1.25,
       consumptionUsd: 0.75,
-      capturedAt: now - 86_400_000,
-      source: "refresh",
+      capturedAt: now - DAY_MS,
+      source: DAILY_BALANCE_HISTORY_CAPTURE_SOURCES.Refresh,
     },
   }
   return preview
@@ -272,8 +302,14 @@ describe("Balance History native metric workflow", () => {
     expect(result.current.breakdownData.values).toEqual([3])
     act(() => {
       result.current.handleCurrencyChange(CURRENCIES.USD)
-      result.current.selectTrendMetric("reference:income")
-      result.current.selectBreakdownMetric("reference:outcome")
+      result.current.selectTrendMetric(
+        HISTORY_METRIC_PREFIXES.Reference +
+          DAILY_BALANCE_HISTORY_METRICS.Income,
+      )
+      result.current.selectBreakdownMetric(
+        HISTORY_METRIC_PREFIXES.Reference +
+          DAILY_BALANCE_HISTORY_METRICS.Outcome,
+      )
     })
     expect(result.current.nativeTrend).toBeUndefined()
     expect(result.current.trendOption.series).toContainEqual(
@@ -283,4 +319,331 @@ describe("Balance History native metric workflow", () => {
     )
     expect(result.current.breakdownData.values).toEqual([0.75])
   })
+})
+
+it("keeps undated site readings attributed and applies native currency without changing reference settings", async () => {
+  const preview = activityPreview()
+  const id = preview.accounts[0]!.id
+  const snapshot = preview.store.financialSnapshotsByAccountId![id]![0]!
+  const { asset, scope, amount, window } = snapshot.settledConsumption![0]!
+  snapshot.reportedDayCosts = [{ asset, scope, amount, window }]
+  const { result } = renderHook(() => useBalanceHistoryViewModel(preview))
+  await waitFor(() => expect(result.current?.nativeActivity).toBeDefined())
+  expect(result.current.nativeTrendPresentation?.singleDayRows).toHaveLength(1)
+  const reading = result.current.nativeActivity.find((entry) => entry.siteDay)
+  expect(reading).toMatchObject({
+    accountId: id,
+    accountLabel: result.current.accountDisplayLabelById.get(id),
+    latestReading: true,
+    observedAt: window.end,
+  })
+  const reference = result.current.currencyType
+  act(() => result.current.setNativeCurrency(CURRENCIES.CNY))
+  expect(result.current.currencyType).toBe(reference)
+  expect(result.current.tableRows).toHaveLength(1)
+  expect(result.current.walletTotals.map((row) => row.code)).toEqual(["CNY"])
+  expect(
+    result.current.nativeActivity.every(
+      (entry) => entry.currencyCode === CURRENCIES.CNY,
+    ),
+  ).toBe(true)
+  act(() => result.current.resetFilters())
+  expect(result.current.walletTotals).toHaveLength(2)
+})
+
+it("treats a range with only old reference snapshots as archived, without a pending refresh list", async () => {
+  const preview = activityPreview()
+  preview.store.financialSnapshotsByAccountId = {}
+  const { result } = renderHook(() => useBalanceHistoryViewModel(preview))
+  await waitFor(() =>
+    expect(result.current?.coverage).toMatchObject({
+      archived: true,
+      pending: [],
+      lastDay: subtractDaysFromDayKey(
+        getDayKeyFromUnixSeconds(Date.now() / 1000),
+        1,
+      ),
+    }),
+  )
+})
+
+function unlimitedPreview() {
+  const preview = activityPreview()
+  preview.accounts = preview.accounts.slice(0, 1)
+  const id = preview.accounts[0]!.id
+  const snapshot = preview.store.financialSnapshotsByAccountId![id]![0]!
+  const { asset, scope, amount, window } = snapshot.settledConsumption![0]!
+  const source = amount.source
+  const now = window.end
+  preview.store.referenceSnapshotsByAccountId = {}
+  preview.store.financialSnapshotsByAccountId![id] = [
+    {
+      source: DAILY_BALANCE_HISTORY_CAPTURE_SOURCES.Refresh,
+      reportedDayCosts: [{ asset, scope, amount, window }],
+      allowances: accountAllowanceObservation(
+        scope,
+        [
+          {
+            source,
+            collectionKey: "plans",
+            enumeration: FINANCIAL_ENUMERATION.Complete,
+            entries: ["5H", "7D", "30D"].map((label) => ({
+              id: label,
+              label,
+              identityKind: ALLOWANCE_IDENTITY_KINDS.Upstream,
+              collectionKey: "plans",
+              validity: { kind: BALANCE_VALIDITY_KINDS.Unknown },
+              constraint: budgetConstraint({
+                scope,
+                asset,
+                source,
+                observedAt: now,
+                limitState: BUDGET_LIMIT_STATES.Unlimited,
+              }),
+            })),
+          },
+        ],
+        now,
+      ).allowances,
+    },
+  ]
+  return { preview, id, now }
+}
+
+it("keeps the finite plan name on historical amounts when the current plan is unlimited", async () => {
+  const { preview, id, now } = unlimitedPreview()
+  const snapshots = preview.store.financialSnapshotsByAccountId![id]!
+  const current = snapshots[0]!.allowances!
+  const entry = current.entries[0]!
+  entry.label = "Pro · 5H"
+  const yesterday = now - DAY_MS
+  const { scope, asset, stateObservation } = entry.constraint
+  snapshots.unshift({
+    source: DAILY_BALANCE_HISTORY_CAPTURE_SOURCES.Refresh,
+    allowances: {
+      ...current,
+      capturedAt: yesterday,
+      entries: [
+        {
+          ...entry,
+          label: "Lite · 5H",
+          constraint: budgetConstraint({
+            scope,
+            asset,
+            source: stateObservation.source,
+            observedAt: yesterday,
+            limitState: BUDGET_LIMIT_STATES.Finite,
+            remaining: "0.75",
+          }),
+        },
+      ],
+    },
+  })
+  const { model } = await renderOverview(preview)
+  expect(model.coverage.updated).toBe(1)
+  expect(screen.queryByText(/dashboard.extras/)).not.toBeInTheDocument()
+  const metric = model.nativeBalanceMetrics[0]!
+  expect(metric.latest[0]!.amount).toBeUndefined()
+  expect(metric.series[0]!.values.slice(-2)).toEqual([0.75, null])
+  expect(metric.label).toContain("Lite · 5H")
+  const item = metric.latest[0]!.item
+  expect(item.allowance?.label).toBe("Pro · 5H")
+  render(
+    <FinancialHistoryRecords
+      item={item}
+      title="Pro · 5H"
+      showNetInflow={false}
+    />,
+  )
+  const table = await screen.findByRole("table", { name: "Pro · 5H" })
+  expect(within(table).getByRole("row", { name: /0[.]75/ })).toHaveTextContent(
+    "Lite · 5H",
+  )
+})
+
+it("counts known unlimited windows as observations without inventing a monetary balance", async () => {
+  const { preview, id, now } = unlimitedPreview()
+  const { result } = renderHook(() => useBalanceHistoryViewModel(preview))
+  await waitFor(() => expect(result.current?.tableRows).toHaveLength(1))
+  expect(result.current.coverage.latest.get(id)).toBe(
+    getDayKeyFromUnixSeconds(now / 1000),
+  )
+  expect(result.current.coverage.pending).toEqual([])
+  expect(result.current.walletTotals).toEqual([])
+
+  render(<BalanceHistoryTrend model={result.current} />)
+  const trend = within(
+    await screen.findByRole("region", { name: /trend.title/ }),
+  )
+  expect(trend.getByText(/trend.emptyMetric/)).toBeVisible()
+  expect(trend.queryAllByRole("button")).toHaveLength(0)
+  expect(trend.queryByRole("radiogroup")).not.toBeInTheDocument()
+})
+
+async function renderOverview(
+  preview: ReturnType<typeof activityPreview>,
+  cashflowWarning = false,
+) {
+  const { result } = renderHook(() => useBalanceHistoryViewModel(preview))
+  await waitFor(() => expect(result.current?.nativeActivity).toBeDefined())
+  const model = {
+    ...result.current,
+    shouldShowCashflowWarning: cashflowWarning,
+  }
+  render(
+    <BalanceHistoryOverview
+      model={model}
+      onViewTrend={vi.fn()}
+      onJump={vi.fn()}
+    />,
+  )
+  await screen.findByTestId(BALANCE_HISTORY_TEST_IDS.overview)
+  return { model, user: userEvent.setup() }
+}
+
+it("reconciles a single day of recorded cashflow by currency even when collection is now off", async () => {
+  const preview = activityPreview()
+  const first =
+    preview.store.financialSnapshotsByAccountId![preview.accounts[0]!.id]![0]!
+  const cost = first.settledConsumption![0]!
+  cost.amount = observeAmount("6", cost.amount.source, cost.window.end)
+  const { user } = await renderOverview(preview, true)
+  const net = screen.getByRole("button", { name: /-.*2[.,]00/ })
+  expect(within(net).getByText(/2[.,]00/)).toHaveClass("text-cashflow-expense")
+  await user.click(net)
+  const dialog = screen.getByRole("dialog")
+  expect(dialog).not.toHaveTextContent("dashboard.singleDay")
+  expect(
+    within(dialog)
+      .getAllByText(/^[+-]?[0-9]+ (USD|CNY)$/)
+      .map((node) => node.textContent),
+  ).toEqual(["4 USD", "6 USD", "-2 USD", "31 CNY", "3 CNY", "+28 CNY"])
+})
+
+it("distinguishes wallet mirrors from a voucher and a separate allowance", async () => {
+  const preview = activityPreview()
+  const positions =
+    preview.store.financialSnapshotsByAccountId![preview.accounts[0]!.id]![0]!
+      .balance!.positions
+  const root = positions[0]!
+  positions.push(
+    { ...root, id: "ledger", role: BALANCE_ROLES.Ledger },
+    {
+      ...root,
+      id: "summary",
+      parentId: "ledger",
+      relation: BALANCE_RELATIONS.Summary,
+    },
+    {
+      ...root,
+      id: "voucher",
+      instrument: BALANCE_INSTRUMENTS.Voucher,
+      label: "Voucher",
+    },
+    { ...root, id: "hours", role: BALANCE_ROLES.Allowance, label: "5H" },
+  )
+  const { user } = await renderOverview(preview)
+  const usd = screen.getByRole("button", { name: /^USD/ })
+  expect(usd).toHaveTextContent("+2")
+  await user.click(usd)
+  const dialog = screen.getByRole("dialog")
+  for (const name of ["Voucher", "5H"])
+    expect(
+      within(dialog).getByText(new RegExp(name), { selector: "span" }),
+    ).toBeVisible()
+})
+
+it("identifies the last converted record when a mixed report lacks an end balance or cashflow", async () => {
+  const preview = activityPreview()
+  const account = preview.accounts[0]!
+  const refs = preview.store.referenceSnapshotsByAccountId[account.id]!
+  const day = Object.keys(refs)[0]!
+  refs[day]!.incomeUsd = null
+  refs[day]!.consumptionUsd = null
+  const { model, user } = await renderOverview(preview)
+  await user.click(screen.getByRole("button", { name: /legacy.title/ }))
+  const dialog = screen.getByRole("dialog")
+  expect(dialog).toHaveTextContent("legacy.missingEnd")
+  expect(dialog).toHaveTextContent(day)
+  expect(dialog).toHaveTextContent(
+    model.accountDisplayLabelById.get(account.id)!,
+  )
+  expect(within(dialog).getByText(/legacy.totalsHint$/)).toBeVisible()
+  expect(within(dialog).getByText(model.currencyType)).toBeVisible()
+  expect(within(dialog).queryByText(/overview.kpis/)).not.toBeInTheDocument()
+})
+
+it("offers recovery from a cashflow drawer without suggesting the trend requires another day", async () => {
+  const preview = activityPreview()
+  for (const snapshots of Object.values(
+    preview.store.financialSnapshotsByAccountId!,
+  )) {
+    snapshots[0]!.settledConsumption = []
+    snapshots[0]!.reportedIncome = []
+  }
+  const { user } = await renderOverview(preview)
+  await user.click(screen.getByRole("button", { name: /dashboard.noFlow/ }))
+  const dialog = screen.getByRole("dialog")
+  expect(
+    within(dialog).getByRole("button", { name: /openSettings/ }),
+  ).toBeVisible()
+  expect(within(dialog).getByRole("button", { name: /90d/ })).toBeVisible()
+  expect(dialog).not.toHaveTextContent("dashboard.singleDay")
+})
+
+it("explains a fully excluded wallet selection and offers targeted refresh from coverage", async () => {
+  const preview = activityPreview()
+  for (const snapshots of Object.values(
+    preview.store.financialSnapshotsByAccountId!,
+  )) {
+    const snapshot = snapshots[0]!
+    snapshot.balance!.positions[0]!.scope.authority = "same.example"
+    snapshot.balance!.capturedAt -= DAY_MS
+    const amount = snapshot.balance!.positions[0]!.amount
+    if (amount.status === OBSERVATION_STATUSES.Known)
+      amount.observedAt -= DAY_MS
+  }
+  const { user } = await renderOverview(preview)
+  await user.click(
+    screen.getByRole("button", { name: /dashboard.sharedWallet/ }),
+  )
+  const dialog = screen.getByRole("dialog")
+  expect(within(dialog).getAllByText(/excludedCount/)).toHaveLength(1)
+  expect(
+    within(dialog).getByRole("button", { name: /retryMissing/ }),
+  ).toBeVisible()
+  expect(dialog).toHaveTextContent("dashboard.explanation")
+})
+
+it("summarizes multiple observations on one date with exact native values", async () => {
+  const preview = activityPreview()
+  const second =
+    preview.store.financialSnapshotsByAccountId![preview.accounts[1]!.id]![0]!
+  second.balance!.positions[0]!.asset = {
+    kind: ASSET_KINDS.Currency,
+    code: CURRENCIES.USD,
+  }
+  const { result } = renderHook(() => useBalanceHistoryViewModel(preview))
+  await waitFor(() =>
+    expect(result.current?.nativeTrendPresentation).toBeDefined(),
+  )
+  expect(
+    result.current.nativeTrendPresentation?.singleDayRows?.map(
+      (row) => row.amount,
+    ),
+  ).toEqual(["8 USD", "9 USD"])
+})
+
+it("rounds only approximate conversions and retains the precise calculation", async () => {
+  const preview = activityPreview()
+  preview.accounts[1]!.exchange_rate = 7
+  const { user } = await renderOverview(preview)
+  await user.click(screen.getByRole("button", { name: /^CNY/ }))
+  const dialog = screen.getByRole("dialog")
+  expect(dialog).toHaveTextContent("9 CNY")
+  expect(dialog).toHaveTextContent("≈ 1.29 USD")
+  expect(dialog).not.toHaveTextContent("1.2857142857")
+  expect(
+    within(dialog).getByTitle(/9 CNY .* 7 .*1.2857142857 USD/),
+  ).toBeVisible()
 })

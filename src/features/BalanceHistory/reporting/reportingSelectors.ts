@@ -2,6 +2,7 @@ import { OBSERVATION_STATUSES } from "~/services/amounts/financialConstants"
 import { DAILY_BALANCE_HISTORY_METRICS } from "~/services/history/dailyBalanceHistory/constants"
 import type {
   buildAccountRangeSummaries,
+  buildFinancialHistorySeries,
   buildPerAccountDailyBalanceMoneySeries,
   DailyBalanceHistoryMetric,
   FinancialHistorySeries,
@@ -9,7 +10,9 @@ import type {
 import { getDayKeyFromUnixSeconds } from "~/utils/core/dayKey"
 
 import type { BalanceHistoryAccountSummaryRow } from "./accountSummary"
+import { lastObservedIndex } from "./financialHistorySelection"
 import type { presentNativeHistoryActivity } from "./nativeHistoryActivity"
+import { historyAccountLabel } from "./presentation"
 
 type PerAccountSeries = ReturnType<
   typeof buildPerAccountDailyBalanceMoneySeries
@@ -162,7 +165,7 @@ export function buildHistoryAccountSummaryRows(
   }
   return summaries.map((summary) => ({
     id: summary.accountId,
-    label: accountDisplayLabelById.get(summary.accountId) ?? summary.accountId,
+    label: historyAccountLabel(accountDisplayLabelById, summary.accountId),
     startBalance: summary.startBalance,
     endBalance: summary.endBalance,
     netTotal: summary.netTotal,
@@ -176,4 +179,61 @@ export function buildHistoryAccountSummaryRows(
     estimatedIncomeDays: summary.estimatedIncomeDays,
     totalDays: summary.totalDays,
   }))
+}
+
+/** Count observations independently of whether their amounts can be totaled. */
+export function buildHistoryCoverage({
+  financialHistory,
+  hasActivity,
+  tableRows,
+  perAccountSeries,
+  paused,
+  endDayKey,
+  maxDayKey,
+}: {
+  financialHistory: ReturnType<typeof buildFinancialHistorySeries>
+  hasActivity: boolean
+  tableRows: BalanceHistoryAccountSummaryRow[]
+  perAccountSeries: PerAccountSeries
+  paused: boolean
+  endDayKey: string
+  maxDayKey: string
+}) {
+  const latest = new Map<string, string>()
+  const record = (id: string, day: string | undefined) => {
+    if (day && day > (latest.get(id) ?? "")) latest.set(id, day)
+  }
+  for (const item of financialHistory.series) {
+    // Unlimited windows are valid observations without a numeric remaining amount.
+    for (let i = item.observations.length - 1; i >= 0; i--) {
+      const observation = item.observations[i]!
+      if (observation.status !== OBSERVATION_STATUSES.Known) continue
+      record(item.accountId, getDayKeyFromUnixSeconds(observation.at / 1000))
+      break
+    }
+  }
+  for (const { id } of tableRows)
+    record(
+      id,
+      financialHistory.dayKeys[
+        lastObservedIndex(perAccountSeries.seriesByAccountId[id]?.balance ?? [])
+      ],
+    )
+  const lastDay = [...latest.values()].sort().at(-1)
+  const archived =
+    paused ||
+    endDayKey !== maxDayKey ||
+    (!financialHistory.series.length && !hasActivity && lastDay !== maxDayKey)
+  const pending = archived
+    ? []
+    : tableRows
+        .filter(({ id }) => latest.get(id) !== maxDayKey)
+        .map((row) => row.id)
+  return {
+    archived,
+    pending,
+    latest,
+    lastDay,
+    updated: tableRows.length - pending.length,
+  }
 }

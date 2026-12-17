@@ -38,6 +38,7 @@ import { createUnixDayKeyFormatter, parseDayKey } from "~/utils/core/dayKey"
 import { getErrorMessage } from "~/utils/core/error"
 import { createLogger } from "~/utils/core/logger"
 
+import { UNSUPPORTED_BALANCE_HISTORY_VERSION } from "./constants"
 import { computeRetentionCutoffDayKey } from "./dayKeys"
 import {
   compareFinancialHistorySnapshots,
@@ -204,7 +205,7 @@ function sanitizeStore(value: unknown): DailyBalanceHistoryStore {
     payload.schemaVersion !== 3 &&
     payload.schemaVersion !== DAILY_BALANCE_HISTORY_STORE_SCHEMA_VERSION
   )
-    throw new Error("unsupported_balance_history_version")
+    throw new Error(UNSUPPORTED_BALANCE_HISTORY_VERSION)
   const legacy =
     payload.schemaVersion !== DAILY_BALANCE_HISTORY_STORE_SCHEMA_VERSION
   const rawSnapshots =

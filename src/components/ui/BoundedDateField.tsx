@@ -11,6 +11,7 @@ export function BoundedDateField({
   max,
   onChange,
   className,
+  compactCalendar,
 }: {
   label: string
   value: string
@@ -18,6 +19,7 @@ export function BoundedDateField({
   max: string
   onChange: (value: string) => void
   className?: string
+  compactCalendar?: boolean
 }) {
   const { t, i18n } = useTranslation()
   return (
@@ -45,6 +47,7 @@ export function BoundedDateField({
             },
           }}
           naturalInput
+          compactCalendar={compactCalendar}
         />
       )}
     </FormField>

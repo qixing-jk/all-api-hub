@@ -5,6 +5,7 @@ import {
   BALANCE_HISTORY_BREAKDOWN_CHART_TYPES,
   BALANCE_HISTORY_TREND_CHART_TYPES,
   BALANCE_HISTORY_TREND_SERIES_SCOPES,
+  HISTORY_METRIC_PREFIXES,
 } from "~/features/BalanceHistory/contracts"
 import { BalanceHistoryBreakdown } from "~/features/BalanceHistory/reporting/BalanceHistoryBreakdown"
 import { buildNativeHistoryEstimates } from "~/features/BalanceHistory/reporting/nativeHistoryActivity"
@@ -118,7 +119,9 @@ describe("useBalanceHistoryReporting", () => {
         estimatedTodayIncomeEnabled: true,
         trendScope: BALANCE_HISTORY_TREND_SERIES_SCOPES.Accounts,
         effectiveTrendMetric: DAILY_BALANCE_HISTORY_METRICS.EstimatedIncome,
-        trendBalanceKey: "reference:estimatedIncome",
+        trendBalanceKey:
+          HISTORY_METRIC_PREFIXES.Reference +
+          DAILY_BALANCE_HISTORY_METRICS.EstimatedIncome,
       })
 
       const { result } = renderHook(() => useBalanceHistoryReporting(options))
@@ -961,7 +964,14 @@ describe("useBalanceHistoryReporting", () => {
           breakdownBalanceKey: key,
           breakdownBalanceDayKey: "2026-10-02",
         }),
-      { initialProps: { key: "reference:balance", startDayKey: "2026-10-01" } },
+      {
+        initialProps: {
+          key:
+            HISTORY_METRIC_PREFIXES.Reference +
+            DAILY_BALANCE_HISTORY_METRICS.Balance,
+          startDayKey: "2026-10-01",
+        },
+      },
     )
     await waitFor(() => expect(result.current).not.toBeNull())
     expect(result.current.trendOption.series).toEqual([
@@ -972,7 +982,12 @@ describe("useBalanceHistoryReporting", () => {
     expect(result.current.trendOption.series).toEqual([
       expect.objectContaining({ data: [4] }),
     ])
-    rerender({ key: "reference:balance", startDayKey: "2026-10-02" })
+    rerender({
+      key:
+        HISTORY_METRIC_PREFIXES.Reference +
+        DAILY_BALANCE_HISTORY_METRICS.Balance,
+      startDayKey: "2026-10-02",
+    })
     expect(result.current.nativeTrend?.key).toBe(nativeKey)
     expect(result.current.nativeBreakdown?.key).toBe(nativeKey)
     expect(result.current.trendOption.series).toEqual([
@@ -1268,7 +1283,11 @@ describe("useBalanceHistoryReporting", () => {
       expect(
         widerRange.result.current?.nativeMetrics[0]?.overviewEntries,
       ).toEqual([
-        expect.objectContaining({ amount: undefined, covered: 0, total: 1 }),
+        expect.objectContaining({
+          amount: "3.25 M Token",
+          covered: 1,
+          total: 1,
+        }),
       ]),
     )
     const chart = widerRange.result.current.trendOption
@@ -1331,4 +1350,99 @@ describe("useBalanceHistoryReporting", () => {
 
     expect(result.current.breakdownData.values).toEqual([])
   })
+})
+
+it("isolates overlapping wallets from native totals and converts only independent latest readings at each account rate", async () => {
+  const ids = ["alpha", "beta", "gamma", "delta"]
+  const rates = new Map([
+    ["gamma", 7],
+    ["delta", 8],
+  ])
+  const options = buildOptions({
+    effectiveAccountIds: ids,
+    exchangeRateByAccountId: rates,
+    asOf: new Date(2026, 9, 2, 15).getTime(),
+  })
+  options.store!.financialSnapshotsByAccountId = Object.fromEntries(
+    ids.map((id, i) => {
+      const at = new Date(2026, 9, i === 2 ? 1 : 2, 12).getTime()
+      const scope = accountBalanceScope({
+        accountId: id,
+        baseUrl:
+          i < 2 ? "https://shared.invalid" : "https://" + id + ".invalid",
+      })
+      const asset = {
+        kind: ASSET_KINDS.Currency,
+        code: CURRENCIES.CNY,
+      } as const
+      const source = {
+        adapter: "fixture",
+        operation: "wallet",
+        contractVersion: "1",
+        kind: EVIDENCE_KINDS.Reported,
+      } as const
+      const position = balancePosition({
+        id: "wallet",
+        scope,
+        asset,
+        source,
+        value: i === 2 ? "70" : i === 3 ? "16" : "100",
+        observedAt: at,
+      })
+      const expense = {
+        asset,
+        scope,
+        amount: observeAmount("2", source, at),
+        window: { start: at - 1000, end: at, timeZone: "UTC" },
+        coverage: FINANCIAL_COVERAGE.Complete,
+        settlement: FINANCIAL_SETTLEMENT_STATUSES.Settled,
+      } as const
+      return [
+        id,
+        [
+          {
+            source: DAILY_BALANCE_HISTORY_CAPTURE_SOURCES.Refresh,
+            balance: accountBalanceSnapshot(
+              scope,
+              [position],
+              at,
+              FINANCIAL_COVERAGE.Complete,
+            ),
+            settledConsumption: [expense],
+          },
+        ],
+      ]
+    }),
+  )
+  const { result, rerender } = renderHook(() =>
+    useBalanceHistoryReporting(options),
+  )
+  await waitFor(() => expect(result.current?.nativeMetrics).toBeDefined())
+  expect(result.current.conflicts).toEqual(new Set(["alpha", "beta"]))
+  expect(result.current.tableRows).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ id: "alpha", label: "Alpha" }),
+      expect.objectContaining({ id: "gamma", label: "gamma" }),
+    ]),
+  )
+  expect(result.current.nativeTrend?.series.map(({ name }) => name)).toEqual(
+    expect.arrayContaining(["gamma", "delta"]),
+  )
+  expect(result.current.walletTotals).toMatchObject([
+    {
+      code: "CNY",
+      value: "86",
+      usd: "12",
+      rows: [{ day: "2026-10-01" }, { day: "2026-10-02" }],
+    },
+  ])
+  expect(
+    result.current.nativeActivity.filter((entry) => !entry.excluded),
+  ).toMatchObject([{ amount: "4 CNY" }])
+  expect(result.current.tableRows[0]?.nativeActivity).toHaveLength(1)
+  expect(result.current.nativeTrend?.totalSeries?.values).toEqual([70, 16])
+  options.exchangeRateByAccountId = new Map([["delta", 8]])
+  rerender()
+  expect(result.current.walletTotals[0]?.usd).toBeUndefined()
+  expect(result.current.walletTotals[0]?.value).toBe("86")
 })

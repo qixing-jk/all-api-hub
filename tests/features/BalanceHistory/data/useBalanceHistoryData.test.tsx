@@ -2,6 +2,7 @@ import { act, renderHook } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { useBalanceHistoryData } from "~/features/BalanceHistory/data/useBalanceHistoryData"
+import { UNSUPPORTED_BALANCE_HISTORY_VERSION } from "~/services/history/dailyBalanceHistory/constants"
 import { BalanceHistoryMessageTypes } from "~/services/runtimeMessaging/messageTypes"
 import type { DailyBalanceHistoryStore } from "~/types/dailyBalanceHistory"
 import { DAILY_BALANCE_HISTORY_CAPTURE_SOURCES } from "~/types/dailyBalanceHistory"
@@ -169,6 +170,26 @@ describe("useBalanceHistoryData", () => {
     expect(result.current.store).toEqual(beforePrune)
   })
 
+  it("refreshes only missing accounts without widening an empty retry or changing the normal selection", async () => {
+    mocks.message.mockResolvedValue({
+      success: true,
+      data: { success: 1, failed: 0, refreshedCount: 1 },
+    })
+    const { result } = renderHook(() => useBalanceHistoryData(["a", "b"]))
+    await act(async () => {})
+    await act(async () => result.current.handleRefreshNow([]))
+    expect(mocks.message).not.toHaveBeenCalled()
+    await act(async () => result.current.handleRefreshNow(["b"]))
+    expect(mocks.message).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ accountIds: ["b"] }),
+    )
+    await act(async () => result.current.handleRefreshNow())
+    expect(mocks.message).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ accountIds: ["a", "b"] }),
+    )
+  })
   it("warns about uncaptured accounts without claiming full capture success", async () => {
     mocks.message.mockResolvedValue({
       success: true,
@@ -236,7 +257,7 @@ describe("useBalanceHistoryData", () => {
 
   it("exposes an initial history read error and clears it only after a successful retry", async () => {
     mocks.store
-      .mockRejectedValueOnce(new Error("unsupported_balance_history_version"))
+      .mockRejectedValueOnce(new Error(UNSUPPORTED_BALANCE_HISTORY_VERSION))
       .mockResolvedValueOnce(empty)
     const { result } = renderHook(() => useBalanceHistoryData([]))
     await act(async () => {})

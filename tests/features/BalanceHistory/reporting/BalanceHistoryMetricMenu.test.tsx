@@ -1,12 +1,13 @@
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
+import { HISTORY_METRIC_PREFIXES } from "~/features/BalanceHistory/contracts"
 import { BalanceHistoryMetricMenu } from "~/features/BalanceHistory/reporting/BalanceHistoryMetricMenu"
 import { DAILY_BALANCE_HISTORY_METRICS } from "~/services/history/dailyBalanceHistory/constants"
 import { render, screen } from "~~/tests/test-utils/render"
 
 const nativeIncome = {
-  key: "native:income:USD",
+  key: HISTORY_METRIC_PREFIXES.Native + "income:USD",
   label: "Recorded income · USD",
   kind: "income" as const,
   description: "Recorded credits",
@@ -93,6 +94,8 @@ describe("BalanceHistoryMetricMenu", () => {
         name: "balanceHistory:metrics.income · balanceHistory:legacy.title",
       }),
     )
-    expect(onChange).toHaveBeenCalledWith("reference:income")
+    expect(onChange).toHaveBeenCalledWith(
+      HISTORY_METRIC_PREFIXES.Reference + DAILY_BALANCE_HISTORY_METRICS.Income,
+    )
   })
 })

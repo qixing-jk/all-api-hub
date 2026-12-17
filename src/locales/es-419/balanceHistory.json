@@ -23,6 +23,35 @@
   "charts": {
     "view": "Vista del gráfico"
   },
+  "dashboard": {
+    "active": "Con uso",
+    "all": "Todos",
+    "archive": "Último registro",
+    "capture": "Capturar ahora",
+    "conflict": "Conflicto · excluido",
+    "currency": "Moneda original",
+    "excludedCount": "Exclusiones por conflicto · {{total}}",
+    "explanation": "Se usa el último saldo del período de cada cuenta. Las cuentas que podrían compartir una billetera se excluyen de los totales de saldo y flujo en moneda original, incluso si están actualizadas.",
+    "extras": "Otras cuotas",
+    "latestSnapshot": "Última captura",
+    "noBillingDay": "Última lectura · sin día de facturación",
+    "noFlow": "Sin movimientos · Ver motivo",
+    "noFlowHint": "No hay ingresos ni gastos registrados para las cuentas incluidas. Amplía el período o revisa la configuración de captura.",
+    "noWallet": "No hay saldos en USD o CNY para sumar",
+    "paused": "Registro en pausa. El historial guardado sigue disponible.",
+    "pending": "Pendientes",
+    "pendingCount_one": "{{count}} pendiente",
+    "pendingCount_many": "{{count}} pendientes",
+    "pendingCount_other": "{{count}} pendientes",
+    "reference": "Referencia",
+    "resume": "Reanudar registro",
+    "retryMissing": "Actualizar pendientes",
+    "sharedWallet": "Posible billetera compartida · se excluye del total",
+    "singleDay": "Se necesitan dos días de datos para ver la tendencia. Amplía el período o actualiza otro día.",
+    "updated": "Actualizadas hoy {{updated}}/{{total}}",
+    "version": "Formato de historial no compatible. Actualiza la extensión y vuelve a intentarlo. Se conservan los datos.",
+    "zero": "Sin uso"
+  },
   "description": "Consulta cómo cambian los saldos y las cuotas de tus cuentas.",
   "empty": {
     "description": "Habilita Historial de saldo y actualiza una cuenta para registrar la primera instantánea.",
@@ -79,6 +108,7 @@
     "coverage": "Días con valores de referencia",
     "currency": "Moneda de referencia",
     "currencyHint": "Los importes en CNY usan el tipo de cambio actual de la cuenta.",
+    "missingEnd": "No hay saldo histórico para el último día del período ({{day}}). Las últimas capturas que aparecen abajo son de referencia y no se incluyen en los totales en moneda original.",
     "referenceRate": "{{account}} · Referencia del {{date}}: 1 USD = {{rate}} CNY",
     "referenceRates": "Tipos de cambio de referencia",
     "showColumns": "Mostrar columnas de importes convertidos",
@@ -247,7 +277,7 @@
   "warnings": {
     "cashflowDisabled": {
       "description": "La obtención del flujo de caja de hoy está deshabilitada y la captura de fin de día está deshabilitada. Habilita \"Mostrar flujo de caja de hoy\" o \"Captura de fin de día\" para registrar valores de ingresos/egresos.",
-      "title": "El historial de ingresos/egresos estará vacío"
+      "title": "El registro de nuevos movimientos está desactivado"
     }
   }
 }

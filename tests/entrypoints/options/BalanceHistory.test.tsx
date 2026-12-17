@@ -27,6 +27,7 @@ import {
   EVIDENCE_KINDS,
   FINANCIAL_COVERAGE,
 } from "~/services/amounts/financialConstants"
+import { UNSUPPORTED_BALANCE_HISTORY_VERSION } from "~/services/history/dailyBalanceHistory/constants"
 import { sendBalanceHistoryMessage } from "~/services/history/dailyBalanceHistory/messaging"
 import { dailyBalanceHistoryStorage } from "~/services/history/dailyBalanceHistory/storage"
 import {
@@ -55,6 +56,7 @@ import {
 import { isDevUnlocked, toggleDevUnlocked } from "~/utils/core/devMode"
 import { openSettingsTab } from "~/utils/navigation"
 import { pushWithinOptionsPage } from "~/utils/navigation/optionsPage"
+import { buildSiteAccount } from "~~/tests/test-utils/factories"
 import {
   act,
   fireEvent,
@@ -278,17 +280,64 @@ describe("BalanceHistory options page", () => {
     expect(await screen.findByText(DISABLED_HINT_TITLE)).toBeInTheDocument()
     expect(screen.queryByText(TAG_FILTER_LABEL)).toBeNull()
     expect(screen.queryByText(EMPTY_TITLE)).toBeNull()
+    expect(
+      screen.getByRole("button", { name: "balanceHistory:actions.refreshNow" }),
+    ).toBeDisabled()
   })
 
+  it("keeps saved history readable when paused and offers recovery without a missing-account refresh", async () => {
+    vi.mocked(useUserPreferencesContext).mockReturnValue(
+      createMockUserPreferencesContext({ enabled: false }),
+    )
+    vi.mocked(accountQueries.getAllAccountsOrThrow).mockResolvedValue([
+      buildSiteAccount({
+        id: "old",
+        site_name: "Old",
+        site_url: "https://old.invalid",
+        account_info: {
+          ...buildSiteAccount().account_info,
+          username: "reader",
+        },
+      }),
+    ])
+    vi.mocked(dailyBalanceHistoryStorage.getStore).mockResolvedValue({
+      schemaVersion: DAILY_BALANCE_HISTORY_STORE_SCHEMA_VERSION,
+      referenceSnapshotsByAccountId: {
+        old: {
+          [getDayKeyFromUnixSeconds(Date.now() / 1000)]: {
+            balanceUsd: 42,
+            incomeUsd: null,
+            consumptionUsd: null,
+            capturedAt: Date.now(),
+            source: DAILY_BALANCE_HISTORY_CAPTURE_SOURCES.Refresh,
+          },
+        },
+      },
+    })
+    render(<BalanceHistory />)
+    expect(
+      await screen.findByText("balanceHistory:dashboard.paused"),
+    ).toBeVisible()
+    expect(
+      screen.getByRole("button", { name: "balanceHistory:actions.refreshNow" }),
+    ).toBeDisabled()
+    expect(
+      screen.getByTestId(BALANCE_HISTORY_TEST_IDS.accountSummary),
+    ).toBeVisible()
+    expect(
+      screen.queryByText("balanceHistory:dashboard.retryMissing"),
+    ).toBeNull()
+  })
   it("shows a retryable read error instead of an empty history state", async () => {
     vi.mocked(dailyBalanceHistoryStorage.getStore).mockRejectedValueOnce(
-      new Error("unsupported_balance_history_version"),
+      new Error(UNSUPPORTED_BALANCE_HISTORY_VERSION),
     )
     render(<BalanceHistory />)
     expect(
       await screen.findByText("balanceHistory:messages.error.loadTitle"),
     ).toBeInTheDocument()
     expect(screen.queryByText(EMPTY_TITLE)).not.toBeInTheDocument()
+    expect(screen.getByText("balanceHistory:dashboard.version")).toBeVisible()
     await userEvent
       .setup()
       .click(screen.getByRole("button", { name: "common:actions.retry" }))
@@ -445,7 +494,11 @@ describe("BalanceHistory options page", () => {
       if (expected === EMPTY_TITLE) {
         expect(screen.getByText(expected)).toBeVisible()
       } else {
-        expect(screen.getByRole("region", { name: expected })).toBeVisible()
+        const panel = screen.getByRole("region", { name: expected })
+        expect(panel).toBeVisible()
+        await user.click(within(panel).getByRole("button", { name: /^USD/ }))
+        expect(await screen.findByRole("dialog")).toHaveTextContent("USD")
+        await user.keyboard("{Escape}")
         expect(
           screen.getByRole("img", { name: /balanceHistory:trend.scopes/ }),
         ).toBeVisible()
@@ -572,7 +625,9 @@ describe("BalanceHistory options page", () => {
         },
       })
       render(<BalanceHistory />)
-      expect(await screen.findByText("8 CNY")).toBeInTheDocument()
+      expect(
+        await screen.findByRole("button", { name: /^CNY/ }),
+      ).toHaveAttribute("title", expect.stringContaining("8 CNY"))
       const user = userEvent.setup()
       await user.click(
         screen.getByRole("button", { name: FILTERS_BUTTON_LABEL }),
@@ -1111,6 +1166,11 @@ describe("BalanceHistory options page", () => {
       )
       await waitFor(() => expect(filtersButton).toHaveFocus())
       expect(filtersButton).toBeInTheDocument()
+      expect(
+        screen.queryByRole("button", {
+          name: "balanceHistory:filters.quickRanges.90d",
+        }),
+      ).toBeNull()
 
       vi.mocked(echarts.init).mockClear()
       await user.click(filtersButton)
