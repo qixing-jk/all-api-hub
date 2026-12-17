@@ -25,6 +25,7 @@ async function readAccount() {
       "installation-id": { type: "string", multiple: true },
       "account-ref": { type: "string", multiple: true },
       "run-checkin": { type: "boolean" },
+      "allow-network": { type: "boolean" },
       "preserve-login": { type: "boolean" },
       "checkin-timeout-ms": { type: "string", multiple: true },
       "checkin-diagnostics": { type: "boolean" },
@@ -34,9 +35,10 @@ async function readAccount() {
   const refs = values["account-ref"]
   const timeouts = values["checkin-timeout-ms"]
   const runCheckin = values["run-checkin"] === true
+  const allowNetwork = values["allow-network"] === true
   const checkinDiagnostics = values["checkin-diagnostics"] === true
   if (
-    (!runCheckin && (timeouts || checkinDiagnostics)) ||
+    (!runCheckin && (allowNetwork || timeouts || checkinDiagnostics)) ||
     (timeouts &&
       (timeouts.length !== 1 ||
         !/^[1-9]\d*$/.test(timeouts[0]) ||
@@ -66,6 +68,7 @@ async function readAccount() {
   else if (bridgeErrors.has(response?.error)) report.reason = response.error
   const options = {
     runCheckin,
+    allowNetwork,
     checkinDiagnostics,
     checkinTimeoutMs: timeouts ? Number(timeouts[0]) : undefined,
     preserveLogin: values["preserve-login"] === true,

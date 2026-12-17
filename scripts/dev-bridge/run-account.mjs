@@ -223,8 +223,9 @@ async function checkAccount(context, account, report, options) {
   })
 }
 
-/** Use Playwright's private CDP pipe. Never attach to a listening browser. */
-export async function verifyAccount(account, report, options = {}) {
+/** Leave Chromium's normal network settings intact only for an opted-in run. */
+function proxyArgs(account, options) {
+  if (options.runCheckin && options.allowNetwork === true) return []
   const bypass = ["<-loopback>"]
   if (options.runCheckin) {
     const site = new URL(account.site_url)
@@ -234,6 +235,15 @@ export async function verifyAccount(account, report, options = {}) {
       throw new Error("Invalid proxy target")
     bypass.push(`${site.protocol}//${site.hostname}:${port}`)
   }
+  return [
+    "--proxy-server=http://127.0.0.1:1",
+    `--proxy-bypass-list=${bypass.join(";")}`,
+  ]
+}
+
+/** Use Playwright's private CDP pipe. Never attach to a listening browser. */
+export async function verifyAccount(account, report, options = {}) {
+  const networkArgs = proxyArgs(account, options)
   const temp = await realpath(os.tmpdir())
   const relative = path.relative(await realpath(root), temp)
   if (
@@ -258,8 +268,7 @@ export async function verifyAccount(account, report, options = {}) {
         args: [
           `--disable-extensions-except=${extensionDir}`,
           `--load-extension=${extensionDir}`,
-          "--proxy-server=http://127.0.0.1:1",
-          `--proxy-bypass-list=${bypass.join(";")}`,
+          ...networkArgs,
         ],
       })
       await checkAccount(context, account, report, options)

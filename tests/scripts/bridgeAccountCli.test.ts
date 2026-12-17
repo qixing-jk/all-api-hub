@@ -132,6 +132,8 @@ it.each(["0", "03", "1e0", "9007199254740992"])(
 )
 
 it.each([
+  ["--allow-network"],
+  ["--preserve-login", "--allow-network"],
   ["--preserve-login", "--checkin-diagnostics"],
   ["--checkin-timeout-ms", "420000"],
   ["--run-checkin", "--checkin-timeout-ms", "0"],
@@ -139,7 +141,7 @@ it.each([
   ["--run-checkin", "--checkin-timeout-ms", "1e4"],
   ["--run-checkin", "--checkin-timeout-ms", "1", "--checkin-timeout-ms", "2"],
 ])(
-  "rejects unsafe check-in wait options before requesting data (#%#)",
+  "rejects invalid check-in options before requesting data (#%#)",
   async (...args) => {
     const result = await invoke("", { args: ["--account-ref", "3", ...args] })
     expect(result.requests).toEqual([])
@@ -148,28 +150,35 @@ it.each([
   },
 )
 
-it("accepts a longer diagnostic wait without changing the raw grant", async () => {
-  const result = await invoke(
-    '{"status":403,"error":"RAW_ACCESS_NOT_AUTHORIZED"}\n',
-    {
-      args: [
-        "--account-ref",
-        "3",
-        "--run-checkin",
-        "--preserve-login",
-        "--checkin-timeout-ms",
-        "420000",
-        "--checkin-diagnostics",
-      ],
-    },
-  )
-  expect(result.requests).toMatchObject([{ raw: true, accountRef: 3 }])
-  expect(JSON.parse(result.output)).toEqual({
-    stage: "bridge",
-    reason: "RAW_ACCESS_NOT_AUTHORIZED",
-    ok: false,
-  })
-})
+it.each([
+  ["--preserve-login"],
+  ["--preserve-login", "--allow-network"],
+  ["--allow-network"],
+])(
+  "keeps the raw grant independent of login and network options (#%#)",
+  async (...flags) => {
+    const result = await invoke(
+      '{"status":403,"error":"RAW_ACCESS_NOT_AUTHORIZED"}\n',
+      {
+        args: [
+          "--account-ref",
+          "3",
+          "--run-checkin",
+          ...flags,
+          "--checkin-timeout-ms",
+          "420000",
+          "--checkin-diagnostics",
+        ],
+      },
+    )
+    expect(result.requests).toMatchObject([{ raw: true, accountRef: 3 }])
+    expect(JSON.parse(result.output)).toEqual({
+      stage: "bridge",
+      reason: "RAW_ACCESS_NOT_AUTHORIZED",
+      ok: false,
+    })
+  },
+)
 
 it.each([
   ['{"status":403,"error":"fixture-sensitive"}\n', "bridge"],

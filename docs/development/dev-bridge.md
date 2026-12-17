@@ -103,7 +103,7 @@ node scripts/dev-bridge/verify-account.mjs --installation-id <installation-id> -
 
 The runner retains the account's participation switch, selected matched method and relevant known status, including today's prior check-in. It omits custom URLs, route overrides and page assistance settings. With separate permission to use the saved login, append `--preserve-login` to `--run-checkin` to let the provider use that configuration during recovery. This may submit credentials to the saved site. Use this mode for the provider's standard route with a saved credential. Legacy AnyRouter uses a session cookie for its POST. An access token alone supplies no browser session. The extension determines whether the saved site and method are compatible, including the New API deployment at `anyrouter.top`. The runner never migrates the account or forces another method.
 
-After verifying the card, the runner opens Options → Auto Check-in, confirms the sole account and disabled automation, takes Chromium online and clicks **Run now** once. Only the saved HTTP(S) origin bypasses the discard proxy. Cross-origin challenges or logins may fail. The provider may perform status reads, its own recovery requests or a balance refresh after success. The script never retries the action. Changes in the temporary extension stay local to the run. Removing the profile cannot undo a provider claim.
+After verifying the card, the runner opens Options → Auto Check-in, confirms the sole account and disabled automation, takes Chromium online and clicks **Run now** once. By default only the saved HTTP(S) origin bypasses the discard proxy. Cross-origin challenges or logins may fail. The provider may perform status reads, its own recovery requests or a balance refresh after success. The script never retries the action. Changes in the temporary extension stay local to the run. Removing the profile cannot undo a provider claim.
 
 By default the runner waits up to 60 seconds for a fresh `autoCheckin_status.perAccount` result matching the temporary ID and click time. It reports only `checkIn.status` and, when present and recognized, `methodId`, `reasonCode`, `retryable`, `reconciliation` and `requestFailure` (HTTP 404 or 405 and request stage). For example, a controlled endpoint failure produces this result.
 
@@ -135,6 +135,16 @@ By default the runner waits up to 60 seconds for a fresh `autoCheckin_status.per
 | `uncertain` | Exit `1`. Check the site's record before any new attempt, even with `retryable: true`. |
 | No row at `checkin-trigger` or `checkin-result` | Exit `1`. The click or its outcome could not be confirmed. Do not replay automatically. |
 
+### Allow normal networking for one run
+
+Add `--allow-network` to `--run-checkin` when the login needs OAuth, redirects or other cross-origin resources. This omits the discard proxy for the entire disposable Chromium process. Chromium still starts offline. Once online, **all origins reachable under normal browser and system settings** are available to pages and the extension, including unrelated third-party resources. The switch does not import a login. Use `--preserve-login` separately when authorized.
+
+```powershell
+node scripts/dev-bridge/verify-account.mjs --installation-id $installationId --account-ref $accountRef --preserve-login --run-checkin --allow-network --checkin-timeout-ms 420000 --checkin-diagnostics
+```
+
+For Linux DO, New API starts on the saved site, sends the browser to the [Linux DO Connect authorization endpoint](https://linux.do/t/topic/32752) at `https://connect.linux.do/oauth2/authorize` and expects completion on the saved origin. Further redirects depend on the provider. Normal networking cannot supply an existing OAuth session or complete a manual challenge in the fresh headless profile.
+
 ### Observe a slow check-in
 
 Both options below require `--run-checkin`. Choose them **before** the authorized attempt. A missing result does not make another click safe.
@@ -146,7 +156,7 @@ node scripts/dev-bridge/verify-account.mjs --installation-id <installation-id> -
 - `--checkin-timeout-ms` sets the result wait after the click to 1–900000 milliseconds. The example allows seven minutes for multiple steps. Login navigation can take 30 seconds, page protection and password observation can each add 45 seconds, and interactive OAuth can wait 120 seconds. These are individual budgets. The option changes neither provider deadlines nor the number of clicks.
 - `--checkin-diagnostics` writes a JSON progress line to **stderr** after the click and every 15 seconds while waiting. Keep stderr separate from the single final JSON report on **stdout**. The final report includes `checkInDiagnostics` even when the result wait expires. It omits URLs, identities, credentials, headers, bodies, messages and exception text.
 
-The network policy stays unchanged. New API password login, identity checks and check-in use the saved origin. A Turnstile widget may also need `https://challenges.cloudflare.com`. GitHub and Linux DO authorization use `https://github.com` and `https://connect.linux.do` respectively. Those other origins still go to the discard proxy. A fresh headless profile cannot complete an interactive challenge or borrow an OAuth session. Waiting longer cannot resolve those dependencies.
+Timeouts and diagnostics alone leave the network policy unchanged. New API password login, identity checks and check-in use the saved origin. A Turnstile widget may also need `https://challenges.cloudflare.com`. GitHub and Linux DO authorization use `https://github.com` and `https://connect.linux.do` respectively. The default discard proxy blocks those other origins. See [normal networking](#allow-normal-networking-for-one-run) before choosing the settings for an authorized attempt.
 
 | Field in `checkInDiagnostics` | Interpretation |
 | --- | --- |
