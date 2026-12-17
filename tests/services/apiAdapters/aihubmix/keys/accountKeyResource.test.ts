@@ -1,17 +1,28 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
 
 import { AIHUBMIX_API_ORIGIN, SITE_TYPES } from "~/constants/siteType"
 import { DEFAULT_AUTO_PROVISION_KEY_NAME } from "~/services/accounts/keys/accountKeyNames"
+import { selectRuntimeKeysForModelAction } from "~/services/accounts/keys/accountRuntimeKeys"
+import {
+  fetchDisplayAccountRuntimeKeys,
+  resolveDisplayAccountRuntimeKeySecret,
+} from "~/services/accounts/utils/apiServiceRequest"
 import { aihubmixAccountKeyResources } from "~/services/apiAdapters/aihubmix/keys/accountKeyResource"
 import {
   ACCOUNT_KEY_DISPLAY_FACT_KINDS,
   ACCOUNT_KEY_EXPIRY_STATES,
   ACCOUNT_KEY_RESTRICTION_ROLES,
 } from "~/services/apiAdapters/contracts/accountKeyResource"
+import { apiCredentialProfilesStorage } from "~/services/apiCredentialProfiles/storage/profiles"
 import type { AIHubMixKey } from "~/services/apiService/aihubmix/keyTypes"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import { AuthTypeEnum } from "~/types"
+import { API_CREDENTIAL_PROFILES_CONFIG_VERSION } from "~/types/apiCredentialProfiles"
+import {
+  buildApiCredentialProfile,
+  buildDisplaySiteData,
+} from "~~/tests/test-utils/factories"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
 const mocks = vi.hoisted(() => ({
@@ -84,6 +95,84 @@ describe("AIHubMix native account keys", () => {
   )
 
   beforeEach(() => Object.values(mocks).forEach((mock) => mock.mockReset()))
+
+  it.each(["copy", "verify"] as const)(
+    "only chooses a linked create-only resource for %s",
+    async (action) => {
+      const account = buildDisplaySiteData({
+        ...input.account,
+        baseUrl: input.request.baseUrl,
+      })
+      const profile = buildApiCredentialProfile({
+        apiKey: "sk-second",
+        baseUrl: AIHUBMIX_API_ORIGIN,
+      })
+      mocks.list.mockResolvedValue([key(), key({ id: 2 })])
+      const getConfig = vi
+        .spyOn(apiCredentialProfilesStorage, "getConfig")
+        .mockResolvedValue({
+          version: API_CREDENTIAL_PROFILES_CONFIG_VERSION,
+          profiles: [profile],
+          links: [
+            {
+              id: "link",
+              state: "active",
+              linkedBy: "user",
+              profileId: profile.id,
+              locator: {
+                source: "account_key_resource",
+                ref: { ...ref, resourceId: "2" },
+              },
+              createdAt: 1,
+              updatedAt: 1,
+            },
+          ],
+          linkTombstones: [],
+          lastUpdated: 1,
+        })
+      onTestFinished(() => getConfig.mockRestore())
+      const model = { id: "model-a" }
+      const mixed = await fetchDisplayAccountRuntimeKeys(account)
+      const selected = selectRuntimeKeysForModelAction(mixed, model, action)
+      expect(selected.defaultRuntimeKey).toMatchObject({
+        resourceRef: { resourceId: "2" },
+        secret: "",
+      })
+      expect(selected.compatibleRuntimeKeys).toHaveLength(1)
+      expect(getConfig).toHaveBeenCalledTimes(1)
+      expect(
+        selectRuntimeKeysForModelAction(mixed.slice(0, 1), model, action),
+      ).toMatchObject({
+        defaultRuntimeKey: null,
+        hasUnreadableMatch: true,
+      })
+      await expect(
+        resolveDisplayAccountRuntimeKeySecret(
+          account,
+          selected.defaultRuntimeKey!,
+        ),
+      ).resolves.toMatchObject({ secret: "sk-second" })
+      profile.apiKey = "sk-****"
+      const blocked = await fetchDisplayAccountRuntimeKeys(account)
+      expect(
+        selectRuntimeKeysForModelAction(blocked, model, action),
+      ).toMatchObject({
+        compatibleRuntimeKeys: [],
+        defaultRuntimeKey: null,
+        hasUnreadableMatch: true,
+      })
+      await expect(
+        resolveDisplayAccountRuntimeKeySecret(
+          account,
+          selected.defaultRuntimeKey!,
+        ),
+      ).rejects.toThrow()
+      getConfig.mockRejectedValue(new Error("storage unavailable"))
+      const unavailable = await fetchDisplayAccountRuntimeKeys(account)
+      expect(unavailable.every((item) => !item.capabilities.export)).toBe(true)
+      expect(mocks.get).not.toHaveBeenCalled()
+    },
+  )
 
   it("projects native restrictions without exposing inventory secrets", async () => {
     mocks.list.mockResolvedValueOnce([key()])

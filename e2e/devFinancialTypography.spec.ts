@@ -238,6 +238,7 @@ test("balance details open inline and update in place when another asset disappe
       })
       await page.keyboard.press("Escape")
       await expect(ledger).toHaveCount(0)
+      await expect(amount.locator("xpath=ancestor::button[1]")).toBeFocused()
     }
   }
   // The open disclosure must survive a background observation update.
@@ -717,6 +718,34 @@ test("empty balance placeholders use the same value and details alignment", asyn
     const details = (await row
       .getByRole("button", { name: "Balance details", exact: true })
       .boundingBox())!
+    const disclosure = row.getByRole("button", {
+      name: "Balance details",
+      exact: true,
+    })
+    await disclosure.focus()
+    await expect(page.getByRole("tooltip")).toContainText("Unavailable")
+    await disclosure.click()
+    await expect(row.getByRole("region")).toContainText(
+      "Financial details need attention",
+    )
+    await page.keyboard.press("Escape")
+    await expect(row.getByRole("region")).toHaveCount(0)
+    await expect(disclosure).toBeFocused()
+    if (width < 450) {
+      const site = (await row
+        .getByText("No balance observation", { exact: true })
+        .boundingBox())!
+      const health = (await row
+        .getByRole("button", { name: "Click to refresh health status" })
+        .boundingBox())!
+      for (const element of [site, health]) {
+        expect(
+          Math.abs(
+            element.y + element.height / 2 - details.y - details.height / 2,
+          ),
+        ).toBeLessThanOrEqual(1)
+      }
+    }
     offsets.push({
       surface,
       offset: Math.abs(

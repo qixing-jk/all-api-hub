@@ -6,7 +6,7 @@ import {
   shouldDecorateAccountApiRequestWithAuthSession,
   type SavedAccountRequestIntent,
 } from "~/services/accounts/accountSiteProfile/authSession"
-import { getAccountKeyAuthenticationSecret } from "~/services/accounts/keys/accountKeyAuthenticationSecret"
+import { getInHandResourceSecret } from "~/services/accounts/keys/accountKeyAuthenticationSecret"
 import { buildAccountKeyResourceOpenInput } from "~/services/accounts/keys/accountKeyResourceOpenInput"
 import {
   ACCOUNT_RUNTIME_KEY_STATUSES,
@@ -16,12 +16,12 @@ import {
   deriveServiceCredentialRuntimeKeyFields,
   formatAccountRuntimeKeySecretForSite,
   getAccountRuntimeKeyLocator,
+  hasLinkedRuntimeKeySecret,
   isAccountKeyResourceRuntimeKey,
   isServiceCredentialRuntimeKey,
   type AccountKeyResourceRuntimeKey,
   type AccountRuntimeKey,
 } from "~/services/accounts/keys/accountRuntimeKeys"
-import { hasUsableApiTokenKey } from "~/services/accountTokens/apiTokenKey"
 import {
   ACCOUNT_KEY_RUNTIME_KEY_RESOLUTION_KINDS,
   AccountKeyResourceError,
@@ -40,7 +40,9 @@ import { collectAccountKeyResourceInventory } from "~/services/apiAdapters/nativ
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import {
   ASSOCIATED_PROFILE_SECRET_RESOLUTION_STATUSES,
+  getLinkedProfileSnapshot,
   resolveAssociatedProfileSecret,
+  withLinkedRuntimeKeyActions,
 } from "~/services/apiCredentialProfiles/accountImport/accountRuntimeKeyRecovery"
 import type { Sub2ApiAuthSessionRequest } from "~/services/apiService/sub2api/auth/authSession"
 import {
@@ -352,7 +354,7 @@ export async function fetchDisplayAccountInviteLink(
   }
 }
 
-interface ResolveAccountRuntimeKeySecretOptions {
+export interface ResolveAccountRuntimeKeySecretOptions {
   requestScheduling?: RequestScheduling
   abortSignal?: AbortSignal
   protectionBypassExecution?: ProtectionBypassExecution
@@ -460,7 +462,7 @@ export async function fetchDisplayAccountRuntimeKeys(
           ),
       ]
       if (!runtimeKeys.length && serviceFailure) throw serviceFailure.error
-      return runtimeKeys
+      return withLinkedRuntimeKeyActions(runtimeKeys, resources)
     } catch (error) {
       // Independent runtime credentials stay usable when their management inventory is inaccessible.
       // The native Key Management workspace still reports its own management failure.
@@ -606,15 +608,24 @@ export async function resolveDisplayAccountRuntimeKeySecret<
     const source =
       options.secretSource ?? ACCOUNT_RUNTIME_KEY_SECRET_SOURCES.Auto
     const availability = getInventorySecretAvailability(
-      accountKeyResources ?? {
-        inventorySecretAvailability:
-          INVENTORY_SECRET_AVAILABILITIES.Unavailable,
-      },
+      accountKeyResources,
+      runtimeKey.providerSecretAvailable,
     )
-    const resolveAssociated = async () =>
-      resolveRequiredAssociatedProfileSecret(
+    const resolveAssociated = async () => {
+      const associated = await resolveRequiredAssociatedProfileSecret(
         getAccountRuntimeKeyLocator(runtimeKey),
       )
+      if (
+        !hasLinkedRuntimeKeySecret(
+          associated.secret,
+          !usesAssociatedProfileByDefault(availability),
+        )
+      )
+        throw new AccountRuntimeKeySecretUnavailableError(
+          "invalid-local-secret",
+        )
+      return associated
+    }
     const resolveProvider = async () =>
       requireResolvedProviderAccountKeyResourceSecret(
         await resolveProviderAccountKeyResourceSecret(
@@ -624,39 +635,36 @@ export async function resolveDisplayAccountRuntimeKeySecret<
           options.abortSignal,
         ),
       )
-    const projectResolvedRuntimeKey = (secret: string, baseUrl?: string) =>
+    const projectResolvedRuntimeKey = (
+      secret: string,
+      linkedProfile?: AccountKeyResourceRuntimeKey["linkedProfile"],
+    ) =>
       formatAccountRuntimeKeySecretForSite({
         ...runtimeKey,
-        ...(baseUrl !== undefined ? { baseUrl } : {}),
+        ...(linkedProfile
+          ? { baseUrl: linkedProfile.baseUrl, linkedProfile }
+          : {}),
         secret,
         status: ACCOUNT_RUNTIME_KEY_STATUSES.Active,
       })
 
-    if (
-      source === ACCOUNT_RUNTIME_KEY_SECRET_SOURCES.Auto &&
-      hasUsableApiTokenKey(runtimeKey.secret)
-    ) {
-      return projectResolvedRuntimeKey(runtimeKey.secret)
-    }
-
-    // Stored credentials may contain a console session and an API key. Only the
-    // provider-selected key may be disclosed, never the storage envelope.
-    const accountSecret = runtimeKey.accountCredential
-      ? getAccountKeyAuthenticationSecret(account.token, account.siteType)
-      : undefined
-    if (source === ACCOUNT_RUNTIME_KEY_SECRET_SOURCES.Auto && accountSecret) {
-      return projectResolvedRuntimeKey(accountSecret)
+    if (source === ACCOUNT_RUNTIME_KEY_SECRET_SOURCES.Auto) {
+      const secret = getInHandResourceSecret(runtimeKey, account.token)
+      if (secret) return projectResolvedRuntimeKey(secret)
     }
 
     if (
       source === ACCOUNT_RUNTIME_KEY_SECRET_SOURCES.AssociatedProfile ||
+      (runtimeKey.providerSecretAvailable === false &&
+        source ===
+          ACCOUNT_RUNTIME_KEY_SECRET_SOURCES.ProviderThenAssociatedProfile) ||
       (source === ACCOUNT_RUNTIME_KEY_SECRET_SOURCES.Auto &&
         usesAssociatedProfileByDefault(availability))
     ) {
       const associated = await resolveAssociated()
       return projectResolvedRuntimeKey(
         associated.secret,
-        associated.profile.baseUrl,
+        getLinkedProfileSnapshot(associated.profile),
       )
     }
 
@@ -672,7 +680,7 @@ export async function resolveDisplayAccountRuntimeKeySecret<
           const associated = await resolveAssociated()
           return projectResolvedRuntimeKey(
             associated.secret,
-            associated.profile.baseUrl,
+            getLinkedProfileSnapshot(associated.profile),
           )
         } catch {
           throw providerError

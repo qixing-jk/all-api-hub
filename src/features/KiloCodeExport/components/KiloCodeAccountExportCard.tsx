@@ -7,6 +7,7 @@ import {
   Card,
   CompactMultiSelect,
   FormField,
+  InlineMessage,
   SearchableSelect,
   Select,
   SelectContent,
@@ -22,12 +23,14 @@ import {
   KILO_CODE_ACCOUNT_MODEL_STATUSES,
   type useKiloCodeAccountModelDiscovery,
 } from "~/features/KiloCodeExport/useKiloCodeAccountModelDiscovery"
+import { cn } from "~/lib/utils"
 import { getAccountRuntimeKeyExportId } from "~/services/accounts/keys/accountRuntimeKeys"
 import { KILO_CODE_PROVIDER_PROTOCOLS } from "~/services/integrations/kiloCode/kiloCodeExport"
 import type { DisplaySiteData } from "~/types"
 
 import type { useKiloCodeTokenInventory } from "../hooks/useKiloCodeTokenInventory"
 import {
+  canExportToKiloCode,
   getSiteDisplayName,
   getTokenLabel,
   getTokenSelectionKey,
@@ -113,6 +116,7 @@ export function KiloCodeAccountExportCard({
     (token) => ({
       value: getAccountRuntimeKeyExportId(token),
       label: getTokenLabel(token, t("common:labels.token")),
+      disabled: !canExportToKiloCode(token),
     }),
   )
 
@@ -221,6 +225,15 @@ export function KiloCodeAccountExportCard({
 
       {isTokenInventoryLoaded && inventory.tokens.length > 0 && (
         <div className="space-y-density-3">
+          {tokenOptions.every((option) => option.disabled) ? (
+            <InlineMessage tone="warning">
+              {t("exportTools:kiloCode.messages.noExportableTokens")}
+            </InlineMessage>
+          ) : selectedTokenIdsBySite[siteId] === null ? (
+            <InlineMessage tone="info">
+              {t("exportTools:kiloCode.messages.selectionUnavailable")}
+            </InlineMessage>
+          ) : null}
           <FormField label={t("common:labels.apiKey")}>
             <CompactMultiSelect
               options={tokenOptions}
@@ -286,6 +299,8 @@ export function KiloCodeAccountExportCard({
                         modelInventory.modelIds.length === 0)
                     const showV7ManualRecovery =
                       showRetry && modelInventory.modelIds.length === 0
+                    const showRecoveryGrid =
+                      isKiloV7Export && showV7ManualRecovery
                     const modelOptions = modelInventory.modelIds.map((id) => ({
                       value: id,
                       label: id,
@@ -322,7 +337,14 @@ export function KiloCodeAccountExportCard({
                         aria-label={selection.providerName}
                         className="space-y-density-2"
                       >
-                        <div className="flex flex-col gap-x-2 gap-y-density-2 sm:flex-row sm:items-center">
+                        <div
+                          className={cn(
+                            "flex flex-col gap-x-2 gap-y-density-2 sm:items-center",
+                            showRecoveryGrid
+                              ? "sm:grid sm:grid-cols-2"
+                              : "sm:flex-row",
+                          )}
+                        >
                           <div className="flex min-w-0 flex-1 items-center gap-x-2 gap-y-density-2">
                             <div
                               className="truncate text-sm font-medium text-foreground"
@@ -340,7 +362,14 @@ export function KiloCodeAccountExportCard({
                               </Badge>
                             )}
                           </div>
-                          <div className="flex w-full min-w-0 flex-col items-stretch gap-x-2 gap-y-density-2 sm:w-auto sm:shrink-0 sm:flex-row sm:items-center">
+                          <div
+                            className={cn(
+                              "flex w-full min-w-0 flex-col items-stretch gap-x-2 gap-y-density-2",
+                              showRecoveryGrid
+                                ? "sm:contents"
+                                : "sm:w-auto sm:shrink-0 sm:flex-row sm:items-center",
+                            )}
+                          >
                             {showRetry && (
                               <Button
                                 ref={(element) => {
@@ -356,6 +385,7 @@ export function KiloCodeAccountExportCard({
                                 size="sm"
                                 type="button"
                                 variant="secondary"
+                                className="sm:justify-self-end"
                                 onClick={() => handleRetryModels(selectionId)}
                               >
                                 {t("exportTools:kiloCode.actions.retryModels")}
@@ -363,7 +393,10 @@ export function KiloCodeAccountExportCard({
                             )}
                             {isKiloV7Export && (
                               <FormField
-                                className="w-full min-w-0 sm:w-[220px]"
+                                className={cn(
+                                  "w-full min-w-0",
+                                  !showRecoveryGrid && "sm:w-[220px]",
+                                )}
                                 label={t(
                                   "exportTools:kiloCode.labels.providerProtocol",
                                 )}
@@ -425,7 +458,10 @@ export function KiloCodeAccountExportCard({
                             )}
                             {(!isKiloV7Export || showV7ManualRecovery) && (
                               <FormField
-                                className="w-full min-w-0 sm:w-[280px]"
+                                className={cn(
+                                  "w-full min-w-0",
+                                  !showRecoveryGrid && "sm:w-[280px]",
+                                )}
                                 label={
                                   isKiloV7Export
                                     ? t("exportTools:kiloCode.labels.modelId")
@@ -489,7 +525,7 @@ export function KiloCodeAccountExportCard({
                           </div>
                         </div>
 
-                        {showV7ManualRecovery && isKiloV7Export && (
+                        {showRecoveryGrid && (
                           <div className="text-sm text-muted-foreground dark:text-secondary-foreground">
                             {t(
                               "exportTools:kiloCode.messages.v7ProviderModelsRequired",

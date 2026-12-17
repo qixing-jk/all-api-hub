@@ -28,12 +28,12 @@ const mapInvalidDeleteFailure = (error: unknown): ResourceFailure =>
         code: ACCOUNT_KEY_RESOURCE_FAILURE_CODES.MutationStateUncertain,
         message: error.message,
       }
-    : getControlledAccountKeyResourceFailure(error) ?? {
+    : (getControlledAccountKeyResourceFailure(error) ?? {
         code: ACCOUNT_KEY_RESOURCE_FAILURE_CODES.Unexpected,
         ...(error instanceof Error && error.message
           ? { message: error.message }
           : {}),
-      }
+      })
 
 /** Execute validated deletion requests against the captured invalid-resource projection. */
 export async function deleteInvalidRepairResources(
@@ -136,6 +136,7 @@ export async function deleteInvalidRepairResources(
           },
           ref: resource.ref,
           runtimeKeyBaseUrl: facts.runtimeKey?.baseUrl,
+          secretAvailable: facts.runtimeKey?.secretAvailable,
           resolveProvider: () =>
             runAbortableTask(
               (signal) =>

@@ -15,8 +15,11 @@ import {
   resolveAccountCredentialIdentity,
 } from "~/services/accounts/keys/accountCredentialIdentity"
 import { getAccountKeyAuthenticationSecret } from "~/services/accounts/keys/accountKeyAuthenticationSecret"
-import { ACCOUNT_RUNTIME_KEY_SOURCES } from "~/services/accounts/keys/accountRuntimeKeys"
-import { supportsRecoverableAccountRuntimeKeySecrets } from "~/services/accounts/keys/keyProductCapabilities"
+import {
+  ACCOUNT_RUNTIME_KEY_SOURCES,
+  hasLinkedRuntimeKeySecret,
+} from "~/services/accounts/keys/accountRuntimeKeys"
+import { canRecoverInventorySecret } from "~/services/accounts/keys/keyProductCapabilities"
 import { hasAccountKeyManagementPermission } from "~/services/apiAdapters/accountKeyResources/displayFacts"
 import { ACCOUNT_KEY_RESOURCE_FAILURE_CODES } from "~/services/apiAdapters/contracts/accountKeyResource"
 import type { DisplaySiteData } from "~/types"
@@ -111,19 +114,28 @@ function AccountKeyResourceDeleteSession({
   )
   const canResolveDeleteKeySecret = useMemo(() => {
     if (isRevoke || !nativeKeys.deleteState.ref || !deleteAccount) return false
-    if (supportsRecoverableAccountRuntimeKeySecrets(deleteAccount.siteType)) {
+    if (
+      canRecoverInventorySecret(
+        deleteAccount.siteType,
+        nativeDeleteFacts?.runtimeKey?.secretAvailable,
+      )
+    ) {
       return true
     }
     const profile = getProfileForLocator({
       source: ACCOUNT_RUNTIME_KEY_SOURCES.AccountKeyResource,
       ref: nativeDeleteFacts?.ref ?? nativeKeys.deleteState.ref,
     })
-    return Boolean(profile?.apiKey?.trim())
+    return hasLinkedRuntimeKeySecret(
+      profile?.apiKey,
+      nativeDeleteFacts?.runtimeKey?.secretAvailable,
+    )
   }, [
     deleteAccount,
     isRevoke,
     getProfileForLocator,
     nativeDeleteFacts?.ref,
+    nativeDeleteFacts?.runtimeKey?.secretAvailable,
     nativeKeys.deleteState.ref,
   ])
   const nativeDeleteIsUncertain =

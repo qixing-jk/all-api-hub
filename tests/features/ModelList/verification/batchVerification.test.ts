@@ -11,8 +11,8 @@ import type { CalculatedModelItem } from "~/features/ModelList/presentation/mode
 import {
   createBatchVerifyModelItems,
   MODEL_LIST_BATCH_VERIFY_API_TYPE_MODES,
-  pickBatchVerifyCompatibleRuntimeKey,
   resolveBatchVerifyApiType,
+  selectBatchVerifyRuntimeKeys,
 } from "~/features/ModelList/verification/batchVerification"
 import {
   buildAccountKeyResourceRuntimeKey,
@@ -121,6 +121,10 @@ const createCalculatedModelItem = (
     },
   }
 }
+
+const pickBatchVerifyCompatibleRuntimeKey = (
+  ...args: Parameters<typeof selectBatchVerifyRuntimeKeys>
+) => selectBatchVerifyRuntimeKeys(...args).defaultRuntimeKey
 
 describe("model list batch verification helpers", () => {
   it("deduplicates model items by model-list row key", () => {

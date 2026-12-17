@@ -6,11 +6,11 @@ import type {
   AccountKeyEditorSubmitResult,
   AccountKeyProvisionedResource,
   AccountKeyProvisioningSnapshot,
-  AccountKeyResourceCapability,
   AccountKeyResourceEditIntent,
   AccountKeyResourceEditor,
   AccountKeyResourceFacts,
   AccountKeyResourceOpenInput,
+  AccountKeyResourcePolicy,
   AccountKeyResourceRef,
   AccountKeyScope,
   AccountKeyScopeInventory,
@@ -80,15 +80,12 @@ export type AccountKeyResourceDefinition<
   TCreateCommand,
   TUpdateCommand,
   TFailure,
-> = {
+> = AccountKeyResourcePolicy & {
   siteType: AccountSiteType
   /** Selects the API key from a compound account credential for mask comparison. */
   getKeyAuthenticationSecret?: AccountPersistenceCapability["getKeyAuthenticationSecret"]
   /** Providers select fresh detail for replacement writes or concurrent-edit protection. */
   requiresFreshUpdateDetail(command: TUpdateCommand, baseline: TDetail): boolean
-  inventorySecretAvailability?: AccountKeyResourceCapability["inventorySecretAvailability"]
-  defaultCreation?: AccountKeyResourceCapability["defaultCreation"]
-  operations?: AccountKeyResourceCapability["operations"]
   /** Register execution once; the factory derives availability and zero-field editors. */
   statusActions?: Partial<
     Record<

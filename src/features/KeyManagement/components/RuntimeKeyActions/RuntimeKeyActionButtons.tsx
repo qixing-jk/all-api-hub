@@ -21,7 +21,10 @@ import type { KeyResourceActionPolicy } from "~/features/KeyManagement/presentat
 import { getKeyResourcePresentationPolicy } from "~/features/KeyManagement/presentation/keyResourcePresentationPolicy"
 import { VerifyCliSupportDialog } from "~/features/Verification/cli"
 import type { AccountRuntimeKey } from "~/services/accounts/keys/accountRuntimeKeys"
-import type { AccountKeyResourceEditAction } from "~/services/apiAdapters/contracts/accountKeyResource"
+import {
+  ACCOUNT_KEY_RESOURCE_EDIT_ACTIONS as editActions,
+  type AccountKeyResourceEditAction,
+} from "~/services/apiAdapters/contracts/accountKeyResource"
 import type { ManagedSiteTokenChannelStatus } from "~/services/managedSites/matching/tokenChannelStatus"
 import type { DisplaySiteData } from "~/types"
 
@@ -37,6 +40,7 @@ import { useRuntimeKeyVerificationActions } from "./useRuntimeKeyVerificationAct
 export interface RuntimeKeyActionButtonsProps {
   association?: KeyResourceCredentialAssociation
   actionPolicy: KeyResourceActionPolicy
+  pendingAction?: AccountKeyResourceEditAction | null
   runtimeKey: AccountRuntimeKey
   copyKey: (
     account: DisplaySiteData,
@@ -64,6 +68,7 @@ export interface RuntimeKeyActionButtonsProps {
  * @param props.runtimeKey Token being acted upon.
  * @param props.copyKey Clipboard copy handler.
  * @param props.handleEditKey Edit action callback.
+ * @param props.pendingAction Native action awaiting confirmation.
  * @param props.handleDeleteKey Delete action callback.
  * @param props.account Account context for integrations.
  * @param props.managedSiteStatus Current managed-site status used to reuse duplicate-review results when available.
@@ -76,6 +81,7 @@ export function RuntimeKeyActionButtons({
   runtimeKey,
   copyKey,
   handleEditKey,
+  pendingAction,
   handleDeleteKey,
   account,
   managedSiteStatus,
@@ -207,9 +213,10 @@ export function RuntimeKeyActionButtons({
               <IconButton
                 aria-label={t("keyManagement:native.actions.enable")}
                 data-testid="key-management-native-enable-button"
+                loading={pendingAction === editActions.Enable}
                 size="sm"
                 variant="ghost"
-                onClick={() => handleEditKey(runtimeKey, "enable")}
+                onClick={() => handleEditKey(runtimeKey, editActions.Enable)}
               >
                 <CircleCheck className="h-4 w-4 text-muted-foreground" />
               </IconButton>
@@ -218,9 +225,10 @@ export function RuntimeKeyActionButtons({
               <IconButton
                 aria-label={t("keyManagement:native.actions.disable")}
                 data-testid="key-management-native-disable-button"
+                loading={pendingAction === editActions.Disable}
                 size="sm"
                 variant="warningGhost"
-                onClick={() => handleEditKey(runtimeKey, "disable")}
+                onClick={() => handleEditKey(runtimeKey, editActions.Disable)}
               >
                 <Ban className="h-4 w-4" />
               </IconButton>

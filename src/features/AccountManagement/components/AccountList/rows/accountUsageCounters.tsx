@@ -25,6 +25,18 @@ export function renderAccountUsageCounters(
   showTodayCashflow: boolean,
   t: TFunction<"account">,
 ) {
+  const lastKnown = (reading: { lastKnown?: boolean; observedAt?: number }) =>
+    reading.lastKnown && (
+      <>
+        <span>{t("financial.lastKnown")}</span>
+        {reading.observedAt !== undefined && (
+          <DateTime
+            value={new Date(reading.observedAt)}
+            mode={TIME_DISPLAY_MODES.Relative}
+          />
+        )}
+      </>
+    )
   const counts = (requests: number | undefined, tokens: number | undefined) => (
     <>
       {requests !== undefined && (
@@ -83,7 +95,25 @@ export function renderAccountUsageCounters(
     <>
       {showUsageCounters && (
         <div className="flex flex-wrap gap-x-1.5 text-muted-foreground">
-          {counts(requests, tokens)}
+          {site.usage?.scope === ACCOUNT_USAGE_SCOPES.Lifetime ? (
+            <>
+              {requests !== undefined && (
+                <span>
+                  {t("stats.lifetimeRequests")}{" "}
+                  <span>{formatAccountCount(requests)}</span>
+                </span>
+              )}
+              {tokens !== undefined && (
+                <span>
+                  {t("stats.lifetimeTokens")}{" "}
+                  <span>{formatAccountCount(tokens)}</span>
+                </span>
+              )}
+              {lastKnown(site.usage)}
+            </>
+          ) : (
+            counts(requests, tokens)
+          )}
         </div>
       )}
       {showSiteDayStats &&
@@ -99,16 +129,7 @@ export function renderAccountUsageCounters(
               <span>
                 {siteDay.reportedDay ?? t("optionsOverview:usage.siteDay")}
               </span>
-              {siteDayReading.lastKnown && (
-                <span>{t("financial.lastKnown")}</span>
-              )}
-              {siteDayReading.lastKnown &&
-                siteDayReading.observedAt !== undefined && (
-                  <DateTime
-                    value={new Date(siteDayReading.observedAt)}
-                    mode={TIME_DISPLAY_MODES.Relative}
-                  />
-                )}
+              {lastKnown(siteDayReading)}
               {displayDayCost && (
                 <span className="text-cashflow-expense">{displayDayCost}</span>
               )}

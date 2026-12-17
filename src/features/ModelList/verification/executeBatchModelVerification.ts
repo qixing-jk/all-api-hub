@@ -1,7 +1,7 @@
 import { MODEL_MANAGEMENT_SOURCE_KINDS } from "~/features/ModelList/catalog/modelManagementSources"
 import {
-  pickBatchVerifyCompatibleRuntimeKey,
   resolveBatchVerifyApiType,
+  selectBatchVerifyRuntimeKeys,
   type BatchVerifyApiTypeMode,
   type BatchVerifyModelItem,
 } from "~/features/ModelList/verification/batchVerification"
@@ -131,15 +131,15 @@ export async function executeBatchModelVerification(
             const runtimeKeys = await getAccountRuntimeKeys(item)
             if (isStopped()) return null
 
-            const runtimeKey = pickBatchVerifyCompatibleRuntimeKey(
-              runtimeKeys,
-              item,
-            )
+            const { defaultRuntimeKey: runtimeKey, hasUnreadableMatch } =
+              selectBatchVerifyRuntimeKeys(runtimeKeys, item)
             if (!runtimeKey) {
               publish({
                 status: BATCH_VERIFY_ROW_STATUSES.SKIPPED,
                 latencyMs: 0,
-                summary: BATCH_VERIFY_ROW_SUMMARIES.NoKey,
+                summary: hasUnreadableMatch
+                  ? BATCH_VERIFY_ROW_SUMMARIES.SecretUnavailable
+                  : BATCH_VERIFY_ROW_SUMMARIES.NoKey,
                 results: [],
               })
               return null

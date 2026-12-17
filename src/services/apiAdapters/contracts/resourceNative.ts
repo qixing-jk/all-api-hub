@@ -214,6 +214,8 @@ type ResourceSelectFieldDescriptor = ResourceFieldDescriptorBase & {
     dependsOn: readonly string[]
     /** Keep selections for adapter validation; clearing can broaden an access restriction. */
     preserveSelection?: boolean
+    /** Select the new scope only after its options have loaded. */
+    selectAllOnDependencyChange?: boolean
     /** Manual loading is useful when dependencies include credentials or remote probes. */
     trigger?: ResourceFieldOptionLoadTrigger
   }

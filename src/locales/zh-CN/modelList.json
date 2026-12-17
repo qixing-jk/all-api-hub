@@ -436,6 +436,7 @@
     "createAnotherKey": "再创建一个密钥",
     "createCustomKey": "自定义创建",
     "createDisabledTitle": "无法创建密钥",
+    "createdSecretUnavailable": "站点暂时无法提供新密钥的完整值，因此无法复制。可前往密钥管理查看新密钥。",
     "createErrorTitle": "创建密钥失败",
     "createFailed": "创建失败：{{error}}",
     "createGroupAutoSelectedHint": "该模型仅支持此分组，将自动使用它创建密钥。",
@@ -460,11 +461,13 @@
     "noCompatibleFoundAfterCreate": "密钥创建成功，但仍未找到可用于 {{modelId}} 的密钥。",
     "noCompatibleTitle": "{{modelId}} 无可用密钥",
     "openKeyManagement": "前往 {{accountName}} 的密钥管理",
+    "secretUnavailable": "已有密钥匹配该模型和线路，但无法读取完整值。请前往密钥管理查看。",
     "selectHint": "请选择要用于该模型的密钥。",
     "selectLabel": "可用密钥",
     "selectPlaceholder": "请选择密钥",
     "subtitle": "账号：{{accountName}} · 模型：{{modelId}}",
-    "title": "模型对应密钥"
+    "title": "模型对应密钥",
+    "unreadableTitle": "暂无可复制的密钥"
   },
   "lowestPrice": "最低价",
   "lowestPriceWithinAccountFilters": "在当前账号筛选范围的可比报价中，该行是相同模型、相同计费模式下的最低预估价格。",

@@ -467,6 +467,7 @@
     "createAnotherKey": "Crear otra clave",
     "createCustomKey": "Crear clave personalizada",
     "createDisabledTitle": "Creación de claves no disponible",
+    "createdSecretUnavailable": "El sitio no puede mostrar la clave completa, así que no puedes copiarla. Revisa la nueva clave en la gestión de claves.",
     "createErrorTitle": "No se pudo crear la clave",
     "createFailed": "Creación fallida: {{error}}",
     "createGroupAutoSelectedHint": "Este modelo solo admite este grupo. Se usará automáticamente al crear la clave.",
@@ -491,11 +492,13 @@
     "noCompatibleFoundAfterCreate": "La clave se creó, pero no se encontró ninguna clave compatible para {{modelId}}.",
     "noCompatibleTitle": "No hay claves compatibles para {{modelId}}",
     "openKeyManagement": "Abrir gestión de claves para {{accountName}}",
+    "secretUnavailable": "Hay una clave para este modelo y esta ruta, pero no se puede obtener su valor completo. Revísala en la gestión de claves.",
     "selectHint": "Selecciona qué clave quieres usar para este modelo.",
     "selectLabel": "Clave compatible",
     "selectPlaceholder": "Seleccionar una clave",
     "subtitle": "Cuenta: {{accountName}} · Modelo: {{modelId}}",
-    "title": "Clave para modelo"
+    "title": "Clave para modelo",
+    "unreadableTitle": "No hay claves para copiar"
   },
   "lowestPrice": "Precio más bajo",
   "lowestPriceWithinAccountFilters": "Dentro de los filtros de cuenta actuales, es el menor precio estimado entre las ofertas comparables para el mismo modelo y modo de facturación.",

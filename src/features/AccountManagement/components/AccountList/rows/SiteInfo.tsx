@@ -189,7 +189,7 @@ export default function SiteInfo({
       </div>
 
       <div className="min-w-0 flex-1 @max-sm/account-row:contents">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-density-1 sm:gap-x-2 @max-sm/account-row:col-start-2 @max-sm/account-row:row-start-1 @max-sm/account-row:flex-col @max-sm/account-row:items-start @max-sm/account-row:self-start @max-sm/account-row:overflow-x-clip">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-density-1 sm:gap-x-2 @max-sm/account-row:col-span-2 @max-sm/account-row:col-start-2 @max-sm/account-row:row-start-1 @max-sm/account-row:flex-col @max-sm/account-row:items-start @max-sm/account-row:self-start @max-sm/account-row:overflow-x-clip">
           <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-density-1-5">
             {(contextBoost || isDetectedAccount) && (
               <Tooltip content={contextHint} anchorAsChild position="top">
@@ -228,7 +228,7 @@ export default function SiteInfo({
             </Tooltip>
           </div>
 
-          <div className="flex min-w-0 items-center gap-x-0.5 gap-y-density-1 sm:gap-x-1 @max-sm/account-row:order-first @max-sm/account-row:w-full">
+          <div className="flex min-w-0 items-center gap-x-0.5 gap-y-density-1 sm:gap-x-1 @max-sm/account-row:order-first @max-sm/account-row:min-h-6 @max-sm/account-row:w-full">
             {/* Keep the site URL clickable even when the account is disabled so users can still open the provider site. */}
             {/* Avoid `bleed`/non-shrinking button layout that can overflow into the action buttons column. */}
             <Button
@@ -288,7 +288,7 @@ export default function SiteInfo({
           </div>
         </div>
 
-        <div className="min-w-0 @max-sm/account-row:col-span-2 @max-sm/account-row:col-start-2 @max-sm/account-row:row-start-2 @max-sm/account-row:self-start @max-sm/account-row:pl-36">
+        <div className="min-w-0 @max-sm/account-row:col-span-2 @max-sm/account-row:col-start-3 @max-sm/account-row:row-start-2 @max-sm/account-row:flex @max-sm/account-row:flex-col @max-sm/account-row:items-end @max-sm/account-row:pe-7 @max-sm/account-row:[&>div]:max-w-full">
           <SiteInfoDetails
             site={site}
             highlights={highlights}

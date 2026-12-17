@@ -83,6 +83,8 @@ function getRowSummary(t: TFunction, row: BatchVerifyRow): string {
       return t("modelList:batchVerify.messages.pending")
     case BATCH_VERIFY_ROW_SUMMARIES.Running:
       return t("modelList:batchVerify.status.running")
+    case BATCH_VERIFY_ROW_SUMMARIES.SecretUnavailable:
+      return t("modelList:keyDialog.secretUnavailable")
     case BATCH_VERIFY_ROW_SUMMARIES.NoKey:
       return t("modelList:batchVerify.messages.noCompatibleRuntimeKey")
     case BATCH_VERIFY_ROW_SUMMARIES.NoProbes:

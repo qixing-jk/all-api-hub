@@ -142,6 +142,7 @@ export const BALANCE_RELATIONS = {
 /** Native balance categories with shared translated display names. */
 export const BALANCE_LABEL_KEYS = {
   Normal: "normalBalance",
+  Subscription: "subscriptionBalance",
   Charity: "charityBalance",
   Basic: "basicBalance",
   Bound: "boundBalance",

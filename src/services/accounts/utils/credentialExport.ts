@@ -1,15 +1,24 @@
 import { resolveAccountSiteAddresses } from "~/services/accounts/accountSiteProfile/addresses"
-import { type AccountRuntimeKey } from "~/services/accounts/keys/accountRuntimeKeys"
+import { resolveAccountKeyForUserCommand } from "~/services/accounts/keys/accountKeyCommands"
+import {
+  isAccountKeyResourceRuntimeKey,
+  type AccountRuntimeKey,
+} from "~/services/accounts/keys/accountRuntimeKeys"
+import {
+  ACCOUNT_RUNTIME_KEY_SECRET_SOURCES,
+  resolveDisplayAccountRuntimeKeySecret,
+} from "~/services/accounts/utils/apiServiceRequest"
 import {
   formatOptionalSkPrefixSiteTokenAuthKey,
   hasUsableApiTokenKey,
 } from "~/services/accountTokens/apiTokenKey"
 import { toProtocolRoot } from "~/services/aiApi/protocolAddress"
-import type { CredentialExportSource } from "~/services/integrations/credentialExport"
+import {
+  CREDENTIAL_ACCESS_INTENTS,
+  type CredentialExportSource,
+} from "~/services/integrations/credentialExport"
 import { hashProviderCatalogValue } from "~/services/integrations/providerCatalogExport"
 import type { DisplaySiteData } from "~/types"
-
-import { resolveDisplayAccountRuntimeKeySecret } from "./apiServiceRequest"
 
 const getCredentialCacheKey = (
   account: DisplaySiteData,
@@ -17,6 +26,7 @@ const getCredentialCacheKey = (
   baseUrl: string,
   secret: string,
   preferCurrentSecret: boolean,
+  linkedProfileKey?: string,
 ) =>
   hashProviderCatalogValue(
     JSON.stringify([
@@ -30,6 +40,7 @@ const getCredentialCacheKey = (
       account.userId,
       account.cookieAuthSessionCookie,
       preferCurrentSecret,
+      linkedProfileKey,
     ]),
   )
 
@@ -83,11 +94,13 @@ export function createAccountRuntimeKeyExportSource(
   runtimeKey: AccountRuntimeKey,
   { preferCurrentSecret = false }: { preferCurrentSecret?: boolean } = {},
 ): CredentialExportSource {
-  // The key inherits the account endpoint unless it carries its own.
-  const baseUrl = resolveAccountRuntimeKeyExternalApiBaseUrl(
-    account,
-    runtimeKey,
-  )
+  const linked = isAccountKeyResourceRuntimeKey(runtimeKey)
+    ? runtimeKey.linkedProfile
+    : undefined
+  const baseUrl = linked
+    ? (toProtocolRoot("openai-compatible", linked.baseUrl) ??
+      linked.baseUrl.trim())
+    : resolveAccountRuntimeKeyExternalApiBaseUrl(account, runtimeKey)
   const addresses = resolveAccountSiteAddresses({
     siteType: account.siteType,
     siteUrl: account.baseUrl,
@@ -112,18 +125,39 @@ export function createAccountRuntimeKeyExportSource(
       baseUrl,
       runtimeKey.secret,
       preferCurrentSecret,
+      linked?.cacheKey,
     ),
-    resolveApiKey: async () => {
+    resolveApiKey: async (intent = CREDENTIAL_ACCESS_INTENTS.UserCommand) => {
       // Some exporters already hold a creation-only secret; re-reading it could
       // discard that usable value when the provider cannot reveal it again.
-      if (preferCurrentSecret && hasUsableApiTokenKey(runtimeKey.secret)) {
+      if (
+        !linked &&
+        preferCurrentSecret &&
+        hasUsableApiTokenKey(runtimeKey.secret)
+      ) {
         return formatOptionalSkPrefixSiteTokenAuthKey(
           runtimeKey.secret,
           runtimeKey.siteType,
         )
       }
-      return (await resolveDisplayAccountRuntimeKeySecret(account, runtimeKey))
-        .secret
+      // Even a readable resource may be exporting a local credential. Recheck
+      // that link without falling back to the resource's own secret.
+      const resolved = linked
+        ? await resolveDisplayAccountRuntimeKeySecret(account, runtimeKey, {
+            secretSource: ACCOUNT_RUNTIME_KEY_SECRET_SOURCES.AssociatedProfile,
+          })
+        : intent === CREDENTIAL_ACCESS_INTENTS.Automatic
+          ? await resolveDisplayAccountRuntimeKeySecret(account, runtimeKey)
+          : await resolveAccountKeyForUserCommand(account, runtimeKey)
+      // A relink or rotation between inventory and use invalidates this source.
+      // Compare the actual address independently of the discovery cache hash.
+      if (
+        isAccountKeyResourceRuntimeKey(resolved) &&
+        (resolved.linkedProfile?.baseUrl !== linked?.baseUrl ||
+          resolved.linkedProfile?.cacheKey !== linked?.cacheKey)
+      )
+        throw new Error("Credential association changed")
+      return resolved.secret
     },
   }
 }

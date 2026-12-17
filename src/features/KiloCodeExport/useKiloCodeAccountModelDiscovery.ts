@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import {
   PROVIDER_MODEL_DISCOVERY_STATUSES,
@@ -130,14 +130,19 @@ export function useKiloCodeAccountModelDiscovery({
     sources: modelDiscoverySources,
   })
 
+  const previousSources = useRef(sourceFingerprintById)
   useEffect(() => {
+    const previous = previousSources.current
+    previousSources.current = sourceFingerprintById
     const nextIds = new Set(
       selections.map((selection) => selection.selectionId),
     )
 
     const prune = <T>(values: Record<string, T>) => {
-      const entries = Object.entries(values).filter(([selectionId]) =>
-        nextIds.has(selectionId),
+      const entries = Object.entries(values).filter(
+        ([selectionId]) =>
+          nextIds.has(selectionId) &&
+          previous.get(selectionId) === sourceFingerprintById.get(selectionId),
       )
       return entries.length === Object.keys(values).length
         ? values
@@ -158,7 +163,7 @@ export function useKiloCodeAccountModelDiscovery({
         ? current
         : next
     })
-  }, [selections])
+  }, [selections, sourceFingerprintById])
 
   useEffect(() => {
     if (isOpen) return
@@ -174,7 +179,10 @@ export function useKiloCodeAccountModelDiscovery({
       Object.fromEntries(
         selections.map((selection) => [
           selection.selectionId,
-          getInventory(selection.selectionId).modelIds,
+          getInventory(selection.selectionId).cacheKey ===
+          selection.credential.cacheKey
+            ? getInventory(selection.selectionId).modelIds
+            : [],
         ]),
       ),
     [getInventory, selections],

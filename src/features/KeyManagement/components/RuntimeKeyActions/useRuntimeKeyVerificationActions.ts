@@ -3,8 +3,8 @@ import { useLayoutEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { normalizeAccountSiteProfileUrlForManagedChannel } from "~/services/accounts/accountSiteProfile/urls"
+import { resolveAccountKeyForUserCommand } from "~/services/accounts/keys/accountKeyCommands"
 import type { AccountRuntimeKey } from "~/services/accounts/keys/accountRuntimeKeys"
-import { resolveDisplayAccountRuntimeKeySecret } from "~/services/accounts/utils/apiServiceRequest"
 import { buildApiCredentialProfileName } from "~/services/apiCredentialProfiles/accountImport/accountTokenProfileName"
 import { startProductAnalyticsAction } from "~/services/productAnalytics/actions"
 import {
@@ -150,10 +150,7 @@ export function useRuntimeKeyVerificationActions({
     let resolvedKey = runtimeKey
 
     try {
-      resolvedKey = await resolveDisplayAccountRuntimeKeySecret(
-        account,
-        runtimeKey,
-      )
+      resolvedKey = await resolveAccountKeyForUserCommand(account, runtimeKey)
       if (
         !isRequestCurrent(
           verificationGeneration,

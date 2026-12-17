@@ -19,11 +19,11 @@ import {
 import { useModelMetadataLookup } from "~/hooks/verification/useModelMetadataLookup"
 import { useVerificationConcurrency } from "~/hooks/verification/useVerificationConcurrency"
 import { useVerificationRunLifecycle } from "~/hooks/verification/useVerificationRunLifecycle"
+import { resolveAccountKeyForUserCommand } from "~/services/accounts/keys/accountKeyCommands"
 import {
   collectAccountRuntimeKeySecrets,
   formatAccountRuntimeKeySecretForSite,
 } from "~/services/accounts/keys/accountRuntimeKeys"
-import { resolveDisplayAccountRuntimeKeySecret } from "~/services/accounts/utils/apiServiceRequest"
 import { hasUsableApiTokenKey } from "~/services/accountTokens/apiTokenKey"
 import {
   resolveProductAnalyticsErrorCategoryFromError,
@@ -193,10 +193,12 @@ export function useVerifyApiDialogViewModel({
     ): Promise<VerificationToolRequestParams | null> => {
       if (!selectedRuntimeKey || !selectedRuntimeKeyIsCompatible) return null
 
-      const resolvedRuntimeKey = await resolveDisplayAccountRuntimeKeySecret(
+      const resolvedRuntimeKey = await resolveAccountKeyForUserCommand(
         account,
         selectedRuntimeKey,
-        { abortSignal: signal },
+        {
+          abortSignal: signal,
+        },
       )
       const requestedQualityModelId =
         requestedModelId ||
@@ -328,10 +330,12 @@ export function useVerifyApiDialogViewModel({
       readProbes: () => probesRef.current,
       replaceProbes,
       execute: async (onProgress) => {
-        resolvedRuntimeKey = await resolveDisplayAccountRuntimeKeySecret(
+        resolvedRuntimeKey = await resolveAccountKeyForUserCommand(
           account,
           selectedRuntimeKey,
-          { abortSignal },
+          {
+            abortSignal,
+          },
         )
         if (isStopped(abortSignal))
           throw new DOMException("Aborted", "AbortError")

@@ -1,8 +1,11 @@
 import {
   buildAccountKeyResourceRuntimeKeyFromFacts,
   buildAccountKeyResourceRuntimeKeyId,
+  isAccountKeyResourceRuntimeKey,
   isAccountRuntimeKeyCompatibleWithModel,
+  isActiveAccountRuntimeKey,
   isInferenceCapableAccountRuntimeKey,
+  resourceSecretActions,
   type AccountRuntimeKey,
 } from "~/services/accounts/keys/accountRuntimeKeys"
 import type { CreatedRuntimeSecret } from "~/services/accounts/keys/createdRuntimeSecret"
@@ -45,7 +48,7 @@ export type AccountKeyCreationPlan =
     }
   | { readonly kind: "input-required" }
 
-type Options = ResourceOperationOptions & {
+export type AccountKeyCreationOptions = ResourceOperationOptions & {
   protectionBypassExecution?: ProtectionBypassExecution
   intent?: AccountKeyCreationIntent
 }
@@ -53,7 +56,7 @@ type Options = ResourceOperationOptions & {
 /** Open a native creation session without translating product intent into a write DTO. */
 export async function prepareDefaultAccountKeyCreation(
   account: DisplaySiteData,
-  options: Options = {},
+  options: AccountKeyCreationOptions = {},
 ): Promise<AccountKeyCreationPlan> {
   const { accountKeyResources, request } = createDisplayAccountApiContext(
     account,
@@ -84,7 +87,7 @@ export async function prepareDefaultAccountKeyCreation(
 export async function prepareDefaultAccountKeyCreationInSession(
   session: AccountKeyResourceSession,
   policy: AccountKeyDefaultCreationPolicy,
-  options: Options = {},
+  options: AccountKeyCreationOptions = {},
 ): Promise<AccountKeyCreationPlan> {
   options.signal?.throwIfAborted()
   if (policy === creationPolicies.RequiresInput)
@@ -207,14 +210,19 @@ export async function resolveCreatedAccountRuntimeKey(
   const id = getCreatedAccountRuntimeKeyId(result)
   const inventory = await fetchDisplayAccountRuntimeKeys(account, options)
   const key = inventory.find((candidate) => candidate.id === id)
-  return key
-    ? {
-        ...key,
-        ...(result.createdSecret
-          ? { secret: result.createdSecret.secret }
-          : {}),
-      }
-    : null
+  if (!key || !isAccountKeyResourceRuntimeKey(key) || !result.createdSecret)
+    return key ?? null
+  // A matching creation secret belongs to the resource gateway even if the
+  // subsequent inventory requires a linked profile for further reads.
+  const { linkedProfile: _linkedProfile, ...resource } = key
+  return {
+    ...resource,
+    secret: result.createdSecret.secret,
+    capabilities: {
+      ...key.capabilities,
+      ...resourceSecretActions(isActiveAccountRuntimeKey(key)),
+    },
+  }
 }
 
 /** A transient source signature for cancellation/deduplication; never display or persist it. */
@@ -258,7 +266,7 @@ const unreconciledCreations = new Set<string>()
 /** Shares inventory and creation for concurrent callers, and reconciles uncertain writes by reading only. */
 export async function ensureAccountKey(
   account: DisplaySiteData,
-  options: Options & { allowOneTimeSecret?: boolean } = {},
+  options: AccountKeyCreationOptions & { allowOneTimeSecret?: boolean } = {},
 ): Promise<EnsureAccountKeyResult> {
   options.signal?.throwIfAborted()
   const signature = accountKeySourceSignature(account)
@@ -281,8 +289,8 @@ export async function ensureAccountKey(
   const run = (async (): Promise<EnsureAccountKeyResult> => {
     const inventory = await fetchDisplayAccountRuntimeKeys(account, options)
     options.signal?.throwIfAborted()
-    const existing = [...inventory].reverse().find((key) => {
-      if (key.status !== "active") return false
+    const matching = [...inventory].reverse().filter((key) => {
+      if (!isActiveAccountRuntimeKey(key)) return false
       // A management key is not the account's inference credential; counting it
       // as coverage would leave the account without a key clients may use.
       if (!isInferenceCapableAccountRuntimeKey(key)) return false
@@ -304,6 +312,10 @@ export async function ensureAccountKey(
         key.modelAccess.groups.some((group) => groups.includes(group))
       )
     })
+    // Keep the previous last-match order. An unreadable resource still counts
+    // for provisioning so lack of disclosure alone never causes a duplicate write.
+    const existing =
+      matching.find((key) => key.capabilities?.export !== false) ?? matching[0]
     if (existing) {
       uncertainCreations.delete(signature)
       unreconciledCreations.delete(signature)

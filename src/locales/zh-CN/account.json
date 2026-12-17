@@ -573,6 +573,8 @@
     "allowanceExpiry": "到期：{{time}}",
     "completion": "补全",
     "estimatedNetInflow": "估算净流入",
+    "lifetimeRequests": "累计请求数",
+    "lifetimeTokens": "累计 Token 数",
     "prompt": "提示",
     "subscriptionRemainingCount": "订阅剩余次数",
     "subscriptionRemainingTokens": "剩余 Token",

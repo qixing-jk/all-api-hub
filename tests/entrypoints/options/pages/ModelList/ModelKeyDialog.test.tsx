@@ -676,7 +676,7 @@ describe("ModelKeyDialog", () => {
         await vi.advanceTimersByTimeAsync(5000)
         expect(await creation).toBe("failure")
       })
-      expect(result.current.createError).toBe(
+      expect(result.current.createNotice?.description).toBe(
         "modelList:keyDialog.noCompatibleFoundAfterCreate",
       )
       expect(fetchAccountTokensMock).toHaveBeenCalledTimes(6)
@@ -706,8 +706,11 @@ describe("ModelKeyDialog", () => {
       await screen.findByLabelText("keyManagement:oneTimeKey.keyLabel"),
     ).toHaveValue(original.secret)
     expect(
-      await screen.findByText("modelList:keyDialog.createFailed"),
+      await screen.findByText("modelList:keyDialog.loadFailed"),
     ).toBeInTheDocument()
+    expect(
+      screen.queryByText("modelList:keyDialog.createErrorTitle"),
+    ).toBeNull()
     expect(createKeyMock).toHaveBeenCalledTimes(1)
   })
 
@@ -1100,6 +1103,9 @@ describe("ModelKeyDialog", () => {
     expect(
       await screen.findByText("modelList:keyDialog.createFailed"),
     ).toBeInTheDocument()
+    expect(
+      screen.getByText("modelList:keyDialog.createErrorTitle"),
+    ).toBeVisible()
     expect(createKeyMock).not.toHaveBeenCalled()
     expect(completeProductAnalyticsActionMock).toHaveBeenCalledWith(
       PRODUCT_ANALYTICS_RESULTS.Failure,

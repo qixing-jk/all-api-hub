@@ -437,6 +437,7 @@
     "createAnotherKey": "別のキーを作成",
     "createCustomKey": "カスタムキーを作成",
     "createDisabledTitle": "キー作成は利用できません",
+    "createdSecretUnavailable": "サイトから新しいキーの完全な値を取得できないため、コピーできません。キー管理で作成したキーを確認できます。",
     "createErrorTitle": "キーを作成できませんでした",
     "createFailed": "作成に失敗しました: {{error}}",
     "createGroupAutoSelectedHint": "このモデルはこのグループのみ対応しています。キー作成時に自動的に使用されます。",
@@ -461,11 +462,13 @@
     "noCompatibleFoundAfterCreate": "キーは作成されましたが、{{modelId}} に対応するキーは見つかりませんでした。",
     "noCompatibleTitle": "{{modelId}} に対応するキーがありません",
     "openKeyManagement": "{{accountName}} のキー管理を開く",
+    "secretUnavailable": "このモデルとルートに対応するキーがありますが、完全な値を取得できません。キー管理で確認してください。",
     "selectHint": "このモデルに使用するキーを選択してください。",
     "selectLabel": "対応キー",
     "selectPlaceholder": "キーを選択",
     "subtitle": "アカウント: {{accountName}} · モデル: {{modelId}}",
-    "title": "モデル用キー"
+    "title": "モデル用キー",
+    "unreadableTitle": "コピーできるキーがありません"
   },
   "lowestPrice": "最安値",
   "lowestPriceWithinAccountFilters": "現在のアカウント絞り込み内で、比較可能な料金のうち、同じモデル・課金方式で最も低い概算価格です。",

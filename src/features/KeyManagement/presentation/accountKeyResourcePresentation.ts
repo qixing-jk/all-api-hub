@@ -1,6 +1,7 @@
 import type { TFunction } from "i18next"
 
 import { isProviderConfirmedAccountCredential } from "~/services/accounts/keys/accountCredentialIdentityFacts"
+import { getAccountKeyInventoryAvailability } from "~/services/accounts/keys/keyProductCapabilities"
 import { BUDGET_AMOUNT_FIELDS } from "~/services/amounts/financialConstants"
 import { hasAccountKeyManagementPermission } from "~/services/apiAdapters/accountKeyResources/displayFacts"
 import {
@@ -14,7 +15,6 @@ import {
 } from "~/services/apiAdapters/contracts/accountKeyResource"
 import { INVENTORY_SECRET_AVAILABILITIES } from "~/services/apiAdapters/contracts/inventorySecret"
 import { RESOURCE_DISPLAY_FACT_KINDS } from "~/services/apiAdapters/contracts/resourceNative"
-import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import { VERCEL_KEY_SPEND_ATTRIBUTIONS as attributions } from "~/services/apiService/vercelAiGateway/keys"
 import { formatLocaleDateTime } from "~/utils/core/formatters"
 import { TIME_DISPLAY_MODES } from "~/utils/core/timeDisplay"
@@ -79,9 +79,10 @@ const genericKeyResourceCardAdapter: AccountKeyResourceCardAdapter = {
     const availability =
       hasAssociatedSecret || Boolean(row.facts.runtimeSecret)
         ? INVENTORY_SECRET_AVAILABILITIES.Recoverable
-        : (getSiteTypeCapabilities(row.facts.ref.siteType).account
-            ?.keyResourceManagement?.inventorySecretAvailability ??
-          INVENTORY_SECRET_AVAILABILITIES.Unavailable)
+        : getAccountKeyInventoryAvailability(
+            row.facts.ref.siteType,
+            row.facts.runtimeKey?.secretAvailable,
+          )
     const contextFact = {
       id: "scope",
       label: t("keyManagement:native.scope.heading"),

@@ -452,6 +452,7 @@
     "createAnotherKey": "Create another key",
     "createCustomKey": "Create custom key",
     "createDisabledTitle": "Key creation unavailable",
+    "createdSecretUnavailable": "The site can’t provide the full key, so you can’t copy it here. Open Key Management to review the new key.",
     "createErrorTitle": "Couldn’t create key",
     "createFailed": "Create failed: {{error}}",
     "createGroupAutoSelectedHint": "This model only supports this group. It will be used automatically when creating the key.",
@@ -476,11 +477,13 @@
     "noCompatibleFoundAfterCreate": "Key created, but no compatible key was found for {{modelId}}.",
     "noCompatibleTitle": "No compatible keys for {{modelId}}",
     "openKeyManagement": "Open key management for {{accountName}}",
+    "secretUnavailable": "A key matches this model and route, but its full value is unavailable. Check the key in Key Management.",
     "selectHint": "Select which key you want to use for this model.",
     "selectLabel": "Compatible key",
     "selectPlaceholder": "Select a key",
     "subtitle": "Account: {{accountName}} · Model: {{modelId}}",
-    "title": "Key for model"
+    "title": "Key for model",
+    "unreadableTitle": "No key to copy"
   },
   "lowestPrice": "Lowest Price",
   "lowestPriceWithinAccountFilters": "Within the current account filters, this is the lowest estimate among comparable offers for the same model and billing mode.",

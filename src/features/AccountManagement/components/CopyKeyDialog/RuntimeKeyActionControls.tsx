@@ -29,6 +29,7 @@ import { KelivoExportDialog } from "~/features/CredentialExport/KelivoExportDial
 import type { KeyResourceActionPolicy } from "~/features/KeyManagement/presentation/keyResourceCard"
 import { useChannelDialog } from "~/features/ManagedSiteChannels/editor/ChannelDialog"
 import { ManagedSiteImportButton } from "~/features/ManagedSiteWidgets/ManagedSiteImportButton"
+import { resolveAccountKeyForUserCommand } from "~/services/accounts/keys/accountKeyCommands"
 import {
   collectAccountRuntimeKeySecrets,
   getAccountRuntimeKeyExportId,
@@ -36,7 +37,6 @@ import {
   type AccountRuntimeKey,
   type ServiceCredentialRuntimeKey,
 } from "~/services/accounts/keys/accountRuntimeKeys"
-import { resolveDisplayAccountRuntimeKeySecret } from "~/services/accounts/utils/apiServiceRequest"
 import { createAccountRuntimeKeyExportSource } from "~/services/accounts/utils/credentialExport"
 import { buildApiCredentialProfileName } from "~/services/apiCredentialProfiles/accountImport/accountTokenProfileName"
 import {
@@ -215,7 +215,7 @@ export function RuntimeKeyActionControls({
       if (serviceCredentialProfile) {
         exportInput = serviceCredentialProfile
       } else {
-        const resolvedRuntimeKey = await resolveDisplayAccountRuntimeKeySecret(
+        const resolvedRuntimeKey = await resolveAccountKeyForUserCommand(
           account,
           runtimeKey,
         )

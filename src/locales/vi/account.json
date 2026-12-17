@@ -576,6 +576,8 @@
     "allowanceExpiry": "Hết hạn: {{time}}",
     "completion": "Hoàn thành",
     "estimatedNetInflow": "Dòng tiền ròng ước tính",
+    "lifetimeRequests": "Tổng số yêu cầu",
+    "lifetimeTokens": "Tổng số token",
     "prompt": "Nhắc nhở",
     "subscriptionRemainingCount": "Số lượt đăng ký còn lại",
     "subscriptionRemainingTokens": "Token còn lại",

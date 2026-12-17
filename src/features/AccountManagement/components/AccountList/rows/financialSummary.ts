@@ -68,7 +68,7 @@ export interface FinancialSummaryInput {
   allowances?: AccountAllowanceSnapshot
   manual?: BalanceSnapshot
   disabled: boolean
-  activityWarning?: boolean
+  activityWarning?: string | false
   currencyType?: CurrencyType
   exchangeRate?: number
 }
@@ -182,12 +182,23 @@ export function getFinancialSummary(
   const warning = planPrimary ? planStatus : balanceStatus
   const showPlanSummary =
     plan && (!planPrimary || planLabel !== t("financial.allowance") || inactive)
-  const alert =
-    activityWarning ||
-    incomplete ||
-    states.some((state) => state.attention) ||
-    expired ||
-    (!balance && !plan)
+  const planWarning = states.find((state) => state.attention)
+  const attention = statusText(
+    expired && balanceTiming,
+    !balance &&
+      !plan &&
+      statusText(t("financial.assetsHeading"), t("financial.unavailable")),
+    incomplete && getAllowanceStatusText(ALLOWANCE_EXPLANATIONS.Incomplete, t),
+    planWarning &&
+      statusText(
+        t("financial.plansHeading"),
+        planWarning.timing,
+        planWarning.inactiveLabel,
+        planWarning.explanation &&
+          getAllowanceStatusText(planWarning.explanation, t),
+      ),
+    activityWarning,
+  )
   const planHistory =
     firstState?.historical && firstState.updated
       ? summaryHistory(
@@ -252,7 +263,7 @@ export function getFinancialSummary(
     planAmount,
     extra,
     assetLabel,
-    alert,
+    attention,
     incomplete,
     plan,
     visit,

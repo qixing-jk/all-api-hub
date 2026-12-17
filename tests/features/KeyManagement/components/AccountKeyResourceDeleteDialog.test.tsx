@@ -21,9 +21,6 @@ vi.mock("~/services/apiAdapters/registry", async (importOriginal) => ({
 vi.mock("~/services/managedSites/configuration/runtimeConfig", () => ({
   getCurrentManagedSiteType: async () => "new-api",
 }))
-vi.mock("~/services/accounts/keys/keyProductCapabilities", () => ({
-  supportsRecoverableAccountRuntimeKeySecrets: () => true,
-}))
 
 type Props = ComponentProps<typeof AccountKeyResourceDeleteDialog>
 const createProps = (): Props => ({

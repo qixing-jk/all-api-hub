@@ -437,6 +437,7 @@
     "createAnotherKey": "再建立一個金鑰",
     "createCustomKey": "自定義建立",
     "createDisabledTitle": "無法建立金鑰",
+    "createdSecretUnavailable": "站點目前無法提供新金鑰的完整值，因此無法複製。可前往金鑰管理查看新金鑰。",
     "createErrorTitle": "建立金鑰失敗",
     "createFailed": "建立失敗：{{error}}",
     "createGroupAutoSelectedHint": "該模型僅支援此分組，將自動使用它建立金鑰。",
@@ -461,11 +462,13 @@
     "noCompatibleFoundAfterCreate": "金鑰建立成功，但仍未找到可用於 {{modelId}} 的金鑰。",
     "noCompatibleTitle": "{{modelId}} 無可用金鑰",
     "openKeyManagement": "前往 {{accountName}} 的金鑰管理",
+    "secretUnavailable": "已有金鑰符合此模型和路線，但無法讀取完整值。請前往金鑰管理查看。",
     "selectHint": "請選擇要用於該模型的金鑰。",
     "selectLabel": "可用金鑰",
     "selectPlaceholder": "請選擇金鑰",
     "subtitle": "帳號：{{accountName}} · 模型：{{modelId}}",
-    "title": "模型對應金鑰"
+    "title": "模型對應金鑰",
+    "unreadableTitle": "目前沒有可複製的金鑰"
   },
   "lowestPrice": "最低價",
   "lowestPriceWithinAccountFilters": "在目前帳號篩選範圍的可比較報價中，此列是相同模型、相同計費模式下的最低預估價格。",

@@ -487,7 +487,7 @@ it.each(["partial", "failed"] as const)(
     ).toHaveClass("text-warning-text")
     expect(
       screen.getByRole("button", { name: "account:financial.details" }),
-    ).toHaveAccessibleDescription("account:financial.attention")
+    ).toHaveAccessibleDescription(/account:financial.attention/)
   },
 )
 
@@ -2333,3 +2333,26 @@ it.each([true, false])(
     } else expect(details.queryAllByText(/dev-fixture.*@1/)).toHaveLength(0)
   },
 )
+
+it("explains the balance warning on hover and inside the disclosure", async () => {
+  const user = userEvent.setup()
+  render(
+    <FinancialBalanceDisplay
+      disabled={false}
+      refreshing={false}
+      onRefresh={() => {}}
+    />,
+    { withUserPreferencesProvider: false, withThemeProvider: false },
+  )
+  const button = screen.getByRole("button", {
+    name: "account:financial.details",
+  })
+  await user.hover(button)
+  expect(await screen.findByRole("tooltip")).toHaveTextContent(
+    "account:financial.unavailable",
+  )
+  await user.click(button)
+  expect(screen.getByRole("region")).toHaveTextContent(
+    "account:financial.attention",
+  )
+})

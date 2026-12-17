@@ -452,6 +452,7 @@
     "createAnotherKey": "Einen weiteren Schlüssel erstellen",
     "createCustomKey": "Benutzerdefinierten Schlüssel erstellen",
     "createDisabledTitle": "Schlüsselerstellung nicht verfügbar",
+    "createdSecretUnavailable": "Die Website stellt den vollständigen Schlüssel derzeit nicht bereit. Sie können ihn daher nicht kopieren. Prüfen Sie den neuen Schlüssel in der Schlüsselverwaltung.",
     "createErrorTitle": "Schlüssel konnte nicht erstellt werden",
     "createFailed": "Erstellung fehlgeschlagen: {{error}}",
     "createGroupAutoSelectedHint": "Dieses Modell unterstützt nur diese Gruppe. Es wird automatisch beim Erstellen des Schlüssels verwendet.",
@@ -476,11 +477,13 @@
     "noCompatibleFoundAfterCreate": "Schlüssel erstellt, aber für {{modelId}} wurde kein kompatibler Schlüssel gefunden.",
     "noCompatibleTitle": "Keine kompatiblen Schlüssel für {{modelId}}",
     "openKeyManagement": "Schlüsselverwaltung öffnen für {{accountName}}",
+    "secretUnavailable": "Ein Schlüssel passt zu diesem Modell und dieser Route, aber sein vollständiger Wert ist nicht verfügbar. Prüfen Sie ihn in der Schlüsselverwaltung.",
     "selectHint": "Wählen Sie aus, welchen Schlüssel Sie für dieses Modell verwenden möchten.",
     "selectLabel": "Kompatibler Schlüssel",
     "selectPlaceholder": "Schlüssel auswählen",
     "subtitle": "Konto: {{accountName}} · Modell: {{modelId}}",
-    "title": "Schlüssel für Modell"
+    "title": "Schlüssel für Modell",
+    "unreadableTitle": "Kein Schlüssel zum Kopieren verfügbar"
   },
   "lowestPrice": "Niedrigster Preis",
   "lowestPriceWithinAccountFilters": "Innerhalb der aktuellen Kontofilter ist dies der niedrigste Schätzpreis unter den vergleichbaren Angeboten für dasselbe Modell und dieselbe Abrechnungsart.",

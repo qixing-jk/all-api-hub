@@ -6,7 +6,26 @@ import {
   INVENTORY_SECRET_AVAILABILITIES,
 } from "~/services/apiAdapters/contracts/inventorySecret"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
+import { createUserCommandProtectionBypassExecution } from "~/services/protectionBypass/client"
+import { PROTECTION_BYPASS_USER_COMMANDS } from "~/services/protectionBypass/contracts"
 import { AuthTypeEnum, type DisplaySiteData, type SiteAccount } from "~/types"
+import { getCurrentTempWindowRequestSource } from "~/utils/browser/tempWindowRequestSource"
+
+/** Only explicit user actions may request a same-origin key page. */
+export function getAccountKeyCommandExecution(
+  account: Pick<DisplaySiteData, "siteType" | "authType">,
+) {
+  if (
+    account.authType !== AuthTypeEnum.Cookie ||
+    !getSiteTypeCapabilities(account.siteType).account?.keyResourceManagement
+      ?.requiresCookiePage
+  )
+    return undefined
+  return createUserCommandProtectionBypassExecution(
+    PROTECTION_BYPASS_USER_COMMANDS.ManageApiKeys,
+    getCurrentTempWindowRequestSource(),
+  )
+}
 
 const hasNonEmptyString = (value: unknown): value is string =>
   typeof value === "string" && value.trim().length > 0
@@ -148,6 +167,27 @@ export const supportsRecoverableAccountRuntimeKeySecrets = (
     getSiteTypeCapabilities(siteType).account,
   )
 
+/** Native resource policy, separate from singleton service credentials. */
+export const getAccountKeyInventoryAvailability = (
+  siteType: SiteType,
+  secretAvailable?: boolean,
+) =>
+  getInventorySecretAvailability(
+    getSiteTypeCapabilities(siteType).account?.keyResourceManagement,
+    secretAvailable,
+  )
+
+/** A per-key denial overrides the provider default in either inventory. */
+export function canRecoverInventorySecret(
+  siteType: SiteType,
+  secretAvailable?: boolean,
+) {
+  return (
+    getAccountKeyInventoryAvailability(siteType, secretAvailable) ===
+    INVENTORY_SECRET_AVAILABILITIES.Recoverable
+  )
+}
+
 export const getAccountKeyProductCapabilities = (
   account: AccountKeyProductCapabilityContext | null | undefined,
 ): AccountKeyProductCapabilities => {
@@ -187,8 +227,8 @@ export const getAccountKeyProductCapabilities = (
     defaultTokenAutomation: {
       run: Boolean(
         defaultCreation &&
-          defaultCreation !== creationPolicies.RequiresInput &&
-          (operations?.create ?? true),
+        defaultCreation !== creationPolicies.RequiresInput &&
+        (operations?.create ?? true),
       ),
     },
   }
