@@ -288,6 +288,13 @@ describe("ModelGroupQuotes", () => {
                 },
               ]),
           {
+            meter: "imageCache" as const,
+            unit: "token" as const,
+            asset,
+            amount: 100,
+            per: 1_000_000,
+          },
+          {
             meter: "output" as const,
             unit: "token" as const,
             asset: { ...asset, id: "other" },

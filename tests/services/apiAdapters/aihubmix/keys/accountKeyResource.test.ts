@@ -183,6 +183,8 @@ describe("AIHubMix native account keys", () => {
           selected.defaultRuntimeKey!,
         ),
       ).rejects.toThrow()
+      profile.apiKey = "sk-second"
+      await expect(source.resolveApiKey()).resolves.toBe("sk-second")
       const config = await getConfig()
       config.profiles = []
       await expect(source.resolveApiKey()).rejects.toThrow()
