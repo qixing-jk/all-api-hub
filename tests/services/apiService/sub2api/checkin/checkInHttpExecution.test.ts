@@ -3,13 +3,21 @@ import { createServer } from "node:http"
 import { http, passthrough } from "msw"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
+import {
+  AUTO_CHECKIN_METHOD_IDS,
+  CHECK_IN_METHOD_DETECTION_EVIDENCE_SOURCES,
+  CHECK_IN_METHOD_DETECTION_OUTCOMES,
+  CHECK_IN_SELECTION_MODES,
+  CHECK_IN_METHOD_EXECUTION_RESULT_KINDS as resultKinds,
+  CHECK_IN_EXECUTION_SKIP_REASONS as skipReasons,
+} from "~/constants/checkIn"
 import { SITE_TYPES } from "~/constants/siteType"
 import { accountSub2ApiAuthSession } from "~/services/accounts/accountSiteProfile/sub2apiAuthSession"
 import { SUB2API_AUTH_PERSISTENCE_STATUSES } from "~/services/apiService/sub2api/auth/authSession"
 import * as browserAuth from "~/services/apiService/sub2api/auth/browserAuth"
 import { getChatflowsCheckInPeriodBounds } from "~/services/apiService/sub2api/checkin/chatflowsCheckInProtocol"
 import { discoverCheckInMethods } from "~/services/checkin/autoCheckin/discovery/discovery"
+import { canAutomaticallyRetryCheckinResult } from "~/services/checkin/autoCheckin/execution/resultPolicy"
 import { executeSelectedCheckIn } from "~/services/checkin/autoCheckin/methods"
 import { AUTO_CHECKIN_METHOD_DEFINITIONS } from "~/services/checkin/autoCheckin/providers/registry"
 import { refreshSelectedStatus } from "~/services/checkin/autoCheckin/scheduling/refresh"
@@ -34,6 +42,43 @@ type HttpCheckInProtocol = {
   claimPath?: string
   receipt?: () => unknown
 }
+
+// The deployment confirmed a checked status and a duplicate receipt.
+// Unchecked status and a fresh grant are simulated.
+const gogogoStatus = (checked: boolean) => ({
+  enabled: true,
+  checked_in_today: checked,
+  check_in_date: formatLocalDayKey(new Date()),
+  current_streak: 2,
+  streak_broken: false,
+  next_streak: 3,
+  today_reward: 10,
+  base_reward: 10,
+  streak_bonus_percent: 0,
+  total_check_in_days: 2,
+  total_reward: 20,
+  login_prompt_enabled: true,
+  entry_on_dashboard: true,
+  balance: 30,
+  makeup_enabled: true,
+  makeup_max_days: 7,
+  makeup_balance_cost: 5,
+  makeup_cards: 0,
+})
+
+const gogogoProtocol = {
+  name: "Gogogo",
+  methodId: AUTO_CHECKIN_METHOD_IDS.GogogoDailyCheckIn,
+  statusPath: "/api/v1/check-in/status",
+  claimPath: "/api/v1/check-in",
+  status: gogogoStatus,
+  receipt: () => ({
+    ...gogogoStatus(true),
+    already_checked_in: false,
+    reward_amount: 12,
+    balance_after: 42,
+  }),
+} satisfies HttpCheckInProtocol
 
 const linxiProtocol = {
   name: "Linxi",
@@ -202,6 +247,7 @@ const protocols = [
     }),
   },
   linxiProtocol,
+  gogogoProtocol,
   {
     name: "TokenFuture",
     methodId: AUTO_CHECKIN_METHOD_IDS.TokenFutureDailyCheckIn,
@@ -345,21 +391,25 @@ const statusProtocols: HttpCheckInProtocol[] = [
   },
 ]
 
-type Scenario =
-  | "renew"
-  | "postUnauthorized"
-  | "postMalformedAfterGrant"
-  | "forbidden"
-  | "rateLimited"
-  | "wrongIdentity"
-  | "persistenceFailure"
-  | "rejectedAfterRotation"
-  | "healthy"
-  | "unrelatedLinxiStatus"
-  | "unrelatedTokenFutureStatus"
-  | "unavailableTokenFutureStatus"
-  | "expiresAtClaim"
-  | "alreadyChecked"
+const SCENARIOS = {
+  Renew: "renew",
+  PostUnauthorized: "postUnauthorized",
+  PostMalformedAfterGrant: "postMalformedAfterGrant",
+  Forbidden: "forbidden",
+  RateLimited: "rateLimited",
+  WrongIdentity: "wrongIdentity",
+  PersistenceFailure: "persistenceFailure",
+  RejectedAfterRotation: "rejectedAfterRotation",
+  Healthy: "healthy",
+  UnrelatedLinxiStatus: "unrelatedLinxiStatus",
+  UnrelatedTokenFutureStatus: "unrelatedTokenFutureStatus",
+  UnavailableTokenFutureStatus: "unavailableTokenFutureStatus",
+  ExpiresAtClaim: "expiresAtClaim",
+  AlreadyChecked: "alreadyChecked",
+  DuplicateClaim: "duplicateClaim",
+} as const
+type Scenario = (typeof SCENARIOS)[keyof typeof SCENARIOS]
+
 const refresh = "POST /api/v1/auth/refresh"
 const identity = "GET /api/v1/auth/me"
 
@@ -369,7 +419,7 @@ async function withHttpSite<T>(
   run: (account: SiteAccount) => Promise<T>,
 ) {
   const trace: string[] = []
-  let checked = scenario === "alreadyChecked"
+  let checked = scenario === SCENARIOS.AlreadyChecked
   const server = createServer((req, res) => {
     const url = new URL(req.url!, "http://localhost")
     const path = url.pathname
@@ -402,21 +452,24 @@ async function withHttpSite<T>(
         expires_in: 3600,
       })
     if (req.method === "GET" && path === protocol.statusPath) {
-      if (scenario === "rejectedAfterRotation") return void unauthorized()
-      if (scenario === "forbidden")
+      if (protocol.methodId === gogogoProtocol.methodId && url.search)
+        return void reply(400, { code: 400, message: "Unexpected query" })
+      if (scenario === SCENARIOS.RejectedAfterRotation)
+        return void unauthorized()
+      if (scenario === SCENARIOS.Forbidden)
         return void reply(403, { code: "FORBIDDEN", message: "Forbidden" })
-      if (scenario === "rateLimited")
+      if (scenario === SCENARIOS.RateLimited)
         return void reply(429, { code: "RATE_LIMITED", message: "Slow down" })
     }
     const firstTokenCanRead =
-      scenario === "expiresAtClaim" &&
+      scenario === SCENARIOS.ExpiresAtClaim &&
       req.method === "GET" &&
       req.headers.authorization === "Bearer expired"
     if (req.headers.authorization !== "Bearer renewed" && !firstTokenCanRead)
       return void unauthorized()
     if (path === "/api/v1/auth/me")
       return void ok({
-        id: scenario === "wrongIdentity" ? 17 : 42,
+        id: scenario === SCENARIOS.WrongIdentity ? 17 : 42,
         username: "test",
         balance: 1,
       })
@@ -429,7 +482,7 @@ async function withHttpSite<T>(
     if (req.method === "GET" && path === protocol.statusPath)
       return void ok(protocol.status(checked))
     if (
-      scenario === "unrelatedLinxiStatus" &&
+      scenario === SCENARIOS.UnrelatedLinxiStatus &&
       req.method === "GET" &&
       path === linxiProtocol.statusPath
     )
@@ -439,9 +492,9 @@ async function withHttpSite<T>(
       path === "/api/v1/user/checkin" &&
       url.searchParams.get("history_page") === "1"
     ) {
-      if (scenario === "unrelatedTokenFutureStatus")
+      if (scenario === SCENARIOS.UnrelatedTokenFutureStatus)
         return void ok({ enabled: true, balance: 1 })
-      if (scenario === "unavailableTokenFutureStatus")
+      if (scenario === SCENARIOS.UnavailableTokenFutureStatus)
         return void reply(503, { message: "Service unavailable" })
     }
     if (
@@ -449,9 +502,22 @@ async function withHttpSite<T>(
       path === protocol.claimPath &&
       protocol.receipt
     ) {
-      if (scenario === "postUnauthorized") return void unauthorized()
+      if (
+        protocol.methodId === gogogoProtocol.methodId &&
+        (url.search ||
+          req.headers["transfer-encoding"] ||
+          Number(req.headers["content-length"]) > 0)
+      )
+        return void reply(400, {
+          code: 400,
+          message: "Expected a bodyless claim",
+        })
+      if (scenario === SCENARIOS.PostUnauthorized) return void unauthorized()
       checked = true
-      if (scenario === "postMalformedAfterGrant") return void reply(401, {})
+      if (scenario === SCENARIOS.PostMalformedAfterGrant)
+        return void reply(401, {})
+      if (scenario === SCENARIOS.DuplicateClaim)
+        return void reply(200, { code: 0, data: protocol.receipt() })
       return void ok(protocol.receipt())
     }
     res.writeHead(404).end()
@@ -487,13 +553,16 @@ async function withHttpSite<T>(
       site_type: SITE_TYPES.SUB2API,
       checkIn: {
         automaticExecutionEnabled: true,
-        selection: { mode: "automatic", methodId },
+        selection: { mode: CHECK_IN_SELECTION_MODES.Automatic, methodId },
         methodKnowledge: {
           methods: {
             [methodId]: {
               detection: {
-                outcome: "matched",
-                evidence: { source: "probe", observedAt: Date.now() },
+                outcome: CHECK_IN_METHOD_DETECTION_OUTCOMES.Matched,
+                evidence: {
+                  source: CHECK_IN_METHOD_DETECTION_EVIDENCE_SOURCES.Probe,
+                  observedAt: Date.now(),
+                },
               },
             },
           },
@@ -502,16 +571,17 @@ async function withHttpSite<T>(
     })
     account.account_info.id = "42"
     let accessToken =
-      scenario === "healthy" ||
-      scenario === "unrelatedLinxiStatus" ||
-      scenario === "unrelatedTokenFutureStatus" ||
-      scenario === "unavailableTokenFutureStatus"
+      scenario === SCENARIOS.Healthy ||
+      scenario === SCENARIOS.DuplicateClaim ||
+      scenario === SCENARIOS.UnrelatedLinxiStatus ||
+      scenario === SCENARIOS.UnrelatedTokenFutureStatus ||
+      scenario === SCENARIOS.UnavailableTokenFutureStatus
         ? "renewed"
         : "expired"
     account.account_info.access_token = accessToken
     let refreshToken = "fixture-refresh"
     let tokenExpiresAt =
-      scenario === "rejectedAfterRotation" ? Date.now() - 1 : undefined
+      scenario === SCENARIOS.RejectedAfterRotation ? Date.now() - 1 : undefined
     vi.spyOn(accountSub2ApiAuthSession, "getLatestAuth").mockImplementation(
       async () => ({
         origin,
@@ -522,7 +592,7 @@ async function withHttpSite<T>(
     )
     vi.spyOn(accountSub2ApiAuthSession, "persistAuthUpdate").mockImplementation(
       async (_id, update) => {
-        if (scenario === "persistenceFailure")
+        if (scenario === SCENARIOS.PersistenceFailure)
           return { status: SUB2API_AUTH_PERSISTENCE_STATUSES.WRITE_FAILED }
         accessToken = update.accessToken
         refreshToken = update.refreshToken ?? ""
@@ -565,14 +635,177 @@ function executeHttpScenario(
 
 afterEach(() => vi.restoreAllMocks())
 
-describe("Linxi protocol discovery over HTTP", () => {
-  const discover = (account: SiteAccount) =>
-    discoverCheckInMethods({ account, config: buildCheckInConfig() })
+const discover = (account: SiteAccount) =>
+  discoverCheckInMethods({ account, config: buildCheckInConfig() })
 
+describe("Gogogo daily check-in over HTTP", () => {
+  it("discovers the read-only streak and makeup status without a timezone or Turnstile flag", async () => {
+    const { result, trace } = await withHttpSite(
+      gogogoProtocol,
+      SCENARIOS.Healthy,
+      discover,
+    )
+    expect(trace.every((request) => request.startsWith("GET "))).toBe(true)
+    expect(result.decision).toEqual({
+      outcome: "resolved",
+      methodId: "gogogo:daily-checkin",
+    })
+    expect(result.config.selection).toEqual({
+      mode: "automatic",
+      methodId: "gogogo:daily-checkin",
+    })
+    expect(result.statuses?.[gogogoProtocol.methodId]).toMatchObject({
+      availability: "enabled",
+      today: "not_checked",
+    })
+  })
+
+  it("does not renew credentials or open a browser during an unauthorized probe", async () => {
+    const { result, trace, browserRecovery } = await withHttpSite(
+      gogogoProtocol,
+      SCENARIOS.Renew,
+      (account) =>
+        discoverCheckInMethods({
+          account,
+          config: buildCheckInConfig(),
+          methodIds: [gogogoProtocol.methodId],
+        }),
+    )
+    expect(trace).toEqual(["GET /api/v1/check-in/status"])
+    expect(browserRecovery).not.toHaveBeenCalled()
+    expect(result.detections[gogogoProtocol.methodId]?.outcome).toBe("unknown")
+  })
+
+  it.each([
+    ["disabled", { enabled: false }, skipReasons.MethodDisabled],
+    [
+      "Linxi challenge",
+      { turnstile_required: true },
+      skipReasons.StatusUnavailable,
+    ],
+    [
+      "Linxi without a challenge",
+      { turnstile_required: false },
+      skipReasons.StatusUnavailable,
+    ],
+    ["partial", { makeup_enabled: undefined }, skipReasons.StatusUnavailable],
+    [
+      "malformed day",
+      { check_in_date: "2026-02-30" },
+      skipReasons.StatusUnavailable,
+    ],
+  ] as const)("never posts for a %s response", async (_, fields, reason) => {
+    const { result, trace } = await executeHttpScenario(
+      {
+        ...gogogoProtocol,
+        status: () => ({ ...gogogoStatus(false), ...fields }),
+      },
+      SCENARIOS.Healthy,
+    )
+    expect(trace).toEqual(["GET /api/v1/check-in/status"])
+    expect(result).toMatchObject({
+      kind:
+        reason === skipReasons.MethodDisabled
+          ? resultKinds.Skipped
+          : resultKinds.Blocked,
+      reason,
+    })
+  })
+
+  it("submits one bodyless claim and retains only the reported grant without inventing a currency", async () => {
+    const { result, trace } = await executeHttpScenario(
+      gogogoProtocol,
+      SCENARIOS.Healthy,
+    )
+    expect(trace).toEqual([
+      "GET /api/v1/check-in/status",
+      "POST /api/v1/check-in",
+    ])
+    expect(result).toMatchObject({
+      kind: "executed",
+      result: {
+        status: "success",
+        awards: [
+          {
+            id: "reward_amount",
+            asset: { kind: "unknown" },
+            amount: {
+              value: "12",
+              source: {
+                operation: "/api/v1/check-in",
+                inputs: ["reward_amount"],
+              },
+            },
+          },
+        ],
+      },
+    })
+  })
+
+  it("does not count the reward echoed by a duplicate receipt as a fresh grant", async () => {
+    const { result, trace } = await executeHttpScenario(
+      {
+        ...gogogoProtocol,
+        receipt: () => ({
+          ...gogogoStatus(true),
+          already_checked_in: true,
+          reward_amount: 10,
+          balance_after: 30,
+        }),
+      },
+      SCENARIOS.DuplicateClaim,
+    )
+    expect(result).toMatchObject({
+      kind: "executed",
+      result: { status: "already_checked" },
+    })
+    expect(result).not.toHaveProperty("result.awards")
+    expect(trace).toEqual([
+      "GET /api/v1/check-in/status",
+      "POST /api/v1/check-in",
+    ])
+  })
+
+  it.each([
+    ["incomplete", () => ({ checked_in_today: true, reward_amount: 10 })],
+    [
+      "different day",
+      () => ({ ...gogogoProtocol.receipt(), check_in_date: "2000-01-01" }),
+    ],
+  ] as const)(
+    "reads back an ambiguous receipt (%s) and never queues a repeated claim if readback fails",
+    async (_, receipt) => {
+      const { result, trace } = await executeHttpScenario(
+        {
+          ...gogogoProtocol,
+          status: (checked) => (checked ? {} : gogogoStatus(false)),
+          receipt,
+        },
+        SCENARIOS.Healthy,
+      )
+      expect(trace).toEqual([
+        "GET /api/v1/check-in/status",
+        "POST /api/v1/check-in",
+        "GET /api/v1/check-in/status",
+      ])
+      expect(result).toMatchObject({
+        kind: "executed",
+        result: { status: "uncertain" },
+      })
+      expect(result).not.toHaveProperty("result.awards")
+      if (result.kind === resultKinds.Executed)
+        expect(
+          canAutomaticallyRetryCheckinResult(result.result, result.methodId),
+        ).toBe(false)
+    },
+  )
+})
+
+describe("Linxi protocol discovery over HTTP", () => {
   it("selects Linxi by its status response on a new origin", async () => {
     const { trace, result } = await withHttpSite(
       linxiProtocol,
-      "healthy",
+      SCENARIOS.Healthy,
       discover,
     )
 
@@ -591,7 +824,7 @@ describe("Linxi protocol discovery over HTTP", () => {
     )!
     const { trace, result } = await withHttpSite(
       pro,
-      "unrelatedLinxiStatus",
+      SCENARIOS.UnrelatedLinxiStatus,
       discover,
     )
 
@@ -617,8 +850,6 @@ describe("TokenFuture protocol discovery over HTTP", () => {
     ({ methodId }) =>
       methodId === AUTO_CHECKIN_METHOD_IDS.TokenFutureDailyCheckIn,
   )!
-  const discover = (account: SiteAccount) =>
-    discoverCheckInMethods({ account, config: buildCheckInConfig() })
 
   it.each([
     { native: vc, sibling: tokenFuture },
@@ -626,7 +857,11 @@ describe("TokenFuture protocol discovery over HTTP", () => {
   ])(
     "selects $native.name even when both methods read checked_in",
     async ({ native, sibling }) => {
-      const { trace, result } = await withHttpSite(native, "healthy", discover)
+      const { trace, result } = await withHttpSite(
+        native,
+        SCENARIOS.Healthy,
+        discover,
+      )
 
       expect(result.detections[sibling.methodId]).toMatchObject({
         outcome: "unsupported",
@@ -648,7 +883,7 @@ describe("TokenFuture protocol discovery over HTTP", () => {
           ...tokenFuture.status(checked),
         }),
       },
-      "healthy",
+      SCENARIOS.Healthy,
       discover,
     )
 
@@ -662,15 +897,13 @@ describe("TokenFuture protocol discovery over HTTP", () => {
   })
 
   it.each([
-    "unrelatedTokenFutureStatus",
-    "unavailableTokenFutureStatus",
+    SCENARIOS.UnrelatedTokenFutureStatus,
+    SCENARIOS.UnavailableTokenFutureStatus,
   ] as const)("keeps verified Loxo selectable with %s", async (scenario) => {
     const loxo = statusProtocols.find(
       ({ methodId }) => methodId === AUTO_CHECKIN_METHOD_IDS.LoxoDailyCheckIn,
     )!
-    const { trace, result } = await withHttpSite(loxo, scenario, (account) =>
-      discoverCheckInMethods({ account, config: buildCheckInConfig() }),
-    )
+    const { trace, result } = await withHttpSite(loxo, scenario, discover)
 
     expect(trace).toContain("GET /api/v1/user/checkin")
     expect(trace).toContain("GET /api/v1/user/check-in")
@@ -702,7 +935,7 @@ describe.each(statusProtocols)("$name status over HTTP", (protocol) => {
     async (explicit) => {
       const { trace, result } = await withHttpSite(
         protocol,
-        "renew",
+        SCENARIOS.Renew,
         (account) =>
           refreshSelectedStatus({
             account,
@@ -726,7 +959,7 @@ describe.each(statusProtocols)("$name status over HTTP", (protocol) => {
   it("shares first-request renewal with confirmation of an imported selection", async () => {
     const { trace, result } = await executeHttpScenario(
       protocol,
-      "alreadyChecked",
+      SCENARIOS.AlreadyChecked,
       true,
     )
     expect(trace).toEqual([get, refresh, identity, get, get])
@@ -735,7 +968,7 @@ describe.each(statusProtocols)("$name status over HTTP", (protocol) => {
   it("renews for the first check-in request and skips an already completed day", async () => {
     const { trace, result } = await executeHttpScenario(
       protocol,
-      "alreadyChecked",
+      SCENARIOS.AlreadyChecked,
     )
     expect(trace).toEqual([get, refresh, identity, get])
     expect(result).toMatchObject({ kind: "skipped", reason: "already_checked" })
@@ -746,11 +979,17 @@ describe.each(protocols)("$name check-in over HTTP", (protocol) => {
   const get = `GET ${protocol.statusPath}`
   const post = `POST ${protocol.claimPath}`
   const beforeClaim =
-    protocol.name === "VC" ? [get, "GET /api/v1/settings/public"] : []
+    protocol.methodId === AUTO_CHECKIN_METHOD_IDS.VcDailyCheckIn
+      ? [get, "GET /api/v1/settings/public"]
+      : []
+  const afterClaim =
+    protocol.methodId === AUTO_CHECKIN_METHOD_IDS.XingchiDailyCheckIn
+      ? [get]
+      : []
   it("reports authentication when a renewed imported selection is still rejected", async () => {
     const { trace, result } = await executeHttpScenario(
       protocol,
-      "rejectedAfterRotation",
+      SCENARIOS.RejectedAfterRotation,
       true,
     )
     expect(trace).toEqual([refresh, identity, get])
@@ -760,8 +999,8 @@ describe.each(protocols)("$name check-in over HTTP", (protocol) => {
     })
   })
   it.each([
-    ["wrongIdentity", "skipped", "authentication_required"],
-    ["persistenceFailure", "blocked", "account_unavailable"],
+    [SCENARIOS.WrongIdentity, "skipped", "authentication_required"],
+    [SCENARIOS.PersistenceFailure, "blocked", "account_unavailable"],
   ] as const)(
     "preserves the %s failure during imported method confirmation",
     async (scenario, kind, reason) => {
@@ -775,7 +1014,10 @@ describe.each(protocols)("$name check-in over HTTP", (protocol) => {
     },
   )
   it("recovers the first status read and sends the claim once", async () => {
-    const { trace, result } = await executeHttpScenario(protocol, "renew")
+    const { trace, result } = await executeHttpScenario(
+      protocol,
+      SCENARIOS.Renew,
+    )
     expect(trace).toEqual([
       get,
       refresh,
@@ -783,7 +1025,7 @@ describe.each(protocols)("$name check-in over HTTP", (protocol) => {
       get,
       ...beforeClaim,
       post,
-      ...(protocol.name === "Xingchi" ? [get] : []),
+      ...afterClaim,
     ])
     expect(result).toMatchObject({
       kind: "executed",
@@ -793,7 +1035,7 @@ describe.each(protocols)("$name check-in over HTTP", (protocol) => {
   it("stops credential recovery if the claim also receives a JWT rejection", async () => {
     const { trace, result } = await executeHttpScenario(
       protocol,
-      "postUnauthorized",
+      SCENARIOS.PostUnauthorized,
     )
     expect(trace).toEqual([
       get,
@@ -812,7 +1054,7 @@ describe.each(protocols)("$name check-in over HTTP", (protocol) => {
   it("stops after one recovery if the renewed token still fails admission", async () => {
     const { trace, result, browserRecovery } = await executeHttpScenario(
       protocol,
-      "rejectedAfterRotation",
+      SCENARIOS.RejectedAfterRotation,
     )
     expect(trace).toEqual([refresh, identity, get])
     expect(browserRecovery).not.toHaveBeenCalled()
@@ -822,13 +1064,11 @@ describe.each(protocols)("$name check-in over HTTP", (protocol) => {
     })
   })
   it("sends no credential requests when the original token works", async () => {
-    const { trace, result } = await executeHttpScenario(protocol, "healthy")
-    expect(trace).toEqual([
-      get,
-      ...beforeClaim,
-      post,
-      ...(protocol.name === "Xingchi" ? [get] : []),
-    ])
+    const { trace, result } = await executeHttpScenario(
+      protocol,
+      SCENARIOS.Healthy,
+    )
+    expect(trace).toEqual([get, ...beforeClaim, post, ...afterClaim])
     expect(result).toMatchObject({
       kind: "executed",
       result: { status: "success" },
@@ -837,7 +1077,7 @@ describe.each(protocols)("$name check-in over HTTP", (protocol) => {
   it("does not start credential recovery on the claim after successful admission", async () => {
     const { trace, result } = await executeHttpScenario(
       protocol,
-      "expiresAtClaim",
+      SCENARIOS.ExpiresAtClaim,
     )
     expect(trace).toEqual([get, ...beforeClaim, post, get])
     expect(result).toMatchObject({
@@ -848,7 +1088,7 @@ describe.each(protocols)("$name check-in over HTTP", (protocol) => {
   it("uses status to confirm an applied claim with a malformed 401 reply", async () => {
     const { trace, result } = await executeHttpScenario(
       protocol,
-      "postMalformedAfterGrant",
+      SCENARIOS.PostMalformedAfterGrant,
     )
     expect(trace).toEqual([
       get,
@@ -865,7 +1105,7 @@ describe.each(protocols)("$name check-in over HTTP", (protocol) => {
     })
     expect(result).not.toHaveProperty("result.awards")
   })
-  it.each(["forbidden", "rateLimited"] as const)(
+  it.each([SCENARIOS.Forbidden, SCENARIOS.RateLimited] as const)(
     "leaves authentication alone for a %s status",
     async (scenario) => {
       const { trace, result } = await executeHttpScenario(protocol, scenario)
@@ -876,7 +1116,7 @@ describe.each(protocols)("$name check-in over HTTP", (protocol) => {
   it("rejects a renewed credential belonging to another identity", async () => {
     const { trace, result } = await executeHttpScenario(
       protocol,
-      "wrongIdentity",
+      SCENARIOS.WrongIdentity,
     )
     expect(trace).toEqual([get, refresh, identity])
     expect(result.kind).not.toBe("executed")

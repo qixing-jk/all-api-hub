@@ -1,7 +1,7 @@
-import { http, HttpResponse } from "msw"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import {
+  AUTO_CHECKIN_METHOD_IDS,
   CHECK_IN_METHOD_AVAILABILITIES,
   CHECK_IN_METHOD_STATUS_OUTCOMES,
   CHECK_IN_METHOD_TODAY_STATUSES,
@@ -32,10 +32,11 @@ import { PROTECTION_BYPASS_USER_COMMANDS } from "~/services/protectionBypass/con
 import { AuthTypeEnum } from "~/types"
 import { CHECKIN_RESULT_STATUS } from "~/types/autoCheckin"
 import { TEMP_WINDOW_REQUEST_SOURCES } from "~/types/tempWindowFetch"
-import { server } from "~~/tests/msw/server"
 import { userCommandExecution } from "~~/tests/services/protectionBypass/fixtures"
 import { createAutoCheckinMutationLifecycle } from "~~/tests/test-utils/autoCheckin"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
+
+import { mockSub2ApiSiblingProbes } from "./sub2apiSiblingProbes"
 
 vi.mock(
   "~/services/apiService/sub2api/checkin/denxioCheckIn",
@@ -379,11 +380,7 @@ describe("Denxio daily check-in method Adapter", () => {
 
   it("wins Sub2API discovery only when its read-only deployment probe matches", async () => {
     const account = createAccount()
-    server.use(
-      http.get(`${account.site_url}/api/v1/user/checkin`, () =>
-        HttpResponse.text("404 page not found", { status: 404 }),
-      ),
-    )
+    mockSub2ApiSiblingProbes(account.site_url)
     account.checkIn = {
       automaticExecutionEnabled: false,
       methodKnowledge: { methods: {} },
@@ -396,9 +393,16 @@ describe("Denxio daily check-in method Adapter", () => {
       observedAt: 300,
     })
 
-    expect(result.detections["tokenfuture:daily-checkin"]?.outcome).toBe(
-      "unsupported",
-    )
+    expect(
+      result.detections[AUTO_CHECKIN_METHOD_IDS.GogogoDailyCheckIn],
+    ).toMatchObject({
+      outcome: "unknown",
+      reason: "invalid_response",
+    })
+    expect(
+      result.detections[AUTO_CHECKIN_METHOD_IDS.TokenFutureDailyCheckIn]
+        ?.outcome,
+    ).toBe("unsupported")
     expect(result.decision).toEqual({
       outcome: "resolved",
       methodId: "denxio:daily-checkin",

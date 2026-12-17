@@ -50,6 +50,7 @@ export function createCheckInCodeEnvelopeParser(
   const parseEnvelopeData = (
     response: ApiTransportResponse<unknown>,
     endpoint: string,
+    { allowMissingSuccessMessage = false } = {},
   ): Record<string, unknown> => {
     const envelope = toRecord(response.body)
     if (!response.ok || envelope?.code !== 0) {
@@ -72,7 +73,11 @@ export function createCheckInCodeEnvelopeParser(
         failure?.reason ?? failure?.upstreamCode,
       )
     }
-    if (typeof envelope.message !== "string") throw invalidResponse(endpoint)
+    if (
+      typeof envelope.message !== "string" &&
+      !(allowMissingSuccessMessage && envelope.message === undefined)
+    )
+      throw invalidResponse(endpoint)
     const data = toRecord(envelope.data)
     if (!data) throw invalidResponse(endpoint)
     return data
