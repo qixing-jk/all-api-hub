@@ -20,7 +20,10 @@ import {
   resolveSelectedCheckInMethod,
   shouldAutomaticallyDiscoverAccountCheckIn,
 } from "~/services/checkin/autoCheckin/discovery/inspection"
-import { getCheckInSiteAttribution } from "~/services/checkin/autoCheckin/domain"
+import {
+  getCheckInSiteAttribution,
+  getReportedCheckInDay,
+} from "~/services/checkin/autoCheckin/domain"
 import {
   CheckInExecutionError,
   getCheckInMethodUnknownReason,
@@ -86,6 +89,8 @@ type ExecuteSelectedCheckInResult =
       methodId: CheckInMethodId
       result: AutoCheckinProviderResult
       confirmation: CheckInConfirmation
+      /** Server date of this attempt, independent of any later status read. */
+      siteDay?: string
       /** Whether a later attempt can safely begin with authoritative readback. */
       retryable: boolean
       /**
@@ -302,6 +307,7 @@ const reconcileProviderResult = async (input: {
   providerResult: AutoCheckinProviderOutcome
   startedAt: number
   mutationStartedAt?: number
+  admittedSiteDay?: string
   resetTimeZone?: string
   getStatus?: NonNullable<AutoCheckinProvider["getStatus"]>
 }): Promise<{
@@ -314,6 +320,7 @@ const reconcileProviderResult = async (input: {
     result: input.providerResult,
     startedAt: input.startedAt,
     mutationStartedAt: input.mutationStartedAt,
+    admittedSiteDay: input.admittedSiteDay,
     readStatus: input.getStatus
       ? async () => {
           const status = await input.getStatus!({
@@ -970,8 +977,10 @@ async function executeSelectedCheckInOnce(
     isAutomaticExecutionEnabled: input.isAutomaticExecutionEnabled,
   })
   if (!admission.eligible) {
-    const attribution =
-      statusProof && "observedAt" in statusProof.evidence
+    const siteDay = getReportedCheckInDay(registration.id, statusProof)
+    const attribution = siteDay
+      ? { siteDay }
+      : statusProof && "observedAt" in statusProof.evidence
         ? getCheckInSiteAttribution(
             registration.id,
             Date.now(),
@@ -1031,6 +1040,7 @@ async function executeSelectedCheckInOnce(
       mutationLifecycle.admittedMutation?.resetTimeZone ??
       statusProof?.resetTimeZone,
     mutationStartedAt: mutationLifecycle.admittedMutation?.startedAt,
+    admittedSiteDay: mutationLifecycle.admittedSiteDay,
     getStatus: operations.getStatus,
   })
   return {
@@ -1039,6 +1049,9 @@ async function executeSelectedCheckInOnce(
     result: execution.result,
     confirmation: execution.confirmation,
     retryable: execution.result.retryable,
+    ...(mutationLifecycle.admittedSiteDay
+      ? { siteDay: mutationLifecycle.admittedSiteDay }
+      : {}),
     completedAt:
       execution.confirmation.kind === CHECK_IN_CONFIRMATION_KINDS.Response
         ? (execution.confirmation.completedAt ??

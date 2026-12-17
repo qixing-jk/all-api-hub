@@ -83,6 +83,19 @@ type ConfirmationEvidence =
 
 export type CheckInConfirmation = ConfirmationScope & ConfirmationEvidence
 
+/** Only a matching server day can confirm an attempt with an explicit date. */
+export function matchesCheckInSiteDay(
+  status: CheckInMethodStatus,
+  day?: string,
+) {
+  return (
+    day === undefined ||
+    (status.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
+      "periodKey" in status.evidence &&
+      status.evidence.periodKey === day)
+  )
+}
+
 export type AutoCheckinProviderExecution = AutoCheckinProviderOutcome & {
   confirmation: CheckInConfirmation
 }
@@ -189,6 +202,7 @@ export async function confirmCheckInAttempt(input: {
   result: AutoCheckinProviderOutcome
   startedAt: number
   mutationStartedAt?: number
+  admittedSiteDay?: string
   readStatus?: () => Promise<
     | {
         status: CheckInMethodStatus
@@ -288,9 +302,10 @@ export async function confirmCheckInAttempt(input: {
       }
     }
   }
-  // A new day's checked/unchecked flag cannot resolve a lost receipt for the previous day.
+  // Keep a new day's observation for persistence, but never use it to settle an older claim.
   const observation =
     confirmation.kind === CHECK_IN_CONFIRMATION_KINDS.Observed &&
+    matchesCheckInSiteDay(confirmation.status, input.admittedSiteDay) &&
     (result.status !== CHECKIN_RESULT_STATUS.UNCERTAIN ||
       !input.timeZone ||
       isCheckInObservationCurrent(

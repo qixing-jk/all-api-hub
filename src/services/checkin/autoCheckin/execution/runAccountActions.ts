@@ -14,6 +14,7 @@ import {
 } from "~/services/checkin/autoCheckin/discovery/inspection"
 import {
   getCheckInSiteAttribution,
+  getReportedCheckInDay,
   isCheckInMethodStatusCurrent,
 } from "~/services/checkin/autoCheckin/domain"
 import { canAutomaticallyRetryCheckinResult } from "~/services/checkin/autoCheckin/execution/resultPolicy"
@@ -265,6 +266,7 @@ export async function verifyAccountStatus(
   if (resolveSelectedCheckInMethod(persistedSelection) !== selectedMethodId)
     return notSaved()
   const persistedStatus = getSelectedCheckInStatus(persistedSelection)
+  const siteDay = getReportedCheckInDay(selectedMethodId, selectedStatus)
   const observedAt =
     selectedStatus && "observedAt" in selectedStatus.evidence
       ? selectedStatus.evidence.observedAt
@@ -275,6 +277,7 @@ export async function verifyAccountStatus(
     (persistedStatus?.outcome !== CHECK_IN_METHOD_STATUS_OUTCOMES.Known ||
       !("observedAt" in persistedStatus.evidence) ||
       persistedStatus.evidence.observedAt !== observedAt ||
+      getReportedCheckInDay(selectedMethodId, persistedStatus) !== siteDay ||
       persistedStatus.today !== selectedStatus?.today)
   )
     return notSaved()
@@ -299,6 +302,13 @@ export async function verifyAccountStatus(
       verifiedToday === CHECK_IN_METHOD_TODAY_STATUSES.Checked
 
     const currentResult = current.perAccount?.[account.id]
+    // The account now has the current observation. It cannot settle another day's history.
+    if (
+      siteDay &&
+      currentResult?.methodId === selectedMethodId &&
+      currentResult.siteDay !== siteDay
+    )
+      return { patch: null, result: verifiedToday }
     if (
       currentResult &&
       observedAt !== undefined &&
@@ -348,11 +358,13 @@ export async function verifyAccountStatus(
 
     Object.assign(
       updatedResult,
-      getCheckInSiteAttribution(
-        selectedMethodId,
-        updatedResult.timestamp,
-        selectedStatus.resetTimeZone,
-      ),
+      siteDay
+        ? { siteDay }
+        : getCheckInSiteAttribution(
+            selectedMethodId,
+            updatedResult.timestamp,
+            selectedStatus.resetTimeZone,
+          ),
     )
     updatedResult = preserveCheckinAwards(currentResult, updatedResult)
 

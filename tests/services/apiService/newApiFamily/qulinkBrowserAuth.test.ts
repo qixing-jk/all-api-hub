@@ -71,8 +71,11 @@ describe("Qulink browser authentication routes", () => {
     localStorage.setItem("dist_user_id", "42")
     const fetch = vi
       .spyOn(globalThis, "fetch")
+      .mockRejectedValue(new Error("Unexpected Qulink session request"))
       .mockResolvedValueOnce(ok({ id: 42 }))
       .mockResolvedValueOnce(ok())
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
     await expect(
       new Promise((resolve) =>
         handleNewApiPasswordUi(
@@ -86,6 +89,12 @@ describe("Qulink browser authentication routes", () => {
         ),
       ),
     ).resolves.toEqual({ kind: "reload" })
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      "https://qulink.cyou/api/dist/user/self",
+      "https://qulink.cyou/api/dist/user/logout",
+      "https://qulink.cyou/api/dist/user/self",
+      "https://qulink.cyou/api/dist/user/auth/refresh",
+    ])
     expect(fetch).toHaveBeenCalledWith(
       "https://qulink.cyou/api/dist/user/logout",
       expect.objectContaining({ method: "POST", body: "{}" }),

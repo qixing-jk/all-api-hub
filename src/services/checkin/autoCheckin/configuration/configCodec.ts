@@ -26,6 +26,7 @@ import {
   decodePersistedCheckInMethodId,
   isCheckInMethodId,
   reportsCheckInResetTimeZone,
+  reportsCheckInServerDay,
 } from "~/services/checkin/autoCheckin/providers/registry"
 import type {
   CheckInConfig,
@@ -250,6 +251,7 @@ const normalizeDetection = (
 const normalizeStatus = (
   value: unknown,
   reportsResetTimeZone: boolean,
+  preserveServerDay: boolean,
 ): CheckInMethodStatus | undefined => {
   if (!isRecord(value)) return undefined
   if (value.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Unknown) {
@@ -259,7 +261,11 @@ const normalizeStatus = (
     const lastKnown =
       isRecord(value.lastKnown) &&
       value.lastKnown.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known
-        ? normalizeStatus(value.lastKnown, reportsResetTimeZone)
+        ? normalizeStatus(
+            value.lastKnown,
+            reportsResetTimeZone,
+            preserveServerDay,
+          )
         : undefined
     return {
       outcome: CHECK_IN_METHOD_STATUS_OUTCOMES.Unknown,
@@ -304,7 +310,14 @@ const normalizeStatus = (
   ) {
     const observedAt = coerceTimestamp(value.evidence.observedAt)
     if (observedAt === undefined) return undefined
-    evidence = { source: value.evidence.source, observedAt }
+    const periodKey = preserveServerDay
+      ? normalizeDayKey(value.evidence.periodKey)
+      : undefined
+    evidence = {
+      source: value.evidence.source,
+      observedAt,
+      ...(periodKey ? { periodKey } : {}),
+    }
   } else if (
     value.evidence.source ===
     CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES.LegacyMigration
@@ -433,6 +446,7 @@ export function normalizeCheckInConfigV7(
     const status = normalizeStatus(
       rawKnowledge.status,
       reportsCheckInResetTimeZone(methodId, siteUrl),
+      reportsCheckInServerDay(methodId),
     )
     methods[methodId] = {
       detection,

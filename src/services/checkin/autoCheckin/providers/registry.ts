@@ -54,6 +54,10 @@ import {
   resolveFreeApiCheckInTimezone,
 } from "~/services/apiService/sub2api/checkin/freeApiCheckInProtocol"
 import {
+  GOGOGO_CHECK_IN_SOURCE,
+  GOGOGO_CHECK_IN_STATUS_ENDPOINT,
+} from "~/services/apiService/sub2api/checkin/gogogoCheckInProtocol"
+import {
   createHiyoCheckInStatusEndpoint,
   resolveHiyoCheckInTimezone,
 } from "~/services/apiService/sub2api/checkin/hiyoCheckInProtocol"
@@ -177,6 +181,7 @@ type CheckInMethodSourceNameKey = `methods.sources.${
   | "nexavlinks"
   | "xingya"
   | "linxi"
+  | "gogogo"
   | "apiKeyCasa"
   | "chatflows"
   | "hubway"
@@ -237,6 +242,7 @@ export const NON_REPEAT_SAFE_CHECKIN_METHOD_IDS: ReadonlySet<CheckInMethodId> =
     AUTO_CHECKIN_METHOD_IDS.TokenFutureDailyCheckIn,
     // Linxi deployments may require a manual security step; never queue a retry.
     AUTO_CHECKIN_METHOD_IDS.LinxiDailyCheckIn,
+    AUTO_CHECKIN_METHOD_IDS.GogogoDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.XingyaDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.ApiKeyCasaDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.HubwayDailyCheckIn,
@@ -563,6 +569,22 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     feedbackStatusRoutes: (): FeedbackStatusRoutes => [
       { path: linxiStatusRoute() },
     ],
+    legacy: false,
+    newAccountCompatibility: false,
+  },
+  [AUTO_CHECKIN_METHOD_IDS.GogogoDailyCheckIn]: {
+    discoveryOrigins: ["https://gogogo.aiqingxiang.xyz"],
+    // Linxi serves a different response at the same path.
+    unknownDiscoveryPriority: CHECK_IN_DISCOVERY_PRIORITIES.Generic,
+    presentation: { sourceNameKey: "methods.sources.gogogo" },
+    id: AUTO_CHECKIN_METHOD_IDS.GogogoDailyCheckIn,
+    siteTypes: [SITE_TYPES.SUB2API],
+    source: {
+      kind: AUTO_CHECKIN_METHOD_SOURCE_KINDS.ThirdParty,
+      sourceName: GOGOGO_CHECK_IN_SOURCE,
+    },
+    supportsStatusReadback: true,
+    feedbackStatusRoutes: [{ path: GOGOGO_CHECK_IN_STATUS_ENDPOINT }],
     legacy: false,
     newAccountCompatibility: false,
   },
@@ -1073,6 +1095,13 @@ export function getCheckInMethodNativePagePath(
   const definition: AutoCheckinMethodDefinition =
     AUTO_CHECKIN_METHOD_DEFINITIONS[methodId]
   return definition.nativePagePath
+}
+
+/** This method reports the server's calendar day without a known reset zone. */
+export function reportsCheckInServerDay(
+  methodId: string | null | undefined,
+): boolean {
+  return methodId === AUTO_CHECKIN_METHOD_IDS.GogogoDailyCheckIn
 }
 
 /** Whether persisted observations of this method may carry a site-reported zone. */

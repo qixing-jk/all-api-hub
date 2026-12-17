@@ -55,6 +55,53 @@ import {
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
 
 describe("dailyBatch", () => {
+  it("rechecks a cached Gogogo claim on a daily run because the device cannot establish the server day", async () => {
+    const methodId = AUTO_CHECKIN_METHOD_IDS.GogogoDailyCheckIn
+    const account = buildSiteAccount({
+      site_type: SITE_TYPES.SUB2API,
+      checkIn: {
+        automaticExecutionEnabled: true,
+        selection: { mode: "automatic", methodId },
+        methodKnowledge: {
+          methods: {
+            [methodId]: {
+              detection: {
+                outcome: "matched",
+                evidence: { source: "probe", observedAt: Date.now() },
+              },
+              status: {
+                outcome: "known",
+                availability: "enabled",
+                today: "checked",
+                evidence: {
+                  source: "execution",
+                  observedAt: Date.now(),
+                  periodKey: "2026-12-17",
+                },
+              },
+            },
+          },
+        },
+      },
+    })
+    mockedAccountStorage.getAllAccounts.mockResolvedValue([account])
+    resolveProviderForTest.mockReturnValue({
+      forExecution: vi.fn(),
+      getReadiness: () => ({ ready: true }),
+    })
+    mockedMethods.executeSelectedCheckIn.mockResolvedValue({
+      kind: "skipped",
+      methodId,
+      reason: "already_checked",
+      siteDay: "2026-12-17",
+    })
+    await runCheckinsForTest({ runType: AUTO_CHECKIN_RUN_TYPE.DAILY })
+    expect(mockedMethods.executeSelectedCheckIn).toHaveBeenCalledOnce()
+    expect(
+      schedulerTestState.storedStatus.perAccount[account.id],
+    ).toMatchObject({ siteDay: "2026-12-17", status: "skipped" })
+  })
+
   it.each([
     ["2026-11-24T03:59:30Z", false],
     ["2026-11-24T04:01:00Z", true],

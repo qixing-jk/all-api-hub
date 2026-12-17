@@ -19,6 +19,7 @@ import {
   getCheckInResetTimeZone,
   getUnknownCheckInDiscoveryPriority,
   isCheckInMethodId,
+  reportsCheckInServerDay,
 } from "~/services/checkin/autoCheckin/providers/registry"
 import { isCheckInObservationCurrent } from "~/services/checkin/statusObservation"
 import type {
@@ -36,6 +37,20 @@ import type {
   PersistedCheckInMethodId,
 } from "~/types/checkIn"
 import { getDayKeyFromUnixSeconds } from "~/utils/core/dayKey"
+
+/** Gogogo reports a calendar day directly. Other period keys can represent non-midnight cycles. */
+export function getReportedCheckInDay(
+  methodId: CheckInMethodId | null | undefined,
+  status: CheckInMethodStatus | undefined,
+) {
+  if (
+    reportsCheckInServerDay(methodId) &&
+    status?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
+    "periodKey" in status.evidence
+  )
+    return status.evidence.periodKey
+  return undefined
+}
 
 /** Keep the verified calendar beside its day so upgraded results use the same comparison. */
 export function getCheckInSiteAttribution(
