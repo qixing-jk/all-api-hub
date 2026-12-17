@@ -3,12 +3,12 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { OptionsPageSettingsTitleAction } from "~/components/OptionsPageSettingsTitleAction"
+import { PageHeader } from "~/components/PageHeader"
 import Tooltip from "~/components/Tooltip"
 import {
   Alert,
   Button,
   Card,
-  Heading2,
   InlineMessage,
   NoticeActionButton,
   WorkflowTransitionButton,
@@ -39,9 +39,13 @@ import {
 import { HistoryGuidance, HistoryHelp } from "./HistoryGuidance"
 import { BALANCE_HISTORY_TEST_IDS } from "./testIds"
 
-const optionsEntrypoint = PRODUCT_ANALYTICS_ENTRYPOINTS.Options
-const balanceHistorySurface =
-  PRODUCT_ANALYTICS_SURFACE_IDS.OptionsBalanceHistoryPage
+const settingsAnalyticsAction = {
+  featureId: PRODUCT_ANALYTICS_FEATURE_IDS.BalanceHistory,
+  actionId: PRODUCT_ANALYTICS_ACTION_IDS.OpenBalanceHistorySettings,
+  surfaceId: PRODUCT_ANALYTICS_SURFACE_IDS.OptionsBalanceHistoryPage,
+  entrypoint: PRODUCT_ANALYTICS_ENTRYPOINTS.Options,
+} as const
+
 /** Render history filters and charts from the composed reporting model. */
 export default function BalanceHistory() {
   const { scenario, data, exit } = useReportPreview(
@@ -109,12 +113,7 @@ function BalanceHistoryPage({
     <WorkflowTransitionButton
       onClick={openBalanceHistorySettings}
       leftIcon={<Settings aria-hidden className="size-4" />}
-      analyticsAction={{
-        featureId: PRODUCT_ANALYTICS_FEATURE_IDS.BalanceHistory,
-        actionId: PRODUCT_ANALYTICS_ACTION_IDS.OpenBalanceHistorySettings,
-        surfaceId: balanceHistorySurface,
-        entrypoint: optionsEntrypoint,
-      }}
+      analyticsAction={settingsAnalyticsAction}
     >
       {t("hints.disabled.actions.openSettings")}
     </WorkflowTransitionButton>
@@ -134,83 +133,68 @@ function BalanceHistoryPage({
       className="space-y-density-3 px-3 py-density-4 sm:space-y-density-4 sm:px-6 sm:py-density-6"
       data-options-page-pending={isInitialLoading ? "" : undefined}
     >
-      <header
-        data-page-motion-item
-        className="flex flex-wrap items-center justify-between gap-2 [overflow-wrap:anywhere]"
-      >
-        <div className="flex min-w-0 items-center gap-3">
-          <LineChart
-            aria-hidden
-            className="hidden size-10 shrink-0 rounded-lg bg-primary-soft p-2 text-link sm:block"
-          />
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <Heading2 className="text-xl sm:text-[length:calc(1.375rem+var(--text-size-increment))]">
-                {t("title")}
-              </Heading2>
-              <OptionsPageSettingsTitleAction
-                tabId={BASIC_SETTINGS_TAB_IDS.BalanceHistory}
-                anchor={SETTINGS_ANCHORS.BALANCE_HISTORY}
-                analyticsAction={{
-                  featureId: PRODUCT_ANALYTICS_FEATURE_IDS.BalanceHistory,
-                  actionId:
-                    PRODUCT_ANALYTICS_ACTION_IDS.OpenBalanceHistorySettings,
-                  surfaceId: balanceHistorySurface,
-                  entrypoint: optionsEntrypoint,
-                }}
-              />
-              {hasHistory && (
-                <HistoryHelp compact settingsAction={settingsAction} />
-              )}
-            </div>
-            <p className="sr-only text-[length:calc(0.8125rem+var(--text-size-increment))] text-muted-foreground sm:not-sr-only">
-              {t("description")}
-            </p>
-          </div>
-        </div>
-        {hasHistory && (
-          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-            {showWorkspace && (
-              <Button
-                ref={refreshRef}
-                size="sm"
-                variant="outline"
-                className="h-auto min-h-8 max-w-full whitespace-normal"
-                disabled={
-                  !viewModel.captureEnabled ||
-                  Boolean(preview) ||
-                  viewModel.isRefreshing
-                }
-                aria-busy={viewModel.isRefreshing}
-                onClick={() => void handleRefreshNow()}
-                leftIcon={<RefreshCw aria-hidden className="size-4" />}
-              >
-                {viewModel.refreshLabel}
-              </Button>
+      <PageHeader
+        icon={LineChart}
+        title={t("title")}
+        spacing="none"
+        titleActions={
+          <>
+            <OptionsPageSettingsTitleAction
+              tabId={BASIC_SETTINGS_TAB_IDS.BalanceHistory}
+              anchor={SETTINGS_ANCHORS.BALANCE_HISTORY}
+              analyticsAction={settingsAnalyticsAction}
+            />
+            {hasHistory && (
+              <HistoryHelp compact settingsAction={settingsAction} />
             )}
-            <Tooltip
-              content={t("actions.pruneHint", {
-                days: viewModel.safeRetentionDays,
-              })}
-              includeAccessibleDescription
-            >
-              <Button
-                size="sm"
-                variant="outline"
-                className="px-2"
-                aria-label={t("actions.prune")}
-                disabled={Boolean(preview)}
-                onClick={() => void handlePruneNow()}
+          </>
+        }
+        description={t("description")}
+        actions={
+          hasHistory && (
+            <>
+              {showWorkspace && (
+                <Button
+                  ref={refreshRef}
+                  size="sm"
+                  variant="outline"
+                  className="h-auto min-h-8 max-w-full whitespace-normal"
+                  disabled={
+                    !viewModel.captureEnabled ||
+                    Boolean(preview) ||
+                    viewModel.isRefreshing
+                  }
+                  aria-busy={viewModel.isRefreshing}
+                  onClick={() => void handleRefreshNow()}
+                  leftIcon={<RefreshCw aria-hidden className="size-4" />}
+                >
+                  {viewModel.refreshLabel}
+                </Button>
+              )}
+              <Tooltip
+                content={t("actions.pruneHint", {
+                  days: viewModel.safeRetentionDays,
+                })}
+                includeAccessibleDescription
               >
-                <Scissors aria-hidden className="size-4" />
-                <span className="sr-only pointer-coarse:not-sr-only">
-                  {t("actions.prune")}
-                </span>
-              </Button>
-            </Tooltip>
-          </div>
-        )}
-      </header>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="px-2"
+                  aria-label={t("actions.prune")}
+                  disabled={Boolean(preview)}
+                  onClick={() => void handlePruneNow()}
+                >
+                  <Scissors aria-hidden className="size-4" />
+                  <span className="sr-only pointer-coarse:not-sr-only">
+                    {t("actions.prune")}
+                  </span>
+                </Button>
+              </Tooltip>
+            </>
+          )
+        }
+      />
 
       {preview && <ReportPreviewNotice exit={exitPreview} />}
 

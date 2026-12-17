@@ -138,11 +138,11 @@ export default function AutoCheckin(props: {
         }
         titleActions={
           <>
-            <AutoCheckinRiskHint />
             <OptionsPageSettingsTitleAction
               tabId={BASIC_SETTINGS_TAB_IDS.CheckinRedeem}
               anchor={SETTINGS_ANCHORS.AUTO_CHECKIN}
             />
+            <AutoCheckinRiskHint placement="header" />
           </>
         }
         description={

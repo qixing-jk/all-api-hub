@@ -67,7 +67,7 @@ export function Header({
     isLoading || isProvisioningKeys,
   )
   const bridgeDescription = (
-    <span className="text-muted-foreground mt-density-1 block text-sm">
+    <span className="mt-density-1 block">
       {t("unifiedApiGuidance.headerBridge")}
     </span>
   )
@@ -105,7 +105,7 @@ export function Header({
       <>
         <span className="block">{t("description")}</span>
         {bridgeDescription}
-        <span className="text-warning-text mt-density-1 block font-medium">
+        <span className="mt-density-1 block font-medium text-warning-text">
           {managedSiteStatusHint}
         </span>
       </>
@@ -145,6 +145,7 @@ export function Header({
             ) : undefined
           }
           description={description}
+          showDescriptionOnMobile
           actions={
             <PageActions
               primary={
