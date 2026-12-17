@@ -1,13 +1,15 @@
+// The dev-bridge CLI also resolves saved logins directly in Node without bundler aliases.
+import type { AccountLoginMethodDefinition } from "~/services/apiAdapters/contracts/accountLogin"
+import type { SiteAccount } from "~/types"
+import type { AccountLoginConfiguration } from "~/types/accountLogin"
+
 import {
   ACCOUNT_LOGIN_CONFIGURATION_KINDS,
   ACCOUNT_LOGIN_METHODS,
   isAccountLoginProvider,
-} from "~/constants/accountLogin"
-import { normalizePasswordCredentials } from "~/services/accountLogin/passwordCredentials"
-import type { AccountLoginMethodDefinition } from "~/services/apiAdapters/contracts/accountLogin"
-import type { SiteAccount } from "~/types"
-import type { AccountLoginConfiguration } from "~/types/accountLogin"
-import { isRecord } from "~/utils/core/object"
+} from "../../constants/accountLogin.ts"
+import { isRecord } from "../../utils/core/object.ts"
+import { normalizePasswordCredentials } from "./passwordCredentials.ts"
 
 /** Whether the account-owned login has enough information to run. */
 export function isAccountLoginConfigured(
@@ -17,10 +19,10 @@ export function isAccountLoginConfigured(
   const method = methods.find((candidate) => candidate.id === login?.methodId)
   return Boolean(
     login &&
-      method &&
-      (method.configuration.kind === ACCOUNT_LOGIN_CONFIGURATION_KINDS.Password
-        ? normalizePasswordCredentials(login.credentials)
-        : true),
+    method &&
+    (method.configuration.kind === ACCOUNT_LOGIN_CONFIGURATION_KINDS.Password
+      ? normalizePasswordCredentials(login.credentials)
+      : true),
   )
 }
 

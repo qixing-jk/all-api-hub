@@ -8,6 +8,7 @@ import {
   CHECK_IN_METHOD_TODAY_STATUSES,
   CHECK_IN_SELECTION_MODES,
 } from "~/constants/checkIn"
+import { resolveAccountLogin } from "~/services/accountLogin/configCodec"
 import {
   AUTO_CHECKIN_SKIP_REASONS,
   CHECKIN_RECONCILIATION_OUTCOME,
@@ -98,6 +99,33 @@ it("imports only the selected account's active authentication and site fields", 
   })
 })
 
+it("preserves the configured login for Run now only on explicit request", () => {
+  const login = {
+    methodId: "password",
+    credentials: { username: "member", password: " fixture-secret " },
+    automaticRecovery: false,
+  }
+  const account = {
+    ...source,
+    site_type: "new-api",
+    login: {
+      ...login,
+      credentials: { ...login.credentials, extra: "private" },
+      extra: "private",
+    },
+  }
+  const raw = response(account)
+  const ordinary = selectBridgeAccount(raw, { runCheckin: true })
+  const preserved = selectBridgeAccount(raw, {
+    runCheckin: true,
+    preserveLogin: true,
+  })
+  expect(ordinary).not.toHaveProperty("login")
+  expect(Boolean(resolveAccountLogin(ordinary))).toBe(false)
+  expect(preserved).toStrictEqual({ ...ordinary, login })
+  expect(Boolean(resolveAccountLogin(preserved))).toBe(true)
+})
+
 it("preserves disabled state and copies only the saved cookie for cookie auth", () => {
   const account = selectBridgeAccount(
     response({
@@ -115,6 +143,28 @@ it("preserves disabled state and copies only the saved cookie for cookie auth", 
     account_info: { id: "42" },
     cookieAuth: { sessionCookie: "session=fixture" },
   })
+})
+
+it("preserves a cookie account's login choice without reviving unrelated legacy credentials", () => {
+  const account = {
+    ...source,
+    authType: SAVED_AUTH.Cookie,
+    login: { methodId: "github", automaticRecovery: true },
+    passwordAuth: { username: "old", password: "private" },
+    checkIn: { loginCheckIn: { provider: "password" } },
+  }
+  const selected = selectBridgeAccount(response(account), {
+    preserveLogin: true,
+  })
+  expect(selected).toStrictEqual({
+    ...selectBridgeAccount(response(account)),
+    login: { methodId: "github", automaticRecovery: true },
+  })
+  const cleared = selectBridgeAccount(response({ ...account, login: null }), {
+    preserveLogin: true,
+  })
+  expect(cleared).not.toHaveProperty("login")
+  expect(resolveAccountLogin(cleared)).toBeUndefined()
 })
 
 it("keeps a saved same-day skip without importing unrelated methods, messages or URLs", () => {

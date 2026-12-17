@@ -85,7 +85,9 @@ try {
 
 5. Revoke raw access in the source settings after the run. Disable the bridge when finished. Revocation or expiry stops new reads and cannot recall an in-flight copy.
 
-The runner makes one authenticated raw request as `verify-account`. It requires one account with an HTTP(S) base URL free of embedded credentials, query and fragment. It carries over site URL, site type, disabled state, site user ID and the active saved access token **or** session cookie. It generates a temporary local ID and label. It drops login passwords, refresh tokens, secondary credentials, notes, tags and usage history. Accounts relying on ambient browser login or missing saved credentials cannot be verified this way.
+The runner makes one authenticated raw request as `verify-account`. It requires one account with an HTTP(S) base URL free of embedded credentials, query and fragment. It carries over site URL, site type, disabled state, site user ID and the active saved access token **or** session cookie. It generates a temporary local ID and label. By default it drops the login configuration, including passwords. It always omits refresh tokens, inactive session credentials, notes, tags and usage history. Accounts relying on ambient browser login or missing saved credentials cannot be verified this way.
+
+Add `--preserve-login` to either command only when authorized to copy the saved login into the disposable profile. The runner uses the extension's login resolver, including its legacy fallback, to import the method ID, optional username and password, and the saved `automaticRecovery` choice. It checks the stored configuration against the import and reports only an additional `configuredLogin` boolean after readback. This matches the New API check-in provider's initial branch decision. A true value does not guarantee usable credentials, recovery permission or a successful login. A missing login stays unconfigured. The flag alone keeps the browser offline.
 
 The target uses a private CDP pipe and a new OS temporary profile outside the checkout. It ignores existing CDP sessions. Before importing, the runner disables global automatic check-in, UI pretrigger, automatic retries, scheduled account refresh and refresh on open. It reads back storage before and after opening the Options account card and matches its site, type and disabled state. The default mode drops check-in settings, opts the account out and keeps Chromium offline with a loopback discard proxy. This mode only verifies import and rendering. Neither mode tests onboarding, interactive login or credential acquisition.
 
@@ -99,7 +101,7 @@ The CLI emits one JSON result without account fields, screenshots, traces or raw
 node scripts/dev-bridge/verify-account.mjs --installation-id <installation-id> --account-ref 3 --run-checkin
 ```
 
-The runner retains the account's participation switch, selected matched method and relevant known status, including today's prior check-in. It omits custom URLs, route overrides, login recovery and page assistance settings. Use this mode for the provider's standard route with a saved credential. Legacy AnyRouter uses a session cookie for its POST. An access token alone supplies no browser session. The extension determines whether the saved site and method are compatible, including the New API deployment at `anyrouter.top`. The runner never migrates the account or forces another method.
+The runner retains the account's participation switch, selected matched method and relevant known status, including today's prior check-in. It omits custom URLs, route overrides and page assistance settings. With separate permission to use the saved login, append `--preserve-login` to `--run-checkin` to let the provider use that configuration during recovery. This may submit credentials to the saved site. Use this mode for the provider's standard route with a saved credential. Legacy AnyRouter uses a session cookie for its POST. An access token alone supplies no browser session. The extension determines whether the saved site and method are compatible, including the New API deployment at `anyrouter.top`. The runner never migrates the account or forces another method.
 
 After verifying the card, the runner opens Options → Auto Check-in, confirms the sole account and disabled automation, takes Chromium online and clicks **Run now** once. Only the saved HTTP(S) origin bypasses the discard proxy. Cross-origin challenges or logins may fail. The provider may perform status reads, its own recovery requests or a balance refresh after success. The script never retries the action. Changes in the temporary extension stay local to the run. Removing the profile cannot undo a provider claim.
 
@@ -134,6 +136,17 @@ The runner waits up to 60 seconds for a fresh `autoCheckin_status.perAccount` re
 | No row at `checkin-trigger` or `checkin-result` | Exit `1`. The click or its outcome could not be confirmed. Do not replay automatically. |
 
 ### Reproduce with controlled data
+
+To verify login import, redaction and cleanup without running check-in, use synthetic replies and offline Chromium after building.
+
+```powershell
+try {
+  $env:AAH_TEST_BRIDGE_BROWSER = "1"
+  pnpm exec vitest run tests/scripts/bridgeAccountCli.test.ts -t 'into Chromium|normalizes an unknown site type'
+} finally {
+  Remove-Item Env:AAH_TEST_BRIDGE_BROWSER -ErrorAction SilentlyContinue
+}
+```
 
 After building, run the following from the repository root. The tests serve synthetic replies on a fresh private pipe and launch the actual extension. A loopback HTTP server verifies the saved Cookie or bearer header, one claim for executed scenarios and zero for skips. The tests cover success, already checked, 404, 500, manual verification, skips, redaction and cleanup. They require no installed source bridge, real account or password.
 

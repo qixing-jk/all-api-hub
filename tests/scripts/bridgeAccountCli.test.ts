@@ -30,7 +30,14 @@ const fixture = {
   site_url: "https://fixture-sensitive.invalid",
   account_info: { id: "42", access_token: "fixture-sensitive" },
   authType: SAVED_AUTH.AccessToken,
-  login: { credentials: "fixture-sensitive" },
+  login: {
+    methodId: "password",
+    credentials: {
+      username: "fixture-sensitive-user",
+      password: " fixture-sensitive-login ",
+    },
+    automaticRecovery: true,
+  },
   sub2apiAuth: { refreshToken: "fixture-sensitive" },
   checkIn: { automaticExecutionEnabled: true },
 }
@@ -175,23 +182,35 @@ it("cleans the profile when Chromium cannot launch", async () => {
 })
 
 it.runIf(process.env.AAH_TEST_BRIDGE_BROWSER === "1").each([
-  fixture,
+  { account: fixture },
   {
-    ...fixture,
-    disabled: true,
-    authType: SAVED_AUTH.Cookie,
-    cookieAuth: { sessionCookie: "session=fixture-sensitive" },
+    account: {
+      ...fixture,
+      disabled: true,
+      authType: SAVED_AUTH.Cookie,
+      cookieAuth: { sessionCookie: "session=fixture-sensitive" },
+    },
   },
+  { account: fixture, configuredLogin: true },
+  { account: { ...fixture, login: undefined }, configuredLogin: false },
 ])(
-  "imports $authType into Chromium, verifies the card and deletes the profile",
-  async (account) => {
-    const result = await invoke(accountReply(account))
+  "imports $account.authType into Chromium, verifies the card and deletes the profile (#%#)",
+  async ({ account, configuredLogin }) => {
+    const preserveLogin = configuredLogin !== undefined
+    const result = await invoke(accountReply(account), {
+      args: [
+        "--account-ref",
+        "3",
+        ...(preserveLogin ? ["--preserve-login"] : []),
+      ],
+    })
     expect(result.code, result.output).toBe(0)
     expect(result.requests).toHaveLength(1)
     expect(JSON.parse(result.output)).toEqual({
       ok: true,
       stage: "complete",
       readback: true,
+      ...(preserveLogin ? { configuredLogin } : {}),
       siteMatched: true,
       accountCard: true,
       accountRemoved: true,
@@ -257,12 +276,15 @@ it.runIf(process.env.AAH_TEST_BRIDGE_BROWSER === "1")(
   "still removes the account and profile if the extension normalizes an unknown site type",
   async () => {
     const account = { ...fixture, site_type: "fixture-sensitive-unknown" }
-    const result = await invoke(accountReply(account))
+    const result = await invoke(accountReply(account), {
+      args: ["--account-ref", "3", "--preserve-login"],
+    })
     expect(result.code, result.output).toBe(1)
     expect(JSON.parse(result.output)).toMatchObject({
       ok: false,
       stage: "account-card",
       readback: true,
+      configuredLogin: true,
       accountRemoved: true,
       browserClosed: true,
       profileRemoved: true,

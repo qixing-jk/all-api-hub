@@ -3,12 +3,14 @@ import { mkdtemp, realpath, rm } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
+import { isDeepStrictEqual } from "node:util"
 import { chromium, expect } from "@playwright/test"
 
 import { runScenarioWithCleanup } from "../../e2e/utils/scenarioErrors.ts"
 import { MENU_ITEM_IDS } from "../../src/constants/optionsMenuIds.ts"
 import { getAccountManagementListItemTestId } from "../../src/features/AccountManagement/testIds.ts"
 import { BASIC_SETTINGS_TEST_IDS } from "../../src/features/BasicSettings/testIds.ts"
+import { resolveAccountLogin } from "../../src/services/accountLogin/configCodec.ts"
 import {
   AUTO_CHECKIN_STORAGE_KEYS,
   STORAGE_LOCKS,
@@ -85,7 +87,7 @@ async function verifyStorage(worker, fixture) {
     saved.account_info.id !== fixture.account_info.id ||
     saved.account_info.access_token !== fixture.account_info.access_token ||
     saved.cookieAuth?.sessionCookie !== fixture.cookieAuth?.sessionCookie ||
-    saved.login ||
+    !isDeepStrictEqual(saved.login, fixture.login) ||
     saved.passwordAuth ||
     saved.sub2apiAuth ||
     saved.kimiOpenPlatformAuth ||
@@ -94,6 +96,7 @@ async function verifyStorage(worker, fixture) {
     saved.checkIn?.selection?.methodId !== fixture.checkIn.selection.methodId
   )
     throw new Error("Unexpected saved account or automation state")
+  return Boolean(resolveAccountLogin(saved))
 }
 
 async function runCheckIn(page, worker, fixture, report) {
@@ -136,8 +139,6 @@ async function runCheckIn(page, worker, fixture, report) {
 }
 
 async function verifyCard(context, extensionId, worker, fixture, report) {
-  await verifyStorage(worker, fixture)
-  report.readback = true
   report.stage = "account-card"
   const page = await context.newPage()
   await testAccountCardFlow({
@@ -158,7 +159,7 @@ async function verifyCard(context, extensionId, worker, fixture, report) {
   return page
 }
 
-async function checkAccount(context, account, report, runCheckin) {
+async function checkAccount(context, account, report, options) {
   report.stage = "extension"
   const extensionId = await findInstalledDevExtension(
     context.browser(),
@@ -182,6 +183,9 @@ async function checkAccount(context, account, report, runCheckin) {
         worker,
         { ...account, configVersion: FIXTURE_CONFIG_VERSION },
         async (fixture) => {
+          const configuredLogin = await verifyStorage(worker, fixture)
+          report.readback = true
+          if (options.preserveLogin) report.configuredLogin = configuredLogin
           const page = await verifyCard(
             context,
             extensionId,
@@ -189,7 +193,8 @@ async function checkAccount(context, account, report, runCheckin) {
             fixture,
             report,
           )
-          if (runCheckin) await runCheckIn(page, worker, fixture, report)
+          if (options.runCheckin)
+            await runCheckIn(page, worker, fixture, report)
           report.stage = "remove-account"
         },
       ),
@@ -206,13 +211,9 @@ async function checkAccount(context, account, report, runCheckin) {
 }
 
 /** Use Playwright's private CDP pipe. Never attach to a listening browser. */
-export async function verifyAccount(
-  account,
-  report,
-  { runCheckin = false } = {},
-) {
+export async function verifyAccount(account, report, options = {}) {
   const bypass = ["<-loopback>"]
-  if (runCheckin) {
+  if (options.runCheckin) {
     const site = new URL(account.site_url)
     const port = site.port || (site.protocol === "https:" ? "443" : "80")
     // Chromium interprets wildcards, leading dots and list delimiters in bypass rules.
@@ -248,7 +249,7 @@ export async function verifyAccount(
           `--proxy-bypass-list=${bypass.join(";")}`,
         ],
       })
-      await checkAccount(context, account, report, runCheckin)
+      await checkAccount(context, account, report, options)
       report.stage = "cleanup"
     },
     finalizers: [

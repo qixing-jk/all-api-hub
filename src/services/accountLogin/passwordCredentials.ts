@@ -1,5 +1,6 @@
 import type { AccountPasswordCredentials } from "~/types/accountLogin"
-import { isRecord } from "~/utils/core/object"
+
+import { isRecord } from "../../utils/core/object.ts"
 
 /** Normalize the login identifier, but preserve every password character. */
 export function normalizePasswordCredentials(
