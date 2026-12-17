@@ -88,7 +88,7 @@ function readCurrency(
 }
 
 /** Only complete groups with known meters can be rendered independently. */
-function readTokenGroup(group: unknown) {
+function readTokenGroup(group: unknown, points: boolean) {
   if (
     !isPlainObject(group) ||
     (group.condition !== undefined && typeof group.condition !== "string") ||
@@ -108,7 +108,11 @@ function readTokenGroup(group: unknown) {
     }
     const amount = readAmount(item.amount)
     const itemUnit = item.unit
-    if (amount === undefined || pricePerMillion(amount, itemUnit) === undefined)
+    if (
+      amount === undefined ||
+      (points ? pointsPerMillion : pricePerMillion)(amount, itemUnit) ===
+        undefined
+    )
       return undefined
     if (unit !== undefined && unit !== itemUnit) return undefined
     unit = itemUnit
@@ -141,7 +145,9 @@ function readPublicTokenPrices(value: unknown) {
     !Array.isArray(value.groups)
   )
     return undefined
-  const groups = value.groups.map(readTokenGroup)
+  const groups = value.groups.map((group) =>
+    readTokenGroup(group, value.currency === CURRENCIES.Points),
+  )
   if (!groups.every((group) => group !== undefined)) return undefined
   const flat =
     groups.length === 1 && !groups[0]?.condition ? groups[0] : undefined
@@ -223,41 +229,42 @@ function normalizeQuote(
   if (mode === MARKETPLACE_MODES.Points)
     return normalizePointsQuote(quote, base, pricing, routeNames)
 
-  const publicPrices = pricing?.flat && {
-    ...pricing.flat,
-    currency: pricing.currency,
-  }
-
-  const currency = publicPrices?.currency ?? readCurrency(quote)
-  const priceUnit = publicPrices?.unit ?? quote.price_unit
-  const fiatCurrency =
-    currency === CURRENCIES.USD || currency === CURRENCIES.CNY
-      ? currency
-      : undefined
-  const input = toUsd(
-    readAmount(quote.final_input_price ?? quote.input_price) ??
-      publicPrices?.input,
-    fiatCurrency,
-    usdToCnyRate,
-    priceUnit,
-  )
-  const output = toUsd(
-    readAmount(quote.final_output_price ?? quote.output_price) ??
-      publicPrices?.output,
-    fiatCurrency,
-    usdToCnyRate,
-    priceUnit,
-  )
+  // Keep every amount on its source basis. Structured-only meters may use a
+  // different currency and denominator from the top-level final prices.
   const tokenPrices: NonNullable<
     ModelCatalogModel["token_price_usd_per_million"]
   > = {}
-  if (input !== undefined) tokenPrices.input = input
-  if (output !== undefined) tokenPrices.output = output
-  for (const [key, value] of publicPrices?.prices ?? []) {
-    if (key === BASE_TOKEN_KEYS.Input || key === BASE_TOKEN_KEYS.Output)
-      continue
-    const amount = toUsd(value, fiatCurrency, usdToCnyRate, priceUnit)
-    if (amount !== undefined) tokenPrices[key] = amount
+  const currency = readCurrency(quote)
+  const structuredCurrency = pricing?.currency
+  let convertedCny = false
+  const addRate = (
+    key: TokenPriceKey,
+    value: number | undefined,
+    source: FiatCurrency | undefined,
+    unit: unknown,
+  ) => {
+    const amount = toUsd(value, source, usdToCnyRate, unit)
+    if (amount === undefined) return
+    tokenPrices[key] = amount
+    convertedCny ||= source === CURRENCIES.CNY
+  }
+  addRate(
+    BASE_TOKEN_KEYS.Input,
+    readAmount(quote.final_input_price ?? quote.input_price),
+    currency,
+    quote.price_unit,
+  )
+  addRate(
+    BASE_TOKEN_KEYS.Output,
+    readAmount(quote.final_output_price ?? quote.output_price),
+    currency,
+    quote.price_unit,
+  )
+  if (pricing?.flat && structuredCurrency !== CURRENCIES.Points) {
+    for (const [key, value] of pricing.flat.prices) {
+      if (tokenPrices[key] === undefined)
+        addRate(key, value, structuredCurrency, pricing.flat.unit)
+    }
   }
   const hasPrice = Object.keys(tokenPrices).length > 0
   return {
@@ -274,7 +281,7 @@ function normalizeQuote(
               MODEL_UNAVAILABLE_PRICE_REASONS.PRICING_SOURCE_UNAVAILABLE,
           }
         : {}),
-      ...(currency === CURRENCIES.CNY && usdToCnyRate !== undefined
+      ...(convertedCny && usdToCnyRate !== undefined
         ? { usd_to_cny_rate: usdToCnyRate }
         : {}),
     },
@@ -472,7 +479,8 @@ function readQulinkPointsPublishedOffers(
           details: pointsRouteDetails(quote),
         },
         billingType,
-        ...(rates.length ? { publishedUnitPrices: rates } : {}),
+        // An explicit empty list prevents inheritance of a model-level fallback.
+        publishedUnitPrices: rates,
         ...(quotaPricing ? { quotaPricing } : {}),
       },
     ]

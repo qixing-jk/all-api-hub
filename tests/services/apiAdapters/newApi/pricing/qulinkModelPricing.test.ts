@@ -11,6 +11,203 @@ import { resolveModelOffer } from "~/services/modelPricing/modelOffers"
 import tieredPointsQuote from "./fixtures/qulink-tiered-points.json"
 
 describe("Qulink model pricing", () => {
+  it.each([{ route_choice: "merchant" }, { provider_id: "reference" }])(
+    "rejects a points schedule with an unrepresentable second tier for %o",
+    (identity) => {
+      const quote = structuredClone(tieredPointsQuote)
+      quote.public_pricing.groups[1]!.items[0]!.amount = 1e-101
+      const [model] = normalizeQulinkModelPricingResponse({
+        mode: "points",
+        quotes: [{ ...quote, ...identity }],
+      }).data
+      expect(model?.price_metadata?.precision).toBe(
+        MODEL_PRICE_PRECISION_KINDS.UNAVAILABLE,
+      )
+      expect(
+        model?.publishedOffers?.flatMap(
+          (offer) => offer.publishedUnitPrices ?? [],
+        ) ?? [],
+      ).toEqual([])
+    },
+  )
+  it("retains each paid meter's source currency and unit", () => {
+    const [model] = normalizeQulinkModelPricingResponse({
+      siteStatus: { usd_exchange_rate: 7 },
+      quotes: [
+        {
+          model_name: "mixed",
+          input_price: 1,
+          price_currency: "USD",
+          price_unit: "per_million_tokens",
+          public_pricing: {
+            version: 1,
+            status: "complete",
+            currency: "CNY",
+            kind: "tokens",
+            groups: [
+              {
+                items: [
+                  { key: "input", amount: 0.007, unit: "1K" },
+                  { key: "output", amount: 0.014, unit: "1K" },
+                  { key: "cache_read", amount: 0.0035, unit: "1K" },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+    }).data
+    expect(model?.token_price_usd_per_million).toEqual({
+      input: 1,
+      output: 2,
+      cache_read: 0.5,
+    })
+  })
+  it("does not lend an unscoped image price to an unpriced merchant", () => {
+    const [model] = normalizeQulinkModelPricingResponse({
+      mode: "points",
+      quotes: [
+        { model_name: "image", route_choice: "route" },
+        {
+          model_name: "image",
+          billing_type: "per_call",
+          billing_mode: "fixed",
+          price_unit: "per_image",
+          price_currency: "POINTS",
+          points_fixed_price: 7,
+        },
+      ],
+    }).data
+    expect(model?.publishedUnitPrices?.[0]?.amount).toBe(7)
+    const route = resolveModelOffer({ model: model!, groupRatios: {} }, "route")
+    expect(route.model.publishedUnitPrices ?? []).toEqual([])
+    expect(route.model.price_metadata?.precision).toBe(
+      MODEL_PRICE_PRECISION_KINDS.UNAVAILABLE,
+    )
+  })
+
+  it.each([null, { quotes: {} }, { quotes: [null] }])(
+    "rejects malformed marketplace packets %j",
+    (value) => {
+      expect(() => normalizeQulinkModelPricingResponse(value)).toThrow(
+        "Invalid Qulink",
+      )
+    },
+  )
+  it("retains valid rows in a nested marketplace packet with missing model names", () => {
+    const result = normalizeQulinkModelPricingResponse({
+      quotes: {
+        data: [
+          {},
+          {
+            model_name: "valid",
+            input_price: 1,
+            price_unit: "1K",
+            price_currency: "USD",
+          },
+        ],
+      },
+    })
+    expect(result.data).toMatchObject([
+      { model_name: "valid", token_price_usd_per_million: { input: 1000 } },
+    ])
+  })
+  it("preserves complete conditional tiers on one named merchant without a flat price", () => {
+    const [model] = normalizeQulinkModelPricingResponse({
+      mode: "points",
+      quotes: [{ ...tieredPointsQuote, route_choice: "shop" }],
+    }).data
+    const route = resolveModelOffer({ model: model!, groupRatios: {} }, "shop")
+    expect(route.model.quotaPricing).toBeUndefined()
+    expect(
+      route.model.publishedUnitPrices?.map((rate) => rate.condition),
+    ).toEqual(
+      tieredPointsQuote.public_pricing.groups.flatMap((group) =>
+        group.items.map(() => group.condition),
+      ),
+    )
+  })
+  it.each([
+    [null],
+    [
+      { key: "input", amount: 10, unit: "1K" },
+      { key: "output", amount: 1, unit: "per_token" },
+    ],
+    [{ key: "input", amount: 1 }],
+  ])("does not publish an invalid group (%j)", (...items) => {
+    const [model] = normalizeQulinkModelPricingResponse({
+      mode: "points",
+      quotes: [
+        {
+          ...tieredPointsQuote,
+          route_choice: "shop",
+          public_pricing: {
+            ...tieredPointsQuote.public_pricing,
+            groups: [{ items }],
+          },
+        },
+      ],
+    }).data
+    expect(model?.price_metadata?.precision).toBe(
+      MODEL_PRICE_PRECISION_KINDS.UNAVAILABLE,
+    )
+  })
+  it("keeps an output-only quote with no invented input price", () => {
+    const [model] = normalizeQulinkModelPricingResponse({
+      mode: "points",
+      quotes: [
+        {
+          model_name: "out",
+          quote_id: "quote",
+          public_pricing: {
+            ...tieredPointsQuote.public_pricing,
+            groups: [{ items: [{ key: "output", amount: 0.5, unit: "1K" }] }],
+          },
+        },
+      ],
+    }).data
+    expect(model?.quotaPricing?.rates).toEqual({
+      output: { amount: 500, per: 1_000_000 },
+    })
+    expect(model?.publishedOffers?.[0]?.scope.label).toBe("quote")
+  })
+
+  it.each([{ provider_id: "merchant" }, { route_choice: "shop" }])(
+    "drops an incomplete tier schedule for %o",
+    (identity) => {
+      const quote = structuredClone(tieredPointsQuote)
+      quote.public_pricing.groups[1]!.condition = ""
+      const [model] = normalizeQulinkModelPricingResponse({
+        mode: "points",
+        quotes: [{ ...quote, ...identity }],
+      }).data
+      expect(model?.price_metadata?.precision).toBe(
+        MODEL_PRICE_PRECISION_KINDS.UNAVAILABLE,
+      )
+      expect(
+        model?.publishedOffers?.flatMap(
+          (offer) => offer.publishedUnitPrices ?? [],
+        ) ?? [],
+      ).toEqual([])
+    },
+  )
+
+  it("compares partial paid quotes only on available meters and ignores unsupported units", () => {
+    const base = {
+      model_name: "catalog",
+      price_currency: "USD",
+      price_unit: "1K",
+    }
+    const models = normalizeQulinkModelPricingResponse({
+      quotes: [
+        { ...base, price_unit: "unsupported", input_price: 0 },
+        { ...base, input_price: 0.02 },
+        { ...base, output_price: 0.01 },
+      ],
+    }).data
+    expect(models[0]?.token_price_usd_per_million).toEqual({ output: 10 })
+  })
+
   it("attaches valid history to each points route and keeps it out of the model summary", () => {
     const quotes = [
       { median_ttft: 3211, cache_hit_rate: 26.660117111717202 },

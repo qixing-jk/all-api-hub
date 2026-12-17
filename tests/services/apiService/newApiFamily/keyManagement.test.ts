@@ -91,6 +91,40 @@ describe("newApiFamily keyManagement", () => {
     key: token.key,
   }
 
+  it.each(["items", "tokens"])(
+    "reads a Qulink %s inventory and rejects invalid pages",
+    async (key) => {
+      const account = { ...request, baseUrl: "https://qulink.cyou" }
+      mockFetchApiData
+        .mockResolvedValueOnce({ [key]: [{ id: 4, key: " sk-demo " }] })
+        .mockResolvedValueOnce({ tokens: "invalid" })
+      await expect(fetchAccountTokens(account)).resolves.toMatchObject([
+        { id: 4, key: "sk-demo" },
+      ])
+      await expect(fetchAccountTokens(account)).rejects.toThrow(
+        "invalid_token_page_payload",
+      )
+    },
+  )
+  it("reads alternate model ids and drops malformed rows", async () => {
+    mockFetchApiData
+      .mockResolvedValueOnce({
+        data: [
+          null,
+          { id: 1 },
+          { name: "demo" },
+          { model_name: " " },
+          { id: "other" },
+        ],
+      })
+      .mockResolvedValueOnce({})
+    await expect(fetchAccountAvailableModels(request)).resolves.toEqual([
+      "demo",
+      "other",
+    ])
+    await expect(fetchAccountAvailableModels(request)).resolves.toEqual([])
+  })
+
   it("uses Qulink token routes and normalizes its site model catalog", async () => {
     const qulinkRequest = {
       ...request,

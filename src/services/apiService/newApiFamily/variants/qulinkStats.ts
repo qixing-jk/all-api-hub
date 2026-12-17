@@ -28,6 +28,7 @@ import {
   INCOME_CLASSIFICATIONS,
   WALLET_BALANCE_COLLECTION_KEY,
 } from "~/services/amounts/financialConstants"
+import type { TodayTimestampRange } from "~/services/apiService/newApiFamily/default/accountDataUtils"
 import { NEW_API_FINANCIAL_CONTRACT_VERSIONS } from "~/services/apiService/newApiFamily/financialContractVersions"
 import {
   newApiFinancialAmount,
@@ -68,7 +69,7 @@ interface QulinkPointsWalletBalance {
   points?: string
   components: {
     id: (typeof WALLET_COMPONENTS)[keyof typeof WALLET_COMPONENTS]
-    raw: string
+    raw?: string
     value?: string
   }[]
 }
@@ -91,8 +92,10 @@ export async function fetchQulinkPointsWalletBalance(
   const points = toPoints(microPoints)
   return {
     components: Object.values(WALLET_COMPONENTS).flatMap((id) => {
-      const raw = parseDecimal(response?.wallets?.[id]?.free)
-      return raw === undefined ? [] : [{ id, raw, value: toPoints(raw) }]
+      const component = response?.wallets?.[id]
+      if (component === undefined) return []
+      const raw = parseDecimal(component?.free)
+      return [{ id, raw, value: toPoints(raw) }]
     }),
     ...(microPoints !== undefined ? { microPoints } : {}),
     ...(microPerPoint !== undefined ? { microPerPoint } : {}),
@@ -153,9 +156,10 @@ export async function fetchQulinkBalance(
       source: {
         ...source,
         inputs: [path, "micro_per_point"],
-        amountInputs: wallet.microPerPoint
-          ? { [path]: raw, micro_per_point: wallet.microPerPoint }
-          : undefined,
+        amountInputs:
+          wallet.microPerPoint && raw !== undefined
+            ? { [path]: raw, micro_per_point: wallet.microPerPoint }
+            : undefined,
       },
     })
   })
@@ -307,11 +311,17 @@ function dailyFact(
 /** /dist/user/usage.quota is the paid balance. Only the points report describes these calls. */
 export async function fetchPointsUsage(
   request: ApiServiceAccountRequest,
+  local: TodayTimestampRange,
 ): Promise<
   TodayUsageDataWithAvailability & Pick<AccountData, "settledConsumption">
 > {
   const now = Date.now()
-  const { day } = pointsDay(now)
+  const { day, window } = pointsDay(now)
+  // The legacy counters have no window metadata. Only include matching local days.
+  const counterAvailability =
+    window.start === local.start * 1000 && window.end === (local.end + 1) * 1000
+      ? complete
+      : { status: statuses.Unavailable, reason: reasons.WrongPeriod }
   const query = new URLSearchParams({
     page: "1",
     pageSize: "20",
@@ -355,8 +365,8 @@ export async function fetchPointsUsage(
       today_completion_tokens: outputTokens,
       today_quota_consumption: 0,
       todayStatsAvailability: {
-        requests: complete,
-        tokens: complete,
+        requests: counterAvailability,
+        tokens: counterAvailability,
         consumption: valid ? nativeOnly : unavailable,
       },
       ...(valid

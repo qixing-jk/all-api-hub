@@ -708,7 +708,8 @@ export async function fetchTodayUsage(
     }
   }
 
-  if (isQulinkBaseUrl(request.baseUrl)) return fetchPointsUsage(request)
+  if (isQulinkBaseUrl(request.baseUrl))
+    return fetchPointsUsage(request, timestampRange)
   try {
     return await fetchTodayUsageFast(request, timestampRange, queryConfig)
   } catch (error) {

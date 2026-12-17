@@ -309,7 +309,7 @@
     "method_not_matched": "签到方式与站点已不匹配，请重新检测。",
     "method_unavailable": "已选签到方式不可用，请重新检测。",
     "method_unsupported": "站点不支持已选的签到方式，请重新检测或改选。",
-    "mutation_outcome_unknown": "签到请求已发出，但站点暂时无法确认结果。请先核对今日记录，再决定是否重试。",
+    "mutation_outcome_unknown": "签到结果未确认。重试前请核对本次签到日期的记录。",
     "network_error": "网络连接失败，签到未完成，请检查网络后重试。",
     "no_available_method": "未检测到可用的内置签到方式，可设置外部签到地址或申请适配。",
     "no_provider": "该账号的站点类型暂不支持自动签到。",

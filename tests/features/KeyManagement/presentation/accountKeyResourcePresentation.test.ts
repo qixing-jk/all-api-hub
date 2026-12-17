@@ -262,6 +262,41 @@ it("keeps Qulink metadata actions and compact route summaries while disclosing e
     ]),
   )
   expect(JSON.stringify(card.summaryFacts)).not.toContain("model-213")
+  for (const [strategy, preference, label] of [
+    ["marketplace", "stability_first", "Success rate first"],
+    ["fixed", "", "Fixed provider · seller"],
+  ] as const) {
+    const configured = adapter.buildPresentation(
+      {
+        ...row,
+        facts: {
+          ...row.facts,
+          fields: [
+            {
+              fieldId: POINTS_KEY_FIELDS.Strategy,
+              kind: "text",
+              value: strategy,
+            },
+            {
+              fieldId: POINTS_KEY_FIELDS.Preference,
+              kind: "text",
+              value: preference,
+            },
+            {
+              fieldId: POINTS_KEY_FIELDS.Choice,
+              kind: "text",
+              value: "seller",
+            },
+          ],
+        },
+      },
+      i18n.t,
+      { hasAssociatedSecret: false },
+    )
+    expect(configured.summaryFacts.map((f) => f.value)).toContainEqual(
+      expect.stringContaining(label),
+    )
+  }
   const unknownScope = adapter.buildPresentation(
     {
       ...row,
@@ -319,6 +354,12 @@ it("localizes the automatic route and distinguishes Qulink providers with the sa
   const policy = buildNewApiFamilyFields(fields).fields.find(
     (f) => f.fieldId === POINTS_KEY_FIELDS.Route,
   )!
+  expect(policy.resolveLabel?.(i18n.t)).toBe("Points provider")
+  const cap = buildNewApiFamilyFields(fields).fields.find(
+    (f) => f.fieldId === POINTS_KEY_FIELDS.Cap,
+  )!
+  expect(cap.resolveLabel?.(i18n.t)).toBe("Lifetime limit (points)")
+  expect(getResourceFieldOptionLabel(policy, "removed", i18n.t)).toBe("removed")
   const field = fields.find((f) => f.fieldId === POINTS_KEY_FIELDS.Route)!
   if (!("options" in field)) throw Error("Missing provider options")
   expect(

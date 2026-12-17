@@ -172,7 +172,7 @@ function toQulinkStatus(
 function confirmedClaim(
   account: SiteAccount,
   preview: QulinkCheckInPreview,
-  claimed: boolean,
+  outcome: "claimed" | "readback" | "existing",
 ) {
   const { day, rewardPoints, checkedIn, claimedAt } = preview
   const data = { day, rewardPoints, checkedIn, claimedAt }
@@ -181,7 +181,7 @@ function confirmedClaim(
     completedAt: Date.parse(claimedAt ?? preview.serverTime),
     resetTimeZone: QULINK_DAY_TIME_ZONE,
   } as const
-  if (!claimed)
+  if (outcome === "existing")
     return withCheckInConfirmation(
       account,
       { status: CHECKIN_RESULT_STATUS.ALREADY_CHECKED, data },
@@ -190,7 +190,11 @@ function confirmedClaim(
   return withCheckInConfirmation(
     account,
     {
-      status: CHECKIN_RESULT_STATUS.SUCCESS,
+      // A checked readback confirms the day's reward, not which client claimed it.
+      status:
+        outcome === "claimed"
+          ? CHECKIN_RESULT_STATUS.SUCCESS
+          : CHECKIN_RESULT_STATUS.ALREADY_CHECKED,
       awards: [
         accountAward(account, {
           id: "daily-checkin",
@@ -226,7 +230,7 @@ export async function performQulinkCheckIn(
     reasonCode: AUTO_CHECKIN_SKIP_REASON.CHECKIN_UNCONFIRMED,
   } as const
   if (!preview) return failed
-  if (preview.checkedIn) return confirmedClaim(account, preview, false)
+  if (preview.checkedIn) return confirmedClaim(account, preview, "existing")
   if (
     context.beforeRecoveredMutation &&
     !(await context.beforeRecoveredMutation())
@@ -284,7 +288,7 @@ export async function performQulinkCheckIn(
     return confirmedClaim(
       account,
       finalStatus,
-      hasReceipt && result?.claimed === true,
+      !hasReceipt ? "readback" : result?.claimed ? "claimed" : "existing",
     )
   return withCheckInConfirmation(account, failed, {
     kind: CHECK_IN_CONFIRMATION_KINDS.Observed,

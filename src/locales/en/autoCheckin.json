@@ -313,7 +313,7 @@
     "method_not_matched": "The check-in method no longer matches this site. Re-detect it.",
     "method_unavailable": "The selected check-in method is unavailable. Re-detect it.",
     "method_unsupported": "This site does not support the selected check-in method. Re-detect or pick another.",
-    "mutation_outcome_unknown": "The check-in request was sent, but the site could not confirm its result. Check today's record before trying again.",
+    "mutation_outcome_unknown": "Check-in unconfirmed. Check the record for the attempted date before retrying.",
     "network_error": "The network connection failed and check-in did not finish. Check your connection and retry.",
     "no_available_method": "No built-in check-in method available. Use an external check-in URL or request support.",
     "no_provider": "This account's site type does not support auto check-in yet.",

@@ -21,11 +21,11 @@
 | DoneHub       | 本项目是基于 one-hub 二次开发而来的。                                                                                                                                                                                                                                                                                                                                                                     | [GitHub](https://github.com/deanxv/done-hub)                                                                                                                     |
 | Shell API | 基于 One API 开发的 AI 模型 API 管理与分发系统。 | [公开仓库](https://github.com/akl7777777/shell-api) |
 | Super-API     | Super-Api 全新 AI 模型接口管理与分发系统，基于 NewAPI 开发。 | [GitHub](https://github.com/SuperAI-Api/Super-API) |
+| PM-Plan | 从零实现的开源 Token Plan 分发平台，按套餐档位与渠道授权分配模型访问权限。 | [仓库](https://github.com/gh7mk2l2/pm-plan) · [主站](https://plan.pmcat.top/) |
 | API易 | 采用 Shell API 兼容协议的商业 AI 模型中转服务。 | — |
 | ModelFlare    | 基于 New API 衍生的高性能 AI 模型中转平台。 | — |
 | v-api         | 基于 one-api 二开的功能强大的中转平台。                                                                                                                                                                                                                                                                                                                                                                   | 暂无                                                                                                                                                             |
 | Qulink | 采用 New API 兼容账号体系的积分制模型中转平台。 | — |
-| PM-Plan | 从零实现的开源 Token Plan 分发平台，按套餐档位与渠道授权分配模型访问权限。 | [仓库](https://github.com/gh7mk2l2/pm-plan) · [主站](https://plan.pmcat.top/) |
 
 ### 独立平台与商业中转服务
 

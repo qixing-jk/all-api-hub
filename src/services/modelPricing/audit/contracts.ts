@@ -107,7 +107,7 @@ const native: Partial<Record<SiteType, Record<string, Fields>>> = {
     pricing: {
       "[]": "points_input_price points_output_price points_fixed_price billing_mode billing_type price_unit price_currency route_choice",
       "[].public_pricing": "version status kind currency",
-      "[].public_pricing.groups[]": "condition",
+      "[].public_pricing.groups[]": "condition notes",
       "[].public_pricing.groups[].items[]": "key amount unit",
     },
   },
@@ -257,6 +257,11 @@ export function isClosedPricingObject(
       path === "data[].price_presentation" ||
       path === "data[].price_presentation.items[]")
   )
+}
+
+/** Notes can carry pricing conditions that the Qulink normalizer cannot apply. */
+export function expectsEmptyNotes(site: SiteType, path: string) {
+  return site === S.QULINK && path === "[].public_pricing.groups[].notes"
 }
 
 /** These wire fields require a finite nonnegative number before any projection. */

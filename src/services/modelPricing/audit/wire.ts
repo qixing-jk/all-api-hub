@@ -187,5 +187,7 @@ export function pricingWirePacket(hint: unknown, url: string, raw: unknown) {
       body = isRecord(body.data) ? body.data.pricing : undefined
     else body = body[unwrap]
   }
+  if (site === S.QULINK && isRecord(body) && Array.isArray(body.data))
+    body = body.data
   return { site, source, body }
 }

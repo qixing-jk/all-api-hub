@@ -526,7 +526,22 @@ describe("newApiProvider", () => {
           })
         await expect(runQulink()).resolves.toMatchObject({
           kind: "executed",
-          result: { status: checkedIn ? "already_checked" : "failed" },
+          result: {
+            status: checkedIn ? "already_checked" : "failed",
+            ...(checkedIn
+              ? {
+                  awards: [
+                    {
+                      amount: { value: "10" },
+                      event: {
+                        namespace: "new-api-checkin-day",
+                        id: preview.day,
+                      },
+                    },
+                  ],
+                }
+              : {}),
+          },
           retryable: !checkedIn,
         })
         expect(payload).toHaveBeenCalledTimes(4)
@@ -708,6 +723,12 @@ describe("newApiProvider", () => {
       })
 
       expect(result.status).toBe(CHECKIN_RESULT_STATUS.ALREADY_CHECKED)
+      expect(result.awards).toMatchObject([
+        {
+          amount: { value: "10" },
+          event: { namespace: "new-api-checkin-day", id: preview.day },
+        },
+      ])
       expect(lifecycle.dispatched).toBe(true)
       expect(newApiFamilyRequests.payload).toHaveBeenCalledTimes(3)
       expect(newApiFamilyRequests.payload).toHaveBeenNthCalledWith(
@@ -845,6 +866,24 @@ describe("newApiProvider", () => {
       expect(newApiFamilyRequests.payload).toHaveBeenCalledTimes(3)
     })
 
+    it("does not attribute an existing grant to a rejected duplicate claim", async () => {
+      vi.mocked(newApiFamilyRequests.payload)
+        .mockResolvedValueOnce(preview)
+        .mockResolvedValueOnce({
+          ...preview,
+          checkedIn: true,
+          claimed: false,
+          claimedAt: preview.serverTime,
+        })
+      const result = await newApiProvider.checkIn(
+        qulinkAccount,
+        DEFAULT_PROVIDER_CONTEXT,
+      )
+      expect(result.status).toBe(CHECKIN_RESULT_STATUS.ALREADY_CHECKED)
+      expect(result.awards).toBeUndefined()
+      expect(newApiFamilyRequests.payload).toHaveBeenCalledTimes(2)
+    })
+
     it("does not post again when the status preview says today's reward is claimed", async () => {
       vi.mocked(newApiFamilyRequests.payload).mockResolvedValueOnce({
         ...preview,
@@ -859,6 +898,30 @@ describe("newApiProvider", () => {
       })
       expect(newApiFamilyRequests.payload).toHaveBeenCalledTimes(1)
       expect(newApiFamilyRequests.envelope).not.toHaveBeenCalled()
+    })
+
+    it("stops the recovered mutation if the user disabled it after the preview", async () => {
+      vi.mocked(newApiFamilyRequests.payload).mockResolvedValueOnce(preview)
+      const result = await newApiProvider.checkIn(qulinkAccount, {
+        ...DEFAULT_PROVIDER_CONTEXT,
+        beforeRecoveredMutation: async () => false,
+      })
+      expect(result.status).toBe(CHECKIN_RESULT_STATUS.SKIPPED)
+      expect(newApiFamilyRequests.payload).toHaveBeenCalledOnce()
+    })
+    it("does not trust a checked preview missing the claimed timestamp", async () => {
+      vi.mocked(newApiFamilyRequests.payload).mockResolvedValueOnce({
+        ...preview,
+        checkedIn: true,
+        claimedAt: null,
+      })
+      const result = await newApiProvider.checkIn(
+        qulinkAccount,
+        DEFAULT_PROVIDER_CONTEXT,
+      )
+      expect(result.status).toBe(CHECKIN_RESULT_STATUS.FAILED)
+      expect(result.awards).toBeUndefined()
+      expect(newApiFamilyRequests.payload).toHaveBeenCalledOnce()
     })
 
     it("rejects malformed status without sending a claim", async () => {

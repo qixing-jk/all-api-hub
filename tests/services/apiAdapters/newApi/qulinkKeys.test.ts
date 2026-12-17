@@ -271,6 +271,15 @@ describe("Qulink points keys", () => {
         [POINTS_KEY_FIELDS.Cap]: 1251,
       }),
     ).toMatchObject({ valid: false })
+    expect(
+      editor.validate({ ...editor.initialValues, name: " " }),
+    ).toMatchObject({ valid: false })
+    expect(
+      editor.validate({
+        ...editor.initialValues,
+        [POINTS_KEY_FIELDS.Route]: "removed",
+      }),
+    ).toMatchObject({ valid: false })
     const result = await editor.submit({
       ...editor.initialValues,
       name: "Demo",
@@ -289,13 +298,18 @@ describe("Qulink points keys", () => {
     const collection = await session.openCollection("account")
     const edit = await collection.openEditEditor(ref)
     expect(edit.initialValues).toEqual({ name: "Demo" })
-    await edit.submit({ name: "Changed" })
+    current = { ...current, enabled: false }
+    const renamed = await edit.submit({ name: "Changed" })
+    expect(renamed.facts).toMatchObject({
+      displayName: "Changed",
+      status: "disabled",
+    })
     expect(writes[1]).toEqual({
       keyId: row.id,
       name: "Changed",
       operationId: expect.any(String),
     })
-    for (const action of ["disable", "enable"] as const) {
+    for (const action of ["enable", "disable"] as const) {
       const status = await collection.openEditEditor(ref, undefined, { action })
       expect((await status.submit({})).facts?.status).toBe(
         action === "enable" ? "enabled" : "disabled",
@@ -308,6 +322,102 @@ describe("Qulink points keys", () => {
     })
     expect(new Set(writes.map((w) => w.operationId)).size).toBe(5)
   })
+
+  it("distinguishes an unlimited key from an unknown cap and rejects a malformed reference before reveal", async () => {
+    const payload = vi
+      .spyOn(newApiFamilyRequests, "payload")
+      .mockResolvedValueOnce({
+        keys: [
+          {
+            ...row,
+            cap: null,
+            capScope: "unlimited",
+            routingPreference: "stability_first",
+          },
+          { ...row, id: "free:43", cap: null },
+        ],
+        micro_per_point: 1000000,
+      })
+    const session = await open()
+    const { items } = await (await session.openCollection("account")).list()
+    expect(items).toMatchObject([
+      { displayFacts: [{ budget: { limitState: "unlimited" } }] },
+      { displayFacts: [{ budget: { limitState: "unknown" } }] },
+    ])
+    expect(
+      await session.runtimeKey!.resolve({
+        ...items[0]!.ref,
+        resourceId: "foreign:42",
+      }),
+    ).toMatchObject({ kind: "unavailable" })
+    expect(payload).toHaveBeenCalledOnce()
+  })
+
+  it("reports an uncertain rename without retrying when accepted state cannot be refreshed", async () => {
+    const payload = vi
+      .spyOn(newApiFamilyRequests, "payload")
+      .mockImplementation(async (_, { endpoint, options }) => {
+        if (endpoint === "/api/points/wallets") return { token: "preview" }
+        if (options?.method === "POST")
+          return { result: { id: row.id, name: "Changed" } }
+        return {
+          keys: payload.mock.calls.some(
+            ([, options]) => options.options?.method === "POST",
+          )
+            ? []
+            : [row],
+          micro_per_point: 1000000,
+        }
+      })
+    const collection = await (await open()).openCollection("account")
+    const ref = (await collection.list()).items[0]!.ref
+    const editor = await collection.openEditEditor(ref)
+    await expect(editor.submit({ name: "Changed" })).rejects.toMatchObject({
+      failure: { code: "mutation_state_uncertain" },
+    })
+    expect(
+      payload.mock.calls.filter(
+        ([, params]) => params.options?.method === "POST",
+      ),
+    ).toHaveLength(1)
+  })
+  it.each([{ id: "invalid" }, { asset: "paid" }, { enabled: "false" }])(
+    "rejects malformed inventory rows %j",
+    async (fields) => {
+      vi.spyOn(newApiFamilyRequests, "payload").mockResolvedValueOnce({
+        keys: [{ ...row, ...fields }],
+        micro_per_point: 1000000,
+      })
+      const collection = await (await open()).openCollection("account")
+      await expect(collection.list()).rejects.toThrow()
+    },
+  )
+  it.each(["missing-token", "wrong-result", "missing-result"])(
+    "does not retry an unconfirmed rename (%s)",
+    async (reason) => {
+      const payload = vi
+        .spyOn(newApiFamilyRequests, "payload")
+        .mockImplementation(async (_, { endpoint, options }) => {
+          if (endpoint === "/api/points/wallets")
+            return reason === "missing-token" ? {} : { token: "preview" }
+          if (options?.method === "POST")
+            return reason === "wrong-result"
+              ? { result: { id: row.id, name: "other" } }
+              : {}
+          return { keys: [row], micro_per_point: 1000000 }
+        })
+      const collection = await (await open()).openCollection("account")
+      const editor = await collection.openEditEditor(
+        (await collection.list()).items[0]!.ref,
+      )
+      await expect(editor.submit({ name: "Changed" })).rejects.toThrow()
+      expect(
+        payload.mock.calls.filter(
+          ([, params]) => params.options?.method === "POST",
+        ),
+      ).toHaveLength(reason === "missing-token" ? 0 : 1)
+    },
+  )
 
   it("rejects a reveal for a different key without retrying the operation", async () => {
     const payload = vi

@@ -16,6 +16,7 @@ import {
   fetchTodayIncome,
   fetchTodayUsage,
 } from "~/services/apiService/newApiFamily/default/accountData"
+import * as accountDataUtils from "~/services/apiService/newApiFamily/default/accountDataUtils"
 import { fetchTodayUsage as fetchDoneHubTodayUsage } from "~/services/apiService/newApiFamily/variants/doneHub"
 import { ApiError } from "~/services/apiTransport/errors"
 import { getSelectedCheckInStatus } from "~/services/checkin/autoCheckin/discovery/inspection"
@@ -405,6 +406,92 @@ describe("newApiFamily accountData", () => {
     })
   })
 
+  it("keeps paid lifetime requests when cost is missing", async () => {
+    mockFetchApiPayload.mockResolvedValueOnce({
+      micro_per_point: 1000,
+      wallets: { available: { free: 3000 } },
+    })
+    mockFetchApiData.mockResolvedValueOnce({ request_count: 3, quota: 125000 })
+    const data = await fetchAccountData({
+      ...baseRequest,
+      siteType: SITE_TYPES.QULINK,
+      baseUrl: "https://qulink.cyou",
+      includeTodayCashflow: false,
+    })
+    expect(data.usage).toMatchObject({ totalRequests: 3 })
+    expect(data.usage?.cost).toBeUndefined()
+  })
+
+  it("keeps malformed Qulink wallet components as unavailable alongside valid balances", async () => {
+    mockFetchApiPayload.mockResolvedValueOnce({
+      micro_per_point: 1000,
+      wallets: {
+        available: { free: 3000 },
+        ordinary: { free: 2000 },
+        subscriptions: { free: "not-a-number" },
+      },
+    })
+    const data = await fetchAccountData({
+      ...baseRequest,
+      baseUrl: "https://qulink.cyou",
+      includeTodayCashflow: false,
+    })
+    expect(data.balance?.positions).toMatchObject([
+      { id: "available-points", amount: { value: "3" } },
+      { id: "ordinary", amount: { value: "2" } },
+      { id: "subscriptions", amount: { status: "unavailable" } },
+    ])
+  })
+
+  it.each([0, 8])(
+    "exposes only counters for the local calendar day (UTC+%i)",
+    async (offset) => {
+      const now = Date.parse("2026-12-17T17:00:00Z")
+      const start =
+        Date.parse(offset ? "2026-12-17T16:00:00Z" : "2026-12-17T00:00:00Z") /
+        1000
+      const clock = vi.spyOn(Date, "now").mockReturnValue(now)
+      const range = { start, end: start + 86399 }
+      try {
+        mockFetchApiPayload.mockResolvedValueOnce({
+          micro_per_point: 1000,
+          partial: false,
+          summary: {
+            requests: 3,
+            inputTokens: 5,
+            outputTokens: 7,
+            freeMicro: 1000,
+            unverifiedChargeRequests: 0,
+          },
+        })
+        const usage = await fetchTodayUsage(
+          {
+            ...baseRequest,
+            baseUrl: "https://qulink.cyou",
+            siteType: "qulink",
+          },
+          undefined,
+          range,
+        )
+        const expected =
+          offset === 8
+            ? { status: "complete" }
+            : { status: "unavailable", reason: "wrong_period" }
+        expect(usage.todayStatsAvailability).toMatchObject({
+          requests: expected,
+          tokens: expected,
+        })
+        expect(usage).toMatchObject({
+          settledConsumption: [
+            { amount: { value: "1" }, window: { timeZone: "Asia/Shanghai" } },
+          ],
+        })
+      } finally {
+        clock.mockRestore()
+      }
+    },
+  )
+
   it("uses the Qulink points day summary without treating the paid wallet as spending", async () => {
     mockFetchApiPayload.mockResolvedValueOnce({
       micro_per_point: 1000000,
@@ -475,9 +562,16 @@ describe("newApiFamily accountData", () => {
         account_info: { ...account.account_info, ...data },
       })
       const status = ambiguousFreeOverlap ? "unavailable" : "complete"
+      const local = accountDataUtils.getTodayTimestampRange()
+      const window = data.settledConsumption?.[0]?.window
+      const counterStatus =
+        window?.start === local.start * 1000 &&
+        window.end === (local.end + 1) * 1000
+          ? status
+          : "unavailable"
       expect(display.todayStatsAvailability).toMatchObject({
-        requests: { status },
-        tokens: { status },
+        requests: { status: counterStatus },
+        tokens: { status: counterStatus },
       })
       if (
         ambiguousFreeOverlap ||
@@ -519,6 +613,90 @@ describe("newApiFamily accountData", () => {
     expect(mockFetchApiData).toHaveBeenLastCalledWith(expect.anything(), {
       endpoint: expect.stringContaining("cursor=1"),
     })
+  })
+
+  it.each([
+    { partial: true },
+    { items: null },
+    { items: [{ created_at: "bad" }] },
+    { items: [{ created_at: Date.now() / 1000, amount: "bad" }] },
+  ])(
+    "keeps malformed or incomplete ledger totals unavailable for %j",
+    async (page) => {
+      mockFetchApiData.mockResolvedValueOnce({
+        items: [],
+        raw_quota_per_point: 1000,
+        next_cursor: null,
+        ...page,
+      })
+      const result = await fetchTodayIncome({
+        ...baseRequest,
+        siteType: "qulink",
+        baseUrl: "https://qulink.cyou",
+      })
+      expect(result.reportedIncome).toBeUndefined()
+      expect(result.todayStatsAvailability?.income.status).toBe("unavailable")
+    },
+  )
+  it("keeps income within the Shanghai day and stops at earlier ledger entries", async () => {
+    const clock = vi
+      .spyOn(Date, "now")
+      .mockReturnValue(Date.parse("2026-12-17T17:00:00Z"))
+    try {
+      const midnight = Date.parse("2026-12-17T16:00:00Z") / 1000
+      mockFetchApiData.mockResolvedValueOnce({
+        items: [midnight + 86400, midnight, midnight - 1].map((created_at) => ({
+          created_at,
+          amount: 5000,
+        })),
+        raw_quota_per_point: 1000,
+        next_cursor: "12",
+      })
+      const result = await fetchTodayIncome({
+        ...baseRequest,
+        siteType: "qulink",
+        baseUrl: "https://qulink.cyou",
+      })
+      expect(result.reportedIncome).toMatchObject([{ amount: { value: "5" } }])
+      expect(mockFetchApiData).toHaveBeenCalledOnce()
+    } finally {
+      clock.mockRestore()
+    }
+  })
+  it("uses points for raw quota without substituting the paid wallet", async () => {
+    mockFetchApiPayload.mockResolvedValueOnce({
+      micro_per_point: 1000,
+      wallets: { available: { free: 1250 } },
+    })
+    await expect(
+      fetchAccountQuota({ ...baseRequest, baseUrl: "https://qulink.cyou" }),
+    ).resolves.toBe("1.25")
+    expect(mockFetchApiData).not.toHaveBeenCalled()
+  })
+  it("retains verified counters without publishing an unverified charge", async () => {
+    mockFetchApiPayload.mockResolvedValueOnce({
+      micro_per_point: 1000,
+      partial: false,
+      summary: {
+        requests: 1,
+        inputTokens: 2,
+        outputTokens: 3,
+        freeMicro: 0,
+        unverifiedChargeRequests: 1,
+      },
+    })
+    const usage = await fetchTodayUsage({
+      ...baseRequest,
+      baseUrl: "https://qulink.cyou",
+      siteType: "qulink",
+    })
+    expect(usage).toMatchObject({
+      today_requests_count: 1,
+      todayStatsAvailability: {
+        consumption: { status: "unavailable", reason: "request_failed" },
+      },
+    })
+    expect(usage.settledConsumption).toBeUndefined()
   })
 
   it("does not count a stalled points ledger as zero income", async () => {

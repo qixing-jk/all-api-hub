@@ -87,6 +87,16 @@ describe("compatibleUserContentSessionExtractor", () => {
     })
   })
 
+  it("does not use a blank Qulink identity", async () => {
+    localStorage.setItem("dist_user_id", "  ")
+    await expect(
+      compatibleUserContentSessionExtractor.extract({
+        url: "https://qulink.cyou/dashboard",
+        siteTypeHint: SITE_TYPES.QULINK,
+      }),
+    ).resolves.toBeNull()
+  })
+
   it("omits siteTypeHint when the explicit site type is unknown", async () => {
     localStorage.setItem(
       "user",

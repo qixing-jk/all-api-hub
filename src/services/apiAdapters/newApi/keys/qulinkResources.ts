@@ -193,7 +193,8 @@ export const qulinkKeyResources = defineAccountKeyResourceCapability({
           "enabled" in command ? actions.Status : actions.Rename,
           { keyId: baseline.id, ...command },
         )
-        return { ...baseline, ...command }
+        // Rename and status receipts only confirm the field written by this operation.
+        return readKey(request, baseline.id)
       },
     }),
   delete: (config, _scope, keyId) =>

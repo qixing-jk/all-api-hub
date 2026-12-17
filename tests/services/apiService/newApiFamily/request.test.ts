@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest"
 
 import type { executeWithAccountCredentialRecovery } from "~/services/accountCredentialRecovery"
 import { fetchCurrentUserGroup } from "~/services/apiService/newApiFamily/default/keyManagement"
+import { resolveNewApiFamilyEndpoint } from "~/services/apiService/newApiFamily/dialect"
 import { newApiFamilyRequests } from "~/services/apiService/newApiFamily/request"
 import { triggerFreeggDailyAllowance } from "~/services/apiService/newApiFamily/variants/freeggDailyAllowance"
 import { API_ERROR_CODES } from "~/services/apiTransport/errors"
@@ -54,6 +55,15 @@ describe("newApiFamilyRequests", () => {
       ),
     ).resolves.toEqual([])
   })
+
+  it.each(["qulink.cyou", "https://qulink.cyou.example"])(
+    "does not apply Qulink paths to invalid or lookalike origins %s",
+    (baseUrl) => {
+      expect(resolveNewApiFamilyEndpoint(baseUrl, "/api/user/self")).toBe(
+        "/api/user/self",
+      )
+    },
+  )
 
   it("routes Qulink account endpoints through its dist API prefix", async () => {
     server.use(
