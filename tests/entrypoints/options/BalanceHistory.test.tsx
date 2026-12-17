@@ -619,6 +619,25 @@ describe("BalanceHistory options page", () => {
     })
   })
 
+  it("explains how to resume recording when the last account is gone and history is paused", async () => {
+    useSavedReport()
+    vi.mocked(accountQueries.getAllAccountsOrThrow).mockResolvedValue([])
+    vi.mocked(useUserPreferencesContext).mockReturnValue(
+      createMockUserPreferencesContext({ enabled: false }),
+    )
+    render(<BalanceHistory />)
+    expect(
+      await screen.findByText("balanceHistory:empty.noAccounts"),
+    ).toBeVisible()
+    expect(
+      screen.getByText("balanceHistory:hints.disabled.description"),
+    ).toBeVisible()
+    expect(screen.queryByText("balanceHistory:empty.addHint")).toBeNull()
+    expect(
+      screen.getByRole("button", { name: "balanceHistory:actions.addAccount" }),
+    ).toBeEnabled()
+  })
+
   it("shows a hint to enable Balance History when capture is disabled", async () => {
     vi.mocked(useUserPreferencesContext).mockReturnValue(
       createMockUserPreferencesContext({ enabled: false }),
@@ -1202,14 +1221,14 @@ describe("BalanceHistory options page", () => {
     await waitFor(() => expect(pushWithinOptionsPage).toHaveBeenCalled())
   })
 
-  it("extends an empty report up to the retention limit to recover an older balance", async () => {
+  const renderOlderBalance = (retentionDays: number) => {
     const today = getDayKeyFromUnixSeconds(Date.now() / 1000)
     const start = subtractDaysFromDayKey(today, 59)
     vi.mocked(useUserPreferencesContext).mockReturnValue(
-      createMockUserPreferencesContext({ enabled: true, retentionDays: 60 }),
+      createMockUserPreferencesContext({ enabled: true, retentionDays }),
     )
     vi.mocked(accountQueries.getAllAccountsOrThrow).mockResolvedValue([
-      buildSiteAccount({ id: "old" }),
+      buildSiteAccount({ id: "old", site_name: "Archived site" }),
     ])
     vi.mocked(dailyBalanceHistoryStorage.getStore).mockResolvedValue({
       schemaVersion: 4,
@@ -1225,8 +1244,69 @@ describe("BalanceHistory options page", () => {
         },
       },
     })
-    const user = userEvent.setup()
     render(<BalanceHistory />)
+    return { start, today }
+  }
+
+  it("opens filters from an empty default range when the only record is past retention", async () => {
+    const user = userEvent.setup()
+    renderOlderBalance(30)
+    await user.click(
+      await screen.findByRole("button", {
+        name: "balanceHistory:actions.adjust",
+      }),
+    )
+    expect(
+      await screen.findByRole("dialog", { name: FILTERS_BUTTON_LABEL }),
+    ).toBeVisible()
+  })
+
+  it("offers a 90-day range alongside reset and keeps the account selection when extending", async () => {
+    const user = userEvent.setup()
+    renderOlderBalance(365)
+    const trigger = await screen.findByRole("button", {
+      name: FILTERS_BUTTON_LABEL,
+    })
+    await user.click(trigger)
+    await user.click(
+      await screen.findByRole("button", { name: QUICK_RANGE_7D_LABEL }),
+    )
+    await user.keyboard("{Escape}")
+    expect(
+      await screen.findByRole("button", {
+        name: "balanceHistory:actions.reset",
+      }),
+    ).toBeEnabled()
+    const extend = () =>
+      screen.getByRole("button", { name: "balanceHistory:actions.extend" })
+    await user.click(extend())
+    expect(
+      await screen.findByTestId(BALANCE_HISTORY_TEST_IDS.overview),
+    ).toBeVisible()
+    await user.click(trigger)
+    await user.click(
+      await screen.findByRole("button", { name: /Archived site/ }),
+    )
+    await user.click(screen.getByRole("button", { name: QUICK_RANGE_7D_LABEL }))
+    await user.keyboard("{Escape}")
+    expect(
+      await screen.findByText("balanceHistory:emptyRange.filtered"),
+    ).toBeVisible()
+    await user.click(extend())
+    expect(
+      await screen.findByTestId(BALANCE_HISTORY_TEST_IDS.overview),
+    ).toBeVisible()
+    expect(trigger).toHaveFocus()
+    expect(
+      screen.getByRole("button", {
+        name: "balanceHistory:actions.refreshSelected",
+      }),
+    ).toBeEnabled()
+  })
+
+  it("extends an empty report up to the retention limit to recover an older balance", async () => {
+    const user = userEvent.setup()
+    const { start, today } = renderOlderBalance(60)
     await user.click(
       await screen.findByRole("button", { name: start + " – " + today }),
     )

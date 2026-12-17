@@ -281,7 +281,9 @@ export function HistoryGuidance({
       <HistoryEmptyState
         icon={illustration}
         title={t("empty.noAccounts")}
-        description={t("empty.addHint")}
+        description={
+          model.paused ? t("hints.disabled.description") : t("empty.addHint")
+        }
       >
         <Button
           leftIcon={<UserPlus aria-hidden className="size-4" />}

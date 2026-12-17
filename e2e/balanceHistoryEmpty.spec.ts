@@ -79,7 +79,7 @@ test("balance history guidance across account and report states", async ({
         { id: "narrow", width: 390, height: 844, theme: "light" },
         { id: "compact", width: 340, height: 780, theme: "dark" },
       ],
-      beforeCapture: async () => {
+      assertView: async () => {
         if (id === "activeHover") await expectFilterHint(true)
         if (["active", "filtered", "range", "pausedTag"].includes(id))
           await expectFilterHint()
@@ -95,6 +95,7 @@ test("balance history guidance across account and report states", async ({
   }
   const scenes = [
     { id: "absent", empty: true, title: "还没有账户" },
+    { id: "absentPaused", paused: true, title: "还没有账户" },
     {
       id: "disabled",
       empty: true,
@@ -145,7 +146,7 @@ test("balance history guidance across account and report states", async ({
       for (const account of accounts) account.disabled = account !== unrecorded
     await seedStoredAccounts(
       worker,
-      scene === "absent"
+      scene === "absent" || scene === "absentPaused"
         ? []
         : scene === "new"
           ? [createStoredAccount({ site_url: failedSite })]
@@ -213,6 +214,11 @@ test("balance history guidance across account and report states", async ({
     if (scene === "absent") {
       await main.getByRole("button", { name: "添加账户", exact: true }).click()
       await expect(page.getByRole("dialog").first()).toBeVisible()
+    }
+    if (scene === "absentPaused") {
+      await expect(main.getByText(/在设置中开启「记录余额历史」/)).toBeVisible()
+      await main.getByRole("button", { name: "设置", exact: true }).click()
+      await expect(page.locator("#balance-history-enabled")).toBeVisible()
     }
     if (disableAll && (empty || deleted)) {
       await expect(
