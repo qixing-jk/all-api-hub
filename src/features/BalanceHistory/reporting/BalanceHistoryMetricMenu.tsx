@@ -166,9 +166,12 @@ export function BalanceHistoryMetricMenu({
               type="button"
               aria-label={`${title}: ${selected.label}`}
               title={selected.label}
-              className={`${chartControlClass} min-[1200px]:px-1.5`}
+              className={`${chartControlClass} min-[1200px]:px-1.5 min-[1200px]:@max-[25rem]:gap-0.5 min-[1200px]:@max-[25rem]:px-1`}
             >
-              <FinancialMetricIcon kind={selected.kind} />
+              <FinancialMetricIcon
+                kind={selected.kind}
+                className="min-[1200px]:@max-[25rem]:hidden"
+              />
               <span className="truncate">{selected.label}</span>
               <ChevronDown aria-hidden className="size-4 shrink-0 opacity-70" />
             </button>

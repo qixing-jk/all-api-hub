@@ -180,10 +180,11 @@ export function useBalanceHistoryReporting({
       ),
     [financialHistory.series, i18n.language, t],
   )
-  const conflicts = useMemo(
-    () => findHistoryConflicts(financialHistory.series, activity),
-    [financialHistory.series, activity],
-  )
+  const conflicts = useMemo(() => {
+    // Filtering a peer out of view cannot establish wallet independence.
+    const all = findHistoryConflicts(allHistory.series, allActivity)
+    return new Set(effectiveAccountIds.filter((id) => all.has(id)))
+  }, [allHistory.series, allActivity, effectiveAccountIds])
   const walletTotals = useMemo(
     () =>
       buildWalletTotals(

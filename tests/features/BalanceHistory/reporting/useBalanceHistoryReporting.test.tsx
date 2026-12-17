@@ -19,6 +19,7 @@ import {
 import { balancePosition, observeAmount } from "~/services/amounts/balance"
 import {
   ASSET_KINDS,
+  BALANCE_NATURES,
   BALANCE_ROLES,
   EVIDENCE_KINDS,
   FINANCIAL_COVERAGE,
@@ -199,6 +200,57 @@ describe("useBalanceHistoryReporting", () => {
     ).toMatchObject([
       { total: "10", values: [null, "10"], recordedDays: ["2026-10-02"] },
     ])
+  })
+
+  it("distinguishes same-name balances by their financial nature", async () => {
+    const options = buildOptions()
+    const at = new Date(2026, 9, 1, 12).getTime()
+    options.store!.financialSnapshotsByAccountId = Object.fromEntries(
+      options.effectiveAccountIds.map((accountId, index) => {
+        const scope = accountBalanceScope({
+          accountId,
+          baseUrl: "https://" + accountId + ".invalid",
+        })
+        const position = balancePosition({
+          id: "wallet",
+          scope,
+          asset: { kind: ASSET_KINDS.Currency, code: CURRENCIES.USD },
+          value: "4",
+          observedAt: at,
+          source: {
+            adapter: "fixture",
+            operation: "wallet",
+            contractVersion: "1",
+            kind: EVIDENCE_KINDS.Reported,
+          },
+        })
+        position.nature =
+          index === 0 ? BALANCE_NATURES.Prepaid : BALANCE_NATURES.Credit
+        return [
+          accountId,
+          [
+            {
+              source: "refresh",
+              balance: accountBalanceSnapshot(
+                scope,
+                [position],
+                at,
+                "complete",
+              ),
+            },
+          ],
+        ]
+      }),
+    )
+    const { result } = renderHook(() => useBalanceHistoryReporting(options))
+    await waitFor(() =>
+      expect(
+        result.current?.nativeBalanceMetrics.map((metric) => metric.label),
+      ).toEqual([
+        expect.stringContaining("financial.prepaid"),
+        expect.stringContaining("financial.credit"),
+      ]),
+    )
   })
 
   it("keeps duplicate native wallet balances readable without offering pie shares", async () => {
@@ -717,7 +769,9 @@ describe("useBalanceHistoryReporting", () => {
       settlement: "settled" as const,
       coverage: "complete" as const,
     })
-    const options = buildOptions()
+    const options = buildOptions({
+      effectiveRange: { startDayKey: "2026-09-30", endDayKey: "2026-10-02" },
+    })
     const { result, rerender } = renderHook(
       ({
         trendBalanceKey,
@@ -800,6 +854,7 @@ describe("useBalanceHistoryReporting", () => {
     const spendingMetric = result.current.nativeMetrics.find(
       ({ kind }) => kind === "consumption",
     )!
+    expect(spendingMetric.totalSeries?.values).toEqual([null, 3.45, 5])
     rerender({ trendBalanceKey: spendingMetric.key })
     expect(result.current.nativeTrendCanSum).toBe(true)
     expect(result.current.trendOption.series).toEqual([
@@ -1385,7 +1440,7 @@ it("isolates overlapping wallets from native totals and converts only independen
       })
       const asset = {
         kind: ASSET_KINDS.Currency,
-        code: CURRENCIES.CNY,
+        code: i === 1 ? CURRENCIES.USD : CURRENCIES.CNY,
       } as const
       const source = {
         adapter: "fixture",
@@ -1457,4 +1512,18 @@ it("isolates overlapping wallets from native totals and converts only independen
   rerender()
   expect(result.current.walletTotals[0]?.usd).toBeUndefined()
   expect(result.current.walletTotals[0]?.value).toBe("86")
+  options.nativeCurrency = CURRENCIES.CNY
+  rerender()
+  expect(result.current.conflicts).toEqual(new Set(["alpha"]))
+  expect(result.current.walletTotals).toMatchObject([{ value: "86" }])
+  expect(
+    result.current.nativeActivity.filter((entry) => !entry.excluded),
+  ).toMatchObject([{ amount: "4 CNY" }])
+  options.nativeCurrency = CURRENCIES.USD
+  rerender()
+  expect(result.current.conflicts).toEqual(new Set(["beta"]))
+  expect(result.current.walletTotals).toEqual([])
+  expect(result.current.nativeActivity.every((entry) => entry.excluded)).toBe(
+    true,
+  )
 })

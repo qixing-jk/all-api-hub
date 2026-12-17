@@ -1,5 +1,5 @@
 import { LineChart, RefreshCw, Scissors, Settings } from "lucide-react"
-import { useRef, useState } from "react"
+import { useCallback, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { OptionsPageSettingsTitleAction } from "~/components/OptionsPageSettingsTitleAction"
@@ -70,7 +70,18 @@ function BalanceHistoryPage({
   const { t } = useTranslation("balanceHistory")
   const viewModel = useBalanceHistoryViewModel(preview)
   const navigationRef = useRef<HistoryTableHandle>(null)
-  const trendMetricTrigger = useRef<HTMLButtonElement>(null)
+  const trendMetricTrigger = useRef<HTMLButtonElement | null>(null)
+  const focusOnMount = useRef(false)
+  const registerTrendTrigger = useCallback(
+    (button: HTMLButtonElement | null) => {
+      trendMetricTrigger.current = button
+      if (button && focusOnMount.current) {
+        focusOnMount.current = false
+        button.focus()
+      }
+    },
+    [],
+  )
   const [chartView, setChartView] = useState<BalanceHistoryChartView>(
     BALANCE_HISTORY_CHART_VIEWS.Trend,
   )
@@ -253,7 +264,10 @@ function BalanceHistoryPage({
               onViewTrend={(key) => {
                 setChartView(BALANCE_HISTORY_CHART_VIEWS.Trend)
                 viewModel.selectTrendMetric(key)
-                requestAnimationFrame(() => trendMetricTrigger.current?.focus())
+                // The inactive tab may mount later than the next animation frame.
+                if (trendMetricTrigger.current)
+                  trendMetricTrigger.current.focus()
+                else focusOnMount.current = true
               }}
               onJump={(filter) => navigationRef.current?.jump(filter)}
             />
@@ -315,7 +329,7 @@ function BalanceHistoryPage({
                 model={viewModel}
                 chartView={chartView}
                 setChartView={setChartView}
-                trendMetricTrigger={trendMetricTrigger}
+                trendMetricTrigger={registerTrendTrigger}
               />
 
               <Card

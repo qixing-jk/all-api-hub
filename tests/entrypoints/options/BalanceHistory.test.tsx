@@ -13,6 +13,7 @@ import {
   BALANCE_HISTORY_TREND_CHART_TYPES,
   type BalanceHistoryChartView,
 } from "~/features/BalanceHistory/contracts"
+import { createBalanceHistoryPreview } from "~/features/BalanceHistory/data/createBalanceHistoryPreview"
 import { BALANCE_HISTORY_TEST_IDS } from "~/features/BalanceHistory/testIds"
 import {
   DevPanelProvider,
@@ -24,7 +25,7 @@ import {
   accountBalanceScope,
   accountBalanceSnapshot,
 } from "~/services/accounts/balanceSnapshot"
-import { balancePosition } from "~/services/amounts/balance"
+import { balancePosition, observeAmount } from "~/services/amounts/balance"
 import {
   ASSET_KINDS,
   BALANCE_VALIDITY_KINDS,
@@ -332,6 +333,33 @@ describe("BalanceHistory options page", () => {
       screen.queryByText("balanceHistory:dashboard.retryMissing"),
     ).toBeNull()
   })
+  it("explains a temporary read failure and offers capture after retrying an empty store", async () => {
+    const user = userEvent.setup()
+    vi.mocked(dailyBalanceHistoryStorage.getStore).mockRejectedValueOnce(
+      new Error("unavailable"),
+    )
+    vi.mocked(sendBalanceHistoryMessage).mockResolvedValueOnce({
+      success: true,
+      data: { success: 1, failed: 0, refreshedCount: 1 },
+    })
+    render(<BalanceHistory />)
+    expect(
+      await screen.findByText("balanceHistory:messages.error.loadDescription"),
+    ).toBeVisible()
+    await user.click(
+      screen.getByRole("button", { name: "common:actions.retry" }),
+    )
+    await user.click(
+      await screen.findByRole("button", {
+        name: "balanceHistory:dashboard.capture",
+      }),
+    )
+    expect(sendBalanceHistoryMessage).toHaveBeenCalledWith(
+      BalanceHistoryMessageTypes.RefreshNow,
+      expect.not.objectContaining({ accountIds: expect.anything() }),
+    )
+  })
+
   it("shows a retryable read error instead of an empty history state", async () => {
     vi.mocked(dailyBalanceHistoryStorage.getStore).mockRejectedValueOnce(
       new Error(UNSUPPORTED_BALANCE_HISTORY_VERSION),
@@ -514,6 +542,500 @@ describe("BalanceHistory options page", () => {
       expect(screen.queryByText(/Dev preview/)).not.toBeInTheDocument()
     },
   )
+
+  function loadMixedReport({ withoutCashflow = false } = {}) {
+    const clock = vi
+      .spyOn(Date, "now")
+      .mockReturnValue(new Date(2026, 8, 15, 12).getTime())
+    onTestFinished(() => {
+      clock.mockRestore()
+    })
+    const preview = createBalanceHistoryPreview("mixed")
+    if (withoutCashflow)
+      for (const snapshots of Object.values(
+        preview.store.financialSnapshotsByAccountId!,
+      )) {
+        for (const snapshot of snapshots) {
+          delete snapshot.reportedIncome
+          delete snapshot.settledConsumption
+        }
+      }
+    vi.mocked(accountQueries.getAllAccountsOrThrow).mockResolvedValue(
+      preview.accounts,
+    )
+    vi.mocked(dailyBalanceHistoryStorage.getStore).mockResolvedValue(
+      preview.store,
+    )
+    return preview
+  }
+
+  it("keeps keyboard focus while toggling zero site readings and filters dated and undated usage", async () => {
+    const { accounts, store } = loadMixedReport()
+    const now = Date.now()
+    accounts.forEach(({ id }, index) => {
+      const snapshot = store.financialSnapshotsByAccountId![id]!.at(-1)!
+      const { asset, scope, amount } = snapshot.balance!.positions[0]!
+      snapshot.reportedDayCosts = [
+        {
+          asset,
+          scope,
+          amount: observeAmount(
+            ["2", "0", "1", "10"][index]!,
+            amount.source,
+            now,
+          ),
+          dayKey:
+            index === 0 ? undefined : getDayKeyFromUnixSeconds(now / 1000),
+        },
+      ]
+    })
+    const user = userEvent.setup()
+    render(<BalanceHistory />)
+    await user.click(
+      await screen.findByRole("button", {
+        name: "optionsOverview:usage.siteDay",
+      }),
+    )
+    const dialog = within(await screen.findByRole("dialog"))
+    expect(
+      dialog.getByText("balanceHistory:dashboard.noBillingDay", {
+        exact: false,
+      }),
+    ).toBeVisible()
+    expect(dialog.getAllByRole("listitem")[0]).toHaveTextContent("Dawn API")
+    expect(dialog.queryByText("Birch Gateway")).toBeNull()
+    const toggle = dialog.getByRole("button", { name: /dashboard.zero.*\+/ })
+    toggle.focus()
+    await user.keyboard("{Enter}")
+    expect(toggle).toHaveFocus()
+    expect(toggle).toHaveAttribute("aria-expanded", "true")
+    expect(dialog.getByText("Birch Gateway")).toBeVisible()
+    await user.keyboard("{Enter}")
+    expect(toggle).toHaveAttribute("aria-expanded", "false")
+    expect(dialog.queryByText("Birch Gateway")).toBeNull()
+    const modes = within(dialog.getByRole("group"))
+    await user.click(modes.getByRole("button", { name: /dashboard.zero/ }))
+    expect(dialog.getAllByRole("listitem")).toHaveLength(1)
+    await user.click(modes.getByRole("button", { name: /dashboard.active/ }))
+    expect(dialog.getAllByRole("listitem")).toHaveLength(3)
+    await user.type(dialog.getByRole("searchbox"), "birch")
+    expect(dialog.getByText("balanceHistory:filters.noResults")).toBeVisible()
+    await user.click(modes.getByRole("button", { name: /dashboard.all/ }))
+    expect(dialog.getByText("Birch Gateway")).toBeVisible()
+  })
+
+  it.each([true, false])(
+    "updates the wallet drawer after retry (wallet removed: %s)",
+    async (removed) => {
+      const { accounts } = loadMixedReport()
+      const pending = createDeferred<typeof accounts>()
+      const user = userEvent.setup()
+      render(<BalanceHistory />)
+      const overview = within(
+        await screen.findByTestId(BALANCE_HISTORY_TEST_IDS.overview),
+      )
+      vi.mocked(accountQueries.getAllAccountsOrThrow)
+        .mockRejectedValueOnce(new Error("offline"))
+        .mockReturnValueOnce(pending.promise)
+      vi.mocked(sendBalanceHistoryMessage).mockResolvedValueOnce({
+        success: true,
+        data: { success: 1, failed: 0, refreshedCount: 1 },
+      })
+      await user.click(
+        screen.getByRole("button", {
+          name: "balanceHistory:actions.refreshNow",
+        }),
+      )
+      expect(
+        await screen.findByText(
+          "balanceHistory:messages.error.lastLoadedDescription",
+        ),
+      ).toBeVisible()
+      await user.click(
+        screen.getByRole("button", { name: "common:actions.retry" }),
+      )
+      await user.click(
+        overview.getByRole("button", {
+          name: /USD balanceHistory:metrics.balance/,
+        }),
+      )
+      const dialog = await screen.findByRole("dialog")
+      expect(dialog).toHaveTextContent("Birch Gateway")
+      const remaining = accounts.filter((_, i) => !removed || i !== 1)
+      await act(async () => pending.resolve(remaining))
+      await waitFor(() =>
+        expect(
+          screen.queryByText(
+            "balanceHistory:messages.error.lastLoadedDescription",
+          ),
+        ).toBeNull(),
+      )
+      if (removed) {
+        await waitFor(() => expect(dialog).not.toBeInTheDocument())
+        expect(
+          screen.getByRole("button", { name: FILTERS_BUTTON_LABEL }),
+        ).toHaveFocus()
+      } else {
+        expect(dialog).toBeVisible()
+        expect(dialog).toHaveTextContent("Birch Gateway")
+      }
+    },
+  )
+
+  it("extends the period and returns focus to the cashflow opener", async () => {
+    vi.mocked(useUserPreferencesContext).mockReturnValue(
+      createMockUserPreferencesContext({ enabled: true, retentionDays: 90 }),
+    )
+    loadMixedReport({ withoutCashflow: true })
+    const user = userEvent.setup()
+    render(<BalanceHistory />)
+    const opener = await screen.findByRole("button", {
+      name: /dashboard.noFlow/,
+    })
+    await user.click(opener)
+    const dialog = within(await screen.findByRole("dialog"))
+    await user.click(dialog.getByRole("button", { name: /quickRanges.90d/ }))
+    await waitFor(() => expect(opener).toHaveFocus())
+    expect(screen.getByText(/quickRanges.90d/)).toBeVisible()
+  })
+
+  it("keeps missing and shared accounts separate in coverage jumps and retries only missing accounts", async () => {
+    const { accounts, store } = loadMixedReport()
+    const history = store.financialSnapshotsByAccountId!
+    const missing = accounts[3]!.id
+    history[missing]!.pop()
+    const shared =
+      history[accounts[0]!.id]!.at(-1)!.balance!.positions[0]!.scope.authority
+    for (const { balance } of history[accounts[1]!.id]!) {
+      for (const { scope } of balance!.positions) scope.authority = shared
+    }
+    vi.mocked(sendBalanceHistoryMessage).mockResolvedValueOnce({
+      success: true,
+      data: { success: 1, failed: 0, refreshedCount: 1 },
+    })
+    const user = userEvent.setup()
+    render(<BalanceHistory />)
+    const overview = within(
+      await screen.findByTestId(BALANCE_HISTORY_TEST_IDS.overview),
+    )
+    await user.click(
+      overview.getByRole("button", { name: /dashboard.updated/ }),
+    )
+    const dialog = within(await screen.findByRole("dialog"))
+    expect(dialog.getByText("Aster API")).toBeVisible()
+    expect(dialog.getByText("Birch Gateway")).toBeVisible()
+    await user.click(
+      dialog.getByRole("button", { name: /dashboard.excludedCount/ }),
+    )
+    const table = within(
+      screen.getByTestId(BALANCE_HISTORY_TEST_IDS.accountSummary),
+    )
+    await waitFor(() => expect(table.queryByText("Cedar Tokens")).toBeNull())
+    expect(table.getByText("Aster API")).toBeVisible()
+    await user.click(
+      overview.getByRole("button", { name: /dashboard.pendingCount/ }),
+    )
+    expect(table.getByText("Dawn API")).toBeVisible()
+    expect(table.queryByText("Aster API")).toBeNull()
+    await user.click(
+      overview.getByRole("button", { name: /dashboard.retryMissing/ }),
+    )
+    expect(sendBalanceHistoryMessage).toHaveBeenCalledWith(
+      BalanceHistoryMessageTypes.RefreshNow,
+      expect.objectContaining({ accountIds: [missing] }),
+    )
+  })
+
+  it("opens the supplementary drawer without USD and breaks down mixed observation dates", async () => {
+    const { accounts, store } = loadMixedReport()
+    const history = store.financialSnapshotsByAccountId!
+    delete history[accounts[1]!.id]
+    history[accounts[3]!.id]!.pop()
+    const first = history[accounts[0]!.id]![0]!.balance!
+    const start = new Date(Date.now())
+    start.setDate(start.getDate() - 29)
+    first.capturedAt = start.getTime()
+    for (const { amount } of first.positions)
+      if (amount.status === "known") amount.observedAt = first.capturedAt
+    const user = userEvent.setup()
+    renderDesktopHistory()
+    const overview = within(
+      await screen.findByTestId(BALANCE_HISTORY_TEST_IDS.overview),
+    )
+    await user.click(overview.getByRole("button", { name: /dashboard.extras/ }))
+    const dialog = within(await screen.findByRole("dialog"))
+    expect(dialog.getByText(/Aster API · Bonus credits/)).toBeVisible()
+    await user.keyboard("{Escape}")
+    const wallet = overview.getByRole("button", {
+      name: /CNY balanceHistory:metrics.balance/,
+    })
+    expect(wallet.title).toContain(" – ")
+    await user.click(wallet)
+    expect(await screen.findByRole("dialog")).toHaveTextContent("Dawn API")
+    expect(screen.getByRole("dialog")).toHaveTextContent("1 USD = 7.2 CNY")
+    expect(screen.getByRole("dialog")).toHaveTextContent(
+      "balanceHistory:table.columns.startBalance",
+    )
+    await user.keyboard("{Escape}")
+    await user.click(overview.getByRole("button", { name: /legacy.title/ }))
+    expect(await screen.findByRole("dialog")).toHaveTextContent("Aster API")
+  })
+
+  it("offers settings when cashflow capture is disabled", async () => {
+    vi.mocked(useUserPreferencesContext).mockReturnValue(
+      createMockUserPreferencesContext({
+        enabled: true,
+        showTodayCashflow: false,
+      }),
+    )
+    loadMixedReport({ withoutCashflow: true })
+    const user = userEvent.setup()
+    render(<BalanceHistory />)
+    await user.click(
+      await screen.findByRole("button", { name: /dashboard.noFlow/ }),
+    )
+    const dialog = within(await screen.findByRole("dialog"))
+    expect(
+      dialog.getByText("balanceHistory:warnings.cashflowDisabled.description"),
+    ).toBeVisible()
+    await user.click(
+      dialog.getByRole("button", { name: /actions.openSettings/ }),
+    )
+    await waitFor(() => expect(pushWithinOptionsPage).toHaveBeenCalled())
+  })
+
+  it("extends an empty report up to the retention limit to recover an older balance", async () => {
+    const today = getDayKeyFromUnixSeconds(Date.now() / 1000)
+    const start = subtractDaysFromDayKey(today, 59)
+    vi.mocked(useUserPreferencesContext).mockReturnValue(
+      createMockUserPreferencesContext({ enabled: true, retentionDays: 60 }),
+    )
+    vi.mocked(accountQueries.getAllAccountsOrThrow).mockResolvedValue([
+      buildSiteAccount({ id: "old" }),
+    ])
+    vi.mocked(dailyBalanceHistoryStorage.getStore).mockResolvedValue({
+      schemaVersion: 4,
+      referenceSnapshotsByAccountId: {
+        old: {
+          [start]: {
+            capturedAt: Date.now() - 59 * 86400000,
+            source: "refresh",
+            balanceUsd: 9,
+            incomeUsd: null,
+            consumptionUsd: null,
+          },
+        },
+      },
+    })
+    const user = userEvent.setup()
+    render(<BalanceHistory />)
+    await user.click(
+      await screen.findByRole("button", { name: start + " – " + today }),
+    )
+    expect(
+      within(
+        await screen.findByTestId(BALANCE_HISTORY_TEST_IDS.overview),
+      ).getByText("$9.00"),
+    ).toBeVisible()
+  })
+
+  it("filters the native currency and opens its distribution without changing the converted currency", async () => {
+    loadMixedReport()
+    const user = userEvent.setup()
+    render(<BalanceHistory />)
+    const overview = within(
+      await screen.findByTestId(BALANCE_HISTORY_TEST_IDS.overview),
+    )
+    await user.click(
+      overview.getByRole("button", { name: FILTERS_BUTTON_LABEL }),
+    )
+    const group = await screen.findByRole("group", {
+      name: "balanceHistory:dashboard.currency",
+    })
+    await user.click(within(group).getByRole("button", { name: "CNY" }))
+    await user.keyboard("{Escape}")
+    expect(
+      overview.getByText(/CNY · balanceHistory:filters.accountCount/),
+    ).toBeVisible()
+    expect(
+      overview.queryByRole("button", {
+        name: /USD balanceHistory:metrics.balance/,
+      }),
+    ).toBeNull()
+    await user.click(
+      screen.getByRole("tab", { name: "balanceHistory:breakdown.title" }),
+    )
+    expect(
+      await screen.findByRole("region", {
+        name: "balanceHistory:breakdown.title",
+      }),
+    ).toHaveTextContent("146 CNY")
+    await user.click(
+      overview.getByRole("button", {
+        name: /CNY balanceHistory:metrics.balance/,
+      }),
+    )
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: /overview.viewTrend/,
+      }),
+    )
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: /trend.title:.*CNY/ }),
+      ).toHaveFocus(),
+    )
+  })
+
+  it("keeps a zero recorded net amount separate from estimates in the drawer", async () => {
+    vi.mocked(useUserPreferencesContext).mockReturnValue(
+      createMockUserPreferencesContext({
+        enabled: true,
+        estimatedTodayIncomeEnabled: true,
+      }),
+    )
+    const { accounts, store } = loadMixedReport()
+    const snapshots = store.financialSnapshotsByAccountId![accounts[1]!.id]!
+    const latest = snapshots.at(-1)!
+    const { asset, scope, amount, coverage, window } =
+      latest.settledConsumption![0]!
+    latest.reportedIncome = [
+      {
+        asset,
+        scope,
+        amount,
+        coverage,
+        window,
+        classification: "unclassified",
+      },
+    ]
+    const previous = snapshots.at(-2)!.balance!
+    previous.capturedAt = window.start
+    for (const { amount } of previous.positions)
+      if (amount.status === "known") amount.observedAt = window.start
+    const user = userEvent.setup()
+    render(<BalanceHistory />)
+    const overview = within(
+      await screen.findByTestId(BALANCE_HISTORY_TEST_IDS.overview),
+    )
+    const net = overview.getByRole("button", { name: /rangeNet.label/ })
+    expect(net).toHaveTextContent("$0")
+    await user.click(net)
+    const dialog = await screen.findByRole("dialog")
+    expect(dialog).toHaveTextContent("0 USD")
+    expect(dialog).toHaveTextContent("metrics.estimatedIncome")
+  })
+
+  it("opens supplementary amounts when no currency wallet exists", async () => {
+    const { accounts } = loadMixedReport()
+    accounts.splice(0, 2)
+    accounts.pop()
+    const user = userEvent.setup()
+    render(<BalanceHistory />)
+    await user.click(
+      await screen.findByRole("button", { name: /dashboard.noWallet/ }),
+    )
+    expect(await screen.findByRole("dialog")).toHaveTextContent("Cedar Tokens")
+  })
+
+  it("marks partial spending in the headline and in the cashflow drawer", async () => {
+    const { accounts, store } = loadMixedReport()
+    const history = store.financialSnapshotsByAccountId!
+    const charge = history[accounts[1]!.id]!.at(-1)!.settledConsumption![0]!
+    charge.coverage = FINANCIAL_COVERAGE.Partial
+    const user = userEvent.setup()
+    render(<BalanceHistory />)
+    const overview = within(
+      await screen.findByTestId(BALANCE_HISTORY_TEST_IDS.overview),
+    )
+    const spending = overview.getByRole("button", {
+      name: /outcomeTotal.label/,
+    })
+    expect(spending).toHaveTextContent("financial.partial")
+    await user.click(spending)
+    expect(await screen.findByRole("dialog")).toHaveTextContent(
+      "financial.partial",
+    )
+  })
+
+  it("opens the shared-wallet explanation when there are no independent wallets", async () => {
+    const { accounts, store } = loadMixedReport({ withoutCashflow: true })
+    accounts.splice(2)
+    for (const account of accounts) {
+      for (const { balance } of store.financialSnapshotsByAccountId![
+        account.id
+      ]!) {
+        balance!.positions.splice(1)
+        balance!.positions[0]!.scope.authority = "shared.invalid"
+      }
+    }
+    const user = userEvent.setup()
+    render(<BalanceHistory />)
+    await user.click(
+      await screen.findByRole("button", { name: /dashboard.sharedWallet/ }),
+    )
+    expect(await screen.findByRole("dialog")).toHaveTextContent("Aster API")
+    expect(screen.getByRole("dialog")).toHaveTextContent("Birch Gateway")
+  })
+
+  it("explains short gaps in converted history even with a crowded narrow legend", async () => {
+    const { accounts, store } = loadMixedReport()
+    store.financialSnapshotsByAccountId = {}
+    const date = getDayKeyFromUnixSeconds(Date.now() / 1000)
+    for (const { id } of accounts) {
+      const snapshot = {
+        capturedAt: Date.now(),
+        source: DAILY_BALANCE_HISTORY_CAPTURE_SOURCES.Refresh,
+        balanceUsd: 1,
+        incomeUsd: null,
+        consumptionUsd: null,
+      }
+      store.referenceSnapshotsByAccountId[id] = {
+        [date]: snapshot,
+        [subtractDaysFromDayKey(date, 2)]: {
+          ...snapshot,
+          capturedAt: Date.now() - 2 * 86400000,
+        },
+      }
+    }
+    render(<BalanceHistory />)
+    expect(
+      await screen.findByText("balanceHistory:trend.gapBridge"),
+    ).toBeVisible()
+  })
+
+  it("shows earlier balances alongside a partial end-date total without adding them to it", async () => {
+    const today = getDayKeyFromUnixSeconds(Date.now() / 1000)
+    const yesterday = subtractDaysFromDayKey(today, 1)
+    vi.mocked(accountQueries.getAllAccountsOrThrow).mockResolvedValue(
+      ["Early", "Current"].map((id) => buildSiteAccount({ id, site_name: id })),
+    )
+    const snapshot = {
+      capturedAt: Date.now(),
+      source: DAILY_BALANCE_HISTORY_CAPTURE_SOURCES.Refresh,
+      incomeUsd: 0,
+      consumptionUsd: 0,
+    }
+    vi.mocked(dailyBalanceHistoryStorage.getStore).mockResolvedValue({
+      schemaVersion: 4,
+      referenceSnapshotsByAccountId: {
+        Early: { [yesterday]: { ...snapshot, balanceUsd: 42 } },
+        Current: { [today]: { ...snapshot, balanceUsd: 7 } },
+      },
+    })
+    const user = userEvent.setup()
+    render(<BalanceHistory />)
+    const overview = within(
+      await screen.findByTestId(BALANCE_HISTORY_TEST_IDS.overview),
+    )
+    expect(
+      overview.getByText("balanceHistory:overview.kpis.endBalance.label")
+        .nextElementSibling,
+    ).toHaveTextContent("$7.00")
+    await user.click(overview.getByText(/dashboard.latestSnapshot/))
+    expect(overview.getByText("Early · " + yesterday)).toBeVisible()
+    expect(overview.getByText("$42.00")).toBeVisible()
+  })
 
   it("shows the configured exchange rate next to the converted reference history", async () => {
     const now = Date.now()

@@ -35,12 +35,11 @@ export function HistorySiteUsage({
       ? compareDecimal(b.value, a.value)
       : a.unit.localeCompare(b.unit),
   )
-  const collapsed =
-    mode === USAGE_MODES.All && !expanded && !query && zeros.length > 0
+  const canToggle = mode === USAGE_MODES.All && !query && zeros.length > 0
   const visible =
     mode === USAGE_MODES.Zero
       ? zeros
-      : mode === USAGE_MODES.Active || collapsed
+      : mode === USAGE_MODES.Active || (canToggle && !expanded)
         ? active
         : [...active, ...zeros]
   return (
@@ -91,14 +90,15 @@ export function HistorySiteUsage({
           </li>
         ))}
       </ul>
-      {collapsed ? (
+      {canToggle ? (
         <Button
           variant="link"
           size="sm"
           className="px-0"
-          onClick={() => setExpanded(true)}
+          aria-expanded={expanded}
+          onClick={() => setExpanded((value) => !value)}
         >
-          {t("dashboard.zero")} · {zeros.length} +
+          {t("dashboard.zero")} · {zeros.length} {expanded ? "−" : "+"}
         </Button>
       ) : (
         !visible.length && <p>{t("filters.noResults")}</p>

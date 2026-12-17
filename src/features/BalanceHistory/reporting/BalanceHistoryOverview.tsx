@@ -15,7 +15,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "~/components/ui/sheet"
-import { CURRENCIES } from "~/constants/money"
+import { CURRENCIES, isSupportedCurrency } from "~/constants/money"
 
 import {
   HISTORY_DRAWERS,
@@ -58,14 +58,17 @@ export function BalanceHistoryOverview({
   } = model
   const [drawer, setDrawer] = useState<HistoryDrawer>()
   const trigger = useRef<HTMLElement | null>(null)
+  const filterTrigger = useRef<HTMLButtonElement>(null)
+  const afterClose = useRef<(() => void) | null>(null)
   const open = (next: HistoryDrawer) => {
     trigger.current = document.activeElement as HTMLElement
     setDrawer(next)
   }
   const navigate = (action: () => void) => {
-    trigger.current = null
+    if (!drawer) return action()
+    // Wait for the sheet to release its focus trap before focusing a destination.
+    afterClose.current = action
     setDrawer(undefined)
-    action()
   }
   const sites = nativeActivity.filter((entry) => entry.siteDay)
   const flows = nativeActivity.filter(
@@ -127,6 +130,7 @@ export function BalanceHistoryOverview({
     </>
   )
   const activeWallet = walletTotals.find((wallet) => wallet.code === drawer)
+  if (isSupportedCurrency(drawer) && !activeWallet) setDrawer(undefined)
   const trendLink = (key: string, label: string, amount: string) => (
     <Button
       size="sm"
@@ -174,7 +178,7 @@ export function BalanceHistoryOverview({
       className="@container space-y-density-3 sm:space-y-density-4"
       data-testid={hasOverview ? BALANCE_HISTORY_TEST_IDS.overview : undefined}
     >
-      <BalanceHistoryFilterSheet model={model} />
+      <BalanceHistoryFilterSheet model={model} triggerRef={filterTrigger} />
       {hasOverview && (
         <Card padding="none">
           <section aria-label={t("native.amountsTitle")}>
@@ -268,7 +272,11 @@ export function BalanceHistoryOverview({
           className="w-full gap-0 sm:max-w-lg"
           onCloseAutoFocus={(event) => {
             event.preventDefault()
-            trigger.current?.focus()
+            const action = afterClose.current
+            afterClose.current = null
+            if (action) action()
+            else if (trigger.current?.isConnected) trigger.current.focus()
+            else filterTrigger.current?.focus()
           }}
         >
           <SheetHeader className="border-b border-border">
@@ -335,7 +343,10 @@ export function BalanceHistoryOverview({
                       !model.shouldShowCashflowWarning && (
                         <Button
                           size="sm"
-                          onClick={() => navigate(model.extendRange)}
+                          onClick={() => {
+                            setDrawer(undefined)
+                            model.extendRange()
+                          }}
                         >
                           {model.extendRangeLabel}
                         </Button>

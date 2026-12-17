@@ -34,7 +34,7 @@
     "conflict": "Xung đột · đã loại",
     "currency": "Tiền tệ gốc",
     "excludedCount": "Loại do xung đột · {{total}}",
-    "explanation": "Dùng số dư gần nhất trong kỳ của từng tài khoản. Tài khoản có thể dùng chung ví sẽ không được tính vào tổng số dư và thu chi theo tiền gốc dù đã cập nhật.",
+    "explanation": "Dùng số dư hợp lệ gần nhất trong kỳ của từng tài khoản. Ngày ghi nhận có thể khác nhau giữa các tài khoản. Tài khoản có thể dùng chung ví sẽ không được tính vào tổng số dư và thu chi theo tiền gốc dù đã cập nhật.",
     "extras": "Hạn mức khác",
     "latestSnapshot": "Bản ghi mới nhất",
     "noBillingDay": "Số liệu mới nhất · thiếu ngày tính phí",

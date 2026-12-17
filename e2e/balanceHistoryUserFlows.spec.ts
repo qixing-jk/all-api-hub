@@ -2145,7 +2145,15 @@ test("refreshes only missing accounts and restores the full list after a coverag
   const table = page.getByTestId(BALANCE_HISTORY_TEST_IDS.accountSummary)
   await expect(overview.getByText("Updated today 1/2")).toBeVisible()
   await table.getByRole("searchbox").fill("recorded")
-  await overview.getByRole("button", { name: /1 pending/ }).click()
+  const coverage = page.getByRole("dialog")
+  await overview.getByRole("button", { name: "Updated today 1/2" }).click()
+  await coverage.getByRole("button", { name: /1 pending/ }).press("Enter")
+  await expect(coverage).toBeHidden()
+  await expect(
+    table
+      .locator("[tabindex='-1']")
+      .filter({ has: page.getByRole("searchbox") }),
+  ).toBeFocused()
   await expect(table.getByRole("searchbox")).toHaveValue("")
   await expect(table.getByText("Site recorded")).toHaveCount(0)
   await expect(table.getByText("Site pending")).toBeVisible()
@@ -2157,7 +2165,6 @@ test("refreshes only missing accounts and restores the full list after a coverag
   )
   await overview.getByRole("button", { name: /1 pending/ }).click()
   await overview.getByRole("button", { name: "Updated today 1/2" }).click()
-  const coverage = page.getByRole("dialog")
   await coverage.getByRole("button", { name: "Refresh missing" }).click()
   await expect(coverage.getByText("Updated today 2/2")).toBeVisible()
   await page.keyboard.press("Escape")

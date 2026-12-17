@@ -16,6 +16,7 @@ import {
   BALANCE_INSTRUMENTS,
   BALANCE_RELATIONS,
   BALANCE_ROLES,
+  FINANCIAL_OBSERVATION_REASONS,
   OBSERVATION_STATUSES,
 } from "~/services/amounts/financialConstants"
 import {
@@ -321,7 +322,27 @@ export function buildWalletTotals(
     return [{ item, code: asset.code, day: dayKeys[index]!, value, rate, usd }]
   })
   return CURRENCY_TYPES.flatMap((code) => {
-    const candidates = wallets.filter((row) => row.code === code)
+    const currencyWallets = wallets.filter((row) => row.code === code)
+    // A collection switch can retain the former source alongside its replacement.
+    // Keep the old reading in history and as a fallback if there is no replacement.
+    const candidates = currencyWallets.filter(({ item }) => {
+      const { amount, id, role, scope } = item.position
+      if (
+        amount.status !== OBSERVATION_STATUSES.Stale ||
+        amount.reason !== FINANCIAL_OBSERVATION_REASONS.NotRequested
+      )
+        return true
+      return !currencyWallets.some(
+        ({ item: other }) =>
+          item.accountId === other.accountId &&
+          other.position.id === id &&
+          other.position.role === role &&
+          (other.position.amount.status === OBSERVATION_STATUSES.Known ||
+            (other.position.amount.status === OBSERVATION_STATUSES.Stale &&
+              other.position.amount.observedAt > amount.observedAt)) &&
+          !haveIndependentHistoryScopes([[scope], [other.position.scope]]),
+      )
+    })
     // A ledger may describe the same money as an available balance. Prefer available;
     // competing sources stay separate, but distinct available fields can add up.
     const rows = candidates.filter(

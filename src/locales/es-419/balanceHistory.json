@@ -34,7 +34,7 @@
     "conflict": "Conflicto · excluido",
     "currency": "Moneda original",
     "excludedCount": "Exclusiones por conflicto · {{total}}",
-    "explanation": "Se usa el último saldo del período de cada cuenta. Las cuentas que podrían compartir una billetera se excluyen de los totales de saldo y flujo en moneda original, incluso si están actualizadas.",
+    "explanation": "Se usa el último saldo válido de cada cuenta en el período. Las fechas pueden variar entre cuentas. Las cuentas que podrían compartir una billetera se excluyen de los totales de saldo y flujo en moneda original, incluso si están actualizadas.",
     "extras": "Otras cuotas",
     "latestSnapshot": "Última captura",
     "noBillingDay": "Última lectura · sin día de facturación",

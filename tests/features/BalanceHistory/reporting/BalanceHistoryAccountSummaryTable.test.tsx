@@ -1,6 +1,6 @@
 import userEvent from "@testing-library/user-event"
 import { createRef, type ReactNode } from "react"
-import { describe, expect, it, vi } from "vitest"
+import { describe, expect, it, onTestFinished, vi } from "vitest"
 
 import { CURRENCIES } from "~/constants/money"
 import { HISTORY_TABLE_FILTERS } from "~/features/BalanceHistory/contracts"
@@ -347,19 +347,28 @@ describe("BalanceHistoryAccountSummaryTable", () => {
     }
   })
 
-  it("shows the loading state when there are no rows yet", () => {
-    render(
-      <BalanceHistoryAccountSummaryTable
-        rows={[]}
-        isLoading={true}
-        currencySymbol="$"
-      />,
-    )
+  it.each([true, false])(
+    "shows the loading state before rows arrive (mobile: %s)",
+    (mobile) => {
+      useIsMobile.mockReturnValue(mobile)
+      onTestFinished(() => {
+        useIsMobile.mockReturnValue(false)
+      })
+      render(
+        <BalanceHistoryAccountSummaryTable
+          rows={[]}
+          isLoading={true}
+          currencySymbol="$"
+        />,
+      )
 
-    expect(screen.getByText("balanceHistory:table.loading")).toBeInTheDocument()
-    expect(screen.queryByText("balanceHistory:table.empty")).toBeNull()
-    expect(screen.queryByTestId("account-link")).toBeNull()
-  })
+      expect(
+        screen.getByText("balanceHistory:table.loading"),
+      ).toBeInTheDocument()
+      expect(screen.queryByText("balanceHistory:table.empty")).toBeNull()
+      expect(screen.queryByTestId("account-link")).toBeNull()
+    },
+  )
 
   it("keeps rendered rows visible while a refresh is in flight", () => {
     render(
@@ -682,6 +691,9 @@ it("searches across all pages and returns to the first page of matching accounts
   expect(screen.queryByText("Cloud 26")).toBeNull()
   await user.click(screen.getByRole("button", { name: /pagination.next/ }))
   expect(screen.getByText("Cloud 26")).toBeVisible()
+  await user.click(screen.getByRole("button", { name: /pagination.previous/ }))
+  expect(screen.getByText("Cloud 00")).toBeVisible()
+  await user.click(screen.getByRole("button", { name: /pagination.next/ }))
   await user.type(screen.getByRole("searchbox"), "cloud 01")
   expect(getAccountOrder()).toEqual(["Cloud 01"])
 })
@@ -710,6 +722,9 @@ it.each(Object.values(HISTORY_TABLE_FILTERS))(
       const { rerender } = render(table(["a"]))
       act(() => navigationRef.current!.jump(filter))
       expect(screen.queryByText("Beta")).toBeNull()
+      await user.click(screen.getByRole("button", { name: /clearFilters/ }))
+      expect(screen.getByText("Beta")).toBeVisible()
+      act(() => navigationRef.current!.jump(filter))
       rerender(table([]))
       expect(screen.getByText("Beta")).toBeVisible()
       rerender(table(["a"]))

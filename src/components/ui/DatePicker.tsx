@@ -249,7 +249,7 @@ export function DatePicker({
               onBlur={handleNaturalInputBlur}
               className={cn(
                 compactCalendar &&
-                  "min-h-[30px] w-[8.5rem] rounded-lg border-border bg-surface-subtle shadow-none dark:bg-surface-subtle",
+                  "min-h-[30px] w-[9.25rem] rounded-lg border-border bg-surface-subtle shadow-none dark:bg-surface-subtle",
               )}
             >
               <InputGroupInput

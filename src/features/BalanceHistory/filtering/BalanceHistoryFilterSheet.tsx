@@ -1,5 +1,5 @@
 import { CalendarDays, Funnel } from "lucide-react"
-import { useRef, type ComponentProps } from "react"
+import { useRef, type ComponentProps, type RefObject } from "react"
 import { useTranslation } from "react-i18next"
 
 import { Button } from "~/components/ui"
@@ -28,13 +28,14 @@ type FilterSummaryModel = Pick<
 /** Show the report filter summary and open its controls on demand. */
 export function BalanceHistoryFilterSheet({
   model,
+  triggerRef,
 }: {
+  triggerRef: RefObject<HTMLButtonElement | null>
   model: ComponentProps<typeof BalanceHistoryFilters>["model"] &
     FilterSummaryModel
 }) {
   const { t, i18n } = useTranslation("balanceHistory")
   const titleRef = useRef<HTMLHeadingElement>(null)
-  const triggerRef = useRef<HTMLButtonElement>(null)
   const { startDayKey, endDayKey } = model.effectiveRange
   const dateRange = model.activeQuickRangeId
     ? getBalanceHistoryQuickRangeLabel(t, model.activeQuickRangeId)

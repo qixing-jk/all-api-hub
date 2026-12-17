@@ -34,7 +34,7 @@
     "conflict": "Conflito · excluído",
     "currency": "Moeda original",
     "excludedCount": "Exclusões por conflito · {{total}}",
-    "explanation": "É usado o último saldo de cada conta no período. Contas que podem compartilhar uma carteira ficam fora dos totais de saldo e fluxo na moeda original, mesmo após a atualização.",
+    "explanation": "É usado o último saldo válido de cada conta no período. As datas podem variar entre as contas. Contas que podem compartilhar uma carteira ficam fora dos totais de saldo e fluxo na moeda original, mesmo após a atualização.",
     "extras": "Outras cotas",
     "latestSnapshot": "Último registro",
     "noBillingDay": "Última leitura · dia de cobrança ausente",

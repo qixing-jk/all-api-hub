@@ -132,7 +132,7 @@ export function BalanceHistoryBreakdown({
               isBalanceMetric && "max-[1200px]:w-full",
               isBalanceMetric &&
                 hasComparison &&
-                "grid-cols-[8.5rem_min-content] max-[1200px]:grid-cols-[1fr_auto] [&>[role=group]]:col-start-2 [&>[role=group]]:row-start-1",
+                "grid-cols-[9.25rem_min-content] max-[1200px]:grid-cols-[1fr_auto] [&>[role=group]]:col-start-2 [&>[role=group]]:row-start-1",
             )}
           >
             {isBalanceMetric && (

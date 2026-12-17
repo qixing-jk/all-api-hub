@@ -147,7 +147,8 @@ export function BalanceHistoryReference({
           )}
         </dl>
       )}
-      {(expanded || overviewTotals.endBalance === null) &&
+      {(expanded ||
+        accounts.some(({ last }) => last !== model.effectiveRange.endDayKey)) &&
         accounts.length > 0 && (
           <details open={expanded || accounts.length === 1} className="text-sm">
             <summary className="cursor-pointer text-link">

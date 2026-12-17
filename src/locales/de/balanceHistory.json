@@ -34,7 +34,7 @@
     "conflict": "Konflikt · ausgenommen",
     "currency": "Originalwährung",
     "excludedCount": "Ausgeschlossen wegen Konflikt · {{total}}",
-    "explanation": "Pro Konto zählt der letzte Stand im Zeitraum. Konten mit möglicherweise gemeinsamem Guthaben bleiben auch nach der Aktualisierung von den Summen für Guthaben und Zahlungsflüsse in Originalwährung ausgeschlossen.",
+    "explanation": "Pro Konto zählt der letzte gültige Saldo im Zeitraum. Die Stichtage können sich je nach Konto unterscheiden. Konten mit möglicherweise gemeinsamem Guthaben bleiben auch nach der Aktualisierung von den Summen für Guthaben und Zahlungsflüsse in Originalwährung ausgeschlossen.",
     "extras": "Weitere Kontingente",
     "latestSnapshot": "Letzter Stand",
     "noBillingDay": "Letzte Ablesung · Abrechnungstag fehlt",

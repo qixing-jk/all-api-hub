@@ -5,9 +5,33 @@ import {
   buildAccountBreakdownPieOption,
   buildMultiSeriesTrendOption,
   getTrendLegendInfo,
+  reserveTrendNoteSpace,
 } from "~/features/BalanceHistory/reporting/echartsOptions"
 
 describe("BalanceHistory echartsOptions", () => {
+  it("reserves room beside a scrolling legend and preserves custom legends", () => {
+    const option = buildMultiSeriesTrendOption({
+      dayKeys: ["a"],
+      series: [{ name: "Alpha", values: [1] }],
+      chartType: BALANCE_HISTORY_TREND_CHART_TYPES.Line,
+    })
+    expect(reserveTrendNoteSpace(option, true).legend).toMatchObject({
+      type: "scroll",
+      width: "48%",
+    })
+    expect(reserveTrendNoteSpace(option, false).legend).toMatchObject({
+      type: "scroll",
+      width: "54%",
+      pageIconSize: 11,
+    })
+    const custom = { legend: [{ left: 42 }] }
+    expect(reserveTrendNoteSpace(custom, false)).toEqual(custom)
+    expect(getTrendLegendInfo(custom)).toEqual({
+      crowdedLegend: false,
+      hasGapBridge: false,
+    })
+  })
+
   it.each([
     [76.583, null, -2],
     [null, 4500, null],
