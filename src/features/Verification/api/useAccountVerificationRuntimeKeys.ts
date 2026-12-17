@@ -72,8 +72,10 @@ export function useAccountVerificationRuntimeKeys({
     selectedRuntimeKey !== undefined &&
     !selectedRuntimeKeyIsCompatible
   const runtimeKeyCompatibilityHint =
-    hasNoCompatibleRuntimeKey && hasUnreadableMatch
-      ? t("modelList:keyDialog.secretUnavailable")
+    hasLoadedRuntimeKeys && hasUnreadableMatch
+      ? hasModelContext
+        ? t("modelList:keyDialog.secretUnavailable")
+        : t("verifyDialog.unreadableKeyHint")
       : hasNoCompatibleRuntimeKey
         ? t("verifyDialog.noCompatibleRuntimeKeyHint")
         : hasIncompatibleSelectedRuntimeKey

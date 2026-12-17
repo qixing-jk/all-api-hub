@@ -594,6 +594,7 @@
       "stop": "停止",
       "stopped": "途中で停止したため、結果は保存していません。"
     },
+    "unreadableKeyHint": "完全な API キーを取得できません。キー管理で確認してください。",
     "unsupportedProbeForApiType": "{{probe}} プローブはこの API 種別ではサポートされていません。",
     "warning": "結果は、このテストで使用した API、モデル、リクエスト設定にのみ適用されます。",
     "workspace": {

@@ -1935,6 +1935,34 @@ describe("BatchVerifyModelsDialog", () => {
     ).toBeInTheDocument()
   })
 
+  it("reports an unavailable secret without probing with a masked key", async () => {
+    const key = buildNewApiRuntimeKey(
+      account,
+      buildNewApiToken({ status: 1, key: "", group: "default" }),
+    )
+    mockFetchDisplayAccountRuntimeKeys.mockResolvedValueOnce([
+      { ...key, capabilities: { ...key.capabilities, verify: false } },
+    ])
+    renderDialog([
+      {
+        key: "account:acc-1:model:gpt-4o",
+        modelId: "gpt-4o",
+        enableGroups: ["default"],
+        source: { kind: "account", account },
+      },
+    ])
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "modelList:batchVerify.actions.start",
+      }),
+    )
+    expect(
+      await screen.findByText("modelList:keyDialog.secretUnavailable"),
+    ).toBeVisible()
+    expect(mockRunApiVerificationProbe).not.toHaveBeenCalled()
+    expect(mockUpsertLatestSummary).not.toHaveBeenCalled()
+  })
+
   it("skips an account model when no compatible runtime key exists", async () => {
     mockNewApiInventory.mockResolvedValueOnce([
       {

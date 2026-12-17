@@ -1797,7 +1797,9 @@ describe("BalanceDisplay", () => {
       })
       expect(row).toHaveTextContent("account:financial.lastKnown")
       expect(
-        within(row).getByTitle(new Date(observedAt).toLocaleString()),
+        within(row).getByTitle(
+          new Date(observedAt).toLocaleString(testI18n.language),
+        ),
       ).toBeVisible()
       expect(row).toHaveTextContent("7")
       if (showTodayCashflow) expect(row).toHaveTextContent("2.5")
@@ -2253,6 +2255,28 @@ describe("BalanceDisplay", () => {
     )
     expect(toggle).toHaveAccessibleDescription(
       /estimatedNetInflow.*financial.partial/,
+    )
+    rerender(
+      <BalanceDisplay
+        site={{
+          ...site,
+          netInflowEstimate: {
+            status: "invalid_estimate",
+            estimates: [
+              {
+                ...buildNetInflowItem(),
+                netInflow: {
+                  status: "unavailable",
+                  reason: "consumption-interval-mismatch",
+                },
+              },
+            ],
+          },
+        }}
+      />,
+    )
+    expect(toggle).toHaveAccessibleDescription(
+      /estimatedNetInflow.*netInflow.reasons.interval/,
     )
     rerender(
       <BalanceDisplay
@@ -2750,7 +2774,9 @@ describe("BalanceDisplay", () => {
     expect(details).toHaveTextContent("account:stats.lifetimeTokens 530")
     expect(details).toHaveTextContent("account:financial.lastKnown")
     expect(
-      within(details).getByTitle(new Date(observedAt).toLocaleString()),
+      within(details).getByTitle(
+        new Date(observedAt).toLocaleString(testI18n.language),
+      ),
     ).toBeVisible()
     const recovered = acceptUsageState(failed, {
       usage: { ...usage, totalRequests: 24, observedAt: Date.now() },

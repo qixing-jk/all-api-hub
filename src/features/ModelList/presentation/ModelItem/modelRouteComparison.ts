@@ -9,6 +9,7 @@ import {
   hasTieredTokenPricing,
   type ProjectedQuoteRow,
 } from "../modelCardProjection"
+import { scaledRateAmount } from "../offerRates"
 
 export const NO_PRICE_DELTA = "—"
 export const ROUTE_QUOTE_KEY = "quote"
@@ -31,11 +32,12 @@ function comparisonPoints(row: ProjectedQuoteRow) {
   }
   if (row.offer.scope.kind === OFFER_SCOPE.GROUP && hasTieredTokenPricing(row))
     return []
-  return row.flatRates.map(({ domain, price }) => ({
-    domain,
-    meter: price.meter,
-    amount: price.amount,
-  }))
+  return row.flatRates.flatMap(({ domain, price }) => {
+    const amount = Number(scaledRateAmount(price))
+    return Number.isFinite(amount) && (amount !== 0 || price.amount === 0)
+      ? [{ domain, meter: price.meter, amount }]
+      : []
+  })
 }
 
 const PERCENT_DECIMALS = 10

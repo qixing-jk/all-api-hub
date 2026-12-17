@@ -778,6 +778,33 @@ describe("model list batch verification helpers", () => {
     ).toBe(runtimeKeys[1])
   })
 
+  it("does not substitute another resource for a removed runtime key", () => {
+    const key = buildAccountKeyResourceRuntimeKey(createAccountFixture(), {
+      ref: {
+        accountId: "acc-1",
+        siteType: SITE_TYPES.NEW_API,
+        scopeKey: "account",
+        resourceId: "remaining",
+      },
+      label: "Remaining",
+      secret: "sk-remaining",
+      status: "active",
+    })
+    const item = { modelId: "model", enableGroups: null }
+    expect(pickBatchVerifyCompatibleRuntimeKey([key], item)).toBe(key)
+    expect(
+      pickBatchVerifyCompatibleRuntimeKey([key], {
+        ...item,
+        sourceIdentity: {
+          kind: MODEL_LIST_SOURCE_IDENTITY_KINDS.ACCOUNT_RUNTIME_KEY,
+          id: "gone",
+          runtimeKeyId: "gone",
+          runtimeKeyName: "Gone",
+        },
+      }),
+    ).toBeNull()
+  })
+
   it("preserves exact matching for legacy account-token source identities", () => {
     const runtimeKeys = [
       {

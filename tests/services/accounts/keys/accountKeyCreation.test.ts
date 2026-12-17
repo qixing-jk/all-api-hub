@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
 
+import { ensureAccountKeyForUserCommand } from "~/services/accounts/keys/accountKeyCommands"
 import {
   ensureAccountKey,
   getCreatedAccountRuntimeKey,
@@ -12,6 +13,7 @@ import {
   type AccountKeyDefaultCreationPolicy,
   type AccountKeyResourceFacts,
 } from "~/services/apiAdapters/contracts/accountKeyResource"
+import * as registry from "~/services/apiAdapters/registry"
 import { AuthTypeEnum, type DisplaySiteData } from "~/types"
 import { createDeferred } from "~~/tests/test-utils/deferred"
 import { buildDisplaySiteData } from "~~/tests/test-utils/factories"
@@ -403,6 +405,46 @@ describe("native account key creation", () => {
     expect((await ensureAccountKey(owner)).kind).toBe("created")
     expect(submit).toHaveBeenCalledOnce()
   })
+
+  it.each([AuthTypeEnum.Cookie, AuthTypeEnum.AccessToken])(
+    "only grants an explicit key command to a cookie-page adapter with Cookie auth (%s)",
+    async (authType) => {
+      const owner = { ...account(), authType }
+      const capabilities = registry.getSiteTypeCapabilities(owner.siteType)
+      const capability = vi
+        .spyOn(registry, "getSiteTypeCapabilities")
+        .mockReturnValue({
+          ...capabilities,
+          account: {
+            ...capabilities.account,
+            keyResourceManagement: {
+              ...capabilities.account!.keyResourceManagement!,
+              requiresCookiePage: true,
+            },
+          },
+        })
+      onTestFinished(() => capability.mockRestore())
+      setup(owner)
+      const key = getCreatedAccountRuntimeKey(owner, {
+        ref: facts(owner).ref,
+        facts: facts(owner),
+      })!
+      inventory.mockResolvedValue([key])
+      const signal = new AbortController().signal
+      expect(await ensureAccountKeyForUserCommand(owner, { signal })).toEqual({
+        kind: "ready",
+        runtimeKey: key,
+      })
+      const options = inventory.mock.calls[0]![1]
+      expect(options.signal).toBe(signal)
+      if (authType === AuthTypeEnum.Cookie)
+        expect(options.protectionBypassExecution).toMatchObject({
+          kind: "user_command",
+          command: "manage_api_keys",
+        })
+      else expect(options.protectionBypassExecution).toBeUndefined()
+    },
+  )
 
   it("reuses an existing inference key without creating another", async () => {
     const owner = account()

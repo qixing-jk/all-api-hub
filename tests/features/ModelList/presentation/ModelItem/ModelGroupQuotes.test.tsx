@@ -103,6 +103,52 @@ function rates(
 }
 
 describe("ModelGroupQuotes", () => {
+  it("compares rates per token and per million without changing the displayed units", () => {
+    const rows: ModelOfferPrice[] = ["Base", "Other"].map((id, index) => ({
+      ...routeOffer(id),
+      publishedUnitPrices: [
+        {
+          meter: "input",
+          unit: "token",
+          asset: {
+            kind: "quota",
+            id: "points",
+            label: "points",
+            displayLabel: "points",
+            displayScale: 1,
+          },
+          amount: index ? 2_000_000 : 1,
+          per: index ? 1_000_000 : 1,
+        },
+      ],
+    }))
+    const props = {
+      groups: ["Base", "Other"],
+      readRows: rowsFor(rows),
+      currentOffer: rows[0]!.offer,
+      currentGroup: "Base",
+      showQuickSwitch: true,
+      onSelect: vi.fn(),
+      expanded: true,
+    }
+    render(
+      <>
+        <ModelGroupQuotes {...props} part={QUOTE_PARTS.SUMMARY} />
+        <ModelGroupQuotes {...props} part={QUOTE_PARTS.ROWS} />
+      </>,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    expect(screen.getByRole("group", { name: /^Other/ })).toHaveTextContent(
+      "+100%",
+    )
+    expect(screen.getByRole("group", { name: /^Base/ })).toHaveTextContent(
+      "groupQuotes.lowest",
+    )
+    expect(
+      screen.getByText("2,000,000 points/M").closest("dd"),
+    ).toHaveTextContent("+100%")
+  })
+
   it("compares flat rates in the ledger, previews amounts and keeps all rates in details", async () => {
     const user = userEvent.setup()
     const asset = {
@@ -178,6 +224,177 @@ describe("ModelGroupQuotes", () => {
       "3 credits / modelList:scenario.compactRateUnits.second",
     )
     expect(preview).not.toHaveTextContent("Long video")
+  })
+
+  it.each([true, false])(
+    "prices each route from its own published cache rate (available: %s)",
+    async (available) => {
+      const user = userEvent.setup()
+      const raw = buildModelListItemFixture("rates", { a: 1, b: 1 })
+      const unit = {
+        id: "credits",
+        label: "credits",
+        displayLabel: "credits",
+        displayScale: 1,
+      }
+      const asset = { kind: "quota", ...unit } as const
+      const publishedOffers = ["a", "b"].map((id, index) => ({
+        scope: {
+          kind: OFFER_SCOPE.ROUTE,
+          id,
+          label: "Route " + id,
+          details: [
+            { kind: MODEL_OFFER_DETAIL_KINDS.MEDIAN_TTFT, milliseconds: 800 },
+            { kind: MODEL_OFFER_DETAIL_KINDS.CACHE_HIT_RATE, percent: 0 },
+          ],
+        },
+        billingType: 0 as const,
+        quotaPricing: {
+          unit,
+          rates: { input: { amount: 1, per: 1_000_000 } },
+          adjustments: [],
+          comparisonScope: "unit" as const,
+          rounding: "none" as const,
+        },
+        publishedUnitPrices: [
+          {
+            meter: "input" as const,
+            unit: "token" as const,
+            asset,
+            amount: 1,
+            per: 1_000_000,
+          },
+          ...(index && !available
+            ? []
+            : [
+                {
+                  meter: "cacheRead" as const,
+                  unit: "token" as const,
+                  asset,
+                  amount: index ? 4 : 2,
+                  per: 1_000_000,
+                },
+              ]),
+          ...(index
+            ? []
+            : [
+                {
+                  meter: "cacheRead" as const,
+                  unit: "token" as const,
+                  asset,
+                  amount: 30,
+                  per: 1_000_000,
+                  condition: "Peak",
+                },
+              ]),
+          {
+            meter: "output" as const,
+            unit: "token" as const,
+            asset: { ...asset, id: "other" },
+            amount: 90,
+            per: 1_000_000,
+          },
+        ],
+      }))
+      const [item] = calculateModelListPrices({
+        rawItems: [{ ...raw, model: { ...raw.model, publishedOffers } }],
+        getGroupCandidates: () => undefined,
+        comparisonCurrency: CURRENCIES.USD,
+        isPriceComparisonActive: true,
+        priceComparisonWeights: {
+          input: 0,
+          output: 0,
+          cacheRead: 1,
+          cacheWrite: 0,
+        },
+      })
+      const groups = ["a", "b"]
+      const prices = item!.readOfferPrices!(groups)
+      expect(prices[0]?.quotaPricing?.rates).toEqual({
+        input: { amount: 1, per: 1_000_000 },
+        cacheRead: { amount: 2, per: 1_000_000 },
+      })
+      const props = {
+        groups,
+        currentGroup: "a",
+        currentOffer: prices[0]!.offer,
+        readRows: () =>
+          prices.map((row) => ({
+            ...row,
+            ...projectOfferPrice(
+              row.price,
+              undefined,
+              row.offer.scope,
+              row,
+              raw.source,
+            ),
+          })),
+        showQuickSwitch: true,
+        onSelect: vi.fn(),
+        expanded: true,
+      }
+      render(
+        <>
+          <ModelGroupQuotes {...props} part={QUOTE_PARTS.SUMMARY} />
+          <ModelGroupQuotes {...props} part={QUOTE_PARTS.ROWS} />
+        </>,
+        { withUserPreferencesProvider: false, withThemeProvider: false },
+      )
+      const other = screen.getByRole("group", { name: "Route b" })
+      expect(other).toHaveTextContent(/800 ms.*0%/)
+      const label = available ? "+100%" : "modelList:groupQuotes.noQuote"
+      expect(other).toHaveTextContent(label)
+      await user.click(within(other).getByText(label))
+      expect(await screen.findByRole("dialog")).toHaveTextContent(
+        available ? "4 credits/M" : "1 credits/M",
+      )
+      expect(screen.getByText("Peak")).toBeVisible()
+    },
+  )
+
+  it("does not label an out-of-range quota price as free", () => {
+    const rows: ModelOfferPrice[] = [
+      {
+        ...routeOffer("Extreme"),
+        publishedUnitPrices: [
+          {
+            asset: {
+              kind: "quota",
+              id: "credits",
+              label: "credits",
+              displayLabel: "credits",
+              displayScale: 1,
+            },
+            meter: "input",
+            unit: "token",
+            amount: Number.MIN_VALUE,
+            per: Number.MAX_VALUE,
+          },
+          {
+            asset: {
+              kind: "quota",
+              id: "credits",
+              label: "credits",
+              displayLabel: "credits",
+              displayScale: 1,
+            },
+            meter: "output",
+            unit: "token",
+            amount: 0,
+            per: 1,
+          },
+        ],
+      },
+    ]
+    render(
+      <ModelGroupQuotes
+        groups={["Extreme"]}
+        expanded
+        readRows={rowsFor(rows)}
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    expect(screen.getAllByText("0 credits")).toHaveLength(1)
   })
 
   it("keeps per-call and token rates out of a shared per-million heading", () => {

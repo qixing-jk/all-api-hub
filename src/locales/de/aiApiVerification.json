@@ -596,6 +596,7 @@
       "stop": "Stop",
       "stopped": "Vor dem Abschluss gestoppt; nichts wurde gespeichert."
     },
+    "unreadableKeyHint": "Kein vollständiger API-Schlüssel verfügbar. Prüfe deine Schlüssel in der Schlüsselverwaltung.",
     "unsupportedProbeForApiType": "Die Prüfung „{{probe}}“ wird für diesen API-Typ nicht unterstützt.",
     "warning": "Die Ergebnisse gelten nur für die in diesem Test verwendete API, das Modell und die Anfragekonfiguration.",
     "workspace": {
