@@ -20,7 +20,10 @@ import {
   resolveSelectedCheckInMethod,
   shouldAutomaticallyDiscoverAccountCheckIn,
 } from "~/services/checkin/autoCheckin/discovery/inspection"
-import { getCheckInSiteAttribution } from "~/services/checkin/autoCheckin/domain"
+import {
+  getCheckInSiteAttribution,
+  getReportedCheckInDay,
+} from "~/services/checkin/autoCheckin/domain"
 import {
   CheckInExecutionError,
   getCheckInMethodUnknownReason,
@@ -974,8 +977,10 @@ async function executeSelectedCheckInOnce(
     isAutomaticExecutionEnabled: input.isAutomaticExecutionEnabled,
   })
   if (!admission.eligible) {
-    const attribution =
-      statusProof && "observedAt" in statusProof.evidence
+    const siteDay = getReportedCheckInDay(registration.id, statusProof)
+    const attribution = siteDay
+      ? { siteDay }
+      : statusProof && "observedAt" in statusProof.evidence
         ? getCheckInSiteAttribution(
             registration.id,
             Date.now(),

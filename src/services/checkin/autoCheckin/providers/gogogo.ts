@@ -1,6 +1,9 @@
 import {
   CHECK_IN_METHOD_AVAILABILITIES,
+  CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES,
+  CHECK_IN_METHOD_STATUS_OUTCOMES,
   CHECK_IN_METHOD_TODAY_STATUSES,
+  CHECK_IN_METHOD_UNKNOWN_REASON_CODES,
 } from "~/constants/checkIn"
 import { ASSET_KINDS } from "~/services/amounts/financialConstants"
 import {
@@ -64,9 +67,25 @@ export const gogogoProvider = withSub2ApiCheckInExecution({
         day,
         context.beforeRecoveredMutation,
       )
+      const known = toSub2ApiCheckInStatus(result.status, result.observedAt)
+      // A receipt proves the grant, but only a successful read proves the current period.
       const observation = {
         kind: CHECK_IN_CONFIRMATION_KINDS.Observed,
-        status: toSub2ApiCheckInStatus(result.status, result.observedAt),
+        status:
+          result.kind === "receipt" && result.statusReadFailed
+            ? {
+                outcome: CHECK_IN_METHOD_STATUS_OUTCOMES.Unknown,
+                reason: CHECK_IN_METHOD_UNKNOWN_REASON_CODES.SourceUnavailable,
+                attemptedAt: Date.now(),
+                lastKnown: {
+                  ...known,
+                  evidence: {
+                    ...known.evidence,
+                    source: CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES.Execution,
+                  },
+                },
+              }
+            : known,
       } as const
       if (result.kind === "observed") {
         const { status } = result

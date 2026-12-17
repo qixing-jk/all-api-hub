@@ -3,7 +3,6 @@ import {
   ACCOUNT_LOGIN_PROVIDERS,
 } from "~/constants/accountLogin"
 import {
-  AUTO_CHECKIN_METHOD_IDS,
   CHECK_IN_DISCOVERY_METADATA_MAX_HOSTS,
   CHECK_IN_METHOD_AVAILABILITIES,
   CHECK_IN_METHOD_DETECTION_EVIDENCE_SOURCES,
@@ -27,6 +26,7 @@ import {
   decodePersistedCheckInMethodId,
   isCheckInMethodId,
   reportsCheckInResetTimeZone,
+  reportsCheckInServerDay,
 } from "~/services/checkin/autoCheckin/providers/registry"
 import type {
   CheckInConfig,
@@ -446,7 +446,7 @@ export function normalizeCheckInConfigV7(
     const status = normalizeStatus(
       rawKnowledge.status,
       reportsCheckInResetTimeZone(methodId, siteUrl),
-      methodId === AUTO_CHECKIN_METHOD_IDS.GogogoDailyCheckIn,
+      reportsCheckInServerDay(methodId),
     )
     methods[methodId] = {
       detection,

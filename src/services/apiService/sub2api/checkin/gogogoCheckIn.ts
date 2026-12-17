@@ -118,6 +118,7 @@ export function performGogogoCheckIn(
       const latest = current?.observation ?? status
       return {
         kind: "receipt" as const,
+        statusReadFailed: !current,
         status:
           latest.periodKey === day
             ? { ...latest, checkedInToday: true }

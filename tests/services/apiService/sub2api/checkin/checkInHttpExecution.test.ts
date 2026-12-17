@@ -12,6 +12,7 @@ import {
   CHECK_IN_EXECUTION_SKIP_REASONS as skipReasons,
 } from "~/constants/checkIn"
 import { SITE_TYPES } from "~/constants/siteType"
+import { getSiteCheckInDisplayState } from "~/features/AccountManagement/checkInStatus"
 import { accountSub2ApiAuthSession } from "~/services/accounts/accountSiteProfile/sub2apiAuthSession"
 import { accountConfigStore } from "~/services/accounts/accountStorage/accountConfigStore"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
@@ -20,6 +21,7 @@ import { SUB2API_AUTH_PERSISTENCE_STATUSES } from "~/services/apiService/sub2api
 import * as browserAuth from "~/services/apiService/sub2api/auth/browserAuth"
 import { getChatflowsCheckInPeriodBounds } from "~/services/apiService/sub2api/checkin/chatflowsCheckInProtocol"
 import { discoverCheckInMethods } from "~/services/checkin/autoCheckin/discovery/discovery"
+import { inspectAccountCheckIn } from "~/services/checkin/autoCheckin/discovery/inspection"
 import { executeAccountCheckin } from "~/services/checkin/autoCheckin/execution/accountExecution"
 import { canAutomaticallyRetryCheckinResult } from "~/services/checkin/autoCheckin/execution/resultPolicy"
 import { executeSelectedCheckIn } from "~/services/checkin/autoCheckin/methods"
@@ -659,14 +661,40 @@ async function executeStoredCheckIn(account: SiteAccount) {
     context.protectionBypassExecution,
   )
   const saved = await accountQueries.getAccountById(account.id)
+  if (!saved) throw new Error("Expected a stored check-in account")
   return {
     history,
+    display: getSiteCheckInDisplayState({
+      checkIn: saved.checkIn,
+      siteType: saved.site_type,
+      baseUrl: saved.site_url,
+    }),
+    eligible: inspectAccountCheckIn({
+      config: saved.checkIn,
+      siteType: saved.site_type,
+      siteUrl: saved.site_url,
+      globalAutomaticExecutionEnabled: true,
+    }).executionEligibility.eligible,
     saved:
-      saved?.checkIn.methodKnowledge.methods[gogogoProtocol.methodId]?.status,
+      saved.checkIn.methodKnowledge.methods[gogogoProtocol.methodId]?.status,
   }
 }
 
 describe("Gogogo daily check-in over HTTP", () => {
+  it("keeps the server date when the first status read already confirms completion", async () => {
+    const { result } = await executeHttpScenario(
+      {
+        ...gogogoProtocol,
+        status: () => ({ ...gogogoStatus(true), check_in_date: "2026-12-17" }),
+      },
+      SCENARIOS.Healthy,
+    )
+    expect(result).toMatchObject({
+      kind: "skipped",
+      reason: "already_checked",
+      siteDay: "2026-12-17",
+    })
+  })
   it.each([
     ["fresh grant", false, "lagging", "checked", "2026-12-17"],
     ["duplicate", true, "unavailable", "checked", "2026-12-17"],
@@ -706,13 +734,24 @@ describe("Gogogo daily check-in over HTTP", () => {
         SCENARIOS.Healthy,
         executeStoredCheckIn,
       )
-      expect(result.saved).toMatchObject({
+      const expectedStatus = {
         today,
         evidence: {
           periodKey,
           source: periodKey === day ? "execution" : "probe",
         },
-      })
+      }
+      if (readback === "unavailable") {
+        expect(result.saved).toMatchObject({
+          outcome: "unknown",
+          lastKnown: expectedStatus,
+        })
+        expect(result.display).toMatchObject({
+          kind: "failed",
+          lastKnown: expectedStatus,
+        })
+        expect(result.eligible).toBe(true)
+      } else expect(result.saved).toMatchObject(expectedStatus)
       expect(result.history).toMatchObject({
         status: duplicate ? "already_checked" : "success",
         siteDay: day,
@@ -724,16 +763,14 @@ describe("Gogogo daily check-in over HTTP", () => {
     },
   )
 
-  it("keeps a new day's checked probe separate when dispatch stops before posting", async () => {
-    const now = Date.now()
-    const clock = vi.spyOn(Date, "now").mockReturnValue(now)
+  it("saves a newer server day even when both probes share the same millisecond", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.now())
     let reads = 0
     const { trace, result } = await withHttpSite(
       {
         ...gogogoProtocol,
         status: () => {
           const nextDay = reads++ > 0
-          clock.mockReturnValue(now + 1000)
           return {
             ...gogogoStatus(nextDay),
             check_in_date: nextDay ? "2026-12-18" : "2026-12-17",

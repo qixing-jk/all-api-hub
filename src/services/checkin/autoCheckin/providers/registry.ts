@@ -1097,6 +1097,13 @@ export function getCheckInMethodNativePagePath(
   return definition.nativePagePath
 }
 
+/** This method reports the server's calendar day without a known reset zone. */
+export function reportsCheckInServerDay(
+  methodId: string | null | undefined,
+): boolean {
+  return methodId === AUTO_CHECKIN_METHOD_IDS.GogogoDailyCheckIn
+}
+
 /** Whether persisted observations of this method may carry a site-reported zone. */
 export function reportsCheckInResetTimeZone(
   methodId: CheckInMethodId,
