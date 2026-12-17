@@ -1041,7 +1041,7 @@ test("adapts a stale wallet and a two-plan account without daily readings", asyn
   }
   await expect(
     wallet.getByRole("button", { name: "Balance details" }),
-  ).not.toHaveAccessibleDescription("Financial details need attention", {
+  ).not.toHaveAccessibleDescription(/Financial details need attention/, {
     timeout: 1500,
   })
   await expect(wallet).not.toContainText("— / —")

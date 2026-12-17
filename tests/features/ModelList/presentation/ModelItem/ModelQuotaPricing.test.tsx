@@ -154,6 +154,7 @@ it("uses the standard per-million rate rows without a separate calculator or def
 it.each([
   [3133.44, 200_000, "15,667.2"],
   [1e-31, 1, "0." + "0".repeat(24) + "1"],
+  [1e-25, 1_000_000, "0." + "0".repeat(24) + "1"],
   [0, 1, "0"],
 ])(
   "formats %s per %s without losing small positive quota rates",
