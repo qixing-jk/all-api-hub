@@ -102,12 +102,13 @@ export type CheckInMethodStatus =
         | {
             source: typeof CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES.Probe
             observedAt: number
-            /** Transient server cycle identifier for protocols that expose one. */
+            /** Server cycle identifier, retained for methods with a date-only calendar. */
             periodKey?: string
           }
         | {
             source: typeof CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES.Execution
             observedAt: number
+            periodKey?: string
           }
         | {
             source: typeof CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES.LegacyMigration

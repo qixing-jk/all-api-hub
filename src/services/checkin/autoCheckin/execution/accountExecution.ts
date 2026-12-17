@@ -10,6 +10,7 @@ import { accountCheckInState } from "~/services/accounts/accountStorage/accountC
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import {
   CHECK_IN_CONFIRMATION_KINDS,
+  matchesCheckInSiteDay,
   type CheckInConfirmation,
 } from "~/services/checkin/autoCheckin/confirmation"
 import { logger } from "~/services/checkin/autoCheckin/diagnostics"
@@ -271,11 +272,9 @@ export async function executeAccountCheckin(
     const confirmation = execution.confirmation
     const timestamp =
       confirmation?.observedAt ?? execution.completedAt ?? Date.now()
-    const attribution = getConfirmedSiteAttribution(
-      execution.methodId,
-      timestamp,
-      confirmation,
-    )
+    const attribution = execution.siteDay
+      ? { siteDay: execution.siteDay }
+      : getConfirmedSiteAttribution(execution.methodId, timestamp, confirmation)
     // History compares observation freshness; a grant may belong to an earlier day.
     const result = buildResult(providerResult.status, {
       messageKey: providerResult.messageKey,
@@ -304,13 +303,15 @@ export async function executeAccountCheckin(
     const completed =
       providerResult.status === CHECKIN_RESULT_STATUS.SUCCESS ||
       providerResult.status === CHECKIN_RESULT_STATUS.ALREADY_CHECKED
-    // Today's status can be known even when yesterday's grant is still uncertain.
-    const observedTodayAfterUncertainClaim =
-      providerResult.status === CHECKIN_RESULT_STATUS.UNCERTAIN &&
+    // A new day's status is independent of an uncertain or stopped claim.
+    const observedToday =
+      (providerResult.status === CHECKIN_RESULT_STATUS.UNCERTAIN ||
+        (execution.siteDay &&
+          providerResult.status === CHECKIN_RESULT_STATUS.SKIPPED)) &&
       confirmation?.kind === CHECK_IN_CONFIRMATION_KINDS.Observed &&
       confirmation.status.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
       confirmation.status.today !== undefined
-    if (completed || observedTodayAfterUncertainClaim) {
+    if (completed || observedToday) {
       const completedAt = execution.completedAt ?? result.timestamp
       if (
         confirmation?.kind === CHECK_IN_CONFIRMATION_KINDS.Unavailable ||
@@ -323,6 +324,7 @@ export async function executeAccountCheckin(
         // Checked execution evidence wins a same-millisecond admission probe.
         const status =
           completed &&
+          matchesCheckInSiteDay(observed, execution.siteDay) &&
           observed.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
           observed.today === CHECK_IN_METHOD_TODAY_STATUSES.Checked
             ? {
@@ -330,6 +332,9 @@ export async function executeAccountCheckin(
                 evidence: {
                   source: CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES.Execution,
                   observedAt: confirmation.observedAt,
+                  ...(execution.siteDay
+                    ? { periodKey: execution.siteDay }
+                    : {}),
                 },
               }
             : observed

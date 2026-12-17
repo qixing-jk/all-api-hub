@@ -86,6 +86,8 @@ type ExecuteSelectedCheckInResult =
       methodId: CheckInMethodId
       result: AutoCheckinProviderResult
       confirmation: CheckInConfirmation
+      /** Server date of this attempt, independent of any later status read. */
+      siteDay?: string
       /** Whether a later attempt can safely begin with authoritative readback. */
       retryable: boolean
       /**
@@ -302,7 +304,7 @@ const reconcileProviderResult = async (input: {
   providerResult: AutoCheckinProviderOutcome
   startedAt: number
   mutationStartedAt?: number
-  admittedPeriodKey?: string
+  admittedSiteDay?: string
   resetTimeZone?: string
   getStatus?: NonNullable<AutoCheckinProvider["getStatus"]>
 }): Promise<{
@@ -315,7 +317,7 @@ const reconcileProviderResult = async (input: {
     result: input.providerResult,
     startedAt: input.startedAt,
     mutationStartedAt: input.mutationStartedAt,
-    admittedPeriodKey: input.admittedPeriodKey,
+    admittedSiteDay: input.admittedSiteDay,
     readStatus: input.getStatus
       ? async () => {
           const status = await input.getStatus!({
@@ -1033,7 +1035,7 @@ async function executeSelectedCheckInOnce(
       mutationLifecycle.admittedMutation?.resetTimeZone ??
       statusProof?.resetTimeZone,
     mutationStartedAt: mutationLifecycle.admittedMutation?.startedAt,
-    admittedPeriodKey: mutationLifecycle.admittedPeriodKey,
+    admittedSiteDay: mutationLifecycle.admittedSiteDay,
     getStatus: operations.getStatus,
   })
   return {
@@ -1042,6 +1044,9 @@ async function executeSelectedCheckInOnce(
     result: execution.result,
     confirmation: execution.confirmation,
     retryable: execution.result.retryable,
+    ...(mutationLifecycle.admittedSiteDay
+      ? { siteDay: mutationLifecycle.admittedSiteDay }
+      : {}),
     completedAt:
       execution.confirmation.kind === CHECK_IN_CONFIRMATION_KINDS.Response
         ? (execution.confirmation.completedAt ??

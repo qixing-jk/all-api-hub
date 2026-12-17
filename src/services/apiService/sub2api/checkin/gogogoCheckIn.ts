@@ -1,7 +1,10 @@
 import { executeAuthenticatedSub2ApiRequest } from "~/services/apiService/sub2api/auth/authLifecycle"
 import { fetchApiResponse } from "~/services/apiTransport/request"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
-import { isCheckInObservationCurrent } from "~/services/checkin/statusObservation"
+import {
+  isCheckInObservationCurrent,
+  readDayStableCheckInObservation,
+} from "~/services/checkin/statusObservation"
 import { parseDayKey } from "~/utils/core/dayKey"
 
 import { createCheckInCodeEnvelopeParser } from "./codeEnvelope"
@@ -79,10 +82,9 @@ export function performGogogoCheckIn(
       // The bodyless claim has no known date precondition. Recheck on the
       // same transport and still verify the receipt across an in-flight reset.
       const observedAt = Date.now()
-      const status = await readGogogoStatus({
-        ...authenticated,
-        observer: undefined,
-      })
+      const readStatus = () =>
+        readGogogoStatus({ ...authenticated, observer: undefined })
+      const status = await readStatus()
       if (!status.enabled || status.checkedInToday || status.periodKey !== day)
         return { kind: "observed" as const, status, observedAt }
       const response = await postSub2ApiCheckIn(authenticated, endpoint, {
@@ -108,8 +110,20 @@ export function performGogogoCheckIn(
         typeof data.already_checked_in !== "boolean"
       )
         throw invalidResponse(endpoint)
+      // Without a reset timezone only the site can tell whether the receipt
+      // still describes today. A stale same-day flag cannot undo a valid grant.
+      const current = await readDayStableCheckInObservation(readStatus).catch(
+        () => undefined,
+      )
+      const latest = current?.observation ?? status
       return {
         kind: "receipt" as const,
+        status:
+          latest.periodKey === day
+            ? { ...latest, checkedInToday: true }
+            : latest,
+        // If the read failed, anchor the checked period to the last dated GET.
+        observedAt: current?.observedAt ?? observedAt,
         alreadyChecked: data.already_checked_in,
         rewardAmount: data[GOGOGO_REWARD_FIELD],
       }

@@ -15,12 +15,12 @@ import { accountAward } from "~/services/checkin/autoCheckin/awards"
 import {
   CHECK_IN_CONFIRMATION_KINDS,
   withCheckInConfirmation,
-  withCheckInResponseConfirmation,
 } from "~/services/checkin/autoCheckin/confirmation"
 import type { SiteAccount } from "~/types"
 import {
   AUTO_CHECKIN_SKIP_REASON,
   CHECKIN_RESULT_STATUS,
+  getAutoCheckinSkipReasonTranslationKey,
 } from "~/types/autoCheckin"
 
 import { AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS as messages } from "./shared"
@@ -57,43 +57,48 @@ export const gogogoProvider = withSub2ApiCheckInExecution({
     const site = account as SiteAccount
     const day = status.evidence.periodKey
     if (context.mutationLifecycle)
-      context.mutationLifecycle.admittedPeriodKey = day
+      context.mutationLifecycle.admittedSiteDay = day
     try {
       const result = await performGogogoCheckIn(
         attempt?.request ?? createSub2ApiCheckInMutationRequest(site, context),
         day,
         context.beforeRecoveredMutation,
       )
+      const observation = {
+        kind: CHECK_IN_CONFIRMATION_KINDS.Observed,
+        status: toSub2ApiCheckInStatus(result.status, result.observedAt),
+      } as const
       if (result.kind === "observed") {
-        const { status, observedAt } = result
-        return withCheckInConfirmation(
-          site,
-          status.checkedInToday
-            ? {
-                status: CHECKIN_RESULT_STATUS.ALREADY_CHECKED,
-                messageKey: messages.alreadyCheckedToday,
-              }
-            : failedSub2ApiCheckIn(
-                status.enabled
-                  ? AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE
-                  : AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED,
-              ),
-          {
-            kind: CHECK_IN_CONFIRMATION_KINDS.Observed,
-            status: toSub2ApiCheckInStatus(status, observedAt),
-          },
-        )
+        const { status } = result
+        if (status.periodKey !== day) {
+          const reasonCode = AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE
+          return withCheckInConfirmation(
+            site,
+            {
+              status: CHECKIN_RESULT_STATUS.SKIPPED,
+              reasonCode,
+              messageKey: getAutoCheckinSkipReasonTranslationKey(reasonCode),
+            },
+            observation,
+          )
+        }
+        if (!status.checkedInToday)
+          return withCheckInConfirmation(
+            site,
+            failedSub2ApiCheckIn(AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED),
+            observation,
+          )
       }
-      if (result.alreadyChecked)
-        return withCheckInResponseConfirmation(
+      if (result.kind === "observed" || result.alreadyChecked)
+        return withCheckInConfirmation(
           site,
           {
             status: CHECKIN_RESULT_STATUS.ALREADY_CHECKED,
             messageKey: messages.alreadyCheckedToday,
           },
-          { day },
+          observation,
         )
-      return withCheckInResponseConfirmation(
+      return withCheckInConfirmation(
         site,
         {
           status: CHECKIN_RESULT_STATUS.SUCCESS,
@@ -109,7 +114,7 @@ export const gogogoProvider = withSub2ApiCheckInExecution({
             }),
           ],
         },
-        { day },
+        observation,
       )
     } catch (error) {
       return mapSub2ApiCheckInMutationError(error, context, site)
