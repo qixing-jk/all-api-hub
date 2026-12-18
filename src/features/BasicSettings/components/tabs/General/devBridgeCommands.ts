@@ -12,7 +12,7 @@ export const PASSWORD_SNIPPETS = {
   [COMMAND_FORMAT.PowerShell]:
     '$env:AAH_DEV_BRIDGE_TOKEN = Read-Host "Bridge password" -MaskInput',
   [COMMAND_FORMAT.Bash]:
-    'read -rs -p "Bridge password: " AAH_DEV_BRIDGE_TOKEN\nexport AAH_DEV_BRIDGE_TOKEN',
+    'IFS= read -rs -p "Bridge password: " AAH_DEV_BRIDGE_TOKEN\nexport AAH_DEV_BRIDGE_TOKEN',
   [COMMAND_FORMAT.Mcp]: JSON.stringify(
     { env: { AAH_DEV_BRIDGE_TOKEN: "<your-bridge-password>" } },
     null,

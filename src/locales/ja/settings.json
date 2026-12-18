@@ -272,6 +272,7 @@
     "configured": "設定済み",
     "confirmRevoke": "すべての許可を取り消し、ローカルのスナップショットを削除しますか？アクセスパスワードは保持されます。",
     "connected": "接続済み · スナップショット共有中",
+    "connectedHelp": "ブリッジに接続しました。手順 3 に進んでください。",
     "connectedNoDomains": "接続済み · 共有なし",
     "connectedRaw": "接続済み · 平文アクセスのみ",
     "connecting": "接続中…",

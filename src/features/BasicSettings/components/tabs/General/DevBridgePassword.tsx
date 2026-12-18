@@ -1,5 +1,5 @@
 import { KeyRound } from "lucide-react"
-import { useEffect, useState } from "react"
+import { useEffect, useState, type RefObject } from "react"
 import { useTranslation } from "react-i18next"
 
 import { FieldHelpPopover } from "~/components/FieldHelpPopover"
@@ -36,7 +36,9 @@ export function DevBridgePassword({
   persistent,
   changed,
   save,
+  fallbackFocus,
 }: {
+  fallbackFocus: RefObject<HTMLButtonElement | null>
   enabled: boolean
   configured: boolean
   observedRevision?: string | null
@@ -159,6 +161,13 @@ export function DevBridgePassword({
         />
       )}
       <BridgeDialog
+        onCloseAutoFocus={(event) => {
+          // Replacing a persistent password can remove the dialog trigger.
+          if (!enabled && fallbackFocus.current) {
+            event.preventDefault()
+            fallbackFocus.current.focus()
+          }
+        }}
         // Center for both stacked actions before generation, leaving room below for Save only.
         className={
           !handoff && !generated

@@ -138,6 +138,17 @@ describe("Cloud settings autosave", () => {
       within(confirm).getByRole("button", { name: "common:actions.cancel" }),
     )
     expect(input.value).toBe(first)
+    await user.click(
+      screen.getByRole("button", {
+        name: "importExport:webdav.encryption.enable",
+      }),
+    )
+    await waitFor(async () =>
+      expect(await saved()).toMatchObject({
+        backupEncryptionPassword: first,
+        backupEncryptionEnabled: true,
+      }),
+    )
     expect(screen.queryByText("common:secret.random")).toBeNull()
     await user.click(generate)
     await user.click(

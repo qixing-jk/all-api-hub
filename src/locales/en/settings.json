@@ -273,6 +273,7 @@
     "configured": "Configured",
     "confirmRevoke": "Revoke all access and delete local snapshots? The access password will be kept.",
     "connected": "Connected · Sharing snapshots",
+    "connectedHelp": "The bridge is connected. Continue to step 3.",
     "connectedNoDomains": "Connected · No snapshots",
     "connectedRaw": "Connected · Raw access only",
     "connecting": "Connecting…",

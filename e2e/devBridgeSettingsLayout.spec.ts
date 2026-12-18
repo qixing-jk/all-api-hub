@@ -307,6 +307,9 @@ test("bridge guide keeps the main switch and registration controls stable on nar
   await open.click()
   const guide = page.getByRole("dialog")
   await expect(guide).toBeVisible()
+  await expect(guide.getByRole("listitem").nth(1)).toContainText(
+    "已连接本机桥接程序",
+  )
   expect(await toggle.boundingBox()).toEqual(before)
   await expect(guide.getByRole("button", { name: /立即启用/ })).toHaveCount(0)
   const docs = guide.getByRole("link", { name: /在线文档/ })

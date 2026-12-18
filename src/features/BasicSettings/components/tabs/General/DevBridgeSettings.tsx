@@ -1,6 +1,6 @@
 import type { TFunction } from "i18next"
 import { BookOpen, Copy, CopyCheck, FolderOpen } from "lucide-react"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import {
@@ -56,6 +56,7 @@ export default function DevBridgeSettings() {
   const [confirm, setConfirm] = useState(false)
   const [copiedValue, setCopiedValue] = useState<string>()
   const [guideOpen, setGuideOpen] = useState(false)
+  const guideButton = useRef<HTMLButtonElement>(null)
   const bridge = useDevBridgeSettings()
   const {
     isUnlocked,
@@ -90,6 +91,7 @@ export default function DevBridgeSettings() {
       titleActions={
         <Button
           type="button"
+          ref={guideButton}
           size="xs"
           variant="ghost"
           aria-haspopup="dialog"
@@ -125,6 +127,7 @@ export default function DevBridgeSettings() {
             changed={notice === NOTICE.PasswordChanged && !rawAccess}
             observedRevision={observedRevision}
             save={savePassword}
+            fallbackFocus={guideButton}
           />
           {state.enabled ? (
             <>

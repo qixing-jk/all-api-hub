@@ -25,6 +25,9 @@ export async function expectGroupedPasswordToFit(
   await generate.click()
   await expect(password).toHaveValue(/^(?:[a-z0-9]{4}-){4}[a-z0-9]{4}$/)
   await expect(tooltip).toBeHidden()
+  // Manual reveal cancels the temporary preview before the layout checks.
+  await group.getByTitle("隐藏密码", { exact: true }).click()
+  await group.getByTitle("显示密码", { exact: true }).click()
   const strength = panel.getByText("24 · 强", { exact: true })
   await page.mouse.move(0, 0)
   await generate.hover()

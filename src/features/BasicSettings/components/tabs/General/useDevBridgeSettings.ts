@@ -65,17 +65,20 @@ export function useDevBridgeSettings() {
   const extensionId = getRuntimeId()
   const browser = getNativeBridgeBrowser()
   const [hasNativePermission, setHasNativePermission] = useState<boolean>()
+  const permissionRead = useRef<symbol | null>(null)
   const [enabling, setEnabling] = useState(false)
 
   useEffect(() => {
     if (!isUnlocked || !browser) return
-    let active = true
+    const request = Symbol()
+    permissionRead.current = request
     // A later permission event or explicit request takes precedence over this read.
     void containsPermissions(NATIVE_PERMISSION).then((granted) => {
-      if (active) setHasNativePermission((previous) => previous ?? granted)
+      if (permissionRead.current === request) setHasNativePermission(granted)
     })
     const added = onPermissionsAdded(({ permissions }) => {
       if (!permissions?.includes(NATIVE_MESSAGING)) return
+      permissionRead.current = null
       setHasNativePermission(true)
       setFailure((previous) =>
         previous?.source === FAILURE_SOURCE.Permission &&
@@ -85,10 +88,12 @@ export function useDevBridgeSettings() {
       )
     })
     const removed = onPermissionsRemoved(({ permissions }) => {
-      if (permissions?.includes(NATIVE_MESSAGING)) setHasNativePermission(false)
+      if (!permissions?.includes(NATIVE_MESSAGING)) return
+      permissionRead.current = null
+      setHasNativePermission(false)
     })
     return () => {
-      active = false
+      permissionRead.current = null
       added()
       removed()
     }
@@ -159,7 +164,8 @@ export function useDevBridgeSettings() {
     const handlesErrorLocally =
       operation === BRIDGE_OPERATION.SetAccessPassword ||
       operation === BRIDGE_OPERATION.RawAccounts
-    activeRefresh.current = null
+    // RawAccounts only reads choices and cannot replace a pending state refresh.
+    if (operation !== BRIDGE_OPERATION.RawAccounts) activeRefresh.current = null
     setPending(true)
     const source =
       operation === BRIDGE_OPERATION.Enable && values.enabled === true
@@ -256,6 +262,7 @@ export function useDevBridgeSettings() {
       let permission: Awaited<ReturnType<typeof requestPermissionsDetailed>>
       try {
         permission = await requestPermissionsDetailed(NATIVE_PERMISSION)
+        permissionRead.current = null
         setHasNativePermission(permission.success)
       } finally {
         setPermissionPending(false)

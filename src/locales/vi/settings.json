@@ -272,6 +272,7 @@
     "configured": "Đã thiết lập",
     "confirmRevoke": "Thu hồi mọi quyền và xóa ảnh chụp cục bộ? Mật khẩu truy cập sẽ được giữ lại.",
     "connected": "Đã kết nối · Đang chia sẻ ảnh chụp dữ liệu",
+    "connectedHelp": "Đã kết nối với cầu nối. Tiếp tục đến bước 3.",
     "connectedNoDomains": "Đã kết nối · Chưa chia sẻ ảnh chụp",
     "connectedRaw": "Đã kết nối · Chỉ dữ liệu thô",
     "connecting": "Đang kết nối…",

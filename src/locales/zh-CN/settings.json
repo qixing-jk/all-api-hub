@@ -272,6 +272,7 @@
     "configured": "已配置访问口令",
     "confirmRevoke": "撤销全部授权并删除本机快照？访问口令将保留。",
     "connected": "已连接 · 已共享快照",
+    "connectedHelp": "已连接本机桥接程序。请继续第 3 步。",
     "connectedNoDomains": "已连接 · 未共享快照",
     "connectedRaw": "已连接 · 仅明文访问",
     "connecting": "正在连接…",

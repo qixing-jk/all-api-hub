@@ -272,6 +272,7 @@
     "configured": "已設定存取密碼",
     "confirmRevoke": "撤銷所有授權並刪除本機快照？存取密碼將保留。",
     "connected": "已連線 · 已分享快照",
+    "connectedHelp": "已連線至本機橋接程式。請繼續第 3 步。",
     "connectedNoDomains": "已連線 · 未分享快照",
     "connectedRaw": "已連線 · 僅限明文存取",
     "connecting": "正在連線…",

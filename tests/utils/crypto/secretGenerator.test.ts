@@ -42,6 +42,7 @@ describe("generated secrets", () => {
       "abcdefghijklmnopqrs",
     ])
       expect(secretStrength(text)).toBe(SECRET_STRENGTH.Weak)
+    expect(secretStrength("RANDOMPHRASE")).toBe(SECRET_STRENGTH.Medium)
     expect(secretStrength("randomphrase")).toBe(SECRET_STRENGTH.Medium)
   })
 })

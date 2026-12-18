@@ -137,6 +137,8 @@ export function DevBridgeSetup({
   let connectHelp: string
   if (!supported) {
     connectHelp = t("devBridge.desktopConnect")
+  } else if (state.enabled && bridge.hostConnected) {
+    connectHelp = t("devBridge.connectedHelp")
   } else if (bridge.connectionLost) {
     connectHelp = t("devBridge.retryHelp", { action: t("devBridge.retry") })
   } else {

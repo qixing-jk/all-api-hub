@@ -274,6 +274,7 @@
     "configured": "Configurada",
     "confirmRevoke": "¿Revocar todo el acceso y eliminar las capturas locales? Se conservará la contraseña de acceso.",
     "connected": "Conectado · Instantáneas compartidas",
+    "connectedHelp": "El puente está conectado. Continúa con el paso 3.",
     "connectedNoDomains": "Conectado · Sin instantáneas",
     "connectedRaw": "Conectado · Solo datos sin procesar",
     "connecting": "Conectando…",

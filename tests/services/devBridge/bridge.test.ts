@@ -53,16 +53,72 @@ function fixture() {
 }
 
 describe("developer bridge authorization", () => {
-  it("expands legacy all-account consent only after checking the original binding and keeps its deadline", async () => {
-    const { bridge } = fixture()
-    const expiresAt = Date.now() + 3600000
-    await bridge.restore(undefined, 0, {
+  function legacyGrant(expiresAt: number | null = null) {
+    return {
       identity: "identity",
       redaction: "redacted",
       scopes: [],
       expiresAt: null,
       raw: { allAccounts: true, session: false, expiresAt },
+    }
+  }
+
+  it.each([
+    { selectionIdentity: "replacement", accounts: [{ accountId: "other" }] },
+    { selectionIdentity: "identity", accounts: [] },
+  ])(
+    "invalidates legacy access on a changed or empty second snapshot %j",
+    async (selection) => {
+      const { bridge, deps } = fixture()
+      deps.readRawSelection.mockResolvedValueOnce(selection)
+      await bridge.restore(undefined, 0, legacyGrant())
+      expect(bridge.getState()).toMatchObject({
+        enabled: false,
+        grantEndReason: "invalidated",
+      })
+      expect(bridge.getRawAccess()).toBeUndefined()
+      expect(deps.publish).not.toHaveBeenCalled()
+    },
+  )
+
+  it("keeps a newer revoke when restoring legacy access reads a stale selection", async () => {
+    const { bridge, deps } = fixture()
+    deps.readRawSelection.mockImplementationOnce(async () => {
+      await bridge.configure({ enabled: false })
+      return {
+        selectionIdentity: "identity",
+        accounts: [{ accountId: "account-1" }],
+      }
     })
+    await bridge.restore(undefined, 0, legacyGrant())
+    expect(deps.readRawSelection).toHaveBeenCalledOnce()
+    expect(bridge.getState().enabled).toBe(false)
+    expect(deps.publish).not.toHaveBeenCalled()
+  })
+
+  it("denies raw access without invalidating consent when account storage is offline", async () => {
+    const { bridge, deps } = fixture()
+    deps.readRawSelection.mockRejectedValueOnce(new Error("offline"))
+    await bridge.restore(undefined, 0, legacyGrant())
+    expect(bridge.getState().enabled).toBe(false)
+    expect(deps.close).not.toHaveBeenCalled()
+    expect(deps.saveSession).not.toHaveBeenCalled()
+    await bridge.configure({ enabled: true })
+    deps.readRawSelection.mockRejectedValueOnce(new Error("offline"))
+    await expect(
+      bridge.configure({
+        raw: { accountIds: ["account-1"], duration: GRANT_DURATION.Day },
+        selectionIdentity: "identity",
+      }),
+    ).rejects.toThrow("GRANT_IDENTITY_UNAVAILABLE")
+    expect(bridge.getRawAccess()).toBeUndefined()
+    expect(bridge.getState().enabled).toBe(true)
+  })
+
+  it("expands legacy all-account consent only after checking the original binding and keeps its deadline", async () => {
+    const { bridge } = fixture()
+    const expiresAt = Date.now() + 3600000
+    await bridge.restore(undefined, 0, legacyGrant(expiresAt))
     expect(bridge.getRawAccess()).toEqual({
       accountIds: ["account-1"],
       session: false,

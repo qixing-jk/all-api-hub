@@ -273,6 +273,7 @@
     "configured": "Eingerichtet",
     "confirmRevoke": "Alle Zugriffe widerrufen und lokale Snapshots löschen? Das Zugriffspasswort bleibt erhalten.",
     "connected": "Verbunden · Snapshots freigegeben",
+    "connectedHelp": "Die Verbindung zur Bridge steht. Fahren Sie mit Schritt 3 fort.",
     "connectedNoDomains": "Verbunden · Keine Snapshots",
     "connectedRaw": "Verbunden · Nur Rohdaten",
     "connecting": "Verbindung wird hergestellt…",

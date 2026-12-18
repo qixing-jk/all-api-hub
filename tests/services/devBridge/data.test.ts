@@ -17,6 +17,7 @@ import {
 } from "~/services/devBridge/data"
 
 const {
+  getTagStore,
   getAllAccountsOrThrow,
   getAccountsWithOrderOrThrow,
   getLocalStorageValues,
@@ -24,6 +25,7 @@ const {
   getManifest,
   sanitizeLogDetails,
 } = vi.hoisted(() => ({
+  getTagStore: vi.fn(async () => ({ tagsById: { tag: { name: "Personal" } } })),
   getAllAccountsOrThrow: vi.fn(),
   getAccountsWithOrderOrThrow: vi.fn(),
   getLocalStorageValues: vi.fn(),
@@ -37,9 +39,7 @@ vi.mock("~/services/accounts/accountStorage/accountQueries", () => ({
 }))
 
 vi.mock("~/services/tags/tagStorage", () => ({
-  tagStorage: {
-    getTagStore: async () => ({ tagsById: { tag: { name: "Personal" } } }),
-  },
+  tagStorage: { getTagStore },
 }))
 vi.mock("~/utils/browser/storage", () => ({
   getLocalStorageValues,
@@ -51,6 +51,26 @@ vi.mock("~/utils/browser/runtime", () => ({ getManifest }))
 vi.mock("~/utils/core/logger", () => ({ sanitizeLogDetails }))
 
 describe("bridge data projection", () => {
+  it("still flags missing credentials when tag storage is unavailable", async () => {
+    getTagStore.mockRejectedValueOnce(new Error("offline"))
+    getAllAccountsOrThrow.mockResolvedValueOnce([
+      {
+        id: "token",
+        tagIds: ["tag"],
+        authType: "access_token",
+        account_info: {},
+      },
+      { id: "cookie", authType: "cookie" },
+      { id: "none", authType: "none" },
+    ])
+    const options = await readRawBridgeAccounts()
+    expect(options.map((a) => a.accountId)).toEqual(["token", "cookie", "none"])
+    for (const option of options) {
+      expect(option.tags).toBeUndefined()
+      expect(option.missingCredential).toBe(true)
+    }
+  })
+
   it("does not bind grants without an installation and a password verifier", async () => {
     getLocalStorageValues
       .mockResolvedValueOnce({})
