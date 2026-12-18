@@ -21,7 +21,7 @@ Never ask for a token, cookie, password or raw JSON in chat. Do not put secrets 
 > 3. Check the site and username, select only the required accounts and grant five minutes of raw access. Select the account for this read. Leave the browser open.
 > 4. Use **Copy agent summary** to share the installation ID, this one reference and the grant ID. The summary also includes the deadline and site type when available. Revoke raw access when the run ends.
 
-The optional agent summary has only `installationId`, `accountRef`, `expiresAt` (epoch milliseconds or null) and `siteType` when known. A null deadline can mean session or until revoked. Confirm duration in Settings.
+The optional agent summary has only `installationId`, `accountRef`, `grantId`, `expiresAt` (epoch milliseconds or null) and `siteType` when known. A null deadline can mean session or until revoked. Confirm duration in Settings.
 
 ## Run from a trusted checkout
 

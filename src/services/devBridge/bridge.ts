@@ -83,7 +83,7 @@ export interface RawBridgeAccess {
 }
 
 /** Previous session records used this field until their five-minute expiry. */
-export const LEGACY_RAW_GRANT_FIELD = "grant" + "Id"
+export const LEGACY_RAW_GRANT_FIELD = "grantId"
 
 /** Owns authorization and invalidates reads immediately when consent changes. */
 export class DevBridge {
@@ -322,16 +322,21 @@ export class DevBridge {
       Number.isSafeInteger(candidate?.expiresAt) &&
       candidate!.expiresAt! > Date.now()
     ) {
-      this.rawAccess = {
+      const access = {
         accountId: candidate.accountId,
         expiresAt: candidate!.expiresAt!,
         rawGrantId: restoreRawGrantId(rawGrantId),
       }
+      // A copied reference must keep working across worker restarts.
+      if (access.rawGrantId !== rawGrantId) {
+        await this.saveRawSession(access)
+        if (accessVersion !== this.rawAccessVersion) return
+      }
+      this.rawAccess = access
       return
     }
     this.rawAccess = undefined
     await this.saveRawSession(undefined)
-    if (accessVersion !== this.rawAccessVersion) return
   }
 
   /** Captures the raw-grant version before an asynchronous session read. */
