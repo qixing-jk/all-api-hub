@@ -1,8 +1,16 @@
 {
   "actions": {
+    "accounts": "前往账户管理",
+    "addAccount": "添加账户",
+    "adjust": "调整筛选",
     "applySettings": "应用设置",
-    "prune": "立即清理",
-    "refreshNow": "立即刷新"
+    "extend": "查看近 90 天",
+    "prune": "清理过期记录",
+    "pruneHint": "清理所有账户中超过保留天数的记录（{{days}} 天）",
+    "refreshNow": "刷新全部账户",
+    "refreshSelected": "刷新所选 {{count}} 个账户",
+    "reload": "重新读取",
+    "reset": "重置筛选"
   },
   "breakdown": {
     "chartTypes": {
@@ -30,7 +38,6 @@
     "active": "有用量",
     "all": "全部",
     "archive": "最后记录",
-    "capture": "立即采集快照",
     "conflict": "冲突 · 未计入",
     "currency": "原币筛选",
     "excludedCount": "冲突 {{total}} · 未计入",
@@ -45,8 +52,7 @@
     "pending": "待刷新",
     "pendingCount": "{{count}} 待刷新",
     "reference": "参考",
-    "resume": "恢复记录",
-    "retryMissing": "补抓缺失",
+    "retryMissing": "只刷新待更新的 {{count}} 个账户",
     "sharedWallet": "可能共用钱包，未计入合计",
     "singleDay": "趋势至少需要两天的记录。可扩大区间或改日再刷新。",
     "updated": "今日已更新 {{updated}}/{{total}}",
@@ -55,12 +61,21 @@
   },
   "description": "查看各账户的余额和额度变化。",
   "empty": {
-    "description": "启用余额历史并刷新任意账户，即可记录第一条快照。",
-    "title": "暂无快照"
+    "addHint": "先添加一个站点账户。账户刷新成功后，会自动记录当天的余额和额度。",
+    "allDisabled": "暂无已启用的账户",
+    "description": "账户刷新成功后，会自动记录当天的余额和额度。",
+    "disabled": "当前 {{count}} 个账户均已禁用。启用任意账户或添加新账户后，刷新成功就会自动记录余额。",
+    "noAccounts": "还没有账户",
+    "savedDisabled": "当前 {{count}} 个账户均已禁用，但此前保存的历史记录仍在。重新启用账户后，即可继续查看历史。",
+    "title": "还没有余额记录"
   },
   "emptyRange": {
-    "description": "已有快照数据，但当前选择的时间范围内没有记录。请扩大时间范围或刷新任意账户以生成快照。",
-    "title": "该范围内暂无快照"
+    "description": "已有其他日期的记录。试试扩大时间范围。",
+    "enableHint": "若原账户已禁用，请重新启用该账户以查看已保存的历史。",
+    "filtered": "没有符合筛选条件的记录",
+    "filterHint": "已有历史记录。试试重置筛选，或更换账户、币种与时间范围。",
+    "noEnabledHistory": "已启用的账户暂无记录",
+    "title": "这段时间没有记录"
   },
   "filters": {
     "accountCount": "{{count}} 个账户",
@@ -85,16 +100,29 @@
     "searchTags": "搜索标签",
     "startDay": "开始时间",
     "tags": "标签",
+    "tagScope": "标签仅影响报表。刷新时会更新全部已启用的账户。",
     "tagsHint": "按标签过滤账户。",
     "title": "筛选"
+  },
+  "help": {
+    "automatic": "刷新时自动记录",
+    "automaticText": "余额历史默认开启。手动刷新单个账户、刷新全部或自动刷新，成功后都会更新当天记录。能记录哪些余额、额度和收支，取决于站点返回的数据。",
+    "description": "了解刷新时会记录哪些数据，以及何时能看到趋势。",
+    "night": "日终自动刷新（默认关闭）",
+    "nightText": "可在设置中开启，每天 {{time}} 左右尝试额外刷新一次，尽量补齐当天收支。需要浏览器支持定时任务，无法保证每天成功。常规刷新不依赖此开关。",
+    "refresh": "这里的刷新按钮会做什么？",
+    "refreshText": "从站点获取最新账户信息并更新今天的记录。勾选账户时只刷新所选账户，未勾选时刷新全部已启用账户。日期、原币和标签只影响报表。",
+    "title": "如何记录？",
+    "trend": "为什么还看不到趋势？",
+    "trendText": "同一天多次刷新会更新当天的记录。趋势至少需要两天的数据，刷新不会补齐过去缺失的余额。"
   },
   "hints": {
     "disabled": {
       "actions": {
-        "openSettings": "打开设置"
+        "openSettings": "前往设置"
       },
-      "description": "请在设置中启用“余额历史”，以开始记录快照。",
-      "title": "余额历史已禁用"
+      "description": "在设置中开启「记录余额历史」后，账户刷新成功时会自动记录当天的余额和额度。",
+      "title": "余额历史已关闭"
     },
     "incompleteSelection": {
       "description": "汇总曲线会尽力按当日有数据的账户求和；覆盖不足时（{{minCovered}}–{{maxCovered}}/{{totalAccounts}} 个账户）可能低估。",
@@ -117,6 +145,7 @@
   "messages": {
     "error": {
       "captureResultUnavailable": "采集结果不可用。",
+      "firstRefresh": "刷新失败，请检查网络后重试。",
       "lastLoadedDescription": "正在显示上次读取的历史。重新读取失败，可重试更新。",
       "loadDescription": "已保存的历史未被替换。请重试，或使用支持此数据的应用版本。",
       "loadTitle": "无法读取历史记录",
@@ -137,7 +166,7 @@
     },
     "warning": {
       "missingObservations": "部分账户仍缺少今天的余额或额度记录。",
-      "refreshIncomplete": "历史采集不完整。已记录：{{captured}}；未记录：{{uncaptured}}。"
+      "refreshIncomplete": "{{captured}} 个账户已记录，{{uncaptured}} 个未记录。"
     }
   },
   "metricHelp": {
@@ -224,11 +253,11 @@
     "viewTrend": "查看趋势：{{metric}}，{{amount}}"
   },
   "settings": {
-    "alarmUnsupported": "当前浏览器不支持 Alarms API，无法启用日终抓取。",
-    "enabled": "启用余额历史",
-    "enabledHint": "关闭后不会记录快照，也不会安排日终抓取。",
-    "endOfDayCapture": "日终抓取",
-    "endOfDayCaptureHint": "在每天 {{time}} 左右尽力抓取一次（需要浏览器支持 Alarms API）。",
+    "alarmUnsupported": "当前浏览器不支持定时任务，无法开启日终自动刷新。",
+    "enabled": "记录余额历史",
+    "enabledHint": "账户刷新成功后自动记录。关闭后保留已有历史，停止记录和日终自动刷新。",
+    "endOfDayCapture": "日终自动刷新",
+    "endOfDayCaptureHint": "每天 {{time}} 左右尝试额外刷新一次，尽量补齐当天收支。",
     "estimatedTodayIncome": "显示估算净流入",
     "estimatedTodayIncomeHint": "用接近当天零点的余额与大致覆盖同一时段的已结算消耗估算净流入。",
     "retentionDays": "保留天数"
@@ -276,8 +305,7 @@
   },
   "warnings": {
     "cashflowDisabled": {
-      "description": "已关闭“显示今日收支”，且未启用“日终抓取”。请启用其中任意一项以记录收入/支出。",
-      "title": "已暂停采集新收支"
+      "description": "余额照常记录。要记录收支，请开启「显示今日收支」或「日终自动刷新」。"
     }
   }
 }

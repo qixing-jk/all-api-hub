@@ -5,7 +5,10 @@ import {
   HISTORY_CURRENCY_FILTERS,
   type HistoryCurrencyFilter,
 } from "~/features/BalanceHistory/contracts"
-import { hasUpdatedHistory } from "~/features/BalanceHistory/reporting/reportingSelectors"
+import {
+  hasUpdatedHistory,
+  isHistoryStoreEmpty,
+} from "~/features/BalanceHistory/reporting/reportingSelectors"
 import toast from "~/lib/notify"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { sendBalanceHistoryMessage } from "~/services/history/dailyBalanceHistory/messaging"
@@ -35,6 +38,7 @@ const logger = createLogger("BalanceHistoryPage")
 const optionsEntrypoint = PRODUCT_ANALYTICS_ENTRYPOINTS.Options
 const balanceHistorySurface =
   PRODUCT_ANALYTICS_SURFACE_IDS.OptionsBalanceHistoryPage
+
 /** Load snapshots and own explicit refresh/prune feedback without hiding existing content. */
 export function useBalanceHistoryData(
   selectedAccountIds: string[],
@@ -45,6 +49,8 @@ export function useBalanceHistoryData(
   const loadGenerationRef = useRef(0)
   const loadingToastIdsRef = useRef(new Set<string>())
   const { t } = useTranslation("balanceHistory")
+  const [totalAccounts, setTotalAccounts] = useState(0)
+  const [hasDisabledHistory, setHasDisabledHistory] = useState(false)
   const [accounts, setAccounts] = useState<SiteAccount[]>([])
   const [tagStore, setTagStore] = useState<TagStore | null>(null)
   const [store, setStore] = useState<DailyBalanceHistoryStore | null>(null)
@@ -65,6 +71,12 @@ export function useBalanceHistoryData(
         tagStorage.getTagStore(),
       ])
       if (isCurrent()) {
+        setTotalAccounts(nextAccounts.length)
+        // Deleted accounts can leave history behind but cannot be re-enabled.
+        const disabledIds = nextAccounts
+          .filter(({ disabled }) => disabled)
+          .map(({ id }) => id)
+        setHasDisabledHistory(!isHistoryStoreEmpty(nextStore, disabledIds))
         setAccounts(nextAccounts.filter(({ disabled }) => !disabled))
         setStore(nextStore)
         setTagStore(nextTagStore)
@@ -134,9 +146,26 @@ export function useBalanceHistoryData(
             if (!response.data)
               throw new Error(t("messages.error.captureResultUnavailable"))
 
+            const {
+              success: captured,
+              failed: uncaptured,
+              refreshedCount,
+            } = response.data
+            // Failed requests can persist the last known balance. Keep the
+            // first-use retry in place until a refresh actually succeeds.
+            if (
+              captured === 0 &&
+              uncaptured > 0 &&
+              refreshedCount === 0 &&
+              isHistoryStoreEmpty(store)
+            ) {
+              if (mountedRef.current)
+                toast.error(t("messages.error.firstRefresh"), { id: toastId })
+              return
+            }
+
             // Only a targeted retry promises to clear pending observations.
             const reloaded = missing ? await loadData() : undefined
-            const { success: captured, failed: uncaptured } = response.data
             captureComplete =
               uncaptured === 0 &&
               (!missing ||
@@ -175,9 +204,11 @@ export function useBalanceHistoryData(
       } catch (error) {
         if (mountedRef.current)
           toast.error(
-            t("messages.error.refreshFailed", {
-              error: getErrorMessage(error),
-            }),
+            isHistoryStoreEmpty(store)
+              ? t("messages.error.firstRefresh")
+              : t("messages.error.refreshFailed", {
+                  error: getErrorMessage(error),
+                }),
             { id: toastId },
           )
         tracker.complete(PRODUCT_ANALYTICS_RESULTS.Failure, {
@@ -188,7 +219,7 @@ export function useBalanceHistoryData(
         if (toastId) loadingToastIdsRef.current.delete(toastId)
       }
     },
-    [loadData, selectedAccountIds, nativeCurrency, t],
+    [loadData, selectedAccountIds, nativeCurrency, store, t],
   )
 
   const handlePruneNow = useCallback(async () => {
@@ -231,6 +262,8 @@ export function useBalanceHistoryData(
 
   return {
     accounts,
+    totalAccounts,
+    hasDisabledHistory,
     tagStore,
     store,
     isLoading,

@@ -197,8 +197,8 @@ describe("BalanceHistory options page", () => {
   const PAGE_TITLE = "balanceHistory:title"
   const EMPTY_TITLE = "balanceHistory:empty.title"
   const DISABLED_HINT_TITLE = "balanceHistory:hints.disabled.title"
-  const CASHFLOW_WARNING_TITLE =
-    "balanceHistory:warnings.cashflowDisabled.title"
+  const CASHFLOW_WARNING_DESCRIPTION =
+    "balanceHistory:warnings.cashflowDisabled.description"
   const START_DAY_LABEL = "balanceHistory:filters.startDay"
   const END_DAY_LABEL = "balanceHistory:filters.endDay"
   const QUICK_RANGE_7D_LABEL = "balanceHistory:filters.quickRanges.7d"
@@ -260,7 +260,9 @@ describe("BalanceHistory options page", () => {
     startProductAnalyticsActionMock.mockReturnValue({
       complete: completeProductAnalyticsActionMock,
     })
-    vi.mocked(accountQueries.getAllAccountsOrThrow).mockResolvedValue([] as any)
+    vi.mocked(accountQueries.getAllAccountsOrThrow).mockResolvedValue([
+      buildSiteAccount(),
+    ])
     vi.mocked(tagStorage.getTagStore).mockResolvedValue({
       version: 1,
       tagsById: {},
@@ -275,6 +277,367 @@ describe("BalanceHistory options page", () => {
     )
   })
 
+  const useSavedReport = () => {
+    const { accounts, store } = createBalanceHistoryPreview("mixed")
+    vi.mocked(accountQueries.getAllAccountsOrThrow).mockResolvedValue(accounts)
+    vi.mocked(dailyBalanceHistoryStorage.getStore).mockResolvedValue(store)
+  }
+
+  it.each(["reference", "financial"])(
+    "offers account recovery when only disabled accounts have %s history",
+    async (kind) => {
+      const user = userEvent.setup()
+      const { accounts, store } = createBalanceHistoryPreview("mixed")
+      const disabled = accounts[0]!
+      const enabled = accounts[1]!
+      vi.mocked(useUserPreferencesContext).mockReturnValue(
+        createMockUserPreferencesContext({ enabled: true, retentionDays: 365 }),
+      )
+      vi.mocked(accountQueries.getAllAccountsOrThrow).mockResolvedValue([
+        { ...disabled, disabled: true },
+        enabled,
+      ])
+      vi.mocked(dailyBalanceHistoryStorage.getStore).mockResolvedValue({
+        ...store,
+        referenceSnapshotsByAccountId:
+          kind === "reference"
+            ? {
+                [disabled.id]: {
+                  [getDayKeyFromUnixSeconds(Math.floor(Date.now() / 1000))]: {
+                    balanceUsd: 8,
+                    incomeUsd: null,
+                    consumptionUsd: null,
+                    capturedAt: Date.now(),
+                    source: "refresh",
+                  },
+                },
+                [enabled.id]: {},
+              }
+            : {},
+        financialSnapshotsByAccountId:
+          kind === "financial"
+            ? {
+                [disabled.id]:
+                  store.financialSnapshotsByAccountId![disabled.id]!,
+                [enabled.id]: [],
+              }
+            : {},
+      })
+      render(<BalanceHistory />)
+      expect(
+        await screen.findByText("balanceHistory:emptyRange.noEnabledHistory"),
+      ).toBeVisible()
+      expect(
+        screen.queryByText("balanceHistory:emptyRange.description"),
+      ).toBeNull()
+      expect(
+        screen.queryByRole("button", { name: "balanceHistory:actions.extend" }),
+      ).toBeNull()
+      expect(
+        screen.getByRole("button", {
+          name: "balanceHistory:actions.refreshNow",
+        }),
+      ).toBeEnabled()
+      expect(
+        screen.getByRole("button", { name: FILTERS_BUTTON_LABEL }),
+      ).toBeVisible()
+      await user.click(
+        screen.getByRole("button", { name: "balanceHistory:actions.accounts" }),
+      )
+      expect(pushWithinOptionsPage).toHaveBeenCalledWith("#account")
+    },
+  )
+
+  it.each([
+    { enabled: true, unrelatedDisabled: false },
+    { enabled: false, unrelatedDisabled: true },
+  ])(
+    "guides current accounts when only deleted accounts have history %o",
+    async ({ enabled, unrelatedDisabled }) => {
+      const user = userEvent.setup()
+      const { store } = createBalanceHistoryPreview("mixed")
+      vi.mocked(useUserPreferencesContext).mockReturnValue(
+        createMockUserPreferencesContext({ enabled }),
+      )
+      vi.mocked(accountQueries.getAllAccountsOrThrow).mockResolvedValue([
+        buildSiteAccount({ id: "current" }),
+        ...(unrelatedDisabled
+          ? [buildSiteAccount({ id: "other", disabled: true })]
+          : []),
+      ])
+      vi.mocked(dailyBalanceHistoryStorage.getStore).mockResolvedValue(store)
+      render(<BalanceHistory />)
+      expect(
+        await screen.findByText("balanceHistory:emptyRange.noEnabledHistory"),
+      ).toBeVisible()
+      expect(
+        screen.queryByText("balanceHistory:emptyRange.enableHint"),
+      ).toBeNull()
+      expect(
+        screen.queryByRole("button", {
+          name: "balanceHistory:actions.accounts",
+        }),
+      ).toBeNull()
+      const refresh = screen.getByRole("button", {
+        name: "balanceHistory:actions.refreshNow",
+      })
+      if (enabled) {
+        expect(
+          screen.getByText("balanceHistory:empty.description"),
+        ).toBeVisible()
+        await user.click(refresh)
+        expect(sendBalanceHistoryMessage).toHaveBeenCalledWith(
+          BalanceHistoryMessageTypes.RefreshNow,
+          expect.not.objectContaining({ accountIds: expect.anything() }),
+        )
+      } else {
+        expect(refresh).toBeDisabled()
+        expect(
+          screen.getByText("balanceHistory:hints.disabled.description"),
+        ).toBeVisible()
+        await user.click(
+          screen.getByRole("button", { name: /actions.openSettings/ }),
+        )
+        expect(pushWithinOptionsPage).toHaveBeenCalledWith("#basic", {
+          tab: "balanceHistory",
+          anchor: "balance-history",
+        })
+      }
+    },
+  )
+
+  it.each(["empty", "retained", "deleted", "deleted while paused"])(
+    "guides disabled accounts to management (%s history)",
+    async (history) => {
+      const saved = history !== "empty"
+      const paused = history === "deleted while paused"
+      vi.mocked(useUserPreferencesContext).mockReturnValue(
+        createMockUserPreferencesContext({ enabled: !paused }),
+      )
+      const user = userEvent.setup()
+      const { accounts, store } = createBalanceHistoryPreview(
+        saved ? "mixed" : "empty",
+      )
+      vi.mocked(accountQueries.getAllAccountsOrThrow).mockResolvedValue(
+        history.startsWith("deleted")
+          ? [buildSiteAccount({ id: "other", disabled: true })]
+          : accounts.map((account) => ({ ...account, disabled: true })),
+      )
+      vi.mocked(dailyBalanceHistoryStorage.getStore).mockResolvedValue(store)
+      render(<BalanceHistory />)
+      expect(
+        await screen.findByText(
+          history === "retained"
+            ? "balanceHistory:empty.savedDisabled"
+            : paused
+              ? "balanceHistory:hints.disabled.description"
+              : "balanceHistory:empty.disabled",
+        ),
+      ).toBeVisible()
+      expect(
+        screen.queryByRole("button", { name: FILTERS_BUTTON_LABEL }),
+      ).toBeNull()
+      expect(
+        screen.queryByRole("button", {
+          name: "balanceHistory:actions.refreshNow",
+        }),
+      ).toBeNull()
+      expect(
+        Boolean(
+          screen.queryByRole("button", {
+            name: "balanceHistory:actions.prune",
+          }),
+        ),
+      ).toBe(saved)
+      await user.click(
+        screen.getByRole("button", { name: "balanceHistory:actions.accounts" }),
+      )
+      expect(pushWithinOptionsPage).toHaveBeenCalledWith("#account")
+    },
+  )
+
+  it.each([
+    { success: 0, failed: 1, refreshedCount: 0, retry: true, saved: false },
+    { success: 0, failed: 1, refreshedCount: 1, retry: false, saved: false },
+    { success: 1, failed: 1, refreshedCount: 1, retry: false, saved: false },
+    { success: 0, failed: 4, refreshedCount: 0, retry: false, saved: true },
+  ])(
+    "distinguishes first refresh failures from missing captures %o",
+    async ({ retry, saved, ...data }) => {
+      const user = userEvent.setup()
+      if (saved) useSavedReport()
+      if (data.success) {
+        vi.mocked(accountQueries.getAllAccountsOrThrow).mockResolvedValue([
+          buildSiteAccount({ id: "a" }),
+          buildSiteAccount({ id: "b" }),
+        ])
+      }
+      vi.mocked(sendBalanceHistoryMessage).mockResolvedValueOnce({
+        success: true,
+        data,
+      })
+      render(<BalanceHistory />)
+      const refresh = await screen.findByRole("button", {
+        name: "balanceHistory:actions.refreshNow",
+      })
+      await user.click(refresh)
+      await waitFor(() => expect(refresh).toBeEnabled())
+      if (retry) {
+        expect(toast.error).toHaveBeenCalledWith(
+          "balanceHistory:messages.error.firstRefresh",
+          { id: "toast-id" },
+        )
+        expect(toast.warning).not.toHaveBeenCalled()
+      } else {
+        expect(toast.warning).toHaveBeenCalledWith(
+          "balanceHistory:messages.warning.refreshIncomplete",
+          { id: "toast-id" },
+        )
+        expect(toast.error).not.toHaveBeenCalled()
+      }
+    },
+  )
+
+  it("keeps the first refresh retryable if the message fails", async () => {
+    const user = userEvent.setup()
+    vi.mocked(sendBalanceHistoryMessage).mockRejectedValueOnce(
+      new Error("offline"),
+    )
+    render(<BalanceHistory />)
+    const refresh = await screen.findByRole("button", {
+      name: "balanceHistory:actions.refreshNow",
+    })
+    await user.click(refresh)
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        "balanceHistory:messages.error.firstRefresh",
+        expect.anything(),
+      ),
+    )
+    expect(refresh).toBeEnabled()
+    expect(screen.getByText(EMPTY_TITLE)).toBeVisible()
+  })
+
+  it.each([false, true])(
+    "focuses recording help and links to settings (saved history %s)",
+    async (saved) => {
+      if (saved) useSavedReport()
+      const user = userEvent.setup()
+      render(<BalanceHistory />)
+      await user.click(
+        await screen.findByRole("button", {
+          name: "balanceHistory:help.title",
+        }),
+      )
+      const dialog = await screen.findByRole("dialog")
+      expect(
+        within(dialog).getByRole("heading", {
+          name: "balanceHistory:help.title",
+        }),
+      ).toHaveFocus()
+      expect(dialog).toHaveAccessibleDescription(
+        "balanceHistory:help.description",
+      )
+      await user.click(
+        within(dialog).getByRole("button", {
+          name: "balanceHistory:hints.disabled.actions.openSettings",
+        }),
+      )
+      expect(pushWithinOptionsPage).toHaveBeenCalledWith(
+        "#basic",
+        expect.objectContaining({ tab: "balanceHistory" }),
+      )
+    },
+  )
+
+  it("explains recording and moves focus to the report refresh after the first record", async () => {
+    const user = userEvent.setup()
+    const { accounts, store } = createBalanceHistoryPreview("mixed")
+    vi.mocked(accountQueries.getAllAccountsOrThrow).mockResolvedValue(accounts)
+    vi.mocked(dailyBalanceHistoryStorage.getStore)
+      .mockResolvedValueOnce({
+        ...store,
+        financialSnapshotsByAccountId: {},
+        referenceSnapshotsByAccountId: { old: {} },
+      })
+      .mockResolvedValue(store)
+    vi.mocked(sendBalanceHistoryMessage).mockResolvedValueOnce({
+      success: true,
+      data: { success: 4, failed: 0, refreshedCount: 4 },
+    })
+    render(<BalanceHistory />)
+    expect(await screen.findByText(EMPTY_TITLE)).toBeVisible()
+    await user.click(
+      screen.getByRole("button", { name: "balanceHistory:help.title" }),
+    )
+    expect(await screen.findByRole("dialog")).toHaveTextContent(
+      "balanceHistory:help.nightText",
+    )
+    await user.keyboard("{Escape}")
+    await user.click(
+      screen.getByRole("button", { name: "balanceHistory:actions.refreshNow" }),
+    )
+    expect(
+      await screen.findByTestId(BALANCE_HISTORY_TEST_IDS.overview),
+    ).toBeVisible()
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", {
+          name: "balanceHistory:actions.refreshNow",
+        }),
+      ).toHaveFocus(),
+    )
+  })
+
+  it("guides a new user directly to adding an account without report controls", async () => {
+    const user = userEvent.setup()
+    vi.mocked(accountQueries.getAllAccountsOrThrow).mockResolvedValue([])
+    vi.mocked(useUserPreferencesContext).mockReturnValue(
+      createMockUserPreferencesContext({
+        enabled: true,
+        showTodayCashflow: false,
+      }),
+    )
+    render(<BalanceHistory />)
+    expect(
+      await screen.findByRole("heading", {
+        name: "balanceHistory:empty.noAccounts",
+      }),
+    ).toBeVisible()
+    expect(
+      screen.queryByRole("group", { name: FILTERS_BUTTON_LABEL }),
+    ).toBeNull()
+    expect(
+      screen.queryByRole("button", { name: /actions.(refreshNow|prune)/ }),
+    ).toBeNull()
+    expect(screen.queryByText(CASHFLOW_WARNING_DESCRIPTION)).toBeNull()
+    await user.click(
+      screen.getByRole("button", { name: "balanceHistory:actions.addAccount" }),
+    )
+    expect(pushWithinOptionsPage).toHaveBeenCalledWith("#account", {
+      action: "add",
+    })
+  })
+
+  it("explains how to resume recording when the last account is gone and history is paused", async () => {
+    useSavedReport()
+    vi.mocked(accountQueries.getAllAccountsOrThrow).mockResolvedValue([])
+    vi.mocked(useUserPreferencesContext).mockReturnValue(
+      createMockUserPreferencesContext({ enabled: false }),
+    )
+    render(<BalanceHistory />)
+    expect(
+      await screen.findByText("balanceHistory:empty.noAccounts"),
+    ).toBeVisible()
+    expect(
+      screen.getByText("balanceHistory:hints.disabled.description"),
+    ).toBeVisible()
+    expect(screen.queryByText("balanceHistory:empty.addHint")).toBeNull()
+    expect(
+      screen.getByRole("button", { name: "balanceHistory:actions.addAccount" }),
+    ).toBeEnabled()
+  })
+
   it("shows a hint to enable Balance History when capture is disabled", async () => {
     vi.mocked(useUserPreferencesContext).mockReturnValue(
       createMockUserPreferencesContext({ enabled: false }),
@@ -286,8 +649,10 @@ describe("BalanceHistory options page", () => {
     expect(screen.queryByText(TAG_FILTER_LABEL)).toBeNull()
     expect(screen.queryByText(EMPTY_TITLE)).toBeNull()
     expect(
-      screen.getByRole("button", { name: "balanceHistory:actions.refreshNow" }),
-    ).toBeDisabled()
+      screen.queryByRole("button", {
+        name: "balanceHistory:actions.refreshNow",
+      }),
+    ).toBeNull()
   })
 
   it("keeps saved history readable when paused and offers recovery without a missing-account refresh", async () => {
@@ -347,11 +712,11 @@ describe("BalanceHistory options page", () => {
       await screen.findByText("balanceHistory:messages.error.loadDescription"),
     ).toBeVisible()
     await user.click(
-      screen.getByRole("button", { name: "common:actions.retry" }),
+      screen.getByRole("button", { name: "balanceHistory:actions.reload" }),
     )
     await user.click(
       await screen.findByRole("button", {
-        name: "balanceHistory:dashboard.capture",
+        name: "balanceHistory:actions.refreshNow",
       }),
     )
     expect(sendBalanceHistoryMessage).toHaveBeenCalledWith(
@@ -370,9 +735,14 @@ describe("BalanceHistory options page", () => {
     ).toBeInTheDocument()
     expect(screen.queryByText(EMPTY_TITLE)).not.toBeInTheDocument()
     expect(screen.getByText("balanceHistory:dashboard.version")).toBeVisible()
+    expect(
+      screen.queryByRole("button", { name: /actions.(refreshNow|prune)/ }),
+    ).toBeNull()
     await userEvent
       .setup()
-      .click(screen.getByRole("button", { name: "common:actions.retry" }))
+      .click(
+        screen.getByRole("button", { name: "balanceHistory:actions.reload" }),
+      )
     expect(await screen.findByText(EMPTY_TITLE)).toBeInTheDocument()
     expect(
       screen.queryByText("balanceHistory:messages.error.loadTitle"),
@@ -652,7 +1022,7 @@ describe("BalanceHistory options page", () => {
         ),
       ).toBeVisible()
       await user.click(
-        screen.getByRole("button", { name: "common:actions.retry" }),
+        screen.getByRole("button", { name: "balanceHistory:actions.reload" }),
       )
       await user.click(
         overview.getByRole("button", {
@@ -844,23 +1214,21 @@ describe("BalanceHistory options page", () => {
       await screen.findByRole("button", { name: /dashboard.noFlow/ }),
     )
     const dialog = within(await screen.findByRole("dialog"))
-    expect(
-      dialog.getByText("balanceHistory:warnings.cashflowDisabled.description"),
-    ).toBeVisible()
+    expect(dialog.getByText(CASHFLOW_WARNING_DESCRIPTION)).toBeVisible()
     await user.click(
       dialog.getByRole("button", { name: /actions.openSettings/ }),
     )
     await waitFor(() => expect(pushWithinOptionsPage).toHaveBeenCalled())
   })
 
-  it("extends an empty report up to the retention limit to recover an older balance", async () => {
+  const renderOlderBalance = (retentionDays: number) => {
     const today = getDayKeyFromUnixSeconds(Date.now() / 1000)
     const start = subtractDaysFromDayKey(today, 59)
     vi.mocked(useUserPreferencesContext).mockReturnValue(
-      createMockUserPreferencesContext({ enabled: true, retentionDays: 60 }),
+      createMockUserPreferencesContext({ enabled: true, retentionDays }),
     )
     vi.mocked(accountQueries.getAllAccountsOrThrow).mockResolvedValue([
-      buildSiteAccount({ id: "old" }),
+      buildSiteAccount({ id: "old", site_name: "Archived site" }),
     ])
     vi.mocked(dailyBalanceHistoryStorage.getStore).mockResolvedValue({
       schemaVersion: 4,
@@ -876,8 +1244,69 @@ describe("BalanceHistory options page", () => {
         },
       },
     })
-    const user = userEvent.setup()
     render(<BalanceHistory />)
+    return { start, today }
+  }
+
+  it("opens filters from an empty default range when the only record is past retention", async () => {
+    const user = userEvent.setup()
+    renderOlderBalance(30)
+    await user.click(
+      await screen.findByRole("button", {
+        name: "balanceHistory:actions.adjust",
+      }),
+    )
+    expect(
+      await screen.findByRole("dialog", { name: FILTERS_BUTTON_LABEL }),
+    ).toBeVisible()
+  })
+
+  it("offers a 90-day range alongside reset and keeps the account selection when extending", async () => {
+    const user = userEvent.setup()
+    renderOlderBalance(365)
+    const trigger = await screen.findByRole("button", {
+      name: FILTERS_BUTTON_LABEL,
+    })
+    await user.click(trigger)
+    await user.click(
+      await screen.findByRole("button", { name: QUICK_RANGE_7D_LABEL }),
+    )
+    await user.keyboard("{Escape}")
+    expect(
+      await screen.findByRole("button", {
+        name: "balanceHistory:actions.reset",
+      }),
+    ).toBeEnabled()
+    const extend = () =>
+      screen.getByRole("button", { name: "balanceHistory:actions.extend" })
+    await user.click(extend())
+    expect(
+      await screen.findByTestId(BALANCE_HISTORY_TEST_IDS.overview),
+    ).toBeVisible()
+    await user.click(trigger)
+    await user.click(
+      await screen.findByRole("button", { name: /Archived site/ }),
+    )
+    await user.click(screen.getByRole("button", { name: QUICK_RANGE_7D_LABEL }))
+    await user.keyboard("{Escape}")
+    expect(
+      await screen.findByText("balanceHistory:emptyRange.filtered"),
+    ).toBeVisible()
+    await user.click(extend())
+    expect(
+      await screen.findByTestId(BALANCE_HISTORY_TEST_IDS.overview),
+    ).toBeVisible()
+    expect(trigger).toHaveFocus()
+    expect(
+      screen.getByRole("button", {
+        name: "balanceHistory:actions.refreshSelected",
+      }),
+    ).toBeEnabled()
+  })
+
+  it("extends an empty report up to the retention limit to recover an older balance", async () => {
+    const user = userEvent.setup()
+    const { start, today } = renderOlderBalance(60)
     await user.click(
       await screen.findByRole("button", { name: start + " – " + today }),
     )
@@ -1411,12 +1840,13 @@ describe("BalanceHistory options page", () => {
       expect(await screen.findByText(EMPTY_TITLE)).toBeInTheDocument()
       expect(screen.queryByText(DISABLED_HINT_TITLE)).not.toBeInTheDocument()
       expect(
-        screen.getByRole("button", { name: FILTERS_BUTTON_LABEL }),
-      ).toBeInTheDocument()
+        screen.queryByRole("button", { name: FILTERS_BUTTON_LABEL }),
+      ).toBeNull()
     },
   )
 
   it("keeps filters in a closed sheet and restores the trigger after close and Escape", async () => {
+    useSavedReport()
     render(<BalanceHistory />)
 
     const trigger = await screen.findByRole("button", {
@@ -1451,6 +1881,7 @@ describe("BalanceHistory options page", () => {
   })
 
   it("preserves filter selection when the sheet is closed and reopened", async () => {
+    useSavedReport()
     const fixedNowMs = new Date(2026, 1, 7, 12, 0, 0).getTime()
     const dateNowSpy = vi.spyOn(Date, "now").mockReturnValue(fixedNowMs)
 
@@ -1486,6 +1917,7 @@ describe("BalanceHistory options page", () => {
   })
 
   it("shows a cashflow warning when showTodayCashflow is disabled and end-of-day capture is disabled", async () => {
+    useSavedReport()
     vi.mocked(useUserPreferencesContext).mockReturnValue(
       createMockUserPreferencesContext({
         showTodayCashflow: false,
@@ -1495,10 +1927,13 @@ describe("BalanceHistory options page", () => {
 
     render(<BalanceHistory />)
 
-    expect(await screen.findByText(CASHFLOW_WARNING_TITLE)).toBeInTheDocument()
+    expect(
+      await screen.findByText(CASHFLOW_WARNING_DESCRIPTION),
+    ).toBeInTheDocument()
   })
 
   it("filters account options by selected tags", async () => {
+    useSavedReport()
     const escapeRegExp = (value: string) =>
       value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 
@@ -1573,6 +2008,20 @@ describe("BalanceHistory options page", () => {
       expect(screen.getByText(ACCOUNT_OPTION_LABEL_A)).toBeInTheDocument()
       expect(screen.queryByText(ACCOUNT_OPTION_LABEL_B)).toBeNull()
     })
+    await user.keyboard("{Escape}")
+    expect(
+      await screen.findByText("balanceHistory:emptyRange.filtered"),
+    ).toBeVisible()
+    expect(screen.getByText("balanceHistory:filters.tagScope")).toBeVisible()
+    expect(
+      screen.getByRole("button", { name: "balanceHistory:actions.refreshNow" }),
+    ).toBeEnabled()
+    await user.click(
+      screen.getByRole("button", { name: "balanceHistory:actions.reset" }),
+    )
+    expect(
+      screen.getByRole("button", { name: FILTERS_BUTTON_LABEL }),
+    ).toHaveFocus()
   })
 
   it("shows an accessible loading indicator until the initial history is available", async () => {
@@ -1593,6 +2042,9 @@ describe("BalanceHistory options page", () => {
     expect(
       screen.queryByText("balanceHistory:messages.loading.loadingData"),
     ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", { name: /actions.(refreshNow|prune)/ }),
+    ).toBeNull()
     store.resolve({
       schemaVersion: DAILY_BALANCE_HISTORY_STORE_SCHEMA_VERSION,
       referenceSnapshotsByAccountId: {},
@@ -1607,6 +2059,7 @@ describe("BalanceHistory options page", () => {
   })
 
   it("updates date inputs when a quick range is selected", async () => {
+    useSavedReport()
     const QUICK_RANGE_7D_DAYS = 7
     const FIXED_NOW = new Date(2026, 1, 7, 12, 0, 0)
     const fixedNowMs = FIXED_NOW.getTime()
@@ -1662,12 +2115,12 @@ describe("BalanceHistory options page", () => {
         expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
       )
       await user.click(
-        screen.getByRole("button", { name: "common:actions.reset" }),
+        screen.getByRole("button", { name: "balanceHistory:actions.reset" }),
       )
       const trigger = screen.getByRole("button", { name: FILTERS_BUTTON_LABEL })
       expect(trigger).toHaveFocus()
       expect(
-        screen.queryByRole("button", { name: "common:actions.reset" }),
+        screen.queryByRole("button", { name: "balanceHistory:actions.reset" }),
       ).not.toBeInTheDocument()
       await user.click(trigger)
       expect(await screen.findByLabelText(START_DAY_LABEL)).toHaveValue(
@@ -2122,7 +2575,7 @@ describe("BalanceHistory options page", () => {
       )
       await user.click(
         screen.getByRole("button", {
-          name: "balanceHistory:actions.refreshNow",
+          name: "balanceHistory:actions.refreshSelected",
         }),
       )
 
@@ -2354,7 +2807,48 @@ describe("BalanceHistory options page", () => {
     }
   })
 
+  it("keeps the selected refresh scope visible after the last record disappears", async () => {
+    const user = userEvent.setup()
+    useSavedReport()
+    vi.mocked(sendBalanceHistoryMessage).mockResolvedValue({
+      success: true,
+      data: { success: 1, failed: 0, refreshedCount: 1 },
+    })
+    render(<BalanceHistory />)
+    await user.click(
+      await screen.findByRole("button", { name: FILTERS_BUTTON_LABEL }),
+    )
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: /Aster/,
+      }),
+    )
+    await user.keyboard("{Escape}")
+    expect(
+      await screen.findByRole("button", {
+        name: "balanceHistory:actions.refreshSelected",
+      }),
+    ).toBeVisible()
+    vi.mocked(dailyBalanceHistoryStorage.getStore).mockResolvedValue(
+      createBalanceHistoryPreview("empty").store,
+    )
+    await user.click(
+      screen.getByRole("button", { name: "balanceHistory:actions.prune" }),
+    )
+    expect(await screen.findByText(EMPTY_TITLE)).toBeVisible()
+    await user.click(
+      screen.getByRole("button", {
+        name: "balanceHistory:actions.refreshSelected",
+      }),
+    )
+    expect(sendBalanceHistoryMessage).toHaveBeenLastCalledWith(
+      BalanceHistoryMessageTypes.RefreshNow,
+      expect.objectContaining({ accountIds: ["dev-report-1"] }),
+    )
+  })
+
   it("prunes balance history and reloads the page after a successful runtime request", async () => {
+    useSavedReport()
     vi.mocked(sendBalanceHistoryMessage).mockResolvedValue({
       success: true,
     } as any)
@@ -2398,6 +2892,7 @@ describe("BalanceHistory options page", () => {
   })
 
   it("shows a fallback runtime error when prune fails without a server message", async () => {
+    useSavedReport()
     vi.mocked(sendBalanceHistoryMessage).mockResolvedValue({
       success: false,
     } as any)

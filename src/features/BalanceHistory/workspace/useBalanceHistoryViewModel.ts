@@ -24,6 +24,7 @@ import {
 } from "~/features/BalanceHistory/contracts"
 import type { createBalanceHistoryPreview } from "~/features/BalanceHistory/data/createBalanceHistoryPreview"
 import { useBalanceHistoryData } from "~/features/BalanceHistory/data/useBalanceHistoryData"
+import { isHistoryStoreEmpty } from "~/features/BalanceHistory/reporting/reportingSelectors"
 import { useBalanceHistoryReporting } from "~/features/BalanceHistory/reporting/useBalanceHistoryReporting"
 import {
   buildAccountDisplayNameMap,
@@ -99,6 +100,8 @@ export function useBalanceHistoryViewModel(
   const [selectedAccountIds, setSelectedAccountIds] = useState<string[]>([])
   const {
     accounts: savedAccounts,
+    totalAccounts,
+    hasDisabledHistory,
     tagStore: savedTags,
     store: savedStore,
     isLoading: loadingSaved,
@@ -275,10 +278,12 @@ export function useBalanceHistoryViewModel(
     return { startDayKey: start > end ? end : start, endDayKey: end }
   }, [defaultStartDayKey, endDayKey, maxDayKey, minDayKey, startDayKey])
 
-  const hasActiveFilters =
+  const hasScopeFilters =
     nativeCurrency !== HISTORY_CURRENCY_FILTERS.All ||
     selectedTagIds.length > 0 ||
-    selectedAccountIds.length > 0 ||
+    selectedAccountIds.length > 0
+  const hasActiveFilters =
+    hasScopeFilters ||
     effectiveRange.startDayKey !== defaultStartDayKey ||
     effectiveRange.endDayKey !== maxDayKey
 
@@ -621,14 +626,7 @@ export function useBalanceHistoryViewModel(
     (preferences.showTodayCashflow ?? true) === false &&
     !endOfDayCaptureEnabled
 
-  const hasStoredFinancialHistory = Object.values(
-    store?.financialSnapshotsByAccountId ?? {},
-  ).some((snapshots) => snapshots.length > 0)
-  const isStoreEmpty =
-    !hasStoredFinancialHistory &&
-    ((store?.referenceSnapshotsByAccountId
-      ? Object.keys(store.referenceSnapshotsByAccountId).length === 0
-      : true) as boolean)
+  const isStoreEmpty = isHistoryStoreEmpty(store)
   const hasFinancialHistory = financialHistory.series.length > 0
 
   const snapshotCompleteDays = useMemo(() => {
@@ -739,6 +737,10 @@ export function useBalanceHistoryViewModel(
   )
 
   return {
+    totalAccounts: preview?.accounts.length ?? totalAccounts,
+    hasEnabledAccounts: accounts.length > 0,
+    hasEnabledHistory: !isHistoryStoreEmpty(store, allAccountIds),
+    hasDisabledHistory: !preview && hasDisabledHistory,
     captureEnabled: enabled,
     paused,
     coverage,
@@ -746,7 +748,10 @@ export function useBalanceHistoryViewModel(
     walletTotals,
     nativeCurrency,
     setNativeCurrency,
-    canRefreshMissing: !preview && !isRefreshing && !isLoading,
+    refreshLabel: selectedAccountIds.length
+      ? t("actions.refreshSelected", { count: selectedAccountIds.length })
+      : t("actions.refreshNow"),
+    canRefresh: !preview && !isRefreshing && !isLoading,
     loadError,
     retryLoad,
     hasLoadedData,
@@ -779,6 +784,11 @@ export function useBalanceHistoryViewModel(
     activeQuickRangeId,
     applyQuickRange,
     hasActiveFilters,
+    hasScopeFilters,
+    hasReportData:
+      snapshotAvailableDays > 0 ||
+      hasFinancialHistory ||
+      nativeActivity.length > 0,
     resetFilters,
     effectiveAccountCount: tableRows.length,
     startDayKey,

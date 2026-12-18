@@ -1,3 +1,4 @@
+import { END_OF_DAY_REFRESH_TIME_LABEL } from "~/features/BalanceHistory/contracts"
 import {
   buildControlDefinition,
   buildSectionDefinition,
@@ -46,7 +47,12 @@ export const balanceHistorySearchControls: OptionsSearchItemDefinition[] = [
         "settings:tabs.balanceHistory",
         "balanceHistory:title",
       ],
-      keywords: ["balance history", "end of day", "capture", "23:55"],
+      keywords: [
+        "balance history",
+        "end of day",
+        "capture",
+        END_OF_DAY_REFRESH_TIME_LABEL,
+      ],
     },
   ),
   buildControlDefinition(

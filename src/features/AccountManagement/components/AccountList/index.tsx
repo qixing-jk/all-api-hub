@@ -76,6 +76,7 @@ export default function AccountList({
         aria-label={t("account:emptyState")}
         className="mb-density-2"
         data-testid={ACCOUNT_MANAGEMENT_TEST_IDS.accountListView}
+        hasPageHeader
         icon={AccountManagementIcon}
         role="region"
         title={t("account:emptyState")}

@@ -234,7 +234,7 @@ An excessively short refresh interval may lead to frequent requests. It is recom
 
 ### How to use Balance History?
 
-Balance History is used to view account balance changes and daily income/expenditure trends over the long term. When enabled, it records **daily aggregated snapshots** locally and displays them in a chart.
+Balance History is used to view account balance changes and daily income/expenditure trends over the long term. **Record balance history** is on by default. Successful refreshes update today's local snapshot. See [Balance History](./balance-history.md) to get started or find missing records.
 
 **Recorded Content (at most one entry per account per day)**:
 
@@ -242,25 +242,25 @@ Balance History is used to view account balance changes and daily income/expendi
 - Today's Income: `today_income` (from top-ups/system log statistics)
 - Today's Consumption: `today_quota_consumption` (from consumption log statistics)
 - Capture Time: `capturedAt`
-- Source: `source` (Refresh / End-of-day Fetch)
+- Source: `source` (Refresh / Automatic end-of-day refresh)
 
 **Recording Method**:
 
-1. **Refresh Driven**: After a successful account refresh, the daily snapshot is updated. This process **follows** the "Display Today's Income/Expenses" switch and does not force an extra log fetch solely for balance history.
-2. **End-of-Day Fetch (Optional)**: When enabled, a background fetch will occur daily around `23:55`, **mandatorily including today's income/expenses** to try and complete the data for the current day.
+1. **Refresh Driven**: After a successful account refresh, the daily snapshot is updated. This process **follows** the "Show Today's Cashflow" switch and does not force an extra log fetch solely for balance history.
+2. **Automatic end-of-day refresh** is off by default. When enabled, it attempts an extra refresh around `23:55` to request today's cash flow.
 
 **Prerequisites (Important)**:
 
-- If "Display Today's Income/Expenses" is turned off, the income/expenses fields in the refresh-driven process will be empty.
+- If "Show Today's Cashflow" is turned off, the income/expenses fields in the refresh-driven process will be empty.
 - If you wish to record income/expenses history, please enable either of the following:
-  - "Display Today's Income/Expenses" (calculates today's income/expenses during refresh).
-  - "End-of-Day Fetch" (fetches today's income/expenses once daily).
+  - "Show Today's Cashflow" (calculates today's income/expenses during refresh).
+  - "Automatic end-of-day refresh" (tries to fill in today's cash flow).
 
 **Limitations and Notes**:
 
 - **Best-effort**: Browser sleep, network interruptions, or site restrictions may cause certain days to be missing. The chart will show gaps/blanks.
 - **No Historical Backfill**: Historical logs will not be retroactively queried to fill in past dates (to avoid generating a large number of network requests).
-- **Retention and Cleanup**: Only the last N days (default 365 days) are retained. Snapshots exceeding the window are automatically cleaned up upon writing; you can also manually perform "Cleanup" on the page.
+- **Retention and Cleanup**: Only the last N days (default 365 days) are retained. Snapshots exceeding the window are automatically cleaned up on write. **Clear expired records** applies to all accounts.
 - **Local Storage**: Balance history is stored only locally (it is not migrated with imports/exports / WebDAV synchronization in the current version).
 
 ## 📱 Mobile Usage

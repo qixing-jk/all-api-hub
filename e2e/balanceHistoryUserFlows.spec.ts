@@ -1583,10 +1583,12 @@ test("filters balance history by tag/account and persists the selected currency"
   })
   await page.keyboard.press("Escape")
   await expect(rates).toBeHidden()
-  await filterBar.getByRole("button", { name: "Reset", exact: true }).click()
+  await filterBar
+    .getByRole("button", { name: "Reset filters", exact: true })
+    .click()
   await expect(filterBar.getByText("30 days · 2 accounts")).toBeVisible()
   await expect(
-    filterBar.getByRole("button", { name: "Reset", exact: true }),
+    filterBar.getByRole("button", { name: "Reset filters", exact: true }),
   ).toHaveCount(0)
   await expect(filterTrigger).toBeFocused()
   await filterTrigger.click()
@@ -1604,7 +1606,7 @@ test("filters balance history by tag/account and persists the selected currency"
   await startDate.fill(emptyRangeDay)
   await endDate.fill(emptyRangeDay)
   await endDate.press("Enter")
-  await expect(main.getByText("No snapshots in this range")).toBeVisible()
+  await expect(main.getByText("No records in this range")).toBeVisible()
 
   // Native date fields can emit an intermediate year while the user types.
   await endDate.fill("0002-01-01")
@@ -1614,7 +1616,7 @@ test("filters balance history by tag/account and persists the selected currency"
   await endDate.blur()
   await expect(endDate).toHaveValue(todayKey)
   await expect(startDate).toHaveValue(emptyRangeDay)
-  await expect(main.getByText("No snapshots in this range")).toBeHidden()
+  await expect(main.getByText("No records in this range")).toBeHidden()
 
   const oldestAllowedDay = await startDate.getAttribute("min")
   expect(oldestAllowedDay).toBeTruthy()
@@ -1653,7 +1655,7 @@ test("filters balance history by tag/account and persists the selected currency"
   await expect(gapLegend).toHaveCount(0)
 })
 
-test("keeps balance history filters available before the first snapshot", async ({
+test("offers one refresh action before the first balance record", async ({
   context,
   extensionId,
   page,
@@ -1679,14 +1681,15 @@ test("keeps balance history filters available before the first snapshot", async 
   await page.goto(BALANCE_HISTORY_URL(extensionId))
   await waitForExtensionRoot(page)
   await expectPermissionOnboardingHidden(page)
-  await expect(page.getByText("No snapshots yet")).toBeVisible()
+  await expect(page.getByText("No balance records yet")).toBeVisible()
   const filterTrigger = page.getByRole("button", {
     name: "Filters",
     exact: true,
   })
-  await expect(filterTrigger).toBeVisible()
-  await filterTrigger.click()
-  await expect(page.getByRole("dialog")).toBeVisible()
+  await expect(filterTrigger).toHaveCount(0)
+  await expect(
+    page.getByRole("button", { name: "Refresh all accounts" }),
+  ).toBeEnabled()
 })
 
 test("shows a scrollable Chinese filter sheet with many accounts", async ({
@@ -1969,7 +1972,7 @@ test("refreshes balance snapshots through the background runtime", async ({
     page.getByRole("heading", { name: "Balance History" }),
   ).toBeVisible()
 
-  await page.getByRole("button", { name: "Refresh now" }).click()
+  await page.getByRole("button", { name: "Refresh all accounts" }).click()
 
   await expect
     .poll(async () => {
@@ -2147,7 +2150,9 @@ test("refreshes only missing accounts and restores the full list after a coverag
   await table.getByRole("searchbox").fill("recorded")
   const coverage = page.getByRole("dialog")
   await overview.getByRole("button", { name: "Updated today 1/2" }).click()
-  await coverage.getByRole("button", { name: /1 pending/ }).press("Enter")
+  await coverage
+    .getByRole("button", { name: "1 pending", exact: true })
+    .press("Enter")
   await expect(coverage).toBeHidden()
   await expect(
     table
@@ -2163,9 +2168,11 @@ test("refreshes only missing accounts and restores the full list after a coverag
   context.on("request", (request) =>
     requests.push(new URL(request.url()).hostname),
   )
-  await overview.getByRole("button", { name: /1 pending/ }).click()
+  await overview.getByRole("button", { name: "1 pending", exact: true }).click()
   await overview.getByRole("button", { name: "Updated today 1/2" }).click()
-  await coverage.getByRole("button", { name: "Refresh missing" }).click()
+  await coverage
+    .getByRole("button", { name: "Refresh only 1 pending account" })
+    .click()
   await expect(coverage.getByText("Updated today 2/2")).toBeVisible()
   await page.keyboard.press("Escape")
   await expect(coverage).toBeHidden()

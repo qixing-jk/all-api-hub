@@ -343,12 +343,12 @@ describe("useBalanceHistoryData", () => {
     expect(result.current.hasLoadedData).toBe(true)
     expect(result.current.store).toEqual(empty)
   })
-  it.each(["success", "failure"])(
+  it.each(["success", "failure", "first refresh with no captures"])(
     "settles a refresh after unmount without a late toast or read: %s",
     async (outcome) => {
       const pending = createDeferred<{
         success: true
-        data: { success: number; failed: number }
+        data: { success: number; failed: number; refreshedCount: number }
       }>()
       mocks.message.mockReturnValueOnce(pending.promise)
       const { result, unmount } = renderHook(() => useBalanceHistoryData([]))
@@ -358,9 +358,15 @@ describe("useBalanceHistoryData", () => {
         refresh = result.current.handleRefreshNow()
       })
       unmount()
-      if (outcome === "success")
-        pending.resolve({ success: true, data: { success: 1, failed: 0 } })
-      else pending.reject(new Error("offline"))
+      if (outcome === "failure") pending.reject(new Error("offline"))
+      else
+        pending.resolve({
+          success: true,
+          data:
+            outcome === "success"
+              ? { success: 1, failed: 0, refreshedCount: 1 }
+              : { success: 0, failed: 1, refreshedCount: 0 },
+        })
       await refresh
       expect(mocks.store).toHaveBeenCalledOnce()
       expect(mocks.dismiss).toHaveBeenCalledWith("pending-toast")

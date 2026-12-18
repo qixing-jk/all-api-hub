@@ -99,12 +99,12 @@ export function BalanceHistoryOverview({
     <button
       type="button"
       className="inline-flex min-h-7 items-center gap-1 font-medium text-link hover:underline disabled:opacity-50"
-      disabled={!model.canRefreshMissing}
+      disabled={!model.canRefresh}
       aria-busy={model.isRefreshing}
       onClick={() => void model.handleRefreshNow(coverage.pending)}
     >
       <RefreshCw aria-hidden className="size-3" />
-      {t("dashboard.retryMissing")}
+      {t("dashboard.retryMissing", { count: coverage.pending.length })}
     </button>
   )
   const jumps = (
