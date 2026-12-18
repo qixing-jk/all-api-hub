@@ -441,63 +441,70 @@ function fillCopy(
   )
 }
 
-test("opens the VC dashboard from a manual verification result", async ({
-  context,
-  extensionId,
-  page,
-}) => {
-  const worker = await getServiceWorker(context)
-  const target = "https://sub.vcnovb.cn/dashboard"
-  const accountName = "VC captcha fixture"
-  await context.route(target, (route) =>
-    route.fulfill({ body: "VC dashboard fixture" }),
-  )
-  await stubLlmMetadataIndex(context)
-  await seedUserPreferences(worker, {
-    autoCheckin: {
-      ...DEFAULT_PREFERENCES.autoCheckin!,
-      globalEnabled: false,
-      pretriggerDailyOnUiOpen: false,
-    },
-  })
-  await seedStoredAccounts(worker, [
-    createStoredAccount({
-      id: "vc-fixture",
-      site_name: accountName,
-      site_url: "https://sub.vcnovb.cn",
-      site_type: SITE_TYPES.SUB2API,
-    }),
-  ])
-  await seedAutoCheckinStatus(worker, {
-    perAccount: {
-      "vc-fixture": {
-        accountId: "vc-fixture",
-        accountName,
-        status: "failed",
-        reasonCode: "manual_verification_required",
-        methodId: "vc:daily-checkin",
-        retryable: false,
-        timestamp: Date.now(),
-      },
-    },
-  })
-  await forceExtensionLanguage(page, "en")
-  await page.goto(
-    `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}#${MENU_ITEM_IDS.AUTO_CHECKIN}`,
-  )
-  const row = page.getByRole("row").filter({ hasText: accountName })
-  await row.getByRole("button", { name: "More", exact: true }).click()
-  const opened = context.waitForEvent("page")
-  await page
-    .getByRole("menuitem", { name: "Manual sign-in", exact: true })
-    .click()
-  const native = await opened
-  try {
-    await expect(native).toHaveURL(target)
-  } finally {
-    await native.close()
-  }
+// tabs.create can navigate before Playwright attaches its routes. Keep the
+// canonical VC hostname for route resolution without reaching the live site.
+const offlineTest = test.extend({
+  contextOptions: { proxy: { server: "http://127.0.0.1:1" } },
 })
+
+offlineTest(
+  "opens the VC dashboard from a manual verification result",
+  async ({ context, extensionId, page }) => {
+    const worker = await getServiceWorker(context)
+    const target = "https://sub.vcnovb.cn/dashboard"
+    const accountName = "VC captcha fixture"
+    await stubLlmMetadataIndex(context)
+    await seedUserPreferences(worker, {
+      autoCheckin: {
+        ...DEFAULT_PREFERENCES.autoCheckin!,
+        globalEnabled: false,
+        pretriggerDailyOnUiOpen: false,
+      },
+    })
+    await seedStoredAccounts(worker, [
+      createStoredAccount({
+        id: "vc-fixture",
+        site_name: accountName,
+        site_url: "https://sub.vcnovb.cn",
+        site_type: SITE_TYPES.SUB2API,
+      }),
+    ])
+    await seedAutoCheckinStatus(worker, {
+      perAccount: {
+        "vc-fixture": {
+          accountId: "vc-fixture",
+          accountName,
+          status: "failed",
+          reasonCode: "manual_verification_required",
+          methodId: "vc:daily-checkin",
+          retryable: false,
+          timestamp: Date.now(),
+        },
+      },
+    })
+    await forceExtensionLanguage(page, "en")
+    await page.goto(
+      `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}#${MENU_ITEM_IDS.AUTO_CHECKIN}`,
+    )
+    const row = page.getByRole("row").filter({ hasText: accountName })
+    await row.getByRole("button", { name: "More", exact: true }).click()
+    const existingTabIds = await worker.evaluate(async () =>
+      (await chrome.tabs.query({})).map((tab) => tab.id),
+    )
+    await page
+      .getByRole("menuitem", { name: "Manual sign-in", exact: true })
+      .click()
+    // Chrome records the destination even when the offline document is an error page.
+    await expect
+      .poll(() =>
+        worker.evaluate(async (ids) => {
+          const tabs = await chrome.tabs.query({})
+          return tabs.find((tab) => !ids.includes(tab.id))?.url
+        }, existingTabIds),
+      )
+      .toBe(target)
+  },
+)
 
 for (const language of ["en", "zh-CN"] as const) {
   test(`filters results by status and reason (${language})`, async ({
