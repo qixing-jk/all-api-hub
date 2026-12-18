@@ -358,7 +358,7 @@
     "redacted": "脱敏字段",
     "redaction": "快照详情",
     "redactionHelp": "脱敏字段会直接移除；屏蔽标识符会保留稳定替代值，便于在同一快照中关联记录。",
-    "refHelp": "此编号用于 --account-ref，账号列表变化后请重新核对。",
+    "refHelp": "请保留 --account-ref 和 --grant-id。重新授权后请重新复制命令。",
     "registerOnce": "本机注册 · 一次性",
     "registrationCommand": "查看注册命令",
     "replacePersistent": "更换会撤销授权并关闭桥接，请同步更新 AAH_DEV_BRIDGE_TOKEN。",

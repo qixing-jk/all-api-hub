@@ -121,6 +121,7 @@ describe("developer bridge authorization", () => {
     await bridge.restore(undefined, 0, legacyGrant(expiresAt))
     expect(bridge.getRawAccess()).toEqual({
       accountIds: ["account-1"],
+      rawGrantId: expect.any(String),
       session: false,
       expiresAt,
     })
@@ -333,6 +334,59 @@ describe("developer bridge authorization", () => {
     } finally {
       clock.mockRestore()
     }
+  })
+
+  it("rejects an old handoff after a new account takes the same reference", async () => {
+    const { bridge, deps } = fixture()
+    const grant = async (id: string, identity: string) => {
+      deps.readGrantIdentity.mockResolvedValue(identity)
+      deps.readRawSelection.mockResolvedValue({
+        selectionIdentity: identity,
+        accounts: [{ accountId: id }],
+      })
+      deps.resolveRawAccountId.mockResolvedValue(id)
+      await bridge.configure({ enabled: true })
+      await bridge.configure({
+        raw: { accountIds: [id], duration: GRANT_DURATION.FiveMinutes },
+        selectionIdentity: identity,
+      })
+      return bridge.getRawAccess()!.rawGrantId
+    }
+    const read = (grantId: unknown) =>
+      bridge.read({
+        scopes: ["accounts"],
+        token: "test-token",
+        raw: true,
+        accountRef: { ref: 1, grantId },
+      })
+    const original = await grant("first", "first-binding")
+    expect(original).toEqual(expect.any(String))
+    expect(await read(original)).toMatchObject({
+      status: 200,
+      snapshots: { accounts: [{ id: "first" }] },
+    })
+    await bridge.configure({ redaction: BRIDGE_REDACTION.Masked })
+    expect(await read(original)).toMatchObject({ status: 200 })
+    deps.readGrantIdentity.mockResolvedValue("replacement-binding")
+    expect(await bridge.validateGrant()).toBe(false)
+    const replacement = await grant("replacement", "replacement-binding")
+    expect(replacement).not.toEqual(original)
+    deps.readRawAccount.mockClear()
+    for (const stale of [original, undefined, null, ""]) {
+      expect(await read(stale)).toEqual({
+        status: 403,
+        error: "RAW_ACCESS_NOT_AUTHORIZED",
+      })
+    }
+    expect(deps.readRawAccount).not.toHaveBeenCalled()
+    expect(await read(replacement)).toMatchObject({
+      status: 200,
+      snapshots: { accounts: [{ id: "replacement" }] },
+    })
+    await bridge.revokeRaw()
+    const renewed = await grant("replacement", "replacement-binding")
+    expect(renewed).not.toEqual(replacement)
+    expect(await read(replacement)).toMatchObject({ status: 403 })
   })
 
   it("allows the five domains and individual raw reads for multiple accounts without widening snapshot detail", async () => {
@@ -584,6 +638,15 @@ describe("developer bridge authorization", () => {
     const expiresAt = Date.now() + 60_000
 
     await bridge.restoreRaw({ accountId: "account-1", expiresAt })
+    const grantId = bridge.getRawAccess()?.rawGrantId
+    expect(
+      await bridge.read({
+        scopes: ["accounts"],
+        token: "test-token",
+        raw: true,
+        accountRef: { ref: 1, grantId },
+      }),
+    ).toMatchObject({ status: 200 })
 
     expect(
       await bridge.read({

@@ -617,6 +617,7 @@ describe("native bridge background service", () => {
           ? undefined
           : original.rawAccess && {
               accountIds: ["account-1"],
+              rawGrantId: original.rawAccess.rawGrantId,
               expiresAt: original.rawAccess.expiresAt,
               session: original.rawAccess.session,
             },
@@ -936,6 +937,7 @@ describe("native bridge background service", () => {
     expect(restored.state?.persistent).toEqual(original.state?.persistent)
     expect(restored.rawAccess).toEqual(
       original.rawAccess && {
+        rawGrantId: original.rawAccess.rawGrantId,
         accountIds: ["account-1"],
         expiresAt: original.rawAccess.expiresAt,
         session: original.rawAccess.session,
@@ -1580,6 +1582,8 @@ describe("native bridge background service", () => {
     })
     const restored = await restartBrowser()
     expect(restored.rawAccess).toEqual(result.rawAccess)
+    const grantId = result.rawAccess?.rawGrantId
+    expect(grantId).toEqual(expect.any(String))
     expect(restored.accounts).toEqual([accounts[0], accounts[2]])
     expect(restored.totalAccounts).toBe(3)
     for (const accountRef of [1, 2, 3, undefined]) {
@@ -1594,7 +1598,8 @@ describe("native bridge background service", () => {
         token: password,
         scopes: ["accounts"],
         raw: true,
-        accountRef,
+        accountRef:
+          accountRef === 1 ? accountRef : { ref: accountRef, grantId },
       })
       const status = accountRef === 1 || accountRef === 3 ? 200 : 403
       await vi.waitFor(() =>
@@ -1726,6 +1731,7 @@ describe("native bridge background service", () => {
         expect(restored.rawAccess).toEqual(
           after.rawAccess && {
             accountIds: ["account-1"],
+            rawGrantId: after.rawAccess.rawGrantId,
             expiresAt: after.rawAccess.expiresAt,
             session: after.rawAccess.session,
           },

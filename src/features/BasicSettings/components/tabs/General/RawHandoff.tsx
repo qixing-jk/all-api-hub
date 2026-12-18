@@ -17,6 +17,7 @@ import { Dialog, DialogClose, DialogTrigger } from "~/components/ui/dialog"
 import { useCopyFeedback } from "~/hooks/useCopyFeedback"
 import {
   includesRawAccount,
+  isRawGrantId,
   type RawBridgeAccountOption as Account,
   type BridgeResponse,
 } from "~/services/devBridge/contracts"
@@ -69,12 +70,14 @@ export function RawHandoff({
       </InlineMessage>
     )
   const { ref, siteType } = current
-  const summary = installationId && {
-    installationId,
-    accountRef: ref,
-    expiresAt: access.expiresAt,
-    siteType,
-  }
+  const summary = installationId &&
+    isRawGrantId(access.rawGrantId) && {
+      installationId,
+      accountRef: ref,
+      grantId: access.rawGrantId,
+      expiresAt: access.expiresAt,
+      siteType,
+    }
   return (
     <Dialog onOpenChange={() => clear()}>
       <DialogTrigger asChild>

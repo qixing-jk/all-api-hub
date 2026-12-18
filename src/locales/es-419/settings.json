@@ -360,7 +360,7 @@
     "redacted": "Campos ocultos",
     "redaction": "Detalle de la instantánea",
     "redactionHelp": "Los campos redactados se eliminan. Los identificadores enmascarados conservan reemplazos coherentes para relacionar registros dentro de una instantánea.",
-    "refHelp": "Usa este número con --account-ref. Revísalo si cambia la lista.",
+    "refHelp": "Conserva --account-ref y --grant-id. Vuelve a copiar el comando si otorgas acceso de nuevo.",
     "registerOnce": "Registro local único",
     "registrationCommand": "Ver comando de registro",
     "replacePersistent": "El cambio revoca el acceso y cierra el puente. Actualiza AAH_DEV_BRIDGE_TOKEN.",

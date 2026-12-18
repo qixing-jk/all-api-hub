@@ -360,7 +360,7 @@
     "redacted": "Campos ocultos",
     "redaction": "Detalhes do snapshot",
     "redactionHelp": "Os campos ocultados são removidos. Identificadores mascarados mantêm substituições consistentes para relacionar registros no mesmo snapshot.",
-    "refHelp": "Use este número com --account-ref. Confira após mudanças na lista.",
+    "refHelp": "Mantenha --account-ref e --grant-id. Copie o comando novamente se conceder acesso outra vez.",
     "registerOnce": "Registro local único",
     "registrationCommand": "Ver comando de registro",
     "replacePersistent": "A troca revoga o acesso e fecha a ponte. Atualize AAH_DEV_BRIDGE_TOKEN.",

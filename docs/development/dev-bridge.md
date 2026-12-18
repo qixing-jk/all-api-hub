@@ -37,6 +37,8 @@ The bridge starts with no domains and no raw access. After setting a password, c
 
 Closing the browser clears session grants and ends five-minute raw access early. Other timed grants survive a restart with their original deadlines. When one grant expires, the settings panel shows which access ended and which remains active. The bridge closes when the last grant expires. Use **Revoke access and delete snapshots** or turn the bridge off to end both immediately. The access password remains configured unless you reset the section.
 
+Each raw grant gets a random ID that survives restoration and snapshot edits. The verifier sends `--grant-id` and the number together in `accountRef` as `{ ref, grantId }`. Older extensions reject that structured reference. Manual calls without `--grant-id` retain numeric lookup against the current grant and cannot detect a replaced grant. Always keep the ID when using a copied command.
+
 The saved grant records the selected scopes, snapshot detail, the selected stable account IDs (legacy single and all-account targets retain their original binding), deadlines and an identity fingerprint. It contains no copy of the credentials. The fingerprint binds consent to this installation, password verifier, supported domains, account identities in bridge reference order and the saved account order. Adding, removing or reordering accounts, changing a site, user ID or organization, or changing the password invalidates bound consent. Changing the password with only session access revokes raw reads and preserves the session’s domain switches. Use the numbered bridge references for reads. Temporary sorting, moving bookmarks alone and refreshing usage statistics do not change the binding. Removing Native Messaging permission, locking developer mode or failing to reconnect to the host during restoration also clears consent.
 
 ### Read from the CLI
@@ -58,13 +60,13 @@ Use [verify-account.mjs](../../scripts/dev-bridge/verify-account.mjs) to check a
 
 1. In a trusted checkout, use the Node.js version in [`.nvmrc`](../../.nvmrc) with its default TypeScript support. Install Playwright Chromium with `pnpm exec playwright install chromium` if needed and run `pnpm build`. The runner loads this checkout's `.output/chrome-mv3`. Rebuild after extension changes.
 2. The owner registers the host above for the **source** extension, unlocks developer mode, opens Basic Settings → General → Developer Data Bridge, enables it and grants `nativeMessaging`. Set the access password. The runner only needs raw access, so you can leave snapshot domains off. Keep the source browser open.
-3. For the default session workflow, in the raw access selector, confirm the site and username and grant that account access for five minutes. Copy its reference from the active grant. Give the agent the installation ID and this number. The bridge resolves the number against the current list and checks the stable ID. If the list changes, check the selection again. Never probe successive numbers.
-4. Supply `AAH_DEV_BRIDGE_TOKEN` through the runner's process environment only. Keep passwords out of chat, command arguments, history and files. For an owner-operated PowerShell 7.1+ session, replace the two example arguments below.
+3. For the default session workflow, in the raw access selector, confirm the site and username and grant that account access for five minutes. Use **Copy agent summary** for the installation ID, account reference and grant ID. The bridge binds the reference order to the grant and rejects a copied command after reauthorization. If the list changes, confirm the selection and copy a fresh command. Never probe successive numbers.
+4. Supply `AAH_DEV_BRIDGE_TOKEN` through the runner's process environment only. Keep passwords out of chat, command arguments, history and files. For an owner-operated PowerShell 7.1+ session, replace the three example values below.
 
 ```powershell
 try {
   $env:AAH_DEV_BRIDGE_TOKEN = Read-Host "Bridge password" -MaskInput
-  node scripts/dev-bridge/verify-account.mjs --installation-id <installation-id> --account-ref 3
+  node scripts/dev-bridge/verify-account.mjs --installation-id <installation-id> --account-ref 3 --grant-id <grant-id>
 } finally {
   Remove-Item Env:AAH_DEV_BRIDGE_TOKEN -ErrorAction SilentlyContinue
 }
@@ -85,7 +87,7 @@ The CLI emits one JSON result without account fields, screenshots, traces or raw
 **Obtain permission for a live check-in separately from the raw read.** A claim can consume today's reward. With that authorization, substitute this command in the PowerShell block above and revoke access afterwards.
 
 ```powershell
-node scripts/dev-bridge/verify-account.mjs --installation-id <installation-id> --account-ref 3 --run-checkin
+node scripts/dev-bridge/verify-account.mjs --installation-id <installation-id> --account-ref 3 --grant-id <grant-id> --run-checkin
 ```
 
 The runner retains the account's participation switch, selected matched method and relevant known status, including today's prior check-in. It omits custom URLs, route overrides and page assistance settings. With separate permission to use the saved login, append `--preserve-login` to `--run-checkin` to let the provider use that configuration during recovery. This may submit credentials to the saved site. Use this mode for the provider's standard route with a saved credential. Legacy AnyRouter uses a session cookie for its POST. An access token alone supplies no browser session. The extension determines whether the saved site and method are compatible, including the New API deployment at `anyrouter.top`. The runner never migrates the account or forces another method.
@@ -127,7 +129,7 @@ By default the runner waits up to 60 seconds for a fresh `autoCheckin_status.per
 Add `--allow-network` to `--run-checkin` when the login needs OAuth, redirects or other cross-origin resources. This omits the discard proxy for the entire disposable Chromium process. Chromium still starts offline. Once online, **all origins reachable under normal browser and system settings** are available to pages and the extension, including unrelated third-party resources. The switch does not import a login. Use `--preserve-login` separately when authorized.
 
 ```powershell
-node scripts/dev-bridge/verify-account.mjs --installation-id $installationId --account-ref $accountRef --preserve-login --run-checkin --allow-network --checkin-timeout-ms 420000 --checkin-diagnostics
+node scripts/dev-bridge/verify-account.mjs --installation-id $installationId --account-ref $accountRef --grant-id $grantId --preserve-login --run-checkin --allow-network --checkin-timeout-ms 420000 --checkin-diagnostics
 ```
 
 For Linux DO, New API starts on the saved site, sends the browser to the [Linux DO Connect authorization endpoint](https://linux.do/t/topic/32752) at `https://connect.linux.do/oauth2/authorize` and expects completion on the saved origin. Further redirects depend on the provider. Normal networking cannot supply an existing OAuth session or complete a manual challenge in the fresh headless profile.
@@ -137,7 +139,7 @@ For Linux DO, New API starts on the saved site, sends the browser to the [Linux 
 Both options below require `--run-checkin`. Choose them **before** the authorized attempt. A missing result does not make another click safe.
 
 ```powershell
-node scripts/dev-bridge/verify-account.mjs --installation-id <installation-id> --account-ref 3 --preserve-login --run-checkin --checkin-timeout-ms 420000 --checkin-diagnostics
+node scripts/dev-bridge/verify-account.mjs --installation-id <installation-id> --account-ref 3 --grant-id <grant-id> --preserve-login --run-checkin --checkin-timeout-ms 420000 --checkin-diagnostics
 ```
 
 - `--checkin-timeout-ms` sets the result wait after the click to 1–900000 milliseconds. The example allows seven minutes for multiple steps. Login navigation can take 30 seconds, page protection and password observation can each add 45 seconds, and interactive OAuth can wait 120 seconds. These are individual budgets. The option changes neither provider deadlines nor the number of clicks.

@@ -19,7 +19,7 @@ Never ask for a token, cookie, password or raw JSON in chat. Do not put secrets 
 > 1. Unlock developer mode by clicking the version in About seven times. Register the host for this extension and enable Developer data bridge in Settings → General. Allow Native Messaging.
 > 2. Generate a bridge password, save it in a password manager and supply it privately to the trusted runner process as `AAH_DEV_BRIDGE_TOKEN`. Never paste it into chat.
 > 3. Check the site and username, select only the required accounts and grant five minutes of raw access. Select the account for this read. Leave the browser open.
-> 4. Send only the installation ID and this one account reference. Revoke raw access when the run ends.
+> 4. Use **Copy agent summary** to share the installation ID, this one reference and the grant ID. The summary also includes the deadline and site type when available. Revoke raw access when the run ends.
 
 The optional agent summary has only `installationId`, `accountRef`, `expiresAt` (epoch milliseconds or null) and `siteType` when known. A null deadline can mean session or until revoked. Confirm duration in Settings.
 
@@ -29,8 +29,10 @@ Use the Node version in `.nvmrc`, installed dependencies and a fresh `pnpm build
 
 ```sh
 pnpm dev:bridge:read -- --installation-id <id> --scope accounts
-node scripts/dev-bridge/verify-account.mjs --installation-id <id> --account-ref <ref>
+node scripts/dev-bridge/verify-account.mjs --installation-id <id> --account-ref <ref> --grant-id <grantId>
 ```
+
+Use the `grantId` from the same summary as the reference. The verifier sends them together. If the grant changes, ask for a fresh summary. Never drop `--grant-id` to retry a denied handoff.
 
 A trusted MCP adapter may inherit the variable from its launcher or resolve this placeholder from its secret store. The CLI itself is a one-shot reader. Do not commit a populated configuration.
 

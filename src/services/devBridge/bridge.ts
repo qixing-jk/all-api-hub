@@ -18,6 +18,7 @@ import {
   elapsed,
   rawAccessDurationMs,
   restoreGrant,
+  restoreRawGrantId,
   updateGrant,
   type ConsentChange,
   type ScopedGrant,
@@ -78,7 +79,7 @@ export class GrantIdentityUnavailableError extends Error {
 export interface RawBridgeAccess {
   accountId: string
   expiresAt: number
-  rawGrantId?: string
+  rawGrantId: string
 }
 
 /** Previous session records used this field until their five-minute expiry. */
@@ -140,11 +141,7 @@ export class DevBridge {
         : { ...raw }
     const access = this.rawAccess
     return access && access.expiresAt > Date.now()
-      ? {
-          accountId: access.accountId,
-          expiresAt: access.expiresAt,
-          session: true,
-        }
+      ? { ...access, session: true }
       : undefined
   }
 
@@ -223,6 +220,7 @@ export class DevBridge {
         }
         grant.raw = {
           accountIds,
+          rawGrantId: grant.raw.rawGrantId,
           session: grant.raw.session,
           expiresAt: grant.raw.expiresAt,
         }
@@ -327,7 +325,7 @@ export class DevBridge {
       this.rawAccess = {
         accountId: candidate.accountId,
         expiresAt: candidate!.expiresAt!,
-        rawGrantId: rawGrantId as string | undefined,
+        rawGrantId: restoreRawGrantId(rawGrantId),
       }
       return
     }
@@ -389,7 +387,7 @@ export class DevBridge {
       })
       if (accessVersion !== this.rawAccessVersion)
         throw new Error(BRIDGE_ERROR.RawAccessNotAuthorized)
-      return { accountId: access.accountId, expiresAt: access.expiresAt }
+      return { ...access }
     } catch (error) {
       if (this.rawAccess?.rawGrantId === access.rawGrantId)
         this.rawAccess = undefined
@@ -794,9 +792,21 @@ export class DevBridge {
       ? undefined
       : (this.grant?.raw ?? this.rawAccess)
     const accessVersion = this.rawAccessVersion
-    const requestedAccountId = Number.isSafeInteger(request.accountRef)
-      ? await this.deps.resolveRawAccountId(request.accountRef as number)
-      : null
+    // The grant identity already binds reference order. A new grant must not
+    // satisfy an old handoff, even if it now authorizes the same number.
+    const reference = request.accountRef
+    const ref =
+      reference &&
+      typeof reference === "object" &&
+      "grantId" in reference &&
+      reference.grantId === access?.rawGrantId &&
+      "ref" in reference
+        ? reference.ref
+        : reference
+    const requestedAccountId =
+      typeof ref === "number" && Number.isSafeInteger(ref)
+        ? await this.deps.resolveRawAccountId(ref)
+        : null
     const authorized = () =>
       !!access &&
       (this.grant?.raw ?? this.rawAccess) === access &&

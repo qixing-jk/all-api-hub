@@ -358,7 +358,7 @@
     "redacted": "Ẩn trường",
     "redaction": "Mức chi tiết ảnh chụp nhanh",
     "redactionHelp": "Trường bị loại bỏ sẽ bị xóa. Mã định danh được che giữ giá trị thay thế nhất quán để liên kết bản ghi trong cùng ảnh chụp nhanh.",
-    "refHelp": "Dùng số này với --account-ref. Kiểm tra lại khi danh sách thay đổi.",
+    "refHelp": "Giữ cả --account-ref và --grant-id. Sao chép lại lệnh sau khi cấp lại quyền truy cập.",
     "registerOnce": "Đăng ký một lần",
     "registrationCommand": "Xem lệnh đăng ký",
     "replacePersistent": "Đổi mật khẩu sẽ thu hồi quyền và đóng cầu nối. Hãy cập nhật AAH_DEV_BRIDGE_TOKEN.",

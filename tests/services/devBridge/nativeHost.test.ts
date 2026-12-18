@@ -102,6 +102,7 @@ describe("native bridge host snapshots", () => {
         requestedScopes: string[],
         token: string | null = "test-token",
         raw = false,
+        accountRef: unknown = 1,
       ) =>
         new Promise<Record<string, unknown>>((resolve, reject) => {
           const socket = net.createConnection(published.pipe)
@@ -112,7 +113,7 @@ describe("native bridge host snapshots", () => {
               `${JSON.stringify({
                 scopes: requestedScopes,
                 client: "native-host-test",
-                ...(raw && { raw, accountRef: 1 }),
+                ...(raw && { raw, accountRef }),
                 ...(token === null ? {} : { token }),
               })}\n`,
             ),
@@ -200,6 +201,17 @@ describe("native bridge host snapshots", () => {
       await waitFor("published")
       await expect(stat(filename)).rejects.toThrow()
       expect((await read(["accounts"])).status).toBe(403)
+      const handoff = {
+        ref: 3,
+        grantId: "8d37f671-040b-4a42-8a90-871447a4454e",
+      }
+      expect(
+        (await read(["accounts"], "test-token", true, handoff)).status,
+      ).toBe(200)
+      expect(await waitFor("read")).toMatchObject({
+        raw: true,
+        accountRef: handoff,
+      })
       expect((await read(["accounts"], "test-token", true)).status).toBe(200)
       expect((await read(["configs"], "test-token", true)).status).toBe(403)
       expect(

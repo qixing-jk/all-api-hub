@@ -132,6 +132,8 @@ it.each(["0", "03", "1e0", "9007199254740992"])(
 )
 
 it.each([
+  ["--grant-id", "invalid"],
+  ["--grant-id", randomUUID(), "--grant-id", randomUUID()],
   ["--allow-network"],
   ["--preserve-login", "--allow-network"],
   ["--preserve-login", "--checkin-diagnostics"],
@@ -203,6 +205,26 @@ it.each([
   },
 )
 
+it("submits the grant and reference together and stops a stale live run before launching", async () => {
+  const grantId = randomUUID()
+  const result = await invoke(
+    '{"status":403,"error":"RAW_ACCESS_NOT_AUTHORIZED"}\n',
+    {
+      args: ["--account-ref", "3", "--grant-id", grantId, "--run-checkin"],
+    },
+  )
+  expect(result.requests).toMatchObject([
+    { raw: true, accountRef: { ref: 3, grantId } },
+  ])
+  expect(result.code).toBe(2)
+  expect(JSON.parse(result.output)).toEqual({
+    stage: "bridge",
+    reason: "RAW_ACCESS_NOT_AUTHORIZED",
+    ok: false,
+  })
+  expect(result.output).not.toContain(grantId)
+})
+
 it("distinguishes password and grant failures without printing host messages", async () => {
   const result = await invoke(
     '{"status":403,"error":"RAW_ACCESS_NOT_AUTHORIZED"}\n',
@@ -246,15 +268,18 @@ it.runIf(process.env.AAH_TEST_BRIDGE_BROWSER === "1").each([
   "imports $account.authType into Chromium, verifies the card and deletes the profile (#%#)",
   async ({ account, configuredLogin }) => {
     const preserveLogin = configuredLogin !== undefined
+    const grantId = randomUUID()
     const result = await invoke(accountReply(account), {
       args: [
         "--account-ref",
         "3",
+        "--grant-id",
+        grantId,
         ...(preserveLogin ? ["--preserve-login"] : []),
       ],
     })
     expect(result.code, result.output).toBe(0)
-    expect(result.requests).toHaveLength(1)
+    expect(result.requests).toMatchObject([{ accountRef: { ref: 3, grantId } }])
     expect(JSON.parse(result.output)).toEqual({
       ok: true,
       stage: "complete",

@@ -24,10 +24,11 @@ export const PASSWORD_SNIPPETS = {
 export function readAccountCommands(summary: {
   installationId: string
   accountRef: number
+  grantId: string
   expiresAt: number | null
   siteType?: string
 }) {
-  const invocation = `node scripts/dev-bridge/verify-account.mjs --installation-id ${summary.installationId} --account-ref ${summary.accountRef}`
+  const invocation = `node scripts/dev-bridge/verify-account.mjs --installation-id ${summary.installationId} --account-ref ${summary.accountRef} --grant-id ${summary.grantId}`
   return {
     [COMMAND_FORMAT.PowerShell]: `${PASSWORD_SNIPPETS.PowerShell}\ntry { ${invocation} } finally { Remove-Item Env:AAH_DEV_BRIDGE_TOKEN }`,
     [COMMAND_FORMAT.Bash]: `${PASSWORD_SNIPPETS.Bash}\n${invocation}\nunset AAH_DEV_BRIDGE_TOKEN`,

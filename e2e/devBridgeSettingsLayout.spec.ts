@@ -19,7 +19,9 @@ test.beforeEach(async ({ context, page }) => {
     localStorage.setItem(key, "true")
     Object.defineProperty(navigator, "clipboard", {
       value: {
-        writeText: async () => {
+        writeText: async (text: string) => {
+          if (sessionStorage.getItem("fixtureHandoff"))
+            return sessionStorage.setItem("copiedCommand", text)
           throw new Error("denied")
         },
       },
@@ -52,6 +54,24 @@ test.beforeEach(async ({ context, page }) => {
                   generation: 1,
                   redaction: "redacted",
                 },
+                ...(sessionStorage.getItem("fixtureHandoff") && {
+                  installationId: "580b894b-b01e-4ad7-9cba-1469f10cb28d",
+                  accounts: [
+                    {
+                      ref: 3,
+                      accountId: "fixture-id",
+                      siteName: "Example",
+                      username: "demo",
+                      siteType: "new-api",
+                    },
+                  ],
+                  rawAccess: {
+                    accountIds: ["fixture-id"],
+                    rawGrantId: "8d37f671-040b-4a42-8a90-871447a4454e",
+                    session: true,
+                    expiresAt: null,
+                  },
+                }),
                 hasAccessPassword: !sessionStorage.getItem("fixtureNoPassword"),
                 hostConnected: true,
               }
@@ -248,6 +268,40 @@ test("short wide picker allows removing hidden selections beside account warning
   await remove.last().click()
   await expect(remove).toHaveCount(11)
   await grant.click({ trial: true })
+})
+
+test("each handoff format copies the grant without horizontal overflow on a narrow screen", async ({
+  page,
+  extensionId,
+}) => {
+  await page.addInitScript(() => sessionStorage.setItem("fixtureHandoff", "1"))
+  await page.setViewportSize({ width: 340, height: 800 })
+  await forceExtensionLanguage(page, "zh-CN")
+  await page.goto(
+    `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}?tab=general#${MENU_ITEM_IDS.BASIC}`,
+  )
+  await page.getByRole("button", { name: "交接命令" }).click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog).toBeVisible()
+  await dialog.evaluate(() => document.fonts.ready)
+  for (const format of ["PowerShell", "Bash", "Agent JSON"]) {
+    await dialog.getByRole("button", { name: format, exact: true }).click()
+    const snippet = dialog.locator("pre")
+    await expect(snippet).toContainText("580b894b-b01e-4ad7-9cba-1469f10cb28d")
+    const grantId = "8d37f671-040b-4a42-8a90-871447a4454e"
+    await expect(snippet).toContainText(
+      format === "Agent JSON"
+        ? `"grantId": "${grantId}"`
+        : `--account-ref 3 --grant-id ${grantId}`,
+    )
+    await dialog.getByRole("button", { name: "复制命令", exact: true }).click()
+    expect(
+      await page.evaluate(() => sessionStorage.getItem("copiedCommand")),
+    ).toEqual(await snippet.textContent())
+    expect(
+      await snippet.evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBe(0)
+  }
 })
 
 test("the entire grouped bridge password fits beside reveal and copy on narrow screens", async ({

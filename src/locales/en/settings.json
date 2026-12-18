@@ -359,7 +359,7 @@
     "redacted": "Redacted fields",
     "redaction": "Snapshot detail",
     "redactionHelp": "Redacted fields are removed. Masked identifiers retain consistent replacements so records can be linked within a snapshot.",
-    "refHelp": "Use this number with --account-ref. Recheck after changes to the account list.",
+    "refHelp": "Keep both --account-ref and --grant-id. Copy a new command after granting access again.",
     "registerOnce": "One-time local setup",
     "registrationCommand": "View registration command",
     "replacePersistent": "Changing the password revokes access and closes the bridge. Update AAH_DEV_BRIDGE_TOKEN.",

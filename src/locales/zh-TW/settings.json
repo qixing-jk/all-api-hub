@@ -358,7 +358,7 @@
     "redacted": "遮罩欄位",
     "redaction": "快照詳細程度",
     "redactionHelp": "遮罩欄位會直接移除；隱去識別資訊會保留一致的替代值，方便在同一份快照中關聯記錄。",
-    "refHelp": "此編號用於 --account-ref，帳號清單變更後請重新核對。",
+    "refHelp": "請保留 --account-ref 和 --grant-id。重新授權後請重新複製指令。",
     "registerOnce": "本機註冊 · 一次性",
     "registrationCommand": "查看註冊指令",
     "replacePersistent": "更換會撤銷授權並關閉橋接，請更新 AAH_DEV_BRIDGE_TOKEN。",

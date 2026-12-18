@@ -358,7 +358,7 @@
     "redacted": "フィールドを除外",
     "redaction": "スナップショットの詳細",
     "redactionHelp": "除外フィールドは削除されます。識別子をマスクすると、同じスナップショット内でレコードを関連付けられるよう、一貫した置換値が残ります。",
-    "refHelp": "--account-ref に使う番号です。一覧変更後は再確認してください。",
+    "refHelp": "--account-ref と --grant-id は両方とも残してください。再許可したらコマンドをコピーし直してください。",
     "registerOnce": "初回のみローカル登録",
     "registrationCommand": "登録コマンドを表示",
     "replacePersistent": "変更すると許可が取り消され、ブリッジが閉じます。AAH_DEV_BRIDGE_TOKEN を更新してください。",

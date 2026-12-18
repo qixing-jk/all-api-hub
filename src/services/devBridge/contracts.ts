@@ -98,7 +98,18 @@ export const GRANT_END_REASON = {
 
 export type RawTarget =
   { accountIds: string[] } | { accountId: string } | { allAccounts: true }
+
+/** Only canonical UUIDs can be used in generated commands and bound reads. */
+export function isRawGrantId(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value)
+  )
+}
+
 export type RawConsent = RawTarget & {
+  /** Stable across restores and scope edits, renewed on each explicit raw grant. */
+  rawGrantId: string
   expiresAt: number | null
   session: boolean
 }
@@ -153,9 +164,15 @@ export interface BridgeResponse {
   selectionIdentity?: string | null
   accounts?: RawBridgeAccountOption[]
   totalAccounts?: number
-  /** Legacy five-minute unlock replies only carry the account and deadline. */
+  /** Legacy five-minute unlock replies omit the session flag. */
   rawAccess?:
-    RawConsent | { accountId: string; expiresAt: number; session?: never }
+    | RawConsent
+    | {
+        accountId: string
+        rawGrantId: string
+        expiresAt: number
+        session?: never
+      }
   error?: string
 }
 
@@ -165,6 +182,7 @@ export interface BridgeReadRequest {
   client?: unknown
   token?: unknown
   raw?: unknown
+  /** Numeric for direct reads, { ref, grantId } for a Settings handoff. */
   accountRef?: unknown
 }
 

@@ -2,6 +2,7 @@ import {
   GRANT_DURATION,
   isBridgeRedaction,
   isBridgeScope,
+  isRawGrantId,
   type BridgeRedaction,
   type BridgeScope,
   type BridgeState,
@@ -81,6 +82,7 @@ export function updateGrant(
     const { duration, ...target } = change.raw
     raw = {
       ...target,
+      rawGrantId: crypto.randomUUID(),
       expiresAt: deadline(duration),
       session:
         duration === GRANT_DURATION.Session ||
@@ -162,7 +164,16 @@ export function restoreGrant(
       (target.expiresAt !== null && !Number.isSafeInteger(target.expiresAt)))
   )
     return null
-  return { identity, redaction, scopes, expiresAt, raw: target }
+  const restored = target && {
+    ...target,
+    rawGrantId: restoreRawGrantId(target.rawGrantId),
+  }
+  return { identity, redaction, scopes, expiresAt, raw: restored }
+}
+
+/** Older grants have no ID. Only a UUID from storage may enter a copied shell command. */
+export function restoreRawGrantId(value: unknown): string {
+  return isRawGrantId(value) ? value : crypto.randomUUID()
 }
 
 /** Identify each elapsed deadline independently, including on worker wake-up. */

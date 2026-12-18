@@ -359,7 +359,7 @@
     "redacted": "Felder ausblenden",
     "redaction": "Details der Momentaufnahme",
     "redactionHelp": "Ausgeblendete Felder werden entfernt. Maskierte Kennungen behalten konsistente Ersatzwerte, damit Datensätze innerhalb eines Snapshots verknüpft werden können.",
-    "refHelp": "Nummer für --account-ref. Nach Listenänderungen erneut prüfen.",
+    "refHelp": "Behalte --account-ref und --grant-id bei. Kopiere den Befehl nach erneuter Freigabe noch einmal.",
     "registerOnce": "Einmalige lokale Registrierung",
     "registrationCommand": "Registrierungsbefehl anzeigen",
     "replacePersistent": "Die Änderung widerruft den Zugriff und schließt die Brücke. AAH_DEV_BRIDGE_TOKEN aktualisieren.",

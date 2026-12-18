@@ -1249,7 +1249,12 @@ describe("DevBridgeSettings", () => {
       })
       .mockResolvedValueOnce({
         success: true,
-        rawAccess: { accountIds: ["a", "c"], session: true, expiresAt: 1234 },
+        rawAccess: {
+          accountIds: ["a", "c"],
+          rawGrantId: "8d37f671-040b-4a42-8a90-871447a4454e",
+          session: true,
+          expiresAt: 1234,
+        },
       })
     renderSettings()
     fireEvent.click(
@@ -1337,7 +1342,7 @@ describe("DevBridgeSettings", () => {
     )
     expect(clipboardWriteMock).toHaveBeenLastCalledWith("example-install")
     const invocation =
-      "node scripts/dev-bridge/verify-account.mjs --installation-id example-install --account-ref 3"
+      "node scripts/dev-bridge/verify-account.mjs --installation-id example-install --account-ref 3 --grant-id 8d37f671-040b-4a42-8a90-871447a4454e"
     expect(screen.getByText(/--account-ref 3/).textContent).toBe(
       '$env:AAH_DEV_BRIDGE_TOKEN = Read-Host "Bridge password" -MaskInput\n' +
         `try { ${invocation} } finally { Remove-Item Env:AAH_DEV_BRIDGE_TOKEN }`,
@@ -1355,6 +1360,7 @@ describe("DevBridgeSettings", () => {
     const summary = {
       installationId: "example-install",
       accountRef: 3,
+      grantId: "8d37f671-040b-4a42-8a90-871447a4454e",
       expiresAt: 1234,
       siteType: "new-api",
     }
