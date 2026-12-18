@@ -5,6 +5,7 @@ import {
   closedBridgeState,
   GRANT_END_REASON,
   GRANT_KIND,
+  includesRawAccount,
   isBridgeRedaction,
   isBridgeScope,
   type BridgeReadRequest,
@@ -17,6 +18,7 @@ import {
   elapsed,
   rawAccessDurationMs,
   restoreGrant,
+  restoreRawGrantId,
   updateGrant,
   type ConsentChange,
   type ScopedGrant,
@@ -32,7 +34,18 @@ type BridgeChange = ConsentChange & {
   redaction?: BridgeRedaction
 }
 
+interface RawSelection {
+  selectionIdentity: string | null
+  accounts: { accountId: string }[]
+}
+
+/** Use the same unique candidate IDs for legacy restoration and new grants. */
+function candidateIds(selection?: RawSelection) {
+  return new Set(selection?.accounts.map((account) => account.accountId))
+}
+
 interface BridgeDependencies {
+  readRawSelection: () => Promise<RawSelection>
   readGrantIdentity: () => Promise<string | null>
   isUnlocked: () => Promise<boolean>
   hasPermission: () => Promise<boolean>
@@ -66,11 +79,11 @@ export class GrantIdentityUnavailableError extends Error {
 export interface RawBridgeAccess {
   accountId: string
   expiresAt: number
-  rawGrantId?: string
+  rawGrantId: string
 }
 
 /** Previous session records used this field until their five-minute expiry. */
-export const LEGACY_RAW_GRANT_FIELD = "grant" + "Id"
+export const LEGACY_RAW_GRANT_FIELD = "grantId"
 
 /** Owns authorization and invalidates reads immediately when consent changes. */
 export class DevBridge {
@@ -121,14 +134,14 @@ export class DevBridge {
 
   /** Expose the selected target only to the settings page, never the host. */
   getRawAccess() {
-    if (this.grant?.raw) return { ...this.grant.raw }
+    const raw = this.grant?.raw
+    if (raw)
+      return "accountIds" in raw
+        ? { ...raw, accountIds: [...raw.accountIds] }
+        : { ...raw }
     const access = this.rawAccess
     return access && access.expiresAt > Date.now()
-      ? {
-          accountId: access.accountId,
-          expiresAt: access.expiresAt,
-          session: true,
-        }
+      ? { ...access, session: true }
       : undefined
   }
 
@@ -192,6 +205,25 @@ export class DevBridge {
       if (identity !== grant.identity) {
         await this.endGrant(false)
         return
+      }
+      if (grant.raw && "allAccounts" in grant.raw) {
+        // Materialize the original set only from a second, equally bound snapshot.
+        const selection = await this.deps
+          .readRawSelection()
+          .catch(() => undefined)
+        if (signal?.aborted || stateVersion !== this.stateVersion) return
+        if (!selection) return stateVersion
+        const accountIds = [...candidateIds(selection)]
+        if (selection.selectionIdentity !== identity || !accountIds.length) {
+          await this.endGrant(false)
+          return
+        }
+        grant.raw = {
+          accountIds,
+          rawGrantId: grant.raw.rawGrantId,
+          session: grant.raw.session,
+          expiresAt: grant.raw.expiresAt,
+        }
       }
     }
     if (stateVersion !== this.stateVersion || signal?.aborted) return
@@ -290,16 +322,21 @@ export class DevBridge {
       Number.isSafeInteger(candidate?.expiresAt) &&
       candidate!.expiresAt! > Date.now()
     ) {
-      this.rawAccess = {
+      const access = {
         accountId: candidate.accountId,
         expiresAt: candidate!.expiresAt!,
-        rawGrantId: rawGrantId as string | undefined,
+        rawGrantId: restoreRawGrantId(rawGrantId),
       }
+      // A copied reference must keep working across worker restarts.
+      if (access.rawGrantId !== rawGrantId) {
+        await this.saveRawSession(access)
+        if (accessVersion !== this.rawAccessVersion) return
+      }
+      this.rawAccess = access
       return
     }
     this.rawAccess = undefined
     await this.saveRawSession(undefined)
-    if (accessVersion !== this.rawAccessVersion) return
   }
 
   /** Captures the raw-grant version before an asynchronous session read. */
@@ -355,7 +392,7 @@ export class DevBridge {
       })
       if (accessVersion !== this.rawAccessVersion)
         throw new Error(BRIDGE_ERROR.RawAccessNotAuthorized)
-      return { accountId: access.accountId, expiresAt: access.expiresAt }
+      return { ...access }
     } catch (error) {
       if (this.rawAccess?.rawGrantId === access.rawGrantId)
         this.rawAccess = undefined
@@ -439,11 +476,21 @@ export class DevBridge {
         ? []
         : (change.scopes ?? this.state.scopes),
     )
+    let fullSelection = false
     let identity = this.grant?.identity
     if (change.duration || change.raw) {
       if (!this.state.enabled || !(await this.deps.hasAccessCredential()))
         throw new Error(BRIDGE_ERROR.BridgeNotAuthorized)
-      const current = await this.deps.readGrantIdentity().catch(() => undefined)
+      const ids =
+        change.raw && "accountIds" in change.raw
+          ? change.raw.accountIds
+          : undefined
+      const selection = ids
+        ? await this.deps.readRawSelection().catch(() => undefined)
+        : undefined
+      const current = ids
+        ? selection?.selectionIdentity
+        : await this.deps.readGrantIdentity().catch(() => undefined)
       if (stateVersion !== this.stateVersion) return superseded()
       if (current === undefined) throw new GrantIdentityUnavailableError()
       if (change.raw && (!current || current !== change.selectionIdentity)) {
@@ -453,6 +500,12 @@ export class DevBridge {
       if (!current || (identity && current !== identity)) {
         await this.endGrant(false)
         throw new Error(BRIDGE_ERROR.ConsentChanged)
+      }
+      if (ids) {
+        const candidates = candidateIds(selection)
+        fullSelection = ids.length === candidates.size
+        if (!ids.every((id) => candidates.has(id)))
+          throw new Error(BRIDGE_ERROR.RawSelectionChanged)
       }
       identity = current
       if (
@@ -492,7 +545,7 @@ export class DevBridge {
       this.pendingDomains ??= previous
     const nextState = this.getState()
     const target = this.grant?.raw
-    const commit = this.commitChange(change, nextState)
+    const commit = this.commitChange(change, nextState, fullSelection)
     this.latestCommit = commit
     await commit
     if (change.raw !== undefined && !change.expiredAccess) {
@@ -520,6 +573,7 @@ export class DevBridge {
   private async commitChange(
     change: BridgeChange,
     nextState: BridgeState,
+    fullSelection: boolean,
   ): Promise<void> {
     const current = () => nextState.generation === this.state.generation
     try {
@@ -534,7 +588,7 @@ export class DevBridge {
         await this.deps.audit({
           action: !change.raw
             ? "raw_revoke"
-            : "allAccounts" in change.raw
+            : fullSelection || "allAccounts" in change.raw
               ? "raw_unlock_all"
               : "raw_unlock",
           scopes: ["accounts"],
@@ -743,9 +797,21 @@ export class DevBridge {
       ? undefined
       : (this.grant?.raw ?? this.rawAccess)
     const accessVersion = this.rawAccessVersion
-    const requestedAccountId = Number.isSafeInteger(request.accountRef)
-      ? await this.deps.resolveRawAccountId(request.accountRef as number)
-      : null
+    // The grant identity already binds reference order. A new grant must not
+    // satisfy an old handoff, even if it now authorizes the same number.
+    const reference = request.accountRef
+    const ref =
+      reference &&
+      typeof reference === "object" &&
+      "grantId" in reference &&
+      reference.grantId === access?.rawGrantId &&
+      "ref" in reference
+        ? reference.ref
+        : reference
+    const requestedAccountId =
+      typeof ref === "number" && Number.isSafeInteger(ref)
+        ? await this.deps.resolveRawAccountId(ref)
+        : null
     const authorized = () =>
       !!access &&
       (this.grant?.raw ?? this.rawAccess) === access &&
@@ -757,7 +823,7 @@ export class DevBridge {
       !requestedAccountId ||
       !access ||
       !authorized() ||
-      ("accountId" in access && requestedAccountId !== access.accountId)
+      !includesRawAccount(access, requestedAccountId)
     ) {
       if (this.rawAccess && this.rawAccess.expiresAt <= Date.now())
         await this.revokeRaw()

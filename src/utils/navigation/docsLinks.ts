@@ -35,6 +35,11 @@ export function getDocsPageUrl(path: string, language?: string): string {
   return joinUrl(getDocsHomepageUrl(language), path)
 }
 
+export const getDocsDevBridgeUrl = (language?: string) =>
+  getDocsPageUrl("dev-bridge", language)
+export const getDocsWebdavEncryptionUrl = (language?: string) =>
+  getDocsPageUrl("webdav-sync", language) + "#backup-encryption"
+
 export const getDocsAutoDetectUrl = (language?: string) =>
   getDocsPageUrl("auto-detect", language)
 

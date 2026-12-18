@@ -129,6 +129,7 @@ export default defineUserConfig({
               '/privacy',
               '/auto-detect',
               '/developer-tools',
+              '/dev-bridge',
               '/faq',
             ]
           },
@@ -227,6 +228,7 @@ export default defineUserConfig({
               '/en/privacy',
               '/en/auto-detect',
               '/en/developer-tools',
+              '/en/dev-bridge',
               '/en/faq',
             ]
           },
@@ -325,6 +327,7 @@ export default defineUserConfig({
               '/ja/privacy',
               '/ja/auto-detect',
               '/ja/developer-tools',
+              '/ja/dev-bridge',
               '/ja/faq',
             ]
           },

@@ -40,6 +40,8 @@ import {
 } from "~/types/webdav"
 import { createLogger } from "~/utils/core/logger"
 
+export const BACKUP_PASSWORD_FIELD = "backupEncryptionPassword"
+
 const logger = createLogger("WebDAVSettings")
 const WEBDAV_SYNC_DATA_INPUT_IDS: Record<WebDAVSyncDataKey, string> = {
   accounts: WEBDAV_TARGET_IDS.syncDataAccounts,
@@ -210,7 +212,7 @@ export function useWebdavConfig({
           ? `syncData.${Object.keys(patch.syncData)[0]}`
           : patch.githubGist
             ? `githubGist.${Object.keys(patch.githubGist)[0]}`
-            : Object.keys(patch)[0] ?? "",
+            : (Object.keys(patch)[0] ?? ""),
       )
         .then(() => tracker.complete(PRODUCT_ANALYTICS_RESULTS.Success))
         .catch((error) => {
@@ -397,7 +399,7 @@ export function useWebdavConfig({
       | "url"
       | "username"
       | "password"
-      | "backupEncryptionPassword"
+      | typeof BACKUP_PASSWORD_FIELD
       | "token"
       | "gistId",
     value: string,
@@ -521,6 +523,10 @@ export function useWebdavConfig({
     backupEncryptionPassword,
     gistEncryptionPasswordError,
     setGistEncryptionPasswordError,
+    savingPassword: immediateSave.isSaving(BACKUP_PASSWORD_FIELD),
+    passwordSaveFailed: immediateSave.failedKeys.includes(
+      BACKUP_PASSWORD_FIELD,
+    ),
     saveFailed: immediateSave.failedKeys.some(
       (key) => !["autoSync", "syncInterval", "syncStrategy"].includes(key),
     ),

@@ -5,7 +5,11 @@ import {
 } from "~/features/OptionsSearch/registryHelpers"
 import type { OptionsSearchItemDefinition } from "~/features/OptionsSearch/types"
 
-import { WEBDAV_AUTO_SYNC_TARGET_IDS, WEBDAV_TARGET_IDS } from "./searchTargets"
+import {
+  BACKUP_PASSWORD_KEYWORDS,
+  WEBDAV_AUTO_SYNC_TARGET_IDS,
+  WEBDAV_TARGET_IDS,
+} from "./searchTargets"
 
 export const dataBackupSearchSections: OptionsSearchItemDefinition[] = [
   buildSectionDefinition(
@@ -285,7 +289,7 @@ export const dataBackupSearchControls: OptionsSearchItemDefinition[] = [
         "settings:tabs.dataBackup",
         "importExport:webdav.title",
       ],
-      keywords: ["webdav", "gist", "github", "encryption", "password"],
+      keywords: BACKUP_PASSWORD_KEYWORDS,
     },
   ),
   buildControlDefinition(

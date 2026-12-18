@@ -24,6 +24,7 @@ Read only the guidance relevant to the current task; reuse unchanged material al
 - Translation keys, resources, or language behavior: [i18n guidance](docs/agents/i18n.md). Use `add-app-language` only when adding a supported application language.
 - Sponsor catalog changes or audits use the project `sponsor-catalog` skill, not ordinary documentation edits.
 - Live extension UI automation, real accounts, desktop CDP, or Android Firefox/Edge/Lemur diagnostics and hot updates: use the [`live-extension-ui-automation` skill](.agents/skills/live-extension-ui-automation/SKILL.md).
+- Local DevBridge snapshots, raw grants, agent handoff or disposable account verification: [DevBridge agent guide](docs/agents/dev-bridge.md).
 - Development setup or shared `.env.local` configuration: [local development](docs/development/setup.md). Use the [shared environment loader](docs/development/setup.md#local-tooling-environment-configuration) for local E2E, live E2E, and CDP. Keep shared credentials in the primary checkout.
 - Test harnesses: [unit and component tests](docs/development/testing.md) or [browser and extension tests](e2e/README.md).
 

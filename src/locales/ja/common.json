@@ -64,6 +64,21 @@
     "title": "ページを表示できません",
     "translationDescription": "ブラウザーの自動翻訳を使用している場合は、このページの自動翻訳をオフにするか、拡張機能の設定で必要な言語に切り替えてください。"
   },
+  "secret": {
+    "copied": "コピーしました。",
+    "copy": "パスワードをコピー",
+    "copyError": "コピーできません。手動でコピーするか再試行してください。",
+    "generate": "生成",
+    "grouped": "入力用 · 4 文字 × 5 組",
+    "groupedHelp": "手入力用",
+    "guide": "ガイド",
+    "medium": "普通",
+    "random": "ランダム · 32 文字",
+    "randomHelp": "パスワード管理用",
+    "strong": "強い",
+    "weak": "弱い · 自動生成を推奨",
+    "weakShort": "弱い"
+  },
   "status": {
     "applying": "適用中...",
     "cancelled": "キャンセル済み",

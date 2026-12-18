@@ -9,6 +9,7 @@ import {
   getDocsChangelogIndexUrl,
   getDocsChangelogUrl,
   getDocsCommunityUrl,
+  getDocsDevBridgeUrl,
   getDocsGetStartedUrl,
   getDocsHomepageUrl,
   getDocsManualAddGuideUrl,
@@ -16,6 +17,7 @@ import {
   getDocsSponsorsUrl,
   getDocsTaskNotificationsDingtalkUrl,
   getDocsTaskNotificationsNtfyUrl,
+  getDocsWebdavEncryptionUrl,
   getGitHubPagesRawChangelogIndexUrl,
   getGitHubRawChangelogMarkdownUrl,
 } from "~/utils/navigation/docsLinks"
@@ -23,6 +25,34 @@ import { getDocsLocalePath } from "~/utils/navigation/docsLocale"
 import { getHomepage } from "~/utils/navigation/packageMeta"
 
 describe("docsLinks", () => {
+  it.each(["zh-CN", "en", "ja"])(
+    "links to the distinct bridge and backup password guides for %s",
+    (language) => {
+      const docs = resolve(
+        process.cwd(),
+        "docs/docs",
+        getDocsLocalePath(language),
+      )
+      const bridge = readFileSync(resolve(docs, "dev-bridge.md"), "utf8")
+      expect(bridge).toContain("AAH_DEV_BRIDGE_TOKEN")
+      for (const command of [
+        "pnpm dev:bridge:register --",
+        "node scripts/dev-bridge/register.mjs",
+      ]) {
+        expect(bridge).toContain(`${command} --browser chrome --extension-id`)
+      }
+      expect(readFileSync(resolve(docs, "webdav-sync.md"), "utf8")).toContain(
+        '<a id="backup-encryption"></a>',
+      )
+      expect(getDocsDevBridgeUrl(language)).toBe(
+        getDocsPageUrl("dev-bridge", language),
+      )
+      expect(getDocsWebdavEncryptionUrl(language)).toBe(
+        getDocsPageUrl("webdav-sync", language) + "#backup-encryption",
+      )
+    },
+  )
+
   it("builds a stable changelog anchor id from version", () => {
     expect(getChangelogAnchorId("2.39.0")).toBe("_2-39-0")
     expect(getChangelogAnchorId("v2.39.0")).toBe("_2-39-0")

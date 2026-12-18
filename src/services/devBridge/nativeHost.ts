@@ -39,6 +39,7 @@ import {
   BRIDGE_OPERATION,
   BRIDGE_SCOPES,
   DEV_BRIDGE_ACCESS_KEY,
+  DEV_BRIDGE_ACTION,
   DEV_BRIDGE_GRANT_KEY,
   DEV_BRIDGE_HOST,
   DEV_BRIDGE_INSTALLATION_KEY,
@@ -47,6 +48,7 @@ import {
   DEV_BRIDGE_SESSION_KEY,
   DEV_BRIDGE_SNAPSHOT_KEY,
   DEV_UNLOCK_KEY,
+  includesRawAccount,
   isBridgeRedaction,
   isBridgeScope,
   isGrantDuration,
@@ -54,6 +56,7 @@ import {
   type BridgeResponse,
   type BridgeScope,
   type BridgeState,
+  type RawTarget,
 } from "./contracts"
 import { isRawTarget, partitionConsent } from "./grants"
 import { decodeStoredRecord } from "./storedRecord"
@@ -103,6 +106,8 @@ const bridge = new DevBridge({
     (await import("./data")).readRawBridgeAccount(accountRef),
   resolveRawAccountId: async (accountRef) =>
     (await import("./data")).resolveRawBridgeAccountId(accountRef),
+  readRawSelection: async () =>
+    (await import("./data")).readRawBridgeSelection(),
   readGrantIdentity: async () => (await import("./data")).readGrantIdentity(),
   saveSession: async (state, grant) => {
     const { session, local } = partitionConsent(state, grant)
@@ -489,7 +494,7 @@ export async function setupDevBridge(): Promise<void> {
     return handleBridgeAction(message)
   }
   onRuntimeMessage((message, sender, sendResponse) => {
-    if (sender.id !== getRuntimeId() || message?.action !== "devBridge")
+    if (sender.id !== getRuntimeId() || message?.action !== DEV_BRIDGE_ACTION)
       return undefined
     const result =
       message.operation === BRIDGE_OPERATION.State ||
@@ -666,12 +671,16 @@ async function revokeRawConsent() {
 }
 
 /** Resolve the current display label without returning raw fields or hiding revocation on read failure. */
-async function loadGrantedAccount(accountId: string) {
+async function loadGrantedAccounts(target: RawTarget) {
   try {
     const { readRawBridgeAccounts } = await import("./data")
-    return (await readRawBridgeAccounts()).filter(
-      (account) => account.accountId === accountId,
-    )
+    const candidates = await readRawBridgeAccounts()
+    return {
+      totalAccounts: candidates.length,
+      accounts: candidates.filter((account) =>
+        includesRawAccount(target, account.accountId),
+      ),
+    }
   } catch {
     return undefined
   }
@@ -687,10 +696,7 @@ async function handleBridgeAction(
       const rawVersion = bridge.getRawAccessVersion()
       const valid = await bridge.validateGrant()
       const raw = bridge.getRawAccess()
-      const accounts =
-        raw && "accountId" in raw
-          ? await loadGrantedAccount(raw.accountId)
-          : undefined
+      const granted = raw ? await loadGrantedAccounts(raw) : undefined
       const hasPassword = await hasAccessPassword()
       if (
         state.generation !== bridge.getState().generation ||
@@ -701,7 +707,8 @@ async function handleBridgeAction(
       if (!valid && state.enabled)
         return { success: false, error: BRIDGE_ERROR.BridgeNotAuthorized }
       return {
-        accounts,
+        accounts: granted?.accounts,
+        totalAccounts: granted?.totalAccounts,
         success: true,
         state,
         hostConnected: Boolean(port && hostDirectory),
@@ -754,12 +761,14 @@ async function handleBridgeAction(
     )
       return { success: false, error: BRIDGE_ERROR.AccessPasswordLength }
     await revokeRawConsent()
-    await setLocalStorage({
-      [DEV_BRIDGE_ACCESS_KEY]: await createAccessCredentialVerifier(
-        message.password,
-      ),
-    })
-    return { success: true, hasAccessPassword: true, state: bridge.getState() }
+    const credential = await createAccessCredentialVerifier(message.password)
+    await setLocalStorage({ [DEV_BRIDGE_ACCESS_KEY]: credential })
+    return {
+      success: true,
+      hasAccessPassword: true,
+      passwordRevision: credential.salt,
+      state: bridge.getState(),
+    }
   }
   if (message.operation === BRIDGE_OPERATION.ClearAccessPassword) {
     await revokeRawConsent()
@@ -786,9 +795,11 @@ async function handleBridgeAction(
       if (!isGrantDuration(duration) || !isRawTarget(message))
         return { success: false, error: BRIDGE_ERROR.InvalidOperation }
       const raw =
-        "accountId" in message
-          ? { accountId: message.accountId, duration }
-          : { allAccounts: true as const, duration }
+        "accountIds" in message
+          ? { accountIds: [...message.accountIds], duration }
+          : "accountId" in message
+            ? { accountId: message.accountId, duration }
+            : { allAccounts: true as const, duration }
       return configureBridge({ raw, selectionIdentity })
     }
     try {

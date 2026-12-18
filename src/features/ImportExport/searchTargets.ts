@@ -1,5 +1,15 @@
 import { CLOUD_SYNC_PROVIDERS, type CloudSyncProvider } from "~/types/cloudSync"
 
+export const BACKUP_PASSWORD_KEYWORDS = [
+  "webdav",
+  "gist",
+  "github",
+  "encryption",
+  "password",
+  "generate password",
+  "生成密码",
+]
+
 export const WEBDAV_TARGET_IDS = {
   root: "webdav",
   provider: "webdav-provider",

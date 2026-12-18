@@ -4,9 +4,14 @@ import os from "node:os"
 import path from "node:path"
 import { describe, expect, it } from "vitest"
 
+// A cold pwsh start on a loaded CI runner can exceed the 15s unit-test budget.
+// Bound the child itself so a hung shell still fails with a process error.
+const shellTimeoutMs = 30_000
+
 describe("Windows WXT spawn helper", () => {
   it.each(["pwsh", "powershell"])(
     "returns a failing status and preserves diagnostics when Start-Process fails in %s",
+    { timeout: shellTimeoutMs + 5_000 },
     (executable) => {
       const root = fs.mkdtempSync(path.join(os.tmpdir(), "aah-wxt-spawn-test-"))
       try {
@@ -21,8 +26,15 @@ describe("Windows WXT spawn helper", () => {
         })
         const result = spawnSync(
           executable,
-          ["-NoProfile", "-File", helper, "-ConfigJson", config],
-          { encoding: "utf8" },
+          [
+            "-NoProfile",
+            "-NonInteractive",
+            "-File",
+            helper,
+            "-ConfigJson",
+            config,
+          ],
+          { encoding: "utf8", timeout: shellTimeoutMs, windowsHide: true },
         )
 
         // Use the real invocation as the availability check to avoid a second shell startup.

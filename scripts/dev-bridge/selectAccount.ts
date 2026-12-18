@@ -8,6 +8,8 @@ import {
   CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES as StatusSource,
   CHECK_IN_METHOD_TODAY_STATUSES as Today,
 } from "../../src/constants/checkIn.ts"
+import { resolveAccountLogin } from "../../src/services/accountLogin/configCodec.ts"
+import type { SiteAccount } from "../../src/types"
 import type { AuthTypeEnum } from "../../src/types/auth.ts"
 import type {
   CheckInConfig,
@@ -103,7 +105,7 @@ function selectedCheckIn(config?: CheckInConfig): CheckInConfig {
 /** Project a live raw response into the narrow input for withTemporaryAccount. */
 export function selectBridgeAccount(
   response: unknown,
-  { runCheckin = false } = {},
+  { runCheckin = false, preserveLogin = false } = {},
 ) {
   const result = response as {
     status?: number
@@ -116,14 +118,15 @@ export function selectBridgeAccount(
     accounts.length !== 1
   )
     throw new Error("Expected one authorized raw account")
-  const account = accounts[0] as {
+  const account = accounts[0] as Partial<
+    Pick<SiteAccount, "login" | "passwordAuth" | "checkIn">
+  > & {
     site_url?: unknown
     site_type?: unknown
     disabled?: unknown
     authType?: unknown
     account_info?: { id?: unknown; access_token?: unknown }
     cookieAuth?: { sessionCookie?: unknown }
-    checkIn?: CheckInConfig
   }
   const id = account?.account_info?.id
   if (
@@ -141,9 +144,11 @@ export function selectBridgeAccount(
     url.hash
   )
     throw new Error("Expected a site base URL")
+  const login = preserveLogin ? resolveAccountLogin(account) : undefined
   const site = {
     site_url: account.site_url,
     site_type: account.site_type,
+    ...(login ? { login } : {}),
     ...(runCheckin ? { checkIn: selectedCheckIn(account.checkIn) } : {}),
   }
   const disabled = account.disabled === true

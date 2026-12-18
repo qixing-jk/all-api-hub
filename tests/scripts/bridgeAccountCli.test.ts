@@ -30,7 +30,14 @@ const fixture = {
   site_url: "https://fixture-sensitive.invalid",
   account_info: { id: "42", access_token: "fixture-sensitive" },
   authType: SAVED_AUTH.AccessToken,
-  login: { credentials: "fixture-sensitive" },
+  login: {
+    methodId: "password",
+    credentials: {
+      username: "fixture-sensitive-user",
+      password: " fixture-sensitive-login ",
+    },
+    automaticRecovery: true,
+  },
   sub2apiAuth: { refreshToken: "fixture-sensitive" },
   checkIn: { automaticExecutionEnabled: true },
 }
@@ -125,6 +132,57 @@ it.each(["0", "03", "1e0", "9007199254740992"])(
 )
 
 it.each([
+  ["--grant-id", "invalid"],
+  ["--grant-id", randomUUID(), "--grant-id", randomUUID()],
+  ["--allow-network"],
+  ["--preserve-login", "--allow-network"],
+  ["--preserve-login", "--checkin-diagnostics"],
+  ["--checkin-timeout-ms", "420000"],
+  ["--run-checkin", "--checkin-timeout-ms", "0"],
+  ["--run-checkin", "--checkin-timeout-ms", "900001"],
+  ["--run-checkin", "--checkin-timeout-ms", "1e4"],
+  ["--run-checkin", "--checkin-timeout-ms", "1", "--checkin-timeout-ms", "2"],
+])(
+  "rejects invalid check-in options before requesting data (#%#)",
+  async (...args) => {
+    const result = await invoke("", { args: ["--account-ref", "3", ...args] })
+    expect(result.requests).toEqual([])
+    expect(result.code).toBe(2)
+    expect(JSON.parse(result.output)).toEqual({ stage: "arguments", ok: false })
+  },
+)
+
+it.each([
+  ["--preserve-login"],
+  ["--preserve-login", "--allow-network"],
+  ["--allow-network"],
+])(
+  "keeps the raw grant independent of login and network options (#%#)",
+  async (...flags) => {
+    const result = await invoke(
+      '{"status":403,"error":"RAW_ACCESS_NOT_AUTHORIZED"}\n',
+      {
+        args: [
+          "--account-ref",
+          "3",
+          "--run-checkin",
+          ...flags,
+          "--checkin-timeout-ms",
+          "420000",
+          "--checkin-diagnostics",
+        ],
+      },
+    )
+    expect(result.requests).toMatchObject([{ raw: true, accountRef: 3 }])
+    expect(JSON.parse(result.output)).toEqual({
+      stage: "bridge",
+      reason: "RAW_ACCESS_NOT_AUTHORIZED",
+      ok: false,
+    })
+  },
+)
+
+it.each([
   ['{"status":403,"error":"fixture-sensitive"}\n', "bridge"],
   [accountReply(fixture, fixture), "bridge-filter"],
   ["fixture-sensitive\n", "bridge"],
@@ -146,6 +204,26 @@ it.each([
     expect(JSON.parse(result.output)).toEqual({ stage, ok: false })
   },
 )
+
+it("submits the grant and reference together and stops a stale live run before launching", async () => {
+  const grantId = randomUUID()
+  const result = await invoke(
+    '{"status":403,"error":"RAW_ACCESS_NOT_AUTHORIZED"}\n',
+    {
+      args: ["--account-ref", "3", "--grant-id", grantId, "--run-checkin"],
+    },
+  )
+  expect(result.requests).toMatchObject([
+    { raw: true, accountRef: { ref: 3, grantId } },
+  ])
+  expect(result.code).toBe(2)
+  expect(JSON.parse(result.output)).toEqual({
+    stage: "bridge",
+    reason: "RAW_ACCESS_NOT_AUTHORIZED",
+    ok: false,
+  })
+  expect(result.output).not.toContain(grantId)
+})
 
 it("distinguishes password and grant failures without printing host messages", async () => {
   const result = await invoke(
@@ -175,23 +253,38 @@ it("cleans the profile when Chromium cannot launch", async () => {
 })
 
 it.runIf(process.env.AAH_TEST_BRIDGE_BROWSER === "1").each([
-  fixture,
+  { account: fixture },
   {
-    ...fixture,
-    disabled: true,
-    authType: SAVED_AUTH.Cookie,
-    cookieAuth: { sessionCookie: "session=fixture-sensitive" },
+    account: {
+      ...fixture,
+      disabled: true,
+      authType: SAVED_AUTH.Cookie,
+      cookieAuth: { sessionCookie: "session=fixture-sensitive" },
+    },
   },
+  { account: fixture, configuredLogin: true },
+  { account: { ...fixture, login: undefined }, configuredLogin: false },
 ])(
-  "imports $authType into Chromium, verifies the card and deletes the profile",
-  async (account) => {
-    const result = await invoke(accountReply(account))
+  "imports $account.authType into Chromium, verifies the card and deletes the profile (#%#)",
+  async ({ account, configuredLogin }) => {
+    const preserveLogin = configuredLogin !== undefined
+    const grantId = randomUUID()
+    const result = await invoke(accountReply(account), {
+      args: [
+        "--account-ref",
+        "3",
+        "--grant-id",
+        grantId,
+        ...(preserveLogin ? ["--preserve-login"] : []),
+      ],
+    })
     expect(result.code, result.output).toBe(0)
-    expect(result.requests).toHaveLength(1)
+    expect(result.requests).toMatchObject([{ accountRef: { ref: 3, grantId } }])
     expect(JSON.parse(result.output)).toEqual({
       ok: true,
       stage: "complete",
       readback: true,
+      ...(preserveLogin ? { configuredLogin } : {}),
       siteMatched: true,
       accountCard: true,
       accountRemoved: true,
@@ -257,12 +350,15 @@ it.runIf(process.env.AAH_TEST_BRIDGE_BROWSER === "1")(
   "still removes the account and profile if the extension normalizes an unknown site type",
   async () => {
     const account = { ...fixture, site_type: "fixture-sensitive-unknown" }
-    const result = await invoke(accountReply(account))
+    const result = await invoke(accountReply(account), {
+      args: ["--account-ref", "3", "--preserve-login"],
+    })
     expect(result.code, result.output).toBe(1)
     expect(JSON.parse(result.output)).toMatchObject({
       ok: false,
       stage: "account-card",
       readback: true,
+      configuredLogin: true,
       accountRemoved: true,
       browserClosed: true,
       profileRemoved: true,
