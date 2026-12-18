@@ -371,13 +371,12 @@ for (const entrypoint of ["Run now", "Quick Check-in"] as const) {
     await forceExtensionLanguage(page, "en")
     installExtensionPageGuards(page)
     await page.emulateMedia({ reducedMotion: "reduce" })
+    const quickCheckin = entrypoint === "Quick Check-in"
     await page.goto(
-      `chrome-extension://${extensionId}/options.html#${entrypoint === "Run now" ? "autoCheckin" : "account"}`,
+      `chrome-extension://${extensionId}/options.html#${quickCheckin ? "account" : "autoCheckin"}`,
     )
     await waitForExtensionRoot(page)
-    if (entrypoint === "Run now") {
-      await page.getByRole("button", { name: "Run now", exact: true }).click()
-    } else {
+    if (quickCheckin) {
       const account = page.getByTestId(
         getAccountManagementListItemTestId("anyrouter-endpoint"),
       )
@@ -385,9 +384,23 @@ for (const entrypoint of ["Run now", "Quick Check-in"] as const) {
       await account
         .getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.rowMoreActionsButton)
         .click()
-      await page
-        .getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.rowQuickCheckinMenuItem)
-        .click()
+    }
+    const trigger = quickCheckin
+      ? page.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.rowQuickCheckinMenuItem)
+      : page.getByRole("button", { name: "Run now", exact: true })
+    // AnyRouter can spend up to 20s loading a temporary page before the POST.
+    // Start the result assertions' timeout only once that page gets the 404.
+    const [claim] = await Promise.all([
+      context.waitForEvent("response", {
+        predicate: (response) =>
+          response.url() === `${siteUrl}/api/user/sign_in` &&
+          response.request().method() === "POST",
+        timeout: 30_000,
+      }),
+      trigger.click(),
+    ])
+    expect(claim.status()).toBe(404)
+    if (quickCheckin) {
       const toast = page
         .getByRole("status")
         .filter({ hasText: "AnyRouter endpoint fixture:" })
@@ -437,10 +450,9 @@ for (const entrypoint of ["Run now", "Quick Check-in"] as const) {
       page,
       ready: row,
       captureTarget: row,
-      id:
-        entrypoint === "Run now"
-          ? "anyrouter-run-now-failure"
-          : "anyrouter-quick-checkin-failure",
+      id: quickCheckin
+        ? "anyrouter-quick-checkin-failure"
+        : "anyrouter-run-now-failure",
       extensionDir,
       beforeCapture: () =>
         expect(
