@@ -18,7 +18,10 @@ import {
   getServiceWorker,
   getStoredUserPreferences,
 } from "~~/e2e/utils/extensionState"
-import { expectGroupedPasswordToFit } from "~~/e2e/utils/groupedPasswordLayout"
+import {
+  expectGroupedPasswordToFit,
+  PASSWORD_STRENGTH_SAMPLES,
+} from "~~/e2e/utils/groupedPasswordLayout"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
 
 for (const viewport of [
@@ -97,6 +100,9 @@ for (const viewport of [
     const beforeGeneration = await scopePosition()
     await generate.click()
     await expect(encryption.getByText(/已生成并保存/)).toBeVisible()
+    const message = (await encryption.getByRole("status").boundingBox())!
+    const input = (await encryptionPassword.boundingBox())!
+    expect(message.y - input.y - input.height).toBeLessThanOrEqual(12)
     const generated = await encryptionPassword.inputValue()
     expect(generated).toHaveLength(32)
     expect(await scopePosition()).toEqual(beforeGeneration)
@@ -208,6 +214,65 @@ for (const provider of ["WebDAV", "GitHub Secret Gist"]) {
       encryption,
       encryption.getByTitle("加密密码", { exact: true }),
     )
+  })
+}
+
+for (const [language, title] of [
+  ["en", "Encryption password"],
+  ["de", "Verschlüsselungspasswort"],
+] as const) {
+  test(`password labels keep help close and the field still as strength changes (${language})`, async ({
+    page,
+    context,
+    extensionId,
+  }) => {
+    await stubLlmMetadataIndex(context)
+    await forceExtensionLanguage(page, language)
+    await page.setViewportSize({ width: 375, height: 900 })
+    await page.goto(
+      `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}#${MENU_ITEM_IDS.IMPORT_EXPORT}`,
+    )
+    await page.getByRole("button", { name: "GitHub Secret Gist" }).click()
+    const panel = page.locator(`#${WEBDAV_TARGET_IDS.encryption}`)
+    const password = panel.getByTitle(title, { exact: true })
+    await password.waitFor()
+    await page.evaluate(() => document.fonts.ready)
+    const label = panel.locator("label").filter({ hasText: title })
+    const geometry = () =>
+      label.evaluate((el) => {
+        const text = document
+          .createTreeWalker(el, NodeFilter.SHOW_TEXT)
+          .nextNode()!
+        const range = document.createRange()
+        range.selectNodeContents(text)
+        const lines = Array.from(range.getClientRects())
+        const help = el.querySelector("button")!.getBoundingClientRect()
+        return { lines: lines.length, gap: help.left - lines.at(-1)!.right }
+      })
+    const initial = await geometry()
+    expect.soft(initial.lines).toBe(1)
+    expect.soft(initial.gap).toBeLessThanOrEqual(8)
+    await page.evaluate(() => {
+      document.documentElement.dataset.themeTextSize = "extra-large"
+    })
+    for (const width of [320, 340, 620]) {
+      await page.setViewportSize({ width, height: 900 })
+      await password.clear()
+      const top = (await password.boundingBox())!.y
+      const layout = await geometry()
+      expect.soft(layout.lines).toBeLessThanOrEqual(2)
+      expect.soft(layout.gap).toBeGreaterThanOrEqual(0)
+      expect.soft(layout.gap).toBeLessThanOrEqual(8)
+      for (const value of PASSWORD_STRENGTH_SAMPLES) {
+        await password.fill(value)
+        expect
+          .soft(
+            (await password.boundingBox())!.y,
+            `${width}px, length ${value.length}`,
+          )
+          .toBe(top)
+      }
+    }
   })
 }
 

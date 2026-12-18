@@ -2,7 +2,10 @@ import { useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { FieldHelpPopover } from "~/components/FieldHelpPopover"
-import { SecretPasswordField } from "~/components/SecretPasswordField"
+import {
+  SecretPasswordField,
+  SecretStrength,
+} from "~/components/SecretPasswordField"
 import { SizingText } from "~/components/SizingText"
 import {
   Badge,
@@ -32,7 +35,7 @@ export function CloudSyncEncryptionSettings({
     value: string
     previous?: string
   }>()
-  const { copy, fieldFeedback, clear } = useCopyFeedback()
+  const { copy, feedback, clear } = useCopyFeedback()
   const { t, i18n } = useTranslation("importExport")
   const {
     provider,
@@ -95,8 +98,12 @@ export function CloudSyncEncryptionSettings({
         </BodySmall>
       </div>
       <FormField
+        className="@container text-xs"
+        wrapLabelAction
+        labelAction={<SecretStrength value={backupEncryptionPassword} />}
+        labelClassName="block min-w-0 text-balance break-all @max-[16rem]:text-xs"
         label={
-          <span className="inline-flex items-center gap-x-1 gap-y-density-1">
+          <span className="[&>button]:ms-1 [&>button]:me-0.5 [&>button]:align-middle">
             {t("webdav.encryption.password")}
             <FieldHelpPopover
               label={t("webdav.encryption.password")}
@@ -134,7 +141,6 @@ export function CloudSyncEncryptionSettings({
           aria-invalid={isGist && Boolean(gistEncryptionPasswordError)}
           aria-describedby="cloud-sync-shared-password-description"
           copy={copy}
-          copyFeedback={fieldFeedback}
           onEdit={edit}
           replacement={{
             title: t("webdav.encryption.replaceTitle"),
@@ -149,6 +155,9 @@ export function CloudSyncEncryptionSettings({
             aria-hidden
             className="invisible col-start-1 row-start-1 space-y-1"
           >
+            <InlineMessage size="sm" role="presentation">
+              <SizingText text={t("common:secret.copyError")} />
+            </InlineMessage>
             <div className="grid grid-cols-1">
               {[
                 { message: t("webdav.encryption.generated") },
@@ -194,6 +203,7 @@ export function CloudSyncEncryptionSettings({
             )}
           </div>
           <div className="col-start-1 row-start-1 space-y-1">
+            {feedback}
             <p
               id="cloud-sync-shared-password-description"
               className={

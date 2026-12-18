@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type ReactNode } from "react"
+import { useCallback, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { InlineMessage } from "~/components/ui"
@@ -27,24 +27,18 @@ export function useCopyFeedback() {
       return false
     }
   }
-  /** A short trailing label leaves the full width available to subsequent lines. */
-  function renderFeedback(trailing?: ReactNode) {
-    return (
+  return {
+    copy,
+    clear,
+    copiedTarget: result?.target,
+    feedback: success !== undefined && (
       <InlineMessage
         role={success ? "status" : "alert"}
         tone={success ? "success" : "destructive"}
         size="sm"
       >
-        {trailing}
         {success ? t("secret.copied") : t("secret.copyError")}
       </InlineMessage>
-    )
-  }
-  return {
-    copy,
-    clear,
-    copiedTarget: result?.target,
-    feedback: success !== undefined && renderFeedback(),
-    fieldFeedback: success !== undefined ? renderFeedback : undefined,
+    ),
   }
 }

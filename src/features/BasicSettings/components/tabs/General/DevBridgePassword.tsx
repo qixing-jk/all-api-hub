@@ -3,7 +3,10 @@ import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { FieldHelpPopover } from "~/components/FieldHelpPopover"
-import { SecretPasswordField } from "~/components/SecretPasswordField"
+import {
+  SecretPasswordField,
+  SecretStrength,
+} from "~/components/SecretPasswordField"
 import { SizingText } from "~/components/SizingText"
 import {
   Badge,
@@ -53,7 +56,7 @@ export function DevBridgePassword({
     revision?: string
   }>()
   const clipboard = useCopyFeedback()
-  const { copy, feedback, fieldFeedback, clear } = clipboard
+  const { copy, feedback, clear } = clipboard
   useEffect(() => {
     if (
       handoff &&
@@ -241,22 +244,48 @@ export function DevBridgePassword({
                   : t("devBridge.replaceSession")}
               </InlineMessage>
             )}
-            <FormField label={t("devBridge.newPassword")}>
+            <FormField
+              className="@container text-xs"
+              wrapLabelAction
+              label={t("devBridge.newPassword")}
+              labelAction={<SecretStrength value={draft} />}
+            >
               {({ id }) => (
-                <SecretPasswordField
-                  id={id}
-                  hint={tooShort ? t("devBridge.passwordLength") : undefined}
-                  aria-label={t("devBridge.accessPassword")}
-                  minLength={ACCESS_PASSWORD_LENGTH.Min}
-                  maxLength={ACCESS_PASSWORD_LENGTH.Max}
-                  disabled={disabled}
-                  value={draft}
-                  copy={copy}
-                  copyFeedback={fieldFeedback}
-                  onEdit={edit}
-                  onGenerate={(value) => edit(value, true)}
-                  onCopied={() => setGenerated(false)}
-                />
+                <>
+                  <SecretPasswordField
+                    id={id}
+                    aria-describedby={
+                      tooShort && !feedback ? `${id}-hint` : undefined
+                    }
+                    aria-label={t("devBridge.accessPassword")}
+                    minLength={ACCESS_PASSWORD_LENGTH.Min}
+                    maxLength={ACCESS_PASSWORD_LENGTH.Max}
+                    disabled={disabled}
+                    value={draft}
+                    copy={copy}
+                    onEdit={edit}
+                    onGenerate={(value) => edit(value, true)}
+                    onCopied={() => setGenerated(false)}
+                  />
+                  <div className="grid grid-cols-1 text-xs text-muted-foreground">
+                    <InlineMessage
+                      aria-hidden
+                      role="presentation"
+                      size="sm"
+                      className="invisible col-start-1 row-start-1"
+                    >
+                      <SizingText text={t("common:secret.copyError")} />
+                    </InlineMessage>
+                    <div className="col-start-1 row-start-1">
+                      {feedback ||
+                        (tooShort && (
+                          <span id={`${id}-hint`}>
+                            {t("devBridge.passwordLength")}
+                          </span>
+                        ))}
+                    </div>
+                  </div>
+                </>
               )}
             </FormField>
 

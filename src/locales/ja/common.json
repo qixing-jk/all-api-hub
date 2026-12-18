@@ -76,7 +76,8 @@
     "random": "ランダム · 32 文字",
     "randomHelp": "パスワード管理用",
     "strong": "強い",
-    "weak": "弱い · 自動生成を推奨"
+    "weak": "弱い · 自動生成を推奨",
+    "weakShort": "弱い"
   },
   "status": {
     "applying": "適用中...",

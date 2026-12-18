@@ -76,7 +76,8 @@
     "random": "Aleatoria · 32 caracteres",
     "randomHelp": "Para un gestor de contraseñas",
     "strong": "Segura",
-    "weak": "Débil · genera una contraseña"
+    "weak": "Débil · genera una contraseña",
+    "weakShort": "Débil"
   },
   "status": {
     "applying": "Aplicando...",

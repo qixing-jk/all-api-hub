@@ -7,7 +7,10 @@ import {
   forceExtensionLanguage,
   stubLlmMetadataIndex,
 } from "~~/e2e/utils/commonUserFlows"
-import { expectGroupedPasswordToFit } from "~~/e2e/utils/groupedPasswordLayout"
+import {
+  expectGroupedPasswordToFit,
+  PASSWORD_STRENGTH_SAMPLES,
+} from "~~/e2e/utils/groupedPasswordLayout"
 
 test.beforeEach(async ({ context, page }) => {
   await stubLlmMetadataIndex(context)
@@ -184,6 +187,29 @@ test("long translations keep password and authorization controls still", async (
   await dialog.getByRole("button", { name: "Скопировать и сохранить" }).click()
   await expect(dialog.getByRole("alert")).toBeVisible()
   expect(await generate.boundingBox()).toEqual(before)
+})
+
+test("extra-large password guidance keeps the dialog input still", async ({
+  page,
+  extensionId,
+}) => {
+  await page.setViewportSize({ width: 620, height: 900 })
+  await forceExtensionLanguage(page, "es-419")
+  await page.goto(
+    `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}?tab=general#${MENU_ITEM_IDS.BASIC}`,
+  )
+  await page.getByRole("button", { name: "Change password" }).click()
+  const input = page.getByRole("dialog").locator("input")
+  await input.waitFor()
+  await page.evaluate(() => {
+    document.documentElement.dataset.themeTextSize = "extra-large"
+    return document.fonts.ready
+  })
+  const initial = await input.boundingBox()
+  for (const value of PASSWORD_STRENGTH_SAMPLES) {
+    await input.fill(value)
+    expect.soft(await input.boundingBox()).toEqual(initial)
+  }
 })
 
 test("short wide picker allows removing hidden selections beside account warnings", async ({
@@ -373,9 +399,7 @@ test("desktop bridge actions fit their labels and share the switch right edge", 
   await actions.nth(1).click()
   const dialog = page.getByRole("dialog")
   const group = dialog.locator('[data-slot="input-group"]')
-  const generate = dialog.getByRole("button", { name: "Generate", exact: true })
-  const box = await group.boundingBox()
-  const action = await generate.boundingBox()
-  expect(action!.x).toBeGreaterThan(box!.x + box!.width)
-  expect(action!.height).toBe(box!.height)
+  const generate = group.getByRole("button", { name: "Generate", exact: true })
+  await expect(generate.getByText("Generate")).toBeVisible()
+  await expect(group.getByRole("button", { name: /Random/ })).toBeVisible()
 })

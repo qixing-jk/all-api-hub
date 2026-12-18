@@ -76,7 +76,8 @@
     "random": "Zufällig · 32 Zeichen",
     "randomHelp": "Für Passwortmanager",
     "strong": "Stark",
-    "weak": "Schwach · Passwort erzeugen"
+    "weak": "Schwach · Passwort erzeugen",
+    "weakShort": "Schwach"
   },
   "status": {
     "applying": "Wird angewendet...",

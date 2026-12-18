@@ -76,7 +76,8 @@
     "random": "Ngẫu nhiên · 32 ký tự",
     "randomHelp": "Cho trình quản lý mật khẩu",
     "strong": "Mạnh",
-    "weak": "Yếu · nên tạo mật khẩu"
+    "weak": "Yếu · nên tạo mật khẩu",
+    "weakShort": "Yếu"
   },
   "status": {
     "applying": "Đang áp dụng...",

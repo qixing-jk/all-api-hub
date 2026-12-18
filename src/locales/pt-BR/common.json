@@ -76,7 +76,8 @@
     "random": "Aleatória · 32 caracteres",
     "randomHelp": "Para um gerenciador de senhas",
     "strong": "Forte",
-    "weak": "Fraca · gere uma senha"
+    "weak": "Fraca · gere uma senha",
+    "weakShort": "Fraca"
   },
   "status": {
     "applying": "Aplicando...",

@@ -76,7 +76,8 @@
     "random": "Random · 32 characters",
     "randomHelp": "For a password manager",
     "strong": "Strong",
-    "weak": "Weak · try generating one"
+    "weak": "Weak · try generating one",
+    "weakShort": "Weak"
   },
   "status": {
     "applying": "Applying...",

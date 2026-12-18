@@ -76,7 +76,8 @@
     "random": "隨機字串 · 32 碼",
     "randomHelp": "適合複製到密碼管理器",
     "strong": "強",
-    "weak": "較弱 · 建議產生強密碼"
+    "weak": "較弱 · 建議產生強密碼",
+    "weakShort": "較弱"
   },
   "status": {
     "applying": "套用中...",
