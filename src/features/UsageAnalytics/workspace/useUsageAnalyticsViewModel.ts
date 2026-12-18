@@ -10,24 +10,35 @@ import type { createUsageAnalyticsPreview } from "~/features/UsageAnalytics/data
 import { useUsageAnalyticsData } from "~/features/UsageAnalytics/data/useUsageAnalyticsData"
 import { useUsageAnalyticsExport } from "~/features/UsageAnalytics/export/useUsageAnalyticsExport"
 import { useUsageAnalyticsFilters } from "~/features/UsageAnalytics/filtering/useUsageAnalyticsFilters"
+import { DEFAULT_USAGE_HISTORY_PREFERENCES } from "~/types/usageHistory"
 import { pushWithinOptionsPage } from "~/utils/navigation/optionsPage"
+
+import { useUsageSync } from "../sync/useUsageSync"
 
 /** Composes usage data, filtering, export, and chart interaction owners. */
 export function useUsageAnalyticsViewModel(
   preview?: ReturnType<typeof createUsageAnalyticsPreview>,
 ) {
-  const { currencyType } = useUserPreferencesContext()
+  const { currencyType, preferences } = useUserPreferencesContext()
   const saved = useUsageAnalyticsData()
   const data = preview
     ? {
         ...saved,
         ...preview,
+        tagStore: null,
         enabledAccounts: preview.accounts,
         isLoading: false,
         loadError: null,
         hasLoadedData: true,
       }
     : saved
+  const sync = useUsageSync(
+    data,
+    preview
+      ? DEFAULT_USAGE_HISTORY_PREFERENCES
+      : (preferences?.usageHistory ?? DEFAULT_USAGE_HISTORY_PREFERENCES),
+    Boolean(preview),
+  )
   const filters = useUsageAnalyticsFilters(data)
   const { handleExport } = useUsageAnalyticsExport({
     store: data.store,
@@ -54,10 +65,6 @@ export function useUsageAnalyticsViewModel(
     }
     return amount
   }, [charts.accountTotalsFullRows, currencyType, data.enabledAccounts])
-  const showNoDataState =
-    !data.isLoading &&
-    (!data.loadError || data.hasLoadedData) &&
-    (!data.store || filters.availableDayKeys.length === 0)
   const handleOpenAccountUsageSettings = useCallback(() => {
     pushWithinOptionsPage(`#${MENU_ITEM_IDS.BASIC}`, {
       tab: BASIC_SETTINGS_TAB_IDS.AccountUsage,
@@ -65,13 +72,19 @@ export function useUsageAnalyticsViewModel(
     })
   }, [])
   return {
+    sync,
     data,
     filters,
     charts,
     currencyType,
     referenceCost,
     handleExport,
-    showNoDataState,
+    resetFilters: () => {
+      filters.reset()
+      charts.toggleModel(null)
+    },
     handleOpenAccountUsageSettings,
   }
 }
+
+export type UsageReport = ReturnType<typeof useUsageAnalyticsViewModel>

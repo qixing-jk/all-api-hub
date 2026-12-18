@@ -42,6 +42,7 @@ interface UsageAnalyticsAccountTotalsRow {
   accountLabel: string
   totalTokens: number
   requests: number
+  consumption?: UsageHistoryAggregate["consumption"]
   referenceCostUsd?: number
 }
 
@@ -425,6 +426,7 @@ export function getAccountTotalsRows(params: {
   exportData: UsageHistoryExport
   tokenIds: UsageAnalyticsTokenSelection
   accountLabels: Record<string, string>
+  modelName?: string | null
 }): UsageAnalyticsAccountTotalsRow[] {
   const { exportData, tokenIds, accountLabels } = params
 
@@ -436,7 +438,16 @@ export function getAccountTotalsRows(params: {
 
     const totals = createEmptyUsageHistoryAggregate()
 
-    if (tokenIds.length === 0) {
+    if (params.modelName) {
+      const series = tokenIds.length
+        ? tokenIds.map(
+            (id) => accountData.dailyByTokenByModel[id]?.[params.modelName!],
+          )
+        : [accountData.dailyByModel[params.modelName]]
+      for (const daily of series)
+        for (const value of Object.values(daily ?? {}))
+          addToAggregate(totals, value)
+    } else if (tokenIds.length === 0) {
       for (const aggregate of Object.values(accountData.daily)) {
         addToAggregate(totals, aggregate)
       }
@@ -456,6 +467,9 @@ export function getAccountTotalsRows(params: {
       totalTokens: totals.totalTokens,
       requests: totals.requests,
       referenceCostUsd: totals.referenceCostUsd,
+      ...(totals.consumption?.length
+        ? { consumption: totals.consumption }
+        : {}),
     })
   }
 
@@ -488,20 +502,15 @@ export function resolveUsageSelection(input: {
     fusedDailyByModelForTokens: exportData
       ? resolveFusedDailyByModelForTokens(exportData, tokenIds)
       : {},
-    modelTotalsRows: exportData
-      ? getModelTotalsRows({ exportData, tokenIds, topN: 12, otherLabel })
-      : [],
     accountTotalsFullRows: exportData
       ? getAccountTotalsRows({ exportData, tokenIds, accountLabels })
-      : [],
-    slowModelRows: exportData
-      ? getSlowModelRows({ exportData, tokenIds, topN: 12, otherLabel })
       : [],
     slowTokenRows: exportData
       ? getSlowTokenRows({
           exportData,
           tokenIds,
-          topN: 12,
+          // Each numbered rank represents one token, never a combined tail.
+          topN: Number.POSITIVE_INFINITY,
           otherLabel,
           unknownLabel,
         })

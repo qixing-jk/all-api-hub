@@ -88,7 +88,7 @@ export const BASIC_SETTINGS_ANCHOR_TO_TAB: Record<string, BasicSettingsTabId> =
     checkin: "checkinRedeem",
     "web-ai-api-check": "webAiApiCheck",
     [SETTINGS_ANCHORS.USAGE_HISTORY_SYNC]: "accountUsage",
-    "usage-history-sync-state": "accountUsage",
+    [SETTINGS_ANCHORS.USAGE_HISTORY_MANUAL]: "accountUsage",
     webdav: "dataBackup",
     [SETTINGS_ANCHORS.WEBDAV_AUTO_SYNC]: "dataBackup",
     "import-export-entry": "dataBackup",

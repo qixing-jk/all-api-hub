@@ -35,15 +35,17 @@ type GuidanceModel = Pick<
 /** Keep the full explanation accessible from both first use and the report. */
 export function HistoryHelp({
   compact = false,
+  content,
   settingsAction,
 }: {
   compact?: boolean
+  content?: { title: string; description: string; sections: string[][] }
   settingsAction: ReactNode
 }) {
   const { t } = useTranslation("balanceHistory")
   const titleRef = useRef<HTMLHeadingElement>(null)
   const icon = <HelpHintIcon aria-hidden className="size-4" />
-  const sections = [
+  const sections = content?.sections ?? [
     [t("help.automatic"), t("help.automaticText")],
     [t("help.refresh"), t("help.refreshText")],
     [t("help.trend"), t("help.trendText")],
@@ -56,12 +58,16 @@ export function HistoryHelp({
     <Sheet>
       <SheetTrigger asChild>
         {compact ? (
-          <IconButton variant="outline" size="sm" aria-label={t("help.title")}>
+          <IconButton
+            variant="outline"
+            size="sm"
+            aria-label={content?.title ?? t("help.title")}
+          >
             {icon}
           </IconButton>
         ) : (
           <Button variant="link" className="px-1" leftIcon={icon}>
-            {t("help.title")}
+            {content?.title ?? t("help.title")}
           </Button>
         )}
       </SheetTrigger>
@@ -74,10 +80,10 @@ export function HistoryHelp({
       >
         <SheetHeader className="border-b border-border">
           <SheetTitle ref={titleRef} tabIndex={-1} className="outline-none">
-            {t("help.title")}
+            {content?.title ?? t("help.title")}
           </SheetTitle>
           <SheetDescription className="text-xs">
-            {t("help.description")}
+            {content?.description ?? t("help.description")}
           </SheetDescription>
         </SheetHeader>
         <div className="min-h-0 space-y-density-6 overflow-y-auto px-4 pb-density-6">
@@ -127,7 +133,7 @@ export function HistoryEmptyState({
 }
 
 /** The calendar and account illustrations use the current theme accent. */
-function Illustration({
+export function Illustration({
   account,
   disabled,
 }: {

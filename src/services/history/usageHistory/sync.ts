@@ -19,6 +19,11 @@ import type {
   LogResponseData,
 } from "~/services/history/usageHistory/usageLogModel"
 import { userPreferences } from "~/services/preferences/userPreferences"
+import { createUserCommandProtectionBypassExecution } from "~/services/protectionBypass/client"
+import {
+  PROTECTION_BYPASS_SURFACES,
+  PROTECTION_BYPASS_USER_COMMANDS,
+} from "~/services/protectionBypass/contracts"
 import {
   DEFAULT_USAGE_HISTORY_PREFERENCES,
   USAGE_HISTORY_SCHEDULE_MODE,
@@ -29,12 +34,14 @@ import { getErrorMessage } from "~/utils/core/error"
 import { t } from "~/utils/i18n/core"
 
 import { USAGE_HISTORY_LIMITS } from "./constants"
+import { needsUsageHistorySync } from "./freshness"
 import { usageHistoryStorage } from "./storage"
 
 export const USAGE_HISTORY_SYNC_TRIGGERS = {
   Manual: "manual",
   AfterRefresh: "afterRefresh",
   Alarm: "alarm",
+  PageOpen: "pageOpen",
 } as const
 
 export type UsageHistorySyncTrigger =
@@ -211,35 +218,43 @@ export async function syncUsageHistoryForAccount(params: {
   accountId: string
   trigger: UsageHistorySyncTrigger
   /**
-   * Force a sync run, bypassing schedule mode and due checks.
-   *
-   * Manual sync uses this to run immediately.
+   * Manual commands bypass the automatic schedule and interval. Their
+   * target scope can still require a freshness check.
    */
   force?: boolean
+  /** Manual pending-only commands bypass the schedule but retain the freshness check. */
+  pendingOnly?: boolean
   /**
    * Optional timezone override used only for deterministic tests.
    */
   timeZone?: string
   /**
-   * Optional preferences override to avoid repeated storage reads when syncing
-   * many accounts in a batch (scheduler/alarm triggers).
+   * Manual batches may share configuration. Automatic runs recheck each account.
    */
   config?: UsageHistoryPreferences
+  /** Cancel between pages, before advancing the cursor. */
+  signal?: AbortSignal
 }): Promise<UsageHistoryAccountSyncSummary> {
   const { accountId, trigger, force = false, timeZone } = params
   const nowMs = Date.now()
   const nowUnixSeconds = Math.floor(nowMs / 1000)
 
-  // Get preferences, either from params or storage.
+  // A batch may outlive the automatic policy that admitted it.
   const config =
     params.config ??
-    getUsageHistoryPreferences(await userPreferences.getPreferences())
+    getUsageHistoryPreferences(await userPreferences.getPreferencesStrict())
 
   // Check if sync should be skipped based on preferences and trigger.
   if (!config.enabled && !force) {
     return emptySyncSummary(accountId, USAGE_HISTORY_SYNC_RESULTS.Skipped)
   }
 
+  if (
+    trigger === USAGE_HISTORY_SYNC_TRIGGERS.PageOpen &&
+    config.scheduleMode === USAGE_HISTORY_SCHEDULE_MODE.MANUAL
+  ) {
+    return emptySyncSummary(accountId, USAGE_HISTORY_SYNC_RESULTS.Skipped)
+  }
   // Schedule mode checks.
   if (!force) {
     if (
@@ -259,6 +274,9 @@ export async function syncUsageHistoryForAccount(params: {
 
   // Load account info.
   const account = await accountQueries.getAccountById(accountId)
+  if (account?.disabled) {
+    return emptySyncSummary(accountId, USAGE_HISTORY_SYNC_RESULTS.Skipped)
+  }
   if (!account) {
     return {
       ...emptySyncSummary(accountId, USAGE_HISTORY_SYNC_RESULTS.Error),
@@ -266,9 +284,6 @@ export async function syncUsageHistoryForAccount(params: {
     }
   }
 
-  const apiRequest = createCookieRecoverySessionRequest(
-    createAccountApiRequestFromStoredAccount(account).request,
-  )
   // Defensive: preferences may be corrupted or come from untyped sources; avoid NaN propagation.
   const retentionDaysRaw = Number(config.retentionDays)
   const retentionDays = Number.isFinite(retentionDaysRaw)
@@ -291,7 +306,15 @@ export async function syncUsageHistoryForAccount(params: {
       return emptySyncSummary(accountId, USAGE_HISTORY_SYNC_RESULTS.Skipped)
     }
 
-    // Due check: sync interval.
+    // Keep alarms on their existing attempt interval. Failed account refreshes
+    // must not postpone a retry until the next successful-sync interval.
+    const lastSync =
+      trigger === USAGE_HISTORY_SYNC_TRIGGERS.AfterRefresh
+        ? accountStore.status.lastSuccessAt
+        : accountStore.status.lastSyncAt
+    const checkFreshness =
+      params.pendingOnly ||
+      (!force && trigger === USAGE_HISTORY_SYNC_TRIGGERS.PageOpen)
     const syncIntervalMinutesRaw = Number(config.syncIntervalMinutes)
     const intervalMs =
       (Number.isFinite(syncIntervalMinutesRaw)
@@ -300,13 +323,26 @@ export async function syncUsageHistoryForAccount(params: {
       60 *
       1000
     if (
-      !force &&
-      typeof accountStore.status.lastSyncAt === "number" &&
-      nowMs - accountStore.status.lastSyncAt < intervalMs
+      checkFreshness
+        ? !needsUsageHistorySync(accountStore.status, nowMs)
+        : !force &&
+          typeof lastSync === "number" &&
+          nowMs - lastSync < intervalMs
     ) {
       return emptySyncSummary(accountId, USAGE_HISTORY_SYNC_RESULTS.Skipped)
     }
 
+    const apiRequest = createCookieRecoverySessionRequest(
+      createAccountApiRequestFromStoredAccount(account, {
+        protectionBypassExecution:
+          trigger === USAGE_HISTORY_SYNC_TRIGGERS.Manual
+            ? createUserCommandProtectionBypassExecution(
+                PROTECTION_BYPASS_USER_COMMANDS.SyncUsageHistory,
+                PROTECTION_BYPASS_SURFACES.Options,
+              )
+            : undefined,
+      }).request,
+    )
     // Determine fetch range based on cursor and retention.
     const startTimestamp = Math.max(
       accountStore.cursor.lastSeenCreatedAt,
@@ -319,6 +355,9 @@ export async function syncUsageHistoryForAccount(params: {
     let partial = false
     const collectedItems: LogItem[] = []
 
+    const cancelled = () =>
+      emptySyncSummary(accountId, USAGE_HISTORY_SYNC_RESULTS.Skipped)
+    if (params.signal?.aborted) return cancelled()
     const firstPage = await fetchConsumeLogPage({
       siteType: account.site_type,
       request: apiRequest,
@@ -348,6 +387,7 @@ export async function syncUsageHistoryForAccount(params: {
 
     // Iterate from older pages to newer pages so that cursor advancement is safe under caps.
     for (let page = totalPages; page >= 1; page -= 1) {
+      if (params.signal?.aborted) return cancelled()
       if (pagesFetched >= USAGE_HISTORY_LIMITS.maxPages) {
         partial = true
         break
@@ -373,6 +413,7 @@ export async function syncUsageHistoryForAccount(params: {
       }
     }
 
+    if (params.signal?.aborted) return cancelled()
     const { ingestedCount } = await usageHistoryStorage.commitSync(accountId, {
       items: collectedItems,
       nowMs,
@@ -390,6 +431,8 @@ export async function syncUsageHistoryForAccount(params: {
       partial,
     }
   } catch (error) {
+    if (params.signal?.aborted)
+      return emptySyncSummary(accountId, USAGE_HISTORY_SYNC_RESULTS.Skipped)
     const isUnsupported = isUnsupportedLogEndpointError(error)
     const message = getErrorMessage(error)
 

@@ -2,7 +2,7 @@ import { Ellipsis } from "lucide-react"
 import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
-import { IconButton } from "~/components/ui"
+import { Button, IconButton } from "~/components/ui"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -11,6 +11,8 @@ import {
 } from "~/components/ui/dropdown-menu"
 
 interface UsageHistorySyncRowActionsProps {
+  resume?: boolean
+  retry?: boolean
   accountId: string
   isSyncing: boolean
   onSync: (accountId: string) => void | Promise<void>
@@ -20,6 +22,8 @@ interface UsageHistorySyncRowActionsProps {
  * Row-level actions for the usage-history sync state table.
  */
 export default function UsageHistorySyncRowActions({
+  resume,
+  retry,
   accountId,
   isSyncing,
   onSync,
@@ -41,6 +45,18 @@ export default function UsageHistorySyncRowActions({
     }
   }
 
+  if (resume || retry)
+    return (
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={isSyncing}
+        loading={isActionPending}
+        onClick={() => void handleSync()}
+      >
+        {retry ? t("common:actions.retry") : t("dashboard.resume")}
+      </Button>
+    )
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>

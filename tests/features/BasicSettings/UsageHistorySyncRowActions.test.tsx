@@ -2,7 +2,7 @@ import { fireEvent } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
-import UsageHistorySyncRowActions from "~/features/BasicSettings/components/tabs/UsageHistorySync/UsageHistorySyncRowActions"
+import UsageHistorySyncRowActions from "~/features/UsageAnalytics/sync/UsageHistorySyncRowActions"
 import { render, screen, waitFor } from "~~/tests/test-utils/render"
 
 const createDeferred = () => {
@@ -15,6 +15,23 @@ const createDeferred = () => {
 }
 
 describe("UsageHistorySyncRowActions", () => {
+  it("offers one-click continuation on a capped row", async () => {
+    const onSync = vi.fn()
+    render(
+      <UsageHistorySyncRowActions
+        accountId="capped"
+        resume
+        isSyncing={false}
+        onSync={onSync}
+      />,
+    )
+    await userEvent.click(
+      await screen.findByRole("button", {
+        name: "usageAnalytics:dashboard.resume",
+      }),
+    )
+    expect(onSync).toHaveBeenCalledWith("capped")
+  })
   it("keeps an externally syncing row locked without announcing local work", () => {
     render(
       <UsageHistorySyncRowActions

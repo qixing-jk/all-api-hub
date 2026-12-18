@@ -1,7 +1,9 @@
 export const USAGE_ANALYTICS_TEST_IDS = {
+  usageHistorySyncSelectedButton: "usage-history-sync-selected-button",
+  usageHistorySyncAccountCheckboxPrefix: "usage-history-sync-account-checkbox",
   page: "usage-analytics-page",
-  /** First chart card (daily overview), used to frame the chart area. */
+  /** Metric selectors and the main usage trend. */
   chartsSection: "usage-analytics-charts-section",
-  /** Latency histogram, latency trend and slow-model cards. */
+  /** Latency estimates, histogram and slow-request rankings. */
   latencySection: "usage-analytics-latency-section",
 } as const

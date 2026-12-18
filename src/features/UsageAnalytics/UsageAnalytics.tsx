@@ -1,47 +1,39 @@
-import { BarChart3, RefreshCw, Settings } from "lucide-react"
-import { useState } from "react"
+import { BarChart3, Pause, RefreshCw, UserPlus } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
-import { EChart } from "~/components/charts/EChart"
 import { OptionsPageSettingsTitleAction } from "~/components/OptionsPageSettingsTitleAction"
 import { PageHeader } from "~/components/PageHeader"
-import { SegmentedControl } from "~/components/SegmentedControl"
-import {
-  Alert,
-  Button,
-  Card,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-  WorkflowTransitionButton,
-} from "~/components/ui"
+import { Alert, Button } from "~/components/ui"
 import { BASIC_SETTINGS_TAB_IDS } from "~/constants/basicSettingsTabs"
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
 import { SETTINGS_ANCHORS } from "~/constants/settingsAnchors"
-import { ProductAnalyticsScope } from "~/contexts/ProductAnalyticsScopeContext"
+import { ACCOUNT_MANAGEMENT_ROUTE_ACTIONS } from "~/features/AccountManagement/routeParams"
+import {
+  HistoryEmptyState,
+  HistoryHelp,
+  Illustration,
+  ManageHistoryAccounts,
+} from "~/features/BalanceHistory/HistoryGuidance"
 import { ReportPreviewNotice } from "~/features/DevPanel/ReportPreviewNotice"
 import { useReportPreview } from "~/features/DevPanel/useReportPreview"
-import { createUsageAnalyticsPreview } from "~/features/UsageAnalytics/data/createUsageAnalyticsPreview"
-import UsageAnalyticsFiltersCard from "~/features/UsageAnalytics/filtering/UsageAnalyticsFiltersCard"
-import {
-  USAGE_ANALYTICS_BREAKDOWN_CHART_KEYS,
-  USAGE_ANALYTICS_CHART_TYPES,
-} from "~/features/UsageAnalytics/types"
-import { useUsageAnalyticsViewModel } from "~/features/UsageAnalytics/workspace/useUsageAnalyticsViewModel"
-import { cn } from "~/lib/utils"
-import { formatPriceCompact } from "~/services/models/utils/modelPricing"
 import {
   PRODUCT_ANALYTICS_ACTION_IDS,
   PRODUCT_ANALYTICS_ENTRYPOINTS,
   PRODUCT_ANALYTICS_FEATURE_IDS,
   PRODUCT_ANALYTICS_SURFACE_IDS,
 } from "~/services/productAnalytics/contracts"
-import { formatTokenCount } from "~/utils/core/formatters"
-import { formatAssetAmount } from "~/utils/core/money"
+import { pushWithinOptionsPage } from "~/utils/navigation/optionsPage"
 
+import { UsageDashboard } from "./charts/UsageDashboard"
+import { createUsageAnalyticsPreview } from "./data/createUsageAnalyticsPreview"
+import { USAGE_RANGE_DAYS } from "./filtering/ranges"
+import UsageAnalyticsFiltersCard from "./filtering/UsageAnalyticsFiltersCard"
+import { UsageHealthControls, UsageHealthSheet } from "./sync/UsageHealth"
 import { USAGE_ANALYTICS_TEST_IDS } from "./testIds"
+import {
+  useUsageAnalyticsViewModel,
+  type UsageReport,
+} from "./workspace/useUsageAnalyticsViewModel"
 
 /**
  * Options page: usage-history charts and export.
@@ -73,149 +65,88 @@ function UsageAnalyticsPage({
   preview?: ReturnType<typeof createUsageAnalyticsPreview>
   exitPreview: () => void
 }) {
-  const { t, i18n } = useTranslation("usageAnalytics")
-  const chartTypeOptions = [
-    {
-      value: USAGE_ANALYTICS_CHART_TYPES.Pie,
-      label: t("charts.common.chartType.pie"),
-    },
-    {
-      value: USAGE_ANALYTICS_CHART_TYPES.Bar,
-      label: t("charts.common.chartType.histogram"),
-    },
-  ] as const
+  const { t } = useTranslation("usageAnalytics")
+  const report = useUsageAnalyticsViewModel(preview)
   const {
     data,
     filters,
     charts,
-    currencyType,
-    referenceCost,
+    sync,
     handleExport,
-    showNoDataState,
     handleOpenAccountUsageSettings,
-  } = useUsageAnalyticsViewModel(preview)
-  const { store, isLoading, loadData, loadError, hasLoadedData } = data
-  const initialLoadFailed = Boolean(loadError) && !hasLoadedData
-  const {
-    selectedSiteAccountIds,
-    setSelectedSiteAccountIds,
-    selectedAccountIds,
-    setSelectedAccountIds,
-    selectedTokenIds,
-    setSelectedTokenIds,
-    startDay,
-    setStartDay,
-    endDay,
-    setEndDay,
-    siteOptions,
-    accountOptions,
-    accountsForSelectedSites,
-    tokenOptions,
-    availableDayKeys,
-    minDay,
-    maxDay,
-    exportPreview,
-  } = filters
-  const {
-    focusModelName,
-    setBreakdownChartType,
-    selectionTotals,
-    recordedCosts,
-    dailyCostChoices,
-    selectedDailyCost,
-    setDailyCostKey,
-    dailyOverviewOption,
-    modelDistributionOption,
-    modelCostCharts,
-    referenceModelCostChart,
-    accountComparisonOption,
-    heatmapOption,
-    usageTimeHeatmapOption,
-    latencyHistogramOption,
-    latencyTrendOption,
-    slowModelsOption,
-    slowTokensOption,
-    dailyChartEvents,
-    modelDistributionEvents,
-    breakdownChartTypeByKey,
-  } = charts
-  const [modelCostKey, setModelCostKey] = useState<string>()
-  const modelCostChoices = referenceModelCostChart
-    ? [...modelCostCharts, referenceModelCostChart]
-    : modelCostCharts
-  const selectedModelCost =
-    modelCostChoices.find(({ key }) => key === modelCostKey) ??
-    modelCostChoices[0]
-  const costSharesUnavailable = selectedModelCost?.hasShares === false
-
-  const headerSurface =
-    PRODUCT_ANALYTICS_SURFACE_IDS.OptionsUsageAnalyticsHeader
-
+  } = report
+  const settings = (
+    <Button onClick={handleOpenAccountUsageSettings}>
+      {t("actions.openAccountUsageSettings")}
+    </Button>
+  )
+  const initial = data.isLoading && !data.store
+  const hasHistory = filters.availableDayKeys.length > 0
+  const noMatches =
+    !charts.selectionTotals.requests &&
+    !charts.selectionTotals.totalTokens &&
+    !charts.recordedCosts.length &&
+    report.referenceCost === undefined
+  const help = {
+    title: t("dashboard.help"),
+    description: t("description"),
+    sections: [
+      [t("settings.enabled"), t("settings.enabledHint")],
+      [t("dashboard.health"), t("dashboard.syncHelp")],
+      [t("charts.latencyHistogram.title"), t("dashboard.latencyHelp")],
+      [t("common:actions.export"), t("dashboard.exportHelp")],
+    ],
+  }
   return (
     <div
-      className="space-y-density-6 px-4 py-density-4 sm:px-6 sm:py-density-6"
       data-testid={USAGE_ANALYTICS_TEST_IDS.page}
-      data-options-page-pending={
-        (isLoading && !store) ||
-        (availableDayKeys.length > 0 && (!startDay || !endDay))
-          ? ""
-          : undefined
-      }
+      data-options-page-pending={initial ? "" : undefined}
+      className="space-y-density-4 px-4 py-density-4 sm:px-6 sm:py-density-6"
     >
       <PageHeader
         icon={BarChart3}
         title={t("title")}
-        titleActions={
-          <OptionsPageSettingsTitleAction
-            tabId={BASIC_SETTINGS_TAB_IDS.AccountUsage}
-            anchor={SETTINGS_ANCHORS.USAGE_HISTORY_SYNC}
-            label={t("actions.openAccountUsageSettings")}
-            analyticsAction={{
-              featureId: PRODUCT_ANALYTICS_FEATURE_IDS.UsageAnalytics,
-              actionId: PRODUCT_ANALYTICS_ACTION_IDS.OpenUsageSyncSettings,
-              surfaceId: headerSurface,
-              entrypoint: PRODUCT_ANALYTICS_ENTRYPOINTS.Options,
-            }}
-          />
-        }
         description={t("description")}
+        titleActions={
+          <>
+            <OptionsPageSettingsTitleAction
+              tabId={BASIC_SETTINGS_TAB_IDS.AccountUsage}
+              anchor={SETTINGS_ANCHORS.USAGE_HISTORY_SYNC}
+              label={t("actions.openAccountUsageSettings")}
+              analyticsAction={{
+                featureId: PRODUCT_ANALYTICS_FEATURE_IDS.UsageAnalytics,
+                actionId: PRODUCT_ANALYTICS_ACTION_IDS.OpenUsageSyncSettings,
+                surfaceId:
+                  PRODUCT_ANALYTICS_SURFACE_IDS.OptionsUsageAnalyticsHeader,
+                entrypoint: PRODUCT_ANALYTICS_ENTRYPOINTS.Options,
+              }}
+            />
+            <HistoryHelp compact content={help} settingsAction={settings} />
+          </>
+        }
         actions={
-          <ProductAnalyticsScope
-            entrypoint={PRODUCT_ANALYTICS_ENTRYPOINTS.Options}
-            featureId={PRODUCT_ANALYTICS_FEATURE_IDS.UsageAnalytics}
-            surfaceId={headerSurface}
-          >
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-density-2">
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={Boolean(preview)}
-                onClick={() => void loadData({ trackAnalytics: true })}
-                leftIcon={<RefreshCw className="h-4 w-4" />}
-              >
-                {t("common:actions.refresh")}
-              </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {!hasHistory && <UsageHealthControls report={report} />}
+            {hasHistory && (
               <Button
                 size="sm"
                 variant="outline"
+                disabled={!!preview}
                 onClick={() => void handleExport()}
-                disabled={initialLoadFailed || Boolean(preview)}
               >
                 {t("common:actions.export")}
               </Button>
-            </div>
-          </ProductAnalyticsScope>
+            )}
+          </div>
         }
       />
-
       {preview && <ReportPreviewNotice exit={exitPreview} />}
-
-      {loadError && (
+      {data.loadError && (
         <Alert
-          variant={hasLoadedData ? "warning" : "destructive"}
+          variant={data.hasLoadedData ? "warning" : "destructive"}
           title={t("messages.error.loadTitle")}
           description={
-            hasLoadedData
+            data.hasLoadedData
               ? t("messages.error.lastLoadedDescription")
               : t("messages.error.loadDescription")
           }
@@ -223,500 +154,152 @@ function UsageAnalyticsPage({
             <Button
               size="sm"
               variant="outline"
-              disabled={isLoading}
-              aria-busy={isLoading}
-              onClick={() => void loadData({ trackAnalytics: true })}
+              disabled={data.isLoading}
+              onClick={() => void data.loadData({ trackAnalytics: true })}
             >
               {t("common:actions.retry")}
             </Button>
           }
         />
       )}
-
-      {!initialLoadFailed && (
-        <UsageAnalyticsFiltersCard
-          siteOptions={siteOptions}
-          selectedSiteIds={selectedSiteAccountIds}
-          onSiteChange={setSelectedSiteAccountIds}
-          accountOptions={accountOptions}
-          selectedAccountIds={selectedAccountIds}
-          onAccountChange={setSelectedAccountIds}
-          isAccountFilterDisabled={accountsForSelectedSites.length === 0}
-          tokenOptions={tokenOptions}
-          selectedTokenIds={selectedTokenIds}
-          onTokenChange={setSelectedTokenIds}
-          startDay={startDay}
-          endDay={endDay}
-          minDay={minDay}
-          maxDay={maxDay}
-          onStartDayChange={setStartDay}
-          onEndDayChange={setEndDay}
-        />
-      )}
-
-      {/* summary card*/}
-      {exportPreview ? (
-        <Card padding="md" className="space-y-density-4">
-          <div className="grid grid-cols-2 gap-x-4 gap-y-density-3 sm:grid-cols-4">
-            <div className="space-y-density-1">
-              <div className="text-xs text-muted-foreground">
-                {t("summary.promptTokens")}
-              </div>
-              <div className="text-lg font-semibold">
-                {formatTokenCount(selectionTotals.promptTokens)}
-              </div>
-            </div>
-            <div className="space-y-density-1">
-              <div className="text-xs text-muted-foreground">
-                {t("summary.completionTokens")}
-              </div>
-              <div className="text-lg font-semibold">
-                {formatTokenCount(selectionTotals.completionTokens)}
-              </div>
-            </div>
-            <div className="space-y-density-1">
-              <div className="text-xs text-muted-foreground">
-                {t("summary.totalTokens")}
-              </div>
-              <div className="text-lg font-semibold">
-                {formatTokenCount(selectionTotals.totalTokens)}
-              </div>
-            </div>
-            <div className="space-y-density-1">
-              <div className="text-xs text-muted-foreground">
-                {t("summary.requests")}
-              </div>
-              <div className="text-lg font-semibold">
-                {formatTokenCount(selectionTotals.requests)}
-              </div>
-            </div>
-          </div>
-          <div
-            className={cn(
-              "grid gap-x-6 gap-y-density-3 border-t border-border pt-density-3",
-              recordedCosts.length > 0 &&
-                referenceCost !== undefined &&
-                "sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]",
-            )}
-          >
-            {(recordedCosts.length > 0 || referenceCost === undefined) && (
-              <section
-                aria-label={t("summary.cost")}
-                className="min-w-0 space-y-density-1"
-              >
-                <h2 className="text-xs font-medium text-muted-foreground">
-                  {t("summary.cost")}
-                </h2>
-                {recordedCosts.length ? (
-                  <ul className="flex flex-wrap gap-x-6 gap-y-density-1 text-lg font-semibold tabular-nums">
-                    {recordedCosts.map(({ key, amount }) => (
-                      <li
-                        key={key}
-                        className="min-w-0 [overflow-wrap:anywhere]"
-                      >
-                        {formatAssetAmount(amount, i18n.language)}
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="text-sm text-muted-foreground">
-                    {t("summary.unpriced")}
-                  </p>
-                )}
-                {recordedCosts.length > 0 && (
-                  <p className="text-xs text-muted-foreground">
-                    {t("summary.partial")}
-                  </p>
-                )}
-              </section>
-            )}
-            {referenceCost !== undefined && (
-              <section
-                aria-label={t("summary.referenceCost")}
-                className={cn(
-                  "min-w-0 space-y-density-1",
-                  recordedCosts.length > 0 &&
-                    "border-t border-border pt-density-3 sm:border-s sm:border-t-0 sm:ps-6 sm:pt-0",
-                )}
-              >
-                <h2 className="text-xs font-medium text-muted-foreground">
-                  {t("summary.referenceCost")}
-                </h2>
-                <p className="text-lg font-semibold tabular-nums">
-                  {formatPriceCompact(referenceCost, currencyType)}
-                </p>
-                {recordedCosts.length > 0 && (
-                  <p className="text-xs text-muted-foreground">
-                    {t("summary.referenceHint")}
-                  </p>
-                )}
-              </section>
-            )}
-          </div>
-        </Card>
-      ) : null}
-
-      {initialLoadFailed ? null : showNoDataState ? (
-        <ProductAnalyticsScope
-          entrypoint={PRODUCT_ANALYTICS_ENTRYPOINTS.Options}
-          featureId={PRODUCT_ANALYTICS_FEATURE_IDS.UsageAnalytics}
-          surfaceId={
-            PRODUCT_ANALYTICS_SURFACE_IDS.OptionsUsageAnalyticsEmptyState
-          }
+      {hasHistory && <UsageAnalyticsFiltersCard report={report} />}
+      {sync.run && (
+        <div
+          role="progressbar"
+          aria-label={t("syncTab.actions.syncing")}
+          aria-valuemax={sync.run.total}
+          aria-valuenow={sync.run.completed}
+          className="h-1 overflow-hidden rounded-full bg-muted"
         >
-          <Card padding="md">
-            <div className="space-y-density-2">
-              <div className="text-sm font-medium">{t("empty.title")}</div>
-              <div className="text-sm text-muted-foreground">
-                {t("empty.description")}
-              </div>
-              {/* Quick navigation so users can enable sync immediately. */}
-              <div className="pt-density-1">
-                <WorkflowTransitionButton
-                  size="sm"
-                  variant="outline"
-                  onClick={handleOpenAccountUsageSettings}
-                  leftIcon={<Settings className="h-4 w-4" />}
-                  analyticsAction={
-                    PRODUCT_ANALYTICS_ACTION_IDS.OpenUsageSyncSettings
-                  }
-                >
-                  {t("actions.openAccountUsageSettings")}
-                </WorkflowTransitionButton>
-              </div>
-            </div>
-          </Card>
-        </ProductAnalyticsScope>
-      ) : (
-        <>
-          {/*Daily Overview*/}
-          <Card
-            padding="md"
-            data-testid={USAGE_ANALYTICS_TEST_IDS.chartsSection}
-          >
-            <div className="mb-density-4 flex flex-wrap items-start justify-between gap-2">
-              <div className="space-y-density-1">
-                <div className="text-sm font-medium">
-                  {t("charts.dailyOverview.title")}
-                </div>
-                <div className="text-xs text-muted-foreground">
-                  {t("charts.dailyOverview.description")}
-                </div>
-              </div>
-              <UsageCostSelect
-                label={t("charts.common.costUnit")}
-                options={dailyCostChoices}
-                value={selectedDailyCost?.key}
-                onChange={setDailyCostKey}
-              />
-            </div>
-
-            <div className="h-80 w-full">
-              <EChart
-                option={dailyOverviewOption}
-                onEvents={dailyChartEvents}
-              />
-            </div>
-          </Card>
-
-          <div className="grid grid-cols-1 gap-x-6 gap-y-density-6 lg:grid-cols-2">
-            <Card padding="md">
-              <div className="mb-density-4 flex flex-wrap items-start justify-between gap-x-3 gap-y-density-3">
-                <div className="min-w-0 space-y-density-1">
-                  <div className="text-sm font-medium">
-                    {t("charts.modelDistribution.title")}
-                  </div>
-                  <div className="text-xs text-muted-foreground">
-                    {t("charts.modelDistribution.description")}
-                  </div>
-                </div>
-                <SegmentedControl
-                  layout="fit"
-                  className="shrink-0 [&_button]:whitespace-nowrap"
-                  size="sm"
-                  options={chartTypeOptions}
-                  value={breakdownChartTypeByKey.modelDistribution}
-                  onValueChange={(value) =>
-                    setBreakdownChartType(
-                      USAGE_ANALYTICS_BREAKDOWN_CHART_KEYS.ModelDistribution,
-                      value,
-                    )
-                  }
-                  aria-label={t("charts.common.chartType.ariaLabel")}
-                />
-              </div>
-
-              <div className="h-80 w-full">
-                <EChart
-                  option={modelDistributionOption}
-                  onEvents={modelDistributionEvents}
-                />
-              </div>
-            </Card>
-
-            <Card padding="md">
-              <div className="mb-density-4 flex flex-wrap items-start justify-between gap-x-3 gap-y-density-3">
-                <div className="min-w-0 space-y-density-1">
-                  <div className="text-sm font-medium">
-                    {t("charts.modelCostDistribution.title")}
-                  </div>
-                  {modelCostCharts.length > 0 && (
-                    <div className="text-xs text-muted-foreground">
-                      {t("charts.modelCostDistribution.description")}
-                    </div>
-                  )}
-                </div>
-                {(modelCostCharts.length > 0 || referenceModelCostChart) && (
-                  <SegmentedControl
-                    layout="fit"
-                    className="shrink-0 [&_button]:whitespace-nowrap"
-                    size="sm"
-                    options={
-                      costSharesUnavailable
-                        ? chartTypeOptions.map((option) => ({
-                            ...option,
-                            disabled:
-                              option.value === USAGE_ANALYTICS_CHART_TYPES.Pie,
-                          }))
-                        : chartTypeOptions
-                    }
-                    value={
-                      costSharesUnavailable
-                        ? USAGE_ANALYTICS_CHART_TYPES.Bar
-                        : breakdownChartTypeByKey.modelCostDistribution
-                    }
-                    onValueChange={(value) =>
-                      setBreakdownChartType(
-                        USAGE_ANALYTICS_BREAKDOWN_CHART_KEYS.ModelCostDistribution,
-                        value,
-                      )
-                    }
-                    aria-label={t("charts.common.chartType.ariaLabel")}
-                  />
-                )}
-              </div>
-
-              {selectedModelCost ? (
-                <>
-                  <UsageCostSelect
-                    label={t("charts.common.costUnit")}
-                    options={modelCostChoices}
-                    value={selectedModelCost.key}
-                    onChange={setModelCostKey}
-                  />
-                  <div className="mt-density-3 h-80 w-full">
-                    <EChart
-                      option={selectedModelCost.option}
-                      onEvents={modelDistributionEvents}
-                    />
-                  </div>
-                </>
-              ) : (
-                <div className="flex h-80 items-center justify-center px-4 text-center text-sm text-muted-foreground">
-                  {t("charts.modelCostDistribution.unavailable")}
-                </div>
-              )}
-            </Card>
-
-            <Card padding="md">
-              <div className="mb-density-4 flex flex-wrap items-start justify-between gap-x-3 gap-y-density-3">
-                <div className="min-w-0 space-y-density-1">
-                  <div className="text-sm font-medium">
-                    {t("charts.accountComparison.title")}
-                  </div>
-                  <div className="text-xs text-muted-foreground">
-                    {t("charts.accountComparison.description")}
-                  </div>
-                </div>
-                <SegmentedControl
-                  layout="fit"
-                  className="shrink-0 [&_button]:whitespace-nowrap"
-                  size="sm"
-                  options={chartTypeOptions}
-                  value={breakdownChartTypeByKey.accountComparison}
-                  onValueChange={(value) =>
-                    setBreakdownChartType(
-                      USAGE_ANALYTICS_BREAKDOWN_CHART_KEYS.AccountComparison,
-                      value,
-                    )
-                  }
-                  aria-label={t("charts.common.chartType.ariaLabel")}
-                />
-              </div>
-
-              <div className="h-80 w-full">
-                <EChart option={accountComparisonOption} />
-              </div>
-            </Card>
-          </div>
-
-          <Card padding="md">
-            <div className="mb-density-4 space-y-density-1">
-              <div className="text-sm font-medium">
-                {t("charts.usageTimeHeatmap.title")}
-              </div>
-              <div className="text-xs text-muted-foreground">
-                {t("charts.usageTimeHeatmap.description")}
-              </div>
-            </div>
-
-            <div className="h-[360px] w-full">
-              <EChart option={usageTimeHeatmapOption} />
-            </div>
-          </Card>
-
-          <Card padding="md">
-            <div className="mb-density-4 space-y-density-1">
-              <div className="text-sm font-medium">
-                {t("charts.modelHeatmap.title")}
-              </div>
-              <div className="text-xs text-muted-foreground">
-                {t("charts.modelHeatmap.description")}
-              </div>
-            </div>
-
-            <div className="h-[420px] w-full">
-              <EChart option={heatmapOption} />
-            </div>
-          </Card>
-
           <div
-            className="grid grid-cols-1 gap-x-6 gap-y-density-6 lg:grid-cols-2"
-            data-testid={USAGE_ANALYTICS_TEST_IDS.latencySection}
-          >
-            <Card padding="md">
-              <div className="mb-density-4 space-y-density-1">
-                <div className="text-sm font-medium">
-                  {t("charts.latencyHistogram.title")}
-                  {focusModelName && focusModelName !== t("charts.other")
-                    ? ` · ${focusModelName}`
-                    : ""}
-                </div>
-                <div className="text-xs text-muted-foreground">
-                  {t("charts.latencyHistogram.description")}
-                </div>
-              </div>
-
-              <div className="h-80 w-full">
-                {latencyHistogramOption ? (
-                  <EChart option={latencyHistogramOption} />
-                ) : null}
-              </div>
-            </Card>
-
-            <Card padding="md">
-              <div className="mb-density-4 space-y-density-1">
-                <div className="text-sm font-medium">
-                  {t("charts.latencyTrend.title")}
-                </div>
-                <div className="text-xs text-muted-foreground">
-                  {t("charts.latencyTrend.description")}
-                </div>
-              </div>
-
-              <div className="h-80 w-full">
-                <EChart option={latencyTrendOption} />
-              </div>
-            </Card>
-          </div>
-
-          <div className="grid grid-cols-1 gap-x-6 gap-y-density-6 lg:grid-cols-2">
-            <Card padding="md">
-              <div className="mb-density-4 flex flex-wrap items-start justify-between gap-x-3 gap-y-density-3">
-                <div className="min-w-0 space-y-density-1">
-                  <div className="text-sm font-medium">
-                    {t("charts.slowModels.title")}
-                  </div>
-                  <div className="text-xs text-muted-foreground">
-                    {t("charts.slowModels.description")}
-                  </div>
-                </div>
-                <SegmentedControl
-                  layout="fit"
-                  className="shrink-0 [&_button]:whitespace-nowrap"
-                  size="sm"
-                  options={chartTypeOptions}
-                  value={breakdownChartTypeByKey.slowModels}
-                  onValueChange={(value) =>
-                    setBreakdownChartType(
-                      USAGE_ANALYTICS_BREAKDOWN_CHART_KEYS.SlowModels,
-                      value,
-                    )
-                  }
-                  aria-label={t("charts.common.chartType.ariaLabel")}
-                />
-              </div>
-
-              <div className="h-80 w-full">
-                <EChart option={slowModelsOption} />
-              </div>
-            </Card>
-
-            <Card padding="md">
-              <div className="mb-density-4 flex flex-wrap items-start justify-between gap-x-3 gap-y-density-3">
-                <div className="min-w-0 space-y-density-1">
-                  <div className="text-sm font-medium">
-                    {t("charts.slowTokens.title")}
-                  </div>
-                  <div className="text-xs text-muted-foreground">
-                    {t("charts.slowTokens.description")}
-                  </div>
-                </div>
-                <SegmentedControl
-                  layout="fit"
-                  className="shrink-0 [&_button]:whitespace-nowrap"
-                  size="sm"
-                  options={chartTypeOptions}
-                  value={breakdownChartTypeByKey.slowTokens}
-                  onValueChange={(value) =>
-                    setBreakdownChartType(
-                      USAGE_ANALYTICS_BREAKDOWN_CHART_KEYS.SlowTokens,
-                      value,
-                    )
-                  }
-                  aria-label={t("charts.common.chartType.ariaLabel")}
-                />
-              </div>
-
-              <div className="h-80 w-full">
-                <EChart option={slowTokensOption} />
-              </div>
-            </Card>
-          </div>
-        </>
+            className="h-full bg-primary transition-all"
+            style={{
+              width: ((sync.run.completed + 0.5) / sync.run.total) * 100 + "%",
+            }}
+          />
+        </div>
       )}
+      {hasHistory && !sync.config.enabled && (
+        <p className="text-sm text-muted-foreground">
+          {t("dashboard.paused")}{" "}
+          <Button
+            variant="link"
+            size="sm"
+            onClick={handleOpenAccountUsageSettings}
+          >
+            {t("actions.openAccountUsageSettings")}
+          </Button>
+        </p>
+      )}
+      {!initial &&
+        data.hasLoadedData &&
+        (!hasHistory ? (
+          <UsageGuidance report={report} />
+        ) : noMatches ? (
+          <HistoryEmptyState
+            compact
+            title={t("balanceHistory:emptyRange.filtered")}
+            description={t("dashboard.noMatchHint")}
+            icon={<BarChart3 className="size-10 text-muted-foreground" />}
+          >
+            <Button onClick={report.resetFilters}>
+              {t("balanceHistory:actions.reset")}
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => filters.setRange(USAGE_RANGE_DAYS.Quarter)}
+            >
+              {t("dashboard.days", { days: USAGE_RANGE_DAYS.Quarter })}
+            </Button>
+          </HistoryEmptyState>
+        ) : (
+          <UsageDashboard report={report} />
+        ))}
+      {!preview && <UsageHealthSheet report={report} />}
     </div>
   )
 }
 
-/** Keep the unit visible even when there is only one cost series. */
-function UsageCostSelect({
-  label,
-  options,
-  value,
-  onChange,
-}: {
-  label: string
-  options: { key: string; label: string }[]
-  value?: string
-  onChange: (key: string) => void
-}) {
-  if (options.length < 2)
-    return options[0] ? (
-      <div className="text-xs text-muted-foreground">{options[0].label}</div>
-    ) : null
+/** Explain the first action available for the current account and collection state. */
+function UsageGuidance({ report }: { report: UsageReport }) {
+  const { t } = useTranslation("usageAnalytics")
+  const { data, sync: s } = report
+  const count = data.accounts.length
+  const illustration = (
+    <Illustration account={!s.ids.length} disabled={!!count && !s.ids.length} />
+  )
+  if (!count)
+    return (
+      <HistoryEmptyState
+        icon={illustration}
+        title={t("balanceHistory:empty.noAccounts")}
+        description={t("dashboard.add")}
+      >
+        <Button
+          leftIcon={<UserPlus className="size-4" />}
+          onClick={() =>
+            pushWithinOptionsPage("#" + MENU_ITEM_IDS.ACCOUNT, {
+              action: ACCOUNT_MANAGEMENT_ROUTE_ACTIONS.Add,
+            })
+          }
+        >
+          {t("balanceHistory:actions.addAccount")}
+        </Button>
+      </HistoryEmptyState>
+    )
+  if (!s.ids.length)
+    return (
+      <HistoryEmptyState
+        icon={illustration}
+        title={t("balanceHistory:empty.allDisabled")}
+        description={
+          data.accounts.some(
+            (a) => Object.keys(data.store?.accounts[a.id]?.daily ?? {}).length,
+          )
+            ? t("balanceHistory:empty.savedDisabled", { count })
+            : t("dashboard.disabledHint")
+        }
+      >
+        <ManageHistoryAccounts />
+      </HistoryEmptyState>
+    )
+  if (!s.config.enabled)
+    return (
+      <HistoryEmptyState
+        icon={
+          <Pause
+            aria-hidden
+            className="size-[54px] rounded-full bg-muted p-3.5 text-muted-foreground"
+          />
+        }
+        title={t("dashboard.paused")}
+        description={t("dashboard.pausedHint")}
+      >
+        <Button onClick={report.handleOpenAccountUsageSettings}>
+          {t("actions.openAccountUsageSettings")}
+        </Button>
+      </HistoryEmptyState>
+    )
+  const failed = s.problemCount > 0
   return (
-    <Select value={value} onValueChange={onChange}>
-      <SelectTrigger aria-label={label} size="sm" className="w-fit max-w-full">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent position="popper">
-        {options.map(({ key, label }) => (
-          <SelectItem key={key} value={key}>
-            {label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    <HistoryEmptyState
+      icon={illustration}
+      title={s.run ? t("messages.loading.syncing") : t("empty.title")}
+      description={failed ? t("dashboard.syncHelp") : t("dashboard.first")}
+    >
+      {failed ? (
+        <Button onClick={() => s.setOpen(true)}>
+          {t("syncTab.actions.viewStatus")}
+        </Button>
+      ) : (
+        <Button
+          disabled={s.preview || Boolean(s.run)}
+          leftIcon={<RefreshCw className="size-4" />}
+          onClick={() => void s.sync(s.ids)}
+        >
+          {t("actions.syncNow")}
+        </Button>
+      )}
+    </HistoryEmptyState>
   )
 }

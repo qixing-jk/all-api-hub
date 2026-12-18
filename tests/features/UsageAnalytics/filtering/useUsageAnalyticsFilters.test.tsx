@@ -10,6 +10,13 @@ import { buildSiteAccount } from "~~/tests/test-utils/factories"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 import { act, renderHook, waitFor } from "~~/tests/test-utils/render"
 
+function tagStore(id: string) {
+  return {
+    version: 1,
+    tagsById: { [id]: { id, name: "Project", createdAt: 1, updatedAt: 1 } },
+  }
+}
+
 type HookProps = {
   enabledAccounts: SiteAccount[]
   isLoading: boolean
@@ -45,14 +52,14 @@ describe("useUsageAnalyticsFilters", () => {
         isLoading: false,
       }),
     )
-    await waitFor(() => expect(result.current.siteOptions).toHaveLength(1))
-    const title = result.current.siteOptions[0]!.title
+    await waitFor(() => expect(result.current.accountOptions).toHaveLength(1))
+    const title = result.current.accountOptions[0]!.title
     expect(title).toContain("Production team")
     expect(title).toContain("https://production.example.com")
     expect(title).not.toContain("new-api")
   })
 
-  it("preserves restored site selections until account loading finishes", async () => {
+  it("preserves restored tag selections until account loading finishes", async () => {
     const account = buildSiteAccount({
       id: "account-a",
       site_name: "Shared Site",
@@ -61,6 +68,7 @@ describe("useUsageAnalyticsFilters", () => {
     const { result, rerender } = renderHook(
       ({ enabledAccounts, isLoading }: HookProps) =>
         useUsageAnalyticsFilters({
+          tagStore: enabledAccounts.length ? tagStore(account.id) : null,
           enabledAccounts,
           store: null,
           disabledAccountIdSet: new Set<string>(),
@@ -79,17 +87,17 @@ describe("useUsageAnalyticsFilters", () => {
     })
 
     act(() => {
-      result.current!.setSelectedSiteAccountIds([account.id])
+      result.current!.setSelectedTagIds([account.id])
     })
 
-    expect(result.current!.selectedSiteAccountIds).toEqual([account.id])
+    expect(result.current!.selectedTagIds).toEqual([account.id])
 
     rerender({
       enabledAccounts: [],
       isLoading: true,
     })
 
-    expect(result.current!.selectedSiteAccountIds).toEqual([account.id])
+    expect(result.current!.selectedTagIds).toEqual([account.id])
 
     rerender({
       enabledAccounts: [account],
@@ -97,7 +105,7 @@ describe("useUsageAnalyticsFilters", () => {
     })
 
     await waitFor(() => {
-      expect(result.current!.selectedSiteAccountIds).toEqual([account.id])
+      expect(result.current!.selectedTagIds).toEqual([account.id])
     })
 
     rerender({
@@ -106,11 +114,11 @@ describe("useUsageAnalyticsFilters", () => {
     })
 
     await waitFor(() => {
-      expect(result.current!.selectedSiteAccountIds).toEqual([])
+      expect(result.current!.selectedTagIds).toEqual([])
     })
   })
 
-  it("cleans selected accounts and tokens when the selected site no longer includes them", async () => {
+  it("cleans selected accounts and tokens when the selected tag no longer includes them", async () => {
     const accountA = buildSiteAccount({
       id: "account-a",
       site_name: "Site A",
@@ -119,6 +127,7 @@ describe("useUsageAnalyticsFilters", () => {
     const accountB = buildSiteAccount({
       id: "account-b",
       site_name: "Site B",
+      tagIds: ["account-b"],
       account_info: { username: "bob" } as any,
     })
 
@@ -151,6 +160,7 @@ describe("useUsageAnalyticsFilters", () => {
     const { result } = renderHook(() =>
       useUsageAnalyticsFilters({
         enabledAccounts: [accountA, accountB],
+        tagStore: tagStore("account-b"),
         store: createStore({
           "account-a": storeA,
           "account-b": storeB,
@@ -169,7 +179,7 @@ describe("useUsageAnalyticsFilters", () => {
     act(() => {
       result.current.setSelectedAccountIds(["account-a"])
       result.current.setSelectedTokenIds(["1"])
-      result.current.setSelectedSiteAccountIds(["account-b"])
+      result.current.setSelectedTagIds(["account-b"])
     })
 
     await waitFor(() => {
@@ -177,7 +187,7 @@ describe("useUsageAnalyticsFilters", () => {
       expect(result.current.selectedTokenIds).toEqual([])
       expect(result.current.resolvedAccountIds).toEqual(["account-b"])
       expect(
-        result.current.accountsForSelectedSites.map((account) => account.id),
+        result.current.accountsForSelectedTags.map((account) => account.id),
       ).toEqual(["account-b"])
     })
   })
@@ -375,7 +385,7 @@ describe("useUsageAnalyticsFilters", () => {
     )
 
     await waitFor(() => {
-      expect(result.current.siteOptions).toEqual([
+      expect(result.current.accountOptions).toEqual([
         expect.objectContaining({
           value: "account-a",
         }),
@@ -398,10 +408,10 @@ describe("useUsageAnalyticsFilters", () => {
       (option) => option.value === "unknown",
     )
 
-    expect(result.current.siteOptions[0]?.title).not.toContain(
+    expect(result.current.accountOptions[0]?.title).not.toContain(
       "usageAnalytics:hover.url",
     )
-    expect(result.current.siteOptions[0]?.title).not.toContain(
+    expect(result.current.accountOptions[0]?.title).not.toContain(
       "usageAnalytics:hover.type",
     )
     expect(result.current.accountOptions[0]?.title).toContain(

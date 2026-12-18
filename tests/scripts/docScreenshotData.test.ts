@@ -85,6 +85,31 @@ it("preserves daily totals when all demo token filters are selected", () => {
   }
 })
 
+it("accounts for every demo latency sample in the percentile histogram", () => {
+  const history = fixtures.getMockUsageHistory()
+  type Daily = Record<
+    string,
+    { count: number; buckets: number[]; slowCount: number }
+  >
+  for (const account of Object.values(history.accounts) as Array<{
+    latencyDaily: Daily
+    latencyDailyByModel: Record<string, Daily>
+    latencyDailyByToken: Record<string, Daily>
+  }>) {
+    for (const days of [
+      account.latencyDaily,
+      ...Object.values(account.latencyDailyByModel),
+      ...Object.values(account.latencyDailyByToken),
+    ]) {
+      for (const { count, buckets, slowCount } of Object.values(days)) {
+        expect(Math.min(...buckets)).toBeGreaterThanOrEqual(0)
+        expect(buckets.reduce((sum, n) => sum + n, 0)).toBe(count)
+        expect(buckets.slice(6).reduce((sum, n) => sum + n, 0)).toBe(slowCount)
+      }
+    }
+  }
+})
+
 it("keeps token latency samples and all additive latency facts consistent with daily totals", () => {
   const history = fixtures.getMockUsageHistory()
   for (const account of Object.values(history.accounts) as Array<{

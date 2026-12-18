@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event"
 import { useState } from "react"
 import { describe, expect, it, vi } from "vitest"
 
+import { SETTINGS_ANCHORS } from "~/constants/settingsAnchors"
 import UsageHistorySyncSettingsSection from "~/features/BasicSettings/components/tabs/UsageHistorySync/UsageHistorySyncSettingsSection"
 import { USAGE_HISTORY_SCHEDULE_MODE } from "~/types/usageHistory"
 import { createDeferred } from "~~/tests/test-utils/deferred"
@@ -48,11 +49,7 @@ describe("UsageHistorySyncSettingsSection", () => {
             }}
             isSavingSettings={saving}
             alarmsSupported
-            isLoading={false}
-            isSyncingAll={false}
             onApplySettings={apply}
-            onSyncNow={noop}
-            onRefreshStatus={noop}
           />
         )
       }
@@ -107,11 +104,7 @@ describe("UsageHistorySyncSettingsSection", () => {
         onSyncIntervalMinutesChange={noop}
         onSyncIntervalMinutesCommit={async () => false}
         alarmsSupported
-        isLoading={false}
-        isSyncingAll={false}
         onApplySettings={noop}
-        onSyncNow={noop}
-        onRefreshStatus={noop}
       />,
       { withUserPreferencesProvider: false, withThemeProvider: false },
     )
@@ -144,11 +137,7 @@ describe("UsageHistorySyncSettingsSection", () => {
         onSyncIntervalMinutesChange={noop}
         onSyncIntervalMinutesCommit={commit}
         alarmsSupported
-        isLoading={false}
-        isSyncingAll={false}
         onApplySettings={noop}
-        onSyncNow={noop}
-        onRefreshStatus={noop}
       />,
       { withUserPreferencesProvider: false, withThemeProvider: false },
     )
@@ -177,11 +166,7 @@ describe("UsageHistorySyncSettingsSection", () => {
         onSyncIntervalMinutesChange={noop}
         onSyncIntervalMinutesCommit={commit}
         alarmsSupported
-        isLoading={false}
-        isSyncingAll={false}
         onApplySettings={noop}
-        onSyncNow={noop}
-        onRefreshStatus={noop}
       />,
       { withUserPreferencesProvider: false, withThemeProvider: false },
     )
@@ -210,11 +195,7 @@ describe("UsageHistorySyncSettingsSection", () => {
         syncIntervalMinutes={360}
         onSyncIntervalMinutesChange={change}
         alarmsSupported={true}
-        isLoading={false}
-        isSyncingAll={false}
         onApplySettings={noop}
-        onSyncNow={noop}
-        onRefreshStatus={noop}
       />,
       {
         withUserPreferencesProvider: false,
@@ -223,7 +204,7 @@ describe("UsageHistorySyncSettingsSection", () => {
     )
 
     const intervalTarget = container.querySelector(
-      "#usage-history-sync-interval-hours",
+      `#${SETTINGS_ANCHORS.USAGE_HISTORY_INTERVAL_HOURS}`,
     )
 
     fireEvent.change(atIndex(screen.getAllByRole("spinbutton"), 1), {
@@ -237,86 +218,5 @@ describe("UsageHistorySyncSettingsSection", () => {
     expect(intervalTarget).not.toHaveTextContent(
       "usageAnalytics:settings.scheduleMode",
     )
-  })
-
-  it("marks only Sync Now busy, suppresses duplicate clicks, and restores after syncing", async () => {
-    const deferredSync = createDeferred<void>()
-    const onSyncNow = vi.fn(() => deferredSync.promise)
-
-    function Subject() {
-      const [isSyncingAll, setIsSyncingAll] = useState(false)
-
-      const handleSyncNow = async () => {
-        setIsSyncingAll(true)
-        try {
-          await onSyncNow()
-        } finally {
-          setIsSyncingAll(false)
-        }
-      }
-
-      return (
-        <UsageHistorySyncSettingsSection
-          reset={{
-            onReset: async () => ({ ok: true }),
-            resetDisabled: true,
-            resetRequiresConfirmation: false,
-          }}
-          enabled={true}
-          onEnabledChange={noop}
-          retentionDays={30}
-          onRetentionDaysChange={noop}
-          scheduleMode={USAGE_HISTORY_SCHEDULE_MODE.MANUAL}
-          onScheduleModeChange={noop}
-          syncIntervalMinutes={360}
-          onSyncIntervalMinutesChange={noop}
-          alarmsSupported={true}
-          isLoading={false}
-          isSyncingAll={isSyncingAll}
-          onApplySettings={noop}
-          onSyncNow={handleSyncNow}
-          onRefreshStatus={noop}
-        />
-      )
-    }
-
-    render(<Subject />, {
-      withUserPreferencesProvider: false,
-      withThemeProvider: false,
-    })
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "usageAnalytics:actions.syncNow" }),
-    )
-
-    const syncingButton = await screen.findByRole("button", {
-      name: "usageAnalytics:messages.loading.syncing",
-    })
-    expect(syncingButton).toBeDisabled()
-    expect(syncingButton).toHaveAttribute("aria-busy", "true")
-
-    const refreshButton = screen.getByRole("button", {
-      name: "usageAnalytics:syncTab.actions.refreshStatus",
-    })
-    expect(refreshButton).toBeDisabled()
-    expect(refreshButton).not.toHaveAttribute("aria-busy")
-    expect(
-      screen.getByRole("button", {
-        name: "usageAnalytics:actions.applySettings",
-      }),
-    ).not.toHaveAttribute("aria-busy")
-
-    fireEvent.click(syncingButton)
-    expect(onSyncNow).toHaveBeenCalledTimes(1)
-
-    deferredSync.resolve()
-
-    await waitFor(() => {
-      const restoredButton = screen.getByRole("button", {
-        name: "usageAnalytics:actions.syncNow",
-      })
-      expect(restoredButton).toBeEnabled()
-      expect(restoredButton).not.toHaveAttribute("aria-busy")
-    })
   })
 })

@@ -6,89 +6,38 @@
   },
   "charts": {
     "accountComparison": {
-      "description": "Compare totals across accounts for the current selection.",
-      "series": {
-        "tokens": "Total tokens"
-      },
       "title": "Per-account comparison"
     },
     "common": {
-      "chartType": {
-        "ariaLabel": "Chart type",
-        "histogram": "Histogram",
-        "pie": "Pie"
-      },
       "costUnit": "Cost unit"
     },
     "dailyOverview": {
       "axes": {
-        "requests": "Requests",
         "tokens": "Tokens"
-      },
-      "description": "Multi-metric trends with tooltip and zoom.",
-      "series": {
-        "completionTokens": "Completion tokens",
-        "promptTokens": "Prompt tokens",
-        "requests": "Requests",
-        "totalTokens": "Total tokens"
-      },
-      "title": "Daily overview"
+      }
     },
     "latencyHistogram": {
-      "description": "Histogram of per-request latency for the current selection.",
       "series": {
         "count": "Count"
       },
       "title": "Latency distribution"
     },
     "latencyTrend": {
-      "axes": {
-        "seconds": "Seconds",
-        "slowCount": "Slow count"
-      },
-      "description": "Daily avg/max latency and slow counts.",
       "series": {
-        "avg": "Avg",
-        "max": "Max",
-        "slow": "Slow"
-      },
-      "title": "Latency trend"
-    },
-    "modelCostDistribution": {
-      "description": "Settled model charges grouped by unit.",
-      "series": {
-        "native": "Settled consumption"
-      },
-      "title": "Model consumption",
-      "unavailable": "No settled model charges in this selection."
+        "avg": "Avg"
+      }
     },
     "modelDistribution": {
-      "description": "Top models by total tokens in the selected date range.",
-      "series": {
-        "tokens": "Total tokens"
-      },
       "title": "Model distribution"
     },
     "modelHeatmap": {
-      "description": "Token usage intensity over time for top models (click a model to focus).",
-      "series": {
-        "tokens": "Total tokens"
-      },
-      "title": "Model × day heatmap"
+      "description": "Token usage intensity over time for top models (click a model to focus)."
     },
     "other": "Other",
     "slowModels": {
-      "description": "Models with the most slow requests in the current selection.",
-      "series": {
-        "slowCount": "Slow count"
-      },
       "title": "Slow models"
     },
     "slowTokens": {
-      "description": "API tokens with the most slow requests in the current selection.",
-      "series": {
-        "slowCount": "Slow count"
-      },
       "title": "Slow tokens"
     },
     "usageTimeHeatmap": {
@@ -99,23 +48,48 @@
       "title": "Usage time heatmap"
     }
   },
+  "dashboard": {
+    "activity": "Activity patterns",
+    "add": "Add an account to start collecting usage.",
+    "allModels": "Includes all models.",
+    "collectionSupported": "Collection verified",
+    "collectionUnknown": "Collection unverified",
+    "collectionUnsupported": "Collection unavailable",
+    "cost": "Cost",
+    "day": "Daily",
+    "days": "{{days}}d",
+    "diagnostics": "Latency and slow requests",
+    "disabledHint": "Enable or add an account to start syncing usage logs.",
+    "exportHelp": "JSON includes all models and tokens for the selected accounts and dates.",
+    "first": "Sync the account logs to see usage here.",
+    "health": "Sync health",
+    "help": "How is usage recorded?",
+    "issues": "Issues",
+    "latencyHelp": "P50 and P95 are estimates from latency buckets. Missing measurements are excluded.",
+    "matrix": "Model activity",
+    "noMatchHint": "Reset the filters or try a different account, token or date range.",
+    "overlay": "Overlay requests",
+    "paused": "Automatic sync paused",
+    "pausedHint": "Pausing keeps your history. Sync manually or turn automatic sync back on in usage settings.",
+    "pending": "Sync pending",
+    "rankings": "Model and account rankings",
+    "resume": "Continue import",
+    "slow": "Slow rate ≥ 5 s",
+    "syncHelp": "Retry failed accounts or continue a capped import. Cancel stops after the current request.",
+    "trend": "Usage trend",
+    "week": "Weekly"
+  },
   "description": "Explore requests, token usage and costs by account, model and time.",
   "empty": {
-    "description": "Enable sync in Settings → Account usage, then click \"Sync now\" to pull recent usage history.",
     "title": "No usage history data yet"
   },
   "filters": {
     "accounts": "Accounts",
-    "accountsHint": "Pick a subset of accounts (empty selection means all within selected sites).",
     "allAccounts": "All accounts",
-    "allSites": "All sites",
     "allTokens": "All tokens",
     "endDay": "End date",
-    "sites": "Sites",
-    "sitesHint": "Pick a subset of sites (empty selection means all).",
     "startDay": "Start date",
     "tokens": "API tokens",
-    "tokensHint": "Filter recorded requests by API key (empty selection means all keys within selected accounts).",
     "unknownToken": "Unknown token"
   },
   "hover": {
@@ -142,10 +116,10 @@
     "success": {
       "exported": "Exported",
       "settingsSaved": "Settings saved",
-      "syncCompleted": "Sync completed (success: {{success}}, skipped: {{skipped}}, error: {{error}}, unsupported: {{unsupported}})",
-      "syncCompletedNoSummary": "Sync completed"
+      "syncCompleted": "Sync completed (success: {{success}}, skipped: {{skipped}}, error: {{error}}, unsupported: {{unsupported}})"
     },
     "warning": {
+      "pruneFailed": "Settings saved. Expired history could not be removed. Apply settings again to retry.",
       "scheduleFallback": "This browser does not support scheduled sync, so it has been switched to \"After account refresh\": {{warning}}",
       "syncCompletedWithIssues": "Sync completed with follow-up needed (success: {{success}}, skipped: {{skipped}}, error: {{error}}, unsupported: {{unsupported}})"
     }
@@ -153,16 +127,13 @@
   "settings": {
     "alarmUnsupported": "Alarms API is not supported in this browser; cron-like scheduling is unavailable.",
     "enabled": "Usage history sync",
-    "enabledHint": "When enabled, the extension stores bounded daily aggregates (no raw logs).",
+    "enabledHint": "Opening the report syncs enabled accounts after 60 minutes. By default, account refreshes also sync usage. Only aggregates are saved.",
     "retentionDays": "Retention (days)",
-    "scheduleMode": "Auto-sync schedule",
-    "scheduleModePlaceholder": "Select a schedule mode",
     "scheduleModes": {
-      "afterRefresh": "After account refresh",
-      "alarm": "Cron-like (Alarms API)",
       "manual": "Manual only"
     },
-    "syncIntervalHours": "Minimum sync interval (hours)"
+    "syncIntervalHours": "Minimum sync interval (hours)",
+    "timer": "Scheduled background sync"
   },
   "status": {
     "never": "Never",
@@ -198,7 +169,6 @@
     "settingsDescription": "Configure how aggregated usage history is stored and scheduled.",
     "settingsTitle": "Usage history synchronization",
     "stateDescription": "View per-account sync state and the last sync timestamp.",
-    "stateTitle": "Sync state",
     "table": {
       "columns": {
         "account": "Account",

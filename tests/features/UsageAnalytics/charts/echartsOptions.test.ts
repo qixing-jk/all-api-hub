@@ -1,15 +1,18 @@
 import * as echarts from "echarts"
 import { describe, expect, it } from "vitest"
 
+import { applyChartTypography } from "~/components/charts/chartTypography"
 import {
-  buildDailyOverviewOption,
   buildHeatmapOption,
-  buildHorizontalBarOption,
   buildLatencyHistogramOption,
-  buildLatencyTrendOption,
-  buildPieOption,
+  buildUsageTrend,
   getLatencyBucketLabels,
+  settledCostTotals,
 } from "~/features/UsageAnalytics/charts/echartsOptions"
+import {
+  approximateLatency,
+  groupUsagePeriods,
+} from "~/features/UsageAnalytics/charts/periods"
 import {
   getAccountTotalsRows,
   getModelTotalsRows,
@@ -32,6 +35,33 @@ import { buildFinancialPeriodFact } from "~~/tests/test-utils/accountTodayStats"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
 describe("UsageAnalytics echartsOptions", () => {
+  it("merges buckets before estimating weekly P95 and leaves unknown latency blank", () => {
+    const old = {
+      count: 19,
+      sum: 19,
+      max: 1,
+      slowCount: 0,
+      unknownCount: 7,
+      buckets: [0, 0, 19],
+    }
+    const slow = {
+      ...old,
+      count: 1,
+      max: 45,
+      sum: 45,
+      buckets: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+    }
+    const periods = groupUsagePeriods(
+      ["2026-01-01", "2026-01-02"],
+      true,
+      {},
+      { "2026-01-01": old, "2026-01-02": slow },
+    )
+    expect(periods).toHaveLength(1)
+    expect(approximateLatency(periods[0]!.latency, 0.95)).toBe(1)
+    expect(approximateLatency(slow, 0.95)).toBe(45)
+    expect(approximateLatency({ ...old, count: 0 }, 0.5)).toBeNull()
+  })
   it("keeps heatmap date labels above the interactive color scale", () => {
     const chart = echarts.init(null, undefined, {
       renderer: "svg",
@@ -63,7 +93,7 @@ describe("UsageAnalytics echartsOptions", () => {
           y: Number(translate?.[1] ?? 0) + Number(offset?.[1] ?? 0),
         }
       })
-      const date = labels.find(({ text }) => text === "2026-11-20")!
+      const date = labels.find(({ text }) => text === "11-20")!
       const scale = labels.find(({ text }) => text === "100")!
       expect(date).toBeDefined()
       expect(scale).toBeDefined()
@@ -149,45 +179,22 @@ describe("UsageAnalytics echartsOptions", () => {
     ).toMatchObject({ requests: 2, totalTokens: 15 })
   })
 
-  it("buildDailyOverviewOption aligns dense dayKeys and fills missing days", () => {
-    const option = buildDailyOverviewOption({
-      dayKeys: ["2026-01-01", "2026-01-02"],
-      daily: {
-        "2026-01-01": {
-          requests: 1,
-          promptTokens: 1,
-          completionTokens: 1,
-          totalTokens: 2,
-          referenceCostUsd: 0.000002,
-          consumption: [
-            buildFinancialPeriodFact({ accountId: "a1", value: "2.5" }),
-          ],
-        },
-      },
-      requestsAxisLabel: "Requests",
-      tokensAxisLabel: "Tokens",
-      requestsSeriesLabel: "Requests",
-      promptTokensSeriesLabel: "Prompt",
-      completionTokensSeriesLabel: "Completion",
-      totalTokensSeriesLabel: "Total",
-      referenceCostSeriesLabel: "Reference (USD)",
-      recordedCostSeriesLabel: "Recorded",
-      selectedCostKey: "currency:USD",
-    }) as any
-
-    const requestsSeries = option.series.find((s: any) => s.name === "Requests")
-    expect(requestsSeries.data).toEqual([1, 0])
-    expect(option.series.some((s: any) => s.name === "Reference (USD)")).toBe(
-      false,
+  it("shows only the chosen metric with an optional requests comparison", () => {
+    const data = {
+      days: ["12-01", "12-02"],
+      label: "P95",
+      values: [null, 1],
+      requestLabel: "Requests",
+    }
+    expect(buildUsageTrend({ ...data, requests: [0, 8] }).legend).toBeDefined()
+    expect(buildUsageTrend(data).series).toMatchObject([
+      { name: "P95", data: [null, 1] },
+    ])
+    expect(buildUsageTrend({ ...data, requests: [0, 8] }).series).toMatchObject(
+      [{ name: "P95" }, { name: "Requests", yAxisIndex: 1, data: [0, 8] }],
     )
-    expect(option.yAxis).toHaveLength(3)
-    expect(
-      option.series.find((s: any) => s.name === "Recorded (USD)"),
-    ).toMatchObject({ yAxisIndex: 2, data: [2.5, null] })
   })
-
   it("keeps provider quotas with the same unit label on separate cost series", () => {
-    const day = "2026-01-01"
     const record = (id: string, value: string) =>
       buildFinancialPeriodFact({
         accountId: id,
@@ -202,54 +209,14 @@ describe("UsageAnalytics echartsOptions", () => {
       })
     const manual = record("provider-a", "8000")
     manual.amount.source.kind = "manual"
-    const option = buildDailyOverviewOption({
-      dayKeys: [day],
-      daily: {
-        [day]: {
-          requests: 3,
-          promptTokens: 1,
-          completionTokens: 2,
-          totalTokens: 3,
-          consumption: [
-            record("provider-a", "2000"),
-            record("provider-b", "3000"),
-            manual,
-          ],
-        },
-      },
-      requestsAxisLabel: "Requests",
-      tokensAxisLabel: "Tokens",
-      requestsSeriesLabel: "Requests",
-      promptTokensSeriesLabel: "Prompt",
-      completionTokensSeriesLabel: "Completion",
-      totalTokensSeriesLabel: "Total",
-      recordedCostSeriesLabel: "Recorded",
-    })
-    const series = option.series as {
-      name: string
-      yAxisIndex: number
-      data: number[]
-    }[]
-    expect(
-      series.filter(({ name }) => name.startsWith("Recorded")),
-    ).toMatchObject([
-      { name: "Recorded (K Token) #1", yAxisIndex: 2, data: [2] },
-      { name: "Recorded (K Token) #2", yAxisIndex: 3, data: [3] },
+    const totals = settledCostTotals([
+      record("provider-a", "2000"),
+      record("provider-b", "3000"),
+      manual,
     ])
-  })
-
-  it("buildPieOption creates a pie series for distribution views", () => {
-    const option = buildPieOption({
-      categories: ["A", "B"],
-      values: [1, 2],
-      valueLabel: "Value",
-    }) as any
-
-    expect(option.series?.[0]?.type).toBe("pie")
-    expect(option.series?.[0]?.data).toEqual([
-      { name: "A", value: 1 },
-      { name: "B", value: 2 },
-    ])
+    expect(totals).toHaveLength(2)
+    expect(totals[0]!.key).not.toBe(totals[1]!.key)
+    expect(totals.map((row) => row.amount.value)).toEqual(["2000", "3000"])
   })
 
   it("resolveLatencyAggregateForSelection supports token + model focus", () => {
@@ -294,32 +261,6 @@ describe("UsageAnalytics echartsOptions", () => {
     expect(merged.count).toBe(3)
     expect(merged.slowCount).toBe(1)
     expect(merged.max).toBe(2)
-  })
-
-  it("buildLatencyTrendOption aligns dense dayKeys and fills missing days", () => {
-    const dailyLatency = {
-      "2026-01-01": {
-        count: 2,
-        sum: 4,
-        max: 3,
-        slowCount: 1,
-        unknownCount: 0,
-        buckets: [0],
-      },
-    }
-
-    const option = buildLatencyTrendOption({
-      dayKeys: ["2026-01-01", "2026-01-02"],
-      dailyLatency,
-      avgSeriesLabel: "Avg",
-      maxSeriesLabel: "Max",
-      slowSeriesLabel: "Slow",
-      secondsAxisLabel: "Seconds",
-      slowCountAxisLabel: "Slow count",
-    }) as any
-
-    const slowSeries = option.series.find((s: any) => s.name === "Slow")
-    expect(slowSeries.data).toEqual([1, 0])
   })
 
   it("resolveFusedHourlyForTokens merges per-hour aggregates across selected tokens", () => {
@@ -630,6 +571,15 @@ describe("UsageAnalytics echartsOptions", () => {
       latency,
       seriesLabel: "Latency",
     }) as any
+    expect(applyChartTypography(histogram, 0).xAxis).toMatchObject({
+      axisLabel: { alignMinLabel: "right" },
+    })
+    expect(histogram.xAxis.axisLabel.margin).toBeGreaterThanOrEqual(12)
+    expect(histogram.series[0].data[5]).toEqual(0)
+    expect(histogram.series[0].data[6]).toMatchObject({
+      value: 0,
+      itemStyle: { color: "var(--warning)" },
+    })
     expect(histogram.xAxis.data.length).toBe(histogramLabels.length)
     expect(histogram.series[0].data.length).toBe(histogramLabels.length)
 
@@ -639,16 +589,10 @@ describe("UsageAnalytics echartsOptions", () => {
       valuesByModelAndDay: { "gpt-4": { "2026-01-02": 2 } },
       seriesLabel: "Tokens",
     }) as any
+    expect(heatmap.visualMap.formatter(14289870)).not.toBe("14289870")
     expect(heatmap.series[0].data).toEqual([
       [0, 0, 0],
       [1, 0, 2],
     ])
-
-    const bar = buildHorizontalBarOption({
-      categories: ["a", "b"],
-      values: [1, 2],
-      valueLabel: "Count",
-    }) as any
-    expect(bar.series[0].data).toEqual([1, 2])
   })
 })

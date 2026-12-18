@@ -290,18 +290,24 @@ async function renderOptionsBatch(localeKey, requestedPages) {
       if (scrollToSelector) await scrollDocPageToAnchor(p, scrollToSelector)
       await waitForDocVisuals(p)
 
-      // Exclude the sidebar and header; include every account in the catalog.
-      await p.screenshot({
-        path: savePath,
-        animations: "disabled",
-        clip: {
-          x: SIDEBAR_WIDTH,
-          y: HEADER_HEIGHT,
-          width: FRAME_WIDTH,
-          height: clipHeight ?? captureHeight,
-        },
-      })
-
+      if (key === "latency") {
+        // Scrolling to the last section is clamped by the bottom of the page.
+        await p
+          .locator(scrollToSelector)
+          .screenshot({ path: savePath, animations: "disabled" })
+      } else {
+        // Exclude the sidebar and header; include every account in the catalog.
+        await p.screenshot({
+          path: savePath,
+          animations: "disabled",
+          clip: {
+            x: SIDEBAR_WIDTH,
+            y: HEADER_HEIGHT,
+            width: FRAME_WIDTH,
+            height: clipHeight ?? captureHeight,
+          },
+        })
+      }
       console.log(`Saved (no sidebar): ${savePath}`)
       await p.close()
     }

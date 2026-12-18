@@ -213,6 +213,9 @@ test.beforeEach(async ({ context, page }) => {
   installExtensionPageGuards(page)
   await forceExtensionLanguage(page, "en")
   await stubLlmMetadataIndex(context)
+  await context.route("**/api/log/self**", (route) =>
+    route.fulfill({ json: { success: true, data: { items: [], total: 0 } } }),
+  )
 })
 
 test("shows native settled charges and migrated reference costs", async ({
@@ -280,7 +283,8 @@ test("shows native settled charges and migrated reference costs", async ({
   await page.emulateMedia({ reducedMotion: "reduce" })
   await page.goto(USAGE_ANALYTICS_URL(extensionId))
   await waitForExtensionRoot(page)
-  await expect(page.getByText("CNY 3.25", { exact: true })).toBeVisible()
+  const trend = page.getByTestId(USAGE_ANALYTICS_TEST_IDS.chartsSection)
+  await expect(trend.getByText("CNY 3.25", { exact: true })).toBeVisible()
   await expect(page.getByText("Reference costs", { exact: true })).toBeVisible()
   await expect(page.getByText("$1.00", { exact: true })).toBeVisible()
   const migrated = await getPlasmoStorageJsonValue<UsageHistoryStore>(
@@ -297,10 +301,7 @@ test("shows native settled charges and migrated reference costs", async ({
   await expect(
     page.getByText("Some charges may be missing.", { exact: true }),
   ).toBeVisible()
-  const summary = page
-    .locator('[data-slot="card"]')
-    .filter({ has: page.getByText("Recorded costs", { exact: true }) })
-  await summary.screenshot({
+  await trend.screenshot({
     path: testInfo.outputPath("native-usage-summary.png"),
     animations: "disabled",
   })
@@ -308,25 +309,15 @@ test("shows native settled charges and migrated reference costs", async ({
     page,
     extensionDir,
     id: "native-usage-summary",
-    ready: summary,
-    captureTarget: summary,
+    ready: trend,
+    captureTarget: trend,
   })
-  for (const [id, name] of [
-    ["usage-reference-trend", "Daily overview"],
-    ["usage-model-costs", "Model consumption"],
-  ] as const) {
-    const chart = page.locator('[data-slot="card"]').filter({
-      has: page.getByText(name, { exact: true }),
-    })
-    await expect(chart.locator("canvas").first()).toBeVisible()
-    await captureVisualViews({
-      page,
-      extensionDir,
-      id,
-      ready: chart,
-      captureTarget: chart,
-    })
-  }
+  await trend.getByRole("button", { name: "Recorded costs" }).click()
+  await expect(trend.locator("canvas")).toBeVisible()
+  await page.getByRole("button", { name: "Cost", exact: true }).click()
+  await expect(
+    page.getByRole("button", { name: /example-model/ }),
+  ).toContainText("3.25")
   await seedUsageHistoryStore(worker, {
     native: createUsageHistoryAccountStore({
       daily: { [dayKey]: aggregate(2, 100, 200, 500000) },
@@ -372,16 +363,17 @@ test("shows native settled charges and migrated reference costs", async ({
   await page.reload()
   await waitForExtensionRoot(page)
   await expect(referenceSummary.getByText("$0", { exact: true })).toBeVisible()
-  const zeroCostModelChart = page.locator('[data-slot="card"]').filter({
-    has: page.getByText("Model consumption", { exact: true }),
+  const zeroCostModelChart = page
+    .locator('[data-slot="card"]')
+    .filter({ has: page.getByText("Model distribution", { exact: true }) })
+  const rankCosts = zeroCostModelChart.getByRole("button", {
+    name: "Cost",
+    exact: true,
   })
-  await expect(zeroCostModelChart.locator("canvas")).toBeVisible()
+  await rankCosts.click()
   await expect(
-    zeroCostModelChart.getByRole("button", { name: "Pie" }),
-  ).toBeDisabled()
-  await expect(
-    zeroCostModelChart.getByRole("button", { name: "Histogram" }),
-  ).toHaveAttribute("aria-pressed", "true")
+    zeroCostModelChart.getByRole("button", { name: /free-model/ }),
+  ).toContainText("0")
   await captureVisualViews({
     page,
     extensionDir,
@@ -424,15 +416,10 @@ test("shows native settled charges and migrated reference costs", async ({
   })
   await page.reload()
   await waitForExtensionRoot(page)
-  await expect(
-    zeroCostModelChart.getByRole("button", { name: "Pie" }),
-  ).toBeDisabled()
-  await expect(
-    zeroCostModelChart.getByRole("button", { name: "Histogram" }),
-  ).toHaveAttribute("aria-pressed", "true")
+  await rankCosts.click()
   await expect(
     page
-      .getByRole("region", { name: "Recorded costs" })
+      .getByTestId(USAGE_ANALYTICS_TEST_IDS.chartsSection)
       .getByText(/^USD\s+0$/u),
   ).toBeVisible()
   await captureVisualViews({
@@ -459,15 +446,14 @@ test("shows native settled charges and migrated reference costs", async ({
   await waitForExtensionRoot(page)
   await expect(
     page
-      .getByRole("region", { name: "Recorded costs" })
+      .getByTestId(USAGE_ANALYTICS_TEST_IDS.chartsSection)
       .getByText(/^USD\s+11$/u),
   ).toBeVisible()
+  await rankCosts.click()
   await expect(
-    zeroCostModelChart.getByRole("button", { name: "Pie" }),
-  ).toBeDisabled()
-  await expect(
-    zeroCostModelChart.getByRole("button", { name: "Histogram" }),
-  ).toHaveAttribute("aria-pressed", "true")
+    zeroCostModelChart.getByRole("button", { name: /refund-model/ }),
+  ).toContainText("-1")
+  await expect(zeroCostModelChart).not.toContainText("%")
   await captureVisualViews({
     page,
     extensionDir,
@@ -498,14 +484,17 @@ test("shows native settled charges and migrated reference costs", async ({
   await page.reload()
   await waitForExtensionRoot(page)
   await expect(referenceSummary.getByText("$0", { exact: true })).toBeVisible()
-  await expect(zeroCostModelChart.locator("canvas")).toBeVisible()
+  await rankCosts.click()
+  await expect(
+    zeroCostModelChart.getByRole("button", { name: /fresh-free-model/ }),
+  ).toContainText("0")
 })
 
-test("filters usage analytics by site, account, token, and opens usage settings", async ({
+test("filters usage analytics by range, account, token, and opens usage settings", async ({
   context,
   extensionId,
   page,
-}, testInfo) => {
+}) => {
   const serviceWorker = await getServiceWorker(context)
   const { yesterdayKey, todayKey } =
     await seedUsageAnalyticsJourneyData(serviceWorker)
@@ -517,21 +506,12 @@ test("filters usage analytics by site, account, token, and opens usage settings"
   await expect(
     page.getByRole("heading", { name: "Usage Analytics" }),
   ).toBeVisible()
-  await expect(page.getByText("Daily overview")).toBeVisible()
+  await expect(page.getByText("Usage trend")).toBeVisible()
   await expect(page.getByText("Model distribution")).toBeVisible()
-  await expect(page.getByText("Latency trend")).toBeVisible()
-
+  await expect(page.getByText("Latency distribution")).toBeVisible()
+  await page.getByRole("button", { name: "Date range" }).click()
   const endDate = page.getByRole("textbox", { name: "End date", exact: true })
   await expect(endDate).toHaveValue(todayKey)
-  if (process.env.AAH_VISUAL_CAPTURE_DIR) {
-    await page
-      .locator('[data-slot="card"]')
-      .filter({ has: endDate })
-      .screenshot({
-        path: testInfo.outputPath("usage-date-filters.png"),
-        animations: "disabled",
-      })
-  }
   await page
     .getByRole("button", { name: "End date: Open calendar", exact: true })
     .click()
@@ -548,8 +528,14 @@ test("filters usage analytics by site, account, token, and opens usage settings"
   await endDate.fill(todayKey)
   await endDate.press("Enter")
   await expect(endDate).toHaveValue(todayKey)
-
-  await page.getByRole("button", { name: "Usage Hub A" }).first().click()
+  await page.keyboard.press("Escape")
+  await page.getByRole("button", { name: "Accounts", exact: true }).click()
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /Usage Hub A/ })
+    .click()
+  await page.keyboard.press("Escape")
+  await page.getByRole("button", { name: "API tokens" }).click()
 
   await expect(
     page.getByRole("button", { name: "Production key (#101)" }),
@@ -562,6 +548,7 @@ test("filters usage analytics by site, account, token, and opens usage settings"
   ).toHaveCount(0)
 
   await page.getByRole("button", { name: "Production key (#101)" }).click()
+  await page.keyboard.press("Escape")
   await expect(page.getByText("Output tokens")).toBeVisible()
 
   await page.getByRole("button", { name: "Usage settings" }).click()
@@ -589,7 +576,13 @@ test("exports the selected usage analytics account range as JSON", async ({
   await expect(
     page.getByRole("heading", { name: "Usage Analytics" }),
   ).toBeVisible()
-  await page.getByRole("button", { name: "Usage Hub A" }).first().click()
+  await page.getByRole("button", { name: "Accounts", exact: true }).click()
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /Usage Hub A/ })
+    .click()
+  await page.keyboard.press("Escape")
+  await page.getByRole("button", { name: "API tokens" }).click()
   await expect(
     page.getByRole("button", { name: "Production key (#101)" }),
   ).toBeVisible()
@@ -597,6 +590,7 @@ test("exports the selected usage analytics account range as JSON", async ({
     page.getByRole("button", { name: "Sandbox key (#201)" }),
   ).toHaveCount(0)
 
+  await page.keyboard.press("Escape")
   const downloadPromise = page.waitForEvent("download")
   await page
     .getByTestId(USAGE_ANALYTICS_TEST_IDS.page)

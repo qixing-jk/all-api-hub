@@ -6,89 +6,38 @@
   },
   "charts": {
     "accountComparison": {
-      "description": "對比當前選擇下各帳號的合計用量。",
-      "series": {
-        "tokens": "總 Tokens"
-      },
       "title": "帳號對比"
     },
     "common": {
-      "chartType": {
-        "ariaLabel": "圖表型別",
-        "histogram": "直方圖",
-        "pie": "餅圖"
-      },
       "costUnit": "費用單位"
     },
     "dailyOverview": {
       "axes": {
-        "requests": "請求數",
         "tokens": "Token"
-      },
-      "description": "多指標趨勢，支援提示與縮放。",
-      "series": {
-        "completionTokens": "Completion Tokens",
-        "promptTokens": "Prompt Tokens",
-        "requests": "請求數",
-        "totalTokens": "總 Tokens"
-      },
-      "title": "每日總覽"
+      }
     },
     "latencyHistogram": {
-      "description": "目前選擇範圍內單次請求耗時的分布。",
       "series": {
         "count": "數量"
       },
       "title": "延遲分佈"
     },
     "latencyTrend": {
-      "axes": {
-        "seconds": "秒",
-        "slowCount": "慢請求數"
-      },
-      "description": "每日平均/最大延遲與慢請求數量。",
       "series": {
-        "avg": "平均",
-        "max": "最大",
-        "slow": "慢"
-      },
-      "title": "延遲趨勢"
-    },
-    "modelCostDistribution": {
-      "description": "依單位查看各模型的已結算費用。",
-      "series": {
-        "native": "已結算消耗"
-      },
-      "title": "模型消耗分佈",
-      "unavailable": "目前篩選範圍內沒有已結算的模型費用。"
+        "avg": "平均"
+      }
     },
     "modelDistribution": {
-      "description": "按所選日期範圍內總 Tokens 統計的 Top 模型。",
-      "series": {
-        "tokens": "總 Tokens"
-      },
       "title": "模型分佈"
     },
     "modelHeatmap": {
-      "description": "Top 模型在時間維度的 Tokens 強度（點擊模型可聚焦）。",
-      "series": {
-        "tokens": "總 Tokens"
-      },
-      "title": "模型 × 日期熱力圖"
+      "description": "Top 模型在時間維度的 Tokens 強度（點擊模型可聚焦）。"
     },
     "other": "其他",
     "slowModels": {
-      "description": "當前選擇下慢請求最多的模型。",
-      "series": {
-        "slowCount": "慢請求數"
-      },
       "title": "慢模型排行"
     },
     "slowTokens": {
-      "description": "當前選擇下慢請求最多的 API Token。",
-      "series": {
-        "slowCount": "慢請求數"
-      },
       "title": "慢 Token 排行"
     },
     "usageTimeHeatmap": {
@@ -99,23 +48,48 @@
       "title": "使用時間熱點"
     }
   },
+  "dashboard": {
+    "activity": "時段與熱度矩陣",
+    "add": "新增帳號後即可收集用量。",
+    "allModels": "包含所有模型。",
+    "collectionSupported": "曾成功收集",
+    "collectionUnknown": "收集能力待確認",
+    "collectionUnsupported": "暫不支援收集",
+    "cost": "費用",
+    "day": "按日",
+    "days": "{{days}} 天",
+    "diagnostics": "延遲與慢速請求診斷",
+    "disabledHint": "請先啟用或新增帳號，再同步用量日誌。",
+    "exportHelp": "JSON 包含所選帳號與日期內的所有模型和 Token。",
+    "first": "同步帳號記錄後，即可在此查看用量。",
+    "health": "同步健康狀態",
+    "help": "如何收集？",
+    "issues": "異常",
+    "latencyHelp": "P50 和 P95 由延遲分組估算，不含未記錄耗時的請求。",
+    "matrix": "模型用量矩陣",
+    "noMatchHint": "請嘗試重設篩選條件，或變更帳號、Token 和時間範圍。",
+    "overlay": "疊加請求數",
+    "paused": "自動同步已暫停",
+    "pausedHint": "暫停不會刪除已有歷史。可手動同步，或前往用量設定重新開啟自動同步。",
+    "pending": "同步待更新帳號",
+    "rankings": "模型與帳號排行",
+    "resume": "繼續擷取",
+    "slow": "慢請求率 ≥ 5 秒",
+    "syncHelp": "可重試失敗帳號或繼續擷取遭截斷的記錄。取消會在目前請求結束後停止。",
+    "trend": "用量趨勢",
+    "week": "按週"
+  },
   "description": "依帳號、模型和時間查看請求量、Token 用量與費用。",
   "empty": {
-    "description": "請先在 設定 → 帳號用量 中開啟同步，然後點擊“立即同步”拉取最近的用量歷史。",
     "title": "暫無用量歷史資料"
   },
   "filters": {
     "accounts": "帳號",
-    "accountsHint": "可選擇部分帳號（不選擇表示站點範圍內全部）。",
     "allAccounts": "全部帳號",
-    "allSites": "全部站點",
     "allTokens": "全部 Token",
     "endDay": "結束日期",
-    "sites": "站點",
-    "sitesHint": "可選擇部分站點（不選擇表示全部）。",
     "startDay": "開始日期",
     "tokens": "API Token",
-    "tokensHint": "按 API 金鑰篩選已記錄的請求（不選擇表示所選帳號的全部金鑰）。",
     "unknownToken": "未知 Token"
   },
   "hover": {
@@ -142,10 +116,10 @@
     "success": {
       "exported": "已匯出",
       "settingsSaved": "設定已儲存",
-      "syncCompleted": "同步完成（成功：{{success}}，跳過：{{skipped}}，失敗：{{error}}，不支援：{{unsupported}}）",
-      "syncCompletedNoSummary": "同步完成"
+      "syncCompleted": "同步完成（成功：{{success}}，跳過：{{skipped}}，失敗：{{error}}，不支援：{{unsupported}}）"
     },
     "warning": {
+      "pruneFailed": "設定已儲存，但無法清理過期歷史。請重新套用設定。",
       "scheduleFallback": "目前瀏覽器不支援定時排程，已自動改為「帳號重新整理後同步」：{{warning}}",
       "syncCompletedWithIssues": "同步已完成，但仍有未完成的帳號（成功：{{success}}，跳過：{{skipped}}，失敗：{{error}}，不支援：{{unsupported}}）"
     }
@@ -153,16 +127,13 @@
   "settings": {
     "alarmUnsupported": "當前瀏覽器不支援 Alarms API，無法使用類 Cron 排程。",
     "enabled": "用量歷史同步",
-    "enabledHint": "開啟後僅儲存有限的每日聚合資料（不會儲存原始日誌）。",
+    "enabledHint": "開啟分析頁時，同步超過 60 分鐘未成功更新的啟用帳號。預設也會隨帳號重新整理同步。僅儲存彙總資料。",
     "retentionDays": "保留天數",
-    "scheduleMode": "自動同步方式",
-    "scheduleModePlaceholder": "請選擇自動同步方式",
     "scheduleModes": {
-      "afterRefresh": "在帳號重新整理後",
-      "alarm": "類 Cron（需要 Alarms API）",
       "manual": "僅手動"
     },
-    "syncIntervalHours": "最小同步間隔（小時）"
+    "syncIntervalHours": "最小同步間隔（小時）",
+    "timer": "背景定時同步"
   },
   "status": {
     "never": "從未",
@@ -198,7 +169,6 @@
     "settingsDescription": "配置用量歷史聚合資料的儲存與排程方式。",
     "settingsTitle": "用量歷史同步設定",
     "stateDescription": "檢視各帳號的同步狀態與最後同步時間。",
-    "stateTitle": "同步狀態",
     "table": {
       "columns": {
         "account": "帳號",

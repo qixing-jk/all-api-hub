@@ -56,6 +56,8 @@ interface UsageHistorySyncRequest {
   trigger: UsageHistorySyncTrigger
   accountIds?: string[]
   force?: boolean
+  pendingOnly?: boolean
+  runId?: string
 }
 
 /**
@@ -68,7 +70,34 @@ function clampSyncIntervalMinutes(value: unknown): number {
   return Math.min(24 * 60, Math.max(1, Math.trunc(parsed)))
 }
 
+type PageRun = {
+  controller: AbortController
+  completed: number
+}
+
+/** Start every run with independent counters. */
+function emptyTotals(): UsageHistoryBatchSyncResult["totals"] {
+  return { success: 0, skipped: 0, error: 0, unsupported: 0 }
+}
+
+/** A cancelled or ineligible run has no account results. */
+function emptyBatch(): UsageHistoryBatchSyncResult {
+  return {
+    totals: emptyTotals(),
+    perAccount: [],
+  }
+}
+
 class UsageHistoryScheduler {
+  private readonly pageRuns = new Map<string, PageRun>()
+
+  controlSync(runId: string, cancel = false) {
+    const run = this.pageRuns.get(runId)
+    if (!run) return null
+    if (cancel) run.controller.abort()
+    return { completed: run.completed }
+  }
+
   private isInitialized = false
   private runningSync: Promise<UsageHistoryBatchSyncResult | null> | null = null
 
@@ -148,8 +177,8 @@ class UsageHistoryScheduler {
         "enabled" | "retentionDays" | "scheduleMode" | "syncIntervalMinutes"
       >
     >,
-  ): Promise<{ warning?: string }> {
-    const prefs = await userPreferences.getPreferences()
+  ): Promise<{ warning?: string; pruneFailed?: boolean }> {
+    const prefs = await userPreferences.getPreferencesStrict()
     const current = prefs.usageHistory ?? DEFAULT_USAGE_HISTORY_PREFERENCES
 
     const next: UsageHistoryPreferences = {
@@ -175,19 +204,20 @@ class UsageHistoryScheduler {
         "Alarms API not supported; falling back to after-refresh scheduling."
     }
 
-    await userPreferences.savePreferences({ usageHistory: next })
-    await usageHistoryStorage.pruneAllAccounts(next.retentionDays)
+    const saved = await userPreferences.savePreferences({ usageHistory: next })
+    if (!saved.ok) {
+      if (saved.reason.type === "storage-error") throw saved.reason.error
+      throw new Error("Usage history settings changed during save")
+    }
+    const pruned = await usageHistoryStorage.pruneAllAccounts(
+      next.retentionDays,
+    )
     await this.applyScheduleFromPreferences()
 
-    return { warning }
+    return pruned ? { warning } : { warning, pruneFailed: true }
   }
 
   async runAfterRefreshSync(accountIds?: string[]) {
-    // Refreshes finish independently. Wait rather than dropping accounts that
-    // finish while a previous automatic or manual sync is still running.
-    while (this.runningSync) {
-      await this.runningSync.catch(() => null)
-    }
     return await this.runSync({
       trigger: USAGE_HISTORY_SYNC_TRIGGERS.AfterRefresh,
       accountIds,
@@ -202,24 +232,70 @@ class UsageHistoryScheduler {
     })
   }
 
-  private runSync(
+  runPageSync({
+    runId,
+    pageOpen,
+    accountIds,
+    pendingOnly,
+  }: UsageHistorySyncNowRequest) {
+    return this.runSync({
+      runId,
+      accountIds,
+      pendingOnly,
+      force: !pageOpen,
+      trigger: pageOpen
+        ? USAGE_HISTORY_SYNC_TRIGGERS.PageOpen
+        : USAGE_HISTORY_SYNC_TRIGGERS.Manual,
+    })
+  }
+
+  private async runSync(
     params: UsageHistorySyncRequest,
   ): Promise<UsageHistoryBatchSyncResult | null> {
-    if (this.runningSync) {
-      return Promise.resolve(null)
+    const { runId, trigger } = params
+    const canWait =
+      trigger === USAGE_HISTORY_SYNC_TRIGGERS.PageOpen ||
+      trigger === USAGE_HISTORY_SYNC_TRIGGERS.AfterRefresh
+    if ((this.runningSync && !canWait) || (runId && this.pageRuns.has(runId)))
+      return null
+    const run = runId
+      ? { controller: new AbortController(), completed: 0 }
+      : undefined
+    if (runId && run) this.pageRuns.set(runId, run)
+    try {
+      // Page entry and independent refreshes must recheck freshness after
+      // another import commits. A waiting page owns only its own cancellation.
+      if (this.runningSync) {
+        const cancelled =
+          run &&
+          new Promise<void>((resolve) => {
+            run.controller.signal.addEventListener("abort", () => resolve(), {
+              once: true,
+            })
+          })
+        while (this.runningSync) {
+          const previous = this.runningSync.catch(() => null)
+          await (cancelled ? Promise.race([previous, cancelled]) : previous)
+          if (run?.controller.signal.aborted) return emptyBatch()
+        }
+      }
+      this.runningSync = this.performSync(params, run).finally(() => {
+        this.runningSync = null
+      })
+      return await this.runningSync
+    } finally {
+      if (runId) this.pageRuns.delete(runId)
     }
-
-    this.runningSync = this.performSync(params).finally(() => {
-      this.runningSync = null
-    })
-    return this.runningSync
   }
 
   private async performSync(
     params: UsageHistorySyncRequest,
+    activeRun?: PageRun,
   ): Promise<UsageHistoryBatchSyncResult | null> {
     try {
-      const prefs = await userPreferences.getPreferences()
+      const prefs = params.force
+        ? await userPreferences.getPreferences()
+        : await userPreferences.getPreferencesStrict()
       const config = prefs.usageHistory ?? DEFAULT_USAGE_HISTORY_PREFERENCES
 
       const scheduleMismatch =
@@ -228,10 +304,7 @@ class UsageHistoryScheduler {
         (params.trigger === USAGE_HISTORY_SYNC_TRIGGERS.Alarm &&
           config.scheduleMode !== USAGE_HISTORY_SCHEDULE_MODE.ALARM)
       if ((!config.enabled || scheduleMismatch) && !params.force) {
-        return {
-          totals: { success: 0, skipped: 0, error: 0, unsupported: 0 },
-          perAccount: [],
-        }
+        return emptyBatch()
       }
 
       const accounts = params.accountIds?.length
@@ -251,31 +324,33 @@ class UsageHistoryScheduler {
       > = []
 
       for (const account of accounts) {
+        if (activeRun?.controller.signal.aborted) break
         const result = await syncUsageHistoryForAccount({
           accountId: account.id,
           trigger: params.trigger,
           force: params.force,
-          config,
+          pendingOnly: params.pendingOnly,
+          signal: activeRun?.controller.signal,
+          // Manual requests ignore the schedule but still recheck account eligibility.
+          config: params.force ? config : undefined,
         })
         perAccount.push(result)
+        if (activeRun) activeRun.completed = perAccount.length
       }
 
-      const totals = perAccount.reduce(
-        (acc, item) => {
-          acc[item.status] += 1
-          return acc
-        },
-        {
-          success: 0,
-          skipped: 0,
-          error: 0,
-          unsupported: 0,
-        } as UsageHistoryBatchSyncResult["totals"],
-      )
+      const totals = perAccount.reduce((acc, item) => {
+        acc[item.status] += 1
+        return acc
+      }, emptyTotals())
 
       return { totals, perAccount }
     } catch (error) {
       logger.error("Sync run failed", error)
+      if (
+        params.runId ||
+        params.trigger === USAGE_HISTORY_SYNC_TRIGGERS.PageOpen
+      )
+        throw error
       if (params.trigger === USAGE_HISTORY_SYNC_TRIGGERS.Alarm) {
         await notifyTaskResult({
           task: TASK_NOTIFICATION_TASKS.UsageHistorySync,
@@ -330,6 +405,9 @@ export function setupUsageHistoryMessagingListeners() {
     onUsageHistoryMessage(UsageHistoryMessageTypes.SyncNow, ({ data }) =>
       resolveUsageHistorySyncNowMessage(data),
     ),
+    onUsageHistoryMessage(UsageHistoryMessageTypes.ControlSync, ({ data }) =>
+      usageHistoryScheduler.controlSync(data.runId, data.cancel),
+    ),
     onUsageHistoryMessage(UsageHistoryMessageTypes.Prune, () =>
       resolveUsageHistoryPruneMessage(),
     ),
@@ -373,7 +451,10 @@ export async function resolveUsageHistorySyncNowMessage(
     const accountIds = Array.isArray(request?.accountIds)
       ? request.accountIds
       : undefined
-    const result = await usageHistoryScheduler.runManualSync(accountIds)
+    const result =
+      request?.pageOpen || request?.runId || request?.pendingOnly
+        ? await usageHistoryScheduler.runPageSync(request)
+        : await usageHistoryScheduler.runManualSync(accountIds)
     if (!result) {
       return createRuntimeMessageFailure(
         "Usage-history sync is already running",
@@ -393,7 +474,7 @@ export async function resolveUsageHistoryPruneMessage(): Promise<
   RuntimeMessageResponse<undefined>
 > {
   try {
-    const prefs = await userPreferences.getPreferences()
+    const prefs = await userPreferences.getPreferencesStrict()
     const config = prefs.usageHistory ?? DEFAULT_USAGE_HISTORY_PREFERENCES
     const ok = await usageHistoryStorage.pruneAllAccounts(config.retentionDays)
     return ok

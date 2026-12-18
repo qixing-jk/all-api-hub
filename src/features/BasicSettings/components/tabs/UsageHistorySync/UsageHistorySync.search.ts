@@ -1,3 +1,5 @@
+import { BASIC_SETTINGS_TAB_IDS } from "~/constants/basicSettingsTabs"
+import { SETTINGS_ANCHORS } from "~/constants/settingsAnchors"
 import {
   buildControlDefinition,
   buildSectionDefinition,
@@ -5,130 +7,90 @@ import {
 } from "~/features/OptionsSearch/registryHelpers"
 import type { OptionsSearchItemDefinition } from "~/features/OptionsSearch/types"
 
+const usageBreadcrumbs = [
+  ...DEFAULT_BREADCRUMBS,
+  "settings:tabs.accountUsage",
+  "usageAnalytics:syncTab.settingsTitle",
+] as const
+
 export const usageHistorySyncSearchSections: OptionsSearchItemDefinition[] = [
   buildSectionDefinition(
     "section:usage-history-sync",
-    "accountUsage",
-    "usage-history-sync",
+    BASIC_SETTINGS_TAB_IDS.AccountUsage,
+    SETTINGS_ANCHORS.USAGE_HISTORY_SYNC,
     "usageAnalytics:syncTab.settingsTitle",
     300,
     { keywordKeys: ["common:actions.reset"] },
-  ),
-  buildSectionDefinition(
-    "section:usage-history-sync-state",
-    "accountUsage",
-    "usage-history-sync-state",
-    "usageAnalytics:syncTab.stateTitle",
-    301,
   ),
 ]
 
 export const usageHistorySyncSearchControls: OptionsSearchItemDefinition[] = [
   buildControlDefinition(
     "control:usage-history-sync-enabled",
-    "accountUsage",
-    "usage-history-sync-enabled",
+    BASIC_SETTINGS_TAB_IDS.AccountUsage,
+    SETTINGS_ANCHORS.USAGE_HISTORY_ENABLED,
     "usageAnalytics:settings.enabled",
     600,
     {
       descriptionKey: "usageAnalytics:settings.enabledHint",
-      breadcrumbsKeys: [
-        ...DEFAULT_BREADCRUMBS,
-        "settings:tabs.accountUsage",
-        "usageAnalytics:syncTab.settingsTitle",
-      ],
+      breadcrumbsKeys: [...usageBreadcrumbs],
       keywords: ["usage", "sync", "history"],
     },
   ),
   buildControlDefinition(
     "control:usage-history-sync-schedule-mode",
-    "accountUsage",
-    "usage-history-sync-schedule-mode",
-    "usageAnalytics:settings.scheduleMode",
+    BASIC_SETTINGS_TAB_IDS.AccountUsage,
+    SETTINGS_ANCHORS.USAGE_HISTORY_SCHEDULE_MODE,
+    "usageAnalytics:settings.timer",
     601,
     {
-      descriptionKey: "usageAnalytics:settings.scheduleModePlaceholder",
-      breadcrumbsKeys: [
-        ...DEFAULT_BREADCRUMBS,
-        "settings:tabs.accountUsage",
-        "usageAnalytics:syncTab.settingsTitle",
-      ],
-      keywords: ["usage", "sync", "alarm", "after refresh", "manual"],
+      descriptionKey: "usageAnalytics:settings.enabledHint",
+      breadcrumbsKeys: [...usageBreadcrumbs],
+      keywords: ["usage", "sync", "alarm", "after refresh"],
+    },
+  ),
+  buildControlDefinition(
+    "control:usage-history-sync-manual",
+    BASIC_SETTINGS_TAB_IDS.AccountUsage,
+    SETTINGS_ANCHORS.USAGE_HISTORY_MANUAL,
+    "usageAnalytics:settings.scheduleModes.manual",
+    605,
+    {
+      breadcrumbsKeys: [...usageBreadcrumbs],
+      keywords: ["manual", "usage", "sync"],
     },
   ),
   buildControlDefinition(
     "control:usage-history-sync-retention-days",
-    "accountUsage",
-    "usage-history-sync-retention-days",
+    BASIC_SETTINGS_TAB_IDS.AccountUsage,
+    SETTINGS_ANCHORS.USAGE_HISTORY_RETENTION_DAYS,
     "usageAnalytics:settings.retentionDays",
     602,
     {
-      breadcrumbsKeys: [
-        ...DEFAULT_BREADCRUMBS,
-        "settings:tabs.accountUsage",
-        "usageAnalytics:syncTab.settingsTitle",
-      ],
+      breadcrumbsKeys: [...usageBreadcrumbs],
       keywords: ["usage", "sync", "retention", "days"],
     },
   ),
   buildControlDefinition(
     "control:usage-history-sync-interval-hours",
-    "accountUsage",
-    "usage-history-sync-interval-hours",
+    BASIC_SETTINGS_TAB_IDS.AccountUsage,
+    SETTINGS_ANCHORS.USAGE_HISTORY_INTERVAL_HOURS,
     "usageAnalytics:settings.syncIntervalHours",
     603,
     {
-      breadcrumbsKeys: [
-        ...DEFAULT_BREADCRUMBS,
-        "settings:tabs.accountUsage",
-        "usageAnalytics:syncTab.settingsTitle",
-      ],
+      breadcrumbsKeys: [...usageBreadcrumbs],
       keywords: ["usage", "sync", "interval", "hours"],
     },
   ),
   buildControlDefinition(
     "control:usage-history-sync-apply-settings",
-    "accountUsage",
-    "usage-history-sync-apply-settings",
+    BASIC_SETTINGS_TAB_IDS.AccountUsage,
+    SETTINGS_ANCHORS.USAGE_HISTORY_APPLY_SETTINGS,
     "usageAnalytics:actions.applySettings",
     604,
     {
-      breadcrumbsKeys: [
-        ...DEFAULT_BREADCRUMBS,
-        "settings:tabs.accountUsage",
-        "usageAnalytics:syncTab.settingsTitle",
-      ],
+      breadcrumbsKeys: [...usageBreadcrumbs],
       keywords: ["usage", "sync", "apply", "save"],
-    },
-  ),
-  buildControlDefinition(
-    "control:usage-history-sync-now",
-    "accountUsage",
-    "usage-history-sync-sync-now",
-    "usageAnalytics:actions.syncNow",
-    605,
-    {
-      breadcrumbsKeys: [
-        ...DEFAULT_BREADCRUMBS,
-        "settings:tabs.accountUsage",
-        "usageAnalytics:syncTab.settingsTitle",
-      ],
-      keywords: ["usage", "sync now", "manual sync"],
-    },
-  ),
-  buildControlDefinition(
-    "control:usage-history-refresh-status",
-    "accountUsage",
-    "usage-history-sync-refresh-status",
-    "usageAnalytics:syncTab.actions.refreshStatus",
-    606,
-    {
-      breadcrumbsKeys: [
-        ...DEFAULT_BREADCRUMBS,
-        "settings:tabs.accountUsage",
-        "usageAnalytics:syncTab.settingsTitle",
-      ],
-      keywords: ["usage", "refresh status", "sync status"],
     },
   ),
 ]

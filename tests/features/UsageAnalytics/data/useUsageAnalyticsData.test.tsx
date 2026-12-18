@@ -2,7 +2,9 @@ import { act, renderHook, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { useUsageAnalyticsData } from "~/features/UsageAnalytics/data/useUsageAnalyticsData"
-import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
+import { useUsageAnalyticsFilters } from "~/features/UsageAnalytics/filtering/useUsageAnalyticsFilters"
+import { accountConfigStore } from "~/services/accounts/accountStorage/accountConfigStore"
+import { createEmptyUsageHistoryAccountStore } from "~/services/history/usageHistory/core"
 import { usageHistoryStorage } from "~/services/history/usageHistory/storage"
 import {
   PRODUCT_ANALYTICS_ACTION_IDS,
@@ -22,8 +24,8 @@ const { startProductAnalyticsActionMock, completeProductAnalyticsActionMock } =
     completeProductAnalyticsActionMock: vi.fn(),
   }))
 
-vi.mock("~/services/accounts/accountStorage/accountQueries", () => ({
-  accountQueries: { getAllAccounts: vi.fn() },
+vi.mock("~/services/accounts/accountStorage/accountConfigStore", () => ({
+  accountConfigStore: { readAccounts: vi.fn() },
 }))
 
 vi.mock("~/services/history/usageHistory/storage", () => ({
@@ -44,7 +46,7 @@ describe("useUsageAnalyticsData", () => {
 
   it("rejects an older complete snapshot after a newer refresh", async () => {
     const oldAccounts = createDeferred<SiteAccount[]>()
-    vi.mocked(accountQueries.getAllAccounts)
+    vi.mocked(accountConfigStore.readAccounts)
       .mockReturnValueOnce(oldAccounts.promise)
       .mockResolvedValueOnce([buildSiteAccount({ id: "new" })])
     vi.mocked(usageHistoryStorage.getStore).mockResolvedValue({
@@ -65,7 +67,7 @@ describe("useUsageAnalyticsData", () => {
     async (outcome) => {
       const oldAccounts = createDeferred<SiteAccount[]>()
       const newAccounts = createDeferred<SiteAccount[]>()
-      vi.mocked(accountQueries.getAllAccounts)
+      vi.mocked(accountConfigStore.readAccounts)
         .mockReturnValueOnce(oldAccounts.promise)
         .mockReturnValueOnce(newAccounts.promise)
       vi.mocked(usageHistoryStorage.getStore).mockResolvedValue({
@@ -96,7 +98,7 @@ describe("useUsageAnalyticsData", () => {
 
   it("does not admit retained reloads after unmount", async () => {
     const pending = createDeferred<SiteAccount[]>()
-    vi.mocked(accountQueries.getAllAccounts).mockReturnValueOnce(
+    vi.mocked(accountConfigStore.readAccounts).mockReturnValueOnce(
       pending.promise,
     )
     vi.mocked(usageHistoryStorage.getStore).mockResolvedValue({
@@ -110,7 +112,7 @@ describe("useUsageAnalyticsData", () => {
       pending.resolve([])
       await reload({ trackAnalytics: true })
     })
-    expect(accountQueries.getAllAccounts).toHaveBeenCalledOnce()
+    expect(accountConfigStore.readAccounts).toHaveBeenCalledOnce()
     expect(startProductAnalyticsActionMock).not.toHaveBeenCalled()
   })
 
@@ -124,7 +126,7 @@ describe("useUsageAnalyticsData", () => {
       disabled: true,
     })
 
-    vi.mocked(accountQueries.getAllAccounts)
+    vi.mocked(accountConfigStore.readAccounts)
       .mockResolvedValueOnce([enabledAccount, disabledAccount] as any)
       .mockResolvedValueOnce([enabledAccount] as any)
     vi.mocked(usageHistoryStorage.getStore)
@@ -168,7 +170,7 @@ describe("useUsageAnalyticsData", () => {
     })
 
     await waitFor(() => {
-      expect(accountQueries.getAllAccounts).toHaveBeenCalledTimes(2)
+      expect(accountConfigStore.readAccounts).toHaveBeenCalledTimes(2)
       expect(usageHistoryStorage.getStore).toHaveBeenCalledTimes(2)
       expect(result.current.accounts.map((account) => account.id)).toEqual([
         "enabled-account",
@@ -203,25 +205,45 @@ describe("useUsageAnalyticsData", () => {
       id: "account-a",
       disabled: false,
     })
-    const initialStore = { schemaVersion: 2, accounts: {} }
+    const disabled = buildSiteAccount({ id: "disabled", disabled: true })
+    const history = createEmptyUsageHistoryAccountStore()
+    history.daily["2026-12-15"] = {
+      requests: 1,
+      totalTokens: 20,
+      promptTokens: 10,
+      completionTokens: 10,
+    }
+    const initialStore = {
+      schemaVersion: 3,
+      accounts: { "account-a": history, disabled: history },
+    } as const
 
-    vi.mocked(accountQueries.getAllAccounts)
-      .mockResolvedValueOnce([account] as any)
+    vi.mocked(accountConfigStore.readAccounts)
+      .mockResolvedValueOnce([account, disabled])
       .mockRejectedValueOnce(new Error("accounts exploded"))
     vi.mocked(usageHistoryStorage.getStore)
-      .mockResolvedValueOnce(initialStore as any)
-      .mockResolvedValueOnce(initialStore as any)
+      .mockResolvedValueOnce(initialStore)
+      .mockResolvedValueOnce({
+        schemaVersion: 3,
+        accounts: { disabled: history },
+      })
 
-    const { result } = renderHook(() => useUsageAnalyticsData())
+    const { result } = renderHook(() => {
+      const data = useUsageAnalyticsData()
+      const filters = useUsageAnalyticsFilters(data)
+      return { ...data, filters }
+    })
 
     await waitFor(() => {
       expect(result.current.isLoading).toBe(false)
       expect(result.current.accounts.map((current) => current.id)).toEqual([
         "account-a",
+        "disabled",
       ])
       expect(result.current.store).toEqual(initialStore)
     })
 
+    act(() => result.current.filters.setSelectedAccountIds(["account-a"]))
     await act(async () => {
       await result.current.loadData({ trackAnalytics: true })
     })
@@ -230,6 +252,7 @@ describe("useUsageAnalyticsData", () => {
       expect(result.current.isLoading).toBe(false)
       expect(result.current.accounts.map((current) => current.id)).toEqual([
         "account-a",
+        "disabled",
       ])
       expect(result.current.store).toEqual(initialStore)
       expect(
@@ -242,12 +265,21 @@ describe("useUsageAnalyticsData", () => {
         errorCategory: PRODUCT_ANALYTICS_ERROR_CATEGORIES.Unknown,
       },
     )
+    expect(result.current.filters.selectedAccountIds).toEqual(["account-a"])
+    act(() => result.current.filters.setSelectedAccountIds([]))
+    expect(result.current.disabledAccountIdSet.has("disabled")).toBe(true)
+    expect(result.current.filters.exportSelection?.accountIds).toEqual([
+      "account-a",
+    ])
+    expect(result.current.filters.exportPreview?.accounts).not.toHaveProperty(
+      "disabled",
+    )
     expect(result.current.loadError).toBe("accounts exploded")
     expect(result.current.hasLoadedData).toBe(true)
   })
 
   it("exposes a failure even when the rejection has no message", async () => {
-    vi.mocked(accountQueries.getAllAccounts).mockResolvedValue([])
+    vi.mocked(accountConfigStore.readAccounts).mockResolvedValue([])
     vi.mocked(usageHistoryStorage.getStore).mockRejectedValueOnce(null)
     const { result } = renderHook(() => useUsageAnalyticsData())
     await waitFor(() => expect(result.current.isLoading).toBe(false))
@@ -256,7 +288,7 @@ describe("useUsageAnalyticsData", () => {
   })
 
   it("retains the initial read error until a successful reload", async () => {
-    vi.mocked(accountQueries.getAllAccounts).mockResolvedValue([])
+    vi.mocked(accountConfigStore.readAccounts).mockResolvedValue([])
     vi.mocked(usageHistoryStorage.getStore)
       .mockRejectedValueOnce(new Error("Unsupported usage history schema"))
       .mockResolvedValueOnce({ schemaVersion: 3, accounts: {} })

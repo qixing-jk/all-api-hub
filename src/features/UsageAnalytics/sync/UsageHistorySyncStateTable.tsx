@@ -22,21 +22,24 @@ import {
   TableRow,
 } from "~/components/ui/table"
 import { Z_INDEX } from "~/constants/designTokens"
-import { BASIC_SETTINGS_TEST_IDS } from "~/features/BasicSettings/testIds"
 import { cn } from "~/lib/utils"
-import { USAGE_HISTORY_SYNC_STATES } from "~/types/usageHistory"
+import {
+  USAGE_HISTORY_SYNC_STATES,
+  type UsageHistorySyncState,
+} from "~/types/usageHistory"
 import { TIME_DISPLAY_MODES } from "~/utils/core/timeDisplay"
 
+import { USAGE_ANALYTICS_TEST_IDS } from "../testIds"
 import UsageHistorySyncRowActions from "./UsageHistorySyncRowActions"
 
-export type UsageHistorySyncState =
-  (typeof USAGE_HISTORY_SYNC_STATES)[keyof typeof USAGE_HISTORY_SYNC_STATES]
+export type { UsageHistorySyncState } from "~/types/usageHistory"
 
 export type UsageHistoryAccountRow = {
   id: string
   accountName: string
   state?: UsageHistorySyncState
   lastSyncAtMs: number | null
+  lastSuccessAt?: number
   lastError?: string
   lastWarning?: string
 }
@@ -131,7 +134,7 @@ export default function UsageHistorySyncStateTable({
             aria-label={t("syncTab.table.selectRow", {
               name: row.original.accountName,
             })}
-            data-testid={`${BASIC_SETTINGS_TEST_IDS.usageHistorySyncAccountCheckboxPrefix}-${row.original.id}`}
+            data-testid={`${USAGE_ANALYTICS_TEST_IDS.usageHistorySyncAccountCheckboxPrefix}-${row.original.id}`}
             disabled={isSyncingAll || isSyncingSelection}
           />
         ),
@@ -143,11 +146,21 @@ export default function UsageHistorySyncStateTable({
         accessorKey: SYNC_STATE_COLUMN_IDS.AccountName,
         header: t("syncTab.table.columns.account"),
         cell: ({ row }: { row: Row<UsageHistoryAccountRow> }) => (
-          <div
-            className="max-w-[clamp(3.5rem,calc(100cqw_-_10rem),16.25rem)] truncate text-sm font-medium"
-            title={row.original.accountName}
-          >
-            {row.original.accountName}
+          <div>
+            <div
+              className="max-w-full truncate text-sm font-medium @xl:max-w-[clamp(3.5rem,calc(100cqw_-_10rem),16.25rem)]"
+              title={row.original.accountName}
+            >
+              {row.original.accountName}
+            </div>
+            <div className="text-xs [overflow-wrap:anywhere] text-muted-foreground">
+              {row.original.state === USAGE_HISTORY_SYNC_STATES.Unsupported
+                ? t("dashboard.collectionUnsupported")
+                : row.original.state === USAGE_HISTORY_SYNC_STATES.Success ||
+                    row.original.lastSuccessAt !== undefined
+                  ? t("dashboard.collectionSupported")
+                  : t("dashboard.collectionUnknown")}
+            </div>
           </div>
         ),
       },
@@ -185,9 +198,16 @@ export default function UsageHistorySyncStateTable({
         id: SYNC_STATE_COLUMN_IDS.Message,
         header: t("syncTab.table.columns.message"),
         cell: ({ row }: { row: Row<UsageHistoryAccountRow> }) => (
-          <div className="space-y-density-1">
+          <div className="max-w-64 space-y-density-1 [overflow-wrap:anywhere] @max-xl:w-0 @max-xl:min-w-full @xl:min-w-28">
             {row.original.lastError && (
-              <div className="text-xs text-destructive-text">
+              <div
+                className={cn(
+                  "text-xs",
+                  row.original.state === USAGE_HISTORY_SYNC_STATES.Unsupported
+                    ? "text-muted-foreground"
+                    : "text-destructive-text",
+                )}
+              >
                 {row.original.lastError}
               </div>
             )}
@@ -212,6 +232,8 @@ export default function UsageHistorySyncStateTable({
           const isRowSyncing = isSyncingAll || syncingAccountIds.has(accountId)
           return (
             <UsageHistorySyncRowActions
+              retry={row.original.state === USAGE_HISTORY_SYNC_STATES.Error}
+              resume={Boolean(row.original.lastWarning)}
               accountId={accountId}
               isSyncing={isRowSyncing}
               onSync={(id) => onSyncAccounts([id])}
@@ -278,7 +300,9 @@ export default function UsageHistorySyncStateTable({
               hasSyncingSelectedAccount
             }
             loading={isSyncingSelection}
-            data-testid={BASIC_SETTINGS_TEST_IDS.usageHistorySyncSelectedButton}
+            data-testid={
+              USAGE_ANALYTICS_TEST_IDS.usageHistorySyncSelectedButton
+            }
           >
             {isSyncingSelection
               ? t("syncTab.actions.syncing")
@@ -298,7 +322,7 @@ export default function UsageHistorySyncStateTable({
       </div>
 
       <div className="@container overflow-auto rounded-lg border border-border">
-        <Table>
+        <Table className="@max-xl:block @max-xl:[&_tbody]:block @max-xl:[&_thead]:block @max-xl:[&_tr]:grid @max-xl:[&_tr]:grid-cols-[2rem_minmax(0,1fr)_auto_auto] @max-xl:[&_tr]:items-center">
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (
               <TableRow key={headerGroup.id}>
@@ -306,7 +330,7 @@ export default function UsageHistorySyncStateTable({
                   <TableHead
                     key={header.id}
                     className={cn(
-                      "px-1.5 whitespace-nowrap sm:px-3",
+                      "px-1.5 whitespace-nowrap sm:px-3 @max-xl:flex @max-xl:items-center @max-xl:nth-[n+3]:hidden",
                       header.column.id === SYNC_STATE_COLUMN_IDS.Actions &&
                         cn(
                           "sticky right-0 border-l bg-background",
@@ -328,7 +352,10 @@ export default function UsageHistorySyncStateTable({
           <TableBody>
             {isInitialLoading ? (
               <TableRow>
-                <TableCell colSpan={columns.length} className="h-32">
+                <TableCell
+                  colSpan={columns.length}
+                  className="h-32 @max-xl:col-span-4"
+                >
                   <div className="text-sm text-muted-foreground">
                     {t("syncTab.table.loading")}
                   </div>
@@ -344,10 +371,16 @@ export default function UsageHistorySyncStateTable({
                     <TableCell
                       key={cell.id}
                       className={cn(
-                        "px-1.5 py-density-3 sm:px-3",
+                        "px-1.5 py-density-3 sm:px-3 @max-xl:min-w-0 @max-xl:py-2",
+                        cell.column.id === SYNC_STATE_COLUMN_IDS.LastSyncAt &&
+                          "@max-xl:col-span-3 @max-xl:col-start-2 @max-xl:row-start-2 @max-xl:pt-0",
+                        cell.column.id === SYNC_STATE_COLUMN_IDS.Message &&
+                          (row.original.lastError || row.original.lastWarning
+                            ? "@max-xl:col-span-3 @max-xl:col-start-2 @max-xl:row-start-3 @max-xl:pt-0"
+                            : "@max-xl:hidden"),
                         cell.column.id === SYNC_STATE_COLUMN_IDS.Actions &&
                           cn(
-                            "sticky right-0 border-l bg-background group-hover/row:bg-muted group-has-aria-expanded/row:bg-muted group-data-[state=selected]/row:bg-muted",
+                            "group-hover/row:bg-muted group-has-aria-expanded/row:bg-muted group-data-[state=selected]/row:bg-muted @xl:sticky @xl:right-0 @xl:border-l @xl:bg-background",
                             Z_INDEX.tableStickyCell,
                           ),
                       )}
