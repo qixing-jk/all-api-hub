@@ -952,3 +952,57 @@ it("keeps pairwise deltas but withholds the minimum when a timed route cannot be
   fireEvent.click(screen.getByText(/pricePreview.restore/))
   expect(screen.getByText("modelList:groupQuotes.lowest")).toBeVisible()
 })
+
+it("keeps the USD minimum independent of token meters in a different currency", () => {
+  const other = row("night", 3, valley)
+  other.rates.input = { ...other.rates.input!, currency: "CNY" }
+  other.rates.output = other.rates.input
+  const partial = row("base", 1)
+  partial.rates.input = { ...partial.rates.input!, currency: "CNY" }
+  const rows = [
+    route("fixed", [row("base", 2)]),
+    route("valid", [row("base", 3), row("night", 1, valley)]),
+    route("mixed", [other]),
+    route("partial", [partial]),
+  ]
+  renderModelList(
+    <PricePreview timeZone={zone}>
+      <ModelGroupQuotes
+        groups={rows.map((row) => row.offer.scope.id)}
+        currentGroup="fixed"
+        currentOffer={rows[0]!.offer}
+        currentPrice={rows[0]}
+        hasRouteOffer
+        showQuickSwitch
+        readRows={() => rows}
+        onSelect={vi.fn()}
+        part={QUOTE_PARTS.SUMMARY}
+      />
+    </PricePreview>,
+  )
+  fireEvent.click(screen.getByText("00:30"))
+  expect(screen.getByText("-50%")).toBeVisible()
+  expect(screen.getByRole("group", { name: "valid" })).toContainElement(
+    screen.getByText("modelList:groupQuotes.lowest"),
+  )
+})
+
+it("does not apply timed completeness to a fixed-only currency", () => {
+  const timed = row("night", 3, valley)
+  timed.rates.input = { ...timed.rates.input!, currency: "CNY" }
+  const full = row("base", 2)
+  full.rates.image = {
+    ...full.rates.input!,
+    unit: PRICE_RATE_UNITS.IMAGE,
+    per: 1,
+  }
+  full.rates.output = full.rates.input!
+  const rows = [
+    route("fixed", [row("base", 1)]),
+    route("full", [full]),
+    route("other", [timed]),
+  ]
+  const projected = previewRouteRows(rows, { at: nightAt, preview: true })
+  expect(projected[2]?.rates).toMatchObject([["input", { currency: "CNY" }]])
+  expect(switchRows(projected, true)[0]?.incomplete).toBeFalsy()
+})

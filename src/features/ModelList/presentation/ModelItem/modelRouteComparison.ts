@@ -51,27 +51,33 @@ export function switchRows(
   rows: ProjectedQuoteRow[],
   previewing = false,
 ): RouteSwitchRow[] {
-  const meters =
-    previewing && rows.some(hasTimedRates)
-      ? Array.from(
-          new Set(
-            rows
-              .filter((row) => !row.routeQuote)
-              .flatMap((row) =>
-                row.rates
-                  .filter(([, r]) => r.unit === PRICE_RATE_UNITS.TOKEN)
-                  .map(([meter]) => meter),
-              ),
-          ),
-        )
-      : undefined
+  // Use the same primary meter, asset and unit as the minimum calculation.
+  const required = new Map<string, { meters: Set<string>; timed: boolean }>()
+  if (previewing) {
+    for (const row of rows) {
+      const primary = row.flatRates[0]
+      if (row.routeQuote || primary?.price.unit !== PRICE_RATE_UNITS.TOKEN)
+        continue
+      const group = required.get(primary.domain) ?? {
+        meters: new Set<string>(),
+        timed: false,
+      }
+      group.timed ||= hasTimedRates(row)
+      for (const [meter, rate] of row.rates)
+        if (rate.unit === PRICE_RATE_UNITS.TOKEN) group.meters.add(meter)
+      required.set(primary.domain, group)
+    }
+  }
   return rows.flatMap((row) => {
     const scope = switchableScope(row.offer)
+    const primary = row.flatRates[0]
+    const group = !row.routeQuote && primary && required.get(primary.domain)
     const incomplete =
-      !!meters &&
-      !row.routeQuote &&
-      row.rates.some(([, r]) => r.unit === PRICE_RATE_UNITS.TOKEN) &&
-      meters.some((meter) => !row.rates.some(([m]) => meter === m))
+      !!group &&
+      group.timed &&
+      Array.from(group.meters).some(
+        (meter) => !row.rates.some(([m]) => meter === m),
+      )
     const unpricedAtPreview =
       previewing && !row.rates.length && hasTimedRates(row)
     return scope ? [{ scope, row, incomplete, unpricedAtPreview }] : []
@@ -212,7 +218,11 @@ export function compareRoutes(
       : undefined
 
   const completeRatesOnly =
-    !!primary?.meter && routes.some((route) => route.incomplete)
+    !!primary?.meter &&
+    routes.some(
+      ({ incomplete, points }) =>
+        incomplete && points[0]?.domain === primary.domain,
+    )
   return routes.map(({ scope, row, points }) => {
     const selected = scope.id === activeId
     const differences = points.flatMap(({ amount, domain, meter }) => {
