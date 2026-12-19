@@ -7,6 +7,23 @@ export const PASSWORD_STRENGTH_SAMPLES = [
   "ABC0837XYZ_4bsevy5",
 ] as const
 
+/** Resetting extra-large text can recenter the dialog between boundingBox calls. */
+async function expectVerticallyCentered(
+  first: Locator,
+  second: Locator,
+  width: number,
+) {
+  const centers = await first.or(second).evaluateAll((elements) =>
+    elements.map((element) => {
+      const { y, height } = element.getBoundingClientRect()
+      return y + height / 2
+    }),
+  )
+  const message = `${second} at ${width}px`
+  expect(centers, message).toHaveLength(2)
+  expect(centers[0]!, message).toBeCloseTo(centers[1]!, 0)
+}
+
 /** Check all five groups and all four inline actions at actual field widths. */
 export async function expectGroupedPasswordToFit(
   panel: Locator,
@@ -61,12 +78,8 @@ export async function expectGroupedPasswordToFit(
       0,
     )
     const meter = (await strength.boundingBox())!
-    const title = (await label.boundingBox())!
     expect(meter.x + meter.width).toBeCloseTo(bounds.x + bounds.width, 0)
-    expect(meter.y + meter.height / 2).toBeCloseTo(
-      title.y + title.height / 2,
-      0,
-    )
+    await expectVerticallyCentered(label, strength, width)
     await expect(generate.getByText("生成")).toBeVisible({
       visible: bounds.width >= 352,
     })
@@ -83,7 +96,7 @@ export async function expectGroupedPasswordToFit(
       right = box.x + box.width
       expect(right).toBeLessThanOrEqual(bounds.x + bounds.width)
       expect(box.width).toBeGreaterThanOrEqual(24)
-      expect(box.y + box.height / 2).toBeCloseTo(field.y + field.height / 2, 0)
+      await expectVerticallyCentered(password, action, width)
     }
     const checkExtraLargeText = width === 340 || width === 375
     if (checkExtraLargeText) {
