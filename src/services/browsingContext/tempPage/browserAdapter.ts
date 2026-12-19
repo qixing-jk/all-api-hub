@@ -1,5 +1,6 @@
 import { RuntimeActionIds } from "~/constants/runtimeActions"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
+import { WEIWAN_ORIGINS } from "~/services/accountSiteDefinitions/identifiers"
 import { startAbortableTask } from "~/services/apiTransport/abortableTask"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import {
@@ -196,11 +197,18 @@ export async function prepareTempContextFetchOptions(params: {
       )
 
       if (!isProtectionBypassFirefoxEnv()) {
-        // Chromium: inject Cookie header per-tab using DNR.
+        // Weiwan verifies the saved login for one key write in this tab.
+        const method = rawOptions.method?.toLowerCase()
+        const weiwanKeyWrite =
+          (method === "post" || method === "delete") &&
+          WEIWAN_ORIGINS.some((origin) =>
+            url.startsWith(`${origin}/api/token/`),
+          )
         const authRuleId = await applyTempWindowCookieRule({
           tabId,
           url,
           cookieHeader: mergedCookieHeader,
+          ...(weiwanKeyWrite ? { exactRequestMethod: method } : {}),
         })
 
         if (authRuleId) {

@@ -572,6 +572,41 @@ describe("browserAdapter", () => {
   })
 
   describe("prepareTempContextFetchOptions", () => {
+    it.each([
+      ["https://weiwan.me", "POST", "/api/token/"],
+      ["https://mujian.online", "DELETE", "/api/token/22"],
+      ["https://manliao.cyou", "POST", "/api/token/"],
+    ])(
+      "limits the %s key Cookie to the requested %s %s",
+      async (origin, method, path) => {
+        vi.spyOn(cookieHelper, "getCookieHeaderForUrl").mockResolvedValue("")
+        const inject = vi
+          .spyOn(dnrCookieInjector, "applyTempWindowCookieRule")
+          .mockResolvedValue(1001)
+        const url = origin + path
+        await prepareTempContextFetchOptions({
+          tabId: 5,
+          url,
+          rawOptions: { method, credentials: "include" },
+          resolvedAuthType: AuthTypeEnum.Cookie,
+          cookieAuthSessionCookie: "storefront_customer=saved-login",
+        })
+        const { condition } = dnrCookieInjector.buildTempWindowCookieRule(
+          inject.mock.calls[0]![0],
+        )
+        const matches = new RegExp(condition.regexFilter)
+        expect(matches.test(url)).toBe(true)
+        expect(matches.test(origin + "/api/storefront/session")).toBe(false)
+        expect(matches.test(url + "1")).toBe(false)
+        expect(matches.test(url + "?p=1")).toBe(false)
+        expect(condition).toMatchObject({
+          tabIds: [5],
+          isUrlFilterCaseSensitive: true,
+          requestMethods: [method.toLowerCase()],
+        })
+      },
+    )
+
     it("installs one combined Cookie rule instead of a preliminary WAF rule for an explicit session", async () => {
       vi.spyOn(cookieHelper, "getCookieHeaderForUrl").mockResolvedValue(
         "acw_sc__v2=clearance",
@@ -582,7 +617,7 @@ describe("browserAdapter", () => {
       const result = await prepareTempContextFetchOptions({
         tabId: 5,
         url: "https://anyrouter.top/api/user/self",
-        rawOptions: { credentials: "omit" },
+        rawOptions: { credentials: "omit", method: "POST" },
         resolvedAuthType: AuthTypeEnum.Cookie,
         cookieAuthSessionCookie: "session=draft",
       })

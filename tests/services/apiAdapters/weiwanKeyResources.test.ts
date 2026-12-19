@@ -130,6 +130,54 @@ describe("Weiwan native key management", () => {
     },
   )
 
+  it.each(["confirmed", "unavailable"])(
+    "reconciles a success-only create once when the inventory is %s",
+    async (outcome) => {
+      const execute = vi.fn().mockResolvedValue({
+        success: true,
+        status: 200,
+        data: { success: true },
+      })
+      onTestFinished(registerBackgroundProtectionBypassExecutor({ execute }))
+      server.use(
+        http.get("https://weiwan.me/api/storefront/session", () =>
+          HttpResponse.json({
+            success: true,
+            data: { authenticated: true, user: { id: 3956, username: "me" } },
+          }),
+        ),
+        http.get("https://weiwan.me/api/token/", () => {
+          const after = execute.mock.calls.length > 0
+          if (after && outcome === "unavailable")
+            return HttpResponse.json({ success: true, data: [] })
+          const items = [token()]
+          if (after) items.push(token({ id: 22, name: "New key" }))
+          return HttpResponse.json({
+            success: true,
+            data: { page: 1, page_size: 100, total: items.length, items },
+          })
+        }),
+      )
+      const session = await getSiteTypeCapabilities(
+        SITE_TYPES.WEIWAN,
+      ).account!.keyResourceManagement!.open({
+        account: { id: request.accountId, siteType: SITE_TYPES.WEIWAN },
+        request,
+      })
+      const editor = await session.openCreateEditor("account")
+      const result = editor.submit({ ...editor.initialValues, name: "New key" })
+      if (outcome === "confirmed")
+        await expect(result).resolves.toMatchObject({
+          facts: { ref: { resourceId: "22" } },
+        })
+      else
+        await expect(result).rejects.toMatchObject({
+          failure: { code: "mutation_state_uncertain" },
+        })
+      expect(execute).toHaveBeenCalledTimes(1)
+    },
+  )
+
   it("pins the session verified for each page-origin create and delete even when browser cookies rotate", async () => {
     const { cookies } = transport
     const [login] = await browser.cookies.getAll({})

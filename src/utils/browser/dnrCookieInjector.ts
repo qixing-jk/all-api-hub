@@ -33,6 +33,10 @@ interface TempWindowCookieRuleParams {
   tabId: number
   url: string
   cookieHeader: string
+  /** Restrict an operation's Cookie to its exact URL and HTTP method. */
+  exactRequestMethod?: NonNullable<
+    browser.declarativeNetRequest.Rule["condition"]["requestMethods"]
+  >[number]
 }
 
 /**
@@ -65,7 +69,7 @@ function buildDownloadBlockRuleId(tabId: number): number {
 }
 
 /**
- * Escape a URL origin so it can be embedded safely in a DNR regex filter.
+ * Escape a URL or origin so it can be embedded safely in a DNR regex filter.
  */
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
@@ -77,6 +81,8 @@ function escapeRegExp(value: string): string {
  */
 export function buildTempWindowCookieRule(params: TempWindowCookieRuleParams) {
   const ruleId = buildRuleId(params.tabId)
+  const url = new URL(params.url)
+  url.hash = ""
 
   return {
     id: ruleId,
@@ -91,7 +97,13 @@ export function buildTempWindowCookieRule(params: TempWindowCookieRuleParams) {
     },
     condition: {
       tabIds: [params.tabId],
-      regexFilter: `^${escapeRegExp(new URL(params.url).origin)}/`,
+      ...(params.exactRequestMethod
+        ? {
+            regexFilter: `^${escapeRegExp(url.href)}$`,
+            isUrlFilterCaseSensitive: true,
+            requestMethods: [params.exactRequestMethod],
+          }
+        : { regexFilter: `^${escapeRegExp(url.origin)}/` }),
       resourceTypes: ["xmlhttprequest", "other"],
     },
   } as const
