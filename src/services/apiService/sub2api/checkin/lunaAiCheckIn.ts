@@ -82,8 +82,13 @@ export async function fetchLunaAiPointsStatus(
 }
 
 /** The same JSON contract applies to the document-bound and direct submissions. */
-export function postLunaAiCheckIn(request: ApiServiceRequest, token: string) {
+export function postLunaAiCheckIn(
+  request: ApiServiceRequest,
+  token: string,
+  beforeDispatch?: () => Promise<void>,
+) {
   return postSub2ApiCheckIn(request, LUNA_AI_CHECK_IN_ENDPOINT, {
+    beforeDispatch,
     body: JSON.stringify({ turnstile_token: token }),
   })
 }

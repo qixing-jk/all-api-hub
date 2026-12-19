@@ -17,6 +17,7 @@ import {
 } from "~/services/apiService/sub2api/auth/browserSessionClient"
 import { performLunaAiCheckIn } from "~/services/apiService/sub2api/checkin/lunaAiCheckIn"
 import * as transport from "~/services/apiTransport/request"
+import * as limiter from "~/services/apiTransport/siteRequestLimiter"
 import {
   API_DIRECT_REQUEST_REASONS,
   API_TRANSPORT_CURRENT_TAB_FALLBACK_MODES,
@@ -41,6 +42,7 @@ import {
 import * as messages from "~/utils/browser/runtimeMessages"
 import * as tempWindow from "~/utils/browser/tempWindowFetch"
 import { automaticExecution } from "~~/tests/services/protectionBypass/fixtures"
+import { createDeferred } from "~~/tests/test-utils/deferred"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
 
 const request: ApiServiceRequest = {
@@ -282,8 +284,16 @@ describe("Sub2API check-in read request", () => {
     ).toBeGreaterThan(1)
   })
 
-  it.each(["browser session", "access token", "token replaced"] as const)(
-    "submits directly when Luna explicitly disables Turnstile (%s)",
+  it.each([
+    "browser session",
+    "access token",
+    "token replaced",
+    "checked",
+    "verification enabled",
+    "verification unknown",
+    "status unavailable",
+  ] as const)(
+    "rechecks a Luna direct claim before submitting (%s)",
     async (scenario) => {
       const { account: tokenAccount, context } = prepareLunaAccessToken()
       const account =
@@ -296,7 +306,13 @@ describe("Sub2API check-in read request", () => {
       })
       const challenge = vi
         .spyOn(tempWindow, "tempWindowTurnstileFetch")
-        .mockRejectedValue(new Error("Unexpected challenge"))
+        .mockResolvedValue({
+          success: false,
+          turnstile: {
+            status: TEMP_WINDOW_TURNSTILE_STATUSES.Timeout,
+            hasTurnstile: true,
+          },
+        })
       const fetch = vi
         .spyOn(transport, "fetchApiResponse")
         .mockResolvedValueOnce({
@@ -307,6 +323,28 @@ describe("Sub2API check-in read request", () => {
             code: 0,
             message: "ok",
             data: { checked_in_today: false, checkin_turnstile_enabled: false },
+          },
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          headers: {},
+          body: {
+            code: 0,
+            message: "ok",
+            data:
+              scenario === "status unavailable"
+                ? {}
+                : {
+                    checked_in_today: scenario === "checked",
+                    ...(scenario === "verification unknown"
+                      ? {}
+                      : {
+                          checkin_turnstile_enabled:
+                            scenario === "verification enabled" ||
+                            scenario === "checked",
+                        }),
+                  },
           },
         })
         .mockResolvedValueOnce({
@@ -345,7 +383,10 @@ describe("Sub2API check-in read request", () => {
           return true
         },
       })
-      expect(challenge).not.toHaveBeenCalled()
+      if (scenario.startsWith("verification")) {
+        expect(challenge).toHaveBeenCalledOnce()
+        expect(result.reasonCode).toBe("manual_verification_required")
+      } else expect(challenge).not.toHaveBeenCalled()
       if (scenario === "token replaced") {
         expect(fetch).toHaveBeenCalledOnce()
         expect(result).toMatchObject({
@@ -354,21 +395,123 @@ describe("Sub2API check-in read request", () => {
         })
         return
       }
+      expect(
+        fetch.mock.calls
+          .slice(0, 2)
+          .map(([, params]) => params.options?.method),
+      ).toEqual(["GET", "GET"])
+      if (scenario !== "browser session" && scenario !== "access token") {
+        expect(fetch).toHaveBeenCalledTimes(2)
+        if (scenario === "checked")
+          expect(result.status).toBe("already_checked")
+        if (scenario === "status unavailable")
+          expect(result.reasonCode).toBe("status_unavailable")
+        return
+      }
       expect(result).toMatchObject({
         status: "success",
         awards: [{ amount: { value: "7" } }],
       })
-      expect(fetch).toHaveBeenCalledTimes(2)
-      expect(fetch.mock.calls[1]?.[1]).toMatchObject({
+      expect(fetch).toHaveBeenCalledTimes(3)
+      expect(fetch.mock.calls[2]?.[1]).toMatchObject({
         endpoint: "/api/v1/user/points/check-in",
         options: { method: "POST", body: '{"turnstile_token":""}' },
       })
       if (scenario === "browser session") {
-        expect(fetch.mock.calls[1]?.[0].fetchContext).toMatchObject({
+        expect(fetch.mock.calls[2]?.[0].fetchContext).toMatchObject({
           tabId: 12,
           browserSession: { id: "document-1", userId: "42" },
         })
       }
+    },
+  )
+
+  it.each(["direct", "verified", "access token"] as const)(
+    "cancels a queued Luna claim when automatic check-in is disabled (%s)",
+    async (mode) => {
+      const { account: tokenAccount, context } = prepareLunaAccessToken()
+      const {
+        account: cookieAccount,
+        session,
+        readSession,
+      } = prepareLunaSession()
+      const account = mode === "access token" ? tokenAccount : cookieAccount
+      vi.spyOn(accountSub2ApiAuthSession, "getLatestAuth").mockResolvedValue({
+        userId: tokenAccount.account_info.id,
+        accessToken: tokenAccount.account_info.access_token,
+      })
+      readSession.mockRestore()
+      const tab = vi
+        .spyOn(browser.tabs, "sendMessage")
+        .mockResolvedValue({ session })
+      const network = vi
+        .spyOn(globalThis, "fetch")
+        .mockRejectedValue(new Error("Unexpected POST"))
+      const points = {
+        ok: true,
+        status: 200,
+        headers: {},
+        body: {
+          code: 0,
+          message: "ok",
+          data: {
+            checked_in_today: false,
+            checkin_turnstile_enabled: mode === "verified",
+          },
+        },
+      }
+      const queued = createDeferred<void>()
+      const released = createDeferred<void>()
+      // Pause the real POST transport after the final GET, before it receives a slot.
+      vi.spyOn(transport, "fetchApiResponse")
+        .mockResolvedValueOnce(points)
+        .mockImplementationOnce(async () => {
+          vi.spyOn(limiter, "withSiteApiRequestLease").mockImplementationOnce(
+            async (_key, start) => {
+              queued.resolve()
+              await released.promise
+              return start().result
+            },
+          )
+          return points
+        })
+      vi.spyOn(tempWindow, "tempWindowTurnstileFetch").mockImplementation(
+        async (_params, hooks) => ({
+          ...(await hooks!.dispatchTurnstileFetch!("fixture-verification")),
+          turnstile: {
+            status: TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained,
+            hasTurnstile: true,
+          },
+        }),
+      )
+      const execution = autoCheckinMethodRegistry.resolveById(
+        AUTO_CHECKIN_METHOD_IDS.LunaAiDailyCheckIn,
+      )!.provider.forExecution!(context)
+      const proof = await execution.getAuthenticatedStatus({
+        account,
+        observedAt: Date.now(),
+      })
+      if (proof?.outcome !== "known") throw new Error("Expected known status")
+      let eligible = true
+      const claim = execution.checkIn(account, {
+        ...context,
+        statusProof: proof,
+        beforeRecoveredMutation: async () => eligible,
+      })
+      await queued.promise
+      eligible = false
+      released.resolve()
+      const result = await claim
+      expect(network).not.toHaveBeenCalled()
+      expect(tab.mock.calls.map(([, message]) => message)).not.toContainEqual(
+        expect.objectContaining({
+          action: RuntimeActionIds.ContentPerformTempWindowFetch,
+        }),
+      )
+      expect(result).toMatchObject({
+        status: "failed",
+        reasonCode: "account_unavailable",
+      })
     },
   )
 
@@ -763,48 +906,68 @@ describe("Sub2API check-in read request", () => {
     })
   })
 
-  it("hands a token session bound to a tab back to the Luna points page", async () => {
-    const context = {
-      tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Background,
-      protectionBypassExecution: automaticExecution(
-        PROTECTION_BYPASS_AUTOMATIC_FEATURES.Checkin,
-        PROTECTION_BYPASS_AUTOMATIC_TRIGGERS.Scheduled,
-      ),
-    }
-    const fetch = vi.spyOn(transport, "fetchApiResponse").mockResolvedValue({
-      ok: true,
-      status: 200,
-      headers: {},
-      body: { code: 0, message: "ok", data: { checked_in_today: false } },
-    })
-    const execution = autoCheckinMethodRegistry.resolveById(
-      AUTO_CHECKIN_METHOD_IDS.LunaAiDailyCheckIn,
-    )!.provider.forExecution!(context)
-    const proof = await execution.getAuthenticatedStatus({
-      request: {
-        ...request,
-        fetchContext: {
-          kind: API_TRANSPORT_FETCH_CONTEXT_KINDS.CURRENT_TAB,
-          tabId: 12,
-          origin: request.baseUrl,
+  it.each(["initial", "recheck"])(
+    "hands a token session bound to a tab back to the Luna points page on %s verification",
+    async (step) => {
+      const context = {
+        tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Background,
+        protectionBypassExecution: automaticExecution(
+          PROTECTION_BYPASS_AUTOMATIC_FEATURES.Checkin,
+          PROTECTION_BYPASS_AUTOMATIC_TRIGGERS.Scheduled,
+        ),
+      }
+      const fetch = vi.spyOn(transport, "fetchApiResponse").mockResolvedValue({
+        ok: true,
+        status: 200,
+        headers: {},
+        body: { code: 0, message: "ok", data: { checked_in_today: false } },
+      })
+      if (step === "recheck") {
+        fetch.mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          headers: {},
+          body: {
+            code: 0,
+            message: "ok",
+            data: { checked_in_today: false, checkin_turnstile_enabled: false },
+          },
+        })
+      }
+      const execution = autoCheckinMethodRegistry.resolveById(
+        AUTO_CHECKIN_METHOD_IDS.LunaAiDailyCheckIn,
+      )!.provider.forExecution!(context)
+      const proof = await execution.getAuthenticatedStatus({
+        request: {
+          ...request,
+          fetchContext: {
+            kind: API_TRANSPORT_FETCH_CONTEXT_KINDS.CURRENT_TAB,
+            tabId: 12,
+            origin: request.baseUrl,
+          },
         },
-      },
-      observedAt: Date.now(),
-    })
-    if (proof?.outcome !== "known") throw new Error("Expected known status")
-    const result = await execution.checkIn(
-      buildSiteAccount({
-        site_url: request.baseUrl,
-        authType: AuthTypeEnum.AccessToken,
-      }),
-      { ...context, statusProof: proof },
-    )
-    expect(result).toMatchObject({
-      status: "failed",
-      messageParams: { checkInUrl: request.baseUrl + "/points" },
-    })
-    expect(fetch).toHaveBeenCalledOnce()
-  })
+        observedAt: Date.now(),
+      })
+      if (proof?.outcome !== "known") throw new Error("Expected known status")
+      const result = await execution.checkIn(
+        buildSiteAccount({
+          site_url: request.baseUrl,
+          account_info: {
+            ...buildSiteAccount().account_info,
+            id: "42",
+            access_token: "fixture-access",
+          },
+          authType: AuthTypeEnum.AccessToken,
+        }),
+        { ...context, statusProof: proof },
+      )
+      expect(result).toMatchObject({
+        status: "failed",
+        messageParams: { checkInUrl: request.baseUrl + "/points" },
+      })
+      expect(fetch).toHaveBeenCalledTimes(step === "initial" ? 1 : 2)
+    },
+  )
 
   it.each([
     {

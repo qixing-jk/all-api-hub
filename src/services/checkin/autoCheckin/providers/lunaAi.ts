@@ -113,28 +113,48 @@ async function assertAdmitted(
   }
 }
 
+/** Keep the final day-stable points read outside the POST's site request slot. */
+async function recheckPoints(
+  request: ApiServiceRequest,
+  context: AutoCheckinProviderContext,
+  onAuthenticatedTransport: Sub2ApiCheckInStatusAuth["onAuthenticatedTransport"],
+) {
+  let requiresTurnstile = true
+  await readSub2ApiCheckInAdmission(request, async (statusRequest) => {
+    const points = await fetchLunaAiPointsStatus(statusRequest, {
+      onAuthenticatedTransport,
+    })
+    requiresTurnstile = points.turnstileEnabled !== false
+    return points
+  })
+  await assertAdmitted(request, context)
+  // The queue may outlive the saved opt-in. Only recheck local state in the slot.
+  return {
+    requiresTurnstile,
+    beforeDispatch: () => assertAdmitted(request, context),
+  }
+}
+
 /** Verification can outlive the saved account decision or today's points status. */
 function submissionHooks(
   request: ApiServiceRequest,
   context: AutoCheckinProviderContext,
   onAuthenticatedTransport: Sub2ApiCheckInStatusAuth["onAuthenticatedTransport"],
 ) {
-  const recheckPoints = async (current: ApiServiceRequest) => {
-    await readSub2ApiCheckInAdmission(current, (statusRequest) =>
-      fetchLunaAiPointsStatus(statusRequest, { onAuthenticatedTransport }),
-    )
-    await assertAdmitted(request, context)
-  }
   if (!isSub2ApiCookieBearerRequest(request)) {
     return {
       async beforeFetchDispatch() {
         await assertAdmitted(request, context)
         // The verification page holds this origin's queue until submission returns.
-        await recheckPoints({
-          ...request,
-          protectionBypassExecution: undefined,
-          directRequestReason: API_DIRECT_REQUEST_REASONS.CallerManaged,
-        })
+        await recheckPoints(
+          {
+            ...request,
+            protectionBypassExecution: undefined,
+            directRequestReason: API_DIRECT_REQUEST_REASONS.CallerManaged,
+          },
+          context,
+          onAuthenticatedTransport,
+        )
       },
     }
   }
@@ -150,8 +170,16 @@ function submissionHooks(
           LUNA_AI_CHECK_IN_ENDPOINT,
         )
       const resumed = { ...request, fetchContext }
-      await recheckPoints(resumed)
-      const response = await postLunaAiCheckIn(resumed, token)
+      const fresh = await recheckPoints(
+        resumed,
+        context,
+        onAuthenticatedTransport,
+      )
+      const response = await postLunaAiCheckIn(
+        resumed,
+        token,
+        fresh.beforeDispatch,
+      )
       return {
         success: response.ok,
         status: response.status,
@@ -198,10 +226,10 @@ export const lunaAiProvider = withSub2ApiCheckInExecution({
       binding?.kind === API_TRANSPORT_FETCH_CONTEXT_KINDS.CURRENT_TAB &&
       binding.browserSession &&
       !binding.incognito
-    if (requiresTurnstile && !boundDocument) {
-      const handoff = getBoundCheckInPageHandoff(request, checkInUrl)
-      if (handoff) return handoff
-    }
+    const handoff = boundDocument
+      ? undefined
+      : getBoundCheckInPageHandoff(request, checkInUrl)
+    if (requiresTurnstile && handoff) return handoff
     let verificationUserId: string | undefined
     const withReconnectGuidance = async (
       result: AutoCheckinProviderOutcome,
@@ -237,11 +265,23 @@ export const lunaAiProvider = withSub2ApiCheckInExecution({
         ): Promise<
           | ApiTransportResponse<unknown>
           | { verification: TempWindowTurnstileFetch }
+          | { handoff: AutoCheckinProviderOutcome }
         > => {
           if (!requiresTurnstile) {
             await assertAdmitted(authenticatedRequest, context)
-            // Luna's native points page sends an empty string when the widget is off.
-            return postLunaAiCheckIn(authenticatedRequest, "")
+            const fresh = await recheckPoints(
+              authenticatedRequest,
+              context,
+              attempt?.onAuthenticatedTransport,
+            )
+            // Luna's native points page sends an empty string only when the widget is off.
+            if (!fresh.requiresTurnstile)
+              return postLunaAiCheckIn(
+                authenticatedRequest,
+                "",
+                fresh.beforeDispatch,
+              )
+            if (handoff) return { handoff }
           }
           const requestId = safeRandomUUID(`luna-ai-checkin-${site.id}`)
           const lifecycle =
@@ -337,6 +377,7 @@ export const lunaAiProvider = withSub2ApiCheckInExecution({
             }
           : { allowAuthenticationRecovery: false },
       )
+      if ("handoff" in response) return response.handoff
       if ("verification" in response) {
         const verification = response.verification
         if (verification.pageUrl) checkInUrl = verification.pageUrl
