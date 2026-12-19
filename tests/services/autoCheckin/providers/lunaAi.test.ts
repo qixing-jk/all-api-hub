@@ -308,7 +308,7 @@ describe("Luna AI check-in verification", () => {
     await lunaAiProvider.checkIn(account, context)
 
     const [params, hooks] = vi.mocked(tempWindowTurnstileFetch).mock.calls[0]!
-    expect(hooks?.dispatchTurnstileFetch).toBeTypeOf("function")
+    expect(hooks?.boundCheckIn?.request.auth.authType).toBe(AuthTypeEnum.Cookie)
     expect(params.cookieAuthSessionCookie).toBeUndefined()
     expect(params).toMatchObject({
       authType: AuthTypeEnum.Cookie,

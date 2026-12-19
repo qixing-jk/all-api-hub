@@ -24,6 +24,7 @@ import {
   API_TRANSPORT_FETCH_CONTEXT_KINDS,
   type ApiServiceRequest,
 } from "~/services/apiTransport/type"
+import { dispatchBoundCheckIn } from "~/services/browsingContext/tempPage/boundCheckIn"
 import { discoverAccountCheckInMethods } from "~/services/checkin/autoCheckin/discovery/accountDiscovery"
 import { setCheckInSelection } from "~/services/checkin/autoCheckin/discovery/discovery"
 import { inspectAccountCheckIn } from "~/services/checkin/autoCheckin/discovery/inspection"
@@ -291,6 +292,7 @@ describe("Sub2API check-in read request", () => {
     "checked",
     "verification enabled",
     "verification unknown",
+    "authentication expired",
     "status unavailable",
   ] as const)(
     "rechecks a Luna direct claim before submitting (%s)",
@@ -325,28 +327,37 @@ describe("Sub2API check-in read request", () => {
             data: { checked_in_today: false, checkin_turnstile_enabled: false },
           },
         })
-        .mockResolvedValueOnce({
-          ok: true,
-          status: 200,
-          headers: {},
-          body: {
-            code: 0,
-            message: "ok",
-            data:
-              scenario === "status unavailable"
-                ? {}
-                : {
-                    checked_in_today: scenario === "checked",
-                    ...(scenario === "verification unknown"
+        .mockResolvedValueOnce(
+          scenario === "authentication expired"
+            ? {
+                ok: false,
+                status: 401,
+                headers: {},
+                body: { code: "INVALID_TOKEN", message: "Invalid token" },
+              }
+            : {
+                ok: true,
+                status: 200,
+                headers: {},
+                body: {
+                  code: 0,
+                  message: "ok",
+                  data:
+                    scenario === "status unavailable"
                       ? {}
                       : {
-                          checkin_turnstile_enabled:
-                            scenario === "verification enabled" ||
-                            scenario === "checked",
-                        }),
-                  },
-          },
-        })
+                          checked_in_today: scenario === "checked",
+                          ...(scenario === "verification unknown"
+                            ? {}
+                            : {
+                                checkin_turnstile_enabled:
+                                  scenario === "verification enabled" ||
+                                  scenario === "checked",
+                              }),
+                        },
+                },
+              },
+        )
         .mockResolvedValueOnce({
           ok: true,
           status: 200,
@@ -404,6 +415,8 @@ describe("Sub2API check-in read request", () => {
         expect(fetch).toHaveBeenCalledTimes(2)
         if (scenario === "checked")
           expect(result.status).toBe("already_checked")
+        if (scenario === "authentication expired")
+          expect(result.reasonCode).toBe("authentication_required")
         if (scenario === "status unavailable")
           expect(result.reasonCode).toBe("status_unavailable")
         return
@@ -426,9 +439,17 @@ describe("Sub2API check-in read request", () => {
     },
   )
 
-  it.each(["direct", "verified", "access token"] as const)(
-    "cancels a queued Luna claim when automatic check-in is disabled (%s)",
-    async (mode) => {
+  it.each([
+    ["direct", "disabled"],
+    ["verified", "disabled"],
+    ["access token", "disabled"],
+    ["access token", "token replaced"],
+    ["direct", "day changed"],
+    ["verified", "day changed"],
+    ["access token", "day changed"],
+  ] as const)(
+    "cancels a queued Luna claim when admission changes (%s, %s)",
+    async (mode, change) => {
       const { account: tokenAccount, context } = prepareLunaAccessToken()
       const {
         account: cookieAccount,
@@ -476,8 +497,14 @@ describe("Sub2API check-in read request", () => {
           return points
         })
       vi.spyOn(tempWindow, "tempWindowTurnstileFetch").mockImplementation(
-        async (_params, hooks) => ({
-          ...(await hooks!.dispatchTurnstileFetch!("fixture-verification")),
+        async (params, hooks) => ({
+          ...(await dispatchBoundCheckIn(
+            params,
+            params.pageUrl,
+            999,
+            hooks!.boundCheckIn!,
+            "fixture-verification",
+          )),
           turnstile: {
             status: TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained,
             hasTurnstile: true,
@@ -493,13 +520,27 @@ describe("Sub2API check-in read request", () => {
       })
       if (proof?.outcome !== "known") throw new Error("Expected known status")
       let eligible = true
+      let latest = account
       const claim = execution.checkIn(account, {
         ...context,
         statusProof: proof,
-        beforeRecoveredMutation: async () => eligible,
+        beforeRecoveredMutation: async (onAdmitted) => {
+          if (eligible) onAdmitted?.(latest)
+          return eligible
+        },
       })
       await queued.promise
-      eligible = false
+      if (change === "disabled") eligible = false
+      if (change === "token replaced")
+        latest = {
+          ...account,
+          account_info: {
+            ...account.account_info,
+            access_token: "different-token",
+          },
+        }
+      if (change === "day changed")
+        vi.spyOn(Date, "now").mockReturnValue(Date.now() + 86_400_000)
       released.resolve()
       const result = await claim
       expect(network).not.toHaveBeenCalled()
@@ -510,7 +551,10 @@ describe("Sub2API check-in read request", () => {
       )
       expect(result).toMatchObject({
         status: "failed",
-        reasonCode: "account_unavailable",
+        reasonCode:
+          change === "day changed"
+            ? "status_unavailable"
+            : "account_unavailable",
       })
     },
   )
@@ -575,8 +619,14 @@ describe("Sub2API check-in read request", () => {
       })
       const challenge = vi
         .spyOn(tempWindow, "tempWindowTurnstileFetch")
-        .mockImplementation(async (_params, hooks) => ({
-          ...(await hooks!.dispatchTurnstileFetch!("fixture-verification")),
+        .mockImplementation(async (params, hooks) => ({
+          ...(await dispatchBoundCheckIn(
+            params,
+            params.pageUrl,
+            999,
+            hooks!.boundCheckIn!,
+            "fixture-verification",
+          )),
           turnstile: {
             status: TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained,
             hasTurnstile: true,
@@ -737,6 +787,7 @@ describe("Sub2API check-in read request", () => {
     "replaced during read",
     "changed auth method",
     "renewed before verification",
+    "day changed",
     "checked",
     "unavailable",
     "allowed",
@@ -813,6 +864,8 @@ describe("Sub2API check-in read request", () => {
         ...context,
         statusProof: proof,
         beforeRecoveredMutation: async (onAdmitted) => {
+          if (scenario === "day changed" && get.mock.calls.length === 2)
+            vi.spyOn(Date, "now").mockReturnValue(Date.now() + 86_400_000)
           if (admitted) onAdmitted?.(latest)
           return admitted
         },
@@ -842,7 +895,7 @@ describe("Sub2API check-in read request", () => {
         expect(result).toMatchObject({
           status: "failed",
           reasonCode:
-            scenario === "unavailable"
+            scenario === "unavailable" || scenario === "day changed"
               ? "status_unavailable"
               : "account_unavailable",
         })

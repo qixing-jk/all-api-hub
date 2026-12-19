@@ -2,16 +2,17 @@ import {
   TEMP_CONTEXT_MODES,
   type TempContextMode,
 } from "~/constants/tempContextMode"
-import type { ApiTransportBrowserFetchContext } from "~/services/apiTransport/type"
+import type {
+  ApiServiceRequest,
+  ApiTransportBrowserFetchContext,
+  ApiTransportFetchContext,
+} from "~/services/apiTransport/type"
 import {
   type AuthorizedTempContextOutcome,
   type TempContextTask,
 } from "~/services/protectionBypass/contracts"
 import { type ProtectionBypassPolicyDecision } from "~/services/protectionBypass/policy"
-import type {
-  TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS,
-  TempWindowFetch,
-} from "~/types/tempWindowFetch"
+import type { TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS } from "~/types/tempWindowFetch"
 
 export type TaskParams<TKind extends TempContextTask["kind"]> = Extract<
   TempContextTask,
@@ -21,7 +22,13 @@ export type TaskParams<TKind extends TempContextTask["kind"]> = Extract<
 /** Process-local guards; never part of a serialized protected-task request. */
 export interface TempContextTaskLocalHooks {
   /** Only the verified document may submit a session-bound request. */
-  dispatchTurnstileFetch?: (token: string) => Promise<TempWindowFetch>
+  boundCheckIn?: {
+    request: ApiServiceRequest
+    beforeResume: () => Promise<void>
+    prepareDispatch: (
+      fetchContext: ApiTransportFetchContext,
+    ) => Promise<() => Promise<void>>
+  }
   beforeFetchDispatch?: () => Promise<void>
   beforeNativePageAction?: () => Promise<
     | typeof TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.AccountUnavailable

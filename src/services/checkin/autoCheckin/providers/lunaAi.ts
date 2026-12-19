@@ -10,10 +10,7 @@ import {
   AWARD_TARGETS,
 } from "~/services/amounts/financialConstants"
 import { normalizeSub2ApiAccessToken } from "~/services/apiService/sub2api/auth/authLifecycle"
-import {
-  resolveSub2ApiBrowserSession,
-  resumeSub2ApiCheckInSession,
-} from "~/services/apiService/sub2api/auth/browserSessionClient"
+import { resolveSub2ApiBrowserSession } from "~/services/apiService/sub2api/auth/browserSessionClient"
 import { isSub2ApiCookieBearerRequest } from "~/services/apiService/sub2api/auth/cookieSession"
 import {
   fetchLunaAiPointsStatus,
@@ -35,6 +32,7 @@ import {
   API_DIRECT_REQUEST_REASONS,
   API_TRANSPORT_FETCH_CONTEXT_KINDS,
   type ApiServiceRequest,
+  type ApiTransportFetchContext,
   type ApiTransportResponse,
 } from "~/services/apiTransport/type"
 import { accountAward } from "~/services/checkin/autoCheckin/awards"
@@ -44,6 +42,7 @@ import {
   AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS,
   getEffectiveAuthType,
 } from "~/services/checkin/autoCheckin/providers/shared"
+import { isCheckInObservationCurrent } from "~/services/checkin/statusObservation"
 import { AuthTypeEnum, type SiteAccount } from "~/types"
 import {
   AUTO_CHECKIN_SKIP_REASON,
@@ -120,19 +119,30 @@ async function recheckPoints(
   onAuthenticatedTransport: Sub2ApiCheckInStatusAuth["onAuthenticatedTransport"],
 ) {
   let requiresTurnstile = true
-  await readSub2ApiCheckInAdmission(request, async (statusRequest) => {
-    const points = await fetchLunaAiPointsStatus(statusRequest, {
-      onAuthenticatedTransport,
-    })
-    requiresTurnstile = points.turnstileEnabled !== false
-    return points
-  })
-  await assertAdmitted(request, context)
-  // The queue may outlive the saved opt-in. Only recheck local state in the slot.
-  return {
-    requiresTurnstile,
-    beforeDispatch: () => assertAdmitted(request, context),
+  const observedAt = await readSub2ApiCheckInAdmission(
+    request,
+    async (statusRequest) => {
+      const points = await fetchLunaAiPointsStatus(statusRequest, {
+        onAuthenticatedTransport,
+      })
+      requiresTurnstile = points.turnstileEnabled !== false
+      return points
+    },
+    (reason, observation, cause) =>
+      cause instanceof ApiError && cause.statusCode === 401
+        ? cause
+        : new Sub2ApiCheckInRecoveryBlockedError(reason, observation),
+  )
+  // The queue may outlive today's proof or the saved opt-in. Never nest a GET in the POST slot.
+  const beforeDispatch = async () => {
+    await assertAdmitted(request, context)
+    if (!isCheckInObservationCurrent(observedAt))
+      throw new Sub2ApiCheckInRecoveryBlockedError(
+        SUB2API_CHECK_IN_RECOVERY_REASONS.StatusUnavailable,
+      )
   }
+  await beforeDispatch()
+  return { requiresTurnstile, beforeDispatch }
 }
 
 /** Verification can outlive the saved account decision or today's points status. */
@@ -160,32 +170,17 @@ function submissionHooks(
   }
   // The challenge page never receives the lease. Only the original document may submit.
   return {
-    async dispatchTurnstileFetch(token: string) {
-      await assertAdmitted(request, context)
-      const fetchContext = await resumeSub2ApiCheckInSession(request)
-      if (!fetchContext)
-        throw new ApiError(
-          "Luna session unavailable",
-          401,
-          LUNA_AI_CHECK_IN_ENDPOINT,
+    boundCheckIn: {
+      request,
+      beforeResume: () => assertAdmitted(request, context),
+      async prepareDispatch(fetchContext: ApiTransportFetchContext) {
+        const fresh = await recheckPoints(
+          { ...request, fetchContext },
+          context,
+          onAuthenticatedTransport,
         )
-      const resumed = { ...request, fetchContext }
-      const fresh = await recheckPoints(
-        resumed,
-        context,
-        onAuthenticatedTransport,
-      )
-      const response = await postLunaAiCheckIn(
-        resumed,
-        token,
-        fresh.beforeDispatch,
-      )
-      return {
-        success: response.ok,
-        status: response.status,
-        headers: response.headers,
-        data: response.body,
-      }
+        return fresh.beforeDispatch
+      },
     },
   }
 }

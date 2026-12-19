@@ -29,6 +29,7 @@ import { sanitizeUrlForLog } from "~/utils/core/sanitizeUrlForLog"
 import { appendQueryParam } from "~/utils/core/url"
 import { t } from "~/utils/i18n/core"
 
+import { dispatchBoundCheckIn } from "./boundCheckIn"
 import {
   type AuthorizeTempContextAtAcquire,
   type TaskParams,
@@ -263,10 +264,7 @@ export async function executeTempWindowTurnstileFetch(
   suppressMinimize: boolean,
   sendResponse: (response?: any) => void,
   authorizeAtAcquire?: AuthorizeTempContextAtAcquire,
-  {
-    dispatchTurnstileFetch,
-    beforeFetchDispatch,
-  }: TempContextTaskLocalHooks = {},
+  { boundCheckIn, beforeFetchDispatch }: TempContextTaskLocalHooks = {},
 ) {
   const {
     originUrl,
@@ -442,9 +440,15 @@ export async function executeTempWindowTurnstileFetch(
       return
     }
 
-    if (dispatchTurnstileFetch) {
+    if (boundCheckIn) {
       // Do not prepare Cookie overrides or send the mutation to the challenge tab.
-      const response = await dispatchTurnstileFetch(token)
+      const response = await dispatchBoundCheckIn(
+        request,
+        resolvedPageUrl,
+        tabId,
+        boundCheckIn,
+        token,
+      )
       sendResponse({ ...response, turnstile })
       trackTempWindowFetchCompleted({
         actionId: PRODUCT_ANALYTICS_ACTION_IDS.RunTempWindowTurnstileFetch,
@@ -533,7 +537,7 @@ export async function executeTempWindowTurnstileFetch(
   } catch (error) {
     // Preserve local admission failures and uncertain-write errors for the caller.
     if (
-      (dispatchTurnstileFetch || beforeFetchDispatch) &&
+      (boundCheckIn || beforeFetchDispatch) &&
       turnstile.status === TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained
     )
       throw error

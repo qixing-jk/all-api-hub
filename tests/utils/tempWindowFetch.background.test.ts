@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { tempWindowOpenRouterManagementKeyAction } from "~/services/apiAdapters/openrouter/keys/managementKeyActionClient"
+import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import {
   PROTECTION_BYPASS_AUTOMATIC_TRIGGERS,
   PROTECTION_BYPASS_FEATURES,
@@ -9,6 +10,7 @@ import {
   PROTECTION_BYPASS_USER_COMMANDS,
   TEMP_CONTEXT_TASK_KINDS,
 } from "~/services/protectionBypass/contracts"
+import { AuthTypeEnum } from "~/types/auth"
 import * as tempWindowFetchClient from "~/utils/browser/tempWindowFetch"
 import {
   registerBackgroundProtectionBypassExecutor,
@@ -67,6 +69,34 @@ describe("tempWindowFetch helpers (background context)", () => {
     ).rejects.toThrow("Browser fetch guards require background execution")
     expect(sendRuntimeMessageMock).not.toHaveBeenCalled()
     expect(executeProtectionBypassTaskMock).not.toHaveBeenCalled()
+  })
+
+  it("keeps a bound check-in in the background even when the page has no executor", async () => {
+    unregisterExecutor()
+    const origin = "https://luna-ai.shop"
+    await expect(
+      tempWindowTurnstileFetch(
+        {
+          protectionBypassExecution: testExecution,
+          originUrl: origin,
+          pageUrl: origin + "/points",
+          fetchUrl: origin + "/api/v1/user/points/check-in",
+          fetchOptions: { method: "POST" },
+        },
+        {
+          boundCheckIn: {
+            request: {
+              baseUrl: origin,
+              auth: { authType: AuthTypeEnum.Cookie, userId: "7" },
+              directRequestReason: API_DIRECT_REQUEST_REASONS.CallerManaged,
+            },
+            beforeResume: vi.fn(),
+            prepareDispatch: vi.fn(),
+          },
+        },
+      ),
+    ).rejects.toThrow("Browser fetch guards require background execution")
+    expect(sendRuntimeMessageMock).not.toHaveBeenCalled()
   })
 
   it.each([true, false])(
