@@ -6,89 +6,38 @@
   },
   "charts": {
     "accountComparison": {
-      "description": "So sánh tổng lượng sử dụng của từng tài khoản trong mục chọn hiện tại.",
-      "series": {
-        "tokens": "Tổng Tokens"
-      },
       "title": "So sánh Tài khoản"
     },
     "common": {
-      "chartType": {
-        "ariaLabel": "Loại biểu đồ",
-        "histogram": "Biểu đồ cột",
-        "pie": "Biểu đồ tròn"
-      },
       "costUnit": "Đơn vị chi phí"
     },
     "dailyOverview": {
       "axes": {
-        "requests": "Số yêu cầu",
         "tokens": "Token"
-      },
-      "description": "Xu hướng đa chỉ số, hỗ trợ chú giải và thu phóng.",
-      "series": {
-        "completionTokens": "Completion Tokens",
-        "promptTokens": "Prompt Tokens",
-        "requests": "Số yêu cầu",
-        "totalTokens": "Tổng Tokens"
-      },
-      "title": "Tổng quan Hàng ngày"
+      }
     },
     "latencyHistogram": {
-      "description": "Biểu đồ cột về độ trễ yêu cầu đơn trong mục chọn hiện tại.",
       "series": {
         "count": "Số lượng"
       },
       "title": "Phân bổ Độ trễ"
     },
     "latencyTrend": {
-      "axes": {
-        "seconds": "Giây",
-        "slowCount": "Số yêu cầu chậm"
-      },
-      "description": "Độ trễ trung bình/tối đa hàng ngày và số lượng yêu cầu chậm.",
       "series": {
-        "avg": "Trung bình",
-        "max": "Tối đa",
-        "slow": "Chậm"
-      },
-      "title": "Xu hướng Độ trễ"
-    },
-    "modelCostDistribution": {
-      "description": "Chi phí mô hình đã quyết toán, nhóm theo đơn vị.",
-      "series": {
-        "native": "Mức tiêu thụ đã quyết toán"
-      },
-      "title": "Tiêu thụ theo mô hình",
-      "unavailable": "Không có chi phí mô hình đã quyết toán trong phạm vi đã chọn."
+        "avg": "Trung bình"
+      }
     },
     "modelDistribution": {
-      "description": "Các mô hình Top theo tổng Tokens trong phạm vi ngày đã chọn.",
-      "series": {
-        "tokens": "Tổng Tokens"
-      },
       "title": "Phân bổ Mô hình"
     },
     "modelHeatmap": {
-      "description": "Cường độ Tokens theo thời gian của các mô hình Top (nhấp vào mô hình để tập trung).",
-      "series": {
-        "tokens": "Tổng Tokens"
-      },
-      "title": "Bản đồ nhiệt Mô hình × Ngày"
+      "description": "Cường độ Tokens theo thời gian của các mô hình Top (nhấp vào mô hình để tập trung)."
     },
     "other": "Khác",
     "slowModels": {
-      "description": "Mô hình có nhiều yêu cầu chậm nhất trong mục chọn hiện tại.",
-      "series": {
-        "slowCount": "Số yêu cầu chậm"
-      },
       "title": "Xếp hạng Mô hình Chậm"
     },
     "slowTokens": {
-      "description": "API Token có nhiều yêu cầu chậm nhất trong mục chọn hiện tại.",
-      "series": {
-        "slowCount": "Số yêu cầu chậm"
-      },
       "title": "Xếp hạng Token Chậm"
     },
     "usageTimeHeatmap": {
@@ -99,23 +48,48 @@
       "title": "Điểm nóng Thời gian Sử dụng"
     }
   },
+  "dashboard": {
+    "activity": "Hoạt động theo thời gian",
+    "add": "Thêm tài khoản để ghi nhận mức sử dụng.",
+    "allModels": "Bao gồm mọi mô hình.",
+    "collectionSupported": "Đã thu thập thành công",
+    "collectionUnknown": "Chưa xác minh khả năng thu thập",
+    "collectionUnsupported": "Tạm thời không thể thu thập",
+    "cost": "Chi phí",
+    "day": "Theo ngày",
+    "days": "{{days}} ngày",
+    "diagnostics": "Độ trễ và yêu cầu chậm",
+    "disabledHint": "Bật hoặc thêm tài khoản để đồng bộ nhật ký sử dụng.",
+    "exportHelp": "JSON chứa mọi mô hình và token của các tài khoản và ngày đã chọn.",
+    "first": "Đồng bộ nhật ký tài khoản để xem mức sử dụng.",
+    "health": "Trạng thái đồng bộ",
+    "help": "Cách ghi nhận mức sử dụng",
+    "issues": "Sự cố",
+    "latencyHelp": "P50 và P95 được ước tính theo khoảng độ trễ, bỏ qua các yêu cầu thiếu thời gian.",
+    "matrix": "Hoạt động theo mô hình",
+    "noMatchHint": "Đặt lại bộ lọc hoặc chọn tài khoản, token hay khoảng ngày khác.",
+    "overlay": "Hiện số yêu cầu",
+    "paused": "Đã tạm dừng tự động đồng bộ",
+    "pausedHint": "Tạm dừng vẫn giữ lại lịch sử. Bạn có thể đồng bộ thủ công hoặc bật lại đồng bộ tự động trong cài đặt sử dụng.",
+    "pending": "Đồng bộ mục chờ",
+    "rankings": "Xếp hạng mô hình và tài khoản",
+    "resume": "Tiếp tục tải",
+    "slow": "Yêu cầu chậm ≥ 5 giây",
+    "syncHelp": "Thử lại các tài khoản bị lỗi hoặc tiếp tục tải phần còn lại. Thao tác hủy có hiệu lực sau yêu cầu hiện tại.",
+    "trend": "Xu hướng sử dụng",
+    "week": "Theo tuần"
+  },
   "description": "Xem số yêu cầu, lượng token và chi phí theo tài khoản, mô hình và thời gian.",
   "empty": {
-    "description": "Vui lòng bật đồng bộ trong Cài đặt → Lượng dùng Tài khoản trước, sau đó nhấp vào \"Đồng bộ Ngay\" để lấy lịch sử sử dụng gần đây.",
     "title": "Chưa có dữ liệu lịch sử sử dụng"
   },
   "filters": {
     "accounts": "Tài khoản",
-    "accountsHint": "Có thể chọn một phần tài khoản (không chọn nghĩa là tất cả trong phạm vi trang web).",
     "allAccounts": "Tất cả Tài khoản",
-    "allSites": "Tất cả Trang web",
     "allTokens": "Tất cả Token",
     "endDay": "Ngày kết thúc",
-    "sites": "Trang web",
-    "sitesHint": "Có thể chọn một phần trang web (không chọn nghĩa là tất cả).",
     "startDay": "Ngày bắt đầu",
     "tokens": "API Token",
-    "tokensHint": "Lọc các yêu cầu đã ghi nhận theo khóa API (không chọn nghĩa là tất cả khóa của các tài khoản đã chọn).",
     "unknownToken": "Token Không xác định"
   },
   "hover": {
@@ -142,27 +116,24 @@
     "success": {
       "exported": "Đã xuất",
       "settingsSaved": "Đã lưu cài đặt",
-      "syncCompleted": "Đồng bộ hoàn tất (Thành công: {{success}}, Bỏ qua: {{skipped}}, Thất bại: {{error}}, Không hỗ trợ: {{unsupported}})",
-      "syncCompletedNoSummary": "Đồng bộ hoàn tất"
+      "syncCompleted": "Đồng bộ hoàn tất (Thành công: {{success}}, Bỏ qua: {{skipped}}, Thất bại: {{error}}, Không hỗ trợ: {{unsupported}})"
     },
     "warning": {
+      "pruneFailed": "Đã lưu cài đặt nhưng không thể xóa lịch sử đã hết hạn. Hãy áp dụng lại cài đặt.",
       "scheduleFallback": "Trình duyệt hiện tại không hỗ trợ lên lịch, đã tự động chuyển sang \"Đồng bộ sau khi làm mới tài khoản\": {{warning}}",
-      "syncCompletedWithIssues": "Đồng bộ hoàn tất, nhưng vẫn còn tài khoản chưa xong (Thành công: {{success}}, Bỏ qua: {{skipped}}, Thất bại: {{error}}, Không hỗ trợ: {{unsupported}})"
+      "syncCompletedWithIssues": "Đồng bộ hoàn tất, nhưng vẫn còn tài khoản chưa xong (Thành công: {{success}}, một phần: {{partial}}, Bỏ qua: {{skipped}}, Thất bại: {{error}}, Không hỗ trợ: {{unsupported}})"
     }
   },
   "settings": {
     "alarmUnsupported": "Trình duyệt hiện tại không hỗ trợ Alarms API, không thể sử dụng lịch trình kiểu Cron.",
     "enabled": "Đồng bộ Lịch sử Sử dụng",
-    "enabledHint": "Sau khi bật, chỉ lưu dữ liệu tổng hợp hàng ngày có giới hạn (không lưu nhật ký gốc).",
+    "enabledHint": "Khi mở báo cáo, tài khoản đang bật được đồng bộ sau 60 phút. Theo mặc định, làm mới tài khoản cũng đồng bộ mức sử dụng. Chỉ lưu dữ liệu tổng hợp.",
     "retentionDays": "Số ngày giữ lại",
-    "scheduleMode": "Chế độ Đồng bộ Tự động",
-    "scheduleModePlaceholder": "Vui lòng chọn chế độ đồng bộ tự động",
     "scheduleModes": {
-      "afterRefresh": "Sau khi làm mới tài khoản",
-      "alarm": "Kiểu Cron (cần Alarms API)",
       "manual": "Chỉ thủ công"
     },
-    "syncIntervalHours": "Khoảng thời gian đồng bộ tối thiểu (giờ)"
+    "syncIntervalHours": "Khoảng thời gian đồng bộ tối thiểu (giờ)",
+    "timer": "Đồng bộ nền theo lịch"
   },
   "status": {
     "never": "Chưa bao giờ",
@@ -198,7 +169,6 @@
     "settingsDescription": "Cấu hình cách lưu trữ và lên lịch cho dữ liệu tổng hợp lịch sử sử dụng.",
     "settingsTitle": "Cài đặt Đồng bộ Lịch sử Sử dụng",
     "stateDescription": "Xem trạng thái đồng bộ và thời gian đồng bộ cuối cùng của từng tài khoản.",
-    "stateTitle": "Trạng thái Đồng bộ",
     "table": {
       "columns": {
         "account": "Tài khoản",

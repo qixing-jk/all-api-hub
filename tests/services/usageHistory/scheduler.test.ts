@@ -69,6 +69,7 @@ vi.mock("~/services/preferences/userPreferences", async (importOriginal) => {
   return {
     ...actual,
     userPreferences: {
+      getPreferencesStrict: vi.fn(),
       getPreferences: vi.fn(),
       savePreferences: vi.fn(),
     },
@@ -104,7 +105,70 @@ const createUsageHistoryConfig = (overrides = {}) => ({
 })
 
 describe("usageHistoryScheduler", () => {
+  it("defaults new users to 30 days without enabling timers", async () => {
+    expect(DEFAULT_USAGE_HISTORY_PREFERENCES).toMatchObject({
+      retentionDays: 30,
+      scheduleMode: "afterRefresh",
+    })
+  })
   afterEach(() => vi.restoreAllMocks())
+
+  it("preserves settings and history when retention cannot be read", async () => {
+    vi.mocked(userPreferences.getPreferencesStrict).mockRejectedValue(
+      new Error("retention unavailable"),
+    )
+    expect(
+      await resolveUsageHistoryUpdateSettingsMessage({
+        settings: { retentionDays: 7 },
+      }),
+    ).toMatchObject({ success: false })
+    expect(await resolveUsageHistoryPruneMessage()).toMatchObject({
+      success: false,
+    })
+    expect(userPreferences.savePreferences).not.toHaveBeenCalled()
+    expect(usageHistoryStorage.pruneAllAccounts).not.toHaveBeenCalled()
+  })
+
+  it("never prunes after a failed retention write", async () => {
+    vi.mocked(userPreferences.getPreferencesStrict).mockResolvedValueOnce({
+      ...DEFAULT_PREFERENCES,
+      usageHistory: createUsageHistoryConfig({ retentionDays: 60 }),
+    })
+    vi.mocked(userPreferences.savePreferences).mockResolvedValueOnce({
+      ok: false,
+      reason: { type: "storage-error", error: new Error("storage full") },
+    })
+    expect(
+      await resolveUsageHistoryUpdateSettingsMessage({
+        settings: { retentionDays: 7 },
+      }),
+    ).toMatchObject({ success: false })
+    expect(usageHistoryStorage.pruneAllAccounts).not.toHaveBeenCalled()
+  })
+  it("does not prune a newer profile after a conflicting retention save", async () => {
+    vi.mocked(userPreferences.savePreferences).mockResolvedValueOnce({
+      ok: false,
+      reason: { type: "stale", expectedLastUpdated: 1, actualLastUpdated: 2 },
+    })
+    expect(
+      await resolveUsageHistoryUpdateSettingsMessage({
+        settings: { retentionDays: 2 },
+      }),
+    ).toMatchObject({
+      success: false,
+      error: "Usage history settings changed during save",
+    })
+    expect(usageHistoryStorage.pruneAllAccounts).not.toHaveBeenCalled()
+  })
+
+  it("reports cleanup separately from a successful settings change", async () => {
+    vi.mocked(usageHistoryStorage.pruneAllAccounts).mockResolvedValueOnce(false)
+    expect(
+      await resolveUsageHistoryUpdateSettingsMessage({
+        settings: { retentionDays: 7 },
+      }),
+    ).toMatchObject({ success: true, data: { pruneFailed: true } })
+  })
 
   it("saves longer retention and still honors the user's period", async () => {
     await usageHistoryScheduler.updateSettings({ retentionDays: 730 })
@@ -116,10 +180,13 @@ describe("usageHistoryScheduler", () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(userPreferences.getPreferences).mockImplementation(() =>
+      userPreferences.getPreferencesStrict(),
+    )
     registeredAlarmListeners.length = 0
     ;(usageHistoryScheduler as any).isInitialized = false
 
-    vi.mocked(userPreferences.getPreferences).mockResolvedValue({
+    vi.mocked(userPreferences.getPreferencesStrict).mockResolvedValue({
       ...DEFAULT_PREFERENCES,
       usageHistory: createUsageHistoryConfig(),
     })
@@ -152,6 +219,40 @@ describe("usageHistoryScheduler", () => {
     notifyTaskResultMock.mockResolvedValue(true)
   })
 
+  it("cancels only the active page batch and never forces automatic requests", async () => {
+    vi.mocked(syncUsageHistoryForAccount).mockImplementationOnce(
+      async ({ accountId }) => {
+        expect(usageHistoryScheduler.controlSync("other", true)).toBeNull()
+        expect(usageHistoryScheduler.controlSync("page", true)).toEqual({
+          completed: 0,
+        })
+        return {
+          accountId,
+          status: "skipped",
+          ingestedCount: 0,
+          pagesFetched: 0,
+          itemsFetched: 0,
+          partial: false,
+        }
+      },
+    )
+    const response = await resolveUsageHistorySyncNowMessage({
+      pageOpen: true,
+      runId: "page",
+      accountIds: ["disabled", "account-1", "account-2"],
+    })
+    expect(response.success).toBe(true)
+    expect(syncUsageHistoryForAccount).toHaveBeenCalledTimes(1)
+    expect(syncUsageHistoryForAccount).toHaveBeenCalledWith(
+      expect.objectContaining({
+        accountId: "account-1",
+        trigger: "pageOpen",
+        force: false,
+      }),
+    )
+    expect(usageHistoryScheduler.controlSync("page", false)).toBeNull()
+  })
+
   it("initializes once, schedules the alarm, and only syncs for the matching alarm name", async () => {
     await usageHistoryScheduler.initialize()
     await usageHistoryScheduler.initialize()
@@ -172,19 +273,11 @@ describe("usageHistoryScheduler", () => {
       accountId: "account-1",
       trigger: "alarm",
       force: undefined,
-      config: expect.objectContaining({
-        enabled: true,
-        scheduleMode: USAGE_HISTORY_SCHEDULE_MODE.ALARM,
-      }),
     })
     expect(syncUsageHistoryForAccount).toHaveBeenNthCalledWith(2, {
       accountId: "account-2",
       trigger: "alarm",
       force: undefined,
-      config: expect.objectContaining({
-        enabled: true,
-        scheduleMode: USAGE_HISTORY_SCHEDULE_MODE.ALARM,
-      }),
     })
   })
 
@@ -220,7 +313,7 @@ describe("usageHistoryScheduler", () => {
   })
 
   it("clears any existing alarm when preferences already use after-refresh scheduling", async () => {
-    vi.mocked(userPreferences.getPreferences).mockResolvedValue({
+    vi.mocked(userPreferences.getPreferencesStrict).mockResolvedValue({
       ...DEFAULT_PREFERENCES,
       usageHistory: createUsageHistoryConfig({
         scheduleMode: USAGE_HISTORY_SCHEDULE_MODE.AFTER_REFRESH,
@@ -234,7 +327,7 @@ describe("usageHistoryScheduler", () => {
   })
 
   it("falls back to default usage-history preferences when stored config is missing", async () => {
-    vi.mocked(userPreferences.getPreferences).mockResolvedValue({
+    vi.mocked(userPreferences.getPreferencesStrict).mockResolvedValue({
       ...DEFAULT_PREFERENCES,
       usageHistory: undefined,
     })
@@ -288,7 +381,7 @@ describe("usageHistoryScheduler", () => {
   })
 
   it("skips non-forced runs when the feature is disabled or scheduled for a different trigger", async () => {
-    vi.mocked(userPreferences.getPreferences)
+    vi.mocked(userPreferences.getPreferencesStrict)
       .mockResolvedValueOnce({
         ...DEFAULT_PREFERENCES,
         usageHistory: createUsageHistoryConfig({ enabled: false }),
@@ -316,7 +409,7 @@ describe("usageHistoryScheduler", () => {
   })
 
   it("filters accounts when runAfterRefreshSync is called with specific accountIds", async () => {
-    vi.mocked(userPreferences.getPreferences).mockResolvedValue({
+    vi.mocked(userPreferences.getPreferencesStrict).mockResolvedValue({
       ...DEFAULT_PREFERENCES,
       usageHistory: createUsageHistoryConfig({
         scheduleMode: USAGE_HISTORY_SCHEDULE_MODE.AFTER_REFRESH,
@@ -351,7 +444,7 @@ describe("usageHistoryScheduler", () => {
   it.each(["automatic", "manual"])(
     "keeps refreshed accounts queued during an earlier %s sync",
     async (kind) => {
-      vi.mocked(userPreferences.getPreferences).mockResolvedValue({
+      vi.mocked(userPreferences.getPreferencesStrict).mockResolvedValue({
         ...DEFAULT_PREFERENCES,
         usageHistory: createUsageHistoryConfig({
           scheduleMode: USAGE_HISTORY_SCHEDULE_MODE.AFTER_REFRESH,
@@ -392,7 +485,7 @@ describe("usageHistoryScheduler", () => {
   )
 
   it("ignores alarm-triggered runs when preferences no longer use alarm scheduling", async () => {
-    vi.mocked(userPreferences.getPreferences).mockResolvedValue({
+    vi.mocked(userPreferences.getPreferencesStrict).mockResolvedValue({
       ...DEFAULT_PREFERENCES,
       usageHistory: createUsageHistoryConfig({
         scheduleMode: USAGE_HISTORY_SCHEDULE_MODE.AFTER_REFRESH,
@@ -458,7 +551,7 @@ describe("usageHistoryScheduler", () => {
   })
 
   it("returns null when a run is already in progress and recovers from sync errors", async () => {
-    vi.mocked(userPreferences.getPreferences).mockResolvedValue({
+    vi.mocked(userPreferences.getPreferencesStrict).mockResolvedValue({
       ...DEFAULT_PREFERENCES,
       usageHistory: createUsageHistoryConfig({
         scheduleMode: USAGE_HISTORY_SCHEDULE_MODE.AFTER_REFRESH,
@@ -485,7 +578,7 @@ describe("usageHistoryScheduler", () => {
 describe("handleUsageHistoryMessage", () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    vi.mocked(userPreferences.getPreferences).mockResolvedValue({
+    vi.mocked(userPreferences.getPreferencesStrict).mockResolvedValue({
       ...DEFAULT_PREFERENCES,
       usageHistory: createUsageHistoryConfig({ retentionDays: 14 }),
     })

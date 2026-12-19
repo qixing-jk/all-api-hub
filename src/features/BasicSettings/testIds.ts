@@ -17,8 +17,4 @@ export const BASIC_SETTINGS_TEST_IDS = {
     "managed-site-model-redirect-bulk-clear-confirm-button",
   managedSiteModelRedirectBulkClearChannelCheckboxPrefix:
     "managed-site-model-redirect-bulk-clear-channel-checkbox",
-  usageHistorySyncScheduleModeAfterRefreshOption:
-    "usage-history-sync-schedule-mode-after-refresh-option",
-  usageHistorySyncSelectedButton: "usage-history-sync-selected-button",
-  usageHistorySyncAccountCheckboxPrefix: "usage-history-sync-account-checkbox",
 } as const

@@ -245,7 +245,14 @@ test("PM-Plan preserves rolling limits and unavailable metrics through account r
     const request = route.request()
     expect(request.method()).toBe("GET")
     expect((await request.allHeaders()).authorization).toBeUndefined()
-    if (new URL(request.url()).pathname === "/api/me") dashboardReads++
+    // After-refresh history retries can overlap the next dashboard failure.
+    const path = new URL(request.url()).pathname
+    if (path === "/api/log/self") {
+      return route.fulfill({
+        json: { success: true, data: { items: [], total: 0 } },
+      })
+    }
+    if (path === "/api/me") dashboardReads++
     await route.fulfill({ status: responseStatus, json: body })
   })
   await page.goto(

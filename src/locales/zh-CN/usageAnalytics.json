@@ -6,89 +6,38 @@
   },
   "charts": {
     "accountComparison": {
-      "description": "对比当前选择下各账号的合计用量。",
-      "series": {
-        "tokens": "总 Tokens"
-      },
       "title": "账号对比"
     },
     "common": {
-      "chartType": {
-        "ariaLabel": "图表类型",
-        "histogram": "直方图",
-        "pie": "饼图"
-      },
       "costUnit": "费用单位"
     },
     "dailyOverview": {
       "axes": {
-        "requests": "请求数",
         "tokens": "Token"
-      },
-      "description": "多指标趋势，支持提示与缩放。",
-      "series": {
-        "completionTokens": "Completion Tokens",
-        "promptTokens": "Prompt Tokens",
-        "requests": "请求数",
-        "totalTokens": "总 Tokens"
-      },
-      "title": "每日总览"
+      }
     },
     "latencyHistogram": {
-      "description": "当前选择范围内单次请求耗时的分布。",
       "series": {
         "count": "数量"
       },
       "title": "延迟分布"
     },
     "latencyTrend": {
-      "axes": {
-        "seconds": "秒",
-        "slowCount": "慢请求数"
-      },
-      "description": "每日平均/最大延迟与慢请求数量。",
       "series": {
-        "avg": "平均",
-        "max": "最大",
-        "slow": "慢"
-      },
-      "title": "延迟趋势"
-    },
-    "modelCostDistribution": {
-      "description": "按单位查看各模型的已结算费用。",
-      "series": {
-        "native": "已结算消耗"
-      },
-      "title": "模型消耗分布",
-      "unavailable": "当前筛选范围内暂无已结算的模型费用。"
+        "avg": "平均"
+      }
     },
     "modelDistribution": {
-      "description": "按所选日期范围内总 Tokens 统计的 Top 模型。",
-      "series": {
-        "tokens": "总 Tokens"
-      },
       "title": "模型分布"
     },
     "modelHeatmap": {
-      "description": "Top 模型在时间维度的 Tokens 强度（点击模型可聚焦）。",
-      "series": {
-        "tokens": "总 Tokens"
-      },
-      "title": "模型 × 日期热力图"
+      "description": "Top 模型在时间维度的 Tokens 强度（点击模型可聚焦）。"
     },
     "other": "其他",
     "slowModels": {
-      "description": "当前选择下慢请求最多的模型。",
-      "series": {
-        "slowCount": "慢请求数"
-      },
       "title": "慢模型排行"
     },
     "slowTokens": {
-      "description": "当前选择下慢请求最多的 API Token。",
-      "series": {
-        "slowCount": "慢请求数"
-      },
       "title": "慢 Token 排行"
     },
     "usageTimeHeatmap": {
@@ -99,23 +48,48 @@
       "title": "使用时间热点"
     }
   },
+  "dashboard": {
+    "activity": "时段与热度矩阵",
+    "add": "添加账号后即可采集用量。",
+    "allModels": "包含全部模型。",
+    "collectionSupported": "曾成功采集",
+    "collectionUnknown": "采集能力待确认",
+    "collectionUnsupported": "暂不支持采集",
+    "cost": "费用",
+    "day": "按天",
+    "days": "{{days}} 天",
+    "diagnostics": "延迟与慢请求诊断",
+    "disabledHint": "请先启用或添加账号，再同步用量日志。",
+    "exportHelp": "JSON 包含所选账号和日期内的全部模型与 Token。",
+    "first": "同步账号日志后，即可在此查看用量。",
+    "health": "同步健康",
+    "help": "如何采集？",
+    "issues": "异常",
+    "latencyHelp": "P50 和 P95 由延迟分桶估算，未记录耗时的请求不参与计算。",
+    "matrix": "模型用量矩阵",
+    "noMatchHint": "试试重置筛选，或更换账号、Token 和时间范围。",
+    "overlay": "叠加请求数",
+    "paused": "自动同步已暂停",
+    "pausedHint": "暂停不会删除已有历史。可手动同步，或前往用量设置重新开启自动同步。",
+    "pending": "同步待更新账号",
+    "rankings": "模型与账号排行",
+    "resume": "继续拉取",
+    "slow": "慢请求率 ≥ 5 秒",
+    "syncHelp": "可重试失败账号，或继续拉取被截断的日志。取消后，当前请求结束即停止。",
+    "trend": "用量趋势",
+    "week": "按周"
+  },
   "description": "按账号、模型和时间查看请求量、Token 用量与费用。",
   "empty": {
-    "description": "请先在 设置 → 账号用量 中开启同步，然后点击“立即同步”拉取最近的用量历史。",
     "title": "暂无用量历史数据"
   },
   "filters": {
     "accounts": "账号",
-    "accountsHint": "可选择部分账号（不选择表示站点范围内全部）。",
     "allAccounts": "全部账号",
-    "allSites": "全部站点",
     "allTokens": "全部 Token",
     "endDay": "结束日期",
-    "sites": "站点",
-    "sitesHint": "可选择部分站点（不选择表示全部）。",
     "startDay": "开始日期",
     "tokens": "API Token",
-    "tokensHint": "按 API 密钥筛选已记录的请求（不选择表示所选账号的全部密钥）。",
     "unknownToken": "未知 Token"
   },
   "hover": {
@@ -142,27 +116,24 @@
     "success": {
       "exported": "已导出",
       "settingsSaved": "设置已保存",
-      "syncCompleted": "同步完成（成功：{{success}}，跳过：{{skipped}}，失败：{{error}}，不支持：{{unsupported}}）",
-      "syncCompletedNoSummary": "同步完成"
+      "syncCompleted": "同步完成（成功：{{success}}，跳过：{{skipped}}，失败：{{error}}，不支持：{{unsupported}}）"
     },
     "warning": {
+      "pruneFailed": "设置已保存，但未能清理过期历史。请重新应用设置。",
       "scheduleFallback": "当前浏览器不支持定时调度，已自动改为“账号刷新后同步”：{{warning}}",
-      "syncCompletedWithIssues": "同步已完成，但仍有未完成账号（成功：{{success}}，跳过：{{skipped}}，失败：{{error}}，不支持：{{unsupported}}）"
+      "syncCompletedWithIssues": "同步已完成，但仍有未完成账号（成功：{{success}}，部分导入：{{partial}}，跳过：{{skipped}}，失败：{{error}}，不支持：{{unsupported}}）"
     }
   },
   "settings": {
     "alarmUnsupported": "当前浏览器不支持 Alarms API，无法使用类 Cron 调度。",
     "enabled": "用量历史同步",
-    "enabledHint": "开启后仅保存有限的每日聚合数据（不会保存原始日志）。",
+    "enabledHint": "打开分析页时，同步超过 60 分钟未成功更新的启用账号。默认也会随账号刷新同步。仅保存聚合数据。",
     "retentionDays": "保留天数",
-    "scheduleMode": "自动同步方式",
-    "scheduleModePlaceholder": "请选择自动同步方式",
     "scheduleModes": {
-      "afterRefresh": "在账号刷新后",
-      "alarm": "类 Cron（需要 Alarms API）",
       "manual": "仅手动"
     },
-    "syncIntervalHours": "最小同步间隔（小时）"
+    "syncIntervalHours": "最小同步间隔（小时）",
+    "timer": "后台定时同步"
   },
   "status": {
     "never": "从未",
@@ -198,7 +169,6 @@
     "settingsDescription": "配置用量历史聚合数据的存储与调度方式。",
     "settingsTitle": "用量历史同步设置",
     "stateDescription": "查看各账号的同步状态与最后同步时间。",
-    "stateTitle": "同步状态",
     "table": {
       "columns": {
         "account": "账号",

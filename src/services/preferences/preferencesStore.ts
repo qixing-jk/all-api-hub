@@ -183,6 +183,18 @@ export class PreferencesStore {
     const defaultPreferences = createReadOnlyDefaultPreferences()
     if (!storedPreferences) return defaultPreferences
 
+    // A saved profile without a usage-history field used the original 7-day
+    // fallback. Only fresh profiles should inherit the longer import window.
+    if (
+      storedPreferences.usageHistory?.retentionDays == null &&
+      defaultPreferences.usageHistory
+    ) {
+      defaultPreferences.usageHistory = {
+        ...defaultPreferences.usageHistory,
+        retentionDays: 7,
+      }
+    }
+
     return deepOverride(
       defaultPreferences,
       migrateAndNormalizePreferences(storedPreferences),

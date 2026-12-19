@@ -8,15 +8,10 @@ import {
   CardContent,
   Input,
   Label,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
   Switch,
 } from "~/components/ui"
+import { SETTINGS_ANCHORS } from "~/constants/settingsAnchors"
 import { PreferenceSettingSection as SettingSection } from "~/features/BasicSettings/components/shared/PreferenceSettingSection"
-import { BASIC_SETTINGS_TEST_IDS } from "~/features/BasicSettings/testIds"
 import { blurInputOnEnter } from "~/hooks/preferences/useDeferredPreferenceField"
 import {
   DEFAULT_USAGE_HISTORY_PREFERENCES,
@@ -42,11 +37,7 @@ interface UsageHistorySyncSettingsSectionProps {
   syncIntervalMinutes: number
   onSyncIntervalMinutesChange: (value: number) => void
   alarmsSupported: boolean
-  isLoading: boolean
-  isSyncingAll: boolean
   onApplySettings: () => void | Promise<void>
-  onSyncNow: () => void | Promise<void>
-  onRefreshStatus: () => void | Promise<void>
 }
 
 /**
@@ -65,11 +56,7 @@ export default function UsageHistorySyncSettingsSection({
   syncIntervalMinutes,
   onSyncIntervalMinutesChange,
   alarmsSupported,
-  isLoading,
-  isSyncingAll,
   onApplySettings,
-  onSyncNow,
-  onRefreshStatus,
 }: UsageHistorySyncSettingsSectionProps) {
   const { t } = useTranslation("usageAnalytics")
   const applyButtonRef = useRef<HTMLButtonElement>(null)
@@ -111,22 +98,23 @@ export default function UsageHistorySyncSettingsSection({
         return result
       }}
       resetDescription={t("settings:messages.resetHistoryConfirmDesc")}
-      id="usage-history-sync"
+      id={SETTINGS_ANCHORS.USAGE_HISTORY_SYNC}
       title={t("syncTab.settingsTitle")}
       description={t("syncTab.settingsDescription")}
     >
       <Card>
         <CardContent className="space-y-density-4">
-          <div className="gap-y-density-3 flex items-center justify-between gap-x-3">
-            <div id="usage-history-sync-enabled">
+          <div className="flex items-center justify-between gap-x-3 gap-y-density-3">
+            <div id={SETTINGS_ANCHORS.USAGE_HISTORY_ENABLED}>
               <Label className="text-sm font-medium">
                 {t("settings.enabled")}
               </Label>
-              <div className="text-muted-foreground text-xs">
+              <div className="text-xs text-muted-foreground">
                 {t("settings.enabledHint")}
               </div>
             </div>
             <Switch
+              aria-label={t("settings.enabled")}
               checked={enabled}
               onChange={onEnabledChange}
               disabled={isSavingSettings}
@@ -134,13 +122,14 @@ export default function UsageHistorySyncSettingsSection({
           </div>
 
           <div
-            id="usage-history-sync-retention-days"
-            className="gap-y-density-2 grid grid-cols-1 gap-x-2"
+            id={SETTINGS_ANCHORS.USAGE_HISTORY_RETENTION_DAYS}
+            className="grid grid-cols-1 gap-x-2 gap-y-density-2"
           >
             <Label className="text-sm font-medium">
               {t("settings.retentionDays")}
             </Label>
             <Input
+              aria-label={t("settings.retentionDays")}
               type="number"
               min={1}
               value={retentionDays}
@@ -150,55 +139,64 @@ export default function UsageHistorySyncSettingsSection({
             />
           </div>
 
-          <div className="gap-y-density-2 grid grid-cols-1 gap-x-2">
-            <Label
-              htmlFor="usage-history-sync-schedule-mode"
-              className="text-sm font-medium"
-            >
-              {t("settings.scheduleMode")}
-            </Label>
-            <Select
-              value={scheduleMode}
-              disabled={isSavingSettings}
-              onValueChange={(value) =>
-                onScheduleModeChange(value as UsageHistoryScheduleMode)
-              }
-            >
-              <SelectTrigger id="usage-history-sync-schedule-mode">
-                <SelectValue
-                  placeholder={t("settings.scheduleModePlaceholder")}
-                />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={USAGE_HISTORY_SCHEDULE_MODE.MANUAL}>
-                  {t("settings.scheduleModes.manual")}
-                </SelectItem>
-                <SelectItem
-                  value={USAGE_HISTORY_SCHEDULE_MODE.AFTER_REFRESH}
-                  data-testid={
-                    BASIC_SETTINGS_TEST_IDS.usageHistorySyncScheduleModeAfterRefreshOption
-                  }
-                >
-                  {t("settings.scheduleModes.afterRefresh")}
-                </SelectItem>
-                <SelectItem
-                  value={USAGE_HISTORY_SCHEDULE_MODE.ALARM}
-                  disabled={!alarmsSupported}
-                >
-                  {t("settings.scheduleModes.alarm")}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-            {!alarmsSupported && (
-              <div className="text-muted-foreground text-xs">
-                {t("settings.alarmUnsupported")}
-              </div>
-            )}
-          </div>
-
           <div
-            id="usage-history-sync-interval-hours"
-            className="gap-y-density-2 grid grid-cols-1 gap-x-2"
+            id={
+              scheduleMode === USAGE_HISTORY_SCHEDULE_MODE.ALARM
+                ? SETTINGS_ANCHORS.USAGE_HISTORY_MANUAL
+                : undefined
+            }
+            className="flex items-center justify-between gap-3"
+          >
+            <Label htmlFor={SETTINGS_ANCHORS.USAGE_HISTORY_SCHEDULE_MODE}>
+              {t("settings.timer")}
+            </Label>
+            <Switch
+              id={SETTINGS_ANCHORS.USAGE_HISTORY_SCHEDULE_MODE}
+              aria-label={t("settings.timer")}
+              checked={scheduleMode === USAGE_HISTORY_SCHEDULE_MODE.ALARM}
+              disabled={
+                isSavingSettings ||
+                (!alarmsSupported &&
+                  scheduleMode !== USAGE_HISTORY_SCHEDULE_MODE.ALARM)
+              }
+              onChange={(value) =>
+                onScheduleModeChange(
+                  value
+                    ? USAGE_HISTORY_SCHEDULE_MODE.ALARM
+                    : USAGE_HISTORY_SCHEDULE_MODE.AFTER_REFRESH,
+                )
+              }
+            />
+          </div>
+          {!alarmsSupported && (
+            <p className="text-xs text-muted-foreground">
+              {t("settings.alarmUnsupported")}
+            </p>
+          )}
+          {scheduleMode !== USAGE_HISTORY_SCHEDULE_MODE.ALARM && (
+            <div className="flex items-center justify-between gap-3">
+              <Label htmlFor={SETTINGS_ANCHORS.USAGE_HISTORY_MANUAL}>
+                {t("settings.scheduleModes.manual")}
+              </Label>
+              <Switch
+                id={SETTINGS_ANCHORS.USAGE_HISTORY_MANUAL}
+                size="sm"
+                aria-label={t("settings.scheduleModes.manual")}
+                checked={scheduleMode === USAGE_HISTORY_SCHEDULE_MODE.MANUAL}
+                disabled={isSavingSettings}
+                onChange={(value) =>
+                  onScheduleModeChange(
+                    value
+                      ? USAGE_HISTORY_SCHEDULE_MODE.MANUAL
+                      : USAGE_HISTORY_SCHEDULE_MODE.AFTER_REFRESH,
+                  )
+                }
+              />
+            </div>
+          )}
+          <div
+            id={SETTINGS_ANCHORS.USAGE_HISTORY_INTERVAL_HOURS}
+            className="grid grid-cols-1 gap-x-2 gap-y-density-2"
           >
             <Label className="text-sm font-medium">
               {t("settings.syncIntervalHours")}
@@ -226,12 +224,12 @@ export default function UsageHistorySyncSettingsSection({
             />
           </div>
 
-          <p className="text-muted-foreground text-sm">
+          <p className="text-sm text-muted-foreground">
             {t("settings:messages.retentionSaveHint")}
           </p>
           <ActionGroup className="items-stretch justify-start">
             <Button
-              id="usage-history-sync-apply-settings"
+              id={SETTINGS_ANCHORS.USAGE_HISTORY_APPLY_SETTINGS}
               ref={applyButtonRef}
               disabled={
                 isSavingSettings ||
@@ -249,29 +247,6 @@ export default function UsageHistorySyncSettingsSection({
               }}
             >
               {t("actions.applySettings")}
-            </Button>
-            <Button
-              id="usage-history-sync-sync-now"
-              variant="secondary"
-              size="sm"
-              onClick={() => void onSyncNow()}
-              loading={isSyncingAll}
-            >
-              {isSyncingAll
-                ? t("messages.loading.syncing")
-                : t("actions.syncNow")}
-            </Button>
-            <Button
-              id="usage-history-sync-refresh-status"
-              variant="outline"
-              size="sm"
-              onClick={() => void onRefreshStatus()}
-              disabled={isSyncingAll}
-              loading={isLoading}
-            >
-              {isLoading
-                ? t("common:status.refreshing")
-                : t("syncTab.actions.refreshStatus")}
             </Button>
           </ActionGroup>
         </CardContent>

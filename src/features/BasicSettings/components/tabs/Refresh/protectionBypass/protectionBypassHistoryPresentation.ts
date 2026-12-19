@@ -21,6 +21,7 @@ export function getProtectionBypassHistoryLabels(t: TFunction) {
       account_refresh: t(
         "settings:refresh.shieldAutomaticFeatureAccountRefresh",
       ),
+      usage_history: t("usageAnalytics:syncTab.settingsTitle"),
       balance_history: t(
         "settings:refresh.shieldAutomaticFeatureBalanceHistory",
       ),
@@ -51,6 +52,7 @@ export function getProtectionBypassHistoryLabels(t: TFunction) {
       refresh_disabled_accounts: t(
         "shieldBypass:history.commands.refresh_disabled_accounts",
       ),
+      sync_usage_history: t("usageAnalytics:syncTab.settingsTitle"),
       manual_checkin: t("shieldBypass:history.commands.manual_checkin"),
       verify_checkin_status: t("autoCheckin:execution.actions.verifyStatus"),
       retry_checkin_account: t(

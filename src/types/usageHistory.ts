@@ -15,11 +15,8 @@ export type UsageHistoryScheduleMode =
 /**
  * User preferences controlling usage-history synchronization and retention.
  *
- * Notes:
- * - The feature is opt-in via `enabled`.
- * - `scheduleMode` controls when automatic sync is triggered.
- * - `syncIntervalMinutes` is used as the minimum interval between sync attempts
- *   for automatic modes, and as the Alarms API period when `scheduleMode=alarm`.
+ * Automatic sync is enabled by default. Manual-only mode also suppresses
+ * page-entry imports, which otherwise use their own freshness window.
  */
 export interface UsageHistoryPreferences {
   enabled: boolean
@@ -29,14 +26,15 @@ export interface UsageHistoryPreferences {
   retentionDays: number
   scheduleMode: UsageHistoryScheduleMode
   /**
-   * Minimum interval between sync attempts, in minutes.
+   * Minutes since the last successful import for after-refresh sync.
+   * Alarms use this as their period and minimum interval between attempts.
    */
   syncIntervalMinutes: number
 }
 
 export const DEFAULT_USAGE_HISTORY_PREFERENCES: UsageHistoryPreferences = {
   enabled: true,
-  retentionDays: 7,
+  retentionDays: 30,
   scheduleMode: USAGE_HISTORY_SCHEDULE_MODE.AFTER_REFRESH,
   syncIntervalMinutes: 6 * 60,
 }

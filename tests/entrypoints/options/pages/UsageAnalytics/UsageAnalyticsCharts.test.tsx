@@ -1,3 +1,4 @@
+import { act } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -17,14 +18,8 @@ import {
   createEmptyUsageHistoryLatencyAggregate,
 } from "~/services/history/usageHistory/core"
 import { usageHistoryStorage } from "~/services/history/usageHistory/storage"
-import { atIndex } from "~~/tests/test-utils/indexedAccess"
-import {
-  act,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "~~/tests/test-utils/render"
+import { buildSiteAccount } from "~~/tests/test-utils/factories"
+import { render, screen, waitFor, within } from "~~/tests/test-utils/render"
 
 const { useUserPreferencesContextMock } = vi.hoisted(() => ({
   useUserPreferencesContextMock: vi.fn(),
@@ -65,7 +60,7 @@ const chartForCard = (key: string) =>
   )
 
 vi.mock("~/services/accounts/accountStorage/accountQueries", () => ({
-  accountQueries: { getAllAccounts: vi.fn() },
+  accountQueries: { getAllAccountsOrThrow: vi.fn() },
 }))
 
 vi.mock("~/services/history/usageHistory/storage", () => ({
@@ -88,6 +83,7 @@ describe("UsageAnalytics charts", () => {
     echartsInstances.length = 0
     useUserPreferencesContextMock.mockReturnValue({
       currencyType: "USD",
+      preferences: { usageHistory: { enabled: false } },
     })
   })
 
@@ -115,187 +111,9 @@ describe("UsageAnalytics charts", () => {
     accountStore.latencyDaily[dayKey] = latency
   }
 
-  it("mounts the ECharts dashboard without throwing", async () => {
-    vi.mocked(accountQueries.getAllAccounts).mockResolvedValue([
-      {
-        id: "a1",
-        site_name: "Site A",
-        exchange_rate: 7.2,
-        account_info: {
-          username: "User A",
-        },
-      },
-    ] as any)
-
-    const accountStore = createEmptyUsageHistoryAccountStore()
-    accountStore.daily["2026-01-01"] = {
-      requests: 1,
-      promptTokens: 10,
-      completionTokens: 5,
-      totalTokens: 15,
-      referenceCostUsd: 0.000006,
-    }
-    accountStore.dailyByModel["gpt-4"] = {
-      "2026-01-01": { ...accountStore.daily["2026-01-01"] },
-    }
-
-    const latency = createEmptyUsageHistoryLatencyAggregate()
-    latency.count = 1
-    latency.sum = 1
-    latency.max = 1
-    latency.slowCount = 0
-    accountStore.latencyDaily["2026-01-01"] = latency
-
-    vi.mocked(usageHistoryStorage.getStore).mockResolvedValue({
-      schemaVersion: 3,
-      accounts: { a1: accountStore },
-    } as any)
-
-    render(<UsageAnalytics />)
-
-    expect(
-      await screen.findByText("usageAnalytics:charts.dailyOverview.title"),
-    ).toBeInTheDocument()
-    expect(
-      screen.getByText("usageAnalytics:charts.modelDistribution.title"),
-    ).toBeInTheDocument()
-    expect(
-      screen.getByText("usageAnalytics:charts.latencyTrend.title"),
-    ).toBeInTheDocument()
-  })
-
-  it("defaults breakdown charts to pie and allows switching to histogram", async () => {
-    vi.mocked(accountQueries.getAllAccounts).mockResolvedValue([
-      {
-        id: "a1",
-        site_name: "Site A",
-        exchange_rate: 7.2,
-        account_info: {
-          username: "User A",
-        },
-      },
-    ] as any)
-
-    const accountStore = createEmptyUsageHistoryAccountStore()
-    accountStore.daily["2026-01-01"] = {
-      requests: 1,
-      promptTokens: 10,
-      completionTokens: 5,
-      totalTokens: 15,
-      referenceCostUsd: 0.000006,
-    }
-    accountStore.dailyByModel["gpt-4"] = {
-      "2026-01-01": { ...accountStore.daily["2026-01-01"] },
-    }
-
-    const latency = createEmptyUsageHistoryLatencyAggregate()
-    latency.count = 1
-    latency.sum = 1
-    latency.max = 1
-    latency.slowCount = 0
-    accountStore.latencyDaily["2026-01-01"] = latency
-
-    vi.mocked(usageHistoryStorage.getStore).mockResolvedValue({
-      schemaVersion: 3,
-      accounts: { a1: accountStore },
-    } as any)
-
-    render(<UsageAnalytics />)
-    await screen.findByText("usageAnalytics:charts.modelDistribution.title")
-
-    await waitFor(() =>
-      expect(
-        screen.getAllByRole("button", {
-          name: "usageAnalytics:charts.common.chartType.pie",
-        }),
-      ).toHaveLength(5),
-    )
-    expect(
-      screen.getAllByRole("button", {
-        name: "usageAnalytics:charts.common.chartType.histogram",
-      }),
-    ).toHaveLength(5)
-
-    // The first breakdown card is "Model distribution" and is mounted after the daily overview chart.
-    await waitFor(() => {
-      expect(echartsInstances[1]).toBeDefined()
-    })
-    const modelDistributionInstance = echartsInstances[1]!
-    const initialOption = modelDistributionInstance.setOption.mock
-      .calls[0]?.[0] as any
-    expect(initialOption.series?.[0]?.type).toBe("pie")
-
-    const user = userEvent.setup()
-    await user.click(
-      atIndex(
-        screen.getAllByRole("button", {
-          name: "usageAnalytics:charts.common.chartType.histogram",
-        }),
-        0,
-      ),
-    )
-
-    const lastOption =
-      modelDistributionInstance.setOption.mock.calls[
-        modelDistributionInstance.setOption.mock.calls.length - 1
-      ]?.[0]
-    expect((lastOption as any).series?.[0]?.type).toBe("bar")
-  })
-
-  it("shows the missing cost state when neither native nor reference costs are available", async () => {
-    useUserPreferencesContextMock.mockReturnValue({
-      currencyType: "CNY",
-    })
-
-    vi.mocked(accountQueries.getAllAccounts).mockResolvedValue([
-      {
-        id: "a1",
-        site_name: "Site A",
-        exchange_rate: 7.2,
-        account_info: {
-          username: "User A",
-        },
-      },
-      {
-        id: "a2",
-        site_name: "Site B",
-        account_info: {
-          username: "User B",
-        },
-      },
-    ] as any)
-
-    const a1 = createEmptyUsageHistoryAccountStore()
-    a1.daily["2026-01-01"] = createDailyAggregate(20, 0)
-    a1.dailyByModel["gpt-4"] = {
-      "2026-01-01": { ...a1.daily["2026-01-01"] },
-    }
-    attachLatency(a1, "2026-01-01")
-
-    const a2 = createEmptyUsageHistoryAccountStore()
-    a2.daily["2026-01-01"] = createDailyAggregate(10, 0)
-    a2.dailyByModel["claude-3"] = {
-      "2026-01-01": { ...a2.daily["2026-01-01"] },
-    }
-    attachLatency(a2, "2026-01-01")
-
-    vi.mocked(usageHistoryStorage.getStore).mockResolvedValue({
-      schemaVersion: 3,
-      accounts: { a1, a2 },
-    } as any)
-
-    render(<UsageAnalytics />)
-
-    await screen.findByText("usageAnalytics:summary.cost")
-
-    expect(
-      screen.getByText("usageAnalytics:summary.unpriced"),
-    ).toBeInTheDocument()
-  })
-
   it("shows original-currency settled charges and their partial coverage beside independent token counts", async () => {
     useUserPreferencesContextMock.mockReturnValue({ currencyType: "USD" })
-    vi.mocked(accountQueries.getAllAccounts).mockResolvedValue([
+    vi.mocked(accountQueries.getAllAccountsOrThrow).mockResolvedValue([
       {
         id: "a1",
         site_name: "A",
@@ -363,288 +181,27 @@ describe("UsageAnalytics charts", () => {
     expect(
       screen.getByText("usageAnalytics:summary.partial"),
     ).toBeInTheDocument()
-    expect(screen.getByText(/USD.*3\.25/)).toBeInTheDocument()
-    const expectSelectedModelCosts = async (expected: number[]) =>
-      waitFor(() => {
-        const modelCharts = echartsInstances.filter(({ container }) =>
-          container
-            .closest('[data-slot="card"]')
-            ?.textContent?.includes(
-              "usageAnalytics:charts.modelCostDistribution.title",
-            ),
-        )
-        const chart = modelCharts
-          .filter(({ container }) => container.isConnected)
-          .at(-1)
-        const values =
-          chart?.setOption.mock.lastCall?.[0]?.series?.[0]?.data.map(
-            ({ value }: { value: number }) => value,
-          )
-        expect(values).toEqual(expected)
-      })
-    await expectSelectedModelCosts([6.5])
-    const modelCostsCard = screen
-      .getByText("usageAnalytics:charts.modelCostDistribution.title")
-      .closest('[data-slot="card"]')!
+    const card = screen.getByRole("button", {
+      name: "usageAnalytics:summary.cost",
+    })
+    expect(card).toHaveAccessibleDescription(/CNY.*6\.5.*USD.*3\.25/)
+    expect(within(card).getByText(/USD.*3\.25/)).toBeVisible()
     const user = userEvent.setup()
+    await user.click(card)
+    const chart = chartForCard("usageAnalytics:dashboard.trend")
+    expect(chart?.setOption.mock.lastCall?.[0].series[0].data).toEqual([6.5])
     await user.click(
-      within(modelCostsCard as HTMLElement).getByRole("combobox", {
+      screen.getByRole("combobox", {
         name: "usageAnalytics:charts.common.costUnit",
       }),
     )
-    await user.click(screen.getByRole("option", { name: /^USD$/ }))
-    await expectSelectedModelCosts([3.25])
-  })
-
-  it("applies legend selection updates coming from the daily overview chart", async () => {
-    vi.mocked(accountQueries.getAllAccounts).mockResolvedValue([
-      {
-        id: "a1",
-        site_name: "Site A",
-        exchange_rate: 7.2,
-        account_info: {
-          username: "User A",
-        },
-      },
-    ] as any)
-
-    const accountStore = createEmptyUsageHistoryAccountStore()
-    accountStore.daily["2026-01-01"] = createDailyAggregate(15, 3)
-    accountStore.dailyByModel["gpt-4"] = {
-      "2026-01-01": { ...accountStore.daily["2026-01-01"] },
-    }
-    attachLatency(accountStore, "2026-01-01")
-
-    vi.mocked(usageHistoryStorage.getStore).mockResolvedValue({
-      schemaVersion: 3,
-      accounts: { a1: accountStore },
-    } as any)
-
-    render(<UsageAnalytics />)
-    await screen.findByText("usageAnalytics:charts.dailyOverview.title")
-
-    let dailyInstance: (typeof echartsInstances)[number] | undefined
-    let legendSelectHandler: ((event: unknown) => void) | undefined
-
-    await waitFor(() => {
-      dailyInstance = echartsInstances[0]
-      legendSelectHandler = dailyInstance?.on.mock.calls.find(
-        ([eventName]) => eventName === "legendselectchanged",
-      )?.[1] as ((event: unknown) => void) | undefined
-
-      expect(legendSelectHandler).toBeTypeOf("function")
-    })
-
-    await act(async () => {
-      legendSelectHandler?.({
-        selected: {
-          "usageAnalytics:charts.dailyOverview.series.requests": false,
-        },
-      })
-    })
-
-    await waitFor(() => {
-      const latestOption = dailyInstance?.setOption.mock.calls[
-        dailyInstance.setOption.mock.calls.length - 1
-      ]?.[0] as any
-
-      expect(latestOption?.legend?.selected).toEqual({
-        "usageAnalytics:charts.dailyOverview.series.requests": false,
-      })
-    })
-  })
-
-  it("shows the empty reminder instead of charts when there are no available usage days", async () => {
-    vi.mocked(accountQueries.getAllAccounts).mockResolvedValue([
-      {
-        id: "a1",
-        site_name: "Site A",
-        exchange_rate: 7.2,
-        account_info: {
-          username: "User A",
-        },
-      },
-    ] as any)
-
-    vi.mocked(usageHistoryStorage.getStore).mockResolvedValue({
-      schemaVersion: 3,
-      accounts: { a1: createEmptyUsageHistoryAccountStore() },
-    } as any)
-
-    render(<UsageAnalytics />)
-
-    expect(
-      await screen.findByText("usageAnalytics:empty.title"),
-    ).toBeInTheDocument()
-    expect(
-      screen.queryByText("usageAnalytics:charts.dailyOverview.title"),
-    ).toBeNull()
-  })
-
-  it("reloads account and usage-history data when refresh is clicked", async () => {
-    vi.mocked(accountQueries.getAllAccounts).mockResolvedValue([
-      {
-        id: "a1",
-        site_name: "Site A",
-        exchange_rate: 7.2,
-        account_info: {
-          username: "User A",
-        },
-      },
-    ] as any)
-
-    const accountStore = createEmptyUsageHistoryAccountStore()
-    accountStore.daily["2026-01-01"] = createDailyAggregate(15, 3)
-    accountStore.dailyByModel["gpt-4"] = {
-      "2026-01-01": { ...accountStore.daily["2026-01-01"] },
-    }
-    attachLatency(accountStore, "2026-01-01")
-
-    vi.mocked(usageHistoryStorage.getStore).mockResolvedValue({
-      schemaVersion: 3,
-      accounts: { a1: accountStore },
-    } as any)
-
-    render(<UsageAnalytics />)
-    await screen.findByText("usageAnalytics:charts.dailyOverview.title")
-
-    await waitFor(() => {
-      expect(accountQueries.getAllAccounts).toHaveBeenCalledTimes(1)
-      expect(usageHistoryStorage.getStore).toHaveBeenCalledTimes(1)
-    })
-
-    const user = userEvent.setup()
-    await user.click(
-      screen.getByRole("button", { name: "common:actions.refresh" }),
-    )
-
-    await waitFor(() => {
-      expect(accountQueries.getAllAccounts).toHaveBeenCalledTimes(2)
-      expect(usageHistoryStorage.getStore).toHaveBeenCalledTimes(2)
-    })
-  })
-
-  it("ignores redundant breakdown chart type selections", async () => {
-    vi.mocked(accountQueries.getAllAccounts).mockResolvedValue([
-      {
-        id: "a1",
-        site_name: "Site A",
-        exchange_rate: 7.2,
-        account_info: {
-          username: "User A",
-        },
-      },
-    ] as any)
-
-    const accountStore = createEmptyUsageHistoryAccountStore()
-    for (let day = 1; day <= 10; day += 1) {
-      const dayKey = `2026-01-${String(day).padStart(2, "0")}`
-      accountStore.daily[dayKey] = createDailyAggregate(15 + day, 3)
-      accountStore.dailyByModel["gpt-4"] ??= {}
-      accountStore.dailyByModel["gpt-4"][dayKey] = {
-        ...accountStore.daily[dayKey],
-      }
-      attachLatency(accountStore, dayKey)
-    }
-
-    vi.mocked(usageHistoryStorage.getStore).mockResolvedValue({
-      schemaVersion: 3,
-      accounts: { a1: accountStore },
-    } as any)
-
-    render(<UsageAnalytics />)
-    await screen.findByText("usageAnalytics:charts.modelDistribution.title")
-
-    await waitFor(() => {
-      expect(echartsInstances[1]?.setOption.mock.lastCall?.[0]).toMatchObject({
-        series: [
-          { type: "pie", data: [expect.objectContaining({ name: "gpt-4" })] },
-        ],
-      })
-    })
-
-    const modelDistributionInstance = echartsInstances[1]!
-    const initialSetOptionCalls =
-      modelDistributionInstance.setOption.mock.calls.length
-
-    const user = userEvent.setup()
-    await user.click(
-      atIndex(
-        screen.getAllByRole("button", {
-          name: "usageAnalytics:charts.common.chartType.pie",
-        }),
-        0,
-      ),
-    )
-
-    expect(modelDistributionInstance.setOption.mock.calls).toHaveLength(
-      initialSetOptionCalls,
+    await user.click(screen.getByRole("option", { name: "USD" }))
+    await waitFor(() =>
+      expect(chart?.setOption.mock.lastCall?.[0].series[0].data).toEqual([
+        3.25,
+      ]),
     )
   })
-
-  it("switches the remaining breakdown cards to histogram mode", async () => {
-    vi.mocked(accountQueries.getAllAccounts).mockResolvedValue([
-      {
-        id: "a1",
-        site_name: "Site A",
-        exchange_rate: 7.2,
-        account_info: {
-          username: "User A",
-        },
-      },
-    ] as any)
-
-    const accountStore = createEmptyUsageHistoryAccountStore()
-    accountStore.daily["2026-01-01"] = createDailyAggregate(20, 5)
-    accountStore.daily["2026-01-02"] = createDailyAggregate(12, 3)
-    accountStore.dailyByModel["gpt-4"] = {
-      "2026-01-01": { ...accountStore.daily["2026-01-01"] },
-    }
-    accountStore.dailyByModel["claude-3"] = {
-      "2026-01-02": { ...accountStore.daily["2026-01-02"] },
-    }
-    attachLatency(accountStore, "2026-01-01")
-    attachLatency(accountStore, "2026-01-02")
-
-    vi.mocked(usageHistoryStorage.getStore).mockResolvedValue({
-      schemaVersion: 3,
-      accounts: { a1: accountStore },
-    } as any)
-
-    render(<UsageAnalytics />)
-    await screen.findByText("usageAnalytics:charts.modelCostDistribution.title")
-
-    const cards = [
-      "modelCostDistribution",
-      "accountComparison",
-      "slowModels",
-      "slowTokens",
-    ]
-    await waitFor(() => {
-      for (const card of cards) {
-        expect(
-          chartForCard(`usageAnalytics:charts.${card}.title`),
-        ).toBeDefined()
-      }
-    })
-
-    const user = userEvent.setup()
-    const histogramButtons = screen.getAllByRole("button", {
-      name: "usageAnalytics:charts.common.chartType.histogram",
-    })
-
-    await user.click(histogramButtons[1]!)
-    await user.click(histogramButtons[2]!)
-    await user.click(histogramButtons[3]!)
-    await user.click(histogramButtons[4]!)
-
-    for (const card of cards) {
-      const option = chartForCard(`usageAnalytics:charts.${card}.title`)
-        ?.setOption.mock.lastCall?.[0]
-      expect(option?.series?.[0]?.type, card).toBe("bar")
-    }
-  })
-
   const findTimeHeatmapOption = () =>
     echartsInstances
       .flatMap((instance) =>
@@ -657,8 +214,79 @@ describe("UsageAnalytics charts", () => {
       )
       .at(-1)
 
+  it("focuses a model from the heatmap and keeps missing costs unpriced", async () => {
+    const day = "2026-01-01"
+    const account = createEmptyUsageHistoryAccountStore()
+    account.daily[day] = createDailyAggregate(30, 0, 2)
+    account.dailyByModel["first"] = { [day]: createDailyAggregate(15, 0) }
+    account.dailyByModel["second"] = { [day]: createDailyAggregate(15, 0) }
+    vi.mocked(accountQueries.getAllAccountsOrThrow).mockResolvedValue([
+      buildSiteAccount({ id: "a" }),
+    ])
+    vi.mocked(usageHistoryStorage.getStore).mockResolvedValue({
+      schemaVersion: 3,
+      accounts: { a: account },
+    })
+    render(<UsageAnalytics />)
+    const unpriced = await screen.findByRole("button", {
+      name: "usageAnalytics:summary.cost",
+    })
+    await userEvent.click(screen.getByRole("button", { name: "≈ P95" }))
+    expect(screen.getByRole("button", { name: "≈ P95" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    )
+    await userEvent.click(unpriced)
+    expect(screen.getAllByText("usageAnalytics:summary.unpriced")).toHaveLength(
+      2,
+    )
+    await userEvent.click(screen.getByText("usageAnalytics:dashboard.cost"))
+    expect(
+      within(
+        screen
+          .getByText("usageAnalytics:charts.modelDistribution.title")
+          .closest<HTMLElement>('[data-slot="card"]')!,
+      ).getByText("balanceHistory:filters.noDataInRange"),
+    ).toBeVisible()
+    const chart = chartForCard("usageAnalytics:dashboard.matrix")
+    const click = chart?.on.mock.calls.find(([name]) => name === "click")?.[1]
+    act(() => click({ data: [0, 0, 15] }))
+    expect(
+      screen.getByRole("button", { name: "usageAnalytics:summary.requests" }),
+    ).toHaveAccessibleDescription("1")
+  })
+
+  it("widens a report with no recent usage to recover an older active day", async () => {
+    const account = createEmptyUsageHistoryAccountStore()
+    account.daily["2026-01-01"] = createDailyAggregate(15, 0)
+    account.daily["2026-01-30"] = createDailyAggregate(0, 0, 0)
+    vi.mocked(accountQueries.getAllAccountsOrThrow).mockResolvedValue([
+      buildSiteAccount({ id: "a" }),
+    ])
+    vi.mocked(usageHistoryStorage.getStore).mockResolvedValue({
+      schemaVersion: 3,
+      accounts: { a: account },
+    })
+    render(<UsageAnalytics />)
+    const hint = await screen.findByText("usageAnalytics:dashboard.noMatchHint")
+    await userEvent.click(
+      within(hint.closest("section")!).getByText(
+        "usageAnalytics:dashboard.days",
+      ),
+    )
+    expect(
+      screen.getByRole("button", { name: "usageAnalytics:summary.requests" }),
+    ).toHaveAccessibleDescription("1")
+    await userEvent.click(
+      screen.getAllByText("usageAnalytics:dashboard.days")[0]!,
+    )
+    expect(
+      screen.getByText("usageAnalytics:dashboard.noMatchHint"),
+    ).toBeVisible()
+  })
+
   it("plots hourly token totals on the usage-time heatmap", async () => {
-    vi.mocked(accountQueries.getAllAccounts).mockResolvedValue([
+    vi.mocked(accountQueries.getAllAccountsOrThrow).mockResolvedValue([
       {
         id: "a1",
         site_name: "Site A",
@@ -687,96 +315,6 @@ describe("UsageAnalytics charts", () => {
       expect(findTimeHeatmapOption()?.series?.[0]?.data).toContainEqual([
         9, 3, 15,
       ])
-    })
-  })
-
-  it("focuses and unfocuses a clicked model across related charts", async () => {
-    vi.mocked(accountQueries.getAllAccounts).mockResolvedValue([
-      {
-        id: "a1",
-        site_name: "Site A",
-        exchange_rate: 7.2,
-        account_info: {
-          username: "User A",
-        },
-      },
-    ] as any)
-
-    const accountStore = createEmptyUsageHistoryAccountStore()
-    accountStore.daily["2026-01-01"] = createDailyAggregate(15, 3)
-    accountStore.daily["2026-01-02"] = createDailyAggregate(20, 4)
-    accountStore.dailyByModel["gpt-4"] = {
-      "2026-01-01": { ...accountStore.daily["2026-01-01"] },
-    }
-    accountStore.dailyByModel["claude-3"] = {
-      "2026-01-02": { ...accountStore.daily["2026-01-02"] },
-    }
-    attachLatency(accountStore, "2026-01-01")
-    attachLatency(accountStore, "2026-01-02")
-
-    vi.mocked(usageHistoryStorage.getStore).mockResolvedValue({
-      schemaVersion: 3,
-      accounts: { a1: accountStore },
-    } as any)
-
-    render(<UsageAnalytics />)
-    await screen.findByText("usageAnalytics:charts.modelHeatmap.title")
-
-    await waitFor(() => {
-      expect(
-        chartForCard("usageAnalytics:charts.modelHeatmap.title"),
-      ).toBeDefined()
-    })
-
-    const modelDistributionInstance = chartForCard(
-      "usageAnalytics:charts.modelDistribution.title",
-    )
-    const modelHeatmapInstance = chartForCard(
-      "usageAnalytics:charts.modelHeatmap.title",
-    )
-    const clickHandler = modelDistributionInstance?.on.mock.calls.find(
-      ([eventName]) => eventName === "click",
-    )?.[1]
-
-    expect(clickHandler).toBeTypeOf("function")
-
-    await act(async () => {
-      clickHandler?.({ name: "gpt-4" })
-    })
-
-    await waitFor(() => {
-      expect(
-        screen.getByText(
-          "usageAnalytics:charts.latencyHistogram.title · gpt-4",
-        ),
-      ).toBeInTheDocument()
-
-      const focusedHeatmapOption = modelHeatmapInstance?.setOption.mock.calls[
-        modelHeatmapInstance.setOption.mock.calls.length - 1
-      ]?.[0] as any
-
-      expect(focusedHeatmapOption?.yAxis?.data).toEqual(["gpt-4"])
-    })
-
-    await act(async () => {
-      clickHandler?.({ name: "gpt-4" })
-    })
-
-    await waitFor(() => {
-      expect(
-        screen.getByText("usageAnalytics:charts.latencyHistogram.title"),
-      ).toBeInTheDocument()
-      expect(
-        screen.queryByText(
-          "usageAnalytics:charts.latencyHistogram.title · gpt-4",
-        ),
-      ).toBeNull()
-
-      const unfocusedHeatmapOption = modelHeatmapInstance?.setOption.mock.calls[
-        modelHeatmapInstance.setOption.mock.calls.length - 1
-      ]?.[0] as any
-
-      expect(unfocusedHeatmapOption?.yAxis?.data).toEqual(["claude-3", "gpt-4"])
     })
   })
 })

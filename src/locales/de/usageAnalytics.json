@@ -6,89 +6,38 @@
   },
   "charts": {
     "accountComparison": {
-      "description": "Vergleichen Sie die Gesamtsummen verschiedener Konten für die aktuelle Auswahl.",
-      "series": {
-        "tokens": "Gesamtzahl der Token"
-      },
       "title": "Vergleich pro Konto"
     },
     "common": {
-      "chartType": {
-        "ariaLabel": "Diagrammtyp",
-        "histogram": "Histogramm",
-        "pie": "Kreisdiagramm"
-      },
       "costUnit": "Kosteneinheit"
     },
     "dailyOverview": {
       "axes": {
-        "requests": "Anfragen",
         "tokens": "Token"
-      },
-      "description": "Multimetrische Trends mit Tooltip und Zoom.",
-      "series": {
-        "completionTokens": "Abschlusstoken",
-        "promptTokens": "Prompt-Tokens",
-        "requests": "Anfragen",
-        "totalTokens": "Gesamtzahl der Token"
-      },
-      "title": "Tagesübersicht"
+      }
     },
     "latencyHistogram": {
-      "description": "Histogramm der Latenz pro Anfrage für die aktuelle Auswahl.",
       "series": {
         "count": "Anzahl"
       },
       "title": "Latenzverteilung"
     },
     "latencyTrend": {
-      "axes": {
-        "seconds": "Sekunden",
-        "slowCount": "Anzahl langsamer Anfragen"
-      },
-      "description": "Tägliche durchschnittliche/maximale Latenz und langsame Zählungen.",
       "series": {
-        "avg": "Durchschnitt",
-        "max": "Max",
-        "slow": "Langsam"
-      },
-      "title": "Latenztrend"
-    },
-    "modelCostDistribution": {
-      "description": "Abgerechnete Modellkosten nach Einheit.",
-      "series": {
-        "native": "Abgerechneter Verbrauch"
-      },
-      "title": "Verbrauch nach Modell",
-      "unavailable": "Für diese Auswahl gibt es keine abgerechneten Modellkosten."
+        "avg": "Durchschnitt"
+      }
     },
     "modelDistribution": {
-      "description": "Topmodelle nach Gesamtzahl der Token im ausgewählten Datumsbereich.",
-      "series": {
-        "tokens": "Gesamtzahl der Token"
-      },
       "title": "Modellverteilung"
     },
     "modelHeatmap": {
-      "description": "Token-Nutzungsintensität im Zeitverlauf für Topmodelle (klicken Sie auf ein Modell, um es zu fokussieren).",
-      "series": {
-        "tokens": "Gesamtzahl der Token"
-      },
-      "title": "Modell × Tages-Heatmap"
+      "description": "Token-Nutzungsintensität im Zeitverlauf für Topmodelle (klicken Sie auf ein Modell, um es zu fokussieren)."
     },
     "other": "Andere",
     "slowModels": {
-      "description": "Modelle mit den langsamsten Anfragen in der aktuellen Auswahl.",
-      "series": {
-        "slowCount": "Anzahl langsamer Anfragen"
-      },
       "title": "Langsame Modelle"
     },
     "slowTokens": {
-      "description": "API-Token mit den langsamsten Anfragen in der aktuellen Auswahl.",
-      "series": {
-        "slowCount": "Anzahl langsamer Anfragen"
-      },
       "title": "Langsamste Token"
     },
     "usageTimeHeatmap": {
@@ -99,23 +48,48 @@
       "title": "Nutzungszeit-Heatmap"
     }
   },
+  "dashboard": {
+    "activity": "Aktivitätsmuster",
+    "add": "Füge ein Konto hinzu, um die Nutzung zu erfassen.",
+    "allModels": "Alle Modelle enthalten.",
+    "collectionSupported": "Erfassung bestätigt",
+    "collectionUnknown": "Erfassung ungeprüft",
+    "collectionUnsupported": "Erfassung nicht verfügbar",
+    "cost": "Kosten",
+    "day": "Täglich",
+    "days": "{{days}} T.",
+    "diagnostics": "Latenz und langsame Anfragen",
+    "disabledHint": "Aktiviere ein Konto oder füge eines hinzu, um Nutzungsprotokolle zu synchronisieren.",
+    "exportHelp": "JSON enthält alle Modelle und Token der ausgewählten Konten und Tage.",
+    "first": "Synchronisiere die Kontoprotokolle, um die Nutzung zu sehen.",
+    "health": "Sync-Status",
+    "help": "Wie wird die Nutzung erfasst?",
+    "issues": "Probleme",
+    "latencyHelp": "P50 und P95 werden aus Zeitklassen geschätzt. Fehlende Messungen bleiben unberücksichtigt.",
+    "matrix": "Modellaktivität",
+    "noMatchHint": "Setze die Filter zurück oder wähle ein anderes Konto, Token oder Zeitintervall.",
+    "overlay": "Anfragen einblenden",
+    "paused": "Automatische Synchronisierung pausiert",
+    "pausedHint": "Beim Pausieren bleibt der Verlauf erhalten. Synchronisiere manuell oder aktiviere die automatische Synchronisierung wieder in den Nutzungseinstellungen.",
+    "pending": "Ausstehende synchronisieren",
+    "rankings": "Modelle und Konten im Vergleich",
+    "resume": "Import fortsetzen",
+    "slow": "Langsame Anfragen ≥ 5 s",
+    "syncHelp": "Wiederhole fehlgeschlagene Importe oder setze begrenzte Importe fort. Abbrechen stoppt nach der aktuellen Anfrage.",
+    "trend": "Nutzungsverlauf",
+    "week": "Wöchentlich"
+  },
   "description": "Anfragen, Token-Nutzung und Kosten nach Konto, Modell und Zeitraum auswerten.",
   "empty": {
-    "description": "Aktivieren Sie die Synchronisierung unter Einstellungen → Kontonutzung und klicken Sie dann auf „Jetzt synchronisieren“, um den aktuellen Nutzungsverlauf abzurufen.",
     "title": "Noch keine Daten zum Nutzungsverlauf"
   },
   "filters": {
     "accounts": "Konten",
-    "accountsHint": "Wählen Sie eine Teilmenge der Konten aus (eine leere Auswahl bedeutet alle innerhalb ausgewählter Websites).",
     "allAccounts": "Alle Konten",
-    "allSites": "Alle Websites",
     "allTokens": "Alle Token",
     "endDay": "Enddatum",
-    "sites": "Websites",
-    "sitesHint": "Wählen Sie eine Teilmenge der Websites aus (eine leere Auswahl bedeutet alle).",
     "startDay": "Startdatum",
     "tokens": "API-Tokens",
-    "tokensHint": "Erfasste Anfragen nach API-Schlüssel filtern (keine Auswahl bedeutet alle Schlüssel der ausgewählten Konten).",
     "unknownToken": "Unbekanntes Token"
   },
   "hover": {
@@ -142,27 +116,24 @@
     "success": {
       "exported": "Exportiert",
       "settingsSaved": "Einstellungen gespeichert",
-      "syncCompleted": "Synchronisierung abgeschlossen (Erfolg: {{success}}, übersprungen: {{skipped}}, Fehler: {{error}}, nicht unterstützt: {{unsupported}})",
-      "syncCompletedNoSummary": "Synchronisierung abgeschlossen"
+      "syncCompleted": "Synchronisierung abgeschlossen (Erfolg: {{success}}, übersprungen: {{skipped}}, Fehler: {{error}}, nicht unterstützt: {{unsupported}})"
     },
     "warning": {
+      "pruneFailed": "Einstellungen gespeichert. Alte Einträge konnten nicht gelöscht werden. Wende die Einstellungen erneut an.",
       "scheduleFallback": "Dieser Browser unterstützt keine geplante Synchronisierung, daher wurde er auf „Nach Kontoaktualisierung“ umgestellt: {{warning}}",
-      "syncCompletedWithIssues": "Synchronisierung abgeschlossen; weitere Prüfung erforderlich (Erfolg: {{success}}, übersprungen: {{skipped}}, Fehler: {{error}}, nicht unterstützt: {{unsupported}})"
+      "syncCompletedWithIssues": "Synchronisierung abgeschlossen; weitere Prüfung erforderlich (Erfolg: {{success}}, teilweise: {{partial}}, übersprungen: {{skipped}}, Fehler: {{error}}, nicht unterstützt: {{unsupported}})"
     }
   },
   "settings": {
     "alarmUnsupported": "Die Alarm-API wird in diesem Browser nicht unterstützt. Cron-ähnliche Planung ist nicht verfügbar.",
     "enabled": "Synchronisierung des Nutzungsverlaufs",
-    "enabledHint": "Wenn aktiviert, speichert die Erweiterung begrenzte tägliche Aggregate (keine Rohprotokolle).",
+    "enabledHint": "Beim Öffnen werden aktive Konten nach 60 Minuten synchronisiert. Standardmäßig geschieht dies auch bei Kontoaktualisierungen. Nur Summen werden gespeichert.",
     "retentionDays": "Aufbewahrung (Tage)",
-    "scheduleMode": "Zeitplan für die automatische Synchronisierung",
-    "scheduleModePlaceholder": "Wählen Sie einen Zeitplanmodus",
     "scheduleModes": {
-      "afterRefresh": "Nach Kontoaktualisierung",
-      "alarm": "Cron-ähnlich (Alarm-API)",
       "manual": "Nur manuell"
     },
-    "syncIntervalHours": "Mindestsynchronisierungsintervall (Stunden)"
+    "syncIntervalHours": "Mindestsynchronisierungsintervall (Stunden)",
+    "timer": "Regelmäßige Hintergrundsynchronisierung"
   },
   "status": {
     "never": "Nie",
@@ -198,7 +169,6 @@
     "settingsDescription": "Konfigurieren Sie, wie der aggregierte Nutzungsverlauf gespeichert und geplant wird.",
     "settingsTitle": "Synchronisierung des Nutzungsverlaufs",
     "stateDescription": "Zeigen Sie den Synchronisierungsstatus pro Konto und den Zeitstempel der letzten Synchronisierung an.",
-    "stateTitle": "Synchronisierungsstatus",
     "table": {
       "columns": {
         "account": "Konto",

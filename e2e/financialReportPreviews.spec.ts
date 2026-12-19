@@ -5,8 +5,10 @@ import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
 import { createBalanceHistoryPreview } from "~/features/BalanceHistory/data/createBalanceHistoryPreview"
 import { BALANCE_HISTORY_TEST_IDS } from "~/features/BalanceHistory/testIds"
 import { createUsageAnalyticsPreview } from "~/features/UsageAnalytics/data/createUsageAnalyticsPreview"
+import { USAGE_ANALYTICS_TEST_IDS } from "~/features/UsageAnalytics/testIds"
 import { STORAGE_KEYS } from "~/services/core/storageKeys"
 import { USAGE_HISTORY_STORAGE_KEYS } from "~/services/history/usageHistory/constants"
+import { DEFAULT_USAGE_HISTORY_PREFERENCES } from "~/types/usageHistory"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
 import {
   forceExtensionLanguage,
@@ -76,14 +78,21 @@ test("keeps long usage filter names and counts inside narrow panels", async ({
   const name = "Birch Gateway — Production team and shared projects"
   fixture.accounts[1]!.site_name = name
   await seedStoredAccounts(worker, fixture.accounts)
-  await seedUserPreferences(worker, { autoRefresh: false })
+  await seedUserPreferences(worker, {
+    autoRefresh: false,
+    usageHistory: {
+      ...DEFAULT_USAGE_HISTORY_PREFERENCES,
+      enabled: false,
+    },
+  })
   await seedUsageHistoryStore(worker, fixture.store.accounts)
   await page.goto(
     `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}#${MENU_ITEM_IDS.USAGE_ANALYTICS}`,
   )
-  const filters = page.locator('[data-slot="card"]').first()
+  await page.getByRole("button", { name: "Accounts", exact: true }).click()
+  const filters = page.getByRole("dialog")
   const chips = filters.getByRole("button", { name: new RegExp(name) })
-  await expect(chips).toHaveCount(2)
+  await expect(chips).toHaveCount(1)
   for (const [width, theme] of [
     [320, "light"],
     [390, "dark"],
@@ -104,7 +113,7 @@ test("keeps long usage filter names and counts inside narrow panels", async ({
         /\bType:/,
       )
     }
-    const count = chips.nth(1).getByText("2", { exact: true })
+    const count = chips.first().getByText("2", { exact: true })
     await expect(count).toBeInViewport({ ratio: 1 })
     const countBox = (await count.boundingBox())!
     expect(countBox.x).toBeGreaterThanOrEqual(panel.x)
@@ -121,7 +130,9 @@ test("keeps long usage filter names and counts inside narrow panels", async ({
   }
   await chips.first().click()
   await expect(chips.first()).toHaveAttribute("aria-pressed", "true")
-  await expect(page.getByText("USD 2.45", { exact: true })).toBeVisible()
+  await expect(
+    page.getByText("USD 2.45", { exact: true }).first(),
+  ).toBeVisible()
   await expect(page.getByText("CNY 50", { exact: true })).toHaveCount(0)
 })
 
@@ -177,7 +188,16 @@ for (const fixture of [
         : createUsageAnalyticsPreview("mixed")
     saved.accounts[0]!.site_name = savedName
     await seedStoredAccounts(worker, saved.accounts)
-    await seedUserPreferences(worker, { autoRefresh: false })
+    await seedUserPreferences(worker, {
+      autoRefresh: false,
+      usageHistory:
+        fixture.page === MENU_ITEM_IDS.USAGE_ANALYTICS
+          ? {
+              ...DEFAULT_USAGE_HISTORY_PREFERENCES,
+              enabled: false,
+            }
+          : undefined,
+    })
     await setPlasmoStorageValue(worker, fixture.storage, saved.store)
     await page.goto(
       `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}#${fixture.page}`,
@@ -231,71 +251,40 @@ for (const fixture of [
     })
     if (fixture.page === MENU_ITEM_IDS.USAGE_ANALYTICS) {
       await expect(page.getByText(/use_time/)).toHaveCount(0)
-      await expect(page.getByText("USD 2.45", { exact: true })).toBeVisible()
-      await expect(page.getByText("1,260 Token", { exact: true })).toBeVisible()
-      // Independent currencies need room beside each other on desktop.
-      const costs = ["CNY 50", "USD 2.45", "1,260 Token"].map((amount) =>
-        page.getByText(amount, { exact: true }),
-      )
-      const costRows = await Promise.all(
-        costs.map((value) => value.boundingBox()),
-      )
-      expect(costRows.every((box) => box !== null)).toBe(true)
-      expect(
-        Math.max(...costRows.map((box) => box!.y)) -
-          Math.min(...costRows.map((box) => box!.y)),
-      ).toBeLessThanOrEqual(1)
-      const costSummary = page.locator('[data-slot="card"]').filter({
-        has: page.getByRole("region", { name: "Recorded costs", exact: true }),
-      })
-      await captureVisualViews({
-        page,
-        ready: costSummary,
-        captureTarget: costSummary,
-        id: "usage-cost-summary",
-        extensionDir,
-      })
-      const charts = page.locator('[data-slot="card"]').filter({
-        has: page.getByText("Model consumption", { exact: true }),
-      })
-      const unitSelect = charts.getByRole("combobox", { name: "Cost unit" })
+      await expect(
+        page.getByText("USD 2.45", { exact: true }).first(),
+      ).toBeVisible()
+      await expect(
+        page.getByText("1,260 Token", { exact: true }).first(),
+      ).toBeVisible()
+      const summary = page.getByTestId(USAGE_ANALYTICS_TEST_IDS.chartsSection)
+      const costButton = summary.getByRole("button", { name: "Recorded costs" })
+      for (const label of ["CNY 50", "USD 2.45", "1,260 Token"])
+        await expect(costButton.getByText(label, { exact: true })).toBeVisible()
+      await costButton.click()
+      const unitSelect = summary.getByRole("combobox", { name: "Cost unit" })
       for (const unit of ["CNY", "USD", "Token"]) {
         await unitSelect.click()
         await page.getByRole("option", { name: unit, exact: true }).click()
         await expect(unitSelect).toHaveText(unit)
-        await expect(charts.locator("canvas")).toHaveCount(1)
+        await expect(summary.locator("canvas")).toHaveCount(1)
       }
       await captureVisualViews({
         page,
-        ready: charts.getByText("Model consumption", { exact: true }),
-        captureTarget: charts,
-        id: "usage-model-costs-by-unit",
+        ready: summary,
+        captureTarget: summary,
+        id: "usage-cost-summary",
         extensionDir,
       })
-      await page.getByRole("button", { name: "Aster API", exact: true }).click()
-      await expect(page.getByText("CNY 42", { exact: true })).toBeVisible()
-      await expect(page.getByText("USD 2.45", { exact: true })).toHaveCount(0)
-      await expect(charts.locator("canvas")).toHaveCount(1)
+      await page.getByRole("button", { name: /Aster API/ }).click()
+      await expect(summary.getByText("CNY 42", { exact: true })).toBeVisible()
+      await expect(summary.getByText("USD 2.45", { exact: true })).toHaveCount(
+        0,
+      )
       await page.setViewportSize({ width: 390, height: 900 })
-      const chartTypeControls = page.getByRole("group", {
-        name: "Chart type",
-        exact: true,
-      })
-      await expect(chartTypeControls.first()).toBeVisible()
       await expect(
-        charts.getByRole("group", { name: "Chart type", exact: true }),
+        summary.getByRole("button", { name: "Weekly" }),
       ).toBeVisible()
-      for (const control of await chartTypeControls.all()) {
-        const pie = await control
-          .getByRole("button", { name: "Pie", exact: true })
-          .boundingBox()
-        const histogram = await control
-          .getByRole("button", { name: "Histogram", exact: true })
-          .boundingBox()
-        expect(pie).not.toBeNull()
-        expect(histogram).not.toBeNull()
-        expect(Math.abs(pie!.y - histogram!.y)).toBeLessThanOrEqual(1)
-      }
       await page.setViewportSize({ width: 1280, height: 720 })
     } else {
       await expect(

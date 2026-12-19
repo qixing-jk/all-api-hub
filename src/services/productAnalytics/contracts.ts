@@ -222,6 +222,7 @@ export const PRODUCT_ANALYTICS_PROTECTION_BYPASS_DIMENSIONS = {
 export const PRODUCT_ANALYTICS_PROTECTION_BYPASS_COUNT_PROPERTIES = [
   "protection_bypass_feature_account_refresh_count",
   "protection_bypass_feature_balance_history_count",
+  "protection_bypass_feature_usage_history_count",
   "protection_bypass_feature_checkin_count",
   "protection_bypass_feature_redemption_assist_count",
   "protection_bypass_feature_ldoh_site_lookup_count",

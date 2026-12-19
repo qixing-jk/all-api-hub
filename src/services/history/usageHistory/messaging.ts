@@ -17,10 +17,15 @@ export interface UsageHistoryUpdateSettingsRequest {
 
 export interface UsageHistorySyncNowRequest {
   accountIds?: string[]
+  runId?: string
+  pageOpen?: boolean
+  /** Limit a user command to accounts still due when the worker reads them. */
+  pendingOnly?: boolean
 }
 
 export type UsageHistoryUpdateSettingsResponse = RuntimeMessageResponse<{
   warning?: string
+  pruneFailed?: boolean
 }>
 
 export type UsageHistorySyncNowAccountResult = Awaited<
@@ -28,6 +33,7 @@ export type UsageHistorySyncNowAccountResult = Awaited<
 >
 
 export type UsageHistorySyncNowResponse = RuntimeMessageResponse<{
+  cancelled?: boolean
   totals: {
     success: number
     skipped: number
@@ -44,6 +50,10 @@ interface UsageHistoryProtocolMap {
   [UsageHistoryMessageTypes.SyncNow](
     data?: UsageHistorySyncNowRequest,
   ): UsageHistorySyncNowResponse
+  [UsageHistoryMessageTypes.ControlSync](data: {
+    runId: string
+    cancel?: boolean
+  }): { completed: number } | null
   [UsageHistoryMessageTypes.Prune](): RuntimeMessageResponse<undefined>
 }
 

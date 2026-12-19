@@ -767,6 +767,31 @@ function getMockAutoCheckinStatus(t) {
   }
 }
 
+/** Derive all latency facts from the same synthetic observations. */
+function demoLatency(buckets) {
+  const samples = [0.15, 0.38, 0.75, 1.5, 2.5, 4, 6, 10, 18.2, 28, 40]
+  return {
+    count: buckets.reduce((sum, n) => sum + n, 0),
+    sum: Number(
+      buckets.reduce((sum, n, i) => sum + n * samples[i], 0).toFixed(2),
+    ),
+    max: samples[buckets.findLastIndex((n) => n > 0)] ?? 0,
+    slowCount: buckets.slice(6).reduce((sum, n) => sum + n, 0),
+    unknownCount: 0,
+    buckets,
+  }
+}
+
+/** Round cumulative boundaries to keep each allocation and its total consistent. */
+function allocateDemoBuckets(counts, project) {
+  let cumulative = 0
+  return counts.map((count) => {
+    const previous = project(cumulative)
+    cumulative += count
+    return project(cumulative) - previous
+  })
+}
+
 /** Build localized usage history with reconciled daily, hourly and token aggregates. */
 function getMockUsageHistory(t = createTranslator("en")) {
   const todayKey = getDayKey()
@@ -883,30 +908,14 @@ function getMockUsageHistory(t = createTranslator("en")) {
         dayTotalTokens += mData.totalTokens
         dayQuota += mData.quotaConsumed
 
-        latencyDailyByModel[model][day] = {
-          count: mData.requests,
-          sum: +(
-            mData.requests * (model.includes("reasoner") ? 2.5 : 0.8)
-          ).toFixed(2),
-          max: model.includes("reasoner") ? 18.2 : 4.5,
-          slowCount: model.includes("reasoner")
-            ? Math.round(12 * factor)
-            : Math.round(2 * factor),
-          unknownCount: 0,
-          buckets: [
-            Math.round(20 * factor),
-            Math.round(40 * factor),
-            Math.round(30 * factor),
-            Math.round(15 * factor),
-            Math.round(8 * factor),
-            Math.round(4 * factor),
-            Math.round(2 * factor),
-            Math.round(1 * factor),
-            0,
-            0,
-            0,
-          ],
-        }
+        const weights = model.includes("reasoner")
+          ? [4, 12, 20, 22, 16, 14, 7, 4, 1, 0, 0]
+          : [22, 36, 21, 11, 5, 4, 1, 0, 0, 0, 0]
+        latencyDailyByModel[model][day] = demoLatency(
+          allocateDemoBuckets(weights, (percent) =>
+            Math.round((mData.requests * percent) / 100),
+          ),
+        )
       }
 
       daily[day] = {
@@ -939,26 +948,12 @@ function getMockUsageHistory(t = createTranslator("en")) {
         allocatedWeight = nextWeight
       }
 
-      latencyDaily[day] = {
-        count: dayRequests,
-        sum: +(dayRequests * 1.2).toFixed(2),
-        max: 18.2,
-        slowCount: Math.round(16 * factor),
-        unknownCount: 0,
-        buckets: [
-          Math.round(80 * factor),
-          Math.round(150 * factor),
-          Math.round(110 * factor),
-          Math.round(65 * factor),
-          Math.round(35 * factor),
-          Math.round(18 * factor),
-          Math.round(8 * factor),
-          Math.round(4 * factor),
-          Math.round(1 * factor),
-          0,
-          0,
-        ],
-      }
+      const buckets = Array(11).fill(0)
+      for (const days of Object.values(latencyDailyByModel))
+        days[day].buckets.forEach((count, i) => {
+          buckets[i] += count
+        })
+      latencyDaily[day] = demoLatency(buckets)
 
       const tokenKeys = ["101", "102", "103"]
       const tokenBoundaries = [0, 0.5, 0.8, 1]
@@ -966,6 +961,9 @@ function getMockUsageHistory(t = createTranslator("en")) {
       const share = (total, index) =>
         Math.round(total * tokenBoundaries[index + 1]) -
         Math.round(total * tokenBoundaries[index])
+      // Allocate only from remaining samples so no rounded share can go negative.
+      let remainingBuckets = buckets
+      let remainingRequests = dayRequests
       tokenKeys.forEach((tId, tIdx) => {
         dailyByToken[tId][day] = {
           requests: share(dayRequests, tIdx),
@@ -974,14 +972,13 @@ function getMockUsageHistory(t = createTranslator("en")) {
           totalTokens: share(dayPrompt, tIdx) + share(dayCompletion, tIdx),
           quotaConsumed: share(dayQuota, tIdx),
         }
-        latencyDailyByToken[tId][day] = {
-          count: share(dayRequests, tIdx),
-          sum: share(Math.round(latencyDaily[day].sum * 100), tIdx) / 100,
-          max: 18.2,
-          slowCount: share(latencyDaily[day].slowCount, tIdx),
-          unknownCount: 0,
-          buckets: latencyDaily[day].buckets.map((count) => share(count, tIdx)),
-        }
+        const requests = dailyByToken[tId][day].requests
+        const tokenBuckets = allocateDemoBuckets(remainingBuckets, (total) =>
+          Math.round((total * requests) / Math.max(1, remainingRequests)),
+        )
+        latencyDailyByToken[tId][day] = demoLatency(tokenBuckets)
+        remainingBuckets = remainingBuckets.map((n, i) => n - tokenBuckets[i])
+        remainingRequests -= requests
       })
     })
 

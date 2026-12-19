@@ -1,7 +1,7 @@
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
-import UsageHistorySyncStateTable from "~/features/BasicSettings/components/tabs/UsageHistorySync/UsageHistorySyncStateTable"
+import UsageHistorySyncStateTable from "~/features/UsageAnalytics/sync/UsageHistorySyncStateTable"
 import { USAGE_HISTORY_SYNC_STATES } from "~/types/usageHistory"
 import { render, screen, within } from "~~/tests/test-utils/render"
 

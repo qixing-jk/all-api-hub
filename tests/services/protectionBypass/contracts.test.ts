@@ -255,6 +255,7 @@ describe("protection bypass runtime contracts", () => {
     expect(Object.entries(PROTECTION_BYPASS_FEATURES)).toEqual([
       ["AccountRefresh", "account_refresh"],
       ["BalanceHistory", "balance_history"],
+      ["UsageHistory", "usage_history"],
       ["Checkin", "checkin"],
       ["RedemptionAssist", "redemption_assist"],
       ["LdohSiteLookup", "ldoh_site_lookup"],

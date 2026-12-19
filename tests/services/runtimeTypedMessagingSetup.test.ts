@@ -1075,7 +1075,7 @@ describe("typed runtime messaging setup", () => {
     vi.doMock("~/services/preferences/userPreferences", () => ({
       DEFAULT_PREFERENCES: { usageHistory: { retentionDays: 30 } },
       userPreferences: {
-        getPreferences: vi.fn().mockResolvedValue({
+        getPreferencesStrict: vi.fn().mockResolvedValue({
           usageHistory: { retentionDays: 14 },
         }),
       },
@@ -1104,7 +1104,13 @@ describe("typed runtime messaging setup", () => {
     scheduler.setupUsageHistoryMessagingListeners()
     scheduler.setupUsageHistoryMessagingListeners()
 
-    expect(onUsageHistoryMessage).toHaveBeenCalledTimes(3)
+    expect(onUsageHistoryMessage).toHaveBeenCalledTimes(4)
+    expect(
+      getRegisteredHandler(
+        onUsageHistoryMessage,
+        "usageHistory:controlSync",
+      )({ data: { runId: "unknown" } }),
+    ).toBeNull()
     await expect(
       getRegisteredHandler(
         onUsageHistoryMessage,

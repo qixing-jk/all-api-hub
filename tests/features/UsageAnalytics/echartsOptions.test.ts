@@ -1,14 +1,6 @@
 import { describe, expect, it } from "vitest"
 
 import {
-  buildDailyOverviewOption,
-  buildHeatmapOption,
-  buildHorizontalBarOption,
-  buildLatencyHistogramOption,
-  buildLatencyTrendOption,
-  buildPieOption,
-} from "~/features/UsageAnalytics/charts/echartsOptions"
-import {
   getAccountTotalsRows,
   getModelTotalsRows,
   getSlowModelRows,
@@ -339,73 +331,6 @@ describe("feature UsageAnalytics echartsOptions", () => {
     ])
   })
 
-  it("builds dense chart options with legend selection, sparse heatmap cells, and zero-safe latency averages", () => {
-    const overview = buildDailyOverviewOption({
-      dayKeys: ["2026-01-01", "2026-01-02"],
-      daily: {
-        "2026-01-01": {
-          requests: 2,
-          promptTokens: 5,
-          completionTokens: 7,
-          totalTokens: 12,
-          referenceCostUsd: 0.000006,
-        },
-      },
-      requestsAxisLabel: "Requests",
-      tokensAxisLabel: "Tokens",
-      requestsSeriesLabel: "Requests",
-      promptTokensSeriesLabel: "Prompt",
-      completionTokensSeriesLabel: "Completion",
-      totalTokensSeriesLabel: "Total",
-      referenceCostSeriesLabel: "Quota",
-      legendSelected: { Total: false },
-    }) as any
-
-    expect(overview.legend.selected).toEqual({ Total: false })
-    expect(overview.series[0].data).toEqual([2, 0])
-    expect(overview.xAxis.axisLabel.color).toBe("var(--chart-axis)")
-
-    const heatmap = buildHeatmapOption({
-      dayKeys: ["2026-01-01", "2026-01-02"],
-      modelNames: ["gpt-4", "claude-3"],
-      valuesByModelAndDay: {
-        "gpt-4": { "2026-01-02": 8 },
-      },
-      seriesLabel: "Tokens",
-    }) as any
-
-    expect(heatmap.series[0].data).toEqual([
-      [0, 0, 0],
-      [1, 0, 8],
-      [0, 1, 0],
-      [1, 1, 0],
-    ])
-    expect(heatmap.visualMap.max).toBe(8)
-
-    const trend = buildLatencyTrendOption({
-      dayKeys: ["2026-01-01", "2026-01-02"],
-      dailyLatency: {
-        "2026-01-01": {
-          count: 0,
-          sum: 10,
-          max: 6,
-          slowCount: 2,
-          unknownCount: 0,
-          buckets: [],
-        },
-      },
-      avgSeriesLabel: "Average",
-      maxSeriesLabel: "Max",
-      slowSeriesLabel: "Slow",
-      secondsAxisLabel: "Seconds",
-      slowCountAxisLabel: "Slow count",
-    }) as any
-
-    expect(trend.series[0].data).toEqual([0, 0])
-    expect(trend.series[1].data).toEqual([6, 0])
-    expect(trend.series[2].data).toEqual([2, 0])
-  })
-
   it("returns original fused aggregates for an empty token filter and omits Other when topN covers all rows", () => {
     const accountStore = createEmptyUsageHistoryAccountStore()
     accountStore.daily["2026-01-01"] = {
@@ -467,29 +392,5 @@ describe("feature UsageAnalytics echartsOptions", () => {
       { modelName: "gpt-4", totalTokens: 4 },
       { modelName: "claude-3", totalTokens: 2 },
     ])
-  })
-
-  it("builds default chart variants when optional labels and formatters are omitted", () => {
-    const histogram = buildLatencyHistogramOption({
-      latency: createEmptyUsageHistoryLatencyAggregate(),
-      seriesLabel: "Latency",
-    }) as any
-    expect(histogram.series[0].data.every((value: number) => value === 0)).toBe(
-      true,
-    )
-
-    const bar = buildHorizontalBarOption({
-      categories: ["A"],
-      values: [3],
-    }) as any
-    expect(bar.yAxis.inverse).toBe(true)
-    expect(bar.series[0].name).toBe("")
-
-    const pie = buildPieOption({
-      categories: ["A"],
-      values: [3],
-    }) as any
-    expect(pie.series[0].name).toBe("")
-    expect(pie.legend.textStyle.color).toBe("var(--chart-axis)")
   })
 })

@@ -600,6 +600,11 @@ describe("evaluateProtectionBypassPolicy", () => {
         "explicit_page_fetch",
         "session_read",
       ],
+      usage_history: [
+        "api_fallback_fetch",
+        "explicit_page_fetch",
+        "session_read",
+      ],
       balance_history: [
         "api_fallback_fetch",
         "explicit_page_fetch",

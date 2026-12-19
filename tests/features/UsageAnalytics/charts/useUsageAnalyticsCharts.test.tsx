@@ -1,13 +1,19 @@
-import * as echarts from "echarts"
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
+import { describe, expect, it } from "vitest"
 
+import { REFERENCE_COST_KEY } from "~/features/UsageAnalytics/charts/echartsOptions"
+import { usageCost } from "~/features/UsageAnalytics/charts/periods"
 import { useUsageAnalyticsCharts } from "~/features/UsageAnalytics/charts/useUsageAnalyticsCharts"
+import { createUsageAnalyticsPreview } from "~/features/UsageAnalytics/data/createUsageAnalyticsPreview"
+import { USAGE_RANGE_DAYS } from "~/features/UsageAnalytics/filtering/ranges"
 import { computeUsageHistoryExport } from "~/services/history/usageHistory/analytics"
-import { createEmptyUsageHistoryAccountStore } from "~/services/history/usageHistory/core"
+import {
+  createEmptyUsageHistoryAccountStore,
+  createEmptyUsageHistoryLatencyAggregate,
+} from "~/services/history/usageHistory/core"
 import type { UsageHistoryAggregate } from "~/types/usageHistory"
 import { getDayKeyFromUnixSeconds } from "~/utils/core/dayKey"
 import { buildFinancialPeriodFact } from "~~/tests/test-utils/accountTodayStats"
-import { renderHook, waitFor } from "~~/tests/test-utils/render"
+import { act, renderHook, waitFor } from "~~/tests/test-utils/render"
 
 function costFilters(costs: string[], referenceOnly = false) {
   const day = getDayKeyFromUnixSeconds(Date.now() / 1000)
@@ -69,140 +75,141 @@ function costFilters(costs: string[], referenceOnly = false) {
 }
 
 describe("Usage Analytics model cost charts", () => {
-  beforeAll(() => {
-    // SVG rendering still asks Canvas for font measurement in jsdom.
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
-      measureText: (text: string) => ({ width: text.length * 8 }),
-    } as unknown as CanvasRenderingContext2D)
+  it("scopes account totals and P95 to one token and model, preserving missing days", async () => {
+    const { store, accounts } = createUsageAnalyticsPreview("mixed")
+    const days = Object.keys(store.accounts[accounts[0]!.id]!.daily)
+      .sort()
+      .slice(-7)
+    const exportPreview = computeUsageHistoryExport({
+      store,
+      selection: {
+        accountIds: accounts.map((a) => a.id),
+        startDay: days[0]!,
+        endDay: days.at(-1)!,
+      },
+    })
+    const filters = {
+      ...costFilters([]),
+      dayKeysInRange: days,
+      exportPreview,
+      selectedTokenIds: ["1", "missing"],
+    }
+    const { result } = renderHook(() => useUsageAnalyticsCharts({ filters }))
+    await waitFor(() => expect(result.current.models).toHaveLength(1))
+    act(() => {
+      result.current.toggleModel("gpt-4.1-mini")
+      result.current.setMetric("p95")
+      result.current.setOverlay(true)
+    })
+    expect(result.current.latency?.count).toBe(12)
+    expect(
+      result.current.accountTotalsFullRows.map((row) => row.totalTokens),
+    ).toEqual([7450, 7450, 7450, 7450])
+    expect(result.current.trend.series).toMatchObject([
+      { data: [7, null, null, 4, null, null, 1] },
+      { data: [4, 0, 0, 4, 0, 0, 4] },
+    ])
   })
-  afterAll(() => vi.restoreAllMocks())
-  it.each([false, true])(
-    "preserves a signed tail and determines shares from all native/reference model costs (reference: %s)",
-    async (referenceOnly) => {
-      const { result } = renderHook(() =>
-        useUsageAnalyticsCharts({
-          filters: costFilters(
-            [...Array<string>(12).fill("1"), "-1"],
-            referenceOnly,
-          ),
-        }),
-      )
-      await waitFor(() => expect(result.current).not.toBeNull())
-      const selected = referenceOnly
-        ? result.current.referenceModelCostChart!
-        : result.current.modelCostCharts[0]!
-      expect(selected.hasShares).toBe(false)
-      expect(selected.option).toMatchObject({
-        series: [{ type: "bar", data: expect.arrayContaining([-1]) }],
-        yAxis: {
-          data: expect.arrayContaining(["usageAnalytics:charts.other"]),
+  it("separates identically labelled quotas and keeps unavailable costs distinct from zero", async () => {
+    const filters = costFilters([])
+    const daily = filters.exportPreview.fused.daily[filters.startDay]!
+    daily.consumption = ["alpha", "beta"].map((id, index) =>
+      buildFinancialPeriodFact({
+        accountId: id,
+        value: String(index * 1000),
+        asset: {
+          kind: "quota",
+          id,
+          label: "Token",
+          displayScale: 1000,
+          displayLabel: "K Token",
         },
-      })
-      const series = selected.option.series as { data: number[] }[]
-      expect(series[0]!.data.reduce((sum, value) => sum + value, 0)).toBe(11)
-    },
-  )
-  it.each([false, true])(
-    "retains a zero tail while keeping a cancelling refund ineligible for pie (reference: %s)",
-    async (referenceOnly) => {
-      const { result } = renderHook(() =>
-        useUsageAnalyticsCharts({
-          filters: costFilters(
-            [...Array<string>(12).fill("1"), "0.5", "-0.5"],
-            referenceOnly,
-          ),
-        }),
-      )
-      await waitFor(() => expect(result.current).not.toBeNull())
-      const selected = referenceOnly
-        ? result.current.referenceModelCostChart!
-        : result.current.modelCostCharts[0]!
-      expect(selected.hasShares).toBe(false)
-      expect(selected.option).toMatchObject({
-        series: [{ type: "bar", data: expect.arrayContaining([0]) }],
-        yAxis: {
-          data: expect.arrayContaining(["usageAnalytics:charts.other"]),
+      }),
+    )
+    const { result } = renderHook(() => useUsageAnalyticsCharts({ filters }))
+    await waitFor(() =>
+      expect(result.current.dailyCostChoices.map((c) => c.label)).toEqual([
+        "K Token #1",
+        "K Token #2",
+      ]),
+    )
+    expect(usageCost(daily, result.current.dailyCostChoices[0]!.key)).toBe(0)
+    expect(usageCost(daily, result.current.dailyCostChoices[1]!.key)).toBe(1)
+    expect(usageCost(daily, REFERENCE_COST_KEY)).toBeNull()
+    const unpriced = { ...daily, consumption: undefined }
+    expect(
+      usageCost(unpriced, result.current.dailyCostChoices[1]!.key),
+    ).toBeNull()
+  })
+
+  it("clears a focus missing from a narrower selection even after broadening it", async () => {
+    const filters = costFilters(["1", "2"])
+    const { result, rerender } = renderHook(
+      (current) => useUsageAnalyticsCharts({ filters: current }),
+      { initialProps: filters },
+    )
+    await waitFor(() => expect(result.current.models).toHaveLength(2))
+    act(() => result.current.toggleModel("second"))
+    expect(result.current.selectionTotals.totalTokens).toBe(15)
+    rerender(costFilters(["1"]))
+    expect(result.current.focusModelName).toBeNull()
+    rerender(filters)
+    expect(result.current.selectionTotals.totalTokens).toBe(30)
+  })
+  it("ranks real slow tokens without a combined remainder", async () => {
+    const filters = costFilters(["1"])
+    filters.exportPreview.fused.latencyByToken = Object.fromEntries(
+      Array.from({ length: 20 }, (_, i) => [
+        String(i),
+        {
+          ...createEmptyUsageHistoryLatencyAggregate(),
+          slowCount: 1,
+          count: 1,
         },
-      })
-      const series = selected.option.series as { data: number[] }[]
-      expect(series[0]!.data).toHaveLength(13)
-      expect(series[0]!.data.reduce((sum, value) => sum + value, 0)).toBe(12)
-    },
-  )
+      ]),
+    )
+    const { result } = renderHook(() => useUsageAnalyticsCharts({ filters }))
+    await waitFor(() => expect(result.current.slowTokens).toHaveLength(20))
+    expect(result.current.slowTokens.every((row) => row.slowCount === 1)).toBe(
+      true,
+    )
+  })
+
+  it("starts 90-day reports in weeks even when history is short and honors manual overrides", async () => {
+    const filters = {
+      ...costFilters(["1"], false),
+      range: USAGE_RANGE_DAYS.Quarter,
+    }
+    const { result } = renderHook(() => useUsageAnalyticsCharts({ filters }))
+    await waitFor(() => expect(result.current.weekly).toBe(true))
+    act(() => result.current.setWeekly(false))
+    expect(result.current.weekly).toBe(false)
+  })
+
   it.each([false, true])(
-    "keeps zero native/reference model costs visible without nonzero pie shares (reference: %s)",
-    async (referenceOnly) => {
-      const { result } = renderHook(() =>
-        useUsageAnalyticsCharts({
-          filters: costFilters(["0", "0"], referenceOnly),
-        }),
+    "preserves positive, signed and zero rows beyond the first twelve (reference %s)",
+    async (reference) => {
+      const filters = costFilters(
+        [...Array<string>(12).fill("1"), "-1", "0"],
+        reference,
       )
-      await waitFor(() => expect(result.current).not.toBeNull())
-      const selected = referenceOnly
-        ? result.current.referenceModelCostChart!
-        : result.current.modelCostCharts[0]!
-      const chart = echarts.init(null, null, {
-        renderer: "svg",
-        ssr: true,
-        width: 400,
-        height: 300,
-      })
-      try {
-        chart.setOption(selected.option)
-        expect(chart.getOption()).toMatchObject({
-          series: [{ type: "bar", data: [0, 0], label: { show: true } }],
-        })
-        expect(chart.renderToSVGString()).toContain("first")
-        expect(chart.renderToSVGString()).toContain("second")
-      } finally {
-        chart.dispose()
-      }
-      expect(selected.hasShares).toBe(false)
-      if (!referenceOnly)
-        expect(result.current.recordedCosts[0]?.amount.value).toBe("0")
-    },
-  )
-  it.each([false, true])(
-    "allows pie shares for positive native/reference costs (reference: %s)",
-    async (referenceOnly) => {
-      const { result } = renderHook(() =>
-        useUsageAnalyticsCharts({
-          filters: costFilters(["1", "2"], referenceOnly),
-        }),
+      const { result } = renderHook(() => useUsageAnalyticsCharts({ filters }))
+      await waitFor(() => expect(result.current.models).toHaveLength(14))
+      const amounts = result.current.models.map((m) =>
+        usageCost(m.total, result.current.selectedDailyCost?.key),
       )
-      await waitFor(() => expect(result.current).not.toBeNull())
-      const selected = referenceOnly
-        ? result.current.referenceModelCostChart!
-        : result.current.modelCostCharts[0]!
-      expect(selected.hasShares).toBe(true)
-      expect(selected.option).toMatchObject({
-        series: [
-          {
-            type: "pie",
-            data: expect.arrayContaining([
-              expect.objectContaining({ value: 1 }),
-              expect.objectContaining({ value: 2 }),
-            ]),
-          },
-        ],
-      })
-    },
-  )
-  it.each([false, true])(
-    "keeps signed native/reference costs in a bar chart (reference: %s)",
-    async (referenceOnly) => {
-      const { result } = renderHook(() =>
-        useUsageAnalyticsCharts({
-          filters: costFilters(["-1", "2"], referenceOnly),
-        }),
-      )
-      await waitFor(() => expect(result.current).not.toBeNull())
-      const selected = referenceOnly
-        ? result.current.referenceModelCostChart!
-        : result.current.modelCostCharts[0]!
-      expect(selected.option).toMatchObject({
-        series: [{ type: "bar", data: expect.arrayContaining([-1, 2]) }],
-      })
+      expect(amounts.slice(-2)).toEqual([-1, 0])
+      act(() => result.current.toggleModel("model-12"))
+      expect(result.current.selectionTotals.requests).toBe(1)
+      expect(
+        usageCost(
+          result.current.selectionTotals,
+          result.current.selectedDailyCost?.key,
+        ),
+      ).toBe(-1)
+      expect(result.current.heatmapModels).toEqual(["model-12"])
+      act(() => result.current.toggleModel(null))
+      expect(result.current.focusModelName).toBeNull()
     },
   )
 })

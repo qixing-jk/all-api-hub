@@ -1,4 +1,4 @@
-import { act, fireEvent, waitFor, within } from "@testing-library/react"
+import { act, fireEvent } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -39,7 +39,7 @@ vi.mock("~/components/charts/echarts", async () => {
 })
 
 vi.mock("~/services/accounts/accountStorage/accountQueries", () => ({
-  accountQueries: { getAllAccounts: vi.fn() },
+  accountQueries: { getAllAccountsOrThrow: vi.fn() },
 }))
 
 vi.mock("~/services/history/usageHistory/storage", () => ({
@@ -91,7 +91,7 @@ describe("UsageAnalytics navigation", () => {
   it("navigates to account usage settings from header", async () => {
     vi.mocked(openSettingsTab).mockClear()
     vi.mocked(pushWithinOptionsPage).mockClear()
-    vi.mocked(accountQueries.getAllAccounts).mockResolvedValue([] as any)
+    vi.mocked(accountQueries.getAllAccountsOrThrow).mockResolvedValue([] as any)
     const accountStore = createEmptyUsageHistoryAccountStore()
     accountStore.daily["2026-01-01"] = {
       requests: 1,
@@ -123,44 +123,13 @@ describe("UsageAnalytics navigation", () => {
     )
   })
 
-  it("shows a settings shortcut in the empty reminder", async () => {
-    vi.mocked(openSettingsTab).mockClear()
-    vi.mocked(pushWithinOptionsPage).mockClear()
-    vi.mocked(accountQueries.getAllAccounts).mockResolvedValue([] as any)
-    vi.mocked(usageHistoryStorage.getStore).mockResolvedValue({
-      schemaVersion: 2,
-      accounts: {},
-    } as any)
-
-    render(<UsageAnalytics />)
-
-    const emptyCardTitle = await screen.findByText("usageAnalytics:empty.title")
-    const emptyCardContent = emptyCardTitle.parentElement
-    expect(emptyCardContent).not.toBeNull()
-
-    const settingsButton = within(emptyCardContent as HTMLElement).getByRole(
-      "button",
-      {
-        name: "usageAnalytics:actions.openAccountUsageSettings",
-      },
-    )
-    fireEvent.click(settingsButton)
-
-    expect(pushWithinOptionsPage).toHaveBeenCalledWith("#basic", {
-      tab: "accountUsage",
-      anchor: "usage-history-sync",
-    })
-    expectUsageAnalyticsAction(
-      PRODUCT_ANALYTICS_ACTION_IDS.OpenUsageSyncSettings,
-      PRODUCT_ANALYTICS_SURFACE_IDS.OptionsUsageAnalyticsEmptyState,
-    )
-  })
-
   it.each([false, true])(
     "keeps refresh and export actions out of started-only click tracking (delayed initial read: %s)",
     async (delayed) => {
       const user = userEvent.setup()
-      vi.mocked(accountQueries.getAllAccounts).mockResolvedValue([] as any)
+      vi.mocked(accountQueries.getAllAccountsOrThrow).mockResolvedValue(
+        [] as any,
+      )
       const accountStore = createEmptyUsageHistoryAccountStore()
       accountStore.daily["2026-01-01"] = {
         requests: 1,
@@ -176,10 +145,10 @@ describe("UsageAnalytics navigation", () => {
 
       const initialRead =
         createDeferred<
-          Awaited<ReturnType<typeof accountQueries.getAllAccounts>>
+          Awaited<ReturnType<typeof accountQueries.getAllAccountsOrThrow>>
         >()
       if (delayed)
-        vi.mocked(accountQueries.getAllAccounts).mockReturnValueOnce(
+        vi.mocked(accountQueries.getAllAccountsOrThrow).mockReturnValueOnce(
           initialRead.promise,
         )
       render(<UsageAnalytics />)
@@ -192,14 +161,6 @@ describe("UsageAnalytics navigation", () => {
 
       await screen.findByText("usageAnalytics:summary.promptTokens")
       expect(usageHistoryStorage.getStore).toHaveBeenCalledTimes(1)
-
-      const refreshButton = screen.getByRole("button", {
-        name: "common:actions.refresh",
-      })
-      await user.click(refreshButton)
-      await waitFor(() => {
-        expect(usageHistoryStorage.getStore).toHaveBeenCalledTimes(2)
-      })
 
       await user.click(
         screen.getByRole("button", {

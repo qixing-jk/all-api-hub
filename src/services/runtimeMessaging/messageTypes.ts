@@ -22,6 +22,7 @@ export const BalanceHistoryMessageTypes = {
 export const UsageHistoryMessageTypes = {
   UpdateSettings: "usageHistory:updateSettings",
   SyncNow: "usageHistory:syncNow",
+  ControlSync: "usageHistory:controlSync",
   Prune: "usageHistory:prune",
 } as const
 

@@ -6,89 +6,38 @@
   },
   "charts": {
     "accountComparison": {
-      "description": "Compare os totais das contas da seleção atual.",
-      "series": {
-        "tokens": "Total de tokens"
-      },
       "title": "Comparação por conta"
     },
     "common": {
-      "chartType": {
-        "ariaLabel": "Tipo de gráfico",
-        "histogram": "Histograma",
-        "pie": "Pizza"
-      },
       "costUnit": "Unidade de custo"
     },
     "dailyOverview": {
       "axes": {
-        "requests": "Solicitações",
         "tokens": "Tokens"
-      },
-      "description": "Tendências multimétricas com dica de ferramenta e zoom.",
-      "series": {
-        "completionTokens": "Tokens de conclusão",
-        "promptTokens": "Tokens de prompt",
-        "requests": "Solicitações",
-        "totalTokens": "Total de tokens"
-      },
-      "title": "Visão geral diária"
+      }
     },
     "latencyHistogram": {
-      "description": "Histograma de latência por solicitação para a seleção atual.",
       "series": {
         "count": "Contagem"
       },
       "title": "Distribuição de latência"
     },
     "latencyTrend": {
-      "axes": {
-        "seconds": "Segundos",
-        "slowCount": "Solicitações lentas"
-      },
-      "description": "Latência média e máxima diária, além da quantidade de solicitações lentas.",
       "series": {
-        "avg": "Média",
-        "max": "Máx.",
-        "slow": "Lento"
-      },
-      "title": "Tendência de latência"
-    },
-    "modelCostDistribution": {
-      "description": "Custos liquidados por modelo, agrupados por unidade.",
-      "series": {
-        "native": "Consumo liquidado"
-      },
-      "title": "Consumo por modelo",
-      "unavailable": "Não há custos liquidados de modelos nesta seleção."
+        "avg": "Média"
+      }
     },
     "modelDistribution": {
-      "description": "Principais modelos por total de tokens no período selecionado.",
-      "series": {
-        "tokens": "Total de tokens"
-      },
       "title": "Distribuição por modelo"
     },
     "modelHeatmap": {
-      "description": "Intensidade de uso de token ao longo do tempo para os principais modelos (clique em um modelo para focar).",
-      "series": {
-        "tokens": "Total de tokens"
-      },
-      "title": "Mapa de calor de modelo × dia"
+      "description": "Intensidade de uso de token ao longo do tempo para os principais modelos (clique em um modelo para focar)."
     },
     "other": "Outro",
     "slowModels": {
-      "description": "Modelos com mais solicitações lentas na seleção atual.",
-      "series": {
-        "slowCount": "Solicitações lentas"
-      },
       "title": "Modelos lentos"
     },
     "slowTokens": {
-      "description": "Tokens de API com mais solicitações lentas na seleção atual.",
-      "series": {
-        "slowCount": "Solicitações lentas"
-      },
       "title": "Tokens lentos"
     },
     "usageTimeHeatmap": {
@@ -99,23 +48,48 @@
       "title": "Mapa de calor do tempo de uso"
     }
   },
+  "dashboard": {
+    "activity": "Padrões de atividade",
+    "add": "Adicione uma conta para registrar o uso.",
+    "allModels": "Inclui todos os modelos.",
+    "collectionSupported": "Coleta confirmada",
+    "collectionUnknown": "Coleta não verificada",
+    "collectionUnsupported": "Coleta indisponível",
+    "cost": "Custo",
+    "day": "Diário",
+    "days": "{{days}} d",
+    "diagnostics": "Latência e solicitações lentas",
+    "disabledHint": "Ative ou adicione uma conta para sincronizar os registros de uso.",
+    "exportHelp": "O JSON inclui todos os modelos e tokens das contas e datas selecionadas.",
+    "first": "Sincronize os registros da conta para ver o uso.",
+    "health": "Status da sincronização",
+    "help": "Como o uso é registrado?",
+    "issues": "Problemas",
+    "latencyHelp": "P50 e P95 são estimados por faixas de latência. Medições ausentes são ignoradas.",
+    "matrix": "Atividade por modelo",
+    "noMatchHint": "Redefina os filtros ou tente outra conta, token ou período.",
+    "overlay": "Sobrepor solicitações",
+    "paused": "Sincronização automática pausada",
+    "pausedHint": "Pausar mantém seu histórico. Sincronize manualmente ou reative a sincronização automática nas configurações de uso.",
+    "pending": "Sincronizar pendentes",
+    "rankings": "Classificação de modelos e contas",
+    "resume": "Continuar importação",
+    "slow": "Solicitações lentas ≥ 5 s",
+    "syncHelp": "Tente novamente nas contas com erros ou continue a importação limitada. O cancelamento ocorre após a solicitação atual.",
+    "trend": "Tendência de uso",
+    "week": "Semanal"
+  },
   "description": "Analise solicitações, uso de tokens e custos por conta, modelo e período.",
   "empty": {
-    "description": "Ative a sincronização em Configurações → Uso da conta e clique em \"Sincronizar agora\" para obter o histórico de uso recente.",
     "title": "Ainda não há dados de histórico de uso"
   },
   "filters": {
     "accounts": "Contas",
-    "accountsHint": "Escolha um subconjunto de contas (a seleção vazia significa todas nos sites selecionados).",
     "allAccounts": "Todas as contas",
-    "allSites": "Todos os sites",
     "allTokens": "Todos os tokens",
     "endDay": "Data de término",
-    "sites": "Sites",
-    "sitesHint": "Escolha um subconjunto de sites (seleção vazia significa todos).",
     "startDay": "Data de início",
     "tokens": "Tokens de API",
-    "tokensHint": "Filtre as solicitações registradas por chave de API (sem seleção, todas as chaves das contas selecionadas são incluídas).",
     "unknownToken": "Token desconhecido"
   },
   "hover": {
@@ -142,27 +116,24 @@
     "success": {
       "exported": "Exportado",
       "settingsSaved": "Configurações salvas",
-      "syncCompleted": "Sincronização concluída (sucesso: {{success}}, ignorado: {{skipped}}, erro: {{error}}, sem suporte: {{unsupported}})",
-      "syncCompletedNoSummary": "Sincronização concluída"
+      "syncCompleted": "Sincronização concluída (sucesso: {{success}}, ignorado: {{skipped}}, erro: {{error}}, sem suporte: {{unsupported}})"
     },
     "warning": {
+      "pruneFailed": "Configurações salvas. Não foi possível excluir o histórico expirado. Aplique as configurações novamente.",
       "scheduleFallback": "Este navegador não suporta sincronização agendada, por isso foi alterado para \"Após atualização da conta\": {{warning}}",
-      "syncCompletedWithIssues": "Sincronização concluída com acompanhamento necessário (sucesso: {{success}}, ignorado: {{skipped}}, erro: {{error}}, sem suporte: {{unsupported}})"
+      "syncCompletedWithIssues": "Sincronização concluída com acompanhamento necessário (sucesso: {{success}}, parciais: {{partial}}, ignorado: {{skipped}}, erro: {{error}}, sem suporte: {{unsupported}})"
     }
   },
   "settings": {
     "alarmUnsupported": "A API de alarmes não é compatível com este navegador; o agendamento semelhante ao cron não está disponível.",
     "enabled": "Sincronização do histórico de uso",
-    "enabledHint": "Quando ativada, a extensão armazena agregados diários limitados (sem registros brutos).",
+    "enabledHint": "Ao abrir o relatório, contas ativas são sincronizadas após 60 minutos. Por padrão, a atualização das contas também sincroniza o uso. Apenas dados agregados são salvos.",
     "retentionDays": "Retenção (dias)",
-    "scheduleMode": "Programação de sincronização automática",
-    "scheduleModePlaceholder": "Selecione um modo de programação",
     "scheduleModes": {
-      "afterRefresh": "Após atualização da conta",
-      "alarm": "Estilo cron (API de alarmes)",
       "manual": "Somente manual"
     },
-    "syncIntervalHours": "Intervalo mínimo de sincronização (horas)"
+    "syncIntervalHours": "Intervalo mínimo de sincronização (horas)",
+    "timer": "Sincronização agendada em segundo plano"
   },
   "status": {
     "never": "Nunca",
@@ -198,7 +169,6 @@
     "settingsDescription": "Configure como o histórico de uso agregado é armazenado e programado.",
     "settingsTitle": "Sincronização do histórico de uso",
     "stateDescription": "Visualize o estado de sincronização por conta e o carimbo de data/hora da última sincronização.",
-    "stateTitle": "Estado de sincronização",
     "table": {
       "columns": {
         "account": "Conta",

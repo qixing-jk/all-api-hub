@@ -34,6 +34,27 @@ import { DEFAULT_ACCOUNT_AUTO_REFRESH } from "~/types/accountAutoRefresh"
 import { DEFAULT_SITE_ANNOUNCEMENT_PREFERENCES } from "~/types/siteAnnouncements"
 
 describe("userPreferences", () => {
+  it("keeps the old seven-day fallback on existing installations and preserves saved choices", async () => {
+    const storage = new Storage({ area: "local" })
+    const key = USER_PREFERENCES_STORAGE_KEYS.USER_PREFERENCES
+    await storage.remove(key)
+    expect(
+      (await userPreferences.getPreferences()).usageHistory?.retentionDays,
+    ).toBe(30)
+    const old = createDefaultPreferences()
+    delete old.usageHistory
+    await storage.set(key, old)
+    expect(
+      (await userPreferences.getPreferences()).usageHistory?.retentionDays,
+    ).toBe(7)
+    await storage.set(key, {
+      ...old,
+      usageHistory: { retentionDays: 14, scheduleMode: "manual" },
+    })
+    expect((await userPreferences.getPreferences()).usageHistory).toMatchObject(
+      { retentionDays: 14, scheduleMode: "manual" },
+    )
+  })
   it("saves all three currency modes and retains a reference currency in original mode", async () => {
     await userPreferences.resetDisplaySettings()
     await userPreferences.updateCurrencyDisplay(CURRENCIES.CNY)

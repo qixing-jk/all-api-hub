@@ -98,6 +98,7 @@ export type ProtectionBypassDeniedReason =
 const PROTECTION_BYPASS_FEATURE_CATALOG = {
   AccountRefresh: "account_refresh",
   BalanceHistory: "balance_history",
+  UsageHistory: "usage_history",
   Checkin: "checkin",
   RedemptionAssist: "redemption_assist",
   LdohSiteLookup: "ldoh_site_lookup",
@@ -136,6 +137,7 @@ const PROTECTION_BYPASS_USER_COMMAND_CATALOG = {
   RefreshAllAccounts: "refresh_all_accounts",
   RefreshDisabledAccounts: "refresh_disabled_accounts",
   ManualCheckin: "manual_checkin",
+  SyncUsageHistory: "sync_usage_history",
   CheckinFeedback: "checkin_feedback",
   FindCheckinPage: "find_checkin_page",
   RetryCheckinAccount: "retry_checkin_account",
@@ -177,6 +179,8 @@ export const PROTECTION_BYPASS_USER_COMMAND_FEATURES = {
     PROTECTION_BYPASS_FEATURES.Checkin,
   [PROTECTION_BYPASS_USER_COMMANDS.FindCheckinPage]:
     PROTECTION_BYPASS_FEATURES.Checkin,
+  [PROTECTION_BYPASS_USER_COMMANDS.SyncUsageHistory]:
+    PROTECTION_BYPASS_FEATURES.UsageHistory,
   [PROTECTION_BYPASS_USER_COMMANDS.ManualCheckin]:
     PROTECTION_BYPASS_FEATURES.Checkin,
   [PROTECTION_BYPASS_USER_COMMANDS.RetryCheckinAccount]:
@@ -992,6 +996,11 @@ export function getTempContextTaskMetadata(
 
 export const PROTECTION_BYPASS_FEATURE_TASK_KINDS = {
   [PROTECTION_BYPASS_FEATURES.AccountRefresh]: [
+    TEMP_CONTEXT_TASK_KINDS.ApiFallbackFetch,
+    TEMP_CONTEXT_TASK_KINDS.ExplicitPageFetch,
+    TEMP_CONTEXT_TASK_KINDS.SessionRead,
+  ],
+  [PROTECTION_BYPASS_FEATURES.UsageHistory]: [
     TEMP_CONTEXT_TASK_KINDS.ApiFallbackFetch,
     TEMP_CONTEXT_TASK_KINDS.ExplicitPageFetch,
     TEMP_CONTEXT_TASK_KINDS.SessionRead,
