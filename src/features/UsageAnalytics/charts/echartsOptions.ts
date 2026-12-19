@@ -2,13 +2,11 @@ import { CHART_COLORS } from "~/components/charts/chartColors"
 import type { EChartsOption } from "~/components/charts/echarts"
 import { assetIdentity, type Asset } from "~/services/amounts/assets"
 import { sumDecimals } from "~/services/amounts/decimal"
+import { type ASSET_KINDS } from "~/services/amounts/financialConstants"
 import {
-  ASSET_KINDS,
-  EVIDENCE_KINDS,
-  FINANCIAL_SETTLEMENT_STATUSES,
-  OBSERVATION_STATUSES,
-} from "~/services/amounts/financialConstants"
-import type { FinancialConsumptionFact } from "~/services/amounts/usage"
+  isSettledCharge,
+  type FinancialConsumptionFact,
+} from "~/services/amounts/usage"
 import {
   USAGE_HISTORY_LATENCY_BUCKET_UPPER_BOUNDS_SECONDS,
   USAGE_HISTORY_SLOW_THRESHOLD_SECONDS,
@@ -27,14 +25,7 @@ export function settledCostTotals(facts: FinancialConsumptionFact[]) {
     }
   >()
   for (const fact of facts) {
-    if (
-      fact.asset.kind === ASSET_KINDS.Unknown ||
-      fact.amount.status !== OBSERVATION_STATUSES.Known ||
-      fact.settlement !== FINANCIAL_SETTLEMENT_STATUSES.Settled ||
-      fact.amount.source.kind === EVIDENCE_KINDS.Legacy ||
-      fact.amount.source.kind === EVIDENCE_KINDS.Manual
-    )
-      continue
+    if (!isSettledCharge(fact)) continue
     const key = assetIdentity(fact.asset)
     const group = byAsset.get(key) ?? { asset: fact.asset, values: [] }
     group.values.push(fact.amount.value)

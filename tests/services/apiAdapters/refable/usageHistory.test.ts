@@ -3,6 +3,11 @@ import { beforeEach, expect, it, vi } from "vitest"
 
 import { refableUsageHistory } from "~/services/apiAdapters/refable/usageHistory"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
+import {
+  createEmptyUsageHistoryAccountStore,
+  fingerprintLogItem,
+  ingestConsumeLogItems,
+} from "~/services/history/usageHistory/core"
 import { AuthTypeEnum } from "~/types"
 import { server } from "~~/tests/msw/server"
 
@@ -244,5 +249,93 @@ it.each([
     await expect(
       refableUsageHistory.fetchPage(request(), query),
     ).rejects.toThrow("Invalid Refable response")
+  },
+)
+
+it("isolates first token measurements and skips the old paid boundary on replay", async () => {
+  mockUsageLogs(() =>
+    logPage([
+      { ...logRow(1, epoch - 1), first_token_ms: 6000 },
+      { ...logRow(2, epoch - 1), first_token_ms: 100, user_cost: "0.02" },
+    ]),
+  )
+  const { items } = await refableUsageHistory.fetchPage(request(), query)
+  const accountStore = createEmptyUsageHistoryAccountStore()
+  accountStore.cursor = {
+    lastSeenCreatedAt: epoch - 1,
+    fingerprintsAtLastSeenCreatedAt: [
+      fingerprintLogItem({
+        ...items[0]!,
+        legacyUseTime: undefined,
+        use_time: 6,
+      }),
+    ],
+  }
+  const result = ingestConsumeLogItems({
+    accountStore,
+    startCursor: accountStore.cursor,
+    cursorCandidate: structuredClone(accountStore.cursor),
+    items,
+    timeZone: "UTC",
+  })
+  expect(result.ingestedCount).toBe(1)
+  expect(Object.values(accountStore.latencyDaily)).toMatchObject([
+    {
+      count: 0,
+      unknownCount: 1,
+      slowCount: 0,
+      firstTokenMs: { count: 1, sum: 100, max: 100 },
+    },
+  ])
+  expect(Object.values(accountStore.daily)).toMatchObject([
+    {
+      requests: 1,
+      tokensIncomplete: true,
+      consumption: [{ amount: { value: "0.02" } }],
+    },
+  ])
+})
+
+it("counts distinct first-token times at the same millisecond once across cursor replays", async () => {
+  const rows = [{ ...logRow(1, epoch - 1), first_token_ms: 150 }]
+  mockUsageLogs(() => logPage(rows))
+  const accountStore = createEmptyUsageHistoryAccountStore()
+  const sync = async () => {
+    const { items } = await refableUsageHistory.fetchPage(request(), query)
+    const { cursorCandidate, ingestedCount } = ingestConsumeLogItems({
+      accountStore,
+      startCursor: accountStore.cursor,
+      cursorCandidate: structuredClone(accountStore.cursor),
+      items,
+      timeZone: "UTC",
+    })
+    accountStore.cursor = cursorCandidate
+    return ingestedCount
+  }
+
+  expect(await sync()).toBe(1)
+  rows.unshift({ ...logRow(2, epoch - 1), first_token_ms: 300 })
+  expect(await sync()).toBe(1)
+  expect(await sync()).toBe(0)
+  expect(Object.values(accountStore.daily)).toMatchObject([
+    { requests: 2, consumption: [{ amount: { value: "0.02" } }] },
+  ])
+  expect(Object.values(accountStore.latencyDaily)).toMatchObject([
+    {
+      count: 0,
+      unknownCount: 2,
+      firstTokenMs: { count: 2, sum: 450, max: 300 },
+    },
+  ])
+})
+
+it.each([null, 0, -1, "12"])(
+  "keeps ambiguous Refable first token %j out of both distributions",
+  async (first_token_ms) => {
+    mockUsageLogs(() => logPage([{ ...logRow(1, epoch - 1), first_token_ms }]))
+    const { items } = await refableUsageHistory.fetchPage(request(), query)
+    expect(items[0]?.firstTokenMs).toBeUndefined()
+    expect(items[0]?.use_time).toBe(-1)
+    expect(items[0]?.legacyUseTime).toBe(first_token_ms === 0 ? 0 : undefined)
   },
 )

@@ -16,9 +16,10 @@ import {
 import { createEmptyUsageHistoryAccountStore } from "~/services/history/usageHistory/core"
 import type { AccountStats } from "~/types"
 import { ACCOUNT_TODAY_METRIC_STATUSES } from "~/types/accountTodayStats"
-import type {
-  UsageHistoryAggregate,
-  UsageHistoryStore,
+import {
+  USAGE_HISTORY_STORE_SCHEMA_VERSION,
+  type UsageHistoryAggregate,
+  type UsageHistoryStore,
 } from "~/types/usageHistory"
 import { buildAccountStats } from "~~/tests/test-utils/accountTodayStats"
 
@@ -95,7 +96,7 @@ describe("overview usage snapshot", () => {
           today_total_consumption: 617283945,
           consumptionProjection,
         },
-        { schemaVersion: 3, accounts: {} },
+        { schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION, accounts: {} },
       )
       expect(result.todayCostText).toMatch(expected)
       expect(result.todayCostGroups).toMatchObject([
@@ -106,7 +107,7 @@ describe("overview usage snapshot", () => {
   )
   it("combines today's account stats with the latest seven usage-history day buckets", () => {
     const usageStore: UsageHistoryStore = {
-      schemaVersion: 3,
+      schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION,
       accounts: {
         primary: {
           ...createEmptyUsageHistoryAccountStore(),
@@ -160,7 +161,7 @@ describe("overview usage snapshot", () => {
   it("does not turn missing native amounts into complete zeroes", () => {
     expect(
       buildUsageSnapshot(emptyStats, {
-        schemaVersion: 3,
+        schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION,
         accounts: {},
       }),
     ).toEqual({
@@ -185,7 +186,7 @@ describe("overview usage snapshot", () => {
           today_total_consumption: Number.NaN,
         },
         {
-          schemaVersion: 3,
+          schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION,
           accounts: {},
         },
       ).todayCostText,
@@ -206,7 +207,7 @@ describe("overview usage snapshot", () => {
       },
     })
     const snapshot = buildUsageSnapshot(unavailableStats, {
-      schemaVersion: 3,
+      schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION,
       accounts: {
         primary: {
           ...createEmptyUsageHistoryAccountStore(),
@@ -242,7 +243,7 @@ describe("overview usage snapshot", () => {
 
     expect(
       buildUsageSnapshot(unavailableStats, {
-        schemaVersion: 3,
+        schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION,
         accounts: {},
       }),
     ).toMatchObject({
@@ -273,7 +274,7 @@ describe("overview usage snapshot", () => {
           tokens: partialCoverage,
         },
       }),
-      { schemaVersion: 3, accounts: {} },
+      { schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION, accounts: {} },
     )
 
     expect(snapshot).toMatchObject({

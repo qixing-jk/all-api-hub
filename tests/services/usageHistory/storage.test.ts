@@ -49,6 +49,34 @@ describe("usageHistoryStorage", () => {
     }
   })
 
+  it("drops only invalid measurements and retains streams without a sample", async () => {
+    const storage = new Storage({ area: "local" })
+    const day = "2026-03-27"
+    const empty = { count: 0, sum: 0, max: 0, buckets: Array(13).fill(0) }
+    const response = { ...empty, eligible: 2 }
+    await storage.set(USAGE_HISTORY_STORAGE_KEYS.STORE, {
+      schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION,
+      accounts: {
+        account: {
+          daily: { [day]: { requests: 2, referenceCostUsd: 0.5 } },
+          latencyDaily: {
+            [day]: {
+              firstTokenMs: { ...empty, count: 1 },
+              firstResponseMs: response,
+            },
+          },
+        },
+      },
+    })
+    const account = await usageHistoryStorage.getAccountStore("account")
+    expect(account.daily[day]).toMatchObject({
+      requests: 2,
+      referenceCostUsd: 0.5,
+    })
+    expect(account.latencyDaily[day]?.firstTokenMs).toBeUndefined()
+    expect(account.latencyDaily[day]?.firstResponseMs).toEqual(response)
+  })
+
   it("sanitizes malformed persisted account data into the current store shape", async () => {
     const storage = new Storage({ area: "local" })
 

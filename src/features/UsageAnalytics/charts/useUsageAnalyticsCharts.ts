@@ -37,6 +37,7 @@ import {
   USAGE_WEEK_DAYS,
   usageCost,
 } from "./periods"
+import { usageActivity } from "./usageActivity"
 
 type Filters = Pick<
   ReturnType<typeof useUsageAnalyticsFilters>,
@@ -132,6 +133,22 @@ export function useUsageAnalyticsCharts({ filters }: { filters: Filters }) {
   const recordedCosts = useMemo(
     () => settledCostTotals(selectionTotals.consumption ?? []),
     [selectionTotals],
+  )
+  const activity = useMemo(
+    () =>
+      usageActivity(
+        daily,
+        focusModelName ? undefined : fusedHourlyForTokens,
+        selectionTotals,
+        recordedCosts,
+      ),
+    [
+      daily,
+      focusModelName,
+      fusedHourlyForTokens,
+      recordedCosts,
+      selectionTotals,
+    ],
   )
   const dailyCostChoices = recordedCosts.map(({ key, amount }) => ({
     key,
@@ -321,6 +338,8 @@ export function useUsageAnalyticsCharts({ filters }: { filters: Filters }) {
 
   return {
     metric,
+    activity,
+    periods,
     trendLabel: labels[metric],
     setMetric,
     overlay,

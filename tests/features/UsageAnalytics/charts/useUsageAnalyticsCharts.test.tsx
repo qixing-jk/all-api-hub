@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import { REFERENCE_COST_KEY } from "~/features/UsageAnalytics/charts/echartsOptions"
+import { TREND_METRICS } from "~/features/UsageAnalytics/charts/metrics"
 import { usageCost } from "~/features/UsageAnalytics/charts/periods"
 import { useUsageAnalyticsCharts } from "~/features/UsageAnalytics/charts/useUsageAnalyticsCharts"
 import { createUsageAnalyticsPreview } from "~/features/UsageAnalytics/data/createUsageAnalyticsPreview"
@@ -10,7 +11,10 @@ import {
   createEmptyUsageHistoryAccountStore,
   createEmptyUsageHistoryLatencyAggregate,
 } from "~/services/history/usageHistory/core"
-import type { UsageHistoryAggregate } from "~/types/usageHistory"
+import {
+  USAGE_HISTORY_STORE_SCHEMA_VERSION,
+  type UsageHistoryAggregate,
+} from "~/types/usageHistory"
 import { getDayKeyFromUnixSeconds } from "~/utils/core/dayKey"
 import { buildFinancialPeriodFact } from "~~/tests/test-utils/accountTodayStats"
 import { act, renderHook, waitFor } from "~~/tests/test-utils/render"
@@ -57,7 +61,10 @@ function costFilters(costs: string[], referenceOnly = false) {
     },
   }
   const exportPreview = computeUsageHistoryExport({
-    store: { schemaVersion: 3, accounts: { alpha: account } },
+    store: {
+      schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION,
+      accounts: { alpha: account },
+    },
     selection: { accountIds: ["alpha"], startDay: day, endDay: day },
   })
   return {
@@ -75,6 +82,54 @@ function costFilters(costs: string[], referenceOnly = false) {
 }
 
 describe("Usage Analytics model cost charts", () => {
+  it("breaks peak-hour ties chronologically and hides the peak for model selections", async () => {
+    const filters = costFilters(["1", "2"])
+    const { startDay: day, exportPreview } = filters
+    const hour = { ...exportPreview.fused.daily[day]!, requests: 1 }
+    exportPreview.fused.hourly[day] = { "12": hour, "08": hour }
+    const { result } = renderHook(() => useUsageAnalyticsCharts({ filters }))
+    await waitFor(() =>
+      expect(result.current.activity.busiestHour).toBe(day + " 08:00"),
+    )
+    act(() => result.current.toggleModel("first"))
+    expect(result.current.activity.busiestHour).toBeUndefined()
+  })
+
+  it("only divides complete single-asset costs by valid denominators", async () => {
+    const filters = costFilters(["1", "2"])
+    const day = filters.startDay
+    filters.exportPreview.fused.hourly[day] = {
+      "08": { ...filters.exportPreview.fused.daily[day]!, requests: 2 },
+    }
+    const { result, rerender } = renderHook(
+      (filters) => useUsageAnalyticsCharts({ filters }),
+      { initialProps: filters },
+    )
+    await waitFor(() =>
+      expect(result.current.activity).toMatchObject({
+        activeDays: 1,
+        busiestHour: day + " 08:00",
+        peakRequests: 2,
+        perRequest: 1.5,
+        perMillion: 100000,
+      }),
+    )
+    const incomplete = structuredClone(filters.exportPreview)
+    incomplete.fused.daily[day]!.consumptionIncomplete = true
+    rerender({ ...filters, exportPreview: incomplete })
+    expect(result.current.activity.perRequest).toBeUndefined()
+    const noTokens = structuredClone(filters.exportPreview)
+    noTokens.fused.daily[day]!.totalTokens = 0
+    rerender({ ...filters, exportPreview: noTokens })
+    expect(result.current.activity.perMillion).toBeUndefined()
+    expect(result.current.activity.perRequest).toBe(1.5)
+    noTokens.fused.daily[day]!.totalTokens = 20
+    noTokens.fused.daily[day]!.tokensIncomplete = true
+    rerender({ ...filters, exportPreview: structuredClone(noTokens) })
+    expect(result.current.activity.perMillion).toBeUndefined()
+    rerender(costFilters(["1", "2"], true))
+    expect(result.current.activity.perRequest).toBeUndefined()
+  })
   it("scopes account totals and P95 to one token and model, preserving missing days", async () => {
     const { store, accounts } = createUsageAnalyticsPreview("mixed")
     const days = Object.keys(store.accounts[accounts[0]!.id]!.daily)
@@ -98,10 +153,20 @@ describe("Usage Analytics model cost charts", () => {
     await waitFor(() => expect(result.current.models).toHaveLength(1))
     act(() => {
       result.current.toggleModel("gpt-4.1-mini")
-      result.current.setMetric("p95")
+      result.current.setMetric(TREND_METRICS.P95)
       result.current.setOverlay(true)
     })
     expect(result.current.latency?.count).toBe(12)
+    expect(
+      exportPreview.fused.latencyByTokenByModel["1"]?.["gpt-4.1-mini"],
+    ).toMatchObject({
+      firstTokenMs: { count: 3, sum: 750, max: 400 },
+      firstResponseMs: { count: 5, eligible: 6, sum: 1090, max: 400 },
+    })
+    expect(result.current.latency?.firstResponseMs?.eligible).toBe(6)
+    expect(
+      result.current.periods.map((p) => p.latency.firstTokenMs?.max),
+    ).toEqual([400, undefined, undefined, 250, undefined, undefined, 100])
     expect(
       result.current.accountTotalsFullRows.map((row) => row.totalTokens),
     ).toEqual([7450, 7450, 7450, 7450])
@@ -127,6 +192,9 @@ describe("Usage Analytics model cost charts", () => {
       }),
     )
     const { result } = renderHook(() => useUsageAnalyticsCharts({ filters }))
+    await waitFor(() =>
+      expect(result.current.activity.perRequest).toBeUndefined(),
+    )
     await waitFor(() =>
       expect(result.current.dailyCostChoices.map((c) => c.label)).toEqual([
         "K Token #1",

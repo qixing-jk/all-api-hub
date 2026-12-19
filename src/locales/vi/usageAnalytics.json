@@ -4,6 +4,14 @@
     "openAccountUsageSettings": "Cài đặt Sử dụng",
     "syncNow": "Đồng bộ Ngay"
   },
+  "activity": {
+    "active": "Ngày hoạt động",
+    "input": "Token đầu vào / yêu cầu",
+    "million": "Đã trả / triệu token",
+    "output": "Token đầu ra / yêu cầu",
+    "paid": "Đã trả / yêu cầu",
+    "peak": "Giờ cao điểm · yêu cầu"
+  },
   "charts": {
     "accountComparison": {
       "title": "So sánh Tài khoản"
@@ -184,6 +192,19 @@
       "selectedCount_other": "Đã chọn: {{count}}",
       "selectRow": "Chọn tài khoản: {{name}}"
     }
+  },
+  "timing": {
+    "coverage": "Đã đo / yêu cầu truyền luồng",
+    "duration": "Thời lượng",
+    "empty": "Không có số đo trong khoảng này. Chỉ nhật ký mới nhập mới có thể bổ sung mẫu.",
+    "excluded": "Số đo Refable cũ tính đến token đầu tiên nên được loại khỏi tổng thời lượng.",
+    "response": "Phản hồi đầu tiên",
+    "responseHint": "New API báo thời gian đến phản hồi truyền luồng đầu tiên, có thể chỉ chứa siêu dữ liệu.",
+    "samples": "Mẫu đo",
+    "token": "Token đầu tiên",
+    "tokenHint": "Refable báo thời gian đến token đầu tiên. Chỉ tính các yêu cầu có số đo.",
+    "trend": "Xu hướng ≈ P95 (ms)",
+    "unverified": "Không rõ nguồn của một số số đo cũ."
   },
   "title": "Phân tích Lượng dùng",
   "weekdays": {

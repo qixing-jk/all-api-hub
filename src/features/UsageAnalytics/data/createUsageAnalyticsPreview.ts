@@ -53,7 +53,7 @@ export function createUsageAnalyticsPreview(scenario: ReportPreviewScenario) {
           prompt_tokens: 1500 + (day % 5) * 550,
           completion_tokens: 250 + model * 150,
           use_time: 1 + (day % 7),
-          is_stream: false,
+          ...previewTiming(index, day),
           channel_id: 0,
           channel_name: "",
           token_id: model === 0 ? 1 : 2,
@@ -97,4 +97,18 @@ export function createUsageAnalyticsPreview(scenario: ReportPreviewScenario) {
     })
   }
   return { accounts: sample.map(({ account }) => account), store }
+}
+
+/** Exercise first-token, measured stream, partially measured stream and duration-only accounts. */
+function previewTiming(account: number, day: number) {
+  const sample = 100 + day * 50
+  const firstTokenMs = account === 0 ? sample : undefined
+  let firstResponseMs: LogItem["firstResponseMs"]
+  if (account === 1) firstResponseMs = sample
+  if (account === 2) firstResponseMs = day % 7 === 6 ? null : 80 + day * 60
+  return {
+    is_stream: firstResponseMs !== undefined,
+    firstTokenMs,
+    firstResponseMs,
+  }
 }

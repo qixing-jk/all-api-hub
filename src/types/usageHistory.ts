@@ -49,6 +49,31 @@ export interface UsageHistoryAggregate {
   consumption?: FinancialConsumptionFact[]
   /** Some included requests lack known charge facts. */
   consumptionIncomplete?: boolean
+  /** At least one charged request had no usable token denominator. */
+  tokensIncomplete?: boolean
+}
+
+export const USAGE_TIMING_FIELDS = {
+  FirstToken: "firstTokenMs",
+  FirstResponse: "firstResponseMs",
+} as const
+
+export const LEGACY_LATENCY_COUNTS = [
+  "legacyRefableCount",
+  "legacyUnverifiedCount",
+] as const
+
+/** Sum and maximum use the same unit as the bucket bounds. */
+export interface UsageHistogram {
+  count: number
+  sum: number
+  max: number
+  buckets: number[]
+}
+
+/** v4 millisecond histograms. Eligibility is absent without a reliable denominator. */
+export interface UsageTiming extends UsageHistogram {
+  eligible?: number
 }
 
 /**
@@ -59,13 +84,14 @@ export interface UsageHistoryAggregate {
  * - `buckets` uses a fixed bucket configuration (defined in usage-history core),
  *   enabling histogram views and percentile approximation without raw logs.
  */
-export interface UsageHistoryLatencyAggregate {
-  count: number
-  sum: number
-  max: number
+export interface UsageHistoryLatencyAggregate extends UsageHistogram {
+  /** Old seconds cannot reconstruct fine-grained first-token histograms. */
+  legacyRefableCount?: number
+  legacyUnverifiedCount?: number
+  firstTokenMs?: UsageTiming
+  firstResponseMs?: UsageTiming
   slowCount: number
   unknownCount: number
-  buckets: number[]
 }
 
 /**
@@ -197,8 +223,16 @@ export interface UsageHistoryAccountStore {
  * Persisted store schema version for usage-history aggregates.
  *
  * V1 and V2 quota counters migrate to USD reference amounts.
+ * V3 retains recorded charges. V4 separates millisecond measurements from duration.
  */
-export const USAGE_HISTORY_STORE_SCHEMA_VERSION = 3 as const
+export const USAGE_HISTORY_STORE_VERSIONS = {
+  Initial: 1,
+  QuotaV2: 2,
+  RecordedCharges: 3,
+  SeparateTimings: 4,
+} as const
+export const USAGE_HISTORY_STORE_SCHEMA_VERSION =
+  USAGE_HISTORY_STORE_VERSIONS.SeparateTimings
 
 /**
  * Root usage-history store structure.
@@ -214,7 +248,7 @@ export interface UsageHistoryExportSelection {
   endDay: string
 }
 
-export const USAGE_HISTORY_EXPORT_SCHEMA_VERSION = 3 as const
+export const USAGE_HISTORY_EXPORT_SCHEMA_VERSION = 4 as const
 
 /**
  * Exported usage-history data structure.

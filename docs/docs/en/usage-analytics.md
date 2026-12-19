@@ -27,6 +27,19 @@ Select costs, total tokens, requests or P95 to change the trend. Overlay request
 
 ![Model Latency & Slow Queries](../static/image/en/account-model-latency-overview.png)
 
+### Compare first token and first response
+
+The latency panel opens on **Duration**. Switch metrics to see the mean, approximate P50 and P95, and daily or weekly P95 for the selected range. Gaps indicate missing measurements. Each metric has its own distribution. Neither measures when text appears on screen.
+
+- **First token** uses Refable’s reported time to the first token in milliseconds. Only the sample count is available. Zero is ambiguous and excluded.
+- **First response** covers requests explicitly marked as streaming by New API. The first frame may contain only metadata. Coverage shows measured requests / imported streaming requests. A response in the same millisecond counts as zero. Missing and negative values are excluded from averages.
+
+The report also shows active days and input and output tokens per request. The busiest local hour is ranked by request count and hidden when focusing on a model. Paid amounts per request require complete charges in one asset. Rates per million tokens also require usable token counts. Reference costs remain separate.
+
+### Upgrades and exports
+
+Local history and JSON exports use v4. Upgrades retain cursors and charges, convert v1 and v2 quota to reference USD and preserve v3 reference costs. Identified legacy Refable timings are excluded from duration and slow requests. Only the excluded count remains. Older durations of unknown origin are included with a notice. Old buckets cannot reconstruct first-token distributions. Only newly imported requests add samples, even on manual sync. Older extensions cannot read v4.
+
 ## Configure sync
 
 Open **Settings → Basic settings → Account usage**. Usage sync is enabled by default. New users retain 30 days. Existing profiles keep their saved period, or seven days if no period was specified. Saving a shorter retention period removes expired records. Each successful sync also removes expired records for that account. If cleanup fails, the setting stays saved. Apply it again to retry. Only aggregates and sync state are stored locally, without raw logs.

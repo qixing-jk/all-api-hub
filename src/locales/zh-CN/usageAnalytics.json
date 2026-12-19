@@ -4,6 +4,14 @@
     "openAccountUsageSettings": "用量设置",
     "syncNow": "立即同步"
   },
+  "activity": {
+    "active": "活跃天数",
+    "input": "每请求输入 Token",
+    "million": "每百万 Token 实付",
+    "output": "每请求输出 Token",
+    "paid": "每请求实付",
+    "peak": "最忙小时 · 请求数"
+  },
   "charts": {
     "accountComparison": {
       "title": "账号对比"
@@ -184,6 +192,19 @@
       "selectedCount": "已选择：{{count}}",
       "selectRow": "选择账号：{{name}}"
     }
+  },
+  "timing": {
+    "coverage": "有效样本 / 流式请求",
+    "duration": "总耗时",
+    "empty": "此区间没有测量值。只有升级后新导入的日志可以增加样本。",
+    "excluded": "旧版 Refable 耗时记录的是首字延迟，已从总耗时中排除。",
+    "response": "首响应",
+    "responseHint": "New API 记录到流式首响应的时间，首帧可能只有元数据。",
+    "samples": "有效样本",
+    "token": "首字延迟",
+    "tokenHint": "Refable 记录到首个 Token 的时间，仅统计有测量值的请求。",
+    "trend": "≈ P95 趋势（毫秒）",
+    "unverified": "部分旧耗时样本的来源无法确认。"
   },
   "title": "用量分析",
   "weekdays": {

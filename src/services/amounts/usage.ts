@@ -16,6 +16,7 @@ import {
 } from "~/services/amounts/balance"
 import { addDecimal } from "~/services/amounts/decimal"
 import {
+  ASSET_KINDS,
   EVIDENCE_KINDS,
   FINANCIAL_COVERAGE,
   FINANCIAL_SETTLEMENT_STATUSES,
@@ -66,6 +67,22 @@ export const financialConsumptionFactSchema = z.strictObject({
 export type FinancialConsumptionFact = z.infer<
   typeof financialConsumptionFactSchema
 >
+
+/** Only settled, recorded amounts in a known asset can support a unit cost. */
+export function isSettledCharge(
+  fact: FinancialConsumptionFact,
+): fact is FinancialConsumptionFact & {
+  asset: Exclude<Asset, { kind: typeof ASSET_KINDS.Unknown }>
+  amount: { status: typeof OBSERVATION_STATUSES.Known; value: string }
+} {
+  return (
+    fact.asset.kind !== ASSET_KINDS.Unknown &&
+    fact.amount.status === OBSERVATION_STATUSES.Known &&
+    fact.settlement === FINANCIAL_SETTLEMENT_STATUSES.Settled &&
+    fact.amount.source.kind !== EVIDENCE_KINDS.Legacy &&
+    fact.amount.source.kind !== EVIDENCE_KINDS.Manual
+  )
+}
 
 /** A log charge describes one request rather than complete window coverage. */
 export function recordedLogCharge(

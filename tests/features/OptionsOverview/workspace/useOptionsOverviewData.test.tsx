@@ -15,6 +15,7 @@ import { userPreferences } from "~/services/preferences/userPreferences"
 import { siteAnnouncementStorage } from "~/services/siteAnnouncements/storage"
 import { sendWebdavAutoSyncMessage } from "~/services/webdav/autoSync/webdavAutoSyncMessaging"
 import { SiteHealthStatus } from "~/types"
+import { USAGE_HISTORY_STORE_SCHEMA_VERSION } from "~/types/usageHistory"
 import { WEBDAV_SYNC_STATUSES } from "~/types/webdav"
 import { accountStorageTestSurface as accountStorage } from "~~/tests/test-utils/accountStorageTestSurface"
 import { buildAccountStats } from "~~/tests/test-utils/accountTodayStats"
@@ -143,7 +144,7 @@ const accountStats = buildAccountStats({
 })
 
 const usageStore = {
-  schemaVersion: 3 as const,
+  schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION,
   accounts: {},
 }
 

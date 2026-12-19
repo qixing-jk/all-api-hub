@@ -44,7 +44,10 @@ import {
   ANNOUNCEMENT_SOURCE_SCOPES,
   DEFAULT_SITE_ANNOUNCEMENT_PREFERENCES,
 } from "~/types/siteAnnouncements"
-import type { UsageHistoryStore } from "~/types/usageHistory"
+import {
+  USAGE_HISTORY_STORE_SCHEMA_VERSION,
+  type UsageHistoryStore,
+} from "~/types/usageHistory"
 import {
   buildAccountStats,
   buildCompleteTodayStatsAvailability,
@@ -74,7 +77,7 @@ const basePreferences: UserPreferences = {
 }
 
 const emptyUsageStore: UsageHistoryStore = {
-  schemaVersion: 3,
+  schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION,
   accounts: {},
 }
 
@@ -183,7 +186,7 @@ const profile: ApiCredentialProfile = {
 }
 
 const usageStoreWithTodayAndSevenDays: UsageHistoryStore = {
-  schemaVersion: 3,
+  schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION,
   accounts: {
     "healthy-account": {
       ...createEmptyUsageHistoryAccountStore(),

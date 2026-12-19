@@ -45,6 +45,42 @@ function createConsumeLogItem(
 }
 
 describe("usageHistory core", () => {
+  it("preserves eligibility across a local midnight and prunes timing buckets with their day", () => {
+    const accountStore = createEmptyUsageHistoryAccountStore()
+    const start = Date.UTC(2026, 0, 1, 15, 59, 59) / 1000
+    ingestConsumeLogItems({
+      accountStore,
+      startCursor: accountStore.cursor,
+      cursorCandidate: accountStore.cursor,
+      timeZone: "Asia/Singapore",
+      items: [null, -1, Number.POSITIVE_INFINITY, 50, 10000].map(
+        (firstResponseMs, index) =>
+          createConsumeLogItem({
+            created_at: start + index,
+            firstResponseMs,
+          }),
+      ),
+    })
+    expect(
+      accountStore.latencyDaily["2026-01-01"]?.firstResponseMs,
+    ).toMatchObject({ eligible: 1, count: 0 })
+    expect(accountStore.latencyDaily["2026-01-02"]?.firstResponseMs).toEqual({
+      eligible: 4,
+      count: 2,
+      sum: 10050,
+      max: 10000,
+      buckets: [0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+    })
+    pruneUsageHistoryAccountStore(accountStore, "2026-01-02")
+    for (const group of [
+      accountStore.latencyDaily,
+      accountStore.latencyDailyByModel["gpt-4"],
+      accountStore.latencyDailyByToken["1"],
+      accountStore.latencyDailyByTokenByModel["1"]?.["gpt-4"],
+    ]) {
+      expect(Object.keys(group!)).toEqual(["2026-01-02"])
+    }
+  })
   it("records latency at the last bound in the overflow bucket", () => {
     const accountStore = createEmptyUsageHistoryAccountStore()
     const createdAt = Math.floor(Date.UTC(2026, 0, 1, 12, 0, 0) / 1000)

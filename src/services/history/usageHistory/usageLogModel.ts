@@ -28,6 +28,11 @@ export enum LogType {
 export interface LogItem {
   /** Adapter-proven original charge; legacy quota alone does not establish a unit. */
   consumption?: FinancialConsumptionFact
+  firstTokenMs?: number
+  /** null counts an eligible stream with no usable measurement. */
+  firstResponseMs?: number | null
+  /** Cursor identity only. Refable fingerprints use first-token seconds even after v3. */
+  legacyUseTime?: number
   id: number
   user_id: number
   created_at: number

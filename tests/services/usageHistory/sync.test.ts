@@ -199,6 +199,73 @@ describe("usageHistory sync (MSW)", () => {
 
   afterEach(() => vi.restoreAllMocks())
 
+  it.each([SITE_TYPES.NEW_API, SITE_TYPES.ANYROUTER])(
+    "limits streaming response coverage to confirmed New API logs on %s",
+    async (siteType) => {
+      const accountId = await createTestAccount(
+        "https://example.test",
+        siteType,
+      )
+      const created_at = Math.floor(Date.now() / 1000) - 1
+      const items = [
+        '{"frt":0}',
+        '{"frt":90,"sensitive":"ignored"}',
+        '{"frt":-1000}',
+        "bad",
+        "{}",
+        '{"frt":"23"}',
+        '{"frt":null}',
+        '{"frt":45}',
+        '{"frt":33}',
+      ].map((other, i) => ({
+        ...createConsumeLogItem({
+          created_at,
+          quota: i + 1,
+          other,
+          use_time: 6,
+        }),
+        is_stream: i === 8 ? undefined : i !== 7,
+        firstTokenMs: 777,
+        firstResponseMs: 888,
+      }))
+      vi.spyOn(newApiFamilyRequests, "data").mockResolvedValue({
+        items,
+        total: items.length,
+      })
+      const run = () =>
+        syncUsageHistoryForAccount({
+          accountId,
+          trigger: USAGE_HISTORY_SYNC_TRIGGERS.Manual,
+          force: true,
+        })
+      expect(await run()).toMatchObject({ status: "success", ingestedCount: 9 })
+      expect(await run()).toMatchObject({ status: "success", ingestedCount: 0 })
+      const store = await usageHistoryStorage.getAccountStore(accountId)
+      const day = getDayKeyFromUnixSeconds(created_at)
+      expect(store.daily[day]?.requests).toBe(9)
+      for (const days of [
+        store.latencyDaily,
+        store.latencyDailyByModel["gpt-4"],
+        store.latencyDailyByToken["1"],
+        store.latencyDailyByTokenByModel["1"]?.["gpt-4"],
+      ]) {
+        const timing = days?.[day]
+        expect(timing).toMatchObject({ count: 9, slowCount: 9, sum: 54 })
+        expect(timing?.firstTokenMs).toBeUndefined()
+        if (siteType === SITE_TYPES.NEW_API)
+          expect(timing?.firstResponseMs).toEqual({
+            count: 2,
+            eligible: 7,
+            sum: 90,
+            max: 90,
+            buckets: [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+          })
+        else expect(timing?.firstResponseMs).toBeUndefined()
+      }
+      expect(JSON.stringify(store)).not.toContain("sensitive")
+    },
+  )
+
   it("recovers an opted-in saved Cookie once and uses it on subsequent pages", async () => {
     const accountId = await createCookieAccount(true)
     const { login, requests } = mockCookieHistory(

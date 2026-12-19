@@ -3,9 +3,11 @@ import {
   addToLatencyAggregate,
   createEmptyUsageHistoryAggregate,
   createEmptyUsageHistoryLatencyAggregate,
+  TIMING_BOUNDS_MS,
   USAGE_HISTORY_LATENCY_BUCKET_UPPER_BOUNDS_SECONDS,
 } from "~/services/history/usageHistory/core"
 import type {
+  UsageHistogram,
   UsageHistoryAggregate,
   UsageHistoryLatencyAggregate,
 } from "~/types/usageHistory"
@@ -15,8 +17,9 @@ import { REFERENCE_COST_KEY, settledCostTotals } from "./echartsOptions"
 
 /** Nearest rank in the persisted histogram. Bound the open tail by the observed max. */
 export function approximateLatency(
-  latency: UsageHistoryLatencyAggregate,
+  latency: UsageHistogram,
   percentile: 0.5 | 0.95,
+  bounds: readonly number[] = USAGE_HISTORY_LATENCY_BUCKET_UPPER_BOUNDS_SECONDS,
 ) {
   if (!latency.count) return null
   const rank = Math.ceil(latency.count * percentile)
@@ -24,12 +27,19 @@ export function approximateLatency(
   for (const [index, count] of latency.buckets.entries()) {
     cumulative += count
     if (cumulative >= rank)
-      return Math.min(
-        latency.max,
-        USAGE_HISTORY_LATENCY_BUCKET_UPPER_BOUNDS_SECONDS[index] ?? latency.max,
-      )
+      return Math.min(latency.max, bounds[index] ?? latency.max)
   }
   return null
+}
+
+/** Millisecond metrics cannot use the duration histogram's second-based bounds. */
+export function approximateTimingMs(
+  timing: UsageHistogram | undefined,
+  percentile: 0.5 | 0.95,
+) {
+  return timing
+    ? approximateLatency(timing, percentile, TIMING_BOUNDS_MS)
+    : null
 }
 
 export const USAGE_WEEK_DAYS = 7

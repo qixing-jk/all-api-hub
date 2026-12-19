@@ -8,6 +8,7 @@ import { isCompatibleAccountFamily } from "~/services/accountSiteDefinitions/con
 import { EVIDENCE_KINDS } from "~/services/amounts/financialConstants"
 import { recordedLogCharge } from "~/services/amounts/usage"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
+import { compatibleLogTiming } from "~/services/apiAdapters/usageHistoryTiming"
 import { newApiFinancialAmount } from "~/services/apiService/newApiFamily/quotaAsset"
 import { newApiFamilyRequests } from "~/services/apiService/newApiFamily/request"
 import { REQUEST_CONFIG } from "~/services/apiTransport/constant"
@@ -178,6 +179,7 @@ async function fetchConsumeLogPage(params: {
       )
       return {
         ...item,
+        ...compatibleLogTiming(item, siteType),
         consumption: recordedLogCharge(
           charge.asset,
           charge.value,

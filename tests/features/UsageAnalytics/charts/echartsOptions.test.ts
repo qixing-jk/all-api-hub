@@ -30,7 +30,10 @@ import {
   createEmptyUsageHistoryAccountStore,
   createEmptyUsageHistoryLatencyAggregate,
 } from "~/services/history/usageHistory/core"
-import type { UsageHistoryStore } from "~/types/usageHistory"
+import {
+  USAGE_HISTORY_STORE_SCHEMA_VERSION,
+  type UsageHistoryStore,
+} from "~/types/usageHistory"
 import { buildFinancialPeriodFact } from "~~/tests/test-utils/accountTodayStats"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
@@ -155,7 +158,7 @@ describe("UsageAnalytics echartsOptions", () => {
     accountStore.tokenNamesById["2"] = "Token B"
 
     const store: UsageHistoryStore = {
-      schemaVersion: 3,
+      schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION,
       accounts: { a1: accountStore },
     }
 
@@ -252,7 +255,7 @@ describe("UsageAnalytics echartsOptions", () => {
     }
 
     const store: UsageHistoryStore = {
-      schemaVersion: 3,
+      schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION,
       accounts: { a1: accountStore },
     }
 
@@ -303,7 +306,7 @@ describe("UsageAnalytics echartsOptions", () => {
     }
 
     const store: UsageHistoryStore = {
-      schemaVersion: 3,
+      schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION,
       accounts: { a1: accountStore },
     }
     const exportData = computeUsageHistoryExport({
@@ -355,7 +358,7 @@ describe("UsageAnalytics echartsOptions", () => {
     }
 
     const store: UsageHistoryStore = {
-      schemaVersion: 3,
+      schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION,
       accounts: { a1: accountStore },
     }
     const exportData = computeUsageHistoryExport({
@@ -399,7 +402,7 @@ describe("UsageAnalytics echartsOptions", () => {
     accountStore.latencyDailyByToken["2"] = { [dayKey]: b }
 
     const store: UsageHistoryStore = {
-      schemaVersion: 3,
+      schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION,
       accounts: { a1: accountStore },
     }
     const exportData = computeUsageHistoryExport({
@@ -450,7 +453,7 @@ describe("UsageAnalytics echartsOptions", () => {
     }
 
     const store: UsageHistoryStore = {
-      schemaVersion: 3,
+      schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION,
       accounts: { a1: accountStore },
     }
     const exportData = computeUsageHistoryExport({
@@ -492,7 +495,7 @@ describe("UsageAnalytics echartsOptions", () => {
     }
 
     const store: UsageHistoryStore = {
-      schemaVersion: 3,
+      schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION,
       accounts: { a1: accountStore },
     }
     const exportData = computeUsageHistoryExport({
@@ -545,7 +548,10 @@ describe("UsageAnalytics echartsOptions", () => {
       referenceCostUsd: 0.000004,
     }
 
-    const store: UsageHistoryStore = { schemaVersion: 3, accounts: { a1, a2 } }
+    const store: UsageHistoryStore = {
+      schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION,
+      accounts: { a1, a2 },
+    }
     const exportData = computeUsageHistoryExport({
       store,
       selection: {

@@ -4,6 +4,14 @@
     "openAccountUsageSettings": "用量設定",
     "syncNow": "立即同步"
   },
+  "activity": {
+    "active": "活躍天數",
+    "input": "每次請求輸入 Token",
+    "million": "每百萬 Token 實付",
+    "output": "每次請求輸出 Token",
+    "paid": "每次請求實付",
+    "peak": "最忙時段 · 請求數"
+  },
   "charts": {
     "accountComparison": {
       "title": "帳號對比"
@@ -184,6 +192,19 @@
       "selectedCount_other": "已選擇 {{count}} 個帳號",
       "selectRow": "選擇帳號：{{name}}"
     }
+  },
+  "timing": {
+    "coverage": "有效樣本 / 串流請求",
+    "duration": "總耗時",
+    "empty": "此區間沒有測量值。只有升級後新匯入的日誌可以增加樣本。",
+    "excluded": "舊版 Refable 記錄的是首字延遲，已從總耗時中排除。",
+    "response": "首回應",
+    "responseHint": "New API 記錄到串流首回應的時間，首幀可能只有中繼資料。",
+    "samples": "有效樣本",
+    "token": "首字延遲",
+    "tokenHint": "Refable 記錄到首個 Token 的時間，僅統計有測量值的請求。",
+    "trend": "≈ P95 趨勢（毫秒）",
+    "unverified": "部分舊耗時樣本的來源無法確認。"
   },
   "title": "用量分析",
   "weekdays": {

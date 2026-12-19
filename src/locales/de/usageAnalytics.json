@@ -4,6 +4,14 @@
     "openAccountUsageSettings": "Nutzungseinstellungen",
     "syncNow": "Jetzt synchronisieren"
   },
+  "activity": {
+    "active": "Aktive Tage",
+    "input": "Eingabetokens / Anfrage",
+    "million": "Bezahlt / 1 Mio. Tokens",
+    "output": "Ausgabetokens / Anfrage",
+    "paid": "Bezahlt / Anfrage",
+    "peak": "Spitzenstunde · Anfragen"
+  },
   "charts": {
     "accountComparison": {
       "title": "Vergleich pro Konto"
@@ -185,6 +193,19 @@
       "selectedCount_other": "Ausgewählt: {{count}}",
       "selectRow": "Konto auswählen: {{name}}"
     }
+  },
+  "timing": {
+    "coverage": "Gemessen / Streaming",
+    "duration": "Dauer",
+    "empty": "Keine Messwerte im Zeitraum. Nur neu importierte Logs können Messwerte hinzufügen.",
+    "excluded": "Ältere Refable-Werte messen die Zeit bis zum ersten Token und sind von der Dauer ausgeschlossen.",
+    "response": "Erste Antwort",
+    "responseHint": "New API meldet die Zeit bis zur ersten Streaming-Antwort. Diese kann nur Metadaten enthalten.",
+    "samples": "Messwerte",
+    "token": "Erstes Token",
+    "tokenHint": "Refable meldet die Zeit bis zum ersten Token. Nur Anfragen mit Messwert zählen.",
+    "trend": "Verlauf ≈ P95 (ms)",
+    "unverified": "Die Quelle einiger älterer Zeitmessungen ist unbekannt."
   },
   "title": "Nutzungsanalyse",
   "weekdays": {

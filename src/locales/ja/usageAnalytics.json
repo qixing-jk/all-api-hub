@@ -4,6 +4,14 @@
     "openAccountUsageSettings": "利用設定",
     "syncNow": "今すぐ同期"
   },
+  "activity": {
+    "active": "利用日数",
+    "input": "入力トークン / リクエスト",
+    "million": "支払額 / 100万トークン",
+    "output": "出力トークン / リクエスト",
+    "paid": "支払額 / リクエスト",
+    "peak": "最も混雑した時間帯 · 件数"
+  },
   "charts": {
     "accountComparison": {
       "title": "アカウント別比較"
@@ -184,6 +192,19 @@
       "selectedCount_other": "選択中: {{count}}",
       "selectRow": "アカウントを選択: {{name}}"
     }
+  },
+  "timing": {
+    "coverage": "測定済み / ストリーム件数",
+    "duration": "総所要時間",
+    "empty": "この期間に測定値はありません。更新後に新しく取り込んだログのみが対象です。",
+    "excluded": "以前の Refable の記録は初回トークンまでの時間のため、総所要時間から除外しました。",
+    "response": "初回応答",
+    "responseHint": "New API が報告するストリーミングの初回応答までの時間です。最初のフレームにはメタデータしか含まれない場合があります。",
+    "samples": "有効サンプル",
+    "token": "初回トークン",
+    "tokenHint": "Refable が報告する最初のトークンまでの時間です。測定値がある場合のみ集計します。",
+    "trend": "≈ P95 の推移（ミリ秒）",
+    "unverified": "一部の古い所要時間の記録は取得元が不明です。"
   },
   "title": "利用分析",
   "weekdays": {
