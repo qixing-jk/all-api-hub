@@ -522,9 +522,7 @@ async function checkinNewApi(
         return nativeFallback(responseMessage)
 
       if (responseMessage && isTurnstileRequiredMessage(responseMessage)) {
-        if (configuredLogin) {
-          if (await resolveVerificationContinuation(account.checkIn))
-            return nativeFallback(responseMessage)
+        if (!(await resolveVerificationContinuation(account.checkIn))) {
           const checkInUrl = await resolveCheckInUrl(account)
           return {
             status: CHECKIN_RESULT_STATUS.FAILED,
@@ -533,9 +531,10 @@ async function checkinNewApi(
               AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS.verificationAssistanceDisabled,
             messageParams: { checkInUrl: checkInUrl ?? account.site_url },
             rawMessage: responseMessage,
-            data: checkinResponse,
+            ...(configuredLogin ? { data: checkinResponse } : {}),
           }
         }
+        if (configuredLogin) return nativeFallback(responseMessage)
         return await resolveTurnstileAssistedCheckinResult({
           account,
           responseMessage,

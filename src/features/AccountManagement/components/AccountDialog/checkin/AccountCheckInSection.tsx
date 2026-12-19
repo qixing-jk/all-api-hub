@@ -64,7 +64,7 @@ import { inspectAccountCheckIn } from "~/services/checkin/autoCheckin/discovery/
 import {
   getCheckInAccountLoginMode,
   getCheckInMethodPresentationMetadata,
-  supportsCheckInWebAssist,
+  getCheckInPageMode,
 } from "~/services/checkin/autoCheckin/providers/registry"
 import type { CheckInConfig } from "~/types"
 
@@ -167,7 +167,7 @@ export function AccountCheckInSection({
   const hasSelectedMethod =
     hasCandidates &&
     inspection.selectionState.status === CHECK_IN_SELECTION_STATUSES.Selected
-  const selectedSupportsWebAssist = supportsCheckInWebAssist(selectedMethodId)
+  const pageMode = getCheckInPageMode(selectedMethodId, siteUrl)
   const selectedStatus =
     inspection.selectionState.status === CHECK_IN_SELECTION_STATUSES.Selected
       ? checkIn.methodKnowledge.methods[inspection.selectionState.methodId]
@@ -587,7 +587,7 @@ export function AccountCheckInSection({
           size="sm"
           title={t("accountDialog:form.checkIn.manualVerification.title")}
           description={
-            checkIn.automaticExecutionEnabled ? (
+            checkIn.automaticExecutionEnabled || pageMode !== "verification" ? (
               t("accountDialog:form.checkIn.manualVerification.desc")
             ) : (
               <>
@@ -616,11 +616,22 @@ export function AccountCheckInSection({
               <AutoCheckinRiskHint />
             </div>
             <p className="mt-density-1 text-xs text-muted-foreground">
-              {isSelectedMethodDisabled
-                ? t("accountDialog:form.checkIn.automatic.pausedBySiteDesc")
-                : hasSelectedMethod
-                  ? t("accountDialog:form.checkIn.automatic.enabledDesc")
-                  : t("accountDialog:form.checkIn.automatic.pendingDesc")}
+              {isSelectedMethodDisabled ? (
+                t("accountDialog:form.checkIn.automatic.pausedBySiteDesc")
+              ) : pageMode === "native" ? (
+                <>
+                  {!hasSelectedMethod && checkIn.automaticExecutionEnabled && (
+                    <span className="block">
+                      {t("accountDialog:form.checkIn.automatic.pendingDesc")}
+                    </span>
+                  )}
+                  {t("accountDialog:form.checkIn.automatic.nativePageDesc")}
+                </>
+              ) : hasSelectedMethod ? (
+                t("accountDialog:form.checkIn.automatic.enabledDesc")
+              ) : (
+                t("accountDialog:form.checkIn.automatic.pendingDesc")
+              )}
             </p>
           </div>
           <Switch
@@ -637,7 +648,7 @@ export function AccountCheckInSection({
           claim, so the choice appears with the switch that puts the account
           into the run. */}
       {hasCandidates &&
-        selectedSupportsWebAssist &&
+        pageMode === "verification" &&
         checkIn.automaticExecutionEnabled && (
           <AccountVerificationContinuation
             controlId={ACCOUNT_CHECK_IN_TARGET_IDS.verificationContinuation}

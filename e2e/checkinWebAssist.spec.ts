@@ -5,8 +5,10 @@ import {
   ACCOUNT_MANAGEMENT_TEST_IDS,
   getAccountManagementListItemTestId,
 } from "~/features/AccountManagement/testIds"
+import { AUTO_CHECKIN_TARGET_IDS } from "~/features/BasicSettings/components/tabs/CheckinRedeem/searchTargets"
 import { createCompatibilityCheckInConfig } from "~/services/checkin/autoCheckin/configuration/compatibilityConfig"
 import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
+import { AuthTypeEnum } from "~/types"
 import {
   AUTO_CHECKIN_SKIP_REASON,
   CHECKIN_RESULT_STATUS,
@@ -41,6 +43,7 @@ test("web-assist capability, preference, and verification recovery in Chromium",
       body: "<!doctype html><title>Manual check-in fixture</title><main>Complete verification here</main>",
     })
   })
+  const nativeId = "native-pmplan"
   const supportedId = "web-assist-pmapi"
   const newApiId = "web-assist-new-api"
   const unsupportedId = "web-assist-anyrouter"
@@ -86,7 +89,21 @@ test("web-assist capability, preference, and verification recovery in Chromium",
       AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
     ),
   })
+  const nativeAccount = createStoredAccount({
+    id: nativeId,
+    site_name: "Native PM-Plan fixture",
+    site_type: SITE_TYPES.PMPLAN,
+    site_url: "https://plan.example.invalid",
+    account_info: { id: "661", access_token: "" },
+    authType: AuthTypeEnum.Cookie,
+    cookieAuth: { sessionCookie: "pmplan_session=fixture" },
+    checkIn: checkIn(
+      SITE_TYPES.PMPLAN,
+      AUTO_CHECKIN_METHOD_IDS.PmplanDailyCheckIn,
+    ),
+  })
   await seedStoredAccounts(worker, [
+    nativeAccount,
     supportedAccount,
     newApiAccount,
     unsupportedAccount,
@@ -97,7 +114,6 @@ test("web-assist capability, preference, and verification recovery in Chromium",
       ...DEFAULT_PREFERENCES.autoCheckin!,
       globalEnabled: false,
       pretriggerDailyOnUiOpen: false,
-      continueWhenVerificationRequired: false,
     },
   })
 
@@ -151,6 +167,56 @@ test("web-assist capability, preference, and verification recovery in Chromium",
   })
   await page.keyboard.press("Escape")
 
+  const nativeRow = page.getByTestId(
+    getAccountManagementListItemTestId(nativeId),
+  )
+  await nativeRow.hover()
+  await nativeRow.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.rowEditButton).click()
+  const nativeDialog = page.getByRole("dialog")
+  await expect(
+    nativeDialog.getByRole("combobox", { name: "Check-in method" }),
+  ).toBeVisible()
+  await expect(
+    nativeDialog.getByText(/automatic check-in opens this site/),
+  ).toBeVisible()
+  await expect(
+    nativeDialog.getByRole("combobox", {
+      name: "After verification blocks check-in",
+    }),
+  ).toHaveCount(0)
+  const automatic = nativeDialog.getByRole("switch", {
+    name: "Enable daily automatic check-in",
+  })
+  await expect(automatic).toBeChecked()
+  const nativeSection = nativeDialog.getByTestId(
+    ACCOUNT_MANAGEMENT_TEST_IDS.accountFormSectionCheckIn,
+  )
+  const pending = nativeSection.getByText(
+    /it will not run until an available method is detected/,
+  )
+  await expect(pending).toBeVisible()
+  await nativeSection.scrollIntoViewIfNeeded()
+  await nativeSection.screenshot({
+    path: testInfo.outputPath("11-native-section.png"),
+    animations: "disabled",
+  })
+  await expect(automatic).toBeInViewport()
+  await nativeDialog.screenshot({
+    path: testInfo.outputPath("07-native-page.png"),
+    animations: "disabled",
+  })
+  await automatic.click()
+  await expect(automatic).not.toBeChecked()
+  await expect(
+    nativeDialog.getByText(/automatic check-in opens this site/),
+  ).toBeVisible()
+  await expect(pending).toHaveCount(0)
+  await nativeDialog.screenshot({
+    path: testInfo.outputPath("10-native-off.png"),
+    animations: "disabled",
+  })
+  await page.keyboard.press("Escape")
+
   const timestamp = Date.now() - 60_000
   await seedAutoCheckinStatus(worker, {
     perAccount: {
@@ -166,6 +232,15 @@ test("web-assist capability, preference, and verification recovery in Chromium",
         messageParams: {
           checkInUrl: "https://pmapi.example.invalid/check-in",
         },
+        retryable: false,
+      },
+      [nativeId]: {
+        accountId: nativeId,
+        accountName: "Native PM-Plan fixture",
+        timestamp,
+        status: CHECKIN_RESULT_STATUS.FAILED,
+        methodId: AUTO_CHECKIN_METHOD_IDS.PmplanDailyCheckIn,
+        reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
         retryable: false,
       },
       [unsupportedId]: {
@@ -199,7 +274,20 @@ test("web-assist capability, preference, and verification recovery in Chromium",
   }, MENU_ITEM_IDS.AUTO_CHECKIN)
   await expect(
     page.getByRole("button", { name: "Continue on check-in page" }),
-  ).toHaveCount(2)
+  ).toHaveCount(3)
+  const nativeResult = page
+    .getByRole("row")
+    .filter({ hasText: "Native PM-Plan fixture" })
+  await expect(
+    nativeResult.getByRole("button", { name: "Continue on check-in page" }),
+  ).toBeVisible()
+  await expect(
+    nativeResult.getByRole("button", { name: "Change global default" }),
+  ).toHaveCount(0)
+  await nativeResult.screenshot({
+    path: testInfo.outputPath("08-native-result.png"),
+    animations: "disabled",
+  })
   const resultsRow = page
     .getByRole("row")
     .filter({ hasText: "Web assist supported fixture" })
@@ -258,6 +346,20 @@ test("web-assist capability, preference, and verification recovery in Chromium",
     .click()
   const settingsPage = await settingsPagePromise
   await expect(settingsPage).toHaveURL(/options\.html\?.*checkinRedeem.*#basic/)
+  await settingsPage.setViewportSize({ width: 1360, height: 1000 })
+  await settingsPage.emulateMedia({ reducedMotion: "reduce" })
+  const assistSetting = settingsPage.locator(
+    "#" + AUTO_CHECKIN_TARGET_IDS.continueWhenVerificationRequired,
+  )
+  await expect(assistSetting).toBeVisible()
+  await expect(assistSetting).toContainText(
+    "Sites that require a page for every check-in",
+  )
+  await expect(assistSetting.getByRole("switch")).not.toBeChecked()
+  await assistSetting.screenshot({
+    path: testInfo.outputPath("09-global-setting.png"),
+    animations: "disabled",
+  })
   await settingsPage.close()
 
   await seedUserPreferences(worker, {

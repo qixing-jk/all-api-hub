@@ -207,6 +207,7 @@
       "automatic": {
         "enabled": "Bật tự động điểm danh hàng ngày",
         "enabledDesc": "Khi tính năng tự động điểm danh toàn cầu được bật, tài khoản này có tham gia điểm danh hàng ngày hay không",
+        "nativePageDesc": "Khi bật điểm danh tự động, tiện ích sẽ mở trang điểm danh của trang web này. Hãy tự hoàn tất xác minh trên trang.",
         "pausedBySiteDesc": "Cài đặt này vẫn được giữ; tự động điểm danh sẽ tiếp tục khi trang web bật tính năng điểm danh.",
         "pendingDesc": "Tự động điểm danh đã được bật cho tài khoản này nhưng sẽ không chạy cho đến khi phát hiện phương thức khả dụng."
       },

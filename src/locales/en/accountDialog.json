@@ -207,6 +207,7 @@
       "automatic": {
         "enabled": "Enable daily automatic check-in",
         "enabledDesc": "Whether this account participates in daily check-in when global auto check-in is enabled",
+        "nativePageDesc": "When enabled, automatic check-in opens this site’s check-in page. Complete any verification on the page yourself.",
         "pausedBySiteDesc": "This setting is preserved, and automatic check-in will resume when the site enables check-in.",
         "pendingDesc": "Automatic check-in is enabled for this account, but it will not run until an available method is detected."
       },

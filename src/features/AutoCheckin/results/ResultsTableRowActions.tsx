@@ -26,10 +26,7 @@ import { useCheckInRedetection } from "~/features/CheckIn/useCheckInRedetection"
 import { useCheckInFeedback } from "~/features/CheckInFeedback/useCheckInFeedback"
 import { canAutomaticallyRetryCheckinResult } from "~/services/checkin/autoCheckin/execution/resultPolicy"
 import { supportsCheckInReadOnlyDetection } from "~/services/checkin/autoCheckin/providers"
-import {
-  supportsCheckInStatusReadback,
-  supportsCheckInWebAssist,
-} from "~/services/checkin/autoCheckin/providers/registry"
+import { supportsCheckInStatusReadback } from "~/services/checkin/autoCheckin/providers/registry"
 import {
   PRODUCT_ANALYTICS_ENTRYPOINTS,
   PRODUCT_ANALYTICS_FEATURE_IDS,
@@ -44,6 +41,7 @@ import {
 
 interface ResultsTableRowActionsProps extends ResultsTableActionsProps {
   result: CheckinAccountResult
+  offerManualRecovery?: boolean
 }
 
 /** Keeps the direct action's icon and label breakpoints consistent across result states. */
@@ -70,6 +68,7 @@ function DirectResultActionButton({
 /** Renders direct and overflow actions for one execution-result row. */
 export default function ResultsTableRowActions({
   result,
+  offerManualRecovery,
   onCheckInUpdated,
   showDevActions,
   retryingAccountId,
@@ -159,10 +158,7 @@ export default function ResultsTableRowActions({
   const showDirectManualAction = Boolean(
     !showDirectFeedback &&
     !showCheckOnSiteAction &&
-    isFailedResult &&
-    result.reasonCode ===
-      AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED &&
-    supportsCheckInWebAssist(result.methodId) &&
+    offerManualRecovery &&
     onOpenManualSignIn,
   )
   // Reserve one direct action; every other action remains available in More.

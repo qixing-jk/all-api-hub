@@ -16,7 +16,6 @@ import {
   getEffectiveAuthType,
   resolveNativePageFailureResult,
 } from "~/services/checkin/autoCheckin/providers/shared"
-import { resolveVerificationContinuation } from "~/services/checkin/autoCheckin/providers/verificationContinuationPreference"
 import { readDayStableCheckInObservation } from "~/services/checkin/statusObservation"
 import type { SiteAccount } from "~/types"
 import {
@@ -146,19 +145,6 @@ export const nexavlinksProvider = withSub2ApiCheckInExecution({
       context.statusProof.today !== CHECK_IN_METHOD_TODAY_STATUSES.NotChecked
     ) {
       return failedSub2ApiCheckIn(AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE)
-    }
-
-    if (!(await resolveVerificationContinuation(siteAccount.checkIn))) {
-      const checkInUrl = resolveCheckInUrl(siteAccount)
-      return {
-        status: CHECKIN_RESULT_STATUS.FAILED,
-        reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
-        messageKey:
-          AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS.verificationAssistanceDisabled,
-        messageParams: {
-          checkInUrl: checkInUrl ?? siteAccount.site_url,
-        },
-      }
     }
 
     let checkInUrl = resolveCheckInUrl(siteAccount)

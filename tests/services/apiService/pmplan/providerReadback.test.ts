@@ -93,24 +93,20 @@ it("reports an expired session as unknown without claiming a completed check-in"
   ).toMatchObject({ outcome: "unknown", attemptedAt: 123 })
   expect(clickPmplanCheckInPage).not.toHaveBeenCalled()
 })
-it.each([true, false])(
-  "honors explicit verification continuation (enabled=%s)",
+it.each([undefined, false, true])(
+  "executes PM-Plan on its native page regardless of optional assistance (%s)",
   async (enabled) => {
     const saved = account()
     saved.checkIn = {
       ...saved.checkIn,
+      automaticExecutionEnabled: true,
       continueWhenVerificationRequired: enabled,
     }
     const result = await pmplanProvider.checkIn(saved, {} as never)
-    expect(result.status).toBe("failed")
-    if (enabled) expect(clickPmplanCheckInPage).toHaveBeenCalledWith(saved, {})
-    else {
-      expect(clickPmplanCheckInPage).not.toHaveBeenCalled()
-      expect(result).toMatchObject({
-        messageKey:
-          "autoCheckin:providerFallback.verificationAssistanceDisabled",
-        messageParams: { checkInUrl: "https://plan.pmcat.top/#/" },
-      })
-    }
+    expect(clickPmplanCheckInPage).toHaveBeenCalledExactlyOnceWith(saved, {})
+    expect(result).toMatchObject({
+      status: "failed",
+      reasonCode: "manual_verification_required",
+    })
   },
 )

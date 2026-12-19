@@ -20,7 +20,7 @@ import { AUTO_CHECKIN_TARGET_IDS } from "~/features/BasicSettings/components/tab
 import { ProtectionBypassHistoryLink } from "~/features/ProtectionBypass/components/ProtectionBypassHistoryLink"
 import { cn } from "~/lib/utils"
 import { resolveSelectedCheckInMethod } from "~/services/checkin/autoCheckin/discovery/inspection"
-import { supportsCheckInWebAssist } from "~/services/checkin/autoCheckin/providers/registry"
+import { getCheckInPageMode } from "~/services/checkin/autoCheckin/providers/registry"
 import type { SiteTypeMismatch } from "~/services/siteDetection/siteTypeMismatch"
 import type { CurrencyType, DisplaySiteData } from "~/types"
 import {
@@ -61,13 +61,14 @@ export default function ResultsTableRow({
     hasSiteTypeMismatch: Boolean(siteTypeMismatch),
     message,
   })
-  const shouldRecommendWebAssist =
+  const recoveryPageMode =
     result.status === CHECKIN_RESULT_STATUS.FAILED &&
-    result.reasonCode ===
-      AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED &&
-    supportsCheckInWebAssist(result.methodId) &&
-    account?.checkIn.continueWhenVerificationRequired !== false &&
-    account?.checkIn.continueWhenVerificationRequired !== true &&
+    result.reasonCode === AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED
+      ? getCheckInPageMode(result.methodId, account?.baseUrl)
+      : undefined
+  const shouldRecommendWebAssist =
+    recoveryPageMode === "verification" &&
+    account?.checkIn.continueWhenVerificationRequired === undefined &&
     globalWebAssistEnabled !== true
 
   const getTroubleshootingHintLabel = (
@@ -185,7 +186,11 @@ export default function ResultsTableRow({
           Z_INDEX.tableStickyCell,
         )}
       >
-        <ResultsTableRowActions result={result} {...actionProps} />
+        <ResultsTableRowActions
+          result={result}
+          offerManualRecovery={Boolean(recoveryPageMode)}
+          {...actionProps}
+        />
       </TableCell>
     </TableRow>
   )

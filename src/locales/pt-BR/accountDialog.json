@@ -207,6 +207,7 @@
       "automatic": {
         "enabled": "Habilitar check-in automático diário",
         "enabledDesc": "Se esta conta participa do check-in diário quando o check-in automático global está ativado",
+        "nativePageDesc": "Com o check-in automático ativo, a extensão abre a página de check-in deste site. Conclua a verificação na página.",
         "pausedBySiteDesc": "Esta configuração será mantida; o check-in automático será retomado quando o site habilitar o check-in.",
         "pendingDesc": "O check-in automático está ativado para esta conta, mas não será executado até que um método disponível seja detectado."
       },

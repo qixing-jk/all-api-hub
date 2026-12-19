@@ -24,7 +24,6 @@ import {
   normalizeCheckinMessage,
 } from "~/services/checkin/autoCheckin/providers/shared"
 import type { AutoCheckinProviderOutcome } from "~/services/checkin/autoCheckin/providers/types"
-import { resolveVerificationContinuation } from "~/services/checkin/autoCheckin/providers/verificationContinuationPreference"
 import { reconcileCheckInResult } from "~/services/checkin/autoCheckin/resultReconciliation"
 import type { ProtectionBypassExecution } from "~/services/protectionBypass/contracts"
 import type { SiteAccount } from "~/types"
@@ -281,17 +280,6 @@ export async function resolveTurnstileAssistedCheckinResult(params: {
   tempWindowRequestSource: TempWindowRequestSource
   protectionBypassExecution: ProtectionBypassExecution
 }): Promise<CheckinResult> {
-  if (!(await resolveVerificationContinuation(params.account.checkIn))) {
-    const checkInUrl = await resolveCheckInUrl(params.account)
-    return {
-      status: CHECKIN_RESULT_STATUS.FAILED,
-      reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
-      messageKey:
-        AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS.verificationAssistanceDisabled,
-      messageParams: { checkInUrl: checkInUrl ?? params.account.site_url },
-      rawMessage: params.responseMessage,
-    }
-  }
   const checkInUrl = await resolveCheckInUrl(params.account)
   if (!checkInUrl)
     return {

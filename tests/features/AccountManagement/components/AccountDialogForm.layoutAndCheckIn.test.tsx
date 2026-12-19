@@ -1668,6 +1668,65 @@ describe("AccountDialog AccountForm", () => {
     ).not.toBeInTheDocument()
   })
 
+  it("keeps the pending status visible alongside the native page explanation", async () => {
+    const props = createProps()
+    props.draft.siteType = SITE_TYPES.PMPLAN
+    props.draft.checkIn = createCheckIn({
+      siteType: SITE_TYPES.PMPLAN,
+      supported: true,
+    })
+    props.draft.checkIn.selection = {
+      mode: "manual",
+      methodId: AUTO_CHECKIN_METHOD_IDS.PmplanDailyCheckIn,
+    }
+    render(<AccountForm {...withSitePolicy(props)} />)
+    expect(
+      await screen.findByText(
+        "accountDialog:form.checkIn.automatic.nativePageDesc",
+      ),
+    ).toBeVisible()
+    expect(
+      screen.getByText("accountDialog:form.checkIn.automatic.pendingDesc"),
+    ).toBeVisible()
+  })
+
+  it.each([true, false])(
+    "explains that native check-in opens a page without offering another switch (automatic=%s)",
+    async (automaticExecutionEnabled) => {
+      const props = createProps()
+      props.draft.siteType = SITE_TYPES.PMPLAN
+      const config = createCheckIn({
+        siteType: SITE_TYPES.PMPLAN,
+        supported: true,
+        automaticExecutionEnabled,
+      })
+      const methodId = AUTO_CHECKIN_METHOD_IDS.PmplanDailyCheckIn
+      config.selection = { mode: "manual", methodId }
+      config.methodKnowledge.methods[methodId] =
+        createVerificationGatedCheckIn().methodKnowledge.methods[
+          AUTO_CHECKIN_METHOD_IDS.PmApiDailyCheckIn
+        ]
+      props.draft.checkIn = config
+      render(<AccountForm {...withSitePolicy(props)} />)
+
+      expect(
+        await screen.findByText(
+          "accountDialog:form.checkIn.automatic.nativePageDesc",
+        ),
+      ).toBeVisible()
+      expect(
+        screen.queryByRole("combobox", {
+          name: "accountDialog:form.checkIn.verificationContinuation.label",
+        }),
+      ).not.toBeInTheDocument()
+      expect(
+        screen.queryByText(
+          "accountDialog:form.checkIn.manualVerification.switchOffDesc",
+        ),
+      ).not.toBeInTheDocument()
+    },
+  )
+
   it("shows the resolved global value and links to the setting that owns it", async () => {
     const user = userEvent.setup()
     const props = createProps()

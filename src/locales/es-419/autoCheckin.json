@@ -272,7 +272,7 @@
   },
   "settings": {
     "continueWhenVerificationRequired": "Intentar desde la página si la verificación bloquea el check-in",
-    "continueWhenVerificationRequiredDesc": "Desactivado por defecto. Al activarlo, solo se intenta abrir la página y pulsar el botón de check-in. Normalmente aún tendrás que resolver un CAPTCHA; el éxito no está garantizado. Activa los recordatorios en «Asistencia para verificar el sitio → Cuando la verificación te necesita». Al desactivarlo, este intento termina sin abrir la página. Cada cuenta puede cambiar este ajuste.",
+    "continueWhenVerificationRequiredDesc": "Desactivado por defecto. Puedes cambiarlo por cuenta. Si lo activas, la extensión intentará abrir la página para que completes la verificación. Puedes activar recordatorios en «Asistencia para verificar el sitio». Si el sitio siempre requiere una página, esta se abrirá cuando el check-in automático de la cuenta esté activo, incluso con esta opción desactivada.",
     "deterministicTimeDesc": "Elige la hora exacta (HH:mm) para iniciar el check-in cuando el modo determinista esté habilitado.",
     "deterministicTimeTitle": "Hora determinista",
     "enable": "Habilitar check-in automático",
