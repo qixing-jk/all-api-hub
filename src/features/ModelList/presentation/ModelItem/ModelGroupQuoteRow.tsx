@@ -45,6 +45,7 @@ export function ModelGroupQuoteRow({
     rates,
     hasConditions,
     scheduleInCalculation,
+    usesBaseRates,
     publishedPriceText,
     unitRates: { prices: publishedUnitPrices, hasQuota },
     amount,
@@ -185,6 +186,11 @@ export function ModelGroupQuoteRow({
             </button>
           ) : (
             <span className="font-medium">{name}</span>
+          )}
+          {usesBaseRates && (
+            <span className="text-xs text-muted-foreground">
+              {t("scenario.baseRates")}
+            </span>
           )}
           {offer.multiplier !== undefined && (
             <span

@@ -136,7 +136,7 @@ export function ModelGroupQuotes({
   const [showAll, setShowAll] = useState(false)
   const clock = usePricePreview()
   const browse = (rows: ProjectedQuoteRow[]) =>
-    isRouteScoped ? previewRouteRows(rows, clock?.at) : rows
+    isRouteScoped ? previewRouteRows(rows, clock) : rows
   const quickSwitchRows =
     showsSummary &&
     showQuickSwitch &&

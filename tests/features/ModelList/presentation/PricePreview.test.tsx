@@ -501,7 +501,7 @@ it("does not compare a declined timed projection against previewed rates", () =>
       row("other", 6, { ...valley, timeZone: "UTC" }),
     ]),
   ]
-  const projected = previewRouteRows(rows, nightAt)
+  const projected = previewRouteRows(rows, { at: nightAt, preview: true })
   expect(projected[0]?.rates[0]?.[1].amount).toBe(4)
   expect(projected[1]?.flatRates).toEqual([])
   expect(projected[1]?.rates).toEqual([])
@@ -526,12 +526,17 @@ it("keeps the ordinary meters of a partial long-context route outside peak hours
       peak,
     ]),
   ]
-  const [ordinary] = previewRouteRows(rows, new Date("2026-12-16T05:00Z"))
+  const [ordinary] = previewRouteRows(rows, {
+    at: new Date("2026-12-16T05:00Z"),
+    preview: true,
+  })
   expect(ordinary?.rates).toMatchObject([
     ["input", { amount: 2 }],
     ["output", { amount: 4 }],
   ])
-  expect(previewRouteRows(rows, nightAt)[0]?.rates).toMatchObject([
+  expect(
+    previewRouteRows(rows, { at: nightAt, preview: true })[0]?.rates,
+  ).toMatchObject([
     ["input", { amount: 3 }],
     ["output", { amount: 4 }],
   ])
@@ -545,9 +550,10 @@ it("only excludes incomplete timed routes from lowest candidates during a previe
     route("B", [row("base", 1), row("night", 2, valley)]),
   ]
   expect(switchRows(rows)[1]?.incomplete).toBeFalsy()
-  expect(switchRows(previewRouteRows(rows, nightAt), true)[1]?.incomplete).toBe(
-    true,
-  )
+  expect(
+    switchRows(previewRouteRows(rows, { at: nightAt, preview: true }), true)[1]
+      ?.incomplete,
+  ).toBe(true)
 })
 
 it("updates timed route alternatives while a group remains selected", () => {
@@ -796,8 +802,11 @@ it("declines conflicting ordinary meters and keeps quoted or fixed rows unchange
     ...projectOfferPrice(timedModels()[0]!.calculatedPrice),
   }
   const rows = [ambiguous, fixed, quoted]
-  expect(previewRouteRows(rows)).toBe(rows)
-  const result = previewRouteRows(rows, new Date("2026-12-16T05:00Z"))
+  expect(previewRouteRows(rows, null)).toBe(rows)
+  const result = previewRouteRows(rows, {
+    at: new Date("2026-12-16T05:00Z"),
+    preview: true,
+  })
   expect(result[0]?.flatRates).toEqual([])
   expect(result[1]).toBe(fixed)
   expect(result[2]).toBe(quoted)
@@ -818,4 +827,88 @@ it("keeps four simultaneous length tiers in the original schedule", () => {
     }),
   )
   expect(projectPriceSchedule(schedule, nightAt)).toBeUndefined()
+})
+
+it("retains base cache writes in long tiers with independent peak input rates", () => {
+  const range = {
+    kind: PRICING_CONDITION_KINDS.RANGE,
+    axis: PRICING_RANGE_AXES.INPUT_TOKENS,
+  } as const
+  const base = row("base", 10)
+  base.rates.cacheWrite1h = { ...base.rates.input!, amount: 12 }
+  const peak = row("peak", 20, valley, { ...range, maxExclusive: 200001 })
+  peak.rates.cacheWrite1h = base.rates.cacheWrite1h
+  const long = row("long", 30, { ...range, min: 200001 })
+  const view = projectPriceSchedule([base, long, peak], nightAt)
+  expect(view?.summary.map((rule) => rule.rates)).toMatchObject([
+    { input: { amount: 20 }, cacheWrite1h: { amount: 12 } },
+    { input: { amount: 30 }, cacheWrite1h: { amount: 12 } },
+  ])
+  expect(view?.remaining).toEqual([base])
+  expect(long.rates.cacheWrite1h).toBeUndefined()
+})
+
+it("labels published base rates only in live mode when the timed projection is declined", () => {
+  const rows = [
+    route("fixed", [row("base", 2)]),
+    route("mixed", [
+      row("base", 1),
+      row("night", 3, valley),
+      row("other", 6, { ...valley, timeZone: "UTC" }),
+    ]),
+  ]
+  renderModelList(
+    <PricePreview timeZone={zone}>
+      <ModelGroupQuotes
+        groups={["fixed", "mixed"]}
+        currentGroup="fixed"
+        currentOffer={rows[0]!.offer}
+        currentPrice={rows[0]}
+        hasRouteOffer
+        showQuickSwitch
+        readRows={() => rows}
+        onSelect={vi.fn()}
+        expanded
+      />
+    </PricePreview>,
+  )
+  const mixed = within(screen.getByRole("group", { name: "mixed" }))
+  expect(mixed.getByText("-50%")).toBeVisible()
+  expect(mixed.getByText(/scenario.baseRates/)).toBeVisible()
+  const detailLabel = within(
+    within(screen.getByRole("list")).getByText("mixed").parentElement!,
+  )
+  expect(detailLabel.getByText(/scenario.baseRates/)).toBeVisible()
+  fireEvent.click(screen.getByText("00:30"))
+  expect(mixed.queryByText("-50%")).toBeNull()
+  expect(mixed.queryByText(/scenario.baseRates/)).toBeNull()
+  expect(detailLabel.queryByText(/scenario.baseRates/)).toBeNull()
+  fireEvent.click(screen.getByText(/pricePreview.restore/))
+  expect(mixed.getByText("-50%")).toBeVisible()
+  expect(mixed.getByText(/scenario.baseRates/)).toBeVisible()
+})
+
+it("keeps quote candidates independent of missing meters in rate-based comparisons", () => {
+  const priced = row("peak", 4, valley)
+  priced.rates.cacheWrite = priced.rates.input!
+  const quote = projectOfferPrice(timedModels()[0]!.calculatedPrice).routeQuote!
+  const rows = [
+    route("metered", [priced]),
+    { ...route("quoted", [row("base", 1)]), routeQuote: quote },
+  ]
+  expect(quote).toBeDefined()
+  expect(
+    switchRows(previewRouteRows(rows, { at: nightAt, preview: true }), true)[1]
+      ?.incomplete,
+  ).toBeFalsy()
+})
+
+it("does not label a conditional-only route as a base rate when live projection is unavailable", () => {
+  const conditional = route("mixed", [
+    row("night", 3, valley),
+    row("other", 6, { ...valley, timeZone: "UTC" }),
+  ])
+  expect(
+    previewRouteRows([conditional], { at: nightAt, preview: false })[0],
+  ).toBe(conditional)
 })

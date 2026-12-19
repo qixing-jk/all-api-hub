@@ -73,10 +73,9 @@ export interface PriceSlot {
   rules: Schedule
 }
 
-/** Replacing an unconditional meter must not leave any length without its rate. */
-function coversAllLengths(tiers: Schedule, meter: string) {
+/** Only replace a base row if another tier can display its rates at every length. */
+function coversAllLengths(tiers: Schedule) {
   const intervals = tiers
-    .filter((rule) => Object.hasOwn(rule.rates, meter))
     .map((rule) => {
       const range = rule.conditions.find(
         (c) => c.kind === PRICING_CONDITION_KINDS.RANGE,
@@ -97,7 +96,7 @@ function timedTiers(matching: Schedule) {
   const timed = matching.filter((rule) => rule.conditions.some(priceZone))
   if (!timed.length) return matching
   const independent: Schedule = []
-  const replacedBase = new Set<string>()
+  let replacedBase = false
   for (const [index, rule] of matching.entries()) {
     const range = rule.conditions.find(
       (c) => c.kind === PRICING_CONDITION_KINDS.RANGE,
@@ -126,15 +125,13 @@ function timedTiers(matching: Schedule) {
         )
       )
         return
-      if (!range)
-        for (const meter of Object.keys(rule.rates)) replacedBase.add(meter)
+      if (!range) replacedBase = true
       replaced = true
     }
     if (!replaced && !timed.includes(rule)) independent.push(rule)
   }
   const tiers = [...timed, ...independent]
-  if ([...replacedBase].every((meter) => coversAllLengths(tiers, meter)))
-    return tiers
+  if (!replacedBase || coversAllLengths(tiers)) return tiers
 }
 
 /** Calendar minute tests repeat every hour, including the reset at minute zero. */
@@ -372,8 +369,20 @@ export function projectPriceSchedule(
       }
     }
   }
+  // A length tier overrides only its own meters. Retain the original rule identities
+  // for the details filter, and fill inherited rates only in the visible tier rows.
+  const base = axes.size && rules.find((rule) => !rule.conditions.length)
+  const inherit =
+    base &&
+    !summary.includes(base) &&
+    summary.some((rule) => rule.conditions.some(priceZone))
   return {
-    summary,
+    summary: inherit
+      ? summary.map((rule) => ({
+          ...rule,
+          rates: { ...base.rates, ...rule.rates },
+        }))
+      : summary,
     unit: first.unit,
     remaining: preserveConditions
       ? schedule

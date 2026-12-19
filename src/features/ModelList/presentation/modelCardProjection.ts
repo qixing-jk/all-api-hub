@@ -149,7 +149,10 @@ export function projectOfferPrice(
 }
 
 export type ProjectedQuoteRow = ModelOfferPrice &
-  ReturnType<typeof projectOfferPrice> & { scheduleInCalculation?: boolean }
+  ReturnType<typeof projectOfferPrice> & {
+    scheduleInCalculation?: boolean
+    usesBaseRates?: boolean
+  }
 
 /** A zero request fee alone does not price the tokens in a conditional schedule. */
 export function hasTieredTokenPricing({

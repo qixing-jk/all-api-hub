@@ -72,7 +72,9 @@ export function ModelRouteLedger({
             language,
           )
           const factsId =
-            description || facts.length ? ledgerId + index : undefined
+            description || facts.length || route.row.usesBaseRates
+              ? ledgerId + index
+              : undefined
           return (
             <div
               key={scope.id}
@@ -104,6 +106,9 @@ export function ModelRouteLedger({
                   id={factsId}
                   className="col-span-full row-start-2 flex min-w-0 flex-wrap items-center gap-1 ps-5.5 pb-density-1 wrap-anywhere text-muted-foreground @min-[620px]:col-span-1 @min-[620px]:col-start-2 @min-[620px]:row-start-1 @min-[620px]:p-0"
                 >
+                  {route.row.usesBaseRates && (
+                    <span>{t("modelList:scenario.baseRates")}</span>
+                  )}
                   {description && <span>{description}</span>}
                   <ModelRouteFacts facts={facts} />
                 </span>
