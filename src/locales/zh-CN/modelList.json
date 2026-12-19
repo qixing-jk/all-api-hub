@@ -589,21 +589,17 @@
   "priceCurrency": "价格币种",
   "pricePreview": {
     "date": "预览日期",
-    "day": "工作日白天",
     "gap": "此时段未公布价格。",
     "hint": "仅预览，不影响实际计费、排序和比价条件。",
-    "maintenance": "维护时段",
+    "invalidTime": "此时区没有这个时刻，请选择其他时间。",
     "next": "下一有价时段",
-    "night": "工作日夜间",
     "now": "当前",
     "period": "时段",
     "presets": "常用预设",
     "preview": "预览",
     "restore": "回到当前时间",
-    "rush": "拥堵时段",
     "time": "预览时间",
-    "title": "查看分时价格",
-    "weekend": "周末特惠"
+    "title": "查看分时价格"
   },
   "pricingDescription": "价格来自站点。不同计费单位（如百万 Token、张、秒、次）分别比较，请留意每条报价的单位。实际扣费以站点为准。",
   "pricingNote": "模型定价说明",

@@ -32,6 +32,7 @@ export type RouteSwitchRow = {
 /** Only published schedules without a scenario quote follow the preview clock. */
 function hasTimedRates(row: ProjectedQuoteRow) {
   return (
+    row.offer.scope.kind === OFFER_SCOPE.ROUTE &&
     !row.price?.quote &&
     row.schedule.some((rule) => rule.conditions.some(priceZone))
   )
@@ -45,18 +46,22 @@ export function switchableScope({ scope }: ProjectedQuoteRow["offer"]) {
 }
 
 /** Retain the original rows so detailed quotes can look up their deltas by identity. */
-export function switchRows(rows: ProjectedQuoteRow[]): RouteSwitchRow[] {
-  const meters = rows.some(hasTimedRates)
-    ? Array.from(
-        new Set(
-          rows.flatMap((row) =>
-            row.rates
-              .filter(([, r]) => r.unit === PRICE_RATE_UNITS.TOKEN)
-              .map(([meter]) => meter),
+export function switchRows(
+  rows: ProjectedQuoteRow[],
+  previewing = false,
+): RouteSwitchRow[] {
+  const meters =
+    previewing && rows.some(hasTimedRates)
+      ? Array.from(
+          new Set(
+            rows.flatMap((row) =>
+              row.rates
+                .filter(([, r]) => r.unit === PRICE_RATE_UNITS.TOKEN)
+                .map(([meter]) => meter),
+            ),
           ),
-        ),
-      )
-    : undefined
+        )
+      : undefined
   return rows.flatMap((row) => {
     const scope = switchableScope(row.offer)
     const incomplete =
@@ -69,15 +74,15 @@ export function switchRows(rows: ProjectedQuoteRow[]): RouteSwitchRow[] {
 
 /** Keep the selected offer and its verification target intact while browsing another time. */
 export function previewRouteRows(rows: ProjectedQuoteRow[], at?: Date) {
-  if (!at || !rows.some(hasTimedRates)) return rows
+  if (!at) return rows
   return rows.map((row) => {
-    if (row.price?.quote) return row
+    if (!hasTimedRates(row)) return row
     const view = projectPriceSchedule(
       row.schedule,
       at,
       row.price?.publishedPricing?.requiresRuleMatch,
     )
-    if (!view?.time) return row
+    if (!view?.time) return { ...row, rates: [], flatRates: [] }
     // Use only a published ordinary tier for the ledger, never a long-tier minimum.
     const ordinary = view.time.active.rules.filter((rule) =>
       rule.conditions.every(
@@ -88,10 +93,12 @@ export function previewRouteRows(rows: ProjectedQuoteRow[], at?: Date) {
             !c.min),
       ),
     )
-    const rates =
-      ordinary.length === 1
-        ? (Object.entries(ordinary[0]!.rates) as ProjectedQuoteRow["rates"])
-        : []
+    // Some providers publish ordinary input and short-context output separately.
+    const rates = ordinary.flatMap((rule) =>
+      Object.entries(rule.rates),
+    ) as ProjectedQuoteRow["rates"]
+    if (new Set(rates.map(([meter]) => meter)).size !== rates.length)
+      return { ...row, rates: [], flatRates: [] }
     return { ...row, rates, flatRates: flatOfferRates(rates, row.unitRates) }
   })
 }

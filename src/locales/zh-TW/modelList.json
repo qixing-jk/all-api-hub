@@ -591,21 +591,17 @@
   "priceCurrency": "價格幣別",
   "pricePreview": {
     "date": "預覽日期",
-    "day": "平日白天",
     "gap": "此時段未公布價格。",
     "hint": "僅供預覽，不影響實際計費、排序和比價條件。",
-    "maintenance": "維護時段",
+    "invalidTime": "此時區沒有這個時刻，請選擇其他時間。",
     "next": "下一個有價格的時段",
-    "night": "平日夜間",
     "now": "目前",
     "period": "時段",
     "presets": "常用預設",
     "preview": "預覽",
     "restore": "回到目前時間",
-    "rush": "尖峰時段",
     "time": "預覽時間",
-    "title": "查看分時價格",
-    "weekend": "週末優惠"
+    "title": "查看分時價格"
   },
   "pricingDescription": "價格來自站點。不同計費單位（如百萬 Token、張、秒、次）分別比較，請留意每筆報價的單位。實際扣費以站點為準。",
   "pricingNote": "模型定價說明",

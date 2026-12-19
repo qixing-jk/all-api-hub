@@ -322,3 +322,75 @@ it.each([
     expect(view?.summary).toHaveLength(2)
   },
 )
+
+it("respects inclusive ends and single-hour calendar prices", () => {
+  const rules = published(
+    expression(
+      'hour("UTC") <= 7 ? tier("early",p * 1) : hour("UTC") == 8 ? tier("peak",p * 3) : tier("normal",p * 2)',
+    ),
+  )
+  const view = projectPriceSchedule(rules, new Date("2026-12-19T08:59Z"))
+  expect(view?.time?.active).toMatchObject({
+    start: 480,
+    end: 540,
+    rules: [{ rates: { input: { amount: 3 } } }],
+  })
+})
+
+it("leaves large sets of tiers in the original schedule", () => {
+  const rules = published(
+    expression(
+      'len <= 10 ? tier("a",p * 1) : len <= 20 ? tier("b",p * 2) : len <= 30 ? tier("c",p * 3) : tier("d",p * 4)',
+    ),
+  )
+  expect(rules.length).toBeGreaterThan(3)
+  expect(projectPriceSchedule(rules, new Date())).toBeUndefined()
+})
+
+it.each(["==", "<="] as const)(
+  "applies the calendar end boundary for %s",
+  (operator) => {
+    const [base] = published(
+      normalizeOpenRouterPricingPlan({ prompt: "0.000002" }),
+    )
+    const rule = {
+      ...base!,
+      id: "peak",
+      conditions: [
+        {
+          kind: PRICING_CONDITION_KINDS.CALENDAR,
+          timeZone: "UTC",
+          part: "hour",
+          operator,
+          value: 8,
+        } as const,
+      ],
+    }
+    expect(
+      projectPriceSchedule([rule], new Date("2026-12-19T08:10Z"))?.time?.active,
+    ).toMatchObject({ start: operator === "==" ? 480 : 0, end: 540 })
+  },
+)
+
+it("falls back when a skipped boundary affects the week strip or the next available price", () => {
+  const [base] = published(
+    normalizeOpenRouterPricingPlan({ prompt: "0.000002" }),
+  )
+  for (const days of [undefined, [0]]) {
+    const rule = {
+      ...base!,
+      conditions: [
+        {
+          kind: PRICING_CONDITION_KINDS.TIME_WINDOW,
+          timeZone: "America/New_York",
+          startMinute: 150,
+          endMinute: 195,
+          days,
+        },
+      ],
+    }
+    expect(
+      projectPriceSchedule([rule], new Date("2026-03-07T18:10Z")),
+    ).toBeUndefined()
+  }
+})

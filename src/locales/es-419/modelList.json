@@ -622,21 +622,17 @@
   "priceCurrency": "Moneda del precio",
   "pricePreview": {
     "date": "Fecha de vista previa",
-    "day": "Día",
     "gap": "Sin tarifa publicada para esta hora.",
     "hint": "No afecta al cobro, el orden ni las condiciones de comparación.",
-    "maintenance": "Mantenimiento",
+    "invalidTime": "Esa hora no existe en esta zona horaria. Elige otra hora.",
     "next": "Próxima tarifa",
-    "night": "Noche",
     "now": "Ahora",
     "period": "Franja horaria",
     "presets": "Ajustes rápidos",
     "preview": "Vista previa",
     "restore": "Volver a la hora actual",
-    "rush": "Hora pico",
     "time": "Hora de vista previa",
-    "title": "Vista previa de precios",
-    "weekend": "Oferta de fin de semana"
+    "title": "Vista previa de precios"
   },
   "pricingDescription": "Los precios provienen del sitio. Las unidades de cobro, como millones de tokens, imágenes, segundos y solicitudes, se comparan por separado. Revisa la unidad de cada cotización; el sitio determina los cargos reales.",
   "pricingNote": "Nota sobre precios de modelos",

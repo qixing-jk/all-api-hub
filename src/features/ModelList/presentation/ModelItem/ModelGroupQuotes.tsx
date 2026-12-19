@@ -136,7 +136,7 @@ export function ModelGroupQuotes({
   const [showAll, setShowAll] = useState(false)
   const clock = usePricePreview()
   const browse = (rows: ProjectedQuoteRow[]) =>
-    routeScope ? previewRouteRows(rows, clock?.at) : rows
+    isRouteScoped ? previewRouteRows(rows, clock?.at) : rows
   const quickSwitchRows =
     showsSummary &&
     showQuickSwitch &&
@@ -144,7 +144,10 @@ export function ModelGroupQuotes({
     kind !== OFFER_SCOPE.REFERENCE &&
     onSelect &&
     groups.length > 1
-      ? switchRows(browse(readRows(showAll ? undefined : QUICK_SWITCH_LIMIT)))
+      ? switchRows(
+          browse(readRows(showAll ? undefined : QUICK_SWITCH_LIMIT)),
+          clock?.preview,
+        )
       : []
   const overflow = groups.length - QUICK_SWITCH_LIMIT
   const truncated = overflow > 0 && !showAll
@@ -184,7 +187,7 @@ export function ModelGroupQuotes({
     detailRows.length > 1
       ? new Map(
           compareRoutes(
-            switchRows(detailRows),
+            switchRows(detailRows, clock?.preview),
             currentGroup,
             t,
             rateLabels,

@@ -606,21 +606,17 @@
   "priceCurrency": "Price currency",
   "pricePreview": {
     "date": "Preview date",
-    "day": "Daytime",
     "gap": "No published rate for this time.",
     "hint": "Preview only. Billing, order and comparison settings stay unchanged.",
-    "maintenance": "Maintenance",
+    "invalidTime": "That time does not exist in this time zone. Choose another time.",
     "next": "Next rate",
-    "night": "Night",
     "now": "Now",
     "period": "Time slot",
     "presets": "Presets",
     "preview": "Preview",
     "restore": "Back to now",
-    "rush": "Rush hour",
     "time": "Preview time",
-    "title": "Preview prices",
-    "weekend": "Weekend offer"
+    "title": "Preview prices"
   },
   "pricingDescription": "Prices come from the site. Different billing units, such as million tokens, images, seconds and requests, are compared separately. Check the unit beside each quote; the site determines actual charges.",
   "pricingNote": "Model Pricing Note",

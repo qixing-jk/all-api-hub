@@ -1635,10 +1635,14 @@ test("compares peak rates across partial, unavailable and complete group quotes"
   await adjust.click()
   await chooseFormat("Unspecified")
   await page.getByRole("switch", { name: "Expand account groups" }).click()
-  const fixed = card
-    .locator('[data-slot="card"]')
-    .filter({ hasText: "priority (2x)" })
-  await fixed.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton).click()
+  // The deferred list still contains the previously expanded priority card until both groups render.
+  const offers = card.locator('[data-slot="card"]')
+  await expect(offers).toHaveCount(2)
+  const fixed = offers.filter({ hasText: "priority (2x)" })
+  const disclosure = fixed.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton)
+  await expect(disclosure).toHaveAttribute("aria-expanded", "false")
+  await disclosure.click()
+  await expect(disclosure).toHaveAttribute("aria-expanded", "true")
   await capture("write-independent", null, fixed)
 })
 

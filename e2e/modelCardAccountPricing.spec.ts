@@ -437,9 +437,16 @@ for (const fixture of cases) {
         await expect(
           card.locator('[data-slot="model-rate-value"]').first(),
         ).toHaveText("$3.00/M")
-        await controls
-          .getByRole("combobox", { name: "Presets" })
-          .selectOption("2")
+        const presets = controls.getByRole("combobox", { name: "Presets" })
+        await expect(presets.getByRole("option")).toHaveText([
+          "Presets",
+          "Wed 03:15",
+          "Wed 14:30",
+          "Fri 20:30",
+          "Sat 10:00",
+          "Sun 02:00",
+        ])
+        await presets.selectOption("2")
         await expect(slider).toHaveAttribute("aria-valuenow", "1230")
         await expect(controls.getByLabel("Preview date")).toHaveValue(
           "2026-12-18",

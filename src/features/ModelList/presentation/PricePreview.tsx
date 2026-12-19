@@ -30,6 +30,7 @@ type Clock = ReturnType<typeof priceClock>
 type Timeline = NonNullable<ReturnType<typeof projectPriceSchedule>>["time"]
 const PreviewContext = createContext<{
   at: Date
+  invalidTime: boolean
   preview: boolean
   select: (clock: Clock) => void
 } | null>(null)
@@ -328,13 +329,6 @@ function PreviewControls({
   const clock = priceClock(state.at, timeZone)
   const { minute, date } = clock
   const weekday = weekdayFormatter(i18n.language)
-  const names = [
-    t("pricePreview.night"),
-    t("pricePreview.day"),
-    t("pricePreview.rush"),
-    t("pricePreview.weekend"),
-    t("pricePreview.maintenance"),
-  ]
   return (
     <section
       aria-label={t("pricePreview.title")}
@@ -422,12 +416,18 @@ function PreviewControls({
             {presets.map(([index, value], i) => (
               <option key={i} value={i}>
                 {weekday.format(new Date(weekDate(date, index)))}{" "}
-                {clockText(value)} · {names[i]}
+                {clockText(value)}
               </option>
             ))}
           </select>
         </div>
-        <p className="text-muted-foreground">{t("pricePreview.hint")}</p>
+        {state.invalidTime ? (
+          <p role="alert" className="text-warning-text">
+            {t("pricePreview.invalidTime")}
+          </p>
+        ) : (
+          <p className="text-muted-foreground">{t("pricePreview.hint")}</p>
+        )}
       </div>
       <TimeScale clock={clock} />
     </section>
@@ -444,6 +444,7 @@ export function PricePreview({
   sticky?: boolean
   timeZone?: string
 }) {
+  const [invalidTime, setInvalidTime] = useState(false)
   const [selected, setSelected] = useState<Date>()
   const [now, setNow] = useState(() => (timeZone ? new Date() : undefined))
   // Filtering can remove all schedules without unmounting the list.
@@ -465,7 +466,12 @@ export function PricePreview({
           ? {
               at,
               preview: !!selected,
-              select: (clock) => setSelected(priceInstant(clock)),
+              invalidTime,
+              select: (clock) => {
+                const instant = priceInstant(clock)
+                setInvalidTime(!instant)
+                if (instant) setSelected(instant)
+              },
             }
           : null
       }
@@ -474,7 +480,10 @@ export function PricePreview({
         <PreviewControls
           sticky={sticky}
           timeZone={timeZone}
-          reset={() => setSelected(undefined)}
+          reset={() => {
+            setInvalidTime(false)
+            setSelected(undefined)
+          }}
         />
       )}
       {children}

@@ -1,5 +1,5 @@
 import { Cpu, Info, LayoutGrid, SearchX } from "lucide-react"
-import type { HTMLAttributes } from "react"
+import type { HTMLAttributes, ReactNode } from "react"
 import {
   forwardRef,
   memo,
@@ -542,9 +542,13 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
   ])
 
   if (models.length === 0) {
+    // Retain the selected instant while hiding controls and suspending live ticks.
+    const withoutPrices = (content: ReactNode) => (
+      <PricePreview>{content}</PricePreview>
+    )
     if (emptyState) {
       const { hasSourceModels, onClearFilters, onReload } = emptyState
-      return (
+      return withoutPrices(
         <EmptyState
           className={
             hasSourceModels ? "py-density-4" : "py-density-8 sm:py-density-12"
@@ -572,7 +576,7 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
             variant: "outline",
             className: "w-full sm:w-auto",
           }}
-        />
+        />,
       )
     }
     const hasUnavailableModels =
@@ -587,7 +591,7 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
       : hasUnavailableModels
         ? t("noAvailableModelsDescription")
         : t("noMatchingModelsDescription")
-    return (
+    return withoutPrices(
       <EmptyState
         icon={<Cpu className="h-12 w-12" />}
         title={emptyTitle}
@@ -609,7 +613,7 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
             ? [{ label: t("resetFilters"), onClick: onResetFilters }]
             : []),
         ]}
-      />
+      />,
     )
   }
 

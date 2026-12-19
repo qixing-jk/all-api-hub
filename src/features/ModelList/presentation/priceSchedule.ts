@@ -8,14 +8,15 @@ import {
   PRICING_SELECTION_AXES,
 } from "~/services/modelPricing/pricingConstants"
 import type { PricingPlan } from "~/services/modelPricing/pricingPlan"
-import { addDaysToDayKey } from "~/utils/core/dayKey"
 
 import type { ModelListItem } from "./modelListItems"
 import {
+  canonicalPriceZone,
   DAYS_PER_WEEK,
   MINUTES_PER_DAY,
   MINUTES_PER_HOUR,
   priceClock,
+  priceDate,
   priceInstant,
   weekDate,
 } from "./priceClock"
@@ -46,22 +47,24 @@ export function publishedOfferRules(model: ModelListItem["model"]) {
   )
 }
 
-/** One zone keeps the site's clock. A mixed catalogue uses the device zone. */
-export function previewTimeZone(rules: Schedule) {
+/** Canonicalize each distinct identifier once, before deciding whether clocks differ. */
+function scheduleZones(conditions: Condition[]) {
   const zones = new Set(
-    rules
-      .flatMap((rule) => rule.conditions.map(priceZone))
-      .filter((zone) => zone !== undefined),
+    conditions.map(priceZone).filter((zone) => zone !== undefined),
   )
-  if (!zones.size) return
-  const [zone] = zones
-  if (zones.size > 1) return Intl.DateTimeFormat().resolvedOptions().timeZone
   try {
-    new Intl.DateTimeFormat("en", { timeZone: zone })
-    return zone
+    return new Set([...zones].map(canonicalPriceZone))
   } catch {
     return
   }
+}
+
+/** One zone keeps the site's clock. A mixed catalogue uses the device zone. */
+export function previewTimeZone(rules: Schedule) {
+  const zones = scheduleZones(rules.flatMap((rule) => rule.conditions))
+  if (!zones?.size) return
+  if (zones.size > 1) return Intl.DateTimeFormat().resolvedOptions().timeZone
+  return [...zones][0]
 }
 
 export interface PriceSlot {
@@ -70,11 +73,31 @@ export interface PriceSlot {
   rules: Schedule
 }
 
+/** Replacing an unconditional meter must not leave any length without its rate. */
+function coversAllLengths(tiers: Schedule, meter: string) {
+  const intervals = tiers
+    .filter((rule) => Object.hasOwn(rule.rates, meter))
+    .map((rule) => {
+      const range = rule.conditions.find(
+        (c) => c.kind === PRICING_CONDITION_KINDS.RANGE,
+      )
+      return { start: range?.min ?? 0, end: range?.maxExclusive ?? Infinity }
+    })
+    .sort((a, b) => a.start - b.start)
+  let covered = 0
+  for (const { start, end } of intervals) {
+    if (start > covered) return false
+    covered = Math.max(covered, end)
+  }
+  return covered === Infinity
+}
+
 /** Keep disjoint length tiers. Leave partial or overlapping tiers in their original rows. */
 function timedTiers(matching: Schedule) {
   const timed = matching.filter((rule) => rule.conditions.some(priceZone))
   if (!timed.length) return matching
   const independent: Schedule = []
+  const replacedBase = new Set<string>()
   for (const [index, rule] of matching.entries()) {
     const range = rule.conditions.find(
       (c) => c.kind === PRICING_CONDITION_KINDS.RANGE,
@@ -103,11 +126,15 @@ function timedTiers(matching: Schedule) {
         )
       )
         return
+      if (!range)
+        for (const meter of Object.keys(rule.rates)) replacedBase.add(meter)
       replaced = true
     }
     if (!replaced && !timed.includes(rule)) independent.push(rule)
   }
-  return [...timed, ...independent]
+  const tiers = [...timed, ...independent]
+  if ([...replacedBase].every((meter) => coversAllLengths(tiers, meter)))
+    return tiers
 }
 
 /** Calendar minute tests repeat every hour, including the reset at minute zero. */
@@ -158,7 +185,10 @@ function daySlots(rules: Schedule, clock: ReturnType<typeof priceClock>) {
   let preserveConditions = false
   for (const [index, start] of points.slice(0, -1).entries()) {
     const end = points[index + 1]!
-    const at = priceInstant({ ...clock, minute: start }).toISOString()
+    const instant = priceInstant({ ...clock, minute: start })
+    // A skipped boundary cannot label a real interval. Keep the published rules intact.
+    if (!instant) return
+    const at = instant.toISOString()
     const matching = rules.filter((rule) =>
       rule.conditions.every(
         (c) =>
@@ -277,7 +307,8 @@ export function projectPriceSchedule(
       MAX_COMPARISON_METERS
   )
     return
-  const zones = new Set(conditions.map(priceZone).filter(Boolean))
+  const zones = scheduleZones(conditions)
+  if (!zones) return
   const [zone] = zones
   const axes = new Set(
     conditions
@@ -294,12 +325,7 @@ export function projectPriceSchedule(
       unit: first.unit,
     }
   }
-  let clock: ReturnType<typeof priceClock>
-  try {
-    clock = priceClock(at, zone)
-  } catch {
-    return
-  }
+  const clock = priceClock(at, zone)
   const day = daySlots(rules, clock)
   if (!day) return
   const { slots, weekly, preserveConditions } = day
@@ -334,7 +360,7 @@ export function projectPriceSchedule(
   let next
   if (!active.rules.length) {
     for (let i = 0; i <= DAYS_PER_WEEK; i++) {
-      const date = addDaysToDayKey(clock.date, i)
+      const date = priceDate(clock.date, i)
       const following = slotsOn(date)
       if (!following) return
       const slot = following.find(
