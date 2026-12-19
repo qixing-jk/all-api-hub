@@ -77,6 +77,35 @@ describe("Weiwan model pricing", () => {
     }
   })
 
+  it("withholds conflicting native charges in either order without losing an agreed CNY price", () => {
+    const read = (charges: number[]) =>
+      createWeiwanCatalog(
+        {
+          service: {
+            models: ["model"],
+            unit: "幕票",
+            model_pricing: charges.map((price_per_call) => ({
+              id: "model",
+              price_milli_cny: 15,
+              price_per_call,
+            })),
+          },
+        },
+        "https://mujian.online",
+      ).data[0]!
+    for (const charges of [
+      [1, 2, 2],
+      [2, 2, 1],
+    ]) {
+      const row = read(charges)
+      expect(row.presentation).toBeUndefined()
+      expect(row.pricingPlan?.rates.request?.amount).toBe(0.015)
+    }
+    expect(read([1, 1]).presentation?.summaryFacts).toMatchObject([
+      { value: "1 幕票" },
+    ])
+  })
+
   it("converts native CNY per-call prices with an explicit display exchange rate", async () => {
     server.use(
       http.get("https://weiwan.me/api/storefront", () =>

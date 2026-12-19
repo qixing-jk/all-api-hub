@@ -1739,9 +1739,9 @@ describe("ModelItem", () => {
     expect(screen.getByText("displayFacts.tokenCount")).toBeInTheDocument()
   })
 
-  it("keeps native per-call facts and published pricing on one compact row", () => {
+  it("keeps native per-call facts and published pricing on one compact row", async () => {
     const props = createDefaultProps()
-    render(
+    renderWithProviders(
       <ModelItem
         {...props}
         model={{
@@ -1770,7 +1770,7 @@ describe("ModelItem", () => {
       />,
     )
 
-    const facts = screen.getByTestId("model-display-fact")
+    const facts = await screen.findByTestId("model-display-fact")
     expect(facts).toHaveTextContent("1 幕票/scenario.requestUnit")
     const summaryRow = facts.parentElement?.parentElement
     const pricing = screen.getByTestId("model-pricing")

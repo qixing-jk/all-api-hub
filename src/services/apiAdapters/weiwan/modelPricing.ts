@@ -37,6 +37,7 @@ type WeiwanModelRate = {
   pricePerCall: number | null
   tier: string | null
   ambiguous: boolean
+  ambiguousPerCall: boolean
 }
 
 /** Preserve only model identifiers supported by the native storefront payload. */
@@ -60,6 +61,7 @@ function readWeiwanModelRates(value: unknown) {
         pricePerCall: null,
         tier: null,
         ambiguous: false,
+        ambiguousPerCall: false,
       }
       if (entry.tier === "standard" || entry.tier === "premium") {
         current.tier = entry.tier
@@ -76,7 +78,12 @@ function readWeiwanModelRates(value: unknown) {
         Number.isFinite(entry.price_per_call) &&
         entry.price_per_call >= 0
       ) {
-        current.pricePerCall = entry.price_per_call
+        if (
+          current.pricePerCall !== null &&
+          current.pricePerCall !== entry.price_per_call
+        )
+          current.ambiguousPerCall = true
+        else current.pricePerCall = entry.price_per_call
       }
       rates.set(entry.id, current)
     }
@@ -98,7 +105,7 @@ function buildWeiwanPricing(service: unknown, sourceUrl: string) {
       rate.price > 0 &&
       !rate.ambiguous
     const { unit } = parsed
-    const perCallPrice = rate?.pricePerCall
+    const perCallPrice = rate?.ambiguousPerCall ? null : rate?.pricePerCall
     const summaryFacts = []
     if (
       typeof perCallPrice === "number" &&

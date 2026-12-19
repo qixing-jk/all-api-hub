@@ -674,6 +674,65 @@ describe("Weiwan storefront contract", () => {
     expect(post).not.toHaveBeenCalled()
   })
 
+  it.each(["GET", "POST"])(
+    "dates an already-checked result from the %s that observed it, even across midnight",
+    async (method) => {
+      const midnight = new Date(2026, 11, 20).getTime()
+      const clock = vi.spyOn(Date, "now").mockReturnValue(midnight - 2000)
+      const checked = () => {
+        clock.mockReturnValue(midnight + 100)
+        return HttpResponse.json(
+          statusBody({ checked_in: true, already: true }),
+        )
+      }
+      const post = vi.fn(checked)
+      server.use(
+        http.get(origin + "/api/storefront/session", () =>
+          HttpResponse.json(sessionBody()),
+        ),
+        http.get(origin + "/api/storefront/checkin", () => {
+          if (method === "GET") return checked()
+          clock.mockReturnValue(midnight - 1000)
+          return HttpResponse.json(statusBody())
+        }),
+        http.post(origin + "/api/storefront/checkin", post),
+      )
+      try {
+        const result = await weiwanProvider.checkIn(cookieAccount(), execution)
+        expect(result).toMatchObject({
+          status: "already_checked",
+          confirmation: {
+            observedAt: midnight - (method === "GET" ? 2000 : 1000),
+          },
+        })
+        expect(result.awards).toBeUndefined()
+        expect(post).toHaveBeenCalledTimes(method === "GET" ? 0 : 1)
+      } finally {
+        clock.mockRestore()
+      }
+    },
+  )
+
+  it("preserves the new reward when a completed POST omits the already flag", async () => {
+    server.use(
+      http.get(origin + "/api/storefront/session", () =>
+        HttpResponse.json(sessionBody()),
+      ),
+      http.get(origin + "/api/storefront/checkin", () =>
+        HttpResponse.json(statusBody()),
+      ),
+      http.post(origin + "/api/storefront/checkin", () =>
+        HttpResponse.json(statusBody({ checked_in: true })),
+      ),
+    )
+    await expect(
+      weiwanProvider.checkIn(cookieAccount(), execution),
+    ).resolves.toMatchObject({
+      status: "success",
+      awards: [{ amount: { value: "20" } }],
+    })
+  })
+
   it("publishes a provider-declared already result after the POST", async () => {
     const request = {
       baseUrl: "https://weiwan.me",

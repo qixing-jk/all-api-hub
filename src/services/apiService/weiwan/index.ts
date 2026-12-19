@@ -79,17 +79,28 @@ export async function fetchCheckInStatus(request: ApiServiceRequest) {
 export async function performCheckIn(request: ApiServiceRequest) {
   return withWeiwanSession(request, async (scoped) => {
     await fetchUserInfo(scoped)
+    // Bound each observation to its own request, even if delivery crosses midnight.
+    const statusRequestedAt = Date.now()
     const before = await fetchCheckInStatusWithinSession(scoped)
     if (before.already || before.checkedIn)
-      return { alreadyChecked: true as const, status: before }
+      return {
+        alreadyChecked: true as const,
+        status: before,
+        observedAt: statusRequestedAt,
+      }
+    const claimRequestedAt = Date.now()
     const body = await fetchWeiwanEnvelope(scoped, WEIWAN_ENDPOINTS.CheckIn, {
       method: "POST",
       body: "{}",
     })
-    const after = parseWeiwanCheckIn(body)
+    const after = parseWeiwanCheckIn(body, "claim")
     if (!after || (!after.checkedIn && !after.already))
       throw invalidWeiwanResponse(WEIWAN_ENDPOINTS.CheckIn)
-    return { alreadyChecked: after.already, status: after }
+    return {
+      alreadyChecked: after.already,
+      status: after,
+      observedAt: claimRequestedAt,
+    }
   })
 }
 

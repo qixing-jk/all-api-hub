@@ -138,7 +138,7 @@ export const weiwanProvider: AutoCheckinProvider = {
                 today: CHECK_IN_METHOD_TODAY_STATUSES.Checked,
                 evidence: {
                   source: CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES.Execution,
-                  observedAt: Date.now(),
+                  observedAt: result.observedAt,
                 },
               },
             }

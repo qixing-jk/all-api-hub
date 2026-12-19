@@ -53,7 +53,10 @@ export function parseWeiwanAccount(body: unknown) {
 }
 
 /** Parse status or mutation response while preserving native reward units. */
-export function parseWeiwanCheckIn(body: unknown) {
+export function parseWeiwanCheckIn(
+  body: unknown,
+  source: "status" | "claim" = "status",
+) {
   if (!isRecord(body) || body.success !== true || !isRecord(body.data))
     return null
   const data = body.data
@@ -74,8 +77,11 @@ export function parseWeiwanCheckIn(body: unknown) {
     Number.isSafeInteger(expiry) &&
     expiry > 0 &&
     Number.isFinite(new Date(expiry * 1000).getTime())
+  // The storefront treats an omitted already flag on a successful POST as a fresh claim.
+  const already =
+    source === "claim" && data.already === undefined ? false : data.already
   return {
-    already: typeof data.already === "boolean" ? data.already : data.checked_in,
+    already: typeof already === "boolean" ? already : data.checked_in,
     checkedIn: data.checked_in,
     reward,
     calls,
