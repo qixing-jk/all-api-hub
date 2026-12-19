@@ -5,10 +5,12 @@ import {
   ACCOUNT_MANAGEMENT_TEST_IDS,
   getAccountManagementListItemTestId,
 } from "~/features/AccountManagement/testIds"
+import { LITELLM_MODEL_PRICE_TABLE_URL } from "~/services/modelPricing/modelPriceTable"
 import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
 import { AuthTypeEnum } from "~/types"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
 import { readStoredAccounts } from "~~/e2e/scenarios/accountManualAdd"
+import { verifyAccountModelCatalog } from "~~/e2e/scenarios/modelListCatalog"
 import { saveAutoDetectedAccountFromApp } from "~~/e2e/utils/accountLifecycle"
 import {
   forceExtensionLanguage,
@@ -52,13 +54,32 @@ test("Luna offers the browser session without Cookie import before detection", a
 
 async function prepareLuna(context: BrowserContext, page: Page) {
   const baseUrl = "https://luna-ai.shop"
-  const state = { connections: 0, checked: false }
+  const state = { plaza: "missing", connections: 0, checked: false }
   let csrf = "fixture-csrf"
   const requests: { method: string; path: string; bearer: boolean }[] = []
   const user = { id: 73, username: "fixture-luna", balance: 18 }
+  const key = {
+    id: 17,
+    name: "Fixture key",
+    key: "sk-fixture-luna",
+    group_id: 9,
+    status: "active",
+  }
+  const model = "fixture-luna-model"
+  const unpricedModel = "fixture-luna-unpriced-model"
   const envelope = (data: object) => ({ code: 0, message: "ok", data })
   await forceExtensionLanguage(page, "en")
   await stubLlmMetadataIndex(context)
+  await context.route(LITELLM_MODEL_PRICE_TABLE_URL, (route) =>
+    route.fulfill({
+      json: {
+        [model]: {
+          input_cost_per_token: 0.000002,
+          output_cost_per_token: 0.000006,
+        },
+      },
+    }),
+  )
   const worker = await getServiceWorker(context)
   await seedUserPreferences(worker, {
     accountAutoRefresh: {
@@ -150,6 +171,59 @@ async function prepareLuna(context: BrowserContext, page: Page) {
           checkin_turnstile_enabled: true,
         }),
       })
+    } else if (path === "/api/v1/model-plaza" && bearer) {
+      if (state.plaza === "expired") {
+        return route.fulfill({
+          status: 401,
+          json: { code: 401, message: "Session expired" },
+        })
+      }
+      if (state.plaza === "restored") {
+        return route.fulfill({
+          json: envelope({
+            groups: [
+              {
+                id: 9,
+                name: "fixture-group",
+                rate_multiplier: 2,
+                models: [
+                  {
+                    name: "restored-model",
+                    pricing: {
+                      billing_mode: "token",
+                      input_price: 0.000003,
+                      output_price: 0.000009,
+                    },
+                  },
+                ],
+              },
+            ],
+          }),
+        })
+      }
+      await route.fulfill({
+        status: 404,
+        json: { code: 404, message: "Not Found" },
+      })
+    } else if (path === "/api/v1/keys" && bearer) {
+      await route.fulfill({
+        json: envelope({ items: [key], total: 1, pages: 1 }),
+      })
+    } else if (path === "/api/v1/groups/available" && bearer) {
+      await route.fulfill({
+        json: envelope([{ id: 9, name: "fixture-group", rate_multiplier: 1 }]),
+      })
+    } else if (path === "/api/v1/groups/rates" && bearer) {
+      await route.fulfill({ json: envelope({ "9": 2 }) })
+    } else if (path === "/api/v1/channels/available" && bearer) {
+      await route.fulfill({ json: envelope([]) })
+    } else if (
+      path === "/v1/models" &&
+      headers.authorization === `Bearer ${key.key}`
+    ) {
+      await route.fulfill({
+        json: { data: [{ id: model }, { id: unpricedModel }] },
+      })
     } else if (path === "/api/v1/usage/stats" && bearer) {
       await route.fulfill({
         json: envelope({
@@ -179,7 +253,7 @@ async function prepareLuna(context: BrowserContext, page: Page) {
   ])
   const site = await context.newPage()
   await site.goto(`${baseUrl}/dashboard`)
-  return { state, requests, site, baseUrl, worker }
+  return { state, requests, site, baseUrl, worker, model, unpricedModel, key }
 }
 
 test("Luna Quick Check-in submits only in the connected document after the points page refreshes", async ({
@@ -263,4 +337,151 @@ test("Luna Quick Check-in submits only in the connected document after the point
     "/api/v1/auth/refresh", // Revalidate in the connected document
     "/api/v1/user/points/check-in",
   ])
+})
+
+test("Luna browser session saves the verified account, prices a selected key and reconnects after a plaza 401", async ({
+  context,
+  page,
+  extensionId,
+}, testInfo) => {
+  test.slow()
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.setViewportSize({ width: 1280, height: 900 })
+  const capture = async (name: string) => {
+    await page.screenshot({
+      path: testInfo.outputPath(name + ".png"),
+      animations: "disabled",
+    })
+  }
+  const { state, requests, site, baseUrl, worker, model, unpricedModel, key } =
+    await prepareLuna(context, page)
+  const saved = await saveAutoDetectedAccountFromApp({
+    page,
+    extensionId,
+    serviceWorker: worker,
+    baseUrl,
+    siteType: SITE_TYPES.SUB2API,
+    expectedSiteType: SITE_TYPES.SUB2API,
+    async prepareDetectedDialog(dialog) {
+      await expect(dialog.userIdInput).toHaveValue("73")
+      await expect(dialog.usernameInput).toHaveValue("fixture-luna")
+      await dialog.dialog.screenshot({
+        path: testInfo.outputPath("luna-detected.png"),
+        animations: "disabled",
+      })
+      await expect(dialog.sub2apiIndependentSessionOption).toHaveCount(0)
+      await expect(dialog.sub2apiRefreshTokenInput).toHaveCount(0)
+    },
+  })
+  const row = page.getByTestId(
+    getAccountManagementListItemTestId(saved.accountId!),
+  )
+  await row.hover()
+  await row.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.rowEditButton).click()
+  const edit = page.getByRole("dialog", { name: "Edit Account", exact: true })
+  await expect(
+    edit.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.userIdInput),
+  ).toHaveValue("73")
+  await expect(edit.locator("#account-check-in-method")).toContainText("Luna")
+  await expect(
+    edit.getByText(/check-in method could not be confirmed yet/i),
+  ).toHaveCount(0)
+  const record = (await readStoredAccounts(worker)).find(
+    ({ id }) => id === saved.accountId,
+  )
+  expect(record?.authType).toBe(AuthTypeEnum.Cookie)
+  expect(record?.account_info.access_token).toBe("")
+  expect(record?.sub2apiAuth).toBeUndefined()
+  expect(record?.cookieAuth?.sessionCookie).toBeFalsy()
+  await capture("luna-saved")
+  await expect
+    .poll(() =>
+      requests.some(
+        ({ path, bearer }) => path === "/api/v1/user/points" && bearer,
+      ),
+    )
+    .toBe(true)
+  await verifyAccountModelCatalog({
+    page,
+    extensionId,
+    accountId: saved.accountId!,
+    expectations: {
+      modelNames: [model, unpricedModel],
+      runtimeKeyName: key.name,
+      totalModels: 2,
+    },
+  })
+  expect(requests).toContainEqual({
+    method: "GET",
+    path: "/api/v1/model-plaza",
+    bearer: true,
+  })
+  await expect(
+    page.getByText("Estimated", { exact: true }).first(),
+  ).toBeVisible()
+  // The fixture group doubles LiteLLM's input/output reference rates.
+  await expect(page.getByText("$4.00/M").first()).toBeVisible()
+  await expect(page.getByText("$12.00/M").first()).toBeVisible()
+  await expect(page.getByText("fixture-group (2x)").first()).toBeVisible()
+  // A model without a reference price stays callable and only loses its quote.
+  await expect(
+    page.getByText("No price found for this model.").first(),
+  ).toBeVisible()
+  await expect(page.getByText("Key group not recognized")).toHaveCount(0)
+  expect(requests.filter(({ method }) => method === "POST")).toEqual([
+    { method: "POST", path: "/api/v1/auth/refresh", bearer: false },
+  ])
+  await expect(
+    page.getByText("Model data loaded successfully", { exact: true }),
+  ).toBeHidden()
+  await capture("luna-estimate")
+
+  state.plaza = "expired"
+  const expired = site.waitForResponse(
+    (response) =>
+      response.url() === baseUrl + "/api/v1/model-plaza" &&
+      response.status() === 401,
+  )
+  await page.getByRole("button", { name: /Model plaza.*Retry/ }).click()
+  await expired
+  await expect(
+    page.getByRole("button", { name: /Model plaza.*Retry/ }),
+  ).toBeEnabled()
+  await expect(
+    page.getByText("The site login has expired.", { exact: false }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole("heading", { name: model, exact: true }),
+  ).toBeVisible()
+  expect(state.connections).toBe(1)
+  await capture("luna-expired")
+
+  state.plaza = "restored"
+  await openAccountManagementPage({ page, extensionId })
+  await row.hover()
+  await row.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.rowEditButton).click()
+  await edit.getByTestId("account-dialog-redetect-button").click()
+  await expect.poll(() => state.connections).toBe(2)
+  await expect(edit.getByTestId("account-dialog-redetect-button")).toBeEnabled()
+  await expect(
+    edit.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.userIdInput),
+  ).toHaveValue("73")
+  await edit.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.confirmAddButton).click()
+  await expect(edit).toBeHidden()
+  await verifyAccountModelCatalog({
+    page,
+    extensionId,
+    accountId: saved.accountId!,
+    expectations: { modelNames: ["restored-model"] },
+  })
+  await expect(page.getByText("$6.00/M").first()).toBeVisible()
+  await expect(page.getByText("$18.00/M").first()).toBeVisible()
+  expect(
+    requests.filter(({ method }) => method === "POST").map(({ path }) => path),
+  ).toEqual(["/api/v1/auth/refresh", "/api/v1/auth/refresh"])
+  const accounts = await readStoredAccounts(worker)
+  expect(accounts).toHaveLength(1)
+  expect(accounts[0]?.id).toBe(saved.accountId)
+  expect(JSON.stringify(accounts)).not.toContain("fixture-browser-bearer")
+  await capture("luna-restored")
 })

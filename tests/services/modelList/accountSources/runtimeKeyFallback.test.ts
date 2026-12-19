@@ -902,7 +902,19 @@ describe("loadAccountRuntimeKeyFallbackPricingResponseFromToken", () => {
     )
   })
 
-  it("preserves Sub2API evidence when official-rate estimation succeeds", async () => {
+  const dashboardAccounts = [
+    {
+      baseUrl: "https://sub2api.example.invalid",
+      authType: AuthTypeEnum.AccessToken,
+      token: ACCOUNT.token,
+    },
+    {
+      baseUrl: "https://luna-ai.shop",
+      authType: AuthTypeEnum.Cookie,
+      token: "",
+    },
+  ]
+  it.each(dashboardAccounts)("prices $authType keys", async (dashboard) => {
     resolveDisplayAccountRuntimeKeySecretMock.mockImplementationOnce(
       async (_account, runtimeKey) => ({
         ...runtimeKey,
@@ -945,7 +957,7 @@ describe("loadAccountRuntimeKeyFallbackPricingResponseFromToken", () => {
       account: {
         ...ACCOUNT,
         siteType: SITE_TYPES.SUB2API,
-        baseUrl: "https://sub2api.example.invalid",
+        ...dashboard,
       },
       token: {
         ...TOKEN,
@@ -1007,7 +1019,8 @@ describe("loadAccountRuntimeKeyFallbackPricingResponseFromToken", () => {
     ])
   })
 
-  it("preserves Sub2API evidence when dashboard authentication is missing", async () => {
+  const authTypes = [AuthTypeEnum.AccessToken, AuthTypeEnum.Cookie]
+  it.each(authTypes)("skips unbound %s pricing", async (authType) => {
     resolveDisplayAccountRuntimeKeySecretMock.mockImplementationOnce(
       async (_account, runtimeKey) => ({
         ...runtimeKey,
@@ -1026,6 +1039,7 @@ describe("loadAccountRuntimeKeyFallbackPricingResponseFromToken", () => {
         ...ACCOUNT,
         siteType: SITE_TYPES.SUB2API,
         baseUrl: "https://sub2api.example.invalid",
+        authType,
         token: "",
       },
       token: {

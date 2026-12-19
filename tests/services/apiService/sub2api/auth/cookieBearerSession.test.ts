@@ -25,6 +25,44 @@ afterEach(() => vi.unstubAllGlobals())
 const ok = (data: object) => Response.json({ code: 0, message: "ok", data })
 
 describe("Sub2API browser-owned Cookie-to-bearer session", () => {
+  it("reads Luna's model plaza and requires a fresh explicit connection after a 401", async () => {
+    const origin = "https://luna-ai.shop"
+    const deployment = getSub2ApiBrowserSessionDeployment(origin)!
+    vi.stubGlobal("location", new URL("/dashboard", origin))
+    vi.stubGlobal("document", { cookie: "luna_auth_csrf=test-csrf" })
+    vi.stubGlobal("localStorage", { getItem: () => JSON.stringify({ id: 47 }) })
+    vi.stubGlobal("navigator", {
+      locks: { request: vi.fn(async (_name, _options, work) => work({})) },
+    })
+    let connections = 0
+    vi.stubGlobal("fetch", async (_url: string, options: RequestInit) =>
+      options.method === "POST"
+        ? ok({ access_token: "lease-" + ++connections, expires_in: 600 })
+        : ok({ id: 47, username: "fixture-user" }),
+    )
+    const session = browserSession.createSub2ApiCookieBearerSession(deployment)
+    const first = await session.connect("47")
+    expect(first).toBeTruthy()
+    const url = new URL("/api/v1/model-plaza", origin)
+    const expired = vi.fn(async () => new Response(null, { status: 401 }))
+    expect((await session.read(url, first!, {}, expired)).status).toBe(401)
+    expect(expired).toHaveBeenCalledOnce()
+    expect(session.describe("47")).toBeNull()
+    expect(connections).toBe(1)
+    const next = await session.connect("47")
+    expect(next?.id).not.toBe(first?.id)
+    const recovered = vi.fn(async (options: RequestInit) => {
+      expect(new Headers(options.headers).get("Authorization")).toBe(
+        "Bearer lease-2",
+      )
+      return ok({ groups: [] })
+    })
+    expect((await session.read(url, first!, {}, recovered)).status).toBe(401)
+    expect((await session.read(url, next!, {}, recovered)).status).toBe(200)
+    expect(recovered).toHaveBeenCalledOnce()
+    expect(connections).toBe(2)
+  })
+
   it("requires explicit exact-origin registration", () => {
     expect(
       getSub2ApiBrowserSessionDeployment("https://third.test", fixtureSites),

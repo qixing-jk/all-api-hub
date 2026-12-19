@@ -8,6 +8,7 @@ import {
   applySub2ApiStationPrice,
   type Sub2ApiPricingCatalogs,
 } from "~/services/apiAdapters/sub2api/models/stationPricing"
+import { isSub2ApiCookieBearerRequest } from "~/services/apiService/sub2api/auth/cookieSession"
 import { parseSub2ApiGroupRates } from "~/services/apiService/sub2api/parsing"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
 import {
@@ -198,11 +199,12 @@ export function buildSub2ApiRuntimePricingResponse(
 export const loadSub2ApiEstimatedPricingResponse = async (
   params: LoadSub2ApiEstimatedPricingResponseParams,
 ): Promise<ModelCatalogSnapshot> => {
-  if (
-    params.request.auth.authType !== AuthTypeEnum.AccessToken ||
-    typeof params.request.auth.accessToken !== "string" ||
-    !params.request.auth.accessToken.trim()
-  ) {
+  const { auth } = params.request
+  const hasDashboardToken =
+    auth.authType === AuthTypeEnum.AccessToken &&
+    typeof auth.accessToken === "string" &&
+    Boolean(auth.accessToken.trim())
+  if (!hasDashboardToken && !isSub2ApiCookieBearerRequest(params.request)) {
     return buildSub2ApiRuntimePricingResponse(params.runtimeModels)
   }
 

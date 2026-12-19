@@ -27,6 +27,7 @@ const deployments: readonly Sub2ApiBrowserSessionDeployment[] = [
       "/api/v1/groups/available",
       "/api/v1/groups/rates",
       "/api/v1/channels/available",
+      "/api/v1/model-plaza",
     ],
     writePaths: ["/api/v1/keys"],
     checkIn: {
