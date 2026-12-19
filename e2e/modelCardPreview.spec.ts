@@ -777,6 +777,8 @@ test("checks candidate groups and restores automatic route prices in the preview
   )
   const peak = sample("meters").filter({ hasText: "peak-token" })
   const right = sample("rightcode")
+  // Only weekdays show the standard and peak rates together in the summary.
+  await peak.getByRole("button", { name: "Mon", exact: true }).click()
   await expect(peak).toContainText("Asia/Shanghai")
   await expect(right).toContainText("Base tier shown")
   await expect(

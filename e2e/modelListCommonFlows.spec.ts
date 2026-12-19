@@ -1358,6 +1358,8 @@ for (const width of [1536, 390]) {
       await expect(source).toBeVisible()
       await expect(source).toHaveAttribute("href", url)
       await card.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton).click()
+      // A narrow card can move a site menu under the pointer as it collapses.
+      await page.mouse.move(0, 0)
       await expect(source).toBeVisible()
       await context.route(url, (route) => route.fulfill({ body: "Pricing" }))
       const opened = page.waitForEvent("popup")
