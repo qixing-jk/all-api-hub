@@ -172,7 +172,6 @@ function buildWeiwanPricing(service: unknown, sourceUrl: string) {
         ? {
             source: MODEL_PRICE_SOURCE_KINDS.PROVIDER_CATALOG,
             precision: MODEL_PRICE_PRECISION_KINDS.EXACT,
-            usd_to_cny_rate: DEFAULT_USD_TO_CNY_RATE,
             source_url: sourceUrl,
           }
         : {
@@ -221,7 +220,7 @@ export function createWeiwanCatalog(
 }
 
 export const weiwanModelPricing: ModelPricingCapability = {
-  cacheVersion: "native-request-cny-v2",
+  cacheVersion: "native-request-cny-v3",
   async fetchPricing(request) {
     const body = await fetchWeiwanEnvelope(request, WEIWAN_ENDPOINTS.Storefront)
     return createWeiwanCatalog(body.data, resolveWeiwanOrigin(request) + "/")

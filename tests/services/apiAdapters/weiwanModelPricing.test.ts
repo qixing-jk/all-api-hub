@@ -2,6 +2,7 @@ import { http, HttpResponse } from "msw"
 import { beforeAll, describe, expect, it } from "vitest"
 
 import { DEFAULT_USD_TO_CNY_RATE } from "~/constants/money"
+import { resolveAccountExchangeRate } from "~/features/ModelList/pricing/accountExchangeRate"
 import {
   createWeiwanCatalog,
   weiwanModelPricing,
@@ -10,6 +11,7 @@ import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import { AuthTypeEnum } from "~/types"
 import { server } from "~~/tests/msw/server"
 import { installCookieTransport } from "~~/tests/test-utils/cookieTransport"
+import { buildDisplaySiteData } from "~~/tests/test-utils/factories"
 
 describe("Weiwan model pricing", () => {
   let cookieTransport: ReturnType<typeof installCookieTransport>
@@ -106,7 +108,7 @@ describe("Weiwan model pricing", () => {
     ])
   })
 
-  it("converts native CNY per-call prices with an explicit display exchange rate", async () => {
+  it("keeps legacy USD prices without overriding the account's display exchange rate", async () => {
     server.use(
       http.get("https://weiwan.me/api/storefront", () =>
         HttpResponse.json({
@@ -135,6 +137,14 @@ describe("Weiwan model pricing", () => {
       directRequestReason: API_DIRECT_REQUEST_REASONS.Passive,
     })
 
+    const metadata = result.data[0]!.price_metadata
+    expect(
+      resolveAccountExchangeRate(
+        buildDisplaySiteData({ exchangeRate: 6.5 }),
+        metadata,
+      ),
+    ).toBe(6.5)
+    expect(metadata).not.toHaveProperty("usd_to_cny_rate")
     expect(result).toMatchObject({
       success: true,
       model_list_source: {
@@ -160,7 +170,6 @@ describe("Weiwan model pricing", () => {
           },
           model_price: expect.closeTo(0.035 / DEFAULT_USD_TO_CNY_RATE),
           price_metadata: {
-            usd_to_cny_rate: DEFAULT_USD_TO_CNY_RATE,
             precision: "exact",
           },
           presentation: {

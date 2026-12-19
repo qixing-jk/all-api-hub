@@ -81,6 +81,24 @@ export async function withWeiwanSession<T>(
   return session.withSession(request, run)
 }
 
+/** Pin the verified login to the page fetch using its URL-scoped Cookie override. */
+export function prepareWeiwanPageRequest(
+  scoped: ApiServiceRequest,
+  endpoint: string,
+): ApiServiceRequest {
+  const origin = resolveWeiwanOrigin(scoped)
+  const { cookieHeader } = session.getSession(scoped, new URL(endpoint, origin))
+  return {
+    ...scoped,
+    baseUrl: origin,
+    managementApiBaseUrl: undefined,
+    // The background applies this override to the tab. Keep it out of page headers.
+    auth: { ...scoped.auth, accessToken: undefined, cookie: undefined },
+    cookieAuthSessionCookie: cookieHeader,
+    forceTempWindow: true,
+  }
+}
+
 /** Fetch one storefront endpoint with the saved cookie transport. */
 async function fetchWeiwanRaw(
   request: ApiServiceRequest,
