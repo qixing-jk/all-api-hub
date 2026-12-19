@@ -58,6 +58,7 @@ interface ModelItemPricingProps {
   sourceLabel?: string
   groupPriceNotice?: boolean
   usesCardDisclosure?: boolean
+  preview?: React.ComponentProps<typeof ModelPublishedPricing>["preview"]
   model: ModelPricing
   calculatedPrice: CalculatedPrice
   publishedSchedule?: PublishedPricing["schedule"]
@@ -254,6 +255,7 @@ const ModelItemPricingContent: React.FC<ModelItemPricingProps> = ({
   groupSelectionScope = MODEL_LIST_GROUP_SELECTION_SCOPES.SINGLE_SOURCE,
   groupPriceNotice,
   usesCardDisclosure = false,
+  preview,
   sourceLabel,
 }) => {
   const { t } = useTranslation("modelList")
@@ -366,6 +368,7 @@ const ModelItemPricingContent: React.FC<ModelItemPricingProps> = ({
       <ModelPublishedPricing
         pricing={calculatedPrice.publishedPricing}
         schedule={publishedSchedule}
+        preview={preview}
         metadata={priceMeta}
         exchangeRate={exchangeRate}
         priceDisplay={priceDisplay}

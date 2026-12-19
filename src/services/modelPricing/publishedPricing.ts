@@ -6,7 +6,10 @@ import {
 } from "./pricingConstants"
 import type { PricingPlan } from "./pricingPlan"
 
-export type PublishedPricing = Pick<PricingPlan, "source"> & {
+export type PublishedPricing = Pick<
+  PricingPlan,
+  "source" | "requiresRuleMatch"
+> & {
   issues?: (Omit<PricingPlan["issues"][number], "code"> & {
     code:
       | PricingPlan["issues"][number]["code"]
@@ -34,6 +37,7 @@ export function readPublishedPricing(
   const multiplier = keepSourceRates ? 1 : groupMultiplier
   return {
     source: plan.source,
+    requiresRuleMatch: plan.requiresRuleMatch,
     groupRateBasis:
       plan.groupMultiplier === PRICING_GROUP_MULTIPLIERS.PENDING &&
       !missingMultiplier &&

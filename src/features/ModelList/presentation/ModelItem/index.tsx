@@ -76,6 +76,8 @@ import { isProdBuild } from "~/utils/core/environment"
 import { createLogger } from "~/utils/core/logger"
 
 import { projectModelCard } from "../modelCardProjection"
+import { usePricePreview } from "../PricePreview"
+import { ModelPublishedPricing } from "./ModelPublishedPricing"
 
 const logger = createLogger("ModelItem")
 const disclosureAnalyticsAction = {
@@ -215,6 +217,7 @@ export default function ModelItem(props: ModelItemProps) {
 }
 
 const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
+  const clock = usePricePreview()
   const {
     current,
     providerGroup,
@@ -233,6 +236,8 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
       isAvailableForUser,
     },
   } = projectModelCard(props, {
+    previewAt: clock?.at,
+    previewing: clock?.preview,
     showEndpointTypes: props.showEndpointTypes,
     displayCapabilities: props.displayCapabilities,
     isSelectedAccountRow: props.isSelectedAccountRow,
@@ -376,6 +381,7 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
         currentGroup: currentQuoteGroup,
         currentOffer: effectiveOffer,
         currentPrice: routePrice,
+        preview: sections.preview,
         onSelect: canSelect ? props.onModelGroupChange : undefined,
         onReset: canReset
           ? () => props.onModelGroupChange?.(undefined)
@@ -528,9 +534,11 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
       {groupControl}
     </div>
   )
+  const showStandalonePricing =
+    !hasRouteSwitches && !(usesRouteQuoteLayout && sections.preview)
   const inlineRequestPrice =
-    !hasRouteSwitches && hasNativeRequestPrice(model.presentation)
-  const pricingContent = !routePrice && (
+    showStandalonePricing && hasNativeRequestPrice(model.presentation)
+  const pricingContent = (!routePrice || sections.preview) && (
     <div
       className={usesRouteQuoteLayout ? "model-header-pricing" : "empty:hidden"}
     >
@@ -539,6 +547,7 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
         usesCardDisclosure={canExpand || sections.missingCatalogPrice}
         model={model}
         calculatedPrice={calculatedPrice}
+        preview={sections.preview}
         publishedSchedule={sections.summarySchedule}
         unitRates={summary.unitRates}
         exchangeRate={exchangeRate}
@@ -569,7 +578,7 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
           sourceLabel={sourceLabel.label}
           model={model}
           calculatedPrice={calculatedPrice}
-          publishedSchedule={sections.baseSchedule ?? summary.schedule}
+          publishedSchedule={sections.baseSchedule ?? sections.remaining}
           calculationSchedule={sections.calculationSchedule}
           exchangeRate={exchangeRate}
           priceDisplay={priceDisplay}
@@ -728,14 +737,37 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
               />
             )}
 
-          {!inlineRequestPrice && !hasRouteSwitches && pricingContent}
+          {showStandalonePricing && !inlineRequestPrice && pricingContent}
           {groupQuoteProps && (
             <ModelGroupQuotes
               {...groupQuoteProps}
-              fallbackPricing={hasRouteSwitches && pricingContent}
+              fallbackPricing={
+                (hasRouteSwitches || !!sections.preview) && pricingContent
+              }
               part={QUOTE_PARTS.SUMMARY}
               expanded={isExpanded}
             />
+          )}
+          {sections.comparisonPreview && (
+            <div className="min-w-0 space-y-density-1 border-t border-border-subtle pt-density-2">
+              <p className="text-xs text-muted-foreground">
+                {t("scenario.publishedPrices")}
+              </p>
+              <ModelPublishedPricing
+                pricing={
+                  calculatedPrice.publishedPricing ?? {
+                    source: calculatedPrice.quote!.source,
+                    schedule: summary.schedule,
+                  }
+                }
+                schedule={sections.summarySchedule}
+                preview={sections.comparisonPreview}
+                priceDisplay={priceDisplay}
+                exchangeRate={exchangeRate}
+                isAvailableForUser={isAvailableForUser}
+                tiersDisplayedInDrawer
+              />
+            </div>
           )}
           {referenceQuoteContent}
         </div>

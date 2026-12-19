@@ -3,13 +3,19 @@ import type { TFunction } from "i18next"
 import { findPriceMinima } from "~/features/ModelList/pricing/priceMinima"
 import type { pricingRateItemLabels } from "~/features/ModelList/pricing/pricingScenarioOptions"
 import type { PublishedModelOffer } from "~/services/modelList/pricingModel"
-import { MODEL_OFFER_SCOPE_KINDS as OFFER_SCOPE } from "~/services/modelPricing/pricingConstants"
+import {
+  MODEL_OFFER_SCOPE_KINDS as OFFER_SCOPE,
+  PRICE_RATE_UNITS,
+  PRICING_CONDITION_KINDS,
+  PRICING_RANGE_AXES,
+} from "~/services/modelPricing/pricingConstants"
 
 import {
   hasTieredTokenPricing,
   type ProjectedQuoteRow,
 } from "../modelCardProjection"
-import { scaledRateAmount } from "../offerRates"
+import { flatOfferRates, scaledRateAmount } from "../offerRates"
+import { priceZone, projectPriceSchedule } from "../priceSchedule"
 
 export const NO_PRICE_DELTA = "—"
 export const ROUTE_QUOTE_KEY = "quote"
@@ -20,6 +26,105 @@ export type RouteDelta = { value: number; text: string }
 export type RouteSwitchRow = {
   scope: Omit<PublishedModelOffer["scope"], "kind">
   row: ProjectedQuoteRow
+  incomplete?: boolean
+  unpricedAtPreview: boolean
+}
+
+/** Only published schedules without a scenario quote follow the preview clock. */
+function hasTimedRates(row: ProjectedQuoteRow) {
+  return (
+    row.offer.scope.kind === OFFER_SCOPE.ROUTE &&
+    !row.routeQuote &&
+    row.schedule.some((rule) => rule.conditions.some(priceZone))
+  )
+}
+
+/** The same scopes support local switching and price deltas. */
+export function switchableScope({ scope }: ProjectedQuoteRow["offer"]) {
+  return scope.kind === OFFER_SCOPE.GROUP || scope.kind === OFFER_SCOPE.ROUTE
+    ? scope
+    : undefined
+}
+
+/** Retain the original rows so detailed quotes can look up their deltas by identity. */
+export function switchRows(
+  rows: ProjectedQuoteRow[],
+  previewing = false,
+): RouteSwitchRow[] {
+  // Use the same primary meter, asset and unit as the minimum calculation.
+  const required = new Map<string, { meters: Set<string>; timed: boolean }>()
+  if (previewing) {
+    for (const row of rows) {
+      const primary = row.flatRates[0]
+      if (row.routeQuote || primary?.price.unit !== PRICE_RATE_UNITS.TOKEN)
+        continue
+      const group = required.get(primary.domain) ?? {
+        meters: new Set<string>(),
+        timed: false,
+      }
+      group.timed ||= hasTimedRates(row)
+      for (const [meter, rate] of row.rates)
+        if (rate.unit === PRICE_RATE_UNITS.TOKEN) group.meters.add(meter)
+      required.set(primary.domain, group)
+    }
+  }
+  return rows.flatMap((row) => {
+    const scope = switchableScope(row.offer)
+    const primary = row.flatRates[0]
+    const group = !row.routeQuote && primary && required.get(primary.domain)
+    const incomplete =
+      !!group &&
+      group.timed &&
+      Array.from(group.meters).some(
+        (meter) => !row.rates.some(([m]) => meter === m),
+      )
+    const unpricedAtPreview =
+      previewing && !row.rates.length && hasTimedRates(row)
+    return scope ? [{ scope, row, incomplete, unpricedAtPreview }] : []
+  })
+}
+
+/** Never substitute a published base rate for an unknown selected-time price. */
+function unavailableProjection(
+  row: ProjectedQuoteRow,
+  preview: boolean,
+): ProjectedQuoteRow {
+  if (preview) return { ...row, rates: [], flatRates: [] }
+  return row.rates.length ? { ...row, usesBaseRates: true } : row
+}
+
+/** Keep the selected offer and its verification target intact while browsing another time. */
+export function previewRouteRows(
+  rows: ProjectedQuoteRow[],
+  clock: { at: Date; preview: boolean } | null,
+): ProjectedQuoteRow[] {
+  if (!clock) return rows
+  return rows.map((row) => {
+    if (!hasTimedRates(row)) return row
+    const view = projectPriceSchedule(
+      row.schedule,
+      clock.at,
+      row.price?.publishedPricing?.requiresRuleMatch,
+    )
+    if (!view?.time) return unavailableProjection(row, clock.preview)
+    // Use only a published ordinary tier for the ledger, never a long-tier minimum.
+    const ordinary = view.time.active.rules.filter((rule) =>
+      rule.conditions.every(
+        (c) =>
+          priceZone(c) ||
+          (c.kind === PRICING_CONDITION_KINDS.RANGE &&
+            c.axis === PRICING_RANGE_AXES.INPUT_TOKENS &&
+            !c.min),
+      ),
+    )
+    // Some providers publish ordinary input and short-context output separately.
+    const rates = ordinary.flatMap((rule) =>
+      Object.entries(rule.rates),
+    ) as ProjectedQuoteRow["rates"]
+    if (new Set(rates.map(([meter]) => meter)).size !== rates.length)
+      return unavailableProjection(row, clock.preview)
+    return { ...row, rates, flatRates: flatOfferRates(rates, row.unitRates) }
+  })
 }
 
 /** An incomplete estimate cannot be compared as though it were a flat rate. */
@@ -98,9 +203,11 @@ export function compareRoutes(
   const primary = active?.points[0]
   const minimum =
     primary &&
+    // A missing timed rate leaves the minimum unknown, but never affects scenario quotes.
+    (!primary.meter || !routes.some((route) => route.unpricedAtPreview)) &&
     findPriceMinima(
-      routes.flatMap(({ points, scope }) =>
-        points[0] ? [{ ...points[0], id: scope.id }] : [],
+      routes.flatMap(({ points, scope, incomplete }) =>
+        points[0] && !incomplete ? [{ ...points[0], id: scope.id }] : [],
       ),
       (point) => point.domain,
       (a, b) => a.amount - b.amount,
@@ -110,6 +217,12 @@ export function compareRoutes(
       ? minimum.winners[0].id
       : undefined
 
+  const completeRatesOnly =
+    !!primary?.meter &&
+    routes.some(
+      ({ incomplete, points }) =>
+        incomplete && points[0]?.domain === primary.domain,
+    )
   return routes.map(({ scope, row, points }) => {
     const selected = scope.id === activeId
     const differences = points.flatMap(({ amount, domain, meter }) => {
@@ -174,6 +287,7 @@ export function compareRoutes(
       conditional,
       status,
       lowest: lowest === scope.id,
+      completeRatesOnly,
       text,
       tone: changes?.tone,
       deltas,

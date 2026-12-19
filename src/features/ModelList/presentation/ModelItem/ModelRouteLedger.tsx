@@ -72,7 +72,9 @@ export function ModelRouteLedger({
             language,
           )
           const factsId =
-            description || facts.length ? ledgerId + index : undefined
+            description || facts.length || route.row.usesBaseRates
+              ? ledgerId + index
+              : undefined
           return (
             <div
               key={scope.id}
@@ -104,6 +106,9 @@ export function ModelRouteLedger({
                   id={factsId}
                   className="col-span-full row-start-2 flex min-w-0 flex-wrap items-center gap-1 ps-5.5 pb-density-1 wrap-anywhere text-muted-foreground @min-[620px]:col-span-1 @min-[620px]:col-start-2 @min-[620px]:row-start-1 @min-[620px]:p-0"
                 >
+                  {route.row.usesBaseRates && (
+                    <span>{t("modelList:scenario.baseRates")}</span>
+                  )}
                   {description && <span>{description}</span>}
                   <ModelRouteFacts facts={facts} />
                 </span>
@@ -111,7 +116,9 @@ export function ModelRouteLedger({
               <span className="col-start-2 row-start-1 flex min-h-8 w-40 max-w-[55cqw] flex-wrap items-center justify-end gap-x-1 text-end wrap-anywhere tabular-nums @max-[410px]:min-h-12 @max-[410px]:w-36 @max-[410px]:flex-col @max-[410px]:items-end @max-[410px]:justify-center @min-[620px]:col-start-3">
                 {route.lowest && (
                   <span className="text-success-text">
-                    {t("modelList:groupQuotes.lowest")}
+                    {route.completeRatesOnly
+                      ? t("modelList:groupQuotes.lowestComplete")
+                      : t("modelList:groupQuotes.lowest")}
                   </span>
                 )}
                 {selected ? (

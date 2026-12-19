@@ -50,6 +50,7 @@ export function ModelRouteQuoteSummary({
   offer,
   summary,
   fallbackPricing,
+  separateRates,
   rows,
   onSelect,
   actions,
@@ -67,6 +68,7 @@ export function ModelRouteQuoteSummary({
   offer?: RouteSwitchRow["scope"]
   summary?: ReturnType<typeof projectOfferPrice>
   fallbackPricing?: ReactNode
+  separateRates?: boolean
   rows: RouteSwitchRow[]
   onSelect?: (group: string) => void
   actions?: ReactNode
@@ -192,7 +194,8 @@ export function ModelRouteQuoteSummary({
       ? quote
       : undefined
   const showLedger = !!ledger
-  const hasPriceColumn = entries.length > 0 || !!fallbackPricing
+  const hasPriceColumn =
+    !separateRates && (entries.length > 0 || !!fallbackPricing)
   const priceRows =
     showLedger && active
       ? routes
@@ -322,24 +325,26 @@ export function ModelRouteQuoteSummary({
             entries.length > 0 && "@min-[720px]:ps-6",
           )}
         >
-          <div className={rowClass}>
-            <span className={labelClass}>
-              {t("modelList:groupQuotes.routeLabel")}
-            </span>
-            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-density-1">
-              <span className="text-sm font-medium text-foreground">
-                {offer.label}
+          {(!separateRates || actions) && (
+            <div className={rowClass}>
+              <span className={labelClass}>
+                {t("modelList:groupQuotes.routeLabel")}
               </span>
-              <span className="rounded-full bg-muted px-density-1-5 text-xs text-secondary-foreground">
-                {t("modelList:groupQuotes.currentRouteBadge")}
-              </span>
-              {actions && (
-                <div className="ms-auto flex items-center gap-x-2">
-                  {actions}
-                </div>
-              )}
+              <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-density-1">
+                <span className="text-sm font-medium text-foreground">
+                  {offer.label}
+                </span>
+                <span className="rounded-full bg-muted px-density-1-5 text-xs text-secondary-foreground">
+                  {t("modelList:groupQuotes.currentRouteBadge")}
+                </span>
+                {actions && (
+                  <div className="ms-auto flex items-center gap-x-2">
+                    {actions}
+                  </div>
+                )}
+              </div>
             </div>
-          </div>
+          )}
 
           {hasDescription && (
             <div className={rowClass}>
@@ -358,6 +363,11 @@ export function ModelRouteQuoteSummary({
               </div>
             </div>
           )}
+        </div>
+      )}
+      {separateRates && (
+        <div className="col-span-full min-w-0 pt-density-2">
+          {fallbackPricing}
         </div>
       )}
       {entries.length > 0 && incompleteQuote && (

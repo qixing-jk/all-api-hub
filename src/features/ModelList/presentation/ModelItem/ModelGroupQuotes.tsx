@@ -28,32 +28,23 @@ import {
   type projectOfferPrice,
 } from "../modelCardProjection"
 import type { PriceDisplay } from "../priceDisplay"
+import { usePricePreview } from "../PricePreview"
 import { ModelDetailBand, ModelPricingSource } from "./ModelDetailBand"
 import { ModelGroupQuoteRow } from "./ModelGroupQuoteRow"
 import { formatScopeDescription } from "./modelQuoteFormatting"
 import { ModelGroupChips, ModelQuoteSelection } from "./ModelQuoteSelection"
 import { ModelRouteBreakdown } from "./ModelRouteBreakdown"
-import { compareRoutes } from "./modelRouteComparison"
+import {
+  compareRoutes,
+  previewRouteRows,
+  switchableScope,
+  switchRows,
+} from "./modelRouteComparison"
 import { ModelRouteQuoteSummary } from "./ModelRouteQuoteSummary"
 
 export const QUOTE_PARTS = { SUMMARY: "summary", ROWS: "rows" } as const
 
 const QUICK_SWITCH_LIMIT = 4
-
-/** The same scopes support local switching and price deltas. */
-function switchableScope({ scope }: ModelOfferPrice["offer"]) {
-  return scope.kind === OFFER_SCOPE.GROUP || scope.kind === OFFER_SCOPE.ROUTE
-    ? scope
-    : undefined
-}
-
-/** Retain the original rows so detailed quotes can look up their deltas by identity. */
-function switchRows(rows: ProjectedQuoteRow[]) {
-  return rows.flatMap((row) => {
-    const scope = switchableScope(row.offer)
-    return scope ? [{ scope, row }] : []
-  })
-}
 
 /** Shows the quote behind a model card and lets users compare its available groups. */
 export function ModelGroupQuotes({
@@ -62,6 +53,7 @@ export function ModelGroupQuotes({
   currentGroup,
   currentOffer,
   currentPrice,
+  preview: pricePreview,
   fallbackPricing,
   readRows,
   pricingSourceUrl,
@@ -87,6 +79,7 @@ export function ModelGroupQuotes({
   kind?: typeof OFFER_SCOPE.REFERENCE
   currentGroup?: string
   currentOffer?: ModelOfferPrice["offer"]
+  preview?: ReturnType<typeof projectModelCard>["sections"]["preview"]
   currentPrice?: ReturnType<typeof projectOfferPrice>
   fallbackPricing?: ReactNode
   readRows: (limit?: number) => ProjectedQuoteRow[]
@@ -141,6 +134,9 @@ export function ModelGroupQuotes({
     ? t("groupQuotes.automaticRoute")
     : t("groupQuotes.automatic")
   const [showAll, setShowAll] = useState(false)
+  const clock = usePricePreview()
+  const browse = (rows: ProjectedQuoteRow[]) =>
+    isRouteScoped ? previewRouteRows(rows, clock) : rows
   const quickSwitchRows =
     showsSummary &&
     showQuickSwitch &&
@@ -148,7 +144,10 @@ export function ModelGroupQuotes({
     kind !== OFFER_SCOPE.REFERENCE &&
     onSelect &&
     groups.length > 1
-      ? switchRows(readRows(showAll ? undefined : QUICK_SWITCH_LIMIT))
+      ? switchRows(
+          browse(readRows(showAll ? undefined : QUICK_SWITCH_LIMIT)),
+          clock?.preview,
+        )
       : []
   const overflow = groups.length - QUICK_SWITCH_LIMIT
   const truncated = overflow > 0 && !showAll
@@ -170,7 +169,7 @@ export function ModelGroupQuotes({
       )}
     </Button>
   )
-  const preview =
+  const groupChips =
     !isRouteScoped && quickSwitchRows.length > 1
       ? compareRoutes(quickSwitchRows, currentGroup, t, rateLabels)
       : []
@@ -178,7 +177,7 @@ export function ModelGroupQuotes({
     previewReference && kind === OFFER_SCOPE.REFERENCE && !open
   const detailRows =
     showsRows && showRouteList && (open || previewOnly)
-      ? readRows(previewOnly ? 1 : undefined)
+      ? browse(readRows(previewOnly ? 1 : undefined))
       : []
   const sections = detailRows.length ? projectQuoteSections(detailRows) : []
   const deltas =
@@ -188,7 +187,7 @@ export function ModelGroupQuotes({
     detailRows.length > 1
       ? new Map(
           compareRoutes(
-            switchRows(detailRows),
+            switchRows(detailRows, clock?.preview),
             currentGroup,
             t,
             rateLabels,
@@ -255,6 +254,7 @@ export function ModelGroupQuotes({
               ?.scope
           }
           summary={currentPrice}
+          separateRates={!!pricePreview}
           fallbackPricing={fallbackPricing}
           rows={quickSwitchRows}
           onSelect={onSelect}
@@ -272,9 +272,9 @@ export function ModelGroupQuotes({
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-            {preview.length > 0 && onSelect && (
+            {groupChips.length > 0 && onSelect && (
               <ModelGroupChips
-                chips={preview}
+                chips={groupChips}
                 optimalGroup={optimalGroup}
                 candidateOnly={candidateOnly}
                 truncated={truncated}
@@ -282,7 +282,7 @@ export function ModelGroupQuotes({
                 more={more}
               />
             )}
-            {!preview.length && currentGroup !== undefined && (
+            {!groupChips.length && currentGroup !== undefined && (
               <span className="text-muted-foreground">
                 {t(
                   bound ? "groupQuotes.currentKeyGroup" : "groupQuotes.current",
@@ -327,6 +327,11 @@ export function ModelGroupQuotes({
               <ModelGroupQuoteRow
                 key={row.offer.scope.id}
                 row={row}
+                remaining={
+                  row.offer.scope.id === currentGroup
+                    ? pricePreview?.remaining
+                    : undefined
+                }
                 delta={deltas?.get(row)}
                 currentSourceUrl={currentSourceUrl}
                 currentGroup={currentGroup}

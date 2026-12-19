@@ -10,6 +10,11 @@ import {
   getModelItemKey,
   type ModelListItem,
 } from "~/features/ModelList/presentation/modelListItems"
+import { PricePreview } from "~/features/ModelList/presentation/PricePreview"
+import {
+  previewTimeZone,
+  publishedOfferRules,
+} from "~/features/ModelList/presentation/priceSchedule"
 import { resolveKnownAccountExchangeRate } from "~/features/ModelList/pricing/accountExchangeRate"
 import { DEFAULT_MODEL_PRICE_COMPARISON_WEIGHTS } from "~/features/ModelList/pricing/priceComparison"
 import { calculateModelListPrices } from "~/features/ModelList/pricing/priceEvaluation"
@@ -468,19 +473,32 @@ export default function ModelCardSamples({
                 )}
               />
             )}
-          <LocalModelActions.Provider value={localActions}>
-            {!loading &&
-              sections.map((section) => (
-                <SampleSection
-                  key={section.id}
-                  section={section}
-                  expanded={expanded}
-                  toggle={toggle}
-                  checks={checks}
-                  currency={currency}
-                />
-              ))}
-          </LocalModelActions.Provider>
+          <PricePreview
+            timeZone={previewTimeZone(
+              sections.flatMap(({ results }) =>
+                results.flatMap(({ cards }) =>
+                  cards.flatMap(({ raw: { model } }) => [
+                    ...(model.pricingPlan?.rules ?? []),
+                    ...publishedOfferRules(model),
+                  ]),
+                ),
+              ),
+            )}
+          >
+            <LocalModelActions.Provider value={localActions}>
+              {!loading &&
+                sections.map((section) => (
+                  <SampleSection
+                    key={section.id}
+                    section={section}
+                    expanded={expanded}
+                    toggle={toggle}
+                    checks={checks}
+                    currency={currency}
+                  />
+                ))}
+            </LocalModelActions.Provider>
+          </PricePreview>
         </div>
       </div>
     </div>

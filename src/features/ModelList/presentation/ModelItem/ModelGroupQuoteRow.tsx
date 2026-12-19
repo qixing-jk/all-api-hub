@@ -45,10 +45,12 @@ export function ModelGroupQuoteRow({
     rates,
     hasConditions,
     scheduleInCalculation,
+    usesBaseRates,
     publishedPriceText,
     unitRates: { prices: publishedUnitPrices, hasQuota },
     amount,
   },
+  remaining,
   currentGroup,
   onSelect,
   comparison,
@@ -61,6 +63,7 @@ export function ModelGroupQuoteRow({
   rateLabels,
   unitLabels,
 }: {
+  remaining?: ProjectedQuoteRow["schedule"]
   row: ProjectedQuoteRow
   currentGroup?: string
   onSelect?: (group: string) => void
@@ -126,7 +129,7 @@ export function ModelGroupQuoteRow({
     hasConditions &&
     !scheduleInCalculation && (
       <ModelPricingSchedule
-        schedule={schedule}
+        schedule={remaining ?? schedule}
         source={
           alternative &&
           currentSourceUrl &&
@@ -183,6 +186,11 @@ export function ModelGroupQuoteRow({
             </button>
           ) : (
             <span className="font-medium">{name}</span>
+          )}
+          {usesBaseRates && (
+            <span className="text-xs text-muted-foreground">
+              {t("scenario.baseRates")}
+            </span>
           )}
           {offer.multiplier !== undefined && (
             <span

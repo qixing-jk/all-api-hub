@@ -291,7 +291,7 @@ it("converts conditional published tiers to the selected display currency", () =
     />,
   )
 
-  expect(container).toHaveTextContent("$1.00/M")
+  expect(screen.getByRole("table")).toHaveTextContent("$1.0000")
   expect(container).not.toHaveTextContent("¥")
 })
 
@@ -744,9 +744,9 @@ it("names the starting tier without repeating its amount in the badge list", () 
 })
 
 it.each([
-  ["2026-12-01T02:00:00.000Z", "scenario.currentPeak", "Asia/Shanghai"],
-  ["2026-12-01T22:00:00.000Z", "scenario.currentOffPeak", "Asia/Shanghai"],
-  ["2026-12-01T22:00:00.000Z", "scenario.currentOffPeak", "Unknown/Zone"],
+  ["2026-12-01T02:00:00.000Z", "¥1.2000", "Asia/Shanghai"],
+  ["2026-12-01T22:00:00.000Z", "¥0.6000", "Asia/Shanghai"],
+  ["2026-12-01T22:00:00.000Z", null, "Unknown/Zone"],
 ])(
   "shows the active time-window rate beside the alternate period rate at %s",
   (time, label, timeZone) => {
@@ -796,16 +796,20 @@ it.each([
       />,
     )
 
-    expect(screen.getByText(label)).toBeVisible()
-    if (timeZone === "Unknown/Zone")
-      expect(container).toHaveTextContent(timeZone)
-    expect(container).toHaveTextContent("¥1.20/M")
-    expect(container).toHaveTextContent("¥0.6000/M")
+    if (label === null) {
+      expect(screen.queryByText("scenario.matched")).toBeNull()
+      expect(screen.getByRole("button")).toBeVisible()
+      return
+    }
+    expect(
+      screen.getByText("scenario.matched").closest('[role="row"]'),
+    ).toHaveTextContent(label)
+    expect(container).toHaveTextContent("¥1.2000")
+    expect(container).toHaveTextContent("¥0.6000")
   },
 )
 
-it("shows the published base rates until the user opens the price tiers", async () => {
-  const user = userEvent.setup()
+it("shows base and long-context rates together without a redundant disclosure", () => {
   render(
     <ModelPublishedPricing
       priceDisplay={{ target: CURRENCIES.USD }}
@@ -841,22 +845,13 @@ it("shows the published base rates until the user opens the price tiers", async 
       }}
     />,
   )
-  expect(screen.queryByText("scenario.baseRates")).not.toBeInTheDocument()
-  expect(screen.getByText("$1.00")).toBeVisible()
+  expect(screen.getByText("scenario.baseRates")).toBeVisible()
+  expect(screen.getByText("$1.0000")).toBeVisible()
+  expect(screen.getByText("$2.0000")).toBeVisible()
   expect(
     screen.getByText('scenario.displayConversion {"rate":7}'),
   ).toBeVisible()
-  expect(screen.queryByText(/\$2/)).not.toBeInTheDocument()
-  const trigger = screen.getByRole("button", {
-    name: /^scenario.viewPriceTiers.*2/,
-  })
-  expect(trigger).toHaveTextContent(/scenario.viewPriceTiers.*2/)
-  await user.click(trigger)
-  expect(trigger).toHaveTextContent("scenario.hidePriceTiers")
-  expect(screen.getByText(/\$2/)).toBeVisible()
-  await user.click(trigger)
-  expect(screen.queryByText(/\$2/)).not.toBeInTheDocument()
-  expect(screen.getByText("$1.00")).toBeVisible()
+  expect(screen.queryByRole("button")).toBeNull()
 })
 
 it.each(["zh", "en"])(

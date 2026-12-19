@@ -23,6 +23,7 @@ import { cn } from "~/lib/utils"
 import {
   PRICE_RATE_UNITS,
   PRICING_CONDITION_KINDS,
+  PRICING_METERS,
   PRICING_SOURCE_KINDS,
 } from "~/services/modelPricing/pricingConstants"
 import type {
@@ -33,6 +34,12 @@ import type {
 import type { PublishedPricing } from "~/services/modelPricing/publishedPricing"
 import { formatPrice } from "~/services/models/utils/modelPricing"
 
+import { clockText } from "../priceClock"
+import {
+  MAX_COMPARISON_METERS,
+  priceZone,
+  type PriceSlot,
+} from "../priceSchedule"
 import { ModelPricingSource } from "./ModelDetailBand"
 import { rateSuffix } from "./modelQuoteFormatting"
 import { modelQuoteRow, ModelRate, ModelRateGrid } from "./ModelQuoteLayout"
@@ -114,6 +121,8 @@ export function ModelPricingSchedule({
   effectiveGroup,
   explainQuote = false,
   compact = false,
+  comparisonUnit,
+  timeSlots,
   routeMatrix = false,
   isAvailableForUser = true,
   priceDisplay = {},
@@ -127,6 +136,8 @@ export function ModelPricingSchedule({
   effectiveGroup?: string
   explainQuote?: boolean
   compact?: boolean
+  comparisonUnit?: PriceRate["unit"]
+  timeSlots?: PriceSlot[]
   routeMatrix?: boolean
   isAvailableForUser?: boolean
   priceDisplay?: PriceDisplay
@@ -170,8 +181,6 @@ export function ModelPricingSchedule({
       condition.kind === PRICING_CONDITION_KINDS.TIME_WINDOW
         ? condition.timeZone
         : "UTC"
-    const clock = (minute: number) =>
-      `${Math.floor(minute / 60)}:${String(minute % 60).padStart(2, "0")}`
     const days = condition.days
       ? formatWeekdayList(condition.days, i18n.language)
       : ""
@@ -179,7 +188,7 @@ export function ModelPricingSchedule({
     const times = intervals
       .map(
         ({ startMinute, endMinute }) =>
-          `${clock(startMinute)}–${clock(endMinute)}`,
+          `${clockText(startMinute, 1)}–${clockText(endMinute, 1)}`,
       )
       .join(", ")
     return `${timeZone} ${times} ${days}`
@@ -189,11 +198,22 @@ export function ModelPricingSchedule({
     new Set(schedule.flatMap(({ rates }) => Object.keys(rates))),
   ) as PriceMeter[]
 
+  if (comparisonUnit) {
+    const order: PriceMeter[] = [
+      PRICING_METERS.INPUT,
+      PRICING_METERS.OUTPUT,
+      PRICING_METERS.CACHE_READ,
+      PRICING_METERS.CACHE_WRITE,
+    ]
+    const rank = (meter: PriceMeter) =>
+      order.includes(meter) ? order.indexOf(meter) : order.length
+    meters.sort((a, b) => rank(a) - rank(b))
+  }
   const showTierComparison =
     compact &&
     schedule.length > 1 &&
     meters.length > 1 &&
-    meters.length <= 6 &&
+    meters.length <= MAX_COMPARISON_METERS &&
     schedule.every(({ rates }) =>
       Object.values(rates).every(({ unit }) => unit === PRICE_RATE_UNITS.TOKEN),
     )
@@ -207,22 +227,31 @@ export function ModelPricingSchedule({
     : schedule.map((rule) => ({ rule, windows: [] }))
   const rows = groups.map(({ rule, windows }) => {
     const matched = matchedRuleIds.includes(rule.id)
-    const conditions = rule.conditions.map((condition) => {
-      const value = formatCondition(condition, windows)
-      if (condition.kind !== PRICING_CONDITION_KINDS.RANGE)
-        return { value, display: value }
+    const intervals = timeSlots
+      ?.filter((slot) => slot.rules.includes(rule))
+      .map((slot) => clockText(slot.start) + "–" + clockText(slot.end))
+    const conditions = rule.conditions
+      .filter((c) => !timeSlots || !priceZone(c))
+      .map((condition) => {
+        const value = formatCondition(condition, windows)
+        if (condition.kind !== PRICING_CONDITION_KINDS.RANGE)
+          return { value, display: value }
 
-      const min = numberFormat.format(condition.min ?? 0)
-      const display =
-        condition.maxExclusive === undefined
-          ? `≥ ${min}`
-          : `${min}–${numberFormat.format(condition.maxExclusive - 1)}`
-      return {
-        value,
-        display: compact ? display : value,
-        basis: pricingRangeLabel(t, condition),
-      }
-    })
+        const min = numberFormat.format(condition.min ?? 0)
+        const display =
+          condition.maxExclusive === undefined
+            ? `≥ ${min}`
+            : `${min}–${numberFormat.format(condition.maxExclusive - 1)}`
+        return {
+          value,
+          display: compact ? display : value,
+          basis: pricingRangeLabel(t, condition),
+        }
+      })
+    if (intervals?.length && !conditions.length) {
+      const value = intervals.join(", ")
+      conditions.push({ value, display: value })
+    }
     const label = conditions.length
       ? conditions
           .map(({ basis, value }) => (basis ? `${basis} · ${value}` : value))
@@ -253,7 +282,8 @@ export function ModelPricingSchedule({
   return (
     <>
       {groupRateBasis &&
-        schedule.some((rule) => rule.conditions.length > 0) && (
+        (schedule.length === 0 ||
+          schedule.some((rule) => rule.conditions.length > 0)) && (
           <p className="text-xs text-muted-foreground">
             {t(
               groupRateBasis.included
@@ -265,21 +295,25 @@ export function ModelPricingSchedule({
             )}
           </p>
         )}
-      {showTierComparison || routeMatrix ? (
+      {comparisonUnit || showTierComparison || routeMatrix ? (
         <ModelPricingTierComparison
           meters={meters}
           variants={pivot?.variants}
           rows={pivot?.rows ?? rows}
           routeUnit={
-            routeMatrix
+            comparisonUnit ??
+            (routeMatrix
               ? Object.values(schedule[0]?.rates ?? {})[0]?.unit
-              : undefined
+              : undefined)
           }
           isAvailableForUser={isAvailableForUser}
           priceDisplay={priceDisplay}
           exchangeRate={exchangeRate}
           baseRates={
-            schedule.find(({ conditions }) => conditions.length === 0)?.rates
+            comparisonUnit
+              ? undefined
+              : schedule.find(({ conditions }) => conditions.length === 0)
+                  ?.rates
           }
         />
       ) : (

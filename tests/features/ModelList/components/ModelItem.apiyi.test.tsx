@@ -119,14 +119,20 @@ describe("APIyi model groups and prices", () => {
       }
     }
     await user.click(screen.getByText("CodexReverse (0.5x)"))
-    const details = screen.getByTestId("model-list-model-details")
-    // The published schedule keeps the provider currency when comparison settings are incomplete.
-    expect(within(details).getByText("USD: $10.0000")).toBeVisible()
-    expect(within(details).queryByText("USD: $5.0000")).not.toBeInTheDocument()
+    // Browse mode shows the provider's published tiers without applying the group multiplier.
+    const expectPublishedTiers = () => {
+      const tiers = within(
+        screen.getByRole("table", { name: "modelList:scenario.tiered" }),
+      )
+      expect(tiers.getByText("$10.0000")).toBeVisible()
+      expect(tiers.getByText("$20.0000")).toBeVisible()
+      expect(tiers.queryByText("$5.0000")).not.toBeInTheDocument()
+    }
+    expectPublishedTiers()
 
     await user.click(screen.getByText("default (1x)"))
 
-    expect(within(details).getByText("USD: $10.0000")).toBeVisible()
+    expectPublishedTiers()
     expect(screen.getByText("+3")).toBeVisible()
     expect(screen.getByText("CodexReverse (0.5x)")).toBeVisible()
     expect(screen.getByText("svip (1x)")).toBeVisible()
