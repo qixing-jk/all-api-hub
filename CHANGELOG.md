@@ -1,5 +1,25 @@
 # Changelog
 
+## [4.16.0](https://github.com/qixing-jk/all-api-hub/compare/v4.15.0...v4.16.0) (2026-12-19)
+
+
+### Features
+
+* **accounts:** support Weiwan storefronts ([#2122](https://github.com/qixing-jk/all-api-hub/issues/2122)) ([b7766f6](https://github.com/qixing-jk/all-api-hub/commit/b7766f66cd4f9be6d7afd07c4a933568040b3962))
+* **models:** preview scheduled prices and compare tiers on model cards ([c0c441d](https://github.com/qixing-jk/all-api-hub/commit/c0c441d239e0a4f3f0eb78226dc226f4fa892525))
+* **usage:** refresh stale history and unify usage analytics ([9618f01](https://github.com/qixing-jk/all-api-hub/commit/9618f01e4d573bc3f660335ff44be2443ac5b5c8))
+
+
+### Bug Fixes
+
+* **models:** preserve preview times and compare applicable route rates ([d2643e5](https://github.com/qixing-jk/all-api-hub/commit/d2643e51b252d74437518ae0f5828ee49c4c93ed))
+* **models:** qualify partial comparisons and restore live base rates ([18e0799](https://github.com/qixing-jk/all-api-hub/commit/18e079982136cd660affa33ea3f021a03b04e610))
+* **models:** retain inherited tier rates and live route comparisons ([992ad90](https://github.com/qixing-jk/all-api-hub/commit/992ad90b43c3bdd483d11eecca46781b47b360d1))
+* **models:** scope preview meter requirements to comparable routes ([fcae528](https://github.com/qixing-jk/all-api-hub/commit/fcae528e1ce1fddef9c0aae5d1d95b517beae045))
+* **models:** sync main and align previewed route rates with comparison prices ([8951b22](https://github.com/qixing-jk/all-api-hub/commit/8951b22d50c19f099c51191e282d4951edb8e3d8))
+* **models:** withhold the minimum when timed route prices are missing ([80bb65c](https://github.com/qixing-jk/all-api-hub/commit/80bb65c4df22b015995b76cddbcc69a5ac79bdd4))
+* **usage:** honor sync controls and report incomplete imports ([3ea3897](https://github.com/qixing-jk/all-api-hub/commit/3ea3897202da3556cc6bf4cc4cdd1156fd546f97))
+
 ## [4.15.0](https://github.com/qixing-jk/all-api-hub/compare/v4.14.0...v4.15.0) (2026-12-18)
 
 
