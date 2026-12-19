@@ -1,4 +1,7 @@
-import { DEFAULT_AUTO_PROVISION_KEY_NAME } from "~/services/accounts/keys/accountKeyNames"
+import {
+  DEFAULT_AUTO_PROVISION_KEY_NAME,
+  getDefaultAccountKeyName,
+} from "~/services/accounts/keys/accountKeyNames"
 import type { AccountKeyResourceEditorDefinition } from "~/services/apiAdapters/accountKeyResources/definition"
 import type { AccountKeyCreationIntent } from "~/services/apiAdapters/contracts/accountKeyResource"
 import {
@@ -141,20 +144,23 @@ export function createGptGodKeyEditor(params: {
     (group) => !allowedGroups || allowedGroups.includes(group.code),
   )
   const preferredGroup = intent?.preferredGroup?.trim()
-  const defaultGroupCode = preferredGroup
-    ? (availableGroups.find((group) => group.code === preferredGroup)?.code ??
-      "")
-    : (availableGroups.find((group) => group.isDefault)?.code ??
-      availableGroups[0]?.code ??
-      (allowedGroups === undefined ? "default" : ""))
+  const defaultGroup = preferredGroup
+    ? availableGroups.find((group) => group.code === preferredGroup)
+    : (availableGroups.find((group) => group.isDefault) ?? availableGroups[0])
 
   const baseline: GptGodKeySnapshot = key
     ? toGptGodKeySnapshot(key)
     : {
-        name: intent?.nameHint?.trim() || DEFAULT_AUTO_PROVISION_KEY_NAME,
+        name:
+          intent?.nameHint?.trim() ||
+          (defaultGroup
+            ? getDefaultAccountKeyName(defaultGroup.name)
+            : DEFAULT_AUTO_PROVISION_KEY_NAME),
         unlimited: true,
         credits: 0,
-        groupCode: defaultGroupCode,
+        groupCode:
+          defaultGroup?.code ??
+          (preferredGroup || allowedGroups !== undefined ? "" : "default"),
         models: intent?.modelContext?.modelId
           ? [intent.modelContext.modelId]
           : [],

@@ -180,9 +180,20 @@ describe("GPT-GOD management permission", () => {
     expect(editor.fields.map(({ fieldId }) => fieldId)).toContain(field.Admin)
   })
 
+  it("uses the default group label unless creation supplies a name", async () => {
+    const keys = await session()
+    const standard = await keys.openCreateEditor("account")
+    expect(standard.initialValues[field.Name]).toBe("默认分组 group (auto)")
+    const named = await keys.openCreateEditor("account", undefined, {
+      nameHint: "Project key",
+    })
+    expect(named.initialValues[field.Name]).toBe("Project key")
+  })
+
   it("creates a model key in its selected group and rejects groups outside the selection", async () => {
     const write = vi.fn(async ({ request: incoming }: { request: Request }) => {
       expect(await incoming.json()).toMatchObject({
+        title: "codex group (auto)",
         group_code: "codex",
         is_admin: 0,
       })
@@ -232,6 +243,7 @@ describe("GPT-GOD management permission", () => {
     })
 
     expect(editor.initialValues[field.Group]).toBe("")
+    expect(editor.initialValues[field.Name]).toBe("default key (auto)")
     expect(editor.validate(editor.initialValues).valid).toBe(false)
     await expect(editor.submit(editor.initialValues)).rejects.toThrow()
     expect(write).not.toHaveBeenCalled()

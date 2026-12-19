@@ -84,7 +84,7 @@ const resolveSiteFields = (
     [editorKinds.Midcode]: () => buildMidcodeFields(mode),
     [editorKinds.Cubence]: () => buildCubenceFields(mode),
     [editorKinds.AiHubMix]: buildAiHubMixFields,
-    [editorKinds.GptGod]: buildGptGodFields,
+    [editorKinds.GptGod]: () => buildGptGodFields(descriptors),
     [editorKinds.NewApi]: () => buildNewApiFamilyFields(descriptors ?? []),
     [editorKinds.Empty]: () => ({
       fields: [],

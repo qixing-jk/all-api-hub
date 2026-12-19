@@ -23,7 +23,7 @@ export function resolveAccountKeyAutomaticName(
   if (selected == null || selected === "") return policy.unselectedName
   if (typeof selected !== "string") return undefined
   const label = policy.useOptionLabels
-    ? optionsByField?.[policy.fieldId]?.find(
+    ? (optionsByField?.[policy.fieldId] ?? policy.staticOptions)?.find(
         (option) => option.value === selected,
       )?.displayLabel
     : selected

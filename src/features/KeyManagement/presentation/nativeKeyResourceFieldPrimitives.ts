@@ -147,9 +147,10 @@ export const groupNamePolicy = (
   fieldId: string,
   useOptionLabels = false,
   unselectedName = getDefaultAccountKeyName(),
-): EditorPresentation["automaticName"] => ({
-  kind: ACCOUNT_KEY_AUTOMATIC_NAME_KINDS.Group,
-  fieldId,
-  useOptionLabels,
-  unselectedName,
-})
+) =>
+  ({
+    kind: ACCOUNT_KEY_AUTOMATIC_NAME_KINDS.Group,
+    fieldId,
+    useOptionLabels,
+    unselectedName,
+  }) satisfies EditorPresentation["automaticName"]

@@ -48,7 +48,10 @@ async function installKeyRoutes(context: BrowserContext) {
   let session: Session = "authenticated"
   let failInventory = false
   let failInventoryAfterCreate = false
-  const inventory = [{ ...EXISTING_KEY }]
+  const inventory = [
+    { ...EXISTING_KEY },
+    { ...EXISTING_KEY, id: 29734, title: "Default group (auto)" },
+  ]
   const mutations: { path: string; body: unknown }[] = []
   const unexpected: string[] = []
   const identityChecks: Session[] = []
@@ -89,6 +92,13 @@ async function installKeyRoutes(context: BrowserContext) {
             code: "default",
             name: "Default",
             is_default: 1,
+            model_count: 1,
+            models: ["gpt-4o-mini"],
+          },
+          {
+            code: "p1",
+            name: "Priority",
+            is_default: 0,
             model_count: 1,
             models: ["gpt-4o-mini"],
           },
@@ -207,6 +217,55 @@ async function expectMetadataOnly(row: Locator) {
   ).toHaveCount(0)
   await expect(row.getByTestId(keys.verifyTokenApiButton)).toHaveCount(0)
   await expect(row.getByTestId(keys.exportMenuButton)).toHaveCount(0)
+}
+
+for (const { mode, title, expected } of [
+  { mode: "create", title: "", expected: "Priority group (auto)" },
+  {
+    mode: "edit",
+    title: "Default group (auto)",
+    expected: "Priority group (auto)",
+  },
+  {
+    mode: "edit custom key",
+    title: EXISTING_KEY.title,
+    expected: EXISTING_KEY.title,
+  },
+]) {
+  test(`GPT-GOD follows group labels until a manual rename during ${mode}`, async ({
+    context,
+    page,
+    extensionId,
+  }, testInfo) => {
+    await openKeyManagement(context, page, extensionId)
+    const editor = await openNativeKeyEditor(page, {
+      trigger:
+        mode === "create"
+          ? page.getByTestId(keys.addTokenButton)
+          : getAccountKeyResourceRow(page, title).getByRole("button", {
+              name: "Edit key",
+              exact: true,
+            }),
+      readyField: "Token Name",
+    })
+    const name = editor.getByRole("textbox", { name: "Token Name" })
+    const group = editor.getByLabel(/^Group/)
+    await group.click()
+    await page.getByRole("option", { name: "Priority (p1)" }).click()
+    await editor.screenshot({
+      path: testInfo.outputPath(`gptgod-${mode}-group.png`),
+      animations: "disabled",
+    })
+    await expect(name).toHaveValue(expected)
+    await name.fill("Work key")
+    await group.click()
+    await page.getByRole("option", { name: "Default (default)" }).click()
+    await expect(name).toHaveValue("Work key")
+    await editor.screenshot({
+      path: testInfo.outputPath(`gptgod-${mode}-manual.png`),
+      animations: "disabled",
+    })
+  })
 }
 
 test("GPT-GOD keeps the create-only secret through an inventory outage and requires acknowledgement", async ({
