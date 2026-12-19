@@ -254,6 +254,11 @@ export const modelCardChecks = {
     "Official prices stay separate.",
     "Billing the reference amount.",
   ),
+  weiwan: check(
+    "Compare the native charge with the published CNY price.",
+    "One ticket per call costs ¥0.015 on the standard tier.",
+    "Labelling the published CNY rate as converted.",
+  ),
   dahl: check(
     "Read the native unit.",
     "One-to-one token usage.",

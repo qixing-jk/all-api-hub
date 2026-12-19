@@ -54,6 +54,7 @@ const budgets = {
   [SITE_TYPES.DAHL]: fallback,
   [SITE_TYPES.FOXCODE]: fallback,
   [SITE_TYPES.XIAOEN]: fallback,
+  [SITE_TYPES.WEIWAN]: fallback,
   [SITE_TYPES.EMRANK]: fallback,
   [SITE_TYPES.KRILL]: fallback,
   [SITE_TYPES.CUBENCE]: fallback,

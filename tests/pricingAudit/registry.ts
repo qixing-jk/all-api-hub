@@ -45,6 +45,7 @@ import { applySub2ApiPriceEstimates } from "~/services/apiAdapters/sub2api/model
 import { resolveSub2ApiKeyGroupForPriceEstimation } from "~/services/apiAdapters/sub2api/models/dashboardEstimates"
 import { createSub2ApiPlazaCatalog } from "~/services/apiAdapters/sub2api/models/plazaCatalog"
 import { createTeamorouterCatalogSnapshot } from "~/services/apiAdapters/teamorouter/modelCatalog"
+import { createWeiwanCatalog } from "~/services/apiAdapters/weiwan/modelPricing"
 import { parseXiaoenPricing } from "~/services/apiAdapters/xiaoen/modelCatalog"
 import { AIMLAPI_CATALOG_PRICING_URL } from "~/services/apiService/aimlapi/constants"
 import { parseAimlApiModelCatalog } from "~/services/apiService/aimlapi/models"
@@ -357,6 +358,7 @@ export const projections: {
     createTeamorouterCatalogSnapshot(parseTeamorouterPriceTable(p.public)),
   emrank: (p) =>
     createEmRankSnapshot(parseEmRankModels(p.catalog), "https://emrank.tech"),
+  weiwan: (p) => createWeiwanCatalog(p.pricing, "https://mujian.online/"),
   dahl: (p) => createDahlSnapshot(parseDahlModels(p.catalog)),
   xiaoen: (p) => parseXiaoenPricing(p.pricing, base),
 }

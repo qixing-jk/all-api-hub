@@ -557,6 +557,37 @@ export function buildDevSiteFinancialScenarios(
             }),
           ]
           break
+        case SITE_TYPES.WEIWAN: {
+          const storefront = {
+            collectionKey: "storefront",
+            asset: {
+              kind: ASSET_KINDS.Quota,
+              id: "weiwan:fixture:点",
+              label: "点",
+              displayLabel: "点",
+              displayScale: 1,
+            },
+            nature: BALANCE_NATURES.Mixed,
+          } as const
+          positions = [
+            position("available", "40", storefront),
+            position("paid", "10", {
+              ...storefront,
+              labelKey: BALANCE_LABEL_KEYS.Permanent,
+              nature: BALANCE_NATURES.Prepaid,
+              parentId: "available",
+              relation: BALANCE_RELATIONS.Component,
+            }),
+            position("gift", "30", {
+              ...storefront,
+              labelKey: BALANCE_LABEL_KEYS.Daily,
+              funding: BALANCE_FUNDING.Granted,
+              parentId: "available",
+              relation: BALANCE_RELATIONS.Component,
+            }),
+          ]
+          break
+        }
         case SITE_TYPES.XIAOEN: {
           const asset = {
             kind: ASSET_KINDS.Quota,

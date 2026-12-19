@@ -261,6 +261,7 @@ export const auditPackets = {
   aiml: { public: protocol.aimlCatalog },
   vercel: { catalog: protocol.vercelModels },
   teamo: { public: protocol.teamoPricing },
+  weiwan: { pricing: catalog.weiwan },
   dahl: { catalog: catalog.dahl },
   emrank: { catalog: catalog.emrank },
   xiaoen: { pricing: catalog.xiaoen.prices },

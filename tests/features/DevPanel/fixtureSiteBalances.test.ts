@@ -173,6 +173,28 @@ describe("native site balance examples", () => {
     })
   })
 
+  it("keeps Weiwan paid and gifted points under one available balance", () => {
+    expect(find(SITE_TYPES.WEIWAN).balance.positions).toMatchObject([
+      {
+        id: "available",
+        asset: { kind: "quota", displayLabel: "点" },
+        amount: { value: "40" },
+      },
+      {
+        id: "paid",
+        parentId: "available",
+        relation: "component",
+        amount: { value: "10" },
+      },
+      {
+        id: "gift",
+        parentId: "available",
+        relation: "component",
+        amount: { value: "30" },
+      },
+    ])
+  })
+
   it("previews Dahl's pool and key allocation under one total", () => {
     expect(find(SITE_TYPES.DAHL).balance.positions).toMatchObject([
       { id: "total", amount: { value: "2500000" } },

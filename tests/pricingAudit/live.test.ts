@@ -14,6 +14,36 @@ import {
 } from "~/services/modelPricing/audit/session"
 import { pricingWirePacket } from "~/services/modelPricing/audit/wire"
 
+it("recognizes the Weiwan storefront rate fields before projection", () => {
+  const packet = pricingWirePacket(
+    undefined,
+    "https://mujian.online/api/storefront",
+    {
+      success: true,
+      data: {
+        service: {
+          model_pricing: [{ price_milli_cny: 15, price_per_call: 1 }],
+        },
+      },
+    },
+  )
+  expect(packet).toMatchObject({
+    site: S.WEIWAN,
+    source: AUDIT_SOURCES.Pricing,
+  })
+  const paths = scanPricingPacket(
+    S.WEIWAN,
+    AUDIT_SOURCES.Pricing,
+    packet?.body,
+  ).map((row) => row.path)
+  expect(paths).toEqual(
+    expect.arrayContaining([
+      "service.model_pricing[].price_milli_cny",
+      "service.model_pricing[].price_per_call",
+    ]),
+  )
+})
+
 it.each(["2", -1, Number.POSITIVE_INFINITY, 0, 2])(
   "checks Qulink wire rates %j",
   (amount) => {
