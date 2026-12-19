@@ -235,6 +235,7 @@
       "embedding": "Embedding",
       "reranker": "Reranker"
     },
+    "nativeRequestPrice": "Preis pro Anfrage",
     "officialPrices": {
       "cacheRead": "Offizieller Cache-Lesepreis",
       "cacheWrite": "Offizieller Cache-Schreibpreis",

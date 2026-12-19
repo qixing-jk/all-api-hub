@@ -8,6 +8,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "~/components/ui/collapsible"
+import { CURRENCIES } from "~/constants/money"
 import { PriceRateView } from "~/features/ModelList/presentation/ModelItem/ModelItemPicingView"
 import { ModelPriceEvidenceBadge } from "~/features/ModelList/presentation/ModelItem/ModelPriceEvidenceBadge"
 import { ModelPricingSchedule } from "~/features/ModelList/presentation/ModelItem/ModelPricingSchedule"
@@ -170,6 +171,7 @@ export function ModelPublishedPricing({
   isRouteOffer = false,
   tiersDisplayedInDrawer = false,
   routingInSummary = false,
+  compactRequestPrice = false,
 }: {
   pricing: PublishedPricing
   schedule?: PublishedPricing["schedule"]
@@ -184,6 +186,7 @@ export function ModelPublishedPricing({
   isRouteOffer?: boolean
   tiersDisplayedInDrawer?: boolean
   routingInSummary?: boolean
+  compactRequestPrice?: boolean
 }) {
   const { t, i18n } = useTranslation("modelList")
   const options = pricingScenarioOptions(t)
@@ -194,7 +197,14 @@ export function ModelPublishedPricing({
     formatProjectedPrice(
       t,
       projectPrice(rate, priceDisplay, exchangeRate),
-      formatPriceCompact,
+      (amount, currency) => {
+        const price = formatPriceCompact(amount, currency)
+        return compactRequestPrice &&
+          rate.unit === PRICE_RATE_UNITS.REQUEST &&
+          currency === CURRENCIES.CNY
+          ? price.replace(/(\.\d*?[1-9])0+$|\.0+$/, "$1")
+          : price
+      },
     )
   const conditional = schedule.some((rule) => rule.conditions.length > 0)
   const peakSchedulePreview = !details

@@ -255,6 +255,7 @@
       "embedding": "Встраивание",
       "reranker": "Реранкер"
     },
+    "nativeRequestPrice": "Цена за запрос",
     "officialPrices": {
       "cacheRead": "Официальная цена чтения из кеша",
       "cacheWrite": "Официальная цена записи в кеш",

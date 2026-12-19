@@ -235,6 +235,7 @@
       "embedding": "Embedding",
       "reranker": "Reranker"
     },
+    "nativeRequestPrice": "Request price",
     "officialPrices": {
       "cacheRead": "Official cache read price",
       "cacheWrite": "Official cache write price",

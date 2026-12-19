@@ -34,6 +34,7 @@ import {
   MODEL_DISPLAY_FACT_LABELS,
   MODEL_DISPLAY_FACT_TYPES,
   MODEL_DISPLAY_SECTION_LABELS,
+  MODEL_PRESENTATION_SUMMARY_LAYOUTS,
 } from "~/services/models/modelDisplayFacts"
 import type { CalculatedPrice } from "~/services/models/utils/modelPricing"
 import {
@@ -1736,6 +1737,44 @@ describe("ModelItem", () => {
       screen.getByText("displayFacts.maximumOutputTokens"),
     ).toBeInTheDocument()
     expect(screen.getByText("displayFacts.tokenCount")).toBeInTheDocument()
+  })
+
+  it("keeps native per-call facts and published pricing on one compact row", () => {
+    const props = createDefaultProps()
+    render(
+      <ModelItem
+        {...props}
+        model={{
+          ...props.model,
+          presentation: {
+            summaryLayout: MODEL_PRESENTATION_SUMMARY_LAYOUTS.Inline,
+            summaryFacts: [
+              {
+                type: MODEL_DISPLAY_FACT_TYPES.Text,
+                label: MODEL_DISPLAY_FACT_LABELS.NativeRequestPrice,
+                value: "1 幕票/次",
+              },
+            ],
+          },
+          price_metadata: {
+            source: "provider-catalog",
+            precision: "exact",
+            usd_to_cny_rate: 7.2,
+          },
+        }}
+        calculatedPrice={{
+          kind: "per-call",
+          usdPerCall: 0.0020833333333333333,
+        }}
+      />,
+    )
+
+    const facts = screen.getByTestId("model-display-fact")
+    const summaryRow = facts.parentElement?.parentElement
+    const pricing = screen.getByTestId("model-pricing")
+
+    expect(summaryRow).toContainElement(pricing)
+    expect(summaryRow).toHaveClass("flex", "flex-wrap")
   })
 
   it("copies the exact request model id when a readable display name is present", async () => {

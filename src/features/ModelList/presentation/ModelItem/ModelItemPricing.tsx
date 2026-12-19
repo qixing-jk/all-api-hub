@@ -42,6 +42,7 @@ import {
   normalizePublishedSchedule,
   type PublishedPricing,
 } from "~/services/modelPricing/publishedPricing"
+import { hasNativeRequestPrice } from "~/services/models/modelDisplayFacts"
 import {
   formatPriceCompact,
   isTokenBillingType,
@@ -152,6 +153,13 @@ export function resolveUnavailablePriceReason(
     (calculatedPrice.kind === CALCULATED_PRICE_KINDS.UNAVAILABLE
       ? calculatedPrice.reason
       : undefined)
+
+  if (
+    sourceUnavailableReason ===
+      MODEL_UNAVAILABLE_PRICE_REASONS.OFFICIAL_PRICE_MISSING &&
+    hasNativeRequestPrice(model.presentation)
+  )
+    return undefined
 
   if (
     isModelPriceUnavailable(model) ||
@@ -367,6 +375,7 @@ const ModelItemPricingContent: React.FC<ModelItemPricingProps> = ({
         effectiveGroup={effectiveGroup}
         isRouteOffer={isRouteOffer}
         tiersDisplayedInDrawer={usesCardDisclosure}
+        compactRequestPrice={hasNativeRequestPrice(model.presentation)}
       />
     )
 

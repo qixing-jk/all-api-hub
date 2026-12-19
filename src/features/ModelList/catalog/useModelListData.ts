@@ -310,18 +310,20 @@ export function useModelListData(routeParams?: Record<string, string>) {
   const { pricingData, pricingContexts, isLoading } = modelData
   const isAllAccountsScope =
     selectedSource?.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ALL_ACCOUNTS
-  const { totalModels, missingPriceCount } = useMemo(() => {
-    if (!isAllAccountsScope) return countCatalogModels(pricingData?.data)
-    return pricingContexts.reduce(
-      (counts, context) => {
-        const current = countCatalogModels(context.pricing?.data)
-        counts.totalModels += current.totalModels
-        counts.missingPriceCount += current.missingPriceCount
-        return counts
-      },
-      { totalModels: 0, missingPriceCount: 0 },
-    )
-  }, [pricingContexts, pricingData, isAllAccountsScope])
+  const { totalModels, missingPriceCount, nativeOnlyPriceCount } =
+    useMemo(() => {
+      if (!isAllAccountsScope) return countCatalogModels(pricingData?.data)
+      return pricingContexts.reduce(
+        (counts, context) => {
+          const current = countCatalogModels(context.pricing?.data)
+          counts.totalModels += current.totalModels
+          counts.missingPriceCount += current.missingPriceCount
+          counts.nativeOnlyPriceCount += current.nativeOnlyPriceCount
+          return counts
+        },
+        { totalModels: 0, missingPriceCount: 0, nativeOnlyPriceCount: 0 },
+      )
+    }, [pricingContexts, pricingData, isAllAccountsScope])
 
   const hasNoPriceData = hasOnlyUnpricedModels(totalModels, missingPriceCount)
 
@@ -464,6 +466,7 @@ export function useModelListData(routeParams?: Record<string, string>) {
     ...modelData,
     totalModels,
     missingPriceCount,
+    nativeOnlyPriceCount,
     ...filteredData,
   }
 }

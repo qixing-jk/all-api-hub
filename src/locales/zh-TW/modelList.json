@@ -225,6 +225,7 @@
       "embedding": "嵌入",
       "reranker": "重排"
     },
+    "nativeRequestPrice": "每次請求價格",
     "officialPrices": {
       "cacheRead": "官方快取讀取價格",
       "cacheWrite": "官方快取寫入價格",

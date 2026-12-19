@@ -225,6 +225,7 @@
       "embedding": "嵌入",
       "reranker": "重排"
     },
+    "nativeRequestPrice": "单次请求价格",
     "officialPrices": {
       "cacheRead": "官方缓存读取价格",
       "cacheWrite": "官方缓存写入价格",

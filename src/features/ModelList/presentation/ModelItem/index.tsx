@@ -59,6 +59,7 @@ import type { ModelListSourceIdentity } from "~/services/modelCatalog/sourceIden
 import { MODEL_LIST_SOURCE_IDENTITY_KINDS } from "~/services/modelCatalog/sourceIdentity"
 import type { ModelPricing } from "~/services/modelList/pricingModel"
 import { MODEL_OFFER_SCOPE_KINDS as OFFER_SCOPE } from "~/services/modelPricing/pricingConstants"
+import { hasNativeRequestPrice } from "~/services/models/modelDisplayFacts"
 import type {
   ModelMetadata,
   ResolvedModelVendor,
@@ -527,6 +528,8 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
       {groupControl}
     </div>
   )
+  const inlineRequestPrice =
+    !hasRouteSwitches && hasNativeRequestPrice(model.presentation)
   const pricingContent = !routePrice && (
     <div
       className={usesRouteQuoteLayout ? "model-header-pricing" : "empty:hidden"}
@@ -707,7 +710,14 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
             model={model}
             isAvailableForUser={isAvailableForUser}
           />
-          <ModelPresentationSummary presentation={model.presentation} />
+          {inlineRequestPrice ? (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-density-1">
+              <ModelPresentationSummary presentation={model.presentation} />
+              {pricingContent}
+            </div>
+          ) : (
+            <ModelPresentationSummary presentation={model.presentation} />
+          )}
           {providerGroup &&
             source.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT &&
             onSaveProviderGroup && (
@@ -718,7 +728,7 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
               />
             )}
 
-          {!hasRouteSwitches && pricingContent}
+          {!inlineRequestPrice && !hasRouteSwitches && pricingContent}
           {groupQuoteProps && (
             <ModelGroupQuotes
               {...groupQuoteProps}

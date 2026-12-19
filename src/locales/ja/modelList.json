@@ -225,6 +225,7 @@
       "embedding": "埋め込み",
       "reranker": "再ランキング"
     },
+    "nativeRequestPrice": "リクエストあたりの料金",
     "officialPrices": {
       "cacheRead": "公式キャッシュ読み取り料金",
       "cacheWrite": "公式キャッシュ書き込み料金",
