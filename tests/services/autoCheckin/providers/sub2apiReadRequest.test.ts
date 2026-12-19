@@ -282,6 +282,96 @@ describe("Sub2API check-in read request", () => {
     ).toBeGreaterThan(1)
   })
 
+  it.each(["browser session", "access token", "token replaced"] as const)(
+    "submits directly when Luna explicitly disables Turnstile (%s)",
+    async (scenario) => {
+      const { account: tokenAccount, context } = prepareLunaAccessToken()
+      const account =
+        scenario === "browser session"
+          ? prepareLunaSession().account
+          : tokenAccount
+      vi.spyOn(accountSub2ApiAuthSession, "getLatestAuth").mockResolvedValue({
+        userId: tokenAccount.account_info.id,
+        accessToken: tokenAccount.account_info.access_token,
+      })
+      const challenge = vi
+        .spyOn(tempWindow, "tempWindowTurnstileFetch")
+        .mockRejectedValue(new Error("Unexpected challenge"))
+      const fetch = vi
+        .spyOn(transport, "fetchApiResponse")
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          headers: {},
+          body: {
+            code: 0,
+            message: "ok",
+            data: { checked_in_today: false, checkin_turnstile_enabled: false },
+          },
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          headers: {},
+          body: {
+            code: 0,
+            message: "ok",
+            data: { attendance: { awarded_points: 7 } },
+          },
+        })
+      const execution = autoCheckinMethodRegistry.resolveById(
+        AUTO_CHECKIN_METHOD_IDS.LunaAiDailyCheckIn,
+      )!.provider.forExecution!(context)
+      const proof = await execution.getAuthenticatedStatus({
+        account,
+        observedAt: Date.now(),
+      })
+      if (proof?.outcome !== "known") throw new Error("Expected known status")
+      const result = await execution.checkIn(account, {
+        ...context,
+        statusProof: proof,
+        beforeRecoveredMutation: async (onAdmitted) => {
+          onAdmitted?.(
+            scenario === "token replaced"
+              ? {
+                  ...account,
+                  account_info: {
+                    ...account.account_info,
+                    access_token: "replacement-access",
+                  },
+                }
+              : account,
+          )
+          return true
+        },
+      })
+      expect(challenge).not.toHaveBeenCalled()
+      if (scenario === "token replaced") {
+        expect(fetch).toHaveBeenCalledOnce()
+        expect(result).toMatchObject({
+          status: "failed",
+          reasonCode: "account_unavailable",
+        })
+        return
+      }
+      expect(result).toMatchObject({
+        status: "success",
+        awards: [{ amount: { value: "7" } }],
+      })
+      expect(fetch).toHaveBeenCalledTimes(2)
+      expect(fetch.mock.calls[1]?.[1]).toMatchObject({
+        endpoint: "/api/v1/user/points/check-in",
+        options: { method: "POST", body: '{"turnstile_token":""}' },
+      })
+      if (scenario === "browser session") {
+        expect(fetch.mock.calls[1]?.[0].fetchContext).toMatchObject({
+          tabId: 12,
+          browserSession: { id: "document-1", userId: "42" },
+        })
+      }
+    },
+  )
+
   it.each([
     "success",
     "document replaced",

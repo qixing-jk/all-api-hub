@@ -42,6 +42,7 @@ export function parseLunaAiPointsResponse(
   return {
     enabled: true,
     checkedInToday: data.checked_in_today,
+    turnstileEnabled: data.checkin_turnstile_enabled,
   }
 }
 

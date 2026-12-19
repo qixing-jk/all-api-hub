@@ -36,7 +36,7 @@ describe("Luna AI points check-in protocol", () => {
           checkin_turnstile_enabled: true,
         }),
       ),
-    ).toEqual({ enabled: true, checkedInToday: false })
+    ).toEqual({ enabled: true, checkedInToday: false, turnstileEnabled: true })
   })
 
   it("keeps checked-in status independent of the Turnstile setting", () => {
@@ -44,15 +44,19 @@ describe("Luna AI points check-in protocol", () => {
       parseLunaAiPointsResponse(
         response({ checked_in_today: true, checkin_turnstile_enabled: false }),
       ),
-    ).toEqual({ enabled: true, checkedInToday: true })
+    ).toEqual({ enabled: true, checkedInToday: true, turnstileEnabled: false })
   })
 
-  it.each([null, [], {}, { checked_in_today: "false" }, { balance: "1" }])(
-    "rejects an incomplete points overview %j",
-    (data) => {
-      expect(() => parseLunaAiPointsResponse(response(data))).toThrow()
-    },
-  )
+  it.each([
+    null,
+    [],
+    {},
+    { checked_in_today: "false" },
+    { checked_in_today: false, checkin_turnstile_enabled: "false" },
+    { balance: "1" },
+  ])("rejects an incomplete points overview %j", (data) => {
+    expect(() => parseLunaAiPointsResponse(response(data))).toThrow()
+  })
 
   it("preserves the upstream endpoint in malformed-response errors", () => {
     expect(() =>

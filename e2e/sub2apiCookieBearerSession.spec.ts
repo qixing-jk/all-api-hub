@@ -60,13 +60,18 @@ test("Luna offers the browser session without Cookie import before detection", a
   ).toBeVisible()
 })
 
-async function prepareLuna(context: BrowserContext, page: Page) {
+type LunaVerification = "completed" | "abandoned" | "disabled"
+
+async function prepareLuna(
+  context: BrowserContext,
+  page: Page,
+  verification: LunaVerification = "completed",
+) {
   const baseUrl = "https://luna-ai.shop"
   const state = {
     plaza: "missing",
     connections: 0,
     checked: false,
-    verify: true,
   }
   let csrf = "fixture-csrf"
   const requests: { method: string; path: string; bearer: boolean }[] = []
@@ -135,7 +140,7 @@ async function prepareLuna(context: BrowserContext, page: Page) {
                 "X-CSRF-Token": document.cookie.split("luna_auth_csrf=")[1].split(";")[0],
               },
             })
-            if (response.ok && ${state.verify}) document.body.innerHTML =
+            if (response.ok && ${verification === "completed"}) document.body.innerHTML =
               '<input name="cf-turnstile-response" type="hidden" value="fixture-verification">'
           })
         </script></body>`,
@@ -147,7 +152,8 @@ async function prepareLuna(context: BrowserContext, page: Page) {
         !headers.cookie &&
         headers["x-csrf-token"] === csrf &&
         request.frame().page() === site &&
-        request.postDataJSON()?.turnstile_token === "fixture-verification"
+        request.postDataJSON()?.turnstile_token ===
+          (verification === "disabled" ? "" : "fixture-verification")
       if (authorized) state.checked = true
       await route.fulfill(
         authorized
@@ -181,7 +187,7 @@ async function prepareLuna(context: BrowserContext, page: Page) {
       await route.fulfill({
         json: envelope({
           checked_in_today: state.checked,
-          checkin_turnstile_enabled: true,
+          checkin_turnstile_enabled: verification !== "disabled",
         }),
       })
     } else if (path === "/api/v1/model-plaza" && bearer) {
@@ -275,11 +281,14 @@ async function startLunaQuickCheckIn(
   extensionId: string,
   extensionDir: string,
   outputDir: string,
-  verification: "completed" | "abandoned",
+  verification: LunaVerification,
 ) {
   await page.emulateMedia({ reducedMotion: "reduce" })
-  const { state, baseUrl, worker, requests } = await prepareLuna(context, page)
-  state.verify = verification === "completed"
+  const { state, baseUrl, worker, requests } = await prepareLuna(
+    context,
+    page,
+    verification,
+  )
   const saved = await saveAutoDetectedAccountFromApp({
     page,
     extensionId,
@@ -380,6 +389,32 @@ test("Luna Quick Check-in offers reconnection if verification stops after sessio
   ).toEqual([
     "/api/v1/auth/refresh", // Auto Detect
     "/api/v1/auth/refresh", // Native points page
+  ])
+})
+
+test("Luna Quick Check-in uses the connected tab without opening a challenge when Turnstile is disabled", async ({
+  context,
+  page,
+  extensionId,
+  extensionDir,
+}, testInfo) => {
+  test.slow()
+  const { state, requests } = await startLunaQuickCheckIn(
+    context,
+    page,
+    extensionId,
+    extensionDir,
+    testInfo.outputDir,
+    "disabled",
+  )
+  await expect(
+    page.getByRole("status").filter({ hasText: /Check-in successful/i }),
+  ).toBeVisible({ timeout: 30000 })
+  expect(state.checked).toBe(true)
+  expect(requests.some(({ path }) => path === "/points")).toBe(false)
+  expect(requests.filter(({ method }) => method === "POST")).toEqual([
+    { method: "POST", path: "/api/v1/auth/refresh", bearer: false },
+    { method: "POST", path: "/api/v1/user/points/check-in", bearer: true },
   ])
 })
 

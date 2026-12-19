@@ -35,6 +35,7 @@ import {
   API_DIRECT_REQUEST_REASONS,
   API_TRANSPORT_FETCH_CONTEXT_KINDS,
   type ApiServiceRequest,
+  type ApiTransportResponse,
 } from "~/services/apiTransport/type"
 import { accountAward } from "~/services/checkin/autoCheckin/awards"
 import { normalizeCheckInPagePath } from "~/services/checkin/autoCheckin/configuration/nativePagePath"
@@ -48,7 +49,10 @@ import {
   AUTO_CHECKIN_SKIP_REASON,
   CHECKIN_RESULT_STATUS,
 } from "~/types/autoCheckin"
-import { TEMP_WINDOW_TURNSTILE_STATUSES } from "~/types/tempWindowFetch"
+import {
+  TEMP_WINDOW_TURNSTILE_STATUSES,
+  type TempWindowTurnstileFetch,
+} from "~/types/tempWindowFetch"
 import { TURNSTILE_PRE_TRIGGER_KINDS } from "~/types/turnstile"
 import { tempWindowTurnstileFetch } from "~/utils/browser/tempWindowFetch"
 import { safeRandomUUID } from "~/utils/core/identifier"
@@ -74,14 +78,40 @@ import type { AutoCheckinProviderOutcome } from "./types"
 const readStatus = async (
   context: AutoCheckinProviderReadContext,
   auth?: Sub2ApiCheckInStatusAuth,
-) =>
-  toSub2ApiCheckInStatus(
-    await fetchLunaAiPointsStatus(
-      createSub2ApiCheckInReadRequest(context),
-      auth,
-    ),
-    context.observedAt,
+) => {
+  const points = await fetchLunaAiPointsStatus(
+    createSub2ApiCheckInReadRequest(context),
+    auth,
   )
+  return {
+    ...toSub2ApiCheckInStatus(points, context.observedAt),
+    // A missing flag is not proof that verification is disabled. An enabled
+    // widget may resolve automatically, so don't label it manual-only.
+    ...(points.turnstileEnabled === false
+      ? { requiresManualVerification: false }
+      : {}),
+  }
+}
+
+/** Match the prepared credential against the current saved account before submission. */
+async function assertAdmitted(
+  request: ApiServiceRequest,
+  context: AutoCheckinProviderContext,
+) {
+  let sameCredential = true
+  const admitted = await context.beforeRecoveredMutation?.((latest) => {
+    sameCredential =
+      getEffectiveAuthType(latest) === request.auth.authType &&
+      (request.auth.authType !== AuthTypeEnum.AccessToken ||
+        normalizeSub2ApiAccessToken(latest.account_info.access_token) ===
+          request.auth.accessToken)
+  })
+  if (admitted === false || !sameCredential) {
+    throw new Sub2ApiCheckInRecoveryBlockedError(
+      SUB2API_CHECK_IN_RECOVERY_REASONS.PreconditionFailed,
+    )
+  }
+}
 
 /** Verification can outlive the saved account decision or today's points status. */
 function submissionHooks(
@@ -89,32 +119,16 @@ function submissionHooks(
   context: AutoCheckinProviderContext,
   onAuthenticatedTransport: Sub2ApiCheckInStatusAuth["onAuthenticatedTransport"],
 ) {
-  const assertAdmitted = async () => {
-    // Match the credential used to prepare the POST, which may have refreshed before verification.
-    let sameCredential = true
-    const admitted = await context.beforeRecoveredMutation?.((latest) => {
-      sameCredential =
-        getEffectiveAuthType(latest) === request.auth.authType &&
-        (request.auth.authType !== AuthTypeEnum.AccessToken ||
-          normalizeSub2ApiAccessToken(latest.account_info.access_token) ===
-            request.auth.accessToken)
-    })
-    if (admitted === false || !sameCredential) {
-      throw new Sub2ApiCheckInRecoveryBlockedError(
-        SUB2API_CHECK_IN_RECOVERY_REASONS.PreconditionFailed,
-      )
-    }
-  }
   const recheckPoints = async (current: ApiServiceRequest) => {
     await readSub2ApiCheckInAdmission(current, (statusRequest) =>
       fetchLunaAiPointsStatus(statusRequest, { onAuthenticatedTransport }),
     )
-    await assertAdmitted()
+    await assertAdmitted(request, context)
   }
   if (!isSub2ApiCookieBearerRequest(request)) {
     return {
       async beforeFetchDispatch() {
-        await assertAdmitted()
+        await assertAdmitted(request, context)
         // The verification page holds this origin's queue until submission returns.
         await recheckPoints({
           ...request,
@@ -127,7 +141,7 @@ function submissionHooks(
   // The challenge page never receives the lease. Only the original document may submit.
   return {
     async dispatchTurnstileFetch(token: string) {
-      await assertAdmitted()
+      await assertAdmitted(request, context)
       const fetchContext = await resumeSub2ApiCheckInSession(request)
       if (!fetchContext)
         throw new ApiError(
@@ -160,6 +174,8 @@ export const lunaAiProvider = withSub2ApiCheckInExecution({
     ) {
       return failedSub2ApiCheckIn(AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE)
     }
+    const requiresTurnstile =
+      context.statusProof.requiresManualVerification !== false
     const site = account as SiteAccount
     let checkInUrl: string
     try {
@@ -182,7 +198,7 @@ export const lunaAiProvider = withSub2ApiCheckInExecution({
       binding?.kind === API_TRANSPORT_FETCH_CONTEXT_KINDS.CURRENT_TAB &&
       binding.browserSession &&
       !binding.incognito
-    if (!boundDocument) {
+    if (requiresTurnstile && !boundDocument) {
       const handoff = getBoundCheckInPageHandoff(request, checkInUrl)
       if (handoff) return handoff
     }
@@ -216,7 +232,17 @@ export const lunaAiProvider = withSub2ApiCheckInExecution({
       const response = await executeSub2ApiCheckInWithRecovery(
         request,
         LUNA_AI_CHECK_IN_ENDPOINT,
-        async (authenticatedRequest) => {
+        async (
+          authenticatedRequest,
+        ): Promise<
+          | ApiTransportResponse<unknown>
+          | { verification: TempWindowTurnstileFetch }
+        > => {
+          if (!requiresTurnstile) {
+            await assertAdmitted(authenticatedRequest, context)
+            // Luna's native points page sends an empty string when the widget is off.
+            return postLunaAiCheckIn(authenticatedRequest, "")
+          }
           const requestId = safeRandomUUID(`luna-ai-checkin-${site.id}`)
           const lifecycle =
             !browserOwned && authenticatedRequest.observer
@@ -282,7 +308,7 @@ export const lunaAiProvider = withSub2ApiCheckInExecution({
               result.turnstile?.status !==
               TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained
             ) {
-              return result
+              return { verification: result }
             }
             if (!result.success) {
               throw new ApiError(
@@ -293,37 +319,37 @@ export const lunaAiProvider = withSub2ApiCheckInExecution({
                 result.localError?.upstreamCode,
               )
             }
-            return result
+            return {
+              ok: result.status === undefined || result.status < 400,
+              status: result.status ?? 200,
+              headers: result.headers ?? {},
+              body: result.data,
+            }
           } finally {
             lifecycle?.dispose()
           }
         },
         (statusRequest) => fetchLunaAiPointsStatus(statusRequest),
-        {
-          ...attempt?.recovery,
-          beforeRecoveredMutation: context.beforeRecoveredMutation,
-        },
+        requiresTurnstile
+          ? {
+              ...attempt?.recovery,
+              beforeRecoveredMutation: context.beforeRecoveredMutation,
+            }
+          : { allowAuthenticationRecovery: false },
       )
-      if (response.pageUrl) checkInUrl = response.pageUrl
-      if (
-        response.turnstile?.status !==
-        TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained
-      ) {
+      if ("verification" in response) {
+        const verification = response.verification
+        if (verification.pageUrl) checkInUrl = verification.pageUrl
         return withReconnectGuidance({
           status: CHECKIN_RESULT_STATUS.FAILED,
           reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
           messageKey:
             AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS.nativePageVerificationRequired,
           messageParams: { checkInUrl },
-          data: response,
+          data: verification,
         })
       }
-      const result = parseLunaAiCheckInResponse({
-        ok: response.status === undefined || response.status < 400,
-        status: response.status ?? 200,
-        headers: response.headers ?? {},
-        body: response.data,
-      })
+      const result = parseLunaAiCheckInResponse(response)
       return withCheckInResponseConfirmation(site, {
         status: CHECKIN_RESULT_STATUS.SUCCESS,
         messageKey:
