@@ -157,6 +157,40 @@ describe("Luna extension messages", () => {
     })
     expect(fetch).not.toHaveBeenCalled()
   })
+  it.each([401, 403])(
+    "allows an explicit reconnect in the same tab after a rejected refresh (%i)",
+    async (status) => {
+      const { send, fetch } = setup()
+      fetch
+        .mockReset()
+        .mockResolvedValueOnce(new Response(null, { status }))
+        .mockResolvedValueOnce(
+          Response.json({
+            code: 0,
+            message: "ok",
+            data: { access_token: "new-session", expires_in: 120 },
+          }),
+        )
+        .mockResolvedValueOnce(
+          Response.json({
+            code: 0,
+            message: "ok",
+            data: { id: 42, username: "user" },
+          }),
+        )
+      expect(await send(connect)).toEqual({ session: null })
+      expect(await send(describeSession)).toEqual({ session: null })
+      expect(fetch).toHaveBeenCalledOnce()
+      expect(await send(connect)).toEqual({
+        session: { id: expect.any(String), userId: "42", username: "user" },
+      })
+      expect(fetch.mock.calls.map(([url]) => new URL(url).pathname)).toEqual([
+        "/api/v1/auth/refresh",
+        "/api/v1/auth/refresh",
+        "/api/v1/auth/me",
+      ])
+    },
+  )
   it("reports throttling without disclosing site data and allows a later explicit retry", async () => {
     const { send, fetch } = setup()
     fetch

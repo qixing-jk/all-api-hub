@@ -8,6 +8,7 @@ import {
 
 describe("Luna browser session check-in", () => {
   afterEach(() => {
+    vi.restoreAllMocks()
     vi.useRealTimers()
     vi.unstubAllGlobals()
   })
@@ -100,6 +101,38 @@ describe("Luna browser session check-in", () => {
       expect(fetch).toHaveBeenCalledOnce()
     }
   })
+  it.each(["lost response", "server error", "invalid response"])(
+    "lets only a new explicit connection retry after the refresh deadline (%s)",
+    async (failure) => {
+      const { session, binding, fetch } = await connectLuna()
+      document.cookie = "luna_auth_csrf=rotated"
+      const deadline = new AbortController()
+      vi.spyOn(AbortSignal, "timeout").mockReturnValueOnce(deadline.signal)
+      fetch.mockClear().mockImplementationOnce(async () => {
+        if (failure === "lost response") throw new Error("offline")
+        return failure === "server error"
+          ? new Response(null, { status: 503 })
+          : Response.json({})
+      })
+      expect(await session.connect("42", undefined, binding.id)).toBeNull()
+      expect(await session.connect("42")).toBeNull()
+      expect(fetch).toHaveBeenCalledOnce()
+
+      deadline.abort()
+      expect(session.describe("42")).toBeNull()
+      expect(await session.connect("42", undefined, binding.id)).toBeNull()
+      expect(await session.connect("999")).toBeNull()
+      expect(fetch).toHaveBeenCalledOnce()
+      const next = await session.connect("42")
+      expect(next?.userId).toBe("42")
+      expect(next?.id).not.toBe(binding.id)
+      expect(fetch.mock.calls.map(([url]) => new URL(url).pathname)).toEqual([
+        "/api/v1/auth/refresh",
+        "/api/v1/auth/refresh",
+        "/api/v1/auth/me",
+      ])
+    },
+  )
   it("retains only admission evidence when a passive read sees CSRF rotation", async () => {
     const { endpoint, session, binding, post, dispatch } = await connectLuna()
     document.cookie = "luna_auth_csrf=rotated"

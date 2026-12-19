@@ -20,7 +20,10 @@ import {
   stubLlmMetadataIndex,
 } from "~~/e2e/utils/commonUserFlows"
 import { getServiceWorker } from "~~/e2e/utils/extensionState"
-import { openAccountManagementPage } from "~~/e2e/utils/realSite/accountAdd"
+import {
+  autoDetectAccountFromAddDialog,
+  openAccountManagementPage,
+} from "~~/e2e/utils/realSite/accountAdd"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 
 test.use({ isolatedProfile: true })
@@ -274,6 +277,32 @@ async function prepareLuna(
   await site.goto(`${baseUrl}/dashboard`)
   return { state, requests, site, baseUrl, worker, model, unpricedModel, key }
 }
+
+test("Luna lets the user reconnect in the same document after a rejected refresh", async ({
+  context,
+  page,
+  extensionId,
+}) => {
+  const { site, baseUrl, state, requests } = await prepareLuna(context, page)
+  await site.route(
+    baseUrl + "/api/v1/auth/refresh",
+    (route) => route.fulfill({ status: 401, json: { code: "UNAUTHORIZED" } }),
+    { times: 1 },
+  )
+  await openAccountManagementPage({ page, extensionId })
+  const dialog = await autoDetectAccountFromAddDialog(page, baseUrl)
+  await expect(
+    dialog.dialog.getByTestId(
+      ACCOUNT_MANAGEMENT_TEST_IDS.autoDetectErrorMessage,
+    ),
+  ).toBeVisible()
+  expect(state.connections).toBe(0)
+  await dialog.autoDetectButton.click()
+  await expect(dialog.userIdInput).toHaveValue("73")
+  await expect(dialog.usernameInput).toHaveValue("fixture-luna")
+  expect(state.connections).toBe(1)
+  expect(requests.filter(({ path }) => path === "/dashboard")).toHaveLength(1)
+})
 
 async function startLunaQuickCheckIn(
   context: BrowserContext,

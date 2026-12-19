@@ -75,7 +75,7 @@ export function createSub2ApiCookieBearerSession(deployment: Deployment) {
         expiresAt: number
       }
     | undefined
-  let uncertainCsrf: string | null = null
+  let uncertainRefresh: { csrf: string; deadline: AbortSignal } | undefined
 
   const readUserId = () =>
     normalizeAccountIdentity(
@@ -140,10 +140,14 @@ export function createSub2ApiCookieBearerSession(deployment: Deployment) {
         async (lock) => {
           const csrf = csrfCookie()
           const userId = readUserId()
+          // A lost response may hide a committed refresh. Only a new user command
+          // can retry the same cookie once the original connection deadline passes.
           if (
             !lock ||
             !csrf ||
-            csrf === uncertainCsrf ||
+            (csrf === uncertainRefresh?.csrf &&
+              (checkInLeaseId !== undefined ||
+                !uncertainRefresh.deadline.aborted)) ||
             !userId ||
             (expectedUserId && userId !== expectedUserId) ||
             location.origin !== deployment.origin
@@ -152,36 +156,39 @@ export function createSub2ApiCookieBearerSession(deployment: Deployment) {
           const assertResponse = (response: Response) => {
             if (response.status === 401) lease = undefined
             if (response.status === 429) {
-              uncertainCsrf = null
+              uncertainRefresh = undefined
               onRateLimit?.(response.headers.get("Retry-After") ?? undefined)
             }
             if (!response.ok) throw new Error("Browser session request failed")
             return response.json() as Promise<unknown>
           }
-          uncertainCsrf = csrf
+          uncertainRefresh = { csrf, deadline: signal }
           try {
+            const refreshResponse = await fetch(
+              new URL(SUB2API_AUTH_REFRESH_ENDPOINT, deployment.origin).href,
+              {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  "X-CSRF-Token": csrf,
+                },
+                body: "{}",
+                credentials: "include",
+                redirect: "error",
+                cache: "no-store",
+                signal,
+              },
+            )
+            if (
+              refreshResponse.status === 401 ||
+              refreshResponse.status === 403
+            )
+              uncertainRefresh = undefined
             const refresh = parseSub2ApiEnvelope<{
               access_token?: unknown
               expires_in?: unknown
             }>(
-              await assertResponse(
-                await fetch(
-                  new URL(SUB2API_AUTH_REFRESH_ENDPOINT, deployment.origin)
-                    .href,
-                  {
-                    method: "POST",
-                    headers: {
-                      "Content-Type": "application/json",
-                      "X-CSRF-Token": csrf,
-                    },
-                    body: "{}",
-                    credentials: "include",
-                    redirect: "error",
-                    cache: "no-store",
-                    signal,
-                  },
-                ),
-              ),
+              await assertResponse(refreshResponse),
               SUB2API_AUTH_REFRESH_ENDPOINT,
             )
             const bearer =
@@ -233,7 +240,7 @@ export function createSub2ApiCookieBearerSession(deployment: Deployment) {
               csrf: refreshedCsrf,
               expiresAt,
             }
-            uncertainCsrf = null
+            uncertainRefresh = undefined
             return describe(expectedUserId)
           } catch {
             return null
