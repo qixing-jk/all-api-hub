@@ -27,6 +27,7 @@ export type RouteSwitchRow = {
   scope: Omit<PublishedModelOffer["scope"], "kind">
   row: ProjectedQuoteRow
   incomplete?: boolean
+  unpricedAtPreview: boolean
 }
 
 /** Only published schedules without a scenario quote follow the preview clock. */
@@ -71,7 +72,9 @@ export function switchRows(
       !row.routeQuote &&
       row.rates.some(([, r]) => r.unit === PRICE_RATE_UNITS.TOKEN) &&
       meters.some((meter) => !row.rates.some(([m]) => meter === m))
-    return scope ? [{ scope, row, incomplete }] : []
+    const unpricedAtPreview =
+      previewing && !row.rates.length && hasTimedRates(row)
+    return scope ? [{ scope, row, incomplete, unpricedAtPreview }] : []
   })
 }
 
@@ -188,6 +191,8 @@ export function compareRoutes(
   const primary = active?.points[0]
   const minimum =
     primary &&
+    // A missing timed rate leaves the minimum unknown, but never affects scenario quotes.
+    (!primary.meter || !routes.some((route) => route.unpricedAtPreview)) &&
     findPriceMinima(
       routes.flatMap(({ points, scope, incomplete }) =>
         points[0] && !incomplete ? [{ ...points[0], id: scope.id }] : [],

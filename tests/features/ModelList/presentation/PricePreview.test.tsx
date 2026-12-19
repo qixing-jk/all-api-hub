@@ -912,3 +912,35 @@ it("does not label a conditional-only route as a base rate when live projection 
     previewRouteRows([conditional], { at: nightAt, preview: false })[0],
   ).toBe(conditional)
 })
+
+it("keeps pairwise deltas but withholds the minimum when a timed route cannot be priced", () => {
+  const rows = [
+    route("fixed", [row("base", 2)]),
+    route("valid", [row("base", 4), row("night", 1, valley)]),
+    route("mixed", [
+      row("base", 3),
+      row("night", 0.5, valley),
+      row("other", 6, { ...valley, timeZone: "UTC" }),
+    ]),
+  ]
+  renderModelList(
+    <PricePreview timeZone={zone}>
+      <ModelGroupQuotes
+        groups={["fixed", "valid", "mixed"]}
+        currentGroup="fixed"
+        currentOffer={rows[0]!.offer}
+        currentPrice={rows[0]}
+        hasRouteOffer
+        showQuickSwitch
+        readRows={() => rows}
+        onSelect={vi.fn()}
+        part={QUOTE_PARTS.SUMMARY}
+      />
+    </PricePreview>,
+  )
+  fireEvent.click(screen.getByText("00:30"))
+  expect(screen.getByText("-50%")).toBeVisible()
+  expect(screen.queryByText("modelList:groupQuotes.lowest")).toBeNull()
+  fireEvent.click(screen.getByText(/pricePreview.restore/))
+  expect(screen.getByText("modelList:groupQuotes.lowest")).toBeVisible()
+})
