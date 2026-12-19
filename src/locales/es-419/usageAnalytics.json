@@ -121,7 +121,7 @@
     "warning": {
       "pruneFailed": "Se guardaron los ajustes, pero no se pudo eliminar el historial vencido. Vuelve a aplicar los ajustes.",
       "scheduleFallback": "Este navegador no admite sincronización programada, así que se cambió a \"Después de actualizar la cuenta\": {{warning}}",
-      "syncCompletedWithIssues": "Sincronización completada con seguimiento necesario (exitosas: {{success}}, omitidas: {{skipped}}, errores: {{error}}, no compatibles: {{unsupported}})"
+      "syncCompletedWithIssues": "Sincronización completada con seguimiento necesario (exitosas: {{success}}, parciales: {{partial}}, omitidas: {{skipped}}, errores: {{error}}, no compatibles: {{unsupported}})"
     }
   },
   "settings": {

@@ -5,7 +5,10 @@ import { describe, expect, it, vi } from "vitest"
 
 import { SETTINGS_ANCHORS } from "~/constants/settingsAnchors"
 import UsageHistorySyncSettingsSection from "~/features/BasicSettings/components/tabs/UsageHistorySync/UsageHistorySyncSettingsSection"
-import { USAGE_HISTORY_SCHEDULE_MODE } from "~/types/usageHistory"
+import {
+  USAGE_HISTORY_SCHEDULE_MODE,
+  type UsageHistoryScheduleMode,
+} from "~/types/usageHistory"
 import { createDeferred } from "~~/tests/test-utils/deferred"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 import { fireEvent, render, screen, waitFor } from "~~/tests/test-utils/render"
@@ -13,6 +16,52 @@ import { fireEvent, render, screen, waitFor } from "~~/tests/test-utils/render"
 const noop = vi.fn()
 
 describe("UsageHistorySyncSettingsSection", () => {
+  it("allows a paused profile to leave an unsupported timer and choose manual sync", async () => {
+    const user = userEvent.setup()
+    function Subject() {
+      const [mode, setMode] = useState<UsageHistoryScheduleMode>(
+        USAGE_HISTORY_SCHEDULE_MODE.ALARM,
+      )
+      return (
+        <UsageHistorySyncSettingsSection
+          reset={{
+            onReset: async () => ({ ok: true }),
+            resetDisabled: true,
+            resetRequiresConfirmation: false,
+          }}
+          enabled={false}
+          onEnabledChange={noop}
+          retentionDays={30}
+          onRetentionDaysChange={noop}
+          scheduleMode={mode}
+          onScheduleModeChange={setMode}
+          syncIntervalMinutes={360}
+          onSyncIntervalMinutesChange={noop}
+          alarmsSupported={false}
+          onApplySettings={noop}
+        />
+      )
+    }
+    render(<Subject />, {
+      withUserPreferencesProvider: false,
+      withThemeProvider: false,
+    })
+    const timer = screen.getByRole("switch", {
+      name: "usageAnalytics:settings.timer",
+    })
+    expect(timer).toBeChecked()
+    await user.click(timer)
+    expect(timer).not.toBeChecked()
+    expect(timer).toBeDisabled()
+    const manual = screen.getByRole("switch", {
+      name: "usageAnalytics:settings.scheduleModes.manual",
+    })
+    await user.click(manual)
+    expect(manual).toBeChecked()
+    await user.click(manual)
+    expect(manual).not.toBeChecked()
+  })
+
   it.each([true, false])(
     "sequences Apply after the interval save result %s and permits retry after failure",
     async (saved) => {

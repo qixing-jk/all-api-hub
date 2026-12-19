@@ -145,6 +145,22 @@ describe("usageHistoryScheduler", () => {
     ).toMatchObject({ success: false })
     expect(usageHistoryStorage.pruneAllAccounts).not.toHaveBeenCalled()
   })
+  it("does not prune a newer profile after a conflicting retention save", async () => {
+    vi.mocked(userPreferences.savePreferences).mockResolvedValueOnce({
+      ok: false,
+      reason: { type: "stale", expectedLastUpdated: 1, actualLastUpdated: 2 },
+    })
+    expect(
+      await resolveUsageHistoryUpdateSettingsMessage({
+        settings: { retentionDays: 2 },
+      }),
+    ).toMatchObject({
+      success: false,
+      error: "Usage history settings changed during save",
+    })
+    expect(usageHistoryStorage.pruneAllAccounts).not.toHaveBeenCalled()
+  })
+
   it("reports cleanup separately from a successful settings change", async () => {
     vi.mocked(usageHistoryStorage.pruneAllAccounts).mockResolvedValueOnce(false)
     expect(

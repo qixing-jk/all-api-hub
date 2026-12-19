@@ -33,6 +33,7 @@ export type UsageHistorySyncNowAccountResult = Awaited<
 >
 
 export type UsageHistorySyncNowResponse = RuntimeMessageResponse<{
+  cancelled?: boolean
   totals: {
     success: number
     skipped: number

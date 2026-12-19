@@ -39,13 +39,14 @@ export function useUsageSync(
   data: ReturnType<typeof useUsageAnalyticsData>,
   config: UsageHistoryPreferences,
   preview: boolean,
+  preferencesReady: boolean,
 ) {
   const { t } = useTranslation("usageAnalytics")
   const [open, setOpen] = useState(false)
+  const [reloading, setReloading] = useState(false)
   const [run, setRun] = useState<Run | null>(null)
   const active = useRef<string | null>(null)
   const checked = useRef(false)
-  const cancelled = useRef<string | null>(null)
   const { store, loadData, enabledAccounts } = data
   const now = useCurrentTime()
   const ids = useMemo(() => enabledAccounts.map((a) => a.id), [enabledAccounts])
@@ -93,11 +94,16 @@ export function useUsageSync(
           },
         )
         if (!result?.success) throw Error(result?.error)
-        const totals = result.data?.totals
-        if (totals && !pageOpen && cancelled.current !== runId) {
-          if (totals.error || totals.skipped || totals.unsupported)
+        if (result.data && !pageOpen && !result.data.cancelled) {
+          const { totals, perAccount } = result.data
+          const partial = perAccount.filter((account) => account.partial).length
+          if (partial || totals.error || totals.skipped || totals.unsupported)
             toast.warning(
-              t("messages.warning.syncCompletedWithIssues", totals),
+              t("messages.warning.syncCompletedWithIssues", {
+                ...totals,
+                success: totals.success - partial,
+                partial,
+              }),
               {
                 action: {
                   label: t("syncTab.actions.viewStatus"),
@@ -112,10 +118,14 @@ export function useUsageSync(
           t("messages.error.syncFailed", { error: getErrorMessage(error) }),
         )
       } finally {
-        await loadData({ trackAnalytics: !pageOpen })
-
-        active.current = null
         setRun(null)
+        setReloading(true)
+        try {
+          await loadData({ trackAnalytics: !pageOpen })
+        } finally {
+          active.current = null
+          setReloading(false)
+        }
       }
     },
     [preview, loadData, t],
@@ -123,6 +133,7 @@ export function useUsageSync(
   useEffect(() => {
     if (
       checked.current ||
+      !preferencesReady ||
       preview ||
       !store ||
       data.isLoading ||
@@ -135,7 +146,16 @@ export function useUsageSync(
       config.scheduleMode !== USAGE_HISTORY_SCHEDULE_MODE.MANUAL
     )
       void sync(stale, USAGE_SYNC_MODES.PageOpen)
-  }, [config, data.isLoading, data.loadError, preview, store, stale, sync])
+  }, [
+    config,
+    data.isLoading,
+    data.loadError,
+    preferencesReady,
+    preview,
+    store,
+    stale,
+    sync,
+  ])
   const runId = run?.runId
   useEffect(() => {
     if (!runId) return
@@ -159,25 +179,28 @@ export function useUsageSync(
   }, [runId])
   const cancel = async () => {
     if (!run || run.cancelling) return
-    cancelled.current = run.runId
     setRun({ ...run, cancelling: true })
     try {
-      await sendUsageHistoryMessage(UsageHistoryMessageTypes.ControlSync, {
-        runId: run.runId,
-        cancel: true,
-      })
-    } catch (error) {
-      cancelled.current = null
-      setRun((current) =>
-        current?.runId === run.runId
-          ? { ...current, cancelling: false }
-          : current,
+      const progress = await sendUsageHistoryMessage(
+        UsageHistoryMessageTypes.ControlSync,
+        {
+          runId: run.runId,
+          cancel: true,
+        },
       )
+      if (progress) return
+    } catch (error) {
       toast.error(getErrorMessage(error))
     }
+    setRun((current) =>
+      current?.runId === run.runId
+        ? { ...current, cancelling: false }
+        : current,
+    )
   }
   return {
     run,
+    busy: Boolean(run) || reloading,
     sync,
     cancel,
     ids,

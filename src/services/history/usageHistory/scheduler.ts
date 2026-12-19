@@ -43,6 +43,7 @@ import {
 const logger = createLogger("UsageHistoryScheduler")
 
 interface UsageHistoryBatchSyncResult {
+  cancelled?: boolean
   totals: {
     success: number
     skipped: number
@@ -276,7 +277,8 @@ class UsageHistoryScheduler {
         while (this.runningSync) {
           const previous = this.runningSync.catch(() => null)
           await (cancelled ? Promise.race([previous, cancelled]) : previous)
-          if (run?.controller.signal.aborted) return emptyBatch()
+          if (run?.controller.signal.aborted)
+            return { ...emptyBatch(), cancelled: true }
         }
       }
       this.runningSync = this.performSync(params, run).finally(() => {
@@ -293,9 +295,8 @@ class UsageHistoryScheduler {
     activeRun?: PageRun,
   ): Promise<UsageHistoryBatchSyncResult | null> {
     try {
-      const prefs = params.force
-        ? await userPreferences.getPreferences()
-        : await userPreferences.getPreferencesStrict()
+      // A failed read must not expand a manual request to the new-profile window.
+      const prefs = await userPreferences.getPreferencesStrict()
       const config = prefs.usageHistory ?? DEFAULT_USAGE_HISTORY_PREFERENCES
 
       const scheduleMismatch =
@@ -343,6 +344,13 @@ class UsageHistoryScheduler {
         return acc
       }, emptyTotals())
 
+      // A final successful write can win the race with a late cancellation.
+      if (
+        activeRun?.controller.signal.aborted &&
+        (perAccount.length < accounts.length ||
+          perAccount.at(-1)?.status === "skipped")
+      )
+        return { totals, perAccount, cancelled: true }
       return { totals, perAccount }
     } catch (error) {
       logger.error("Sync run failed", error)

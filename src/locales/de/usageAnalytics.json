@@ -121,7 +121,7 @@
     "warning": {
       "pruneFailed": "Einstellungen gespeichert. Alte Einträge konnten nicht gelöscht werden. Wende die Einstellungen erneut an.",
       "scheduleFallback": "Dieser Browser unterstützt keine geplante Synchronisierung, daher wurde er auf „Nach Kontoaktualisierung“ umgestellt: {{warning}}",
-      "syncCompletedWithIssues": "Synchronisierung abgeschlossen; weitere Prüfung erforderlich (Erfolg: {{success}}, übersprungen: {{skipped}}, Fehler: {{error}}, nicht unterstützt: {{unsupported}})"
+      "syncCompletedWithIssues": "Synchronisierung abgeschlossen; weitere Prüfung erforderlich (Erfolg: {{success}}, teilweise: {{partial}}, übersprungen: {{skipped}}, Fehler: {{error}}, nicht unterstützt: {{unsupported}})"
     }
   },
   "settings": {

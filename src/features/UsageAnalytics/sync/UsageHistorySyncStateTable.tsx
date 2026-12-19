@@ -397,7 +397,7 @@ export default function UsageHistorySyncStateTable({
               <TableRow>
                 <TableCell
                   colSpan={columns.length}
-                  className="h-32 text-center"
+                  className="h-32 text-center @max-xl:col-span-4"
                 >
                   <div className="text-sm text-muted-foreground">
                     {hasAnyAccounts

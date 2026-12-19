@@ -121,7 +121,7 @@
     "warning": {
       "pruneFailed": "Đã lưu cài đặt nhưng không thể xóa lịch sử đã hết hạn. Hãy áp dụng lại cài đặt.",
       "scheduleFallback": "Trình duyệt hiện tại không hỗ trợ lên lịch, đã tự động chuyển sang \"Đồng bộ sau khi làm mới tài khoản\": {{warning}}",
-      "syncCompletedWithIssues": "Đồng bộ hoàn tất, nhưng vẫn còn tài khoản chưa xong (Thành công: {{success}}, Bỏ qua: {{skipped}}, Thất bại: {{error}}, Không hỗ trợ: {{unsupported}})"
+      "syncCompletedWithIssues": "Đồng bộ hoàn tất, nhưng vẫn còn tài khoản chưa xong (Thành công: {{success}}, một phần: {{partial}}, Bỏ qua: {{skipped}}, Thất bại: {{error}}, Không hỗ trợ: {{unsupported}})"
     }
   },
   "settings": {

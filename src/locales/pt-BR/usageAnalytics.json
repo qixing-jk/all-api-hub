@@ -121,7 +121,7 @@
     "warning": {
       "pruneFailed": "Configurações salvas. Não foi possível excluir o histórico expirado. Aplique as configurações novamente.",
       "scheduleFallback": "Este navegador não suporta sincronização agendada, por isso foi alterado para \"Após atualização da conta\": {{warning}}",
-      "syncCompletedWithIssues": "Sincronização concluída com acompanhamento necessário (sucesso: {{success}}, ignorado: {{skipped}}, erro: {{error}}, sem suporte: {{unsupported}})"
+      "syncCompletedWithIssues": "Sincronização concluída com acompanhamento necessário (sucesso: {{success}}, parciais: {{partial}}, ignorado: {{skipped}}, erro: {{error}}, sem suporte: {{unsupported}})"
     }
   },
   "settings": {

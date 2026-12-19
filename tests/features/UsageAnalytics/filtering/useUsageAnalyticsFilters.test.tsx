@@ -234,6 +234,45 @@ describe("useUsageAnalyticsFilters", () => {
     })
   })
 
+  it("keeps valid custom dates and clamps pruned endpoints before exporting", async () => {
+    const account = buildSiteAccount({ id: "a" })
+    const { result, rerender } = renderHook(
+      ({ days }: { days: string[] }) => {
+        const data = createEmptyUsageHistoryAccountStore()
+        for (const day of days)
+          data.daily[day] = {
+            requests: 1,
+            totalTokens: 2,
+            promptTokens: 1,
+            completionTokens: 1,
+          }
+        return useUsageAnalyticsFilters({
+          enabledAccounts: [account],
+          store: createStore({ a: data }),
+          disabledAccountIdSet: new Set<string>(),
+          isLoading: false,
+        })
+      },
+      { initialProps: { days: ["2026-01-01", "2026-01-10"] } },
+    )
+    await waitFor(() => expect(result.current).toBeTruthy())
+    act(() => {
+      result.current.setEndDay("2026-01-08")
+      result.current.setStartDay("2026-01-02")
+    })
+    rerender({ days: ["2026-01-05", "2026-01-10"] })
+    expect(result.current.exportSelection).toMatchObject({
+      startDay: "2026-01-05",
+      endDay: "2026-01-08",
+    })
+    rerender({ days: ["2026-01-09", "2026-01-10"] })
+    expect(result.current.dayKeysInRange).toEqual(["2026-01-09"])
+    rerender({ days: ["2026-01-01", "2026-01-06"] })
+    expect(result.current.dayKeysInRange).toEqual(["2026-01-06"])
+    act(() => result.current.reset())
+    expect(result.current.range).toBe(7)
+  })
+
   it("derives a rolling default range, ignores out-of-range token usage, and normalizes inverted dates", async () => {
     const account = buildSiteAccount({
       id: "account-a",

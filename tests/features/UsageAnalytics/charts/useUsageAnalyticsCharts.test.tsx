@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest"
 
+import { REFERENCE_COST_KEY } from "~/features/UsageAnalytics/charts/echartsOptions"
 import { usageCost } from "~/features/UsageAnalytics/charts/periods"
 import { useUsageAnalyticsCharts } from "~/features/UsageAnalytics/charts/useUsageAnalyticsCharts"
+import { createUsageAnalyticsPreview } from "~/features/UsageAnalytics/data/createUsageAnalyticsPreview"
 import { USAGE_RANGE_DAYS } from "~/features/UsageAnalytics/filtering/ranges"
 import { computeUsageHistoryExport } from "~/services/history/usageHistory/analytics"
 import {
@@ -73,6 +75,73 @@ function costFilters(costs: string[], referenceOnly = false) {
 }
 
 describe("Usage Analytics model cost charts", () => {
+  it("scopes account totals and P95 to one token and model, preserving missing days", async () => {
+    const { store, accounts } = createUsageAnalyticsPreview("mixed")
+    const days = Object.keys(store.accounts[accounts[0]!.id]!.daily)
+      .sort()
+      .slice(-7)
+    const exportPreview = computeUsageHistoryExport({
+      store,
+      selection: {
+        accountIds: accounts.map((a) => a.id),
+        startDay: days[0]!,
+        endDay: days.at(-1)!,
+      },
+    })
+    const filters = {
+      ...costFilters([]),
+      dayKeysInRange: days,
+      exportPreview,
+      selectedTokenIds: ["1", "missing"],
+    }
+    const { result } = renderHook(() => useUsageAnalyticsCharts({ filters }))
+    await waitFor(() => expect(result.current.models).toHaveLength(1))
+    act(() => {
+      result.current.toggleModel("gpt-4.1-mini")
+      result.current.setMetric("p95")
+      result.current.setOverlay(true)
+    })
+    expect(result.current.latency?.count).toBe(12)
+    expect(
+      result.current.accountTotalsFullRows.map((row) => row.totalTokens),
+    ).toEqual([7450, 7450, 7450, 7450])
+    expect(result.current.trend.series).toMatchObject([
+      { data: [7, null, null, 4, null, null, 1] },
+      { data: [4, 0, 0, 4, 0, 0, 4] },
+    ])
+  })
+  it("separates identically labelled quotas and keeps unavailable costs distinct from zero", async () => {
+    const filters = costFilters([])
+    const daily = filters.exportPreview.fused.daily[filters.startDay]!
+    daily.consumption = ["alpha", "beta"].map((id, index) =>
+      buildFinancialPeriodFact({
+        accountId: id,
+        value: String(index * 1000),
+        asset: {
+          kind: "quota",
+          id,
+          label: "Token",
+          displayScale: 1000,
+          displayLabel: "K Token",
+        },
+      }),
+    )
+    const { result } = renderHook(() => useUsageAnalyticsCharts({ filters }))
+    await waitFor(() =>
+      expect(result.current.dailyCostChoices.map((c) => c.label)).toEqual([
+        "K Token #1",
+        "K Token #2",
+      ]),
+    )
+    expect(usageCost(daily, result.current.dailyCostChoices[0]!.key)).toBe(0)
+    expect(usageCost(daily, result.current.dailyCostChoices[1]!.key)).toBe(1)
+    expect(usageCost(daily, REFERENCE_COST_KEY)).toBeNull()
+    const unpriced = { ...daily, consumption: undefined }
+    expect(
+      usageCost(unpriced, result.current.dailyCostChoices[1]!.key),
+    ).toBeNull()
+  })
+
   it("clears a focus missing from a narrower selection even after broadening it", async () => {
     const filters = costFilters(["1", "2"])
     const { result, rerender } = renderHook(

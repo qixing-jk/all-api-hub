@@ -43,7 +43,21 @@ export function UsageHealthControls({ report }: { report: UsageReport }) {
   const syncLabel = filtered
     ? t("syncTab.actions.syncSelected") + " · " + targets.length
     : t("actions.syncNow")
-  if (s.preview || !s.ids.length) return null
+  if (s.preview) return null
+  if (!s.ids.length) {
+    if (!data.hasLoadedData || data.loadError) return null
+    return (
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={data.isLoading}
+        leftIcon={<RefreshCw className="size-4" />}
+        onClick={() => void data.loadData({ trackAnalytics: true })}
+      >
+        {t("common:actions.refresh")}
+      </Button>
+    )
+  }
   return (
     <div className="flex max-w-full flex-wrap items-center gap-1">
       <button
@@ -74,8 +88,7 @@ export function UsageHealthControls({ report }: { report: UsageReport }) {
         />
         {s.run ? (
           <span>
-            {t("syncTab.actions.syncing")}{" "}
-            {Math.min(s.run.completed + 1, s.run.total)}/{s.run.total}
+            {t("syncTab.actions.syncing")} {s.run.completed}/{s.run.total}
           </span>
         ) : unknown ? (
           t("dashboard.health")
@@ -184,7 +197,7 @@ export function UsageHealthSheet({ report }: { report: UsageReport }) {
             )}
             <Button
               size="sm"
-              disabled={!!s.run || !s.ids.length}
+              disabled={s.busy || !s.ids.length}
               onClick={() => void s.sync(s.ids)}
             >
               {t("actions.syncNow")} · {s.ids.length}
@@ -193,7 +206,7 @@ export function UsageHealthSheet({ report }: { report: UsageReport }) {
               <Button
                 variant="outline"
                 size="sm"
-                disabled={!!s.run}
+                disabled={s.busy}
                 onClick={() =>
                   void s.sync(s.stale, USAGE_SYNC_MODES.PendingOnly)
                 }
@@ -205,7 +218,7 @@ export function UsageHealthSheet({ report }: { report: UsageReport }) {
               <Button
                 variant="outline"
                 size="sm"
-                disabled={!!s.run}
+                disabled={s.busy}
                 onClick={() => void s.sync(s.issues)}
               >
                 {t("common:actions.retry")} · {s.issues.length}
@@ -214,7 +227,7 @@ export function UsageHealthSheet({ report }: { report: UsageReport }) {
             <Button
               variant="ghost"
               size="sm"
-              disabled={!!s.run || data.isLoading}
+              disabled={s.busy || data.isLoading}
               onClick={() => void data.loadData()}
             >
               {data.loadError
@@ -232,7 +245,7 @@ export function UsageHealthSheet({ report }: { report: UsageReport }) {
             rows={rows}
             hasAnyAccounts={s.ids.length > 0}
             isLoading={data.isLoading}
-            isSyncingAll={Boolean(s.run)}
+            isSyncingAll={s.busy}
             syncingAccountIds={new Set()}
             onSyncAccounts={s.sync}
           />

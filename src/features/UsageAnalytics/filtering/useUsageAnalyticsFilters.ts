@@ -87,6 +87,15 @@ export const useUsageAnalyticsFilters = (params: {
   const minDay = availableDayKeys[0] ?? ""
   const maxDay = availableDayKeys[availableDayKeys.length - 1] ?? ""
 
+  // Reconcile both endpoints together when retention or account changes narrow the store.
+  if (custom && minDay && maxDay) {
+    const clampDay = (day: DayKey) =>
+      day < minDay ? minDay : day > maxDay ? maxDay : day
+    const start = clampDay(custom.start)
+    const end = clampDay(custom.end)
+    if (start !== custom.start || end !== custom.end) setCustom({ start, end })
+  }
+
   const suggested =
     range && maxDay ? subtractDaysFromDayKey(maxDay, range - 1) : minDay
   const startDay = custom?.start ?? (suggested < minDay ? minDay : suggested)

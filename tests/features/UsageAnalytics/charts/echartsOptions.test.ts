@@ -187,6 +187,15 @@ describe("UsageAnalytics echartsOptions", () => {
       requestLabel: "Requests",
     }
     expect(buildUsageTrend({ ...data, requests: [0, 8] }).legend).toBeDefined()
+    const sparse = buildUsageTrend({
+      ...data,
+      values: [...Array<number>(14).fill(1), null],
+    })
+    expect(sparse.series).toMatchObject([{ showSymbol: true }])
+    const axis = sparse.xAxis as {
+      axisLabel: { formatter: (day: string) => string }
+    }
+    expect(axis.axisLabel.formatter("2026-01-01 – 2026-01-07")).toBe("01-01")
     expect(buildUsageTrend(data).series).toMatchObject([
       { name: "P95", data: [null, 1] },
     ])
@@ -589,6 +598,11 @@ describe("UsageAnalytics echartsOptions", () => {
       valuesByModelAndDay: { "gpt-4": { "2026-01-02": 2 } },
       seriesLabel: "Tokens",
     }) as any
+    expect(heatmap.tooltip.formatter({ data: heatmap.series[0].data[1] })).toBe(
+      "gpt-4\n2026-01-02\nTokens 2",
+    )
+    expect(heatmap.tooltip.formatter([])).toBe("")
+    expect(heatmap.xAxis.axisLabel.formatter("09")).toBe("09")
     expect(heatmap.visualMap.formatter(14289870)).not.toBe("14289870")
     expect(heatmap.series[0].data).toEqual([
       [0, 0, 0],

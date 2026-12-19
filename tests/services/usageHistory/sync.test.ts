@@ -401,39 +401,46 @@ describe("usageHistory sync (MSW)", () => {
     )
   })
 
-  it("uses user-command protection only on manual sync and cancels before advancing a page cursor", async () => {
-    const accountId = await createTestAccount("https://manual.invalid")
-    const controller = new AbortController()
-    const request = vi
-      .spyOn(newApiFamilyRequests, "data")
-      .mockImplementation(async () => {
-        controller.abort()
-        return { items: [], total: 201 }
+  it.each([0, 201])(
+    "uses user-command protection only on manual sync and cancels before advancing a page cursor (total %i)",
+    async (total) => {
+      const accountId = await createTestAccount("https://manual.invalid")
+      const controller = new AbortController()
+      const request = vi
+        .spyOn(newApiFamilyRequests, "data")
+        .mockImplementation(async () => {
+          controller.abort()
+          return { items: [], total }
+        })
+      const result = await syncUsageHistoryForAccount({
+        accountId,
+        trigger: USAGE_HISTORY_SYNC_TRIGGERS.Manual,
+        force: true,
+        signal: controller.signal,
       })
-    const result = await syncUsageHistoryForAccount({
-      accountId,
-      trigger: USAGE_HISTORY_SYNC_TRIGGERS.Manual,
-      force: true,
-      signal: controller.signal,
-    })
-    expect(request.mock.calls[0]?.[0].protectionBypassExecution).toMatchObject({
-      kind: "user_command",
-      command: "sync_usage_history",
-      surface: "options",
-    })
-    expect(result.status).toBe("skipped")
-    expect(request).toHaveBeenCalledOnce()
-    expect(
-      (await usageHistoryStorage.getAccountStore(accountId)).status.state,
-    ).toBe("never")
-    request.mockResolvedValue({ items: [], total: 0 })
-    await syncUsageHistoryForAccount({
-      accountId,
-      trigger: USAGE_HISTORY_SYNC_TRIGGERS.PageOpen,
-    })
-    expect(request).toHaveBeenCalledTimes(2)
-    expect(request.mock.calls[1]?.[0].protectionBypassExecution).toBeUndefined()
-  })
+      expect(
+        request.mock.calls[0]?.[0].protectionBypassExecution,
+      ).toMatchObject({
+        kind: "user_command",
+        command: "sync_usage_history",
+        surface: "options",
+      })
+      expect(result.status).toBe("skipped")
+      expect(request).toHaveBeenCalledOnce()
+      expect(
+        (await usageHistoryStorage.getAccountStore(accountId)).status.state,
+      ).toBe("never")
+      request.mockResolvedValue({ items: [], total: 0 })
+      await syncUsageHistoryForAccount({
+        accountId,
+        trigger: USAGE_HISTORY_SYNC_TRIGGERS.PageOpen,
+      })
+      expect(request).toHaveBeenCalledTimes(2)
+      expect(
+        request.mock.calls[1]?.[0].protectionBypassExecution,
+      ).toBeUndefined()
+    },
+  )
 
   it.each([true, false])(
     "rechecks pending targets against current history for manual commands (enabled=%s)",
@@ -530,7 +537,104 @@ describe("usageHistory sync (MSW)", () => {
     },
   )
 
-  it("does not admit automatic imports on failed preference reads", async () => {
+  it.each([
+    { enabled: false },
+    { scheduleMode: USAGE_HISTORY_SCHEDULE_MODE.MANUAL },
+  ])(
+    "stops before requesting the next page after a policy change to %j",
+    async (change) => {
+      const accountId = await createTestAccount("https://pages.invalid")
+      await userPreferences.savePreferences({
+        usageHistory: { enabled: true, scheduleMode: "afterRefresh" },
+      })
+      const request = vi
+        .spyOn(newApiFamilyRequests, "data")
+        .mockImplementation(async () => {
+          await userPreferences.savePreferences({ usageHistory: change })
+          return { items: [], total: REQUEST_CONFIG.DEFAULT_PAGE_SIZE + 1 }
+        })
+      const result = await usageHistoryScheduler.runPageSync({
+        pageOpen: true,
+        accountIds: [accountId],
+      })
+      expect(request).toHaveBeenCalledTimes(1)
+      expect(result?.totals.skipped).toBe(1)
+      expect(
+        (await usageHistoryStorage.getSyncState(accountId)).status
+          .lastSuccessAt,
+      ).toBeUndefined()
+    },
+  )
+
+  it("retains the success receipt if the final write wins cancellation", async () => {
+    const accountId = await createTestAccount("https://final.invalid")
+    const commit = usageHistoryStorage.commitSync.bind(usageHistoryStorage)
+    vi.spyOn(usageHistoryStorage, "commitSync").mockImplementationOnce(
+      async (...args) => {
+        const receipt = await commit(...args)
+        usageHistoryScheduler.controlSync("final", true)
+        return receipt
+      },
+    )
+    vi.spyOn(newApiFamilyRequests, "data").mockResolvedValue({
+      items: [],
+      total: 0,
+    })
+    const result = await usageHistoryScheduler.runPageSync({
+      runId: "final",
+      accountIds: [accountId],
+    })
+    expect(result?.totals.success).toBe(1)
+    expect(result?.cancelled).toBeFalsy()
+  })
+
+  it("skips a pre-cancelled account without issuing a request", async () => {
+    const accountId = await createTestAccount("https://aborted.invalid")
+    const request = vi
+      .spyOn(newApiFamilyRequests, "data")
+      .mockResolvedValue({ items: [], total: 0 })
+    const result = await syncUsageHistoryForAccount({
+      accountId,
+      trigger: USAGE_HISTORY_SYNC_TRIGGERS.Manual,
+      force: true,
+      signal: AbortSignal.abort(),
+    })
+    expect(request).not.toHaveBeenCalled()
+    expect(result.status).toBe("skipped")
+  })
+
+  it("cancels a collected account while its locked commit reads retention", async () => {
+    const accountId = await createTestAccount("https://cancel.invalid")
+    const before = await usageHistoryStorage.getSyncState(accountId)
+    const prefs = await userPreferences.getPreferencesStrict()
+    vi.spyOn(newApiFamilyRequests, "data").mockImplementation(async () => {
+      vi.spyOn(userPreferences, "getPreferencesStrict").mockImplementationOnce(
+        async () => {
+          expect(usageHistoryScheduler.controlSync("commit", true)).toEqual({
+            completed: 0,
+          })
+          return prefs
+        },
+      )
+      return {
+        items: [
+          createConsumeLogItem({ created_at: Math.floor(Date.now() / 1000) }),
+        ],
+        total: 1,
+      }
+    })
+    const result = await usageHistoryScheduler.runPageSync({
+      runId: "commit",
+      accountIds: [accountId],
+    })
+    expect(await usageHistoryStorage.getSyncState(accountId)).toEqual(before)
+    expect(result).toMatchObject({
+      cancelled: true,
+      totals: { skipped: 1, success: 0 },
+    })
+  })
+
+  it("does not admit automatic or manual imports on failed preference reads", async () => {
     const id = await createTestAccount("https://unknown.invalid")
     vi.spyOn(userPreferences, "getPreferencesStrict").mockRejectedValue(
       new Error("read failed"),
@@ -548,7 +652,12 @@ describe("usageHistory sync (MSW)", () => {
       .spyOn(newApiFamilyRequests, "data")
       .mockResolvedValue({ items: [], total: 0 })
     await usageHistoryScheduler.runAfterRefreshSync([id])
+    const manual = await resolveUsageHistorySyncNowMessage({
+      accountIds: [id],
+      runId: "manual",
+    })
     expect(request).not.toHaveBeenCalled()
+    expect(manual).toMatchObject({ success: false, error: "read failed" })
   })
 
   it.each([false, true])(

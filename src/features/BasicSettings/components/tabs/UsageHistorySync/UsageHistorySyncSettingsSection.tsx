@@ -154,7 +154,11 @@ export default function UsageHistorySyncSettingsSection({
               id={SETTINGS_ANCHORS.USAGE_HISTORY_SCHEDULE_MODE}
               aria-label={t("settings.timer")}
               checked={scheduleMode === USAGE_HISTORY_SCHEDULE_MODE.ALARM}
-              disabled={isSavingSettings || !alarmsSupported}
+              disabled={
+                isSavingSettings ||
+                (!alarmsSupported &&
+                  scheduleMode !== USAGE_HISTORY_SCHEDULE_MODE.ALARM)
+              }
               onChange={(value) =>
                 onScheduleModeChange(
                   value

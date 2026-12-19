@@ -121,7 +121,7 @@
     "warning": {
       "pruneFailed": "Settings saved. Expired history could not be removed. Apply settings again to retry.",
       "scheduleFallback": "This browser does not support scheduled sync, so it has been switched to \"After account refresh\": {{warning}}",
-      "syncCompletedWithIssues": "Sync completed with follow-up needed (success: {{success}}, skipped: {{skipped}}, error: {{error}}, unsupported: {{unsupported}})"
+      "syncCompletedWithIssues": "Sync completed with follow-up needed (success: {{success}}, partial: {{partial}}, skipped: {{skipped}}, error: {{error}}, unsupported: {{unsupported}})"
     }
   },
   "settings": {

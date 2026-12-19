@@ -115,6 +115,57 @@ test.beforeEach(async ({ context, page }) => {
   await stubLlmMetadataIndex(context)
 })
 
+test("reloads accounts locally and spans the compact search result", async ({
+  context,
+  extensionId,
+  page,
+}, testInfo) => {
+  const worker = await getServiceWorker(context)
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.setViewportSize({ width: 390, height: 850 })
+  await seedUserPreferences(worker, {
+    autoRefresh: false,
+    usageHistory: {
+      enabled: true,
+      scheduleMode: USAGE_HISTORY_SCHEDULE_MODE.MANUAL,
+      retentionDays: 7,
+      syncIntervalMinutes: 360,
+    },
+  })
+  await seedStoredAccounts(worker, [])
+  await page.goto(analytics(extensionId))
+  await waitForExtensionRoot(page)
+  await expect(
+    page.getByRole("button", { name: "Add account", exact: true }),
+  ).toBeVisible()
+  await page.screenshot({
+    path: testInfo.outputPath("no-targets.png"),
+    animations: "disabled",
+  })
+  await seedStoredAccounts(worker, [
+    createStoredAccount({
+      id: "local",
+      site_name: "Local account",
+      site_url: "https://local.example.com",
+    }),
+  ])
+  await page.getByRole("button", { name: "Refresh", exact: true }).click()
+  await page.getByRole("button", { name: "Sync health" }).click()
+  const panel = page.getByRole("dialog")
+  await panel.getByRole("textbox").fill("missing")
+  const message = panel.getByText("No accounts match the current search.")
+  await expect(message).toBeVisible()
+  await panel.screenshot({
+    path: testInfo.outputPath("compact.png"),
+    animations: "disabled",
+  })
+  expect(
+    await message.evaluate(
+      (el) => el.clientWidth / el.closest("tr")!.clientWidth,
+    ),
+  ).toBeGreaterThan(0.9)
+})
+
 test("keeps account controls available when history cannot be read and recovers on retry", async ({
   context,
   extensionId,
@@ -471,6 +522,19 @@ test("opens with cached data, cancels a stale import, resumes only that account 
       trend.getByRole("button", { name: "Requests", exact: true }),
     ).toContainText("3")
     await expect.poll(() => calls).toEqual(["old.example.com"])
+    await page.screenshot({
+      path: test.info().outputPath("queued.png"),
+      animations: "disabled",
+      clip: {
+        x: 0,
+        y: 0,
+        width: Math.min(1280, page.viewportSize()!.width),
+        height: 440,
+      },
+    })
+    await expect(
+      page.getByRole("button", { name: "Sync health" }),
+    ).toContainText("0/1")
     await page.getByRole("button", { name: "Cancel", exact: true }).click()
     await expect(
       page.getByRole("button", { name: "Cancel", exact: true }),

@@ -357,7 +357,21 @@ export async function syncUsageHistoryForAccount(params: {
 
     const cancelled = () =>
       emptySyncSummary(accountId, USAGE_HISTORY_SYNC_RESULTS.Skipped)
-    if (params.signal?.aborted) return cancelled()
+    // Recheck page-entry policy immediately before each provider request.
+    const mayFetch = async () => {
+      if (trigger === USAGE_HISTORY_SYNC_TRIGGERS.PageOpen) {
+        const current = getUsageHistoryPreferences(
+          await userPreferences.getPreferencesStrict(),
+        )
+        if (
+          !current.enabled ||
+          current.scheduleMode === USAGE_HISTORY_SCHEDULE_MODE.MANUAL
+        )
+          return false
+      }
+      return !params.signal?.aborted
+    }
+    if (!(await mayFetch())) return cancelled()
     const firstPage = await fetchConsumeLogPage({
       siteType: account.site_type,
       request: apiRequest,
@@ -393,6 +407,7 @@ export async function syncUsageHistoryForAccount(params: {
         break
       }
 
+      if (page !== 1 && !(await mayFetch())) return cancelled()
       const logData =
         page === 1
           ? firstPage
@@ -415,6 +430,7 @@ export async function syncUsageHistoryForAccount(params: {
 
     if (params.signal?.aborted) return cancelled()
     const { ingestedCount } = await usageHistoryStorage.commitSync(accountId, {
+      signal: params.signal,
       items: collectedItems,
       nowMs,
       partial,

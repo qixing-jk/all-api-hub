@@ -121,7 +121,7 @@
     "warning": {
       "pruneFailed": "設定を保存しましたが、期限切れの履歴を削除できませんでした。設定を再度適用してください。",
       "scheduleFallback": "このブラウザでは定期実行をサポートしていないため、「アカウント更新後」に自動で切り替えました: {{warning}}",
-      "syncCompletedWithIssues": "同期は完了しましたが、未完了のアカウントがあります（成功: {{success}}、スキップ: {{skipped}}、エラー: {{error}}、未対応: {{unsupported}}）"
+      "syncCompletedWithIssues": "同期は完了しましたが、未完了のアカウントがあります（成功: {{success}}, 一部のみ取り込み: {{partial}}、スキップ: {{skipped}}、エラー: {{error}}、未対応: {{unsupported}}）"
     }
   },
   "settings": {

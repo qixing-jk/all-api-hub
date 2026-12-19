@@ -121,7 +121,7 @@
     "warning": {
       "pruneFailed": "设置已保存，但未能清理过期历史。请重新应用设置。",
       "scheduleFallback": "当前浏览器不支持定时调度，已自动改为“账号刷新后同步”：{{warning}}",
-      "syncCompletedWithIssues": "同步已完成，但仍有未完成账号（成功：{{success}}，跳过：{{skipped}}，失败：{{error}}，不支持：{{unsupported}}）"
+      "syncCompletedWithIssues": "同步已完成，但仍有未完成账号（成功：{{success}}，部分导入：{{partial}}，跳过：{{skipped}}，失败：{{error}}，不支持：{{unsupported}}）"
     }
   },
   "settings": {

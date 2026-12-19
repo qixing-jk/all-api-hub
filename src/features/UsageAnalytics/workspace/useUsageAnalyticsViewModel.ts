@@ -19,7 +19,11 @@ import { useUsageSync } from "../sync/useUsageSync"
 export function useUsageAnalyticsViewModel(
   preview?: ReturnType<typeof createUsageAnalyticsPreview>,
 ) {
-  const { currencyType, preferences } = useUserPreferencesContext()
+  const {
+    currencyType,
+    preferences,
+    isLoading: preferencesLoading,
+  } = useUserPreferencesContext()
   const saved = useUsageAnalyticsData()
   const data = preview
     ? {
@@ -38,6 +42,7 @@ export function useUsageAnalyticsViewModel(
       ? DEFAULT_USAGE_HISTORY_PREFERENCES
       : (preferences?.usageHistory ?? DEFAULT_USAGE_HISTORY_PREFERENCES),
     Boolean(preview),
+    !preferencesLoading,
   )
   const filters = useUsageAnalyticsFilters(data)
   const { handleExport } = useUsageAnalyticsExport({

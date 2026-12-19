@@ -14,6 +14,7 @@ import {
   PRODUCT_ANALYTICS_RESULTS,
   PRODUCT_ANALYTICS_SURFACE_IDS,
 } from "~/services/productAnalytics/contracts"
+import { tagStorage } from "~/services/tags/tagStorage"
 import type { SiteAccount } from "~/types"
 import { createDeferred } from "~~/tests/test-utils/deferred"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
@@ -42,6 +43,23 @@ describe("useUsageAnalyticsData", () => {
     startProductAnalyticsActionMock.mockReturnValue({
       complete: completeProductAnalyticsActionMock,
     })
+  })
+
+  it("keeps accounts and usage available when tag storage fails", async () => {
+    vi.mocked(accountConfigStore.readAccounts).mockResolvedValue([
+      buildSiteAccount({ id: "active" }),
+    ])
+    vi.mocked(usageHistoryStorage.getStore).mockResolvedValue({
+      schemaVersion: 3,
+      accounts: {},
+    })
+    vi.spyOn(tagStorage, "getTagStore").mockRejectedValueOnce(
+      Error("tags unavailable"),
+    )
+    const { result } = renderHook(() => useUsageAnalyticsData())
+    await waitFor(() => expect(result.current.hasLoadedData).toBe(true))
+    expect(result.current.enabledAccounts.map((a) => a.id)).toEqual(["active"])
+    expect(result.current.loadError).toBeNull()
   })
 
   it("rejects an older complete snapshot after a newer refresh", async () => {

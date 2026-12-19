@@ -121,7 +121,7 @@
     "warning": {
       "pruneFailed": "設定已儲存，但無法清理過期歷史。請重新套用設定。",
       "scheduleFallback": "目前瀏覽器不支援定時排程，已自動改為「帳號重新整理後同步」：{{warning}}",
-      "syncCompletedWithIssues": "同步已完成，但仍有未完成的帳號（成功：{{success}}，跳過：{{skipped}}，失敗：{{error}}，不支援：{{unsupported}}）"
+      "syncCompletedWithIssues": "同步已完成，但仍有未完成的帳號（成功：{{success}}，部分匯入：{{partial}}，跳過：{{skipped}}，失敗：{{error}}，不支援：{{unsupported}}）"
     }
   },
   "settings": {

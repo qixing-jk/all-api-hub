@@ -1,5 +1,5 @@
 import { Check, Plus } from "lucide-react"
-import { useState, type ReactNode } from "react"
+import { useId, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 
 import { EChart } from "~/components/charts/EChart"
@@ -34,6 +34,7 @@ function MetricStrip({ report }: Props) {
   const { t, i18n } = useTranslation("usageAnalytics")
   const { charts: c, referenceCost, currencyType } = report
   const { selectionTotals: total, latency } = c
+  const metricId = useId()
   const metrics: Array<{
     id: TrendMetric
     label: string
@@ -108,6 +109,7 @@ function MetricStrip({ report }: Props) {
           key={m.id}
           type="button"
           aria-label={m.label}
+          aria-describedby={metricId + m.id}
           aria-pressed={c.metric === m.id}
           onClick={() => c.setMetric(m.id)}
           className={cn(
@@ -118,7 +120,10 @@ function MetricStrip({ report }: Props) {
           )}
         >
           <span className="text-xs font-medium">{m.label}</span>
-          <span className="text-lg font-semibold tracking-tight tabular-nums sm:text-2xl">
+          <span
+            id={metricId + m.id}
+            className="text-lg font-semibold tracking-tight tabular-nums sm:text-2xl"
+          >
             {m.value}
           </span>
           <span className="text-xs text-muted-foreground">{m.detail}</span>

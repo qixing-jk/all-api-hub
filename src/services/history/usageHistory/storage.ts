@@ -695,6 +695,7 @@ class UsageHistoryStorage {
       nowMs: number
       partial: boolean
       retentionDays: number
+      signal?: AbortSignal
       timeZone?: string
     },
   ): Promise<{ ingestedCount: number }> {
@@ -704,6 +705,8 @@ class UsageHistoryStorage {
       // Batch settings are a collection snapshot. A settings change that completed
       // while requests were pending owns the retention applied by this commit.
       const preferences = await userPreferences.getPreferencesStrict()
+      // Lock acquisition and both reads can outlive a cancellation request.
+      params.signal?.throwIfAborted()
       const retentionDays =
         preferences.usageHistory?.retentionDays ?? params.retentionDays
       const cutoffDayKey = computeRetentionCutoffDayKey(

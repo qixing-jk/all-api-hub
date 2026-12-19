@@ -174,7 +174,7 @@ function UsageAnalyticsPage({
           <div
             className="h-full bg-primary transition-all"
             style={{
-              width: ((sync.run.completed + 0.5) / sync.run.total) * 100 + "%",
+              width: (sync.run.completed / sync.run.total) * 100 + "%",
             }}
           />
         </div>
@@ -293,7 +293,7 @@ function UsageGuidance({ report }: { report: UsageReport }) {
         </Button>
       ) : (
         <Button
-          disabled={s.preview || Boolean(s.run)}
+          disabled={s.preview || s.busy}
           leftIcon={<RefreshCw className="size-4" />}
           onClick={() => void s.sync(s.ids)}
         >

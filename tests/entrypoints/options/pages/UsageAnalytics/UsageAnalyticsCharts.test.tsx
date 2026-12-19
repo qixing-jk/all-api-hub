@@ -1,3 +1,4 @@
+import { act } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -17,6 +18,7 @@ import {
   createEmptyUsageHistoryLatencyAggregate,
 } from "~/services/history/usageHistory/core"
 import { usageHistoryStorage } from "~/services/history/usageHistory/storage"
+import { buildSiteAccount } from "~~/tests/test-utils/factories"
 import { render, screen, waitFor, within } from "~~/tests/test-utils/render"
 
 const { useUserPreferencesContextMock } = vi.hoisted(() => ({
@@ -182,6 +184,7 @@ describe("UsageAnalytics charts", () => {
     const card = screen.getByRole("button", {
       name: "usageAnalytics:summary.cost",
     })
+    expect(card).toHaveAccessibleDescription(/CNY.*6\.5.*USD.*3\.25/)
     expect(within(card).getByText(/USD.*3\.25/)).toBeVisible()
     const user = userEvent.setup()
     await user.click(card)
@@ -210,6 +213,77 @@ describe("UsageAnalytics charts", () => {
           option?.xAxis?.data?.length === 24,
       )
       .at(-1)
+
+  it("focuses a model from the heatmap and keeps missing costs unpriced", async () => {
+    const day = "2026-01-01"
+    const account = createEmptyUsageHistoryAccountStore()
+    account.daily[day] = createDailyAggregate(30, 0, 2)
+    account.dailyByModel["first"] = { [day]: createDailyAggregate(15, 0) }
+    account.dailyByModel["second"] = { [day]: createDailyAggregate(15, 0) }
+    vi.mocked(accountQueries.getAllAccountsOrThrow).mockResolvedValue([
+      buildSiteAccount({ id: "a" }),
+    ])
+    vi.mocked(usageHistoryStorage.getStore).mockResolvedValue({
+      schemaVersion: 3,
+      accounts: { a: account },
+    })
+    render(<UsageAnalytics />)
+    const unpriced = await screen.findByRole("button", {
+      name: "usageAnalytics:summary.cost",
+    })
+    await userEvent.click(screen.getByRole("button", { name: "≈ P95" }))
+    expect(screen.getByRole("button", { name: "≈ P95" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    )
+    await userEvent.click(unpriced)
+    expect(screen.getAllByText("usageAnalytics:summary.unpriced")).toHaveLength(
+      2,
+    )
+    await userEvent.click(screen.getByText("usageAnalytics:dashboard.cost"))
+    expect(
+      within(
+        screen
+          .getByText("usageAnalytics:charts.modelDistribution.title")
+          .closest<HTMLElement>('[data-slot="card"]')!,
+      ).getByText("balanceHistory:filters.noDataInRange"),
+    ).toBeVisible()
+    const chart = chartForCard("usageAnalytics:dashboard.matrix")
+    const click = chart?.on.mock.calls.find(([name]) => name === "click")?.[1]
+    act(() => click({ data: [0, 0, 15] }))
+    expect(
+      screen.getByRole("button", { name: "usageAnalytics:summary.requests" }),
+    ).toHaveAccessibleDescription("1")
+  })
+
+  it("widens a report with no recent usage to recover an older active day", async () => {
+    const account = createEmptyUsageHistoryAccountStore()
+    account.daily["2026-01-01"] = createDailyAggregate(15, 0)
+    account.daily["2026-01-30"] = createDailyAggregate(0, 0, 0)
+    vi.mocked(accountQueries.getAllAccountsOrThrow).mockResolvedValue([
+      buildSiteAccount({ id: "a" }),
+    ])
+    vi.mocked(usageHistoryStorage.getStore).mockResolvedValue({
+      schemaVersion: 3,
+      accounts: { a: account },
+    })
+    render(<UsageAnalytics />)
+    const hint = await screen.findByText("usageAnalytics:dashboard.noMatchHint")
+    await userEvent.click(
+      within(hint.closest("section")!).getByText(
+        "usageAnalytics:dashboard.days",
+      ),
+    )
+    expect(
+      screen.getByRole("button", { name: "usageAnalytics:summary.requests" }),
+    ).toHaveAccessibleDescription("1")
+    await userEvent.click(
+      screen.getAllByText("usageAnalytics:dashboard.days")[0]!,
+    )
+    expect(
+      screen.getByText("usageAnalytics:dashboard.noMatchHint"),
+    ).toBeVisible()
+  })
 
   it("plots hourly token totals on the usage-time heatmap", async () => {
     vi.mocked(accountQueries.getAllAccountsOrThrow).mockResolvedValue([

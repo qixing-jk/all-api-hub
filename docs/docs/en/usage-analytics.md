@@ -29,7 +29,7 @@ Select costs, total tokens, requests or P95 to change the trend. Overlay request
 
 ## Configure sync
 
-Open **Settings → Basic settings → Account usage**. Usage sync is enabled by default. New users retain 30 days. Existing profiles keep their saved period, or seven days if no period was specified. Expired records are removed only after a shorter retention period is saved. If cleanup fails, the setting stays saved. Apply it again to retry. Only aggregates and sync state are stored locally, without raw logs.
+Open **Settings → Basic settings → Account usage**. Usage sync is enabled by default. New users retain 30 days. Existing profiles keep their saved period, or seven days if no period was specified. Saving a shorter retention period removes expired records. Each successful sync also removes expired records for that account. If cleanup fails, the setting stays saved. Apply it again to retry. Only aggregates and sync state are stored locally, without raw logs.
 
 By default, account refreshes also trigger sync, with a six-hour minimum interval after success. Failure does not restart the interval. Optional **Scheduled background sync** replaces this behavior and is off by default. Browsers without the Alarms API fall back to syncing after account refreshes. To switch to manual mode, turn off scheduled background sync first. Turning off usage history sync or choosing **Manual only** stops automatic log requests. You can still read saved data and sync manually.
 
