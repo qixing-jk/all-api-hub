@@ -2,7 +2,9 @@
 
 ## Integration with the shared model and key controls
 
-The [current integration report](artifacts/finish-20261204/acceptance.md) records the base, conflict resolutions, validation and remaining coverage. Public GPT-GOD rates use the shared price row and unit labels. Selected-account actions use the shared site URL controls. The aggregate catalog retains only the public source link and scoped group rates. The [December 2 review](artifacts/finish-20261202/acceptance.md) retains the prior integration and visual acceptance. The [December 4 feature evidence](artifacts/features-20261204/acceptance.md) records the CDKey redemption implementation, the synced base, and real-site screenshots for every adapted surface.
+The [December 20 refresh](artifacts/refresh-20261220/acceptance.md) records the 4.15.0 base, conflict resolutions, validation and remaining coverage. The [local PR proposal](artifacts/refresh-20261220/pr.md) accompanies the report. The [previous integration report](artifacts/finish-20261204/acceptance.md) is retained for comparison. Public GPT-GOD rates use the shared price row and unit labels. Selected-account actions use the shared site URL controls. The aggregate catalog retains only the public source link and scoped group rates. The [December 2 review](artifacts/finish-20261202/acceptance.md) retains the prior integration and visual acceptance. The [December 4 feature evidence](artifacts/features-20261204/acceptance.md) records the CDKey redemption implementation, the synced base, and real-site screenshots for every adapted surface.
+
+On 2026-12-20, after replay onto `a854af1269`, the isolated Edge session returned both per-call and per-million group rates for the same model. Chromium intercepted the CDKey request and dropped its response. The results dialog showed one unconfirmed submission and no retry action. This covers the client reaction to a lost response. Actual grant settlement still needs a valid code and explicit approval to consume it.
 
 ## CDKey redemption (2026-12-04)
 

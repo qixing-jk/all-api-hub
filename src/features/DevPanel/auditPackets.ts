@@ -224,6 +224,7 @@ export const auditPackets = {
   "public-retry": { "public-fallback": catalog.fallbackPage },
   reference: { public: midcode, personalized: midcode },
   "reference-text": { public: protocol.textReferences },
+  gptgod: { public: catalog.gptGodGroup },
   nano: { public: catalog.nano },
   novita: { public: catalog.novita },
   requesty: { public: catalog.requesty },

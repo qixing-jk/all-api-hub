@@ -4,12 +4,16 @@ import {
   ACCOUNT_MANAGEMENT_TEST_IDS as accounts,
   getAccountManagementListItemTestId,
 } from "~/features/AccountManagement/testIds"
+import { MODEL_LIST_TEST_IDS as models } from "~/features/ModelList/testIds"
+import { AuthTypeEnum } from "~/types"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
 import { runAccountAutoDetectScenario } from "~~/e2e/scenarios/accountAutoDetect"
 import { refreshAccountRowsAndReadStorage } from "~~/e2e/scenarios/accountManualAdd"
 import {
+  createStoredAccount,
   forceExtensionLanguage,
   installExtensionPageGuards,
+  seedStoredAccounts,
   seedUserPreferences,
   stubLlmMetadataIndex,
 } from "~~/e2e/utils/commonUserFlows"
@@ -18,6 +22,7 @@ import {
   requestAndExpectOptionalPermissions,
 } from "~~/e2e/utils/extensionState"
 import { waitForSavedAccount } from "~~/e2e/utils/realSite/accountAdd"
+import { sendRedemptionContextMenuTrigger } from "~~/e2e/utils/redemptionAssist"
 
 /**
  * Deterministic GPT-GOD extension E2E.
@@ -295,4 +300,177 @@ test("the authenticated session detects, saves the live identity and refreshes w
   })
   expect(site.requests).toContain("/api/user/info")
   await fixture.cleanup()
+})
+
+async function openSavedGptGod(
+  context: BrowserContext,
+  page: Page,
+  extensionId: string,
+) {
+  const worker = await openAccountForm(context, page, extensionId)
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await installGptGodRoutes(context, { authenticated: true })
+  await seedStoredAccounts(worker, [
+    createStoredAccount({
+      id: "gptgod-demo",
+      site_name: "GPT-GOD",
+      site_type: "gptgod",
+      site_url: origin,
+      authType: AuthTypeEnum.Cookie,
+      account_info: {
+        id: String(USER.uid),
+        username: USER.email,
+        access_token: "",
+      },
+    }),
+  ])
+  return worker
+}
+
+test("GPT-GOD keeps native price filters and selected-account actions separate from the public catalog", async ({
+  context,
+  page,
+  extensionId,
+}, testInfo) => {
+  await openSavedGptGod(context, page, extensionId)
+  const model = "demo/credits"
+  await context.route(origin + "/api/user/models", (route) =>
+    route.fulfill({
+      json: envelope([{ model, desc: "Public group pricing" }]),
+    }),
+  )
+  await context.route(origin + "/api/user/groups**", async (route) => {
+    const path = new URL(route.request().url()).pathname
+    const groups = [
+      { code: "default", name: "Standard", is_default: 1, models: [model] },
+      { code: "plus", name: "Plus", models: [model] },
+    ]
+    const group = groups.find((g) => path.endsWith("/" + g.code))
+    await route.fulfill({
+      json: envelope(
+        group
+          ? {
+              ...group,
+              multiplier: 1.5,
+              pricing: [
+                {
+                  model,
+                  billing_type: "official",
+                  multiplier: group.is_default ? 2 : 1,
+                  input_credits: 500,
+                  output_credits: 3000,
+                  cached_credits: 50,
+                },
+              ],
+            }
+          : groups,
+      ),
+    })
+  })
+  const card = page
+    .locator('[data-slot="card"]')
+    .filter({ has: page.getByRole("heading", { name: model, exact: true }) })
+  const capture = async (name: string) =>
+    page.screenshot({
+      path: testInfo.outputPath(name + ".png"),
+      animations: "disabled",
+    })
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.goto(
+    `chrome-extension://${extensionId}/options.html#models?accountId=gptgod-demo`,
+  )
+  await expect(card).toContainText("1,500 credits/M")
+  await expect(card).toContainText("Standard")
+  await expect(card.getByTestId(models.modelKeyDialogButton)).toBeVisible()
+  await expect(card.getByTestId(models.verifyApiButton)).toBeVisible()
+  await expect(card.getByTestId(models.verifyCliSupportButton)).toBeVisible()
+  await expect(page.getByTestId(models.batchVerifyButton)).toBeVisible()
+  await card.getByTestId(models.modelExpandButton).click()
+  await expect(card.getByRole("table")).toContainText("4,500 credits")
+  await expect(
+    page.getByText("Model data loaded successfully", { exact: true }),
+  ).toBeHidden()
+  await expect(card).not.toContainText("No published price")
+  await expect(card.getByTestId(models.modelExpandButton)).toContainText(
+    "Details",
+  )
+  await capture("catalog-selected")
+  await page.setViewportSize({ width: 390, height: 844 })
+  await card.getByRole("table").scrollIntoViewIfNeeded()
+  await expect(card.getByRole("table")).toBeVisible()
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390)
+  await capture("catalog-narrow")
+  await card.getByRole("table").evaluate((table) => {
+    const container = table.parentElement!
+    container.scrollLeft = container.scrollWidth
+  })
+  expect(
+    await card
+      .getByRole("table")
+      .evaluate((table) => table.parentElement!.scrollLeft),
+  ).toBeGreaterThan(0)
+  await capture("catalog-narrow-right")
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await card.getByTestId(models.modelExpandButton).click()
+  await page.getByRole("switch", { name: "Expand published groups" }).click()
+  await expect(card).toHaveCount(2)
+  await expect(card.filter({ hasText: "Plus" })).toContainText("750 credits/M")
+  await capture("catalog-expanded")
+  await page.getByRole("switch", { name: "Expand published groups" }).click()
+  await page.getByTestId(models.sourceSelector).click()
+  await page.getByRole("option", { name: "All accounts", exact: true }).click()
+  await expect(page.getByTestId(models.page)).toHaveAttribute(
+    "data-model-source",
+    "all",
+  )
+  await expect(card).toContainText("1,500 credits/M")
+  await expect(
+    card.getByRole("link", { name: /Public model catalog/ }),
+  ).toHaveAttribute("href", origin + "/token/price")
+  await expect(card.getByTestId(models.modelKeyDialogButton)).toHaveCount(0)
+  await expect(card.getByTestId(models.verifyApiButton)).toHaveCount(0)
+  await expect(card.getByTestId(models.verifyCliSupportButton)).toHaveCount(0)
+  await capture("catalog-aggregate")
+})
+
+test("GPT-GOD reports a lost CDKey response as unconfirmed without a second submission", async ({
+  context,
+  page,
+  extensionId,
+}, testInfo) => {
+  const worker = await openSavedGptGod(context, page, extensionId)
+  const code = "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6"
+  const writes: unknown[] = []
+  await context.route(origin + "/api/user/cdkey/use", async (route) => {
+    writes.push(route.request().postDataJSON())
+    await route.abort("connectionreset")
+  })
+  await page.goto(origin + "/welfare")
+  await sendRedemptionContextMenuTrigger(worker, {
+    pageUrl: page.url(),
+    selectionText: code,
+  })
+  const host = page.locator("all-api-hub-redemption-toast")
+  await expect(host.getByRole("radio")).toHaveCount(1)
+  expect(writes).toEqual([])
+  await host
+    .getByRole("button", { name: "Confirm redemption", exact: true })
+    .click()
+  await expect(
+    host.getByText(/The redemption result is uncertain/),
+  ).toBeVisible()
+  await expect(host.getByText("Unconfirmed", { exact: true })).toBeVisible()
+  await expect(
+    host.getByRole("button", { name: "Retry", exact: true }),
+  ).toHaveCount(0)
+  expect(writes).toEqual([{ cdkey: code }])
+  await host
+    .locator("section")
+    .last()
+    .screenshot({
+      path: testInfo.outputPath("cdkey-lost-response.png"),
+      animations: "disabled",
+    })
 })

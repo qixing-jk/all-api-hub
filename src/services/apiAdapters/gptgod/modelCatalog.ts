@@ -10,7 +10,10 @@ import { fetchGptGodPublicCatalog } from "~/services/apiService/gptgod/publicCat
 import { invalidGptGodResponse } from "~/services/apiService/gptgod/transport"
 import { createAccountBoundCatalogActionPolicy } from "~/services/modelList/catalogActionPolicy"
 import { MODEL_LIST_PRICING_KINDS } from "~/services/modelList/pricingModel"
-import type { ProviderModelCatalogModel } from "~/services/modelList/providerCatalogAdmission"
+import type {
+  ProviderModelCatalogModel,
+  ProviderModelCatalogPricingResponse,
+} from "~/services/modelList/providerCatalogAdmission"
 import { TOKENS_PER_MILLION } from "~/services/modelPricing/pricingConstants"
 import type { QuotaPricingPlan } from "~/services/modelPricing/quotaPricing"
 import { MODEL_VENDOR_EVIDENCE_KINDS } from "~/services/models/modelDescriptor"
@@ -178,83 +181,92 @@ export const gptGodProviderModelCatalog: ProviderModelCatalogCapability = {
     supportsCliVerification: true,
   },
   async fetchPricing({ abortSignal }) {
-    const { models, groups } = await fetchGptGodPublicCatalog(abortSignal)
-    const { byModel, membership } = indexGroupPrices(groups)
-    const data = new Map<string, ProviderModelCatalogModel>()
-    for (const model of models) {
-      if (!isRecord(model) || !text(model.model))
-        throw invalidGptGodResponse(GPTGOD_ENDPOINTS.Models)
-      const id = text(model.model)
-      const vendor = text(model.vendor)
-      const description = text(model.desc)
-      const price = byModel.get(id)
-      const groupDisplayNames = Object.fromEntries(
-        [...membership].flatMap(([groupId, { name, members }]) =>
-          members.has("*") || members.has(id) ? [[groupId, name]] : [],
-        ),
-      )
-      const facts: ModelDisplayFact[] = []
-      if (price?.entries.length)
-        facts.push({
-          type: MODEL_DISPLAY_FACT_TYPES.PriceTable,
-          label: groupLabel,
-          entries: price.entries,
-        })
-      data.set(id, {
-        model_name: id,
-        ...(description && { model_description: description }),
-        ...(vendor && {
-          vendorEvidence: {
-            kind: MODEL_VENDOR_EVIDENCE_KINDS.Publisher,
-            name: vendor,
-          },
-        }),
-        ...((facts.length || description) && {
-          presentation: {
-            ...(description && { descriptionInDetails: true }),
-            ...(price?.publishedRate && { publishedRate: price.publishedRate }),
-            ...(facts.length && {
-              sections: [{ id: "group-prices", label: groupPriceLabel, facts }],
-            }),
-          },
-        }),
-        quota_type: 0,
-        model_ratio: 0,
-        model_price: 0,
-        completion_ratio: 1,
-        enable_groups: Object.keys(groupDisplayNames),
-        groupDisplayNames,
-        supported_endpoint_types: [],
-        // No single comparable rate represents all the published group schedules.
-        price_metadata: {
-          source: "provider-catalog",
-          precision: "unavailable",
-          unavailable_reason: facts.length
-            ? "pricing-rules-unavailable"
-            : "official-price-missing",
-          source_url: priceUrl,
-        },
-      })
-    }
-    return {
-      data: [...data.values()],
-      groupRatios: {},
-      groupAccess: { kind: "not-applicable" },
-      success: true,
-      model_list_source: {
-        kind: "provider-catalog",
-        provider: SITE_TYPES.GPTGOD,
-        catalogScope: "provider",
-        pricingKind: MODEL_LIST_PRICING_KINDS.Quota,
-        supportsPricing: true,
-        supportsRuntimeModelList: false,
-        actionPolicy: {
-          ...createAccountBoundCatalogActionPolicy({
-            hasAccountContext: false,
-          }),
-          supportsGroupFiltering: true,
-        },
-      },
-    }
+    return createGptGodCatalog(await fetchGptGodPublicCatalog(abortSignal))
   },
+}
+
+/** Project the anonymous group schedules for both the live and replayed catalog. */
+export function createGptGodCatalog({
+  models,
+  groups,
+}: Awaited<
+  ReturnType<typeof fetchGptGodPublicCatalog>
+>): ProviderModelCatalogPricingResponse {
+  const { byModel, membership } = indexGroupPrices(groups)
+  const data = new Map<string, ProviderModelCatalogModel>()
+  for (const model of models) {
+    if (!isRecord(model) || !text(model.model))
+      throw invalidGptGodResponse(GPTGOD_ENDPOINTS.Models)
+    const id = text(model.model)
+    const vendor = text(model.vendor)
+    const description = text(model.desc)
+    const price = byModel.get(id)
+    const groupDisplayNames = Object.fromEntries(
+      [...membership].flatMap(([groupId, { name, members }]) =>
+        members.has("*") || members.has(id) ? [[groupId, name]] : [],
+      ),
+    )
+    const facts: ModelDisplayFact[] = []
+    if (price?.entries.length)
+      facts.push({
+        type: MODEL_DISPLAY_FACT_TYPES.PriceTable,
+        label: groupLabel,
+        entries: price.entries,
+      })
+    data.set(id, {
+      model_name: id,
+      ...(description && { model_description: description }),
+      ...(vendor && {
+        vendorEvidence: {
+          kind: MODEL_VENDOR_EVIDENCE_KINDS.Publisher,
+          name: vendor,
+        },
+      }),
+      ...((facts.length || description) && {
+        presentation: {
+          ...(description && { descriptionInDetails: true }),
+          ...(price?.publishedRate && { publishedRate: price.publishedRate }),
+          ...(facts.length && {
+            sections: [{ id: "group-prices", label: groupPriceLabel, facts }],
+          }),
+        },
+      }),
+      quota_type: 0,
+      model_ratio: 0,
+      model_price: 0,
+      completion_ratio: 1,
+      enable_groups: Object.keys(groupDisplayNames),
+      groupDisplayNames,
+      supported_endpoint_types: [],
+      // No single comparable rate represents all the published group schedules.
+      price_metadata: {
+        source: "provider-catalog",
+        precision: "unavailable",
+        unavailable_reason: facts.length
+          ? "pricing-rules-unavailable"
+          : "official-price-missing",
+        source_url: priceUrl,
+      },
+    })
+  }
+  return {
+    data: [...data.values()],
+    groupRatios: {},
+    groupAccess: { kind: "not-applicable" },
+    success: true,
+    model_list_source: {
+      kind: "provider-catalog",
+      provider: SITE_TYPES.GPTGOD,
+      catalogScope: "provider",
+      pricingKind: MODEL_LIST_PRICING_KINDS.Quota,
+      supportsPricing: true,
+      supportsRuntimeModelList: false,
+      actionPolicy: {
+        ...createAccountBoundCatalogActionPolicy({
+          hasAccountContext: false,
+        }),
+        supportsGroupFiltering: true,
+      },
+    },
+  }
 }

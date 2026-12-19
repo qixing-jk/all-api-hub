@@ -595,6 +595,7 @@ function projectSections(
   const showPricingDetails =
     showPricing &&
     !referenceOnly &&
+    !model.presentation?.publishedRate &&
     !model.quotaPricing &&
     !routeOwnsPricing &&
     !access.groupPriceNotice
@@ -690,6 +691,7 @@ function projectSections(
     bound,
     specs:
       hasPresentationDetails &&
+      !model.presentation?.publishedRate &&
       !showQuoteRows &&
       !detailQuote &&
       !showPublishedPricingDetails,

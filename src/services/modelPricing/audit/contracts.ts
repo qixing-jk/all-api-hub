@@ -161,6 +161,15 @@ const native: Partial<Record<SiteType, Record<string, Fields>>> = {
     "public-fallback": router,
   },
   [S.MIDCODE]: { public: midcode, personalized: midcode },
+  [S.GPTGOD]: {
+    public: {
+      "": "multiplier",
+      "pricing[]":
+        "multiplier billing_type input_price price_unit input_credits output_credits cached_credits",
+      "pricing[].tiers[]":
+        "min max input_credits output_credits cached_credits",
+    },
+  },
   [S.NANOGPT]: {
     public: {
       "data[].pricing":

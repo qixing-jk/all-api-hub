@@ -110,6 +110,39 @@ export const fallbackPage = {
   total_count: 1,
   links: { next: null },
 }
+export const gptGodGroup = {
+  code: "standard",
+  multiplier: 1.5,
+  pricing: [
+    {
+      model: "demo/credits",
+      billing_type: "official",
+      multiplier: 2,
+      input_credits: 500,
+      output_credits: 3000,
+      cached_credits: 50,
+    },
+  ],
+}
+
+/** The group directory supplies membership independently of the priced detail. */
+export function gptGodCatalogPacket(detail = gptGodGroup) {
+  return {
+    models: [{ model: "demo/credits" }],
+    groups: [
+      {
+        summary: {
+          code: "standard",
+          name: "Standard",
+          is_default: 1,
+          models: ["*"],
+        },
+        detail,
+      },
+    ],
+  }
+}
+
 export const nano = {
   object: "list",
   data: [

@@ -1,5 +1,6 @@
 import { SITE_TYPES } from "~/constants/siteType"
 import type { auditPackets } from "~/features/DevPanel/auditPackets"
+import { gptGodCatalogPacket } from "~/features/DevPanel/modelCardCatalogResponses"
 import { replayAIHubMixCatalog } from "~/features/DevPanel/modelCardLoaders"
 import {
   aiHubMixResponses,
@@ -16,6 +17,7 @@ import { createDahlSnapshot } from "~/services/apiAdapters/dahl/modelPricing"
 import { buildDayaCatalog } from "~/services/apiAdapters/daya/modelCatalog"
 import { createEmRankSnapshot } from "~/services/apiAdapters/emrank/modelCatalog"
 import { buildFoxCodeCatalog } from "~/services/apiAdapters/foxcode/modelCatalog"
+import { createGptGodCatalog } from "~/services/apiAdapters/gptgod/modelCatalog"
 import { buildGrsaiPricingResponse } from "~/services/apiAdapters/grsai/catalogMapping"
 import { createKimiPublicCatalog } from "~/services/apiAdapters/kimiOpenPlatform/providerModelCatalog"
 import { createKrillCatalogSnapshot } from "~/services/apiAdapters/krill/modelCatalog"
@@ -318,6 +320,7 @@ export const projections: {
       parseKimiPricingDoc(p.markdown),
       KIMI_OPEN_PLATFORM_DEPLOYMENTS.global,
     ),
+  gptgod: (p) => createGptGodCatalog(gptGodCatalogPacket(p.public)),
   nano: (p) => createNanoGptCatalog(parseNanoGptCatalog(p.public)),
   requesty: (p) => createRequestyCatalog(parseRequestyCatalog(p.public)),
   novita: (p) =>

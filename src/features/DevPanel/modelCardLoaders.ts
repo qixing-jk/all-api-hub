@@ -23,6 +23,10 @@ import { buildDayaCatalog } from "~/services/apiAdapters/daya/modelCatalog"
 import { createEmRankSnapshot } from "~/services/apiAdapters/emrank/modelCatalog"
 import { buildFoxCodeCatalog } from "~/services/apiAdapters/foxcode/modelCatalog"
 import { loadFreeModelCatalog } from "~/services/apiAdapters/freemodel/modelCatalog"
+import {
+  createGptGodCatalog,
+  gptGodProviderModelCatalog,
+} from "~/services/apiAdapters/gptgod/modelCatalog"
 import { buildGrsaiPricingResponse } from "~/services/apiAdapters/grsai/catalogMapping"
 import {
   createKimiOpenPlatformProviderModelCatalog,
@@ -233,6 +237,7 @@ function providerSample(
             sourceId: source.id,
             provider: source.provider,
             providerName: source.displayName,
+            catalogUrl: source.catalogUrl,
           }),
   )
 }
@@ -524,6 +529,11 @@ const loaders: Record<SyncModelSample, (selected?: string) => ModelListItem[]> =
       providerSample(
         openRouterProviderModelCatalog,
         openRouterPublic(catalogs.specs),
+      ),
+    gptgod: () =>
+      providerSample(
+        gptGodProviderModelCatalog,
+        createGptGodCatalog(catalogs.gptGodCatalogPacket()),
       ),
     nano: () =>
       providerSample(
