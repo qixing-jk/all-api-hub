@@ -1081,8 +1081,8 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
     "fixed",
     flatComparison.locator('[data-slot="card"]').first(),
   )
+  // Chrome 114/116 inherit the context clock on navigation, not on about:blank.
   const chinesePage = await context.newPage()
-  await chinesePage.clock.setFixedTime(new Date("2026-12-04T02:00:00.000Z"))
   await forceExtensionLanguage(chinesePage, "zh-CN")
   await chinesePage.goto(
     `chrome-extension://${extensionId}/options.html?accountId=${accountId}#models`,
