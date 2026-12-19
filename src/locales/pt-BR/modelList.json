@@ -639,7 +639,7 @@
     "time": "Hora da prévia",
     "title": "Prévia de preços"
   },
-  "pricingDescription": "Os preços vêm do site. Unidades de cobrança diferentes, como milhões de tokens, imagens, segundos e requisições, são comparadas separadamente. Confira a unidade de cada cotação; o site determina os valores cobrados.",
+  "pricingDescription": "Os preços estimados usam as tarifas e regras de cobrança publicadas quando disponíveis. Unidades diferentes, como milhões de tokens, imagens, segundos e requisições, são comparadas separadamente. Confira a unidade e a indicação de estimativa; o site determina os valores cobrados.",
   "pricingNote": "Observação sobre os preços dos modelos",
   "pricingNotes": {
     "accountChannelMinimum": "Os mínimos de entrada e saída são calculados separadamente entre os canais disponíveis no seu plano e podem vir de canais diferentes. O custo real depende do canal selecionado.",
@@ -698,6 +698,7 @@
     "sortDesc": "Consumo de cota: decrescente",
     "source": "Regras de cobrança"
   },
+  "referencePrice": "Preço de referência",
   "refreshCatalog": "Atualizar lista de modelos",
   "refreshData": "Atualizar dados",
   "resetFilters": "Limpar pesquisa e grupos",
@@ -965,6 +966,7 @@
       "loadKeysFailed": "Falha ao carregar as chaves da conta: {{errorMessage}}",
       "loadKeysFailedFallback": "Falha ao carregar as chaves da conta. Tente novamente mais tarde.",
       "loadModelsFailedFallback": "Falha ao carregar os modelos com a chave selecionada. Tente novamente mais tarde.",
+      "loadModelsFailedFallbackDetail": "Tente novamente mais tarde.",
       "loadWithKey": "Carregar com a chave selecionada",
       "noKeysDescription": "Confira as chaves de API disponíveis no gerenciamento de chaves e recarregue.",
       "noKeysTitle": "Nenhuma chave disponível encontrada",
@@ -1011,7 +1013,8 @@
   "unavailableModelsHint": "Incluir modelos já carregados sem grupos utilizáveis para esta conta. Esses modelos ignoram a seleção de grupos, mas continuam sujeitos aos outros filtros. Nenhum modelo adicional de todo o site será buscado. Vale apenas durante esta sessão da página.",
   "unavailablePriceReasons": {
     "groupRatioUnavailable": "Os preços estão indisponíveis porque este grupo utilizável não tem multiplicador.",
-    "keyGroupUnknown": "Os preços estão indisponíveis porque não foi possível identificar o grupo desta chave no Sub2API.",
+    "keyGroupUnknown": "Não foi possível identificar o grupo desta chave no Sub2API. Troque para uma chave atribuída a um grupo para ver os preços.",
+    "keyGroupUnknownTitle": "Grupo da chave não reconhecido",
     "modelListOnly": "Há modelos disponíveis para esta chave. Os preços estão indisponíveis.",
     "nativeQuotaOnly": "Só há preços na cota do provedor. Consulte a descrição do site.",
     "noFixedUnitPrice": "Não há preço unitário fixo disponível para este modelo.",

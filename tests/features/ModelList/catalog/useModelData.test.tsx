@@ -4902,7 +4902,7 @@ describe("useModelData all-accounts loading", () => {
     await waitFor(
       () => {
         expect(result.current.accountFallback?.catalogLoadErrorMessage).toBe(
-          "modelList:status.fallback.loadModelsFailedFallback",
+          "modelList:status.fallback.loadModelsFailedFallbackDetail",
         )
       },
       { timeout: 3000 },
@@ -4923,7 +4923,7 @@ describe("useModelData all-accounts loading", () => {
         await testI18n.changeLanguage("zh-CN")
       })
       expect(result.current.accountFallback?.catalogLoadErrorMessage).toBe(
-        testI18n.t("modelList:status.fallback.loadModelsFailedFallback"),
+        testI18n.t("modelList:status.fallback.loadModelsFailedFallbackDetail"),
       )
       expect(result.current.accountFallback?.selectedRuntimeKeyId).toBe(
         "account_key_resource:catalog-error-account:unknown:account:5",

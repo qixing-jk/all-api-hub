@@ -608,7 +608,7 @@
     "time": "預覽時間",
     "title": "查看分時價格"
   },
-  "pricingDescription": "價格來自站點。不同計費單位（如百萬 Token、張、秒、次）分別比較，請留意每筆報價的單位。實際扣費以站點為準。",
+  "pricingDescription": "估算價格依據可取得的公開費率與計費規則計算。百萬 Token、張、秒、次等不同計費單位會分別比較，請留意每筆價格的單位與估算標示；實際扣費以站點為準。",
   "pricingNote": "模型定價說明",
   "pricingNotes": {
     "accountChannelMinimum": "目前方案可用管道的輸入、輸出最低價分別計算，可能來自不同管道；實際費用取決於請求所用管道。",
@@ -667,6 +667,7 @@
     "sortDesc": "額度消耗：由高到低",
     "source": "計費規則"
   },
+  "referencePrice": "參考價",
   "refreshCatalog": "重新整理模型清單",
   "refreshData": "重新整理資料",
   "resetFilters": "重設搜尋和群組篩選",
@@ -926,6 +927,7 @@
       "loadKeysFailed": "載入帳號金鑰失敗：{{errorMessage}}",
       "loadKeysFailedFallback": "載入帳號金鑰失敗，請稍後再試。",
       "loadModelsFailedFallback": "使用所選金鑰載入模型失敗，請稍後再試。",
+      "loadModelsFailedFallbackDetail": "請稍後再試。",
       "loadWithKey": "使用所選金鑰載入",
       "noKeysDescription": "請在金鑰管理中檢查可用的 API 金鑰，然後重新載入。",
       "noKeysTitle": "找不到可用金鑰",
@@ -968,7 +970,8 @@
   "unavailableModelsHint": "額外顯示已取得資料中，目前帳號明確沒有可用群組的模型。這些模型不受群組選擇限制，但仍受其他篩選條件限制；不會額外取得全站模型。僅目前頁面工作階段有效。",
   "unavailablePriceReasons": {
     "groupRatioUnavailable": "價格不可用，因為目前可用分組沒有分組倍率。",
-    "keyGroupUnknown": "價格不可用，因為無法解析此金鑰的 Sub2API 分組。",
+    "keyGroupUnknown": "無法解析此金鑰的 Sub2API 分組。請切換至已指派分組的金鑰以查看價格。",
+    "keyGroupUnknownTitle": "無法識別金鑰群組",
     "modelListOnly": "此金鑰可使用這些模型，但價格不可用。",
     "nativeQuotaOnly": "僅提供站點原生額度計價，請參閱站點說明。",
     "noFixedUnitPrice": "此模型沒有可用的固定單價。",

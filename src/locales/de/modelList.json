@@ -623,7 +623,7 @@
     "time": "Vorschauzeit",
     "title": "Preisvorschau"
   },
-  "pricingDescription": "Die Preise stammen von der Website. Unterschiedliche Einheiten wie Millionen Tokens, Bilder, Sekunden und Anfragen werden getrennt verglichen. Beachten Sie die Einheit jedes Preises; die tatsächlichen Kosten bestimmt die Website.",
+  "pricingDescription": "Geschätzte Preise basieren auf veröffentlichten Preisen und Abrechnungsregeln, sofern verfügbar. Unterschiedliche Einheiten wie Millionen Tokens, Bilder, Sekunden und Anfragen werden getrennt verglichen. Beachten Sie die Einheit und Kennzeichnung jeder Schätzung; die tatsächlichen Kosten bestimmt die Website.",
   "pricingNote": "Modellpreishinweis",
   "pricingNotes": {
     "accountChannelMinimum": "Die Mindestpreise für Ein- und Ausgabe werden getrennt über die für Ihren Tarif verfügbaren Kanäle ermittelt und können aus verschiedenen Kanälen stammen. Die tatsächlichen Kosten hängen vom gewählten Kanal ab.",
@@ -682,6 +682,7 @@
     "sortDesc": "Kontingentverbrauch: absteigend",
     "source": "Abrechnungsregeln"
   },
+  "referencePrice": "Referenzpreis",
   "refreshCatalog": "Modellliste aktualisieren",
   "refreshData": "Daten aktualisieren",
   "resetFilters": "Suche und Gruppen zurücksetzen",
@@ -945,6 +946,7 @@
       "loadKeysFailed": "Kontoschlüssel konnten nicht geladen werden: {{errorMessage}}",
       "loadKeysFailedFallback": "Kontoschlüssel konnten nicht geladen werden. Bitte versuchen Sie es später noch einmal.",
       "loadModelsFailedFallback": "Modelle konnten mit dem ausgewählten Schlüssel nicht geladen werden. Bitte versuchen Sie es später noch einmal.",
+      "loadModelsFailedFallbackDetail": "Bitte versuchen Sie es später noch einmal.",
       "loadWithKey": "Mit ausgewähltem Schlüssel laden",
       "noKeysDescription": "Prüfe die verfügbaren API-Schlüssel in der Schlüsselverwaltung und lade sie erneut.",
       "noKeysTitle": "Keine verfügbaren Schlüssel gefunden",
@@ -989,7 +991,8 @@
   "unavailableModelsHint": "Bereits geladene Modelle ohne nutzbare Gruppen für dieses Konto einbeziehen. Diese Modelle umgehen die Gruppenauswahl, unterliegen aber weiterhin anderen Filtern. Es werden keine zusätzlichen Modelle der gesamten Website abgerufen. Gilt nur für diese Seitensitzung.",
   "unavailablePriceReasons": {
     "groupRatioUnavailable": "Preise sind nicht verfügbar, da diese verwendbare Gruppe keinen Multiplikator hat.",
-    "keyGroupUnknown": "Preise sind nicht verfügbar, weil die Sub2API-Gruppe dieses Schlüssels nicht ermittelt werden konnte.",
+    "keyGroupUnknown": "Die Sub2API-Gruppe dieses Schlüssels konnte nicht ermittelt werden. Wechsle zu einem Schlüssel, der einer Gruppe zugewiesen ist, um Preise zu sehen.",
+    "keyGroupUnknownTitle": "Schlüsselgruppe nicht erkannt",
     "modelListOnly": "Modelle sind für diesen Schlüssel verfügbar. Preise sind nicht verfügbar.",
     "nativeQuotaOnly": "Nur ein Tarif in Anbieter-Kontingenten verfügbar. Siehe Website-Beschreibung.",
     "noFixedUnitPrice": "Für dieses Modell ist kein fester Stückpreis verfügbar.",

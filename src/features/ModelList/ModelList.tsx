@@ -18,6 +18,7 @@ import { VerifyApiCredentialProfileDialog } from "~/features/ApiCredentialProfil
 import { useModelCardPreview } from "~/features/DevPanel/useModelCardPreview"
 import { AccountSelector } from "~/features/ModelList/catalog/AccountSelector"
 import { AccountSummaryBar } from "~/features/ModelList/catalog/AccountSummaryBar"
+import { hasUnresolvedKeyGroup } from "~/features/ModelList/catalog/catalogModelCounts"
 import {
   MODEL_MANAGEMENT_SOURCE_KINDS,
   supportsModelCurrencyPricing,
@@ -88,6 +89,7 @@ export default function ModelList(props: {
     selectedSource,
     currentAccount,
     sourceCapabilities,
+    pricingData,
     selectedSourceValue,
     searchTerm,
     setSearchTerm,
@@ -199,7 +201,6 @@ export default function ModelList(props: {
     providerCatalogFallbackAccounts,
     accountSummaryItems,
   } = useModelListSourcePresentation(modelListData)
-
   const {
     displayedModels,
     getDisplayedResultCount,
@@ -623,6 +624,15 @@ export default function ModelList(props: {
           {personalizedCatalogFallback && (
             <PersonalizedCatalogFallbackNotice
               fallback={personalizedCatalogFallback}
+            />
+          )}
+
+          {isFallbackCatalogActive && hasUnresolvedKeyGroup(pricingData) && (
+            <Alert
+              variant="warning"
+              className="mb-density-6"
+              title={t("unavailablePriceReasons.keyGroupUnknownTitle")}
+              description={t("unavailablePriceReasons.keyGroupUnknown")}
             />
           )}
 

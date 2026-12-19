@@ -608,7 +608,7 @@
     "time": "Giờ xem trước",
     "title": "Xem trước giá"
   },
-  "pricingDescription": "Giá được lấy từ trang web. Các đơn vị tính phí khác nhau như triệu token, ảnh, giây và yêu cầu được so sánh riêng. Hãy xem đơn vị cạnh mỗi báo giá; phí thực tế do trang web quyết định.",
+  "pricingDescription": "Giá ước tính dựa trên mức giá và quy tắc tính phí được công bố khi có. Các đơn vị tính phí như triệu token, ảnh, giây và yêu cầu được so sánh riêng. Hãy xem đơn vị và nhãn ước tính của từng giá; phí thực tế do trang web quyết định.",
   "pricingNote": "Ghi chú định giá mô hình",
   "pricingNotes": {
     "accountChannelMinimum": "Giá đầu vào và đầu ra thấp nhất được tính riêng trên các kênh khả dụng cho gói của bạn và có thể thuộc các kênh khác nhau. Chi phí thực tế phụ thuộc vào kênh được chọn.",
@@ -667,6 +667,7 @@
     "sortDesc": "Mức dùng hạn mức: giảm dần",
     "source": "Quy tắc tính phí"
   },
+  "referencePrice": "Giá tham khảo",
   "refreshCatalog": "Làm mới danh sách mô hình",
   "refreshData": "Làm mới dữ liệu",
   "resetFilters": "Đặt lại tìm kiếm và nhóm",
@@ -926,6 +927,7 @@
       "loadKeysFailed": "Tải khóa tài khoản thất bại: {{errorMessage}}",
       "loadKeysFailedFallback": "Tải khóa tài khoản thất bại, vui lòng thử lại sau.",
       "loadModelsFailedFallback": "Tải mô hình bằng khóa đã chọn thất bại, vui lòng thử lại sau.",
+      "loadModelsFailedFallbackDetail": "Vui lòng thử lại sau.",
       "loadWithKey": "Tải bằng khóa đã chọn",
       "noKeysDescription": "Kiểm tra khóa API khả dụng trong mục quản lý khóa rồi tải lại.",
       "noKeysTitle": "Không tìm thấy khóa khả dụng",
@@ -968,7 +970,8 @@
   "unavailableModelsHint": "Bao gồm các mô hình đã tải không có nhóm sử dụng được cho tài khoản này. Các mô hình này bỏ qua lựa chọn nhóm nhưng vẫn tuân theo các bộ lọc khác. Không tải thêm mô hình trên toàn trang web. Chỉ áp dụng trong phiên trang hiện tại.",
   "unavailablePriceReasons": {
     "groupRatioUnavailable": "Không thể hiển thị giá vì nhóm dùng được này không có hệ số.",
-    "keyGroupUnknown": "Không có giá vì không thể xác định nhóm Sub2API của khóa này.",
+    "keyGroupUnknown": "Không thể xác định nhóm Sub2API của khóa này. Hãy chuyển sang khóa được gán cho một nhóm để xem giá.",
+    "keyGroupUnknownTitle": "Không nhận diện được nhóm khóa",
     "modelListOnly": "Các mô hình này khả dụng cho khóa này. Không có dữ liệu giá.",
     "nativeQuotaOnly": "Chỉ có giá theo hạn mức của nhà cung cấp. Xem mô tả của trang web.",
     "noFixedUnitPrice": "Mô hình này không có đơn giá cố định.",
