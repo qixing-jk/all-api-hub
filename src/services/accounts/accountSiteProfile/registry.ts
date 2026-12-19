@@ -1,7 +1,8 @@
 import type { AccountSiteType } from "~/constants/siteType"
 import { normalizeAccountTodayStatsAvailability } from "~/services/accounts/metrics/accountTodayStats"
 import { getAccountSiteProductProfileOverride } from "~/services/accountSiteDefinitions"
-import type { AuthTypeEnum } from "~/types"
+import { getSub2ApiBrowserSessionPolicy } from "~/services/accountSiteDefinitions/sub2apiBrowserSessions"
+import { AuthTypeEnum } from "~/types"
 
 import type {
   AccountSiteProductProfile,
@@ -125,21 +126,41 @@ const mergeAccountSiteProductProfile = (
  */
 export function getAccountSiteProductProfile(
   siteType: AccountSiteType,
+  url?: string,
 ): AccountSiteProductProfile {
-  return cloneAccountSiteProductProfile(
+  const profile = cloneAccountSiteProductProfile(
     mergeAccountSiteProductProfile(
       siteType,
       getAccountSiteProductProfileOverride(siteType),
     ),
   )
+  const deploymentDefault = getSub2ApiBrowserSessionPolicy({
+    url,
+    siteType,
+  })?.defaultAuthType
+  if (deploymentDefault) {
+    return {
+      ...profile,
+      auth: {
+        ...profile.auth,
+        allowedAuthTypes: [AuthTypeEnum.AccessToken, AuthTypeEnum.Cookie],
+        defaultAuthType: deploymentDefault,
+        usesBrowserCookieSession: true,
+        supportsStoredCookie: false,
+      },
+    }
+  }
+  return profile
 }
 
 /** Uses the allowed-auth list as the single runtime discriminator for auth support. */
 export function isAccountAuthTypeAllowed(
   siteType: AccountSiteType,
   authType: AuthTypeEnum,
+  url?: string,
 ): boolean {
-  return getAccountSiteProductProfile(siteType).auth.allowedAuthTypes.includes(
-    authType,
-  )
+  return getAccountSiteProductProfile(
+    siteType,
+    url,
+  ).auth.allowedAuthTypes.includes(authType)
 }

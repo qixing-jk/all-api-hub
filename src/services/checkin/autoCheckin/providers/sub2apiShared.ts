@@ -10,6 +10,7 @@ import {
   createAccountApiRequestFromStoredAccount,
   hasStoredSub2ApiRefreshToken,
 } from "~/services/accounts/utils/apiServiceRequest"
+import { getSub2ApiBrowserSessionPolicy } from "~/services/accountSiteDefinitions/sub2apiBrowserSessions"
 import type { ConfirmedAward } from "~/services/amounts/awards"
 import {
   ASSET_KINDS,
@@ -278,9 +279,15 @@ export const getSub2ApiCheckInReadiness = (
       reason: CHECK_IN_PROVIDER_READINESS_REASONS.AccountDataMissing,
     }
   }
+  const browserCookieSession = getSub2ApiBrowserSessionPolicy({
+    url: account.site_url,
+    siteType: account.site_type,
+    authType: account.authType,
+  })?.browserOwnedCookieSession
   if (
     !hasText(account.account_info?.access_token) &&
-    !hasStoredSub2ApiRefreshToken(account)
+    !hasStoredSub2ApiRefreshToken(account) &&
+    !browserCookieSession
   ) {
     return {
       ready: false,

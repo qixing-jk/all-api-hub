@@ -205,6 +205,8 @@ export const RuntimeActionIds = {
   ContentClearAgentRouterOAuthEvidence: "clearAgentRouterOAuthEvidence",
   ContentApproveLinuxDoOAuth: "approveLinuxDoOAuth",
   ContentGetUserFromLocalStorage: "getUserFromLocalStorage",
+  ContentConnectSub2ApiBrowserSession: "connectSub2ApiBrowserSession",
+  ContentDescribeSub2ApiBrowserSession: "describeSub2ApiBrowserSession",
   // Content-side protection guard checks used by temp-window fallback readiness gating.
   ContentCheckCapGuard: "checkCapGuard",
   ContentGetDocumentState: "getDocumentState",

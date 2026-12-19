@@ -152,6 +152,7 @@ export function useAccountCheckInRedetection({
     const candidateMethodIds = getAutoCheckinCandidateMethodIds(
       requestedSiteType,
       requestedUrl,
+      draft.authType,
     )
     const candidateCount = candidateMethodIds.length
     if (!requestedUrl) {
@@ -287,6 +288,7 @@ export function useAccountCheckInRedetection({
           decision: discovery.decision,
           state: inspectAccountCheckIn({
             config: discovery.config,
+            authType: draft.authType,
             siteType: requestedSiteType,
             siteUrl: requestedUrl,
           }),

@@ -32,6 +32,7 @@ import { t } from "~/utils/i18n/core"
 import {
   type AuthorizeTempContextAtAcquire,
   type TaskParams,
+  type TempContextTaskLocalHooks,
 } from "./contracts"
 import { logTempWindow, normalizeOrigin } from "./diagnostics"
 import {
@@ -255,13 +256,14 @@ export async function executeTempWindowFetch(
  *
  * This flow navigates the temporary tab to a page that can render Turnstile,
  * waits for protection guards to clear, waits for a Turnstile token in the
- * content script, then replays the target request in the same tab.
+ * content script, then submits in that tab or through the bound transport.
  */
 export async function executeTempWindowTurnstileFetch(
   request: TaskParams<typeof TEMP_CONTEXT_TASK_KINDS.TurnstileFetch>,
   suppressMinimize: boolean,
   sendResponse: (response?: any) => void,
   authorizeAtAcquire?: AuthorizeTempContextAtAcquire,
+  dispatchTurnstileFetch?: TempContextTaskLocalHooks["dispatchTurnstileFetch"],
 ) {
   const {
     originUrl,
@@ -437,6 +439,17 @@ export async function executeTempWindowTurnstileFetch(
       return
     }
 
+    if (dispatchTurnstileFetch) {
+      // Do not prepare Cookie overrides or send the mutation to the challenge tab.
+      const response = await dispatchTurnstileFetch(token)
+      sendResponse({ ...response, turnstile })
+      trackTempWindowFetchCompleted({
+        actionId: PRODUCT_ANALYTICS_ACTION_IDS.RunTempWindowTurnstileFetch,
+        result: getTempWindowAnalyticsResult(response),
+      })
+      return
+    }
+
     // Never log the token value. `sanitizeUrlForLog` strips the query string.
     const paramName =
       typeof turnstileParamName === "string" && turnstileParamName.trim()
@@ -509,6 +522,12 @@ export async function executeTempWindowTurnstileFetch(
         : {}),
     })
   } catch (error) {
+    // Keep the bound transport's admission and uncertain-write errors intact.
+    if (
+      dispatchTurnstileFetch &&
+      turnstile.status === TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained
+    )
+      throw error
     const failure = toTempWindowFailureResponse(error)
 
     logTempWindow("tempWindowTurnstileFetchError", {

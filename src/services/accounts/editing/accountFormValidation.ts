@@ -67,6 +67,7 @@ export interface AccountFormIssue {
 }
 
 interface AccountValidationFields {
+  url?: string
   siteName: string
   username: string
   userId: string
@@ -83,6 +84,7 @@ interface AccountValidationFields {
 
 /** Identifies the blocking fields in the order they appear in the editor. */
 export function getAccountFormIssues({
+  url,
   siteName,
   username,
   userId,
@@ -99,7 +101,7 @@ export function getAccountFormIssues({
   const normalizedSiteType = isAccountSiteType(siteType)
     ? siteType
     : SITE_TYPES.UNKNOWN
-  const profile = getAccountSiteProductProfile(normalizedSiteType)
+  const profile = getAccountSiteProductProfile(normalizedSiteType, url)
   const issues: AccountFormIssue[] = []
 
   if (!siteName.trim())
@@ -119,7 +121,7 @@ export function getAccountFormIssues({
     })
   if (
     authType !== AuthTypeEnum.None &&
-    !isAccountAuthTypeAllowed(normalizedSiteType, authType)
+    !isAccountAuthTypeAllowed(normalizedSiteType, authType, url)
   )
     issues.push({
       field: ACCOUNT_FORM_FIELDS.AUTH_TYPE,

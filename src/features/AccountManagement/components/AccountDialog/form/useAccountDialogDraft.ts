@@ -32,7 +32,7 @@ export function useAccountDialogDraft({
   )
   const hasExplicitAuthTypeRef = useRef(false)
   const automaticExecutionPreferenceChangedRef = useRef(false)
-  const { siteType, checkIn } = draft
+  const { siteType, checkIn, authType } = draft
   const updateDraft = useCallback(
     (updater: (prev: AccountDialogDraft) => AccountDialogDraft) => {
       setDraft((prev) => {
@@ -146,7 +146,8 @@ export function useAccountDialogDraft({
     [updateDraft],
   )
   useEffect(() => {
-    const policy = getAccountDialogSitePolicy(siteType)
+    if (!url.trim() && hasExplicitAuthTypeRef.current) return
+    const policy = getAccountDialogSitePolicy(siteType, url, mode, authType)
 
     updateDraft((prev) =>
       normalizeAccountDialogDraftForSitePolicy({
@@ -154,13 +155,18 @@ export function useAccountDialogDraft({
         policy,
       }),
     )
-  }, [siteType, updateDraft])
+  }, [authType, mode, siteType, updateDraft, url])
 
   const changeSiteTypeDraft = useCallback(
     (nextSiteType: AccountSiteType) => {
-      const nextPolicy = getAccountDialogSitePolicy(nextSiteType)
       updateDraft((prev) => {
-        const previousPolicy = getAccountDialogSitePolicy(prev.siteType)
+        const nextPolicy = getAccountDialogSitePolicy(
+          nextSiteType,
+          url,
+          mode,
+          prev.authType,
+        )
+        const previousPolicy = getAccountDialogSitePolicy(prev.siteType, url)
         const shouldRebuildCompatibilityConfig =
           mode === DIALOG_MODES.ADD && prev.siteType !== nextSiteType
         const checkIn = shouldRebuildCompatibilityConfig

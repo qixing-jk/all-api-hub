@@ -710,6 +710,115 @@ describe("useAccountDialog auth defaults", () => {
     expect(result.current.state.authType).toBe(AuthTypeEnum.Cookie)
   })
 
+  it("drops independent-session validation when switching Luna to Cookie", async () => {
+    const { result } = renderAccountDialogHook({
+      mode: DIALOG_MODES.ADD,
+      isOpen: true,
+      onClose: vi.fn(),
+    })
+    await act(async () =>
+      result.current.handlers.handleUrlChange("https://luna-ai.shop"),
+    )
+    await act(async () =>
+      result.current.setters.setSiteType(SITE_TYPES.SUB2API),
+    )
+    await act(async () =>
+      result.current.setters.setAuthType(AuthTypeEnum.AccessToken),
+    )
+    await act(async () =>
+      result.current.handlers.handleSub2apiUseRefreshTokenChange(true),
+    )
+    const refreshIssue = expect.objectContaining({ field: "refreshToken" })
+    expect(result.current.state.validationIssues).toContainEqual(refreshIssue)
+    await act(async () =>
+      result.current.setters.setAuthType(AuthTypeEnum.Cookie),
+    )
+    expect(result.current.state.validationIssues).not.toContainEqual(
+      refreshIssue,
+    )
+    expect(result.current.state.sub2apiUseRefreshToken).toBe(false)
+    expect(result.current.state.authType).toBe(AuthTypeEnum.Cookie)
+  })
+
+  describe.each(["clear button", "empty input"] as const)(
+    "clearing the URL via %s",
+    (clearPath) => {
+      const clearUrl = (
+        handlers: ReturnType<typeof useAccountDialog>["handlers"],
+      ) => {
+        if (clearPath === "clear button") handlers.handleClearUrl()
+        else handlers.handleUrlChange("")
+      }
+
+      it("restores the blank add dialog's auth default after entering Luna", async () => {
+        const { result } = renderAccountDialogHook({
+          mode: DIALOG_MODES.ADD,
+          isOpen: true,
+          onClose: vi.fn(),
+        })
+
+        expect(result.current.state.authType).toBe(AuthTypeEnum.AccessToken)
+        await act(async () => {
+          result.current.handlers.handleUrlChange("https://luna-ai.shop")
+        })
+        expect(result.current.state.authType).toBe(AuthTypeEnum.Cookie)
+
+        await act(async () => clearUrl(result.current.handlers))
+
+        expect(result.current.state.url).toBe("")
+        expect(result.current.state.authType).toBe(AuthTypeEnum.AccessToken)
+      })
+
+      it("keeps an explicitly selected Cookie auth in the add dialog", async () => {
+        const { result } = renderAccountDialogHook({
+          mode: DIALOG_MODES.ADD,
+          isOpen: true,
+          onClose: vi.fn(),
+        })
+
+        await act(async () => {
+          result.current.handlers.handleUrlChange("https://luna-ai.shop")
+          result.current.setters.setAuthType(AuthTypeEnum.Cookie)
+        })
+        await act(async () => clearUrl(result.current.handlers))
+
+        expect(result.current.state.url).toBe("")
+        expect(result.current.state.authType).toBe(AuthTypeEnum.Cookie)
+      })
+
+      it("keeps the saved Cookie auth in the edit dialog", async () => {
+        const getAccountSpy = vi
+          .spyOn(accountQueries, "getAccountById")
+          .mockResolvedValue(
+            buildSiteAccount({
+              id: "edit-luna",
+              site_type: SITE_TYPES.SUB2API,
+              site_url: "https://luna-ai.shop",
+              authType: AuthTypeEnum.Cookie,
+            }),
+          )
+        try {
+          const { result } = renderAccountDialogHook({
+            mode: DIALOG_MODES.EDIT,
+            account: buildDisplaySiteData({ id: "edit-luna" }),
+            isOpen: true,
+            onClose: vi.fn(),
+          })
+
+          await waitFor(() => {
+            expect(result.current.state.authType).toBe(AuthTypeEnum.Cookie)
+          })
+          await act(async () => clearUrl(result.current.handlers))
+
+          expect(result.current.state.url).toBe("")
+          expect(result.current.state.authType).toBe(AuthTypeEnum.Cookie)
+        } finally {
+          getAccountSpy.mockRestore()
+        }
+      })
+    },
+  )
+
   it("does not overwrite explicit auth when an AnyRouter URL is entered", async () => {
     const { result } = renderAccountDialogHook({
       mode: DIALOG_MODES.ADD,

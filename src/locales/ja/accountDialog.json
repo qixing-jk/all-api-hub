@@ -484,7 +484,8 @@
     "openLdohSiteList": "LDOH サイト一覧を開く",
     "openrouterBootstrap": "OpenRouter 管理キーを作成",
     "openrouterBootstrapInfo": "この操作は OpenRouter に新しい管理キーを作成し、そのキーを使用してアカウント情報を検出・補完します。",
-    "reDetectInfo": "認証情報やサイトプロトコルが変わった場合は、同じアカウントでログインして「再検出」を選択してください。別のアカウントで設定が上書きされることはありません。"
+    "reDetectInfo": "認証情報やサイトプロトコルが変わった場合は、同じアカウントでログインして「再検出」を選択してください。別のアカウントで設定が上書きされることはありません。",
+    "refreshBrowserSession": "開いているタブでサイトにログインしてください。接続時にサイトのセッションが一度更新される場合があります。"
   },
   "login": {
     "automaticRecovery": "ログインを自動復旧",
@@ -596,7 +597,8 @@
     "creatingOpenRouterManagementKey": "OpenRouter 管理キーを作成中...",
     "detecting": "検出中...",
     "manualAdd": "手動追加",
-    "reDetect": "再検出"
+    "reDetect": "再検出",
+    "refreshBrowserSession": "ブラウザーセッションを更新して接続"
   },
   "nanoGptCredentials": {
     "eventHistoryUnsupported": "NanoGPT は集計使用量のみを提供し、個別の使用履歴は提供しません。",
@@ -708,6 +710,7 @@
     },
     "browserCookieSession": "このサイトのブラウザーのログイン状態を使用します。Cookie の取り込みは任意です。セッションの有効期限が切れた場合や別のアカウントに切り替えた場合は、保存済みのアカウントで再ログインして更新してください。",
     "browserCookieSessionOnly": "このブラウザでのサイトのログイン状態を使用します。保存済みのアカウントでサイトにログインしてから再試行してください。Cookie のインポートはサポートされていません。",
+    "browserSessionRequiresChromium": "「手動追加」を選び、Luna ダッシュボードのアクセストークンを入力してください。ログイン済みの Luna セッションを使うには、Chrome または Edge でこの拡張機能を開いてください。",
     "cookieWarning": "Access Token を優先してください。Cookie 認証ではセッション Cookie の取り込みが必要で、有効期限切れや更新で使えなくなる場合があり、再取り込みが必要です。同じサイトで複数アカウントを使う場合は、アカウントごとにセッション Cookie を取り込んでください。必要な場合にのみ使用してください。",
     "currentLoginAlreadyAdded": "現在のログインはすでに追加されています",
     "editNow": "今すぐ編集",

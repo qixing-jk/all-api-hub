@@ -8,7 +8,10 @@ import {
   type TempContextTask,
 } from "~/services/protectionBypass/contracts"
 import { type ProtectionBypassPolicyDecision } from "~/services/protectionBypass/policy"
-import type { TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS } from "~/types/tempWindowFetch"
+import type {
+  TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS,
+  TempWindowFetch,
+} from "~/types/tempWindowFetch"
 
 export type TaskParams<TKind extends TempContextTask["kind"]> = Extract<
   TempContextTask,
@@ -17,6 +20,8 @@ export type TaskParams<TKind extends TempContextTask["kind"]> = Extract<
 
 /** Process-local guards; never part of a serialized protected-task request. */
 export interface TempContextTaskLocalHooks {
+  /** Only the verified document may submit a session-bound request. */
+  dispatchTurnstileFetch?: (token: string) => Promise<TempWindowFetch>
   beforeFetchDispatch?: () => Promise<void>
   beforeNativePageAction?: () => Promise<
     | typeof TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.AccountUnavailable

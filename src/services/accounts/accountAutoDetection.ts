@@ -6,6 +6,7 @@ import type { AutoDetectErrorCode } from "~/constants/autoDetect"
 import {
   AUTO_DETECT_ERROR_CODES,
   AUTO_DETECT_RECOVERY_ACTIONS,
+  AUTO_DETECT_STRATEGIES,
 } from "~/constants/autoDetect"
 import { RuntimeActionIds } from "~/constants/runtimeActions"
 import { isAccountSiteType, type AccountSiteType } from "~/constants/siteType"
@@ -40,15 +41,23 @@ import {
   type AutoDetectFailureReason,
 } from "~/services/accounts/utils/autoDetectUtils"
 import { getAccountSiteDefinition } from "~/services/accountSiteDefinitions"
+import { getSub2ApiBrowserSessionPolicy } from "~/services/accountSiteDefinitions/sub2apiBrowserSessions"
 import type { AccountDetectionPrivacyPolicy } from "~/services/accountSiteOnboarding/contracts"
 import {
   createAccountDetectionDiagnostics,
   type AccountDetectionDiagnostics,
 } from "~/services/accountSiteOnboarding/diagnostics"
 import { getAccountDetectionPrivacyPolicy } from "~/services/accountSiteOnboarding/registry"
+import { connectSub2ApiBrowserSession } from "~/services/apiService/sub2api/auth/browserSessionClient"
 import { isAuthenticationRequiredError } from "~/services/apiTransport/errors"
-import type { ProtectionBypassExecution } from "~/services/protectionBypass/contracts"
+import {
+  PROTECTION_BYPASS_EXECUTION_KINDS,
+  PROTECTION_BYPASS_USER_COMMANDS,
+  type ProtectionBypassExecution,
+} from "~/services/protectionBypass/contracts"
+import type { AutoDetectResult } from "~/services/siteDetection/autoDetectContracts"
 import { autoDetectSmart } from "~/services/siteDetection/autoDetectService"
+import { createAutoDetectContext } from "~/services/siteDetection/sources/resultAssembly"
 import { AuthTypeEnum } from "~/types"
 import type { AccountAutoDetectResponse } from "~/types/serviceResponse"
 import { sendRuntimeMessage } from "~/utils/browser/runtimeMessages"
@@ -58,6 +67,57 @@ import { t } from "~/utils/i18n/core"
 import { getDocsAutoDetectUrl } from "~/utils/navigation/docsLinks"
 
 const logger = createLogger("AccountOperations")
+
+type AccountDetectionOptions = {
+  existingAccount?: AccountAutoDetectExistingAccount
+  allowCredentialCreation?: boolean
+  connectBrowserCookieSession?: boolean
+}
+
+/** Cookie-to-bearer onboarding selects an existing document before sending an explicit connect. */
+async function detectSub2ApiCookieSession(
+  url: string,
+  execution: ProtectionBypassExecution | undefined,
+  options: AccountDetectionOptions | undefined,
+): Promise<AutoDetectResult> {
+  const authorized =
+    options?.connectBrowserCookieSession === true &&
+    execution?.kind === PROTECTION_BYPASS_EXECUTION_KINDS.UserCommand &&
+    execution.command === PROTECTION_BYPASS_USER_COMMANDS.DetectAccount
+  const session = authorized
+    ? await connectSub2ApiBrowserSession({
+        baseUrl: url,
+        expectedUserId: options?.existingAccount?.userId || undefined,
+      }).catch(() => null)
+    : null
+  const sub2ApiSiteType = getAccountSiteDefinition("sub2api")?.siteType as
+    AccountSiteType | undefined
+  if (!sub2ApiSiteType)
+    return { success: false, error: t("messages:sub2api.loginRequired") }
+  const autoDetectContext = createAutoDetectContext({
+    strategy: AUTO_DETECT_STRATEGIES.ExistingTab,
+    siteType: sub2ApiSiteType,
+    fetchContext: session?.fetchContext,
+  })
+  if (!session)
+    return {
+      success: false,
+      autoDetectContext,
+      error: t("messages:sub2api.loginRequired"),
+    }
+  const user = { id: session.userId, username: session.username }
+  return {
+    success: true,
+    autoDetectContext,
+    data: {
+      userId: session.userId,
+      user,
+      rawUser: user,
+      siteType: sub2ApiSiteType,
+      fetchContext: session.fetchContext,
+    },
+  }
+}
 
 /** Pins analytics metadata to the final site type selected for account handling. */
 function withFinalAutoDetectSiteType(
@@ -193,10 +253,7 @@ async function runAutoDetectAccount(
   authType: AuthTypeEnum,
   protectionBypassExecution?: ProtectionBypassExecution,
   cookieAuthSessionCookie?: string,
-  options?: {
-    existingAccount?: AccountAutoDetectExistingAccount
-    allowCredentialCreation?: boolean
-  },
+  options?: AccountDetectionOptions,
   diagnostics?: AccountDetectionDiagnostics,
 ): Promise<AccountAutoDetectResponse> {
   if (!url.trim()) {
@@ -249,11 +306,20 @@ async function runAutoDetectAccount(
       )
     }
 
-    const detectResult = await autoDetectSmart(
-      normalizedUrl,
-      protectionBypassExecution,
-      diagnostics,
-    )
+    const detectResult = getSub2ApiBrowserSessionPolicy({
+      url: normalizedUrl,
+      authType,
+    })?.browserOwnedCookieSession
+      ? await detectSub2ApiCookieSession(
+          normalizedUrl,
+          protectionBypassExecution,
+          options,
+        )
+      : await autoDetectSmart(
+          normalizedUrl,
+          protectionBypassExecution,
+          diagnostics,
+        )
     autoDetectContext = detectResult.autoDetectContext
     recoveryData = mergeAccountAutoDetectRecoveryData(
       recoveryData,
@@ -431,10 +497,7 @@ export async function autoDetectAccount(
   authType: AuthTypeEnum,
   protectionBypassExecution?: ProtectionBypassExecution,
   cookieAuthSessionCookie?: string,
-  options?: {
-    existingAccount?: AccountAutoDetectExistingAccount
-    allowCredentialCreation?: boolean
-  },
+  options?: AccountDetectionOptions,
 ): Promise<AccountAutoDetectResponse> {
   const diagnostics = createAccountDetectionDiagnostics()
   diagnostics.record("account_detection_started", { authType })

@@ -484,7 +484,8 @@
     "openLdohSiteList": "Abrir lista de sites LDOH",
     "openrouterBootstrap": "Crie uma chave de gerenciamento OpenRouter",
     "openrouterBootstrapInfo": "Esta ação cria uma nova chave de gerenciamento no OpenRouter e a utiliza para detectar e preencher os detalhes da conta.",
-    "reDetectInfo": "Se as credenciais ou o protocolo do site mudarem, entre na mesma conta e selecione “Detectar novamente”. Outra conta não substituirá esta configuração."
+    "reDetectInfo": "Se as credenciais ou o protocolo do site mudarem, entre na mesma conta e selecione “Detectar novamente”. Outra conta não substituirá esta configuração.",
+    "refreshBrowserSession": "Entre no site em uma aba aberta. A conexão pode renovar a sessão do site uma vez."
   },
   "login": {
     "automaticRecovery": "Recuperar login automaticamente",
@@ -596,7 +597,8 @@
     "creatingOpenRouterManagementKey": "Criando chave de gerenciamento do OpenRouter...",
     "detecting": "Detectando...",
     "manualAdd": "Adição manual",
-    "reDetect": "Detectar novamente"
+    "reDetect": "Detectar novamente",
+    "refreshBrowserSession": "Renovar e conectar a sessão do navegador"
   },
   "nanoGptCredentials": {
     "eventHistoryUnsupported": "O NanoGPT fornece apenas uso agregado, não registros individuais do histórico de uso.",
@@ -708,6 +710,7 @@
     },
     "browserCookieSession": "Usa a sessão do navegador deste site. A importação de cookies é opcional. Se a sessão expirar ou outra conta for usada no navegador, entre novamente na conta salva e atualize.",
     "browserCookieSessionOnly": "Usa a sessão atual do site neste navegador. Entre no site com a conta salva e tente novamente. Cookies importados não são compatíveis.",
+    "browserSessionRequiresChromium": "Escolha a opção de adicionar a conta manualmente e insira o token de acesso do painel da Luna. Para usar sua sessão da Luna, abra esta extensão no Chrome ou Edge.",
     "cookieWarning": "Prefira tokens de acesso. A autenticação de cookie requer a importação de um cookie de sessão, e ele pode expirar/renovar e parar de funcionar, exigindo reimportação; para várias contas no mesmo site, importe um cookie de sessão por conta. Use somente quando necessário.",
     "currentLoginAlreadyAdded": "Login atual já adicionado",
     "editNow": "Editar agora",

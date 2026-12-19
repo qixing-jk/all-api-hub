@@ -352,6 +352,34 @@ describe("sub2ApiContentSessionExtractor", () => {
     )
   })
 
+  it("does not probe Luna with cookies alone during passive extraction", async () => {
+    vi.stubGlobal("location", new URL("https://luna-ai.shop/points"))
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          code: 0,
+          data: { id: 123, username: "luna-user", balance: 4.5 },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    )
+    vi.stubGlobal("fetch", fetchMock)
+
+    expect(
+      sub2ApiContentSessionExtractor.canExtract({
+        siteTypeHint: SITE_TYPES.SUB2API,
+        url: "https://luna-ai.shop/points",
+      }),
+    ).toBe(true)
+    await expect(
+      sub2ApiContentSessionExtractor.extract({
+        siteTypeHint: SITE_TYPES.SUB2API,
+        url: "https://luna-ai.shop/points",
+      }),
+    ).resolves.toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
   it.each([
     ["https://ai-router.dev/dashboard", "https://api.ai-router.dev"],
     ["https://www.ai-router.dev", "https://api.ai-router.dev"],

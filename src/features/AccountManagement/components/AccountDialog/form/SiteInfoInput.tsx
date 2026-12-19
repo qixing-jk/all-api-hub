@@ -18,7 +18,9 @@ type SiteInfoInputPresentationSitePolicy = Pick<
   AccountDialogSitePolicy,
   | "siteTypeLabel"
   | "forceAccessTokenAuth"
+  | "requiresChromiumForCookie"
   | "allowCookieAuthSession"
+  | "allowCookieAutoImport"
   | "usesBrowserCookieSession"
   | "lockSiteUrl"
 >
@@ -92,7 +94,7 @@ export default function SiteInfoInput(props: SiteInfoInputProps) {
   const enableRecentTabs = !isSiteUrlLocked && !!onUseCurrentTab
   const shouldShowCookiePermissionRecommendation =
     !isDetected &&
-    canUseCookieAuth &&
+    props.sitePolicy.allowCookieAutoImport &&
     props.showAuthTypeSelector === true &&
     props.authType === AuthTypeEnum.Cookie
   const authTypeHelpText = isAuthTypeLocked
@@ -102,7 +104,9 @@ export default function SiteInfoInput(props: SiteInfoInputProps) {
     : props.sitePolicy.usesBrowserCookieSession &&
         props.showAuthTypeSelector &&
         props.authType === AuthTypeEnum.Cookie
-      ? t("siteInfo.browserCookieSession")
+      ? props.sitePolicy.allowCookieAutoImport
+        ? t("siteInfo.browserCookieSession")
+        : t("siteInfo.browserCookieSessionOnly")
       : t("siteInfo.cookieWarning")
 
   const handleEditClick = () => {
@@ -201,6 +205,11 @@ export default function SiteInfoInput(props: SiteInfoInputProps) {
               ? t("reDetect.preHint")
               : t("reDetect.preHintMissingSavedUserId")}
           </InlineMessage>
+        )}
+        {props.sitePolicy.requiresChromiumForCookie && (
+          <p className="text-muted-foreground">
+            {t("siteInfo.browserSessionRequiresChromium")}
+          </p>
         )}
         {shouldShowCookiePermissionRecommendation && (
           <CookieAuthPermissionRecommendation

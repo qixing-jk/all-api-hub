@@ -258,6 +258,7 @@ export async function executeAuthorizedTempContextTask(
           suppressMinimize,
           sendResponse,
           authorizeAtAcquire,
+          localHooks?.dispatchTurnstileFetch,
         )
         return
       case TEMP_CONTEXT_TASK_KINDS.NativePageAction:

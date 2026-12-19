@@ -395,6 +395,15 @@ const statusProtocols: HttpCheckInProtocol[] = [
     claimPath: "/api/v1/user/check-in",
     receipt: () => ({ reward: 0.12, streak_days: 3 }),
   },
+  {
+    name: "Luna AI",
+    methodId: AUTO_CHECKIN_METHOD_IDS.LunaAiDailyCheckIn,
+    statusPath: "/api/v1/user/points",
+    status: (checked) => ({
+      checked_in_today: checked,
+      checkin_turnstile_enabled: true,
+    }),
+  },
 ]
 
 const SCENARIOS = {

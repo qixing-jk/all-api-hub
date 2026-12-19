@@ -143,9 +143,14 @@ export function useAccountDialogInitialization({
       invalidateDuplicateConfirmation()
       const nextSiteType = nextPrefill?.siteType ?? SITE_TYPES.UNKNOWN
       selectedSiteTypeRef.current = nextSiteType
-      const policy = getAccountDialogSitePolicy(nextSiteType)
-      hasExplicitAuthTypeRef.current = Boolean(nextPrefill?.authType)
       const nextUrl = nextPrefill?.siteUrl ?? ""
+      const policy = getAccountDialogSitePolicy(
+        nextSiteType,
+        nextUrl,
+        mode,
+        nextPrefill?.authType,
+      )
+      hasExplicitAuthTypeRef.current = Boolean(nextPrefill?.authType)
       selectedSiteUrlRef.current = nextUrl
       credentialEvidence.reset()
       resetOpenRouterOnboardingSession({
@@ -256,7 +261,12 @@ export function useAccountDialogInitialization({
           })
           selectedSiteUrlRef.current = siteAccount.site_url
           selectedSiteTypeRef.current = normalizedSiteType
-          const policy = getAccountDialogSitePolicy(normalizedSiteType)
+          const policy = getAccountDialogSitePolicy(
+            normalizedSiteType,
+            siteAccount.site_url,
+            mode,
+            siteAccount.authType ?? AuthTypeEnum.AccessToken,
+          )
           const hasActiveSub2ApiRefreshToken =
             policy.allowSub2ApiRefreshTokenState && Boolean(refreshToken.trim())
           hasExplicitAuthTypeRef.current = true
@@ -335,6 +345,7 @@ export function useAccountDialogInitialization({
     [
       enterForm,
       i18nT,
+      mode,
       credentialEvidence,
       checkInDiscoveryBaseSelectionRef,
       checkInSelectionChangedRef,
@@ -401,7 +412,12 @@ export function useAccountDialogInitialization({
         setDraft(
           normalizeAccountDialogDraftForSitePolicy({
             draft: recoveredDraft,
-            policy: getAccountDialogSitePolicy(recoveredDraft.siteType),
+            policy: getAccountDialogSitePolicy(
+              recoveredDraft.siteType,
+              recoveryState.url,
+              mode,
+              recoveredDraft.authType,
+            ),
           }),
         )
         setPhase(ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM)

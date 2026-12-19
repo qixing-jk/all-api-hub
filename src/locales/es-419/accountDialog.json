@@ -484,7 +484,8 @@
     "openLdohSiteList": "Abrir lista de sitios LDOH",
     "openrouterBootstrap": "Crear una clave de administración de OpenRouter",
     "openrouterBootstrapInfo": "Esta acción crea una nueva clave de administración en OpenRouter y luego la usa para detectar y completar los datos de la cuenta.",
-    "reDetectInfo": "Si cambian las credenciales o el protocolo del sitio, inicia sesión con la misma cuenta y selecciona «Volver a detectar». Otra cuenta nunca reemplaza esta configuración."
+    "reDetectInfo": "Si cambian las credenciales o el protocolo del sitio, inicia sesión con la misma cuenta y selecciona «Volver a detectar». Otra cuenta nunca reemplaza esta configuración.",
+    "refreshBrowserSession": "Inicia sesión en el sitio en una pestaña abierta. Al conectar, la sesión del sitio puede renovarse una vez."
   },
   "login": {
     "automaticRecovery": "Recuperar el inicio de sesión automáticamente",
@@ -596,7 +597,8 @@
     "creatingOpenRouterManagementKey": "Creando clave de administración de OpenRouter...",
     "detecting": "Detectando...",
     "manualAdd": "Agregado manual",
-    "reDetect": "Volver a detectar"
+    "reDetect": "Volver a detectar",
+    "refreshBrowserSession": "Renovar y conectar la sesión del navegador"
   },
   "nanoGptCredentials": {
     "eventHistoryUnsupported": "NanoGPT solo proporciona uso agregado, no registros individuales del historial de uso.",
@@ -708,6 +710,7 @@
     },
     "browserCookieSession": "Usa la sesión del navegador de este sitio. Importar cookies es opcional. Si la sesión caduca o cambias de cuenta en el navegador, vuelve a iniciar sesión con la cuenta guardada y actualiza.",
     "browserCookieSessionOnly": "Usa la sesión actual del sitio en este navegador. Inicia sesión en el sitio con la cuenta guardada y vuelve a intentarlo. No se admiten cookies importadas.",
+    "browserSessionRequiresChromium": "Selecciona la opción para agregar la cuenta manualmente e ingresa el token de acceso de tu panel de Luna. Para usar tu sesión de Luna, abre esta extensión en Chrome o Edge.",
     "cookieWarning": "Prefiere access tokens. La autenticación con Cookie requiere importar una cookie de sesión, que puede vencer/renovarse y dejar de funcionar, lo que exige reimportarla; para varias cuentas en el mismo sitio, importa una cookie de sesión por cuenta. Úsala solo cuando sea necesario.",
     "currentLoginAlreadyAdded": "El inicio de sesión actual ya fue agregado",
     "editNow": "Editar ahora",

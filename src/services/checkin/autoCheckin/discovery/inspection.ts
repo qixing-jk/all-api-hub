@@ -9,7 +9,7 @@ import {
   shouldAutomaticallyDiscoverCheckIn,
 } from "~/services/checkin/autoCheckin/domain"
 import { getAutoCheckinCandidateMethodIds } from "~/services/checkin/autoCheckin/providers/registry"
-import type { SiteAccount } from "~/types"
+import type { AuthTypeEnum, SiteAccount } from "~/types"
 import type {
   CheckInAccountState,
   CheckInConfig,
@@ -21,6 +21,7 @@ export function inspectAccountCheckIn(input: {
   config: CheckInConfig
   siteType: AccountSiteType
   siteUrl?: string
+  authType?: AuthTypeEnum
   accountDisabled?: boolean
   globalAutomaticExecutionEnabled?: boolean
   loginProviderClaimedByAnother?: boolean
@@ -30,6 +31,7 @@ export function inspectAccountCheckIn(input: {
     candidateMethodIds: getAutoCheckinCandidateMethodIds(
       input.siteType,
       input.siteUrl,
+      input.authType,
     ),
     accountDisabled: input.accountDisabled,
     globalAutomaticExecutionEnabled: input.globalAutomaticExecutionEnabled,

@@ -27,6 +27,7 @@ export function AccountAuthMethodField({
     | "siteTypeLabel"
     | "forceAccessTokenAuth"
     | "allowCookieAuthSession"
+    | "allowCookieAutoImport"
     | "usesBrowserCookieSession"
   >
   isDetected: boolean
@@ -73,7 +74,7 @@ export function AccountAuthMethodField({
       description={
         continuous &&
         authType === AuthTypeEnum.Cookie &&
-        sitePolicy.allowCookieAuthSession
+        sitePolicy.allowCookieAutoImport
           ? undefined
           : isAuthTypeLocked
             ? t("siteInfo.authMethodSelectedForSite", {
@@ -81,7 +82,7 @@ export function AccountAuthMethodField({
               })
             : sitePolicy.usesBrowserCookieSession &&
                 authType === AuthTypeEnum.Cookie
-              ? sitePolicy.allowCookieAuthSession
+              ? sitePolicy.allowCookieAutoImport
                 ? t("siteInfo.browserCookieSession")
                 : t("siteInfo.browserCookieSessionOnly")
               : continuous

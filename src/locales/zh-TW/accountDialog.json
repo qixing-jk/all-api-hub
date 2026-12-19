@@ -484,7 +484,8 @@
     "openLdohSiteList": "開啟 LDOH 站點列表",
     "openrouterBootstrap": "建立 OpenRouter 管理金鑰",
     "openrouterBootstrapInfo": "此操作會在 OpenRouter 建立新的管理金鑰，然後使用該金鑰識別並補全帳號資訊。",
-    "reDetectInfo": "憑證或網站協定變更時，請先登入同一帳號，再選擇「重新識別」。其他帳號不會取代此設定。"
+    "reDetectInfo": "憑證或網站協定變更時，請先登入同一帳號，再選擇「重新識別」。其他帳號不會取代此設定。",
+    "refreshBrowserSession": "請在已開啟的分頁登入該網站。連線時可能續期一次網站工作階段。"
   },
   "login": {
     "automaticRecovery": "自動恢復登入",
@@ -596,7 +597,8 @@
     "creatingOpenRouterManagementKey": "正在建立 OpenRouter 管理金鑰...",
     "detecting": "識別中...",
     "manualAdd": "手動新增",
-    "reDetect": "重新識別"
+    "reDetect": "重新識別",
+    "refreshBrowserSession": "重新整理並連線至瀏覽器工作階段"
   },
   "nanoGptCredentials": {
     "eventHistoryUnsupported": "NanoGPT 僅提供彙總用量，不提供逐筆用量歷史。",
@@ -708,6 +710,7 @@
     },
     "browserCookieSession": "使用此網站的瀏覽器登入工作階段，匯入 Cookie 為選用操作。工作階段過期或瀏覽器切換到其他帳號後，請重新登入已儲存的帳號並重新整理。",
     "browserCookieSessionOnly": "使用此瀏覽器中網站的目前登入狀態。請在網站登入已儲存的帳號後重試。不支援匯入 Cookie。",
+    "browserSessionRequiresChromium": "選擇「手動新增」，輸入 Luna 控制台的存取權杖。如需使用已登入的 Luna 工作階段，請在 Chrome 或 Edge 中開啟此擴充功能。",
     "cookieWarning": "推薦優先使用訪問令牌。Cookie 認證需要匯入會話 Cookie，且可能因過期/續期導致失效，需要失效後重新匯入；同站點多帳號需為每個帳號分別匯入，非必要不建議使用。",
     "currentLoginAlreadyAdded": "當前登入帳號已新增",
     "editNow": "立即編輯",

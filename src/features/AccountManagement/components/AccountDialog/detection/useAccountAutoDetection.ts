@@ -41,6 +41,7 @@ import {
   isCanonicalOpenRouterUrl,
   isCanonicalTeamorouterUrl,
 } from "~/services/accountSiteDefinitions/identifiers"
+import { getSub2ApiBrowserSessionPolicy } from "~/services/accountSiteDefinitions/sub2apiBrowserSessions"
 import {
   isCanonicalRequestyUrl,
   onboardRequestyAccount,
@@ -423,45 +424,67 @@ export function useAccountAutoDetection({
                       authType,
                       protectionBypassExecution,
                       cookieAuthSessionCookie.trim() || undefined,
-                      ...((userId.trim() ||
-                        (isCanonicalTeamorouterUrl(requestedUrl) &&
-                          accessToken.trim()) ||
-                        (isCanonicalAimlApiUrl(requestedUrl) &&
-                          accessToken.trim()) ||
-                        (isCanonicalNovitaUrl(requestedUrl) &&
-                          (accessToken.trim() ||
-                            input.novitaAcquireConsole ||
-                            draft.novitaCredentialMode ===
-                              ACCOUNT_CREDENTIAL_OPERATIONS.ApiKey))) &&
-                      (mode === DIALOG_MODES.EDIT ||
-                        accessToken.trim() ||
-                        cookieAuthSessionCookie.trim() ||
-                        sub2apiRefreshToken.trim() ||
-                        input.novitaAcquireConsole ||
-                        draft.novitaCredentialMode ===
-                          ACCOUNT_CREDENTIAL_OPERATIONS.ApiKey)
+                      ...(getSub2ApiBrowserSessionPolicy({
+                        url: requestedUrl,
+                        authType,
+                        siteType,
+                      })?.browserOwnedCookieSession
                         ? [
                             {
-                              allowCredentialCreation:
-                                isCanonicalAimlApiUrl(requestedUrl) &&
-                                !accessToken.trim(),
-                              existingAccount: {
-                                url: credentialScope?.url || requestedUrl,
-                                siteType: credentialScope?.siteType ?? siteType,
-                                userId: userId.trim(),
-                                accessToken,
-                                aimlApiKey: draft.aimlApiKey,
-                                novitaCredentialMode: input.novitaAcquireConsole
-                                  ? ACCOUNT_CREDENTIAL_OPERATIONS.Console
-                                  : input.novitaVerifyCredential
-                                    ? ACCOUNT_CREDENTIAL_OPERATIONS.ApiKey
-                                    : undefined,
-                              },
+                              connectBrowserCookieSession: true,
+                              ...(mode === DIALOG_MODES.EDIT && userId.trim()
+                                ? {
+                                    existingAccount: {
+                                      url: requestedUrl,
+                                      siteType,
+                                      userId: userId.trim(),
+                                      accessToken,
+                                    },
+                                  }
+                                : {}),
                             },
                           ]
-                        : isCanonicalAimlApiUrl(requestedUrl)
-                          ? [{ allowCredentialCreation: !accessToken.trim() }]
-                          : []),
+                        : (userId.trim() ||
+                              (isCanonicalTeamorouterUrl(requestedUrl) &&
+                                accessToken.trim()) ||
+                              (isCanonicalAimlApiUrl(requestedUrl) &&
+                                accessToken.trim()) ||
+                              (isCanonicalNovitaUrl(requestedUrl) &&
+                                (accessToken.trim() ||
+                                  input.novitaAcquireConsole ||
+                                  draft.novitaCredentialMode ===
+                                    ACCOUNT_CREDENTIAL_OPERATIONS.ApiKey))) &&
+                            (mode === DIALOG_MODES.EDIT ||
+                              accessToken.trim() ||
+                              cookieAuthSessionCookie.trim() ||
+                              sub2apiRefreshToken.trim() ||
+                              input.novitaAcquireConsole ||
+                              draft.novitaCredentialMode ===
+                                ACCOUNT_CREDENTIAL_OPERATIONS.ApiKey)
+                          ? [
+                              {
+                                allowCredentialCreation:
+                                  isCanonicalAimlApiUrl(requestedUrl) &&
+                                  !accessToken.trim(),
+                                existingAccount: {
+                                  url: credentialScope?.url || requestedUrl,
+                                  siteType:
+                                    credentialScope?.siteType ?? siteType,
+                                  userId: userId.trim(),
+                                  accessToken,
+                                  aimlApiKey: draft.aimlApiKey,
+                                  novitaCredentialMode:
+                                    input.novitaAcquireConsole
+                                      ? ACCOUNT_CREDENTIAL_OPERATIONS.Console
+                                      : input.novitaVerifyCredential
+                                        ? ACCOUNT_CREDENTIAL_OPERATIONS.ApiKey
+                                        : undefined,
+                                },
+                              },
+                            ]
+                          : isCanonicalAimlApiUrl(requestedUrl)
+                            ? [{ allowCredentialCreation: !accessToken.trim() }]
+                            : []),
                     ),
             )
             if (!isCurrentAutoDetectRun()) {

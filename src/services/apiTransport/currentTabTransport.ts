@@ -164,9 +164,13 @@ async function fetchViaCurrentTabContent<T>(context: {
           expectedOrigin: new URL(context.fetchContext.origin).origin,
           fetchUrl: context.url,
           fetchOptions: normalizeRequestInitForMessage(context.fetchOptions),
+          ...(context.fetchContext.browserSession
+            ? { browserSession: context.fetchContext.browserSession }
+            : {}),
           responseType: context.responseType,
         },
         {
+          ...(context.fetchContext.browserSession ? { frameId: 0 } : {}),
           retrySignal: abortSignal ?? undefined,
           onReceiverRetryWait: (waiting) => {
             hasAffirmativePreDispatchEvidence = waiting

@@ -306,7 +306,12 @@ export default function AccountDialog({
     isRequestingCookieAuthPermissions: state.isRequestingCookieAuthPermissions,
     onRequestCookieAuthPermissions: handlers.handleRequestCookieAuthPermissions,
   }
-  const currentSitePolicy = getAccountDialogSitePolicy(state.siteType)
+  const currentSitePolicy = getAccountDialogSitePolicy(
+    state.siteType,
+    state.url,
+    mode,
+    state.authType,
+  )
   const siteOnboarding = getAccountSiteDefinition(state.siteType)?.onboarding
   const isAimlApiSite = isCanonicalAimlApiUrl(state.url)
   const isRequestySite = isCanonicalRequestyUrl(state.url)
@@ -345,6 +350,7 @@ export default function AccountDialog({
         siteName: managementKeySiteName,
       })
     : tAccountDialog("mode.createOpenRouterManagementKey")
+  const connectBrowserSession = currentSitePolicy.connectBrowserSession
   const autoDetectPresentation =
     isOpenRouterBootstrap || managementKeySiteName
       ? {
@@ -373,7 +379,20 @@ export default function AccountDialog({
                 : tAccountDialog("infoPanel.openrouterBootstrapInfo"),
           },
         }
-      : undefined
+      : connectBrowserSession
+        ? {
+            action: {
+              idleLabel: tAccountDialog("mode.refreshBrowserSession"),
+              pendingLabel: tAccountDialog("mode.detecting"),
+              reDetectLabel: tAccountDialog("mode.refreshBrowserSession"),
+              multiline: true,
+            },
+            info: {
+              title: tAccountDialog("mode.refreshBrowserSession"),
+              description: tAccountDialog("infoPanel.refreshBrowserSession"),
+            },
+          }
+        : undefined
   const dialogTitle =
     mode === DIALOG_MODES.ADD
       ? tAccountDialog("title.add")

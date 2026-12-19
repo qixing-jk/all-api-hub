@@ -21,6 +21,7 @@ import {
   VC_CHECK_IN_PAGE_PATH,
   VC_ORIGIN,
 } from "~/services/accountSiteDefinitions/identifiers"
+import { getSub2ApiBrowserSessionPolicy } from "~/services/accountSiteDefinitions/sub2apiBrowserSessions"
 import { EMRANK_ENDPOINTS } from "~/services/apiService/emrank/constants"
 import {
   FREEGG_ALLOWANCE_RESET_TIME_ZONE,
@@ -94,6 +95,7 @@ import {
   createXingchiDailyCheckInStatusEndpoint,
   resolveXingchiCheckInTimezone,
 } from "~/services/apiService/sub2api/checkin/xingchiCheckInProtocol"
+import type { AuthTypeEnum } from "~/types/auth"
 import type { CheckInMethodId, PersistedCheckInMethodId } from "~/types/checkIn"
 
 import type { AutoCheckinProvider } from "./contracts"
@@ -1054,6 +1056,21 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     legacy: false,
     newAccountCompatibility: false,
   },
+  [AUTO_CHECKIN_METHOD_IDS.LunaAiDailyCheckIn]: {
+    id: AUTO_CHECKIN_METHOD_IDS.LunaAiDailyCheckIn,
+    siteTypes: [SITE_TYPES.SUB2API],
+    discoveryOrigins: ["https://luna-ai.shop"],
+    unknownDiscoveryPriority: CHECK_IN_DISCOVERY_PRIORITIES.Generic,
+    presentation: { sourceNameKey: "methods.sources.freeApi" },
+    source: {
+      kind: AUTO_CHECKIN_METHOD_SOURCE_KINDS.ThirdParty,
+      sourceName: "Luna AI",
+    },
+    supportsStatusReadback: true,
+    feedbackStatusRoutes: [{ path: "/api/v1/user/points" }],
+    legacy: false,
+    newAccountCompatibility: false,
+  },
 } as const satisfies Record<CheckInMethodId, AutoCheckinMethodDefinition>
 
 /** Returns an explicit protocol period, or leaves existing caller cache rules intact. */
@@ -1223,14 +1240,33 @@ const getMethodIdsForSiteType = (
 export function getAutoCheckinCandidateMethodIds(
   siteType: AccountSiteType,
   siteUrl?: string,
+  authType?: AuthTypeEnum,
 ): CheckInMethodId[] {
+  const matches = createCandidateFilter(siteType, siteUrl, authType)
   return getMethodIdsForSiteType(CHECK_IN_METHOD_SITE_TYPES, siteType).filter(
-    (id) => {
-      const definition: AutoCheckinMethodDefinition =
-        AUTO_CHECKIN_METHOD_DEFINITIONS[id]
-      return matchesMethodOrigin(definition, siteUrl)
-    },
+    (id) => matches(AUTO_CHECKIN_METHOD_DEFINITIONS[id]),
   )
+}
+
+/** Keep executable probes and the saved-account projection on the same credential scope. */
+function createCandidateFilter(
+  siteType: AccountSiteType,
+  url?: string,
+  authType?: AuthTypeEnum,
+) {
+  const allowed = getSub2ApiBrowserSessionPolicy({
+    siteType,
+    url,
+    authType,
+  })?.checkInMethodIds
+  return (
+    method: Pick<
+      AutoCheckinMethodRegistration,
+      "id" | "origins" | "excludedOrigins"
+    >,
+  ) =>
+    (!allowed || allowed.includes(method.id)) &&
+    matchesMethodOrigin(method, url)
 }
 
 /** Deployment-specific protocols require a known matching origin. */
@@ -1312,6 +1348,7 @@ export interface AutoCheckinMethodRegistry {
   getCandidates(
     siteType: AccountSiteType,
     siteUrl?: string,
+    authType?: AuthTypeEnum,
   ): readonly AutoCheckinMethodRegistration[]
   /** Resolve executable code only when the ID is registered by this build. */
   resolveById(
@@ -1346,12 +1383,13 @@ export function createAutoCheckinMethodRegistry(
 
   return {
     registrations,
-    getCandidates: (siteType, siteUrl) =>
-      registrations.filter(
+    getCandidates: (siteType, siteUrl, authType) => {
+      const matches = createCandidateFilter(siteType, siteUrl, authType)
+      return registrations.filter(
         (registration) =>
-          registration.siteTypes.includes(siteType) &&
-          matchesMethodOrigin(registration, siteUrl),
-      ),
+          registration.siteTypes.includes(siteType) && matches(registration),
+      )
+    },
     resolveById: (id) =>
       registrations.find((registration) => registration.id === id) ?? null,
   }

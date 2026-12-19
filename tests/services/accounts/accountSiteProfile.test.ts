@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, onTestFinished, vi } from "vitest"
 
 import * as accountSiteProfileApi from "~/services/accounts/accountSiteProfile"
 import {
@@ -43,6 +43,7 @@ import {
   ACCOUNT_TODAY_METRIC_REASONS,
   ACCOUNT_TODAY_METRIC_STATUSES,
 } from "~/types/accountTodayStats"
+import * as browserUtils from "~/utils/browser"
 
 describe("accountSiteProfile", () => {
   it("keeps Daya console traffic separate from exported inference addresses", () => {
@@ -251,6 +252,24 @@ describe("accountSiteProfile", () => {
 
     expect(profile.identity.usernameRequired).toBe(false)
     expect(profile.auth.allowedAuthTypes).toEqual([AuthTypeEnum.AccessToken])
+    expect(profile.auth.defaultAuthType).toBe(AuthTypeEnum.AccessToken)
+    expect(
+      getAccountSiteProductProfile(
+        SITE_TYPES.SUB2API,
+        "https://luna-ai.shop/points",
+      ).auth,
+    ).toMatchObject({
+      allowedAuthTypes: [AuthTypeEnum.AccessToken, AuthTypeEnum.Cookie],
+      defaultAuthType: AuthTypeEnum.Cookie,
+      usesBrowserCookieSession: true,
+      supportsStoredCookie: false,
+    })
+    expect(
+      getAccountSiteProductProfile(
+        SITE_TYPES.SUB2API,
+        "https://luna-ai.shop:9443",
+      ).auth,
+    ).toEqual(profile.auth)
     expect(profile.authSession).toEqual({
       kind: ACCOUNT_SITE_SUPPLEMENTAL_AUTH_KINDS.Sub2ApiRefreshToken,
     })
@@ -513,6 +532,45 @@ describe("accountSiteProfile", () => {
         url: "https://example.invalid",
       }),
     ).toBe(AuthTypeEnum.AccessToken)
+  })
+
+  it("defaults to a browser cookie for Luna before the site type is known", () => {
+    expect(
+      resolveAccountSiteDefaultAuthType({ url: "https://luna-ai.shop/points" }),
+    ).toBe(AuthTypeEnum.Cookie)
+  })
+
+  it.each(["firefox", "safari"])(
+    "defaults Luna onboarding to an access token on %s",
+    (browser) => {
+      const firefox = vi
+        .spyOn(browserUtils, "isFirefox")
+        .mockReturnValue(browser === "firefox")
+      vi.stubEnv("BROWSER", browser)
+      onTestFinished(() => {
+        firefox.mockRestore()
+        vi.unstubAllEnvs()
+      })
+      const url = "https://luna-ai.shop/points"
+      expect(resolveAccountSiteDefaultAuthType({ url })).toBe(
+        AuthTypeEnum.AccessToken,
+      )
+      expect(
+        getAccountSiteProductProfile(SITE_TYPES.SUB2API, url).auth
+          .defaultAuthType,
+      ).toBe(AuthTypeEnum.AccessToken)
+    },
+  )
+
+  it.each([
+    ["https://sub2api.example.invalid", AuthTypeEnum.AccessToken],
+    ["https://luna-ai.shop.example.invalid", AuthTypeEnum.AccessToken],
+    ["https://luna-ai.shop/points", AuthTypeEnum.Cookie],
+    [undefined, AuthTypeEnum.AccessToken],
+  ])("resolves Sub2API auth for %s to %s", (url, expectedAuthType) => {
+    expect(
+      resolveAccountSiteDefaultAuthType({ siteType: SITE_TYPES.SUB2API, url }),
+    ).toBe(expectedAuthType)
   })
 
   it("normalizes AIHubMix URLs through profile URL rules", () => {

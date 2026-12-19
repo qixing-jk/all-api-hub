@@ -83,4 +83,16 @@ describe("sub2ApiBrowserIdentity", () => {
       headers: { Authorization: "Bearer test-token" },
     })
   })
+
+  it("does not try a cookie-only identity request before a Luna connection", () => {
+    vi.stubGlobal("location", new URL("https://luna-ai.shop/dashboard"))
+    vi.stubGlobal("document", { cookie: "luna_auth_csrf=csrf" })
+    const observer = sub2ApiBrowserIdentity.observe({
+      origin: "https://luna-ai.shop",
+      siteType: SITE_TYPES.SUB2API,
+      candidateUserIds: [],
+    })
+
+    expect(observer).toBeNull()
+  })
 })

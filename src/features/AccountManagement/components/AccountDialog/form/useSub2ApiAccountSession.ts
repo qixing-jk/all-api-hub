@@ -153,7 +153,12 @@ export function useSub2ApiAccountSession({
     userId: draft.userId.trim(),
     siteType: draft.siteType,
   })
-  const policy = getAccountDialogSitePolicy(draft.siteType)
+  const policy = getAccountDialogSitePolicy(
+    draft.siteType,
+    url,
+    mode,
+    draft.authType,
+  )
   const websiteSessionBinding = useSub2ApiWebsiteSessionBinding({
     isOpen,
     url,
@@ -183,10 +188,7 @@ export function useSub2ApiAccountSession({
       refreshToken?: string
     },
   ): DraftCredentialPersistenceLease => {
-    if (
-      !getAccountDialogSitePolicy(snapshot.siteType)
-        .allowSub2ApiRefreshTokenState
-    )
+    if (!policy.allowSub2ApiRefreshTokenState)
       return UNOWNED_DRAFT_CREDENTIAL_LEASE
     const key = snapshotKey(
       credentialScopeKey(snapshot),
@@ -321,10 +323,7 @@ export function useSub2ApiAccountSession({
       toast.error(t("messages.urlRequired"))
       return
     }
-    if (
-      !isOpen ||
-      !getAccountDialogSitePolicy(draft.siteType).allowSub2ApiRefreshTokenState
-    ) {
+    if (!isOpen || !policy.allowSub2ApiRefreshTokenState) {
       analytics.complete(PRODUCT_ANALYTICS_RESULTS.Skipped)
       return
     }

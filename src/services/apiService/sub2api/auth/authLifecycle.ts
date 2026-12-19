@@ -15,6 +15,8 @@ import {
   Sub2ApiAuthIdentityMismatchError,
   type Sub2ApiBrowserAuth,
 } from "~/services/apiService/sub2api/auth/browserAuth"
+import { resolveSub2ApiBrowserSession } from "~/services/apiService/sub2api/auth/browserSessionClient"
+import { isSub2ApiCookieBearerRequest } from "~/services/apiService/sub2api/auth/cookieSession"
 import {
   hasSub2ApiPanelBinding,
   hasSub2ApiPanelProof,
@@ -919,6 +921,27 @@ export async function executeAuthenticatedSub2ApiRequest<T>(
   runner: AuthenticatedSub2ApiRunner<T>,
   options: AuthenticatedSub2ApiRequestOptions = {},
 ): Promise<T> {
+  if (isSub2ApiCookieBearerRequest(request)) {
+    const session = await resolveSub2ApiBrowserSession({
+      baseUrl: request.baseUrl,
+      expectedUserId:
+        normalizeAccountIdentity(request.auth.userId) ?? undefined,
+      fetchContext: request.fetchContext,
+      abortSignal: request.abortSignal ?? request.abortDeadline?.signal,
+    })
+    if (!session) throw createLoginRequiredError(endpoint)
+    return runner({
+      ...request,
+      siteType: SITE_TYPES.SUB2API,
+      fetchContext: session.fetchContext,
+      currentTabFallback: API_TRANSPORT_CURRENT_TAB_FALLBACK_MODES.Forbid,
+      forceTempWindow: false,
+      cookieSession: undefined,
+      cookieAuthSessionCookie: undefined,
+      requestHeaders: undefined,
+      auth: { authType: AuthTypeEnum.Cookie, userId: session.userId },
+    })
+  }
   // Preparation can fail before runner executes; recovery must still compare
   // against the hydrated/current credential, not the caller's older snapshot.
   const state = {

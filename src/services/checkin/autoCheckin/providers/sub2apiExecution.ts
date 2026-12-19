@@ -68,6 +68,7 @@ interface Sub2ApiCheckInProtocol extends Omit<
     attempt?: {
       request: ApiServiceRequest
       recovery: Sub2ApiCheckInRecoveryOptions
+      onAuthenticatedTransport: (binding: CheckInBrowserBinding) => void
     },
   ): ReturnType<AutoCheckinProvider["checkIn"]>
 }
@@ -86,7 +87,7 @@ export const createSub2ApiStatusDetector =
       isAbsent,
     )
 
-/** Only the first admission read can renew credentials. Later requests reuse its browser binding. */
+/** Only the first admission read can recover auth. Keep follow-up reads bound to the admitted browser. */
 export function withSub2ApiCheckInExecution(
   protocol: Sub2ApiCheckInProtocol,
   options: { bindInitialRead?: boolean } = {},
@@ -151,6 +152,7 @@ export function withSub2ApiCheckInExecution(
               ...binding,
             },
             recovery: { allowAuthenticationRecovery: false },
+            onAuthenticatedTransport: rememberBinding,
           }),
       }
     },

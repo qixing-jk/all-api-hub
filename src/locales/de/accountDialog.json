@@ -484,7 +484,8 @@
     "openLdohSiteList": "LDOH-Website-Liste öffnen",
     "openrouterBootstrap": "OpenRouter-Verwaltungsschlüssel erstellen",
     "openrouterBootstrapInfo": "Diese Aktion erstellt einen neuen OpenRouter-Verwaltungsschlüssel und verwendet ihn dann zum Erkennen und Ausfüllen der Kontodetails.",
-    "reDetectInfo": "Melde dich bei Änderungen an Zugangsdaten oder Website-Protokoll beim selben Konto an und wähle „Erneut erkennen“. Ein anderes Konto ersetzt diese Einrichtung nicht."
+    "reDetectInfo": "Melde dich bei Änderungen an Zugangsdaten oder Website-Protokoll beim selben Konto an und wähle „Erneut erkennen“. Ein anderes Konto ersetzt diese Einrichtung nicht.",
+    "refreshBrowserSession": "Melde dich in einem geöffneten Tab bei der Website an. Beim Verbinden kann die Website-Sitzung einmal erneuert werden."
   },
   "login": {
     "automaticRecovery": "Anmeldung automatisch wiederherstellen",
@@ -596,7 +597,8 @@
     "creatingOpenRouterManagementKey": "OpenRouter-Verwaltungsschlüssel wird erstellt...",
     "detecting": "Wird erkannt...",
     "manualAdd": "Manuell hinzufügen",
-    "reDetect": "Erneut erkennen"
+    "reDetect": "Erneut erkennen",
+    "refreshBrowserSession": "Browsersitzung aktualisieren und verbinden"
   },
   "nanoGptCredentials": {
     "eventHistoryUnsupported": "NanoGPT stellt nur aggregierte Nutzungsdaten bereit, keine einzelnen Nutzungsverlaufseinträge.",
@@ -708,6 +710,7 @@
     },
     "browserCookieSession": "Verwendet die Browsersitzung dieser Website. Der Cookie-Import ist optional. Wenn die Sitzung abläuft oder im Browser ein anderes Konto angemeldet wird, melden Sie sich erneut mit dem gespeicherten Konto an und aktualisieren Sie es.",
     "browserCookieSessionOnly": "Verwendet die aktuelle Anmeldung dieser Website in diesem Browser. Melden Sie sich auf der Website mit dem gespeicherten Konto an und versuchen Sie es erneut. Importierte Cookies werden nicht unterstützt.",
+    "browserSessionRequiresChromium": "Wähle „Manuell hinzufügen“ und gib das Zugriffstoken deines Luna-Dashboards ein. Um deine angemeldete Luna-Sitzung zu verwenden, öffne diese Erweiterung in Chrome oder Edge.",
     "cookieWarning": "Bevorzugen Sie Zugriffstoken. Die Cookie-Authentifizierung erfordert den Import eines Sitzungscookies. Das Cookie kann ablaufen oder erneuert werden und dadurch ungültig werden, sodass es erneut importiert werden muss. Importieren Sie für mehrere Konten auf derselben Website jeweils ein Sitzungscookie. Verwenden Sie diese Methode nur bei Bedarf.",
     "currentLoginAlreadyAdded": "Aktueller Login bereits hinzugefügt",
     "editNow": "Jetzt bearbeiten",

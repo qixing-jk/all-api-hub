@@ -39,6 +39,59 @@ function createDraft(
 }
 
 describe("Account Dialog site policy", () => {
+  it.each([SITE_TYPES.UNKNOWN, SITE_TYPES.SUB2API])(
+    "keeps Luna Cookie sessions browser-owned for %s",
+    (siteType) => {
+      const url = "https://luna-ai.shop/points"
+      const policy = getAccountDialogSitePolicy(
+        siteType,
+        url,
+        undefined,
+        AuthTypeEnum.Cookie,
+      )
+      expect(policy).toMatchObject({
+        usesBrowserCookieSession: true,
+        allowCookieAuthSession: true,
+        allowCookieAutoImport: false,
+        allowSub2ApiRefreshTokenState: false,
+      })
+      const draft = createDraft({ siteType })
+      expect(
+        buildSub2ApiAuthFromAccountDialogDraft({ policy, draft }),
+      ).toBeUndefined()
+      expect(
+        normalizeAccountDialogDraftForSitePolicy({ policy, draft }),
+      ).toMatchObject({
+        authType: AuthTypeEnum.Cookie,
+        cookieAuthSessionCookie: "",
+        sub2apiUseRefreshToken: false,
+        sub2apiRefreshToken: "",
+        sub2apiTokenExpiresAt: null,
+      })
+    },
+  )
+
+  it("keeps independent sessions for Luna Access Token and ordinary Cookie import for lookalikes", () => {
+    expect(
+      getAccountDialogSitePolicy(
+        SITE_TYPES.SUB2API,
+        "https://luna-ai.shop",
+        undefined,
+        AuthTypeEnum.AccessToken,
+      ),
+    ).toMatchObject({
+      allowCookieAutoImport: false,
+      allowSub2ApiRefreshTokenState: true,
+      openSub2ApiTokenDialogPostSave: true,
+    })
+    expect(
+      getAccountDialogSitePolicy(
+        SITE_TYPES.UNKNOWN,
+        "https://luna-ai.shop.example.invalid",
+      ).allowCookieAutoImport,
+    ).toBe(true)
+  })
+
   it("keeps Refable on the ambient session without importing a rotating Cookie", () => {
     const policy = getAccountDialogSitePolicy(SITE_TYPES.REFABLE)
     expect(policy).toMatchObject({

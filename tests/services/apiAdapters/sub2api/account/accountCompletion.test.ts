@@ -140,6 +140,42 @@ describe("sub2ApiAccountCompletion", () => {
     })
   })
 
+  it("completes Luna from its browser cookie session without an access token", async () => {
+    mockLoadBootstrapFacts.mockResolvedValueOnce({
+      displayName: "Luna AI",
+      defaultExchangeRate: 7.1,
+    })
+
+    const result = await sub2ApiAccountCompletion.complete(
+      {
+        url: "https://luna-ai.shop/points",
+        requestedAuthType: AuthTypeEnum.Cookie,
+        detected: {
+          userId: "123",
+          user: { id: "123", username: "luna-user" },
+          siteType: SITE_TYPES.SUB2API,
+        },
+        context: {},
+      },
+      helpers,
+    )
+
+    expect(mockLoadBootstrapFacts).toHaveBeenCalledWith(
+      expect.objectContaining({
+        baseUrl: "https://luna-ai.shop/points",
+        auth: { authType: AuthTypeEnum.Cookie, userId: "123" },
+      }),
+    )
+    expect(result).toMatchObject({
+      username: "luna-user",
+      siteName: "Luna AI",
+      accessToken: "",
+      userId: "123",
+      exchangeRate: 7.1,
+      authType: AuthTypeEnum.Cookie,
+    })
+  })
+
   it("classifies missing detected access token", async () => {
     await expect(
       sub2ApiAccountCompletion.complete(

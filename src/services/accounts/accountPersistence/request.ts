@@ -1,5 +1,6 @@
 import { isAccountSiteType, SITE_TYPES } from "~/constants/siteType"
 import type { TagIdsInput } from "~/services/accounts/accountPersistence/shared"
+import { getSub2ApiBrowserSessionPolicy } from "~/services/accountSiteDefinitions/sub2apiBrowserSessions"
 import type { ProtectionBypassExecution } from "~/services/protectionBypass/contracts"
 import {
   AuthTypeEnum,
@@ -73,15 +74,26 @@ export interface AccountUpdateRequest extends AccountSaveInput {
 
 /** Applies the same site, cookie, and optional flag defaults to both save paths. */
 export function normalizeAccountSaveInput(input: AccountSaveInput) {
+  const normalizedSiteType = isAccountSiteType(input.siteType)
+    ? input.siteType
+    : SITE_TYPES.UNKNOWN
+  const browserOwnedCookieSession =
+    getSub2ApiBrowserSessionPolicy({
+      url: input.url,
+      siteType: normalizedSiteType,
+      authType: input.authType,
+    })?.browserOwnedCookieSession === true
   return {
     ...input,
+    ...(browserOwnedCookieSession
+      ? { accessToken: "", cookieAuthSessionCookie: "", sub2apiAuth: undefined }
+      : {}),
     excludeFromTotalBalance: input.excludeFromTotalBalance ?? false,
     excludeFromTodayIncome: input.excludeFromTodayIncome ?? false,
-    normalizedSiteType: isAccountSiteType(input.siteType)
-      ? input.siteType
-      : SITE_TYPES.UNKNOWN,
+    normalizedSiteType,
+    browserOwnedCookieSession,
     sessionCookieHeader:
-      input.authType === AuthTypeEnum.Cookie
+      input.authType === AuthTypeEnum.Cookie && !browserOwnedCookieSession
         ? extractSessionCookieHeader(input.cookieAuthSessionCookie)
         : "",
   }
