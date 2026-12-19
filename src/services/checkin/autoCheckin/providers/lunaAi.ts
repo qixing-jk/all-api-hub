@@ -9,6 +9,7 @@ import {
   AWARD_FULFILLMENT,
   AWARD_TARGETS,
 } from "~/services/amounts/financialConstants"
+import { normalizeSub2ApiAccessToken } from "~/services/apiService/sub2api/auth/authLifecycle"
 import { resumeSub2ApiCheckInSession } from "~/services/apiService/sub2api/auth/browserSessionClient"
 import { isSub2ApiCookieBearerRequest } from "~/services/apiService/sub2api/auth/cookieSession"
 import {
@@ -85,11 +86,16 @@ function submissionHooks(
   onAuthenticatedTransport: Sub2ApiCheckInStatusAuth["onAuthenticatedTransport"],
 ) {
   const assertAdmitted = async () => {
-    // The user may have disabled check-in while completing verification.
-    if (
-      context.beforeRecoveredMutation &&
-      !(await context.beforeRecoveredMutation())
-    ) {
+    // Match the credential used to prepare the POST, which may have refreshed before verification.
+    let sameCredential = true
+    const admitted = await context.beforeRecoveredMutation?.((latest) => {
+      sameCredential =
+        getEffectiveAuthType(latest) === request.auth.authType &&
+        (request.auth.authType !== AuthTypeEnum.AccessToken ||
+          normalizeSub2ApiAccessToken(latest.account_info.access_token) ===
+            request.auth.accessToken)
+    })
+    if (admitted === false || !sameCredential) {
       throw new Sub2ApiCheckInRecoveryBlockedError(
         SUB2API_CHECK_IN_RECOVERY_REASONS.PreconditionFailed,
       )

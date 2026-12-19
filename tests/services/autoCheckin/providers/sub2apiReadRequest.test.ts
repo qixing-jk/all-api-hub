@@ -4,6 +4,7 @@ import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import { SITE_TYPES } from "~/constants/siteType"
 import * as browserSessions from "~/services/accountBrowserSession"
 import { ACCOUNT_BROWSER_SESSION_SOURCES } from "~/services/accountBrowserSession/types"
+import { accountSub2ApiAuthSession } from "~/services/accounts/accountSiteProfile/sub2apiAuthSession"
 import {
   fetchCurrentUser,
   fetchUserInfo,
@@ -287,6 +288,7 @@ describe("Sub2API check-in read request", () => {
     "lost during verification",
     "verification unavailable",
     "intent revoked",
+    "switched to access token",
     "checked during verification",
     "checked without rotation",
   ] as const)(
@@ -354,7 +356,17 @@ describe("Sub2API check-in read request", () => {
       const beforeRecoveredMutation = vi
         .fn()
         .mockResolvedValueOnce(true)
-        .mockResolvedValue(scenario !== "intent revoked")
+        .mockImplementation(
+          async (onAdmitted?: (latest: typeof account) => void) => {
+            if (scenario === "intent revoked") return false
+            onAdmitted?.(
+              scenario === "switched to access token"
+                ? { ...account, authType: AuthTypeEnum.AccessToken }
+                : account,
+            )
+            return true
+          },
+        )
       if (scenario === "document replaced" || scenario === "user switched") {
         readSession.mockResolvedValue({
           session: {
@@ -413,7 +425,8 @@ describe("Sub2API check-in read request", () => {
           expect(challenge).toHaveBeenCalledOnce()
           if (scenario === "lost during verification") return
           expect(result.reasonCode).toBe(
-            scenario === "intent revoked"
+            scenario === "intent revoked" ||
+              scenario === "switched to access token"
               ? "account_unavailable"
               : "manual_verification_required",
           )
@@ -456,6 +469,10 @@ describe("Sub2API check-in read request", () => {
   it.each([
     "revoked",
     "revoked during read",
+    "replaced during verification",
+    "replaced during read",
+    "changed auth method",
+    "renewed before verification",
     "checked",
     "unavailable",
     "allowed",
@@ -464,6 +481,22 @@ describe("Sub2API check-in read request", () => {
     async (scenario) => {
       const { account, context } = prepareLunaAccessToken()
       let admitted = true
+      let latest = account
+      const replaceToken = () => {
+        latest = {
+          ...account,
+          account_info: {
+            ...account.account_info,
+            access_token: "replacement-access",
+          },
+        }
+      }
+      vi.spyOn(accountSub2ApiAuthSession, "getLatestAuth").mockImplementation(
+        async () => ({
+          accessToken: latest.account_info.access_token,
+          userId: latest.account_info.id,
+        }),
+      )
       const status = (checked: boolean) => ({
         ok: true,
         status: 200,
@@ -475,6 +508,7 @@ describe("Sub2API check-in read request", () => {
         .mockResolvedValueOnce(status(false))
         .mockImplementation(async () => {
           if (scenario === "revoked during read") admitted = false
+          if (scenario === "replaced during read") replaceToken()
           if (scenario === "unavailable") throw new Error("offline")
           return status(scenario === "checked")
         })
@@ -482,6 +516,9 @@ describe("Sub2API check-in read request", () => {
       vi.spyOn(tempWindow, "tempWindowTurnstileFetch").mockImplementation(
         async (params, hooks) => {
           if (scenario === "revoked") admitted = false
+          if (scenario === "replaced during verification") replaceToken()
+          if (scenario === "changed auth method")
+            latest = { ...account, authType: AuthTypeEnum.Cookie }
           await hooks?.beforeFetchDispatch?.()
           submit(params.fetchOptions)
           return {
@@ -507,20 +544,31 @@ describe("Sub2API check-in read request", () => {
         observedAt: Date.now(),
       })
       if (proof?.outcome !== "known") throw new Error("Expected known status")
+      if (scenario === "renewed before verification") replaceToken()
       const result = await execution.checkIn(account, {
         ...context,
         statusProof: proof,
-        beforeRecoveredMutation: async () => admitted,
+        beforeRecoveredMutation: async (onAdmitted) => {
+          if (admitted) onAdmitted?.(latest)
+          return admitted
+        },
       })
-      expect(submit).toHaveBeenCalledTimes(scenario === "allowed" ? 1 : 0)
-      expect(get).toHaveBeenCalledTimes(scenario === "revoked" ? 1 : 2)
-      if (scenario === "allowed") {
+      const allowed =
+        scenario === "allowed" || scenario === "renewed before verification"
+      expect(submit).toHaveBeenCalledTimes(allowed ? 1 : 0)
+      const changedBeforeRead = [
+        "revoked",
+        "replaced during verification",
+        "changed auth method",
+      ].includes(scenario)
+      expect(get).toHaveBeenCalledTimes(changedBeforeRead ? 1 : 2)
+      if (allowed) {
         expect(result.status).toBe("success")
         expect(submit).toHaveBeenCalledWith(
           expect.objectContaining({
             method: "POST",
             headers: expect.objectContaining({
-              Authorization: "Bearer fixture-access",
+              Authorization: "Bearer " + latest.account_info.access_token,
             }),
           }),
         )
