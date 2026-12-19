@@ -236,7 +236,8 @@ it("moves the local input-price recommendation without changing the selected rou
   await user.click(screen.getByRole("button", { name: "00:30" }))
   const selected = () =>
     screen.getByRole("button", { pressed: true, name: "A" })
-  const lowest = () => screen.getByText("modelList:groupQuotes.lowest")
+  const lowest = () => screen.getByText("modelList:groupQuotes.lowestComplete")
+  expect(screen.queryByText("modelList:groupQuotes.lowest")).toBeNull()
   expect(selected()).toBeVisible()
   expect(screen.getByText("$1.00/M")).toBeVisible()
   expect(screen.getByRole("group", { name: "A" })).toContainElement(lowest())
@@ -808,6 +809,13 @@ it("declines conflicting ordinary meters and keeps quoted or fixed rows unchange
     preview: true,
   })
   expect(result[0]?.flatRates).toEqual([])
+  const [live] = previewRouteRows(rows, {
+    at: new Date("2026-12-16T05:00Z"),
+    preview: false,
+  })
+  expect(live?.usesBaseRates).toBe(true)
+  expect(live?.rates).toEqual(ambiguous.rates)
+  expect(live?.flatRates).toEqual(ambiguous.flatRates)
   expect(result[1]).toBe(fixed)
   expect(result[2]).toBe(quoted)
   expect(

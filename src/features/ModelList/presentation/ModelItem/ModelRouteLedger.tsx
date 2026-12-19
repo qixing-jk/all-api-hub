@@ -116,7 +116,9 @@ export function ModelRouteLedger({
               <span className="col-start-2 row-start-1 flex min-h-8 w-40 max-w-[55cqw] flex-wrap items-center justify-end gap-x-1 text-end wrap-anywhere tabular-nums @max-[410px]:min-h-12 @max-[410px]:w-36 @max-[410px]:flex-col @max-[410px]:items-end @max-[410px]:justify-center @min-[620px]:col-start-3">
                 {route.lowest && (
                   <span className="text-success-text">
-                    {t("modelList:groupQuotes.lowest")}
+                    {route.completeRatesOnly
+                      ? t("modelList:groupQuotes.lowestComplete")
+                      : t("modelList:groupQuotes.lowest")}
                   </span>
                 )}
                 {selected ? (

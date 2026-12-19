@@ -399,6 +399,7 @@
     "groupRates": "下表の料金はグループ倍率 {{multiplier}} 倍を適用済みです",
     "lockedRoute": "固定中 · {{group}}",
     "lowest": "最安",
+    "lowestComplete": "全項目のある料金で最安",
     "lowestMeter": "最安の判定は「{{meter}}」のみが対象です。",
     "mixedRates": "上がる料金と下がる料金があります。",
     "noQuote": "見積もりなし",

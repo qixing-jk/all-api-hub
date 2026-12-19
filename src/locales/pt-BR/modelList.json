@@ -425,6 +425,7 @@
     "groupRates": "As tarifas abaixo incluem o multiplicador de grupo de {{multiplier}}×",
     "lockedRoute": "Fixada · {{group}}",
     "lowest": "Menor preço",
+    "lowestComplete": "Menor preço entre tarifas completas",
     "lowestMeter": "O menor preço considera apenas “{{meter}}”.",
     "mixedRates": "Algumas tarifas sobem e outras caem.",
     "noQuote": "Sem cotação",

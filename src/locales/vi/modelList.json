@@ -399,6 +399,7 @@
     "groupRates": "Đơn giá bên dưới đã bao gồm hệ số nhóm {{multiplier}}×",
     "lockedRoute": "Đã khóa · {{group}}",
     "lowest": "Thấp nhất",
+    "lowestComplete": "Thấp nhất trong các bảng giá đầy đủ",
     "lowestMeter": "Giá thấp nhất chỉ xét mục “{{meter}}”.",
     "mixedRates": "Một số mức giá tăng, số khác giảm.",
     "noQuote": "Chưa có giá",

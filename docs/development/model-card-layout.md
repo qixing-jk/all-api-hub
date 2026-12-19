@@ -32,7 +32,7 @@ Start with the balance display preference, including the legacy currency setting
 
 ## Local group and route selection
 
-The filtered offer list determines the disclosure count. Switchable groups use compact chips with their multiplier and relative price. Routes keep their ledger. Show up to four options, keeping the current one in view. The inline control reveals or collapses the rest independently of the card disclosure. Omit the lowest marker in a partial preview. Retain the searchable selector and any account filter actions.
+The filtered offer list determines the disclosure count. Switchable groups use compact chips with their multiplier and relative price. Routes keep their ledger. Show up to four options, keeping the current one in view. The inline control reveals or collapses the rest independently of the card disclosure. Omit the lowest marker when the route list is truncated or a timed route has no price at the selected time. If some routes have only a subset of the token meters, label the minimum as applying to complete rates only. Keep valid meter deltas visible. Retain the searchable selector and any account filter actions.
 
 Both use a numbered comparison section with the current selection and reset action. Candidate groups retain an explicit availability warning when selected. Bound rates and reference offers are read-only. A provider preference keeps its separate save workflow. Keep one divider between sections and align base rates with the offers. Published conditions for an alternative can be inspected without changing selection. The current calculation retains its own adjusted rates.
 

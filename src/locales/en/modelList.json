@@ -412,6 +412,7 @@
     "groupRates": "Rates below include the {{multiplier}}× group multiplier",
     "lockedRoute": "Locked · {{group}}",
     "lowest": "Lowest",
+    "lowestComplete": "Lowest among complete rates",
     "lowestMeter": "Lowest compares {{meter}} only.",
     "mixedRates": "Some rates rise while others fall.",
     "noQuote": "No quote",

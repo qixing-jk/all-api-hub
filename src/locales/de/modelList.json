@@ -412,6 +412,7 @@
     "groupRates": "Die folgenden Preise enthalten den Gruppenfaktor {{multiplier}}×",
     "lockedRoute": "Fixiert · {{group}}",
     "lowest": "Günstigste",
+    "lowestComplete": "Günstigster vollständiger Tarif",
     "lowestMeter": "Der niedrigste Preis bezieht sich nur auf „{{meter}}“.",
     "mixedRates": "Einige Preise steigen, andere sinken.",
     "noQuote": "Kein Preis",

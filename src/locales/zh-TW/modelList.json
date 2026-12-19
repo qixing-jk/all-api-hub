@@ -399,6 +399,7 @@
     "groupRates": "下表費率已含 {{multiplier}}× 分組倍率",
     "lockedRoute": "已鎖定 · {{group}}",
     "lowest": "最低",
+    "lowestComplete": "完整報價中最低",
     "lowestMeter": "最低標記僅比較「{{meter}}」。",
     "mixedRates": "部分費率上漲，部分下降。",
     "noQuote": "無報價",

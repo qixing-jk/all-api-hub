@@ -78,6 +78,15 @@ export function switchRows(
   })
 }
 
+/** Never substitute a published base rate for an unknown selected-time price. */
+function unavailableProjection(
+  row: ProjectedQuoteRow,
+  preview: boolean,
+): ProjectedQuoteRow {
+  if (preview) return { ...row, rates: [], flatRates: [] }
+  return row.rates.length ? { ...row, usesBaseRates: true } : row
+}
+
 /** Keep the selected offer and its verification target intact while browsing another time. */
 export function previewRouteRows(
   rows: ProjectedQuoteRow[],
@@ -91,10 +100,7 @@ export function previewRouteRows(
       clock.at,
       row.price?.publishedPricing?.requiresRuleMatch,
     )
-    if (!view?.time) {
-      if (clock.preview) return { ...row, rates: [], flatRates: [] }
-      return row.rates.length ? { ...row, usesBaseRates: true } : row
-    }
+    if (!view?.time) return unavailableProjection(row, clock.preview)
     // Use only a published ordinary tier for the ledger, never a long-tier minimum.
     const ordinary = view.time.active.rules.filter((rule) =>
       rule.conditions.every(
@@ -110,7 +116,7 @@ export function previewRouteRows(
       Object.entries(rule.rates),
     ) as ProjectedQuoteRow["rates"]
     if (new Set(rates.map(([meter]) => meter)).size !== rates.length)
-      return { ...row, rates: [], flatRates: [] }
+      return unavailableProjection(row, clock.preview)
     return { ...row, rates, flatRates: flatOfferRates(rates, row.unitRates) }
   })
 }
@@ -205,6 +211,8 @@ export function compareRoutes(
       ? minimum.winners[0].id
       : undefined
 
+  const completeRatesOnly =
+    !!primary?.meter && routes.some((route) => route.incomplete)
   return routes.map(({ scope, row, points }) => {
     const selected = scope.id === activeId
     const differences = points.flatMap(({ amount, domain, meter }) => {
@@ -269,6 +277,7 @@ export function compareRoutes(
       conditional,
       status,
       lowest: lowest === scope.id,
+      completeRatesOnly,
       text,
       tone: changes?.tone,
       deltas,
