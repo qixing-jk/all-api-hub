@@ -802,6 +802,12 @@ export function applySiteAccountUpdates(params: {
   ) {
     delete merged.cookieAuth
   }
+  if (
+    Object.hasOwn(params.updates, "sub2apiAuth") &&
+    params.updates.sub2apiAuth === undefined
+  ) {
+    delete merged.sub2apiAuth
+  }
   // Route overrides are a complete map owned by the draft. Deep-merging it
   // resurrects deleted method entries (and ignores an explicit clear).
   if (

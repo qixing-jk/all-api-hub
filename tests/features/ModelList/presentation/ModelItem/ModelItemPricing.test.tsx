@@ -1131,10 +1131,10 @@ it.each([true, false])(
       />,
     )
     expect(priceText(showCny ? "CNY:20/M" : "USD:4/M")).toBeVisible()
-    expect(screen.getByText("referencePrice")).toBeVisible()
+    expect(screen.queryByText("referencePrice")).not.toBeInTheDocument()
     expect(
-      screen.getByText("unavailablePriceReasons.pricingRulesUnavailable"),
-    ).toBeVisible()
+      screen.queryByText("unavailablePriceReasons.pricingRulesUnavailable"),
+    ).not.toBeInTheDocument()
     expect(
       screen.queryByText("unavailablePriceReasons.pricingSourceUnavailable"),
     ).not.toBeInTheDocument()

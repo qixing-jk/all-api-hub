@@ -354,8 +354,7 @@ const ModelItemPricingContent: React.FC<ModelItemPricingProps> = ({
   const hasPriceEvidence =
     model.price_metadata?.precision === MODEL_PRICE_PRECISION_KINDS.ESTIMATED
   const showsReferencePricing =
-    model.price_metadata?.precision ===
-      MODEL_PRICE_PRECISION_KINDS.UNAVAILABLE ||
+    model.pricingPlan?.source?.rulesUnavailable === true ||
     Boolean(
       model.pricingPlan?.issues.some(
         (issue) => issue.code === PRICING_ISSUE_CODES.UNSUPPORTED_RULE,

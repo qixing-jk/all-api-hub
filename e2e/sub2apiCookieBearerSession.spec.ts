@@ -19,12 +19,14 @@ import {
 } from "~~/e2e/utils/commonUserFlows"
 import { getServiceWorker } from "~~/e2e/utils/extensionState"
 import { openAccountManagementPage } from "~~/e2e/utils/realSite/accountAdd"
+import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 
 test.use({ isolatedProfile: true })
 
 test("Luna offers the browser session without Cookie import before detection", async ({
   page,
   extensionId,
+  extensionDir,
 }, testInfo) => {
   await page.emulateMedia({ reducedMotion: "reduce" })
   await page.setViewportSize({ width: 1280, height: 900 })
@@ -38,9 +40,13 @@ test("Luna offers the browser session without Cookie import before detection", a
   await expect(
     dialog.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.authTypeTrigger),
   ).toHaveAttribute("data-auth-type", AuthTypeEnum.Cookie)
-  await dialog.screenshot({
-    path: testInfo.outputPath("luna-entry.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    extensionDir,
+    id: "luna-entry",
+    ready: dialog,
+    captureTarget: dialog,
+    directory: process.env.AAH_VISUAL_CAPTURE_DIR ?? testInfo.outputDir,
   })
   await expect(
     dialog.getByTestId(
@@ -260,6 +266,7 @@ test("Luna Quick Check-in submits only in the connected document after the point
   context,
   page,
   extensionId,
+  extensionDir,
 }, testInfo) => {
   test.slow()
   await page.emulateMedia({ reducedMotion: "reduce" })
@@ -284,9 +291,13 @@ test("Luna Quick Check-in submits only in the connected document after the point
       await dialog
         .getByRole("button", { name: "Restore automatic selection" })
         .click()
-      await dialog.screenshot({
-        path: testInfo.outputPath("luna-automatic.png"),
-        animations: "disabled",
+      await captureVisualViews({
+        page,
+        extensionDir,
+        id: "luna-automatic",
+        ready: dialog,
+        captureTarget: dialog,
+        directory: process.env.AAH_VISUAL_CAPTURE_DIR ?? testInfo.outputDir,
       })
       await expect(method).toContainText(/Automatic selection.*Luna/)
       const enabled = dialog.locator("#account-check-in-automatic-execution")
@@ -316,9 +327,12 @@ test("Luna Quick Check-in submits only in the connected document after the point
   await expect(
     page.getByRole("status").filter({ hasText: /Check-in successful/i }),
   ).toBeVisible({ timeout: 30000 })
-  await page.screenshot({
-    path: testInfo.outputPath("luna-quick-checkin.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    extensionDir,
+    id: "luna-quick-checkin",
+    ready: page.locator("body"),
+    directory: process.env.AAH_VISUAL_CAPTURE_DIR ?? testInfo.outputDir,
   })
   expect(state.checked).toBe(true)
   const renewal = requests
@@ -343,14 +357,18 @@ test("Luna browser session saves the verified account, prices a selected key and
   context,
   page,
   extensionId,
+  extensionDir,
 }, testInfo) => {
   test.slow()
   await page.emulateMedia({ reducedMotion: "reduce" })
   await page.setViewportSize({ width: 1280, height: 900 })
   const capture = async (name: string) => {
-    await page.screenshot({
-      path: testInfo.outputPath(name + ".png"),
-      animations: "disabled",
+    await captureVisualViews({
+      page,
+      extensionDir,
+      id: name,
+      ready: page.locator("body"),
+      directory: process.env.AAH_VISUAL_CAPTURE_DIR ?? testInfo.outputDir,
     })
   }
   const { state, requests, site, baseUrl, worker, model, unpricedModel, key } =
@@ -365,9 +383,13 @@ test("Luna browser session saves the verified account, prices a selected key and
     async prepareDetectedDialog(dialog) {
       await expect(dialog.userIdInput).toHaveValue("73")
       await expect(dialog.usernameInput).toHaveValue("fixture-luna")
-      await dialog.dialog.screenshot({
-        path: testInfo.outputPath("luna-detected.png"),
-        animations: "disabled",
+      await captureVisualViews({
+        page,
+        extensionDir,
+        id: "luna-detected",
+        ready: dialog.dialog,
+        captureTarget: dialog.dialog,
+        directory: process.env.AAH_VISUAL_CAPTURE_DIR ?? testInfo.outputDir,
       })
       await expect(dialog.sub2apiIndependentSessionOption).toHaveCount(0)
       await expect(dialog.sub2apiRefreshTokenInput).toHaveCount(0)
@@ -394,6 +416,10 @@ test("Luna browser session saves the verified account, prices a selected key and
   expect(record?.sub2apiAuth).toBeUndefined()
   expect(record?.cookieAuth?.sessionCookie).toBeFalsy()
   await capture("luna-saved")
+  await expect(edit.getByText(/\bRe-detect\b/i)).toHaveCount(0)
+  await expect(
+    edit.getByTestId("account-dialog-redetect-button"),
+  ).toHaveAccessibleName("Refresh and connect browser session")
   await expect
     .poll(() =>
       requests.some(

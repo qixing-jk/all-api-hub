@@ -910,7 +910,10 @@ describe("ModelList", () => {
     ).toBeVisible()
     expect(within(notice).queryByRole("button")).toBeNull()
     await user.click(
-      screen.getByText(testI18n.t("modelList:actions.openSelectedAccountKeys")),
+      screen.getByText(
+        testI18n.t("modelList:actions.openSelectedAccountKeys"),
+        { selector: "button" },
+      ),
     )
     expect(openKeysPageMock).toHaveBeenCalledWith(ACCOUNT.id)
   })

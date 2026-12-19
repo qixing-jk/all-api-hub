@@ -484,7 +484,7 @@
     "openLdohSiteList": "Mở danh sách trang web LDOH",
     "openrouterBootstrap": "Tạo Management Key trên OpenRouter",
     "openrouterBootstrapInfo": "Thao tác này tạo một Management Key mới trên OpenRouter, sau đó dùng khóa đó để nhận dạng và điền thông tin tài khoản.",
-    "reDetectInfo": "Nếu thông tin đăng nhập hoặc giao thức trang web thay đổi, hãy đăng nhập cùng tài khoản rồi chọn “Nhận dạng lại”. Tài khoản khác sẽ không ghi đè cấu hình này.",
+    "reDetectInfo": "Nếu thông tin đăng nhập hoặc giao thức trang web thay đổi, hãy đăng nhập cùng tài khoản rồi chọn “{{action}}”. Tài khoản khác sẽ không ghi đè cấu hình này.",
     "refreshBrowserSession": "Hãy đăng nhập vào trang web trong một thẻ đang mở. Khi kết nối, phiên trang web có thể được gia hạn một lần."
   },
   "login": {
@@ -664,8 +664,8 @@
       "description": "Sau khi áp dụng cấu hình này, tài khoản sẽ chuyển từ {{fromType}} sang {{targetType}}.",
       "title": "Xem lại thay đổi giao thức trang web"
     },
-    "preHint": "Nhận diện lại sẽ cập nhật bản nháp từ phiên đăng nhập hiện tại. Chỉ đề xuất đổi giao thức sau khi xác minh cùng tài khoản.",
-    "preHintMissingSavedUserId": "Tài khoản này chưa lưu ID người dùng. Nhận diện lại sẽ giữ nguyên loại trang cho đến khi bạn lưu ID.",
+    "preHint": "{{action}} sẽ cập nhật bản nháp từ phiên đăng nhập hiện tại. Chỉ đề xuất đổi giao thức sau khi xác minh cùng tài khoản.",
+    "preHintMissingSavedUserId": "Tài khoản này chưa lưu ID người dùng. {{action}} sẽ giữ nguyên loại trang cho đến khi bạn lưu ID.",
     "preservedAssets": "Lịch sử số dư, thẻ, ghi chú, tỷ giá và cài đặt tự động điểm danh sẽ được giữ nguyên.",
     "saveAndMigrate": "Lưu và di chuyển",
     "saved_identity_missing": {

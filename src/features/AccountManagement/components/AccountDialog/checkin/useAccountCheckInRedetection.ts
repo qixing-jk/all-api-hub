@@ -29,6 +29,7 @@ import {
   SITE_TYPE_MISMATCH_OUTCOMES,
 } from "~/services/siteDetection/siteTypeMismatch"
 import { siteTypeObservations } from "~/services/siteDetection/siteTypeObservations"
+import type { AuthTypeEnum } from "~/types"
 import type {
   CheckInConfig,
   CheckInDiscoveryDecision,
@@ -65,12 +66,14 @@ export function getCheckInSelectionMigration(input: {
   decision: CheckInDiscoveryDecision
   siteType: AccountSiteType
   siteUrl: string
+  authType?: AuthTypeEnum
 }) {
   const previousMethodId = input.baseSelection.methodId
   const selectionState = inspectAccountCheckIn({
     config: input.config,
     siteType: input.siteType,
     siteUrl: input.siteUrl,
+    authType: input.authType,
   }).selectionState
   const replacementMethodIds: CheckInMethodId[] =
     input.decision.outcome === CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Resolved
@@ -301,6 +304,7 @@ export function useAccountCheckInRedetection({
         ...(() => {
           const selectionMigration = getCheckInSelectionMigration({
             baseSelection,
+            authType: draft.authType,
             config: discovery.config,
             decision: discovery.decision,
             siteType: requestedSiteType,

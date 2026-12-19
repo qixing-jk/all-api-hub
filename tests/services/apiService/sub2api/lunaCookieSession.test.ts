@@ -1,12 +1,24 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { getSub2ApiBrowserSessionDeployment } from "~/services/accountSiteDefinitions/sub2apiBrowserSessions"
-import { createSub2ApiCookieBearerSession } from "~/services/apiService/sub2api/auth/browserSession"
+import {
+  createSub2ApiCookieBearerSession,
+  getSub2ApiDocumentCookieBearerSession,
+} from "~/services/apiService/sub2api/auth/browserSession"
 
 describe("Luna browser session check-in", () => {
   afterEach(() => {
     vi.useRealTimers()
     vi.unstubAllGlobals()
+  })
+
+  it("only creates a shared document session at a registered origin", () => {
+    vi.stubGlobal("location", new URL("https://luna-ai.shop.invalid"))
+    expect(getSub2ApiDocumentCookieBearerSession()).toBeUndefined()
+    vi.stubGlobal("location", new URL("https://luna-ai.shop"))
+    const session = getSub2ApiDocumentCookieBearerSession()
+    expect(session).toBeDefined()
+    expect(getSub2ApiDocumentCookieBearerSession()).toBe(session)
   })
 
   async function connectLuna() {
@@ -43,6 +55,112 @@ describe("Luna browser session check-in", () => {
     }
     return { endpoint, session, binding, post, dispatch, user, fetch }
   }
+
+  it.each([
+    "missing lock",
+    "other origin",
+    "invalid bearer",
+    "missing bearer",
+    "invalid lifetime",
+    "identity changed",
+    "unauthorized",
+  ])("rejects a renewal with %s", async (scenario) => {
+    const { session, binding, fetch, user } = await connectLuna()
+    document.cookie = "luna_auth_csrf=rotated"
+    fetch.mockClear()
+    if (scenario === "missing lock") vi.stubGlobal("navigator", {})
+    if (scenario === "other origin")
+      vi.stubGlobal("location", new URL("https://other.test"))
+    fetch.mockImplementationOnce(async () => {
+      if (scenario === "identity changed") user.id = 123
+      if (scenario === "unauthorized")
+        return new Response(null, { status: 401 })
+      return Response.json({
+        code: 0,
+        message: "ok",
+        data: {
+          access_token:
+            scenario === "missing bearer"
+              ? undefined
+              : scenario === "invalid bearer"
+                ? "a b"
+                : "valid",
+          expires_in: scenario === "invalid lifetime" ? 0 : 60,
+        },
+      })
+    })
+    expect(await session.connect("42", undefined, binding.id)).toBeNull()
+    expect(session.describe()).toBeNull()
+    expect(fetch).toHaveBeenCalledTimes(
+      ["other origin", "missing lock"].includes(scenario) ? 0 : 1,
+    )
+    if (scenario === "unauthorized") {
+      document.cookie = "luna_auth_csrf=again"
+      expect(await session.connect("42", undefined, binding.id)).toBeNull()
+      expect(fetch).toHaveBeenCalledOnce()
+    }
+  })
+  it("retains only admission evidence when a passive read sees CSRF rotation", async () => {
+    const { endpoint, session, binding, post, dispatch } = await connectLuna()
+    document.cookie = "luna_auth_csrf=rotated"
+    expect(session.describe("42")).toBeNull()
+    expect(
+      (
+        await session.read(
+          new URL("/api/v1/user/points", endpoint),
+          binding,
+          {},
+          dispatch,
+        )
+      ).status,
+    ).toBe(401)
+    expect(
+      (await session.write(endpoint, binding, post, dispatch)).status,
+    ).toBe(401)
+    expect(dispatch).not.toHaveBeenCalled()
+    const next = await session.connect("42", undefined, binding.id)
+    expect(next?.userId).toBe("42")
+    expect(next?.id).not.toBe(binding.id)
+  })
+
+  it("keeps the confirmed result of a write that outlives its lease", async () => {
+    const { endpoint, session, binding, post, dispatch } = await connectLuna()
+    const response = Response.json({ code: 0 })
+    dispatch.mockImplementationOnce(async () => {
+      vi.useFakeTimers().setSystemTime(Date.now() + 601000)
+      return response
+    })
+    expect(await session.write(endpoint, binding, post, dispatch)).toBe(
+      response,
+    )
+    expect(session.describe()).toBeNull()
+    expect(
+      (await session.write(endpoint, binding, post, dispatch)).status,
+    ).toBe(401)
+    expect(dispatch).toHaveBeenCalledOnce()
+  })
+
+  it.each(["read", "write"] as const)(
+    "revokes admission on upstream %s 401 even during rotation",
+    async (method) => {
+      const { endpoint, session, binding, post, dispatch } = await connectLuna()
+      dispatch.mockImplementationOnce(async () => {
+        document.cookie = "luna_auth_csrf=rotated"
+        return new Response(null, { status: 401 })
+      })
+      const res =
+        method === "read"
+          ? await session.read(
+              new URL("/api/v1/user/points", endpoint),
+              binding,
+              {},
+              dispatch,
+            )
+          : await session.write(endpoint, binding, post, dispatch)
+      expect(res.status).toBe(401)
+      expect(await session.connect("42", undefined, binding.id)).toBeNull()
+    },
+  )
 
   it.each([
     "stale handle",
@@ -91,6 +209,7 @@ describe("Luna browser session check-in", () => {
     for (const [url, handle, options] of [
       [new URL(endpoint.href + "/other"), binding, post],
       [endpoint, binding, { method: "DELETE" }],
+      [endpoint, binding, {}],
       [endpoint, { ...binding, id: "stale" }, post],
       [endpoint, { ...binding, userId: "77" }, post],
     ] as const) {

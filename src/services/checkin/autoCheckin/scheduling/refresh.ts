@@ -44,6 +44,7 @@ export async function refreshSelectedStatus(input: {
   const methodId = resolveSelectedCheckInMethod({
     ...input,
     siteUrl: input.account?.site_url ?? input.request?.baseUrl,
+    authType: input.account?.authType ?? input.request?.auth.authType,
   })
   if (!methodId) {
     input.onOutcome?.(CHECK_IN_STATUS_REFRESH_OUTCOMES.NoSelection)

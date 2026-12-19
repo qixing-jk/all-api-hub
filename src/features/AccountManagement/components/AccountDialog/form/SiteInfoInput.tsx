@@ -19,6 +19,7 @@ type SiteInfoInputPresentationSitePolicy = Pick<
   | "siteTypeLabel"
   | "forceAccessTokenAuth"
   | "requiresChromiumForCookie"
+  | "connectBrowserSession"
   | "allowCookieAuthSession"
   | "allowCookieAutoImport"
   | "usesBrowserCookieSession"
@@ -92,6 +93,9 @@ export default function SiteInfoInput(props: SiteInfoInputProps) {
   const isSiteUrlLocked =
     props.sitePolicy.lockSiteUrl || (isDetected && !props.isEditMode)
   const enableRecentTabs = !isSiteUrlLocked && !!onUseCurrentTab
+  const action = props.sitePolicy.connectBrowserSession
+    ? t("mode.refreshBrowserSession")
+    : t("mode.reDetect")
   const shouldShowCookiePermissionRecommendation =
     !isDetected &&
     props.sitePolicy.allowCookieAutoImport &&
@@ -202,8 +206,8 @@ export default function SiteInfoInput(props: SiteInfoInputProps) {
         {props.isEditMode && (
           <InlineMessage role="note" size="sm" className="mt-1">
             {props.savedAccountUserId
-              ? t("reDetect.preHint")
-              : t("reDetect.preHintMissingSavedUserId")}
+              ? t("reDetect.preHint", { action })
+              : t("reDetect.preHintMissingSavedUserId", { action })}
           </InlineMessage>
         )}
         {props.sitePolicy.requiresChromiumForCookie && (

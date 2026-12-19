@@ -95,8 +95,9 @@ export function createSub2ApiCookieBearerSession(deployment: Deployment) {
   }
   const current = () => {
     const session = currentIdentity()
-    if (session && csrfCookie() !== session.csrf) lease = undefined
-    return lease
+    // Rotation revokes the bearer. Keep the document identity for a pending challenge.
+    if (session && csrfCookie() !== session.csrf) session.bearer = ""
+    return session?.bearer ? session : undefined
   }
   const describe = (expectedUserId?: string) => {
     const session = current()
@@ -149,8 +150,11 @@ export function createSub2ApiCookieBearerSession(deployment: Deployment) {
           )
             return null
           const assertResponse = (response: Response) => {
-            if (response.status === 429)
+            if (response.status === 401) lease = undefined
+            if (response.status === 429) {
+              uncertainCsrf = null
               onRateLimit?.(response.headers.get("Retry-After") ?? undefined)
+            }
             if (!response.ok) throw new Error("Browser session request failed")
             return response.json() as Promise<unknown>
           }
@@ -270,8 +274,8 @@ export function createSub2ApiCookieBearerSession(deployment: Deployment) {
         redirect: "error",
         cache: "no-store",
       })
+      if (response.status === 401 && lease === active) lease = undefined
       if (current() !== active) return new Response(null, { status: 401 })
-      if (response.status === 401) lease = undefined
       return response
     },
     async write(
@@ -301,8 +305,7 @@ export function createSub2ApiCookieBearerSession(deployment: Deployment) {
         return new Response(null, { status: 401 })
       const headers = new Headers(options.headers)
       headers.set("Authorization", `Bearer ${active.bearer}`)
-      const csrf = csrfCookie()
-      if (csrf) headers.set("X-CSRF-Token", csrf)
+      headers.set("X-CSRF-Token", active.csrf)
       const response = await dispatch({
         ...options,
         headers,
@@ -310,8 +313,8 @@ export function createSub2ApiCookieBearerSession(deployment: Deployment) {
         redirect: "error",
         cache: "no-store",
       })
-      if (current() !== active) return new Response(null, { status: 401 })
-      if (response.status === 401) lease = undefined
+      // A completed mutation belongs to its caller even if the lease has expired.
+      if (response.status === 401 && lease === active) lease = undefined
       return response
     },
   }

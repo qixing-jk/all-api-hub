@@ -130,7 +130,6 @@ export function ModelPriceQuote({
   }
   const showsReferencePrice =
     isReferencePrice ||
-    pricePrecision === MODEL_PRICE_PRECISION_KINDS.UNAVAILABLE ||
     quote.issues.some(
       (issue) => issue.code === PRICING_ISSUE_CODES.UNSUPPORTED_RULE,
     )

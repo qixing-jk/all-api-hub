@@ -48,6 +48,17 @@ describe("sub2ApiContentSessionExtractor", () => {
       )
     })
 
+    it("never probes Luna with local-storage credentials", async () => {
+      vi.stubGlobal("location", new URL("https://luna-ai.shop/points"))
+      const fetch = vi.fn()
+      vi.stubGlobal("fetch", fetch)
+      expect(
+        await sub2ApiContentSessionExtractor.probe!({
+          siteTypeHint: SITE_TYPES.UNKNOWN,
+        }),
+      ).toBeNull()
+      expect(fetch).not.toHaveBeenCalled()
+    })
     it.each([
       ["another protocol", { success: true, data: { id: 123 } }, 200],
       [

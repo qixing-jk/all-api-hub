@@ -484,7 +484,7 @@
     "openLdohSiteList": "開啟 LDOH 站點列表",
     "openrouterBootstrap": "建立 OpenRouter 管理金鑰",
     "openrouterBootstrapInfo": "此操作會在 OpenRouter 建立新的管理金鑰，然後使用該金鑰識別並補全帳號資訊。",
-    "reDetectInfo": "憑證或網站協定變更時，請先登入同一帳號，再選擇「重新識別」。其他帳號不會取代此設定。",
+    "reDetectInfo": "憑證或網站協定變更時，請先登入同一帳號，再選擇「{{action}}」。其他帳號不會取代此設定。",
     "refreshBrowserSession": "請在已開啟的分頁登入該網站。連線時可能續期一次網站工作階段。"
   },
   "login": {
@@ -664,8 +664,8 @@
       "description": "套用設定後，此帳號將由 {{fromType}} 切換為 {{targetType}}。",
       "title": "請確認網站協定變更"
     },
-    "preHint": "重新識別會根據目前登入狀態更新草稿。只有確認為同一帳號後，才會提供通訊協定遷移。",
-    "preHintMissingSavedUserId": "此帳號尚未記錄使用者 ID。儲存 ID 前，重新識別會保留目前站點類型。",
+    "preHint": "{{action}}會根據目前登入狀態更新草稿。只有確認為同一帳號後，才會提供通訊協定遷移。",
+    "preHintMissingSavedUserId": "此帳號尚未記錄使用者 ID。儲存 ID 前，{{action}}會保留目前站點類型。",
     "preservedAssets": "餘額歷史、標籤、備註、匯率及自動簽到設定都會保留。",
     "saveAndMigrate": "儲存並遷移",
     "saved_identity_missing": {

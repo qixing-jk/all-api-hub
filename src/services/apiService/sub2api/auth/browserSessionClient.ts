@@ -3,6 +3,7 @@ import { SITE_TYPES } from "~/constants/siteType"
 import { getAccountBrowserSessionTabs } from "~/services/accountBrowserSession"
 import { normalizeAccountIdentity } from "~/services/accounts/identity/accountIdentity"
 import { getSub2ApiBrowserSessionPolicy } from "~/services/accountSiteDefinitions/sub2apiBrowserSessions"
+import { ApiError } from "~/services/apiTransport/errors"
 import { executePreparedRequest } from "~/services/apiTransport/requestExecution"
 import {
   API_TRANSPORT_FETCH_CONTEXT_KINDS,
@@ -88,6 +89,12 @@ async function findBrowserSession(
           },
         )
       : await send(request.abortSignal)
+    if (reply?.rateLimited)
+      throw new ApiError(
+        "Browser session rate limited",
+        429,
+        SUB2API_AUTH_REFRESH_ENDPOINT,
+      )
     const session = reply?.session
     if (
       typeof session?.id !== "string" ||
@@ -110,8 +117,7 @@ async function findBrowserSession(
       },
     }
   }
-  // Describing a rotated session would invalidate the prior handle before
-  // the original document can verify it. Never try another tab.
+  // Only the admitted document can resume a check-in. Never try another tab.
   if (typeof intent === "object") {
     request.abortSignal?.throwIfAborted()
     return candidates[0] ? read(candidates[0], true) : null
@@ -153,12 +159,7 @@ export async function resumeSub2ApiCheckInSession(request: ApiServiceRequest) {
     },
     { checkInLeaseId: context.browserSession.id },
   )
-  if (!session) return null
-  return {
-    fetchContext: session.fetchContext,
-    renewed:
-      session.fetchContext.browserSession.id !== context.browserSession.id,
-  }
+  return session?.fetchContext ?? null
 }
 
 /** Looks up an existing document lease for an expected saved identity. */

@@ -173,6 +173,7 @@ export function buildAttentionItems(input: {
         config: account.checkIn,
         siteType: account.siteType,
         siteUrl: account.baseUrl,
+        authType: account.authType,
         accountDisabled: account.disabled,
         globalAutomaticExecutionEnabled: automaticExecutionEnabled,
       })

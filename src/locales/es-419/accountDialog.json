@@ -484,7 +484,7 @@
     "openLdohSiteList": "Abrir lista de sitios LDOH",
     "openrouterBootstrap": "Crear una clave de administración de OpenRouter",
     "openrouterBootstrapInfo": "Esta acción crea una nueva clave de administración en OpenRouter y luego la usa para detectar y completar los datos de la cuenta.",
-    "reDetectInfo": "Si cambian las credenciales o el protocolo del sitio, inicia sesión con la misma cuenta y selecciona «Volver a detectar». Otra cuenta nunca reemplaza esta configuración.",
+    "reDetectInfo": "Si cambian las credenciales o el protocolo del sitio, inicia sesión con la misma cuenta y selecciona «{{action}}». Otra cuenta nunca reemplaza esta configuración.",
     "refreshBrowserSession": "Inicia sesión en el sitio en una pestaña abierta. Al conectar, la sesión del sitio puede renovarse una vez."
   },
   "login": {
@@ -664,8 +664,8 @@
       "description": "Al aplicar esta configuración, esta cuenta cambiará de {{fromType}} a {{targetType}}.",
       "title": "Revisa el cambio de protocolo del sitio"
     },
-    "preHint": "Vuelve a detectar para actualizar el borrador con tu sesión actual. Solo se ofrecerá un cambio de protocolo tras confirmar que es la misma cuenta.",
-    "preHintMissingSavedUserId": "Esta cuenta no tiene un ID de usuario guardado. La detección conservará el tipo de sitio hasta que guardes un ID.",
+    "preHint": "Selecciona «{{action}}» para actualizar el borrador con tu sesión actual. Solo se ofrecerá un cambio de protocolo tras confirmar que es la misma cuenta.",
+    "preHintMissingSavedUserId": "Esta cuenta no tiene un ID de usuario guardado. «{{action}}» conservará el tipo de sitio hasta que guardes un ID.",
     "preservedAssets": "Se conservarán el historial de saldo, las etiquetas, las notas, el tipo de cambio y la configuración de check-in automático.",
     "saveAndMigrate": "Guardar y migrar",
     "saved_identity_missing": {

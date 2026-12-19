@@ -71,7 +71,7 @@ export function buildAutoDetectAnalyticsInsights(
       ? candidateSiteType
       : undefined
   const candidateMethodIds = checkInSiteType
-    ? getAutoCheckinCandidateMethodIds(checkInSiteType, url)
+    ? getAutoCheckinCandidateMethodIds(checkInSiteType, url, authType)
     : []
   const checkInInspection =
     resultData && checkInSiteType
@@ -79,6 +79,7 @@ export function buildAutoDetectAnalyticsInsights(
           config: resultData.checkIn,
           siteType: checkInSiteType,
           siteUrl: url,
+          authType,
         })
       : undefined
 

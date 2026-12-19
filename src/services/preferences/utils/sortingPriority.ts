@@ -200,6 +200,7 @@ function isNotCheckedIn(item: DisplaySiteData): boolean {
     config: checkIn,
     siteType: item.siteType,
     siteUrl: item.baseUrl,
+    authType: item.authType,
   })
   const selectedStatus = methodId
     ? checkIn.methodKnowledge.methods[methodId]?.status

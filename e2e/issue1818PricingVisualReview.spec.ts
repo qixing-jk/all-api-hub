@@ -1,5 +1,6 @@
 import fs from "node:fs/promises"
 import path from "node:path"
+import type { Locator } from "@playwright/test"
 
 import { OPTIONS_PAGE_PATH } from "~/constants/extensionPages"
 import { SITE_TYPES } from "~/constants/siteType"
@@ -17,6 +18,7 @@ import {
 } from "~~/e2e/utils/commonUserFlows"
 import { getServiceWorker } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 
 const artifactDirectory = path.resolve(
   process.env.AAH_LUNA_EVIDENCE_DIR ??
@@ -46,7 +48,7 @@ test("captures Sub2API Model List pricing states in Chromium", async ({
   extensionId,
   extensionDir,
   page,
-}) => {
+}, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.emulateMedia({ reducedMotion: "reduce" })
   installExtensionPageGuards(page, {
@@ -218,6 +220,26 @@ test("captures Sub2API Model List pricing states in Chromium", async ({
   const accountUrl = `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}`
   const worker = await getServiceWorker(context)
   await fs.mkdir(artifactDirectory, { recursive: true })
+  const directory =
+    process.env.AAH_VISUAL_CAPTURE_DIR ??
+    testInfo.outputPath("pricing-checkpoints")
+  const capture = async (id: string, target?: Locator) => {
+    await captureVisualViews({
+      page,
+      extensionDir,
+      id,
+      directory,
+      ready: target ?? page.locator("body"),
+      captureTarget: target,
+      useConfiguredViews: false,
+    })
+    // Keep the standalone Markdown report usable after Playwright cleans its output.
+    if (path.resolve(directory) !== artifactDirectory)
+      await fs.copyFile(
+        path.join(directory, id + ".png"),
+        path.join(artifactDirectory, id + ".png"),
+      )
+  }
   const report: string[] = [
     "# Issue 1818 pricing visual review",
     "",
@@ -258,19 +280,12 @@ test("captures Sub2API Model List pricing states in Chromium", async ({
     const screenshot = `${state}.png`
     if (state === "unknown-group") {
       await scrollToPageTop()
-      await page.screenshot({
-        path: path.join(artifactDirectory, screenshot),
-        fullPage: true,
-        animations: "disabled",
-      })
+      await capture(state)
     } else {
       await expect(
         page.getByText("Model data loaded successfully", { exact: true }),
       ).toBeHidden()
-      await row.screenshot({
-        path: path.join(artifactDirectory, screenshot),
-        animations: "disabled",
-      })
+      await capture(state, row)
     }
     report.push(
       `## ${state}`,
@@ -286,11 +301,7 @@ test("captures Sub2API Model List pricing states in Chromium", async ({
   ).toBeVisible()
   await expectNoLoadToast()
   await scrollToPageTop()
-  await page.screenshot({
-    path: path.join(artifactDirectory, "unknown-group-narrow.png"),
-    fullPage: true,
-    animations: "disabled",
-  })
+  await capture("unknown-group-narrow")
 
   await page.setViewportSize({ width: 1280, height: 900 })
   await seedUserPreferences(worker, { themeMode: THEME_MODE.DARK })
@@ -303,11 +314,7 @@ test("captures Sub2API Model List pricing states in Chromium", async ({
   ).toBeVisible()
   await expectNoLoadToast()
   await scrollToPageTop()
-  await page.screenshot({
-    path: path.join(artifactDirectory, "unknown-group-dark.png"),
-    fullPage: true,
-    animations: "disabled",
-  })
+  await capture("unknown-group-dark")
 
   await forceExtensionLanguage(page, "zh-CN")
   await page.reload()
@@ -320,11 +327,7 @@ test("captures Sub2API Model List pricing states in Chromium", async ({
   await expect(manageKeys).toBeVisible()
   await expectNoLoadToast("模型数据加载成功")
   await scrollToPageTop()
-  await page.screenshot({
-    path: path.join(artifactDirectory, "unknown-group-zh-CN.png"),
-    fullPage: true,
-    animations: "disabled",
-  })
+  await capture("unknown-group-zh-CN")
 
   await manageKeys.click()
   await expect(page).toHaveURL(/accountId=issue-1818-unknown-group#keys$/)
@@ -340,11 +343,7 @@ test("captures Sub2API Model List pricing states in Chromium", async ({
       exact: false,
     }),
   ).toBeVisible()
-  await page.screenshot({
-    path: path.join(artifactDirectory, "expired-session.png"),
-    fullPage: true,
-    animations: "disabled",
-  })
+  await capture("expired-session")
 
   await page.goto(`${accountUrl}?accountId=issue-1818-empty-list#models`)
   await waitForExtensionRoot(page)
@@ -354,11 +353,7 @@ test("captures Sub2API Model List pricing states in Chromium", async ({
   ).toBeVisible()
   await expectNoLoadToast()
   await scrollToPageTop()
-  await page.screenshot({
-    path: path.join(artifactDirectory, "empty-list.png"),
-    fullPage: true,
-    animations: "disabled",
-  })
+  await capture("empty-list")
 
   report.push(
     "## Unknown key group variants",

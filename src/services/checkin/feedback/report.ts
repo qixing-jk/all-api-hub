@@ -145,6 +145,7 @@ export function buildCheckInFeedbackDetails(
     config: input.checkIn,
     siteType: input.siteType,
     siteUrl: input.baseUrl,
+    authType: input.authType,
   })
   const selection = inspection.selectionState
   const executionRecord = getFeedbackExecutionRecord(input)

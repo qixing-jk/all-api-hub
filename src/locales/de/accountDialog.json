@@ -484,7 +484,7 @@
     "openLdohSiteList": "LDOH-Website-Liste öffnen",
     "openrouterBootstrap": "OpenRouter-Verwaltungsschlüssel erstellen",
     "openrouterBootstrapInfo": "Diese Aktion erstellt einen neuen OpenRouter-Verwaltungsschlüssel und verwendet ihn dann zum Erkennen und Ausfüllen der Kontodetails.",
-    "reDetectInfo": "Melde dich bei Änderungen an Zugangsdaten oder Website-Protokoll beim selben Konto an und wähle „Erneut erkennen“. Ein anderes Konto ersetzt diese Einrichtung nicht.",
+    "reDetectInfo": "Melde dich bei Änderungen an Zugangsdaten oder Website-Protokoll beim selben Konto an und wähle „{{action}}“. Ein anderes Konto ersetzt diese Einrichtung nicht.",
     "refreshBrowserSession": "Melde dich in einem geöffneten Tab bei der Website an. Beim Verbinden kann die Website-Sitzung einmal erneuert werden."
   },
   "login": {
@@ -664,8 +664,8 @@
       "description": "Nach dem Anwenden dieser Konfiguration wechselt dieses Konto von {{fromType}} zu {{targetType}}.",
       "title": "Änderung des Website-Protokolls prüfen"
     },
-    "preHint": "Mit „Erneut erkennen“ wird dieser Entwurf anhand der aktuellen Anmeldung aktualisiert. Ein Protokollwechsel wird erst nach Bestätigung desselben Kontos angeboten.",
-    "preHintMissingSavedUserId": "Für dieses Konto ist keine Benutzer-ID gespeichert. Bis eine Benutzer-ID gespeichert ist, behält „Erneut erkennen“ den aktuellen Site-Typ bei.",
+    "preHint": "Mit „{{action}}“ wird dieser Entwurf anhand der aktuellen Anmeldung aktualisiert. Ein Protokollwechsel wird erst nach Bestätigung desselben Kontos angeboten.",
+    "preHintMissingSavedUserId": "Für dieses Konto ist keine Benutzer-ID gespeichert. Bis eine Benutzer-ID gespeichert ist, behält „{{action}}“ den aktuellen Site-Typ bei.",
     "preservedAssets": "Kontoverlauf, Tags, Notizen, Wechselkurs und automatische Check-in-Einstellungen bleiben erhalten.",
     "saveAndMigrate": "Speichern und migrieren",
     "saved_identity_missing": {

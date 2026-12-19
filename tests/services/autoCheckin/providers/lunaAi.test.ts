@@ -8,6 +8,7 @@ import {
 } from "~/constants/checkIn"
 import { SITE_TYPES } from "~/constants/siteType"
 import { executeSub2ApiCheckInWithRecovery } from "~/services/apiService/sub2api/checkin/unauthorizedRecovery"
+import * as transport from "~/services/apiTransport/request"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
 import { lunaAiProvider } from "~/services/checkin/autoCheckin/providers/lunaAi"
 import { getSub2ApiCheckInReadiness } from "~/services/checkin/autoCheckin/providers/sub2apiShared"
@@ -82,10 +83,75 @@ describe("Luna AI check-in verification", () => {
     ).toBe(false)
   })
 
-  it("obtains Turnstile in the native points page before posting", async () => {
+  it("blocks missing admission, already checked and unusable page URLs without opening verification", async () => {
+    for (const proof of [
+      undefined,
+      { ...statusProof, today: CHECK_IN_METHOD_TODAY_STATUSES.Checked },
+    ]) {
+      expect(
+        await lunaAiProvider.checkIn(account, {
+          ...context,
+          statusProof: proof,
+        }),
+      ).toMatchObject({
+        reasonCode: AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE,
+      })
+    }
+    expect(
+      await lunaAiProvider.checkIn(
+        { ...account, site_url: "invalid" },
+        context,
+      ),
+    ).toMatchObject({
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.CHECKIN_PAGE_UNAVAILABLE,
+    })
+    expect(tempWindowTurnstileFetch).not.toHaveBeenCalled()
+  })
+  it.each(["upstream refused", undefined])(
+    "keeps a verified but refused claim failed (%s)",
+    async (error) => {
+      vi.mocked(tempWindowTurnstileFetch).mockResolvedValueOnce({
+        success: false,
+        status: 403,
+        error,
+        turnstile: {
+          status: TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained,
+          hasTurnstile: true,
+        },
+      })
+      const result = await lunaAiProvider.checkIn(
+        { ...account, authType: AuthTypeEnum.AccessToken },
+        {
+          ...context,
+          mutationLifecycle: {
+            dispatched: false,
+            responseReceived: false,
+            onDispatch: vi.fn(),
+            onResponse: vi.fn(),
+          },
+        },
+      )
+      expect(result.status).toBe("failed")
+      expect(tempWindowTurnstileFetch).toHaveBeenCalledOnce()
+    },
+  )
+  it("returns the verification page URL when a challenge must be finished manually", async () => {
+    const pageUrl = "https://luna-ai.shop/points?verify=1"
+    vi.mocked(tempWindowTurnstileFetch).mockResolvedValueOnce({
+      success: false,
+      pageUrl,
+      turnstile: {
+        status: TEMP_WINDOW_TURNSTILE_STATUSES.Timeout,
+        hasTurnstile: true,
+      },
+    })
+    expect(await lunaAiProvider.checkIn(account, context)).toMatchObject({
+      messageParams: { checkInUrl: pageUrl },
+    })
+  })
+  it("accepts a verified award when the page omits the HTTP status", async () => {
     vi.mocked(tempWindowTurnstileFetch).mockResolvedValue({
       success: true,
-      status: 200,
       data: {
         code: 0,
         message: "success",
@@ -191,6 +257,42 @@ describe("Luna AI check-in verification", () => {
       expect.any(Function),
       expect.objectContaining({ beforeRecoveredMutation }),
     )
+  })
+
+  it("supplies a fresh read of the points state before retrying an unauthorized claim", async () => {
+    const get = vi.spyOn(transport, "fetchApiResponse").mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: {},
+      body: { code: 0, message: "ok", data: { checked_in_today: true } },
+    })
+    try {
+      vi.mocked(executeSub2ApiCheckInWithRecovery).mockImplementationOnce(
+        async (request, _endpoint, _run, readStatus) => {
+          const state = await readStatus(request)
+          if (state.checkedInToday) throw new Error("Already checked in")
+          return undefined
+        },
+      )
+      await lunaAiProvider.checkIn(
+        {
+          ...account,
+          authType: AuthTypeEnum.AccessToken,
+          account_info: { ...account.account_info, access_token: "test-token" },
+        },
+        context,
+      )
+      expect(get).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          endpoint: "/api/v1/user/points",
+          options: expect.objectContaining({ method: "GET" }),
+        }),
+      )
+      expect(tempWindowTurnstileFetch).not.toHaveBeenCalled()
+    } finally {
+      get.mockRestore()
+    }
   })
 
   it("keeps cookie-session requests isolated and does not click the check-in button", async () => {

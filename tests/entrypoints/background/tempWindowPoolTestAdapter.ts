@@ -1,3 +1,4 @@
+import type { TempContextTaskLocalHooks } from "~/services/browsingContext/tempPage/contracts"
 import {
   cleanupTempContextsOnSuspend,
   handleCloseTempWindow,
@@ -97,12 +98,14 @@ export async function executeAuthorizedTempContextTask(
   authorizeAtAcquire: Parameters<typeof executeAuthorizedProductionTask>[2],
   sendResponse: (response?: any) => void,
   reportOutcome?: (...args: any[]) => void,
+  localHooks?: TempContextTaskLocalHooks,
 ) {
   await executePoolTaskForTest(
     task,
     authorizeAtAcquire,
     sendResponse,
     reportOutcome,
+    localHooks,
   )
 }
 
@@ -115,6 +118,7 @@ async function executePoolTaskForTest(
   authorizeAtAcquire: () => Promise<ProtectionBypassPolicyDecision | undefined>,
   sendResponse: (response?: any) => void,
   reportOutcome?: (...args: any[]) => void,
+  localHooks?: TempContextTaskLocalHooks,
 ) {
   const params = task.params as Record<string, unknown> & {
     protectionBypassExecution?: ProtectionBypassExecution
@@ -136,6 +140,7 @@ async function executePoolTaskForTest(
     authorizeAtAcquire,
     sendResponse,
     reportOutcome,
+    localHooks,
   )
 }
 
@@ -147,8 +152,7 @@ async function authorizeTestTask(
   const fallback = {
     ...(DEFAULT_PREFERENCES.tempWindowFallback as TempWindowFallbackPreferences),
     ...(preferences.tempWindowFallback as
-      | TempWindowFallbackPreferences
-      | undefined),
+      TempWindowFallbackPreferences | undefined),
   }
 
   return {
@@ -199,6 +203,7 @@ export async function executeRawTempContextTask(
 async function executeTestTask(
   task: TempContextTask,
   sendResponse: (response?: any) => void,
+  localHooks?: TempContextTaskLocalHooks,
 ) {
   const feature = resolveTestDecisionFeature(task)
   if (feature) {
@@ -206,6 +211,8 @@ async function executeTestTask(
       task,
       () => authorizeTestTask(task, feature),
       sendResponse,
+      undefined,
+      localHooks,
     )
     return
   }
@@ -271,10 +278,12 @@ export async function handleTempWindowCheckinPageAction(
 export async function handleTempWindowTurnstileFetch(
   request: TestProtectedRequest<TempWindowTurnstileFetchParams>,
   sendResponse: (response?: any) => void,
+  localHooks?: TempContextTaskLocalHooks,
 ) {
   await executeTestTask(
     { kind: "turnstile_fetch", params: withTestExecution(request) },
     sendResponse,
+    localHooks,
   )
 }
 

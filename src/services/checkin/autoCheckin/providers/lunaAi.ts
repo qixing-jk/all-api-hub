@@ -97,19 +97,18 @@ function boundSubmission(
   return {
     async dispatchTurnstileFetch(token: string) {
       await assertAdmitted()
-      const session = await resumeSub2ApiCheckInSession(request)
-      if (!session)
+      const fetchContext = await resumeSub2ApiCheckInSession(request)
+      if (!fetchContext)
         throw new ApiError(
           "Luna session unavailable",
           401,
           LUNA_AI_CHECK_IN_ENDPOINT,
         )
-      const resumed = { ...request, fetchContext: session.fetchContext }
-      if (session.renewed) {
-        await readSub2ApiCheckInAdmission(resumed, (statusRequest) =>
-          fetchLunaAiPointsStatus(statusRequest, { onAuthenticatedTransport }),
-        )
-      }
+      const resumed = { ...request, fetchContext }
+      // A native check-in can complete while verification is open, even without rotation.
+      await readSub2ApiCheckInAdmission(resumed, (statusRequest) =>
+        fetchLunaAiPointsStatus(statusRequest, { onAuthenticatedTransport }),
+      )
       await assertAdmitted()
       const response = await postLunaAiCheckIn(resumed, token)
       return {

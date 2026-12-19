@@ -29,6 +29,7 @@ import {
 } from "~/features/AccountManagement/components/AccountDialog/models"
 import { normalizeAddAccountPrefill } from "~/features/AccountManagement/sponsors/addAccountPrefill"
 import { BOOKMARK_IMPORT_ADD_ACCOUNT_PREFILL_SOURCE } from "~/features/AccountManagement/sponsors/types"
+import { resolveDefaultAccountAuthType } from "~/features/AccountManagement/utils/accountAuthType"
 import toast from "~/lib/notify"
 import { resolveAccountLogin } from "~/services/accountLogin/configCodec"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
@@ -144,11 +145,17 @@ export function useAccountDialogInitialization({
       const nextSiteType = nextPrefill?.siteType ?? SITE_TYPES.UNKNOWN
       selectedSiteTypeRef.current = nextSiteType
       const nextUrl = nextPrefill?.siteUrl ?? ""
+      const authType =
+        nextPrefill?.authType ??
+        resolveDefaultAccountAuthType({
+          siteType: nextSiteType,
+          siteUrl: nextUrl,
+        })
       const policy = getAccountDialogSitePolicy(
         nextSiteType,
         nextUrl,
         mode,
-        nextPrefill?.authType,
+        authType,
       )
       hasExplicitAuthTypeRef.current = Boolean(nextPrefill?.authType)
       selectedSiteUrlRef.current = nextUrl
@@ -165,7 +172,7 @@ export function useAccountDialogInitialization({
       const nextDraft = {
         ...emptyDraft,
         siteType: nextSiteType,
-        authType: nextPrefill?.authType ?? AuthTypeEnum.AccessToken,
+        authType,
       }
       setDraft(
         normalizeAccountDialogDraftForSitePolicy({ draft: nextDraft, policy }),

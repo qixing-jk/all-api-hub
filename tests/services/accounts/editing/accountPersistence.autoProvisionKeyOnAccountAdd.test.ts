@@ -4,7 +4,9 @@ import { Storage } from "@plasmohq/storage"
 
 import { OPENROUTER_WEB_ORIGIN, SITE_TYPES } from "~/constants/siteType"
 import { autoProvisionKeyOnAccountAdd } from "~/services/accounts/accountKeyAutoProvisioning/autoProvisionOnAccountAdd"
+import { prepareAccountPersistenceIdentity } from "~/services/accounts/accountPersistence/shared"
 import { validateAndSaveAccount } from "~/services/accounts/editing/accountCreation"
+import { validateAndUpdateAccount } from "~/services/accounts/editing/accountUpdate"
 import { ACCOUNT_KEY_DEFAULT_CREATION_POLICIES as creationPolicies } from "~/services/apiAdapters/contracts/accountKeyResource"
 import type { AccountKeyResourceSession } from "~/services/apiAdapters/contracts/accountKeyResource"
 import { USER_PREFERENCES_STORAGE_KEYS } from "~/services/core/storageKeys"
@@ -129,6 +131,128 @@ describe("accountPersistence auto-provision key on add", () => {
     expect(toastSuccessMock).not.toHaveBeenCalled()
     expect(toastWarningMock).not.toHaveBeenCalled()
     expect(toastErrorMock).not.toHaveBeenCalled()
+  })
+
+  const luna = {
+    url: "https://luna-ai.shop",
+    siteName: "Luna",
+    username: "tester",
+    userId: "42",
+    accessToken: "",
+    exchangeRate: "7",
+    notes: "",
+    tagIds: [],
+    checkInConfig: CHECK_IN_DISABLED,
+    siteType: SITE_TYPES.SUB2API,
+    authType: AuthTypeEnum.Cookie,
+    cookieAuthSessionCookie: "",
+  }
+  function mockLunaIdentity(id: string) {
+    const { account } = getSiteTypeCapabilitiesMock()
+    account.bootstrap = {
+      fetchUserInfo: vi.fn().mockResolvedValue({ id, username: "tester" }),
+    }
+  }
+
+  it.each([true, false])(
+    "honors Luna provisioning preferences after identity verification (deferred=%s)",
+    async (deferDataRefresh) => {
+      mockLunaIdentity("42")
+      const result = await validateAndSaveAccount({
+        ...luna,
+        options: { deferDataRefresh },
+      })
+      expect(result.success).toBe(true)
+      await vi.waitFor(() =>
+        expect(ensureAccountKeyMock).toHaveBeenCalledOnce(),
+      )
+    },
+  )
+
+  it.each([
+    ["", luna.url],
+    ["42", undefined],
+    ["42", "https://other.invalid"],
+  ])(
+    "requires a saved identity and registered origin for browser authentication (%s, %s)",
+    async (userId, baseUrl) => {
+      mockLunaIdentity("42")
+      await expect(
+        prepareAccountPersistenceIdentity({
+          userId: userId ?? "",
+          siteType: SITE_TYPES.SUB2API,
+          baseUrl,
+          accessToken: "",
+          browserOwnedCookieSession: true,
+        }),
+      ).rejects.toThrow()
+      expect(
+        getSiteTypeCapabilitiesMock().account.bootstrap.fetchUserInfo,
+      ).not.toHaveBeenCalled()
+    },
+  )
+  it("accepts a verified identity without a display name", async () => {
+    mockLunaIdentity("42")
+    getSiteTypeCapabilitiesMock().account.bootstrap.fetchUserInfo.mockResolvedValue(
+      { id: "42" },
+    )
+    expect(
+      await prepareAccountPersistenceIdentity({
+        userId: "42",
+        siteType: SITE_TYPES.SUB2API,
+        baseUrl: luna.url,
+        accessToken: "",
+        browserOwnedCookieSession: true,
+      }),
+    ).toEqual({ id: "42", username: undefined })
+  })
+
+  it("honors opt-out for a Luna account saved without a refresh", async () => {
+    mockLunaIdentity("42")
+    const result = await validateAndSaveAccount({
+      ...luna,
+      options: {
+        deferDataRefresh: true,
+        skipAutoProvisionKeyOnAccountAdd: true,
+      },
+    })
+    expect(result.success).toBe(true)
+    await flushPromises()
+    expect(ensureAccountKeyMock).not.toHaveBeenCalled()
+  })
+
+  it("rejects a mismatched Luna session before saving or provisioning", async () => {
+    mockLunaIdentity("12")
+    expect((await validateAndSaveAccount(luna)).success).toBe(false)
+    expect(ensureAccountKeyMock).not.toHaveBeenCalled()
+  })
+
+  it("clears saved refresh credentials only when switching to a browser session", async () => {
+    const result = await validateAndSaveAccount({
+      ...luna,
+      authType: AuthTypeEnum.AccessToken,
+      accessToken: "access",
+      sub2apiAuth: { refreshToken: "old-refresh" },
+      options: {
+        deferDataRefresh: true,
+        skipAutoProvisionKeyOnAccountAdd: true,
+      },
+    })
+    const accountId = result.accountId!
+    expect(
+      (await accountStorage.getAccountById(accountId))?.sub2apiAuth
+        ?.refreshToken,
+    ).toBe("old-refresh")
+    mockLunaIdentity("42")
+    const updated = await validateAndUpdateAccount({
+      ...luna,
+      accountId,
+      options: { deferDataRefresh: true },
+    })
+    expect(updated.success).toBe(true)
+    expect(
+      (await accountStorage.getAccountById(accountId))?.sub2apiAuth,
+    ).toBeUndefined()
   })
 
   it("runs auto-provision after saving when enabled and eligible", async () => {

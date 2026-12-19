@@ -416,6 +416,28 @@ describe("useAccountDialog auth defaults", () => {
     })
   })
 
+  it.each([undefined, AuthTypeEnum.AccessToken])(
+    "uses Luna's default unless a bookmark specifies %s",
+    async (authType) => {
+      const { result } = renderAccountDialogHook({
+        mode: DIALOG_MODES.ADD,
+        isOpen: true,
+        onClose: vi.fn(),
+        onSuccess: vi.fn(),
+        prefill: {
+          source: "bookmark-import",
+          siteUrl: "https://luna-ai.shop",
+          authType,
+        },
+      })
+      await waitFor(() =>
+        expect(result.current.state.authType).toBe(
+          authType ?? AuthTypeEnum.Cookie,
+        ),
+      )
+    },
+  )
+
   it("uses access-token auth when a sponsor prefill omits auth type and URL has no known default", async () => {
     const { result } = renderAccountDialogHook({
       mode: DIALOG_MODES.ADD,

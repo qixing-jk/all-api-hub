@@ -623,7 +623,7 @@ it.each([
   ],
   ["unavailable precision", [], "unavailable"],
 ] as const)(
-  "labels channel reference rates when there are $reason",
+  "derives the reference warning correctly for %s",
   async (_reason, issues, precision) => {
     const quote = quoteModelPrice(
       { ...plan, rules: [], issues: [...issues] },
@@ -631,6 +631,18 @@ it.each([
     )
     render(<ModelPriceQuote quote={quote} pricePrecision={precision} />)
 
+    await screen.findByText("modelList:scenario.calculationDetails")
+    if (!issues.length) {
+      expect(
+        screen.queryByText("modelList:referencePrice"),
+      ).not.toBeInTheDocument()
+      expect(
+        screen.queryByText(
+          "modelList:unavailablePriceReasons.pricingRulesUnavailable",
+        ),
+      ).not.toBeInTheDocument()
+      return
+    }
     expect(await screen.findByText("modelList:referencePrice")).toBeVisible()
     expect(
       screen.getByText(

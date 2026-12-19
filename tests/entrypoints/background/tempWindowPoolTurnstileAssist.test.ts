@@ -11,6 +11,7 @@ import {
 import { RuntimeActionIds } from "~/constants/runtimeActions"
 import { createTempContextTurnstileAssist } from "~/services/browsingContext/tempPage/turnstileAssist"
 import { TURNSTILE_ASSIST_PRESENTATIONS } from "~/services/checkin/turnstile/assistPresentation"
+import { TEMP_WINDOW_TURNSTILE_STATUSES } from "~/types/tempWindowFetch"
 import { TURNSTILE_PRE_TRIGGER_KINDS } from "~/types/turnstile"
 
 import { advanceTempWindowTimersUntil } from "./advanceTempWindowTimers"
@@ -407,6 +408,53 @@ describe("tempWindowPool Turnstile assist turns", () => {
       )
       .map(([windowId]) => windowId)
   }
+
+  it.each(["success", "uncertain"])(
+    "returns the bound document outcome without posting in the verification tab (%s)",
+    async (outcome) => {
+      const sendResponse = vi.fn()
+      const error = new Error("unconfirmed write")
+      const dispatchTurnstileFetch = vi.fn(async () => {
+        if (outcome === "uncertain") throw error
+        return { success: true, status: 200, data: { awarded: true } }
+      })
+      const pending = fetchFromPool(
+        {
+          originUrl: "https://luna-ai.shop",
+          pageUrl: "https://luna-ai.shop/points",
+          fetchUrl: "https://luna-ai.shop/api/v1/user/points/check-in",
+          fetchOptions: { method: "POST" },
+          requestId: "bound-checkin",
+        },
+        sendResponse,
+        { dispatchTurnstileFetch },
+      )
+      await settleTempContextReadiness()
+      const context = createdContexts[0]!
+      contentWaits.get(context.tabId)!.resolve({
+        success: true,
+        status: TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained,
+        token: "verified",
+        detection: { hasTurnstile: true, reasons: [], score: 1 },
+      })
+      if (outcome === "uncertain") {
+        await expect(pending).rejects.toBe(error)
+        expect(sendResponse).not.toHaveBeenCalled()
+      } else {
+        await pending
+        expect(sendResponse).toHaveBeenCalledWith(
+          expect.objectContaining({ success: true, data: { awarded: true } }),
+        )
+      }
+      expect(dispatchTurnstileFetch).toHaveBeenCalledExactlyOnceWith("verified")
+      expect(
+        sendMessageMock.mock.calls.some(
+          ([, message]) =>
+            message.action === RuntimeActionIds.ContentPerformTempWindowFetch,
+        ),
+      ).toBe(false)
+    },
+  )
 
   /** Starts one in-flight Turnstile fetch for a distinct origin. */
   it("keeps a usable default verification page without exploring its links", async () => {

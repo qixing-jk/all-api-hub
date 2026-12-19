@@ -4,7 +4,16 @@ import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import { SITE_TYPES } from "~/constants/siteType"
 import * as browserSessions from "~/services/accountBrowserSession"
 import { ACCOUNT_BROWSER_SESSION_SOURCES } from "~/services/accountBrowserSession/types"
+import {
+  fetchCurrentUser,
+  fetchUserInfo,
+} from "~/services/apiService/sub2api/account/accountData"
 import * as browserAuth from "~/services/apiService/sub2api/auth/browserAuth"
+import {
+  resolveSub2ApiBrowserSession,
+  resumeSub2ApiCheckInSession,
+} from "~/services/apiService/sub2api/auth/browserSessionClient"
+import { performLunaAiCheckIn } from "~/services/apiService/sub2api/checkin/lunaAiCheckIn"
 import * as transport from "~/services/apiTransport/request"
 import {
   API_DIRECT_REQUEST_REASONS,
@@ -15,6 +24,7 @@ import {
 import { discoverAccountCheckInMethods } from "~/services/checkin/autoCheckin/discovery/accountDiscovery"
 import { setCheckInSelection } from "~/services/checkin/autoCheckin/discovery/discovery"
 import { inspectAccountCheckIn } from "~/services/checkin/autoCheckin/discovery/inspection"
+import { discoverSavedAccountCheckIn } from "~/services/checkin/autoCheckin/discovery/postSaveDiscovery"
 import { autoCheckinMethodRegistry } from "~/services/checkin/autoCheckin/providers"
 import { createSub2ApiCheckInReadRequest } from "~/services/checkin/autoCheckin/providers/sub2apiShared"
 import {
@@ -65,6 +75,122 @@ function prepareLunaSession() {
 describe("Sub2API check-in read request", () => {
   afterEach(() => vi.restoreAllMocks())
 
+  it("keeps dashboard, profile and verified check-in requests on the same document", async () => {
+    const { account, session } = prepareLunaSession()
+    const input = {
+      ...request,
+      baseUrl: account.site_url,
+      auth: { authType: AuthTypeEnum.Cookie, userId: session.userId },
+    }
+    const get = vi.spyOn(transport, "fetchApi").mockResolvedValue({
+      code: 0,
+      message: "ok",
+      data: { id: 42, username: "user", balance: 5 },
+    })
+    expect(await fetchCurrentUser(input)).toMatchObject({
+      balanceUsd: 5,
+      username: "user",
+    })
+    expect(await fetchUserInfo(input)).toMatchObject({
+      id: "42",
+      username: "user",
+    })
+    for (const [req] of get.mock.calls)
+      expect(req.fetchContext).toMatchObject({
+        tabId: 12,
+        browserSession: { id: session.id },
+      })
+    const post = vi.spyOn(transport, "fetchApiResponse").mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      headers: {},
+      body: {
+        code: 0,
+        message: "ok",
+        data: { attendance: { awarded_points: 4 } },
+      },
+    })
+    expect(await performLunaAiCheckIn(input, " verified ")).toMatchObject({
+      awardedPoints: 4,
+    })
+    expect(post).toHaveBeenCalledWith(
+      expect.objectContaining({
+        fetchContext: expect.objectContaining({ tabId: 12 }),
+      }),
+      expect.objectContaining({
+        options: expect.objectContaining({
+          body: '{"turnstile_token":"verified"}',
+        }),
+      }),
+    )
+  })
+
+  it("requires the saved Luna identity and skips tabs without an id", async () => {
+    const { account, readSession } = prepareLunaSession()
+    vi.mocked(browserSessions.getAccountBrowserSessionTabs).mockResolvedValue([
+      {} as browser.tabs.Tab,
+      { id: 12 } as browser.tabs.Tab,
+    ])
+    vi.spyOn(transport, "fetchApi").mockResolvedValue({
+      code: 0,
+      message: "ok",
+      data: { id: 42, username: "user", balance: 5 },
+    })
+    const input = { ...request, baseUrl: account.site_url }
+    await expect(
+      fetchCurrentUser({
+        ...input,
+        auth: { authType: AuthTypeEnum.Cookie },
+      }),
+    ).rejects.toMatchObject({ statusCode: 401 })
+    expect(readSession).not.toHaveBeenCalled()
+    expect(
+      await fetchCurrentUser({
+        ...input,
+        auth: { authType: AuthTypeEnum.Cookie, userId: "42" },
+      }),
+    ).toMatchObject({ username: "user" })
+    expect(readSession).toHaveBeenCalledOnce()
+    expect(readSession.mock.calls[0]?.[0]).toBe(12)
+  })
+
+  it("never resumes verification in a different tab, origin, cookie store or identity", async () => {
+    const { account, session, readSession } = prepareLunaSession()
+    const baseUrl = account.site_url
+    const input = {
+      ...request,
+      baseUrl,
+      auth: { authType: AuthTypeEnum.Cookie, userId: session.userId },
+    }
+    const current = {
+      kind: API_TRANSPORT_FETCH_CONTEXT_KINDS.CURRENT_TAB,
+      origin: baseUrl,
+      tabId: 12,
+      cookieStoreId: "0",
+      browserSession: { id: session.id, userId: session.userId },
+    } as const
+    expect(await resumeSub2ApiCheckInSession(input)).toBeNull()
+    for (const fetchContext of [
+      { ...current, origin: "https://other.invalid" },
+      { ...current, tabId: 23 },
+      { ...current, cookieStoreId: "other" },
+      { ...current, incognito: true },
+      { ...current, browserSession: undefined },
+      { ...current, browserSession: { id: session.id, userId: "88" } },
+    ]) {
+      expect(
+        await resumeSub2ApiCheckInSession({ ...input, fetchContext }),
+      ).toBeNull()
+    }
+    expect(await resolveSub2ApiBrowserSession({ baseUrl })).toBeNull()
+    expect(readSession).not.toHaveBeenCalled()
+    readSession.mockResolvedValueOnce({ session: null })
+    expect(
+      await resumeSub2ApiCheckInSession({ ...input, fetchContext: current }),
+    ).toBeNull()
+    expect(readSession).toHaveBeenCalledOnce()
+  })
+
   it("scopes discovery and restored automatic selection to the browser-owned session", async () => {
     const { account } = prepareLunaSession()
     const fetch = vi
@@ -94,6 +220,9 @@ describe("Sub2API check-in read request", () => {
     expect(discovery.config.selection.methodId).toBe(
       AUTO_CHECKIN_METHOD_IDS.LunaAiDailyCheckIn,
     )
+    expect(fetch).toHaveBeenCalledOnce()
+    const persisted = { ...account, checkIn: discovery.config }
+    expect(await discoverSavedAccountCheckIn(persisted, {})).toBe(persisted)
     expect(fetch).toHaveBeenCalledOnce()
     const saved = {
       siteType: account.site_type,
@@ -134,9 +263,11 @@ describe("Sub2API check-in read request", () => {
     "success",
     "document replaced",
     "user switched",
+    "lost during verification",
     "verification unavailable",
     "intent revoked",
     "checked during verification",
+    "checked without rotation",
   ] as const)(
     "binds Luna submission to the admitted Cookie document (%s)",
     async (scenario) => {
@@ -167,12 +298,21 @@ describe("Sub2API check-in read request", () => {
           body: {
             code: 0,
             message: "ok",
-            data:
-              scenario === "checked during verification"
-                ? { checked_in_today: true }
-                : { attendance: { awarded_points: 3 } },
+            data: scenario.startsWith("checked")
+              ? { checked_in_today: true }
+              : { checked_in_today: false, checkin_turnstile_enabled: true },
           },
         })
+      fetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: {},
+        body: {
+          code: 0,
+          message: "ok",
+          data: { attendance: { awarded_points: 3 } },
+        },
+      })
       const challenge = vi
         .spyOn(tempWindow, "tempWindowTurnstileFetch")
         .mockImplementation(async (_params, hooks) => ({
@@ -204,6 +344,10 @@ describe("Sub2API check-in read request", () => {
           },
         })
       }
+      if (scenario === "lost during verification")
+        readSession
+          .mockResolvedValueOnce({ session })
+          .mockResolvedValue({ session: null })
       if (scenario === "verification unavailable") {
         challenge.mockResolvedValue({
           success: false,
@@ -223,7 +367,7 @@ describe("Sub2API check-in read request", () => {
         statusProof: proof,
         beforeRecoveredMutation,
       })
-      if (scenario === "checked during verification") {
+      if (scenario.startsWith("checked")) {
         expect(result.status).toBe("already_checked")
         expect(fetch.mock.calls.map(([, params]) => params.endpoint)).toEqual([
           "/api/v1/user/points",
@@ -231,7 +375,11 @@ describe("Sub2API check-in read request", () => {
         ])
         expect(fetch.mock.calls[1]?.[0].fetchContext).toMatchObject({
           tabId: 12,
-          browserSession: { id: "renewed", userId: "42" },
+          browserSession: {
+            id:
+              scenario === "checked without rotation" ? session.id : "renewed",
+            userId: "42",
+          },
         })
         return
       }
@@ -242,6 +390,7 @@ describe("Sub2API check-in read request", () => {
           expect(challenge).not.toHaveBeenCalled()
         } else {
           expect(challenge).toHaveBeenCalledOnce()
+          if (scenario === "lost during verification") return
           expect(result.reasonCode).toBe(
             scenario === "intent revoked"
               ? "account_unavailable"
@@ -255,12 +404,12 @@ describe("Sub2API check-in read request", () => {
         status: "success",
         awards: [{ amount: { value: "3" } }],
       })
-      expect(readSession).toHaveBeenCalledTimes(3)
+      expect(readSession).toHaveBeenCalledTimes(4)
       expect(readSession.mock.calls[2]?.[1]).toMatchObject({
         checkInLeaseId: session.id,
         expectedUserId: session.userId,
       })
-      expect(fetch).toHaveBeenCalledTimes(2)
+      expect(fetch).toHaveBeenCalledTimes(3)
       for (const [pending] of fetch.mock.calls) {
         expect(pending).toMatchObject({
           fetchContext: {
@@ -273,7 +422,7 @@ describe("Sub2API check-in read request", () => {
           currentTabFallback: API_TRANSPORT_CURRENT_TAB_FALLBACK_MODES.Forbid,
         })
       }
-      expect(fetch.mock.calls[1]?.[1]).toMatchObject({
+      expect(fetch.mock.calls[2]?.[1]).toMatchObject({
         endpoint: "/api/v1/user/points/check-in",
         options: {
           method: "POST",
@@ -282,6 +431,49 @@ describe("Sub2API check-in read request", () => {
       })
     },
   )
+
+  it("hands a token session bound to a tab back to the Luna points page", async () => {
+    const context = {
+      tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Background,
+      protectionBypassExecution: automaticExecution(
+        PROTECTION_BYPASS_AUTOMATIC_FEATURES.Checkin,
+        PROTECTION_BYPASS_AUTOMATIC_TRIGGERS.Scheduled,
+      ),
+    }
+    const fetch = vi.spyOn(transport, "fetchApiResponse").mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: {},
+      body: { code: 0, message: "ok", data: { checked_in_today: false } },
+    })
+    const execution = autoCheckinMethodRegistry.resolveById(
+      AUTO_CHECKIN_METHOD_IDS.LunaAiDailyCheckIn,
+    )!.provider.forExecution!(context)
+    const proof = await execution.getAuthenticatedStatus({
+      request: {
+        ...request,
+        fetchContext: {
+          kind: API_TRANSPORT_FETCH_CONTEXT_KINDS.CURRENT_TAB,
+          tabId: 12,
+          origin: request.baseUrl,
+        },
+      },
+      observedAt: Date.now(),
+    })
+    if (proof?.outcome !== "known") throw new Error("Expected known status")
+    const result = await execution.checkIn(
+      buildSiteAccount({
+        site_url: request.baseUrl,
+        authType: AuthTypeEnum.AccessToken,
+      }),
+      { ...context, statusProof: proof },
+    )
+    expect(result).toMatchObject({
+      status: "failed",
+      messageParams: { checkInUrl: request.baseUrl + "/points" },
+    })
+    expect(fetch).toHaveBeenCalledOnce()
+  })
 
   it.each([
     {

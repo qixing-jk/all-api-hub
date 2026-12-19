@@ -150,6 +150,7 @@ class AccountCheckInState {
       const candidates = getAutoCheckinCandidateMethodIds(
         account.site_type,
         account.site_url,
+        account.authType,
       )
       const isCurrent =
         isUserCheckInDiscoveryCurrent(account, snapshot) &&
@@ -279,6 +280,7 @@ class AccountCheckInState {
           candidateMethodIds: getAutoCheckinCandidateMethodIds(
             account.site_type,
             account.site_url,
+            account.authType,
           ),
           discoveryBaseSelection: snapshot.checkIn.selection,
         })

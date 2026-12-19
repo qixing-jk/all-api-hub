@@ -220,6 +220,7 @@ export function buildAccountPersistenceContext(
         input.sub2apiAuth,
         input.aimlApiAuth,
       ),
+      ...(browserOwned ? { sub2apiAuth: undefined } : {}),
       ...(input.kimiOpenPlatformAuth
         ? { kimiOpenPlatformAuth: input.kimiOpenPlatformAuth }
         : {}),

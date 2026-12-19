@@ -19,6 +19,7 @@ import {
 
 interface InfoPanelProps {
   presentation?: "panel" | "guidance" | "inline"
+  connectBrowserSession?: boolean
   mode: DialogMode
   phase: AccountDialogPhase
   formSource: AccountDialogFormSource
@@ -33,7 +34,7 @@ interface InfoPanelProps {
 export function AccountSiteDiscoveryHint() {
   const { t } = useTranslation("accountDialog")
   return (
-    <div className="text-muted-foreground gap-density-1 flex flex-wrap items-center text-xs leading-5">
+    <div className="flex flex-wrap items-center gap-density-1 text-xs leading-5 text-muted-foreground">
       <span>{t("infoPanel.ldohSiteListHint")}</span>
       <Button
         type="button"
@@ -66,6 +67,7 @@ export function AccountSiteDiscoveryHint() {
 export default function InfoPanel({
   presentation = "panel",
   mode,
+  connectBrowserSession,
   phase,
   formSource,
   autoDetectPresentation,
@@ -102,7 +104,13 @@ export default function InfoPanel({
     return (
       <>
         <p>{t("infoPanel.editInfoDesc")}</p>
-        <p>{t("infoPanel.reDetectInfo")}</p>
+        <p>
+          {t("infoPanel.reDetectInfo", {
+            action: connectBrowserSession
+              ? t("mode.refreshBrowserSession")
+              : t("mode.reDetect"),
+          })}
+        </p>
       </>
     )
   }
@@ -115,7 +123,7 @@ export default function InfoPanel({
       <div
         role="note"
         aria-label={getTitle()}
-        className="text-muted-foreground flex items-start gap-2 text-xs leading-5"
+        className="flex items-start gap-2 text-xs leading-5 text-muted-foreground"
       >
         <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
         <div className="min-w-0">{description}</div>
@@ -128,9 +136,9 @@ export default function InfoPanel({
       <div
         role="note"
         aria-label={isAddMode ? getTitle() : t("infoPanel.editHelp")}
-        className="text-muted-foreground space-y-density-2 px-3 text-xs leading-relaxed"
+        className="space-y-density-2 px-3 text-xs leading-relaxed text-muted-foreground"
       >
-        <p className="text-foreground flex items-center gap-2.5 font-medium">
+        <p className="flex items-center gap-2.5 font-medium text-foreground">
           <Info aria-hidden="true" className="size-4 shrink-0" />
           {isAddMode ? getTitle() : t("infoPanel.editHelp")}
         </p>
@@ -148,7 +156,7 @@ export default function InfoPanel({
   }
 
   return (
-    <div className="bg-primary-soft text-primary-soft-foreground border-primary-soft-border py-density-3 rounded-lg border px-3">
+    <div className="rounded-lg border border-primary-soft-border bg-primary-soft px-3 py-density-3 text-primary-soft-foreground">
       <div className="flex">
         <div className="shrink-0">
           <Icon className="h-5 w-5" />
@@ -163,13 +171,13 @@ export default function InfoPanel({
             )}
 
             {showLdohSiteListLink && (
-              <div className="border-primary-soft-border mt-density-2 pt-density-2 border-t">
+              <div className="mt-density-2 border-t border-primary-soft-border pt-density-2">
                 <AccountSiteDiscoveryHint />
               </div>
             )}
 
             {showManualAddGuideLink && (
-              <div className="border-primary-soft-border mt-density-2 pt-density-2 border-t">
+              <div className="mt-density-2 border-t border-primary-soft-border pt-density-2">
                 <ManualAddGuideButton
                   anchor={manualAddGuideAnchor}
                   className="h-auto min-h-0 justify-start p-0 text-left"

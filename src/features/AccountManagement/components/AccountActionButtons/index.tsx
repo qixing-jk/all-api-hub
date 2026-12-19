@@ -317,8 +317,11 @@ export default function AccountActionButtons({
                   testId={ACCOUNT_MANAGEMENT_TEST_IDS.rowRefreshMenuItem}
                 />
 
-                {getAutoCheckinCandidateMethodIds(site.siteType, site.baseUrl)
-                  .length > 0 && (
+                {getAutoCheckinCandidateMethodIds(
+                  site.siteType,
+                  site.baseUrl,
+                  site.authType,
+                ).length > 0 && (
                   <AccountActionMenuItem
                     onClick={() => {
                       setIsMoreActionsOpen(false)
@@ -423,6 +426,8 @@ export default function AccountActionButtons({
                     inspectAccountCheckIn({
                       config: site.checkIn,
                       siteType: site.siteType,
+                      siteUrl: site.baseUrl,
+                      authType: site.authType,
                     }).decision.outcome ===
                     CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Unsupported
                       ? t("accountDialog:checkInFeedback.request")

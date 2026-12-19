@@ -49,7 +49,10 @@ import {
 } from "~/services/accountSiteOnboarding/diagnostics"
 import { getAccountDetectionPrivacyPolicy } from "~/services/accountSiteOnboarding/registry"
 import { connectSub2ApiBrowserSession } from "~/services/apiService/sub2api/auth/browserSessionClient"
-import { isAuthenticationRequiredError } from "~/services/apiTransport/errors"
+import {
+  ApiError,
+  isAuthenticationRequiredError,
+} from "~/services/apiTransport/errors"
 import {
   PROTECTION_BYPASS_EXECUTION_KINDS,
   PROTECTION_BYPASS_USER_COMMANDS,
@@ -88,7 +91,10 @@ async function detectSub2ApiCookieSession(
     ? await connectSub2ApiBrowserSession({
         baseUrl: url,
         expectedUserId: options?.existingAccount?.userId || undefined,
-      }).catch(() => null)
+      }).catch((error: unknown) => {
+        if (error instanceof ApiError && error.statusCode === 429) throw error
+        return null
+      })
     : null
   const sub2ApiSiteType = getAccountSiteDefinition("sub2api")?.siteType as
     AccountSiteType | undefined

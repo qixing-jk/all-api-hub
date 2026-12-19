@@ -202,6 +202,24 @@ describe("sub2ApiAccountCompletion", () => {
     expect(mockLoadBootstrapFacts).not.toHaveBeenCalled()
   })
 
+  it("retains the cause when the connected Luna tab cannot read site status", async () => {
+    const cause = new Error("status unavailable")
+    mockLoadBootstrapFacts.mockRejectedValueOnce(cause)
+    await expect(
+      sub2ApiAccountCompletion.complete(
+        {
+          url: "https://luna-ai.shop",
+          requestedAuthType: AuthTypeEnum.Cookie,
+          detected: { userId: "42", siteType: SITE_TYPES.SUB2API },
+          context: {},
+        },
+        helpers,
+      ),
+    ).rejects.toMatchObject({
+      reason: AUTO_DETECT_FAILURE_REASONS.SiteStatusFetchFailed,
+      cause,
+    })
+  })
   it("classifies site status fetch failures", async () => {
     const siteStatusError = new Error("site status unavailable")
     mockLoadBootstrapFacts.mockRejectedValueOnce(siteStatusError)

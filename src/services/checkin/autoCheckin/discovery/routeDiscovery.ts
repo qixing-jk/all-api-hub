@@ -101,7 +101,11 @@ export async function discoverCheckInRouteOverrides(input: {
   context: RouteDiscoveryContext
 }): Promise<CheckInConfig> {
   const registrations = autoCheckinMethodRegistry
-    .getCandidates(input.account.site_type, input.account.site_url)
+    .getCandidates(
+      input.account.site_type,
+      input.account.site_url,
+      input.account.authType,
+    )
     .filter(
       (registration) =>
         registration.provider.supportsRouteOverride === true &&

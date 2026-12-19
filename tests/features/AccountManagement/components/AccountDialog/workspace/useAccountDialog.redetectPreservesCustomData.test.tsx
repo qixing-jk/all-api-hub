@@ -170,6 +170,59 @@ describe("useAccountDialog re-detect preservation", () => {
     await accountStorage.clearAllData()
   })
 
+  it.each([DIALOG_MODES.ADD, DIALOG_MODES.EDIT])(
+    "connects the Luna browser session only on command in %s mode",
+    async (mode) => {
+      const url = "https://luna-ai.shop"
+      const siteType = SITE_TYPES.SUB2API
+      const id = await accountStorage.addAccount(
+        buildSiteAccount({
+          site_url: url,
+          site_type: siteType,
+          authType: AuthTypeEnum.Cookie,
+          account_info: {
+            ...buildSiteAccount().account_info,
+            id: "42",
+            access_token: "",
+          },
+        }),
+      )
+      const account =
+        mode === DIALOG_MODES.EDIT
+          ? buildDisplaySiteData({ id, baseUrl: url, siteType, userId: "42" })
+          : undefined
+      const { result } = renderHook(() =>
+        useAccountDialog({ mode, account, isOpen: true, onClose: vi.fn() }),
+      )
+      await waitFor(() => expect(result.current).toBeTruthy())
+      if (!account) act(() => result.current.handlers.handleUrlChange(url))
+      await waitFor(() =>
+        expect(result.current.state.authType).toBe(AuthTypeEnum.Cookie),
+      )
+      expect(mockAutoDetectAccount).not.toHaveBeenCalled()
+      mockAutoDetectAccount.mockResolvedValueOnce({
+        kind: "detected",
+        success: false,
+        message: "Sign in",
+      })
+      await act(async () => {
+        await result.current.handlers.handleAutoDetect()
+      })
+      expect(mockAutoDetectAccount).toHaveBeenCalledWith(
+        url,
+        AuthTypeEnum.Cookie,
+        expect.anything(),
+        undefined,
+        expect.objectContaining({
+          connectBrowserCookieSession: true,
+          ...(account
+            ? { existingAccount: expect.objectContaining({ userId: "42" }) }
+            : {}),
+        }),
+      )
+    },
+  )
+
   it("passes the edited secondary AIMLAPI key into credential detection", async () => {
     mockAutoDetectAccount.mockResolvedValueOnce({
       kind: "detected",

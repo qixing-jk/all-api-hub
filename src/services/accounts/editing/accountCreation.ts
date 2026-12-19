@@ -242,10 +242,7 @@ export async function validateAndSaveAccount(
           },
         ),
       )
-      if (
-        !browserOwnedCookieSession &&
-        !options.skipAutoProvisionKeyOnAccountAdd
-      ) {
+      if (!options.skipAutoProvisionKeyOnAccountAdd) {
         void autoProvisionKeyOnAccountAdd(
           accountId,
           shouldAutoProvisionKeyOnAccountAdd,
@@ -367,10 +364,7 @@ export async function validateAndSaveAccount(
         },
       ),
     )
-    if (
-      !browserOwnedCookieSession &&
-      !options.skipAutoProvisionKeyOnAccountAdd
-    ) {
+    if (!options.skipAutoProvisionKeyOnAccountAdd) {
       void autoProvisionKeyOnAccountAdd(
         accountId,
         shouldAutoProvisionKeyOnAccountAdd,
@@ -441,10 +435,7 @@ export async function validateAndSaveAccount(
         ),
       )
 
-      if (
-        !browserOwnedCookieSession &&
-        !options.skipAutoProvisionKeyOnAccountAdd
-      ) {
+      if (!options.skipAutoProvisionKeyOnAccountAdd) {
         void autoProvisionKeyOnAccountAdd(
           accountId,
           shouldAutoProvisionKeyOnAccountAdd,

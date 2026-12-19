@@ -28,7 +28,10 @@ beforeEach(() => {
   mocks.fallback.mockResolvedValue("fallback")
 })
 
-function execute(options: Partial<FetchApiOptions> = {}) {
+function execute(
+  options: Partial<FetchApiOptions> = {},
+  browserSession?: { id: string; userId: string },
+) {
   return executeWithCurrentTabContentPreference(
     {
       request: {
@@ -39,6 +42,7 @@ function execute(options: Partial<FetchApiOptions> = {}) {
       fetchContext: {
         kind: API_TRANSPORT_FETCH_CONTEXT_KINDS.CURRENT_TAB,
         tabId: 17,
+        browserSession,
         origin: "https://example.com",
       },
       url: "https://example.com/api/user/token",
@@ -240,4 +244,21 @@ it("still recovers a GET read when the current-tab response is lost", async () =
     execute({ operationSemantics: API_OPERATION_SEMANTICS.Read }),
   ).resolves.toBe("fallback")
   expect(mocks.fallback).toHaveBeenCalledOnce()
+})
+
+it("confines browser-session requests to the bound top frame", async () => {
+  const binding = { id: "document", userId: "42" }
+  mocks.send.mockResolvedValueOnce({
+    success: true,
+    status: 200,
+    headers: {},
+    data: { ok: true },
+  })
+  await execute({}, binding)
+  expect(mocks.send).toHaveBeenCalledWith(
+    17,
+    expect.objectContaining({ browserSession: binding }),
+    expect.objectContaining({ frameId: 0 }),
+  )
+  expect(mocks.fallback).not.toHaveBeenCalled()
 })

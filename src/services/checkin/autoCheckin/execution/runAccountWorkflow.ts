@@ -197,6 +197,7 @@ class AccountCheckinRunWorkflow {
             config: account.checkIn,
             siteType: account.site_type,
             siteUrl: account.site_url,
+            authType: account.authType,
           })
           return {
             result: {
