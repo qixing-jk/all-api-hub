@@ -28,6 +28,7 @@ import { buildCompatUserIdHeaders } from "~/services/apiTransport/compatHeaders"
 import { ApiError } from "~/services/apiTransport/errors"
 import { observeRemoteFetchLifecycle } from "~/services/apiTransport/remoteLifecycle"
 import {
+  API_DIRECT_REQUEST_REASONS,
   API_TRANSPORT_FETCH_CONTEXT_KINDS,
   type ApiServiceRequest,
 } from "~/services/apiTransport/type"
@@ -104,7 +105,12 @@ function submissionHooks(
     return {
       async beforeFetchDispatch() {
         await assertAdmitted()
-        await recheckPoints(request)
+        // The verification page holds this origin's queue until submission returns.
+        await recheckPoints({
+          ...request,
+          protectionBypassExecution: undefined,
+          directRequestReason: API_DIRECT_REQUEST_REASONS.CallerManaged,
+        })
       },
     }
   }

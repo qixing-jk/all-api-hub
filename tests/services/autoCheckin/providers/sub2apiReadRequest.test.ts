@@ -51,6 +51,27 @@ const request: ApiServiceRequest = {
   directRequestReason: API_DIRECT_REQUEST_REASONS.Passive,
 }
 
+function prepareLunaAccessToken() {
+  const context = {
+    tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Background,
+    protectionBypassExecution: automaticExecution(
+      PROTECTION_BYPASS_AUTOMATIC_FEATURES.Checkin,
+      PROTECTION_BYPASS_AUTOMATIC_TRIGGERS.Scheduled,
+    ),
+  }
+  const account = buildSiteAccount({
+    site_url: "https://luna-ai.shop",
+    site_type: SITE_TYPES.SUB2API,
+    authType: AuthTypeEnum.AccessToken,
+    account_info: {
+      ...buildSiteAccount().account_info,
+      id: "42",
+      access_token: "fixture-access",
+    },
+  })
+  return { account, context }
+}
+
 function prepareLunaSession() {
   const account = buildSiteAccount({
     site_type: SITE_TYPES.SUB2API,
@@ -441,23 +462,7 @@ describe("Sub2API check-in read request", () => {
   ])(
     "rechecks Luna access-token admission after verification (%s)",
     async (scenario) => {
-      const context = {
-        tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Background,
-        protectionBypassExecution: automaticExecution(
-          PROTECTION_BYPASS_AUTOMATIC_FEATURES.Checkin,
-          PROTECTION_BYPASS_AUTOMATIC_TRIGGERS.Scheduled,
-        ),
-      }
-      const account = buildSiteAccount({
-        site_url: "https://luna-ai.shop",
-        site_type: SITE_TYPES.SUB2API,
-        authType: AuthTypeEnum.AccessToken,
-        account_info: {
-          ...buildSiteAccount().account_info,
-          id: "42",
-          access_token: "fixture-access",
-        },
-      })
+      const { account, context } = prepareLunaAccessToken()
       let admitted = true
       const status = (checked: boolean) => ({
         ok: true,
@@ -531,6 +536,63 @@ describe("Sub2API check-in read request", () => {
         })
     },
   )
+
+  it("does not enqueue a nested Luna page when a protected points read occurs during verification", async () => {
+    const { account, context } = prepareLunaAccessToken()
+    const direct = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        Response.json({
+          code: 0,
+          message: "ok",
+          data: { checked_in_today: false },
+        }),
+      )
+      .mockImplementation(
+        async () =>
+          new Response("<html>Verification required</html>", {
+            headers: {
+              "content-type": "text/html",
+              "cf-mitigated": "challenge",
+            },
+          }),
+      )
+    const fallback = vi
+      .spyOn(messages, "sendRuntimeMessage")
+      .mockResolvedValue({
+        success: true,
+        status: 200,
+        data: { code: 0, message: "ok", data: { checked_in_today: false } },
+      })
+    const submit = vi.fn()
+    vi.spyOn(tempWindow, "tempWindowTurnstileFetch").mockImplementation(
+      async (_params, hooks) => {
+        await hooks?.beforeFetchDispatch?.()
+        submit()
+        throw new Error("Unexpected submission")
+      },
+    )
+    const execution = autoCheckinMethodRegistry.resolveById(
+      AUTO_CHECKIN_METHOD_IDS.LunaAiDailyCheckIn,
+    )!.provider.forExecution!(context)
+    const proof = await execution.getAuthenticatedStatus({
+      account,
+      observedAt: Date.now(),
+    })
+    expect(fallback).not.toHaveBeenCalled()
+    if (proof?.outcome !== "known") throw new Error("Expected known status")
+    const result = await execution.checkIn(account, {
+      ...context,
+      statusProof: proof,
+    })
+    expect(direct).toHaveBeenCalledTimes(2)
+    expect(fallback).not.toHaveBeenCalled()
+    expect(submit).not.toHaveBeenCalled()
+    expect(result).toMatchObject({
+      status: "failed",
+      reasonCode: "status_unavailable",
+    })
+  })
 
   it("hands a token session bound to a tab back to the Luna points page", async () => {
     const context = {
