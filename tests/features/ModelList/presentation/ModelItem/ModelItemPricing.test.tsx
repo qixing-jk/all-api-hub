@@ -910,6 +910,40 @@ it("removes trailing zeroes from native CNY published request prices", () => {
   expect(priceText("¥0.015 / scenario.requestUnit")).toBeVisible()
 })
 
+it("warns when native token rates are available but the source omits billing rules", () => {
+  const model = createModel({
+    pricingPlan: {
+      rates: {},
+      rules: [],
+      issues: [],
+      source: { kind: "account", rulesUnavailable: true },
+      groupMultiplier: "included",
+    },
+  })
+  render(
+    <ModelItemPricing
+      model={model}
+      calculatedPrice={{
+        ...createCalculatedPrice(),
+        perMillionTokens: {
+          input: { amount: 2, currency: "USD" },
+          output: { amount: 10, currency: "USD" },
+        },
+      }}
+      exchangeRate={7}
+      priceDisplay={{ target: "USD" }}
+      showPricing
+      isAvailableForUser
+      groupRatios={{}}
+    />,
+  )
+  expect(screen.getByText("referencePrice")).toBeVisible()
+  expect(
+    screen.getByText("unavailablePriceReasons.pricingRulesUnavailable"),
+  ).toBeVisible()
+  expect(priceText("USD:2/M")).toBeVisible()
+})
+
 it.each([true, false])(
   "shows native published USD rates normally (CNY=%s)",
   (showCny) => {

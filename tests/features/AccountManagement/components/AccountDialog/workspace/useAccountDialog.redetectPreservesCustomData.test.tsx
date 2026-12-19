@@ -223,6 +223,33 @@ describe("useAccountDialog re-detect preservation", () => {
     },
   )
 
+  it("keeps the AIMLAPI first connection flow separate from Luna session detection", async () => {
+    mockAutoDetectAccount.mockResolvedValueOnce({
+      kind: "detected",
+      success: false,
+      message: "Verification failed",
+    })
+    const { result } = renderHook(() =>
+      useAccountDialog({
+        mode: DIALOG_MODES.ADD,
+        isOpen: true,
+        onClose: vi.fn(),
+      }),
+    )
+    await waitFor(() => expect(result.current).toBeTruthy())
+    act(() => result.current.handlers.handleUrlChange("https://aimlapi.com"))
+    await act(async () => {
+      await result.current.handlers.handleAutoDetect()
+    })
+    expect(mockAutoDetectAccount).toHaveBeenCalledWith(
+      "https://aimlapi.com",
+      expect.anything(),
+      expect.anything(),
+      undefined,
+      { allowCredentialCreation: true },
+    )
+  })
+
   it("passes the edited secondary AIMLAPI key into credential detection", async () => {
     mockAutoDetectAccount.mockResolvedValueOnce({
       kind: "detected",

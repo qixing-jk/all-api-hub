@@ -263,7 +263,10 @@ export async function executeTempWindowTurnstileFetch(
   suppressMinimize: boolean,
   sendResponse: (response?: any) => void,
   authorizeAtAcquire?: AuthorizeTempContextAtAcquire,
-  dispatchTurnstileFetch?: TempContextTaskLocalHooks["dispatchTurnstileFetch"],
+  {
+    dispatchTurnstileFetch,
+    beforeFetchDispatch,
+  }: TempContextTaskLocalHooks = {},
 ) {
   const {
     originUrl,
@@ -489,14 +492,20 @@ export async function executeTempWindowTurnstileFetch(
     }
     effectiveFetchOptions = prepared.effectiveFetchOptions
 
-    const response = (await sendTabMessageWithRetry(tabId, {
-      action: RuntimeActionIds.ContentPerformTempWindowFetch,
-      requestId: tempRequestId,
-      expectedOrigin: normalizeOrigin(originUrl),
-      fetchUrl: fetchUrlWithToken,
-      fetchOptions: normalizeRequestInitForMessage(effectiveFetchOptions),
-      responseType,
-    })) as TempWindowFetch | undefined
+    const response = (await sendTabMessageWithRetry(
+      tabId,
+      {
+        action: RuntimeActionIds.ContentPerformTempWindowFetch,
+        requestId: tempRequestId,
+        expectedOrigin: normalizeOrigin(originUrl),
+        fetchUrl: fetchUrlWithToken,
+        fetchOptions: normalizeRequestInitForMessage(effectiveFetchOptions),
+        responseType,
+      },
+      ...(beforeFetchDispatch
+        ? ([{ beforeSend: beforeFetchDispatch }] as const)
+        : []),
+    )) as TempWindowFetch | undefined
 
     if (!response) {
       throw new Error(TEMP_WINDOW_FETCH_NO_RESPONSE_ERROR)
@@ -522,9 +531,9 @@ export async function executeTempWindowTurnstileFetch(
         : {}),
     })
   } catch (error) {
-    // Keep the bound transport's admission and uncertain-write errors intact.
+    // Preserve local admission failures and uncertain-write errors for the caller.
     if (
-      dispatchTurnstileFetch &&
+      (dispatchTurnstileFetch || beforeFetchDispatch) &&
       turnstile.status === TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained
     )
       throw error

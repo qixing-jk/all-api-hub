@@ -432,6 +432,106 @@ describe("Sub2API check-in read request", () => {
     },
   )
 
+  it.each([
+    "revoked",
+    "revoked during read",
+    "checked",
+    "unavailable",
+    "allowed",
+  ])(
+    "rechecks Luna access-token admission after verification (%s)",
+    async (scenario) => {
+      const context = {
+        tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Background,
+        protectionBypassExecution: automaticExecution(
+          PROTECTION_BYPASS_AUTOMATIC_FEATURES.Checkin,
+          PROTECTION_BYPASS_AUTOMATIC_TRIGGERS.Scheduled,
+        ),
+      }
+      const account = buildSiteAccount({
+        site_url: "https://luna-ai.shop",
+        site_type: SITE_TYPES.SUB2API,
+        authType: AuthTypeEnum.AccessToken,
+        account_info: {
+          ...buildSiteAccount().account_info,
+          id: "42",
+          access_token: "fixture-access",
+        },
+      })
+      let admitted = true
+      const status = (checked: boolean) => ({
+        ok: true,
+        status: 200,
+        headers: {},
+        body: { code: 0, message: "ok", data: { checked_in_today: checked } },
+      })
+      const get = vi
+        .spyOn(transport, "fetchApiResponse")
+        .mockResolvedValueOnce(status(false))
+        .mockImplementation(async () => {
+          if (scenario === "revoked during read") admitted = false
+          if (scenario === "unavailable") throw new Error("offline")
+          return status(scenario === "checked")
+        })
+      const submit = vi.fn()
+      vi.spyOn(tempWindow, "tempWindowTurnstileFetch").mockImplementation(
+        async (params, hooks) => {
+          if (scenario === "revoked") admitted = false
+          await hooks?.beforeFetchDispatch?.()
+          submit(params.fetchOptions)
+          return {
+            success: true,
+            status: 200,
+            data: {
+              code: 0,
+              message: "success",
+              data: { attendance: { awarded_points: 3 } },
+            },
+            turnstile: {
+              status: TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained,
+              hasTurnstile: true,
+            },
+          }
+        },
+      )
+      const execution = autoCheckinMethodRegistry.resolveById(
+        AUTO_CHECKIN_METHOD_IDS.LunaAiDailyCheckIn,
+      )!.provider.forExecution!(context)
+      const proof = await execution.getAuthenticatedStatus({
+        account,
+        observedAt: Date.now(),
+      })
+      if (proof?.outcome !== "known") throw new Error("Expected known status")
+      const result = await execution.checkIn(account, {
+        ...context,
+        statusProof: proof,
+        beforeRecoveredMutation: async () => admitted,
+      })
+      expect(submit).toHaveBeenCalledTimes(scenario === "allowed" ? 1 : 0)
+      expect(get).toHaveBeenCalledTimes(scenario === "revoked" ? 1 : 2)
+      if (scenario === "allowed") {
+        expect(result.status).toBe("success")
+        expect(submit).toHaveBeenCalledWith(
+          expect.objectContaining({
+            method: "POST",
+            headers: expect.objectContaining({
+              Authorization: "Bearer fixture-access",
+            }),
+          }),
+        )
+      } else if (scenario === "checked")
+        expect(result.status).toBe("already_checked")
+      else
+        expect(result).toMatchObject({
+          status: "failed",
+          reasonCode:
+            scenario === "unavailable"
+              ? "status_unavailable"
+              : "account_unavailable",
+        })
+    },
+  )
+
   it("hands a token session bound to a tab back to the Luna points page", async () => {
     const context = {
       tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Background,

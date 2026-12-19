@@ -77,8 +77,8 @@ const readStatus = async (
     context.observedAt,
   )
 
-/** The challenge page never receives the lease. The original document rechecks it at dispatch. */
-function boundSubmission(
+/** Verification can outlive the saved account decision or today's points status. */
+function submissionHooks(
   request: ApiServiceRequest,
   context: AutoCheckinProviderContext,
   onAuthenticatedTransport: Sub2ApiCheckInStatusAuth["onAuthenticatedTransport"],
@@ -94,6 +94,21 @@ function boundSubmission(
       )
     }
   }
+  const recheckPoints = async (current: ApiServiceRequest) => {
+    await readSub2ApiCheckInAdmission(current, (statusRequest) =>
+      fetchLunaAiPointsStatus(statusRequest, { onAuthenticatedTransport }),
+    )
+    await assertAdmitted()
+  }
+  if (!isSub2ApiCookieBearerRequest(request)) {
+    return {
+      async beforeFetchDispatch() {
+        await assertAdmitted()
+        await recheckPoints(request)
+      },
+    }
+  }
+  // The challenge page never receives the lease. Only the original document may submit.
   return {
     async dispatchTurnstileFetch(token: string) {
       await assertAdmitted()
@@ -105,11 +120,7 @@ function boundSubmission(
           LUNA_AI_CHECK_IN_ENDPOINT,
         )
       const resumed = { ...request, fetchContext }
-      // A native check-in can complete while verification is open, even without rotation.
-      await readSub2ApiCheckInAdmission(resumed, (statusRequest) =>
-        fetchLunaAiPointsStatus(statusRequest, { onAuthenticatedTransport }),
-      )
-      await assertAdmitted()
+      await recheckPoints(resumed)
       const response = await postLunaAiCheckIn(resumed, token)
       return {
         success: response.ok,
@@ -212,13 +223,11 @@ export const lunaAiProvider = withSub2ApiCheckInExecution({
                 tempWindowRequestSource: context.tempWindowRequestSource,
                 protectionBypassExecution: context.protectionBypassExecution,
               },
-              browserOwned
-                ? boundSubmission(
-                    authenticatedRequest,
-                    context,
-                    attempt?.onAuthenticatedTransport,
-                  )
-                : undefined,
+              submissionHooks(
+                authenticatedRequest,
+                context,
+                attempt?.onAuthenticatedTransport,
+              ),
             )
             if (
               result.turnstile?.status !==

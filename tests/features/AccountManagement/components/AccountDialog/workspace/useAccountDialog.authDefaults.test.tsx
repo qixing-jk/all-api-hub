@@ -732,6 +732,36 @@ describe("useAccountDialog auth defaults", () => {
     expect(result.current.state.authType).toBe(AuthTypeEnum.Cookie)
   })
 
+  it("keeps a saved Luna token when legacy account data lacks an auth type", async () => {
+    const account = buildSiteAccount({
+      id: "legacy-luna",
+      site_url: "https://luna-ai.shop",
+      site_type: SITE_TYPES.SUB2API,
+      account_info: {
+        ...buildSiteAccount().account_info,
+        access_token: "legacy-access",
+      },
+    })
+    Reflect.deleteProperty(account, "authType")
+    const getAccount = vi
+      .spyOn(accountQueries, "getAccountById")
+      .mockResolvedValue(account)
+    try {
+      const { result } = renderAccountDialogHook({
+        mode: DIALOG_MODES.EDIT,
+        account: buildDisplaySiteData({ id: account.id }),
+        isOpen: true,
+        onClose: vi.fn(),
+      })
+      await waitFor(() =>
+        expect(result.current.state.accessToken).toBe("legacy-access"),
+      )
+      expect(result.current.state.authType).toBe(AuthTypeEnum.AccessToken)
+    } finally {
+      getAccount.mockRestore()
+    }
+  })
+
   it("drops independent-session validation when switching Luna to Cookie", async () => {
     const { result } = renderAccountDialogHook({
       mode: DIALOG_MODES.ADD,

@@ -409,6 +409,40 @@ describe("tempWindowPool Turnstile assist turns", () => {
       .map(([windowId]) => windowId)
   }
 
+  it("checks admission after receiving the token before sending to the verification tab", async () => {
+    const blocked = new Error("account unavailable")
+    const beforeFetchDispatch = vi.fn().mockRejectedValue(blocked)
+    const sendResponse = vi.fn()
+    const pending = fetchFromPool(
+      {
+        originUrl: "https://luna-ai.shop",
+        pageUrl: "https://luna-ai.shop/points",
+        fetchUrl: "https://luna-ai.shop/api/v1/user/points/check-in",
+        fetchOptions: { method: "POST" },
+        requestId: "guarded-checkin",
+      },
+      sendResponse,
+      { beforeFetchDispatch },
+    )
+    await settleTempContextReadiness()
+    expect(beforeFetchDispatch).not.toHaveBeenCalled()
+    contentWaits.get(createdContexts[0]!.tabId)!.resolve({
+      success: true,
+      status: TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained,
+      token: "verified",
+      detection: { hasTurnstile: true, reasons: [], score: 1 },
+    })
+    await expect(pending).rejects.toBe(blocked)
+    expect(beforeFetchDispatch).toHaveBeenCalledOnce()
+    expect(sendResponse).not.toHaveBeenCalled()
+    expect(
+      sendMessageMock.mock.calls.some(
+        ([, message]) =>
+          message.action === RuntimeActionIds.ContentPerformTempWindowFetch,
+      ),
+    ).toBe(false)
+  })
+
   it.each(["success", "uncertain"])(
     "returns the bound document outcome without posting in the verification tab (%s)",
     async (outcome) => {
