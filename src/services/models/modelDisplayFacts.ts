@@ -155,6 +155,7 @@ export type ModelDisplayFact =
       type: typeof MODEL_DISPLAY_FACT_TYPES.Text
       label: ModelDisplayLabel
       value: string | ModelDisplayLabel
+      unit?: typeof MODEL_DISPLAY_PRICE_UNITS.Request
     }
   | {
       type: typeof MODEL_DISPLAY_FACT_TYPES.TokenQuantity

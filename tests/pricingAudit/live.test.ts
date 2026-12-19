@@ -22,6 +22,7 @@ it("recognizes the Weiwan storefront rate fields before projection", () => {
       success: true,
       data: {
         service: {
+          price_per_call: 1,
           model_pricing: [{ price_milli_cny: 15, price_per_call: 1 }],
         },
       },
@@ -31,17 +32,35 @@ it("recognizes the Weiwan storefront rate fields before projection", () => {
     site: S.WEIWAN,
     source: AUDIT_SOURCES.Pricing,
   })
-  const paths = scanPricingPacket(
-    S.WEIWAN,
-    AUDIT_SOURCES.Pricing,
-    packet?.body,
-  ).map((row) => row.path)
+  const rows = scanPricingPacket(S.WEIWAN, AUDIT_SOURCES.Pricing, packet?.body)
+  expect(rows.filter(needsPricingReview)).toEqual([])
+  const paths = rows.map((row) => row.path)
   expect(paths).toEqual(
     expect.arrayContaining([
+      "service.price_per_call",
       "service.model_pricing[].price_milli_cny",
       "service.model_pricing[].price_per_call",
     ]),
   )
+})
+
+it("flags invalid Weiwan service and model rates", () => {
+  const rows = scanPricingPacket(S.WEIWAN, AUDIT_SOURCES.Pricing, {
+    service: {
+      price_per_call: "1",
+      model_pricing: [{ price_milli_cny: -1, price_per_call: "2" }],
+    },
+  })
+  expect(
+    rows
+      .filter(needsPricingReview)
+      .map((row) => row.path)
+      .sort(),
+  ).toEqual([
+    "service.model_pricing[].price_milli_cny",
+    "service.model_pricing[].price_per_call",
+    "service.price_per_call",
+  ])
 })
 
 it.each(["2", -1, Number.POSITIVE_INFINITY, 0, 2])(

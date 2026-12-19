@@ -228,7 +228,7 @@ const native: Partial<Record<SiteType, Record<string, Fields>>> = {
   [S.WEIWAN]: {
     pricing: {
       "service.model_pricing[]": "price_milli_cny price_per_call tier",
-      service: "unit",
+      service: "unit price_per_call",
     },
   },
   [S.DAHL]: { catalog: {} },
@@ -279,6 +279,7 @@ export function expectsNumericRate(
   if (source !== AUDIT_SOURCES.Pricing) return false
   if (site === S.WEIWAN)
     return [
+      "service.price_per_call",
       "service.model_pricing[].price_milli_cny",
       "service.model_pricing[].price_per_call",
     ].includes(path)

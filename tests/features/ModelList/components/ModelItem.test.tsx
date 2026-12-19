@@ -1752,7 +1752,8 @@ describe("ModelItem", () => {
               {
                 type: MODEL_DISPLAY_FACT_TYPES.Text,
                 label: MODEL_DISPLAY_FACT_LABELS.NativeRequestPrice,
-                value: "1 幕票/次",
+                value: "1 幕票",
+                unit: "request",
               },
             ],
           },
@@ -1770,6 +1771,7 @@ describe("ModelItem", () => {
     )
 
     const facts = screen.getByTestId("model-display-fact")
+    expect(facts).toHaveTextContent("1 幕票/scenario.requestUnit")
     const summaryRow = facts.parentElement?.parentElement
     const pricing = screen.getByTestId("model-pricing")
 

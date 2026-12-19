@@ -605,7 +605,7 @@ test("checks candidate groups and restores automatic route prices in the preview
   for (const card of await plan.all())
     await expect(card).toContainText("Estimated channel minimum")
   const storefront = sample("weiwan")
-  await expect(storefront).toContainText("1 幕票/次")
+  await expect(storefront).toContainText("1 幕票/call")
   await expect(storefront).toContainText("普通档")
   await expect(storefront).not.toContainText("per-request groups only")
   const points = sample("qulink")

@@ -87,9 +87,21 @@ export async function performCheckIn(request: ApiServiceRequest) {
       body: "{}",
     })
     const after = parseWeiwanCheckIn(body)
-    if (!after) throw invalidWeiwanResponse(WEIWAN_ENDPOINTS.CheckIn)
+    if (!after || (!after.checkedIn && !after.already))
+      throw invalidWeiwanResponse(WEIWAN_ENDPOINTS.CheckIn)
     return { alreadyChecked: after.already, status: after }
   })
+}
+
+/** Balance positions and check-in awards share one deployment-scoped asset. */
+export function weiwanQuotaAsset(siteId: string, unit: string) {
+  return {
+    kind: ASSET_KINDS.Quota,
+    id: `weiwan:${siteId}:${unit}`,
+    label: unit,
+    displayLabel: unit,
+    displayScale: 1,
+  }
 }
 
 /** Build the shared account balance model from native storefront counts. */
@@ -107,13 +119,7 @@ export async function fetchAccountData(
       contractVersion: "storefront-count/v1",
       kind: EVIDENCE_KINDS.Reported,
     }
-    const asset = {
-      kind: ASSET_KINDS.Quota,
-      id: `weiwan:${account.siteId}:${account.unit}`,
-      label: account.unit,
-      displayLabel: account.unit,
-      displayScale: 1,
-    }
+    const asset = weiwanQuotaAsset(account.siteId, account.unit)
     const positions = [
       balancePosition({
         id: "available",

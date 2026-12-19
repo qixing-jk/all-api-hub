@@ -67,14 +67,19 @@ export function parseWeiwanCheckIn(body: unknown) {
     !data.unit.trim()
   )
     return null
+  // The storefront reports Unix seconds. An invalid expiry leaves validity unknown.
+  const expiry = data.expires_at
+  const validExpiry =
+    typeof expiry === "number" &&
+    Number.isSafeInteger(expiry) &&
+    expiry > 0 &&
+    Number.isFinite(new Date(expiry * 1000).getTime())
   return {
     already: typeof data.already === "boolean" ? data.already : data.checked_in,
     checkedIn: data.checked_in,
     reward,
     calls,
     unit: data.unit,
-    ...(typeof data.expires_at === "number"
-      ? { expiresAt: data.expires_at }
-      : {}),
+    ...(validExpiry ? { expiresAt: expiry } : {}),
   }
 }

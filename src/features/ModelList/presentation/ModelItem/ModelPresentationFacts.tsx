@@ -3,6 +3,7 @@ import { cn } from "~/lib/utils"
 import {
   MODEL_DISPLAY_FACT_TYPES,
   MODEL_DISPLAY_NUMBER_UNITS,
+  MODEL_DISPLAY_PRICE_UNITS,
   MODEL_PRESENTATION_SUMMARY_LAYOUTS,
   type ModelDisplayFact,
   type ModelPresentation,
@@ -36,6 +37,8 @@ function ModelDisplayFactValue({ fact }: { fact: ModelDisplayFact }) {
           {typeof fact.value === "string"
             ? fact.value
             : resolveLabel(fact.value)}
+          {fact.unit === MODEL_DISPLAY_PRICE_UNITS.Request &&
+            `/${t("modelList:scenario.requestUnit")}`}
         </span>
       )
     case MODEL_DISPLAY_FACT_TYPES.TokenQuantity:

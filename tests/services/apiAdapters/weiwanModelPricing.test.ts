@@ -2,7 +2,10 @@ import { http, HttpResponse } from "msw"
 import { beforeAll, describe, expect, it } from "vitest"
 
 import { DEFAULT_USD_TO_CNY_RATE } from "~/constants/money"
-import { weiwanModelPricing } from "~/services/apiAdapters/weiwan/modelPricing"
+import {
+  createWeiwanCatalog,
+  weiwanModelPricing,
+} from "~/services/apiAdapters/weiwan/modelPricing"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import { AuthTypeEnum } from "~/types"
 import { server } from "~~/tests/msw/server"
@@ -35,6 +38,43 @@ describe("Weiwan model pricing", () => {
         firstPartyDomain: "",
       })),
     )
+  })
+
+  it.each([null, {}, { service: { models: "invalid" } }])(
+    "rejects malformed catalog %j",
+    (payload) => {
+      expect(() => createWeiwanCatalog(payload, "https://weiwan.me")).toThrow(
+        "Invalid Weiwan storefront model pricing",
+      )
+    },
+  )
+
+  it("keeps unpriced models visible while refusing ambiguous or invalid rates", () => {
+    const models = ["a", "b", "c", "d", "a", "", null]
+    const read = (model_pricing?: unknown[]) =>
+      createWeiwanCatalog(
+        { service: { models, unit: "点", model_pricing } },
+        "https://weiwan.me",
+      ).data
+    expect(read().map((row) => row.model_name)).toEqual(["a", "b", "c", "d"])
+    const rows = read([
+      null,
+      {},
+      { id: "a", price_milli_cny: 15 },
+      { id: "a", price_milli_cny: 30 },
+      { id: "b", price_milli_cny: -1, price_per_call: -1 },
+      { id: "c", price_milli_cny: 0.5, price_per_call: "1" },
+    ])
+    expect(rows.map((row) => row.price_metadata?.unavailable_reason)).toEqual([
+      "pricing-rules-unavailable",
+      "pricing-rules-unavailable",
+      "pricing-rules-unavailable",
+      "official-price-missing",
+    ])
+    for (const row of rows) {
+      expect(row.pricingPlan).toBeUndefined()
+      expect(row.presentation).toBeUndefined()
+    }
   })
 
   it("converts native CNY per-call prices with an explicit display exchange rate", async () => {
@@ -95,7 +135,9 @@ describe("Weiwan model pricing", () => {
             precision: "exact",
           },
           presentation: {
-            summaryFacts: [expect.objectContaining({ value: "1 幕票/次" })],
+            summaryFacts: [
+              expect.objectContaining({ value: "1 幕票", unit: "request" }),
+            ],
           },
         },
         {
@@ -150,7 +192,11 @@ describe("Weiwan model pricing", () => {
           },
           presentation: {
             summaryFacts: [
-              expect.objectContaining({ type: "text", value: "1 点/次" }),
+              expect.objectContaining({
+                type: "text",
+                value: "1 点",
+                unit: "request",
+              }),
               expect.objectContaining({
                 label: expect.objectContaining({
                   translationKey: "displayFacts.timeCard",

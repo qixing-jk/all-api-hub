@@ -28,6 +28,7 @@ import {
   createModelDisplayLabel,
   MODEL_DISPLAY_FACT_LABELS,
   MODEL_DISPLAY_FACT_TYPES,
+  MODEL_DISPLAY_PRICE_UNITS,
 } from "~/services/models/modelDisplayFacts"
 import { isRecord } from "~/utils/core/object"
 
@@ -80,7 +81,7 @@ function readWeiwanModelRates(value: unknown) {
       rates.set(entry.id, current)
     }
   }
-  return { modelNames, rates }
+  return { modelNames, rates, unit: value.unit }
 }
 
 /** Keep the published CNY amount alongside the legacy USD price. */
@@ -96,7 +97,7 @@ function buildWeiwanPricing(service: unknown, sourceUrl: string) {
       rate?.price !== undefined &&
       rate.price > 0 &&
       !rate.ambiguous
-    const unit = isRecord(service) ? service.unit : null
+    const { unit } = parsed
     const perCallPrice = rate?.pricePerCall
     const summaryFacts = []
     if (
@@ -109,7 +110,8 @@ function buildWeiwanPricing(service: unknown, sourceUrl: string) {
       summaryFacts.push({
         type: MODEL_DISPLAY_FACT_TYPES.Text,
         label: MODEL_DISPLAY_FACT_LABELS.NativeRequestPrice,
-        value: `${perCallPrice} ${unit}/次`,
+        value: `${perCallPrice} ${unit}`,
+        unit: MODEL_DISPLAY_PRICE_UNITS.Request,
       } as const)
       if (rate?.price === 0 && host === "weiwan.me") {
         summaryFacts.push({
@@ -212,7 +214,7 @@ export function createWeiwanCatalog(
 }
 
 export const weiwanModelPricing: ModelPricingCapability = {
-  cacheVersion: "native-request-cny-v1",
+  cacheVersion: "native-request-cny-v2",
   async fetchPricing(request) {
     const body = await fetchWeiwanEnvelope(request, WEIWAN_ENDPOINTS.Storefront)
     return createWeiwanCatalog(body.data, resolveWeiwanOrigin(request) + "/")

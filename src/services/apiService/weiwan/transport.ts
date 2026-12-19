@@ -44,16 +44,25 @@ export function resolveWeiwanOrigin(
   return url.origin as WeiwanOrigin
 }
 
-const loginCookieNames: Record<WeiwanOrigin, string> = {
-  "https://weiwan.me": "storefront_qiyu_customer",
-  "https://mujian.online": "storefront_mujian_customer",
-  "https://manliao.cyou": "storefront_manliao_customer",
+// Public storefront site IDs also identify the deployment's customer cookie.
+const siteIds: Record<WeiwanOrigin, string> = {
+  "https://weiwan.me": "qiyu",
+  "https://mujian.online": "mujian",
+  "https://manliao.cyou": "manliao",
+}
+
+/** Map a validated origin to its storefront identity without a second account read. */
+export function resolveWeiwanSiteId(
+  request: Pick<ApiServiceRequest, "baseUrl">,
+) {
+  return siteIds[resolveWeiwanOrigin(request)]
 }
 
 const session = createCookieOperationSession({
   origin: resolveWeiwanOrigin,
   // Each verified deployment uses its own storefront customer-cookie name.
-  loginCookieName: (request) => loginCookieNames[resolveWeiwanOrigin(request)],
+  loginCookieName: (request) =>
+    `storefront_${resolveWeiwanSiteId(request)}_customer`,
 })
 
 export const invalidWeiwanResponse = (endpoint: string) =>
@@ -88,6 +97,7 @@ async function fetchWeiwanRaw(
     return fetchApi<unknown>(
       {
         ...prepared.request,
+        baseUrl: origin,
         observer: isSafeHttpMethod(method) ? undefined : scoped.observer,
       },
       {

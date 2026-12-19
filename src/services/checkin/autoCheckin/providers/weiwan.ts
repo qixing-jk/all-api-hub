@@ -7,14 +7,17 @@ import {
 } from "~/constants/checkIn"
 import { createAccountApiRequestFromStoredAccount } from "~/services/accounts/utils/apiServiceRequest"
 import {
-  ASSET_KINDS,
   AWARD_FULFILLMENT,
   AWARD_TARGETS,
+  BALANCE_VALIDITY_KINDS,
 } from "~/services/amounts/financialConstants"
 import {
   fetchCheckInStatus,
   performCheckIn,
+  weiwanQuotaAsset,
 } from "~/services/apiService/weiwan"
+import { WEIWAN_ENDPOINTS } from "~/services/apiService/weiwan/constants"
+import { resolveWeiwanSiteId } from "~/services/apiService/weiwan/transport"
 import { composeAbortSignals } from "~/services/apiTransport/abortableTask"
 import { accountAward } from "~/services/checkin/autoCheckin/awards"
 import {
@@ -86,10 +89,9 @@ export const weiwanProvider: AutoCheckinProvider = {
   getStatus,
   async checkIn(account, context) {
     try {
-      const result = await performCheckIn(
-        createAccountCheckInRequest(account as SiteAccount, context),
-      )
       const siteAccount = account as SiteAccount
+      const request = createAccountCheckInRequest(siteAccount, context)
+      const result = await performCheckIn(request)
       const outcome = {
         status: result.alreadyChecked
           ? CHECKIN_RESULT_STATUS.ALREADY_CHECKED
@@ -102,16 +104,20 @@ export const weiwanProvider: AutoCheckinProvider = {
               awards: [
                 accountAward(siteAccount, {
                   id: "reward",
-                  operation: "/api/storefront/checkin",
+                  operation: WEIWAN_ENDPOINTS.CheckIn,
                   field: "data.reward",
                   value: result.status.reward,
-                  asset: {
-                    kind: ASSET_KINDS.Quota,
-                    id: `weiwan:${new URL(siteAccount.site_url).hostname}:${result.status.unit}`,
-                    label: result.status.unit,
-                    displayLabel: result.status.unit,
-                    displayScale: 1,
-                  },
+                  asset: weiwanQuotaAsset(
+                    resolveWeiwanSiteId(request),
+                    result.status.unit,
+                  ),
+                  validity:
+                    result.status.expiresAt === undefined
+                      ? undefined
+                      : {
+                          kind: BALANCE_VALIDITY_KINDS.Expires,
+                          at: result.status.expiresAt * 1000,
+                        },
                   target: AWARD_TARGETS.Wallet,
                   fulfillment: AWARD_FULFILLMENT.Credited,
                 }),
