@@ -118,8 +118,9 @@ test.beforeEach(async ({ context, page }) => {
 test("reloads accounts locally and spans the compact search result", async ({
   context,
   extensionId,
+  extensionDir,
   page,
-}, testInfo) => {
+}) => {
   const worker = await getServiceWorker(context)
   await page.emulateMedia({ reducedMotion: "reduce" })
   await page.setViewportSize({ width: 390, height: 850 })
@@ -135,12 +136,16 @@ test("reloads accounts locally and spans the compact search result", async ({
   await seedStoredAccounts(worker, [])
   await page.goto(analytics(extensionId))
   await waitForExtensionRoot(page)
-  await expect(
-    page.getByRole("button", { name: "Add account", exact: true }),
-  ).toBeVisible()
-  await page.screenshot({
-    path: testInfo.outputPath("no-targets.png"),
-    animations: "disabled",
+  const addAccount = page.getByRole("button", {
+    name: "Add account",
+    exact: true,
+  })
+  await expect(addAccount).toBeVisible()
+  await captureVisualViews({
+    page,
+    extensionDir,
+    id: "usage-sync-no-targets",
+    ready: addAccount,
   })
   await seedStoredAccounts(worker, [
     createStoredAccount({
@@ -155,15 +160,18 @@ test("reloads accounts locally and spans the compact search result", async ({
   await panel.getByRole("textbox").fill("missing")
   const message = panel.getByText("No accounts match the current search.")
   await expect(message).toBeVisible()
-  await panel.screenshot({
-    path: testInfo.outputPath("compact.png"),
-    animations: "disabled",
-  })
   expect(
     await message.evaluate(
       (el) => el.clientWidth / el.closest("tr")!.clientWidth,
     ),
   ).toBeGreaterThan(0.9)
+  await captureVisualViews({
+    page,
+    extensionDir,
+    id: "usage-sync-compact-search",
+    ready: message,
+    captureTarget: panel,
+  })
 })
 
 test("keeps account controls available when history cannot be read and recovers on retry", async ({
@@ -459,6 +467,7 @@ test("opens with cached data, cancels a stale import, resumes only that account 
   context,
   page,
   extensionId,
+  extensionDir,
 }) => {
   const worker = await getServiceWorker(context)
   const now = Date.now()
@@ -522,19 +531,14 @@ test("opens with cached data, cancels a stale import, resumes only that account 
       trend.getByRole("button", { name: "Requests", exact: true }),
     ).toContainText("3")
     await expect.poll(() => calls).toEqual(["old.example.com"])
-    await page.screenshot({
-      path: test.info().outputPath("queued.png"),
-      animations: "disabled",
-      clip: {
-        x: 0,
-        y: 0,
-        width: Math.min(1280, page.viewportSize()!.width),
-        height: 440,
-      },
+    const syncHealth = page.getByRole("button", { name: "Sync health" })
+    await expect(syncHealth).toContainText("0/1")
+    await captureVisualViews({
+      page,
+      extensionDir,
+      id: "usage-sync-queued",
+      ready: syncHealth,
     })
-    await expect(
-      page.getByRole("button", { name: "Sync health" }),
-    ).toContainText("0/1")
     await page.getByRole("button", { name: "Cancel", exact: true }).click()
     await expect(
       page.getByRole("button", { name: "Cancel", exact: true }),
