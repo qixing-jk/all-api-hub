@@ -1361,6 +1361,43 @@ const producerFixturesByFamily = {
       expect(collectedRequests.midcodeTokens).toBe(snapshotCount)
     },
   },
+  [ACCOUNT_SITE_ADAPTER_FAMILIES.Weiwan]: {
+    baseUrl: "https://weiwan.me",
+    authType: AuthTypeEnum.Cookie,
+    expectedAvailability: {
+      consumption: unavailable(ACCOUNT_TODAY_METRIC_REASONS.Unsupported),
+      requests: unavailable(ACCOUNT_TODAY_METRIC_REASONS.Unsupported),
+      tokens: unavailable(ACCOUNT_TODAY_METRIC_REASONS.Unsupported),
+      income: unavailable(ACCOUNT_TODAY_METRIC_REASONS.Unsupported),
+    },
+    handlers: [
+      http.get("https://weiwan.me/api/storefront/session", () =>
+        HttpResponse.json({
+          success: true,
+          message: "",
+          data: {
+            authenticated: true,
+            user: { id: 1, username: "user-1" },
+          },
+        }),
+      ),
+      http.get("https://weiwan.me/api/storefront/account", () =>
+        HttpResponse.json({
+          success: true,
+          message: "",
+          data: {
+            site_id: "qiyu",
+            unit: "点",
+            remaining_count: 40,
+            paid_count: 0,
+            gift_count: 40,
+            usage_count: 0,
+          },
+        }),
+      ),
+    ],
+    expectRequests: () => undefined,
+  },
 } satisfies Record<ProducerFamily, ProducerFixture>
 
 const getProducerFixture = (siteType: AccountSiteType): ProducerFixture => {
@@ -1399,7 +1436,8 @@ const createRequest = (siteType: AccountSiteType) => {
                     ? "10171"
                     : siteType === SITE_TYPES.PMPLAN ||
                         siteType === SITE_TYPES.REFABLE ||
-                        siteType === SITE_TYPES.SUB2API
+                        siteType === SITE_TYPES.SUB2API ||
+                        siteType === SITE_TYPES.WEIWAN
                       ? "1"
                       : siteType === SITE_TYPES.NANOGPT
                         ? NANOGPT_CONFORMANCE_DEPOSIT_ADDRESS
@@ -1412,6 +1450,7 @@ const createRequest = (siteType: AccountSiteType) => {
         siteType === SITE_TYPES.TEAMO_ROUTER
           ? "sk-teamo-account-token"
           : "account-token",
+      ...(siteType === SITE_TYPES.WEIWAN ? { cookie: "session=test" } : {}),
     },
     checkIn: buildCheckInConfig(),
     includeTodayCashflow: true,
@@ -1739,6 +1778,9 @@ describe("AccountData availability producer conformance", () => {
       }
       if (capabilities.family === ACCOUNT_SITE_ADAPTER_FAMILIES.RouterPark) {
         installCookieTransport(ROUTERPARK_SESSION_COOKIE_NAME, "routerpark.com")
+      }
+      if (capabilities.family === ACCOUNT_SITE_ADAPTER_FAMILIES.Weiwan) {
+        installCookieTransport("storefront_qiyu_customer", "weiwan.me")
       }
       if (capabilities.family === ACCOUNT_SITE_ADAPTER_FAMILIES.Dahl) {
         const boundary = installCookieTransport()

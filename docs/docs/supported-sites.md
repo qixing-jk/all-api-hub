@@ -26,6 +26,7 @@
 | ModelFlare    | 基于 New API 衍生的高性能 AI 模型中转平台。 | — |
 | v-api         | 基于 one-api 二开的功能强大的中转平台。                                                                                                                                                                                                                                                                                                                                                                   | 暂无                                                                                                                                                             |
 | Qulink | 采用 New API 兼容账号体系的积分制模型中转平台。 | — |
+| Weiwan | 按模型调用次数收取点数的 AI 中转平台，Mujian 和 Manliao 也采用这一架构。 | — |
 
 ### 独立平台与商业中转服务
 

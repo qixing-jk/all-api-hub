@@ -70,6 +70,7 @@ import {
 } from "~/services/apiAdapters/sub2api/models/catalogPricing"
 import { resolveSub2ApiKeyGroupForPriceEstimation } from "~/services/apiAdapters/sub2api/models/dashboardEstimates"
 import { createTeamorouterCatalogSnapshot } from "~/services/apiAdapters/teamorouter/modelCatalog"
+import { createWeiwanCatalog } from "~/services/apiAdapters/weiwan/modelPricing"
 import {
   parseXiaoenPricing,
   retainRuntimeModels,
@@ -638,6 +639,9 @@ const loaders: Record<SyncModelSample, (selected?: string) => ModelListItem[]> =
     relay: relaySample,
     "relay-error": () => relaySample(undefined, false),
     reference: () => referenceSample(),
+    weiwan: accountPacket("weiwan", () =>
+      createWeiwanCatalog(catalogs.weiwan, "https://mujian.online/"),
+    ),
     dahl: accountPacket("dahl", () =>
       createDahlSnapshot(parseDahlModels(catalogs.dahl)),
     ),

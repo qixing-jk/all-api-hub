@@ -188,6 +188,8 @@ import {
   VERCEL_AI_GATEWAY_DISPLAY_NAME,
   VERCEL_AI_GATEWAY_HOSTNAMES,
   VERCEL_WEB_ORIGIN,
+  WEIWAN_DISPLAY_NAME,
+  WEIWAN_HOSTNAMES,
   XIAOEN_HOSTNAMES,
   XIAOEN_WEB_ORIGIN,
 } from "./identifiers"
@@ -283,6 +285,7 @@ export const ACCOUNT_SITE_TYPE_ORDER = [
   SITE_TYPES.DAHL,
   SITE_TYPES.FOXCODE,
   SITE_TYPES.XIAOEN,
+  SITE_TYPES.WEIWAN,
   SITE_TYPES.EMRANK,
   SITE_TYPES.KRILL,
   SITE_TYPES.DAYA,
@@ -424,6 +427,51 @@ const ACCOUNT_SITE_DEFINITIONS = [
         inferFromHostname: true,
         storageOrigin: XIAOEN_WEB_ORIGIN,
         duplicateOrigin: XIAOEN_WEB_ORIGIN,
+      },
+    },
+  },
+  {
+    siteType: SITE_TYPES.WEIWAN,
+    scopes: ACCOUNT_SCOPE,
+    adapterFamily: ACCOUNT_SITE_ADAPTER_FAMILIES.Weiwan,
+    onboarding: {
+      displayName: WEIWAN_DISPLAY_NAME,
+      detection: { hostnames: WEIWAN_HOSTNAMES },
+      routes: {
+        loginPath: "/",
+        usagePath: null,
+        adminCredentialsPath: null,
+        checkInPath: "/",
+        accessTokenPath: null,
+        redeemPath: null,
+        siteAnnouncementsPath: null,
+      },
+    },
+    productProfile: {
+      metrics: {
+        deferredTodayStatsAvailability:
+          createUnsupportedTodayStatsAvailability(),
+        legacyTodayStatsAvailability: createUnsupportedTodayStatsAvailability(),
+      },
+      auth: {
+        usesBrowserCookieSession: true,
+        allowedAuthTypes: [ACCOUNT_SITE_AUTH_TYPES.Cookie],
+        defaultAuthType: ACCOUNT_SITE_AUTH_TYPES.Cookie,
+        defaultAuthHostnames: WEIWAN_HOSTNAMES,
+      },
+      identity: {
+        usernameRequired: false,
+        storedUserIdentityFields: ["id", "username"],
+      },
+      modelList: {
+        statusScope: ACCOUNT_SITE_MODEL_LIST_STATUS_SCOPES.Account,
+        displayCapabilitiesSource:
+          ACCOUNT_SITE_MODEL_LIST_DISPLAY_CAPABILITY_SOURCES.Profile,
+        groupSemantics: ACCOUNT_SITE_MODEL_LIST_GROUP_SEMANTICS.NOT_APPLICABLE,
+      },
+      urls: {
+        recognizedHostnames: WEIWAN_HOSTNAMES,
+        inferFromHostname: true,
       },
     },
   },

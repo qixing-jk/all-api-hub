@@ -62,6 +62,7 @@ export interface ControlPanelProps {
   setShowEndpointTypes: (show: boolean) => void
   totalModels: number
   missingPriceCount?: number
+  nativeOnlyPriceCount?: number
   filteredModels: any[]
   getFilteredResultCount?: (filters: {
     searchTerm?: string

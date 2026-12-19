@@ -164,6 +164,7 @@ describe("account site onboarding registry", () => {
       "bananarouter",
       "refable",
       "xiaoen",
+      "weiwan",
       "foxcode",
       "cubence",
       "freemodel",

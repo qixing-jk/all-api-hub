@@ -18,7 +18,7 @@ export function createCookieOperationSession({
   loginCookieName,
 }: {
   origin: string | ((request: ApiServiceRequest) => string)
-  loginCookieName: string
+  loginCookieName: string | ((request: ApiServiceRequest) => string)
 }) {
   const snapshots = new WeakMap<ApiServiceRequest, Snapshot>()
   const resolveOrigin = (request: ApiServiceRequest) =>
@@ -143,9 +143,13 @@ export function createCookieOperationSession({
                 url.pathname[cookie.path.length] === "/")))
         )
       })
+      const expectedLoginCookieName =
+        typeof loginCookieName === "string"
+          ? loginCookieName
+          : loginCookieName(request)
       const logins = new Set(
         cookies
-          .filter((cookie) => cookie.name === loginCookieName)
+          .filter((cookie) => cookie.name === expectedLoginCookieName)
           .map((cookie) => cookie.value),
       )
       const loginCookie = logins.values().next().value

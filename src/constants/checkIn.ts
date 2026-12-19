@@ -31,6 +31,7 @@ export const AUTO_CHECKIN_METHOD_IDS = {
   HuihuiDailyCheckIn: "huihui:daily-checkin",
   DaiguaDailyCheckIn: "daigua:daily-checkin",
   XiaoenDailyCheckIn: "xiaoen:daily-checkin",
+  WeiwanDailyCheckIn: "weiwan:daily-checkin",
   LoxoDailyCheckIn: "loxo:daily-checkin",
   SidruneDailyCheckIn: "sidrune:daily-checkin",
   FreeApiDailyCheckIn: "freeapi:daily-checkin",

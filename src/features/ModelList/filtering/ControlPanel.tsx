@@ -101,7 +101,8 @@ import {
  * @param props.showEndpointTypes Whether to show endpoint types.
  * @param props.setShowEndpointTypes Setter for endpoint type toggle.
  * @param props.totalModels Total models available.
- * @param props.missingPriceCount Number of displayed models without usable prices.
+ * @param props.missingPriceCount Models without prices usable for sorting and filtering.
+ * @param props.nativeOnlyPriceCount Subset with a displayed native per-call charge.
  * @param props.filteredModels Currently filtered model list.
  * @param props.getFilteredResultCount Optional estimator for pending filter state.
  * @param props.onBatchVerifyModels Optional handler for batch API verification.
@@ -150,6 +151,7 @@ export function ControlPanel({
   setShowEndpointTypes,
   totalModels,
   missingPriceCount = 0,
+  nativeOnlyPriceCount = 0,
   filteredModels,
   getFilteredResultCount,
   onJumpToResults,
@@ -157,6 +159,7 @@ export function ControlPanel({
   showInlinePriceComparisonAction = true,
 }: ControlPanelProps) {
   const { t } = useTranslation(["modelList", "ui", "settings"])
+  const unpricedCount = missingPriceCount - nativeOnlyPriceCount
   const hasNoPriceData = hasOnlyUnpricedModels(totalModels, missingPriceCount)
   const showCurrencyControls =
     !hasNoPriceData && supportsModelCurrencyPricing(sourceCapabilities)
@@ -270,12 +273,12 @@ export function ControlPanel({
                   <Cpu className="h-4 w-4" />
                   {t("totalModels", { count: totalModels })}
                 </span>
-                {missingPriceCount > 0 && (
+                {unpricedCount > 0 && (
                   <>
                     <span className="h-3 w-px bg-surface-strong dark:bg-secondary" />
                     <span className="text-muted-foreground dark:text-secondary-foreground">
                       {t("status.missingPriceCount", {
-                        count: missingPriceCount,
+                        count: unpricedCount,
                       })}
                     </span>
                   </>

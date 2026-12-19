@@ -235,6 +235,10 @@ const policies = {
     ...native,
     editor: KEY_RESOURCE_EDITOR_KINDS.Refable,
   },
+  [families.Weiwan]: {
+    ...native,
+    editor: KEY_RESOURCE_EDITOR_KINDS.NameOnly,
+  },
   [families.Requesty]: {
     ...native,
     editor: KEY_RESOURCE_EDITOR_KINDS.Requesty,

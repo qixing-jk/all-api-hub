@@ -3,6 +3,21 @@ export const openai = { data: [{ id: "free-chat", object: "model" }] }
 export const claude = { data: [], has_more: false }
 export const routerPark = { data: ["park-chat"], has_more: false }
 
+export const weiwan = {
+  service: {
+    models: ["storefront-call"],
+    unit: "幕票",
+    model_pricing: [
+      {
+        id: "storefront-call",
+        tier: "standard",
+        price_per_call: 1,
+        price_milli_cny: 15,
+      },
+    ],
+  },
+}
+
 export const dahl = { data: [{ id: "dahl-model" }] }
 export const emrank = {
   data: [

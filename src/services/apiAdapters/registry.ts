@@ -59,6 +59,7 @@ import { sub2ApiCapabilities } from "./sub2api"
 import { teamRouterCapabilities } from "./teamorouter"
 import { vercelAiGatewayCapabilities } from "./vercelAiGateway"
 import { voApiV2Capabilities } from "./voapiV2"
+import { weiwanCapabilities } from "./weiwan"
 import { xiaoenCapabilities } from "./xiaoen"
 
 const managedSitesBySiteType = {
@@ -111,6 +112,7 @@ const accountCapabilityFactories = {
   [ACCOUNT_SITE_ADAPTER_FAMILIES.Dahl]: () => dahlCapabilities,
   [ACCOUNT_SITE_ADAPTER_FAMILIES.FoxCode]: () => foxCodeCapabilities,
   [ACCOUNT_SITE_ADAPTER_FAMILIES.Xiaoen]: () => xiaoenCapabilities,
+  [ACCOUNT_SITE_ADAPTER_FAMILIES.Weiwan]: () => weiwanCapabilities,
   [ACCOUNT_SITE_ADAPTER_FAMILIES.Krill]: () => krillCapabilities,
   [ACCOUNT_SITE_ADAPTER_FAMILIES.Daya]: () => dayaCapabilities,
   [ACCOUNT_SITE_ADAPTER_FAMILIES.Pmapi]: () => pmApiCapabilities,

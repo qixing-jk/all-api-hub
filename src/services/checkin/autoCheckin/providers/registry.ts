@@ -396,6 +396,15 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     legacy: false,
     newAccountCompatibility: false,
   },
+  [AUTO_CHECKIN_METHOD_IDS.WeiwanDailyCheckIn]: {
+    id: AUTO_CHECKIN_METHOD_IDS.WeiwanDailyCheckIn,
+    siteTypes: [SITE_TYPES.WEIWAN],
+    source: OFFICIAL_CHECK_IN_METHOD_SOURCE,
+    supportsStatusReadback: true,
+    feedbackStatusRoutes: [{ path: "/api/storefront/checkin" }],
+    legacy: false,
+    newAccountCompatibility: false,
+  },
   [AUTO_CHECKIN_METHOD_IDS.DayaDailyCheckIn]: {
     id: AUTO_CHECKIN_METHOD_IDS.DayaDailyCheckIn,
     siteTypes: [SITE_TYPES.DAYA],

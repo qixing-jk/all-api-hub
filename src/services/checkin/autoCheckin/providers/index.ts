@@ -41,6 +41,7 @@ import { tokenFutureProvider } from "./tokenFuture"
 import { toolcodeProvider } from "./toolcode"
 import { vcProvider } from "./vc"
 import { veloeraProvider } from "./veloera"
+import { weiwanProvider } from "./weiwan"
 import { wongGongyiProvider } from "./wong"
 import { xiaobaiCodeProvider } from "./xiaobaiCode"
 import { xiaoenProvider } from "./xiaoen"
@@ -52,6 +53,7 @@ const PROVIDER_BY_METHOD_ID = {
   [AUTO_CHECKIN_METHOD_IDS.LoxoDailyCheckIn]: loxoProvider,
   [AUTO_CHECKIN_METHOD_IDS.SidruneDailyCheckIn]: sidruneProvider,
   [AUTO_CHECKIN_METHOD_IDS.XiaoenDailyCheckIn]: xiaoenProvider,
+  [AUTO_CHECKIN_METHOD_IDS.WeiwanDailyCheckIn]: weiwanProvider,
   [AUTO_CHECKIN_METHOD_IDS.AgentRouterLoginCheckIn]: agentRouterProvider,
   [AUTO_CHECKIN_METHOD_IDS.FreeGgDailyAllowance]: freeggProvider,
   [AUTO_CHECKIN_METHOD_IDS.AnyrouterDailyCheckIn]: anyrouterProvider,

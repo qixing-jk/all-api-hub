@@ -178,6 +178,7 @@ type ExpectedAccountSiteType =
   | typeof SITE_TYPES.DAHL
   | typeof SITE_TYPES.FOXCODE
   | typeof SITE_TYPES.XIAOEN
+  | typeof SITE_TYPES.WEIWAN
   | typeof SITE_TYPES.EMRANK
   | typeof SITE_TYPES.KRILL
   | typeof SITE_TYPES.DAYA
@@ -613,6 +614,7 @@ describe("account site definition registry", () => {
       SITE_TYPES.DAHL,
       SITE_TYPES.FOXCODE,
       SITE_TYPES.XIAOEN,
+      SITE_TYPES.WEIWAN,
       SITE_TYPES.EMRANK,
       SITE_TYPES.KRILL,
       SITE_TYPES.DAYA,

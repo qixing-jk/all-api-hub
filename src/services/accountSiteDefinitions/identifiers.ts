@@ -37,6 +37,7 @@ export const SITE_TYPES = {
   DAHL: "dahl",
   FOXCODE: "foxcode",
   XIAOEN: "xiaoen",
+  WEIWAN: "weiwan",
   EMRANK: "emrank",
   KRILL: "krill",
   CUBENCE: "cubence",
@@ -121,6 +122,18 @@ export const FOXCODE_WEB_ORIGIN = "https://foxcode.rjj.cc"
 /** Cookie sessions remain bound to the requested console, not the public migration domain. */
 export const XIAOEN_HOSTNAMES = ["free.supxh.xin"] as const
 export const XIAOEN_WEB_ORIGIN = "https://free.supxh.xin"
+/** Weiwan's storefront deployments share one account contract and cookie scope per origin. */
+export const WEIWAN_HOSTNAMES = [
+  "weiwan.me",
+  "mujian.online",
+  "manliao.cyou",
+] as const
+export const WEIWAN_ORIGINS = [
+  "https://weiwan.me",
+  "https://mujian.online",
+  "https://manliao.cyou",
+] as const
+export const WEIWAN_DISPLAY_NAME = "Weiwan storefront"
 /**
  * EMRank serves the console, its `/api/*` account routes and the `/v1`
  * inference gateway from one origin; `docs.emrank.tech` and

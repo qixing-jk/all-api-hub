@@ -38,6 +38,7 @@ import {
   vercelBrowserIdentity,
 } from "~/services/apiAdapters/vercelAiGateway/browserIdentity"
 import { voApiV2BrowserIdentity } from "~/services/apiAdapters/voapiV2/browserIdentity"
+import { weiwanBrowserIdentity } from "~/services/apiAdapters/weiwan/browserIdentity"
 import { xiaoenBrowserIdentity } from "~/services/apiAdapters/xiaoen/browserIdentity"
 
 import { aimlApiContentSessionExtractor } from "./contentSession/aimlapi"
@@ -69,6 +70,7 @@ import { teamRouterContentSessionExtractor } from "./contentSession/teamorouter"
 import { vApiContentSessionExtractor } from "./contentSession/vApi"
 import { vercelContentSessionExtractor } from "./contentSession/vercel"
 import { voApiV2ContentSessionExtractor } from "./contentSession/voapiV2"
+import { weiwanContentSessionExtractor } from "./contentSession/weiwan"
 import { xiaoenContentSessionExtractor } from "./contentSession/xiaoen"
 import type {
   AccountDetectionPrivacyPolicy,
@@ -109,6 +111,10 @@ const siteBrowserAdapters: readonly {
   {
     sessionExtractor: xiaoenContentSessionExtractor,
     identity: xiaoenBrowserIdentity,
+  },
+  {
+    sessionExtractor: weiwanContentSessionExtractor,
+    identity: weiwanBrowserIdentity,
   },
   {
     sessionExtractor: foxCodeContentSessionExtractor,

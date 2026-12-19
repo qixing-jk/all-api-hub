@@ -62,6 +62,7 @@ export const modelCardShapes = {
       SITE_TYPES.REFABLE,
       SITE_TYPES.PMPLAN,
       SITE_TYPES.QULINK,
+      SITE_TYPES.WEIWAN,
       SITE_TYPES.GRSAI,
     ],
   },
@@ -333,6 +334,11 @@ export const modelCardFixtures = {
     "Router Park",
     "Pricing disabled",
     "Public",
+  ),
+  weiwan: protocol(
+    SITE_TYPES.WEIWAN,
+    "Weiwan",
+    "Storefront tickets and CNY per call",
   ),
   dahl: protocol(SITE_TYPES.DAHL, "Dahl", "1:1 Token usage", "Public"),
   emrank: protocol(

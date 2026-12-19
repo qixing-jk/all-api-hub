@@ -1121,6 +1121,48 @@ describe("useModelListData", () => {
     expect(result.current).toMatchObject(inactive)
   })
 
+  it("keeps native per-call charges separate from missing and comparable prices", () => {
+    const unpriced = {
+      price_metadata: { precision: MODEL_PRICE_PRECISION_KINDS.UNAVAILABLE },
+    }
+    const points = {
+      ...unpriced,
+      presentation: {
+        summaryLayout: "inline",
+        summaryFacts: [
+          {
+            type: "text",
+            label: { translationKey: "displayFacts.nativeRequestPrice" },
+            value: "1 点/次",
+          },
+        ],
+      },
+    }
+    mockUseModelData.mockReturnValue({
+      pricingData: { ...SETTLED_PRICING_DATA, data: [points, unpriced] },
+      pricingContexts: [
+        {
+          account: ACCOUNT,
+          pricing: { ...SETTLED_PRICING_DATA, data: [points, unpriced] },
+        },
+      ],
+      accountQueryStates: [],
+      isLoading: false,
+    })
+    const { result } = renderHook(() => useModelListData())
+    for (const source of [
+      toAccountSourceValue(ACCOUNT.id),
+      ALL_ACCOUNTS_SOURCE_VALUE,
+    ]) {
+      act(() => result.current.setSelectedSourceValue(source))
+      expect(result.current).toMatchObject({
+        totalModels: 2,
+        missingPriceCount: 2,
+        nativeOnlyPriceCount: 1,
+      })
+    }
+  })
+
   it("counts all account rows and missing prices before filtering", () => {
     const unpriced = {
       model_name: "shared",

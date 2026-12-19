@@ -245,6 +245,7 @@
       "embedding": "Embeddings",
       "reranker": "Reordenamiento"
     },
+    "nativeRequestPrice": "Precio por solicitud",
     "officialPrices": {
       "cacheRead": "Precio oficial de lectura de caché",
       "cacheWrite": "Precio oficial de escritura de caché",
@@ -372,6 +373,9 @@
     "supportedDimensions": "Dimensiones admitidas",
     "supportedPlans": "Planes disponibles",
     "supportsImages": "Compatibilidad con imágenes",
+    "tier": "Nivel",
+    "timeCard": "Tarjeta de tiempo",
+    "timeCardUnlimitedCalls": "Solicitudes ilimitadas mientras esté activa",
     "tokenCount_one": "{{formattedCount}} token",
     "tokenCount_many": "{{formattedCount}} tokens",
     "tokenCount_other": "{{formattedCount}} tokens",

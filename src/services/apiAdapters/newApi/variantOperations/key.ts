@@ -1,6 +1,9 @@
 import type { AccountKeyResourceEditorDefinition } from "~/services/apiAdapters/accountKeyResources/definition"
 import { ACCOUNT_KEY_DEFAULT_CREATION_POLICIES as creationPolicies } from "~/services/apiAdapters/contracts/accountKeyResource"
-import type { AccountKeyDefaultCreationPolicy } from "~/services/apiAdapters/contracts/accountKeyResource"
+import type {
+  AccountKeyDefaultCreationPolicy,
+  AccountKeyResourceCapability,
+} from "~/services/apiAdapters/contracts/accountKeyResource"
 import { createNewApiKeyGroupBehavior } from "~/services/apiAdapters/newApi/keys/keyGroupBehavior"
 import type { NewApiKeyEditCommand } from "~/services/apiAdapters/newApi/keys/keyResourceEditor"
 import * as defaultTransport from "~/services/apiService/newApiFamily/default/keyManagement"
@@ -64,6 +67,7 @@ export type NewApiKeyVariant = {
   group: ReturnType<typeof createNewApiKeyGroupBehavior>
   initialQuota: number
   defaultCreation: AccountKeyDefaultCreationPolicy
+  operations?: AccountKeyResourceCapability["operations"]
   readPreservedFields(token: NewApiToken): Record<string, unknown>
   readEditableToken(
     request: ApiServiceRequest,

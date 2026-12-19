@@ -133,6 +133,7 @@ export default function ModelList(props: {
     // Data state
     totalModels,
     missingPriceCount,
+    nativeOnlyPriceCount,
     dataUpdatedAt,
     isLoading,
     dataFormatError,
@@ -785,6 +786,7 @@ export default function ModelList(props: {
               showEndpointTypes={showEndpointTypes}
               setShowEndpointTypes={setShowEndpointTypes}
               totalModels={totalModels}
+              nativeOnlyPriceCount={nativeOnlyPriceCount}
               missingPriceCount={
                 sourceCapabilities.supportsPricing ? missingPriceCount : 0
               }

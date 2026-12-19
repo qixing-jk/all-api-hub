@@ -33,7 +33,7 @@ test("private extension accounts and the user's tab keep separate cookies during
   const received: string[] = []
   let release: (() => void) | undefined
   const server = http.createServer((request, response) => {
-    if (request.method !== "POST") {
+    if (request.method === "GET") {
       response.setHeader("Content-Type", "text/html")
       response.end("<!doctype html><title>Browser account B</title>")
       return
@@ -57,8 +57,7 @@ test("private extension accounts and the user's tab keep separate cookies during
     else respond()
   })
   let context:
-    | Awaited<ReturnType<typeof chromium.launchPersistentContext>>
-    | undefined
+    Awaited<ReturnType<typeof chromium.launchPersistentContext>> | undefined
   try {
     await build({
       configFile: false,
@@ -184,6 +183,47 @@ test("private extension accounts and the user's tab keep separate cookies during
       url: `${origin}/same`,
     })
     expect(ordinary.cookie).toBe("session=B; csrf=csrf-B")
+    await test.step("scope a temporary tab's saved login to one key endpoint and method", async () => {
+      const ruleId = await worker.evaluate(async (origin) => {
+        const tab = (await chrome.tabs.query({})).find(
+          (item) => item.url === origin + "/",
+        )
+        if (tab?.id === undefined) throw new Error("Missing local test tab")
+        const { cookieTransportProbe } = globalThis as unknown as {
+          cookieTransportProbe: CookieTransportProbe
+        }
+        return cookieTransportProbe.applyTempWindowCookieRule({
+          tabId: tab.id,
+          url: origin + "/api/token/22",
+          exactRequestMethod: "delete",
+          cookieHeader: "session=saved",
+        })
+      }, origin)
+      if (ruleId === null) throw new Error("Cookie rule installation failed")
+      try {
+        const observed = await userTab.evaluate(async () => {
+          const read = async (path: string, method: string) =>
+            (await (await fetch(path, { method })).json()).cookie
+          return Promise.all([
+            read("/api/token/22", "DELETE"),
+            read("/api/token/22", "POST"),
+            read("/api/token/221", "DELETE"),
+            read("/api/storefront/checkin", "POST"),
+          ])
+        })
+        expect(observed).toEqual([
+          "session=saved",
+          ...Array(3).fill("session=B; csrf=csrf-B"),
+        ])
+      } finally {
+        await worker.evaluate((id) => {
+          const { cookieTransportProbe } = globalThis as unknown as {
+            cookieTransportProbe: CookieTransportProbe
+          }
+          return cookieTransportProbe.removeTempWindowCookieRule(id)
+        }, ruleId)
+      }
+    })
     expect(
       await worker.evaluate(() =>
         chrome.declarativeNetRequest.getSessionRules(),

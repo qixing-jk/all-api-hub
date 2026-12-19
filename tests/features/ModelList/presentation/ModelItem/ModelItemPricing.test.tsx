@@ -10,6 +10,8 @@ import { ModelItemPerCallPricingView } from "~/features/ModelList/presentation/M
 import { PriceView } from "~/features/ModelList/presentation/ModelItem/ModelItemPicingView"
 import { ModelItemPricing } from "~/features/ModelList/presentation/ModelItem/ModelItemPricing"
 import { ModelItemTokenPricingDetails } from "~/features/ModelList/presentation/ModelItem/ModelItemTokenPricingDetails"
+import { ModelPresentationSummary } from "~/features/ModelList/presentation/ModelItem/ModelPresentationFacts"
+import { ModelPublishedPricing } from "~/features/ModelList/presentation/ModelItem/ModelPublishedPricing"
 import { DEFAULT_MODEL_PRICE_COMPARISON_WEIGHTS } from "~/features/ModelList/pricing/priceComparison"
 import { createKimiOpenPlatformProviderModelCatalog } from "~/services/apiAdapters/kimiOpenPlatform/providerModelCatalog"
 import { normalizeOpenRouterPricingPlan } from "~/services/apiAdapters/openrouter/models/pricingPlan"
@@ -876,6 +878,36 @@ it.each(["exact", "reference"])(
   },
 )
 
+it("removes trailing zeroes from native CNY published request prices", () => {
+  formatPriceCompactMock.mockReturnValueOnce("¥0.0150")
+
+  render(
+    <ModelPublishedPricing
+      pricing={{
+        source: { kind: "catalog" },
+        schedule: [
+          {
+            id: "base",
+            conditions: [],
+            rates: {
+              request: {
+                amount: 0.015,
+                currency: "CNY",
+                unit: "request",
+                per: 1,
+              },
+            },
+          },
+        ],
+      }}
+      compactRequestPrice
+      priceDisplay={{ target: "CNY" }}
+    />,
+  )
+
+  expect(priceText("¥0.015 / scenario.requestUnit")).toBeVisible()
+})
+
 it.each([true, false])(
   "shows native published USD rates normally (CNY=%s)",
   (showCny) => {
@@ -903,6 +935,60 @@ it.each([true, false])(
     expect(screen.queryByText("estimatedPrice")).not.toBeInTheDocument()
     if (showCny) expect(screen.getByText("convertedPrice")).toBeVisible()
     else expect(screen.queryByText("convertedPrice")).not.toBeInTheDocument()
+  },
+)
+
+it.each([
+  {
+    sourceCurrency: "CNY" as const,
+    showRealPrice: true,
+    showsConversion: false,
+  },
+  {
+    sourceCurrency: "CNY" as const,
+    showRealPrice: false,
+    showsConversion: true,
+  },
+  {
+    sourceCurrency: "USD" as const,
+    showRealPrice: true,
+    showsConversion: true,
+  },
+  {
+    sourceCurrency: "USD" as const,
+    showRealPrice: false,
+    showsConversion: false,
+  },
+])(
+  "shows a published-price currency badge only when source and display currencies differ",
+  ({ sourceCurrency, showRealPrice, showsConversion }) => {
+    render(
+      <ModelPublishedPricing
+        pricing={{
+          source: { kind: "catalog" },
+          schedule: [
+            {
+              id: "base",
+              conditions: [],
+              rates: {
+                request: {
+                  amount: 0.015,
+                  currency: sourceCurrency,
+                  unit: "request",
+                  per: 1,
+                },
+              },
+            },
+          ],
+        }}
+        exchangeRate={7.2}
+        priceDisplay={{ target: showRealPrice ? "CNY" : "USD" }}
+      />,
+    )
+
+    const badge = screen.queryByText(/scenario\.displayConversion/)
+    if (showsConversion) expect(badge).toBeInTheDocument()
+    else expect(badge).not.toBeInTheDocument()
   },
 )
 
@@ -1507,6 +1593,62 @@ describe("Model item pricing and description", () => {
   })
 
   describe("ModelItemPricing", () => {
+    it("shows native per-call pricing without a missing-currency error", () => {
+      const model = createModel({
+        presentation: {
+          summaryLayout: "inline",
+          summaryFacts: [
+            {
+              type: "text",
+              label: {
+                fallback: "Request price",
+                translationKey: "displayFacts.nativeRequestPrice",
+              },
+              value: "1 point/call",
+            },
+            {
+              type: "text",
+              label: { fallback: "Time card" },
+              value: {
+                fallback: "Unlimited calls while active",
+                translationKey: "displayFacts.timeCardUnlimitedCalls",
+              },
+            },
+          ],
+        },
+        price_metadata: {
+          source: MODEL_PRICE_SOURCE_KINDS.NONE,
+          precision: MODEL_PRICE_PRECISION_KINDS.UNAVAILABLE,
+          unavailable_reason:
+            MODEL_UNAVAILABLE_PRICE_REASONS.OFFICIAL_PRICE_MISSING,
+        },
+      })
+
+      render(
+        <>
+          <ModelPresentationSummary presentation={model.presentation} />
+          <ModelItemPricing
+            model={model}
+            calculatedPrice={createCalculatedPrice({
+              priceAvailability: "unavailable",
+              unavailableReason:
+                MODEL_UNAVAILABLE_PRICE_REASONS.OFFICIAL_PRICE_MISSING,
+            })}
+            exchangeRate={7.2}
+            priceDisplay={{ target: "CNY" }}
+            showPricing
+            isAvailableForUser
+            groupRatios={{}}
+          />
+        </>,
+      )
+
+      expect(screen.getByText("1 point/call")).toBeVisible()
+      expect(
+        screen.queryByText("unavailablePriceReasons.officialPriceMissing"),
+      ).not.toBeInTheDocument()
+    })
+
     it("returns nothing when pricing is hidden", () => {
       const { container } = render(
         <ModelItemPricing

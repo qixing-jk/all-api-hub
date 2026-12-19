@@ -235,6 +235,7 @@
       "embedding": "Embedding",
       "reranker": "Reranker"
     },
+    "nativeRequestPrice": "Preis pro Anfrage",
     "officialPrices": {
       "cacheRead": "Offizieller Cache-Lesepreis",
       "cacheWrite": "Offizieller Cache-Schreibpreis",
@@ -361,6 +362,9 @@
     "supportedDimensions": "Unterstützte Dimensionen",
     "supportedPlans": "Verfügbare Tarife",
     "supportsImages": "Bildunterstützung",
+    "tier": "Tarifstufe",
+    "timeCard": "Zeitkarte",
+    "timeCardUnlimitedCalls": "Unbegrenzte Anfragen während der Laufzeit",
     "tokenCount_one": "{{formattedCount}} Token",
     "tokenCount_other": "{{formattedCount}} Token",
     "trainingChannels": "Trainingskanäle verfügbar",

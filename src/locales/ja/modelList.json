@@ -225,6 +225,7 @@
       "embedding": "埋め込み",
       "reranker": "再ランキング"
     },
+    "nativeRequestPrice": "リクエストあたりの料金",
     "officialPrices": {
       "cacheRead": "公式キャッシュ読み取り料金",
       "cacheWrite": "公式キャッシュ書き込み料金",
@@ -350,6 +351,9 @@
     "supportedDimensions": "対応次元数",
     "supportedPlans": "利用対象プラン",
     "supportsImages": "画像対応",
+    "tier": "モデル区分",
+    "timeCard": "タイムカード",
+    "timeCardUnlimitedCalls": "有効期間中は回数無制限",
     "tokenCount_other": "{{formattedCount}} トークン",
     "trainingChannels": "学習チャネルあり",
     "trainingConsent": "学習への同意が必要",

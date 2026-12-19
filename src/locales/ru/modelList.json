@@ -255,6 +255,7 @@
       "embedding": "Встраивание",
       "reranker": "Реранкер"
     },
+    "nativeRequestPrice": "Цена за запрос",
     "officialPrices": {
       "cacheRead": "Официальная цена чтения из кеша",
       "cacheWrite": "Официальная цена записи в кеш",
@@ -383,6 +384,9 @@
     "supportedDimensions": "Поддерживаемые размеры",
     "supportedPlans": "Доступные планы",
     "supportsImages": "Поддержка изображений",
+    "tier": "Уровень",
+    "timeCard": "Временная карта",
+    "timeCardUnlimitedCalls": "Неограниченное число запросов в период действия",
     "tokenCount_one": "{{formattedCount}} токен",
     "tokenCount_few": "{{formattedCount}} токена",
     "tokenCount_many": "{{formattedCount}} токенов",

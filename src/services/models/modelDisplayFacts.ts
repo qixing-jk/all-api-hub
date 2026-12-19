@@ -84,6 +84,10 @@ export const MODEL_DISPLAY_FACT_LABELS = {
     "displayFacts.outputModalities",
     "Output modalities",
   ),
+  NativeRequestPrice: createModelDisplayLabel(
+    "displayFacts.nativeRequestPrice",
+    "Request price",
+  ),
   /** Flat price charged once per call, published beside token rates. */
   RequestPrice: createModelDisplayLabel(
     "displayFacts.requestPrice",
@@ -151,6 +155,7 @@ export type ModelDisplayFact =
       type: typeof MODEL_DISPLAY_FACT_TYPES.Text
       label: ModelDisplayLabel
       value: string | ModelDisplayLabel
+      unit?: typeof MODEL_DISPLAY_PRICE_UNITS.Request
     }
   | {
       type: typeof MODEL_DISPLAY_FACT_TYPES.TokenQuantity
@@ -216,4 +221,17 @@ export interface ModelPresentation {
   summaryLayout?: (typeof MODEL_PRESENTATION_SUMMARY_LAYOUTS)[keyof typeof MODEL_PRESENTATION_SUMMARY_LAYOUTS]
   summaryFacts?: ModelDisplayFact[]
   sections?: ModelDisplaySection[]
+}
+
+/** A native per-call charge can be published in points without a fiat quote. */
+export function hasNativeRequestPrice(presentation?: ModelPresentation) {
+  return (
+    presentation?.summaryLayout === MODEL_PRESENTATION_SUMMARY_LAYOUTS.Inline &&
+    presentation.summaryFacts?.some(
+      (fact) =>
+        fact.type === MODEL_DISPLAY_FACT_TYPES.Text &&
+        fact.label.translationKey ===
+          MODEL_DISPLAY_FACT_LABELS.NativeRequestPrice.translationKey,
+    )
+  )
 }

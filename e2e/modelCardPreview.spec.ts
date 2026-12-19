@@ -79,6 +79,7 @@ const expectedModels = {
   "reference-text": ["custom-terms"],
   freemodel: ["free-chat"],
   routerpark: ["park-chat"],
+  weiwan: ["storefront-call"],
   dahl: ["dahl-model"],
   emrank: ["example/embedding"],
   xiaoen: ["credit-call", "unlisted-model"],
@@ -205,7 +206,7 @@ async function createPreviewSession(
     if (id === SCENARIO.MIXED) {
       const count = preview.getByRole("status")
       await expect(count).toContainText(
-        "63/63 scenarios loaded · 77 cards · 47/47 applicable sites · 0 missing · 0 failed · 8 not applicable",
+        "64/64 scenarios loaded · 78 cards · 48/48 applicable sites · 0 missing · 0 failed · 8 not applicable",
       )
     }
   }
@@ -585,9 +586,9 @@ test("checks candidate groups and restores automatic route prices in the preview
   await candidates.getByRole("button", { name: "Restore auto" }).click()
   await expect(summaryRate).toContainText("$2.00")
   await shape("07")
-  await expect(cards).toHaveCount(9)
+  await expect(cards).toHaveCount(10)
   await expect(preview.getByRole("status")).toContainText(
-    "5/5 applicable sites · 0 missing · 0 failed",
+    "6/6 applicable sites · 0 missing · 0 failed",
   )
   const discounted = sample("daya").first()
   await expect(discounted).toContainText("$2.00/M")
@@ -603,6 +604,10 @@ test("checks candidate groups and restores automatic route prices in the preview
   await expect(plan.last()).toContainText("$2.00/M")
   for (const card of await plan.all())
     await expect(card).toContainText("Estimated channel minimum")
+  const storefront = sample("weiwan")
+  await expect(storefront).toContainText("1 幕票/call")
+  await expect(storefront).toContainText("普通档")
+  await expect(storefront).not.toContainText("per-request groups only")
   const points = sample("qulink")
   await expect(points.first()).toContainText("50.292 points")
   await expect(points.first()).toContainText("251.46 points")
@@ -1251,7 +1256,7 @@ test("browses model card workbench", async ({
   await expect(sample("six-groups")).toBeVisible()
   await capture("start", search)
   await preview.getByRole("button", { name: "All sites", exact: true }).click()
-  await expect(preview.getByRole("status")).toContainText("77 cards")
+  await expect(preview.getByRole("status")).toContainText("78 cards")
   await expect(directory.locator("summary").first()).toContainText(
     "Common ratios",
   )
@@ -1353,7 +1358,7 @@ test("locks and restores a sixth group across workbench display settings", async
   await expect(cards).toHaveCount(0)
   await expect(preview.getByText(/Management only ·/)).toHaveCount(7)
   await page.setViewportSize({ width: 1536, height: 1250 })
-  const direct = directory.getByRole("button", { name: "Direct (39)" })
+  const direct = directory.getByRole("button", { name: "Direct (40)" })
   await direct.press("Enter")
   await expect(direct).toBeFocused()
   await previewSession.site("sub2api")
@@ -1481,7 +1486,7 @@ test("navigates and searches the workbench across canvas widths", async ({
   const canvas = toolbar.locator("..")
   await expect(sample("route")).toBeVisible()
   await expect(
-    directory.getByRole("button", { name: "All (55)" }),
+    directory.getByRole("button", { name: "All (56)" }),
   ).toHaveAttribute("aria-pressed", "false")
   await capture("preset", search)
   const heading = sample("route").getByRole("heading", { level: 2 })

@@ -316,6 +316,18 @@ describe("ControlPanel", () => {
     },
   )
 
+  it("does not call native charges missing or offer fiat filters for them", () => {
+    renderControlPanel({
+      totalModels: 2,
+      missingPriceCount: 2,
+      nativeOnlyPriceCount: 2,
+    })
+    expect(
+      screen.queryByText("status.missingPriceCount"),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByText("priceCurrency")).not.toBeInTheDocument()
+  })
+
   it("wraps the model result count when unavailable prices add a status label", () => {
     renderControlPanel({ missingPriceCount: 2 })
 

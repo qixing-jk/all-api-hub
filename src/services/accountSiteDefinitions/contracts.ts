@@ -52,6 +52,7 @@ export const ACCOUNT_SITE_ADAPTER_FAMILIES = {
   Dahl: "dahl",
   FoxCode: "foxcode",
   Xiaoen: "xiaoen",
+  Weiwan: "weiwan",
   Pmplan: "pmplan",
   Emrank: "emrank",
   Krill: "krill",
