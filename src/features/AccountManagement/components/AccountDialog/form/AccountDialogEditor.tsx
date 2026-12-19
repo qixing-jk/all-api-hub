@@ -103,6 +103,7 @@ export function AccountDialogEditor({
           phase={state.phase}
           formSource={state.formSource}
           presentation="guidance"
+          connectBrowserSession={sitePolicy.connectBrowserSession}
           manualAddGuideAnchor={
             state.detectionError ? undefined : manualAddGuideAnchor
           }

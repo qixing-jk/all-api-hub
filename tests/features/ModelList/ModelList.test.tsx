@@ -17,6 +17,7 @@ import type { CalculatedModelItem } from "~/features/ModelList/presentation/mode
 import { usePricingScenarioNavigation } from "~/features/ModelList/pricing/pricingScenarioNavigation"
 import { MODEL_LIST_TEST_IDS } from "~/features/ModelList/testIds"
 import { MODEL_GROUP_ACCESS_EVIDENCE_KINDS } from "~/services/modelCatalog/snapshot"
+import { MODEL_UNAVAILABLE_PRICE_REASONS } from "~/services/modelList/pricingModel"
 import { MODEL_VENDOR_FILTER_VALUES } from "~/services/models/modelVendor"
 import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
 import { testI18n } from "~~/tests/test-utils/i18n"
@@ -860,6 +861,61 @@ describe("ModelList", () => {
     )
     expect(activeFallback.retryPrimary).toHaveBeenCalledOnce()
     expect(activeFallback.loadCatalog).not.toHaveBeenCalled()
+  })
+
+  it("explains an unresolved runtime key group and opens key management", async () => {
+    const fixture = createModelListData()
+    mockUseModelListData.mockReturnValue({
+      ...fixture,
+      isFallbackCatalogActive: true,
+      accountFallback: activeFallback,
+      sourceCapabilities: { ...CAPABILITIES, supportsPricing: false },
+      pricingData: {
+        ...fixture.pricingData,
+        data: [
+          {
+            ...fixture.pricingData.data[0],
+            price_metadata: {
+              source: "none",
+              precision: "unavailable",
+              unavailable_reason:
+                MODEL_UNAVAILABLE_PRICE_REASONS.KEY_GROUP_UNKNOWN,
+            },
+          },
+        ],
+        model_list_source: {
+          kind: "sub2api-runtime-key",
+          provider: "sub2api",
+          supportsRuntimeModelList: true,
+          supportsPricing: false,
+        },
+      },
+    })
+
+    const user = userEvent.setup()
+    render(<ModelList />)
+
+    const notice = screen.getByRole("alert")
+    expect(
+      within(notice).getByRole("heading", {
+        name: testI18n.t(
+          "modelList:unavailablePriceReasons.keyGroupUnknownTitle",
+        ),
+      }),
+    ).toBeVisible()
+    expect(
+      within(notice).getByText(
+        testI18n.t("modelList:unavailablePriceReasons.keyGroupUnknown"),
+      ),
+    ).toBeVisible()
+    expect(within(notice).queryByRole("button")).toBeNull()
+    await user.click(
+      screen.getByText(
+        testI18n.t("modelList:actions.openSelectedAccountKeys"),
+        { selector: "button" },
+      ),
+    )
+    expect(openKeysPageMock).toHaveBeenCalledWith(ACCOUNT.id)
   })
 
   it("renders the personalized catalog fallback notice with model data", () => {

@@ -1057,7 +1057,10 @@ describe("account site definition registry", () => {
       "mutated.example.invalid",
     )
     ;(sub2apiProfile!.auth!.allowedAuthTypes as AuthTypeEnum[]).push(
-      AuthTypeEnum.Cookie,
+      AuthTypeEnum.None,
+    )
+    ;(sub2apiProfile!.auth!.defaultAuthHostnames as string[]).push(
+      "mutated.example.invalid",
     )
     ;(sub2apiProfile!.identity!.storedUserIdentityFields as string[]).push(
       "mutated",
@@ -1073,6 +1076,10 @@ describe("account site definition registry", () => {
       getAccountSiteProductProfileOverride(SITE_TYPES.SUB2API)?.auth
         ?.allowedAuthTypes,
     ).toEqual([AuthTypeEnum.AccessToken])
+    expect(
+      getAccountSiteProductProfileOverride(SITE_TYPES.SUB2API)?.auth
+        ?.defaultAuthHostnames,
+    ).toEqual([])
     expect(
       getAccountSiteProductProfileOverride(SITE_TYPES.SUB2API)?.identity
         ?.storedUserIdentityFields,

@@ -191,7 +191,7 @@ const createAccountApiContextFromSource = (
     !source.canHydrateRefreshToken
   const missingCookie =
     source.authType === AuthTypeEnum.Cookie &&
-    !getAccountSiteProductProfile(source.siteType).auth
+    !getAccountSiteProductProfile(source.siteType, source.siteUrl).auth
       .usesBrowserCookieSession &&
     !hasNonEmptyString(accessToken) &&
     !hasNonEmptyString(cookie)

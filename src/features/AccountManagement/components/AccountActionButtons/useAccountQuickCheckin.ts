@@ -98,6 +98,7 @@ export function useAccountQuickCheckin(site: DisplaySiteData) {
     config: site.checkIn,
     siteType: site.siteType,
     siteUrl: site.baseUrl,
+    authType: site.authType,
     accountDisabled: site.disabled,
   })
   /**

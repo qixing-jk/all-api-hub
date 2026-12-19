@@ -93,6 +93,7 @@ type AccountFormPresentationSitePolicy = Pick<
   | "accessTokenPresentation"
   | "forceAccessTokenAuth"
   | "allowCookieAuthSession"
+  | "allowCookieAutoImport"
   | "usesBrowserCookieSession"
   | "supportsCookieValidation"
   | "allowSub2ApiRefreshTokenState"
@@ -675,7 +676,7 @@ export default function AccountForm({
         )}
 
         {authType === AuthTypeEnum.Cookie &&
-          sitePolicy.allowCookieAuthSession && (
+          sitePolicy.allowCookieAutoImport && (
             <AccountCookieField
               siteType={siteType}
               siteUrl={siteUrl}

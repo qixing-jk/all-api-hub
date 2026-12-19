@@ -98,6 +98,7 @@ export async function validateAndUpdateAccount(
     sub2apiAuth,
     aimlApiAuth,
     normalizedSiteType,
+    browserOwnedCookieSession,
     sessionCookieHeader,
   } = normalizeAccountSaveInput(request)
   const { accountId, options = {} } = request
@@ -105,6 +106,7 @@ export async function validateAndUpdateAccount(
   // 表单验证
   if (
     !isValidAccount({
+      url,
       loginChange: request.loginChange,
       loginMethods: request.loginChange
         ? getAccountLoginMethods({
@@ -227,6 +229,7 @@ export async function validateAndUpdateAccount(
       siteType: normalizedSiteType,
       accessToken,
       userId,
+      browserOwnedCookieSession,
       ...(aimlApiAuth ? { aimlApiKey: aimlApiAuth.apiKey } : {}),
       existingAccount,
     })

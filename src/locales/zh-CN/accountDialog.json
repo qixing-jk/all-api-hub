@@ -484,7 +484,8 @@
     "openLdohSiteList": "打开 LDOH 站点列表",
     "openrouterBootstrap": "创建 OpenRouter 管理密钥",
     "openrouterBootstrapInfo": "此操作会在 OpenRouter 创建新的管理密钥，然后使用该密钥识别并补全账号信息。",
-    "reDetectInfo": "如凭据或站点协议有变化，请先登录同一账号，再点击「重新识别」。识别到其他账号时不会覆盖此配置。"
+    "reDetectInfo": "如凭据或站点协议有变化，请先登录同一账号，再点击「{{action}}」。识别到其他账号时不会覆盖此配置。",
+    "refreshBrowserSession": "请在已打开的标签页登录该站点。连接时可能续期一次网站会话。"
   },
   "login": {
     "automaticRecovery": "自动恢复登录",
@@ -596,7 +597,8 @@
     "creatingOpenRouterManagementKey": "正在创建 OpenRouter 管理密钥...",
     "detecting": "识别中...",
     "manualAdd": "手动添加",
-    "reDetect": "重新识别"
+    "reDetect": "重新识别",
+    "refreshBrowserSession": "刷新并连接浏览器会话"
   },
   "nanoGptCredentials": {
     "eventHistoryUnsupported": "NanoGPT 仅提供汇总用量，不提供逐条用量历史。",
@@ -662,8 +664,8 @@
       "description": "应用配置后，此账号将由 {{fromType}} 切换为 {{targetType}}。",
       "title": "请确认站点协议变更"
     },
-    "preHint": "重新识别会根据当前登录状态更新草稿。只有核验为同一账号后，才会提供站点协议迁移。",
-    "preHintMissingSavedUserId": "此账号尚未记录用户 ID。保存用户 ID 前，重新识别会保留原站点类型。",
+    "preHint": "{{action}}会根据当前登录状态更新草稿。只有核验为同一账号后，才会提供站点协议迁移。",
+    "preHintMissingSavedUserId": "此账号尚未记录用户 ID。保存用户 ID 前，{{action}}会保留原站点类型。",
     "preservedAssets": "余额历史、标签、备注、汇率和自动签到设置均会保留。",
     "saveAndMigrate": "保存并迁移",
     "saved_identity_missing": {
@@ -708,6 +710,7 @@
     },
     "browserCookieSession": "使用此站点的浏览器登录会话，导入 Cookie 为可选操作。会话过期或浏览器切换到其他账号后，请重新登录已保存的账号并刷新。",
     "browserCookieSessionOnly": "使用此浏览器中站点的当前登录状态。请在站点登录已保存的账号后重试。不支持导入 Cookie。",
+    "browserSessionRequiresChromium": "选择「手动添加」，输入 Luna 控制台的访问令牌。如需使用已登录的 Luna 会话，请在 Chrome 或 Edge 中打开本扩展。",
     "cookieWarning": "推荐优先使用访问令牌。Cookie 认证需要导入会话 Cookie，且可能因过期/续期导致失效，需要失效后重新导入；同站点多账号需为每个账号分别导入，非必要不建议使用。",
     "currentLoginAlreadyAdded": "当前登录账号已添加",
     "editNow": "立即编辑",

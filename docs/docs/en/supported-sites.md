@@ -27,6 +27,7 @@ Sites built on mainstream open-source LLM API management and distribution system
 | v-api                    | A powerful intermediate platform based on the secondary development of one-api.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | No data available                                                                                                                                                        |
 | Qulink | A points-based model relay with New API-compatible accounts. | — |
 | Weiwan | An AI model relay that charges points per call. Mujian and Manliao use the same architecture. | — |
+| Luna AI | An AI model relay built on Sub2API with a model catalog and a points system. | — |
 
 ### Independent Platforms and Commercial Relays
 

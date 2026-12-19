@@ -132,6 +132,7 @@ import {
   KRILL_WEB_ORIGIN,
   LAOZHANG_HOSTNAMES,
   LOXO_ORIGIN,
+  LUNA_AI_HOSTNAMES,
   MIDCODE_DISPLAY_NAME,
   MIDCODE_HOSTNAMES,
   MIDCODE_WEB_ORIGIN,
@@ -1193,7 +1194,7 @@ const ACCOUNT_SITE_DEFINITIONS = [
         // AI-ROUTER is a split-origin fork: its browser origin answers neither
         // the title match nor the `/api/v1/auth/me` shape probe, so the hostname
         // has to be registered explicitly.
-        hostnames: AI_ROUTER_HOSTNAMES,
+        hostnames: [...AI_ROUTER_HOSTNAMES, ...LUNA_AI_HOSTNAMES],
       },
       routes: {
         // https://github.com/Wei-Shaw/sub2api/blob/main/frontend/src/router/index.ts
@@ -1233,7 +1234,7 @@ const ACCOUNT_SITE_DEFINITIONS = [
         // Only enumerated deployments are recognized by hostname; other Sub2API
         // forks stay title/probe detected so a self-hosted install is never
         // mistaken for a registered one.
-        recognizedHostnames: AI_ROUTER_HOSTNAMES,
+        recognizedHostnames: [...AI_ROUTER_HOSTNAMES, ...LUNA_AI_HOSTNAMES],
       },
     },
   },

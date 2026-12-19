@@ -40,6 +40,7 @@ async function loadAutoCheckinAccountSetup(): Promise<{
         config: account.checkIn,
         siteType: account.site_type,
         siteUrl: account.site_url,
+        authType: account.authType,
         accountDisabled: account.disabled,
       }),
     )

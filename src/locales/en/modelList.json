@@ -623,7 +623,7 @@
     "time": "Preview time",
     "title": "Preview prices"
   },
-  "pricingDescription": "Prices come from the site. Different billing units, such as million tokens, images, seconds and requests, are compared separately. Check the unit beside each quote; the site determines actual charges.",
+  "pricingDescription": "Estimated prices use published rates and billing rules when available. Different billing units, such as million tokens, images, seconds and requests, are compared separately. Check each quote's unit and estimate label; actual charges are determined by the site.",
   "pricingNote": "Model Pricing Note",
   "pricingNotes": {
     "accountChannelMinimum": "Input and output minima are calculated separately across channels available to your plan and may come from different channels. Actual charges depend on the selected channel.",
@@ -682,6 +682,7 @@
     "sortDesc": "Quota usage: high to low",
     "source": "Billing rules"
   },
+  "referencePrice": "Reference price",
   "refreshCatalog": "Refresh model list",
   "refreshData": "Refresh Data",
   "resetFilters": "Reset search and group filters",
@@ -945,6 +946,7 @@
       "loadKeysFailed": "Failed to load account keys: {{errorMessage}}",
       "loadKeysFailedFallback": "Failed to load account keys. Please try again later.",
       "loadModelsFailedFallback": "Failed to load models with the selected key. Please try again later.",
+      "loadModelsFailedFallbackDetail": "Please try again later.",
       "loadWithKey": "Load with selected key",
       "noKeysDescription": "Check the available API keys in key management, then reload.",
       "noKeysTitle": "No available keys found",
@@ -989,7 +991,8 @@
   "unavailableModelsHint": "Include already loaded models with no usable groups for this account. These models bypass group selection but still follow other filters. This does not fetch additional site-wide models. Applies to this page session only.",
   "unavailablePriceReasons": {
     "groupRatioUnavailable": "Prices are unavailable because this usable group has no multiplier.",
-    "keyGroupUnknown": "Prices are unavailable because this key's Sub2API group could not be resolved.",
+    "keyGroupUnknown": "This key's Sub2API group could not be resolved. Switch to a key assigned to a group to view its prices.",
+    "keyGroupUnknownTitle": "Key group not recognized",
     "modelListOnly": "Models are available for this key. Prices are unavailable.",
     "nativeQuotaOnly": "Only native quota pricing is available. See the site description.",
     "noFixedUnitPrice": "No fixed unit price is available for this model.",

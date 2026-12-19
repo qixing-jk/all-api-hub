@@ -26,6 +26,7 @@ import { hubwayProvider } from "./hubway"
 import { huihuiProvider } from "./huihui"
 import { linxiProvider } from "./linxiCheckIn"
 import { loxoProvider } from "./loxo"
+import { lunaAiProvider } from "./lunaAi"
 import { nexavlinksProvider } from "./nexavlinks"
 import { pmApiProvider } from "./pmapi"
 import { pmplanProvider } from "./pmplan"
@@ -90,6 +91,7 @@ const PROVIDER_BY_METHOD_ID = {
   [AUTO_CHECKIN_METHOD_IDS.HubwayDailyCheckIn]: hubwayProvider,
   [AUTO_CHECKIN_METHOD_IDS.XingyaDailyCheckIn]: xingyaProvider,
   [AUTO_CHECKIN_METHOD_IDS.RouterParkDailyCheckIn]: routerParkProvider,
+  [AUTO_CHECKIN_METHOD_IDS.LunaAiDailyCheckIn]: lunaAiProvider,
 } as const satisfies Record<CheckInMethodId, AutoCheckinProvider>
 
 export const autoCheckinMethodRegistry = createAutoCheckinMethodRegistry(

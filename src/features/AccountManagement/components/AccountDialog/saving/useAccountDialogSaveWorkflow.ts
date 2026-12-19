@@ -167,7 +167,7 @@ export function useAccountDialogSaveWorkflow({
   } = draft
   const shouldDeferAccountSaveSuccess = useCallback(
     (result: AccountSaveResponse) => {
-      const policy = getAccountDialogSitePolicy(siteType)
+      const policy = getAccountDialogSitePolicy(siteType, url)
 
       return (
         shouldDeferAccountSaveSuccessForAccountDialogSite({
@@ -187,6 +187,7 @@ export function useAccountDialogSaveWorkflow({
       autoProvisionKeyOnAccountAddMode,
       mode,
       siteType,
+      url,
     ],
   )
 
@@ -214,7 +215,7 @@ export function useAccountDialogSaveWorkflow({
 
     try {
       setIsSaving(true)
-      const policy = getAccountDialogSitePolicy(siteType)
+      const policy = getAccountDialogSitePolicy(siteType, url)
       const saveAnalyticsAction = startSaveAnalyticsAction()
       const duplicateConfirmed = await confirmDuplicateAccount()
       if (!duplicateConfirmed?.isCurrent()) {

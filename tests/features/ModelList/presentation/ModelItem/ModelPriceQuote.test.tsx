@@ -616,6 +616,43 @@ it("explains incomplete website rules without presenting a complete price or low
 })
 
 it.each([
+  [
+    "unsupported rules",
+    [{ code: PRICING_ISSUE_CODES.UNSUPPORTED_RULE }],
+    "exact",
+  ],
+  ["unavailable precision", [], "unavailable"],
+] as const)(
+  "derives the reference warning correctly for %s",
+  async (_reason, issues, precision) => {
+    const quote = quoteModelPrice(
+      { ...plan, rules: [], issues: [...issues] },
+      { purpose: PRICING_PURPOSES.TOKEN_INDEX, usage: { input: 1 } },
+    )
+    render(<ModelPriceQuote quote={quote} pricePrecision={precision} />)
+
+    await screen.findByText("modelList:scenario.calculationDetails")
+    if (!issues.length) {
+      expect(
+        screen.queryByText("modelList:referencePrice"),
+      ).not.toBeInTheDocument()
+      expect(
+        screen.queryByText(
+          "modelList:unavailablePriceReasons.pricingRulesUnavailable",
+        ),
+      ).not.toBeInTheDocument()
+      return
+    }
+    expect(await screen.findByText("modelList:referencePrice")).toBeVisible()
+    expect(
+      screen.getByText(
+        "modelList:unavailablePriceReasons.pricingRulesUnavailable",
+      ),
+    ).toBeVisible()
+  },
+)
+
+it.each([
   { inputTokens: 32000, reason: "unverifiedCacheBasis" },
   { inputTokens: undefined, reason: "numericRequirement" },
 ])(

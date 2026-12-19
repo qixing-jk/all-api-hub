@@ -47,6 +47,7 @@ export async function readSub2ApiCheckInAdmission(
   blocked: (
     reason: Sub2ApiCheckInRecoveryReason,
     observation?: Sub2ApiCheckInRecoveryObservation,
+    cause?: unknown,
   ) => Error = (reason, observation) =>
     new Sub2ApiCheckInRecoveryBlockedError(reason, observation),
   timeZone?: string,
@@ -54,8 +55,12 @@ export async function readSub2ApiCheckInAdmission(
   const read = await readDayStableCheckInObservation(
     () => readStatus({ ...request, observer: undefined }),
     timeZone,
-  ).catch(() => {
-    throw blocked(SUB2API_CHECK_IN_RECOVERY_REASONS.StatusUnavailable)
+  ).catch((cause) => {
+    throw blocked(
+      SUB2API_CHECK_IN_RECOVERY_REASONS.StatusUnavailable,
+      undefined,
+      cause,
+    )
   })
   if (!read) throw blocked(SUB2API_CHECK_IN_RECOVERY_REASONS.StatusUnavailable)
   const status = read.observation

@@ -134,6 +134,7 @@ export function useCheckInRedetection(
               config: result.account.checkIn,
               siteType: result.account.site_type,
               siteUrl: result.account.site_url,
+              authType: result.account.authType,
             }),
             detections: result.discovery.detections,
             saveRequired: false,
@@ -205,6 +206,7 @@ export function useCheckInRedetection(
         config: choiceAccount.checkIn,
         siteType: choiceAccount.site_type,
         siteUrl: choiceAccount.site_url,
+        authType: choiceAccount.authType,
       }).choices.filter(
         (choice) =>
           choice.detectionOutcome ===

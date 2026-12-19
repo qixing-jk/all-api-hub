@@ -225,6 +225,15 @@ describe("applySub2ApiPriceEstimates", () => {
         },
       }),
     ])
+    expect(result.groupAccess).toEqual({
+      kind: "authoritative",
+      usableGroups: ["9"],
+    })
+    expect(result.data.map((model) => model.enable_groups)).toEqual([
+      ["9"],
+      ["9"],
+    ])
+    expect(result.data[0]?.groupDisplayNames).toEqual({ "9": "vip" })
   })
 
   it("treats partial official token price rows as unavailable", () => {
@@ -772,6 +781,45 @@ it("keeps unresolved channel policy and ambiguous station rows out of estimated 
       source: { kind: "account" },
     })
   }
+})
+
+it("keeps channel token rates incomplete even when there is no additional request fee", () => {
+  const result = applySub2ApiPriceEstimates({
+    models: [{ id: "example-priced-model" }],
+    group: { groupId: "9", groupName: "vip" },
+    groupRates: { "9": 1 },
+    priceTable,
+    pricingCatalogs: {
+      channels: [
+        {
+          name: "channel",
+          platforms: [
+            {
+              groups: [{ id: 9 }],
+              supported_models: [
+                {
+                  name: "example-priced-model",
+                  pricing: {
+                    billing_mode: "token",
+                    input_price: 0.000001,
+                    output_price: 0.000002,
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  })
+
+  expect(result.data[0]?.pricingPlan?.rates.request?.amount).toBe(0)
+  expect(result.data[0]?.pricingPlan?.issues).toContainEqual({
+    code: "unsupported-rule",
+  })
+  expect(result.data[0]?.price_metadata).toMatchObject({
+    precision: "unavailable",
+  })
 })
 
 it.each([

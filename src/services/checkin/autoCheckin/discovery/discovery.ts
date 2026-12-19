@@ -280,9 +280,13 @@ export async function discoverCheckInMethods(
   input: CheckInDiscoveryInput,
 ): Promise<CheckInDiscoveryResult> {
   const registry = input.registry ?? autoCheckinMethodRegistry
-  const registrations = [
-    ...registry.getCandidates(input.account.site_type, input.account.site_url),
-  ].filter(({ id }) => !input.methodIds || input.methodIds.includes(id))
+  const registrations = registry
+    .getCandidates(
+      input.account.site_type,
+      input.account.site_url,
+      input.request?.auth.authType ?? input.account.authType,
+    )
+    .filter(({ id }) => !input.methodIds || input.methodIds.includes(id))
   const observedAt = input.observedAt ?? Date.now()
   const perAdapterTimeoutMs =
     input.perAdapterTimeoutMs ?? DEFAULT_PER_ADAPTER_TIMEOUT_MS
@@ -420,13 +424,14 @@ export function setCheckInSelection(input: {
   config: CheckInConfig
   siteType: SiteAccount["site_type"]
   siteUrl?: string
+  authType?: SiteAccount["authType"]
   mode: (typeof CHECK_IN_SELECTION_MODES)[keyof typeof CHECK_IN_SELECTION_MODES]
   methodId?: CheckInConfig["selection"]["methodId"]
   registry?: AutoCheckinMethodRegistry
 }): CheckInConfig {
   const registry = input.registry ?? autoCheckinMethodRegistry
   const candidateMethodIds = registry
-    .getCandidates(input.siteType, input.siteUrl)
+    .getCandidates(input.siteType, input.siteUrl, input.authType)
     .map(({ id }) => id)
   if (
     input.mode === CHECK_IN_SELECTION_MODES.Manual &&

@@ -1,5 +1,6 @@
 import type { SiteType } from "~/constants/siteType"
 import { getAccountSiteProductProfile } from "~/services/accounts/accountSiteProfile"
+import { getSub2ApiBrowserSessionDeployment } from "~/services/accountSiteDefinitions/sub2apiBrowserSessions"
 import { ACCOUNT_KEY_DEFAULT_CREATION_POLICIES as creationPolicies } from "~/services/apiAdapters/contracts/accountKeyResource"
 import {
   getInventorySecretAvailability,
@@ -131,10 +132,13 @@ const canUseAccountKeyProductCapabilities = <
   }
 
   if (account.authType === AuthTypeEnum.Cookie) {
+    // Browser-owned Sub2API sessions can expose an explicit read-only resource
+    // inventory while the matching origin tab remains open.
+    if (getSub2ApiBrowserSessionDeployment(account.baseUrl)) return true
     return (
       hasToken ||
       hasCookie ||
-      getAccountSiteProductProfile(account.siteType).auth
+      getAccountSiteProductProfile(account.siteType, account.baseUrl).auth
         .usesBrowserCookieSession === true
     )
   }

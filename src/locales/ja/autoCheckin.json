@@ -33,6 +33,7 @@
       "unknownAsset": "不明な資産",
       "wallet": "ウォレット報酬"
     },
+    "browserSessionReconnect": "ブラウザーのセッションを確認できませんでした。再接続するには、アカウントの編集画面で「{{action}}」を選択してください。{{message}}",
     "debug": {
       "evaluateUiOpenPretrigger": "開発用: 「UI を開いた時に今日のチェックインを事前起動」の条件を評価",
       "resetLastDailyRunDay": "開発用: 「本日のデイリーチェックイン実行済み」フラグをクリア",

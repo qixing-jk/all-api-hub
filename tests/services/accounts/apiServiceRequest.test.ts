@@ -861,6 +861,28 @@ describe("display account API context and native runtime keys", () => {
     )
   })
 
+  it("allows a Luna browser-session account without exporting its cookie", () => {
+    const context = createAccountApiRequestFromStoredAccount(
+      buildStoredAccount({
+        site_url: "https://luna-ai.shop",
+        site_type: SITE_TYPES.SUB2API,
+        authType: AuthTypeEnum.Cookie,
+        account_info: {
+          id: "2519",
+          username: "1193119293",
+          access_token: "",
+        },
+        cookieAuth: undefined,
+      }) as any,
+    )
+    expect(context.request.auth).toMatchObject({
+      authType: AuthTypeEnum.Cookie,
+      userId: "2519",
+      accessToken: "",
+      cookie: undefined,
+    })
+  })
+
   it("throws a stable error when a stored account has no supported auth type", () => {
     expect(() =>
       createAccountApiRequestFromStoredAccount(

@@ -43,6 +43,7 @@ import {
   getSub2ApiAuthPersistenceStatus,
   SUB2API_AUTH_PERSISTENCE_STATUSES,
 } from "~/services/apiService/sub2api/auth/authSession"
+import { isSub2ApiCookieBearerRequest } from "~/services/apiService/sub2api/auth/cookieSession"
 import {
   SUB2API_TOKEN_REFRESH_FAILURE_REASONS,
   Sub2ApiTokenRefreshError,
@@ -215,7 +216,9 @@ const fetchCurrentUserAndTodayUsage = async (
 const fetchCurrentUserWithRequest = async (
   request: ApiServiceRequest,
 ): Promise<Sub2ApiCurrentUser> => {
-  const jwtRequest = normalizeJwtRequest(request)
+  const jwtRequest = isSub2ApiCookieBearerRequest(request)
+    ? request
+    : normalizeJwtRequest(request)
   const { identity } = await fetchSub2ApiAuthIdentity(jwtRequest)
   const observedAt = Date.now()
   const scope = accountBalanceScope(request, {
@@ -280,7 +283,9 @@ type Sub2ApiUserInfo = {
 const fetchUserInfoWithRequest = async (
   request: ApiServiceRequest,
 ): Promise<Sub2ApiUserInfo> => {
-  const jwtRequest = normalizeJwtRequest(request)
+  const jwtRequest = isSub2ApiCookieBearerRequest(request)
+    ? request
+    : normalizeJwtRequest(request)
   const accessToken = normalizeAccessToken(jwtRequest.auth.accessToken)
   const { data, identity } = await fetchSub2ApiAuthIdentity(jwtRequest)
 

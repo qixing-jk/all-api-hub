@@ -126,11 +126,13 @@ export function AccountCheckInSection({
 }: AccountCheckInSectionProps) {
   const { t } = useTranslation(["accountDialog", "messages", "autoCheckin"])
   const { openFeedback, feedbackDialog } = useCheckInFeedback()
-  const inspection = inspectAccountCheckIn({
+  const selectionInput = {
     config: checkIn,
     siteType,
     siteUrl,
-  })
+    authType: nativePageDiscoveryIdentity?.authType,
+  }
+  const inspection = inspectAccountCheckIn(selectionInput)
   const candidateMethodIds = inspection.choices.map((choice) => choice.methodId)
   const loginMode = getCheckInAccountLoginMode(
     inspection.selectionState.status === CHECK_IN_SELECTION_STATUSES.Selected
@@ -238,9 +240,7 @@ export function AccountCheckInSection({
   ) =>
     onCheckInSelectionChange(
       setCheckInSelection({
-        config: checkIn,
-        siteType,
-        siteUrl,
+        ...selectionInput,
         mode: CHECK_IN_SELECTION_MODES.Manual,
         methodId,
       }),
@@ -248,9 +248,7 @@ export function AccountCheckInSection({
   const setAutomaticSelection = () => {
     onCheckInSelectionChange(
       setCheckInSelection({
-        config: checkIn,
-        siteType,
-        siteUrl,
+        ...selectionInput,
         mode: CHECK_IN_SELECTION_MODES.Automatic,
       }),
     )
@@ -377,16 +375,8 @@ export function AccountCheckInSection({
                   const candidateMethodId = candidateMethodIds.find(
                     (candidate) => candidate === methodId,
                   )
-                  if (!candidateMethodId) return
-                  onCheckInSelectionChange(
-                    setCheckInSelection({
-                      config: checkIn,
-                      siteType,
-                      siteUrl,
-                      mode: CHECK_IN_SELECTION_MODES.Manual,
-                      methodId: candidateMethodId,
-                    }),
-                  )
+                  if (candidateMethodId)
+                    switchToDetectedMethod(candidateMethodId)
                 }}
               >
                 <SelectTrigger

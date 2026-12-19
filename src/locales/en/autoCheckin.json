@@ -33,6 +33,7 @@
       "unknownAsset": "Unknown asset",
       "wallet": "Wallet award"
     },
+    "browserSessionReconnect": "The browser session could not be verified. To reconnect, edit this account and select “{{action}}”. {{message}}",
     "debug": {
       "evaluateUiOpenPretrigger": "Dev: Evaluate if 'Pre-trigger today's check-in when UI opens' conditions are met",
       "resetLastDailyRunDay": "Dev: Clear 'Daily check-in already run today' flag",

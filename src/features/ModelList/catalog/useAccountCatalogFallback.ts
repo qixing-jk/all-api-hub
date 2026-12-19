@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
+import { hasUnresolvedKeyGroup } from "~/features/ModelList/catalog/catalogModelCounts"
 import {
   getModelDataErrorCategory,
   getPricingModelCount,
@@ -97,7 +98,7 @@ export function useAccountCatalogFallback({
     fallbackCatalogLoadDiagnostic === null
       ? null
       : fallbackCatalogLoadDiagnostic.message ||
-        t("status.fallback.loadModelsFailedFallback")
+        t("status.fallback.loadModelsFailedFallbackDetail")
   const [fallbackStateScopeKey, setFallbackStateScopeKey] = useState<string>(
     MODEL_LIST_QUERY_SCOPE_VALUES.NONE,
   )
@@ -345,7 +346,9 @@ export function useAccountCatalogFallback({
         setLoadedFallbackRuntimeKeyId(runtimeKey.id)
         setSelectedFallbackRuntimeKeyId(runtimeKey.id)
         onCatalogLoaded()
-        toast.success(i18n.t("modelList:status.dataLoaded"))
+        if (!hasUnresolvedKeyGroup(context.pricing)) {
+          toast.success(i18n.t("modelList:status.dataLoaded"))
+        }
         trackModelDataLoadCompletion({
           result: PRODUCT_ANALYTICS_RESULTS.Success,
           sourceKind: PRODUCT_ANALYTICS_SOURCE_KINDS.ModelFallbackCatalog,

@@ -775,7 +775,9 @@ it.each([false, true])(
       />,
     )
     expect(screen.getByText(/0.157/)).toBeVisible()
-    expect(screen.getByText("scenario.websiteRulesUnavailable")).toBeVisible()
+    expect(
+      screen.getByText("unavailablePriceReasons.pricingRulesUnavailable"),
+    ).toBeVisible()
     expect(
       screen.queryByText("unavailablePriceReasons.pricingSourceUnavailable"),
     ).not.toBeInTheDocument()
@@ -908,6 +910,40 @@ it("removes trailing zeroes from native CNY published request prices", () => {
   expect(priceText("¥0.015 / scenario.requestUnit")).toBeVisible()
 })
 
+it("warns when native token rates are available but the source omits billing rules", () => {
+  const model = createModel({
+    pricingPlan: {
+      rates: {},
+      rules: [],
+      issues: [],
+      source: { kind: "account", rulesUnavailable: true },
+      groupMultiplier: "included",
+    },
+  })
+  render(
+    <ModelItemPricing
+      model={model}
+      calculatedPrice={{
+        ...createCalculatedPrice(),
+        perMillionTokens: {
+          input: { amount: 2, currency: "USD" },
+          output: { amount: 10, currency: "USD" },
+        },
+      }}
+      exchangeRate={7}
+      priceDisplay={{ target: "USD" }}
+      showPricing
+      isAvailableForUser
+      groupRatios={{}}
+    />,
+  )
+  expect(screen.getByText("referencePrice")).toBeVisible()
+  expect(
+    screen.getByText("unavailablePriceReasons.pricingRulesUnavailable"),
+  ).toBeVisible()
+  expect(priceText("USD:2/M")).toBeVisible()
+})
+
 it.each([true, false])(
   "shows native published USD rates normally (CNY=%s)",
   (showCny) => {
@@ -992,6 +1028,105 @@ it.each([
   },
 )
 
+it("labels a quote when its model pricing plan has incomplete rules", () => {
+  const rate = {
+    amount: 0.000003,
+    currency: "USD" as const,
+    unit: "token" as const,
+    per: 1,
+  }
+  const model = createModel({
+    pricingPlan: {
+      rates: { input: rate, output: { ...rate, amount: 0.000009 } },
+      rules: [],
+      issues: [{ code: PRICING_ISSUE_CODES.UNSUPPORTED_RULE }],
+      source: { kind: "account" },
+      groupMultiplier: "included",
+    },
+    price_metadata: {
+      source: MODEL_PRICE_SOURCE_KINDS.CHANNEL_PRICING,
+      precision: MODEL_PRICE_PRECISION_KINDS.EXACT,
+    },
+  })
+  const quote = quoteModelPrice(
+    {
+      rates: { input: rate, output: { ...rate, amount: 0.000009 } },
+      rules: [],
+      issues: [],
+      source: { kind: "account" },
+      groupMultiplier: "included",
+    },
+    { purpose: PRICING_PURPOSES.TOKEN_INDEX, usage: { input: 1 } },
+  )
+
+  render(
+    <ModelItemPricing
+      model={model}
+      calculatedPrice={{ ...createCalculatedPrice(), quote } as any}
+      exchangeRate={1}
+      priceDisplay={{ target: "USD" }}
+      showPricing
+      isAvailableForUser
+      groupRatios={{}}
+    />,
+  )
+
+  expect(screen.getByText("referencePrice")).toBeVisible()
+  expect(
+    screen.getByText("unavailablePriceReasons.pricingRulesUnavailable"),
+  ).toBeVisible()
+})
+
+it("labels published reference rates when the model pricing rules are incomplete", () => {
+  const rate = {
+    amount: 0.000003,
+    currency: "USD" as const,
+    unit: "token" as const,
+    per: 1,
+  }
+  const model = createModel({
+    pricingPlan: {
+      rates: { input: rate, output: { ...rate, amount: 0.000009 } },
+      rules: [],
+      issues: [{ code: PRICING_ISSUE_CODES.UNSUPPORTED_RULE }],
+      source: { kind: "account" },
+      groupMultiplier: "included",
+    },
+    price_metadata: {
+      source: MODEL_PRICE_SOURCE_KINDS.CHANNEL_PRICING,
+      precision: MODEL_PRICE_PRECISION_KINDS.UNAVAILABLE,
+      unavailable_reason:
+        MODEL_UNAVAILABLE_PRICE_REASONS.PRICING_SOURCE_UNAVAILABLE,
+    },
+  })
+
+  render(
+    <ModelItemPricing
+      model={model}
+      calculatedPrice={
+        {
+          kind: CALCULATED_PRICE_KINDS.UNAVAILABLE,
+          isComparisonActive: false,
+          publishedPricing: {
+            source: { kind: "account" },
+            schedule: [{ id: "base", conditions: [], rates: { input: rate } }],
+          },
+        } as any
+      }
+      exchangeRate={1}
+      priceDisplay={{ target: "USD" }}
+      showPricing
+      isAvailableForUser
+      groupRatios={{}}
+    />,
+  )
+
+  expect(screen.getByText("referencePrice")).toBeVisible()
+  expect(
+    screen.getByText("unavailablePriceReasons.pricingRulesUnavailable"),
+  ).toBeVisible()
+})
+
 it.each([true, false])(
   "shows published CNY rates while browsing (CNY=%s)",
   (showCny) => {
@@ -1030,6 +1165,10 @@ it.each([true, false])(
       />,
     )
     expect(priceText(showCny ? "CNY:20/M" : "USD:4/M")).toBeVisible()
+    expect(screen.queryByText("referencePrice")).not.toBeInTheDocument()
+    expect(
+      screen.queryByText("unavailablePriceReasons.pricingRulesUnavailable"),
+    ).not.toBeInTheDocument()
     expect(
       screen.queryByText("unavailablePriceReasons.pricingSourceUnavailable"),
     ).not.toBeInTheDocument()

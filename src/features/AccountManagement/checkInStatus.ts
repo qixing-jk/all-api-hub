@@ -42,7 +42,7 @@ export const CHECK_IN_CONFIGURATION_ACTIONS = {
 } as const
 
 type StatusAccount = Pick<DisplaySiteData, "checkIn" | "siteType"> &
-  Partial<Pick<DisplaySiteData, "baseUrl" | "disabled">>
+  Partial<Pick<DisplaySiteData, "baseUrl" | "disabled" | "authType">>
 type KnownStatus = Extract<
   CheckInMethodStatus,
   { outcome: typeof CHECK_IN_METHOD_STATUS_OUTCOMES.Known }
@@ -87,6 +87,7 @@ export function isSelectedCheckInStatusCurrent(
     config: account.checkIn,
     siteType: account.siteType,
     siteUrl: account.baseUrl,
+    authType: account.authType,
   })
   if (!methodId) return false
   const status = account.checkIn.methodKnowledge.methods[methodId]?.status
@@ -103,6 +104,7 @@ export function getSiteCheckInDisplayState(
     config: account.checkIn,
     siteType: account.siteType,
     siteUrl: account.baseUrl,
+    authType: account.authType,
   }
   const methodId = resolveSelectedCheckInMethod(input)
   if (!methodId) {
@@ -176,6 +178,7 @@ export function getAccountCheckInAutomationState(
     config: account.checkIn,
     siteType: account.siteType,
     siteUrl: account.baseUrl,
+    authType: account.authType,
   })
   if (
     !executionEligibility.eligible &&

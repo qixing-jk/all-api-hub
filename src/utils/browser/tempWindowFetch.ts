@@ -139,7 +139,7 @@ export async function executeProtectionBypassTask<
   }
   if (localHooks?.beforeNativePageAction)
     throw new Error("Native mutation guards require background execution")
-  if (localHooks?.beforeFetchDispatch)
+  if (localHooks?.beforeFetchDispatch || localHooks?.boundCheckIn)
     throw new Error("Browser fetch guards require background execution")
   return await sendRuntimeMessage({
     action: RuntimeActionIds.ProtectionBypassExecuteTask,
@@ -324,6 +324,7 @@ export async function tempWindowNewApiSessionRead(
  */
 export async function tempWindowTurnstileFetch(
   params: TempWindowTurnstileFetchParams,
+  localHooks?: TempContextTaskLocalHooks,
 ): Promise<TempWindowTurnstileFetch> {
   const payload: TempWindowTurnstileFetchParams = {
     ...params,
@@ -336,10 +337,16 @@ export async function tempWindowTurnstileFetch(
     tempWindowRequestSource: _ignoredSource,
     ...taskParams
   } = payload
-  return await executeProtectionBypassTask({
-    execution,
-    task: { kind: TEMP_CONTEXT_TASK_KINDS.TurnstileFetch, params: taskParams },
-  })
+  return await executeProtectionBypassTask(
+    {
+      execution,
+      task: {
+        kind: TEMP_CONTEXT_TASK_KINDS.TurnstileFetch,
+        params: taskParams,
+      },
+    },
+    localHooks,
+  )
 }
 
 /**

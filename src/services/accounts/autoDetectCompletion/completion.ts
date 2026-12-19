@@ -241,7 +241,7 @@ export async function completeAutoDetectedAccount(
   )
   const registry = options?.registry ?? autoCheckinMethodRegistry
   const candidateMethodIds = registry
-    .getCandidates(siteType, url)
+    .getCandidates(siteType, url, requestedAuthType)
     .map(({ id }) => id)
   const canProbeEarly =
     candidateMethodIds.length > 0 && Boolean(earlyUserId) && earlyHasAuth

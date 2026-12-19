@@ -48,6 +48,17 @@ describe("sub2ApiContentSessionExtractor", () => {
       )
     })
 
+    it("never probes Luna with local-storage credentials", async () => {
+      vi.stubGlobal("location", new URL("https://luna-ai.shop/points"))
+      const fetch = vi.fn()
+      vi.stubGlobal("fetch", fetch)
+      expect(
+        await sub2ApiContentSessionExtractor.probe!({
+          siteTypeHint: SITE_TYPES.UNKNOWN,
+        }),
+      ).toBeNull()
+      expect(fetch).not.toHaveBeenCalled()
+    })
     it.each([
       ["another protocol", { success: true, data: { id: 123 } }, 200],
       [
@@ -350,6 +361,34 @@ describe("sub2ApiContentSessionExtractor", () => {
         expect(fetchMock).not.toHaveBeenCalled()
       },
     )
+  })
+
+  it("does not probe Luna with cookies alone during passive extraction", async () => {
+    vi.stubGlobal("location", new URL("https://luna-ai.shop/points"))
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          code: 0,
+          data: { id: 123, username: "luna-user", balance: 4.5 },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    )
+    vi.stubGlobal("fetch", fetchMock)
+
+    expect(
+      sub2ApiContentSessionExtractor.canExtract({
+        siteTypeHint: SITE_TYPES.SUB2API,
+        url: "https://luna-ai.shop/points",
+      }),
+    ).toBe(true)
+    await expect(
+      sub2ApiContentSessionExtractor.extract({
+        siteTypeHint: SITE_TYPES.SUB2API,
+        url: "https://luna-ai.shop/points",
+      }),
+    ).resolves.toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it.each([

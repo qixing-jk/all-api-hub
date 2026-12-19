@@ -606,7 +606,7 @@
     "time": "预览时间",
     "title": "查看分时价格"
   },
-  "pricingDescription": "价格来自站点。不同计费单位（如百万 Token、张、秒、次）分别比较，请留意每条报价的单位。实际扣费以站点为准。",
+  "pricingDescription": "估算价格根据可获取的公开费率和计费规则计算。不同计费单位（如百万 Token、张、秒、次）分别比较，请留意每条报价的单位和估算标记；实际扣费以站点为准。",
   "pricingNote": "模型定价说明",
   "pricingNotes": {
     "accountChannelMinimum": "当前套餐可用渠道的输入、输出最低价分别计算，可能来自不同渠道；实际费用取决于请求所用渠道。",
@@ -665,6 +665,7 @@
     "sortDesc": "额度消耗：从高到低",
     "source": "计费规则"
   },
+  "referencePrice": "参考价",
   "refreshCatalog": "刷新模型列表",
   "refreshData": "刷新数据",
   "resetFilters": "重置搜索和分组筛选",
@@ -924,6 +925,7 @@
       "loadKeysFailed": "加载账号密钥失败：{{errorMessage}}",
       "loadKeysFailedFallback": "加载账号密钥失败，请稍后重试。",
       "loadModelsFailedFallback": "使用所选密钥加载模型失败，请稍后重试。",
+      "loadModelsFailedFallbackDetail": "请稍后重试。",
       "loadWithKey": "使用所选密钥加载",
       "noKeysDescription": "请在密钥管理中检查可用的 API 密钥，然后重新加载。",
       "noKeysTitle": "未找到可用密钥",
@@ -966,7 +968,8 @@
   "unavailableModelsHint": "额外显示已获取数据中，当前账号明确没有可用分组的模型。这些模型不受分组选择限制，但仍受其他筛选条件限制；不会额外获取全站模型。仅当前页面会话有效。",
   "unavailablePriceReasons": {
     "groupRatioUnavailable": "价格不可用，因为当前可用分组没有分组倍率。",
-    "keyGroupUnknown": "价格不可用，因为无法解析此密钥的 Sub2API 分组。",
+    "keyGroupUnknown": "无法解析此密钥的 Sub2API 分组。请切换到已分配分组的密钥以查看价格。",
+    "keyGroupUnknownTitle": "无法识别密钥分组",
     "modelListOnly": "此密钥可使用这些模型，但价格不可用。",
     "nativeQuotaOnly": "仅提供站点原生额度计价，请参阅站点说明。",
     "noFixedUnitPrice": "该模型没有可用的固定单价。",

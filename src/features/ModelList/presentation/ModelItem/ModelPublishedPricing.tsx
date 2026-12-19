@@ -82,6 +82,7 @@ export function ModelPublishedPricing({
   details = false,
   isAvailableForUser = true,
   pricePrecision,
+  isReferencePrice = false,
   sourceLabel,
   effectiveGroup,
   metadata,
@@ -98,6 +99,7 @@ export function ModelPublishedPricing({
   details?: boolean
   isAvailableForUser?: boolean
   pricePrecision?: ModelPricePrecisionKind
+  isReferencePrice?: boolean
   sourceLabel?: string
   effectiveGroup?: string
   metadata?: React.ReactNode
@@ -237,6 +239,14 @@ export function ModelPublishedPricing({
     pricing.source.notes?.some(
       (note) => note.kind === PRICING_SOURCE_NOTE_KINDS.ROUTING_CONTEXT,
     )
+  const referencePriceBadge = isReferencePrice ? (
+    <Badge
+      variant="warning"
+      title={t("unavailablePriceReasons.pricingRulesUnavailable")}
+    >
+      {t("referencePrice")}
+    </Badge>
+  ) : null
   const priceSchedule = (
     <ModelPricingSchedule
       compact={!details}
@@ -281,6 +291,7 @@ export function ModelPublishedPricing({
             <>
               {metadata}
               {priceEvidence}
+              {referencePriceBadge}
             </>
           }
         >
@@ -346,6 +357,7 @@ export function ModelPublishedPricing({
                   })}
                 </span>
               )}
+            {referencePriceBadge}
             {metadata}
             {extra && (
               <CollapsibleTrigger asChild>
@@ -389,11 +401,19 @@ export function ModelPublishedPricing({
           {t("scenario.additionalChargesExcluded")}
         </p>
       )}
-      {!details && !hasExplanation && pricing.source.rulesUnavailable && (
+      {isReferencePrice && (
         <p className="text-muted-foreground">
-          {t("scenario.websiteRulesUnavailable")}
+          {t("unavailablePriceReasons.pricingRulesUnavailable")}
         </p>
       )}
+      {!isReferencePrice &&
+        !details &&
+        !hasExplanation &&
+        pricing.source.rulesUnavailable && (
+          <p className="text-muted-foreground">
+            {t("scenario.websiteRulesUnavailable")}
+          </p>
+        )}
       {!details && !conditional && hasCompactExplanation && (
         <ModelPricingSchedule schedule={[]} source={compactSource} />
       )}

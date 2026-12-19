@@ -73,6 +73,7 @@ export function ModelPriceQuote({
   effectiveGroup,
   groupMultiplier,
   pricePrecision,
+  isReferencePrice = false,
 }: {
   quote: QuoteResult
   priceDisplay?: PriceDisplay
@@ -89,6 +90,7 @@ export function ModelPriceQuote({
   effectiveGroup?: string
   groupMultiplier?: number
   pricePrecision?: ModelPricePrecisionKind
+  isReferencePrice?: boolean
 }) {
   const [showCalculation, setShowCalculation] = useState(false)
   const calculationId = useId()
@@ -126,6 +128,11 @@ export function ModelPriceQuote({
       </>
     )
   }
+  const showsReferencePrice =
+    isReferencePrice ||
+    quote.issues.some(
+      (issue) => issue.code === PRICING_ISSUE_CODES.UNSUPPORTED_RULE,
+    )
   const navigation = usePricingScenarioNavigation()
   const conditionTarget = getPricingConditionTarget(quote)
   const conditionTargets = getPricingConditionTargets(quote)
@@ -409,6 +416,14 @@ export function ModelPriceQuote({
                 : pricePrecision
             }
           />
+          {showsReferencePrice && (
+            <Badge
+              variant="warning"
+              title={t("unavailablePriceReasons.pricingRulesUnavailable")}
+            >
+              {t("referencePrice")}
+            </Badge>
+          )}
           {quote.status === QUOTE_STATUSES.COMPLETE &&
             (metadata ??
               (isLowestPrice && (
@@ -474,6 +489,11 @@ export function ModelPriceQuote({
               omittedMeters.map((meter) => meterLabels[meter]),
             ),
           })}
+        </p>
+      )}
+      {showSummary && showsReferencePrice && (
+        <p className="text-muted-foreground">
+          {t("unavailablePriceReasons.pricingRulesUnavailable")}
         </p>
       )}
       {showSummary &&

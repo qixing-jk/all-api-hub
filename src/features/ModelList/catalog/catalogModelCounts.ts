@@ -1,5 +1,8 @@
 import type { ModelCatalogSnapshot } from "~/services/modelCatalog/snapshot"
-import { isModelPriceUnavailable } from "~/services/modelList/pricingModel"
+import {
+  isModelPriceUnavailable,
+  MODEL_UNAVAILABLE_PRICE_REASONS,
+} from "~/services/modelList/pricingModel"
 import { hasPricingPlanRates } from "~/services/modelPricing/pricingRates"
 import { hasNativeRequestPrice } from "~/services/models/modelDisplayFacts"
 
@@ -34,4 +37,17 @@ export function hasOnlyUnpricedModels(
   missingPriceCount: number,
 ) {
   return totalModels > 0 && missingPriceCount === totalModels
+}
+
+/** A loaded key with an unresolved group needs recovery instead of a success toast. */
+export function hasUnresolvedKeyGroup(
+  catalog: ModelCatalogSnapshot | null | undefined,
+) {
+  return (
+    catalog?.data.some(
+      (model) =>
+        model.price_metadata?.unavailable_reason ===
+        MODEL_UNAVAILABLE_PRICE_REASONS.KEY_GROUP_UNKNOWN,
+    ) ?? false
+  )
 }

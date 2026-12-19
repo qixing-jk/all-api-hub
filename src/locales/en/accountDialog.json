@@ -484,7 +484,8 @@
     "openLdohSiteList": "Open LDOH site list",
     "openrouterBootstrap": "Create an OpenRouter Management Key",
     "openrouterBootstrapInfo": "This action creates a new Management Key in OpenRouter, then uses it to detect and fill in the account details.",
-    "reDetectInfo": "If credentials or site protocol change, sign in to the same account and select Re-detect. A different account never replaces this setup."
+    "reDetectInfo": "If credentials or site protocol change, sign in to the same account and select “{{action}}”. A different account never replaces this setup.",
+    "refreshBrowserSession": "Sign in to the site in an open tab. Connecting can renew the website session once."
   },
   "login": {
     "automaticRecovery": "Automatically recover login",
@@ -596,7 +597,8 @@
     "creatingOpenRouterManagementKey": "Creating OpenRouter Management Key...",
     "detecting": "Detecting...",
     "manualAdd": "Manual Add",
-    "reDetect": "Re-detect"
+    "reDetect": "Re-detect",
+    "refreshBrowserSession": "Refresh and connect browser session"
   },
   "nanoGptCredentials": {
     "eventHistoryUnsupported": "NanoGPT provides aggregate usage only, not individual usage-history records.",
@@ -662,8 +664,8 @@
       "description": "After applying this setup, this account will switch from {{fromType}} to {{targetType}}.",
       "title": "Review the site protocol change"
     },
-    "preHint": "Re-detect refreshes this draft from the signed-in session. A site protocol change is offered only after verifying the same account.",
-    "preHintMissingSavedUserId": "This account has no saved User ID. Re-detect will keep its site type until you save a User ID.",
+    "preHint": "Select “{{action}}” to update this draft from your signed-in session. A site protocol change is offered only after verifying the same account.",
+    "preHintMissingSavedUserId": "This account has no saved User ID. “{{action}}” will keep its site type until you save a User ID.",
     "preservedAssets": "Balance history, tags, notes, exchange rate, and automatic check-in settings stay unchanged.",
     "saveAndMigrate": "Save & migrate",
     "saved_identity_missing": {
@@ -708,6 +710,7 @@
     },
     "browserCookieSession": "Uses the browser session for this site. Cookie import is optional. If the session expires or the browser signs into another account, sign into the saved account again and refresh.",
     "browserCookieSessionOnly": "Uses this browser’s current site login. Sign into the saved account on the site, then retry. Imported Cookies are not supported.",
+    "browserSessionRequiresChromium": "Choose Manual Add and enter your Luna dashboard Access Token. To use your signed-in Luna session, open this extension in Chrome or Edge.",
     "cookieWarning": "Prefer access tokens. Cookie auth requires importing a session cookie, and it may expire/renew and stop working, requiring re-import; for multiple accounts on the same site, import a session cookie per account. Use only when necessary.",
     "currentLoginAlreadyAdded": "Current login already added",
     "editNow": "Edit Now",

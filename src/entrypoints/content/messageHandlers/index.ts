@@ -48,10 +48,12 @@ import {
 } from "~/services/apiService/sub2api/oauth/content"
 import { showAccessTokenCue } from "~/services/browsingContext/newApiAccessTokenPage/cue"
 import { showGitHubFeedbackHint } from "~/services/checkin/feedback/githubHint"
+import { getExtensionURL } from "~/utils/browser/runtime"
 import { onRuntimeMessage } from "~/utils/browser/runtimeMessages"
 
 import { handleCheckAliyunGuard } from "./handlers/aliyunGuard"
 import { handleInspectCredentialPage } from "./handlers/credentialPage"
+import { handleSub2ApiBrowserSession } from "./handlers/sub2apiBrowserSession"
 
 /**
  * Registers content-script message handlers for fetching storage data,
@@ -59,7 +61,7 @@ import { handleInspectCredentialPage } from "./handlers/credentialPage"
  * Each branch replies via sendResponse so browser.runtime ports stay alive.
  */
 export function setupContentMessageHandlers() {
-  return onRuntimeMessage((request, _sender, sendResponse) => {
+  return onRuntimeMessage((request, sender, sendResponse) => {
     if (
       request.action === RuntimeActionIds.ContentPrepareNewApiTokenSession ||
       request.action === RuntimeActionIds.ContentNewApiTokenPasskey ||
@@ -207,6 +209,12 @@ export function setupContentMessageHandlers() {
     if (request.action === RuntimeActionIds.ContentGetUserFromLocalStorage) {
       return handleGetUserFromLocalStorage(request, sendResponse)
     }
+    if (
+      request.action === RuntimeActionIds.ContentConnectSub2ApiBrowserSession ||
+      request.action === RuntimeActionIds.ContentDescribeSub2ApiBrowserSession
+    ) {
+      return handleSub2ApiBrowserSession(request, sender, sendResponse)
+    }
 
     if (request.action === RuntimeActionIds.ContentGetDocumentState) {
       sendResponse({
@@ -244,6 +252,11 @@ export function setupContentMessageHandlers() {
     }
 
     if (request.action === RuntimeActionIds.ContentPerformTempWindowFetch) {
+      if (
+        request.browserSession &&
+        (!sender.url?.startsWith(getExtensionURL("")) || window.top !== window)
+      )
+        return
       return handlePerformTempWindowFetch(request, sendResponse)
     }
 

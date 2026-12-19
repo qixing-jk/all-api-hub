@@ -123,6 +123,7 @@ export default function ResultsTableRow({
                     config: account.checkIn,
                     siteType: account.siteType,
                     siteUrl: account.baseUrl,
+                    authType: account.authType,
                   }) ?? undefined
                 }
               />

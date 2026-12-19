@@ -68,6 +68,7 @@ export function useAccountEditRouteAction({
             config: account.checkIn,
             siteType: account.siteType,
             siteUrl: account.baseUrl,
+            authType: account.authType,
           }),
         )
           ? ACCOUNT_FORM_SECTIONS.AUTH

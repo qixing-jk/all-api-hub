@@ -90,6 +90,7 @@ export async function validateAndSaveAccount(
     sub2apiAuth,
     aimlApiAuth,
     normalizedSiteType,
+    browserOwnedCookieSession,
     sessionCookieHeader,
   } = normalizeAccountSaveInput(request)
   const { options = {} } = request
@@ -97,6 +98,7 @@ export async function validateAndSaveAccount(
   // 表单验证
   if (
     !isValidAccount({
+      url,
       loginChange: request.loginChange,
       loginMethods: request.loginChange
         ? getAccountLoginMethods({
@@ -130,6 +132,7 @@ export async function validateAndSaveAccount(
       siteType: normalizedSiteType,
       accessToken,
       userId,
+      browserOwnedCookieSession,
       ...(aimlApiAuth ? { aimlApiKey: aimlApiAuth.apiKey } : {}),
     })
   } catch (error) {

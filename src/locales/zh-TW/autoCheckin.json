@@ -33,6 +33,7 @@
       "unknownAsset": "未知資產",
       "wallet": "錢包獎勵"
     },
+    "browserSessionReconnect": "無法確認瀏覽器工作階段是否有效。如需重新連線，請編輯帳號並選取「{{action}}」。{{message}}",
     "debug": {
       "evaluateUiOpenPretrigger": "開發：解釋“開啟介面時提前觸發今日簽到”是否滿足條件",
       "resetLastDailyRunDay": "開發：清除“今天已執行過每日簽到”標記",

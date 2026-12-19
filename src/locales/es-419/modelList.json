@@ -639,7 +639,7 @@
     "time": "Hora de vista previa",
     "title": "Vista previa de precios"
   },
-  "pricingDescription": "Los precios provienen del sitio. Las unidades de cobro, como millones de tokens, imágenes, segundos y solicitudes, se comparan por separado. Revisa la unidad de cada cotización; el sitio determina los cargos reales.",
+  "pricingDescription": "Los precios estimados se calculan con las tarifas y reglas de cobro publicadas cuando están disponibles. Las unidades de cobro, como millones de tokens, imágenes, segundos y solicitudes, se comparan por separado. Revisa la unidad y la etiqueta de estimación; el sitio determina los cargos reales.",
   "pricingNote": "Nota sobre precios de modelos",
   "pricingNotes": {
     "accountChannelMinimum": "Los mínimos de entrada y salida se calculan por separado entre los canales disponibles para tu plan y pueden corresponder a canales distintos. El costo real depende del canal seleccionado.",
@@ -698,6 +698,7 @@
     "sortDesc": "Consumo de cuota: de mayor a menor",
     "source": "Reglas de facturación"
   },
+  "referencePrice": "Precio de referencia",
   "refreshCatalog": "Actualizar lista de modelos",
   "refreshData": "Actualizar datos",
   "resetFilters": "Restablecer búsqueda y grupos",
@@ -965,6 +966,7 @@
       "loadKeysFailed": "No se pudieron cargar las claves de cuenta: {{errorMessage}}",
       "loadKeysFailedFallback": "No se pudieron cargar las claves de cuenta. Inténtalo de nuevo más tarde.",
       "loadModelsFailedFallback": "No se pudieron cargar modelos con la clave seleccionada. Inténtalo de nuevo más tarde.",
+      "loadModelsFailedFallbackDetail": "Inténtalo de nuevo más tarde.",
       "loadWithKey": "Cargar con la clave seleccionada",
       "noKeysDescription": "Revisa las claves de API disponibles en la gestión de claves y vuelve a cargar.",
       "noKeysTitle": "No se encontraron claves disponibles",
@@ -1011,7 +1013,8 @@
   "unavailableModelsHint": "Incluir modelos ya cargados sin grupos utilizables para esta cuenta. Estos modelos omiten la selección de grupos, pero siguen sujetos a los demás filtros. No se obtienen modelos adicionales de todo el sitio. Solo se aplica durante esta sesión de la página.",
   "unavailablePriceReasons": {
     "groupRatioUnavailable": "El precio no está disponible porque este grupo utilizable no tiene multiplicador.",
-    "keyGroupUnknown": "Los precios no están disponibles porque no se pudo resolver el grupo de Sub2API de esta clave.",
+    "keyGroupUnknown": "No se pudo resolver el grupo de Sub2API de esta clave. Cambia a una clave asignada a un grupo para ver sus precios.",
+    "keyGroupUnknownTitle": "No se reconoce el grupo de la clave",
     "modelListOnly": "Los modelos están disponibles para esta clave. Los precios no están disponibles.",
     "nativeQuotaOnly": "Solo hay precios en cuotas del proveedor. Consulta la descripción del sitio.",
     "noFixedUnitPrice": "Este modelo no tiene un precio unitario fijo disponible.",

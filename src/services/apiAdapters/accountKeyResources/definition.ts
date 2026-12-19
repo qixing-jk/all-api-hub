@@ -70,7 +70,11 @@ export type AccountKeyCreateMutation<TDetail> = {
   createdSecret?: AccountKeyEditorSubmitResult["createdSecret"]
 }
 
-export type AccountKeyFactContext = { authority: string; observedAt: number }
+export type AccountKeyFactContext = {
+  authority: string
+  observedAt: number
+  readOnly?: boolean
+}
 
 export type AccountKeyResourceDefinition<
   TConfig,

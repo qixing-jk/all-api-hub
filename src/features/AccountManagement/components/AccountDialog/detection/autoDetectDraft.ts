@@ -87,6 +87,7 @@ export function normalizeDetectedCheckIn(
 
 /** Fills recoverable gaps while preserving values already owned by the user. */
 export function mergeAutoDetectRecoveryIntoDraft(params: {
+  url?: string
   draft: AccountDialogDraft
   recoveryData: AccountAutoDetectRecoveryData
   nextSiteType: AccountSiteType
@@ -100,7 +101,16 @@ export function mergeAutoDetectRecoveryIntoDraft(params: {
     hasExplicitAuthType,
     sub2apiRefreshTokenPreferenceChanged,
   } = params
-  const policy = getAccountDialogSitePolicy(nextSiteType)
+  const authType =
+    !hasExplicitAuthType && recoveryData.authType
+      ? recoveryData.authType
+      : draft.authType
+  const policy = getAccountDialogSitePolicy(
+    nextSiteType,
+    params.url,
+    undefined,
+    authType,
+  )
   const recoverString = (current: string, recovered: string | undefined) => {
     const normalizedCurrent = current.trim()
     const normalizedRecovered = recovered?.trim() ?? ""
@@ -130,10 +140,7 @@ export function mergeAutoDetectRecoveryIntoDraft(params: {
       draft.exchangeRate,
       recoveryData.exchangeRate?.toString(),
     ),
-    authType:
-      !hasExplicitAuthType && recoveryData.authType
-        ? recoveryData.authType
-        : draft.authType,
+    authType,
     cookieAuthSessionCookie: policy.allowCookieAuthSession
       ? recoverString(
           draft.cookieAuthSessionCookie,

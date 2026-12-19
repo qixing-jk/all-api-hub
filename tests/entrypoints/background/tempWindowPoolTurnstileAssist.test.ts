@@ -9,8 +9,16 @@ import {
 } from "vitest"
 
 import { RuntimeActionIds } from "~/constants/runtimeActions"
+import { SITE_TYPES } from "~/constants/siteType"
+import {
+  API_DIRECT_REQUEST_REASONS,
+  API_TRANSPORT_CURRENT_TAB_FALLBACK_MODES,
+  API_TRANSPORT_FETCH_CONTEXT_KINDS,
+} from "~/services/apiTransport/type"
 import { createTempContextTurnstileAssist } from "~/services/browsingContext/tempPage/turnstileAssist"
 import { TURNSTILE_ASSIST_PRESENTATIONS } from "~/services/checkin/turnstile/assistPresentation"
+import { AuthTypeEnum } from "~/types/auth"
+import { TEMP_WINDOW_TURNSTILE_STATUSES } from "~/types/tempWindowFetch"
 import { TURNSTILE_PRE_TRIGGER_KINDS } from "~/types/turnstile"
 
 import { advanceTempWindowTimersUntil } from "./advanceTempWindowTimers"
@@ -407,6 +415,160 @@ describe("tempWindowPool Turnstile assist turns", () => {
       )
       .map(([windowId]) => windowId)
   }
+
+  it("checks admission after receiving the token before sending to the verification tab", async () => {
+    const blocked = new Error("account unavailable")
+    const beforeFetchDispatch = vi.fn().mockRejectedValue(blocked)
+    const sendResponse = vi.fn()
+    const pending = fetchFromPool(
+      {
+        originUrl: "https://luna-ai.shop",
+        pageUrl: "https://luna-ai.shop/points",
+        fetchUrl: "https://luna-ai.shop/api/v1/user/points/check-in",
+        fetchOptions: { method: "POST" },
+        requestId: "guarded-checkin",
+      },
+      sendResponse,
+      { beforeFetchDispatch },
+    )
+    await settleTempContextReadiness()
+    expect(beforeFetchDispatch).not.toHaveBeenCalled()
+    contentWaits.get(createdContexts[0]!.tabId)!.resolve({
+      success: true,
+      status: TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained,
+      token: "verified",
+      detection: { hasTurnstile: true, reasons: [], score: 1 },
+    })
+    await expect(pending).rejects.toBe(blocked)
+    expect(beforeFetchDispatch).toHaveBeenCalledOnce()
+    expect(sendResponse).not.toHaveBeenCalled()
+    expect(
+      sendMessageMock.mock.calls.some(
+        ([, message]) =>
+          message.action === RuntimeActionIds.ContentPerformTempWindowFetch,
+      ),
+    ).toBe(false)
+  })
+
+  it.each([
+    "success",
+    "uncertain",
+    "wrong endpoint",
+    "wrong origin",
+    "wrong account",
+    "wrong method",
+    "wrong field",
+    "wrong cookie store",
+    "challenge document",
+  ])(
+    "returns the bound document outcome without posting in the verification tab (%s)",
+    async (outcome) => {
+      const sendResponse = vi.fn()
+      const error = new Error("unconfirmed write")
+      const origin = "https://luna-ai.shop"
+      const fetchContext = {
+        kind: API_TRANSPORT_FETCH_CONTEXT_KINDS.CURRENT_TAB,
+        origin,
+        tabId: 42,
+        browserSession: { id: "lease", userId: "7" },
+      } as const
+      const resume = vi
+        .spyOn(
+          await import("~/services/apiService/sub2api/auth/browserSessionClient"),
+          "resumeSub2ApiCheckInSession",
+        )
+        .mockResolvedValue(fetchContext)
+      const post = vi
+        .spyOn(
+          await import("~/services/apiService/sub2api/checkin/lunaAiCheckIn"),
+          "postLunaAiCheckIn",
+        )
+        .mockImplementation(async () => {
+          if (outcome === "uncertain") throw error
+          return { ok: true, status: 200, headers: {}, body: { awarded: true } }
+        })
+      const boundCheckIn = {
+        request: {
+          accountId: "saved",
+          baseUrl: origin,
+          siteType: SITE_TYPES.SUB2API,
+          auth: { authType: AuthTypeEnum.Cookie, userId: "7" },
+          directRequestReason: API_DIRECT_REQUEST_REASONS.CallerManaged,
+          currentTabFallback: API_TRANSPORT_CURRENT_TAB_FALLBACK_MODES.Forbid,
+          fetchContext: { ...fetchContext, tabId: 42 },
+        },
+        beforeResume: vi.fn(),
+        prepareDispatch: vi.fn().mockResolvedValue(vi.fn()),
+      }
+      const pending = fetchFromPool(
+        {
+          originUrl: origin,
+          pageUrl:
+            outcome === "wrong origin"
+              ? "https://other.example/points"
+              : origin + "/points",
+          fetchUrl:
+            origin +
+            (outcome === "wrong endpoint"
+              ? "/api/v1/keys"
+              : "/api/v1/user/points/check-in"),
+          fetchOptions: {
+            method: outcome === "wrong method" ? "GET" : "POST",
+            body: "{}",
+            credentials: "omit",
+          },
+          requestId: "bound-checkin",
+          cookieStoreId:
+            outcome === "wrong cookie store" ? "other-store" : undefined,
+          authType: AuthTypeEnum.Cookie,
+          accountId: outcome === "wrong account" ? "other" : "saved",
+          siteType: SITE_TYPES.SUB2API,
+          turnstileTokenPlacement: "json-body",
+          turnstileParamName:
+            outcome === "wrong field" ? "other" : "turnstile_token",
+        },
+        sendResponse,
+        { boundCheckIn },
+      )
+      await settleTempContextReadiness()
+      const context = createdContexts[0]!
+      if (outcome === "challenge document")
+        boundCheckIn.request.fetchContext.tabId = context.tabId
+      contentWaits.get(context.tabId)!.resolve({
+        success: true,
+        status: TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained,
+        token: "verified",
+        detection: { hasTurnstile: true, reasons: [], score: 1 },
+      })
+      if (outcome !== "success" && outcome !== "uncertain") {
+        await expect(pending).rejects.toThrow("Invalid bound check-in task")
+        expect(resume).not.toHaveBeenCalled()
+        expect(post).not.toHaveBeenCalled()
+        expect(sendResponse).not.toHaveBeenCalled()
+        return
+      }
+      if (outcome === "uncertain") {
+        await expect(pending).rejects.toBe(error)
+        expect(sendResponse).not.toHaveBeenCalled()
+      } else {
+        await pending
+        expect(sendResponse).toHaveBeenCalledWith(
+          expect.objectContaining({ success: true, data: { awarded: true } }),
+        )
+      }
+      expect(post).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ fetchContext }),
+        "verified",
+        expect.any(Function),
+      )
+      expect(
+        sendMessageMock.mock.calls.some(
+          ([, message]) =>
+            message.action === RuntimeActionIds.ContentPerformTempWindowFetch,
+        ),
+      ).toBe(false)
+    },
+  )
 
   /** Starts one in-flight Turnstile fetch for a distinct origin. */
   it("keeps a usable default verification page without exploring its links", async () => {

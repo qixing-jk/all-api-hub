@@ -233,7 +233,12 @@ export function useAccountDialogDetection({
       url: url.trim(),
       siteType: detectedSiteType,
     })
-    const policy = getAccountDialogSitePolicy(detectedSiteType)
+    const policy = getAccountDialogSitePolicy(
+      detectedSiteType,
+      url,
+      mode,
+      resultData.authType ?? authType,
+    )
 
     if (
       mode === DIALOG_MODES.EDIT &&
@@ -448,6 +453,7 @@ export function useAccountDialogDetection({
 
     updateDraft((prev) => {
       return mergeAutoDetectRecoveryIntoDraft({
+        url,
         draft: prev,
         recoveryData:
           isAccountSiteMigration && accessTokenVerificationRequired

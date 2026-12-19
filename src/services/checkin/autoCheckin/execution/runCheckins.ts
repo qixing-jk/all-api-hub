@@ -286,6 +286,7 @@ export async function runCheckins(options: {
           config: account.checkIn,
           siteType: account.site_type,
           siteUrl: account.site_url,
+          authType: account.authType,
         }) !== expectedMethodId
       ) {
         // The selected method changed while the reset status was being read;

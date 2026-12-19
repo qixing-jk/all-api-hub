@@ -111,7 +111,8 @@ export function AccountLoginSection({
       : undefined
   const offersIndependentSession =
     siteType &&
-    getAccountDialogSitePolicy(siteType).allowSub2ApiRefreshTokenState
+    getAccountDialogSitePolicy(siteType, siteUrl, undefined, authType)
+      .allowSub2ApiRefreshTokenState
   const recoveryLabel = offersIndependentSession
     ? t("login.sub2apiAutomaticRecovery")
     : t("login.automaticRecovery")

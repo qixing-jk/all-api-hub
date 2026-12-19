@@ -490,11 +490,17 @@ export function getAutoCheckinResultMessage<
     return t("autoCheckin:execution.uncertainUnknown")
   }
   if (result.messageKey) {
-    return translateAutoCheckinMessageKey(
+    const message = translateAutoCheckinMessageKey(
       t,
       result.messageKey,
       result.messageParams,
     )
+    return result.messageParams?.browserSessionReconnect === true
+      ? t("autoCheckin:execution.browserSessionReconnect", {
+          action: t("accountDialog:mode.refreshBrowserSession"),
+          message,
+        })
+      : message
   }
   if (result.rawMessage) return result.rawMessage
   if (result.reasonCode) {

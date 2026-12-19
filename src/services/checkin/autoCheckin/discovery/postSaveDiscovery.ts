@@ -26,6 +26,7 @@ export async function discoverSavedAccountCheckIn(
   const candidateMethodIds = getAutoCheckinCandidateMethodIds(
     account.site_type,
     account.site_url,
+    account.authType,
   )
   if (account.disabled || candidateMethodIds.length === 0) return account
   const { decision } = inspectCheckInMethods({

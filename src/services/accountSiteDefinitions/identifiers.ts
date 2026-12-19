@@ -88,6 +88,10 @@ export const VC_CHECK_IN_PAGE_PATH = "/dashboard"
 
 export const MODELFLARE_HOSTNAME = "modelflare.dev"
 
+/** Luna's Sub2API-derived console and same-origin account API. */
+export const LUNA_AI_HOSTNAMES = ["luna-ai.shop"] as const
+export const LUNA_AI_WEB_ORIGIN = "https://luna-ai.shop"
+
 /**
  * ModelFlare's New API-derived account endpoints expect the user id in this
  * deployment-specific header: https://modelflare.dev/

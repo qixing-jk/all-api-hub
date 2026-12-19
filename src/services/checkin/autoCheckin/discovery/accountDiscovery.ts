@@ -131,6 +131,7 @@ function getRedetectedSelection(
     config: updated.checkIn,
     siteType: updated.site_type,
     siteUrl: updated.site_url,
+    authType: updated.authType,
   })
   if (selectionState.status === CHECK_IN_SELECTION_STATUSES.Stale) {
     const previousMethodId = selectionState.methodId as CheckInMethodId

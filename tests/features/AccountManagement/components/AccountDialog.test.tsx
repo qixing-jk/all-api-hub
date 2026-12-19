@@ -966,6 +966,82 @@ describe("AccountDialog", () => {
     ).not.toBeInTheDocument()
   })
 
+  it.each([true, false])(
+    "matches Luna onboarding to the browser's session support (Firefox=%s)",
+    async (firefox) => {
+      const browser = vi
+        .spyOn(browserUtils, "isFirefox")
+        .mockReturnValue(firefox)
+      onTestFinished(() => browser.mockRestore())
+      mockState.url = "https://luna-ai.shop"
+      mockState.siteType = SITE_TYPES.SUB2API
+      mockState.authType = firefox
+        ? AuthTypeEnum.AccessToken
+        : AuthTypeEnum.Cookie
+      mockState.draft = {
+        ...mockState.draft,
+        siteType: mockState.siteType,
+        authType: mockState.authType,
+      }
+      render(
+        <AccountDialog
+          isOpen
+          mode={DIALOG_MODES.ADD}
+          onClose={vi.fn()}
+          onSuccess={vi.fn()}
+          onError={vi.fn()}
+        />,
+      )
+      if (firefox) {
+        expect(
+          await screen.findByText(
+            "accountDialog:siteInfo.browserSessionRequiresChromium",
+          ),
+        ).toBeVisible()
+      } else {
+        expect(
+          await screen.findByRole("button", {
+            name: "accountDialog:mode.refreshBrowserSession",
+          }),
+        ).toBeVisible()
+        expect(
+          screen.queryByText("accountDialog:siteInfo.browserCookieSession"),
+        ).not.toBeInTheDocument()
+      }
+    },
+  )
+  it("offers reconnection for a saved Luna Cookie account without Cookie import", async () => {
+    mockState.phase = ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM
+    mockState.siteType = SITE_TYPES.SUB2API
+    mockState.authType = AuthTypeEnum.Cookie
+    mockState.url = "https://luna-ai.shop"
+    mockState.draft = {
+      ...mockState.draft,
+      siteType: mockState.siteType,
+      authType: mockState.authType,
+    }
+    render(
+      <AccountDialog
+        isOpen
+        mode={DIALOG_MODES.EDIT}
+        account={buildDisplaySiteData({
+          userId: "42",
+          siteType: SITE_TYPES.SUB2API,
+          baseUrl: mockState.url,
+        })}
+        onClose={vi.fn()}
+        onSuccess={vi.fn()}
+        onError={vi.fn()}
+      />,
+    )
+    expect(
+      await screen.findByTestId("account-dialog-redetect-button"),
+    ).toHaveTextContent("accountDialog:mode.refreshBrowserSession")
+    expect(
+      screen.getByText("accountDialog:siteInfo.browserCookieSessionOnly"),
+    ).toBeVisible()
+  })
+
   it("fills the detected identity from saved-account recovery feedback", async () => {
     const user = userEvent.setup()
     const keepCurrentSetup = vi.fn()

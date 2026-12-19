@@ -134,4 +134,25 @@ describe("native account key product capabilities", () => {
       }),
     ).toBe(true)
   })
+  it("exposes Luna browser-session key management through the bound page", () => {
+    const owner = {
+      ...account,
+      baseUrl: "https://luna-ai.shop",
+      siteType: "sub2api" as const,
+      authType: AuthTypeEnum.Cookie,
+      token: "",
+      cookieAuthSessionCookie: undefined,
+      userId: "2519",
+    }
+    expect(getAccountKeyProductCapabilities(owner).resourceKeys).toEqual({
+      list: true,
+      create: true,
+      update: true,
+      delete: true,
+    })
+    expect(canListAccountKeyResources(owner)).toBe(true)
+    expect(canCreateAccountKeyResources(owner)).toBe(true)
+    expect(canListAccountRuntimeKeys(owner)).toBe(true)
+    expect(canResolveAccountRuntimeKeySecret(owner)).toBe(true)
+  })
 })

@@ -484,7 +484,8 @@
     "openLdohSiteList": "Mở danh sách trang web LDOH",
     "openrouterBootstrap": "Tạo Management Key trên OpenRouter",
     "openrouterBootstrapInfo": "Thao tác này tạo một Management Key mới trên OpenRouter, sau đó dùng khóa đó để nhận dạng và điền thông tin tài khoản.",
-    "reDetectInfo": "Nếu thông tin đăng nhập hoặc giao thức trang web thay đổi, hãy đăng nhập cùng tài khoản rồi chọn “Nhận dạng lại”. Tài khoản khác sẽ không ghi đè cấu hình này."
+    "reDetectInfo": "Nếu thông tin đăng nhập hoặc giao thức trang web thay đổi, hãy đăng nhập cùng tài khoản rồi chọn “{{action}}”. Tài khoản khác sẽ không ghi đè cấu hình này.",
+    "refreshBrowserSession": "Hãy đăng nhập vào trang web trong một thẻ đang mở. Khi kết nối, phiên trang web có thể được gia hạn một lần."
   },
   "login": {
     "automaticRecovery": "Tự động khôi phục đăng nhập",
@@ -596,7 +597,8 @@
     "creatingOpenRouterManagementKey": "Đang tạo Management Key trên OpenRouter...",
     "detecting": "Đang nhận dạng...",
     "manualAdd": "Thêm thủ công",
-    "reDetect": "Nhận dạng lại"
+    "reDetect": "Nhận dạng lại",
+    "refreshBrowserSession": "Làm mới và kết nối phiên trình duyệt"
   },
   "nanoGptCredentials": {
     "eventHistoryUnsupported": "NanoGPT chỉ cung cấp số liệu sử dụng tổng hợp, không cung cấp từng bản ghi lịch sử sử dụng.",
@@ -662,8 +664,8 @@
       "description": "Sau khi áp dụng cấu hình này, tài khoản sẽ chuyển từ {{fromType}} sang {{targetType}}.",
       "title": "Xem lại thay đổi giao thức trang web"
     },
-    "preHint": "Nhận diện lại sẽ cập nhật bản nháp từ phiên đăng nhập hiện tại. Chỉ đề xuất đổi giao thức sau khi xác minh cùng tài khoản.",
-    "preHintMissingSavedUserId": "Tài khoản này chưa lưu ID người dùng. Nhận diện lại sẽ giữ nguyên loại trang cho đến khi bạn lưu ID.",
+    "preHint": "{{action}} sẽ cập nhật bản nháp từ phiên đăng nhập hiện tại. Chỉ đề xuất đổi giao thức sau khi xác minh cùng tài khoản.",
+    "preHintMissingSavedUserId": "Tài khoản này chưa lưu ID người dùng. {{action}} sẽ giữ nguyên loại trang cho đến khi bạn lưu ID.",
     "preservedAssets": "Lịch sử số dư, thẻ, ghi chú, tỷ giá và cài đặt tự động điểm danh sẽ được giữ nguyên.",
     "saveAndMigrate": "Lưu và di chuyển",
     "saved_identity_missing": {
@@ -708,6 +710,7 @@
     },
     "browserCookieSession": "Sử dụng phiên đăng nhập của trang web này trong trình duyệt. Việc nhập Cookie là tùy chọn. Nếu phiên hết hạn hoặc trình duyệt chuyển sang tài khoản khác, hãy đăng nhập lại tài khoản đã lưu rồi làm mới.",
     "browserCookieSessionOnly": "Sử dụng phiên đăng nhập hiện tại của trang web trong trình duyệt này. Đăng nhập vào trang web bằng tài khoản đã lưu rồi thử lại. Không hỗ trợ Cookie được nhập.",
+    "browserSessionRequiresChromium": "Chọn thêm tài khoản thủ công rồi nhập mã truy cập của bảng điều khiển Luna. Để dùng phiên Luna đã đăng nhập, hãy mở tiện ích này trong Chrome hoặc Edge.",
     "cookieWarning": "Khuyến nghị ưu tiên sử dụng Access Token. Xác thực Cookie yêu cầu nhập Session Cookie và có thể không hợp lệ do hết hạn/gia hạn, bạn cần nhập lại sau khi không hợp lệ; nhiều tài khoản trên cùng một trang web cần được nhập riêng cho mỗi tài khoản, không khuyến nghị sử dụng trừ khi cần thiết.",
     "currentLoginAlreadyAdded": "Tài khoản đăng nhập hiện tại đã được thêm",
     "editNow": "Chỉnh sửa ngay",

@@ -82,11 +82,15 @@ export type ApiTransportBrowserFetchContext = {
   cookieStoreId?: string
 }
 
+/** Opaque read handle for credentials kept in one content document. */
+export type ApiTransportBrowserSessionBinding = { id: string; userId: string }
+
 export type ApiTransportFetchContext =
   | (ApiTransportBrowserFetchContext & {
       kind: typeof API_TRANSPORT_FETCH_CONTEXT_KINDS.CURRENT_TAB
       tabId: number
       origin: string
+      browserSession?: ApiTransportBrowserSessionBinding
     })
   | (ApiTransportBrowserFetchContext & {
       kind: typeof API_TRANSPORT_FETCH_CONTEXT_KINDS.BROWSER_CONTEXT

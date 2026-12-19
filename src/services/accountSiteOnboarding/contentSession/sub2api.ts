@@ -1,5 +1,6 @@
 import { resolveDeploymentApiOrigin } from "~/constants/deploymentApiOrigins"
 import { SITE_TYPES } from "~/constants/siteType"
+import { getSub2ApiBrowserSessionDeployment } from "~/services/accountSiteDefinitions/sub2apiBrowserSessions"
 import {
   fetchSub2ApiBrowserSessionIdentity,
   probeSub2ApiBrowserPanelMiddleware,
@@ -177,6 +178,7 @@ const refreshSub2ApiTokensIfNeeded = async (params: {
 export const sub2ApiContentSessionExtractor: ContentSessionExtractor = {
   id: "sub2api",
   async probe(context) {
+    if (getSub2ApiBrowserSessionDeployment(location.origin)) return null
     const accessToken = localStorage
       .getItem(SUB2API_AUTH_STORAGE_KEYS.accessToken)
       ?.trim()
@@ -236,6 +238,12 @@ export const sub2ApiContentSessionExtractor: ContentSessionExtractor = {
     }
   },
   canExtract: (context) => {
+    if (
+      context.siteTypeHint === SITE_TYPES.SUB2API &&
+      context.url &&
+      getSub2ApiBrowserSessionDeployment(context.url)
+    )
+      return true
     return (
       context.siteTypeHint === SITE_TYPES.SUB2API &&
       localStorage.getItem(SUB2API_AUTH_STORAGE_KEYS.accessToken) !== null &&
@@ -243,6 +251,13 @@ export const sub2ApiContentSessionExtractor: ContentSessionExtractor = {
     )
   },
   async extract(context) {
+    if (
+      context.siteTypeHint === SITE_TYPES.SUB2API &&
+      context.url &&
+      getSub2ApiBrowserSessionDeployment(context.url)
+    ) {
+      return null
+    }
     const authTokenRaw = localStorage.getItem(
       SUB2API_AUTH_STORAGE_KEYS.accessToken,
     )

@@ -63,7 +63,11 @@ export async function prepareAutomaticCheckIn(input: {
         ...input.context,
         methodIds: resolveCheckInSelectionPolicy(
           account.checkIn.selection,
-          getAutoCheckinCandidateMethodIds(account.site_type, account.site_url),
+          getAutoCheckinCandidateMethodIds(
+            account.site_type,
+            account.site_url,
+            account.authType,
+          ),
         ).discoveryMethodIds,
       },
       account.checkIn.methodKnowledge.lastAutomaticDiscoveryAttemptAt,

@@ -99,6 +99,7 @@ export async function inspectCheckInMutationAdmission(input: {
     config,
     siteType: account.site_type,
     siteUrl: account.site_url,
+    authType: account.authType,
     accountDisabled: account.disabled,
     globalAutomaticExecutionEnabled: input.globalAutomaticExecutionEnabled,
     loginProviderClaimedByAnother: input.loginProviderClaimedByAnother,

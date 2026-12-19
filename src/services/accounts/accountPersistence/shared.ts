@@ -7,12 +7,17 @@ import {
   resolveExchangeRate,
 } from "~/services/accounts/editing/accountFormValidation"
 import { normalizeAccountIdentity } from "~/services/accounts/identity/accountIdentity"
+import {
+  getSub2ApiBrowserSessionDeployment,
+  getSub2ApiBrowserSessionPolicy,
+} from "~/services/accountSiteDefinitions/sub2apiBrowserSessions"
 import type { AccountDataCapability } from "~/services/apiAdapters/contracts/accountData"
 import type {
   AccountPersistenceIdentityInput,
   PreparedAccountPersistenceIdentity,
 } from "~/services/apiAdapters/contracts/accountPersistence"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
+import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import {
   AuthTypeEnum,
   type AimlApiAuthConfig,
@@ -24,6 +29,7 @@ import {
 import type { AccountLoginConfiguration } from "~/types/accountLogin"
 import { getErrorMessage } from "~/utils/core/error"
 import { createLogger } from "~/utils/core/logger"
+import { t } from "~/utils/i18n/core"
 
 export const accountPersistenceLogger = createLogger("AccountOperations")
 
@@ -68,10 +74,27 @@ export const requireAccountDataCapability = (
 export async function prepareAccountPersistenceIdentity(
   params: AccountPersistenceIdentityInput & {
     siteType: AccountSiteType
+    browserOwnedCookieSession?: boolean
   },
 ): Promise<PreparedAccountPersistenceIdentity> {
-  const persistence = getSiteTypeCapabilities(params.siteType).account
-    ?.persistence
+  const account = getSiteTypeCapabilities(params.siteType).account
+  if (params.browserOwnedCookieSession) {
+    const expected = normalizeAccountIdentity(params.userId)
+    if (!expected) throw new Error(t("messages:sub2api.loginRequired"))
+    const baseUrl = params.baseUrl ?? ""
+    const deployment = getSub2ApiBrowserSessionDeployment(baseUrl)
+    if (!deployment) throw new Error(t("messages:sub2api.loginRequired"))
+    const verified = await account?.bootstrap?.fetchUserInfo({
+      baseUrl,
+      directRequestReason: API_DIRECT_REQUEST_REASONS.CallerManaged,
+      protectionBypassExecution: undefined,
+      auth: { authType: AuthTypeEnum.Cookie, userId: expected },
+    })
+    if (!verified || normalizeAccountIdentity(verified.id) !== expected)
+      throw new Error(t("messages:sub2api.loginRequired"))
+    return { id: expected, username: verified.username ?? undefined }
+  }
+  const persistence = account?.persistence
   const identity = persistence
     ? await persistence.prepareIdentity(params)
     : (normalizeAccountIdentity(params.userId) ?? "")
@@ -161,10 +184,12 @@ export function buildAccountPersistenceContext(
   },
 ) {
   const manualQuota = parseManualQuotaFromUsd(input.manualBalanceUsd)
+  const browserOwned =
+    getSub2ApiBrowserSessionPolicy(input)?.browserOwnedCookieSession
   const cookieFields: Pick<SiteAccount, "cookieAuth"> =
-    input.authType === AuthTypeEnum.Cookie
+    input.authType === AuthTypeEnum.Cookie && !browserOwned
       ? { cookieAuth: { sessionCookie: input.sessionCookieHeader.trim() } }
-      : input.clearCookieAuth
+      : input.clearCookieAuth || browserOwned
         ? { cookieAuth: undefined }
         : {}
 
@@ -195,6 +220,7 @@ export function buildAccountPersistenceContext(
         input.sub2apiAuth,
         input.aimlApiAuth,
       ),
+      ...(browserOwned ? { sub2apiAuth: undefined } : {}),
       ...(input.kimiOpenPlatformAuth
         ? { kimiOpenPlatformAuth: input.kimiOpenPlatformAuth }
         : {}),

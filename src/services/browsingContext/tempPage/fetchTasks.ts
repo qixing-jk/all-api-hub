@@ -29,9 +29,11 @@ import { sanitizeUrlForLog } from "~/utils/core/sanitizeUrlForLog"
 import { appendQueryParam } from "~/utils/core/url"
 import { t } from "~/utils/i18n/core"
 
+import { dispatchBoundCheckIn } from "./boundCheckIn"
 import {
   type AuthorizeTempContextAtAcquire,
   type TaskParams,
+  type TempContextTaskLocalHooks,
 } from "./contracts"
 import { logTempWindow, normalizeOrigin } from "./diagnostics"
 import {
@@ -255,13 +257,14 @@ export async function executeTempWindowFetch(
  *
  * This flow navigates the temporary tab to a page that can render Turnstile,
  * waits for protection guards to clear, waits for a Turnstile token in the
- * content script, then replays the target request in the same tab.
+ * content script, then submits in that tab or through the bound transport.
  */
 export async function executeTempWindowTurnstileFetch(
   request: TaskParams<typeof TEMP_CONTEXT_TASK_KINDS.TurnstileFetch>,
   suppressMinimize: boolean,
   sendResponse: (response?: any) => void,
   authorizeAtAcquire?: AuthorizeTempContextAtAcquire,
+  { boundCheckIn, beforeFetchDispatch }: TempContextTaskLocalHooks = {},
 ) {
   const {
     originUrl,
@@ -437,6 +440,23 @@ export async function executeTempWindowTurnstileFetch(
       return
     }
 
+    if (boundCheckIn) {
+      // Do not prepare Cookie overrides or send the mutation to the challenge tab.
+      const response = await dispatchBoundCheckIn(
+        request,
+        resolvedPageUrl,
+        tabId,
+        boundCheckIn,
+        token,
+      )
+      sendResponse({ ...response, turnstile })
+      trackTempWindowFetchCompleted({
+        actionId: PRODUCT_ANALYTICS_ACTION_IDS.RunTempWindowTurnstileFetch,
+        result: getTempWindowAnalyticsResult(response),
+      })
+      return
+    }
+
     // Never log the token value. `sanitizeUrlForLog` strips the query string.
     const paramName =
       typeof turnstileParamName === "string" && turnstileParamName.trim()
@@ -476,14 +496,20 @@ export async function executeTempWindowTurnstileFetch(
     }
     effectiveFetchOptions = prepared.effectiveFetchOptions
 
-    const response = (await sendTabMessageWithRetry(tabId, {
-      action: RuntimeActionIds.ContentPerformTempWindowFetch,
-      requestId: tempRequestId,
-      expectedOrigin: normalizeOrigin(originUrl),
-      fetchUrl: fetchUrlWithToken,
-      fetchOptions: normalizeRequestInitForMessage(effectiveFetchOptions),
-      responseType,
-    })) as TempWindowFetch | undefined
+    const response = (await sendTabMessageWithRetry(
+      tabId,
+      {
+        action: RuntimeActionIds.ContentPerformTempWindowFetch,
+        requestId: tempRequestId,
+        expectedOrigin: normalizeOrigin(originUrl),
+        fetchUrl: fetchUrlWithToken,
+        fetchOptions: normalizeRequestInitForMessage(effectiveFetchOptions),
+        responseType,
+      },
+      ...(beforeFetchDispatch
+        ? ([{ beforeSend: beforeFetchDispatch }] as const)
+        : []),
+    )) as TempWindowFetch | undefined
 
     if (!response) {
       throw new Error(TEMP_WINDOW_FETCH_NO_RESPONSE_ERROR)
@@ -509,6 +535,12 @@ export async function executeTempWindowTurnstileFetch(
         : {}),
     })
   } catch (error) {
+    // Preserve local admission failures and uncertain-write errors for the caller.
+    if (
+      (boundCheckIn || beforeFetchDispatch) &&
+      turnstile.status === TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained
+    )
+      throw error
     const failure = toTempWindowFailureResponse(error)
 
     logTempWindow("tempWindowTurnstileFetchError", {

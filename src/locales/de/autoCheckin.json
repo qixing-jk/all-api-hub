@@ -33,6 +33,7 @@
       "unknownAsset": "Unbekannter Vermögenswert",
       "wallet": "Wallet-Prämie"
     },
+    "browserSessionReconnect": "Die Browsersitzung konnte nicht bestätigt werden. Bearbeite das Konto und wähle „{{action}}“, um die Verbindung wiederherzustellen. {{message}}",
     "debug": {
       "evaluateUiOpenPretrigger": "Entwickler: Bewerten Sie, ob die Bedingungen „Heutigen Check-in vorab auslösen, wenn die Benutzeroberfläche geöffnet wird“ erfüllt sind",
       "resetLastDailyRunDay": "Entwickler: Markierung „Täglicher Check-in bereits heute ausgeführt“ löschen",

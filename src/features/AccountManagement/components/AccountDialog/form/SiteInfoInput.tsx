@@ -18,7 +18,10 @@ type SiteInfoInputPresentationSitePolicy = Pick<
   AccountDialogSitePolicy,
   | "siteTypeLabel"
   | "forceAccessTokenAuth"
+  | "requiresChromiumForCookie"
+  | "connectBrowserSession"
   | "allowCookieAuthSession"
+  | "allowCookieAutoImport"
   | "usesBrowserCookieSession"
   | "lockSiteUrl"
 >
@@ -90,9 +93,12 @@ export default function SiteInfoInput(props: SiteInfoInputProps) {
   const isSiteUrlLocked =
     props.sitePolicy.lockSiteUrl || (isDetected && !props.isEditMode)
   const enableRecentTabs = !isSiteUrlLocked && !!onUseCurrentTab
+  const action = props.sitePolicy.connectBrowserSession
+    ? t("mode.refreshBrowserSession")
+    : t("mode.reDetect")
   const shouldShowCookiePermissionRecommendation =
     !isDetected &&
-    canUseCookieAuth &&
+    props.sitePolicy.allowCookieAutoImport &&
     props.showAuthTypeSelector === true &&
     props.authType === AuthTypeEnum.Cookie
   const authTypeHelpText = isAuthTypeLocked
@@ -102,7 +108,9 @@ export default function SiteInfoInput(props: SiteInfoInputProps) {
     : props.sitePolicy.usesBrowserCookieSession &&
         props.showAuthTypeSelector &&
         props.authType === AuthTypeEnum.Cookie
-      ? t("siteInfo.browserCookieSession")
+      ? props.sitePolicy.allowCookieAutoImport
+        ? t("siteInfo.browserCookieSession")
+        : t("siteInfo.browserCookieSessionOnly")
       : t("siteInfo.cookieWarning")
 
   const handleEditClick = () => {
@@ -198,9 +206,14 @@ export default function SiteInfoInput(props: SiteInfoInputProps) {
         {props.isEditMode && (
           <InlineMessage role="note" size="sm" className="mt-1">
             {props.savedAccountUserId
-              ? t("reDetect.preHint")
-              : t("reDetect.preHintMissingSavedUserId")}
+              ? t("reDetect.preHint", { action })
+              : t("reDetect.preHintMissingSavedUserId", { action })}
           </InlineMessage>
+        )}
+        {props.sitePolicy.requiresChromiumForCookie && (
+          <p className="text-muted-foreground">
+            {t("siteInfo.browserSessionRequiresChromium")}
+          </p>
         )}
         {shouldShowCookiePermissionRecommendation && (
           <CookieAuthPermissionRecommendation

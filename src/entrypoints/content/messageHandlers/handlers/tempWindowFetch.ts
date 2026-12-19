@@ -1,7 +1,9 @@
 import type { SiteType } from "~/constants/siteType"
 import { getRequestProtocol } from "~/services/apiAdapters/requestProtocol"
+import { getSub2ApiDocumentCookieBearerSession } from "~/services/apiService/sub2api/auth/browserSession"
 import { ApiError } from "~/services/apiTransport/errors"
 import { announceRemoteFetchDispatch } from "~/services/apiTransport/remoteLifecycle"
+import type { ApiTransportBrowserSessionBinding } from "~/services/apiTransport/type"
 import type {
   ApiTransportRemoteLifecycleEvidence,
   TempWindowFetch,
@@ -39,6 +41,7 @@ interface TempWindowContentFetchRequest {
   requestId?: string
   responseType?: TempWindowResponseType
   siteType?: SiteType
+  browserSession?: ApiTransportBrowserSessionBinding
 }
 
 /**
@@ -118,10 +121,31 @@ export function handlePerformTempWindowFetch(
         transportLifecycle.upstreamResponseReceived = true
         return response
       }
-      const protocol = await getRequestProtocol(request.siteType)
-      const response = protocol?.fetchInBrowser
-        ? await protocol.fetchInBrowser(fetchUrl, normalizedOptions, dispatch)
-        : await dispatch(normalizedOptions)
+      let response: Response
+      if (request.browserSession) {
+        const session = getSub2ApiDocumentCookieBearerSession()
+        if (!session) response = new Response(null, { status: 401 })
+        else if ((normalizedOptions.method ?? "GET").toUpperCase() === "GET") {
+          response = await session.read(
+            new URL(fetchUrl),
+            request.browserSession,
+            normalizedOptions,
+            dispatch,
+          )
+        } else {
+          response = await session.write(
+            new URL(fetchUrl),
+            request.browserSession,
+            normalizedOptions,
+            dispatch,
+          )
+        }
+      } else {
+        const protocol = await getRequestProtocol(request.siteType)
+        response = protocol?.fetchInBrowser
+          ? await protocol.fetchInBrowser(fetchUrl, normalizedOptions, dispatch)
+          : await dispatch(normalizedOptions)
+      }
 
       const headers: Record<string, string> = {}
       response.headers.forEach((value, key) => {

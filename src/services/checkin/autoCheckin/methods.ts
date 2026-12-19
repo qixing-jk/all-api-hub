@@ -129,6 +129,7 @@ const resolveSelectedCheckInRegistration = (input: {
     config: input.account.checkIn,
     siteType: input.account.site_type,
     siteUrl: input.account.site_url,
+    authType: input.account.authType,
     accountDisabled: input.account.disabled,
     globalAutomaticExecutionEnabled: input.globalAutomaticExecutionEnabled,
     loginProviderClaimedByAnother: input.loginProviderClaimedByAnother,
@@ -476,6 +477,7 @@ const confirmSelectedCheckInMethod = async (input: {
     config: input.account.checkIn,
     siteType: input.account.site_type,
     siteUrl: input.account.site_url,
+    authType: input.account.authType,
     accountDisabled: input.account.disabled,
     globalAutomaticExecutionEnabled: input.globalAutomaticExecutionEnabled,
     loginProviderClaimedByAnother: input.loginProviderClaimedByAnother,
@@ -659,6 +661,7 @@ async function continueAfterAccountExecution(
     config: latestAccount.checkIn,
     siteType: latestAccount.site_type,
     siteUrl: latestAccount.site_url,
+    authType: latestAccount.authType,
   })
   if (input.expectedMethodId && methodId !== input.expectedMethodId) {
     return {
@@ -736,6 +739,7 @@ async function continueAfterAccountExecution(
           config: previous.input.account.checkIn,
           siteType: previous.input.account.site_type,
           siteUrl: previous.input.account.site_url,
+          authType: previous.input.account.authType,
         })
   if (
     !hasSameCheckInAccountIdentity(previous.input.account, latestAccount) ||
@@ -841,6 +845,7 @@ async function executeSelectedCheckInOnce(
     config: account.checkIn,
     siteType: account.site_type,
     siteUrl: account.site_url,
+    authType: account.authType,
     accountDisabled: account.disabled,
     globalAutomaticExecutionEnabled: input.globalAutomaticExecutionEnabled,
     loginProviderClaimedByAnother: input.loginProviderClaimedByAnother,
@@ -862,6 +867,7 @@ async function executeSelectedCheckInOnce(
     config: account.checkIn,
     siteType: account.site_type,
     siteUrl: account.site_url,
+    authType: account.authType,
   })
   const registration = selectedMethodId
     ? autoCheckinMethodRegistry.resolveById(selectedMethodId)
