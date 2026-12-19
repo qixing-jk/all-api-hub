@@ -18,6 +18,8 @@ import {
   type AutoCheckinReasonFilterableStatus,
   type AutoCheckinResultFilter,
 } from "~/features/AutoCheckin/utils/autoCheckin"
+import accountDialog from "~/locales/en/accountDialog.json"
+import autoCheckin from "~/locales/en/autoCheckin.json"
 import {
   AUTO_CHECKIN_SKIP_CATEGORY,
   type AutoCheckinSkipCategory,
@@ -29,6 +31,7 @@ import {
   type CheckinAccountResult,
   type CheckinResultStatus,
 } from "~/types/autoCheckin"
+import { createResourceTestI18n } from "~~/tests/test-utils/i18n"
 
 describe("autoCheckin utils", () => {
   it("counts already-checked outcomes separately from successful check-ins", () => {
@@ -224,6 +227,27 @@ describe("autoCheckin utils", () => {
       ).toBe(`translated:${messageKey}`)
     },
   )
+
+  it("shows the reconnect action alongside the original failure only for a lost browser session", async () => {
+    const { t } = await createResourceTestI18n({
+      en: { autoCheckin, accountDialog },
+    })
+    const checkInUrl = "https://luna-ai.shop/points"
+    const failure = {
+      status: CHECKIN_RESULT_STATUS.FAILED,
+      messageKey: "autoCheckin:providerFallback.nativePageVerificationRequired",
+      messageParams: { checkInUrl },
+    } as const
+    const original = getAutoCheckinResultMessage(t, failure)
+    expect(original).toContain(checkInUrl)
+    expect(original).not.toContain(accountDialog.mode.refreshBrowserSession)
+    const message = getAutoCheckinResultMessage(t, {
+      ...failure,
+      messageParams: { checkInUrl, browserSessionReconnect: true },
+    })
+    expect(message).toContain(accountDialog.mode.refreshBrowserSession)
+    expect(message).toContain(original)
+  })
 
   it("shows generic verification copy for a persisted legacy Turnstile result", () => {
     const t = vi.fn((key: string) => `translated:${key}`)

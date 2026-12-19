@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
+import { RuntimeActionIds } from "~/constants/runtimeActions"
 import { SITE_TYPES } from "~/constants/siteType"
 import * as browserSessions from "~/services/accountBrowserSession"
 import { ACCOUNT_BROWSER_SESSION_SOURCES } from "~/services/accountBrowserSession/types"
@@ -287,6 +288,9 @@ describe("Sub2API check-in read request", () => {
     "user switched",
     "lost during verification",
     "verification unavailable",
+    "timeout after rotation",
+    "session lookup failed",
+    "intent revoked after rotation",
     "intent revoked",
     "switched to access token",
     "checked during verification",
@@ -358,7 +362,7 @@ describe("Sub2API check-in read request", () => {
         .mockResolvedValueOnce(true)
         .mockImplementation(
           async (onAdmitted?: (latest: typeof account) => void) => {
-            if (scenario === "intent revoked") return false
+            if (scenario.startsWith("intent revoked")) return false
             onAdmitted?.(
               scenario === "switched to access token"
                 ? { ...account, authType: AuthTypeEnum.AccessToken }
@@ -377,17 +381,31 @@ describe("Sub2API check-in read request", () => {
           },
         })
       }
-      if (scenario === "lost during verification")
+      if (
+        scenario === "lost during verification" ||
+        scenario.endsWith("after rotation")
+      )
         readSession
           .mockResolvedValueOnce({ session })
           .mockResolvedValue({ session: null })
-      if (scenario === "verification unavailable") {
-        challenge.mockResolvedValue({
-          success: false,
-          turnstile: {
-            status: TEMP_WINDOW_TURNSTILE_STATUSES.Timeout,
-            hasTurnstile: true,
-          },
+      if (
+        scenario === "verification unavailable" ||
+        scenario === "timeout after rotation" ||
+        scenario === "session lookup failed"
+      ) {
+        challenge.mockImplementation(async () => {
+          if (scenario === "session lookup failed") {
+            vi.mocked(
+              browserSessions.getAccountBrowserSessionTabs,
+            ).mockRejectedValueOnce(new Error("Tabs unavailable"))
+          }
+          return {
+            success: false,
+            turnstile: {
+              status: TEMP_WINDOW_TURNSTILE_STATUSES.Timeout,
+              hasTurnstile: true,
+            },
+          }
         })
       }
       if (scenario === "checked during verification") {
@@ -423,9 +441,22 @@ describe("Sub2API check-in read request", () => {
           expect(challenge).not.toHaveBeenCalled()
         } else {
           expect(challenge).toHaveBeenCalledOnce()
+          const needsReconnect =
+            scenario.endsWith("after rotation") ||
+            scenario === "lost during verification" ||
+            scenario === "session lookup failed"
+          expect(result.messageParams?.browserSessionReconnect).toBe(
+            needsReconnect ? true : undefined,
+          )
           if (scenario === "lost during verification") return
+          for (const [, message] of readSession.mock.calls) {
+            expect(message).toMatchObject({
+              action: RuntimeActionIds.ContentDescribeSub2ApiBrowserSession,
+              expectedUserId: "42",
+            })
+          }
           expect(result.reasonCode).toBe(
-            scenario === "intent revoked" ||
+            scenario.startsWith("intent revoked") ||
               scenario === "switched to access token"
               ? "account_unavailable"
               : "manual_verification_required",

@@ -1,5 +1,7 @@
 import type { BrowserContext, Page } from "@playwright/test"
 
+import { OPTIONS_PAGE_PATH } from "~/constants/extensionPages"
+import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
 import { SITE_TYPES } from "~/constants/siteType"
 import {
   ACCOUNT_MANAGEMENT_TEST_IDS,
@@ -60,7 +62,12 @@ test("Luna offers the browser session without Cookie import before detection", a
 
 async function prepareLuna(context: BrowserContext, page: Page) {
   const baseUrl = "https://luna-ai.shop"
-  const state = { plaza: "missing", connections: 0, checked: false }
+  const state = {
+    plaza: "missing",
+    connections: 0,
+    checked: false,
+    verify: true,
+  }
   let csrf = "fixture-csrf"
   const requests: { method: string; path: string; bearer: boolean }[] = []
   const user = { id: 73, username: "fixture-luna", balance: 18 }
@@ -128,7 +135,7 @@ async function prepareLuna(context: BrowserContext, page: Page) {
                 "X-CSRF-Token": document.cookie.split("luna_auth_csrf=")[1].split(";")[0],
               },
             })
-            if (response.ok) document.body.innerHTML =
+            if (response.ok && ${state.verify}) document.body.innerHTML =
               '<input name="cf-turnstile-response" type="hidden" value="fixture-verification">'
           })
         </script></body>`,
@@ -262,15 +269,17 @@ async function prepareLuna(context: BrowserContext, page: Page) {
   return { state, requests, site, baseUrl, worker, model, unpricedModel, key }
 }
 
-test("Luna Quick Check-in submits only in the connected document after the points page refreshes", async ({
-  context,
-  page,
-  extensionId,
-  extensionDir,
-}, testInfo) => {
-  test.slow()
+async function startLunaQuickCheckIn(
+  context: BrowserContext,
+  page: Page,
+  extensionId: string,
+  extensionDir: string,
+  outputDir: string,
+  verification: "completed" | "abandoned",
+) {
   await page.emulateMedia({ reducedMotion: "reduce" })
   const { state, baseUrl, worker, requests } = await prepareLuna(context, page)
+  state.verify = verification === "completed"
   const saved = await saveAutoDetectedAccountFromApp({
     page,
     extensionId,
@@ -291,14 +300,15 @@ test("Luna Quick Check-in submits only in the connected document after the point
       await dialog
         .getByRole("button", { name: "Restore automatic selection" })
         .click()
-      await captureVisualViews({
-        page,
-        extensionDir,
-        id: "luna-automatic",
-        ready: dialog,
-        captureTarget: dialog,
-        directory: process.env.AAH_VISUAL_CAPTURE_DIR ?? testInfo.outputDir,
-      })
+      if (verification === "completed")
+        await captureVisualViews({
+          page,
+          extensionDir,
+          id: "luna-automatic",
+          ready: dialog,
+          captureTarget: dialog,
+          directory: process.env.AAH_VISUAL_CAPTURE_DIR ?? outputDir,
+        })
       await expect(method).toContainText(/Automatic selection.*Luna/)
       const enabled = dialog.locator("#account-check-in-automatic-execution")
       if (!(await enabled.isChecked())) await enabled.click()
@@ -324,6 +334,70 @@ test("Luna Quick Check-in submits only in the connected document after the point
   )
   await expect(quick).toBeVisible()
   await quick.click()
+  return { state, requests }
+}
+
+test("Luna Quick Check-in offers reconnection if verification stops after session rotation", async ({
+  context,
+  page,
+  extensionId,
+  extensionDir,
+}, testInfo) => {
+  test.slow()
+  const { state, requests } = await startLunaQuickCheckIn(
+    context,
+    page,
+    extensionId,
+    extensionDir,
+    testInfo.outputDir,
+    "abandoned",
+  )
+  const failure = page
+    .getByRole("status")
+    .filter({ hasText: /Human verification blocked check-in/i })
+  await expect(failure).toBeVisible({ timeout: 30000 })
+  const message = await failure.innerText()
+  await page.goto(
+    `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}#${MENU_ITEM_IDS.AUTO_CHECKIN}`,
+  )
+  const row = page
+    .getByRole("row")
+    .filter({ hasText: /Human verification blocked check-in/i })
+  await expect(row).toBeVisible()
+  await captureVisualViews({
+    page,
+    extensionDir,
+    id: "luna-reconnect",
+    ready: row,
+    captureTarget: row,
+    directory: process.env.AAH_VISUAL_CAPTURE_DIR,
+  })
+  expect(message).toContain("Refresh and connect browser session")
+  await expect(row).toContainText("Refresh and connect browser session")
+  expect(state.checked).toBe(false)
+  expect(
+    requests.filter(({ method }) => method === "POST").map(({ path }) => path),
+  ).toEqual([
+    "/api/v1/auth/refresh", // Auto Detect
+    "/api/v1/auth/refresh", // Native points page
+  ])
+})
+
+test("Luna Quick Check-in submits only in the connected document after the points page refreshes", async ({
+  context,
+  page,
+  extensionId,
+  extensionDir,
+}, testInfo) => {
+  test.slow()
+  const { state, requests } = await startLunaQuickCheckIn(
+    context,
+    page,
+    extensionId,
+    extensionDir,
+    testInfo.outputDir,
+    "completed",
+  )
   await expect(
     page.getByRole("status").filter({ hasText: /Check-in successful/i }),
   ).toBeVisible({ timeout: 30000 })

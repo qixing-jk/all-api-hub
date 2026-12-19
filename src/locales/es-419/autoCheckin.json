@@ -33,6 +33,7 @@
       "unknownAsset": "Activo desconocido",
       "wallet": "Recompensa en billetera"
     },
+    "browserSessionReconnect": "No se pudo verificar la sesión del navegador. Para volver a conectarte, edita esta cuenta y selecciona «{{action}}». {{message}}",
     "debug": {
       "evaluateUiOpenPretrigger": "Dev: Evaluar si se cumplen las condiciones de 'Preactivar el check-in de hoy al abrir la UI'",
       "resetLastDailyRunDay": "Dev: Borrar marca de 'El check-in diario ya se ejecutó hoy'",

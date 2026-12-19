@@ -33,6 +33,7 @@
       "unknownAsset": "未知资产",
       "wallet": "钱包奖励"
     },
+    "browserSessionReconnect": "无法确认浏览器会话是否有效。如需重新连接，请编辑账号并选择“{{action}}”。{{message}}",
     "debug": {
       "evaluateUiOpenPretrigger": "开发：解释“打开界面时提前触发今日签到”是否满足条件",
       "resetLastDailyRunDay": "开发：清除“今天已执行过每日签到”标记",

@@ -10,7 +10,10 @@ import {
   AWARD_TARGETS,
 } from "~/services/amounts/financialConstants"
 import { normalizeSub2ApiAccessToken } from "~/services/apiService/sub2api/auth/authLifecycle"
-import { resumeSub2ApiCheckInSession } from "~/services/apiService/sub2api/auth/browserSessionClient"
+import {
+  resolveSub2ApiBrowserSession,
+  resumeSub2ApiCheckInSession,
+} from "~/services/apiService/sub2api/auth/browserSessionClient"
 import { isSub2ApiCookieBearerRequest } from "~/services/apiService/sub2api/auth/cookieSession"
 import {
   fetchLunaAiPointsStatus,
@@ -66,6 +69,7 @@ import {
   mapSub2ApiCheckInMutationError,
   toSub2ApiCheckInStatus,
 } from "./sub2apiShared"
+import type { AutoCheckinProviderOutcome } from "./types"
 
 const readStatus = async (
   context: AutoCheckinProviderReadContext,
@@ -182,6 +186,32 @@ export const lunaAiProvider = withSub2ApiCheckInExecution({
       const handoff = getBoundCheckInPageHandoff(request, checkInUrl)
       if (handoff) return handoff
     }
+    let verificationUserId: string | undefined
+    const withReconnectGuidance = async (
+      result: AutoCheckinProviderOutcome,
+    ) => {
+      if (
+        !verificationUserId ||
+        result.status !== CHECKIN_RESULT_STATUS.FAILED ||
+        context.mutationLifecycle?.dispatched
+      )
+        return result
+      // The points page can rotate CSRF even when verification stops before
+      // submission. Check for a usable session without renewing or retrying.
+      const session = await resolveSub2ApiBrowserSession({
+        baseUrl: request.baseUrl,
+        expectedUserId: verificationUserId,
+      }).catch(() => null)
+      return session
+        ? result
+        : {
+            ...result,
+            messageParams: {
+              ...result.messageParams,
+              browserSessionReconnect: true,
+            },
+          }
+    }
     try {
       const response = await executeSub2ApiCheckInWithRecovery(
         request,
@@ -208,6 +238,13 @@ export const lunaAiProvider = withSub2ApiCheckInExecution({
             }
             if (authType === AuthTypeEnum.AccessToken && accessToken) {
               headers.Authorization = `Bearer ${accessToken}`
+            }
+            const transport = authenticatedRequest.fetchContext
+            if (
+              browserOwned &&
+              transport?.kind === API_TRANSPORT_FETCH_CONTEXT_KINDS.CURRENT_TAB
+            ) {
+              verificationUserId = transport.browserSession?.userId
             }
             const result = await tempWindowTurnstileFetch(
               {
@@ -272,14 +309,14 @@ export const lunaAiProvider = withSub2ApiCheckInExecution({
         response.turnstile?.status !==
         TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained
       ) {
-        return {
+        return withReconnectGuidance({
           status: CHECKIN_RESULT_STATUS.FAILED,
           reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
           messageKey:
             AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS.nativePageVerificationRequired,
           messageParams: { checkInUrl },
           data: response,
-        }
+        })
       }
       const result = parseLunaAiCheckInResponse({
         ok: response.status === undefined || response.status < 400,
@@ -312,7 +349,9 @@ export const lunaAiProvider = withSub2ApiCheckInExecution({
         ],
       })
     } catch (error) {
-      return mapSub2ApiCheckInMutationError(error, context, site)
+      return withReconnectGuidance(
+        mapSub2ApiCheckInMutationError(error, context, site),
+      )
     }
   },
 })

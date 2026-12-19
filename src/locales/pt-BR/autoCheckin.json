@@ -33,6 +33,7 @@
       "unknownAsset": "Ativo desconhecido",
       "wallet": "Recompensa na carteira"
     },
+    "browserSessionReconnect": "Não foi possível verificar a sessão do navegador. Para reconectar, edite esta conta e selecione “{{action}}”. {{message}}",
     "debug": {
       "evaluateUiOpenPretrigger": "Dev: Avaliar se as condições de 'Pré-acionar o check-in de hoje quando a UI abrir' são atendidas",
       "resetLastDailyRunDay": "Desenvolvedor: Desmarque o sinalizador 'Check-in diário já realizado hoje'",

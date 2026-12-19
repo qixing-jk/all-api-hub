@@ -33,6 +33,7 @@
       "unknownAsset": "Tài sản chưa rõ",
       "wallet": "Phần thưởng vào ví"
     },
+    "browserSessionReconnect": "Không thể xác minh phiên trình duyệt. Để kết nối lại, hãy chỉnh sửa tài khoản này và chọn “{{action}}”. {{message}}",
     "debug": {
       "evaluateUiOpenPretrigger": "Phát triển: Giải thích xem \"Kích hoạt sớm điểm danh hôm nay khi mở giao diện\" có đáp ứng điều kiện không",
       "resetLastDailyRunDay": "Phát triển: Xóa dấu \"Đã thực hiện điểm danh hàng ngày hôm nay\"",
