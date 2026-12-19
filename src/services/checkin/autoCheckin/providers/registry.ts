@@ -74,6 +74,7 @@ import {
 import { createLoxoCheckInStatusEndpoint } from "~/services/apiService/sub2api/checkin/loxoCheckInProtocol"
 import {
   createNexaVlinksCheckInStatusEndpoint,
+  NEXAVLINKS_CHECK_IN_PAGE_PATH,
   resolveNexaVlinksCheckInTimezone,
 } from "~/services/apiService/sub2api/checkin/nexavlinksCheckInProtocol"
 import {
@@ -946,6 +947,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
       "https://www.nexavlinks.com",
     ],
     id: AUTO_CHECKIN_METHOD_IDS.NexaVlinksDailyCheckIn,
+    nativePagePath: NEXAVLINKS_CHECK_IN_PAGE_PATH,
     siteTypes: [SITE_TYPES.SUB2API],
     // The dashboard reads and writes `/api/v1/check-in` itself, so the method
     // is probed on every Sub2API candidate like its siblings; no origin gate is

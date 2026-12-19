@@ -15,6 +15,9 @@
  */
 export const NEXAVLINKS_CHECK_IN_ENDPOINT = "/api/v1/check-in"
 
+/** Both native check-in and manual recovery open the deployment's puzzle page. */
+export const NEXAVLINKS_CHECK_IN_PAGE_PATH = "/check-in"
+
 /** Match the native dashboard's `?timezone=` query without coupling the path. */
 export function resolveNexaVlinksCheckInTimezone(): string {
   try {
