@@ -121,8 +121,9 @@ export function useKeyManagementInventoryPresentation({
     })
     return [...entries.map((entry) => entry.runtimeKey), ...native].filter(
       (key) =>
-        supportsRecoverableAccountRuntimeKeySecrets(key.siteType) ||
-        hasUsableAccountRuntimeKeySecret(key),
+        key.capabilities.export !== false &&
+        (supportsRecoverableAccountRuntimeKeySecrets(key.siteType) ||
+          hasUsableAccountRuntimeKeySecret(key)),
     )
   }, [
     nativeKeys.allRows,

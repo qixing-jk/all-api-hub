@@ -114,7 +114,7 @@ export function lightAndDarkViews(width: number, height: number): VisualView[] {
   }))
 }
 
-/** Opt-in capture matrix for any asserted extension workflow; normal tests do nothing. */
+/** Check requested views in ordinary runs and optionally save screenshots. */
 export async function captureVisualViews({
   page,
   ready,
@@ -124,6 +124,7 @@ export async function captureVisualViews({
   directory = process.env.AAH_VISUAL_CAPTURE_DIR,
   views,
   useConfiguredViews = true,
+  assertView,
   beforeCapture,
   animations = "disabled",
   waitForAnimationFrames = true,
@@ -139,6 +140,8 @@ export async function captureVisualViews({
   views?: VisualView[]
   /** Allow a checkpoint to use its own viewport while a capture run has global views. */
   useConfiguredViews?: boolean
+  /** Runs at each viewport even when screenshots are disabled. */
+  assertView?: () => Promise<void>
   beforeCapture?: () => Promise<void>
   animations?: "disabled" | "allow"
   /** Skip the frame wait when the test is holding the page clock paused. */
@@ -146,30 +149,29 @@ export async function captureVisualViews({
   /** Keep hover-triggered UI visible while capturing its target. */
   preserveHover?: boolean
 }) {
-  if (!directory) return
-  const configured = process.env.AAH_VISUAL_CAPTURE_VIEWS
-    ? (JSON.parse(process.env.AAH_VISUAL_CAPTURE_VIEWS) as VisualView[] | null)
-    : null
-  const originalViewport = page.viewportSize()
-  const originalTheme = await page.evaluate(() =>
-    document.documentElement.classList.contains("dark"),
-  )
-  const selected = useConfiguredViews ? (configured ?? views) : views
-  if (!selected) {
+  if (!directory && !assertView) return
+  const checkAndCapture = async (checkpointId: string) => {
+    await assertView?.()
+    if (!directory) return
     await beforeCapture?.()
     await captureVisualCheckpoint({
       page,
       ready,
       captureTarget,
       directory,
-      id,
+      id: checkpointId,
       extensionDir,
       animations,
       waitForAnimationFrames,
       preserveHover,
     })
-    return
   }
+  const configured =
+    directory && useConfiguredViews && process.env.AAH_VISUAL_CAPTURE_VIEWS
+  const selected = configured
+    ? ((JSON.parse(configured) as VisualView[] | null) ?? views)
+    : views
+  if (!selected) return checkAndCapture(id)
   if (
     !selected.length ||
     new Set(selected.map((view) => view.id)).size !== selected.length ||
@@ -186,6 +188,10 @@ export async function captureVisualViews({
     throw new Error(
       "Visual views require unique safe IDs, positive integer dimensions and light/dark themes",
     )
+  const originalViewport = page.viewportSize()
+  const originalTheme = await page.evaluate(() =>
+    document.documentElement.classList.contains("dark"),
+  )
   try {
     for (const view of selected) {
       await page.setViewportSize({ width: view.width, height: view.height })
@@ -193,18 +199,7 @@ export async function captureVisualViews({
         (dark) => document.documentElement.classList.toggle("dark", dark),
         view.theme === "dark",
       )
-      await beforeCapture?.()
-      await captureVisualCheckpoint({
-        page,
-        ready,
-        captureTarget,
-        directory,
-        id: `${id}-${view.id}`,
-        extensionDir,
-        animations,
-        waitForAnimationFrames,
-        preserveHover,
-      })
+      await checkAndCapture(`${id}-${view.id}`)
     }
   } finally {
     if (originalViewport) await page.setViewportSize(originalViewport)

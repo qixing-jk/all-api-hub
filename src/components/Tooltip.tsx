@@ -8,7 +8,6 @@ import {
   useId,
   useRef,
   useState,
-  type ComponentProps,
   type FocusEventHandler,
   type MouseEventHandler,
   type ReactElement,
@@ -36,8 +35,6 @@ interface TooltipProps {
     | "left-end"
   delay?: number
   positionStrategy?: "absolute" | "fixed"
-  /** Position against a specific element while keeping the original interaction trigger. */
-  positionAnchor?: ComponentProps<typeof TooltipPrimitive.Positioner>["anchor"]
   /** Mounts the popup outside a clipping or transformed anchor container when provided. */
   portalContainer?: HTMLElement
   className?: string
@@ -46,6 +43,8 @@ interface TooltipProps {
   includeAccessibleDescription?: boolean
   /** Allow touch/click activation in addition to hover and keyboard focus. */
   openOnClick?: boolean
+  /** Suspend an inline disclosure hint without remounting its focused trigger. */
+  disabled?: boolean
   /** Keep the popup from capturing pointer events over nearby controls. */
   pointerTransparent?: boolean
 }
@@ -74,13 +73,13 @@ export default function Tooltip({
   position = "top",
   delay = 0,
   positionStrategy = "absolute",
-  positionAnchor,
   portalContainer,
   className = "",
   wrapperClassName = "",
   anchorAsChild = false,
   includeAccessibleDescription = true,
   openOnClick = false,
+  disabled = false,
   pointerTransparent = false,
 }: TooltipProps) {
   const instanceId = useId()
@@ -90,7 +89,11 @@ export default function Tooltip({
   const focusCheckTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   )
-  const [isOpen, setIsOpen] = useState(false)
+  const [requestedOpen, setIsOpen] = useState(false)
+  const isOpen = requestedOpen && !disabled
+  useEffect(() => {
+    if (disabled) setIsOpen(false)
+  }, [disabled])
   const anchorRef = useRef<HTMLElement | null>(null)
   const popupRef = useRef<HTMLDivElement | null>(null)
   const scopedPortalContainer = useContext(TooltipPortalContext)
@@ -155,9 +158,9 @@ export default function Tooltip({
     (event) => {
       if (anchorAsChild) childProps.onFocusCapture?.(event)
       cancelFocusCheck()
-      setIsOpen(true)
+      if (!disabled) setIsOpen(true)
     },
-    [anchorAsChild, cancelFocusCheck, childProps],
+    [anchorAsChild, cancelFocusCheck, childProps, disabled],
   )
   const handleBlurCapture = useCallback<FocusEventHandler<HTMLElement>>(
     (event) => {
@@ -184,7 +187,7 @@ export default function Tooltip({
     if (anchorAsChild) childProps.onClickCapture?.(event)
     // Touch taps synthesize mouseout; keep an explicitly opened hint until
     // blur, Escape, or an outside click dismisses it.
-    if (openOnClick) {
+    if (openOnClick && !disabled) {
       setIsClickOpen(true)
       setIsOpen(true)
     }
@@ -276,7 +279,6 @@ export default function Tooltip({
   ]
   const popup = (
     <TooltipPrimitive.Positioner
-      anchor={positionAnchor}
       positionMethod={positionStrategy}
       side={side}
       align={align}
@@ -303,6 +305,7 @@ export default function Tooltip({
   return (
     <TooltipContext.Provider value={anchorId}>
       <TooltipPrimitive.Root
+        disabled={disabled}
         open={isOpen}
         triggerId={anchorId}
         disableHoverablePopup={isString}

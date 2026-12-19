@@ -38,6 +38,7 @@ export function FinancialLedger({
   id,
   asOf,
   collapse,
+  warningDescription,
   incomplete,
   retry,
   visit,
@@ -59,6 +60,7 @@ export function FinancialLedger({
   id: string
   asOf: number
   collapse: () => void
+  warningDescription?: string
   incomplete: boolean
   retry: boolean
   visit: boolean
@@ -117,6 +119,9 @@ export function FinancialLedger({
       aria-label={t("financial.details")}
       className="col-span-full mt-2 min-w-0 border-t border-border bg-primary/[0.035] p-3 text-left text-xs leading-relaxed wrap-anywhere @max-[340px]/account-row:p-2.5 dark:bg-primary/5"
     >
+      {warningDescription && (
+        <p className="mb-2 text-warning-text">{warningDescription}</p>
+      )}
       <div className="grid gap-3 @3xl/account-row:auto-cols-fr @3xl/account-row:grid-flow-col [&_h3]:flex [&_h3]:items-center [&_h3]:gap-1.5 [&_h3]:text-sm [&_h3]:font-semibold [&>section]:min-w-0 [&>section]:border-border [&>section:not(:first-child)]:border-t [&>section:not(:first-child)]:pt-3 @3xl/account-row:[&>section:not(:first-child)]:border-t-0 @3xl/account-row:[&>section:not(:first-child)]:border-l @3xl/account-row:[&>section:not(:first-child)]:pt-0 @3xl/account-row:[&>section:not(:first-child)]:pl-3">
         {(balances || (!usageDetails && !plans)) && (
           <section>

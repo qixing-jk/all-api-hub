@@ -19,6 +19,7 @@ import {
 import { ProductAnalyticsScope } from "~/contexts/ProductAnalyticsScopeContext"
 import { resolveGroupDisplayName } from "~/features/ModelList/groups/groupLabels"
 import {
+  MODEL_KEY_CREATE_RESULTS as createResults,
   useModelKeyDialog,
   type ModelKeyDialogCreateResult,
 } from "~/features/ModelList/keySelection/hooks/useModelKeyDialog"
@@ -32,6 +33,7 @@ import {
   getPreferredAccountKeyGroup,
 } from "~/services/accounts/keys/accountKeyNames"
 import { type AccountRuntimeKey } from "~/services/accounts/keys/accountRuntimeKeys"
+import { isQulinkSiteType } from "~/services/accountSiteDefinitions/deployments"
 import { normalizeGroupNames } from "~/services/modelCatalog/groupFacts"
 import { DEFAULT_MODEL_GROUP } from "~/services/models/constants"
 import { startProductAnalyticsAction } from "~/services/productAnalytics/actions"
@@ -55,10 +57,10 @@ const analyticsResultByCreateResult: Record<
   ModelKeyDialogCreateResult,
   (typeof PRODUCT_ANALYTICS_RESULTS)[keyof typeof PRODUCT_ANALYTICS_RESULTS]
 > = {
-  success: PRODUCT_ANALYTICS_RESULTS.Success,
-  failure: PRODUCT_ANALYTICS_RESULTS.Failure,
-  skipped: PRODUCT_ANALYTICS_RESULTS.Skipped,
-  "input-required": PRODUCT_ANALYTICS_RESULTS.Skipped,
+  [createResults.Success]: PRODUCT_ANALYTICS_RESULTS.Success,
+  [createResults.Failure]: PRODUCT_ANALYTICS_RESULTS.Failure,
+  [createResults.Skipped]: PRODUCT_ANALYTICS_RESULTS.Skipped,
+  [createResults.InputRequired]: PRODUCT_ANALYTICS_RESULTS.Skipped,
 }
 
 /**
@@ -140,6 +142,14 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
     modelEnableGroups !== undefined && createGroupOptions.length === 0
 
   const requiresCreateGroupSelection = createGroupOptions.length > 1
+  const createGroupHint =
+    modelEnableGroups === undefined && props.compatibleGroups?.length
+      ? t("modelList:availability.unknownHint")
+      : requiresCreateGroupSelection
+        ? t("modelList:keyDialog.createGroupHint")
+        : modelEnableGroups && isQulinkSiteType(account.siteType)
+          ? t("modelList:keyDialog.selectedRouteHint")
+          : t("modelList:keyDialog.createGroupAutoSelectedHint")
 
   useEffect(() => {
     if (!isOpen || hasStrictEmptyGroupScope) {
@@ -164,6 +174,7 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
 
   const {
     compatibleRuntimeKeys,
+    hasUnreadableMatch,
     isLoading,
     error,
     selectedRuntimeKeyId,
@@ -171,7 +182,8 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
     canCreateToken,
     ineligibleDescription,
     isCreating,
-    createError,
+    createNotice,
+    createdWithoutSecret,
     oneTimeSecret: currentOneTimeSecret,
     fetchRuntimeKeys,
     copySelectedKey,
@@ -253,9 +265,9 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
       group,
       resolveGroupDisplayName(group, groupDisplayNames),
     )
-    if (result === "input-required") handleOpenAddTokenDialog()
+    if (result === createResults.InputRequired) handleOpenAddTokenDialog()
 
-    if (result === "failure") {
+    if (result === createResults.Failure) {
       tracker.complete(analyticsResultByCreateResult[result], {
         errorCategory: PRODUCT_ANALYTICS_ERROR_CATEGORIES.Unknown,
       })
@@ -353,16 +365,15 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
             />
           ) : null}
 
-          {createError ? (
+          {createNotice ? (
             <Alert
-              variant="destructive"
-              title={t("modelList:keyDialog.createErrorTitle")}
-              description={createError}
+              {...createNotice}
+              role={createNotice.variant === "info" ? "status" : "alert"}
             />
           ) : null}
 
           {compatibleRuntimeKeys.length === 0 ? (
-            hasStrictEmptyGroupScope ? (
+            createdWithoutSecret ? null : hasStrictEmptyGroupScope ? (
               <Alert
                 variant="default"
                 title={t("modelList:keyDialog.createDisabledTitle")}
@@ -372,10 +383,16 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
               <div className="space-y-density-4">
                 <EmptyState
                   icon={<KeyRound className="h-12 w-12" />}
-                  title={t("modelList:keyDialog.noCompatibleTitle", {
-                    modelId,
-                  })}
-                  description={t("modelList:keyDialog.noCompatibleDescription")}
+                  title={
+                    hasUnreadableMatch
+                      ? t("modelList:keyDialog.unreadableTitle")
+                      : t("modelList:keyDialog.noCompatibleTitle", { modelId })
+                  }
+                  description={
+                    hasUnreadableMatch
+                      ? t("modelList:keyDialog.secretUnavailable")
+                      : t("modelList:keyDialog.noCompatibleDescription")
+                  }
                 />
 
                 <div className="space-y-density-3">
@@ -429,14 +446,7 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
                       )}
                     </div>
                     <p className="mt-density-2 text-sm text-muted-foreground">
-                      {modelEnableGroups === undefined &&
-                      props.compatibleGroups?.length
-                        ? t("modelList:availability.unknownHint")
-                        : requiresCreateGroupSelection
-                          ? t("modelList:keyDialog.createGroupHint")
-                          : t(
-                              "modelList:keyDialog.createGroupAutoSelectedHint",
-                            )}
+                      {createGroupHint}
                     </p>
                   </div>
 

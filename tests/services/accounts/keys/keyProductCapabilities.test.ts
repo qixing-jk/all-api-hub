@@ -19,6 +19,25 @@ import {
 const account = buildDisplaySiteData({ siteType: "new-api" })
 
 describe("native account key product capabilities", () => {
+  it("allows New API key access without stored credentials only on Qulink", () => {
+    const owner = {
+      ...account,
+      authType: AuthTypeEnum.Cookie,
+      token: "",
+      cookieAuthSessionCookie: "",
+    }
+    expect(
+      canListAccountKeyResources({
+        ...owner,
+        siteType: "qulink",
+        baseUrl: "https://qulink.cyou",
+      }),
+    ).toBe(true)
+    expect(
+      canListAccountKeyResources({ ...owner, baseUrl: "https://example.org" }),
+    ).toBe(false)
+  })
+
   it.each([
     ["sk_read-only", false],
     ["novita-console:session", true],

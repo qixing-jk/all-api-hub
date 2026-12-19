@@ -6,6 +6,7 @@ import { CCSwitchExportDialog } from "~/features/CredentialExport/CCSwitchExport
 import { CC_SWITCH_EXPORT_TEST_IDS } from "~/features/CredentialExport/CCSwitchExportDialog.testIds"
 import { createProfileCredentialExportSource } from "~/services/apiCredentialProfiles/credentialExport"
 import { CCSWITCH_APP_IDS } from "~/services/integrations/ccSwitch"
+import { CREDENTIAL_ACCESS_INTENTS } from "~/services/integrations/credentialExport"
 import {
   PRODUCT_ANALYTICS_ACTION_IDS,
   PRODUCT_ANALYTICS_ENTRYPOINTS,
@@ -1351,6 +1352,52 @@ describe("CCSwitchExportDialog", () => {
     await waitFor(() => {
       expect(endpointInput).toHaveValue("https://custom.test/router")
     })
+  })
+
+  it("uses a user command only for a manual retry when automatic key access is blocked", async () => {
+    const user = userEvent.setup()
+    const resolveApiKey = vi.fn(async (intent?: string) => {
+      if (intent !== CREDENTIAL_ACCESS_INTENTS.UserCommand)
+        throw new Error("Automatic access disabled")
+      return "sk-studio"
+    })
+    const source = {
+      ...createAccountExportSource(
+        { id: "acc", name: "Qulink", baseUrl: "https://qulink.cyou" },
+        { key: "" },
+      ),
+      resolveApiKey,
+    }
+    mockDiscoverOpenAICompatibleModels.mockResolvedValue(
+      createModelDiscovery([{ id: "studio-model" }]),
+    )
+    render(<CCSwitchExportDialog isOpen onClose={vi.fn()} source={source} />)
+    await user.click(
+      await screen.findByLabelText("exportTools:ccswitch.fields.model"),
+    )
+    const retry = await screen.findByRole("button", {
+      name: "common:actions.retry",
+    })
+    expect(resolveApiKey).toHaveBeenCalledWith(
+      CREDENTIAL_ACCESS_INTENTS.Automatic,
+    )
+    expect(mockDiscoverOpenAICompatibleModels).not.toHaveBeenCalled()
+    await user.click(retry)
+    expect(
+      await screen.findByRole("option", { name: "studio-model" }),
+    ).toBeVisible()
+    await user.keyboard("{Escape}")
+    fireEvent.change(
+      screen.getByLabelText("exportTools:ccswitch.fields.endpoint"),
+      { target: { value: "https://other.test" } },
+    )
+    await waitFor(() => expect(resolveApiKey).toHaveBeenCalledTimes(3))
+    expect(resolveApiKey.mock.calls).toEqual([
+      [CREDENTIAL_ACCESS_INTENTS.Automatic],
+      [CREDENTIAL_ACCESS_INTENTS.UserCommand],
+      [CREDENTIAL_ACCESS_INTENTS.Automatic],
+    ])
+    expect(mockDiscoverOpenAICompatibleModels).toHaveBeenCalledTimes(1)
   })
 
   it("keeps the model picker usable when upstream model fetch fails", async () => {

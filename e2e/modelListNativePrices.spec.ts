@@ -1,12 +1,15 @@
 import type { BrowserContext } from "@playwright/test"
 
+import { qulink } from "~/features/DevPanel/modelCardCatalogResponses"
 import { MODEL_LIST_TEST_IDS } from "~/features/ModelList/testIds"
+import { SITE_TYPES } from "~/services/accountSiteDefinitions/identifiers"
 import {
   MODEL_PRICE_PRECISION_KINDS,
   MODEL_PRICE_SOURCE_KINDS,
   type ModelPricing,
   type PublishedUnitPrice,
 } from "~/services/modelList/pricingModel"
+import { AuthTypeEnum } from "~/types"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
 import { verifyAccountModelCatalogUsage } from "~~/e2e/scenarios/accountUsage"
 import {
@@ -17,9 +20,67 @@ import {
   stubNewApiSiteRoutes,
 } from "~~/e2e/utils/commonUserFlows"
 import { getServiceWorker } from "~~/e2e/utils/extensionState"
+import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 
 const MODEL_LIST_URL = "https://native-pricing.example.com"
+
+test("keeps narrow route switches above five token rates and a single request price", async ({
+  context,
+  extensionId,
+  page,
+}) => {
+  const origin = "https://qulink.cyou"
+  const modelName = "mixed-billing"
+  const quotes = [
+    { ...qulink[0], model_name: modelName },
+    {
+      model_name: modelName,
+      route_choice: "P93066",
+      provider_name: "P93066",
+      points_enabled: true,
+      billing_type: "per_call",
+      billing_mode: "fixed",
+      price_currency: "POINTS",
+      price_unit: "per_call",
+      points_fixed_price: 0.432,
+    },
+  ]
+  await stubLlmMetadataIndex(context)
+  await context.route(origin + "/**", (route) => {
+    const path = new URL(route.request().url()).pathname
+    const data = path === "/api/dist/marketplace/models" ? quotes : []
+    return route.fulfill({ json: { success: true, data } })
+  })
+  await seedStoredAccounts(await getServiceWorker(context), [
+    createStoredAccount({
+      id: "mixed-routes",
+      site_url: origin,
+      site_type: SITE_TYPES.QULINK,
+      authType: AuthTypeEnum.Cookie,
+      cookieAuth: { sessionCookie: "session=fixture" },
+    }),
+  ])
+  await forceExtensionLanguage(page, "en")
+  await page.setViewportSize({ width: 420, height: 1220 })
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.goto(
+    `chrome-extension://${extensionId}/options.html?accountId=mixed-routes#models`,
+  )
+  await waitForExtensionRoot(page)
+  const card = page
+    .locator('[data-slot="card"]')
+    .filter({ has: page.getByRole("heading", { name: modelName }) })
+  const request = card.getByRole("button", { name: /^P93066/ })
+  const rates = card.locator('[data-slot="model-rate"]:visible')
+  for (const count of [5, 1]) {
+    await expect(rates).toHaveCount(count)
+    const button = await request.boundingBox()
+    const price = await rates.first().boundingBox()
+    expect(button!.y + button!.height).toBeLessThan(price!.y)
+    if (count === 5) await request.click()
+  }
+})
 
 async function seedModelListAccount(
   context: BrowserContext,
@@ -255,6 +316,7 @@ test("renders native unit pricing variants", async ({
   })
   await expect(normalCurrencyCard.getByText(/Request/)).toHaveCount(0)
   await expect(page.getByText(/12 points \/ image/)).toHaveCount(2)
+  await expect(page.getByText("Image offer", { exact: true })).toHaveCount(0)
   await expect(page.getByText(/\$0\.0000001\/M/)).toBeVisible()
   await expect(page.getByText(/\$0\/M/)).toBeVisible()
   await expect(page.getByText(/¥0\.25 \/ image/)).toBeVisible()

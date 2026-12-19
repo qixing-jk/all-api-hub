@@ -7,6 +7,7 @@ import {
 } from "~/services/apiAdapters/newApi/announcements/siteNotice"
 import { newApiSiteStructuredAnnouncements } from "~/services/apiAdapters/newApi/announcements/siteStructuredAnnouncements"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
+import { newApiFamilyRequests } from "~/services/apiService/newApiFamily/request"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import { AuthTypeEnum } from "~/types"
 
@@ -33,6 +34,33 @@ vi.mock("~/services/apiService/shellApiFamily/laozhangSiteNotice", () => ({
 }))
 
 describe("newApiSiteNotice", () => {
+  it.each([
+    ["  News  ", "News"],
+    [" ", null],
+    [undefined, null],
+  ])(
+    "reads Qulink site information with announcement %s",
+    async (announcement, expected) => {
+      const fetch = vi
+        .spyOn(newApiFamilyRequests, "data")
+        .mockResolvedValueOnce({ announcement })
+      try {
+        const request = {
+          baseUrl: "https://qulink.cyou",
+          auth: { authType: AuthTypeEnum.None },
+          directRequestReason: API_DIRECT_REQUEST_REASONS.Passive,
+        }
+        await expect(
+          createNewApiSiteNotice(SITE_TYPES.QULINK).fetch(request),
+        ).resolves.toBe(expected)
+        expect(fetch).toHaveBeenCalledWith(request, {
+          endpoint: "/api/dist/site/info",
+        })
+      } finally {
+        fetch.mockRestore()
+      }
+    },
+  )
   it("uses the family default except for LaoZhang's explicit notice capability", async () => {
     expect(createNewApiSiteNotice(SITE_TYPES.NEW_API)).toBe(newApiSiteNotice)
     expect(createNewApiSiteNotice(SITE_TYPES.ONE_API)).toBe(newApiSiteNotice)

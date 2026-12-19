@@ -13,6 +13,7 @@ import {
   type NativeKeyManagementRow,
 } from "~/features/KeyManagement/types"
 import toast from "~/lib/notify"
+import { resolveAccountKeyForUserCommand } from "~/services/accounts/keys/accountKeyCommands"
 import {
   getCreatedAccountRuntimeKey,
   getCreatedAccountRuntimeKeyId,
@@ -34,7 +35,6 @@ import {
 import {
   fetchDisplayAccountRuntimeKeys,
   fetchDisplayAccountServiceRuntimeKeys,
-  resolveDisplayAccountRuntimeKeySecret,
 } from "~/services/accounts/utils/apiServiceRequest"
 import { mapAccountKeyResourceFailure } from "~/services/apiAdapters/accountKeyResources/failure"
 import {
@@ -308,7 +308,7 @@ export function useCopyKeyDialog(
       const tracker = startProductAnalyticsAction(copyKeyAnalyticsContext)
 
       try {
-        const resolvedRuntimeKey = await resolveDisplayAccountRuntimeKeySecret(
+        const resolvedRuntimeKey = await resolveAccountKeyForUserCommand(
           account,
           runtimeKey,
         )
@@ -352,11 +352,14 @@ export function useCopyKeyDialog(
       if (sourceRef.current !== sourceKey) return
       if (created.createdSecret) return
       const createdId = getCreatedAccountRuntimeKeyId(created)
-      const key =
-        createdRuntimeKey ??
-        refreshed?.find((candidate) => candidate.id === createdId)
+      const refreshedKey = refreshed?.find(
+        (candidate) => candidate.id === createdId,
+      )
+      const key = createdRuntimeKey ?? refreshedKey
       if (
         key &&
+        key.capabilities.copy !== false &&
+        refreshedKey?.capabilities.copy !== false &&
         supportsRecoverableAccountRuntimeKeySecrets(account.siteType)
       ) {
         await copyKey(key)

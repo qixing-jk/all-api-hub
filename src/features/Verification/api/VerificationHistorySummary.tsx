@@ -12,6 +12,7 @@ import { TIME_DISPLAY_MODES } from "~/utils/core/timeDisplay"
 export type VerificationHistorySummaryProps = {
   summary?: ApiVerificationHistorySummary | null
   className?: string
+  badgeClassName?: string
   hideTimestamp?: boolean
 }
 
@@ -23,6 +24,7 @@ export type VerificationHistorySummaryProps = {
 export function VerificationHistorySummary({
   summary,
   className,
+  badgeClassName,
   hideTimestamp = false,
 }: VerificationHistorySummaryProps) {
   const { t } = useTranslation("aiApiVerification")
@@ -42,6 +44,7 @@ export function VerificationHistorySummary({
         {t("verifyDialog.history.lastVerified")}
       </span>
       <VerificationStatusBadge
+        className={badgeClassName}
         status={summary?.status ?? API_VERIFICATION_HISTORY_STATUSES.Unverified}
         latencyMs={latencyMs}
       />

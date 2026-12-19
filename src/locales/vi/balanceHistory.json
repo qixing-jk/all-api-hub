@@ -1,8 +1,16 @@
 {
   "actions": {
+    "accounts": "Quản lý tài khoản",
+    "addAccount": "Thêm tài khoản",
+    "adjust": "Điều chỉnh bộ lọc",
     "applySettings": "Áp dụng cài đặt",
-    "prune": "Dọn dẹp ngay",
-    "refreshNow": "Làm mới ngay"
+    "extend": "Xem 90 ngày qua",
+    "prune": "Xóa bản ghi hết hạn",
+    "pruneHint": "Xóa bản ghi quá {{days}} ngày của mọi tài khoản",
+    "refreshNow": "Làm mới mọi tài khoản",
+    "refreshSelected_other": "Làm mới {{count}} tài khoản đã chọn",
+    "reload": "Đọc lại lịch sử",
+    "reset": "Đặt lại bộ lọc"
   },
   "breakdown": {
     "chartTypes": {
@@ -16,21 +24,58 @@
     "coverage": "{{covered}}/{{total}} tài khoản có dữ liệu",
     "empty": "Không có dữ liệu để hiển thị cho phân bổ này.",
     "hints": {
-      "pieDisabledForNegative": "Không thể sử dụng biểu đồ tròn khi có giá trị âm."
+      "pieDisabledForNegative": "Không thể sử dụng biểu đồ tròn khi có giá trị âm.",
+      "pieDisabledForZero": "Không thể dùng biểu đồ tròn khi tất cả giá trị đều bằng 0.",
+      "pieNotSummable": "Không thể cộng các giá trị của chỉ số này để vẽ biểu đồ tròn.",
+      "switchedToBars": "Đã chuyển sang biểu đồ thanh."
     },
     "title": "Phân bổ tài khoản"
   },
   "charts": {
     "view": "Chế độ xem biểu đồ"
   },
+  "dashboard": {
+    "active": "Có sử dụng",
+    "all": "Tất cả",
+    "archive": "Bản ghi cuối",
+    "conflict": "Xung đột · đã loại",
+    "currency": "Tiền tệ gốc",
+    "excludedCount": "Loại do xung đột · {{total}}",
+    "explanation": "Dùng số dư hợp lệ gần nhất trong kỳ của từng tài khoản. Ngày ghi nhận có thể khác nhau giữa các tài khoản. Tài khoản có thể dùng chung ví sẽ không được tính vào tổng số dư và thu chi theo tiền gốc dù đã cập nhật.",
+    "extras": "Hạn mức khác",
+    "latestSnapshot": "Bản ghi mới nhất",
+    "noBillingDay": "Số liệu mới nhất · thiếu ngày tính phí",
+    "noFlow": "Không có thu chi · Xem lý do",
+    "noFlowHint": "Không có thu chi đã ghi cho các tài khoản được tính. Hãy mở rộng khoảng thời gian hoặc kiểm tra cài đặt ghi dữ liệu.",
+    "noWallet": "Không có số dư USD hoặc CNY để cộng",
+    "paused": "Đã tạm dừng ghi. Bạn vẫn có thể xem lịch sử đã lưu.",
+    "pending": "Chờ cập nhật",
+    "pendingCount_other": "{{count}} chờ cập nhật",
+    "reference": "Tham khảo",
+    "retryMissing_other": "Chỉ làm mới {{count}} tài khoản đang chờ",
+    "sharedWallet": "Có thể dùng chung ví · không tính vào tổng",
+    "singleDay": "Cần ít nhất hai ngày dữ liệu để xem xu hướng. Hãy mở rộng khoảng thời gian hoặc cập nhật vào ngày khác.",
+    "updated": "Đã cập nhật hôm nay {{updated}}/{{total}}",
+    "version": "Định dạng lịch sử không được hỗ trợ. Hãy cập nhật tiện ích và thử lại. Dữ liệu đã lưu vẫn được giữ nguyên.",
+    "zero": "Không sử dụng"
+  },
   "description": "Xem số dư và hạn mức của từng tài khoản thay đổi theo thời gian.",
   "empty": {
-    "description": "Bật lịch sử số dư và làm mới bất kỳ tài khoản nào để ghi lại ảnh chụp nhanh đầu tiên.",
-    "title": "Chưa có ảnh chụp nhanh"
+    "addHint": "Thêm tài khoản trang web. Khi làm mới thành công, số dư và hạn mức hôm nay sẽ được ghi tự động.",
+    "allDisabled": "Không có tài khoản đang bật",
+    "description": "Khi làm mới thành công, số dư và hạn mức hôm nay sẽ được ghi tự động.",
+    "disabled_other": "Cả {{count}} tài khoản đều đã tắt. Bật hoặc thêm tài khoản để ghi số dư khi làm mới thành công.",
+    "noAccounts": "Chưa có tài khoản",
+    "savedDisabled_other": "Cả {{count}} tài khoản đều đã tắt. Lịch sử vẫn được lưu. Bật tài khoản để xem lại.",
+    "title": "Chưa có bản ghi số dư"
   },
   "emptyRange": {
-    "description": "Đã có dữ liệu ảnh chụp nhanh, nhưng không có bản ghi nào trong khoảng thời gian được chọn hiện tại. Vui lòng mở rộng khoảng thời gian hoặc làm mới bất kỳ tài khoản nào để tạo ảnh chụp nhanh.",
-    "title": "Chưa có ảnh chụp nhanh trong khoảng thời gian này"
+    "description": "Có bản ghi vào ngày khác. Hãy mở rộng khoảng thời gian.",
+    "enableHint": "Nếu bạn đã tắt một tài khoản, hãy bật lại để xem lịch sử đã lưu.",
+    "filtered": "Không có bản ghi khớp bộ lọc",
+    "filterHint": "Đặt lại bộ lọc hoặc đổi tài khoản, tiền tệ hay khoảng thời gian.",
+    "noEnabledHistory": "Các tài khoản đang bật chưa có bản ghi",
+    "title": "Không có bản ghi trong khoảng này"
   },
   "filters": {
     "accountCount_other": "{{count}} tài khoản",
@@ -55,16 +100,29 @@
     "searchTags": "Tìm thẻ",
     "startDay": "Thời gian bắt đầu",
     "tags": "Thẻ",
+    "tagScope": "Thẻ chỉ lọc báo cáo. Mọi tài khoản đang bật sẽ được làm mới.",
     "tagsHint": "Lọc tài khoản theo thẻ.",
     "title": "Bộ lọc"
+  },
+  "help": {
+    "automatic": "Tự động ghi khi làm mới",
+    "automaticText": "Lịch sử số dư được bật theo mặc định. Khi làm mới thủ công hoặc tự động một hay tất cả tài khoản thành công, bản ghi hôm nay sẽ được cập nhật. Số dư, hạn mức và thu chi phụ thuộc vào dữ liệu trang web cung cấp.",
+    "description": "Tìm hiểu dữ liệu được ghi lại khi làm mới và khi nào xu hướng xuất hiện.",
+    "night": "Tự động làm mới cuối ngày (mặc định tắt)",
+    "nightText": "Bật trong cài đặt để thử làm mới thêm một lần vào khoảng {{time}} nhằm ghi thu chi trong ngày. Trình duyệt cần hỗ trợ lập lịch và có thể có ngày không thành công. Việc làm mới thông thường hoạt động độc lập.",
+    "refresh": "Nút làm mới có tác dụng gì?",
+    "refreshText": "Lấy dữ liệu mới nhất và cập nhật bản ghi hôm nay. Chỉ các tài khoản được chọn sẽ được làm mới. Nếu không chọn, mọi tài khoản đang bật sẽ được làm mới. Ngày, tiền tệ gốc và thẻ chỉ lọc báo cáo.",
+    "title": "Số dư được ghi thế nào?",
+    "trend": "Tại sao chưa thấy xu hướng?",
+    "trendText": "Các lần làm mới trong ngày cập nhật cùng một bản ghi. Cần ít nhất hai ngày dữ liệu để xem xu hướng. Không thể bổ sung số dư đã thiếu từ những ngày trước."
   },
   "hints": {
     "disabled": {
       "actions": {
-        "openSettings": "Mở cài đặt"
+        "openSettings": "Đi đến cài đặt"
       },
-      "description": "Vui lòng bật \"Lịch sử số dư\" trong cài đặt để bắt đầu ghi lại ảnh chụp nhanh.",
-      "title": "Lịch sử số dư đã bị vô hiệu hóa"
+      "description": "Bật “Ghi lịch sử số dư” để ghi số dư và hạn mức hôm nay khi làm mới thành công.",
+      "title": "Lịch sử số dư đã tắt"
     },
     "incompleteSelection": {
       "description": "Đường tổng hợp cố gắng tính tổng các tài khoản có dữ liệu vào ngày đó; nó có thể bị ước tính thấp khi độ bao phủ không đủ ({{minCovered}}–{{maxCovered}}/{{totalAccounts}} tài khoản).",
@@ -77,6 +135,7 @@
     "coverage": "Số ngày có giá trị tham khảo",
     "currency": "Tiền tệ tham khảo",
     "currencyHint": "Số tiền bằng CNY dùng tỷ giá hiện tại của tài khoản.",
+    "missingEnd": "Không có bản ghi số dư cũ vào ngày cuối kỳ ({{day}}). Các bản ghi mới nhất bên dưới chỉ để tham khảo và không tính vào tổng theo nguyên tệ.",
     "referenceRate": "{{account}} · Tham khảo ngày {{date}}: 1 USD = {{rate}} CNY",
     "referenceRates": "Tỷ giá tham chiếu",
     "showColumns": "Hiện các cột số tiền quy đổi",
@@ -86,6 +145,7 @@
   "messages": {
     "error": {
       "captureResultUnavailable": "Không có kết quả thu thập.",
+      "firstRefresh": "Làm mới thất bại. Kiểm tra kết nối rồi thử lại.",
       "lastLoadedDescription": "Đang hiển thị lịch sử tải lần trước. Tải lại thất bại; hãy thử lại để cập nhật.",
       "loadDescription": "Lịch sử đã lưu không bị thay thế. Hãy thử lại hoặc dùng phiên bản ứng dụng hỗ trợ dữ liệu này.",
       "loadTitle": "Không thể tải lịch sử",
@@ -105,7 +165,8 @@
       "settingsSaved": "Đã lưu cài đặt"
     },
     "warning": {
-      "refreshIncomplete": "Thu thập lịch sử chưa đầy đủ. Đã ghi: {{captured}}; chưa ghi: {{uncaptured}}."
+      "missingObservations": "Một số tài khoản vẫn thiếu dữ liệu số dư hoặc hạn mức hôm nay.",
+      "refreshIncomplete": "Đã ghi: {{captured}} tài khoản. Chưa ghi: {{uncaptured}} tài khoản."
     }
   },
   "metricHelp": {
@@ -151,7 +212,7 @@
     "ended": "Đã kết thúc",
     "expired": "Đã hết hạn",
     "firstRecord": "Bản ghi đầu tiên",
-    "gaps": "Khoảng trống trên biểu đồ cho biết ngày không có số liệu.",
+    "gaps": "Khoảng trống = thiếu giá trị",
     "latest": "Bản ghi mới nhất",
     "netInflow": "Dòng vào ròng ước tính",
     "netInflowHint": "— nghĩa là chưa đủ dữ liệu để ước tính dòng tiền ròng.",
@@ -192,11 +253,11 @@
     "viewTrend": "Xem xu hướng: {{metric}}, {{amount}}"
   },
   "settings": {
-    "alarmUnsupported": "Trình duyệt hiện tại không hỗ trợ Alarms API, không thể bật thu thập cuối ngày.",
-    "enabled": "Bật lịch sử số dư",
-    "enabledHint": "Sau khi đóng, sẽ không ghi lại ảnh chụp nhanh và cũng không lên lịch thu thập cuối ngày.",
-    "endOfDayCapture": "Thu thập cuối ngày",
-    "endOfDayCaptureHint": "Cố gắng thu thập một lần mỗi ngày vào khoảng {{time}} (yêu cầu trình duyệt hỗ trợ Alarms API).",
+    "alarmUnsupported": "Trình duyệt không hỗ trợ lập lịch nên không thể bật tự động làm mới cuối ngày.",
+    "enabled": "Ghi lịch sử số dư",
+    "enabledHint": "Ghi khi làm mới thành công. Khi tắt, lịch sử đã lưu vẫn còn, việc ghi và tự động làm mới cuối ngày sẽ dừng.",
+    "endOfDayCapture": "Tự động làm mới cuối ngày",
+    "endOfDayCaptureHint": "Thử làm mới thêm một lần vào khoảng {{time}} để ghi thu chi trong ngày.",
     "estimatedTodayIncome": "Hiện dòng vào ròng ước tính",
     "estimatedTodayIncomeHint": "Ước tính dòng tiền ròng từ số dư có thể so sánh gần đầu ngày và mức sử dụng đã quyết toán trong khoảng thời gian tương đương.",
     "retentionDays": "Số ngày lưu giữ"
@@ -244,8 +305,7 @@
   },
   "warnings": {
     "cashflowDisabled": {
-      "description": "Đã tắt \"Hiển thị thu chi hôm nay\" và chưa bật \"Thu thập cuối ngày\". Vui lòng bật một trong hai để ghi lại thu nhập/chi phí.",
-      "title": "Lịch sử thu nhập/chi phí sẽ trống"
+      "description": "Số dư vẫn được ghi. Để ghi thu chi, hãy bật “Hiển thị thu chi hôm nay” hoặc “Tự động làm mới cuối ngày”."
     }
   }
 }

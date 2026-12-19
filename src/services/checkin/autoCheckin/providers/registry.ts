@@ -13,6 +13,7 @@ import { SITE_TYPES, type AccountSiteType } from "~/constants/siteType"
 import {
   AGENT_ROUTER_ORIGINS,
   ANYROUTER_CONSOLE,
+  isQulinkBaseUrl,
 } from "~/services/accountSiteDefinitions/deployments"
 import {
   HUBWAY_ORIGIN,
@@ -52,6 +53,10 @@ import {
   createFreeApiDailyCheckInStatusEndpoint,
   resolveFreeApiCheckInTimezone,
 } from "~/services/apiService/sub2api/checkin/freeApiCheckInProtocol"
+import {
+  GOGOGO_CHECK_IN_SOURCE,
+  GOGOGO_CHECK_IN_STATUS_ENDPOINT,
+} from "~/services/apiService/sub2api/checkin/gogogoCheckInProtocol"
 import {
   createHiyoCheckInStatusEndpoint,
   resolveHiyoCheckInTimezone,
@@ -176,6 +181,7 @@ type CheckInMethodSourceNameKey = `methods.sources.${
   | "nexavlinks"
   | "xingya"
   | "linxi"
+  | "gogogo"
   | "apiKeyCasa"
   | "chatflows"
   | "hubway"
@@ -236,6 +242,7 @@ export const NON_REPEAT_SAFE_CHECKIN_METHOD_IDS: ReadonlySet<CheckInMethodId> =
     AUTO_CHECKIN_METHOD_IDS.TokenFutureDailyCheckIn,
     // Linxi deployments may require a manual security step; never queue a retry.
     AUTO_CHECKIN_METHOD_IDS.LinxiDailyCheckIn,
+    AUTO_CHECKIN_METHOD_IDS.GogogoDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.XingyaDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.ApiKeyCasaDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.HubwayDailyCheckIn,
@@ -500,7 +507,9 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     discoveryPriority: CHECK_IN_DISCOVERY_PRIORITIES.Generic,
     accountLogin: CHECK_IN_ACCOUNT_LOGIN_MODES.NativePage,
     id: AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
-    siteTypes: [SITE_TYPES.NEW_API, SITE_TYPES.MODELFLARE],
+    // Qulink reports its calendar. Other New API deployments retain the device default.
+    reportsResetTimeZone: true,
+    siteTypes: [SITE_TYPES.NEW_API, SITE_TYPES.MODELFLARE, SITE_TYPES.QULINK],
     // Agent Router uses login check-in instead of this deployment's protocol.
     // A confirmed specific fork protocol outranks this generic candidate,
     // including when the retained upstream check-in route is disabled.
@@ -560,6 +569,22 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     feedbackStatusRoutes: (): FeedbackStatusRoutes => [
       { path: linxiStatusRoute() },
     ],
+    legacy: false,
+    newAccountCompatibility: false,
+  },
+  [AUTO_CHECKIN_METHOD_IDS.GogogoDailyCheckIn]: {
+    discoveryOrigins: ["https://gogogo.aiqingxiang.xyz"],
+    // Linxi serves a different response at the same path.
+    unknownDiscoveryPriority: CHECK_IN_DISCOVERY_PRIORITIES.Generic,
+    presentation: { sourceNameKey: "methods.sources.gogogo" },
+    id: AUTO_CHECKIN_METHOD_IDS.GogogoDailyCheckIn,
+    siteTypes: [SITE_TYPES.SUB2API],
+    source: {
+      kind: AUTO_CHECKIN_METHOD_SOURCE_KINDS.ThirdParty,
+      sourceName: GOGOGO_CHECK_IN_SOURCE,
+    },
+    supportsStatusReadback: true,
+    feedbackStatusRoutes: [{ path: GOGOGO_CHECK_IN_STATUS_ENDPOINT }],
     legacy: false,
     newAccountCompatibility: false,
   },
@@ -1072,10 +1097,21 @@ export function getCheckInMethodNativePagePath(
   return definition.nativePagePath
 }
 
+/** This method reports the server's calendar day without a known reset zone. */
+export function reportsCheckInServerDay(
+  methodId: string | null | undefined,
+): boolean {
+  return methodId === AUTO_CHECKIN_METHOD_IDS.GogogoDailyCheckIn
+}
+
 /** Whether persisted observations of this method may carry a site-reported zone. */
 export function reportsCheckInResetTimeZone(
   methodId: CheckInMethodId,
+  siteUrl?: string,
 ): boolean {
+  // Generic New API imports cannot establish a deployment calendar on their own.
+  if (methodId === AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn)
+    return Boolean(siteUrl && isQulinkBaseUrl(siteUrl))
   const definition: AutoCheckinMethodDefinition =
     AUTO_CHECKIN_METHOD_DEFINITIONS[methodId]
   return definition.reportsResetTimeZone === true

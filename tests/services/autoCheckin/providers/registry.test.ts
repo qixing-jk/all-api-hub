@@ -137,7 +137,11 @@ describe("autoCheckinMethodRegistry", () => {
         },
         {
           id: "new-api:daily-checkin",
-          candidateSiteTypes: [SITE_TYPES.NEW_API, SITE_TYPES.MODELFLARE],
+          candidateSiteTypes: [
+            SITE_TYPES.NEW_API,
+            SITE_TYPES.MODELFLARE,
+            SITE_TYPES.QULINK,
+          ],
           provider: newApiProvider,
         },
         {
@@ -430,6 +434,7 @@ describe("autoCheckinMethodRegistry", () => {
     ).toEqual([
       AUTO_CHECKIN_METHOD_IDS.Sub2ApiProDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.LinxiDailyCheckIn,
+      AUTO_CHECKIN_METHOD_IDS.GogogoDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.GeniusProgrammerDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.ToolcodeDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.DenxioDailyCheckIn,

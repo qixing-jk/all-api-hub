@@ -1,3 +1,5 @@
+import type { Locator } from "@playwright/test"
+
 import { OPTIONS_PAGE_PATH } from "~/constants/extensionPages"
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
 import { createBalanceHistoryPreview } from "~/features/BalanceHistory/data/createBalanceHistoryPreview"
@@ -19,6 +21,46 @@ import {
   setPlasmoStorageValue,
 } from "~~/e2e/utils/extensionState"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
+
+/** The filter action shares a row with the selected period and account count. */
+async function expectFilterRow(
+  filters: Locator,
+  label: string,
+  action: string,
+) {
+  const summary = filters.getByText(label, { exact: true })
+  const button = filters.getByRole("button", { name: action, exact: true })
+  await expect(summary).toBeVisible()
+  await expect(button).toBeVisible()
+  const [textBox, buttonBox] = await Promise.all([
+    summary.boundingBox(),
+    button.boundingBox(),
+  ])
+  expect(buttonBox!.x).toBeGreaterThanOrEqual(textBox!.x + textBox!.width)
+  const buttonCenter = buttonBox!.y + buttonBox!.height / 2
+  const textCenter = textBox!.y + textBox!.height / 2
+  expect(Math.abs(buttonCenter - textCenter)).toBeLessThan(8)
+}
+
+/** Check the trigger, the row with both icons, and the metric text itself. */
+async function expectMetricFits(trigger: Locator, metric: string) {
+  const row = trigger.locator(":scope > *", { hasText: metric })
+  const label = trigger.getByText(metric, { exact: true })
+  for (const target of [trigger, row, label]) {
+    await expect(target).toBeVisible()
+    await expect
+      .poll(
+        () =>
+          target.evaluate(
+            (element) => element.scrollWidth - element.clientWidth,
+          ),
+        {
+          message: `Horizontal overflow in ${target}`,
+        },
+      )
+      .toBeLessThanOrEqual(0)
+  }
+}
 
 test("keeps long usage filter names and counts inside narrow panels", async ({
   context,
@@ -90,10 +132,10 @@ for (const fixture of [
     heading: "Balance History",
     sample: "146 CNY",
     action: "Dev: Preview mixed balances",
-    empty: "No snapshots yet",
+    empty: "No balance records yet",
     standardAction: "Dev: Preview USD balances",
     standardSample: "146 USD",
-    writeAction: "Refresh now",
+    writeAction: "Refresh all accounts",
   },
   {
     page: MENU_ITEM_IDS.USAGE_ANALYTICS,
@@ -261,26 +303,11 @@ for (const fixture of [
       ).toHaveCount(0)
       const overview = page.getByTestId(BALANCE_HISTORY_TEST_IDS.overview)
       const summary = page.getByTestId(BALANCE_HISTORY_TEST_IDS.accountSummary)
-      await expect(
-        page
-          .getByRole("group", { name: "Filters" })
-          .getByRole("button", { name: "Filters", exact: true }),
-      ).toBeVisible()
-      const periodSummary = overview.getByRole("region", {
-        name: "Period summary",
+      const filters = overview.getByRole("group", {
+        name: "Filters",
+        exact: true,
       })
-      await expect(
-        periodSummary.getByText("2.5 CNY", { exact: true }),
-      ).toBeVisible()
-      await expect(
-        periodSummary.getByText("0.84 USD", { exact: true }),
-      ).toBeVisible()
-      await expect(
-        periodSummary.getByText("$36.00", { exact: true }),
-      ).toBeVisible()
-      await expect(
-        periodSummary.getByText(/Converted history.*USD/).first(),
-      ).toBeVisible()
+      await expectFilterRow(filters, "30 days · 4 accounts", "Filters")
       await expect(
         summary.getByRole("columnheader", { name: "Start balance" }),
       ).toBeHidden()
@@ -302,14 +329,17 @@ for (const fixture of [
       const nativeOverview = overview.getByRole("region", {
         name: "Balances and allowances",
       })
+      const usdBalance = nativeOverview.getByRole("button", {
+        name: /^USD Balance/,
+      })
       await expect(
-        nativeOverview.getByText("134 CNY", { exact: true }),
+        usdBalance.getByText("$171.00", { exact: true }),
       ).toBeVisible()
+      await expect(usdBalance).toContainText("Other assets +2")
       await expect(
-        nativeOverview.getByText("171 USD", { exact: true }),
-      ).toBeVisible()
-      await expect(
-        nativeOverview.getByText("24 CNY", { exact: true }),
+        nativeOverview
+          .getByRole("button", { name: /^CNY Balance/ })
+          .getByText("¥134.00", { exact: true }),
       ).toBeVisible()
       await captureVisualViews({
         page,
@@ -318,59 +348,49 @@ for (const fixture of [
         id: "balance-native-overview",
         extensionDir,
       })
-      const filters = overview.getByRole("group", {
-        name: "Filters",
-        exact: true,
-      })
-      await expect(
-        filters.getByText("30 days · 4 accounts", { exact: true }),
-      ).toBeVisible()
-      const filterButton = filters.getByRole("button", {
-        name: "Filters",
-        exact: true,
-      })
-      const balancesHeading = filters.getByRole("heading", {
-        name: "Balances and allowances",
-      })
-      await expect(filterButton).toBeVisible()
-      await expect(balancesHeading).toBeVisible()
-      const overviewHeading = periodSummary.getByRole("heading", {
-        name: "Period summary",
-      })
-      const nativeNote = periodSummary.getByText(
+      await nativeOverview
+        .getByRole("button", { name: "Outcome total $0.84" })
+        .click()
+      const periodSummary = page.getByRole("dialog", { name: "Period summary" })
+      await expect(periodSummary.getByRole("note")).toHaveText(
         "Native income and spending use the site's reporting dates.",
       )
-      const convertedNote = periodSummary.getByText(
-        /Old snapshots.*reference currency/,
-      )
-      const [
-        headingBox,
-        nativeNoteBox,
-        convertedNoteBox,
-        filterButtonBox,
-        balancesHeadingBox,
-      ] = await Promise.all([
-        overviewHeading.boundingBox(),
-        nativeNote.boundingBox(),
-        convertedNote.boundingBox(),
-        filterButton.boundingBox(),
-        balancesHeading.boundingBox(),
-      ])
-      expect(nativeNoteBox!.x).toBeGreaterThan(
-        headingBox!.x + headingBox!.width,
-      )
-      expect(Math.abs(nativeNoteBox!.y - headingBox!.y)).toBeLessThan(6)
-      expect(convertedNoteBox!.y).toBeGreaterThan(nativeNoteBox!.y)
-      expect(filterButtonBox!.x).toBeGreaterThan(balancesHeadingBox!.x)
-      expect(Math.abs(filterButtonBox!.y - balancesHeadingBox!.y)).toBeLessThan(
-        8,
-      )
-      await expect(nativeOverview.getByRole("listitem").first()).toHaveCSS(
-        "border-top-width",
-        "0px",
-      )
-      await expect(periodSummary).toHaveCSS("border-top-width", "1px")
-      const tokenTrend = nativeOverview.getByRole("button", {
+      await expect(
+        periodSummary.getByText("2.5 CNY", { exact: true }),
+      ).toBeVisible()
+      await expect(
+        periodSummary.getByText("0.84 USD", { exact: true }),
+      ).toBeVisible()
+      await expect(
+        periodSummary.getByText(/2\/30 days with records/),
+      ).toHaveCount(2)
+      await captureVisualViews({
+        page,
+        ready: periodSummary,
+        captureTarget: periodSummary,
+        id: "balance-period-summary-details",
+        extensionDir,
+      })
+      await page.keyboard.press("Escape")
+      await nativeOverview
+        .getByRole("button", { name: "Converted history" })
+        .click()
+      const converted = page.getByRole("dialog", { name: "Converted history" })
+      await expect(
+        converted.getByText(/Old snapshots.*reference currency/),
+      ).toBeVisible()
+      await expect(
+        converted.getByText("Latest snapshot · USD", { exact: true }),
+      ).toBeVisible()
+      await expect(
+        converted.getByText("Income total", { exact: true }),
+      ).toBeVisible()
+      await expect(converted.getByText("$36.00", { exact: true })).toBeVisible()
+      await page.keyboard.press("Escape")
+      await usdBalance.click()
+      const wallet = page.getByRole("dialog", { name: "USD Balance" })
+      await expect(wallet.getByText("24 CNY", { exact: true })).toBeVisible()
+      const tokenTrend = wallet.getByRole("button", {
         name: /View trend:.*5,200 Token/,
       })
       await expect(tokenTrend).toBeVisible()
@@ -397,14 +417,13 @@ for (const fixture of [
       await page
         .getByRole("menuitemradio", { name: /^Converted balance/ })
         .click()
-      const trendMetricLabel = page.getByText(/^Trend: Converted balance/)
-      await expect
-        .poll(() =>
-          trendMetricLabel.evaluate(
-            (label) => label.scrollWidth <= label.clientWidth,
-          ),
-        )
-        .toBe(true)
+      const convertedTrend = trend.getByRole("button", {
+        name: /^Trend: Converted balance/,
+      })
+      await expectMetricFits(
+        convertedTrend,
+        "Converted balance · Converted history",
+      )
       await expect(
         summary
           .getByRole("row", { name: /Cedar Tokens/ })
@@ -420,34 +439,16 @@ for (const fixture of [
         await expect(summary.getByText(amount, { exact: true })).toBeVisible()
       }
       await expect(
-        periodSummary.getByText("Income total", { exact: true }),
+        summary
+          .getByRole("row", { name: /Aster API/ })
+          .getByText("2.5 CNY", { exact: true }),
       ).toBeVisible()
       await expect(
         summary
           .getByRole("row", { name: /Birch Gateway/ })
           .getByText("0.84 USD", { exact: true }),
       ).toBeVisible()
-      await expect(
-        periodSummary.getByText(/Old snapshots.*reference currency/),
-      ).toBeVisible()
-      await expect(
-        periodSummary.getByText(
-          "Native income and spending use the site's reporting dates.",
-        ),
-      ).toBeVisible()
-      await expect(
-        periodSummary.getByText(/days with records/).first(),
-      ).toBeVisible()
-      await captureVisualViews({
-        page,
-        ready: overview,
-        captureTarget: overview,
-        id: "balance-period-summary-details",
-        extensionDir,
-      })
-      await trend
-        .getByRole("button", { name: /^Trend: Converted balance/ })
-        .click()
+      await convertedTrend.click()
       await page
         .getByRole("menuitemradio", {
           name: "Recorded spending · USD",
@@ -702,12 +703,18 @@ for (const fixture of [
         .click()
       await page.keyboard.press("Escape")
       await page.keyboard.press("Escape")
-      await expect(nativeOverview.getByRole("button")).toHaveCount(1)
       await expect(
-        nativeOverview.getByText("5,200 Token", { exact: true }),
+        nativeOverview.getByRole("button", {
+          name: /View trend:.*5,200 Token/,
+        }),
       ).toBeVisible()
       await expect(
-        overview.getByRole("region", { name: "Period summary" }),
+        nativeOverview.getByRole("button", { name: /No cashflow/ }),
+      ).toBeVisible()
+      await expect(
+        nativeOverview.getByRole("button", {
+          name: /^(USD Balance|CNY Balance|Converted history)/,
+        }),
       ).toHaveCount(0)
       await trendHelp.click()
       await expect(guide.locator("dt").first()).toHaveText(
@@ -726,7 +733,7 @@ for (const fixture of [
       await page.keyboard.press("Escape")
       await page
         .getByRole("group", { name: "Filters" })
-        .getByRole("button", { name: "Reset", exact: true })
+        .getByRole("button", { name: "Reset filters", exact: true })
         .click()
     }
     for (const [name, text] of [
@@ -788,26 +795,20 @@ test("keeps the Chinese balance metric menu keyboard accessible in a narrow view
     extensionDir,
   })
   const filters = overview.getByRole("group", { name: "筛选", exact: true })
-  await expect(
-    filters.getByText("近30天 · 4 个账户", { exact: true }),
-  ).toBeVisible()
-  await expect(
-    filters.getByRole("button", { name: "筛选", exact: true }),
-  ).toBeVisible()
-  const balancesHeading = filters.getByRole("heading", { name: "余额与额度" })
-  const [filterButtonBox, balancesHeadingBox] = await Promise.all([
-    filters.getByRole("button", { name: "筛选", exact: true }).boundingBox(),
-    balancesHeading.boundingBox(),
-  ])
-  expect(filterButtonBox!.x).toBeGreaterThan(balancesHeadingBox!.x)
-  expect(Math.abs(filterButtonBox!.y - balancesHeadingBox!.y)).toBeLessThan(8)
-  const periodHeading = overview.getByRole("heading", { name: "区间统计" })
-  const nativeNote = overview.getByText("原币收支按站点记录日期统计。")
+  await expectFilterRow(filters, "近30天 · 4 个账户", "筛选")
+  const nativeOverview = overview.getByRole("region", { name: "余额与额度" })
+  await nativeOverview.getByRole("button", { name: /^区间支出/ }).click()
+  const periodSummary = page.getByRole("dialog", { name: "区间统计" })
+  const periodHeading = periodSummary.getByRole("heading", { name: "区间统计" })
+  const nativeNote = periodSummary.getByRole("note")
+  await expect(nativeNote).toHaveText("原币收支按站点记录日期统计。")
   const [headingBox, noteBox] = await Promise.all([
     periodHeading.boundingBox(),
     nativeNote.boundingBox(),
   ])
   expect(noteBox!.y).toBeGreaterThanOrEqual(headingBox!.y + headingBox!.height)
+  await page.keyboard.press("Escape")
+  await expect(periodSummary).toBeHidden()
   await expect
     .poll(() =>
       overview.evaluate(
@@ -815,26 +816,16 @@ test("keeps the Chinese balance metric menu keyboard accessible in a narrow view
       ),
     )
     .toBe(true)
-  const chartSwitch = page.getByRole("group", { name: "图表视图" })
+  const chartSwitch = page.getByRole("tablist", { name: "图表视图" })
   await expect(
-    chartSwitch.getByRole("button", { name: "趋势", pressed: true }),
+    chartSwitch.getByRole("tab", { name: "趋势", selected: true }),
   ).toBeVisible()
   await expect(
     page.getByRole("button", { name: /^账户分布[：:]/ }),
   ).toBeHidden()
-  await chartSwitch
-    .getByRole("button", { name: "账户分布", exact: true })
-    .click()
+  await chartSwitch.getByRole("tab", { name: "账户分布", exact: true }).click()
   const trigger = page.getByRole("button", { name: /^账户分布[：:]/ })
-  await expect(trigger).not.toContainText("折算余额")
-  const breakdownMetricLabel = trigger.getByText(/^账户分布/)
-  await expect
-    .poll(() =>
-      breakdownMetricLabel.evaluate(
-        (label) => label.scrollWidth <= label.clientWidth,
-      ),
-    )
-    .toBe(true)
+  await expectMetricFits(trigger, "账面余额 · CNY")
   await trigger.focus()
   await page.keyboard.press("Enter")
   const menu = page.getByRole("menu")
@@ -893,11 +884,14 @@ test("keeps the Chinese balance metric menu keyboard accessible in a narrow view
   await expect(guide).toBeHidden()
   await expect(help).toBeFocused()
 
-  const jump = overview.getByRole("button", { name: /查看趋势.*5,200 Token/ })
+  await nativeOverview.getByRole("button", { name: /^USD 余额/ }).click()
+  const jump = page
+    .getByRole("dialog", { name: "USD 余额" })
+    .getByRole("button", { name: /查看趋势.*5,200 Token/ })
   await jump.focus()
   await page.keyboard.press("Enter")
   await expect(
-    chartSwitch.getByRole("button", { name: "趋势", pressed: true }),
+    chartSwitch.getByRole("tab", { name: "趋势", selected: true }),
   ).toBeVisible()
   await expect(page.getByRole("button", { name: /^趋势.*Token/ })).toBeFocused()
   await expect(trigger).toBeHidden()

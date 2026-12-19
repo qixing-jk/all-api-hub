@@ -231,9 +231,7 @@ const tempContextTaskKindsCatalog = Symbol("tempContextTaskKindsCatalog")
 
 type AliasValue = ts.Expression | typeof unresolvedAlias
 type ResolvedDormantTaskKind =
-  | string
-  | typeof tempContextTaskKindsCatalog
-  | undefined
+  string | typeof tempContextTaskKindsCatalog | undefined
 type AliasBinding = {
   name: string
   scope: ts.Node
@@ -334,7 +332,7 @@ function collectScopeAliases(parsedSource: ts.SourceFile): ScopeAliases {
       const scope =
         (declarationList.flags & ts.NodeFlags.BlockScoped) !== 0
           ? findLexicalScope(node)
-          : findFunctionScope(node) ?? findLexicalScope(node)
+          : (findFunctionScope(node) ?? findLexicalScope(node))
       addBindingName(
         aliases,
         scope,
@@ -1178,14 +1176,26 @@ describe("protection bypass architecture", () => {
   })
 
   it("keeps removed grant and continuation state out of source", async () => {
-    const allProtectionBypassSource = (await readSourceFiles())
-      .map(({ source }) => source)
-      .join("\n")
+    // DevBridge uses grantId for its independent account handoff protocol.
+    const devBridgeHandoffFiles = new Set([
+      "src/services/devBridge/bridge.ts",
+      "src/services/devBridge/contracts.ts",
+      "src/features/BasicSettings/components/tabs/General/RawHandoff.tsx",
+      "src/features/BasicSettings/components/tabs/General/devBridgeCommands.ts",
+    ])
+    const violations = (await readSourceFiles())
+      .filter(
+        ({ relativePath, source }) =>
+          /grantRegistry|verifiedContinuation|beginUserCommand|endUserCommand/.test(
+            source,
+          ) ||
+          (!devBridgeHandoffFiles.has(relativePath) &&
+            source.includes("grantId")),
+      )
+      .map(({ relativePath }) => relativePath)
     const clientSource = await fs.readFile(protectionBypassClientPath, "utf8")
 
-    expect(allProtectionBypassSource).not.toMatch(
-      /grantRegistry|verifiedContinuation|beginUserCommand|endUserCommand|grantId/,
-    )
+    expect(violations).toEqual([])
     expect(clientSource).not.toMatch(
       /runtimeActions|sendRuntimeActionMessage|protectionBypassCoordinator/,
     )

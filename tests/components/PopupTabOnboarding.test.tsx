@@ -6,6 +6,25 @@ import { PopupTabOnboarding } from "~/components/PopupTabOnboarding"
 import { render, screen } from "~~/tests/test-utils/render"
 
 describe("PopupTabOnboarding", () => {
+  it("removes the badge inset when the page header icon is visible", async () => {
+    render(
+      <PopupTabOnboarding
+        hasPageHeader
+        icon={Bookmark}
+        title="Bookmarks"
+        description="No bookmarks yet"
+      />,
+    )
+
+    const heading = await screen.findByRole("heading", { name: "Bookmarks" })
+    expect(heading.previousElementSibling).toHaveClass(
+      "size-6",
+      "sm:w-auto",
+      "sm:bg-transparent",
+      "sm:text-muted-foreground",
+    )
+  })
+
   it("renders icon, title, description, and primary action button", async () => {
     const handleClick = vi.fn()
 
@@ -34,6 +53,8 @@ describe("PopupTabOnboarding", () => {
 
     const button = await screen.findByTestId("test-add-button")
     expect(button).toHaveTextContent("Add Item")
+    expect(button).toHaveClass("self-start")
+    expect(button).not.toHaveClass("w-full")
 
     const user = userEvent.setup()
     await user.click(button)

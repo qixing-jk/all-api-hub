@@ -51,6 +51,33 @@ import qulinkGptImage2 from "../../fixtures/qulink-gpt-image-2.json"
 const priceText = (value: string) =>
   screen.getByText((_text, element) => element?.textContent === value)
 
+it("retains flat cache lifetimes through both the price summary and token details", () => {
+  isTokenBillingTypeMock.mockReturnValueOnce(true)
+  const model = createModel({
+    token_price_usd_per_million: {
+      input: 1,
+      output: 2,
+      cache_write_1h: 0,
+      cache_write_12h: 4,
+    },
+  })
+  const calculatedPrice = calculateModelPrice(model, 1)
+  const { rerender } = render(
+    <ModelItemPricing
+      model={model}
+      calculatedPrice={calculatedPrice}
+      showPricing
+      isAvailableForUser
+      groupRatios={{}}
+    />,
+  )
+  expect(priceText("USD:0/M")).toBeVisible()
+  expect(priceText("USD:4/M")).toBeVisible()
+  rerender(<ModelItemTokenPricingDetails calculatedPrice={calculatedPrice} />)
+  expect(screen.getByText(/scenario.cacheWrite1h/)).toBeVisible()
+  expect(screen.getByText(/scenario.cacheWrite12h/)).toBeVisible()
+})
+
 it("shows one currency and one group badge for calculated per-call pricing", () => {
   render(
     <ModelItemPricing
@@ -89,6 +116,40 @@ it("shows one currency and one group badge for calculated per-call pricing", () 
   expect(screen.queryByText(/^CNY:/)).not.toBeInTheDocument()
 })
 
+it("describes the missing route quote without dismissing independent reference rates", () => {
+  render(
+    <ModelItemPricing
+      model={createModel({
+        price_metadata: {
+          source: MODEL_PRICE_SOURCE_KINDS.PROVIDER_CATALOG,
+          precision: MODEL_PRICE_PRECISION_KINDS.UNAVAILABLE,
+          unavailable_reason:
+            MODEL_UNAVAILABLE_PRICE_REASONS.OFFICIAL_PRICE_MISSING,
+        },
+        publishedOffers: [
+          {
+            scope: { kind: "reference", id: "ref", label: "image" },
+            billingType: 1,
+            publishedUnitPrices: qulinkGptImage2.publishedUnitPrices,
+          },
+        ],
+      })}
+      calculatedPrice={{
+        kind: CALCULATED_PRICE_KINDS.UNAVAILABLE,
+        billingMode: "per-call",
+        isComparisonActive: false,
+      }}
+      isRouteOffer
+      showPricing
+      isAvailableForUser
+      groupRatios={{}}
+    />,
+  )
+  expect(screen.getByText("groupQuotes.routeNoQuote")).toBeVisible()
+  expect(
+    screen.queryByText("unavailablePriceReasons.officialPriceMissing"),
+  ).not.toBeInTheDocument()
+})
 it("shows Qulink native image prices in points per image", () => {
   render(
     <ModelItemPricing

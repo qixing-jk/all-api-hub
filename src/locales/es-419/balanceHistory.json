@@ -1,8 +1,18 @@
 {
   "actions": {
+    "accounts": "Administrar cuentas",
+    "addAccount": "Agregar cuenta",
+    "adjust": "Ajustar filtros",
     "applySettings": "Aplicar configuración",
-    "prune": "Depurar",
-    "refreshNow": "Actualizar ahora"
+    "extend": "Ver últimos 90 días",
+    "prune": "Eliminar registros vencidos",
+    "pruneHint": "Eliminar registros de todas las cuentas con más de {{days}} días",
+    "refreshNow": "Actualizar todas las cuentas",
+    "refreshSelected_one": "Actualizar {{count}} cuenta seleccionada",
+    "refreshSelected_many": "Actualizar {{count}} cuentas seleccionadas",
+    "refreshSelected_other": "Actualizar {{count}} cuentas seleccionadas",
+    "reload": "Volver a leer",
+    "reset": "Restablecer filtros"
   },
   "breakdown": {
     "chartTypes": {
@@ -16,21 +26,66 @@
     "coverage": "{{covered}}/{{total}} cuentas con datos",
     "empty": "No hay datos para mostrar en este desglose.",
     "hints": {
-      "pieDisabledForNegative": "Los gráficos circulares no están disponibles para valores negativos."
+      "pieDisabledForNegative": "Los gráficos circulares no están disponibles para valores negativos.",
+      "pieDisabledForZero": "Los gráficos circulares no están disponibles cuando todos los valores son cero.",
+      "pieNotSummable": "Esta métrica no se puede sumar para crear un gráfico circular.",
+      "switchedToBars": "Se cambió al gráfico de barras."
     },
     "title": "Desglose de cuentas"
   },
   "charts": {
     "view": "Vista del gráfico"
   },
+  "dashboard": {
+    "active": "Con uso",
+    "all": "Todos",
+    "archive": "Último registro",
+    "conflict": "Conflicto · excluido",
+    "currency": "Moneda original",
+    "excludedCount": "Exclusiones por conflicto · {{total}}",
+    "explanation": "Se usa el último saldo válido de cada cuenta en el período. Las fechas pueden variar entre cuentas. Las cuentas que podrían compartir una billetera se excluyen de los totales de saldo y flujo en moneda original, incluso si están actualizadas.",
+    "extras": "Otras cuotas",
+    "latestSnapshot": "Última captura",
+    "noBillingDay": "Última lectura · sin día de facturación",
+    "noFlow": "Sin movimientos · Ver motivo",
+    "noFlowHint": "No hay ingresos ni gastos registrados para las cuentas incluidas. Amplía el período o revisa la configuración de captura.",
+    "noWallet": "No hay saldos en USD o CNY para sumar",
+    "paused": "Registro en pausa. El historial guardado sigue disponible.",
+    "pending": "Pendientes",
+    "pendingCount_one": "{{count}} pendiente",
+    "pendingCount_many": "{{count}} pendientes",
+    "pendingCount_other": "{{count}} pendientes",
+    "reference": "Referencia",
+    "retryMissing_one": "Actualizar solo {{count}} cuenta pendiente",
+    "retryMissing_many": "Actualizar solo {{count}} cuentas pendientes",
+    "retryMissing_other": "Actualizar solo {{count}} cuentas pendientes",
+    "sharedWallet": "Posible billetera compartida · se excluye del total",
+    "singleDay": "Se necesitan dos días de datos para ver la tendencia. Amplía el período o actualiza otro día.",
+    "updated": "Actualizadas hoy {{updated}}/{{total}}",
+    "version": "Formato de historial no compatible. Actualiza la extensión y vuelve a intentarlo. Se conservan los datos.",
+    "zero": "Sin uso"
+  },
   "description": "Consulta cómo cambian los saldos y las cuotas de tus cuentas.",
   "empty": {
-    "description": "Habilita Historial de saldo y actualiza una cuenta para registrar la primera instantánea.",
-    "title": "Aún no hay instantáneas"
+    "addHint": "Agrega una cuenta de un sitio. Cada actualización correcta registrará los saldos y las cuotas de hoy.",
+    "allDisabled": "No hay cuentas activas",
+    "description": "Cada actualización correcta registra los saldos y las cuotas de hoy.",
+    "disabled_one": "Tu {{count}} cuenta está desactivada. Actívala o agrega otra para registrar saldos al actualizar.",
+    "disabled_many": "Las {{count}} cuentas están desactivadas. Activa una o agrega otra para registrar saldos al actualizar.",
+    "disabled_other": "Las {{count}} cuentas están desactivadas. Activa una o agrega otra para registrar saldos al actualizar.",
+    "noAccounts": "Aún no hay cuentas",
+    "savedDisabled_one": "Tu {{count}} cuenta está desactivada. Actívala para ver el historial guardado.",
+    "savedDisabled_many": "Las {{count}} cuentas están desactivadas. Activa una para ver el historial guardado.",
+    "savedDisabled_other": "Las {{count}} cuentas están desactivadas. Activa una para ver el historial guardado.",
+    "title": "Aún no hay saldos registrados"
   },
   "emptyRange": {
-    "description": "Existen instantáneas, pero ninguna cae dentro del rango de fechas seleccionado. Intenta ampliar el rango o actualizar una cuenta.",
-    "title": "No hay instantáneas en este rango"
+    "description": "Hay registros de otras fechas. Amplía el período.",
+    "enableHint": "Si desactivaste una cuenta, vuelve a activarla para ver su historial guardado.",
+    "filtered": "Ningún registro coincide con los filtros",
+    "filterHint": "Restablece los filtros o cambia las cuentas, la moneda o las fechas.",
+    "noEnabledHistory": "Las cuentas activas aún no tienen registros",
+    "title": "Sin registros en este período"
   },
   "filters": {
     "accountCount_one": "{{count}} cuenta",
@@ -57,16 +112,29 @@
     "searchTags": "Buscar etiquetas",
     "startDay": "Fecha de inicio",
     "tags": "Etiquetas",
+    "tagScope": "Las etiquetas solo filtran el informe. Se actualizarán todas las cuentas activas.",
     "tagsHint": "Filtra cuentas por etiquetas.",
     "title": "Filtros"
+  },
+  "help": {
+    "automatic": "Registro automático",
+    "automaticText": "El historial está activo de forma predeterminada. Al actualizar una cuenta o todas, manual o automáticamente, se actualiza el registro de hoy si la operación tiene éxito. Los saldos, cuotas y movimientos dependen de cada sitio.",
+    "description": "Descubre qué se registra en cada actualización y cuándo aparecen las tendencias.",
+    "night": "Actualización automática al final del día (desactivada por defecto)",
+    "nightText": "Actívala en la configuración para intentar una actualización adicional cerca de las {{time}} y registrar los movimientos del día. Requiere que el navegador permita programar tareas y puede fallar. Las actualizaciones habituales son independientes.",
+    "refresh": "¿Qué hace el botón de actualización?",
+    "refreshText": "Obtiene los datos más recientes y actualiza el registro de hoy. Solo actualiza las cuentas marcadas o, si no marcas ninguna, todas las activas. Las fechas, la moneda original y las etiquetas solo filtran el informe.",
+    "title": "¿Cómo se registran los saldos?",
+    "trend": "¿Por qué no veo la tendencia?",
+    "trendText": "Las actualizaciones del mismo día modifican el mismo registro. Se necesitan al menos dos días de datos. No se recuperan los saldos de días anteriores."
   },
   "hints": {
     "disabled": {
       "actions": {
-        "openSettings": "Abrir configuración"
+        "openSettings": "Ir a configuración"
       },
-      "description": "Habilita Historial de saldo en la configuración para empezar a registrar instantáneas.",
-      "title": "Historial de saldo está deshabilitado"
+      "description": "Activa «Registrar historial de saldo» para guardar los saldos y las cuotas de hoy al actualizar correctamente.",
+      "title": "El historial de saldo está desactivado"
     },
     "incompleteSelection": {
       "description": "Los totales se calculan con el mejor esfuerzo sumando las cuentas que tienen datos cada día. Cuando la cobertura está incompleta ({{minCovered}}-{{maxCovered}}/{{totalAccounts}} cuentas), los totales pueden estar subestimados.",
@@ -79,6 +147,7 @@
     "coverage": "Días con valores de referencia",
     "currency": "Moneda de referencia",
     "currencyHint": "Los importes en CNY usan el tipo de cambio actual de la cuenta.",
+    "missingEnd": "No hay saldo histórico para el último día del período ({{day}}). Las últimas capturas que aparecen abajo son de referencia y no se incluyen en los totales en moneda original.",
     "referenceRate": "{{account}} · Referencia del {{date}}: 1 USD = {{rate}} CNY",
     "referenceRates": "Tipos de cambio de referencia",
     "showColumns": "Mostrar columnas de importes convertidos",
@@ -88,6 +157,7 @@
   "messages": {
     "error": {
       "captureResultUnavailable": "Resultado de captura no disponible.",
+      "firstRefresh": "Error al actualizar. Revisa tu conexión e inténtalo de nuevo.",
       "lastLoadedDescription": "Se muestra el último historial cargado. La recarga falló; reintenta para actualizarlo.",
       "loadDescription": "No se reemplazó el historial guardado. Reintenta o usa una versión compatible de la aplicación.",
       "loadTitle": "No se pudo cargar el historial",
@@ -107,7 +177,8 @@
       "settingsSaved": "Configuración guardada"
     },
     "warning": {
-      "refreshIncomplete": "Captura incompleta. Registrado: {{captured}}; sin registrar: {{uncaptured}}."
+      "missingObservations": "Aún faltan datos del saldo o la cuota de hoy en algunas cuentas.",
+      "refreshIncomplete": "Cuentas registradas: {{captured}}. Sin registrar: {{uncaptured}}."
     }
   },
   "metricHelp": {
@@ -153,7 +224,7 @@
     "ended": "Finalizado",
     "expired": "Vencido",
     "firstRecord": "Primer registro",
-    "gaps": "Los espacios en el gráfico señalan días sin datos.",
+    "gaps": "Hueco = sin valor",
     "latest": "Último registro",
     "netInflow": "Entrada neta estimada",
     "netInflowHint": "— indica que faltan datos para estimar el flujo neto.",
@@ -194,11 +265,11 @@
     "viewTrend": "Ver tendencia: {{metric}}, {{amount}}"
   },
   "settings": {
-    "alarmUnsupported": "La API de alarmas no está disponible en este navegador; no se puede habilitar la captura de fin de día.",
-    "enabled": "Habilitar Historial de saldo",
-    "enabledHint": "Cuando está deshabilitado, no se registran instantáneas y se desactiva la captura programada.",
-    "endOfDayCapture": "Captura de fin de día",
-    "endOfDayCaptureHint": "Captura diaria de mejor esfuerzo cerca de {{time}} (requiere API de alarmas).",
+    "alarmUnsupported": "Este navegador no admite tareas programadas para la actualización al final del día.",
+    "enabled": "Registrar historial de saldo",
+    "enabledHint": "Registra los datos al actualizar correctamente. Desactivar conserva el historial y detiene el registro y la actualización al final del día.",
+    "endOfDayCapture": "Actualización automática al final del día",
+    "endOfDayCaptureHint": "Intentar una actualización adicional cerca de las {{time}} para registrar los movimientos del día.",
     "estimatedTodayIncome": "Mostrar entrada neta estimada",
     "estimatedTodayIncomeHint": "Estima el flujo neto con saldos comparables cerca del inicio del día y el uso liquidado en un periodo similar.",
     "retentionDays": "Retención (días)"
@@ -246,8 +317,7 @@
   },
   "warnings": {
     "cashflowDisabled": {
-      "description": "La obtención del flujo de caja de hoy está deshabilitada y la captura de fin de día está deshabilitada. Habilita \"Mostrar flujo de caja de hoy\" o \"Captura de fin de día\" para registrar valores de ingresos/egresos.",
-      "title": "El historial de ingresos/egresos estará vacío"
+      "description": "Los saldos se siguen registrando. Para registrar movimientos, activa «Mostrar flujo de efectivo de hoy» o «Actualización automática al final del día»."
     }
   }
 }

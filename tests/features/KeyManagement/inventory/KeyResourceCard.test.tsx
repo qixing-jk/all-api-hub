@@ -17,6 +17,7 @@ import { getAccountKeyResourceCardAdapter } from "~/features/KeyManagement/prese
 import {
   KEY_RESOURCE_CARD_STATUSES,
   KEY_RESOURCE_DETAIL_STATUSES,
+  KEY_RESOURCE_FACT_LAYOUTS,
 } from "~/features/KeyManagement/presentation/keyResourceCard"
 import type { KeyResourceCardPresentation } from "~/features/KeyManagement/presentation/keyResourceCard"
 import { KEY_MANAGEMENT_TEST_IDS } from "~/features/KeyManagement/testIds"
@@ -65,6 +66,34 @@ function renderKeyResourceCard(ui: ReactElement) {
 }
 
 describe("KeyResourceCard", () => {
+  it("keeps long model scopes scrollable without constraining the routing label", () => {
+    const models = Array.from(
+      { length: 90 },
+      (_, index) => "model-" + index,
+    ).join(", ")
+    renderKeyResourceCard(
+      <KeyResourceFactList
+        facts={[
+          {
+            id: "route",
+            label: "Route",
+            value: "Automatic",
+            layout: KEY_RESOURCE_FACT_LAYOUTS.Stacked,
+          },
+          {
+            id: "models",
+            label: "Models",
+            value: models,
+            layout: KEY_RESOURCE_FACT_LAYOUTS.Scrollable,
+          },
+        ]}
+      />,
+    )
+    expect(screen.getByText(models)).toHaveClass("overflow-y-auto")
+    expect(screen.getByText(models).parentElement).toHaveClass("col-span-full")
+    expect(screen.getByText("Automatic")).not.toHaveClass("overflow-y-auto")
+  })
+
   it("renders timestamp facts by purpose while keeping exact deadlines", () => {
     vi.useFakeTimers({ toFake: ["Date"] })
     vi.setSystemTime(new Date(2026, 10, 28, 14, 30))

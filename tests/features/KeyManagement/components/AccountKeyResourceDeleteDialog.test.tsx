@@ -21,9 +21,6 @@ vi.mock("~/services/apiAdapters/registry", async (importOriginal) => ({
 vi.mock("~/services/managedSites/configuration/runtimeConfig", () => ({
   getCurrentManagedSiteType: async () => "new-api",
 }))
-vi.mock("~/services/accounts/keys/keyProductCapabilities", () => ({
-  supportsRecoverableAccountRuntimeKeySecrets: () => true,
-}))
 
 type Props = ComponentProps<typeof AccountKeyResourceDeleteDialog>
 const createProps = (): Props => ({
@@ -312,4 +309,39 @@ describe("account credential deletion guard", () => {
     await userEvent.click(confirm)
     expect(props.nativeKeys.confirmDelete).toHaveBeenCalledWith(false)
   })
+})
+
+it("keeps deletion available without offering cleanup for an unreadable Qulink resource", async () => {
+  const props = createProps()
+  const ref = {
+    ...props.nativeKeys.deleteState.ref!,
+    siteType: SITE_TYPES.QULINK,
+  }
+  props.nativeKeys.deleteState.ref = ref
+  props.accounts[0]!.siteType = ref.siteType
+  props.nativeKeys.allRows = [
+    {
+      ref,
+      displayName: "Archive",
+      maskedLabel: "sk-••••",
+      status: "enabled",
+      fields: [],
+      actions: { canDelete: true, canUpdate: true },
+      runtimeKey: {
+        secretAvailable: false,
+        modelAccess: {
+          groups: null,
+          allowedModelIds: null,
+          suggestedModelIds: [],
+        },
+      },
+    },
+  ]
+  render(<AccountKeyResourceDeleteDialog {...props} />)
+  const confirm = await screen.findByRole("button", {
+    name: "keyManagement:native.delete.confirm",
+  })
+  expect(screen.queryByRole("checkbox")).toBeNull()
+  await userEvent.click(confirm)
+  expect(props.nativeKeys.confirmDelete).toHaveBeenCalledWith(false)
 })

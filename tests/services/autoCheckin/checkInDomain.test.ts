@@ -1001,6 +1001,45 @@ describe("mergeCheckInDiscoveryResults", () => {
 })
 
 describe("normalizeCheckInConfigV7", () => {
+  it.each([
+    [AUTO_CHECKIN_METHOD_IDS.GogogoDailyCheckIn, "2026-12-17", true],
+    [AUTO_CHECKIN_METHOD_IDS.GogogoDailyCheckIn, "2026-02-30", false],
+    [NEW_API_METHOD_ID, "2026-12-17", false],
+  ] as const)(
+    "keeps only verified date formats for the last known status of %s (%s)",
+    (methodId, periodKey, retain) => {
+      const normalized = normalizeCheckInConfigV7({
+        methodKnowledge: {
+          methods: {
+            [methodId]: {
+              detection: {
+                outcome: "matched",
+                evidence: { source: "probe", observedAt: 10 },
+              },
+              status: {
+                outcome: "unknown",
+                reason: "invalid_response",
+                attemptedAt: 20,
+                lastKnown: {
+                  outcome: "known",
+                  today: "checked",
+                  evidence: { source: "execution", observedAt: 15, periodKey },
+                },
+              },
+            },
+          },
+        },
+      })
+      expect(
+        normalized.methodKnowledge.methods[methodId]?.status,
+      ).toHaveProperty("lastKnown.evidence", {
+        source: "execution",
+        observedAt: 15,
+        ...(retain ? { periodKey } : {}),
+      })
+    },
+  )
+
   it("retains a storage-safe opaque selection ID but drops unknown knowledge keys", () => {
     const rawMethods = JSON.parse(`{
       "future-method:daily-checkin": {

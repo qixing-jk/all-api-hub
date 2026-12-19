@@ -33,6 +33,19 @@ vi.mock("~/services/apiAdapters/registry", () => ({
 }))
 
 describe("siteRouteResolver", () => {
+  it("opens Qulink's native points check-in page", async () => {
+    const target = {
+      baseUrl: "https://qulink.cyou",
+      siteType: SITE_TYPES.QULINK,
+    }
+    expect(getStaticAccountSiteRouteUrl(target, SITE_ROUTE_KINDS.CheckIn)).toBe(
+      "https://qulink.cyou/points/check-in",
+    )
+    await expect(
+      resolveAccountSiteRouteUrl(target, SITE_ROUTE_KINDS.CheckIn),
+    ).resolves.toBe("https://qulink.cyou/points/check-in")
+  })
+
   it("opens the registered VC dashboard for manual check-in", async () => {
     const target = {
       baseUrl: "https://sub.vcnovb.cn",

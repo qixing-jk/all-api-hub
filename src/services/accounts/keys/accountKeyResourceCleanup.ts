@@ -1,4 +1,8 @@
-import { ACCOUNT_RUNTIME_KEY_SOURCES } from "~/services/accounts/keys/accountRuntimeKeys"
+import {
+  ACCOUNT_RUNTIME_KEY_SOURCES,
+  hasLinkedRuntimeKeySecret,
+} from "~/services/accounts/keys/accountRuntimeKeys"
+import { canRecoverInventorySecret } from "~/services/accounts/keys/keyProductCapabilities"
 import { resolveAccountExternalApiBaseUrl } from "~/services/accounts/utils/credentialExport"
 import {
   ACCOUNT_KEY_RESOURCE_FAILURE_CODES,
@@ -6,11 +10,6 @@ import {
   type AccountKeyResourceRef,
   type AccountRuntimeKeyResolution,
 } from "~/services/apiAdapters/contracts/accountKeyResource"
-import {
-  getInventorySecretAvailability,
-  INVENTORY_SECRET_AVAILABILITIES,
-} from "~/services/apiAdapters/contracts/inventorySecret"
-import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import {
   ASSOCIATED_PROFILE_SECRET_RESOLUTION_STATUSES,
   resolveAssociatedProfileSecret,
@@ -22,23 +21,20 @@ export async function buildAccountKeyResourceLinkedCleanupInput({
   account,
   ref,
   runtimeKeyBaseUrl,
+  secretAvailable,
   resolveProvider,
 }: {
   account: Pick<DisplaySiteData, "id" | "siteType" | "baseUrl">
   ref: AccountKeyResourceRef
   runtimeKeyBaseUrl?: string
+  secretAvailable?: boolean
   resolveProvider: () => Promise<AccountRuntimeKeyResolution | undefined>
 }) {
   let secret = ""
   let keyBaseUrl = runtimeKeyBaseUrl
-  const capability = getSiteTypeCapabilities(account.siteType).account
-    ?.keyResourceManagement
-  const provider =
-    capability &&
-    getInventorySecretAvailability(capability) ===
-      INVENTORY_SECRET_AVAILABILITIES.Recoverable
-      ? await resolveProvider()
-      : undefined
+  const provider = canRecoverInventorySecret(account.siteType, secretAvailable)
+    ? await resolveProvider()
+    : undefined
   if (provider?.kind === "resolved") secret = provider.secret.trim()
   if (!secret) {
     const associated = await resolveAssociatedProfileSecret({
@@ -47,7 +43,8 @@ export async function buildAccountKeyResourceLinkedCleanupInput({
     })
     if (
       associated.status ===
-      ASSOCIATED_PROFILE_SECRET_RESOLUTION_STATUSES.Resolved
+        ASSOCIATED_PROFILE_SECRET_RESOLUTION_STATUSES.Resolved &&
+      hasLinkedRuntimeKeySecret(associated.secret, secretAvailable)
     ) {
       secret = associated.secret
       if (!keyBaseUrl || keyBaseUrl === account.baseUrl) {

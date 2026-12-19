@@ -221,9 +221,8 @@ vi.mock(
       await importOriginal<
         typeof import("~/services/accounts/utils/apiServiceRequest")
       >()
-    const runtimeKeyHelpers = await import(
-      "~~/tests/test-utils/accountKeyFixtures"
-    )
+    const runtimeKeyHelpers =
+      await import("~~/tests/test-utils/accountKeyFixtures")
 
     return {
       ...actual,
@@ -247,7 +246,13 @@ vi.mock(
       resolveDisplayAccountRuntimeKeySecret: async (
         account: unknown,
         runtimeKey: { secret: string },
-      ) => resolveDisplayAccountRuntimeKeySecretMock(account, runtimeKey),
+        ...options: unknown[]
+      ) =>
+        resolveDisplayAccountRuntimeKeySecretMock(
+          account,
+          runtimeKey,
+          ...options,
+        ),
     }
   },
 )

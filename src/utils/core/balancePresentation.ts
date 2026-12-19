@@ -92,6 +92,8 @@ export function getBalanceRoleLabel(
   t: TFunction,
 ): string {
   switch (position.labelKey) {
+    case BALANCE_LABEL_KEYS.Subscription:
+      return t("account:financial.subscription")
     case BALANCE_LABEL_KEYS.Normal:
       return t("account:financial.normalBalance")
     case BALANCE_LABEL_KEYS.Charity:

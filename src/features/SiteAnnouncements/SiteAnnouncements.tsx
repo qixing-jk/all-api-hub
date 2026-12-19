@@ -97,6 +97,7 @@ export default function SiteAnnouncementsPage({
       <PageHeader
         icon={Megaphone}
         title={t("title")}
+        showDescriptionOnMobile
         titleActions={
           <OptionsPageSettingsTitleAction
             tabId={BASIC_SETTINGS_TAB_IDS.SiteAnnouncements}

@@ -1,27 +1,35 @@
 import type { TFunction } from "i18next"
 
 import { FINANCIAL_METRIC_KINDS } from "~/components/financialMetricKinds"
+import { HISTORY_METRIC_PREFIXES } from "~/features/BalanceHistory/contracts"
 import {
   ASSET_KINDS,
   BALANCE_FUNDING,
   BALANCE_ROLES,
+  OBSERVATION_STATUSES,
 } from "~/services/amounts/financialConstants"
 import type { buildFinancialHistorySeries } from "~/services/history/dailyBalanceHistory/selectors"
+import { getBalanceQualifiers } from "~/utils/core/balancePresentation"
 
 import type { getFinancialHistoryPresentation } from "./financialHistoryPresentation"
 import {
   canSumFinancialHistory,
   getFinancialHistoryDayEntries,
   groupFinancialHistoryMetrics,
+  latestHistoryIndex,
+  summarizeHistoryPositions,
 } from "./financialHistorySelection"
+import { historyAccountLabel } from "./presentation"
 
 /** Build metrics from balances with native wallet identity. */
 export function buildNativeBalanceHistoryMetrics({
   financialHistory,
+  conflicts,
   historyPresentation,
   accountDisplayLabelById,
   t,
 }: {
+  conflicts: Set<string>
   financialHistory: ReturnType<typeof buildFinancialHistorySeries>
   historyPresentation: ReturnType<typeof getFinancialHistoryPresentation>
   accountDisplayLabelById: Map<string, string>
@@ -29,11 +37,56 @@ export function buildNativeBalanceHistoryMetrics({
 }) {
   const { metricLabel, optionLabel, displayValue, unitLabel, displayAmount } =
     historyPresentation
-  const groups = groupFinancialHistoryMetrics(financialHistory.series)
-  const accountName = (id: string) => accountDisplayLabelById.get(id) ?? id
-  const labels = groups.map(({ items, sourceSpecific }) =>
-    sourceSpecific ? optionLabel(items[0]!) : metricLabel(items[0]!),
+  const groups = groupFinancialHistoryMetrics(financialHistory.series).flatMap(
+    (group) => {
+      const included = group.items.filter(
+        (item) => !conflicts.has(item.accountId),
+      )
+      if (!included.length || included.length === group.items.length)
+        return [group]
+      return [
+        { ...group, items: included },
+        {
+          ...group,
+          key: group.key + ":conflicts",
+          items: group.items.filter((item) => conflicts.has(item.accountId)),
+        },
+      ]
+    },
   )
+  const baseLabels = groups.map(({ items, sourceSpecific }) => {
+    const first = items[0]!
+    // A window can keep its identity across plans. Label its numeric history
+    // with the plan that supplied the last reading, even after it became unlimited.
+    const allowance =
+      first.allowance &&
+      [...first.observations]
+        .reverse()
+        .find(
+          (record) =>
+            record.status === OBSERVATION_STATUSES.Known &&
+            record.value !== null,
+        )?.allowance
+    const metric = allowance ? { ...first, allowance } : first
+    const label = sourceSpecific ? optionLabel(metric) : metricLabel(metric)
+    return conflicts.has(first.accountId)
+      ? label + " · " + t("balanceHistory:dashboard.conflict")
+      : label
+  })
+  const labels = groups.map(({ items }, index) => {
+    const label = baseLabels[index]!
+    if (baseLabels.indexOf(label) === baseLabels.lastIndexOf(label))
+      return label
+    const qualifiers = items.map(({ position }) =>
+      getBalanceQualifiers(position, t),
+    )
+    return [
+      label,
+      ...qualifiers[0]!.filter((value) =>
+        qualifiers.every((group) => group.includes(value)),
+      ),
+    ].join(" · ")
+  })
   return groups.map(({ key, items }, index) => {
     const first = items[0]!
     const label = labels[index]!
@@ -52,14 +105,27 @@ export function buildNativeBalanceHistoryMetrics({
           : role === BALANCE_ROLES.Ledger
             ? t("balanceHistory:metricHelp.ledgerHint")
             : t("balanceHistory:metricHelp.nativeHint")
-    const canSum = items.length > 1 && canSumFinancialHistory(items)
-    const overviewEntries = getFinancialHistoryDayEntries(
-      items,
-      -1,
+    const excluded = conflicts.has(first.accountId)
+    const canSum =
+      !excluded && items.length > 1 && canSumFinancialHistory(items)
+    const latest = items.map((item) => {
+      const index = latestHistoryIndex(item)
+      const value = index < 0 ? null : item.values[index]!
+      return {
+        item,
+        day: financialHistory.dayKeys[index],
+        amount: value === null ? undefined : displayAmount(asset, value),
+        value,
+      }
+    })
+    const overviewEntries = summarizeHistoryPositions(
+      latest.map(({ item, value }) => ({ accountId: item.accountId, value })),
       canSum,
     ).map(({ accountId, value, covered, total }) => ({
       accountId,
-      accountLabel: accountId ? accountName(accountId) : undefined,
+      accountLabel: accountId
+        ? historyAccountLabel(accountDisplayLabelById, accountId)
+        : undefined,
       amount: value === null ? undefined : displayAmount(asset, value),
       covered,
       total,
@@ -72,17 +138,27 @@ export function buildNativeBalanceHistoryMetrics({
       : undefined
     return {
       key,
-      sourceKeys: items.map((item) => `native:${item.key}`),
+      sourceKeys: items.map(
+        (item) => `${HISTORY_METRIC_PREFIXES.Native}${item.key}`,
+      ),
       kind:
         first.position.asset.kind === ASSET_KINDS.Quota
           ? FINANCIAL_METRIC_KINDS.Tokens
           : isAllowance
             ? FINANCIAL_METRIC_KINDS.Allowance
             : FINANCIAL_METRIC_KINDS.Balance,
+      latest,
+      excluded,
       label:
-        labels.filter((other) => other === label).length > 1
-          ? `${optionLabel(first)} · ${accountName(first.accountId)}`
-          : label,
+        labels.indexOf(label) === labels.lastIndexOf(label)
+          ? label
+          : label +
+            " · " +
+            t("balanceHistory:native.sources.numbered", {
+              number: labels
+                .slice(0, index + 1)
+                .filter((value) => value === label).length,
+            }),
       unit,
       description,
       currencyCode:
@@ -118,7 +194,7 @@ export function buildNativeBalanceHistoryMetrics({
               ],
       ),
       series: items.map((item) => ({
-        name: accountName(item.accountId),
+        name: historyAccountLabel(accountDisplayLabelById, item.accountId),
         values: item.values.map((value) =>
           value === null
             ? null

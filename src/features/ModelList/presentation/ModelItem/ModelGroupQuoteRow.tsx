@@ -25,8 +25,8 @@ import { ModelPublishedUnitPrices } from "./ModelPublishedUnitPrices"
 import { formatScopeDescription, rateSuffix } from "./modelQuoteFormatting"
 import {
   modelQuoteRow,
-  ModelRate,
   ModelRateGrid,
+  ModelRouteRate,
   QuoteSelectionIndicator,
   RouteRateDelta,
 } from "./ModelQuoteLayout"
@@ -46,7 +46,7 @@ export function ModelGroupQuoteRow({
     hasConditions,
     scheduleInCalculation,
     publishedPriceText,
-    publishedUnitPrices,
+    unitRates: { prices: publishedUnitPrices, hasQuota },
     amount,
   },
   remaining,
@@ -100,11 +100,30 @@ export function ModelGroupQuoteRow({
       i18n.resolvedLanguage ?? i18n.language,
     )
   const alternative = delta && !delta.selected
+  const quotaComparison =
+    offer.scope.kind === OFFER_SCOPE.ROUTE && hasQuota && !quote
+      ? delta
+      : undefined
   const routeDeltas =
-    alternative && offer.scope.kind === OFFER_SCOPE.ROUTE
+    alternative &&
+    offer.scope.kind === OFFER_SCOPE.ROUTE &&
+    (quote || quotaComparison || !publishedUnitPrices.length)
       ? delta.deltas
       : undefined
-  const conditionalRates = !selectedRouteDetails &&
+  const showsPublishedRates =
+    offer.scope.kind === OFFER_SCOPE.REFERENCE ||
+    (publishedUnitPrices.length > 0 && !quote)
+  const publishedRates = publishedUnitPrices.length > 0 && (
+    <ModelPublishedUnitPrices
+      prices={publishedUnitPrices}
+      quotaComparison={quotaComparison}
+      isAvailableForUser
+      priceDisplay={priceDisplay}
+      exchangeRate={exchangeRate}
+    />
+  )
+  const conditionalRates = !showsPublishedRates &&
+    !selectedRouteDetails &&
     publishedPricing &&
     hasConditions &&
     !scheduleInCalculation && (
@@ -196,7 +215,7 @@ export function ModelGroupQuoteRow({
         )}
       </div>
       <div className={cn("min-w-0", showInline && "[&_a]:relative")}>
-        {offer.scope.kind === OFFER_SCOPE.REFERENCE ? (
+        {showsPublishedRates ? (
           <div className="min-w-0 space-y-density-1 text-xs">
             {publishedPricing && schedule.length > 0 ? (
               <ModelPricingSchedule
@@ -205,21 +224,14 @@ export function ModelGroupQuoteRow({
                 priceDisplay={priceDisplay}
                 exchangeRate={exchangeRate}
               />
-            ) : publishedPriceText || !publishedUnitPrices?.length ? (
+            ) : publishedPriceText || !publishedUnitPrices.length ? (
               <p className="whitespace-pre-line text-muted-foreground">
                 {publishedPriceText || t("groupQuotes.unpublished")}
               </p>
             ) : null}
-            {!!publishedUnitPrices?.length && (
-              <ModelPublishedUnitPrices
-                prices={publishedUnitPrices}
-                isAvailableForUser
-                priceDisplay={priceDisplay}
-                exchangeRate={exchangeRate}
-              />
-            )}
+            {publishedRates}
             {publishedPricing?.source.rulesUnavailable &&
-              (schedule.length > 0 || !!publishedUnitPrices?.length) && (
+              (schedule.length > 0 || !!publishedUnitPrices.length) && (
                 <p className="text-muted-foreground">
                   {t("unavailablePriceReasons.pricingRulesUnavailable")}
                 </p>
@@ -263,6 +275,7 @@ export function ModelGroupQuoteRow({
                 </span>
               )}
             </span>
+            {publishedRates}
             {showInline && conditionalRates}
           </div>
         ) : showInline ? (
@@ -280,25 +293,14 @@ export function ModelGroupQuoteRow({
                   formatPriceCompact,
                 )
                 return (
-                  <ModelRate
+                  <ModelRouteRate
                     key={meter}
                     label={rateLabels[meter]}
                     tone={getPriceRateTextClass(meter)}
-                  >
-                    <span className="block">
-                      {text}
-                      {suffix}
-                    </span>
-                    {routeDeltas?.has(meter) && (
-                      <RouteRateDelta delta={routeDeltas.get(meter)} />
-                    )}
-                    {secondary && (
-                      <span className="block font-normal text-muted-foreground">
-                        {secondary}
-                        {suffix}
-                      </span>
-                    )}
-                  </ModelRate>
+                    value={text + suffix}
+                    delta={routeDeltas?.get(meter)}
+                    secondary={secondary && secondary + suffix}
+                  />
                 )
               })}
             </ModelRateGrid>

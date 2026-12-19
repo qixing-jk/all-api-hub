@@ -159,6 +159,7 @@ type ExpectedAccountSiteType =
   | typeof SITE_TYPES.LAOZHANG
   | typeof SITE_TYPES.SHELL_API
   | typeof SITE_TYPES.MODELFLARE
+  | typeof SITE_TYPES.QULINK
   | typeof SITE_TYPES.ANYROUTER
   | typeof SITE_TYPES.VELOERA
   | typeof SITE_TYPES.ONE_HUB
@@ -593,6 +594,7 @@ describe("account site definition registry", () => {
       SITE_TYPES.LAOZHANG,
       SITE_TYPES.SHELL_API,
       SITE_TYPES.MODELFLARE,
+      SITE_TYPES.QULINK,
       SITE_TYPES.ANYROUTER,
       SITE_TYPES.VELOERA,
       SITE_TYPES.ONE_HUB,

@@ -5,6 +5,7 @@ import type {
   AccountKeyProvisionedResource,
   AccountKeyResourceCapability,
   AccountKeyResourceFacts,
+  AccountKeyResourcePolicy,
   AccountKeyResourceRef,
   ResourceOperationOptions,
 } from "~/services/apiAdapters/contracts/accountKeyResource"
@@ -81,14 +82,16 @@ export function defineAccountKeyResourceCapability<
   const mapFailure = (error: unknown) => definition.mapFailure(error)
   const siteType = definition.siteType
 
+  // Keep every policy field in the public capability when the contract grows.
+  const policy = {
+    operations: definition.operations,
+    requiresCookiePage: definition.requiresCookiePage,
+    defaultCreation: definition.defaultCreation,
+    inventorySecretAvailability: definition.inventorySecretAvailability,
+  } satisfies Record<keyof AccountKeyResourcePolicy, unknown>
+
   return {
-    ...(definition.operations ? { operations: definition.operations } : {}),
-    ...(definition.defaultCreation
-      ? { defaultCreation: definition.defaultCreation }
-      : {}),
-    ...(definition.inventorySecretAvailability
-      ? { inventorySecretAvailability: definition.inventorySecretAvailability }
-      : {}),
+    ...policy,
     open: (input, options) =>
       mapOperation(async () => {
         assertOpenInput(input, siteType)

@@ -287,12 +287,10 @@ vi.mock(
       await importOriginal<
         typeof import("~/services/accounts/utils/apiServiceRequest")
       >()
-    const { buildNewApiRuntimeKey } = await import(
-      "~~/tests/test-utils/accountKeyFixtures"
-    )
-    const { formatAccountRuntimeKeySecretForSite } = await import(
-      "~/services/accounts/keys/accountRuntimeKeys"
-    )
+    const { buildNewApiRuntimeKey } =
+      await import("~~/tests/test-utils/accountKeyFixtures")
+    const { formatAccountRuntimeKeySecretForSite } =
+      await import("~/services/accounts/keys/accountRuntimeKeys")
     return {
       ...actual,
       fetchDisplayAccountRuntimeKeys: async (account: DisplaySiteData) => {
@@ -1940,6 +1938,26 @@ describe("useChannelDialog", () => {
         description: "channelDialog:warnings.verificationRequired.description",
       },
     })
+  })
+
+  it("stops before preparing a channel if the ensured key cannot be exported", async () => {
+    const { result, account, token, prepare } =
+      await setupNativeCreationHandoff()
+    const key = buildNewApiRuntimeKey(account, token)
+    ensureAccountKeySpy.mockResolvedValue({
+      kind: "ready",
+      runtimeKey: {
+        ...key,
+        capabilities: { ...key.capabilities, export: false },
+      },
+    })
+    await act(async () =>
+      expect(
+        await result.current.dialog.openWithAccount(account, null),
+      ).toEqual({ opened: false }),
+    )
+    expect(prepare).not.toHaveBeenCalled()
+    expect(nativeOpenCreateEditorMock).not.toHaveBeenCalled()
   })
 
   it("opens with an ensured native key and forwards managed editor completion", async () => {

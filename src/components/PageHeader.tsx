@@ -1,8 +1,14 @@
 import type { ComponentType, ReactNode } from "react"
 
-import { BodySmall, Heading2 } from "~/components/ui"
+import { Heading2 } from "~/components/ui"
 import { actionGroupClassName } from "~/components/ui/ActionGroup"
 import { cn } from "~/lib/utils"
+
+const bottomSpacing = {
+  default: "mb-density-6",
+  compact: "mb-density-4",
+  none: "",
+} as const
 
 interface PageHeaderProps {
   icon: ComponentType<{ className?: string }>
@@ -10,15 +16,16 @@ interface PageHeaderProps {
   titleActions?: ReactNode
   titleActionsTestId?: string
   description?: ReactNode
+  showDescriptionOnMobile?: boolean
   actions?: ReactNode
-  spacing?: "default" | "compact"
+  spacing?: keyof typeof bottomSpacing
   className?: string
   iconClassName?: string
 }
 
 export const pageHeaderActionsClassName = actionGroupClassName(
   "wrap",
-  "gap-y-density-3 w-full min-w-0 justify-start gap-x-3 [@container(min-width:42rem)]:w-auto [@container(min-width:42rem)]:flex-initial [@container(min-width:42rem)]:justify-end",
+  "min-w-0 justify-start gap-1.5 sm:gap-2 [@container(min-width:42rem)]:justify-end",
 )
 
 /**
@@ -29,8 +36,9 @@ export const pageHeaderActionsClassName = actionGroupClassName(
  * @param props.titleActions Optional compact action elements rendered next to the title.
  * @param props.titleActionsTestId Optional test id for the title action container.
  * @param props.description Optional helper text shown below the title.
+ * @param props.showDescriptionOnMobile Keep controls and status messages visible on small screens.
  * @param props.actions Optional action elements rendered on the right.
- * @param props.spacing Adjusts vertical spacing (default or compact).
+ * @param props.spacing Bottom spacing, or none when the parent sets the gap.
  * @param props.className Extra class names for the container.
  * @param props.iconClassName Extra class names passed to the icon.
  */
@@ -40,56 +48,58 @@ export function PageHeader({
   titleActions,
   titleActionsTestId,
   description,
+  showDescriptionOnMobile = false,
   actions,
   spacing = "default",
   className,
   iconClassName,
 }: PageHeaderProps) {
   return (
-    <div
+    <header
       data-page-motion-item
       className={cn(
-        "[container-type:inline-size] [overflow-wrap:anywhere]",
-        spacing === "compact" ? "mb-density-4" : "mb-density-6",
+        "[container-type:inline-size] flex flex-wrap items-center justify-between gap-2 [overflow-wrap:anywhere]",
+        description && "sm:items-start",
+        bottomSpacing[spacing],
         className,
       )}
     >
-      <div className="grid grid-cols-1 gap-x-4 [@container(min-width:42rem)]:grid-cols-[minmax(16rem,1fr)_auto] [@container(min-width:42rem)]:items-start">
+      <div className="flex min-w-0 items-center gap-3 [@container(min-width:42rem)]:flex-[1_1_30rem]">
+        <Icon
+          aria-hidden
+          className={cn(
+            "hidden size-10 shrink-0 rounded-lg bg-primary-soft p-2 text-link sm:block",
+            description && "mt-1 self-start",
+            iconClassName,
+          )}
+        />
         <div className="min-w-0">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <Icon
-              className={cn(
-                "text-muted-foreground size-6 shrink-0",
-                iconClassName,
-              )}
-            />
-            <div
-              className="gap-y-density-2 flex min-w-0 items-center gap-x-2"
-              data-testid={titleActionsTestId}
-            >
-              <Heading2 className="text-foreground tracking-tight">
-                {title}
-              </Heading2>
-              {titleActions}
-            </div>
-          </div>
-        </div>
-        {description && (
-          <BodySmall className="text-muted-foreground mt-density-1-5 max-w-prose leading-relaxed [@container(min-width:42rem)]:col-span-2 [@container(min-width:42rem)]:row-start-2">
-            {description}
-          </BodySmall>
-        )}
-        {actions && (
           <div
-            className={cn(
-              pageHeaderActionsClassName,
-              "mt-density-4 [@container(min-width:42rem)]:col-start-2 [@container(min-width:42rem)]:row-start-1 [@container(min-width:42rem)]:mt-0",
-            )}
+            className="max-sm:text-balance sm:flex sm:items-center"
+            data-testid={titleActionsTestId}
           >
-            {actions}
+            <Heading2 className="min-w-0 text-[length:calc(1.375rem+var(--text-size-increment))] leading-(--font-size-xl--line-height) max-sm:inline max-sm:align-middle max-sm:font-bold max-sm:tracking-tight">
+              {title}
+            </Heading2>
+            {titleActions && (
+              <div className="ms-2 inline-flex shrink-0 items-center gap-2 align-middle">
+                {titleActions}
+              </div>
+            )}
           </div>
-        )}
+          {description && (
+            <p
+              className={cn(
+                "text-[length:calc(0.8125rem+var(--text-size-increment))] text-pretty text-muted-foreground",
+                !showDescriptionOnMobile && "sr-only sm:not-sr-only",
+              )}
+            >
+              {description}
+            </p>
+          )}
+        </div>
       </div>
-    </div>
+      {actions && <div className={pageHeaderActionsClassName}>{actions}</div>}
+    </header>
   )
 }

@@ -1,7 +1,15 @@
 import { ChevronDown } from "lucide-react"
-import { useId, useMemo, useRef, useState, type ReactNode } from "react"
+import {
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from "react"
 import { useTranslation } from "react-i18next"
 
+import Tooltip from "~/components/Tooltip"
 import { Button } from "~/components/ui"
 import { useBalanceAsOf } from "~/features/AccountManagement/data/useBalanceAsOf"
 import type { DisplaySiteData } from "~/types"
@@ -46,14 +54,21 @@ export function FinancialBalanceDisplay(props: FinancialBalanceDisplayProps) {
   const id = useId()
   const [expanded, setExpanded] = useState(false)
   const toggle = useRef<HTMLButtonElement>(null)
+  const opener = useRef<HTMLButtonElement>(null)
   const collapse = () => {
     setExpanded(false)
-    toggle.current?.focus()
+    const trigger = opener.current?.isConnected
+      ? opener.current
+      : toggle.current
+    trigger?.focus()
   }
   const disclosure = {
     "aria-controls": expanded ? id : undefined,
     "aria-expanded": expanded,
-    onClick: () => setExpanded((value) => !value),
+    onClick: (event: MouseEvent<HTMLButtonElement>) => {
+      opener.current = event.currentTarget
+      setExpanded((value) => !value)
+    },
   }
   const timeSources = useMemo(
     () => [
@@ -83,12 +98,15 @@ export function FinancialBalanceDisplay(props: FinancialBalanceDisplayProps) {
     planAmount,
     extra,
     assetLabel,
-    alert,
+    attention,
     incomplete,
     plan,
     visit,
     retry,
   } = getFinancialSummary(props, asOf, t, i18n.language)
+  const warningDescription = attention
+    ? [t("financial.attention"), attention].join(" · ")
+    : undefined
   const primaryAttention = planPrimary ? planAttention : expired
   const secondary = amount && notice
   const separator = <span aria-hidden>·</span>
@@ -103,7 +121,7 @@ export function FinancialBalanceDisplay(props: FinancialBalanceDisplayProps) {
       }}
     >
       <div className="grid min-w-0 justify-items-end gap-0.5 text-right tabular-nums @max-sm/account-row:contents">
-        <div className="flex w-full min-w-0 items-center justify-end gap-1 @max-sm/account-row:col-start-3 @max-sm/account-row:row-start-1 @max-sm/account-row:max-w-[62cqw] @max-sm/account-row:self-start">
+        <div className="flex w-full min-w-0 items-center justify-end gap-1 @max-sm/account-row:col-start-4 @max-sm/account-row:row-start-1 @max-sm/account-row:max-w-[62cqw] @max-sm/account-row:self-start">
           <Button
             variant="ghost"
             size="sm"
@@ -133,42 +151,53 @@ export function FinancialBalanceDisplay(props: FinancialBalanceDisplayProps) {
               </span>
             )}
           </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            ref={toggle}
-            {...disclosure}
-            aria-label={
-              expanded
-                ? `${t("ui:dialog.collapse")} · ${t("financial.details")}`
-                : t("financial.details")
+          <Tooltip
+            anchorAsChild
+            content={warningDescription ?? ""}
+            positionStrategy="fixed"
+            portalContainer={
+              typeof document === "undefined" ? undefined : document.body
             }
-            aria-description={alert ? t("financial.attention") : undefined}
-            className="relative h-6 min-h-6 shrink-0 gap-0.5 px-1 text-xs text-muted-foreground has-[>svg]:px-1"
+            disabled={expanded || !warningDescription}
+            includeAccessibleDescription={false}
           >
-            {/* Both labels reserve the same width so toggling preserves the amount column. */}
-            <span className="grid justify-items-end @max-sm/account-row:hidden">
-              <span
-                aria-hidden={expanded}
-                className="col-start-1 row-start-1 aria-hidden:invisible"
-              >
-                {t("financial.shortDetails")}
+            <Button
+              variant="ghost"
+              size="sm"
+              ref={toggle}
+              {...disclosure}
+              aria-label={
+                expanded
+                  ? `${t("ui:dialog.collapse")} · ${t("financial.details")}`
+                  : t("financial.details")
+              }
+              aria-description={warningDescription}
+              className="relative h-6 min-h-6 shrink-0 gap-0.5 px-1 text-xs text-muted-foreground has-[>svg]:px-1"
+            >
+              {/* Both labels reserve the same width so toggling preserves the amount column. */}
+              <span className="grid justify-items-end @max-sm/account-row:hidden">
+                <span
+                  aria-hidden={expanded}
+                  className="col-start-1 row-start-1 aria-hidden:invisible"
+                >
+                  {t("financial.shortDetails")}
+                </span>
+                <span
+                  aria-hidden={!expanded}
+                  className="col-start-1 row-start-1 aria-hidden:invisible"
+                >
+                  {t("ui:dialog.collapse")}
+                </span>
               </span>
-              <span
-                aria-hidden={!expanded}
-                className="col-start-1 row-start-1 aria-hidden:invisible"
-              >
-                {t("ui:dialog.collapse")}
-              </span>
-            </span>
-            <ChevronDown
-              aria-hidden
-              className={expanded ? "size-4 rotate-180" : "size-4"}
-            />
-            {alert && (
-              <span className="absolute top-1 right-0 size-[5px] shrink-0 rounded-full bg-warning-text" />
-            )}
-          </Button>
+              <ChevronDown
+                aria-hidden
+                className={expanded ? "size-4 rotate-180" : "size-4"}
+              />
+              {warningDescription && (
+                <span className="absolute top-1 right-0 size-[5px] shrink-0 rounded-full bg-warning-text" />
+              )}
+            </Button>
+          </Tooltip>
         </div>
         {(history ||
           secondary ||
@@ -180,7 +209,7 @@ export function FinancialBalanceDisplay(props: FinancialBalanceDisplayProps) {
           <button
             type="button"
             {...disclosure}
-            className="flex w-full min-w-0 cursor-pointer flex-wrap items-center justify-end gap-x-3 gap-y-0.5 overflow-x-clip rounded-sm text-right text-xs wrap-anywhere text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset @max-sm/account-row:col-span-2 @max-sm/account-row:col-start-2 @max-sm/account-row:row-start-3 @max-sm/account-row:rounded-none @max-sm/account-row:border-t @max-sm/account-row:border-border/50 @max-sm/account-row:pt-1"
+            className="flex w-full min-w-0 cursor-pointer flex-wrap items-center justify-end gap-x-3 gap-y-0.5 overflow-x-clip rounded-sm text-right text-xs wrap-anywhere text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset @max-sm/account-row:col-span-3 @max-sm/account-row:col-start-2 @max-sm/account-row:row-start-3 @max-sm/account-row:w-[calc(100%-1.75rem)] @max-sm/account-row:rounded-none @max-sm/account-row:border-t @max-sm/account-row:border-border/50 @max-sm/account-row:pt-1"
           >
             {history && (
               <FinancialSummaryItem>
@@ -264,6 +293,7 @@ export function FinancialBalanceDisplay(props: FinancialBalanceDisplayProps) {
           id={id}
           asOf={asOf}
           collapse={collapse}
+          warningDescription={warningDescription}
           incomplete={incomplete}
           retry={retry}
           visit={visit}

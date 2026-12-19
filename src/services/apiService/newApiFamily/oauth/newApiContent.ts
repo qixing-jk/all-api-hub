@@ -1,9 +1,14 @@
 import { BROWSER_OAUTH_CONTENT_FAILURE_REASONS } from "~/constants/browserOAuth"
+import { QULINK_USER_ID_KEY } from "~/services/accountSiteDefinitions/identifiers"
 import {
   NEW_API_DASHBOARD_AUTH_REFRESH_PATH,
   parseNewApiDashboardAuthBundleResponse,
   type NewApiDashboardAuthBundle,
 } from "~/services/apiService/newApi/dashboardAuth"
+import {
+  isQulinkBaseUrl,
+  resolveNewApiFamilyEndpoint,
+} from "~/services/apiService/newApiFamily/dialect"
 import { rememberVerifiedNewApiDashboardSession } from "~/services/apiService/newApiFamily/passwordUi"
 import {
   fetchBrowserOAuthRequest,
@@ -78,7 +83,7 @@ async function requestApi(
   mutates = method !== "GET",
 ) {
   return await fetchBrowserOAuthRequest(
-    path,
+    resolveNewApiFamilyEndpoint(location.origin, path, method),
     {
       method,
       headers: {
@@ -90,6 +95,32 @@ async function requestApi(
     },
     { mutationRisk: mutates },
   )
+}
+
+/** Read the same identity hint at observation and before cleanup. */
+function readLegacyUserId(): unknown {
+  return isQulinkBaseUrl(location.origin)
+    ? localStorage.getItem(QULINK_USER_ID_KEY)
+    : JSON.parse(localStorage.getItem("user") || "null")?.id
+}
+
+/** Legacy logout mutates the session even on deployments using GET. */
+function requestLegacyLogout() {
+  const qulink = isQulinkBaseUrl(location.origin)
+  return requestApi(
+    "/api/user/logout",
+    qulink ? "POST" : "GET",
+    qulink ? {} : undefined,
+    undefined,
+    true,
+  )
+}
+
+/** Remove the dashboard identity hints after ending the browser session. */
+function clearCachedIdentity() {
+  localStorage.removeItem("user")
+  if (isQulinkBaseUrl(location.origin))
+    localStorage.removeItem(QULINK_USER_ID_KEY)
 }
 
 /** Avoid reporting raw authentication responses, which can contain session secrets. */
@@ -126,18 +157,8 @@ export function handlePrepareNewApiOAuth(request: Request, reply: Reply): true {
 
     const logout = await requestApi("/api/user/auth/logout", "POST")
     const modern = logout.status !== 404 && logout.status !== 405
-    await envelope(
-      modern
-        ? logout
-        : await requestApi(
-            "/api/user/logout",
-            "GET",
-            undefined,
-            undefined,
-            true,
-          ),
-    )
-    localStorage.removeItem("user")
+    await envelope(modern ? logout : await requestLegacyLogout())
+    clearCachedIdentity()
     const payload = await envelope(
       modern
         ? await requestApi("/api/oauth/state", "POST", {
@@ -219,7 +240,7 @@ export function handleCompleteNewApiOAuth(
         }
       }
     } else {
-      userId = JSON.parse(localStorage.getItem("user") || "null")?.id
+      userId = readLegacyUserId()
       const userIdHeader = parseUserIdHeader(flow.userIdHeader)
       headers = { [userIdHeader]: String(userId) }
       if (
@@ -287,24 +308,14 @@ export function handleClearNewApiOAuthEvidence(
               await envelope(await requestApi("/api/user/auth/logout", "POST"))
             }
           } else {
-            const currentUserId = String(
-              JSON.parse(localStorage.getItem("user") || "null")?.id ?? "",
-            )
+            const currentUserId = String(readLegacyUserId() ?? "")
             if (currentUserId === observed.userId) {
-              await envelope(
-                await requestApi(
-                  "/api/user/logout",
-                  "GET",
-                  undefined,
-                  undefined,
-                  true,
-                ),
-              )
+              await envelope(await requestLegacyLogout())
             }
           }
         }
       } finally {
-        localStorage.removeItem("user")
+        clearCachedIdentity()
         observedSession = undefined
       }
     }

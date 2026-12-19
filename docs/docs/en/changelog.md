@@ -8,6 +8,29 @@ This page records major updates for general users (feature changes / experience 
 - **Troubleshooting**: You can enable console logs in "Settings → General → Logs" and report reproduction steps to [Issues](https://github.com/qixing-jk/all-api-hub/issues).
 :::
 
+## 4.15.0
+This update makes model price comparison, Balance History and daily check-ins easier to use. Model List now compares prices by currency and by group or route; Balance History summarizes each currency separately and can refresh missing accounts. It also adds BananaRouter and Qulink accounts, Qingxiang AI daily check-in, and improves the local data bridge, password generation and page styling.
+
+- **New Features:**
+  - **Clearer Balance History**: Summarize balances, income and spending separately for USD and CNY, click any amount to check the breakdown by account, and automatically exclude accounts that may share a wallet to avoid double counting. You can refresh only accounts that have not updated or are missing records. Chart controls are easier to scan; when a pie chart cannot be shown the page explains why and switches to a bar chart, and when all accounts are removed or disabled it explains that recording is paused. See [Balance History](./balance-history.md).
+  - **More accurate model price comparison**: Choose to compare and sort by original price, USD or CNY. Only prices with the same billing basis are compared, so incomplete prices do not affect the result. See [Model List](./model-list.md).
+  - **Compare prices on model cards**: Compare prices across groups or routes directly on a model card and switch there. Before copying, testing or exporting a key, the extension checks that the selected key supports the current model. See [Model List](./model-list.md).
+  - **Browse the Sub2API model plaza**: After selecting a Sub2API account, browse the models and group prices shown in its model plaza. If the plaza cannot load, use an existing key to see the models it can access; failures keep the previous result. See [Model List](./model-list.md).
+  - **BananaRouter account support**: Add a signed-in BananaRouter account to view its CNY balance and today's usage, manage API keys and compare route prices in Model List. See [Supported Sites](./supported-sites.md) and [Account Management](./account-management.md).
+  - **Qulink accounts and daily check-in**: View points and paid balances, compare merchant prices, manage points keys and claim daily check-in rewards. See [Automatic Check-in](./auto-checkin.md) and [Supported Sites](./supported-sites.md).
+  - **Qingxiang AI daily check-in**: Sub2API sites now support Qingxiang AI check-in, detected automatically or chosen manually. It checks today's status before claiming, submits only one claim and never treats a duplicate response as a new reward. See [Automatic Check-in](./auto-checkin.md).
+  - **Easier local data bridge setup**: Settings now show the setup steps and recovery guidance. You can grant local tools access to only the accounts you choose, and generate strong passwords in place (a 32-character random string by default, or a grouped format that is easier to type on a phone). WebDAV and GitHub Secret Gist backup encryption support the same password generation and replacement confirmation. See [Developer data bridge](./dev-bridge.md) and [Cloud Backup and Automatic Sync](./webdav-sync.md).
+
+- **Experience Improvements:**
+  - **More consistent page styling**: Options pages now share the new title style, with clearer action buttons next to titles and clearer subtitles. Empty-state icons and buttons on Account Management, API Credentials and Bookmarks pages are less distracting.
+  - **More compact actions in Model List**: Site buttons for selected accounts now use icons, taking less horizontal space. See [Model List](./model-list.md).
+
+- **Bug Fixes:**
+  - **Fewer repeated sign-ins**: Model List can restore saved sign-in state when reading account data; if a usage log sync fails, it no longer imports incomplete data or skips later records. See [Troubleshooting Guide for Auto-Identification](./auto-detect.md) and [Model List](./model-list.md).
+  - **New API daily check-ins with account login configured**: When a request is intercepted or returns an unexpected response, the extension checks today's reward first and retries only if it is still unclaimed, avoiding duplicate claims or false failures. See [Automatic Check-in](./auto-checkin.md).
+  - **Fixed missing or miscomputed Sub2API time-based cache prices**: Price comparison no longer drops or miscalculates the 12-hour cache write price. See [Model List](./model-list.md).
+  - **Model authenticity checks on Chrome 114**: Fixed model authenticity checks not completing on Chrome 114. See [Model List](./model-list.md).
+
 ## 4.14.0
 The new model authenticity check helps you assess whether the model you're using matches the one your provider advertises. With batch export in API Credential Profiles, you can import credentials from multiple sites into a self-hosted AI gateway at once or generate a single Kilo Code configuration file.
 

@@ -2,6 +2,7 @@ import {
   NEW_API_DASHBOARD_AUTH_REFRESH_PATH,
   parseNewApiDashboardAuthBundleResponse,
 } from "~/services/apiService/newApi/dashboardAuth"
+import { resolveNewApiFamilyEndpoint } from "~/services/apiService/newApiFamily/dialect"
 import {
   readNewApiDashboardSessionAuth,
   rememberVerifiedNewApiDashboardSession,
@@ -37,12 +38,19 @@ export async function prepareNewApiTokenSession(
       ? remembered
       : null
   const refresh = async () => {
-    const response = await fetch(NEW_API_DASHBOARD_AUTH_REFRESH_PATH, {
-      method: "POST",
-      credentials: "include",
-      redirect: "error",
-      signal: AbortSignal.timeout(SESSION_REQUEST_TIMEOUT_MS),
-    })
+    const response = await fetch(
+      resolveNewApiFamilyEndpoint(
+        location.origin,
+        NEW_API_DASHBOARD_AUTH_REFRESH_PATH,
+        "POST",
+      ),
+      {
+        method: "POST",
+        credentials: "include",
+        redirect: "error",
+        signal: AbortSignal.timeout(SESSION_REQUEST_TIMEOUT_MS),
+      },
+    )
     if (response.status === 404 || response.status === 405)
       throw new NewApiTokenSessionError(SESSION_ERRORS.UNSUPPORTED)
     if (!response.ok)

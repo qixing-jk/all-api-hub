@@ -698,72 +698,93 @@ describe("ApiCredentialProfilesListView", () => {
     })
   })
 
-  it("debounces search analytics with coarse filter and result counts only", async () => {
-    const controller = {
-      profiles: [
-        {
-          id: "profile-1",
-          name: "Private Production Profile",
-          apiType: "openai",
-          baseUrl: "https://private.example.com",
-          apiKey: "sk-test",
-          tagIds: ["secret-tag"],
-          notes: "sensitive notes",
+  it.each([
+    [
+      "options",
+      PRODUCT_ANALYTICS_SURFACE_IDS.OptionsApiCredentialProfilesPage,
+      PRODUCT_ANALYTICS_ENTRYPOINTS.Options,
+    ],
+    [
+      "popup",
+      PRODUCT_ANALYTICS_SURFACE_IDS.PopupViewTabs,
+      PRODUCT_ANALYTICS_ENTRYPOINTS.Popup,
+    ],
+  ] as const)(
+    "debounces %s search analytics with coarse filter and result counts only",
+    async (variant, surfaceId, entrypoint) => {
+      const controller = {
+        profiles: [
+          {
+            id: "profile-1",
+            name: "Private Production Profile",
+            apiType: "openai",
+            baseUrl: "https://private.example.com",
+            apiKey: "sk-test",
+            tagIds: ["secret-tag"],
+            notes: "sensitive notes",
+          },
+          {
+            id: "profile-2",
+            name: "Other Profile",
+            apiType: "anthropic",
+            baseUrl: "https://other.example.com",
+            apiKey: "sk-test",
+            tagIds: [],
+            notes: "",
+          },
+        ],
+        isLoading: false,
+        tags: [{ id: "secret-tag", name: "Confidential Team" }],
+        tagNameById: new Map<string, string>([
+          ["secret-tag", "Confidential Team"],
+        ]),
+        openAddDialog: vi.fn(),
+      } as any
+
+      render(
+        <ApiCredentialProfilesListView
+          controller={controller}
+          variant={variant}
+        />,
+      )
+
+      const searchInput = await screen.findByPlaceholderText(
+        "apiCredentialProfiles:controls.searchPlaceholder",
+      )
+
+      vi.useFakeTimers()
+      fireEvent.change(searchInput, {
+        target: { value: "private.example.com" },
+      })
+
+      expect(trackProductAnalyticsActionCompletedMock).not.toHaveBeenCalled()
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(600)
+      })
+
+      expect(trackProductAnalyticsActionCompletedMock).toHaveBeenCalledWith({
+        featureId: PRODUCT_ANALYTICS_FEATURE_IDS.ApiCredentialProfiles,
+        actionId: PRODUCT_ANALYTICS_ACTION_IDS.FilterApiCredentialProfiles,
+        surfaceId,
+        entrypoint,
+        result: PRODUCT_ANALYTICS_RESULTS.Success,
+        insights: {
+          mode: PRODUCT_ANALYTICS_MODE_IDS.SearchFilter,
+          itemCount: 1,
+          selectedCount: 1,
+          usageDataPresent: true,
         },
-        {
-          id: "profile-2",
-          name: "Other Profile",
-          apiType: "anthropic",
-          baseUrl: "https://other.example.com",
-          apiKey: "sk-test",
-          tagIds: [],
-          notes: "",
-        },
-      ],
-      isLoading: false,
-      tags: [{ id: "secret-tag", name: "Confidential Team" }],
-      tagNameById: new Map<string, string>([
-        ["secret-tag", "Confidential Team"],
-      ]),
-      openAddDialog: vi.fn(),
-    } as any
+      })
 
-    render(<ApiCredentialProfilesListView controller={controller} />)
-
-    const searchInput = await screen.findByPlaceholderText(
-      "apiCredentialProfiles:controls.searchPlaceholder",
-    )
-
-    vi.useFakeTimers()
-    fireEvent.change(searchInput, { target: { value: "private.example.com" } })
-
-    expect(trackProductAnalyticsActionCompletedMock).not.toHaveBeenCalled()
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(600)
-    })
-
-    expect(trackProductAnalyticsActionCompletedMock).toHaveBeenCalledWith({
-      featureId: PRODUCT_ANALYTICS_FEATURE_IDS.ApiCredentialProfiles,
-      actionId: PRODUCT_ANALYTICS_ACTION_IDS.FilterApiCredentialProfiles,
-      surfaceId: PRODUCT_ANALYTICS_SURFACE_IDS.OptionsApiCredentialProfilesPage,
-      entrypoint: PRODUCT_ANALYTICS_ENTRYPOINTS.Options,
-      result: PRODUCT_ANALYTICS_RESULTS.Success,
-      insights: {
-        mode: PRODUCT_ANALYTICS_MODE_IDS.SearchFilter,
-        itemCount: 1,
-        selectedCount: 1,
-        usageDataPresent: true,
-      },
-    })
-
-    const payloadText = JSON.stringify(
-      trackProductAnalyticsActionCompletedMock.mock.calls,
-    )
-    expect(payloadText).not.toContain("private.example.com")
-    expect(payloadText).not.toContain("Confidential Team")
-    expect(payloadText).not.toContain("Private Production Profile")
-  })
+      const payloadText = JSON.stringify(
+        trackProductAnalyticsActionCompletedMock.mock.calls,
+      )
+      expect(payloadText).not.toContain("private.example.com")
+      expect(payloadText).not.toContain("Confidential Team")
+      expect(payloadText).not.toContain("Private Production Profile")
+    },
+  )
 
   it("tracks filtered-empty impressions without raw filter values", async () => {
     const controller = {

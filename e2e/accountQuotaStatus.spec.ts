@@ -700,13 +700,17 @@ test("opens evidence-based quota status at compact and wide account widths", asy
       const toggle = row(item.id).getByRole("button", {
         name: "Balance details",
       })
-      if (item.id === scenario.Failed || item.id === scenario.Partial)
+      if (item.id === scenario.Failed)
         await expect(toggle).toHaveAccessibleDescription(
-          "Financial details need attention",
+          "Financial details need attention · Plan allowances · Refresh failed",
+        )
+      else if (item.id === scenario.Partial)
+        await expect(toggle).toHaveAccessibleDescription(
+          "Financial details need attention · Incomplete read",
         )
       else
         await expect(toggle).not.toHaveAccessibleDescription(
-          "Financial details need attention",
+          /Financial details need attention/,
         )
     }
     await expect(
@@ -1037,7 +1041,7 @@ test("adapts a stale wallet and a two-plan account without daily readings", asyn
   }
   await expect(
     wallet.getByRole("button", { name: "Balance details" }),
-  ).not.toHaveAccessibleDescription("Financial details need attention", {
+  ).not.toHaveAccessibleDescription(/Financial details need attention/, {
     timeout: 1500,
   })
   await expect(wallet).not.toContainText("— / —")

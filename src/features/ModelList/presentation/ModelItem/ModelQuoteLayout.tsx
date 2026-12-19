@@ -66,6 +66,33 @@ export function ModelRate({
   )
 }
 
+/** Keep the change beside the price it compares, including native quota rates. */
+export function ModelRouteRate({
+  label,
+  tone,
+  value,
+  delta,
+  secondary,
+}: {
+  label: string
+  tone?: string
+  value: ReactNode
+  delta?: RouteDelta
+  secondary?: string
+}) {
+  return (
+    <ModelRate label={label} tone={tone}>
+      <span className="block">{value}</span>
+      {delta && <RouteRateDelta delta={delta} />}
+      {secondary && (
+        <span className="block font-normal text-muted-foreground">
+          {secondary}
+        </span>
+      )}
+    </ModelRate>
+  )
+}
+
 /** The parent button owns the pressed state and the selection action. */
 export function QuoteSelectionIndicator({ selected }: { selected: boolean }) {
   return (

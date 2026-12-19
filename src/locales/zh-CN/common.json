@@ -64,6 +64,21 @@
     "title": "页面显示失败",
     "translationDescription": "如果你正在使用浏览器自动翻译，请关闭此页面的自动翻译，或在扩展设置中切换到需要的语言。"
   },
+  "secret": {
+    "copied": "已复制。",
+    "copy": "复制密码",
+    "copyError": "复制失败，请手动复制或重试。",
+    "generate": "生成",
+    "grouped": "易输入 · 5 组 × 4 位",
+    "groupedHelp": "适合手动输入",
+    "guide": "使用指南",
+    "medium": "中等",
+    "random": "随机串 · 32 位",
+    "randomHelp": "适合复制到密码管理器",
+    "strong": "强",
+    "weak": "较弱 · 建议生成强口令",
+    "weakShort": "较弱"
+  },
   "status": {
     "applying": "应用中...",
     "cancelled": "已取消",

@@ -602,6 +602,7 @@
       "stop": "Parar",
       "stopped": "Interrompido antes de terminar; nada foi registrado."
     },
+    "unreadableKeyHint": "Nenhuma chave de API completa disponível. Confira suas chaves em Gerenciamento de chaves.",
     "unsupportedProbeForApiType": "O teste {{probe}} não é compatível com este tipo de API.",
     "warning": "Os resultados se aplicam apenas à API, ao modelo e à configuração da solicitação usados neste teste.",
     "workspace": {

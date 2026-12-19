@@ -64,6 +64,21 @@
     "title": "Page display failed",
     "translationDescription": "If you are using automatic translation, turn it off for this page or switch to the language you need in extension settings."
   },
+  "secret": {
+    "copied": "Copied.",
+    "copy": "Copy password",
+    "copyError": "Copy failed. Copy manually or try again.",
+    "generate": "Generate",
+    "grouped": "Easy to type · 5 × 4",
+    "groupedHelp": "For typing by hand",
+    "guide": "Guide",
+    "medium": "Moderate",
+    "random": "Random · 32 characters",
+    "randomHelp": "For a password manager",
+    "strong": "Strong",
+    "weak": "Weak · try generating one",
+    "weakShort": "Weak"
+  },
   "status": {
     "applying": "Applying...",
     "cancelled": "Cancelled",

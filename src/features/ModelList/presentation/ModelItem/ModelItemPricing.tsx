@@ -28,6 +28,7 @@ import {
   MODEL_PRICE_PRECISION_KINDS,
   MODEL_PRICE_SOURCE_KINDS,
   MODEL_UNAVAILABLE_PRICE_REASONS,
+  PUBLISHED_MODEL_OFFER_SCOPE_KINDS,
   type ModelPricing,
   type ModelUnavailablePriceReason,
 } from "~/services/modelList/pricingModel"
@@ -35,7 +36,6 @@ import {
   CALCULATED_PRICE_KINDS,
   PRICING_CONDITION_KINDS,
   PRICING_ISSUE_CODES,
-  PRICING_METERS,
   PRICING_SOURCE_KINDS,
 } from "~/services/modelPricing/pricingConstants"
 import {
@@ -50,8 +50,10 @@ import {
 } from "~/services/models/utils/modelPricing"
 
 import { ModelExternalLink } from "../ModelCardActions"
+import { projectUnitRates, type UnitRates } from "../offerRates"
 
 interface ModelItemPricingProps {
+  unitRates?: UnitRates
   sourceLabel?: string
   groupPriceNotice?: boolean
   usesCardDisclosure?: boolean
@@ -162,7 +164,10 @@ export function resolveUnavailablePriceReason(
     if (calculatedPrice.perMillionTokens) return undefined
     // Published unit rates have their own presentation, including unknown units.
     if (
-      model.publishedUnitPrices?.length &&
+      (model.publishedUnitPrices?.length ||
+        model.publishedOffers?.some(
+          (offer) => offer.publishedUnitPrices?.length,
+        )) &&
       (sourceUnavailableReason === undefined ||
         sourceUnavailableReason ===
           MODEL_UNAVAILABLE_PRICE_REASONS.PRICING_SOURCE_UNAVAILABLE)
@@ -227,6 +232,7 @@ function resolvePriceMetaBadge(params: {
 
 const ModelItemPricingContent: React.FC<ModelItemPricingProps> = ({
   model,
+  unitRates,
   calculatedPrice,
   publishedSchedule,
   exchangeRate,
@@ -252,6 +258,7 @@ const ModelItemPricingContent: React.FC<ModelItemPricingProps> = ({
       <ModelQuotaPricing
         key={model.model_name}
         plan={model.quotaPricing}
+        rates={unitRates?.quotaTokens}
         quote={calculatedPrice.quotaQuote}
         isComparisonActive={calculatedPrice.isComparisonActive === true}
         isAvailableForUser={isAvailableForUser}
@@ -435,6 +442,15 @@ const ModelItemPricingContent: React.FC<ModelItemPricingProps> = ({
         model.pricingPlan?.source.kind === PRICING_SOURCE_KINDS.ACCOUNT),
   )
   if (unavailableReason || unsupportedRule) {
+    const hasSeparateReference =
+      isRouteOffer &&
+      unavailableReason ===
+        MODEL_UNAVAILABLE_PRICE_REASONS.OFFICIAL_PRICE_MISSING &&
+      model.publishedOffers?.some(
+        (offer) =>
+          offer.scope.kind === PUBLISHED_MODEL_OFFER_SCOPE_KINDS.REFERENCE &&
+          offer.publishedUnitPrices?.length,
+      )
     const showRuleHint =
       unsupportedRule &&
       (!unavailableReason ||
@@ -455,13 +471,15 @@ const ModelItemPricingContent: React.FC<ModelItemPricingProps> = ({
                 : "text-muted-foreground"
             }`}
           >
-            {showRuleHint
-              ? t("scenario.unsupportedRule")
-              : unavailableReason ===
-                    MODEL_UNAVAILABLE_PRICE_REASONS.OFFICIAL_PRICE_MISSING &&
-                  model.publishedUnitPrices?.length
-                ? t("scenario.missingPrice")
-                : getUnavailablePriceReasonText(t, unavailableReason)}
+            {hasSeparateReference
+              ? t("groupQuotes.routeNoQuote")
+              : showRuleHint
+                ? t("scenario.unsupportedRule")
+                : unavailableReason ===
+                      MODEL_UNAVAILABLE_PRICE_REASONS.OFFICIAL_PRICE_MISSING &&
+                    model.publishedUnitPrices?.length
+                  ? t("scenario.missingPrice")
+                  : getUnavailablePriceReasonText(t, unavailableReason)}
           </span>
         )}
         {sourceUrl && (
@@ -539,42 +557,24 @@ const ModelItemPricingContent: React.FC<ModelItemPricingProps> = ({
 
 /** Keeps native-asset prices visible beside the existing currency pricing path. */
 export const ModelItemPricing: React.FC<ModelItemPricingProps> = (props) => {
-  const publishedUnitPrices = props.model.publishedUnitPrices?.filter(
-    (price) => {
-      if (
-        price.meter !== PRICING_METERS.REQUEST ||
-        price.asset.kind !== "currency"
-      )
-        return true
-      const currencyCode = price.asset.code
-
-      const publishedSchedule =
-        props.calculatedPrice.publishedPricing?.schedule ??
-        props.calculatedPrice.quote?.publishedSchedule ??
-        []
-      return !publishedSchedule.some((rule) => {
-        const requestRate = rule.rates[PRICING_METERS.REQUEST]
-        return (
-          requestRate?.amount === price.amount &&
-          requestRate.currency === currencyCode &&
-          requestRate.unit === price.unit &&
-          (requestRate.per ?? 1) === price.per
-        )
-      })
-    },
-  )
-
+  const unitRates =
+    props.unitRates ??
+    projectUnitRates(
+      props.model,
+      props.calculatedPrice.publishedPricing?.schedule ??
+        props.calculatedPrice.quote?.publishedSchedule,
+    )
   return (
     <>
-      {props.showPricing && publishedUnitPrices?.length ? (
+      {props.showPricing && unitRates.additional.length ? (
         <ModelPublishedUnitPrices
-          prices={publishedUnitPrices}
+          prices={unitRates.additional}
           isAvailableForUser={props.isAvailableForUser}
           priceDisplay={props.priceDisplay}
           exchangeRate={props.exchangeRate}
         />
       ) : null}
-      <ModelItemPricingContent {...props} />
+      <ModelItemPricingContent {...props} unitRates={unitRates} />
     </>
   )
 }

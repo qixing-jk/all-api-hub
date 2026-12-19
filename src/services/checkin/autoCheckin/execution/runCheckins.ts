@@ -27,6 +27,7 @@ import {
   selectCurrentRunResults,
   updateSnapshotWithResult,
 } from "~/services/checkin/autoCheckin/execution/runResults"
+import { reportsCheckInServerDay } from "~/services/checkin/autoCheckin/providers/registry"
 import { mergeRunResults } from "~/services/checkin/autoCheckin/scheduling/retryQueue"
 import { canConfirmSelectedCheckInMethod } from "~/services/checkin/autoCheckin/skipReasons"
 import { autoCheckinStorage } from "~/services/checkin/autoCheckin/storage"
@@ -296,6 +297,10 @@ export async function runCheckins(options: {
         snapshot.skipReason = AUTO_CHECKIN_SKIP_REASON.ACCOUNT_UNAVAILABLE
       } else if (
         snapshot.skipReason === AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED ||
+        // The device clock cannot establish whether this server day has ended.
+        (snapshot.skipReason ===
+          AUTO_CHECKIN_SKIP_REASON.ALREADY_CHECKED_TODAY &&
+          reportsCheckInServerDay(account.checkIn.selection.methodId)) ||
         ((!isDailyRun || selectedConfirmations.has(account.id)) &&
           canConfirmSelectedCheckInMethod(snapshot.skipReason))
       ) {

@@ -2,9 +2,12 @@ import type { LineSeriesOption } from "echarts"
 
 import { CHART_COLORS } from "~/components/charts/chartColors"
 import type { EChartsOption } from "~/components/charts/echarts"
-import { BALANCE_HISTORY_TREND_CHART_TYPES } from "~/features/BalanceHistory/contracts"
 
-import type { BalanceHistoryTrendChartType } from "../contracts"
+import {
+  BALANCE_HISTORY_BREAKDOWN_CHART_TYPES,
+  BALANCE_HISTORY_TREND_CHART_TYPES,
+  type BalanceHistoryTrendChartType,
+} from "../contracts"
 
 /**
  * ECharts tooltip value can be a scalar or an array (multi-dimension values).
@@ -23,9 +26,65 @@ function normalizeTooltipValue(value: unknown): number | string {
   return ""
 }
 
-export type { BalanceHistoryTrendChartType } from "../contracts"
-
 const MAX_BRIDGED_MISSING_DAYS = 3
+const GAP_LINE_STYLE = "dashed"
+const MAX_INLINE_NARROW_SERIES = 2
+
+/** Silent gap bridges share a legend entry with their account. */
+export function getTrendLegendInfo(option: EChartsOption) {
+  const series = Array.isArray(option.series) ? option.series : []
+  return {
+    hasGapBridge: series.some(
+      (entry) =>
+        entry.type === BALANCE_HISTORY_TREND_CHART_TYPES.Line &&
+        entry.lineStyle?.type === GAP_LINE_STYLE,
+    ),
+    crowdedLegend:
+      series.filter((entry) => !entry.silent).length > MAX_INLINE_NARROW_SERIES,
+  }
+}
+
+/** Leave room for recorded dates and gaps beside a scrolling legend. */
+export function reserveTrendNoteSpace(
+  trendOption: EChartsOption,
+  wide: boolean,
+): EChartsOption {
+  if (Array.isArray(trendOption.legend)) return trendOption
+  // With left set, ECharts ignores right. Limit the painted legend including its pager.
+  return {
+    ...trendOption,
+    legend: {
+      ...trendOption.legend,
+      ...(wide
+        ? { width: "48%" }
+        : {
+            width: "54%",
+            itemWidth: 12,
+            itemGap: 6,
+            pageIconSize: 11,
+            pageButtonItemGap: 3,
+          }),
+    },
+  }
+}
+
+/** Keep account names and paging controls consistent in trend and pie charts. */
+function scrollLegend() {
+  const color = CHART_COLORS.axis
+  return {
+    type: "scroll" as const,
+    left: 0,
+    tooltip: { show: true },
+    pageIconColor: color,
+    pageTextStyle: { color },
+    textStyle: {
+      color,
+      width: 140,
+      overflow: "truncate" as const,
+      ellipsis: "…",
+    },
+  }
+}
 
 /** Use only observed endpoints and leave longer gaps blank. */
 function buildGapBridgeData(dayKeys: string[], values: Array<number | null>) {
@@ -96,8 +155,6 @@ export function buildMultiSeriesTrendOption(params: {
     return formatValue?.(normalized, dataIndex) ?? String(normalized)
   }
 
-  const legendTextColor = CHART_COLORS.axis
-
   const gapBridges: LineSeriesOption[] = []
   const resolvedSeries = series.map((entry) => {
     const tooltip = entry.valueFormatter
@@ -125,14 +182,14 @@ export function buildMultiSeriesTrendOption(params: {
           silent: true,
           tooltip: { show: false, trigger: "none" },
           emphasis: { disabled: true },
-          lineStyle: { type: "dashed", width: 1.5, opacity: 0.45 },
+          lineStyle: { type: GAP_LINE_STYLE, width: 1.5, opacity: 0.45 },
           z: 1,
         })
       }
       return {
         name: entry.name,
         ...tooltip,
-        type: "line" as const,
+        type: BALANCE_HISTORY_TREND_CHART_TYPES.Line,
         data: entry.values,
         // Keep sparse points visible (single-day snapshots), but avoid heavy clutter.
         showSymbol: true,
@@ -147,7 +204,7 @@ export function buildMultiSeriesTrendOption(params: {
     return {
       name: entry.name,
       ...tooltip,
-      type: "bar" as const,
+      type: BALANCE_HISTORY_TREND_CHART_TYPES.Bar,
       data: entry.values,
       barMaxWidth: 18,
     }
@@ -164,22 +221,14 @@ export function buildMultiSeriesTrendOption(params: {
           }
         : {}),
     },
-    legend: {
-      type: "scroll",
-      top: 0,
-      left: 0,
-      right: 0,
-      tooltip: { show: true },
-      pageIconColor: legendTextColor,
-      pageTextStyle: { color: legendTextColor },
-      textStyle: {
-        color: legendTextColor,
-        width: 140,
-        overflow: "truncate",
-        ellipsis: "…",
-      },
+    legend: { ...scrollLegend(), top: 0 },
+    grid: {
+      left: 16,
+      right: 16,
+      top: yAxisLabel ? 62 : 40,
+      bottom: 24,
+      containLabel: true,
     },
-    grid: { left: 16, right: 16, top: 40, bottom: 24, containLabel: true },
     xAxis: {
       type: "category",
       data: dayKeys,
@@ -216,8 +265,6 @@ export function buildAccountBreakdownPieOption(params: {
         valueFormatter(normalizeTooltipValue(value), dataIndex)
     : undefined
 
-  const legendTextColor = CHART_COLORS.axis
-
   const data = categories.map((name, index) => ({
     name,
     value: values[index] ?? 0,
@@ -231,25 +278,11 @@ export function buildAccountBreakdownPieOption(params: {
         ? { valueFormatter: tooltipValueFormatter }
         : {}),
     },
-    legend: {
-      type: "scroll",
-      bottom: 0,
-      left: 0,
-      right: 0,
-      tooltip: { show: true },
-      pageIconColor: legendTextColor,
-      pageTextStyle: { color: legendTextColor },
-      textStyle: {
-        color: legendTextColor,
-        width: 140,
-        overflow: "truncate",
-        ellipsis: "…",
-      },
-    },
+    legend: { ...scrollLegend(), bottom: 0, right: 0 },
     series: [
       {
         name: valueLabel ?? "",
-        type: "pie",
+        type: BALANCE_HISTORY_BREAKDOWN_CHART_TYPES.Pie,
         radius: ["35%", "70%"],
         center: ["50%", "44%"],
         avoidLabelOverlap: true,

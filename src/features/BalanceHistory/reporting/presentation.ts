@@ -9,6 +9,9 @@ import {
 } from "~/features/BalanceHistory/contracts"
 import { DAILY_BALANCE_HISTORY_METRICS } from "~/services/history/dailyBalanceHistory/constants"
 import { assertNever } from "~/utils/core/assert"
+import { formatExactDecimal } from "~/utils/core/decimalFormatting"
+
+import type { buildWalletTotals } from "./financialHistorySelection"
 
 /** Return the localized label for a visible balance-history metric. */
 export function getBalanceHistoryMetricLabel(
@@ -69,4 +72,34 @@ export function getBalanceHistoryQuickRangeLabel(
     default:
       return assertNever(rangeId, `Unexpected quick range id: ${rangeId}`)
   }
+}
+
+/** Keep historical accounts identifiable when no display name is available. */
+export function historyAccountLabel(
+  labels: ReadonlyMap<string, string>,
+  accountId: string,
+) {
+  return labels.get(accountId) ?? accountId
+}
+
+type Wallet = ReturnType<typeof buildWalletTotals>[number]
+
+/** Multiple independent fields from one account still count as one contributor. */
+export function walletAccountCount(wallet: Wallet) {
+  return new Set(wallet.rows.map((row) => row.item.accountId)).size
+}
+
+/** Headline and drawer must describe the same observation window. */
+export function walletDateRange(rows: Wallet["rows"]) {
+  const days = rows.map((row) => row.day).sort()
+  return days[0] === days.at(-1) ? days[0] : days[0] + " – " + days.at(-1)
+}
+
+/** Keep the native unit alongside the unrounded reading. */
+export function formatWalletAmount(
+  value: string,
+  code: string,
+  language: string,
+) {
+  return formatExactDecimal(value, language) + " " + code
 }

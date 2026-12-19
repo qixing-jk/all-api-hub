@@ -11,7 +11,7 @@ import {
   planApiCredentialProfileRelink,
   planApiCredentialProfileUnlink,
 } from "~/services/apiCredentialProfiles/links/associationPlan"
-import { API_CREDENTIAL_PROFILE_LINK_RESOLUTION_STATUSES } from "~/services/apiCredentialProfiles/links/contracts"
+import { resolveCredentialProfileLink } from "~/services/apiCredentialProfiles/links/resolution"
 import {
   addProfileLinkTombstones,
   coerceAccountRuntimeKeyLocator,
@@ -59,10 +59,7 @@ import type {
   ApiCredentialProfilesConfig,
   ApiCredentialTelemetrySnapshot,
 } from "~/types/apiCredentialProfiles"
-import {
-  API_CREDENTIAL_PROFILE_LINK_STATES,
-  API_CREDENTIAL_PROFILES_CONFIG_VERSION,
-} from "~/types/apiCredentialProfiles"
+import { API_CREDENTIAL_PROFILES_CONFIG_VERSION } from "~/types/apiCredentialProfiles"
 import { onStorageChanged } from "~/utils/browser/storage"
 import { createLogger } from "~/utils/core/logger"
 
@@ -329,35 +326,8 @@ class ApiCredentialProfilesStorageService {
   async resolveLink(
     locator: AccountRuntimeKeyLocator,
   ): Promise<ApiCredentialProfileLinkResolution> {
-    const links = await this.findLinksForLocator(locator)
-    const [link] = links
-    if (!link) {
-      return {
-        status: API_CREDENTIAL_PROFILE_LINK_RESOLUTION_STATUSES.NotFound,
-      }
-    }
-    if (links.length > 1) {
-      return {
-        status: API_CREDENTIAL_PROFILE_LINK_RESOLUTION_STATUSES.Ambiguous,
-        links,
-      }
-    }
-
-    if (link.state !== API_CREDENTIAL_PROFILE_LINK_STATES.Active) {
-      return {
-        status:
-          API_CREDENTIAL_PROFILE_LINK_RESOLUTION_STATUSES.NeedsConfirmation,
-        links,
-      }
-    }
-    const profile = await this.getProfileById(link.profileId)
-    return profile
-      ? {
-          status: API_CREDENTIAL_PROFILE_LINK_RESOLUTION_STATUSES.Resolved,
-          link,
-          profile,
-        }
-      : { status: API_CREDENTIAL_PROFILE_LINK_RESOLUTION_STATUSES.Stale }
+    const { links, profiles } = await this.getConfig()
+    return resolveCredentialProfileLink(links, profiles, locator)
   }
 
   async linkProfile(

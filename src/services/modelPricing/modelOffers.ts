@@ -1,5 +1,6 @@
 import {
   MODEL_PRICING_BILLING_TYPES as BILLING,
+  isPublishedQuotaRate,
   MODEL_PRICE_PRECISION_KINDS,
   MODEL_PRICE_SOURCE_KINDS,
   MODEL_UNAVAILABLE_PRICE_REASONS,
@@ -16,6 +17,7 @@ import {
 } from "./pricingConstants"
 import type { PricingPlan } from "./pricingPlan"
 import { hasPricingPlanRates } from "./pricingRates"
+import { quotaTokenRates } from "./quotaPricing"
 
 type ScopeKind = (typeof OFFER_SCOPE)[keyof typeof OFFER_SCOPE]
 
@@ -176,8 +178,25 @@ function applyPublishedOffer(
   model: ModelPricing,
   offer: PublishedModelOffer,
 ): ModelPricing {
+  // Older route snapshots only carried input/output in the workload plan.
+  // Read any additional flat meters from this offer, never a sibling route.
+  const quotaPricing =
+    offer.quotaPricing && offer.publishedUnitPrices
+      ? {
+          ...offer.quotaPricing,
+          rates: {
+            ...quotaTokenRates(
+              offer.publishedUnitPrices,
+              offer.quotaPricing.unit.id,
+            ),
+            ...offer.quotaPricing.rates,
+          },
+        }
+      : offer.quotaPricing
   const plan = offer.pricingPlan
   const hasRates = plan && hasPricingPlanRates(plan)
+  const hasPrice =
+    hasRates || !!offer.quotaPricing || !!offer.publishedUnitPrices?.length
   const billingType = resolveBillingType(
     plan,
     offer.billingType,
@@ -186,6 +205,7 @@ function applyPublishedOffer(
   return {
     ...model,
     pricingPlan: plan,
+    ...(offer.scope.kind === OFFER_SCOPE.ROUTE ? { quotaPricing } : {}),
     publishedUnitPrices:
       offer.scope.kind === OFFER_SCOPE.REFERENCE
         ? offer.publishedUnitPrices
@@ -199,13 +219,13 @@ function applyPublishedOffer(
       source:
         model.price_metadata?.source ??
         MODEL_PRICE_SOURCE_KINDS.PROVIDER_CATALOG,
-      precision: hasRates
-        ? plan.source.kind === PRICING_SOURCE_KINDS.ESTIMATE
+      precision: hasPrice
+        ? hasRates && plan.source.kind === PRICING_SOURCE_KINDS.ESTIMATE
           ? MODEL_PRICE_PRECISION_KINDS.ESTIMATED
           : MODEL_PRICE_PRECISION_KINDS.EXACT
         : MODEL_PRICE_PRECISION_KINDS.UNAVAILABLE,
       billing_mode_known: billingType !== undefined,
-      unavailable_reason: hasRates
+      unavailable_reason: hasPrice
         ? undefined
         : (model.price_metadata?.unavailable_reason ??
           MODEL_UNAVAILABLE_PRICE_REASONS.OFFICIAL_PRICE_MISSING),
@@ -233,6 +253,11 @@ function resolvePricingFactor(
   ratios: Readonly<Record<string, number>>,
 ) {
   if (published) {
+    if (
+      published.quotaPricing ||
+      published.publishedUnitPrices?.some(isPublishedQuotaRate)
+    )
+      return 1
     if (!published.pricingPlan) return undefined
     if (
       published.pricingPlan.groupMultiplier ===

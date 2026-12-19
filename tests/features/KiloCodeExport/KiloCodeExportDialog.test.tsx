@@ -1,6 +1,6 @@
 import userEvent from "@testing-library/user-event"
 import { Suspense, useState, type ComponentProps } from "react"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
 
 import { DeferredDialog } from "~/components/DeferredDialog"
 import { SITE_TYPES } from "~/constants/siteType"
@@ -11,6 +11,8 @@ import type {
   AccountKeyCreationResult,
   EnsureAccountKeyResult,
 } from "~/services/accounts/keys/accountKeyCreation"
+import { buildAccountKeyResourceRuntimeKey } from "~/services/accounts/keys/accountRuntimeKeys"
+import * as requests from "~/services/accounts/utils/apiServiceRequest"
 import {
   AccountKeyResourceError,
   ACCOUNT_KEY_DEFAULT_CREATION_POLICIES as creationPolicies,
@@ -516,6 +518,219 @@ describe("KiloCodeExportDialog", () => {
     createdKeyResult.current = null
   })
 
+  it.each(["default", "requested", "mixed", "refresh"])(
+    "excludes Requesty management keys from discovery and export on %s",
+    async (phase) => {
+      const user = userEvent.setup()
+      const site = createDisplayAccount({
+        siteType: SITE_TYPES.REQUESTY,
+        token: "sk-manage",
+      })
+      mockUseAccountData.mockReturnValue({
+        enabledAccounts: [],
+        enabledDisplayData: [site],
+      })
+      const key = (label: string, secret: string, inference: boolean) =>
+        buildAccountKeyResourceRuntimeKey(site, {
+          ref: {
+            accountId: site.id,
+            siteType: site.siteType,
+            scopeKey: "default",
+            resourceId: label,
+          },
+          label,
+          secret,
+          inference,
+          status: "active",
+          secretAvailable: false,
+          accountCredential: !inference,
+        })
+      const hidden = key("Archive", "", true)
+      const manage = key("Management", site.token, false)
+      const studio = key("Studio", "sk-studio", true)
+      const fetch = vi.spyOn(requests, "fetchDisplayAccountRuntimeKeys")
+      onTestFinished(() => fetch.mockRestore())
+      if (phase === "refresh") fetch.mockResolvedValueOnce([studio])
+      fetch.mockResolvedValue(
+        phase === "default"
+          ? [hidden, manage]
+          : [
+              hidden,
+              manage,
+              phase === "refresh" ? key("Studio", "sk-studio", false) : studio,
+            ],
+      )
+      render(
+        <KiloCodeExportDialog
+          isOpen
+          onClose={() => {}}
+          initialSelectedSiteIds={[site.id]}
+          initialSelectedTokenIdsBySite={
+            phase === "requested" ? { [site.id]: [manage.id] } : undefined
+          }
+        />,
+      )
+      const copy = await screen.findByRole("button", {
+        name: "exportTools:kiloCode.actions.copyKiloV7Provider",
+      })
+      if (phase === "refresh" || phase === "mixed") {
+        await waitFor(() => expect(copy).toBeEnabled())
+        expect(mockFetchOpenAICompatibleModelIds).toHaveBeenCalledWith(
+          expect.objectContaining({ apiKey: "sk-studio" }),
+        )
+        if (phase === "mixed") {
+          await user.click(copy)
+          await waitFor(() =>
+            expect(mockBuildKiloCodeExportOutput).toHaveBeenCalledWith(
+              expect.objectContaining({
+                selections: [
+                  expect.objectContaining({ tokenKey: "sk-studio" }),
+                ],
+              }),
+            ),
+          )
+          return
+        }
+        await user.click(
+          screen.getByRole("button", { name: "common:actions.refresh" }),
+        )
+      }
+      await screen.findByText(phase === "default" ? "0/2" : "0/3")
+      expect(copy).toBeDisabled()
+      await user.click(
+        screen.getByPlaceholderText(
+          "exportTools:kiloCode.placeholders.selectTokens",
+        ),
+      )
+      expect(
+        await screen.findByRole("option", { name: /Management/ }),
+      ).toHaveAttribute("aria-disabled", "true")
+      expect(mockFetchOpenAICompatibleModelIds).toHaveBeenCalledTimes(
+        phase === "refresh" ? 1 : 0,
+      )
+      expect(mockBuildKiloCodeExportOutput).not.toHaveBeenCalled()
+    },
+  )
+
+  it("distinguishes an unavailable last key, its recovery and an empty inventory", async () => {
+    const user = userEvent.setup()
+    const site = createDisplayAccount({ siteType: SITE_TYPES.QULINK })
+    mockUseAccountData.mockReturnValue({
+      enabledAccounts: [],
+      enabledDisplayData: [site],
+    })
+    const archive = buildAccountKeyResourceRuntimeKey(site, {
+      ref: {
+        accountId: site.id,
+        siteType: site.siteType,
+        scopeKey: "account",
+        resourceId: "free:1",
+      },
+      label: "Archive",
+      secret: "sk-archive",
+      status: "active",
+    })
+    const fetch = vi
+      .spyOn(requests, "fetchDisplayAccountRuntimeKeys")
+      .mockResolvedValueOnce([archive])
+      .mockResolvedValueOnce([
+        {
+          ...archive,
+          secret: "",
+          capabilities: { ...archive.capabilities, export: false },
+        },
+      ])
+      .mockResolvedValueOnce([archive])
+      .mockResolvedValueOnce([])
+    onTestFinished(() => fetch.mockRestore())
+    render(
+      <KiloCodeExportDialog
+        isOpen
+        onClose={() => {}}
+        initialSelectedSiteIds={[site.id]}
+      />,
+    )
+    const refresh = () =>
+      user.click(screen.getByRole("button", { name: "common:actions.refresh" }))
+    const copy = await screen.findByRole("button", {
+      name: "exportTools:kiloCode.actions.copyKiloV7Provider",
+    })
+    await waitFor(() => expect(copy).toBeEnabled())
+    await refresh()
+    const unavailable = "exportTools:kiloCode.messages.noExportableTokens"
+    const cleared = "exportTools:kiloCode.messages.selectionUnavailable"
+    expect(await screen.findByText(unavailable)).toBeVisible()
+    expect(screen.queryByText(cleared)).toBeNull()
+    expect(copy).toBeDisabled()
+    await refresh()
+    expect(await screen.findByText(cleared)).toBeVisible()
+    expect(screen.queryByText(unavailable)).toBeNull()
+    expect(screen.getByText("0/1")).toBeVisible()
+    expect(copy).toBeDisabled()
+    await refresh()
+    expect(
+      await screen.findByText(
+        "exportTools:kiloCode.messages.noTokensDescription",
+      ),
+    ).toBeVisible()
+    expect(screen.queryByText(cleared)).toBeNull()
+    expect(screen.queryByText(unavailable)).toBeNull()
+    expect(mockFetchOpenAICompatibleModelIds).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(["initial", "refresh", "partial"])(
+    "never substitutes another key for an unavailable selection on %s",
+    async (phase) => {
+      const user = userEvent.setup()
+      const site = createDisplayAccount({ id: "account-a" })
+      mockUseAccountData.mockReturnValue({
+        enabledAccounts: [],
+        enabledDisplayData: [site],
+      })
+      const first = { id: 1, name: "Archive", key: "sk-archive" }
+      const other = { id: 2, name: "Studio", key: "sk-studio" }
+      if (phase !== "initial")
+        mockFetchAccountTokens.mockResolvedValueOnce([first, other])
+      mockFetchAccountTokens.mockResolvedValue([other])
+      render(
+        <KiloCodeExportDialog
+          isOpen
+          onClose={() => {}}
+          initialSelectedTokenIdsBySite={{
+            [site.id]: phase === "partial" ? ["1", "2"] : ["1"],
+          }}
+        />,
+      )
+      const copy = await screen.findByRole("button", {
+        name: "exportTools:kiloCode.actions.copyKiloV7Provider",
+      })
+      if (phase !== "initial") {
+        await waitFor(() => expect(copy).toBeEnabled())
+        await user.click(
+          screen.getByRole("button", { name: "common:actions.refresh" }),
+        )
+      }
+      if (phase === "partial") {
+        await screen.findByText("1/1")
+        expect(copy).toBeEnabled()
+        expect(mockFetchOpenAICompatibleModelIds).toHaveBeenCalledTimes(2)
+      } else {
+        await screen.findByText(
+          "exportTools:kiloCode.messages.selectionUnavailable",
+        )
+        await user.click(
+          screen.getByRole("button", { name: "common:actions.refresh" }),
+        )
+        await screen.findByText("0/1")
+        expect(copy).toBeDisabled()
+        expect(mockFetchOpenAICompatibleModelIds).toHaveBeenCalledTimes(
+          phase === "initial" ? 0 : 1,
+        )
+        expect(mockBuildKiloCodeExportOutput).not.toHaveBeenCalled()
+      }
+    },
+  )
+
   it("auto loads tokens after selecting sites and enables export actions", async () => {
     const user = userEvent.setup()
 
@@ -1002,8 +1217,11 @@ describe("KiloCodeExportDialog", () => {
       "min-w-0",
       "w-full",
       "flex-col",
-      "sm:w-auto",
-      "sm:flex-row",
+      "sm:contents",
+    )
+    expect(recoveryControls?.parentElement).toHaveClass(
+      "sm:grid",
+      "sm:grid-cols-2",
     )
 
     const modelSelector = within(provider)
@@ -1011,8 +1229,9 @@ describe("KiloCodeExportDialog", () => {
         name: "Site B - Default exportTools:kiloCode.labels.modelId",
       })
       .closest('[data-slot="field"]')
-    expect(modelSelector).toHaveClass("min-w-0", "w-full", "sm:w-[280px]")
+    expect(modelSelector).toHaveClass("min-w-0", "w-full")
     expect(modelSelector).not.toHaveClass("min-w-[220px]")
+    expect(modelSelector).not.toHaveClass("sm:w-[280px]")
   })
 
   it("uses the global default selector after V7 model discovery succeeds", async () => {
@@ -1057,6 +1276,41 @@ describe("KiloCodeExportDialog", () => {
     expect(
       screen.getByTestId(KILO_CODE_EXPORT_TEST_IDS.defaultModel),
     ).toHaveTextContent("model-a")
+  })
+
+  it("retains the requested key while the account overview is loading", async () => {
+    const site = createDisplayAccount({ id: "b" })
+    mockUseAccountData.mockReturnValue({
+      isInitialLoad: true,
+      enabledDisplayData: [],
+      enabledAccounts: [],
+    })
+    mockFetchAccountTokens.mockResolvedValueOnce([
+      { id: 1, name: "First", key: "sk-first" },
+      { id: 2, name: "Requested", key: "sk-requested" },
+    ])
+    const dialog = () => (
+      <KiloCodeExportDialog
+        isOpen
+        onClose={() => {}}
+        initialSelectedTokenIdsBySite={{ b: ["2"] }}
+      />
+    )
+    const { rerender } = render(dialog())
+    await screen.findByText("exportTools:kiloCode.help.perSiteTitle")
+    expect(mockFetchAccountTokens).not.toHaveBeenCalled()
+    mockUseAccountData.mockReturnValue({
+      isInitialLoad: false,
+      enabledDisplayData: [site],
+      enabledAccounts: [],
+    })
+    rerender(dialog())
+    await waitFor(() =>
+      expect(mockFetchOpenAICompatibleModelIds).toHaveBeenCalledWith(
+        expect.objectContaining({ apiKey: "sk-requested" }),
+      ),
+    )
+    expect(mockFetchOpenAICompatibleModelIds).toHaveBeenCalledTimes(1)
   })
 
   it("preselects sites/tokens when initial selections are provided", async () => {
@@ -1172,6 +1426,48 @@ describe("KiloCodeExportDialog", () => {
         }),
       ).toBeEnabled()
     })
+  })
+
+  it("preserves the selected key of a remaining site when another site is removed", async () => {
+    const first = createDisplayAccount({ id: "first", name: "First site" })
+    const second = createDisplayAccount({ id: "second", name: "Second site" })
+    mockUseAccountData.mockReturnValue({
+      enabledAccounts: [],
+      enabledDisplayData: [first, second],
+    })
+    mockFetchAccountTokens.mockResolvedValue([
+      { id: 1, name: "Default", key: "sk-default" },
+      { id: 2, name: "Chosen", key: "sk-chosen" },
+    ])
+    const dialog = () => (
+      <KiloCodeExportDialog
+        isOpen
+        onClose={vi.fn()}
+        initialSelectedTokenIdsBySite={{ first: ["1"], second: ["2"] }}
+      />
+    )
+    const { rerender } = render(dialog())
+    const copy = await screen.findByRole("button", {
+      name: "exportTools:kiloCode.actions.copyKiloV7Provider",
+    })
+    await waitFor(() => expect(copy).toBeEnabled())
+    mockUseAccountData.mockReturnValue({
+      enabledAccounts: [],
+      enabledDisplayData: [second],
+    })
+    rerender(dialog())
+    await waitFor(() => expect(screen.queryByText("First site")).toBeNull())
+    await userEvent.setup().click(copy)
+    expect(mockBuildKiloCodeExportOutput).toHaveBeenCalledWith(
+      expect.objectContaining({
+        selections: [
+          expect.objectContaining({
+            accountId: "second",
+            tokenKey: "sk-chosen",
+          }),
+        ],
+      }),
+    )
   })
 
   it("prunes stale selected sites when live account data no longer includes them", async () => {

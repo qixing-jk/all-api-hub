@@ -1,15 +1,16 @@
 import { LineChart, RefreshCw, Scissors, Settings } from "lucide-react"
-import { useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { OptionsPageSettingsTitleAction } from "~/components/OptionsPageSettingsTitleAction"
 import { PageHeader } from "~/components/PageHeader"
-import { SegmentedControl } from "~/components/SegmentedControl"
+import Tooltip from "~/components/Tooltip"
 import {
-  ActionGroup,
   Alert,
   Button,
   Card,
+  InlineMessage,
+  NoticeActionButton,
   WorkflowTransitionButton,
 } from "~/components/ui"
 import { Spinner } from "~/components/ui/spinner"
@@ -19,15 +20,15 @@ import { SETTINGS_ANCHORS } from "~/constants/settingsAnchors"
 import { BALANCE_HISTORY_CHART_VIEWS } from "~/features/BalanceHistory/contracts"
 import type { BalanceHistoryChartView } from "~/features/BalanceHistory/contracts"
 import { createBalanceHistoryPreview } from "~/features/BalanceHistory/data/createBalanceHistoryPreview"
-import BalanceHistoryAccountSummaryTable from "~/features/BalanceHistory/reporting/BalanceHistoryAccountSummaryTable"
-import { BalanceHistoryBreakdown } from "~/features/BalanceHistory/reporting/BalanceHistoryBreakdown"
+import BalanceHistoryAccountSummaryTable, {
+  type HistoryTableHandle,
+} from "~/features/BalanceHistory/reporting/BalanceHistoryAccountSummaryTable"
+import { BalanceHistoryCharts } from "~/features/BalanceHistory/reporting/BalanceHistoryCharts"
 import { BalanceHistoryOverview } from "~/features/BalanceHistory/reporting/BalanceHistoryOverview"
-import { BalanceHistoryTrend } from "~/features/BalanceHistory/reporting/BalanceHistoryTrend"
 import { useBalanceHistoryViewModel } from "~/features/BalanceHistory/workspace/useBalanceHistoryViewModel"
 import { ReportPreviewNotice } from "~/features/DevPanel/ReportPreviewNotice"
 import { useReportPreview } from "~/features/DevPanel/useReportPreview"
-import { useMediaQuery } from "~/hooks/useMediaQuery"
-import { cn } from "~/lib/utils"
+import { UNSUPPORTED_BALANCE_HISTORY_VERSION } from "~/services/history/dailyBalanceHistory/constants"
 import {
   PRODUCT_ANALYTICS_ACTION_IDS,
   PRODUCT_ANALYTICS_ENTRYPOINTS,
@@ -35,11 +36,16 @@ import {
   PRODUCT_ANALYTICS_SURFACE_IDS,
 } from "~/services/productAnalytics/contracts"
 
+import { HistoryGuidance, HistoryHelp } from "./HistoryGuidance"
 import { BALANCE_HISTORY_TEST_IDS } from "./testIds"
 
-const optionsEntrypoint = PRODUCT_ANALYTICS_ENTRYPOINTS.Options
-const balanceHistorySurface =
-  PRODUCT_ANALYTICS_SURFACE_IDS.OptionsBalanceHistoryPage
+const settingsAnalyticsAction = {
+  featureId: PRODUCT_ANALYTICS_FEATURE_IDS.BalanceHistory,
+  actionId: PRODUCT_ANALYTICS_ACTION_IDS.OpenBalanceHistorySettings,
+  surfaceId: PRODUCT_ANALYTICS_SURFACE_IDS.OptionsBalanceHistoryPage,
+  entrypoint: PRODUCT_ANALYTICS_ENTRYPOINTS.Options,
+} as const
+
 /** Render history filters and charts from the composed reporting model. */
 export default function BalanceHistory() {
   const { scenario, data, exit } = useReportPreview(
@@ -70,22 +76,31 @@ function BalanceHistoryPage({
 }) {
   const { t } = useTranslation("balanceHistory")
   const viewModel = useBalanceHistoryViewModel(preview)
-  const trendMetricTrigger = useRef<HTMLButtonElement>(null)
+  const navigationRef = useRef<HistoryTableHandle>(null)
+  const trendMetricTrigger = useRef<HTMLButtonElement | null>(null)
+  const focusOnMount = useRef(false)
+  const registerTrendTrigger = useCallback(
+    (button: HTMLButtonElement | null) => {
+      trendMetricTrigger.current = button
+      if (button && focusOnMount.current) {
+        focusOnMount.current = false
+        button.focus()
+      }
+    },
+    [],
+  )
   const [chartView, setChartView] = useState<BalanceHistoryChartView>(
     BALANCE_HISTORY_CHART_VIEWS.Trend,
   )
-  const showBothCharts = useMediaQuery("(min-width: 1200px)")
-  const showBreakdownRail =
-    showBothCharts && viewModel.breakdownData.entries.length > 1
   const {
     isInitialLoading,
     handleRefreshNow,
     handlePruneNow,
     shouldShowCashflowWarning,
-    shouldShowEnableBalanceHistoryHint,
     openBalanceHistorySettings,
     snapshotAvailableDays,
     isStoreEmpty,
+    hasReportData,
     currencySymbol,
     estimatedTodayIncomeEnabled,
     tableRows,
@@ -94,53 +109,90 @@ function BalanceHistoryPage({
     retryLoad,
     hasLoadedData,
   } = viewModel
-  const hasReportData =
-    snapshotAvailableDays > 0 ||
-    viewModel.financialHistory.series.length > 0 ||
-    viewModel.nativeActivity.length > 0
+  const settingsAction = (
+    <WorkflowTransitionButton
+      onClick={openBalanceHistorySettings}
+      leftIcon={<Settings aria-hidden className="size-4" />}
+      analyticsAction={settingsAnalyticsAction}
+    >
+      {t("hints.disabled.actions.openSettings")}
+    </WorkflowTransitionButton>
+  )
+  const hasHistory = hasLoadedData && !isStoreEmpty
+  const showWorkspace = hasHistory && viewModel.hasEnabledAccounts
+  const refreshRef = useRef<HTMLButtonElement>(null)
+  const firstRefresh = useRef(false)
+  useEffect(() => {
+    if (firstRefresh.current && !viewModel.isRefreshing) {
+      firstRefresh.current = false
+      if (document.activeElement === document.body) refreshRef.current?.focus()
+    }
+  }, [viewModel.isRefreshing])
   return (
     <div
-      className="space-y-density-6 px-4 py-density-4 sm:px-6 sm:py-density-6"
+      className="space-y-density-3 px-3 py-density-4 sm:space-y-density-4 sm:px-6 sm:py-density-6"
       data-options-page-pending={isInitialLoading ? "" : undefined}
     >
       <PageHeader
-        spacing="compact"
         icon={LineChart}
         title={t("title")}
+        spacing="none"
         titleActions={
-          <OptionsPageSettingsTitleAction
-            tabId={BASIC_SETTINGS_TAB_IDS.BalanceHistory}
-            anchor={SETTINGS_ANCHORS.BALANCE_HISTORY}
-            analyticsAction={{
-              featureId: PRODUCT_ANALYTICS_FEATURE_IDS.BalanceHistory,
-              actionId: PRODUCT_ANALYTICS_ACTION_IDS.OpenBalanceHistorySettings,
-              surfaceId: balanceHistorySurface,
-              entrypoint: optionsEntrypoint,
-            }}
-          />
+          <>
+            <OptionsPageSettingsTitleAction
+              tabId={BASIC_SETTINGS_TAB_IDS.BalanceHistory}
+              anchor={SETTINGS_ANCHORS.BALANCE_HISTORY}
+              analyticsAction={settingsAnalyticsAction}
+            />
+            {hasHistory && (
+              <HistoryHelp compact settingsAction={settingsAction} />
+            )}
+          </>
         }
         description={t("description")}
         actions={
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-density-2">
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={Boolean(preview)}
-              onClick={() => void handleRefreshNow()}
-              leftIcon={<RefreshCw className="h-4 w-4" />}
-            >
-              {t("actions.refreshNow")}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={Boolean(preview)}
-              onClick={() => void handlePruneNow()}
-              leftIcon={<Scissors className="h-4 w-4" />}
-            >
-              {t("actions.prune")}
-            </Button>
-          </div>
+          hasHistory && (
+            <>
+              {showWorkspace && (
+                <Button
+                  ref={refreshRef}
+                  size="sm"
+                  variant="outline"
+                  className="h-auto min-h-8 max-w-full whitespace-normal"
+                  disabled={
+                    !viewModel.captureEnabled ||
+                    Boolean(preview) ||
+                    viewModel.isRefreshing
+                  }
+                  aria-busy={viewModel.isRefreshing}
+                  onClick={() => void handleRefreshNow()}
+                  leftIcon={<RefreshCw aria-hidden className="size-4" />}
+                >
+                  {viewModel.refreshLabel}
+                </Button>
+              )}
+              <Tooltip
+                content={t("actions.pruneHint", {
+                  days: viewModel.safeRetentionDays,
+                })}
+                includeAccessibleDescription
+              >
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="px-2"
+                  aria-label={t("actions.prune")}
+                  disabled={Boolean(preview)}
+                  onClick={() => void handlePruneNow()}
+                >
+                  <Scissors aria-hidden className="size-4" />
+                  <span className="sr-only pointer-coarse:not-sr-only">
+                    {t("actions.prune")}
+                  </span>
+                </Button>
+              </Tooltip>
+            </>
+          )
         }
       />
 
@@ -153,7 +205,9 @@ function BalanceHistoryPage({
           description={
             hasLoadedData
               ? t("messages.error.lastLoadedDescription")
-              : t("messages.error.loadDescription")
+              : loadError === UNSUPPORTED_BALANCE_HISTORY_VERSION
+                ? t("dashboard.version")
+                : t("messages.error.loadDescription")
           }
           action={
             <Button
@@ -163,159 +217,66 @@ function BalanceHistoryPage({
               aria-busy={isLoading}
               onClick={() => void retryLoad()}
             >
-              {t("common:actions.retry")}
+              {t("actions.reload")}
             </Button>
           }
         />
       )}
 
-      {shouldShowCashflowWarning && (
-        <Alert
-          variant="warning"
-          title={t("warnings.cashflowDisabled.title")}
-          description={t("warnings.cashflowDisabled.description")}
-        />
+      {showWorkspace && (viewModel.paused || shouldShowCashflowWarning) && (
+        <InlineMessage role="note" tone="warning">
+          {viewModel.paused
+            ? t("dashboard.paused")
+            : t("warnings.cashflowDisabled.description")}{" "}
+          <NoticeActionButton onClick={openBalanceHistorySettings}>
+            {t("hints.disabled.actions.openSettings")}
+          </NoticeActionButton>
+        </InlineMessage>
       )}
-
-      {loadError &&
-      !hasLoadedData ? null : shouldShowEnableBalanceHistoryHint ? (
-        <Alert
-          variant="default"
-          title={t("hints.disabled.title")}
-          description={t("hints.disabled.description")}
-        >
-          <ActionGroup className="mt-density-3 items-stretch justify-start">
-            <WorkflowTransitionButton
-              size="sm"
-              variant="outline"
-              onClick={openBalanceHistorySettings}
-              leftIcon={<Settings className="h-4 w-4" />}
-              analyticsAction={{
-                featureId: PRODUCT_ANALYTICS_FEATURE_IDS.BalanceHistory,
-                actionId:
-                  PRODUCT_ANALYTICS_ACTION_IDS.OpenBalanceHistorySettings,
-                surfaceId: balanceHistorySurface,
-                entrypoint: optionsEntrypoint,
-              }}
-            >
-              {t("hints.disabled.actions.openSettings")}
-            </WorkflowTransitionButton>
-          </ActionGroup>
-        </Alert>
+      {isInitialLoading ? (
+        <div className="flex justify-center py-density-6" aria-busy="true">
+          <Spinner aria-label={t("messages.loading.loadingData")} />
+        </div>
+      ) : !hasLoadedData ? null : !showWorkspace ? (
+        <HistoryGuidance
+          model={viewModel}
+          onRefresh={() => {
+            firstRefresh.current = true
+            void handleRefreshNow()
+          }}
+          settingsAction={settingsAction}
+        />
       ) : (
         <>
-          {!isInitialLoading && (
-            <BalanceHistoryOverview
-              model={viewModel}
-              onViewTrend={(key) => {
-                setChartView(BALANCE_HISTORY_CHART_VIEWS.Trend)
-                viewModel.selectTrendMetric(key)
-                requestAnimationFrame(() => trendMetricTrigger.current?.focus())
-              }}
-              historyCoverage={
-                viewModel.hasFinancialHistory ||
-                viewModel.nativeActivity.length > 0
-                  ? {
-                      covered: new Set([
-                        ...viewModel.financialHistory.series.map(
-                          (series) => series.accountId,
-                        ),
-                        ...tableRows
-                          .filter(
-                            (row) =>
-                              row.snapshotDays > 0 ||
-                              row.nativeActivity?.length,
-                          )
-                          .map((row) => row.id),
-                      ]).size,
-                      total: viewModel.effectiveAccountCount,
-                    }
-                  : undefined
-              }
-            />
-          )}
-
-          {isInitialLoading ? (
-            <div className="flex justify-center py-density-6" aria-busy="true">
-              <Spinner aria-label={t("messages.loading.loadingData")} />
-            </div>
-          ) : isStoreEmpty ? (
-            <Card padding="md">
-              <div className="space-y-density-1">
-                <div className="text-sm font-medium">{t("empty.title")}</div>
-                <div className="text-sm text-muted-foreground">
-                  {t("empty.description")}
-                </div>
-              </div>
-            </Card>
-          ) : !hasReportData ? (
-            <Card padding="md">
-              <div className="space-y-density-1">
-                <div className="text-sm font-medium">
-                  {t("emptyRange.title")}
-                </div>
-                <div className="text-sm text-muted-foreground">
-                  {t("emptyRange.description")}
-                </div>
-              </div>
-            </Card>
-          ) : (
-            <div className="space-y-density-6">
-              <Card padding="md" className="space-y-density-3">
-                {!showBothCharts && (
-                  <SegmentedControl
-                    aria-label={t("charts.view")}
-                    layout="fit"
-                    size="sm"
-                    value={chartView}
-                    onValueChange={setChartView}
-                    options={[
-                      {
-                        value: BALANCE_HISTORY_CHART_VIEWS.Trend,
-                        label: t("trend.title"),
-                      },
-                      {
-                        value: BALANCE_HISTORY_CHART_VIEWS.Breakdown,
-                        label: t("breakdown.title"),
-                      },
-                    ]}
-                  />
-                )}
-                <div
-                  className={cn(
-                    "grid min-w-0 items-start gap-4",
-                    showBreakdownRail &&
-                      "grid-cols-[minmax(0,2fr)_minmax(0,1fr)]",
-                  )}
-                >
-                  {(showBothCharts ||
-                    chartView === BALANCE_HISTORY_CHART_VIEWS.Trend) && (
-                    <BalanceHistoryTrend
-                      model={viewModel}
-                      metricTriggerRef={trendMetricTrigger}
-                    />
-                  )}
-                  {(showBothCharts ||
-                    chartView === BALANCE_HISTORY_CHART_VIEWS.Breakdown) && (
-                    <BalanceHistoryBreakdown
-                      model={viewModel}
-                      className={
-                        showBreakdownRail
-                          ? "self-stretch border-s border-border ps-4"
-                          : showBothCharts
-                            ? "border-t border-border pt-density-3"
-                            : undefined
-                      }
-                    />
-                  )}
-                </div>
-              </Card>
+          <BalanceHistoryOverview
+            model={viewModel}
+            onViewTrend={(key) => {
+              setChartView(BALANCE_HISTORY_CHART_VIEWS.Trend)
+              viewModel.selectTrendMetric(key)
+              // The inactive tab may mount later than the next animation frame.
+              if (trendMetricTrigger.current) trendMetricTrigger.current.focus()
+              else focusOnMount.current = true
+            }}
+            onJump={(filter) => navigationRef.current?.jump(filter)}
+          />
+          {hasReportData && (
+            <div className="space-y-density-3 sm:space-y-density-4">
+              <BalanceHistoryCharts
+                model={viewModel}
+                chartView={chartView}
+                setChartView={setChartView}
+                trendMetricTrigger={registerTrendTrigger}
+              />
 
               <Card
                 padding="md"
                 data-testid={BALANCE_HISTORY_TEST_IDS.accountSummary}
               >
                 <BalanceHistoryAccountSummaryTable
+                  navigationRef={navigationRef}
+                  archived={viewModel.coverage.archived}
+                  pending={viewModel.coverage.pending}
+                  conflicts={viewModel.conflicts}
                   rows={tableRows}
                   isLoading={isLoading}
                   currencySymbol={currencySymbol}

@@ -11,6 +11,26 @@ import {
 import { PRICE_RATE_UNITS } from "~/services/modelPricing/pricingConstants"
 import type { PriceRate } from "~/services/modelPricing/pricingPlan"
 import { formatPriceCompact } from "~/services/models/utils/modelPricing"
+import { formatQuotaAmount } from "~/services/quotaAssets/quotaAsset"
+
+import type { ProjectedQuoteRow } from "../modelCardProjection"
+import { formatDuration, formatPercent } from "./modelFactFormatting"
+
+/** Format the same complete weighted quota quote in previews and expanded comparisons. */
+export function formatQuotaRouteQuote(
+  quote: ProjectedQuoteRow["routeQuote"],
+  language: string,
+) {
+  if (!quote?.quotaUnit || quote.amount === null) return undefined
+  // Remove floating-point tails only from the compact label.
+  return (
+    formatQuotaAmount(
+      Number(quote.amount.toPrecision(15)),
+      quote.quotaUnit,
+      language,
+    ) + "/M"
+  )
+}
 
 type ScopePresentation = {
   description?: string
@@ -27,6 +47,18 @@ export function getScopePresentation(
     `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`
   const facts = (scope.details ?? []).flatMap((detail) => {
     switch (detail.kind) {
+      case MODEL_OFFER_DETAIL_KINDS.MEDIAN_TTFT:
+        return [
+          t("displayFacts.medianTtft") +
+            " " +
+            formatDuration(detail.milliseconds, language),
+        ]
+      case MODEL_OFFER_DETAIL_KINDS.CACHE_HIT_RATE:
+        return [
+          t("displayFacts.cacheHitRate") +
+            " " +
+            formatPercent(detail.percent, language),
+        ]
       case MODEL_OFFER_DETAIL_KINDS.DISCOUNT:
         return [t("groupQuotes.discount", { percent: detail.percent })]
       case MODEL_OFFER_DETAIL_KINDS.CUSTOM_BADGE:

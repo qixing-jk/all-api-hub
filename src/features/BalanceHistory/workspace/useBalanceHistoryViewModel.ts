@@ -12,14 +12,19 @@ import {
   BALANCE_HISTORY_BREAKDOWN_CHART_TYPES,
   BALANCE_HISTORY_TREND_CHART_TYPES,
   BALANCE_HISTORY_TREND_SERIES_SCOPES,
+  EXTENDED_HISTORY_RANGE,
+  HISTORY_CURRENCY_FILTERS,
+  HISTORY_METRIC_PREFIXES,
   QUICK_RANGES,
   type BalanceHistoryBreakdownChartType,
+  type BalanceHistoryTrendChartType,
   type BalanceHistoryTrendSeriesScope,
   type BalanceHistoryVisibleMetric,
+  type HistoryCurrencyFilter,
 } from "~/features/BalanceHistory/contracts"
 import type { createBalanceHistoryPreview } from "~/features/BalanceHistory/data/createBalanceHistoryPreview"
 import { useBalanceHistoryData } from "~/features/BalanceHistory/data/useBalanceHistoryData"
-import { type BalanceHistoryTrendChartType } from "~/features/BalanceHistory/reporting/echartsOptions"
+import { isHistoryStoreEmpty } from "~/features/BalanceHistory/reporting/reportingSelectors"
 import { useBalanceHistoryReporting } from "~/features/BalanceHistory/reporting/useBalanceHistoryReporting"
 import {
   buildAccountDisplayNameMap,
@@ -43,6 +48,9 @@ import {
 import { getCurrencySymbol } from "~/utils/core/formatters"
 import { formatMoneyFixed } from "~/utils/core/money"
 import { pushWithinOptionsPage } from "~/utils/navigation/optionsPage"
+
+import { historyAccountLabel } from "../reporting/presentation"
+import { buildHistoryCoverage } from "../reporting/reportingSelectors"
 
 /**
  * Keeps a selected metric within the currently enabled Balance History surface.
@@ -85,19 +93,25 @@ export function useBalanceHistoryViewModel(
     Boolean(preview) ||
     preferences.balanceHistory?.estimatedTodayIncome?.enabled === true
 
+  const [nativeCurrency, setNativeCurrency] = useState<HistoryCurrencyFilter>(
+    HISTORY_CURRENCY_FILTERS.All,
+  )
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([])
   const [selectedAccountIds, setSelectedAccountIds] = useState<string[]>([])
   const {
     accounts: savedAccounts,
+    totalAccounts,
+    hasDisabledHistory,
     tagStore: savedTags,
     store: savedStore,
     isLoading: loadingSaved,
     loadError: savedError,
     retryLoad,
     hasLoadedData: hasLoadedSaved,
+    isRefreshing,
     handleRefreshNow,
     handlePruneNow,
-  } = useBalanceHistoryData(selectedAccountIds, !preview)
+  } = useBalanceHistoryData(selectedAccountIds, !preview, nativeCurrency)
   const accounts = preview?.accounts ?? savedAccounts
   const store = preview?.store ?? savedStore
   const tagStore = preview ? null : savedTags
@@ -166,6 +180,7 @@ export function useBalanceHistoryViewModel(
     }))
   }, [accounts, tagStore])
 
+  const allAccountIds = useMemo(() => accounts.map(({ id }) => id), [accounts])
   const accountsForSelectedTags = useMemo(() => {
     if (selectedTagIds.length === 0) {
       return accounts
@@ -263,12 +278,24 @@ export function useBalanceHistoryViewModel(
     return { startDayKey: start > end ? end : start, endDayKey: end }
   }, [defaultStartDayKey, endDayKey, maxDayKey, minDayKey, startDayKey])
 
-  const hasActiveFilters =
+  const hasScopeFilters =
+    nativeCurrency !== HISTORY_CURRENCY_FILTERS.All ||
     selectedTagIds.length > 0 ||
-    selectedAccountIds.length > 0 ||
+    selectedAccountIds.length > 0
+  const hasActiveFilters =
+    hasScopeFilters ||
     effectiveRange.startDayKey !== defaultStartDayKey ||
     effectiveRange.endDayKey !== maxDayKey
 
+  const widerStart = subtractDaysFromDayKey(
+    maxDayKey,
+    Math.min(EXTENDED_HISTORY_RANGE.days, safeRetentionDays) - 1,
+  )
+  const canExtendRange =
+    safeRetentionDays > DEFAULT_RANGE_DAYS &&
+    effectiveRange.startDayKey >= widerStart &&
+    (effectiveRange.startDayKey > widerStart ||
+      effectiveRange.endDayKey < maxDayKey)
   const activeQuickRangeId =
     endDayKey === maxDayKey
       ? QUICK_RANGES.find(
@@ -286,6 +313,7 @@ export function useBalanceHistoryViewModel(
   }
 
   const resetFilters = () => {
+    setNativeCurrency(HISTORY_CURRENCY_FILTERS.All)
     setSelectedTagIds([])
     setSelectedAccountIds([])
     applyQuickRange(DEFAULT_RANGE_DAYS)
@@ -320,7 +348,7 @@ export function useBalanceHistoryViewModel(
     const storedRate = exchangeRateByAccountId.get(accountId)
     return {
       accountId,
-      label: accountDisplayLabelById.get(accountId) ?? accountId,
+      label: historyAccountLabel(accountDisplayLabelById, accountId),
       rate:
         typeof storedRate === "number" &&
         Number.isFinite(storedRate) &&
@@ -403,7 +431,7 @@ export function useBalanceHistoryViewModel(
 
     const sortable: SortableOption[] = accountsForSelectedTags.map(
       (account) => {
-        const label = accountDisplayLabelById.get(account.id) ?? account.id
+        const label = historyAccountLabel(accountDisplayLabelById, account.id)
         const perDay = store?.referenceSnapshotsByAccountId?.[account.id]
 
         let snapshotDays = 0
@@ -488,6 +516,8 @@ export function useBalanceHistoryViewModel(
   ])
 
   const {
+    walletTotals,
+    conflicts,
     financialHistory,
     perAccountSeries,
     totalTrendValues,
@@ -509,8 +539,10 @@ export function useBalanceHistoryViewModel(
     hasReferenceBalance,
     referenceMetrics,
   } = useBalanceHistoryReporting({
+    nativeCurrency,
     store,
     asOf,
+    allAccountIds,
     effectiveAccountIds,
     effectiveRange,
     currencyType,
@@ -543,28 +575,29 @@ export function useBalanceHistoryViewModel(
       return DAILY_BALANCE_HISTORY_METRICS.Net
     return DAILY_BALANCE_HISTORY_METRICS.Balance
   }
-  const selectTrendMetric = (value: string) => {
-    if (value.startsWith("native:")) {
-      setTrendBalanceKey(value)
-      setTrendMetric(visibleNativeMetric(value))
-    } else {
-      setTrendBalanceKey(value.startsWith("reference:") ? value : null)
-      setTrendMetric(
-        value.replace(/^reference:/, "") as BalanceHistoryVisibleMetric,
-      )
+  const selectMetric = (
+    value: string,
+    setKey: (key: string | null) => void,
+    setMetric: (metric: BalanceHistoryVisibleMetric) => void,
+  ) => {
+    if (value.startsWith(HISTORY_METRIC_PREFIXES.Native)) {
+      setKey(value)
+      setMetric(visibleNativeMetric(value))
+      return
     }
+    // An explicit reference selection must not follow the native currency.
+    const reference = value.startsWith(HISTORY_METRIC_PREFIXES.Reference)
+    setKey(reference ? value : null)
+    setMetric(
+      (reference
+        ? value.slice(HISTORY_METRIC_PREFIXES.Reference.length)
+        : value) as BalanceHistoryVisibleMetric,
+    )
   }
-  const selectBreakdownMetric = (value: string) => {
-    if (value.startsWith("native:")) {
-      setBreakdownBalanceKey(value)
-      setBreakdownMetric(visibleNativeMetric(value))
-    } else {
-      setBreakdownBalanceKey(value.startsWith("reference:") ? value : null)
-      setBreakdownMetric(
-        value.replace(/^reference:/, "") as BalanceHistoryVisibleMetric,
-      )
-    }
-  }
+  const selectTrendMetric = (value: string) =>
+    selectMetric(value, setTrendBalanceKey, setTrendMetric)
+  const selectBreakdownMetric = (value: string) =>
+    selectMetric(value, setBreakdownBalanceKey, setBreakdownMetric)
 
   useEffect(() => {
     if (
@@ -593,14 +626,7 @@ export function useBalanceHistoryViewModel(
     (preferences.showTodayCashflow ?? true) === false &&
     !endOfDayCaptureEnabled
 
-  const hasStoredFinancialHistory = Object.values(
-    store?.financialSnapshotsByAccountId ?? {},
-  ).some((snapshots) => snapshots.length > 0)
-  const isStoreEmpty =
-    !hasStoredFinancialHistory &&
-    ((store?.referenceSnapshotsByAccountId
-      ? Object.keys(store.referenceSnapshotsByAccountId).length === 0
-      : true) as boolean)
+  const isStoreEmpty = isHistoryStoreEmpty(store)
   const hasFinancialHistory = financialHistory.series.length > 0
 
   const snapshotCompleteDays = useMemo(() => {
@@ -664,9 +690,7 @@ export function useBalanceHistoryViewModel(
             : cashflowAvailableDays > 0
 
   const hasAnyTotalTrendMetricData = useMemo(() => {
-    return totalTrendValues.some(
-      (value) => typeof value === "number" && Number.isFinite(value),
-    )
+    return totalTrendValues.some(Number.isFinite)
   }, [totalTrendValues])
 
   const hasAnyTrendMetricData = nativeTrend
@@ -687,9 +711,47 @@ export function useBalanceHistoryViewModel(
 
   // When balance history capture is disabled and no snapshots exist yet,
   // show a clear CTA instead of rendering filters + an empty state.
-  const shouldShowEnableBalanceHistoryHint = !enabled && !isInitialLoading
+  const shouldShowEnableBalanceHistoryHint =
+    !enabled && !isInitialLoading && isStoreEmpty
+  const paused = !enabled && !isStoreEmpty
+  const coverage = useMemo(
+    () =>
+      buildHistoryCoverage({
+        financialHistory,
+        hasActivity: nativeActivity.length > 0,
+        tableRows,
+        perAccountSeries,
+        paused,
+        endDayKey: effectiveRange.endDayKey,
+        maxDayKey,
+      }),
+    [
+      financialHistory,
+      nativeActivity.length,
+      tableRows,
+      perAccountSeries,
+      paused,
+      effectiveRange.endDayKey,
+      maxDayKey,
+    ],
+  )
 
   return {
+    totalAccounts: preview?.accounts.length ?? totalAccounts,
+    hasEnabledAccounts: accounts.length > 0,
+    hasEnabledHistory: !isHistoryStoreEmpty(store, allAccountIds),
+    hasDisabledHistory: !preview && hasDisabledHistory,
+    captureEnabled: enabled,
+    paused,
+    coverage,
+    conflicts,
+    walletTotals,
+    nativeCurrency,
+    setNativeCurrency,
+    refreshLabel: selectedAccountIds.length
+      ? t("actions.refreshSelected", { count: selectedAccountIds.length })
+      : t("actions.refreshNow"),
+    canRefresh: !preview && !isRefreshing && !isLoading,
     loadError,
     retryLoad,
     hasLoadedData,
@@ -698,6 +760,7 @@ export function useBalanceHistoryViewModel(
     accountDisplayLabelById,
     legacyReferenceRates,
     isInitialLoading,
+    isRefreshing,
     handleRefreshNow,
     handlePruneNow,
     shouldShowCashflowWarning,
@@ -712,11 +775,22 @@ export function useBalanceHistoryViewModel(
     currencyType,
     handleCurrencyChange,
     safeRetentionDays,
+    extendRange: () => applyQuickRange(EXTENDED_HISTORY_RANGE.days),
+    extendRangeLabel: canExtendRange
+      ? safeRetentionDays >= EXTENDED_HISTORY_RANGE.days
+        ? t("filters.quickRanges.90d")
+        : widerStart + " – " + maxDayKey
+      : undefined,
     activeQuickRangeId,
     applyQuickRange,
     hasActiveFilters,
+    hasScopeFilters,
+    hasReportData:
+      snapshotAvailableDays > 0 ||
+      hasFinancialHistory ||
+      nativeActivity.length > 0,
     resetFilters,
-    effectiveAccountCount: effectiveAccountIds.length,
+    effectiveAccountCount: tableRows.length,
     startDayKey,
     minDayKey,
     maxDayKey,

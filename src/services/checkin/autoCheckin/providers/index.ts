@@ -20,6 +20,7 @@ import { emRankProvider } from "./emrank"
 import { freeApiProvider } from "./freeApi"
 import { freeggProvider } from "./freegg"
 import { geniusProgrammerProvider } from "./geniusProgrammer"
+import { gogogoProvider } from "./gogogo"
 import { hiyoProvider } from "./hiyo"
 import { hubwayProvider } from "./hubway"
 import { huihuiProvider } from "./huihui"
@@ -60,6 +61,7 @@ const PROVIDER_BY_METHOD_ID = {
   [AUTO_CHECKIN_METHOD_IDS.VoApiV2DailyCheckIn]: voApiV2Provider,
   [AUTO_CHECKIN_METHOD_IDS.Sub2ApiProDailyCheckIn]: sub2apiProProvider,
   [AUTO_CHECKIN_METHOD_IDS.LinxiDailyCheckIn]: linxiProvider,
+  [AUTO_CHECKIN_METHOD_IDS.GogogoDailyCheckIn]: gogogoProvider,
   [AUTO_CHECKIN_METHOD_IDS.GeniusProgrammerDailyCheckIn]:
     geniusProgrammerProvider,
   [AUTO_CHECKIN_METHOD_IDS.DenxioDailyCheckIn]: denxioProvider,

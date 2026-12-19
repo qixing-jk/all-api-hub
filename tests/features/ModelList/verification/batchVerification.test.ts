@@ -11,8 +11,8 @@ import type { CalculatedModelItem } from "~/features/ModelList/presentation/mode
 import {
   createBatchVerifyModelItems,
   MODEL_LIST_BATCH_VERIFY_API_TYPE_MODES,
-  pickBatchVerifyCompatibleRuntimeKey,
   resolveBatchVerifyApiType,
+  selectBatchVerifyRuntimeKeys,
 } from "~/features/ModelList/verification/batchVerification"
 import {
   buildAccountKeyResourceRuntimeKey,
@@ -122,6 +122,10 @@ const createCalculatedModelItem = (
   }
 }
 
+const pickBatchVerifyCompatibleRuntimeKey = (
+  ...args: Parameters<typeof selectBatchVerifyRuntimeKeys>
+) => selectBatchVerifyRuntimeKeys(...args).defaultRuntimeKey
+
 describe("model list batch verification helpers", () => {
   it("deduplicates model items by model-list row key", () => {
     const result = createBatchVerifyModelItems([
@@ -214,6 +218,46 @@ describe("model list batch verification helpers", () => {
         tokenName: "Second key",
       },
     ])
+  })
+
+  it("skips unreadable keys without substituting another key for a scoped row", () => {
+    const account = { ...createAccountFixture(), siteType: SITE_TYPES.QULINK }
+    const key = (resourceId: string, secretAvailable: boolean) =>
+      buildAccountKeyResourceRuntimeKey(account, {
+        ref: {
+          accountId: account.id,
+          siteType: account.siteType,
+          scopeKey: "account",
+          resourceId,
+        },
+        label: resourceId,
+        secret: "",
+        status: "active",
+        secretAvailable,
+        modelAccess: {
+          groups: null,
+          allowedModelIds: ["gpt-5.6"],
+          suggestedModelIds: [],
+        },
+      })
+    const first = key("free:1", false)
+    const second = key("free:2", true)
+    const item = { modelId: "gpt-5.6", enableGroups: null }
+    expect(pickBatchVerifyCompatibleRuntimeKey([first, second], item)).toBe(
+      second,
+    )
+    expect(pickBatchVerifyCompatibleRuntimeKey([first], item)).toBeNull()
+    expect(
+      pickBatchVerifyCompatibleRuntimeKey([first, second], {
+        ...item,
+        sourceIdentity: {
+          kind: MODEL_LIST_SOURCE_IDENTITY_KINDS.ACCOUNT_RUNTIME_KEY,
+          id: first.id,
+          runtimeKeyId: first.id,
+          runtimeKeyName: first.label,
+        },
+      }),
+    ).toBeNull()
   })
 
   it("retains legacy row identity when inventory keys become native resources", () => {
@@ -772,6 +816,33 @@ describe("model list batch verification helpers", () => {
         },
       }),
     ).toBe(runtimeKeys[1])
+  })
+
+  it("does not substitute another resource for a removed runtime key", () => {
+    const key = buildAccountKeyResourceRuntimeKey(createAccountFixture(), {
+      ref: {
+        accountId: "acc-1",
+        siteType: SITE_TYPES.NEW_API,
+        scopeKey: "account",
+        resourceId: "remaining",
+      },
+      label: "Remaining",
+      secret: "sk-remaining",
+      status: "active",
+    })
+    const item = { modelId: "model", enableGroups: null }
+    expect(pickBatchVerifyCompatibleRuntimeKey([key], item)).toBe(key)
+    expect(
+      pickBatchVerifyCompatibleRuntimeKey([key], {
+        ...item,
+        sourceIdentity: {
+          kind: MODEL_LIST_SOURCE_IDENTITY_KINDS.ACCOUNT_RUNTIME_KEY,
+          id: "gone",
+          runtimeKeyId: "gone",
+          runtimeKeyName: "Gone",
+        },
+      }),
+    ).toBeNull()
   })
 
   it("preserves exact matching for legacy account-token source identities", () => {

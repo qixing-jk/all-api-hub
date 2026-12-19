@@ -14,7 +14,10 @@ import { useCredentialExportDisplayName } from "~/features/CredentialExport/useC
 import { fetchOpenAICompatibleModels } from "~/services/aiApi/openaiCompatible"
 import { sanitizeHeaderOverrideError } from "~/services/apiTransport/headerOverrides"
 import { importToClaudeCodeRouter } from "~/services/integrations/claudeCodeRouterService"
-import type { CredentialExportSource } from "~/services/integrations/credentialExport"
+import {
+  CREDENTIAL_ACCESS_INTENTS,
+  type CredentialExportSource,
+} from "~/services/integrations/credentialExport"
 import {
   startProductAnalyticsAction,
   type ProductAnalyticsActionContext,
@@ -139,7 +142,9 @@ export function ClaudeCodeRouterImportDialog(
       void (async () => {
         try {
           setIsLoadingModels(true)
-          const apiKey = await source.resolveApiKey()
+          const apiKey = await source.resolveApiKey(
+            CREDENTIAL_ACCESS_INTENTS.Automatic,
+          )
           const models = await fetchOpenAICompatibleModels({
             baseUrl: upstreamBaseUrl,
             requestHeaders: source.requestHeaders,

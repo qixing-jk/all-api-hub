@@ -6,7 +6,10 @@ import {
   CHECK_IN_METHOD_TODAY_STATUSES,
   CHECK_IN_ROUTE_OVERRIDE_SOURCES,
 } from "~/constants/checkIn"
-import { resolveCheckInSelectionPolicy } from "~/services/checkin/autoCheckin/domain"
+import {
+  getReportedCheckInDay,
+  resolveCheckInSelectionPolicy,
+} from "~/services/checkin/autoCheckin/domain"
 import type {
   CheckInConfig,
   CheckInMethodDetection,
@@ -99,17 +102,26 @@ const getCheckInMethodStatusTimestamp = (
     : status.evidence.observedAt
 }
 
-/** A successful mutation can share the same clock tick as its admission probe. */
-const isExecutionConfirmingUncheckedProbe = (
+/** Prefer the newer server day on a tied clock, then a confirmed execution over its admission probe. */
+function winsStatusTimestampTie(
+  methodId: CheckInMethodId,
   previous: CheckInMethodStatus | undefined,
   status: CheckInMethodStatus,
-): boolean =>
-  previous?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
-  previous.today === CHECK_IN_METHOD_TODAY_STATUSES.NotChecked &&
-  previous.evidence.source === CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES.Probe &&
-  status.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
-  status.today === CHECK_IN_METHOD_TODAY_STATUSES.Checked &&
-  status.evidence.source === CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES.Execution
+): boolean {
+  const previousDay = getReportedCheckInDay(methodId, previous)
+  const incomingDay = getReportedCheckInDay(methodId, status)
+  if (previousDay && incomingDay && previousDay !== incomingDay)
+    return incomingDay > previousDay
+  return (
+    previous?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
+    previous.today === CHECK_IN_METHOD_TODAY_STATUSES.NotChecked &&
+    previous.evidence.source ===
+      CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES.Probe &&
+    status.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
+    status.today === CHECK_IN_METHOD_TODAY_STATUSES.Checked &&
+    status.evidence.source === CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES.Execution
+  )
+}
 
 /** Merges a provider's boolean daily-status result into method knowledge. */
 export function mergeCompatibilityCheckInStatus(input: {
@@ -424,7 +436,8 @@ export function mergeRefreshedCheckInStatus(input: {
       (refreshedTimestamp === undefined ||
         refreshedTimestamp < latestTimestamp ||
         (refreshedTimestamp === latestTimestamp &&
-          !isExecutionConfirmingUncheckedProbe(
+          !winsStatusTimestampTie(
+            methodId,
             latestKnowledge.status,
             refreshedKnowledge.status,
           )))

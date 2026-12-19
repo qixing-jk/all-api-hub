@@ -8,11 +8,47 @@ import {
   TEMP_CONTEXT_TASK_KINDS,
 } from "~/services/protectionBypass/contracts"
 import { AuthTypeEnum } from "~/types"
+import * as dnr from "~/utils/browser/dnrCookieInjector"
 import { createDeferred } from "~~/tests/test-utils/deferred"
 
 const authorizeAtAcquire = async () => {
   throw new Error("Authorization is handled by the stubbed acquisition")
 }
+
+it.each([
+  ["/api/points/keys", "/api/dist/site/info"],
+  ["/api/points/key-secret", "/api/dist/site/info"],
+  ["/api/points/key-status", "/api/dist/site/info"],
+  ["/api/points/check-in", ""],
+])(
+  "uses a lightweight document only for Qulink points key actions (%s)",
+  async (path, page) => {
+    const origin = "https://qulink.cyou"
+    const acquire = vi
+      .spyOn(tempWindowBackgroundRuntime, "acquire")
+      .mockRejectedValue(new Error("Stopped before opening a page"))
+    try {
+      await executeAuthorizedTempContextTask(
+        {
+          kind: TEMP_CONTEXT_TASK_KINDS.ExplicitPageFetch,
+          params: {
+            siteType: SITE_TYPES.QULINK,
+            originUrl: origin,
+            fetchUrl: origin + path,
+            fetchOptions: { method: "POST" },
+            authType: AuthTypeEnum.Cookie,
+          },
+        },
+        PROTECTION_BYPASS_SURFACES.Options,
+        authorizeAtAcquire,
+        vi.fn(),
+      )
+      expect(acquire.mock.calls[0]?.[0]).toBe(origin + page)
+    } finally {
+      acquire.mockRestore()
+    }
+  },
+)
 
 it("opens a temporary bearer request in its pinned browser cookie store", async () => {
   const acquire = vi
@@ -45,6 +81,79 @@ it("opens a temporary bearer request in its pinned browser cookie store", async 
     )
   } finally {
     acquire.mockRestore()
+  }
+})
+
+it("holds Qulink cookie setup, dispatch and rule removal in one same-origin operation", async () => {
+  const origin = "https://qulink.cyou"
+  const events: string[] = []
+  const firstDispatch = createDeferred<void>()
+  const finishFirst = createDeferred<void>()
+  const context = {
+    tabId: 14,
+    navigate: vi.fn(),
+    inspect: async () => ({ url: origin + "/api/dist/site/info" }),
+  }
+  vi.spyOn(tempWindowBackgroundRuntime, "acquire").mockResolvedValue(
+    context as unknown as Awaited<
+      ReturnType<typeof tempWindowBackgroundRuntime.acquire>
+    >,
+  )
+  vi.spyOn(
+    tempWindowBackgroundRuntime,
+    "prepareFetchOptions",
+  ).mockImplementation(async ({ cookieAuthSessionCookie }) => {
+    events.push("setup " + cookieAuthSessionCookie)
+    return { ruleIds: [14], effectiveFetchOptions: { method: "POST" } }
+  })
+  vi.spyOn(dnr, "removeTempWindowCookieRule").mockImplementation(async () => {
+    events.push("cleanup")
+  })
+  vi.spyOn(tempWindowBackgroundRuntime, "release").mockResolvedValue(undefined)
+  vi.spyOn(browser.tabs, "sendMessage").mockImplementation(async () => {
+    events.push("dispatch")
+    firstDispatch.resolve()
+    await finishFirst.promise
+    return { success: true }
+  })
+  const run = (id: string) =>
+    executeAuthorizedTempContextTask(
+      {
+        kind: TEMP_CONTEXT_TASK_KINDS.ExplicitPageFetch,
+        params: {
+          accountId: id,
+          requestId: id,
+          siteType: SITE_TYPES.QULINK,
+          originUrl: origin,
+          fetchUrl: origin + "/api/points/key-secret",
+          fetchOptions: { method: "POST" },
+          authType: AuthTypeEnum.Cookie,
+          cookieAuthSessionCookie: "session=" + id,
+        },
+      },
+      PROTECTION_BYPASS_SURFACES.Options,
+      authorizeAtAcquire,
+      vi.fn(),
+    )
+  try {
+    const first = run("first")
+    await firstDispatch.promise
+    const second = run("second")
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(events).toEqual(["setup session=first", "dispatch"])
+    finishFirst.resolve()
+    await Promise.all([first, second])
+    expect(events).toEqual([
+      "setup session=first",
+      "dispatch",
+      "cleanup",
+      "setup session=second",
+      "dispatch",
+      "cleanup",
+    ])
+  } finally {
+    finishFirst.resolve()
+    vi.restoreAllMocks()
   }
 })
 

@@ -224,6 +224,7 @@
       "no": "Não",
       "yes": "Sim"
     },
+    "cacheHitRate": "Taxa de acertos do cache",
     "callExamples": "Exemplos de chamadas",
     "catalogOwner": "Proprietário do catálogo",
     "catalogScope": "Escopo do catálogo",
@@ -234,6 +235,7 @@
     "defaultDimensions": "Dimensões padrão",
     "inputModalities": "Modalidades de entrada",
     "maximumOutputTokens": "Máximo de tokens de saída",
+    "medianTtft": "Mediana do tempo até o primeiro token",
     "midcodeGroupPrice": "Preço do grupo",
     "midcodeNoPublishedPrice": "Este canal não publica preço",
     "midcodePublishedPrice": "Preço publicado (texto do site)",
@@ -465,6 +467,7 @@
     "createAnotherKey": "Criar outra chave",
     "createCustomKey": "Criar chave personalizada",
     "createDisabledTitle": "Criação de chaves indisponível",
+    "createdSecretUnavailable": "O site não fornece a chave completa no momento, por isso não é possível copiá-la. Confira a nova chave no gerenciamento de chaves.",
     "createErrorTitle": "Não foi possível criar a chave",
     "createFailed": "Falha ao criar: {{error}}",
     "createGroupAutoSelectedHint": "Este modelo é compatível apenas com este grupo. Ele será usado automaticamente ao criar a chave.",
@@ -489,11 +492,14 @@
     "noCompatibleFoundAfterCreate": "A chave foi criada, mas nenhuma chave compatível foi encontrada para {{modelId}}.",
     "noCompatibleTitle": "Nenhuma chave compatível com {{modelId}}",
     "openKeyManagement": "Abrir o gerenciamento de chaves de {{accountName}}",
+    "secretUnavailable": "Há uma chave para este modelo e esta rota, mas o valor completo está indisponível. Confira a chave no gerenciamento de chaves.",
+    "selectedRouteHint": "A nova chave usará a rota selecionada no momento.",
     "selectHint": "Selecione a chave que deseja usar com este modelo.",
     "selectLabel": "Chave compatível",
     "selectPlaceholder": "Selecione uma chave",
     "subtitle": "Conta: {{accountName}} · Modelo: {{modelId}}",
-    "title": "Chave do modelo"
+    "title": "Chave do modelo",
+    "unreadableTitle": "Nenhuma chave disponível para copiar"
   },
   "lowestPrice": "Menor preço",
   "lowestPriceWithinAccountFilters": "Dentro dos filtros de contas atuais, este é o menor preço estimado entre as ofertas comparáveis para o mesmo modelo e modo de cobrança.",
@@ -527,7 +533,6 @@
       "output": "Saída:"
     },
     "label": "Recursos dos modelos",
-    "missing": "Não há informações sobre os recursos deste modelo.",
     "options": {
       "all": "Todos os recursos",
       "attachment": "Anexos",

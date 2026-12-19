@@ -1,11 +1,9 @@
 import { useCallback, useRef } from "react"
 
 import { type AccountBatchVerifyModelItem } from "~/features/ModelList/verification/batchVerificationState"
+import { resolveAccountKeyForUserCommand } from "~/services/accounts/keys/accountKeyCommands"
 import { type AccountRuntimeKey } from "~/services/accounts/keys/accountRuntimeKeys"
-import {
-  fetchDisplayAccountRuntimeKeys,
-  resolveDisplayAccountRuntimeKeySecret,
-} from "~/services/accounts/utils/apiServiceRequest"
+import { fetchDisplayAccountRuntimeKeys } from "~/services/accounts/utils/apiServiceRequest"
 
 /** Own runtime-key promises for one batch verification session. */
 export function useBatchVerificationRuntimeKeys() {
@@ -43,7 +41,7 @@ export function useBatchVerificationRuntimeKeys() {
       const cached = resolvedRuntimeKeyCacheRef.current.get(cacheKey)
       const promise =
         cached ??
-        resolveDisplayAccountRuntimeKeySecret(item.source.account, runtimeKey, {
+        resolveAccountKeyForUserCommand(item.source.account, runtimeKey, {
           abortSignal,
         })
       if (!cached) {

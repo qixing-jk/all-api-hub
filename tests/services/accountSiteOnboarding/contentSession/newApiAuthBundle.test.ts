@@ -80,6 +80,12 @@ describe("newApiAuthBundleContentSessionExtractor", () => {
     ).toBe(false)
     expect(newApiAuthBundleContentSessionExtractor.probe).toBeDefined()
     expect(newApiAuthBundleContentSessionExtractor.canExtract({})).toBe(false)
+    expect(
+      newApiAuthBundleContentSessionExtractor.canExtract({
+        url: "https://qulink.cyou/dashboard",
+        siteTypeHint: SITE_TYPES.QULINK,
+      }),
+    ).toBe(false)
   })
 
   it("reports refresh headers immediately even when the body is still pending", async () => {
@@ -128,13 +134,11 @@ describe("newApiAuthBundleContentSessionExtractor", () => {
         const fetchMock =
           phase === "headers"
             ? vi.fn().mockReturnValue(pending)
-            : vi
-                .fn()
-                .mockResolvedValue({
-                  ok: true,
-                  status: 200,
-                  json: () => pending,
-                })
+            : vi.fn().mockResolvedValue({
+                ok: true,
+                status: 200,
+                json: () => pending,
+              })
         vi.stubGlobal("fetch", fetchMock)
         const observed = newApiAuthBundleContentSessionExtractor.probe!({
           siteTypeHint: SITE_TYPES.UNKNOWN,

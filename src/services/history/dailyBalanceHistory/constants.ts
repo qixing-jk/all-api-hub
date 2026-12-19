@@ -17,3 +17,6 @@ export const FINANCIAL_HISTORY_ACTIVITY_KINDS = {
   Net: "net",
   Estimate: "estimate",
 } as const
+
+export const UNSUPPORTED_BALANCE_HISTORY_VERSION =
+  "unsupported_balance_history_version"

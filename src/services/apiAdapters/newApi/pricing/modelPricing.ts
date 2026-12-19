@@ -12,6 +12,9 @@ export function createNewApiModelPricing(
     ...(siteType === SITE_TYPES.RIX_API
       ? { cacheVersion: "metered-video-seconds-v1" }
       : {}),
+    ...(siteType === SITE_TYPES.QULINK
+      ? { cacheVersion: "points-routes-v2" }
+      : {}),
     fetchPricing: resolveNewApiModelPricingVariant(siteType),
   }
 }

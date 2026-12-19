@@ -193,6 +193,7 @@ export const getManagedSiteSettingsActionLabel = (
  * @param props.runtimeKey Token entity with account name.
  * @param props.copyKey Clipboard copy handler.
  * @param props.handleEditKey Edit action callback.
+ * @param props.pendingAction Native action awaiting confirmation.
  * @param props.handleDeleteKey Delete action callback.
  * @param props.account Account context for cross-app operations.
  * @param props.onOpenDeeplinkExport Optional deeplink export opener for a target destination.
@@ -209,6 +210,7 @@ export function RuntimeKeyHeader({
   runtimeKey,
   copyKey,
   handleEditKey,
+  pendingAction,
   handleDeleteKey,
   account,
   onOpenDeeplinkExport,
@@ -247,7 +249,7 @@ export function RuntimeKeyHeader({
       : undefined
   const canRetryManagedSiteVerification = Boolean(
     managedSiteRecovery?.loginCredentialsConfigured ||
-      managedSiteRecovery?.authenticatedBrowserSessionExists,
+    managedSiteRecovery?.authenticatedBrowserSessionExists,
   )
   const matchedManagedSiteChannel =
     managedSiteStatus && "matchedChannel" in managedSiteStatus
@@ -255,8 +257,8 @@ export function RuntimeKeyHeader({
       : undefined
   const shouldShowManagedSiteVerificationRetry = Boolean(
     canRetryManagedSiteVerification &&
-      managedSiteStatus &&
-      onManagedSiteVerificationRetry,
+    managedSiteStatus &&
+    onManagedSiteVerificationRetry,
   )
   const isManagedSiteConfigMissing =
     managedSiteStatus?.status === MANAGED_SITE_TOKEN_CHANNEL_STATUSES.UNKNOWN &&
@@ -264,7 +266,7 @@ export function RuntimeKeyHeader({
       MANAGED_SITE_TOKEN_CHANNEL_STATUS_UNKNOWN_REASONS.CONFIG_MISSING
   const shouldShowManagedSiteSettingsAction = Boolean(
     (managedSiteRecovery && !canRetryManagedSiteVerification) ||
-      isManagedSiteConfigMissing,
+    isManagedSiteConfigMissing,
   )
   const managedSiteRecoveryMessage = managedSiteRecovery
     ? canRetryManagedSiteVerification
@@ -457,6 +459,7 @@ export function RuntimeKeyHeader({
             runtimeKey={runtimeKey}
             copyKey={copyKey}
             handleEditKey={handleEditKey}
+            pendingAction={pendingAction}
             handleDeleteKey={handleDeleteKey}
             account={account}
             managedSiteStatus={managedSiteStatus}

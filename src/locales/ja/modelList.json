@@ -204,6 +204,7 @@
       "no": "いいえ",
       "yes": "はい"
     },
+    "cacheHitRate": "キャッシュヒット率",
     "callExamples": "呼び出し例",
     "catalogOwner": "カタログの所有者",
     "catalogScope": "カタログの範囲",
@@ -214,6 +215,7 @@
     "defaultDimensions": "既定の次元数",
     "inputModalities": "入力モダリティ",
     "maximumOutputTokens": "最大出力トークン数",
+    "medianTtft": "最初のトークンまでの時間（中央値）",
     "midcodeGroupPrice": "グループ価格",
     "midcodeNoPublishedPrice": "このチャネルには価格が公開されていません",
     "midcodePublishedPrice": "公開価格（サイト表示）",
@@ -435,6 +437,7 @@
     "createAnotherKey": "別のキーを作成",
     "createCustomKey": "カスタムキーを作成",
     "createDisabledTitle": "キー作成は利用できません",
+    "createdSecretUnavailable": "サイトから新しいキーの完全な値を取得できないため、コピーできません。キー管理で作成したキーを確認できます。",
     "createErrorTitle": "キーを作成できませんでした",
     "createFailed": "作成に失敗しました: {{error}}",
     "createGroupAutoSelectedHint": "このモデルはこのグループのみ対応しています。キー作成時に自動的に使用されます。",
@@ -459,11 +462,14 @@
     "noCompatibleFoundAfterCreate": "キーは作成されましたが、{{modelId}} に対応するキーは見つかりませんでした。",
     "noCompatibleTitle": "{{modelId}} に対応するキーがありません",
     "openKeyManagement": "{{accountName}} のキー管理を開く",
+    "secretUnavailable": "このモデルとルートに対応するキーがありますが、完全な値を取得できません。キー管理で確認してください。",
+    "selectedRouteHint": "新しいキーには現在選択中のルートを使用します。",
     "selectHint": "このモデルに使用するキーを選択してください。",
     "selectLabel": "対応キー",
     "selectPlaceholder": "キーを選択",
     "subtitle": "アカウント: {{accountName}} · モデル: {{modelId}}",
-    "title": "モデル用キー"
+    "title": "モデル用キー",
+    "unreadableTitle": "コピーできるキーがありません"
   },
   "lowestPrice": "最安値",
   "lowestPriceWithinAccountFilters": "現在のアカウント絞り込み内で、比較可能な料金のうち、同じモデル・課金方式で最も低い概算価格です。",
@@ -496,7 +502,6 @@
       "output": "出力:"
     },
     "label": "モデル能力",
-    "missing": "このモデルの機能情報はありません。",
     "options": {
       "all": "すべての能力",
       "attachment": "添付",

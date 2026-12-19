@@ -951,17 +951,25 @@ describe("ModelItem", () => {
     expect(onModelGroupChange).toHaveBeenCalledWith("route-b")
   })
 
-  it("keeps capability discovery available without implying zero known capabilities", async () => {
-    const user = userEvent.setup()
-    render(<ModelItem {...createDefaultProps()} />)
-    const trigger = screen.getByRole("button", {
-      name: "modelCapabilityFilter.label",
-    })
-    expect(trigger).not.toHaveTextContent("0")
-    await user.click(trigger)
-    expect(screen.getByText("modelCapabilityFilter.missing")).toBeVisible()
-    await user.keyboard("{Escape}")
-    expect(trigger).toHaveFocus()
+  it("hides the capabilities button without displayable capabilities", () => {
+    const props = createDefaultProps()
+    const { rerender } = render(<ModelItem {...props} />)
+    const button = () =>
+      screen.queryByRole("button", { name: "modelCapabilityFilter.label" })
+    expect(button()).not.toBeInTheDocument()
+
+    rerender(
+      <ModelItem
+        {...props}
+        modelMetadata={{
+          id: "gpt-4o-mini",
+          name: "GPT-4o mini",
+          provider_id: "openai",
+          modalities: { input: ["text"], output: ["text"] },
+        }}
+      />,
+    )
+    expect(button()).not.toBeInTheDocument()
   })
 
   it("keeps the source and capability count before the price summary", () => {

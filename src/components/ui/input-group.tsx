@@ -144,12 +144,14 @@ function InputGroupText({ className, ...props }: React.ComponentProps<"span">) {
  */
 function InputGroupInput({
   className,
+  containerClassName,
   ...props
-}: React.ComponentProps<"input">) {
+}: React.ComponentProps<"input"> &
+  Pick<React.ComponentProps<typeof Input>, "containerClassName">) {
   return (
     <Input
       data-slot="input-group-control"
-      containerClassName="min-w-0 flex-1"
+      containerClassName={cn("min-w-0 flex-1", containerClassName)}
       className={cn(
         "min-h-[calc(var(--density-control)-2px)] flex-1 rounded-none border-0 bg-transparent shadow-none focus:ring-0 focus-visible:ring-0 dark:bg-transparent",
         className,

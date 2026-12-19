@@ -57,10 +57,10 @@ export function BalanceHistoryMetricHelp({
         <button
           type="button"
           aria-label={t("metricHelp.trigger", { chart })}
-          className="inline-flex min-h-7 shrink-0 items-center gap-1 rounded-md px-1 text-xs whitespace-nowrap text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          title={t("metricHelp.title")}
+          className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
-          <HelpHintIcon aria-hidden="true" className="size-3.5" />
-          {t("metricHelp.title")}
+          <HelpHintIcon aria-hidden="true" className="size-4" />
         </button>
       </PopoverTrigger>
       <PopoverContent

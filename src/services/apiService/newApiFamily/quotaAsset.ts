@@ -5,6 +5,14 @@ import { normalizeDecimalUnits, parseDecimal } from "~/services/amounts/decimal"
 import { ASSET_KINDS } from "~/services/amounts/financialConstants"
 import { NEW_API_FINANCIAL_CONTRACT_VERSIONS } from "~/services/apiService/newApiFamily/financialContractVersions"
 
+export const QULINK_POINTS_ASSET = {
+  kind: ASSET_KINDS.Quota,
+  id: "qulink:daily-points",
+  label: "Qulink daily points",
+  displayScale: 1,
+  displayLabel: "points",
+} as const
+
 const NEW_API_STANDARD_QUOTA_PER_USD = 500_000
 
 /** Unverified deployments retain their own raw quota identity. */

@@ -1,5 +1,6 @@
 import type { AccountSiteType } from "~/constants/siteType"
 import type { QuotaAsset } from "~/services/amounts/assets"
+import { ASSET_KINDS } from "~/services/amounts/financialConstants"
 import type { PRICE_RATE_UNITS } from "~/services/modelPricing/pricingConstants"
 import type {
   PriceMeter,
@@ -15,6 +16,8 @@ import type {
 export type PerCallPrice = number | { input: number; output: number }
 
 export const MODEL_OFFER_DETAIL_KINDS = {
+  MEDIAN_TTFT: "median-ttft",
+  CACHE_HIT_RATE: "cache-hit-rate",
   DISCOUNT: "discount",
   CUSTOM_BADGE: "custom-badge",
   FREE_INPUT_IMAGES: "free-input-images",
@@ -24,8 +27,10 @@ export const MODEL_OFFER_DETAIL_KINDS = {
   REFERENCE_VIDEO: "reference-video",
 } as const
 
-/** Structured, localizable promotion facts attached to one native scope. */
+/** Structured, localizable performance and promotion facts for one native scope. */
 export type ModelOfferScopeDetail =
+  | { kind: typeof MODEL_OFFER_DETAIL_KINDS.MEDIAN_TTFT; milliseconds: number }
+  | { kind: typeof MODEL_OFFER_DETAIL_KINDS.CACHE_HIT_RATE; percent: number }
   | { kind: typeof MODEL_OFFER_DETAIL_KINDS.DISCOUNT; percent: number }
   | { kind: typeof MODEL_OFFER_DETAIL_KINDS.CUSTOM_BADGE; text: string }
   | { kind: typeof MODEL_OFFER_DETAIL_KINDS.FREE_INPUT_IMAGES; count: number }
@@ -69,6 +74,8 @@ export interface PublishedModelOffer {
     details?: readonly ModelOfferScopeDetail[]
   }
   pricingPlan?: PricingPlan
+  /** Native quota rates belong to the selected route, independently of its siblings. */
+  quotaPricing?: QuotaPricingPlan
   publishedUnitPrices?: readonly PublishedUnitPrice[]
   /** Offer-specific conditions; an empty object clears source-level details. */
   presentation?: ModelPresentation
@@ -82,6 +89,8 @@ export interface PublishedModelOffer {
 
 /** A published native-asset rate with independent payment and meter dimensions. */
 export interface PublishedUnitPrice {
+  /** Provider condition shared by adjacent rates in a published tier. */
+  condition?: string
   asset:
     { kind: "currency"; code: "USD" | "CNY" } | (QuotaAsset & { kind: "quota" })
   meter: PriceMeter
@@ -89,6 +98,13 @@ export interface PublishedUnitPrice {
   amount: number
   per: number
 }
+
+/** Identify native quota rates independently of the offer scope and meter. */
+export const isPublishedQuotaRate = (
+  rate: PublishedUnitPrice,
+): rate is PublishedUnitPrice & {
+  asset: QuotaAsset & { kind: typeof ASSET_KINDS.Quota }
+} => rate.asset.kind === ASSET_KINDS.Quota
 
 // Product-owned Model List pricing shape. Upstream adapters map their native
 // payloads into this shape before Model List consumes it.

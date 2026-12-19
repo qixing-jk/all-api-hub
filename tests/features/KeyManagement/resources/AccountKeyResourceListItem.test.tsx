@@ -4,6 +4,7 @@ import { http, HttpResponse } from "msw"
 import { describe, expect, it, vi } from "vitest"
 
 import { CURRENCIES } from "~/constants/money"
+import { useTokenListInventoryViewModel } from "~/features/KeyManagement/inventory/useTokenListInventoryViewModel"
 import { getAccountKeyResourceCardAdapter } from "~/features/KeyManagement/presentation/accountKeyResourcePresentation"
 import * as presentationPolicy from "~/features/KeyManagement/presentation/keyResourcePresentationPolicy"
 import { openRouterKeyResourceCardAdapter } from "~/features/KeyManagement/presentation/openRouterKeyResourceCard"
@@ -26,8 +27,9 @@ import {
   ACCOUNT_KEY_RESOURCE_EDIT_ACTIONS as editActions,
 } from "~/services/apiAdapters/contracts/accountKeyResource"
 import { server } from "~~/tests/msw/server"
+import { createDeferred } from "~~/tests/test-utils/deferred"
 import { buildApiCredentialProfile } from "~~/tests/test-utils/factories"
-import { render, screen, waitFor } from "~~/tests/test-utils/render"
+import { render, renderHook, screen, waitFor } from "~~/tests/test-utils/render"
 import { createAccount } from "~~/tests/utils/keyManagementFactories"
 
 vi.mock("~/contexts/FeatureGuidanceContext", () => ({
@@ -538,6 +540,65 @@ describe("AccountKeyResourceListItem", () => {
       screen.queryByRole("button", { name: /details/i }),
     ).not.toBeInTheDocument()
   })
+  it.each(["sk-local-credential", "sk-****"])(
+    "keeps a denied provider secret bound to a usable linked credential (%s)",
+    async (apiKey) => {
+      const account = createAccount({
+        id: row.accountId,
+        siteType: row.facts.ref.siteType,
+      })
+      const profile = buildApiCredentialProfile({
+        apiKey,
+        baseUrl: "https://linked.example/v1",
+      })
+      const nativeRow: NativeKeyManagementRow = {
+        ...row,
+        facts: {
+          ...row.facts,
+          status: "enabled",
+          runtimeKey: {
+            secretAvailable: false,
+            modelAccess: UNRESTRICTED_RUNTIME_KEY_MODEL_ACCESS,
+          },
+        },
+      }
+      const inputs = {
+        entries: [],
+        filteredEntries: [],
+        nativeRows: [nativeRow],
+        displayData: [account],
+        selectedAccount: account.id,
+        isLoading: false,
+        getCredentialProfileForLocator: () => profile,
+      }
+      const { result } = renderHook(
+        () => {
+          const inventory = useTokenListInventoryViewModel(inputs)
+          const { entry } = inventory.getNativeRowContext(nativeRow)!
+          return {
+            key: entry.runtimeKey,
+            ...useAccountKeySecretDisclosure({
+              account,
+              runtimeKey: entry.runtimeKey,
+              recoverable: false,
+              associatedProfile: profile,
+              displayName: row.facts.displayName,
+            }),
+          }
+        },
+        { withThemeProvider: false, withUserPreferencesProvider: false },
+      )
+      const allowed = apiKey === "sk-local-credential"
+      expect(result.current.key.capabilities.export).toBe(allowed)
+      expect(Boolean(result.current.secretControls)).toBe(allowed)
+      if (allowed)
+        expect(result.current.key).toMatchObject({
+          linkedProfile: { baseUrl: profile.baseUrl },
+        })
+      else expect(result.current.key).not.toHaveProperty("linkedProfile")
+    },
+  )
+
   it("reveals and hides a recoverable provider key through the shared controls", async () => {
     const user = userEvent.setup()
     const account = createAccount({
@@ -1095,6 +1156,53 @@ describe("AccountKeyResourceListItem", () => {
               : "keyManagement:native.actions.disable",
         }),
       ).not.toBeInTheDocument()
+    },
+  )
+
+  it.each([
+    ["qulink", editActions.Enable],
+    ["qulink", editActions.Disable],
+    ["new-api", editActions.Disable],
+  ] as const)(
+    "shows pending feedback during %s %s on a recoverable key",
+    async (siteType, intent) => {
+      const user = userEvent.setup()
+      const pending = createDeferred<void>()
+      const onEdit = vi.fn(() => pending.promise)
+      const ref = { ...row.facts.ref, siteType }
+      const enabled = intent === editActions.Disable
+      const pointsRow: NativeKeyManagementRow = {
+        ...row,
+        facts: {
+          ...row.facts,
+          ref,
+          runtimeSecret: "fixture-key",
+          status: enabled ? "enabled" : "disabled",
+          actions: {
+            ...row.facts.actions,
+            canDisable: enabled,
+            canEnable: !enabled,
+          },
+        },
+      }
+      render(
+        <AccountKeyResourceListItem
+          row={pointsRow}
+          cardAdapter={getAccountKeyResourceCardAdapter(ref.siteType)}
+          onExpandedChange={vi.fn()}
+          onEdit={onEdit}
+          onDelete={vi.fn()}
+        />,
+      )
+      const button = await screen.findByRole("button", {
+        name: `keyManagement:native.actions.${intent}`,
+      })
+      await user.click(button)
+      expect(button).toHaveAttribute("aria-busy", "true")
+      expect(button).toBeDisabled()
+      expect(onEdit).toHaveBeenCalledExactlyOnceWith(ref, intent)
+      pending.resolve()
+      await waitFor(() => expect(button).toBeEnabled())
     },
   )
 

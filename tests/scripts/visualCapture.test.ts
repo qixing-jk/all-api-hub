@@ -22,6 +22,40 @@ import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 
 const cli = path.resolve("scripts/visual-capture.mjs")
 
+it("checks every view and restores the viewport without saving screenshots", async () => {
+  const original = { width: 800, height: 600 }
+  const page = {
+    viewportSize: () => original,
+    setViewportSize: vi.fn(),
+    evaluate: vi.fn().mockResolvedValue(false),
+    screenshot: vi.fn(),
+  } as unknown as Page
+  const assertView = vi.fn(async () => {})
+  const beforeCapture = vi.fn(async () => {})
+  await captureVisualViews({
+    page,
+    ready: {} as Locator,
+    directory: "",
+    extensionDir: "",
+    id: "ordinary",
+    useConfiguredViews: false,
+    views: [
+      { id: "desktop", width: 1280, height: 800, theme: "light" },
+      { id: "compact", width: 340, height: 780, theme: "dark" },
+    ],
+    assertView,
+    beforeCapture,
+  })
+  expect(assertView).toHaveBeenCalledTimes(2)
+  expect(page.setViewportSize).toHaveBeenNthCalledWith(2, {
+    width: 340,
+    height: 780,
+  })
+  expect(page.setViewportSize).toHaveBeenLastCalledWith(original)
+  expect(beforeCapture).not.toHaveBeenCalled()
+  expect(page.screenshot).not.toHaveBeenCalled()
+})
+
 it("records a viewport and a focused artifact for each distinct view without collision", async () => {
   const directory = mkdtempSync(path.join(tmpdir(), "capture-context-"))
   vi.stubEnv("AAH_VISUAL_CAPTURE_CONTEXT", "1")

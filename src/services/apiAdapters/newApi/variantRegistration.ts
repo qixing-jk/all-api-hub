@@ -11,6 +11,7 @@ import { modelflareVariant } from "./variants/modelflare"
 import { newApiVariant } from "./variants/newApi"
 import { oneApiVariant } from "./variants/oneApi"
 import { oneHubVariant } from "./variants/oneHub"
+import { qulinkVariant } from "./variants/qulink"
 import { rixApiVariant } from "./variants/rixApi"
 import { vApiVariant } from "./variants/vApi"
 import { veloeraVariant } from "./variants/veloera"
@@ -18,6 +19,7 @@ import { wongGongyiVariant } from "./variants/wongGongyi"
 
 export const newApiVariantRegistrations = {
   [SITE_TYPES.ANYROUTER]: anyrouterVariant,
+  [SITE_TYPES.QULINK]: qulinkVariant,
   [SITE_TYPES.MODELFLARE]: modelflareVariant,
   [SITE_TYPES.ONE_API]: oneApiVariant,
   [SITE_TYPES.VELOERA]: veloeraVariant,

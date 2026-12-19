@@ -4,9 +4,34 @@ import { BALANCE_HISTORY_TREND_CHART_TYPES } from "~/features/BalanceHistory/con
 import {
   buildAccountBreakdownPieOption,
   buildMultiSeriesTrendOption,
+  getTrendLegendInfo,
+  reserveTrendNoteSpace,
 } from "~/features/BalanceHistory/reporting/echartsOptions"
 
 describe("BalanceHistory echartsOptions", () => {
+  it("reserves room beside a scrolling legend and preserves custom legends", () => {
+    const option = buildMultiSeriesTrendOption({
+      dayKeys: ["a"],
+      series: [{ name: "Alpha", values: [1] }],
+      chartType: BALANCE_HISTORY_TREND_CHART_TYPES.Line,
+    })
+    expect(reserveTrendNoteSpace(option, true).legend).toMatchObject({
+      type: "scroll",
+      width: "48%",
+    })
+    expect(reserveTrendNoteSpace(option, false).legend).toMatchObject({
+      type: "scroll",
+      width: "54%",
+      pageIconSize: 11,
+    })
+    const custom = { legend: [{ left: 42 }] }
+    expect(reserveTrendNoteSpace(custom, false)).toEqual(custom)
+    expect(getTrendLegendInfo(custom)).toEqual({
+      crowdedLegend: false,
+      hasGapBridge: false,
+    })
+  })
+
   it.each([
     [76.583, null, -2],
     [null, 4500, null],
@@ -55,6 +80,7 @@ describe("BalanceHistory echartsOptions", () => {
       showSymbol: true,
       connectNulls: false,
     })
+    expect(option.grid.top).toBeGreaterThanOrEqual(56)
     expect(option.yAxis.axisLabel.formatter(12, 0)).toBe("$12")
     expect(
       option.tooltip.valueFormatter(new Date("2026-01-01T00:00:00Z"), 2),
@@ -78,6 +104,11 @@ describe("BalanceHistory echartsOptions", () => {
       chartType: BALANCE_HISTORY_TREND_CHART_TYPES.Line,
     })
 
+    // The dashed bridge belongs to Alpha, so the legend still has just two accounts.
+    expect(getTrendLegendInfo(option)).toEqual({
+      hasGapBridge: true,
+      crowdedLegend: false,
+    })
     expect(option.series).toEqual([
       expect.objectContaining({
         name: "Alpha",
@@ -101,6 +132,18 @@ describe("BalanceHistory echartsOptions", () => {
         lineStyle: expect.objectContaining({ type: "dashed" }),
       }),
     ])
+  })
+
+  it("reserves a separate narrow row for notes starting at three accounts", () => {
+    const option = buildMultiSeriesTrendOption({
+      dayKeys: ["2026-01-01"],
+      series: ["Alpha", "Beta", "Gamma"].map((name) => ({ name, values: [5] })),
+      chartType: BALANCE_HISTORY_TREND_CHART_TYPES.Bar,
+    })
+    expect(getTrendLegendInfo(option)).toEqual({
+      hasGapBridge: false,
+      crowdedLegend: true,
+    })
   })
 
   it("shows the observed points on either side of a long gap without joining them", () => {

@@ -5,11 +5,13 @@ import {
   syncResolvedApiTokenKeyCache,
 } from "~/services/accountTokens/tokenKeyResolver"
 import { resolveApiTokenKey } from "~/services/apiService/newApiFamily/default/tokenKeyResolver"
+import { isQulinkBaseUrl } from "~/services/apiService/newApiFamily/dialect"
 import { newApiFamilyRequests } from "~/services/apiService/newApiFamily/request"
 import type {
   NewApiToken,
   NewApiTokenWrite,
 } from "~/services/apiService/newApiFamily/tokenTypes"
+import { qulinkMutationRequest } from "~/services/apiService/newApiFamily/variants/qulinkPoints"
 import { REQUEST_CONFIG } from "~/services/apiTransport/constant"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import {
@@ -56,6 +58,13 @@ interface AccountTokenPaginationOptions {
   trustsRequestedPageSize?: boolean
 }
 
+/** Qulink accepts Cookie-authenticated token mutations only from its own page origin. */
+function getTokenMutationRequest(request: ApiServiceRequest) {
+  return isQulinkBaseUrl(request.baseUrl)
+    ? qulinkMutationRequest(request)
+    : request
+}
+
 /**
  * Fetch the complete New API-family token list behind provider pagination.
  * New API uses one-based page numbers and normalizes `p=0` to page one, which
@@ -72,6 +81,24 @@ export async function fetchAccountTokens(
   request: ApiServiceRequest,
   options: number | AccountTokenPaginationOptions = {},
 ): Promise<NewApiToken[]> {
+  if (isQulinkBaseUrl(request.baseUrl)) {
+    const payload = await newApiFamilyRequests.data<unknown>(request, {
+      endpoint: "/api/token/list",
+      credentialRecovery: ACCOUNT_CREDENTIAL_RECOVERY_OPERATIONS.Read,
+    })
+    const items = Array.isArray(payload)
+      ? payload
+      : isRecord(payload) && Array.isArray(payload.items)
+        ? payload.items
+        : isRecord(payload) && Array.isArray(payload.tokens)
+          ? payload.tokens
+          : undefined
+    if (!items) throw new Error("invalid_token_page_payload")
+    const tokens = items.map(normalizeApiTokenKey)
+    syncResolvedApiTokenKeyCache(request, tokens)
+    return tokens
+  }
+
   const {
     startPage = 1,
     pageSizeParamName = "size",
@@ -148,9 +175,20 @@ export async function fetchAccountAvailableModels(
   request: ApiServiceRequest,
 ): Promise<string[]> {
   try {
-    return await newApiFamilyRequests.data<string[]>(request, {
+    const payload = await newApiFamilyRequests.data<unknown>(request, {
       endpoint: "/api/user/models",
       credentialRecovery: ACCOUNT_CREDENTIAL_RECOVERY_OPERATIONS.Read,
+    })
+    const values = Array.isArray(payload)
+      ? payload
+      : isRecord(payload) && Array.isArray(payload.data)
+        ? payload.data
+        : []
+    return values.flatMap((value) => {
+      if (typeof value === "string") return [value]
+      if (!isRecord(value)) return []
+      const model = value.model_name ?? value.name ?? value.id
+      return typeof model === "string" && model.trim() ? [model] : []
     })
   } catch (error) {
     logger.error("获取模型列表失败", error)
@@ -223,9 +261,10 @@ export async function createApiToken(
   tokenData: NewApiTokenWrite,
 ): Promise<boolean | NewApiToken> {
   try {
+    const mutationRequest = getTokenMutationRequest(request)
     const response = await newApiFamilyRequests.envelope<
       NewApiToken | undefined
-    >(request, {
+    >(mutationRequest, {
       endpoint: "/api/token/",
       options: {
         method: "POST",
@@ -286,13 +325,19 @@ export async function updateApiToken(
   tokenData: NewApiTokenWrite,
 ): Promise<boolean> {
   try {
-    const response = await newApiFamilyRequests.envelope<any>(request, {
-      endpoint: "/api/token/",
-      options: {
-        method: "PUT",
-        body: JSON.stringify({ ...tokenData, id: tokenId }),
+    const qulink = isQulinkBaseUrl(request.baseUrl)
+    const response = await newApiFamilyRequests.envelope<unknown>(
+      getTokenMutationRequest(request),
+      {
+        endpoint: qulink ? `/api/token/${tokenId}` : "/api/token/",
+        options: {
+          method: "PUT",
+          body: JSON.stringify(
+            qulink ? tokenData : { ...tokenData, id: tokenId },
+          ),
+        },
       },
-    })
+    )
 
     if (!response.success) {
       throw new ApiError(
@@ -319,12 +364,15 @@ export async function deleteApiToken(
   tokenId: number,
 ): Promise<boolean> {
   try {
-    const response = await newApiFamilyRequests.envelope<any>(request, {
-      endpoint: `/api/token/${tokenId}`,
-      options: {
-        method: "DELETE",
+    const response = await newApiFamilyRequests.envelope<unknown>(
+      getTokenMutationRequest(request),
+      {
+        endpoint: `/api/token/${tokenId}`,
+        options: {
+          method: "DELETE",
+        },
       },
-    })
+    )
 
     if (!response.success) {
       throw new ApiError(

@@ -6,6 +6,7 @@ import {
 import type { OptionsSearchItemDefinition } from "~/features/OptionsSearch/types"
 
 import {
+  BACKUP_PASSWORD_KEYWORDS,
   IMPORT_EXPORT_TARGET_IDS,
   WEBDAV_AUTO_SYNC_TARGET_IDS,
   WEBDAV_TARGET_IDS,
@@ -317,7 +318,7 @@ export const importExportPageSearchControls: OptionsSearchItemDefinition[] = [
     747,
     {
       descriptionKey: "importExport:webdav.encryption.passwordDesc",
-      keywords: ["webdav", "gist", "github", "encryption", "password"],
+      keywords: BACKUP_PASSWORD_KEYWORDS,
     },
   ),
   buildPageControlDefinition(

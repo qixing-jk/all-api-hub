@@ -643,6 +643,8 @@
     "allowanceExpiry": "Expira: {{time}}",
     "completion": "Conclusão",
     "estimatedNetInflow": "Entrada líquida estimada",
+    "lifetimeRequests": "Total de solicitações",
+    "lifetimeTokens": "Total de tokens",
     "prompt": "Prompt",
     "subscriptionRemainingCount": "Solicitações de assinatura restantes",
     "subscriptionRemainingTokens": "Tokens restantes",

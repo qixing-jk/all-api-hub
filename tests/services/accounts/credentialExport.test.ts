@@ -200,6 +200,16 @@ describe("account credential exports", () => {
     )
   })
 
+  it("keeps a legacy linked address separate from the account gateway", () => {
+    const linkedKey = {
+      ...runtimeKey,
+      linkedProfile: { baseUrl: " legacy gateway ", cacheKey: "profile" },
+    }
+    const source = createAccountRuntimeKeyExportSource(account, linkedKey)
+    expect(source.baseUrl).toBe("legacy gateway")
+    expect(resolveDisplayAccountRuntimeKeySecret).not.toHaveBeenCalled()
+  })
+
   it("keeps an explicit per-key endpoint and unregistered account URLs", () => {
     const explicitEndpointKey = {
       ...runtimeKey,

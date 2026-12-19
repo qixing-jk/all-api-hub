@@ -1,10 +1,6 @@
 import type { TFunction } from "i18next"
 
-import {
-  findPriceMinima,
-  priceComparisonDomain,
-  quotePriceAsset,
-} from "~/features/ModelList/pricing/priceMinima"
+import { findPriceMinima } from "~/features/ModelList/pricing/priceMinima"
 import type { pricingRateItemLabels } from "~/features/ModelList/pricing/pricingScenarioOptions"
 import type { PublishedModelOffer } from "~/services/modelList/pricingModel"
 import {
@@ -18,6 +14,7 @@ import {
   hasTieredTokenPricing,
   type ProjectedQuoteRow,
 } from "../modelCardProjection"
+import { flatOfferRates, scaledRateAmount } from "../offerRates"
 import { priceZone, projectPriceSchedule } from "../priceSchedule"
 
 export const NO_PRICE_DELTA = "—"
@@ -95,34 +92,26 @@ export function previewRouteRows(rows: ProjectedQuoteRow[], at?: Date) {
       ordinary.length === 1
         ? (Object.entries(ordinary[0]!.rates) as ProjectedQuoteRow["rates"])
         : []
-    return { ...row, rates }
+    return { ...row, rates, flatRates: flatOfferRates(rates, row.unitRates) }
   })
 }
 
 /** An incomplete estimate cannot be compared as though it were a flat rate. */
 function comparisonPoints(row: ProjectedQuoteRow) {
-  const { price, amount, rates } = row
-  const quote = price?.quote
-  if (quote)
-    return amount === null
-      ? []
-      : [
-          {
-            domain: priceComparisonDomain(
-              quotePriceAsset(quote, price?.isStartingTier),
-              quote.unit,
-            ),
-            amount,
-            meter: undefined,
-          },
-        ]
+  if (row.routeQuote) {
+    const { domain, amount } = row.routeQuote
+    return domain && amount !== null
+      ? [{ domain, amount, meter: undefined }]
+      : []
+  }
   if (row.offer.scope.kind === OFFER_SCOPE.GROUP && hasTieredTokenPricing(row))
     return []
-  return rates.map(([meter, rate]) => ({
-    domain: JSON.stringify([meter, rate.currency, rate.unit, rate.per]),
-    meter,
-    amount: rate.amount,
-  }))
+  return row.flatRates.flatMap(({ domain, price }) => {
+    const amount = Number(scaledRateAmount(price))
+    return Number.isFinite(amount) && (amount !== 0 || price.amount === 0)
+      ? [{ domain, meter: price.meter, amount }]
+      : []
+  })
 }
 
 const PERCENT_DECIMALS = 10
@@ -220,7 +209,8 @@ export function compareRoutes(
             )
             .join(" · ")
         : undefined
-    const conditional = row.hasConditions && !row.price?.quote
+    const conditional =
+      (row.hasConditions || row.unitRates.hasConditions) && !row.price?.quote
     const status = points.length
       ? undefined
       : conditional

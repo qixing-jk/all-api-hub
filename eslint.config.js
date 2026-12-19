@@ -554,6 +554,18 @@ export default defineConfig([
         ...browserApiSyntaxRestrictions,
         {
           selector:
+            "ImportSpecifier[imported.name='isAccountRuntimeKeyCompatibleWithModel']",
+          message:
+            "Use selectRuntimeKeysForModelAction to account for both scope and credential availability.",
+        },
+        {
+          selector:
+            "ImportSpecifier[imported.name=/^(resolveDisplayAccountRuntimeKeySecret|prepareDefaultAccountKeyCreation|ensureAccountKey)$/]",
+          message:
+            "Use accountKeyCommands for user actions. Keep automatic key operations in services with their originating execution policy.",
+        },
+        {
+          selector:
             "ImportDeclaration[source.value='lucide-react'] > ImportSpecifier[imported.name=/^(SquarePen|RefreshCcw)$/]",
           message:
             "Use Pencil for edit actions and RefreshCw for refresh/retry actions, preferably through ~/components/icons/productIcons.",

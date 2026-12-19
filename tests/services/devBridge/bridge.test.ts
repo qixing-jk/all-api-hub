@@ -9,6 +9,10 @@ import {
 
 function fixture() {
   const deps = {
+    readRawSelection: vi.fn(async () => ({
+      selectionIdentity: "identity",
+      accounts: [{ accountId: "account-1" }],
+    })),
     readGrantIdentity: vi.fn(async () => "identity"),
     isUnlocked: vi.fn(async () => true),
     hasPermission: vi.fn(async () => true),
@@ -49,6 +53,87 @@ function fixture() {
 }
 
 describe("developer bridge authorization", () => {
+  function legacyGrant(expiresAt: number | null = null) {
+    return {
+      identity: "identity",
+      redaction: "redacted",
+      scopes: [],
+      expiresAt: null,
+      raw: { allAccounts: true, session: false, expiresAt },
+    }
+  }
+
+  it.each([
+    { selectionIdentity: "replacement", accounts: [{ accountId: "other" }] },
+    { selectionIdentity: "identity", accounts: [] },
+  ])(
+    "invalidates legacy access on a changed or empty second snapshot %j",
+    async (selection) => {
+      const { bridge, deps } = fixture()
+      deps.readRawSelection.mockResolvedValueOnce(selection)
+      await bridge.restore(undefined, 0, legacyGrant())
+      expect(bridge.getState()).toMatchObject({
+        enabled: false,
+        grantEndReason: "invalidated",
+      })
+      expect(bridge.getRawAccess()).toBeUndefined()
+      expect(deps.publish).not.toHaveBeenCalled()
+    },
+  )
+
+  it("keeps a newer revoke when restoring legacy access reads a stale selection", async () => {
+    const { bridge, deps } = fixture()
+    deps.readRawSelection.mockImplementationOnce(async () => {
+      await bridge.configure({ enabled: false })
+      return {
+        selectionIdentity: "identity",
+        accounts: [{ accountId: "account-1" }],
+      }
+    })
+    await bridge.restore(undefined, 0, legacyGrant())
+    expect(deps.readRawSelection).toHaveBeenCalledOnce()
+    expect(bridge.getState().enabled).toBe(false)
+    expect(deps.publish).not.toHaveBeenCalled()
+  })
+
+  it("denies raw access without invalidating consent when account storage is offline", async () => {
+    const { bridge, deps } = fixture()
+    deps.readRawSelection.mockRejectedValueOnce(new Error("offline"))
+    await bridge.restore(undefined, 0, legacyGrant())
+    expect(bridge.getState().enabled).toBe(false)
+    expect(deps.close).not.toHaveBeenCalled()
+    expect(deps.saveSession).not.toHaveBeenCalled()
+    await bridge.configure({ enabled: true })
+    deps.readRawSelection.mockRejectedValueOnce(new Error("offline"))
+    await expect(
+      bridge.configure({
+        raw: { accountIds: ["account-1"], duration: GRANT_DURATION.Day },
+        selectionIdentity: "identity",
+      }),
+    ).rejects.toThrow("GRANT_IDENTITY_UNAVAILABLE")
+    expect(bridge.getRawAccess()).toBeUndefined()
+    expect(bridge.getState().enabled).toBe(true)
+  })
+
+  it("expands legacy all-account consent only after checking the original binding and keeps its deadline", async () => {
+    const { bridge } = fixture()
+    const expiresAt = Date.now() + 3600000
+    await bridge.restore(undefined, 0, legacyGrant(expiresAt))
+    expect(bridge.getRawAccess()).toEqual({
+      accountIds: ["account-1"],
+      rawGrantId: expect.any(String),
+      session: false,
+      expiresAt,
+    })
+    const outside = await bridge.read({
+      token: "test-token",
+      scopes: ["accounts"],
+      raw: true,
+      accountRef: 2,
+    })
+    expect(outside.status).toBe(403)
+  })
+
   it.each([
     null,
     {
@@ -249,6 +334,59 @@ describe("developer bridge authorization", () => {
     } finally {
       clock.mockRestore()
     }
+  })
+
+  it("rejects an old handoff after a new account takes the same reference", async () => {
+    const { bridge, deps } = fixture()
+    const grant = async (id: string, identity: string) => {
+      deps.readGrantIdentity.mockResolvedValue(identity)
+      deps.readRawSelection.mockResolvedValue({
+        selectionIdentity: identity,
+        accounts: [{ accountId: id }],
+      })
+      deps.resolveRawAccountId.mockResolvedValue(id)
+      await bridge.configure({ enabled: true })
+      await bridge.configure({
+        raw: { accountIds: [id], duration: GRANT_DURATION.FiveMinutes },
+        selectionIdentity: identity,
+      })
+      return bridge.getRawAccess()!.rawGrantId
+    }
+    const read = (grantId: unknown) =>
+      bridge.read({
+        scopes: ["accounts"],
+        token: "test-token",
+        raw: true,
+        accountRef: { ref: 1, grantId },
+      })
+    const original = await grant("first", "first-binding")
+    expect(original).toEqual(expect.any(String))
+    expect(await read(original)).toMatchObject({
+      status: 200,
+      snapshots: { accounts: [{ id: "first" }] },
+    })
+    await bridge.configure({ redaction: BRIDGE_REDACTION.Masked })
+    expect(await read(original)).toMatchObject({ status: 200 })
+    deps.readGrantIdentity.mockResolvedValue("replacement-binding")
+    expect(await bridge.validateGrant()).toBe(false)
+    const replacement = await grant("replacement", "replacement-binding")
+    expect(replacement).not.toEqual(original)
+    deps.readRawAccount.mockClear()
+    for (const stale of [original, undefined, null, ""]) {
+      expect(await read(stale)).toEqual({
+        status: 403,
+        error: "RAW_ACCESS_NOT_AUTHORIZED",
+      })
+    }
+    expect(deps.readRawAccount).not.toHaveBeenCalled()
+    expect(await read(replacement)).toMatchObject({
+      status: 200,
+      snapshots: { accounts: [{ id: "replacement" }] },
+    })
+    await bridge.revokeRaw()
+    const renewed = await grant("replacement", "replacement-binding")
+    expect(renewed).not.toEqual(replacement)
+    expect(await read(replacement)).toMatchObject({ status: 403 })
   })
 
   it("allows the five domains and individual raw reads for multiple accounts without widening snapshot detail", async () => {
@@ -500,6 +638,15 @@ describe("developer bridge authorization", () => {
     const expiresAt = Date.now() + 60_000
 
     await bridge.restoreRaw({ accountId: "account-1", expiresAt })
+    const grantId = bridge.getRawAccess()?.rawGrantId
+    expect(
+      await bridge.read({
+        scopes: ["accounts"],
+        token: "test-token",
+        raw: true,
+        accountRef: { ref: 1, grantId },
+      }),
+    ).toMatchObject({ status: 200 })
 
     expect(
       await bridge.read({
@@ -525,6 +672,69 @@ describe("developer bridge authorization", () => {
     ).toEqual({ status: 403, error: "RAW_ACCESS_NOT_AUTHORIZED" })
   })
 
+  it.each([{}, { rawGrantId: "invalid" }])(
+    "keeps a copied handoff valid after another restore of a migrated session %j",
+    async (legacy) => {
+      const { bridge, deps } = fixture()
+      const session = { enabled: true, scopes: ["accounts"] }
+      await bridge.restore(session)
+      const target = { accountId: "account-1", expiresAt: Date.now() + 60_000 }
+      await bridge.restoreRaw({ ...target, ...legacy })
+      const grantId = bridge.getRawAccess()?.rawGrantId
+      const saved = deps.saveRawSession.mock.lastCall?.[0]
+      expect(saved).toEqual({ ...target, rawGrantId: expect.any(String) })
+
+      const restarted = new DevBridge(deps)
+      await restarted.restore(session)
+      await restarted.restoreRaw(saved)
+      expect(deps.saveRawSession).toHaveBeenCalledTimes(1)
+      expect(
+        await restarted.read({
+          scopes: ["accounts"],
+          token: "test-token",
+          raw: true,
+          accountRef: { ref: 1, grantId },
+        }),
+      ).toMatchObject({
+        status: 200,
+        snapshots: { accounts: [{ id: "account-1" }] },
+      })
+    },
+  )
+
+  it("does not expose a migrated handoff if the session save fails", async () => {
+    const { bridge, deps } = fixture()
+    await bridge.restore({ enabled: true, scopes: ["accounts"] })
+    deps.saveRawSession.mockRejectedValueOnce(new Error("storage offline"))
+    await expect(
+      bridge.restoreRaw({
+        accountId: "account-1",
+        expiresAt: Date.now() + 60_000,
+      }),
+    ).rejects.toThrow("storage offline")
+    expect(bridge.getRawAccess()).toBeUndefined()
+  })
+
+  it("honors a revoke during raw session migration", async () => {
+    const { bridge, deps } = fixture()
+    await bridge.restore({ enabled: true, scopes: ["accounts"] })
+    let finishSave!: () => void
+    deps.saveRawSession.mockImplementationOnce(
+      () => new Promise((resolve) => (finishSave = resolve)),
+    )
+    const restore = bridge.restoreRaw({
+      accountId: "account-1",
+      expiresAt: Date.now() + 60_000,
+    })
+    await vi.waitFor(() => expect(finishSave).toBeTypeOf("function"))
+    expect(bridge.getRawAccess()).toBeUndefined()
+    const revoke = bridge.revokeRaw()
+    finishSave()
+    await Promise.all([restore, revoke])
+    expect(bridge.getRawAccess()).toBeUndefined()
+    expect(deps.saveRawSession).toHaveBeenLastCalledWith(undefined)
+  })
+
   it("restores a raw grant saved by the previous field name", async () => {
     const { bridge } = fixture()
     await bridge.configure({ enabled: true })
@@ -533,7 +743,7 @@ describe("developer bridge authorization", () => {
     await bridge.restoreRaw({
       accountId: "account-1",
       expiresAt: Date.now() + 60_000,
-      ["grant" + "Id"]: "previous-session-grant",
+      grantId: "previous-session-grant",
     })
 
     expect(

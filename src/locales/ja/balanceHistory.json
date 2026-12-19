@@ -1,8 +1,16 @@
 {
   "actions": {
+    "accounts": "アカウント管理へ",
+    "addAccount": "アカウントを追加",
+    "adjust": "絞り込み条件を変更",
     "applySettings": "設定を適用",
-    "prune": "整理",
-    "refreshNow": "今すぐ更新"
+    "extend": "過去90日間を表示",
+    "prune": "期限切れの記録を削除",
+    "pruneHint": "全アカウントで保存期間（{{days}}日）を過ぎた記録を削除",
+    "refreshNow": "全アカウントを更新",
+    "refreshSelected_other": "選択した{{count}}件を更新",
+    "reload": "再読み込み",
+    "reset": "絞り込みをリセット"
   },
   "breakdown": {
     "chartTypes": {
@@ -16,21 +24,58 @@
     "coverage": "データあり {{covered}}/{{total}} アカウント",
     "empty": "この内訳に表示できるデータがありません。",
     "hints": {
-      "pieDisabledForNegative": "負の値では円グラフを利用できません。"
+      "pieDisabledForNegative": "負の値では円グラフを利用できません。",
+      "pieDisabledForZero": "すべての値がゼロのため、円グラフは利用できません。",
+      "pieNotSummable": "この指標は合計できないため、円グラフは利用できません。",
+      "switchedToBars": "棒グラフに切り替えました。"
     },
     "title": "アカウント内訳"
   },
   "charts": {
     "view": "グラフ表示"
   },
+  "dashboard": {
+    "active": "利用あり",
+    "all": "すべて",
+    "archive": "最終記録",
+    "conflict": "重複の可能性・対象外",
+    "currency": "元の通貨",
+    "excludedCount": "重複の可能性 {{total}} 件・対象外",
+    "explanation": "各アカウントの期間内の最新の有効な残高を使用します。残高の日付はアカウントごとに異なる場合があります。ウォレットを共有している可能性のあるアカウントは、更新済みでも元通貨の残高と収支の合計から除外されます。",
+    "extras": "その他の枠",
+    "latestSnapshot": "最新のスナップショット",
+    "noBillingDay": "最新の値・請求日の情報なし",
+    "noFlow": "収支なし・理由を確認",
+    "noFlowHint": "対象のウォレットに収支の記録がありません。期間を広げるか記録設定を確認してください。",
+    "noWallet": "合計できる米ドル・人民元の残高はありません",
+    "paused": "記録は一時停止中です。保存済みの履歴は引き続き表示できます。",
+    "pending": "未更新",
+    "pendingCount_other": "{{count}} 件未更新",
+    "reference": "参考",
+    "retryMissing_other": "未更新の{{count}}件のみ更新",
+    "sharedWallet": "ウォレットが共通の可能性があり、集計対象外です",
+    "singleDay": "推移の表示には少なくとも2日分の記録が必要です。期間を広げるか別の日に更新してください。",
+    "updated": "本日更新 {{updated}}/{{total}}",
+    "version": "この履歴形式は未対応です。拡張機能を更新して再試行してください。保存済みのデータは保持されます。",
+    "zero": "利用なし"
+  },
   "description": "アカウントごとの残高や利用枠の推移を確認できます。",
   "empty": {
-    "description": "残高履歴を有効化し、アカウントを更新して最初のスナップショットを記録してください。",
-    "title": "まだスナップショットがありません"
+    "addHint": "サイトのアカウントを追加してください。更新に成功すると、当日の残高と利用枠が記録されます。",
+    "allDisabled": "有効なアカウントがありません",
+    "description": "アカウントの更新に成功すると、当日の残高と利用枠が自動的に記録されます。",
+    "disabled_other": "全{{count}}件が無効です。アカウントを有効にするか追加すると、更新成功時に残高が記録されます。",
+    "noAccounts": "アカウントがありません",
+    "savedDisabled_other": "全{{count}}件が無効ですが、履歴は保存されています。アカウントを有効にすると再び表示できます。",
+    "title": "残高の記録はまだありません"
   },
   "emptyRange": {
-    "description": "スナップショットは存在しますが、選択した期間内のものがありません。期間を広げるか、アカウントを更新してください。",
-    "title": "この期間にはスナップショットがありません"
+    "description": "別の日の記録があります。期間を広げてみてください。",
+    "enableHint": "以前のアカウントを無効にした場合は、再度有効にすると保存済みの履歴を確認できます。",
+    "filtered": "条件に一致する記録がありません",
+    "filterHint": "絞り込みをリセットするか、アカウント、通貨、期間を変更してください。",
+    "noEnabledHistory": "有効なアカウントに記録がありません",
+    "title": "この期間の記録はありません"
   },
   "filters": {
     "accountCount_other": "{{count}} 件のアカウント",
@@ -55,16 +100,29 @@
     "searchTags": "タグを検索",
     "startDay": "開始日",
     "tags": "タグ",
+    "tagScope": "タグはレポートにのみ適用されます。有効な全アカウントが更新されます。",
     "tagsHint": "タグでアカウントを絞り込みます。",
     "title": "絞り込み"
+  },
+  "help": {
+    "automatic": "更新時に自動記録",
+    "automaticText": "残高履歴は既定で有効です。個別、全件、自動のいずれの更新でも、成功すると当日の記録が更新されます。残高、利用枠、収支はサイトが提供する情報に応じて記録されます。",
+    "description": "更新時に記録されるデータと、推移が表示されるタイミングを説明します。",
+    "night": "一日の終わりに自動更新（既定でオフ）",
+    "nightText": "設定で有効にすると、当日の収支を記録するため毎日{{time}}頃に追加の更新を試みます。ブラウザーのスケジュール機能が必要で、毎日の成功は保証されません。通常の更新は独立して動作します。",
+    "refresh": "更新ボタンの対象は？",
+    "refreshText": "サイトから最新情報を取得し、今日の記録を更新します。選択時はそのアカウントのみ、未選択時は有効な全件が対象です。日付、元の通貨、タグはレポートにのみ適用されます。",
+    "title": "記録の仕組み",
+    "trend": "推移が表示されないのはなぜ？",
+    "trendText": "同日の更新は同じ記録に反映されます。推移には2日以上の記録が必要です。過去の残高は補えません。"
   },
   "hints": {
     "disabled": {
       "actions": {
-        "openSettings": "設定を開く"
+        "openSettings": "設定へ"
       },
-      "description": "スナップショット記録を開始するには、設定で残高履歴を有効にしてください。",
-      "title": "残高履歴は無効です"
+      "description": "設定で「残高履歴を記録」を有効にすると、更新成功時に当日の残高と利用枠が記録されます。",
+      "title": "残高履歴はオフです"
     },
     "incompleteSelection": {
       "description": "合計値は、各日にデータのあるアカウントを合算するベストエフォート方式で計算されます。カバー率が不完全な場合（{{minCovered}}–{{maxCovered}}/{{totalAccounts}} アカウント）、合計値は実際より少なく見積もられる可能性があります。",
@@ -77,6 +135,7 @@
     "coverage": "参考額の記録日数",
     "currency": "参考通貨",
     "currencyHint": "中国元の金額は、アカウントの現在の為替レートで換算されます。",
+    "missingEnd": "期間最終日（{{day}}）に旧残高の記録はありません。以下の最新の記録は参考値で、元通貨の合計には含まれません。",
     "referenceRate": "{{account}} · {{date}} の参考値: 1 USD = {{rate}} CNY",
     "referenceRates": "参考為替レート",
     "showColumns": "換算額の列を表示",
@@ -86,6 +145,7 @@
   "messages": {
     "error": {
       "captureResultUnavailable": "取得結果を利用できません。",
+      "firstRefresh": "更新に失敗しました。ネットワークを確認してもう一度お試しください。",
       "lastLoadedDescription": "前回読み込んだ履歴を表示しています。再読み込みに失敗しました。更新するには再試行してください。",
       "loadDescription": "保存済みの履歴は置き換えていません。再試行するか、このデータに対応するアプリを使用してください。",
       "loadTitle": "履歴を読み込めませんでした",
@@ -105,7 +165,8 @@
       "settingsSaved": "設定を保存しました"
     },
     "warning": {
-      "refreshIncomplete": "履歴の取得は不完全です。記録済み：{{captured}}、未記録：{{uncaptured}}。"
+      "missingObservations": "一部のアカウントでは、本日の残高または利用枠をまだ取得できていません。",
+      "refreshIncomplete": "記録済み{{captured}}件、未記録{{uncaptured}}件。"
     }
   },
   "metricHelp": {
@@ -151,7 +212,7 @@
     "ended": "終了",
     "expired": "期限切れ",
     "firstRecord": "最初の記録",
-    "gaps": "グラフの途切れは、その日に値がないことを示します。",
+    "gaps": "空白は値なし",
     "latest": "最新の記録",
     "netInflow": "推定純流入",
     "netInflowHint": "— は、データ不足で純流入額を推定できないことを示します。",
@@ -192,11 +253,11 @@
     "viewTrend": "推移を表示：{{metric}}、{{amount}}"
   },
   "settings": {
-    "alarmUnsupported": "このブラウザでは Alarms API を利用できないため、日次終了時の自動記録は有効にできません。",
-    "enabled": "残高履歴を有効化",
-    "enabledHint": "無効にすると、スナップショットは記録されず、定期取得も停止します。",
-    "endOfDayCapture": "日次終了時の記録",
-    "endOfDayCaptureHint": "{{time}} 付近でベストエフォートの日次記録を行います（Alarms API が必要です）。",
+    "alarmUnsupported": "このブラウザーはスケジュール機能に対応していないため、一日の終わりの自動更新は使えません。",
+    "enabled": "残高履歴を記録",
+    "enabledHint": "更新成功時に自動記録します。オフにすると履歴は残り、新しい記録と一日の終わりの自動更新は停止します。",
+    "endOfDayCapture": "一日の終わりに自動更新",
+    "endOfDayCaptureHint": "当日の収支を記録するため毎日{{time}}頃に追加の更新を試みます。",
     "estimatedTodayIncome": "推定純流入を表示",
     "estimatedTodayIncomeHint": "日付が変わる頃の比較可能な残高と、ほぼ同じ期間の確定利用量から純流入を推定します。",
     "retentionDays": "保持日数"
@@ -244,8 +305,7 @@
   },
   "warnings": {
     "cashflowDisabled": {
-      "description": "本日のキャッシュフロー取得と日次終了時記録の両方が無効です。収入 / 支出の値を記録するには、「本日のキャッシュフローを表示」または「日次終了時の記録」のどちらかを有効にしてください。",
-      "title": "収入 / 支出履歴は空になります"
+      "description": "残高は記録されます。収支も記録するには「本日のキャッシュフローを表示」または「一日の終わりに自動更新」を有効にしてください。"
     }
   }
 }

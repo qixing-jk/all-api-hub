@@ -10,8 +10,10 @@ import {
   isAgentRouterLoginUrl,
   isAgentRouterSystemName,
 } from "~/services/accountLogin/providers/agentrouter/config"
+import { QULINK_USER_ID_KEY } from "~/services/accountSiteDefinitions/identifiers"
 import type { AccountLoginResult } from "~/services/apiAdapters/contracts/accountLogin"
 import { parseNewApiDashboardAuthBundleResponse } from "~/services/apiService/newApi/dashboardAuth"
+import { isQulinkBaseUrl } from "~/services/apiService/newApiFamily/dialect"
 import { isRecord } from "~/utils/core/object"
 
 import { encryptNewApiPassword } from "./passwordEncryption"
@@ -81,8 +83,11 @@ export function handleNewApiPasswordLogin(
         return { status: BROWSER_LOGIN_STATUS.IdentityMismatch }
       if (parsed.kind === "valid")
         rememberVerifiedNewApiDashboardSession(parsed.bundle)
-      if (parsed.kind !== "valid")
-        localStorage.setItem("user", JSON.stringify(user))
+      if (parsed.kind !== "valid") {
+        if (isQulinkBaseUrl(location.origin))
+          localStorage.setItem(QULINK_USER_ID_KEY, identity)
+        else localStorage.setItem("user", JSON.stringify(user))
+      }
       return {
         status: BROWSER_LOGIN_STATUS.Authenticated,
         identity,
@@ -123,10 +128,20 @@ export function handleClearNewApiPasswordLogin(
         String(self.data.id) !== session.identity
       )
         return { status: BROWSER_LOGIN_STATUS.Cancelled }
-      await passwordLoginRequest("/api/user/logout", undefined, undefined, true)
-      const cached = JSON.parse(localStorage.getItem("user") || "null")
-      if (isRecord(cached) && String(cached.id) === session.identity)
-        localStorage.removeItem("user")
+      await passwordLoginRequest(
+        "/api/user/logout",
+        isQulinkBaseUrl(location.origin) ? {} : undefined,
+        undefined,
+        true,
+      )
+      if (isQulinkBaseUrl(location.origin)) {
+        if (localStorage.getItem(QULINK_USER_ID_KEY) === session.identity)
+          localStorage.removeItem(QULINK_USER_ID_KEY)
+      } else {
+        const cached = JSON.parse(localStorage.getItem("user") || "null")
+        if (isRecord(cached) && String(cached.id) === session.identity)
+          localStorage.removeItem("user")
+      }
     }
     return { status: BROWSER_LOGIN_STATUS.Cancelled }
   })

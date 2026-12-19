@@ -185,6 +185,23 @@ describe("detectSiteType", () => {
     })
 
     describe("Domain-based detection", () => {
+      it("detects the Qulink account type without probing its unbranded title", async () => {
+        let titleFetched = false
+        server.use(
+          http.get("https://qulink.cyou", () => {
+            titleFetched = true
+            return new HttpResponse("<html><title>AI Platform</title></html>", {
+              headers: { "Content-Type": "text/html" },
+            })
+          }),
+        )
+
+        await expect(
+          getAccountSiteType("https://qulink.cyou/account"),
+        ).resolves.toBe("qulink")
+        expect(titleFetched).toBe(false)
+      })
+
       it("detects the canonical ModelFlare deployment without title fetch", async () => {
         let titleFetched = false
         server.use(

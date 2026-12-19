@@ -1,11 +1,9 @@
 import { useTranslation } from "react-i18next"
 
 import toast from "~/lib/notify"
+import { resolveAccountKeyForUserCommand } from "~/services/accounts/keys/accountKeyCommands"
 import { isAccountKeyResourceRuntimeKey } from "~/services/accounts/keys/accountRuntimeKeys"
-import {
-  fetchDisplayAccountRuntimeKeys,
-  resolveDisplayAccountRuntimeKeySecret,
-} from "~/services/accounts/utils/apiServiceRequest"
+import { fetchDisplayAccountRuntimeKeys } from "~/services/accounts/utils/apiServiceRequest"
 import { MANAGED_RESOURCE_SECRET_VERIFICATION_KINDS } from "~/services/apiAdapters/contracts/managedResourceMatching"
 import { getManagedSiteCapabilities } from "~/services/apiAdapters/registry"
 import { buildManagedSiteChannelDraftSource } from "~/services/managedSites/configuration/channelDraftSource"
@@ -98,7 +96,10 @@ export function useLocateManagedSiteChannel({
       addRuntimeKeyRedactionSecrets(secretsToRedact, runtimeKeys)
 
       const [runtimeKey] = runtimeKeys
-      if (!runtimeKey) {
+      if (
+        !runtimeKey ||
+        (runtimeKeys.length === 1 && runtimeKey.capabilities.export === false)
+      ) {
         return handleChannelLocateFallback(
           t("actions.channelLocateNoKeyFallback"),
         )
@@ -110,7 +111,7 @@ export function useLocateManagedSiteChannel({
         )
       }
 
-      const resolvedRuntimeKey = await resolveDisplayAccountRuntimeKeySecret(
+      const resolvedRuntimeKey = await resolveAccountKeyForUserCommand(
         tokenLookupAccount,
         runtimeKey,
       )

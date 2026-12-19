@@ -54,7 +54,7 @@ function BookmarkManagementContent({
   }, [createPrefill, openAddBookmark])
 
   return (
-    <div className="py-density-4 sm:py-density-6 flex flex-col px-4 sm:px-6">
+    <div className="flex flex-col px-4 py-density-4 sm:px-6 sm:py-density-6">
       <ProductAnalyticsScope
         entrypoint={PRODUCT_ANALYTICS_ENTRYPOINTS.Options}
         featureId={PRODUCT_ANALYTICS_FEATURE_IDS.BookmarkManagement}
@@ -79,7 +79,7 @@ function BookmarkManagementContent({
         />
       </ProductAnalyticsScope>
 
-      <BookmarksList initialSearchQuery={searchQuery} />
+      <BookmarksList hasPageHeader initialSearchQuery={searchQuery} />
     </div>
   )
 }

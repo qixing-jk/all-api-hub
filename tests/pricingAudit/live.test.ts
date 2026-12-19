@@ -3,6 +3,7 @@ import { expect, it, vi } from "vitest"
 import { SITE_TYPES as S } from "~/constants/siteType"
 import {
   AUDIT_SOURCES,
+  FIELD_CODES,
   needsPricingReview,
   pricingAuditJsonl,
 } from "~/services/modelPricing/audit/report"
@@ -12,6 +13,75 @@ import {
   readPricingAudit,
 } from "~/services/modelPricing/audit/session"
 import { pricingWirePacket } from "~/services/modelPricing/audit/wire"
+
+it.each(["2", -1, Number.POSITIVE_INFINITY, 0, 2])(
+  "checks Qulink wire rates %j",
+  (amount) => {
+    const rows = scanPricingPacket(S.QULINK, AUDIT_SOURCES.Pricing, [
+      {},
+      {
+        points_input_price: amount,
+        points_output_price: amount,
+        points_fixed_price: amount,
+        public_pricing: { groups: [{ items: [{ amount }] }] },
+      },
+    ])
+    expect(
+      rows
+        .filter(needsPricingReview)
+        .map((row) => row.path)
+        .sort(),
+    ).toEqual(
+      amount === 0 || amount === 2
+        ? []
+        : [
+            "[].points_fixed_price",
+            "[].points_input_price",
+            "[].points_output_price",
+            "[].public_pricing.groups[].items[].amount",
+          ],
+    )
+  },
+)
+it.each([false, true])(
+  "scans Qulink quotes and flags unsupported notes (nested=%s)",
+  (nested) => {
+    const quotes = [
+      {
+        public_pricing: {
+          groups: [
+            { notes: [], items: [{ key: "input", amount: 2, unit: "1K" }] },
+          ],
+        },
+      },
+    ]
+    const packet = pricingWirePacket(
+      S.QULINK,
+      "https://qulink.cyou/api/dist/marketplace/models",
+      { success: true, data: nested ? { data: quotes } : quotes },
+    )
+    expect(packet?.body).toEqual(quotes)
+    const rows = scanPricingPacket(
+      S.QULINK,
+      AUDIT_SOURCES.Pricing,
+      packet?.body,
+    )
+    expect(rows.filter(needsPricingReview)).toEqual([])
+    expect(rows.some((row) => row.path.endsWith("items[].amount"))).toBe(true)
+  },
+)
+it.each([["tier note"], "invalid", null, {}].map((notes) => ({ notes })))(
+  "flags unsupported Qulink group notes %j without leaking them",
+  ({ notes }) => {
+    const rows = scanPricingPacket(S.QULINK, AUDIT_SOURCES.Pricing, [
+      { public_pricing: { groups: [{ notes }] } },
+    ])
+    expect(rows.filter(needsPricingReview)).toMatchObject([
+      { path: "[].public_pricing.groups[].notes", code: FIELD_CODES.Invalid },
+    ])
+    expect(JSON.stringify(rows)).not.toContain("tier note")
+  },
+)
 
 it("rejects malformed embedded pricing JSON and redacts path-like field names", () => {
   const rows = scanPricingPacket(S.AIHUBMIX, AUDIT_SOURCES.Website, {

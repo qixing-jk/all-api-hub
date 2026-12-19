@@ -1,8 +1,16 @@
 {
   "actions": {
+    "accounts": "前往帳戶管理",
+    "addAccount": "新增帳戶",
+    "adjust": "調整篩選條件",
     "applySettings": "應用設定",
-    "prune": "立即清理",
-    "refreshNow": "立即重新整理"
+    "extend": "查看近 90 天",
+    "prune": "清理過期記錄",
+    "pruneHint": "清理所有帳戶中超過保留天數的記錄（{{days}} 天）",
+    "refreshNow": "重新整理所有帳戶",
+    "refreshSelected_other": "重新整理所選的 {{count}} 個帳戶",
+    "reload": "重新讀取",
+    "reset": "重設篩選條件"
   },
   "breakdown": {
     "chartTypes": {
@@ -16,21 +24,58 @@
     "coverage": "{{covered}}/{{total}} 個帳戶有資料",
     "empty": "該分佈暫無可展示的資料。",
     "hints": {
-      "pieDisabledForNegative": "存在負值時無法使用餅圖。"
+      "pieDisabledForNegative": "存在負值時無法使用餅圖。",
+      "pieDisabledForZero": "所有值均為零，無法使用餅圖。",
+      "pieNotSummable": "此指標無法加總，無法使用餅圖。",
+      "switchedToBars": "已切換至長條圖。"
     },
     "title": "帳戶分佈"
   },
   "charts": {
     "view": "圖表檢視"
   },
+  "dashboard": {
+    "active": "有用量",
+    "all": "全部",
+    "archive": "最後記錄",
+    "conflict": "衝突 · 未計入",
+    "currency": "原幣篩選",
+    "excludedCount": "衝突 {{total}} · 未計入",
+    "explanation": "餘額採用各帳戶在區間內最近的有效快照，日期可能不同。即使已更新，可能共用錢包的帳戶也不計入原幣餘額和收支合計。",
+    "extras": "其他額度",
+    "latestSnapshot": "最近快照",
+    "noBillingDay": "最近一筆讀數 · 站台未提供計費日",
+    "noFlow": "暫無收支 · 查看原因",
+    "noFlowHint": "區間內可計入的帳戶沒有收支記錄。請擴大區間或檢查擷取設定。",
+    "noWallet": "沒有可加總的美元或人民幣餘額",
+    "paused": "已暫停新記錄，仍可查看已儲存的歷史。",
+    "pending": "待重新整理",
+    "pendingCount_other": "{{count}} 待重新整理",
+    "reference": "參考",
+    "retryMissing_other": "只重新整理待更新的 {{count}} 個帳戶",
+    "sharedWallet": "可能共用錢包，未計入總額",
+    "singleDay": "趨勢至少需要兩天的記錄。可擴大區間或改日再重新整理。",
+    "updated": "今日已更新 {{updated}}/{{total}}",
+    "version": "目前版本無法讀取此歷史格式。請更新擴充功能後重試，已儲存的資料會保留。",
+    "zero": "無用量"
+  },
   "description": "查看各帳戶的餘額與額度變化。",
   "empty": {
-    "description": "啟用餘額歷史並重新整理任意帳戶，即可記錄第一條快照。",
-    "title": "暫無快照"
+    "addHint": "請先新增站台帳戶。成功重新整理後，會自動記錄當天的餘額和額度。",
+    "allDisabled": "目前沒有已啟用的帳戶",
+    "description": "成功重新整理帳戶後，會自動記錄當天的餘額和額度。",
+    "disabled_other": "目前 {{count}} 個帳戶均已停用。啟用或新增帳戶後，成功重新整理就會自動記錄餘額。",
+    "noAccounts": "還沒有帳戶",
+    "savedDisabled_other": "目前 {{count}} 個帳戶均已停用，先前儲存的記錄仍在。重新啟用帳戶即可繼續查看。",
+    "title": "還沒有餘額記錄"
   },
   "emptyRange": {
-    "description": "已有快照資料，但當前選擇的時間範圍內沒有記錄。請擴大時間範圍或重新整理任意帳戶以生成快照。",
-    "title": "該範圍內暫無快照"
+    "description": "其他日期已有記錄。請試著擴大時間範圍。",
+    "enableHint": "若原帳戶已停用，請重新啟用該帳戶以查看已儲存的歷史記錄。",
+    "filtered": "沒有符合篩選條件的記錄",
+    "filterHint": "已有歷史記錄。請重設篩選條件，或更換帳戶、幣別與時間範圍。",
+    "noEnabledHistory": "已啟用的帳戶尚無記錄",
+    "title": "這段期間沒有記錄"
   },
   "filters": {
     "accountCount_other": "{{count}} 個帳戶",
@@ -55,16 +100,29 @@
     "searchTags": "搜尋標籤",
     "startDay": "開始時間",
     "tags": "標籤",
+    "tagScope": "標籤僅影響報表。重新整理時會更新所有已啟用的帳戶。",
     "tagsHint": "按標籤過濾帳戶。",
     "title": "篩選"
+  },
+  "help": {
+    "automatic": "重新整理時自動記錄",
+    "automaticText": "餘額歷史預設開啟。手動重新整理單一或全部帳戶、自動重新整理成功後，都會更新當天的記錄。餘額、額度和收支取決於站台提供的資料。",
+    "description": "瞭解重新整理時會記錄哪些資料，以及何時能看到趨勢。",
+    "night": "日終自動重新整理（預設關閉）",
+    "nightText": "可在設定中開啟，每天 {{time}} 左右嘗試額外重新整理一次，盡量補齊當天收支。需要瀏覽器支援排程，無法保證每天成功。一般重新整理不受影響。",
+    "refresh": "這裡的重新整理按鈕會做什麼？",
+    "refreshText": "從站台取得最新帳戶資訊並更新今天的記錄。勾選帳戶時只更新所選帳戶，未勾選時更新所有已啟用帳戶。日期、原幣和標籤只影響報表。",
+    "title": "如何記錄？",
+    "trend": "為什麼還看不到趨勢？",
+    "trendText": "同一天多次重新整理會更新當天的記錄。趨勢至少需要兩天的資料，重新整理無法補齊過去缺少的餘額。"
   },
   "hints": {
     "disabled": {
       "actions": {
-        "openSettings": "開啟設定"
+        "openSettings": "前往設定"
       },
-      "description": "請在設定中啟用“餘額歷史”，以開始記錄快照。",
-      "title": "餘額歷史已禁用"
+      "description": "在設定中開啟「記錄餘額歷史」後，成功重新整理帳戶時會自動記錄當天的餘額和額度。",
+      "title": "餘額歷史已關閉"
     },
     "incompleteSelection": {
       "description": "彙總曲線會盡力按當日有資料的帳戶求和；覆蓋不足時（{{minCovered}}–{{maxCovered}}/{{totalAccounts}} 個帳戶）可能低估。",
@@ -77,6 +135,7 @@
     "coverage": "參考金額覆蓋",
     "currency": "參考貨幣",
     "currencyHint": "人民幣金額按帳戶目前的匯率換算。",
+    "missingEnd": "區間末日（{{day}}）沒有舊餘額快照。下方最近快照僅供參考，不計入原幣總額。",
     "referenceRate": "{{account}} · {{date}} 參考：1 USD = {{rate}} CNY",
     "referenceRates": "參考匯率",
     "showColumns": "顯示換算金額欄",
@@ -86,6 +145,7 @@
   "messages": {
     "error": {
       "captureResultUnavailable": "擷取結果無法取得。",
+      "firstRefresh": "重新整理失敗，請檢查網路後再試。",
       "lastLoadedDescription": "正在顯示上次讀取的歷史。重新讀取失敗，可重試更新。",
       "loadDescription": "已儲存的歷史未被取代。請重試，或使用支援此資料的應用程式版本。",
       "loadTitle": "無法讀取歷史記錄",
@@ -105,7 +165,8 @@
       "settingsSaved": "設定已儲存"
     },
     "warning": {
-      "refreshIncomplete": "歷史擷取不完整。已記錄：{{captured}}；未記錄：{{uncaptured}}。"
+      "missingObservations": "部分帳戶仍缺少今天的餘額或額度紀錄。",
+      "refreshIncomplete": "{{captured}} 個帳戶已記錄，{{uncaptured}} 個未記錄。"
     }
   },
   "metricHelp": {
@@ -151,7 +212,7 @@
     "ended": "已結束",
     "expired": "已到期",
     "firstRecord": "首筆記錄",
-    "gaps": "折線中斷表示當天沒有可顯示的數值。",
+    "gaps": "斷開處無值",
     "latest": "最近一筆",
     "netInflow": "估算淨流入",
     "netInflowHint": "— 表示資料不足，暫時無法估算淨流入。",
@@ -192,11 +253,11 @@
     "viewTrend": "查看趨勢：{{metric}}，{{amount}}"
   },
   "settings": {
-    "alarmUnsupported": "當前瀏覽器不支援 Alarms API，無法啟用日終抓取。",
-    "enabled": "啟用餘額歷史",
-    "enabledHint": "關閉後不會記錄快照，也不會安排日終抓取。",
-    "endOfDayCapture": "日終抓取",
-    "endOfDayCaptureHint": "在每天 {{time}} 左右盡力抓取一次（需要瀏覽器支援 Alarms API）。",
+    "alarmUnsupported": "目前的瀏覽器不支援排程，無法開啟日終自動重新整理。",
+    "enabled": "記錄餘額歷史",
+    "enabledHint": "成功重新整理後自動記錄。關閉後保留既有歷史，停止記錄和日終自動重新整理。",
+    "endOfDayCapture": "日終自動重新整理",
+    "endOfDayCaptureHint": "每天 {{time}} 左右嘗試額外重新整理一次，盡量補齊當天收支。",
     "estimatedTodayIncome": "顯示估算淨流入",
     "estimatedTodayIncomeHint": "以接近當天零點的餘額和大致涵蓋同一時段的已結算消耗估算淨流入。",
     "retentionDays": "保留天數"
@@ -244,8 +305,7 @@
   },
   "warnings": {
     "cashflowDisabled": {
-      "description": "已關閉“顯示今日收支”，且未啟用“日終抓取”。請啟用其中任意一項以記錄收入/支出。",
-      "title": "收入/支出歷史將為空"
+      "description": "餘額照常記錄。若要記錄收支，請開啟「顯示今日收支」或「日終自動重新整理」。"
     }
   }
 }

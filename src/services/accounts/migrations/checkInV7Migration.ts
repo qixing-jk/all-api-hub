@@ -75,7 +75,7 @@ export function migrateSiteAccountCheckInToV7(
   if (account.configVersion === ACCOUNT_CONFIG_V7_VERSION) {
     const normalizedAccount: SiteAccountV7 = {
       ...canonicalAccount,
-      checkIn: normalizeCheckInConfigV7(account.checkIn),
+      checkIn: normalizeCheckInConfigV7(account.checkIn, account.site_url),
       configVersion: ACCOUNT_CONFIG_V7_VERSION,
     }
     return normalizedAccount

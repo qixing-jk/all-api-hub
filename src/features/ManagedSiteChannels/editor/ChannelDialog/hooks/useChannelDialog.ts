@@ -11,7 +11,10 @@ import { accountPresentation } from "~/services/accounts/accountStorage/accountP
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { accountReadModels } from "~/services/accounts/accountStorage/accountReadModels"
 import {
-  ensureAccountKey,
+  ensureAccountKeyForUserCommand,
+  resolveAccountKeyForUserCommand,
+} from "~/services/accounts/keys/accountKeyCommands"
+import {
   getCreatedAccountRuntimeKey,
   resolveCreatedAccountRuntimeKey,
   type AccountKeyCreationResult,
@@ -20,10 +23,7 @@ import {
   collectAccountRuntimeKeySecrets,
   type AccountRuntimeKey,
 } from "~/services/accounts/keys/accountRuntimeKeys"
-import {
-  fetchDisplayAccountRuntimeKeys,
-  resolveDisplayAccountRuntimeKeySecret,
-} from "~/services/accounts/utils/apiServiceRequest"
+import { fetchDisplayAccountRuntimeKeys } from "~/services/accounts/utils/apiServiceRequest"
 import { hasUsableApiTokenKey } from "~/services/accountTokens/apiTokenKey"
 import { type ManagedSiteCapabilities } from "~/services/apiAdapters/contracts/managedSiteCapabilities"
 import { openNativeManagedChannelImportEditor } from "~/services/apiAdapters/managedResources/channelImport"
@@ -337,7 +337,7 @@ export function useChannelDialog() {
 
       let selectedRuntimeKey = runtimeKey
       if (!selectedRuntimeKey) {
-        const ensured = await ensureAccountKey(displaySiteData)
+        const ensured = await ensureAccountKeyForUserCommand(displaySiteData)
         if (!shouldContinue()) return cancelOpen()
         if (ensured.kind === "input-required") {
           toast.dismiss(toastId)
@@ -383,7 +383,10 @@ export function useChannelDialog() {
           return { opened: false, deferred: true }
         }
         selectedRuntimeKey = ensured.runtimeKey
-        if (!selectedRuntimeKey) {
+        if (
+          !selectedRuntimeKey ||
+          selectedRuntimeKey.capabilities.export === false
+        ) {
           toast.error(t("messages:accountOperations.tokenNotFound"), {
             id: toastId,
           })
@@ -400,7 +403,7 @@ export function useChannelDialog() {
       ]
       const resolvedRuntimeKey = hasUsableApiTokenKey(selectedRuntimeKey.secret)
         ? selectedRuntimeKey
-        : await resolveDisplayAccountRuntimeKeySecret(
+        : await resolveAccountKeyForUserCommand(
             displaySiteData,
             selectedRuntimeKey,
           )

@@ -11,6 +11,7 @@ import {
   Switch,
 } from "~/components/ui"
 import { useUserPreferencesContext } from "~/contexts/UserPreferencesContext"
+import { END_OF_DAY_REFRESH_TIME_LABEL } from "~/features/BalanceHistory/contracts"
 import { PreferenceSettingSection as SettingSection } from "~/features/BasicSettings/components/shared/PreferenceSettingSection"
 import toast from "~/lib/notify"
 import { DEFAULT_BALANCE_HISTORY_PREFERENCES } from "~/types/dailyBalanceHistory"
@@ -169,13 +170,13 @@ export default function BalanceHistorySettings() {
         <CardContent className="space-y-density-4">
           <div
             id="balance-history-enabled"
-            className="gap-y-density-3 flex items-center justify-between gap-x-3"
+            className="flex items-center justify-between gap-x-3 gap-y-density-3"
           >
             <div>
               <Label className="text-sm font-medium">
                 {t("settings.enabled")}
               </Label>
-              <div className="text-muted-foreground text-xs">
+              <div className="text-xs text-muted-foreground">
                 {t("settings.enabledHint")}
               </div>
             </div>
@@ -191,14 +192,16 @@ export default function BalanceHistorySettings() {
 
           <div
             id="balance-history-end-of-day-capture"
-            className="gap-y-density-3 flex items-center justify-between gap-x-3"
+            className="flex items-center justify-between gap-x-3 gap-y-density-3"
           >
             <div>
               <Label className="text-sm font-medium">
                 {t("settings.endOfDayCapture")}
               </Label>
-              <div className="text-muted-foreground text-xs">
-                {t("settings.endOfDayCaptureHint", { time: "23:55" })}
+              <div className="text-xs text-muted-foreground">
+                {t("settings.endOfDayCaptureHint", {
+                  time: END_OF_DAY_REFRESH_TIME_LABEL,
+                })}
               </div>
             </div>
             <Switch
@@ -215,13 +218,13 @@ export default function BalanceHistorySettings() {
 
           <div
             id="balance-history-estimated-today-income"
-            className="gap-y-density-3 flex items-center justify-between gap-x-3"
+            className="flex items-center justify-between gap-x-3 gap-y-density-3"
           >
             <div>
               <Label className="text-sm font-medium">
                 {t("settings.estimatedTodayIncome")}
               </Label>
-              <div className="text-muted-foreground text-xs">
+              <div className="text-xs text-muted-foreground">
                 {t("settings.estimatedTodayIncomeHint")}
               </div>
             </div>
@@ -239,14 +242,14 @@ export default function BalanceHistorySettings() {
           </div>
 
           {!alarmsSupported && (
-            <div className="text-muted-foreground text-xs">
+            <div className="text-xs text-muted-foreground">
               {t("settings.alarmUnsupported")}
             </div>
           )}
 
           <div
             id="balance-history-retention-days"
-            className="gap-y-density-2 grid grid-cols-1 gap-x-2"
+            className="grid grid-cols-1 gap-x-2 gap-y-density-2"
           >
             <Label
               htmlFor="balance-history-retention-days-input"
@@ -266,7 +269,7 @@ export default function BalanceHistorySettings() {
             />
           </div>
 
-          <p className="text-muted-foreground text-sm">
+          <p className="text-sm text-muted-foreground">
             {t("settings:messages.retentionSaveHint")}
           </p>
           <ActionGroup className="items-stretch justify-start">

@@ -11,7 +11,9 @@ import {
 } from "./accountDataUtils"
 
 type AccountDataSources = {
-  balance: () => Promise<Pick<AccountData, "balance" | "balanceRefreshParts">>
+  balance: () => Promise<
+    Pick<AccountData, "balance" | "balanceRefreshParts" | "usage">
+  >
   usage: (
     range: TodayTimestampRange,
   ) => Promise<

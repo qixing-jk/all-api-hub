@@ -6,7 +6,8 @@ import {
 } from "~/features/ModelList/presentation/modelListItems"
 import {
   isAccountKeyResourceRuntimeKey,
-  isAccountRuntimeKeyCompatibleWithModel,
+  MODEL_KEY_ACTIONS,
+  selectRuntimeKeysForModelAction,
   type AccountRuntimeKey,
 } from "~/services/accounts/keys/accountRuntimeKeys"
 import {
@@ -105,41 +106,31 @@ export function resolveBatchVerifyApiType(
  * Pick the deterministic runtime key used to verify a model for an account
  * source. Runtime-key scoped rows must match their source identity exactly.
  */
-export function pickBatchVerifyCompatibleRuntimeKey(
+export function selectBatchVerifyRuntimeKeys(
   runtimeKeys: AccountRuntimeKey[],
   item: Pick<
     BatchVerifyModelItem,
     "modelId" | "enableGroups" | "sourceIdentity"
   >,
-): AccountRuntimeKey | null {
-  const isCompatible = (runtimeKey: AccountRuntimeKey) =>
-    isAccountRuntimeKeyCompatibleWithModel(runtimeKey, {
-      id: item.modelId,
-      enableGroups: item.enableGroups,
-    })
-
-  if (
-    item.sourceIdentity?.kind === MODEL_LIST_SOURCE_IDENTITY_KINDS.ACCOUNT_TOKEN
-  ) {
-    const sourceIdentity = item.sourceIdentity
-    const runtimeKey = runtimeKeys.find(
-      (candidate) =>
-        isAccountKeyResourceRuntimeKey(candidate) &&
-        candidate.legacyTokenId === sourceIdentity.tokenId,
+) {
+  const source = item.sourceIdentity
+  let candidates = runtimeKeys
+  if (source?.kind === MODEL_LIST_SOURCE_IDENTITY_KINDS.ACCOUNT_TOKEN) {
+    const exact = runtimeKeys.find(
+      (key) =>
+        isAccountKeyResourceRuntimeKey(key) &&
+        key.legacyTokenId === source.tokenId,
     )
-    return runtimeKey && isCompatible(runtimeKey) ? runtimeKey : null
-  }
-
-  if (
-    item.sourceIdentity?.kind ===
-    MODEL_LIST_SOURCE_IDENTITY_KINDS.ACCOUNT_RUNTIME_KEY
+    candidates = exact ? [exact] : []
+  } else if (
+    source?.kind === MODEL_LIST_SOURCE_IDENTITY_KINDS.ACCOUNT_RUNTIME_KEY
   ) {
-    const sourceIdentity = item.sourceIdentity
-    const runtimeKey = runtimeKeys.find(
-      (candidate) => candidate.id === sourceIdentity.runtimeKeyId,
-    )
-    return runtimeKey && isCompatible(runtimeKey) ? runtimeKey : null
+    const exact = runtimeKeys.find((key) => key.id === source.runtimeKeyId)
+    candidates = exact ? [exact] : []
   }
-
-  return runtimeKeys.find((runtimeKey) => isCompatible(runtimeKey)) ?? null
+  return selectRuntimeKeysForModelAction(
+    candidates,
+    { id: item.modelId, enableGroups: item.enableGroups },
+    MODEL_KEY_ACTIONS.Verify,
+  )
 }

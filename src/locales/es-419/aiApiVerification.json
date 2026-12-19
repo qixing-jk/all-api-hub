@@ -603,6 +603,7 @@
       "stop": "Detener",
       "stopped": "Detenido antes de terminar; no se guardó nada."
     },
+    "unreadableKeyHint": "No hay ninguna clave de API completa disponible. Revisa tus claves en Gestión de claves.",
     "unsupportedProbeForApiType": "La prueba {{probe}} no es compatible con este tipo de API.",
     "warning": "Los resultados solo se aplican a la API, el modelo y la configuración de la solicitud utilizados en esta prueba.",
     "workspace": {

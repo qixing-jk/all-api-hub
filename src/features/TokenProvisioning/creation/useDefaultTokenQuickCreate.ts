@@ -7,9 +7,9 @@ import {
 } from "react"
 import { useTranslation } from "react-i18next"
 
+import { prepareAccountKeyCreationForUserCommand } from "~/services/accounts/keys/accountKeyCommands"
 import {
   accountKeySourceSignature,
-  prepareDefaultAccountKeyCreation,
   type AccountKeyCreationPlan,
   type AccountKeyCreationResult,
 } from "~/services/accounts/keys/accountKeyCreation"
@@ -124,7 +124,7 @@ export function useDefaultTokenQuickCreate({
       try {
         const plan = requirementKey
           ? planRef.current?.plan
-          : await prepareDefaultAccountKeyCreation(account, {
+          : await prepareAccountKeyCreationForUserCommand(account, {
               signal: controller.signal,
             })
         if (!isCurrent()) return

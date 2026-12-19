@@ -72,6 +72,7 @@ export const AUTO_CHECKIN_SKIP_REASON = {
   ACCOUNT_UNAVAILABLE: "account_unavailable",
   EXECUTION_CONTEXT_INVALID: "execution_context_invalid",
   CHECKIN_UNCONFIRMED: "checkin_unconfirmed",
+  MUTATION_OUTCOME_UNKNOWN: "mutation_outcome_unknown",
   CHECKIN_PAGE_UNAVAILABLE: "checkin_page_unavailable",
   SESSION_BUSY: "session_busy",
   UPSTREAM_ERROR: "upstream_error",
@@ -139,6 +140,8 @@ const SKIP_REASON_TRANSLATION_KEYS: Record<AutoCheckinSkipReason, string> = {
     "autoCheckin:skipReasons.checkin_page_unavailable",
   [AUTO_CHECKIN_SKIP_REASON.CHECKIN_UNCONFIRMED]:
     "autoCheckin:skipReasons.checkin_unconfirmed",
+  [AUTO_CHECKIN_SKIP_REASON.MUTATION_OUTCOME_UNKNOWN]:
+    "autoCheckin:skipReasons.mutation_outcome_unknown",
   [AUTO_CHECKIN_SKIP_REASON.LOGIN_PROVIDER_IN_USE]:
     "autoCheckin:skipReasons.login_provider_in_use",
   [AUTO_CHECKIN_SKIP_REASON.LOGIN_PROVIDER_REQUIRED]:

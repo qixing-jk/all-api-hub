@@ -44,7 +44,7 @@ await captureVisualViews({
 })
 ```
 
-Without capture output configured, the helper does nothing during ordinary tests. It handles visible-state/font/render waiting, screenshots, image hashes and build/environment metadata. With no view configuration it captures the current view; pass `views` in the workflow for defaults, or override them from the CLI:
+Pass `assertView` to run geometry checks at each workflow viewport even in ordinary tests. Without capture output configured, the helper skips screenshots and `beforeCapture`, and does nothing if `assertView` is absent. Capture runs handle visible-state/font/render waiting, screenshots, image hashes and build/environment metadata. With no view configuration the helper uses the current view. Pass `views` in the workflow for defaults, or override them from the CLI.
 
 For branch reviews, set `AAH_VISUAL_CAPTURE_CONTEXT=1` to capture an uncropped viewport image and metadata named `<checkpoint>.context` alongside each focused `captureTarget` image. Include both images in the [acceptance report](../agents/task-acceptance.md#maintain-one-reviewer-entry-point). Add checkpoints for relevant content reached by scrolling.
 

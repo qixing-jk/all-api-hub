@@ -61,6 +61,7 @@ export const modelCardShapes = {
       SITE_TYPES.DAYA,
       SITE_TYPES.REFABLE,
       SITE_TYPES.PMPLAN,
+      SITE_TYPES.QULINK,
       SITE_TYPES.GRSAI,
     ],
   },
@@ -239,6 +240,7 @@ export const modelCardFixtures = {
     "PM-Plan",
     "Channel minima and plan access",
   ),
+  qulink: protocol(SITE_TYPES.QULINK, "Qulink", "Points per million tokens"),
   grsai: protocol(
     SITE_TYPES.GRSAI,
     "Grsai",

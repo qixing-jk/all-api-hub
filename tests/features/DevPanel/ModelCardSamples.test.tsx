@@ -963,7 +963,7 @@ it("only marks All when the directory shows all sites", async () => {
   render(<ModelCardSamples samples={["route"]} />)
   await screen.findByRole("article")
   await user.click(screen.getByRole("button", { name: /Site directory/ }))
-  const all = screen.getByRole("button", { name: "All (54)" })
+  const all = screen.getByRole("button", { name: "All (55)" })
   expect(all).toHaveAttribute("aria-pressed", "false")
   await user.click(all)
   expect(all).toHaveAttribute("aria-pressed", "true")

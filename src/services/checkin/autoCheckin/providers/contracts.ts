@@ -59,6 +59,8 @@ export interface AutoCheckinMutationLifecycle extends ApiTransportRequestObserve
   responseReceived: boolean
   /** Earliest possible submission and its verified site calendar. */
   admittedMutation?: { startedAt: number; resetTimeZone: string }
+  /** Server period to match on readback when the reset timezone is unknown. */
+  admittedSiteDay?: string
 }
 
 export type KnownCheckInMethodStatus = Extract<

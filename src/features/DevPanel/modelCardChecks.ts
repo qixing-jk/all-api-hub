@@ -196,6 +196,11 @@ export const modelCardChecks = {
     "Channel minima are estimates.",
     "Inferring access from the minimum.",
   ),
+  qulink: check(
+    "Switch routes and compare the cache prices.",
+    "Five rates in points per million tokens, including one-hour writes.",
+    "Converting points to USD.",
+  ),
   grsai: check(
     "Compare image and video costs.",
     "Fixed credits convert to an estimate.",

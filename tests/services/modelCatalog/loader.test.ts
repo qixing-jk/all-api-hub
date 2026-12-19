@@ -26,6 +26,7 @@ describe("account catalog loader", () => {
     [SITE_TYPES.RIGHT_CODE, undefined],
     [SITE_TYPES.RELAYFOR, "pricing-source-notes-v1"],
     [SITE_TYPES.RIX_API, undefined],
+    [SITE_TYPES.QULINK, "points-routes-v1"],
   ] as const)(
     "retires old %s pricing snapshots after contract repairs",
     async (siteType, oldVersion) => {

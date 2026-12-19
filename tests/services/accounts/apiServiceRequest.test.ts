@@ -556,6 +556,18 @@ describe("display account API context and native runtime keys", () => {
     }
   })
 
+  it("admits the Qulink browser session without a stored cookie", () => {
+    const context = createDisplayAccountRequestContext({
+      ...ACCOUNT,
+      tagIds: [],
+      baseUrl: "https://qulink.cyou",
+      siteType: "qulink",
+      authType: AuthTypeEnum.Cookie,
+      token: "",
+    })
+    expect(context.request.auth.authType).toBe(AuthTypeEnum.Cookie)
+  })
+
   it("keeps cookie-auth sessions in request auth for display snapshots", () => {
     const context = createDisplayAccountRequestContext({
       ...ACCOUNT,
@@ -1375,6 +1387,51 @@ describe("display account API context and native runtime keys", () => {
 })
 
 describe("account credential secret resolution", () => {
+  it("keeps provider-confirmed account credentials and in-hand keys eligible in a create-only inventory", async () => {
+    const siteType = SITE_TYPES.REQUESTY
+    const account = buildDisplaySiteData({
+      siteType,
+      token: "rqsty-account-credential",
+    })
+    const items = ["self", "known", "unknown"].map((resourceId) => ({
+      ref: { accountId: account.id, siteType, scopeKey: "account", resourceId },
+      displayName: resourceId,
+      status: "enabled",
+      runtimeKey: {},
+      runtimeSecret: resourceId === "known" ? "sk-created" : undefined,
+      accountCredentialIdentity:
+        resourceId === "self"
+          ? { source: "provider", status: "confirmed" }
+          : undefined,
+    }))
+    const open = vi.fn().mockResolvedValue({
+      resolveDefaultScope: async () => ({ scopeKey: "account" }),
+      openCollection: async () => ({ list: async () => ({ items }) }),
+    })
+    vi.mocked(getSiteTypeCapabilities).mockReturnValue({
+      siteType,
+      account: {
+        keyResourceManagement: {
+          inventorySecretAvailability: "create-response-only",
+          open,
+        },
+      },
+    })
+    const keys = await fetchDisplayAccountRuntimeKeys(account)
+    expect(keys.map((key) => key.capabilities.verify)).toEqual([
+      true,
+      true,
+      false,
+    ])
+    await expect(
+      resolveDisplayAccountRuntimeKeySecret(account, atIndex(keys, 0)),
+    ).resolves.toMatchObject({ secret: account.token })
+    await expect(
+      resolveDisplayAccountRuntimeKeySecret(account, atIndex(keys, 1)),
+    ).resolves.toMatchObject({ secret: "sk-created" })
+    expect(open).toHaveBeenCalledTimes(1)
+  })
+
   it("resolves the account's own credential from the stored token", async () => {
     const open = vi.fn()
     vi.mocked(getSiteTypeCapabilities).mockReturnValue({

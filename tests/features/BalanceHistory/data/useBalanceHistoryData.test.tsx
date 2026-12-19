@@ -1,10 +1,16 @@
 import { act, renderHook } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { CURRENCIES } from "~/constants/money"
+import { createBalanceHistoryPreview } from "~/features/BalanceHistory/data/createBalanceHistoryPreview"
 import { useBalanceHistoryData } from "~/features/BalanceHistory/data/useBalanceHistoryData"
+import { staleObservation } from "~/services/amounts/balance"
+import { FINANCIAL_OBSERVATION_REASONS } from "~/services/amounts/financialConstants"
+import { UNSUPPORTED_BALANCE_HISTORY_VERSION } from "~/services/history/dailyBalanceHistory/constants"
 import { BalanceHistoryMessageTypes } from "~/services/runtimeMessaging/messageTypes"
 import type { DailyBalanceHistoryStore } from "~/types/dailyBalanceHistory"
 import { DAILY_BALANCE_HISTORY_CAPTURE_SOURCES } from "~/types/dailyBalanceHistory"
+import { getDayKeyFromUnixSeconds } from "~/utils/core/dayKey"
 import { createDeferred } from "~~/tests/test-utils/deferred"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
 
@@ -169,6 +175,95 @@ describe("useBalanceHistoryData", () => {
     expect(result.current.store).toEqual(beforePrune)
   })
 
+  it("refreshes only missing accounts without widening an empty retry or changing the normal selection", async () => {
+    mocks.message.mockResolvedValue({
+      success: true,
+      data: { success: 1, failed: 0, refreshedCount: 1 },
+    })
+    const { result } = renderHook(() => useBalanceHistoryData(["a", "b"]))
+    await act(async () => {})
+    await act(async () => result.current.handleRefreshNow([]))
+    expect(mocks.message).not.toHaveBeenCalled()
+    await act(async () => result.current.handleRefreshNow(["b"]))
+    expect(mocks.message).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ accountIds: ["b"] }),
+    )
+    await act(async () => result.current.handleRefreshNow())
+    expect(mocks.message).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ accountIds: ["a", "b"] }),
+    )
+  })
+  it("requires a current reading for each retry target in the selected currency", async () => {
+    const { accounts, store } = createBalanceHistoryPreview("mixed")
+    const cny = accounts[3]!.id
+    const usd = accounts[1]!.id
+    const old = structuredClone(store)
+    const position =
+      old.financialSnapshotsByAccountId![cny]!.at(-1)!.balance!.positions[0]!
+    position.amount = staleObservation(
+      position.amount,
+      FINANCIAL_OBSERVATION_REASONS.RefreshUnavailable,
+    )
+    mocks.accounts.mockResolvedValue(accounts)
+    mocks.store
+      .mockResolvedValueOnce(empty)
+      .mockResolvedValueOnce(old)
+      .mockResolvedValue(store)
+    const { result } = renderHook(() =>
+      useBalanceHistoryData([], true, CURRENCIES.CNY),
+    )
+    await act(async () => {})
+    await act(async () => result.current.handleRefreshNow([cny]))
+    await act(async () => result.current.handleRefreshNow([cny, usd]))
+    expect(mocks.warning).toHaveBeenCalledTimes(2)
+    expect(mocks.success).not.toHaveBeenCalled()
+    const today = getDayKeyFromUnixSeconds(Date.now() / 1000)
+    store.referenceSnapshotsByAccountId[usd]![today] = {
+      source: DAILY_BALANCE_HISTORY_CAPTURE_SOURCES.Refresh,
+      balanceUsd: 0,
+      capturedAt: Date.now(),
+      consumptionUsd: null,
+      incomeUsd: null,
+    }
+    await act(async () => result.current.handleRefreshNow([cny, usd]))
+    expect(mocks.success).toHaveBeenCalledOnce()
+  })
+
+  it("does not confirm a missing-account retry when readback fails", async () => {
+    const { result } = renderHook(() => useBalanceHistoryData([]))
+    await act(async () => {})
+    mocks.store.mockRejectedValueOnce(new Error("read failed"))
+    await act(async () => result.current.handleRefreshNow(["new"]))
+    expect(mocks.warning).toHaveBeenCalledWith("messages.error.loadTitle", {
+      id: "pending-toast",
+    })
+    expect(mocks.success).not.toHaveBeenCalled()
+    expect(result.current.store).toEqual(empty)
+    expect(mocks.complete).toHaveBeenCalledWith("failure", expect.any(Object))
+  })
+
+  it("silently dismisses a missing-account retry superseded by a newer read", async () => {
+    const old = createDeferred<DailyBalanceHistoryStore>()
+    const { result } = renderHook(() => useBalanceHistoryData([]))
+    await act(async () => {})
+    mocks.store.mockReturnValueOnce(old.promise)
+    let retry!: Promise<void>
+    await act(async () => {
+      retry = result.current.handleRefreshNow(["new"])
+    })
+    await act(async () => result.current.retryLoad())
+    await act(async () => {
+      old.resolve(beforePrune)
+      await retry
+    })
+    expect(result.current.store).toEqual(empty)
+    expect(mocks.warning).not.toHaveBeenCalled()
+    expect(mocks.success).not.toHaveBeenCalled()
+    expect(mocks.dismiss).toHaveBeenCalledWith("pending-toast")
+  })
+
   it("warns about uncaptured accounts without claiming full capture success", async () => {
     mocks.message.mockResolvedValue({
       success: true,
@@ -236,7 +331,7 @@ describe("useBalanceHistoryData", () => {
 
   it("exposes an initial history read error and clears it only after a successful retry", async () => {
     mocks.store
-      .mockRejectedValueOnce(new Error("unsupported_balance_history_version"))
+      .mockRejectedValueOnce(new Error(UNSUPPORTED_BALANCE_HISTORY_VERSION))
       .mockResolvedValueOnce(empty)
     const { result } = renderHook(() => useBalanceHistoryData([]))
     await act(async () => {})
@@ -248,6 +343,38 @@ describe("useBalanceHistoryData", () => {
     expect(result.current.hasLoadedData).toBe(true)
     expect(result.current.store).toEqual(empty)
   })
+  it.each(["success", "failure", "first refresh with no captures"])(
+    "settles a refresh after unmount without a late toast or read: %s",
+    async (outcome) => {
+      const pending = createDeferred<{
+        success: true
+        data: { success: number; failed: number; refreshedCount: number }
+      }>()
+      mocks.message.mockReturnValueOnce(pending.promise)
+      const { result, unmount } = renderHook(() => useBalanceHistoryData([]))
+      await act(async () => {})
+      let refresh!: Promise<void>
+      act(() => {
+        refresh = result.current.handleRefreshNow()
+      })
+      unmount()
+      if (outcome === "failure") pending.reject(new Error("offline"))
+      else
+        pending.resolve({
+          success: true,
+          data:
+            outcome === "success"
+              ? { success: 1, failed: 0, refreshedCount: 1 }
+              : { success: 0, failed: 1, refreshedCount: 0 },
+        })
+      await refresh
+      expect(mocks.store).toHaveBeenCalledOnce()
+      expect(mocks.dismiss).toHaveBeenCalledWith("pending-toast")
+      expect(mocks.success).not.toHaveBeenCalled()
+      expect(mocks.error).not.toHaveBeenCalled()
+      expect(mocks.complete).toHaveBeenCalledOnce()
+    },
+  )
   it.each(["success", "failure"])(
     "finishes admitted commands after unmount without new reads or feedback: %s",
     async (outcome) => {

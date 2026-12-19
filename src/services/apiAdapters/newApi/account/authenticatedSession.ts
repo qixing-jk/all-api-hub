@@ -5,6 +5,7 @@ import {
   NEW_API_DASHBOARD_AUTH_UNAVAILABLE_STATUSES,
   parseNewApiDashboardAuthBundleResponse,
 } from "~/services/apiService/newApiFamily/dashboardAuth"
+import { resolveNewApiFamilyEndpoint } from "~/services/apiService/newApiFamily/dialect"
 import { newApiFamilyRequests } from "~/services/apiService/newApiFamily/request"
 import {
   API_DIRECT_REQUEST_REASONS,
@@ -48,7 +49,14 @@ export async function createNewApiAuthenticatedSessionRequest(
           RuntimeActionIds.ContentPerformTempWindowFetch,
           {
             expectedOrigin: origin,
-            fetchUrl: new URL(NEW_API_DASHBOARD_AUTH_REFRESH_PATH, origin).href,
+            fetchUrl: new URL(
+              resolveNewApiFamilyEndpoint(
+                origin,
+                NEW_API_DASHBOARD_AUTH_REFRESH_PATH,
+                "POST",
+              ),
+              origin,
+            ).href,
             fetchOptions: { method: "POST", credentials: "include" },
             responseType: "json",
           },

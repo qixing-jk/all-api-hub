@@ -634,7 +634,10 @@ describe("WebDAVSettings Backup", () => {
       render(<WebDAVSettings />)
       await screen.findByDisplayValue("alice")
       const input = document.getElementById(inputId) as HTMLInputElement
-      const toggle = within(input.parentElement!).getByRole("button", {
+      const toggle = within(
+        input.closest<HTMLElement>('[data-slot="input-group"]') ??
+          input.parentElement!,
+      ).getByRole("button", {
         name: /importExport:webdav\.(show|hide)Password/,
       })
       expect(input).toHaveAttribute("type", "password")

@@ -120,6 +120,12 @@ describe("provider-neutral bootstrap facts", () => {
                 },
               }
             : request
+      if (siteType === SITE_TYPES.QULINK) {
+        requestData.mockResolvedValue({
+          name: "Qulink",
+          announcement: "Private notice",
+        })
+      }
       if (siteType === SITE_TYPES.XIAOEN) {
         fetchApi.mockResolvedValue({
           success: true,
@@ -155,6 +161,14 @@ describe("provider-neutral bootstrap facts", () => {
       }
       const bootstrap = getSiteTypeCapabilities(siteType).account!.bootstrap!
       const facts = await bootstrap.loadBootstrapFacts(bootstrapRequest)
+      if (siteType === SITE_TYPES.QULINK) {
+        expect(facts).toEqual({ displayName: "Qulink" })
+        expect(
+          await getSiteTypeCapabilities(siteType).site!.notice!.fetch(
+            bootstrapRequest,
+          ),
+        ).toBe("Private notice")
+      }
       if (siteType === SITE_TYPES.XIAOEN) {
         expect(facts).toEqual({
           displayName: "肖恩 AI",

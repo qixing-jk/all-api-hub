@@ -1,6 +1,8 @@
 import type { TFunction } from "i18next"
 
 import { isProviderConfirmedAccountCredential } from "~/services/accounts/keys/accountCredentialIdentityFacts"
+import { getAccountKeyInventoryAvailability } from "~/services/accounts/keys/keyProductCapabilities"
+import { isQulinkSiteType } from "~/services/accountSiteDefinitions/deployments"
 import { BUDGET_AMOUNT_FIELDS } from "~/services/amounts/financialConstants"
 import { hasAccountKeyManagementPermission } from "~/services/apiAdapters/accountKeyResources/displayFacts"
 import {
@@ -14,7 +16,6 @@ import {
 } from "~/services/apiAdapters/contracts/accountKeyResource"
 import { INVENTORY_SECRET_AVAILABILITIES } from "~/services/apiAdapters/contracts/inventorySecret"
 import { RESOURCE_DISPLAY_FACT_KINDS } from "~/services/apiAdapters/contracts/resourceNative"
-import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import { VERCEL_KEY_SPEND_ATTRIBUTIONS as attributions } from "~/services/apiService/vercelAiGateway/keys"
 import { formatLocaleDateTime } from "~/utils/core/formatters"
 import { TIME_DISPLAY_MODES } from "~/utils/core/timeDisplay"
@@ -38,6 +39,7 @@ import {
   supportsKeyResourceScopeDiscovery,
 } from "./keyResourcePresentationPolicy"
 import { openRouterKeyResourceCardAdapter } from "./openRouterKeyResourceCard"
+import { qulinkCardFacts } from "./qulinkCardFacts"
 
 /** Omit the field entirely so cards without highlights keep no empty array. */
 const badgesProp = (badges: KeyResourceBadge[]) =>
@@ -79,9 +81,10 @@ const genericKeyResourceCardAdapter: AccountKeyResourceCardAdapter = {
     const availability =
       hasAssociatedSecret || Boolean(row.facts.runtimeSecret)
         ? INVENTORY_SECRET_AVAILABILITIES.Recoverable
-        : (getSiteTypeCapabilities(row.facts.ref.siteType).account
-            ?.keyResourceManagement?.inventorySecretAvailability ??
-          INVENTORY_SECRET_AVAILABILITIES.Unavailable)
+        : getAccountKeyInventoryAvailability(
+            row.facts.ref.siteType,
+            row.facts.runtimeKey?.secretAvailable,
+          )
     const contextFact = {
       id: "scope",
       label: t("keyManagement:native.scope.heading"),
@@ -365,8 +368,34 @@ const nativeKeyResourceCardAdapter: AccountKeyResourceCardAdapter = {
     t("keyManagement:native.detailsLoadFailed"),
 }
 
-/** Resolves all card choices from the same policy as the editor and scope UI. */
+const qulinkKeyResourceCardAdapter: AccountKeyResourceCardAdapter = {
+  ...nativeKeyResourceCardAdapter,
+  buildPresentation(row, t, options) {
+    const base = nativeKeyResourceCardAdapter.buildPresentation(row, t, options)
+    const points = qulinkCardFacts(row.facts, t)
+    return {
+      ...base,
+      summaryFacts: [...points.summary, ...base.summaryFacts],
+      detailFacts: [...points.details, ...base.detailFacts],
+      ...(base.secretAvailability ===
+      INVENTORY_SECRET_AVAILABILITIES.Unavailable
+        ? {
+            secretAvailabilityMessage: t(
+              "keyManagement:keyDetails.secretUnavailable",
+            ),
+          }
+        : {}),
+    }
+  },
+  buildDetailFacts: (facts, t) => [
+    ...qulinkCardFacts(facts, t).details,
+    ...nativeDetailFacts(facts, t),
+  ],
+}
+
+/** Resolve the Qulink deployment before falling back to the shared family policy. */
 export function getAccountKeyResourceCardAdapter(siteType: string) {
+  if (isQulinkSiteType(siteType)) return qulinkKeyResourceCardAdapter
   const adapters = {
     [cardKinds.Native]: nativeKeyResourceCardAdapter,
     [cardKinds.OpenRouter]: openRouterKeyResourceCardAdapter,
