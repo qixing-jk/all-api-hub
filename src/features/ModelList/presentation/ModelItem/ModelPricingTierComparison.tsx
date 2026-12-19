@@ -39,6 +39,7 @@ export function ModelPricingTierComparison({
   rows: {
     id: string
     label: string
+    matched?: boolean
     conditions: ReactNode
     rates: PricingPlan["rates"]
     cells?: Map<string, PriceRate>
@@ -91,18 +92,28 @@ export function ModelPricingTierComparison({
             <div
               key={variants ? header : meters[index]}
               role="columnheader"
-              className="px-2.5 py-density-2 text-right wrap-anywhere"
+              className="px-2 py-density-2 text-right wrap-anywhere"
             >
+              {!variants && (
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "me-1.5 inline-block size-1.5 rounded-full bg-current align-middle",
+                    getPriceRateTextClass(meters[index]!),
+                  )}
+                />
+              )}
               {header}
             </div>
           ))}
         </div>
-        {rows.map(({ id, label, conditions, rates, cells }) => (
+        {rows.map(({ id, label, conditions, rates, cells, matched }) => (
           <div
             key={id}
             role="row"
             className={cn(
               "grid grid-cols-2",
+              matched && "bg-primary-soft",
               wideColumns,
               routeUnit && rates === baseRates && "bg-surface-subtle",
             )}
@@ -141,7 +152,7 @@ export function ModelPricingTierComparison({
                   key={variants ? header : meter}
                   role="cell"
                   className={cn(
-                    "min-w-0 px-2.5 py-density-2 tabular-nums [@container(min-width:34rem)]:text-right",
+                    "min-w-0 px-3 py-density-1 wrap-anywhere tabular-nums [@container(min-width:34rem)]:px-2 [@container(min-width:34rem)]:py-density-2 [@container(min-width:34rem)]:text-right",
                     !rate &&
                       "hidden text-muted-foreground [@container(min-width:34rem)]:block",
                   )}
@@ -163,7 +174,7 @@ export function ModelPricingTierComparison({
                           "wrap-anywhere",
                           differsFromBase && "font-semibold",
                           isAvailableForUser
-                            ? getPriceRateTextClass(meter)
+                            ? "text-foreground"
                             : "text-muted-foreground",
                         )}
                       >

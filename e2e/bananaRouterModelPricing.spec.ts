@@ -309,15 +309,21 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
   })
   await expect(currencyToggle).toBeChecked()
   await expect(tokenCard).toContainText("1-hour cache write")
-  await expect(tokenCard).toContainText("¥20.00/M")
-  await expect(tokenCard).toContainText("≈ $2.78/M")
-  // The route summary shows published base rates and the time window. The old
-  // header's live "Current: Peak" badge was hidden along with its prices.
+  const selectedRates = tokenCard
+    .getByRole("table", { name: "Price tiers" })
+    .first()
+  await expect(selectedRates).toContainText("¥20.0000")
+  await expect(selectedRates).toContainText("≈ $2.7778")
+  await expect(tokenCard.getByRole("slider")).toHaveAttribute(
+    "aria-valuenow",
+    "600",
+  )
   await expect(tokenCard.getByText(/Peak rates on/)).toBeVisible()
-  await expect(tokenCard.getByText("+80%~+200%")).toBeVisible()
+  await expect(tokenCard.getByText("+13%~+50%")).toBeVisible()
   const rowPositions = () =>
     tokenCard
       .locator("button[aria-pressed]")
+      .filter({ hasText: /Premium|gemini-3/ })
       .evaluateAll((rows) =>
         rows.map(
           (row) =>
@@ -392,12 +398,14 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
     exact: true,
   })
   await expect(premiumQuickSwitch).toBeVisible()
-  const currentRoute = tokenCard.getByRole("button", { pressed: true })
+  const currentRoute = tokenCard.getByRole("button", {
+    name: tokenModel,
+    exact: true,
+    pressed: true,
+  })
   await expect(currentRoute).not.toContainText("¥")
   await expect(premiumQuickSwitch).not.toContainText("¥")
-  await expect(tokenCard.locator(".model-route-price-summary")).toContainText(
-    "¥0.5000/M",
-  )
+  await expect(selectedRates).toContainText("¥0.5000")
   await captureVisualViews({
     page,
     ready: tokenCard,
@@ -435,15 +443,15 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
   await premiumQuickSwitch.click()
   await expect(premiumQuickSwitch).toHaveAttribute("aria-pressed", "true")
   await page.setViewportSize({ width: 390, height: 1200 })
-  await expect(tokenCard.getByText("-67%~-44%")).toBeVisible()
+  await expect(tokenCard.getByText("-33%~-11%")).toBeVisible()
   expect(await rowPositions()).toEqual(automaticPositions)
   await page.setViewportSize(desktopViewport)
   await expect(
     tokenCard.getByText("Premium", { exact: true }).first(),
   ).toBeVisible()
   await expect(tokenCard.getByText("Current", { exact: true })).toBeVisible()
-  await expect(tokenCard).toContainText("¥30.00/M")
-  await expect(tokenCard).toContainText("≈ $4.17/M")
+  await expect(selectedRates).toContainText("¥30.0000")
+  await expect(selectedRates).toContainText("≈ $4.1667")
   await captureVisualViews({
     page,
     ready: tokenCard,
@@ -457,7 +465,7 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
   await page.evaluate(() =>
     document.documentElement.setAttribute("data-theme-density", "compact"),
   )
-  await expect(tokenCard.locator(".model-header-pricing")).toBeHidden()
+  await expect(selectedRates).toBeVisible()
   await captureVisualViews({
     page,
     ready: tokenCard,
@@ -475,7 +483,7 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
   await page.evaluate(() =>
     document.documentElement.setAttribute("data-theme-density", "default"),
   )
-  await expect(tokenCard.locator(".model-header-pricing")).toBeHidden()
+  await expect(selectedRates).toBeVisible()
   await captureVisualViews({
     page,
     ready: tokenCard,
@@ -520,6 +528,19 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
   const routeBand = tokenCard.getByRole("region", { name: "Compare routes" })
   const lockedStatus = routeBand.getByText("Locked · Premium")
   await expect(lockedStatus).toBeVisible()
+  const clock = page.getByRole("region", { name: "Preview prices" })
+  await clock.getByRole("button", { name: "00:30" }).click()
+  await expect(lockedStatus).toBeVisible()
+  const alternative = groupRows
+    .getByRole("listitem")
+    .filter({ hasText: tokenModel })
+  await expect(alternative).toContainText("¥10.00/M")
+  await expect(alternative).toContainText("-67%")
+  await captureExpanded("locked-off-peak")
+  await clock.getByRole("button", { name: "Back to now" }).click()
+  await expect(lockedStatus).toBeVisible()
+  await expect(alternative).toContainText("¥20.00/M")
+  await expect(alternative).toContainText("-33%")
   const lockedColor = await lockedStatus.evaluate(
     (node) => getComputedStyle(node).color,
   )
@@ -540,21 +561,26 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
   await expect(automatic).toBeVisible()
   await expect(automatic).not.toHaveCSS("color", lockedColor)
   await expect(automatic).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
-  await expect(tiers).toHaveCount(1)
-  await expect(tiers.getByRole("row")).toHaveCount(5)
+  await expect(tiers).toHaveCount(2)
+  await expect(selectedRates.getByRole("row")).toHaveCount(3)
   const peakWindows = [/9:00–12:00/, /14:00–18:00/]
-  for (const name of peakWindows) {
-    const peak = tiers.getByRole("row", { name })
-    await expect(peak).toContainText("0–200000 tokens")
-    await expect(peak).toContainText("¥80.0000")
-  }
+  const remainingRates = tiers.last()
   await expect(
-    tiers.getByRole("row", { name: /200001–∞ tokens/ }),
+    selectedRates.getByRole("row", { name: /0–200000 tokens/ }),
+  ).toContainText("¥80.0000")
+  await expect(
+    selectedRates.getByRole("row", { name: /200001–∞ tokens/ }),
   ).toContainText("¥75.0000")
-  await expect(tiers).not.toContainText("¥100.0000")
-  await expect(tiers).toContainText("¥10.0000")
+  await expect(
+    remainingRates.getByRole("row", { name: /14:00–18:00/ }),
+  ).toContainText("¥80.0000")
+  await expect(
+    remainingRates.getByRole("row", { name: /9:00–12:00/ }),
+  ).toHaveCount(0)
+  await expect(tokenCard).not.toContainText("¥100.0000")
+  await expect(remainingRates).toContainText("¥10.0000")
   await expect(tokenCard).toContainText("≈ $1.3889")
-  await expect(tokenCard).toContainText("200001–∞ tokens")
+  await expect(tokenCard).toContainText("≥ 200,001")
   await expect(tokenCard).toContainText("¥20.0000")
   await expect(tokenCard).toContainText("≈ $2.7778")
   await expect(tokenCard).not.toContainText("Published in CNY")
@@ -940,6 +966,15 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
   await expect(comparedCard.getByRole("table")).toHaveCount(1)
   const formula = comparedCard.getByRole("region", { name: /Price breakdown/ })
   await expect(comparedCard).toContainText("¥29.28")
+  await clock.getByRole("button", { name: "00:30" }).click()
+  await expect(comparedCard.getByRole("slider")).toHaveAttribute(
+    "aria-valuenow",
+    "30",
+  )
+  await expect(formula).toContainText("84.54%")
+  await expect(comparedCard).toContainText("¥29.28")
+  await clock.getByRole("button", { name: "Back to now" }).click()
+  await expect(comparedCard.getByRole("slider")).toHaveCount(0)
   const currency = page.getByRole("combobox", { name: "Price currency" })
   await expect(currency).toHaveText("Original")
   await expect(formula).toContainText("$4.066111")
@@ -1047,6 +1082,7 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
     flatComparison.locator('[data-slot="card"]').first(),
   )
   const chinesePage = await context.newPage()
+  await chinesePage.clock.setFixedTime(new Date("2026-12-04T02:00:00.000Z"))
   await forceExtensionLanguage(chinesePage, "zh-CN")
   await chinesePage.goto(
     `chrome-extension://${extensionId}/options.html?accountId=${accountId}#models`,
@@ -1097,8 +1133,8 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
     })
     .locator('[data-slot="card"]')
   await expect(chinesePeakCard.getByText(/高峰时段.*09:00/)).toBeVisible()
-  await expect(chinesePeakCard).toContainText("¥20.00/M")
-  await expect(chinesePeakCard).toContainText("≈ $2.78/M")
+  await expect(chinesePeakCard.getByRole("table")).toContainText("¥20.0000")
+  await expect(chinesePeakCard).toContainText("≈ $2.7778")
   await expect(chinesePeakCard).toContainText("40% 折扣")
   await expect(chinesePeakCard).toContainText("免费输入图片：5 张")
   await expect(chinesePeakCard).not.toContainText("40% discount")
@@ -1140,8 +1176,8 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
   await chinesePage.reload()
   await chineseSearch.fill(tokenModel)
   await expect(chinesePeakCard.getByText(/高峰时段.*09:00/)).toBeVisible()
-  await expect(chinesePeakCard).toContainText("¥10.00/M")
-  await expect(chinesePeakCard).toContainText("≈ $1.39/M")
+  await expect(chinesePeakCard.getByRole("table")).toContainText("¥10.0000")
+  await expect(chinesePeakCard).toContainText("≈ $1.3889")
   await captureVisualViews({
     page: chinesePage,
     ready: chinesePeakCard,

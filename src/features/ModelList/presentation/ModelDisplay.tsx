@@ -1,5 +1,5 @@
 import { Cpu, Info, LayoutGrid, SearchX } from "lucide-react"
-import type { HTMLAttributes } from "react"
+import type { HTMLAttributes, ReactNode } from "react"
 import {
   forwardRef,
   memo,
@@ -49,6 +49,9 @@ import {
   serializeVerificationHistoryTarget,
 } from "~/services/verification/verificationResultHistory"
 import { revealNavigationTarget } from "~/utils/dom/navigationTarget"
+
+import { PricePreview } from "./PricePreview"
+import { previewTimeZone, publishedOfferRules } from "./priceSchedule"
 
 interface ModelDisplayProps {
   emptyState?: {
@@ -539,9 +542,13 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
   ])
 
   if (models.length === 0) {
+    // Retain the selected instant while hiding controls and suspending live ticks.
+    const withoutPrices = (content: ReactNode) => (
+      <PricePreview>{content}</PricePreview>
+    )
     if (emptyState) {
       const { hasSourceModels, onClearFilters, onReload } = emptyState
-      return (
+      return withoutPrices(
         <EmptyState
           className={
             hasSourceModels ? "py-density-4" : "py-density-8 sm:py-density-12"
@@ -569,7 +576,7 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
             variant: "outline",
             className: "w-full sm:w-auto",
           }}
-        />
+        />,
       )
     }
     const hasUnavailableModels =
@@ -584,7 +591,7 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
       : hasUnavailableModels
         ? t("noAvailableModelsDescription")
         : t("noMatchingModelsDescription")
-    return (
+    return withoutPrices(
       <EmptyState
         icon={<Cpu className="h-12 w-12" />}
         title={emptyTitle}
@@ -606,26 +613,37 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
             ? [{ label: t("resetFilters"), onClick: onResetFilters }]
             : []),
         ]}
-      />
+      />,
     )
   }
 
+  const timeZone = previewTimeZone(
+    models.flatMap(({ model, calculatedPrice, offerPricingPlans }) => [
+      ...publishedOfferRules(model),
+      ...(calculatedPrice.publishedPricing?.schedule ??
+        calculatedPrice.quote?.publishedSchedule ??
+        []),
+      ...(offerPricingPlans?.flatMap((plan) => plan.rules) ?? []),
+    ]),
+  )
   return (
-    <div
-      data-testid={MODEL_LIST_TEST_IDS.modelDisplay}
-      className="max-h-[70vh] overflow-hidden"
-      style={{ height: listContainerHeight }}
-    >
-      <Virtuoso
-        ref={listRef}
-        className="h-full"
-        data={displayEntries}
-        computeItemKey={getDisplayEntryKey}
-        components={modelRowsComponents}
-        totalListHeightChanged={handleListHeightChanged}
-        style={{ height: "100%" }}
-        itemContent={renderDisplayEntry}
-      />
-    </div>
+    <PricePreview timeZone={timeZone} sticky>
+      <div
+        data-testid={MODEL_LIST_TEST_IDS.modelDisplay}
+        className="max-h-[70vh] overflow-hidden"
+        style={{ height: listContainerHeight }}
+      >
+        <Virtuoso
+          ref={listRef}
+          className="h-full"
+          data={displayEntries}
+          computeItemKey={getDisplayEntryKey}
+          components={modelRowsComponents}
+          totalListHeightChanged={handleListHeightChanged}
+          style={{ height: "100%" }}
+          itemContent={renderDisplayEntry}
+        />
+      </div>
+    </PricePreview>
   )
 })

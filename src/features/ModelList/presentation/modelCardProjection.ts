@@ -49,6 +49,7 @@ import {
   projectUnitRates,
   type OfferRateSource,
 } from "./offerRates"
+import { projectPriceSchedule } from "./priceSchedule"
 
 type CardItem = Pick<
   CalculatedModelItem,
@@ -68,6 +69,8 @@ type CardItem = Pick<
 >
 
 interface CardContext {
+  previewAt?: Date
+  previewing?: boolean
   showEndpointTypes?: boolean
   displayCapabilities?: ModelManagementSourceCapabilities
   isSelectedAccountRow?: boolean
@@ -146,7 +149,10 @@ export function projectOfferPrice(
 }
 
 export type ProjectedQuoteRow = ModelOfferPrice &
-  ReturnType<typeof projectOfferPrice> & { scheduleInCalculation?: boolean }
+  ReturnType<typeof projectOfferPrice> & {
+    scheduleInCalculation?: boolean
+    usesBaseRates?: boolean
+  }
 
 /** A zero request fee alone does not price the tokens in a conditional schedule. */
 export function hasTieredTokenPricing({
@@ -522,14 +528,40 @@ function projectSections(
       MODEL_LIST_ROUTE_DETAILS.SELECTED
   const { quote, publishedPricing } = calculatedPrice
   const source = publishedPricing?.source ?? quote?.source
-  const hasPublishedDetails =
-    summary.hasConditions ||
-    summary.schedule.length > 1 ||
-    Boolean(
-      source?.notes?.length ||
-      source?.pricingDescription ||
-      source?.hasUnpricedCharges,
-    )
+  const browsing = calculatedPrice.isComparisonActive === false
+  const projected =
+    showPricing &&
+    !access.groupPriceNotice &&
+    !model.quotaPricing &&
+    ((browsing && publishedPricing) ||
+      (!browsing && context.previewing && (publishedPricing || quote)))
+      ? projectPriceSchedule(
+          summary.schedule,
+          context.previewAt ?? new Date(),
+          publishedPricing?.requiresRuleMatch ??
+            model.pricingPlan?.requiresRuleMatch,
+        )
+      : undefined
+  const preview = browsing ? projected : undefined
+  const comparisonPreview = !browsing && projected?.time ? projected : undefined
+  const remaining = preview?.remaining ?? summary.schedule
+  const hasPublishedDetails = preview
+    ? !!(
+        remaining.length ||
+        source?.url ||
+        source?.capturedAt ||
+        source?.notes?.length ||
+        source?.pricingDescription ||
+        source?.conversion ||
+        publishedPricing?.groupRateBasis
+      )
+    : summary.hasConditions ||
+      summary.schedule.length > 1 ||
+      Boolean(
+        source?.notes?.length ||
+        source?.pricingDescription ||
+        source?.hasUnpricedCharges,
+      )
   const breakdown =
     summary.amount !== null &&
     quote?.calculation?.totalWeight &&
@@ -596,7 +628,8 @@ function projectSections(
     groupPricing.conditionsOwner !== CONDITION_OWNERS.GROUP &&
     !detailQuote &&
     (hasPublishedDetails ||
-      (summary.schedule.length > 0 &&
+      (!preview &&
+        summary.schedule.length > 0 &&
         (!!groups || !!endpointTypes || hasPresentationDetails || !!quotes)) ||
       // Only legacy rows can add a missing-price explanation in details.
       (isTokenBillingType(model.quota_type) &&
@@ -621,7 +654,7 @@ function projectSections(
     routeOwnsPricing &&
     scope?.kind === OFFER_SCOPE.ROUTE
       ? {
-          schedule: summary.hasConditions ? summary.schedule : [],
+          schedule: summary.hasConditions ? remaining : [],
           source,
           breakdown,
         }
@@ -634,6 +667,9 @@ function projectSections(
     (hasDetails || showQuoteRows)
   return {
     ...groupPricing,
+    preview,
+    remaining,
+    comparisonPreview,
     missingCatalogPrice,
     boundSource,
     showPricingSummary: showPricing && !referenceOnly,

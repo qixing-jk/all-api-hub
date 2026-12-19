@@ -184,23 +184,20 @@ test("shows 12-hour cache writes, SVG authoring, Seedream Pro buckets and video 
     "Enter model name or description...",
   )
   const tokenCard = cardForModel("billing-token-model")
-  await expect(tokenCard).toContainText("12-hour cache write")
-  await expect(tokenCard).toContainText("SVG authoring input")
-  await expect(tokenCard).toContainText("SVG authoring output")
-  await expect(tokenCard).toContainText("¥5.00/M")
-  await expect(tokenCard).toContainText("¥8.00/M")
-  await expect(tokenCard).toContainText("¥40.00/M")
+  const tokenRates = tokenCard.getByRole("table", { name: "Price tiers" })
+  await expect(
+    tokenRates.getByRole("columnheader", { name: /million tokens/ }),
+  ).toBeVisible()
+  const base = tokenRates.getByRole("row", { name: /Base rates/ })
+  await expect(base).toContainText("12-hour cache write¥5.0000")
+  await expect(base).toContainText("SVG authoring input¥8.0000")
+  await expect(base).toContainText("SVG authoring output¥40.0000")
   const tokenDisclosure = tokenCard.getByTestId(
     MODEL_LIST_TEST_IDS.modelExpandButton,
   )
   await tokenDisclosure.click()
-  const tokenRates = tokenCard.getByRole("table")
-  await expect(
-    tokenRates.getByRole("columnheader", { name: /million tokens/ }),
-  ).toBeVisible()
-  await expect(tokenRates).toContainText("¥5.0000")
-  await expect(tokenRates).toContainText("¥8.0000")
-  await expect(tokenRates).toContainText("¥40.0000")
+  await expect(tokenDisclosure).toHaveAttribute("aria-expanded", "true")
+  await expect(tokenRates).toBeVisible()
   await captureVisualViews({
     page,
     ready: tokenCard,
