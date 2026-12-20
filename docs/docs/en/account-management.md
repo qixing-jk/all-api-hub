@@ -83,8 +83,6 @@ Hover over the health status icon or focus it with the keyboard to view error de
 
 ---
 
-**GPT-GOD backup management key**: Enable Management permission on an existing key in Key Management, then paste it into the optional backup key field in the account editor. When the Cookie session expires, the extension can still read the credit balance and invitation link. Sign back in to use check-in and key management. Clear the field and save to unlink the key.
-
 ## 4. Bulk Operations
 
 Select accounts in Account Management to use the actions below. Search and tag changes retain existing selections, so review all selected accounts and deselect unwanted items before deleting or disabling them.

@@ -65,7 +65,7 @@
 | Refable AI | 複数プロトコル互換のエンドポイント、アカウント残高、ネイティブなキー管理を提供するホスト型 AI モデル中継サービスです。 | — |
 | MidCode | 独立系 AI API アグリゲーションゲートウェイ。マルチプロトコルのモデルアクセス、クレジット課金、グループルーティング、キー管理を提供します。 | [公式サイト](https://midcode.cc/) |
 | Router Park | AI モデル API と開発者向けフォーラムを提供する独立系中継サービス。 | [公式サイト](https://routerpark.com/) |
-| GPT-GOD | マルチモデル対話と OpenAI/Anthropic 互換 API を提供する独立系プラットフォーム。クレジット（credits）課金で、キーのグループ・クォータ・毎日チェックインに対応します。 | [公式サイト](https://gptgod.online/) |
+| GPT-GOD | 複数のモデルでのチャットと OpenAI・Anthropic 互換 API を提供する独立系プラットフォーム。 | [公式サイト](https://gptgod.online/) |
 
 ## ❤️ 推奨スポンサーサイト
 

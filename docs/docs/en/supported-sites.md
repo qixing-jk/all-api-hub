@@ -65,7 +65,7 @@ AI model platforms and relay services with independent account systems, dedicate
 | Refable AI | A hosted AI model relay platform with multi-protocol-compatible endpoints, account balance and native key management. | — |
 | MidCode | Independent AI API aggregation gateway with multi-protocol model access, credit billing, group routing and key management. | [Website](https://midcode.cc/) |
 | Router Park | Independent AI relay platform with model APIs and a developer forum. | [Website](https://routerpark.com/) |
-| GPT-GOD | Independent platform offering multi-model chat and OpenAI/Anthropic-compatible API access, priced in credits, with key groups, quotas and a daily check-in. | [Website](https://gptgod.online/) |
+| GPT-GOD | Independent platform offering multi-model chat and APIs compatible with OpenAI and Anthropic. | [Website](https://gptgod.online/) |
 
 ## ❤️ Recommended Sponsored Sites
 
