@@ -40,7 +40,7 @@ If input or output counts cannot be verified for every selected request, the rep
 
 ### Upgrades and exports
 
-Local history and JSON exports use v4. Upgrades retain cursors and charges, convert v1 and v2 quota to reference USD and preserve v3 reference costs. Identified legacy Refable timings are excluded from duration and slow requests. Only the excluded count remains. Older durations of unknown origin are included with a notice. Old buckets cannot reconstruct first-token distributions. Only newly imported requests add samples, even on manual sync. Older extensions cannot read v4.
+Local history and JSON exports use v4. Upgrades retain cursors and charges, convert v1 and v2 quota to reference USD and preserve v3 reference costs. Identified legacy Refable timings are excluded from duration and slow requests. Only the excluded count remains. For days with multiple sources, migration uses token and model groups to separate samples where possible. Inseparable mixed samples and older durations of unknown origin remain included with a notice. If saving the upgrade fails, the report stays readable and the next read retries the save. Old buckets cannot reconstruct first-token distributions. Only newly imported requests add samples, even on manual sync. Older extensions cannot read v4.
 
 ## Configure sync
 

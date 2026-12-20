@@ -695,6 +695,51 @@ describe("usageHistoryStorage", () => {
     await expect(usageHistoryStorage.getStore()).rejects.toThrow("read failed")
   })
 
+  it("returns readable history when migration cannot be saved and retries on the next read", async () => {
+    const storage = new Storage({ area: "local" })
+    const day = "2026-03-27"
+    const legacy = {
+      schemaVersion: 3,
+      accounts: {
+        a: { daily: { [day]: { requests: 2, referenceCostUsd: 3 } } },
+      },
+    }
+    await storage.set(USAGE_HISTORY_STORAGE_KEYS.STORE, legacy)
+    vi.spyOn((usageHistoryStorage as any).storage, "set").mockRejectedValueOnce(
+      new Error("quota exceeded"),
+    )
+
+    const report = await usageHistoryStorage.getStore()
+    expect(report.accounts.a?.daily[day]).toMatchObject({
+      requests: 2,
+      referenceCostUsd: 3,
+      tokensIncomplete: true,
+    })
+    expect(await storage.get(USAGE_HISTORY_STORAGE_KEYS.STORE)).toEqual(legacy)
+    expect(await usageHistoryStorage.getStore()).toEqual(report)
+    expect(await storage.get(USAGE_HISTORY_STORAGE_KEYS.STORE)).toEqual(report)
+  })
+
+  it("uses a concurrent migration's latest history without rewriting it", async () => {
+    const storage = new Storage({ area: "local" })
+    const day = "2026-03-27"
+    await storage.set(USAGE_HISTORY_STORAGE_KEYS.STORE, {
+      schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION,
+      accounts: { a: { daily: { [day]: { requests: 4 } } } },
+    })
+    vi.spyOn((usageHistoryStorage as any).storage, "get").mockResolvedValueOnce(
+      {
+        schemaVersion: 3,
+        accounts: {},
+      },
+    )
+    const set = vi.spyOn((usageHistoryStorage as any).storage, "set")
+
+    const latest = await usageHistoryStorage.getStore()
+    expect(latest.accounts.a?.daily[day]?.requests).toBe(4)
+    expect(set).not.toHaveBeenCalled()
+  })
+
   it("retains the old payload when the locked migration read fails", async () => {
     const storage = new Storage({ area: "local" })
     const saved = { schemaVersion: 1, accounts: {} }

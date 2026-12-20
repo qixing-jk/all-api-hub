@@ -441,9 +441,12 @@ test("shows native settled charges and migrated reference costs", async ({
   await expect(trend.getByText("Paid / 1M tokens")).toHaveCount(0)
   await expect(trend.getByText("Input tokens / request")).toHaveCount(0)
   await expect(trend.getByText("Output tokens / request")).toHaveCount(0)
-  await trend.screenshot({
-    path: testInfo.outputPath("legacy-partial-tokens.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    extensionDir,
+    id: "legacy-partial-tokens",
+    ready: trend,
+    captureTarget: trend,
   })
   const nativeZero = recordedDay("0")
   await seedUsageHistoryStore(worker, {

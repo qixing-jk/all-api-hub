@@ -3,10 +3,19 @@ import type { LogItem } from "~/services/history/usageHistory/usageLogModel"
 import type { UsageHistoryAggregate } from "~/types/usageHistory"
 
 /** The v3 Refable adapter used first-token seconds in the duration field. */
-export function hasLegacyFirstTokenDuration(usage: UsageHistoryAggregate) {
-  return usage.consumption?.some(
-    (fact) => fact.amount.source.adapter === SITE_TYPES.REFABLE,
+export function legacyDurationSource(usage?: UsageHistoryAggregate) {
+  // A missing amount can still identify the adapter. When charges are
+  // incomplete, merged facts cannot establish the source of every request.
+  if (
+    !usage?.consumption?.length ||
+    (usage.consumptionIncomplete && usage.consumption.length !== usage.requests)
   )
+    return "unverified"
+  const sources = usage.consumption.map((fact) => fact.amount.source.adapter)
+  if (!sources.includes(SITE_TYPES.REFABLE)) return "duration"
+  return sources.every((source) => source === SITE_TYPES.REFABLE)
+    ? "firstToken"
+    : "unverified"
 }
 
 /** Only adapter-normalized fields are trusted, even when the wire response has the same keys. */

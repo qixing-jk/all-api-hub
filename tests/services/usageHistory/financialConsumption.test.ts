@@ -408,6 +408,144 @@ it("persists the v1 quota as a USD reference amount and keeps later native charg
   ])
 })
 
+it("preserves sparse mixed history and distinguishes missing charges from missing sources", async () => {
+  const day = "2026-01-01"
+  const refable = consumption("0.1")
+  refable.amount = observeAmount(
+    undefined,
+    { ...refable.amount.source, adapter: SITE_TYPES.REFABLE },
+    at,
+  )
+  const known = {
+    requests: 1,
+    consumption: [refable],
+    consumptionIncomplete: true,
+  }
+  const mixed = { ...known, requests: 2 }
+  const first = { count: 1, sum: 1, max: 1 }
+  const both = { count: 2, sum: 9, max: 8, slowCount: 1 }
+  const storage = new Storage({ area: "local" })
+  const other = { requests: 1, consumption: [consumption("0.2")] }
+  await storage.set(USAGE_HISTORY_STORAGE_KEYS.STORE, {
+    schemaVersion: 3,
+    accounts: {
+      a: {
+        daily: { [day]: mixed },
+        latencyDaily: { [day]: both },
+        dailyByModel: { first: { [day]: known } },
+        latencyDailyByModel: { first: { [day]: first } },
+      },
+      byToken: {
+        daily: { [day]: mixed },
+        latencyDaily: { [day]: both },
+        dailyByToken: { x: { [day]: known }, y: { [day]: other } },
+        latencyDailyByToken: {
+          x: { [day]: first },
+          y: { [day]: { ...both, count: 1, sum: 8 } },
+        },
+        dailyByTokenByModel: { x: { m: { [day]: known } } },
+        latencyDailyByTokenByModel: { x: { m: { [day]: first } } },
+      },
+    },
+  })
+  const a = await usageHistoryStorage.getAccountStore("a")
+  expect(a.latencyDaily[day]).toMatchObject({
+    ...both,
+    legacyUnverifiedCount: 2,
+  })
+  expect(a.latencyDailyByModel.first?.[day]).toMatchObject({
+    count: 0,
+    legacyRefableCount: 1,
+  })
+  const byToken = await usageHistoryStorage.getAccountStore("byToken")
+  expect(byToken.latencyDaily[day]).toMatchObject({
+    count: 1,
+    slowCount: 1,
+    sum: 8,
+    legacyRefableCount: 1,
+  })
+})
+
+it("keeps slow durations on mixed v3 days and isolates only identifiable first-token samples", async () => {
+  const day = "2026-01-01"
+  const account = createEmptyUsageHistoryAccountStore()
+  const refable = consumption("0.1")
+  refable.amount.source.adapter = SITE_TYPES.REFABLE
+  const other = consumption("0.2")
+  const row = (
+    id: number,
+    token_id: number,
+    model_name: string,
+    use_time: number,
+    charge: FinancialConsumptionFact,
+  ) =>
+    ({
+      id,
+      type: LogType.Consume,
+      created_at: at / 1000 + id,
+      model_name,
+      token_id,
+      use_time,
+      consumption: charge,
+    }) as LogItem
+  ingestConsumeLogItems({
+    accountStore: account,
+    items: [
+      row(1, 0, "shared", 15, refable),
+      row(2, 1, "shared", 7, other),
+      row(3, 0, "other", 8, other),
+      row(4, 0, "mixed", 1, refable),
+      row(5, 0, "mixed", 2, other),
+    ],
+    startCursor: account.cursor,
+    cursorCandidate: account.cursor,
+    timeZone: "UTC",
+  })
+  const storage = new Storage({ area: "local" })
+  await storage.set(USAGE_HISTORY_STORAGE_KEYS.STORE, {
+    schemaVersion: 3,
+    accounts: { a: account },
+  })
+  const store = await usageHistoryStorage.getStore()
+  expect(await usageHistoryStorage.getStore()).toEqual(store)
+  const { fused } = computeUsageHistoryExport({
+    store,
+    selection: { accountIds: ["a"], startDay: day, endDay: day },
+  })
+  expect(fused.latencyDaily[day]).toMatchObject({
+    count: 4,
+    sum: 18,
+    max: 8,
+    slowCount: 2,
+    unknownCount: 1,
+    legacyRefableCount: 1,
+    legacyUnverifiedCount: 2,
+  })
+  expect(fused.latencyByModel.shared).toMatchObject({
+    count: 1,
+    sum: 7,
+    slowCount: 1,
+    legacyRefableCount: 1,
+  })
+  expect(fused.latencyDailyByToken["0"]?.[day]).toMatchObject({
+    count: 3,
+    sum: 11,
+    slowCount: 1,
+    legacyRefableCount: 1,
+  })
+  expect(fused.latencyDailyByToken["1"]?.[day]).toEqual(
+    account.latencyDailyByToken["1"]?.[day],
+  )
+  expect(fused.latencyByModel.other).toEqual(
+    account.latencyDailyByModel.other?.[day],
+  )
+  expect(fused.latencyByModel.mixed).toMatchObject({
+    count: 2,
+    sum: 3,
+    legacyUnverifiedCount: 2,
+  })
+})
+
 it.each([1, 2, 3])(
   "retains zero-token requests from v%i after appending paid usage on the same day",
   async (schemaVersion) => {

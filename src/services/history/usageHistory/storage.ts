@@ -2,7 +2,7 @@ import { Storage } from "@plasmohq/storage"
 
 import { QUOTA_PER_USD } from "~/constants/money"
 import { financialConsumptionFactSchema } from "~/services/amounts/usage"
-import { hasLegacyFirstTokenDuration } from "~/services/apiAdapters/usageHistoryTiming"
+import { legacyDurationSource } from "~/services/apiAdapters/usageHistoryTiming"
 import { STORAGE_LOCKS } from "~/services/core/storageKeys"
 import { withExtensionStorageWriteLock } from "~/services/core/storageWriteLock"
 import {
@@ -32,9 +32,11 @@ import {
   USAGE_HISTORY_UNSUPPORTED_COOLDOWN_MS,
 } from "./constants"
 import {
+  addToLatencyAggregate,
   computeRetentionCutoffDayKey,
   createEmptyUsageHistoryAccountStore,
   createEmptyUsageHistoryLatencyAggregate,
+  getOrCreateLatencyAggregate,
   ingestConsumeLogItems,
   pruneUsageHistoryAccountStore,
   TIMING_BOUNDS_MS,
@@ -589,38 +591,73 @@ function sanitizeAccountStore(
 }
 
 /**
- * Use historical provenance, never the current (editable) account type.
- * A mixed day with Refable cannot be split safely after aggregation.
+ * Migrate the finest available groups first. Only rebuild a mixed histogram
+ * from a complete partition, since a partial one would lose valid durations.
  */
 function isolateLegacyLatency(account: UsageHistoryAccountStore) {
-  const refableDays = new Set<string>()
-  const unverifiedDays = new Set<string>()
-  for (const [day, usage] of Object.entries(account.daily)) {
-    if (hasLegacyFirstTokenDuration(usage)) refableDays.add(day)
-    else if (!usage.consumption?.length || usage.consumptionIncomplete)
-      unverifiedDays.add(day)
+  type Days = UsageHistoryAccountStore["latencyDaily"]
+  const byModel = new Map<string, Days>()
+  const byToken = new Map<string, Days>()
+
+  /** Sum migrated children separately for each possible parent grouping. */
+  function accumulate(groups: Map<string, Days>, key: string, days: Days) {
+    const total = groups.get(key) ?? {}
+    for (const [day, stats] of Object.entries(days)) {
+      addToLatencyAggregate(getOrCreateLatencyAggregate(total, day), stats)
+    }
+    groups.set(key, total)
   }
-  for (const days of [
-    account.latencyDaily,
-    ...Object.values(account.latencyDailyByModel),
-    ...Object.values(account.latencyDailyByToken),
-    ...Object.values(account.latencyDailyByTokenByModel).flatMap((models) =>
-      Object.values(models),
-    ),
-  ]) {
+
+  /** Replace only identifiable first-token samples and flag inseparable mixtures. */
+  function migrate(
+    days: Days,
+    usage: UsageHistoryAccountStore["daily"] | undefined,
+    ...partitions: (Days | undefined)[]
+  ) {
     for (const [day, stats] of Object.entries(days)) {
       if (!stats.count) continue
-      if (refableDays.has(day)) {
+      const source = legacyDurationSource(usage?.[day] ?? account.daily[day])
+      if (source === "firstToken") {
         days[day] = {
           ...createEmptyUsageHistoryLatencyAggregate(),
           unknownCount: stats.unknownCount + stats.count,
           legacyRefableCount: stats.count,
         }
-      } else if (!account.daily[day] || unverifiedDays.has(day)) {
-        stats.legacyUnverifiedCount = stats.count
+      } else if (source === "unverified") {
+        const complete = partitions
+          .map((group) => group?.[day])
+          .find(
+            (parts) =>
+              parts?.legacyRefableCount &&
+              parts.count + parts.legacyRefableCount === stats.count &&
+              parts.unknownCount ===
+                stats.unknownCount + parts.legacyRefableCount,
+          )
+        if (complete) days[day] = complete
+        else stats.legacyUnverifiedCount = stats.count
       }
     }
   }
+
+  for (const [token, models] of Object.entries(
+    account.latencyDailyByTokenByModel,
+  )) {
+    for (const [model, days] of Object.entries(models)) {
+      migrate(days, account.dailyByTokenByModel[token]?.[model])
+      accumulate(byToken, token, days)
+      accumulate(byModel, model, days)
+    }
+  }
+  const totals = new Map<string, Days>()
+  for (const [model, days] of Object.entries(account.latencyDailyByModel)) {
+    migrate(days, account.dailyByModel[model], byModel.get(model))
+    accumulate(totals, "model", days)
+  }
+  for (const [token, days] of Object.entries(account.latencyDailyByToken)) {
+    migrate(days, account.dailyByToken[token], byToken.get(token))
+    accumulate(totals, "token", days)
+  }
+  migrate(account.latencyDaily, account.daily, ...totals.values())
 }
 
 /**
@@ -709,7 +746,14 @@ class UsageHistoryStorage {
           const current = await this.readStore()
           if (!current.ok)
             throw current.error ?? new Error("Failed to load usage history")
-          if (current.needsMigration) await this.setStore(current.store)
+          if (current.needsMigration) {
+            try {
+              await this.setStore(current.store)
+            } catch (error) {
+              // The converted report is readable. Retry persistence on the next read.
+              logger.warn("Failed to persist usage history migration", error)
+            }
+          }
           return current.store
         },
       )
