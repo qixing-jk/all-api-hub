@@ -1423,7 +1423,10 @@ describe("ModelItem", () => {
     const user = userEvent.setup()
     const props = createExpandableProps()
     props.model.presentation = { descriptionInDetails: true }
-    render(<ModelItem {...props} />)
+    renderWithProviders(<ModelItem {...props} />, {
+      withUserPreferencesProvider: false,
+      withThemeProvider: false,
+    })
     expect(screen.queryByTitle("Fast model")).not.toBeInTheDocument()
     await user.click(
       screen.getByRole("button", {
@@ -2556,11 +2559,12 @@ describe("ModelItem", () => {
       },
       onOpenModelKeyDialog: open,
     }
-    const { rerender } = render(
+    const { rerender } = renderWithProviders(
       <ModelItem
         {...accountProps}
         groupSelectionScope={MODEL_LIST_GROUP_SELECTION_SCOPES.ALL_ACCOUNTS}
       />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
     )
     expect(screen.queryByRole("button", { name: "key" })).toBeNull()
 

@@ -95,29 +95,43 @@ const withOptions = (
 ): ApiServiceRequest =>
   options?.signal ? { ...request, abortSignal: options.signal } : request
 
-/** Linked cleanup can only act on absence confirmed by a complete inventory. */
+/** Keep a missing list endpoint distinct from a missing key on either scan. */
+function readInventory(request: ApiServiceRequest) {
+  return fetchGptGodKeyInventory(request).catch((error: unknown) => {
+    if (
+      mapAccountKeyResourceFailure(error).code ===
+      RESOURCE_FAILURE_CODES.NotFound
+    )
+      throw new AccountKeyResourceError({
+        code: RESOURCE_FAILURE_CODES.Unavailable,
+      })
+    throw error
+  })
+}
+
+/** Offset pagination can skip a key even if the total stays constant. */
 async function readKey(request: ApiServiceRequest, id: string) {
-  const { keys, complete } = await fetchGptGodKeyInventory(request).catch(
-    (error: unknown) => {
-      // A 404 here refers to the console endpoint, not an individual key.
-      if (
-        mapAccountKeyResourceFailure(error).code ===
-        RESOURCE_FAILURE_CODES.NotFound
-      )
-        throw new AccountKeyResourceError({
-          code: RESOURCE_FAILURE_CODES.Unavailable,
-        })
-      throw error
-    },
-  )
-  const found = keys.find((key) => String(key.id) === id)
-  if (!found)
-    throw new AccountKeyResourceError({
-      code: complete
-        ? RESOURCE_FAILURE_CODES.NotFound
-        : RESOURCE_FAILURE_CODES.Unavailable,
-    })
-  return found
+  const matches = (key: GptGodApiKey) => String(key.id) === id
+  const first = await readInventory(request)
+  const found = first.keys.find(matches)
+  if (found) return found
+
+  let confirmed = first.complete
+  if (first.complete && first.paginated) {
+    const second = await readInventory(request)
+    const recovered = second.keys.find(matches)
+    if (recovered) return recovered
+    const ids = new Set(first.keys.map((key) => key.id))
+    confirmed =
+      second.complete &&
+      second.keys.length === ids.size &&
+      second.keys.every((key) => ids.has(key.id))
+  }
+  throw new AccountKeyResourceError({
+    code: confirmed
+      ? RESOURCE_FAILURE_CODES.NotFound
+      : RESOURCE_FAILURE_CODES.Unavailable,
+  })
 }
 
 const toFacts = (

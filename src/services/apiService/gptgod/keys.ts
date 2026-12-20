@@ -77,10 +77,14 @@ export async function fetchGptGodKeyInventory(request: ApiServiceRequest) {
       expected ??= parsed.total
       if (expected !== parsed.total) stableTotal = false
       if (keys.length >= parsed.total)
-        return { keys, complete: stableTotal && keys.length === expected }
+        return {
+          keys,
+          complete: stableTotal && keys.length === expected,
+          paginated: page > 0,
+        }
       if (added === 0) break
     }
-    return { keys, complete: false }
+    return { keys, complete: false } as const
   })
 }
 

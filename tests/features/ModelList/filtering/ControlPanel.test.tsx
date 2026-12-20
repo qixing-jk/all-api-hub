@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react"
+import { fireEvent, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type React from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
@@ -25,6 +25,7 @@ import {
   PRODUCT_ANALYTICS_MODE_IDS,
   PRODUCT_ANALYTICS_RESULTS,
 } from "~/services/productAnalytics/contracts"
+import { render } from "~~/tests/test-utils/render"
 
 const { trackProductAnalyticsActionCompletedMock } = vi.hoisted(() => ({
   trackProductAnalyticsActionCompletedMock: vi.fn(),
@@ -286,7 +287,10 @@ function renderControlPanel(
     ...overrides,
   }
 
-  render(<ControlPanel {...props} />)
+  render(<ControlPanel {...props} />, {
+    withUserPreferencesProvider: false,
+    withThemeProvider: false,
+  })
 
   return props
 }

@@ -146,7 +146,9 @@ Auth failure: HTTP 401, `code: -4`, `msg: "尚未登陆"`.
 | CDKey redemption | `POST /api/user/cdkey/use` `{cdkey}` | success acknowledged; invalid code: HTTP 400 `{code:-16,msg:"无效的cdkey"}`. A success envelope may omit the grant amount. |
 | Groups | `GET /api/user/groups` | `[{code,name,is_default,multiplier,model_count,models,description,pricing}]` |
 
-Linked cleanup requires confirmed absence from a complete inventory. The update endpoint has no conditional write. Read-before-write catches existing conflicts, but same-field races between that read and the POST are last-writer-wins.
+Linked cleanup retries require confirmed source absence. A multi-page miss requires a second complete inventory with the same key IDs. Changes between scans leave cleanup pending unless the key reappears. See the [local verification report](artifacts/feedback-2130/round3.md).
+
+New API deletes a channel by ID. An administrator replacing a credential between the final channel read and deletion can lose the replacement. Leave linked cleanup unchecked when another administrator is editing channels and reconcile them directly. The GPT-GOD update endpoint also has no conditional write. Read-before-write catches existing conflicts, but same-field races between that read and the POST are last-writer-wins.
 
 Key field semantics (historical readback in `evidence/47-update-wire.json`; current official bundle takes precedence where noted):
 

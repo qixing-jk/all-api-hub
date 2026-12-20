@@ -576,3 +576,37 @@ it("does not treat a shrinking inventory as proof of a deletion", async () => {
   ).rejects.toMatchObject({ failure: { code: "unavailable" } })
   expect(list).toHaveBeenCalledTimes(2)
 })
+
+it.each([
+  ["already present", [901, 902], "present"],
+  ["skipped key reappears", [901, 903, 902, 903], "present"],
+  ["different keys, unchanged total", [901, 903, 903, 904], "unavailable"],
+  ["incomplete recheck", [901, 903, 901, 901], "unavailable"],
+  ["stable absence", [901, 903, 901, 903], "not_found"],
+] as const)(
+  "rechecks multi-page key absence (%s)",
+  async (_, scans, result) => {
+    // Removing 901 and adding 903 between pages can skip 902 without changing total.
+    const ids = [...scans]
+    const pages: number[] = []
+    server.use(
+      http.get(origin + "/api/user/info", () => respond(userFacts)),
+      http.post(origin + "/api/user/api/list", async ({ request }) => {
+        const { current } = (await request.json()) as { current: number }
+        pages.push(current)
+        return respond({ rows: [{ ...baseKey, id: ids.shift() }], total: 2 })
+      }),
+    )
+    const collection = await (await session()).openCollection("account")
+    const ref = {
+      accountId: "review-saved-a",
+      siteType: SITE_TYPES.GPTGOD,
+      scopeKey: "account",
+      resourceId: "902",
+    }
+    const read = collection.get(ref)
+    if (result === "present") await expect(read).resolves.toMatchObject({ ref })
+    else await expect(read).rejects.toMatchObject({ failure: { code: result } })
+    expect(pages).toEqual(scans.length === 2 ? [0, 1] : [0, 1, 0, 1])
+  },
+)
