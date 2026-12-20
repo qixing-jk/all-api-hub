@@ -14,6 +14,7 @@ import {
 import {
   extractDataFromApiResponseBody,
   isClassifiedProtectionResponseError,
+  isReadScriptChallengeError,
   isReplaySafeDirectHtmlResponseError,
 } from "~/services/apiTransport/response"
 import type { TempContextTaskLocalHooks } from "~/services/browsingContext/tempPage/contracts"
@@ -37,6 +38,7 @@ import {
   type TempWindowHealthStatusCode,
 } from "~/types/tempWindow"
 import {
+  TEMP_WINDOW_RESPONSE_TYPES,
   type TempWindowCheckinPageAction,
   type TempWindowCheckinPageActionParams,
   type TempWindowFallbackAllowlist,
@@ -545,9 +547,7 @@ export async function executeWithTempWindowFallback<TResult>(
             }
           : context,
         mapTempWindowResponse,
-        primaryError instanceof ApiError
-          ? { statusCode: primaryError.statusCode, code: primaryError.code }
-          : undefined,
+        primaryError instanceof ApiError ? primaryError : undefined,
       )
     } catch (fallbackError) {
       if (
@@ -672,7 +672,7 @@ async function shouldUseTempWindowFallback(
 async function fetchViaTempWindow<TResult>(
   context: TempWindowFallbackContext,
   mapResponse?: (response: TempWindowFetch) => TResult | Promise<TResult>,
-  fallbackDiagnostic?: TempWindowFetchParams["fallbackDiagnostic"],
+  primaryError?: ApiError,
 ): Promise<TResult> {
   const { fetchOptions, responseType } = context
 
@@ -702,7 +702,17 @@ async function fetchViaTempWindow<TResult>(
         : context.forceTempWindow
           ? TEMP_CONTEXT_TASK_KINDS.ExplicitPageFetch
           : TEMP_CONTEXT_TASK_KINDS.ApiFallbackFetch,
-    ...(fallbackDiagnostic ? { fallbackDiagnostic } : {}),
+    ...(primaryError
+      ? {
+          fallbackDiagnostic: {
+            statusCode: primaryError.statusCode,
+            code: primaryError.code,
+          },
+        }
+      : {}),
+    ...(isReadScriptChallengeError(primaryError)
+      ? { scriptChallengeRead: true }
+      : {}),
     accountId: context.accountId,
     authType: context.authType,
     cookieAuthSessionCookie: context.cookieAuthSessionCookie,
@@ -809,7 +819,7 @@ async function fetchViaTempWindow<TResult>(
 
   const responseBody = response.data
 
-  if (responseType === "json") {
+  if (responseType === TEMP_WINDOW_RESPONSE_TYPES.Json) {
     if (context.onlyData) {
       return extractDataFromApiResponseBody<TResult>(
         responseBody,

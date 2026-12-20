@@ -1,7 +1,12 @@
 import { readSub2ApiSessionBindingMismatch } from "~/services/apiService/sub2api/responseError"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
+import { HTTP_METHODS } from "~/services/apiTransport/httpMethods"
 import { fetchApiResponse } from "~/services/apiTransport/request"
-import type { ApiServiceRequest } from "~/services/apiTransport/type"
+import {
+  API_OPERATION_SEMANTICS,
+  type ApiServiceRequest,
+} from "~/services/apiTransport/type"
+import { TEMP_WINDOW_RESPONSE_TYPES } from "~/types/tempWindowFetch"
 
 import {
   readAuthenticatedCheckInStatus,
@@ -24,8 +29,9 @@ export function fetchCheckInStatusText(
 ) {
   return fetchApiResponse<string>(request, {
     endpoint,
-    options: { method: "GET", cache: "no-store" },
-    responseType: "text",
+    operationSemantics: API_OPERATION_SEMANTICS.Read,
+    options: { method: HTTP_METHODS.Get, cache: "no-store" },
+    responseType: TEMP_WINDOW_RESPONSE_TYPES.Text,
   })
 }
 

@@ -1,3 +1,5 @@
+import type { Route } from "@playwright/test"
+
 import { OPTIONS_PAGE_PATH } from "~/constants/extensionPages"
 import { SITE_TYPES } from "~/constants/siteType"
 import {
@@ -13,6 +15,7 @@ import {
 import { TOKEN_PROVISIONING_TEST_IDS } from "~/features/TokenProvisioning/testIds"
 import { ACCOUNT_KEY_RECONCILIATION_OUTCOMES } from "~/services/accounts/keys/accountKeyInventoryReconciliation"
 import { buildAccountKeyResourceRuntimeKeyId } from "~/services/accounts/keys/accountRuntimeKeys"
+import { ANYROUTER_CONSOLE } from "~/services/accountSiteDefinitions/deployments"
 import {
   ACCOUNT_KEY_REQUIREMENT_PROVISIONING_KINDS,
   type AccountKeyResourceRef,
@@ -61,6 +64,8 @@ import {
   expectPlasmoStorageJsonValueToBecome,
   getPlasmoStorageJsonValue,
   getServiceWorker,
+  readTempWindowCookieOverrides,
+  requestAndExpectOptionalPermissions,
 } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
 import { seedMockAccountFixture } from "~~/e2e/utils/mockedSite/accountFixtures"
@@ -68,6 +73,7 @@ import { parallelizeShardableSpec } from "~~/e2e/utils/parallelizeShardableSpec"
 import { createPendingPostAssertion } from "~~/e2e/utils/pendingRequest"
 import { isRealSiteTestTokenName } from "~~/e2e/utils/realSite/keyManagement"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
+import { createDeferred } from "~~/tests/test-utils/deferred"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
 parallelizeShardableSpec()
@@ -358,6 +364,191 @@ test.beforeEach(async ({ context, page }, testInfo) => {
   await forceExtensionLanguage(page, "en")
   await stubLlmMetadataIndex(context)
 })
+
+async function stubBananaRouterKeyRoutes(
+  context: Parameters<typeof stubNewApiSiteRoutes>[0],
+  baseUrl: string,
+  name: string,
+) {
+  await context.route(`${baseUrl}/**`, async (route) => {
+    const { pathname } = new URL(route.request().url())
+    if (pathname === "/")
+      return route.fulfill({
+        contentType: "text/html",
+        body: "<html>Console</html>",
+      })
+    if (pathname === "/api/user/profile")
+      return route.fulfill({
+        json: { id: 1, username: "e2e-user", balance: 1 },
+      })
+    if (pathname === "/api/tokens/1/groups") return route.fulfill({ json: [] })
+    if (pathname === "/api/tokens")
+      return route.fulfill({
+        json: {
+          total: 1,
+          items: [
+            {
+              id: 1,
+              name,
+              keyPrefix: "sk-demo",
+              keyMasked: "sk-demo****",
+              status: 1,
+              maxRetries: 1,
+              quotaMode: "count",
+              quotaLimit: 100,
+              quotaUsed: 0,
+              quotaAmountLimit: 0,
+              quotaAmountUsed: 0,
+              remark: "",
+              createdAt: "2026-10-28T00:00:00Z",
+            },
+          ],
+        },
+      })
+    return route.fulfill({ status: 404 })
+  })
+}
+
+for (const scenario of [
+  {
+    label: "an AnyRouter",
+    siteType: ANYROUTER_CONSOLE.siteType,
+    baseUrl: ANYROUTER_CONSOLE.origin,
+    path: "/api/token/1/key",
+    method: "POST",
+    response: { success: true, data: { key: "demo-resolved-tail" } },
+  },
+  {
+    label: "a BananaRouter",
+    siteType: SITE_TYPES.BANANAROUTER,
+    baseUrl: "https://bananarouter.com",
+    path: "/api/tokens/1/secret",
+    method: "GET",
+    response: { key: "sk-demo-resolved-tail" },
+  },
+]) {
+  test(`reveals and copies ${scenario.label} key after a script challenge`, async ({
+    context,
+    extensionId,
+    page,
+  }) => {
+    const { baseUrl, siteType } = scenario
+    const token = createStubApiToken({ key: "demo****tail" })
+    const fixture = "demo-resolved-tail"
+    const account = createStoredAccount({
+      site_url: baseUrl,
+      site_type: siteType,
+    })
+    const worker = await getServiceWorker(context)
+    await seedStoredAccounts(worker, [account])
+    if (siteType === SITE_TYPES.BANANAROUTER) {
+      await page.goto(`chrome-extension://${extensionId}/options.html#account`)
+      await requestAndExpectOptionalPermissions(page, ["cookies"])
+      await stubBananaRouterKeyRoutes(context, baseUrl, token.name)
+    } else
+      await stubNewApiSiteRoutes(context, { baseUrl, initialTokens: [token] })
+    await context.addCookies([
+      { url: baseUrl, name: "session", value: "unrelated-browser-login" },
+      { url: baseUrl, name: "nbp_access_token", value: "second-account" },
+      { url: baseUrl, name: "other_login", value: "unrelated-browser-login" },
+    ])
+    const clearance = "acw_sc__v2=" + "a".repeat(40)
+    const dualScript =
+      '<html><script type="text/javascript" src="/edge.js"></script><script>const marker = "acw_sc__v2"</script></html>'
+    const isAnyRouter = baseUrl === ANYROUTER_CONSOLE.origin
+    const listAttempts: boolean[] = []
+    await context.route(baseUrl + "/", (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        headers: { "set-cookie": clearance + "; Path=/; Secure" },
+        body: "<html><body>Console</body></html>",
+      }),
+    )
+    const pendingReveal = createDeferred<void>()
+    const attempts: boolean[] = []
+    const challengeRead = async (route: Route) => {
+      const request = route.request()
+      const fromPage = request
+        .frame()
+        .url()
+        .startsWith(baseUrl + "/")
+      const list = new URL(request.url()).pathname === "/api/token/"
+      const observations = list ? listAttempts : attempts
+      observations.push(fromPage)
+      expect(request.method()).toBe(list ? "GET" : scenario.method)
+      const headers = await request.allHeaders()
+      expect(
+        headers.authorization === `Bearer ${account.account_info.access_token}`,
+      ).toBe(true)
+      expect(headers.cookie === undefined).toBe(true)
+      const overrides = await readTempWindowCookieOverrides(
+        worker,
+        request.url(),
+      )
+      expect(overrides.length).toBe(fromPage ? 1 : 0)
+      if (fromPage) expect(overrides[0] === clearance).toBe(true)
+      if (!fromPage)
+        return route.fulfill({
+          contentType: "text/html",
+          body: isAnyRouter
+            ? dualScript
+            : '<html><script>const marker = "acw_sc__v2"</script></html>',
+        })
+      if (list)
+        return route.fulfill({
+          json: {
+            success: true,
+            data: { items: [token], total: 1, page: 1, page_size: 10 },
+          },
+        })
+      await pendingReveal.promise
+      await route.fulfill({ json: scenario.response })
+    }
+    if (isAnyRouter)
+      await context.route(baseUrl + "/api/token/?*", challengeRead)
+    await context.route(baseUrl + scenario.path, challengeRead)
+    const copied: boolean[] = []
+    await page.exposeFunction("recordKeyCopy", (value: string) => {
+      copied.push(value === `sk-${fixture}`)
+    })
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: { writeText: Reflect.get(window, "recordKeyCopy") },
+      })
+    })
+    await openKeyManagementForAccount({
+      page,
+      extensionId,
+      accountId: account.id,
+    })
+    const row = getAccountKeyResourceRow(page, token.name)
+    const show = row.getByRole("button", { name: "Show Key", exact: true })
+    await expect(show).toBeVisible({ timeout: 30_000 })
+    if (isAnyRouter) expect(listAttempts).toEqual([false, true])
+    expect(attempts).toEqual([])
+    const copy = row.getByRole("button", { name: "Copy Key", exact: true })
+    await show.click()
+    try {
+      await expect(show).toBeDisabled()
+      await expect(copy).toBeDisabled()
+    } finally {
+      pendingReveal.resolve()
+    }
+    await expect(copy).toBeEnabled({ timeout: 30_000 })
+    await expect(row).toContainText(`sk-${fixture}`, { timeout: 30_000 })
+    await row.getByRole("button", { name: "Hide Key", exact: true }).click()
+    await expect(row).not.toContainText(fixture)
+    await copy.click()
+    await expect.poll(() => copied).toEqual([true])
+    expect(attempts).toEqual([false, true])
+    await expect
+      .poll(() =>
+        readTempWindowCookieOverrides(worker, baseUrl + scenario.path),
+      )
+      .toEqual([])
+  })
+}
 
 test("creates a token from key management and reloads it into the visible list", async ({
   context,

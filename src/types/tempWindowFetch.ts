@@ -36,7 +36,15 @@ export function isTempWindowRequestSource(
   )
 }
 
-export type TempWindowResponseType = "json" | "text" | "arrayBuffer" | "blob"
+export const TEMP_WINDOW_RESPONSE_TYPES = {
+  Json: "json",
+  Text: "text",
+  ArrayBuffer: "arrayBuffer",
+  Blob: "blob",
+} as const
+
+export type TempWindowResponseType =
+  (typeof TEMP_WINDOW_RESPONSE_TYPES)[keyof typeof TEMP_WINDOW_RESPONSE_TYPES]
 
 /** Cloneable evidence produced at the context that owns the upstream fetch. */
 export interface ApiTransportRemoteLifecycleEvidence {
@@ -62,6 +70,8 @@ export interface TempWindowFetchParams {
   tempContextTaskKind?: TempWindowFetchTaskKind
   /** Controlled evidence from the failed primary request, for local history only. */
   fallbackDiagnostic?: { statusCode?: number; code?: ApiErrorCode }
+  /** Only for an already admitted read after a direct script challenge. */
+  scriptChallengeRead?: boolean
   suppressMinimize?: boolean
   /** Account ID for per-request cookie isolation */
   accountId?: string

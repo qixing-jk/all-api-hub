@@ -4,11 +4,41 @@ export const ALIYUN_WAF_CHALLENGE_SELECTOR =
 
 /** Recognizes the script-only JavaScript validation document observed at the edge. */
 export function isAliyunWafScriptChallengeHtml(html: string): boolean {
+  const start = /^\s*(?:<!doctype html>\s*)?<html>\s*/i.exec(html)
+  if (!start) return false
+  // Some responses prepend one empty external script. Only the following
+  // inline script can supply the marker, never the external URL or page text.
+  let content = html.slice(start[0].length)
+  const external = /^<script\s+([^<>]+)>\s*<\/script>\s*/i.exec(content)
+  if (external) {
+    const attributes = external[1]!.trim()
+    const source = attributes.replace(
+      /(?:^type=(["'])text\/javascript\1\s+|\s+type=(["'])text\/javascript\2$)/i,
+      "",
+    )
+    if (!/^src=(?:"[^"]+"|'[^']+')$/i.test(source)) return false
+    content = content.slice(external[0].length)
+  }
   const script =
-    /^\s*(?:<!doctype html>\s*)?<html>\s*<script(?:\s+type=["']text\/javascript["'])?>((?:(?!<\/script\b)[\s\S])*)<\/script>\s*<\/html>\s*$/i.exec(
-      html,
+    /^<script(?:\s+type=["']text\/javascript["'])?>((?:(?!<\/script\b)[\s\S])*)<\/script>\s*<\/html>\s*$/i.exec(
+      content,
     )?.[1]
   return script !== undefined && /\bacw_sc__v2\b/.test(script)
+}
+
+/** Runs in the isolated top frame. Never return the document's login cookies. */
+export function readAliyunScriptClearance(origin: string) {
+  if (location.origin !== origin) return
+  const matches = document.cookie
+    .split(";")
+    .map((part) => part.trim())
+    .filter((part) => part.startsWith("acw_sc__v2="))
+  const [cookie] = matches
+  return matches.length === 1 &&
+    cookie &&
+    /^acw_sc__v2=[a-fA-F0-9]{40}$/.test(cookie)
+    ? cookie
+    : undefined
 }
 
 /**

@@ -89,97 +89,103 @@ const readStatus = async (
   }
 }
 
-export const xiaobaiCodeProvider = withSub2ApiCheckInExecution({
-  requiresAuthoritativeStatusBeforeMutation: true,
+export const xiaobaiCodeProvider = withSub2ApiCheckInExecution(
+  {
+    requiresAuthoritativeStatusBeforeMutation: true,
 
-  getReadiness: getSub2ApiCheckInReadiness,
+    getReadiness: getSub2ApiCheckInReadiness,
 
-  async detect(context, auth) {
-    try {
-      const probe = await probeXiaobaiCodeCheckInStatus(
-        createSub2ApiCheckInReadRequest(context),
-        auth,
-      )
-      if (probe.outcome === XIAOBAI_CODE_STATUS_OUTCOMES.Matched) {
-        return {
-          detection: {
-            outcome: CHECK_IN_METHOD_DETECTION_OUTCOMES.Matched,
-            evidence: {
-              source: CHECK_IN_METHOD_DETECTION_EVIDENCE_SOURCES.Probe,
-              observedAt: context.observedAt,
-            },
-          },
-          status: toSub2ApiCheckInStatus(probe.status, context.observedAt),
-        }
-      }
-      return probe.outcome === XIAOBAI_CODE_STATUS_OUTCOMES.Unknown
-        ? unknownDetection(probe.reason, context.observedAt)
-        : unsupportedDetection(context.observedAt)
-    } catch (error) {
-      return unknownDetection(
-        getCheckInMethodUnknownReason(error),
-        context.observedAt,
-      )
-    }
-  },
-
-  getStatus: readStatus,
-
-  async checkIn(account, context, attempt) {
-    const status = context.statusProof
-    if (
-      status?.availability !== CHECK_IN_METHOD_AVAILABILITIES.Enabled ||
-      status.today !== CHECK_IN_METHOD_TODAY_STATUSES.NotChecked
-    ) {
-      return failedSub2ApiCheckIn(AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE)
-    }
-
-    try {
-      const result = await performXiaobaiCodeDailyCheckIn(
-        attempt?.request ??
-          createSub2ApiCheckInMutationRequest(account as SiteAccount, context),
-        {
-          ...attempt?.recovery,
-          beforeRecoveredMutation: context.beforeRecoveredMutation,
-        },
-      )
-      switch (result.kind) {
-        case XIAOBAI_CODE_DAILY_CHECK_IN_RESULT_KINDS.Applied:
+    async detect(context, auth) {
+      try {
+        const probe = await probeXiaobaiCodeCheckInStatus(
+          createSub2ApiCheckInReadRequest(context),
+          auth,
+        )
+        if (probe.outcome === XIAOBAI_CODE_STATUS_OUTCOMES.Matched) {
           return {
-            status: CHECKIN_RESULT_STATUS.SUCCESS,
-            messageKey:
-              AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS.checkinSuccessful,
-            awards: readUsdAwards(
-              account as SiteAccount,
-              result.data.rewardAmount,
-              {
-                operation: XIAOBAI_CODE_DAILY_CHECK_IN_ENDPOINT,
-                field: "record.reward_amount",
-                ...(result.data.rewardRecordId
-                  ? {
-                      event: {
-                        namespace: "xiaobai-code-checkin-record",
-                        id: result.data.rewardRecordId,
-                      },
-                    }
-                  : {}),
+            detection: {
+              outcome: CHECK_IN_METHOD_DETECTION_OUTCOMES.Matched,
+              evidence: {
+                source: CHECK_IN_METHOD_DETECTION_EVIDENCE_SOURCES.Probe,
+                observedAt: context.observedAt,
               },
-            ),
-            data: result.data,
+            },
+            status: toSub2ApiCheckInStatus(probe.status, context.observedAt),
           }
-        case XIAOBAI_CODE_DAILY_CHECK_IN_RESULT_KINDS.AlreadyChecked:
-          return {
-            status: CHECKIN_RESULT_STATUS.ALREADY_CHECKED,
-            messageKey:
-              AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS.alreadyCheckedToday,
-          }
+        }
+        return probe.outcome === XIAOBAI_CODE_STATUS_OUTCOMES.Unknown
+          ? unknownDetection(probe.reason, context.observedAt)
+          : unsupportedDetection(context.observedAt)
+      } catch (error) {
+        return unknownDetection(
+          getCheckInMethodUnknownReason(error),
+          context.observedAt,
+        )
       }
-    } catch (error) {
-      return mapSub2ApiCheckInMutationError(
-        error,
-        context,
-        account as SiteAccount,
-      )
-    }
+    },
+
+    getStatus: readStatus,
+
+    async checkIn(account, context, attempt) {
+      const status = context.statusProof
+      if (
+        status?.availability !== CHECK_IN_METHOD_AVAILABILITIES.Enabled ||
+        status.today !== CHECK_IN_METHOD_TODAY_STATUSES.NotChecked
+      ) {
+        return failedSub2ApiCheckIn(AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE)
+      }
+
+      try {
+        const result = await performXiaobaiCodeDailyCheckIn(
+          attempt?.request ??
+            createSub2ApiCheckInMutationRequest(
+              account as SiteAccount,
+              context,
+            ),
+          {
+            ...attempt?.recovery,
+            beforeRecoveredMutation: context.beforeRecoveredMutation,
+          },
+        )
+        switch (result.kind) {
+          case XIAOBAI_CODE_DAILY_CHECK_IN_RESULT_KINDS.Applied:
+            return {
+              status: CHECKIN_RESULT_STATUS.SUCCESS,
+              messageKey:
+                AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS.checkinSuccessful,
+              awards: readUsdAwards(
+                account as SiteAccount,
+                result.data.rewardAmount,
+                {
+                  operation: XIAOBAI_CODE_DAILY_CHECK_IN_ENDPOINT,
+                  field: "record.reward_amount",
+                  ...(result.data.rewardRecordId
+                    ? {
+                        event: {
+                          namespace: "xiaobai-code-checkin-record",
+                          id: result.data.rewardRecordId,
+                        },
+                      }
+                    : {}),
+                },
+              ),
+              data: result.data,
+            }
+          case XIAOBAI_CODE_DAILY_CHECK_IN_RESULT_KINDS.AlreadyChecked:
+            return {
+              status: CHECKIN_RESULT_STATUS.ALREADY_CHECKED,
+              messageKey:
+                AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS.alreadyCheckedToday,
+            }
+        }
+      } catch (error) {
+        return mapSub2ApiCheckInMutationError(
+          error,
+          context,
+          account as SiteAccount,
+        )
+      }
+    },
   },
-})
+  { bindInitialRead: true },
+)

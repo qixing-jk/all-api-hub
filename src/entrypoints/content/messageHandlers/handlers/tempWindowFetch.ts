@@ -2,12 +2,14 @@ import type { SiteType } from "~/constants/siteType"
 import { getRequestProtocol } from "~/services/apiAdapters/requestProtocol"
 import { getSub2ApiDocumentCookieBearerSession } from "~/services/apiService/sub2api/auth/browserSession"
 import { ApiError } from "~/services/apiTransport/errors"
+import { HTTP_METHODS } from "~/services/apiTransport/httpMethods"
 import { announceRemoteFetchDispatch } from "~/services/apiTransport/remoteLifecycle"
 import type { ApiTransportBrowserSessionBinding } from "~/services/apiTransport/type"
-import type {
-  ApiTransportRemoteLifecycleEvidence,
-  TempWindowFetch,
-  TempWindowResponseType,
+import {
+  TEMP_WINDOW_RESPONSE_TYPES,
+  type ApiTransportRemoteLifecycleEvidence,
+  type TempWindowFetch,
+  type TempWindowResponseType,
 } from "~/types/tempWindowFetch"
 import {
   COOKIE_AUTH_HEADER_NAME,
@@ -42,6 +44,7 @@ interface TempWindowContentFetchRequest {
   responseType?: TempWindowResponseType
   siteType?: SiteType
   browserSession?: ApiTransportBrowserSessionBinding
+  scriptChallengeRead?: boolean
 }
 
 /**
@@ -62,7 +65,7 @@ export function handlePerformTempWindowFetch(
         expectedOrigin,
         fetchUrl,
         fetchOptions = {},
-        responseType = "json",
+        responseType = TEMP_WINDOW_RESPONSE_TYPES.Json,
         requestId,
       } = request
 
@@ -88,8 +91,9 @@ export function handlePerformTempWindowFetch(
       }
 
       const requestHeaders = new Headers(normalizedOptions.headers)
-      if (useNativeSessionCookies === true) {
-        // Leave cookie selection to the browser for this same-origin fetch.
+      if (useNativeSessionCookies === true || request.scriptChallengeRead) {
+        // Skip the Firefox cookie interceptor. Native sessions use browser
+        // credentials, while challenged Bearer reads retain credentials=omit.
         requestHeaders.delete(EXTENSION_HEADER_NAME)
         requestHeaders.delete(COOKIE_AUTH_HEADER_NAME)
         requestHeaders.delete(COOKIE_SESSION_OVERRIDE_HEADER_NAME)
@@ -125,7 +129,10 @@ export function handlePerformTempWindowFetch(
       if (request.browserSession) {
         const session = getSub2ApiDocumentCookieBearerSession()
         if (!session) response = new Response(null, { status: 401 })
-        else if ((normalizedOptions.method ?? "GET").toUpperCase() === "GET") {
+        else if (
+          (normalizedOptions.method ?? HTTP_METHODS.Get).toUpperCase() ===
+          HTTP_METHODS.Get
+        ) {
           response = await session.read(
             new URL(fetchUrl),
             request.browserSession,

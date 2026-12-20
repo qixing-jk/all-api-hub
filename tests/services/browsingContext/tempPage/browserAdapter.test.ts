@@ -573,6 +573,86 @@ describe("browserAdapter", () => {
 
   describe("prepareTempContextFetchOptions", () => {
     it.each([
+      ["GET", "https://anyrouter.top/api/token/?p=1&size=10"],
+      ["POST", "https://anyrouter.top/api/token/1/key"],
+      ["GET", "https://bananarouter.com/api/tokens/1/secret"],
+      ["GET", "https://relay.example/checkin/api/status"],
+      ["POST", "https://new-api.example/api/token/1/key"],
+    ])(
+      "retains omit with a single exact %s rule for %s, including on rule failure",
+      async (method, url) => {
+        const rawOptions = {
+          method,
+          credentials: "omit" as const,
+          headers: { Authorization: "Bearer fixture" },
+        }
+        const clearance = "acw_sc__v2=" + "a".repeat(40)
+        vi.spyOn(browser.runtime, "getURL").mockReturnValue(
+          "chrome-extension://example/",
+        )
+        const execute = vi
+          .spyOn(browser.scripting, "executeScript")
+          .mockResolvedValue([{ frameId: 0, result: clearance }])
+        const ambient = vi
+          .spyOn(cookieHelper, "getCookieHeaderForUrl")
+          .mockResolvedValue("other=private")
+        const inject = vi
+          .spyOn(dnrCookieInjector, "applyTempWindowCookieRule")
+          .mockResolvedValueOnce(1001)
+          .mockResolvedValue(null)
+        const run = () =>
+          prepareTempContextFetchOptions({
+            tabId: 5,
+            url,
+            rawOptions,
+            resolvedAuthType: AuthTypeEnum.AccessToken,
+            scriptChallengeRead: true,
+          })
+        await expect(run()).resolves.toEqual({
+          ruleIds: [1001],
+          effectiveFetchOptions: rawOptions,
+        })
+        expect(inject).toHaveBeenCalledExactlyOnceWith({
+          tabId: 5,
+          url,
+          cookieHeader: clearance,
+          exactRequestMethod: method.toLowerCase(),
+        })
+        await expect(run()).resolves.toEqual({
+          ruleIds: [],
+          effectiveFetchOptions: rawOptions,
+        })
+        execute.mockRejectedValueOnce(new Error("Tab closed"))
+        await expect(run()).resolves.toEqual({
+          ruleIds: [],
+          effectiveFetchOptions: rawOptions,
+        })
+        expect(inject).toHaveBeenCalledTimes(2)
+        expect(ambient).not.toHaveBeenCalled()
+      },
+    )
+
+    it("never borrows another login if a challenged read cannot use a clearance rule", async () => {
+      const ambient = vi
+        .spyOn(cookieHelper, "getCookieHeaderForUrl")
+        .mockResolvedValue("other=private")
+      const rawOptions = {
+        method: "GET",
+        credentials: "omit" as const,
+        headers: { Authorization: "Bearer malformed token" },
+      }
+      const result = await prepareTempContextFetchOptions({
+        tabId: 5,
+        url: "https://bananarouter.com/api/tokens/1/secret",
+        rawOptions,
+        resolvedAuthType: AuthTypeEnum.AccessToken,
+        scriptChallengeRead: true,
+      })
+      expect(ambient).not.toHaveBeenCalled()
+      expect(result).toEqual({ ruleIds: [], effectiveFetchOptions: rawOptions })
+    })
+
+    it.each([
       ["https://weiwan.me", "POST", "/api/token/"],
       ["https://mujian.online", "DELETE", "/api/token/22"],
       ["https://manliao.cyou", "POST", "/api/token/"],

@@ -59,6 +59,7 @@ describe("小白Code status probe", () => {
     })
     expect(fetchApiResponse).toHaveBeenCalledWith(expect.anything(), {
       endpoint: "/checkin/api/status",
+      operationSemantics: "read",
       options: { method: "GET", cache: "no-store" },
       responseType: "text",
     })

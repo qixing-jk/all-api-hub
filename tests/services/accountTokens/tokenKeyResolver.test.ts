@@ -17,22 +17,21 @@ import {
   fetchTokenSecretKeyById,
   resolveApiTokenKey,
 } from "~/services/apiService/newApiFamily/default/tokenKeyResolver"
-import { newApiFamilyRequests } from "~/services/apiService/newApiFamily/request"
+import {
+  API_DIRECT_REQUEST_REASONS,
+  API_OPERATION_SEMANTICS,
+} from "~/services/apiTransport/type"
 import { AuthTypeEnum } from "~/types"
 
-const { mockFetchApiData } = vi.hoisted(() => ({
-  mockFetchApiData: vi.fn(),
+const { mockedFetchApiData } = vi.hoisted(() => ({
+  mockedFetchApiData: vi.fn(),
 }))
 
 vi.mock("~/services/apiService/newApiFamily/request", () => ({
   newApiFamilyRequests: {
-    data: mockFetchApiData,
+    data: mockedFetchApiData,
   },
 }))
-
-const mockedFetchApiData = newApiFamilyRequests.data as unknown as ReturnType<
-  typeof vi.fn
->
 
 describe("token key resolver", () => {
   beforeEach(() => {
@@ -99,6 +98,7 @@ describe("token key resolver", () => {
     mockedFetchApiData.mockResolvedValueOnce({ key: "resolved-secret" })
 
     const request = {
+      directRequestReason: API_DIRECT_REQUEST_REASONS.Passive,
       baseUrl: "https://example.com",
       accountId: "account-1",
       auth: {
@@ -108,16 +108,14 @@ describe("token key resolver", () => {
       },
     }
 
-    const result = await resolveApiTokenKey(
-      request as any,
-      {
-        id: 7,
-        key: "sk-abcd************wxyz",
-      } as any,
-    )
+    const result = await resolveApiTokenKey(request, {
+      id: 7,
+      key: "sk-abcd************wxyz",
+    })
 
     expect(mockedFetchApiData).toHaveBeenCalledWith(request, {
       endpoint: "/api/token/7/key",
+      operationSemantics: API_OPERATION_SEMANTICS.Read,
       options: {
         method: "POST",
       },

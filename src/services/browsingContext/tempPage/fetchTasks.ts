@@ -13,6 +13,7 @@ import {
 import { type TEMP_CONTEXT_TASK_KINDS } from "~/services/protectionBypass/contracts"
 import { AuthTypeEnum } from "~/types"
 import {
+  TEMP_WINDOW_RESPONSE_TYPES,
   TEMP_WINDOW_TURNSTILE_STATUSES,
   type TempWindowFetch,
   type TempWindowTurnstileFetch,
@@ -70,7 +71,7 @@ export async function executeTempWindowFetch(
     originUrl,
     fetchUrl,
     fetchOptions,
-    responseType = "json",
+    responseType = TEMP_WINDOW_RESPONSE_TYPES.Json,
     requestId,
   } = request
   const accountId = "accountId" in request ? request.accountId : undefined
@@ -172,6 +173,14 @@ export async function executeTempWindowFetch(
       }
     }
 
+    const scriptChallengeRead =
+      "scriptChallengeRead" in request &&
+      request.scriptChallengeRead === true &&
+      resolvedAuthType === AuthTypeEnum.AccessToken &&
+      rawOptions.credentials === "omit" &&
+      !cookieStoreId &&
+      !useIncognito &&
+      normalizeOrigin(originUrl) === normalizeOrigin(fetchUrl)
     const prepared = await tempWindowBackgroundRuntime.prepareFetchOptions({
       tabId,
       url: fetchUrl,
@@ -180,6 +189,7 @@ export async function executeTempWindowFetch(
       accountId,
       cookieAuthSessionCookie,
       cookieStoreId,
+      scriptChallengeRead,
     })
     for (const ruleId of prepared.ruleIds) {
       ruleIds.add(ruleId)
@@ -191,6 +201,7 @@ export async function executeTempWindowFetch(
       {
         action: RuntimeActionIds.ContentPerformTempWindowFetch,
         ...("siteType" in request ? { siteType: request.siteType } : {}),
+        ...(scriptChallengeRead ? { scriptChallengeRead } : {}),
         requestId: tempRequestId,
         expectedOrigin: normalizeOrigin(originUrl),
         fetchUrl,
@@ -272,7 +283,7 @@ export async function executeTempWindowTurnstileFetch(
     useIncognito,
     fetchUrl,
     fetchOptions,
-    responseType = "json",
+    responseType = TEMP_WINDOW_RESPONSE_TYPES.Json,
     requestId,
     accountId,
     authType,
