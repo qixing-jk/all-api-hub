@@ -56,6 +56,7 @@ export const RESOURCE_FAILURE_CODES = {
 
 export const RESOURCE_FAILURE_RECOVERY_HINTS = {
   InteractiveVerification: "interactive_verification",
+  KeyRevealPermission: "key_reveal_permission",
 } as const
 
 export const RESOURCE_FIELD_ISSUE_CODES = {

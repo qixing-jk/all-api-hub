@@ -449,6 +449,7 @@
     "keyCopied": "Ключ {{name}} скопирован в буфер обмена.",
     "keyDeleted": "Ключ {{name}} удален.",
     "keyDeletedSimple": "Ключ удален.",
+    "keyRevealPermission": "Чтобы просмотреть или скопировать ключ целиком, используйте токен доступа с разрешением api_key:reveal.",
     "keySiteTypeMismatch": "Этот сайт соответствует {{suggestedType}}, но для учётной записи установлено значение {{storedType}}. Установите тип сайта на {{suggestedType}} в «Редактировать учётную запись» и повторите попытку.",
     "keyUpdated": "Ключ {{name}} обновлен.",
     "keyUpdatedSimple": "Ключ обновлен",

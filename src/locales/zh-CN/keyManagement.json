@@ -413,6 +413,7 @@
     "keyCopied": "密钥 {{name}} 已复制到剪贴板",
     "keyDeleted": "密钥 {{name}} 已删除",
     "keyDeletedSimple": "密钥已删除",
+    "keyRevealPermission": "查看或复制完整密钥需要 api_key:reveal 权限，请使用已授予该权限的访问令牌。",
     "keySiteTypeMismatch": "该站点本身对应「{{suggestedType}}」，而账号当前是「{{storedType}}」。请在「编辑账号」把站点类型改为「{{suggestedType}}」后重试。",
     "keyUpdated": "密钥 {{name}} 已更新",
     "keyUpdatedSimple": "密钥已更新",

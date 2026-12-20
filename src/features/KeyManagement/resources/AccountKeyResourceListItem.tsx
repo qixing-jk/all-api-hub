@@ -136,6 +136,7 @@ export function AccountKeyResourceListItem({
     secretControls,
     associatedProfileWithSecret,
     hasAssociatedSecret,
+    resolving,
     copy: copyDisclosedKey,
   } = useAccountKeySecretDisclosure({
     account,
@@ -328,6 +329,7 @@ export function AccountKeyResourceListItem({
                 pendingAction={pendingAction}
                 association={association}
                 copyKey={copyDisclosedKey}
+                copyDisabled={resolving}
                 handleEditKey={(_key, intent) => {
                   if (
                     intent === editActions.Enable ||

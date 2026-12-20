@@ -10,6 +10,7 @@ import { getInHandResourceSecret } from "~/services/accounts/keys/accountKeyAuth
 import { buildAccountKeyResourceOpenInput } from "~/services/accounts/keys/accountKeyResourceOpenInput"
 import {
   ACCOUNT_RUNTIME_KEY_STATUSES,
+  AccountRuntimeKeySecretUnavailableError,
   buildAccountKeyResourceRuntimeKeyFromFacts,
   buildAccountRuntimeKeyAccount,
   buildServiceCredentialRuntimeKey,
@@ -63,6 +64,8 @@ import {
 } from "~/services/protectionBypass/contracts"
 import { AuthTypeEnum, type DisplaySiteData, type SiteAccount } from "~/types"
 import { getCurrentTempWindowRequestSource } from "~/utils/browser/tempWindowRequestSource"
+
+export { AccountRuntimeKeySecretUnavailableError }
 
 const hasNonEmptyString = (value: unknown): value is string =>
   typeof value === "string" && value.trim().length > 0
@@ -372,15 +375,6 @@ export const ACCOUNT_RUNTIME_KEY_SECRET_SOURCES = {
 type AccountRuntimeKeySecretSource =
   (typeof ACCOUNT_RUNTIME_KEY_SECRET_SOURCES)[keyof typeof ACCOUNT_RUNTIME_KEY_SECRET_SOURCES]
 
-export class AccountRuntimeKeySecretUnavailableError extends Error {
-  readonly code = "ACCOUNT_RUNTIME_KEY_SECRET_UNAVAILABLE"
-
-  constructor(readonly reason: string) {
-    super(`account_runtime_key_secret_unavailable:${reason}`)
-    this.name = "AccountRuntimeKeySecretUnavailableError"
-  }
-}
-
 interface AccountKeyReadOptions {
   signal?: AbortSignal
   protectionBypassExecution?: ProtectionBypassExecution
@@ -549,14 +543,15 @@ const requireResolvedProviderAccountKeyResourceSecret = (
   resolution: AccountRuntimeKeyResolution,
 ) => {
   if (
-    resolution.kind !== ACCOUNT_KEY_RUNTIME_KEY_RESOLUTION_KINDS.Resolved ||
-    !resolution.secret.trim()
+    resolution.kind === ACCOUNT_KEY_RUNTIME_KEY_RESOLUTION_KINDS.Unavailable
   ) {
     throw new AccountRuntimeKeySecretUnavailableError(
-      resolution.kind === ACCOUNT_KEY_RUNTIME_KEY_RESOLUTION_KINDS.Unavailable
-        ? resolution.failure?.code || "provider-resolution-failed"
-        : "empty-provider-secret",
+      resolution.failure?.code || "provider-resolution-failed",
+      resolution.failure?.recoveryHint,
     )
+  }
+  if (!resolution.secret.trim()) {
+    throw new AccountRuntimeKeySecretUnavailableError("empty-provider-secret")
   }
   return resolution.secret
 }

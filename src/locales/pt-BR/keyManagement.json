@@ -437,6 +437,7 @@
     "keyCopied": "Chave {{name}} copiada para a área de transferência",
     "keyDeleted": "Chave {{name}} excluída",
     "keyDeletedSimple": "Chave excluída",
+    "keyRevealPermission": "Para ver ou copiar a chave completa, use um token de acesso com a permissão api_key:reveal.",
     "keySiteTypeMismatch": "Este site corresponde a {{suggestedType}}, mas a conta está definida como {{storedType}}. Altere o Tipo de site para {{suggestedType}} em “Editar conta” e tente novamente.",
     "keyUpdated": "Chave {{name}} atualizada",
     "keyUpdatedSimple": "Chave atualizada",

@@ -425,6 +425,7 @@
     "keyCopied": "Key {{name}} copied to clipboard",
     "keyDeleted": "Key {{name}} deleted",
     "keyDeletedSimple": "Key deleted",
+    "keyRevealPermission": "To view or copy the full key, use an access token with the api_key:reveal permission.",
     "keySiteTypeMismatch": "This site matches {{suggestedType}}, but the account is set to {{storedType}}. Set the Site Type to {{suggestedType}} in 'Edit Account' and try again.",
     "keyUpdated": "Key {{name}} updated",
     "keyUpdatedSimple": "Key updated",

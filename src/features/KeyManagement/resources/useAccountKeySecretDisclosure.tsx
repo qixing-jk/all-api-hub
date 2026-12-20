@@ -163,6 +163,7 @@ export function useAccountKeySecretDisclosure({
     secretControls,
     associatedProfileWithSecret,
     hasAssociatedSecret,
+    resolving: disclosure.resolving,
     copy: disclosure.copy,
   }
 }

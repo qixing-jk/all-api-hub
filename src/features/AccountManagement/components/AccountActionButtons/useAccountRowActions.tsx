@@ -9,6 +9,7 @@ import { useAccountDataContext } from "~/features/AccountManagement/data/Account
 import { useAccountDialogActions } from "~/features/AccountManagement/dialogs/useDialogStateContext"
 import { useCheckInRedetection } from "~/features/CheckIn/useCheckInRedetection"
 import { useCheckInFeedback } from "~/features/CheckInFeedback/useCheckInFeedback"
+import { keySecretFailureMessage } from "~/features/KeyManagement/presentation/keySecretFailure"
 import { exportShareSnapshotWithToast } from "~/features/ShareSnapshots/utils/exportShareSnapshotWithToast"
 import { useAccountKeyProvisioning } from "~/features/TokenProvisioning/creation/useAccountKeyProvisioning"
 import toast from "~/lib/notify"
@@ -91,6 +92,7 @@ export function useAccountRowActions({
   const { t } = useTranslation([
     "account",
     "shareSnapshots",
+    "keyManagement",
     "messages",
     "common",
   ])
@@ -258,13 +260,26 @@ export function useAccountRowActions({
         })
       }
     } catch (error) {
-      logger.error("Failed to fetch key list", {
+      logger.error("Failed to copy account key", {
+        failureStage,
         diagnostic: toSanitizedErrorSummary(error, Array.from(secretsToRedact)),
         siteId: site.id,
         siteType: site.siteType,
       })
-      const errorMessage = getErrorMessage(error)
-      toast.error(t("actions.fetchKeyListFailed", { errorMessage }))
+      if (failureStage === PRODUCT_ANALYTICS_FAILURE_STAGES.Request) {
+        toast.error(
+          t("actions.fetchKeyListFailed", {
+            errorMessage: getErrorMessage(error),
+          }),
+        )
+      } else if (failureStage === PRODUCT_ANALYTICS_FAILURE_STAGES.Response) {
+        toast.error(
+          keySecretFailureMessage(error, t) ??
+            t("keyManagement:messages.revealFailed"),
+        )
+      } else {
+        toast.error(t("common:feedback.copyFailed"))
+      }
       // Fallback to opening dialog
       onCopyKey(site)
       tracker.complete(PRODUCT_ANALYTICS_RESULTS.Failure, {

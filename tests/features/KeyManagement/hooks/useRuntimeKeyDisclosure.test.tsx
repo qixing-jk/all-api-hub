@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { SITE_TYPES } from "~/constants/siteType"
 import { useRuntimeKeyDisclosure } from "~/features/KeyManagement/components/RuntimeKeyActions/useRuntimeKeyDisclosure"
 import { buildAccountKeyResourceRuntimeKey } from "~/services/accounts/keys/accountRuntimeKeys"
+import { buildKeyRevealPermissionError } from "~~/tests/test-utils/accountKeyFixtures"
 import { createDeferred } from "~~/tests/test-utils/deferred"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 import { createAccount } from "~~/tests/utils/keyManagementFactories"
@@ -230,6 +231,35 @@ describe("native runtime key disclosure", () => {
     expect(error).toHaveBeenCalledWith(
       "messages.revealFailed messages.keySiteTypeMismatch",
     )
+  })
+
+  it.each(["toggle", "copy"] as const)(
+    "explains a missing reveal permission on %s",
+    async (action) => {
+      resolveSecret.mockRejectedValueOnce(buildKeyRevealPermissionError())
+      const view = renderDisclosure()
+      await act(async () => view.result.current[action]())
+      expect(error).toHaveBeenCalledWith(
+        "keyManagement:messages.keyRevealPermission",
+      )
+      expect(writeText).not.toHaveBeenCalled()
+      expect(view.result.current.secret).toBeNull()
+    },
+  )
+
+  it("places narrow-screen permission guidance above the key controls", async () => {
+    vi.stubGlobal("innerWidth", 390)
+    try {
+      resolveSecret.mockRejectedValueOnce(buildKeyRevealPermissionError())
+      const view = renderDisclosure()
+      await act(async () => view.result.current.copy())
+      expect(error).toHaveBeenCalledWith(
+        "keyManagement:messages.keyRevealPermission",
+        { position: "top-center" },
+      )
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it("keeps the plain failure when no site type advice applies", async () => {
