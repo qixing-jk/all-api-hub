@@ -284,6 +284,7 @@
         "desc": "Khi làm mới tài khoản, hệ thống chỉ kiểm tra và hiển thị trạng thái điểm danh hôm nay, không thực hiện điểm danh.",
         "disabled": "Trang web hiện chưa bật tính năng điểm danh nên tự động điểm danh đang tạm dừng.",
         "label": "Chưa xác nhận được phương thức điểm danh tích hợp",
+        "manualOnly": "Mở trang nhiệm vụ của trang web từ danh sách tài khoản để điểm danh thủ công.",
         "pending": "Có phương thức điểm danh tiềm năng. Hãy phát hiện lại để xác nhận bản triển khai này có hỗ trợ hay không.",
         "unavailable": "Tạm thời không thể đọc trạng thái điểm danh hôm nay. Phương thức đã chọn và cài đặt tự động vẫn được giữ; hãy thử lại hoặc đăng nhập lại nếu cần.",
         "unknown": "Chưa thể xác nhận phương thức điểm danh. Hãy phát hiện lại, hoặc nhập đường dẫn API điểm danh ở dưới nếu trang đã đổi endpoint đó.",

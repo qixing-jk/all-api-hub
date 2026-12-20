@@ -655,6 +655,19 @@ describe("SiteInfo", () => {
     )
   })
 
+  it("explains how to reach the manual task page after enabling a disabled NofxOne account", () => {
+    render(
+      <SiteInfo
+        site={buildSite({ siteType: SITE_TYPES.NOFXONE, disabled: true })}
+      />,
+    )
+    const action = screen.getByRole("button", {
+      name: "account:list.site.checkInManualOnlyDisabled",
+    })
+    expect(action).toBeDisabled()
+    expect(action).not.toHaveAttribute("aria-description")
+  })
+
   it("opens the site instead of offering a futile refresh for methods without status readback", async () => {
     const checkIn = createCompatibilityCheckInConfig({
       siteType: SITE_TYPES.ANYROUTER,

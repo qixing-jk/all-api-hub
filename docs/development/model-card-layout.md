@@ -109,7 +109,7 @@ For a focused check, run `pnpm e2e e2e/modelCardPreview.spec.ts e2e/modelCardAcc
 
 ### Coverage by primary site
 
-The [registry check](../../tests/features/DevPanel/modelCardScenarios.test.ts) compares the union of account and management identifiers with the primary assignments and checks every applicable account source against the actual replay results. The 57 identifiers include 49 with a model source (40 direct, seven provider catalogs and two runtime-key catalogs), one without a source and seven management-only types. The 65 packets produce 79 cards. A packet can return several models, or none. Shapes organize the samples. They never select a layout.
+The [registry check](../../tests/features/DevPanel/modelCardScenarios.test.ts) compares the union of account and management identifiers with the primary assignments and checks every applicable account source against the actual replay results. The 58 identifiers include 49 with a model source (40 direct, seven provider catalogs and two runtime-key catalogs), two without a source (VoAPI v2 and NofxOne) and seven management-only types. The 65 packets produce 79 cards. A packet can return several models, or none. Shapes organize the samples. They never select a layout.
 
 | Shape | Sites | Packets | Cards | Distinguishing cases |
 | --- | ---: | ---: | ---: | --- |

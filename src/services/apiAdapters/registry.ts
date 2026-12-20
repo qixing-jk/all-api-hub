@@ -45,6 +45,7 @@ import { veloeraManagedSiteCapabilities } from "./managedSites/veloera"
 import { midcodeCapabilities } from "./midcode"
 import { nanoGptCapabilities } from "./nanogpt"
 import { createNewApiCapabilities } from "./newApi"
+import { nofxoneCapabilities } from "./nofxone"
 import { novitaCapabilities } from "./novita"
 import { openRouterCapabilities } from "./openrouter"
 import { pmApiCapabilities } from "./pmapi"
@@ -128,6 +129,7 @@ const accountCapabilityFactories = {
   [ACCOUNT_SITE_ADAPTER_FAMILIES.Bananarouter]: () => bananaRouterCapabilities,
   [ACCOUNT_SITE_ADAPTER_FAMILIES.TeamRouter]: () => teamRouterCapabilities,
   [ACCOUNT_SITE_ADAPTER_FAMILIES.Midcode]: () => midcodeCapabilities,
+  [ACCOUNT_SITE_ADAPTER_FAMILIES.Nofxone]: () => nofxoneCapabilities,
   [ACCOUNT_SITE_ADAPTER_FAMILIES.KimiOpenPlatform]: (siteType) =>
     createKimiOpenPlatformCapabilities(siteType as AccountSiteType),
   [ACCOUNT_SITE_ADAPTER_FAMILIES.Grsai]: () => grsaiCapabilities,

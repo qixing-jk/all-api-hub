@@ -22,6 +22,7 @@ import { krillBrowserIdentity } from "~/services/apiAdapters/krill/browserIdenti
 import { midcodeBrowserIdentity } from "~/services/apiAdapters/midcode/browserIdentity"
 import { nanoGptBrowserIdentity } from "~/services/apiAdapters/nanogpt/browserIdentity"
 import { newApiBrowserIdentity } from "~/services/apiAdapters/newApi/account/browserIdentity"
+import { nofxoneBrowserIdentity } from "~/services/apiAdapters/nofxone/browserIdentity"
 import { novitaAccountDetectionPrivacy } from "~/services/apiAdapters/novita/accountDetection"
 import { openRouterAccountDetectionPrivacy } from "~/services/apiAdapters/openrouter/account/accountDetection"
 import { openRouterBrowserIdentity } from "~/services/apiAdapters/openrouter/account/browserIdentity"
@@ -206,6 +207,7 @@ const siteBrowserAdapters: readonly {
     sessionExtractor: midcodeContentSessionExtractor,
     identity: midcodeBrowserIdentity,
   },
+  { identity: nofxoneBrowserIdentity },
   {
     sessionExtractor: compatibleUserContentSessionExtractor,
     identity: newApiBrowserIdentity,

@@ -6,6 +6,7 @@ import {
   CHECK_IN_METHOD_TODAY_STATUSES,
   CHECK_IN_SELECTION_STATUSES,
 } from "~/constants/checkIn"
+import { getAccountSiteDefinition } from "~/services/accountSiteDefinitions"
 import {
   inspectAccountCheckIn,
   resolveSelectedCheckInMethod,
@@ -29,6 +30,7 @@ export const SITE_CHECK_IN_DISPLAY_KINDS = {
 } as const
 
 export const ACCOUNT_CHECK_IN_AUTOMATION_KINDS = {
+  ManualOnly: "manual-only",
   AccountDisabled: "account-disabled",
   Disabled: "disabled",
   GloballyDisabled: "globally-disabled",
@@ -108,6 +110,10 @@ export function getSiteCheckInDisplayState(
   }
   const methodId = resolveSelectedCheckInMethod(input)
   if (!methodId) {
+    if (
+      getAccountSiteDefinition(account.siteType)?.onboarding?.manualCheckInOnly
+    )
+      return { kind: SITE_CHECK_IN_DISPLAY_KINDS.Manual }
     if (!account.checkIn.automaticExecutionEnabled) return null
     const inspection = inspectAccountCheckIn(input)
     return {
@@ -168,6 +174,8 @@ export function getAccountCheckInAutomationState(
   account: StatusAccount,
   globalEnabled: boolean,
 ) {
+  if (getAccountSiteDefinition(account.siteType)?.onboarding?.manualCheckInOnly)
+    return { kind: ACCOUNT_CHECK_IN_AUTOMATION_KINDS.ManualOnly }
   if (account.disabled)
     return { kind: ACCOUNT_CHECK_IN_AUTOMATION_KINDS.AccountDisabled }
   if (!account.checkIn.automaticExecutionEnabled)

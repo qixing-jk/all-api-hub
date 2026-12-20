@@ -13,7 +13,10 @@ import {
   KEY_RESOURCE_CARD_STATUSES,
   KEY_RESOURCE_FACT_LAYOUTS,
 } from "~/features/KeyManagement/presentation/keyResourceCard"
-import { getKeyResourcePresentationPolicy } from "~/features/KeyManagement/presentation/keyResourcePresentationPolicy"
+import {
+  getKeyResourcePresentationPolicy,
+  KEY_RESOURCE_CARD_KINDS,
+} from "~/features/KeyManagement/presentation/keyResourcePresentationPolicy"
 import { buildNewApiFamilyFields } from "~/features/KeyManagement/presentation/newApiFamilyKeyResourceFieldPolicy"
 import { openRouterKeyResourceCardAdapter } from "~/features/KeyManagement/presentation/openRouterKeyResourceCard"
 import {
@@ -46,6 +49,10 @@ import {
   POINTS_KEY_FIELDS,
   POINTS_KEY_STRATEGIES,
 } from "~/services/apiAdapters/newApi/keys/qulinkKeyFields"
+import {
+  NOFXONE_KEY_FIELDS,
+  NOFXONE_POINTS_ASSET,
+} from "~/services/apiService/nofxone/constants"
 import { formatLocaleDateTime } from "~/utils/core/formatters"
 import { TIME_DISPLAY_MODES } from "~/utils/core/timeDisplay"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
@@ -65,6 +72,98 @@ const fixtureBudget = (
   )
 
 const t = ((key: string) => key) as TFunction
+
+it("uses native account-key facts for NofxOne instead of hiding its group and points quota", () => {
+  const policy = getKeyResourcePresentationPolicy(SITE_TYPES.NOFXONE)
+  const row = {
+    kind: KEY_MANAGEMENT_DISPLAY_ROW_KINDS.AccountKeyResource,
+    rowKey: "nofxone-key",
+    accountId: "user-1",
+    accountName: "NofxOne",
+    scopeName: "NofxOne",
+    facts: {
+      ref: {
+        accountId: "user-1",
+        siteType: SITE_TYPES.NOFXONE,
+        scopeKey: "account",
+        resourceId: "1",
+      },
+      displayName: "Project key",
+      maskedLabel: "secret…last",
+      status: ACCOUNT_KEY_RESOURCE_STATUSES.Disabled,
+      detailAvailability: ACCOUNT_KEY_DETAIL_AVAILABILITIES.Complete,
+      displayFacts: [
+        fixtureBudget({
+          fieldId: NOFXONE_KEY_FIELDS.Quota,
+          asset: NOFXONE_POINTS_ASSET,
+          limitState: BUDGET_LIMIT_STATES.Unconfigured,
+          window: { kind: BUDGET_WINDOW_KINDS.Lifetime },
+        }),
+        {
+          fieldId: "group",
+          kind: ACCOUNT_KEY_DISPLAY_FACT_KINDS.Group,
+          value: "GPT group",
+          emptyValue: ACCOUNT_KEY_GROUP_EMPTY_VALUES.AccountGroup,
+        },
+      ],
+      fields: [],
+      actions: { canUpdate: false, canDelete: false },
+    },
+  } as NativeKeyManagementRow
+
+  const card = getAccountKeyResourceCardAdapter(
+    SITE_TYPES.NOFXONE,
+  ).buildPresentation(row, t, { hasAssociatedSecret: true })
+
+  expect(card.summaryFacts.map((f) => f.id)).toEqual([
+    "group",
+    NOFXONE_KEY_FIELDS.Quota,
+  ])
+  expect(card.summaryFacts[1]).toMatchObject({
+    layout: KEY_RESOURCE_FACT_LAYOUTS.Wide,
+  })
+  expect(card.detailFacts).toEqual([])
+  const withLimit = getAccountKeyResourceCardAdapter(
+    SITE_TYPES.NOFXONE,
+  ).buildPresentation(
+    {
+      ...row,
+      facts: {
+        ...row.facts,
+        displayFacts: [
+          ...row.facts.displayFacts!,
+          fixtureBudget({
+            fieldId: NOFXONE_KEY_FIELDS.FiveHours,
+            asset: NOFXONE_POINTS_ASSET,
+            limitState: BUDGET_LIMIT_STATES.Finite,
+            limit: "12",
+            window: {
+              kind: BUDGET_WINDOW_KINDS.Unknown,
+              period: BUDGET_PERIODS.FiveHours,
+            },
+          }),
+        ],
+      },
+    },
+    t,
+    { hasAssociatedSecret: false },
+  )
+  expect(withLimit.summaryFacts.map((f) => f.id)).toEqual([
+    "group",
+    NOFXONE_KEY_FIELDS.Quota,
+  ])
+  expect(withLimit.detailFacts.map((f) => f.id)).toEqual([
+    NOFXONE_KEY_FIELDS.FiveHours,
+  ])
+  expect(policy.card).toBe(KEY_RESOURCE_CARD_KINDS.Native)
+  expect(policy.createUnavailableReason?.(t)).toBe(
+    "keyManagement:native.editor.nofxone.createUnavailable",
+  )
+  expect(card.contextFact).toMatchObject({
+    label: "keyManagement:keyDetails.group",
+    value: "GPT group",
+  })
+})
 
 it("renders a localized budget period from the extracted application resources", async () => {
   const i18n = createInstance()

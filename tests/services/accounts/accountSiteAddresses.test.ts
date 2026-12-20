@@ -5,8 +5,30 @@ import {
   findDeclaredInferenceRoots,
   resolveAccountSiteAddresses,
 } from "~/services/accounts/accountSiteProfile/addresses"
+import { normalizeAccountSiteProfileUrlForManagedChannel } from "~/services/accounts/accountSiteProfile/urls"
 
 describe("account site address roles", () => {
+  it("keeps NofxOne cookies on the console and sends inference and exports to the direct gateway", () => {
+    const siteType = SITE_TYPES.NOFXONE
+    const siteUrl = "https://nofxone.com"
+    expect(resolveAccountSiteAddresses({ siteType, siteUrl })).toEqual({
+      browserBaseUrl: siteUrl,
+      managementApiBaseUrl: siteUrl,
+      inferenceApi: {
+        openAiCompatible: {
+          root: "https://global.nofx.one",
+          mount: "https://global.nofx.one/v1",
+        },
+      },
+    })
+    expect(
+      normalizeAccountSiteProfileUrlForManagedChannel({
+        siteType,
+        url: siteUrl,
+      }),
+    ).toBe("https://global.nofx.one")
+  })
+
   it.each(["https://grsai.com", "https://grsai.ai"])(
     "routes Grsai inference away from its console at %s",
     (siteUrl) => {

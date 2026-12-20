@@ -30,6 +30,7 @@ import {
 } from "~/services/accounts/accountKeyAutoProvisioning/messaging"
 import { canCreateAccountKeyResources } from "~/services/accounts/keys/keyProductCapabilities"
 import {
+  getExternalKeyManagementUrl,
   resolveAccountSiteRouteUrl,
   SITE_ROUTE_KINDS,
 } from "~/services/accounts/utils/siteRouteResolver"
@@ -436,6 +437,9 @@ export function useKeyManagementViewModel(
 
   // The view consumes availability facts without coordinating both inventories.
   const headerState = {
+    keyConsoleUrl: selectedAddTokenScopeAccount
+      ? getExternalKeyManagementUrl(selectedAddTokenScopeAccount)
+      : null,
     onOpenSelectedAccountConsole:
       selectedAddTokenScopeAccount &&
       getSiteTypeCapabilities(

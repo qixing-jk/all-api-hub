@@ -1,5 +1,5 @@
 import { http, HttpResponse } from "msw"
-import { beforeEach, expect, it, vi } from "vitest"
+import { beforeEach, expect, it, onTestFinished, vi } from "vitest"
 
 import { Storage } from "@plasmohq/storage"
 
@@ -30,11 +30,13 @@ import { fetchAccountData as fetchNanoGptAccountData } from "~/services/apiServi
 import { NEW_API_FINANCIAL_CONTRACT_VERSIONS } from "~/services/apiService/newApiFamily/financialContractVersions"
 import { newApiQuotaAsset } from "~/services/apiService/newApiFamily/quotaAsset"
 import { fetchAccountBalance as fetchRixBalance } from "~/services/apiService/newApiFamily/variants/rixApi"
+import { fetchNofxoneAccountData } from "~/services/apiService/nofxone"
 import { fetchAccountData as fetchNovitaAccountData } from "~/services/apiService/novita/accountData"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import { ACCOUNT_STORAGE_KEYS } from "~/services/core/storageKeys"
 import { AuthTypeEnum, SiteHealthStatus, type SiteAccount } from "~/types"
 import { server } from "~~/tests/msw/server"
+import { installCookieTransport } from "~~/tests/test-utils/cookieTransport"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
 
 type RefreshMode = "ordinary" | "editor"
@@ -104,6 +106,78 @@ async function refreshAccount(
   expect(stored).not.toBeNull()
   return stored!
 }
+
+it.each<RefreshMode>(["ordinary", "editor"])(
+  "%s refresh recovers the same NofxOne points after a dashboard outage",
+  async (mode) => {
+    const baseUrl = "https://nofxone.com"
+    let account = buildSiteAccount({
+      id: "nofx-" + mode,
+      site_type: SITE_TYPES.NOFXONE,
+      site_url: baseUrl,
+      authType: AuthTypeEnum.Cookie,
+    })
+    delete account.account_info.quota
+    onTestFinished(() => {
+      vi.restoreAllMocks()
+    })
+    const userId = String(account.account_info.id)
+    let points: string | null = "11.5"
+    installCookieTransport("__Secure-better-auth.session_token", "nofxone.com")
+    server.use(
+      http.get(baseUrl + "/api/auth/get-session", () =>
+        HttpResponse.json({
+          session: { userId },
+          user: { id: userId, name: "User" },
+        }),
+      ),
+      http.get(baseUrl + "/en/dashboard", () =>
+        points === null
+          ? new HttpResponse(null, { status: 503 })
+          : HttpResponse.html(
+              '<div data-slot="card"><div data-slot="card-description">Remaining points</div><div data-slot="card-content"><p>$' +
+                points +
+                " points</p></div></div>",
+            ),
+      ),
+    )
+    await saveAccount(account)
+    const accept = async () => {
+      account = await refreshAccount(mode, account, () =>
+        fetchNofxoneAccountData({
+          baseUrl,
+          accountId: account.id,
+          directRequestReason: API_DIRECT_REQUEST_REASONS.CallerManaged,
+          auth: { authType: AuthTypeEnum.Cookie, userId },
+          checkIn: account.checkIn,
+        }),
+      )
+      return account.account_info.balance
+    }
+    expect((await accept())?.coverage).toBe("complete")
+    points = null
+    expect(await accept()).toMatchObject({
+      coverage: "partial",
+      positions: [
+        {
+          asset: { id: "nofxone-points" },
+          amount: { status: "stale", value: "11.5" },
+        },
+      ],
+    })
+    for (points of ["7.25", "0"]) {
+      expect(await accept()).toMatchObject({
+        coverage: "complete",
+        positions: [
+          {
+            asset: { id: "nofxone-points" },
+            amount: { status: "known", value: points },
+          },
+        ],
+      })
+    }
+  },
+)
 
 it.each<RefreshMode>(["ordinary", "editor"])(
   "%s refresh replaces equivalent Rix wallet dialects and retains failed readings",

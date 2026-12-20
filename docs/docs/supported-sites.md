@@ -66,6 +66,7 @@
 | MidCode | 独立 AI API 聚合网关，提供多协议模型接口、积分计费、分组路由与密钥管理。 | [主站](https://midcode.cc/) |
 | Router Park | 提供 AI 模型接口和开发者论坛的独立中转平台。 | [官网](https://routerpark.com/) |
 | GPT-GOD | 提供多模型对话和 OpenAI、Anthropic 兼容 API 的独立平台。 | [官网](https://gptgod.online/) |
+| NofxOne | 提供按积分计费的 AI 模型 API 和开发者接入工具。 | [官网](https://nofxone.com/) |
 
 ## ❤️ 推荐赞助站点
 

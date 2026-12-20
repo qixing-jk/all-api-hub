@@ -682,6 +682,10 @@
         "zdr": "ゼロデータ保持",
         "zdrPolicy": "プライバシールーティング"
       },
+      "nofxone": {
+        "createUnavailable": "All API Hub では NofxOne キーを読み取れますが、ここでは作成できません。NofxOne コンソールでキーを管理してください。",
+        "pointsQuota": "ポイント上限"
+      },
       "novita": {
         "allEnabled": "有効なすべてのモデル",
         "allowedIps": "許可する IP",

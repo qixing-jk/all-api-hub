@@ -695,6 +695,10 @@
         "zdr": "Zero Data Retention",
         "zdrPolicy": "Privacy routing"
       },
+      "nofxone": {
+        "createUnavailable": "All API Hub can read NofxOne keys but cannot create them here. Open the NofxOne console to manage keys.",
+        "pointsQuota": "Points quota"
+      },
       "novita": {
         "allEnabled": "All enabled models",
         "allowedIps": "Allowed IPs",

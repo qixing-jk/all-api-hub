@@ -147,6 +147,10 @@ import {
   NANOGPT_HOSTNAMES,
   NANOGPT_INFERENCE_BASE_URL,
   NANOGPT_WEB_ORIGIN,
+  NOFXONE_DISPLAY_NAME,
+  NOFXONE_HOSTNAMES,
+  NOFXONE_INFERENCE_ORIGIN,
+  NOFXONE_WEB_ORIGIN,
   NOVITA_DISPLAY_NAME,
   NOVITA_HOSTNAMES,
   NOVITA_WEB_ORIGIN,
@@ -313,6 +317,7 @@ export const ACCOUNT_SITE_TYPE_ORDER = [
   SITE_TYPES.TEAMO_ROUTER,
   SITE_TYPES.REFABLE,
   SITE_TYPES.MIDCODE,
+  SITE_TYPES.NOFXONE,
   SITE_TYPES.ROUTERPARK,
   SITE_TYPES.GPTGOD,
   SITE_TYPES.UNKNOWN,
@@ -2946,6 +2951,60 @@ const COMPATIBLE_ACCOUNT_SITE_DEFINITIONS = [
         inferFromHostname: true,
         storageOrigin: MIDCODE_WEB_ORIGIN,
         duplicateOrigin: MIDCODE_WEB_ORIGIN,
+      },
+    },
+  },
+  {
+    siteType: SITE_TYPES.NOFXONE,
+    scopes: ACCOUNT_SCOPE,
+    adapterFamily: ACCOUNT_SITE_ADAPTER_FAMILIES.Nofxone,
+    onboarding: {
+      displayName: NOFXONE_DISPLAY_NAME,
+      // Daily check-in is a Discord command linked from the task center.
+      manualCheckInOnly: true,
+      detection: { hostnames: NOFXONE_HOSTNAMES },
+      routes: {
+        loginPath: "/en/sign-in",
+        usagePath: "/en/usage",
+        adminCredentialsPath: "/en/api-keys",
+        checkInPath: "/en/tasks",
+        accessTokenPath: null,
+        redeemPath: null,
+        siteAnnouncementsPath: null,
+      },
+    },
+    productProfile: {
+      metrics: {
+        deferredTodayStatsAvailability:
+          createUnsupportedTodayStatsAvailability(),
+        legacyTodayStatsAvailability: createUnsupportedTodayStatsAvailability(),
+      },
+      auth: {
+        usesBrowserCookieSession: true,
+        allowedAuthTypes: [ACCOUNT_SITE_AUTH_TYPES.Cookie],
+        defaultAuthType: ACCOUNT_SITE_AUTH_TYPES.Cookie,
+        defaultAuthHostnames: NOFXONE_HOSTNAMES,
+      },
+      identity: {
+        usernameRequired: false,
+        storedUserIdentityFields: ["id", "username"],
+      },
+      modelList: {
+        statusScope: ACCOUNT_SITE_MODEL_LIST_STATUS_SCOPES.Account,
+        displayCapabilitiesSource:
+          ACCOUNT_SITE_MODEL_LIST_DISPLAY_CAPABILITY_SOURCES.Profile,
+        groupSemantics: ACCOUNT_SITE_MODEL_LIST_GROUP_SEMANTICS.NOT_APPLICABLE,
+      },
+      urls: {
+        recognizedHostnames: NOFXONE_HOSTNAMES,
+        inferFromHostname: true,
+        storageOrigin: NOFXONE_WEB_ORIGIN,
+        duplicateOrigin: NOFXONE_WEB_ORIGIN,
+        managedChannelOrigin: NOFXONE_INFERENCE_ORIGIN,
+        useGatewayForAccountRowActions: true,
+        inferenceApiBaseUrls: {
+          openAiCompatible: `${NOFXONE_INFERENCE_ORIGIN}/v1`,
+        },
       },
     },
   },

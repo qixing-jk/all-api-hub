@@ -63,6 +63,7 @@ export const SITE_TYPES = {
   TEAMO_ROUTER: "teamorouter",
   REFABLE: "refable",
   MIDCODE: "midcode",
+  NOFXONE: "nofxone",
   ROUTERPARK: "routerpark",
   UNKNOWN: "unknown",
 } as const
@@ -551,6 +552,12 @@ export const MIDCODE_HOSTNAMES = [
 export const MIDCODE_DISPLAY_NAME = "MidCode"
 /** Saved console origin used by account requests and the invite link. */
 export const MIDCODE_WEB_ORIGIN = `https://${MIDCODE_HOSTNAMES[0]}`
+
+/** NofxOne account reads use its standalone Better Auth console session. */
+export const NOFXONE_HOSTNAMES = ["nofxone.com"] as const
+export const NOFXONE_DISPLAY_NAME = "NofxOne"
+export const NOFXONE_INFERENCE_ORIGIN = "https://global.nofx.one"
+export const NOFXONE_WEB_ORIGIN = `https://${NOFXONE_HOSTNAMES[0]}`
 
 /** Returns whether the supplied URL belongs to a verified MidCode console host. */
 export function isCanonicalMidcodeUrl(value: string): boolean {

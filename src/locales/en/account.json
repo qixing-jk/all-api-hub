@@ -511,6 +511,7 @@
       "checkInAutomationGloballyDisabled": "Account automatic check-in is enabled, but the global switch is off",
       "checkInLastKnownChecked": "Last confirmed checked in: {{time}}",
       "checkInLastKnownNotChecked": "Last confirmed not checked in: {{time}}",
+      "checkInManualOnlyDisabled": "Account disabled. Enable it to open the site’s task page from the account list and check in manually.",
       "checkInNeedsConfiguration": "Automatic check-in needs configuration: {{reason}}. Click to edit the account",
       "checkInNeedsRedetection": "Check-in method needs re-detection: {{reason}}. Click to re-detect",
       "checkInRefreshPartial": "Account data for {{accountName}} was refreshed, but check-in status could not be updated. Please retry",

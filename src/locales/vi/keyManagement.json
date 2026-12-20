@@ -682,6 +682,10 @@
         "zdr": "Không lưu giữ dữ liệu",
         "zdrPolicy": "Định tuyến quyền riêng tư"
       },
+      "nofxone": {
+        "createUnavailable": "All API Hub có thể đọc khóa NofxOne nhưng không thể tạo khóa tại đây. Hãy quản lý khóa trong bảng điều khiển NofxOne.",
+        "pointsQuota": "Hạn mức điểm"
+      },
       "novita": {
         "allEnabled": "Tất cả mô hình đã bật",
         "allowedIps": "IP được phép",

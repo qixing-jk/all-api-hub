@@ -128,6 +128,8 @@ export function SiteInfoCheckInIndicators({
     translateAutoCheckinSkipReason(t, toAutoCheckinSkipReason(reason))
   const automationDescription = (() => {
     switch (automation.kind) {
+      case ACCOUNT_CHECK_IN_AUTOMATION_KINDS.ManualOnly:
+        return undefined
       case ACCOUNT_CHECK_IN_AUTOMATION_KINDS.AccountDisabled:
         return t("list.site.checkInAccountDisabled")
       case ACCOUNT_CHECK_IN_AUTOMATION_KINDS.GloballyDisabled:
@@ -210,7 +212,11 @@ export function SiteInfoCheckInIndicators({
         return `${failure} · ${previous}`
       }
       case SITE_CHECK_IN_DISPLAY_KINDS.Manual:
-        return t("list.site.checkInStatusManual")
+        if (automation.kind !== ACCOUNT_CHECK_IN_AUTOMATION_KINDS.ManualOnly)
+          return t("list.site.checkInStatusManual")
+        return isAccountDisabled
+          ? t("list.site.checkInManualOnlyDisabled")
+          : t("accountDialog:form.checkIn.status.manualOnly")
       default:
         return t("list.site.checkInStatusPending")
     }
@@ -242,11 +248,13 @@ export function SiteInfoCheckInIndicators({
     <>
       {selectionDialog}
       <div className="flex shrink-0 items-center">
-        <div className="gap-y-density-1 flex items-center gap-x-1">
+        <div className="flex items-center gap-x-1 gap-y-density-1">
           {siteState &&
             siteState.kind !== SITE_CHECK_IN_DISPLAY_KINDS.Current && (
               <Tooltip
-                content={[statusLabel, automationDescription].join(" · ")}
+                content={[statusLabel, automationDescription]
+                  .filter(Boolean)
+                  .join(" · ")}
                 position="top"
                 wrapperClassName="flex items-center"
               >

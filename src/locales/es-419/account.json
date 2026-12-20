@@ -545,6 +545,7 @@
       "checkInAutomationGloballyDisabled": "El registro automático de la cuenta está activado, pero el interruptor global está apagado",
       "checkInLastKnownChecked": "Última confirmación de registro realizado: {{time}}",
       "checkInLastKnownNotChecked": "Última confirmación de registro pendiente: {{time}}",
+      "checkInManualOnlyDisabled": "La cuenta está desactivada. Actívala para abrir la página de tareas del sitio desde la lista de cuentas y hacer el registro diario manualmente.",
       "checkInNeedsConfiguration": "El registro automático requiere configuración: {{reason}}. Haz clic para editar la cuenta",
       "checkInNeedsRedetection": "El método de registro requiere una nueva detección: {{reason}}. Haz clic para detectar",
       "checkInRefreshPartial": "Se actualizaron los datos de {{accountName}}, pero no el estado de registro. Vuelve a intentarlo",

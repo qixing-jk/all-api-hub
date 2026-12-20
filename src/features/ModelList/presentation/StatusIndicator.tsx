@@ -21,6 +21,7 @@ import toast from "~/lib/notify"
 import { isAccountVisiblePlazaModelList } from "~/services/accounts/accountSiteProfile/modelList"
 import { resolveAccountSitePricingUrl } from "~/services/accounts/accountSiteProfile/urls"
 import {
+  getExternalKeyManagementUrl,
   getStaticAccountSiteRouteUrl,
   SITE_ROUTE_KINDS,
 } from "~/services/accounts/utils/siteRouteResolver"
@@ -190,6 +191,7 @@ export function StatusIndicator({
     selectedSource.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT &&
     currentAccount
   ) {
+    const consoleUrl = getExternalKeyManagementUrl(currentAccount)
     const handleRequestSiteSupport = () => {
       const baseUrl = currentAccount.baseUrl?.trim()
       if (!baseUrl) return
@@ -209,12 +211,28 @@ export function StatusIndicator({
       <EmptyState
         icon={<Cpu className="h-12 w-12" />}
         title={t("status.unsupportedSourceTitle")}
-        description={t("status.unsupportedSourceDescription")}
-        action={{
-          label: t("status.requestSiteSupport"),
-          onClick: handleRequestSiteSupport,
-          disabled: !currentAccount.baseUrl?.trim(),
-        }}
+        description={
+          consoleUrl
+            ? t("status.keyManagementUnsupportedSourceDescription")
+            : t("status.unsupportedSourceDescription")
+        }
+        actions={[
+          ...(consoleUrl
+            ? [
+                {
+                  label: t("status.openApiKeyConsole"),
+                  onClick: () =>
+                    window.open(consoleUrl, "_blank", "noopener,noreferrer"),
+                },
+              ]
+            : []),
+          {
+            label: t("status.requestSiteSupport"),
+            onClick: handleRequestSiteSupport,
+            disabled: !currentAccount.baseUrl?.trim(),
+            ...(consoleUrl ? { variant: "secondary" as const } : {}),
+          },
+        ]}
       />
     )
   }

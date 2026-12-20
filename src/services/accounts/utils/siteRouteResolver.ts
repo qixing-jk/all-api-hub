@@ -173,3 +173,12 @@ export async function resolveAccountSiteLoginUrl(
     return getBestEffortLoginUrl(siteUrl)
   }
 }
+
+/** NofxOne manages key writes exclusively through the website's server actions. */
+export function getExternalKeyManagementUrl(
+  target: AccountBootstrapRouteTarget,
+) {
+  return target.siteType === SITE_TYPES.NOFXONE
+    ? getStaticAccountSiteRouteUrl(target, SITE_ROUTE_KINDS.AdminCredentials)
+    : null
+}
