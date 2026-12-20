@@ -1,4 +1,6 @@
-import type { BrowserContext, Worker } from "@playwright/test"
+import type { BrowserContext, Page, Worker } from "@playwright/test"
+
+export function withGptGodPage<T>(page: Page, run: () => Promise<T>): Promise<T>
 
 export interface GptGodUiOptions {
   context: BrowserContext

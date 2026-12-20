@@ -1,3 +1,4 @@
+import path from "node:path"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 import { main, parseArgs } from "~~/scripts/test-gptgod-e2e-live.mjs"
@@ -130,4 +131,18 @@ it("reads the optional session seed and expected identity from the environment",
     expectedUserId: "66348",
   })
   expect(parseArgs(["--suite=probe"], {}).sessionFile).toBeUndefined()
+})
+
+it("keeps each run's suite evidence inside its allocated directory", async () => {
+  const parent = parseArgs(["--suite=keys"]).evidenceDir
+  vi.stubEnv("GPTGOD_EVIDENCE_DIR", parent)
+  try {
+    await main(["--suite=keys"])
+    await main(["--suite=keys"])
+    const dirs = mocks.keys.mock.calls.map(([options]) => options.evidenceDir)
+    expect(new Set(dirs).size).toBe(2)
+    expect(dirs.map((dir) => path.dirname(dir))).toEqual([parent, parent])
+  } finally {
+    vi.unstubAllEnvs()
+  }
 })

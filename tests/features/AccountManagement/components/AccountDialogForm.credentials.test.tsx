@@ -1689,3 +1689,25 @@ describe("AccountDialog AccountForm", () => {
     },
   )
 })
+
+it("labels and describes the optional GPT-GOD backup credential", async () => {
+  const props = createProps()
+  props.draft.authType = AuthTypeEnum.Cookie
+  props.draft.siteType = SITE_TYPES.GPTGOD
+  const onChange = vi.fn()
+  render(
+    <AccountForm
+      {...withSitePolicy(props)}
+      gptGodBackupKey={{ value: "", onChange }}
+    />,
+  )
+  const input = await screen.findByLabelText(
+    "accountDialog:form.credentials.gptgod.backupKeyLabel",
+  )
+  expect(input).toHaveAccessibleDescription(
+    "accountDialog:form.credentials.gptgod.backupKeyHelp",
+  )
+  expect(input).toHaveAttribute("type", "password")
+  fireEvent.change(input, { target: { value: "test-backup" } })
+  expect(onChange).toHaveBeenCalledWith("test-backup")
+})

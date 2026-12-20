@@ -136,6 +136,52 @@ describe("GPT-GOD account workflows", () => {
     ).resolves.toBe("/login")
   })
 
+  it("completes detection with the console identity and carries check-in support into recovery", async () => {
+    const { completion, bootstrap } = gptGodCapabilities.account!
+    const captureRecoveryData = vi.fn()
+    const checkIn = account().checkIn
+    const result = await completion!.complete(
+      {
+        url: origin,
+        context: {},
+        requestedAuthType: AuthTypeEnum.Cookie,
+        detected: { userId, siteType: SITE_TYPES.GPTGOD },
+      },
+      {
+        createServiceRequest: ({ baseUrl, auth }) => ({
+          ...request,
+          baseUrl,
+          auth,
+        }),
+        captureRecoveryData,
+        createInitialCheckInConfig: () => checkIn,
+        fetchSiteName: vi.fn(),
+        createCompletionError: vi.fn(),
+        trimString: vi.fn(),
+        handleCheckInSupportFetchFailure: () => false,
+      },
+    )
+    expect(result).toMatchObject({
+      userId,
+      username: userFacts.email,
+      accessToken: "",
+      siteName: "GPT-GOD",
+      authType: AuthTypeEnum.Cookie,
+      checkIn,
+    })
+    expect(captureRecoveryData).toHaveBeenCalledWith({
+      userId,
+      username: userFacts.email,
+      authType: AuthTypeEnum.Cookie,
+    })
+    await expect(
+      bootstrap!.fetchCheckInSupport(
+        request,
+        await bootstrap!.loadBootstrapFacts(request),
+      ),
+    ).resolves.toBe(true)
+  })
+
   it("refreshes native credits with a bound backup key after the console session expires", async () => {
     const gateway = vi.fn(({ request }: { request: Request }) => {
       expect(request.headers.get("authorization")).toBe(
@@ -156,6 +202,11 @@ describe("GPT-GOD account workflows", () => {
     })
     const refreshRequest = { ...providerRequest, checkIn: account().checkIn }
     server.use(http.get("https://api.gptgod.online/v1/mine", gateway))
+    await expect(
+      gptGodCapabilities.account!.data!.fetchData(refreshRequest),
+    ).resolves.toMatchObject({
+      balance: { positions: [{ amount: { value: "10000" } }] },
+    })
     const consoleResult =
       await gptGodCapabilities.account!.refresh!.refreshAccount(refreshRequest)
     expect(consoleResult).toMatchObject({
@@ -570,5 +621,99 @@ describe("GPT-GOD account workflows", () => {
         undefined,
       ),
     ).resolves.toEqual([{ value: "gpt-sample", displayLabel: "gpt-sample" }])
+  })
+
+  it("requires a saved matching identity and an expired session for backup reads", async () => {
+    const get = vi.spyOn(accountQueries, "getAccountById").mockResolvedValue({
+      ...account(),
+      account_info: { ...account().account_info, id: "wrong" },
+      gptGodBackupKey: "sk-fixture",
+    })
+    const gateway = vi.fn(() => respond(userFacts))
+    server.use(
+      http.get("https://api.gptgod.online/v1/mine", gateway),
+      http.get(origin + "/api/user/info", () =>
+        HttpResponse.json({ code: -4 }),
+      ),
+    )
+    const invite = gptGodCapabilities.account!.inviteLink!
+    await expect(invite.fetchInviteLink({ request })).rejects.toThrow()
+    expect(get).not.toHaveBeenCalled()
+    await expect(
+      invite.fetchInviteLink({ request: providerRequest }),
+    ).rejects.toThrow()
+    expect(get).toHaveBeenCalledWith("saved")
+    expect(gateway).not.toHaveBeenCalled()
+    const persistence = gptGodCapabilities.account!.persistence!
+    expect(
+      persistence.getHealthFailureReason(new Error("offline")),
+    ).toBeTruthy()
+    await expect(
+      persistence.validateBackupManagementKey!({
+        baseUrl: "https://example.invalid",
+        userId,
+        key: "sk-test",
+      }),
+    ).rejects.toThrow()
+    expect(gateway).not.toHaveBeenCalled()
+  })
+  it("requires Cookie identity for check-in and leaves status unknown when a read fails", async () => {
+    const saved = account()
+    expect(gptGodProvider.getReadiness(saved).ready).toBe(true)
+    expect(
+      gptGodProvider.getReadiness({
+        ...saved,
+        authType: AuthTypeEnum.AccessToken,
+      }).ready,
+    ).toBe(false)
+    const status = gptGodProvider.getStatus!
+    await expect(status({ observedAt: 1 })).resolves.toBeUndefined()
+    await expect(
+      status({
+        observedAt: 2,
+        account: saved,
+        signal: new AbortController().signal,
+      }),
+    ).resolves.toMatchObject({ outcome: "known" })
+    server.use(
+      http.get(origin + "/api/user/info", () =>
+        HttpResponse.json({ code: -4 }),
+      ),
+    )
+    await expect(status({ observedAt: 3, request })).resolves.toMatchObject({
+      outcome: "unknown",
+      attemptedAt: 3,
+    })
+  })
+  it.each([{ credits: 0 }, { credits: "42" }, { credits: -5 }])(
+    "rejects malformed daily rewards %#",
+    async (data) => {
+      server.use(http.post(origin + "/api/user/checkin", () => respond(data)))
+      await expect(performCheckIn(request)).rejects.toThrow(
+        "Invalid GPT-GOD response",
+      )
+    },
+  )
+  it("distinguishes duplicate, throttled and unpriced claims", async () => {
+    const claim = vi
+      .fn()
+      .mockReturnValueOnce(
+        HttpResponse.json({ code: -29, msg: "already claimed" }),
+      )
+      .mockReturnValueOnce(
+        HttpResponse.json({ code: -10, msg: "slow down" }, { status: 429 }),
+      )
+      .mockReturnValueOnce(HttpResponse.json({ code: 0 }))
+    server.use(http.post(origin + "/api/user/checkin", claim))
+    await expect(performCheckIn(request)).resolves.toMatchObject({
+      alreadyChecked: true,
+    })
+    await expect(performCheckIn(request)).rejects.toThrow("slow down")
+    await expect(performCheckIn(request)).resolves.toMatchObject({
+      alreadyChecked: false,
+      credits: undefined,
+      message: undefined,
+    })
+    expect(claim).toHaveBeenCalledTimes(3)
   })
 })

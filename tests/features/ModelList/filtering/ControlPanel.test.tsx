@@ -474,6 +474,38 @@ describe("ControlPanel", () => {
     expect(props.setShowUnavailableModels).toHaveBeenCalledWith(true)
   })
 
+  it("lets a public catalog filter published groups with account grouping disabled", () => {
+    renderControlPanel({
+      selectedSource: {
+        ...ACCOUNT_SOURCE,
+        groupSemantics: "published-catalog",
+      },
+      sourceCapabilities: { ...CAPABILITIES, supportsGroupFiltering: false },
+    })
+    expect(screen.getByText("publishedGroupFilter.label")).toBeVisible()
+    expect(
+      screen.queryByText("publishedGroupFilter.expand"),
+    ).not.toBeInTheDocument()
+  })
+
+  it("offers published group expansion without implying key access", async () => {
+    const user = userEvent.setup()
+    const props = renderControlPanel({
+      selectedSource: {
+        ...ACCOUNT_SOURCE,
+        groupSemantics: "published-catalog",
+      },
+      expandGroups: false,
+      setExpandGroups: vi.fn(),
+    })
+    expect(screen.getByText("publishedGroupFilter.label")).toBeVisible()
+    expect(screen.queryByText("showUnavailableModels")).not.toBeInTheDocument()
+    await user.click(
+      screen.getByRole("checkbox", { name: "publishedGroupFilter.expand" }),
+    )
+    expect(props.setExpandGroups).toHaveBeenCalledWith(true)
+  })
+
   it("omits the unavailable-group toggle for sources without group semantics", () => {
     renderControlPanel({
       selectedSource: { ...ACCOUNT_SOURCE, groupSemantics: "not-applicable" },

@@ -23,6 +23,7 @@ import {
   sortAccountRuntimeKeysActiveFirst,
 } from "~/services/accounts/keys/accountRuntimeKeys"
 import * as siteDefinitions from "~/services/accountSiteDefinitions/registry"
+import { hasAssociatedProfileKeyMismatch } from "~/services/apiCredentialProfiles/accountImport/accountRuntimeKeyEvidence"
 import { buildDisplaySiteData } from "~~/tests/test-utils/factories"
 
 const account = buildDisplaySiteData({
@@ -464,4 +465,47 @@ it("preserves the account-credential marker when projecting provider facts", () 
     actions: { canUpdate: false, canDelete: true },
   })
   expect(key.accountCredential).toBe(true)
+})
+
+it.each([
+  ["sk-my-key", "my-"],
+  ["my-key", "sk-my-"],
+])(
+  "recognizes optional sk prefixes when matching %s against a masked key",
+  (candidate, prefix) => {
+    const locator = {
+      source: "account_token",
+      accountId: "id",
+      tokenId: 1,
+      siteType: "one-api",
+    } as const
+    expect(
+      hasAssociatedProfileKeyMismatch(
+        locator,
+        { keyMask: { prefix, suffix: "key" } },
+        candidate,
+      ),
+    ).toBe(false)
+    expect(
+      hasAssociatedProfileKeyMismatch(
+        locator,
+        { keyMask: { prefix, suffix: "other" } },
+        candidate,
+      ),
+    ).toBe(true)
+  },
+)
+
+it("gives verified plaintext precedence over a coincidentally matching suffix", () => {
+  const locator = { source: "account_key_resource", ref } as const
+  const evidence = {
+    runtimeSecret: "sk-replaced-key",
+    keyMask: { prefix: "", suffix: "key" },
+  }
+  expect(
+    hasAssociatedProfileKeyMismatch(locator, evidence, "sk-original-key"),
+  ).toBe(true)
+  expect(
+    hasAssociatedProfileKeyMismatch(locator, evidence, "sk-replaced-key"),
+  ).toBe(false)
 })

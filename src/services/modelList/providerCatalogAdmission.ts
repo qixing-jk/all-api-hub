@@ -353,6 +353,7 @@ const productCanonicalModelSchema = z
           }),
           quotaPricing: quotaPricingPlanSchema.optional(),
           browsePriority: finiteNonnegativeNumberSchema.optional(),
+          billingModeKnown: z.boolean().optional(),
           billingType: z.union([z.literal(0), z.literal(1)]),
           pricingPlan: pricingPlanSchema.optional(),
           publishedUnitPrices: z.array(publishedUnitPriceSchema).optional(),

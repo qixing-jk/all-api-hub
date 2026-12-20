@@ -617,6 +617,49 @@ describe("BatchVerifyModelsDialog", () => {
     expect(mockUpsertLatestSummary).toHaveBeenCalledTimes(1)
   })
 
+  it("never probes when the last compatible GPT-GOD key has no usable link", async () => {
+    const site = {
+      ...account,
+      siteType: SITE_TYPES.GPTGOD,
+      baseUrl: "https://gptgod.online",
+    }
+    const keys = [1, 2].map((id) =>
+      buildNewApiRuntimeKey(
+        site,
+        buildNewApiToken({ id, key: "sk-***masked", group: "vip" }),
+      ),
+    )
+    mockFetchDisplayAccountRuntimeKeys.mockResolvedValueOnce(keys)
+    mockResolveDisplayAccountRuntimeKeySecret.mockRejectedValue(
+      new AccountRuntimeKeySecretUnavailableError("unavailable"),
+    )
+    renderDialog([
+      {
+        key: "gptgod:gpt-4o:vip",
+        modelId: "gpt-4o",
+        enableGroups: ["vip"],
+        source: { kind: "account", account: site },
+        sourceIdentity: {
+          kind: "provider-catalog",
+          id: "provider-catalog:gptgod",
+          provider: SITE_TYPES.GPTGOD,
+          providerName: "GPT-GOD",
+          hasSelectedAccount: true,
+        },
+      },
+    ])
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "modelList:batchVerify.actions.start",
+      }),
+    )
+    expect(
+      await screen.findByText("modelList:keyDialog.secretUnavailable"),
+    ).toBeVisible()
+    expect(mockResolveDisplayAccountRuntimeKeySecret).toHaveBeenCalledTimes(2)
+    expect(mockRunApiVerificationProbe).not.toHaveBeenCalled()
+  })
+
   it("finds a linked compatible key when the selected public catalog has an unlinked masked key", async () => {
     const gptGod = {
       ...account,

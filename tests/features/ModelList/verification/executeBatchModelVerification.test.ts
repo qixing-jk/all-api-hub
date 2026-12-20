@@ -1,13 +1,23 @@
 import { describe, expect, it, vi } from "vitest"
 
-import { createProfileSource } from "~/features/ModelList/catalog/modelManagementSources"
+import { SITE_TYPES } from "~/constants/siteType"
+import {
+  createAccountSource,
+  createProfileSource,
+} from "~/features/ModelList/catalog/modelManagementSources"
 import { MODEL_LIST_BATCH_VERIFY_API_TYPE_MODES } from "~/features/ModelList/verification/batchVerification"
 import { executeBatchModelVerification } from "~/features/ModelList/verification/executeBatchModelVerification"
+import { AccountRuntimeKeySecretUnavailableError } from "~/services/accounts/utils/apiServiceRequest"
 import {
   API_TYPES,
   API_VERIFICATION_MODES,
   API_VERIFICATION_PROBE_IDS,
 } from "~/services/verification/aiApiVerification"
+import { buildNewApiRuntimeKey } from "~~/tests/test-utils/accountKeyFixtures"
+import {
+  buildDisplaySiteData,
+  buildNewApiToken,
+} from "~~/tests/test-utils/factories"
 
 const { mockLoggerError, mockRunApiVerificationProbe } = vi.hoisted(() => ({
   mockLoggerError: vi.fn(),
@@ -95,3 +105,76 @@ describe("executeBatchModelVerification", () => {
     )
   })
 })
+
+it.each(["resolved", "unavailable", "fallback"] as const)(
+  "honors cancellation and account URL fallback on %s catalog resolution",
+  async (outcome) => {
+    const account = buildDisplaySiteData({
+      siteType: SITE_TYPES.GPTGOD,
+      baseUrl: "https://gptgod.online",
+    })
+    const keys = [1, 2].map((id) =>
+      buildNewApiRuntimeKey(
+        account,
+        buildNewApiToken({ id, key: "sk-***masked", group: "vip" }),
+      ),
+    )
+    const controller = new AbortController()
+    const resolve = vi.fn(async () => {
+      if (outcome !== "fallback") controller.abort()
+      if (outcome === "unavailable")
+        throw new AccountRuntimeKeySecretUnavailableError("unavailable")
+      return { ...keys[0]!, baseUrl: "", secret: "sk-resolved-fixture" }
+    })
+    mockRunApiVerificationProbe.mockClear()
+    if (outcome === "fallback")
+      mockRunApiVerificationProbe.mockResolvedValueOnce({
+        id: API_VERIFICATION_PROBE_IDS.Models,
+        status: "pass",
+        latencyMs: 1,
+        summary: "OK",
+      })
+    const persistResult = vi.fn().mockResolvedValue(undefined)
+    const status = await executeBatchModelVerification(
+      {
+        key: "gptgod:gpt-4o:vip",
+        modelId: "gpt-4o",
+        enableGroups: ["vip"],
+        source: createAccountSource(account),
+        sourceIdentity: {
+          kind: "provider-catalog",
+          id: "provider-catalog:gptgod",
+          provider: SITE_TYPES.GPTGOD,
+          providerName: "GPT-GOD",
+          hasSelectedAccount: true,
+        },
+      },
+      {
+        apiTypeMode: MODEL_LIST_BATCH_VERIFY_API_TYPE_MODES.AUTO,
+        verificationMode: API_VERIFICATION_MODES.Streaming,
+        selectedProbeIds: [API_VERIFICATION_PROBE_IDS.Models],
+        abortSignal: controller.signal,
+        shouldStop: () => false,
+        getAccountRuntimeKeys: async () => keys,
+        getResolvedRuntimeKey: resolve,
+        persistResult,
+        recordFailureCategory: vi.fn(),
+        publish: vi.fn(),
+      },
+    )
+    expect(resolve).toHaveBeenCalledOnce()
+    if (outcome === "fallback") {
+      expect(status).toBe("pass")
+      expect(mockRunApiVerificationProbe).toHaveBeenCalledWith(
+        expect.objectContaining({
+          baseUrl: account.baseUrl,
+          apiKey: "sk-resolved-fixture",
+        }),
+      )
+      return
+    }
+    expect(status).toBeUndefined()
+    expect(mockRunApiVerificationProbe).not.toHaveBeenCalled()
+    expect(persistResult).not.toHaveBeenCalled()
+  },
+)

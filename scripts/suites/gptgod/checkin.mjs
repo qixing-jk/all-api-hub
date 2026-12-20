@@ -3,6 +3,7 @@ import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
 
+import { runScenarioWithCleanup } from "../../../e2e/utils/scenarioErrors.ts"
 import { ACCOUNT_MANAGEMENT_TEST_IDS as accounts } from "../../../src/features/AccountManagement/testIds.ts"
 import { GPTGOD_WEB_ORIGIN as origin } from "../../../src/services/accountSiteDefinitions/identifiers.ts"
 import { getAccounts } from "../../cdp/sandbox.mjs"
@@ -13,7 +14,11 @@ import {
   openExtensionPage,
 } from "../../cdp/ui-driver.mjs"
 import { ensureCookiePermission } from "./permissions.mjs"
-import { assertGptGodIdentity, withGptGodTestAccount } from "./resources.mjs"
+import {
+  assertGptGodIdentity,
+  withGptGodPage,
+  withGptGodTestAccount,
+} from "./resources.mjs"
 
 /**
  * Live check-in acceptance for GPT-GOD.
@@ -35,7 +40,7 @@ const DETECT_BUTTON =
 
 async function openConsoleIdentity(context) {
   const page = await context.newPage()
-  try {
+  return withGptGodPage(page, async () => {
     await page.goto(`${origin}/keys`, {
       waitUntil: "domcontentloaded",
       timeout: 60_000,
@@ -60,15 +65,13 @@ async function openConsoleIdentity(context) {
             : null,
       }
     })
-  } finally {
-    await page.close()
-  }
+  })
 }
 
 /** Read the console's own status flag without going through the extension. */
 async function readConsoleStatus(context) {
   const page = await context.newPage()
-  try {
+  return withGptGodPage(page, async () => {
     await page.goto(`${origin}/keys`, {
       waitUntil: "domcontentloaded",
       timeout: 60_000,
@@ -85,9 +88,7 @@ async function readConsoleStatus(context) {
           typeof body?.data?.tokens === "number" ? body.data.tokens : null,
       }
     })
-  } finally {
-    await page.close()
-  }
+  })
 }
 
 async function assertEventually(check, timeoutMs = 150_000) {
@@ -195,7 +196,20 @@ export async function runGptGodCheckIn(options) {
     discovery: false,
     grant: "not-requested",
   }
-  try {
+  return runScenarioWithCleanup({
+    run: runScenario,
+    finalizers: [
+      () =>
+        fs.writeFile(
+          path.join(options.evidenceDir, "checkin.json"),
+          JSON.stringify(result, null, 2),
+        ),
+      () => page.close(),
+    ],
+    cleanupMessage: "GPT-GOD checkin evidence and cleanup failed",
+    failureMessage: "GPT-GOD checkin scenario and cleanup failed",
+  })
+  async function runScenario() {
     await page.emulateMedia({ reducedMotion: "reduce" })
     await page
       .getByTestId("options-app")
@@ -258,7 +272,7 @@ export async function runGptGodCheckIn(options) {
         viewport: { width: 1440, height: 1000 },
         dismissUpdateLog: true,
       })
-      try {
+      return withGptGodPage(checkInPage, async () => {
         await checkInPage.getByTestId("auto-checkin-run-now-button").click()
         let outcome
         await assertEventually(async () => {
@@ -319,19 +333,8 @@ export async function runGptGodCheckIn(options) {
           .first()
           .waitFor({ timeout: 30_000 })
         await capture("03-checkin-result", checkInPage)
-      } finally {
-        await checkInPage.close().catch(() => {})
-      }
+      })
     })
     return { ok: true, detail: result }
-  } finally {
-    try {
-      await fs.writeFile(
-        path.join(options.evidenceDir, "checkin.json"),
-        JSON.stringify(result, null, 2),
-      )
-    } finally {
-      await page.close().catch(() => {})
-    }
   }
 }

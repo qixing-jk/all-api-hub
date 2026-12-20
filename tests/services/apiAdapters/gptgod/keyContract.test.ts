@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { SITE_TYPES } from "~/constants/siteType"
 import { RESOURCE_FIELD_TYPES } from "~/services/apiAdapters/contracts/resourceNative"
 import {
+  createGptGodKeyEditor,
   GPTGOD_KEY_FIELD_IDS as field,
   toGptGodKeySnapshot,
   toGptGodKeyWrite,
@@ -134,15 +135,15 @@ describe("GPT-GOD key field separators", () => {
   })
 })
 
-describe("GPT-GOD management permission", () => {
-  const session = () =>
-    getSiteTypeCapabilities(
-      SITE_TYPES.GPTGOD,
-    ).account!.keyResourceManagement!.open({
-      account: { id: "saved", siteType: SITE_TYPES.GPTGOD },
-      request,
-    })
+const session = () =>
+  getSiteTypeCapabilities(
+    SITE_TYPES.GPTGOD,
+  ).account!.keyResourceManagement!.open({
+    account: { id: "saved", siteType: SITE_TYPES.GPTGOD },
+    request,
+  })
 
+describe("GPT-GOD management permission", () => {
   it("keeps an existing management key's permission on an unrelated edit", async () => {
     const adminKey: GptGodApiKey = { ...baseKey, is_admin: 1 }
     let persisted = adminKey
@@ -312,8 +313,9 @@ describe("GPT-GOD update write shape", () => {
 
   it("keeps a lost zero-budget write uncertain when readback has a different finite budget", async () => {
     let persisted: GptGodApiKey = { ...baseKey, tokens: null }
+    let submitted: unknown
     const write = vi.fn(async ({ request: incoming }: { request: Request }) => {
-      expect(await incoming.json()).toEqual({ id: baseKey.id, tokens: 0 })
+      submitted = await incoming.json()
       // Another editor sets a finite budget while this write loses its response.
       // Merely observing a finite budget cannot confirm the requested zero.
       persisted = { ...persisted, tokens: 500 }
@@ -348,6 +350,8 @@ describe("GPT-GOD update write shape", () => {
       failure: { code: "mutation_state_uncertain" },
     })
     expect(write).toHaveBeenCalledOnce()
+    expect(submitted).toEqual({ id: baseKey.id, tokens: 0 })
+    expect(persisted.tokens).toBe(500)
   })
 
   it("preserves concurrent untouched limits and permissions during a rename", async () => {
@@ -533,4 +537,180 @@ describe("GPT-GOD update write shape", () => {
     })
     expect(write).not.toHaveBeenCalled()
   })
+})
+
+describe("GPT-GOD key restrictions and recovery", () => {
+  const group = {
+    code: "basic",
+    name: "Basic",
+    modelCount: 1,
+    isDefault: false,
+    models: ["one"],
+  }
+  const editor = createGptGodKeyEditor({
+    request,
+    groups: [group],
+    intent: { modelContext: { modelId: "one" } },
+  })
+  it("uses the first available group and preserves the model intent in a partial draft", () => {
+    expect(editor.initialValues).toMatchObject({
+      [field.Group]: "basic",
+      [field.Models]: ["one"],
+    })
+    expect(
+      editor.buildCommand({ [field.Unlimited]: false }).values,
+    ).toMatchObject({
+      name: "",
+      groupCode: "",
+      models: ["one"],
+      credits: 0,
+      ipWhitelist: "",
+    })
+    const empty = createGptGodKeyEditor({ request, groups: [] })
+    expect(empty.initialValues[field.Group]).toBe("default")
+    expect(
+      createGptGodKeyEditor({
+        request,
+        groups: [group],
+        intent: { allowedGroups: [] },
+      }).initialValues[field.Group],
+    ).toBe("")
+  })
+  it.each([
+    [field.Name, " "],
+    [field.Unlimited, "true"],
+    [field.Group, " "],
+    [field.Models, "one"],
+    [field.Models, [" "]],
+    [field.IpWhitelist, 42],
+    [field.IpWhitelist, "256.0.0.1"],
+    [field.IpWhitelist, "192.0.2.1/33"],
+    [field.IpWhitelist, "localhost"],
+    [
+      field.IpWhitelist,
+      Array.from({ length: 101 }, (_, i) => "192.0.2." + i).join(","),
+    ],
+    [field.Admin, 1],
+  ] as const)("rejects invalid values on %s (%#)", (fieldId, value) => {
+    expect(
+      editor.validate({ ...editor.initialValues, [fieldId]: value }),
+    ).toMatchObject({ valid: false, issues: [{ fieldId }] })
+  })
+  it("accepts IPv4, IPv6 and CIDR lists", () => {
+    const unrestricted = { ...editor.initialValues }
+    delete unrestricted[field.IpWhitelist]
+    expect(editor.validate(unrestricted)).toEqual({ valid: true })
+    expect(
+      editor.validate({
+        ...editor.initialValues,
+        [field.IpWhitelist]: "192.0.2.0/24; 2001:db8::/64,192.0.2.3",
+      }),
+    ).toEqual({ valid: true })
+  })
+  it("loads wildcard model options with cancellation and ignores unrelated fields", async () => {
+    server.use(
+      http.get(origin + "/api/user/models", () => respond([{ model: "one" }])),
+    )
+    const load = editor.loadOptions!
+    await expect(load(field.Name, {})).resolves.toEqual([])
+    await expect(load(field.Models, {})).resolves.toEqual([])
+    await expect(
+      load(
+        field.Models,
+        { [field.Group]: "default" },
+        { signal: new AbortController().signal },
+      ),
+    ).resolves.toEqual([{ value: "one", displayLabel: "one" }])
+  })
+  it("sends configured restrictions when creating a finite key", async () => {
+    let body: unknown
+    server.use(
+      http.post(origin + "/api/user/api/create", async ({ request }) => {
+        body = await request.json()
+        return respond({ id: 456, secret: "sk-sample-only-key" })
+      }),
+    )
+    const form = await (await session()).openCreateEditor("account")
+    await form.submit({
+      ...form.initialValues,
+      [field.Unlimited]: false,
+      [field.Credits]: 250,
+      [field.Models]: ["one", "two"],
+      [field.IpWhitelist]: "192.0.2.1",
+    })
+    expect(body).toMatchObject({
+      tokens: 250,
+      models: "one|two",
+      ip_whitelist: "192.0.2.1",
+    })
+  })
+  it("keeps a nameless inventory row identifiable and deletes its exact ID", async () => {
+    let body: unknown
+    server.use(
+      http.post(origin + "/api/user/api/list", () =>
+        respond({ rows: [{ ...baseKey, title: "" }], total: 1 }),
+      ),
+      http.delete(origin + "/api/user/api/delete", async ({ request }) => {
+        body = await request.json()
+        return respond(null)
+      }),
+    )
+    const keys = await session()
+    const scope = await keys.resolveDefaultScope()
+    const collection = await keys.openCollection(scope.scopeKey)
+    const row = (
+      await collection.list(undefined, { signal: new AbortController().signal })
+    ).items[0]!
+    expect(row.displayName).toBe("Key " + baseKey.id)
+    await expect(keys.runtimeKey!.resolve(row.ref)).resolves.toMatchObject({
+      kind: "unavailable",
+    })
+    await expect(
+      collection.get({ ...row.ref, resourceId: " " }),
+    ).rejects.toThrow()
+    await collection.delete(row.ref)
+    expect(body).toEqual({ id: baseKey.id })
+  })
+  it.each(["rejected", "offline", "missing", "converged"] as const)(
+    "handles %s rename readback without replaying a write",
+    async (mode) => {
+      let persisted = baseKey
+      const write = vi.fn(() =>
+        mode === "rejected"
+          ? HttpResponse.json({ code: -10, msg: "denied" })
+          : respond(null),
+      )
+      server.use(
+        http.post(origin + "/api/user/api/list", () => {
+          if (write.mock.calls.length && mode === "offline")
+            return HttpResponse.error()
+          return respond(
+            write.mock.calls.length
+              ? { rows: [], total: 0 }
+              : { rows: [persisted], total: 1 },
+          )
+        }),
+        http.post(origin + "/api/user/api/update", write),
+      )
+      const collection = await (await session()).openCollection("account")
+      const row = (await collection.list()).items[0]!
+      const form = await collection.openEditEditor(row.ref, undefined, {
+        snapshot: row,
+      })
+      if (mode === "converged") persisted = { ...baseKey, title: "renamed" }
+      const result = form.submit({
+        ...form.initialValues,
+        [field.Name]: "renamed",
+      })
+      if (mode === "converged") await expect(result).resolves.toBeDefined()
+      else
+        await expect(result).rejects.toMatchObject({
+          failure:
+            mode === "rejected"
+              ? { message: "denied" }
+              : { code: "mutation_state_uncertain" },
+        })
+      expect(write).toHaveBeenCalledTimes(mode === "converged" ? 0 : 1)
+    },
+  )
 })

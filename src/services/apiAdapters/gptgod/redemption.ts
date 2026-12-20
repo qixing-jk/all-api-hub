@@ -19,10 +19,7 @@ import { t } from "~/utils/i18n/core"
  * Redeems a native CDKey for the account's credit wallet.
  *
  * The console answers an accepted code without guaranteeing a credit amount.
- * A reported grant stays a reported fact; a wallet delta established by the
- * surrounding readback is marked as derived. A request dispatched without a
- * definite response is reported as an uncertain one-time claim rather than a
- * retryable failure.
+ * A lost response leaves the one-time claim uncertain.
  */
 export const gptGodRedemption: RedemptionCapability = {
   async redeem({ request, code }) {
@@ -42,10 +39,11 @@ export const gptGodRedemption: RedemptionCapability = {
     if (result.creditsGranted === null)
       return {
         awards: [],
-        message: t("redemptionAssist:messages.redeemedUnknownAmount"),
+        message:
+          result.message ??
+          t("redemptionAssist:messages.redeemedUnknownAmount"),
       }
 
-    const derived = result.source === "derived"
     return {
       ...(result.message ? { message: result.message } : {}),
       awards: [
@@ -57,22 +55,13 @@ export const gptGodRedemption: RedemptionCapability = {
             adapter: "gptgod",
             operation: GPTGOD_ENDPOINTS.Redeem,
             contractVersion: "1",
-            kind: derived ? EVIDENCE_KINDS.Derived : EVIDENCE_KINDS.Reported,
-            inputs: derived
-              ? [
-                  `${GPTGOD_ENDPOINTS.Info}:tokens:before`,
-                  `${GPTGOD_ENDPOINTS.Info}:tokens:after`,
-                ]
-              : ["data.credits"],
+            kind: EVIDENCE_KINDS.Reported,
+            inputs: ["data"],
           },
           scope: accountBalanceScope(request),
           observedAt: Date.now(),
-          // A reported grant has not been confirmed in the wallet; a readback
-          // delta observed the credit in the same native balance.
-          target: derived ? AWARD_TARGETS.Wallet : AWARD_TARGETS.Unknown,
-          fulfillment: derived
-            ? AWARD_FULFILLMENT.Credited
-            : AWARD_FULFILLMENT.Unknown,
+          target: AWARD_TARGETS.Unknown,
+          fulfillment: AWARD_FULFILLMENT.Unknown,
         }),
       ],
     }

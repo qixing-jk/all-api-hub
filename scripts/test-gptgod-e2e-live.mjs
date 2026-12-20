@@ -102,7 +102,7 @@ export async function main(args = process.argv.slice(2)) {
         suites: Object.entries(runners).map(([id, run]) => ({
           id,
           covers: [`gptgod.${id}`],
-          run: async () => {
+          run: async ({ evidenceDir }) => {
             // Every suite runs against this worktree's built extension; the
             // probe only needs the authenticated browser context.
             if (!dev) dev = await connectWorktreeExtension(options)
@@ -114,7 +114,7 @@ export async function main(args = process.argv.slice(2)) {
               )
               environment.sessionSeeded = sessionSeeded
             }
-            const detail = await run({ ...options, ...dev })
+            const detail = await run({ ...options, ...dev, evidenceDir })
             if (Array.isArray(detail)) {
               const gaps = detail.filter((row) => row.status !== "passed")
               const reason = gaps

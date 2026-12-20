@@ -8,19 +8,11 @@ import { fetchGptGodUserFacts } from "./index"
 import { fetchGptGodEnvelope, withGptGodSession } from "./transport"
 
 export type GptGodRedemptionResult = {
-  /** Credits reported by the console, or the wallet delta when it stays silent. */
+  /** Credits explicitly reported by the redemption response. */
   creditsGranted: number | null
   /** How the amount was established; null when no amount was observed. */
-  source: "reported" | "derived" | null
+  source: "reported" | null
   message?: string
-}
-
-const readCredits = (data: unknown): number | null => {
-  if (!isRecord(data)) return null
-  const value = data.tokens
-  return typeof value === "number" && Number.isFinite(value) && value >= 0
-    ? value
-    : null
 }
 
 /** The check-in and CDKey responses use `credits`; never read a wallet total as a grant. */
@@ -44,9 +36,8 @@ const readReportedGrant = (data: unknown): number | null => {
  *
  * The console posts `{cdkey}` to `/api/user/cdkey/use` and only refreshes the
  * account afterwards; a success envelope is not guaranteed to report the grant.
- * Keep the response amount when present, otherwise derive the wallet delta from
- * the surrounding user-info reads. A readback failure must not turn an accepted
- * code into a reported failure.
+ * Other wallet activity can change the balance during the request, so a
+ * wallet delta cannot establish the grant.
  */
 export async function redeemGptGodCode(
   request: ApiServiceRequest,
@@ -69,10 +60,7 @@ export async function redeemGptGodCode(
     )
 
   return withGptGodSession(request, async (scoped) => {
-    // Fail closed: the identity read owns both the account check and the
-    // before-balance; never post a one-time code after an unverified session.
-    const facts = await fetchGptGodUserFacts(scoped)
-    const creditsBefore = facts.credits
+    await fetchGptGodUserFacts(scoped)
 
     const envelope = await fetchGptGodEnvelope(
       scoped,
@@ -84,34 +72,10 @@ export async function redeemGptGodCode(
       },
     )
 
-    const reported = readReportedGrant(envelope.data)
-    if (reported !== null)
-      return {
-        creditsGranted: reported,
-        source: "reported",
-        message: successMessage(envelope.msg),
-      }
-
-    let creditsGranted: number | null = null
-    try {
-      const after = await fetchGptGodEnvelope(
-        scoped,
-        `${GPTGOD_ENDPOINTS.Info}?lite=1`,
-      )
-      const creditsAfter = readCredits(after.data)
-      if (
-        creditsBefore !== null &&
-        creditsAfter !== null &&
-        creditsAfter > creditsBefore
-      )
-        creditsGranted = creditsAfter - creditsBefore
-    } catch {
-      // The code was accepted; an unavailable readback leaves the grant unknown.
-    }
-
+    const creditsGranted = readReportedGrant(envelope.data)
     return {
       creditsGranted,
-      source: creditsGranted === null ? null : "derived",
+      source: creditsGranted === null ? null : "reported",
       message: successMessage(envelope.msg),
     }
   })

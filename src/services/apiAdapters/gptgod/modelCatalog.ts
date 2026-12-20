@@ -160,7 +160,8 @@ function modelOffers(groups: ReturnType<typeof indexGroups>, id: string) {
       const first = publishedUnitPrices[0]
       const offer: PublishedModelOffer = {
         scope,
-        billingType: first?.unit === "token" ? 0 : 1,
+        billingType: first?.unit === "request" ? 1 : 0,
+        billingModeKnown: first?.unit === "request" || first?.unit === "token",
         publishedUnitPrices,
       }
       if (first) offer.browsePriority = preferred ? 0 : 1
@@ -182,7 +183,7 @@ function modelOffers(groups: ReturnType<typeof indexGroups>, id: string) {
 /** Public group prices are reference schedules and do not establish account or key access. */
 export const gptGodProviderModelCatalog: ProviderModelCatalogCapability = {
   source: {
-    id: "gptgod-public-models-v7",
+    id: "gptgod-public-models-v8",
     provider: SITE_TYPES.GPTGOD,
     displayName: GPTGOD_DISPLAY_NAME,
     cacheTtlMs: 5 * 60 * 1000,
@@ -241,6 +242,7 @@ export function createGptGodCatalog({
       price_metadata: {
         source: "provider-catalog",
         precision: "unavailable",
+        billing_mode_known: preferred?.billingModeKnown ?? false,
         unavailable_reason: preferred
           ? "pricing-rules-unavailable"
           : "official-price-missing",

@@ -4,6 +4,7 @@ import fs from "node:fs/promises"
 import path from "node:path"
 import { expect } from "@playwright/test"
 
+import { runScenarioWithCleanup } from "../../../e2e/utils/scenarioErrors.ts"
 import { KEY_MANAGEMENT_TEST_IDS as keys } from "../../../src/features/KeyManagement/testIds.ts"
 import { TOKEN_PROVISIONING_TEST_IDS as secretIds } from "../../../src/features/TokenProvisioning/testIds.ts"
 import { GPTGOD_WEB_ORIGIN as origin } from "../../../src/services/accountSiteDefinitions/identifiers.ts"
@@ -422,7 +423,36 @@ export async function runGptGodKeyLifecycle(options) {
       entry.finishedAt = new Date().toISOString()
     }
   }
-  try {
+  return runScenarioWithCleanup({
+    run: async () => {
+      try {
+        return await runScenario()
+      } catch (error) {
+        result.failure = String(error?.stack || error)
+        await page
+          .screenshot({
+            path: path.join(options.evidenceDir, "failure.png"),
+            animations: "disabled",
+          })
+          .catch(() => {})
+        throw error
+      }
+    },
+    finalizers: [
+      async () => options.context.off("request", observeRequest),
+      async () => options.context.off("response", observeResponse),
+      async () => options.context.off("requestfailed", observeFailure),
+      () =>
+        fs.writeFile(
+          path.join(options.evidenceDir, "key-lifecycle.json"),
+          JSON.stringify(result, null, 2),
+        ),
+      () => page.close(),
+    ],
+    cleanupMessage: "GPT-GOD key-lifecycle evidence and cleanup failed",
+    failureMessage: "GPT-GOD key-lifecycle scenario and cleanup failed",
+  })
+  async function runScenario() {
     options.context.on("request", observeRequest)
     options.context.on("response", observeResponse)
     options.context.on("requestfailed", observeFailure)
@@ -722,27 +752,6 @@ export async function runGptGodKeyLifecycle(options) {
       owned.delete(created.id)
       result.deleted = true
       await capture("08-inventory-restored", page.locator("body"))
-    }
-  } catch (error) {
-    result.failure = String(error?.stack || error)
-    await page
-      .screenshot({
-        path: path.join(options.evidenceDir, "failure.png"),
-        animations: "disabled",
-      })
-      .catch(() => {})
-    throw error
-  } finally {
-    options.context.off("request", observeRequest)
-    options.context.off("response", observeResponse)
-    options.context.off("requestfailed", observeFailure)
-    try {
-      await fs.writeFile(
-        path.join(options.evidenceDir, "key-lifecycle.json"),
-        JSON.stringify(result, null, 2),
-      )
-    } finally {
-      await page.close().catch(() => {})
     }
   }
 }

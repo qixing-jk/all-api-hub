@@ -655,9 +655,13 @@ export default function AccountForm({
         {authType === AuthTypeEnum.Cookie && gptGodBackupKey && (
           <FormField
             label={t("accountDialog:form.credentials.gptgod.backupKeyLabel")}
+            description={t(
+              "accountDialog:form.credentials.gptgod.backupKeyHelp",
+            )}
           >
-            <div className="space-y-density-2">
+            {(control) => (
               <Input
+                {...control}
                 type="password"
                 revealable
                 revealLabels={{
@@ -671,10 +675,7 @@ export default function AccountForm({
                 leftIcon={<KeyRound className="h-5 w-5" />}
                 data-testid={ACCOUNT_MANAGEMENT_TEST_IDS.gptGodBackupKeyInput}
               />
-              <p className="text-xs text-muted-foreground">
-                {t("accountDialog:form.credentials.gptgod.backupKeyHelp")}
-              </p>
-            </div>
+            )}
           </FormField>
         )}
 

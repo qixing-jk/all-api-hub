@@ -30,6 +30,7 @@ import {
 } from "~/services/apiAdapters/accountKeyResources/failure"
 import {
   ACCOUNT_KEY_GROUP_EMPTY_VALUES,
+  AccountKeyResourceError,
   ACCOUNT_KEY_DEFAULT_CREATION_POLICIES as creationPolicies,
   type AccountKeyResourceOpenInput,
   type AccountKeyResourceRef,
@@ -49,6 +50,7 @@ import {
   createGptGodKey,
   deleteGptGodKey,
   fetchGptGodGroups,
+  fetchGptGodKeyInventory,
   fetchGptGodKeys,
   updateGptGodKey,
 } from "~/services/apiService/gptgod/keys"
@@ -92,6 +94,31 @@ const withOptions = (
   options?: ResourceOperationOptions,
 ): ApiServiceRequest =>
   options?.signal ? { ...request, abortSignal: options.signal } : request
+
+/** Linked cleanup can only act on absence confirmed by a complete inventory. */
+async function readKey(request: ApiServiceRequest, id: string) {
+  const { keys, complete } = await fetchGptGodKeyInventory(request).catch(
+    (error: unknown) => {
+      // A 404 here refers to the console endpoint, not an individual key.
+      if (
+        mapAccountKeyResourceFailure(error).code ===
+        RESOURCE_FAILURE_CODES.NotFound
+      )
+        throw new AccountKeyResourceError({
+          code: RESOURCE_FAILURE_CODES.Unavailable,
+        })
+      throw error
+    },
+  )
+  const found = keys.find((key) => String(key.id) === id)
+  if (!found)
+    throw new AccountKeyResourceError({
+      code: complete
+        ? RESOURCE_FAILURE_CODES.NotFound
+        : RESOURCE_FAILURE_CODES.Unavailable,
+    })
+  return found
+}
 
 const toFacts = (
   key: GptGodApiKey,
@@ -235,12 +262,8 @@ export const gptGodAccountKeyResources = defineAccountKeyResourceCapability({
   },
   // The deployment exposes no per-key detail endpoint; the inventory row is the
   // whole record.
-  get: async (config, _scope, id, options) => {
-    const keys = await fetchGptGodKeys(withOptions(config.request, options))
-    const found = keys.find((key) => String(key.id) === id)
-    if (!found) throw new Error("gptgod_key_not_found")
-    return found
-  },
+  get: (config, _scope, id, options) =>
+    readKey(withOptions(config.request, options), id),
   toListFacts: toFacts,
   toDetailFacts: toFacts,
   runtimeKey: {
@@ -258,12 +281,10 @@ export const gptGodAccountKeyResources = defineAccountKeyResourceCapability({
     options,
   ): Promise<GptGodKeyEditDetail> => {
     const request = withOptions(config.request, options)
-    const [keys, editorGroups] = await Promise.all([
-      fetchGptGodKeys(request),
+    const [found, editorGroups] = await Promise.all([
+      readKey(request, id),
       fetchGptGodGroups(request),
     ])
-    const found = keys.find((key) => String(key.id) === id)
-    if (!found) throw new Error("gptgod_key_not_found")
     return { ...found, editorGroups }
   },
   createEditor: async (config, _scope, options, _inventory, intent) =>
@@ -367,6 +388,8 @@ export const gptGodAccountKeyResources = defineAccountKeyResourceCapability({
       return { certainty: "applied" as const, value: detail }
     }
 
+    // The console accepts no version or conditional write. Same-field edits
+    // made after the fresh read remain last-writer-wins, even with readback.
     const patch = Object.fromEntries(
       changed.map((key) => [key, mergedWrite[key]]),
     )

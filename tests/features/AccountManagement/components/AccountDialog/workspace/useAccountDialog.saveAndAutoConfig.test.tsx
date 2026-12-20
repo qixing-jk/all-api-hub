@@ -395,6 +395,36 @@ describe("useAccountDialog save and auto-config flows", () => {
     },
   )
 
+  it.each([undefined, "", "sk-replacement"])(
+    "only writes the GPT-GOD backup when edited (%#)",
+    async (value) => {
+      const saved = buildSiteAccount({
+        id: "gptgod-edit",
+        site_type: SITE_TYPES.GPTGOD,
+        site_url: "https://gptgod.online",
+        authType: AuthTypeEnum.Cookie,
+        gptGodBackupKey: "sk-original",
+      })
+      vi.spyOn(accountStorage, "getAccountById").mockResolvedValue(saved)
+      const { result } = renderEditHook({
+        account: accountStorage.convertToDisplayData(saved),
+      })
+      await waitFor(() =>
+        expect(result.current.state.siteType).toBe(SITE_TYPES.GPTGOD),
+      )
+      if (value !== undefined)
+        act(() => result.current.setters.setGptGodBackupKey(value))
+      await act(async () => {
+        await result.current.handlers.handleSaveAccount()
+      })
+      expect(mockValidateAndUpdateAccount).toHaveBeenCalledOnce()
+      const input = mockValidateAndUpdateAccount.mock.calls[0]![0]
+      if (value === undefined)
+        expect(input).not.toHaveProperty("gptGodBackupKey")
+      else expect(input).toHaveProperty("gptGodBackupKey", value)
+    },
+  )
+
   it("passes the loaded Kimi pair to the edit transaction", async () => {
     const savedAccount = buildSiteAccount({
       id: "kimi-edit",

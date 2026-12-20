@@ -43,9 +43,16 @@ const withVerifiedKeySession = <T>(
 export async function fetchGptGodKeys(
   request: ApiServiceRequest,
 ): Promise<GptGodApiKey[]> {
+  return (await fetchGptGodKeyInventory(request)).keys
+}
+
+/** Partial inventories remain browsable but cannot prove a key was deleted. */
+export async function fetchGptGodKeyInventory(request: ApiServiceRequest) {
   return withVerifiedKeySession(request, async (request) => {
     const keys: GptGodApiKey[] = []
     const seen = new Set<number>()
+    let expected: number | undefined
+    let stableTotal = true
     for (let page = 0; page < GPTGOD_KEY_MAX_PAGES; page++) {
       const data = (
         await fetchGptGodEnvelope(request, GPTGOD_ENDPOINTS.KeyList, {
@@ -66,11 +73,14 @@ export async function fetchGptGodKeys(
         keys.push(key)
         added++
       }
-      // Stop on an empty page or a page that only repeated rows the deployment
-      // already returned; otherwise trust the reported total.
-      if (added === 0 || keys.length >= parsed.total) return keys
+      if (parsed.total === null) break
+      expected ??= parsed.total
+      if (expected !== parsed.total) stableTotal = false
+      if (keys.length >= parsed.total)
+        return { keys, complete: stableTotal && keys.length === expected }
+      if (added === 0) break
     }
-    return keys
+    return { keys, complete: false }
   })
 }
 

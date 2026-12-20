@@ -20,6 +20,7 @@ import {
   requestAndExpectOptionalPermissions,
 } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 import { openNativeKeyEditor } from "~~/scripts/flows/native-key-editor.mjs"
 
 const ORIGIN = "https://gptgod.online"
@@ -156,6 +157,7 @@ async function openKeyManagement(
   extensionId: string,
   { expectInventoryOutage = false } = {},
 ) {
+  await stubLlmMetadataIndex(context)
   const site = await installKeyRoutes(context)
   const worker = await getServiceWorker(context)
   await seedUserPreferences(worker, {
@@ -170,7 +172,6 @@ async function openKeyManagement(
   })
   await forceExtensionLanguage(page, "en")
   await page.emulateMedia({ reducedMotion: "reduce" })
-  await stubLlmMetadataIndex(context)
   await page.goto(`chrome-extension://${extensionId}/options.html#account`)
   await requestAndExpectOptionalPermissions(page, ["cookies"])
   await context.addCookies([
@@ -236,7 +237,8 @@ for (const { mode, title, expected } of [
     context,
     page,
     extensionId,
-  }, testInfo) => {
+    extensionDir,
+  }) => {
     await openKeyManagement(context, page, extensionId)
     const editor = await openNativeKeyEditor(page, {
       trigger:
@@ -252,18 +254,24 @@ for (const { mode, title, expected } of [
     const group = editor.getByLabel(/^Group/)
     await group.click()
     await page.getByRole("option", { name: "Priority (p1)" }).click()
-    await editor.screenshot({
-      path: testInfo.outputPath(`gptgod-${mode}-group.png`),
-      animations: "disabled",
+    await captureVisualViews({
+      page,
+      extensionDir,
+      ready: editor,
+      captureTarget: editor,
+      id: `gptgod-${mode.replaceAll(" ", "-")}-group`,
     })
     await expect(name).toHaveValue(expected)
     await name.fill("Work key")
     await group.click()
     await page.getByRole("option", { name: "Default (default)" }).click()
     await expect(name).toHaveValue("Work key")
-    await editor.screenshot({
-      path: testInfo.outputPath(`gptgod-${mode}-manual.png`),
-      animations: "disabled",
+    await captureVisualViews({
+      page,
+      extensionDir,
+      ready: editor,
+      captureTarget: editor,
+      id: `gptgod-${mode.replaceAll(" ", "-")}-manual`,
     })
   })
 }
@@ -272,7 +280,8 @@ test("GPT-GOD keeps the create-only secret through an inventory outage and requi
   context,
   page,
   extensionId,
-}, testInfo) => {
+  extensionDir,
+}) => {
   // Reject the automatic copy at the browser boundary so the user still has
   // an unhandled one-time secret and closing must ask for acknowledgement.
   await page.addInitScript(() => {
@@ -293,9 +302,12 @@ test("GPT-GOD keeps the create-only secret through an inventory outage and requi
   })
   const existing = getAccountKeyResourceRow(page, EXISTING_KEY.title)
   await expectMetadataOnly(existing)
-  await existing.screenshot({
-    path: testInfo.outputPath("gptgod-metadata-only.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: existing,
+    captureTarget: existing,
+    id: "gptgod-metadata-only",
   })
   const editor = await openNativeKeyEditor(page, {
     trigger: page.getByTestId(keys.addTokenButton),
@@ -320,13 +332,14 @@ test("GPT-GOD keeps the create-only secret through an inventory outage and requi
       },
     },
   ])
-  await page
-    .getByRole("dialog")
-    .filter({ has: secret })
-    .screenshot({
-      path: testInfo.outputPath("gptgod-one-time-secret.png"),
-      animations: "disabled",
-    })
+  const captureTarget = page.getByRole("dialog").filter({ has: secret })
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: captureTarget,
+    captureTarget: captureTarget,
+    id: "gptgod-one-time-secret",
+  })
   await page.getByTestId(provisioning.oneTimeKeyCloseButton).click()
   await expect(
     page.getByTestId(provisioning.oneTimeKeyConfirmCloseButton),
@@ -349,7 +362,8 @@ for (const session of ["unauthenticated", "mismatched"] as const) {
       context,
       page,
       extensionId,
-    }, testInfo) => {
+      extensionDir,
+    }) => {
       const site = await openKeyManagement(context, page, extensionId)
       const row = getAccountKeyResourceRow(page, EXISTING_KEY.title)
       let dialog: Locator
@@ -387,9 +401,12 @@ for (const session of ["unauthenticated", "mismatched"] as const) {
       await expect(page.getByTestId(provisioning.oneTimeKeyInput)).toHaveCount(
         0,
       )
-      await dialog.screenshot({
-        path: testInfo.outputPath(`gptgod-${session}-${operation}.png`),
-        animations: "disabled",
+      await captureVisualViews({
+        page,
+        extensionDir,
+        ready: dialog,
+        captureTarget: dialog,
+        id: `gptgod-${session}-${operation}`,
       })
       expect(site.unexpected).toEqual([])
     })

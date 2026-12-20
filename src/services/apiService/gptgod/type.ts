@@ -82,7 +82,7 @@ function parseGptGodApiKey(value: unknown): GptGodApiKey | null {
 /** Page rows keep their order; a bad row invalidates the page instead of hiding it. */
 export function parseGptGodApiKeyPage(value: unknown): {
   rows: GptGodApiKey[]
-  total: number
+  total: number | null
 } | null {
   if (!isRecord(value) || !Array.isArray(value.rows)) return null
   const rows: GptGodApiKey[] = []
@@ -92,7 +92,7 @@ export function parseGptGodApiKeyPage(value: unknown): {
     rows.push(parsed)
   }
   const total = finiteNumber(value.total)
-  return { rows, total: total === null ? rows.length : total }
+  return { rows, total }
 }
 
 /** Key groups with their default flag and model scope; a bad entry invalidates the list. */

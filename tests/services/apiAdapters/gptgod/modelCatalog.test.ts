@@ -2,10 +2,15 @@ import { http, HttpResponse } from "msw"
 import { expect, it, vi } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
+import { createGptGodCatalog } from "~/services/apiAdapters/gptgod/modelCatalog"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import { loadAccountCatalogSource } from "~/services/modelCatalog/loader"
 import type { ModelCatalogSnapshot } from "~/services/modelCatalog/snapshot"
 import { isValidProviderModelCatalogPricing } from "~/services/modelList/providerCatalogAdmission"
+import {
+  getModelOfferBillingType,
+  resolveModelOffer,
+} from "~/services/modelPricing/modelOffers"
 import { modelPricingCache } from "~/services/models/modelPricingCache"
 import { server } from "~~/tests/msw/server"
 import { buildDisplaySiteData } from "~~/tests/test-utils/factories"
@@ -138,6 +143,13 @@ it("keeps a group with failed detail visible without borrowing its summary price
   const catalog = getSiteTypeCapabilities(SITE_TYPES.GPTGOD).account
     ?.providerModelCatalog
   const snapshot = await catalog!.fetchPricing({})
+  const input = { model: snapshot.data[0]!, groupRatios: {} }
+  expect(getModelOfferBillingType(input, "current")).toBe(0)
+  expect(getModelOfferBillingType(input, "missing")).toBeUndefined()
+  expect(
+    resolveModelOffer(input, "missing").model.price_metadata
+      ?.billing_mode_known,
+  ).toBe(false)
   expect(snapshot.data).toMatchObject([
     {
       model_name: "model-a",
@@ -259,6 +271,12 @@ it("publishes group rates without credentials or account access claims", async (
   expect(isValidProviderModelCatalogPricing(snapshot, SITE_TYPES.GPTGOD)).toBe(
     true,
   )
+  for (const model of [snapshot.data[1]!, snapshot.data[3]!]) {
+    const input = { model, groupRatios: {} }
+    expect(getModelOfferBillingType(input)).toBeUndefined()
+    expect(getModelOfferBillingType(input, "default")).toBeUndefined()
+    expect(getModelOfferBillingType(input, "official")).toBeUndefined()
+  }
   expect(snapshot.model_list_source.offerScopeKind).toBe("route")
   expect(snapshot.data[0]?.publishedOffers).toMatchObject([
     {
@@ -327,4 +345,86 @@ it("publishes group rates without credentials or account access claims", async (
   ])
   expect(snapshot.data[2]?.publishedOffers?.[0]?.quotaPricing).toBeUndefined()
   expect(snapshot.data[1]?.presentation).toBeUndefined()
+})
+
+it.each([
+  { models: null, groups: [] },
+  { models: [], groups: null },
+  { models: [{ model: " " }], groups: [] },
+  { models: [], groups: [{ code: "..", models: [] }] },
+  { models: [], groups: [{ code: "ok", models: ["*"] }] },
+])(
+  "rejects unsafe or incomplete catalog responses %#",
+  async ({ models, groups }) => {
+    const serve = (data: unknown) => HttpResponse.json({ code: 0, data })
+    server.use(
+      http.get(origin + "/api/user/models", () => serve(models)),
+      http.get(origin + "/api/user/groups", () => serve(groups)),
+      http.get(origin + "/api/user/groups/ok", () =>
+        serve({ code: "wrong", pricing: [] }),
+      ),
+    )
+    await expect(
+      getSiteTypeCapabilities(
+        SITE_TYPES.GPTGOD,
+      ).account!.providerModelCatalog!.fetchPricing({}),
+    ).rejects.toThrow("Invalid GPT-GOD response")
+  },
+)
+it("rejects a failed public envelope even when arrays are present", async () => {
+  server.use(
+    http.get(origin + "/api/user/models", () =>
+      HttpResponse.json({ code: -1, data: [] }),
+    ),
+    http.get(origin + "/api/user/groups", () =>
+      HttpResponse.json({ code: 0, data: [] }),
+    ),
+  )
+  await expect(
+    getSiteTypeCapabilities(
+      SITE_TYPES.GPTGOD,
+    ).account!.providerModelCatalog!.fetchPricing({}),
+  ).rejects.toThrow("Invalid GPT-GOD response")
+})
+it("does not infer charges from incomplete tiers, missing prices or unsupported units", () => {
+  const models = ["partial", "unknown", "unit", "empty"].map((model) => ({
+    model,
+  }))
+  const catalog = createGptGodCatalog({
+    models,
+    groups: [
+      {
+        summary: { code: "a", name: "", models: ["*"], is_default: true },
+        detail: {
+          multiplier: 1,
+          pricing: [
+            null,
+            {
+              model: "partial",
+              billing_type: "official",
+              tiers: [null, {}, { min: 1, input_credits: 4 }],
+            },
+            { model: "unknown", billing_type: "unknown", input_price: 1 },
+            {
+              model: "unit",
+              billing_type: "times",
+              price_unit: "hour",
+              input_price: 1,
+            },
+            { model: "empty", billing_type: "token" },
+          ],
+        },
+      },
+    ],
+  })
+  expect(
+    catalog.data.map(
+      (model) => model.publishedOffers?.[0]?.publishedUnitPrices,
+    ),
+  ).toEqual([
+    [expect.objectContaining({ amount: 4, meter: "input" })],
+    [],
+    [],
+    [],
+  ])
 })

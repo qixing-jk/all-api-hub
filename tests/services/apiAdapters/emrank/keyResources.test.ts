@@ -286,6 +286,13 @@ describe("EMRank key resources", () => {
   })
   afterEach(() => vi.restoreAllMocks())
 
+  it("omits key mask evidence for a missing suffix", async () => {
+    server.use(list([{ ...keyRow, suffix: "" }]))
+    const page = await (
+      await (await openSession()).openCollection("account")
+    ).list()
+    expect(page.items[0]!.keyMask).toBeUndefined()
+  })
   it("projects native quota in M Token without claiming a dollar value", async () => {
     server.use(list())
     const session = await openSession()
@@ -294,6 +301,7 @@ describe("EMRank key resources", () => {
     expect(page.items[0]).toMatchObject({
       displayName: "native",
       maskedLabel: "sk-emr-••••_IvA",
+      keyMask: { prefix: "", suffix: "_IvA" },
       status: "enabled",
       runtimeSecret: undefined,
       actions: { canUpdate: true, canDelete: true },

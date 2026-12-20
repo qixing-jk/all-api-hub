@@ -106,6 +106,7 @@ it("does not delete pre-existing or unrelated keys", async () => {
 it("always uses an owned temporary account and never reuses existing automation settings", async () => {
   const create = vi
     .mocked(withTemporaryAccount)
+    .mockClear()
     .mockImplementation(async (_worker, fixture, run) => {
       expect(fixture.checkIn).toMatchObject({
         automaticExecutionEnabled: false,
@@ -419,3 +420,46 @@ it.each(["keys", "checkin"])(
     expect(openExtensionPage).not.toHaveBeenCalled()
   },
 )
+
+it("reports the check-in scenario, evidence write and page cleanup failures together", async () => {
+  const { runGptGodCheckIn } =
+    await import("~~/scripts/suites/gptgod/checkin.mjs")
+  const context = {
+    newPage: async () => ({
+      goto: vi.fn(),
+      evaluate: async () => ({ userId: "100" }),
+      close: vi.fn(),
+    }),
+  }
+  const close = vi.fn().mockRejectedValue(new Error("page cleanup"))
+  vi.mocked(openExtensionPage).mockResolvedValueOnce({
+    emulateMedia: vi.fn().mockRejectedValue(new Error("scenario failed")),
+    close,
+  } as never)
+  const evidenceDir = await fs.mkdtemp(
+    path.join(os.tmpdir(), "gptgod-checkin-"),
+  )
+  try {
+    await fs.mkdir(path.join(evidenceDir, "checkin.json"))
+    await expect(
+      runGptGodCheckIn({
+        context,
+        evidenceDir,
+        expectedUserId: "100",
+      } as never),
+    ).rejects.toMatchObject({
+      errors: [
+        expect.objectContaining({ message: "scenario failed" }),
+        expect.objectContaining({
+          errors: [
+            expect.any(Error),
+            expect.objectContaining({ message: "page cleanup" }),
+          ],
+        }),
+      ],
+    })
+    expect(close).toHaveBeenCalledOnce()
+  } finally {
+    await fs.rm(evidenceDir, { recursive: true, force: true })
+  }
+})

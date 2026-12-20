@@ -23,6 +23,7 @@ import {
 } from "~~/e2e/utils/extensionState"
 import { waitForSavedAccount } from "~~/e2e/utils/realSite/accountAdd"
 import { sendRedemptionContextMenuTrigger } from "~~/e2e/utils/redemptionAssist"
+import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 
 /**
  * Deterministic GPT-GOD extension E2E.
@@ -151,6 +152,7 @@ async function openAccountForm(
   page: Page,
   extensionId: string,
 ) {
+  await stubLlmMetadataIndex(context)
   const worker = await getServiceWorker(context)
   await seedUserPreferences(worker, {
     autoFillCurrentSiteUrlOnAccountAdd: false,
@@ -159,7 +161,6 @@ async function openAccountForm(
   })
   installExtensionPageGuards(page)
   await forceExtensionLanguage(page, "en")
-  await stubLlmMetadataIndex(context)
   await page.goto(`chrome-extension://${extensionId}/options.html#account`)
   await requestAndExpectOptionalPermissions(page, ["cookies"])
   await context.addCookies([
@@ -209,6 +210,7 @@ test("the authenticated session detects, saves the live identity and refreshes w
   context,
   page,
   extensionId,
+  extensionDir,
 }) => {
   const worker = await openAccountForm(context, page, extensionId)
   const site = await installGptGodRoutes(context, { authenticated: true })
@@ -294,9 +296,12 @@ test("the authenticated session detects, saves the live identity and refreshes w
   const row = page.getByTestId(getAccountManagementListItemTestId(saved.id))
   await expect(row).toContainText("25K Credit")
   await page.emulateMedia({ reducedMotion: "reduce" })
-  await row.screenshot({
-    path: test.info().outputPath("gptgod-refreshed-account.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: row,
+    captureTarget: row,
+    id: "gptgod-refreshed-account",
   })
   expect(site.requests).toContain("/api/user/info")
   await fixture.cleanup()
@@ -331,7 +336,8 @@ test("GPT-GOD keeps native price filters and selected-account actions separate f
   context,
   page,
   extensionId,
-}, testInfo) => {
+  extensionDir,
+}) => {
   await openSavedGptGod(context, page, extensionId)
   const model = "demo/credits"
   await context.route(origin + "/api/user/models", (route) =>
@@ -372,9 +378,12 @@ test("GPT-GOD keeps native price filters and selected-account actions separate f
     .locator('[data-slot="card"]')
     .filter({ has: page.getByRole("heading", { name: model, exact: true }) })
   const capture = async (name: string) =>
-    page.screenshot({
-      path: testInfo.outputPath(name + ".png"),
-      animations: "disabled",
+    captureVisualViews({
+      page,
+      extensionDir,
+      ready: card.first(),
+      id: "gptgod-" + name,
+      useConfiguredViews: false,
     })
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.goto(
@@ -443,7 +452,8 @@ test("GPT-GOD reports a lost CDKey response as unconfirmed without a second subm
   context,
   page,
   extensionId,
-}, testInfo) => {
+  extensionDir,
+}) => {
   const worker = await openSavedGptGod(context, page, extensionId)
   const code = "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6"
   const writes: unknown[] = []
@@ -470,11 +480,12 @@ test("GPT-GOD reports a lost CDKey response as unconfirmed without a second subm
     host.getByRole("button", { name: "Retry", exact: true }),
   ).toHaveCount(0)
   expect(writes).toEqual([{ cdkey: code }])
-  await host
-    .locator("section")
-    .last()
-    .screenshot({
-      path: testInfo.outputPath("cdkey-lost-response.png"),
-      animations: "disabled",
-    })
+  const captureTarget = host.locator("section").last()
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: captureTarget,
+    captureTarget: captureTarget,
+    id: "cdkey-lost-response",
+  })
 })

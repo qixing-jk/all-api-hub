@@ -113,7 +113,10 @@ vi.mock(
         }
         if (!Array.isArray(inventory))
           throw new AccountKeyResourceError({ code: "unexpected" })
-        if (account.siteType === SITE_TYPES.QULINK)
+        if (
+          account.siteType === SITE_TYPES.QULINK ||
+          account.siteType === SITE_TYPES.GPTGOD
+        )
           return inventory.map((facts) =>
             buildAccountKeyResourceRuntimeKeyFromFacts(account, facts),
           )
@@ -139,7 +142,8 @@ vi.mock("~/services/apiAdapters/registry", () => ({
             keyResourceManagement: {
               defaultCreation: creationPolicies.EditorDefaults,
               inventorySecretAvailability:
-                siteType === SITE_TYPES.AIHUBMIX
+                siteType === SITE_TYPES.AIHUBMIX ||
+                siteType === SITE_TYPES.GPTGOD
                   ? "create-response-only"
                   : "recoverable",
             },
@@ -358,6 +362,71 @@ describe("ModelKeyDialog", () => {
       surfaceId: PRODUCT_ANALYTICS_SURFACE_IDS.OptionsModelListKeyDialog,
       entrypoint: PRODUCT_ANALYTICS_ENTRYPOINTS.Options,
     })
+  })
+
+  it("warns before copying a GPT-GOD profile that contradicts the visible key suffix", async () => {
+    const account = {
+      ...ACCOUNT,
+      authType: AuthTypeEnum.Cookie,
+      siteType: SITE_TYPES.GPTGOD,
+      baseUrl: "https://gptgod.online",
+    }
+    const ref = {
+      accountId: account.id,
+      siteType: account.siteType,
+      resourceId: "123",
+      scopeKey: "account",
+    }
+    fetchAccountTokensMock.mockResolvedValue([
+      {
+        ref,
+        displayName: "Saved key",
+        status: "enabled",
+        maskedLabel: "***tail",
+        keyMask: { prefix: "", suffix: "tail" },
+        runtimeKey: {
+          baseUrl: "https://api.gptgod.online/v1",
+          modelAccess: {
+            groups: null,
+            allowedModelIds: null,
+            suggestedModelIds: [],
+          },
+        },
+        actions: { canDelete: true, canUpdate: true },
+        displayFacts: [],
+      },
+    ])
+    useProfilesMock.mockReturnValue({
+      profiles: [{ id: "local", apiKey: "sk-wrong-secret" }],
+      isLoading: false,
+    })
+    useLinksMock.mockReturnValue({
+      links: [
+        {
+          id: "link",
+          profileId: "local",
+          state: "active",
+          locator: { source: "account_key_resource", ref },
+        },
+      ],
+      isLoading: false,
+    })
+    render(
+      <ModelKeyDialog
+        isOpen
+        onClose={vi.fn()}
+        account={account}
+        modelId="gpt-4"
+      />,
+    )
+    expect(
+      await screen.findByText(
+        "apiCredentialProfiles:association.needsConfirmation",
+      ),
+    ).toBeVisible()
+    expect(
+      screen.getByRole("button", { name: "common:actions.copyKey" }),
+    ).toBeDisabled()
   })
 
   it("lists a compatible masked key and offers copy only with an exact local link", async () => {

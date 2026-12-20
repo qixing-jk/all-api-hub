@@ -135,18 +135,6 @@ export async function executeBatchModelVerification(
 
             const { compatibleRuntimeKeys, hasUnreadableMatch } =
               selectBatchVerifyRuntimeKeys(runtimeKeys, item)
-            if (!compatibleRuntimeKeys.length) {
-              publish({
-                status: BATCH_VERIFY_ROW_STATUSES.SKIPPED,
-                latencyMs: 0,
-                summary: hasUnreadableMatch
-                  ? BATCH_VERIFY_ROW_SUMMARIES.SecretUnavailable
-                  : BATCH_VERIFY_ROW_SUMMARIES.NoKey,
-                results: [],
-              })
-              return null
-            }
-
             const canTryAnotherKey =
               item.sourceIdentity?.kind ===
                 MODEL_LIST_SOURCE_IDENTITY_KINDS.PROVIDER_CATALOG &&
@@ -177,9 +165,18 @@ export async function executeBatchModelVerification(
                   !(error instanceof AccountRuntimeKeySecretUnavailableError)
                 )
                   throw error
-                if (runtimeKey === compatibleRuntimeKeys.at(-1)) throw error
               }
             }
+            if (isStopped()) return null
+            publish({
+              status: BATCH_VERIFY_ROW_STATUSES.SKIPPED,
+              latencyMs: 0,
+              summary:
+                hasUnreadableMatch || compatibleRuntimeKeys.length > 0
+                  ? BATCH_VERIFY_ROW_SUMMARIES.SecretUnavailable
+                  : BATCH_VERIFY_ROW_SUMMARIES.NoKey,
+              results: [],
+            })
             return null
           })()
 

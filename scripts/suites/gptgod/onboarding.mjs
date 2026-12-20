@@ -24,7 +24,7 @@ import {
   closeAccountDraft,
   openAccountAddDialog,
 } from "../../flows/auto-detect.mjs"
-import { assertGptGodIdentity } from "./resources.mjs"
+import { assertGptGodIdentity, withGptGodPage } from "./resources.mjs"
 
 /**
  * Live onboarding acceptance for GPT-GOD.
@@ -54,13 +54,8 @@ async function openOptions(options, route = "options.html#account") {
       .waitFor({ state: "visible", timeout: 90_000 })
     return page
   } catch (error) {
-    return runScenarioWithCleanup({
-      run: async () => {
-        throw error
-      },
-      finalizers: [() => page.close()],
-      cleanupMessage: "GPT-GOD options page cleanup failed",
-      failureMessage: "GPT-GOD options setup and cleanup failed",
+    return withGptGodPage(page, async () => {
+      throw error
     })
   }
 }
@@ -72,7 +67,7 @@ async function openOptions(options, route = "options.html#account") {
  */
 async function readNativeIdentity(options) {
   const page = await options.context.newPage()
-  try {
+  return withGptGodPage(page, async () => {
     await page.goto(`${origin}/keys`, {
       waitUntil: "domcontentloaded",
       timeout: 60_000,
@@ -102,9 +97,7 @@ async function readNativeIdentity(options) {
       JSON.stringify(identity, null, 2),
     )
     return identity
-  } finally {
-    await page.close()
-  }
+  })
 }
 
 /** Detection through the session Cookie, asserting the intended outcome. */
@@ -112,7 +105,7 @@ async function detectDraft({ page, context, identity, capture }) {
   // GPT-GOD's content-session extractor runs on a `gptgod.online` page, so the
   // ordinary flow needs the console open in this browser, like a real user.
   const consolePage = await context.newPage()
-  try {
+  return withGptGodPage(consolePage, async () => {
     await consolePage.goto(`${origin}/keys`, {
       waitUntil: "domcontentloaded",
       timeout: 60_000,
@@ -163,9 +156,7 @@ async function detectDraft({ page, context, identity, capture }) {
     await expect(dialog.getByTestId(accounts.accessTokenInput)).toHaveCount(0)
     await capture("01-detected-draft", dialog)
     return dialog
-  } finally {
-    await consolePage.close().catch(() => {})
-  }
+  })
 }
 
 /** Existing GPT-GOD account ids, so a run can prove what it did and did not save. */
@@ -192,7 +183,7 @@ export async function runGptGodDetection(options) {
     directory: options.evidenceDir,
     fallbackToPage: true,
   })
-  try {
+  return withGptGodPage(page, async () => {
     const dialog = await detectDraft({
       page,
       context: options.context,
@@ -209,9 +200,7 @@ export async function runGptGodDetection(options) {
       "Detection must not save an account",
     )
     return { ok: true }
-  } finally {
-    await page.close()
-  }
+  })
 }
 
 /**
@@ -362,26 +351,30 @@ export async function runGptGodOnboarding(options) {
             )
             await expect(copyInvite).toBeEnabled()
             await options.context.grantPermissions(["clipboard-read"])
-            try {
-              await copyInvite.click()
-              const expected = `${origin}/register/${encodeURIComponent(identity.inviteCode)}`
-              await expect
-                .poll(
-                  async () => {
-                    try {
-                      return await page.evaluate(() =>
-                        navigator.clipboard.readText(),
-                      )
-                    } catch {
-                      return ""
-                    }
-                  },
-                  { timeout: 30_000 },
-                )
-                .toBe(expected)
-            } finally {
-              await options.context.clearPermissions().catch(() => {})
-            }
+            await runScenarioWithCleanup({
+              run: async () => {
+                await copyInvite.click()
+                const expected = `${origin}/register/${encodeURIComponent(identity.inviteCode)}`
+                await expect
+                  .poll(
+                    async () => {
+                      try {
+                        return await page.evaluate(() =>
+                          navigator.clipboard.readText(),
+                        )
+                      } catch {
+                        return ""
+                      }
+                    },
+                    { timeout: 30_000 },
+                  )
+                  .toBe(expected)
+              },
+              finalizers: [() => options.context.clearPermissions()],
+              cleanupMessage: "GPT-GOD clipboard permission cleanup failed",
+              failureMessage:
+                "GPT-GOD invitation and permission cleanup failed",
+            })
             await capture("05-invitation", row)
           },
           { timeoutMs: 90_000 },

@@ -519,3 +519,60 @@ it.each([
     expect((await collection.list()).items[0]!.status).toBe(status)
   },
 )
+
+it.each([
+  ["complete", { rows: [], total: 0 }, "not_found"],
+  ["truncated", { rows: [], total: 2 }, "unavailable"],
+  ["unreported total", { rows: [] }, "unavailable"],
+  ["repeated page", { rows: [baseKey], total: 2 }, "unavailable"],
+  ["missing inventory endpoint", null, "unavailable"],
+] as const)(
+  "only confirms deletion on complete inventory (%s)",
+  async (_, page, code) => {
+    server.use(
+      http.get(`${origin}/api/user/info`, () => respond(userFacts)),
+      http.post(`${origin}/api/user/api/list`, () =>
+        page
+          ? respond(page)
+          : HttpResponse.json(
+              { code: -1, msg: "missing endpoint" },
+              { status: 404 },
+            ),
+      ),
+    )
+    const collection = await (await session()).openCollection("account")
+    const ref = {
+      accountId: "review-saved-a",
+      siteType: SITE_TYPES.GPTGOD,
+      scopeKey: "account",
+      resourceId: "902",
+    }
+    await expect(collection.get(ref)).rejects.toMatchObject({
+      failure: { code },
+    })
+    await expect(collection.openEditEditor(ref)).rejects.toMatchObject({
+      failure: { code },
+    })
+  },
+)
+
+it("does not treat a shrinking inventory as proof of a deletion", async () => {
+  const list = vi
+    .fn()
+    .mockReturnValueOnce(respond({ rows: [baseKey], total: 2 }))
+    .mockReturnValueOnce(respond({ rows: [], total: 1 }))
+  server.use(
+    http.get(origin + "/api/user/info", () => respond(userFacts)),
+    http.post(origin + "/api/user/api/list", list),
+  )
+  const collection = await (await session()).openCollection("account")
+  await expect(
+    collection.get({
+      accountId: "review-saved-a",
+      siteType: SITE_TYPES.GPTGOD,
+      scopeKey: "account",
+      resourceId: "902",
+    }),
+  ).rejects.toMatchObject({ failure: { code: "unavailable" } })
+  expect(list).toHaveBeenCalledTimes(2)
+})

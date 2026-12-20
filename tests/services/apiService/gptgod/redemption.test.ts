@@ -59,22 +59,28 @@ describe("GPT-GOD CDKey redemption", () => {
     expect(body).toEqual({ cdkey: "DROP-CODE" })
   })
 
-  it("derives the grant from the wallet readback when the response is silent", async () => {
-    let tokens = 10_000
-    server.use(
-      http.get(`${origin}/api/user/info`, () => respond(userFacts(tokens))),
-      http.post(`${origin}/api/user/cdkey/use`, () => {
-        tokens = 12_500
-        return respond(null)
-      }),
-    )
-
-    await expect(redeemGptGodCode(request, "DROP-CODE")).resolves.toEqual({
-      creditsGranted: 2_500,
-      source: "derived",
-      message: undefined,
-    })
-  })
+  it.each([
+    [300, 300],
+    [{ amount: 400 }, 400],
+    [{ tokens: 12500 }, null],
+    [{ credits: 0 }, null],
+  ] as const)(
+    "only attributes a reported grant from %j",
+    async (data, expected) => {
+      const info = vi.fn(() => respond(userFacts(10_000)))
+      server.use(
+        http.get(`${origin}/api/user/info`, info),
+        http.post(`${origin}/api/user/cdkey/use`, () => respond(data)),
+      )
+      await expect(
+        redeemGptGodCode(request, "DROP-CODE"),
+      ).resolves.toMatchObject({
+        creditsGranted: expected,
+        source: expected === null ? null : "reported",
+      })
+      expect(info).toHaveBeenCalledOnce()
+    },
+  )
 
   it("surfaces the console's invalid-code message", async () => {
     server.use(

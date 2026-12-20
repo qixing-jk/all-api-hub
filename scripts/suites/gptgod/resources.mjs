@@ -10,6 +10,16 @@ import {
 } from "../../../src/services/accountSiteDefinitions/identifiers.ts"
 import { withTemporaryAccount } from "../../cdp/sandbox.mjs"
 
+/** Close a disposable page even on failure, retaining both errors. */
+export function withGptGodPage(page, run) {
+  return runScenarioWithCleanup({
+    run,
+    finalizers: [() => page.close()],
+    cleanupMessage: "GPT-GOD page cleanup failed",
+    failureMessage: "GPT-GOD scenario and page cleanup failed",
+  })
+}
+
 /** An explicit target identity applies to every independently selected suite. */
 export function assertGptGodIdentity(userId, expectedUserId) {
   if (expectedUserId)

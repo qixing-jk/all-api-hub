@@ -188,12 +188,20 @@ vi.mock("~/features/ModelList/presentation/ModelItem/ModelItemHeader", () => ({
 
 vi.mock(
   "~/features/ModelList/presentation/ModelItem/ModelItemDescription",
-  () => ({
-    ModelItemDescription: () => {
-      descriptionRenderSpy()
-      return <div data-testid="model-description" />
-    },
-  }),
+  async (importOriginal) => {
+    const { ModelItemDescription } =
+      await importOriginal<
+        typeof import("~/features/ModelList/presentation/ModelItem/ModelItemDescription")
+      >()
+    return {
+      ModelItemDescription: (
+        props: React.ComponentProps<typeof ModelItemDescription>,
+      ) => {
+        descriptionRenderSpy()
+        return <ModelItemDescription {...props} />
+      },
+    }
+  },
 )
 
 vi.mock("~/features/ModelList/presentation/ModelItem/ModelItemPricing", () => ({
@@ -1409,6 +1417,21 @@ describe("ModelItem", () => {
     expect(
       screen.queryByText("providerCatalogFallbackNotice.badge"),
     ).not.toBeInTheDocument()
+  })
+
+  it("reveals the full provider description only inside model details", async () => {
+    const user = userEvent.setup()
+    const props = createExpandableProps()
+    props.model.presentation = { descriptionInDetails: true }
+    render(<ModelItem {...props} />)
+    expect(screen.queryByTitle("Fast model")).not.toBeInTheDocument()
+    await user.click(
+      screen.getByRole("button", {
+        name: "disclosure.details disclosure.expand",
+      }),
+    )
+    expect(screen.getByTitle("Fast model")).toBeVisible()
+    expect(screen.getByTitle("Fast model").style.webkitLineClamp).toBeFalsy()
   })
 
   it("focuses the panel from the single account disclosure and collapses it again", async () => {

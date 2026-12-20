@@ -6,10 +6,16 @@ import {
   fetchInviteLink,
   fetchUserInfo,
 } from "~/services/apiService/gptgod"
+import { fetchGptGodGatewayAccount } from "~/services/apiService/gptgod/gatewayAccount"
 import {
   fetchGptGodGroups,
   fetchGptGodKeys,
+  fetchGptGodModelIds,
 } from "~/services/apiService/gptgod/keys"
+import {
+  readGptGod,
+  withGptGodSession,
+} from "~/services/apiService/gptgod/transport"
 import { API_ERROR_CODES } from "~/services/apiTransport/errors"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import { AuthTypeEnum } from "~/types"
@@ -242,5 +248,107 @@ describe("GPT-GOD key inventory", () => {
         models: ["gpt-sample", "gpt-other"],
       },
     ])
+  })
+})
+
+it.each([
+  null,
+  { code: 0, data: null },
+  { code: 0, data: { uid: 1 } },
+  { code: 0, data: { ...userFacts, checkin: null } },
+])("rejects an incomplete identity envelope %#", async (body) => {
+  server.use(http.get(origin + "/api/user/info", () => HttpResponse.json(body)))
+  await expect(fetchUserInfo(request)).rejects.toMatchObject({
+    code: API_ERROR_CODES.JSON_PARSE_ERROR,
+  })
+})
+it.each([
+  [-4, API_ERROR_CODES.HTTP_401],
+  [-7, API_ERROR_CODES.BUSINESS_ERROR],
+] as const)(
+  "maps console status %i even without an HTTP rejection",
+  async (code, expected) => {
+    server.use(
+      http.get(origin + "/api/user/info", () => HttpResponse.json({ code })),
+    )
+    await expect(fetchUserInfo(request)).rejects.toMatchObject({
+      code: expected,
+    })
+  },
+)
+it("coalesces only stable identity reads inside a captured session", async () => {
+  const info = vi.fn(() => respond(userFacts))
+  server.use(http.get(origin + "/api/user/info", info))
+  const endpoint = "/api/user/info"
+  await withGptGodSession(request, async (scoped) => {
+    const reads = await Promise.all([
+      readGptGod(scoped, endpoint),
+      readGptGod(scoped, endpoint),
+    ])
+    expect(reads).toEqual([userFacts, userFacts])
+    expect(info).toHaveBeenCalledOnce()
+  })
+  await readGptGod(request, endpoint)
+  expect(info).toHaveBeenCalledTimes(2)
+})
+it.each([null, [null], [{ code: " " }], [1]])(
+  "rejects malformed key groups %#",
+  async (data) => {
+    server.use(http.get(origin + "/api/user/groups", () => respond(data)))
+    await expect(fetchGptGodGroups(request)).rejects.toThrow()
+  },
+)
+it("falls back to a group code for sparse metadata and skips blank models", async () => {
+  server.use(
+    http.get(origin + "/api/user/groups", () => respond([{ code: "simple" }])),
+    http.get(origin + "/api/user/models", () =>
+      respond([{ model: " " }, { model: "work" }]),
+    ),
+  )
+  await expect(fetchGptGodGroups(request)).resolves.toMatchObject([
+    { name: "simple", models: [], modelCount: 0 },
+  ])
+  await expect(fetchGptGodModelIds(request)).resolves.toEqual(["work"])
+})
+it.each([null, [null]])(
+  "rejects malformed key model inventories %#",
+  async (data) => {
+    server.use(http.get(origin + "/api/user/models", () => respond(data)))
+    await expect(fetchGptGodModelIds(request)).rejects.toThrow()
+  },
+)
+it.each([
+  null,
+  { rows: [null] },
+  { rows: [{ id: 0 }] },
+  { rows: [{ id: 0.5 }] },
+  { rows: [{ id: "42" }] },
+])("rejects malformed key pages %#", async (data) => {
+  server.use(http.post(origin + "/api/user/api/list", () => respond(data)))
+  await expect(fetchGptGodKeys(request)).rejects.toThrow()
+})
+it("keeps unverified or malformed backup reads out of the saved balance", async () => {
+  const gateway = vi
+    .fn()
+    .mockReturnValueOnce(HttpResponse.json({}, { status: 403 }))
+    .mockReturnValueOnce(HttpResponse.json(null))
+    .mockReturnValueOnce(respond({ ...userFacts, tokens: -1 }))
+    .mockReturnValueOnce(respond({ ...userFacts, invite_code: null }))
+  server.use(http.get("https://api.gptgod.online/v1/mine", gateway))
+  const load = (id = userId) => fetchGptGodGatewayAccount("sk-test", id)
+  await expect(load(" ")).rejects.toMatchObject({
+    code: API_ERROR_CODES.ACCOUNT_IDENTITY_MISMATCH,
+  })
+  expect(gateway).not.toHaveBeenCalled()
+  await expect(load()).rejects.toMatchObject({ statusCode: 403 })
+  await expect(load()).rejects.toMatchObject({
+    code: API_ERROR_CODES.JSON_PARSE_ERROR,
+  })
+  await expect(load()).rejects.toMatchObject({
+    code: API_ERROR_CODES.JSON_PARSE_ERROR,
+  })
+  await expect(load()).resolves.toEqual({
+    credits: userFacts.tokens,
+    inviteCode: "",
   })
 })

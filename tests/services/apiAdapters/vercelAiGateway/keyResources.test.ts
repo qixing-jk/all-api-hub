@@ -429,6 +429,7 @@ describe("Vercel AI Gateway key resources", () => {
     expect(facts!.displayName).toBe("Primary")
     // Only the last six characters are ever exposed by the deployment.
     expect(facts!.maskedLabel).toContain("abc123")
+    expect(facts!.keyMask).toEqual({ prefix: "", suffix: "abc123" })
     expect(facts!.status).toBe(ACCOUNT_KEY_RESOURCE_STATUSES.Enabled)
     // The plaintext is not recoverable from the inventory.
     expect(facts!.runtimeSecret).toBeUndefined()

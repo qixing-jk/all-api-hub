@@ -55,13 +55,14 @@ describe("GPT-GOD redemption capability", () => {
   it("maps a reported grant to the native credit asset", async () => {
     server.use(
       http.post(`${origin}/api/user/cdkey/use`, () =>
-        respond({ credits: 2_000 }),
+        respond({ credits: 2_000 }, "Code applied"),
       ),
     )
 
     await expect(
       gptGodRedemption.redeem({ request, code: "DROP-CODE" }),
     ).resolves.toMatchObject({
+      message: "Code applied",
       awards: [
         {
           asset: {
@@ -87,34 +88,20 @@ describe("GPT-GOD redemption capability", () => {
     })
   })
 
-  it("marks a balance-readback grant as credited to the wallet", async () => {
+  it("preserves the native success message without attributing unrelated wallet activity", async () => {
     let tokens = 10_000
     server.use(
       http.get(`${origin}/api/user/info`, () => respond(userFacts(tokens))),
       http.post(`${origin}/api/user/cdkey/use`, () => {
-        tokens = 13_000
-        return respond(null)
+        tokens += 3_000
+        return respond(null, " Accepted by console ")
       }),
     )
-
     await expect(
       gptGodRedemption.redeem({ request, code: "DROP-CODE" }),
-    ).resolves.toMatchObject({
-      awards: [
-        {
-          amount: {
-            status: "known",
-            value: "3000",
-            source: {
-              adapter: "gptgod",
-              operation: "/api/user/cdkey/use",
-              kind: "derived",
-            },
-          },
-          target: "wallet",
-          fulfillment: "credited",
-        },
-      ],
+    ).resolves.toEqual({
+      awards: [],
+      message: "Accepted by console",
     })
   })
 
