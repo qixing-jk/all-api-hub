@@ -421,6 +421,30 @@ test("shows native settled charges and migrated reference costs", async ({
       },
     ],
   })
+  const partial = {
+    ...recordedDay("0.25"),
+    completionTokens: 0,
+    totalTokens: 20,
+  }
+  await setPlasmoStorageValue(
+    worker,
+    USAGE_HISTORY_STORAGE_KEYS.STORE,
+    {
+      schemaVersion: 3,
+      accounts: { native: { ...account, daily: { [dayKey]: partial } } },
+    },
+    { lock: STORAGE_LOCKS.USAGE_HISTORY },
+  )
+  await page.reload()
+  await waitForExtensionRoot(page)
+  await expect(trend.getByText("Paid / request")).toBeVisible()
+  await expect(trend.getByText("Paid / 1M tokens")).toHaveCount(0)
+  await expect(trend.getByText("Input tokens / request")).toHaveCount(0)
+  await expect(trend.getByText("Output tokens / request")).toHaveCount(0)
+  await trend.screenshot({
+    path: testInfo.outputPath("legacy-partial-tokens.png"),
+    animations: "disabled",
+  })
   const nativeZero = recordedDay("0")
   await seedUsageHistoryStore(worker, {
     native: createUsageHistoryAccountStore({

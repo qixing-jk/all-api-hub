@@ -370,6 +370,7 @@ describe("usageHistory sync (MSW)", () => {
   it.each([
     [10, 30, false],
     [0, 20, false],
+    [-1, 20, true],
     [undefined, 20, true],
     ["invalid", 20, true],
   ] as const)(

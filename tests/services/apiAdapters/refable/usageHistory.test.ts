@@ -256,6 +256,7 @@ it.each([
   [{ input_tokens: 100 }, 100, true],
   [{ output_tokens: 50 }, 50, true],
   [{ input_tokens: 100, output_tokens: 0 }, 100, false],
+  [{ input_tokens: 100, output_tokens: -1 }, 100, true],
   [{ input_tokens: 0, output_tokens: 0 }, 0, false],
 ] as const)(
   "distinguishes missing Refable token counts from measured zeros for %j",
@@ -280,49 +281,53 @@ it.each([
   },
 )
 
-it("isolates first token measurements and skips the old paid boundary on replay", async () => {
-  mockUsageLogs(() =>
-    logPage([
-      { ...logRow(1, epoch - 1), first_token_ms: 6000 },
-      { ...logRow(2, epoch - 1), first_token_ms: 100, user_cost: "0.02" },
-    ]),
-  )
-  const { items } = await refableUsageHistory.fetchPage(request(), query)
-  const accountStore = createEmptyUsageHistoryAccountStore()
-  accountStore.cursor = {
-    lastSeenCreatedAt: epoch - 1,
-    fingerprintsAtLastSeenCreatedAt: [
-      fingerprintLogItem({
-        ...items[0]!,
-        legacyUseTime: undefined,
-        use_time: 6,
-      }),
-    ],
-  }
-  const result = ingestConsumeLogItems({
-    accountStore,
-    startCursor: accountStore.cursor,
-    cursorCandidate: structuredClone(accountStore.cursor),
-    items,
-    timeZone: "UTC",
-  })
-  expect(result.ingestedCount).toBe(1)
-  expect(Object.values(accountStore.latencyDaily)).toMatchObject([
-    {
-      count: 0,
-      unknownCount: 1,
-      slowCount: 0,
-      firstTokenMs: { count: 1, sum: 100, max: 100 },
-    },
-  ])
-  expect(Object.values(accountStore.daily)).toMatchObject([
-    {
-      requests: 1,
-      tokensIncomplete: true,
-      consumption: [{ amount: { value: "0.02" } }],
-    },
-  ])
-})
+it.each([undefined, -1])(
+  "isolates first token measurements and skips the old paid boundary with output_tokens=%s",
+  async (output_tokens) => {
+    mockUsageLogs(() =>
+      logPage([
+        { ...logRow(1, epoch - 1), first_token_ms: 6000, output_tokens },
+        { ...logRow(2, epoch - 1), first_token_ms: 100, user_cost: "0.02" },
+      ]),
+    )
+    const { items } = await refableUsageHistory.fetchPage(request(), query)
+    const accountStore = createEmptyUsageHistoryAccountStore()
+    accountStore.cursor = {
+      lastSeenCreatedAt: epoch - 1,
+      fingerprintsAtLastSeenCreatedAt: [
+        fingerprintLogItem({
+          ...items[0]!,
+          completion_tokens: output_tokens ?? 0,
+          legacyUseTime: undefined,
+          use_time: 6,
+        }),
+      ],
+    }
+    const result = ingestConsumeLogItems({
+      accountStore,
+      startCursor: accountStore.cursor,
+      cursorCandidate: structuredClone(accountStore.cursor),
+      items,
+      timeZone: "UTC",
+    })
+    expect(result.ingestedCount).toBe(1)
+    expect(Object.values(accountStore.latencyDaily)).toMatchObject([
+      {
+        count: 0,
+        unknownCount: 1,
+        slowCount: 0,
+        firstTokenMs: { count: 1, sum: 100, max: 100 },
+      },
+    ])
+    expect(Object.values(accountStore.daily)).toMatchObject([
+      {
+        requests: 1,
+        tokensIncomplete: true,
+        consumption: [{ amount: { value: "0.02" } }],
+      },
+    ])
+  },
+)
 
 it("counts distinct first-token times at the same millisecond once across cursor replays", async () => {
   const rows = [{ ...logRow(1, epoch - 1), first_token_ms: 150 }]

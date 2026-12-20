@@ -49,13 +49,18 @@ describe("usageHistoryStorage", () => {
     }
   })
 
-  it("propagates pre-v4 token gaps only to aggregates containing the affected requests", async () => {
+  it("trusts pre-v4 token counts only when both sides of a request can be verified", async () => {
     const storage = new Storage({ area: "local" })
     const day = "2026-03-27"
     const next = "2026-03-28"
     const missing = { requests: 1, totalTokens: 0 }
-    const measured = { requests: 1, totalTokens: 100 }
-    const mixed = { requests: 2, totalTokens: 100 }
+    const measured = {
+      requests: 1,
+      promptTokens: 80,
+      completionTokens: 20,
+      totalTokens: 100,
+    }
+    const mixed = { ...measured, requests: 2 }
     await storage.set(USAGE_HISTORY_STORAGE_KEYS.STORE, {
       schemaVersion: 3,
       accounts: {
@@ -83,6 +88,14 @@ describe("usageHistoryStorage", () => {
           dailyByToken: { x: { [next]: missing } },
           dailyByTokenByModel: { y: { b: { "2026-03-29": missing } } },
         },
+        unsplit: {
+          daily: {
+            [day]: { ...measured, promptTokens: 0, completionTokens: 100 },
+            [next]: { ...measured, promptTokens: 100, completionTokens: 0 },
+            "2026-03-29": mixed,
+            "2026-03-30": { ...measured, promptTokens: 75 },
+          },
+        },
       },
     })
     const { accounts } = await usageHistoryStorage.getStore()
@@ -102,6 +115,9 @@ describe("usageHistoryStorage", () => {
     expect(accounts.sparse?.daily[next]?.tokensIncomplete).toBe(true)
     expect(accounts.sparse?.dailyByToken.y).toBeUndefined()
     expect(accounts.sparse?.daily["2026-03-29"]).toBeUndefined()
+    for (const usage of Object.values(accounts.unsplit!.daily)) {
+      expect(usage).toMatchObject({ totalTokens: 100, tokensIncomplete: true })
+    }
   })
 
   it("drops only invalid measurements and retains streams without a sample", async () => {
@@ -358,6 +374,7 @@ describe("usageHistoryStorage", () => {
     expect(account.daily).toEqual({
       "2026-03-27": {
         requests: 3,
+        tokensIncomplete: true,
         promptTokens: 4,
         completionTokens: 0,
         totalTokens: 7,
@@ -379,6 +396,7 @@ describe("usageHistoryStorage", () => {
       "gpt-4": {
         "2026-03-27": {
           requests: 2,
+          tokensIncomplete: true,
           promptTokens: 3,
           completionTokens: 4,
           totalTokens: 7,
@@ -393,6 +411,7 @@ describe("usageHistoryStorage", () => {
       "1": {
         "2026-03-27": {
           requests: 6,
+          tokensIncomplete: true,
           promptTokens: 0,
           completionTokens: 1,
           totalTokens: 1,
@@ -405,6 +424,7 @@ describe("usageHistoryStorage", () => {
         "2026-03-27": {
           "09": {
             requests: 4,
+            tokensIncomplete: true,
             promptTokens: 1,
             completionTokens: 1,
             totalTokens: 2,
@@ -418,6 +438,7 @@ describe("usageHistoryStorage", () => {
         "gpt-4": {
           "2026-03-27": {
             requests: 3,
+            tokensIncomplete: true,
             promptTokens: 2,
             completionTokens: 1,
             totalTokens: 3,

@@ -57,7 +57,7 @@ export interface LogItem {
   quota: number
   prompt_tokens: number
   completion_tokens: number
-  /** An adapter supplied a zero fallback for at least one missing count. */
+  /** At least one count was missing or unusable. */
   tokensIncomplete?: boolean
   use_time: number
   is_stream: boolean
@@ -69,21 +69,32 @@ export interface LogItem {
   other: string // JSON 字符串，可以进一步解析为对象
 }
 
-const tokenCount = (value: unknown) =>
-  typeof value === "number" && Number.isFinite(value) && value >= 0
-    ? value
-    : undefined
+const finiteCount = (value: unknown) =>
+  typeof value === "number" && Number.isFinite(value) ? value : undefined
 
-/** Keep numeric defaults for log consumers and cursor identity without losing gaps. */
-export function logTokenCounts(input: unknown, output: unknown) {
-  const prompt = tokenCount(input)
-  const completion = tokenCount(output)
+/** Refable and RelayFor v3 cursors include all finite values, even negatives. */
+export function legacyLogTokenCounts(input: unknown, output: unknown) {
+  const prompt = finiteCount(input)
+  const completion = finiteCount(output)
   return {
     prompt_tokens: prompt ?? 0,
     completion_tokens: completion ?? 0,
-    ...(prompt === undefined || completion === undefined
+    ...(prompt === undefined ||
+    completion === undefined ||
+    prompt < 0 ||
+    completion < 0
       ? { tokensIncomplete: true }
       : {}),
+  }
+}
+
+/** Aggregate only usable counts while preserving evidence of missing data. */
+export function logTokenCounts(input: unknown, output: unknown) {
+  const counts = legacyLogTokenCounts(input, output)
+  return {
+    ...counts,
+    prompt_tokens: Math.max(0, counts.prompt_tokens),
+    completion_tokens: Math.max(0, counts.completion_tokens),
   }
 }
 

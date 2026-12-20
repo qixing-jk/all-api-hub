@@ -498,8 +498,17 @@ function sanitizeAccountStore(
       raw,
       version < HISTORY_VERSION.RecordedCharges,
     )
-    // Only pre-v4 buckets cannot distinguish missing counts from measured zeros.
-    if (beforeTimings && aggregate.requests > 0 && aggregate.totalTokens <= 0)
+    // Before v4 a missing side became zero. Even two positive sums can hide
+    // a missing count when a bucket contains more than one request.
+    if (
+      beforeTimings &&
+      aggregate.requests > 0 &&
+      (aggregate.requests !== 1 ||
+        !aggregate.promptTokens ||
+        !aggregate.completionTokens ||
+        aggregate.totalTokens !==
+          aggregate.promptTokens + aggregate.completionTokens)
+    )
       aggregate.tokensIncomplete = true
     return aggregate
   }
@@ -575,61 +584,8 @@ function sanitizeAccountStore(
       payload.latencyDailyByTokenByModel,
     ),
   }
-  if (beforeTimings) {
-    propagateLegacyTokenGaps(account)
-    isolateLegacyLatency(account)
-  }
+  if (beforeTimings) isolateLegacyLatency(account)
   return account
-}
-
-/** Pre-v4 totals can hide a zero-token subgroup. Only mark known supersets. */
-function propagateLegacyTokenGaps(account: UsageHistoryAccountStore) {
-  /** Older stores can omit intermediate groups. Never synthesize missing totals. */
-  function mark(
-    day: string,
-    ...parents: (UsageHistoryAggregate | undefined)[]
-  ) {
-    const daily = account.daily[day]
-    if (daily) daily.tokensIncomplete = true
-    for (const parent of parents) {
-      if (parent) parent.tokensIncomplete = true
-    }
-  }
-
-  for (const [token, models] of Object.entries(account.dailyByTokenByModel)) {
-    for (const [model, days] of Object.entries(models)) {
-      for (const [day, usage] of Object.entries(days)) {
-        if (usage.tokensIncomplete)
-          mark(
-            day,
-            account.dailyByToken[token]?.[day],
-            account.dailyByModel[model]?.[day],
-          )
-      }
-    }
-  }
-  for (const [token, days] of Object.entries(account.hourlyByToken)) {
-    for (const [day, hours] of Object.entries(days)) {
-      for (const [hour, usage] of Object.entries(hours)) {
-        if (usage.tokensIncomplete)
-          mark(
-            day,
-            account.dailyByToken[token]?.[day],
-            account.hourly[day]?.[hour],
-          )
-      }
-    }
-  }
-  for (const groups of [account.dailyByModel, account.dailyByToken]) {
-    for (const days of Object.values(groups)) {
-      for (const [day, usage] of Object.entries(days)) {
-        if (usage.tokensIncomplete) mark(day)
-      }
-    }
-  }
-  for (const [day, hours] of Object.entries(account.hourly)) {
-    if (Object.values(hours).some((usage) => usage.tokensIncomplete)) mark(day)
-  }
 }
 
 /**

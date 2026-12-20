@@ -36,6 +36,8 @@ The latency panel opens on **Duration**. Switch metrics to see the mean, approxi
 
 The report also shows active days and input and output tokens per request. The busiest local hour is ranked by request count and hidden when focusing on a model. Paid amounts per request require complete charges in one asset. Rates per million tokens also require usable token counts. Reference costs remain separate.
 
+If input or output counts cannot be verified for every selected request, the report hides token averages per request and the paid rate per million tokens. A legacy aggregate is verifiable only when it covers one request, both counts are positive and their sum matches the total. Explicit zeros in newly imported logs still count as measurements.
+
 ### Upgrades and exports
 
 Local history and JSON exports use v4. Upgrades retain cursors and charges, convert v1 and v2 quota to reference USD and preserve v3 reference costs. Identified legacy Refable timings are excluded from duration and slow requests. Only the excluded count remains. Older durations of unknown origin are included with a notice. Old buckets cannot reconstruct first-token distributions. Only newly imported requests add samples, even on manual sync. Older extensions cannot read v4.

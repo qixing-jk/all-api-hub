@@ -49,7 +49,7 @@ export interface UsageHistoryAggregate {
   consumption?: FinancialConsumptionFact[]
   /** Some included requests lack known charge facts. */
   consumptionIncomplete?: boolean
-  /** At least one request lacks a usable input or output token count. */
+  /** Input and output counts cannot be verified for every request. */
   tokensIncomplete?: boolean
 }
 
