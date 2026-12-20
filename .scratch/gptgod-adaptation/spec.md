@@ -1,7 +1,5 @@
 # GPT-GOD (gptgod.online) account integration
 
-[PR #2130](https://github.com/qixing-jk/all-api-hub/pull/2130) includes the model card comparisons. Paths under `artifacts/` and `evidence/` identify local investigation files excluded from Git. The key cleanup checks below can be reproduced from a fresh checkout.
-
 ## Public groups as pricing routes (2026-12-20)
 
 The six unpublished commits through `5224e8c9cf` replayed unchanged onto `bdc5ca1b92` as `186cf694bc`. This first adaptation uses the shared route selector and comparison rows. The earlier single-table design below is historical. No site, login or identity boundary changed.
@@ -32,7 +30,7 @@ The current scope includes Cookie onboarding, native-credit balances, native Key
 
 The unpublished branch was rebased from `f63c8447a3` onto `origin/main` at `2d5c89b49cf09be9c713b49bd8b0eb6046deffc5`. The application head after refresh is `ff4b7b1a1c045a8fead372c3de363417b3f77cbc`. All 13 feature patches are unchanged. Upstream added product announcements and then browser targeting while the first validation round was running; the additional browser-product helper does not change the GPT-GOD protocol or existing browser-family contracts. Both refreshes and their checks are retained in the closure report. Recovery refs: `recovery/temp10-before-closure-20261201` and `recovery/temp10-before-closure-base-update-20261201`.
 
-The December 1 closure report (`artifacts/closure-20261201/acceptance.md`) owns the final tested commit, production build identity, executed checks, sensitive-log Git isolation audit and remaining acceptance gaps. Earlier reports below retain their original revisions and observations. No push or PR is authorized by this checkpoint.
+The December 1 and December 4 builds and live observations are historical. Their local reports under `artifacts/` are excluded from Git and cannot establish current behavior.
 
 ## Public catalog and selected-account actions (2026-12-01)
 
@@ -50,7 +48,7 @@ The compact model card uses the shared billing and group badges and the same tok
 
 The Model List uses its standard billing filter, price sort, and group expansion for this catalog. A model with several published prices can be shown once per priced group. The collapsed row uses its displayed rate, with the default group preferred; group expansion sends each rate to the same comparison independently. Native credits sort within their asset and meter (token, call, or second). The shared quote evaluator ranks flat monetary rates. The tier table remains visible, and a tier is excluded from numeric ranking while its applicability cannot be established. The group filter's help text states the actual charges depend on the key and billing conditions.
 
-Current shared pricing acceptance (`artifacts/shared-public-pricing-20261201/acceptance.md`) extends the original published group and key evidence.
+The December 1 shared pricing report (`artifacts/shared-public-pricing-20261201/acceptance.md`) extends the original published group and key evidence.
 
 The group filter uses published model membership, including the provider's `*` membership marker. Rate entries and key compatibility use native group codes. The filter projects the selected schedules into the shared model details, including when they use different billing units. The public catalog has no account-price quote or account-access evidence.
 
@@ -64,7 +62,7 @@ Published group acceptance (`artifacts/published-groups-resume-20261201/acceptan
 
 Use the shared Model Item price row for a named published rate and the shared rate tables for its full schedule. Default-group pricing is preferred. Original upstream descriptions stay searchable and move into the expanded model card. The source remains a public catalog, outside account quote comparisons.
 
-Current acceptance (`artifacts/model-row-20261201/acceptance.md`) links the baseline, live browser run, model rows and independent review.
+The December 1 model row report (`artifacts/model-row-20261201/acceptance.md`) links the baseline, live browser run, model rows and independent review.
 
 ## Optional backup management key (2026-12-01)
 
@@ -148,17 +146,11 @@ Auth failure: HTTP 401, `code: -4`, `msg: "尚未登陆"`.
 | CDKey redemption | `POST /api/user/cdkey/use` `{cdkey}` | success acknowledged; invalid code: HTTP 400 `{code:-16,msg:"无效的cdkey"}`. A success envelope may omit the grant amount. |
 | Groups | `GET /api/user/groups` | `[{code,name,is_default,multiplier,model_count,models,description,pricing}]` |
 
-### Linked cleanup verification (2026-12-21)
+### Linked channel cleanup
 
-The [test run for `8ca6ca9a11`](https://github.com/qixing-jk/all-api-hub/actions/runs/50658219883) passed. The [GPT-GOD regression cases](../../tests/services/apiAdapters/gptgod/regressions.test.ts) reproduce a page shift where removing key 901 and adding 903 leaves the count unchanged but hides 902. When a retry needs to establish source deletion, a multi-page miss triggers a second scan. A recovered key prevents cleanup. Only two complete scans with matching ID sets confirm absence. Incomplete or changed inventories leave cleanup pending. A first-pass hit needs no second scan.
+When a cleanup retry needs to confirm that a GPT-GOD key is gone, a missing key in a multi-page inventory triggers a [second scan](../../tests/services/apiAdapters/gptgod/regressions.test.ts). Both scans must be complete and contain the same IDs. Finding the key or seeing a changed inventory stops cleanup.
 
-The [New API tests](../../tests/services/apiAdapters/managedResources/newApi/index.test.ts) cover changed key positions before the final read. The [linked cleanup tests](../../tests/services/managedSites/linkedChannelCleanup.test.ts) cover replacements and retries. Run these checks from the repository root with the development dependencies installed.
-
-```sh
-pnpm exec vitest run tests/services/apiAdapters/gptgod/regressions.test.ts tests/services/apiAdapters/managedResources/newApi/index.test.ts tests/services/managedSites/linkedChannelCleanup.test.ts
-```
-
-**Concurrent administration.** Leave linked cleanup unchecked while another administrator edits channels. Reconcile affected channels directly and wait for edits to finish before retrying pending cleanup. New API deletes a whole channel by ID or a single credential by position. After the final read, replacing the only credential can lose the replacement, and reordering a multi-key channel can delete an unrelated key. Neither operation carries an expected version. The extension lock cannot prevent direct edits in New API.
+New API deletes [channels by ID](../../tests/services/managedSites/linkedChannelCleanup.test.ts) and [individual credentials by position](../../tests/services/apiAdapters/managedResources/newApi/index.test.ts). An edit after the final read can cause cleanup to remove a replacement or an unrelated key. Leave linked cleanup unchecked during concurrent administration and wait for edits to finish before retrying pending cleanup.
 
 ### GPT-GOD key updates
 
@@ -237,11 +229,9 @@ real-site writes, Firefox/Safari runtime acceptance and remote CI were not rerun
 | Announcements | Not adapted; `activity_config` in user info is a promo banner, not a notice feed |
 | Managed site | Out of scope: no admin/channel console exists |
 
-## Current validation
+## Known limits
 
-Use the December 1 closure report (`artifacts/closure-20261201/acceptance.md`) for the final tested revision, production build and executed checks. The December 4 feature evidence (`artifacts/features-20261204/acceptance.md`) records the synced base, the redemption unit tests, the browser flow and the screenshot index. These reports link retained acceptance by product area and distinguish this round's checks from earlier live observations. The November 27 fix report (`artifacts/fix-20261127/acceptance.md`) and October runs below are historical and do not independently establish current protocol support.
-
-Remaining acceptance limits: a successful CDKey grant was not exercised because no valid code was available; the amount can remain unknown when the site does not report it. Redemption account matching still asks for manual confirmation because the saved account has no `customCheckIn.url`, which is shared Redemption Assist behavior rather than a GPT-GOD adapter gap. Final independent branch review is not recorded; the selected-account action and credential-mismatch UI changes lack matched pre-change screenshots; Firefox/Safari runtime acceptance has not run. The latest GPT-GOD credential evidence was a read-only mask inspection; matching real credentials, real rotation and paid inference were not exercised. Controlled Chromium fixtures cover reassociation and storage readback. Cold group-detail latency and incomplete-rate messaging remain follow-up UX work. A fresh production build does not by itself refresh live-site or visual acceptance.
+Redemption Assist asks for account confirmation when the saved account has no `customCheckIn.url`. A successful redemption can have an unknown amount. Live CDKey grants, key rotation, paid inference and the GPT-GOD account workflow on Firefox and Safari remain unverified. The selected-account actions and credential-mismatch screens lack matched baseline screenshots. Cold group-detail latency and incomplete-rate messaging remain open.
 
 ## Historical October validation
 
