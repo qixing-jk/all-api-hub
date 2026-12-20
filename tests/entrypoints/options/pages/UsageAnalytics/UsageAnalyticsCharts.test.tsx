@@ -223,6 +223,7 @@ describe("UsageAnalytics charts", () => {
     account.latencyDaily[day] = {
       ...createEmptyUsageHistoryLatencyAggregate(),
       legacyRefableCount: 1,
+      legacyUnverifiedCount: 1,
       firstTokenMs: {
         count: 1,
         sum: 6300,
@@ -249,6 +250,7 @@ describe("UsageAnalytics charts", () => {
       await screen.findByText("usageAnalytics:timing.excluded"),
     ).toBeVisible()
     expect(screen.getByText("usageAnalytics:activity.active")).toBeVisible()
+    expect(screen.getByText("usageAnalytics:timing.unverified")).toBeVisible()
     await userEvent.click(screen.getByText("usageAnalytics:timing.response"))
     for (const text of ["50 ms", "880 ms", "460 ms", "2 / 3"])
       expect(screen.getByText(text)).toBeVisible()
@@ -270,9 +272,14 @@ describe("UsageAnalytics charts", () => {
   it("focuses a model from the heatmap and keeps missing costs unpriced", async () => {
     const day = "2026-01-01"
     const account = createEmptyUsageHistoryAccountStore()
-    account.daily[day] = createDailyAggregate(30, 0, 2)
+    account.daily[day] = {
+      ...createDailyAggregate(30, 0, 3),
+      tokensIncomplete: true,
+    }
     account.dailyByModel["first"] = { [day]: createDailyAggregate(15, 0) }
-    account.dailyByModel["second"] = { [day]: createDailyAggregate(15, 0) }
+    account.dailyByModel["second"] = {
+      [day]: { ...createDailyAggregate(15, 0, 2), tokensIncomplete: true },
+    }
     vi.mocked(accountQueries.getAllAccountsOrThrow).mockResolvedValue([
       buildSiteAccount({ id: "a" }),
     ])
@@ -284,6 +291,8 @@ describe("UsageAnalytics charts", () => {
     const unpriced = await screen.findByRole("button", {
       name: "usageAnalytics:summary.cost",
     })
+    expect(screen.queryByText("usageAnalytics:activity.input")).toBeNull()
+    expect(screen.queryByText("usageAnalytics:activity.output")).toBeNull()
     await userEvent.click(screen.getByRole("button", { name: "≈ P95" }))
     expect(screen.getByRole("button", { name: "≈ P95" })).toHaveAttribute(
       "aria-pressed",
@@ -307,6 +316,14 @@ describe("UsageAnalytics charts", () => {
     expect(
       screen.getByRole("button", { name: "usageAnalytics:summary.requests" }),
     ).toHaveAccessibleDescription("1")
+    expect(screen.getByText("usageAnalytics:activity.input")).toBeVisible()
+    expect(screen.getByText("usageAnalytics:activity.output")).toBeVisible()
+    await userEvent.click(screen.getByText("usageAnalytics:dashboard.week"))
+    await userEvent.click(screen.getByText("usageAnalytics:timing.response"))
+    expect(screen.getByText("usageAnalytics:timing.empty")).toBeVisible()
+    expect(
+      screen.getByText(/usageAnalytics:dashboard.week · first/),
+    ).toBeVisible()
   })
 
   it("widens a report with no recent usage to recover an older active day", async () => {

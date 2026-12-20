@@ -689,6 +689,43 @@ test("exports the selected usage analytics account range as JSON", async ({
   expect(exported.fused.byModel).not.toHaveProperty("gpt-3.5-turbo")
 })
 
+test("omits token averages for partially measured requests", async ({
+  context,
+  extensionId,
+  extensionDir,
+  page,
+}) => {
+  const worker = await getServiceWorker(context)
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await seedStoredAccounts(worker, [
+    createStoredAccount({
+      id: "partial",
+      site_name: "Partial usage",
+      site_url: "https://partial.example",
+    }),
+  ])
+  const day = getDayKeyFromUnixSeconds(Math.floor(Date.now() / 1000))
+  await seedUsageHistoryStore(worker, {
+    partial: createUsageHistoryAccountStore({
+      daily: { [day]: { ...aggregate(2, 100, 20, 0), tokensIncomplete: true } },
+    }),
+  })
+  await page.goto(USAGE_ANALYTICS_URL(extensionId))
+  await waitForExtensionRoot(page)
+  const overview = page.getByTestId(USAGE_ANALYTICS_TEST_IDS.chartsSection)
+  await expect(overview.getByText("Active days")).toBeVisible()
+  await captureVisualViews({
+    page,
+    extensionDir,
+    id: "partial",
+    ready: overview,
+    captureTarget: overview,
+    views: usageMetricViews,
+  })
+  await expect(overview.getByText("Input tokens / request")).toHaveCount(0)
+  await expect(overview.getByText("Output tokens / request")).toHaveCount(0)
+})
+
 test("compares reported timings, rates and missing samples", async ({
   context,
   extensionId,

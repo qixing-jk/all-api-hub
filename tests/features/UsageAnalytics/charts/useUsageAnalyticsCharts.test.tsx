@@ -86,7 +86,12 @@ describe("Usage Analytics model cost charts", () => {
     const filters = costFilters(["1", "2"])
     const { startDay: day, exportPreview } = filters
     const hour = { ...exportPreview.fused.daily[day]!, requests: 1 }
-    exportPreview.fused.hourly[day] = { "12": hour, "08": hour }
+    exportPreview.fused.hourly[day] = {
+      "10": { ...hour, requests: 0 },
+      "12": hour,
+      "08": hour,
+      "09": hour,
+    }
     const { result } = renderHook(() => useUsageAnalyticsCharts({ filters }))
     await waitFor(() =>
       expect(result.current.activity.busiestHour).toBe(day + " 08:00"),

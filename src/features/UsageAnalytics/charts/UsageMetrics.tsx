@@ -23,7 +23,7 @@ export function UsageActivity({
     c.dailyCostChoices[0]?.label
   const rows = [
     [t("activity.active"), format(a.activeDays)],
-    ...(total.requests
+    ...(total.requests && !total.tokensIncomplete
       ? [
           [t("activity.input"), format(total.promptTokens / total.requests)],
           [

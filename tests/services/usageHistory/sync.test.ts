@@ -217,6 +217,8 @@ describe("usageHistory sync (MSW)", () => {
         '{"frt":null}',
         '{"frt":45}',
         '{"frt":33}',
+        '{"frt":1e308}',
+        '{"frt":1e308}',
       ].map((other, i) => ({
         ...createConsumeLogItem({
           created_at,
@@ -238,11 +240,14 @@ describe("usageHistory sync (MSW)", () => {
           trigger: USAGE_HISTORY_SYNC_TRIGGERS.Manual,
           force: true,
         })
-      expect(await run()).toMatchObject({ status: "success", ingestedCount: 9 })
+      expect(await run()).toMatchObject({
+        status: "success",
+        ingestedCount: 11,
+      })
       expect(await run()).toMatchObject({ status: "success", ingestedCount: 0 })
       const store = await usageHistoryStorage.getAccountStore(accountId)
       const day = getDayKeyFromUnixSeconds(created_at)
-      expect(store.daily[day]?.requests).toBe(9)
+      expect(store.daily[day]?.requests).toBe(11)
       for (const days of [
         store.latencyDaily,
         store.latencyDailyByModel["gpt-4"],
@@ -250,12 +255,12 @@ describe("usageHistory sync (MSW)", () => {
         store.latencyDailyByTokenByModel["1"]?.["gpt-4"],
       ]) {
         const timing = days?.[day]
-        expect(timing).toMatchObject({ count: 9, slowCount: 9, sum: 54 })
+        expect(timing).toMatchObject({ count: 11, slowCount: 11, sum: 66 })
         expect(timing?.firstTokenMs).toBeUndefined()
         if (siteType === SITE_TYPES.NEW_API)
           expect(timing?.firstResponseMs).toEqual({
             count: 2,
-            eligible: 7,
+            eligible: 9,
             sum: 90,
             max: 90,
             buckets: [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
@@ -1313,7 +1318,9 @@ describe("usageHistory sync (MSW)", () => {
     const accountId = await createTestAccount(baseUrl)
 
     const nowUnixSeconds = Math.floor(Date.now() / 1000)
-    const newestCreatedAt = nowUnixSeconds - 10
+    // Exercise paging across UTC midnight regardless of the runner's clock.
+    const newestCreatedAt =
+      (Math.floor(nowUnixSeconds / 86_400) - 1) * 86_400 + 56
 
     const dataset: LogItem[] = Array.from({ length: 101 }).map((_, index) => {
       // Newest-first ordering (page 1 is newest).
@@ -1389,14 +1396,18 @@ describe("usageHistory sync (MSW)", () => {
     )
 
     const dayKey = getDayKeyFromUnixSeconds(newestCreatedAt, "UTC")
-    expect(atIndex(accountStoreAfterFirst.daily, dayKey)).toMatchObject({
-      consumption: [
-        expect.objectContaining({
-          asset: { kind: "currency", code: "USD" },
-          amount: expect.objectContaining({ value: "0.000202" }),
-        }),
-      ],
-    })
+    const previousDay = getDayKeyFromUnixSeconds(newestCreatedAt - 100, "UTC")
+    for (const [day, requests, value] of [
+      [previousDay, 44, "0.000088"],
+      [dayKey, 57, "0.000114"],
+    ] as const) {
+      expect(atIndex(accountStoreAfterFirst.daily, day)).toMatchObject({
+        requests,
+        consumption: [
+          { asset: { kind: "currency", code: "USD" }, amount: { value } },
+        ],
+      })
+    }
     expect(
       atIndex(accountStoreAfterFirst.dailyByToken, "1")[dayKey],
     ).toBeDefined()

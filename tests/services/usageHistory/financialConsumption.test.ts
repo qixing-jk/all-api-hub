@@ -527,6 +527,13 @@ it.each([1, 2, 3])(
           latencyDailyByTokenByModel: { "0": { m: latencyDaily } },
         },
         b: { latencyDaily },
+        verified: {
+          daily: { [day]: { requests: 1, consumption: [consumption("0.01")] } },
+          latencyDaily: {
+            ...latencyDaily,
+            "2026-01-02": { count: 0, unknownCount: 1 },
+          },
+        },
       },
     })
     const store = await usageHistoryStorage.getStore()
@@ -557,6 +564,10 @@ it.each([1, 2, 3])(
       count: 1,
       legacyUnverifiedCount: 1,
     })
+    const verified = store.accounts.verified!.latencyDaily
+    expect(verified[day]).toMatchObject({ count: 1, slowCount: 1, sum: 6 })
+    expect(verified[day]?.legacyUnverifiedCount).toBeUndefined()
+    expect(verified["2026-01-02"]?.legacyUnverifiedCount).toBeUndefined()
     const exported = computeUsageHistoryExport({
       store,
       selection: { accountIds: ["a", "b"], startDay: day, endDay: day },

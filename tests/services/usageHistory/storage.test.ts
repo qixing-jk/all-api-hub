@@ -49,11 +49,72 @@ describe("usageHistoryStorage", () => {
     }
   })
 
+  it("propagates pre-v4 token gaps only to aggregates containing the affected requests", async () => {
+    const storage = new Storage({ area: "local" })
+    const day = "2026-03-27"
+    const next = "2026-03-28"
+    const missing = { requests: 1, totalTokens: 0 }
+    const measured = { requests: 1, totalTokens: 100 }
+    const mixed = { requests: 2, totalTokens: 100 }
+    await storage.set(USAGE_HISTORY_STORAGE_KEYS.STORE, {
+      schemaVersion: 3,
+      accounts: {
+        account: {
+          daily: { [day]: { requests: 3, totalTokens: 200 }, [next]: measured },
+          dailyByModel: { a: { [day]: mixed }, b: { [day]: measured } },
+          dailyByToken: { x: { [day]: mixed }, y: { [day]: measured } },
+          dailyByTokenByModel: {
+            x: { a: { [day]: missing }, b: { [day]: measured } },
+            y: { a: { [day]: measured } },
+          },
+        },
+        hours: {
+          daily: { [day]: mixed, [next]: mixed },
+          hourly: {
+            [day]: { "08": missing, "09": measured },
+            [next]: { "08": mixed },
+          },
+          dailyByToken: { x: { [next]: mixed } },
+          hourlyByToken: { x: { [next]: { "08": missing } } },
+        },
+        sparse: {
+          daily: { [day]: mixed, [next]: mixed },
+          dailyByModel: { a: { [day]: missing } },
+          dailyByToken: { x: { [next]: missing } },
+          dailyByTokenByModel: { y: { b: { "2026-03-29": missing } } },
+        },
+      },
+    })
+    const { accounts } = await usageHistoryStorage.getStore()
+    const account = accounts.account!
+    expect(account.daily[day]?.tokensIncomplete).toBe(true)
+    expect(account.dailyByModel.a?.[day]?.tokensIncomplete).toBe(true)
+    expect(account.dailyByToken.x?.[day]?.tokensIncomplete).toBe(true)
+    expect(account.dailyByModel.b?.[day]?.tokensIncomplete).toBeUndefined()
+    expect(account.dailyByToken.y?.[day]?.tokensIncomplete).toBeUndefined()
+    expect(account.daily[next]?.tokensIncomplete).toBeUndefined()
+    const hours = accounts.hours!
+    expect(hours.daily[day]?.tokensIncomplete).toBe(true)
+    expect(hours.daily[next]?.tokensIncomplete).toBe(true)
+    expect(hours.hourly[next]?.["08"]?.tokensIncomplete).toBe(true)
+    expect(hours.dailyByToken.x?.[next]?.tokensIncomplete).toBe(true)
+    expect(accounts.sparse?.daily[day]?.tokensIncomplete).toBe(true)
+    expect(accounts.sparse?.daily[next]?.tokensIncomplete).toBe(true)
+    expect(accounts.sparse?.dailyByToken.y).toBeUndefined()
+    expect(accounts.sparse?.daily["2026-03-29"]).toBeUndefined()
+  })
+
   it("drops only invalid measurements and retains streams without a sample", async () => {
     const storage = new Storage({ area: "local" })
     const day = "2026-03-27"
     const empty = { count: 0, sum: 0, max: 0, buckets: Array(13).fill(0) }
     const response = { ...empty, eligible: 2 }
+    const token = {
+      count: 2,
+      sum: 40,
+      max: 20,
+      buckets: [2, ...empty.buckets.slice(1)],
+    }
     await storage.set(USAGE_HISTORY_STORAGE_KEYS.STORE, {
       schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION,
       accounts: {
@@ -63,6 +124,17 @@ describe("usageHistoryStorage", () => {
             [day]: {
               firstTokenMs: { ...empty, count: 1 },
               firstResponseMs: response,
+            },
+            "2026-03-28": {
+              firstTokenMs: empty,
+              firstResponseMs: { ...empty, eligible: 0 },
+              legacyUnverifiedCount: -1,
+              legacyRefableCount: 1.5,
+            },
+            "2026-03-29": {
+              firstTokenMs: token,
+              firstResponseMs: { ...token, eligible: 1 },
+              legacyRefableCount: 2,
             },
           },
         },
@@ -75,6 +147,15 @@ describe("usageHistoryStorage", () => {
     })
     expect(account.latencyDaily[day]?.firstTokenMs).toBeUndefined()
     expect(account.latencyDaily[day]?.firstResponseMs).toEqual(response)
+    const invalid = account.latencyDaily["2026-03-28"]!
+    expect(invalid.firstTokenMs).toBeUndefined()
+    expect(invalid.firstResponseMs).toBeUndefined()
+    expect(invalid.legacyUnverifiedCount).toBeUndefined()
+    expect(invalid.legacyRefableCount).toBeUndefined()
+    const valid = account.latencyDaily["2026-03-29"]!
+    expect(valid.firstResponseMs).toBeUndefined()
+    expect(valid.firstTokenMs).toEqual(token)
+    expect(valid.legacyRefableCount).toBe(2)
   })
 
   it("sanitizes malformed persisted account data into the current store shape", async () => {

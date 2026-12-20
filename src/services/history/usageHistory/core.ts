@@ -63,7 +63,10 @@ function emptyTiming(): UsageTiming {
 
 /** Compute one bucket per request before fanning out to the four daily groups. */
 function timingBucket(ms: number | null | undefined) {
-  if (typeof ms !== "number" || !Number.isFinite(ms) || ms < 0) return
+  // Bound each sample so even a safe-integer count cannot overflow the sum.
+  // Keep fractional milliseconds and count invalid streams as eligible.
+  if (typeof ms !== "number" || !(ms >= 0 && ms <= Number.MAX_SAFE_INTEGER))
+    return
   return { ms, index: bucketIndexFor(ms, TIMING_BOUNDS_MS) }
 }
 
