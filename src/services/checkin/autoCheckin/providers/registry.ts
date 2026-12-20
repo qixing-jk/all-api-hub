@@ -800,6 +800,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     newAccountCompatibility: false,
   },
   [AUTO_CHECKIN_METHOD_IDS.DaiguaDailyCheckIn]: {
+    supportsWebAssist: true,
     // #1622 and .scratch/daigua-checkin/spec.md identify this deployment.
     discoveryOrigins: ["https://api.daigua.icu"],
     presentation: { sourceNameKey: "methods.sources.daigua" },
@@ -1079,6 +1080,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     newAccountCompatibility: false,
   },
   [AUTO_CHECKIN_METHOD_IDS.LunaAiDailyCheckIn]: {
+    supportsWebAssist: true,
     id: AUTO_CHECKIN_METHOD_IDS.LunaAiDailyCheckIn,
     siteTypes: [SITE_TYPES.SUB2API],
     discoveryOrigins: ["https://luna-ai.shop"],

@@ -352,6 +352,7 @@ export async function waitForTurnstileToken(params: {
   expectTurnstile?: boolean
   timeoutMs?: unknown
   preTrigger?: TurnstilePreTrigger
+  allowManualVerification?: boolean
   userAssist?: TurnstileUserAssist
 }): Promise<TurnstileTokenWaitResult> {
   let detection = detectTurnstileWidget()
@@ -374,7 +375,9 @@ export async function waitForTurnstileToken(params: {
 
   const interaction = observeTurnstileInteraction()
   const manualWindow = createVerificationManualWindow(
-    assist ? params.requestId : undefined,
+    assist && params.allowManualVerification !== false
+      ? params.requestId
+      : undefined,
   )
   try {
     const initialPageToken = await readAssistedPageToken(assist, false)
@@ -487,6 +490,14 @@ export async function waitForTurnstileToken(params: {
         sawTurnstile &&
         shouldRequestVerificationAssist(interactionState, assistAt)
       ) {
+        if (params.allowManualVerification === false) {
+          clearTurnstileGuardState(params.requestId)
+          return {
+            status: TURNSTILE_TOKEN_WAIT_STATUSES.ManualRequired,
+            token: null,
+            detection,
+          }
+        }
         assistRequested = true
         // The assist can wait for its turn behind another verification window, and
         // the widget may still resolve on its own while it waits. Keep polling for

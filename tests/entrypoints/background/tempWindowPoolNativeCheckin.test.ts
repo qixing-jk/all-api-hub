@@ -251,6 +251,7 @@ describe("tempWindowPool native check-in page action", () => {
           expectedUserId: "target-user",
           siteType: SITE_TYPES.SUB2API,
           requestId: "final-identity-rejection",
+          allowManualVerification: false,
           waitForVerificationBeforeClick: true,
         },
         response,
@@ -273,6 +274,7 @@ describe("tempWindowPool native check-in page action", () => {
       )
       expect(actions).toHaveLength(1)
       expect(actions[0]?.[1]).toMatchObject({
+        allowManualVerification: false,
         expectedUserId: "target-user",
         siteType: SITE_TYPES.SUB2API,
         url: "https://example.invalid/check-in",

@@ -1292,6 +1292,10 @@ for (const { captcha, completeVerification } of [
         await seedUserPreferences(serviceWorker, {
           autoCheckin: {
             ...DEFAULT_PREFERENCES.autoCheckin!,
+            // Turnstile without assistance stops at the manual step. Keep the
+            // quiet, enabled scenario for the other unfinished challenge.
+            continueWhenVerificationRequired:
+              completeVerification || captcha !== "turnstile",
             // This scenario exercises Run now; an unrelated daily alarm must
             // not issue another POST while the user completes verification.
             globalEnabled: false,
@@ -1368,10 +1372,27 @@ for (const { captcha, completeVerification } of [
                 },
               },
             })
-          const resultMessage = page.getByText(/^签到被人机验证阻止/)
+          const resultMessage = page.getByText(
+            captcha === "turnstile"
+              ? /^需要进行人机验证。请打开签到页面完成验证/
+              : /^签到被人机验证阻止/,
+          )
           await expect(resultMessage).toBeVisible()
-          await expect(resultMessage).toContainText("请打开签到页面完成验证码")
-          await expect(resultMessage).toContainText("确认今日已签到")
+          if (captcha === "turnstile") {
+            expect(
+              await serviceWorker.evaluate(
+                () => (globalThis as any).__nativeCaptchaMessages,
+              ),
+            ).toEqual([])
+            await expect(
+              page.getByRole("button", { name: "打开网页继续签到" }),
+            ).toBeVisible()
+          } else {
+            await expect(resultMessage).toContainText(
+              "请打开签到页面完成验证码",
+            )
+            await expect(resultMessage).toContainText("确认今日已签到")
+          }
           expect(nativeFixture.counts.nativePageClickCount).toBe(0)
           expect(nativeFixture.counts.directCheckinPostCount).toBe(1)
           await captureVisualViews({

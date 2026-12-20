@@ -78,8 +78,10 @@ describe("autoCheckinMethodRegistry", () => {
       AUTO_CHECKIN_METHOD_IDS.PmplanDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.PmApiDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
+      AUTO_CHECKIN_METHOD_IDS.DaiguaDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.LoxoDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.NexaVlinksDailyCheckIn,
+      AUTO_CHECKIN_METHOD_IDS.LunaAiDailyCheckIn,
     ])
     expect(
       supportsCheckInWebAssist(

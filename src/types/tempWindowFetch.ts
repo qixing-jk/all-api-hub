@@ -109,6 +109,8 @@ export interface TempWindowTurnstileMeta {
 }
 
 export interface TempWindowTurnstileFetchParams extends TempWindowFetchParams {
+  /** False keeps the automatic attempt but stops before prompting the user. */
+  allowManualVerification?: boolean
   /** Explore same-site links only when the default page has no check-in target. */
   discoverCheckInPage?: boolean
   /** Page URL used to render Turnstile in the temporary context. */
@@ -154,6 +156,8 @@ export interface TempWindowPageAccountIdentity {
 }
 
 export interface TempWindowCheckinPageActionParams {
+  /** False keeps the automatic attempt but stops before prompting the user. */
+  allowManualVerification?: boolean
   /** Wait for an inline challenge before the one native claim click. */
   waitForVerificationBeforeClick?: boolean
   discoverCheckInPage?: boolean

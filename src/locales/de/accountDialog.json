@@ -291,12 +291,12 @@
         "unsupported": "Du kannst unten weiterhin eine externe Check-in-URL angeben."
       },
       "verificationContinuation": {
-        "desc": "Die Erweiterung kann die Seite öffnen und versuchen, auf Check-in zu klicken. Die Verifizierung musst du selbst abschließen. Wenn du den Versuch beendest, bleibt die Seite geschlossen. Du kannst weiterhin manuell einchecken.",
-        "inheritOff": "Global (Versuch beenden)",
-        "inheritOn": "Global (auf Seite versuchen)",
-        "label": "Wenn Verifizierung den Check-in blockiert",
-        "off": "Diesen Versuch beenden",
-        "on": "Check-in auf Seite versuchen",
+        "desc": "Beim Warten öffnet die Erweiterung bei Bedarf die Check-in-Seite und lässt sie offen. Automatische Prüfungen sind bei beiden Optionen möglich.",
+        "inheritOff": "Global (beenden)",
+        "inheritOn": "Global (warten)",
+        "label": "Bei manueller Verifizierung",
+        "off": "Versuch beenden",
+        "on": "Auf mich warten",
         "openSettings": "Globalen Standard ändern"
       }
     },

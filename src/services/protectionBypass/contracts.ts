@@ -693,6 +693,7 @@ function isRequestyManagementKeyActionParams(
 /** Checks the fields read by the native page-action handler. */
 function isNativePageActionParams(value: Record<string, unknown>): boolean {
   return (
+    isOptionalBoolean(value.allowManualVerification) &&
     isOptionalBoolean(value.waitForVerificationBeforeClick) &&
     isHttpUrl(value.originUrl) &&
     isHttpUrl(value.pageUrl) &&
@@ -857,6 +858,7 @@ export function isTempContextTask(value: unknown): value is TempContextTask {
         hasValidSharedFetchParams(params) &&
         isHttpUrl(params.pageUrl) &&
         isOptionalBoolean(params.discoverCheckInPage) &&
+        isOptionalBoolean(params.allowManualVerification) &&
         isOptionalPositiveNumber(params.turnstileTimeoutMs) &&
         isOptionalString(params.turnstileParamName) &&
         (params.turnstileTokenPlacement === undefined ||

@@ -1282,11 +1282,17 @@ describe("newApiProvider", () => {
     },
   )
 
-  it("stops at the verification refusal when web assist is disabled", async () => {
+  it("allows automatic Turnstile but stops on interaction without a second context", async () => {
     vi.mocked(newApiFamilyRequests.envelope).mockResolvedValueOnce({
       success: false,
       message: "Turnstile token invalid",
       data: null,
+    })
+    vi.mocked(isAllowedIncognitoAccess).mockResolvedValue(true)
+    vi.mocked(tempWindowTurnstileFetch).mockResolvedValueOnce({
+      success: false,
+      error: "Turnstile token unavailable",
+      turnstile: { status: "manual_required", hasTurnstile: true },
     })
     mockCheckInStatusSequence(false, false)
     const result = await checkInForTest({
@@ -1304,7 +1310,9 @@ describe("newApiProvider", () => {
         checkInUrl: "https://site.example.invalid/console/personal",
       },
     })
-    expect(tempWindowTurnstileFetch).not.toHaveBeenCalled()
+    expect(tempWindowTurnstileFetch).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ allowManualVerification: false }),
+    )
     expect(tempWindowTriggerCheckinPageAction).not.toHaveBeenCalled()
   })
 
@@ -2117,6 +2125,7 @@ describe("newApiProvider", () => {
       },
     )
     expect(dispatchOptions).toHaveBeenCalledExactlyOnceWith({
+      allowManualVerification: true,
       trigger: {
         kind: TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector,
         selector: "#check-in",
@@ -3911,9 +3920,10 @@ describe("newApiProvider", () => {
     })
 
     it.each([
-      ["required", false, "failed", "manual_verification_required"],
-      ["completed", false, "failed", "checkin_unconfirmed"],
-      ["required", true, "success", undefined],
+      ["required", false, "failed", "manual_verification_required", true],
+      ["required", false, "failed", "manual_verification_required", false],
+      ["completed", false, "failed", "checkin_unconfirmed", false],
+      ["required", true, "success", undefined, false],
     ] as const)(
       "classifies native verification %s with checked-in status %s using server evidence",
       async (
@@ -3921,6 +3931,7 @@ describe("newApiProvider", () => {
         checkedInToday,
         expectedStatus,
         expectedReason,
+        allowManualVerification,
       ) => {
         vi.useFakeTimers()
         try {
@@ -3953,7 +3964,13 @@ describe("newApiProvider", () => {
           vi.mocked(newApiFamilyRequests.data).mockResolvedValue({
             stats: { checked_in_today: checkedInToday },
           } as any)
-          const pending = checkInForTest(mockAccount)
+          const pending = checkInForTest({
+            ...mockAccount,
+            checkIn: {
+              ...mockAccount.checkIn,
+              continueWhenVerificationRequired: allowManualVerification,
+            },
+          })
           await vi.advanceTimersByTimeAsync(9_000)
           const result = await pending
           expect(result.status).toBe(expectedStatus)
@@ -3961,7 +3978,9 @@ describe("newApiProvider", () => {
           if (!checkedInToday) {
             expect(result.messageKey).toBe(
               verificationStatus === "required"
-                ? "autoCheckin:providerFallback.nativePageVerificationRequired"
+                ? allowManualVerification
+                  ? "autoCheckin:providerFallback.nativePageVerificationRequired"
+                  : "autoCheckin:providerFallback.verificationAssistanceDisabled"
                 : "autoCheckin:providerFallback.nativePageStatusUnconfirmed",
             )
             expect(result.messageParams).toEqual({
@@ -4549,6 +4568,11 @@ describe("newApiProvider", () => {
         stats: { checked_in_today: false },
       } as any)
 
+      vi.mocked(tempWindowTurnstileFetch).mockResolvedValueOnce({
+        success: false,
+        error: "Manual verification",
+        turnstile: { status: "manual_required", hasTurnstile: true },
+      })
       const account = {
         ...mockAccount,
         checkIn: {
@@ -4564,7 +4588,7 @@ describe("newApiProvider", () => {
         messageKey:
           "autoCheckin:providerFallback.verificationAssistanceDisabled",
       })
-      expect(tempWindowTurnstileFetch).not.toHaveBeenCalled()
+      expect(tempWindowTurnstileFetch).toHaveBeenCalledOnce()
     })
 
     it("returns manual-required messaging with the site check-in URL when Turnstile token cannot be obtained", async () => {

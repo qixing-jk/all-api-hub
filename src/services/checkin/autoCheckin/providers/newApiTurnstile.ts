@@ -20,6 +20,7 @@ import {
   AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS,
   createTerminalFailureResult,
   getEffectiveAuthType,
+  manualVerificationMessageKey,
   matchTerminalFailureReason,
   normalizeCheckinMessage,
 } from "~/services/checkin/autoCheckin/providers/shared"
@@ -46,6 +47,8 @@ import { TURNSTILE_PRE_TRIGGER_KINDS } from "~/types/turnstile"
 import { isAllowedIncognitoAccess } from "~/utils/browser/runtime"
 import { tempWindowTurnstileFetch } from "~/utils/browser/tempWindowFetch"
 import { joinUrl } from "~/utils/core/url"
+
+import { resolveVerificationContinuation } from "./verificationContinuationPreference"
 
 type CheckinResult = AutoCheckinProviderOutcome
 const TURNSTILE_ASSIST_TIMEOUT_MS = TURNSTILE_DEFAULT_WAIT_TIMEOUT_MS
@@ -174,8 +177,10 @@ function resolveAssistedResponse(
     return {
       status: CHECKIN_RESULT_STATUS.FAILED,
       reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
-      messageKey:
-        AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS.nativePageVerificationRequired,
+      messageKey: manualVerificationMessageKey(
+        assisted.turnstile?.status !==
+          TEMP_WINDOW_TURNSTILE_STATUSES.ManualRequired,
+      ),
       messageParams: { checkInUrl },
       rawMessage: assisted.success
         ? responseMessage || message || undefined
@@ -213,6 +218,9 @@ async function runTurnstileAssistedAttempt(input: {
 }): Promise<AssistedAttempt> {
   const response = await tempWindowTurnstileFetch({
     ...input.assistedParams,
+    allowManualVerification: await resolveVerificationContinuation(
+      input.account.checkIn ?? {},
+    ),
     ...(input.useIncognito ? { useIncognito: true } : {}),
   })
   const result = resolveAssistedResponse(
@@ -268,6 +276,8 @@ function hasDecisiveAssistedResult(attempt: AssistedAttempt): boolean {
   return (
     attempt.result.status !== CHECKIN_RESULT_STATUS.FAILED ||
     attempt.response?.success === true ||
+    attempt.response?.turnstile?.status ===
+      TEMP_WINDOW_TURNSTILE_STATUSES.ManualRequired ||
     attempt.response?.turnstile?.status ===
       TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained
   )

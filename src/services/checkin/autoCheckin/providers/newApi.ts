@@ -76,7 +76,6 @@ import {
   resolveProviderErrorResult,
 } from "~/services/checkin/autoCheckin/providers/shared"
 import type { AutoCheckinProviderOutcome } from "~/services/checkin/autoCheckin/providers/types"
-import { getVerificationAssistanceBlock } from "~/services/checkin/autoCheckin/providers/verificationContinuationPreference"
 import { isCheckInObservationCurrent } from "~/services/checkin/statusObservation"
 import type { ProtectionBypassExecution } from "~/services/protectionBypass/contracts"
 import type { SiteAccount } from "~/types"
@@ -522,14 +521,6 @@ async function checkinNewApi(
         return nativeFallback(responseMessage)
 
       if (responseMessage && isTurnstileRequiredMessage(responseMessage)) {
-        const blocked = await getVerificationAssistanceBlock(account)
-        if (blocked) {
-          return {
-            ...blocked,
-            rawMessage: responseMessage,
-            ...(configuredLogin ? { data: checkinResponse } : {}),
-          }
-        }
         if (configuredLogin) return nativeFallback(responseMessage)
         return await resolveTurnstileAssistedCheckinResult({
           account,

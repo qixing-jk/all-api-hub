@@ -291,12 +291,12 @@
         "unsupported": "You can still use an external check-in URL below."
       },
       "verificationContinuation": {
-        "desc": "The extension can open the page and try clicking check-in. You still need to complete verification yourself. Ending the attempt leaves the page closed. You can still check in manually.",
+        "desc": "If you choose to wait, the extension opens or keeps the check-in page open while you verify. Both options allow automatic verification.",
         "inheritOff": "Use global (end attempt)",
-        "inheritOn": "Use global (try on page)",
-        "label": "After verification blocks check-in",
-        "off": "End this check-in attempt",
-        "on": "Try check-in on the page",
+        "inheritOn": "Use global (wait for me)",
+        "label": "When manual verification is needed",
+        "off": "End this attempt",
+        "on": "Wait for me to verify",
         "openSettings": "Change global default"
       }
     },

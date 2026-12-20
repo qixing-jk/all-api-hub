@@ -271,8 +271,8 @@
     "label": "Aviso de riscos do check-in automático"
   },
   "settings": {
-    "continueWhenVerificationRequired": "Tentar na página se a verificação bloquear o check-in",
-    "continueWhenVerificationRequiredDesc": "Desativado por padrão. Você pode alterar por conta. Se ativado, a extensão tenta abrir a página para você concluir a verificação. Ative lembretes em “Assistência para verificação de site”. Com a opção desativada, a página de check-in não abre automaticamente, mesmo em sites que sempre exigem verificação na página.",
+    "continueWhenVerificationRequired": "Continuar o check-in se for necessária verificação manual",
+    "continueWhenVerificationRequiredDesc": "Desativado por padrão. Você pode alterar por conta. Quando ativado, a página de check-in fica aberta enquanto você verifica. A verificação automática é tentada mesmo com a opção desativada. Configure páginas temporárias e avisos na assistência de verificação do site.",
     "deterministicTimeDesc": "Escolha o horário exato (HH:mm) para iniciar o check-in quando o modo determinístico estiver habilitado.",
     "deterministicTimeTitle": "Horário fixo",
     "enable": "Habilitar check-in automático",

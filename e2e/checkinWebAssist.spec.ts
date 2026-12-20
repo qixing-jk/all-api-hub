@@ -149,12 +149,12 @@ test("web-assist capability, preference, and verification recovery in Chromium",
   const supportedDialog = page.getByRole("dialog")
   await expect(
     supportedDialog.getByRole("combobox", {
-      name: "After verification blocks check-in",
+      name: "When manual verification is needed",
     }),
   ).toBeVisible()
   await expect(
     supportedDialog.getByRole("combobox", {
-      name: "After verification blocks check-in",
+      name: "When manual verification is needed",
     }),
   ).toContainText("Use global (end attempt)")
   await supportedDialog.screenshot({
@@ -178,7 +178,7 @@ test("web-assist capability, preference, and verification recovery in Chromium",
   ).toBeVisible()
   await expect(
     unsupportedDialog.getByRole("combobox", {
-      name: "After verification blocks check-in",
+      name: "When manual verification is needed",
     }),
   ).toHaveCount(0)
   await unsupportedDialog.screenshot({
@@ -200,7 +200,7 @@ test("web-assist capability, preference, and verification recovery in Chromium",
     nativeDialog.getByText("Check-in needs your verification"),
   ).toBeVisible()
   const assistance = nativeDialog.getByRole("combobox", {
-    name: "After verification blocks check-in",
+    name: "When manual verification is needed",
   })
   await expect(assistance).toContainText("Use global (end attempt)")
   const automatic = nativeDialog.getByRole("switch", {
@@ -221,8 +221,8 @@ test("web-assist capability, preference, and verification recovery in Chromium",
     animations: "disabled",
   })
   await assistance.click()
-  await page.getByRole("option", { name: "Try check-in on the page" }).click()
-  await expect(assistance).toContainText("Try check-in on the page")
+  await page.getByRole("option", { name: "Wait for me to verify" }).click()
+  await expect(assistance).toContainText("Wait for me to verify")
   await automatic.click()
   await expect(automatic).not.toBeChecked()
   await expect(assistance).toHaveCount(0)
@@ -234,7 +234,7 @@ test("web-assist capability, preference, and verification recovery in Chromium",
     animations: "disabled",
   })
   await automatic.click()
-  await expect(assistance).toContainText("Try check-in on the page")
+  await expect(assistance).toContainText("Wait for me to verify")
   await assistance.click()
   await page.getByRole("option", { name: "Use global (end attempt)" }).click()
   await expect(assistance).toContainText("Use global (end attempt)")
@@ -379,7 +379,7 @@ test("web-assist capability, preference, and verification recovery in Chromium",
   )
   await expect(assistSetting).toBeVisible()
   await expect(assistSetting).toContainText(
-    "including sites that always require a page",
+    "Automatic verification is still attempted when off",
   )
   await expect(assistSetting.getByRole("switch")).not.toBeChecked()
   await assistSetting.screenshot({

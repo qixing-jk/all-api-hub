@@ -8,6 +8,7 @@ import {
 } from "~/services/checkin/discovery/nativePageDiscovery"
 import {
   PRODUCT_ANALYTICS_ACTION_IDS,
+  PRODUCT_ANALYTICS_ERROR_CATEGORIES,
   PRODUCT_ANALYTICS_RESULTS,
 } from "~/services/productAnalytics/contracts"
 import { type TEMP_CONTEXT_TASK_KINDS } from "~/services/protectionBypass/contracts"
@@ -399,6 +400,7 @@ export async function executeTempWindowTurnstileFetch(
       requestId: tempRequestId,
       timeoutMs: turnstileTimeoutMs,
       preTrigger: turnstilePreTrigger,
+      allowManualVerification: request.allowManualVerification,
     })
 
     const token =
@@ -415,6 +417,7 @@ export async function executeTempWindowTurnstileFetch(
         : TEMP_WINDOW_TURNSTILE_STATUSES.Error
 
     turnstile.status =
+      status === TEMP_WINDOW_TURNSTILE_STATUSES.ManualRequired ||
       status === TEMP_WINDOW_TURNSTILE_STATUSES.NotPresent ||
       status === TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained ||
       status === TEMP_WINDOW_TURNSTILE_STATUSES.Timeout
@@ -432,10 +435,13 @@ export async function executeTempWindowTurnstileFetch(
       trackTempWindowFetchCompleted({
         actionId: PRODUCT_ANALYTICS_ACTION_IDS.RunTempWindowTurnstileFetch,
         result: PRODUCT_ANALYTICS_RESULTS.Failure,
-        errorCategory: getTempWindowErrorCategory({
-          reason:
-            TEMP_WINDOW_ANALYTICS_FAILURE_REASONS.TurnstileTokenUnavailable,
-        }),
+        errorCategory:
+          turnstile.status === TEMP_WINDOW_TURNSTILE_STATUSES.ManualRequired
+            ? PRODUCT_ANALYTICS_ERROR_CATEGORIES.Auth
+            : getTempWindowErrorCategory({
+                reason:
+                  TEMP_WINDOW_ANALYTICS_FAILURE_REASONS.TurnstileTokenUnavailable,
+              }),
       })
       return
     }

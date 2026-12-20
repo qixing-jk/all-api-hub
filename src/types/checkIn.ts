@@ -170,9 +170,8 @@ export interface CheckInConfig {
   }
   automaticExecutionEnabled: boolean
   /**
-   * Account-level override for continuing a check-in whose site requires human
-   * verification. Continuing opens the site's check-in page through page
-   * assistance and reports the account in the verification reminders. Absent
+   * Whether to wait for manual verification during check-in. Does not
+   * disable automatic verification or grant temporary page access. Absent
    * (the default) follows the global `autoCheckin.continueWhenVerificationRequired`
    * preference. Only providers with a page-assistance path consult it.
    */

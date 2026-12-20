@@ -291,12 +291,12 @@
         "unsupported": "Aún puedes usar una URL de check-in externa abajo."
       },
       "verificationContinuation": {
-        "desc": "La extensión puede abrir la página e intentar hacer clic en el botón de check-in. Debes completar la verificación personalmente. Si finalizas el intento, la página no se abrirá automáticamente. Aún puedes hacer el check-in manualmente.",
-        "inheritOff": "Global (finalizar intento)",
-        "inheritOn": "Global (probar en página)",
-        "label": "Si la verificación bloquea el check-in",
-        "off": "Finalizar este intento",
-        "on": "Intentar desde la página",
+        "desc": "Si eliges esperar, se abre o se mantiene abierta la página de registro mientras verificas. Ambas opciones permiten la verificación automática.",
+        "inheritOff": "Global (finalizar)",
+        "inheritOn": "Global (esperar)",
+        "label": "Si se requiere verificación manual",
+        "off": "Finalizar el intento",
+        "on": "Esperar mi verificación",
         "openSettings": "Cambiar ajuste global"
       }
     },

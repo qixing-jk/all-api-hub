@@ -271,8 +271,8 @@
     "label": "Aviso de riesgos del registro diario automático"
   },
   "settings": {
-    "continueWhenVerificationRequired": "Intentar desde la página si la verificación bloquea el check-in",
-    "continueWhenVerificationRequiredDesc": "Desactivado por defecto. Puedes cambiarlo por cuenta. Si lo activas, la extensión intentará abrir la página para que completes la verificación. Puedes activar recordatorios en «Asistencia para verificar el sitio». Si desactivas esta opción, la página de check-in no se abrirá automáticamente, incluso si el sitio siempre requiere verificación en la página.",
+    "continueWhenVerificationRequired": "Continuar el registro si se requiere verificación manual",
+    "continueWhenVerificationRequiredDesc": "Desactivado de forma predeterminada. Puedes cambiarlo por cuenta. Al activarlo, la página de registro se mantiene abierta mientras verificas. La verificación automática se intenta aunque esté desactivado. Configura las páginas temporales y los avisos en la asistencia de verificación del sitio.",
     "deterministicTimeDesc": "Elige la hora exacta (HH:mm) para iniciar el check-in cuando el modo determinista esté habilitado.",
     "deterministicTimeTitle": "Hora determinista",
     "enable": "Habilitar check-in automático",

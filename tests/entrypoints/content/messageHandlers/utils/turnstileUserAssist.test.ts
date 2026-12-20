@@ -75,6 +75,30 @@ describe("waitForTurnstileToken user assist", () => {
     vi.useRealTimers()
   })
 
+  it("ends an automatic-only attempt when interaction is required without requesting help", async () => {
+    vi.useFakeTimers()
+    document.body.innerHTML =
+      '<iframe id="cf-chl-widget-active" src="https://challenges.cloudflare.com/turnstile/widget"></iframe>'
+    const requestAssist = vi.fn(() => true)
+    const finished = vi.fn()
+    const pending = waitForTurnstileToken({
+      requestId: "auto-only",
+      allowManualVerification: false,
+      userAssist: { requestAssist },
+    })
+    void pending.then(finished)
+    await vi.advanceTimersByTimeAsync(0)
+    emitTurnstileEvent(
+      document.querySelector("iframe")!,
+      TURNSTILE_MESSAGE_EVENTS.InteractiveBegin,
+    )
+    await vi.advanceTimersByTimeAsync(250)
+    expect(requestAssist).not.toHaveBeenCalled()
+    expect(finished).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "manual_required", token: null }),
+    )
+  })
+
   it("requests assistance as soon as Turnstile enters interactive mode", async () => {
     vi.useFakeTimers()
     document.body.innerHTML =
@@ -101,6 +125,7 @@ describe("waitForTurnstileToken user assist", () => {
     const requestAssist = vi.fn(() => false)
     const pending = waitForTurnstileToken({
       requestId: "automatic-state",
+      allowManualVerification: false,
       userAssist: { autoAttemptMs: 4_000, requestAssist },
     })
     await vi.advanceTimersByTimeAsync(0)

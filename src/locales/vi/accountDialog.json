@@ -291,12 +291,12 @@
         "unsupported": "Bạn vẫn có thể dùng URL điểm danh bên ngoài ở bên dưới."
       },
       "verificationContinuation": {
-        "desc": "Tiện ích có thể mở trang và thử nhấn điểm danh. Bạn vẫn cần tự xác minh. Nếu kết thúc lần thử, trang sẽ không tự mở. Bạn vẫn có thể điểm danh thủ công.",
-        "inheritOff": "Chung (kết thúc lần thử)",
-        "inheritOn": "Chung (thử trên trang)",
-        "label": "Khi xác minh chặn điểm danh",
-        "off": "Kết thúc lần điểm danh này",
-        "on": "Thử điểm danh trên trang",
+        "desc": "Nếu bạn chọn chờ, tiện ích sẽ mở hoặc giữ trang điểm danh để bạn xác minh. Cả hai tùy chọn đều cho phép xác minh tự động.",
+        "inheritOff": "Theo cài đặt chung (kết thúc)",
+        "inheritOn": "Theo cài đặt chung (chờ)",
+        "label": "Khi cần xác minh thủ công",
+        "off": "Kết thúc lần này",
+        "on": "Chờ tôi xác minh",
         "openSettings": "Đổi mặc định chung"
       }
     },

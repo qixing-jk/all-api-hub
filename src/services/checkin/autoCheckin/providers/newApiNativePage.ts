@@ -28,6 +28,7 @@ import {
 import {
   AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS,
   getEffectiveAuthType,
+  manualVerificationMessageKey,
   resolveCheckinLoginFailure,
   resolveNativePageFailureResult,
   resolveProviderErrorResult,
@@ -57,6 +58,8 @@ import {
 } from "~/types/turnstile"
 import { tempWindowTriggerCheckinPageAction } from "~/utils/browser/tempWindowFetch"
 import { safeRandomUUID } from "~/utils/core/identifier"
+
+import { resolveVerificationContinuation } from "./verificationContinuationPreference"
 
 type CheckinResult = AutoCheckinProviderOutcome
 const NATIVE_PAGE_STATUS_POLL_TIMEOUT_MS = 8_000
@@ -227,6 +230,9 @@ async function performNativeSessionCheckin(
     if (!prepared.success)
       throw new Error("Native check-in target is unavailable")
   }
+  const allowManualVerification = await resolveVerificationContinuation(
+    params.account.checkIn ?? {},
+  )
   session.setVerificationReason(LOGIN_VERIFICATION_REASONS.CheckIn)
   let trigger:
     (CheckinPageActionTriggerResult & { success: boolean }) | undefined
@@ -287,6 +293,7 @@ async function performNativeSessionCheckin(
         onDispatch()
         dispatched = true
         return {
+          allowManualVerification,
           trigger: {
             ...pageTrigger,
             ...(pageTrigger.kind === TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector
@@ -376,9 +383,13 @@ export async function resolveNativePageCheckinResult(
     }
   }
 
+  const allowManualVerification = await resolveVerificationContinuation(
+    params.account.checkIn ?? {},
+  )
   let action: TempWindowCheckinPageAction
   try {
     action = await tempWindowTriggerCheckinPageAction({
+      allowManualVerification,
       originUrl: params.account.site_url,
       pageUrl: checkInUrl,
       discoverCheckInPage: true,
@@ -441,7 +452,7 @@ export async function resolveNativePageCheckinResult(
         ? AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED
         : AUTO_CHECKIN_SKIP_REASON.CHECKIN_UNCONFIRMED,
       messageKey: verificationRequired
-        ? AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS.nativePageVerificationRequired
+        ? manualVerificationMessageKey(allowManualVerification)
         : AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS.nativePageStatusUnconfirmed,
       messageParams: { checkInUrl },
       rawMessage: action.error || undefined,

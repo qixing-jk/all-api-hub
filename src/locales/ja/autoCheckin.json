@@ -263,8 +263,8 @@
     "label": "自動チェックインのリスクについて"
   },
   "settings": {
-    "continueWhenVerificationRequired": "認証で止まった場合にページでチェックインを試す",
-    "continueWhenVerificationRequiredDesc": "初期設定はオフで、アカウントごとに変更できます。オンにすると、認証が必要なときにページを開こうとします。認証はご自身で行ってください。「サイト認証の補助」で通知を有効にできます。オフの場合、毎回ページでの認証が必要なサイトでもチェックインページは自動で開きません。",
+    "continueWhenVerificationRequired": "手動認証が必要なときもチェックインを続ける",
+    "continueWhenVerificationRequiredDesc": "既定ではオフです。アカウントごとに変更できます。オンにするとチェックインページを開いたまま、認証の完了を待ちます。オフでも自動認証は試みます。一時ページと通知はサイト認証の補助設定で管理できます。",
     "deterministicTimeDesc": "固定モード有効時にチェックインを開始する正確な時刻（HH:mm）を指定します。",
     "deterministicTimeTitle": "固定時刻",
     "enable": "自動チェックインを有効化",

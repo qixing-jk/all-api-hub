@@ -5811,82 +5811,96 @@ describe("tempWindowPool window fallback", () => {
     })
   })
 
-  it("returns structured turnstile timeout metadata when no token becomes available", async () => {
-    tempContextMode = "tab"
-    createTabMock.mockResolvedValueOnce({ id: 809 })
-    sendMessageMock.mockImplementation(
-      async (_tabId: number, message: { action: string }) => {
-        switch (message.action) {
-          case RuntimeActionIds.ContentShowShieldBypassUi:
-            return undefined
-          case RuntimeActionIds.ContentCheckCapGuard:
-          case RuntimeActionIds.ContentCheckAliyunGuard:
-          case RuntimeActionIds.ContentCheckCloudflareGuard:
-            return { success: true, passed: true }
-          case RuntimeActionIds.ContentWaitForTurnstileToken:
-            return {
-              success: true,
-              status: "timeout",
-              detection: {
-                hasTurnstile: true,
-              },
-            }
-          default:
-            throw new Error(`Unexpected action: ${message.action}`)
-        }
-      },
-    )
-
-    const { handleTempWindowTurnstileFetch } =
-      await import("~~/tests/entrypoints/background/tempWindowPoolTestAdapter")
-
-    const sendResponse = vi.fn()
-    handleTempWindowTurnstileFetch(
-      {
-        originUrl: "https://example.com",
-        pageUrl: "https://example.com/checkin",
-        fetchUrl: "https://example.com/api/checkin",
-        fetchOptions: {
-          method: "POST",
+  it.each(["timeout", "manual_required"] as const)(
+    "returns structured turnstile %s metadata without submitting",
+    async (status) => {
+      tempContextMode = "tab"
+      createTabMock.mockResolvedValueOnce({ id: 809 })
+      sendMessageMock.mockImplementation(
+        async (_tabId: number, message: { action: string }) => {
+          switch (message.action) {
+            case RuntimeActionIds.ContentShowShieldBypassUi:
+              return undefined
+            case RuntimeActionIds.ContentCheckCapGuard:
+            case RuntimeActionIds.ContentCheckAliyunGuard:
+            case RuntimeActionIds.ContentCheckCloudflareGuard:
+              return { success: true, passed: true }
+            case RuntimeActionIds.ContentWaitForTurnstileToken:
+              return {
+                success: true,
+                status,
+                detection: {
+                  hasTurnstile: true,
+                },
+              }
+            default:
+              throw new Error(`Unexpected action: ${message.action}`)
+          }
         },
-        requestId: "req-turnstile-timeout",
-      },
-      sendResponse,
-    )
+      )
 
-    // The turnstile wait resolves immediately in this fixture, but the
-    // delayed release needs clock advancement while the request settles.
-    const settled = vi.waitUntil(() => sendResponse.mock.calls.length > 0, {
-      timeout: 5000,
-    })
-    await vi.advanceTimersByTimeAsync(2500)
-    await settled
+      const { handleTempWindowTurnstileFetch } =
+        await import("~~/tests/entrypoints/background/tempWindowPoolTestAdapter")
 
-    expect(sendResponse).toHaveBeenCalledWith({
-      success: false,
-      error: "Turnstile token not available",
-      turnstile: {
-        status: "timeout",
-        hasTurnstile: true,
-      },
-    })
-    expect(sendMessageMock).not.toHaveBeenCalledWith(
-      809,
-      expect.objectContaining({
-        action: RuntimeActionIds.ContentPerformTempWindowFetch,
-      }),
-    )
-    expectNoPerRequestTempWindowCompletion()
-    expect(recordTempWindowTurnstileFetchResultMock).toHaveBeenCalledWith(
-      PRODUCT_ANALYTICS_RESULTS.Failure,
-      PRODUCT_ANALYTICS_ERROR_CATEGORIES.Timeout,
-    )
-    // The pool schedules the delayed release via setTimeout(2000); advance
-    // fake timers instead of sleeping on real time (matches other suites here).
-    await vi.advanceTimersByTimeAsync(2500)
-    expect(removeTabMock).toHaveBeenCalledWith(809)
-    expect(removeTempWindowCookieRuleMock).not.toHaveBeenCalled()
-  })
+      const sendResponse = vi.fn()
+      handleTempWindowTurnstileFetch(
+        {
+          originUrl: "https://example.com",
+          pageUrl: "https://example.com/checkin",
+          fetchUrl: "https://example.com/api/checkin",
+          fetchOptions: {
+            method: "POST",
+          },
+          requestId: "req-turnstile-timeout",
+          allowManualVerification: status === "timeout",
+        },
+        sendResponse,
+      )
+
+      // The turnstile wait resolves immediately in this fixture, but the
+      // delayed release needs clock advancement while the request settles.
+      const settled = vi.waitUntil(() => sendResponse.mock.calls.length > 0, {
+        timeout: 5000,
+      })
+      await vi.advanceTimersByTimeAsync(2500)
+      await settled
+
+      expect(
+        sendMessageMock.mock.calls.map(([, message]) => message),
+      ).toContainEqual(
+        expect.objectContaining({
+          action: RuntimeActionIds.ContentWaitForTurnstileToken,
+          allowManualVerification: status === "timeout",
+        }),
+      )
+      expect(sendResponse).toHaveBeenCalledWith({
+        success: false,
+        error: "Turnstile token not available",
+        turnstile: {
+          status,
+          hasTurnstile: true,
+        },
+      })
+      expect(sendMessageMock).not.toHaveBeenCalledWith(
+        809,
+        expect.objectContaining({
+          action: RuntimeActionIds.ContentPerformTempWindowFetch,
+        }),
+      )
+      expectNoPerRequestTempWindowCompletion()
+      expect(recordTempWindowTurnstileFetchResultMock).toHaveBeenCalledWith(
+        PRODUCT_ANALYTICS_RESULTS.Failure,
+        status === "timeout"
+          ? PRODUCT_ANALYTICS_ERROR_CATEGORIES.Timeout
+          : PRODUCT_ANALYTICS_ERROR_CATEGORIES.Auth,
+      )
+      // The pool schedules the delayed release via setTimeout(2000); advance
+      // fake timers instead of sleeping on real time (matches other suites here).
+      await vi.advanceTimersByTimeAsync(2500)
+      expect(removeTabMock).toHaveBeenCalledWith(809)
+      expect(removeTempWindowCookieRuleMock).not.toHaveBeenCalled()
+    },
+  )
 
   it("surfaces a missing post-turnstile fetch response and still cleans up cookie rules", async () => {
     tempContextMode = "tab"

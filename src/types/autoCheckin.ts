@@ -537,12 +537,8 @@ export interface AutoCheckinPreferences {
   notifyUiOnCompletion: boolean
 
   /**
-   * When enabled, a check-in whose site asks for its own human verification
-   * still runs instead of stopping at the refusal: the site's check-in page is
-   * opened through the existing page assistance and the account is reported in
-   * the verification reminders, so every gated account can be finished in one
-   * pass. The extension never solves the verification, and the result is only
-   * accepted after reading the account's own check-in state. Off by default.
+   * Wait for the user when check-in needs manual verification. Off by default.
+   * Automatic verification still runs under the temporary page policy.
    *
    * This is the user-level default; `CheckInConfig.continueWhenVerificationRequired`
    * lets one account override it.

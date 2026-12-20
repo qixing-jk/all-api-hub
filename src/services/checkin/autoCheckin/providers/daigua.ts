@@ -21,7 +21,10 @@ import {
   CHECK_IN_CONFIRMATION_KINDS,
   withCheckInConfirmation,
 } from "~/services/checkin/autoCheckin/confirmation"
-import { AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS } from "~/services/checkin/autoCheckin/providers/shared"
+import {
+  AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS,
+  manualVerificationMessageKey,
+} from "~/services/checkin/autoCheckin/providers/shared"
 import { readDayStableCheckInObservation } from "~/services/checkin/statusObservation"
 import type { SiteAccount } from "~/types"
 import { AuthTypeEnum } from "~/types"
@@ -50,6 +53,7 @@ import {
   readUsdAwards,
   toSub2ApiCheckInStatus,
 } from "./sub2apiShared"
+import { resolveVerificationContinuation } from "./verificationContinuationPreference"
 
 const readStatus = async (
   context: AutoCheckinProviderReadContext,
@@ -83,10 +87,10 @@ async function assistTurnstile(
     normalizeCheckInPagePath(account.checkIn.nativePagePath) ?? "/checkin",
     account.site_url,
   ).href
-  const manual = () => ({
+  const manual = (automaticOnly = false) => ({
     status: CHECKIN_RESULT_STATUS.FAILED,
     reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
-    messageKey: "autoCheckin:providerFallback.nativePageVerificationRequired",
+    messageKey: manualVerificationMessageKey(!automaticOnly),
     messageParams: { checkInUrl },
   })
   const handoff = getBoundCheckInPageHandoff(request, checkInUrl)
@@ -115,11 +119,15 @@ async function assistTurnstile(
   }
   if (status.availability !== CHECK_IN_METHOD_AVAILABILITIES.Enabled)
     return manual()
+  const allowManualVerification = await resolveVerificationContinuation(
+    account.checkIn,
+  )
   const response = await executeAuthenticatedSub2ApiRequest(
     request,
     DAIGUA_CHECK_IN_ENDPOINT,
     (authenticatedRequest) =>
       tempWindowTurnstileFetch({
+        allowManualVerification,
         originUrl: account.site_url,
         pageUrl: checkInUrl,
         discoverCheckInPage: !normalizeCheckInPagePath(
@@ -155,7 +163,10 @@ async function assistTurnstile(
   if (
     response.turnstile?.status !== TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained
   )
-    return manual()
+    return manual(
+      response.turnstile?.status ===
+        TEMP_WINDOW_TURNSTILE_STATUSES.ManualRequired,
+    )
   if (
     !response.success &&
     response.status === 400 &&
