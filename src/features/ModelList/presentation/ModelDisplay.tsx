@@ -309,7 +309,6 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
           }}
         >
           <ModelItem
-            publishedGroupSelection={item.publishedGroupSelection}
             selectedModelGroup={modelGroupOverrides?.[itemKey]}
             comparisonGroup={item.comparisonGroup}
             excludedAccountGroups={

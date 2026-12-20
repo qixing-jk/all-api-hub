@@ -370,11 +370,9 @@
       "webSearch": "веб-поиск"
     },
     "pricingConditions": "Условия ценообразования",
-    "pricingGroup": "Группа",
     "promptAudit": "Включён аудит промптов",
     "providerAvailable": "Доступно на сайте",
     "providerReferenceCatalog": "Полный каталог сайта",
-    "publishedGroupRates": "Опубликованные тарифы групп",
     "releaseDate": "Дата выхода",
     "requestPrice": "Цена за запрос (для групп с оплатой за запрос)",
     "routingSuppliers": "Поставщики, через которых идут запросы",

@@ -183,12 +183,7 @@ export function useFilteredModels(params: UseFilteredModelsProps) {
     const groupSet = new Set<string>()
 
     rawModelItems.forEach((item) => {
-      const groups =
-        item.source.groupSemantics ===
-        MODEL_LIST_GROUP_SEMANTICS.PUBLISHED_CATALOG
-          ? item.groupContext.supportedGroups
-          : item.groupContext.usableGroups
-      groups.forEach((group) => groupSet.add(group))
+      item.groupContext.usableGroups.forEach((group) => groupSet.add(group))
     })
 
     return Array.from(groupSet)
@@ -270,16 +265,6 @@ export function useFilteredModels(params: UseFilteredModelsProps) {
       item: ModelListItem,
       groups: string[] = selectedGroups,
     ): string[] | undefined => {
-      if (
-        item.source.groupSemantics ===
-        MODEL_LIST_GROUP_SEMANTICS.PUBLISHED_CATALOG
-      ) {
-        const selected = normalizeGroupNames(groups)
-        return selectedSource?.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT &&
-          selected.length
-          ? selected
-          : undefined
-      }
       if (!item.source.capabilities.supportsGroupFiltering) {
         return undefined
       }
@@ -319,16 +304,20 @@ export function useFilteredModels(params: UseFilteredModelsProps) {
     },
     [getGroupCandidatesForRawItem, selectedGroups, selectedBillingMode],
   )
+  const expandOffers =
+    expandGroups &&
+    (isAllAccounts ||
+      selectedSource?.groupSemantics ===
+        MODEL_LIST_GROUP_SEMANTICS.PUBLISHED_CATALOG)
   const getPricingGroupCandidates = useCallback(
     (
       item: ModelListItem,
       groups = selectedGroups,
       billingMode = selectedBillingMode,
     ) => {
-      if (item.publishedGroupSelection) return item.publishedGroupSelection
       const candidates = getOfferGroupCandidates(item, groups, billingMode)
       const override =
-        (!isAllAccounts || !expandGroups) &&
+        !expandOffers &&
         item.source.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT &&
         item.source.capabilities.supportsGroupFiltering
           ? modelGroupOverrides?.[getModelItemKey(item)]
@@ -343,8 +332,7 @@ export function useFilteredModels(params: UseFilteredModelsProps) {
     },
     [
       getOfferGroupCandidates,
-      isAllAccounts,
-      expandGroups,
+      expandOffers,
       modelGroupOverrides,
       selectedGroups,
       selectedBillingMode,
@@ -382,6 +370,17 @@ export function useFilteredModels(params: UseFilteredModelsProps) {
       })
       return activePriceableGroups.filter((group) => {
         const { model, pricingFactor } = resolveModelOffer(item, group)
+        if (
+          item.groupContext.accessState ===
+            MODEL_GROUP_ACCESS_STATES.PUBLISHED &&
+          !model.quotaPricing
+        ) {
+          const rates = model.publishedUnitPrices
+          return (
+            !!rates?.length &&
+            rates.every((rate) => !rate.condition && rate.amount === 0)
+          )
+        }
         return (
           pricingFactor !== undefined &&
           hasConfirmedFreePricing(model, pricingFactor)
@@ -439,11 +438,7 @@ export function useFilteredModels(params: UseFilteredModelsProps) {
   const baseFilteredModels = useMemo(
     () =>
       calculatePrices({
-        expandGroups:
-          expandGroups &&
-          (isAllAccounts ||
-            selectedSource?.groupSemantics ===
-              MODEL_LIST_GROUP_SEMANTICS.PUBLISHED_CATALOG),
+        expandGroups: expandOffers,
         rawItems: accountFilteredBaseRawModels,
         getGroupCandidates: getPricingGroupCandidates,
         getOfferGroupCandidates,
@@ -454,9 +449,7 @@ export function useFilteredModels(params: UseFilteredModelsProps) {
       }),
     [
       calculatePrices,
-      expandGroups,
-      isAllAccounts,
-      selectedSource?.groupSemantics,
+      expandOffers,
       accountFilteredBaseRawModels,
       getPricingGroupCandidates,
       getOfferGroupCandidates,

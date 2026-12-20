@@ -2521,12 +2521,16 @@ describe("ModelItem", () => {
         providerName: "GPT-GOD",
       }),
       groupContext: {
-        accessState: MODEL_GROUP_ACCESS_STATES.NOT_APPLICABLE,
+        accessState: MODEL_GROUP_ACCESS_STATES.PUBLISHED,
         supportedGroups: ["default", "vip"],
-        usableGroups: [],
-        priceableGroups: [],
+        usableGroups: ["default", "vip"],
+        priceableGroups: ["default", "vip"],
       },
-      publishedGroupSelection: ["vip"],
+      activeGroupContext: {
+        activeUsableGroups: ["vip"],
+        activePriceableGroups: ["vip"],
+        actionGroups: ["vip"],
+      },
       onOpenModelKeyDialog: open,
     }
     const { rerender } = render(

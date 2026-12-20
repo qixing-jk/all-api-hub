@@ -9,38 +9,16 @@ import {
   PRICE_RATE_UNITS,
   TOKENS_PER_MILLION,
 } from "~/services/modelPricing/pricingConstants"
-import {
-  PRICE_METERS,
-  type PriceMeter,
-  type PriceRate,
-} from "~/services/modelPricing/pricingPlan"
+import { PRICE_METERS } from "~/services/modelPricing/pricingPlan"
 import {
   type MODEL_DISPLAY_FACT_TYPES,
   type ModelDisplayFact,
-  type ModelPriceTableEntry,
 } from "~/services/models/modelDisplayFacts"
 import { formatPriceCompact } from "~/services/models/utils/modelPricing"
-import { formatQuotaAmount } from "~/services/quotaAssets/quotaAsset"
 
 import { useModelDisplayFactText } from "./useModelDisplayFactText"
 
-/** Reads a native token rate for a column shared with currency rates. */
-function getQuotaTokenRate(entry: ModelPriceTableEntry, meter: PriceMeter) {
-  if ("quota" in entry && "tokenRates" in entry.quota)
-    return entry.quota.tokenRates[meter as keyof typeof entry.quota.tokenRates]
-}
-
-/** Formats a published currency rate at the same denominator in rows and details. */
-function formatPublishedCurrencyRate(rate: PriceRate) {
-  const denominator =
-    rate.unit === PRICE_RATE_UNITS.TOKEN ? TOKENS_PER_MILLION : 1
-  return formatPriceCompact(
-    (rate.amount / rate.per) * denominator,
-    rate.currency,
-  )
-}
-
-/** Displays published rates in their original currencies and native quota units. */
+/** Compare published variants in their native currency, without choosing user eligibility. */
 export function ModelPriceTable({
   fact,
 }: {
@@ -49,116 +27,84 @@ export function ModelPriceTable({
     { type: typeof MODEL_DISPLAY_FACT_TYPES.PriceTable }
   >
 }) {
-  const { t, i18n } = useTranslation("modelList")
+  const { t } = useTranslation("modelList")
   const tableId = useId()
   const { resolveLabel } = useModelDisplayFactText()
   const labels = pricingMeterLabels(t)
   const units = pricingRateUnitLabels(t)
-  const currencyRows = fact.entries.filter((entry) => "rates" in entry)
   const columns = PRICE_METERS.flatMap((meter) => {
-    const rate = currencyRows.find((entry) => entry.rates[meter])?.rates[meter]
-    const unit =
-      rate?.unit ??
-      (fact.entries.some((entry) => getQuotaTokenRate(entry, meter))
-        ? PRICE_RATE_UNITS.TOKEN
-        : undefined)
-    return unit ? [{ key: meter, label: labels[meter], unit: units[unit] }] : []
+    const rate = fact.entries.find((entry) => entry.rates[meter])?.rates[meter]
+    return rate ? [{ meter, unit: rate.unit }] : []
   })
-  const quotaColumn = fact.entries.some(
-    (entry) => "quota" in entry && "amount" in entry.quota,
-  )
   return (
-    <div className="max-w-full overflow-x-auto overscroll-x-contain">
+    <div className="max-w-full overflow-x-auto">
       <table
         aria-label={resolveLabel(fact.label)}
-        className="w-full min-w-max border-collapse text-left text-xs"
+        className="w-full border-collapse text-left text-xs"
       >
         <thead>
           <tr>
-            <th scope="col" className="pr-4 pb-density-2 whitespace-nowrap">
+            <th scope="col" className="pr-4 pb-density-2">
               {resolveLabel(fact.label)}
             </th>
-            {columns.map(({ key, label, unit }) => (
+            {columns.map(({ meter, unit }) => (
               <th
-                key={key}
+                key={meter}
                 scope="col"
                 className="px-3 pb-density-2 text-right whitespace-nowrap"
               >
-                {label}
+                {labels[meter]}
                 <span className="block font-normal text-muted-foreground">
-                  / {unit}
+                  / {units[unit]}
                 </span>
               </th>
             ))}
-            {quotaColumn && (
-              <th
-                scope="col"
-                className="px-3 pb-density-2 text-right whitespace-nowrap"
-              >
-                {t("scenario.originalRate")}
-              </th>
-            )}
           </tr>
         </thead>
         <tbody>
-          {fact.entries.map((entry, index) => {
-            const rulesUnavailable = "rates" in entry && entry.rulesUnavailable
-            const quota = "quota" in entry ? entry.quota : undefined
-            return (
-              <tr key={index} className="border-t border-border">
-                <th
-                  scope="row"
-                  aria-label={
-                    rulesUnavailable ? resolveLabel(entry.label) : undefined
-                  }
-                  aria-describedby={
-                    rulesUnavailable ? `${tableId}-${index}` : undefined
-                  }
-                  className="py-density-2 pr-4 font-normal"
-                >
-                  <span className="whitespace-nowrap">
-                    {resolveLabel(entry.label)}
+          {fact.entries.map((entry, index) => (
+            <tr key={index} className="border-t border-border">
+              <th
+                scope="row"
+                aria-label={
+                  entry.rulesUnavailable ? resolveLabel(entry.label) : undefined
+                }
+                aria-describedby={
+                  entry.rulesUnavailable ? `${tableId}-${index}` : undefined
+                }
+                className="py-density-2 pr-4 font-normal"
+              >
+                {resolveLabel(entry.label)}
+                {entry.rulesUnavailable && (
+                  <span
+                    id={`${tableId}-${index}`}
+                    className="block text-muted-foreground"
+                  >
+                    {t("unavailablePriceReasons.pricingRulesUnavailable")}
                   </span>
-                  {rulesUnavailable && (
-                    <span
-                      id={`${tableId}-${index}`}
-                      className="block text-muted-foreground"
-                    >
-                      {t("unavailablePriceReasons.pricingRulesUnavailable")}
-                    </span>
-                  )}
-                </th>
-                {columns.map(({ key }) => {
-                  const rate = "rates" in entry ? entry.rates[key] : undefined
-                  const tokenQuota = getQuotaTokenRate(entry, key)
-                  return (
-                    <td
-                      key={key}
-                      className="px-3 py-density-2 text-right whitespace-nowrap tabular-nums"
-                    >
-                      {rate
-                        ? formatPublishedCurrencyRate(rate)
-                        : quota && tokenQuota
-                          ? formatQuotaAmount(
-                              tokenQuota.amount *
-                                (TOKENS_PER_MILLION / tokenQuota.per),
-                              quota.asset,
-                              i18n.language,
-                            )
-                          : "—"}
-                    </td>
-                  )
-                })}
-                {quotaColumn && (
-                  <td className="px-3 py-density-2 text-right whitespace-nowrap tabular-nums">
-                    {quota && "amount" in quota
-                      ? `${formatQuotaAmount(quota.amount, quota.asset, i18n.language)} / ${units[quota.unit]}`
+                )}
+              </th>
+              {columns.map(({ meter }) => {
+                const rate = entry.rates[meter]
+                const amount = rate
+                  ? (rate.amount / rate.per) *
+                    (rate.unit === PRICE_RATE_UNITS.TOKEN
+                      ? TOKENS_PER_MILLION
+                      : 1)
+                  : undefined
+                return (
+                  <td
+                    key={meter}
+                    className="px-3 py-density-2 text-right whitespace-nowrap tabular-nums"
+                  >
+                    {rate && amount !== undefined
+                      ? formatPriceCompact(amount, rate.currency)
                       : "—"}
                   </td>
-                )}
-              </tr>
-            )
-          })}
+                )
+              })}
+            </tr>
+          ))}
         </tbody>
       </table>
     </div>

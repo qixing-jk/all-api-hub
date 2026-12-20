@@ -25,7 +25,6 @@ interface PriceViewProps {
   tokenBillingType: boolean
   isAvailableForUser: boolean
   formatPriceCompact: (price: number, currency?: CurrencyType) => string
-  formatNativeAmount?: (amount: number) => string
 }
 export const PriceView = ({
   prices,
@@ -35,7 +34,6 @@ export const PriceView = ({
   tokenBillingType,
   isAvailableForUser,
   formatPriceCompact,
-  formatNativeAmount,
 }: PriceViewProps) => {
   const { t } = useTranslation("modelList")
   const labels = pricingRateItemLabels(t)
@@ -60,17 +58,15 @@ export const PriceView = ({
             : [
                 {
                   ...item,
-                  ...(formatNativeAmount
-                    ? { value: formatNativeAmount(item.amount) }
-                    : formatProjectedPrice(
-                        t,
-                        projectPrice(
-                          { amount: item.amount, currency: sourceCurrency },
-                          priceDisplay ?? {},
-                          exchangeRate,
-                        ),
-                        formatPriceCompact,
-                      )),
+                  ...formatProjectedPrice(
+                    t,
+                    projectPrice(
+                      { amount: item.amount, currency: sourceCurrency },
+                      priceDisplay ?? {},
+                      exchangeRate,
+                    ),
+                    formatPriceCompact,
+                  ),
                   suffix: tokenBillingType
                     ? "/M"
                     : ` / ${t("scenario.requestUnit")}`,

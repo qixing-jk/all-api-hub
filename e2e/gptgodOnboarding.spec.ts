@@ -355,8 +355,9 @@ test("GPT-GOD keeps native price filters and selected-account actions separate f
               pricing: [
                 {
                   model,
-                  billing_type: "official",
-                  multiplier: group.is_default ? 2 : 1,
+                  billing_type: group.is_default ? "times" : "official",
+                  input_price: 4000,
+                  multiplier: 1,
                   input_credits: 500,
                   output_credits: 3000,
                   cached_credits: 50,
@@ -379,44 +380,47 @@ test("GPT-GOD keeps native price filters and selected-account actions separate f
   await page.goto(
     `chrome-extension://${extensionId}/options.html#models?accountId=gptgod-demo`,
   )
-  await expect(card).toContainText("1,500 credits/M")
+  await expect(card).toContainText("6,000 credits")
   await expect(card).toContainText("Standard")
   await expect(card.getByTestId(models.modelKeyDialogButton)).toBeVisible()
   await expect(card.getByTestId(models.verifyApiButton)).toBeVisible()
   await expect(card.getByTestId(models.verifyCliSupportButton)).toBeVisible()
   await expect(page.getByTestId(models.batchVerifyButton)).toBeVisible()
-  await card.getByTestId(models.modelExpandButton).click()
-  await expect(card.getByRole("table")).toContainText("4,500 credits")
+  const standard = card.getByRole("button", { name: "Standard", exact: true })
+  const plus = card.getByRole("button", { name: "Plus", exact: true })
+  await expect(standard).toHaveAttribute("aria-pressed", "true")
+  await expect(
+    card.getByRole("group", { name: "Plus", exact: true }),
+  ).toContainText("Different unit")
   await expect(
     page.getByText("Model data loaded successfully", { exact: true }),
   ).toBeHidden()
-  await expect(card).not.toContainText("No published price")
-  await expect(card.getByTestId(models.modelExpandButton)).toContainText(
-    "Details",
-  )
   await capture("catalog-selected")
+  await plus.click()
+  await expect(plus).toHaveAttribute("aria-pressed", "true")
+  await expect(
+    card.locator('[data-slot="model-rate-value"]:visible'),
+  ).toHaveText(["750 credits", "4,500 credits", "75 credits"])
+  await expect(
+    card.getByRole("group", { name: "Standard", exact: true }),
+  ).toContainText("Different unit")
+  await card.getByTestId(models.modelExpandButton).click()
+  await expect(card.getByRole("table")).toHaveCount(0)
+  await expect(card).not.toContainText("No published price")
+  await capture("catalog-switched")
   await page.setViewportSize({ width: 390, height: 844 })
-  await card.getByRole("table").scrollIntoViewIfNeeded()
-  await expect(card.getByRole("table")).toBeVisible()
+  await standard.scrollIntoViewIfNeeded()
+  await standard.click()
+  await expect(standard).toHaveAttribute("aria-pressed", "true")
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390)
   await capture("catalog-narrow")
-  await card.getByRole("table").evaluate((table) => {
-    const container = table.parentElement!
-    container.scrollLeft = container.scrollWidth
-  })
-  expect(
-    await card
-      .getByRole("table")
-      .evaluate((table) => table.parentElement!.scrollLeft),
-  ).toBeGreaterThan(0)
-  await capture("catalog-narrow-right")
   await page.setViewportSize({ width: 1440, height: 1000 })
   await card.getByTestId(models.modelExpandButton).click()
   await page.getByRole("switch", { name: "Expand published groups" }).click()
   await expect(card).toHaveCount(2)
-  await expect(card.filter({ hasText: "Plus" })).toContainText("750 credits/M")
+  await expect(card.filter({ hasText: "Plus" })).toContainText("750 credits")
   await capture("catalog-expanded")
   await page.getByRole("switch", { name: "Expand published groups" }).click()
   await page.getByTestId(models.sourceSelector).click()
@@ -425,7 +429,7 @@ test("GPT-GOD keeps native price filters and selected-account actions separate f
     "data-model-source",
     "all",
   )
-  await expect(card).toContainText("1,500 credits/M")
+  await expect(card).toContainText("6,000 credits")
   await expect(
     card.getByRole("link", { name: /Public model catalog/ }),
   ).toHaveAttribute("href", origin + "/token/price")

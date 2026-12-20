@@ -1,11 +1,5 @@
-import {
-  MODEL_LIST_GROUP_SEMANTICS,
-  type ModelManagementItemSource,
-} from "~/features/ModelList/catalog/modelManagementSources"
-import {
-  getPublishedModelActionGroups,
-  MODEL_GROUP_ACCESS_STATES,
-} from "~/features/ModelList/groups/groupContext"
+import { type ModelManagementItemSource } from "~/features/ModelList/catalog/modelManagementSources"
+import { MODEL_GROUP_ACCESS_STATES } from "~/features/ModelList/groups/groupContext"
 import {
   getModelItemKey,
   type CalculatedModelItem,
@@ -82,16 +76,10 @@ export function createBatchVerifyModelItems(
       key,
       modelId,
       enableGroups:
-        item.source.groupSemantics ===
-        MODEL_LIST_GROUP_SEMANTICS.PUBLISHED_CATALOG
-          ? getPublishedModelActionGroups(
-              item.groupContext.supportedGroups,
-              item.publishedGroupSelection,
-            )
-          : item.groupContext.accessState ===
-              MODEL_GROUP_ACCESS_STATES.NOT_APPLICABLE
-            ? null
-            : item.activeGroupContext.actionGroups,
+        item.groupContext.accessState ===
+        MODEL_GROUP_ACCESS_STATES.NOT_APPLICABLE
+          ? null
+          : item.activeGroupContext.actionGroups,
       source: item.source,
       sourceIdentity: item.sourceIdentity,
       supportedEndpointTypes: item.model.supported_endpoint_types,

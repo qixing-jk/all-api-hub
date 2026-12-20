@@ -359,11 +359,9 @@
       "webSearch": "búsqueda web"
     },
     "pricingConditions": "Condiciones de precio",
-    "pricingGroup": "Grupo",
     "promptAudit": "Auditoría de prompts activa",
     "providerAvailable": "Disponible en el sitio",
     "providerReferenceCatalog": "Catálogo completo del sitio",
-    "publishedGroupRates": "Tarifas publicadas por grupo",
     "releaseDate": "Fecha de publicación",
     "requestPrice": "Precio por solicitud (solo grupos con cobro por solicitud)",
     "routingSuppliers": "Proveedores ascendentes",

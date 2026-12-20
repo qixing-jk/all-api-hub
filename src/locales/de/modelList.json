@@ -348,11 +348,9 @@
       "webSearch": "Websuche"
     },
     "pricingConditions": "Preisbedingungen",
-    "pricingGroup": "Gruppe",
     "promptAudit": "Prompt-Prüfung aktiv",
     "providerAvailable": "Auf der Website verfügbar",
     "providerReferenceCatalog": "Vollständiger Katalog des Anbieters",
-    "publishedGroupRates": "Veröffentlichte Gruppenpreise",
     "releaseDate": "Veröffentlichungsdatum",
     "requestPrice": "Anfragepreis (nur bei Abrechnung pro Anfrage)",
     "routingSuppliers": "Genutzte Upstreams",

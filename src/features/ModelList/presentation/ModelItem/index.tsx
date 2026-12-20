@@ -93,7 +93,6 @@ const disclosureAnalyticsAction = {
 }
 
 interface ModelItemProps {
-  publishedGroupSelection?: string[]
   selectedModelGroup?: string
   comparisonGroup?: string
   excludedAccountGroups?: string[]
@@ -461,24 +460,12 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
     showGroupDetails && usableGroupLabels.length
       ? `${groupTitle}: ${usableGroupLabels.join(", ")}`
       : undefined
-  const publishedRate = model.presentation?.publishedRate
-  const publishedGroup = publishedRate?.groupId
-    ? formatGroupLabelFromRatios(
-        publishedRate.groupId,
-        groupRatios,
-        model.groupDisplayNames,
-      )
-    : undefined
-  const groupSummary = publishedGroup
-    ? {
-        label: publishedGroup,
-        title: `${t("displayFacts.pricingGroup")}: ${publishedGroup}`,
-      }
-    : !isSelectedAccountRow &&
-        !routeCount &&
-        !sections.bound &&
-        groupDetails &&
-        primaryUsableGroupLabel
+  const groupSummary =
+    !isSelectedAccountRow &&
+    !routeCount &&
+    !sections.bound &&
+    groupDetails &&
+    primaryUsableGroupLabel
       ? {
           label: primaryUsableGroupLabel,
           ...(usableGroupLabels.length > 1

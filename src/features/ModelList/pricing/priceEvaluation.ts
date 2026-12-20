@@ -16,10 +16,6 @@ import {
   type ActiveModelGroupContext,
 } from "~/features/ModelList/groups/groupContext"
 import {
-  getPublishedRateGroups,
-  selectPublishedGroupRates,
-} from "~/features/ModelList/groups/publishedGroupRates"
-import {
   getModelItemKey,
   supportsPricingDerivedBehavior,
   type CalculatedModelItem,
@@ -64,7 +60,6 @@ import {
   CALCULATED_PRICE_KINDS,
   MODEL_OFFER_SCOPE_KINDS as OFFER_SCOPE,
   PRICE_RATE_UNITS,
-  PRICING_GROUP_MULTIPLIERS,
   PRICING_PURPOSES,
   PRICING_SOURCE_KINDS,
   QUOTE_UNITS,
@@ -79,13 +74,8 @@ import {
   normalizePublishedSchedule,
   readPublishedPricing,
 } from "~/services/modelPricing/publishedPricing"
-import {
-  QUOTA_COMPARISON_SCOPES,
-  QUOTA_ROUNDING_MODES,
-  quoteQuotaUsage,
-} from "~/services/modelPricing/quotaPricing"
+import { quoteQuotaUsage } from "~/services/modelPricing/quotaPricing"
 import { quoteCanonicalModelPrice } from "~/services/modelPricing/quoteCanonicalModelPrice"
-import { quoteModelPrice } from "~/services/modelPricing/quoteModelPrice"
 import { compareCodePoints } from "~/services/models/modelVendor"
 import {
   calculateModelPrice,
@@ -129,8 +119,14 @@ function getQuotedPriceKey(
   > = item.calculatedPrice,
 ): ComparablePriceKey {
   const asset = currencyPriceAsset(currency)
-  const rate = item.model.presentation?.publishedRate
-  if (rate && "asset" in rate) {
+  const [rate] = item.model.publishedUnitPrices ?? []
+  if (
+    item.source.groupSemantics ===
+      MODEL_LIST_GROUP_SEMANTICS.PUBLISHED_CATALOG &&
+    !item.model.quotaPricing &&
+    rate?.asset.kind === "quota" &&
+    (rate.unit === "token" || rate.unit === "second" || rate.unit === "request")
+  ) {
     return {
       asset: JSON.stringify(["quota", rate.asset.id]),
       billingMode:
@@ -139,10 +135,7 @@ function getQuotedPriceKey(
           : MODEL_LIST_BILLING_MODES.PER_CALL,
       unit:
         rate.unit === "token" ? QUOTE_UNITS.MILLION_SELECTED_TOKENS : rate.unit,
-      primary:
-        "tokenRates" in rate
-          ? (item.calculatedPrice.quotaQuote?.amount ?? null)
-          : rate.amount,
+      primary: rate.condition ? null : rate.amount,
       secondary: null,
     }
   }
@@ -191,7 +184,6 @@ function getLocalPriceKey(
   const key = getQuotedPriceKey(item, currency)
   const price = item.calculatedPrice
   if (
-    item.model.presentation?.publishedRate ||
     item.model.quotaPricing ||
     price.quote ||
     isModelPriceUnavailable(item.model) ||
@@ -389,60 +381,17 @@ function createModelOfferEvaluator(
     groupMultiplier: number,
   ): PricedOffer["calculatedPrice"] => {
     const price = calculateModelPrice(model, groupMultiplier)
-    const publishedRate = model.presentation?.publishedRate
     if (
-      publishedRate &&
-      "tokenRates" in publishedRate &&
-      !publishedRate.conditional &&
-      model.price_metadata?.source_url
+      rawItem.source.groupSemantics ===
+        MODEL_LIST_GROUP_SEMANTICS.PUBLISHED_CATALOG &&
+      !model.quotaPricing
     ) {
       return {
-        ...price,
-        quotaQuote: quoteQuotaUsage(
-          {
-            unit: publishedRate.asset,
-            rates: publishedRate.tokenRates,
-            adjustments: [],
-            comparisonScope: QUOTA_COMPARISON_SCOPES.Unit,
-            rounding: QUOTA_ROUNDING_MODES.None,
-            sourceUrl: model.price_metadata.source_url,
-          },
-          pricingScenario?.usage ?? priceComparisonWeights,
-          { comparison: true },
-        ),
+        kind: CALCULATED_PRICE_KINDS.UNAVAILABLE,
+        billingMode: unavailableBillingMode(model.quota_type),
+        reason: model.price_metadata?.unavailable_reason,
+        isComparisonActive: isPriceComparisonActive,
       }
-    }
-    if (
-      publishedRate &&
-      "rates" in publishedRate &&
-      !publishedRate.conditional
-    ) {
-      const quote = quoteModelPrice(
-        {
-          rates: publishedRate.rates,
-          rules: [],
-          issues: [],
-          groupMultiplier: PRICING_GROUP_MULTIPLIERS.INCLUDED,
-          source: {
-            kind: PRICING_SOURCE_KINDS.CATALOG,
-            url: model.price_metadata?.source_url,
-          },
-        },
-        pricingScenario ?? {
-          purpose: PRICING_PURPOSES.TOKEN_INDEX,
-          usage: priceComparisonWeights,
-        },
-        {
-          currency: comparisonCurrency,
-          cnyPerUsd: resolveKnownAccountExchangeRate(
-            rawItem.source.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT
-              ? rawItem.source.account
-              : undefined,
-            model.price_metadata,
-          ),
-        },
-      )
-      return { ...price, quote }
     }
     if (model.quotaPricing)
       return {
@@ -579,7 +528,6 @@ function createModelOfferEvaluator(
   return (
     activeGroupContext: ActiveModelGroupContext,
     offerGroupCandidates: string[] | undefined,
-    publishedGroupSelection?: string[],
   ): CalculatedModelItem => {
     const usesSourceOffer =
       rawItem.groupContext.accessState ===
@@ -628,7 +576,6 @@ function createModelOfferEvaluator(
           ? []
           : offerPricingPlans,
       offerGroupCandidates,
-      publishedGroupSelection,
       referenceOfferIds,
       modelMetadata: rawItem.modelMetadata,
       comparableModelIdentity: rawItem.comparableModelIdentity,
@@ -637,20 +584,6 @@ function createModelOfferEvaluator(
       alternateComparisonOffers: params.alternateComparisonOffers,
     })
 
-    if (publishedGroupSelection && rawItem.model.presentation) {
-      const model = {
-        ...rawItem.model,
-        presentation: selectPublishedGroupRates(
-          rawItem.model.presentation,
-          publishedGroupSelection,
-        ),
-      }
-      return createCalculatedItem({
-        model,
-        calculatedPrice: calculatePrice(model, 1),
-        activeGroupContext,
-      })
-    }
     if (usesSourceOffer) {
       return createCalculatedItem({
         offer: sourceOffer,
@@ -845,9 +778,6 @@ export function calculateModelListPrices(params: {
       context: item.groupContext,
       candidateGroups: candidates,
     })
-    const hasPublishedGroups =
-      item.source.groupSemantics ===
-      MODEL_LIST_GROUP_SEMANTICS.PUBLISHED_CATALOG
     const offerGroupCandidates = getOfferGroupCandidates?.(item)
     const calculate = createModelOfferEvaluator(
       item,
@@ -856,23 +786,6 @@ export function calculateModelListPrices(params: {
       pricingScenario,
       isPriceComparisonActive,
     )
-    if (params.expandGroups && hasPublishedGroups) {
-      const pricedGroups = getPublishedRateGroups(
-        item.model.presentation,
-        MODEL_LIST_BILLING_MODES.ALL,
-        false,
-      )
-      const groups = item.groupContext.supportedGroups.filter(
-        (group) =>
-          pricedGroups.has(group) &&
-          (!candidates || candidates.includes(group)),
-      )
-      if (groups.length > 0)
-        return groups.map((group) => ({
-          ...calculate(context, offerGroupCandidates, [group]),
-          comparisonGroup: group,
-        }))
-    }
     if (
       params.expandGroups &&
       item.source.capabilities.supportsGroupFiltering &&
@@ -894,13 +807,7 @@ export function calculateModelListPrices(params: {
         }))
       }
     }
-    return [
-      calculate(
-        context,
-        offerGroupCandidates,
-        hasPublishedGroups ? candidates : undefined,
-      ),
-    ]
+    return [calculate(context, offerGroupCandidates)]
   })
 }
 

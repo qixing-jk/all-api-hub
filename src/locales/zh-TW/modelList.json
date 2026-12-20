@@ -337,11 +337,9 @@
       "webSearch": "次網路搜尋"
     },
     "pricingConditions": "計價條件",
-    "pricingGroup": "分組",
     "promptAudit": "已啟用提示詞審計",
     "providerAvailable": "站點可用",
     "providerReferenceCatalog": "站點公共目錄",
-    "publishedGroupRates": "已公布的分組費率",
     "releaseDate": "發布日期",
     "requestPrice": "每次請求價格（僅按次計費群組）",
     "routingSuppliers": "上游供應商",

@@ -336,11 +336,9 @@
       "webSearch": "次网络搜索"
     },
     "pricingConditions": "计价条件",
-    "pricingGroup": "分组",
     "promptAudit": "已启用提示词审计",
     "providerAvailable": "站点可用",
     "providerReferenceCatalog": "站点公共目录",
-    "publishedGroupRates": "已公布的分组费率",
     "releaseDate": "发布日期",
     "requestPrice": "单次请求价格（仅按次计费组）",
     "routingSuppliers": "上游供应商",

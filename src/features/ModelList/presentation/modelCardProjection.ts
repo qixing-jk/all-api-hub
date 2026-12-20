@@ -1,12 +1,8 @@
 import {
-  MODEL_LIST_GROUP_SEMANTICS,
   MODEL_MANAGEMENT_SOURCE_KINDS,
   type ModelManagementSourceCapabilities,
 } from "~/features/ModelList/catalog/modelManagementSources"
-import {
-  getPublishedModelActionGroups,
-  MODEL_GROUP_ACCESS_STATES,
-} from "~/features/ModelList/groups/groupContext"
+import { MODEL_GROUP_ACCESS_STATES } from "~/features/ModelList/groups/groupContext"
 import {
   completeQuoteAmount,
   currencyPriceAsset,
@@ -59,7 +55,6 @@ type CardItem = Pick<
   CalculatedModelItem,
   | "source"
   | "sourceIdentity"
-  | "publishedGroupSelection"
   | "isProviderCatalogFallback"
   | "model"
   | "calculatedPrice"
@@ -381,10 +376,7 @@ function projectAccess(item: CardItem, context: CardContext) {
   const showPricing =
     !!account && capabilities.supportsPricing && display.supportsPricing
   const supportsGroups =
-    item.source.groupSemantics !==
-      MODEL_LIST_GROUP_SEMANTICS.PUBLISHED_CATALOG &&
-    capabilities.supportsGroupFiltering &&
-    display.supportsGroupFiltering
+    capabilities.supportsGroupFiltering && display.supportsGroupFiltering
   const details = projectModelDetails(model, calculatedPrice, {
     groupContext: item.groupContext,
     showGroupDetails: !!account && supportsGroups,
@@ -595,7 +587,6 @@ function projectSections(
   const showPricingDetails =
     showPricing &&
     !referenceOnly &&
-    !model.presentation?.publishedRate &&
     !model.quotaPricing &&
     !routeOwnsPricing &&
     !access.groupPriceNotice
@@ -691,7 +682,6 @@ function projectSections(
     bound,
     specs:
       hasPresentationDetails &&
-      !model.presentation?.publishedRate &&
       !showQuoteRows &&
       !detailQuote &&
       !showPublishedPricingDetails,
@@ -838,18 +828,13 @@ export function projectModelCard(input: CardItem, context: CardContext) {
     verification: {
       modelId: model.model_name,
       groups:
-        item.source.groupSemantics ===
-        MODEL_LIST_GROUP_SEMANTICS.PUBLISHED_CATALOG
-          ? getPublishedModelActionGroups(
-              supportedGroups,
-              item.publishedGroupSelection,
-            )
-          : accessState === MODEL_GROUP_ACCESS_STATES.KNOWN
-            ? activeGroupContext.actionGroups
-            : accessState !== MODEL_GROUP_ACCESS_STATES.NOT_APPLICABLE &&
-                supportedGroups.length
-              ? { supportedGroups }
-              : undefined,
+        accessState === MODEL_GROUP_ACCESS_STATES.KNOWN ||
+        accessState === MODEL_GROUP_ACCESS_STATES.PUBLISHED
+          ? activeGroupContext.actionGroups
+          : accessState !== MODEL_GROUP_ACCESS_STATES.NOT_APPLICABLE &&
+              supportedGroups.length
+            ? { supportedGroups }
+            : undefined,
       endpoints: model.supported_endpoint_types,
     },
   }

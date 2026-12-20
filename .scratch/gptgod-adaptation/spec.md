@@ -1,6 +1,16 @@
 # GPT-GOD (gptgod.online) account integration
 
-## Integration with the shared model and key controls
+## Public groups as pricing routes (2026-12-20)
+
+The six unpublished commits through `5224e8c9cf` replayed unchanged onto `bdc5ca1b92` as `186cf694bc`. This first adaptation uses the shared route selector and comparison rows. The earlier single-table design below is historical. No site, login or identity boundary changed.
+
+Anonymous `GET /api/user/groups` and four `GET /api/user/groups/{code}` responses on the console identified four `o1` offers. The default charges 6,000 credits per request. The other three publish 450,000 input and 1,800,000 output credits per million tokens before multipliers of 4.5 (openai-vip), 1.5 (Azure) and 4 (openai). Changing group changes the meter and the matching native key group. A multiplier on a single base rate cannot describe these choices.
+
+The directory supplies membership, including wildcard membership, without proving account access. The v7 cache separates the new offer shape from earlier development builds. A priced default takes priority in browse mode. Missing details keep the group selectable without borrowing another rate. Tier conditions stay visible and out of numerical ranking. The active route supplies the group for key matching, creation and verification on a selected account. The aggregate view remains public. Automatic key names follow group labels until a manual rename.
+
+[Local acceptance and screenshots](artifacts/refresh-20261220/acceptance.md) cover the provider boundary, filters, selected and aggregate cards, narrow layout, actions, and remaining evidence gaps. The worktree retains the public response captures under `artifacts/refresh-20261220/s4`. This round used no real credentials for paid inference or real grants.
+
+## Earlier integration with the shared model and key controls
 
 The [December 20 refresh](artifacts/refresh-20261220/acceptance.md) records the 4.15.0 base, conflict resolutions, validation and remaining coverage. The [local PR proposal](artifacts/refresh-20261220/pr.md) accompanies the report. The [previous integration report](artifacts/finish-20261204/acceptance.md) is retained for comparison. Public GPT-GOD rates use the shared price row and unit labels. Selected-account actions use the shared site URL controls. The aggregate catalog retains only the public source link and scoped group rates. The [December 2 review](artifacts/finish-20261202/acceptance.md) retains the prior integration and visual acceptance. The [December 4 feature evidence](artifacts/features-20261204/acceptance.md) records the CDKey redemption implementation, the synced base, and real-site screenshots for every adapted surface.
 

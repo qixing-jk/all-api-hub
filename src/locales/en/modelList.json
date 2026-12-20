@@ -348,11 +348,9 @@
       "webSearch": "web search"
     },
     "pricingConditions": "Pricing conditions",
-    "pricingGroup": "Group",
     "promptAudit": "Prompt audit enabled",
     "providerAvailable": "Available on site",
     "providerReferenceCatalog": "Full site catalogue",
-    "publishedGroupRates": "Published group rates",
     "releaseDate": "Release date",
     "requestPrice": "Request price (per-request groups only)",
     "routingSuppliers": "Routed upstreams",

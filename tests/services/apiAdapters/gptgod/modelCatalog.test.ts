@@ -142,10 +142,15 @@ it("keeps a group with failed detail visible without borrowing its summary price
     {
       model_name: "model-a",
       enable_groups: ["missing", "current"],
-      presentation: {
-        publishedRate: { groupId: "current", unit: "token", amount: 300_000 },
-        sections: [{ facts: [{ entries: [{ groupId: "current" }] }] }],
-      },
+      publishedOffers: [
+        { scope: { id: "missing" }, publishedUnitPrices: [] },
+        {
+          scope: { id: "current" },
+          publishedUnitPrices: [
+            { unit: "token", amount: 300_000, per: 1_000_000 },
+          ],
+        },
+      ],
     },
   ])
 })
@@ -254,6 +259,30 @@ it("publishes group rates without credentials or account access claims", async (
   expect(isValidProviderModelCatalogPricing(snapshot, SITE_TYPES.GPTGOD)).toBe(
     true,
   )
+  expect(snapshot.model_list_source.offerScopeKind).toBe("route")
+  expect(snapshot.data[0]?.publishedOffers).toMatchObject([
+    {
+      scope: { kind: "route", id: "official", label: "Official" },
+      billingType: 0,
+      quotaPricing: {
+        unit: { id: "https://gptgod.online/credits" },
+        rates: {
+          input: { amount: 750_000, per: 1_000_000 },
+          output: { amount: 2_250_000, per: 1_000_000 },
+          cacheRead: { amount: 150_000, per: 1_000_000 },
+        },
+      },
+    },
+    {
+      scope: { kind: "route", id: "default", label: "Default" },
+      billingType: 1,
+      browsePriority: 0,
+      publishedUnitPrices: [
+        { meter: "request", unit: "request", amount: 47, per: 1 },
+      ],
+    },
+  ])
+  expect(snapshot.data[0]?.presentation?.sections).toBeUndefined()
   expect(snapshot.groupAccess).toEqual({ kind: "not-applicable" })
   expect(snapshot.model_list_source.actionPolicy).toMatchObject({
     supportsTokenCompatibility: false,
@@ -265,48 +294,8 @@ it("publishes group rates without credentials or account access claims", async (
       model_description: "Model description",
       enable_groups: ["official", "default"],
       groupDisplayNames: { official: "Official", default: "Default" },
-      presentation: {
-        descriptionInDetails: true,
-        publishedRate: {
-          group: { fallback: "Default" },
-          amount: 47,
-          unit: "request",
-          asset: { id: "https://gptgod.online/credits" },
-        },
-        sections: [
-          {
-            facts: [
-              {
-                type: "price-table",
-                entries: [
-                  {
-                    groupId: "official",
-                    label: { fallback: "Official" },
-                    quota: {
-                      asset: { id: "https://gptgod.online/credits" },
-                      unit: "token",
-                      tokenRates: {
-                        input: { amount: 750_000, per: 1_000_000 },
-                        output: { amount: 2_250_000, per: 1_000_000 },
-                        cacheRead: { amount: 150_000, per: 1_000_000 },
-                      },
-                    },
-                  },
-                  {
-                    groupId: "default",
-                    label: { fallback: "Default" },
-                    quota: {
-                      asset: { id: "https://gptgod.online/credits" },
-                      amount: 47,
-                      unit: "request",
-                    },
-                  },
-                ],
-              },
-            ],
-          },
-        ],
-      },
+      presentation: { descriptionInDetails: true },
+      quota_type: 1,
     },
     {
       model_name: "unpriced-model",
@@ -315,46 +304,27 @@ it("publishes group rates without credentials or account access claims", async (
     },
     {
       model_name: "tiered-model",
-      presentation: {
-        publishedRate: { unit: "token", conditional: true },
-        sections: [
-          {
-            facts: [
-              {
-                entries: [
-                  {
-                    label: { fallback: "Official · 0–100" },
-                    quota: {
-                      tokenRates: {
-                        input: { amount: 20 },
-                        output: { amount: 40 },
-                      },
-                      conditional: true,
-                    },
-                  },
-                  {
-                    label: { fallback: "Official · ≥101" },
-                    quota: {
-                      tokenRates: {
-                        input: { amount: 30 },
-                        output: { amount: 60 },
-                      },
-                      conditional: true,
-                    },
-                  },
-                ],
-              },
-            ],
-          },
-        ],
-      },
+      publishedOffers: [
+        {
+          scope: { id: "official" },
+          publishedUnitPrices: [
+            { condition: "0–100", meter: "input", amount: 20 },
+            { condition: "0–100", meter: "output", amount: 40 },
+            { condition: "≥101", meter: "input", amount: 30 },
+            { condition: "≥101", meter: "output", amount: 60 },
+          ],
+        },
+        { scope: { id: "default" }, publishedUnitPrices: [] },
+      ],
     },
     {
       model_name: "video-model",
-      presentation: {
-        publishedRate: { unit: "second", amount: 44 },
-      },
+      publishedOffers: [
+        { publishedUnitPrices: [{ unit: "second", amount: 44, per: 1 }] },
+        { publishedUnitPrices: [] },
+      ],
     },
   ])
+  expect(snapshot.data[2]?.publishedOffers?.[0]?.quotaPricing).toBeUndefined()
   expect(snapshot.data[1]?.presentation).toBeUndefined()
 })

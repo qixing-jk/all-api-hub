@@ -1063,10 +1063,11 @@ test("checks pricing shapes and isolates mock management actions", async ({
   await expect(sample("public-retry")).not.toContainText("demo/private")
   const values = (id: ModelCardSample) =>
     sample(id).locator('[data-slot="model-rate-value"]')
+  await expect(sample("gptgod")).toContainText("Per million modeled tokens")
   await expect(values("gptgod")).toHaveText([
-    "1,500 credits/M",
-    "9,000 credits/M",
-    "150 credits/M",
+    "1,500 credits",
+    "9,000 credits",
+    "150 credits",
   ])
   await expect(sample("gptgod")).toContainText("Standard")
   await expect(
@@ -1101,9 +1102,7 @@ test("checks pricing shapes and isolates mock management actions", async ({
     await expect(sample(id)).toContainText("1-hour cache write")
   }
   await preview.getByRole("button", { name: "Expand all" }).click()
-  await expect(sample("gptgod").getByRole("table")).toContainText(
-    "9,000 credits",
-  )
+  await expect(sample("gptgod")).toContainText("9,000 credits")
   await expect(sample("nano")).toContainText("Audio input tokens")
   await expect(sample("nano")).toContainText("With video reference")
   await expect(sample("nano")).toContainText("$5.0000")

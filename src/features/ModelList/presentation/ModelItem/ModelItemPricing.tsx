@@ -13,10 +13,7 @@ import {
   type ModelListGroupSelectionScope,
 } from "~/features/ModelList/groups/groupSelectionScopes"
 import { ModelItemPerCallPricingView } from "~/features/ModelList/presentation/ModelItem/ModelItemPerCallPricingView"
-import {
-  PriceRateView,
-  PriceView,
-} from "~/features/ModelList/presentation/ModelItem/ModelItemPicingView"
+import { PriceView } from "~/features/ModelList/presentation/ModelItem/ModelItemPicingView"
 import {
   MODEL_PRICE_EVIDENCE_KINDS,
   ModelPriceEvidenceBadge,
@@ -26,7 +23,6 @@ import { ModelPublishedPricing } from "~/features/ModelList/presentation/ModelIt
 import { ModelPublishedUnitPrices } from "~/features/ModelList/presentation/ModelItem/ModelPublishedUnitPrices"
 import { ModelQuotaPricing } from "~/features/ModelList/presentation/ModelItem/ModelQuotaPricing"
 import type { PriceDisplay } from "~/features/ModelList/presentation/priceDisplay"
-import { pricingRateUnitLabels } from "~/features/ModelList/pricing/pricingScenarioOptions"
 import {
   isModelPriceUnavailable,
   MODEL_PRICE_PRECISION_KINDS,
@@ -41,7 +37,6 @@ import {
   PRICING_CONDITION_KINDS,
   PRICING_ISSUE_CODES,
   PRICING_SOURCE_KINDS,
-  TOKENS_PER_MILLION,
 } from "~/services/modelPricing/pricingConstants"
 import {
   normalizePublishedSchedule,
@@ -54,7 +49,6 @@ import {
   projectTokenPrices,
   type CalculatedPrice,
 } from "~/services/models/utils/modelPricing"
-import { formatQuotaAmount } from "~/services/quotaAssets/quotaAsset"
 
 import { ModelExternalLink } from "../ModelCardActions"
 import { projectUnitRates, type UnitRates } from "../offerRates"
@@ -264,8 +258,7 @@ const ModelItemPricingContent: React.FC<ModelItemPricingProps> = ({
   preview,
   sourceLabel,
 }) => {
-  const { t, i18n } = useTranslation("modelList")
-  const publishedRate = model.presentation?.publishedRate
+  const { t } = useTranslation("modelList")
   // Native quota multipliers remain useful when monetary pricing is disabled.
   // Keep them outside currency conversion, estimated prices and price badges.
   if (model.quotaPricing)
@@ -279,7 +272,7 @@ const ModelItemPricingContent: React.FC<ModelItemPricingProps> = ({
         isAvailableForUser={isAvailableForUser}
       />
     )
-  if (!showPricing && !publishedRate) {
+  if (!showPricing) {
     return null
   }
 
@@ -352,93 +345,6 @@ const ModelItemPricingContent: React.FC<ModelItemPricingProps> = ({
       )}
     </>
   )
-  if (publishedRate) {
-    const rate = publishedRate
-    const monetary =
-      "rates" in rate
-        ? projectTokenPrices(
-            Object.fromEntries(
-              Object.entries(rate.rates).flatMap(([key, price]) =>
-                price?.unit === "token"
-                  ? [
-                      [
-                        key,
-                        {
-                          amount:
-                            (price.amount / price.per) * TOKENS_PER_MILLION,
-                          currency: price.currency,
-                        },
-                      ],
-                    ]
-                  : [],
-              ),
-            ),
-          )
-        : undefined
-    const native =
-      "tokenRates" in rate
-        ? Object.fromEntries(
-            Object.entries(rate.tokenRates).flatMap(([key, price]) =>
-              price
-                ? [[key, price.amount * (TOKENS_PER_MILLION / price.per)]]
-                : [],
-            ),
-          )
-        : undefined
-    return (
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-density-2">
-        {"amount" in rate ? (
-          <PriceRateView
-            isAvailableForUser={isAvailableForUser}
-            items={[
-              {
-                key: rate.unit,
-                label:
-                  rate.unit === "request"
-                    ? t("scenario.rateItems.request")
-                    : undefined,
-                value: formatQuotaAmount(
-                  rate.amount,
-                  rate.asset,
-                  i18n.language,
-                ),
-                suffix:
-                  rate.unit === "token"
-                    ? "/M"
-                    : ` / ${pricingRateUnitLabels(t)[rate.unit]}`,
-                className:
-                  rate.unit === "token"
-                    ? "text-pricing-input"
-                    : "text-pricing-per-call",
-              },
-            ]}
-          />
-        ) : (
-          <PriceView
-            prices={native ?? monetary?.prices ?? {}}
-            sourceCurrency={monetary?.currency}
-            priceDisplay={priceDisplay}
-            exchangeRate={exchangeRate}
-            tokenBillingType
-            isAvailableForUser={isAvailableForUser}
-            formatPriceCompact={formatPriceCompact}
-            formatNativeAmount={
-              "asset" in rate
-                ? (amount) =>
-                    formatQuotaAmount(amount, rate.asset, i18n.language)
-                : undefined
-            }
-          />
-        )}
-        {"conditional" in rate && rate.conditional && (
-          <Badge variant="secondary" size="sm">
-            {t("scenario.tiered")}
-          </Badge>
-        )}
-        {priceMeta}
-      </div>
-    )
-  }
   const priceEvidence = (
     <ModelPriceEvidenceBadge
       kind={model.price_metadata?.precision}

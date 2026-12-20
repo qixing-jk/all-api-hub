@@ -337,11 +337,9 @@
       "webSearch": "ウェブ検索"
     },
     "pricingConditions": "料金条件",
-    "pricingGroup": "グループ",
     "promptAudit": "プロンプト監査有効",
     "providerAvailable": "サイトで利用可能",
     "providerReferenceCatalog": "サイト全体のカタログ",
-    "publishedGroupRates": "公開グループ料金",
     "releaseDate": "公開日",
     "requestPrice": "リクエスト単価（回数課金グループのみ）",
     "routingSuppliers": "経由する上流",
