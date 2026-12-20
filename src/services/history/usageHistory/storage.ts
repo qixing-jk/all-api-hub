@@ -500,16 +500,23 @@ function sanitizeAccountStore(
       raw,
       version < HISTORY_VERSION.RecordedCharges,
     )
+    if (!beforeTimings || !aggregate.requests) return aggregate
+
+    // A later paid import into this bucket must not hide unpriced requests.
+    if (
+      !aggregate.consumption?.length &&
+      aggregate.referenceCostUsd === undefined
+    )
+      aggregate.consumptionIncomplete = true
+
     // Before v4 a missing side became zero. Even two positive sums can hide
     // a missing count when a bucket contains more than one request.
     if (
-      beforeTimings &&
-      aggregate.requests > 0 &&
-      (aggregate.requests !== 1 ||
-        !aggregate.promptTokens ||
-        !aggregate.completionTokens ||
-        aggregate.totalTokens !==
-          aggregate.promptTokens + aggregate.completionTokens)
+      aggregate.requests !== 1 ||
+      !aggregate.promptTokens ||
+      !aggregate.completionTokens ||
+      aggregate.totalTokens !==
+        aggregate.promptTokens + aggregate.completionTokens
     )
       aggregate.tokensIncomplete = true
     return aggregate

@@ -546,21 +546,35 @@ it("keeps slow durations on mixed v3 days and isolates only identifiable first-t
   })
 })
 
-it.each([1, 2, 3])(
-  "retains zero-token requests from v%i after appending paid usage on the same day",
-  async (schemaVersion) => {
+it.each(
+  [1, 2, 3].flatMap((schemaVersion) => [
+    {
+      schemaVersion,
+      missing: "tokens",
+      prior: {
+        promptTokens: 0,
+        completionTokens: 0,
+        totalTokens: 0,
+        consumption: [consumption("0.01")],
+      },
+      totalTokens: 1000,
+      paid: "0.02",
+    },
+    {
+      schemaVersion,
+      missing: "charge",
+      prior: { promptTokens: 80, completionTokens: 20, totalTokens: 100 },
+      totalTokens: 1100,
+      paid: "0.01",
+    },
+  ]),
+)(
+  "retains missing $missing from v$schemaVersion after appending paid usage on the same day",
+  async ({ schemaVersion, missing, prior, totalTokens, paid }) => {
     const clock = vi.spyOn(Date, "now").mockReturnValue(at)
     onTestFinished(() => clock.mockRestore())
     const day = "2026-01-01"
-    const charge = consumption("0.01")
-    charge.asset = { kind: ASSET_KINDS.Currency, code: CURRENCIES.USD }
-    const bucket = {
-      requests: 1,
-      promptTokens: 0,
-      completionTokens: 0,
-      totalTokens: 0,
-      consumption: [charge],
-    }
+    const bucket = { requests: 1, ...prior }
     const daily = { [day]: bucket }
     const hourly = { [day]: { "12": bucket } }
     const storage = new Storage({ area: "local" })
@@ -583,6 +597,9 @@ it.each([1, 2, 3])(
     expect(
       migrated.accounts.empty!.daily[day]!.tokensIncomplete,
     ).toBeUndefined()
+    expect(
+      migrated.accounts.empty!.daily[day]!.consumptionIncomplete,
+    ).toBeUndefined()
     await usageHistoryStorage.commitSync("a", {
       items: [
         {
@@ -592,7 +609,7 @@ it.each([1, 2, 3])(
           token_id: 1,
           prompt_tokens: 900,
           completion_tokens: 100,
-          consumption: charge,
+          consumption: consumption("0.01"),
         } as LogItem,
       ],
       nowMs: at,
@@ -617,10 +634,13 @@ it.each([1, 2, 3])(
     ]) {
       expect(aggregate).toMatchObject({
         requests: 2,
-        totalTokens: 1000,
-        tokensIncomplete: true,
-        consumption: [{ amount: { value: "0.02" } }],
+        totalTokens,
+        consumption: [{ amount: { value: paid } }],
       })
+      expect(aggregate?.tokensIncomplete ?? false).toBe(missing === "tokens")
+      expect(aggregate?.consumptionIncomplete ?? false).toBe(
+        missing === "charge",
+      )
     }
   },
 )

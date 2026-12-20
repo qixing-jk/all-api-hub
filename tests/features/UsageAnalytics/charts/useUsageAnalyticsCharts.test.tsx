@@ -123,6 +123,7 @@ describe("Usage Analytics model cost charts", () => {
     incomplete.fused.daily[day]!.consumptionIncomplete = true
     rerender({ ...filters, exportPreview: incomplete })
     expect(result.current.activity.perRequest).toBeUndefined()
+    expect(result.current.activity.perMillion).toBeUndefined()
     const noTokens = structuredClone(filters.exportPreview)
     noTokens.fused.daily[day]!.totalTokens = 0
     rerender({ ...filters, exportPreview: noTokens })
