@@ -14,6 +14,7 @@ import {
 } from "~/services/apiService/refable/constants"
 import { fetchRefableUsageWindowPage } from "~/services/apiService/refable/usage"
 import {
+  logTokenCounts,
   LogType,
   type LogItem,
 } from "~/services/history/usageHistory/usageLogModel"
@@ -63,8 +64,7 @@ export const refableUsageHistory: UsageHistoryCapability = {
           },
           timestamp,
         ),
-        prompt_tokens: item.inputTokens,
-        completion_tokens: item.outputTokens,
+        ...logTokenCounts(item.inputTokens, item.outputTokens),
         use_time: -1,
         // Zero is ambiguous on Refable. Preserve it only for cursor replay.
         ...(item.firstTokenMs !== null && item.firstTokenMs >= 0

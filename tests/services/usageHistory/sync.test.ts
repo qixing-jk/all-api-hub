@@ -199,6 +199,36 @@ describe("usageHistory sync (MSW)", () => {
 
   afterEach(() => vi.restoreAllMocks())
 
+  it("keeps measured zeros and marks partial token counts on compatible logs", async () => {
+    const accountId = await createTestAccount("https://example.test")
+    const created_at = Math.floor(Date.now() / 1000) - 1
+    const row = createConsumeLogItem({ created_at, prompt_tokens: 10 })
+    const items = [
+      { ...row, model_name: "measured", completion_tokens: "0" },
+      { ...row, model_name: "missing", completion_tokens: undefined },
+      { ...row, model_name: "invalid", completion_tokens: " " },
+    ]
+    vi.spyOn(newApiFamilyRequests, "data").mockResolvedValue({
+      items,
+      total: items.length,
+    })
+    const result = await syncUsageHistoryForAccount({
+      accountId,
+      trigger: USAGE_HISTORY_SYNC_TRIGGERS.Manual,
+      force: true,
+    })
+    expect(result.ingestedCount).toBe(3)
+    const store = await usageHistoryStorage.getAccountStore(accountId)
+    const day = getDayKeyFromUnixSeconds(created_at)
+    expect(store.daily[day]).toMatchObject({
+      totalTokens: 30,
+      tokensIncomplete: true,
+    })
+    expect(store.dailyByModel.measured?.[day]?.tokensIncomplete).toBeUndefined()
+    expect(store.dailyByModel.missing?.[day]?.tokensIncomplete).toBe(true)
+    expect(store.dailyByModel.invalid?.[day]?.tokensIncomplete).toBe(true)
+  })
+
   it.each([SITE_TYPES.NEW_API, SITE_TYPES.ANYROUTER])(
     "limits streaming response coverage to confirmed New API logs on %s",
     async (siteType) => {
@@ -337,79 +367,95 @@ describe("usageHistory sync (MSW)", () => {
     },
   )
 
-  it("syncs RelayFor pagination into model, key and daily history without duplicate ingestion", async () => {
-    const now = Date.UTC(2026, 9, 20, 12)
-    vi.spyOn(Date, "now").mockReturnValue(now)
-    const accountId = await createTestAccount(
-      "https://relayfor.xyz",
-      "relayfor",
-    )
-    const pages: number[] = []
-    server.use(
-      http.get("https://relayfor.xyz/api/user/logs", ({ request }) => {
-        const url = new URL(request.url)
-        const page = Number(url.searchParams.get("page"))
-        pages.push(page)
-        expect(url.searchParams.get("start_timestamp")).toBeTruthy()
-        expect(url.searchParams.get("sort_order")).toBe("desc")
-        return HttpResponse.json({
-          total_pages: 2,
-          items: [
-            {
-              id: page,
-              created_at: new Date(now - page * 1000).toISOString(),
-              model: "gpt-4o",
-              quota: 500000,
-              billing_detail: { refund_quota: page === 1 ? 100000 : 200000 },
-              prompt_tokens: 10,
-              completion_tokens: 5,
-              token_id: 7,
-              token_name: "Work",
-              duration_ms: 1000,
-            },
-          ],
-        })
-      }),
-    )
-    const config = {
-      enabled: true,
-      retentionDays: 30,
-      scheduleMode: USAGE_HISTORY_SCHEDULE_MODE.MANUAL,
-      syncIntervalMinutes: 60,
-    }
-    const params = {
-      accountId,
-      trigger: USAGE_HISTORY_SYNC_TRIGGERS.Manual,
-      force: true,
-      timeZone: "UTC",
-      config,
-    }
-    await expect(syncUsageHistoryForAccount(params)).resolves.toMatchObject({
-      status: "success",
-      pagesFetched: 2,
-      ingestedCount: 2,
-    })
-    const store = await usageHistoryStorage.getAccountStore(accountId)
-    expect(store.daily["2026-10-20"]).toMatchObject({
-      requests: 2,
-      consumption: [
-        expect.objectContaining({
-          asset: { kind: "currency", code: "USD" },
-          amount: expect.objectContaining({ value: "1.4" }),
+  it.each([
+    [10, 30, false],
+    [0, 20, false],
+    [undefined, 20, true],
+    ["invalid", 20, true],
+  ] as const)(
+    "syncs paginated RelayFor charges once with prompt_tokens=%s on the newest row",
+    async (prompt, totalTokens, incomplete) => {
+      const now = Date.UTC(2026, 9, 20, 12)
+      vi.spyOn(Date, "now").mockReturnValue(now)
+      const accountId = await createTestAccount(
+        "https://relayfor.xyz",
+        "relayfor",
+      )
+      const pages: number[] = []
+      server.use(
+        http.get("https://relayfor.xyz/api/user/logs", ({ request }) => {
+          const url = new URL(request.url)
+          const page = Number(url.searchParams.get("page"))
+          pages.push(page)
+          expect(url.searchParams.get("start_timestamp")).toBeTruthy()
+          expect(url.searchParams.get("sort_order")).toBe("desc")
+          return HttpResponse.json({
+            total_pages: 2,
+            items: [
+              {
+                id: page,
+                created_at: new Date(now - page * 1000).toISOString(),
+                model: "gpt-4o",
+                quota: 500000,
+                billing_detail: { refund_quota: page === 1 ? 100000 : 200000 },
+                prompt_tokens: page === 1 ? prompt : 10,
+                completion_tokens: 5,
+                token_id: 7,
+                token_name: "Work",
+                duration_ms: 1000,
+              },
+            ],
+          })
         }),
-      ],
-      totalTokens: 30,
-    })
-    expect(store.dailyByModel["gpt-4o"]?.["2026-10-20"]).toMatchObject({
-      requests: 2,
-    })
-    expect(store.tokenNamesById["7"]).toBe("Work")
-    await expect(syncUsageHistoryForAccount(params)).resolves.toMatchObject({
-      status: "success",
-      ingestedCount: 0,
-    })
-    expect(pages).toEqual([1, 2, 1, 2])
-  })
+      )
+      const config = {
+        enabled: true,
+        retentionDays: 30,
+        scheduleMode: USAGE_HISTORY_SCHEDULE_MODE.MANUAL,
+        syncIntervalMinutes: 60,
+      }
+      const params = {
+        accountId,
+        trigger: USAGE_HISTORY_SYNC_TRIGGERS.Manual,
+        force: true,
+        timeZone: "UTC",
+        config,
+      }
+      await expect(syncUsageHistoryForAccount(params)).resolves.toMatchObject({
+        status: "success",
+        pagesFetched: 2,
+        ingestedCount: 2,
+      })
+      const store = await usageHistoryStorage.getAccountStore(accountId)
+      expect(store.daily["2026-10-20"]).toMatchObject({
+        requests: 2,
+        consumption: [
+          expect.objectContaining({
+            asset: { kind: "currency", code: "USD" },
+            amount: expect.objectContaining({ value: "1.4" }),
+          }),
+        ],
+        totalTokens,
+      })
+      for (const aggregate of [
+        store.daily["2026-10-20"],
+        store.dailyByModel["gpt-4o"]?.["2026-10-20"],
+        store.dailyByToken["7"]?.["2026-10-20"],
+      ]) {
+        expect(aggregate?.totalTokens).toBe(totalTokens)
+        expect(!!aggregate?.tokensIncomplete).toBe(incomplete)
+      }
+      expect(store.dailyByModel["gpt-4o"]?.["2026-10-20"]).toMatchObject({
+        requests: 2,
+      })
+      expect(store.tokenNamesById["7"]).toBe("Work")
+      await expect(syncUsageHistoryForAccount(params)).resolves.toMatchObject({
+        status: "success",
+        ingestedCount: 0,
+      })
+      expect(pages).toEqual([1, 2, 1, 2])
+    },
+  )
 
   it.each([
     [Number.NaN, 1],

@@ -252,6 +252,34 @@ it.each([
   },
 )
 
+it.each([
+  [{ input_tokens: 100 }, 100, true],
+  [{ output_tokens: 50 }, 50, true],
+  [{ input_tokens: 100, output_tokens: 0 }, 100, false],
+  [{ input_tokens: 0, output_tokens: 0 }, 0, false],
+] as const)(
+  "distinguishes missing Refable token counts from measured zeros for %j",
+  async (counts, totalTokens, incomplete) => {
+    mockUsageLogs(() => logPage([{ ...logRow(1, epoch - 1), ...counts }]))
+    const { items } = await refableUsageHistory.fetchPage(request(), query)
+    const accountStore = createEmptyUsageHistoryAccountStore()
+    ingestConsumeLogItems({
+      accountStore,
+      startCursor: accountStore.cursor,
+      cursorCandidate: structuredClone(accountStore.cursor),
+      items,
+      timeZone: "UTC",
+    })
+    const day = accountStore.daily["2026-11-27"]
+    expect(day).toMatchObject({
+      requests: 1,
+      totalTokens,
+      consumption: [{ amount: { value: "0.01" } }],
+    })
+    expect(!!day?.tokensIncomplete).toBe(incomplete)
+  },
+)
+
 it("isolates first token measurements and skips the old paid boundary on replay", async () => {
   mockUsageLogs(() =>
     logPage([

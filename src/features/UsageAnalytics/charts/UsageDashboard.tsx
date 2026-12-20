@@ -103,7 +103,7 @@ function MetricStrip({ report }: Props) {
     {
       id: TREND_METRICS.P95,
       label: "≈ P95",
-      value: seconds(latency ? approximateLatency(latency, 0.95) : null),
+      value: seconds(approximateLatency(latency, 0.95)),
       detail: latency?.count
         ? "≈ P50 · " + seconds(approximateLatency(latency, 0.5))
         : "—",
@@ -521,8 +521,8 @@ function DurationHistogram({ charts: c }: { charts: UsageReport["charts"] }) {
       )}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
-          ["≈ P50", seconds(l ? approximateLatency(l, 0.5) : null)],
-          ["≈ P95", seconds(l ? approximateLatency(l, 0.95) : null)],
+          ["≈ P50", seconds(approximateLatency(l, 0.5))],
+          ["≈ P95", seconds(approximateLatency(l, 0.95))],
           [
             t("charts.latencyTrend.series.avg"),
             seconds(l?.count ? l.sum / l.count : null),

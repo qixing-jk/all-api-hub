@@ -9,7 +9,10 @@ import {
 } from "~/services/amounts/usage"
 import { NEW_API_FINANCIAL_CONTRACT_VERSIONS } from "~/services/apiService/newApiFamily/financialContractVersions"
 import { getHistoryRetentionCutoffDayKey } from "~/services/history/retention"
-import { LogType } from "~/services/history/usageHistory/usageLogModel"
+import {
+  logTokenCounts,
+  LogType,
+} from "~/services/history/usageHistory/usageLogModel"
 import type { LogItem } from "~/services/history/usageHistory/usageLogModel"
 import {
   LEGACY_LATENCY_COUNTS,
@@ -311,11 +314,6 @@ function matchesBoundary(
   )
 }
 
-/** Preserve known gaps before a subsequent charge makes the combined total positive. */
-export function hasMissingTokens(usage: UsageHistoryAggregate) {
-  return usage.requests > 0 && usage.totalTokens <= 0
-}
-
 /** Merge counters and coverage in-place before folding recorded charges. */
 function addAggregateCounters(
   target: UsageHistoryAggregate,
@@ -325,8 +323,7 @@ function addAggregateCounters(
   target.promptTokens += delta.promptTokens
   target.completionTokens += delta.completionTokens
   target.totalTokens += delta.totalTokens
-  if (delta.tokensIncomplete || hasMissingTokens(delta))
-    target.tokensIncomplete = true
+  if (delta.tokensIncomplete) target.tokensIncomplete = true
   if (delta.referenceCostUsd !== undefined)
     target.referenceCostUsd =
       (target.referenceCostUsd ?? 0) + delta.referenceCostUsd
@@ -442,6 +439,11 @@ function bucketIndexFor(value: number, bounds: readonly number[]) {
   return index < 0 ? bounds.length : index
 }
 
+/** Compatible logs also send numeric strings. Keep raw fields intact for replay. */
+function parseNumericString(value: unknown) {
+  return typeof value === "string" && value.trim() ? Number(value) : value
+}
+
 /**
  * Ingest a single Consume log item into usage + performance aggregates.
  */
@@ -452,8 +454,10 @@ function ingestConsumeItemToAccountStore(
   hourKey: string,
   addLogDelta: typeof addToAggregate,
 ) {
-  const promptTokens = Number(item.prompt_tokens) || 0
-  const completionTokens = Number(item.completion_tokens) || 0
+  const tokens = logTokenCounts(
+    parseNumericString(item.prompt_tokens),
+    parseNumericString(item.completion_tokens),
+  )
   const rawQuota: unknown = item.quota
   const quotaConsumed =
     typeof rawQuota === "number" ||
@@ -467,9 +471,12 @@ function ingestConsumeItemToAccountStore(
 
   const delta: UsageHistoryAggregate = {
     requests: 1,
-    promptTokens,
-    completionTokens,
-    totalTokens: promptTokens + completionTokens,
+    promptTokens: tokens.prompt_tokens,
+    completionTokens: tokens.completion_tokens,
+    totalTokens: tokens.prompt_tokens + tokens.completion_tokens,
+    ...(item.tokensIncomplete || tokens.tokensIncomplete
+      ? { tokensIncomplete: true }
+      : {}),
     ...(!hasRecordedCharge &&
     quotaConsumed >= 0 &&
     Number.isFinite(quotaConsumed)

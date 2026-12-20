@@ -15,8 +15,8 @@ export type RefableUsageLogRow = {
   createdAt: string
   keyName: string
   model: string
-  inputTokens: number
-  outputTokens: number
+  inputTokens: number | undefined
+  outputTokens: number | undefined
   /** Total cache tokens; `cache_read_tokens` is the read-only part. */
   cacheTokens: number
   cacheReadTokens: number
@@ -226,8 +226,8 @@ async function fetchRefableUsageLogPage(
           createdAt: value.created_at,
           keyName: typeof value.key_name === "string" ? value.key_name : "",
           model: value.model,
-          inputTokens: number(value.input_tokens) ?? 0,
-          outputTokens: number(value.output_tokens) ?? 0,
+          inputTokens: number(value.input_tokens),
+          outputTokens: number(value.output_tokens),
           cacheTokens: number(value.cache_tokens) ?? 0,
           cacheReadTokens: number(value.cache_read_tokens) ?? 0,
           status: typeof value.status === "string" ? value.status : "",

@@ -251,6 +251,16 @@ describe("UsageAnalytics charts", () => {
     ).toBeVisible()
     expect(screen.getByText("usageAnalytics:activity.active")).toBeVisible()
     expect(screen.getByText("usageAnalytics:timing.unverified")).toBeVisible()
+    const duration = within(
+      screen
+        .getByText("usageAnalytics:timing.duration")
+        .closest<HTMLElement>('[data-slot="card"]')!,
+    )
+    for (const percentile of ["≈ P50", "≈ P95"]) {
+      expect(duration.getByText(percentile).parentElement).toHaveTextContent(
+        "—",
+      )
+    }
     await userEvent.click(screen.getByText("usageAnalytics:timing.response"))
     for (const text of ["50 ms", "880 ms", "460 ms", "2 / 3"])
       expect(screen.getByText(text)).toBeVisible()

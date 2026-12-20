@@ -35,7 +35,6 @@ import {
   computeRetentionCutoffDayKey,
   createEmptyUsageHistoryAccountStore,
   createEmptyUsageHistoryLatencyAggregate,
-  hasMissingTokens,
   ingestConsumeLogItems,
   pruneUsageHistoryAccountStore,
   TIMING_BOUNDS_MS,
@@ -499,8 +498,8 @@ function sanitizeAccountStore(
       raw,
       version < HISTORY_VERSION.RecordedCharges,
     )
-    // A later sync can make the total positive and hide a known gap in pre-v4 data.
-    if (beforeTimings && hasMissingTokens(aggregate))
+    // Only pre-v4 buckets cannot distinguish missing counts from measured zeros.
+    if (beforeTimings && aggregate.requests > 0 && aggregate.totalTokens <= 0)
       aggregate.tokensIncomplete = true
     return aggregate
   }

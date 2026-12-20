@@ -57,6 +57,8 @@ export interface LogItem {
   quota: number
   prompt_tokens: number
   completion_tokens: number
+  /** An adapter supplied a zero fallback for at least one missing count. */
+  tokensIncomplete?: boolean
   use_time: number
   is_stream: boolean
   channel_id: number
@@ -65,6 +67,24 @@ export interface LogItem {
   group: string
   ip: string
   other: string // JSON 字符串，可以进一步解析为对象
+}
+
+const tokenCount = (value: unknown) =>
+  typeof value === "number" && Number.isFinite(value) && value >= 0
+    ? value
+    : undefined
+
+/** Keep numeric defaults for log consumers and cursor identity without losing gaps. */
+export function logTokenCounts(input: unknown, output: unknown) {
+  const prompt = tokenCount(input)
+  const completion = tokenCount(output)
+  return {
+    prompt_tokens: prompt ?? 0,
+    completion_tokens: completion ?? 0,
+    ...(prompt === undefined || completion === undefined
+      ? { tokensIncomplete: true }
+      : {}),
+  }
 }
 
 export interface LogResponseData {

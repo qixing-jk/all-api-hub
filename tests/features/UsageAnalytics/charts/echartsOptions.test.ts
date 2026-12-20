@@ -64,6 +64,7 @@ describe("UsageAnalytics echartsOptions", () => {
     expect(approximateLatency(periods[0]!.latency, 0.95)).toBe(1)
     expect(approximateLatency(slow, 0.95)).toBe(45)
     expect(approximateLatency({ ...old, count: 0 }, 0.5)).toBeNull()
+    expect(approximateLatency(null, 0.95)).toBeNull()
   })
   it("keeps heatmap date labels above the interactive color scale", () => {
     const chart = echarts.init(null, undefined, {
