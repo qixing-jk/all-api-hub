@@ -230,8 +230,11 @@ content UI sets it only on its Shadow DOM appearance wrapper. Never write these
 preferences to the host webpage's document or body.
 
 Content UI imports `content.css`, a separate stylesheet entry. The content-only
-PostCSS pass resolves declaration-level rem lengths at a 16px baseline,
-including typography, spacing, control geometry, and CSS variables. It leaves
+PostCSS pass resolves rem lengths in declarations and container queries at a
+16px baseline, including typography, spacing, control geometry, and CSS variables.
+Import shared verification workspace styles through `style.css` so the injected
+panel receives this pass even on pages with a 100px root font. A component-level
+CSS import bypasses the content entry. The pass leaves
 relative em values, strings, URLs, and media-query breakpoints intact. Merely
 setting a Shadow DOM wrapper's font-size cannot isolate rem from the host html.
 Extension document CSS keeps rem values, and browser page zoom continues to

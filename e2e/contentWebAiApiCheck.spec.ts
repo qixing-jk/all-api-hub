@@ -52,6 +52,8 @@ const TEST_PAGE_URL = "https://api-console.example.test/console"
 const TEST_PAGE_ORIGIN = "https://api-console.example.test"
 const API_BASE_URL = "https://api-console.example.test/api"
 const API_KEY = "sk-e2e-content-api-check-key"
+const HOST_ROOT_LAYOUT_TEST =
+  "isolates setup and test columns from a 100px host root"
 
 // Every case owns its browser context, storage and routes. Reused profiles must
 // remain sequential; ordinary CI can schedule these independent cases freely.
@@ -349,6 +351,7 @@ test.beforeEach(async ({ context, page }, testInfo) => {
     page,
     [
       "mobile settings sheet in the webpage workspace",
+      HOST_ROOT_LAYOUT_TEST,
       "prioritizes extraction until both URL and key are available",
       "keeps web probe rows compact when inspecting process diagnostics",
       "keeps page verification actions visible while scrolling at desktop and narrow widths",
@@ -1531,6 +1534,65 @@ test("keeps web probe rows compact when inspecting process diagnostics", async (
     fixture.server.closeAllConnections()
     await new Promise<void>((resolve) => fixture.server.close(() => resolve()))
   }
+})
+
+test(HOST_ROOT_LAYOUT_TEST, async ({ context, extensionDir, page }) => {
+  const worker = await getServiceWorker(context)
+  await seedAutoDetectApiCheckPreferences(worker)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.goto(TEST_PAGE_URL)
+  const hostFontSize = "100px"
+  await page.evaluate((fontSize) => {
+    document.documentElement.style.fontSize = fontSize
+  }, hostFontSize)
+  await sendApiCheckContextMenuTrigger(worker, {
+    pageUrl: TEST_PAGE_URL,
+    selectionText: "",
+  })
+  const modal = page.getByTestId(WEB_AI_API_CHECK_TEST_IDS.modal)
+  const workspace = modal.getByTestId("verification-workspace")
+  const checkHostAndCapture = async (id: string) => {
+    await expect(page.locator(":root")).toHaveCSS("font-size", hostFontSize)
+    await captureVisualViews({
+      page,
+      extensionDir,
+      ready: workspace,
+      captureTarget: modal.getByRole("dialog", {
+        name: enApiCheck.modal.title,
+        exact: true,
+      }),
+      id,
+    })
+  }
+  const source = workspace.getByRole("textbox", {
+    name: "Extraction source",
+    exact: true,
+  })
+  const baseUrl = workspace.getByLabel("Base URL", { exact: true })
+  await expect(source).toBeInViewport()
+  await expect(baseUrl).toBeInViewport()
+  const editor = (await source.boundingBox())!
+  const field = (await baseUrl.boundingBox())!
+  expect(editor.width).toBeGreaterThan(field.width)
+  expect(editor.x + editor.width).toBeLessThanOrEqual(field.x)
+  await checkHostAndCapture("host-root-setup")
+
+  await baseUrl.fill(API_BASE_URL)
+  await workspace.getByLabel("API key", { exact: true }).fill(API_KEY)
+  await expect(source).toBeHidden()
+  await expect(workspace).toHaveAttribute("data-layout", "split")
+  await expectVerificationWorkspaceFlush(workspace)
+  await checkHostAndCapture("host-root-split")
+
+  await page.setViewportSize({ width: 800, height: 800 })
+  await expect(workspace).toHaveAttribute("data-layout", "stacked")
+  const sheet = modal.getByRole("dialog", { name: "Settings", exact: true })
+  await expect(
+    sheet.getByRole("heading", { name: "Settings", exact: true }),
+  ).toBeVisible()
+  await expect(sheet).toBeInViewport({ ratio: 1 })
+  await checkHostAndCapture("host-root-stacked")
 })
 
 test("prioritizes extraction until both URL and key are available", async ({

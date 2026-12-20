@@ -3321,6 +3321,7 @@ test("account verification configuration aligns fields without empty grid cells"
       ready: contextHelp,
       id: `context-help-${width}-${height}`,
       extensionDir,
+      preserveHover: true,
     })
     await expect
       .poll(() =>
@@ -3452,6 +3453,7 @@ test("account verification configuration aligns fields without empty grid cells"
     ready: shortcutHint,
     extensionDir,
     id: "account-cli-shortcut",
+    beforeCapture: () => showVerificationSettings(page),
     views: [
       { id: "wide", width: 1280, height: 850, theme: "light" },
       { id: "narrow", width: 420, height: 840, theme: "light" },
