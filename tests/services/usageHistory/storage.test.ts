@@ -49,6 +49,131 @@ describe("usageHistoryStorage", () => {
     }
   })
 
+  it("trusts pre-v4 token counts only when both sides of a request can be verified", async () => {
+    const storage = new Storage({ area: "local" })
+    const day = "2026-03-27"
+    const next = "2026-03-28"
+    const missing = { requests: 1, totalTokens: 0 }
+    const measured = {
+      requests: 1,
+      promptTokens: 80,
+      completionTokens: 20,
+      totalTokens: 100,
+    }
+    const mixed = { ...measured, requests: 2 }
+    await storage.set(USAGE_HISTORY_STORAGE_KEYS.STORE, {
+      schemaVersion: 3,
+      accounts: {
+        account: {
+          daily: { [day]: { requests: 3, totalTokens: 200 }, [next]: measured },
+          dailyByModel: { a: { [day]: mixed }, b: { [day]: measured } },
+          dailyByToken: { x: { [day]: mixed }, y: { [day]: measured } },
+          dailyByTokenByModel: {
+            x: { a: { [day]: missing }, b: { [day]: measured } },
+            y: { a: { [day]: measured } },
+          },
+        },
+        hours: {
+          daily: { [day]: mixed, [next]: mixed },
+          hourly: {
+            [day]: { "08": missing, "09": measured },
+            [next]: { "08": mixed },
+          },
+          dailyByToken: { x: { [next]: mixed } },
+          hourlyByToken: { x: { [next]: { "08": missing } } },
+        },
+        sparse: {
+          daily: { [day]: mixed, [next]: mixed },
+          dailyByModel: { a: { [day]: missing } },
+          dailyByToken: { x: { [next]: missing } },
+          dailyByTokenByModel: { y: { b: { "2026-03-29": missing } } },
+        },
+        unsplit: {
+          daily: {
+            [day]: { ...measured, promptTokens: 0, completionTokens: 100 },
+            [next]: { ...measured, promptTokens: 100, completionTokens: 0 },
+            "2026-03-29": mixed,
+            "2026-03-30": { ...measured, promptTokens: 75 },
+          },
+        },
+      },
+    })
+    const { accounts } = await usageHistoryStorage.getStore()
+    const account = accounts.account!
+    expect(account.daily[day]?.tokensIncomplete).toBe(true)
+    expect(account.dailyByModel.a?.[day]?.tokensIncomplete).toBe(true)
+    expect(account.dailyByToken.x?.[day]?.tokensIncomplete).toBe(true)
+    expect(account.dailyByModel.b?.[day]?.tokensIncomplete).toBeUndefined()
+    expect(account.dailyByToken.y?.[day]?.tokensIncomplete).toBeUndefined()
+    expect(account.daily[next]?.tokensIncomplete).toBeUndefined()
+    const hours = accounts.hours!
+    expect(hours.daily[day]?.tokensIncomplete).toBe(true)
+    expect(hours.daily[next]?.tokensIncomplete).toBe(true)
+    expect(hours.hourly[next]?.["08"]?.tokensIncomplete).toBe(true)
+    expect(hours.dailyByToken.x?.[next]?.tokensIncomplete).toBe(true)
+    expect(accounts.sparse?.daily[day]?.tokensIncomplete).toBe(true)
+    expect(accounts.sparse?.daily[next]?.tokensIncomplete).toBe(true)
+    expect(accounts.sparse?.dailyByToken.y).toBeUndefined()
+    expect(accounts.sparse?.daily["2026-03-29"]).toBeUndefined()
+    for (const usage of Object.values(accounts.unsplit!.daily)) {
+      expect(usage).toMatchObject({ totalTokens: 100, tokensIncomplete: true })
+    }
+  })
+
+  it("drops only invalid measurements and retains streams without a sample", async () => {
+    const storage = new Storage({ area: "local" })
+    const day = "2026-03-27"
+    const empty = { count: 0, sum: 0, max: 0, buckets: Array(13).fill(0) }
+    const response = { ...empty, eligible: 2 }
+    const token = {
+      count: 2,
+      sum: 40,
+      max: 20,
+      buckets: [2, ...empty.buckets.slice(1)],
+    }
+    await storage.set(USAGE_HISTORY_STORAGE_KEYS.STORE, {
+      schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION,
+      accounts: {
+        account: {
+          daily: { [day]: { requests: 2, referenceCostUsd: 0.5 } },
+          latencyDaily: {
+            [day]: {
+              firstTokenMs: { ...empty, count: 1 },
+              firstResponseMs: response,
+            },
+            "2026-03-28": {
+              firstTokenMs: empty,
+              firstResponseMs: { ...empty, eligible: 0 },
+              legacyUnverifiedCount: -1,
+              legacyRefableCount: 1.5,
+            },
+            "2026-03-29": {
+              firstTokenMs: token,
+              firstResponseMs: { ...token, eligible: 1 },
+              legacyRefableCount: 2,
+            },
+          },
+        },
+      },
+    })
+    const account = await usageHistoryStorage.getAccountStore("account")
+    expect(account.daily[day]).toMatchObject({
+      requests: 2,
+      referenceCostUsd: 0.5,
+    })
+    expect(account.latencyDaily[day]?.firstTokenMs).toBeUndefined()
+    expect(account.latencyDaily[day]?.firstResponseMs).toEqual(response)
+    const invalid = account.latencyDaily["2026-03-28"]!
+    expect(invalid.firstTokenMs).toBeUndefined()
+    expect(invalid.firstResponseMs).toBeUndefined()
+    expect(invalid.legacyUnverifiedCount).toBeUndefined()
+    expect(invalid.legacyRefableCount).toBeUndefined()
+    const valid = account.latencyDaily["2026-03-29"]!
+    expect(valid.firstResponseMs).toBeUndefined()
+    expect(valid.firstTokenMs).toEqual(token)
+    expect(valid.legacyRefableCount).toBe(2)
+  })
+
   it("sanitizes malformed persisted account data into the current store shape", async () => {
     const storage = new Storage({ area: "local" })
 
@@ -249,6 +374,7 @@ describe("usageHistoryStorage", () => {
     expect(account.daily).toEqual({
       "2026-03-27": {
         requests: 3,
+        tokensIncomplete: true,
         promptTokens: 4,
         completionTokens: 0,
         totalTokens: 7,
@@ -270,6 +396,7 @@ describe("usageHistoryStorage", () => {
       "gpt-4": {
         "2026-03-27": {
           requests: 2,
+          tokensIncomplete: true,
           promptTokens: 3,
           completionTokens: 4,
           totalTokens: 7,
@@ -284,6 +411,7 @@ describe("usageHistoryStorage", () => {
       "1": {
         "2026-03-27": {
           requests: 6,
+          tokensIncomplete: true,
           promptTokens: 0,
           completionTokens: 1,
           totalTokens: 1,
@@ -296,6 +424,7 @@ describe("usageHistoryStorage", () => {
         "2026-03-27": {
           "09": {
             requests: 4,
+            tokensIncomplete: true,
             promptTokens: 1,
             completionTokens: 1,
             totalTokens: 2,
@@ -309,6 +438,7 @@ describe("usageHistoryStorage", () => {
         "gpt-4": {
           "2026-03-27": {
             requests: 3,
+            tokensIncomplete: true,
             promptTokens: 2,
             completionTokens: 1,
             totalTokens: 3,
@@ -563,6 +693,51 @@ describe("usageHistoryStorage", () => {
     )
 
     await expect(usageHistoryStorage.getStore()).rejects.toThrow("read failed")
+  })
+
+  it("returns readable history when migration cannot be saved and retries on the next read", async () => {
+    const storage = new Storage({ area: "local" })
+    const day = "2026-03-27"
+    const legacy = {
+      schemaVersion: 3,
+      accounts: {
+        a: { daily: { [day]: { requests: 2, referenceCostUsd: 3 } } },
+      },
+    }
+    await storage.set(USAGE_HISTORY_STORAGE_KEYS.STORE, legacy)
+    vi.spyOn((usageHistoryStorage as any).storage, "set").mockRejectedValueOnce(
+      new Error("quota exceeded"),
+    )
+
+    const report = await usageHistoryStorage.getStore()
+    expect(report.accounts.a?.daily[day]).toMatchObject({
+      requests: 2,
+      referenceCostUsd: 3,
+      tokensIncomplete: true,
+    })
+    expect(await storage.get(USAGE_HISTORY_STORAGE_KEYS.STORE)).toEqual(legacy)
+    expect(await usageHistoryStorage.getStore()).toEqual(report)
+    expect(await storage.get(USAGE_HISTORY_STORAGE_KEYS.STORE)).toEqual(report)
+  })
+
+  it("uses a concurrent migration's latest history without rewriting it", async () => {
+    const storage = new Storage({ area: "local" })
+    const day = "2026-03-27"
+    await storage.set(USAGE_HISTORY_STORAGE_KEYS.STORE, {
+      schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION,
+      accounts: { a: { daily: { [day]: { requests: 4 } } } },
+    })
+    vi.spyOn((usageHistoryStorage as any).storage, "get").mockResolvedValueOnce(
+      {
+        schemaVersion: 3,
+        accounts: {},
+      },
+    )
+    const set = vi.spyOn((usageHistoryStorage as any).storage, "set")
+
+    const latest = await usageHistoryStorage.getStore()
+    expect(latest.accounts.a?.daily[day]?.requests).toBe(4)
+    expect(set).not.toHaveBeenCalled()
   })
 
   it("retains the old payload when the locked migration read fails", async () => {

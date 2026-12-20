@@ -540,8 +540,14 @@ describe("AI/ML API usage and logs", () => {
               inference_id: "inf-2",
               client_request_id: "client-2",
             },
+            {
+              created: "2026-10-24T10:02:00.000Z",
+              status: "succeeded",
+              cost: { usd: 0.001 },
+              tokens: { input: 12 },
+            },
           ],
-          pagination: { limit: 50, offset: 0, total: 2, has_more: false },
+          pagination: { limit: 50, offset: 0, total: 3, has_more: false },
         })
       }),
     )
@@ -551,8 +557,8 @@ describe("AI/ML API usage and logs", () => {
       { page: 1, pageSize: 50, startTimestamp: 0, endTimestamp },
     )
 
-    expect(page.total).toBe(2)
-    expect(page.items).toHaveLength(2)
+    expect(page.total).toBe(3)
+    expect(page.items).toHaveLength(3)
     expect(page.items[0]).toMatchObject({
       model_name: "openai/gpt-5",
       quota: 0.002 * 500_000,
@@ -564,6 +570,12 @@ describe("AI/ML API usage and logs", () => {
       completion_tokens: 34,
     })
     expect(page.items[1]).toMatchObject({ quota: 0, content: "failed" })
+    expect(page.items[2]).toMatchObject({
+      prompt_tokens: 12,
+      completion_tokens: 0,
+      tokensIncomplete: true,
+      consumption: { amount: { value: "0.001" } },
+    })
   })
 
   it("bounds the today window to one UTC calendar day", async () => {

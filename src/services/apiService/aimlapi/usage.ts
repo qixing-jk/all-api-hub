@@ -15,6 +15,7 @@ import {
 } from "~/services/apiService/aimlapi/transport"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
 import {
+  logTokenCounts,
   LogType,
   type LogItem,
   type LogResponseData,
@@ -94,8 +95,7 @@ export async function fetchAimlApiKeyUsagePage(
         settlement: FINANCIAL_SETTLEMENT_STATUSES.Settled,
         coverage: FINANCIAL_COVERAGE.Partial,
       },
-      prompt_tokens: finiteNonNegative(tokens.input) ?? 0,
-      completion_tokens: finiteNonNegative(tokens.output) ?? 0,
+      ...logTokenCounts(tokens.input, tokens.output),
       use_time: -1,
       is_stream: false,
       channel_id: 0,

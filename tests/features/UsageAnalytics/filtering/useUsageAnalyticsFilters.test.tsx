@@ -5,7 +5,10 @@ import { useUsageAnalyticsFilters } from "~/features/UsageAnalytics/filtering/us
 import * as usageAnalytics from "~/services/history/usageHistory/analytics"
 import { createEmptyUsageHistoryAccountStore } from "~/services/history/usageHistory/core"
 import type { SiteAccount } from "~/types"
-import type { UsageHistoryStore } from "~/types/usageHistory"
+import {
+  USAGE_HISTORY_STORE_SCHEMA_VERSION,
+  type UsageHistoryStore,
+} from "~/types/usageHistory"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 import { act, renderHook, waitFor } from "~~/tests/test-utils/render"
@@ -29,7 +32,7 @@ describe("useUsageAnalyticsFilters", () => {
       ReturnType<typeof createEmptyUsageHistoryAccountStore>
     >,
   ): UsageHistoryStore => ({
-    schemaVersion: 3,
+    schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION,
     accounts,
   })
 

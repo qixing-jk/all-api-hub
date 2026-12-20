@@ -21,8 +21,15 @@ import { formatAssetAmount } from "~/utils/core/money"
 import { USAGE_ANALYTICS_TEST_IDS } from "../testIds"
 import type { UsageReport } from "../workspace/useUsageAnalyticsViewModel"
 import { settledCostTotals } from "./echartsOptions"
-import { TREND_METRICS, TREND_PERIODS, type TrendMetric } from "./metrics"
+import {
+  LATENCY_MODES,
+  TREND_METRICS,
+  TREND_PERIODS,
+  type LatencyMode,
+  type TrendMetric,
+} from "./metrics"
 import { approximateLatency, usageCost } from "./periods"
+import { TimingTrend, UsageActivity } from "./UsageMetrics"
 
 type Props = { report: UsageReport }
 const columns = "grid min-w-0 gap-4 xl:grid-cols-2"
@@ -96,7 +103,7 @@ function MetricStrip({ report }: Props) {
     {
       id: TREND_METRICS.P95,
       label: "≈ P95",
-      value: seconds(latency ? approximateLatency(latency, 0.95) : null),
+      value: seconds(approximateLatency(latency, 0.95)),
       detail: latency?.count
         ? "≈ P50 · " + seconds(approximateLatency(latency, 0.5))
         : "—",
@@ -356,6 +363,7 @@ export function UsageDashboard({ report }: Props) {
         data-testid={USAGE_ANALYTICS_TEST_IDS.chartsSection}
       >
         <MetricStrip report={report} />
+        <UsageActivity charts={c} />
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-base font-semibold [overflow-wrap:anywhere]">
@@ -454,12 +462,7 @@ export function UsageDashboard({ report }: Props) {
 function LatencyDiagnostics({ report }: Props) {
   const { t } = useTranslation("usageAnalytics")
   const { charts: c } = report
-  const { latency: l } = c
-  const slowModels = c.models.flatMap(({ name, stats }) =>
-    stats?.slowCount && (!c.focusModelName || name === c.focusModelName)
-      ? [{ id: name, label: name, value: stats.slowCount }]
-      : [],
-  )
+  const [mode, setMode] = useState<LatencyMode>(LATENCY_MODES.Duration)
   return (
     <div
       className="space-y-4"
@@ -468,56 +471,114 @@ function LatencyDiagnostics({ report }: Props) {
       <h2 className="pt-2 text-sm font-semibold text-muted-foreground">
         {t("dashboard.diagnostics")}
       </h2>
-      <Panel title={t("charts.latencyHistogram.title")}>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {[
-            ["≈ P50", seconds(l ? approximateLatency(l, 0.5) : null)],
-            ["≈ P95", seconds(l ? approximateLatency(l, 0.95) : null)],
-            [
-              t("charts.latencyTrend.series.avg"),
-              seconds(l?.count ? l.sum / l.count : null),
-            ],
-            [
-              t("dashboard.slow"),
-              l?.count ? ((100 * l.slowCount) / l.count).toFixed(1) + "%" : "—",
-            ],
-          ].map(([name, value]) => (
-            <div key={name}>
-              <span className="text-xs text-muted-foreground">{name}</span>
-              <div className="text-xl font-semibold tabular-nums">{value}</div>
-            </div>
-          ))}
-        </div>
-        {l?.count && c.latencyHistogramOption ? (
-          <div className="h-52">
-            <EChart option={c.latencyHistogramOption} />
-          </div>
+      <Panel
+        title={
+          mode === LATENCY_MODES.Duration
+            ? t("charts.latencyHistogram.title")
+            : t("timing.trend")
+        }
+        action={
+          <SegmentedControl
+            size="sm"
+            layout="fit"
+            value={mode}
+            onValueChange={setMode}
+            options={[
+              { value: LATENCY_MODES.Duration, label: t("timing.duration") },
+              { value: LATENCY_MODES.FirstToken, label: t("timing.token") },
+              {
+                value: LATENCY_MODES.FirstResponse,
+                label: t("timing.response"),
+              },
+            ]}
+          />
+        }
+      >
+        {mode !== LATENCY_MODES.Duration ? (
+          <TimingTrend report={report} mode={mode} />
         ) : (
-          <p className="text-sm text-muted-foreground">
-            {t("balanceHistory:filters.noDataInRange")}
-          </p>
+          <DurationHistogram charts={c} />
         )}
       </Panel>
-      <div className={columns}>
-        <Panel title={t("charts.slowModels.title")}>
-          <Ranking
-            rows={slowModels}
-            onSelect={c.toggleModel}
-            selected={c.focusModelName}
-          />
-        </Panel>
-        <Panel title={t("charts.slowTokens.title")}>
-          <Ranking
-            rows={c.slowTokens
-              .filter((m) => m.slowCount)
-              .map((m) => ({
-                id: m.key,
-                label: m.label,
-                value: m.slowCount,
-              }))}
-          />
-        </Panel>
+      {mode === LATENCY_MODES.Duration && <SlowRankings charts={c} />}
+    </div>
+  )
+}
+
+/** Duration alone uses seconds and the slow-request threshold. */
+function DurationHistogram({ charts: c }: { charts: UsageReport["charts"] }) {
+  const { t } = useTranslation("usageAnalytics")
+  const { latency: l } = c
+  return (
+    <>
+      {!!l?.legacyRefableCount && (
+        <p className="text-xs text-muted-foreground">{t("timing.excluded")}</p>
+      )}
+      {!!l?.legacyUnverifiedCount && (
+        <p className="text-xs text-muted-foreground">
+          {t("timing.unverified")}
+        </p>
+      )}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {[
+          ["≈ P50", seconds(approximateLatency(l, 0.5))],
+          ["≈ P95", seconds(approximateLatency(l, 0.95))],
+          [
+            t("charts.latencyTrend.series.avg"),
+            seconds(l?.count ? l.sum / l.count : null),
+          ],
+          [
+            t("dashboard.slow"),
+            l?.count ? ((100 * l.slowCount) / l.count).toFixed(1) + "%" : "—",
+          ],
+        ].map(([name, value]) => (
+          <div key={name}>
+            <span className="text-xs text-muted-foreground">{name}</span>
+            <div className="text-xl font-semibold tabular-nums">{value}</div>
+          </div>
+        ))}
       </div>
+      {l?.count && c.latencyHistogramOption ? (
+        <div className="h-52">
+          <EChart option={c.latencyHistogramOption} />
+        </div>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          {t("balanceHistory:filters.noDataInRange")}
+        </p>
+      )}
+    </>
+  )
+}
+
+/** Scope slow model and token counts to the active dashboard selection. */
+function SlowRankings({ charts: c }: { charts: UsageReport["charts"] }) {
+  const { t } = useTranslation("usageAnalytics")
+  const slowModels = c.models.flatMap(({ name, stats }) =>
+    stats?.slowCount && (!c.focusModelName || name === c.focusModelName)
+      ? [{ id: name, label: name, value: stats.slowCount }]
+      : [],
+  )
+  return (
+    <div className={columns}>
+      <Panel title={t("charts.slowModels.title")}>
+        <Ranking
+          rows={slowModels}
+          onSelect={c.toggleModel}
+          selected={c.focusModelName}
+        />
+      </Panel>
+      <Panel title={t("charts.slowTokens.title")}>
+        <Ranking
+          rows={c.slowTokens
+            .filter((m) => m.slowCount)
+            .map((m) => ({
+              id: m.key,
+              label: m.label,
+              value: m.slowCount,
+            }))}
+        />
+      </Panel>
     </div>
   )
 }

@@ -2,6 +2,7 @@ import { Storage } from "@plasmohq/storage"
 
 import { QUOTA_PER_USD } from "~/constants/money"
 import { financialConsumptionFactSchema } from "~/services/amounts/usage"
+import { legacyDurationSource } from "~/services/apiAdapters/usageHistoryTiming"
 import { STORAGE_LOCKS } from "~/services/core/storageKeys"
 import { withExtensionStorageWriteLock } from "~/services/core/storageWriteLock"
 import {
@@ -10,6 +11,8 @@ import {
 } from "~/services/history/usageHistory/usageLogModel"
 import { userPreferences } from "~/services/preferences/userPreferences"
 import {
+  USAGE_HISTORY_STORE_VERSIONS as HISTORY_VERSION,
+  LEGACY_LATENCY_COUNTS,
   USAGE_HISTORY_STORE_SCHEMA_VERSION,
   USAGE_HISTORY_SYNC_STATES,
   type UsageHistoryAccountStore,
@@ -29,12 +32,17 @@ import {
   USAGE_HISTORY_UNSUPPORTED_COOLDOWN_MS,
 } from "./constants"
 import {
+  addToLatencyAggregate,
   computeRetentionCutoffDayKey,
   createEmptyUsageHistoryAccountStore,
   createEmptyUsageHistoryLatencyAggregate,
+  getOrCreateLatencyAggregate,
   ingestConsumeLogItems,
   pruneUsageHistoryAccountStore,
+  TIMING_BOUNDS_MS,
 } from "./core"
+
+type HistoryVersion = (typeof HISTORY_VERSION)[keyof typeof HISTORY_VERSION]
 
 const logger = createLogger("UsageHistoryStorage")
 const consumptionFactsSchema = financialConsumptionFactSchema.array()
@@ -91,8 +99,41 @@ function sanitizeAggregate(
       ? { referenceCostUsd }
       : {}),
     ...(consumption ? { consumption } : {}),
+    ...(payload.tokensIncomplete === true ? { tokensIncomplete: true } : {}),
     ...(payload.consumptionIncomplete ? { consumptionIncomplete: true } : {}),
   }
+}
+
+/** Drop malformed optional histograms independently of usage and money. */
+function readTiming(value: unknown, withEligibility: boolean) {
+  if (!isPlainObject(value)) return
+  const { count, sum, max, buckets, eligible } = value
+  if (
+    typeof count !== "number" ||
+    !Number.isSafeInteger(count) ||
+    count < 0 ||
+    typeof sum !== "number" ||
+    !Number.isFinite(sum) ||
+    sum < 0 ||
+    typeof max !== "number" ||
+    !Number.isFinite(max) ||
+    max < 0 ||
+    max > sum ||
+    !Array.isArray(buckets) ||
+    buckets.length !== TIMING_BOUNDS_MS.length + 1 ||
+    !buckets.every((n) => Number.isSafeInteger(n) && n >= 0) ||
+    buckets.reduce((a, b) => a + b, 0) !== count
+  )
+    return
+  const stats = { count, sum, max, buckets }
+  if (!withEligibility) return count ? stats : undefined
+  if (
+    typeof eligible === "number" &&
+    Number.isSafeInteger(eligible) &&
+    eligible > 0 &&
+    eligible >= count
+  )
+    return { ...stats, eligible }
 }
 
 /**
@@ -124,6 +165,15 @@ function sanitizeLatencyAggregate(
       Number.isFinite(bucketValue) && bucketValue > 0 ? bucketValue : 0
   }
 
+  for (const key of LEGACY_LATENCY_COUNTS) {
+    const count = payload[key]
+    if (typeof count === "number" && Number.isSafeInteger(count) && count > 0)
+      base[key] = count
+  }
+  const token = readTiming(payload.firstTokenMs, false)
+  const response = readTiming(payload.firstResponseMs, true)
+  if (token) base.firstTokenMs = token
+  if (response) base.firstResponseMs = response
   return base
 }
 
@@ -436,7 +486,7 @@ function sanitizeLatencyByTokenByModelByDay(
  */
 function sanitizeAccountStore(
   value: unknown,
-  legacy: boolean,
+  version: HistoryVersion,
 ): UsageHistoryAccountStore {
   if (!value || typeof value !== "object") {
     return createEmptyUsageHistoryAccountStore()
@@ -444,10 +494,35 @@ function sanitizeAccountStore(
 
   const payload = value as Partial<UsageHistoryAccountStore>
   const status = payload.status as unknown
-  const readAggregate: ReadAggregate = (aggregate) =>
-    sanitizeAggregate(aggregate, legacy)
+  const beforeTimings = version < HISTORY_VERSION.SeparateTimings
+  const readAggregate: ReadAggregate = (raw) => {
+    const aggregate = sanitizeAggregate(
+      raw,
+      version < HISTORY_VERSION.RecordedCharges,
+    )
+    if (!beforeTimings || !aggregate.requests) return aggregate
 
-  return {
+    // A later paid import into this bucket must not hide unpriced requests.
+    if (
+      !aggregate.consumption?.length &&
+      aggregate.referenceCostUsd === undefined
+    )
+      aggregate.consumptionIncomplete = true
+
+    // Before v4 a missing side became zero. Even two positive sums can hide
+    // a missing count when a bucket contains more than one request.
+    if (
+      aggregate.requests !== 1 ||
+      !aggregate.promptTokens ||
+      !aggregate.completionTokens ||
+      aggregate.totalTokens !==
+        aggregate.promptTokens + aggregate.completionTokens
+    )
+      aggregate.tokensIncomplete = true
+    return aggregate
+  }
+
+  const account: UsageHistoryAccountStore = {
     cursor: sanitizeCursor(payload.cursor),
     status: {
       state:
@@ -518,6 +593,78 @@ function sanitizeAccountStore(
       payload.latencyDailyByTokenByModel,
     ),
   }
+  if (beforeTimings) isolateLegacyLatency(account)
+  return account
+}
+
+/**
+ * Migrate the finest available groups first. Only rebuild a mixed histogram
+ * from a complete partition, since a partial one would lose valid durations.
+ */
+function isolateLegacyLatency(account: UsageHistoryAccountStore) {
+  type Days = UsageHistoryAccountStore["latencyDaily"]
+  const byModel = new Map<string, Days>()
+  const byToken = new Map<string, Days>()
+
+  /** Sum migrated children separately for each possible parent grouping. */
+  function accumulate(groups: Map<string, Days>, key: string, days: Days) {
+    const total = groups.get(key) ?? {}
+    for (const [day, stats] of Object.entries(days)) {
+      addToLatencyAggregate(getOrCreateLatencyAggregate(total, day), stats)
+    }
+    groups.set(key, total)
+  }
+
+  /** Replace only identifiable first-token samples and flag inseparable mixtures. */
+  function migrate(
+    days: Days,
+    usage: UsageHistoryAccountStore["daily"] | undefined,
+    ...partitions: (Days | undefined)[]
+  ) {
+    for (const [day, stats] of Object.entries(days)) {
+      if (!stats.count) continue
+      const source = legacyDurationSource(usage?.[day] ?? account.daily[day])
+      if (source === "firstToken") {
+        days[day] = {
+          ...createEmptyUsageHistoryLatencyAggregate(),
+          unknownCount: stats.unknownCount + stats.count,
+          legacyRefableCount: stats.count,
+        }
+      } else if (source === "unverified") {
+        const complete = partitions
+          .map((group) => group?.[day])
+          .find(
+            (parts) =>
+              parts?.legacyRefableCount &&
+              parts.count + parts.legacyRefableCount === stats.count &&
+              parts.unknownCount ===
+                stats.unknownCount + parts.legacyRefableCount,
+          )
+        if (complete) days[day] = complete
+        else stats.legacyUnverifiedCount = stats.count
+      }
+    }
+  }
+
+  for (const [token, models] of Object.entries(
+    account.latencyDailyByTokenByModel,
+  )) {
+    for (const [model, days] of Object.entries(models)) {
+      migrate(days, account.dailyByTokenByModel[token]?.[model])
+      accumulate(byToken, token, days)
+      accumulate(byModel, model, days)
+    }
+  }
+  const totals = new Map<string, Days>()
+  for (const [model, days] of Object.entries(account.latencyDailyByModel)) {
+    migrate(days, account.dailyByModel[model], byModel.get(model))
+    accumulate(totals, "model", days)
+  }
+  for (const [token, days] of Object.entries(account.latencyDailyByToken)) {
+    migrate(days, account.dailyByToken[token], byToken.get(token))
+    accumulate(totals, "token", days)
+  }
+  migrate(account.latencyDaily, account.daily, ...totals.values())
 }
 
 /**
@@ -530,8 +677,9 @@ function sanitizeStore(value: unknown): UsageHistoryStore {
   if (!isPlainObject(value)) throw new Error("Invalid usage history store")
 
   if (
-    value.schemaVersion !== 1 &&
-    value.schemaVersion !== 2 &&
+    value.schemaVersion !== HISTORY_VERSION.Initial &&
+    value.schemaVersion !== HISTORY_VERSION.QuotaV2 &&
+    value.schemaVersion !== HISTORY_VERSION.RecordedCharges &&
     value.schemaVersion !== USAGE_HISTORY_STORE_SCHEMA_VERSION
   )
     throw new Error(
@@ -543,16 +691,14 @@ function sanitizeStore(value: unknown): UsageHistoryStore {
     throw new Error("Invalid usage history accounts")
 
   const accounts: UsageHistoryStore["accounts"] = {}
-  if (isPlainObject(accountsRaw)) {
-    for (const [accountId, accountValue] of Object.entries(accountsRaw)) {
-      if (!accountId) {
-        continue
-      }
-      accounts[accountId] = sanitizeAccountStore(
-        accountValue,
-        value.schemaVersion !== USAGE_HISTORY_STORE_SCHEMA_VERSION,
-      )
+  for (const [accountId, accountValue] of Object.entries(accountsRaw)) {
+    if (!accountId) {
+      continue
     }
+    accounts[accountId] = sanitizeAccountStore(
+      accountValue,
+      value.schemaVersion,
+    )
   }
 
   return {
@@ -607,7 +753,14 @@ class UsageHistoryStorage {
           const current = await this.readStore()
           if (!current.ok)
             throw current.error ?? new Error("Failed to load usage history")
-          if (current.needsMigration) await this.setStore(current.store)
+          if (current.needsMigration) {
+            try {
+              await this.setStore(current.store)
+            } catch (error) {
+              // The converted report is readable. Retry persistence on the next read.
+              logger.warn("Failed to persist usage history migration", error)
+            }
+          }
           return current.store
         },
       )

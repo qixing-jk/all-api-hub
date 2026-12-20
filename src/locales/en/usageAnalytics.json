@@ -4,6 +4,14 @@
     "openAccountUsageSettings": "Usage settings",
     "syncNow": "Sync now"
   },
+  "activity": {
+    "active": "Active days",
+    "input": "Input tokens / request",
+    "million": "Paid / 1M tokens",
+    "output": "Output tokens / request",
+    "paid": "Paid / request",
+    "peak": "Busiest hour · requests"
+  },
   "charts": {
     "accountComparison": {
       "title": "Per-account comparison"
@@ -185,6 +193,19 @@
       "selectedCount_other": "Selected: {{count}}",
       "selectRow": "Select account: {{name}}"
     }
+  },
+  "timing": {
+    "coverage": "Measured / streaming",
+    "duration": "Duration",
+    "empty": "No measurements in this range. Only newly imported logs can add samples.",
+    "excluded": "Older Refable timings measured the first token and are excluded from duration.",
+    "response": "First response",
+    "responseHint": "New API reports time to the first streaming response, which may contain only metadata.",
+    "samples": "Samples",
+    "token": "First token",
+    "tokenHint": "Refable reports time to the first token. Only measured requests are counted.",
+    "trend": "≈ P95 trend (ms)",
+    "unverified": "Some older duration samples have an unknown source."
   },
   "title": "Usage Analytics",
   "weekdays": {

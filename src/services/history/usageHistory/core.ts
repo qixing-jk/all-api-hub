@@ -2,27 +2,29 @@ import { QUOTA_PER_USD } from "~/constants/money"
 import { assetIdentity } from "~/services/amounts/assets"
 import { usageScopeKey } from "~/services/amounts/balance"
 import {
-  ASSET_KINDS,
-  EVIDENCE_KINDS,
-  FINANCIAL_SETTLEMENT_STATUSES,
-  OBSERVATION_STATUSES,
-} from "~/services/amounts/financialConstants"
-import {
   financialConsumptionFactSchema,
+  isSettledCharge,
   mergeRecordedConsumption,
   type FinancialConsumptionFact,
 } from "~/services/amounts/usage"
 import { NEW_API_FINANCIAL_CONTRACT_VERSIONS } from "~/services/apiService/newApiFamily/financialContractVersions"
 import { getHistoryRetentionCutoffDayKey } from "~/services/history/retention"
-import { LogType } from "~/services/history/usageHistory/usageLogModel"
+import {
+  logTokenCounts,
+  LogType,
+} from "~/services/history/usageHistory/usageLogModel"
 import type { LogItem } from "~/services/history/usageHistory/usageLogModel"
 import {
+  LEGACY_LATENCY_COUNTS,
   UNKNOWN_USAGE_TOKEN_ID,
   USAGE_HISTORY_SYNC_STATES,
+  USAGE_TIMING_FIELDS,
+  type UsageHistogram,
   type UsageHistoryAccountStore,
   type UsageHistoryAggregate,
   type UsageHistoryCursor,
   type UsageHistoryLatencyAggregate,
+  type UsageTiming,
 } from "~/types/usageHistory"
 import { getDayKeyFromUnixSeconds } from "~/utils/core/dayKey"
 
@@ -44,6 +46,44 @@ export const USAGE_HISTORY_SLOW_THRESHOLD_SECONDS = 5
 export const USAGE_HISTORY_LATENCY_BUCKET_UPPER_BOUNDS_SECONDS = [
   0.25, 0.5, 1, 2, 3, 5, 8, 13, 21, 34,
 ] as const
+
+const timingFields = Object.values(USAGE_TIMING_FIELDS)
+
+/** Schema v4 uses exclusive upper bounds, with an open tail. */
+export const TIMING_BOUNDS_MS = [
+  50, 100, 200, 300, 500, 750, 1000, 1500, 2000, 3000, 5000, 10000,
+] as const
+
+/** Create only for groups with timing evidence. */
+function emptyTiming(): UsageTiming {
+  return {
+    count: 0,
+    sum: 0,
+    max: 0,
+    buckets: Array.from({ length: TIMING_BOUNDS_MS.length + 1 }, () => 0),
+  }
+}
+
+/** Compute one bucket per request before fanning out to the four daily groups. */
+function timingBucket(ms: number | null | undefined) {
+  // Bound each sample so even a safe-integer count cannot overflow the sum.
+  // Keep fractional milliseconds and count invalid streams as eligible.
+  if (typeof ms !== "number" || !(ms >= 0 && ms <= Number.MAX_SAFE_INTEGER))
+    return
+  return { ms, index: bucketIndexFor(ms, TIMING_BOUNDS_MS) }
+}
+
+/** Update only measured samples. Eligibility is tracked separately. */
+function recordTiming(
+  timing: UsageTiming,
+  sample: ReturnType<typeof timingBucket>,
+) {
+  if (!sample) return
+  timing.buckets[sample.index]!++
+  timing.count++
+  timing.sum += sample.ms
+  timing.max = Math.max(timing.max, sample.ms)
+}
 
 /**
  * Convert unix seconds into a local hour bucket (`00`-`23`).
@@ -166,10 +206,12 @@ export function fingerprintLogItem(
     | "channel_id"
     | "token_id"
     | "use_time"
+    | "legacyUseTime"
     | "consumption"
   >,
 ): string {
-  const useTime = Number(item.use_time)
+  // Preserve Refable's original cursor identity without counting first token as duration.
+  const useTime = Number(item.legacyUseTime ?? item.use_time)
   const useTimePart = Number.isFinite(useTime) ? useTime : "unknown"
   const legacy = [
     "v1",
@@ -259,6 +301,19 @@ function normalizeBoundaryFingerprint(fingerprint: string): string {
   return fingerprint
 }
 
+/** Accept the original paid identity and the earlier, quota-only cursor format. */
+function matchesBoundary(
+  boundary: Set<string>,
+  item: LogItem,
+  fingerprint: string,
+) {
+  return (
+    boundary.has(fingerprint) ||
+    (item.consumption !== undefined &&
+      boundary.has(fingerprintLogItem({ ...item, consumption: undefined })))
+  )
+}
+
 /** Merge counters and coverage in-place before folding recorded charges. */
 function addAggregateCounters(
   target: UsageHistoryAggregate,
@@ -268,6 +323,7 @@ function addAggregateCounters(
   target.promptTokens += delta.promptTokens
   target.completionTokens += delta.completionTokens
   target.totalTokens += delta.totalTokens
+  if (delta.tokensIncomplete) target.tokensIncomplete = true
   if (delta.referenceCostUsd !== undefined)
     target.referenceCostUsd =
       (target.referenceCostUsd ?? 0) + delta.referenceCostUsd
@@ -297,12 +353,27 @@ export function addToLatencyAggregate(
   target: UsageHistoryLatencyAggregate,
   delta: UsageHistoryLatencyAggregate,
 ) {
+  for (const key of timingFields) {
+    const timing = delta[key]
+    if (!timing) continue
+    const total = (target[key] ??= emptyTiming())
+    if (timing.eligible !== undefined)
+      total.eligible = (total.eligible ?? 0) + timing.eligible
+    mergeHistogram(total, timing)
+  }
+  mergeHistogram(target, delta)
+  target.slowCount += delta.slowCount
+  target.unknownCount += delta.unknownCount
+  for (const key of LEGACY_LATENCY_COUNTS) {
+    if (delta[key]) target[key] = (target[key] ?? 0) + delta[key]
+  }
+}
+
+/** Fold raw counts, never averages or quantiles. */
+function mergeHistogram(target: UsageHistogram, delta: UsageHistogram) {
   target.count += delta.count
   target.sum += delta.sum
   target.max = Math.max(target.max, delta.max)
-  target.slowCount += delta.slowCount
-  target.unknownCount += delta.unknownCount
-
   const maxLength = Math.max(target.buckets.length, delta.buckets.length)
   if (target.buckets.length < maxLength) {
     target.buckets = target.buckets.concat(
@@ -362,16 +433,15 @@ function getModelNameForLogItem(item: LogItem): string {
   return String(item.model_name || "").trim() || "unknown"
 }
 
-/**
- * Resolve a bucket index for a latency value in seconds.
- */
-function getLatencyBucketIndex(seconds: number): number {
-  const index = USAGE_HISTORY_LATENCY_BUCKET_UPPER_BOUNDS_SECONDS.findIndex(
-    (upperBoundSeconds) => seconds < upperBoundSeconds,
-  )
-  return index === -1
-    ? USAGE_HISTORY_LATENCY_BUCKET_UPPER_BOUNDS_SECONDS.length
-    : index
+/** The last bucket is open in both the seconds and milliseconds histograms. */
+function bucketIndexFor(value: number, bounds: readonly number[]) {
+  const index = bounds.findIndex((bound) => value < bound)
+  return index < 0 ? bounds.length : index
+}
+
+/** Compatible logs also send numeric strings. Keep raw fields intact for replay. */
+function parseNumericString(value: unknown) {
+  return typeof value === "string" && value.trim() ? Number(value) : value
 }
 
 /**
@@ -384,8 +454,10 @@ function ingestConsumeItemToAccountStore(
   hourKey: string,
   addLogDelta: typeof addToAggregate,
 ) {
-  const promptTokens = Number(item.prompt_tokens) || 0
-  const completionTokens = Number(item.completion_tokens) || 0
+  const tokens = logTokenCounts(
+    parseNumericString(item.prompt_tokens),
+    parseNumericString(item.completion_tokens),
+  )
   const rawQuota: unknown = item.quota
   const quotaConsumed =
     typeof rawQuota === "number" ||
@@ -395,18 +467,16 @@ function ingestConsumeItemToAccountStore(
   const { data: consumption } = financialConsumptionFactSchema.safeParse(
     item.consumption,
   )
-  const hasRecordedCharge =
-    consumption?.amount.status === OBSERVATION_STATUSES.Known &&
-    consumption.asset.kind !== ASSET_KINDS.Unknown &&
-    consumption.settlement === FINANCIAL_SETTLEMENT_STATUSES.Settled &&
-    consumption.amount.source.kind !== EVIDENCE_KINDS.Legacy &&
-    consumption.amount.source.kind !== EVIDENCE_KINDS.Manual
+  const hasRecordedCharge = consumption && isSettledCharge(consumption)
 
   const delta: UsageHistoryAggregate = {
     requests: 1,
-    promptTokens,
-    completionTokens,
-    totalTokens: promptTokens + completionTokens,
+    promptTokens: tokens.prompt_tokens,
+    completionTokens: tokens.completion_tokens,
+    totalTokens: tokens.prompt_tokens + tokens.completion_tokens,
+    ...(item.tokensIncomplete || tokens.tokensIncomplete
+      ? { tokensIncomplete: true }
+      : {}),
     ...(!hasRecordedCharge &&
     quotaConsumed >= 0 &&
     Number.isFinite(quotaConsumed)
@@ -456,71 +526,40 @@ function ingestConsumeItemToAccountStore(
     delta,
   )
 
+  const token = timingBucket(item.firstTokenMs)
+  const response = timingBucket(item.firstResponseMs)
   const latencySeconds = Number(item.use_time)
-  if (Number.isFinite(latencySeconds) && latencySeconds >= 0) {
-    const bucketIndex = getLatencyBucketIndex(latencySeconds)
-    const slow = latencySeconds >= USAGE_HISTORY_SLOW_THRESHOLD_SECONDS
-
-    const applyLatency = (aggregate: UsageHistoryLatencyAggregate) => {
-      aggregate.count += 1
-      aggregate.sum += latencySeconds
-      aggregate.max = Math.max(aggregate.max, latencySeconds)
-      if (slow) {
-        aggregate.slowCount += 1
-      }
-      aggregate.buckets[bucketIndex] = (aggregate.buckets[bucketIndex] ?? 0) + 1
+  const bucketIndex = bucketIndexFor(
+    latencySeconds,
+    USAGE_HISTORY_LATENCY_BUCKET_UPPER_BOUNDS_SECONDS,
+  )
+  accountStore.latencyDailyByModel[modelName] ??= {}
+  accountStore.latencyDailyByToken[tokenId] ??= {}
+  accountStore.latencyDailyByTokenByModel[tokenId] ??= {}
+  accountStore.latencyDailyByTokenByModel[tokenId][modelName] ??= {}
+  for (const days of [
+    accountStore.latencyDaily,
+    accountStore.latencyDailyByModel[modelName],
+    accountStore.latencyDailyByToken[tokenId],
+    accountStore.latencyDailyByTokenByModel[tokenId][modelName],
+  ]) {
+    const aggregate = getOrCreateLatencyAggregate(days, dayKey)
+    if (token) recordTiming((aggregate.firstTokenMs ??= emptyTiming()), token)
+    if (item.firstResponseMs !== undefined) {
+      const timing = (aggregate.firstResponseMs ??= emptyTiming())
+      timing.eligible = (timing.eligible ?? 0) + 1
+      recordTiming(timing, response)
     }
-
-    applyLatency(getOrCreateLatencyAggregate(accountStore.latencyDaily, dayKey))
-
-    accountStore.latencyDailyByModel[modelName] ??= {}
-    applyLatency(
-      getOrCreateLatencyAggregate(
-        accountStore.latencyDailyByModel[modelName],
-        dayKey,
-      ),
-    )
-
-    accountStore.latencyDailyByToken[tokenId] ??= {}
-    applyLatency(
-      getOrCreateLatencyAggregate(
-        accountStore.latencyDailyByToken[tokenId],
-        dayKey,
-      ),
-    )
-
-    accountStore.latencyDailyByTokenByModel[tokenId] ??= {}
-    accountStore.latencyDailyByTokenByModel[tokenId][modelName] ??= {}
-    applyLatency(
-      getOrCreateLatencyAggregate(
-        accountStore.latencyDailyByTokenByModel[tokenId][modelName],
-        dayKey,
-      ),
-    )
-  } else {
-    getOrCreateLatencyAggregate(
-      accountStore.latencyDaily,
-      dayKey,
-    ).unknownCount += 1
-
-    accountStore.latencyDailyByModel[modelName] ??= {}
-    getOrCreateLatencyAggregate(
-      accountStore.latencyDailyByModel[modelName],
-      dayKey,
-    ).unknownCount += 1
-
-    accountStore.latencyDailyByToken[tokenId] ??= {}
-    getOrCreateLatencyAggregate(
-      accountStore.latencyDailyByToken[tokenId],
-      dayKey,
-    ).unknownCount += 1
-
-    accountStore.latencyDailyByTokenByModel[tokenId] ??= {}
-    accountStore.latencyDailyByTokenByModel[tokenId][modelName] ??= {}
-    getOrCreateLatencyAggregate(
-      accountStore.latencyDailyByTokenByModel[tokenId][modelName],
-      dayKey,
-    ).unknownCount += 1
+    if (!Number.isFinite(latencySeconds) || latencySeconds < 0) {
+      aggregate.unknownCount++
+      continue
+    }
+    aggregate.count++
+    aggregate.sum += latencySeconds
+    aggregate.max = Math.max(aggregate.max, latencySeconds)
+    if (latencySeconds >= USAGE_HISTORY_SLOW_THRESHOLD_SECONDS)
+      aggregate.slowCount++
+    aggregate.buckets[bucketIndex]!++
   }
 }
 
@@ -661,11 +700,7 @@ export function ingestConsumeLogItems(params: {
 
     if (
       item.created_at === startCursor.lastSeenCreatedAt &&
-      (boundary.has(fingerprint) ||
-        (item.consumption &&
-          boundary.has(
-            fingerprintLogItem({ ...item, consumption: undefined }),
-          )))
+      matchesBoundary(boundary, item, fingerprint)
     ) {
       continue
     }

@@ -17,7 +17,10 @@ import {
   createEmptyUsageHistoryAccountStore,
   createEmptyUsageHistoryLatencyAggregate,
 } from "~/services/history/usageHistory/core"
-import type { UsageHistoryStore } from "~/types/usageHistory"
+import {
+  USAGE_HISTORY_STORE_SCHEMA_VERSION,
+  type UsageHistoryStore,
+} from "~/types/usageHistory"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
 /**
@@ -29,7 +32,7 @@ function buildExportData(
 ) {
   return computeUsageHistoryExport({
     store: {
-      schemaVersion: 3,
+      schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION,
       accounts,
     },
     selection: {
@@ -75,7 +78,7 @@ describe("feature UsageAnalytics echartsOptions", () => {
     accountStore.latencyDaily["2026-01-02"] = secondDay
     const exportData = computeUsageHistoryExport({
       store: {
-        schemaVersion: 3,
+        schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION,
         accounts: { account: accountStore },
       },
       selection: {

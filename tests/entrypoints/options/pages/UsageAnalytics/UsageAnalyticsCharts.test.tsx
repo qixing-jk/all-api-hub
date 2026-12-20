@@ -18,6 +18,7 @@ import {
   createEmptyUsageHistoryLatencyAggregate,
 } from "~/services/history/usageHistory/core"
 import { usageHistoryStorage } from "~/services/history/usageHistory/storage"
+import { USAGE_HISTORY_STORE_SCHEMA_VERSION } from "~/types/usageHistory"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
 import { render, screen, waitFor, within } from "~~/tests/test-utils/render"
 
@@ -173,7 +174,7 @@ describe("UsageAnalytics charts", () => {
     second.daily[day] = fromAnotherAccount
     second.dailyByModel["gpt-4"] = { [day]: fromAnotherAccount }
     vi.mocked(usageHistoryStorage.getStore).mockResolvedValue({
-      schemaVersion: 3,
+      schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION,
       accounts: { a1: account, a2: second },
     })
     render(<UsageAnalytics />)
@@ -214,23 +215,94 @@ describe("UsageAnalytics charts", () => {
       )
       .at(-1)
 
-  it("focuses a model from the heatmap and keeps missing costs unpriced", async () => {
-    const day = "2026-01-01"
+  it("switches from duration to separate sampled trends with coverage and missing days", async () => {
+    const day = "2026-01-02"
     const account = createEmptyUsageHistoryAccountStore()
-    account.daily[day] = createDailyAggregate(30, 0, 2)
-    account.dailyByModel["first"] = { [day]: createDailyAggregate(15, 0) }
-    account.dailyByModel["second"] = { [day]: createDailyAggregate(15, 0) }
+    account.daily[day] = createDailyAggregate(24, 0, 4)
+    account.daily["2026-01-01"] = createDailyAggregate(10, 0, 1)
+    account.latencyDaily[day] = {
+      ...createEmptyUsageHistoryLatencyAggregate(),
+      legacyRefableCount: 1,
+      legacyUnverifiedCount: 1,
+      firstTokenMs: {
+        count: 1,
+        sum: 6300,
+        max: 6300,
+        buckets: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0],
+      },
+      firstResponseMs: {
+        eligible: 3,
+        count: 2,
+        sum: 920,
+        max: 880,
+        buckets: [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0],
+      },
+    }
     vi.mocked(accountQueries.getAllAccountsOrThrow).mockResolvedValue([
       buildSiteAccount({ id: "a" }),
     ])
     vi.mocked(usageHistoryStorage.getStore).mockResolvedValue({
-      schemaVersion: 3,
+      schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION,
+      accounts: { a: account },
+    })
+    render(<UsageAnalytics />)
+    expect(
+      await screen.findByText("usageAnalytics:timing.excluded"),
+    ).toBeVisible()
+    expect(screen.getByText("usageAnalytics:activity.active")).toBeVisible()
+    expect(screen.getByText("usageAnalytics:timing.unverified")).toBeVisible()
+    const duration = within(
+      screen
+        .getByText("usageAnalytics:timing.duration")
+        .closest<HTMLElement>('[data-slot="card"]')!,
+    )
+    for (const percentile of ["≈ P50", "≈ P95"]) {
+      expect(duration.getByText(percentile).parentElement).toHaveTextContent(
+        "—",
+      )
+    }
+    await userEvent.click(screen.getByText("usageAnalytics:timing.response"))
+    for (const text of ["50 ms", "880 ms", "460 ms", "2 / 3"])
+      expect(screen.getByText(text)).toBeVisible()
+    expect(
+      chartForCard("usageAnalytics:timing.responseHint")?.setOption.mock
+        .lastCall?.[0].series[0].data,
+    ).toEqual([null, 880])
+    expect(
+      screen.queryByText("usageAnalytics:charts.slowModels.title"),
+    ).toBeNull()
+    await userEvent.click(screen.getByText("usageAnalytics:timing.token"))
+    expect(screen.getAllByText(/6,?300 ms/)).toHaveLength(3)
+    expect(screen.queryByText("2 / 3")).toBeNull()
+    await userEvent.click(screen.getByText("usageAnalytics:timing.duration"))
+    expect(
+      screen.getByText("usageAnalytics:charts.slowModels.title"),
+    ).toBeVisible()
+  })
+  it("focuses a model from the heatmap and keeps missing costs unpriced", async () => {
+    const day = "2026-01-01"
+    const account = createEmptyUsageHistoryAccountStore()
+    account.daily[day] = {
+      ...createDailyAggregate(30, 0, 3),
+      tokensIncomplete: true,
+    }
+    account.dailyByModel["first"] = { [day]: createDailyAggregate(15, 0) }
+    account.dailyByModel["second"] = {
+      [day]: { ...createDailyAggregate(15, 0, 2), tokensIncomplete: true },
+    }
+    vi.mocked(accountQueries.getAllAccountsOrThrow).mockResolvedValue([
+      buildSiteAccount({ id: "a" }),
+    ])
+    vi.mocked(usageHistoryStorage.getStore).mockResolvedValue({
+      schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION,
       accounts: { a: account },
     })
     render(<UsageAnalytics />)
     const unpriced = await screen.findByRole("button", {
       name: "usageAnalytics:summary.cost",
     })
+    expect(screen.queryByText("usageAnalytics:activity.input")).toBeNull()
+    expect(screen.queryByText("usageAnalytics:activity.output")).toBeNull()
     await userEvent.click(screen.getByRole("button", { name: "≈ P95" }))
     expect(screen.getByRole("button", { name: "≈ P95" })).toHaveAttribute(
       "aria-pressed",
@@ -254,6 +326,14 @@ describe("UsageAnalytics charts", () => {
     expect(
       screen.getByRole("button", { name: "usageAnalytics:summary.requests" }),
     ).toHaveAccessibleDescription("1")
+    expect(screen.getByText("usageAnalytics:activity.input")).toBeVisible()
+    expect(screen.getByText("usageAnalytics:activity.output")).toBeVisible()
+    await userEvent.click(screen.getByText("usageAnalytics:dashboard.week"))
+    await userEvent.click(screen.getByText("usageAnalytics:timing.response"))
+    expect(screen.getByText("usageAnalytics:timing.empty")).toBeVisible()
+    expect(
+      screen.getByText(/usageAnalytics:dashboard.week · first/),
+    ).toBeVisible()
   })
 
   it("widens a report with no recent usage to recover an older active day", async () => {
@@ -264,7 +344,7 @@ describe("UsageAnalytics charts", () => {
       buildSiteAccount({ id: "a" }),
     ])
     vi.mocked(usageHistoryStorage.getStore).mockResolvedValue({
-      schemaVersion: 3,
+      schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION,
       accounts: { a: account },
     })
     render(<UsageAnalytics />)
@@ -303,7 +383,7 @@ describe("UsageAnalytics charts", () => {
     attachLatency(accountStore, "2026-01-01")
 
     vi.mocked(usageHistoryStorage.getStore).mockResolvedValue({
-      schemaVersion: 3,
+      schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION,
       accounts: { a1: accountStore },
     } as any)
 

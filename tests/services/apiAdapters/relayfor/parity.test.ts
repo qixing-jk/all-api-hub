@@ -8,6 +8,11 @@ import redemptionAssist from "~/locales/en/redemptionAssist.json"
 import { relayForCapabilities } from "~/services/apiAdapters/relayfor"
 import { fetchPreparedJsonResponse } from "~/services/apiTransport/requestExecution"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
+import {
+  createEmptyUsageHistoryAccountStore,
+  fingerprintLogItem,
+  ingestConsumeLogItems,
+} from "~/services/history/usageHistory/core"
 import { AuthTypeEnum } from "~/types"
 import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
 
@@ -97,6 +102,53 @@ describe("RelayFor native account workflows", () => {
       quota: 1,
       prompt_tokens: 0,
     })
+  })
+
+  it("skips a paid v3 RelayFor boundary but accepts a distinct same-second zero", async () => {
+    const row = {
+      id: 1,
+      model: "gpt-4o",
+      quota: 500000,
+      created_at: 1792458000,
+      prompt_tokens: -1,
+      completion_tokens: 20,
+    }
+    respond({
+      items: [row, { ...row, id: 2, prompt_tokens: 0 }],
+      total_pages: 1,
+    })
+    const { items } =
+      await relayForCapabilities.account!.usageHistory!.fetchPage(request, {
+        page: 1,
+        pageSize: 10,
+        startTimestamp: row.created_at,
+        endTimestamp: row.created_at,
+      })
+    const accountStore = createEmptyUsageHistoryAccountStore()
+    const startCursor = {
+      lastSeenCreatedAt: row.created_at,
+      fingerprintsAtLastSeenCreatedAt: [
+        fingerprintLogItem({ ...items[0]!, prompt_tokens: -1 }),
+      ],
+    }
+    const result = ingestConsumeLogItems({
+      accountStore,
+      startCursor,
+      cursorCandidate: structuredClone(startCursor),
+      items,
+      timeZone: "UTC",
+    })
+    expect(result.ingestedCount).toBe(1)
+    expect(Object.values(accountStore.daily)).toMatchObject([
+      {
+        requests: 1,
+        totalTokens: 20,
+        consumption: [{ amount: { value: "1" } }],
+      },
+    ])
+    expect(
+      Object.values(accountStore.daily)[0]?.tokensIncomplete,
+    ).toBeUndefined()
   })
 
   it.each([

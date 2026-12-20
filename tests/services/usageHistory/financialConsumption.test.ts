@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest"
+import { describe, expect, it, onTestFinished, vi } from "vitest"
 
 import { Storage } from "@plasmohq/storage"
 
@@ -28,6 +28,7 @@ import {
   LogType,
   type LogItem,
 } from "~/services/history/usageHistory/usageLogModel"
+import { USAGE_HISTORY_STORE_SCHEMA_VERSION } from "~/types/usageHistory"
 
 const at = Date.UTC(2026, 0, 1, 12)
 function consumption(value: string): FinancialConsumptionFact {
@@ -136,7 +137,10 @@ describe("native consumption in usage history", () => {
       ],
     })
     const exported = computeUsageHistoryExport({
-      store: { schemaVersion: 3, accounts: { a: accountStore } },
+      store: {
+        schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION,
+        accounts: { a: accountStore },
+      },
       selection: {
         accountIds: ["a"],
         startDay: "2026-01-01",
@@ -395,7 +399,7 @@ it("persists the v1 quota as a USD reference amount and keeps later native charg
     }
   })
   const updated = await usageHistoryStorage.getStore()
-  expect(updated.schemaVersion).toBe(3)
+  expect(updated.schemaVersion).toBe(4)
   expect(updated.accounts.a?.daily["2026-01-01"]).not.toHaveProperty(
     "quotaConsumed",
   )
@@ -403,3 +407,334 @@ it("persists the v1 quota as a USD reference amount and keeps later native charg
     consumption("-0.000000000000001"),
   ])
 })
+
+it("preserves sparse mixed history and distinguishes missing charges from missing sources", async () => {
+  const day = "2026-01-01"
+  const refable = consumption("0.1")
+  refable.amount = observeAmount(
+    undefined,
+    { ...refable.amount.source, adapter: SITE_TYPES.REFABLE },
+    at,
+  )
+  const known = {
+    requests: 1,
+    consumption: [refable],
+    consumptionIncomplete: true,
+  }
+  const mixed = { ...known, requests: 2 }
+  const first = { count: 1, sum: 1, max: 1 }
+  const both = { count: 2, sum: 9, max: 8, slowCount: 1 }
+  const storage = new Storage({ area: "local" })
+  const other = { requests: 1, consumption: [consumption("0.2")] }
+  await storage.set(USAGE_HISTORY_STORAGE_KEYS.STORE, {
+    schemaVersion: 3,
+    accounts: {
+      a: {
+        daily: { [day]: mixed },
+        latencyDaily: { [day]: both },
+        dailyByModel: { first: { [day]: known } },
+        latencyDailyByModel: { first: { [day]: first } },
+      },
+      byToken: {
+        daily: { [day]: mixed },
+        latencyDaily: { [day]: both },
+        dailyByToken: { x: { [day]: known }, y: { [day]: other } },
+        latencyDailyByToken: {
+          x: { [day]: first },
+          y: { [day]: { ...both, count: 1, sum: 8 } },
+        },
+        dailyByTokenByModel: { x: { m: { [day]: known } } },
+        latencyDailyByTokenByModel: { x: { m: { [day]: first } } },
+      },
+    },
+  })
+  const a = await usageHistoryStorage.getAccountStore("a")
+  expect(a.latencyDaily[day]).toMatchObject({
+    ...both,
+    legacyUnverifiedCount: 2,
+  })
+  expect(a.latencyDailyByModel.first?.[day]).toMatchObject({
+    count: 0,
+    legacyRefableCount: 1,
+  })
+  const byToken = await usageHistoryStorage.getAccountStore("byToken")
+  expect(byToken.latencyDaily[day]).toMatchObject({
+    count: 1,
+    slowCount: 1,
+    sum: 8,
+    legacyRefableCount: 1,
+  })
+})
+
+it("keeps slow durations on mixed v3 days and isolates only identifiable first-token samples", async () => {
+  const day = "2026-01-01"
+  const account = createEmptyUsageHistoryAccountStore()
+  const refable = consumption("0.1")
+  refable.amount.source.adapter = SITE_TYPES.REFABLE
+  const other = consumption("0.2")
+  const row = (
+    id: number,
+    token_id: number,
+    model_name: string,
+    use_time: number,
+    charge: FinancialConsumptionFact,
+  ) =>
+    ({
+      id,
+      type: LogType.Consume,
+      created_at: at / 1000 + id,
+      model_name,
+      token_id,
+      use_time,
+      consumption: charge,
+    }) as LogItem
+  ingestConsumeLogItems({
+    accountStore: account,
+    items: [
+      row(1, 0, "shared", 15, refable),
+      row(2, 1, "shared", 7, other),
+      row(3, 0, "other", 8, other),
+      row(4, 0, "mixed", 1, refable),
+      row(5, 0, "mixed", 2, other),
+    ],
+    startCursor: account.cursor,
+    cursorCandidate: account.cursor,
+    timeZone: "UTC",
+  })
+  const storage = new Storage({ area: "local" })
+  await storage.set(USAGE_HISTORY_STORAGE_KEYS.STORE, {
+    schemaVersion: 3,
+    accounts: { a: account },
+  })
+  const store = await usageHistoryStorage.getStore()
+  expect(await usageHistoryStorage.getStore()).toEqual(store)
+  const { fused } = computeUsageHistoryExport({
+    store,
+    selection: { accountIds: ["a"], startDay: day, endDay: day },
+  })
+  expect(fused.latencyDaily[day]).toMatchObject({
+    count: 4,
+    sum: 18,
+    max: 8,
+    slowCount: 2,
+    unknownCount: 1,
+    legacyRefableCount: 1,
+    legacyUnverifiedCount: 2,
+  })
+  expect(fused.latencyByModel.shared).toMatchObject({
+    count: 1,
+    sum: 7,
+    slowCount: 1,
+    legacyRefableCount: 1,
+  })
+  expect(fused.latencyDailyByToken["0"]?.[day]).toMatchObject({
+    count: 3,
+    sum: 11,
+    slowCount: 1,
+    legacyRefableCount: 1,
+  })
+  expect(fused.latencyDailyByToken["1"]?.[day]).toEqual(
+    account.latencyDailyByToken["1"]?.[day],
+  )
+  expect(fused.latencyByModel.other).toEqual(
+    account.latencyDailyByModel.other?.[day],
+  )
+  expect(fused.latencyByModel.mixed).toMatchObject({
+    count: 2,
+    sum: 3,
+    legacyUnverifiedCount: 2,
+  })
+})
+
+it.each(
+  [1, 2, 3].flatMap((schemaVersion) => [
+    {
+      schemaVersion,
+      missing: "tokens",
+      prior: {
+        promptTokens: 0,
+        completionTokens: 0,
+        totalTokens: 0,
+        consumption: [consumption("0.01")],
+      },
+      totalTokens: 1000,
+      paid: "0.02",
+    },
+    {
+      schemaVersion,
+      missing: "charge",
+      prior: { promptTokens: 80, completionTokens: 20, totalTokens: 100 },
+      totalTokens: 1100,
+      paid: "0.01",
+    },
+  ]),
+)(
+  "retains missing $missing from v$schemaVersion after appending paid usage on the same day",
+  async ({ schemaVersion, missing, prior, totalTokens, paid }) => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(at)
+    onTestFinished(() => clock.mockRestore())
+    const day = "2026-01-01"
+    const bucket = { requests: 1, ...prior }
+    const daily = { [day]: bucket }
+    const hourly = { [day]: { "12": bucket } }
+    const storage = new Storage({ area: "local" })
+    await storage.set(USAGE_HISTORY_STORAGE_KEYS.STORE, {
+      schemaVersion,
+      accounts: {
+        a: {
+          daily,
+          hourly,
+          dailyByModel: { model: daily },
+          dailyByToken: { "1": daily },
+          hourlyByToken: { "1": hourly },
+          dailyByTokenByModel: { "1": { model: daily } },
+        },
+        empty: { daily: { [day]: { requests: 0, totalTokens: 0 } } },
+      },
+    })
+    const migrated = await usageHistoryStorage.getStore()
+    expect(migrated.schemaVersion).toBe(4)
+    expect(
+      migrated.accounts.empty!.daily[day]!.tokensIncomplete,
+    ).toBeUndefined()
+    expect(
+      migrated.accounts.empty!.daily[day]!.consumptionIncomplete,
+    ).toBeUndefined()
+    await usageHistoryStorage.commitSync("a", {
+      items: [
+        {
+          type: LogType.Consume,
+          created_at: at / 1000,
+          model_name: "model",
+          token_id: 1,
+          prompt_tokens: 900,
+          completion_tokens: 100,
+          consumption: consumption("0.01"),
+        } as LogItem,
+      ],
+      nowMs: at,
+      timeZone: "UTC",
+      partial: false,
+      retentionDays: 30,
+    })
+    const store = await usageHistoryStorage.getStore()
+    const a = store.accounts.a!
+    const exported = computeUsageHistoryExport({
+      store,
+      selection: { accountIds: ["a"], startDay: day, endDay: day },
+    })
+    for (const aggregate of [
+      a.daily[day],
+      a.hourly[day]?.["12"],
+      a.dailyByModel.model?.[day],
+      a.dailyByToken["1"]?.[day],
+      a.hourlyByToken["1"]?.[day]?.["12"],
+      a.dailyByTokenByModel["1"]?.model?.[day],
+      exported.fused.daily[day],
+    ]) {
+      expect(aggregate).toMatchObject({
+        requests: 2,
+        totalTokens,
+        consumption: [{ amount: { value: paid } }],
+      })
+      expect(aggregate?.tokensIncomplete ?? false).toBe(missing === "tokens")
+      expect(aggregate?.consumptionIncomplete ?? false).toBe(
+        missing === "charge",
+      )
+    }
+  },
+)
+
+it.each([1, 2, 3])(
+  "upgrades v%i without revaluing v3 or treating legacy Refable seconds as duration",
+  async (schemaVersion) => {
+    const storage = new Storage({ area: "local" })
+    const day = "2026-01-01"
+    const charge = consumption("0.0201")
+    charge.amount.source.adapter = SITE_TYPES.REFABLE
+    const cursor = {
+      lastSeenCreatedAt: at / 1000,
+      fingerprintsAtLastSeenCreatedAt: ["old"],
+    }
+    const daily = {
+      [day]: {
+        requests: 1,
+        quotaConsumed: 500000,
+        referenceCostUsd: 2.75,
+        consumption: [charge],
+      },
+    }
+    const latencyDaily = {
+      [day]: {
+        count: 1,
+        slowCount: 1,
+        sum: 6,
+        max: 6,
+        buckets: [0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0],
+      },
+    }
+    await storage.set(USAGE_HISTORY_STORAGE_KEYS.STORE, {
+      schemaVersion,
+      accounts: {
+        a: {
+          cursor,
+          daily,
+          latencyDaily,
+          latencyDailyByModel: { m: latencyDaily },
+          latencyDailyByToken: { "0": latencyDaily },
+          latencyDailyByTokenByModel: { "0": { m: latencyDaily } },
+        },
+        b: { latencyDaily },
+        verified: {
+          daily: { [day]: { requests: 1, consumption: [consumption("0.01")] } },
+          latencyDaily: {
+            ...latencyDaily,
+            "2026-01-02": { count: 0, unknownCount: 1 },
+          },
+        },
+      },
+    })
+    const store = await usageHistoryStorage.getStore()
+    expect(store.schemaVersion).toBe(4)
+    expect(await usageHistoryStorage.getStore()).toEqual(store)
+    const a = store.accounts.a!
+    expect(a.cursor).toEqual(cursor)
+    expect(a.daily[day]).toMatchObject({
+      requests: 1,
+      referenceCostUsd: schemaVersion === 3 ? 2.75 : 1,
+      consumption: [charge],
+    })
+    for (const group of [
+      a.latencyDaily,
+      a.latencyDailyByModel.m,
+      a.latencyDailyByToken["0"],
+      a.latencyDailyByTokenByModel["0"]?.m,
+    ]) {
+      expect(group?.[day]).toMatchObject({
+        count: 0,
+        slowCount: 0,
+        unknownCount: 1,
+        legacyRefableCount: 1,
+      })
+      expect(group?.[day]?.firstTokenMs).toBeUndefined()
+    }
+    expect(store.accounts.b?.latencyDaily[day]).toMatchObject({
+      count: 1,
+      legacyUnverifiedCount: 1,
+    })
+    const verified = store.accounts.verified!.latencyDaily
+    expect(verified[day]).toMatchObject({ count: 1, slowCount: 1, sum: 6 })
+    expect(verified[day]?.legacyUnverifiedCount).toBeUndefined()
+    expect(verified["2026-01-02"]?.legacyUnverifiedCount).toBeUndefined()
+    const exported = computeUsageHistoryExport({
+      store,
+      selection: { accountIds: ["a", "b"], startDay: day, endDay: day },
+    })
+    expect(exported.schemaVersion).toBe(4)
+    expect(exported.fused.latencyDaily[day]).toMatchObject({
+      count: 1,
+      legacyUnverifiedCount: 1,
+      legacyRefableCount: 1,
+    })
+  },
+)

@@ -4,6 +4,14 @@
     "openAccountUsageSettings": "Configurações de uso",
     "syncNow": "Sincronizar agora"
   },
+  "activity": {
+    "active": "Dias ativos",
+    "input": "Tokens de entrada / solicitação",
+    "million": "Pago / milhão de tokens",
+    "output": "Tokens de saída / solicitação",
+    "paid": "Pago / solicitação",
+    "peak": "Hora de pico · solicitações"
+  },
   "charts": {
     "accountComparison": {
       "title": "Comparação por conta"
@@ -186,6 +194,19 @@
       "selectedCount_other": "Selecionadas: {{count}}",
       "selectRow": "Selecionar conta: {{name}}"
     }
+  },
+  "timing": {
+    "coverage": "Medidas / em streaming",
+    "duration": "Duração",
+    "empty": "Sem medições no período. Só registros recém-importados podem adicionar amostras.",
+    "excluded": "As medições antigas do Refable eram do primeiro token e ficam fora da duração.",
+    "response": "Primeira resposta",
+    "responseHint": "A New API informa o tempo até a primeira resposta em streaming, que pode conter apenas metadados.",
+    "samples": "Amostras",
+    "token": "Primeiro token",
+    "tokenHint": "O Refable informa o tempo até o primeiro token. Só entram na conta solicitações com medição.",
+    "trend": "Tendência ≈ P95 (ms)",
+    "unverified": "A origem de algumas medições antigas é desconhecida."
   },
   "title": "Análise de uso",
   "weekdays": {

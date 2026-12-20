@@ -14,6 +14,7 @@ import {
 } from "~/services/apiService/relayfor/constants"
 import { isRecord } from "~/services/apiService/relayfor/parsing"
 import {
+  legacyLogTokenCounts,
   LogType,
   type LogItem,
 } from "~/services/history/usageHistory/usageLogModel"
@@ -69,8 +70,7 @@ export const relayForUsageHistory: UsageHistoryCapability = {
           },
           timestamp,
         ),
-        prompt_tokens: number(item.prompt_tokens),
-        completion_tokens: number(item.completion_tokens),
+        ...legacyLogTokenCounts(item.prompt_tokens, item.completion_tokens),
         use_time:
           typeof item.duration_ms === "number" &&
           Number.isFinite(item.duration_ms) &&

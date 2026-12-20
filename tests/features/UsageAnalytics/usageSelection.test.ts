@@ -12,10 +12,11 @@ import {
   createEmptyUsageHistoryAggregate,
   createEmptyUsageHistoryLatencyAggregate,
 } from "~/services/history/usageHistory/core"
+import { USAGE_HISTORY_STORE_SCHEMA_VERSION } from "~/types/usageHistory"
 
 const emptyExport = () =>
   computeUsageHistoryExport({
-    store: { schemaVersion: 3, accounts: {} },
+    store: { schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION, accounts: {} },
     selection: { accountIds: [], startDay: "2026-01-01", endDay: "2026-01-01" },
   })
 

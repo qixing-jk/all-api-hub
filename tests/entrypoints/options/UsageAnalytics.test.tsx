@@ -10,6 +10,7 @@ import { createEmptyUsageHistoryAccountStore } from "~/services/history/usageHis
 import { sendUsageHistoryMessage } from "~/services/history/usageHistory/messaging"
 import { usageHistoryStorage } from "~/services/history/usageHistory/storage"
 import { UsageHistoryMessageTypes } from "~/services/runtimeMessaging/messageTypes"
+import { USAGE_HISTORY_STORE_SCHEMA_VERSION } from "~/types/usageHistory"
 import { openSettingsTab } from "~/utils/navigation"
 import { pushWithinOptionsPage } from "~/utils/navigation/optionsPage"
 import { createDeferred } from "~~/tests/test-utils/deferred"
@@ -221,7 +222,7 @@ describe("UsageAnalytics", () => {
     }
     vi.mocked(accountQueries.getAllAccountsOrThrow).mockResolvedValue([account])
     vi.mocked(usageHistoryStorage.getStore).mockResolvedValue({
-      schemaVersion: 3,
+      schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION,
       accounts: { unavailable: row },
     })
     render(<UsageAnalytics />, {
@@ -247,7 +248,7 @@ describe("UsageAnalytics", () => {
       buildSiteAccount({ id: "first" }),
     ])
     vi.mocked(usageHistoryStorage.getStore).mockResolvedValue({
-      schemaVersion: 3,
+      schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION,
       accounts: {},
     })
     useUserPreferencesContextMock.mockReturnValue({
@@ -453,7 +454,7 @@ describe("UsageAnalytics", () => {
         buildSiteAccount({ disabled }),
       ])
       vi.mocked(usageHistoryStorage.getStore).mockResolvedValue({
-        schemaVersion: 3,
+        schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION,
         accounts: {},
       })
       useUserPreferencesContextMock.mockReturnValue({
@@ -587,7 +588,10 @@ describe("UsageAnalytics", () => {
     vi.mocked(accountQueries.getAllAccountsOrThrow).mockResolvedValue([])
     vi.mocked(usageHistoryStorage.getStore)
       .mockRejectedValueOnce(new Error("Unsupported usage history schema"))
-      .mockResolvedValueOnce({ schemaVersion: 3, accounts: {} })
+      .mockResolvedValueOnce({
+        schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION,
+        accounts: {},
+      })
     render(<UsageAnalytics />, {
       withUserPreferencesProvider: false,
       withThemeProvider: false,
@@ -626,7 +630,10 @@ describe("UsageAnalytics", () => {
       referenceCostUsd: 0.000002,
     }
     vi.mocked(usageHistoryStorage.getStore)
-      .mockResolvedValueOnce({ schemaVersion: 3, accounts: { a: account } })
+      .mockResolvedValueOnce({
+        schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION,
+        accounts: { a: account },
+      })
       .mockRejectedValueOnce(new Error("read failed"))
     render(<UsageAnalytics />, {
       withUserPreferencesProvider: false,
@@ -663,7 +670,7 @@ describe("UsageAnalytics", () => {
       referenceCostUsd: 2,
     }
     vi.mocked(usageHistoryStorage.getStore).mockResolvedValue({
-      schemaVersion: 3,
+      schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION,
       accounts: { a: account },
     })
     render(<UsageAnalytics />, {

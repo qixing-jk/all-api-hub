@@ -16,6 +16,7 @@ import {
 } from "~/services/productAnalytics/contracts"
 import { tagStorage } from "~/services/tags/tagStorage"
 import type { SiteAccount } from "~/types"
+import { USAGE_HISTORY_STORE_SCHEMA_VERSION } from "~/types/usageHistory"
 import { createDeferred } from "~~/tests/test-utils/deferred"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
 
@@ -50,7 +51,7 @@ describe("useUsageAnalyticsData", () => {
       buildSiteAccount({ id: "active" }),
     ])
     vi.mocked(usageHistoryStorage.getStore).mockResolvedValue({
-      schemaVersion: 3,
+      schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION,
       accounts: {},
     })
     vi.spyOn(tagStorage, "getTagStore").mockRejectedValueOnce(
@@ -68,7 +69,7 @@ describe("useUsageAnalyticsData", () => {
       .mockReturnValueOnce(oldAccounts.promise)
       .mockResolvedValueOnce([buildSiteAccount({ id: "new" })])
     vi.mocked(usageHistoryStorage.getStore).mockResolvedValue({
-      schemaVersion: 3,
+      schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION,
       accounts: {},
     })
     const { result } = renderHook(() => useUsageAnalyticsData())
@@ -89,7 +90,7 @@ describe("useUsageAnalyticsData", () => {
         .mockReturnValueOnce(oldAccounts.promise)
         .mockReturnValueOnce(newAccounts.promise)
       vi.mocked(usageHistoryStorage.getStore).mockResolvedValue({
-        schemaVersion: 3,
+        schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION,
         accounts: {},
       })
       const { result } = renderHook(() => useUsageAnalyticsData())
@@ -120,7 +121,7 @@ describe("useUsageAnalyticsData", () => {
       pending.promise,
     )
     vi.mocked(usageHistoryStorage.getStore).mockResolvedValue({
-      schemaVersion: 3,
+      schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION,
       accounts: {},
     })
     const { result, unmount } = renderHook(() => useUsageAnalyticsData())
@@ -232,7 +233,7 @@ describe("useUsageAnalyticsData", () => {
       completionTokens: 10,
     }
     const initialStore = {
-      schemaVersion: 3,
+      schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION,
       accounts: { "account-a": history, disabled: history },
     } as const
 
@@ -242,7 +243,7 @@ describe("useUsageAnalyticsData", () => {
     vi.mocked(usageHistoryStorage.getStore)
       .mockResolvedValueOnce(initialStore)
       .mockResolvedValueOnce({
-        schemaVersion: 3,
+        schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION,
         accounts: { disabled: history },
       })
 
@@ -309,7 +310,10 @@ describe("useUsageAnalyticsData", () => {
     vi.mocked(accountConfigStore.readAccounts).mockResolvedValue([])
     vi.mocked(usageHistoryStorage.getStore)
       .mockRejectedValueOnce(new Error("Unsupported usage history schema"))
-      .mockResolvedValueOnce({ schemaVersion: 3, accounts: {} })
+      .mockResolvedValueOnce({
+        schemaVersion: USAGE_HISTORY_STORE_SCHEMA_VERSION,
+        accounts: {},
+      })
     const { result } = renderHook(() => useUsageAnalyticsData())
     await act(async () => {})
     expect(result.current.loadError).toBe("Unsupported usage history schema")
