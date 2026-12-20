@@ -5,6 +5,8 @@
 @import "./appearance.css";
 @import "./colors.css";
 @import "./themePresets.css";
+/* Keep workspace lengths inside the content entry's host rem isolation pass. */
+@import "../features/Verification/api/verificationWorkspace.css";
 
 @source "../../node_modules/streamdown/dist/*.js";
 

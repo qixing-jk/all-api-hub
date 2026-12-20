@@ -4,6 +4,11 @@ import { useTranslation } from "react-i18next"
 import { Alert, Button, Heading6 } from "~/components/ui"
 import { FloatingLayerProvider } from "~/components/ui/floating-layer"
 import { useVerificationWorkspace } from "~/features/Verification/api/useVerificationWorkspace"
+import {
+  VerificationModelContext,
+  type VerificationModelContextValue,
+} from "~/features/Verification/api/VerificationModelContext"
+import { VerificationSelectionContext } from "~/features/Verification/api/VerificationSelectionContext"
 import type { useVerificationConcurrency } from "~/hooks/verification/useVerificationConcurrency"
 import { cn } from "~/lib/utils"
 
@@ -11,14 +16,6 @@ import { VERIFICATION_SIDEBAR_SIDES } from "./types"
 import { VerificationConcurrencyControl } from "./VerificationConcurrencyControl"
 import { VerificationSidebarPanel } from "./VerificationSidebarPanel"
 import { VerificationWorkspaceToolbar } from "./VerificationWorkspaceToolbar"
-
-import "./verificationWorkspace.css"
-
-import {
-  VerificationModelContext,
-  type VerificationModelContextValue,
-} from "~/features/Verification/api/VerificationModelContext"
-import { VerificationSelectionContext } from "~/features/Verification/api/VerificationSelectionContext"
 
 /** One persistent test tree: split panes, or a full list/detail view on narrow screens. */
 export function VerificationTestSection({
