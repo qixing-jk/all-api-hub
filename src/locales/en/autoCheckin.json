@@ -268,7 +268,7 @@
   },
   "settings": {
     "continueWhenVerificationRequired": "Try check-in on the page when verification blocks it",
-    "continueWhenVerificationRequiredDesc": "Off by default. You can override this per account. When enabled, the extension tries opening the page so you can complete verification. You can turn on reminders under Website verification assistance. Sites that require a page for every check-in still open it when automatic check-in is enabled for the account.",
+    "continueWhenVerificationRequiredDesc": "Off by default. You can override this per account. When enabled, the extension tries opening the page so you can complete verification. You can turn on reminders under Website verification assistance. When off, no check-in page opens automatically for verification, including sites that always require a page.",
     "deterministicTimeDesc": "Pick the exact time (HH:mm) to start check-in when deterministic mode is enabled.",
     "deterministicTimeTitle": "Deterministic time",
     "enable": "Enable auto check-in",

@@ -264,7 +264,7 @@
   },
   "settings": {
     "continueWhenVerificationRequired": "Thử trên trang khi xác minh chặn điểm danh",
-    "continueWhenVerificationRequiredDesc": "Mặc định tắt. Bạn có thể thay đổi cho từng tài khoản. Khi bật, tiện ích sẽ thử mở trang để bạn tự xác minh. Bạn có thể bật lời nhắc trong “Hỗ trợ xác minh trang web”. Với các trang web luôn yêu cầu mở trang để điểm danh, trang vẫn mở khi tài khoản bật điểm danh tự động.",
+    "continueWhenVerificationRequiredDesc": "Mặc định tắt. Bạn có thể thay đổi cho từng tài khoản. Khi bật, tiện ích sẽ thử mở trang để bạn tự xác minh. Bạn có thể bật lời nhắc trong “Hỗ trợ xác minh trang web”. Khi tắt, trang điểm danh sẽ không tự mở, kể cả với các trang web luôn yêu cầu xác minh trên web.",
     "deterministicTimeDesc": "Khi bật chế độ cố định, hãy chọn thời gian cụ thể (HH:mm) để bắt đầu điểm danh.",
     "deterministicTimeTitle": "Thời gian cố định",
     "enable": "Bật điểm danh tự động",

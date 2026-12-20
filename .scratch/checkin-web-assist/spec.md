@@ -2,9 +2,11 @@
 
 ## 2026-12-20 决策更新
 
-以本节为准，下文保留初版设计。全局网页协助默认关闭，账号可覆盖。PM-Plan 和 NexaVlinks 已开启自动签到时直接执行网页签到，账号页说明开页及人工验证要求，不显示第二个开关。New API 的 Turnstile、PM-API 和 Loxo 仅在验证阻拦时按偏好额外开页。Qulink 使用独立积分接口，不适用该偏好。两类网页流程均可从人工验证失败结果打开签到页，只有继承关闭且可以配置的方式提示修改全局默认。
+以本节为准，下文保留初版设计。全局网页协助默认关闭，账号设置优先。PM-Plan 和 NexaVlinks 与 PM-API、New API 的 Turnstile 验证、Loxo 一样遵循该偏好。关闭时保留手动签到入口，仅继承全局关闭的账号提示修改全局默认。Qulink 使用独立积分接口，不适用该偏好。
 
-以 v4.15.0 和 main a854af1269 为对照，PM-Plan 此前受开关控制，NexaVlinks 已直接开页。复用两者既有网页动作与状态核对，沿用现有认证、站点类型、发现及奖励规则。参考 [PM-Plan](../pmplan/spec.md) 与 [NexaVlinks](../nexavlinks-checkin/spec.md) 的站点契约。账号和结果页共用签到方式定义。验证覆盖执行、账号编辑、结果操作和全局设置，见 [验收记录](./acceptance.md)。
+站点是否要求人工验证由签到状态描述。新建 PM-Plan 和需要验证码的 PM-API 账号采用通用自动签到默认值，保留用户明确选择。既有账号不迁移。账号关闭自动签到后，刷新时仍可查询已匹配方式的状态。开启网页协助不改变账号是否参与自动签到。
+
+v4.15.0 已对 PM-Plan 检查网页协助偏好，NexaVlinks 以前直接开页。此决策取代中间版本 6f7a747556 的原生网页例外。沿用 [PM-Plan](../pmplan/spec.md) 与 [NexaVlinks](../nexavlinks-checkin/spec.md) 既有网页动作和状态核对。见 [验收记录](./acceptance.md)。
 
 ## Owner 决策
 

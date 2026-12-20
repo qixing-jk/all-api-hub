@@ -264,7 +264,7 @@
   },
   "settings": {
     "continueWhenVerificationRequired": "被人机验证拦住后，打开网页尝试签到",
-    "continueWhenVerificationRequiredDesc": "默认关闭，可为每个账号单独设置。开启后，遇到人机验证时会尝试打开签到页，验证仍需你本人完成。可在「网站验证辅助」中开启提醒。只能通过网页签到的站点仍会按账号的自动签到设置打开网页。",
+    "continueWhenVerificationRequiredDesc": "默认关闭，可为每个账号单独设置。开启后，遇到人机验证时会尝试打开签到页，验证仍需你本人完成。可在「网站验证辅助」中开启提醒。关闭后，即使站点必须通过网页验证，也不会自动打开签到页。",
     "deterministicTimeDesc": "启用固定模式时，选择开始签到的具体时间（HH:mm）。",
     "deterministicTimeTitle": "固定时间",
     "enable": "启用自动签到",

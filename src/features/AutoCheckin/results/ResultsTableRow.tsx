@@ -20,7 +20,7 @@ import { AUTO_CHECKIN_TARGET_IDS } from "~/features/BasicSettings/components/tab
 import { ProtectionBypassHistoryLink } from "~/features/ProtectionBypass/components/ProtectionBypassHistoryLink"
 import { cn } from "~/lib/utils"
 import { resolveSelectedCheckInMethod } from "~/services/checkin/autoCheckin/discovery/inspection"
-import { getCheckInPageMode } from "~/services/checkin/autoCheckin/providers/registry"
+import { supportsCheckInWebAssist } from "~/services/checkin/autoCheckin/providers/registry"
 import type { SiteTypeMismatch } from "~/services/siteDetection/siteTypeMismatch"
 import type { CurrencyType, DisplaySiteData } from "~/types"
 import {
@@ -61,13 +61,13 @@ export default function ResultsTableRow({
     hasSiteTypeMismatch: Boolean(siteTypeMismatch),
     message,
   })
-  const recoveryPageMode =
+  const offerManualRecovery =
     result.status === CHECKIN_RESULT_STATUS.FAILED &&
-    result.reasonCode === AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED
-      ? getCheckInPageMode(result.methodId, account?.baseUrl)
-      : undefined
+    result.reasonCode ===
+      AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED &&
+    supportsCheckInWebAssist(result.methodId, account?.baseUrl)
   const shouldRecommendWebAssist =
-    recoveryPageMode === "verification" &&
+    offerManualRecovery &&
     account?.checkIn.continueWhenVerificationRequired === undefined &&
     globalWebAssistEnabled !== true
 
@@ -188,7 +188,7 @@ export default function ResultsTableRow({
       >
         <ResultsTableRowActions
           result={result}
-          offerManualRecovery={Boolean(recoveryPageMode)}
+          offerManualRecovery={offerManualRecovery}
           {...actionProps}
         />
       </TableCell>

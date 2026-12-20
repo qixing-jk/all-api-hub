@@ -43,9 +43,6 @@ export function AccountVerificationContinuation({
   // Inheriting must still show what it resolves to; the global default is off.
   const globalContinueWhenVerificationRequired =
     preferences?.autoCheckin?.continueWhenVerificationRequired === true
-  const resolvedContinueWhenVerificationRequired =
-    checkIn.continueWhenVerificationRequired ??
-    globalContinueWhenVerificationRequired
   return (
     <div className="flex flex-col gap-x-4 gap-y-density-2 sm:flex-row sm:items-start sm:justify-between">
       <div className="flex-1">
@@ -98,7 +95,7 @@ export function AccountVerificationContinuation({
         <SelectContent>
           <SelectItem value={VERIFICATION_CONTINUATION_VALUES.inherit}>
             {t(
-              resolvedContinueWhenVerificationRequired
+              globalContinueWhenVerificationRequired
                 ? "accountDialog:form.checkIn.verificationContinuation.inheritOn"
                 : "accountDialog:form.checkIn.verificationContinuation.inheritOff",
             )}

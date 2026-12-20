@@ -268,7 +268,7 @@
   },
   "settings": {
     "continueWhenVerificationRequired": "Bei blockierender Verifizierung Check-in auf der Seite versuchen",
-    "continueWhenVerificationRequiredDesc": "Standardmäßig aus, für jedes Konto einstellbar. Bei aktivierter Option versucht die Erweiterung, die Seite zu öffnen, damit du die Verifizierung abschließen kannst. Erinnerungen findest du unter „Unterstützung bei der Website-Verifizierung“. Ist die Seite für jeden Check-in erforderlich, öffnet sie sich bei aktivem automatischem Check-in des Kontos auch ohne diese Option.",
+    "continueWhenVerificationRequiredDesc": "Standardmäßig aus, für jedes Konto einstellbar. Bei aktivierter Option versucht die Erweiterung, die Seite zu öffnen, damit du die Verifizierung abschließen kannst. Erinnerungen findest du unter „Unterstützung bei der Website-Verifizierung“. Ist die Option deaktiviert, öffnet sich auch bei Websites, die immer eine Verifizierung auf der Seite verlangen, keine Check-in-Seite automatisch.",
     "deterministicTimeDesc": "Wählen Sie den genauen Zeitpunkt (HH:mm), um mit dem Check-in zu beginnen, wenn der deterministische Modus aktiviert ist.",
     "deterministicTimeTitle": "Deterministische Zeit",
     "enable": "Automatisches Einchecken aktivieren",

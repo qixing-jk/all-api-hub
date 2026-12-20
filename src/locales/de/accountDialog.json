@@ -207,7 +207,6 @@
       "automatic": {
         "enabled": "Aktivieren Sie den täglichen automatischen Check-in",
         "enabledDesc": "Ob dieses Konto am täglichen Check-in teilnimmt, wenn der globale automatische Check-in aktiviert ist",
-        "nativePageDesc": "Bei aktivem automatischem Check-in öffnet die Erweiterung die Check-in-Seite dieser Website. Schließe die Verifizierung dort selbst ab.",
         "pausedBySiteDesc": "Diese Einstellung bleibt erhalten; der automatische Check-in wird fortgesetzt, sobald die Website den Check-in aktiviert.",
         "pendingDesc": "Der automatische Check-in ist für dieses Konto aktiviert, wird aber erst nach Erkennung einer verfügbaren Methode ausgeführt."
       },
@@ -231,7 +230,7 @@
       },
       "manualVerification": {
         "desc": "Diese Seite verlangt vor dem Check-in ein CAPTCHA. Schließe die Verifizierung selbst auf der Check-in-Seite ab und prüfe, ob der heutige Check-in erledigt ist.",
-        "switchOffDesc": "Für dieses Konto ist der automatische Check-in standardmäßig aus. Aktiviere ihn, um zu wählen, ob die Check-in-Seite bei nötiger manueller Verifizierung automatisch geöffnet wird.",
+        "switchOffDesc": "Der automatische Check-in ist für dieses Konto deaktiviert. Die Web-Unterstützung bleibt daher inaktiv.",
         "title": "Check-in benötigt deine Verifizierung"
       },
       "method": {
@@ -292,7 +291,7 @@
         "unsupported": "Du kannst unten weiterhin eine externe Check-in-URL angeben."
       },
       "verificationContinuation": {
-        "desc": "Das Öffnen der Seite versucht nur, die Check-in-Schaltfläche anzuklicken. Meist musst du ein CAPTCHA selbst lösen; Erfolg ist nicht garantiert. Aktiviere Erinnerungen unter „Unterstützung bei der Website-Verifizierung → Wenn die Prüfung Sie braucht“ und öffne darüber das Verifizierungsfenster. Beim Beenden wird die Seite nicht geöffnet.",
+        "desc": "Die Erweiterung kann die Seite öffnen und versuchen, auf Check-in zu klicken. Die Verifizierung musst du selbst abschließen. Wenn du den Versuch beendest, bleibt die Seite geschlossen. Du kannst weiterhin manuell einchecken.",
         "inheritOff": "Global (Versuch beenden)",
         "inheritOn": "Global (auf Seite versuchen)",
         "label": "Wenn Verifizierung den Check-in blockiert",

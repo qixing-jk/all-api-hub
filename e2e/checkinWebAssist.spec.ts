@@ -101,10 +101,26 @@ test("web-assist capability, preference, and verification recovery in Chromium",
     account_info: { id: "661", access_token: "" },
     authType: AuthTypeEnum.Cookie,
     cookieAuth: { sessionCookie: "pmplan_session=fixture" },
-    checkIn: checkIn(
-      SITE_TYPES.PMPLAN,
-      AUTO_CHECKIN_METHOD_IDS.PmplanDailyCheckIn,
-    ),
+    checkIn: {
+      ...checkIn(SITE_TYPES.PMPLAN, AUTO_CHECKIN_METHOD_IDS.PmplanDailyCheckIn),
+      methodKnowledge: {
+        methods: {
+          [AUTO_CHECKIN_METHOD_IDS.PmplanDailyCheckIn]: {
+            detection: {
+              outcome: "matched",
+              evidence: { source: "probe", observedAt: Date.now() },
+            },
+            status: {
+              outcome: "known",
+              availability: "enabled",
+              today: "not_checked",
+              requiresManualVerification: true,
+              evidence: { source: "probe", observedAt: Date.now() },
+            },
+          },
+        },
+      },
+    },
   })
   await seedStoredAccounts(worker, [
     nativeAccount,
@@ -181,13 +197,12 @@ test("web-assist capability, preference, and verification recovery in Chromium",
     nativeDialog.getByRole("combobox", { name: "Check-in method" }),
   ).toBeVisible()
   await expect(
-    nativeDialog.getByText(/automatic check-in opens this site/),
+    nativeDialog.getByText("Check-in needs your verification"),
   ).toBeVisible()
-  await expect(
-    nativeDialog.getByRole("combobox", {
-      name: "After verification blocks check-in",
-    }),
-  ).toHaveCount(0)
+  const assistance = nativeDialog.getByRole("combobox", {
+    name: "After verification blocks check-in",
+  })
+  await expect(assistance).toContainText("Use global (end attempt)")
   const automatic = nativeDialog.getByRole("switch", {
     name: "Enable daily automatic check-in",
   })
@@ -195,10 +210,6 @@ test("web-assist capability, preference, and verification recovery in Chromium",
   const nativeSection = nativeDialog.getByTestId(
     ACCOUNT_MANAGEMENT_TEST_IDS.accountFormSectionCheckIn,
   )
-  const pending = nativeSection.getByText(
-    /it will not run until an available method is detected/,
-  )
-  await expect(pending).toBeVisible()
   await nativeSection.scrollIntoViewIfNeeded()
   await nativeSection.screenshot({
     path: testInfo.outputPath("11-native-section.png"),
@@ -209,16 +220,24 @@ test("web-assist capability, preference, and verification recovery in Chromium",
     path: testInfo.outputPath("07-native-page.png"),
     animations: "disabled",
   })
+  await assistance.click()
+  await page.getByRole("option", { name: "Try check-in on the page" }).click()
+  await expect(assistance).toContainText("Try check-in on the page")
   await automatic.click()
   await expect(automatic).not.toBeChecked()
+  await expect(assistance).toHaveCount(0)
   await expect(
-    nativeDialog.getByText(/automatic check-in opens this site/),
+    nativeSection.getByText(/Automatic check-in is off for this account/),
   ).toBeVisible()
-  await expect(pending).toHaveCount(0)
   await nativeDialog.screenshot({
     path: testInfo.outputPath("10-native-off.png"),
     animations: "disabled",
   })
+  await automatic.click()
+  await expect(assistance).toContainText("Try check-in on the page")
+  await assistance.click()
+  await page.getByRole("option", { name: "Use global (end attempt)" }).click()
+  await expect(assistance).toContainText("Use global (end attempt)")
   await page.keyboard.press("Escape")
 
   const timestamp = Date.now() - 60_000
@@ -245,6 +264,9 @@ test("web-assist capability, preference, and verification recovery in Chromium",
         status: CHECKIN_RESULT_STATUS.FAILED,
         methodId: AUTO_CHECKIN_METHOD_IDS.PmplanDailyCheckIn,
         reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+        messageKey:
+          "autoCheckin:providerFallback.verificationAssistanceDisabled",
+        messageParams: { checkInUrl: "https://plan.example.invalid/#/" },
         retryable: false,
       },
       [unsupportedId]: {
@@ -287,7 +309,7 @@ test("web-assist capability, preference, and verification recovery in Chromium",
   ).toBeVisible()
   await expect(
     nativeResult.getByRole("button", { name: "Change global default" }),
-  ).toHaveCount(0)
+  ).toBeVisible()
   await nativeResult.screenshot({
     path: testInfo.outputPath("08-native-result.png"),
     animations: "disabled",
@@ -357,7 +379,7 @@ test("web-assist capability, preference, and verification recovery in Chromium",
   )
   await expect(assistSetting).toBeVisible()
   await expect(assistSetting).toContainText(
-    "Sites that require a page for every check-in",
+    "including sites that always require a page",
   )
   await expect(assistSetting.getByRole("switch")).not.toBeChecked()
   await assistSetting.screenshot({
@@ -424,6 +446,7 @@ test("manual recovery opens the matched NexaVlinks puzzle page", async ({
       site_type: SITE_TYPES.SUB2API,
       checkIn: {
         automaticExecutionEnabled: true,
+        continueWhenVerificationRequired: false,
         selection: { mode: "automatic", methodId },
         methodKnowledge: {
           methods: {

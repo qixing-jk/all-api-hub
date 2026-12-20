@@ -207,7 +207,6 @@
       "automatic": {
         "enabled": "Habilitar check-in automático diário",
         "enabledDesc": "Se esta conta participa do check-in diário quando o check-in automático global está ativado",
-        "nativePageDesc": "Com o check-in automático ativo, a extensão abre a página de check-in deste site. Conclua a verificação na página.",
         "pausedBySiteDesc": "Esta configuração será mantida; o check-in automático será retomado quando o site habilitar o check-in.",
         "pendingDesc": "O check-in automático está ativado para esta conta, mas não será executado até que um método disponível seja detectado."
       },
@@ -231,7 +230,7 @@
       },
       "manualVerification": {
         "desc": "Este site exige um CAPTCHA antes do check-in. Conclua a verificação na página de check-in e confirme que o check-in de hoje foi concluído.",
-        "switchOffDesc": "O check-in automático fica desativado por padrão nesta conta. Ative-o para escolher se a página deve abrir automaticamente quando a verificação precisar da sua ajuda.",
+        "switchOffDesc": "O check-in automático está desativado para esta conta, por isso a assistência na página não será iniciada.",
         "title": "O check-in precisa da sua verificação"
       },
       "method": {
@@ -292,7 +291,7 @@
         "unsupported": "Você ainda pode usar um URL externo de check-in abaixo."
       },
       "verificationContinuation": {
-        "desc": "Abrir a página apenas tenta clicar no botão de check-in. Geralmente você ainda precisa resolver um CAPTCHA; o sucesso não é garantido. Ative lembretes em “Assistência para verificação de site → Quando a verificação precisa de você” e use-os para abrir a janela de verificação. Encerrar a tentativa não abre a página.",
+        "desc": "A extensão pode abrir a página e tentar clicar no botão de check-in. Você precisa concluir a verificação. Se encerrar a tentativa, a página não abrirá automaticamente. Você ainda pode fazer o check-in manualmente.",
         "inheritOff": "Global (encerrar tentativa)",
         "inheritOn": "Global (tentar na página)",
         "label": "Se a verificação bloquear o check-in",

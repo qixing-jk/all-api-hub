@@ -1,7 +1,10 @@
+import "~/services/checkin/autoCheckin/providers"
+
 import { http, HttpResponse } from "msw"
 import { afterEach, expect, it, vi } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
+import { completeAutoDetectedAccount } from "~/services/accounts/autoDetectCompletion/completion"
 import { pmplanCapabilities } from "~/services/apiAdapters/pmplan"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import { AuthTypeEnum } from "~/types"
@@ -13,6 +16,36 @@ import {
 import { installCookieTransport } from "~~/tests/test-utils/cookieTransport"
 
 afterEach(() => vi.restoreAllMocks())
+
+it("uses the shared participation default for a new PM-Plan account and inherits assistance", async () => {
+  installCookieTransport("pmplan_session", "plan.pmcat.top")
+  server.use(
+    http.get("https://plan.pmcat.top/api/me", () =>
+      HttpResponse.json({
+        user: { id: 661, username: "local" },
+        checkin: {
+          checked_in_today: false,
+          can_checkin: true,
+          today: "2026-11-28",
+          streak: 1,
+        },
+      }),
+    ),
+  )
+  const result = await completeAutoDetectedAccount({
+    url: "https://plan.pmcat.top",
+    requestedAuthType: AuthTypeEnum.Cookie,
+    cookieAuthSessionCookie: "pmplan_session=saved",
+    detected: { userId: "661", siteType: SITE_TYPES.PMPLAN },
+  })
+  expect(result.checkIn.automaticExecutionEnabled).toBe(true)
+  expect(result.checkIn.continueWhenVerificationRequired).toBeUndefined()
+  expect(
+    result.checkIn.methodKnowledge.methods["pmplan:daily-checkin"]?.status,
+  ).toMatchObject({
+    requiresManualVerification: true,
+  })
+})
 
 it.each([true, false])(
   "captures Cookie recovery before identity reads (success=%s)",

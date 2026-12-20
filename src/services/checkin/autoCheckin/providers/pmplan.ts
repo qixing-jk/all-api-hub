@@ -15,6 +15,7 @@ import type { SiteAccount } from "~/types"
 import type { AutoCheckinProvider } from "./contracts"
 import { detectWithStatusReadback } from "./detection"
 import { clickPmplanCheckInPage } from "./pmplanNativePageClick"
+import { getVerificationAssistanceBlock } from "./verificationContinuationPreference"
 
 const getStatus: NonNullable<AutoCheckinProvider["getStatus"]> = async (
   context,
@@ -66,7 +67,9 @@ export const pmplanProvider: AutoCheckinProvider = {
   },
   detect: (context) => detectWithStatusReadback(context, getStatus),
   getStatus,
-  checkIn(account, context) {
-    return clickPmplanCheckInPage(account as SiteAccount, context)
+  async checkIn(account, context) {
+    const siteAccount = account as SiteAccount
+    const blocked = await getVerificationAssistanceBlock(siteAccount)
+    return blocked ?? clickPmplanCheckInPage(siteAccount, context)
   },
 }

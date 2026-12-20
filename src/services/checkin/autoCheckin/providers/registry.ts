@@ -202,8 +202,8 @@ export type CheckInMethodPresentationMetadata = {
 }
 
 interface AutoCheckinMethodDefinitionBase {
-  /** Native claims always use a page. Verification assistance is optional. */
-  readonly pageMode?: "native" | "verification"
+  /** Whether the method consults the web assistance preference. */
+  readonly supportsWebAssist?: boolean
   readonly nativePagePath?: string
   /** Calendar used by the site to reset its daily check-in. Defaults to the device calendar. */
   readonly resetTimeZone?: string
@@ -421,7 +421,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     newAccountCompatibility: false,
   },
   [AUTO_CHECKIN_METHOD_IDS.PmplanDailyCheckIn]: {
-    pageMode: "native",
+    supportsWebAssist: true,
     id: AUTO_CHECKIN_METHOD_IDS.PmplanDailyCheckIn,
     siteTypes: [SITE_TYPES.PMPLAN],
     source: OFFICIAL_CHECK_IN_METHOD_SOURCE,
@@ -431,7 +431,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     newAccountCompatibility: false,
   },
   [AUTO_CHECKIN_METHOD_IDS.PmApiDailyCheckIn]: {
-    pageMode: "verification",
+    supportsWebAssist: true,
     id: AUTO_CHECKIN_METHOD_IDS.PmApiDailyCheckIn,
     siteTypes: [SITE_TYPES.PMAPI],
     source: OFFICIAL_CHECK_IN_METHOD_SOURCE,
@@ -533,7 +533,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     newAccountCompatibility: true,
   },
   [AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn]: {
-    pageMode: "verification",
+    supportsWebAssist: true,
     discoveryPriority: CHECK_IN_DISCOVERY_PRIORITIES.Generic,
     accountLogin: CHECK_IN_ACCOUNT_LOGIN_MODES.NativePage,
     id: AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
@@ -819,7 +819,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     newAccountCompatibility: false,
   },
   [AUTO_CHECKIN_METHOD_IDS.LoxoDailyCheckIn]: {
-    pageMode: "verification",
+    supportsWebAssist: true,
     presentation: { sourceNameKey: "methods.sources.loxo" },
     discoveryOrigins: [LOXO_ORIGIN],
     id: AUTO_CHECKIN_METHOD_IDS.LoxoDailyCheckIn,
@@ -937,7 +937,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     newAccountCompatibility: false,
   },
   [AUTO_CHECKIN_METHOD_IDS.NexaVlinksDailyCheckIn]: {
-    pageMode: "native",
+    supportsWebAssist: true,
     presentation: { sourceNameKey: "methods.sources.nexavlinks" },
     // Public settings advertised these API addresses on 2026-11-15; the latter
     // addresses are not declarations of console aliases or shared accounts.
@@ -1176,20 +1176,20 @@ export function supportsCheckInStatusReadback(
 }
 
 /** Qulink uses a points API even though it shares the New API method ID. */
-export function getCheckInPageMode(
+export function supportsCheckInWebAssist(
   methodId: string | null | undefined,
   siteUrl?: string,
-): AutoCheckinMethodDefinition["pageMode"] {
-  if (!isCheckInMethodId(methodId)) return undefined
+): boolean {
+  if (!isCheckInMethodId(methodId)) return false
   if (
     methodId === AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn &&
     siteUrl &&
     isQulinkBaseUrl(siteUrl)
   )
-    return undefined
+    return false
   const definition: AutoCheckinMethodDefinition =
     AUTO_CHECKIN_METHOD_DEFINITIONS[methodId]
-  return definition.pageMode
+  return definition.supportsWebAssist === true
 }
 
 /**

@@ -90,10 +90,8 @@ export type CheckInMethodStatus =
       today?: (typeof CHECK_IN_METHOD_TODAY_STATUSES)[keyof typeof CHECK_IN_METHOD_TODAY_STATUSES]
       /**
        * Claiming the grant on this deployment requires the site's own human
-       * verification (for example a slider). Probe-sourced: it explains why
-       * automatic execution cannot finish unattended and feeds the account's
-       * page-assistance choice. Optional so older knowledge and other providers
-       * keep their meaning.
+       * verification (for example a slider). This describes the site only.
+       * Participation and permission to open the page are separate preferences.
        */
       requiresManualVerification?: boolean
       /** Reset timezone confirmed by this deployment's status protocol. */

@@ -25,10 +25,10 @@ import {
   getAutoCheckinCandidateMethodIds,
   getAutoCheckinMethodSource,
   getCheckInResetTimeZone,
-  getCheckInPageMode,
   getLegacyAutoCheckinMethodIds,
   getNewAccountCompatibilityMethodIds,
   supportsCheckInStatusReadback,
+  supportsCheckInWebAssist,
 } from "~/services/checkin/autoCheckin/providers/registry"
 import type {
   AutoCheckinMethodDefinition,
@@ -68,29 +68,26 @@ const getAnyrouterRegistration = () =>
   registrationFor(AUTO_CHECKIN_METHOD_IDS.AnyrouterDailyCheckIn)
 
 describe("autoCheckinMethodRegistry", () => {
-  it("separates native execution from optional verification assistance", () => {
+  it("offers the preference for methods that honor web assistance", () => {
     const methods = Object.values(AUTO_CHECKIN_METHOD_DEFINITIONS)
-    const methodsFor = (mode: "native" | "verification") =>
+    expect(
       methods
-        .filter(({ id }) => getCheckInPageMode(id) === mode)
-        .map(({ id }) => id)
-
-    expect(methodsFor("native")).toEqual([
+        .filter(({ id }) => supportsCheckInWebAssist(id))
+        .map(({ id }) => id),
+    ).toEqual([
       AUTO_CHECKIN_METHOD_IDS.PmplanDailyCheckIn,
-      AUTO_CHECKIN_METHOD_IDS.NexaVlinksDailyCheckIn,
-    ])
-    expect(methodsFor("verification")).toEqual([
       AUTO_CHECKIN_METHOD_IDS.PmApiDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.LoxoDailyCheckIn,
+      AUTO_CHECKIN_METHOD_IDS.NexaVlinksDailyCheckIn,
     ])
     expect(
-      getCheckInPageMode(
+      supportsCheckInWebAssist(
         AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
         "https://qulink.cyou",
       ),
-    ).toBeUndefined()
-    expect(getCheckInPageMode("unknown-method")).toBeUndefined()
+    ).toBe(false)
+    expect(supportsCheckInWebAssist("unknown-method")).toBe(false)
   })
 
   it.each([

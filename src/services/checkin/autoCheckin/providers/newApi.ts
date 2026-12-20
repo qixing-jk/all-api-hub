@@ -76,7 +76,7 @@ import {
   resolveProviderErrorResult,
 } from "~/services/checkin/autoCheckin/providers/shared"
 import type { AutoCheckinProviderOutcome } from "~/services/checkin/autoCheckin/providers/types"
-import { resolveVerificationContinuation } from "~/services/checkin/autoCheckin/providers/verificationContinuationPreference"
+import { getVerificationAssistanceBlock } from "~/services/checkin/autoCheckin/providers/verificationContinuationPreference"
 import { isCheckInObservationCurrent } from "~/services/checkin/statusObservation"
 import type { ProtectionBypassExecution } from "~/services/protectionBypass/contracts"
 import type { SiteAccount } from "~/types"
@@ -522,14 +522,10 @@ async function checkinNewApi(
         return nativeFallback(responseMessage)
 
       if (responseMessage && isTurnstileRequiredMessage(responseMessage)) {
-        if (!(await resolveVerificationContinuation(account.checkIn))) {
-          const checkInUrl = await resolveCheckInUrl(account)
+        const blocked = await getVerificationAssistanceBlock(account)
+        if (blocked) {
           return {
-            status: CHECKIN_RESULT_STATUS.FAILED,
-            reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
-            messageKey:
-              AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS.verificationAssistanceDisabled,
-            messageParams: { checkInUrl: checkInUrl ?? account.site_url },
+            ...blocked,
             rawMessage: responseMessage,
             ...(configuredLogin ? { data: checkinResponse } : {}),
           }

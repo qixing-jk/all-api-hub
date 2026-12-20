@@ -59,13 +59,13 @@ describe("account dialog auto-detect draft mapping", () => {
     },
   )
   it.each([false, true])(
-    "keeps a captcha deployment off unless the user opted in: %s",
-    (optedIn) => {
+    "keeps PM-API automatic check-in on unless the user opted out: %s",
+    (optedOut) => {
       const nextCheckIn = buildCheckInConfig({
-        automaticExecutionEnabled: false,
+        automaticExecutionEnabled: true,
       })
       const draft = createEmptyAccountDialogDraft(SITE_TYPES.PMAPI)
-      draft.checkIn.automaticExecutionEnabled = true
+      draft.checkIn.automaticExecutionEnabled = false
       const merged = buildDraftFromAutoDetectResult({
         draft,
         resultData: {
@@ -81,11 +81,11 @@ describe("account dialog auto-detect draft mapping", () => {
         nextSiteType: SITE_TYPES.PMAPI,
         nextCheckIn,
         preserveExistingCheckIn: false,
-        automaticExecutionPreferenceChanged: optedIn,
+        automaticExecutionPreferenceChanged: optedOut,
         mode: DIALOG_MODES.ADD,
         policy: getAccountDialogSitePolicy(SITE_TYPES.PMAPI),
       })
-      expect(merged.checkIn.automaticExecutionEnabled).toBe(optedIn)
+      expect(merged.checkIn.automaticExecutionEnabled).toBe(!optedOut)
     },
   )
   it.each([

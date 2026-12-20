@@ -6,10 +6,6 @@ import {
   CHECK_IN_PROVIDER_READINESS_REASONS,
 } from "~/constants/checkIn"
 import { createAccountApiRequestFromStoredAccount } from "~/services/accounts/utils/apiServiceRequest"
-import {
-  resolveAccountSiteRouteUrl,
-  SITE_ROUTE_KINDS,
-} from "~/services/accounts/utils/siteRouteResolver"
 import { PMAPI_ENDPOINTS } from "~/services/apiService/pmapi/constants"
 import { fetchPmApiIdentity } from "~/services/apiService/pmapi/identity"
 import { performPmApiCheckIn } from "~/services/apiService/pmapi/rewards"
@@ -41,7 +37,7 @@ import {
   resolveProviderErrorResult,
 } from "./shared"
 import type { AutoCheckinProviderOutcome } from "./types"
-import { resolveVerificationContinuation } from "./verificationContinuationPreference"
+import { getVerificationAssistanceBlock } from "./verificationContinuationPreference"
 
 /**
  * The console's own refusal copy. A `checkin` captcha scene means the site
@@ -119,26 +115,9 @@ async function resolveVerificationRequired(
   message: string,
   context: AutoCheckinProviderContext,
 ): Promise<AutoCheckinProviderOutcome> {
-  if (await resolveVerificationContinuation(account.checkIn ?? {})) {
-    return clickNativeCheckInPage(account, context)
-  }
-
-  const checkInUrl = await resolveAccountSiteRouteUrl(
-    {
-      baseUrl: account.site_url,
-      siteType: account.site_type,
-      checkIn: account.checkIn,
-    },
-    SITE_ROUTE_KINDS.CheckIn,
-  )
-  return {
-    status: CHECKIN_RESULT_STATUS.FAILED,
-    reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
-    messageKey:
-      AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS.verificationAssistanceDisabled,
-    messageParams: { checkInUrl: checkInUrl ?? account.site_url },
-    rawMessage: message,
-  }
+  const blocked = await getVerificationAssistanceBlock(account)
+  if (blocked) return { ...blocked, rawMessage: message }
+  return clickNativeCheckInPage(account, context)
 }
 
 export const pmApiProvider: AutoCheckinProvider = {

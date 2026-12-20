@@ -1639,8 +1639,6 @@ describe("AccountDialog AccountForm", () => {
 
     render(<AccountForm {...withSitePolicy(props)} />)
 
-    // The deployment fact is always stated, and with the switch off it also
-    // explains why the account starts out of the run.
     expect(
       await screen.findByText(
         "accountDialog:form.checkIn.manualVerification.title",
@@ -1668,7 +1666,7 @@ describe("AccountDialog AccountForm", () => {
     ).not.toBeInTheDocument()
   })
 
-  it("keeps the pending status visible alongside the native page explanation", async () => {
+  it("keeps the pending status visible alongside the web assistance choice", async () => {
     const props = createProps()
     props.draft.siteType = SITE_TYPES.PMPLAN
     props.draft.checkIn = createCheckIn({
@@ -1681,9 +1679,9 @@ describe("AccountDialog AccountForm", () => {
     }
     render(<AccountForm {...withSitePolicy(props)} />)
     expect(
-      await screen.findByText(
-        "accountDialog:form.checkIn.automatic.nativePageDesc",
-      ),
+      await screen.findByRole("combobox", {
+        name: "accountDialog:form.checkIn.verificationContinuation.label",
+      }),
     ).toBeVisible()
     expect(
       screen.getByText("accountDialog:form.checkIn.automatic.pendingDesc"),
@@ -1691,7 +1689,7 @@ describe("AccountDialog AccountForm", () => {
   })
 
   it.each([true, false])(
-    "explains that native check-in opens a page without offering another switch (automatic=%s)",
+    "offers PM-Plan web assistance only for participating accounts (automatic=%s)",
     async (automaticExecutionEnabled) => {
       const props = createProps()
       props.draft.siteType = SITE_TYPES.PMPLAN
@@ -1711,19 +1709,22 @@ describe("AccountDialog AccountForm", () => {
 
       expect(
         await screen.findByText(
-          "accountDialog:form.checkIn.automatic.nativePageDesc",
+          "accountDialog:form.checkIn.manualVerification.title",
         ),
       ).toBeVisible()
-      expect(
-        screen.queryByRole("combobox", {
-          name: "accountDialog:form.checkIn.verificationContinuation.label",
-        }),
-      ).not.toBeInTheDocument()
-      expect(
-        screen.queryByText(
-          "accountDialog:form.checkIn.manualVerification.switchOffDesc",
-        ),
-      ).not.toBeInTheDocument()
+      const choice = screen.queryByRole("combobox", {
+        name: "accountDialog:form.checkIn.verificationContinuation.label",
+      })
+      const offNotice = screen.queryByText(
+        "accountDialog:form.checkIn.manualVerification.switchOffDesc",
+      )
+      if (automaticExecutionEnabled) {
+        expect(choice).toBeVisible()
+        expect(offNotice).not.toBeInTheDocument()
+      } else {
+        expect(choice).not.toBeInTheDocument()
+        expect(offNotice).toBeVisible()
+      }
     },
   )
 
@@ -1765,6 +1766,11 @@ describe("AccountDialog AccountForm", () => {
 
   it.each([
     [true, "accountDialog:form.checkIn.verificationContinuation.off", false],
+    [
+      true,
+      "accountDialog:form.checkIn.verificationContinuation.inheritOff",
+      undefined,
+    ],
     [
       false,
       "accountDialog:form.checkIn.verificationContinuation.inheritOff",

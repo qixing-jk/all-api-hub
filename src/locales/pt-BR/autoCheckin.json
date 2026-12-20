@@ -272,7 +272,7 @@
   },
   "settings": {
     "continueWhenVerificationRequired": "Tentar na página se a verificação bloquear o check-in",
-    "continueWhenVerificationRequiredDesc": "Desativado por padrão. Você pode alterar por conta. Se ativado, a extensão tenta abrir a página para você concluir a verificação. Ative lembretes em “Assistência para verificação de site”. Nos sites que sempre exigem a página, ela abre quando o check-in automático da conta está ativo, mesmo com esta opção desativada.",
+    "continueWhenVerificationRequiredDesc": "Desativado por padrão. Você pode alterar por conta. Se ativado, a extensão tenta abrir a página para você concluir a verificação. Ative lembretes em “Assistência para verificação de site”. Com a opção desativada, a página de check-in não abre automaticamente, mesmo em sites que sempre exigem verificação na página.",
     "deterministicTimeDesc": "Escolha o horário exato (HH:mm) para iniciar o check-in quando o modo determinístico estiver habilitado.",
     "deterministicTimeTitle": "Horário fixo",
     "enable": "Habilitar check-in automático",

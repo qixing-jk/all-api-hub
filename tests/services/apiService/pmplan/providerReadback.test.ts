@@ -3,6 +3,8 @@ import { afterEach, expect, it, vi } from "vitest"
 
 import { pmplanProvider } from "~/services/checkin/autoCheckin/providers/pmplan"
 import { clickPmplanCheckInPage } from "~/services/checkin/autoCheckin/providers/pmplanNativePageClick"
+import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
+import { userPreferences } from "~/services/preferences/userPreferences"
 import { AuthTypeEnum } from "~/types"
 import { server } from "~~/tests/msw/server"
 import { installCookieTransport } from "~~/tests/test-utils/cookieTransport"
@@ -93,20 +95,39 @@ it("reports an expired session as unknown without claiming a completed check-in"
   ).toMatchObject({ outcome: "unknown", attemptedAt: 123 })
   expect(clickPmplanCheckInPage).not.toHaveBeenCalled()
 })
-it.each([undefined, false, true])(
-  "executes PM-Plan on its native page regardless of optional assistance (%s)",
-  async (enabled) => {
+it.each([
+  [false, undefined, false],
+  [true, undefined, true],
+  [false, true, true],
+  [true, false, false],
+] as const)(
+  "respects verification assistance (global=%s, account=%s, opens=%s)",
+  async (globalEnabled, override, opens) => {
+    vi.spyOn(userPreferences, "getPreferences").mockResolvedValue({
+      ...DEFAULT_PREFERENCES,
+      autoCheckin: {
+        ...DEFAULT_PREFERENCES.autoCheckin!,
+        continueWhenVerificationRequired: globalEnabled,
+      },
+    })
     const saved = account()
     saved.checkIn = {
       ...saved.checkIn,
       automaticExecutionEnabled: true,
-      continueWhenVerificationRequired: enabled,
+      continueWhenVerificationRequired: override,
     }
     const result = await pmplanProvider.checkIn(saved, {} as never)
-    expect(clickPmplanCheckInPage).toHaveBeenCalledExactlyOnceWith(saved, {})
+    expect(clickPmplanCheckInPage).toHaveBeenCalledTimes(opens ? 1 : 0)
     expect(result).toMatchObject({
       status: "failed",
       reasonCode: "manual_verification_required",
     })
+    if (!opens) {
+      expect(result).toMatchObject({
+        messageKey:
+          "autoCheckin:providerFallback.verificationAssistanceDisabled",
+        messageParams: { checkInUrl: "https://plan.pmcat.top/#/" },
+      })
+    }
   },
 )
