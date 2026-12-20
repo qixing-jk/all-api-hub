@@ -50,6 +50,7 @@
     "promptConfirmBatch_other": "檢測到 {{count}} 個疑似兌換碼，請選擇要為當前站點嘗試自動兌換的兌換碼。",
     "promptSettingsLink": "開啟兌換助手設定",
     "promptTitle": "兌換助手",
+    "redeemedUnknownAmount": "兌換成功。站點未報告到賬積分，請刷新帳戶餘額確認。",
     "redeemFailed": "兌換失敗，請稍後重試。",
     "redeemLoading": "正在嘗試兌換，請稍候…",
     "redeemSuccess": "兌換成功，到帳額度：{{amount}}",

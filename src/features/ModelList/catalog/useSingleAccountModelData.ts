@@ -127,6 +127,7 @@ export function useSingleAccountModelData(params: {
         loadScope: queryClient,
         abortSignal: signal,
         bypassPricingCache: queryClient.getQueryState(queryKey)?.isInvalidated,
+        forSelectedAccount: true,
       })
       directLoadCacheHitRef.current = result.cacheHit ?? false
       return result

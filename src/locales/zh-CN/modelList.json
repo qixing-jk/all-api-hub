@@ -444,7 +444,7 @@
     "createdSecretUnavailable": "站点暂时无法提供新密钥的完整值，因此无法复制。可前往密钥管理查看新密钥。",
     "createErrorTitle": "创建密钥失败",
     "createFailed": "创建失败：{{error}}",
-    "createGroupAutoSelectedHint": "该模型仅支持此分组，将自动使用它创建密钥。",
+    "createGroupAutoSelectedHint": "创建密钥时将自动使用此分组。",
     "createGroupHint": "请选择分组（仅列出该模型可用分组）。",
     "createGroupLabel": "新密钥分组",
     "createGroupPlaceholder": "请选择分组",
@@ -653,6 +653,11 @@
     "scrollRight": "向右滚动厂商标签",
     "unclassified": "未分类",
     "unclassifiedDescription": "无法识别模型厂商；这并不表示该模型不可用。"
+  },
+  "publishedGroupFilter": {
+    "expand": "展开公开分组",
+    "hint": "费率适用于所列分组。实际扣费取决于所用密钥和计费条件。",
+    "label": "公开分组"
   },
   "quotaBilling": {
     "adjustments": "额外计费因素：{{names}}。",
@@ -885,6 +890,7 @@
     "profileBadge": "凭据：{{name}} · {{host}}",
     "profileOption": "API 凭据：{{name}} · {{host}}",
     "providerCatalogBadge": "{{provider}} · 提供商模型目录",
+    "publicCatalogBadge": "{{provider}} · 公开模型目录",
     "siteAndGroup": "站点与分组",
     "siteAndRoute": "站点与线路"
   },

@@ -109,7 +109,7 @@ For a focused check, run `pnpm e2e e2e/modelCardPreview.spec.ts e2e/modelCardAcc
 
 ### Coverage by primary site
 
-The [registry check](../../tests/features/DevPanel/modelCardScenarios.test.ts) compares the union of account and management identifiers with the primary assignments and checks every applicable account source against the actual replay results. The 54 identifiers include 46 with a model source (38 direct, six provider catalogs and two runtime-key catalogs), one without a source and seven management-only types. The 62 packets produce 75 cards. A packet can return several models, or none. Shapes organize the samples. They never select a layout.
+The [registry check](../../tests/features/DevPanel/modelCardScenarios.test.ts) compares the union of account and management identifiers with the primary assignments and checks every applicable account source against the actual replay results. The 57 identifiers include 49 with a model source (40 direct, seven provider catalogs and two runtime-key catalogs), one without a source and seven management-only types. The 65 packets produce 79 cards. A packet can return several models, or none. Shapes organize the samples. They never select a layout.
 
 | Shape | Sites | Packets | Cards | Distinguishing cases |
 | --- | ---: | ---: | ---: | --- |
@@ -118,8 +118,8 @@ The [registry check](../../tests/features/DevPanel/modelCardScenarios.test.ts) c
 | 03 Group access | 2 | 5 | 7 | PM-API candidates, unknown, empty and unpriced groups. Cubence flat, scheduled and tiered prices |
 | 04 Mixed routes | 3 | 4 | 7 | Automatic, pinned and restored offers, missing multipliers, endpoint overrides and conditional units |
 | 05 Bindings and preferences | 3 | 7 | 9 | Key-bound rates, image sizes, missing groups, runtime IDs, routing context and simulated saves |
-| 06 Catalog details | 6 | 9 | 12 | Public, personalized and fallback catalogs, specifications, cache lifetimes, regional currency and incomplete rates |
-| 07 Unit and mixed pricing | 4 | 4 | 7 | Daya discounted text and image placeholder, Refable conditional call price, PM-Plan eligibility and channel minima, Grsai credits and variable cost |
+| 06 Catalog details | 7 | 10 | 13 | GPT-GOD group credits, public, personalized and fallback catalogs, specifications, cache lifetimes, regional currency and incomplete rates |
+| 07 Unit and mixed pricing | 6 | 6 | 10 | Daya discounted text and image placeholder, Refable conditional call price, PM-Plan eligibility and channel minima, Grsai credits and variable cost |
 | 08 Meters and references | 5 | 6 | 6 | Promotion windows, missing inputs, unpriced extras and independent official, VIP and text references |
 | 09 Native quota | 3 | 3 | 4 | Token consumption, real zero output, adjustments, label-only and unpriced rows |
 | 10 IDs and unavailable sources | 11 | 4 | 3 | Runtime IDs, disabled pricing, empty discovery, one unsupported account type and seven management-only types |

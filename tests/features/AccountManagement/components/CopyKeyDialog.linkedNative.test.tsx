@@ -142,6 +142,29 @@ describe("CopyKeyDialog linked native keys", () => {
     expect(screen.queryByText(profile.apiKey)).not.toBeInTheDocument()
   })
 
+  it("keeps reveal, copy and verification unavailable when the provider suffix changes", async () => {
+    listAccountKeyResourcesMock.mockResolvedValue({
+      items: [
+        {
+          ...facts,
+          maskedLabel: "fe_oa_••••••••••••8ab6",
+          keyMask: { prefix: "", suffix: "8ab6" },
+        },
+      ],
+    })
+    await renderExpandedKey()
+    expect(screen.getByText("fe_o••••••8ab6")).toBeVisible()
+    expect(screen.queryByText(profile.apiKey)).not.toBeInTheDocument()
+    for (const name of [
+      "keyManagement:actions.showKey",
+      "common:actions.copyKey",
+      "common:actions.export",
+      "keyManagement:actions.verifyApi",
+    ]) {
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument()
+    }
+  })
+
   it("hides a revealed secret after unlinking and relinking the same profile", async () => {
     const { user, view } = await renderExpandedKey()
     await user.click(

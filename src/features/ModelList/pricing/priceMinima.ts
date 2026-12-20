@@ -20,7 +20,7 @@ import { normalizeVideoQuality } from "~/services/modelPricing/videoQuality"
 /** Normalized comparison values for a monetary quote or native quota asset. */
 export interface ComparablePrice {
   asset: string
-  unit: QuoteResult["unit"]
+  unit: QuoteResult["unit"] | "second"
   primary: number | null
   secondary: number | null
 }
@@ -28,7 +28,7 @@ export interface ComparablePrice {
 /** Identifies quotes with the same price asset and billed unit. */
 export function priceComparisonDomain(
   asset: string,
-  unit: QuoteResult["unit"],
+  unit: ComparablePrice["unit"],
 ) {
   return JSON.stringify([asset, unit])
 }

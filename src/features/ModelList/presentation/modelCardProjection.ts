@@ -643,7 +643,10 @@ function projectSections(
     quote: detailQuote,
     showPricingDetails: showPublishedPricingDetails,
   })
-  const hasDetails = !!modelDetails || hasPresentationDetails
+  const hasDetails =
+    !!modelDetails ||
+    hasPresentationDetails ||
+    !!model.presentation?.descriptionInDetails
   const showRouteList =
     !selectedRouteDetails ||
     routeCount > 1 ||
@@ -825,7 +828,8 @@ export function projectModelCard(input: CardItem, context: CardContext) {
     verification: {
       modelId: model.model_name,
       groups:
-        accessState === MODEL_GROUP_ACCESS_STATES.KNOWN
+        accessState === MODEL_GROUP_ACCESS_STATES.KNOWN ||
+        accessState === MODEL_GROUP_ACCESS_STATES.PUBLISHED
           ? activeGroupContext.actionGroups
           : accessState !== MODEL_GROUP_ACCESS_STATES.NOT_APPLICABLE &&
               supportedGroups.length

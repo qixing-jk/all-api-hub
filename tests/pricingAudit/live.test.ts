@@ -14,6 +14,36 @@ import {
 } from "~/services/modelPricing/audit/session"
 import { pricingWirePacket } from "~/services/modelPricing/audit/wire"
 
+it("scans GPT-GOD group details without recording group identifiers or treating the directory as prices", () => {
+  const url = "https://gptgod.online/api/user/groups"
+  const body = {
+    multiplier: 2,
+    pricing: [
+      {
+        input_credits: 30,
+        output_credits: 75,
+        tiers: [{ min: 0, cached_credits: 3 }],
+      },
+    ],
+  }
+  expect(pricingWirePacket(S.GPTGOD, url, { data: [] })).toBeUndefined()
+  const packet = pricingWirePacket(undefined, url + "/group%2Fone", {
+    code: 0,
+    data: body,
+  })
+  expect(packet).toEqual({ site: S.GPTGOD, source: AUDIT_SOURCES.Public, body })
+  const rows = scanPricingPacket(S.GPTGOD, AUDIT_SOURCES.Public, packet?.body)
+  expect(rows.filter(needsPricingReview)).toEqual([])
+  expect(rows.map((row) => row.path)).toEqual(
+    expect.arrayContaining([
+      "multiplier",
+      "pricing[].input_credits",
+      "pricing[].tiers[].cached_credits",
+    ]),
+  )
+  expect(JSON.stringify(rows)).not.toContain("group%2Fone")
+})
+
 it("recognizes the Weiwan storefront rate fields before projection", () => {
   const packet = pricingWirePacket(
     undefined,

@@ -30,6 +30,7 @@ function getAccountSecrets(account: SiteAccount): string[] {
     account.sub2apiAuth?.refreshToken,
     account.kimiOpenPlatformAuth?.refreshToken,
     account.aimlApiAuth?.apiKey,
+    account.gptGodBackupKey,
   ]
     .filter((secret): secret is string => Boolean(secret))
     .sort((a, b) => b.length - a.length)

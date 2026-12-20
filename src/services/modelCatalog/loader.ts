@@ -489,6 +489,7 @@ export async function loadAccountCatalogSource(params: {
   abortSignal?: AbortSignal
   bypassPricingCache?: boolean
   includeRuntimeKeyCatalogs?: boolean
+  forSelectedAccount?: boolean
 }): Promise<AccountPricingQueryResult & { cacheHit?: boolean }> {
   const { account, abortSignal } = params
   const readiness = resolveModelListAccountSourceReadiness(account)
@@ -503,17 +504,37 @@ export async function loadAccountCatalogSource(params: {
           })
         : await loadProviderModelCatalogPricing({ capability, abortSignal })
     const failure = result.personalizedFailure
+    const source = result.pricing.model_list_source
+    const selectedAccountActions = params.forSelectedAccount
+      ? capability.selectedAccountActionPolicy
+      : undefined
     const sourceIdentity =
-      result.pricing.model_list_source?.catalogScope ===
-      MODEL_CATALOG_SCOPES.PERSONALIZED
+      source?.catalogScope === MODEL_CATALOG_SCOPES.PERSONALIZED
         ? createPersonalizedCatalogModelListSourceIdentity(account.id)
         : createProviderCatalogModelListSourceIdentity({
             sourceId: capability.source.id,
             provider: capability.source.provider,
             providerName: capability.source.displayName,
+            catalogUrl: capability.source.catalogUrl,
+            ...(capability.selectedAccountActionPolicy && {
+              hasSelectedAccount: Boolean(selectedAccountActions),
+            }),
           })
+    const pricing =
+      source && selectedAccountActions
+        ? {
+            ...result.pricing,
+            model_list_source: {
+              ...source,
+              actionPolicy: {
+                ...source.actionPolicy,
+                ...selectedAccountActions,
+              },
+            },
+          }
+        : result.pricing
     return {
-      contexts: [{ account, pricing: result.pricing, sourceIdentity }],
+      contexts: [{ account, pricing, sourceIdentity }],
       cacheHit: result.cacheHit,
       ...(failure
         ? { partialFailureCount: 1, partialFailureErrors: [failure.error] }

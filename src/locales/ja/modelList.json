@@ -445,7 +445,7 @@
     "createdSecretUnavailable": "サイトから新しいキーの完全な値を取得できないため、コピーできません。キー管理で作成したキーを確認できます。",
     "createErrorTitle": "キーを作成できませんでした",
     "createFailed": "作成に失敗しました: {{error}}",
-    "createGroupAutoSelectedHint": "このモデルはこのグループのみ対応しています。キー作成時に自動的に使用されます。",
+    "createGroupAutoSelectedHint": "キー作成時にこのグループが自動的に使用されます。",
     "createGroupHint": "グループを選択してください。このモデルに対応するグループのみ表示されます。",
     "createGroupLabel": "新しいキーのグループ",
     "createGroupPlaceholder": "グループを選択",
@@ -655,6 +655,11 @@
     "scrollRight": "ベンダータブを右にスクロール",
     "unclassified": "未分類",
     "unclassifiedDescription": "ベンダーを特定できませんでしたが、モデルが利用できないという意味ではありません。"
+  },
+  "publishedGroupFilter": {
+    "expand": "公開グループを展開",
+    "hint": "料金は表示されたグループに適用されます。実際の請求額は、使用するキーと課金条件によって異なります。",
+    "label": "公開グループ"
   },
   "quotaBilling": {
     "adjustments": "追加の課金要素：{{names}}。",
@@ -887,6 +892,7 @@
     "profileBadge": "認証情報: {{name}} · {{host}}",
     "profileOption": "API 認証情報: {{name}} · {{host}}",
     "providerCatalogBadge": "{{provider}} · プロバイダーモデルカタログ",
+    "publicCatalogBadge": "{{provider}} · 公開モデルカタログ",
     "siteAndGroup": "サイトとグループ",
     "siteAndRoute": "サイトとルート"
   },

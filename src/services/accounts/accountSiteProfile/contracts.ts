@@ -51,6 +51,7 @@ export type AccountSiteModelListDisplayCapabilitySource =
 
 export const ACCOUNT_SITE_MODEL_LIST_GROUP_SEMANTICS = {
   ACCOUNT_OR_RUNTIME_KEY: "account-or-runtime-key",
+  PUBLISHED_CATALOG: "published-catalog",
   NOT_APPLICABLE: "not-applicable",
 } as const
 

@@ -92,6 +92,7 @@ const facts = (
   ref,
   displayName: key.name || `Key ${key.suffix}`,
   maskedLabel: `sk-emr-••••${key.suffix}`,
+  keyMask: key.suffix ? { prefix: "", suffix: key.suffix } : undefined,
   runtimeSecret: undefined,
   status:
     key.status === EMRANK_KEY_STATUS.Enabled

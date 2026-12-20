@@ -52,6 +52,7 @@
     "promptConfirmBatch_other": "Se detectaron {{count}} posibles códigos de canje en esta página. Selecciona códigos para canjear automáticamente en este sitio.",
     "promptSettingsLink": "Abrir configuración de Asistente de canje",
     "promptTitle": "Asistente de canje",
+    "redeemedUnknownAmount": "Canje exitoso. El sitio no informó el monto acreditado; actualiza el saldo de la cuenta para confirmarlo.",
     "redeemFailed": "El canje falló. Inténtalo de nuevo más tarde.",
     "redeemLoading": "Intentando canjear...",
     "redeemSuccess": "Canje realizado correctamente. Monto acreditado: {{amount}}",

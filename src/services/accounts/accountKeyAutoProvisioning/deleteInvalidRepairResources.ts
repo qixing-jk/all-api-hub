@@ -137,6 +137,7 @@ export async function deleteInvalidRepairResources(
           ref: resource.ref,
           runtimeKeyBaseUrl: facts.runtimeKey?.baseUrl,
           secretAvailable: facts.runtimeKey?.secretAvailable,
+          keyEvidence: facts,
           resolveProvider: () =>
             runAbortableTask(
               (signal) =>

@@ -492,6 +492,8 @@
       "actions": {
         "save": "Salvar chave"
       },
+      "adminPermission": "Permissão de administrador",
+      "adminPermissionHelp": "Permite que esta chave use endpoints de administração, como a opção «Admin Permission» do console. Fica desativada por padrão; ative apenas se esta chave precisar desses controles.",
       "aimlapi": {
         "allowedModels": "Modelos permitidos",
         "allowedModelsHelp": "Pesquise modelos por nome ou ID. Deixe vazio para permitir todos.",

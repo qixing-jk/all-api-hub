@@ -43,6 +43,7 @@ export interface AccountDialogSitePolicy {
   allowSub2ApiRefreshTokenState: boolean
   /** The site stores a second static API key beside its primary credential. */
   allowAimlApiKey: boolean
+  allowBackupManagementKey: boolean
   openSub2ApiTokenDialogPostSave: boolean
   deferSuccessForOneTimeKeyPostSaveFlow: boolean
   supportsKeyProvisioning: boolean
@@ -60,6 +61,7 @@ export function getAccountDialogSitePolicy(
   authType?: AuthTypeEnum,
 ): AccountDialogSitePolicy {
   const productProfile = getAccountSiteProductProfile(siteType, url)
+  const accountCapabilities = getSiteTypeCapabilities(siteType).account
   const onboarding = getAccountSiteDefinition(siteType)?.onboarding
   const allowsCookieAuth =
     productProfile.auth.allowedAuthTypes.includes(AuthTypeEnum.Cookie) &&
@@ -119,12 +121,15 @@ export function getAccountDialogSitePolicy(
     allowAimlApiKey:
       productProfile.authSession.kind ===
       ACCOUNT_SITE_SUPPLEMENTAL_AUTH_KINDS.SecondaryApiKey,
+    allowBackupManagementKey: Boolean(
+      accountCapabilities?.persistence?.validateBackupManagementKey,
+    ),
     openSub2ApiTokenDialogPostSave: usesSub2ApiRefreshSession,
     deferSuccessForOneTimeKeyPostSaveFlow:
       productProfile.createdToken.secretHandling ===
       ACCOUNT_SITE_CREATED_TOKEN_SECRET_HANDLING.OneTimeSecretDialog,
     supportsKeyProvisioning: Boolean(
-      getSiteTypeCapabilities(siteType).account?.keyResourceManagement,
+      accountCapabilities?.keyResourceManagement,
     ),
   }
 }

@@ -342,6 +342,13 @@
         "label": "Verwaltungsschlüssel für mich erstellen",
         "unconfirmed": "Der Schlüssel wurde möglicherweise erstellt, konnte aber nicht ausgelesen werden. Prüfe zuerst die Seite API Keys."
       },
+      "gptgod": {
+        "backupKeyHelp": "Aktivieren Sie die Verwaltungsberechtigung des Schlüssels und fügen Sie ihn hier ein. Er kann Guthaben und Einladungslink abrufen, wenn die Browsersitzung abläuft. Leeren Sie das Feld, um die Verknüpfung zu entfernen.",
+        "backupKeyInUse": "Guthaben mit dem Ersatzschlüssel aktualisiert. Melden Sie sich für Check-ins und die Schlüsselverwaltung bei GPT-GOD an.",
+        "backupKeyInvalid": "Der Ersatzschlüssel konnte nicht geprüft werden. Prüfen Sie den Schlüssel und aktivieren Sie seine Verwaltungsberechtigung.",
+        "backupKeyLabel": "Ersatzschlüssel mit Verwaltungsrechten (optional)",
+        "backupKeyMismatch": "Der Ersatzschlüssel muss zu diesem GPT-GOD-Konto gehören."
+      },
       "midcode": {
         "guidance": "Ein API-Schlüssel liest Guthaben, Nutzungsstatistiken, Schlüssel und Einladungsdaten und kann Schlüssel anlegen, ihre Gruppen neu ordnen und löschen; er bleibt dauerhaft gültig. Der Konsolen-Anmeldezugang der Website wird zusätzlich für sitzungsgebundene Kontolesevorgänge gespeichert; er läuft mit der Sitzung ab, daher erneut anmelden und erkennen, während der gespeicherte Schlüssel weiter funktioniert.",
         "guidanceTitle": "Anmeldemethode",

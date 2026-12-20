@@ -468,6 +468,8 @@
       "actions": {
         "save": "保存密钥"
       },
+      "adminPermission": "管理员权限",
+      "adminPermissionHelp": "允许该密钥调用管理接口，对应控制台的「Admin Permission」开关。默认关闭，仅当该密钥需要管理操作时再开启。",
       "aimlapi": {
         "allowedModels": "允许的模型",
         "allowedModelsHelp": "搜索模型名称或 ID；留空表示允许全部模型。",

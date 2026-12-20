@@ -468,6 +468,8 @@
       "actions": {
         "save": "儲存金鑰"
       },
+      "adminPermission": "管理員權限",
+      "adminPermissionHelp": "允許此金鑰呼叫管理介面，對應控制台的「Admin Permission」開關。預設關閉，僅當此金鑰需要管理操作時再開啟。",
       "aimlapi": {
         "allowedModels": "允許的模型",
         "allowedModelsHelp": "搜尋模型名稱或 ID；留空表示允許全部模型。",

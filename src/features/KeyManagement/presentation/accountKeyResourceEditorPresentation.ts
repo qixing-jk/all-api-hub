@@ -24,6 +24,7 @@ export type AccountKeyAutomaticNamePolicy =
       readonly kind: typeof ACCOUNT_KEY_AUTOMATIC_NAME_KINDS.Group
       readonly fieldId: string
       readonly useOptionLabels: boolean
+      readonly staticOptions?: readonly ResourceFieldOption[]
       readonly unselectedName: string
     }
 

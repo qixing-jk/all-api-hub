@@ -201,4 +201,35 @@ describe("useKeyCredentialAssociations", () => {
     await act(() => result.current.unlink(link.id))
     await waitFor(() => expect(toastErrorMock).toHaveBeenCalledOnce())
   })
+
+  it("withholds contradicted profiles while preserving masked and raw New API matches", () => {
+    const { result } = renderHook(() =>
+      useKeyCredentialAssociations({
+        links: [link],
+        profiles: [profile],
+        reloadLinks: vi.fn(),
+      }),
+    )
+
+    expect(
+      result.current.getProfileForLocator(locator, {
+        keyMask: { prefix: "example-", suffix: "-secret" },
+      }),
+    ).toBe(profile)
+    expect(
+      result.current.getProfileForLocator(locator, {
+        runtimeSecret: "example-secret",
+      }),
+    ).toBe(profile)
+    expect(
+      result.current.getProfileForLocator(locator, {
+        keyMask: { prefix: "example-", suffix: "-rotated" },
+      }),
+    ).toBeUndefined()
+    expect(
+      result.current.getProfileForLocator(locator, {
+        runtimeSecret: "example-rotated",
+      }),
+    ).toBeUndefined()
+  })
 })

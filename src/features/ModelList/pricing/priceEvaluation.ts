@@ -1,7 +1,10 @@
 import { isEqual, once } from "lodash-es"
 
 import { CURRENCIES } from "~/constants/money"
-import { MODEL_MANAGEMENT_SOURCE_KINDS } from "~/features/ModelList/catalog/modelManagementSources"
+import {
+  MODEL_LIST_GROUP_SEMANTICS,
+  MODEL_MANAGEMENT_SOURCE_KINDS,
+} from "~/features/ModelList/catalog/modelManagementSources"
 import {
   isModelListPriceSortMode,
   MODEL_LIST_SORT_MODES,
@@ -116,6 +119,26 @@ function getQuotedPriceKey(
   > = item.calculatedPrice,
 ): ComparablePriceKey {
   const asset = currencyPriceAsset(currency)
+  const [rate] = item.model.publishedUnitPrices ?? []
+  if (
+    item.source.groupSemantics ===
+      MODEL_LIST_GROUP_SEMANTICS.PUBLISHED_CATALOG &&
+    !item.model.quotaPricing &&
+    rate?.asset.kind === "quota" &&
+    (rate.unit === "token" || rate.unit === "second" || rate.unit === "request")
+  ) {
+    return {
+      asset: JSON.stringify(["quota", rate.asset.id]),
+      billingMode:
+        rate.unit === "token"
+          ? MODEL_LIST_BILLING_MODES.TOKEN_BASED
+          : MODEL_LIST_BILLING_MODES.PER_CALL,
+      unit:
+        rate.unit === "token" ? QUOTE_UNITS.MILLION_SELECTED_TOKENS : rate.unit,
+      primary: rate.condition ? null : rate.amount,
+      secondary: null,
+    }
+  }
   if (item.model.quotaPricing) {
     return {
       ...quotaQuotePrice(
@@ -358,6 +381,18 @@ function createModelOfferEvaluator(
     groupMultiplier: number,
   ): PricedOffer["calculatedPrice"] => {
     const price = calculateModelPrice(model, groupMultiplier)
+    if (
+      rawItem.source.groupSemantics ===
+        MODEL_LIST_GROUP_SEMANTICS.PUBLISHED_CATALOG &&
+      !model.quotaPricing
+    ) {
+      return {
+        kind: CALCULATED_PRICE_KINDS.UNAVAILABLE,
+        billingMode: unavailableBillingMode(model.quota_type),
+        reason: model.price_metadata?.unavailable_reason,
+        isComparisonActive: isPriceComparisonActive,
+      }
+    }
     if (model.quotaPricing)
       return {
         ...price,

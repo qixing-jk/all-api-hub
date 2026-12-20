@@ -6,7 +6,10 @@ import ModelKeyDialog from "~/features/ModelList/keySelection"
 import { useModelKeyDialog } from "~/features/ModelList/keySelection/hooks/useModelKeyDialog"
 import { TOKEN_PROVISIONING_TEST_IDS } from "~/features/TokenProvisioning/testIds"
 import type { AccountKeyCreationResult } from "~/services/accounts/keys/accountKeyCreation"
-import { buildAccountKeyResourceRuntimeKeyFromFacts } from "~/services/accounts/keys/accountRuntimeKeys"
+import {
+  buildAccountKeyResourceRuntimeKeyFromFacts,
+  getAccountRuntimeKeyLocator,
+} from "~/services/accounts/keys/accountRuntimeKeys"
 import {
   createAccountKeyResourceCreatedRuntimeSecret,
   createUnattributedAccountCreatedRuntimeSecret,
@@ -52,6 +55,8 @@ const {
   trackProductAnalyticsActionStartedMock,
   createApiCredentialProfileMock,
   captureApiCredentialProfileMock,
+  useProfilesMock,
+  useLinksMock,
 } = vi.hoisted(() => ({
   fetchAccountTokensMock: vi.fn(),
   createKeyMock: vi.fn(),
@@ -65,7 +70,23 @@ const {
   trackProductAnalyticsActionStartedMock: vi.fn(),
   createApiCredentialProfileMock: vi.fn(),
   captureApiCredentialProfileMock: vi.fn(),
+  useProfilesMock: vi.fn(),
+  useLinksMock: vi.fn(),
 }))
+
+vi.mock(
+  "~/features/ApiCredentialProfiles/associations/useApiCredentialProfileLinks",
+  () => ({
+    useApiCredentialProfileLinks: useLinksMock,
+  }),
+)
+
+vi.mock(
+  "~/features/ApiCredentialProfiles/workspace/useApiCredentialProfiles",
+  () => ({
+    useApiCredentialProfiles: useProfilesMock,
+  }),
+)
 
 vi.mock("~/lib/notify", () => ({
   default: {
@@ -92,7 +113,10 @@ vi.mock(
         }
         if (!Array.isArray(inventory))
           throw new AccountKeyResourceError({ code: "unexpected" })
-        if (account.siteType === SITE_TYPES.QULINK)
+        if (
+          account.siteType === SITE_TYPES.QULINK ||
+          account.siteType === SITE_TYPES.GPTGOD
+        )
           return inventory.map((facts) =>
             buildAccountKeyResourceRuntimeKeyFromFacts(account, facts),
           )
@@ -118,7 +142,8 @@ vi.mock("~/services/apiAdapters/registry", () => ({
             keyResourceManagement: {
               defaultCreation: creationPolicies.EditorDefaults,
               inventorySecretAvailability:
-                siteType === SITE_TYPES.AIHUBMIX
+                siteType === SITE_TYPES.AIHUBMIX ||
+                siteType === SITE_TYPES.GPTGOD
                   ? "create-response-only"
                   : "recoverable",
             },
@@ -264,6 +289,10 @@ describe("ModelKeyDialog", () => {
     trackProductAnalyticsActionStartedMock.mockReset()
     createApiCredentialProfileMock.mockReset()
     captureApiCredentialProfileMock.mockReset()
+    useProfilesMock
+      .mockReset()
+      .mockReturnValue({ profiles: [], isLoading: false })
+    useLinksMock.mockReset().mockReturnValue({ links: [], isLoading: false })
     startProductAnalyticsActionMock.mockReturnValue({
       complete: completeProductAnalyticsActionMock,
     })
@@ -333,6 +362,120 @@ describe("ModelKeyDialog", () => {
       surfaceId: PRODUCT_ANALYTICS_SURFACE_IDS.OptionsModelListKeyDialog,
       entrypoint: PRODUCT_ANALYTICS_ENTRYPOINTS.Options,
     })
+  })
+
+  it("warns before copying a GPT-GOD profile that contradicts the visible key suffix", async () => {
+    const account = {
+      ...ACCOUNT,
+      authType: AuthTypeEnum.Cookie,
+      siteType: SITE_TYPES.GPTGOD,
+      baseUrl: "https://gptgod.online",
+    }
+    const ref = {
+      accountId: account.id,
+      siteType: account.siteType,
+      resourceId: "123",
+      scopeKey: "account",
+    }
+    fetchAccountTokensMock.mockResolvedValue([
+      {
+        ref,
+        displayName: "Saved key",
+        status: "enabled",
+        maskedLabel: "***tail",
+        keyMask: { prefix: "", suffix: "tail" },
+        runtimeKey: {
+          baseUrl: "https://api.gptgod.online/v1",
+          modelAccess: {
+            groups: null,
+            allowedModelIds: null,
+            suggestedModelIds: [],
+          },
+        },
+        actions: { canDelete: true, canUpdate: true },
+        displayFacts: [],
+      },
+    ])
+    useProfilesMock.mockReturnValue({
+      profiles: [{ id: "local", apiKey: "sk-wrong-secret" }],
+      isLoading: false,
+    })
+    useLinksMock.mockReturnValue({
+      links: [
+        {
+          id: "link",
+          profileId: "local",
+          state: "active",
+          locator: { source: "account_key_resource", ref },
+        },
+      ],
+      isLoading: false,
+    })
+    render(
+      <ModelKeyDialog
+        isOpen
+        onClose={vi.fn()}
+        account={account}
+        modelId="gpt-4"
+      />,
+    )
+    expect(
+      await screen.findByText(
+        "apiCredentialProfiles:association.needsConfirmation",
+      ),
+    ).toBeVisible()
+    expect(
+      screen.getByRole("button", { name: "common:actions.copyKey" }),
+    ).toBeDisabled()
+  })
+
+  it("lists a compatible masked key and offers copy only with an exact local link", async () => {
+    const maskedToken = { ...TOKEN, key: "", name: "masked key" }
+    const runtimeKey = buildNewApiRuntimeKey(AIHUBMIX_ACCOUNT, maskedToken)
+    fetchAccountTokensMock.mockResolvedValue([maskedToken])
+    resolveDisplayAccountRuntimeKeySecretMock.mockResolvedValue({
+      ...runtimeKey,
+      secret: "saved-full-key",
+    })
+    const user = userEvent.setup()
+    const writeText = vi
+      .spyOn(navigator.clipboard, "writeText")
+      .mockResolvedValue(undefined)
+    const dialog = () => (
+      <ModelKeyDialog
+        isOpen={true}
+        onClose={() => {}}
+        account={AIHUBMIX_ACCOUNT}
+        modelId="gpt-4"
+      />
+    )
+    const { rerender } = render(dialog())
+    expect(await screen.findByText(/^masked key/)).toBeInTheDocument()
+    const copy = screen.getByRole("button", { name: "common:actions.copyKey" })
+    expect(copy).toBeDisabled()
+    expect(
+      screen.getByText("keyManagement:keyDetails.createResponseOnlySecret"),
+    ).toBeInTheDocument()
+
+    useProfilesMock.mockReturnValue({
+      profiles: [{ id: "saved-profile", apiKey: "saved-full-key" }],
+      isLoading: false,
+    })
+    useLinksMock.mockReturnValue({
+      links: [
+        {
+          id: "exact-link",
+          profileId: "saved-profile",
+          state: "active",
+          locator: getAccountRuntimeKeyLocator(runtimeKey),
+        },
+      ],
+      isLoading: false,
+    })
+    rerender(dialog())
+    expect(copy).toBeEnabled()
+    await user.click(copy)
+    expect(writeText).toHaveBeenCalledWith("saved-full-key")
   })
 
   it("shows the resolver error message when copying the selected key fails", async () => {

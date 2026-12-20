@@ -35,6 +35,9 @@ export type ModelListSourceIdentity =
       id: string
       provider: NonNullable<ModelListSourceInfo["provider"]>
       providerName: string
+      catalogUrl?: string
+      /** Present when this provider scopes account actions to an explicit selection. */
+      hasSelectedAccount?: boolean
     }
 
 /** Creates the default account-scoped source identity for model-list rows. */
@@ -68,6 +71,8 @@ export function createProviderCatalogModelListSourceIdentity(params: {
   sourceId: string
   provider: NonNullable<ModelListSourceInfo["provider"]>
   providerName: string
+  catalogUrl?: string
+  hasSelectedAccount?: boolean
 }): ModelListSourceIdentity {
   const providerName = params.providerName.trim() || params.sourceId
 
@@ -76,6 +81,10 @@ export function createProviderCatalogModelListSourceIdentity(params: {
     id: `provider-catalog:${params.sourceId}`,
     provider: params.provider,
     providerName,
+    ...(params.catalogUrl && { catalogUrl: params.catalogUrl }),
+    ...(params.hasSelectedAccount !== undefined && {
+      hasSelectedAccount: params.hasSelectedAccount,
+    }),
   }
 }
 

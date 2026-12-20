@@ -1576,6 +1576,27 @@ describe("AccountDialog", () => {
     },
   )
 
+  it("exposes the GPT-GOD backup input when editing a Cookie account", async () => {
+    mockState.phase = ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM
+    mockState.siteType = SITE_TYPES.GPTGOD
+    mockState.draft.siteType = SITE_TYPES.GPTGOD
+    mockState.draft.authType = AuthTypeEnum.Cookie
+    render(
+      <AccountDialog
+        isOpen
+        onClose={vi.fn()}
+        mode={DIALOG_MODES.EDIT}
+        onSuccess={vi.fn()}
+        onError={vi.fn()}
+      />,
+    )
+    expect(
+      await screen.findByTestId(
+        ACCOUNT_MANAGEMENT_TEST_IDS.gptGodBackupKeyInput,
+      ),
+    ).toBeVisible()
+  })
+
   it("groups the site URL into the continuous edit form", async () => {
     mockState.phase = ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM
     render(

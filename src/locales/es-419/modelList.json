@@ -475,7 +475,7 @@
     "createdSecretUnavailable": "El sitio no puede mostrar la clave completa, así que no puedes copiarla. Revisa la nueva clave en la gestión de claves.",
     "createErrorTitle": "No se pudo crear la clave",
     "createFailed": "Creación fallida: {{error}}",
-    "createGroupAutoSelectedHint": "Este modelo solo admite este grupo. Se usará automáticamente al crear la clave.",
+    "createGroupAutoSelectedHint": "Este grupo se usará automáticamente al crear la clave.",
     "createGroupHint": "Selecciona un grupo. Solo se muestran los grupos que admiten este modelo.",
     "createGroupLabel": "Grupo para la nueva clave",
     "createGroupPlaceholder": "Seleccionar un grupo",
@@ -686,6 +686,11 @@
     "scrollRight": "Desplazar pestañas de fabricante a la derecha",
     "unclassified": "Sin clasificar",
     "unclassifiedDescription": "No se pudo identificar el proveedor; esto no significa que el modelo no esté disponible."
+  },
+  "publishedGroupFilter": {
+    "expand": "Expandir grupos publicados",
+    "hint": "Las tarifas corresponden al grupo indicado. El cargo real depende de la clave usada y las condiciones de facturación.",
+    "label": "Grupos publicados"
   },
   "quotaBilling": {
     "adjustments": "Factores adicionales de facturación: {{names}}.",
@@ -924,6 +929,7 @@
     "profileBadge": "Credencial: {{name}} · {{host}}",
     "profileOption": "Credencial de API: {{name}} · {{host}}",
     "providerCatalogBadge": "{{provider}} · Catálogo de modelos del proveedor",
+    "publicCatalogBadge": "{{provider}} · Catálogo público de modelos",
     "siteAndGroup": "Sitio y grupo",
     "siteAndRoute": "Sitio y ruta"
   },

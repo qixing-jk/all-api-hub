@@ -3,12 +3,14 @@ import {
   getModelItemKey,
   type CalculatedModelItem,
 } from "~/features/ModelList/presentation/modelListItems"
+import { MODEL_LIST_SOURCE_IDENTITY_KINDS } from "~/services/modelCatalog/sourceIdentity"
 import {
   createAccountModelVerificationHistoryTarget,
   createProfileModelVerificationHistoryTarget,
   getVerificationSummaryLatencyMs,
   serializeVerificationHistoryTarget,
   type ApiVerificationHistorySummary,
+  type ApiVerificationHistoryTarget,
 } from "~/services/verification/verificationResultHistory"
 
 export const MODEL_LIST_VERIFICATION_RESULT_FILTERS = {
@@ -24,32 +26,41 @@ export const DEFAULT_MODEL_LIST_VERIFICATION_RESULT_FILTERS = Object.values(
   MODEL_LIST_VERIFICATION_RESULT_FILTERS,
 )
 
-/** Builds the verification history lookup key for a model-list row. */
-function getVerificationSummaryKeyForModelItem(
-  item: Pick<CalculatedModelItem, "model" | "source">,
-) {
+/** A shared provider row has no account verification history of its own. */
+export function getModelListVerificationHistoryTarget(
+  item: Pick<
+    CalculatedModelItem,
+    "model" | "source" | "sourceIdentity" | "comparisonGroup"
+  >,
+): ApiVerificationHistoryTarget | null {
+  if (
+    item.sourceIdentity?.kind ===
+      MODEL_LIST_SOURCE_IDENTITY_KINDS.PROVIDER_CATALOG &&
+    (item.sourceIdentity.hasSelectedAccount === false ||
+      (item.sourceIdentity.hasSelectedAccount === true &&
+        item.comparisonGroup !== undefined))
+  )
+    return null
   const modelId = item.model.model_name?.trim()
   if (!modelId) return null
 
-  const historyTarget =
-    item.source.kind === MODEL_MANAGEMENT_SOURCE_KINDS.PROFILE
-      ? createProfileModelVerificationHistoryTarget(
-          item.source.profile.id,
-          modelId,
-        )
-      : createAccountModelVerificationHistoryTarget(
-          item.source.account.id,
-          modelId,
-        )
-
-  return historyTarget
-    ? serializeVerificationHistoryTarget(historyTarget)
-    : null
+  return item.source.kind === MODEL_MANAGEMENT_SOURCE_KINDS.PROFILE
+    ? createProfileModelVerificationHistoryTarget(
+        item.source.profile.id,
+        modelId,
+      )
+    : createAccountModelVerificationHistoryTarget(
+        item.source.account.id,
+        modelId,
+      )
 }
 
 /** Applies verification-result filtering and optional latency sorting. */
 export function applyVerificationResultView<
-  T extends Pick<CalculatedModelItem, "model" | "source" | "sourceIdentity">,
+  T extends Pick<
+    CalculatedModelItem,
+    "model" | "source" | "sourceIdentity" | "comparisonGroup"
+  >,
 >(
   models: T[],
   params: {
@@ -60,9 +71,11 @@ export function applyVerificationResultView<
 ) {
   const selectedResultSet = new Set(params.selectedResults)
   const indexedModels = models.map((item, index) => {
-    const summaryKey = getVerificationSummaryKeyForModelItem(item)
-    const summary = summaryKey
-      ? params.verificationSummariesByKey[summaryKey]
+    const target = getModelListVerificationHistoryTarget(item)
+    const summary = target
+      ? params.verificationSummariesByKey[
+          serializeVerificationHistoryTarget(target)
+        ]
       : undefined
 
     return {

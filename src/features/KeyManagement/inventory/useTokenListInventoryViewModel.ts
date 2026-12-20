@@ -75,10 +75,13 @@ export function useTokenListInventoryViewModel({
         nativeUnfilteredRows.flatMap((row) => {
           const account = accountById.get(row.accountId)
           if (!account) return []
-          const profile = getCredentialProfileForLocator?.({
-            source: ACCOUNT_RUNTIME_KEY_SOURCES.AccountKeyResource,
-            ref: row.facts.ref,
-          })
+          const profile = getCredentialProfileForLocator?.(
+            {
+              source: ACCOUNT_RUNTIME_KEY_SOURCES.AccountKeyResource,
+              ref: row.facts.ref,
+            },
+            row.facts,
+          )
           const runtimeKey = buildAccountKeyResourceRuntimeKeyFromFacts(
             account,
             row.facts,

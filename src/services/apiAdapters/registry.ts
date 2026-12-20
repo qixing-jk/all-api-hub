@@ -33,6 +33,7 @@ import { dayaCapabilities } from "./daya"
 import { emRankCapabilities } from "./emrank"
 import { foxCodeCapabilities } from "./foxcode"
 import { freeModelCapabilities } from "./freemodel"
+import { gptGodCapabilities } from "./gptgod"
 import { grsaiCapabilities } from "./grsai"
 import { createKimiOpenPlatformCapabilities } from "./kimiOpenPlatform"
 import { krillCapabilities } from "./krill"
@@ -130,6 +131,7 @@ const accountCapabilityFactories = {
   [ACCOUNT_SITE_ADAPTER_FAMILIES.KimiOpenPlatform]: (siteType) =>
     createKimiOpenPlatformCapabilities(siteType as AccountSiteType),
   [ACCOUNT_SITE_ADAPTER_FAMILIES.Grsai]: () => grsaiCapabilities,
+  [ACCOUNT_SITE_ADAPTER_FAMILIES.GptGod]: () => gptGodCapabilities,
   [ACCOUNT_SITE_ADAPTER_FAMILIES.Emrank]: () => emRankCapabilities,
   [ACCOUNT_SITE_ADAPTER_FAMILIES.RouterPark]: () => routerParkCapabilities,
   [ACCOUNT_SITE_ADAPTER_FAMILIES.VercelAiGateway]: () =>

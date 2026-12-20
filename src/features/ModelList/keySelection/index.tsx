@@ -17,6 +17,9 @@ import {
   WorkflowTransitionButton,
 } from "~/components/ui"
 import { ProductAnalyticsScope } from "~/contexts/ProductAnalyticsScopeContext"
+import { useApiCredentialProfileLinks } from "~/features/ApiCredentialProfiles/associations/useApiCredentialProfileLinks"
+import { useApiCredentialProfiles } from "~/features/ApiCredentialProfiles/workspace/useApiCredentialProfiles"
+import { getCredentialProfileForLocator } from "~/features/KeyManagement/associations/credentialAssociations"
 import { resolveGroupDisplayName } from "~/features/ModelList/groups/groupLabels"
 import {
   MODEL_KEY_CREATE_RESULTS as createResults,
@@ -32,8 +35,15 @@ import {
   getDefaultAccountKeyName,
   getPreferredAccountKeyGroup,
 } from "~/services/accounts/keys/accountKeyNames"
-import { type AccountRuntimeKey } from "~/services/accounts/keys/accountRuntimeKeys"
+import {
+  getAccountRuntimeKeyLocator,
+  hasUsableAccountRuntimeKeySecret,
+  type AccountRuntimeKey,
+} from "~/services/accounts/keys/accountRuntimeKeys"
 import { isQulinkSiteType } from "~/services/accountSiteDefinitions/deployments"
+import { INVENTORY_SECRET_AVAILABILITIES } from "~/services/apiAdapters/contracts/inventorySecret"
+import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
+import { hasAssociatedProfileKeyMismatch } from "~/services/apiCredentialProfiles/accountImport/accountRuntimeKeyEvidence"
 import { normalizeGroupNames } from "~/services/modelCatalog/groupFacts"
 import { DEFAULT_MODEL_GROUP } from "~/services/models/constants"
 import { startProductAnalyticsAction } from "~/services/productAnalytics/actions"
@@ -126,7 +136,18 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
     modelEnableGroups,
     groupDisplayNames,
   } = props
-  const { t } = useTranslation(["modelList", "common"])
+  const { t } = useTranslation([
+    "modelList",
+    "common",
+    "keyManagement",
+    "apiCredentialProfiles",
+  ])
+  const { profiles, isLoading: profilesLoading } = useApiCredentialProfiles()
+  const {
+    links,
+    isLoading: linksLoading,
+    error: linksError,
+  } = useApiCredentialProfileLinks()
   const [isAddTokenDialogOpen, setIsAddTokenDialogOpen] = useState(false)
   const [lateCreation, setLateCreation] =
     useState<AccountKeyCreationResult | null>(null)
@@ -178,6 +199,7 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
     isLoading,
     error,
     selectedRuntimeKeyId,
+    selectedRuntimeKey,
     setSelectedRuntimeKeyId,
     canCreateToken,
     ineligibleDescription,
@@ -210,15 +232,31 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
 
   const requiresExplicitSelection = compatibleRuntimeKeys.length > 1
 
-  const canCopy = useMemo(() => {
-    if (compatibleRuntimeKeys.length === 0) return false
-    if (!requiresExplicitSelection) return true
-    return selectedRuntimeKeyId !== null
-  }, [
-    compatibleRuntimeKeys.length,
-    requiresExplicitSelection,
-    selectedRuntimeKeyId,
-  ])
+  const needsSavedSecret =
+    selectedRuntimeKey &&
+    !hasUsableAccountRuntimeKeySecret(selectedRuntimeKey) &&
+    getSiteTypeCapabilities(account.siteType).account?.keyResourceManagement
+      ?.inventorySecretAvailability ===
+      INVENTORY_SECRET_AVAILABILITIES.CreateResponseOnly
+  const checkingSavedSecret = profilesLoading || linksLoading
+  const linkedProfile =
+    needsSavedSecret && !checkingSavedSecret && !linksError
+      ? getCredentialProfileForLocator(
+          links,
+          profiles,
+          getAccountRuntimeKeyLocator(selectedRuntimeKey),
+        )
+      : undefined
+  const mismatchedSavedSecret =
+    selectedRuntimeKey &&
+    hasAssociatedProfileKeyMismatch(
+      getAccountRuntimeKeyLocator(selectedRuntimeKey),
+      selectedRuntimeKey,
+      linkedProfile?.apiKey,
+    )
+  const missingSavedSecret =
+    needsSavedSecret && (mismatchedSavedSecret || !linkedProfile?.apiKey.trim())
+  const canCopy = Boolean(selectedRuntimeKey && !missingSavedSecret)
 
   const handleOpenAddTokenDialog = () => {
     if (hasStrictEmptyGroupScope) return
@@ -530,6 +568,16 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
                 ) : null}
               </div>
 
+              {missingSavedSecret && !checkingSavedSecret && (
+                <Alert
+                  variant={mismatchedSavedSecret ? "warning" : "default"}
+                  description={
+                    mismatchedSavedSecret
+                      ? t("apiCredentialProfiles:association.needsConfirmation")
+                      : t("keyManagement:keyDetails.createResponseOnlySecret")
+                  }
+                />
+              )}
               <ActionGroup className="items-stretch justify-start">
                 <Button
                   onClick={copySelectedKey}

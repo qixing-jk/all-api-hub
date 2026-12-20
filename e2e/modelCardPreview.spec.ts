@@ -86,6 +86,7 @@ const expectedModels = {
   specs: ["demo/specs", "demo/empty"],
   personal: ["demo/private"],
   "public-retry": ["demo/public"],
+  gptgod: ["demo/credits"],
   nano: ["demo/omni"],
   kimi: ["kimi-k2.6"],
   global: ["kimi-k2.6"],
@@ -206,7 +207,7 @@ async function createPreviewSession(
     if (id === SCENARIO.MIXED) {
       const count = preview.getByRole("status")
       await expect(count).toContainText(
-        "64/64 scenarios loaded · 78 cards · 48/48 applicable sites · 0 missing · 0 failed · 8 not applicable",
+        "65/65 scenarios loaded · 79 cards · 49/49 applicable sites · 0 missing · 0 failed · 8 not applicable",
       )
     }
   }
@@ -1010,9 +1011,9 @@ test("checks pricing shapes and isolates mock management actions", async ({
     await expect(card).not.toContainText(/[$¥]|Lowest price/)
   await captureSample("shape-09", preview)
   await shape("06")
-  await expect(cards).toHaveCount(12)
+  await expect(cards).toHaveCount(13)
   await expect(preview.getByRole("status")).toContainText(
-    "6/6 applicable sites · 0 missing · 0 failed",
+    "7/7 applicable sites · 0 missing · 0 failed",
   )
   const specs = sample("specs").first().locator('[data-slot="card"]')
   await expect(
@@ -1062,6 +1063,16 @@ test("checks pricing shapes and isolates mock management actions", async ({
   await expect(sample("public-retry")).not.toContainText("demo/private")
   const values = (id: ModelCardSample) =>
     sample(id).locator('[data-slot="model-rate-value"]')
+  await expect(sample("gptgod")).toContainText("Per million modeled tokens")
+  await expect(values("gptgod")).toHaveText([
+    "1,500 credits",
+    "9,000 credits",
+    "150 credits",
+  ])
+  await expect(sample("gptgod")).toContainText("Standard")
+  await expect(
+    sample("gptgod").getByTestId(MODEL_LIST_TEST_IDS.verifyApiButton),
+  ).toHaveCount(0)
   await expect(values("requesty")).toHaveText([
     "$2.00/M",
     "$7.00/M",
@@ -1091,6 +1102,7 @@ test("checks pricing shapes and isolates mock management actions", async ({
     await expect(sample(id)).toContainText("1-hour cache write")
   }
   await preview.getByRole("button", { name: "Expand all" }).click()
+  await expect(sample("gptgod")).toContainText("9,000 credits")
   await expect(sample("nano")).toContainText("Audio input tokens")
   await expect(sample("nano")).toContainText("With video reference")
   await expect(sample("nano")).toContainText("$5.0000")
@@ -1256,7 +1268,7 @@ test("browses model card workbench", async ({
   await expect(sample("six-groups")).toBeVisible()
   await capture("start", search)
   await preview.getByRole("button", { name: "All sites", exact: true }).click()
-  await expect(preview.getByRole("status")).toContainText("78 cards")
+  await expect(preview.getByRole("status")).toContainText("79 cards")
   await expect(directory.locator("summary").first()).toContainText(
     "Common ratios",
   )
@@ -1486,7 +1498,7 @@ test("navigates and searches the workbench across canvas widths", async ({
   const canvas = toolbar.locator("..")
   await expect(sample("route")).toBeVisible()
   await expect(
-    directory.getByRole("button", { name: "All (56)" }),
+    directory.getByRole("button", { name: "All (57)" }),
   ).toHaveAttribute("aria-pressed", "false")
   await capture("preset", search)
   const heading = sample("route").getByRole("heading", { level: 2 })

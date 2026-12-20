@@ -6,11 +6,13 @@ import type { ModelPricing } from "~/services/modelList/pricingModel"
 interface ModelItemDescriptionProps {
   model: ModelPricing
   isAvailableForUser: boolean
+  full?: boolean
 }
 
 export const ModelItemDescription: React.FC<ModelItemDescriptionProps> = ({
   model,
   isAvailableForUser,
+  full,
 }) => {
   const { t, i18n } = useTranslation("modelList")
   const description =
@@ -27,12 +29,16 @@ export const ModelItemDescription: React.FC<ModelItemDescriptionProps> = ({
           isAvailableForUser
             ? "text-muted-foreground dark:text-secondary-foreground"
             : "text-faint-foreground dark:text-muted-foreground"
-        } overflow-hidden`}
-        style={{
-          display: "-webkit-box",
-          WebkitLineClamp: 2,
-          WebkitBoxOrient: "vertical",
-        }}
+        } ${full ? "wrap-anywhere" : "overflow-hidden"}`}
+        style={
+          full
+            ? undefined
+            : {
+                display: "-webkit-box",
+                WebkitLineClamp: 2,
+                WebkitBoxOrient: "vertical",
+              }
+        }
         title={description}
       >
         <span className="text-muted-foreground">{t("siteDescription")} </span>

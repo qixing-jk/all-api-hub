@@ -1,0 +1,160 @@
+import { GPTGOD_WEB_ORIGIN } from "~/services/accountSiteDefinitions/identifiers"
+import { createCookieOperationSession } from "~/services/apiTransport/cookieOperationSession"
+import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
+import { fetchApi } from "~/services/apiTransport/request"
+import type { ApiServiceRequest } from "~/services/apiTransport/type"
+import { isRecord } from "~/utils/core/object"
+
+import {
+  GPTGOD_ENDPOINTS,
+  GPTGOD_RESPONSE_CODES,
+  GPTGOD_SESSION_COOKIE_NAME,
+} from "./constants"
+
+/**
+ * GPT-GOD's only console credential is the HttpOnly `EGG_SESS` + `EGG_SESS.sig`
+ * cookie pair (egg.js session, 30-day expiry observed 2026-10-28). The console
+ * client exposes no personal access token: `POST /api/user/app-auth-token`
+ * mints a single-use app login ticket that cannot call console routes.
+ */
+const session = createCookieOperationSession({
+  origin: GPTGOD_WEB_ORIGIN,
+  loginCookieName: GPTGOD_SESSION_COOKIE_NAME,
+})
+
+const operationReads = new WeakMap<
+  ApiServiceRequest,
+  Map<string, Promise<unknown>>
+>()
+/** Facts that stay valid for the whole captured-Cookie operation. */
+const reusableEndpoints = new Set<string>([GPTGOD_ENDPOINTS.Info])
+
+/** Bind the console Cookie across identity checks, native writes and readback. */
+export async function withGptGodSession<TRequest extends ApiServiceRequest, T>(
+  request: TRequest,
+  run: (request: TRequest) => Promise<T>,
+): Promise<T> {
+  return session.withSession(request, async (scoped) => {
+    if (operationReads.has(scoped)) return run(scoped)
+    operationReads.set(scoped, new Map())
+    try {
+      return await run(scoped)
+    } finally {
+      operationReads.delete(scoped)
+    }
+  })
+}
+
+export const invalidGptGodResponse = (endpoint: string) =>
+  new ApiError(
+    "Invalid GPT-GOD response",
+    undefined,
+    endpoint,
+    API_ERROR_CODES.JSON_PARSE_ERROR,
+  )
+
+/** Reads the raw JSON body; envelope interpretation belongs to the caller. */
+async function fetchGptGodRaw(
+  request: ApiServiceRequest,
+  endpoint: string,
+  options: RequestInit = {},
+): Promise<unknown> {
+  return withGptGodSession(request, async (request) => {
+    const prepared = await session.prepareRequest(
+      request,
+      new URL(endpoint, GPTGOD_WEB_ORIGIN),
+    )
+    const method = (options.method ?? "GET").toUpperCase()
+    const body = await fetchApi<unknown>(
+      {
+        ...prepared.request,
+        // Identity reads do not establish that a mutation was dispatched.
+        observer: ["GET", "HEAD", "OPTIONS"].includes(method)
+          ? undefined
+          : request.observer,
+      },
+      {
+        endpoint,
+        options: { cache: "no-store", ...options },
+        ...prepared.transport,
+      },
+      false,
+    )
+    return body
+  })
+}
+
+/**
+ * Console routes answer `{code, msg, trace_id, data?}`; `code === 0` is success
+ * and mutating routes may omit `data`. Missing sessions fail with HTTP 401
+ * before the envelope, but a business `-4` is mapped to the same code so
+ * callers never mistake an expired session for a generic failure.
+ */
+export async function fetchGptGodEnvelope(
+  request: ApiServiceRequest,
+  endpoint: string,
+  options: RequestInit = {},
+): Promise<{ code: number; msg: string; data: unknown }> {
+  let body: unknown
+  try {
+    body = await fetchGptGodRaw(request, endpoint, options)
+  } catch (error) {
+    if (error instanceof ApiError && error.statusCode === 401)
+      throw new ApiError(
+        "GPT-GOD console session expired",
+        401,
+        endpoint,
+        API_ERROR_CODES.HTTP_401,
+      )
+    throw error
+  }
+  if (!isRecord(body) || typeof body.code !== "number")
+    throw invalidGptGodResponse(endpoint)
+  const msg = typeof body.msg === "string" ? body.msg : ""
+  if (body.code === GPTGOD_RESPONSE_CODES.Unauthenticated)
+    throw new ApiError(
+      msg || "GPT-GOD console session expired",
+      401,
+      endpoint,
+      API_ERROR_CODES.HTTP_401,
+    )
+  if (body.code !== 0)
+    throw new ApiError(
+      msg || "GPT-GOD request failed",
+      undefined,
+      endpoint,
+      API_ERROR_CODES.BUSINESS_ERROR,
+      String(body.code),
+    )
+  return { code: body.code, msg, data: body.data }
+}
+
+/** Reads a payload without reusing prior operation facts. */
+async function readGptGodUncached(
+  request: ApiServiceRequest,
+  endpoint: string,
+  options: RequestInit = {},
+) {
+  return (await fetchGptGodEnvelope(request, endpoint, options)).data
+}
+
+/** Identity and balance are stable within one fixed-Cookie operation. */
+export async function readGptGod(
+  request: ApiServiceRequest,
+  endpoint: string,
+  options: RequestInit = {},
+): Promise<unknown> {
+  return withGptGodSession(request, async (scoped) => {
+    const reusable =
+      (options.method ?? "GET").toUpperCase() === "GET" &&
+      reusableEndpoints.has(endpoint)
+    if (!reusable) return readGptGodUncached(scoped, endpoint, options)
+    const reads = operationReads.get(scoped)!
+    let pending = reads.get(endpoint)
+    if (!pending) {
+      pending = readGptGodUncached(scoped, endpoint, options)
+      reads.set(endpoint, pending)
+    }
+    return pending
+  })
+}

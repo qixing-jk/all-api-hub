@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react"
+import { fireEvent, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type React from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
@@ -25,6 +25,7 @@ import {
   PRODUCT_ANALYTICS_MODE_IDS,
   PRODUCT_ANALYTICS_RESULTS,
 } from "~/services/productAnalytics/contracts"
+import { render } from "~~/tests/test-utils/render"
 
 const { trackProductAnalyticsActionCompletedMock } = vi.hoisted(() => ({
   trackProductAnalyticsActionCompletedMock: vi.fn(),
@@ -157,10 +158,16 @@ vi.mock("~/components/ui", () => ({
     label,
     children,
     className,
-  }: React.PropsWithChildren<{ label: string; className?: string }>) => (
+  }: {
+    label: string
+    className?: string
+    children?: React.ReactNode | ((control: { id: string }) => React.ReactNode)
+  }) => (
     <label data-testid={`field-${label}`} className={className}>
       {label}
-      {children}
+      {typeof children === "function"
+        ? children({ id: `field-${label}` })
+        : children}
     </label>
   ),
   Input: ({
@@ -280,7 +287,10 @@ function renderControlPanel(
     ...overrides,
   }
 
-  render(<ControlPanel {...props} />)
+  render(<ControlPanel {...props} />, {
+    withUserPreferencesProvider: false,
+    withThemeProvider: false,
+  })
 
   return props
 }
@@ -466,6 +476,38 @@ describe("ControlPanel", () => {
       screen.getByRole("checkbox", { name: "showUnavailableModels" }),
     )
     expect(props.setShowUnavailableModels).toHaveBeenCalledWith(true)
+  })
+
+  it("lets a public catalog filter published groups with account grouping disabled", () => {
+    renderControlPanel({
+      selectedSource: {
+        ...ACCOUNT_SOURCE,
+        groupSemantics: "published-catalog",
+      },
+      sourceCapabilities: { ...CAPABILITIES, supportsGroupFiltering: false },
+    })
+    expect(screen.getByText("publishedGroupFilter.label")).toBeVisible()
+    expect(
+      screen.queryByText("publishedGroupFilter.expand"),
+    ).not.toBeInTheDocument()
+  })
+
+  it("offers published group expansion without implying key access", async () => {
+    const user = userEvent.setup()
+    const props = renderControlPanel({
+      selectedSource: {
+        ...ACCOUNT_SOURCE,
+        groupSemantics: "published-catalog",
+      },
+      expandGroups: false,
+      setExpandGroups: vi.fn(),
+    })
+    expect(screen.getByText("publishedGroupFilter.label")).toBeVisible()
+    expect(screen.queryByText("showUnavailableModels")).not.toBeInTheDocument()
+    await user.click(
+      screen.getByRole("checkbox", { name: "publishedGroupFilter.expand" }),
+    )
+    expect(props.setExpandGroups).toHaveBeenCalledWith(true)
   })
 
   it("omits the unavailable-group toggle for sources without group semantics", () => {

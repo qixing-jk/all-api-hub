@@ -17,6 +17,10 @@ export function countCatalogModels(
     if (
       !isModelPriceUnavailable(model) ||
       model.quotaPricing ||
+      model.publishedOffers?.some(
+        (offer) =>
+          offer.scope.kind === "route" && offer.publishedUnitPrices?.length,
+      ) ||
       (model.pricingPlan && hasPricingPlanRates(model.pricingPlan))
     )
       continue

@@ -50,6 +50,7 @@
     "promptConfirmBatch_other": "Phát hiện {{count}} mã có thể là mã đổi thưởng. Vui lòng chọn mã bạn muốn thử tự động đổi cho trang hiện tại.",
     "promptSettingsLink": "Mở cài đặt Trợ lý đổi mã",
     "promptTitle": "Trợ lý đổi mã",
+    "redeemedUnknownAmount": "Đổi mã thành công. Trang không báo số điểm được cộng; hãy làm mới số dư tài khoản để xác nhận.",
     "redeemFailed": "Đổi mã thất bại, vui lòng thử lại sau.",
     "redeemLoading": "Đang thử đổi mã, vui lòng đợi…",
     "redeemSuccess": "Đổi mã thành công, số dư nhận được: {{amount}}",

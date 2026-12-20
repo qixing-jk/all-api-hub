@@ -342,6 +342,13 @@
         "label": "Create a manage key for me",
         "unconfirmed": "The key may have been created but couldn't be read back. Check the API Keys page before creating another."
       },
+      "gptgod": {
+        "backupKeyHelp": "Enable Management permission on the key, then paste it here. It can read your balance and invite link if the browser session expires. Clear this field to unlink it.",
+        "backupKeyInUse": "Balance updated using your backup key. Sign in to GPT-GOD to use check-in and key management.",
+        "backupKeyInvalid": "Could not verify the backup key. Check the key and enable its Management permission.",
+        "backupKeyLabel": "Backup management key (optional)",
+        "backupKeyMismatch": "The backup key must belong to this GPT-GOD account."
+      },
       "midcode": {
         "guidance": "An API key reads balance, usage statistics, keys and invite details, and can create keys, reorder their groups and delete them; it stays valid long-term. The site console login credential is saved alongside it for session-scoped account reads; it expires when the session ends, so sign in again and detect again to refresh it while the saved key keeps working.",
         "guidanceTitle": "Credential method",

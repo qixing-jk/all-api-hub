@@ -49,6 +49,7 @@ export const modelCardShapes = {
     sites: [
       SITE_TYPES.OPENROUTER,
       SITE_TYPES.NANOGPT,
+      SITE_TYPES.GPTGOD,
       SITE_TYPES.KIMI,
       SITE_TYPES.KIMI_GLOBAL,
       SITE_TYPES.REQUESTY,
@@ -367,6 +368,12 @@ export const modelCardFixtures = {
     SITE_TYPES.OPENROUTER,
     "OpenRouter",
     "Personalized request",
+    "Public",
+  ),
+  gptgod: protocol(
+    SITE_TYPES.GPTGOD,
+    "GPT-GOD",
+    "Group credit rates",
     "Public",
   ),
   nano: protocol(

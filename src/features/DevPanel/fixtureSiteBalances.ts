@@ -17,6 +17,7 @@ import {
   accountBalanceScope,
   accountBalanceSnapshot,
 } from "~/services/accounts/balanceSnapshot"
+import { GPTGOD_CREDIT_ASSET } from "~/services/accountSiteDefinitions/identifiers"
 import {
   balancePosition,
   observeAmount,
@@ -548,6 +549,13 @@ export function buildDevSiteFinancialScenarios(
         case SITE_TYPES.QULINK:
           positions = [
             position("points", "12.34", { asset: QULINK_POINTS_ASSET }),
+          ]
+          break
+        case SITE_TYPES.GPTGOD:
+          positions = [
+            position("credits", "10000", {
+              asset: { kind: ASSET_KINDS.Quota, ...GPTGOD_CREDIT_ASSET },
+            }),
           ]
           break
         case SITE_TYPES.GRSAI:

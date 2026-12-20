@@ -468,6 +468,8 @@
       "actions": {
         "save": "キーを保存"
       },
+      "adminPermission": "管理者権限",
+      "adminPermissionHelp": "コンソールの「Admin Permission」と同じく、このキーで管理用エンドポイントを利用できるようにします。既定ではオフです。このキーで管理操作が必要な場合のみ有効にしてください。",
       "aimlapi": {
         "allowedModels": "許可するモデル",
         "allowedModelsHelp": "モデル名や ID で検索できます。空欄の場合はすべて許可します。",

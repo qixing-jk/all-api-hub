@@ -35,6 +35,7 @@ import {
   emrankKeyFields,
 } from "~/services/apiAdapters/emrank/keyResourceFields"
 import { createFoxCodeKeyEditor } from "~/services/apiAdapters/foxcode/keyEditor"
+import { createGptGodKeyEditor } from "~/services/apiAdapters/gptgod/keyResourceEditor"
 import { createGrsaiKeyEditor } from "~/services/apiAdapters/grsai/keyResourceEditor"
 import { MIDCODE_KEY_EDITOR_FIELDS } from "~/services/apiAdapters/midcode/keyResourceFields"
 import { createNewApiKeyEditor } from "~/services/apiAdapters/newApi/keys/keyResourceEditor"
@@ -1355,3 +1356,38 @@ it.each([editorModes.Create, editorModes.Edit] as const)(
     expect(presentation.requireFreshOptions).toBe(true)
   },
 )
+
+it("links GPT-GOD group names and explains the credit and admin controls", async () => {
+  const i18n = createInstance()
+  await i18n.init({
+    lng: "en",
+    resources: { en: { keyManagement: enKeyManagement } },
+  })
+  const editor = createGptGodKeyEditor({
+    request,
+    groups: [
+      { code: "vip", name: "VIP", modelCount: 0, models: [], isDefault: true },
+    ],
+  })
+  const presentation = getPresentation(SITE_TYPES.GPTGOD, editorModes.Create, {
+    fields: editor.fields,
+  })
+  expect(
+    getPresentation(SITE_TYPES.GPTGOD, editorModes.Create).automaticName,
+  ).toMatchObject({ staticOptions: undefined })
+  expect(presentation.automaticName).toMatchObject({
+    staticOptions: [{ value: "vip", displayLabel: "VIP" }],
+  })
+  for (const [fieldId, label, help] of [
+    ["credits", "quotaCredits", "quotaCreditsHelp"],
+    ["is_admin", "adminPermission", "adminPermissionHelp"],
+  ] as const) {
+    const field = presentation.policy.fields.find((f) => f.fieldId === fieldId)!
+    expect(field.resolveLabel(i18n.t)).toBe(
+      enKeyManagement.native.editor[label],
+    )
+    expect(field.resolveHelp?.(i18n.t)).toBe(
+      enKeyManagement.native.editor[help],
+    )
+  }
+})

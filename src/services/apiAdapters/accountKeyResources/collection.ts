@@ -28,6 +28,7 @@ import { createAccountKeyResourceEditor } from "./editor"
 import {
   mapMutationOperation,
   mapOperation,
+  toAccountKeyResourceError,
   unexpectedFailure,
   validationFailure,
 } from "./operationErrors"
@@ -290,12 +291,22 @@ export function createAccountKeyResourceCollection<
           editorDefinition,
           resolveDestinationScopeKey: () => canonicalScopeKey,
           mutate: async (command, submitOptions) => {
-            const latest =
-              editorDefinition.mutationKind ===
-                ACCOUNT_KEY_RESOURCE_LOCAL_METADATA ||
-              !definition.requiresFreshUpdateDetail(command, current.detail)
-                ? current
-                : await readDetail(current.ref, submitOptions)
+            let latest = current
+            try {
+              if (
+                editorDefinition.mutationKind !==
+                  ACCOUNT_KEY_RESOURCE_LOCAL_METADATA &&
+                definition.requiresFreshUpdateDetail(command, current.detail)
+              )
+                latest = await readDetail(current.ref, submitOptions)
+            } catch (error) {
+              // No provider mutation has run: retain actionable read failures
+              // and allow the same draft to be retried after access recovers.
+              throw new AccountKeyResourceError(
+                toAccountKeyResourceError(error, mapFailure).failure,
+                NATIVE_RESOURCE_MUTATION_CERTAINTIES.NotApplied,
+              )
+            }
             const result = await definition.update(
               config,
               providerScope,

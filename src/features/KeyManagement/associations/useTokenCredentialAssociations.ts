@@ -24,7 +24,14 @@ import {
   getAccountRuntimeKeyLocatorIdentity,
   type AccountRuntimeKeyLocator,
 } from "~/services/accounts/keys/accountRuntimeKeys"
-import type { ApiCredentialProfileLink } from "~/types/apiCredentialProfiles"
+import {
+  hasAssociatedProfileKeyMismatch,
+  type AccountRuntimeKeySecretEvidence,
+} from "~/services/apiCredentialProfiles/accountImport/accountRuntimeKeyEvidence"
+import type {
+  ApiCredentialProfile,
+  ApiCredentialProfileLink,
+} from "~/types/apiCredentialProfiles"
 import { revealNavigationTarget } from "~/utils/dom/navigationTarget"
 import { openApiCredentialProfilesPage } from "~/utils/navigation"
 
@@ -33,6 +40,9 @@ interface UseTokenCredentialAssociationsParams {
   canAssociateExistingCredential: boolean
   canManageCredentialAssociations: boolean
   credentialProfileLinks: readonly ApiCredentialProfileLink[]
+  getCredentialProfileForLocator?: (
+    locator: AccountRuntimeKeyLocator,
+  ) => ApiCredentialProfile | undefined
   filteredDisplayRows: readonly KeyManagementDisplayRow[]
   isLoading: boolean
   nativeLoading: boolean
@@ -53,6 +63,7 @@ export function useTokenCredentialAssociations({
   canAssociateExistingCredential,
   canManageCredentialAssociations,
   credentialProfileLinks,
+  getCredentialProfileForLocator,
   filteredDisplayRows,
   isLoading,
   nativeLoading,
@@ -73,6 +84,7 @@ export function useTokenCredentialAssociations({
       locator: AccountRuntimeKeyLocator,
       displayLabel?: string,
       targetSecret?: string,
+      evidence?: AccountRuntimeKeySecretEvidence,
     ): KeyResourceCredentialAssociation | undefined => {
       const association = getCredentialAssociationForLocator(
         credentialProfileLinks,
@@ -117,15 +129,30 @@ export function useTokenCredentialAssociations({
         }
       }
 
+      const mismatch =
+        evidence &&
+        hasAssociatedProfileKeyMismatch(
+          locator,
+          evidence,
+          getCredentialProfileForLocator?.(locator)?.apiKey,
+        )
+      const mismatchLabel = mismatch
+        ? t("apiCredentialProfiles:association.secretComparison.mismatchLabel")
+        : undefined
       return {
-        status: KEY_CREDENTIAL_ASSOCIATION_STATES.Linked,
-        label: t("keyManagement:credentialAssociation.linked"),
+        status: mismatch
+          ? KEY_CREDENTIAL_ASSOCIATION_STATES.NeedsConfirmation
+          : KEY_CREDENTIAL_ASSOCIATION_STATES.Linked,
+        label: mismatchLabel ?? t("keyManagement:credentialAssociation.linked"),
+        triggerAriaLabel: mismatchLabel,
         actionLabel: t("keyManagement:credentialAssociation.viewCredential"),
-        onOpen: () => {
-          void openApiCredentialProfilesPage({
-            profileId: association.profileId,
-          })
-        },
+        onOpen: mismatch
+          ? undefined
+          : () => {
+              void openApiCredentialProfilesPage({
+                profileId: association.profileId,
+              })
+            },
         associateLabel: t("apiCredentialProfiles:association.linkExisting"),
         onAssociate: canAssociateExisting
           ? () => onAssociateAssociation?.(locator, displayLabel, targetSecret)
@@ -142,6 +169,7 @@ export function useTokenCredentialAssociations({
       canAssociateExistingCredential,
       canManageCredentialAssociations,
       credentialProfileLinks,
+      getCredentialProfileForLocator,
       onAssociateAssociation,
       onUnlinkAssociation,
       t,

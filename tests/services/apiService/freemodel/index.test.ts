@@ -1035,8 +1035,17 @@ describe("FreeModel integration", () => {
     const scope = await session.resolveDefaultScope()
     const collection = await session.openCollection(scope.scopeKey)
     const inventory = await collection.list()
+    server.use(
+      http.get(
+        origin + "/api/keys",
+        () => HttpResponse.json({ keys: [{ ...key, suffix: "" }] }),
+        { once: true },
+      ),
+    )
+    expect((await collection.list()).items[0]!.keyMask).toBeUndefined()
     expect(inventory.items[0]).toMatchObject({
       maskedLabel: "fe_oa_••••••••••••abcd",
+      keyMask: { prefix: "", suffix: "abcd" },
       actions: { canUpdate: false, canDelete: true },
       runtimeKey: { baseUrl: "https://api.freemodel.dev/v1" },
     })

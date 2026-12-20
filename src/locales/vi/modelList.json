@@ -445,7 +445,7 @@
     "createdSecretUnavailable": "Trang web hiện không cung cấp toàn bộ giá trị của khóa nên bạn không thể sao chép. Hãy xem khóa mới trong phần quản lý khóa.",
     "createErrorTitle": "Tạo khóa thất bại",
     "createFailed": "Tạo thất bại: {{error}}",
-    "createGroupAutoSelectedHint": "Mô hình này chỉ hỗ trợ nhóm này. Nhóm này sẽ được dùng tự động khi tạo khóa.",
+    "createGroupAutoSelectedHint": "Nhóm này sẽ được dùng tự động khi tạo khóa.",
     "createGroupHint": "Vui lòng chọn nhóm (chỉ liệt kê các nhóm khả dụng cho mô hình này).",
     "createGroupLabel": "Nhóm khóa mới",
     "createGroupPlaceholder": "Vui lòng chọn nhóm",
@@ -655,6 +655,11 @@
     "scrollRight": "Cuộn thẻ hãng sang phải",
     "unclassified": "Chưa phân loại",
     "unclassifiedDescription": "Không thể xác định nhà cung cấp; điều này không có nghĩa là mô hình không khả dụng."
+  },
+  "publishedGroupFilter": {
+    "expand": "Mở rộng các nhóm công bố",
+    "hint": "Mức giá áp dụng cho nhóm được hiển thị. Chi phí thực tế phụ thuộc vào khóa sử dụng và điều kiện tính phí.",
+    "label": "Nhóm công khai"
   },
   "quotaBilling": {
     "adjustments": "Các yếu tố tính phí bổ sung: {{names}}.",
@@ -887,6 +892,7 @@
     "profileBadge": "Thông tin xác thực: {{name}} · {{host}}",
     "profileOption": "Thông tin xác thực API: {{name}} · {{host}}",
     "providerCatalogBadge": "{{provider}} · Danh mục mô hình của nhà cung cấp",
+    "publicCatalogBadge": "{{provider}} · Danh mục mô hình công khai",
     "siteAndGroup": "Trang web và nhóm",
     "siteAndRoute": "Trang web và tuyến"
   },

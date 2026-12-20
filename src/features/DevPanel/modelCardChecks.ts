@@ -294,6 +294,11 @@ export const modelCardChecks = {
     "Public pricing follows a failed personal lookup.",
     "Claiming private availability.",
   ),
+  gptgod: check(
+    "Open published group rates.",
+    "Group and model multipliers apply once to native credits.",
+    "Treating public group membership as account access.",
+  ),
   nano: check(
     "Inspect multimodal conditions.",
     "Audio rates and video rules stay distinct.",

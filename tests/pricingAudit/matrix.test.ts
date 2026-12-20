@@ -80,12 +80,13 @@ it("accounts for every supported route and every required raw dependency", () =>
       SITE_TYPES.MIDCODE,
       SITE_TYPES.OPENROUTER,
       SITE_TYPES.NANOGPT,
+      SITE_TYPES.GPTGOD,
       SITE_TYPES.REQUESTY,
     ]),
   )
   expect(Object.fromEntries(counts)).toEqual({
     [routes.DirectPricing]: 40,
-    [routes.ProviderCatalog]: 6,
+    [routes.ProviderCatalog]: 7,
     [routes.TokenScopedRuntimeCatalog]: 2,
     [routes.Unsupported]: 1,
   })

@@ -58,6 +58,7 @@ const facts = (key: FreeModelKey, ref: AccountKeyResourceRef) => ({
   displayName: key.name,
   // Match the official console mask (index-CDUNPcwU.js, verified 2026-10-04).
   maskedLabel: `fe_oa_••••••••••••${key.suffix}`,
+  keyMask: key.suffix ? { prefix: "", suffix: key.suffix } : undefined,
   status: "enabled" as const,
   runtimeSecret: undefined,
   runtimeKey: {

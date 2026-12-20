@@ -107,10 +107,13 @@ export function useKeyManagementInventoryPresentation({
         nativeKeys.selectedScope?.scopeKey !== facts.ref.scopeKey
       )
         return []
-      const profile = getProfileForLocator({
-        source: ACCOUNT_RUNTIME_KEY_SOURCES.AccountKeyResource,
-        ref: facts.ref,
-      })
+      const profile = getProfileForLocator(
+        {
+          source: ACCOUNT_RUNTIME_KEY_SOURCES.AccountKeyResource,
+          ref: facts.ref,
+        },
+        facts,
+      )
       return [
         buildAccountKeyResourceRuntimeKeyFromFacts(
           account,

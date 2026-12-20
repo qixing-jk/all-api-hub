@@ -142,7 +142,8 @@ export function getModelOfferBillingType(
   return resolveBillingType(
     plan,
     offer?.billingType ?? input.model.quota_type,
-    input.model.price_metadata?.billing_mode_known !== false,
+    offer?.billingModeKnown ??
+      input.model.price_metadata?.billing_mode_known !== false,
   )
 }
 
@@ -200,7 +201,8 @@ function applyPublishedOffer(
   const billingType = resolveBillingType(
     plan,
     offer.billingType,
-    model.price_metadata?.billing_mode_known !== false,
+    offer.billingModeKnown ??
+      model.price_metadata?.billing_mode_known !== false,
   )
   return {
     ...model,

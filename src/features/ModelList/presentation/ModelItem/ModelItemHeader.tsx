@@ -174,7 +174,7 @@ export const ModelItemHeader: React.FC<ModelItemHeaderProps> = ({
               badgeClassName={groupControl ? "min-h-6.25 text-xs" : undefined}
             />
           )}
-          {groupControl ??
+          {groupControl ||
             (groupSummary && (
               <span
                 className="inline-flex max-w-full min-w-0 items-center gap-1 text-xs whitespace-nowrap text-muted-foreground"

@@ -460,7 +460,7 @@
     "createdSecretUnavailable": "The site can’t provide the full key, so you can’t copy it here. Open Key Management to review the new key.",
     "createErrorTitle": "Couldn’t create key",
     "createFailed": "Create failed: {{error}}",
-    "createGroupAutoSelectedHint": "This model only supports this group. It will be used automatically when creating the key.",
+    "createGroupAutoSelectedHint": "This group will be used automatically when creating the key.",
     "createGroupHint": "Select a group. Only groups that support this model are listed.",
     "createGroupLabel": "Group for new key",
     "createGroupPlaceholder": "Select a group",
@@ -670,6 +670,11 @@
     "scrollRight": "Scroll vendor tabs right",
     "unclassified": "Unclassified",
     "unclassifiedDescription": "The vendor could not be identified; this does not mean the model is unavailable."
+  },
+  "publishedGroupFilter": {
+    "expand": "Expand published groups",
+    "hint": "Rates apply to the listed group. Actual charges depend on the key used and the billing conditions.",
+    "label": "Published groups"
   },
   "quotaBilling": {
     "adjustments": "Additional billing factors: {{names}}.",
@@ -905,6 +910,7 @@
     "profileBadge": "Credential: {{name}} · {{host}}",
     "profileOption": "API Credential: {{name}} · {{host}}",
     "providerCatalogBadge": "{{provider}} · Provider Model Catalog",
+    "publicCatalogBadge": "{{provider}} · Public model catalog",
     "siteAndGroup": "Site and group",
     "siteAndRoute": "Site and route"
   },

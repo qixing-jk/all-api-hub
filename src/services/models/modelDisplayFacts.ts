@@ -217,6 +217,7 @@ export const MODEL_PRESENTATION_SUMMARY_LAYOUTS = { Inline: "inline" } as const
 
 /** Provider-neutral model presentation data exposed to shared React code. */
 export interface ModelPresentation {
+  descriptionInDetails?: boolean
   /** Compact labelled facts spanning the model row, instead of a specification grid. */
   summaryLayout?: (typeof MODEL_PRESENTATION_SUMMARY_LAYOUTS)[keyof typeof MODEL_PRESENTATION_SUMMARY_LAYOUTS]
   summaryFacts?: ModelDisplayFact[]

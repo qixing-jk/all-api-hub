@@ -115,6 +115,11 @@ import {
   FREEMODEL_HOSTNAMES,
   FREEMODEL_OPENAI_BASE_URL,
   FREEMODEL_WEB_ORIGIN,
+  GPTGOD_API_BASE_URL,
+  GPTGOD_DISPLAY_NAME,
+  GPTGOD_HOSTNAMES,
+  GPTGOD_INFERENCE_ORIGIN,
+  GPTGOD_WEB_ORIGIN,
   GRSAI_ACCOUNT_PATH,
   GRSAI_API_BASE_URL,
   GRSAI_DISPLAY_NAME,
@@ -309,6 +314,7 @@ export const ACCOUNT_SITE_TYPE_ORDER = [
   SITE_TYPES.REFABLE,
   SITE_TYPES.MIDCODE,
   SITE_TYPES.ROUTERPARK,
+  SITE_TYPES.GPTGOD,
   SITE_TYPES.UNKNOWN,
 ] as const
 
@@ -1995,6 +2001,62 @@ const ACCOUNT_SITE_DEFINITIONS = [
         duplicateOrigin: VERCEL_WEB_ORIGIN,
         inferenceApiBaseUrls: {
           openAiCompatible: VERCEL_AI_GATEWAY_API_BASE_URL,
+        },
+      },
+    },
+  },
+  {
+    siteType: SITE_TYPES.GPTGOD,
+    scopes: ACCOUNT_SCOPE,
+    adapterFamily: ACCOUNT_SITE_ADAPTER_FAMILIES.GptGod,
+    onboarding: {
+      displayName: GPTGOD_DISPLAY_NAME,
+      detection: { hostnames: GPTGOD_HOSTNAMES },
+      routes: {
+        // The credits center hosts the check-in, redeem and model-price tabs;
+        // top-ups, invite rebates and usage analytics live on the same page.
+        loginPath: "/login",
+        usagePath: "/token/welfare",
+        adminCredentialsPath: "/keys/create",
+        pricingPath: "/token/welfare",
+        checkInPath: "/token/welfare",
+        accessTokenPath: null,
+        redeemPath: "/token/welfare",
+        siteAnnouncementsPath: null,
+      },
+    },
+    productProfile: {
+      metrics: {
+        deferredTodayStatsAvailability:
+          createUnsupportedTodayStatsAvailability(),
+        legacyTodayStatsAvailability: createUnsupportedTodayStatsAvailability(),
+      },
+      auth: {
+        usesBrowserCookieSession: true,
+        allowedAuthTypes: [ACCOUNT_SITE_AUTH_TYPES.Cookie],
+        defaultAuthType: ACCOUNT_SITE_AUTH_TYPES.Cookie,
+        defaultAuthHostnames: GPTGOD_HOSTNAMES,
+      },
+      identity: {
+        usernameRequired: false,
+        storedUserIdentityFields: ["id", "username"],
+      },
+      modelList: {
+        statusScope: ACCOUNT_SITE_MODEL_LIST_STATUS_SCOPES.Account,
+        displayCapabilitiesSource:
+          ACCOUNT_SITE_MODEL_LIST_DISPLAY_CAPABILITY_SOURCES.Profile,
+        groupSemantics:
+          ACCOUNT_SITE_MODEL_LIST_GROUP_SEMANTICS.PUBLISHED_CATALOG,
+      },
+      urls: {
+        recognizedHostnames: GPTGOD_HOSTNAMES,
+        inferFromHostname: true,
+        storageOrigin: GPTGOD_WEB_ORIGIN,
+        duplicateOrigin: GPTGOD_WEB_ORIGIN,
+        managedChannelOrigin: GPTGOD_INFERENCE_ORIGIN,
+        inferenceApiBaseUrls: {
+          openAiCompatible: GPTGOD_API_BASE_URL,
+          anthropic: GPTGOD_INFERENCE_ORIGIN,
         },
       },
     },

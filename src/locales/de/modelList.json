@@ -460,7 +460,7 @@
     "createdSecretUnavailable": "Die Website stellt den vollständigen Schlüssel derzeit nicht bereit. Sie können ihn daher nicht kopieren. Prüfen Sie den neuen Schlüssel in der Schlüsselverwaltung.",
     "createErrorTitle": "Schlüssel konnte nicht erstellt werden",
     "createFailed": "Erstellung fehlgeschlagen: {{error}}",
-    "createGroupAutoSelectedHint": "Dieses Modell unterstützt nur diese Gruppe. Es wird automatisch beim Erstellen des Schlüssels verwendet.",
+    "createGroupAutoSelectedHint": "Diese Gruppe wird beim Erstellen des Schlüssels automatisch verwendet.",
     "createGroupHint": "Wählen Sie eine Gruppe aus. Es werden nur Gruppen aufgeführt, die dieses Modell unterstützen.",
     "createGroupLabel": "Gruppe für neuen Schlüssel",
     "createGroupPlaceholder": "Wählen Sie eine Gruppe aus",
@@ -670,6 +670,11 @@
     "scrollRight": "Anbieter-Tabs nach rechts scrollen",
     "unclassified": "Nicht klassifiziert",
     "unclassifiedDescription": "Der Anbieter konnte nicht identifiziert werden; Dies bedeutet nicht, dass das Modell nicht verfügbar ist."
+  },
+  "publishedGroupFilter": {
+    "expand": "Veröffentlichte Gruppen einzeln anzeigen",
+    "hint": "Preise gelten für die angezeigte Gruppe. Die tatsächlichen Kosten hängen vom verwendeten Schlüssel und den Abrechnungsbedingungen ab.",
+    "label": "Veröffentlichte Gruppen"
   },
   "quotaBilling": {
     "adjustments": "Zusätzliche Abrechnungsfaktoren: {{names}}.",
@@ -905,6 +910,7 @@
     "profileBadge": "Anmeldeinformation: {{name}} · {{host}}",
     "profileOption": "API-Anmeldeinformationen: {{name}} · {{host}}",
     "providerCatalogBadge": "{{provider}} · Modellkatalog des Anbieters",
+    "publicCatalogBadge": "{{provider}} · Öffentlicher Modellkatalog",
     "siteAndGroup": "Website und Gruppe",
     "siteAndRoute": "Website und Route"
   },

@@ -82,6 +82,17 @@ export function getModelBillingGroupCandidates(
     candidateGroups: candidates,
   })
   return activeUsableGroups.filter((group) => {
+    if (item.groupContext.accessState === MODEL_GROUP_ACCESS_STATES.PUBLISHED) {
+      const rate = item.model.publishedOffers?.find(
+        (offer) => offer.scope.id === group,
+      )?.publishedUnitPrices?.[0]
+      return (
+        rate?.unit ===
+        (billingMode === MODEL_LIST_BILLING_MODES.PER_CALL
+          ? "request"
+          : "token")
+      )
+    }
     const type = getModelOfferBillingType(item, group)
     return type === undefined || getModelBillingMode(type) === billingMode
   })

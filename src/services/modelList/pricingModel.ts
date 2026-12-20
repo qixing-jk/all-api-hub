@@ -81,6 +81,8 @@ export interface PublishedModelOffer {
   presentation?: ModelPresentation
   /** Protocols for this scope. An empty array clears the source-level protocols. */
   supportedEndpointTypes?: string[]
+  /** Overrides model-level certainty when a route has missing or nonstandard rates. */
+  billingModeKnown?: boolean
   billingType: (typeof MODEL_PRICING_BILLING_TYPES)[keyof typeof MODEL_PRICING_BILLING_TYPES]
   /** Lower ordinals come first in browse mode. Publication order breaks ties. */
   browsePriority?: number

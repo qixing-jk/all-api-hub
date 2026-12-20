@@ -10,6 +10,7 @@ import {
 import {
   MODEL_CATALOG_FAILURE_CATEGORIES,
   MODEL_CATALOG_SCOPES,
+  MODEL_LIST_PRICING_KINDS,
   MODEL_LIST_SOURCE_KINDS,
   MODEL_PRICE_PRECISION_KINDS,
   MODEL_PRICE_SOURCE_KINDS,
@@ -28,6 +29,7 @@ import {
   PRICE_METERS,
   pricingPlanSchema,
 } from "~/services/modelPricing/pricingPlan"
+import { quotaPricingPlanSchema } from "~/services/modelPricing/quotaPricing"
 import { isIsoCalendarDate } from "~/services/models/isoCalendarDate"
 import { MODEL_VENDOR_EVIDENCE_KINDS } from "~/services/models/modelDescriptor"
 import {
@@ -212,6 +214,7 @@ const modelDisplayFactSchema = z.discriminatedUnion("type", [
 
 const modelPresentationSchema = z
   .strictObject({
+    descriptionInDetails: z.boolean().optional(),
     summaryFacts: z.array(modelDisplayFactSchema).min(1).optional(),
     sections: z
       .array(
@@ -225,7 +228,11 @@ const modelPresentationSchema = z
       .optional(),
   })
   .refine((presentation) =>
-    Boolean(presentation.summaryFacts || presentation.sections),
+    Boolean(
+      presentation.summaryFacts ||
+      presentation.sections ||
+      presentation.descriptionInDetails,
+    ),
   )
 
 const publishedUnitPriceSchema = z
@@ -237,6 +244,7 @@ const publishedUnitPriceSchema = z
       }),
       quotaAssetSchema.extend({ kind: z.literal("quota") }),
     ]),
+    condition: trimmedNonBlankStringSchema.optional(),
     meter: z.enum(PRICE_METERS),
     unit: z.enum(PRICE_RATE_UNITS),
     amount: finiteNonnegativeNumberSchema,
@@ -339,10 +347,13 @@ const productCanonicalModelSchema = z
       .array(
         z.strictObject({
           scope: z.strictObject({
-            kind: z.literal("reference"),
+            kind: z.enum(["reference", "route"]),
             id: trimmedNonBlankStringSchema,
             label: trimmedNonBlankStringSchema,
           }),
+          quotaPricing: quotaPricingPlanSchema.optional(),
+          browsePriority: finiteNonnegativeNumberSchema.optional(),
+          billingModeKnown: z.boolean().optional(),
           billingType: z.union([z.literal(0), z.literal(1)]),
           pricingPlan: pricingPlanSchema.optional(),
           publishedUnitPrices: z.array(publishedUnitPriceSchema).optional(),
@@ -357,6 +368,9 @@ const productCanonicalModelSchema = z
     owner_by: trimmedNonBlankStringSchema.optional(),
     completion_ratio: finiteNonnegativeNumberSchema,
     enable_groups: stringListSchema,
+    groupDisplayNames: z
+      .record(trimmedNonBlankStringSchema, trimmedNonBlankStringSchema)
+      .optional(),
     supported_endpoint_types: stringListSchema,
   })
   .superRefine((model, context) => {
@@ -421,6 +435,8 @@ const actionPolicySchema = z.strictObject({
 
 const providerModelCatalogSourceSchema = z.strictObject({
   kind: z.literal(MODEL_LIST_SOURCE_KINDS.PROVIDER_CATALOG),
+  offerScopeKind: z.literal("route").optional(),
+  pricingKind: z.enum(MODEL_LIST_PRICING_KINDS).optional(),
   provider: trimmedNonBlankStringSchema,
   catalogScope: z.enum(MODEL_CATALOG_SCOPES).optional(),
   pricingCurrency: z.enum([CURRENCIES.USD, CURRENCIES.CNY]).optional(),

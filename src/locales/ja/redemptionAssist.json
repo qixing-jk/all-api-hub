@@ -50,6 +50,7 @@
     "promptConfirmBatch_other": "このページで {{count}} 件の引き換えコード候補を検出しました。このサイトで自動引き換えするコードを選択してください。",
     "promptSettingsLink": "Redemption Assist の設定を開く",
     "promptTitle": "Redemption Assist",
+    "redeemedUnknownAmount": "引き換えに成功しました。サイトが反映額を報告していないため、アカウント残高を更新して確認してください。",
     "redeemFailed": "引き換えに失敗しました。しばらくしてからもう一度お試しください。",
     "redeemLoading": "引き換えを試行中…",
     "redeemSuccess": "引き換えに成功しました。反映額: {{amount}}",

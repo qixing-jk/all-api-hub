@@ -13,6 +13,7 @@ import { hasPricingPlanRates } from "~/services/modelPricing/pricingRates"
 
 export const MODEL_GROUP_ACCESS_STATES = {
   KNOWN: "known",
+  PUBLISHED: "published",
   COMPATIBLE_PRICED_FALLBACK: "compatible-priced-fallback",
   UNKNOWN: "unknown",
   NOT_APPLICABLE: "not-applicable",
@@ -83,6 +84,10 @@ export function createModelGroupResolver(params: {
     >,
   ): ModelGroupContext => {
     const evidence = model.groupAccess ?? params.groupAccess
+    // Directory membership permits browsing a route. It says nothing about
+    // the signed-in account, whose keys still need a separate match.
+    const published =
+      params.groupSemantics === MODEL_LIST_GROUP_SEMANTICS.PUBLISHED_CATALOG
     const usable =
       evidence === params.groupAccess
         ? sourceUsable
@@ -90,7 +95,8 @@ export function createModelGroupResolver(params: {
     const supportedGroups = normalizeGroupNames(model.enable_groups)
     if (
       params.groupSemantics === MODEL_LIST_GROUP_SEMANTICS.NOT_APPLICABLE ||
-      evidence.kind === MODEL_GROUP_ACCESS_EVIDENCE_KINDS.NOT_APPLICABLE
+      (!published &&
+        evidence.kind === MODEL_GROUP_ACCESS_EVIDENCE_KINDS.NOT_APPLICABLE)
     ) {
       return {
         accessState: MODEL_GROUP_ACCESS_STATES.NOT_APPLICABLE,
@@ -99,10 +105,13 @@ export function createModelGroupResolver(params: {
         priceableGroups: [],
       }
     }
-    const usableGroups = supportedGroups.filter((group) => usable.has(group))
+    const usableGroups = published
+      ? supportedGroups
+      : supportedGroups.filter((group) => usable.has(group))
     return {
-      accessState:
-        evidence.kind === MODEL_GROUP_ACCESS_EVIDENCE_KINDS.UNAVAILABLE
+      accessState: published
+        ? MODEL_GROUP_ACCESS_STATES.PUBLISHED
+        : evidence.kind === MODEL_GROUP_ACCESS_EVIDENCE_KINDS.UNAVAILABLE
           ? MODEL_GROUP_ACCESS_STATES.UNKNOWN
           : evidence.kind === MODEL_GROUP_ACCESS_EVIDENCE_KINDS.AUTHORITATIVE
             ? MODEL_GROUP_ACCESS_STATES.KNOWN

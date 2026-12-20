@@ -328,6 +328,8 @@ export function useAccountDialogInitialization({
                   : null,
                 kimiOpenPlatformAuth: siteAccount.kimiOpenPlatformAuth ?? null,
                 aimlApiKey: siteAccount.aimlApiAuth?.apiKey ?? "",
+                gptGodBackupKey: siteAccount.gptGodBackupKey ?? "",
+                gptGodBackupKeyChanged: false,
               },
               policy,
             }),

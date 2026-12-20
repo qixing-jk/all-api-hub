@@ -480,6 +480,8 @@
       "actions": {
         "save": "Schlüssel speichern"
       },
+      "adminPermission": "Admin-Berechtigung",
+      "adminPermissionHelp": "Erlaubt diesem Schlüssel Verwaltungsaufrufe, wie im Konsolen-Formular „Admin Permission“. Standardmäßig aus; erteile es nur, wenn du die Verwaltungsfunktionen dieses Schlüssels brauchst.",
       "aimlapi": {
         "allowedModels": "Erlaubte Modelle",
         "allowedModelsHelp": "Modelle nach Name oder ID suchen. Leer lassen, um alle zu erlauben.",

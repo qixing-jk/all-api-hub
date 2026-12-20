@@ -23,6 +23,7 @@ import {
 } from "~/services/accountSiteDefinitions/identifiers"
 import { getSub2ApiBrowserSessionPolicy } from "~/services/accountSiteDefinitions/sub2apiBrowserSessions"
 import { EMRANK_ENDPOINTS } from "~/services/apiService/emrank/constants"
+import { GPTGOD_ENDPOINTS } from "~/services/apiService/gptgod/constants"
 import {
   FREEGG_ALLOWANCE_RESET_TIME_ZONE,
   FREEGG_DAILY_ALLOWANCE_ORIGINS,
@@ -434,6 +435,18 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
       { path: PMAPI_ENDPOINTS.Identity },
       { path: PMAPI_ENDPOINTS.CheckIn },
     ],
+    legacy: false,
+    newAccountCompatibility: false,
+  },
+  [AUTO_CHECKIN_METHOD_IDS.GptGodDailyCheckIn]: {
+    resetTimeZone: "Asia/Shanghai",
+    id: AUTO_CHECKIN_METHOD_IDS.GptGodDailyCheckIn,
+    siteTypes: [SITE_TYPES.GPTGOD],
+    source: OFFICIAL_CHECK_IN_METHOD_SOURCE,
+    supportsStatusReadback: true,
+    // `/api/user/info` carries both the identity and today's `checkin` flag,
+    // which is what the provider's status readback parses.
+    feedbackStatusRoutes: [{ path: GPTGOD_ENDPOINTS.Info }],
     legacy: false,
     newAccountCompatibility: false,
   },

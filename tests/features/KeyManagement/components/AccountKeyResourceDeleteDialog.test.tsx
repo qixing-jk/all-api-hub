@@ -66,6 +66,23 @@ it("uses revocation-specific failure feedback", async () => {
   ).toBeVisible()
 })
 
+it("looks up the saved GPT-GOD locator even when an inventory refresh lost its row", async () => {
+  const props = createProps()
+  props.accounts[0]!.siteType = SITE_TYPES.GPTGOD
+  const ref = {
+    ...props.nativeKeys.deleteState.ref!,
+    siteType: SITE_TYPES.GPTGOD,
+  }
+  props.nativeKeys.deleteState.ref = ref
+  render(<AccountKeyResourceDeleteDialog {...props} />)
+  await waitFor(() =>
+    expect(props.getProfileForLocator).toHaveBeenCalledWith(
+      { source: "account_key_resource", ref },
+      undefined,
+    ),
+  )
+})
+
 it("confirms record-preserving revocation separately and never offers linked deletion cleanup", async () => {
   const props = createProps()
   props.nativeKeys.deleteState.operation = "revoke"

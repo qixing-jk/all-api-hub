@@ -342,6 +342,13 @@
         "label": "Crear una clave de gestión por mí",
         "unconfirmed": "Es posible que la clave se haya creado pero no se pudo leer. Revisa la página API Keys antes de crear otra."
       },
+      "gptgod": {
+        "backupKeyHelp": "Habilita el permiso de gestión de la clave y pégala aquí. Podrá consultar el saldo y el enlace de invitación si caduca la sesión del navegador. Borra este campo para desvincularla.",
+        "backupKeyInUse": "Saldo actualizado con la clave de respaldo. Inicia sesión en GPT-GOD para hacer el registro diario y gestionar claves.",
+        "backupKeyInvalid": "No se pudo verificar la clave de respaldo. Comprueba la clave y habilita su permiso de gestión.",
+        "backupKeyLabel": "Clave de gestión de respaldo (opcional)",
+        "backupKeyMismatch": "La clave de respaldo debe pertenecer a esta cuenta de GPT-GOD."
+      },
       "midcode": {
         "guidance": "Una clave API lee el saldo, las estadísticas de uso, las claves y los datos de invitación, y puede crear claves, reordenar sus grupos y eliminarlas; se mantiene válida a largo plazo. La credencial de sesión de la consola del sitio se guarda junto a ella para lecturas de cuenta ligadas a la sesión; caduca con la sesión, así que vuelve a iniciar sesión y a detectar para renovarla mientras la clave guardada sigue funcionando.",
         "guidanceTitle": "Método de credenciales",

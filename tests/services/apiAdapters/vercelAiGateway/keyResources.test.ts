@@ -293,7 +293,7 @@ describe("Vercel AI Gateway key resources", () => {
   )
 
   it("recovers a team's one-time key through its exact credential-library association", async () => {
-    server.use(listHandler([keyRow]))
+    server.use(listHandler([{ ...keyRow, partialKey: "key" }]))
     const account = buildDisplaySiteData({
       id: "acc-vercel",
       siteType: SITE_TYPES.VERCEL_AI_GATEWAY,
@@ -327,6 +327,13 @@ describe("Vercel AI Gateway key resources", () => {
       expect(resolved.secret).toBe("vck_complete-inference-key")
       expect(resolved.baseUrl).toBe("https://ai-gateway.vercel.sh")
       expect(resolved.secret).not.toBe(account.token)
+
+      server.use(listHandler([{ ...keyRow, partialKey: "new" }]))
+      const [changedKey] = await fetchDisplayAccountRuntimeKeys(account)
+      await expect(
+        resolveDisplayAccountRuntimeKeySecret(account, changedKey!),
+      ).rejects.toMatchObject({ reason: "needs-confirmation" })
+
       const otherAccount = buildDisplaySiteData({
         ...account,
         id: "other-team-account",
@@ -422,6 +429,7 @@ describe("Vercel AI Gateway key resources", () => {
     expect(facts!.displayName).toBe("Primary")
     // Only the last six characters are ever exposed by the deployment.
     expect(facts!.maskedLabel).toContain("abc123")
+    expect(facts!.keyMask).toEqual({ prefix: "", suffix: "abc123" })
     expect(facts!.status).toBe(ACCOUNT_KEY_RESOURCE_STATUSES.Enabled)
     // The plaintext is not recoverable from the inventory.
     expect(facts!.runtimeSecret).toBeUndefined()

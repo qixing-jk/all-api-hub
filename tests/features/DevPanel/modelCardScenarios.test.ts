@@ -35,7 +35,7 @@ it("accounts for every registered site exactly once and identifies unsupported s
     routes.filter(
       (route) => route === MODEL_LIST_ACCOUNT_SOURCE_ROUTES.ProviderCatalog,
     ),
-  ).toHaveLength(6)
+  ).toHaveLength(7)
   expect(
     routes.filter(
       (route) =>

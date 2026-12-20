@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from "react"
 
 import {
+  MODEL_LIST_GROUP_SEMANTICS,
   MODEL_MANAGEMENT_SOURCE_KINDS,
   type ModelManagementSource,
 } from "~/features/ModelList/catalog/modelManagementSources"
@@ -303,6 +304,11 @@ export function useFilteredModels(params: UseFilteredModelsProps) {
     },
     [getGroupCandidatesForRawItem, selectedGroups, selectedBillingMode],
   )
+  const expandOffers =
+    expandGroups &&
+    (isAllAccounts ||
+      selectedSource?.groupSemantics ===
+        MODEL_LIST_GROUP_SEMANTICS.PUBLISHED_CATALOG)
   const getPricingGroupCandidates = useCallback(
     (
       item: ModelListItem,
@@ -311,7 +317,7 @@ export function useFilteredModels(params: UseFilteredModelsProps) {
     ) => {
       const candidates = getOfferGroupCandidates(item, groups, billingMode)
       const override =
-        (!isAllAccounts || !expandGroups) &&
+        !expandOffers &&
         item.source.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT &&
         item.source.capabilities.supportsGroupFiltering
           ? modelGroupOverrides?.[getModelItemKey(item)]
@@ -326,8 +332,7 @@ export function useFilteredModels(params: UseFilteredModelsProps) {
     },
     [
       getOfferGroupCandidates,
-      isAllAccounts,
-      expandGroups,
+      expandOffers,
       modelGroupOverrides,
       selectedGroups,
       selectedBillingMode,
@@ -365,6 +370,17 @@ export function useFilteredModels(params: UseFilteredModelsProps) {
       })
       return activePriceableGroups.filter((group) => {
         const { model, pricingFactor } = resolveModelOffer(item, group)
+        if (
+          item.groupContext.accessState ===
+            MODEL_GROUP_ACCESS_STATES.PUBLISHED &&
+          !model.quotaPricing
+        ) {
+          const rates = model.publishedUnitPrices
+          return (
+            !!rates?.length &&
+            rates.every((rate) => !rate.condition && rate.amount === 0)
+          )
+        }
         return (
           pricingFactor !== undefined &&
           hasConfirmedFreePricing(model, pricingFactor)
@@ -422,7 +438,7 @@ export function useFilteredModels(params: UseFilteredModelsProps) {
   const baseFilteredModels = useMemo(
     () =>
       calculatePrices({
-        expandGroups: expandGroups && isAllAccounts,
+        expandGroups: expandOffers,
         rawItems: accountFilteredBaseRawModels,
         getGroupCandidates: getPricingGroupCandidates,
         getOfferGroupCandidates,
@@ -433,8 +449,7 @@ export function useFilteredModels(params: UseFilteredModelsProps) {
       }),
     [
       calculatePrices,
-      expandGroups,
-      isAllAccounts,
+      expandOffers,
       accountFilteredBaseRawModels,
       getPricingGroupCandidates,
       getOfferGroupCandidates,

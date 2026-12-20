@@ -41,6 +41,7 @@ export const ACCOUNT_MANAGEMENT_TEST_IDS = {
   autoCreateAccessTokenError:
     "account-management-auto-create-access-token-error",
   aimlApiKeyInput: "account-management-aiml-api-key-input",
+  gptGodBackupKeyInput: "account-management-gptgod-backup-key-input",
   accountFormSectionSiteInfo:
     "account-management-account-form-section-site-info",
   accountFormSectionLogin: "account-management-account-form-section-login",
