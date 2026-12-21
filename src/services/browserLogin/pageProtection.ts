@@ -9,6 +9,7 @@ import {
   waitForTabDocumentReady,
 } from "~/services/browsingContext/tempPage/browserAdapter"
 import { ProtectionPageTimeoutError } from "~/services/browsingContext/tempPage/tempContextProtectionGuards"
+import { sleep } from "~/utils/core/async"
 
 import { requestLoginVerificationAssist } from "./verificationContexts"
 
@@ -26,8 +27,7 @@ export function getBrowserLoginPageFailureReason(error: unknown) {
   return undefined
 }
 
-/** Waits in the owned login page, including the existing reminder's bounded extension. */
-export async function waitForBrowserLoginPageProtection(context: {
+type PageProtectionContext = {
   tabId: number
   origin: string
   requestId: string
@@ -37,7 +37,58 @@ export async function waitForBrowserLoginPageProtection(context: {
   document?: { url: string; allowLoadedRedirect?: boolean; timeoutMs?: number }
   assertOrigin(): Promise<void>
   interactionDeadline(): number
-}): Promise<void> {
+}
+
+/** Check only the owned page. Never dispatch a site action from a readiness probe. */
+async function checkPage(context: PageProtectionContext, signal?: AbortSignal) {
+  await context.assertOrigin()
+  signal?.throwIfAborted()
+  const meta = { requestId: context.requestId, origin: context.origin, signal }
+  if (context.document)
+    await waitForTabDocumentReady(context.tabId, context.document.url, {
+      ...meta,
+      allowLoadedRedirect: context.document.allowLoadedRedirect,
+      timeoutMs: context.document.timeoutMs,
+    })
+  else await waitForTabComplete(context.tabId, meta)
+  await context.assertOrigin()
+}
+
+/** Automatic clearance can finish while notification delivery is still pending. */
+async function waitForDeliveryOrClearance(context: PageProtectionContext) {
+  const stop = new AbortController()
+  const signals = [context.signal, stop.signal]
+  const delivery = runAbortableTask(
+    () => requestLoginVerificationAssist(context.requestId),
+    { signals, timeoutMs: TURNSTILE_ASSIST_TURN_WAIT_MS },
+  ).catch(() => false)
+  const clearance = runAbortableTask(
+    async (signal) => {
+      for (;;) {
+        signal?.throwIfAborted()
+        try {
+          await checkPage(context, signal)
+          return "ready" as const
+        } catch (error) {
+          if (!(error instanceof ProtectionPageTimeoutError))
+            throw new BrowserLoginPageUnavailableError()
+          await sleep(PROTECTION_RECHECK_DELAY_MS)
+        }
+      }
+    },
+    { signals },
+  )
+  try {
+    return await Promise.race([delivery, clearance])
+  } finally {
+    stop.abort()
+  }
+}
+
+/** Waits in the owned login page, including the existing reminder's bounded extension. */
+export async function waitForBrowserLoginPageProtection(
+  context: PageProtectionContext,
+): Promise<void> {
   const { signal } = context
   let manualDeadline = 0
   const deadline = () => Math.max(manualDeadline, context.interactionDeadline())
@@ -45,28 +96,10 @@ export async function waitForBrowserLoginPageProtection(context: {
     const remaining = deadline() - Date.now()
     if (manualDeadline && remaining <= 0) throw new ProtectionPageTimeoutError()
     try {
-      await context.assertOrigin()
-      await runAbortableTask(
-        (signal) => {
-          const meta = {
-            requestId: context.requestId,
-            origin: context.origin,
-            signal,
-          }
-          return context.document
-            ? waitForTabDocumentReady(context.tabId, context.document.url, {
-                ...meta,
-                allowLoadedRedirect: context.document.allowLoadedRedirect,
-                timeoutMs: context.document.timeoutMs,
-              })
-            : waitForTabComplete(context.tabId, meta)
-        },
-        {
-          signals: [signal],
-          ...(manualDeadline ? { timeoutMs: remaining } : {}),
-        },
-      )
-      await context.assertOrigin()
+      await runAbortableTask((signal) => checkPage(context, signal), {
+        signals: [signal],
+        ...(manualDeadline ? { timeoutMs: remaining } : {}),
+      })
       if (manualDeadline && Date.now() >= deadline())
         throw new ProtectionPageTimeoutError()
       return
@@ -87,11 +120,9 @@ export async function waitForBrowserLoginPageProtection(context: {
       if (!manualDeadline) {
         if (context.allowManualVerification === false) throw error
         if (context.allowManualVerification === true) {
-          const presented = await runAbortableTask(
-            () => requestLoginVerificationAssist(context.requestId),
-            { signals: [signal], timeoutMs: TURNSTILE_ASSIST_TURN_WAIT_MS },
-          ).catch(() => false)
+          const presented = await waitForDeliveryOrClearance(context)
           signal?.throwIfAborted()
+          if (presented === "ready") return
           if (!presented) throw error
         } else {
           // Reminder delivery is observational during login.
@@ -101,13 +132,9 @@ export async function waitForBrowserLoginPageProtection(context: {
         }
         manualDeadline = Date.now() + TURNSTILE_MANUAL_WAIT_MS
       }
-      await runAbortableTask(
-        () =>
-          new Promise<void>((resolve) =>
-            setTimeout(resolve, PROTECTION_RECHECK_DELAY_MS),
-          ),
-        { signals: [signal] },
-      )
+      await runAbortableTask(() => sleep(PROTECTION_RECHECK_DELAY_MS), {
+        signals: [signal],
+      })
     }
   }
 }

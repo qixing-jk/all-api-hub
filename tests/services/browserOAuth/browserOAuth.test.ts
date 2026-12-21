@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import {
+  BROWSER_LOGIN_FAILURE_REASONS,
   BROWSER_LOGIN_PAGE_TIMEOUT_MS,
   BROWSER_LOGIN_SESSION_MODES,
   LOGIN_VERIFICATION_REASONS,
@@ -23,6 +24,7 @@ import { captureNewApiLoginCookieCredential } from "~/services/apiAdapters/newAp
 import { createSub2ApiOAuthFlow } from "~/services/apiAdapters/sub2api/auth/browserOAuth"
 import { buildSub2ApiOAuthStartUrl } from "~/services/apiService/sub2api/oauth/protocol"
 import { createBrowserLoginContext } from "~/services/browserLogin/browserLogin"
+import { getBrowserLoginPageFailureReason } from "~/services/browserLogin/pageProtection"
 import {
   getLoginVerificationContext,
   setLoginVerificationPresenter,
@@ -362,6 +364,61 @@ describe("browser OAuth context", () => {
         expect(blocked).toHaveBeenCalledWith(
           expect.any(ProtectionPageTimeoutError),
         )
+    },
+  )
+
+  it.each(["cleared", "blocked", "unavailable"] as const)(
+    "checks for check-in page clearance while an undelivered reminder is pending (%s)",
+    async (page) => {
+      vi.useFakeTimers()
+      const present = vi.fn(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 5_000))
+        return { presented: false }
+      })
+      setLoginVerificationPresenter(present)
+      const url = `${origin}/checkin`
+      const prepare = vi.fn().mockResolvedValue({})
+      const blocked = vi.fn()
+      const result = browserOAuthContext.authenticate({
+        origin,
+        requestId: "checkin-cleared-during-delivery",
+        expectedIdentity: "user-1",
+        async onAuthenticated(session) {
+          session.setVerificationReason(
+            LOGIN_VERIFICATION_REASONS.CheckIn,
+            true,
+          )
+          browserApi.getTab.mockResolvedValue({ ...completedTab, url })
+          await session.waitForReadyPage(url)
+          const guard = vi.mocked(waitForTabDocumentReady)
+          guard.mockRejectedValueOnce(new ProtectionPageTimeoutError())
+          if (page === "blocked")
+            guard.mockImplementationOnce(async () => {
+              await new Promise((resolve) => setTimeout(resolve, 10_000))
+            })
+          else if (page === "unavailable")
+            guard.mockRejectedValueOnce(new Error("Document closed"))
+          else guard.mockRejectedValueOnce(new ProtectionPageTimeoutError())
+          await session
+            .sendSiteAction("checkin:inspect", prepare)
+            .catch(blocked)
+        },
+      })
+      await vi.advanceTimersByTimeAsync(1_500)
+      expect(present).toHaveBeenCalledOnce()
+      expect(prepare).toHaveBeenCalledTimes(page === "cleared" ? 1 : 0)
+      await vi.advanceTimersByTimeAsync(5_000)
+      await expect(result).resolves.toMatchObject({ status: "authenticated" })
+      expect(prepare).toHaveBeenCalledTimes(page === "cleared" ? 1 : 0)
+      if (page === "cleared") expect(blocked).not.toHaveBeenCalled()
+      else if (page === "blocked")
+        expect(blocked).toHaveBeenCalledWith(
+          expect.any(ProtectionPageTimeoutError),
+        )
+      else
+        expect(
+          getBrowserLoginPageFailureReason(blocked.mock.calls[0]?.[0]),
+        ).toBe(BROWSER_LOGIN_FAILURE_REASONS.PageUnavailable)
     },
   )
 
