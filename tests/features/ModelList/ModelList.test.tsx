@@ -117,10 +117,12 @@ vi.mock("~/features/ModelList/verification/BatchVerifyModelsDialog", () => ({
 
 vi.mock("~/features/ModelList/filtering/ControlPanel", () => ({
   ControlPanel: ({
+    scopeChips,
     getFilteredResultCount,
     onJumpToResults,
     onClearFilters,
   }: {
+    scopeChips: Array<{ label: string; clear: () => void }>
     getFilteredResultCount?: (filters: {
       searchTerm?: string
       selectedVerificationResults?: string[]
@@ -129,6 +131,11 @@ vi.mock("~/features/ModelList/filtering/ControlPanel", () => ({
     onClearFilters?: () => void
   }) => (
     <div>
+      {scopeChips.map(({ label, clear }) => (
+        <button key={label} onClick={clear}>
+          {label}
+        </button>
+      ))}
       <button onClick={onClearFilters}>clear-source-filters</button>
       <button type="button" onClick={onJumpToResults}>
         jump-to-results
@@ -186,6 +193,11 @@ vi.mock("~/features/ModelList/catalog/ProviderTabs", async () => {
 })
 
 vi.mock("~/features/ModelList/presentation/StatusIndicator", () => ({
+  UnsupportedSourceActions: ({
+    currentAccount,
+  }: {
+    currentAccount: { name: string }
+  }) => <button>Request support for {currentAccount.name}</button>,
   StatusIndicator: ({ accountFallback }: { accountFallback: unknown }) => (
     <div
       data-testid="status-indicator"
@@ -460,6 +472,72 @@ function createModelListData() {
 }
 
 describe("ModelList", () => {
+  it("offers support in the header when an account cannot provide a catalog", () => {
+    mockUseModelListData.mockReturnValue({
+      ...createModelListData(),
+      pricingData: null,
+      totalModels: 0,
+      unsupportedSource: true,
+    })
+    render(<ModelList />)
+    expect(
+      within(screen.getByRole("banner")).getByRole("button", {
+        name: "Request support for Account One",
+      }),
+    ).toBeVisible()
+    expect(screen.queryByTestId(MODEL_LIST_TEST_IDS.controlPanel)).toBeNull()
+  })
+
+  it.each([{ ids: ["account-1"] }, { ids: ["account-1", "account-2"] }])(
+    "keeps the active scopes removable during loading for $ids",
+    async ({ ids }) => {
+      const fixture = createModelListData()
+      const capabilities = { ...CAPABILITIES, supportsAccountSummary: true }
+      mockUseModelListData.mockReturnValue({
+        ...fixture,
+        selectedSource: {
+          kind: MODEL_MANAGEMENT_SOURCE_KINDS.ALL_ACCOUNTS,
+          value: ALL_ACCOUNTS_SOURCE_VALUE,
+          capabilities,
+        },
+        sourceCapabilities: capabilities,
+        pricingContexts: [{ account: ACCOUNT, pricing: fixture.pricingData }],
+        allAccountsFilterAccountIds: ids,
+        allAccountsExcludedGroupsByAccountId: { [ACCOUNT.id]: ["vip"] },
+        accountQueryStates: [{ account: ACCOUNT, isLoading: true }],
+        effectiveSelectedVendor: MODEL_VENDOR_FILTER_VALUES.Unclassified,
+      })
+      render(<ModelList />)
+      const user = userEvent.setup()
+      expect(screen.getByTestId("account-summary-bar")).toBeVisible()
+      const label =
+        ids.length === 1
+          ? testI18n.t("modelList:accountSummary.only", { name: ACCOUNT.name })
+          : ACCOUNT.name
+      await user.click(screen.getByRole("button", { name: label }))
+      expect(
+        fixture.setAllAccountsFilterAccountIds.mock.calls[0]?.[0](ids),
+      ).toEqual(ids.slice(1))
+      await user.click(
+        screen.getByRole("button", {
+          name: testI18n.t("modelList:accountGroupFilter.title"),
+        }),
+      )
+      expect(
+        fixture.setAllAccountsExcludedGroupsByAccountId,
+      ).toHaveBeenCalledWith({})
+      await user.click(
+        screen.getByRole("button", {
+          name: testI18n.t("modelList:providerTabs.unclassified"),
+        }),
+      )
+      expect(fixture.setSelectedProvider).toHaveBeenCalledWith(
+        MODEL_VENDOR_FILTER_VALUES.All,
+      )
+      expect(fixture.setSearchTerm).not.toHaveBeenCalled()
+    },
+  )
+
   it("offers account-key recovery after a plaza load failure", () => {
     const fixture = createModelListData()
     const plazaAccount = { ...ACCOUNT, siteType: "sub2api" }
@@ -530,6 +608,27 @@ describe("ModelList", () => {
     expect(fixture.setSelectedSourceValue).toHaveBeenCalledWith(
       ALL_ACCOUNTS_SOURCE_VALUE,
     )
+  })
+
+  it("keeps the search when comparing beyond an unpriced account with no local matches", async () => {
+    const fixture = createModelListData()
+    mockUseModelListData.mockReturnValue({
+      ...fixture,
+      accounts: [ACCOUNT, { ...ACCOUNT, id: "account-2" }],
+      searchTerm: "other-model",
+      missingPriceCount: fixture.totalModels,
+      filteredModels: [],
+    })
+    render(<ModelList />)
+    await userEvent
+      .setup()
+      .click(
+        screen.getByTestId(MODEL_LIST_TEST_IDS.headerPriceComparisonButton),
+      )
+    expect(fixture.setSelectedSourceValue).toHaveBeenCalledWith(
+      ALL_ACCOUNTS_SOURCE_VALUE,
+    )
+    expect(fixture.setSearchTerm).not.toHaveBeenCalled()
   })
 
   it("offers clear-filters recovery for a non-plaza source with filtered-out models", async () => {

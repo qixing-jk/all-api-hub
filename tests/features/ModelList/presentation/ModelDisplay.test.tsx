@@ -395,6 +395,83 @@ function getRenderedModelItem(modelId: string) {
 }
 
 describe("ScenarioOfferSummary", () => {
+  it("keeps the request unit when showing a per-call account quote", () => {
+    const row = createCalculatedModel({
+      isPriceComparable: true,
+      calculatedPrice: {
+        quote: {
+          status: "complete",
+          amount: 2,
+          currency: CURRENCIES.USD,
+          unit: QUOTE_UNITS.REQUEST,
+          schedule: [],
+          lines: [],
+          matchedRules: [],
+          issues: [],
+          source: { kind: PRICING_SOURCE_KINDS.ACCOUNT },
+        },
+      },
+    })
+    render(
+      <ScenarioOfferSummary
+        models={[row]}
+        duplicateAccountNames={new Set()}
+        priceDisplay={{ target: CURRENCIES.USD }}
+      />,
+    )
+    expect(screen.getByText(/\$2.*request/i)).toBeVisible()
+  })
+
+  it("identifies a missing cache rate without ranking the subtotal and hides ambiguous comparisons", () => {
+    const quote = quoteModelPrice(
+      {
+        rates: {
+          input: {
+            amount: 1,
+            currency: CURRENCIES.USD,
+            unit: PRICE_RATE_UNITS.TOKEN,
+            per: TOKENS_PER_MILLION,
+          },
+        },
+        rules: [],
+        source: { kind: PRICING_SOURCE_KINDS.ACCOUNT },
+        groupMultiplier: PRICING_GROUP_MULTIPLIERS.INCLUDED,
+        issues: [],
+      },
+      {
+        purpose: PRICING_PURPOSES.TOKEN_INDEX,
+        usage: { input: 1, cacheRead: 1 },
+      },
+    )
+    const row = createCalculatedModel({
+      calculatedPrice: { quote },
+      isPriceComparable: false,
+    })
+    const summary = (models: CalculatedModelItem[]) => (
+      <ScenarioOfferSummary
+        models={models}
+        duplicateAccountNames={new Set()}
+        priceDisplay={{ target: CURRENCIES.USD }}
+      />
+    )
+    const { rerender } = render(summary([row]))
+    const warning = screen.getByText(/scenario.notComparable/)
+    expect(warning).toHaveTextContent("scenario.meters.cacheRead")
+    expect(screen.queryByText(/\$/)).toBeNull()
+    rerender(
+      summary([
+        row,
+        createCalculatedModel({
+          model: { model_name: "other" },
+          calculatedPrice: { quote },
+        }),
+      ]),
+    )
+    expect(screen.queryByText(row.model.model_name)).toBeNull()
+    rerender(summary([createCalculatedModel({})]))
+    expect(screen.queryByText(row.model.model_name)).toBeNull()
+  })
+
   it("keeps catalog scope, runtime keys and same-name site hosts on the corresponding prices", () => {
     const row = createCalculatedModel({
       calculatedPrice: {
@@ -923,6 +1000,10 @@ describe("ModelDisplay", () => {
     [{}, "noMatchingModels"],
     [{ emptyState: { hasSourceModels: false } }, "emptySource.title"],
     [{ emptyState: { hasSourceModels: true } }, "noMatchingModels"],
+    [
+      { emptyState: { hasSourceModels: true, recoverableFreeConflict: true } },
+      "emptySource.freeConflict",
+    ],
   ] as const)(
     "leaves recovery outside the empty state for %o",
     (props, title) => {

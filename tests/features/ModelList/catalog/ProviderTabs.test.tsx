@@ -156,6 +156,28 @@ const renderProviderTabs = ({
 }
 
 describe("ProviderTabs scroll arrows", () => {
+  it("hides redundant navigation but announces offer counts when vendors can be compared", async () => {
+    const tabs = (catalog: CountedVendor[]) => (
+      <ProviderTabs
+        vendorCatalog={catalog}
+        effectiveSelectedVendor={MODEL_VENDOR_FILTER_VALUES.All}
+        setSelectedProvider={vi.fn()}
+        allVendorsFilteredCount={7}
+        unclassifiedVendorCount={0}
+        renderToolbar={(renderTabs) => renderTabs?.(true)}
+      >
+        Results
+      </ProviderTabs>
+    )
+    const { rerender } = render(tabs(VENDOR_CATALOG.slice(0, 1)))
+    expect(await screen.findByText("Results")).toBeVisible()
+    expect(screen.queryByRole("tablist")).toBeNull()
+    rerender(tabs(VENDOR_CATALOG))
+    expect(screen.getAllByRole("tab")[0]).toHaveAccessibleName(
+      /showingGroupQuotes|offers/i,
+    )
+  })
+
   it("enables right arrow when tab list overflows", async () => {
     renderProviderTabs()
 

@@ -229,7 +229,10 @@ export function useAllAccountsModelData(
   })
 
   const refreshTargets = useCallback(
-    async (targets: typeof loadTargets) => {
+    async (
+      targets: typeof loadTargets,
+      { fullRefresh }: { fullRefresh: boolean },
+    ) => {
       // Invalidate shared provider snapshots once, before any account starts a
       // replacement fetch, so one refresh preserves cross-account coalescing.
       const invalidated = new Set<() => void>()
@@ -251,10 +254,13 @@ export function useAllAccountsModelData(
             target.readiness.route ===
             MODEL_LIST_ACCOUNT_SOURCE_ROUTES.ProviderCatalog
           ) {
-            await invalidateProviderModelCatalogCaches({
-              queryClient,
-              sourceId: target.readiness.providerModelCatalog.source.id,
-            })
+            const { providerModelCatalog } = target.readiness
+            // Account retries can reuse the shared public fallback if personalization still fails.
+            if (fullRefresh || !providerModelCatalog.personalized)
+              await invalidateProviderModelCatalogCaches({
+                queryClient,
+                sourceId: providerModelCatalog.source.id,
+              })
           } else {
             await modelPricingCache.invalidate(
               createModelPricingCacheKey(target.account),
@@ -271,7 +277,7 @@ export function useAllAccountsModelData(
     [queryClient],
   )
   const loadPricingData = useCallback(
-    () => refreshTargets(loadTargets),
+    () => refreshTargets(loadTargets, { fullRefresh: true }),
     [refreshTargets, loadTargets],
   )
 
@@ -417,6 +423,7 @@ export function useAllAccountsModelData(
               ))
           )
         }),
+        { fullRefresh: false },
       ),
     loadErrorMessage,
     accountFallback: null,

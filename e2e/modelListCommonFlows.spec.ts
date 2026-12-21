@@ -617,7 +617,8 @@ test("keeps comparison reachable above the full-width initial source picker", as
     MODEL_LIST_TEST_IDS.headerPriceComparisonButton,
   )
   await expect(compare).toBeEnabled()
-  for (const width of [1440, 390]) {
+  // The English hint can wrap to three lines at different system font widths.
+  for (const width of [1440, 390, 360]) {
     await page.setViewportSize({ width, height: 900 })
     const bounds = await header.boundingBox()
     const picker = await selector.boundingBox()
@@ -3625,9 +3626,9 @@ test("previews weekday and context rates together without changing the selected 
   ).toBeVisible()
   const checkPeak = async () => {
     const selected = weekly.getByRole("button", { name: "Wed", pressed: true })
-    expect
-      .soft(
-        await selected.evaluate((button) => {
+    await expect
+      .poll(() =>
+        selected.evaluate((button) => {
           const peak = button.querySelector(
             '[aria-hidden="true"] > :last-child',
           )!
@@ -3696,13 +3697,11 @@ test("previews weekday and context rates together without changing the selected 
   }
   await page.setViewportSize({ width: 390, height: 844 })
   await page.evaluate(() => document.documentElement.classList.add("dark"))
-  await heading.scrollIntoViewIfNeeded()
-  await page.evaluate(() =>
-    window.scrollTo({
-      top: document.documentElement.scrollHeight,
-      behavior: "instant",
-    }),
+  // Scrolling to the page footer can unmount the weekly card in the virtual list.
+  await heading.evaluate((node) =>
+    node.scrollIntoView({ block: "center", behavior: "instant" }),
   )
+  await expect(heading).toBeInViewport()
   await captureVisualViews({
     page,
     extensionDir,
@@ -3710,7 +3709,10 @@ test("previews weekday and context rates together without changing the selected 
     ready: heading,
   })
   await checkPeak()
-  const row = weekly.getByRole("row").first()
+  const row = weekly
+    .getByRole("row")
+    .filter({ has: page.getByRole("rowheader") })
+    .first()
   const leftPadding = (name: "rowheader" | "cell") =>
     row
       .getByRole(name)

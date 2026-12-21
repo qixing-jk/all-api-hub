@@ -6,7 +6,10 @@ import {
   DEFAULT_MODEL_PRICE_COMPARISON_PRESET_ID,
   DEFAULT_MODEL_PRICE_COMPARISON_WEIGHTS,
 } from "~/features/ModelList/pricing/priceComparison"
-import { PriceComparisonControls } from "~/features/ModelList/pricing/PriceComparisonControls"
+import {
+  PriceComparisonControls,
+  WeightSummary,
+} from "~/features/ModelList/pricing/PriceComparisonControls"
 import { createDefaultPricingScenario } from "~/features/ModelList/pricing/pricingScenario"
 import { PricingScenarioControls } from "~/features/ModelList/pricing/PricingScenarioControls"
 import {
@@ -26,6 +29,15 @@ function Comparison() {
     />
   )
 }
+it("omits an empty compact summary and distinguishes very small shares from zero", async () => {
+  const weights = { input: 0, output: 0, cacheRead: null, cacheWrite: null }
+  const { rerender } = render(<WeightSummary compact weights={weights} />)
+  expect(screen.queryByText(/%/)).toBeNull()
+  rerender(
+    <WeightSummary weights={{ ...weights, input: 100, output: 0.001 }} />,
+  )
+  expect(await screen.findByText("<0.01%")).toBeVisible()
+})
 it("keeps small positive output shares distinct from zero", async () => {
   render(
     <PriceComparisonControls

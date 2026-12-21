@@ -1,6 +1,6 @@
 import { fireEvent, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import type React from "react"
+import { Fragment } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import {
@@ -14,14 +14,25 @@ import {
   MODEL_CAPABILITY_FILTER_VALUES,
   type ModelCapabilitySelectionValue,
 } from "~/features/ModelList/filtering/modelCapabilityFilters"
+import { ModelToolbar } from "~/features/ModelList/filtering/ModelToolbar"
 import { MODEL_LIST_SORT_MODES } from "~/features/ModelList/filtering/sortModes"
 import { MODEL_LIST_BILLING_MODES } from "~/features/ModelList/pricing/billingModes"
 import { createDefaultPricingScenario } from "~/features/ModelList/pricing/pricingScenario"
 import {
+  PricingScenarioNavigation,
+  usePricingScenarioNavigation,
+} from "~/features/ModelList/pricing/pricingScenarioNavigation"
+import {
   DEFAULT_MODEL_LIST_VERIFICATION_RESULT_FILTERS,
   MODEL_LIST_VERIFICATION_RESULT_FILTERS,
 } from "~/features/ModelList/verification/verificationResultFilters"
-import { MODEL_OFFER_SCOPE_KINDS } from "~/services/modelPricing/pricingConstants"
+import * as media from "~/hooks/useMediaQuery"
+import {
+  MODEL_OFFER_SCOPE_KINDS,
+  PRICING_GROUP_MULTIPLIERS,
+  PRICING_SOURCE_KINDS,
+  PRICING_USAGE_MODES,
+} from "~/services/modelPricing/pricingConstants"
 import {
   PRODUCT_ANALYTICS_ACTION_IDS,
   PRODUCT_ANALYTICS_MODE_IDS,
@@ -260,6 +271,7 @@ const ALL_ACCOUNTS_SOURCE = {
 
 function renderControlPanel(
   overrides: Partial<React.ComponentProps<typeof ControlPanel>> = {},
+  wrapper?: React.ComponentType<React.PropsWithChildren>,
 ) {
   const props: React.ComponentProps<typeof ControlPanel> = {
     selectedSource: ACCOUNT_SOURCE,
@@ -288,10 +300,16 @@ function renderControlPanel(
     ...overrides,
   }
 
-  const { rerender } = render(<ControlPanel {...props} />, {
-    withUserPreferencesProvider: false,
-    withThemeProvider: false,
-  })
+  const Panel = wrapper ?? Fragment
+  const { rerender } = render(
+    <Panel>
+      <ControlPanel {...props} />
+    </Panel>,
+    {
+      withUserPreferencesProvider: false,
+      withThemeProvider: false,
+    },
+  )
 
   return { ...props, rerender }
 }
@@ -307,7 +325,212 @@ const openScenario = () =>
     screen.getByRole("button", { name: /priceComparison.presets.generalChat/ }),
   )
 
+it("updates the jump offset when the toolbar wraps and clears it when controls disappear", () => {
+  let measure: () => void
+  class ToolbarObserver {
+    constructor(callback: () => void) {
+      measure = callback
+    }
+    observe() {}
+    disconnect() {}
+  }
+  vi.stubGlobal("ResizeObserver", ToolbarObserver)
+  try {
+    const { rerender } = render(
+      <section>
+        <ModelToolbar>Filters</ModelToolbar>
+      </section>,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    const toolbar = screen.getByText("Filters")
+    const page = toolbar.parentElement!
+    for (const height of [80, 120]) {
+      Object.defineProperty(toolbar, "offsetHeight", {
+        configurable: true,
+        value: height,
+      })
+      measure!()
+      expect(page.style.getPropertyValue("--model-toolbar-height")).toBe(
+        height + "px",
+      )
+    }
+    rerender(<section />)
+    expect(page.style.getPropertyValue("--model-toolbar-height")).toBe("")
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
 describe("ControlPanel", () => {
+  it("uses the comparison configuration label for non-token plans", () => {
+    renderControlPanel({
+      sortMode: MODEL_LIST_SORT_MODES.PRICE_ASC,
+      filteredModels: [
+        {
+          model: { model_name: "image" },
+          offerPricingPlans: [
+            {
+              usageMode: PRICING_USAGE_MODES.IMAGE,
+              rates: {},
+              rules: [],
+              source: { kind: PRICING_SOURCE_KINDS.ACCOUNT },
+              groupMultiplier: PRICING_GROUP_MULTIPLIERS.INCLUDED,
+              issues: [],
+            },
+          ],
+        },
+      ],
+    })
+    expect(
+      screen.getByRole("button", {
+        name: /priceComparison.customize.*scenario.configure/,
+      }),
+    ).toHaveTextContent("scenario.configure")
+  })
+
+  it("keeps a selected group removable while the catalog no longer lists it", async () => {
+    const props = renderControlPanel({
+      selectedGroups: ["legacy"],
+      availableGroups: [],
+    })
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: /clear.*legacy/ }))
+    expect(props.setSelectedGroups).toHaveBeenCalledWith([])
+  })
+
+  it("opens the scenario editor with focus on the missing cache weight", async () => {
+    function MissingPrice() {
+      const navigation = usePricingScenarioNavigation()
+      return (
+        <button onClick={() => navigation?.configure("cacheRead")}>
+          Missing rate
+        </button>
+      )
+    }
+    renderControlPanel(
+      {
+        sortMode: MODEL_LIST_SORT_MODES.PRICE_ASC,
+        pricingScenarioSettings: createDefaultPricingScenario(),
+        setPricingScenarioSettings: vi.fn(),
+      },
+      ({ children }) => (
+        <PricingScenarioNavigation onConfigure={() => {}}>
+          <MissingPrice />
+          {children}
+        </PricingScenarioNavigation>
+      ),
+    )
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Missing rate" }))
+    expect(screen.getByRole("dialog")).toBeVisible()
+    expect(document.activeElement).toHaveAttribute(
+      "data-pricing-condition",
+      "cacheRead",
+    )
+  })
+
+  it("removes one group or capability and restores all verification results without clearing search", async () => {
+    const user = userEvent.setup()
+    const props = renderControlPanel({
+      searchTerm: "vision",
+      selectedGroups: ["vip", "default"],
+      availableGroups: ["vip", "default"],
+      supportsModelCapabilityFilter: true,
+      selectedModelCapabilities: [
+        MODEL_CAPABILITY_FILTER_VALUES.IMAGE_INPUT,
+        MODEL_CAPABILITY_FILTER_VALUES.TOOL_CALL,
+      ],
+      setSelectedModelCapabilities: vi.fn(),
+      selectedVerificationResults: [],
+    })
+    await user.click(screen.getByRole("button", { name: /clear.*vip/i }))
+    expect(props.setSelectedGroups).toHaveBeenCalledWith(["default"])
+    await user.click(screen.getByRole("button", { name: /clear.*imageInput/i }))
+    expect(props.setSelectedModelCapabilities).toHaveBeenCalledWith([
+      MODEL_CAPABILITY_FILTER_VALUES.TOOL_CALL,
+    ])
+    await user.click(
+      screen.getByRole("button", { name: /clear.*verificationResults.none/i }),
+    )
+    expect(props.setSelectedVerificationResults).toHaveBeenCalledWith(
+      DEFAULT_MODEL_LIST_VERIFICATION_RESULT_FILTERS,
+    )
+    expect(props.setSearchTerm).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ["original", "USD", "originalCurrency"],
+    ["USD", "original", "USD"],
+  ] as const)(
+    "restores each display option independently from %s",
+    async (currencyDisplay, defaultCurrency, label) => {
+      const props = renderControlPanel({
+        selectedSource: {
+          ...ALL_ACCOUNTS_SOURCE,
+          groupSemantics: MODEL_LIST_GROUP_SEMANTICS.ACCOUNT_OR_RUNTIME_KEY,
+        },
+        expandGroups: true,
+        setExpandGroups: vi.fn(),
+        showUnavailableModels: true,
+        setShowUnavailableModels: vi.fn(),
+        currencyDisplay,
+        defaultCurrency,
+        showConvertedPrice: false,
+      })
+      const user = userEvent.setup()
+      for (const name of [
+        "expandAccountGroups",
+        "showUnavailableModels",
+        label,
+        "hiddenReference",
+        "hiddenEndpoints",
+      ]) {
+        await user.click(
+          screen.getByRole("button", { name: "common:actions.clear " + name }),
+        )
+      }
+      expect(props.setExpandGroups).toHaveBeenCalledWith(false)
+      expect(props.setShowUnavailableModels).toHaveBeenCalledWith(false)
+      expect(props.setCurrencyDisplay).toHaveBeenCalledWith(defaultCurrency)
+      expect(props.setShowConvertedPrice).toHaveBeenCalledWith(true)
+      expect(props.setShowEndpointTypes).toHaveBeenCalledWith(true)
+    },
+  )
+
+  it("keeps an active account removable with no other filters and closes the desktop editor", async () => {
+    renderControlPanel({
+      hasActiveAccountFilters: true,
+      accountFilters: <button>Spruce</button>,
+      selectedBillingMode: MODEL_LIST_BILLING_MODES.ALL,
+      selectedGroups: [],
+      showEndpointTypes: true,
+    })
+    expect(screen.getByRole("button", { name: "Spruce" })).toBeVisible()
+    openView()
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "actions.close" }))
+    expect(screen.queryByRole("dialog")).toBeNull()
+  })
+
+  it("opens filters in the narrow layout and returns to search without losing its value", async () => {
+    const mobile = vi.spyOn(media, "useIsSmallScreen").mockReturnValue(true)
+    try {
+      renderControlPanel({ searchTerm: "vision" })
+      openFilters()
+      expect(
+        screen.getByRole("dialog", { name: "controlPanelSections.filters" }),
+      ).toBeVisible()
+      await userEvent.setup().keyboard("{Escape}")
+      expect(screen.queryByRole("dialog")).toBeNull()
+      expect(screen.getByPlaceholderText("searchModels")).toHaveValue("vision")
+    } finally {
+      mobile.mockRestore()
+    }
+  })
+
   it("keeps account choices in Filters alongside compact navigation", async () => {
     const user = userEvent.setup()
     renderControlPanel({
@@ -579,7 +802,7 @@ describe("ControlPanel", () => {
 
   it("keeps the currency dropdown independent of the reference switch", async () => {
     const setShowConvertedPrice = vi.fn()
-    renderControlPanel({
+    const props = renderControlPanel({
       sourceCapabilities: { ...CAPABILITIES, sourceCurrency: "CNY" },
       showConvertedPrice: true,
       setShowConvertedPrice,
@@ -597,6 +820,13 @@ describe("ControlPanel", () => {
     ).toBeVisible()
     await userEvent.setup().click(converted)
     expect(setShowConvertedPrice).toHaveBeenCalledWith(false)
+    const user = userEvent.setup()
+    await user.click(options.getByRole("combobox", { name: "priceCurrency" }))
+    await user.click(
+      screen.getByRole("option", { name: "settings:display.usd" }),
+    )
+    expect(props.setCurrencyDisplay).toHaveBeenCalledWith("USD")
+    expect(setShowConvertedPrice).toHaveBeenCalledOnce()
   })
 
   it("keeps quota controls separate from currency conversion and one-click monetary comparison", () => {

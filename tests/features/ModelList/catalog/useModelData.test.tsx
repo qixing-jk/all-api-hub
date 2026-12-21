@@ -2221,6 +2221,19 @@ describe("useModelData all-accounts loading", () => {
     await waitFor(() =>
       expect(fetchPersonalizedPricing).toHaveBeenCalledTimes(5),
     )
+
+    // Retrying personalized requests must not evict the public fallback shared by both accounts.
+    fetchPublicPricing.mockRejectedValue(new Error("public catalog offline"))
+    await act(async () => {
+      await result.current.retryFailedAccounts!()
+    })
+    await waitFor(() =>
+      expect(fetchPersonalizedPricing).toHaveBeenCalledTimes(7),
+    )
+    expect(fetchPublicPricing).toHaveBeenCalledTimes(1)
+    expect(
+      result.current.personalizedCatalogFallback?.affectedAccountCount,
+    ).toBe(2)
   })
 
   it("keeps ordinary results when one shared provider catalog fails", async () => {
@@ -2319,6 +2332,20 @@ describe("useModelData all-accounts loading", () => {
         }),
       ),
     ])
+    const publicPricing = {
+      data: [createProviderCatalogModel("example/recovered")],
+      groupRatios: {},
+      success: true,
+      groupAccess: { kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.NOT_APPLICABLE },
+      model_list_source: createProviderCatalogModelListSource(),
+    }
+    fetchProviderPricing.mockResolvedValue(publicPricing)
+    await act(async () => {
+      await result.current.retryFailedAccounts!()
+    })
+    await waitFor(() => expect(result.current.pricingContexts).toHaveLength(2))
+    expect(fetchProviderPricing).toHaveBeenCalledTimes(3)
+    expect(fetchOrdinaryPricing).toHaveBeenCalledOnce()
   })
 
   it.each([

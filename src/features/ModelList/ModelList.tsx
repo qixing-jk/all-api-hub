@@ -159,6 +159,7 @@ export default function ModelList(props: {
     effectiveSelectedVendor,
     shouldRepairSelectedVendor,
     allVendorsFilteredCount,
+    getFreeRecoveryCandidates,
     getFilteredModels,
     getFilteredResultCount,
     availableGroups,
@@ -217,6 +218,7 @@ export default function ModelList(props: {
     filteredModels,
     selectedVerificationResults,
     sortMode,
+    getFreeRecoveryCandidates,
     getFilteredModels,
     getFilteredResultCount,
   })
@@ -633,6 +635,9 @@ export default function ModelList(props: {
               )}
               {shouldShowPriceComparisonAction &&
                 (!selectedSource ||
+                  (selectedSource.kind ===
+                    MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT &&
+                    totalModels > 0) ||
                   displayedModels.length > 0 ||
                   totalModels > missingPriceCount ||
                   (hasModelData &&
@@ -645,7 +650,8 @@ export default function ModelList(props: {
                       ? {
                           position: "top-end",
                           // Leave the menu visible without forcing longer translations below the button.
-                          className: "[&:lang(zh)]:max-w-[min(90vw,18rem)]",
+                          className:
+                            "[&:lang(zh)]:max-w-[min(90vw,18rem)] max-sm:[&:lang(en)]:py-0.5 max-sm:[&:lang(en)]:leading-tight",
                         }
                       : { wrapperClassName: "contents" })}
                   >

@@ -279,6 +279,20 @@ describe("StatusIndicator", () => {
     openSiteSupportRequestPageMock.mockResolvedValue(undefined)
   })
 
+  it("keeps the unsupported site action available if opening feedback fails", async () => {
+    openSiteSupportRequestPageMock.mockRejectedValueOnce(
+      new Error("feedback unavailable"),
+    )
+    render(<UnsupportedSourceActions currentAccount={ACCOUNT} />)
+    const action = screen.getByRole("button", {
+      name: "modelList:status.requestSiteSupport",
+    })
+    const user = userEvent.setup()
+    await user.click(action)
+    await user.click(action)
+    expect(openSiteSupportRequestPageMock).toHaveBeenCalledTimes(2)
+  })
+
   it("shows an unsupported model-list state with a site-support request action", async () => {
     const user = userEvent.setup()
 

@@ -25,6 +25,7 @@ import {
 } from "~~/e2e/utils/commonUserFlows"
 import { getServiceWorker } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+import { closeModelListEditor } from "~~/e2e/utils/modelListDisclosure"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 
 /**
@@ -611,8 +612,10 @@ test("renders native CNY prices and creates a recoverable key with ordered group
   await search.fill(channelRow.routing_model)
   await expect(display.locator("h3").first()).toBeVisible({ timeout: 90_000 })
   await expect(display).toContainText(channelRow.routing_model)
+  await page.getByRole("button", { name: "视图与操作" }).click()
   await page.getByRole("combobox", { name: "价格币种" }).click()
   await page.getByRole("option", { name: "人民币 (¥)" }).click()
+  await closeModelListEditor(page)
   await expect(display).toContainText("¥4.25")
   await expect(display).not.toContainText("$4.25")
   await expect(display).toContainText("该渠道未公布价格")

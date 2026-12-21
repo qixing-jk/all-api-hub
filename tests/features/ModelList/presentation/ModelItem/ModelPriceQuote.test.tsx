@@ -63,6 +63,37 @@ const plan: PricingPlan = {
   issues: [],
 }
 
+it("directs an offer missing its pricing time to the time control", async () => {
+  const quote = quoteModelPrice(
+    {
+      ...plan,
+      rules: [
+        {
+          id: "clock",
+          conditions: [
+            {
+              kind: "time-window",
+              timeZone: "UTC",
+              startMinute: 540,
+              endMinute: 1020,
+            },
+          ],
+          rates: plan.rates,
+        },
+      ],
+    },
+    { purpose: PRICING_PURPOSES.TOKEN_INDEX, usage: { input: 1 } },
+  )
+  render(
+    <PricingScenarioNavigation onConfigure={vi.fn()}>
+      <ModelPriceQuote quote={quote} />
+    </PricingScenarioNavigation>,
+  )
+  expect(
+    await screen.findByRole("button", { name: /scenario.pricingTime/ }),
+  ).toBeVisible()
+})
+
 it("qualifies a subtotal and links back to weights when cache pricing is missing", async () => {
   const configure = vi.fn()
   const quote = quoteModelPrice(

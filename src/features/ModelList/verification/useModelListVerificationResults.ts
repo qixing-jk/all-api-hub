@@ -26,6 +26,7 @@ type ModelListVerificationResultsInput = Pick<
   | "filteredModels"
   | "selectedVerificationResults"
   | "sortMode"
+  | "getFreeRecoveryCandidates"
   | "getFilteredModels"
   | "getFilteredResultCount"
 >
@@ -37,6 +38,7 @@ export function useModelListVerificationResults({
   filteredModels,
   selectedVerificationResults,
   sortMode,
+  getFreeRecoveryCandidates,
   getFilteredModels,
   getFilteredResultCount,
 }: ModelListVerificationResultsInput) {
@@ -46,11 +48,8 @@ export function useModelListVerificationResults({
     DEFAULT_MODEL_LIST_VERIFICATION_RESULT_FILTERS.length
   // Removing the free-only constraint yields a superset of the current history targets.
   const recoveryCandidates = useMemo(
-    () =>
-      checkRecovery && restricted
-        ? getFilteredModels({ showFreeModelsOnly: false })
-        : null,
-    [checkRecovery, restricted, getFilteredModels],
+    () => (checkRecovery && restricted ? getFreeRecoveryCandidates() : null),
+    [checkRecovery, restricted, getFreeRecoveryCandidates],
   )
   const modelVerificationTargets = useMemo(() => {
     return (recoveryCandidates ?? filteredModels).reduce<
@@ -116,7 +115,7 @@ export function useModelListVerificationResults({
     checkRecovery &&
     !displayedModels.length &&
     (recoveryCandidates
-      ? isReady &&
+      ? (modelVerificationTargets.length === 0 || isReady) &&
         applyVerificationResultView(recoveryCandidates, {
           selectedResults: selectedVerificationResults,
           shouldSortByLatency: false,
