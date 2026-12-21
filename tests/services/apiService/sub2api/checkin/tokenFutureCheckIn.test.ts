@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { parseClawhudDailyCheckInStatusResponse } from "~/services/apiService/sub2api/checkin/clawhudCheckIn"
+import { DATED_CHECK_IN_RESULT_KINDS } from "~/services/apiService/sub2api/checkin/datedCheckIn"
 import { ForeignCheckInContractError } from "~/services/apiService/sub2api/checkin/foreignCheckInContract"
 import { parseFreeApiDailyCheckInStatusResponse } from "~/services/apiService/sub2api/checkin/freeApiCheckIn"
 import { parseGeniusProgrammerDailyCheckInStatusResponse } from "~/services/apiService/sub2api/checkin/geniusProgrammerCheckIn"
@@ -130,7 +131,7 @@ describe("TokenFuture native check-in", () => {
     expect(
       parseTokenFutureClaim(response({ already_checked_in: false, record })),
     ).toEqual({
-      kind: "applied",
+      kind: DATED_CHECK_IN_RESULT_KINDS.Applied,
       amount: record.amount,
       completedAt: now,
       resetTimeZone: "Asia/Shanghai",
@@ -138,7 +139,7 @@ describe("TokenFuture native check-in", () => {
     expect(
       parseTokenFutureClaim(response({ already_checked_in: true, record })),
     ).toEqual({
-      kind: "already",
+      kind: DATED_CHECK_IN_RESULT_KINDS.AlreadyChecked,
       completedAt: now,
       resetTimeZone: "Asia/Shanghai",
     })
@@ -197,7 +198,10 @@ describe("TokenFuture native check-in", () => {
     )
     await expect(
       performTokenFutureClaim(request, status),
-    ).resolves.toMatchObject({ kind: "applied", amount: "1.00000000" })
+    ).resolves.toMatchObject({
+      kind: DATED_CHECK_IN_RESULT_KINDS.Applied,
+      amount: "1.00000000",
+    })
     expect(fetchApiResponse).toHaveBeenLastCalledWith(
       expect.anything(),
       expect.objectContaining({
@@ -276,7 +280,7 @@ describe("TokenFuture native check-in", () => {
     await expect(
       performTokenFutureClaim(request, admission),
     ).resolves.toMatchObject({
-      kind: "observed",
+      kind: DATED_CHECK_IN_RESULT_KINDS.Observed,
       status: { checkedInToday: true },
     })
     expect(fetchApiResponse).toHaveBeenCalledTimes(1)

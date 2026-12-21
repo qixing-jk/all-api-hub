@@ -25,6 +25,12 @@ import {
   type CheckInDiscoveryReads,
 } from "./statusRequest"
 
+export const DATED_CHECK_IN_RESULT_KINDS = {
+  Observed: "observed",
+  AlreadyChecked: "already",
+  Applied: "applied",
+} as const
+
 type DatedStatus = {
   enabled: boolean
   checkedInToday: boolean
@@ -32,8 +38,12 @@ type DatedStatus = {
   resetTimeZone: string
 }
 
-type DatedReceipt = { completedAt: number; resetTimeZone: string } & (
-  { kind: "already" } | { kind: "applied"; amount: string | number }
+export type DatedReceipt = { completedAt: number; resetTimeZone: string } & (
+  | { kind: typeof DATED_CHECK_IN_RESULT_KINDS.AlreadyChecked }
+  | {
+      kind: typeof DATED_CHECK_IN_RESULT_KINDS.Applied
+      amount: string | number
+    }
 )
 
 /** A date-stamped status and receipt with an empty JSON claim on the same route. */
@@ -104,7 +114,10 @@ export function createDatedCheckIn({
         resetTimeZone: string
       }) => void
     } = {},
-  ) {
+  ): Promise<
+    | DatedReceipt
+    | { kind: typeof DATED_CHECK_IN_RESULT_KINDS.Observed; status: DatedStatus }
+  > {
     return executeAuthenticatedSub2ApiRequest(
       request,
       endpoint,
@@ -123,7 +136,7 @@ export function createDatedCheckIn({
           ? admission
           : await readStatus({ ...authenticated, observer: undefined })
         if (status.checkedInToday || !status.enabled)
-          return { kind: "observed" as const, status }
+          return { kind: DATED_CHECK_IN_RESULT_KINDS.Observed, status }
         const requestedAt = Date.now()
         const dispatchDeadlineAt = getCheckInDayDispatchDeadline(
           getDayKeyFromUnixSeconds(status.observedAt / 1000, resetTimeZone),

@@ -5,7 +5,11 @@ import { resolveDatedCheckInObservation } from "~/services/checkin/statusObserva
 import { isRecord } from "~/utils/core/object"
 
 import { createCheckInCodeEnvelopeParser } from "./codeEnvelope"
-import { createDatedCheckIn } from "./datedCheckIn"
+import {
+  createDatedCheckIn,
+  DATED_CHECK_IN_RESULT_KINDS,
+  type DatedReceipt,
+} from "./datedCheckIn"
 import { assertCompatibleSiblingStatusDto } from "./siblingStatusContracts"
 import {
   TOKEN_FUTURE_CHECK_IN_ENDPOINT,
@@ -59,7 +63,7 @@ export function parseTokenFutureStatus(
 export function parseTokenFutureClaim(
   response: ApiTransportResponse<unknown>,
   requestedAt = Date.now(),
-) {
+): DatedReceipt {
   const data = parseEnvelopeData(response, TOKEN_FUTURE_CHECK_IN_ENDPOINT)
   if (typeof data.already_checked_in !== "boolean" || !isRecord(data.record))
     throw invalidResponse(TOKEN_FUTURE_CHECK_IN_ENDPOINT)
@@ -68,7 +72,11 @@ export function parseTokenFutureClaim(
     requestedAt,
   )
   if (data.already_checked_in)
-    return { kind: "already" as const, completedAt, ...date }
+    return {
+      kind: DATED_CHECK_IN_RESULT_KINDS.AlreadyChecked,
+      completedAt,
+      ...date,
+    }
   const amount = data.record.amount
   const parsed = parseDecimal(amount)
   if (
@@ -78,7 +86,7 @@ export function parseTokenFutureClaim(
   )
     throw invalidResponse(TOKEN_FUTURE_CHECK_IN_ENDPOINT)
   return {
-    kind: "applied" as const,
+    kind: DATED_CHECK_IN_RESULT_KINDS.Applied,
     amount: amount as string | number,
     completedAt,
     ...date,

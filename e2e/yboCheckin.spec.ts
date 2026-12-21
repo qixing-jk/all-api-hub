@@ -1,3 +1,4 @@
+import { CHECK_IN_SELECTION_MODES } from "~/constants/checkIn"
 import { OPTIONS_PAGE_PATH } from "~/constants/extensionPages"
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
 import { SITE_TYPES } from "~/constants/siteType"
@@ -5,6 +6,7 @@ import {
   ACCOUNT_MANAGEMENT_TEST_IDS,
   getAccountManagementListItemTestId,
 } from "~/features/AccountManagement/testIds"
+import { AUTO_CHECKIN_STORAGE_KEYS } from "~/services/core/storageKeys"
 import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
 import type { AutoCheckinStatus } from "~/types/autoCheckin"
 import { getDayKeyFromUnixSeconds } from "~/utils/core/dayKey"
@@ -99,7 +101,7 @@ for (const scenario of ["grant", "lost", "already", "incomplete"] as const) {
         site_url: origin,
         checkIn: {
           automaticExecutionEnabled: true,
-          selection: { mode: "automatic" },
+          selection: { mode: CHECK_IN_SELECTION_MODES.Automatic },
           methodKnowledge: { methods: {} },
         },
       }),
@@ -164,7 +166,7 @@ for (const scenario of ["grant", "lost", "already", "incomplete"] as const) {
         async () => {
           const raw = await getPlasmoStorageRawValue<unknown>(
             worker,
-            "autoCheckin_status",
+            AUTO_CHECKIN_STORAGE_KEYS.AUTO_CHECKIN_STATUS,
           )
           const status =
             typeof raw === "string"

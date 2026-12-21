@@ -13,6 +13,7 @@ import type {
   ApiServiceRequest,
   ApiTransportResponse,
 } from "~/services/apiTransport/type"
+import { isRecord } from "~/utils/core/object"
 
 import { ForeignCheckInContractError } from "./foreignCheckInContract"
 import { isHiyoStatus, isYboStatus } from "./rootCheckInStatus"
@@ -24,11 +25,6 @@ import {
   getCheckInStatusResponse,
   type CheckInDiscoveryReads,
 } from "./statusRequest"
-
-const toRecord = (value: unknown): Record<string, unknown> | null =>
-  value !== null && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null
 
 const invalidResponse = () =>
   new ApiError(
@@ -55,9 +51,10 @@ function parseData(response: ApiTransportResponse<unknown>) {
       readSub2ApiSessionBindingMismatch(response.body),
     )
   }
-  const envelope = toRecord(response.body)
+  const envelope = response.body
   if (
-    typeof envelope?.code !== "number" ||
+    !isRecord(envelope) ||
+    typeof envelope.code !== "number" ||
     !Number.isFinite(envelope.code) ||
     typeof envelope.message !== "string"
   ) {
@@ -71,9 +68,8 @@ function parseData(response: ApiTransportResponse<unknown>) {
       API_ERROR_CODES.BUSINESS_ERROR,
     )
   }
-  const data = toRecord(envelope.data)
-  if (!data) throw invalidResponse()
-  return data
+  if (!isRecord(envelope.data)) throw invalidResponse()
+  return envelope.data
 }
 
 /**
@@ -107,10 +103,18 @@ export async function fetchHiyoDailyCheckInStatus(
         discoveryReads,
       )
       // YBO can omit the success message required by Hiyo.
-      const envelope = toRecord(response.body)
-      const data = toRecord(envelope?.data)
-      if (response.ok && envelope?.code === 0 && data && isYboStatus(data))
-        throw new ForeignCheckInContractError(ROOT_CHECK_IN_ENDPOINT, data)
+      const envelope = response.body
+      if (
+        response.ok &&
+        isRecord(envelope) &&
+        envelope.code === 0 &&
+        isRecord(envelope.data) &&
+        isYboStatus(envelope.data)
+      )
+        throw new ForeignCheckInContractError(
+          ROOT_CHECK_IN_ENDPOINT,
+          envelope.data,
+        )
       return parseStatus(parseData(response))
     },
     auth,
@@ -137,14 +141,13 @@ export async function performHiyoDailyCheckIn(
         { body: "{}" },
       )
       const data = parseData(response)
-      const status = toRecord(data.status)
       if (
         data.type !== "daily" ||
         typeof data.amount !== "number" ||
         !Number.isFinite(data.amount) ||
         data.amount < 0 ||
-        !status ||
-        !parseStatus(status).checkedInToday
+        !isRecord(data.status) ||
+        !parseStatus(data.status).checkedInToday
       )
         throw invalidResponse()
       return { rewardAmount: data.amount }

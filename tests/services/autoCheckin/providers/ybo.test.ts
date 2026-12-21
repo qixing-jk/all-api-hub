@@ -1,11 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import {
+  AUTO_CHECKIN_METHOD_IDS,
+  CHECK_IN_METHOD_DETECTION_EVIDENCE_SOURCES,
+  CHECK_IN_METHOD_DETECTION_OUTCOMES as detection,
+  CHECK_IN_METHOD_EXECUTION_RESULT_KINDS as execution,
+  CHECK_IN_SELECTION_MODES as selection,
+  CHECK_IN_METHOD_TODAY_STATUSES as today,
+} from "~/constants/checkIn"
 import { SITE_TYPES } from "~/constants/siteType"
 import { getDeploymentCheckInPagePath } from "~/services/accountSiteDefinitions/registry"
 import { fetchApiResponse } from "~/services/apiTransport/request"
 import { discoverCheckInMethods } from "~/services/checkin/autoCheckin/discovery/discovery"
 import { executeSelectedCheckIn } from "~/services/checkin/autoCheckin/methods"
 import { PROTECTION_BYPASS_USER_COMMANDS } from "~/services/protectionBypass/contracts"
+import { CHECKIN_RESULT_STATUS as results } from "~/types/autoCheckin"
 import { TEMP_WINDOW_REQUEST_SOURCES } from "~/types/tempWindowFetch"
 import { userCommandExecution } from "~~/tests/services/protectionBypass/fixtures"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
@@ -15,8 +24,8 @@ vi.mock("~/services/apiTransport/request", async (original) => ({
   fetchApiResponse: vi.fn(),
 }))
 
-const methodId = "ybo:daily-checkin"
-const hiyo = "hiyo:daily-checkin"
+const methodId = AUTO_CHECKIN_METHOD_IDS.YboDailyCheckIn
+const hiyo = AUTO_CHECKIN_METHOD_IDS.HiyoDailyCheckIn
 const origin = "https://ybo50.cloud"
 const makeAccount = () =>
   buildSiteAccount({
@@ -24,13 +33,16 @@ const makeAccount = () =>
     site_type: SITE_TYPES.SUB2API,
     checkIn: {
       automaticExecutionEnabled: true,
-      selection: { mode: "manual", methodId },
+      selection: { mode: selection.Manual, methodId },
       methodKnowledge: {
         methods: {
           [methodId]: {
             detection: {
-              outcome: "matched",
-              evidence: { source: "probe", observedAt: 1 },
+              outcome: detection.Matched,
+              evidence: {
+                source: CHECK_IN_METHOD_DETECTION_EVIDENCE_SOURCES.Probe,
+                observedAt: 1,
+              },
             },
           },
         },
@@ -83,7 +95,7 @@ function discover(account = makeAccount(), signal?: AbortSignal) {
     account,
     config: {
       ...account.checkIn,
-      selection: { mode: "automatic" },
+      selection: { mode: selection.Automatic },
       methodKnowledge: { methods: {} },
     },
     methodIds: [methodId, hiyo],
@@ -123,10 +135,10 @@ describe("YBO on Sub2API", () => {
       account.site_url = "https://another.example"
       const result = await discover(account)
       expect(result.config.selection).toEqual({
-        mode: "automatic",
+        mode: selection.Automatic,
         methodId: selected,
       })
-      expect(result.detections[other]?.outcome).toBe("unsupported")
+      expect(result.detections[other]?.outcome).toBe(detection.Unsupported)
       expect(methods()).toEqual(["GET"])
     },
   )
@@ -138,7 +150,7 @@ describe("YBO on Sub2API", () => {
   ])("keeps incomplete or conflicting status unknown %j", async (data) => {
     transport.mockResolvedValue(response(data))
     const result = await discover()
-    expect(result.detections[methodId]?.outcome).toBe("unknown")
+    expect(result.detections[methodId]?.outcome).toBe(detection.Unknown)
     expect(result.config.selection.methodId).toBeUndefined()
   })
 
@@ -152,9 +164,11 @@ describe("YBO on Sub2API", () => {
     const account = makeAccount()
     const first = await discover(account)
     expect(first.config.selection.methodId).toBe(methodId)
-    expect(first.statuses?.[methodId]).toMatchObject({ today: "not_checked" })
+    expect(first.statuses?.[methodId]).toMatchObject({
+      today: today.NotChecked,
+    })
     const next = await discover(account)
-    expect(next.statuses?.[methodId]).toMatchObject({ today: "checked" })
+    expect(next.statuses?.[methodId]).toMatchObject({ today: today.Checked })
     expect(methods()).toEqual(["GET", "GET"])
   })
 
@@ -162,7 +176,7 @@ describe("YBO on Sub2API", () => {
     const account = makeAccount()
     account.account_info.access_token = ""
     expect((await discover(account)).detections[methodId]?.outcome).toBe(
-      "unknown",
+      detection.Unknown,
     )
     expect(transport).not.toHaveBeenCalled()
   })
@@ -176,7 +190,7 @@ describe("YBO on Sub2API", () => {
       await Promise.resolve()
       if (mode === "abort") controller.abort()
       const result = await pending
-      expect(result.detections[methodId]?.outcome).toBe("unknown")
+      expect(result.detections[methodId]?.outcome).toBe(detection.Unknown)
       expect(result.config.selection.methodId).toBeUndefined()
     },
   )
@@ -206,10 +220,12 @@ describe("YBO on Sub2API", () => {
       })
       const result = await execute()
       expect(result).toMatchObject({
-        kind: "executed",
-        result: { status: replayed ? "already_checked" : "success" },
+        kind: execution.Executed,
+        result: {
+          status: replayed ? results.ALREADY_CHECKED : results.SUCCESS,
+        },
       })
-      if (result.kind === "executed") {
+      if (result.kind === execution.Executed) {
         if (replayed) expect(result.result.awards).toBeUndefined()
         else
           expect(result.result.awards).toMatchObject([
@@ -239,8 +255,8 @@ describe("YBO on Sub2API", () => {
       )
     })
     expect(await execute()).toMatchObject({
-      kind: "executed",
-      result: { status: "uncertain" },
+      kind: execution.Executed,
+      result: { status: results.UNCERTAIN },
     })
     expect(methods()).toEqual(["GET", "POST", "GET"])
   })
@@ -280,10 +296,12 @@ describe("YBO on Sub2API", () => {
       })
       const result = await execute()
       expect(result).toMatchObject({
-        kind: "executed",
-        result: { status: mode === "reset" ? "uncertain" : "success" },
+        kind: execution.Executed,
+        result: {
+          status: mode === "reset" ? results.UNCERTAIN : results.SUCCESS,
+        },
       })
-      if (result.kind === "executed")
+      if (result.kind === execution.Executed)
         expect(result.result.awards).toBeUndefined()
       expect(methods()).toEqual(["GET", "POST", "GET"])
     },

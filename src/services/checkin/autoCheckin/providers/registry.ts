@@ -398,6 +398,10 @@ const newApiFeedbackStatusRoutes = (now: Date): FeedbackStatusRoutes => {
   ]
 }
 
+const rootCheckInFeedbackStatusRoutes = (): FeedbackStatusRoutes => [
+  { path: rootCheckInStatusRoute() },
+]
+
 /** All method definitions, including post-registry discovery candidates. */
 export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
   [AUTO_CHECKIN_METHOD_IDS.XiaoenDailyCheckIn]: {
@@ -702,9 +706,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     resetTimeZone: YBO_CHECK_IN_RESET_TIME_ZONE,
     reportsResetTimeZone: true,
     supportsStatusReadback: true,
-    feedbackStatusRoutes: (): FeedbackStatusRoutes => [
-      { path: rootCheckInStatusRoute() },
-    ],
+    feedbackStatusRoutes: rootCheckInFeedbackStatusRoutes,
     legacy: false,
     newAccountCompatibility: false,
   },
@@ -723,9 +725,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
       sourceName: "Hiyo Free",
     },
     supportsStatusReadback: true,
-    feedbackStatusRoutes: (): FeedbackStatusRoutes => [
-      { path: rootCheckInStatusRoute() },
-    ],
+    feedbackStatusRoutes: rootCheckInFeedbackStatusRoutes,
     legacy: false,
     newAccountCompatibility: false,
   },

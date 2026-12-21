@@ -106,6 +106,14 @@ const linxiProtocol = {
   }),
 } satisfies HttpCheckInProtocol
 
+function yboDailyRecord() {
+  const server_date = getDayKeyFromUnixSeconds(
+    Date.now() / 1000,
+    "Asia/Shanghai",
+  )
+  return { server_date, record: { biz_date: server_date, reward_cents: 137 } }
+}
+
 const protocols = [
   {
     name: "VC",
@@ -259,29 +267,17 @@ const protocols = [
     methodId: AUTO_CHECKIN_METHOD_IDS.YboDailyCheckIn,
     statusPath: "/api/v1/checkin",
     claimPath: "/api/v1/checkin",
-    status: (checked: boolean) => ({
-      enabled: true,
-      eligible: !checked,
-      claimed_today: checked,
-      today: checked
-        ? {
-            biz_date: getDayKeyFromUnixSeconds(
-              Date.now() / 1000,
-              "Asia/Shanghai",
-            ),
-            reward_cents: 137,
-          }
-        : null,
-      server_date: getDayKeyFromUnixSeconds(Date.now() / 1000, "Asia/Shanghai"),
-    }),
-    receipt: () => ({
-      replayed: false,
-      server_date: getDayKeyFromUnixSeconds(Date.now() / 1000, "Asia/Shanghai"),
-      record: {
-        biz_date: getDayKeyFromUnixSeconds(Date.now() / 1000, "Asia/Shanghai"),
-        reward_cents: 137,
-      },
-    }),
+    status: (checked: boolean) => {
+      const { server_date, record } = yboDailyRecord()
+      return {
+        enabled: true,
+        eligible: !checked,
+        claimed_today: checked,
+        today: checked ? record : null,
+        server_date,
+      }
+    },
+    receipt: () => ({ replayed: false, ...yboDailyRecord() }),
   },
   {
     name: "TokenFuture",

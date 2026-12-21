@@ -4,7 +4,7 @@ import { resolveDatedCheckInObservation } from "~/services/checkin/statusObserva
 import { isRecord } from "~/utils/core/object"
 
 import { createCheckInCodeEnvelopeParser } from "./codeEnvelope"
-import { createDatedCheckIn } from "./datedCheckIn"
+import { createDatedCheckIn, DATED_CHECK_IN_RESULT_KINDS } from "./datedCheckIn"
 import { ForeignCheckInContractError } from "./foreignCheckInContract"
 import {
   ROOT_CHECK_IN_ENDPOINT as endpoint,
@@ -75,9 +75,9 @@ export const yboCheckIn = createDatedCheckIn({
       throw invalidResponse(endpoint)
     const confirmation = { completedAt: date.observedAt, resetTimeZone }
     return replayed
-      ? { kind: "already", ...confirmation }
+      ? { kind: DATED_CHECK_IN_RESULT_KINDS.AlreadyChecked, ...confirmation }
       : {
-          kind: "applied",
+          kind: DATED_CHECK_IN_RESULT_KINDS.Applied,
           amount: scaleDecimal(String(cents), -2),
           ...confirmation,
         }

@@ -2,7 +2,10 @@ import {
   CHECK_IN_METHOD_AVAILABILITIES,
   CHECK_IN_METHOD_TODAY_STATUSES,
 } from "~/constants/checkIn"
-import type { createDatedCheckIn } from "~/services/apiService/sub2api/checkin/datedCheckIn"
+import {
+  DATED_CHECK_IN_RESULT_KINDS,
+  type createDatedCheckIn,
+} from "~/services/apiService/sub2api/checkin/datedCheckIn"
 import { isForeignCheckInContract } from "~/services/apiService/sub2api/checkin/foreignCheckInContract"
 import type { Sub2ApiCheckInStatusAuth } from "~/services/apiService/sub2api/checkin/statusAuthentication"
 import {
@@ -92,7 +95,7 @@ export function createDatedCheckInProvider(
               },
             },
           )
-          if (result.kind === "observed")
+          if (result.kind === DATED_CHECK_IN_RESULT_KINDS.Observed)
             return withCheckInConfirmation(
               site,
               result.status.checkedInToday
@@ -115,7 +118,7 @@ export function createDatedCheckInProvider(
           } as const
           return withCheckInConfirmation(
             site,
-            result.kind === "already"
+            result.kind === DATED_CHECK_IN_RESULT_KINDS.AlreadyChecked
               ? {
                   status: CHECKIN_RESULT_STATUS.ALREADY_CHECKED,
                   messageKey: messages.alreadyCheckedToday,
