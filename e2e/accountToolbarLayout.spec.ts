@@ -499,18 +499,21 @@ for (const [count, textSize] of [
       extensionDir,
       ready: toolbar,
       id: `bulk-${scenario}`,
-      views: [1280, 768, 440, 400, 360, 341, 320].map((width) => ({
-        id: String(width),
-        width,
-        height: 740,
-        theme: width <= 400 ? "dark" : "light",
-      })),
+      views: [1280, 768, 480, 450, 440, 400, 380, 360, 341, 340, 320].map(
+        (width) => ({
+          id: String(width),
+          width,
+          height: 740,
+          theme: width <= 400 ? "dark" : "light",
+        }),
+      ),
       assertView: async () => {
         const width = page.viewportSize()!.width
         const bounds = (await toolbar.boundingBox())!
         const list = (await card.boundingBox())!
-        const viewport = await page.evaluate(
-          () => document.documentElement.clientWidth,
+        // The stable scrollbar gutter can be inside clientWidth.
+        const contentRight = await page.evaluate(
+          () => document.documentElement.getBoundingClientRect().right,
         )
         const star = (await prompt.boundingBox())!
         expect
@@ -522,8 +525,23 @@ for (const [count, textSize] of [
         expect
           .soft(bounds.x + bounds.width, `right edge at ${width}`)
           .toBeLessThanOrEqual(
-            width >= 768 ? list.x + list.width : viewport - 4,
+            width >= 768 ? list.x + list.width : contentRight - 4,
           )
+        const missedActions = await toolbar
+          .getByRole("button")
+          .evaluateAll((buttons) =>
+            buttons.flatMap((button) => {
+              const { x, y, width, height } = button.getBoundingClientRect()
+              const hit = document.elementFromPoint(
+                x + width / 2,
+                y + height / 2,
+              )
+              return width >= 28 && button.contains(hit)
+                ? []
+                : [button.getAttribute("aria-label")]
+            }),
+          )
+        expect.soft(missedActions, `hit targets at ${width}`).toEqual([])
         expect
           .soft(
             await summary.evaluate(
