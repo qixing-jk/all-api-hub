@@ -118,7 +118,8 @@ export function buildAccountRefreshUpdate(
       account.account_info.legacyFinancial,
     ),
   }
-  if (reEnableOnSuccess) updateData.disabled = false
+  if (reEnableOnSuccess && result.canReEnable !== false)
+    updateData.disabled = false
 
   const authUpdate = result.authUpdate
   if (authUpdate) {

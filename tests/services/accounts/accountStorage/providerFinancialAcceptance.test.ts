@@ -9,6 +9,7 @@ import type { AccountData } from "~/services/accounts/accountDataModel"
 import { accountMutations } from "~/services/accounts/accountStorage/accountMutations"
 import { accountPresentation } from "~/services/accounts/accountStorage/accountPresentation"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
+import { accountRefresh } from "~/services/accounts/accountStorage/accountRefresh"
 import {
   accountBalanceScope,
   accountBalanceSnapshot,
@@ -106,6 +107,57 @@ async function refreshAccount(
   expect(stored).not.toBeNull()
   return stored!
 }
+
+it("keeps a disabled NofxOne account disabled until its dashboard reports fresh data", async () => {
+  const baseUrl = "https://nofxone.com"
+  const account = buildSiteAccount({
+    id: "nofx-disabled",
+    site_type: SITE_TYPES.NOFXONE,
+    site_url: baseUrl,
+    disabled: true,
+    authType: AuthTypeEnum.Cookie,
+  })
+  delete account.account_info.quota
+  const userId = String(account.account_info.id)
+  installCookieTransport("__Secure-better-auth.session_token", "nofxone.com")
+  onTestFinished(() => {
+    vi.restoreAllMocks()
+  })
+  server.use(
+    http.get(baseUrl + "/api/auth/get-session", () =>
+      HttpResponse.json({
+        session: { userId },
+        user: { id: userId, name: "User" },
+      }),
+    ),
+    http.get(
+      baseUrl + "/en/dashboard",
+      () => new HttpResponse(null, { status: 503 }),
+    ),
+  )
+  await saveAccount(account)
+  expect(await accountRefresh.refreshDisabledAccounts(true)).toMatchObject({
+    reEnabledCount: 0,
+  })
+  expect((await accountQueries.getAccountById(account.id))?.disabled).toBe(true)
+
+  server.use(
+    http.get(baseUrl + "/en/dashboard", () =>
+      HttpResponse.html(
+        '<div data-slot="card"><div data-slot="card-description">Remaining points</div><div data-slot="card-content"><p>$0 points</p></div></div>',
+      ),
+    ),
+  )
+  expect(await accountRefresh.refreshDisabledAccounts(true)).toMatchObject({
+    reEnabledCount: 1,
+  })
+  expect(await accountQueries.getAccountById(account.id)).toMatchObject({
+    disabled: false,
+    account_info: {
+      balance: { positions: [{ amount: { status: "known", value: "0" } }] },
+    },
+  })
+})
 
 it.each<RefreshMode>(["ordinary", "editor"])(
   "%s refresh recovers the same NofxOne points after a dashboard outage",

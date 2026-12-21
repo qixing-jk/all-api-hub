@@ -140,6 +140,58 @@ describe("NofxOne account refresh", () => {
     })
   })
 
+  it("keeps valid site-day data when points markup is incomplete and a count exceeds safe precision", async () => {
+    installCookieTransport("__Secure-better-auth.session_token", "nofxone.com")
+    server.use(
+      http.get(origin + "/api/auth/get-session", () =>
+        HttpResponse.json({
+          session: { userId: "user-1" },
+          user: { id: "user-1", name: "User" },
+        }),
+      ),
+      http.get(origin + "/en/dashboard", () =>
+        HttpResponse.html(
+          '<div data-slot="card"><div data-slot="card-description">Remaining points</div></div>' +
+            '<div data-slot="card"><div data-slot="card-description">Requests today</div><div data-slot="card-content"><p>9007199254740992</p><p>0 tokens</p></div></div>',
+        ),
+      ),
+    )
+    const result = await getSiteTypeCapabilities(
+      SITE_TYPES.NOFXONE,
+    ).account!.refresh!.refreshAccount(request)
+    expect(result).toMatchObject({
+      success: true,
+      canReEnable: true,
+      data: {
+        balance: { coverage: "partial" },
+        usage: { totalRequests: undefined, totalTokens: 0 },
+      },
+    })
+  })
+
+  it("propagates dashboard cancellation instead of saving an unavailable balance", async () => {
+    installCookieTransport("__Secure-better-auth.session_token", "nofxone.com")
+    const controller = new AbortController()
+    server.use(
+      http.get(origin + "/api/auth/get-session", () =>
+        HttpResponse.json({
+          session: { userId: "user-1" },
+          user: { id: "user-1", name: "User" },
+        }),
+      ),
+      http.get(origin + "/en/dashboard", () => {
+        controller.abort()
+        return HttpResponse.error()
+      }),
+    )
+    await expect(
+      getSiteTypeCapabilities(SITE_TYPES.NOFXONE).account!.data!.fetchData({
+        ...request,
+        abortSignal: controller.signal,
+      }),
+    ).rejects.toMatchObject({ name: "AbortError" })
+  })
+
   it("surfaces an expired console session as an unsuccessful refresh", async () => {
     installCookieTransport("__Secure-better-auth.session_token", "nofxone.com")
     server.use(

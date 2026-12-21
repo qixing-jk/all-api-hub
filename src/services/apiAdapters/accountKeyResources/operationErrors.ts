@@ -26,6 +26,14 @@ export const validationFailure = (
     ACCOUNT_KEY_MUTATION_CERTAINTIES.NotApplied,
   )
 
+/** Reject unsupported writes before dispatch so callers know nothing changed. */
+export const rejectUnsupportedMutation = async () => {
+  throw new AccountKeyResourceError(
+    { code: ACCOUNT_KEY_RESOURCE_FAILURE_CODES.Unavailable },
+    ACCOUNT_KEY_MUTATION_CERTAINTIES.NotApplied,
+  )
+}
+
 export const unexpectedFailure = () =>
   new AccountKeyResourceError({
     code: ACCOUNT_KEY_RESOURCE_FAILURE_CODES.Unexpected,

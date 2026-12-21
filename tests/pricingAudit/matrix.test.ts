@@ -62,7 +62,7 @@ it("accounts for every supported route and every required raw dependency", () =>
     }
     counts.set(route, (counts.get(route) ?? 0) + 1)
     if (route === routes.Unsupported)
-      expect(siteType).toBe(SITE_TYPES.VO_API_V2)
+      expect([SITE_TYPES.VO_API_V2, SITE_TYPES.NOFXONE]).toContain(siteType)
     else if (
       route === routes.TokenScopedRuntimeCatalog ||
       siteType === SITE_TYPES.ROUTERPARK
@@ -88,7 +88,7 @@ it("accounts for every supported route and every required raw dependency", () =>
     [routes.DirectPricing]: 40,
     [routes.ProviderCatalog]: 7,
     [routes.TokenScopedRuntimeCatalog]: 2,
-    [routes.Unsupported]: 1,
+    [routes.Unsupported]: 2,
   })
   expect(
     MANAGED_SITE_TYPES.filter(

@@ -81,7 +81,7 @@ describe("NofxOne key resource management", () => {
         HttpResponse.json({
           items: [
             key,
-            inactiveKey,
+            { ...inactiveKey, quota: 25 },
             { ...key, id: 7, key: "sk-****1234" },
             { ...key, id: 8, expires_at: "2001-01-01T00:00:00Z" },
             { ...key, id: 9, expires_at: "unknown", status: "pending" },
@@ -112,7 +112,9 @@ describe("NofxOne key resource management", () => {
       },
       request,
     })
-    const collection = await session.openCollection("account")
+    const scope = await session.resolveDefaultScope()
+    expect(scope.scopeKey).toBe("account")
+    const collection = await session.openCollection(scope.scopeKey)
     const listed = await collection.list()
 
     expect(listed.items[0]).toMatchObject({
@@ -183,5 +185,44 @@ describe("NofxOne key resource management", () => {
     await expect(
       session.runtimeKey?.resolve(listed.items[2]!.ref),
     ).resolves.toMatchObject({ kind: "unavailable" })
+
+    const filtered = await collection.list(
+      { search: " OPENAI GROUP ", limit: 1 },
+      { signal: new AbortController().signal },
+    )
+    expect(filtered.total).toBe(5)
+    expect(filtered.items.map((row) => row.displayName)).toEqual([
+      "Project key",
+    ])
+    const byName = await collection.list({ search: "inactive" })
+    expect(byName.total).toBe(1)
+    const ref = byName.items[0]!.ref
+    const detail = await collection.get(ref)
+    expect(detail.ref).toEqual(listed.items[1]!.ref)
+    expect(detail.displayFacts).toContainEqual(
+      expect.objectContaining({
+        fieldId: "quota",
+        budget: expect.objectContaining({
+          limitState: "finite",
+          limit: expect.objectContaining({ value: "25" }),
+        }),
+      }),
+    )
+    await expect(
+      collection.get({ ...ref, resourceId: "unknown" }),
+    ).rejects.toMatchObject({ failure: { code: "not_found" } })
+    const unavailable = { failure: { code: "unavailable" } }
+    await expect(
+      session.openCreateEditor(scope.scopeKey),
+    ).rejects.toMatchObject(unavailable)
+    await expect(collection.openEditEditor(ref)).rejects.toMatchObject(
+      unavailable,
+    )
+    vi.mocked(fetch).mockClear()
+    await expect(collection.delete(ref)).rejects.toMatchObject({
+      ...unavailable,
+      mutationCertainty: "not-applied",
+    })
+    expect(fetch).not.toHaveBeenCalled()
   })
 })

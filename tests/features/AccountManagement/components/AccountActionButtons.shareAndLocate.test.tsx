@@ -225,7 +225,7 @@ describe("AccountActionButtons", () => {
       scenario === "inventory-error" ? toastErrorMock : toastWarningMock,
     ).toHaveBeenCalledWith(`account:actions.${message}`)
     expect(openManagedSiteChannelsPageMock).toHaveBeenCalledWith({
-      search: missingConfig ? "https://nofxone.com" : "https://global.nofx.one",
+      search: "https://global.nofx.one",
     })
   })
 

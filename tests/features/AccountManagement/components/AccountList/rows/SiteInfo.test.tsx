@@ -655,6 +655,15 @@ describe("SiteInfo", () => {
     )
   })
 
+  it("offers the manual task page for an enabled NofxOne account", () => {
+    render(<SiteInfo site={buildSite({ siteType: SITE_TYPES.NOFXONE })} />)
+    expect(
+      screen.getByRole("button", {
+        name: "accountDialog:form.checkIn.status.manualOnly",
+      }),
+    ).toBeEnabled()
+  })
+
   it("explains how to reach the manual task page after enabling a disabled NofxOne account", () => {
     render(
       <SiteInfo

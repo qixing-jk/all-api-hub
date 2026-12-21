@@ -132,16 +132,29 @@ it("uses native account-key facts for NofxOne instead of hiding its group and po
         ...row.facts,
         displayFacts: [
           ...row.facts.displayFacts!,
-          fixtureBudget({
-            fieldId: NOFXONE_KEY_FIELDS.FiveHours,
-            asset: NOFXONE_POINTS_ASSET,
-            limitState: BUDGET_LIMIT_STATES.Finite,
-            limit: "12",
-            window: {
-              kind: BUDGET_WINDOW_KINDS.Unknown,
-              period: BUDGET_PERIODS.FiveHours,
-            },
-          }),
+          {
+            fieldId: NOFXONE_KEY_FIELDS.Expiry,
+            kind: ACCOUNT_KEY_DISPLAY_FACT_KINDS.Expiry,
+            timestampMs: ACCOUNT_KEY_EXPIRY_STATES.Never,
+          },
+          ...(
+            [
+              [NOFXONE_KEY_FIELDS.FiveHours, BUDGET_PERIODS.FiveHours],
+              [NOFXONE_KEY_FIELDS.Day, BUDGET_PERIODS.Day],
+              [NOFXONE_KEY_FIELDS.Week, BUDGET_PERIODS.Week],
+            ] as const
+          ).map(([fieldId, period]) =>
+            fixtureBudget({
+              fieldId,
+              asset: NOFXONE_POINTS_ASSET,
+              limitState: BUDGET_LIMIT_STATES.Finite,
+              limit: "12",
+              window: {
+                kind: BUDGET_WINDOW_KINDS.Unknown,
+                period,
+              },
+            }),
+          ),
         ],
       },
     },
@@ -150,10 +163,18 @@ it("uses native account-key facts for NofxOne instead of hiding its group and po
   )
   expect(withLimit.summaryFacts.map((f) => f.id)).toEqual([
     "group",
+    NOFXONE_KEY_FIELDS.Expiry,
     NOFXONE_KEY_FIELDS.Quota,
   ])
   expect(withLimit.detailFacts.map((f) => f.id)).toEqual([
     NOFXONE_KEY_FIELDS.FiveHours,
+    NOFXONE_KEY_FIELDS.Day,
+    NOFXONE_KEY_FIELDS.Week,
+  ])
+  expect(withLimit.detailFacts.map((f) => f.label)).toEqual([
+    "keyManagement:financial.period.5h",
+    "keyManagement:financial.period.day",
+    "keyManagement:financial.period.week",
   ])
   expect(policy.card).toBe(KEY_RESOURCE_CARD_KINDS.Native)
   expect(policy.createUnavailableReason?.(t)).toBe(

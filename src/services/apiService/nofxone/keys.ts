@@ -164,10 +164,15 @@ export async function fetchNofxoneApiKeys(
         throw invalidResponse()
       }
       items.push(...parsed.items)
-      if (items.length > MAX_KEY_INVENTORY_ITEMS) throw invalidResponse()
+      if (items.length > total) throw invalidResponse()
     }
 
-    if (items.length !== total) throw invalidResponse()
+    // Overlapping pages can match the advertised count while omitting a key.
+    if (
+      items.length !== total ||
+      new Set(items.map((key) => key.id)).size !== total
+    )
+      throw invalidResponse()
 
     return { items, total }
   })

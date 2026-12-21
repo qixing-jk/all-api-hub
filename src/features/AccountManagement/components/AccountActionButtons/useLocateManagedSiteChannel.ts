@@ -68,11 +68,8 @@ export function useLocateManagedSiteChannel({
           url: accountBaseUrl,
         })
       : normalizedAccountBaseUrl
-    const handleChannelLocateFallback = (
-      message: string,
-      search = fallbackSearchBaseUrl,
-    ) => {
-      openManagedSiteChannelsPage({ search })
+    const handleChannelLocateFallback = (message: string) => {
+      openManagedSiteChannelsPage({ search: fallbackSearchBaseUrl })
       toast.warning(message)
     }
 
@@ -91,7 +88,6 @@ export function useLocateManagedSiteChannel({
       if (!managedConfig) {
         return handleChannelLocateFallback(
           t("actions.channelLocateConfigMissing"),
-          normalizedAccountBaseUrl,
         )
       }
 

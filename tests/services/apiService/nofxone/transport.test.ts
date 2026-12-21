@@ -29,7 +29,62 @@ describe("NofxOne Better Auth transport", () => {
     installCookieTransport("__Secure-better-auth.session_token", "nofxone.com")
   })
 
-  afterEach(() => vi.restoreAllMocks())
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
+  })
+
+  it("rejects a session belonging to another saved identity", async () => {
+    server.use(
+      http.get(origin + endpoint, () =>
+        HttpResponse.json({
+          session: { userId: "other" },
+          user: { id: "other", name: "Other" },
+        }),
+      ),
+    )
+    await expect(
+      fetchNofxoneIdentity({
+        ...request,
+        auth: { ...request.auth, userId: "expected" },
+      }),
+    ).rejects.toMatchObject({ code: API_ERROR_CODES.ACCOUNT_IDENTITY_MISMATCH })
+  })
+
+  it("never dispatches a JSON request to a non-API console path", async () => {
+    await expect(
+      readNofxone(savedCookieRequest, "/en/sign-in"),
+    ).rejects.toMatchObject({
+      code: API_ERROR_CODES.FEATURE_UNSUPPORTED,
+    })
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it("blocks Firefox without interceptor permissions, then forwards only the saved session", async () => {
+    vi.stubEnv("BROWSER", "firefox")
+    vi.spyOn(browser.runtime, "getURL").mockImplementation(
+      (path) => `moz-extension://test-extension/${path}`,
+    )
+    vi.mocked(browser.permissions.contains).mockResolvedValue(false)
+    await expect(
+      readNofxone(savedCookieRequest, endpoint),
+    ).rejects.toMatchObject({
+      code: API_ERROR_CODES.COOKIE_PERMISSION_REQUIRED,
+    })
+    expect(fetch).not.toHaveBeenCalled()
+    vi.mocked(browser.permissions.contains).mockResolvedValue(true)
+    server.use(
+      http.get(origin + endpoint, ({ request }) =>
+        HttpResponse.json({
+          cookie: request.headers.get("all-api-hub-session-cookie"),
+        }),
+      ),
+    )
+    await expect(readNofxone(savedCookieRequest, endpoint)).resolves.toEqual({
+      cookie: savedCookieRequest.auth.cookie,
+    })
+    expect(browser.cookies.getAll).not.toHaveBeenCalled()
+  })
 
   it("reads the signed-in identity using the console's secure browser session", async () => {
     server.use(
@@ -65,17 +120,18 @@ describe("NofxOne Better Auth transport", () => {
     })
   })
 
-  it("still rejects malformed non-object responses as JSON parse errors", async () => {
-    server.use(
-      http.get(`${origin}${endpoint}`, () =>
-        HttpResponse.json("signed-in-html"),
-      ),
-    )
+  it.each([{ body: "signed-in-html" }, { body: ["unexpected session array"] }])(
+    "rejects non-object JSON $body as a parse error",
+    async ({ body }) => {
+      server.use(
+        http.get(`${origin}${endpoint}`, () => HttpResponse.json(body)),
+      )
 
-    await expect(
-      readNofxone(savedCookieRequest, endpoint),
-    ).rejects.toMatchObject({
-      code: API_ERROR_CODES.JSON_PARSE_ERROR,
-    })
-  })
+      await expect(
+        readNofxone(savedCookieRequest, endpoint),
+      ).rejects.toMatchObject({
+        code: API_ERROR_CODES.JSON_PARSE_ERROR,
+      })
+    },
+  )
 })

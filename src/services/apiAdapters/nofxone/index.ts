@@ -2,6 +2,7 @@ import { DEFAULT_USD_TO_CNY_RATE } from "~/constants/money"
 import { ACCOUNT_SITE_ADAPTER_FAMILIES, SITE_TYPES } from "~/constants/siteType"
 import { determineHealthStatus } from "~/services/accounts/accountHealth"
 import { NOFXONE_DISPLAY_NAME } from "~/services/accountSiteDefinitions/identifiers"
+import { FINANCIAL_COVERAGE } from "~/services/amounts/financialConstants"
 import type { SiteTypeCapabilities } from "~/services/apiAdapters/contracts/siteTypeCapabilities"
 import {
   fetchNofxoneAccountData,
@@ -74,9 +75,14 @@ export const nofxoneCapabilities: SiteTypeCapabilities = {
     refresh: {
       async refreshAccount(request) {
         try {
+          const data = await fetchNofxoneAccountData(request)
           return {
             success: true,
-            data: await fetchNofxoneAccountData(request),
+            data,
+            // A valid login alone does not confirm that the dashboard recovered.
+            canReEnable:
+              data.balance?.coverage === FINANCIAL_COVERAGE.Complete ||
+              data.usage !== undefined,
             healthStatus: {
               status: SiteHealthStatus.Healthy,
               message: t("account:healthStatus.normal"),

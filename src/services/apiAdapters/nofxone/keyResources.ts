@@ -16,6 +16,7 @@ import type {
 } from "~/services/apiAdapters/accountKeyResources/definition"
 import { defineAccountKeyResourceCapability } from "~/services/apiAdapters/accountKeyResources/factory"
 import { mapAccountKeyResourceFailure } from "~/services/apiAdapters/accountKeyResources/failure"
+import { rejectUnsupportedMutation } from "~/services/apiAdapters/accountKeyResources/operationErrors"
 import {
   ACCOUNT_KEY_DETAIL_AVAILABILITIES,
   ACCOUNT_KEY_DISPLAY_FACT_KINDS,
@@ -219,14 +220,8 @@ export const nofxoneKeyResources = defineAccountKeyResourceCapability({
   editEditor: () => {
     throw unsupported()
   },
-  create: async () => {
-    throw unsupported()
-  },
-  update: async () => {
-    throw unsupported()
-  },
-  delete: async () => {
-    throw unsupported()
-  },
+  create: rejectUnsupportedMutation,
+  update: rejectUnsupportedMutation,
+  delete: rejectUnsupportedMutation,
   mapFailure: mapAccountKeyResourceFailure,
 })

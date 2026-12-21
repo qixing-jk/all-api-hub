@@ -211,6 +211,50 @@ describe("NofxOne API key inventory", () => {
     })
   })
 
+  it.each([
+    ["a missing group", [{ ...key(10, "Project"), group: null }]],
+    ["an invalid quota", [{ ...key(10, "Project"), quota: "invalid" }]],
+    ["more rows than declared", [key(10, "Project"), key(11, "Project")]],
+  ] as const)("rejects a page with %s", async (_, items) => {
+    server.use(
+      http.get(origin + "/api/portal/api-keys", () =>
+        HttpResponse.json({
+          items,
+          total: 1,
+          page: 1,
+          pages: 1,
+        }),
+      ),
+    )
+    await expect(fetchNofxoneApiKeys(request)).rejects.toMatchObject({
+      code: "JSON_PARSE_ERROR",
+    })
+  })
+
+  it.each([
+    ["overlapping IDs", 2, 2, 10],
+    ["a changed total", 2, 3, 11],
+    ["a short final page", 3, 3, 11],
+  ] as const)(
+    "rejects inventories with %s",
+    async (_, firstTotal, secondTotal, secondId) => {
+      server.use(
+        http.get(`${origin}/api/portal/api-keys`, ({ request }) => {
+          const page = Number(new URL(request.url).searchParams.get("page"))
+          return HttpResponse.json({
+            items: [key(page === 1 ? 10 : secondId, "Project")],
+            total: page === 1 ? firstTotal : secondTotal,
+            page,
+            pages: 2,
+          })
+        }),
+      )
+      await expect(fetchNofxoneApiKeys(request)).rejects.toMatchObject({
+        code: "JSON_PARSE_ERROR",
+      })
+    },
+  )
+
   it("accepts a valid empty inventory", async () => {
     server.use(
       http.get(`${origin}/api/portal/api-keys`, () =>
