@@ -27,7 +27,7 @@
 
 1. Open the extension → **Key Management** and find an account key or service credential. Each API Credential Library card provides the same actions area.
 2. To import into the self-hosted site, select its icon directly in the actions area. For other tools, select **`Export`**, then choose a target from **Chat clients**, **Coding agents**, or **Gateways and routing tools**. Targets unsupported by the current data source are hidden.
-3. Follow the target dialog to copy or download the configuration, launch an application, or import through a management API. For batch self-hosted-site operations, select multiple keys and open the preview from the page's batch actions.
+3. Follow the prompts to copy or download the configuration, launch an application, or import through a management API. If you select multiple items in [Key Management](./key-management.md) or the [API Credential Library](./api-credential-profiles.md), use the bottom action bar to choose a gateway and preview the import, or export the selection as a single Kilo Code configuration.
 4. Confirm that the configuration appears in the target system and test a request.
 
 ## Exported Content

@@ -116,10 +116,11 @@ The key action area provides **`Test API`** and **`CLI compatibility test`**:
 
 ### 9. Bulk Operations
 
-After selecting keys—by selecting the current filtered results, selecting account groups, or clearing the selection—you can:
+When you select a key, an action bar appears at the bottom of the page. You can select all keys that match the current filters or select keys by account group. Changing filters keeps your earlier selections, so check the selected count before exporting.
 
-- **`Save to API Credential Library`**: Save selected keys to the [API Credential Library](./api-credential-profiles.md).
-- **`Bulk Import to Self-hosted AI Gateway (Managed Site)`**: Check, prefill, and preview before submission. Clicking the entry point does not itself write remote data.
+- Click **`Save to API credential library`** to save the selected keys to the [API Credential Library](./api-credential-profiles.md).
+- To **import keys into a self-hosted AI gateway**, click the current gateway icon to preview the import, or click the arrow next to it to choose another gateway. The new gateway becomes the default even if you cancel the preview. The extension writes to the gateway only after you review the channels and confirm the import.
+- Click the **Kilo Code** icon to export the selected keys together. The default format is Kilo Code 7.x. You can switch to Roo Code / Kilo Code 5.x. If no models are found, retry or enter model IDs manually. Keep both copied configurations and downloaded settings files secure because they contain plaintext keys.
 
 > Only keys that support bulk operations participate. Bulk delete, bulk enable/disable, plain-text bulk copy, and CSV export are not currently available.
 
