@@ -19,12 +19,14 @@
       "unsupportedSource": "Loại trang này chưa hỗ trợ danh sách mô hình."
     },
     "incompatible": "Định dạng không tương thích",
+    "incomplete": "Danh mục mô hình chưa đầy đủ",
     "loadFailed": "Tải thất bại",
     "loading": "Đang tải",
     "models_other": "{{count}} mô hình",
+    "only": "Chỉ {{name}}",
     "partialLoadFailed": "Tải một phần",
     "partialLoadFailedReason": "Một số khóa tải thất bại. Lỗi đầu tiên: {{reason}}",
-    "title": "Tổng quan tài khoản",
+    "title": "Tài khoản",
     "unavailableAccounts_other": "Không tải được mô hình · {{count}}",
     "unsupported": "chưa hỗ trợ"
   },
@@ -111,7 +113,8 @@
   "comparison": {
     "cta": "So sánh giá",
     "currency": "So sánh bằng {{currency}} theo tỷ giá từng trang. Không xếp hạng các giá thiếu tỷ giá cần thiết.",
-    "tooltip": "Xóa bộ lọc hiện tại, chuyển sang tất cả tài khoản và ưu tiên giá thấp nhất cho cùng mô hình."
+    "currentAccount": "So sánh tuyến · giữ bộ lọc, giá tăng dần",
+    "tooltip": "Giữ từ khóa, chuyển sang tất cả tài khoản, bỏ bộ lọc thanh toán, miễn phí và nhóm người dùng, rồi ưu tiên giá thấp nhất cho từng mô hình."
   },
   "contextTokenRange": "Ngữ cảnh: {{min}}–{{max}} token",
   "controlPanelSections": {
@@ -364,10 +367,11 @@
   "emptyCatalogDescription": "Nguồn này trả về danh sách mô hình trống. Hãy làm mới để kiểm tra lại.",
   "emptyCatalogTitle": "Danh mục này không có mô hình",
   "emptySource": {
+    "clearAll": "Xóa bộ lọc và từ khóa",
     "clearFilters": "Xóa bộ lọc",
     "description": "Nguồn đã chọn không trả về mô hình nào.",
+    "freeConflict": "Tắt bộ lọc chỉ hiện mô hình miễn phí để xem kết quả và giữ từ khóa tìm kiếm.",
     "noMatchingDescription": "Hãy thử từ khóa khác hoặc nới lỏng bộ lọc.",
-    "reload": "Tải lại",
     "title": "Nguồn này không có mô hình"
   },
   "endpointType": "Loại endpoint",
@@ -431,6 +435,8 @@
   "groupRatioTooltip": "Tỷ lệ nhóm {{group}}: {{ratio}}x",
   "groupRatioUnavailable": "Không có hệ số nhóm",
   "groupSelectionHint": "Để trống biểu thị tất cả các nhóm; việc sắp xếp giá sẽ tự động lấy mức giá tốt nhất trong phạm vi các nhóm đã chọn",
+  "hiddenEndpoints": "Ẩn điểm cuối",
+  "hiddenReference": "Ẩn quy đổi",
   "inferenceRouteFallbackNotice": {
     "description": "Không thể lấy thông tin tuyến mới nhất. Danh sách mô hình được lấy qua địa chỉ tích hợp, có thể đã lỗi thời. Mô hình vẫn đến từ phản hồi API trực tiếp.",
     "title": "Đang dùng tuyến tích hợp"
@@ -524,7 +530,7 @@
     "selectionHint": "Khi chọn nhiều năng lực, mô hình phải khớp với tất cả năng lực đã chọn."
   },
   "modelGroupQuickSelect": "Nhóm mô hình",
-  "noAvailableModelsDescription": "Không mô hình nào khớp với bộ lọc có nhóm dùng được. Bạn có thể hiển thị mô hình không có quyền truy cập hoặc đặt lại bộ lọc.",
+  "noAvailableModelsDescription": "Không mô hình nào khớp với bộ lọc có nhóm dùng được. Bạn có thể hiển thị mô hình không có quyền truy cập.",
   "noAvailableModelsTitle": "Không có mô hình khả dụng khớp với bộ lọc",
   "noMatchingModels": "Không tìm thấy mô hình nào phù hợp",
   "noMatchingModelsDescription": "Không có mô hình phù hợp với tìm kiếm và nhóm hiện tại. Các mô hình bạn không có quyền dùng có thể đang bị ẩn.",
@@ -673,7 +679,6 @@
     "source": "Quy tắc tính phí"
   },
   "referencePrice": "Giá tham khảo",
-  "refreshCatalog": "Làm mới danh sách mô hình",
   "refreshData": "Làm mới dữ liệu",
   "resetFilters": "Đặt lại tìm kiếm và nhóm",
   "scenario": {
@@ -751,7 +756,7 @@
     "input": "Độ dài đầu vào tham chiếu (token, gồm bộ nhớ đệm)",
     "inputCacheBasisUnknown": "Độ dài đầu vào tham chiếu (chưa rõ có tính bộ nhớ đệm hay không)",
     "knownCost": "Chi phí đã biết",
-    "knownPrice": "Giá đã biết",
+    "knownPrice": "Tạm tính phần đã biết",
     "layerDecomposition": "Phân tách lớp",
     "lowest": "Thấp nhất trong lần so sánh này",
     "matched": "Quy tắc áp dụng",
@@ -769,6 +774,7 @@
     "missingGroupRate": "Thiếu hệ số giá của nhóm hiện tại nên chưa thể tính giá.",
     "missingMeterRate": "Không có đơn giá hợp lệ cho {{meter}}.",
     "missingPrice": "Trang web chưa cung cấp đủ thông tin giá để tính báo giá. Hãy xem chi tiết giá trên trang web.",
+    "missingRateLabel": "Thiếu",
     "modelLimit": "Yêu cầu vượt giới hạn đầu vào, đầu ra hoặc ngữ cảnh đã xác minh.",
     "month": "Tháng",
     "needsConditions": "Đặt các điều kiện mà mô hình này cần để tính giá.",
@@ -778,6 +784,7 @@
     "noComparisonPrice": "Chưa thể ước tính đơn giá",
     "noComparisonTotal": "Cần thêm thông tin để tính giá so sánh",
     "noRange": "Không có giá phù hợp với mức sử dụng này. Hãy xem các bậc giá của mô hình.",
+    "notComparable": "Không thể so sánh",
     "numericRequirement": "{{field}}: giá trị hiện tại {{current}}. Nhập số hợp lệ; phạm vi đã biết: {{ranges}}.",
     "originalRate": "Đơn giá nguồn",
     "otherSettingsEffect": "Số trang, ký tự và mức sử dụng tìm kiếm ảnh hưởng đến báo giá; cấp dịch vụ, định dạng và thời gian xác định quy tắc giá áp dụng.",
@@ -875,7 +882,7 @@
   "showConvertedPrice": "Giá tham khảo",
   "showConvertedPriceHint": "Dùng đơn vị tiền tệ của từng mức giá đã công bố. Ưu tiên tỷ giá danh mục, sau đó là tỷ giá tài khoản. Giữ nguyên giá gốc nếu thiếu tỷ giá.",
   "showing_other": "Đang hiển thị {{count}} mô hình",
-  "showingGroupQuotes_other": "Đang hiển thị {{count}} báo giá",
+  "showingGroupQuotes_other": "{{count}} báo giá",
   "showUnavailableModels": "Hiển thị cả mô hình tài khoản không có quyền sử dụng",
   "siteDescription": "Mô tả từ trang web:",
   "siteSupportedGroups": "Nhóm được trang hỗ trợ",
@@ -998,5 +1005,7 @@
     },
     "label": "Kết quả kiểm thử",
     "none": "Chưa chọn kết quả kiểm thử"
-  }
+  },
+  "view": "Hiển thị",
+  "viewActions": "Hiển thị và thao tác"
 }

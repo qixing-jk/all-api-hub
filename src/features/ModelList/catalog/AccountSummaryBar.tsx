@@ -1,9 +1,9 @@
 import { isEqual } from "lodash-es"
-import { ChevronDown } from "lucide-react"
+import { ChevronDown, TriangleAlert } from "lucide-react"
 import { memo, useId, useState } from "react"
 import { useTranslation } from "react-i18next"
 
-import { Badge, Card, CardContent } from "~/components/ui"
+import { Badge, Button } from "~/components/ui"
 import {
   MODEL_LIST_ACCOUNT_ERROR_TYPES,
   type ModelListAccountErrorType,
@@ -24,6 +24,7 @@ interface AccountSummaryItem {
 interface AccountSummaryBarProps {
   items: AccountSummaryItem[]
   activeAccountIds?: string[]
+  onRetry?: () => void
   onAccountClick?: (accountId: string) => void
 }
 
@@ -32,6 +33,9 @@ interface StatusPresentation {
   className: string
   title?: string
 }
+
+const isUnavailable = (item: AccountSummaryItem) =>
+  !item.isLoading && item.hasData === false && Boolean(item.errorType)
 
 /** Renders one account filter and owns its status presentation. */
 const AccountSummaryBadge = memo(function AccountSummaryBadge({
@@ -95,17 +99,31 @@ const AccountSummaryBadge = memo(function AccountSummaryBadge({
 
   const statusPresentation = getStatusPresentation(item)
 
+  if (isUnavailable(item) && !isActive) {
+    return (
+      <span
+        className="inline-flex items-baseline gap-1"
+        title={statusPresentation.title}
+      >
+        <span className="font-medium">{item.name}</span>
+        <span className={statusPresentation.className}>
+          {statusPresentation.label}
+        </span>
+      </span>
+    )
+  }
+
   return (
     <Badge
       asChild
       variant={isActive ? "default" : "secondary"}
       size="default"
-      className="cursor-pointer"
+      className="max-w-56 shrink-0 cursor-pointer"
       title={statusPresentation.title}
       aria-label={
         statusPresentation.title
           ? `${item.name} ${statusPresentation.label} ${statusPresentation.title}`
-          : undefined
+          : `${item.name} ${statusPresentation.label}`
       }
     >
       <button
@@ -114,8 +132,10 @@ const AccountSummaryBadge = memo(function AccountSummaryBadge({
         onClick={() => onAccountClick?.(item.accountId)}
       >
         <span className="truncate font-medium">{item.name}</span>
-        <span className={cn("ml-2", statusPresentation.className)}>
-          {statusPresentation.label}
+        <span className={cn("ml-1", statusPresentation.className)}>
+          {item.errorType || item.isLoading
+            ? statusPresentation.label
+            : item.count}
         </span>
       </button>
     </Badge>
@@ -133,6 +153,7 @@ const AccountSummaryBadge = memo(function AccountSummaryBadge({
 export function AccountSummaryBar({
   items,
   activeAccountIds = [],
+  onRetry,
   onAccountClick,
 }: AccountSummaryBarProps) {
   const { t } = useTranslation("modelList")
@@ -144,8 +165,8 @@ export function AccountSummaryBar({
     return null
   }
 
-  const isUnavailable = (item: AccountSummaryItem) =>
-    !item.isLoading && item.hasData === false && Boolean(item.errorType)
+  const failedItems = items.filter((item) => !item.isLoading && item.errorType)
+
   const allUnavailable = items.every(isUnavailable)
   const foldedItems = items.filter(
     (item) =>
@@ -153,6 +174,8 @@ export function AccountSummaryBar({
       isUnavailable(item) &&
       !activeAccountIdSet.has(item.accountId),
   )
+  const singleFailure = foldedItems.length === 1 ? foldedItems[0] : undefined
+  const showDetails = isExpanded && foldedItems.length > 0
   const foldedIds = new Set(foldedItems.map((item) => item.accountId))
   const visibleItems = items.filter((item) => !foldedIds.has(item.accountId))
 
@@ -167,46 +190,76 @@ export function AccountSummaryBar({
   )
 
   return (
-    <Card className="mb-density-4">
-      <CardContent className="py-density-3">
-        <div className="flex flex-col gap-x-2 gap-y-density-2 sm:flex-row sm:items-center sm:justify-between">
-          <div className="text-sm font-medium text-secondary-foreground">
-            {t("accountSummary.title")}
-          </div>
-          <div className="flex flex-wrap gap-x-2 gap-y-density-2">
-            {visibleItems.map(renderAccountBadge)}
-            {foldedItems.length > 0 && (
-              <Badge asChild variant="secondary">
-                <button
-                  type="button"
-                  aria-expanded={isExpanded}
-                  aria-controls={failureRegionId}
-                  onClick={() => setIsExpanded((expanded) => !expanded)}
-                >
-                  {t("accountSummary.unavailableAccounts", {
-                    count: foldedItems.length,
-                  })}
-                  <ChevronDown
-                    aria-hidden="true"
-                    className={cn(isExpanded && "rotate-180")}
-                  />
-                </button>
-              </Badge>
-            )}
-            <div
-              id={failureRegionId}
-              hidden={!isExpanded || foldedItems.length === 0}
-              className="w-full"
+    <>
+      {onRetry && failedItems.length > 0 && (
+        <span role="alert" className="sr-only">
+          {t("accountSummary.incomplete")} ·{" "}
+          {failedItems.map((item) => item.name).join(", ")}
+        </span>
+      )}
+      <div className="mt-1 flex min-w-0 flex-wrap items-center gap-1 text-xs">
+        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+          {visibleItems.map(renderAccountBadge)}
+        </div>
+        {foldedItems.length > 0 && (
+          <Badge asChild variant="warning" className="max-w-[55%] shrink-0">
+            <button
+              type="button"
+              aria-expanded={isExpanded}
+              aria-controls={isExpanded ? failureRegionId : undefined}
+              onClick={() => setIsExpanded((expanded) => !expanded)}
             >
-              {isExpanded && foldedItems.length > 0 && (
-                <div className="flex flex-wrap gap-x-2 gap-y-density-2">
-                  {foldedItems.map(renderAccountBadge)}
-                </div>
+              <TriangleAlert aria-hidden />
+              <span className="truncate">
+                {singleFailure?.errorType ===
+                  MODEL_LIST_ACCOUNT_ERROR_TYPES.LOAD_FAILED &&
+                onRetry &&
+                !showDetails
+                  ? singleFailure.name + " · " + t("accountSummary.loadFailed")
+                  : t("accountSummary.unavailableAccounts", {
+                      count: foldedItems.length,
+                    })}
+              </span>
+              <ChevronDown
+                aria-hidden="true"
+                className={cn(isExpanded && "rotate-180")}
+              />
+            </button>
+          </Badge>
+        )}
+        {onRetry && failedItems.length > 0 && (
+          <Button
+            type="button"
+            size="sm"
+            variant="link"
+            className="h-auto min-h-0 shrink-0 p-1 text-xs"
+            onClick={onRetry}
+          >
+            {t("common:actions.retry")}
+          </Button>
+        )}
+      </div>
+      {showDetails && (
+        <div
+          role="group"
+          aria-label={t("accountSummary.unavailableAccounts", {
+            count: foldedItems.length,
+          })}
+          id={failureRegionId}
+          className="mt-1 max-h-[16dvh] min-w-0 space-y-1 overflow-auto text-xs wrap-anywhere text-warning-text"
+        >
+          {foldedItems.map((item) => (
+            <div key={item.accountId}>
+              {renderAccountBadge(item)}
+              {item.errorMessage && (
+                <span className="max-sm:block sm:ml-1">
+                  {item.errorMessage}
+                </span>
               )}
             </div>
-          </div>
+          ))}
         </div>
-      </CardContent>
-    </Card>
+      )}
+    </>
   )
 }

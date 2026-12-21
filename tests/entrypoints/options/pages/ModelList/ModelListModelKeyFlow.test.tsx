@@ -5,6 +5,7 @@ import ModelList from "~/entrypoints/options/pages/ModelList"
 import { KEY_MANAGEMENT_TEST_IDS } from "~/features/KeyManagement/testIds"
 import { createAccountSource } from "~/features/ModelList/catalog/modelManagementSources"
 import { MODEL_LIST_BILLING_MODES } from "~/features/ModelList/pricing/billingModes"
+import { DEFAULT_MODEL_LIST_VERIFICATION_RESULT_FILTERS } from "~/features/ModelList/verification/verificationResultFilters"
 import { AuthTypeEnum } from "~/types"
 import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
 import { render, screen, waitFor } from "~~/tests/test-utils/render"
@@ -106,6 +107,7 @@ vi.mock("~/features/ModelList/catalog/useModelListData", () => ({
     selectedSourceValue: ACCOUNT_SOURCE.value,
     setSelectedSourceValue: vi.fn(),
     searchTerm: "",
+    selectedVerificationResults: DEFAULT_MODEL_LIST_VERIFICATION_RESULT_FILTERS,
     setSearchTerm: vi.fn(),
     selectedProvider: "filter:all",
     setSelectedProvider: vi.fn(),
@@ -173,8 +175,11 @@ vi.mock("~/features/ModelList/presentation/StatusIndicator", () => ({
 vi.mock("~/features/ModelList/catalog/ProviderTabs", async () => {
   const { Tabs } = await import("~/components/ui")
   return {
-    ProviderTabs: ({ children }: any) => (
-      <Tabs value="filter:all">{children}</Tabs>
+    ProviderTabs: ({ children, renderToolbar }: any) => (
+      <Tabs value="filter:all">
+        {renderToolbar(null)}
+        {children}
+      </Tabs>
     ),
   }
 })

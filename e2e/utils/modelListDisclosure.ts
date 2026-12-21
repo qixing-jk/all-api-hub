@@ -123,3 +123,27 @@ export async function captureModelDisclosure({
     }, previousDensity)
   }
 }
+
+/** Open the model list editor through the same button on desktop and narrow screens. */
+export async function openModelListEditor(
+  page: Page,
+  editor: "filters" | "view" | "scenario",
+) {
+  const names = {
+    filters: "Filters",
+    view: "View & actions",
+    scenario: /^Adjust comparison ·/,
+  }
+  const trigger = page
+    .getByTestId(MODEL_LIST_TEST_IDS.controlPanel)
+    .getByRole("button", { name: names[editor], exact: true })
+  await trigger.click()
+  await expect(page.getByRole("dialog").last()).toBeVisible()
+}
+
+/** Close the active editor after a nested selector has committed. */
+export async function closeModelListEditor(page: Page) {
+  await expect(page.getByRole("dialog")).toHaveCount(1)
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+}

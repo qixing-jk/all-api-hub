@@ -2,11 +2,21 @@ import { describe, expect, it, vi } from "vitest"
 
 import { SUB2API_PANEL_PROOF_REASONS } from "~/constants/sub2api"
 import {
+  getFirstModelDataDisplayErrorReason,
   getModelDataFailureReason,
   isAccountVisiblePlazaProofError,
 } from "~/features/ModelList/catalog/modelDataDiagnostics"
 import { SUB2API_MODEL_PLAZA_ENDPOINT } from "~/services/apiService/sub2api/type"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
+
+it("keeps the site's recovery instructions for partial catalog failures", () => {
+  const message = "credential: expired. Sign in again to restore access."
+  const error = new ApiError(message, 503, "/api/pricing")
+
+  expect(getFirstModelDataDisplayErrorReason([error], vi.fn() as never)).toBe(
+    message,
+  )
+})
 
 describe("account-visible plaza failure messages", () => {
   it.each([

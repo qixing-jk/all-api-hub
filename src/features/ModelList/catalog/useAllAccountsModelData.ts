@@ -228,45 +228,52 @@ export function useAllAccountsModelData(
     return error?.code === MODEL_LIST_DATA_ERROR_CODES.INVALID_FORMAT
   })
 
-  const loadPricingData = useCallback(async () => {
-    // Invalidate shared provider snapshots once, before any account starts a
-    // replacement fetch, so one refresh preserves cross-account coalescing.
-    const invalidated = new Set<() => void>()
-    for (const target of loadTargets) {
-      if (
-        target.readiness.route ===
-        MODEL_LIST_ACCOUNT_SOURCE_ROUTES.DirectPricing
-      ) {
-        const invalidate = target.readiness.modelPricing.invalidateCache
-        if (invalidate && !invalidated.has(invalidate)) {
-          invalidated.add(invalidate)
-          invalidate.call(target.readiness.modelPricing)
-        }
-      }
-    }
-    await Promise.all(
-      loadTargets.map(async (target) => {
+  const refreshTargets = useCallback(
+    async (targets: typeof loadTargets) => {
+      // Invalidate shared provider snapshots once, before any account starts a
+      // replacement fetch, so one refresh preserves cross-account coalescing.
+      const invalidated = new Set<() => void>()
+      for (const target of targets) {
         if (
           target.readiness.route ===
-          MODEL_LIST_ACCOUNT_SOURCE_ROUTES.ProviderCatalog
+          MODEL_LIST_ACCOUNT_SOURCE_ROUTES.DirectPricing
         ) {
-          await invalidateProviderModelCatalogCaches({
-            queryClient,
-            sourceId: target.readiness.providerModelCatalog.source.id,
-          })
-        } else {
-          await modelPricingCache.invalidate(
-            createModelPricingCacheKey(target.account),
-          )
+          const invalidate = target.readiness.modelPricing.invalidateCache
+          if (invalidate && !invalidated.has(invalidate)) {
+            invalidated.add(invalidate)
+            invalidate.call(target.readiness.modelPricing)
+          }
         }
-        await queryClient.invalidateQueries({
-          queryKey: createAllAccountsModelLoadTargetQueryKey(target),
-          exact: true,
-          refetchType: "active",
-        })
-      }),
-    )
-  }, [loadTargets, queryClient])
+      }
+      await Promise.all(
+        targets.map(async (target) => {
+          if (
+            target.readiness.route ===
+            MODEL_LIST_ACCOUNT_SOURCE_ROUTES.ProviderCatalog
+          ) {
+            await invalidateProviderModelCatalogCaches({
+              queryClient,
+              sourceId: target.readiness.providerModelCatalog.source.id,
+            })
+          } else {
+            await modelPricingCache.invalidate(
+              createModelPricingCacheKey(target.account),
+            )
+          }
+          await queryClient.invalidateQueries({
+            queryKey: createAllAccountsModelLoadTargetQueryKey(target),
+            exact: true,
+            refetchType: "active",
+          })
+        }),
+      )
+    },
+    [queryClient],
+  )
+  const loadPricingData = useCallback(
+    () => refreshTargets(loadTargets),
+    [refreshTargets, loadTargets],
+  )
 
   const accountQueryStates: AccountQueryState[] = useMemo(
     () =>
@@ -396,6 +403,21 @@ export function useAllAccountsModelData(
     unsupportedSource: false,
     accountQueryStates,
     loadPricingData,
+    retryFailedAccounts: () =>
+      refreshTargets(
+        loadTargets.filter((_, index) => {
+          const query = queries[index]
+          return (
+            query &&
+            !query.isFetching &&
+            (query.isError ||
+              (query.data?.partialFailureCount ?? 0) > 0 ||
+              query.data?.contexts.some(
+                ({ pricing }) => pricing.model_list_source?.catalogFallback,
+              ))
+          )
+        }),
+      ),
     loadErrorMessage,
     accountFallback: null,
     personalizedCatalogFallback,

@@ -36,7 +36,6 @@ import {
   type ModelDisplayEntry,
 } from "~/features/ModelList/presentation/priceComparisonDisplayGroups"
 import type { PriceDisplay } from "~/features/ModelList/presentation/priceDisplay"
-import { useModelListHeight } from "~/features/ModelList/presentation/useModelListHeight"
 import { resolveKnownAccountExchangeRate } from "~/features/ModelList/pricing/accountExchangeRate"
 import { MODEL_LIST_TEST_IDS } from "~/features/ModelList/testIds"
 import { getModelListVerificationHistoryTarget } from "~/features/ModelList/verification/verificationResultFilters"
@@ -52,9 +51,8 @@ import { previewTimeZone, publishedOfferRules } from "./priceSchedule"
 
 interface ModelDisplayProps {
   emptyState?: {
+    recoverableFreeConflict?: boolean
     hasSourceModels: boolean
-    onReload: () => void
-    onClearFilters: () => void
   }
   modelGroupOverrides?: Record<string, string>
   onModelGroupChange?: (itemKey: string, group: string | undefined) => void
@@ -95,11 +93,8 @@ interface ModelDisplayProps {
   isGroupSelectionInteractive?: boolean
   displayCapabilities?: ModelManagementSourceCapabilities
   onFilterAccount?: (accountId: string) => void
-  onResetFilters?: () => void
-  onShowUnavailableModels?: () => void
   hasHiddenUnavailableModels?: boolean
   isEmptyCatalog?: boolean
-  onRefreshModels?: () => void
 }
 
 const ModelRowsList = forwardRef<
@@ -176,11 +171,8 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
     isGroupSelectionInteractive = true,
     displayCapabilities,
     onFilterAccount,
-    onResetFilters,
-    onShowUnavailableModels,
     hasHiddenUnavailableModels = false,
     isEmptyCatalog = false,
-    onRefreshModels,
   } = props
   const { t } = useTranslation("modelList")
   const modelKeys = useMemo(() => models.map(getModelItemKey), [models])
@@ -198,7 +190,6 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
     [models, showPriceComparisonGroups],
   )
   const [expandedModelKeys, setExpandedModelKeys] = useState<string[]>([])
-  const { listHeight, handleListHeightChanged } = useModelListHeight()
   const listRef = useRef<VirtuosoHandle>(null)
   const pendingGroupChange = useRef<{
     key: string
@@ -240,7 +231,6 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
     () => new Set(expandedModelKeys),
     [expandedModelKeys],
   )
-  const listContainerHeight = listHeight > 0 ? listHeight : "70vh"
 
   const toggleModelExpand = useCallback((itemKey: string) => {
     setExpandedModelKeys((currentKeys) =>
@@ -284,7 +274,7 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
       return (
         <div
           data-model-row-key={itemKey}
-          className="rounded-lg transition-colors duration-700 data-[group-change-highlight]:bg-primary-soft data-[group-change-highlight]:ring-2 data-[group-change-highlight]:ring-theme-500 data-[group-change-highlight]:ring-inset motion-reduce:transition-none"
+          className="scroll-mt-[calc(var(--options-header-height)+var(--model-toolbar-height,0px))] rounded-lg transition-colors duration-700 data-[group-change-highlight]:bg-primary-soft data-[group-change-highlight]:ring-2 data-[group-change-highlight]:ring-theme-500 data-[group-change-highlight]:ring-inset motion-reduce:transition-none"
           ref={(element) => {
             const pending = pendingGroupChange.current
             if (
@@ -535,7 +525,7 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
       <PricePreview>{content}</PricePreview>
     )
     if (emptyState) {
-      const { hasSourceModels, onClearFilters, onReload } = emptyState
+      const { hasSourceModels } = emptyState
       return withoutPrices(
         <EmptyState
           className={
@@ -553,30 +543,24 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
           }
           description={
             hasSourceModels
-              ? t("emptySource.noMatchingDescription")
+              ? t(
+                  emptyState.recoverableFreeConflict
+                    ? "emptySource.freeConflict"
+                    : "emptySource.noMatchingDescription",
+                )
               : t("emptySource.description")
           }
-          action={{
-            label: hasSourceModels
-              ? t("emptySource.clearFilters")
-              : t("emptySource.reload"),
-            onClick: hasSourceModels ? onClearFilters : onReload,
-            variant: "outline",
-            className: "w-full sm:w-auto",
-          }}
         />,
       )
     }
-    const hasUnavailableModels =
-      hasHiddenUnavailableModels && !!onShowUnavailableModels
     const emptyTitle = isEmptyCatalog
       ? t("emptyCatalogTitle")
-      : hasUnavailableModels
+      : hasHiddenUnavailableModels
         ? t("noAvailableModelsTitle")
         : t("noMatchingModels")
     const emptyDescription = isEmptyCatalog
       ? t("emptyCatalogDescription")
-      : hasUnavailableModels
+      : hasHiddenUnavailableModels
         ? t("noAvailableModelsDescription")
         : t("noMatchingModelsDescription")
     return withoutPrices(
@@ -584,23 +568,6 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
         icon={<Cpu className="h-12 w-12" />}
         title={emptyTitle}
         description={emptyDescription}
-        actions={[
-          ...(isEmptyCatalog && onRefreshModels
-            ? [{ label: t("refreshCatalog"), onClick: onRefreshModels }]
-            : []),
-          ...(hasHiddenUnavailableModels && onShowUnavailableModels
-            ? [
-                {
-                  label: t("showUnavailableModels"),
-                  variant: "secondary" as const,
-                  onClick: onShowUnavailableModels,
-                },
-              ]
-            : []),
-          ...(!isEmptyCatalog && onResetFilters
-            ? [{ label: t("resetFilters"), onClick: onResetFilters }]
-            : []),
-        ]}
       />,
     )
   }
@@ -616,19 +583,13 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
   )
   return (
     <PricePreview timeZone={timeZone} sticky>
-      <div
-        data-testid={MODEL_LIST_TEST_IDS.modelDisplay}
-        className="max-h-[70vh] overflow-hidden"
-        style={{ height: listContainerHeight }}
-      >
+      <div data-testid={MODEL_LIST_TEST_IDS.modelDisplay}>
         <Virtuoso
           ref={listRef}
-          className="h-full"
+          useWindowScroll
           data={displayEntries}
           computeItemKey={getDisplayEntryKey}
           components={modelRowsComponents}
-          totalListHeightChanged={handleListHeightChanged}
-          style={{ height: "100%" }}
           itemContent={renderDisplayEntry}
         />
       </div>

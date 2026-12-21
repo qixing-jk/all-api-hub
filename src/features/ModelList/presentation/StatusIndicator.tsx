@@ -191,48 +191,15 @@ export function StatusIndicator({
     selectedSource.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT &&
     currentAccount
   ) {
-    const consoleUrl = getExternalKeyManagementUrl(currentAccount)
-    const handleRequestSiteSupport = () => {
-      const baseUrl = currentAccount.baseUrl?.trim()
-      if (!baseUrl) return
-
-      void openSiteSupportRequestPage({
-        siteUrl: baseUrl,
-        errorType: SITE_SUPPORT_ERROR_TYPES.ModelListUnsupported,
-        errorMessage: t("status.unsupportedSourceSupportRequestErrorMessage", {
-          siteType: currentAccount.siteType,
-        }),
-      }).catch((error) => {
-        logger.error("Failed to open model-list site-support request", error)
-      })
-    }
-
     return (
       <EmptyState
         icon={<Cpu className="h-12 w-12" />}
         title={t("status.unsupportedSourceTitle")}
         description={
-          consoleUrl
+          getExternalKeyManagementUrl(currentAccount)
             ? t("status.keyManagementUnsupportedSourceDescription")
             : t("status.unsupportedSourceDescription")
         }
-        actions={[
-          ...(consoleUrl
-            ? [
-                {
-                  label: t("status.openApiKeyConsole"),
-                  onClick: () =>
-                    window.open(consoleUrl, "_blank", "noopener,noreferrer"),
-                },
-              ]
-            : []),
-          {
-            label: t("status.requestSiteSupport"),
-            onClick: handleRequestSiteSupport,
-            disabled: !currentAccount.baseUrl?.trim(),
-            ...(consoleUrl ? { variant: "secondary" as const } : {}),
-          },
-        ]}
       />
     )
   }
@@ -421,5 +388,52 @@ function ProofRecoveryActions({
         {t("status.browserProofFeedback")}
       </Button>
     </div>
+  )
+}
+
+/** Keep native key management and support requests in the source header. */
+export function UnsupportedSourceActions({
+  currentAccount,
+}: {
+  currentAccount: DisplaySiteData
+}) {
+  const { t } = useTranslation("modelList")
+  const consoleUrl = getExternalKeyManagementUrl(currentAccount)
+  const baseUrl = currentAccount.baseUrl?.trim()
+  const handleRequestSiteSupport = () => {
+    if (!baseUrl) return
+
+    void openSiteSupportRequestPage({
+      siteUrl: baseUrl,
+      errorType: SITE_SUPPORT_ERROR_TYPES.ModelListUnsupported,
+      errorMessage: t("status.unsupportedSourceSupportRequestErrorMessage", {
+        siteType: currentAccount.siteType,
+      }),
+    }).catch((error) => {
+      logger.error("Failed to open model-list site-support request", error)
+    })
+  }
+
+  return (
+    <>
+      {consoleUrl && (
+        <Button
+          size="sm"
+          onClick={() =>
+            window.open(consoleUrl, "_blank", "noopener,noreferrer")
+          }
+        >
+          {t("status.openApiKeyConsole")}
+        </Button>
+      )}
+      <Button
+        size="sm"
+        variant={consoleUrl ? "secondary" : "outline"}
+        onClick={handleRequestSiteSupport}
+        disabled={!baseUrl}
+      >
+        {t("status.requestSiteSupport")}
+      </Button>
+    </>
   )
 }

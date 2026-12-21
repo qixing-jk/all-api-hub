@@ -5043,7 +5043,9 @@ describe("useModelData all-accounts loading", () => {
         })
       }
 
-      return Promise.reject(new Error("boom"))
+      return Promise.reject(
+        new Error("Rejected fixture-access and fixture-session"),
+      )
     })
     vi.mocked(getSiteTypeCapabilities).mockReturnValue(
       createMockSiteTypeCapabilities(fetchPricing),
@@ -5059,6 +5061,8 @@ describe("useModelData all-accounts loading", () => {
         id: "load-failed",
         baseUrl: "https://load-failed.example.com",
         userId: "52",
+        token: "fixture-access",
+        cookieAuthSessionCookie: "session=fixture-session",
       }),
     ]
 
@@ -5091,6 +5095,7 @@ describe("useModelData all-accounts loading", () => {
             hasData: false,
             hasError: true,
             errorType: "load-failed",
+            errorMessage: "Rejected fixture-access and fixture-session",
           }),
         ])
       },

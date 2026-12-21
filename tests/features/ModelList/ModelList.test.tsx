@@ -1,5 +1,5 @@
 import userEvent from "@testing-library/user-event"
-import type { ReactNode, Ref } from "react"
+import type { ReactNode } from "react"
 import { memo, useState } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -75,17 +75,14 @@ vi.mock(
 vi.mock("~/features/ModelList/catalog/AccountSelector", () => ({
   AccountSelector: ({
     setSelectedSourceValue,
-    selectorTriggerRef,
-    selectorOpen,
+    sourceActions,
   }: {
     setSelectedSourceValue: (value: string) => void
-    selectorTriggerRef?: Ref<HTMLButtonElement>
-    selectorOpen?: boolean
+    sourceActions?: ReactNode
   }) => (
     <div data-testid="account-selector">
+      {sourceActions}
       <button
-        ref={selectorTriggerRef}
-        aria-expanded={selectorOpen}
         type="button"
         onClick={() => setSelectedSourceValue("account:account-1")}
       >
@@ -122,14 +119,17 @@ vi.mock("~/features/ModelList/filtering/ControlPanel", () => ({
   ControlPanel: ({
     getFilteredResultCount,
     onJumpToResults,
+    onClearFilters,
   }: {
     getFilteredResultCount?: (filters: {
       searchTerm?: string
       selectedVerificationResults?: string[]
     }) => number
     onJumpToResults?: () => void
+    onClearFilters?: () => void
   }) => (
     <div>
+      <button onClick={onClearFilters}>clear-source-filters</button>
       <button type="button" onClick={onJumpToResults}>
         jump-to-results
       </button>
@@ -171,11 +171,14 @@ vi.mock("~/features/ModelList/catalog/ProviderTabs", async () => {
     ProviderTabs: ({
       children,
       effectiveSelectedVendor,
+      renderToolbar,
     }: {
       children: ReactNode
+      renderToolbar: (tabs: ReactNode) => ReactNode
       effectiveSelectedVendor: string
     }) => (
       <Tabs value={effectiveSelectedVendor}>
+        {renderToolbar(null)}
         <div data-testid="provider-tabs">{children}</div>
       </Tabs>
     ),
@@ -195,52 +198,23 @@ vi.mock("~/features/ModelList/presentation/ModelDisplay", () => ({
   ModelDisplay: memo(
     ({
       models,
-      hasHiddenUnavailableModels,
-      onShowUnavailableModels,
-      onResetFilters,
       onVerifyModel,
       onModelGroupChange,
       modelGroupOverrides,
       handleGroupClick,
       duplicateAccountNames,
-      emptyState,
     }: {
       models?: Array<{ model: { model_name: string } }>
-      hasHiddenUnavailableModels?: boolean
-      onShowUnavailableModels?: () => void
-      onResetFilters?: () => void
       onVerifyModel?: (...args: any[]) => void
       onModelGroupChange?: (key: string, group: string | undefined) => void
       modelGroupOverrides?: Record<string, string>
       handleGroupClick: (group: string) => void
       duplicateAccountNames?: ReadonlySet<string>
-      emptyState?: {
-        hasSourceModels: boolean
-        onReload: () => void
-        onClearFilters: () => void
-      }
     }) => {
       modelDisplayRenderSpy()
       const navigation = usePricingScenarioNavigation()
       return (
         <div>
-          {hasHiddenUnavailableModels && (
-            <button onClick={onShowUnavailableModels}>reveal models</button>
-          )}
-          <button onClick={onResetFilters}>reset model filters</button>
-          {emptyState && (
-            <button
-              onClick={
-                emptyState.hasSourceModels
-                  ? emptyState.onClearFilters
-                  : emptyState.onReload
-              }
-            >
-              {emptyState.hasSourceModels
-                ? "clear-source-filters"
-                : "reload-empty-source"}
-            </button>
-          )}
           <output data-testid="duplicate-account-names">
             {[...(duplicateAccountNames ?? [])].join(",")}
           </output>
@@ -507,6 +481,33 @@ describe("ModelList", () => {
     )
   })
 
+  it("keeps one-click comparison on a successfully loaded empty account", async () => {
+    const fixture = createModelListData()
+    mockUseModelListData.mockReturnValue({
+      ...fixture,
+      pricingData: { ...fixture.pricingData, data: [] },
+      totalModels: 0,
+    })
+    render(<ModelList />)
+    const header = within(screen.getByRole("banner"))
+    await userEvent.setup().click(
+      header.getByRole("button", {
+        name: testI18n.t("modelList:refreshData"),
+      }),
+    )
+    expect(fixture.loadPricingData).toHaveBeenCalledOnce()
+    expect(screen.queryByTestId(MODEL_LIST_TEST_IDS.controlPanel)).toBeNull()
+    await userEvent
+      .setup()
+      .click(
+        screen.getByTestId(MODEL_LIST_TEST_IDS.headerPriceComparisonButton),
+      )
+    expect(fixture.setSelectedSourceValue).toHaveBeenCalledWith(
+      ALL_ACCOUNTS_SOURCE_VALUE,
+    )
+    expect(fixture.setSortMode).toHaveBeenCalledWith("model-cheapest-first")
+  })
+
   it("offers cross-account comparison when every local model lacks price data", async () => {
     const fixture = createModelListData()
     const model = atIndex(fixture.pricingData.data, 0)
@@ -630,6 +631,27 @@ describe("ModelList", () => {
     },
   )
 
+  it("shows only the reveal action when no search or group can be reset", () => {
+    const fixture = createModelListData()
+    mockUseModelListData.mockReturnValue({
+      ...fixture,
+      selectedGroups: [],
+      filteredModels: [],
+      getFilteredModels: () => fixture.pricingData.data,
+    })
+    render(<ModelList />)
+    expect(
+      screen.getByRole("button", {
+        name: testI18n.t("modelList:showUnavailableModels"),
+      }),
+    ).toBeVisible()
+    expect(
+      screen.queryByRole("button", {
+        name: testI18n.t("modelList:resetFilters"),
+      }),
+    ).toBeNull()
+  })
+
   it("can reveal hidden models or clear the search and group filters", async () => {
     const user = userEvent.setup()
     const fixture = createModelListData()
@@ -645,9 +667,19 @@ describe("ModelList", () => {
       setShowUnavailableModels,
     })
     render(<ModelList />)
-    await user.click(await screen.findByText("reveal models"))
+    await user.click(
+      within(screen.getByTestId(MODEL_LIST_TEST_IDS.controlPanel)).getByRole(
+        "button",
+        { name: testI18n.t("modelList:showUnavailableModels") },
+      ),
+    )
     expect(setShowUnavailableModels).toHaveBeenCalledWith(true)
-    await user.click(screen.getByText("reset model filters"))
+    await user.click(
+      within(screen.getByTestId(MODEL_LIST_TEST_IDS.controlPanel)).getByRole(
+        "button",
+        { name: testI18n.t("modelList:resetFilters") },
+      ),
+    )
     expect(fixture.setSearchTerm).toHaveBeenCalledWith("")
     expect(fixture.setSelectedGroups).toHaveBeenCalledWith([])
   })
@@ -706,35 +738,6 @@ describe("ModelList", () => {
     expect(screen.getByLabelText("model group")).toHaveTextContent("vip")
     await user.click(screen.getByText("clear-model-group"))
     expect(screen.getByLabelText("model group")).toHaveTextContent("automatic")
-  })
-
-  it("reveals and opens the source selector when models have no selected source", async () => {
-    const scrollIntoView = vi.spyOn(HTMLElement.prototype, "scrollIntoView")
-    const user = userEvent.setup()
-    mockUseModelListData.mockReturnValue({
-      ...createModelListData(),
-      selectedSource: null,
-      selectedSourceValue: "",
-      currentAccount: null,
-    })
-    render(<ModelList />)
-
-    await user.click(
-      screen.getByRole("button", {
-        name: testI18n.t("modelList:selectSource"),
-      }),
-    )
-
-    expect(scrollIntoView).toHaveBeenCalledWith({
-      behavior: "auto",
-      block: "nearest",
-    })
-    expect(scrollIntoView.mock.instances).toContain(
-      screen.getByRole("button", { name: "select-account-source" }),
-    )
-    expect(
-      screen.getByRole("button", { name: "select-account-source" }),
-    ).toHaveAttribute("aria-expanded", "true")
   })
 
   const activeFallback = {
@@ -936,13 +939,13 @@ describe("ModelList", () => {
     ).toBeInTheDocument()
   })
 
-  it("opens key management for the selected account from the title action", async () => {
+  it("opens key management for the selected account beside the source selector", async () => {
     const user = userEvent.setup()
 
     render(<ModelList />)
 
     await user.click(
-      within(screen.getByTestId(MODEL_LIST_TEST_IDS.titleActions)).getByTestId(
+      within(screen.getByTestId("account-selector")).getByTestId(
         MODEL_LIST_TEST_IDS.openSelectedAccountKeysButton,
       ),
     )
@@ -1012,9 +1015,9 @@ describe("ModelList", () => {
     render(<ModelList />)
 
     expect(
-      within(
-        screen.getByTestId(MODEL_LIST_TEST_IDS.titleActions),
-      ).queryByTestId(MODEL_LIST_TEST_IDS.openSelectedAccountKeysButton),
+      within(screen.getByTestId("account-selector")).queryByTestId(
+        MODEL_LIST_TEST_IDS.openSelectedAccountKeysButton,
+      ),
     ).not.toBeInTheDocument()
   })
 

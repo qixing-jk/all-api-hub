@@ -171,7 +171,9 @@ describe("useVerificationResultHistorySummaries", () => {
       })
     })
 
+    expect(result.current.isReady).toBe(true)
     rerender({ targets: [] })
+    expect(result.current.isReady).toBe(false)
 
     await waitFor(() => {
       expect(result.current.summariesByKey).toEqual({})
@@ -206,6 +208,7 @@ describe("useVerificationResultHistorySummaries", () => {
       await result.current.reload()
     })
 
+    expect(result.current.isReady).toBe(false)
     expect(loggerErrorMock).toHaveBeenCalledWith(
       "Failed to load verification result history",
       expectedError,
@@ -490,7 +493,9 @@ describe("useVerificationResultHistorySummaries", () => {
       expect(getLatestSummariesMock).toHaveBeenCalledTimes(1)
     })
 
+    expect(result.current.isReady).toBe(false)
     rerender({ targets: [] })
+    expect(result.current.isReady).toBe(false)
 
     await waitFor(() => {
       expect(result.current.summariesByKey).toEqual({})

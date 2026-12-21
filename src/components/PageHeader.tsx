@@ -13,6 +13,7 @@ const bottomSpacing = {
 interface PageHeaderProps {
   icon: ComponentType<{ className?: string }>
   title: ReactNode
+  children?: ReactNode
   titleActions?: ReactNode
   titleActionsTestId?: string
   description?: ReactNode
@@ -33,6 +34,7 @@ export const pageHeaderActionsClassName = actionGroupClassName(
  * @param props Component props bundle.
  * @param props.icon Icon component rendered next to the title.
  * @param props.title Header title node.
+ * @param props.children Responsive controls between the title and actions.
  * @param props.titleActions Optional compact action elements rendered next to the title.
  * @param props.titleActionsTestId Optional test id for the title action container.
  * @param props.description Optional helper text shown below the title.
@@ -45,6 +47,7 @@ export const pageHeaderActionsClassName = actionGroupClassName(
 export function PageHeader({
   icon: Icon,
   title,
+  children,
   titleActions,
   titleActionsTestId,
   description,
@@ -64,7 +67,12 @@ export function PageHeader({
         className,
       )}
     >
-      <div className="flex min-w-0 items-center gap-3 [@container(min-width:42rem)]:flex-[1_1_30rem]">
+      <div
+        className={cn(
+          "flex min-w-0 items-center gap-3",
+          !children && "[@container(min-width:42rem)]:flex-[1_1_30rem]",
+        )}
+      >
         <Icon
           aria-hidden
           className={cn(
@@ -99,7 +107,12 @@ export function PageHeader({
           )}
         </div>
       </div>
-      {actions && <div className={pageHeaderActionsClassName}>{actions}</div>}
+      {children}
+      {actions && (
+        <div className={cn(pageHeaderActionsClassName, children && "ms-auto")}>
+          {actions}
+        </div>
+      )}
     </header>
   )
 }

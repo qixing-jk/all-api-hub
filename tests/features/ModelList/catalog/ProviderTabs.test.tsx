@@ -237,12 +237,14 @@ describe("ProviderTabs scroll arrows", () => {
         label: "Lab",
         count: 1,
       },
+      { kind: "custom", key: "custom:second", label: "Second", count: 1 },
     ]
     const longCatalog: CountedVendor[] = [
       {
         ...atIndex(shortCatalog, 0),
         label: "Example Vendor With A Much Longer Dynamic Label",
       },
+      atIndex(shortCatalog, 1),
     ]
     const { rerenderVendorCatalog } = renderProviderTabs({
       vendorCatalog: shortCatalog,

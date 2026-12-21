@@ -108,7 +108,10 @@ async function expectModelListCatalog(params: {
       page.getByText(new RegExp(`Total ${modelCountPattern.source}`)),
     ).toBeVisible()
     await expect(
-      page.getByText(new RegExp(`Showing ${modelCountPattern.source}`)),
+      page
+        .getByTestId(MODEL_LIST_TEST_IDS.controlPanel)
+        .getByRole("status")
+        .getByText(new RegExp(`^${modelCountPattern.source}(?: ·|$)`)),
     ).toBeVisible()
   }
 }

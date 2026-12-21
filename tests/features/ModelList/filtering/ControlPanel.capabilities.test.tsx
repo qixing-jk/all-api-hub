@@ -60,6 +60,14 @@ vi.mock("~/services/productAnalytics/actions", () => ({
     trackProductAnalyticsActionCompletedMock(...args),
 }))
 
+async function openEditor(label: string) {
+  fireEvent.click(
+    await screen.findByRole("button", {
+      name: new RegExp("modelList:" + label),
+    }),
+  )
+}
+
 describe("ControlPanel profile capabilities", () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -113,6 +121,7 @@ describe("ControlPanel profile capabilities", () => {
 
     render(<PriceComparisonHarness />)
 
+    await openEditor("priceComparison.presets.generalChat")
     expect(
       await screen.findByRole("region", {
         name: "modelList:priceComparison.sectionTitle",
@@ -240,6 +249,7 @@ describe("ControlPanel profile capabilities", () => {
       />,
     )
 
+    await openEditor("priceComparison.presets.generalChat")
     const presetSelect = await screen.findByRole("combobox", {
       name: "modelList:priceComparison.presetLabel",
     })
@@ -338,6 +348,7 @@ describe("ControlPanel profile capabilities", () => {
     expect(
       screen.queryByText("modelList:sortOptions.priceDesc"),
     ).not.toBeInTheDocument()
+    await openEditor("viewActions")
     expect(
       await screen.findByText("modelList:endpointTypes"),
     ).toBeInTheDocument()
@@ -378,7 +389,7 @@ describe("ControlPanel profile capabilities", () => {
     )
 
     expect(
-      await screen.findByText("modelList:searchModels"),
+      await screen.findByLabelText("modelList:searchModels"),
     ).toBeInTheDocument()
     expect(screen.queryByText("modelList:userGroup")).not.toBeInTheDocument()
     expect(screen.queryByText("modelList:billingMode")).not.toBeInTheDocument()
@@ -437,7 +448,9 @@ describe("ControlPanel profile capabilities", () => {
       />,
     )
 
+    await openEditor("controlPanelSections.filters")
     expect(await screen.findByText("modelList:billingMode")).toBeInTheDocument()
+    await openEditor("viewActions")
     expect(screen.getByText("modelList:showConvertedPrice")).toBeInTheDocument()
     expect(screen.queryByText("modelList:showRatio")).not.toBeInTheDocument()
     const freeOnlySwitch = screen.getByRole("switch", {
@@ -495,13 +508,15 @@ describe("ControlPanel profile capabilities", () => {
 
     const comboboxes = await screen.findAllByRole("combobox")
     const sortSelect = atIndex(comboboxes, 0)
-    const billingModeSelect = atIndex(comboboxes, 1)
-    const groupSelect = atIndex(comboboxes, 2)
     expect(sortSelect).toHaveTextContent("modelList:sortOptions.default")
     fireEvent.click(sortSelect)
     fireEvent.click(await screen.findByText("modelList:sortOptions.priceAsc"))
     expect(setSortMode).toHaveBeenCalledWith(MODEL_LIST_SORT_MODES.PRICE_ASC)
 
+    await openEditor("controlPanelSections.filters")
+    const controls = await screen.findAllByRole("combobox")
+    const billingModeSelect = atIndex(controls, 1)
+    const groupSelect = atIndex(controls, 2)
     expect(billingModeSelect).toHaveTextContent("modelList:allBillingModes")
 
     expect(groupSelect).toHaveTextContent("modelList:allGroups")
@@ -516,6 +531,7 @@ describe("ControlPanel profile capabilities", () => {
       await screen.findByText("modelList:groupSelectionHint"),
     ).toBeInTheDocument()
 
+    await openEditor("viewActions")
     fireEvent.click(
       screen.getByRole("combobox", { name: "modelList:priceCurrency" }),
     )
@@ -596,6 +612,7 @@ describe("ControlPanel profile capabilities", () => {
       />,
     )
 
+    await openEditor("viewActions")
     fireEvent.click(
       await screen.findByRole("button", { name: "modelList:copyAllNames" }),
     )
@@ -641,6 +658,7 @@ describe("ControlPanel profile capabilities", () => {
       />,
     )
 
+    await openEditor("viewActions")
     fireEvent.click(
       await screen.findByRole("button", {
         name: "modelList:batchVerify.actions.open",
@@ -688,6 +706,7 @@ describe("ControlPanel profile capabilities", () => {
       />,
     )
 
+    await openEditor("viewActions")
     const batchVerifyButton = await screen.findByRole("button", {
       name: "modelList:batchVerify.actions.open",
     })
@@ -782,6 +801,7 @@ describe("ControlPanel profile capabilities", () => {
       await screen.findByRole("button", { name: "common:actions.clear" }),
     )
 
+    await openEditor("controlPanelSections.filters")
     const comboboxes = await screen.findAllByRole("combobox")
     const billingModeSelect = atIndex(comboboxes, 1)
     const groupSelect = atIndex(comboboxes, 2)
@@ -847,6 +867,7 @@ describe("ControlPanel profile capabilities", () => {
       />,
     )
 
+    await openEditor("controlPanelSections.filters")
     const indexedItems = await screen.findAllByRole("combobox")
     const billingModeSelect = atIndex(indexedItems, 1)
     const groupSelect = atIndex(indexedItems, 2)
@@ -920,6 +941,7 @@ describe("ControlPanel profile capabilities", () => {
       />,
     )
 
+    await openEditor("controlPanelSections.filters")
     const billingModeSelect = atIndex(await screen.findAllByRole("combobox"), 1)
     fireEvent.click(billingModeSelect)
     fireEvent.click(await screen.findByText("ui:billing.tokenBased"))

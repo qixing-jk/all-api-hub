@@ -10,6 +10,10 @@ import {
   stubLlmMetadataIndex,
 } from "~~/e2e/utils/commonUserFlows"
 import { getServiceWorker } from "~~/e2e/utils/extensionState"
+import {
+  closeModelListEditor,
+  openModelListEditor,
+} from "~~/e2e/utils/modelListDisclosure"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 
 test("preserves RightCode channel offers and distinguishes missing from zero request prices", async ({
@@ -118,12 +122,31 @@ test("preserves RightCode channel offers and distinguishes missing from zero req
     account: { accountId: "rightcode-prices" },
     expectations: { totalModels: 4 },
   })
+  await openModelListEditor(page, "view")
   await page.getByRole("combobox", { name: "Price currency" }).click()
   await page.getByRole("option", { name: "USD ($)" }).click()
+  await closeModelListEditor(page)
   const card = page
     .locator('[data-slot="card"]')
     .filter({ has: page.getByRole("heading", { name: model, exact: true }) })
   await expect(card.getByText("All routes (2)")).toBeVisible()
+  const controls = page.getByTestId(MODEL_LIST_TEST_IDS.controlPanel)
+  const search = controls.getByRole("textbox", { name: "Search Models" })
+  await search.fill(model)
+  await openModelListEditor(page, "view")
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /Compare routes · keep filters/ })
+    .click()
+  await expect(search).toHaveValue(model)
+  await expect(page).toHaveURL(/accountId=rightcode-prices/)
+  await expect(card).toContainText("$8.61 / million tokens")
+  await expect(
+    card.getByRole("button", { name: /^Output channel/ }).first(),
+  ).toHaveAttribute("aria-pressed", "true")
+  await controls.getByRole("combobox", { name: "Sort By" }).click()
+  await page.getByRole("option", { name: "Default Order" }).click()
+  await search.clear()
   const waitForModelToastToClear = () =>
     page
       .getByText("Model data loaded successfully", { exact: true })
@@ -220,13 +243,15 @@ test("preserves RightCode channel offers and distinguishes missing from zero req
     ],
   })
   const panel = page.getByTestId(MODEL_LIST_TEST_IDS.controlPanel)
-  await panel
+  await openModelListEditor(page, "filters")
+  await page
     .getByRole("combobox")
     .filter({ hasText: "All Billing Modes" })
     .click()
   await page
     .getByRole("option", { name: "Per-call billing", exact: true })
     .click()
+  await closeModelListEditor(page)
   await expect(
     page.getByRole("heading", { name: model, exact: true }),
   ).toHaveCount(0)

@@ -63,6 +63,28 @@ const plan: PricingPlan = {
   issues: [],
 }
 
+it("qualifies a subtotal and links back to weights when cache pricing is missing", async () => {
+  const configure = vi.fn()
+  const quote = quoteModelPrice(
+    { ...plan, rules: [] },
+    {
+      purpose: PRICING_PURPOSES.TOKEN_INDEX,
+      usage: { input: 4.25, output: 0.34, cacheRead: 95.41 },
+    },
+  )
+  render(
+    <PricingScenarioNavigation onConfigure={configure}>
+      <ModelPriceQuote quote={quote} />
+    </PricingScenarioNavigation>,
+  )
+  const warning = await screen.findByText(/scenario.notComparable/)
+  expect(warning).toHaveTextContent("scenario.meters.cacheRead")
+  fireEvent.click(
+    screen.getByRole("button", { name: /priceComparison.customize/ }),
+  )
+  expect(configure).toHaveBeenCalledOnce()
+})
+
 it.each([5, undefined])(
   "keeps the declared cache write lifetime (%s minutes) in partial and complete comparisons",
   async (cacheTtlMinutes) => {
@@ -119,6 +141,26 @@ it("uses the compact per-million format for the blended token price", async () =
 
   expect(await screen.findByText("¥35.00")).toBeVisible()
   expect(screen.getByText("¥35.00").parentElement).toHaveTextContent("¥35.00/M")
+})
+
+it("explains the token estimate only in calculation details", async () => {
+  const quote = quoteModelPrice(
+    { ...plan, rules: [] },
+    {
+      purpose: PRICING_PURPOSES.TOKEN_INDEX,
+      usage: { input: 85, output: 15 },
+    },
+  )
+  render(<ModelPriceQuote quote={quote} />)
+  const toggle = await screen.findByRole("button", {
+    name: "modelList:scenario.calculationDetails",
+  })
+  const hint = "modelList:scenario.calculationHint"
+  expect(screen.queryByText(hint)).toBeNull()
+  fireEvent.click(toggle)
+  expect(screen.getByText(hint)).toBeVisible()
+  fireEvent.click(toggle)
+  expect(screen.queryByText(hint)).toBeNull()
 })
 
 it("keeps tiny positive per-million token prices visible", async () => {

@@ -82,8 +82,9 @@ export function useModelListState() {
   const [showUnavailableModels, setShowUnavailableModels] = useState(false)
   const preferences = useUserPreferencesContext()
   const [override, setCurrencyDisplay] = useState<CurrencyDisplay>()
-  const currencyDisplay =
-    override ?? preferences.currencyDisplay ?? preferences.currencyType
+  const defaultCurrency =
+    preferences.currencyDisplay ?? preferences.currencyType
+  const currencyDisplay = override ?? defaultCurrency
   const { target, comparisonCurrency } = resolvePriceCurrencies(currencyDisplay)
   const [showConvertedPrice, setShowConvertedPrice] = useState(true)
   const [showEndpointTypes, setShowEndpointTypes] = useState(true) // 是否显示端点类型
@@ -123,6 +124,7 @@ export function useModelListState() {
     setAllAccountsFilterAccountIds,
     selectedVerificationResults,
     setSelectedVerificationResults,
+    defaultCurrency,
     currencyDisplay,
     setCurrencyDisplay,
     target,

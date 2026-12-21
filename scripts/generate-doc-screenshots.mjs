@@ -144,17 +144,19 @@ async function renderOptionsBatch(localeKey, requestedPages) {
     const balanceHistory = getMockBalanceHistory()
     const modelSyncExecution = getMockModelSyncLastExecution(t)
 
-    await setServiceWorkerStorage(serviceWorker, "site_accounts", {
-      version: 1,
-      accounts,
-      bookmarks,
-      orderedAccountIds: accounts.map((account) => account.id),
-      pinnedAccountIds: [],
-    })
+    const seedAccounts = (selection) =>
+      setServiceWorkerStorage(serviceWorker, "site_accounts", {
+        version: 1,
+        accounts: selection,
+        bookmarks,
+        orderedAccountIds: selection.map((account) => account.id),
+        pinnedAccountIds: [],
+      })
+    await seedAccounts(accounts)
     await setServiceWorkerStorage(serviceWorker, "global_tag_store", tags)
     await setServiceWorkerStorage(
       serviceWorker,
-      "modelCatalog_cache_v1",
+      "modelCatalog_cache_v2",
       getMockModelPricingCache(),
     )
     await setServiceWorkerStorage(serviceWorker, "api_credential_profiles", {
@@ -245,6 +247,7 @@ async function renderOptionsBatch(localeKey, requestedPages) {
       console.log(`Rendering [${key}] #${hash} -> ${filename}...`)
       // Open fresh tab for each page to prevent Framer Motion exit animation race conditions
       const p = await context.newPage()
+      if (key === "models") await p.route(/^https?:/u, (route) => route.abort())
       const captureHeight =
         frameHeight ??
         (key === "account" ? 1020 : key === "keys" ? 1080 : FRAME_HEIGHT)
@@ -324,14 +327,21 @@ async function renderOptionsBatch(localeKey, requestedPages) {
       },
     })
 
-    // 3. Model List
+    // 3. Model List. Personalized catalogs bypass the seeded public cache.
+    if (requestedPages.has("models")) {
+      await seedAccounts(
+        accounts.filter(
+          (account) => !["openrouter", "kimi"].includes(account.site_type),
+        ),
+      )
+    }
     await capturePage(
       "models",
       "models?accountId=acc-my-newapi",
       DOC_SCREENSHOT_PAGES.models[0],
       {
         frameHeight: 1080,
-        scrollToSelector: '[id="model-price-comparison-title"]',
+        scrollToSelector: '[data-testid="model-list-page"]',
         beforeScreenshot: async (p) => {
           const copy = JSON.parse(
             await fs.readFile(
@@ -345,12 +355,18 @@ async function renderOptionsBatch(localeKey, requestedPages) {
           await p
             .getByRole("textbox", { name: copy.searchModels, exact: true })
             .fill("deepseek-chat")
-          const endpoints = p
+          await p
+            .getByRole("button", { name: copy.viewActions, exact: true })
+            .click()
+          const editor = p.getByRole("dialog", { name: copy.viewActions })
+          const endpoints = editor
             .getByText(copy.endpointTypes, { exact: true })
             .locator("..")
             .getByRole("switch")
           if ((await endpoints.getAttribute("aria-checked")) === "true")
             await endpoints.click()
+          await p.keyboard.press("Escape")
+          await editor.waitFor({ state: "hidden" })
           const compared = p
             .getByRole("list", {
               name: copy.priceComparison.results.comparable,
@@ -388,7 +404,9 @@ async function renderOptionsBatch(localeKey, requestedPages) {
             throw new Error("Expected nine complete cross-site quotes")
           if (
             (await p
-              .getByText(copy.accountSummary.partialLoadFailed, { exact: true })
+              .getByText(copy.accountSummary.partialLoadFailed, {
+                exact: true,
+              })
               .count()) > 0 ||
             (await p
               .getByText(copy.accountSummary.loadFailed, { exact: true })
@@ -401,6 +419,8 @@ async function renderOptionsBatch(localeKey, requestedPages) {
         },
       },
     )
+
+    if (requestedPages.has("models")) await seedAccounts(accounts)
 
     // 4. API Key List
     await capturePage(

@@ -20,13 +20,15 @@
       "unsupportedSource": "Model List is not supported for this site type yet."
     },
     "incompatible": "format incompatible",
+    "incomplete": "Incomplete model catalog",
     "loadFailed": "load failed",
     "loading": "loading",
     "models_one": "{{count}} model",
     "models_other": "{{count}} models",
+    "only": "Only {{name}}",
     "partialLoadFailed": "partial",
     "partialLoadFailedReason": "Some keys failed to load. First failure: {{reason}}",
-    "title": "Accounts overview",
+    "title": "Accounts",
     "unavailableAccounts_one": "Models unavailable · {{count}}",
     "unavailableAccounts_other": "Models unavailable · {{count}}",
     "unsupported": "unsupported"
@@ -118,7 +120,8 @@
   "comparison": {
     "cta": "Compare Prices",
     "currency": "Comparing in {{currency}} using each site’s rate. Prices requiring a missing rate are excluded from ranking.",
-    "tooltip": "Clear current filters, switch to all accounts, and sort each model by the lowest price."
+    "currentAccount": "Compare routes · keep filters, lowest first",
+    "tooltip": "Keep the search, switch to all accounts, clear billing, free-only and user group filters, and sort each model by lowest price."
   },
   "contextTokenRange": "Context: {{min}}–{{max}} tokens",
   "controlPanelSections": {
@@ -376,10 +379,11 @@
   "emptyCatalogDescription": "This source returned an empty model list. Refresh to check again.",
   "emptyCatalogTitle": "No models in this catalog",
   "emptySource": {
+    "clearAll": "Clear filters and search",
     "clearFilters": "Clear filters",
     "description": "The selected source did not return any models.",
+    "freeConflict": "Turn off “Free models only” to see matches and keep your search.",
     "noMatchingDescription": "Try another search term or broaden your filters.",
-    "reload": "Reload",
     "title": "No models in this source"
   },
   "endpointType": "Endpoint Type",
@@ -446,6 +450,8 @@
   "groupRatioTooltip": "Group {{group}} ratio: {{ratio}}x",
   "groupRatioUnavailable": "Group multiplier unavailable",
   "groupSelectionHint": "Leave this empty to compare across all groups; price sorting uses the best price within the selected group set",
+  "hiddenEndpoints": "Endpoints hidden",
+  "hiddenReference": "Conversion hidden",
   "inferenceRouteFallbackNotice": {
     "description": "Current route information is unavailable. The model list was fetched using built-in addresses, which may be outdated. Models still come from live API responses.",
     "title": "Using built-in routes"
@@ -539,7 +545,7 @@
     "selectionHint": "When multiple capabilities are selected, models must match all selected capabilities."
   },
   "modelGroupQuickSelect": "Model group",
-  "noAvailableModelsDescription": "None of the matching models have a usable group. You can show unavailable models or reset the filters.",
+  "noAvailableModelsDescription": "None of the matching models have a usable group. You can still show unavailable models.",
   "noAvailableModelsTitle": "No available models match the filters",
   "noMatchingModels": "No matching models found",
   "noMatchingModelsDescription": "No models match the current search and group filters. Models you cannot use may be hidden.",
@@ -585,7 +591,7 @@
       "toolAgent": "Tool / Agent"
     },
     "results": {
-      "comparable": "Comparable models",
+      "comparable": "Comparable offers",
       "notCompared": "Not compared under current conditions",
       "notComparedHint": "Some prices or applicability conditions are incomplete for the current scenario. The offers below are excluded from comparison; see each offer for the reason.",
       "publishedUnitPricesHint": "Each offer displays its published unit prices, which are not comparable as token or request quotes."
@@ -688,7 +694,6 @@
     "source": "Billing rules"
   },
   "referencePrice": "Reference price",
-  "refreshCatalog": "Refresh model list",
   "refreshData": "Refresh Data",
   "resetFilters": "Reset search and group filters",
   "scenario": {
@@ -766,7 +771,7 @@
     "input": "Reference input length (tokens, including cache)",
     "inputCacheBasisUnknown": "Reference input length (cache inclusion unknown)",
     "knownCost": "Known cost",
-    "knownPrice": "Known price",
+    "knownPrice": "Known subtotal",
     "layerDecomposition": "Layer decomposition",
     "lowest": "Lowest in this comparison",
     "matched": "Matched rule",
@@ -784,6 +789,7 @@
     "missingGroupRate": "The current group’s price multiplier is missing, so its price cannot be calculated.",
     "missingMeterRate": "No usable rate is available for {{meter}}.",
     "missingPrice": "The site has not provided enough price information to calculate a quote. Check the site’s pricing details.",
+    "missingRateLabel": "Missing",
     "modelLimit": "The request exceeds a confirmed model input, output or context limit.",
     "month": "Month",
     "needsConditions": "Set the conditions this model needs to calculate its price.",
@@ -793,6 +799,7 @@
     "noComparisonPrice": "Unit price estimate unavailable",
     "noComparisonTotal": "Unable to calculate a combined price yet",
     "noRange": "No available price matches this usage. Check this model’s price tiers.",
+    "notComparable": "Not comparable",
     "numericRequirement": "{{field}}: current value {{current}}. Enter a valid number; known range: {{ranges}}.",
     "originalRate": "Source unit price",
     "otherSettingsEffect": "Pages, characters and search usage affect the quote; service tier, format and time select the applicable pricing rules.",
@@ -890,10 +897,10 @@
   "selectSourceToContinue": "Select a source above before viewing the model list.",
   "showConvertedPrice": "Conversion reference",
   "showConvertedPriceHint": "Original uses each published rate’s currency. Conversion uses the catalog rate first, then the account rate. Without either, the published price stays visible.",
-  "showing_one": "Showing {{count}} model",
-  "showing_other": "Showing {{count}} models",
-  "showingGroupQuotes_one": "Showing {{count}} offer",
-  "showingGroupQuotes_other": "Showing {{count}} offers",
+  "showing_one": "{{count}} model",
+  "showing_other": "{{count}} models",
+  "showingGroupQuotes_one": "{{count}} offer",
+  "showingGroupQuotes_other": "{{count}} offers",
   "showUnavailableModels": "Also show models without account access",
   "siteDescription": "Site description:",
   "siteSupportedGroups": "Site-supported groups",
@@ -1019,5 +1026,7 @@
     },
     "label": "Test result",
     "none": "No test results selected"
-  }
+  },
+  "view": "View",
+  "viewActions": "View & actions"
 }

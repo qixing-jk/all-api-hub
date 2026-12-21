@@ -21,14 +21,16 @@
       "unsupportedSource": "A lista de modelos ainda não é compatível com este tipo de site."
     },
     "incompatible": "formato incompatível",
+    "incomplete": "Catálogo de modelos incompleto",
     "loadFailed": "falha ao carregar",
     "loading": "carregando",
     "models_one": "{{count}} modelo",
     "models_many": "{{count}} modelos",
     "models_other": "{{count}} modelos",
+    "only": "Só {{name}}",
     "partialLoadFailed": "parcial",
     "partialLoadFailedReason": "Falha ao carregar algumas chaves. Primeira falha: {{reason}}",
-    "title": "Visão geral das contas",
+    "title": "Contas",
     "unavailableAccounts_one": "Modelos indisponíveis · {{count}}",
     "unavailableAccounts_many": "Modelos indisponíveis · {{count}}",
     "unavailableAccounts_other": "Modelos indisponíveis · {{count}}",
@@ -125,7 +127,8 @@
   "comparison": {
     "cta": "Comparar preços",
     "currency": "Comparação em {{currency}} pela taxa de cada site. Preços sem a taxa necessária ficam fora da classificação.",
-    "tooltip": "Limpa os filtros atuais, muda para todas as contas e ordena cada modelo pelo menor preço."
+    "currentAccount": "Comparar rotas · com filtros, menor preço primeiro",
+    "tooltip": "Mantém a busca, muda para todas as contas, limpa os filtros de cobrança, gratuidade e grupos de usuários e ordena cada modelo pelo menor preço."
   },
   "contextTokenRange": "Contexto: {{min}}–{{max}} tokens",
   "controlPanelSections": {
@@ -388,10 +391,11 @@
   "emptyCatalogDescription": "Esta fonte retornou uma lista de modelos vazia. Atualize para verificar novamente.",
   "emptyCatalogTitle": "Este catálogo não contém modelos",
   "emptySource": {
+    "clearAll": "Limpar filtros e busca",
     "clearFilters": "Limpar filtros",
     "description": "A fonte selecionada não retornou modelos.",
+    "freeConflict": "Desative o filtro de modelos gratuitos para ver os resultados sem perder a busca.",
     "noMatchingDescription": "Tente outro termo de busca ou amplie os filtros.",
-    "reload": "Recarregar",
     "title": "Nenhum modelo nesta fonte"
   },
   "endpointType": "Tipo de endpoint",
@@ -461,6 +465,8 @@
   "groupRatioTooltip": "Multiplicador do grupo {{group}}: {{ratio}}x",
   "groupRatioUnavailable": "Multiplicador do grupo indisponível",
   "groupSelectionHint": "Deixe em branco para comparar todos os grupos; a ordenação por preço usa o melhor preço entre os grupos selecionados",
+  "hiddenEndpoints": "Endpoints ocultos",
+  "hiddenReference": "Conversão oculta",
   "inferenceRouteFallbackNotice": {
     "description": "As informações atuais das rotas não estão disponíveis. A lista de modelos foi obtida usando endereços integrados que podem estar desatualizados. Os modelos continuam vindo de respostas atuais da API.",
     "title": "Usando rotas integradas"
@@ -555,7 +561,7 @@
     "selectionHint": "Quando vários recursos são selecionados, os modelos devem corresponder a todos eles."
   },
   "modelGroupQuickSelect": "Grupo do modelo",
-  "noAvailableModelsDescription": "Nenhum modelo correspondente tem um grupo disponível. Você pode mostrar modelos sem acesso ou redefinir os filtros.",
+  "noAvailableModelsDescription": "Nenhum modelo correspondente tem um grupo disponível. Você pode mostrar os modelos sem acesso.",
   "noAvailableModelsTitle": "Nenhum modelo disponível com estes filtros",
   "noMatchingModels": "Nenhum modelo correspondente encontrado",
   "noMatchingModelsDescription": "Nenhum modelo corresponde à pesquisa e aos grupos atuais. Modelos sem acesso podem estar ocultos.",
@@ -704,7 +710,6 @@
     "source": "Regras de cobrança"
   },
   "referencePrice": "Preço de referência",
-  "refreshCatalog": "Atualizar lista de modelos",
   "refreshData": "Atualizar dados",
   "resetFilters": "Limpar pesquisa e grupos",
   "scenario": {
@@ -782,7 +787,7 @@
     "input": "Comprimento de entrada de referência (tokens, incluindo cache)",
     "inputCacheBasisUnknown": "Comprimento de entrada de referência (não se sabe se inclui o cache)",
     "knownCost": "Custo conhecido",
-    "knownPrice": "Preço conhecido",
+    "knownPrice": "Subtotal conhecido",
     "layerDecomposition": "Decomposição em camadas",
     "lowest": "Menor nesta comparação",
     "matched": "Regra aplicada",
@@ -800,6 +805,7 @@
     "missingGroupRate": "O multiplicador de preço do grupo atual está ausente, portanto seu preço não pode ser calculado.",
     "missingMeterRate": "Não há uma tarifa utilizável para {{meter}}.",
     "missingPrice": "O site não forneceu informações de preço suficientes para calcular uma cotação. Consulte os detalhes de preços do site.",
+    "missingRateLabel": "Falta",
     "modelLimit": "A solicitação excede um limite confirmado de entrada, saída ou contexto.",
     "month": "Mês",
     "needsConditions": "Defina as condições necessárias para calcular o preço deste modelo.",
@@ -809,6 +815,7 @@
     "noComparisonPrice": "Não é possível estimar o preço unitário",
     "noComparisonTotal": "Faltam informações para calcular o preço comparativo",
     "noRange": "Não há preço disponível para esse uso. Consulte as faixas de preço deste modelo.",
+    "notComparable": "Fora da comparação",
     "numericRequirement": "{{field}}: valor atual {{current}}. Informe um número válido; intervalo conhecido: {{ranges}}.",
     "originalRate": "Preço de origem",
     "otherSettingsEffect": "Páginas, caracteres e uso de buscas afetam a cotação; nível de serviço, formato e horário determinam as regras de preço aplicáveis.",
@@ -910,9 +917,9 @@
   "showing_one": "Exibindo {{count}} modelo",
   "showing_many": "Exibindo {{count}} modelos",
   "showing_other": "Exibindo {{count}} modelos",
-  "showingGroupQuotes_one": "Mostrando {{count}} oferta",
-  "showingGroupQuotes_many": "Mostrando {{count}} ofertas",
-  "showingGroupQuotes_other": "Mostrando {{count}} ofertas",
+  "showingGroupQuotes_one": "{{count}} oferta",
+  "showingGroupQuotes_many": "{{count}} ofertas",
+  "showingGroupQuotes_other": "{{count}} ofertas",
   "showUnavailableModels": "Mostrar também modelos sem acesso pela conta",
   "siteDescription": "Descrição do site:",
   "siteSupportedGroups": "Grupos compatíveis com o site",
@@ -1041,5 +1048,7 @@
     },
     "label": "Resultado do teste",
     "none": "Nenhum resultado selecionado"
-  }
+  },
+  "view": "Exibir",
+  "viewActions": "Exibição e ações"
 }

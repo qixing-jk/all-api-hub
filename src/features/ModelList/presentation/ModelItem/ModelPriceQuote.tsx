@@ -7,10 +7,11 @@ import { ModelPriceEvidenceBadge } from "~/features/ModelList/presentation/Model
 import {
   formatProjectedPrice,
   projectPrice,
-  projectQuote,
   type PriceDisplay,
 } from "~/features/ModelList/presentation/priceDisplay"
+import { MODEL_PRICE_COMPARISON_WEIGHT_KEYS } from "~/features/ModelList/pricing/priceComparison"
 import { PricingConditionDetails } from "~/features/ModelList/pricing/PricingConditionDetails"
+import { PRICING_SCENARIO_EXTRA_FIELDS } from "~/features/ModelList/pricing/pricingScenarioFields"
 import {
   getPricingConditionTarget,
   getPricingConditionTargets,
@@ -49,12 +50,9 @@ import {
   normalizePublishedSchedule,
   type PublishedPricing,
 } from "~/services/modelPricing/publishedPricing"
-import { projectMonetaryQuoteAmount } from "~/services/modelPricing/quoteAmount"
-import {
-  formatPrice,
-  formatPriceCompact,
-  formatPriceTrimmed,
-} from "~/services/models/utils/modelPricing"
+import { formatPrice } from "~/services/models/utils/modelPricing"
+
+import { formatScenarioQuote, missingPriceMeters } from "../scenarioQuote"
 
 /** Displays a scenario quote and its calculation details. */
 export function ModelPriceQuote({
@@ -95,22 +93,14 @@ export function ModelPriceQuote({
   const [showCalculation, setShowCalculation] = useState(false)
   const calculationId = useId()
   const { t, i18n } = useTranslation("modelList")
-  const quoteAmount = projectMonetaryQuoteAmount(quote).amount
   const quoteExchangeRate = quote.calculation?.cnyPerUsd ?? exchangeRate
   const display = priceDisplay ?? { target: quote.currency }
-  const formattedQuoteAmount =
-    quoteAmount &&
-    formatProjectedPrice(
-      t,
-      projectQuote(quote, Number(quoteAmount.value), display, exchangeRate),
-      (amount, currency) => {
-        if (quote.unit !== QUOTE_UNITS.MILLION_SELECTED_TOKENS)
-          return formatPriceTrimmed(amount, currency)
-        return amount > 0 && Number(amount.toFixed(6)) === 0
-          ? formatPrice(amount, currency, 6)
-          : formatPriceCompact(amount, currency)
-      },
-    )
+  const formattedQuoteAmount = formatScenarioQuote(
+    t,
+    quote,
+    display,
+    exchangeRate,
+  )
   const publishedRate = (rate: PriceRate) => {
     const { value, secondary } = formatProjectedPrice(
       t,
@@ -141,7 +131,7 @@ export function ModelPriceQuote({
       ? t("scenario.input")
       : conditionTarget === PRICING_RANGE_AXES.OUTPUT_TOKENS
         ? t("scenario.output")
-        : conditionTarget === "at"
+        : conditionTarget === PRICING_SCENARIO_EXTRA_FIELDS.TIME
           ? t("scenario.pricingTime")
           : conditionTarget === PRICING_METERS.CACHE_READ
             ? t("priceComparison.weights.cacheRead")
@@ -164,15 +154,13 @@ export function ModelPriceQuote({
   const meterLabels = useMemo(() => pricingMeterLabels(t), [t])
   const itemLabels = useMemo(() => pricingRateItemLabels(t), [t])
   const compactUnitLabels = useMemo(() => compactPricingRateUnitLabels(t), [t])
-  const omittedMeters = [
-    ...new Set(
-      quote.issues.flatMap((issue) =>
-        issue.code === PRICING_ISSUE_CODES.PRICE_MISSING && issue.meter
-          ? [issue.meter]
-          : [],
-      ),
-    ),
-  ]
+  const omittedMeters = missingPriceMeters(quote)
+  const missingWeights =
+    quote.unit === QUOTE_UNITS.MILLION_SELECTED_TOKENS
+      ? MODEL_PRICE_COMPARISON_WEIGHT_KEYS.filter((key) =>
+          omittedMeters.includes(key),
+        )
+      : []
   const publishedSchedule = normalizePublishedSchedule(
     quote.publishedSchedule ?? [],
   )
@@ -332,17 +320,23 @@ export function ModelPriceQuote({
     ),
   ]
   const configurationAction =
-    canConfigure && navigation ? (
+    (canConfigure || missingWeights.length > 0) && navigation ? (
       <button
         type="button"
         onClick={() =>
           navigation.configure(
-            conditionTargets.length ? conditionTargets : conditionTarget,
+            conditionTargets.length
+              ? conditionTargets
+              : (conditionTarget ?? missingWeights),
           )
         }
         className="max-w-full cursor-pointer text-xs font-medium text-link underline underline-offset-2"
       >
-        {t("scenario.configure")}
+        {t(
+          missingWeights.length && !canConfigure
+            ? "priceComparison.customize"
+            : "scenario.configure",
+        )}
         {conditionLabel && ` · ${conditionLabel}`}
       </button>
     ) : null
@@ -353,7 +347,7 @@ export function ModelPriceQuote({
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-density-1">
           {(hasKnownSubtotal ||
             isPriceIndex ||
-            (quote.unit === QUOTE_UNITS.REQUEST && quoteAmount)) && (
+            (quote.unit === QUOTE_UNITS.REQUEST && formattedQuoteAmount)) && (
             <span>
               {quote.unit === QUOTE_UNITS.IMAGE
                 ? quote.amount === null
@@ -376,8 +370,24 @@ export function ModelPriceQuote({
                       )}
             </span>
           )}
-          <span className="text-sm font-semibold tracking-tight text-foreground">
-            {quoteAmount === undefined
+          {hasKnownSubtotal && (
+            <span className="font-medium text-warning-text">
+              {t("scenario.notComparable")}
+              {omittedMeters.length > 0 &&
+                " · " +
+                  t("scenario.missingRateLabel") +
+                  " " +
+                  omittedMeters.map((meter) => meterLabels[meter]).join(", ")}
+            </span>
+          )}
+          <span
+            className={
+              hasKnownSubtotal
+                ? "text-muted-foreground"
+                : "text-sm font-semibold tracking-tight text-foreground"
+            }
+          >
+            {formattedQuoteAmount === undefined
               ? hasPublishedPrices
                 ? isPriceIndex
                   ? t("scenario.noComparisonPrice")
@@ -433,9 +443,6 @@ export function ModelPriceQuote({
       )}
       {showSummary && !details && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-density-1 text-muted-foreground empty:hidden">
-          {quote.unit === QUOTE_UNITS.MILLION_SELECTED_TOKENS && (
-            <span>{t("scenario.calculationHint")}</span>
-          )}
           {quote.unit === QUOTE_UNITS.MILLION_VIDEO_OUTPUT_TOKENS && (
             <span>{t("scenario.videoComparisonHint")}</span>
           )}

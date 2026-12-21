@@ -21,6 +21,10 @@ import {
   getServiceWorker,
   requestAndExpectOptionalPermissions,
 } from "~~/e2e/utils/extensionState"
+import {
+  closeModelListEditor,
+  openModelListEditor,
+} from "~~/e2e/utils/modelListDisclosure"
 import { waitForSavedAccount } from "~~/e2e/utils/realSite/accountAdd"
 import { sendRedemptionContextMenuTrigger } from "~~/e2e/utils/redemptionAssist"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
@@ -394,7 +398,9 @@ test("GPT-GOD keeps native price filters and selected-account actions separate f
   await expect(card.getByTestId(models.modelKeyDialogButton)).toBeVisible()
   await expect(card.getByTestId(models.verifyApiButton)).toBeVisible()
   await expect(card.getByTestId(models.verifyCliSupportButton)).toBeVisible()
+  await openModelListEditor(page, "view")
   await expect(page.getByTestId(models.batchVerifyButton)).toBeVisible()
+  await closeModelListEditor(page)
   const standard = card.getByRole("button", { name: "Standard", exact: true })
   const plus = card.getByRole("button", { name: "Plus", exact: true })
   await expect(standard).toHaveAttribute("aria-pressed", "true")
@@ -427,11 +433,16 @@ test("GPT-GOD keeps native price filters and selected-account actions separate f
   await capture("catalog-narrow")
   await page.setViewportSize({ width: 1440, height: 1000 })
   await card.getByTestId(models.modelExpandButton).click()
+  await openModelListEditor(page, "view")
   await page.getByRole("switch", { name: "Expand published groups" }).click()
+  await closeModelListEditor(page)
+  await expect(page.getByTestId(models.controlPanel)).toContainText("2 offers")
   await expect(card).toHaveCount(2)
   await expect(card.filter({ hasText: "Plus" })).toContainText("750 credits")
   await capture("catalog-expanded")
+  await openModelListEditor(page, "view")
   await page.getByRole("switch", { name: "Expand published groups" }).click()
+  await closeModelListEditor(page)
   await page.getByTestId(models.sourceSelector).click()
   await page.getByRole("option", { name: "All accounts", exact: true }).click()
   await expect(page.getByTestId(models.page)).toHaveAttribute(

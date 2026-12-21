@@ -10,7 +10,6 @@ import {
 } from "~/components/ui/popover"
 import { formatGroupLabel } from "~/features/ModelList/groups/groupLabels"
 import type { AccountGroupOption } from "~/features/ModelList/presentation/modelListItems"
-import { cn } from "~/lib/utils"
 import type { DisplaySiteData } from "~/types"
 
 interface AllAccountsGroupFilterMenuProps {
@@ -161,12 +160,10 @@ export function AllAccountsGroupFilterMenu({
           type="button"
           variant={totalExcludedGroups > 0 ? "secondary" : "outline"}
           aria-label={t("modelList:accountGroupFilter.trigger")}
-          className={cn("w-full justify-between px-3 sm:w-56")}
+          className="shrink-0 px-2"
+          title={t("modelList:accountGroupFilter.trigger")}
         >
-          <span className="flex items-center gap-x-2 gap-y-density-2">
-            <Funnel className="h-4 w-4" />
-            <span>{t("modelList:accountGroupFilter.trigger")}</span>
-          </span>
+          <Funnel className="size-4" />
           {activeFilteredAccountCount > 0 ? (
             <Badge variant="secondary" size="sm">
               {t("modelList:accountGroupFilter.triggerCount", {

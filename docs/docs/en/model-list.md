@@ -54,22 +54,30 @@ Select a Sub2API account to see the models and group prices visible to that acco
 
 ### 2. Search, Filter, and Sort
 
+Switch sources in the page header. If a source returns no models, select **Refresh Data** in the header to retry. Search and vendor tabs stay visible as you scroll. When comparing accounts, choose accounts in **Filters** or select an account on an offer.
+
+Use the toolbar to search and sort. Open **Filters** for billing, groups and test results. Remove individual filters on the toolbar to keep your search. Select the result count to jump to the list.
+
 - **Search**: Matches model ID, display name, and description; it does not search site names.
 - **Vendor tabs**: Group models by the parsed vendor, including Uncategorized.
 - **Billing method**: All / Token-based / Per-call.
-- **Free models only**: Turn on the switch next to Billing Mode to keep confirmed zero-price offers in the current accounts and groups. The filter excludes offers with incomplete pricing or additional charges.
+- **Free models only** appears on the toolbar or, when sorting by price, under **Filters**. It keeps confirmed zero-price offers and excludes incomplete prices or additional charges.
 - **Model capabilities**: Image, audio, video, PDF, reasoning, tool calling, structured output, and more, when the source supplies capability information.
 - **Group filter**: Filter by account group. In All Accounts, select participating groups separately for each account.
 - **Test result**: Success / Failed / Untested.
 - **Sort order**: Default, price low to high, price high to low, or test latency low to high. All Accounts also offers Lowest Price for Same Model First.
 - **Price comparison conditions**: Under price sorting, select a use case or adjust input, output, cache-read, and cache-write proportions.
-- **Display content**: Actual recharge amount and endpoint type.
+- **View** lets you change the display currency, converted prices and endpoint types, or copy model names from the current results.
 
 > Filters and sorting controls appear only when the current source supports them. Do not assume every source has every control.
 
 ### 3. Compare Prices
 
-Click **`One-click Price Comparison`** to clear current filters, switch to All Accounts, and sort by the lowest price for the same model.
+**Across accounts** — Select **Compare Prices** to keep your search, switch to all accounts and put the lowest price for each model first. This clears billing, free-only and user group filters. The model count uses distinct IDs, while the offer count includes each matching quote. If some accounts fail to load, expand the warning for details and select **Retry** to reload the affected sources.
+
+**Within one account** — When a result has multiple routes, choose **Compare routes · keep filters, lowest first** under **View**. This sorts prices in ascending order and keeps your account, search and filters. If sorting by price is already active, select the scenario on the toolbar to adjust it.
+
+**Missing rates** — A known subtotal marked “Not comparable” is excluded from ranking. If cache rates are missing, select **Adjust comparison** on the quote to change the weights to match your usage and see updated quotes.
 
 - **Set comparison conditions**: Start with a use case or adjust input, output, and cache proportions. For tiered or conditional prices, follow the prompts to enter applicable conditions such as input/output length or image size. Length selects a price tier; it is not the usage for a request.
 - **Review comparable quotes**: Only complete quotes with the same billing unit and matching conditions participate. Fill in missing conditions when prompted. Quotes with incomplete pricing explain why they cannot be compared and are not treated as free.
@@ -95,7 +103,7 @@ Model rows show purpose, availability on the site and any published context limi
 
 ### 4. Switch Groups and Find the Best Group
 
-Use the group filter to choose which groups to compare. If a model offers several groups or routes, click one on the card to see its quote. The card initially shows up to four options, including the current selection. Click **`+N Expand`** to see the rest.
+Use the group filter to choose which groups to compare. If a model offers several groups or routes, click one on the card to see its quote. The card initially shows up to four options, including the current selection. Click **`+N Expand`** to see the rest. You can also search by name in the route selector. Selecting a route updates its pricing and channel information.
 
 Expand the price details to compare individual rates. After choosing a group or route manually, click **`Restore auto`** to return to automatic selection. Switching leaves the provider's settings unchanged. When group access is confirmed, verification uses the selected group and its endpoint information. For a candidate group, the verification dialog may default to a compatible key from another group. Check the key before running verification and confirm group access with the provider. Rates tied to an API key and reference prices are read-only.
 
@@ -148,7 +156,7 @@ This is a basic test environment. Files are shared only within one run, with no 
 
 ### 7. Bulk Test
 
-Click **`Bulk Test`** in the toolbar to open **`Bulk Test Models`**:
+Open **View** and select **Batch test** to open the batch testing dialog.
 
 **`Test mode`** defaults to **`Streaming`**; you can also choose **`Non-streaming`**. All selected generation tests in that run use the same mode, which is shown with each result.
 

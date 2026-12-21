@@ -67,6 +67,9 @@ export function ModelPriceCalculationDetails({
       id={calculationId}
       title={t("scenario.calculationDetails")}
     >
+      {quote.unit === QUOTE_UNITS.MILLION_SELECTED_TOKENS && (
+        <p className="text-muted-foreground">{t("scenario.calculationHint")}</p>
+      )}
       {quote.calculation && (showsGroupMultiplier || showsConversion) && (
         <p className="text-muted-foreground">
           {showsGroupMultiplier &&

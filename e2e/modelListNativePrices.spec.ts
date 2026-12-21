@@ -21,6 +21,10 @@ import {
 } from "~~/e2e/utils/commonUserFlows"
 import { getServiceWorker } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+import {
+  closeModelListEditor,
+  openModelListEditor,
+} from "~~/e2e/utils/modelListDisclosure"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 
 const MODEL_LIST_URL = "https://native-pricing.example.com"
@@ -80,6 +84,59 @@ test("keeps narrow route switches above five token rates and a single request pr
     expect(button!.y + button!.height).toBeLessThan(price!.y)
     if (count === 5) await request.click()
   }
+})
+
+test("finds a distant Qulink route and keeps its own latency and zero hit rate when folded", async ({
+  context,
+  page,
+  extensionId,
+}) => {
+  const origin = "https://qulink.cyou"
+  const modelName = "mixed-billing"
+  const quotes = Array.from({ length: 18 }, (_, i) => ({
+    ...qulink[i === 17 ? 1 : 0],
+    model_name: modelName,
+    route_choice: "Path" + String(i + 1).padStart(2, "0"),
+    provider_name: "Path" + String(i + 1).padStart(2, "0"),
+    median_ttft: i === 17 ? 85 : 1111 + i,
+    cache_hit_rate: i === 17 ? 0 : 75 + i,
+  }))
+  await stubLlmMetadataIndex(context)
+  await context.route(origin + "/**", (route) => {
+    const path = new URL(route.request().url()).pathname
+    const data = path === "/api/dist/marketplace/models" ? quotes : []
+    return route.fulfill({ json: { success: true, data } })
+  })
+  await seedStoredAccounts(await getServiceWorker(context), [
+    createStoredAccount({
+      id: "mixed-routes",
+      site_url: origin,
+      site_type: SITE_TYPES.QULINK,
+      authType: AuthTypeEnum.Cookie,
+      cookieAuth: { sessionCookie: "session=fixture" },
+    }),
+  ])
+
+  await forceExtensionLanguage(page, "en")
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.goto(
+    "chrome-extension://" +
+      extensionId +
+      "/options.html?accountId=mixed-routes#models",
+  )
+  const display = page.getByTestId(MODEL_LIST_TEST_IDS.modelDisplay)
+  const extra = display.getByRole("button", { name: /14.*Expand/ })
+  await expect(extra).toBeVisible()
+  await expect(display).toContainText("Cache hit rate 75%")
+  await display.getByRole("combobox", { name: /Quote route/ }).click()
+  await page.locator("input:visible").last().fill("Path18")
+  await page.getByRole("option", { name: /Path18/ }).click()
+  await expect(extra).toHaveAttribute("aria-expanded", "false")
+  const current = display.getByRole("button", { name: /^Path18/ }).first()
+  await expect(current).toHaveAttribute("aria-pressed", "true")
+  await expect(display).toContainText("Median time to first token 85 ms")
+  await expect(display).toContainText("Cache hit rate 0%")
 })
 
 async function seedModelListAccount(
@@ -345,10 +402,12 @@ test("renders native unit pricing variants", async ({
     ],
   })
 
+  await openModelListEditor(page, "view")
   const currency = page.getByRole("combobox", { name: "Price currency" })
   await currency.click()
   await page.getByRole("option", { name: "CNY (¥)" }).click()
   await expect(currency).toHaveText("CNY (¥)")
+  await closeModelListEditor(page)
   await expect(page.getByText(/¥14\.00\/M/).first()).toBeVisible()
   await expect(page.getByText(/¥0\.0000007\/M/)).toBeVisible()
   await expect(page.getByText(/¥0\/M/)).toBeVisible()
@@ -416,9 +475,11 @@ test("renders native unit pricing variants", async ({
     .getByRole("button", { name: "Compare Prices", exact: true })
     .first()
     .click()
+  await openModelListEditor(page, "scenario")
   await expect(
     page.getByRole("heading", { name: "Compare model prices" }),
   ).toBeVisible()
+  await closeModelListEditor(page)
   await expect(
     page.getByRole("heading", { name: "currency-and-native-price", level: 2 }),
   ).toBeVisible()
@@ -534,15 +595,16 @@ test("shows complete route schedules in expanded price comparison", async ({
   })
 
   await page
-    .getByTestId(MODEL_LIST_TEST_IDS.controlPanel)
     .getByRole("button", { name: "Compare Prices", exact: true })
     .click()
   await expect(
     page.getByRole("heading", { name: "conditional-route-model", level: 2 }),
   ).toBeVisible()
   await page.getByRole("button", { name: /^2 routes.*Expand$/ }).click()
+  await openModelListEditor(page, "view")
   await page.getByRole("combobox", { name: "Price currency" }).click()
   await page.getByRole("option", { name: "CNY (¥)" }).click()
+  await closeModelListEditor(page)
   await expect(page.getByText("¥20.4932").first()).toBeVisible()
   const routes = page.getByRole("region", { name: "Compare routes" })
   const current = routes

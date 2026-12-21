@@ -337,7 +337,8 @@ function PreviewControls({
       aria-label={t("pricePreview.title")}
       className={cn(
         "@container mb-density-3 min-w-0 space-y-density-1 border-y border-border-subtle bg-card px-4 py-density-2 text-xs shadow-sm",
-        sticky && "lg:sticky lg:top-(--options-header-height) lg:z-10",
+        sticky &&
+          "lg:sticky lg:top-[calc(var(--options-header-height)+var(--model-toolbar-height,0px))] lg:z-10",
       )}
     >
       <div className="grid grid-cols-2 items-center gap-1.5 @min-[36rem]:flex @min-[36rem]:flex-wrap">

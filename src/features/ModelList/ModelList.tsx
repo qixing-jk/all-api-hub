@@ -1,5 +1,5 @@
 import { Cpu, KeyRound, RefreshCw, TrendingDown } from "lucide-react"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef } from "react"
 import { useTranslation } from "react-i18next"
 
 import { PageHeader } from "~/components/PageHeader"
@@ -28,6 +28,7 @@ import { PersonalizedCatalogFallbackNotice } from "~/features/ModelList/catalog/
 import { ProviderTabs } from "~/features/ModelList/catalog/ProviderTabs"
 import { useModelListData } from "~/features/ModelList/catalog/useModelListData"
 import { ControlPanel } from "~/features/ModelList/filtering/ControlPanel"
+import type { ControlPanelProps } from "~/features/ModelList/filtering/ControlPanel.types"
 import {
   isModelListPriceSortMode,
   MODEL_LIST_SORT_MODES,
@@ -37,7 +38,10 @@ import { ActiveFallbackBar } from "~/features/ModelList/presentation/ActiveFallb
 import { getPrimarySource } from "~/features/ModelList/presentation/FallbackKeys"
 import { Footer } from "~/features/ModelList/presentation/Footer"
 import { ModelDisplay } from "~/features/ModelList/presentation/ModelDisplay"
-import { StatusIndicator } from "~/features/ModelList/presentation/StatusIndicator"
+import {
+  StatusIndicator,
+  UnsupportedSourceActions,
+} from "~/features/ModelList/presentation/StatusIndicator"
 import { useModelListSourcePresentation } from "~/features/ModelList/presentation/useModelListSourcePresentation"
 import { MODEL_LIST_BILLING_MODES } from "~/features/ModelList/pricing/billingModes"
 import { PricingDiagnostics } from "~/features/ModelList/pricing/PricingDiagnosticsPanel"
@@ -61,6 +65,8 @@ import { revealNavigationTarget } from "~/utils/dom/navigationTarget"
 import { openKeysPage } from "~/utils/navigation"
 import { pushWithinOptionsPage } from "~/utils/navigation/optionsPage"
 
+import { ModelToolbar } from "./filtering/ModelToolbar"
+import { ScenarioOfferSummary } from "./pricing/ScenarioOfferSummary"
 import { MODEL_LIST_TEST_IDS } from "./testIds"
 
 /**
@@ -79,8 +85,6 @@ export default function ModelList(props: {
     "apiCredentialProfiles",
     "common",
   ])
-  const [isSourceSelectorOpen, setIsSourceSelectorOpen] = useState(false)
-  const sourceSelectorTriggerRef = useRef<HTMLButtonElement>(null)
   const modelResultsRef = useRef<HTMLDivElement>(null)
   const modelListData = useModelListData(routeParams)
   const {
@@ -204,8 +208,11 @@ export default function ModelList(props: {
   const {
     displayedModels,
     getDisplayedResultCount,
+    recoverableFreeConflict,
     verificationSummariesByKey,
   } = useModelListVerificationResults({
+    searchTerm,
+    showFreeModelsOnly,
     filteredModels,
     selectedVerificationResults,
     sortMode,
@@ -278,15 +285,6 @@ export default function ModelList(props: {
     void openKeysPage(accountId)
   }, [])
 
-  const handleRequestSourceSelection = useCallback(() => {
-    const selectorTrigger = sourceSelectorTriggerRef.current
-
-    if (selectorTrigger)
-      revealNavigationTarget(selectorTrigger, { block: "nearest" })
-
-    setIsSourceSelectorOpen(true)
-  }, [])
-
   const handleConfigurePricing = useCallback(() => {
     if (!isModelListPriceSortMode(sortMode))
       setSortMode(MODEL_LIST_SORT_MODES.MODEL_CHEAPEST_FIRST)
@@ -320,10 +318,9 @@ export default function ModelList(props: {
   const modelDisplayEmptyState = useMemo(
     () => ({
       hasSourceModels: totalModels > 0,
-      onReload: loadPricingData,
-      onClearFilters: handleClearModelFilters,
+      recoverableFreeConflict,
     }),
-    [handleClearModelFilters, loadPricingData, totalModels],
+    [totalModels, recoverableFreeConflict],
   )
 
   const handleModelGroupChange = useCallback(
@@ -376,10 +373,7 @@ export default function ModelList(props: {
       onCatalogChanged={loadPricingData}
       models={displayedModels}
       isEmptyCatalog={totalModels === 0}
-      onRefreshModels={loadPricingData}
-      onResetFilters={resetModelFilters}
       hasHiddenUnavailableModels={hasHiddenUnavailableModels}
-      onShowUnavailableModels={showUnavailableModelsAction}
       duplicateAccountNames={duplicateAccountNames}
       filteredAccountIds={allAccountsFilterAccountIds}
       selectedAccountId={
@@ -413,9 +407,152 @@ export default function ModelList(props: {
     />
   )
 
+  const showControls = selectedSource && hasModelData && totalModels > 0
+  const accountSummary = selectedSource?.kind ===
+    MODEL_MANAGEMENT_SOURCE_KINDS.ALL_ACCOUNTS &&
+    sourceCapabilities.supportsAccountSummary &&
+    accountSummaryItems.length > 0 && (
+      <AccountSummaryBar
+        items={accountSummaryItems}
+        activeAccountIds={allAccountsFilterAccountIds}
+        onAccountClick={handleAccountSummaryClick}
+        onRetry={hasModelData ? modelListData.retryFailedAccounts : undefined}
+      />
+    )
+  const hasAccountIssues = accountSummaryItems.some(
+    (item) => item.errorType || item.isLoading,
+  )
+  const accountFilters = !hasAccountIssues && accountSummary
+  const scopeChips =
+    isAllAccountsScope && !accountFilters
+      ? accountSummaryItems
+          .filter((item) =>
+            allAccountsFilterAccountIds.includes(item.accountId),
+          )
+          .map((item) => ({
+            label:
+              allAccountsFilterAccountIds.length === 1
+                ? t("accountSummary.only", { name: item.name })
+                : item.name,
+            clear: () => handleAccountSummaryClick(item.accountId),
+          }))
+      : []
+  if (
+    isAllAccountsScope &&
+    Object.values(allAccountsExcludedGroupsByAccountId).some(
+      (groups) => groups.length,
+    )
+  )
+    scopeChips.push({
+      label: t("accountGroupFilter.title"),
+      clear: () => setAllAccountsExcludedGroupsByAccountId({}),
+    })
+  if (
+    effectiveSelectedVendor &&
+    effectiveSelectedVendor !== MODEL_VENDOR_FILTER_VALUES.All
+  )
+    scopeChips.push({
+      label:
+        vendorCatalog.find((v) => v.key === effectiveSelectedVendor)?.label ??
+        t("providerTabs.unclassified"),
+      clear: () => setSelectedProvider(MODEL_VENDOR_FILTER_VALUES.All),
+    })
+  const renderToolbar = (tabs: ControlPanelProps["providerTabs"]) =>
+    showControls ? (
+      <ModelToolbar>
+        <ControlPanel
+          providerTabs={tabs}
+          accountFilters={accountFilters}
+          hasActiveAccountFilters={
+            isAllAccountsScope && allAccountsFilterAccountIds.length > 0
+          }
+          showUnavailableModels={showUnavailableModels}
+          setShowUnavailableModels={setShowUnavailableModels}
+          selectedSource={selectedSource}
+          sourceCapabilities={sourceCapabilities}
+          selectedSourceValue={selectedSourceValue}
+          searchTerm={searchTerm}
+          setSearchTerm={setSearchTerm}
+          sortMode={sortMode}
+          setSortMode={setSortMode}
+          priceComparisonPresetId={priceComparisonPresetId}
+          setPriceComparisonPresetId={setPriceComparisonPresetId}
+          pricingScenarioSettings={pricingScenarioSettings}
+          setPricingScenarioSettings={setPricingScenarioSettings}
+          priceComparisonWeights={priceComparisonWeights}
+          setPriceComparisonWeights={setPriceComparisonWeights}
+          selectedBillingMode={selectedBillingMode}
+          setSelectedBillingMode={setSelectedBillingMode}
+          showFreeModelsOnly={showFreeModelsOnly}
+          setShowFreeModelsOnly={setShowFreeModelsOnly}
+          supportsModelCapabilityFilter={supportsModelCapabilityFilter}
+          modelCapabilityMetadataCoverage={modelCapabilityMetadataCoverage}
+          selectedModelCapabilities={selectedModelCapabilities}
+          setSelectedModelCapabilities={setSelectedModelCapabilities}
+          selectedGroups={selectedGroups}
+          setSelectedGroups={setSelectedGroups}
+          availableGroups={availableGroups}
+          singleSourceGroupRatios={singleSourceGroupRatios}
+          singleSourceGroupDisplayNames={singleSourceGroupDisplayNames}
+          currencyDisplay={currencyDisplay}
+          setCurrencyDisplay={setCurrencyDisplay}
+          showConvertedPrice={showConvertedPrice}
+          setShowConvertedPrice={setShowConvertedPrice}
+          expandGroups={expandGroups}
+          setExpandGroups={setExpandGroups}
+          showEndpointTypes={showEndpointTypes}
+          setShowEndpointTypes={setShowEndpointTypes}
+          totalModels={totalModels}
+          nativeOnlyPriceCount={nativeOnlyPriceCount}
+          missingPriceCount={
+            sourceCapabilities.supportsPricing ? missingPriceCount : 0
+          }
+          filteredModels={displayedModels}
+          getFilteredResultCount={getDisplayedResultCount}
+          onJumpToResults={handleJumpToResults}
+          selectedVerificationResults={selectedVerificationResults}
+          setSelectedVerificationResults={setSelectedVerificationResults}
+          onBatchVerifyModels={
+            canBatchVerifyModels ? handleOpenBatchVerify : undefined
+          }
+          defaultCurrency={modelListData.defaultCurrency}
+          onClearFilters={handleClearModelFilters}
+          scopeChips={scopeChips}
+          scenarioPreview={
+            isAllAccountsScope && (
+              <ScenarioOfferSummary
+                duplicateAccountNames={duplicateAccountNames}
+                models={displayedModels}
+                priceDisplay={priceDisplay}
+              />
+            )
+          }
+        />
+
+        {hasHiddenUnavailableModels && (
+          <div className="mt-1 flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={showUnavailableModelsAction}
+            >
+              {t("showUnavailableModels")}
+            </Button>
+            {selectedGroups.length > 0 && (
+              <Button size="sm" variant="link" onClick={resetModelFilters}>
+                {t("resetFilters")}
+              </Button>
+            )}
+          </div>
+        )}
+        {hasAccountIssues && accountSummary}
+      </ModelToolbar>
+    ) : (
+      accountSummary
+    )
   const page = (
     <div
-      className="px-4 py-density-4 sm:px-6 sm:py-density-6"
+      className="px-4 py-density-2 sm:px-6 sm:py-density-3"
       data-testid={MODEL_LIST_TEST_IDS.page}
       data-model-source={selectedSourceValue}
       aria-busy={isLoading || undefined}
@@ -423,65 +560,80 @@ export default function ModelList(props: {
     >
       <PageHeader
         icon={Cpu}
-        title={t("title")}
+        title={
+          <Tooltip
+            content={t("description")}
+            includeAccessibleDescription={false}
+            anchorAsChild
+          >
+            <span>{t("title")}</span>
+          </Tooltip>
+        }
         titleActionsTestId={MODEL_LIST_TEST_IDS.titleActions}
-        titleActions={
-          selectedSource?.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT ? (
+        spacing="none"
+        className={!hasModelData ? "mb-2" : undefined}
+        actions={
+          shouldShowSourceSetupEmptyState ? (
+            <>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={handleOpenAccountManagement}
+                data-testid={MODEL_LIST_TEST_IDS.addFirstAccountButton}
+              >
+                {t("account:title")}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={handleOpenApiCredentialProfiles}
+                data-testid={MODEL_LIST_TEST_IDS.addApiCredentialProfileButton}
+              >
+                {t("apiCredentialProfiles:title")}
+              </Button>
+            </>
+          ) : unsupportedSource &&
+            !hasModelData &&
+            !isLoading &&
+            selectedSource?.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT &&
+            currentAccount ? (
+            <UnsupportedSourceActions currentAccount={currentAccount} />
+          ) : shouldShowHeaderActions ? (
             <ProductAnalyticsScope
               entrypoint={PRODUCT_ANALYTICS_ENTRYPOINTS.Options}
               featureId={PRODUCT_ANALYTICS_FEATURE_IDS.ModelList}
               surfaceId={PRODUCT_ANALYTICS_SURFACE_IDS.OptionsModelListPage}
             >
-              <Tooltip content={t("actions.openSelectedAccountKeys")}>
-                <IconButton
-                  type="button"
-                  onClick={() =>
-                    handleOpenSelectedAccountKeys(selectedSource.account.id)
-                  }
+              {shouldShowRefreshAction && !hasRetainedError && (
+                <Button
                   size="sm"
-                  variant="outline"
-                  aria-label={t("actions.openSelectedAccountKeys")}
-                  data-testid={
-                    MODEL_LIST_TEST_IDS.openSelectedAccountKeysButton
+                  onClick={loadPricingData}
+                  variant="secondary"
+                  leftIcon={<RefreshCw className="h-4 w-4" />}
+                  aria-label={
+                    isLoading ? t("common:status.refreshing") : t("refreshData")
                   }
+                  className="max-sm:px-2"
+                  loading={isLoading}
                   analyticsAction={
-                    PRODUCT_ANALYTICS_ACTION_IDS.OpenAccountKeyManagementFromModel
+                    PRODUCT_ANALYTICS_ACTION_IDS.RefreshModelPricingData
                   }
                 >
-                  <KeyRound className="h-4 w-4" />
-                </IconButton>
-              </Tooltip>
-            </ProductAnalyticsScope>
-          ) : undefined
-        }
-        description={t("description")}
-        actions={
-          shouldShowHeaderActions ? (
-            <ProductAnalyticsScope
-              entrypoint={PRODUCT_ANALYTICS_ENTRYPOINTS.Options}
-              featureId={PRODUCT_ANALYTICS_FEATURE_IDS.ModelList}
-              surfaceId={PRODUCT_ANALYTICS_SURFACE_IDS.OptionsModelListPage}
-            >
-              {shouldShowRefreshAction &&
-                !hasRetainedError &&
-                totalModels > 0 && (
-                  <Button
-                    size="sm"
-                    onClick={loadPricingData}
-                    variant="secondary"
-                    leftIcon={<RefreshCw className="h-4 w-4" />}
-                    loading={isLoading}
-                    analyticsAction={
-                      PRODUCT_ANALYTICS_ACTION_IDS.RefreshModelPricingData
-                    }
-                  >
+                  <span className="max-sm:hidden">
                     {isLoading
                       ? t("common:status.refreshing")
                       : t("refreshData")}
-                  </Button>
-                )}
+                  </span>
+                </Button>
+              )}
               {shouldShowPriceComparisonAction &&
-                (!selectedSource || displayedModels.length > 0) && (
+                (!selectedSource ||
+                  displayedModels.length > 0 ||
+                  totalModels > missingPriceCount ||
+                  (hasModelData &&
+                    !hasAccountVisiblePlazaCatalog &&
+                    !isAllAccountsScope &&
+                    totalModels === 0)) && (
                   <Tooltip
                     content={t("comparison.tooltip")}
                     wrapperClassName="contents"
@@ -503,39 +655,60 @@ export default function ModelList(props: {
             </ProductAnalyticsScope>
           ) : undefined
         }
-      />
-      <AccountSelector
-        selectedSourceValue={selectedSourceValue}
-        sourceActions={
-          selectedSource?.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT ? (
-            <ProductAnalyticsScope
-              entrypoint={PRODUCT_ANALYTICS_ENTRYPOINTS.Options}
-              featureId={PRODUCT_ANALYTICS_FEATURE_IDS.ModelList}
-              surfaceId={PRODUCT_ANALYTICS_SURFACE_IDS.OptionsModelListPage}
-            >
-              <ModelSourceUrlActions source={selectedSource} inSelector />
-            </ProductAnalyticsScope>
-          ) : undefined
-        }
-        setSelectedSourceValue={handleSelectedSourceValueChange}
-        accounts={sortedAccounts}
-        profiles={profiles}
-        showAllAccountsGroupFilter={isAllAccountsScope}
-        availableAccountGroupsByAccountId={availableAccountGroupsByAccountId}
-        availableAccountGroupOptionsByAccountId={
-          availableAccountGroupOptionsByAccountId
-        }
-        allAccountsExcludedGroupsByAccountId={
-          allAccountsExcludedGroupsByAccountId
-        }
-        setAllAccountsExcludedGroupsByAccountId={
-          setAllAccountsExcludedGroupsByAccountId
-        }
-        selectorOpen={isSourceSelectorOpen}
-        onSelectorOpenChange={setIsSourceSelectorOpen}
-        selectorTriggerRef={sourceSelectorTriggerRef}
-      />
-
+      >
+        {!shouldShowSourceSetupEmptyState && (
+          <AccountSelector
+            selectedSourceValue={selectedSourceValue}
+            sourceActions={
+              selectedSource?.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT ? (
+                <ProductAnalyticsScope
+                  entrypoint={PRODUCT_ANALYTICS_ENTRYPOINTS.Options}
+                  featureId={PRODUCT_ANALYTICS_FEATURE_IDS.ModelList}
+                  surfaceId={PRODUCT_ANALYTICS_SURFACE_IDS.OptionsModelListPage}
+                >
+                  <Tooltip content={t("actions.openSelectedAccountKeys")}>
+                    <IconButton
+                      type="button"
+                      onClick={() =>
+                        handleOpenSelectedAccountKeys(selectedSource.account.id)
+                      }
+                      size="sm"
+                      variant="outline"
+                      aria-label={t("actions.openSelectedAccountKeys")}
+                      data-testid={
+                        MODEL_LIST_TEST_IDS.openSelectedAccountKeysButton
+                      }
+                      analyticsAction={
+                        PRODUCT_ANALYTICS_ACTION_IDS.OpenAccountKeyManagementFromModel
+                      }
+                    >
+                      <KeyRound className="h-4 w-4" />
+                    </IconButton>
+                  </Tooltip>
+                  <ModelSourceUrlActions source={selectedSource} inSelector />
+                </ProductAnalyticsScope>
+              ) : undefined
+            }
+            setSelectedSourceValue={handleSelectedSourceValueChange}
+            accounts={sortedAccounts}
+            profiles={profiles}
+            showAllAccountsGroupFilter={isAllAccountsScope}
+            availableAccountGroupsByAccountId={
+              availableAccountGroupsByAccountId
+            }
+            availableAccountGroupOptionsByAccountId={
+              availableAccountGroupOptionsByAccountId
+            }
+            allAccountsExcludedGroupsByAccountId={
+              allAccountsExcludedGroupsByAccountId
+            }
+            setAllAccountsExcludedGroupsByAccountId={
+              setAllAccountsExcludedGroupsByAccountId
+            }
+          />
+        )}
+      </PageHeader>
+      {!hasModelData && accountSummary}
       {(import.meta.env.MODE === "development" ||
         import.meta.env.MODE === "test") && <LivePricingFieldAudit />}
       {shouldShowSourceSetupEmptyState ? (
@@ -543,20 +716,6 @@ export default function ModelList(props: {
           icon={<Cpu className="h-12 w-12" />}
           title={t("modelList:noSourcesTitle")}
           description={t("modelList:noSourcesDescription")}
-          actions={[
-            {
-              label: t("account:addFirstAccount"),
-              onClick: handleOpenAccountManagement,
-              variant: "default",
-              testId: MODEL_LIST_TEST_IDS.addFirstAccountButton,
-            },
-            {
-              label: t("apiCredentialProfiles:actions.add"),
-              onClick: handleOpenApiCredentialProfiles,
-              variant: "outline",
-              testId: MODEL_LIST_TEST_IDS.addApiCredentialProfileButton,
-            },
-          ]}
         />
       ) : null}
 
@@ -565,23 +724,8 @@ export default function ModelList(props: {
           icon={<Cpu className="h-12 w-12" />}
           title={t("modelList:pleaseSelectSource")}
           description={t("modelList:selectSourceToContinue")}
-          action={{
-            label: t("modelList:selectSource"),
-            onClick: handleRequestSourceSelection,
-            variant: "default",
-          }}
         />
       ) : null}
-
-      {selectedSource?.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ALL_ACCOUNTS &&
-        sourceCapabilities.supportsAccountSummary &&
-        accountSummaryItems.length > 0 && (
-          <AccountSummaryBar
-            items={accountSummaryItems}
-            activeAccountIds={allAccountsFilterAccountIds}
-            onAccountClick={handleAccountSummaryClick}
-          />
-        )}
 
       {selectedSource &&
         !hasModelData &&
@@ -605,7 +749,14 @@ export default function ModelList(props: {
         )}
 
       {selectedSource && hasModelData && (
-        <>
+        <ProviderTabs
+          renderToolbar={renderToolbar}
+          vendorCatalog={vendorCatalog}
+          effectiveSelectedVendor={effectiveSelectedVendor}
+          setSelectedProvider={setSelectedProvider}
+          allVendorsFilteredCount={allVendorsFilteredCount}
+          unclassifiedVendorCount={unclassifiedVendorCount}
+        >
           {hasRetainedError && (
             <StatusIndicator
               selectedSource={selectedSource}
@@ -756,68 +907,13 @@ export default function ModelList(props: {
               isLoading={isLoading}
             />
           )}
-          {(!hasAccountVisiblePlazaCatalog || totalModels > 0) && (
-            <ControlPanel
-              showUnavailableModels={showUnavailableModels}
-              setShowUnavailableModels={setShowUnavailableModels}
-              selectedSource={selectedSource}
-              sourceCapabilities={sourceCapabilities}
-              selectedSourceValue={selectedSourceValue}
-              setSelectedSourceValue={handleSelectedSourceValueChange}
-              searchTerm={searchTerm}
-              setSearchTerm={setSearchTerm}
-              sortMode={sortMode}
-              setSortMode={setSortMode}
-              priceComparisonPresetId={priceComparisonPresetId}
-              setPriceComparisonPresetId={setPriceComparisonPresetId}
-              pricingScenarioSettings={pricingScenarioSettings}
-              setPricingScenarioSettings={setPricingScenarioSettings}
-              priceComparisonWeights={priceComparisonWeights}
-              setPriceComparisonWeights={setPriceComparisonWeights}
-              selectedBillingMode={selectedBillingMode}
-              setSelectedBillingMode={setSelectedBillingMode}
-              showFreeModelsOnly={showFreeModelsOnly}
-              setShowFreeModelsOnly={setShowFreeModelsOnly}
-              supportsModelCapabilityFilter={supportsModelCapabilityFilter}
-              modelCapabilityMetadataCoverage={modelCapabilityMetadataCoverage}
-              selectedModelCapabilities={selectedModelCapabilities}
-              setSelectedModelCapabilities={setSelectedModelCapabilities}
-              selectedGroups={selectedGroups}
-              setSelectedGroups={setSelectedGroups}
-              availableGroups={availableGroups}
-              singleSourceGroupRatios={singleSourceGroupRatios}
-              singleSourceGroupDisplayNames={singleSourceGroupDisplayNames}
-              currencyDisplay={currencyDisplay}
-              setCurrencyDisplay={setCurrencyDisplay}
-              showConvertedPrice={showConvertedPrice}
-              setShowConvertedPrice={setShowConvertedPrice}
-              expandGroups={expandGroups}
-              setExpandGroups={setExpandGroups}
-              showEndpointTypes={showEndpointTypes}
-              setShowEndpointTypes={setShowEndpointTypes}
-              totalModels={totalModels}
-              nativeOnlyPriceCount={nativeOnlyPriceCount}
-              missingPriceCount={
-                sourceCapabilities.supportsPricing ? missingPriceCount : 0
-              }
-              filteredModels={displayedModels}
-              getFilteredResultCount={getDisplayedResultCount}
-              onJumpToResults={handleJumpToResults}
-              selectedVerificationResults={selectedVerificationResults}
-              setSelectedVerificationResults={setSelectedVerificationResults}
-              onBatchVerifyModels={
-                canBatchVerifyModels ? handleOpenBatchVerify : undefined
-              }
-              showInlinePriceComparisonAction={!hasAccountVisiblePlazaCatalog}
-            />
-          )}
-
           <PricingDiagnostics
             models={displayedModels}
             onLocate={setSearchTerm}
           />
 
           <div
+            className="scroll-mt-[calc(var(--options-header-height)+var(--model-toolbar-height,0px))]"
             ref={modelResultsRef}
             tabIndex={-1}
             role="region"
@@ -830,13 +926,7 @@ export default function ModelList(props: {
           >
             {!hasAccountVisiblePlazaCatalog ||
             (totalModels > 0 && allVendorsFilteredCount > 0) ? (
-              <ProviderTabs
-                vendorCatalog={vendorCatalog}
-                effectiveSelectedVendor={effectiveSelectedVendor}
-                setSelectedProvider={setSelectedProvider}
-                allVendorsFilteredCount={allVendorsFilteredCount}
-                unclassifiedVendorCount={unclassifiedVendorCount}
-              >
+              <>
                 <TabsContent value={MODEL_VENDOR_FILTER_VALUES.All}>
                   {renderModelDisplay()}
                 </TabsContent>
@@ -850,7 +940,7 @@ export default function ModelList(props: {
                     {renderModelDisplay()}
                   </TabsContent>
                 )}
-              </ProviderTabs>
+              </>
             ) : (
               renderModelDisplay()
             )}
@@ -861,7 +951,7 @@ export default function ModelList(props: {
               showPricingNote={supportsModelCurrencyPricing(sourceCapabilities)}
             />
           )}
-        </>
+        </ProviderTabs>
       )}
     </div>
   )

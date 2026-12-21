@@ -5,8 +5,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import ModelList from "~/entrypoints/options/pages/ModelList"
 import { MODEL_LIST_SORT_MODES } from "~/features/ModelList/filtering/sortModes"
 import { MODEL_LIST_BILLING_MODES } from "~/features/ModelList/pricing/billingModes"
+import { DEFAULT_MODEL_LIST_VERIFICATION_RESULT_FILTERS } from "~/features/ModelList/verification/verificationResultFilters"
 import { pushWithinOptionsPage } from "~/utils/navigation/optionsPage"
-import { render, screen, waitFor } from "~~/tests/test-utils/render"
+import { render, screen, within } from "~~/tests/test-utils/render"
 
 const mockUseModelListData = vi.fn()
 
@@ -32,26 +33,6 @@ vi.mock("~/utils/navigation/optionsPage", async (importOriginal) => {
     await importOriginal<typeof import("~/utils/navigation/optionsPage")>()
 
   return { ...actual, pushWithinOptionsPage: vi.fn() }
-})
-
-vi.mock("~/features/ModelList/catalog/AccountSelector", () => {
-  function MockAccountSelector(props: { selectorOpen?: boolean }) {
-    const { selectorOpen } = props
-
-    return (
-      <button
-        type="button"
-        role="combobox"
-        aria-expanded={selectorOpen === true}
-      >
-        Mock source selector
-      </button>
-    )
-  }
-
-  return {
-    AccountSelector: MockAccountSelector,
-  }
 })
 
 vi.mock("~/features/ModelList/presentation/StatusIndicator", () => ({
@@ -120,6 +101,7 @@ function buildState(overrides: Record<string, unknown> = {}) {
     selectedSourceValue: "",
     setSelectedSourceValue: vi.fn(),
     searchTerm: "",
+    selectedVerificationResults: DEFAULT_MODEL_LIST_VERIFICATION_RESULT_FILTERS,
     setSearchTerm: vi.fn(),
     selectedProvider: "filter:all",
     setSelectedProvider: vi.fn(),
@@ -171,16 +153,18 @@ describe("ModelList empty-state actions", () => {
       withThemeProvider: false,
     })
 
+    expect(screen.queryByRole("combobox")).toBeNull()
+    const header = within(screen.getByRole("banner"))
     await user.click(
-      await screen.findByRole("button", {
-        name: "account:addFirstAccount",
+      await header.findByRole("button", {
+        name: "account:title",
       }),
     )
     expect(pushWithinOptionsPage).toHaveBeenCalledWith("#account")
 
     await user.click(
-      screen.getByRole("button", {
-        name: "apiCredentialProfiles:actions.add",
+      header.getByRole("button", {
+        name: "apiCredentialProfiles:title",
       }),
     )
     expect(pushWithinOptionsPage).toHaveBeenCalledWith("#apiCredentialProfiles")
@@ -199,17 +183,13 @@ describe("ModelList empty-state actions", () => {
       withThemeProvider: false,
     })
 
-    const selectorTrigger = await screen.findByRole("combobox")
-    expect(selectorTrigger).toHaveAttribute("aria-expanded", "false")
-
-    await user.click(
-      await screen.findByRole("button", {
-        name: "modelList:selectSource",
-      }),
-    )
-
-    await waitFor(() =>
-      expect(selectorTrigger).toHaveAttribute("aria-expanded", "true"),
-    )
+    const selector = within(screen.getByRole("banner")).getByRole("combobox")
+    expect(
+      screen.queryByRole("button", { name: "modelList:selectSource" }),
+    ).toBeNull()
+    await user.click(selector)
+    expect(
+      await screen.findByRole("option", { name: "Primary Account" }),
+    ).toBeVisible()
   })
 })

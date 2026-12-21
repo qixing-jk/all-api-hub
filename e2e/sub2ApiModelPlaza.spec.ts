@@ -201,7 +201,22 @@ test("distinguishes an empty plaza from filtered results", async ({
 
   await expect(page.getByText("此数据源暂无模型")).toBeVisible()
   await expect(page.getByText("当前数据源没有返回任何模型。")).toBeVisible()
-  await expect(page.getByRole("button", { name: "重新加载" })).toBeVisible()
+  const models = page.getByTestId(MODEL_LIST_TEST_IDS.page)
+  await expect(models.getByRole("status").getByRole("button")).toHaveCount(0)
+  await expect(
+    models.getByTestId(MODEL_LIST_TEST_IDS.controlPanel),
+  ).toHaveCount(0)
+  const refresh = models
+    .locator("header")
+    .getByRole("button", { name: "刷新数据" })
+  await Promise.all([
+    page.waitForResponse(
+      (response) => new URL(response.url()).pathname === catalogPaths.plaza,
+    ),
+    refresh.click(),
+  ])
+  await expect(refresh).toBeEnabled()
+  await expect(page.getByText("此数据源暂无模型")).toBeVisible()
   await expect(page.getByRole("button", { name: "按密钥查看" })).toHaveCount(0)
   await captureVisualViews({
     page,
@@ -986,7 +1001,7 @@ test("keeps pricing field drift visible across filters and distinguishes cache r
       audit.evaluate((panel) => panel.scrollIntoView({ block: "center" })),
   })
   await page
-    .getByPlaceholder("Enter model name or description...")
+    .getByRole("textbox", { name: "Search Models", exact: true })
     .fill("no-results")
   await expect(heading).toHaveCount(0)
   await expect(summary).toContainText("1 unmapped")

@@ -1,3 +1,4 @@
+import { renderHook as renderVerification } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
 import { CURRENCIES, DEFAULT_USD_TO_CNY_RATE } from "~/constants/money"
@@ -19,6 +20,8 @@ import { MODEL_GROUP_ACCESS_STATES } from "~/features/ModelList/groups/groupCont
 import { getModelItemKey } from "~/features/ModelList/presentation/modelListItems"
 import { MODEL_LIST_BILLING_MODES } from "~/features/ModelList/pricing/billingModes"
 import type { ModelPriceComparisonWeights } from "~/features/ModelList/pricing/priceComparison"
+import { useModelListVerificationResults } from "~/features/ModelList/verification/useModelListVerificationResults"
+import { MODEL_LIST_VERIFICATION_RESULT_FILTERS as RESULTS } from "~/features/ModelList/verification/verificationResultFilters"
 import { createGptGodCatalog } from "~/services/apiAdapters/gptgod/modelCatalog"
 import { normalizeOpenRouterPricingPlan } from "~/services/apiAdapters/openrouter/models/pricingPlan"
 import { buildRightCodePricingResponse } from "~/services/apiAdapters/rightcode/models/catalogMapping"
@@ -62,9 +65,15 @@ import { MODEL_VENDOR_EVIDENCE_KINDS } from "~/services/models/modelDescriptor"
 import type { ModelMetadata } from "~/services/models/modelMetadata/types"
 import { MODEL_VENDOR_FILTER_VALUES } from "~/services/models/modelVendor"
 import { API_TYPES } from "~/services/verification/aiApiVerification"
+import {
+  createAccountModelVerificationHistoryTarget,
+  serializeVerificationHistoryTarget,
+} from "~/services/verification/verificationResultHistory"
+import { verificationResultHistoryStorage } from "~/services/verification/verificationResultHistory/storage"
 import { AuthTypeEnum, SiteHealthStatus, type DisplaySiteData } from "~/types"
 import { buildCompleteTodayStatsAvailability } from "~~/tests/test-utils/accountTodayStats"
 import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
+import { requireHistoryTarget } from "~~/tests/test-utils/history"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 import { createLegacyAccountTokenSourceIdentity } from "~~/tests/test-utils/legacyModelListSourceIdentity"
 import { buildAIHubMixModelListSource } from "~~/tests/test-utils/modelListSource"
@@ -155,6 +164,87 @@ function renderUseFilteredModels(
     },
   )
 }
+
+describe("verification filters and free-only recovery", () => {
+  it.each([RESULTS.PASS, RESULTS.UNVERIFIED] as const)(
+    "only promises matches that survive the %s filter",
+    async (status) => {
+      const account = createDisplayAccount({ siteType: SITE_TYPES.NEW_API })
+      const searchTerm = "paid-model"
+      const options = {
+        selectedSource: createAccountSource(account),
+        pricingData: createPricingResponse([
+          {
+            model_name: searchTerm,
+            model_ratio: 1,
+            enable_groups: ["default"],
+          },
+        ]),
+        searchTerm,
+      }
+      const target = requireHistoryTarget(
+        createAccountModelVerificationHistoryTarget(account.id, searchTerm),
+      )
+      const read = vi
+        .spyOn(verificationResultHistoryStorage, "listSummaries")
+        .mockResolvedValue([
+          {
+            target,
+            targetKey: serializeVerificationHistoryTarget(target),
+            status: "pass",
+            verifiedAt: 1,
+            apiType: API_TYPES.OPENAI_COMPATIBLE,
+            probes: [],
+          },
+        ])
+      try {
+        const catalog = renderUseFilteredModels({
+          ...options,
+          showFreeModelsOnly: true,
+        })
+        await waitFor(() =>
+          expect(
+            catalog.result.current.getFilteredResultCount({
+              showFreeModelsOnly: false,
+            }),
+          ).toBe(1),
+        )
+        const results = renderVerification(
+          (showFreeModelsOnly: boolean) =>
+            useModelListVerificationResults({
+              ...catalog.result.current,
+              sortMode: MODEL_LIST_SORT_MODES.DEFAULT,
+              selectedVerificationResults: [status],
+              searchTerm,
+              showFreeModelsOnly,
+            }),
+          { initialProps: true },
+        )
+        expect(results.result.current.displayedModels).toHaveLength(0)
+        expect(results.result.current.recoverableFreeConflict).toBeFalsy()
+        await waitFor(() =>
+          expect(results.result.current.recoverableFreeConflict).toBe(
+            status === RESULTS.PASS,
+          ),
+        )
+        await waitFor(() => expect(read).toHaveBeenCalled())
+        expect(results.result.current.recoverableFreeConflict).toBe(
+          status === RESULTS.PASS,
+        )
+        catalog.rerender({ ...options, showFreeModelsOnly: false })
+        await waitFor(() =>
+          expect(catalog.result.current.filteredModels).toHaveLength(1),
+        )
+        results.rerender(false)
+        expect(results.result.current.displayedModels).toHaveLength(
+          status === RESULTS.PASS ? 1 : 0,
+        )
+      } finally {
+        read.mockRestore()
+      }
+    },
+  )
+})
 
 describe("useFilteredModels", () => {
   function publicCatalog(

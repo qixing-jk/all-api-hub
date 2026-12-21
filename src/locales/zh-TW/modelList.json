@@ -19,12 +19,14 @@
       "unsupportedSource": "此站點類型尚未支援模型列表。"
     },
     "incompatible": "格式不相容",
+    "incomplete": "模型目錄不完整",
     "loadFailed": "載入失敗",
     "loading": "載入中",
     "models_other": "{{count}} 個模型",
+    "only": "只看 {{name}}",
     "partialLoadFailed": "部分載入",
     "partialLoadFailedReason": "部分金鑰載入失敗。第一個原因：{{reason}}",
-    "title": "帳號概覽",
+    "title": "管道資訊",
     "unavailableAccounts_other": "未能載入模型 · {{count}}",
     "unsupported": "尚未支援"
   },
@@ -111,12 +113,13 @@
   "comparison": {
     "cta": "一鍵比價",
     "currency": "以 {{currency}} 比價，各站分別換算。缺少匯率的跨幣報價不列入排名。",
-    "tooltip": "清空目前篩選，切換到所有帳號，並按同模型最低價優先排序。"
+    "currentAccount": "保留篩選，依價格升冪比較線路",
+    "tooltip": "保留搜尋詞，切換到所有帳號，清除計費方式、免費和使用者群組篩選，按同模型最低價優先排序。"
   },
   "contextTokenRange": "上下文 {{min}}–{{max}} tokens",
   "controlPanelSections": {
     "actions": "操作",
-    "filters": "篩選條件"
+    "filters": "篩選"
   },
   "convertedPrice": "已換算",
   "convertedPriceTitle": "依目前匯率換算顯示，原幣別價格不變。",
@@ -364,10 +367,11 @@
   "emptyCatalogDescription": "此來源傳回的模型清單為空。重新整理後可以再次檢查。",
   "emptyCatalogTitle": "此目錄沒有模型",
   "emptySource": {
+    "clearAll": "清除篩選和搜尋詞",
     "clearFilters": "清除篩選條件",
     "description": "選取的資料來源未傳回任何模型。",
+    "freeConflict": "取消「只看免費模型」即可恢復符合的結果，並保留搜尋詞。",
     "noMatchingDescription": "請嘗試其他搜尋字詞或放寬篩選條件。",
-    "reload": "重新載入",
     "title": "此資料來源沒有模型"
   },
   "endpointType": "端點型別",
@@ -431,6 +435,8 @@
   "groupRatioTooltip": "{{group}} 分組倍率: {{ratio}}x",
   "groupRatioUnavailable": "分組倍率不可用",
   "groupSelectionHint": "留空表示所有分組；價格排序會在已選分組範圍內自動取最優價",
+  "hiddenEndpoints": "隱藏端點",
+  "hiddenReference": "隱藏換算",
   "inferenceRouteFallbackNotice": {
     "description": "無法取得最新線路資訊，已使用內建位址讀取模型清單。線路位址可能已過時；模型仍來自介面即時回傳。",
     "title": "正在使用內建線路"
@@ -524,7 +530,7 @@
     "selectionHint": "選擇多個能力時，模型需要同時符合所有條件。"
   },
   "modelGroupQuickSelect": "模型群組",
-  "noAvailableModelsDescription": "符合條件的模型都沒有可用分組。你可以顯示無權使用的模型或重設篩選條件。",
+  "noAvailableModelsDescription": "符合條件的模型都沒有可用分組。你仍可顯示無權使用的模型。",
   "noAvailableModelsTitle": "目前篩選條件下沒有可用模型",
   "noMatchingModels": "沒有找到匹配的模型",
   "noMatchingModelsDescription": "目前的搜尋和群組篩選沒有符合的模型。你可能隱藏了無權使用的模型。",
@@ -673,7 +679,6 @@
     "source": "計費規則"
   },
   "referencePrice": "參考價",
-  "refreshCatalog": "重新整理模型清單",
   "refreshData": "重新整理資料",
   "resetFilters": "重設搜尋和群組篩選",
   "scenario": {
@@ -751,7 +756,7 @@
     "input": "參考輸入長度（Token，含快取）",
     "inputCacheBasisUnknown": "參考輸入長度（是否計入快取未知）",
     "knownCost": "已知費用",
-    "knownPrice": "已知價格",
+    "knownPrice": "部分已知價",
     "layerDecomposition": "圖層分解",
     "lowest": "本次比較最低",
     "matched": "符合規則",
@@ -769,6 +774,7 @@
     "missingGroupRate": "缺少目前分組的價格倍率，暫時無法換算價格。",
     "missingMeterRate": "未提供可用的{{meter}}單價。",
     "missingPrice": "站點未提供足夠的價格資訊，暫時無法計算。請查看站點價格說明。",
+    "missingRateLabel": "缺少",
     "modelLimit": "請求超過了已確認的模型輸入、輸出或上下文限制。",
     "month": "月份",
     "needsConditions": "請設定此模型計價所需的條件。",
@@ -778,6 +784,7 @@
     "noComparisonPrice": "暫時無法預估單價",
     "noComparisonTotal": "目前條件下的綜合價格待補充",
     "noRange": "目前用量未對應到可用價格，請查看此模型的價格級距。",
+    "notComparable": "未參與比價",
     "numericRequirement": "{{field}}：目前值 {{current}}。請填寫有效數值；已知範圍：{{ranges}}。",
     "originalRate": "來源單價",
     "otherSettingsEffect": "頁數、字元數和搜尋用量會影響報價；服務等級、格式和時間用於比對價格規則。",
@@ -871,11 +878,11 @@
   "searchPlaceholder": "輸入模型名稱或描述...",
   "searchResults": "搜尋結果",
   "selectSource": "選擇資料來源",
-  "selectSourceToContinue": "請先在上方選擇一個資料來源，然後查看模型列表。",
+  "selectSourceToContinue": "在上方選擇資料來源，即可查看模型。",
   "showConvertedPrice": "換算參考",
   "showConvertedPriceHint": "原幣依各項公布費率顯示。換算優先使用目錄匯率，其次使用帳號匯率。缺少匯率時保留原價。",
-  "showing_other": "顯示 {{count}} 個模型",
-  "showingGroupQuotes_other": "顯示 {{count}} 筆報價",
+  "showing_other": "{{count}} 模型",
+  "showingGroupQuotes_other": "{{count}} 報價",
   "showUnavailableModels": "同時顯示無權使用的模型",
   "siteDescription": "站點說明：",
   "siteSupportedGroups": "站點支援的分組",
@@ -998,5 +1005,7 @@
     },
     "label": "測試結果",
     "none": "未選擇測試結果"
-  }
+  },
+  "view": "檢視",
+  "viewActions": "檢視與操作"
 }

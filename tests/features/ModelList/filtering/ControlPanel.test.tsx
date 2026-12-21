@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import {
   ALL_ACCOUNTS_SOURCE_VALUE,
+  MODEL_LIST_GROUP_SEMANTICS,
   MODEL_MANAGEMENT_SOURCE_KINDS,
   type ModelManagementSourceCapabilities,
 } from "~/features/ModelList/catalog/modelManagementSources"
@@ -20,6 +21,7 @@ import {
   DEFAULT_MODEL_LIST_VERIFICATION_RESULT_FILTERS,
   MODEL_LIST_VERIFICATION_RESULT_FILTERS,
 } from "~/features/ModelList/verification/verificationResultFilters"
+import { MODEL_OFFER_SCOPE_KINDS } from "~/services/modelPricing/pricingConstants"
 import {
   PRODUCT_ANALYTICS_ACTION_IDS,
   PRODUCT_ANALYTICS_MODE_IDS,
@@ -263,7 +265,6 @@ function renderControlPanel(
     selectedSource: ACCOUNT_SOURCE,
     sourceCapabilities: CAPABILITIES,
     selectedSourceValue: "account:account-1",
-    setSelectedSourceValue: vi.fn(),
     searchTerm: "",
     setSearchTerm: vi.fn(),
     sortMode: MODEL_LIST_SORT_MODES.DEFAULT,
@@ -287,15 +288,160 @@ function renderControlPanel(
     ...overrides,
   }
 
-  render(<ControlPanel {...props} />, {
+  const { rerender } = render(<ControlPanel {...props} />, {
     withUserPreferencesProvider: false,
     withThemeProvider: false,
   })
 
-  return props
+  return { ...props, rerender }
 }
 
+const openView = () =>
+  fireEvent.click(screen.getByRole("button", { name: "viewActions" }))
+const openFilters = () =>
+  fireEvent.click(
+    screen.getByRole("button", { name: "controlPanelSections.filters" }),
+  )
+const openScenario = () =>
+  fireEvent.click(
+    screen.getByRole("button", { name: /priceComparison.presets.generalChat/ }),
+  )
+
 describe("ControlPanel", () => {
+  it("keeps account choices in Filters alongside compact navigation", async () => {
+    const user = userEvent.setup()
+    renderControlPanel({
+      accountFilters: <button>Spruce</button>,
+      providerTabs: () => <div role="tablist" />,
+    })
+    expect(screen.queryByText("Spruce")).toBeNull()
+    expect(screen.getByRole("tablist")).toBeVisible()
+    await user.click(
+      screen.getByRole("button", { name: "controlPanelSections.filters" }),
+    )
+    expect(screen.getByText("Spruce")).toBeVisible()
+  })
+
+  it("omits reset when there are no matches and nothing to clear", () => {
+    renderControlPanel({
+      selectedGroups: [],
+      selectedBillingMode: MODEL_LIST_BILLING_MODES.ALL,
+      filteredModels: [],
+      showEndpointTypes: true,
+      onClearFilters: vi.fn(),
+    })
+    expect(
+      screen.queryByRole("button", { name: "emptySource.clearFilters" }),
+    ).toBeNull()
+    openFilters()
+    expect(
+      screen.queryByRole("button", { name: "emptySource.clearFilters" }),
+    ).toBeNull()
+  })
+
+  it("separates removal of one filter from clearing the search on empty matches", async () => {
+    const props = renderControlPanel({
+      searchTerm: "paid",
+      filteredModels: [],
+      onClearFilters: vi.fn(),
+    })
+    expect(screen.queryByText("emptySource.keepSearch")).toBeNull()
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: /clear.*billing.tokenBased/i }))
+    expect(props.setSelectedBillingMode).toHaveBeenCalledWith(
+      MODEL_LIST_BILLING_MODES.ALL,
+    )
+    expect(props.setSearchTerm).not.toHaveBeenCalled()
+    expect(props.onClearFilters).not.toHaveBeenCalled()
+    expect(
+      screen.getByRole("button", { name: "emptySource.clearAll" }),
+    ).toBeVisible()
+  })
+
+  it("hides the retained group on a profile and restores it on return", () => {
+    const { rerender, ...account } = renderControlPanel()
+    const chip = () => screen.queryByRole("button", { name: /clear.*vip/i })
+    expect(chip()).toBeVisible()
+    rerender(
+      <ControlPanel
+        {...account}
+        selectedSource={{
+          ...ACCOUNT_SOURCE,
+          kind: MODEL_MANAGEMENT_SOURCE_KINDS.PROFILE,
+        }}
+        sourceCapabilities={{ ...CAPABILITIES, supportsGroupFiltering: false }}
+      />,
+    )
+    expect(chip()).toBeNull()
+    expect(account.setSelectedGroups).not.toHaveBeenCalled()
+    rerender(<ControlPanel {...account} />)
+    expect(chip()).toBeVisible()
+  })
+
+  it("enters route comparison by sorting the current account without resetting its filters", () => {
+    const props = renderControlPanel({
+      searchTerm: "gpt",
+      filteredModels: [
+        {
+          model: {
+            model_name: "gpt-test",
+            publishedOffers: ["a", "b"].map((id) => ({
+              scope: { kind: MODEL_OFFER_SCOPE_KINDS.ROUTE, id, label: id },
+              billingType: 0 as const,
+            })),
+          },
+        },
+      ],
+    })
+    openView()
+    fireEvent.click(
+      screen.getByRole("button", { name: "comparison.currentAccount" }),
+    )
+    expect(props.setSortMode).toHaveBeenCalledWith(
+      MODEL_LIST_SORT_MODES.PRICE_ASC,
+    )
+    expect(props.setSearchTerm).not.toHaveBeenCalled()
+    expect(props.setSelectedBillingMode).not.toHaveBeenCalled()
+    expect(props.setSelectedGroups).not.toHaveBeenCalled()
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+  })
+
+  it("keeps secondary controls on demand and removes only the free filter on conflict", async () => {
+    const user = userEvent.setup()
+    const props = renderControlPanel({
+      searchTerm: "gpt",
+      showFreeModelsOnly: true,
+      setShowFreeModelsOnly: vi.fn(),
+      filteredModels: [],
+    })
+    expect(
+      screen.queryByText("verificationResults.label"),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByText("copyAllNames")).not.toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: /freeModelsOnly/ }))
+    expect(props.setShowFreeModelsOnly).toHaveBeenCalledWith(false)
+    expect(props.setSearchTerm).not.toHaveBeenCalled()
+    await user.click(
+      screen.getByRole("button", { name: "controlPanelSections.filters" }),
+    )
+    expect(screen.getByText("verificationResults.label")).toBeVisible()
+  })
+
+  it("counts one model ID and two offers across accounts without a search", () => {
+    renderControlPanel({
+      selectedSource: ALL_ACCOUNTS_SOURCE,
+      selectedSourceValue: ALL_ACCOUNTS_SOURCE_VALUE,
+      filteredModels: ["a", "b"].map((accountId) => ({
+        accountId,
+        model: { model_name: "gpt" },
+      })),
+      onJumpToResults: vi.fn(),
+    })
+    expect(
+      screen.getByRole("button", { name: /Jump to search results/ }),
+    ).toHaveTextContent("Showing 1 model · Showing 2 offers")
+  })
   it.each([
     [MODEL_LIST_SORT_MODES.PRICE_ASC, "sortOptions.priceAsc"],
     [MODEL_LIST_SORT_MODES.PRICE_DESC, "sortOptions.priceDesc"],
@@ -368,7 +514,7 @@ describe("ControlPanel", () => {
 
     expect(
       screen.getByRole("button", {
-        name: "Showing 1 offer Jump to search results",
+        name: "Showing 1 model · Showing 1 offer Jump to search results",
       }),
     ).toBeVisible()
   })
@@ -379,13 +525,14 @@ describe("ControlPanel", () => {
       selectedSource: {
         ...ACCOUNT_SOURCE,
         kind: MODEL_MANAGEMENT_SOURCE_KINDS.ALL_ACCOUNTS,
-        groupSemantics: "account-or-runtime-key",
+        groupSemantics: MODEL_LIST_GROUP_SEMANTICS.ACCOUNT_OR_RUNTIME_KEY,
       },
       expandGroups: false,
       setExpandGroups: vi.fn(),
       showUnavailableModels: false,
       setShowUnavailableModels: vi.fn(),
     })
+    openView()
     const options = within(
       screen.getByRole("group", { name: "displayOptions" }),
     )
@@ -415,6 +562,7 @@ describe("ControlPanel", () => {
         { model: { model_name: "shared" }, isLowestPrice: true },
       ],
     })
+    openView()
     expect(screen.getByText("comparison.currency")).toBeVisible()
   })
 
@@ -425,6 +573,7 @@ describe("ControlPanel", () => {
       sortMode: MODEL_LIST_SORT_MODES.DEFAULT,
       currencyDisplay: "original",
     })
+    openView()
     expect(screen.queryByText("comparison.currency")).toBeNull()
   })
 
@@ -435,6 +584,7 @@ describe("ControlPanel", () => {
       showConvertedPrice: true,
       setShowConvertedPrice,
     })
+    openView()
     const options = within(
       screen.getByRole("group", { name: "displayOptions" }),
     )
@@ -453,6 +603,7 @@ describe("ControlPanel", () => {
     renderControlPanel({
       sourceCapabilities: { ...CAPABILITIES, supportsCurrencyPricing: false },
     })
+    openView()
     expect(
       screen.queryByRole("combobox", { name: "priceCurrency" }),
     ).not.toBeInTheDocument()
@@ -466,27 +617,34 @@ describe("ControlPanel", () => {
     const props = renderControlPanel({
       selectedSource: {
         ...ACCOUNT_SOURCE,
-        groupSemantics: "account-or-runtime-key",
+        groupSemantics: MODEL_LIST_GROUP_SEMANTICS.ACCOUNT_OR_RUNTIME_KEY,
       },
       showUnavailableModels: false,
       setShowUnavailableModels: vi.fn(),
       filteredModels: [],
     })
+    openView()
     await user.click(
       screen.getByRole("checkbox", { name: "showUnavailableModels" }),
     )
     expect(props.setShowUnavailableModels).toHaveBeenCalledWith(true)
   })
 
-  it("lets a public catalog filter published groups with account grouping disabled", () => {
+  it("lets a public catalog filter published groups with account grouping disabled", async () => {
+    const user = userEvent.setup()
     renderControlPanel({
       selectedSource: {
         ...ACCOUNT_SOURCE,
-        groupSemantics: "published-catalog",
+        groupSemantics: MODEL_LIST_GROUP_SEMANTICS.PUBLISHED_CATALOG,
       },
       sourceCapabilities: { ...CAPABILITIES, supportsGroupFiltering: false },
     })
+    await user.click(
+      screen.getByRole("button", { name: "controlPanelSections.filters" }),
+    )
     expect(screen.getByText("publishedGroupFilter.label")).toBeVisible()
+    await user.keyboard("{Escape}")
+    await user.click(screen.getByRole("button", { name: "viewActions" }))
     expect(
       screen.queryByText("publishedGroupFilter.expand"),
     ).not.toBeInTheDocument()
@@ -497,12 +655,17 @@ describe("ControlPanel", () => {
     const props = renderControlPanel({
       selectedSource: {
         ...ACCOUNT_SOURCE,
-        groupSemantics: "published-catalog",
+        groupSemantics: MODEL_LIST_GROUP_SEMANTICS.PUBLISHED_CATALOG,
       },
       expandGroups: false,
       setExpandGroups: vi.fn(),
     })
+    await user.click(
+      screen.getByRole("button", { name: "controlPanelSections.filters" }),
+    )
     expect(screen.getByText("publishedGroupFilter.label")).toBeVisible()
+    await user.keyboard("{Escape}")
+    await user.click(screen.getByRole("button", { name: "viewActions" }))
     expect(screen.queryByText("showUnavailableModels")).not.toBeInTheDocument()
     await user.click(
       screen.getByRole("checkbox", { name: "publishedGroupFilter.expand" }),
@@ -512,9 +675,13 @@ describe("ControlPanel", () => {
 
   it("omits the unavailable-group toggle for sources without group semantics", () => {
     renderControlPanel({
-      selectedSource: { ...ACCOUNT_SOURCE, groupSemantics: "not-applicable" },
+      selectedSource: {
+        ...ACCOUNT_SOURCE,
+        groupSemantics: MODEL_LIST_GROUP_SEMANTICS.NOT_APPLICABLE,
+      },
       setShowUnavailableModels: vi.fn(),
     })
+    openView()
     expect(screen.queryByText("showUnavailableModels")).not.toBeInTheDocument()
   })
 
@@ -525,73 +692,8 @@ describe("ControlPanel", () => {
   it("omits the internal ratio display control", () => {
     renderControlPanel()
 
+    openView()
     expect(screen.queryByText("showRatio")).not.toBeInTheDocument()
-  })
-
-  it("enables price comparison with one prominent action", async () => {
-    const user = userEvent.setup()
-    const props = renderControlPanel({
-      onBatchVerifyModels: vi.fn(),
-    })
-
-    const copyButton = screen.getByRole("button", { name: "copyAllNames" })
-    const comparisonButton = screen.getByRole("button", {
-      name: "comparison.cta",
-    })
-    const batchVerifyButton = screen.getByRole("button", {
-      name: "batchVerify.actions.open",
-    })
-
-    expect(
-      copyButton.compareDocumentPosition(batchVerifyButton) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
-    expect(
-      batchVerifyButton.compareDocumentPosition(comparisonButton) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
-
-    await user.click(comparisonButton)
-
-    expect(props.setSelectedSourceValue).toHaveBeenCalledWith(
-      ALL_ACCOUNTS_SOURCE_VALUE,
-    )
-    expect(props.setSortMode).toHaveBeenCalledWith(
-      MODEL_LIST_SORT_MODES.MODEL_CHEAPEST_FIRST,
-    )
-    expect(props.setSelectedBillingMode).toHaveBeenCalledWith(
-      MODEL_LIST_BILLING_MODES.ALL,
-    )
-    expect(props.setSelectedGroups).toHaveBeenCalledWith([])
-    expect(props.setCurrencyDisplay).not.toHaveBeenCalled()
-    expect(trackProductAnalyticsActionCompletedMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        actionId: PRODUCT_ANALYTICS_ACTION_IDS.EnableModelPriceComparison,
-        result: PRODUCT_ANALYTICS_RESULTS.Success,
-        insights: expect.objectContaining({
-          filterCount: 1,
-        }),
-      }),
-    )
-  })
-
-  it("counts the existing search term when enabling price comparison", async () => {
-    const user = userEvent.setup()
-    renderControlPanel({
-      searchTerm: "gpt",
-    })
-
-    await user.click(screen.getByRole("button", { name: "comparison.cta" }))
-
-    expect(trackProductAnalyticsActionCompletedMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        actionId: PRODUCT_ANALYTICS_ACTION_IDS.EnableModelPriceComparison,
-        result: PRODUCT_ANALYTICS_RESULTS.Success,
-        insights: expect.objectContaining({
-          filterCount: 2,
-        }),
-      }),
-    )
   })
 
   it.each([
@@ -612,6 +714,7 @@ describe("ControlPanel", () => {
         getFilteredResultCount,
       })
 
+      openFilters()
       await user.click(
         screen.getByLabelText("modelCapabilityFilter.options.toolCall"),
       )
@@ -694,6 +797,7 @@ describe("ControlPanel", () => {
       getFilteredResultCount,
     })
 
+    openFilters()
     expect(
       screen.getByLabelText("modelCapabilityFilter.options.imageInput"),
     ).not.toBeDisabled()
@@ -705,26 +809,36 @@ describe("ControlPanel", () => {
     ).not.toBeDisabled()
 
     expect(
-      screen.getByText("modelCapabilityFilter.options.imageInput"),
+      within(screen.getByRole("dialog")).getByText(
+        "modelCapabilityFilter.options.imageInput",
+      ),
     ).toHaveTextContent("0")
     expect(
-      screen.getByText("modelCapabilityFilter.options.audioOutput"),
+      within(screen.getByRole("dialog")).getByText(
+        "modelCapabilityFilter.options.audioOutput",
+      ),
     ).toHaveTextContent("0")
     expect(
-      screen.getByText("modelCapabilityFilter.options.toolCall"),
+      within(screen.getByRole("dialog")).getByText(
+        "modelCapabilityFilter.options.toolCall",
+      ),
     ).toHaveTextContent("2")
     expect(
-      screen
+      within(screen.getByRole("dialog"))
         .getByText("modelCapabilityFilter.options.imageInput")
         .compareDocumentPosition(
-          screen.getByText("modelCapabilityFilter.options.toolCall"),
+          within(screen.getByRole("dialog")).getByText(
+            "modelCapabilityFilter.options.toolCall",
+          ),
         ) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
     expect(
-      screen
+      within(screen.getByRole("dialog"))
         .getByText("modelCapabilityFilter.options.toolCall")
         .compareDocumentPosition(
-          screen.getByText("modelCapabilityFilter.options.audioOutput"),
+          within(screen.getByRole("dialog")).getByText(
+            "modelCapabilityFilter.options.audioOutput",
+          ),
         ) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
     expect(getFilteredResultCount).toHaveBeenCalledWith(
@@ -751,6 +865,7 @@ describe("ControlPanel", () => {
       },
     })
 
+    openFilters()
     expect(
       screen.getByRole("button", {
         name: "modelCapabilityFilter.selectionHint modelCapabilityFilter.coverageHint",
@@ -764,6 +879,7 @@ describe("ControlPanel", () => {
       selectedModelCapabilities: [MODEL_CAPABILITY_FILTER_VALUES.IMAGE_INPUT],
     })
 
+    openFilters()
     expect(
       screen.queryByLabelText("modelCapabilityFilter.options.all"),
     ).not.toBeInTheDocument()
@@ -782,6 +898,7 @@ describe("ControlPanel", () => {
       getFilteredResultCount: undefined,
     })
 
+    openFilters()
     const imageInput = screen.getByLabelText(
       "modelCapabilityFilter.options.imageInput",
     )
@@ -845,6 +962,7 @@ describe("ControlPanel", () => {
       MODEL_LIST_SORT_MODES.VERIFICATION_LATENCY_ASC,
     )
 
+    openFilters()
     await user.click(screen.getByLabelText("verificationResults.filters.fail"))
     expect(props.setSelectedVerificationResults).toHaveBeenCalledWith([
       MODEL_LIST_VERIFICATION_RESULT_FILTERS.PASS,
@@ -859,6 +977,7 @@ describe("ControlPanel", () => {
       setSelectedVerificationResults: undefined,
     })
 
+    openFilters()
     await user.click(screen.getByLabelText("verificationResults.filters.fail"))
 
     expect(trackProductAnalyticsActionCompletedMock).toHaveBeenCalledWith(
@@ -877,6 +996,7 @@ describe("ControlPanel", () => {
       singleSourceGroupRatios: { default: 1, free: 0 },
     })
 
+    openFilters()
     expect(screen.getByRole("checkbox", { name: "default (1x)" })).toBeChecked()
     const vipGroup = screen.getByRole("checkbox", { name: "vip" })
     expect(screen.getByRole("checkbox", { name: "free (0x)" })).toBeVisible()
@@ -889,33 +1009,18 @@ describe("ControlPanel", () => {
     expect(props.setSelectedGroups).toHaveBeenCalledWith(["default", "vip"])
   })
 
-  it("groups search, filters, display settings, and actions by user task", () => {
+  it("opens separate filter and view editors without hiding the search", () => {
     renderControlPanel()
-
-    const searchRegion = screen.getByRole("region", { name: "searchModels" })
-    const filterRegion = screen.getByRole("region", {
+    openFilters()
+    const filterRegion = screen.getByRole("dialog", {
       name: "controlPanelSections.filters",
     })
-
-    expect(within(searchRegion).getByLabelText("searchModels")).toBeVisible()
-    expect(within(searchRegion).getByTestId("field-sortBy")).toBeVisible()
-    expect(within(searchRegion).getByText("totalModels")).toBeVisible()
-    expect(within(searchRegion).getByText("Showing 1 model")).toBeVisible()
-    expect(filterRegion.closest("details")).toBeNull()
-    expect(within(filterRegion).queryByTestId("field-sortBy")).toBeNull()
+    expect(screen.getByLabelText("searchModels")).toBeVisible()
     expect(within(filterRegion).getByTestId("field-billingMode")).toBeVisible()
     expect(within(filterRegion).getByText("userGroup")).toBeVisible()
     expect(
       within(filterRegion).getByText("verificationResults.label"),
     ).toBeVisible()
-    const display = screen.getByRole("group", { name: "displayOptions" })
-    expect(display.closest("details")).toBeNull()
-    expect(display).toBeVisible()
-    expect(
-      screen.getByRole("group", {
-        name: "controlPanelSections.actions",
-      }),
-    ).toBeInTheDocument()
     expect(screen.getByTestId("allGroups")).toHaveAttribute(
       "data-size",
       "default",
@@ -924,19 +1029,10 @@ describe("ControlPanel", () => {
       "data-size",
       "default",
     )
-  })
-
-  it("keeps price comparison settings inside the filter area", () => {
-    renderControlPanel({ sortMode: MODEL_LIST_SORT_MODES.PRICE_ASC })
-
-    const filterRegion = screen.getByRole("region", {
-      name: "controlPanelSections.filters",
-    })
-
+    openFilters()
+    openView()
     expect(
-      within(filterRegion).getByRole("region", {
-        name: "priceComparison.sectionTitle",
-      }),
+      screen.getByRole("group", { name: "controlPanelSections.actions" }),
     ).toBeVisible()
   })
 
@@ -948,6 +1044,7 @@ describe("ControlPanel", () => {
       filteredModels: [{ model: { model_name: "legacy-row" } }],
     })
 
+    openScenario()
     expect(
       screen.getByRole("region", {
         name: "scenario.configure",
@@ -962,13 +1059,13 @@ describe("ControlPanel", () => {
       setPriceComparisonWeights: undefined,
     })
 
+    openScenario()
     const priceRegion = screen.getByRole("region", {
       name: "priceComparison.sectionTitle",
     })
     fireEvent.change(within(priceRegion).getByRole("combobox"), {
       target: { value: "tracelab-coding-agent" },
     })
-    fireEvent.click(within(priceRegion).getByText("priceComparison.customize"))
     fireEvent.change(
       within(priceRegion).getByRole("spinbutton", {
         name: "priceComparison.weights.input",
