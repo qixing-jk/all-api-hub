@@ -12,11 +12,11 @@ import {
   type TempContextTask,
 } from "~/services/protectionBypass/contracts"
 import { AuthTypeEnum } from "~/types"
-import { removeTempWindowCookieRule } from "~/utils/browser/dnrCookieInjector"
 import { normalizeRequestInitForMessage } from "~/utils/browser/requestInitMessage"
 import { sendTabMessageWithRetry } from "~/utils/browser/runtimeMessages"
 
 import type { AuthorizeTempContextAtAcquire } from "./contracts"
+import { releaseFetchContext } from "./releaseFetchContext"
 import { tempWindowBackgroundRuntime } from "./runtime"
 
 type ScanParams = Extract<
@@ -130,10 +130,7 @@ export async function executeTempCheckinFeedbackScan(
             action: RuntimeActionIds.ContentCancelCheckinFeedbackScan,
             requestId,
           }).catch(() => undefined)
-        await Promise.allSettled(
-          [...ruleIds].map((id) => removeTempWindowCookieRule(id)),
-        )
-        await context.release()
+        await releaseFetchContext(ruleIds, context.release)
       }
     })
   } catch {

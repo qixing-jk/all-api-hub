@@ -8,6 +8,7 @@ import {
 } from "react"
 import { useTranslation } from "react-i18next"
 
+import { keySecretFailureMessage } from "~/features/KeyManagement/presentation/keySecretFailure"
 import {
   KEY_MANAGEMENT_DISPLAY_ROW_KINDS,
   type NativeKeyManagementRow,
@@ -306,6 +307,7 @@ export function useCopyKeyDialog(
       if (!account || sourceRef.current !== sourceKey) return
 
       const tracker = startProductAnalyticsAction(copyKeyAnalyticsContext)
+      let keyResolved = false
 
       try {
         const resolvedRuntimeKey = await resolveAccountKeyForUserCommand(
@@ -313,6 +315,7 @@ export function useCopyKeyDialog(
           runtimeKey,
         )
         if (sourceRef.current !== sourceKey) return
+        keyResolved = true
         await navigator.clipboard.writeText(resolvedRuntimeKey.secret)
         if (sourceRef.current !== sourceKey) return
         setCopiedRuntimeKeyId(runtimeKey.id)
@@ -326,12 +329,12 @@ export function useCopyKeyDialog(
         }, 2000)
       } catch (error) {
         if (sourceRef.current !== sourceKey) return
-        logger.error("Failed to copy key to clipboard", { error })
+        const manualCopy = t("keyManagement:copyKeyDialog.copyFailedManual")
         toast.error(
-          getErrorMessage(
-            error,
-            t("keyManagement:copyKeyDialog.copyFailedManual"),
-          ),
+          keyResolved
+            ? manualCopy
+            : (keySecretFailureMessage(error, t) ??
+                getErrorMessage(error, manualCopy)),
         )
         tracker.complete(PRODUCT_ANALYTICS_RESULTS.Failure, {
           errorCategory: PRODUCT_ANALYTICS_ERROR_CATEGORIES.Unknown,

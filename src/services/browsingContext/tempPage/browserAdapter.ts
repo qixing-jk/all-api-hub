@@ -13,7 +13,9 @@ import {
   type TempWindowFallbackPreferences,
 } from "~/services/preferences/tempWindowFallbackPreferences"
 import { userPreferences } from "~/services/preferences/userPreferences"
+import { readAliyunScriptClearance } from "~/services/protectionBypass/aliyunWaf"
 import { AuthTypeEnum } from "~/types"
+import { isChromium } from "~/utils/browser"
 import {
   addAuthMethodHeader,
   AUTH_MODE,
@@ -28,6 +30,7 @@ import {
 import { removeFirefoxTempWindowDownloadBlockRule } from "~/utils/browser/firefoxTempWindowDownloadBlocker"
 import { isProtectionBypassFirefoxEnv } from "~/utils/browser/protectionBypass"
 import { sendTabMessageWithRetry } from "~/utils/browser/runtimeMessages"
+import { executeIsolatedFunction } from "~/utils/browser/scripting"
 import { getTab, updateTab } from "~/utils/browser/tabs"
 import { getErrorMessage } from "~/utils/core/error"
 import { tryParseHttpUrl } from "~/utils/core/urlParsing"
@@ -35,6 +38,13 @@ import { t } from "~/utils/i18n/core"
 
 import { type TempContext, type TempContextTabSnapshot } from "./contracts"
 import { logger, logTempWindow } from "./diagnostics"
+
+// Chrome's declarativeNetRequest API expects lowercase method names.
+const RULE_METHODS = {
+  Get: "get",
+  Post: "post",
+  Delete: "delete",
+} as const
 
 /**
  * Removes any download-block rules installed for a temp-context tab.
@@ -136,8 +146,10 @@ export async function prepareTempContextFetchOptions(params: {
   cookieAuthSessionCookie?: string
   cookieStoreId?: string
   addFirefoxAuthModeHeader?: boolean
+  scriptChallengeRead?: boolean
 }): Promise<{
   ruleIds: number[]
+  firefoxClearance?: { cookie: string; method: string }
   effectiveFetchOptions: RequestInit
 }> {
   const { tabId, url, rawOptions, resolvedAuthType } = params
@@ -155,13 +167,54 @@ export async function prepareTempContextFetchOptions(params: {
           : undefined
       : undefined
 
-  // Chromium-based browsers: for token-auth (credentials=omit) we still need WAF cookies,
-  // but MUST exclude session cookies to prevent cross-account contamination (issue #204).
+  const firefox = isProtectionBypassFirefoxEnv()
   if (
-    !isProtectionBypassFirefoxEnv() &&
-    rawOptions.credentials === "omit" &&
-    !sessionCookie?.trim()
+    params.scriptChallengeRead &&
+    resolvedAuthType === AuthTypeEnum.AccessToken &&
+    rawOptions.credentials === "omit"
   ) {
+    // A browser login may use any cookie name. Never fall through to the
+    // browser cookie store when the exact clearance rule is unavailable.
+    const method = rawOptions.method?.toLowerCase()
+    if (
+      (method !== RULE_METHODS.Get && method !== RULE_METHODS.Post) ||
+      !/^Bearer \S+$/i.test(
+        new Headers(rawOptions.headers).get("authorization") ?? "",
+      ) ||
+      (!firefox && !isChromium())
+    ) {
+      return { ruleIds: [], effectiveFetchOptions: rawOptions }
+    }
+    const cookieHeader = await executeIsolatedFunction(
+      tabId,
+      readAliyunScriptClearance,
+      [new URL(url).origin],
+    ).catch(() => undefined)
+    if (!cookieHeader) return { ruleIds: [], effectiveFetchOptions: rawOptions }
+    if (firefox) {
+      return {
+        ruleIds: [],
+        effectiveFetchOptions: rawOptions,
+        firefoxClearance: {
+          cookie: cookieHeader,
+          method: method.toUpperCase(),
+        },
+      }
+    }
+    const ruleId = await applyTempWindowCookieRule({
+      tabId,
+      url,
+      cookieHeader,
+      exactRequestMethod: method,
+    })
+    return {
+      ruleIds: ruleId ? [ruleId] : [],
+      effectiveFetchOptions: rawOptions,
+    }
+  }
+
+  // Ordinary Chromium token requests retain the existing Cookie policy.
+  if (!firefox && rawOptions.credentials === "omit" && !sessionCookie?.trim()) {
     const cookieHeader = await getCookieHeaderForUrl(url, {
       includeSession: false,
       ...(params.cookieStoreId ? { storeId: params.cookieStoreId } : {}),
@@ -196,11 +249,11 @@ export async function prepareTempContextFetchOptions(params: {
         sessionCookie,
       )
 
-      if (!isProtectionBypassFirefoxEnv()) {
+      if (!firefox) {
         // Weiwan verifies the saved login for one key write in this tab.
         const method = rawOptions.method?.toLowerCase()
         const weiwanKeyWrite =
-          (method === "post" || method === "delete") &&
+          (method === RULE_METHODS.Post || method === RULE_METHODS.Delete) &&
           WEIWAN_ORIGINS.some((origin) =>
             url.startsWith(`${origin}/api/token/`),
           )
@@ -240,7 +293,7 @@ export async function prepareTempContextFetchOptions(params: {
 
   // Firefox cookie interceptor: add auth-mode header so the webRequest layer knows
   // whether to include session cookies for this request.
-  if (params.addFirefoxAuthModeHeader && isProtectionBypassFirefoxEnv()) {
+  if (params.addFirefoxAuthModeHeader && firefox) {
     const mode =
       resolvedAuthType === AuthTypeEnum.Cookie
         ? AUTH_MODE.COOKIE_AUTH_MODE

@@ -3,12 +3,18 @@ import {
   ApiError,
   type ApiErrorCode,
 } from "~/services/apiTransport/errors"
+import {
+  HTTP_METHODS,
+  isSafeHttpMethod,
+} from "~/services/apiTransport/httpMethods"
 import { fetchApiResponse } from "~/services/apiTransport/request"
 import { notifyApiTransportObserver } from "~/services/apiTransport/requestExecution"
-import type {
-  ApiServiceRequest,
-  ApiTransportResponse,
+import {
+  API_OPERATION_SEMANTICS,
+  type ApiServiceRequest,
+  type ApiTransportResponse,
 } from "~/services/apiTransport/type"
+import { TEMP_WINDOW_RESPONSE_TYPES } from "~/types/tempWindowFetch"
 import { isRecord } from "~/utils/core/object"
 
 /** Malformed console payloads are protocol errors, never partial data. */
@@ -47,18 +53,18 @@ async function fetchBananaRouterResponse(
   endpoint: string,
   options: RequestInit = {},
 ): Promise<ApiTransportResponse<unknown>> {
-  const method = (options.method ?? "GET").toUpperCase()
+  const method = (options.method ?? HTTP_METHODS.Get).toUpperCase()
+  const isRead = isSafeHttpMethod(method)
   const response = await fetchApiResponse<unknown>(
     {
       ...request,
       // Identity/inventory reads do not establish that a mutation was sent.
-      observer: ["GET", "HEAD", "OPTIONS"].includes(method)
-        ? undefined
-        : request.observer,
+      observer: isRead ? undefined : request.observer,
     },
     {
       endpoint,
-      responseType: "text",
+      responseType: TEMP_WINDOW_RESPONSE_TYPES.Text,
+      operationSemantics: isRead ? API_OPERATION_SEMANTICS.Read : undefined,
       options: { cache: "no-store", ...options },
       currentTabTransport: "disabled",
     },
@@ -87,7 +93,7 @@ async function fetchBananaRouterResponse(
     )
   }
   // Accepted writes answer 200 with an empty object.
-  if (!["GET", "HEAD", "OPTIONS"].includes(method))
+  if (!isRead)
     notifyApiTransportObserver(request.observer, "onMutationAccepted")
   return response
 }

@@ -18,6 +18,7 @@ import {
   PRODUCT_ANALYTICS_TARGET_STATES,
 } from "~/services/productAnalytics/contracts"
 import { AuthTypeEnum } from "~/types"
+import { buildKeyRevealPermissionError } from "~~/tests/test-utils/accountKeyFixtures"
 import { buildNewApiToken } from "~~/tests/test-utils/factories"
 import { render } from "~~/tests/test-utils/render"
 
@@ -172,6 +173,40 @@ describe("AccountActionButtons", () => {
     )
   })
 
+  it.each([
+    {
+      error: new Error("unavailable"),
+      message: "keyManagement:messages.revealFailed",
+    },
+    {
+      error: buildKeyRevealPermissionError(),
+      message: "keyManagement:messages.keyRevealPermission",
+    },
+  ])(
+    "reports $message for a secret read failure and opens the list",
+    async ({ error, message }) => {
+      fetchAccountTokensMock.mockResolvedValueOnce([
+        buildNewApiToken({ key: "abc****xyz" }),
+      ])
+      resolveDisplayAccountRuntimeKeySecretMock.mockRejectedValueOnce(error)
+      const user = userEvent.setup()
+      const onCopyKey = vi.fn()
+      render(
+        <AccountActionButtons
+          site={buildDisplaySiteData({ id: "masked" })}
+          onCopyKey={onCopyKey}
+          onDeleteAccount={vi.fn()}
+        />,
+      )
+      await user.click(
+        screen.getByRole("button", { name: "account:actions.copyKey" }),
+      )
+      await waitFor(() => expect(onCopyKey).toHaveBeenCalled())
+      expect(toastErrorMock).toHaveBeenCalledWith(message)
+      expect(clipboardWriteTextMock).not.toHaveBeenCalled()
+    },
+  )
+
   it("distinguishes a clipboard rejection from loading keys and retains inventory recovery", async () => {
     fetchAccountTokensMock.mockResolvedValueOnce([
       buildNewApiToken({ key: "sk-single" }),
@@ -193,6 +228,7 @@ describe("AccountActionButtons", () => {
       screen.getByRole("button", { name: "account:actions.copyKey" }),
     )
     await waitFor(() => expect(onCopyKey).toHaveBeenCalled())
+    expect(toastErrorMock).toHaveBeenCalledWith("common:feedback.copyFailed")
     expect(completeProductAnalyticsActionMock).toHaveBeenCalledWith(
       PRODUCT_ANALYTICS_RESULTS.Failure,
       expect.objectContaining({

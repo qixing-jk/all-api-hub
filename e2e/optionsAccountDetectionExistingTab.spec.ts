@@ -21,6 +21,7 @@ import {
   getManifestRequiredPermissions,
   getPlasmoStorageJsonValue,
   getServiceWorker,
+  readTempWindowCookieOverrides,
   requestAndExpectOptionalPermissions,
 } from "~~/e2e/utils/extensionState"
 import { openAccountManagementPage } from "~~/e2e/utils/realSite/accountAdd"
@@ -212,22 +213,7 @@ test.describe("upgraded AnyRouter deployment", () => {
     })
     const worker = await getServiceWorker(context)
     const readProbeCookies = () =>
-      worker.evaluate(async (url) => {
-        const rules = await chrome.declarativeNetRequest.getSessionRules()
-        return rules
-          .filter(
-            ({ condition }) =>
-              condition.tabIds?.length === 1 &&
-              condition.regexFilter &&
-              new RegExp(condition.regexFilter).test(url),
-          )
-          .flatMap(({ action }) => action.requestHeaders ?? [])
-          .filter(
-            ({ header, operation }) =>
-              header.toLowerCase() === "cookie" && operation === "set",
-          )
-          .map(({ value }) => value ?? "")
-      }, `${baseUrl}/api/user/self`)
+      readTempWindowCookieOverrides(worker, `${baseUrl}/api/user/self`)
     await context.route(`${baseUrl}/api/user/self`, async (route) => {
       const request = route.request()
       const authorization = request.headers().authorization

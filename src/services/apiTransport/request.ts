@@ -8,17 +8,18 @@ import {
   resolveCurrentTabFetchContext,
 } from "~/services/apiTransport/currentTabTransport"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
+import { HTTP_METHODS } from "~/services/apiTransport/httpMethods"
 import { createMinIntervalLimiter } from "~/services/apiTransport/minIntervalLimiter"
 import { isReplaySafeRemoteFetch } from "~/services/apiTransport/remoteLifecycle"
 import { executePreparedRequest } from "~/services/apiTransport/requestExecution"
 import {
   assertNotDirectProtectionResponse,
   assertNotProtectionResponse,
+  DIRECT_HTML_CHALLENGE,
   extractDataFromApiResponseBody,
   isApiResponseBody,
   isClassifiedProtectionResponseError,
   isReplaySafeDirectHtmlResponseError,
-  recordReplaySafeDirectHtmlResponse,
 } from "~/services/apiTransport/response"
 import { withSafariNativeCookieSession } from "~/services/apiTransport/safariNativeCookie"
 import type {
@@ -31,14 +32,16 @@ import type {
 } from "~/services/apiTransport/type"
 import {
   API_AUTH_TOKEN_MODES,
+  API_OPERATION_SEMANTICS,
   API_TRANSPORT_CURRENT_TAB_FALLBACK_MODES,
   summarizeApiTransportFetchContext,
 } from "~/services/apiTransport/type"
 import { observePricingWire } from "~/services/modelPricing/audit/session"
 import { AuthTypeEnum } from "~/types"
-import type {
-  TempWindowFetch,
-  TempWindowResponseType,
+import {
+  TEMP_WINDOW_RESPONSE_TYPES as RESPONSE_TYPES,
+  type TempWindowFetch,
+  type TempWindowResponseType,
 } from "~/types/tempWindowFetch"
 import {
   addAuthMethodHeader,
@@ -51,7 +54,10 @@ import {
   normalizeHeaderInit,
   type DispatchBoundRequestInit,
 } from "~/utils/browser/requestInitMessage"
-import { executeWithTempWindowFallback } from "~/utils/browser/tempWindowFetch"
+import {
+  executeWithTempWindowFallback,
+  matchesTempWindowFallbackAllowlist,
+} from "~/utils/browser/tempWindowFetch"
 import { isTestMode } from "~/utils/core/environment"
 import { createLogger } from "~/utils/core/logger"
 import { joinUrl } from "~/utils/core/url"
@@ -63,12 +69,17 @@ import { t } from "~/utils/i18n/core"
 
 export { notifyApiTransportObserver } from "~/services/apiTransport/requestExecution"
 
+/** JSON is the default for both direct and temporary-page API reads. */
+function resolveResponseType(options: FetchApiOptions) {
+  return options.responseType ?? RESPONSE_TYPES.Json
+}
+
 type JsonFetchApiOptions = Omit<FetchApiOptions, "responseType"> & {
-  responseType?: "json"
+  responseType?: typeof RESPONSE_TYPES.Json
 }
 
 type NonJsonFetchApiOptions = Omit<FetchApiOptions, "responseType"> & {
-  responseType: Exclude<TempWindowResponseType, "json">
+  responseType: Exclude<TempWindowResponseType, typeof RESPONSE_TYPES.Json>
 }
 
 type NormalizedAuthContext = Pick<
@@ -215,7 +226,7 @@ const createBaseRequest = (
   credentials: RequestCredentials,
   options: RequestInit = {},
 ): RequestInit => {
-  const method = (options.method ?? "GET").toUpperCase()
+  const method = (options.method ?? HTTP_METHODS.Get).toUpperCase()
   const requestOptions = { ...options }
   delete requestOptions.credentials
   delete requestOptions.headers
@@ -224,7 +235,9 @@ const createBaseRequest = (
   const defaultHeaders: Record<string, string> = {
     ...normalizeHeaderInit(headers),
     // 非 GET 请求自动加 Content-Type
-    ...(method !== "GET" ? { "Content-Type": "application/json" } : {}),
+    ...(method !== HTTP_METHODS.Get
+      ? { "Content-Type": "application/json" }
+      : {}),
   }
   const callerHeaders = normalizeHeaderInit(options.headers)
   const callerHeaderNames = new Set(
@@ -287,19 +300,20 @@ const readApiResponse = async <T>(
   response: Response,
   endpoint: string | undefined,
   responseType: TempWindowResponseType,
+  retryReadOnScriptChallenge: boolean,
 ): Promise<AcquiredTransportResponse<T>> => {
   const contentType = response.headers.get("content-type") || ""
 
-  if (responseType === "json") {
+  if (responseType === RESPONSE_TYPES.Json) {
     assertNotDirectProtectionResponse(response, endpoint)
     if (response.ok && contentType && !/\bjson\b/i.test(contentType)) {
       const body = await response.text()
-      try {
-        assertNotProtectionResponse(body, response.status, endpoint)
-      } catch (error) {
-        recordReplaySafeDirectHtmlResponse(error, response)
-        throw error
-      }
+      assertNotDirectProtectionResponse(
+        response,
+        endpoint,
+        body,
+        retryReadOnScriptChallenge ? responseType : undefined,
+      )
       const error = new ApiError(
         `响应 content type mismatch: expected JSON but got ${contentType}`,
         response.status,
@@ -313,7 +327,7 @@ const readApiResponse = async <T>(
   let body: T
   try {
     body =
-      responseType === "json" &&
+      responseType === RESPONSE_TYPES.Json &&
       !response.ok &&
       contentType &&
       !/\bjson\b/i.test(contentType)
@@ -340,8 +354,10 @@ const readApiResponse = async <T>(
     throw error
   }
 
-  if (responseType === "json")
+  if (responseType === RESPONSE_TYPES.Json)
     assertNotProtectionResponse(body, response.status, endpoint)
+  else if (responseType === RESPONSE_TYPES.Text && retryReadOnScriptChallenge)
+    assertNotDirectProtectionResponse(response, endpoint, body, responseType)
   return {
     ok: response.ok,
     status: response.status,
@@ -374,30 +390,67 @@ function normalizeMessageFetchResponse<T>(
   }
 }
 
-/** Restricts browser session recovery to an opted-in, same-origin HTTPS Bearer request. */
-function resolveBrowserSessionFallback(
+/** Check the final API destination before allowing same-origin Bearer recovery. */
+function isSameOriginBearerRequest(
   request: ApiTransportRequest,
   options: FetchApiOptions,
   requestUrl: string,
-): FetchApiOptions["browserSessionFallback"] {
-  const fallback = options.browserSessionFallback
+): boolean {
   if (
-    !fallback ||
     request.fetchContext ||
     request.auth?.authType !== AuthTypeEnum.AccessToken ||
     !request.auth.accessToken?.trim() ||
     (options.authTokenMode ?? API_AUTH_TOKEN_MODES.Bearer) !==
       API_AUTH_TOKEN_MODES.Bearer
   )
-    return undefined
+    return false
 
   const browserOrigin = tryParseHttpUrl(request.baseUrl)
-  return browserOrigin?.protocol === "https:" &&
+  return (
+    browserOrigin?.protocol === "https:" &&
     !browserOrigin.username &&
     !browserOrigin.password &&
     browserOrigin.origin === tryParseHttpUrl(requestUrl)?.origin
-    ? fallback
-    : undefined
+  )
+}
+
+/** JSON GET already permits fallback. POST and text reads require explicit read intent. */
+function canRecoverReadScriptChallenge(
+  request: ApiTransportRequest,
+  options: FetchApiOptions,
+  url: string,
+  fetchOptions: RequestInit,
+): boolean {
+  const jsonGet =
+    resolveResponseType(options) === RESPONSE_TYPES.Json &&
+    fetchOptions.method === HTTP_METHODS.Get &&
+    options.operationSemantics !== API_OPERATION_SEMANTICS.Mutation
+  const explicitRead =
+    options.operationSemantics === API_OPERATION_SEMANTICS.Read &&
+    (fetchOptions.method === HTTP_METHODS.Post ||
+      (options.responseType === RESPONSE_TYPES.Text &&
+        fetchOptions.method === HTTP_METHODS.Get))
+  if (
+    (!jsonGet && !explicitRead) ||
+    options.browserSessionFallback ||
+    options.options?.useNativeSessionCookies ||
+    !isSameOriginBearerRequest(request, options, url) ||
+    (!options.tempWindowFallback?.scriptChallengeReadOnly &&
+      !matchesTempWindowFallbackAllowlist(
+        DIRECT_HTML_CHALLENGE,
+        options.tempWindowFallback,
+      ))
+  )
+    return false
+
+  // Caller headers can replace the generated Bearer or request session cookies.
+  const headers = new Headers(fetchOptions.headers)
+  return (
+    headers.get("authorization") === `Bearer ${request.auth.accessToken}` &&
+    !headers.has("cookie") &&
+    !headers.has(COOKIE_SESSION_OVERRIDE_HEADER_NAME) &&
+    headers.get(COOKIE_AUTH_HEADER_NAME) !== AUTH_MODE.COOKIE_AUTH_MODE
+  )
 }
 
 /**
@@ -424,7 +477,7 @@ const _fetchApiWithMapper = async <T, TResult>(
     )
   }
   request = withSafariNativeCookieSession(request)
-  const responseType = options.responseType ?? "json"
+  const responseType = resolveResponseType(options)
   const { baseUrl, accountId } = request
   const userId = request.auth?.userId
 
@@ -445,11 +498,11 @@ const _fetchApiWithMapper = async <T, TResult>(
     cookie: request.auth?.cookie,
   }
 
-  const browserSessionFallback = resolveBrowserSessionFallback(
-    request,
-    options,
-    url,
-  )
+  const browserSessionFallback =
+    options.browserSessionFallback &&
+    isSameOriginBearerRequest(request, options, url)
+      ? options.browserSessionFallback
+      : undefined
   const fetchOptions = await createAuthRequest(
     resolvedAuth,
     {
@@ -549,7 +602,7 @@ const _fetchApiWithMapper = async <T, TResult>(
       const observeResponse = (response: AcquiredTransportResponse<T>) => {
         if (response.status === 429)
           onRateLimit(response.headers["retry-after"])
-        if (responseType === "json")
+        if (responseType === RESPONSE_TYPES.Json)
           assertNotProtectionResponse(
             response.body,
             response.status,
@@ -567,7 +620,7 @@ const _fetchApiWithMapper = async <T, TResult>(
         observeResponse(response)
         return mapResponse(response)
       }
-      const primaryRequest = async () => {
+      const primaryRequest = async (retryReadOnScriptChallenge = false) => {
         // On resumption, give the original response to the normal policy and
         // browser fallback. Never send the direct mutation a second time.
         if (pendingChallenge) throw pendingChallenge
@@ -575,6 +628,7 @@ const _fetchApiWithMapper = async <T, TResult>(
           await dispatch(),
           options.endpoint,
           responseType,
+          retryReadOnScriptChallenge,
         )
         return await mapObservedResponse(response)
       }
@@ -616,6 +670,16 @@ const _fetchApiWithMapper = async <T, TResult>(
             throw error
           }
         }
+        // Only requests admitted to this fallback may reclassify text as a
+        // challenge. Private, signed and direct-only requests keep the raw body.
+        const retryReadOnScriptChallenge =
+          !dispatchedContext.forceTempWindow &&
+          canRecoverReadScriptChallenge(
+            request,
+            options,
+            url,
+            dispatchedFetchOptions,
+          )
         return await executeWithTempWindowFallback(
           {
             ...dispatchedContext,
@@ -624,8 +688,19 @@ const _fetchApiWithMapper = async <T, TResult>(
             beforeDispatch,
             transportLifecycleObserver: { onDispatch, onResponse },
           },
-          primaryRequest,
+          () => primaryRequest(retryReadOnScriptChallenge),
           (response) => {
+            if (
+              retryReadOnScriptChallenge &&
+              responseType === RESPONSE_TYPES.Text &&
+              response.status === DIRECT_HTML_CHALLENGE.statusCode
+            )
+              assertNotProtectionResponse(
+                response.data,
+                response.status,
+                options.endpoint,
+                response.headers,
+              )
             observeResponse(
               normalizeMessageFetchResponse<T>(response, options.endpoint),
             )
@@ -686,7 +761,7 @@ const _fetchApi = async <T>(
   onlyData: boolean = false,
   decodeApplicationError: boolean = onlyData,
 ): Promise<T | ApiResponse<T>> => {
-  const responseType = options.responseType ?? "json"
+  const responseType = resolveResponseType(options)
   const compatibilityContext = {
     endpoint: options.endpoint,
     responseType,
@@ -739,7 +814,7 @@ export async function fetchApiData<T>(
   request: ApiTransportRequest,
   options: FetchApiOptions,
 ): Promise<T> {
-  if (options.responseType && options.responseType !== "json") {
+  if (options.responseType && options.responseType !== RESPONSE_TYPES.Json) {
     throw new ApiError(
       t("messages:errors.api.onlyJsonSupported"),
       undefined,
@@ -748,7 +823,7 @@ export async function fetchApiData<T>(
   }
   return (await _fetchApi(
     request,
-    { ...options, responseType: "json" },
+    { ...options, responseType: RESPONSE_TYPES.Json },
     true,
   )) as T
 }
@@ -791,15 +866,15 @@ export async function fetchApi<T>(
     false,
     _normalResponseType === true,
   )
-  const responseType = options.responseType ?? "json"
+  const responseType = resolveResponseType(options)
   if (!_normalResponseType) {
-    if (responseType !== "json") {
+    if (responseType !== RESPONSE_TYPES.Json) {
       return response as T
     }
     return response as ApiResponse<T>
   }
 
-  if (responseType !== "json") {
+  if (responseType !== RESPONSE_TYPES.Json) {
     return response as T
   }
 
@@ -822,13 +897,13 @@ async function parseResponseByType<T>(
   endpoint?: string,
 ): Promise<ApiResponse<T> | T> {
   switch (responseType) {
-    case "text":
+    case RESPONSE_TYPES.Text:
       return (await response.text()) as T
-    case "arrayBuffer":
+    case RESPONSE_TYPES.ArrayBuffer:
       return (await response.arrayBuffer()) as T
-    case "blob":
+    case RESPONSE_TYPES.Blob:
       return (await response.blob()) as T
-    case "json":
+    case RESPONSE_TYPES.Json:
     default: {
       const text = await response.text()
       try {

@@ -3,6 +3,7 @@ import { createServer, type RequestListener } from "node:http"
 import { createServer as createHttpsServer } from "node:https"
 import type { AddressInfo } from "node:net"
 
+import { RuntimeActionIds } from "~/constants/runtimeActions"
 import { TEMP_CONTEXT_MODES } from "~/constants/tempContextMode"
 import { createDefaultAccountStorageConfig } from "~/services/accounts/editing/accountDefaults"
 import { createCompatibilityCheckInConfig } from "~/services/checkin/autoCheckin/configuration/compatibilityConfig"
@@ -14,13 +15,15 @@ import {
   PROTECTION_BYPASS_EXECUTION_KINDS,
   PROTECTION_BYPASS_EXECUTION_VERSION,
   PROTECTION_BYPASS_USER_COMMANDS,
+  TEMP_CONTEXT_TASK_KINDS,
 } from "~/services/protectionBypass/contracts"
 import { AutoCheckinMessageTypes } from "~/services/runtimeMessaging/messageTypes"
+import { AuthTypeEnum } from "~/types"
 import type { AutoCheckinStatus } from "~/types/autoCheckin"
 import { TEMP_WINDOW_REQUEST_SOURCES } from "~/types/tempWindowFetch"
 import { createStoredAccount } from "~~/e2e/utils/commonUserFlows"
 
-import { expect, test } from "./extensionTest"
+import { expect, test, type FirefoxExtension } from "./extensionTest"
 
 const cookieInterceptorPermissions = [
   "cookies",
@@ -56,6 +59,35 @@ function createLoopbackHttpsServer(handler: RequestListener) {
     { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
   )
   return createHttpsServer({ key: pem, cert: pem }, handler)
+}
+
+async function enableCookieInterception(options: FirefoxExtension) {
+  // Grant the declared optional permissions in this disposable test profile.
+  // Permission prompts themselves are covered by the Firefox transport specs.
+  const granted = await options.driver.executeAsyncScript(
+    `
+      const done = arguments[arguments.length - 1]
+      const { ExtensionPermissions } = ChromeUtils.importESModule(
+        'resource://gre/modules/ExtensionPermissions.sys.mjs',
+      )
+      const { ExtensionParent } = ChromeUtils.importESModule(
+        'resource://gre/modules/ExtensionParent.sys.mjs',
+      )
+      const [id, permissions] = arguments
+      ExtensionPermissions.add(id, { permissions, origins: [] },
+        ExtensionParent.GlobalManager.extensionMap.get(id))
+        .then(() => done(true), error => done(String(error)))
+    `,
+    options.extensionId,
+    cookieInterceptorPermissions,
+  )
+  expect(granted).toBe(true)
+  expect(
+    await options.evaluateAsync(
+      `browser.permissions.contains({ permissions: ${JSON.stringify(cookieInterceptorPermissions)} })`,
+    ),
+  ).toBe(true)
+  await options.driver.executeScript("Services.io.offline = false")
 }
 
 for (const protectedMethod of [undefined, "GET", "POST"] as const) {
@@ -181,34 +213,7 @@ for (const protectedMethod of [undefined, "GET", "POST"] as const) {
         await options.evaluateAsync(
           `browser.storage.local.set(${JSON.stringify(values)}).then(() => true)`,
         )
-        // Grant the declared optional permissions in this disposable test profile.
-        // Permission prompts themselves are covered by the Firefox transport specs.
-        const granted = await firefoxExtension.driver.executeAsyncScript(
-          `
-      const done = arguments[arguments.length - 1]
-      const { ExtensionPermissions } = ChromeUtils.importESModule(
-        'resource://gre/modules/ExtensionPermissions.sys.mjs',
-      )
-      const { ExtensionParent } = ChromeUtils.importESModule(
-        'resource://gre/modules/ExtensionParent.sys.mjs',
-      )
-      const [id, permissions] = arguments
-      ExtensionPermissions.add(id, { permissions, origins: [] },
-        ExtensionParent.GlobalManager.extensionMap.get(id))
-        .then(() => done(true), error => done(String(error)))
-    `,
-          firefoxExtension.extensionId,
-          cookieInterceptorPermissions,
-        )
-        expect(granted).toBe(true)
-        expect(
-          await options.evaluateAsync(
-            `browser.permissions.contains({ permissions: ${JSON.stringify(cookieInterceptorPermissions)} })`,
-          ),
-        ).toBe(true)
-        await firefoxExtension.driver.executeScript(
-          "Services.io.offline = false",
-        )
+        await enableCookieInterception(options)
         if (protectedMethod) {
           for (const [name, value] of [
             ["session", "browser-session"],
@@ -280,3 +285,84 @@ for (const protectedMethod of [undefined, "GET", "POST"] as const) {
     },
   )
 }
+
+test("Firefox retries a challenged New API draft with only the entered Bearer and script clearance", async ({
+  firefoxExtension,
+}) => {
+  const clearance = "acw_sc__v2=" + "a".repeat(40)
+  const reads: unknown[] = []
+  const server = createLoopbackHttpsServer((request, response) => {
+    if (request.url === "/api/user/self") {
+      reads.push({
+        cookie: request.headers.cookie,
+        authorization: request.headers.authorization,
+        privateHeaders: Object.keys(request.headers).filter((name) =>
+          name.startsWith("all-api-hub"),
+        ),
+      })
+      if (request.headers.cookie !== clearance)
+        return response
+          .writeHead(200, { "content-type": "text/html" })
+          .end('<html><script>const marker = "acw_sc__v2"</script></html>')
+      return response
+        .writeHead(200, { "content-type": "application/json" })
+        .end(JSON.stringify({ success: true, data: { id: 1 } }))
+    }
+    response
+      .writeHead(200, {
+        "content-type": "text/html",
+        "set-cookie": [
+          clearance + "; Secure",
+          "session=other; Secure; HttpOnly",
+          "other_login=another; Secure",
+        ],
+      })
+      .end("<html>Local token fixture</html>")
+  })
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject)
+    server.listen(0, "127.0.0.1", resolve)
+  })
+  try {
+    const originUrl = `https://127.0.0.1:${(server.address() as AddressInfo).port}`
+    const options = firefoxExtension.page("options.html")
+    await options.openInTab()
+    await enableCookieInterception(options)
+    const command = {
+      action: RuntimeActionIds.ProtectionBypassExecuteTask,
+      execution: {
+        version: PROTECTION_BYPASS_EXECUTION_VERSION,
+        kind: PROTECTION_BYPASS_EXECUTION_KINDS.UserCommand,
+        command: PROTECTION_BYPASS_USER_COMMANDS.AddAccount,
+        surface: TEMP_WINDOW_REQUEST_SOURCES.Options,
+      },
+      task: {
+        kind: TEMP_CONTEXT_TASK_KINDS.ApiFallbackFetch,
+        params: {
+          originUrl,
+          fetchUrl: originUrl + "/api/user/self",
+          authType: AuthTypeEnum.AccessToken,
+          scriptChallengeRead: true,
+          fetchOptions: {
+            method: "GET",
+            credentials: "omit",
+            headers: { Authorization: "Bearer draft" },
+          },
+        },
+      },
+    }
+    const result = await options.evaluateAsync(
+      `browser.runtime.sendMessage(${JSON.stringify(command)})`,
+    )
+    expect(reads, JSON.stringify(result)).toEqual([
+      { cookie: clearance, authorization: "Bearer draft", privateHeaders: [] },
+    ])
+    expect(result).toMatchObject({
+      success: true,
+      data: { success: true, data: { id: 1 } },
+    })
+  } finally {
+    server.closeAllConnections()
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+  }
+})

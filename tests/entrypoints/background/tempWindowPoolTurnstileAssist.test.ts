@@ -199,7 +199,7 @@ describe("tempWindowPool Turnstile assist turns", () => {
         "X-Auth-Mode": mode,
       }))
     applyTempWindowCookieRuleMock.mockReset().mockResolvedValue(null)
-    removeTempWindowCookieRuleMock.mockReset().mockResolvedValue(undefined)
+    removeTempWindowCookieRuleMock.mockReset().mockResolvedValue(true)
     applyTempWindowDownloadBlockRuleMock.mockReset().mockResolvedValue(null)
     removeTempWindowDownloadBlockRuleMock
       .mockReset()

@@ -437,6 +437,7 @@
     "keyCopied": "La clave {{name}} se copió al portapapeles",
     "keyDeleted": "Clave {{name}} eliminada",
     "keyDeletedSimple": "Clave eliminada",
+    "keyRevealPermission": "Para ver o copiar la clave completa, usa un token de acceso con el permiso api_key:reveal.",
     "keySiteTypeMismatch": "Este sitio corresponde a {{suggestedType}}, pero la cuenta está configurada como {{storedType}}. Cambia el Tipo de sitio a {{suggestedType}} en 'Editar cuenta' y vuelve a intentarlo.",
     "keyUpdated": "Clave {{name}} actualizada",
     "keyUpdatedSimple": "Clave actualizada",

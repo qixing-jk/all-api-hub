@@ -1,16 +1,24 @@
 import { generateKeyPairSync, randomBytes } from "node:crypto"
 
 import { SITE_TYPES } from "~/constants/siteType"
-import { ACCOUNT_MANAGEMENT_TEST_IDS } from "~/features/AccountManagement/testIds"
+import {
+  ACCOUNT_MANAGEMENT_TEST_IDS,
+  getAccountManagementListItemTestId,
+} from "~/features/AccountManagement/testIds"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
 import {
+  createStoredAccount,
   E2E_NEW_API_RC22_AUTH,
   forceExtensionLanguage,
+  seedStoredAccounts,
   seedUserPreferences,
   stubLlmMetadataIndex,
   stubNewApiSiteRoutes,
 } from "~~/e2e/utils/commonUserFlows"
-import { getServiceWorker } from "~~/e2e/utils/extensionState"
+import {
+  getServiceWorker,
+  readTempWindowCookieOverrides,
+} from "~~/e2e/utils/extensionState"
 import { parallelizeShardableSpec } from "~~/e2e/utils/parallelizeShardableSpec"
 import {
   autoDetectAccountFromAddDialog,
@@ -623,6 +631,128 @@ for (const trigger of ["paste", "pause", "blur", "Enter"] as const) {
           views: tokenSetupViews,
         })
       }
+    } finally {
+      await site.close()
+    }
+  })
+}
+
+for (const mode of ["add", "edit"] as const) {
+  test(`verifies the entered token after a script challenge on ${mode}`, async ({
+    context,
+    page,
+    extensionId,
+    extensionDir,
+  }) => {
+    const origin = "https://verify-script.example.invalid"
+    const token = "nap_entered-token"
+    const endpoint = origin + "/api/user/self"
+    const clearance = "a".repeat(40)
+    const worker = await getServiceWorker(context)
+    await forceExtensionLanguage(page, "en")
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await stubLlmMetadataIndex(context)
+    await stubNewApiSiteRoutes(context, {
+      baseUrl: origin,
+      dashboardAuthMode: "auth-bundle",
+    })
+    await context.route(origin + "/api/user/access_tokens**", (route) =>
+      route.fulfill({ json: { success: true, data: { items: [] } } }),
+    )
+    await seedUserPreferences(worker, {
+      autoFillCurrentSiteUrlOnAccountAdd: false,
+      tempWindowFallback: { enabled: true, tempContextMode: "tab" },
+    })
+    const account = createStoredAccount({
+      site_url: origin,
+      site_type: SITE_TYPES.NEW_API,
+    })
+    if (mode === "edit") await seedStoredAccounts(worker, [account])
+    const site = await context.newPage()
+    try {
+      await site.goto(origin)
+      await openAccountManagementPage({ page, extensionId })
+      if (mode === "add") {
+        await autoDetectAccountFromAddDialog(page, origin)
+        await expect(
+          page.getByRole("heading", { name: /Add an Access Token/ }),
+        ).toBeVisible()
+      } else {
+        const row = page.getByTestId(
+          getAccountManagementListItemTestId(account.id),
+        )
+        await row.hover()
+        await row.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.rowEditButton).click()
+      }
+      const dialog = page.getByRole("dialog")
+      const input = dialog.getByTestId(
+        ACCOUNT_MANAGEMENT_TEST_IDS.accessTokenInput,
+      )
+      await expect(input).toBeVisible()
+      await context.addCookies([
+        {
+          url: origin,
+          name: "session",
+          value: "other-account",
+          httpOnly: true,
+        },
+        { url: origin, name: "other_login", value: "another-login" },
+        { url: origin, name: "acw_sc__v2", value: clearance },
+      ])
+      const attempts: string[] = []
+      await context.route(endpoint, async (route) => {
+        const request = route.request()
+        const fromPage =
+          !request.serviceWorker() &&
+          request.frame().page() !== site &&
+          new URL(request.frame().url()).origin === origin
+        attempts.push(fromPage ? "page" : "direct")
+        const headers = await request.allHeaders()
+        expect(request.method()).toBe("GET")
+        expect(headers.authorization).toBe(`Bearer ${token}`)
+        expect(headers["new-api-user"]).toBe("1")
+        // Playwright intercepts before Chromium applies the tab-scoped rule.
+        expect(headers.cookie).toBeUndefined()
+        expect(await readTempWindowCookieOverrides(worker, endpoint)).toEqual(
+          fromPage ? [`acw_sc__v2=${clearance}`] : [],
+        )
+        if (!fromPage)
+          return route.fulfill({
+            contentType: "text/html",
+            body: '<html><script>const marker = "acw_sc__v2"</script></html>',
+          })
+        return route.fulfill({ json: { success: true, data: { id: 1 } } })
+      })
+      if (mode === "add") await pasteAccessToken(input, token)
+      else {
+        await input.fill(token)
+        await dialog
+          .getByRole("button", { name: "Verify access token", exact: true })
+          .click()
+      }
+      const feedback = dialog
+        .getByRole("status")
+        .filter({ hasText: verifiedTokenMessage })
+      await expect(feedback).toBeVisible({ timeout: 30_000 })
+      await expect(input).toHaveValue(token)
+      await expect(
+        dialog.getByRole("button", {
+          name: mode === "add" ? "Save Account" : "Save Changes",
+          exact: true,
+        }),
+      ).toBeEnabled()
+      await captureVisualViews({
+        page,
+        ready: feedback,
+        captureTarget: dialog,
+        id: `token-script-${mode}`,
+        extensionDir,
+        views: tokenSetupViews.slice(0, 1),
+      })
+      expect(attempts).toEqual(["direct", "page"])
+      await expect
+        .poll(() => readTempWindowCookieOverrides(worker, endpoint))
+        .toEqual([])
     } finally {
       await site.close()
     }

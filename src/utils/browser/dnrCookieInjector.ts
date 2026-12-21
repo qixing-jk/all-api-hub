@@ -217,20 +217,22 @@ export async function applyTempWindowCookieRule(
 }
 
 /**
- * Best-effort removal of a previously installed temp-window cookie rule.
+ * A tab is safe to reuse only when removal of its Cookie override is confirmed.
  */
 export async function removeTempWindowCookieRule(
   ruleId: number,
-): Promise<void> {
+): Promise<boolean> {
   if (!hasDnrApi()) {
-    return
+    return false
   }
 
   try {
     await (globalThis as any).chrome.declarativeNetRequest.updateSessionRules({
       removeRuleIds: [ruleId],
     })
+    return true
   } catch (error) {
     logger.warn("Failed to remove temp-window cookie rule", error)
+    return false
   }
 }

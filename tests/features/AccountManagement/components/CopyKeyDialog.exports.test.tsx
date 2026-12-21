@@ -1,6 +1,9 @@
 import type { AccountKeyCreationResult } from "~/services/accounts/keys/accountKeyCreation"
 import { createAccountKeyResourceCreatedRuntimeSecret } from "~/services/accounts/keys/createdRuntimeSecret"
-import { buildNewApiKeyCreationResult } from "~~/tests/test-utils/accountKeyFixtures"
+import {
+  buildKeyRevealPermissionError,
+  buildNewApiKeyCreationResult,
+} from "~~/tests/test-utils/accountKeyFixtures"
 
 import "./copyKeyDialogMocks"
 
@@ -548,6 +551,47 @@ describe("CopyKeyDialog exports and service credentials", () => {
       kiloCodeProfileExportDialogMock.mock.calls[0]?.[0].onClose()
     })
     expect(kiloCodeExportDialogMock).not.toHaveBeenCalled()
+  })
+
+  it("offers localized manual copy after clipboard denial and allows retry", async () => {
+    fetchAccountTokensMock.mockResolvedValueOnce([TOKEN])
+    const user = await renderExpandedDetails()
+    const writeText = vi
+      .spyOn(navigator.clipboard, "writeText")
+      .mockRejectedValueOnce(new DOMException("Denied", "NotAllowedError"))
+      .mockResolvedValueOnce(undefined)
+    const copy = await screen.findByRole("button", {
+      name: "keyManagement:copyKeyDialog.copy",
+    })
+    await user.click(copy)
+    expect(toastErrorMock).toHaveBeenCalledExactlyOnceWith(
+      "keyManagement:copyKeyDialog.copyFailedManual",
+    )
+    await user.click(copy)
+    expect(writeText).toHaveBeenCalledTimes(2)
+    expect(
+      await screen.findByRole("button", {
+        name: "keyManagement:copyKeyDialog.copied",
+      }),
+    ).toBeVisible()
+  })
+
+  it("explains why a masked key cannot be copied when reveal permission is missing", async () => {
+    fetchAccountTokensMock.mockResolvedValueOnce([
+      { ...TOKEN, key: "sk-abcd************wxyz" },
+    ])
+    resolveApiTokenKeyMock.mockRejectedValueOnce(
+      buildKeyRevealPermissionError(),
+    )
+    const user = await renderExpandedDetails()
+    await user.click(
+      await screen.findByRole("button", {
+        name: "keyManagement:copyKeyDialog.copy",
+      }),
+    )
+    expect(toastErrorMock).toHaveBeenCalledWith(
+      "keyManagement:messages.keyRevealPermission",
+    )
   })
 
   it("keeps masked-key copy failures localized to the action and shows the error message", async () => {

@@ -14,6 +14,7 @@ import {
 import {
   extractDataFromApiResponseBody,
   isClassifiedProtectionResponseError,
+  isReadScriptChallengeError,
   isReplaySafeDirectHtmlResponseError,
 } from "~/services/apiTransport/response"
 import type { TempContextTaskLocalHooks } from "~/services/browsingContext/tempPage/contracts"
@@ -37,6 +38,7 @@ import {
   type TempWindowHealthStatusCode,
 } from "~/types/tempWindow"
 import {
+  TEMP_WINDOW_RESPONSE_TYPES,
   type TempWindowCheckinPageAction,
   type TempWindowCheckinPageActionParams,
   type TempWindowFallbackAllowlist,
@@ -520,6 +522,14 @@ export async function executeWithTempWindowFallback<TResult>(
     ) {
       throw primaryError
     }
+    if (!(primaryError instanceof ApiError)) {
+      logSkipTempWindowFallback(
+        "Error is not an ApiError instance; treating as normal network/other error.",
+        context,
+        { error: primaryError },
+      )
+      throw primaryError
+    }
     if (!(await shouldUseTempWindowFallback(primaryError, context))) {
       throw primaryError
     }
@@ -545,13 +555,10 @@ export async function executeWithTempWindowFallback<TResult>(
             }
           : context,
         mapTempWindowResponse,
-        primaryError instanceof ApiError
-          ? { statusCode: primaryError.statusCode, code: primaryError.code }
-          : undefined,
+        primaryError,
       )
     } catch (fallbackError) {
       if (
-        primaryError instanceof ApiError &&
         fallbackError instanceof ApiError &&
         fallbackError.code &&
         TEMP_WINDOW_POLICY_BLOCK_CODES.has(fallbackError.code)
@@ -570,18 +577,9 @@ export async function executeWithTempWindowFallback<TResult>(
  * @param context Network context describing endpoint, URL, and fetch options.
  */
 async function shouldUseTempWindowFallback(
-  error: unknown,
+  error: ApiError,
   context: TempWindowFallbackContext,
 ): Promise<boolean> {
-  if (!(error instanceof ApiError)) {
-    logSkipTempWindowFallback(
-      "Error is not an ApiError instance; treating as normal network/other error.",
-      context,
-      { error },
-    )
-    return false
-  }
-
   if (error.statusCode === 429) {
     logSkipTempWindowFallback(
       "Site rate limited the request; skipping automatic replay.",
@@ -601,6 +599,12 @@ async function shouldUseTempWindowFallback(
     )
     return false
   }
+
+  if (
+    context.tempWindowFallback?.scriptChallengeReadOnly &&
+    !isReadScriptChallengeError(error)
+  )
+    return false
 
   const matchesAllowlist = matchesTempWindowFallbackAllowlist(
     error,
@@ -672,7 +676,7 @@ async function shouldUseTempWindowFallback(
 async function fetchViaTempWindow<TResult>(
   context: TempWindowFallbackContext,
   mapResponse?: (response: TempWindowFetch) => TResult | Promise<TResult>,
-  fallbackDiagnostic?: TempWindowFetchParams["fallbackDiagnostic"],
+  primaryError?: ApiError,
 ): Promise<TResult> {
   const { fetchOptions, responseType } = context
 
@@ -702,7 +706,17 @@ async function fetchViaTempWindow<TResult>(
         : context.forceTempWindow
           ? TEMP_CONTEXT_TASK_KINDS.ExplicitPageFetch
           : TEMP_CONTEXT_TASK_KINDS.ApiFallbackFetch,
-    ...(fallbackDiagnostic ? { fallbackDiagnostic } : {}),
+    ...(primaryError
+      ? {
+          fallbackDiagnostic: {
+            statusCode: primaryError.statusCode,
+            code: primaryError.code,
+          },
+        }
+      : {}),
+    ...(isReadScriptChallengeError(primaryError)
+      ? { scriptChallengeRead: true }
+      : {}),
     accountId: context.accountId,
     authType: context.authType,
     cookieAuthSessionCookie: context.cookieAuthSessionCookie,
@@ -809,7 +823,7 @@ async function fetchViaTempWindow<TResult>(
 
   const responseBody = response.data
 
-  if (responseType === "json") {
+  if (responseType === TEMP_WINDOW_RESPONSE_TYPES.Json) {
     if (context.onlyData) {
       return extractDataFromApiResponseBody<TResult>(
         responseBody,

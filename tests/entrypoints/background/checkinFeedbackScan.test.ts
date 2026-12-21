@@ -23,7 +23,7 @@ vi.mock("~/utils/browser/runtimeMessages", () => ({
   sendTabMessageWithRetry: vi.fn(),
 }))
 vi.mock("~/utils/browser/dnrCookieInjector", () => ({
-  removeTempWindowCookieRule: vi.fn().mockResolvedValue(undefined),
+  removeTempWindowCookieRule: vi.fn().mockResolvedValue(true),
 }))
 vi.mock("~/services/accounts/utils/siteRouteResolver", () => ({
   resolveAccountSiteRouteUrl: vi.fn(),

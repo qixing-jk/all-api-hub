@@ -8,7 +8,9 @@ import {
   TEMP_CONTEXT_TASK_KINDS,
 } from "~/services/protectionBypass/contracts"
 import { AuthTypeEnum } from "~/types"
+import * as cookieHelper from "~/utils/browser/cookieHelper"
 import * as dnr from "~/utils/browser/dnrCookieInjector"
+import * as protectionBypass from "~/utils/browser/protectionBypass"
 import { createDeferred } from "~~/tests/test-utils/deferred"
 
 const authorizeAtAcquire = async () => {
@@ -108,6 +110,7 @@ it("holds Qulink cookie setup, dispatch and rule removal in one same-origin oper
   })
   vi.spyOn(dnr, "removeTempWindowCookieRule").mockImplementation(async () => {
     events.push("cleanup")
+    return true
   })
   vi.spyOn(tempWindowBackgroundRuntime, "release").mockResolvedValue(undefined)
   vi.spyOn(browser.tabs, "sendMessage").mockImplementation(async () => {
@@ -153,6 +156,180 @@ it("holds Qulink cookie setup, dispatch and rule removal in one same-origin oper
     ])
   } finally {
     finishFirst.resolve()
+    vi.restoreAllMocks()
+  }
+})
+
+it("cleans up a saved session before a challenged Bearer read reuses the tab", async () => {
+  const origin = "https://new-api.example"
+  const clearance = "acw_sc__v2=" + "a".repeat(40)
+  const events: string[] = []
+  const dispatched = createDeferred<void>()
+  const finish = createDeferred<void>()
+  vi.spyOn(tempWindowBackgroundRuntime, "acquire").mockResolvedValue({
+    tabId: 14,
+  } as Awaited<ReturnType<typeof tempWindowBackgroundRuntime.acquire>>)
+  vi.spyOn(tempWindowBackgroundRuntime, "release").mockResolvedValue(undefined)
+  vi.spyOn(browser.runtime, "getURL").mockReturnValue(
+    "chrome-extension://example/",
+  )
+  vi.spyOn(browser.scripting, "executeScript").mockResolvedValue([
+    { frameId: 0, result: clearance },
+  ])
+  vi.spyOn(cookieHelper, "getCookieHeaderForUrl").mockResolvedValue("")
+  vi.spyOn(dnr, "applyTempWindowCookieRule").mockImplementation(
+    async ({ cookieHeader }) => {
+      events.push(cookieHeader)
+      return 14
+    },
+  )
+  vi.spyOn(dnr, "removeTempWindowCookieRule").mockImplementation(async () => {
+    events.push("cleanup")
+    return true
+  })
+  const send = vi
+    .spyOn(browser.tabs, "sendMessage")
+    .mockImplementation(async () => {
+      events.push("dispatch")
+      dispatched.resolve()
+      await finish.promise
+      return { success: true }
+    })
+  const run = (bearer: boolean) =>
+    executeAuthorizedTempContextTask(
+      {
+        kind: TEMP_CONTEXT_TASK_KINDS.ApiFallbackFetch,
+        params: {
+          originUrl: origin,
+          fetchUrl: origin + "/api/user/self",
+          ...(bearer
+            ? {
+                requestId: "draft",
+                authType: AuthTypeEnum.AccessToken,
+                scriptChallengeRead: true,
+                fetchOptions: {
+                  method: "GET",
+                  credentials: "omit",
+                  headers: { Authorization: "Bearer draft" },
+                },
+              }
+            : {
+                requestId: "saved",
+                authType: AuthTypeEnum.Cookie,
+                cookieAuthSessionCookie: "session=saved",
+                fetchOptions: { method: "GET", credentials: "include" },
+              }),
+        },
+      },
+      PROTECTION_BYPASS_SURFACES.Options,
+      authorizeAtAcquire,
+      vi.fn(),
+    )
+  try {
+    const first = run(false)
+    await dispatched.promise
+    const second = run(true)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(events).toEqual(["session=saved", "dispatch"])
+    finish.resolve()
+    await Promise.all([first, second])
+    expect(events).toEqual([
+      "session=saved",
+      "dispatch",
+      "cleanup",
+      clearance,
+      "dispatch",
+      "cleanup",
+    ])
+    expect(send).toHaveBeenLastCalledWith(
+      14,
+      expect.objectContaining({
+        scriptChallengeRead: true,
+        fetchOptions: expect.objectContaining({
+          credentials: "omit",
+          headers: { Authorization: "Bearer draft" },
+        }),
+      }),
+    )
+  } finally {
+    finish.resolve()
+    vi.restoreAllMocks()
+  }
+})
+
+it("binds Firefox script clearance to one marked Bearer read, even when MV2 omits the tab ID", async () => {
+  const origin = "https://new-api.example:8443"
+  const url = origin + "/api/token/1/key"
+  const clearance = "acw_sc__v2=" + "b".repeat(40)
+  const event = browser.webRequest.onBeforeSendHeaders
+  const add = vi.spyOn(event, "addListener").mockImplementation(() => {})
+  const remove = vi.spyOn(event, "removeListener").mockImplementation(() => {})
+  vi.spyOn(event, "hasListener").mockReturnValue(true)
+  vi.spyOn(protectionBypass, "isProtectionBypassFirefoxEnv").mockReturnValue(
+    true,
+  )
+  vi.spyOn(tempWindowBackgroundRuntime, "acquire").mockResolvedValue({
+    tabId: 14,
+  } as Awaited<ReturnType<typeof tempWindowBackgroundRuntime.acquire>>)
+  vi.spyOn(tempWindowBackgroundRuntime, "release").mockResolvedValue(undefined)
+  vi.spyOn(browser.scripting, "executeScript").mockResolvedValue([
+    { frameId: 0, result: clearance },
+  ])
+  const ambient = vi.spyOn(cookieHelper, "getCookieHeaderForUrl")
+  const respond = vi.fn()
+  vi.spyOn(browser.tabs, "sendMessage").mockImplementation(
+    async (tabId, message) => {
+      const intercept = add.mock.calls[0]![0]
+      const headers = new Headers(message.fetchOptions.headers)
+      expect(message.fetchOptions.credentials).toBe("omit")
+      const details = {
+        tabId,
+        url,
+        method: "POST",
+        requestHeaders: [...headers].map(([name, value]) => ({ name, value })),
+      } as browser.webRequest._OnBeforeSendHeadersDetails
+      for (const other of [
+        { tabId: 15 },
+        { method: "GET" },
+        { url: url.replace(":8443", "") },
+        { requestHeaders: [{ name: "all-api-hub-request", value: "other" }] },
+      ]) {
+        expect(await intercept({ ...details, ...other })).toBeUndefined()
+      }
+      const result = await intercept({ ...details, tabId: -1 })
+      return { success: true, data: result?.requestHeaders }
+    },
+  )
+  try {
+    await executeAuthorizedTempContextTask(
+      {
+        kind: TEMP_CONTEXT_TASK_KINDS.ApiFallbackFetch,
+        params: {
+          originUrl: origin,
+          fetchUrl: url,
+          authType: AuthTypeEnum.AccessToken,
+          scriptChallengeRead: true,
+          fetchOptions: {
+            method: "POST",
+            credentials: "omit",
+            headers: { Authorization: "Bearer selected" },
+          },
+        },
+      },
+      PROTECTION_BYPASS_SURFACES.Options,
+      authorizeAtAcquire,
+      respond,
+    )
+    expect(respond).toHaveBeenCalledWith({
+      success: true,
+      data: [
+        { name: "authorization", value: "Bearer selected" },
+        { name: "Cookie", value: clearance },
+      ],
+    })
+    expect(ambient).not.toHaveBeenCalled()
+    expect(remove).toHaveBeenCalledExactlyOnceWith(add.mock.calls[0]![0])
+  } finally {
     vi.restoreAllMocks()
   }
 })

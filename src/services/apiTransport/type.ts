@@ -235,7 +235,11 @@ export interface FetchApiOptions {
   browserSessionFallback?: BrowserSessionFallback
   /** Process-local guard run immediately before local fetch or browser handoff. */
   beforeDispatch?: () => Promise<void>
-  /** Actual operation semantics can prohibit replay even for a GET endpoint. */
+  /**
+   * Mutation prohibits ordinary replay. Read opts POST and text API reads into
+   * same-origin HTTPS Bearer recovery for verified direct script challenges.
+   * It never authorizes replay after an ambiguous POST dispatch.
+   */
   operationSemantics?: ApiOperationSemantics
   options?: DispatchBoundRequestInit
   responseType?: TempWindowResponseType

@@ -1,11 +1,16 @@
 // @vitest-environment jsdom
-import { expect, it } from "vitest"
+import { expect, it, onTestFinished, vi } from "vitest"
 
 import {
   detectAliyunWafChallenge,
   isAliyunWafChallengeHtml,
+  readAliyunScriptClearance,
 } from "~/services/protectionBypass/aliyunWaf"
-import { isProtectionResponse } from "~/services/protectionBypass/response"
+import {
+  classifyProtectionResponse,
+  isProtectionResponse,
+  PROTECTION_RESPONSES,
+} from "~/services/protectionBypass/response"
 
 it.each(["aa", "bb"])(
   "recognizes the observed Aliyun WAF %s document marker",
@@ -59,7 +64,59 @@ it("recognizes an Aliyun script-only challenge response", () => {
   ).toBe(true)
 })
 
+const inlineChallenge = '<script>const marker = "acw_sc__v2";</script>'
+const clearance = "acw_sc__v2=" + "a".repeat(40)
+
+it("reads only a single validated clearance in the expected document", () => {
+  const cookies = vi.spyOn(document, "cookie", "get")
+  onTestFinished(() => cookies.mockRestore())
+  cookies.mockReturnValue(`session=login; ${clearance}; other=private`)
+  expect(readAliyunScriptClearance("https://other.invalid")).toBeUndefined()
+  expect(cookies).not.toHaveBeenCalled()
+  expect(readAliyunScriptClearance(location.origin)).toBe(clearance)
+  for (const invalid of [
+    "session=login",
+    "acw_sc__v2=invalid",
+    `${clearance}; ${clearance}`,
+    `extra_${clearance}`,
+    `${clearance}, extra=private`,
+  ]) {
+    cookies.mockReturnValue(invalid)
+    expect(readAliyunScriptClearance(location.origin)).toBeUndefined()
+  }
+})
+
+it("rejects a truncated script tag without stalling on long whitespace", () => {
+  const html = "<html><script" + " ".repeat(40_000)
+  const start = performance.now()
+  expect(isProtectionResponse(html)).toBe(false)
+  expect(performance.now() - start).toBeLessThan(500)
+})
+
 it.each([
+  'src="/edge.js"',
+  '  src="/edge.js"   type="text/javascript"  ',
+  'type="text/javascript" src="/edge.js"',
+  "src='/edge.js' type='text/javascript'",
+])(
+  "recognizes an empty external script (%s) followed by the inline challenge",
+  (attributes) => {
+    expect(
+      classifyProtectionResponse(
+        `<html>\n<script ${attributes}></script>\n${inlineChallenge}</html>`,
+      ),
+    ).toBe(PROTECTION_RESPONSES.ScriptChallenge)
+  },
+)
+
+it.each([
+  `<html><script src="/edge.js">code()</script>${inlineChallenge}</html>`,
+  `<html><script src="/edge.js" onload="app()"></script>${inlineChallenge}</html>`,
+  `<html><script type="application/json" src="/edge.js"></script>${inlineChallenge}</html>`,
+  `<html><script>app()</script>${inlineChallenge}</html>`,
+  `<html><script src="/a"></script><script src="/b"></script>${inlineChallenge}</html>`,
+  `<html>${inlineChallenge}<script src="/app.js"></script></html>`,
+  '<html><script src="/acw_sc__v2.js"></script><script>app()</script></html>',
   '<html><p>Our cookie is acw_sc__v2</p><script>const name = "acw_sc__v2";</script></html>',
   '<html><script src="/normal.js">const name = "acw_sc__v2";</script></html>',
   '<html><!-- <script>const name = "acw_sc__v2";</script> --></html>',
