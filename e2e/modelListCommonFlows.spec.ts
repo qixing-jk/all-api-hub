@@ -1137,10 +1137,23 @@ test("keeps model controls together above prices for a numeric site name", async
       id: `model-controls-${id}`,
     })
   }
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const copy = page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Copy site URL" })
+  await site.hover()
+  await expect(copy).toBeVisible()
   await site.click()
-  await expect(
-    page.getByRole("dialog").getByRole("button", { name: "Copy site URL" }),
-  ).toBeVisible()
+  await expect(site).toHaveAttribute("aria-expanded", "true")
+  await expect(copy).toBeVisible()
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: copy,
+    id: "model-site-click",
+  })
+  await site.click()
+  await expect(copy).toBeHidden()
 })
 
 const LONG_GROUP_NAME =
