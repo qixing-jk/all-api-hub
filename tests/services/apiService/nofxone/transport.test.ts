@@ -6,7 +6,6 @@ import { readNofxone } from "~/services/apiService/nofxone/transport"
 import { API_ERROR_CODES } from "~/services/apiTransport/errors"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import { AuthTypeEnum } from "~/types"
-import { registerWebRequestInterceptor } from "~/utils/browser/cookieHelper"
 import { server } from "~~/tests/msw/server"
 import { installCookieTransport } from "~~/tests/test-utils/cookieTransport"
 
@@ -77,34 +76,60 @@ describe("NofxOne Better Auth transport", () => {
     const listener = vi
       .spyOn(browser.webRequest.onBeforeSendHeaders, "addListener")
       .mockImplementation(() => {})
-    vi.spyOn(
-      browser.webRequest.onBeforeSendHeaders,
-      "removeListener",
-    ).mockImplementation(() => {})
-    registerWebRequestInterceptor([origin + "/*"])
-    const intercept = listener.mock.calls.at(-1)![0]
-    vi.mocked(browser.cookies.getAll).mockResolvedValue([
-      { name: "other_login", value: "ambient" } as browser.cookies.Cookie,
-    ])
+    const remove = vi
+      .spyOn(browser.webRequest.onBeforeSendHeaders, "removeListener")
+      .mockImplementation(() => {})
+    const installed = vi
+      .spyOn(browser.webRequest.onBeforeSendHeaders, "hasListener")
+      .mockReturnValue(false)
+    vi.mocked(fetch).mockResolvedValue(Response.json(null))
+    await expect(
+      readNofxone(savedCookieRequest, endpoint),
+    ).rejects.toMatchObject({
+      code: API_ERROR_CODES.COOKIE_REQUEST_UNAVAILABLE,
+    })
+    expect(fetch).not.toHaveBeenCalled()
+    installed.mockReturnValue(true)
     vi.mocked(fetch).mockImplementation(async (url, init) => {
       const headers = new Headers(init?.headers)
-      headers.set("Cookie", "other_login=ambient")
-      const result = await intercept({
+      expect(init).toMatchObject({ credentials: "omit", redirect: "error" })
+      expect([...headers.values()]).not.toContain(
+        savedCookieRequest.auth.cookie,
+      )
+      expect(headers.has("all-api-hub")).toBe(false)
+      const intercept = listener.mock.calls.at(-1)![0]
+      const details = {
         url: String(url),
+        originUrl: browser.runtime.getURL("options.html"),
         requestHeaders: [...headers].map(([name, value]) => ({ name, value })),
-      } as browser.webRequest._OnBeforeSendHeadersDetails)
+      } as browser.webRequest._OnBeforeSendHeadersDetails
+      for (const other of [
+        { originUrl: origin },
+        { url: origin + "/api/other" },
+        { requestHeaders: [] },
+      ]) {
+        expect(await intercept({ ...details, ...other })).toBeUndefined()
+      }
+      const result = await intercept(details)
       const sent = result?.requestHeaders?.find(
         (h) => h.name.toLowerCase() === "cookie",
       )
+      expect(result?.requestHeaders).not.toContainEqual(
+        expect.objectContaining({ name: "all-api-hub-request" }),
+      )
       return Response.json({ cookie: sent?.value })
     })
-    try {
-      await expect(readNofxone(savedCookieRequest, endpoint)).resolves.toEqual({
-        cookie: savedCookieRequest.auth.cookie,
-      })
-    } finally {
-      registerWebRequestInterceptor([])
-    }
+    await expect(readNofxone(savedCookieRequest, endpoint)).resolves.toEqual({
+      cookie: savedCookieRequest.auth.cookie,
+    })
+    expect(remove).toHaveBeenLastCalledWith(listener.mock.calls.at(-1)![0])
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({}))
+    await expect(
+      readNofxone(savedCookieRequest, endpoint),
+    ).rejects.toMatchObject({
+      code: API_ERROR_CODES.COOKIE_REQUEST_UNAVAILABLE,
+    })
+    expect(remove).toHaveBeenLastCalledWith(listener.mock.calls.at(-1)![0])
     expect(browser.cookies.getAll).not.toHaveBeenCalled()
   })
 

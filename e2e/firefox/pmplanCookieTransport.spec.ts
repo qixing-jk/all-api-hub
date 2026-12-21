@@ -5,10 +5,15 @@ import { RuntimeActionIds } from "~/constants/runtimeActions"
 
 import { expect, test } from "./extensionTest"
 
-test("Firefox PM-Plan requires interceptor permission and isolates deployment Cookies", async ({
+test("Firefox isolates private Cookie requests and PM-Plan deployment sessions", async ({
   firefoxExtension,
 }) => {
-  const requests: { host: string; cookie: string; override?: string }[] = []
+  const requests: {
+    host: string
+    cookie: string
+    override?: string
+    marker?: string
+  }[] = []
   const server = createServer((request, response) => {
     if (request.url !== "/api/me") {
       response.writeHead(404).end()
@@ -17,6 +22,7 @@ test("Firefox PM-Plan requires interceptor permission and isolates deployment Co
     requests.push({
       host: request.headers.host ?? "",
       cookie: request.headers.cookie ?? "",
+      marker: request.headers["all-api-hub-request"] as string | undefined,
       override: request.headers["all-api-hub-session-cookie"] as
         string | undefined,
     })
@@ -79,6 +85,24 @@ test("Firefox PM-Plan requires interceptor permission and isolates deployment Co
     )
     await grant("webRequest")
     await grant("webRequestBlocking")
+    const readPrivate = () =>
+      probe.evaluateAsync(
+        `Promise.all(["a","b"].map(account => window.privateCookieTransportProbe(${port},account)))`,
+      )
+    const checkPrivateReads = async () => {
+      const start = requests.length
+      expect(await readPrivate()).toEqual([42, 42])
+      expect(
+        requests.splice(start).sort((a, b) => a.cookie.localeCompare(b.cookie)),
+      ).toEqual([
+        { host: `127.0.0.1:${port}`, cookie: "private_session=a" },
+        { host: `127.0.0.1:${port}`, cookie: "private_session=b" },
+      ])
+    }
+    await test.step(
+      "Private sessions work before background tracking",
+      checkPrivateReads,
+    )
     for (const origin of [originA, originB]) {
       expect(
         await options.evaluateAsync(
@@ -90,6 +114,10 @@ test("Firefox PM-Plan requires interceptor permission and isolates deployment Co
         userId: "42",
       })
     }
+    await test.step(
+      "Private sessions stay isolated alongside the ambient interceptor",
+      checkPrivateReads,
+    )
     // An explicitly saved session must replace the ambient login at that host.
     expect(await readIdentity(originA, "pmplan_session=saved-a")).toEqual({
       success: true,

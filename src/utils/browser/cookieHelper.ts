@@ -31,7 +31,6 @@ export const COOKIE_SESSION_OVERRIDE_HEADER_NAME = "All-API-Hub-Session-Cookie"
 
 export const AUTH_MODE = {
   COOKIE_AUTH_MODE: "cookie",
-  COOKIE_SNAPSHOT: "cookie-snapshot",
   TOKEN_AUTH_MODE: "token",
 } as const
 
@@ -269,8 +268,7 @@ async function handleWebRequest(
   // 只处理带有扩展标识的请求
   let hasExtensionHeader = false
   let includeSessionCookie = true
-  let useSnapshot = false
-  let sessionCookieOverride = ""
+  let sessionCookieOverride: string | null = null
   const normalizedExtensionName = EXTENSION_HEADER_NAME.toLowerCase()
   const normalizedCookieAuthName = COOKIE_AUTH_HEADER_NAME.toLowerCase()
   const normalizedSessionOverrideName =
@@ -286,10 +284,9 @@ async function handleWebRequest(
     }
     if (lower === normalizedCookieAuthName) {
       includeSessionCookie = h.value === AUTH_MODE.COOKIE_AUTH_MODE
-      useSnapshot = h.value === AUTH_MODE.COOKIE_SNAPSHOT
     }
     if (lower === normalizedSessionOverrideName) {
-      sessionCookieOverride = typeof h.value === "string" ? h.value : ""
+      sessionCookieOverride = typeof h.value === "string" ? h.value : null
     }
   })
 
@@ -299,22 +296,23 @@ async function handleWebRequest(
 
   logger.debug("拦截请求", { url: details.url })
 
-  let cookieHeader: string
-  if (useSnapshot) {
-    // The operation already selected the complete URL-scoped Cookie header.
-    // Reading the default store here could mix two different browser sessions.
-    if (!sessionCookieOverride.trim()) return { cancel: true }
-    cookieHeader = sessionCookieOverride
-  } else if (includeSessionCookie && sessionCookieOverride.trim()) {
-    // A session-only override still needs the browser's WAF cookies.
+  // 获取 Cookie
+  let cookieHeader = await getCookieHeaderForUrl(details.url, {
+    includeSession: includeSessionCookie,
+  })
+
+  const sessionCookieOverrideValue =
+    typeof sessionCookieOverride === "string" ? sessionCookieOverride : ""
+
+  // Multi-account cookie auth: merge WAF cookies + per-account session cookie
+  if (includeSessionCookie && sessionCookieOverrideValue.trim().length > 0) {
     const wafCookieHeader = await getCookieHeaderForUrl(details.url, {
       includeSession: false,
     })
-    cookieHeader = mergeCookieHeaders(wafCookieHeader, sessionCookieOverride)
-  } else {
-    cookieHeader = await getCookieHeaderForUrl(details.url, {
-      includeSession: includeSessionCookie,
-    })
+    cookieHeader = mergeCookieHeaders(
+      wafCookieHeader,
+      sessionCookieOverrideValue,
+    )
   }
 
   if (!cookieHeader) {
