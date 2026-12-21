@@ -31,6 +31,8 @@ export const INTERNAL_TAB_BROWSER_SESSION_STORAGE_KEY =
 export const INTERNAL_TAB_STORAGE_KEY_PREFIX = "internalBrowsingTab:"
 
 export const STORAGE_LOCKS = {
+  /** Serialize account pricing writes and invalidations of the shared map. */
+  MODEL_PRICING_CACHE: "all-api-hub:model-pricing-cache",
   /** Shares creation of the developer bridge installation identifier. */
   DEV_BRIDGE_INSTALLATION: "all-api-hub:dev-bridge-installation",
   /** Shares one snapshot key across concurrent developer bridge publications. */

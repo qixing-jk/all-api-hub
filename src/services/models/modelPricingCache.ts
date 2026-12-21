@@ -1,5 +1,7 @@
 import { Storage } from "@plasmohq/storage"
 
+import { STORAGE_LOCKS } from "~/services/core/storageKeys"
+import { withExtensionStorageWriteLock } from "~/services/core/storageWriteLock"
 import type { ModelCatalogSnapshot } from "~/services/modelCatalog/snapshot"
 import { createLogger } from "~/utils/core/logger"
 
@@ -51,18 +53,25 @@ class ModelPricingCacheService {
     }
   }
 
+  private mutate(update: (cache: PricingCacheMap) => void) {
+    return withExtensionStorageWriteLock(
+      STORAGE_LOCKS.MODEL_PRICING_CACHE,
+      async () => {
+        const cache =
+          (await this.storage.get<PricingCacheMap>(
+            STORAGE_KEYS.PRICING_CACHE,
+          )) || {}
+        update(cache)
+        await this.storage.set(STORAGE_KEYS.PRICING_CACHE, cache)
+      },
+    )
+  }
+
   async set(cacheKey: string, pricing: ModelCatalogSnapshot): Promise<void> {
     try {
-      const cache =
-        (await this.storage.get<PricingCacheMap>(STORAGE_KEYS.PRICING_CACHE)) ||
-        {}
-
-      cache[cacheKey] = {
-        pricing,
-        lastUpdated: Date.now(),
-      }
-
-      await this.storage.set(STORAGE_KEYS.PRICING_CACHE, cache)
+      await this.mutate((cache) => {
+        cache[cacheKey] = { pricing, lastUpdated: Date.now() }
+      })
     } catch (error) {
       logger.error("Failed to set cache", error)
     }
@@ -70,11 +79,9 @@ class ModelPricingCacheService {
 
   async invalidate(cacheKey: string): Promise<void> {
     try {
-      const cache =
-        (await this.storage.get<PricingCacheMap>(STORAGE_KEYS.PRICING_CACHE)) ||
-        {}
-      delete cache[cacheKey]
-      await this.storage.set(STORAGE_KEYS.PRICING_CACHE, cache)
+      await this.mutate((cache) => {
+        delete cache[cacheKey]
+      })
     } catch (error) {
       logger.error("Failed to invalidate cache", error)
     }

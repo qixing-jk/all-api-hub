@@ -501,6 +501,56 @@ test(
   },
 )
 
+test(
+  "retries only the failed account when the healthy catalog is empty",
+  { tag: "@pricing-503" },
+  async ({ context, extensionId, page }) => {
+    await seedPriceComparisonAccounts(context)
+    let healthyReads = 0
+    let failed = true
+    await context.route(
+      `${PRICE_COMPARISON_BASE_URL_A}/api/pricing`,
+      (route) => {
+        healthyReads++
+        return route.fulfill({
+          json: {
+            success: true,
+            data: [],
+            group_ratio: { default: 1 },
+            usable_group: { default: "Default" },
+          },
+        })
+      },
+    )
+    await context.route(
+      `${PRICE_COMPARISON_BASE_URL_B}/api/pricing`,
+      (route) =>
+        failed
+          ? route.fulfill({
+              status: 503,
+              json: { success: false, message: "Offline" },
+            })
+          : route.fallback(),
+    )
+    await page.goto(
+      `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}?accountId=all#${MENU_ITEM_IDS.MODELS}`,
+    )
+    await expect(
+      page.getByRole("button", { name: "Retry Load", exact: true }),
+    ).toBeVisible()
+    const retry = page.getByRole("button", { name: "Retry", exact: true })
+    await expect(retry).toBeVisible()
+    expect(healthyReads).toBe(1)
+    failed = false
+    await retry.click()
+    await expect(
+      page.getByTestId(MODEL_LIST_TEST_IDS.controlPanel),
+    ).toBeVisible()
+    await expect(retry).toHaveCount(0)
+    expect(healthyReads).toBe(1)
+  },
+)
+
 test("aligns group offers with the expanded base rates", async ({
   context,
   extensionDir,

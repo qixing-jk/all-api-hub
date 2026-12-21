@@ -419,7 +419,13 @@ export default function ModelList(props: {
         items={accountSummaryItems}
         activeAccountIds={allAccountsFilterAccountIds}
         onAccountClick={handleAccountSummaryClick}
-        onRetry={hasModelData ? modelListData.retryFailedAccounts : undefined}
+        // A successful catalog can be empty. Only a total failure already
+        // has the same retry scope in the page-level error action.
+        onRetry={
+          isLoading || modelListData.pricingContexts.length > 0
+            ? modelListData.retryFailedAccounts
+            : undefined
+        }
       />
     )
   const hasAccountIssues = accountSummaryItems.some(
