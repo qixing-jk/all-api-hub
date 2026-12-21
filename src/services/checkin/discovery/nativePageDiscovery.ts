@@ -31,6 +31,8 @@ export interface NativeCheckInPageDiscoveryInput {
   /** Previously verified hint; still requires a new target inspection. */
   learnedPath?: string
   signal?: AbortSignal
+  /** A session that requires user intervention must not probe or navigate again. */
+  isTerminalError?: (error: unknown) => boolean
 }
 
 const MAX_CANDIDATE_PAGES = 3
@@ -53,6 +55,14 @@ async function inspectNativeCheckInPages(
   const origin = new URL(input.pageUrl).origin
   const candidates = new Map<string, NativeCheckInPageCandidate>()
   let current = input.pageUrl
+  let stopped = false
+  const checkFailure = (error: unknown) => {
+    input.signal?.throwIfAborted()
+    if (stopped || input.isTerminalError?.(error)) {
+      stopped = true
+      throw error
+    }
+  }
   let complete = true
   const add = (candidate: NativeCheckInPageCandidate) => {
     if (!normalizeCheckInPagePath(candidate.path)) return
@@ -93,8 +103,8 @@ async function inspectNativeCheckInPages(
     let initial: NativeCheckInPageProbe
     try {
       initial = await input.inspect()
-    } catch {
-      input.signal?.throwIfAborted()
+    } catch (error) {
+      checkFailure(error)
       return { candidates: [], complete: false, inspectionUnavailable: true }
     }
     input.signal?.throwIfAborted()
@@ -118,8 +128,8 @@ async function inspectNativeCheckInPages(
           observe({ path: input.learnedPath, sources: [] }, probe)
           return { candidates: [...candidates.values()], complete }
         }
-      } catch {
-        input.signal?.throwIfAborted()
+      } catch (error) {
+        checkFailure(error)
       }
       await input.navigate(input.pageUrl)
       current = input.pageUrl
@@ -184,19 +194,19 @@ async function inspectNativeCheckInPages(
               { path: toPath(new URL(input.pageUrl)), sources: [] },
               probe,
             )
-        } catch {
-          input.signal?.throwIfAborted()
+        } catch (error) {
+          checkFailure(error)
           complete = false
         }
       }
       if (!found()) await inspectCandidates()
     }
     return { candidates: [...candidates.values()], complete }
-  } catch {
-    input.signal?.throwIfAborted()
+  } catch (error) {
+    checkFailure(error)
     return { candidates: [...candidates.values()], complete: false }
   } finally {
-    if (current !== input.pageUrl && !input.signal?.aborted)
+    if (!stopped && current !== input.pageUrl && !input.signal?.aborted)
       await input.navigate(input.pageUrl)
   }
 }

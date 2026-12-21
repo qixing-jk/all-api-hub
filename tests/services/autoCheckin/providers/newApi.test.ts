@@ -2137,6 +2137,56 @@ describe("newApiProvider", () => {
     })
     expect(clicked).toHaveBeenCalledOnce()
   })
+  it.each(["initial", "learned", "candidate"])(
+    "preserves manual recovery when protection blocks the %s page during login-backed discovery",
+    async (stage) => {
+      const { account } = prepareAccountSession()
+      account.checkIn.continueWhenVerificationRequired = false
+      const path = "/rewards/daily"
+      if (stage === "learned") {
+        account.checkIn.nativePageHint = {
+          path,
+          origin: new URL(account.site_url).origin,
+          siteType: account.site_type,
+          userId: String(account.account_info.id),
+          observedAt: Date.now(),
+        }
+      }
+      const sendSiteAction = vi.fn(async (_action: string) => {
+        if (stage === "initial") throw new ProtectionPageTimeoutError()
+        return {
+          success: true,
+          hasTarget: false,
+          candidates: stage === "candidate" ? [path] : [],
+        }
+      })
+      const waitForReadyPage = vi.fn(async (url: string) => {
+        if (url.endsWith(path)) throw new ProtectionPageTimeoutError()
+      })
+      login.loginAccount.mockImplementation(async (input) => {
+        await input.onAuthenticated({
+          navigate: vi.fn(),
+          waitForReadyPage,
+          setVerificationReason: vi.fn(),
+          sendSiteAction,
+        })
+        return { status: "authenticated" }
+      })
+      await expect(checkInForTest(account)).resolves.toMatchObject({
+        status: "failed",
+        reasonCode: "manual_verification_required",
+        messageKey:
+          "autoCheckin:providerFallback.verificationAssistanceDisabled",
+      })
+      expect(sendSiteAction.mock.calls.map(([action]) => action)).toEqual([
+        RuntimeActionIds.ContentInspectCheckinPage,
+      ])
+      expect(waitForReadyPage).toHaveBeenCalledTimes(
+        stage === "initial" ? 1 : 2,
+      )
+    },
+  )
+
   it("stops a protected check-in page before dispatch when manual assistance is off", async () => {
     const { account } = prepareAccountSession()
     account.checkIn.continueWhenVerificationRequired = false

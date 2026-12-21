@@ -212,6 +212,7 @@ async function performNativeSessionCheckin(
       pageUrl: checkInUrl,
       learnedPath: readNativeCheckInPageHint(params.account),
       signal: session.abortSignal,
+      isTerminalError: (error) => error instanceof ProtectionPageTimeoutError,
       navigate: async (url) => {
         await session.navigate(url, { reuseCurrentPage: true })
         await session.waitForReadyPage(url)
