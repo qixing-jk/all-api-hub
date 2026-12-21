@@ -68,14 +68,23 @@ function setup() {
   vi.spyOn(runtime, "getExtensionURL").mockReturnValue(
     "chrome-extension://test/",
   )
+  vi.spyOn(runtime, "getRuntimeId").mockReturnValue("test")
   const listener = vi
     .spyOn(messages, "onRuntimeMessage")
     .mockImplementation(() => () => {})
   setupContentMessageHandlers()
   const handle = listener.mock.calls[0]![0]
-  const send = (request: object) =>
-    new Promise<unknown>((resolve) => handle(request, sender, resolve))
-  return { handle, send, fetch, getSession, session }
+  const send = (
+    request: object,
+    from: browser.runtime.MessageSender = sender,
+  ) => new Promise<unknown>((resolve) => handle(request, from, resolve))
+  const expectSenderRejected = (from: browser.runtime.MessageSender) => {
+    const respond = vi.fn()
+    handle(connect, from, respond)
+    expect(respond).toHaveBeenCalledWith(null)
+    expect(handle(fetchRequest, from, respond)).toBeUndefined()
+  }
+  return { expectSenderRejected, send, fetch, getSession, session }
 }
 
 describe("Luna extension messages", () => {
@@ -121,22 +130,51 @@ describe("Luna extension messages", () => {
     document.cookie = "luna_auth_csrf=other"
     expect(await observed?.verify(read)).toBeNull()
   })
+  it.each(["null", "chrome-extension://test"])(
+    "connects and reads from the extension worker without a sender URL (origin %s)",
+    async (workerOrigin) => {
+      const { send } = setup()
+      const worker = { id: "test", origin: workerOrigin }
+      const connected = (await send(connect, worker)) as {
+        session: { id: string; userId: string }
+      }
+      expect(connected).toMatchObject({ session: { userId: "42" } })
+      expect(await send(describeSession, worker)).toEqual(connected)
+      expect(
+        await send(
+          { ...fetchRequest, browserSession: connected.session },
+          worker,
+        ),
+      ).toMatchObject({ success: true, status: 200 })
+    },
+  )
+  it("rejects ambiguous, foreign and page senders for both session actions and fetches", () => {
+    const { expectSenderRejected, fetch } = setup()
+    const worker = { id: "test", origin: "null" }
+    for (const from of [
+      {},
+      { id: "test" },
+      { ...worker, id: "other" },
+      { ...worker, origin },
+      { ...worker, url: origin },
+      { ...worker, frameId: 0 },
+      { ...worker, tab: { id: 1 } as browser.tabs.Tab },
+    ]) {
+      expectSenderRejected(from)
+    }
+    expect(fetch).not.toHaveBeenCalled()
+  })
   it("rejects wrong origins, malformed bindings, foreign senders and subframes before dispatch", async () => {
-    const { handle, send, fetch } = setup()
+    const { expectSenderRejected, send, fetch } = setup()
     for (const request of [
       { ...connect, origin: "https://elsewhere.invalid" },
       { ...connect, expectedUserId: 42 },
       { ...connect, checkInLeaseId: 123 },
     ])
       expect(await send(request)).toBeNull()
-    for (const frame of [false, true]) {
-      if (frame) vi.stubGlobal("window", { top: {} })
-      const from = frame ? sender : { url: origin }
-      const respond = vi.fn()
-      handle(connect, from, respond)
-      expect(respond).toHaveBeenCalledWith(null)
-      expect(handle(fetchRequest, from, respond)).toBeUndefined()
-    }
+    expectSenderRejected({ url: origin })
+    vi.stubGlobal("window", { top: {} })
+    expectSenderRejected(sender)
     expect(fetch).not.toHaveBeenCalled()
   })
   it("returns no connection when the browser lock service rejects", async () => {

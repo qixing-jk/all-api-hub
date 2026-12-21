@@ -275,6 +275,8 @@ async function prepareLuna(
   ])
   const site = await context.newPage()
   await site.goto(`${baseUrl}/dashboard`)
+  // Leave the signed-in tab open, but run dialog actions and captures in front.
+  await page.bringToFront()
   return { state, requests, site, baseUrl, worker, model, unpricedModel, key }
 }
 

@@ -8,6 +8,7 @@ import {
 import en from "~/locales/en/accountDialog.json" with { type: "json" }
 import zh from "~/locales/zh-CN/accountDialog.json" with { type: "json" }
 import { createCompatibilityCheckInConfig } from "~/services/checkin/autoCheckin/configuration/compatibilityConfig"
+import { CHECK_IN_EVIDENCE_SCAN_SESSION_TIMEOUT_MS } from "~/services/checkin/discovery/evidence/scanTypes"
 import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
 import {
@@ -231,10 +232,9 @@ for (const scenario of cases) {
     const dialog = page.getByRole("dialog", { name: copy.title, exact: true })
     await expect(dialog.getByLabel(copy.notes)).toBeVisible()
     await expect(dialog.getByLabel(copy.notes)).not.toHaveAttribute("required")
+    const scanning = dialog.getByText(copy.scanning, { exact: true })
     if ("pauseScan" in scenario) {
-      await expect(
-        dialog.getByText(copy.scanning, { exact: true }),
-      ).toBeVisible()
+      await expect(scanning).toBeVisible()
       await expect(
         dialog.getByRole("button", { name: copy.open }),
       ).toBeEnabled()
@@ -246,9 +246,10 @@ for (const scenario of cases) {
       }
       resumeScan()
     }
-    await expect(
-      dialog.getByText(copy.scanning, { exact: true }),
-    ).not.toBeVisible()
+    // The protected page and direct fallback share one scan deadline.
+    await expect(scanning).toBeHidden({
+      timeout: CHECK_IN_EVIDENCE_SCAN_SESSION_TIMEOUT_MS + 1_000,
+    })
     await dialog.getByLabel(copy.notes).fill(`诊断对照：${scenario.id}`)
     await dialog.getByText(copy.preview, { exact: true }).click()
     const report = await dialog.getByLabel(copy.fullReport).inputValue()
@@ -370,9 +371,7 @@ for (const scenario of cases) {
     }
     if (fault === "storage") {
       await dialog.getByText(copy.preview, { exact: true }).click()
-      await expect(
-        dialog.getByText(copy.scanning, { exact: true }),
-      ).not.toBeVisible()
+      await expect(scanning).not.toBeVisible()
       await dialog.getByText(copy.editReport, { exact: true }).click()
       await dialog
         .getByLabel(copy.clues, { exact: true })
