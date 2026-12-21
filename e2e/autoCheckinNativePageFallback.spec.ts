@@ -1385,7 +1385,7 @@ for (const { captcha, completeVerification } of [
               ),
             ).toEqual([])
             await expect(
-              page.getByRole("button", { name: "打开网页继续签到" }),
+              page.getByRole("button", { name: "打开账号签到页", exact: true }),
             ).toBeVisible()
           } else {
             await expect(resultMessage).toContainText(
