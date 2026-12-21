@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test"
+import type { CDPSession, Locator, Page } from "@playwright/test"
 
 import { SITE_TYPES } from "~/constants/siteType"
 import { THEME_ATTRIBUTES } from "~/constants/theme"
@@ -331,6 +331,29 @@ async function checkPmKeySelection(
   }
 }
 
+type TouchPoint = { x: number; y: number }
+
+async function dragTouch(
+  cdp: CDPSession,
+  start: TouchPoint,
+  ...moves: TouchPoint[]
+) {
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [start],
+  })
+  for (const point of moves) {
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [point],
+    })
+  }
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  })
+}
+
 test.use({ isolatedProfile: true })
 
 for (const fixture of cases) {
@@ -479,39 +502,41 @@ for (const fixture of cases) {
         await page.bringToFront()
         const cdp = await page.context().newCDPSession(page)
         await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true })
+        for (const track of [top, slider])
+          await expect(track).toHaveCSS("touch-action", "pan-y")
         await slider.scrollIntoViewIfNeeded()
         await slider.click({ trial: true })
         const box = (await slider.boundingBox())!
-        for (const [type, position] of [
-          ["touchStart", 0.25],
-          ["touchMove", 0.5],
-          ["touchEnd", 0],
-        ] as const)
-          await cdp.send("Input.dispatchTouchEvent", {
-            type,
-            touchPoints: position
-              ? [{ x: box.x + box.width * position, y: box.y + 10 }]
-              : [],
-          })
+        const point = (fraction: number, offsetY = 0) => ({
+          x: box.x + box.width * fraction,
+          y: box.y + 10 + offsetY,
+        })
+        await dragTouch(cdp, point(0.25), point(0.375), point(0.5))
         await expect(top).toHaveAttribute("aria-valuenow", "720")
         // Scrolling past a time scale must not enter a different price window.
-        for (const [type, offset] of [
-          ["touchStart", 0],
-          ["touchMove", -4],
-          ["touchMove", -60],
-          ["touchEnd", 0],
-        ] as const)
-          await cdp.send("Input.dispatchTouchEvent", {
-            type,
-            touchPoints:
-              type === "touchEnd"
-                ? []
-                : [{ x: box.x + box.width * 0.25, y: box.y + 10 + offset }],
-          })
+        await dragTouch(cdp, point(0.25), point(0.25, -4), point(0.25, -60))
         await expect(top).toHaveAttribute("aria-valuenow", "720")
-        await cdp.detach()
         await record("touch-noon", card)
         await record("mobile-clock", controls)
+        // Keep tracking the finger past the first move across the weekday row.
+        const weekday = (name: string) => controls.getByRole("button", { name })
+        await weekday("Mon").scrollIntoViewIfNeeded()
+        const weekdayCenter = async (name: string) => {
+          const { x, y, width, height } = (await weekday(name).boundingBox())!
+          return { x: x + width / 2, y: y + height / 2 }
+        }
+        await dragTouch(
+          cdp,
+          await weekdayCenter("Mon"),
+          await weekdayCenter("Tue"),
+          await weekdayCenter("Wed"),
+        )
+        await expect(controls.getByLabel("Preview date")).toHaveValue(
+          "2026-12-16",
+        )
+        await expect(slider).toHaveAttribute("aria-valuenow", "720")
+        await record("touch-weekday", controls)
+        await cdp.detach()
         await page.setViewportSize({ width: 1440, height: 1100 })
         await controls.getByRole("button", { name: "Back to now" }).click()
         await expect(controls).toContainText("Now")

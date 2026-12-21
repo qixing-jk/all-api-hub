@@ -40,6 +40,7 @@ export function usePricePreview() {
   return useContext(PreviewContext)
 }
 
+const TOUCH_POINTER = "touch"
 const MIN_DRAG_PX = 5
 const SNAP_MINUTES = 5
 const LAST_MINUTE = MINUTES_PER_DAY - 1
@@ -64,10 +65,12 @@ function trackEvents(
     onChange(Math.max(0, Math.min(1, (event.clientX - left) / width)))
   }
   return {
+    // Chromium 114–116 resolves Tailwind's composite touch-pan-y to auto.
+    style: { touchAction: "pan-y" as const },
     onPointerDown(event: PointerEvent<HTMLElement>) {
       if (!event.isPrimary || event.button !== 0) return
       event.currentTarget.setPointerCapture(event.pointerId)
-      if (event.pointerType === "touch") {
+      if (event.pointerType === TOUCH_POINTER) {
         origin.current = { x: event.clientX, y: event.clientY }
       } else update(event)
     },
@@ -77,7 +80,7 @@ function trackEvents(
     onPointerMove(event: PointerEvent<HTMLElement>) {
       if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
       // Chromium can send a move before pan-y cancels a scrolling touch.
-      if (event.pointerType === "touch" && origin.current) {
+      if (event.pointerType === TOUCH_POINTER && origin.current) {
         const dx = Math.abs(event.clientX - origin.current.x)
         const dy = Math.abs(event.clientY - origin.current.y)
         if (dx < MIN_DRAG_PX || dx <= dy) return
@@ -167,7 +170,7 @@ function TimeScale({
     <>
       {weekly && (
         <div
-          className="grid touch-pan-y grid-cols-7 gap-0.5 select-none"
+          className="grid grid-cols-7 gap-0.5 select-none"
           {...trackEvents(origin, (value) =>
             setDay(
               Math.min(DAYS_PER_WEEK - 1, Math.floor(value * DAYS_PER_WEEK)),
@@ -214,7 +217,7 @@ function TimeScale({
           aria-valuemax={LAST_MINUTE}
           aria-valuenow={minute}
           aria-valuetext={clockText(minute) + " " + clock.timeZone}
-          className="mx-2 cursor-ew-resize touch-pan-y rounded-sm pt-2 outline-offset-2 select-none focus-visible:outline-2 focus-visible:outline-ring"
+          className="mx-2 cursor-ew-resize rounded-sm pt-2 outline-offset-2 select-none focus-visible:outline-2 focus-visible:outline-ring"
           {...trackEvents(origin, (value) =>
             setMinute(
               Math.round(value * (MINUTES_PER_DAY / SNAP_MINUTES)) *
