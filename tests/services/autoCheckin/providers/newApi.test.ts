@@ -2172,12 +2172,27 @@ describe("newApiProvider", () => {
         })
         return { status: "authenticated" }
       })
-      await expect(checkInForTest(account)).resolves.toMatchObject({
-        status: "failed",
-        reasonCode: "manual_verification_required",
-        messageKey:
-          "autoCheckin:providerFallback.verificationAssistanceDisabled",
-      })
+      const remember = vi.spyOn(
+        accountCheckInState,
+        "rememberNativeCheckInPage",
+      )
+      try {
+        await expect(checkInForTest(account)).resolves.toMatchObject({
+          status: "failed",
+          reasonCode: "manual_verification_required",
+          messageKey:
+            "autoCheckin:providerFallback.verificationAssistanceDisabled",
+          messageParams: {
+            checkInUrl:
+              stage === "initial"
+                ? "https://site.example.invalid/console/personal"
+                : "https://site.example.invalid/rewards/daily",
+          },
+        })
+        expect(remember).not.toHaveBeenCalled()
+      } finally {
+        remember.mockRestore()
+      }
       expect(sendSiteAction.mock.calls.map(([action]) => action)).toEqual([
         RuntimeActionIds.ContentInspectCheckinPage,
       ])

@@ -202,10 +202,15 @@ async function performNativeSessionCheckin(
   session: AccountAuthenticatedSession,
   allowManualVerification: boolean,
   onDispatch: () => void,
-  onPageResolved: (url: string) => void,
+  onPageChange: (url: string) => void,
 ): Promise<CheckinResult> {
-  await session.navigate(checkInUrl, { reuseCurrentPage: true })
-  await session.waitForReadyPage(checkInUrl)
+  const navigate = async (url: string) => {
+    // Protection can interrupt navigation before discovery confirms a target.
+    onPageChange(url)
+    await session.navigate(url, { reuseCurrentPage: true })
+    await session.waitForReadyPage(url)
+  }
+  await navigate(checkInUrl)
   const pageTrigger = resolveTurnstilePreTrigger(params.account)
   if (pageTrigger.kind !== TURNSTILE_PRE_TRIGGER_KINDS.None) {
     const discovered = await discoverNativeCheckInPage({
@@ -213,10 +218,7 @@ async function performNativeSessionCheckin(
       learnedPath: readNativeCheckInPageHint(params.account),
       signal: session.abortSignal,
       isTerminalError: (error) => error instanceof ProtectionPageTimeoutError,
-      navigate: async (url) => {
-        await session.navigate(url, { reuseCurrentPage: true })
-        await session.waitForReadyPage(url)
-      },
+      navigate,
       inspect: () =>
         session.sendSiteAction<NativeCheckInPageProbe>(
           RuntimeActionIds.ContentInspectCheckinPage,
@@ -239,7 +241,6 @@ async function performNativeSessionCheckin(
         checkInUrl,
       })
     checkInUrl = discovered
-    onPageResolved(checkInUrl)
   }
 
   if (pageTrigger.kind === TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector) {
