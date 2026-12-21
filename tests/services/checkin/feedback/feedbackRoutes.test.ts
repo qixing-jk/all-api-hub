@@ -146,6 +146,7 @@ describe("registered check-in feedback status routes", () => {
         "/api/v1/welfare/profile",
         "/api/v1/user/checkin",
         "/api/v1/check-in",
+        "/api/v1/activities/checkin",
         "/api/v1/daily-rewards/checkin/status",
         "/api/v1/redeem/checkin",
       ]),
