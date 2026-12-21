@@ -18,6 +18,7 @@ import {
   parseLunaAiCheckInResponse,
   postLunaAiCheckIn,
 } from "~/services/apiService/sub2api/checkin/lunaAiCheckIn"
+import { LUNA_AI_CHECK_IN_PAGE_PATH } from "~/services/apiService/sub2api/checkin/lunaAiCheckInProtocol"
 import type { Sub2ApiCheckInStatusAuth } from "~/services/apiService/sub2api/checkin/statusAuthentication"
 import {
   executeSub2ApiCheckInWithRecovery,
@@ -205,7 +206,8 @@ export const lunaAiProvider = withSub2ApiCheckInExecution({
     let checkInUrl: string
     try {
       checkInUrl = new URL(
-        normalizeCheckInPagePath(site.checkIn.nativePagePath) ?? "/points",
+        normalizeCheckInPagePath(site.checkIn.nativePagePath) ??
+          LUNA_AI_CHECK_IN_PAGE_PATH,
         site.site_url,
       ).href
     } catch {

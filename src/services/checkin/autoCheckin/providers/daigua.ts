@@ -9,7 +9,10 @@ import {
   parseDaiguaDailyCheckInMutationResponse,
   performDaiguaDailyCheckIn,
 } from "~/services/apiService/sub2api/checkin/daiguaCheckIn"
-import { DAIGUA_CHECK_IN_ENDPOINT } from "~/services/apiService/sub2api/checkin/daiguaCheckInProtocol"
+import {
+  DAIGUA_CHECK_IN_ENDPOINT,
+  DAIGUA_CHECK_IN_PAGE_PATH,
+} from "~/services/apiService/sub2api/checkin/daiguaCheckInProtocol"
 import {
   PASSIVE_CHECK_IN_AUTH,
   type Sub2ApiCheckInStatusAuth,
@@ -84,7 +87,8 @@ async function assistTurnstile(
   request: ApiServiceRequest,
 ) {
   let checkInUrl = new URL(
-    normalizeCheckInPagePath(account.checkIn.nativePagePath) ?? "/checkin",
+    normalizeCheckInPagePath(account.checkIn.nativePagePath) ??
+      DAIGUA_CHECK_IN_PAGE_PATH,
     account.site_url,
   ).href
   const manual = (automaticOnly = false) => ({

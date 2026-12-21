@@ -49,6 +49,7 @@ import {
 } from "~/services/apiService/sub2api/checkin/chatflowsCheckInProtocol"
 import {
   createDaiguaCheckInStatusEndpoint,
+  DAIGUA_CHECK_IN_PAGE_PATH,
   resolveDaiguaCheckInTimezone,
 } from "~/services/apiService/sub2api/checkin/daiguaCheckInProtocol"
 import {
@@ -72,6 +73,10 @@ import {
   linxiStatusRoute,
 } from "~/services/apiService/sub2api/checkin/linxiCheckInProtocol"
 import { createLoxoCheckInStatusEndpoint } from "~/services/apiService/sub2api/checkin/loxoCheckInProtocol"
+import {
+  LUNA_AI_CHECK_IN_PAGE_PATH,
+  LUNA_AI_POINTS_ENDPOINT,
+} from "~/services/apiService/sub2api/checkin/lunaAiCheckInProtocol"
 import {
   createNexaVlinksCheckInStatusEndpoint,
   NEXAVLINKS_CHECK_IN_PAGE_PATH,
@@ -805,6 +810,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     discoveryOrigins: ["https://api.daigua.icu"],
     presentation: { sourceNameKey: "methods.sources.daigua" },
     id: AUTO_CHECKIN_METHOD_IDS.DaiguaDailyCheckIn,
+    nativePagePath: DAIGUA_CHECK_IN_PAGE_PATH,
     siteTypes: [SITE_TYPES.SUB2API],
     source: {
       kind: AUTO_CHECKIN_METHOD_SOURCE_KINDS.ThirdParty,
@@ -1082,6 +1088,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
   [AUTO_CHECKIN_METHOD_IDS.LunaAiDailyCheckIn]: {
     supportsWebAssist: true,
     id: AUTO_CHECKIN_METHOD_IDS.LunaAiDailyCheckIn,
+    nativePagePath: LUNA_AI_CHECK_IN_PAGE_PATH,
     siteTypes: [SITE_TYPES.SUB2API],
     discoveryOrigins: ["https://luna-ai.shop"],
     unknownDiscoveryPriority: CHECK_IN_DISCOVERY_PRIORITIES.Generic,
@@ -1091,7 +1098,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
       sourceName: "Luna AI",
     },
     supportsStatusReadback: true,
-    feedbackStatusRoutes: [{ path: "/api/v1/user/points" }],
+    feedbackStatusRoutes: [{ path: LUNA_AI_POINTS_ENDPOINT }],
     legacy: false,
     newAccountCompatibility: false,
   },

@@ -263,7 +263,7 @@ test("web-assist capability, preference, and verification recovery in Chromium",
         messageKey:
           "autoCheckin:providerFallback.verificationAssistanceDisabled",
         messageParams: {
-          checkInUrl: "https://pmapi.example.invalid/check-in",
+          checkInUrl: "https://pmapi.example.invalid/#/console/wallet",
         },
         retryable: false,
       },
@@ -334,7 +334,7 @@ test("web-assist capability, preference, and verification recovery in Chromium",
     resultsRow.getByRole("button", { name: "Change global default" }),
   ).toBeVisible()
   await expect(resultsRow).toContainText(
-    "Human verification is required. Open the check-in page to complete it: https://pmapi.example.invalid/check-in",
+    "Human verification is required. Open the check-in page to complete it: https://pmapi.example.invalid/#/console/wallet",
   )
   await expect(
     page
@@ -373,7 +373,9 @@ test("web-assist capability, preference, and verification recovery in Chromium",
   const openedPagePromise = context.waitForEvent("page")
   await continueButton.click()
   const openedPage = await openedPagePromise
-  await expect(openedPage).toHaveURL(/pmapi\.example\.invalid/)
+  await expect(openedPage).toHaveURL(
+    "https://pmapi.example.invalid/#/console/wallet",
+  )
   await openedPage.close()
 
   const settingsPagePromise = context.waitForEvent("page")
@@ -490,96 +492,126 @@ test("web-assist capability, preference, and verification recovery in Chromium",
   expect(extensionDir).toContain("chrome-mv3")
 })
 
-test("manual recovery opens the matched NexaVlinks puzzle page", async ({
-  page,
-  context,
-  extensionId,
-}) => {
-  await forceExtensionLanguage(page, "en")
-  await stubLlmMetadataIndex(context)
-  const worker = await getServiceWorker(context)
-  // Extension-created tabs can start navigating before Playwright attaches.
-  // Serve the destination locally so even that first navigation is deterministic.
-  const server = createServer((request, response) => {
-    if (request.url !== "/check-in") {
-      response.writeHead(404).end()
-      return
-    }
-    response
-      .writeHead(200, { "Content-Type": "text/html" })
-      .end("<main>Check-in fixture</main>")
-  })
-  server.listen(0, "127.0.0.1")
-  await once(server, "listening")
-  try {
-    const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
-    const methodId = AUTO_CHECKIN_METHOD_IDS.NexaVlinksDailyCheckIn
-    const account = createStoredAccount({
-      id: "nexa-recovery",
-      site_name: "NexaVlinks fixture",
-      site_url: baseUrl,
-      site_type: SITE_TYPES.SUB2API,
-      checkIn: {
-        automaticExecutionEnabled: true,
-        continueWhenVerificationRequired: false,
-        selection: { mode: "automatic", methodId },
-        methodKnowledge: {
-          methods: {
-            [methodId]: {
-              detection: {
-                outcome: "matched",
-                evidence: { source: "probe", observedAt: Date.now() },
+const recoveryMethods = [
+  [AUTO_CHECKIN_METHOD_IDS.NexaVlinksDailyCheckIn, "/check-in"],
+  [AUTO_CHECKIN_METHOD_IDS.DaiguaDailyCheckIn, "/checkin"],
+  [AUTO_CHECKIN_METHOD_IDS.LunaAiDailyCheckIn, "/points"],
+] as const
+
+for (const [methodId, defaultPath] of recoveryMethods) {
+  test(`manual recovery opens the matched ${methodId} page`, async ({
+    page,
+    context,
+    extensionId,
+  }, testInfo) => {
+    await forceExtensionLanguage(page, "en")
+    await stubLlmMetadataIndex(context)
+    const worker = await getServiceWorker(context)
+    const override = "/rewards?tab=daily"
+    // Extension-created tabs can navigate before Playwright attaches.
+    const server = createServer((request, response) => {
+      if (request.url !== defaultPath && request.url !== override) {
+        response.writeHead(404).end()
+        return
+      }
+      response
+        .writeHead(200, { "Content-Type": "text/html" })
+        .end("<main>Check-in fixture</main>")
+    })
+    server.listen(0, "127.0.0.1")
+    await once(server, "listening")
+    try {
+      const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+      const paths = [defaultPath, override]
+      const accounts = paths.map((path) =>
+        createStoredAccount({
+          id: path === defaultPath ? "default" : "custom",
+          site_name: `${methodId} ${path === defaultPath ? "default" : "custom"}`,
+          site_url: baseUrl,
+          site_type: SITE_TYPES.SUB2API,
+          checkIn: {
+            ...(path === override ? { nativePagePath: override } : {}),
+            automaticExecutionEnabled: true,
+            continueWhenVerificationRequired: false,
+            selection: { mode: "automatic", methodId },
+            methodKnowledge: {
+              methods: {
+                [methodId]: {
+                  detection: {
+                    outcome: "matched",
+                    evidence: { source: "probe", observedAt: Date.now() },
+                  },
+                },
               },
             },
           },
+        }),
+      )
+      await seedUserPreferences(worker, {
+        refreshOnOpen: false,
+        autoCheckin: {
+          ...DEFAULT_PREFERENCES.autoCheckin!,
+          globalEnabled: false,
+          pretriggerDailyOnUiOpen: false,
         },
-      },
-    })
-    await seedUserPreferences(worker, {
-      refreshOnOpen: false,
-      autoCheckin: {
-        ...DEFAULT_PREFERENCES.autoCheckin!,
-        globalEnabled: false,
-        pretriggerDailyOnUiOpen: false,
-      },
-    })
-    await seedStoredAccounts(worker, [account])
-    await seedAutoCheckinStatus(worker, {
-      perAccount: {
-        [account.id]: {
-          accountId: account.id,
-          accountName: account.site_name,
-          methodId,
-          timestamp: Date.now(),
-          status: CHECKIN_RESULT_STATUS.FAILED,
-          reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
-          retryable: false,
-        },
-      },
-      accountsSnapshot: [],
-    } as never)
-    await page.setViewportSize({ width: 1360, height: 1000 })
-    await page.goto(
-      `chrome-extension://${extensionId}/options.html#${MENU_ITEM_IDS.AUTO_CHECKIN}`,
-    )
-    await waitForExtensionRoot(page)
-    const row = page.getByRole("row").filter({ hasText: account.site_name })
-    const manual = row.getByRole("button", {
-      name: "Continue on check-in page",
-    })
-    await expect(manual).toBeVisible()
-    await expect(
-      row.getByRole("button", { name: "Change global default" }),
-    ).toHaveCount(0)
-    const [opened] = await Promise.all([
-      context.waitForEvent("page"),
-      manual.click(),
-    ])
-    await expect(opened).toHaveURL(baseUrl + "/check-in")
-    await expect(opened.getByText("Check-in fixture")).toBeVisible()
-    await opened.close()
-  } finally {
-    server.closeAllConnections()
-    server.close()
-  }
-})
+      })
+      await seedStoredAccounts(worker, accounts)
+      await seedAutoCheckinStatus(worker, {
+        perAccount: Object.fromEntries(
+          accounts.map((account) => [
+            account.id,
+            {
+              accountId: account.id,
+              accountName: account.site_name,
+              methodId,
+              timestamp: Date.now(),
+              status: CHECKIN_RESULT_STATUS.FAILED,
+              reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+              retryable: false,
+            },
+          ]),
+        ),
+        accountsSnapshot: [],
+      } as never)
+      await page.goto(
+        `chrome-extension://${extensionId}/options.html#${MENU_ITEM_IDS.AUTO_CHECKIN}`,
+      )
+      await waitForExtensionRoot(page)
+      for (const width of [1360, 760]) {
+        await page.setViewportSize({ width, height: 1000 })
+        for (const [index, account] of accounts.entries()) {
+          const row = page
+            .getByRole("row")
+            .filter({ hasText: account.site_name })
+          await expect(row).toBeVisible()
+          await expect(
+            row.getByRole("button", { name: "Change global default" }),
+          ).toHaveCount(0)
+          if (width === 760)
+            await row.getByRole("button", { name: "More" }).click()
+          const action =
+            width === 760
+              ? page.getByRole("menuitem", { name: "Manual sign-in" })
+              : row.getByRole("button", { name: "Continue on check-in page" })
+          await expect(action).toBeVisible()
+          if (index === 0)
+            await page.screenshot({
+              path: testInfo.outputPath(`recovery-${width}.png`),
+              animations: "disabled",
+            })
+          const [opened] = await Promise.all([
+            context.waitForEvent("page", { timeout: 10000 }),
+            action.click(),
+          ])
+          await expect(opened).toHaveURL(baseUrl + paths[index])
+          await expect(opened.getByText("Check-in fixture")).toBeVisible()
+          console.log(methodId, width, account.id, opened.url())
+          await opened.close()
+        }
+      }
+    } finally {
+      server.closeAllConnections()
+      server.close()
+    }
+  })
+}

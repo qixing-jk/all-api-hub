@@ -66,6 +66,8 @@ describe("siteRouteResolver", () => {
   })
   it.each([
     ["vc:daily-checkin", "https://custom-vc.example", "/dashboard"],
+    ["daigua:daily-checkin", "https://api.daigua.icu", "/checkin"],
+    ["luna-ai:daily-checkin", "https://luna-ai.shop", "/points"],
     ["nexavlinks:daily-checkin", "https://asia.nexavlinks.com", "/check-in"],
   ] as const)(
     "uses the recovery route for a matched %s method",
