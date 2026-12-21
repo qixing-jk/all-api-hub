@@ -101,8 +101,17 @@ export const AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS = {
     "autoCheckin:providerFallback.nativePageStatusUnconfirmed",
   nativePageVerificationRequired:
     "autoCheckin:providerFallback.nativePageVerificationRequired",
+  verificationAssistanceDisabled:
+    "autoCheckin:providerFallback.verificationAssistanceDisabled",
   unknownError: "autoCheckin:providerFallback.unknownError",
 } as const
+
+/** Only describe a manual wait when the user allowed one. */
+export function manualVerificationMessageKey(allowManualVerification: boolean) {
+  return allowManualVerification
+    ? AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS.nativePageVerificationRequired
+    : AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS.verificationAssistanceDisabled
+}
 
 /**
  * Classify explicit terminal refusals before a generic message-only rejection.

@@ -3,7 +3,9 @@
   "execution": {
     "actions": {
       "checkOnSite": "Check on site",
+      "continueOnPage": "Continuar na página de check-in",
       "devModeHint": "Modo Dev: botões de ação são sempre mostrados para teste.",
+      "openAccountCheckInPage": "Abrir página de check-in da conta",
       "openExternal": "Check-in externo",
       "openFailedManual": "Abrir páginas de check-in de todas as contas com falha",
       "openManual": "Check-in manual",
@@ -89,7 +91,7 @@
     },
     "hints": {
       "invalidAccessToken": "Solução: o token de acesso pode ter expirado. Entre no site novamente e, em “Gerenciamento de contas → Editar conta”, execute outra detecção para atualizar o token automaticamente. Se o problema continuar, obtenha e altere o token de acesso manualmente.",
-      "manualVerificationRequired": "Primeiro, clique em \"Abrir site\" e conclua o login, o Turnstile, o PoW ou outra verificação básica para que o navegador tenha uma sessão válida. Depois, tente novamente o check-in automático. Se ele continuar falhando após a verificação, o fluxo atual talvez ainda não seja compatível com este site; por enquanto, faça o check-in manualmente.",
+      "manualVerificationRequired": "Abra o site e aguarde a conclusão das verificações automáticas. Se for solicitada uma verificação manual, faça você mesmo. Antes de tentar novamente, confira se o check-in de hoje já foi feito.",
       "noTabWithId": "Dica: Não feche nenhuma aba/janela aberta automaticamente pela extensão. A extensão irá fechá-los após um curto período de tempo. Se for necessário fechá-los manualmente, aguarde pelo menos 1 minuto antes de fechá-los.",
       "openExternalCheckIn": "Abra check-ins externos não verificados por padrão. Ctrl/Cmd abre tudo; Shift abre em uma nova janela.",
       "openFailedManualNewWindow": "Abre a página de check-in do site para cada conta cujo último check-in automático falhou. Mantenha Shift pressionado ao clicar para abri-las em uma nova janela.",
@@ -259,7 +261,8 @@
     "relayForPartial": "Recebidas {{completed}} de {{total}} campanhas. Resultado restante: {{error}}",
     "sessionBusy": "Outro login já está em andamento. Tente novamente mais tarde.",
     "turnstileIncognitoAccessRequired": "Já há outra conta conectada a este site, então a extensão precisa de uma janela anônima para abrir a página de check-in desta conta, mas não tem permissão para rodar em modo anônimo. Permita a extensão em modo anônimo nas configurações de extensões do navegador e tente novamente, ou conclua você mesmo a verificação na página de check-in: {{checkInUrl}}",
-    "unknownError": "Ocorreu um erro desconhecido. Tente novamente mais tarde."
+    "unknownError": "Ocorreu um erro desconhecido. Tente novamente mais tarde.",
+    "verificationAssistanceDisabled": "É necessária uma verificação humana. Abra a página de check-in para concluí-la: {{checkInUrl}}"
   },
   "providerWong": {
     "checkinDisabled": "O recurso de check-in está desativado"
@@ -269,8 +272,8 @@
     "label": "Aviso de riscos do check-in automático"
   },
   "settings": {
-    "continueWhenVerificationRequired": "Tentar na página se a verificação bloquear o check-in",
-    "continueWhenVerificationRequiredDesc": "Desativado por padrão. Quando ativado, apenas tenta abrir a página e clicar no botão de check-in. Geralmente você ainda precisa resolver um CAPTCHA; o sucesso não é garantido. Ative lembretes em “Assistência para verificação de site → Quando a verificação precisa de você”. Quando desativado, esta tentativa termina sem abrir a página. Cada conta pode alterar este ajuste.",
+    "continueWhenVerificationRequired": "Continuar o check-in se for necessária verificação manual",
+    "continueWhenVerificationRequiredDesc": "Desativado por padrão. Você pode alterar por conta. Quando ativado, a página de check-in fica aberta enquanto você verifica. A verificação automática é tentada mesmo com a opção desativada.",
     "deterministicTimeDesc": "Escolha o horário exato (HH:mm) para iniciar o check-in quando o modo determinístico estiver habilitado.",
     "deterministicTimeTitle": "Horário fixo",
     "enable": "Habilitar check-in automático",

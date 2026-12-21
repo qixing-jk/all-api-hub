@@ -64,48 +64,55 @@ describe("siteRouteResolver", () => {
       ),
     ).toBeNull()
   })
-  it("uses a positively matched VC method's recovery route on a compatible deployment", async () => {
-    const baseUrl = "https://custom-vc.example"
-    const target = {
-      baseUrl,
-      siteType: SITE_TYPES.SUB2API,
-      checkIn: {
-        automaticExecutionEnabled: true,
-        selection: { mode: "automatic", methodId: "vc:daily-checkin" },
-        methodKnowledge: {
-          methods: {
-            "vc:daily-checkin": {
-              detection: {
-                outcome: "matched",
-                evidence: { source: "probe", observedAt: 1 },
+  it.each([
+    ["vc:daily-checkin", "https://custom-vc.example", "/dashboard"],
+    ["daigua:daily-checkin", "https://api.daigua.icu", "/checkin"],
+    ["luna-ai:daily-checkin", "https://luna-ai.shop", "/points"],
+    ["nexavlinks:daily-checkin", "https://asia.nexavlinks.com", "/check-in"],
+  ] as const)(
+    "uses the recovery route for a matched %s method",
+    async (methodId, baseUrl, path) => {
+      const target = {
+        baseUrl,
+        siteType: SITE_TYPES.SUB2API,
+        checkIn: {
+          automaticExecutionEnabled: true,
+          selection: { mode: "automatic", methodId },
+          methodKnowledge: {
+            methods: {
+              [methodId]: {
+                detection: {
+                  outcome: "matched",
+                  evidence: { source: "probe", observedAt: 1 },
+                },
               },
             },
           },
         },
-      },
-    } as const
-    await expect(
-      resolveAccountSiteRouteUrl(target, SITE_ROUTE_KINDS.CheckIn),
-    ).resolves.toBe(baseUrl + "/dashboard")
-    await expect(
-      resolveAccountSiteRouteUrl(
-        {
-          ...target,
-          checkIn: { ...target.checkIn, nativePagePath: "/manual" },
-        },
-        SITE_ROUTE_KINDS.CheckIn,
-      ),
-    ).resolves.toBe(baseUrl + "/manual")
-    expect(
-      getStaticAccountSiteRouteUrl(
-        {
-          ...target,
-          checkIn: { ...target.checkIn, methodKnowledge: { methods: {} } },
-        },
-        SITE_ROUTE_KINDS.CheckIn,
-      ),
-    ).toBeNull()
-  })
+      } as const
+      await expect(
+        resolveAccountSiteRouteUrl(target, SITE_ROUTE_KINDS.CheckIn),
+      ).resolves.toBe(baseUrl + path)
+      await expect(
+        resolveAccountSiteRouteUrl(
+          {
+            ...target,
+            checkIn: { ...target.checkIn, nativePagePath: "/manual" },
+          },
+          SITE_ROUTE_KINDS.CheckIn,
+        ),
+      ).resolves.toBe(baseUrl + "/manual")
+      expect(
+        getStaticAccountSiteRouteUrl(
+          {
+            ...target,
+            checkIn: { ...target.checkIn, methodKnowledge: { methods: {} } },
+          },
+          SITE_ROUTE_KINDS.CheckIn,
+        ),
+      ).toBeNull()
+    },
+  )
   it("opens Loxo's native check-in recovery page and honors an account override", async () => {
     const target = { baseUrl: "https://loxo.cc", siteType: SITE_TYPES.SUB2API }
     expect(getStaticAccountSiteRouteUrl(target, SITE_ROUTE_KINDS.CheckIn)).toBe(

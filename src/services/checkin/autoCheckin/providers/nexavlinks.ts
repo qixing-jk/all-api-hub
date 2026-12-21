@@ -4,6 +4,7 @@ import {
 } from "~/constants/checkIn"
 import { normalizeAccountIdentity } from "~/services/accounts/identity/accountIdentity"
 import { fetchNexaVlinksDailyCheckInStatus } from "~/services/apiService/sub2api/checkin/nexavlinksCheckIn"
+import { NEXAVLINKS_CHECK_IN_PAGE_PATH } from "~/services/apiService/sub2api/checkin/nexavlinksCheckInProtocol"
 import type { Sub2ApiCheckInStatusAuth } from "~/services/apiService/sub2api/checkin/statusAuthentication"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
 import { normalizeCheckInPagePath } from "~/services/checkin/autoCheckin/configuration/nativePagePath"
@@ -43,9 +44,8 @@ import {
   getSub2ApiCheckInReadiness,
   toSub2ApiCheckInStatus,
 } from "./sub2apiShared"
+import { getVerificationAssistanceBlock } from "./verificationContinuationPreference"
 
-/** Path of the deployment's own claim page, where the challenge is answered. */
-const NEXAVLINKS_CHECK_IN_PATH = "/check-in"
 const NATIVE_PAGE_STATUS_POLL_TIMEOUT_MS = 8_000
 const NATIVE_PAGE_STATUS_POLL_INTERVAL_MS = 1_000
 
@@ -67,7 +67,7 @@ const resolveCheckInUrl = (account: SiteAccount): string | null => {
   try {
     return new URL(
       normalizeCheckInPagePath(account.checkIn.nativePagePath) ??
-        NEXAVLINKS_CHECK_IN_PATH,
+        NEXAVLINKS_CHECK_IN_PAGE_PATH,
       account.site_url,
     ).href
   } catch {
@@ -80,11 +80,20 @@ const resolveTrigger = (account: SiteAccount): TurnstilePreTrigger =>
   account.checkIn?.customCheckIn?.turnstilePreTrigger ??
   NEXAVLINKS_CHECK_IN_TRIGGER
 
+/** The native claim always asks the user to complete the puzzle. */
+const toNexaVlinksStatus = (
+  status: Awaited<ReturnType<typeof fetchNexaVlinksDailyCheckInStatus>>,
+  observedAt: number,
+) => ({
+  ...toSub2ApiCheckInStatus(status, observedAt),
+  requiresManualVerification: true,
+})
+
 const readStatus = async (
   context: AutoCheckinProviderReadContext,
   auth?: Sub2ApiCheckInStatusAuth,
 ) =>
-  toSub2ApiCheckInStatus(
+  toNexaVlinksStatus(
     await fetchNexaVlinksDailyCheckInStatus(
       createSub2ApiCheckInReadRequest(context),
       auth,
@@ -153,6 +162,11 @@ export const nexavlinksProvider = withSub2ApiCheckInExecution({
         AUTO_CHECKIN_SKIP_REASON.CHECKIN_PAGE_UNAVAILABLE,
       )
     }
+    const blocked = await getVerificationAssistanceBlock(
+      siteAccount,
+      checkInUrl,
+    )
+    if (blocked) return blocked
     const expectedUserId = normalizeAccountIdentity(
       siteAccount.account_info?.id,
     )
@@ -230,7 +244,7 @@ export const nexavlinksProvider = withSub2ApiCheckInExecution({
           },
           {
             kind: CHECK_IN_CONFIRMATION_KINDS.Observed,
-            status: toSub2ApiCheckInStatus(
+            status: toNexaVlinksStatus(
               observation.observation,
               observation.observedAt,
             ),
@@ -268,7 +282,7 @@ export const nexavlinksProvider = withSub2ApiCheckInExecution({
     return observation
       ? withCheckInConfirmation(siteAccount, result, {
           kind: CHECK_IN_CONFIRMATION_KINDS.Observed,
-          status: toSub2ApiCheckInStatus(
+          status: toNexaVlinksStatus(
             observation.observation,
             observation.observedAt,
           ),

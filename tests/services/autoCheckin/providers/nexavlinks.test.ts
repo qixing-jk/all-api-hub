@@ -18,6 +18,8 @@ import { executeSelectedCheckIn } from "~/services/checkin/autoCheckin/methods"
 import { autoCheckinMethodRegistry } from "~/services/checkin/autoCheckin/providers"
 import { nexavlinksProvider } from "~/services/checkin/autoCheckin/providers/nexavlinks"
 import { supportsCheckInStatusReadback } from "~/services/checkin/autoCheckin/providers/registry"
+import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
+import { userPreferences } from "~/services/preferences/userPreferences"
 import { PROTECTION_BYPASS_USER_COMMANDS } from "~/services/protectionBypass/contracts"
 import { AuthTypeEnum } from "~/types"
 import {
@@ -98,6 +100,7 @@ const createAccount = (automaticExecutionEnabled = true) =>
     },
     checkIn: {
       automaticExecutionEnabled,
+      continueWhenVerificationRequired: true,
       methodKnowledge: {
         methods: {
           [METHOD_ID]: {
@@ -322,7 +325,7 @@ describe("NexaVlinks check-in integration", () => {
     expect(tempWindowTriggerCheckinPageAction).not.toHaveBeenCalled()
   })
 
-  it("reports the observed status facts", async () => {
+  it("reports the puzzle requirement during read-only status detection", async () => {
     await expect(
       nexavlinksProvider.getStatus?.({
         account: createAccount(),
@@ -332,6 +335,7 @@ describe("NexaVlinks check-in integration", () => {
       outcome: CHECK_IN_METHOD_STATUS_OUTCOMES.Known,
       availability: CHECK_IN_METHOD_AVAILABILITIES.Enabled,
       today: CHECK_IN_METHOD_TODAY_STATUSES.NotChecked,
+      requiresManualVerification: true,
       evidence: {
         source: CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES.Probe,
         observedAt: 200,
@@ -380,6 +384,46 @@ describe("NexaVlinks check-in integration", () => {
     })
     expect(tempWindowTriggerCheckinPageAction).not.toHaveBeenCalled()
   })
+
+  it.each([
+    [false, undefined, false],
+    [true, undefined, true],
+    [false, true, true],
+    [true, false, false],
+  ] as const)(
+    "respects verification assistance (global=%s, account=%s, opens=%s)",
+    async (globalEnabled, override, opens) => {
+      vi.spyOn(userPreferences, "getPreferences").mockResolvedValue({
+        ...DEFAULT_PREFERENCES,
+        autoCheckin: {
+          ...DEFAULT_PREFERENCES.autoCheckin!,
+          continueWhenVerificationRequired: globalEnabled,
+        },
+      })
+      const account = createAccount()
+      account.checkIn.continueWhenVerificationRequired = override
+      vi.mocked(fetchNexaVlinksDailyCheckInStatus).mockResolvedValue({
+        enabled: true,
+        checkedInToday: true,
+      })
+      const result = await nexavlinksProvider.checkIn(account, {
+        ...executionContext(),
+        statusProof: notCheckedStatusProof,
+      })
+      expect(tempWindowTriggerCheckinPageAction).toHaveBeenCalledTimes(
+        opens ? 1 : 0,
+      )
+      if (opens) expect(result.status).toBe(CHECKIN_RESULT_STATUS.SUCCESS)
+      else
+        expect(result).toMatchObject({
+          status: CHECKIN_RESULT_STATUS.FAILED,
+          reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+          messageKey:
+            "autoCheckin:providerFallback.verificationAssistanceDisabled",
+          messageParams: { checkInUrl: CHECK_IN_URL },
+        })
+    },
+  )
 
   it("rejects an invalid site URL before opening the page or reading status", async () => {
     const account = createAccount()

@@ -14,6 +14,7 @@ import { PreferenceSettingSection as SettingSection } from "~/features/BasicSett
 import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
 import { AUTO_CHECKIN_SCHEDULE_MODE } from "~/types/autoCheckin"
 
+import { VerificationReminders } from "../Notifications/VerificationReminders"
 import { AUTO_CHECKIN_TARGET_IDS } from "./searchTargets"
 import { useAutoCheckinSettingsViewModel } from "./useAutoCheckinSettingsViewModel"
 
@@ -80,7 +81,7 @@ export default function AutoCheckinSettings() {
             }
           />
 
-          {/* Click the site's own action when verification is required */}
+          {/* Wait for manual verification when automatic verification cannot finish */}
           <CardItem
             id={AUTO_CHECKIN_TARGET_IDS.continueWhenVerificationRequired}
             title={t("autoCheckin:settings.continueWhenVerificationRequired")}
@@ -99,6 +100,10 @@ export default function AutoCheckinSettings() {
               />
             }
           />
+
+          {preferences.continueWhenVerificationRequired && (
+            <VerificationReminders inline />
+          )}
 
           {/* Post-run UI refresh notification */}
           <CardItem
@@ -281,7 +286,7 @@ export default function AutoCheckinSettings() {
                 onClick={handleNavigateToExecution}
                 variant="default"
                 size="sm"
-                className="gap-y-density-2 flex items-center gap-x-2"
+                className="flex items-center gap-x-2 gap-y-density-2"
               >
                 <span>{t("autoCheckin:settings.viewExecutionButton")}</span>
               </WorkflowTransitionButton>

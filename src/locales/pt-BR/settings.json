@@ -816,6 +816,7 @@
     "autoRefresh": "Atualização automática",
     "autoRefreshDesc": "Atualizar automaticamente os dados da conta regularmente (continua em execução em segundo plano mesmo após fechar a interface da extensão)",
     "description": "Definir configurações relacionadas à atualização automática, como intervalo de atualização e comportamento na inicialização",
+    "manageVerificationReminders": "Gerenciar lembretes de verificação",
     "minRefreshInterval": "Intervalo mínimo de atualização",
     "minRefreshIntervalDesc": "Intervalo mínimo de tempo entre atualizações para evitar solicitações frequentes (pelo menos {{minSeconds}} segundos)",
     "minRefreshIntervalInvalid": "Insira um intervalo de atualização mínimo válido (pelo menos {{minSeconds}} segundos).",
@@ -895,13 +896,13 @@
     "shieldPermissionWarningTitle": "São necessárias permissões para cookies, solicitações da Web e bloqueio de solicitações da Web",
     "shieldPopupFirefoxNote": "No Firefox, iniciar esse recurso a partir do pop-up de extensão fecharia o pop-up, portanto, esse ponto de entrada não estará disponível. Use o painel lateral ou a página de configurações.",
     "shieldTitle": "Assistência para verificação de site",
-    "shieldTurnstileAssistDesc": "Escolha como ser avisado quando o Turnstile precisar ser concluído manualmente. A janela de verificação fica aberta até terminar ou expirar.",
+    "shieldTurnstileAssistDesc": "Clique no lembrete para abrir a janela de verificação durante o check-in ou login. Estas configurações se aplicam a todas as contas.",
     "shieldTurnstileAssistNotify": "Notificações do navegador",
     "shieldTurnstileAssistNotifyHint": "Envia uma notificação local do navegador. Clique para abrir a verificação; é necessária permissão para notificações.",
     "shieldTurnstileAssistPage": "Avisos na interface",
     "shieldTurnstileAssistPageHint": "Mostra um aviso na página atual da web ou da extensão. Clique para abrir a verificação.",
-    "shieldTurnstileAssistQuietNotice": "Todos os lembretes estão desativados. A verificação ainda continua na janela em segundo plano, mas não solicitará sua ação.",
-    "shieldTurnstileAssistTitle": "Quando a verificação precisa de você",
+    "shieldTurnstileAssistQuietNotice": "Todos os lembretes estão desativados. Você pode perder o prazo de verificação.",
+    "shieldTurnstileAssistTitle": "Lembretes de verificação manual",
     "shieldWindowHeight": "Altura (px)",
     "shieldWindowSizeDesc": "Defina a largura e a altura em pixels e salve. Aplica-se às novas janelas de verificação; janelas e abas existentes mantêm seu tamanho.",
     "shieldWindowSizeReset": "Restaurar padrões",
@@ -1100,7 +1101,7 @@
       },
       "setup": {
         "description": "Ative ou desative as notificações de tarefas agendadas antes de escolher canais e tipos de eventos.",
-        "title": "Configurações"
+        "title": "Notificações de tarefas"
       },
       "tasks": {
         "description": "Selecione quais conclusões de tarefas agendadas ou atualizações de anúncios do site devem notificá-lo.",

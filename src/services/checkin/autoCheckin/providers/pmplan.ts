@@ -11,16 +11,11 @@ import { composeAbortSignals } from "~/services/apiTransport/abortableTask"
 import { getCheckInMethodUnknownReason } from "~/services/checkin/autoCheckin/errors"
 import { AuthTypeEnum } from "~/types"
 import type { SiteAccount } from "~/types"
-import {
-  AUTO_CHECKIN_SKIP_REASON,
-  CHECKIN_RESULT_STATUS,
-} from "~/types/autoCheckin"
 
 import type { AutoCheckinProvider } from "./contracts"
 import { detectWithStatusReadback } from "./detection"
 import { clickPmplanCheckInPage } from "./pmplanNativePageClick"
-import { AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS } from "./shared"
-import { resolveVerificationContinuation } from "./verificationContinuationPreference"
+import { getVerificationAssistanceBlock } from "./verificationContinuationPreference"
 
 const getStatus: NonNullable<AutoCheckinProvider["getStatus"]> = async (
   context,
@@ -74,16 +69,7 @@ export const pmplanProvider: AutoCheckinProvider = {
   getStatus,
   async checkIn(account, context) {
     const siteAccount = account as SiteAccount
-    if (await resolveVerificationContinuation(siteAccount.checkIn ?? {}))
-      return clickPmplanCheckInPage(siteAccount, context)
-    return {
-      status: CHECKIN_RESULT_STATUS.FAILED,
-      reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
-      messageKey:
-        AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS.nativePageVerificationRequired,
-      messageParams: {
-        checkInUrl: `${account.site_url.replace(/\/+$/, "")}/#/`,
-      },
-    }
+    const blocked = await getVerificationAssistanceBlock(siteAccount)
+    return blocked ?? clickPmplanCheckInPage(siteAccount, context)
   },
 }

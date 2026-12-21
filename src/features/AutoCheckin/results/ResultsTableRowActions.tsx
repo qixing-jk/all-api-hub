@@ -20,6 +20,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu"
+import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import { ProductAnalyticsScope } from "~/contexts/ProductAnalyticsScopeContext"
 import type { ResultsTableActionsProps } from "~/features/AutoCheckin/results/ResultsTable.types"
 import { useCheckInRedetection } from "~/features/CheckIn/useCheckInRedetection"
@@ -41,6 +42,7 @@ import {
 
 interface ResultsTableRowActionsProps extends ResultsTableActionsProps {
   result: CheckinAccountResult
+  offerManualRecovery?: boolean
 }
 
 /** Keeps the direct action's icon and label breakpoints consistent across result states. */
@@ -67,6 +69,7 @@ function DirectResultActionButton({
 /** Renders direct and overflow actions for one execution-result row. */
 export default function ResultsTableRowActions({
   result,
+  offerManualRecovery,
   onCheckInUpdated,
   showDevActions,
   retryingAccountId,
@@ -137,7 +140,8 @@ export default function ResultsTableRowActions({
         result.retryable === false)),
   )
   const showManualAction = Boolean(
-    onOpenManualSignIn && (forceShowActions || isFailedResult),
+    onOpenManualSignIn &&
+    (forceShowActions || isFailedResult || offerManualRecovery),
   )
   const showExternalAction = Boolean(
     onOpenExternalCheckIn && canOpenExternalCheckIn,
@@ -153,17 +157,38 @@ export default function ResultsTableRowActions({
     result.reasonCode === AUTO_CHECKIN_SKIP_REASON.METHOD_UNSUPPORTED ||
     result.reasonCode === AUTO_CHECKIN_SKIP_REASON.NO_AVAILABLE_METHOD ||
     result.reasonCode === AUTO_CHECKIN_SKIP_REASON.NO_PROVIDER
+  // New API may discover a different page. Manual navigation uses the current
+  // account route, never a URL from a historical result message.
+  const manualActionLabel =
+    openingManualAccountId === accountId
+      ? t("common:status.opening")
+      : result.methodId === AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn
+        ? t("execution.actions.openAccountCheckInPage")
+        : t("execution.actions.continueOnPage")
+  // After dispatch, keep confirmation primary and offer navigation only in More.
+  const showDirectManualAction = Boolean(
+    isFailedResult &&
+    !showDirectFeedback &&
+    !showCheckOnSiteAction &&
+    offerManualRecovery &&
+    onOpenManualSignIn,
+  )
   // Reserve one direct action; every other action remains available in More.
   const showDirectVerifyAction =
-    !showDirectFeedback && !showCheckOnSiteAction && showVerifyAction
+    !showDirectFeedback &&
+    !showCheckOnSiteAction &&
+    !showDirectManualAction &&
+    showVerifyAction
   const showDirectRetryAction =
     !showDirectFeedback &&
     !showCheckOnSiteAction &&
+    !showDirectManualAction &&
     !showDirectVerifyAction &&
     showRetryAction
   const showDirectExternalAction =
     !showDirectFeedback &&
     !showCheckOnSiteAction &&
+    !showDirectManualAction &&
     !showDirectVerifyAction &&
     !showDirectRetryAction &&
     showExternalAction
@@ -201,6 +226,17 @@ export default function ResultsTableRowActions({
             leftIcon={<MessageSquarePlus className="h-4 w-4" />}
           >
             {feedbackLabel}
+          </DirectResultActionButton>
+        )}
+        {showDirectManualAction && onOpenManualSignIn && (
+          <DirectResultActionButton
+            variant="outline"
+            loading={openingManualAccountId === accountId}
+            onClick={() => onOpenManualSignIn(accountId)}
+            title={manualActionLabel}
+            leftIcon={<WorkflowTransitionIcon className="h-3.5 w-3.5" />}
+          >
+            {manualActionLabel}
           </DirectResultActionButton>
         )}
         <ProductAnalyticsScope
@@ -328,7 +364,9 @@ export default function ResultsTableRowActions({
                   <WorkflowTransitionIcon className="h-4 w-4" />
                   {openingManualAccountId === accountId
                     ? t("common:status.opening")
-                    : t("execution.actions.openManual")}
+                    : isUncertainResult && offerManualRecovery
+                      ? t("execution.actions.openAccountCheckInPage")
+                      : t("execution.actions.openManual")}
                 </DropdownMenuItem>
               ) : null}
               {showExternalAction && onOpenExternalCheckIn ? (

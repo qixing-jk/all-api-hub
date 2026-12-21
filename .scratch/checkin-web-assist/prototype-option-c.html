@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>方案 C：动态能力探测与按需静默自适应 (Dynamic Detection & Progressive Disclosure)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            primary: { DEFAULT: '#6366f1', hover: '#4f46e5' }, // indigo
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    .tab-btn.active { border-bottom: 2px solid #6366f1; color: #6366f1; font-weight: 600; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased p-6">
+  <div class="max-w-4xl mx-auto space-y-6">
+    <!-- 方案标题头 -->
+    <header class="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+      <div class="flex items-center justify-between">
+        <div>
+          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-100 text-indigo-800 mb-2">
+            方案 C (渐进披露与轻量自适应)
+          </span>
+          <h1 class="text-2xl font-bold text-slate-900">渐进式能力披露与按需智能唤起</h1>
+          <p class="text-sm text-slate-500 mt-1">界面平时隐藏低频配置，只在站点发生过验证拦截时才按需浮现控制选项；根据最近一次执行线索动态探测网页支持度</p>
+        </div>
+        <div class="text-right text-xs text-slate-400">
+          <div>统一偏好设计预览</div>
+          <div class="font-mono mt-1">.scratch/checkin-web-assist/</div>
+        </div>
+      </div>
+    </header>
+
+    <!-- 交互预览器切换场景 -->
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+      <div class="flex border-b border-slate-200 px-6 pt-4 gap-6 bg-slate-50/50">
+        <button onclick="switchTab('account-dialog')" id="tab-btn-account" class="tab-btn active pb-3 text-sm text-slate-600 hover:text-slate-900 transition-colors">
+          1. 账号编辑弹窗 (渐进式折叠)
+        </button>
+        <button onclick="switchTab('toast-recovery')" id="tab-btn-toast" class="tab-btn pb-3 text-sm text-slate-600 hover:text-slate-900 transition-colors">
+          2. 遭遇拦截时的轻量 Toast 快捷动作
+        </button>
+        <button onclick="switchTab('compact-settings')" id="tab-btn-compact" class="tab-btn pb-3 text-sm text-slate-600 hover:text-slate-900 transition-colors">
+          3. 全局设置 (智能自动开启建议)
+        </button>
+      </div>
+
+      <div class="p-6">
+        <!-- 场景 1：渐进式折叠 -->
+        <div id="view-account-dialog" class="space-y-6">
+          <div class="bg-indigo-50 border border-indigo-200 rounded-lg p-4 text-xs text-indigo-800">
+            <strong>核心思路：</strong>普通用户在创建或编辑账号时，界面只展示核心的开关与签到方式。只有当该账号<strong>曾经遭遇人机验证</strong>或<strong>用户手动展开高级设置</strong>时，才将“网页协助偏好”呈现在眼前。
+          </div>
+
+          <div class="border border-slate-200 rounded-lg p-5 max-w-xl mx-auto space-y-4 bg-white shadow-sm">
+            <h3 class="font-medium text-sm text-slate-900 border-b pb-2">编辑账号 · 简洁模式</h3>
+
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1">站点名称与方式</label>
+              <div class="text-xs bg-slate-100 p-2.5 rounded border border-slate-200 flex justify-between items-center">
+                <span class="font-medium text-slate-800">NewApi Free · Daily Check-In</span>
+                <span class="text-emerald-600 font-mono text-[11px]">● 运行正常</span>
+              </div>
+            </div>
+
+            <!-- 折叠面板：高级签到偏好 -->
+            <div class="border rounded-lg overflow-hidden border-slate-200">
+              <button onclick="toggleAdvanced()" class="w-full text-left px-3.5 py-2.5 bg-slate-50 text-xs font-medium text-slate-700 flex justify-between items-center hover:bg-slate-100">
+                <span>高级偏好与人机验证策略</span>
+                <span id="adv-arrow" class="text-slate-400">&darr;</span>
+              </button>
+              <div id="adv-content" class="hidden p-3.5 space-y-3 bg-white text-xs">
+                <div class="flex items-start justify-between gap-3">
+                  <div class="flex-1">
+                    <div class="font-medium text-slate-800">被人机验证阻挡时自动呼起网页</div>
+                    <div class="text-slate-500 text-[11px] mt-0.5">当站点触发 CAPTCHA / 盾牌验证时，尝试打开签到页由人工解决。</div>
+                  </div>
+                  <input type="checkbox" checked class="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 场景 2：轻量通知与操作入口 -->
+        <div id="view-toast-recovery" class="hidden space-y-6">
+          <div class="bg-indigo-50 border border-indigo-200 rounded-lg p-4 text-xs text-indigo-800">
+            <strong>就地轻量唤起：</strong>后台自动签到被验证码打断后，不强制弹大窗，而是提供一个带操作的系统通知或扩展内小浮条。
+          </div>
+
+          <div class="max-w-md mx-auto p-4 bg-white border border-slate-200 rounded-xl shadow-lg space-y-3">
+            <div class="flex items-start gap-3">
+              <div class="w-8 h-8 rounded-full bg-amber-100 flex items-center justify-center flex-shrink-0 text-amber-600">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+              </div>
+              <div class="flex-1">
+                <h4 class="text-xs font-semibold text-slate-900">签到遭遇人机验证</h4>
+                <p class="text-[11px] text-slate-500 mt-0.5">账号 [PM-Cluster] 提示需要完成验证码。该站点支持通过网页继续签到。</p>
+              </div>
+            </div>
+
+            <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <button class="px-2.5 py-1 text-xs text-slate-500 hover:text-slate-700">稍后忽略</button>
+              <button class="px-3 py-1 text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white rounded shadow-sm">
+                打开网页继续尝试
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 场景 3：紧凑设置 -->
+        <div id="view-compact-settings" class="hidden space-y-6">
+          <div class="bg-slate-100 border border-slate-200 rounded-lg p-4 text-xs text-slate-700">
+            <strong>智能自动推荐：</strong>若系统检测到多于 2 个账号近期因“人机验证”失败，设置页会在顶部醒目推荐一键开启该偏好。
+          </div>
+
+          <div class="border border-indigo-200 bg-indigo-50/50 rounded-lg p-4 max-w-xl mx-auto space-y-2 text-xs">
+            <div class="font-semibold text-indigo-900 flex items-center gap-1.5">
+              <span>⚡ 智能优化建议</span>
+            </div>
+            <p class="text-indigo-800">
+              检测到您有 2 个支持网页签到的账号因为人机验证失败未签到。开启「被人机验证拦住后，打开网页尝试签到」可大幅提升自动完成率。
+            </p>
+            <div class="pt-2">
+              <button class="px-3 py-1.5 bg-indigo-600 text-white font-medium rounded hover:bg-indigo-700 shadow-sm">
+                一键开启所有适用账号
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 方案设计说明与权衡 -->
+    <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 space-y-4">
+      <h2 class="text-base font-bold text-slate-900">方案 C 架构取舍与设计要点</h2>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+        <div class="border border-slate-100 rounded-lg p-3 bg-slate-50 space-y-1.5">
+          <div class="font-semibold text-slate-800 text-sm">优点 (Pros)</div>
+          <p>• <strong>界面极简，首屏清爽</strong>：对普通不需要关照人机验证的用户毫无认知干扰。</p>
+          <p>• <strong>情境式引导自然</strong>：只有在真正痛点发生（失败）时才推荐用户开启，转化率和接纳度最高。</p>
+        </div>
+        <div class="border border-slate-100 rounded-lg p-3 bg-slate-50 space-y-1.5">
+          <div class="font-semibold text-slate-800 text-sm">取舍与限制 (Trade-offs)</div>
+          <p>• <strong>发现成本稍高</strong>：用户如果想预先主动配置，需要点击展开高级设置，路径多了一步。</p>
+          <p>• <strong>状态联动逻辑较多</strong>：需要根据历史执行结果计算“是否出现验证失败”来决定智能推荐卡片是否呈现。</p>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    function switchTab(tabId) {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById('view-account-dialog').classList.add('hidden');
+      document.getElementById('view-toast-recovery').classList.add('hidden');
+      document.getElementById('view-compact-settings').classList.add('hidden');
+
+      if (tabId === 'account-dialog') {
+        document.getElementById('tab-btn-account').classList.add('active');
+        document.getElementById('view-account-dialog').classList.remove('hidden');
+      } else if (tabId === 'toast-recovery') {
+        document.getElementById('tab-btn-toast').classList.add('active');
+        document.getElementById('view-toast-recovery').classList.remove('hidden');
+      } else if (tabId === 'compact-settings') {
+        document.getElementById('tab-btn-compact').classList.add('active');
+        document.getElementById('view-compact-settings').classList.remove('hidden');
+      }
+    }
+
+    function toggleAdvanced() {
+      const adv = document.getElementById('adv-content');
+      const arrow = document.getElementById('adv-arrow');
+      if (adv.classList.contains('hidden')) {
+        adv.classList.remove('hidden');
+        arrow.innerHTML = '&uarr;';
+      } else {
+        adv.classList.add('hidden');
+        arrow.innerHTML = '&darr;';
+      }
+    }
+  </script>
+</body>
+</html>

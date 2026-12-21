@@ -92,6 +92,7 @@ it("confirms a native click with account-bound status evidence on the current da
       status: {
         outcome: "known",
         today: "checked",
+        requiresManualVerification: true,
         evidence: { observedAt: expect.any(Number) },
       },
     },

@@ -725,13 +725,16 @@ export function inspectPageVerification(
 
 /** Observes native-page verification; the page owns submission and token use. */
 export async function waitForPageVerification(params: {
+  allowManualVerification?: boolean
   requestId?: string
   baseline?: PageVerificationBaseline
   resolveScope?: ResolveVerificationScope
   requestAssist: () => Promise<unknown> | unknown
 }): Promise<PageVerificationResult> {
   const interaction = observeTurnstileInteraction()
-  const manualWindow = createVerificationManualWindow(params.requestId)
+  const manualWindow = createVerificationManualWindow(
+    params.allowManualVerification === false ? undefined : params.requestId,
+  )
   try {
     const appearanceDeadline = Date.now() + APPEARANCE_WAIT_MS
     let observed: ReturnType<typeof observeVerification>
@@ -793,6 +796,7 @@ export async function waitForPageVerification(params: {
         !assistRequested &&
         shouldRequestVerificationAssist(state, autoDeadline)
       ) {
+        if (params.allowManualVerification === false) break
         assistRequested = true
         assistPendingUntil = Date.now() + TURNSTILE_ASSIST_TURN_WAIT_MS
         void Promise.resolve()

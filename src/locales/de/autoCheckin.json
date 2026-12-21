@@ -3,7 +3,9 @@
   "execution": {
     "actions": {
       "checkOnSite": "Check on site",
+      "continueOnPage": "Auf der Check-in-Seite fortfahren",
       "devModeHint": "Entwicklungsmodus: Aktionsschaltflächen werden zum Testen immer angezeigt.",
+      "openAccountCheckInPage": "Check-in-Seite des Kontos öffnen",
       "openExternal": "Externer Check-in",
       "openFailedManual": "Check-in-Seiten für alle Konten mit fehlgeschlagenem automatischem Check-in öffnen",
       "openManual": "Manueller Check-in",
@@ -87,7 +89,7 @@
     },
     "hints": {
       "invalidAccessToken": "Lösung: Das Zugriffstoken ist möglicherweise abgelaufen. Bitte melden Sie sich erneut auf der Website an und identifizieren/aktualisieren Sie dann unter „Kontoverwaltung → Konto bearbeiten“ automatisch das Zugriffstoken. Wenn dieses Problem nach der automatischen Identifizierung weiterhin auftritt, besorgen Sie sich bitte manuell das Zugriffstoken und ändern Sie es.",
-      "manualVerificationRequired": "Versuchen Sie zunächst, auf „Website öffnen“ zu klicken, und schließen Sie dann die Anmeldung, Turnstile-, PoW- oder eine andere grundlegende Überprüfung auf der Website ab, damit der Browser über eine gültige Sitzung verfügt, bevor Sie den automatischen Check-in erneut versuchen. Wenn der automatische Check-in trotz abgeschlossener Verifizierung wiederholt fehlschlägt, wird diese Website möglicherweise noch nicht unterstützt. Verwenden Sie vorerst den manuellen Check-in.",
+      "manualVerificationRequired": "Öffnen Sie die Website und warten Sie, bis die automatischen Prüfungen abgeschlossen sind. Führen Sie angeforderte manuelle Prüfungen selbst durch. Prüfen Sie vor einem erneuten Versuch, ob der heutige Check-in bereits erfolgt ist.",
       "noTabWithId": "Tipp: Schließen Sie keine Tabs/Fenster, die von der Erweiterung automatisch geöffnet werden. Die Erweiterung schließt sie nach kurzer Zeit. Wenn Sie sie manuell schließen müssen, warten Sie mindestens 1 Minute, bevor Sie sie schließen.",
       "openExternalCheckIn": "Öffnen Sie standardmäßig ungeprüfte externe Check-ins. Ctrl/Cmd öffnet alle; mit Shift werden sie in einem neuen Fenster geöffnet.",
       "openFailedManualNewWindow": "Öffnet die Check-in-Seite der Website für jedes Konto, dessen letzter automatischer Check-in fehlgeschlagen ist. Mit Umschalt+Klick werden sie in einem neuen Fenster geöffnet.",
@@ -255,7 +257,8 @@
     "relayForPartial": "{{completed}} von {{total}} Aktionen erhalten. Rest: {{error}}",
     "sessionBusy": "Eine andere Anmeldung läuft bereits. Bitte später erneut versuchen.",
     "turnstileIncognitoAccessRequired": "Auf dieser Website ist bereits ein anderes Konto angemeldet. Die Erweiterung braucht ein Inkognito-Fenster, um die Check-in-Seite dieses Kontos zu öffnen, darf aber nicht im Inkognito-Modus laufen. Erlauben Sie die Erweiterung im Inkognito-Modus in den Erweiterungseinstellungen des Browsers und versuchen Sie es erneut, oder schließen Sie die Verifizierung selbst auf der Check-in-Seite ab: {{checkInUrl}}",
-    "unknownError": "Unbekannter Fehler. Versuchen Sie es später erneut."
+    "unknownError": "Unbekannter Fehler. Versuchen Sie es später erneut.",
+    "verificationAssistanceDisabled": "Eine menschliche Verifizierung ist erforderlich. Öffnen Sie die Check-in-Seite, um sie abzuschließen: {{checkInUrl}}"
   },
   "providerWong": {
     "checkinDisabled": "Die Check-in-Funktion ist deaktiviert"
@@ -265,8 +268,8 @@
     "label": "Risikohinweis zum automatischen Check-in"
   },
   "settings": {
-    "continueWhenVerificationRequired": "Bei blockierender Verifizierung Check-in auf der Seite versuchen",
-    "continueWhenVerificationRequiredDesc": "Standardmäßig aus. Wenn aktiviert, wird nur versucht, die Seite zu öffnen und die Check-in-Schaltfläche anzuklicken. Meist musst du ein CAPTCHA selbst lösen; Erfolg ist nicht garantiert. Aktiviere Erinnerungen unter „Unterstützung bei der Website-Verifizierung → Wenn die Prüfung Sie braucht“. Wenn deaktiviert, endet dieser Versuch, ohne die Seite zu öffnen. Jedes Konto kann diese Einstellung überschreiben.",
+    "continueWhenVerificationRequired": "Check-in bei manueller Verifizierung fortsetzen",
+    "continueWhenVerificationRequiredDesc": "Standardmäßig aus, pro Konto einstellbar. Wenn aktiviert, bleibt die Check-in-Seite für deine Bestätigung geöffnet. Automatische Prüfungen werden auch sonst versucht.",
     "deterministicTimeDesc": "Wählen Sie den genauen Zeitpunkt (HH:mm), um mit dem Check-in zu beginnen, wenn der deterministische Modus aktiviert ist.",
     "deterministicTimeTitle": "Deterministische Zeit",
     "enable": "Automatisches Einchecken aktivieren",

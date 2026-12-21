@@ -172,6 +172,7 @@ describe("Luna AI check-in verification", () => {
     expect(
       vi.mocked(tempWindowTurnstileFetch).mock.calls[0]?.[0],
     ).toMatchObject({
+      allowManualVerification: false,
       pageUrl: "https://luna-ai.shop/points",
       fetchUrl: "https://luna-ai.shop/api/v1/user/points/check-in",
       turnstileTokenPlacement: "json-body",

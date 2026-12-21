@@ -9,6 +9,7 @@ import { createLogger } from "~/utils/core/logger"
 import { createTurnstileUserAssist } from "../utils/turnstileUserAssist"
 
 interface WaitForTurnstileTokenRequest {
+  allowManualVerification?: boolean
   expectTurnstile?: boolean
   requestId?: string
   timeoutMs?: number
@@ -49,6 +50,7 @@ export function handleWaitForTurnstileToken(
         timeoutMs: request.timeoutMs,
         preTrigger: request.preTrigger,
         ...(request.expectTurnstile === true ? { expectTurnstile: true } : {}),
+        allowManualVerification: request.allowManualVerification,
         userAssist: createTurnstileUserAssist(request.requestId),
       })
 

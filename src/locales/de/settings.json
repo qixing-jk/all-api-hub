@@ -813,6 +813,7 @@
     "autoRefresh": "Automatische Aktualisierung",
     "autoRefreshDesc": "Kontodaten regelmäßig automatisch aktualisieren (läuft auch nach dem Schließen der Erweiterungsoberfläche im Hintergrund weiter)",
     "description": "Konfigurieren Sie Einstellungen für die automatische Aktualisierung, z. B. Aktualisierungsintervall und Verhalten beim Start",
+    "manageVerificationReminders": "Verifizierungshinweise verwalten",
     "minRefreshInterval": "Mindestaktualisierungsintervall",
     "minRefreshIntervalDesc": "Mindestzeitintervall zwischen Aktualisierungen, um häufige Anfragen zu vermeiden (mindestens {{minSeconds}} Sekunden)",
     "minRefreshIntervalInvalid": "Bitte geben Sie ein gültiges Mindestaktualisierungsintervall ein (mindestens {{minSeconds}} Sekunden).",
@@ -891,13 +892,13 @@
     "shieldPermissionWarningTitle": "Berechtigungen für Cookies, Webanfragen und Blockierung von Webanfragen erforderlich",
     "shieldPopupFirefoxNote": "In Firefox würde das Starten dieser Funktion über das Erweiterungs-Popup das Popup schließen. Dieser Einstiegspunkt ist daher nicht verfügbar. Verwenden Sie stattdessen die Seitenleiste oder die Einstellungsseite.",
     "shieldTitle": "Unterstützung bei der Website-Verifizierung",
-    "shieldTurnstileAssistDesc": "Wählen Sie, wie Sie informiert werden, wenn Turnstile von Hand abgeschlossen werden muss. Das Prüffenster bleibt offen, bis es fertig ist oder die Zeit abläuft.",
+    "shieldTurnstileAssistDesc": "Klicke beim Check-in oder bei der Anmeldung auf den Hinweis, um das Verifizierungsfenster zu öffnen. Diese Einstellungen gelten für alle Konten.",
     "shieldTurnstileAssistNotify": "Browser-Benachrichtigungen",
     "shieldTurnstileAssistNotifyHint": "Sendet eine lokale Browser-Benachrichtigung. Ein Klick öffnet die Verifizierung; eine Benachrichtigungsberechtigung ist erforderlich.",
     "shieldTurnstileAssistPage": "Hinweise in der Oberfläche",
     "shieldTurnstileAssistPageHint": "Zeigt einen Hinweis auf der aktuellen Webseite oder Erweiterungsseite. Ein Klick öffnet die Verifizierung.",
-    "shieldTurnstileAssistQuietNotice": "Alle Erinnerungen sind deaktiviert. Die Verifizierung läuft im Hintergrundfenster weiter, fordert Sie jedoch nicht auf.",
-    "shieldTurnstileAssistTitle": "Wenn die Prüfung Sie braucht",
+    "shieldTurnstileAssistQuietNotice": "Alle Hinweise sind deaktiviert. Du könntest die Frist zur Verifizierung verpassen.",
+    "shieldTurnstileAssistTitle": "Hinweise zur manuellen Verifizierung",
     "shieldWindowHeight": "Höhe (px)",
     "shieldWindowSizeDesc": "Breite und Höhe in Pixeln einstellen und speichern. Gilt für neu geöffnete Verifizierungsfenster; bestehende Fenster und Tabs behalten ihre Größe.",
     "shieldWindowSizeReset": "Standardwerte wiederherstellen",
@@ -1096,7 +1097,7 @@
       },
       "setup": {
         "description": "Schalten Sie Benachrichtigungen über geplante Aufgaben ein oder aus, bevor Sie Kanäle und Ereignistypen auswählen.",
-        "title": "Einstellungen"
+        "title": "Aufgabenbenachrichtigungen"
       },
       "tasks": {
         "description": "Wählen Sie aus, über welche geplanten Aufgabenabschlüsse oder Website-Ankündigungsaktualisierungen Sie benachrichtigt werden sollen.",

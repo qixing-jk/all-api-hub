@@ -230,7 +230,7 @@
       },
       "manualVerification": {
         "desc": "Diese Seite verlangt vor dem Check-in ein CAPTCHA. Schließe die Verifizierung selbst auf der Check-in-Seite ab und prüfe, ob der heutige Check-in erledigt ist.",
-        "switchOffDesc": "Für dieses Konto ist der automatische Check-in standardmäßig aus. Aktiviere ihn, um zu wählen, ob die Check-in-Seite bei nötiger manueller Verifizierung automatisch geöffnet wird.",
+        "switchOffDesc": "Der automatische Check-in ist für dieses Konto deaktiviert. Die Web-Unterstützung bleibt daher inaktiv.",
         "title": "Check-in benötigt deine Verifizierung"
       },
       "method": {
@@ -291,12 +291,12 @@
         "unsupported": "Du kannst unten weiterhin eine externe Check-in-URL angeben."
       },
       "verificationContinuation": {
-        "desc": "Das Öffnen der Seite versucht nur, die Check-in-Schaltfläche anzuklicken. Meist musst du ein CAPTCHA selbst lösen; Erfolg ist nicht garantiert. Aktiviere Erinnerungen unter „Unterstützung bei der Website-Verifizierung → Wenn die Prüfung Sie braucht“ und öffne darüber das Verifizierungsfenster. Beim Beenden wird die Seite nicht geöffnet.",
-        "inheritOff": "Global (Versuch beenden)",
-        "inheritOn": "Global (auf Seite versuchen)",
-        "label": "Wenn Verifizierung den Check-in blockiert",
-        "off": "Diesen Versuch beenden",
-        "on": "Check-in auf Seite versuchen",
+        "desc": "Beim Warten öffnet die Erweiterung bei Bedarf die Check-in-Seite und lässt sie offen. Automatische Prüfungen sind bei beiden Optionen möglich.",
+        "inheritOff": "Global (beenden)",
+        "inheritOn": "Global (warten)",
+        "label": "Bei manueller Verifizierung",
+        "off": "Versuch beenden",
+        "on": "Auf mich warten",
         "openSettings": "Globalen Standard ändern"
       }
     },

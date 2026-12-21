@@ -230,7 +230,7 @@
       },
       "manualVerification": {
         "desc": "Este site exige um CAPTCHA antes do check-in. Conclua a verificação na página de check-in e confirme que o check-in de hoje foi concluído.",
-        "switchOffDesc": "O check-in automático fica desativado por padrão nesta conta. Ative-o para escolher se a página deve abrir automaticamente quando a verificação precisar da sua ajuda.",
+        "switchOffDesc": "O check-in automático está desativado para esta conta, por isso a assistência na página não será iniciada.",
         "title": "O check-in precisa da sua verificação"
       },
       "method": {
@@ -291,12 +291,12 @@
         "unsupported": "Você ainda pode usar um URL externo de check-in abaixo."
       },
       "verificationContinuation": {
-        "desc": "Abrir a página apenas tenta clicar no botão de check-in. Geralmente você ainda precisa resolver um CAPTCHA; o sucesso não é garantido. Ative lembretes em “Assistência para verificação de site → Quando a verificação precisa de você” e use-os para abrir a janela de verificação. Encerrar a tentativa não abre a página.",
-        "inheritOff": "Global (encerrar tentativa)",
-        "inheritOn": "Global (tentar na página)",
-        "label": "Se a verificação bloquear o check-in",
-        "off": "Encerrar esta tentativa",
-        "on": "Tentar check-in na página",
+        "desc": "Se escolher aguardar, a extensão abre ou mantém aberta a página de check-in enquanto você verifica. As duas opções permitem a verificação automática.",
+        "inheritOff": "Global (encerrar)",
+        "inheritOn": "Global (aguardar)",
+        "label": "Se a verificação manual for necessária",
+        "off": "Encerrar a tentativa",
+        "on": "Aguardar minha verificação",
         "openSettings": "Alterar padrão global"
       }
     },

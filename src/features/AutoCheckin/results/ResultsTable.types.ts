@@ -1,4 +1,5 @@
 export interface ResultsTableActionsProps {
+  globalWebAssistEnabled?: boolean
   onCheckInUpdated?: () => void | Promise<unknown>
   showDevActions?: boolean
   retryingAccountId?: string | null

@@ -466,7 +466,7 @@ export function setupRuntimeMessageListeners() {
 
       if (request.action === RuntimeActionIds.OpenSettingsTurnstileAssist) {
         void openOrFocusOptionsMenuItem(MENU_ITEM_IDS.BASIC, {
-          tab: "refresh",
+          tab: "notifications",
           anchor: SETTINGS_ANCHORS.SHIELD_TURNSTILE_ASSIST,
         })
           .then(() => sendResponse({ success: true }))

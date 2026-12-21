@@ -3,7 +3,9 @@
   "execution": {
     "actions": {
       "checkOnSite": "Check on site",
+      "continueOnPage": "在簽到頁面繼續",
       "devModeHint": "開發模式：為便於測試，操作按鈕將始終顯示。",
+      "openAccountCheckInPage": "開啟帳號簽到頁",
       "openExternal": "外部簽到",
       "openFailedManual": "開啟全部失敗帳號的簽到頁",
       "openManual": "手動簽到",
@@ -85,7 +87,7 @@
     },
     "hints": {
       "invalidAccessToken": "解決方案：Access Token 可能已失效。請重新登入該站點，然後在「帳號管理 → 編輯帳號」中重新自動識別/重新整理 Access Token；如自動識別後仍出現此問題，請手動獲取並修改 Access Token。",
-      "manualVerificationRequired": "建議先點擊「開啟網站」，在站點頁面完成登入、Turnstile/PoW 等基礎驗證，讓瀏覽器建立有效工作階段後再重試自動簽到。如果完成驗證後仍多次失敗，可能是目前自動簽到流程尚未適配該站點，請暫時改用手動簽到。",
+      "manualVerificationRequired": "開啟站點，等待自動驗證完成。如需手動驗證，請本人操作。重試前先確認今天是否已簽到。",
       "noTabWithId": "提示：請不要關閉擴充套件自動建立的標籤頁/視窗，擴充套件會在一段時間後自動關閉。如需手動關閉，請至少等待 1 分鐘後再關閉。",
       "openExternalCheckIn": "預設僅開啟今日未開啟過的外部簽到；Ctrl/Cmd 開啟全部；Shift 在新視窗開啟。",
       "openFailedManualNewWindow": "開啟最近一次自動簽到失敗的全部帳號所對應的站點簽到頁。按住 Shift 點擊可在新視窗中開啟。",
@@ -251,7 +253,8 @@
     "relayForPartial": "已領取 {{completed}} / {{total}} 個活動，剩餘結果：{{error}}",
     "sessionBusy": "另一個登入流程正在進行中，請稍後重試。",
     "turnstileIncognitoAccessRequired": "該站點有其他帳號已登入，擴充套件需要用無痕視窗單獨開啟這個帳號的簽到頁面，但目前未獲准在無痕模式執行。請在瀏覽器擴充套件管理頁開啟「允許在無痕模式執行」後重試，或自行開啟簽到頁面完成驗證：{{checkInUrl}}",
-    "unknownError": "發生未知錯誤。可稍後重試。"
+    "unknownError": "發生未知錯誤。可稍後重試。",
+    "verificationAssistanceDisabled": "需要進行人機驗證。請開啟簽到頁面完成驗證：{{checkInUrl}}"
   },
   "providerWong": {
     "checkinDisabled": "該站點未開啟簽到功能"
@@ -261,8 +264,8 @@
     "label": "自動簽到風險提示"
   },
   "settings": {
-    "continueWhenVerificationRequired": "被人機驗證擋住後，開啟網頁嘗試簽到",
-    "continueWhenVerificationRequiredDesc": "預設關閉。開啟後，僅嘗試開啟網頁並點擊簽到，通常仍需你手動完成驗證碼，不能保證成功。建議在「網站驗證輔助 → 需要手動驗證時」開啟提醒。關閉時直接結束本次簽到，不再開啟網頁。各帳號可單獨設定。",
+    "continueWhenVerificationRequired": "需要手動驗證時繼續簽到",
+    "continueWhenVerificationRequiredDesc": "預設關閉，可為個別帳號設定。開啟後，擴充功能會開啟或保留簽到頁，等你完成驗證。關閉後，仍會嘗試可自動通過的驗證。",
     "deterministicTimeDesc": "啟用固定模式時，選擇開始簽到的具體時間（HH:mm）。",
     "deterministicTimeTitle": "固定時間",
     "enable": "啟用自動簽到",

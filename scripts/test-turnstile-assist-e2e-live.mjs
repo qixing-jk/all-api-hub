@@ -94,6 +94,10 @@ try {
         "PASS: official automatic widget → token wait → local Siteverify → UI success",
       )
 
+      const refreshUrl = optionsPage.url()
+      const notificationUrl = new URL(refreshUrl)
+      notificationUrl.searchParams.set("tab", "notifications")
+      await optionsPage.goto(notificationUrl.href)
       const reminderSettings = optionsPage.locator("#shield-turnstile-assist")
       await expect(reminderSettings.getByRole("switch")).toHaveCount(2)
       await expect(
@@ -189,6 +193,8 @@ try {
       console.log(
         "PASS: independent switches persist; missing permission requires an explicit dialog",
       )
+      await optionsPage.goto(refreshUrl)
+      await expect(form).toBeVisible()
       // Exercise both the focused extension toast host and the content-script host.
       for (const target of ["extension", "web", "settings"]) {
         const origin = servers[target !== "extension" ? 1 : 0].origin

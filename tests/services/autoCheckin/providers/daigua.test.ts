@@ -514,6 +514,7 @@ describe("registered DaiGua daily check-in", () => {
       })
       const siteAccount = account()
       siteAccount.checkIn.nativePagePath = nativePagePath
+      siteAccount.checkIn.continueWhenVerificationRequired = false
       await expect(run(siteAccount)).resolves.toMatchObject({
         kind: "executed",
         result: {
@@ -528,6 +529,7 @@ describe("registered DaiGua daily check-in", () => {
       })
       expect(tempWindowTurnstileFetch).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({
+          allowManualVerification: false,
           pageUrl: `https://api.daigua.icu${nativePagePath ?? "/checkin"}`,
           fetchUrl: "https://api.daigua.icu/api/v1/checkin",
           turnstileTokenPlacement: "json-body",

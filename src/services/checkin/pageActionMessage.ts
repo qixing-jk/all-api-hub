@@ -11,6 +11,7 @@ import type {
 export interface TriggerCheckinPageActionRequest {
   requestId?: string
   trigger?: TurnstilePreTrigger
+  allowManualVerification?: boolean
   prepareOnly?: boolean
   waitForVerificationBeforeClick?: boolean
   preparedVerificationProviders?: readonly PageVerificationProvider[]

@@ -438,6 +438,7 @@ async function authenticateBrowserLogin<Evidence>(
       )
     }
     let interactivePageUrl: string | undefined
+    let allowManualVerification: boolean | undefined
     const waitForSiteProtection = (document?: {
       url: string
       allowLoadedRedirect?: boolean
@@ -449,6 +450,7 @@ async function authenticateBrowserLogin<Evidence>(
         requestId: input.requestId,
         signal,
         document,
+        allowManualVerification,
         assertOrigin: () => active(() => assertTabOrigin(opened, input.origin)),
         interactionDeadline: () => interactionDeadline,
       })
@@ -529,8 +531,9 @@ async function authenticateBrowserLogin<Evidence>(
         }
         interactivePageUrl = url
       },
-      setVerificationReason(reason) {
+      setVerificationReason(reason, allowManual) {
         signal?.throwIfAborted()
+        allowManualVerification = allowManual
         const context = getLoginVerificationContext(input.requestId)
         if (context) context.reason = reason
       },

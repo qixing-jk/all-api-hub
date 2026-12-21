@@ -12,6 +12,7 @@ import {
   AUTO_CHECKIN_SCHEDULE_MODE,
   type AutoCheckinPreferences,
 } from "~/types/autoCheckin"
+import * as navigation from "~/utils/navigation"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 import {
   act,
@@ -142,6 +143,52 @@ describe("AutoCheckinSettings", () => {
     expect(updateAutoCheckin).toHaveBeenCalledWith({
       continueWhenVerificationRequired: true,
     })
+  })
+
+  it("edits shared reminders only when waiting for verification", async () => {
+    const updateTempWindowFallback = vi.fn()
+    const options = {
+      withUserPreferencesProvider: false,
+      withThemeProvider: false,
+    }
+    const { rerender } = render(<AutoCheckinSettings />, options)
+    const reminder = { name: "settings:refresh.shieldTurnstileAssistPage" }
+    expect(screen.queryByRole("switch", reminder)).not.toBeInTheDocument()
+    useUserPreferencesContextMock.mockReturnValue({
+      preferences: {
+        autoCheckin: createPreferences({
+          continueWhenVerificationRequired: true,
+        }),
+      },
+      tempWindowFallback: { turnstileAssistPresentation: "both" },
+      updateTempWindowFallback,
+      updateAutoCheckin,
+      resetAutoCheckinConfig,
+    })
+    rerender(<AutoCheckinSettings />)
+    const toggle = screen.getByRole("switch", reminder)
+    expect(toggle).toBeChecked()
+    await userEvent.setup().click(toggle)
+    expect(updateTempWindowFallback).toHaveBeenCalledWith({
+      turnstileAssistPresentation: "notify",
+    })
+    expect(updateAutoCheckin).not.toHaveBeenCalled()
+    const openSettings = vi
+      .spyOn(navigation, "openSettingsTab")
+      .mockResolvedValue(undefined)
+    try {
+      await userEvent.setup().click(
+        screen.getByRole("button", {
+          name: "settings:refresh.manageVerificationReminders",
+        }),
+      )
+      expect(openSettings).toHaveBeenCalledWith("notifications", {
+        preserveHistory: true,
+        anchor: "shield-turnstile-assist",
+      })
+    } finally {
+      openSettings.mockRestore()
+    }
   })
 
   it("allows discarding an invalid draft even when stored settings are default", async () => {

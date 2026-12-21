@@ -230,7 +230,7 @@
       },
       "manualVerification": {
         "desc": "Trang này yêu cầu CAPTCHA trước khi điểm danh. Hãy tự hoàn tất xác minh trên trang điểm danh và kiểm tra rằng bạn đã điểm danh hôm nay.",
-        "switchOffDesc": "Điểm danh tự động mặc định tắt cho tài khoản này. Bật để chọn có tự mở trang điểm danh khi cần bạn xác minh hay không.",
+        "switchOffDesc": "Tài khoản này đã tắt điểm danh tự động nên tính năng hỗ trợ trên web sẽ không chạy.",
         "title": "Điểm danh cần bạn tự xác minh"
       },
       "method": {
@@ -291,12 +291,12 @@
         "unsupported": "Bạn vẫn có thể dùng URL điểm danh bên ngoài ở bên dưới."
       },
       "verificationContinuation": {
-        "desc": "Mở trang chỉ thử nhấp nút điểm danh. Thông thường bạn vẫn cần tự hoàn tất CAPTCHA; không bảo đảm thành công. Hãy bật lời nhắc tại “Hỗ trợ xác minh trang web → Khi cần bạn xác minh”, rồi dùng lời nhắc để mở cửa sổ xác minh. Chọn kết thúc sẽ không mở trang.",
-        "inheritOff": "Chung (kết thúc lần thử)",
-        "inheritOn": "Chung (thử trên trang)",
-        "label": "Khi xác minh chặn điểm danh",
-        "off": "Kết thúc lần điểm danh này",
-        "on": "Thử điểm danh trên trang",
+        "desc": "Nếu bạn chọn chờ, tiện ích sẽ mở hoặc giữ trang điểm danh để bạn xác minh. Cả hai tùy chọn đều cho phép xác minh tự động.",
+        "inheritOff": "Theo cài đặt chung (kết thúc)",
+        "inheritOn": "Theo cài đặt chung (chờ)",
+        "label": "Khi cần xác minh thủ công",
+        "off": "Kết thúc lần này",
+        "on": "Chờ tôi xác minh",
         "openSettings": "Đổi mặc định chung"
       }
     },

@@ -2,7 +2,8 @@ import { useTranslation } from "react-i18next"
 
 import AccountLinkButton from "~/components/AccountLinkButton"
 import { DateTime } from "~/components/DateTime"
-import { TableCell, TableRow } from "~/components/ui"
+import { TableCell, TableRow, WorkflowTransitionButton } from "~/components/ui"
+import { BASIC_SETTINGS_TAB_IDS } from "~/constants/basicSettingsTabs"
 import { Z_INDEX } from "~/constants/designTokens"
 import { AccountCredentialRecoveryGuidance } from "~/features/AccountManagement/credentialRecovery/AccountCredentialRecoveryGuidance"
 import CheckinAwards from "~/features/AutoCheckin/results/CheckinAwards"
@@ -15,9 +16,11 @@ import {
   resolveAutoCheckinTroubleshootingHintKey,
   type AutoCheckinTroubleshootingHintKey,
 } from "~/features/AutoCheckin/utils/autoCheckin"
+import { AUTO_CHECKIN_TARGET_IDS } from "~/features/BasicSettings/components/tabs/CheckinRedeem/searchTargets"
 import { ProtectionBypassHistoryLink } from "~/features/ProtectionBypass/components/ProtectionBypassHistoryLink"
 import { cn } from "~/lib/utils"
 import { resolveSelectedCheckInMethod } from "~/services/checkin/autoCheckin/discovery/inspection"
+import { supportsCheckInWebAssist } from "~/services/checkin/autoCheckin/providers/registry"
 import type { SiteTypeMismatch } from "~/services/siteDetection/siteTypeMismatch"
 import type { CurrencyType, DisplaySiteData } from "~/types"
 import {
@@ -25,7 +28,10 @@ import {
   CHECKIN_RESULT_STATUS,
   type CheckinAccountResult,
 } from "~/types/autoCheckin"
-import { openProtectionBypassHistory } from "~/utils/navigation"
+import {
+  openProtectionBypassHistory,
+  openSettingsTabInNewTab,
+} from "~/utils/navigation"
 
 interface ResultsTableRowProps extends ResultsTableActionsProps {
   result: CheckinAccountResult
@@ -39,12 +45,13 @@ interface ResultsTableRowProps extends ResultsTableActionsProps {
 export default function ResultsTableRow({
   result,
   account,
+  globalWebAssistEnabled,
   exchangeRate,
   currencyType,
   siteTypeMismatch,
   ...actionProps
 }: ResultsTableRowProps) {
-  const { t } = useTranslation(["autoCheckin", "account"])
+  const { t } = useTranslation(["autoCheckin", "account", "accountDialog"])
   const message = getAutoCheckinResultMessage(t, result)
   const troubleshootingHintKey = resolveAutoCheckinTroubleshootingHintKey({
     status: result.status,
@@ -54,6 +61,18 @@ export default function ResultsTableRow({
     hasSiteTypeMismatch: Boolean(siteTypeMismatch),
     message,
   })
+  const offerManualRecovery =
+    (result.status === CHECKIN_RESULT_STATUS.FAILED ||
+      result.status === CHECKIN_RESULT_STATUS.UNCERTAIN) &&
+    result.reasonCode ===
+      AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED &&
+    account !== undefined &&
+    supportsCheckInWebAssist(result.methodId, account.baseUrl)
+  const shouldRecommendWebAssist =
+    offerManualRecovery &&
+    result.status === CHECKIN_RESULT_STATUS.FAILED &&
+    account.checkIn.continueWhenVerificationRequired === undefined &&
+    globalWebAssistEnabled !== true
 
   const getTroubleshootingHintLabel = (
     hintKey: AutoCheckinTroubleshootingHintKey,
@@ -137,6 +156,28 @@ export default function ResultsTableRow({
               onOpen={openProtectionBypassHistory}
             />
           )}
+          {shouldRecommendWebAssist && (
+            <WorkflowTransitionButton
+              type="button"
+              variant="link"
+              size="sm"
+              className="h-auto min-h-0 justify-start p-0 text-xs font-medium"
+              onClick={() => {
+                void openSettingsTabInNewTab(
+                  BASIC_SETTINGS_TAB_IDS.CheckinRedeem,
+                  {
+                    anchor:
+                      AUTO_CHECKIN_TARGET_IDS.continueWhenVerificationRequired,
+                    highlight: true,
+                  },
+                )
+              }}
+            >
+              {t(
+                "accountDialog:form.checkIn.verificationContinuation.openSettings",
+              )}
+            </WorkflowTransitionButton>
+          )}
         </div>
       </TableCell>
       <TableCell className="hidden px-4 py-density-3 text-sm whitespace-nowrap text-muted-foreground [@container(min-width:48rem)]:table-cell [@container(min-width:48rem)]:px-6">
@@ -148,7 +189,11 @@ export default function ResultsTableRow({
           Z_INDEX.tableStickyCell,
         )}
       >
-        <ResultsTableRowActions result={result} {...actionProps} />
+        <ResultsTableRowActions
+          result={result}
+          offerManualRecovery={offerManualRecovery}
+          {...actionProps}
+        />
       </TableCell>
     </TableRow>
   )

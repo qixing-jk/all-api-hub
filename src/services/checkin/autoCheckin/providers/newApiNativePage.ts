@@ -13,6 +13,7 @@ import {
   NewApiSessionIdentityError,
 } from "~/services/apiAdapters/newApi/account/authenticatedSession"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
+import { ProtectionPageTimeoutError } from "~/services/browsingContext/tempPage/tempContextProtectionGuards"
 import { readNativeCheckInPageHint } from "~/services/checkin/autoCheckin/configuration/nativePagePath"
 import type { AutoCheckinProviderContext } from "~/services/checkin/autoCheckin/providers/contracts"
 import {
@@ -28,6 +29,7 @@ import {
 import {
   AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS,
   getEffectiveAuthType,
+  manualVerificationMessageKey,
   resolveCheckinLoginFailure,
   resolveNativePageFailureResult,
   resolveProviderErrorResult,
@@ -57,6 +59,8 @@ import {
 } from "~/types/turnstile"
 import { tempWindowTriggerCheckinPageAction } from "~/utils/browser/tempWindowFetch"
 import { safeRandomUUID } from "~/utils/core/identifier"
+
+import { resolveVerificationContinuation } from "./verificationContinuationPreference"
 
 type CheckinResult = AutoCheckinProviderOutcome
 const NATIVE_PAGE_STATUS_POLL_TIMEOUT_MS = 8_000
@@ -123,11 +127,19 @@ async function checkInWithAccountSession(
     requestId: safeRandomUUID(`native-checkin-${params.account.id}`),
     attended: params.protectionBypassExecution.kind !== "automatic",
     async onAuthenticated(session) {
+      const allowManualVerification = await resolveVerificationContinuation(
+        params.account.checkIn ?? {},
+      )
+      session.setVerificationReason(
+        LOGIN_VERIFICATION_REASONS.CheckIn,
+        allowManualVerification,
+      )
       try {
         outcome = await performNativeSessionCheckin(
           params,
           checkInUrl,
           session,
+          allowManualVerification,
           () => {
             attempted = true
             params.mutationLifecycle?.onDispatch()
@@ -141,6 +153,15 @@ async function checkInWithAccountSession(
           outcome = {
             status: CHECKIN_RESULT_STATUS.UNCERTAIN,
             reasonCode: AUTO_CHECKIN_SKIP_REASON.CHECKIN_UNCONFIRMED,
+          }
+          return
+        }
+        if (error instanceof ProtectionPageTimeoutError) {
+          outcome = {
+            status: CHECKIN_RESULT_STATUS.FAILED,
+            reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+            messageKey: manualVerificationMessageKey(allowManualVerification),
+            messageParams: { checkInUrl },
           }
           return
         }
@@ -179,21 +200,25 @@ async function performNativeSessionCheckin(
   params: NativePageParams,
   checkInUrl: string,
   session: AccountAuthenticatedSession,
+  allowManualVerification: boolean,
   onDispatch: () => void,
-  onPageResolved: (url: string) => void,
+  onPageChange: (url: string) => void,
 ): Promise<CheckinResult> {
-  await session.navigate(checkInUrl, { reuseCurrentPage: true })
-  await session.waitForReadyPage(checkInUrl)
+  const navigate = async (url: string) => {
+    // Protection can interrupt navigation before discovery confirms a target.
+    onPageChange(url)
+    await session.navigate(url, { reuseCurrentPage: true })
+    await session.waitForReadyPage(url)
+  }
+  await navigate(checkInUrl)
   const pageTrigger = resolveTurnstilePreTrigger(params.account)
   if (pageTrigger.kind !== TURNSTILE_PRE_TRIGGER_KINDS.None) {
     const discovered = await discoverNativeCheckInPage({
       pageUrl: checkInUrl,
       learnedPath: readNativeCheckInPageHint(params.account),
       signal: session.abortSignal,
-      navigate: async (url) => {
-        await session.navigate(url, { reuseCurrentPage: true })
-        await session.waitForReadyPage(url)
-      },
+      isTerminalError: (error) => error instanceof ProtectionPageTimeoutError,
+      navigate,
       inspect: () =>
         session.sendSiteAction<NativeCheckInPageProbe>(
           RuntimeActionIds.ContentInspectCheckinPage,
@@ -216,7 +241,6 @@ async function performNativeSessionCheckin(
         checkInUrl,
       })
     checkInUrl = discovered
-    onPageResolved(checkInUrl)
   }
 
   if (pageTrigger.kind === TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector) {
@@ -227,7 +251,6 @@ async function performNativeSessionCheckin(
     if (!prepared.success)
       throw new Error("Native check-in target is unavailable")
   }
-  session.setVerificationReason(LOGIN_VERIFICATION_REASONS.CheckIn)
   let trigger:
     (CheckinPageActionTriggerResult & { success: boolean }) | undefined
   let preparationOutcome: CheckinResult | undefined
@@ -287,6 +310,7 @@ async function performNativeSessionCheckin(
         onDispatch()
         dispatched = true
         return {
+          allowManualVerification,
           trigger: {
             ...pageTrigger,
             ...(pageTrigger.kind === TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector
@@ -376,9 +400,13 @@ export async function resolveNativePageCheckinResult(
     }
   }
 
+  const allowManualVerification = await resolveVerificationContinuation(
+    params.account.checkIn ?? {},
+  )
   let action: TempWindowCheckinPageAction
   try {
     action = await tempWindowTriggerCheckinPageAction({
+      allowManualVerification,
       originUrl: params.account.site_url,
       pageUrl: checkInUrl,
       discoverCheckInPage: true,
@@ -441,7 +469,7 @@ export async function resolveNativePageCheckinResult(
         ? AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED
         : AUTO_CHECKIN_SKIP_REASON.CHECKIN_UNCONFIRMED,
       messageKey: verificationRequired
-        ? AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS.nativePageVerificationRequired
+        ? manualVerificationMessageKey(allowManualVerification)
         : AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS.nativePageStatusUnconfirmed,
       messageParams: { checkInUrl },
       rawMessage: action.error || undefined,

@@ -64,6 +64,7 @@ import { inspectAccountCheckIn } from "~/services/checkin/autoCheckin/discovery/
 import {
   getCheckInAccountLoginMode,
   getCheckInMethodPresentationMetadata,
+  supportsCheckInWebAssist,
 } from "~/services/checkin/autoCheckin/providers/registry"
 import type { CheckInConfig } from "~/types"
 
@@ -166,6 +167,7 @@ export function AccountCheckInSection({
   const hasSelectedMethod =
     hasCandidates &&
     inspection.selectionState.status === CHECK_IN_SELECTION_STATUSES.Selected
+  const supportsWebAssist = supportsCheckInWebAssist(selectedMethodId, siteUrl)
   const selectedStatus =
     inspection.selectionState.status === CHECK_IN_SELECTION_STATUSES.Selected
       ? checkIn.methodKnowledge.methods[inspection.selectionState.methodId]
@@ -585,7 +587,7 @@ export function AccountCheckInSection({
           size="sm"
           title={t("accountDialog:form.checkIn.manualVerification.title")}
           description={
-            checkIn.automaticExecutionEnabled ? (
+            checkIn.automaticExecutionEnabled || !supportsWebAssist ? (
               t("accountDialog:form.checkIn.manualVerification.desc")
             ) : (
               <>
@@ -616,7 +618,7 @@ export function AccountCheckInSection({
             <p className="mt-density-1 text-xs text-muted-foreground">
               {isSelectedMethodDisabled
                 ? t("accountDialog:form.checkIn.automatic.pausedBySiteDesc")
-                : hasSelectedMethod
+                : hasSelectedMethod || !checkIn.automaticExecutionEnabled
                   ? t("accountDialog:form.checkIn.automatic.enabledDesc")
                   : t("accountDialog:form.checkIn.automatic.pendingDesc")}
             </p>
@@ -635,7 +637,7 @@ export function AccountCheckInSection({
           claim, so the choice appears with the switch that puts the account
           into the run. */}
       {hasCandidates &&
-        selectedRequiresManualVerification &&
+        supportsWebAssist &&
         checkIn.automaticExecutionEnabled && (
           <AccountVerificationContinuation
             controlId={ACCOUNT_CHECK_IN_TARGET_IDS.verificationContinuation}

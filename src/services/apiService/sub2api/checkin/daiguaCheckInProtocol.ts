@@ -1,3 +1,4 @@
+export const DAIGUA_CHECK_IN_PAGE_PATH = "/checkin"
 export const DAIGUA_CHECK_IN_ENDPOINT = "/api/v1/checkin"
 export const DAIGUA_CHECK_IN_STATUS_ENDPOINT = "/api/v1/checkin/status"
 

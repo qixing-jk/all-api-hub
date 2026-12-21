@@ -269,7 +269,9 @@ describe("React DevTools development server", () => {
   )
 
   it("launches on a bindable port even if IPv6 loopback is denied", async () => {
-    const port = await getFreePort()
+    // HTTP and Electron are mocked. Let the OS assign each probe's port at
+    // bind time so another worker cannot claim a previously released port.
+    const port = 0
     const child = new ChildProcess()
     const kill = vi.spyOn(child, "kill").mockReturnValue(true)
     vi.mocked(spawn).mockReturnValue(child)

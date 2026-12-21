@@ -269,6 +269,7 @@ export async function executeTempWindowCheckinPageAction(
         TriggerCheckinPageActionResponse | undefined
       >(tabId, {
         action: RuntimeActionIds.ContentTriggerCheckinPageAction,
+        allowManualVerification: request.allowManualVerification,
         requestId: tempRequestId,
         trigger,
         prepareOnly: true,
@@ -312,6 +313,7 @@ export async function executeTempWindowCheckinPageAction(
       TriggerCheckinPageActionResult | undefined
     >(tabId, {
       action: RuntimeActionIds.ContentTriggerCheckinPageAction,
+      allowManualVerification: request.allowManualVerification,
       requestId: tempRequestId,
       trigger: pageTrigger,
       // The inline wait can outlive the page's signed-in identity. Its final

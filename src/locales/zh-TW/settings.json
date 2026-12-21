@@ -810,6 +810,7 @@
     "autoRefresh": "自動重新整理",
     "autoRefreshDesc": "定期自動重新整理帳號資料（關閉擴充功能介面後仍在背景執行）",
     "description": "配置自動資料重新整理相關的設定，例如重新整理間隔和啟動時的行為。",
+    "manageVerificationReminders": "管理驗證提醒",
     "minRefreshInterval": "最小重新整理間隔",
     "minRefreshIntervalDesc": "限制連續重新整理最小間隔，避免頻繁請求（至少 {{minSeconds}} 秒）",
     "minRefreshIntervalInvalid": "請輸入有效的最小重新整理間隔（至少 {{minSeconds}} 秒）。",
@@ -887,13 +888,13 @@
     "shieldPermissionWarningTitle": "需要 Cookies、Web Request 和 Web Request Blocking 權限",
     "shieldPopupFirefoxNote": "在 Firefox 中，從擴充套件彈出視窗啟動此功能會導致彈出視窗關閉，因此無法使用這個入口。請改用側邊欄或設定頁。",
     "shieldTitle": "網站驗證輔助",
-    "shieldTurnstileAssistDesc": "Turnstile 必須由你親手完成時，選擇如何提醒。驗證視窗會保持開啟，直到完成或逾時。",
+    "shieldTurnstileAssistDesc": "簽到、登入等操作需要你驗證時，點選提醒即可開啟驗證視窗。以下設定適用於所有帳號。",
     "shieldTurnstileAssistNotify": "瀏覽器通知",
     "shieldTurnstileAssistNotifyHint": "傳送本機瀏覽器通知，點擊後開啟驗證視窗；需要通知權限。",
     "shieldTurnstileAssistPage": "介面內提醒",
     "shieldTurnstileAssistPageHint": "在目前網頁或擴充功能介面顯示提醒，點擊後開啟驗證視窗。",
-    "shieldTurnstileAssistQuietNotice": "已關閉所有提醒。驗證仍會在後台窗口進行，但不會主動提示。",
-    "shieldTurnstileAssistTitle": "需要手動驗證時",
+    "shieldTurnstileAssistQuietNotice": "所有驗證提醒均已關閉，你可能會錯過驗證時限。",
+    "shieldTurnstileAssistTitle": "人工驗證提醒",
     "shieldWindowHeight": "高度（像素）",
     "shieldWindowSizeDesc": "設定寬度和高度（像素）後儲存，下次建立驗證視窗時生效；現有視窗和分頁保持原尺寸。",
     "shieldWindowSizeReset": "恢復預設值",
@@ -1092,7 +1093,7 @@
       },
       "setup": {
         "description": "先開啟或關閉定時任務通知，再選擇通知渠道和需要提醒的事件。",
-        "title": "設定"
+        "title": "任務通知"
       },
       "tasks": {
         "description": "選擇哪些後臺定時任務完成或網站公告更新時需要傳送通知。",

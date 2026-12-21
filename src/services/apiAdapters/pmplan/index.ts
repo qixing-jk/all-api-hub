@@ -76,7 +76,6 @@ export const pmplanCapabilities: SiteTypeCapabilities = {
           authType: AuthTypeEnum.Cookie,
           checkIn: helpers.createInitialCheckInConfig({
             supported: true,
-            automaticExecutionEnabled: false,
           }),
         }
       },

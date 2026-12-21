@@ -90,10 +90,8 @@ export type CheckInMethodStatus =
       today?: (typeof CHECK_IN_METHOD_TODAY_STATUSES)[keyof typeof CHECK_IN_METHOD_TODAY_STATUSES]
       /**
        * Claiming the grant on this deployment requires the site's own human
-       * verification (for example a slider). Probe-sourced: it explains why
-       * automatic execution cannot finish unattended and feeds the account's
-       * page-assistance choice. Optional so older knowledge and other providers
-       * keep their meaning.
+       * verification (for example a slider). This describes the site only.
+       * Participation and permission to open the page are separate preferences.
        */
       requiresManualVerification?: boolean
       /** Reset timezone confirmed by this deployment's status protocol. */
@@ -172,9 +170,8 @@ export interface CheckInConfig {
   }
   automaticExecutionEnabled: boolean
   /**
-   * Account-level override for continuing a check-in whose site requires human
-   * verification. Continuing opens the site's check-in page through page
-   * assistance and reports the account in the verification reminders. Absent
+   * Whether to wait for manual verification during check-in. Does not
+   * disable automatic verification or grant temporary page access. Absent
    * (the default) follows the global `autoCheckin.continueWhenVerificationRequired`
    * preference. Only providers with a page-assistance path consult it.
    */

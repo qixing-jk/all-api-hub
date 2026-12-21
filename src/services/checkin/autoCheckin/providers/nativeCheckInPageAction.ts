@@ -50,7 +50,11 @@ const STATUS_READBACK_POLL_MS = 1_000
 /** Preserve day-stable readback evidence independently of the click result. */
 function nativePageConfirmation(
   observation:
-    CheckInStatusObservation<{ checkedInToday: boolean }> | undefined,
+    | CheckInStatusObservation<{
+        checkedInToday: boolean
+        requiresManualVerification?: boolean
+      }>
+    | undefined,
 ) {
   if (!observation)
     return { kind: CHECK_IN_CONFIRMATION_KINDS.Unavailable } as const
@@ -58,6 +62,9 @@ function nativePageConfirmation(
     kind: CHECK_IN_CONFIRMATION_KINDS.Observed,
     status: {
       outcome: CHECK_IN_METHOD_STATUS_OUTCOMES.Known,
+      ...(observation.observation.requiresManualVerification
+        ? { requiresManualVerification: true }
+        : {}),
       today: observation.observation.checkedInToday
         ? CHECK_IN_METHOD_TODAY_STATUSES.Checked
         : CHECK_IN_METHOD_TODAY_STATUSES.NotChecked,

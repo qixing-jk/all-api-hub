@@ -230,7 +230,7 @@
       },
       "manualVerification": {
         "desc": "Este sitio exige un CAPTCHA antes del check-in. Completa tú la verificación en la página de check-in y confirma que el de hoy esté completado.",
-        "switchOffDesc": "El check-in automático está desactivado por defecto para esta cuenta. Actívalo para elegir si se abre la página automáticamente cuando se necesite tu verificación.",
+        "switchOffDesc": "El check-in automático está desactivado para esta cuenta, así que la asistencia web no se ejecutará.",
         "title": "El check-in necesita tu verificación"
       },
       "method": {
@@ -291,12 +291,12 @@
         "unsupported": "Aún puedes usar una URL de check-in externa abajo."
       },
       "verificationContinuation": {
-        "desc": "Abrir la página solo intenta pulsar el botón de check-in. Normalmente aún tendrás que resolver un CAPTCHA; el éxito no está garantizado. Activa los recordatorios en «Asistencia para verificar el sitio → Cuando la verificación te necesita» y úsalos para abrir la ventana de verificación. Finalizar el intento no abre la página.",
-        "inheritOff": "Global (finalizar intento)",
-        "inheritOn": "Global (probar en página)",
-        "label": "Si la verificación bloquea el check-in",
-        "off": "Finalizar este intento",
-        "on": "Intentar desde la página",
+        "desc": "Si eliges esperar, se abre o se mantiene abierta la página de registro mientras verificas. Ambas opciones permiten la verificación automática.",
+        "inheritOff": "Global (finalizar)",
+        "inheritOn": "Global (esperar)",
+        "label": "Si se requiere verificación manual",
+        "off": "Finalizar el intento",
+        "on": "Esperar mi verificación",
         "openSettings": "Cambiar ajuste global"
       }
     },

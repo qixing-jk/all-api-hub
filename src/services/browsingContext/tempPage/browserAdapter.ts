@@ -412,6 +412,8 @@ type ProtectedTabWaitOptions = {
   requestId?: string
   origin?: string
   signal?: AbortSignal
+  /** Tracks the current document read, protection check and stability check. */
+  onProbeActive?: (active: boolean) => void
 }
 
 const TAB_LOAD_TIMEOUT_MS = 20_000
@@ -503,6 +505,7 @@ function waitForProtectedTab(
     const cancel = () => finish(new Error("Temporary page cancelled"))
     const timeout = setTimeout(
       () => {
+        meta?.onProbeActive?.(false)
         logTempWindow("waitForTabCompleteTimeout", {
           tabId,
           requestId: meta?.requestId ?? null,
@@ -538,9 +541,15 @@ function waitForProtectedTab(
       origin: meta?.origin ?? null,
     })
 
+    const scheduleRecheck = (delay: number) => {
+      meta?.onProbeActive?.(false)
+      if (!settled) retry = setTimeout(checkStatus, delay)
+    }
+
     const checkStatus = async () => {
       if (settled) return
       try {
+        meta?.onProbeActive?.(true)
         const tab: browser.tabs.Tab & { pendingUrl?: string } =
           await getTab(tabId)
 
@@ -669,6 +678,7 @@ function waitForProtectedTab(
                 } catch {
                   // Recheck under the normal timeout if the document was replaced.
                 }
+                meta?.onProbeActive?.(false)
                 void checkStatus()
               }, 500)
             } else {
@@ -677,11 +687,11 @@ function waitForProtectedTab(
             }
           } else {
             // 盾页面未通过，继续轮询
-            retry = setTimeout(checkStatus, 500)
+            scheduleRecheck(500)
           }
         } else {
           // 页面未完全加载，继续轮询
-          retry = setTimeout(checkStatus, 100)
+          scheduleRecheck(100)
         }
       } catch (error) {
         clearTimeout(timeout)

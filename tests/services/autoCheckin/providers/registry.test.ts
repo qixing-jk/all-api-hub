@@ -28,6 +28,7 @@ import {
   getLegacyAutoCheckinMethodIds,
   getNewAccountCompatibilityMethodIds,
   supportsCheckInStatusReadback,
+  supportsCheckInWebAssist,
 } from "~/services/checkin/autoCheckin/providers/registry"
 import type {
   AutoCheckinMethodDefinition,
@@ -67,6 +68,30 @@ const getAnyrouterRegistration = () =>
   registrationFor(AUTO_CHECKIN_METHOD_IDS.AnyrouterDailyCheckIn)
 
 describe("autoCheckinMethodRegistry", () => {
+  it("offers the preference for methods that honor web assistance", () => {
+    const methods = Object.values(AUTO_CHECKIN_METHOD_DEFINITIONS)
+    expect(
+      methods
+        .filter(({ id }) => supportsCheckInWebAssist(id))
+        .map(({ id }) => id),
+    ).toEqual([
+      AUTO_CHECKIN_METHOD_IDS.PmplanDailyCheckIn,
+      AUTO_CHECKIN_METHOD_IDS.PmApiDailyCheckIn,
+      AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
+      AUTO_CHECKIN_METHOD_IDS.DaiguaDailyCheckIn,
+      AUTO_CHECKIN_METHOD_IDS.LoxoDailyCheckIn,
+      AUTO_CHECKIN_METHOD_IDS.NexaVlinksDailyCheckIn,
+      AUTO_CHECKIN_METHOD_IDS.LunaAiDailyCheckIn,
+    ])
+    expect(
+      supportsCheckInWebAssist(
+        AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
+        "https://qulink.cyou",
+      ),
+    ).toBe(false)
+    expect(supportsCheckInWebAssist("unknown-method")).toBe(false)
+  })
+
   it.each([
     AUTO_CHECKIN_METHOD_IDS.XingyaDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.AgentRouterLoginCheckIn,

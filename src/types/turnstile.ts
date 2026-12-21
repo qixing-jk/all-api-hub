@@ -144,6 +144,7 @@ export type TurnstileWidgetDetection = {
 }
 
 export const TURNSTILE_TOKEN_WAIT_STATUSES = {
+  ManualRequired: "manual_required",
   NotPresent: "not_present",
   TokenObtained: "token_obtained",
   Timeout: "timeout",

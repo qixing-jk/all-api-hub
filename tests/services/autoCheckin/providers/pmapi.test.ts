@@ -543,6 +543,7 @@ describe("pmApiProvider", () => {
       ),
     ).resolves.toMatchObject({
       reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+      messageKey: "autoCheckin:providerFallback.verificationAssistanceDisabled",
     })
     expect(tempWindowTriggerCheckinPageAction).not.toHaveBeenCalled()
   })
@@ -556,6 +557,7 @@ describe("pmApiProvider", () => {
       pmApiProvider.checkIn(account, executionContext()),
     ).resolves.toMatchObject({
       reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+      messageKey: "autoCheckin:providerFallback.verificationAssistanceDisabled",
     })
     expect(tempWindowTriggerCheckinPageAction).not.toHaveBeenCalled()
   })

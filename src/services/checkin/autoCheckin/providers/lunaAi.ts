@@ -18,6 +18,7 @@ import {
   parseLunaAiCheckInResponse,
   postLunaAiCheckIn,
 } from "~/services/apiService/sub2api/checkin/lunaAiCheckIn"
+import { LUNA_AI_CHECK_IN_PAGE_PATH } from "~/services/apiService/sub2api/checkin/lunaAiCheckInProtocol"
 import type { Sub2ApiCheckInStatusAuth } from "~/services/apiService/sub2api/checkin/statusAuthentication"
 import {
   executeSub2ApiCheckInWithRecovery,
@@ -41,6 +42,7 @@ import { withCheckInResponseConfirmation } from "~/services/checkin/autoCheckin/
 import {
   AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS,
   getEffectiveAuthType,
+  manualVerificationMessageKey,
 } from "~/services/checkin/autoCheckin/providers/shared"
 import { isCheckInObservationCurrent } from "~/services/checkin/statusObservation"
 import { AuthTypeEnum, type SiteAccount } from "~/types"
@@ -73,6 +75,7 @@ import {
   toSub2ApiCheckInStatus,
 } from "./sub2apiShared"
 import type { AutoCheckinProviderOutcome } from "./types"
+import { resolveVerificationContinuation } from "./verificationContinuationPreference"
 
 const readStatus = async (
   context: AutoCheckinProviderReadContext,
@@ -203,7 +206,8 @@ export const lunaAiProvider = withSub2ApiCheckInExecution({
     let checkInUrl: string
     try {
       checkInUrl = new URL(
-        normalizeCheckInPagePath(site.checkIn.nativePagePath) ?? "/points",
+        normalizeCheckInPagePath(site.checkIn.nativePagePath) ??
+          LUNA_AI_CHECK_IN_PAGE_PATH,
         site.site_url,
       ).href
     } catch {
@@ -309,6 +313,9 @@ export const lunaAiProvider = withSub2ApiCheckInExecution({
             }
             const result = await tempWindowTurnstileFetch(
               {
+                allowManualVerification: await resolveVerificationContinuation(
+                  site.checkIn,
+                ),
                 originUrl: site.site_url,
                 pageUrl: checkInUrl,
                 fetchUrl: new URL(LUNA_AI_CHECK_IN_ENDPOINT, site.site_url)
@@ -379,8 +386,10 @@ export const lunaAiProvider = withSub2ApiCheckInExecution({
         return withReconnectGuidance({
           status: CHECKIN_RESULT_STATUS.FAILED,
           reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
-          messageKey:
-            AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS.nativePageVerificationRequired,
+          messageKey: manualVerificationMessageKey(
+            verification.turnstile?.status !==
+              TEMP_WINDOW_TURNSTILE_STATUSES.ManualRequired,
+          ),
           messageParams: { checkInUrl },
           data: verification,
         })

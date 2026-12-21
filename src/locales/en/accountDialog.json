@@ -230,7 +230,7 @@
       },
       "manualVerification": {
         "desc": "This site requires a CAPTCHA before check-in. Complete verification on the check-in page yourself, then make sure today’s check-in is complete.",
-        "switchOffDesc": "Automatic check-in is off by default for this account. Enable it to choose whether to open the check-in page automatically when verification needs your help.",
+        "switchOffDesc": "Automatic check-in is off for this account, so web assistance will not run.",
         "title": "Check-in needs your verification"
       },
       "method": {
@@ -291,12 +291,12 @@
         "unsupported": "You can still use an external check-in URL below."
       },
       "verificationContinuation": {
-        "desc": "Opening the page only tries clicking check-in. You will usually still need to complete a CAPTCHA yourself; success is not guaranteed. Enable reminders under “Website verification assistance → When verification needs you”, then use a reminder to open the verification window. Ending the attempt does not open the page.",
+        "desc": "If you choose to wait, the extension opens or keeps the check-in page open while you verify. Both options allow automatic verification.",
         "inheritOff": "Use global (end attempt)",
-        "inheritOn": "Use global (try on page)",
-        "label": "After verification blocks check-in",
-        "off": "End this check-in attempt",
-        "on": "Try check-in on the page",
+        "inheritOn": "Use global (wait for me)",
+        "label": "When manual verification is needed",
+        "off": "End this attempt",
+        "on": "Wait for me to verify",
         "openSettings": "Change global default"
       }
     },

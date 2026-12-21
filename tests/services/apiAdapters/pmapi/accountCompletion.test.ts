@@ -13,7 +13,7 @@ const envelope = (data: unknown) => ({ data, message: "", success: true })
 
 describe("PM-API account completion", () => {
   it.each([true, false])(
-    "uses deployment verification facts for the new-account default: %s",
+    "keeps new account participation independent of the captcha requirement (%s)",
     async (captcha) => {
       server.use(
         http.get(`${origin}/api/me`, () =>
@@ -45,7 +45,13 @@ describe("PM-API account completion", () => {
           accessToken: "console-token",
         },
       })
-      expect(result.checkIn.automaticExecutionEnabled).toBe(!captcha)
+      expect(result.checkIn.automaticExecutionEnabled).toBe(true)
+      expect(result.checkIn.continueWhenVerificationRequired).toBeUndefined()
+      expect(
+        result.checkIn.methodKnowledge.methods["pmapi:daily-checkin"]?.status,
+      ).toMatchObject({
+        requiresManualVerification: captcha,
+      })
       expect(
         result.checkIn.methodKnowledge.methods["pmapi:daily-checkin"]?.detection
           .outcome,

@@ -85,6 +85,7 @@ export function handleTriggerCheckinPageAction(
       if (request.waitForVerificationBeforeClick) {
         const verification = await waitForPageVerification({
           requestId: request.requestId,
+          allowManualVerification: request.allowManualVerification,
           requestAssist: assist.requestAssist,
           resolveScope: resolveVerificationScope,
         })
@@ -163,6 +164,7 @@ export function handleTriggerCheckinPageAction(
         ? await waitForPageVerification({
             requestId: request.requestId,
             baseline,
+            allowManualVerification: request.allowManualVerification,
             requestAssist: assist.requestAssist,
           })
         : undefined

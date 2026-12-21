@@ -3,7 +3,9 @@
   "execution": {
     "actions": {
       "checkOnSite": "Check on site",
+      "continueOnPage": "Continuar en la página de check-in",
       "devModeHint": "Modo dev: los botones de acción siempre se muestran para pruebas.",
+      "openAccountCheckInPage": "Abrir página de check-in de la cuenta",
       "openExternal": "Check-in externo",
       "openFailedManual": "Abrir páginas de check-in de todas las cuentas con error",
       "openManual": "Inicio de sesión manual",
@@ -89,7 +91,7 @@
     },
     "hints": {
       "invalidAccessToken": "Solución: es posible que el Access Token haya vencido. Vuelve a iniciar sesión en el sitio y luego, en 'Administración de cuentas → Editar cuenta', vuelve a identificar/actualizar automáticamente el Access Token. Si el problema continúa después de la identificación automática, obtén y modifica manualmente el Access Token.",
-      "manualVerificationRequired": "Intenta hacer clic primero en \"Abrir sitio\" y luego completa el inicio de sesión, Turnstile, PoW u otra verificación básica en el sitio para que el navegador tenga una sesión válida antes de reintentar el check-in automático. Si sigue fallando repetidamente después de la verificación, es posible que el flujo actual de check-in automático aún no admita este sitio, así que usa el inicio de sesión manual por ahora.",
+      "manualVerificationRequired": "Abre el sitio y espera a que terminen las comprobaciones automáticas. Si se solicita una verificación manual, complétala tú. Antes de reintentar, revisa si ya hiciste el check-in de hoy.",
       "noTabWithId": "Consejo: no cierres ninguna pestaña/ventana abierta automáticamente por la extensión. La extensión las cerrará después de poco tiempo. Si debes cerrarlas manualmente, espera al menos 1 minuto antes de hacerlo.",
       "openExternalCheckIn": "Abrir de forma predeterminada los check-ins externos pendientes. Ctrl/Cmd abre todos; Shift abre en una ventana nueva.",
       "openFailedManualNewWindow": "Abre la página de check-in del sitio para cada cuenta cuyo último check-in automático falló. Usa Mayús+clic para abrirlas en una ventana nueva.",
@@ -259,7 +261,8 @@
     "relayForPartial": "Recibidas {{completed}} de {{total}} campañas. Resultado restante: {{error}}",
     "sessionBusy": "Ya hay otro inicio de sesión en curso. Vuelve a intentarlo más tarde.",
     "turnstileIncognitoAccessRequired": "Ya hay otra cuenta con sesión en este sitio, así que la extensión necesita una ventana de incógnito para abrir la página de check-in de esta cuenta, pero no tiene permiso para ejecutarse en incógnito. Permite la extensión en incógnito desde los ajustes de extensiones del navegador y vuelve a intentarlo, o completa tú la verificación en la página de check-in: {{checkInUrl}}",
-    "unknownError": "Ocurrió un error desconocido. Vuelve a intentarlo más tarde."
+    "unknownError": "Ocurrió un error desconocido. Vuelve a intentarlo más tarde.",
+    "verificationAssistanceDisabled": "Se requiere una verificación humana. Abre la página de check-in para completarla: {{checkInUrl}}"
   },
   "providerWong": {
     "checkinDisabled": "La función de check-in está deshabilitada"
@@ -269,8 +272,8 @@
     "label": "Aviso de riesgos del registro diario automático"
   },
   "settings": {
-    "continueWhenVerificationRequired": "Intentar desde la página si la verificación bloquea el check-in",
-    "continueWhenVerificationRequiredDesc": "Desactivado por defecto. Al activarlo, solo se intenta abrir la página y pulsar el botón de check-in. Normalmente aún tendrás que resolver un CAPTCHA; el éxito no está garantizado. Activa los recordatorios en «Asistencia para verificar el sitio → Cuando la verificación te necesita». Al desactivarlo, este intento termina sin abrir la página. Cada cuenta puede cambiar este ajuste.",
+    "continueWhenVerificationRequired": "Continuar el check-in si se requiere verificación manual",
+    "continueWhenVerificationRequiredDesc": "Desactivado de forma predeterminada. Puedes cambiarlo por cuenta. Al activarlo, la página de check-in se mantiene abierta mientras verificas. La verificación automática se intenta aunque esté desactivado.",
     "deterministicTimeDesc": "Elige la hora exacta (HH:mm) para iniciar el check-in cuando el modo determinista esté habilitado.",
     "deterministicTimeTitle": "Hora determinista",
     "enable": "Habilitar check-in automático",

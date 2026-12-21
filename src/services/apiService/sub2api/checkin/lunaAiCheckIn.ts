@@ -1,6 +1,7 @@
 import { LUNA_AI_CHECK_IN_ENDPOINT } from "~/services/accountSiteDefinitions/sub2apiBrowserSessions"
 import { parseDecimal } from "~/services/amounts/decimal"
 import { createCheckInCodeEnvelopeParser } from "~/services/apiService/sub2api/checkin/codeEnvelope"
+import { LUNA_AI_POINTS_ENDPOINT } from "~/services/apiService/sub2api/checkin/lunaAiCheckInProtocol"
 import { postSub2ApiCheckIn } from "~/services/apiService/sub2api/checkin/mutationRequest"
 import {
   readAuthenticatedCheckInStatus,
@@ -16,8 +17,7 @@ import type {
   ApiTransportResponse,
 } from "~/services/apiTransport/type"
 
-export const LUNA_AI_POINTS_ENDPOINT = "/api/v1/user/points"
-export { LUNA_AI_CHECK_IN_ENDPOINT }
+export { LUNA_AI_CHECK_IN_ENDPOINT, LUNA_AI_POINTS_ENDPOINT }
 
 const { parseEnvelopeData, invalidResponse } =
   createCheckInCodeEnvelopeParser("Luna AI")

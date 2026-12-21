@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>方案 A：声明式能力门禁与就地入口 (Capabilities Gate & In-Place Action)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            primary: { DEFAULT: '#2563eb', hover: '#1d4ed8' },
+            card: { DEFAULT: '#ffffff', dark: '#1e293b' },
+            background: { DEFAULT: '#f8fafc', dark: '#0f172a' }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    .tab-btn.active { border-bottom: 2px solid #2563eb; color: #2563eb; font-weight: 600; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased p-6">
+  <div class="max-w-4xl mx-auto space-y-6">
+    <!-- 方案标题头 -->
+    <header class="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+      <div class="flex items-center justify-between">
+        <div>
+          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-800 mb-2">
+            方案 A (推荐标准实现)
+          </span>
+          <h1 class="text-2xl font-bold text-slate-900">声明式能力门禁与就地恢复入口</h1>
+          <p class="text-sm text-slate-500 mt-1">在 AutoCheckinMethodDefinition 静态声明 supportsNativePageAction / webAssist 能力；全流程保持单操作、直接指引</p>
+        </div>
+        <div class="text-right text-xs text-slate-400">
+          <div>统一偏好设计预览</div>
+          <div class="font-mono mt-1">.scratch/checkin-web-assist/</div>
+        </div>
+      </div>
+    </header>
+
+    <!-- 交互预览器切换场景 -->
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+      <div class="flex border-b border-slate-200 px-6 pt-4 gap-6 bg-slate-50/50">
+        <button onclick="switchTab('account-dialog')" id="tab-btn-account" class="tab-btn active pb-3 text-sm text-slate-600 hover:text-slate-900 transition-colors">
+          1. 账号编辑弹窗 (AccountDialog)
+        </button>
+        <button onclick="switchTab('results-table')" id="tab-btn-results" class="tab-btn pb-3 text-sm text-slate-600 hover:text-slate-900 transition-colors">
+          2. 签到失败结果与就地入口 (ResultsTableRow)
+        </button>
+        <button onclick="switchTab('global-settings')" id="tab-btn-settings" class="tab-btn pb-3 text-sm text-slate-600 hover:text-slate-900 transition-colors">
+          3. 全局基础设置与推荐指引 (BasicSettings)
+        </button>
+      </div>
+
+      <div class="p-6">
+        <!-- 场景 1：账号编辑弹窗 -->
+        <div id="view-account-dialog" class="space-y-6">
+          <div class="bg-blue-50 border border-blue-200 rounded-lg p-4 text-xs text-blue-800">
+            <strong>核心逻辑演示：</strong>切换签到方式，观察「被人机验证拦住后，打开网页尝试签到」选项根据方法能力（是否具备网页协助/页面操作）的<strong>条件性显示与智能提示</strong>。
+          </div>
+
+          <div class="border border-slate-200 rounded-lg p-5 max-w-xl mx-auto space-y-4 bg-white shadow-sm">
+            <h3 class="font-medium text-sm text-slate-900 border-b pb-2">编辑账号 · 签到配置</h3>
+
+            <!-- 签到方式下拉框 -->
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1">当前签到方式</label>
+              <select id="method-select" onchange="onMethodChange()" class="w-full text-sm border-slate-300 rounded-md shadow-sm p-2 border focus:border-blue-500 focus:ring-1 focus:ring-blue-500">
+                <option value="supported-web">PM-API (支持网页操作/协助)</option>
+                <option value="supported-pure-web">NexaVlinks / VC (原生网页点击)</option>
+                <option value="unsupported-api">Sub2Api 标准协议 (纯 API 接口，无网页签到动作)</option>
+                <option value="unsupported-token">Anyrouter (凭据签到，不支持网页协助)</option>
+              </select>
+            </div>
+
+            <!-- 自动签到开关 -->
+            <div class="flex items-center justify-between pt-2">
+              <div>
+                <div class="text-sm font-medium text-slate-800">自动签到</div>
+                <div class="text-xs text-slate-500">定时执行此账号的每日签到</div>
+              </div>
+              <input type="checkbox" checked id="auto-exec-switch" class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+            </div>
+
+            <!-- 人机验证协助偏好设置 (受能力控制) -->
+            <div id="assist-preference-row" class="border-t pt-3 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+              <div class="flex-1">
+                <label class="text-sm font-medium text-slate-800 flex items-center gap-1.5">
+                  被人机验证拦住后，打开网页尝试签到
+                  <span class="inline-flex px-1.5 py-0.5 text-[10px] bg-slate-100 text-slate-600 rounded">适应该方式</span>
+                </label>
+                <p class="text-xs text-slate-500 mt-0.5">
+                  遇到验证码时，尝试在临时窗口打开该站点签到页并触发签到，方便你手动完成人机验证。
+                </p>
+                <a href="javascript:void(0)" onclick="switchTab('global-settings')" class="text-xs text-blue-600 hover:underline mt-1 inline-block">
+                  修改全局默认设置 (当前：开启)
+                </a>
+              </div>
+              <select class="text-xs border border-slate-300 rounded-md p-1.5 bg-slate-50">
+                <option>跟随全局（打开网页尝试）</option>
+                <option>始终打开网页尝试</option>
+                <option>直接结束本次签到</option>
+              </select>
+            </div>
+
+            <!-- 不支持能力时的提示提示框 -->
+            <div id="assist-unsupported-note" class="hidden border-t pt-3 bg-slate-50 -mx-5 -mb-5 p-4 rounded-b-lg border-dashed">
+              <div class="flex items-start gap-2">
+                <svg class="w-4 h-4 text-slate-400 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                <div class="text-xs text-slate-500">
+                  当前签到方式为纯服务端 API 交互，不支持在后台通过网页操作协助完成签到。若站点启用验证码，签到失败后请直接通过“打开网站”手动完成。
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 场景 2：签到失败与就地入口 -->
+        <div id="view-results-table" class="hidden space-y-6">
+          <div class="bg-amber-50 border border-amber-200 rounded-lg p-4 text-xs text-amber-800">
+            <strong>遇到人机验证时的体验差异：</strong>当后台遇到验证码拦截且协助偏好开启时，表格展示明确的失败原因，并将<strong>「打开网页尝试签到」</strong>提升为最显著的第一操作（Direct Primary Action）。
+          </div>
+
+          <div class="border border-slate-200 rounded-lg overflow-hidden bg-white shadow-sm">
+            <table class="min-w-full divide-y divide-slate-200 text-sm">
+              <thead class="bg-slate-50 text-slate-500 text-xs">
+                <tr>
+                  <th class="px-4 py-2.5 text-left font-medium">账号</th>
+                  <th class="px-4 py-2.5 text-left font-medium">签到方式</th>
+                  <th class="px-4 py-2.5 text-left font-medium">执行状态与引导信息</th>
+                  <th class="px-4 py-2.5 text-right font-medium">快捷操作</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-200">
+                <!-- 场景 2.1: 偏好为关闭时 -->
+                <tr class="hover:bg-slate-50/80">
+                  <td class="px-4 py-3 font-medium text-slate-900">Loxo AI Site</td>
+                  <td class="px-4 py-3 text-xs text-slate-500">LoxoDailyCheckIn</td>
+                  <td class="px-4 py-3">
+                    <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-red-100 text-red-800 mb-1">
+                      签到失败：需要人工验证
+                    </span>
+                    <p class="text-xs text-slate-500">人机验证协助已关闭。站点要求完成验证码，签到已直接中止。</p>
+                    <div class="text-[11px] text-blue-600 hover:underline mt-1 cursor-pointer" onclick="switchTab('global-settings')">
+                      💡 经常遇到？点此推荐开启「网页协助签到偏好」
+                    </div>
+                  </td>
+                  <td class="px-4 py-3 text-right">
+                    <div class="inline-flex gap-2">
+                      <button class="px-2.5 py-1 text-xs border border-slate-300 rounded shadow-sm hover:bg-slate-50 text-slate-700">打开网站</button>
+                      <button class="px-2.5 py-1 text-xs border border-slate-300 rounded shadow-sm hover:bg-slate-50 text-slate-700">重新尝试</button>
+                    </div>
+                  </td>
+                </tr>
+
+                <!-- 场景 2.2: 偏好为开启，但临时窗口未完成验证或超时 -->
+                <tr class="hover:bg-slate-50/80 bg-blue-50/20">
+                  <td class="px-4 py-3 font-medium text-slate-900">Linxi Hub Pro</td>
+                  <td class="px-4 py-3 text-xs text-slate-500">LinxiDailyCheckIn</td>
+                  <td class="px-4 py-3">
+                    <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-amber-100 text-amber-800 mb-1">
+                      等待验证中 / 验证超时
+                    </span>
+                    <p class="text-xs text-slate-600">已尝试打开网页协助签到，但未在规定时间内完成验证码操作。</p>
+                  </td>
+                  <td class="px-4 py-3 text-right">
+                    <div class="inline-flex gap-2">
+                      <button class="px-2.5 py-1 text-xs font-medium bg-blue-600 hover:bg-blue-700 text-white rounded shadow-sm flex items-center gap-1">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
+                        打开网页继续签到
+                      </button>
+                      <button class="px-2 py-1 text-xs border border-slate-300 rounded hover:bg-slate-50 text-slate-500">更多</button>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 场景 3：全局基础设置与推荐指引 -->
+        <div id="view-global-settings" class="hidden space-y-6">
+          <div class="bg-slate-100 border border-slate-200 rounded-lg p-4 text-xs text-slate-700">
+            <strong>全局统一偏好说明：</strong>位于「基础设置 → 签到与兑换」，作为所有支持网页能力站点的全局基线。其他界面（如失败提示、验证记录）可在用户高频受阻时提供一键开启建议。
+          </div>
+
+          <div class="border border-slate-200 rounded-lg p-5 max-w-2xl mx-auto space-y-4 bg-white shadow-sm">
+            <h3 class="font-medium text-sm text-slate-900 border-b pb-2">基础设置 · 自动签到偏好</h3>
+
+            <div class="flex items-start justify-between py-2">
+              <div class="space-y-1 pr-4">
+                <div class="text-sm font-medium text-slate-800">被人机验证拦住后，打开网页尝试签到</div>
+                <div class="text-xs text-slate-500 leading-relaxed">
+                  默认关闭。开启后，对于支持网页操作的签到方式，遇到验证码时将自动打开站点签到页面并尝试点击签到按钮，方便你手动完成人机验证。各账号可单独覆盖此设置。
+                </div>
+                <div class="text-xs text-amber-600 bg-amber-50 rounded p-2 mt-2 border border-amber-100">
+                  ⚠️ 提示：扩展绝不绕过或自动破解人机验证；仅协助打开交互页面。建议配合「网站验证辅助 → 需要手动验证时」桌面提醒使用。
+                </div>
+              </div>
+              <input type="checkbox" checked class="h-4 w-4 mt-1 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 方案设计说明与权衡 -->
+    <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 space-y-4">
+      <h2 class="text-base font-bold text-slate-900">方案 A 架构取舍与设计要点</h2>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+        <div class="border border-slate-100 rounded-lg p-3 bg-slate-50 space-y-1.5">
+          <div class="font-semibold text-slate-800 text-sm">优点 (Pros)</div>
+          <p>• <strong>架构极简明确</strong>：在 <code>AutoCheckinMethodDefinition</code> 增加清晰的能力标志（例如 <code>capabilities.webAssist: boolean</code>），编译期和静态表即可推导，无需加载庞大的执行器。</p>
+          <p>• <strong>心智负担低</strong>：用户只需理解“打开网页尝试”这一件事，不支持的签到方式清晰折叠或提示，绝不给用户产生“为什么没反应”的误解。</p>
+          <p>• <strong>零破坏性</strong>：复用现有的 <code>continueWhenVerificationRequired</code> 存储结构与多语言键值，最大化保护既有偏好数据迁移。</p>
+        </div>
+        <div class="border border-slate-100 rounded-lg p-3 bg-slate-50 space-y-1.5">
+          <div class="font-semibold text-slate-800 text-sm">取舍与限制 (Trade-offs)</div>
+          <p>• <strong>颗粒度为二元 (支持/不支持)</strong>：没有进一步区分“打开临时窗口”还是“打开普通浏览器标签页”。</p>
+          <p>• <strong>各 Provider 需补充声明</strong>：需要在注册表中为现有的 30+ 种签到方法标记该能力支持。</p>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    function switchTab(tabId) {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById('view-account-dialog').classList.add('hidden');
+      document.getElementById('view-results-table').classList.add('hidden');
+      document.getElementById('view-global-settings').classList.add('hidden');
+
+      if (tabId === 'account-dialog') {
+        document.getElementById('tab-btn-account').classList.add('active');
+        document.getElementById('view-account-dialog').classList.remove('hidden');
+      } else if (tabId === 'results-table') {
+        document.getElementById('tab-btn-results').classList.add('active');
+        document.getElementById('view-results-table').classList.remove('hidden');
+      } else if (tabId === 'global-settings') {
+        document.getElementById('tab-btn-settings').classList.add('active');
+        document.getElementById('view-global-settings').classList.remove('hidden');
+      }
+    }
+
+    function onMethodChange() {
+      const val = document.getElementById('method-select').value;
+      const prefRow = document.getElementById('assist-preference-row');
+      const noteRow = document.getElementById('assist-unsupported-note');
+
+      if (val.startsWith('supported')) {
+        prefRow.classList.remove('hidden');
+        noteRow.classList.add('hidden');
+      } else {
+        prefRow.classList.add('hidden');
+        noteRow.classList.remove('hidden');
+      }
+    }
+  </script>
+</body>
+</html>

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { ACCOUNT_LOGIN_PROVIDERS } from "~/constants/accountLogin"
+import { LOGIN_VERIFICATION_REASONS } from "~/constants/browserLogin"
 import { RuntimeActionIds } from "~/constants/runtimeActions"
 import { SITE_TYPES } from "~/constants/siteType"
 import { accountCheckInState } from "~/services/accounts/accountStorage/accountCheckInState"
@@ -13,6 +14,7 @@ import { ANYROUTER_CONSOLE } from "~/services/accountSiteDefinitions/deployments
 import { OBSERVATION_STATUSES } from "~/services/amounts/financialConstants"
 import { newApiFamilyRequests } from "~/services/apiService/newApiFamily/request"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
+import { ProtectionPageTimeoutError } from "~/services/browsingContext/tempPage/tempContextProtectionGuards"
 import { createCompatibilityCheckInConfig } from "~/services/checkin/autoCheckin/configuration/compatibilityConfig"
 import { isCheckInMethodStatusCurrent } from "~/services/checkin/autoCheckin/domain"
 import { executeAccountCheckin } from "~/services/checkin/autoCheckin/execution/accountExecution"
@@ -24,6 +26,7 @@ import {
   createCheckInRequest,
   readNewApiAwards,
 } from "~/services/checkin/autoCheckin/providers/newApiProtocol"
+import { userPreferences } from "~/services/preferences/userPreferences"
 import { PROTECTION_BYPASS_USER_COMMANDS } from "~/services/protectionBypass/contracts"
 import { AuthTypeEnum, SiteHealthStatus } from "~/types"
 import {
@@ -1281,6 +1284,40 @@ describe("newApiProvider", () => {
     },
   )
 
+  it("allows automatic Turnstile but stops on interaction without a second context", async () => {
+    vi.mocked(newApiFamilyRequests.envelope).mockResolvedValueOnce({
+      success: false,
+      message: "Turnstile token invalid",
+      data: null,
+    })
+    vi.mocked(isAllowedIncognitoAccess).mockResolvedValue(true)
+    vi.mocked(tempWindowTurnstileFetch).mockResolvedValueOnce({
+      success: false,
+      error: "Turnstile token unavailable",
+      turnstile: { status: "manual_required", hasTurnstile: true },
+    })
+    mockCheckInStatusSequence(false, false)
+    const result = await checkInForTest({
+      ...tokenAssistedAccount,
+      checkIn: {
+        ...tokenAssistedAccount.checkIn,
+        continueWhenVerificationRequired: false,
+      },
+    })
+
+    expect(result).toMatchObject({
+      status: "failed",
+      reasonCode: "manual_verification_required",
+      messageParams: {
+        checkInUrl: "https://site.example.invalid/console/personal",
+      },
+    })
+    expect(tempWindowTurnstileFetch).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ allowManualVerification: false }),
+    )
+    expect(tempWindowTriggerCheckinPageAction).not.toHaveBeenCalled()
+  })
+
   it("reports an unavailable check-in route before attempting verification assistance", async () => {
     vi.mocked(newApiFamilyRequests.envelope).mockResolvedValueOnce({
       success: false,
@@ -2090,6 +2127,7 @@ describe("newApiProvider", () => {
       },
     )
     expect(dispatchOptions).toHaveBeenCalledExactlyOnceWith({
+      allowManualVerification: true,
       trigger: {
         kind: TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector,
         selector: "#check-in",
@@ -2099,6 +2137,99 @@ describe("newApiProvider", () => {
     })
     expect(clicked).toHaveBeenCalledOnce()
   })
+  it.each(["initial", "learned", "candidate"])(
+    "preserves manual recovery when protection blocks the %s page during login-backed discovery",
+    async (stage) => {
+      const { account } = prepareAccountSession()
+      account.checkIn.continueWhenVerificationRequired = false
+      const path = "/rewards/daily"
+      if (stage === "learned") {
+        account.checkIn.nativePageHint = {
+          path,
+          origin: new URL(account.site_url).origin,
+          siteType: account.site_type,
+          userId: String(account.account_info.id),
+          observedAt: Date.now(),
+        }
+      }
+      const sendSiteAction = vi.fn(async (_action: string) => {
+        if (stage === "initial") throw new ProtectionPageTimeoutError()
+        return {
+          success: true,
+          hasTarget: false,
+          candidates: stage === "candidate" ? [path] : [],
+        }
+      })
+      const waitForReadyPage = vi.fn(async (url: string) => {
+        if (url.endsWith(path)) throw new ProtectionPageTimeoutError()
+      })
+      login.loginAccount.mockImplementation(async (input) => {
+        await input.onAuthenticated({
+          navigate: vi.fn(),
+          waitForReadyPage,
+          setVerificationReason: vi.fn(),
+          sendSiteAction,
+        })
+        return { status: "authenticated" }
+      })
+      const remember = vi.spyOn(
+        accountCheckInState,
+        "rememberNativeCheckInPage",
+      )
+      try {
+        await expect(checkInForTest(account)).resolves.toMatchObject({
+          status: "failed",
+          reasonCode: "manual_verification_required",
+          messageKey:
+            "autoCheckin:providerFallback.verificationAssistanceDisabled",
+          messageParams: {
+            checkInUrl:
+              stage === "initial"
+                ? "https://site.example.invalid/console/personal"
+                : "https://site.example.invalid/rewards/daily",
+          },
+        })
+        expect(remember).not.toHaveBeenCalled()
+      } finally {
+        remember.mockRestore()
+      }
+      expect(sendSiteAction.mock.calls.map(([action]) => action)).toEqual([
+        RuntimeActionIds.ContentInspectCheckinPage,
+      ])
+      expect(waitForReadyPage).toHaveBeenCalledTimes(
+        stage === "initial" ? 1 : 2,
+      )
+    },
+  )
+
+  it("stops a protected check-in page before dispatch when manual assistance is off", async () => {
+    const { account } = prepareAccountSession()
+    account.checkIn.continueWhenVerificationRequired = false
+    const setVerificationReason = vi.fn()
+    const sendSiteAction = vi.fn()
+    login.loginAccount.mockImplementation(async (input) => {
+      await input.onAuthenticated({
+        navigate: vi.fn(),
+        waitForReadyPage: vi
+          .fn()
+          .mockRejectedValue(new ProtectionPageTimeoutError()),
+        setVerificationReason,
+        sendSiteAction,
+      })
+      return { status: "authenticated" }
+    })
+    await expect(checkInForTest(account)).resolves.toMatchObject({
+      status: "failed",
+      reasonCode: "manual_verification_required",
+      messageKey: "autoCheckin:providerFallback.verificationAssistanceDisabled",
+    })
+    expect(setVerificationReason).toHaveBeenCalledWith(
+      LOGIN_VERIFICATION_REASONS.CheckIn,
+      false,
+    )
+    expect(sendSiteAction).not.toHaveBeenCalled()
+  })
+
   it.each(["unknown-status", "login-message"])(
     "prepares target login for %s and performs one native claim",
     async (mode) => {
@@ -2865,6 +2996,9 @@ describe("newApiProvider", () => {
       reason: TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.IdentityMissing,
     })
     mockFetchSupportCheckIn.mockResolvedValue(undefined)
+    vi.spyOn(userPreferences, "getPreferences").mockResolvedValue({
+      autoCheckin: { continueWhenVerificationRequired: true },
+    } as never)
     vi.mocked(resolveAccountSiteRouteUrl).mockResolvedValue(
       "https://site.example.invalid/console/personal",
     )
@@ -3881,9 +4015,10 @@ describe("newApiProvider", () => {
     })
 
     it.each([
-      ["required", false, "failed", "manual_verification_required"],
-      ["completed", false, "failed", "checkin_unconfirmed"],
-      ["required", true, "success", undefined],
+      ["required", false, "failed", "manual_verification_required", true],
+      ["required", false, "failed", "manual_verification_required", false],
+      ["completed", false, "failed", "checkin_unconfirmed", false],
+      ["required", true, "success", undefined, false],
     ] as const)(
       "classifies native verification %s with checked-in status %s using server evidence",
       async (
@@ -3891,6 +4026,7 @@ describe("newApiProvider", () => {
         checkedInToday,
         expectedStatus,
         expectedReason,
+        allowManualVerification,
       ) => {
         vi.useFakeTimers()
         try {
@@ -3923,7 +4059,13 @@ describe("newApiProvider", () => {
           vi.mocked(newApiFamilyRequests.data).mockResolvedValue({
             stats: { checked_in_today: checkedInToday },
           } as any)
-          const pending = checkInForTest(mockAccount)
+          const pending = checkInForTest({
+            ...mockAccount,
+            checkIn: {
+              ...mockAccount.checkIn,
+              continueWhenVerificationRequired: allowManualVerification,
+            },
+          })
           await vi.advanceTimersByTimeAsync(9_000)
           const result = await pending
           expect(result.status).toBe(expectedStatus)
@@ -3931,7 +4073,9 @@ describe("newApiProvider", () => {
           if (!checkedInToday) {
             expect(result.messageKey).toBe(
               verificationStatus === "required"
-                ? "autoCheckin:providerFallback.nativePageVerificationRequired"
+                ? allowManualVerification
+                  ? "autoCheckin:providerFallback.nativePageVerificationRequired"
+                  : "autoCheckin:providerFallback.verificationAssistanceDisabled"
                 : "autoCheckin:providerFallback.nativePageStatusUnconfirmed",
             )
             expect(result.messageParams).toEqual({
@@ -4504,6 +4648,42 @@ describe("newApiProvider", () => {
           }),
         }),
       )
+    })
+
+    it("reports a required verification without claiming an assistance wait when assistance is disabled", async () => {
+      vi.spyOn(userPreferences, "getPreferences").mockResolvedValue({
+        autoCheckin: { continueWhenVerificationRequired: false },
+      } as never)
+      vi.mocked(newApiFamilyRequests.envelope).mockResolvedValueOnce({
+        success: false,
+        message: "Turnstile 校验失败，请刷新重试！",
+        data: null,
+      })
+      vi.mocked(newApiFamilyRequests.data).mockResolvedValueOnce({
+        stats: { checked_in_today: false },
+      } as any)
+
+      vi.mocked(tempWindowTurnstileFetch).mockResolvedValueOnce({
+        success: false,
+        error: "Manual verification",
+        turnstile: { status: "manual_required", hasTurnstile: true },
+      })
+      const account = {
+        ...mockAccount,
+        checkIn: {
+          ...mockAccount.checkIn,
+          continueWhenVerificationRequired: false,
+          customCheckIn: { url: "https://site.example.invalid/custom-checkin" },
+        },
+      }
+
+      await expect(checkInForTest(account)).resolves.toMatchObject({
+        status: "failed",
+        reasonCode: "manual_verification_required",
+        messageKey:
+          "autoCheckin:providerFallback.verificationAssistanceDisabled",
+      })
+      expect(tempWindowTurnstileFetch).toHaveBeenCalledOnce()
     })
 
     it("returns manual-required messaging with the site check-in URL when Turnstile token cannot be obtained", async () => {

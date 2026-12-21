@@ -275,6 +275,7 @@ for (const mode of [
             },
             checkIn: {
               automaticExecutionEnabled: true,
+              continueWhenVerificationRequired: turnstile,
               selection: {
                 mode: "manual",
                 methodId: AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,

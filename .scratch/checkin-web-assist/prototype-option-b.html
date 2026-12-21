@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>方案 B：分级协助模式与智能诊断指引 (Tiered Modes & Contextual Advisor)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            primary: { DEFAULT: '#0d9488', hover: '#0f766e' }, // teal
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    .tab-btn.active { border-bottom: 2px solid #0d9488; color: #0d9488; font-weight: 600; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased p-6">
+  <div class="max-w-4xl mx-auto space-y-6">
+    <!-- 方案标题头 -->
+    <header class="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+      <div class="flex items-center justify-between">
+        <div>
+          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-teal-100 text-teal-800 mb-2">
+            方案 B (深度协同型)
+          </span>
+          <h1 class="text-2xl font-bold text-slate-900">分级协助模式与智能情境引导 (Tiered Assist & Smart Guide)</h1>
+          <p class="text-sm text-slate-500 mt-1">区分「静默中止」、「前台标签页接管」与「临时弹窗交互」；联动通知中心与诊断面板进行动态推荐</p>
+        </div>
+        <div class="text-right text-xs text-slate-400">
+          <div>统一偏好设计预览</div>
+          <div class="font-mono mt-1">.scratch/checkin-web-assist/</div>
+        </div>
+      </div>
+    </header>
+
+    <!-- 交互预览器切换场景 -->
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+      <div class="flex border-b border-slate-200 px-6 pt-4 gap-6 bg-slate-50/50">
+        <button onclick="switchTab('account-dialog')" id="tab-btn-account" class="tab-btn active pb-3 text-sm text-slate-600 hover:text-slate-900 transition-colors">
+          1. 账号编辑弹窗 (分级协助选择)
+        </button>
+        <button onclick="switchTab('results-recovery')" id="tab-btn-results" class="tab-btn pb-3 text-sm text-slate-600 hover:text-slate-900 transition-colors">
+          2. 执行结果与智能诊断卡片 (Contextual Card)
+        </button>
+        <button onclick="switchTab('protection-link')" id="tab-btn-protection" class="tab-btn pb-3 text-sm text-slate-600 hover:text-slate-900 transition-colors">
+          3. 验证辅助设置的联动指引
+        </button>
+      </div>
+
+      <div class="p-6">
+        <!-- 场景 1：账号编辑弹窗 -->
+        <div id="view-account-dialog" class="space-y-6">
+          <div class="bg-teal-50 border border-teal-200 rounded-lg p-4 text-xs text-teal-800">
+            <strong>核心差异点：</strong>对于具备网页操作能力的站点，提供更细致的执行方式（例如：前台新标签页 vs 后台隐式临时窗口）。当方法不支持网页操作时，选项变灰并提供“一键改用外部/页面签到”引导。
+          </div>
+
+          <div class="border border-slate-200 rounded-lg p-5 max-w-xl mx-auto space-y-5 bg-white shadow-sm">
+            <h3 class="font-medium text-sm text-slate-900 border-b pb-2">账号编辑 · 网页协助策略</h3>
+
+            <!-- 签到方式 -->
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1">站点签到方式</label>
+              <select id="method-select" onchange="onMethodChange()" class="w-full text-sm border-slate-300 rounded-md shadow-sm p-2 border">
+                <option value="supported">PM-API / New API (具备网页端验证协助能力)</option>
+                <option value="unsupported">Daya AI (无网页操作接口)</option>
+              </select>
+            </div>
+
+            <div id="assist-options-group" class="space-y-3">
+              <label class="text-sm font-medium text-slate-800 block">人机验证触发时的网页协助行为</label>
+
+              <div class="space-y-2">
+                <label class="flex items-start gap-3 p-3 border rounded-lg hover:bg-slate-50 cursor-pointer border-teal-500 bg-teal-50/20">
+                  <input type="radio" name="assist-mode" checked class="mt-0.5 text-teal-600">
+                  <div>
+                    <div class="text-xs font-semibold text-slate-800">前台打开网页标签页（推荐人工处理）</div>
+                    <div class="text-[11px] text-slate-500 mt-0.5">直接在活动浏览器窗口新建标签页，由你直接输入验证码或完成滑动验证。</div>
+                  </div>
+                </label>
+
+                <label class="flex items-start gap-3 p-3 border rounded-lg hover:bg-slate-50 cursor-pointer border-slate-200">
+                  <input type="radio" name="assist-mode" class="mt-0.5 text-teal-600">
+                  <div>
+                    <div class="text-xs font-semibold text-slate-800">通过临时验证弹窗尝试</div>
+                    <div class="text-[11px] text-slate-500 mt-0.5">唤起统一的独立小窗口进行协助，结合验证完成通知自动回写凭据。</div>
+                  </div>
+                </label>
+
+                <label class="flex items-start gap-3 p-3 border rounded-lg hover:bg-slate-50 cursor-pointer border-slate-200">
+                  <input type="radio" name="assist-mode" class="mt-0.5 text-teal-600">
+                  <div>
+                    <div class="text-xs font-semibold text-slate-800">不打开任何网页（静默中止）</div>
+                    <div class="text-[11px] text-slate-500 mt-0.5">当检测到阻拦立即标记本次签到失败，不弹出任何窗口打扰用户。</div>
+                  </div>
+                </label>
+              </div>
+            </div>
+
+            <!-- 不支持能力时的警告 -->
+            <div id="unsupported-alert" class="hidden p-3.5 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-800">
+              <div class="font-semibold mb-1">此方式不支持网页端自动化协助</div>
+              <p>该站点的签到协议完全依赖独立 API 密钥，页面上无对应可由扩展触发的签到元素。若站点开启了防爬拦截，建议在下方配置「外部签到页面 URL」进行替代。</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- 场景 2：智能诊断与恢复卡片 -->
+        <div id="view-results-recovery" class="hidden space-y-6">
+          <div class="bg-teal-50 border border-teal-200 rounded-lg p-4 text-xs text-teal-800">
+            <strong>智能诊断指引：</strong>不仅展示错误状态，还包含一个展开式的「协助诊断面板」，直观告知用户“为什么被拦”、“该站点是否支持网页继续”、“点击下方按钮即可一键处理”。
+          </div>
+
+          <div class="border border-slate-200 rounded-lg p-4 bg-white shadow-sm space-y-3">
+            <div class="flex items-start justify-between">
+              <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-red-500"></span>
+                <span class="font-semibold text-sm text-slate-900">Anyrouter Enterprise (09:15 定时执行)</span>
+              </div>
+              <span class="px-2 py-0.5 bg-red-100 text-red-700 text-xs rounded font-medium">人机验证拦截 (Turnstile / PoW)</span>
+            </div>
+
+            <!-- 嵌入式恢复引导卡 -->
+            <div class="bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs space-y-2">
+              <div class="text-slate-700 flex items-center justify-between">
+                <span><strong>诊断结论：</strong>站点已开启 Cloudflare 严格验证，定时签到无法在后台通过 API 提交。</span>
+                <span class="text-teal-700 font-medium">网页协助能力：可用</span>
+              </div>
+              <p class="text-slate-500 leading-relaxed">
+                当前账号的网页协助偏好为“跟随全局（关闭）”。如果你希望以后遇到人机验证时直接为你打开页面，可以点击下方按钮进行一键开启。
+              </p>
+              <div class="flex items-center gap-2 pt-1">
+                <button class="px-3 py-1.5 bg-teal-600 hover:bg-teal-700 text-white rounded text-xs font-medium flex items-center gap-1 shadow-sm">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
+                  立即打开网页完成本次签到
+                </button>
+                <button class="px-3 py-1.5 border border-teal-600 text-teal-700 hover:bg-teal-50 rounded text-xs font-medium">
+                  为此账号开启网页协助
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 场景 3：验证辅助设置的联动指引 -->
+        <div id="view-protection-link" class="hidden space-y-6">
+          <div class="bg-slate-100 border border-slate-200 rounded-lg p-4 text-xs text-slate-700">
+            <strong>跨模块联动：</strong>在「基础设置 → 网站验证辅助」中添加与自动签到偏好的互联卡片，清晰引导两者的权限与通知搭配关系。
+          </div>
+
+          <div class="border border-slate-200 rounded-lg p-5 max-w-2xl mx-auto space-y-4 bg-white shadow-sm">
+            <h3 class="font-medium text-sm text-slate-900 border-b pb-2">网站验证辅助 · 自动签到联动状态</h3>
+
+            <div class="p-3.5 bg-blue-50/60 border border-blue-200 rounded-lg text-xs space-y-2">
+              <div class="font-semibold text-blue-900 flex items-center gap-1.5">
+                <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                签到网页协助与验证提醒搭配建议
+              </div>
+              <p class="text-blue-800 leading-relaxed">
+                当您开启了「被人机验证拦住后，打开网页尝试签到」后，扩展仅负责为您打开相关页面并尝试点击，<strong>绝不自动绕过验证码</strong>。强烈建议同时开启下方的「需要手动验证时发出桌面通知」，以便在验证码出现时第一时间提醒您处理。
+              </p>
+              <div class="pt-1">
+                <a href="javascript:void(0)" class="text-blue-700 font-medium hover:underline">
+                  前往「基础设置 → 签到与兑换」调整全局签到协助偏好 &rarr;
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 方案设计说明与权衡 -->
+    <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 space-y-4">
+      <h2 class="text-base font-bold text-slate-900">方案 B 架构取舍与设计要点</h2>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+        <div class="border border-slate-100 rounded-lg p-3 bg-slate-50 space-y-1.5">
+          <div class="font-semibold text-slate-800 text-sm">优点 (Pros)</div>
+          <p>• <strong>更丰富的操作模式</strong>：不仅是开/关，还允许用户自由选择弹窗还是普通标签页，满足多设备/小屏/大屏的不同习惯。</p>
+          <p>• <strong>引导体验极强</strong>：失败结果处提供诊断建议卡，支持“一键开启偏好并立即打开网页”，减少用户在不同设置页面之间来回寻找的摩擦。</p>
+          <p>• <strong>跨功能心智融通</strong>：把网站验证辅助的通知与签到协助串联，解答了用户“为什么打开了网页还是签不上”的疑惑。</p>
+        </div>
+        <div class="border border-slate-100 rounded-lg p-3 bg-slate-50 space-y-1.5">
+          <div class="font-semibold text-slate-800 text-sm">取舍与限制 (Trade-offs)</div>
+          <p>• <strong>偏好存储模式演进成本</strong>：需要将单值布尔值 <code>boolean</code> 升级为模式枚举（例如 <code>"off" | "popup" | "tab"</code>），需要配置数据迁移与回退兼容。</p>
+          <p>• <strong>界面信息量增大</strong>：对于只需简易签到的轻度用户，选项略微显得复杂。</p>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    function switchTab(tabId) {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById('view-account-dialog').classList.add('hidden');
+      document.getElementById('view-results-recovery').classList.add('hidden');
+      document.getElementById('view-protection-link').classList.add('hidden');
+
+      if (tabId === 'account-dialog') {
+        document.getElementById('tab-btn-account').classList.add('active');
+        document.getElementById('view-account-dialog').classList.remove('hidden');
+      } else if (tabId === 'results-recovery') {
+        document.getElementById('tab-btn-results').classList.add('active');
+        document.getElementById('view-results-recovery').classList.remove('hidden');
+      } else if (tabId === 'protection-link') {
+        document.getElementById('tab-btn-protection').classList.add('active');
+        document.getElementById('view-protection-link').classList.remove('hidden');
+      }
+    }
+
+    function onMethodChange() {
+      const val = document.getElementById('method-select').value;
+      const group = document.getElementById('assist-options-group');
+      const alert = document.getElementById('unsupported-alert');
+
+      if (val === 'supported') {
+        group.classList.remove('hidden');
+        alert.classList.add('hidden');
+      } else {
+        group.classList.add('hidden');
+        alert.classList.remove('hidden');
+      }
+    }
+  </script>
+</body>
+</html>

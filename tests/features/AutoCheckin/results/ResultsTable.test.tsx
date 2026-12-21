@@ -38,6 +38,7 @@ import {
   type CheckinAccountResult,
 } from "~/types/autoCheckin"
 import { toggleDevUnlocked } from "~/utils/core/devMode"
+import * as navigation from "~/utils/navigation"
 import { openTargetedOptionsPage } from "~/utils/navigation/optionsPage"
 import {
   buildCheckInConfig,
@@ -667,6 +668,179 @@ describe("AutoCheckin ResultsTable", () => {
     },
   )
 
+  it("waits for account preferences before recommending the global default", async () => {
+    const openSettings = vi
+      .spyOn(navigation, "openSettingsTabInNewTab")
+      .mockResolvedValue(undefined)
+    onTestFinished(() => {
+      openSettings.mockRestore()
+    })
+    const result = {
+      ...failedResult,
+      methodId: AUTO_CHECKIN_METHOD_IDS.PmApiDailyCheckIn,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+    }
+    const account = buildDisplaySiteData({ id: result.accountId })
+    const guidance = {
+      name: "accountDialog:form.checkIn.verificationContinuation.openSettings",
+    }
+    const { rerender } = render(<ResultsTable results={[result]} />)
+    await screen.findByText(result.accountName)
+    expect(screen.queryByRole("button", guidance)).not.toBeInTheDocument()
+    rerender(
+      <ResultsTable
+        results={[result]}
+        accountInfoById={{ [account.id]: account }}
+      />,
+    )
+    fireEvent.click(await screen.findByRole("button", guidance))
+    expect(openSettings).toHaveBeenCalledWith(
+      "checkinRedeem",
+      expect.objectContaining({ highlight: true }),
+    )
+  })
+
+  it("waits for the New API site before offering recovery and excludes Qulink", async () => {
+    const result = {
+      ...failedResult,
+      methodId: AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+    }
+    const props = { results: [result], onOpenManualSignIn: vi.fn() }
+    const title = "autoCheckin:execution.actions.openAccountCheckInPage"
+    const { rerender } = render(<ResultsTable {...props} />)
+    await screen.findByText(result.accountName)
+    expect(screen.queryByTitle(title)).not.toBeInTheDocument()
+    const account = buildDisplaySiteData({
+      id: result.accountId,
+      siteType: SITE_TYPES.NEW_API,
+      baseUrl: "https://qulink.cyou",
+    })
+    rerender(
+      <ResultsTable {...props} accountInfoById={{ [account.id]: account }} />,
+    )
+    expect(screen.queryByTitle(title)).not.toBeInTheDocument()
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "common:actions.more" }))
+    expect(
+      screen.getByRole("menuitem", {
+        name: "autoCheckin:execution.actions.openManual",
+      }),
+    ).toBeVisible()
+  })
+
+  it("labels New API recovery as account navigation even if discovery found a different page", async () => {
+    const account = buildDisplaySiteData({
+      id: failedResult.accountId,
+      siteType: SITE_TYPES.NEW_API,
+    })
+    const onOpenManualSignIn = vi.fn()
+    const result = {
+      ...failedResult,
+      methodId: AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+      messageParams: { checkInUrl: "https://example.org/discovered" },
+    }
+    const props = {
+      results: [result],
+      accountInfoById: { [account.id]: account },
+      onOpenManualSignIn,
+    }
+    const { rerender } = render(<ResultsTable {...props} />)
+    fireEvent.click(
+      await screen.findByTitle(
+        "autoCheckin:execution.actions.openAccountCheckInPage",
+      ),
+    )
+    expect(onOpenManualSignIn).toHaveBeenCalledWith(account.id)
+    rerender(<ResultsTable {...props} openingManualAccountId={account.id} />)
+    expect(screen.getByTitle("common:status.opening")).toHaveTextContent(
+      "common:status.opening",
+    )
+  })
+
+  it("offers direct web recovery for a supported verification failure", async () => {
+    const account = buildDisplaySiteData({
+      id: failedResult.accountId,
+      siteType: SITE_TYPES.PMAPI,
+      baseUrl: "https://pmapi.example",
+      authType: AuthTypeEnum.AccessToken,
+      checkIn: buildCheckInConfig({
+        selection: {
+          mode: "manual",
+          methodId: AUTO_CHECKIN_METHOD_IDS.PmApiDailyCheckIn,
+        },
+      }),
+    })
+    const onOpenManualSignIn = vi.fn()
+    render(
+      <ResultsTable
+        results={[
+          {
+            ...failedResult,
+            methodId: AUTO_CHECKIN_METHOD_IDS.PmApiDailyCheckIn,
+            reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+          },
+        ]}
+        accountInfoById={{ [account.id]: account }}
+        onOpenManualSignIn={onOpenManualSignIn}
+      />,
+    )
+    await screen.findByText(failedResult.accountName)
+    const continueButton = await screen.findByTitle(
+      "autoCheckin:execution.actions.continueOnPage",
+    )
+    fireEvent.click(continueButton)
+    expect(onOpenManualSignIn).toHaveBeenCalledWith(account.id)
+  })
+
+  it("keeps manual web recovery available in More and avoids global guidance for an account override", async () => {
+    const user = userEvent.setup()
+    const account = buildDisplaySiteData({
+      id: failedResult.accountId,
+      siteType: SITE_TYPES.PMAPI,
+      baseUrl: "https://pmapi.example",
+      authType: AuthTypeEnum.AccessToken,
+      checkIn: buildCheckInConfig({
+        selection: {
+          mode: "manual",
+          methodId: AUTO_CHECKIN_METHOD_IDS.PmApiDailyCheckIn,
+        },
+        continueWhenVerificationRequired: false,
+      }),
+    })
+    render(
+      <ResultsTable
+        results={[
+          {
+            ...failedResult,
+            methodId: AUTO_CHECKIN_METHOD_IDS.PmApiDailyCheckIn,
+            reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+          },
+        ]}
+        accountInfoById={{ [account.id]: account }}
+        onOpenManualSignIn={vi.fn()}
+        globalWebAssistEnabled={false}
+      />,
+    )
+
+    await screen.findByText(failedResult.accountName)
+    expect(
+      screen.queryByRole("button", {
+        name: "accountDialog:form.checkIn.verificationContinuation.openSettings",
+      }),
+    ).not.toBeInTheDocument()
+    await user.click(
+      screen.getByRole("button", { name: "common:actions.more" }),
+    )
+    expect(
+      await screen.findByRole("menuitem", {
+        name: "autoCheckin:execution.actions.openManual",
+      }),
+    ).toBeVisible()
+  })
+
   it("offers an independent already-checked result filter", async () => {
     const user = userEvent.setup()
     render(
@@ -1158,6 +1332,8 @@ describe("AutoCheckin ResultsTable", () => {
 
   it("offers a retry when status discovery was temporarily unavailable", async () => {
     const user = userEvent.setup()
+    const onRetryAccount = vi.fn()
+    const onOpenManualSignIn = vi.fn()
     render(
       <ResultsTable
         results={[
@@ -1169,7 +1345,8 @@ describe("AutoCheckin ResultsTable", () => {
             timestamp: 1,
           },
         ]}
-        onRetryAccount={vi.fn()}
+        onRetryAccount={onRetryAccount}
+        onOpenManualSignIn={onOpenManualSignIn}
       />,
       {
         withReleaseUpdateStatusProvider: false,
@@ -1188,11 +1365,13 @@ describe("AutoCheckin ResultsTable", () => {
       screen.getByRole("button", { name: "common:actions.more" }),
     )
 
-    expect(
+    await user.click(
       screen.getByRole("menuitem", {
         name: "autoCheckin:execution.actions.retryAccount",
       }),
-    ).toBeVisible()
+    )
+    expect(onRetryAccount).toHaveBeenCalledExactlyOnceWith("status-unavailable")
+    expect(onOpenManualSignIn).not.toHaveBeenCalled()
   })
 
   it("keeps one site action in More when a direct endpoint recovery action is shown", async () => {
@@ -1312,6 +1491,61 @@ describe("AutoCheckin ResultsTable", () => {
     },
   )
 
+  it.each([
+    ["unknown", "verifyStatus"],
+    ["unavailable", "checkOnSite"],
+  ] as const)(
+    "keeps confirmation primary and offers page-only recovery for %s verification outcomes",
+    async (reconciliation, primary) => {
+      const user = userEvent.setup()
+      const onOpenManualSignIn = vi.fn()
+      const onRetryAccount = vi.fn()
+      const onVerifyAccountStatus = vi.fn()
+      const account = buildDisplaySiteData({ siteType: SITE_TYPES.NEW_API })
+      const result = {
+        accountId: account.id,
+        accountName: "Uncertain Account",
+        methodId: AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
+        status: CHECKIN_RESULT_STATUS.UNCERTAIN,
+        reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+        reconciliation,
+        timestamp: 1,
+      }
+      render(
+        <ResultsTable
+          results={[result]}
+          accountInfoById={{ [account.id]: account }}
+          onRetryAccount={onRetryAccount}
+          onVerifyAccountStatus={onVerifyAccountStatus}
+          onOpenAccountSite={vi.fn()}
+          onOpenManualSignIn={onOpenManualSignIn}
+        />,
+      )
+      expect(
+        await screen.findByTitle(`autoCheckin:execution.actions.${primary}`),
+      ).toBeInTheDocument()
+      await user.click(
+        screen.getByRole("button", { name: "common:actions.more" }),
+      )
+      expect(
+        screen.queryByRole("menuitem", {
+          name: "autoCheckin:execution.actions.retryAccount",
+        }),
+      ).not.toBeInTheDocument()
+      await user.click(
+        screen.getByRole("menuitem", {
+          name: "autoCheckin:execution.actions.openAccountCheckInPage",
+        }),
+      )
+      expect(onOpenManualSignIn).toHaveBeenCalledExactlyOnceWith(account.id)
+      expect(onRetryAccount).not.toHaveBeenCalled()
+      expect(onVerifyAccountStatus).not.toHaveBeenCalled()
+      expect(
+        screen.getByText("autoCheckin:execution.status.uncertain"),
+      ).toBeVisible()
+    },
+  )
+
   it("offers status verification for uncertain results that can read status", async () => {
     const user = userEvent.setup()
     const onVerifyAccountStatus = vi.fn()
@@ -1329,6 +1563,7 @@ describe("AutoCheckin ResultsTable", () => {
         ]}
         onRetryAccount={vi.fn()}
         onVerifyAccountStatus={onVerifyAccountStatus}
+        onOpenManualSignIn={vi.fn()}
       />,
       {
         withReleaseUpdateStatusProvider: false,
@@ -1340,6 +1575,11 @@ describe("AutoCheckin ResultsTable", () => {
     await user.click(
       await screen.findByRole("button", { name: "common:actions.more" }),
     )
+    expect(
+      screen.queryByRole("menuitem", {
+        name: "autoCheckin:execution.actions.openAccountCheckInPage",
+      }),
+    ).not.toBeInTheDocument()
     expect(
       screen.queryByRole("menuitem", {
         name: "autoCheckin:execution.actions.retryAccount",

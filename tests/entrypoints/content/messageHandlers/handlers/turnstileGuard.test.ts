@@ -176,6 +176,7 @@ describe("content turnstile guard handler", () => {
         handleWaitForTurnstileToken(
           {
             requestId: "req-turnstile",
+            allowManualVerification: false,
             timeoutMs: 2500,
             preTrigger,
           },
@@ -186,6 +187,7 @@ describe("content turnstile guard handler", () => {
 
     expect(waitForTurnstileTokenMock).toHaveBeenCalledWith({
       requestId: "req-turnstile",
+      allowManualVerification: false,
       timeoutMs: 2500,
       preTrigger,
       userAssist: expect.objectContaining({

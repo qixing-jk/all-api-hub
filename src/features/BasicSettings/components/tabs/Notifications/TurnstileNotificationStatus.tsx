@@ -1,5 +1,5 @@
 import { Bell } from "lucide-react"
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import {
@@ -10,6 +10,7 @@ import {
   Switch,
 } from "~/components/ui"
 import { BASIC_SETTINGS_TEST_IDS } from "~/features/BasicSettings/testIds"
+import { useBrowserNotificationAvailability } from "~/hooks/useBrowserNotificationAvailability"
 import {
   resolveTurnstileAssistPresentation,
   type TurnstileAssistPresentation,
@@ -17,16 +18,11 @@ import {
 import {
   BROWSER_NOTIFICATION_AVAILABILITY,
   getBrowserNotificationAvailability,
-  type BrowserNotificationAvailability,
 } from "~/services/notifications/browserNotificationAvailability"
 import {
   OPTIONAL_PERMISSION_IDS,
   requestPermissionDetailed,
 } from "~/services/permissions/permissionManager"
-import {
-  onPermissionsAdded,
-  onPermissionsRemoved,
-} from "~/utils/browser/permissions"
 import { openSettingsTab } from "~/utils/navigation"
 
 /** Reports system notification permission without prompting during settings render. */
@@ -38,9 +34,7 @@ export function TurnstileNotificationStatus({
   onChange: (preference: TurnstileAssistPresentation) => void
 }) {
   const { t } = useTranslation(["settings", "common"])
-  const [status, setStatus] = useState<
-    BrowserNotificationAvailability | "loading"
-  >("loading")
+  const [status, setStatus] = useBrowserNotificationAvailability()
   const [pending, setPending] = useState(false)
   const [permissionDialog, setPermissionDialog] = useState(false)
   const channels = resolveTurnstileAssistPresentation({
@@ -67,27 +61,9 @@ export function TurnstileNotificationStatus({
       "refresh.turnstileNotificationStatus.unknown",
     ),
   }
-  useEffect(() => {
-    let active = true
-    const refresh = () => {
-      void getBrowserNotificationAvailability().then((value) => {
-        if (active) setStatus(value)
-      })
-    }
-    refresh()
-    const added = onPermissionsAdded(refresh)
-    const removed = onPermissionsRemoved(refresh)
-    window.addEventListener("focus", refresh)
-    return () => {
-      active = false
-      added()
-      removed()
-      window.removeEventListener("focus", refresh)
-    }
-  }, [])
   return (
-    <div className="flex w-full flex-col gap-3 text-left">
-      <div className="flex items-start gap-4 rounded-lg border border-border/60 bg-muted/20 p-3.5">
+    <div className="flex w-full flex-col gap-density-4 text-left">
+      <div className="flex items-start gap-4">
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <BodySmall className="font-medium text-foreground">
             {t("refresh.shieldTurnstileAssistPage")}
@@ -103,7 +79,7 @@ export function TurnstileNotificationStatus({
           onChange={(checked) => changeChannels(checked, channels.notify)}
         />
       </div>
-      <div className="flex items-start gap-4 rounded-lg border border-border/60 bg-muted/20 p-3.5">
+      <div className="flex items-start gap-4">
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <BodySmall className="font-medium text-foreground">
             {t("refresh.shieldTurnstileAssistNotify")}

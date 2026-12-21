@@ -813,6 +813,7 @@
     "autoRefresh": "Auto Refresh",
     "autoRefreshDesc": "Regularly auto-refresh account data (runs in the background even after closing the extension interface)",
     "description": "Configure auto-refresh related settings, such as refresh interval and behavior at startup",
+    "manageVerificationReminders": "Manage verification reminders",
     "minRefreshInterval": "Minimum Refresh Interval",
     "minRefreshIntervalDesc": "Minimum time interval between refreshes to avoid frequent requests (at least {{minSeconds}} seconds)",
     "minRefreshIntervalInvalid": "Please enter a valid minimum refresh interval (at least {{minSeconds}} seconds).",
@@ -891,13 +892,13 @@
     "shieldPermissionWarningTitle": "Cookies, Web Request, and Web Request Blocking permissions required",
     "shieldPopupFirefoxNote": "On Firefox, starting this feature from the extension popup would close the popup, so this entry point is unavailable. Use the side panel or settings page instead.",
     "shieldTitle": "Website verification assistance",
-    "shieldTurnstileAssistDesc": "Choose how to be told when Turnstile must be completed by hand. The verification window stays open until it finishes or times out.",
+    "shieldTurnstileAssistDesc": "Click a reminder to open the verification window during check-in or sign-in. These settings apply to all accounts.",
     "shieldTurnstileAssistNotify": "Browser notifications",
     "shieldTurnstileAssistNotifyHint": "Send a local browser notification. Click it to open verification; notification permission is required.",
     "shieldTurnstileAssistPage": "In-page reminders",
     "shieldTurnstileAssistPageHint": "Show a reminder on your current web or extension page. Click it to open verification.",
-    "shieldTurnstileAssistQuietNotice": "All reminders are off. Verification still proceeds in the background window, but will not prompt you.",
-    "shieldTurnstileAssistTitle": "When verification needs you",
+    "shieldTurnstileAssistQuietNotice": "All verification reminders are off. You may miss the verification deadline.",
+    "shieldTurnstileAssistTitle": "Manual verification reminders",
     "shieldWindowHeight": "Height (px)",
     "shieldWindowSizeDesc": "Set the width and height in pixels, then save. Applies to newly opened verification windows; existing windows and tabs keep their size.",
     "shieldWindowSizeReset": "Restore defaults",
@@ -1096,7 +1097,7 @@
       },
       "setup": {
         "description": "Turn scheduled task notifications on or off before choosing channels and event types.",
-        "title": "Settings"
+        "title": "Task notifications"
       },
       "tasks": {
         "description": "Select which scheduled task completions or site announcement updates should notify you.",

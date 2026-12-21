@@ -1346,38 +1346,56 @@ describe("native check-in verification", () => {
   )
 
   it.each([
-    TURNSTILE_MESSAGE_EVENTS.Init,
-    TURNSTILE_MESSAGE_EVENTS.InteractiveBegin,
-  ])("uses Turnstile %s state for native-page reminders", async (event) => {
-    document.querySelector("button")!.addEventListener("click", () => {
-      document.body.insertAdjacentHTML(
-        "beforeend",
-        '<iframe id="cf-chl-widget-native" src="https://challenges.cloudflare.com/turnstile/widget"></iframe>',
-      )
-    })
-    const response = vi.fn()
-    handleTriggerCheckinPageAction(
-      {
-        requestId: "native-interaction",
-        trigger: {
-          kind: TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector,
-          selector: "#checkin",
+    [TURNSTILE_MESSAGE_EVENTS.Init, false],
+    [TURNSTILE_MESSAGE_EVENTS.InteractiveBegin, true],
+    [TURNSTILE_MESSAGE_EVENTS.InteractiveBegin, false],
+  ] as const)(
+    "uses Turnstile %s state for native-page reminders with assistance %s",
+    async (event, allowManualVerification) => {
+      document.querySelector("button")!.addEventListener("click", () => {
+        document.body.insertAdjacentHTML(
+          "beforeend",
+          '<iframe id="cf-chl-widget-native" src="https://challenges.cloudflare.com/turnstile/widget"></iframe>',
+        )
+      })
+      const response = vi.fn()
+      handleTriggerCheckinPageAction(
+        {
+          requestId: "native-interaction",
+          allowManualVerification,
+          trigger: {
+            kind: TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector,
+            selector: "#checkin",
+          },
         },
-      },
-      response,
-    )
-    await vi.advanceTimersByTimeAsync(0)
-    emitTurnstileEvent(document.querySelector("iframe")!, event, "native")
-    await vi.advanceTimersByTimeAsync(
-      event === TURNSTILE_MESSAGE_EVENTS.Init ? 13_000 : 250,
-    )
-    expect(sendRuntimeMessage).toHaveBeenCalledTimes(
-      event === TURNSTILE_MESSAGE_EVENTS.Init ? 0 : 1,
-    )
-    expect(response).not.toHaveBeenCalled()
-    document.querySelector("iframe")!.remove()
-    await vi.advanceTimersByTimeAsync(250)
-  })
+        response,
+      )
+      await vi.advanceTimersByTimeAsync(0)
+      emitTurnstileEvent(document.querySelector("iframe")!, event, "native")
+      await vi.advanceTimersByTimeAsync(
+        event === TURNSTILE_MESSAGE_EVENTS.Init ? 13_000 : 250,
+      )
+      if (
+        !allowManualVerification &&
+        event === TURNSTILE_MESSAGE_EVENTS.InteractiveBegin
+      ) {
+        expect(sendRuntimeMessage).not.toHaveBeenCalled()
+        expect(response).toHaveBeenCalledWith(
+          expect.objectContaining({
+            clicked: true,
+            verification: { status: "required", provider: "turnstile" },
+          }),
+        )
+        return
+      }
+      expect(sendRuntimeMessage).toHaveBeenCalledTimes(
+        event === TURNSTILE_MESSAGE_EVENTS.Init ? 0 : 1,
+      )
+      expect(response).not.toHaveBeenCalled()
+      document.querySelector("iframe")!.remove()
+      await vi.advanceTimersByTimeAsync(250)
+    },
+  )
 
   it("waits for a configured grant control during inspection without dispatching it", async () => {
     document.body.innerHTML = "<main></main>"

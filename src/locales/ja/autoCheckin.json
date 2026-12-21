@@ -3,7 +3,9 @@
   "execution": {
     "actions": {
       "checkOnSite": "Check on site",
+      "continueOnPage": "チェックインページで続行",
       "devModeHint": "開発モード: テスト用にアクションボタンを常に表示します。",
+      "openAccountCheckInPage": "アカウントのチェックインページを開く",
       "openExternal": "外部チェックイン",
       "openFailedManual": "失敗した全アカウントのチェックインページを開く",
       "openManual": "手動チェックイン",
@@ -85,7 +87,7 @@
     },
     "hints": {
       "invalidAccessToken": "対処方法: Access Token の有効期限が切れている可能性があります。サイトに再ログインしてから、「アカウント管理 → アカウント編集」で Access Token を自動再認識 / 更新してください。自動認識後も問題が続く場合は、Access Token を手動で取得して更新してください。",
-      "manualVerificationRequired": "まず「サイトを開く」をクリックし、サイト上でログイン、Turnstile、PoW などの基本的な認証を完了して、ブラウザーに有効なセッションを作成してから自動チェックインを再試行してください。認証後も繰り返し失敗する場合は、現在の自動チェックインフローがこのサイトにまだ対応していない可能性があるため、当面は手動チェックインを利用してください。",
+      "manualVerificationRequired": "サイトを開いて自動チェックが終わるまで待ち、手動認証を求められた場合はご自身で完了してください。再試行する前に、本日のチェックインが済んでいるか確認してください。",
       "noTabWithId": "ヒント: 拡張機能が自動で開いたタブ / ウィンドウは閉じないでください。短時間後に拡張機能が自動で閉じます。手動で閉じる必要がある場合は、少なくとも 1 分待ってから閉じてください。",
       "openExternalCheckIn": "既定では未完了の外部チェックインだけを開きます。Ctrl/Cmd で全件、Shift で新しいウィンドウに開きます。",
       "openFailedManualNewWindow": "直近の自動チェックインに失敗した全アカウントについて、各サイトのチェックインページを開きます。Shift キーを押しながらクリックすると、新しいウィンドウで開きます。",
@@ -251,7 +253,8 @@
     "relayForPartial": "{{completed}} / {{total}} 件受取済み。残りの結果：{{error}}",
     "sessionBusy": "別のログイン処理が進行中です。しばらくしてから再試行してください。",
     "turnstileIncognitoAccessRequired": "このサイトには別のアカウントがログイン済みのため、拡張機能はシークレットウィンドウでこのアカウントのチェックインページを開く必要がありますが、シークレットモードでの実行が許可されていません。ブラウザの拡張機能設定で「シークレットモードでの実行を許可」を有効にして再試行するか、ご自身でチェックインページを開いて認証を完了してください: {{checkInUrl}}",
-    "unknownError": "不明なエラーが発生しました。しばらくして再試行してください。"
+    "unknownError": "不明なエラーが発生しました。しばらくして再試行してください。",
+    "verificationAssistanceDisabled": "人間による認証が必要です。チェックインページを開いて認証を完了してください：{{checkInUrl}}"
   },
   "providerWong": {
     "checkinDisabled": "チェックイン機能は無効です"
@@ -261,8 +264,8 @@
     "label": "自動チェックインのリスクについて"
   },
   "settings": {
-    "continueWhenVerificationRequired": "認証で止まった場合にページでチェックインを試す",
-    "continueWhenVerificationRequiredDesc": "既定ではオフです。オンにしてもページを開いてチェックインボタンを押してみるだけです。通常は CAPTCHA の手動操作が必要で、成功は保証されません。「サイト認証の補助 → 手動確認が必要なとき」で通知を有効にしてください。オフではページを開かずに今回のチェックインを終了します。アカウントごとに変更できます。",
+    "continueWhenVerificationRequired": "手動認証が必要なときもチェックインを続ける",
+    "continueWhenVerificationRequiredDesc": "既定ではオフです。アカウントごとに変更できます。オンにするとチェックインページを開いたまま、認証の完了を待ちます。オフでも自動認証は試みます。",
     "deterministicTimeDesc": "固定モード有効時にチェックインを開始する正確な時刻（HH:mm）を指定します。",
     "deterministicTimeTitle": "固定時刻",
     "enable": "自動チェックインを有効化",

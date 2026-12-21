@@ -99,12 +99,6 @@ export const pmApiCapabilities: SiteTypeCapabilities = {
           authType: AuthTypeEnum.AccessToken,
           checkIn: helpers.createInitialCheckInConfig({
             supported: status.autoCheckinSupported,
-            // A captcha-gated check-in cannot finish unattended, so new
-            // accounts start with automatic execution off; the operator can
-            // still enable it (and the click-on-verification preference).
-            ...(status.requiresManualVerification
-              ? { automaticExecutionEnabled: false }
-              : {}),
           }),
         }
       },
