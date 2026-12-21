@@ -413,6 +413,7 @@
     "keyCopied": "キー {{name}} をクリップボードにコピーしました",
     "keyDeleted": "キー {{name}} を削除しました",
     "keyDeletedSimple": "キーを削除しました",
+    "keyRevealPermission": "完全なキーを表示またはコピーするには、api_key:reveal 権限を持つアクセストークンを使用してください。",
     "keySiteTypeMismatch": "このサイトは {{suggestedType}} に該当しますが、アカウントは {{storedType}} になっています。「アカウント編集」でサイト種別を {{suggestedType}} に変更してから再試行してください。",
     "keyUpdated": "キー {{name}} を更新しました",
     "keyUpdatedSimple": "キーを更新しました",

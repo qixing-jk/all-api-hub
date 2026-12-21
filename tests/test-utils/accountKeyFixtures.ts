@@ -1,5 +1,6 @@
 import type { AccountKeyCreationResult } from "~/services/accounts/keys/accountKeyCreation"
 import {
+  AccountRuntimeKeySecretUnavailableError,
   buildAccountKeyResourceRuntimeKey,
   buildAccountKeyResourceRuntimeKeyId,
 } from "~/services/accounts/keys/accountRuntimeKeys"
@@ -14,6 +15,10 @@ import {
   keyLastUsedDisplayFacts,
 } from "~/services/apiAdapters/accountKeyResources/displayFacts"
 import type { AccountKeyResourceFacts } from "~/services/apiAdapters/contracts/accountKeyResource"
+import {
+  RESOURCE_FAILURE_CODES,
+  RESOURCE_FAILURE_RECOVERY_HINTS,
+} from "~/services/apiAdapters/contracts/resourceNative"
 import { projectTokenCreatedAt } from "~/services/apiAdapters/newApi/keys/tokenCreatedAt"
 import { projectNewApiTokenModelAccess } from "~/services/apiAdapters/newApi/keys/tokenModelAccess"
 import { newApiQuotaAsset } from "~/services/apiService/newApiFamily/quotaAsset"
@@ -23,6 +28,13 @@ import { maskSecretForDisplay } from "~/utils/core/formatters"
 import { buildNewApiToken } from "./newApiToken"
 
 type Account = Parameters<typeof buildAccountKeyResourceRuntimeKey>[0]
+
+export function buildKeyRevealPermissionError() {
+  return new AccountRuntimeKeySecretUnavailableError(
+    RESOURCE_FAILURE_CODES.PermissionDenied,
+    RESOURCE_FAILURE_RECOVERY_HINTS.KeyRevealPermission,
+  )
+}
 
 /** A New API wire fixture projected into the native account-resource identity. */
 export function buildNewApiKeyFacts<T extends NewApiToken>(

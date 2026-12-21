@@ -22,6 +22,7 @@ import { AuthTypeEnum } from "~/types/auth"
 import {
   OCTOPUS_API_RESOURCE_BINDINGS,
   TEMP_WINDOW_REQUEST_SOURCES,
+  TEMP_WINDOW_RESPONSE_TYPES,
   type TempWindowRequestSource,
   type TempWindowResponseType,
 } from "~/types/tempWindowFetch"
@@ -598,12 +599,9 @@ const OCTOPUS_API_FETCH_PARAM_KEYS = new Set(
   Object.keys(OCTOPUS_API_FETCH_PARAM_KEY_RECORD),
 )
 
-const TEMP_WINDOW_RESPONSE_TYPES = new Set<TempWindowResponseType>([
-  "json",
-  "text",
-  "arrayBuffer",
-  "blob",
-])
+const TEMP_WINDOW_RESPONSE_TYPE_VALUES = new Set(
+  Object.values(TEMP_WINDOW_RESPONSE_TYPES),
+)
 
 const AUTH_TYPE_VALUES = new Set<AuthTypeEnum>(Object.values(AuthTypeEnum))
 
@@ -643,7 +641,7 @@ function hasValidSharedFetchParams(value: Record<string, unknown>): boolean {
     (value.fetchOptions === undefined || isPlainObject(value.fetchOptions)) &&
     isOptionalRequestId(value.requestId) &&
     (value.responseType === undefined ||
-      TEMP_WINDOW_RESPONSE_TYPES.has(
+      TEMP_WINDOW_RESPONSE_TYPE_VALUES.has(
         value.responseType as TempWindowResponseType,
       )) &&
     (value.tempContextTaskKind === undefined ||
@@ -652,6 +650,7 @@ function hasValidSharedFetchParams(value: Record<string, unknown>): boolean {
       value.tempContextTaskKind ===
         TEMP_CONTEXT_TASK_KINDS.ProfileIsolatedFetch) &&
     isOptionalBoolean(value.suppressMinimize) &&
+    isOptionalBoolean(value.scriptChallengeRead) &&
     isOptionalBoolean(value.useIncognito) &&
     isOptionalString(value.accountId) &&
     (value.authType === undefined ||
@@ -801,7 +800,8 @@ function isTempWindowOctopusApiFetchParams(
   }
   if (
     !isOptionalRequestId(value.requestId) ||
-    (value.responseType !== undefined && value.responseType !== "json") ||
+    (value.responseType !== undefined &&
+      value.responseType !== TEMP_WINDOW_RESPONSE_TYPES.Json) ||
     (value.resourceBinding !== undefined &&
       value.resourceBinding !== OCTOPUS_API_RESOURCE_BINDINGS.ConfigurationTest)
   ) {

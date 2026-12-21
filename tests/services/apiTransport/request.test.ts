@@ -18,6 +18,7 @@ import {
   ApiError,
   API_ERROR_CODES as ApiErrorCodes,
 } from "~/services/apiTransport/errors"
+import { HTTP_METHODS } from "~/services/apiTransport/httpMethods"
 import {
   fetchApi,
   fetchApiData,
@@ -44,7 +45,10 @@ import {
   PROTECTION_BYPASS_USER_COMMANDS,
 } from "~/services/protectionBypass/contracts"
 import { AuthTypeEnum, TEMP_WINDOW_HEALTH_STATUS_CODES } from "~/types"
-import { TEMP_WINDOW_REQUEST_SOURCES } from "~/types/tempWindowFetch"
+import {
+  TEMP_WINDOW_REQUEST_SOURCES,
+  TEMP_WINDOW_RESPONSE_TYPES,
+} from "~/types/tempWindowFetch"
 import {
   COOKIE_AUTH_HEADER_NAME,
   COOKIE_SESSION_OVERRIDE_HEADER_NAME,
@@ -440,6 +444,46 @@ describe("apiTransport request helpers", () => {
     expect(mockSendRuntimeMessage).toHaveBeenCalledTimes(1)
   })
 
+  it.each([
+    { name: "original account", headers: undefined, isolated: true },
+    {
+      name: "caller authorization",
+      headers: new Headers({ Authorization: "Bearer other" }),
+    },
+    {
+      name: "caller session",
+      headers: new Headers({ Cookie: "session=other" }),
+    },
+  ])(
+    "only signals isolated script recovery for a JSON GET using the original Bearer ($name)",
+    async ({ headers, isolated }) => {
+      server.use(
+        http.get(API_URL, () =>
+          HttpResponse.html(
+            '<html><script type="text/javascript" src="/edge.js"></script><script>const marker="acw_sc__v2"</script></html>',
+          ),
+        ),
+      )
+      mockSendRuntimeMessage.mockResolvedValueOnce({
+        success: true,
+        status: 200,
+        data: { success: true, data: { ok: true } },
+      })
+      await expect(
+        fetchApiData(
+          {
+            baseUrl: BASE_URL,
+            auth: { authType: AuthTypeEnum.AccessToken, accessToken: "token" },
+            protectionBypassExecution: backgroundProtectionBypassExecution,
+          },
+          { endpoint: ENDPOINT, options: { headers } },
+        ),
+      ).resolves.toEqual({ ok: true })
+      const message = mockSendRuntimeMessage.mock.calls[0]?.[0]
+      expect(message?.task.params.scriptChallengeRead).toBe(isolated)
+    },
+  )
+
   it.each(["GET", "POST"])(
     "uses the same authenticated browser fallback for an opted-in %s",
     async (method) => {
@@ -679,6 +723,204 @@ describe("apiTransport request helpers", () => {
       expect(mockSendRuntimeMessage).not.toHaveBeenCalled()
     },
   )
+
+  it.each([
+    { scenario: "explicit read", recover: true },
+    { scenario: "fallback disabled", tempWindowFallback: {} },
+    {
+      scenario: "explicit challenge allowlist",
+      tempWindowFallback: { codes: [ApiErrorCodes.ROBOT_CHALLENGE] },
+      recover: true,
+    },
+    {
+      scenario: "authorization override",
+      headers: new Headers({ authorization: "Basic other" }),
+    },
+    {
+      scenario: "cookie override",
+      headers: new Headers({ Cookie: "session=other" }),
+    },
+    {
+      scenario: "cookie interceptor override",
+      headers: new Headers({ [COOKIE_AUTH_HEADER_NAME]: "cookie" }),
+    },
+    {
+      scenario: "native session override",
+      useNativeSessionCookies: true as const,
+    },
+    { scenario: "redirect", redirected: true },
+    { scenario: "mutation", semantics: API_OPERATION_SEMANTICS.Mutation },
+    { scenario: "raw token", authTokenMode: API_AUTH_TOKEN_MODES.Raw },
+    { scenario: "browser session fallback", browserSessionFallback: {} },
+    {
+      scenario: "separate browser context",
+      fetchContext: { kind: API_TRANSPORT_FETCH_CONTEXT_KINDS.BROWSER_CONTEXT },
+    },
+  ])(
+    "limits script challenge recovery on POST ($scenario)",
+    async (testCase) => {
+      const {
+        recover = false,
+        redirected = false,
+        semantics = API_OPERATION_SEMANTICS.Read,
+        tempWindowFallback,
+        useNativeSessionCookies,
+        headers,
+        authTokenMode,
+        browserSessionFallback,
+        fetchContext,
+      } = testCase
+      mockGetPreferences.mockResolvedValue({
+        tempWindowFallback: {
+          enabled: true,
+          automaticFeatureBypass: DEFAULT_AUTOMATIC_FEATURE_BYPASS,
+        },
+      })
+      mockSendRuntimeMessage.mockResolvedValueOnce({
+        success: true,
+        status: 200,
+        data: { success: true, data: { recovered: true } },
+      })
+      const response = HttpResponse.html(
+        '<html><script>const marker = "acw_sc__v2";</script></html>',
+      )
+      vi.spyOn(response, "redirected", "get").mockReturnValue(redirected)
+      const direct = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(response)
+      const result = fetchApiData(
+        {
+          baseUrl: BASE_URL,
+          auth: { authType: AuthTypeEnum.AccessToken, accessToken: "token" },
+          protectionBypassExecution: backgroundProtectionBypassExecution,
+          fetchContext,
+        },
+        {
+          endpoint: ENDPOINT,
+          operationSemantics: semantics,
+          tempWindowFallback,
+          authTokenMode,
+          browserSessionFallback,
+          options: {
+            method: HTTP_METHODS.Post,
+            headers,
+            useNativeSessionCookies,
+          },
+        },
+      )
+      if (recover) {
+        await expect(result).resolves.toEqual({ recovered: true })
+        expect(mockSendRuntimeMessage).toHaveBeenCalledOnce()
+      } else {
+        await expect(result).rejects.toMatchObject({
+          code: ApiErrorCodes.ROBOT_CHALLENGE,
+        })
+        expect(mockSendRuntimeMessage).not.toHaveBeenCalled()
+      }
+      expect(direct).toHaveBeenCalledOnce()
+    },
+  )
+
+  it.each([
+    { scenario: "explicit GET read", recover: true },
+    {
+      scenario: "explicit POST read",
+      method: HTTP_METHODS.Post,
+      recover: true,
+    },
+    { scenario: "raw page inspection", rawPage: true },
+    { scenario: "mutation", mutation: true },
+    { scenario: "redirect", redirected: true },
+    { scenario: "non-200", status: 201 },
+    { scenario: "plain text", mediaType: "text/plain" },
+    { scenario: "ordinary frontend", html: "<html><body>Login</body></html>" },
+    {
+      scenario: "other origin",
+      managementApiBaseUrl: "https://api.example.org",
+    },
+    { scenario: "disabled fallback", disabled: true },
+  ])(
+    "preserves text API semantics for $scenario",
+    async ({
+      recover,
+      method = HTTP_METHODS.Get,
+      rawPage,
+      mutation,
+      redirected,
+      status = 200,
+      mediaType = "text/html",
+      html = '<html><script>let marker="acw_sc__v2"</script></html>',
+      managementApiBaseUrl,
+      disabled,
+    }) => {
+      const response = new Response(html, {
+        status,
+        headers: { "content-type": mediaType },
+      })
+      vi.spyOn(response, "redirected", "get").mockReturnValue(
+        Boolean(redirected),
+      )
+      const direct = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(response)
+      mockSendRuntimeMessage.mockResolvedValueOnce({
+        success: true,
+        status: 200,
+        data: '{"items":[]}',
+      })
+      const result = await fetchApiResponse<string>(
+        {
+          baseUrl: BASE_URL,
+          managementApiBaseUrl,
+          auth: { authType: AuthTypeEnum.AccessToken, accessToken: "token" },
+          protectionBypassExecution: backgroundProtectionBypassExecution,
+        },
+        {
+          endpoint: ENDPOINT,
+          responseType: TEMP_WINDOW_RESPONSE_TYPES.Text,
+          operationSemantics: rawPage
+            ? undefined
+            : mutation
+              ? API_OPERATION_SEMANTICS.Mutation
+              : API_OPERATION_SEMANTICS.Read,
+          options: { method },
+          tempWindowFallback: disabled ? {} : undefined,
+        },
+      )
+      expect(result.body).toBe(recover ? '{"items":[]}' : html)
+      expect(direct).toHaveBeenCalledOnce()
+      expect(mockSendRuntimeMessage).toHaveBeenCalledTimes(recover ? 1 : 0)
+    },
+  )
+
+  it("reports a repeated script challenge instead of returning it as text API data", async () => {
+    const html = '<html><script>let marker="acw_sc__v2"</script></html>'
+    const direct = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(HttpResponse.html(html))
+    mockSendRuntimeMessage.mockResolvedValueOnce({
+      success: true,
+      status: 200,
+      data: html,
+      headers: { "content-type": "text/html" },
+    })
+    await expect(
+      fetchApiResponse<string>(
+        {
+          baseUrl: BASE_URL,
+          auth: { authType: AuthTypeEnum.AccessToken, accessToken: "token" },
+          protectionBypassExecution: backgroundProtectionBypassExecution,
+        },
+        {
+          endpoint: ENDPOINT,
+          responseType: TEMP_WINDOW_RESPONSE_TYPES.Text,
+          operationSemantics: API_OPERATION_SEMANTICS.Read,
+        },
+      ),
+    ).rejects.toMatchObject({ code: ApiErrorCodes.ROBOT_CHALLENGE })
+    expect(direct).toHaveBeenCalledOnce()
+    expect(mockSendRuntimeMessage).toHaveBeenCalledOnce()
+  })
 
   it("keeps browser cookies out of a POST carrying read recovery options", async () => {
     const capture = vi.fn(({ request }: { request: Request }) =>

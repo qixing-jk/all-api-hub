@@ -20,12 +20,13 @@ function unavailable() {
   )
 }
 
-/** Bind a private Cookie to one extension fetch, independently of background origin tracking. */
-export async function dispatchFirefoxCookieRequest(
+/** Bind a private Cookie to one extension or temporary tab fetch. */
+export async function dispatchFirefoxCookieRequest<TResult>(
   url: URL,
   headers: Headers,
   cookieHeader: string,
-  dispatch: () => Promise<Response>,
+  dispatch: (headers: Headers) => Promise<TResult>,
+  tabRequest?: { tabId: number; method: string },
 ) {
   // The ordinary interceptor merges browser cookies. Keep this request out of
   // that path and carry only an opaque correlation ID until interception.
@@ -43,9 +44,14 @@ export async function dispatchFirefoxCookieRequest(
   const intercept = (
     details: browser.webRequest._OnBeforeSendHeadersDetails,
   ) => {
+    // Firefox MV2 can report tabId -1 and no origin for content fetches.
+    // Only the intended tab received this request's random ID.
     if (
       details.url !== url.href ||
-      !details.originUrl?.startsWith(extensionRoot) ||
+      (tabRequest
+        ? (details.tabId !== -1 && details.tabId !== tabRequest.tabId) ||
+          details.method !== tabRequest.method
+        : !details.originUrl?.startsWith(extensionRoot)) ||
       !details.requestHeaders?.some(
         (header) =>
           header.name.toLowerCase() === requestHeader && header.value === id,
@@ -69,7 +75,7 @@ export async function dispatchFirefoxCookieRequest(
   )
   try {
     if (!event.hasListener(intercept)) throw unavailable()
-    const response = await dispatch()
+    const response = await dispatch(headers)
     if (!applied) throw unavailable()
     return response
   } finally {

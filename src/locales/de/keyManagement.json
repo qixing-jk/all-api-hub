@@ -425,6 +425,7 @@
     "keyCopied": "Schlüssel {{name}} in Zwischenablage kopiert",
     "keyDeleted": "Schlüssel {{name}} gelöscht",
     "keyDeletedSimple": "Schlüssel gelöscht",
+    "keyRevealPermission": "Zum Anzeigen oder Kopieren des vollständigen Schlüssels benötigst du ein Zugriffstoken mit der Berechtigung api_key:reveal.",
     "keySiteTypeMismatch": "Diese Website entspricht {{suggestedType}}, das Konto ist jedoch auf {{storedType}} eingestellt. Stellen Sie den Website-Typ unter „Konto bearbeiten“ auf {{suggestedType}} um und versuchen Sie es erneut.",
     "keyUpdated": "Schlüssel {{name}} aktualisiert",
     "keyUpdatedSimple": "Schlüssel aktualisiert",

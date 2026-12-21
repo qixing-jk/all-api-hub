@@ -27,6 +27,26 @@ export async function getServiceWorker(
   return await getExtensionServiceWorker(context)
 }
 
+/** Playwright intercepts a routed request before Chromium applies tab-scoped DNR rules. */
+export function readTempWindowCookieOverrides(worker: Worker, url: string) {
+  return worker.evaluate(async (url) => {
+    const rules = await chrome.declarativeNetRequest.getSessionRules()
+    return rules
+      .filter(
+        ({ condition }) =>
+          condition.tabIds?.length === 1 &&
+          condition.regexFilter &&
+          new RegExp(condition.regexFilter).test(url),
+      )
+      .flatMap(({ action }) => action.requestHeaders ?? [])
+      .filter(
+        ({ header, operation }) =>
+          header.toLowerCase() === "cookie" && operation === "set",
+      )
+      .map(({ value }) => value ?? "")
+  }, url)
+}
+
 /**
  * Persist a Plasmo-backed local-storage value from inside the service worker.
  *

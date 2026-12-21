@@ -45,44 +45,59 @@ describe("handlePerformTempWindowFetch", () => {
     vi.stubGlobal("location", { origin: "https://example.com" })
   })
 
-  it("keeps saved authentication while leaving session cookies to the browser", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(new Response("{}"))
-    vi.stubGlobal("fetch", fetchMock)
-    const { handlePerformTempWindowFetch } =
-      await import("~/entrypoints/content/messageHandlers/handlers/tempWindowFetch")
-    const sendResponse = vi.fn()
+  it.each([
+    {
+      credentials: "include",
+      useNativeSessionCookies: true,
+      scriptChallengeRead: false,
+    },
+    {
+      credentials: "omit",
+      useNativeSessionCookies: false,
+      scriptChallengeRead: true,
+    },
+  ])(
+    "preserves $credentials without invoking the Firefox cookie interceptor",
+    async ({ credentials, useNativeSessionCookies, scriptChallengeRead }) => {
+      const fetchMock = vi.fn().mockResolvedValue(new Response("{}"))
+      vi.stubGlobal("fetch", fetchMock)
+      const { handlePerformTempWindowFetch } =
+        await import("~/entrypoints/content/messageHandlers/handlers/tempWindowFetch")
+      const sendResponse = vi.fn()
 
-    handlePerformTempWindowFetch(
-      {
-        expectedOrigin: "https://example.com",
-        fetchUrl: "https://example.com/api/data",
-        fetchOptions: {
-          credentials: "include",
-          useNativeSessionCookies: true,
-          headers: {
-            [EXTENSION_HEADER_NAME]: EXTENSION_HEADER_VALUE,
-            [COOKIE_AUTH_HEADER_NAME]: "token",
-            [COOKIE_SESSION_OVERRIDE_HEADER_NAME]: "session=override",
-            Cookie: "session=override",
-            Authorization: "Bearer token",
-            "New-API-User": "1",
+      handlePerformTempWindowFetch(
+        {
+          scriptChallengeRead,
+          expectedOrigin: "https://example.com",
+          fetchUrl: "https://example.com/api/data",
+          fetchOptions: {
+            credentials,
+            useNativeSessionCookies,
+            headers: {
+              [EXTENSION_HEADER_NAME]: EXTENSION_HEADER_VALUE,
+              [COOKIE_AUTH_HEADER_NAME]: "token",
+              [COOKIE_SESSION_OVERRIDE_HEADER_NAME]: "session=override",
+              Cookie: "session=override",
+              Authorization: "Bearer token",
+              "New-API-User": "1",
+            },
           },
         },
-      },
-      sendResponse,
-    )
+        sendResponse,
+      )
 
-    await vi.waitFor(() =>
-      expect(sendResponse).toHaveBeenCalledWith(
-        expect.objectContaining({ success: true }),
-      ),
-    )
-    expect(fetchMock).toHaveBeenCalledWith("https://example.com/api/data", {
-      credentials: "include",
-      redirect: "error",
-      headers: { authorization: "Bearer token", "new-api-user": "1" },
-    })
-  })
+      await vi.waitFor(() =>
+        expect(sendResponse).toHaveBeenCalledWith(
+          expect.objectContaining({ success: true }),
+        ),
+      )
+      expect(fetchMock).toHaveBeenCalledWith("https://example.com/api/data", {
+        credentials,
+        redirect: "error",
+        headers: { authorization: "Bearer token", "new-api-user": "1" },
+      })
+    },
+  )
 
   it("rechecks the page origin after async transport preparation", async () => {
     const preparation = createDeferred<undefined>()

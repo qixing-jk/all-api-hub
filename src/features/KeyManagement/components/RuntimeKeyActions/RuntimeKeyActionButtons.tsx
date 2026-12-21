@@ -42,6 +42,7 @@ export interface RuntimeKeyActionButtonsProps {
   actionPolicy: KeyResourceActionPolicy
   pendingAction?: AccountKeyResourceEditAction | null
   runtimeKey: AccountRuntimeKey
+  copyDisabled?: boolean
   copyKey: (
     account: DisplaySiteData,
     runtimeKey: AccountRuntimeKey,
@@ -67,6 +68,7 @@ export interface RuntimeKeyActionButtonsProps {
  * @param props.association Current API credential-library relationship.
  * @param props.runtimeKey Token being acted upon.
  * @param props.copyKey Clipboard copy handler.
+ * @param props.copyDisabled Whether a key disclosure is already in progress.
  * @param props.handleEditKey Edit action callback.
  * @param props.pendingAction Native action awaiting confirmation.
  * @param props.handleDeleteKey Delete action callback.
@@ -80,6 +82,7 @@ export function RuntimeKeyActionButtons({
   actionPolicy,
   runtimeKey,
   copyKey,
+  copyDisabled,
   handleEditKey,
   pendingAction,
   handleDeleteKey,
@@ -158,6 +161,7 @@ export function RuntimeKeyActionButtons({
                 aria-label={t("common:actions.copyKey")}
                 size="sm"
                 variant="ghost"
+                disabled={copyDisabled}
                 onClick={() => void copyKey(account, runtimeKey)}
               >
                 <Copy className="h-4 w-4 text-muted-foreground" />

@@ -16,10 +16,24 @@ import {
   ACCOUNT_KEY_RESOURCE_STATUSES,
   type AccountKeyResourceFacts,
   type AccountKeyResourceRef,
+  type ResourceFailure,
 } from "~/services/apiAdapters/contracts/accountKeyResource"
 import type { AccountServiceCredential } from "~/services/apiAdapters/contracts/serviceCredential"
 import { DEFAULT_MODEL_GROUP } from "~/services/models/constants"
 import type { DisplaySiteData } from "~/types"
+
+/** Carries a controlled recovery hint without forwarding a provider's response body. */
+export class AccountRuntimeKeySecretUnavailableError extends Error {
+  readonly code = "ACCOUNT_RUNTIME_KEY_SECRET_UNAVAILABLE"
+
+  constructor(
+    readonly reason: string,
+    readonly recoveryHint?: ResourceFailure["recoveryHint"],
+  ) {
+    super(`account_runtime_key_secret_unavailable:${reason}`)
+    this.name = "AccountRuntimeKeySecretUnavailableError"
+  }
+}
 
 export const ACCOUNT_RUNTIME_KEY_SOURCES = {
   AccountToken: "account_token",

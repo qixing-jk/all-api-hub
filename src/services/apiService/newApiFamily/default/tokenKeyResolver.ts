@@ -3,7 +3,11 @@ import { resolveApiTokenKeyWithFetcher } from "~/services/accountTokens/tokenKey
 import { isQulinkBaseUrl } from "~/services/apiService/newApiFamily/dialect"
 import { newApiFamilyRequests } from "~/services/apiService/newApiFamily/request"
 import type { NewApiToken } from "~/services/apiService/newApiFamily/tokenTypes"
-import type { ApiServiceRequest } from "~/services/apiTransport/type"
+import { HTTP_METHODS } from "~/services/apiTransport/httpMethods"
+import {
+  API_OPERATION_SEMANTICS,
+  type ApiServiceRequest,
+} from "~/services/apiTransport/type"
 
 /**
  * Fetches a New API-family token secret through its explicit reveal endpoint.
@@ -17,8 +21,10 @@ export async function fetchTokenSecretKeyById(
 ): Promise<string> {
   const response = await newApiFamilyRequests.data<{ key?: string }>(request, {
     endpoint: `/api/token/${tokenId}/key`,
+    // The reveal endpoint reads an existing secret even though it uses POST.
+    operationSemantics: API_OPERATION_SEMANTICS.Read,
     options: {
-      method: "POST",
+      method: HTTP_METHODS.Post,
       ...(isQulinkBaseUrl(request.baseUrl)
         ? { headers: { "X-Qulink-Reveal": "1" } }
         : {}),
