@@ -19,6 +19,7 @@ interface PageHeaderProps {
   description?: ReactNode
   showDescriptionOnMobile?: boolean
   actions?: ReactNode
+  actionsBeforeChildren?: boolean
   spacing?: keyof typeof bottomSpacing
   className?: string
   iconClassName?: string
@@ -40,6 +41,7 @@ export const pageHeaderActionsClassName = actionGroupClassName(
  * @param props.description Optional helper text shown below the title.
  * @param props.showDescriptionOnMobile Keep controls and status messages visible on small screens.
  * @param props.actions Optional action elements rendered on the right.
+ * @param props.actionsBeforeChildren Keep actions next to the title before full-width controls in tab order.
  * @param props.spacing Bottom spacing, or none when the parent sets the gap.
  * @param props.className Extra class names for the container.
  * @param props.iconClassName Extra class names passed to the icon.
@@ -53,10 +55,17 @@ export function PageHeader({
   description,
   showDescriptionOnMobile = false,
   actions,
+  actionsBeforeChildren = false,
   spacing = "default",
   className,
   iconClassName,
 }: PageHeaderProps) {
+  const actionGroup = actions && (
+    <div className={cn(pageHeaderActionsClassName, children && "ms-auto")}>
+      {actions}
+    </div>
+  )
+
   return (
     <header
       data-page-motion-item
@@ -107,12 +116,9 @@ export function PageHeader({
           )}
         </div>
       </div>
+      {actionsBeforeChildren && actionGroup}
       {children}
-      {actions && (
-        <div className={cn(pageHeaderActionsClassName, children && "ms-auto")}>
-          {actions}
-        </div>
-      )}
+      {!actionsBeforeChildren && actionGroup}
     </header>
   )
 }

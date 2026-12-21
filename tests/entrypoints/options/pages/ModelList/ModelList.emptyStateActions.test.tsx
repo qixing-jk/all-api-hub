@@ -170,7 +170,7 @@ describe("ModelList empty-state actions", () => {
     expect(pushWithinOptionsPage).toHaveBeenCalledWith("#apiCredentialProfiles")
   })
 
-  it("opens the source selector when sources exist but nothing is selected", async () => {
+  it("puts comparison before the labelled source picker when nothing is selected", async () => {
     const user = userEvent.setup()
     mockUseModelListData.mockReturnValue(
       buildState({
@@ -183,13 +183,41 @@ describe("ModelList empty-state actions", () => {
       withThemeProvider: false,
     })
 
-    const selector = within(screen.getByRole("banner")).getByRole("combobox")
+    const header = within(screen.getByRole("banner"))
+    const selector = header.getByRole("combobox", {
+      name: "modelList:selectSource",
+    })
+    const label = header.getByText("modelList:selectSource")
+    expect(label).toBeVisible()
+    await user.tab()
+    expect(
+      header.getByRole("button", { name: "modelList:comparison.cta" }),
+    ).toHaveFocus()
+    await user.tab()
+    expect(selector).toHaveFocus()
     expect(
       screen.queryByRole("button", { name: "modelList:selectSource" }),
     ).toBeNull()
-    await user.click(selector)
+    await user.click(label)
     expect(
       await screen.findByRole("option", { name: "Primary Account" }),
     ).toBeVisible()
+  })
+
+  it("labels the first selection without offering comparison for credentials alone", () => {
+    mockUseModelListData.mockReturnValue(
+      buildState({
+        profiles: [
+          { id: "profile", name: "Key", baseUrl: "https://example.com" },
+        ],
+      }),
+    )
+    render(<ModelList />, {
+      withUserPreferencesProvider: false,
+      withThemeProvider: false,
+    })
+
+    expect(screen.getByText("modelList:selectSource")).toBeVisible()
+    expect(screen.queryByRole("button")).toBeNull()
   })
 })

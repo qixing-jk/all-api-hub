@@ -53,6 +53,7 @@ import { useModelListVerificationWorkflow } from "~/features/ModelList/verificat
 import { DEFAULT_MODEL_LIST_VERIFICATION_RESULT_FILTERS } from "~/features/ModelList/verification/verificationResultFilters"
 import { VerifyApiDialog } from "~/features/Verification/api"
 import { VerifyCliSupportDialog } from "~/features/Verification/cli"
+import { cn } from "~/lib/utils"
 import { isAccountVisiblePlazaModelList } from "~/services/accounts/accountSiteProfile/modelList"
 import { MODEL_VENDOR_FILTER_VALUES } from "~/services/models/modelVendor"
 import {
@@ -571,7 +572,11 @@ export default function ModelList(props: {
         }
         titleActionsTestId={MODEL_LIST_TEST_IDS.titleActions}
         spacing="none"
-        className={!hasModelData ? "mb-2" : undefined}
+        className={cn(
+          !hasModelData && "mb-2",
+          shouldShowSourceSelectionEmptyState && "gap-y-3",
+        )}
+        actionsBeforeChildren={shouldShowSourceSelectionEmptyState}
         actions={
           shouldShowSourceSetupEmptyState ? (
             <>
@@ -636,7 +641,13 @@ export default function ModelList(props: {
                     totalModels === 0)) && (
                   <Tooltip
                     content={t("comparison.tooltip")}
-                    wrapperClassName="contents"
+                    {...(shouldShowSourceSelectionEmptyState
+                      ? {
+                          position: "top-end",
+                          // Leave the menu visible without forcing longer translations below the button.
+                          className: "[&:lang(zh)]:max-w-[min(90vw,18rem)]",
+                        }
+                      : { wrapperClassName: "contents" })}
                   >
                     <Button
                       size="sm"
@@ -658,6 +669,7 @@ export default function ModelList(props: {
       >
         {!shouldShowSourceSetupEmptyState && (
           <AccountSelector
+            showLabel={shouldShowSourceSelectionEmptyState}
             selectedSourceValue={selectedSourceValue}
             sourceActions={
               selectedSource?.kind === MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT ? (

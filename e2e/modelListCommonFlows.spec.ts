@@ -600,6 +600,63 @@ function verticalCenter(control: Locator) {
   })
 }
 
+test("keeps comparison reachable above the full-width initial source picker", async ({
+  context,
+  extensionId,
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await seedPriceComparisonAccounts(context)
+  await page.goto(
+    `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}#${MENU_ITEM_IDS.MODELS}`,
+  )
+
+  const header = page.getByTestId(MODEL_LIST_TEST_IDS.page).locator("header")
+  const selector = header.getByTestId(MODEL_LIST_TEST_IDS.sourceSelector)
+  const compare = header.getByTestId(
+    MODEL_LIST_TEST_IDS.headerPriceComparisonButton,
+  )
+  await expect(compare).toBeEnabled()
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    const bounds = await header.boundingBox()
+    const picker = await selector.boundingBox()
+    const action = await compare.boundingBox()
+    if (!bounds || !picker || !action)
+      throw new Error("Missing model source controls")
+    expect(picker.width).toBeCloseTo(bounds.width, 0)
+    expect(picker.y).toBeGreaterThan(action.y + action.height)
+
+    await selector.focus()
+    await page.keyboard.press("Shift+Tab")
+    await expect(compare).toBeFocused()
+    const hint = page.getByRole("tooltip")
+    await expect(hint).toBeVisible()
+    await expect(async () => {
+      const box = await hint.boundingBox()
+      if (!box) throw new Error("Missing price comparison tooltip")
+      expect(box.x + box.width).toBeCloseTo(action.x + action.width, 0)
+      const gap = action.y - (box.y + box.height)
+      expect(gap).toBeGreaterThanOrEqual(0)
+      expect(gap).toBeLessThanOrEqual(16)
+    }).toPass({ timeout: 3000 })
+    await page.keyboard.press("Tab")
+    await expect(selector).toBeFocused()
+    await expect(hint).toBeHidden()
+  }
+
+  await selector.click()
+  await expect(page.getByRole("option", { name: "All accounts" })).toBeVisible()
+  await compare.click()
+  await expect(selector).toHaveText("All accounts")
+  await expect(header.getByText("Select Source", { exact: true })).toHaveCount(
+    0,
+  )
+  await expect(
+    page.getByTestId(MODEL_LIST_TEST_IDS.controlPanel),
+  ).toContainText("Cheapest First Per Model")
+})
+
 test("keeps all-account sources with their group controls", async ({
   context,
   extensionDir,
