@@ -602,6 +602,12 @@ async function shouldUseTempWindowFallback(
     return false
   }
 
+  if (
+    context.tempWindowFallback?.scriptChallengeReadOnly &&
+    !isReadScriptChallengeError(error)
+  )
+    return false
+
   const matchesAllowlist = matchesTempWindowFallbackAllowlist(
     error,
     context.tempWindowFallback,

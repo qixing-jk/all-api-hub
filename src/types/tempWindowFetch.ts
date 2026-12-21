@@ -238,6 +238,8 @@ export interface TempWindowRenderedTitleParams {
 }
 
 export interface TempWindowFallbackAllowlist {
+  /** Restrict fallback to an isolated Bearer read challenged by a script document. */
+  scriptChallengeReadOnly?: boolean
   statusCodes?: number[]
   codes?: ApiErrorCode[]
 }

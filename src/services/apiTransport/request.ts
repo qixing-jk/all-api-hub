@@ -435,10 +435,11 @@ function canRecoverReadScriptChallenge(
     options.browserSessionFallback ||
     options.options?.useNativeSessionCookies ||
     !isSameOriginBearerRequest(request, options, url) ||
-    !matchesTempWindowFallbackAllowlist(
-      DIRECT_HTML_CHALLENGE,
-      options.tempWindowFallback,
-    )
+    (!options.tempWindowFallback?.scriptChallengeReadOnly &&
+      !matchesTempWindowFallbackAllowlist(
+        DIRECT_HTML_CHALLENGE,
+        options.tempWindowFallback,
+      ))
   )
     return false
 

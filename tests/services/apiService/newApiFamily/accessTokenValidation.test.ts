@@ -21,8 +21,17 @@ const target = {
 }
 const endpoint = "/api/user/self"
 const url = target.baseUrl + endpoint
+const draft = {
+  ...target,
+  protectionBypassExecution: createUserCommandProtectionBypassExecution(
+    PROTECTION_BYPASS_USER_COMMANDS.DetectAccount,
+    PROTECTION_BYPASS_SURFACES.Options,
+  ),
+}
+const script = '<html><script>let marker="acw_sc__v2"</script></html>'
 const migration = {
   ...target,
+  forMigration: true,
   baseUrl: "https://anyrouter.top",
   protectionBypassExecution: createUserCommandProtectionBypassExecution(
     PROTECTION_BYPASS_USER_COMMANDS.ReauthenticateAccount,
@@ -31,6 +40,118 @@ const migration = {
 }
 
 describe("validateNewApiAccessToken", () => {
+  it.each([
+    { baseUrl: target.baseUrl, id: 17, status: "valid" },
+    { baseUrl: migration.baseUrl, id: 18, status: "identity_mismatch" },
+  ])(
+    "retries a challenged draft read on $baseUrl with only the entered Bearer",
+    async ({ baseUrl, id, status }) => {
+      const direct = vi.fn(() => HttpResponse.html(script))
+      server.use(http.get(baseUrl + endpoint, direct))
+      const page = vi
+        .spyOn(browser.runtime, "sendMessage")
+        .mockResolvedValueOnce({
+          success: true,
+          status: 200,
+          data: { success: true, data: { id } },
+        })
+      try {
+        await expect(
+          validateNewApiAccessToken({ ...draft, baseUrl }),
+        ).resolves.toEqual({ status })
+        expect(direct).toHaveBeenCalledOnce()
+        expect(page).toHaveBeenCalledOnce()
+        const message = page.mock.calls[0]?.[0]
+        expect(message).toMatchObject({
+          execution: draft.protectionBypassExecution,
+          task: {
+            params: {
+              scriptChallengeRead: true,
+              originUrl: baseUrl,
+              fetchUrl: baseUrl + endpoint,
+              authType: AuthTypeEnum.AccessToken,
+              fetchOptions: {
+                method: "GET",
+                credentials: "omit",
+                redirect: "error",
+                headers: {
+                  Authorization: "Bearer fixture-token",
+                  "New-API-User": "17",
+                },
+              },
+            },
+          },
+        })
+        expect(message).not.toHaveProperty(
+          "task.params.fetchOptions.useNativeSessionCookies",
+        )
+      } finally {
+        page.mockRestore()
+      }
+    },
+  )
+
+  it.each([
+    { input: target, origin: target.baseUrl, reason: "no execution" },
+    {
+      input: { ...draft, baseUrl: "http://local.test" },
+      origin: "http://local.test",
+      reason: "HTTP",
+    },
+    {
+      input: { ...draft, baseUrl: "https://ai-router.dev" },
+      origin: "https://api.ai-router.dev",
+      reason: "split API origin",
+    },
+  ])(
+    "keeps script challenges direct-only with $reason",
+    async ({ input, origin }) => {
+      const direct = vi.fn(() => HttpResponse.html(script))
+      server.use(http.get(origin + endpoint, direct))
+      const page = vi.spyOn(browser.runtime, "sendMessage")
+      try {
+        await expect(validateNewApiAccessToken(input)).resolves.toEqual({
+          status: "unavailable",
+        })
+        expect(direct).toHaveBeenCalledOnce()
+        expect(page).not.toHaveBeenCalled()
+      } finally {
+        page.mockRestore()
+      }
+    },
+  )
+
+  it.each([
+    { status: 200, data: script, expected: "unavailable" },
+    {
+      status: 403,
+      data: { success: false, message: "Rejected" },
+      expected: "invalid",
+    },
+  ])(
+    "stops after a challenged draft retry returns $status",
+    async ({ status, data, expected }) => {
+      const direct = vi.fn(() => HttpResponse.html(script))
+      server.use(http.get(url, direct))
+      const page = vi
+        .spyOn(browser.runtime, "sendMessage")
+        .mockResolvedValueOnce({
+          success: status === 200,
+          status,
+          data,
+        })
+      try {
+        await expect(validateNewApiAccessToken(draft)).resolves.toEqual({
+          status: expected,
+        })
+        expect(direct).toHaveBeenCalledOnce()
+        expect(page).toHaveBeenCalledOnce()
+      } finally {
+        page.mockRestore()
+      }
+    },
+  )
+
   it("runs consecutive AnyRouter migration probes once each with fresh, isolated credentials", async () => {
     const runtime = vi
       .spyOn(browser.runtime, "sendMessage")
@@ -172,7 +293,7 @@ describe("validateNewApiAccessToken", () => {
         {
           endpoint,
           currentTabTransport: "disabled",
-          tempWindowFallback: { codes: [], statusCodes: [] },
+          tempWindowFallback: { scriptChallengeReadOnly: true },
           options: { method: "GET", credentials: "omit", redirect: "error" },
         },
       )
@@ -213,7 +334,7 @@ describe("validateNewApiAccessToken", () => {
       )
       server.use(http.get(url, received))
       try {
-        await expect(validateNewApiAccessToken(target)).resolves.toEqual({
+        await expect(validateNewApiAccessToken(draft)).resolves.toEqual({
           status: "invalid",
         })
         expect(received).toHaveBeenCalledOnce()
@@ -236,6 +357,14 @@ describe("validateNewApiAccessToken", () => {
           { success: false, message: "Unavailable" },
           { status: 503 },
         ),
+    },
+    {
+      name: "HTTP 200 non-script WAF interception",
+      reply: () => HttpResponse.html('<meta name="aliyun_waf_aa">'),
+    },
+    {
+      name: "HTTP 403 script page",
+      reply: () => HttpResponse.html(script, { status: 403 }),
     },
     {
       name: "WAF challenge",
@@ -264,7 +393,7 @@ describe("validateNewApiAccessToken", () => {
     const runtime = vi.spyOn(browser.runtime, "sendMessage")
     server.use(http.get(url, reply))
     try {
-      await expect(validateNewApiAccessToken(target)).resolves.toEqual({
+      await expect(validateNewApiAccessToken(draft)).resolves.toEqual({
         status: "unavailable",
       })
       expect(runtime).not.toHaveBeenCalled()

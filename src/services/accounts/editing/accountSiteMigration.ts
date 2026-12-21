@@ -85,6 +85,8 @@ export async function prepareAccountSiteMigration(input: {
         userId: expectedUserId,
         accessToken,
         protectionBypassExecution,
+        // Migration needs page clearance on the first probe and each confirmed retry.
+        forMigration: true,
       })
       if (auth.status === NEW_API_TOKEN_VALIDATION_STATUSES.IDENTITY_MISMATCH)
         return { ok: false, message: identityMismatch() } as const

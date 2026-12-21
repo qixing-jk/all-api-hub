@@ -12,6 +12,9 @@ import {
   type NewApiAccessTokenTarget,
   type NewApiAccessTokenValidationResult,
 } from "~/services/apiService/newApiFamily/accessTokens/validation"
+import { createUserCommandProtectionBypassExecution } from "~/services/protectionBypass/client"
+import { PROTECTION_BYPASS_USER_COMMANDS } from "~/services/protectionBypass/contracts"
+import { getCurrentTempWindowRequestSource } from "~/utils/browser/tempWindowRequestSource"
 
 export const TOKEN_VERIFICATION_CHECKING = "checking"
 
@@ -49,6 +52,10 @@ export function useNewApiAccessTokenVerification(
       const result = await validateNewApiAccessToken({
         ...credential,
         abortSignal: controller.signal,
+        protectionBypassExecution: createUserCommandProtectionBypassExecution(
+          PROTECTION_BYPASS_USER_COMMANDS.DetectAccount,
+          getCurrentTempWindowRequestSource(),
+        ),
       })
       if (!controller.signal.aborted) setStatus(result.status)
     } catch {

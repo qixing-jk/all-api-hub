@@ -46,9 +46,11 @@ export async function validateNewApiAccessToken({
   accessToken,
   abortSignal,
   protectionBypassExecution,
+  forMigration = false,
 }: NewApiAccessTokenTarget & {
   abortSignal?: AbortSignal
   protectionBypassExecution?: ProtectionBypassExecution
+  forMigration?: boolean
 }): Promise<NewApiAccessTokenValidationResult> {
   abortSignal?.throwIfAborted()
   const url = tryParseHttpUrl(baseUrl)
@@ -65,19 +67,16 @@ export async function validateNewApiAccessToken({
     return { status: VALIDATION_STATUSES.UNAVAILABLE }
 
   try {
-    // Migration needs the page's WAF clearance on the first request. Never opt
-    // token verification into browserSessionFallback: a login may belong to
-    // another account, even when the returned ID matches the saved account.
-    const isolatedPageExecution = isAnyRouterConsole(baseUrl)
-      ? protectionBypassExecution
-      : undefined
+    // A browser login cannot prove the entered token, even for the same ID.
+    const pageFirst =
+      forMigration && !!protectionBypassExecution && isAnyRouterConsole(baseUrl)
     const user = await newApiFamilyRequests.data<{ id?: unknown }>(
       bindApiTransportRequest(
         {
           baseUrl: url.origin,
           siteType,
-          protectionBypassExecution: isolatedPageExecution,
-          forceTempWindow: Boolean(isolatedPageExecution),
+          protectionBypassExecution,
+          forceTempWindow: pageFirst,
           allowAccountCredentialRecovery: false,
           requestTimeoutMs: ACCESS_TOKEN_VERIFICATION_TIMEOUT_MS,
           abortSignal,
@@ -97,9 +96,9 @@ export async function validateNewApiAccessToken({
           credentials: "omit",
           redirect: "error",
           // A confirmed retry must verify the current token again.
-          ...(isolatedPageExecution ? { cache: "no-store" } : {}),
+          ...(pageFirst ? { cache: "no-store" } : {}),
         },
-        tempWindowFallback: { codes: [], statusCodes: [] },
+        tempWindowFallback: { scriptChallengeReadOnly: true },
       },
     )
     abortSignal?.throwIfAborted()
