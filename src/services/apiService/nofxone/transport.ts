@@ -5,6 +5,10 @@ import { fetchApi } from "~/services/apiTransport/request"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
 import { hasCookieInterceptorPermissions } from "~/services/permissions/permissionManager"
 import { AuthTypeEnum } from "~/types"
+import {
+  AUTH_MODE,
+  COOKIE_AUTH_HEADER_NAME,
+} from "~/utils/browser/cookieHelper"
 import { isRecord } from "~/utils/core/object"
 
 import { NOFXONE_ENDPOINTS, NOFXONE_SESSION_COOKIE_NAME } from "./constants"
@@ -65,7 +69,16 @@ async function readConsole(
       {
         endpoint,
         ...(dashboard ? { responseType: "text" as const } : {}),
-        options: { cache: "no-store" },
+        options: {
+          cache: "no-store",
+          ...(firefox
+            ? {
+                headers: {
+                  [COOKIE_AUTH_HEADER_NAME]: AUTH_MODE.COOKIE_SNAPSHOT,
+                },
+              }
+            : {}),
+        },
         currentTabTransport: "disabled",
         ...(firefox ? { tempWindowFallback: {} } : {}),
       },

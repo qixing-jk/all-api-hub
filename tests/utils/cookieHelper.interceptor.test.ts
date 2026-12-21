@@ -206,6 +206,24 @@ describe("cookieHelper interceptor-related behavior", () => {
     ).resolves.toEqual({})
   })
 
+  it("cancels an incomplete snapshot instead of forwarding ambient Firefox cookies", async () => {
+    vi.spyOn(protectionBypass, "isProtectionBypassFirefoxEnv").mockReturnValue(
+      true,
+    )
+    registerWebRequestInterceptor(["https://example.com/*"])
+    const result = await registeredListener!({
+      url: "https://example.com/api/session",
+      requestHeaders: [
+        { name: EXTENSION_HEADER_NAME, value: EXTENSION_HEADER_VALUE },
+        { name: COOKIE_AUTH_HEADER_NAME, value: AUTH_MODE.COOKIE_SNAPSHOT },
+        { name: COOKIE_SESSION_OVERRIDE_HEADER_NAME, binaryValue: [0] },
+        { name: "Cookie", value: "login=ambient" },
+      ],
+    } as browser.webRequest._OnBeforeSendHeadersDetails)
+    expect(result).toEqual({ cancel: true })
+    expect(browser.cookies.getAll).not.toHaveBeenCalled()
+  })
+
   it("replaces cookie headers and merges session overrides for extension-tagged requests", async () => {
     vi.spyOn(protectionBypass, "isProtectionBypassFirefoxEnv").mockReturnValue(
       true,

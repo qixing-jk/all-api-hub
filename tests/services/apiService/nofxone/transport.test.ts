@@ -6,6 +6,7 @@ import { readNofxone } from "~/services/apiService/nofxone/transport"
 import { API_ERROR_CODES } from "~/services/apiTransport/errors"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import { AuthTypeEnum } from "~/types"
+import { registerWebRequestInterceptor } from "~/utils/browser/cookieHelper"
 import { server } from "~~/tests/msw/server"
 import { installCookieTransport } from "~~/tests/test-utils/cookieTransport"
 
@@ -73,16 +74,37 @@ describe("NofxOne Better Auth transport", () => {
     })
     expect(fetch).not.toHaveBeenCalled()
     vi.mocked(browser.permissions.contains).mockResolvedValue(true)
-    server.use(
-      http.get(origin + endpoint, ({ request }) =>
-        HttpResponse.json({
-          cookie: request.headers.get("all-api-hub-session-cookie"),
-        }),
-      ),
-    )
-    await expect(readNofxone(savedCookieRequest, endpoint)).resolves.toEqual({
-      cookie: savedCookieRequest.auth.cookie,
+    const listener = vi
+      .spyOn(browser.webRequest.onBeforeSendHeaders, "addListener")
+      .mockImplementation(() => {})
+    vi.spyOn(
+      browser.webRequest.onBeforeSendHeaders,
+      "removeListener",
+    ).mockImplementation(() => {})
+    registerWebRequestInterceptor([origin + "/*"])
+    const intercept = listener.mock.calls.at(-1)![0]
+    vi.mocked(browser.cookies.getAll).mockResolvedValue([
+      { name: "other_login", value: "ambient" } as browser.cookies.Cookie,
+    ])
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      const headers = new Headers(init?.headers)
+      headers.set("Cookie", "other_login=ambient")
+      const result = await intercept({
+        url: String(url),
+        requestHeaders: [...headers].map(([name, value]) => ({ name, value })),
+      } as browser.webRequest._OnBeforeSendHeadersDetails)
+      const sent = result?.requestHeaders?.find(
+        (h) => h.name.toLowerCase() === "cookie",
+      )
+      return Response.json({ cookie: sent?.value })
     })
+    try {
+      await expect(readNofxone(savedCookieRequest, endpoint)).resolves.toEqual({
+        cookie: savedCookieRequest.auth.cookie,
+      })
+    } finally {
+      registerWebRequestInterceptor([])
+    }
     expect(browser.cookies.getAll).not.toHaveBeenCalled()
   })
 

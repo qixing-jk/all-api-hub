@@ -136,13 +136,15 @@ it("requires an exercised packet for every registered wire source, including alt
 
 it("reports explicit exclusions and the fixed Dahl quota", async () => {
   const rows = await replayPricing()
-  expect(rows).toContainEqual(
-    expect.objectContaining({
-      site: SITE_TYPES.VO_API_V2,
-      code: "no-pricing",
-      reason: "unsupported",
-    }),
-  )
+  for (const site of [SITE_TYPES.VO_API_V2, SITE_TYPES.NOFXONE]) {
+    expect(rows).toContainEqual(
+      expect.objectContaining({
+        site,
+        code: "no-pricing",
+        reason: "unsupported",
+      }),
+    )
+  }
   expect(rows.filter((row) => row.reason === "management-only")).toHaveLength(7)
   const dahl = await projections.dahl(auditPackets.dahl, AUDIT_SOURCES.Catalog)
   expect(dahl.data[0]?.quotaPricing?.rates).toMatchObject({

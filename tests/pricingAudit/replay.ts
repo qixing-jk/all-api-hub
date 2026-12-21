@@ -1,8 +1,4 @@
-import {
-  ACCOUNT_SITE_TYPES,
-  MANAGED_SITE_TYPES,
-  SITE_TYPES,
-} from "~/constants/siteType"
+import { ACCOUNT_SITE_TYPES, MANAGED_SITE_TYPES } from "~/constants/siteType"
 import {
   auditModelCardSamples,
   samplePricingPackets,
@@ -18,6 +14,10 @@ import {
   readColumnTitles,
 } from "~/services/kimiOpenPlatform/pricingDoc"
 import type { ModelCatalogSnapshot } from "~/services/modelCatalog/snapshot"
+import {
+  MODEL_LIST_ACCOUNT_SOURCE_ROUTES,
+  resolveModelListAccountSourceReadiness,
+} from "~/services/modelList/accountSources/readiness"
 import {
   AUDIT_KINDS,
   AUDIT_SOURCES,
@@ -374,7 +374,11 @@ export async function replayPricing(simulate = false) {
   }
   rows.push(...(await replaySource(capturedMedia)))
   for (const site of [
-    SITE_TYPES.VO_API_V2,
+    ...ACCOUNT_SITE_TYPES.filter(
+      (siteType) =>
+        resolveModelListAccountSourceReadiness({ siteType }).route ===
+        MODEL_LIST_ACCOUNT_SOURCE_ROUTES.Unsupported,
+    ),
     ...MANAGED_SITE_TYPES.filter(
       (site) => !ACCOUNT_SITE_TYPES.some((account) => account === site),
     ),
@@ -383,7 +387,9 @@ export async function replayPricing(simulate = false) {
       site,
       source: AUDIT_SOURCES.Catalog,
       code: AUDIT_STATUS.NoPricing,
-      reason: site === SITE_TYPES.VO_API_V2 ? "unsupported" : "management-only",
+      reason: ACCOUNT_SITE_TYPES.some((account) => account === site)
+        ? "unsupported"
+        : "management-only",
       kind: AUDIT_KINDS.Site,
       count: 1,
       path: "",
