@@ -1,9 +1,6 @@
 import { RuntimeActionIds } from "~/constants/runtimeActions"
 import { sendTabMessageWithRetry } from "~/utils/browser/runtimeMessages"
 
-/** Bound a single automatic protection probe independently of any manual wait. */
-export const PROTECTION_PROBE_TIMEOUT_MS = 2_000
-
 /** A loaded protection page remained blocked throughout the bounded wait. */
 export class ProtectionPageTimeoutError extends Error {
   constructor(message = "Protection page did not clear") {

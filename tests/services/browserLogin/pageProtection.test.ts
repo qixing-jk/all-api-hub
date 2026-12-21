@@ -20,6 +20,8 @@ it.each([
   "stable-tab",
   "reading",
   "checking",
+  "slow",
+  "between",
   "still-blocked",
   "stalled",
   "replaced",
@@ -52,13 +54,19 @@ it.each([
       .mockImplementation(async () => {
         if (
           presenting &&
-          ["checking", "still-blocked", "stalled"].includes(state)
+          ["checking", "slow", "still-blocked", "stalled"].includes(state)
         )
           await new Promise((resolve) =>
-            setTimeout(resolve, state === "stalled" ? 10_000 : 300),
+            setTimeout(
+              resolve,
+              state === "stalled" ? 10_000 : state === "slow" ? 2_500 : 300,
+            ),
           )
         const passed =
-          presenting && state !== "blocked" && state !== "still-blocked"
+          presenting &&
+          state !== "blocked" &&
+          state !== "still-blocked" &&
+          (state !== "between" || guard.mock.calls.length > 1)
         return {
           passed,
           verificationRequired: !passed,
@@ -97,9 +105,23 @@ it.each([
     expect(notice).toHaveBeenCalledOnce()
     expect(ready).not.toHaveBeenCalled()
     if (state === "cancelled") controller.abort()
-    await vi.advanceTimersByTimeAsync(state === "stalled" ? 2_500 : 600)
-    expect(guard).toHaveBeenCalledOnce()
-    if (["stable", "stable-tab", "reading", "checking"].includes(state))
+    await vi.advanceTimersByTimeAsync(
+      ["stalled", "slow"].includes(state) ? 3_300 : 800,
+    )
+    // Only a retry already scheduled before the failed delivery can still run.
+    expect(guard).toHaveBeenCalledTimes(
+      ["between", "blocked"].includes(state) ? 2 : 1,
+    )
+    if (
+      [
+        "stable",
+        "stable-tab",
+        "reading",
+        "checking",
+        "slow",
+        "between",
+      ].includes(state)
+    )
       expect(ready).toHaveBeenCalledOnce()
     else if (state === "lost")
       expect(getBrowserLoginPageFailureReason(failed.mock.calls[0]?.[0])).toBe(

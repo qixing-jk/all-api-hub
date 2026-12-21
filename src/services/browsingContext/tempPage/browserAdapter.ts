@@ -5,7 +5,6 @@ import { startAbortableTask } from "~/services/apiTransport/abortableTask"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import {
   checkTempContextProtectionGuards,
-  PROTECTION_PROBE_TIMEOUT_MS,
   ProtectionPageTimeoutError,
 } from "~/services/browsingContext/tempPage/tempContextProtectionGuards"
 import { createDeploymentProbeMemory } from "~/services/core/deploymentProbeMemory"
@@ -386,7 +385,7 @@ export async function isTempContextContentReady(
     const guards = await startAbortableTask(
       () =>
         checkTempContextProtectionGuards({ tabId, requestId: meta.requestId }),
-      { timeoutMs: PROTECTION_PROBE_TIMEOUT_MS, signals: [meta.signal] },
+      { timeoutMs: 2000, signals: [meta.signal] },
     ).result
     if (
       !guards.cap?.success ||
@@ -506,6 +505,7 @@ function waitForProtectedTab(
     const cancel = () => finish(new Error("Temporary page cancelled"))
     const timeout = setTimeout(
       () => {
+        meta?.onProbeActive?.(false)
         logTempWindow("waitForTabCompleteTimeout", {
           tabId,
           requestId: meta?.requestId ?? null,

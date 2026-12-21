@@ -8,10 +8,7 @@ import {
   waitForTabComplete,
   waitForTabDocumentReady,
 } from "~/services/browsingContext/tempPage/browserAdapter"
-import {
-  PROTECTION_PROBE_TIMEOUT_MS,
-  ProtectionPageTimeoutError,
-} from "~/services/browsingContext/tempPage/tempContextProtectionGuards"
+import { ProtectionPageTimeoutError } from "~/services/browsingContext/tempPage/tempContextProtectionGuards"
 import { sleep } from "~/utils/core/async"
 
 import { requestLoginVerificationAssist } from "./verificationContexts"
@@ -70,11 +67,11 @@ async function checkPage(
 async function waitForDeliveryOrClearance(context: PageProtectionContext) {
   const stop = new AbortController()
   const signals = [context.signal, stop.signal]
-  let probeActive = false
+  let probeStarted = false
   let deliveryFailed = false
   const onProbeActive = (active: boolean) => {
-    probeActive = active
-    if (!active && deliveryFailed) stop.abort()
+    if (active) probeStarted = true
+    else if (deliveryFailed) stop.abort()
   }
   const delivery = runAbortableTask(
     () => requestLoginVerificationAssist(context.requestId),
@@ -99,14 +96,12 @@ async function waitForDeliveryOrClearance(context: PageProtectionContext) {
   )
   try {
     const result = await Promise.race([delivery, clearance])
-    if (result !== false || !probeActive) return result
-    // Let only the active automatic probe finish. Do not grant a manual wait
-    // or start another poll when delivery failed.
+    if (result !== false || !probeStarted) return result
+    // The adapter bounds the current or already scheduled probe. Stop before
+    // it schedules another one, without starting a separate manual wait.
     deliveryFailed = true
-    return await runAbortableTask(() => clearance, {
-      timeoutMs: PROTECTION_PROBE_TIMEOUT_MS,
-    }).catch((error) => {
-      if (stop.signal.aborted || error?.name === "TimeoutError") return false
+    return await clearance.catch((error) => {
+      if (stop.signal.aborted) return false
       throw error
     })
   } finally {
