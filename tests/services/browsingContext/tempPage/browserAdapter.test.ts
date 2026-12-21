@@ -632,25 +632,31 @@ describe("browserAdapter", () => {
       },
     )
 
-    it("never borrows another login if a challenged read cannot use a clearance rule", async () => {
-      const ambient = vi
-        .spyOn(cookieHelper, "getCookieHeaderForUrl")
-        .mockResolvedValue("other=private")
-      const rawOptions = {
-        method: "GET",
-        credentials: "omit" as const,
-        headers: { Authorization: "Bearer malformed token" },
-      }
-      const result = await prepareTempContextFetchOptions({
-        tabId: 5,
-        url: "https://bananarouter.com/api/tokens/1/secret",
-        rawOptions,
-        resolvedAuthType: AuthTypeEnum.AccessToken,
-        scriptChallengeRead: true,
-      })
-      expect(ambient).not.toHaveBeenCalled()
-      expect(result).toEqual({ ruleIds: [], effectiveFetchOptions: rawOptions })
-    })
+    it.each([undefined, { Authorization: "Bearer malformed token" }])(
+      "never borrows another login for a challenged read with headers %j",
+      async (headers) => {
+        const ambient = vi
+          .spyOn(cookieHelper, "getCookieHeaderForUrl")
+          .mockResolvedValue("other=private")
+        const rawOptions = {
+          method: "GET",
+          credentials: "omit" as const,
+          headers,
+        }
+        const result = await prepareTempContextFetchOptions({
+          tabId: 5,
+          url: "https://bananarouter.com/api/tokens/1/secret",
+          rawOptions,
+          resolvedAuthType: AuthTypeEnum.AccessToken,
+          scriptChallengeRead: true,
+        })
+        expect(ambient).not.toHaveBeenCalled()
+        expect(result).toEqual({
+          ruleIds: [],
+          effectiveFetchOptions: rawOptions,
+        })
+      },
+    )
 
     it.each([
       ["https://weiwan.me", "POST", "/api/token/"],

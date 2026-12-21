@@ -9,13 +9,15 @@ export function isAliyunWafScriptChallengeHtml(html: string): boolean {
   // Some responses prepend one empty external script. Only the following
   // inline script can supply the marker, never the external URL or page text.
   let content = html.slice(start[0].length)
-  const external = /^<script\s+([^<>]+)>\s*<\/script>\s*/i.exec(content)
+  const external = /^<script\s+([^\s<>][^<>]*)>\s*<\/script>\s*/i.exec(content)
   if (external) {
     const attributes = external[1]!.trim()
-    const source = attributes.replace(
-      /(?:^type=(["'])text\/javascript\1\s+|\s+type=(["'])text\/javascript\2$)/i,
-      "",
-    )
+    const source = attributes
+      .replace(
+        /(?:^type=(["'])text\/javascript\1\s+|\stype=(["'])text\/javascript\2$)/i,
+        "",
+      )
+      .trimEnd()
     if (!/^src=(?:"[^"]+"|'[^']+')$/i.test(source)) return false
     content = content.slice(external[0].length)
   }

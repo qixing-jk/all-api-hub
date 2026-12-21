@@ -95,8 +95,8 @@ export async function validateNewApiAccessToken({
           method: "GET",
           credentials: "omit",
           redirect: "error",
-          // A confirmed retry must verify the current token again.
-          ...(pageFirst ? { cache: "no-store" } : {}),
+          // Verify the entered token even if the same account was just checked.
+          cache: "no-store",
         },
         tempWindowFallback: { scriptChallengeReadOnly: true },
       },

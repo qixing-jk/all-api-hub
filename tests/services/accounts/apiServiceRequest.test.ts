@@ -1287,6 +1287,25 @@ describe("display account API context and native runtime keys", () => {
     expect(resolve).toHaveBeenCalledWith(runtimeKey.resourceRef, {
       signal: abortController.signal,
     })
+
+    resolve.mockResolvedValueOnce({
+      kind: ACCOUNT_KEY_RUNTIME_KEY_RESOLUTION_KINDS.Unavailable,
+    })
+    vi.mocked(getSiteTypeCapabilities).mockReturnValueOnce({
+      siteType: SITE_TYPES.OPENROUTER,
+      account: { keyResourceManagement: { open } },
+    } as any)
+    await expect(
+      resolveDisplayAccountRuntimeKeySecret(
+        resourceAccount as any,
+        runtimeKey,
+        {
+          secretSource: ACCOUNT_RUNTIME_KEY_SECRET_SOURCES.Provider,
+        },
+      ),
+    ).rejects.toThrow(
+      "account_runtime_key_secret_unavailable:provider-resolution-failed",
+    )
   })
 
   it("keeps native provider-first resolution authoritative when fallback also fails", async () => {

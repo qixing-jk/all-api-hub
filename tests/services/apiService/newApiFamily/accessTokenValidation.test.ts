@@ -72,6 +72,7 @@ describe("validateNewApiAccessToken", () => {
               authType: AuthTypeEnum.AccessToken,
               fetchOptions: {
                 method: "GET",
+                cache: "no-store",
                 credentials: "omit",
                 redirect: "error",
                 headers: {
@@ -294,7 +295,12 @@ describe("validateNewApiAccessToken", () => {
           endpoint,
           currentTabTransport: "disabled",
           tempWindowFallback: { scriptChallengeReadOnly: true },
-          options: { method: "GET", credentials: "omit", redirect: "error" },
+          options: {
+            method: "GET",
+            credentials: "omit",
+            redirect: "error",
+            cache: "no-store",
+          },
         },
       )
       expect(runtime).not.toHaveBeenCalled()

@@ -3,7 +3,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
 import { useRuntimeKeyDisclosure } from "~/features/KeyManagement/components/RuntimeKeyActions/useRuntimeKeyDisclosure"
-import { buildAccountKeyResourceRuntimeKey } from "~/services/accounts/keys/accountRuntimeKeys"
+import {
+  AccountRuntimeKeySecretUnavailableError,
+  buildAccountKeyResourceRuntimeKey,
+} from "~/services/accounts/keys/accountRuntimeKeys"
 import { buildKeyRevealPermissionError } from "~~/tests/test-utils/accountKeyFixtures"
 import { createDeferred } from "~~/tests/test-utils/deferred"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
@@ -246,6 +249,17 @@ describe("native runtime key disclosure", () => {
       expect(view.result.current.secret).toBeNull()
     },
   )
+
+  it("reports an unavailable secret before copying without suggesting a permission change", async () => {
+    resolveSecret.mockRejectedValueOnce(
+      new AccountRuntimeKeySecretUnavailableError("unavailable"),
+    )
+    const view = renderDisclosure()
+    await act(async () => view.result.current.copy())
+    expect(error).toHaveBeenCalledWith("keyManagement:messages.revealFailed")
+    expect(writeText).not.toHaveBeenCalled()
+    expect(view.result.current.secret).toBeNull()
+  })
 
   it("places narrow-screen permission guidance above the key controls", async () => {
     vi.stubGlobal("innerWidth", 390)

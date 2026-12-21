@@ -522,6 +522,14 @@ export async function executeWithTempWindowFallback<TResult>(
     ) {
       throw primaryError
     }
+    if (!(primaryError instanceof ApiError)) {
+      logSkipTempWindowFallback(
+        "Error is not an ApiError instance; treating as normal network/other error.",
+        context,
+        { error: primaryError },
+      )
+      throw primaryError
+    }
     if (!(await shouldUseTempWindowFallback(primaryError, context))) {
       throw primaryError
     }
@@ -547,11 +555,10 @@ export async function executeWithTempWindowFallback<TResult>(
             }
           : context,
         mapTempWindowResponse,
-        primaryError instanceof ApiError ? primaryError : undefined,
+        primaryError,
       )
     } catch (fallbackError) {
       if (
-        primaryError instanceof ApiError &&
         fallbackError instanceof ApiError &&
         fallbackError.code &&
         TEMP_WINDOW_POLICY_BLOCK_CODES.has(fallbackError.code)
@@ -570,18 +577,9 @@ export async function executeWithTempWindowFallback<TResult>(
  * @param context Network context describing endpoint, URL, and fetch options.
  */
 async function shouldUseTempWindowFallback(
-  error: unknown,
+  error: ApiError,
   context: TempWindowFallbackContext,
 ): Promise<boolean> {
-  if (!(error instanceof ApiError)) {
-    logSkipTempWindowFallback(
-      "Error is not an ApiError instance; treating as normal network/other error.",
-      context,
-      { error },
-    )
-    return false
-  }
-
   if (error.statusCode === 429) {
     logSkipTempWindowFallback(
       "Site rate limited the request; skipping automatic replay.",

@@ -86,8 +86,16 @@ it("reads only a single validated clearance in the expected document", () => {
   }
 })
 
+it("rejects a truncated script tag without stalling on long whitespace", () => {
+  const html = "<html><script" + " ".repeat(40_000)
+  const start = performance.now()
+  expect(isProtectionResponse(html)).toBe(false)
+  expect(performance.now() - start).toBeLessThan(500)
+})
+
 it.each([
   'src="/edge.js"',
+  '  src="/edge.js"   type="text/javascript"  ',
   'type="text/javascript" src="/edge.js"',
   "src='/edge.js' type='text/javascript'",
 ])(
