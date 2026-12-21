@@ -412,6 +412,8 @@ type ProtectedTabWaitOptions = {
   requestId?: string
   origin?: string
   signal?: AbortSignal
+  /** The guards passed, but the loaded document must still stay unchanged. */
+  onStabilizing?: (active: boolean) => void
 }
 
 const TAB_LOAD_TIMEOUT_MS = 20_000
@@ -639,6 +641,7 @@ function waitForProtectedTab(
             })
           }
           if (passed) {
+            meta?.onStabilizing?.(true)
             if (observedDocument) {
               retry = setTimeout(async () => {
                 try {
@@ -669,6 +672,7 @@ function waitForProtectedTab(
                 } catch {
                   // Recheck under the normal timeout if the document was replaced.
                 }
+                meta?.onStabilizing?.(false)
                 void checkStatus()
               }, 500)
             } else {

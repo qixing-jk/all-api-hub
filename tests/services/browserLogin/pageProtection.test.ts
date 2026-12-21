@@ -1,0 +1,102 @@
+import { afterEach, expect, it, vi } from "vitest"
+
+import { BROWSER_LOGIN_FAILURE_REASONS } from "~/constants/browserLogin"
+import {
+  getBrowserLoginPageFailureReason,
+  waitForBrowserLoginPageProtection,
+} from "~/services/browserLogin/pageProtection"
+import * as notices from "~/services/browserLogin/verificationContexts"
+import * as guards from "~/services/browsingContext/tempPage/tempContextProtectionGuards"
+import * as messages from "~/utils/browser/runtimeMessages"
+import * as tabs from "~/utils/browser/tabs"
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.useRealTimers()
+})
+
+it.each([
+  "stable",
+  "stable-tab",
+  "replaced",
+  "blocked",
+  "cancelled",
+  "lost",
+] as const)(
+  "finishes only the cleared check-in document when reminder delivery fails (%s)",
+  async (state) => {
+    vi.useFakeTimers()
+    const origin = "https://checkin.example"
+    const url = `${origin}/checkin`
+    const controller = new AbortController()
+    let timeOrigin = 1
+    let presenting = false
+    let lost = false
+    vi.spyOn(tabs, "getTab").mockResolvedValue({
+      url,
+      status: "complete",
+    } as Awaited<ReturnType<typeof tabs.getTab>>)
+    vi.spyOn(messages, "sendTabMessageWithRetry").mockImplementation(
+      async () => ({ url, readyState: "complete", timeOrigin }),
+    )
+    const guard = vi
+      .spyOn(guards, "checkTempContextProtectionGuards")
+      .mockImplementation(async () => {
+        const passed = presenting && state !== "blocked"
+        return {
+          passed,
+          verificationRequired: !passed,
+          capPassed: true,
+          cloudflarePassed: passed,
+          aliyunPassed: true,
+        }
+      })
+    const notice = vi
+      .spyOn(notices, "requestLoginVerificationAssist")
+      .mockImplementation(async () => {
+        presenting = true
+        guard.mockClear()
+        await new Promise((resolve) => setTimeout(resolve, 250))
+        if (state === "replaced") timeOrigin++
+        if (state === "lost") lost = true
+        return false
+      })
+    const ready = vi.fn()
+    const failed = vi.fn()
+    const run = waitForBrowserLoginPageProtection({
+      tabId: 1,
+      requestId: "checkin-document",
+      origin,
+      signal: controller.signal,
+      document: state === "stable-tab" ? undefined : { url, timeoutMs: 500 },
+      allowManualVerification: true,
+      assertOrigin: async () => {
+        if (lost) throw new Error("Page unavailable")
+      },
+      interactionDeadline: () => 0,
+    }).then(ready, failed)
+    // Full-tab loading uses 20 seconds. The shorter document wait includes
+    // a three-second fallback budget. Delivery fails 250 ms into stabilization.
+    await vi.advanceTimersByTimeAsync(state === "stable-tab" ? 20_300 : 3_800)
+    expect(notice).toHaveBeenCalledOnce()
+    expect(ready).not.toHaveBeenCalled()
+    if (state === "cancelled") controller.abort()
+    await vi.advanceTimersByTimeAsync(400)
+    expect(guard).toHaveBeenCalledOnce()
+    if (state === "stable" || state === "stable-tab")
+      expect(ready).toHaveBeenCalledOnce()
+    else if (state === "lost")
+      expect(getBrowserLoginPageFailureReason(failed.mock.calls[0]?.[0])).toBe(
+        BROWSER_LOGIN_FAILURE_REASONS.PageUnavailable,
+      )
+    else if (state === "cancelled")
+      expect(failed).toHaveBeenCalledWith(
+        expect.objectContaining({ name: "AbortError" }),
+      )
+    else
+      expect(failed).toHaveBeenCalledWith(
+        expect.any(guards.ProtectionPageTimeoutError),
+      )
+    await run
+  },
+)
