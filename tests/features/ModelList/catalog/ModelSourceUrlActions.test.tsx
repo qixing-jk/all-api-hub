@@ -57,6 +57,10 @@ const renderOptions = {
   withThemeProvider: false,
 }
 
+function advanceHoverCloseDelay() {
+  act(() => vi.advanceTimersByTime(120))
+}
+
 describe("ModelSourceUrlActions", () => {
   afterEach(() => {
     vi.useRealTimers()
@@ -89,7 +93,7 @@ describe("ModelSourceUrlActions", () => {
     vi.useFakeTimers()
     fireEvent.mouseLeave(trigger)
     fireEvent.mouseLeave(screen.getByRole("dialog"))
-    act(() => vi.advanceTimersByTime(120))
+    advanceHoverCloseDelay()
 
     expect(command).toBeVisible()
     expect(command).toHaveFocus()
@@ -244,6 +248,37 @@ describe("ModelSourceUrlActions", () => {
     await waitFor(() => expect(trigger).toHaveFocus())
   })
 
+  it.each(["click", "Tab"])(
+    "keeps a hovered profile menu open after %s until the next click",
+    async (activation) => {
+      const user = userEvent.setup()
+      render(
+        <>
+          <input aria-label="Search models" />
+          <ModelSourceUrlActions
+            source={profileSource}
+            sourceBadge={{ label: "Reusable Key" }}
+          />
+        </>,
+        renderOptions,
+      )
+      const trigger = screen.getByRole("button", { name: "Reusable Key" })
+      await user.tab()
+      await user.hover(trigger)
+      expect(screen.getByRole("dialog")).toBeVisible()
+      if (activation === "click") await user.click(trigger)
+      else await user.tab()
+      expect(trigger).toHaveFocus()
+      vi.useFakeTimers()
+      fireEvent.mouseLeave(trigger)
+      advanceHoverCloseDelay()
+      expect(screen.getByRole("dialog")).toBeVisible()
+      vi.useRealTimers()
+      await user.click(trigger)
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    },
+  )
+
   it("opens profile source commands by pointer activation", () => {
     render(
       <ModelSourceUrlActions
@@ -261,7 +296,7 @@ describe("ModelSourceUrlActions", () => {
     vi.useFakeTimers()
     fireEvent.mouseLeave(screen.getByRole("button", { name: "Reusable Key" }))
     fireEvent.mouseLeave(screen.getByRole("dialog"))
-    act(() => vi.advanceTimersByTime(120))
+    advanceHoverCloseDelay()
     expect(screen.getByRole("dialog")).toBeVisible()
     expect(
       screen.getByRole("button", { name: "modelList:actions.copySiteUrl" }),
@@ -521,12 +556,12 @@ describe("ModelSourceUrlActions", () => {
     expect(screen.getByRole("dialog")).toBeVisible()
     fireEvent.mouseLeave(trigger)
     fireEvent.mouseEnter(trigger)
-    act(() => vi.advanceTimersByTime(120))
+    advanceHoverCloseDelay()
     expect(screen.getByRole("dialog")).toBeVisible()
 
     fireEvent.mouseLeave(trigger)
     view.unmount()
-    act(() => vi.advanceTimersByTime(120))
+    advanceHoverCloseDelay()
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
   })
 
@@ -544,13 +579,13 @@ describe("ModelSourceUrlActions", () => {
 
     fireEvent.mouseEnter(trigger)
     fireEvent.mouseLeave(trigger)
-    act(() => vi.advanceTimersByTime(120))
+    advanceHoverCloseDelay()
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
 
     fireEvent.mouseEnter(trigger)
     fireEvent.mouseLeave(trigger)
     fireEvent.keyDown(trigger, { key: "Escape" })
-    act(() => vi.advanceTimersByTime(120))
+    advanceHoverCloseDelay()
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
   })
 
