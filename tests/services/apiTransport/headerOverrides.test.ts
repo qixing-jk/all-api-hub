@@ -339,6 +339,50 @@ describe("credential request header overrides", () => {
     expect(onDispatch).not.toHaveBeenCalled()
   })
 
+  it("refuses private requests if Firefox does not expose webRequest", async () => {
+    vi.stubEnv("BROWSER", "firefox")
+    vi.stubGlobal("browser", { runtime: browser.runtime })
+    await expect(
+      fetchWithHeaderOverrides(
+        "https://console.example/api/keys",
+        undefined,
+        undefined,
+        {
+          cookieSession: {
+            origin: "https://console.example",
+            cookieHeader: "session=private",
+          },
+        },
+      ),
+    ).rejects.toMatchObject({ code: "COOKIE_REQUEST_UNAVAILABLE" })
+    expect(nativeFetch).not.toHaveBeenCalled()
+  })
+
+  it("removes the private Firefox listener when a Request fails during dispatch", async () => {
+    vi.stubEnv("BROWSER", "firefox")
+    const event = browser.webRequest.onBeforeSendHeaders
+    const add = vi.spyOn(event, "addListener").mockImplementation(() => {})
+    vi.spyOn(event, "hasListener").mockReturnValue(true)
+    const remove = vi
+      .spyOn(event, "removeListener")
+      .mockImplementation(() => {})
+    nativeFetch.mockRejectedValueOnce(new Error("offline"))
+    await expect(
+      fetchWithHeaderOverrides(
+        new Request("https://console.example/api/keys"),
+        undefined,
+        undefined,
+        {
+          cookieSession: {
+            origin: "https://console.example",
+            cookieHeader: "session=private",
+          },
+        },
+      ),
+    ).rejects.toThrow("offline")
+    expect(remove).toHaveBeenCalledWith(add.mock.calls[0]![0])
+  })
+
   it("rejects Safari private Cookie requests without native permissions before changing rules or sending credentials", async () => {
     vi.stubEnv("BROWSER", "safari")
     const updateSessionRules = installDnr()

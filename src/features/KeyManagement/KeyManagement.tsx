@@ -191,6 +191,7 @@ export default function KeyManagement(props: {
         onRepairMissingKeys={handleRepairMissingKeys}
         onRefresh={handleRefreshTokens}
         onOpenSelectedAccountModels={headerState.onOpenSelectedAccountModels}
+        keyConsoleUrl={headerState.keyConsoleUrl}
         onOpenSelectedAccountConsole={headerState.onOpenSelectedAccountConsole}
         onRefreshManagedSiteStatus={
           isManagedSiteChannelStatusSupported

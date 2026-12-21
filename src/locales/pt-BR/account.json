@@ -545,6 +545,7 @@
       "checkInAutomationGloballyDisabled": "O check-in automático da conta está ativado, mas a opção global está desativada",
       "checkInLastKnownChecked": "Última confirmação de check-in realizado: {{time}}",
       "checkInLastKnownNotChecked": "Última confirmação de check-in pendente: {{time}}",
+      "checkInManualOnlyDisabled": "Conta desativada. Ative-a para abrir a página de tarefas do site pela lista de contas e fazer o check-in manualmente.",
       "checkInNeedsConfiguration": "O check-in automático precisa de configuração: {{reason}}. Clique para editar a conta",
       "checkInNeedsRedetection": "O método de check-in precisa ser detectado novamente: {{reason}}. Clique para detectar",
       "checkInRefreshPartial": "Os dados de {{accountName}} foram atualizados, mas o status do check-in não. Tente novamente",

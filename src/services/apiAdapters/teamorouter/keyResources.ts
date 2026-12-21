@@ -13,9 +13,9 @@ import type { AccountKeyResourceProviderFacts } from "~/services/apiAdapters/acc
 import { keyLastUsedDisplayFacts } from "~/services/apiAdapters/accountKeyResources/displayFacts"
 import { defineAccountKeyResourceCapability } from "~/services/apiAdapters/accountKeyResources/factory"
 import { mapAccountKeyResourceFailure } from "~/services/apiAdapters/accountKeyResources/failure"
+import { rejectUnsupportedMutation } from "~/services/apiAdapters/accountKeyResources/operationErrors"
 import {
   ACCOUNT_KEY_DETAIL_AVAILABILITIES,
-  ACCOUNT_KEY_MUTATION_CERTAINTIES,
   AccountKeyResourceError,
   ACCOUNT_KEY_RESOURCE_FAILURE_CODES as failureCodes,
   ACCOUNT_KEY_RESOURCE_STATUSES as statuses,
@@ -122,13 +122,6 @@ const facts = (
 /** Refuses to hand out a runtime secret that the inventory cannot provide. */
 const unsupportedInventorySecret = () =>
   new AccountKeyResourceError({ code: failureCodes.Unavailable })
-
-const rejectUnsupportedMutation = async () => {
-  throw new AccountKeyResourceError(
-    { code: failureCodes.Unavailable },
-    ACCOUNT_KEY_MUTATION_CERTAINTIES.NotApplied,
-  )
-}
 
 export const teamRouterKeyResources = defineAccountKeyResourceCapability({
   siteType: SITE_TYPES.TEAMO_ROUTER,

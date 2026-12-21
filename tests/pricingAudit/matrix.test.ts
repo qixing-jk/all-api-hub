@@ -62,7 +62,7 @@ it("accounts for every supported route and every required raw dependency", () =>
     }
     counts.set(route, (counts.get(route) ?? 0) + 1)
     if (route === routes.Unsupported)
-      expect(siteType).toBe(SITE_TYPES.VO_API_V2)
+      expect([SITE_TYPES.VO_API_V2, SITE_TYPES.NOFXONE]).toContain(siteType)
     else if (
       route === routes.TokenScopedRuntimeCatalog ||
       siteType === SITE_TYPES.ROUTERPARK
@@ -88,7 +88,7 @@ it("accounts for every supported route and every required raw dependency", () =>
     [routes.DirectPricing]: 40,
     [routes.ProviderCatalog]: 7,
     [routes.TokenScopedRuntimeCatalog]: 2,
-    [routes.Unsupported]: 1,
+    [routes.Unsupported]: 2,
   })
   expect(
     MANAGED_SITE_TYPES.filter(
@@ -136,13 +136,15 @@ it("requires an exercised packet for every registered wire source, including alt
 
 it("reports explicit exclusions and the fixed Dahl quota", async () => {
   const rows = await replayPricing()
-  expect(rows).toContainEqual(
-    expect.objectContaining({
-      site: SITE_TYPES.VO_API_V2,
-      code: "no-pricing",
-      reason: "unsupported",
-    }),
-  )
+  for (const site of [SITE_TYPES.VO_API_V2, SITE_TYPES.NOFXONE]) {
+    expect(rows).toContainEqual(
+      expect.objectContaining({
+        site,
+        code: "no-pricing",
+        reason: "unsupported",
+      }),
+    )
+  }
   expect(rows.filter((row) => row.reason === "management-only")).toHaveLength(7)
   const dahl = await projections.dahl(auditPackets.dahl, AUDIT_SOURCES.Catalog)
   expect(dahl.data[0]?.quotaPricing?.rates).toMatchObject({

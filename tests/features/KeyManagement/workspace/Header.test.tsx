@@ -14,6 +14,23 @@ const createDeferred = <T,>() => {
 }
 
 describe("KeyManagement Header", () => {
+  it("links to native key management when writing keys in the extension is unavailable", () => {
+    render(
+      <Header
+        selectedAccount="a"
+        onAddToken={vi.fn()}
+        onRefresh={vi.fn()}
+        keyConsoleUrl="https://nofxone.com/en/api-keys"
+        isLoading={false}
+        isAddTokenDisabled
+        isRepairDisabled
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    expect(
+      screen.getByRole("link", { name: "modelList:status.openApiKeyConsole" }),
+    ).toHaveAttribute("href", "https://nofxone.com/en/api-keys")
+  })
   it("offers the selected account's native console as a direct recovery action", async () => {
     const user = userEvent.setup()
     const open = vi.fn()

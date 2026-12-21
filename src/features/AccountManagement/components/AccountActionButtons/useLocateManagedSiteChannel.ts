@@ -1,6 +1,8 @@
 import { useTranslation } from "react-i18next"
 
 import toast from "~/lib/notify"
+import { getAccountSiteProductProfile } from "~/services/accounts/accountSiteProfile/registry"
+import { normalizeAccountSiteProfileUrlForManagedChannel } from "~/services/accounts/accountSiteProfile/urls"
 import { resolveAccountKeyForUserCommand } from "~/services/accounts/keys/accountKeyCommands"
 import { isAccountKeyResourceRuntimeKey } from "~/services/accounts/keys/accountRuntimeKeys"
 import { fetchDisplayAccountRuntimeKeys } from "~/services/accounts/utils/apiServiceRequest"
@@ -31,7 +33,7 @@ import {
 import { resolveLocateManagedSiteChannelToastMessage } from "./locateManagedSiteChannelToast"
 
 const logger = createLogger("AccountActionButtons")
-/** Resolve a managed resource or fall back to the account URL through existing matching adapters. */
+/** Resolve a managed resource or filter by its channel URL when matching fails. */
 export function useLocateManagedSiteChannel({
   site,
   canLocateManagedSiteChannel,
@@ -59,8 +61,15 @@ export function useLocateManagedSiteChannel({
     if (!normalizedAccountBaseUrl) {
       return
     }
+    const fallbackSearchBaseUrl = getAccountSiteProductProfile(site.siteType)
+      .urls.useGatewayForAccountRowActions
+      ? normalizeAccountSiteProfileUrlForManagedChannel({
+          siteType: site.siteType,
+          url: accountBaseUrl,
+        })
+      : normalizedAccountBaseUrl
     const handleChannelLocateFallback = (message: string) => {
-      openManagedSiteChannelsPage({ search: normalizedAccountBaseUrl })
+      openManagedSiteChannelsPage({ search: fallbackSearchBaseUrl })
       toast.warning(message)
     }
 
@@ -211,7 +220,7 @@ export function useLocateManagedSiteChannel({
         siteType: site.siteType,
       })
 
-      openManagedSiteChannelsPage({ search: normalizedAccountBaseUrl })
+      openManagedSiteChannelsPage({ search: fallbackSearchBaseUrl })
       toast.error(t("actions.channelLocateFailed"))
     }
   }

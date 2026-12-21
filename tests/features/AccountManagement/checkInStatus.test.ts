@@ -25,6 +25,20 @@ const account = () =>
   })
 describe("unified check-in presentation", () => {
   afterEach(() => vi.useRealTimers())
+  it("offers NofxOne's manual task page without claiming execution or readback", () => {
+    const site = account()
+    site.siteType = SITE_TYPES.NOFXONE
+    site.checkIn.automaticExecutionEnabled = false
+    expect(getSiteCheckInDisplayState(site)).toEqual({
+      kind: SITE_CHECK_IN_DISPLAY_KINDS.Manual,
+    })
+    expect(getAccountCheckInAutomationState(site, false)).toEqual({
+      kind: ACCOUNT_CHECK_IN_AUTOMATION_KINDS.ManualOnly,
+    })
+    expect(getAccountCheckInAutomationState(site, true)).toEqual({
+      kind: ACCOUNT_CHECK_IN_AUTOMATION_KINDS.ManualOnly,
+    })
+  })
   it("exposes missing configuration when automation was requested without a usable method", () => {
     expect(getSiteCheckInDisplayState(account())).toMatchObject({
       kind: SITE_CHECK_IN_DISPLAY_KINDS.Configuration,
@@ -77,7 +91,9 @@ describe("unified check-in presentation", () => {
     current.checkIn.methodKnowledge.methods[
       AUTO_CHECKIN_METHOD_IDS.AnyrouterDailyCheckIn
     ]!.status = { outcome: "unknown", reason: "network", attemptedAt: 1 }
-    expect(getSiteCheckInDisplayState(current)).toEqual({ kind: "manual" })
+    expect(getSiteCheckInDisplayState(current)).toEqual({
+      kind: SITE_CHECK_IN_DISPLAY_KINDS.Manual,
+    })
   })
   it("reports effective automation state without treating a saved switch as active", () => {
     expect(getAccountCheckInAutomationState(account(), false)).toEqual({

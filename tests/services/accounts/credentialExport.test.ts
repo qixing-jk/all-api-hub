@@ -292,6 +292,34 @@ describe("account credential exports", () => {
     ).toBe("https://openrouter.ai/api")
   })
 
+  it("exports NofxOne keys with the direct gateway and preserves explicit overrides", async () => {
+    const site = buildDisplaySiteData({
+      siteType: SITE_TYPES.NOFXONE,
+      baseUrl: "https://nofxone.com",
+    })
+    const key = buildAccountKeyResourceRuntimeKey(site, {
+      ref: {
+        accountId: site.id,
+        siteType: site.siteType,
+        scopeKey: "account",
+        resourceId: "101",
+      },
+      label: "Project",
+      secret: "sk-nofxone-test",
+    })
+    const source = createAccountRuntimeKeyExportSource(site, key, {
+      preferCurrentSecret: true,
+    })
+    await expect(resolveCredentialExport(source)).resolves.toMatchObject({
+      apiKey: key.secret,
+      baseUrl: "https://global.nofx.one",
+    })
+    expect(
+      resolveAccountExternalApiBaseUrl(site, "https://custom.example/v1"),
+    ).toBe("https://custom.example")
+    expect(site.baseUrl).toBe("https://nofxone.com")
+  })
+
   it("exports the Kimi gateway URL when a native key inherits the console address", () => {
     const kimiAccount = buildDisplaySiteData({
       siteType: SITE_TYPES.KIMI,

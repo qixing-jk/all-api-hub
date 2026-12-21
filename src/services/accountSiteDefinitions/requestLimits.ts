@@ -78,6 +78,7 @@ const budgets = {
   [SITE_TYPES.GPTGOD]: fallback,
   [SITE_TYPES.REFABLE]: fallback,
   [SITE_TYPES.MIDCODE]: fallback,
+  [SITE_TYPES.NOFXONE]: fallback,
   [SITE_TYPES.NOVITA]: fallback,
   [SITE_TYPES.TEAMO_ROUTER]: fallback,
   [SITE_TYPES.ROUTERPARK]: fallback,

@@ -66,6 +66,7 @@ AI model platforms and relay services with independent account systems, dedicate
 | MidCode | Independent AI API aggregation gateway with multi-protocol model access, credit billing, group routing and key management. | [Website](https://midcode.cc/) |
 | Router Park | Independent AI relay platform with model APIs and a developer forum. | [Website](https://routerpark.com/) |
 | GPT-GOD | Independent platform offering multi-model chat and APIs compatible with OpenAI and Anthropic. | [Website](https://gptgod.online/) |
+| NofxOne | AI model API platform with points-based usage and developer integration tools. | [Website](https://nofxone.com/) |
 
 ## ❤️ Recommended Sponsored Sites
 

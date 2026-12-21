@@ -477,6 +477,7 @@
       "checkInAutomationGloballyDisabled": "账号自动签到已开启，但全局开关已关闭",
       "checkInLastKnownChecked": "上次确认已签到：{{time}}",
       "checkInLastKnownNotChecked": "上次确认未签到：{{time}}",
+      "checkInManualOnlyDisabled": "账号已禁用。启用后，可从账号列表打开站点任务页手动签到。",
       "checkInNeedsConfiguration": "自动签到待配置：{{reason}}。点击编辑账号",
       "checkInNeedsRedetection": "签到方式需要重新检测：{{reason}}。点击重新检测",
       "checkInRefreshPartial": "{{accountName}} 的账号数据已刷新，但签到状态更新失败，请重试",

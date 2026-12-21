@@ -284,6 +284,7 @@
         "desc": "Beim Aktualisieren des Kontos wird nur der heutige Check-in-Status geprüft und angezeigt. Es wird kein Check-in durchgeführt.",
         "disabled": "Diese Website hat den Check-in derzeit nicht aktiviert; der automatische Check-in ist pausiert.",
         "label": "Keine bestätigte integrierte Check-in-Methode",
+        "manualOnly": "Öffne über die Kontoliste die Aufgabenseite der Website, um manuell einzuchecken.",
         "pending": "Eine mögliche Check-in-Methode ist vorhanden. Erneut erkennen, um die Unterstützung dieser Bereitstellung zu bestätigen.",
         "unavailable": "Der heutige Check-in-Status ist vorübergehend nicht verfügbar. Die ausgewählte Methode und die automatische Ausführung bleiben erhalten; versuchen Sie es erneut oder melden Sie sich wieder an.",
         "unknown": "Die Check-in-Methode konnte noch nicht bestätigt werden. Erkennen Sie sie erneut oder tragen Sie unten den Check-in-API-Pfad ein, wenn die Website diesen Endpunkt geändert hat.",

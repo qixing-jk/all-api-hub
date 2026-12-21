@@ -480,6 +480,7 @@
       "checkInAutomationGloballyDisabled": "アカウントの自動チェックインは有効ですが、全体設定は無効です",
       "checkInLastKnownChecked": "前回チェックイン済みと確認：{{time}}",
       "checkInLastKnownNotChecked": "前回未チェックインと確認：{{time}}",
+      "checkInManualOnlyDisabled": "アカウントは無効です。有効にすると、アカウント一覧からサイトのタスクページを開いて手動でチェックインできます。",
       "checkInNeedsConfiguration": "自動チェックインの設定が必要です：{{reason}}。クリックしてアカウントを編集",
       "checkInNeedsRedetection": "チェックイン方法の再検出が必要です：{{reason}}。クリックして再検出",
       "checkInRefreshPartial": "{{accountName}} のアカウント情報は更新されましたが、チェックイン状態は更新できませんでした。再試行してください",

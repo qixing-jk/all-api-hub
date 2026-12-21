@@ -17,6 +17,7 @@ import {
 import { INVENTORY_SECRET_AVAILABILITIES } from "~/services/apiAdapters/contracts/inventorySecret"
 import { RESOURCE_DISPLAY_FACT_KINDS } from "~/services/apiAdapters/contracts/resourceNative"
 import { VERCEL_KEY_SPEND_ATTRIBUTIONS as attributions } from "~/services/apiService/vercelAiGateway/keys"
+import { formatBudgetConstraint } from "~/utils/core/budgetPresentation"
 import { formatLocaleDateTime } from "~/utils/core/formatters"
 import { TIME_DISPLAY_MODES } from "~/utils/core/timeDisplay"
 
@@ -28,6 +29,7 @@ import {
 import { formatKeyFinancialFact } from "./keyBudgetPresentation"
 import {
   KEY_RESOURCE_CARD_STATUSES,
+  KEY_RESOURCE_FACT_LAYOUTS,
   type KeyResourceActionPolicy,
   type KeyResourceBadge,
   type KeyResourceFact,
@@ -298,6 +300,56 @@ const nativeDetailFacts = (
   return details
 }
 
+const DEFAULT_SUMMARY_SIZE = 4
+
+/** Keep window details separate when the provider declares a complete summary. */
+function nativeCardFacts(
+  facts: AccountKeyResourceFacts,
+  contextFact: KeyResourceFact | undefined,
+  t: TFunction,
+) {
+  const details = nativeDetailFacts(facts, t)
+  const context = contextFact ? [contextFact] : []
+  const complete =
+    facts.detailAvailability === ACCOUNT_KEY_DETAIL_AVAILABILITIES.Complete
+  const ids = complete
+    ? getKeyResourcePresentationPolicy(facts.ref.siteType).summaryFactIds
+    : undefined
+
+  if (!ids) {
+    const count = DEFAULT_SUMMARY_SIZE - context.length
+    return {
+      summaryFacts: [...context, ...details.slice(0, count)],
+      detailFacts: complete
+        ? details.filter(
+            (fact, index) => index >= count || Boolean(fact.budget),
+          )
+        : details,
+    }
+  }
+
+  const summaryFacts = [...context]
+  for (const id of ids) {
+    const fact = details.find((item) => item.id === id)
+    if (!fact) continue
+    // Show exact reported amounts once, outside the narrow nested metric grid.
+    summaryFacts.push(
+      fact.budget
+        ? {
+            id,
+            label: fact.label,
+            layout: KEY_RESOURCE_FACT_LAYOUTS.Wide,
+            value: formatBudgetConstraint(fact.budget, t, false),
+          }
+        : fact,
+    )
+  }
+  return {
+    summaryFacts,
+    detailFacts: details.filter((fact) => !ids.includes(fact.id)),
+  }
+}
+
 const nativeKeyResourceCardAdapter: AccountKeyResourceCardAdapter = {
   buildPresentation(row, t, options) {
     const base = genericKeyResourceCardAdapter.buildPresentation(
@@ -329,8 +381,6 @@ const nativeKeyResourceCardAdapter: AccountKeyResourceCardAdapter = {
                 : t("keyManagement:keyDetails.ungrouped")),
           }
       : undefined
-    const details = nativeDetailFacts(row.facts, t)
-    const summaryDetailCount = 4 - (contextFact ? 1 : 0)
     const secretActions = secretActionPolicy({
       hasAssociatedSecret: options.hasAssociatedSecret,
       recoverable:
@@ -343,20 +393,7 @@ const nativeKeyResourceCardAdapter: AccountKeyResourceCardAdapter = {
     return {
       ...base,
       contextFact,
-      summaryFacts: [
-        ...(contextFact ? [contextFact] : []),
-        ...details.slice(0, summaryDetailCount),
-      ],
-      detailFacts:
-        row.facts.detailAvailability ===
-        ACCOUNT_KEY_DETAIL_AVAILABILITIES.Complete
-          ? [
-              ...details
-                .slice(0, summaryDetailCount)
-                .filter((fact) => fact.budget),
-              ...details.slice(summaryDetailCount),
-            ]
-          : details,
+      ...nativeCardFacts(row.facts, contextFact, t),
       actions: {
         ...base.actions,
         ...secretActions,

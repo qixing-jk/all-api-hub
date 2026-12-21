@@ -66,6 +66,7 @@
 | MidCode | 独立系 AI API アグリゲーションゲートウェイ。マルチプロトコルのモデルアクセス、クレジット課金、グループルーティング、キー管理を提供します。 | [公式サイト](https://midcode.cc/) |
 | Router Park | AI モデル API と開発者向けフォーラムを提供する独立系中継サービス。 | [公式サイト](https://routerpark.com/) |
 | GPT-GOD | 複数のモデルでのチャットと OpenAI・Anthropic 互換 API を提供する独立系プラットフォーム。 | [公式サイト](https://gptgod.online/) |
+| NofxOne | ポイント制の AI モデル API と開発者向けの連携ツールを提供するプラットフォーム。 | [公式サイト](https://nofxone.com/) |
 
 ## ❤️ 推奨スポンサーサイト
 

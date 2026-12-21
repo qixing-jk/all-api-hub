@@ -3,7 +3,9 @@ import { useTranslation } from "react-i18next"
 
 import { EmptyState } from "~/components/ui"
 import { KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE } from "~/features/KeyManagement/constants"
+import { getKeyResourcePresentationPolicy } from "~/features/KeyManagement/presentation/keyResourcePresentationPolicy"
 import { KEY_MANAGEMENT_TEST_IDS } from "~/features/KeyManagement/testIds"
+import { getExternalKeyManagementUrl } from "~/services/accounts/utils/siteRouteResolver"
 import type { DisplaySiteData } from "~/types"
 import { createTab } from "~/utils/browser/tabs"
 import { createLogger } from "~/utils/core/logger"
@@ -187,6 +189,27 @@ export function TokenEmptyState({
 
   // 如果没有密钥，也没有活动筛选
   if (totalCount === 0 && activeFilterCount === 0) {
+    const consoleUrl =
+      currentAccount && !canCreateTokens
+        ? getExternalKeyManagementUrl(currentAccount)
+        : null
+    if (consoleUrl && currentAccount) {
+      return (
+        <EmptyState
+          icon={<KeyRound className="h-12 w-12" />}
+          title={t("noKeys")}
+          description={getKeyResourcePresentationPolicy(
+            currentAccount.siteType,
+          ).createUnavailableReason?.(t)}
+          action={{
+            label: t("modelList:status.openApiKeyConsole"),
+            onClick: () => void createTab(consoleUrl, true),
+            icon: <Globe2 className="h-4 w-4" />,
+          }}
+        />
+      )
+    }
+
     return (
       <EmptyState
         icon={<KeyRound className="h-12 w-12" />}

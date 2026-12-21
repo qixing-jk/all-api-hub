@@ -682,6 +682,10 @@
         "zdr": "零資料保留",
         "zdrPolicy": "隱私路由策略"
       },
+      "nofxone": {
+        "createUnavailable": "All API Hub 目前只能讀取 NofxOne 金鑰，無法在此建立。請前往 NofxOne 控制台管理金鑰。",
+        "pointsQuota": "點數額度"
+      },
       "novita": {
         "allEnabled": "全部已啟用模型",
         "allowedIps": "允許的 IP",

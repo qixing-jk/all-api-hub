@@ -284,6 +284,7 @@
         "desc": "Ao atualizar a conta, o status do check-in de hoje é apenas consultado e exibido. O check-in não é realizado.",
         "disabled": "O site ainda não habilitou o check-in, portanto o check-in automático está pausado.",
         "label": "Nenhum método de check-in integrado confirmado",
+        "manualOnly": "Abra a página de tarefas do site na lista de contas para fazer o check-in manualmente.",
         "pending": "Há um método de check-in candidato. Detecte novamente para confirmar se esta implantação oferece suporte.",
         "unavailable": "O status do check-in de hoje está temporariamente indisponível. O método selecionado e a configuração automática foram mantidos; tente novamente ou faça login outra vez se necessário.",
         "unknown": "Não foi possível confirmar o método de check-in ainda. Detecte novamente ou informe abaixo o caminho da API de check-in caso o site tenha alterado esse endpoint.",

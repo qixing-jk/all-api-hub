@@ -480,6 +480,7 @@
       "checkInAutomationGloballyDisabled": "帳號自動簽到已開啟，但全域開關已關閉",
       "checkInLastKnownChecked": "上次確認已簽到：{{time}}",
       "checkInLastKnownNotChecked": "上次確認未簽到：{{time}}",
+      "checkInManualOnlyDisabled": "帳號已停用。啟用後，可從帳號列表開啟網站任務頁手動簽到。",
       "checkInNeedsConfiguration": "自動簽到待設定：{{reason}}。點擊編輯帳號",
       "checkInNeedsRedetection": "簽到方式需要重新偵測：{{reason}}。點擊重新偵測",
       "checkInRefreshPartial": "{{accountName}} 的帳號資料已更新，但簽到狀態更新失敗，請重試",

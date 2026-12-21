@@ -284,6 +284,7 @@
         "desc": "Refreshing the account only checks today's check-in status. It does not perform check-in.",
         "disabled": "This site has not enabled check-in, so automatic check-in is paused.",
         "label": "No confirmed built-in check-in method",
+        "manualOnly": "Open the site’s task page from the account list to check in manually.",
         "pending": "A candidate check-in method is available. Re-detect to confirm whether this deployment supports it.",
         "unavailable": "Today's check-in status is temporarily unavailable. The selected method and automatic check-in setting are preserved; retry or sign in again if needed.",
         "unknown": "The check-in method could not be confirmed yet. Re-detect it, or enter the Check-in API path below if the site changed that endpoint.",
