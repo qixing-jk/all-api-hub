@@ -170,7 +170,7 @@ export function AccountBulkToolbar({
           <Button
             size="sm"
             variant="ghost"
-            className="h-9 min-w-8 shrink-0 gap-1 rounded-full bg-primary-soft px-2 text-primary-soft-foreground hover:bg-primary-soft-hover hover:text-primary-soft-foreground max-[380px]:has-[>svg]:px-1.5"
+            className="h-9 min-w-8 shrink-0 gap-1 rounded-full bg-primary-soft px-2 text-primary-soft-foreground hover:bg-primary-soft-hover hover:text-primary-soft-foreground max-[380px]:has-[>svg]:px-1"
             onClick={() => setIsReviewOpen(true)}
             ref={reviewButtonRef}
             disabled={selectedCount === 0 || isBusy}
@@ -212,7 +212,7 @@ export function AccountBulkToolbar({
         </SelectionDockAction>
         <span aria-hidden="true" className="h-5 w-px shrink-0 bg-border" />
         <SelectionDockAction
-          className="w-auto gap-1 px-2 text-xs tabular-nums max-[400px]:px-1"
+          className="w-auto gap-1 px-2 text-xs tabular-nums max-[400px]:px-1 max-[360px]:gap-0.5"
           aria-label={`${isDisabling ? t("common:status.disabling") : t("account:bulk.disableSelected")} ${enabledCount}`}
           onClick={onDisable}
           disabled={enabledCount === 0 || isBusy}

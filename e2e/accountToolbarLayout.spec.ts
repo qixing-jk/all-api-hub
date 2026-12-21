@@ -3,6 +3,7 @@ import {
   POPUP_PAGE_PATH,
   SIDEPANEL_PAGE_PATH,
 } from "~/constants/extensionPages"
+import { THEME_ATTRIBUTES } from "~/constants/theme"
 import { ACCOUNT_MANAGEMENT_TEST_IDS as ids } from "~/features/AccountManagement/testIds"
 import { STAR_PROMOTION_CARD_TEST_IDS } from "~/features/StarPromotion/StarPromotionCardView"
 import { STORAGE_KEYS } from "~/services/core/storageKeys"
@@ -434,14 +435,24 @@ for (const [surface, path] of Object.entries(ACCOUNT_DOCK_SURFACES)) {
   })
 }
 
-for (const count of [16, 123]) {
-  test(`keeps ${count} selected accounts readable and reachable beside the star prompt`, async ({
+for (const [count, textSize] of [
+  [16, "default"],
+  [123, "default"],
+  [123, "extra-large"],
+] as const) {
+  const scenario =
+    textSize === "default" ? String(count) : `${count}-${textSize}`
+  test(`keeps ${count} selected accounts readable and reachable beside the star prompt with ${textSize} text`, async ({
     context,
     page,
     extensionId,
     extensionDir,
   }) => {
     const worker = await getServiceWorker(context)
+    await seedUserPreferences(worker, {
+      themeMode: "light",
+      appearance: { textSize },
+    })
     await seedStoredAccounts(
       worker,
       Array.from({ length: count }, (_, index) =>
@@ -466,6 +477,10 @@ for (const count of [16, 123]) {
     const prompt = page.getByTestId(STAR_PROMOTION_CARD_TEST_IDS.card)
     const toolbar = page.getByTestId(ids.accountListBulkToolbar)
     await expect(prompt).toBeVisible()
+    await expect(page.locator("html")).toHaveAttribute(
+      THEME_ATTRIBUTES.TEXT_SIZE,
+      textSize,
+    )
     await page.getByTestId(ids.accountListBulkManageButton).click()
     await toolbar
       .getByRole("button", { name: "Select all in this list", exact: true })
@@ -483,7 +498,7 @@ for (const count of [16, 123]) {
       page,
       extensionDir,
       ready: toolbar,
-      id: `bulk-${count}`,
+      id: `bulk-${scenario}`,
       views: [1280, 768, 440, 400, 360, 341, 320].map((width) => ({
         id: String(width),
         width,
@@ -541,7 +556,7 @@ for (const count of [16, 123]) {
       ready: scope,
       extensionDir,
       preserveHover: true,
-      id: `scope-tooltip-${count}`,
+      id: `scope-tooltip-${scenario}`,
     })
     await scope.click()
     const deselect = page.getByRole("menuitem", {
@@ -552,7 +567,7 @@ for (const count of [16, 123]) {
       page,
       ready: deselect,
       extensionDir,
-      id: `scope-menu-${count}`,
+      id: `scope-menu-${scenario}`,
     })
     await deselect.click()
     await expect(summary).toContainText("0 selected")
