@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import {
   canAutomaticallyRetryCheckinResult,
+  canManuallyRetryCheckinResult,
   isRetryableCheckinResult,
 } from "~/services/checkin/autoCheckin/execution/resultPolicy"
 import { NON_REPEAT_SAFE_CHECKIN_METHOD_IDS } from "~/services/checkin/autoCheckin/providers/registry"
@@ -79,6 +80,33 @@ describe("isRetryableCheckinResult", () => {
       expect(isRetryableCheckinResult(result)).toBe(expected)
     },
   )
+})
+
+describe("manual retry after Xishu status failure", () => {
+  const unavailable = {
+    accountId: "xishu",
+    accountName: "Xishu",
+    methodId: AUTO_CHECKIN_METHOD_IDS.XishuApiDailyCheckIn,
+    status: CHECKIN_RESULT_STATUS.FAILED,
+    reasonCode: AUTO_CHECKIN_SKIP_REASON.SOURCE_UNAVAILABLE,
+    retryable: true,
+    timestamp: 1,
+  } as const
+
+  it("only offers retry for a blocked read with an explicit retry decision", () => {
+    expect(canManuallyRetryCheckinResult(unavailable)).toBe(true)
+    for (const change of [
+      { executionReceiptId: "attempt" },
+      { retryable: false },
+      { retryable: undefined },
+      { reasonCode: AUTO_CHECKIN_SKIP_REASON.PERMISSION_DENIED },
+      { methodId: AUTO_CHECKIN_METHOD_IDS.GogogoDailyCheckIn },
+    ]) {
+      expect(canManuallyRetryCheckinResult({ ...unavailable, ...change })).toBe(
+        false,
+      )
+    }
+  })
 })
 
 describe("canAutomaticallyRetryCheckinResult", () => {

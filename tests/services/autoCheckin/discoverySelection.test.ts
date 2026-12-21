@@ -463,6 +463,7 @@ const knownSub2ApiSourceAddresses = [
   ["tokenfuture:daily-checkin", "https://tokenfuture.si"],
   ["bai-api:daily-checkin", "https://byeapi.top"],
   ["bai-api:daily-checkin", "https://api.byeapi.top"],
+  ["xishuapi:daily-checkin", "https://www.xishuapi.com"],
 ] as const satisfies readonly (readonly [CheckInMethodId, string])[]
 
 it.each(

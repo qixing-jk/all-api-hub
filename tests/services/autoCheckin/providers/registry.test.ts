@@ -42,6 +42,7 @@ import { voApiV2Provider } from "~/services/checkin/autoCheckin/providers/voapiV
 import { wongGongyiProvider } from "~/services/checkin/autoCheckin/providers/wong"
 import { xiaobaiCodeProvider } from "~/services/checkin/autoCheckin/providers/xiaobaiCode"
 import { xingyaProvider } from "~/services/checkin/autoCheckin/providers/xingya"
+import { xishuApiProvider } from "~/services/checkin/autoCheckin/providers/xishuApi"
 import type { CheckInMethodId } from "~/types/checkIn"
 
 const OFFICIAL_METHOD_SOURCE = {
@@ -216,6 +217,11 @@ describe("autoCheckinMethodRegistry", () => {
           id: "bai-api:daily-checkin",
           candidateSiteTypes: [SITE_TYPES.SUB2API],
           provider: baiApiProvider,
+        },
+        {
+          id: "xishuapi:daily-checkin",
+          candidateSiteTypes: [SITE_TYPES.SUB2API],
+          provider: xishuApiProvider,
         },
         {
           id: "loxo:daily-checkin",
@@ -490,6 +496,7 @@ describe("autoCheckinMethodRegistry", () => {
       AUTO_CHECKIN_METHOD_IDS.FreeApiDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.NexaVlinksDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.BaiApiDailyCheckIn,
+      AUTO_CHECKIN_METHOD_IDS.XishuApiDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.ChatflowsDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.ApiKeyCasaDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.HubwayDailyCheckIn,

@@ -46,8 +46,10 @@ type HttpCheckInProtocol = {
   methodId: CheckInMethodId
   statusPath: string
   status: (checked: boolean) => unknown
+  statusFailure?: { status: number; body: unknown }
   claimPath?: string
   receipt?: () => unknown
+  claimFailure?: { status: number; body: unknown }
 }
 
 // Sanitized status and receipt fields. The fixture controls the day and grant amount.
@@ -106,7 +108,26 @@ const linxiProtocol = {
   }),
 } satisfies HttpCheckInProtocol
 
+const xishuStatus = (checked: boolean) => ({
+  today: formatLocalDayKey(new Date()),
+  config: { enabled: true, checkin_enabled: true },
+  checked_in_today: checked,
+})
+
+const xishuProtocol = {
+  name: "Xishu API",
+  methodId: AUTO_CHECKIN_METHOD_IDS.XishuApiDailyCheckIn,
+  statusPath: "/api/v1/activities",
+  status: xishuStatus,
+  claimPath: "/api/v1/activities/check-in",
+  receipt: () => ({
+    status: xishuStatus(true),
+    record: { amount: "0.012300", bonus_spins_delta: 2 },
+  }),
+} as const satisfies HttpCheckInProtocol
+
 const protocols = [
+  xishuProtocol,
   {
     name: "VC",
     methodId: AUTO_CHECKIN_METHOD_IDS.VcDailyCheckIn,
@@ -467,6 +488,11 @@ async function withHttpSite<T>(
         expires_in: 3600,
       })
     if (req.method === "GET" && path === protocol.statusPath) {
+      if (protocol.statusFailure)
+        return void reply(
+          protocol.statusFailure.status,
+          protocol.statusFailure.body,
+        )
       if (protocol.methodId === gogogoProtocol.methodId && url.search)
         return void reply(400, { code: 400, message: "Unexpected query" })
       if (scenario === SCENARIOS.RejectedAfterRotation)
@@ -528,9 +554,23 @@ async function withHttpSite<T>(
           message: "Expected a bodyless claim",
         })
       if (scenario === SCENARIOS.PostUnauthorized) return void unauthorized()
+      if (protocol.claimFailure)
+        return void reply(
+          protocol.claimFailure.status,
+          protocol.claimFailure.body,
+        )
       checked = true
       if (scenario === SCENARIOS.PostMalformedAfterGrant)
         return void reply(401, {})
+      if (
+        scenario === SCENARIOS.DuplicateClaim &&
+        protocol.methodId === xishuProtocol.methodId
+      )
+        return void reply(409, {
+          code: 409,
+          message: "Conflict",
+          reason: "ACTIVITY_ALREADY_CHECKED_IN",
+        })
       if (scenario === SCENARIOS.DuplicateClaim)
         return void reply(200, { code: 0, data: protocol.receipt() })
       return void ok(protocol.receipt())
@@ -688,6 +728,354 @@ async function executeStoredCheckIn(account: SiteAccount) {
       saved.checkIn.methodKnowledge.methods[gogogoProtocol.methodId]?.status,
   }
 }
+
+describe("Xishu API daily check-in over HTTP", () => {
+  it.each([
+    [503, "source_unavailable"],
+    [504, "timeout"],
+    [403, "invalid_response"],
+    [200, "invalid_response"],
+  ])(
+    "keeps the HTTP %i classification during activity detection",
+    async (status, reason) => {
+      const { result, trace } = await withHttpSite(
+        {
+          ...xishuProtocol,
+          statusFailure: { status, body: { message: "Unavailable" } },
+        },
+        SCENARIOS.Healthy,
+        (account) =>
+          discoverCheckInMethods({
+            account,
+            config: buildCheckInConfig(),
+            methodIds: [xishuProtocol.methodId],
+          }),
+      )
+      expect(trace).toEqual(["GET /api/v1/activities"])
+      expect(result.detections[xishuProtocol.methodId]).toMatchObject({
+        outcome: "unknown",
+        reason,
+      })
+    },
+  )
+
+  it("keeps an ambiguous POST 404 eligible for readback", async () => {
+    const { result, trace } = await executeHttpScenario(
+      {
+        ...xishuProtocol,
+        claimFailure: { status: 404, body: { message: "Not found" } },
+      },
+      SCENARIOS.Healthy,
+    )
+    expect(trace).toEqual([
+      "GET /api/v1/activities",
+      "POST /api/v1/activities/check-in",
+      "GET /api/v1/activities",
+    ])
+    expect(result).toMatchObject({
+      kind: "executed",
+      result: { status: "failed", reconciliation: "not_checked" },
+    })
+  })
+
+  it.each([
+    {
+      status: 200,
+      body: { code: "ACTIVITY_DISABLED", message: "   " },
+      reasonCode: "method_disabled",
+      rawMessage: undefined,
+    },
+    {
+      status: 403,
+      body: { code: 403, reason: "ACTIVITY_MEMBERSHIP_REQUIRED", message: "" },
+      reasonCode: "permission_denied",
+      rawMessage: undefined,
+    },
+    {
+      status: 403,
+      body: {
+        code: 403,
+        reason: "ACTIVITY_MEMBERSHIP_REQUIRED",
+        message: 'Members only. {"refresh_token":"fixture-refresh"} renewed',
+      },
+      reasonCode: "permission_denied",
+      rawMessage: 'Members only. {"refresh_token":"[REDACTED]"} [REDACTED]',
+    },
+    {
+      status: 403,
+      body: {
+        code: 403,
+        reason: "ACTIVITY_MEMBERSHIP_REQUIRED",
+        message: "Members only. Bearer test-secret",
+      },
+      reasonCode: "permission_denied",
+      rawMessage: "Members only. Bearer [REDACTED]",
+    },
+    {
+      status: 200,
+      body: {
+        code: "ACTIVITY_DISABLED",
+        message: "Daily event paused. refresh_token=private",
+      },
+      reasonCode: "method_disabled",
+      rawMessage: "Daily event paused. refresh_token=[REDACTED]",
+    },
+  ])(
+    "keeps only safe site text after admission ($reasonCode, HTTP $status, $body.message)",
+    async ({ status, body, reasonCode, rawMessage }) => {
+      const { result, trace } = await executeHttpScenario(
+        { ...xishuProtocol, claimFailure: { status, body } },
+        SCENARIOS.Healthy,
+      )
+      expect(trace).toEqual([
+        "GET /api/v1/activities",
+        "POST /api/v1/activities/check-in",
+        "GET /api/v1/activities",
+      ])
+      expect(result).toMatchObject({
+        kind: "executed",
+        result: { status: "failed", reasonCode },
+      })
+      if (result.kind === "executed") {
+        expect(result.result.rawMessage).toBe(rawMessage)
+        expect(result.result.messageKey).toBeUndefined()
+        expect(
+          canAutomaticallyRetryCheckinResult(result.result, result.methodId),
+        ).toBe(false)
+      }
+    },
+  )
+
+  it.each([false, true])(
+    "redacts saved and renewed credentials after admission refresh (revalidate account: %s)",
+    async (revalidate) => {
+      const { result } = await withHttpSite(
+        {
+          ...xishuProtocol,
+          claimFailure: {
+            status: 200,
+            body: {
+              code: "ACTIVITY_DISABLED",
+              message: "Closed. expired fixture-refresh renewed rotated",
+            },
+          },
+        },
+        SCENARIOS.Renew,
+        (account) => {
+          account.sub2apiAuth = { refreshToken: "fixture-refresh" }
+          return executeSelectedCheckIn({
+            account,
+            revalidateAccount: revalidate
+              ? async (config) => {
+                  const latest = await accountSub2ApiAuthSession.getLatestAuth(
+                    account.id,
+                  )
+                  return {
+                    ...account,
+                    checkIn: config ?? account.checkIn,
+                    account_info: {
+                      ...account.account_info,
+                      access_token: latest?.accessToken ?? "",
+                    },
+                    sub2apiAuth: latest?.sub2apiAuth,
+                  }
+                }
+              : undefined,
+            globalAutomaticExecutionEnabled: true,
+            context: executionContext(),
+          })
+        },
+      )
+      expect(result).toMatchObject({
+        kind: "executed",
+        result: {
+          reasonCode: "method_disabled",
+          rawMessage: "Closed. [REDACTED] [REDACTED] [REDACTED] [REDACTED]",
+        },
+      })
+    },
+  )
+
+  it("leaves missing credentials unresolved without renewing or opening a browser", async () => {
+    const { trace, result, browserRecovery } = await withHttpSite(
+      xishuProtocol,
+      SCENARIOS.Healthy,
+      async (account) => {
+        account.account_info.access_token = ""
+        vi.mocked(accountSub2ApiAuthSession.getLatestAuth).mockResolvedValue(
+          null,
+        )
+        return discoverCheckInMethods({
+          account,
+          config: buildCheckInConfig(),
+          methodIds: [xishuProtocol.methodId],
+        })
+      },
+    )
+    expect(trace).toEqual([])
+    expect(browserRecovery).not.toHaveBeenCalled()
+    expect(result.detections[xishuProtocol.methodId]?.outcome).toBe("unknown")
+  })
+
+  it("discovers the protocol by its response on an unrelated Sub2API origin", async () => {
+    const { trace, result } = await withHttpSite(
+      xishuProtocol,
+      SCENARIOS.Healthy,
+      discover,
+    )
+    expect(result.config.selection).toEqual({
+      mode: "automatic",
+      methodId: xishuProtocol.methodId,
+    })
+    expect(trace.filter((call) => call.startsWith("POST"))).toEqual([])
+  })
+
+  it("does not confirm a lost claim from a different activity day or queue a replay", async () => {
+    const { result, trace } = await executeHttpScenario(
+      {
+        ...xishuProtocol,
+        status: (checked) => ({
+          ...xishuStatus(checked),
+          today: checked ? "2026-12-23" : "2026-12-22",
+        }),
+        receipt: () => ({
+          status: { ...xishuStatus(true), today: "2026-12-23" },
+          record: { amount: "99" },
+        }),
+      },
+      SCENARIOS.Healthy,
+    )
+    expect(trace).toEqual([
+      "GET /api/v1/activities",
+      "POST /api/v1/activities/check-in",
+      "GET /api/v1/activities",
+    ])
+    expect(result).toMatchObject({
+      kind: "executed",
+      siteDay: "2026-12-22",
+      result: { status: "uncertain" },
+    })
+    expect(result).not.toHaveProperty("result.awards")
+    if (result.kind === "executed")
+      expect(
+        canAutomaticallyRetryCheckinResult(result.result, result.methodId),
+      ).toBe(false)
+  })
+
+  it.each([
+    [{ amount: "0", bonus_spins_delta: 3 }, ["record.bonus_spins_delta"]],
+    [{ amount: "0", bonus_spins_delta: 0 }, ["record.amount"]],
+    [{ amount: "-1", bonus_spins_delta: 1.5 }, []],
+    [undefined, []],
+  ] as const)(
+    "retains only the grant reported by the activity record %j",
+    async (record, ids) => {
+      const { result } = await executeHttpScenario(
+        {
+          ...xishuProtocol,
+          receipt: () => ({ status: xishuStatus(true), record }),
+        },
+        SCENARIOS.Healthy,
+      )
+      expect(result).toMatchObject({
+        kind: "executed",
+        result: { status: "success" },
+      })
+      if (result.kind === "executed")
+        expect(result.result.awards?.map((award) => award.id) ?? []).toEqual(
+          ids,
+        )
+    },
+  )
+
+  it("does not count a concurrent check-in as a fresh grant", async () => {
+    const { result, trace } = await executeHttpScenario(
+      xishuProtocol,
+      SCENARIOS.DuplicateClaim,
+    )
+    expect(result).toMatchObject({
+      kind: "executed",
+      result: { status: "already_checked" },
+    })
+    expect(result).not.toHaveProperty("result.awards")
+    expect(trace.filter((call) => call.startsWith("POST"))).toEqual([
+      "POST /api/v1/activities/check-in",
+    ])
+  })
+
+  it.each([
+    {
+      participation_blocked: true,
+      participation_notice: "Membership required",
+    },
+    { config: { enabled: false, checkin_enabled: true } },
+    {
+      config: { enabled: true, checkin_enabled: false, lottery_enabled: true },
+    },
+    { checked_in_today: "false" },
+    { config: { enabled: true } },
+    { today: "2026-02-30" },
+  ])(
+    "never submits for disabled or inconclusive activity status %j",
+    async (fields) => {
+      const { trace, result } = await executeHttpScenario(
+        {
+          ...xishuProtocol,
+          status: () => ({ ...xishuStatus(false), ...fields }),
+        },
+        SCENARIOS.Healthy,
+      )
+      expect(trace).toEqual(["GET /api/v1/activities"])
+      expect(result.kind).not.toBe("executed")
+      if ("participation_notice" in fields)
+        expect(result).toMatchObject({
+          reason: "method_disabled",
+          rawMessage: "Membership required",
+        })
+    },
+  )
+
+  it("records the admitted activity day and separates the grant from lottery spins", async () => {
+    const { result, trace } = await executeHttpScenario(
+      xishuProtocol,
+      SCENARIOS.Healthy,
+    )
+    expect(trace).toEqual([
+      "GET /api/v1/activities",
+      "POST /api/v1/activities/check-in",
+    ])
+    expect(result).toMatchObject({
+      kind: "executed",
+      siteDay: formatLocalDayKey(),
+      result: {
+        status: "success",
+        awards: [
+          {
+            id: "record.amount",
+            asset: { kind: "quota", displayLabel: "credits" },
+            target: "wallet",
+            fulfillment: "credited",
+            amount: {
+              value: "0.0123",
+              source: { inputs: ["record.amount"] },
+            },
+          },
+          {
+            id: "record.bonus_spins_delta",
+            asset: { kind: "quota", displayLabel: "spins" },
+            target: "entitlement",
+            fulfillment: "credited",
+            amount: {
+              value: "2",
+              source: { inputs: ["record.bonus_spins_delta"] },
+            },
+          },
+        ],
+      },
+      confirmation: { kind: "observed", status: { today: "checked" } },
+    })
+  })
+})
 
 describe("Gogogo daily check-in over HTTP", () => {
   it("keeps the server date when the first status read already confirms completion", async () => {

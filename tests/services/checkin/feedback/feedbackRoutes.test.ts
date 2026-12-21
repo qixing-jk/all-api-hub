@@ -69,6 +69,18 @@ describe("registered check-in feedback status routes", () => {
       ),
     ).toContainEqual({ path: "/api/v1/checkin?timezone=Asia%2FSingapore" })
   })
+  it("offers only the timezone-aware status GET for Xishu activities", () => {
+    vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockReturnValue({
+      timeZone: "Asia/Singapore",
+    } as Intl.ResolvedDateTimeFormatOptions)
+    const routes = getCheckInFeedbackStatusRoutes(
+      SITE_TYPES.SUB2API,
+      "https://www.xishuapi.com",
+    )
+    expect(
+      routes.filter(({ path }) => path.startsWith("/api/v1/activities")),
+    ).toEqual([{ path: "/api/v1/activities?timezone=Asia%2FSingapore" }])
+  })
   it("uses Gogogo's status route without a timezone query", () => {
     expect(
       getCheckInFeedbackStatusRoutes(

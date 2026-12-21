@@ -38,7 +38,7 @@ import type {
 } from "~/types/checkIn"
 import { getDayKeyFromUnixSeconds } from "~/utils/core/dayKey"
 
-/** Gogogo reports a calendar day directly. Other period keys can represent non-midnight cycles. */
+/** Some methods report a calendar day directly. Other period keys can represent non-midnight cycles. */
 export function getReportedCheckInDay(
   methodId: CheckInMethodId | null | undefined,
   status: CheckInMethodStatus | undefined,
