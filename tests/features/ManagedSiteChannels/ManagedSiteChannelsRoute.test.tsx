@@ -1970,8 +1970,8 @@ describe("ManagedSiteChannelsRoute", () => {
 
     expect(screen.getByText("Example 12")).toBeVisible()
     expect(
-      screen.getByTestId(MANAGED_SITE_CHANNELS_TEST_IDS.deleteSelectedButton),
-    ).toBeDisabled()
+      screen.queryByTestId(MANAGED_SITE_CHANNELS_TEST_IDS.deleteSelectedButton),
+    ).not.toBeInTheDocument()
   })
 
   it("paginates the complete native collection exactly once", () => {

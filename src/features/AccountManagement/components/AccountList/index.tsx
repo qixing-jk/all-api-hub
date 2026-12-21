@@ -293,27 +293,6 @@ export default function AccountList({
           sortOrder={model.display.sortOrder}
         />
 
-        {model.bulk.isBulkMode && (
-          <AccountBulkToolbar
-            selectedAccounts={model.bulk.selectedAccounts}
-            visibleAccountIds={model.bulk.visibleAccountIdSet}
-            isBusy={model.bulk.isBulkBusy}
-            isDisabling={model.bulk.isBulkDisabling}
-            isCopying={model.bulk.isBulkCopyingInviteLinks}
-            onSelectVisible={model.bulk.handleSelectVisibleAccounts}
-            onClearVisible={model.bulk.handleClearVisibleSelection}
-            onClearAll={model.bulk.handleClearAllSelection}
-            onDeselect={(id) =>
-              model.bulk.handleToggleAccountSelection(id, false)
-            }
-            onDisable={() => void model.bulk.handleBulkDisable()}
-            onCopy={() => void model.bulk.handleBulkCopyInviteLinks()}
-            onCopySiteUrls={() => void model.bulk.handleBulkCopySiteUrls()}
-            onDelete={() => model.bulk.setIsBulkDeleteConfirmOpen(true)}
-            onExit={model.bulk.handleBulkModeExit}
-          />
-        )}
-
         {model.reordering.showGroupReorderHint ? (
           <div
             className="flex items-center gap-x-2 gap-y-density-2 border-b border-primary-soft-border bg-primary-soft px-3 py-density-1-5 text-xs leading-5 text-primary-soft-foreground"
@@ -354,6 +333,27 @@ export default function AccountList({
             items={model.display.groupedDisplayItems}
             renderItem={renderAccountListItem}
             scrollParent={virtualScrollParent}
+          />
+        )}
+
+        {model.bulk.isBulkMode && (
+          <AccountBulkToolbar
+            selectedAccounts={model.bulk.selectedAccounts}
+            visibleAccountIds={model.bulk.visibleAccountIdSet}
+            isBusy={model.bulk.isBulkBusy}
+            isDisabling={model.bulk.isBulkDisabling}
+            isCopying={model.bulk.isBulkCopyingInviteLinks}
+            onSelectVisible={model.bulk.handleSelectVisibleAccounts}
+            onClearVisible={model.bulk.handleClearVisibleSelection}
+            onClearAll={model.bulk.handleClearAllSelection}
+            onDeselect={(id) =>
+              model.bulk.handleToggleAccountSelection(id, false)
+            }
+            onDisable={() => void model.bulk.handleBulkDisable()}
+            onCopy={() => void model.bulk.handleBulkCopyInviteLinks()}
+            onCopySiteUrls={() => void model.bulk.handleBulkCopySiteUrls()}
+            onDelete={() => model.bulk.setIsBulkDeleteConfirmOpen(true)}
+            onExit={model.bulk.handleBulkModeExit}
           />
         )}
       </CardContent>

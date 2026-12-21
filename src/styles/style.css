@@ -447,6 +447,21 @@ body {
   overflow-wrap: anywhere;
 }
 
+/* Both the persistent star prompt and page toasts must clear the dock. */
+body:has([data-slot="selection-dock"]) {
+  --selection-dock-clearance: 4rem;
+}
+
+body:has([data-slot="selection-dock-hint"]) {
+  /* Leave room for two lines of translated hidden-selection feedback. */
+  --selection-dock-clearance: 7rem;
+}
+
+body:has([data-slot="selection-dock"])
+  .app-toaster:not([data-slot="toaster-portal-host"] *) {
+  margin-bottom: var(--selection-dock-clearance);
+}
+
 /* 禁用 Edge / IE 的密码显示按钮 */
 input[type="password"]::-ms-reveal,
 input[type="password"]::-ms-clear {

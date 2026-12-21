@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next"
 
 import { KiloCodeIcon } from "~/components/icons/KiloCodeIcon"
 import { ManagedSiteIcon } from "~/components/icons/ManagedSiteIcon"
+import { SelectionDock, SelectionDockAction } from "~/components/SelectionDock"
 import { Button, IconButton } from "~/components/ui"
 import {
   Popover,
@@ -61,12 +62,11 @@ export function CredentialSelectionDock({
     selected: selectedCount,
   })
   return (
-    <div className="flex h-20 justify-center">
-      <div
-        role="group"
-        aria-label={summary}
-        className="fixed bottom-3 z-30 flex max-w-[calc(100vw-1rem)] items-center gap-1 rounded-full bg-popover p-1.5 text-popover-foreground shadow-xl ring-1 ring-border max-[360px]:gap-0.5 max-[360px]:px-1"
-      >
+    <SelectionDock
+      label={summary}
+      closeLabel={clear}
+      onClose={selection.clearSelection}
+      summary={
         <CredentialSelectionDetails
           groups={groups}
           endpointScope={endpointScope}
@@ -75,36 +75,16 @@ export function CredentialSelectionDock({
           selection={selection}
           getDisplayName={getDisplayName}
         />
-        <CredentialGatewayActions
-          {...gatewayProps}
-          selectedEntries={selection.selectedEntries}
-        />
-        <IconButton
-          type="button"
-          size="none"
-          className="size-9 shrink-0 rounded-full"
-          variant="ghost"
-          aria-label={kilo}
-          onClick={onKilo}
-        >
-          <KiloCodeIcon size="sm" />
-        </IconButton>
-        <span
-          className="mx-0.5 h-5 w-px bg-border max-[360px]:mx-0"
-          aria-hidden="true"
-        />
-        <IconButton
-          type="button"
-          size="none"
-          className="size-9 shrink-0 rounded-full"
-          variant="ghost"
-          aria-label={clear}
-          onClick={selection.clearSelection}
-        >
-          <X className="size-4" />
-        </IconButton>
-      </div>
-    </div>
+      }
+    >
+      <CredentialGatewayActions
+        {...gatewayProps}
+        selectedEntries={selection.selectedEntries}
+      />
+      <SelectionDockAction aria-label={kilo} onClick={onKilo}>
+        <KiloCodeIcon size="sm" />
+      </SelectionDockAction>
+    </SelectionDock>
   )
 }
 

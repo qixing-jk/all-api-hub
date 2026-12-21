@@ -16,7 +16,9 @@ import {
   TabsTrigger,
 } from "~/components/ui"
 import { CORNERS } from "~/constants/designTokens"
-import ActionBar from "~/features/ManagedSiteModelSync/commands/ActionBar"
+import ActionBar, {
+  ModelSyncSelectionDock,
+} from "~/features/ManagedSiteModelSync/commands/ActionBar"
 import { MANAGED_SITE_MODEL_SYNC_ACTIONS } from "~/features/ManagedSiteModelSync/commands/actionState"
 import { MODEL_SYNC_EXCLUSIONS_TARGET_ID } from "~/features/ManagedSiteModelSync/exclusions/targetIds"
 import EmptyResults from "~/features/ManagedSiteModelSync/results/EmptyResults"
@@ -87,6 +89,7 @@ export function ManagedSiteModelSyncTabs({
     channelsError,
     loadChannels,
   } = model
+  const historyBusy = isAnySyncPending || isLoading || isManualRefreshPending
   return (
     <Tabs
       value={getTabValueFromIndex(selectedTab)}
@@ -135,13 +138,11 @@ export function ManagedSiteModelSyncTabs({
       <TabsContent value={TAB_VALUE.history}>
         <div className="space-y-density-4">
           <ActionBar
-            isRunning={isAnySyncPending || isLoading || isManualRefreshPending}
+            isRunning={historyBusy}
             activeAction={activeAction}
             isRefreshing={isManualRefreshPending}
-            selectedCount={historySelectedKeys.size}
             failedCount={retryableFailedRefs.length}
             onRunAll={handleRunAll}
-            onRunSelected={() => handleRunSelected(TAB_VALUE.history)}
             onRetryFailed={() => void handleRetryFailed(retryableFailedRefs)}
             onRefresh={handleRefresh}
           />
@@ -173,6 +174,16 @@ export function ManagedSiteModelSyncTabs({
               exclusions={exclusions}
             />
           )}
+          <ModelSyncSelectionDock
+            selectedCount={historySelectedKeys.size}
+            onRunSelected={() => handleRunSelected(TAB_VALUE.history)}
+            onClear={() => handleHistorySelectAll(false)}
+            disabled={historyBusy || activeAction != null}
+            loading={
+              activeAction ===
+              MANAGED_SITE_MODEL_SYNC_ACTIONS.RUN_SELECTED_HISTORY
+            }
+          />
         </div>
       </TabsContent>
       <TabsContent value={TAB_VALUE.manual}>
@@ -204,24 +215,6 @@ export function ManagedSiteModelSyncTabs({
               </Badge>
             </Button>
             <ActionGroup className="ml-auto">
-              <Button
-                onClick={() => handleRunSelected(TAB_VALUE.manual)}
-                variant="secondary"
-                disabled={
-                  isAnySyncPending ||
-                  isManualChannelRefresh ||
-                  manualSelectedKeys.size === 0
-                }
-                loading={
-                  activeAction ===
-                  MANAGED_SITE_MODEL_SYNC_ACTIONS.RUN_SELECTED_MANUAL
-                }
-              >
-                {activeAction ===
-                MANAGED_SITE_MODEL_SYNC_ACTIONS.RUN_SELECTED_MANUAL
-                  ? t("execution.actions.runningSelected")
-                  : `${t("execution.actions.runSelected")} (${manualSelectedKeys.size})`}
-              </Button>
               <Button
                 onClick={() => void handleManualChannelRefresh()}
                 variant="ghost"
@@ -285,6 +278,16 @@ export function ManagedSiteModelSyncTabs({
               }}
             />
           )}
+          <ModelSyncSelectionDock
+            selectedCount={manualSelectedKeys.size}
+            onRunSelected={() => handleRunSelected(TAB_VALUE.manual)}
+            onClear={() => handleManualSelectAll(false)}
+            disabled={isAnySyncPending || isManualChannelRefresh}
+            loading={
+              activeAction ===
+              MANAGED_SITE_MODEL_SYNC_ACTIONS.RUN_SELECTED_MANUAL
+            }
+          />
         </div>
       </TabsContent>
     </Tabs>

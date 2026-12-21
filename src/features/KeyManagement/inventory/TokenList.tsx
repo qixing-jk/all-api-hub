@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronUp, Library } from "lucide-react"
+import { ChevronDown, ChevronUp } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
 import {
@@ -44,7 +44,7 @@ import {
   type ManagedSiteBatchImportIntent,
 } from "~/types/managedSiteTokenBatchExport"
 
-import { BatchExportToolbar } from "./BatchExportToolbar"
+import { BatchExportToolbar, VisibleKeySelection } from "./BatchExportToolbar"
 
 const MANUAL_MANAGED_SITE_BATCH_IMPORT_INTENT = {
   source: MANAGED_SITE_TOKEN_BATCH_IMPORT_SOURCES.MANUAL_SELECTION,
@@ -180,7 +180,6 @@ export function TokenList(props: TokenListProps) {
     filteredEligibleEntries,
     selectedVisibleCount,
     visibleSelectionChecked,
-    selectedManagedSiteBatchItems,
     selectedEntries,
     isBatchExportSnapshotEligible,
     getSelectionProps,
@@ -383,37 +382,15 @@ export function TokenList(props: TokenListProps) {
       {inventoryFailureNotice}
       {recoveryGuidance}
       {filteredEligibleEntries.length > 0 ? (
-        <BatchExportToolbar
-          managedSiteType={managedSiteType}
-          managedSiteLabel={managedSiteLabel}
+        <VisibleKeySelection
           visibleCount={filteredEligibleEntries.length}
           selectedVisibleCount={selectedVisibleCount}
           visibleSelectionChecked={visibleSelectionChecked}
-          selectedCount={selectedManagedSiteBatchItems.length}
           showEligibilityHint={
             filteredEligibleEntries.length < filteredActionEntries.length
           }
           toggleFilteredSelection={toggleFilteredSelection}
-          clearSelection={clearSelection}
-          openBatchExportDialog={openBatchExportDialog}
-        >
-          <Button
-            size="sm"
-            type="button"
-            data-testid={KEY_MANAGEMENT_TEST_IDS.batchSaveToApiProfilesButton}
-            loading={isBatchApiProfilesSaving}
-            disabled={selectedEntries.length === 0}
-            variant="outline"
-            onClick={() => void handleBatchSaveToApiProfiles()}
-            leftIcon={<Library className="h-4 w-4" />}
-          >
-            {isBatchApiProfilesSaving
-              ? t("common:status.saving")
-              : t("batchApiCredentialProfiles.actions.open", {
-                  selectedCount: selectedEntries.length,
-                })}
-          </Button>
-        </BatchExportToolbar>
+        />
       ) : null}
 
       {isReloading && (
@@ -573,6 +550,18 @@ export function TokenList(props: TokenListProps) {
           </div>
         )}
       </div>
+
+      {filteredEligibleEntries.length > 0 && selectedEntries.length > 0 && (
+        <BatchExportToolbar
+          managedSiteType={managedSiteType}
+          managedSiteLabel={managedSiteLabel}
+          selectedCount={selectedEntries.length}
+          clearSelection={clearSelection}
+          openBatchExportDialog={openBatchExportDialog}
+          saving={isBatchApiProfilesSaving}
+          onSave={() => void handleBatchSaveToApiProfiles()}
+        />
+      )}
 
       {currentDeeplinkExportRequest && (
         <DeeplinkExportDialog

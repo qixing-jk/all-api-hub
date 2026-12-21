@@ -16,6 +16,7 @@ export const ACCOUNT_MANAGEMENT_TEST_IDS = {
   accountListUtilities: "account-management-account-list-utilities",
   accountListClearSortButton:
     "account-management-account-list-clear-sort-button",
+  accountListBulkToolbar: "account-bulk-toolbar",
   accountListBulkManageButton:
     "account-management-account-list-bulk-manage-button",
   accountListReorderButton: "account-management-account-list-reorder-button",

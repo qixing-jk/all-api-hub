@@ -30,6 +30,7 @@ import {
   setPlasmoStorageValue,
 } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+import { checkSelectionDock } from "~~/e2e/utils/selectionDock"
 
 const MANAGED_SITE_BASE_URL = "https://managed-site.example.com"
 const MANAGED_SITE_ADMIN_TOKEN = "managed-site-admin-token"
@@ -714,8 +715,7 @@ test("configures managed-site model sync scheduling and allowed models", async (
       async () =>
         (
           (await readStoredManagedSiteModelSync(context)).rateLimit as
-            | Record<string, unknown>
-            | undefined
+            Record<string, unknown> | undefined
         )?.requestsPerMinute,
     )
     .toBe(30)
@@ -727,8 +727,7 @@ test("configures managed-site model sync scheduling and allowed models", async (
       async () =>
         (
           (await readStoredManagedSiteModelSync(context)).rateLimit as
-            | Record<string, unknown>
-            | undefined
+            Record<string, unknown> | undefined
         )?.burst,
     )
     .toBe(8)
@@ -1024,6 +1023,7 @@ test("retains excluded channels in Skipped after Run All and a page reload", asy
 
 test("loads managed-site channels, deep-links into manual model sync, and runs a selected sync", async ({
   context,
+  extensionDir,
   extensionId,
   page,
 }) => {
@@ -1075,6 +1075,12 @@ test("loads managed-site channels, deep-links into manual model sync, and runs a
     page.getByRole("button", { name: "Run Selected (1)" }),
   ).toBeEnabled()
 
+  await checkSelectionDock(
+    page.getByRole("button", { name: "Run Selected (1)" }),
+    extensionDir,
+    "manual",
+    page.getByRole("cell", { name: "101" }),
+  )
   await page.getByRole("button", { name: "Run Selected (1)" }).click()
 
   await expect(page.getByText("Sync completed: 1/1 succeeded")).toBeVisible()
@@ -1086,6 +1092,22 @@ test("loads managed-site channels, deep-links into manual model sync, and runs a
   ).toBeVisible()
   await expect(page.getByText("Successful")).toBeVisible()
 
+  await page.getByRole("tab", { name: "Execution History" }).click()
+  await expect(
+    page.getByRole("tab", { name: "Execution History", selected: true }),
+  ).toBeVisible()
+  const selectHistory = page.getByRole("checkbox", {
+    name: "Select all channels",
+  })
+  await selectHistory.check()
+  await checkSelectionDock(
+    page.getByRole("button", { name: "Run Selected (1)" }),
+    extensionDir,
+    "history",
+    selectHistory,
+  )
+  await page.getByRole("button", { name: "Cancel selection" }).click()
+  await expect(selectHistory).not.toBeChecked()
   expect(updatePayloads).toContainEqual(
     expect.objectContaining({
       id: 101,
@@ -1157,9 +1179,9 @@ test("applies model redirect mapping during selected managed-site model sync thr
     .filter({ has: page.getByRole("cell", { name: "101", exact: true }) })
     .getByRole("checkbox")
   await expect(channelCheckbox).not.toBeChecked()
-  await expect(
-    page.getByRole("button", { name: "Run Selected (0)" }),
-  ).toBeDisabled()
+  await expect(page.getByRole("button", { name: /Run Selected/ })).toHaveCount(
+    0,
+  )
   await channelCheckbox.check()
   await expect(
     page.getByRole("button", { name: "Run Selected (1)" }),

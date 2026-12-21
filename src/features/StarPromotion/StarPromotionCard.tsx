@@ -115,7 +115,7 @@ export function StarPromotionCard() {
         // becomes a full-width bar with even margins, because a fixed,
         // right-anchored card reads as off-centre there. The bottom padding
         // keeps it clear of the mobile browser's safe area.
-        "pb-safe-bottom fixed right-4 bottom-4 left-4 sm:left-auto sm:w-96",
+        "fixed right-4 bottom-4 left-4 mb-(--selection-dock-clearance) pb-safe-bottom sm:left-auto sm:w-96",
       )}
     >
       <StarPromotionCardView

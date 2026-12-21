@@ -72,6 +72,7 @@ import { seedMockAccountFixture } from "~~/e2e/utils/mockedSite/accountFixtures"
 import { parallelizeShardableSpec } from "~~/e2e/utils/parallelizeShardableSpec"
 import { createPendingPostAssertion } from "~~/e2e/utils/pendingRequest"
 import { isRealSiteTestTokenName } from "~~/e2e/utils/realSite/keyManagement"
+import { checkSelectionDock } from "~~/e2e/utils/selectionDock"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 import { createDeferred } from "~~/tests/test-utils/deferred"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
@@ -1170,6 +1171,7 @@ test("deletes an existing token from key management and shows the empty state", 
 
 test("filters keys by search query and shows the no-results state", async ({
   context,
+  extensionDir,
   extensionId,
   page,
 }) => {
@@ -1201,7 +1203,19 @@ test("filters keys by search query and shows the no-results state", async ({
   )
   await expect(searchInput).toBeVisible()
 
+  await page.getByRole("checkbox", { name: /eligible keys selected/ }).click()
+  const save = page.getByTestId(
+    KEY_MANAGEMENT_TEST_IDS.batchSaveToApiProfilesButton,
+  )
+  await expect(save).toBeEnabled()
+  await checkSelectionDock(
+    save,
+    extensionDir,
+    "keys",
+    page.getByRole("heading", { name: "Beta Key" }),
+  )
   await searchInput.fill("Alpha")
+  await expect(save).toHaveAccessibleName("Save to API credential library (2)")
   await expect(page.getByRole("heading", { name: "Alpha Key" })).toBeVisible()
   await expect(page.getByRole("heading", { name: "Beta Key" })).toHaveCount(0)
 

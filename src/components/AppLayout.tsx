@@ -47,7 +47,10 @@ export function AppLayout({ children }: AppLayoutProps) {
                   </UpdateLogDialogProvider>
                 </ChannelDialogProvider>
               </ReleaseUpdateStatusProvider>
-              <ThemeAwareToaster reverseOrder={false} />
+              <ThemeAwareToaster
+                reverseOrder={false}
+                containerClassName="app-toaster"
+              />
             </ToasterPortalProvider>
           </ThemeProvider>
         </FeatureGuidanceProvider>

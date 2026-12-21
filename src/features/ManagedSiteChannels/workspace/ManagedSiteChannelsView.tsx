@@ -10,8 +10,10 @@ import {
   Trash2,
 } from "lucide-react"
 import { useRef, type ReactNode } from "react"
+import { useTranslation } from "react-i18next"
 
 import { PageHeader } from "~/components/PageHeader"
+import { SelectionDock, SelectionDockAction } from "~/components/SelectionDock"
 import Tooltip from "~/components/Tooltip"
 import { Badge, ConfirmDialog, IconButton, Input } from "~/components/ui"
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/Alert"
@@ -92,6 +94,7 @@ export function ManagedSiteChannelsView({
   siteTypeLabel,
   filterDialog,
 }: ManagedSiteChannelsViewProps) {
+  const { t } = useTranslation("ui")
   const searchInputRef = useRef<HTMLInputElement | null>(null)
   // Show an exact locator without submitting it to the fuzzy search filter.
   const searchInputValue = state.searchValue || state.channelIdFilterValue
@@ -121,6 +124,11 @@ export function ManagedSiteChannelsView({
     state.statusFilterValues.length
       ? labels.emptyFiltered
       : labels.emptyNoChannels
+  const showMigrate = state.migrationMode && capabilities.canMigrateSelected
+  const showDelete = !state.migrationMode && capabilities.canDeleteSelected
+  const showSync = !state.migrationMode && capabilities.canSyncSelected
+  const getSelectedRowKeys = () =>
+    selectedRows.map((row) => row.original.rowKey)
   const isSelectedSyncing = selectedRows.some((row) => row.original.isSyncing)
   const isInitialLoading =
     state.isLoading &&
@@ -152,7 +160,7 @@ export function ManagedSiteChannelsView({
 
   return (
     <div
-      className="space-y-density-4 py-density-4 sm:py-density-6 px-4 sm:px-6"
+      className="space-y-density-4 px-4 py-density-4 sm:px-6 sm:py-density-6"
       data-options-page-pending={isInitialLoading ? "" : undefined}
     >
       <PageHeader
@@ -286,8 +294,8 @@ export function ManagedSiteChannelsView({
             onRefresh={callbacks.onRefresh}
           />
 
-          <div className="border-border overflow-hidden rounded-lg border">
-            <div className="border-border bg-surface-subtle dark:bg-background/30 gap-y-density-3 py-density-3 flex flex-col gap-x-3 border-b px-3 md:flex-row md:flex-wrap md:items-center">
+          <div className="overflow-hidden rounded-lg border border-border">
+            <div className="flex flex-col gap-x-3 gap-y-density-3 border-b border-border bg-surface-subtle px-3 py-density-3 md:flex-row md:flex-wrap md:items-center dark:bg-background/30">
               <div className="relative w-full md:max-w-xs">
                 <Input
                   ref={searchInputRef}
@@ -308,10 +316,10 @@ export function ManagedSiteChannelsView({
                   className="ps-9"
                   data-testid={MANAGED_SITE_CHANNELS_TEST_IDS.searchInput}
                 />
-                <ListFilter className="text-muted-foreground absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2" />
+                <ListFilter className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               </div>
 
-              <div className="gap-y-density-2 md:gap-y-density-2 grid grid-cols-2 gap-x-2 md:flex md:flex-1 md:items-center md:gap-x-2">
+              <div className="grid grid-cols-2 gap-x-2 gap-y-density-2 md:flex md:flex-1 md:items-center md:gap-x-2 md:gap-y-density-2">
                 <Popover>
                   <PopoverTrigger asChild>
                     <Button
@@ -323,7 +331,7 @@ export function ManagedSiteChannelsView({
                     >
                       {labels.status}
                       {state.statusFilterValues.length > 0 ? (
-                        <span className="text-muted-foreground ml-2 text-xs">
+                        <span className="ml-2 text-xs text-muted-foreground">
                           ({state.statusFilterValues.length})
                         </span>
                       ) : null}
@@ -331,16 +339,16 @@ export function ManagedSiteChannelsView({
                   </PopoverTrigger>
                   <PopoverContent className="w-64" align="start">
                     <div className="space-y-density-2">
-                      <p className="text-muted-foreground text-xs font-medium">
+                      <p className="text-xs font-medium text-muted-foreground">
                         {labels.statusLabel}
                       </p>
                       <div className="space-y-density-2">
                         {uniqueStatusValues.map((value) => (
                           <div
                             key={value}
-                            className="gap-y-density-2 flex items-center justify-between gap-x-2"
+                            className="flex items-center justify-between gap-x-2 gap-y-density-2"
                           >
-                            <div className="gap-y-density-2 flex items-center gap-x-2">
+                            <div className="flex items-center gap-x-2 gap-y-density-2">
                               <Checkbox
                                 id={`status-${value}`}
                                 checked={state.statusFilterValues.includes(
@@ -357,7 +365,7 @@ export function ManagedSiteChannelsView({
                                 {labels.statusLabels[value] ?? value}
                               </Label>
                             </div>
-                            <span className="text-muted-foreground text-xs">
+                            <span className="text-xs text-muted-foreground">
                               {statusCounts?.get(value) ?? 0}
                             </span>
                           </div>
@@ -402,21 +410,7 @@ export function ManagedSiteChannelsView({
                   </DropdownMenuContent>
                 </DropdownMenu>
 
-                <div className="gap-y-density-2 md:gap-y-density-2 col-span-2 grid grid-cols-2 gap-x-2 md:ml-auto md:flex md:items-center md:justify-end md:gap-x-2">
-                  {state.migrationMode && capabilities.canMigrateSelected ? (
-                    <Button
-                      variant="outline"
-                      disabled={!selectedCount}
-                      onClick={() =>
-                        callbacks.onMigrateSelected(
-                          selectedRows.map((row) => row.original.rowKey),
-                        )
-                      }
-                      leftIcon={<ArrowRightLeft className="h-4 w-4" />}
-                    >
-                      {labels.migrateSelected}
-                    </Button>
-                  ) : null}
+                <div className="col-span-2 grid gap-x-2 gap-y-density-2 empty:hidden md:ml-auto md:flex md:items-center md:justify-end md:gap-x-2 md:gap-y-density-2">
                   {state.migrationMode && capabilities.canMigrateFiltered ? (
                     <Button
                       variant="outline"
@@ -431,37 +425,9 @@ export function ManagedSiteChannelsView({
                       {labels.migrateFiltered}
                     </Button>
                   ) : null}
-                  {!state.migrationMode && capabilities.canDeleteSelected ? (
-                    <Button
-                      variant="outline"
-                      disabled={!selectedCount || isDeleteReplayBlocked}
-                      data-testid={
-                        MANAGED_SITE_CHANNELS_TEST_IDS.deleteSelectedButton
-                      }
-                      onClick={callbacks.onDeleteSelected}
-                      leftIcon={<Trash2 className="h-4 w-4" />}
-                    >
-                      {labels.deleteSelected}
-                    </Button>
-                  ) : null}
-                  {!state.migrationMode && capabilities.canSyncSelected ? (
-                    <Button
-                      variant="outline"
-                      disabled={!selectedCount || isSelectedSyncing}
-                      loading={isSelectedSyncing}
-                      onClick={() =>
-                        void callbacks.onSyncSelected(
-                          selectedRows.map((row) => row.original.rowKey),
-                        )
-                      }
-                      leftIcon={<RefreshCw className="h-4 w-4" />}
-                    >
-                      {isSelectedSyncing
-                        ? labels.rowActions.syncing
-                        : labels.syncSelected}
-                    </Button>
-                  ) : !state.migrationMode &&
-                    capabilities.modelSyncUnavailableReason ? (
+                  {!state.migrationMode &&
+                  !capabilities.canSyncSelected &&
+                  capabilities.modelSyncUnavailableReason ? (
                     <Tooltip
                       content={capabilities.modelSyncUnavailableReason}
                       anchorAsChild
@@ -511,6 +477,55 @@ export function ManagedSiteChannelsView({
               onPaginationChange={callbacks.onPaginationChange}
             />
           </div>
+          {selectedCount > 0 && (showMigrate || showDelete || showSync) && (
+            <SelectionDock
+              label={t("multiSelect.filteredSelectedCount", {
+                count: selectedCount,
+              })}
+              closeLabel={t("multiSelect.cancelSelected")}
+              onClose={() => table.resetRowSelection()}
+            >
+              {showMigrate ? (
+                <SelectionDockAction
+                  aria-label={labels.migrateSelected}
+                  onClick={() =>
+                    callbacks.onMigrateSelected(getSelectedRowKeys())
+                  }
+                >
+                  <ArrowRightLeft className="h-4 w-4" />
+                </SelectionDockAction>
+              ) : null}
+              {showDelete ? (
+                <SelectionDockAction
+                  variant="destructiveGhost"
+                  aria-label={labels.deleteSelected}
+                  disabled={isDeleteReplayBlocked}
+                  data-testid={
+                    MANAGED_SITE_CHANNELS_TEST_IDS.deleteSelectedButton
+                  }
+                  onClick={callbacks.onDeleteSelected}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </SelectionDockAction>
+              ) : null}
+              {showSync ? (
+                <SelectionDockAction
+                  aria-label={
+                    isSelectedSyncing
+                      ? labels.rowActions.syncing
+                      : labels.syncSelected
+                  }
+                  disabled={isSelectedSyncing}
+                  loading={isSelectedSyncing}
+                  onClick={() =>
+                    void callbacks.onSyncSelected(getSelectedRowKeys())
+                  }
+                >
+                  <RefreshCw className="h-4 w-4" />
+                </SelectionDockAction>
+              ) : null}
+            </SelectionDock>
+          )}
         </>
       )}
 

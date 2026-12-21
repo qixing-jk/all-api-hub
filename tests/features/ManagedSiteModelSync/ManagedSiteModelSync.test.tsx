@@ -228,6 +228,14 @@ function render(ui: ReactNode) {
   return rtlRender(<I18nextProvider i18n={testI18n}>{ui}</I18nextProvider>)
 }
 
+function expectRunSelectedHidden() {
+  expect(
+    screen.queryByRole("button", {
+      name: /managedSiteModelSync:execution\.actions\.runSelected/,
+    }),
+  ).not.toBeInTheDocument()
+}
+
 function createExecution(
   channelName: string,
   channelId: number,
@@ -2349,11 +2357,7 @@ describe("ManagedSiteModelSync page", () => {
         "managedSiteModelSync:execution.table.resourceUnavailable",
       )
       expect(within(row).getByRole("checkbox")).not.toBeChecked()
-      expect(
-        screen.getByRole("button", {
-          name: "managedSiteModelSync:execution.actions.runSelected (0)",
-        }),
-      ).toBeDisabled()
+      expectRunSelectedHidden()
       expect(mockSendRuntimeMessage).not.toHaveBeenCalledWith(
         ModelSyncMessageTypes.TriggerSelected,
         expect.anything(),
@@ -2425,7 +2429,7 @@ describe("ManagedSiteModelSync page", () => {
           selected: true,
         }),
       ).toBeVisible()
-      const runSelectedButton = screen.getByRole("button", {
+      const runSelectedButton = screen.queryByRole("button", {
         name: `managedSiteModelSync:execution.actions.runSelected (${selected ? 1 : 0})`,
       })
       if (selected) {
@@ -2433,7 +2437,7 @@ describe("ManagedSiteModelSync page", () => {
         expect(runSelectedButton).toBeEnabled()
       } else {
         expect(within(currentRow).getByRole("checkbox")).not.toBeChecked()
-        expect(runSelectedButton).toBeDisabled()
+        expect(runSelectedButton).not.toBeInTheDocument()
       }
       expect(mockSendRuntimeMessage).not.toHaveBeenCalledWith(
         ModelSyncMessageTypes.TriggerSelected,
@@ -2534,11 +2538,7 @@ describe("ManagedSiteModelSync page", () => {
       await screen.findByText("Selected resource#same-id")
     ).closest("tr")!
     expect(within(newRow).getByRole("checkbox")).not.toBeChecked()
-    expect(
-      screen.getByRole("button", {
-        name: "managedSiteModelSync:execution.actions.runSelected (0)",
-      }),
-    ).toBeDisabled()
+    expectRunSelectedHidden()
   })
 
   it.each([
@@ -3048,11 +3048,7 @@ describe("ManagedSiteModelSync page", () => {
     expect(alphaRow).toBeTruthy()
 
     fireEvent.click(within(alphaRow!).getByRole("checkbox"))
-    expect(
-      screen.getByRole("button", {
-        name: "managedSiteModelSync:execution.actions.runSelected (0)",
-      }),
-    ).toBeDisabled()
+    expectRunSelectedHidden()
 
     fireEvent.click(selectAllCheckbox)
     expect(
@@ -3062,11 +3058,7 @@ describe("ManagedSiteModelSync page", () => {
     ).toBeEnabled()
 
     fireEvent.click(selectAllCheckbox)
-    expect(
-      screen.getByRole("button", {
-        name: "managedSiteModelSync:execution.actions.runSelected (0)",
-      }),
-    ).toBeDisabled()
+    expectRunSelectedHidden()
 
     expect(mockStartProductAnalyticsAction).toHaveBeenCalledWith(
       resultsTableAnalyticsContext(
@@ -3369,11 +3361,7 @@ describe("ManagedSiteModelSync page", () => {
     ).toBeEnabled()
 
     fireEvent.click(selectAllCheckbox)
-    expect(
-      screen.getByRole("button", {
-        name: "managedSiteModelSync:execution.actions.runSelected (0)",
-      }),
-    ).toBeDisabled()
+    expectRunSelectedHidden()
 
     expect(mockStartProductAnalyticsAction).toHaveBeenCalledWith(
       resultsTableAnalyticsContext(
@@ -3579,11 +3567,7 @@ describe("ManagedSiteModelSync page", () => {
         },
       }),
     )
-    expect(
-      screen.getByRole("button", {
-        name: "managedSiteModelSync:execution.actions.runSelected (0)",
-      }),
-    ).toBeDisabled()
+    expectRunSelectedHidden()
   })
 
   it("keeps manual run-selected busy through rejection cleanup and permits retry", async () => {

@@ -9,7 +9,9 @@ import type { ReactNode } from "react"
 import { I18nextProvider } from "react-i18next"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-import ActionBar from "~/features/ManagedSiteModelSync/commands/ActionBar"
+import ActionBar, {
+  ModelSyncSelectionDock,
+} from "~/features/ManagedSiteModelSync/commands/ActionBar"
 import { MANAGED_SITE_MODEL_SYNC_ACTIONS } from "~/features/ManagedSiteModelSync/commands/actionState"
 import EmptyResults from "~/features/ManagedSiteModelSync/results/EmptyResults"
 import FilterBar, {
@@ -232,12 +234,17 @@ describe("ManagedSiteModelSync components", () => {
       <>
         <ActionBar
           isRunning={false}
-          selectedCount={2}
           failedCount={1}
           onRunAll={onRunAll}
-          onRunSelected={onRunSelected}
           onRetryFailed={onRetryFailed}
           onRefresh={onRefresh}
+        />
+        <ModelSyncSelectionDock
+          selectedCount={2}
+          onRunSelected={onRunSelected}
+          onClear={vi.fn()}
+          disabled={false}
+          loading={false}
         />
         <FilterBar
           status={MODEL_SYNC_FILTER_STATUSES.All}
@@ -320,16 +327,26 @@ describe("ManagedSiteModelSync components", () => {
     "marks only action %s busy while locking sibling actions",
     (activeAction, pendingName) => {
       render(
-        <ActionBar
-          isRunning={false}
-          activeAction={activeAction}
-          selectedCount={2}
-          failedCount={1}
-          onRunAll={vi.fn()}
-          onRunSelected={vi.fn()}
-          onRetryFailed={vi.fn()}
-          onRefresh={vi.fn()}
-        />,
+        <>
+          <ActionBar
+            isRunning={false}
+            activeAction={activeAction}
+            failedCount={1}
+            onRunAll={vi.fn()}
+            onRetryFailed={vi.fn()}
+            onRefresh={vi.fn()}
+          />
+          <ModelSyncSelectionDock
+            selectedCount={2}
+            onRunSelected={vi.fn()}
+            onClear={vi.fn()}
+            disabled
+            loading={
+              activeAction ===
+              MANAGED_SITE_MODEL_SYNC_ACTIONS.RUN_SELECTED_HISTORY
+            }
+          />
+        </>,
       )
 
       const activeButton = screen.getByRole("button", { name: pendingName })
@@ -350,10 +367,8 @@ describe("ManagedSiteModelSync components", () => {
       <ActionBar
         isRunning
         activeAction={null}
-        selectedCount={2}
         failedCount={1}
         onRunAll={vi.fn()}
-        onRunSelected={vi.fn()}
         onRetryFailed={vi.fn()}
         onRefresh={vi.fn()}
       />,
