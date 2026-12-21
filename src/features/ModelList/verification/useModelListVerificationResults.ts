@@ -4,6 +4,7 @@ import type { useModelListData } from "~/features/ModelList/catalog/useModelList
 import { MODEL_LIST_SORT_MODES } from "~/features/ModelList/filtering/sortModes"
 import {
   applyVerificationResultView,
+  DEFAULT_MODEL_LIST_VERIFICATION_RESULT_FILTERS,
   getModelListVerificationHistoryTarget,
   type ModelListVerificationResultFilter,
 } from "~/features/ModelList/verification/verificationResultFilters"
@@ -20,35 +21,49 @@ interface ModelListDisplayedResultCountFilters extends ModelListDisplayedResultC
 
 type ModelListVerificationResultsInput = Pick<
   ReturnType<typeof useModelListData>,
+  | "searchTerm"
+  | "showFreeModelsOnly"
   | "filteredModels"
   | "selectedVerificationResults"
   | "sortMode"
+  | "getFreeRecoveryCandidates"
   | "getFilteredModels"
   | "getFilteredResultCount"
 >
 
 /** Keeps displayed rows and result-count previews on the same history projection. */
 export function useModelListVerificationResults({
+  searchTerm,
+  showFreeModelsOnly,
   filteredModels,
   selectedVerificationResults,
   sortMode,
+  getFreeRecoveryCandidates,
   getFilteredModels,
   getFilteredResultCount,
 }: ModelListVerificationResultsInput) {
+  const checkRecovery = Boolean(showFreeModelsOnly && searchTerm.trim())
+  const restricted =
+    selectedVerificationResults.length !==
+    DEFAULT_MODEL_LIST_VERIFICATION_RESULT_FILTERS.length
+  // Removing the free-only constraint yields a superset of the current history targets.
+  const recoveryCandidates = useMemo(
+    () => (checkRecovery && restricted ? getFreeRecoveryCandidates() : null),
+    [checkRecovery, restricted, getFreeRecoveryCandidates],
+  )
   const modelVerificationTargets = useMemo(() => {
-    return filteredModels.reduce<ApiVerificationHistoryTarget[]>(
-      (acc, item) => {
-        const historyTarget = getModelListVerificationHistoryTarget(item)
-        if (historyTarget) {
-          acc.push(historyTarget)
-        }
+    return (recoveryCandidates ?? filteredModels).reduce<
+      ApiVerificationHistoryTarget[]
+    >((acc, item) => {
+      const historyTarget = getModelListVerificationHistoryTarget(item)
+      if (historyTarget) {
+        acc.push(historyTarget)
+      }
 
-        return acc
-      },
-      [],
-    )
-  }, [filteredModels])
-  const { summariesByKey: verificationSummariesByKey } =
+      return acc
+    }, [])
+  }, [filteredModels, recoveryCandidates])
+  const { summariesByKey: verificationSummariesByKey, isReady } =
     useVerificationResultHistorySummaries(modelVerificationTargets)
   const displayedModels = useMemo(
     () =>
@@ -96,7 +111,20 @@ export function useModelListVerificationResults({
     ],
   )
 
+  const recoverableFreeConflict =
+    checkRecovery &&
+    !displayedModels.length &&
+    (recoveryCandidates
+      ? (modelVerificationTargets.length === 0 || isReady) &&
+        applyVerificationResultView(recoveryCandidates, {
+          selectedResults: selectedVerificationResults,
+          shouldSortByLatency: false,
+          verificationSummariesByKey,
+        }).length > 0
+      : getFilteredResultCount({ showFreeModelsOnly: false }) > 0)
+
   return {
+    recoverableFreeConflict,
     displayedModels,
     getDisplayedResultCount,
     verificationSummariesByKey,

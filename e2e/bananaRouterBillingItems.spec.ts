@@ -10,6 +10,10 @@ import {
   stubLlmMetadataIndex,
 } from "~~/e2e/utils/commonUserFlows"
 import { getServiceWorker } from "~~/e2e/utils/extensionState"
+import {
+  closeModelListEditor,
+  openModelListEditor,
+} from "~~/e2e/utils/modelListDisclosure"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 
 test("shows 12-hour cache writes, SVG authoring, Seedream Pro buckets and video input surcharges", async ({
@@ -180,9 +184,10 @@ test("shows 12-hour cache writes, SVG authoring, Seedream Pro buckets and video 
       .first()
       .locator('[data-slot="card"]')
 
-  const modelSearch = page.getByPlaceholder(
-    "Enter model name or description...",
-  )
+  const modelSearch = page.getByRole("textbox", {
+    name: "Search Models",
+    exact: true,
+  })
   const tokenCard = cardForModel("billing-token-model")
   const tokenRates = tokenCard.getByRole("table", { name: "Price tiers" })
   await expect(
@@ -301,7 +306,7 @@ test("shows 12-hour cache writes, SVG authoring, Seedream Pro buckets and video 
   // With no conditional rates, the weighted breakdown is the entire panel.
   const singleRouteCard = cardForModel("single-route-model")
   await page
-    .getByPlaceholder("Enter model name or description...")
+    .getByRole("textbox", { name: "Search Models", exact: true })
     .fill("single-route-model")
   await expect(singleRouteCard).toBeVisible()
   await singleRouteCard.getByRole("button", { name: "Details Expand" }).click()
@@ -309,6 +314,7 @@ test("shows 12-hour cache writes, SVG authoring, Seedream Pro buckets and video 
     name: /Price breakdown/,
   })
   await expect(breakdown).toBeVisible()
+  await openModelListEditor(page, "view")
   const currency = page.getByRole("combobox", { name: "Price currency" })
   await expect(currency).toHaveText("Original")
   await expect(breakdown).toContainText("Original ¥16.18")
@@ -316,6 +322,7 @@ test("shows 12-hour cache writes, SVG authoring, Seedream Pro buckets and video 
   await expect(breakdown).toContainText("$6.944444 ×")
   await currency.click()
   await page.getByRole("option", { name: "CNY (¥)" }).click()
+  await closeModelListEditor(page)
   await expect(breakdown).toContainText("¥10 ×")
   await expect(breakdown).toContainText("¥50 ×")
   await expect(singleRouteCard.getByText("Base rates")).toHaveCount(0)

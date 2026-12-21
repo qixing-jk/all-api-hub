@@ -19,7 +19,7 @@ import {
   MODEL_MANAGEMENT_SOURCE_KINDS,
 } from "~/features/ModelList/catalog/modelManagementSources"
 import { ModelSourceUrlActions } from "~/features/ModelList/catalog/ModelSourceUrlActions"
-import { formatModelListSourceLabel } from "~/features/ModelList/catalog/sourceLabels"
+import { modelOfferSourceLabel } from "~/features/ModelList/catalog/sourceLabels"
 import { AccountModelGroupSelect } from "~/features/ModelList/groups/AccountModelGroupSelect"
 import {
   type ActiveModelGroupContext,
@@ -77,7 +77,6 @@ import {
 import type { ApiVerificationHistorySummary } from "~/services/verification/verificationResultHistory"
 import { isProdBuild } from "~/utils/core/environment"
 import { createLogger } from "~/utils/core/logger"
-import { tryParseUrl } from "~/utils/core/urlParsing"
 
 import { ModelExternalLink } from "../ModelCardActions"
 import { projectModelCard } from "../modelCardProjection"
@@ -335,27 +334,11 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
   const isProviderCatalogSource =
     sourceIdentity?.kind === MODEL_LIST_SOURCE_IDENTITY_KINDS.PROVIDER_CATALOG
 
-  const catalogUrl = isProviderCatalogSource
-    ? tryParseUrl(sourceIdentity.catalogUrl)
-    : null
-  const publicCatalogUrl =
-    catalogUrl?.protocol === "https:" || catalogUrl?.protocol === "http:"
-      ? catalogUrl.href
-      : undefined
-
-  const sourceLabel = formatModelListSourceLabel(
+  const sourceLabel = modelOfferSourceLabel(
+    t,
     source,
-    {
-      formatProfileLabel: ({ name, host }) =>
-        t("sourceLabels.profileBadge", { name, host }),
-      formatProviderCatalogLabel: ({ providerName }) =>
-        publicCatalogUrl
-          ? t("sourceLabels.publicCatalogBadge", { provider: providerName })
-          : t("sourceLabels.providerCatalogBadge", { provider: providerName }),
-      formatPersonalizedCatalogLabel: ({ accountName }) =>
-        t("sourceLabels.personalizedCatalogBadge", { account: accountName }),
-    },
     sourceIdentity,
+    showSourceHost,
   )
   const handleFilterAccount =
     !isProviderCatalogSource &&
@@ -475,13 +458,9 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
         }
       : undefined
 
-  const compactSourceLabel = showSourceHost
-    ? sourceLabel.label
-    : sourceLabel.accountLabel || sourceLabel.label
-
   const showGroupControl = canSelect && groupContext.usableGroups.length > 0
   const isScopePair = Boolean(
-    showGroupControl && compactSourceLabel && !isProviderCatalogSource,
+    showGroupControl && sourceLabel.compactLabel && !isProviderCatalogSource,
   )
   const groupControl = showGroupControl && (
     <AccountModelGroupSelect
@@ -508,22 +487,22 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
       accountFilter={
         handleFilterAccount
           ? {
-              label: compactSourceLabel,
+              label: sourceLabel.compactLabel,
               active: isAccountFilterActive,
               onToggle: handleFilterAccount,
             }
           : undefined
       }
       sourceBadge={
-        !handleFilterAccount && compactSourceLabel
+        !handleFilterAccount && sourceLabel.compactLabel
           ? {
-              label: compactSourceLabel,
+              label: sourceLabel.compactLabel,
               title: sourceLabel.title ?? sourceLabel.label,
             }
           : undefined
       }
     />
-  ) : publicCatalogUrl ? (
+  ) : sourceLabel.publicCatalogUrl ? (
     <>
       <Badge
         asChild
@@ -532,25 +511,25 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
         className="max-w-full min-w-0"
       >
         <ModelExternalLink
-          href={publicCatalogUrl}
+          href={sourceLabel.publicCatalogUrl}
           target="_blank"
           rel="noreferrer noopener"
         >
-          <span className="min-w-0 truncate">{compactSourceLabel}</span>
+          <span className="min-w-0 truncate">{sourceLabel.compactLabel}</span>
         </ModelExternalLink>
       </Badge>
-      {sourceIdentity.hasSelectedAccount && (
+      {isProviderCatalogSource && sourceIdentity.hasSelectedAccount && (
         <ModelSourceUrlActions source={source} />
       )}
     </>
-  ) : compactSourceLabel ? (
+  ) : sourceLabel.compactLabel ? (
     <Badge
       variant="outline"
       size="default"
       className="shrink-0 whitespace-nowrap"
       title={sourceLabel.title ?? sourceLabel.label}
     >
-      <span>{compactSourceLabel}</span>
+      <span>{sourceLabel.compactLabel}</span>
     </Badge>
   ) : null
 

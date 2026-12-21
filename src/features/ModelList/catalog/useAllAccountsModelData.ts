@@ -228,45 +228,59 @@ export function useAllAccountsModelData(
     return error?.code === MODEL_LIST_DATA_ERROR_CODES.INVALID_FORMAT
   })
 
-  const loadPricingData = useCallback(async () => {
-    // Invalidate shared provider snapshots once, before any account starts a
-    // replacement fetch, so one refresh preserves cross-account coalescing.
-    const invalidated = new Set<() => void>()
-    for (const target of loadTargets) {
-      if (
-        target.readiness.route ===
-        MODEL_LIST_ACCOUNT_SOURCE_ROUTES.DirectPricing
-      ) {
-        const invalidate = target.readiness.modelPricing.invalidateCache
-        if (invalidate && !invalidated.has(invalidate)) {
-          invalidated.add(invalidate)
-          invalidate.call(target.readiness.modelPricing)
+  const refreshTargets = useCallback(
+    async (
+      targets: typeof loadTargets,
+      { fullRefresh }: { fullRefresh: boolean },
+    ) => {
+      // Only full refreshes replace shared snapshots. Invalidate each once
+      // before fetching so accounts can still share the replacement request.
+      const invalidated = new Set<() => void>()
+      for (const target of targets) {
+        if (
+          fullRefresh &&
+          target.readiness.route ===
+            MODEL_LIST_ACCOUNT_SOURCE_ROUTES.DirectPricing
+        ) {
+          const invalidate = target.readiness.modelPricing.invalidateCache
+          if (invalidate && !invalidated.has(invalidate)) {
+            invalidated.add(invalidate)
+            invalidate.call(target.readiness.modelPricing)
+          }
         }
       }
-    }
-    await Promise.all(
-      loadTargets.map(async (target) => {
-        if (
-          target.readiness.route ===
-          MODEL_LIST_ACCOUNT_SOURCE_ROUTES.ProviderCatalog
-        ) {
-          await invalidateProviderModelCatalogCaches({
-            queryClient,
-            sourceId: target.readiness.providerModelCatalog.source.id,
+      await Promise.all(
+        targets.map(async (target) => {
+          if (
+            target.readiness.route ===
+            MODEL_LIST_ACCOUNT_SOURCE_ROUTES.ProviderCatalog
+          ) {
+            const { providerModelCatalog } = target.readiness
+            // Account retries can reuse the shared public fallback if personalization still fails.
+            if (fullRefresh || !providerModelCatalog.personalized)
+              await invalidateProviderModelCatalogCaches({
+                queryClient,
+                sourceId: providerModelCatalog.source.id,
+              })
+          } else {
+            await modelPricingCache.invalidate(
+              createModelPricingCacheKey(target.account),
+            )
+          }
+          await queryClient.invalidateQueries({
+            queryKey: createAllAccountsModelLoadTargetQueryKey(target),
+            exact: true,
+            refetchType: "active",
           })
-        } else {
-          await modelPricingCache.invalidate(
-            createModelPricingCacheKey(target.account),
-          )
-        }
-        await queryClient.invalidateQueries({
-          queryKey: createAllAccountsModelLoadTargetQueryKey(target),
-          exact: true,
-          refetchType: "active",
-        })
-      }),
-    )
-  }, [loadTargets, queryClient])
+        }),
+      )
+    },
+    [queryClient],
+  )
+  const loadPricingData = useCallback(
+    () => refreshTargets(loadTargets, { fullRefresh: true }),
+    [refreshTargets, loadTargets],
+  )
 
   const accountQueryStates: AccountQueryState[] = useMemo(
     () =>
@@ -396,6 +410,22 @@ export function useAllAccountsModelData(
     unsupportedSource: false,
     accountQueryStates,
     loadPricingData,
+    retryFailedAccounts: () =>
+      refreshTargets(
+        loadTargets.filter((_, index) => {
+          const query = queries[index]
+          return (
+            query &&
+            !query.isFetching &&
+            (query.isError ||
+              (query.data?.partialFailureCount ?? 0) > 0 ||
+              query.data?.contexts.some(
+                ({ pricing }) => pricing.model_list_source?.catalogFallback,
+              ))
+          )
+        }),
+        { fullRefresh: false },
+      ),
     loadErrorMessage,
     accountFallback: null,
     personalizedCatalogFallback,

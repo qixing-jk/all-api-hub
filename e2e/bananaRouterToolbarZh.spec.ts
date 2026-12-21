@@ -98,6 +98,7 @@ test("shows Chinese toolbar switches with the conversion toggle on and off", asy
     })
     .first()
     .locator('[data-slot="card"]')
+  await page.getByRole("button", { name: "视图与操作" }).click()
   const displayOptions = page.getByRole("group", { name: "显示内容" })
   const reference = displayOptions.getByRole("switch", { name: "换算参考" })
 

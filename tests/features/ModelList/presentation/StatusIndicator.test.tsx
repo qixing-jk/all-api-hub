@@ -1,4 +1,4 @@
-import { render as rtlRender, screen } from "@testing-library/react"
+import { render as rtlRender, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { ReactElement } from "react"
 import { I18nextProvider } from "react-i18next"
@@ -7,7 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { SITE_TYPES } from "~/constants/siteType"
 import { openAccountLoginSettings } from "~/features/AccountManagement/credentialRecovery/accountLoginSettings"
 import { MODEL_MANAGEMENT_SOURCE_KINDS } from "~/features/ModelList/catalog/modelManagementSources"
-import { StatusIndicator } from "~/features/ModelList/presentation/StatusIndicator"
+import {
+  StatusIndicator,
+  UnsupportedSourceActions,
+} from "~/features/ModelList/presentation/StatusIndicator"
 import toast from "~/lib/notify"
 import { testI18n } from "~~/tests/test-utils/i18n"
 
@@ -276,20 +279,37 @@ describe("StatusIndicator", () => {
     openSiteSupportRequestPageMock.mockResolvedValue(undefined)
   })
 
+  it("keeps the unsupported site action available if opening feedback fails", async () => {
+    openSiteSupportRequestPageMock.mockRejectedValueOnce(
+      new Error("feedback unavailable"),
+    )
+    render(<UnsupportedSourceActions currentAccount={ACCOUNT} />)
+    const action = screen.getByRole("button", {
+      name: "modelList:status.requestSiteSupport",
+    })
+    const user = userEvent.setup()
+    await user.click(action)
+    await user.click(action)
+    expect(openSiteSupportRequestPageMock).toHaveBeenCalledTimes(2)
+  })
+
   it("shows an unsupported model-list state with a site-support request action", async () => {
     const user = userEvent.setup()
 
     render(
-      <StatusIndicator
-        selectedSource={ACCOUNT_SOURCE}
-        isLoading={false}
-        dataFormatError={false}
-        loadErrorMessage={null}
-        currentAccount={ACCOUNT}
-        loadPricingData={vi.fn()}
-        accountFallback={null}
-        unsupportedSource={true}
-      />,
+      <>
+        <UnsupportedSourceActions currentAccount={ACCOUNT} />
+        <StatusIndicator
+          selectedSource={ACCOUNT_SOURCE}
+          isLoading={false}
+          dataFormatError={false}
+          loadErrorMessage={null}
+          currentAccount={ACCOUNT}
+          loadPricingData={vi.fn()}
+          accountFallback={null}
+          unsupportedSource={true}
+        />
+      </>,
     )
 
     expect(screen.getByRole("status")).toHaveTextContent(
@@ -299,6 +319,16 @@ describe("StatusIndicator", () => {
       screen.getByText("modelList:status.unsupportedSourceDescription"),
     ).toBeVisible()
 
+    expect(screen.getByRole("status")).not.toContainElement(
+      screen.getByRole("button", {
+        name: "modelList:status.requestSiteSupport",
+      }),
+    )
+    expect(
+      screen.queryByRole("button", {
+        name: "modelList:status.openApiKeyConsole",
+      }),
+    ).toBeNull()
     await user.click(
       screen.getByRole("button", {
         name: "modelList:status.requestSiteSupport",
@@ -323,18 +353,33 @@ describe("StatusIndicator", () => {
     }
 
     render(
-      <StatusIndicator
-        selectedSource={{ ...ACCOUNT_SOURCE, account }}
-        currentAccount={account}
-        isLoading={false}
-        dataFormatError={false}
-        loadErrorMessage={null}
-        loadPricingData={vi.fn()}
-        accountFallback={null}
-        unsupportedSource
-      />,
+      <>
+        <UnsupportedSourceActions currentAccount={account} />
+        <StatusIndicator
+          selectedSource={{ ...ACCOUNT_SOURCE, account }}
+          currentAccount={account}
+          isLoading={false}
+          dataFormatError={false}
+          loadErrorMessage={null}
+          loadPricingData={vi.fn()}
+          accountFallback={null}
+          unsupportedSource
+        />
+      </>,
     )
 
+    expect(within(screen.getByRole("status")).queryByRole("button")).toBeNull()
+    await user.click(
+      screen.getByRole("button", {
+        name: "modelList:status.requestSiteSupport",
+      }),
+    )
+    expect(openSiteSupportRequestPageMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        siteUrl: account.baseUrl,
+        errorType: "model_list_unsupported",
+      }),
+    )
     expect(
       screen.getByText(
         "modelList:status.keyManagementUnsupportedSourceDescription",

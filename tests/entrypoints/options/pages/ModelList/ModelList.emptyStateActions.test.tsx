@@ -5,8 +5,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import ModelList from "~/entrypoints/options/pages/ModelList"
 import { MODEL_LIST_SORT_MODES } from "~/features/ModelList/filtering/sortModes"
 import { MODEL_LIST_BILLING_MODES } from "~/features/ModelList/pricing/billingModes"
+import { DEFAULT_MODEL_LIST_VERIFICATION_RESULT_FILTERS } from "~/features/ModelList/verification/verificationResultFilters"
 import { pushWithinOptionsPage } from "~/utils/navigation/optionsPage"
-import { render, screen, waitFor } from "~~/tests/test-utils/render"
+import { render, screen, within } from "~~/tests/test-utils/render"
 
 const mockUseModelListData = vi.fn()
 
@@ -32,26 +33,6 @@ vi.mock("~/utils/navigation/optionsPage", async (importOriginal) => {
     await importOriginal<typeof import("~/utils/navigation/optionsPage")>()
 
   return { ...actual, pushWithinOptionsPage: vi.fn() }
-})
-
-vi.mock("~/features/ModelList/catalog/AccountSelector", () => {
-  function MockAccountSelector(props: { selectorOpen?: boolean }) {
-    const { selectorOpen } = props
-
-    return (
-      <button
-        type="button"
-        role="combobox"
-        aria-expanded={selectorOpen === true}
-      >
-        Mock source selector
-      </button>
-    )
-  }
-
-  return {
-    AccountSelector: MockAccountSelector,
-  }
 })
 
 vi.mock("~/features/ModelList/presentation/StatusIndicator", () => ({
@@ -120,6 +101,7 @@ function buildState(overrides: Record<string, unknown> = {}) {
     selectedSourceValue: "",
     setSelectedSourceValue: vi.fn(),
     searchTerm: "",
+    selectedVerificationResults: DEFAULT_MODEL_LIST_VERIFICATION_RESULT_FILTERS,
     setSearchTerm: vi.fn(),
     selectedProvider: "filter:all",
     setSelectedProvider: vi.fn(),
@@ -171,22 +153,24 @@ describe("ModelList empty-state actions", () => {
       withThemeProvider: false,
     })
 
+    expect(screen.queryByRole("combobox")).toBeNull()
+    const header = within(screen.getByRole("banner"))
     await user.click(
-      await screen.findByRole("button", {
-        name: "account:addFirstAccount",
+      await header.findByRole("button", {
+        name: "account:title",
       }),
     )
     expect(pushWithinOptionsPage).toHaveBeenCalledWith("#account")
 
     await user.click(
-      screen.getByRole("button", {
-        name: "apiCredentialProfiles:actions.add",
+      header.getByRole("button", {
+        name: "apiCredentialProfiles:title",
       }),
     )
     expect(pushWithinOptionsPage).toHaveBeenCalledWith("#apiCredentialProfiles")
   })
 
-  it("opens the source selector when sources exist but nothing is selected", async () => {
+  it("puts comparison before the labelled source picker when nothing is selected", async () => {
     const user = userEvent.setup()
     mockUseModelListData.mockReturnValue(
       buildState({
@@ -199,17 +183,41 @@ describe("ModelList empty-state actions", () => {
       withThemeProvider: false,
     })
 
-    const selectorTrigger = await screen.findByRole("combobox")
-    expect(selectorTrigger).toHaveAttribute("aria-expanded", "false")
+    const header = within(screen.getByRole("banner"))
+    const selector = header.getByRole("combobox", {
+      name: "modelList:selectSource",
+    })
+    const label = header.getByText("modelList:selectSource")
+    expect(label).toBeVisible()
+    await user.tab()
+    expect(
+      header.getByRole("button", { name: "modelList:comparison.cta" }),
+    ).toHaveFocus()
+    await user.tab()
+    expect(selector).toHaveFocus()
+    expect(
+      screen.queryByRole("button", { name: "modelList:selectSource" }),
+    ).toBeNull()
+    await user.click(label)
+    expect(
+      await screen.findByRole("option", { name: "Primary Account" }),
+    ).toBeVisible()
+  })
 
-    await user.click(
-      await screen.findByRole("button", {
-        name: "modelList:selectSource",
+  it("labels the first selection without offering comparison for credentials alone", () => {
+    mockUseModelListData.mockReturnValue(
+      buildState({
+        profiles: [
+          { id: "profile", name: "Key", baseUrl: "https://example.com" },
+        ],
       }),
     )
+    render(<ModelList />, {
+      withUserPreferencesProvider: false,
+      withThemeProvider: false,
+    })
 
-    await waitFor(() =>
-      expect(selectorTrigger).toHaveAttribute("aria-expanded", "true"),
-    )
+    expect(screen.getByText("modelList:selectSource")).toBeVisible()
+    expect(screen.queryByRole("button")).toBeNull()
   })
 })

@@ -31,12 +31,14 @@ import {
   getModelItemKey,
   getModelListSourceIdentityKey,
   supportsPricingDerivedBehavior,
+  type CalculatedModelItem,
   type ModelListItem,
 } from "~/features/ModelList/presentation/modelListItems"
 import type { ModelListBillingMode } from "~/features/ModelList/pricing/billingModes"
 import { hasConfirmedFreePricing } from "~/features/ModelList/pricing/freeModelPricing"
 import { type ModelPriceComparisonWeights } from "~/features/ModelList/pricing/priceComparison"
 import {
+  calculateModelListPrices,
   createModelListPriceCalculator,
   rankModelListPrices,
 } from "~/features/ModelList/pricing/priceEvaluation"
@@ -435,22 +437,18 @@ export function useFilteredModels(params: UseFilteredModelsProps) {
   )
 
   const calculatePrices = useMemo(createModelListPriceCalculator, [])
-  const baseFilteredModels = useMemo(
-    () =>
-      calculatePrices({
-        expandGroups: expandOffers,
-        rawItems: accountFilteredBaseRawModels,
-        getGroupCandidates: getPricingGroupCandidates,
-        getOfferGroupCandidates,
-        comparisonCurrency,
-        priceComparisonWeights,
-        pricingScenario,
-        isPriceComparisonActive,
-      }),
+  const pricingOptions = useMemo(
+    () => ({
+      expandGroups: expandOffers,
+      getGroupCandidates: getPricingGroupCandidates,
+      getOfferGroupCandidates,
+      comparisonCurrency,
+      priceComparisonWeights,
+      pricingScenario,
+      isPriceComparisonActive,
+    }),
     [
-      calculatePrices,
       expandOffers,
-      accountFilteredBaseRawModels,
       getPricingGroupCandidates,
       getOfferGroupCandidates,
       priceComparisonWeights,
@@ -459,6 +457,24 @@ export function useFilteredModels(params: UseFilteredModelsProps) {
       comparisonCurrency,
     ],
   )
+  const baseFilteredModels = useMemo(
+    () =>
+      calculatePrices({
+        ...pricingOptions,
+        rawItems: accountFilteredBaseRawModels,
+      }),
+    [calculatePrices, pricingOptions, accountFilteredBaseRawModels],
+  )
+  const getFreeRecoveryCandidates = useCallback((): (
+    ModelListItem | CalculatedModelItem
+  )[] => {
+    const rawItems = getFilteredModels({ showFreeModelsOnly: false })
+    // Expanded public routes have different verification targets from their parent model.
+    // Keep the display calculator's cache scoped to the visible rows.
+    return pricingOptions.expandGroups
+      ? calculateModelListPrices({ ...pricingOptions, rawItems })
+      : rawItems
+  }, [getFilteredModels, pricingOptions])
 
   const {
     items: vendorFilteredModels,
@@ -497,6 +513,7 @@ export function useFilteredModels(params: UseFilteredModelsProps) {
     effectiveSelectedVendor,
     shouldRepairSelectedVendor,
     allVendorsFilteredCount: baseFilteredModels.length,
+    getFreeRecoveryCandidates,
     getFilteredModels,
     getFilteredResultCount,
     modelCapabilityMetadataCoverage,

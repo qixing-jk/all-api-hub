@@ -173,13 +173,7 @@ export function PricingScenarioControls({
   const { t, i18n } = useTranslation("modelList")
   const options = pricingScenarioOptions(t)
   const navigation = usePricingScenarioNavigation()
-  const usesTextTokenIndex =
-    !plans?.length ||
-    plans.some(
-      (plan) =>
-        !plan.comparison &&
-        (!plan.usageMode || plan.usageMode === PRICING_USAGE_MODES.TOKENS),
-    )
+  const usesTextTokenIndex = usesTokenWeights(plans)
   const conditions = plans?.flatMap((plan) =>
     plan.rules.flatMap((rule) => rule.conditions),
   )
@@ -550,7 +544,7 @@ export function PricingScenarioControls({
       ref={navigation?.controlsRef}
       tabIndex={-1}
       aria-label={t("scenario.configure")}
-      className="relative mt-density-4 space-y-density-3 rounded-md border border-border bg-surface-subtle/70 px-3 py-density-3 dark:bg-background/40 [&_[data-pricing-highlight]]:ring-2 [&_[data-pricing-highlight]]:ring-theme-500 [&_[data-pricing-highlight]]:ring-offset-2"
+      className="relative space-y-density-3 [&_[data-pricing-highlight]]:ring-2 [&_[data-pricing-highlight]]:ring-theme-500 [&_[data-pricing-highlight]]:ring-offset-2"
     >
       <div className="space-y-density-1 [@container(min-width:48rem)]:pr-44">
         <h3
@@ -586,5 +580,16 @@ export function PricingScenarioControls({
         </>
       )}
     </section>
+  )
+}
+/** Whether this catalog can use token shares as the comparison basis. */
+export function usesTokenWeights(plans?: PricingPlan[]) {
+  return (
+    !plans?.length ||
+    plans.some(
+      (plan) =>
+        !plan.comparison &&
+        (!plan.usageMode || plan.usageMode === PRICING_USAGE_MODES.TOKENS),
+    )
   )
 }

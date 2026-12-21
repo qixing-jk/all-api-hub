@@ -6,7 +6,10 @@ import {
   DEFAULT_MODEL_PRICE_COMPARISON_PRESET_ID,
   DEFAULT_MODEL_PRICE_COMPARISON_WEIGHTS,
 } from "~/features/ModelList/pricing/priceComparison"
-import { PriceComparisonControls } from "~/features/ModelList/pricing/PriceComparisonControls"
+import {
+  PriceComparisonControls,
+  WeightSummary,
+} from "~/features/ModelList/pricing/PriceComparisonControls"
 import { createDefaultPricingScenario } from "~/features/ModelList/pricing/pricingScenario"
 import { PricingScenarioControls } from "~/features/ModelList/pricing/PricingScenarioControls"
 import {
@@ -26,16 +29,46 @@ function Comparison() {
     />
   )
 }
+it("omits an empty compact summary and distinguishes very small shares from zero", async () => {
+  const weights = { input: 0, output: 0, cacheRead: null, cacheWrite: null }
+  const { container, rerender } = render(
+    <WeightSummary compact weights={{ ...weights, input: 1, output: 3 }} />,
+  )
+  expect(await screen.findByText("· 25/75")).toBeVisible()
+  rerender(<WeightSummary compact weights={weights} />)
+  expect(container).toBeEmptyDOMElement()
+  rerender(
+    <WeightSummary weights={{ ...weights, input: 100, output: 0.001 }} />,
+  )
+  expect(await screen.findByText("<0.01%")).toBeVisible()
+})
+it("keeps small positive output shares distinct from zero", async () => {
+  render(
+    <PriceComparisonControls
+      weights={{
+        input: 4.25,
+        output: 0.34,
+        cacheRead: 95.41,
+        cacheWrite: null,
+      }}
+      onWeightsChange={() => {}}
+      presetId={DEFAULT_MODEL_PRICE_COMPARISON_PRESET_ID}
+      onPresetIdChange={() => {}}
+    />,
+  )
+  expect(await screen.findByText("0.34%")).toBeVisible()
+})
+
 it("shows the actual comparison mix before optional numeric editing", async () => {
   const user = userEvent.setup()
   render(<Comparison />)
-  expect(await screen.findByText("85%")).toBeVisible()
+  expect(await screen.findByText("84.54%")).toBeVisible()
   expect(
     screen.getByRole("region", {
       name: "modelList:priceComparison.sectionTitle",
     }),
   ).toHaveAccessibleDescription("modelList:priceComparison.sectionDescription")
-  expect(screen.getByText("15%")).toBeVisible()
+  expect(screen.getByText("15.46%")).toBeVisible()
   expect(
     screen.getByLabelText("modelList:priceComparison.weights.input"),
   ).not.toBeVisible()

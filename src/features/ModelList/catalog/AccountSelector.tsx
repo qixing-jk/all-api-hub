@@ -1,8 +1,8 @@
-import type { ReactNode, Ref } from "react"
-import { useState } from "react"
+import type { ReactNode } from "react"
+import { useId, useState } from "react"
 import { useTranslation } from "react-i18next"
 
-import { Heading3, SearchableSelect } from "~/components/ui"
+import { Label, SearchableSelect } from "~/components/ui"
 import {
   ALL_ACCOUNTS_SOURCE_VALUE,
   toAccountSourceValue,
@@ -27,6 +27,7 @@ import type { ApiCredentialProfile } from "~/types/apiCredentialProfiles"
 import { tryParseUrl } from "~/utils/core/urlParsing"
 
 interface AccountSelectorProps {
+  showLabel?: boolean
   selectedSourceValue: string
   sourceActions?: ReactNode
   setSelectedSourceValue: (sourceValue: string) => void
@@ -39,9 +40,6 @@ interface AccountSelectorProps {
   setAllAccountsExcludedGroupsByAccountId?: (
     next: Record<string, string[]>,
   ) => void
-  selectorOpen?: boolean
-  onSelectorOpenChange?: (open: boolean) => void
-  selectorTriggerRef?: Ref<HTMLButtonElement>
 }
 
 /**
@@ -66,6 +64,7 @@ function resolveAnalyticsSourceKind(sourceValue: string) {
 /**
  * Dropdown selector for choosing which source's models to view.
  * @param props Component props.
+ * @param props.showLabel Give the initial source selection a labelled row of its own.
  * @param props.selectedSourceValue Currently selected source value.
  * @param props.setSelectedSourceValue Setter to update the selected source.
  * @param props.accounts Available accounts to display.
@@ -75,12 +74,10 @@ function resolveAnalyticsSourceKind(sourceValue: string) {
  * @param props.availableAccountGroupOptionsByAccountId Available group metadata keyed by account id for all-accounts mode.
  * @param props.allAccountsExcludedGroupsByAccountId Currently excluded group names keyed by account id.
  * @param props.setAllAccountsExcludedGroupsByAccountId Setter for all-accounts excluded group names.
- * @param props.selectorOpen Controlled open state for the selector popover.
- * @param props.onSelectorOpenChange Callback fired when the selector open state changes.
- * @param props.selectorTriggerRef Ref forwarded to the selector trigger button.
- * @returns Searchable select control wrapped with heading.
+ * @returns Source picker with optional account and group actions.
  */
 export function AccountSelector({
+  showLabel = false,
   selectedSourceValue,
   sourceActions,
   setSelectedSourceValue,
@@ -91,11 +88,9 @@ export function AccountSelector({
   availableAccountGroupOptionsByAccountId = {},
   allAccountsExcludedGroupsByAccountId = {},
   setAllAccountsExcludedGroupsByAccountId,
-  selectorOpen,
-  onSelectorOpenChange,
-  selectorTriggerRef,
 }: AccountSelectorProps) {
   const { t } = useTranslation("modelList")
+  const selectorId = useId()
   const [isAccountGroupFilterOpen, setIsAccountGroupFilterOpen] =
     useState(false)
   const handleSourceChange = (sourceValue: string) => {
@@ -115,66 +110,70 @@ export function AccountSelector({
   }
 
   return (
-    <div className="mb-density-6">
-      <div className="mb-density-3 flex flex-wrap items-center gap-x-2 gap-y-density-2">
-        <Heading3 className="mb-0">{t("selectSource")}</Heading3>
-      </div>
-
-      <div className="flex flex-col gap-x-2 gap-y-density-2 sm:flex-row sm:items-stretch">
-        <div className="flex min-w-0 flex-1 items-center gap-1">
-          <div className="min-w-0 flex-1">
-            <SearchableSelect
-              ref={selectorTriggerRef}
-              data-testid={MODEL_LIST_TEST_IDS.sourceSelector}
-              options={[
-                ...(accounts.length > 0
-                  ? [
-                      {
-                        value: ALL_ACCOUNTS_SOURCE_VALUE,
-                        label: t("allAccounts"),
-                      },
-                    ]
-                  : []),
-                ...accounts.map((account) => ({
-                  value: toAccountSourceValue(account.id),
-                  label: account.name,
-                })),
-                ...profiles.map((profile) => ({
-                  value: toProfileSourceValue(profile.id),
-                  label: t("sourceLabels.profileOption", {
-                    name: profile.name,
-                    host:
-                      tryParseUrl(profile.baseUrl)?.hostname ?? profile.baseUrl,
-                  }),
-                })),
-              ]}
-              value={selectedSourceValue ?? ""}
-              onChange={handleSourceChange}
-              open={selectorOpen}
-              onOpenChange={onSelectorOpenChange}
-              placeholder={t("pleaseSelectSource")}
-            />
-          </div>
-          {sourceActions}
+    <div
+      className={
+        showLabel
+          ? "flex min-w-0 basis-full flex-col gap-1.5"
+          : "flex min-w-0 flex-[1_1_11.5rem] items-center gap-2 [@container(min-width:42rem)]:mr-auto [@container(min-width:42rem)]:w-[min(42%,24rem)] [@container(min-width:42rem)]:flex-none"
+      }
+    >
+      {showLabel && (
+        <Label htmlFor={selectorId} className="self-start leading-5">
+          {t("selectSource")}
+        </Label>
+      )}
+      <div className="flex min-w-0 flex-1 items-center gap-1">
+        <div className="min-w-0 flex-1">
+          <SearchableSelect
+            id={selectorId}
+            aria-label={t("selectSource")}
+            data-testid={MODEL_LIST_TEST_IDS.sourceSelector}
+            options={[
+              ...(accounts.length > 0
+                ? [
+                    {
+                      value: ALL_ACCOUNTS_SOURCE_VALUE,
+                      label: t("allAccounts"),
+                    },
+                  ]
+                : []),
+              ...accounts.map((account) => ({
+                value: toAccountSourceValue(account.id),
+                label: account.name,
+              })),
+              ...profiles.map((profile) => ({
+                value: toProfileSourceValue(profile.id),
+                label: t("sourceLabels.profileOption", {
+                  name: profile.name,
+                  host:
+                    tryParseUrl(profile.baseUrl)?.hostname ?? profile.baseUrl,
+                }),
+              })),
+            ]}
+            value={selectedSourceValue ?? ""}
+            onChange={handleSourceChange}
+            placeholder={t("pleaseSelectSource")}
+          />
         </div>
-
-        {showAllAccountsGroupFilter &&
-          setAllAccountsExcludedGroupsByAccountId && (
-            <AllAccountsGroupFilterMenu
-              accounts={accounts}
-              availableAccountGroupsByAccountId={
-                availableAccountGroupsByAccountId
-              }
-              availableAccountGroupOptionsByAccountId={
-                availableAccountGroupOptionsByAccountId
-              }
-              excludedGroupsByAccountId={allAccountsExcludedGroupsByAccountId}
-              onExcludedGroupsChange={setAllAccountsExcludedGroupsByAccountId}
-              open={isAccountGroupFilterOpen}
-              onOpenChange={setIsAccountGroupFilterOpen}
-            />
-          )}
+        {sourceActions}
       </div>
+
+      {showAllAccountsGroupFilter &&
+        setAllAccountsExcludedGroupsByAccountId && (
+          <AllAccountsGroupFilterMenu
+            accounts={accounts}
+            availableAccountGroupsByAccountId={
+              availableAccountGroupsByAccountId
+            }
+            availableAccountGroupOptionsByAccountId={
+              availableAccountGroupOptionsByAccountId
+            }
+            excludedGroupsByAccountId={allAccountsExcludedGroupsByAccountId}
+            onExcludedGroupsChange={setAllAccountsExcludedGroupsByAccountId}
+            open={isAccountGroupFilterOpen}
+            onOpenChange={setIsAccountGroupFilterOpen}
+          />
+        )}
     </div>
   )
 }

@@ -208,8 +208,14 @@ vi.mock("~/features/ModelList/verification/BatchVerifyModelsDialog", () => ({
 }))
 
 vi.mock("~/features/ModelList/filtering/ControlPanel", () => ({
-  ControlPanel: ({ totalModels, filteredModels, onBatchVerifyModels }: any) => (
+  ControlPanel: ({
+    accountFilters,
+    totalModels,
+    filteredModels,
+    onBatchVerifyModels,
+  }: any) => (
     <div>
+      {accountFilters}
       Control Panel total:{totalModels} filtered:{filteredModels.length}
       {onBatchVerifyModels ? (
         <button type="button" onClick={onBatchVerifyModels}>
@@ -227,8 +233,11 @@ vi.mock("~/features/ModelList/presentation/Footer", () => ({
 }))
 
 vi.mock("~/features/ModelList/catalog/ProviderTabs", () => ({
-  ProviderTabs: ({ children, effectiveSelectedVendor }: any) => (
-    <Tabs value={effectiveSelectedVendor}>{children}</Tabs>
+  ProviderTabs: ({ children, effectiveSelectedVendor, renderToolbar }: any) => (
+    <Tabs value={effectiveSelectedVendor}>
+      {renderToolbar(null)}
+      {children}
+    </Tabs>
   ),
 }))
 
@@ -359,6 +368,7 @@ function buildState(overrides: Record<string, any> = {}) {
     currentAccount: ACCOUNT,
     sourceCapabilities: ACCOUNT_SOURCE.capabilities,
 
+    allAccountsExcludedGroupsByAccountId: {},
     selectedSourceValue: ACCOUNT_SOURCE.value,
     setSelectedSourceValue: vi.fn(),
     searchTerm: "",

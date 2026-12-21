@@ -35,7 +35,7 @@ const createPricingResponse = (
 
 const mocks = vi.hoisted(() => {
   const storageMap = new Map<string, unknown>()
-  const get = vi.fn(async (key: string) => storageMap.get(key))
+  const get = vi.fn(async (key: string) => structuredClone(storageMap.get(key)))
   const set = vi.fn(async (key: string, value: unknown) => {
     storageMap.set(key, value)
   })
@@ -223,6 +223,19 @@ describe("modelPricingCache", () => {
       1_000 + MODEL_PRICING_CACHE_TTL_MS + 1,
     )
     await expect(modelPricingCache.get("stale")).resolves.toBeNull()
+  })
+
+  it("preserves a concurrent healthy write during failed-account invalidation", async () => {
+    const { modelPricingCache } =
+      await import("~/services/models/modelPricingCache")
+    const healthy = createPricingResponse("fresh")
+    await modelPricingCache.set("failed", createPricingResponse("stale"))
+    await Promise.all([
+      modelPricingCache.set("healthy", healthy),
+      modelPricingCache.invalidate("failed"),
+    ])
+    await expect(modelPricingCache.get("failed")).resolves.toBeNull()
+    await expect(modelPricingCache.get("healthy")).resolves.toEqual(healthy)
   })
 
   it("invalidates only the requested account entry", async () => {

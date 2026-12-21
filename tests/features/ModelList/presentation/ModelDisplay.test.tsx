@@ -15,6 +15,7 @@ import {
 } from "~/features/ModelList/groups/groupContext"
 import { ModelDisplay } from "~/features/ModelList/presentation/ModelDisplay"
 import type { CalculatedModelItem } from "~/features/ModelList/presentation/modelListItems"
+import { ScenarioOfferSummary } from "~/features/ModelList/pricing/ScenarioOfferSummary"
 import { MODEL_GROUP_ACCESS_EVIDENCE_KINDS } from "~/services/modelCatalog/snapshot"
 import type {
   ModelPricing,
@@ -47,21 +48,13 @@ import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
 import { act, screen, waitFor, within } from "~~/tests/test-utils/render"
 import { renderModelList as render } from "~~/tests/test-utils/renderModelList"
 
-const {
-  mockTotalListHeightChanged,
-  modelItemSpy,
-  virtualWindow,
-  scrollIntoViewSpy,
-  pendingModelRender,
-} = vi.hoisted(() => ({
-  mockTotalListHeightChanged: {
-    current: undefined as undefined | ((height: number) => void),
-  },
-  modelItemSpy: vi.fn(),
-  virtualWindow: { enabled: false },
-  scrollIntoViewSpy: vi.fn(),
-  pendingModelRender: { current: null as Promise<void> | null },
-}))
+const { modelItemSpy, virtualWindow, scrollIntoViewSpy, pendingModelRender } =
+  vi.hoisted(() => ({
+    modelItemSpy: vi.fn(),
+    virtualWindow: { enabled: false },
+    scrollIntoViewSpy: vi.fn(),
+    pendingModelRender: { current: null as Promise<void> | null },
+  }))
 
 const TEST_IDS = vi.hoisted(() => ({
   emptyState: "empty-state",
@@ -125,7 +118,7 @@ vi.mock("react-virtuoso", () => ({
       computeItemKey,
       components,
       style,
-      totalListHeightChanged,
+      useWindowScroll,
     }: {
       className?: string
       data: any[]
@@ -136,7 +129,7 @@ vi.mock("react-virtuoso", () => ({
         List?: React.ComponentType<any>
       }
       style?: React.CSSProperties
-      totalListHeightChanged?: (height: number) => void
+      useWindowScroll?: boolean
     },
     ref: React.ForwardedRef<unknown>,
   ) {
@@ -161,10 +154,14 @@ vi.mock("react-virtuoso", () => ({
       : data
     const Item = components?.Item ?? ((props: any) => <div {...props} />)
     const List = components?.List ?? ((props: any) => <div {...props} />)
-    mockTotalListHeightChanged.current = totalListHeightChanged
 
     return (
-      <div data-testid={TEST_IDS.virtuoso} className={className} style={style}>
+      <div
+        data-testid={TEST_IDS.virtuoso}
+        data-window-scroll={useWindowScroll}
+        className={className}
+        style={style}
+      >
         <List data-testid={TEST_IDS.virtuosoList}>
           {visibleData.map((item, visibleIndex) => {
             const index = virtualWindow.enabled
@@ -396,6 +393,180 @@ function getRenderedModelItem(modelId: string) {
 
   return item
 }
+
+describe("ScenarioOfferSummary", () => {
+  it("keeps the request unit when showing a per-call account quote", () => {
+    const row = createCalculatedModel({
+      isPriceComparable: true,
+      calculatedPrice: {
+        quote: {
+          status: "complete",
+          amount: 2,
+          currency: CURRENCIES.USD,
+          unit: QUOTE_UNITS.REQUEST,
+          schedule: [],
+          lines: [],
+          matchedRules: [],
+          issues: [],
+          source: { kind: PRICING_SOURCE_KINDS.ACCOUNT },
+        },
+      },
+    })
+    render(
+      <ScenarioOfferSummary
+        models={[row]}
+        duplicateAccountNames={new Set()}
+        priceDisplay={{ target: CURRENCIES.USD }}
+      />,
+    )
+    expect(screen.getByText(/\$2.*request/i)).toBeVisible()
+  })
+
+  it("identifies a missing cache rate without ranking the subtotal and hides ambiguous comparisons", () => {
+    const quote = quoteModelPrice(
+      {
+        rates: {
+          input: {
+            amount: 1,
+            currency: CURRENCIES.USD,
+            unit: PRICE_RATE_UNITS.TOKEN,
+            per: TOKENS_PER_MILLION,
+          },
+        },
+        rules: [],
+        source: { kind: PRICING_SOURCE_KINDS.ACCOUNT },
+        groupMultiplier: PRICING_GROUP_MULTIPLIERS.INCLUDED,
+        issues: [],
+      },
+      {
+        purpose: PRICING_PURPOSES.TOKEN_INDEX,
+        usage: { input: 1, cacheRead: 1 },
+      },
+    )
+    const row = createCalculatedModel({
+      calculatedPrice: { quote },
+      isPriceComparable: false,
+    })
+    const summary = (models: CalculatedModelItem[]) => (
+      <ScenarioOfferSummary
+        models={models}
+        duplicateAccountNames={new Set()}
+        priceDisplay={{ target: CURRENCIES.USD }}
+      />
+    )
+    const { rerender } = render(summary([row]))
+    const warning = screen.getByText(/scenario.notComparable/)
+    expect(warning).toHaveTextContent("scenario.meters.cacheRead")
+    expect(screen.queryByText(/\$/)).toBeNull()
+    rerender(
+      summary([
+        row,
+        createCalculatedModel({
+          model: { model_name: "other" },
+          calculatedPrice: { quote },
+        }),
+      ]),
+    )
+    expect(screen.queryByText(row.model.model_name)).toBeNull()
+    rerender(summary([createCalculatedModel({})]))
+    expect(screen.queryByText(row.model.model_name)).toBeNull()
+  })
+
+  it("keeps catalog scope, runtime keys and same-name site hosts on the corresponding prices", () => {
+    const row = createCalculatedModel({
+      calculatedPrice: {
+        input: 1,
+        output: 2,
+        quote: {
+          status: "complete",
+          amount: 1,
+          currency: "USD",
+          unit: QUOTE_UNITS.MILLION_SELECTED_TOKENS,
+          schedule: [],
+          lines: [],
+          matchedRules: [],
+          issues: [],
+          source: { kind: "account" },
+        },
+      },
+      isPriceComparable: true,
+    })
+    const models: CalculatedModelItem[] = [
+      {
+        ...row,
+        sourceIdentity: {
+          id: "public",
+          kind: "provider-catalog",
+          provider: SITE_TYPES.OPENROUTER,
+          providerName: "OpenRouter",
+        },
+      },
+      {
+        ...row,
+        sourceIdentity: {
+          id: "personal",
+          kind: "personalized-catalog",
+          accountId: "account-1",
+        },
+      },
+      ...["K1", "K2"].map((runtimeKeyId) => ({
+        ...row,
+        sourceIdentity: {
+          id: runtimeKeyId,
+          kind: "account-runtime-key" as const,
+          runtimeKeyId,
+        },
+      })),
+      row,
+      {
+        ...row,
+        source: createAccountSource({
+          ...ACCOUNT_FIXTURE,
+          id: "account-2",
+          baseUrl: "https://other.example.invalid",
+        }),
+      },
+    ]
+    const { rerender } = render(
+      <ScenarioOfferSummary
+        duplicateAccountNames={new Set(["Account One"])}
+        models={models}
+        priceDisplay={{ target: CURRENCIES.USD }}
+      />,
+    )
+    expect(
+      screen.getByText("modelList:sourceLabels.providerCatalogBadge"),
+    ).toBeVisible()
+    expect(
+      screen.getByText("modelList:sourceLabels.personalizedCatalogBadge"),
+    ).toBeVisible()
+    expect(screen.getByText(/Account One \/ K1/)).toBeVisible()
+    expect(screen.getByText(/Account One \/ K2/)).toBeVisible()
+    expect(
+      screen.getByText("Account One · account.example.invalid"),
+    ).toBeVisible()
+    expect(
+      screen.getByText("Account One · other.example.invalid"),
+    ).toBeVisible()
+    rerender(
+      <ScenarioOfferSummary
+        duplicateAccountNames={new Set(["Account One"])}
+        models={[
+          row,
+          {
+            ...row,
+            source: createAccountSource({
+              ...ACCOUNT_FIXTURE,
+              id: "same-host",
+            }),
+          },
+        ]}
+        priceDisplay={{ target: CURRENCIES.USD }}
+      />,
+    )
+    expect(screen.queryByText("gpt-4o-mini")).toBeNull()
+  })
+})
 
 describe("ModelDisplay", () => {
   it.each([
@@ -668,7 +839,6 @@ describe("ModelDisplay", () => {
   )
   beforeEach(() => {
     vi.clearAllMocks()
-    mockTotalListHeightChanged.current = undefined
     virtualWindow.enabled = false
     pendingModelRender.current = null
   })
@@ -824,146 +994,38 @@ describe("ModelDisplay", () => {
     ).toBeNull()
   })
 
-  it("shows an empty state with a reset-filters action", async () => {
-    const onResetFilters = vi.fn()
-    const onShowUnavailableModels = vi.fn()
-    render(
-      <ModelDisplay
-        models={[]}
-        verificationSummariesByKey={{}}
-        priceDisplay={{ target: CURRENCIES.CNY }}
-        showEndpointTypes={true}
-        handleGroupClick={vi.fn()}
-        onResetFilters={onResetFilters}
-        hasHiddenUnavailableModels
-        onShowUnavailableModels={onShowUnavailableModels}
-      />,
-    )
-
-    expect(screen.getByTestId(TEST_IDS.emptyState)).toHaveTextContent(
-      "modelList:noAvailableModelsTitle",
-    )
-    expect(screen.queryByTestId(TEST_IDS.virtuoso)).not.toBeInTheDocument()
-    expect(
-      screen.getByRole("button", { name: "modelList:resetFilters" }),
-    ).toBeInTheDocument()
-    await userEvent
-      .setup()
-      .click(screen.getByRole("button", { name: "modelList:resetFilters" }))
-    expect(onResetFilters).toHaveBeenCalledOnce()
-    await userEvent.setup().click(
-      screen.getByRole("button", {
-        name: "modelList:showUnavailableModels",
-      }),
-    )
-    expect(onShowUnavailableModels).toHaveBeenCalledOnce()
-  })
-
-  it("offers only a filter reset for an unmatched search", async () => {
-    const reset = vi.fn()
-    render(
-      <ModelDisplay
-        models={[]}
-        verificationSummariesByKey={{}}
-        priceDisplay={{}}
-        showEndpointTypes
-        handleGroupClick={vi.fn()}
-        onResetFilters={reset}
-      />,
-    )
-    expect(await screen.findByTestId(TEST_IDS.emptyState)).toHaveTextContent(
-      "modelList:noMatchingModels",
-    )
-    expect(screen.queryByText("modelList:showUnavailableModels")).toBeNull()
-    await userEvent
-      .setup()
-      .click(screen.getByRole("button", { name: "modelList:resetFilters" }))
-    expect(reset).toHaveBeenCalledOnce()
-  })
-
-  it("offers a catalog refresh when the selected source has no models", async () => {
-    const onRefreshModels = vi.fn()
-    render(
-      <ModelDisplay
-        models={[]}
-        verificationSummariesByKey={{}}
-        priceDisplay={{ target: CURRENCIES.CNY }}
-        showEndpointTypes={true}
-        handleGroupClick={vi.fn()}
-        isEmptyCatalog
-        onRefreshModels={onRefreshModels}
-      />,
-    )
-
-    expect(screen.getByTestId(TEST_IDS.emptyState)).toHaveTextContent(
-      "modelList:emptyCatalogTitle",
-    )
-    await userEvent
-      .setup()
-      .click(screen.getByRole("button", { name: "modelList:refreshCatalog" }))
-    expect(onRefreshModels).toHaveBeenCalledOnce()
-  })
-
   it.each([
-    {
-      hasSourceModels: true,
-      title: "noMatchingModels",
-      action: "clearFilters",
-    },
-    { hasSourceModels: false, title: "emptySource.title", action: "reload" },
-  ])(
-    "offers only $action for $title",
-    async ({ hasSourceModels, title, action }) => {
-      const onReload = vi.fn()
-      const onClearFilters = vi.fn()
+    [{ hasHiddenUnavailableModels: true }, "noAvailableModelsTitle"],
+    [{ isEmptyCatalog: true }, "emptyCatalogTitle"],
+    [{}, "noMatchingModels"],
+    [{ emptyState: { hasSourceModels: false } }, "emptySource.title"],
+    [{ emptyState: { hasSourceModels: true } }, "noMatchingModels"],
+    [
+      { emptyState: { hasSourceModels: true, recoverableFreeConflict: true } },
+      "emptySource.freeConflict",
+    ],
+  ] as const)(
+    "leaves recovery outside the empty state for %o",
+    (props, title) => {
       render(
         <ModelDisplay
           models={[]}
           verificationSummariesByKey={{}}
           priceDisplay={{ target: CURRENCIES.CNY }}
-          showEndpointTypes={true}
+          showEndpointTypes
           handleGroupClick={vi.fn()}
-          emptyState={{ hasSourceModels, onReload, onClearFilters }}
+          {...props}
         />,
       )
-
       expect(screen.getByTestId(TEST_IDS.emptyState)).toHaveTextContent(
         `modelList:${title}`,
       )
-      const button = screen.getByRole("button")
-      expect(button).toHaveAccessibleName(`modelList:emptySource.${action}`)
-      await userEvent.setup().click(button)
-      expect(onReload).toHaveBeenCalledTimes(hasSourceModels ? 0 : 1)
-      expect(onClearFilters).toHaveBeenCalledTimes(hasSourceModels ? 1 : 0)
+      expect(screen.queryByRole("button")).toBeNull()
+      expect(screen.queryByTestId(TEST_IDS.virtuoso)).toBeNull()
     },
   )
 
-  it("shrinks the virtual model list container to measured content height", async () => {
-    render(
-      <ModelDisplay
-        models={[
-          createCalculatedModel({
-            model: { model_name: "gpt-4o-mini" },
-          }),
-        ]}
-        verificationSummariesByKey={{}}
-        priceDisplay={{ target: CURRENCIES.CNY }}
-        showEndpointTypes={true}
-        handleGroupClick={vi.fn()}
-      />,
-    )
-
-    const virtualList = screen.getByTestId(TEST_IDS.virtuoso)
-    const listContainer = virtualList.parentElement
-
-    act(() => {
-      mockTotalListHeightChanged.current?.(144)
-    })
-
-    await waitFor(() => expect(listContainer).toHaveStyle({ height: "144px" }))
-  })
-
-  it("caps the virtual model list container with responsive CSS max-height", async () => {
+  it("virtualizes the results using the page scroll", () => {
     render(
       <ModelDisplay
         models={[
@@ -982,16 +1044,7 @@ describe("ModelDisplay", () => {
     )
 
     const virtualList = screen.getByTestId(TEST_IDS.virtuoso)
-    const listContainer = virtualList.parentElement
-
-    act(() => {
-      mockTotalListHeightChanged.current?.(10_000)
-    })
-
-    await waitFor(() =>
-      expect(listContainer).toHaveStyle({ height: "10000px" }),
-    )
-    expect(listContainer).toHaveClass("max-h-[70vh]")
+    expect(virtualList).toHaveAttribute("data-window-scroll", "true")
   })
 
   it("uses consistent virtual row spacing without adding row margin", () => {

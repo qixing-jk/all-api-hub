@@ -205,6 +205,82 @@ describe("AccountSummaryBar", () => {
     expect(screen.queryByText("Failed")).not.toBeInTheDocument()
   })
 
+  it.each([false, true])(
+    "announces a failed source without reading its raw error and clears the alert on recovery (cached: %s)",
+    (cached) => {
+      const ready = {
+        accountId: "ok",
+        name: "Working",
+        count: 1,
+        hasData: true,
+      }
+      const failed = {
+        accountId: "bad",
+        name: "Offline",
+        count: cached ? 1 : 0,
+        hasData: cached,
+        errorType: MODEL_LIST_ACCOUNT_ERROR_TYPES.LOAD_FAILED,
+        errorMessage: "Service unavailable",
+      }
+      const props = {
+        activeAccountIds: cached ? ["bad"] : [],
+        onRetry: vi.fn(),
+      }
+      const { rerender } = render(
+        <AccountSummaryBar {...props} items={[ready, failed]} />,
+      )
+      const alert = screen.getByRole("alert")
+      expect(alert).toHaveTextContent("accountSummary.incomplete")
+      expect(alert).toHaveTextContent("Offline")
+      expect(alert).not.toHaveTextContent(/Working|Service unavailable/)
+      rerender(
+        <AccountSummaryBar
+          {...props}
+          items={[ready, { ...failed, errorType: undefined, hasData: true }]}
+        />,
+      )
+      expect(screen.queryByRole("alert")).toBeNull()
+    },
+  )
+
+  it("explains a failed account without offering an empty filter and keeps retry available", async () => {
+    const user = userEvent.setup()
+    const retry = vi.fn()
+    const select = vi.fn()
+    render(
+      <AccountSummaryBar
+        onAccountClick={select}
+        onRetry={retry}
+        items={[
+          { accountId: "ok", name: "Working", count: 1, hasData: true },
+          {
+            accountId: "bad",
+            name: "Offline",
+            count: 0,
+            hasData: false,
+            errorType: MODEL_LIST_ACCOUNT_ERROR_TYPES.LOAD_FAILED,
+            errorMessage: "Service unavailable",
+          },
+        ]}
+      />,
+    )
+    expect(screen.getByText(/Offline.*accountSummary.loadFailed/)).toBeVisible()
+    expect(screen.queryByText("Service unavailable")).toBeNull()
+    await user.click(
+      screen.getByRole("button", {
+        name: "Offline · accountSummary.loadFailed",
+      }),
+    )
+    expect(screen.queryByRole("button", { name: /Offline/ })).toBeNull()
+    expect(screen.getAllByText("Offline")).toHaveLength(1)
+    await user.click(screen.getByText("Service unavailable"))
+    expect(select).not.toHaveBeenCalled()
+    await user.click(
+      screen.getByRole("button", { name: "common:actions.retry" }),
+    )
+    expect(retry).toHaveBeenCalledOnce()
+  })
+
   it("keeps cached, partial, selected and filtered-zero accounts visible", () => {
     render(
       <AccountSummaryBar

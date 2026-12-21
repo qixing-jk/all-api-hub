@@ -1213,6 +1213,50 @@ describe("useModelData all-accounts loading", () => {
     },
   )
 
+  it("keeps shared AIHubMix snapshots when retrying one failed account", async () => {
+    const fetchPricing = vi.fn().mockImplementation(async ({ accountId }) => {
+      if (accountId === "retry-failed") throw new Error("offline")
+      return pricedCatalog("healthy")
+    })
+    const invalidate = vi.fn()
+    const capabilities = createMockSiteTypeCapabilities(fetchPricing, {
+      siteType: SITE_TYPES.AIHUBMIX,
+    })
+    capabilities.account.modelPricing.invalidateCache = invalidate
+    vi.mocked(getSiteTypeCapabilities).mockReturnValue(capabilities)
+    const accounts = ["retry-healthy", "retry-failed"].map((id) =>
+      createDisplayAccount({ id, siteType: SITE_TYPES.AIHUBMIX }),
+    )
+    const { result } = renderHook(
+      () =>
+        useModelData({ selectedSource: createAllAccountsSource(), accounts }),
+      { wrapper: createWrapper() },
+    )
+    await waitFor(
+      () =>
+        expect(
+          result.current.accountQueryStates.map(({ hasError }) => hasError),
+        ).toEqual([false, true]),
+      { timeout: 3000 },
+    )
+    fetchPricing.mockClear().mockResolvedValue(pricedCatalog("recovered"))
+    await act(async () => {
+      await result.current.retryFailedAccounts!()
+    })
+    expect(fetchPricing).toHaveBeenCalledOnce()
+    expect(fetchPricing).toHaveBeenCalledWith(
+      expect.objectContaining({ accountId: "retry-failed" }),
+    )
+    expect(invalidate).not.toHaveBeenCalled()
+    await waitFor(() =>
+      expect(
+        result.current.pricingContexts.map(
+          ({ pricing }) => pricing.data[0]?.model_name,
+        ),
+      ).toEqual(["healthy", "recovered"]),
+    )
+  })
+
   it("combines ordinary pricing with one provider-wide catalog for repeated provider accounts", async () => {
     const fetchOrdinaryPricing = vi.fn().mockResolvedValue({
       data: [
@@ -2221,6 +2265,19 @@ describe("useModelData all-accounts loading", () => {
     await waitFor(() =>
       expect(fetchPersonalizedPricing).toHaveBeenCalledTimes(5),
     )
+
+    // Retrying personalized requests must not evict the public fallback shared by both accounts.
+    fetchPublicPricing.mockRejectedValue(new Error("public catalog offline"))
+    await act(async () => {
+      await result.current.retryFailedAccounts!()
+    })
+    await waitFor(() =>
+      expect(fetchPersonalizedPricing).toHaveBeenCalledTimes(7),
+    )
+    expect(fetchPublicPricing).toHaveBeenCalledTimes(1)
+    expect(
+      result.current.personalizedCatalogFallback?.affectedAccountCount,
+    ).toBe(2)
   })
 
   it("keeps ordinary results when one shared provider catalog fails", async () => {
@@ -2319,6 +2376,20 @@ describe("useModelData all-accounts loading", () => {
         }),
       ),
     ])
+    const publicPricing = {
+      data: [createProviderCatalogModel("example/recovered")],
+      groupRatios: {},
+      success: true,
+      groupAccess: { kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.NOT_APPLICABLE },
+      model_list_source: createProviderCatalogModelListSource(),
+    }
+    fetchProviderPricing.mockResolvedValue(publicPricing)
+    await act(async () => {
+      await result.current.retryFailedAccounts!()
+    })
+    await waitFor(() => expect(result.current.pricingContexts).toHaveLength(2))
+    expect(fetchProviderPricing).toHaveBeenCalledTimes(3)
+    expect(fetchOrdinaryPricing).toHaveBeenCalledOnce()
   })
 
   it.each([
@@ -5043,7 +5114,9 @@ describe("useModelData all-accounts loading", () => {
         })
       }
 
-      return Promise.reject(new Error("boom"))
+      return Promise.reject(
+        new Error("Rejected fixture-access and fixture-session"),
+      )
     })
     vi.mocked(getSiteTypeCapabilities).mockReturnValue(
       createMockSiteTypeCapabilities(fetchPricing),
@@ -5059,6 +5132,8 @@ describe("useModelData all-accounts loading", () => {
         id: "load-failed",
         baseUrl: "https://load-failed.example.com",
         userId: "52",
+        token: "fixture-access",
+        cookieAuthSessionCookie: "session=fixture-session",
       }),
     ]
 
@@ -5091,6 +5166,7 @@ describe("useModelData all-accounts loading", () => {
             hasData: false,
             hasError: true,
             errorType: "load-failed",
+            errorMessage: "Rejected fixture-access and fixture-session",
           }),
         ])
       },

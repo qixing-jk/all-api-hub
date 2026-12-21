@@ -19,12 +19,14 @@
       "unsupportedSource": "このサイト種別のモデル一覧にはまだ対応していません。"
     },
     "incompatible": "形式非互換",
+    "incomplete": "一部のモデル情報を取得できませんでした",
     "loadFailed": "読み込み失敗",
     "loading": "読み込み中",
     "models_other": "{{count}} モデル",
+    "only": "{{name}} のみ",
     "partialLoadFailed": "一部読み込み",
     "partialLoadFailedReason": "一部のキーの読み込みに失敗しました。最初の理由: {{reason}}",
-    "title": "アカウント概要",
+    "title": "アカウント",
     "unavailableAccounts_other": "モデルを読み込めません · {{count}}",
     "unsupported": "未対応"
   },
@@ -111,12 +113,13 @@
   "comparison": {
     "cta": "価格を比較",
     "currency": "サイトごとのレートで {{currency}} に換算して比較します。必要なレートがない価格は順位から除外します。",
-    "tooltip": "現在の絞り込みをクリアし、すべてのアカウントに切り替えて、同一モデルの最安値を優先して並べます。"
+    "currentAccount": "絞り込みを保ち、安い順に経路を比較",
+    "tooltip": "検索語を保持し、すべてのアカウントに切り替え、課金方式、無料、ユーザーグループの絞り込みを解除して同一モデルの最安値順に並べます。"
   },
   "contextTokenRange": "コンテキスト: {{min}}～{{max}} トークン",
   "controlPanelSections": {
     "actions": "操作",
-    "filters": "絞り込み条件"
+    "filters": "絞り込み"
   },
   "convertedPrice": "換算済み",
   "convertedPriceTitle": "現在の為替レートで表示しています。元の通貨の価格は変わりません。",
@@ -364,10 +367,11 @@
   "emptyCatalogDescription": "このソースのモデル一覧は空です。更新して再確認できます。",
   "emptyCatalogTitle": "このカタログにモデルはありません",
   "emptySource": {
+    "clearAll": "フィルターと検索語をクリア",
     "clearFilters": "フィルターをクリア",
     "description": "選択したデータソースからモデルが返されませんでした。",
+    "freeConflict": "無料モデルのみの絞り込みを解除すると、検索語を保持したまま一致する結果を表示できます。",
     "noMatchingDescription": "検索語を変えるか、フィルターを緩めてください。",
-    "reload": "再読み込み",
     "title": "このデータソースにモデルはありません"
   },
   "endpointType": "エンドポイント種別",
@@ -431,6 +435,8 @@
   "groupRatioTooltip": "グループ {{group}} の倍率: {{ratio}}x",
   "groupRatioUnavailable": "グループ倍率を取得できません",
   "groupSelectionHint": "未選択なら全グループ対象です。価格ソートは選択済みグループ範囲内の最安値を使います",
+  "hiddenEndpoints": "エンドポイントを非表示",
+  "hiddenReference": "換算を非表示",
   "inferenceRouteFallbackNotice": {
     "description": "最新のルート情報を取得できないため、組み込みのアドレスでモデル一覧を取得しました。アドレスが古い可能性があります。モデル情報は実際の API 応答に基づきます。",
     "title": "組み込みルートを使用中"
@@ -524,7 +530,7 @@
     "selectionHint": "複数の能力を選択すると、モデルは選択したすべての能力を満たす必要があります。"
   },
   "modelGroupQuickSelect": "モデルのグループ",
-  "noAvailableModelsDescription": "条件に合うモデルには利用可能なグループがありません。利用権限のないモデルを表示するか、フィルターをリセットできます。",
+  "noAvailableModelsDescription": "条件に合うモデルには利用可能なグループがありません。利用権限のないモデルも表示できます。",
   "noAvailableModelsTitle": "条件に合う利用可能なモデルがありません",
   "noMatchingModels": "一致するモデルが見つかりません",
   "noMatchingModelsDescription": "現在の検索条件とグループに一致するモデルがありません。利用権限のないモデルは非表示の可能性があります。",
@@ -570,7 +576,7 @@
       "toolAgent": "Tool / Agent"
     },
     "results": {
-      "comparable": "比較可能な料金",
+      "comparable": "比較可能な見積もり",
       "notCompared": "現在の条件では比較対象外",
       "notComparedHint": "現在の条件では価格や適用条件が不足しているため、以下の料金は比較対象外です。理由は各料金の説明をご確認ください。",
       "publishedUnitPricesHint": "各オファーに公開済みの単位別料金が表示されます。トークン単位またはリクエスト単位の料金としては比較できません。"
@@ -673,7 +679,6 @@
     "source": "課金ルール"
   },
   "referencePrice": "参考価格",
-  "refreshCatalog": "モデル一覧を更新",
   "refreshData": "データを更新",
   "resetFilters": "検索とグループをリセット",
   "scenario": {
@@ -751,7 +756,7 @@
     "input": "基準入力長（トークン、キャッシュを含む）",
     "inputCacheBasisUnknown": "参照入力の長さ（キャッシュを含むか不明）",
     "knownCost": "判明している費用",
-    "knownPrice": "確認済み価格",
+    "knownPrice": "既知の小計",
     "layerDecomposition": "レイヤー分解",
     "lowest": "今回の比較で最安",
     "matched": "適用ルール",
@@ -769,6 +774,7 @@
     "missingGroupRate": "現在のグループの料金倍率が不明なため、価格を計算できません。",
     "missingMeterRate": "{{meter}}の有効な単価がありません。",
     "missingPrice": "サイトの価格情報が不足しているため、見積もりを計算できません。サイトの料金説明を確認してください。",
+    "missingRateLabel": "不足",
     "modelLimit": "リクエストが確認済みの入力・出力・コンテキスト上限を超えています。",
     "month": "月",
     "needsConditions": "このモデルの料金計算に必要な条件を設定してください。",
@@ -778,6 +784,7 @@
     "noComparisonPrice": "単価を推定できません",
     "noComparisonTotal": "比較価格の計算には追加情報が必要です",
     "noRange": "この使用量に対応する価格がありません。モデルの料金段階を確認してください。",
+    "notComparable": "比較対象外",
     "numericRequirement": "{{field}}：現在値 {{current}}。有効な数値を入力してください。確認済みの範囲：{{ranges}}。",
     "originalRate": "取得元の単価",
     "otherSettingsEffect": "ページ数、文字数、検索使用量は見積もりに影響し、サービス階層、形式、時刻は料金ルールの選択に使われます。",
@@ -875,7 +882,7 @@
   "showConvertedPrice": "換算参考額",
   "showConvertedPriceHint": "元の通貨では公開単価ごとの通貨を表示します。換算にはカタログ、次いでアカウントのレートを使い、どちらもない場合は元値を表示します。",
   "showing_other": "{{count}} モデルを表示中",
-  "showingGroupQuotes_other": "見積もりを{{count}}件表示",
+  "showingGroupQuotes_other": "見積もりを{{count}}件",
   "showUnavailableModels": "アカウントに利用権限がないモデルも表示",
   "siteDescription": "サイトの説明：",
   "siteSupportedGroups": "サイトが対応するグループ",
@@ -998,5 +1005,7 @@
     },
     "label": "テスト結果",
     "none": "テスト結果が選択されていません"
-  }
+  },
+  "view": "表示",
+  "viewActions": "表示と操作"
 }

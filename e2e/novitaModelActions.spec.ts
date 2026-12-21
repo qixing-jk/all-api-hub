@@ -10,6 +10,7 @@ import {
   stubLlmMetadataIndex,
 } from "~~/e2e/utils/commonUserFlows"
 import { getServiceWorker } from "~~/e2e/utils/extensionState"
+import { openModelListEditor } from "~~/e2e/utils/modelListDisclosure"
 
 test("Novita exposes account-bound model actions and masked key recovery", async ({
   context,
@@ -100,7 +101,6 @@ test("Novita exposes account-bound model actions and masked key recovery", async
     ids.modelKeyDialogButton,
     ids.verifyApiButton,
     ids.verifyCliSupportButton,
-    ids.batchVerifyButton,
   ]) {
     await expect(page.getByTestId(id)).toBeVisible()
   }
@@ -142,7 +142,12 @@ test("Novita exposes account-bound model actions and masked key recovery", async
   await page.keyboard.press("Escape")
   await expect(page.getByRole("dialog")).toBeHidden()
 
+  await openModelListEditor(page, "view")
+  await expect(page.getByTestId(ids.batchVerifyButton)).toBeVisible()
   await page.getByTestId(ids.batchVerifyButton).click()
+  await expect(
+    page.getByRole("dialog", { name: "View & actions" }),
+  ).toBeHidden()
   await expect(page.getByRole("dialog")).toContainText("example/novita-model")
   expect(requests.some((request) => request.path === "/v2/user/key")).toBe(true)
 })

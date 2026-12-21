@@ -39,6 +39,8 @@ function useStoredVerificationSummaries<T>(
   const [summariesByKey, setSummariesByKey] = useState<
     Record<string, ApiVerificationHistorySummary>
   >({})
+  // A missing entry means "untested" only after this exact target set loaded.
+  const [loadedSignature, setLoadedSignature] = useState<string>()
   const latestRequestIdRef = useRef(0)
   const stableItemsRef = useRef(stableItems)
 
@@ -49,6 +51,7 @@ function useStoredVerificationSummaries<T>(
   const reload = useCallback(async () => {
     const currentItems = stableItemsRef.current
     const requestId = ++latestRequestIdRef.current
+    setLoadedSignature(undefined)
 
     if (stableItemSignature === "[]" || currentItems.length === 0) {
       if (requestId !== latestRequestIdRef.current) return
@@ -62,6 +65,7 @@ function useStoredVerificationSummaries<T>(
       if (requestId !== latestRequestIdRef.current) return
 
       setSummariesByKey(nextSummaries)
+      setLoadedSignature(stableItemSignature)
     } catch (error) {
       if (requestId !== latestRequestIdRef.current) return
 
@@ -95,6 +99,7 @@ function useStoredVerificationSummaries<T>(
 
   return {
     summariesByKey,
+    isReady: loadedSignature === stableItemSignature,
     reload,
   }
 }

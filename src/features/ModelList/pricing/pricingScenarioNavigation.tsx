@@ -1,5 +1,6 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -23,6 +24,8 @@ import {
 } from "~/services/modelPricing/pricingConstants"
 import type { QuoteResult } from "~/services/modelPricing/pricingPlan"
 import { revealNavigationTarget } from "~/utils/dom/navigationTarget"
+
+import type { ModelPriceComparisonWeightKey } from "./priceComparison"
 
 const PRICING_CONDITION_HIGHLIGHT_DURATION_MS = 4000
 
@@ -94,11 +97,24 @@ export function getPricingConditionTargets(
   return [...targets]
 }
 
+type NavigationTarget = PricingConditionTarget | ModelPriceComparisonWeightKey
+const ScenarioDisclosureContext = createContext<
+  | {
+      open: boolean
+      setOpen: (open: boolean) => void
+      onOpenAutoFocus: (event: Event) => void
+    }
+  | undefined
+>(undefined)
+
+/** Keep editor visibility changes local to the toolbar, independent of card readers. */
+export function useScenarioDisclosure() {
+  return useContext(ScenarioDisclosureContext)
+}
+
 const PricingScenarioNavigationContext = createContext<
   | {
-      configure: (
-        target?: PricingConditionTarget | PricingConditionTarget[],
-      ) => void
+      configure: (target?: NavigationTarget | NavigationTarget[]) => void
       controlsRef: RefObject<HTMLElement | null>
     }
   | undefined
@@ -113,26 +129,17 @@ export function PricingScenarioNavigation({
   onConfigure: () => void
 }) {
   const controlsRef = useRef<HTMLElement>(null)
-  const targetRef = useRef<PricingConditionTarget[]>([])
-  const [requested, setRequested] = useState(0)
-  const navigation = useMemo(
-    () => ({
-      controlsRef,
-      configure: (
-        target?: PricingConditionTarget | PricingConditionTarget[],
-      ) => {
-        targetRef.current =
-          target === undefined ? [] : Array.isArray(target) ? target : [target]
-        onConfigure()
-        setRequested((value) => value + 1)
-      },
-    }),
-    [onConfigure],
-  )
-  useEffect(() => {
-    if (!requested) return
+  const targetRef = useRef<NavigationTarget[]>([])
+  const [requested, request] = useState(0)
+  const [open, setOpen] = useState(false)
+  const pending = useRef(false)
+  const cleanup = useRef<(() => void) | undefined>(undefined)
+  useEffect(() => () => cleanup.current?.(), [])
+  const reveal = useCallback(() => {
     const controls = controlsRef.current
     if (controls) {
+      pending.current = false
+      cleanup.current?.()
       const targets = targetRef.current.flatMap((target) => {
         const field = controls.querySelector<HTMLElement>(
           `[data-pricing-condition="${target}"]`,
@@ -151,7 +158,7 @@ export function PricingScenarioNavigation({
         if (customization) customization.open = true
       }
       const destination = targets[0] ?? controls
-      return revealNavigationTarget(destination, {
+      cleanup.current = revealNavigationTarget(destination, {
         block: "center",
         focus: true,
         highlight: {
@@ -165,10 +172,43 @@ export function PricingScenarioNavigation({
         },
       })
     }
-  }, [requested])
+  }, [])
+  useEffect(() => {
+    if (requested && pending.current) reveal()
+  }, [requested, reveal])
+
+  const disclosure = useMemo(
+    () => ({
+      open,
+      setOpen,
+      onOpenAutoFocus(event: Event) {
+        if (!pending.current) return
+        event.preventDefault()
+        reveal()
+      },
+    }),
+    [open, reveal],
+  )
+  const navigation = useMemo(
+    () => ({
+      controlsRef,
+      configure: (target?: NavigationTarget | NavigationTarget[]) => {
+        targetRef.current =
+          target === undefined ? [] : Array.isArray(target) ? target : [target]
+        onConfigure()
+        pending.current = true
+        setOpen(true)
+        request((n) => n + 1)
+      },
+    }),
+    [onConfigure],
+  )
+
   return (
     <PricingScenarioNavigationContext.Provider value={navigation}>
-      {children}
+      <ScenarioDisclosureContext.Provider value={disclosure}>
+        {children}
+      </ScenarioDisclosureContext.Provider>
     </PricingScenarioNavigationContext.Provider>
   )
 }

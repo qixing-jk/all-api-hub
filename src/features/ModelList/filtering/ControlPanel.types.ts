@@ -1,3 +1,5 @@
+import type { ReactNode } from "react"
+
 import {
   type ModelManagementSource,
   type ModelManagementSourceCapabilities,
@@ -7,6 +9,7 @@ import {
   type ModelCapabilitySelectionValue,
 } from "~/features/ModelList/filtering/modelCapabilityFilters"
 import { type ModelListSortMode } from "~/features/ModelList/filtering/sortModes"
+import type { CalculatedModelItem } from "~/features/ModelList/presentation/modelListItems"
 import { type ModelListBillingMode } from "~/features/ModelList/pricing/billingModes"
 import {
   type ModelPriceComparisonPresetId,
@@ -26,7 +29,6 @@ export interface ControlPanelProps {
   selectedSource: ModelManagementSource | null
   sourceCapabilities: ModelManagementSourceCapabilities
   selectedSourceValue?: string
-  setSelectedSourceValue?: (sourceValue: string) => void
   searchTerm: string
   setSearchTerm: (term: string) => void
   sortMode: ModelListSortMode
@@ -63,7 +65,14 @@ export interface ControlPanelProps {
   totalModels: number
   missingPriceCount?: number
   nativeOnlyPriceCount?: number
-  filteredModels: any[]
+  filteredModels: Array<
+    Pick<CalculatedModelItem, "offerPricingPlans" | "isLowestPrice"> & {
+      model: Pick<
+        CalculatedModelItem["model"],
+        "model_name" | "quotaPricing" | "publishedOffers"
+      >
+    }
+  >
   getFilteredResultCount?: (filters: {
     searchTerm?: string
     sortMode?: ModelListSortMode
@@ -74,5 +83,11 @@ export interface ControlPanelProps {
   }) => number
   onJumpToResults?: () => void
   onBatchVerifyModels?: () => void
-  showInlinePriceComparisonAction?: boolean
+  onClearFilters?: () => void
+  accountFilters?: ReactNode
+  hasActiveAccountFilters?: boolean
+  providerTabs?: (countOffers: boolean) => ReactNode
+  scenarioPreview?: ReactNode
+  scopeChips?: Array<{ label: string; clear: () => void }>
+  defaultCurrency?: CurrencyDisplay
 }

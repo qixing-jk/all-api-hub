@@ -20,13 +20,15 @@
       "unsupportedSource": "Die Modellliste wird für diesen Website-Typ noch nicht unterstützt."
     },
     "incompatible": "Format inkompatibel",
+    "incomplete": "Unvollständiger Modellkatalog",
     "loadFailed": "Laden fehlgeschlagen",
     "loading": "wird geladen",
     "models_one": "{{count}} Modell",
     "models_other": "{{count}} Modelle",
+    "only": "Nur {{name}}",
     "partialLoadFailed": "teilweise",
     "partialLoadFailedReason": "Einige Schlüssel konnten nicht geladen werden. Erster Fehler: {{reason}}",
-    "title": "Kontoübersicht",
+    "title": "Konten",
     "unavailableAccounts_one": "Modelle nicht verfügbar · {{count}}",
     "unavailableAccounts_other": "Modelle nicht verfügbar · {{count}}",
     "unsupported": "nicht unterstützt"
@@ -118,7 +120,8 @@
   "comparison": {
     "cta": "Preise vergleichen",
     "currency": "Vergleich in {{currency}} zum jeweiligen Websitekurs. Preise ohne erforderlichen Wechselkurs zählen nicht für die Rangfolge.",
-    "tooltip": "Löschen Sie aktuelle Filter, wechseln Sie zu allen Konten und sortieren Sie jedes Modell nach dem niedrigsten Preis."
+    "currentAccount": "Routen vergleichen · gefiltert, Preis aufsteigend",
+    "tooltip": "Suche beibehalten, zu allen Konten wechseln, Filter für Abrechnung, kostenlose Modelle und Benutzergruppen löschen und je Modell nach dem niedrigsten Preis sortieren."
   },
   "contextTokenRange": "Kontext: {{min}}–{{max}} Tokens",
   "controlPanelSections": {
@@ -376,10 +379,11 @@
   "emptyCatalogDescription": "Diese Quelle hat eine leere Modellliste zurückgegeben. Aktualisiere die Liste, um es erneut zu prüfen.",
   "emptyCatalogTitle": "Dieser Katalog enthält keine Modelle",
   "emptySource": {
+    "clearAll": "Filter und Suche löschen",
     "clearFilters": "Filter löschen",
     "description": "Die ausgewählte Quelle hat keine Modelle zurückgegeben.",
+    "freeConflict": "Deaktiviere „Nur kostenlose Modelle“, um Treffer anzuzeigen und die Suche beizubehalten.",
     "noMatchingDescription": "Verwende einen anderen Suchbegriff oder lockere die Filter.",
-    "reload": "Neu laden",
     "title": "Keine Modelle in dieser Quelle"
   },
   "endpointType": "Endpunkttyp",
@@ -446,6 +450,8 @@
   "groupRatioTooltip": "Gruppe {{group}} Verhältnis: {{ratio}}x",
   "groupRatioUnavailable": "Gruppenmultiplikator nicht verfügbar",
   "groupSelectionHint": "Lassen Sie dieses Feld leer, um einen Vergleich über alle Gruppen hinweg durchzuführen. Bei der Preissortierung wird der beste Preis innerhalb des ausgewählten Gruppensatzes verwendet",
+  "hiddenEndpoints": "Endpunkte aus",
+  "hiddenReference": "Umrechnung aus",
   "inferenceRouteFallbackNotice": {
     "description": "Aktuelle Routeninformationen sind nicht verfügbar. Die Modellliste wurde über integrierte Adressen geladen, die veraltet sein können. Die Modelle stammen weiterhin aus aktuellen API-Antworten.",
     "title": "Integrierte Routen werden verwendet"
@@ -539,7 +545,7 @@
     "selectionHint": "Wenn mehrere Funktionen ausgewählt werden, müssen die Modelle allen ausgewählten Funktionen entsprechen."
   },
   "modelGroupQuickSelect": "Modellgruppe",
-  "noAvailableModelsDescription": "Für keines der gefilterten Modelle ist eine nutzbare Gruppe verfügbar. Du kannst Modelle ohne Zugriff anzeigen oder die Filter zurücksetzen.",
+  "noAvailableModelsDescription": "Für keines der passenden Modelle ist eine nutzbare Gruppe verfügbar. Du kannst die Modelle ohne Zugriff einblenden.",
   "noAvailableModelsTitle": "Keine verfügbaren Modelle für diese Filter",
   "noMatchingModels": "Keine passenden Modelle gefunden",
   "noMatchingModelsDescription": "Keine Modelle passen zur aktuellen Suche und Gruppenauswahl. Modelle ohne Zugriff sind möglicherweise ausgeblendet.",
@@ -688,7 +694,6 @@
     "source": "Abrechnungsregeln"
   },
   "referencePrice": "Referenzpreis",
-  "refreshCatalog": "Modellliste aktualisieren",
   "refreshData": "Daten aktualisieren",
   "resetFilters": "Suche und Gruppen zurücksetzen",
   "scenario": {
@@ -766,7 +771,7 @@
     "input": "Referenz-Eingabelänge (Tokens, einschließlich Cache)",
     "inputCacheBasisUnknown": "Referenzlänge der Eingabe (Cache-Anrechnung unbekannt)",
     "knownCost": "Bekannte Kosten",
-    "knownPrice": "Bekannter Preis",
+    "knownPrice": "Bekannte Teilsumme",
     "layerDecomposition": "Ebenenzerlegung",
     "lowest": "Günstigstes in diesem Vergleich",
     "matched": "Angewandte Regel",
@@ -784,6 +789,7 @@
     "missingGroupRate": "Der Preismultiplikator der aktuellen Gruppe fehlt; ihr Preis kann nicht berechnet werden.",
     "missingMeterRate": "Kein verwendbarer Preis für {{meter}} verfügbar.",
     "missingPrice": "Die Website liefert nicht genügend Preisinformationen für eine Berechnung. Prüfen Sie die Preisangaben der Website.",
+    "missingRateLabel": "Fehlt",
     "modelLimit": "Die Anfrage überschreitet ein bestätigtes Eingabe-, Ausgabe- oder Kontextlimit.",
     "month": "Monat",
     "needsConditions": "Legen Sie die für die Preisberechnung dieses Modells nötigen Bedingungen fest.",
@@ -793,6 +799,7 @@
     "noComparisonPrice": "Stückpreis kann nicht geschätzt werden",
     "noComparisonTotal": "Weitere Angaben für den Gesamtvergleich erforderlich",
     "noRange": "Für diese Nutzung liegt kein passender Preis vor. Prüfen Sie die Preisstufen dieses Modells.",
+    "notComparable": "Nicht vergleichbar",
     "numericRequirement": "{{field}}: aktueller Wert {{current}}. Eine gültige Zahl eingeben; bekannter Bereich: {{ranges}}.",
     "originalRate": "Quellpreis",
     "otherSettingsEffect": "Seiten, Zeichen und Suchnutzung beeinflussen den Preis; Servicestufe, Format und Zeitpunkt bestimmen die geltenden Preisregeln.",
@@ -892,8 +899,8 @@
   "showConvertedPriceHint": "Die Originalwährung gilt pro veröffentlichtem Tarif. Die Umrechnung nutzt zuerst den Katalogkurs, dann den Kontokurs. Ohne Kurs bleibt der Originalpreis sichtbar.",
   "showing_one": "Zeigt {{count}} Modell",
   "showing_other": "Zeigt {{count}} Modelle",
-  "showingGroupQuotes_one": "{{count}} Angebot angezeigt",
-  "showingGroupQuotes_other": "{{count}} Angebote angezeigt",
+  "showingGroupQuotes_one": "{{count}} Angebot",
+  "showingGroupQuotes_other": "{{count}} Angebote",
   "showUnavailableModels": "Auch Modelle ohne Kontozugriff anzeigen",
   "siteDescription": "Website-Beschreibung:",
   "siteSupportedGroups": "Von der Website unterstützte Gruppen",
@@ -1019,5 +1026,7 @@
     },
     "label": "Testergebnis",
     "none": "Keine Testergebnisse ausgewählt"
-  }
+  },
+  "view": "Ansicht",
+  "viewActions": "Ansicht & Aktionen"
 }

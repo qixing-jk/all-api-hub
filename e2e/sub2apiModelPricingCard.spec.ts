@@ -16,6 +16,10 @@ import {
 } from "~~/e2e/utils/commonUserFlows"
 import { getServiceWorker } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+import {
+  closeModelListEditor,
+  openModelListEditor,
+} from "~~/e2e/utils/modelListDisclosure"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 
 const SUB2API_BASE_URL = "https://sub2api-model-pricing.example.invalid"
@@ -189,6 +193,7 @@ test("shows published Sub2API group quotes and converts their currency without a
   await expect(modelCard).not.toContainText("Estimated")
   await captureCard(page, extensionDir, modelCard, "sub2api-plaza-group-prices")
 
+  await openModelListEditor(page, "view")
   const currency = page.getByRole("combobox", { name: "Price currency" })
   await expect(currency).toHaveText("Original")
   await page.getByRole("switch", { name: "Conversion reference" }).uncheck()
@@ -196,6 +201,7 @@ test("shows published Sub2API group quotes and converts their currency without a
   await currency.click()
   await page.getByRole("option", { name: "CNY (¥)" }).click()
   await expect(currency).toHaveText("CNY (¥)")
+  await closeModelListEditor(page)
   await expectGroupPrices(standard, "¥10.50/M", "¥21.00/M", "¥42.00/M")
   await expectGroupPrices(vip, "¥3.50/M", "¥7.00/M", "¥14.00/M")
   await captureCard(
@@ -280,12 +286,9 @@ test("applies independent image rates to Sub2API plaza quotes and avoids complet
   await captureCard(page, extensionDir, image, "sub2api-vip-independent-image")
   // The expanded image rates and conversion references can push the final
   // model outside the virtual list's rendered range.
-  await page
-    .getByTestId(MODEL_LIST_TEST_IDS.modelDisplay)
-    .locator("[data-virtuoso-scroller]")
-    .evaluate((element) => {
-      element.scrollTop = element.scrollHeight
-    })
+  await page.locator("html").evaluate((element) => {
+    element.scrollTop = element.scrollHeight
+  })
   const partial = cardFor(page, "partial-image")
   // A plaza offer needs a complete plan. The unsupported 8K tier makes
   // this model discoverable without publishing a misleading starting price.
@@ -442,6 +445,7 @@ for (const selected of runtimeKeys) {
         modelCard.getByTestId(MODEL_LIST_TEST_IDS.verifyApiButton),
       ).toBeEnabled()
       expect(plazaReads).toBe(beforeRecovery)
+      await openModelListEditor(page, "view")
       const currency = page.getByRole("combobox", { name: "Price currency" })
       if (key.group_id === 1) {
         await expect(
@@ -467,6 +471,7 @@ for (const selected of runtimeKeys) {
           modelCard.getByTestId("model-list-model-details"),
         ).toHaveCount(0)
       }
+      await closeModelListEditor(page)
     }
     await expect(modelCard).toContainText(selected.name)
     await captureVisualViews({

@@ -19,6 +19,10 @@ import {
   getServiceWorker,
   requestAndExpectOptionalPermissions,
 } from "~~/e2e/utils/extensionState"
+import {
+  closeModelListEditor,
+  openModelListEditor,
+} from "~~/e2e/utils/modelListDisclosure"
 import { waitForSavedAccount } from "~~/e2e/utils/realSite/accountAdd"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 import { testModelCatalogFlow } from "~~/scripts/flows/model-catalog.mjs"
@@ -498,10 +502,12 @@ test("Refable native key lifecycle preserves nondefault fields and one-time secr
     await expect(catalog).toContainText("Request price")
     await expect(catalog).toContainText("0.00746")
     await capture("refable-model-token-and-request-prices", catalog)
+    await openModelListEditor(page, "view")
     const currency = page.getByRole("combobox", { name: "Price currency" })
     await currency.click()
     await page.getByRole("option", { name: "CNY (¥)" }).click()
     await expect(currency).toHaveText("CNY (¥)")
+    await closeModelListEditor(page)
     await expect(catalog).toContainText("33.5")
     await expect(catalog).toContainText("167.5")
     await capture("refable-model-cny-prices", catalog)

@@ -25,6 +25,8 @@ import {
   type ProductAnalyticsModelPriceComparisonPreset,
 } from "~/services/productAnalytics/contracts"
 
+import { pricingMeterLabels } from "./pricingScenarioOptions"
+
 const ANALYTICS_PRESET_BY_PRICE_COMPARISON_PRESET: Record<
   ModelPriceComparisonPresetId,
   ProductAnalyticsModelPriceComparisonPreset
@@ -93,6 +95,7 @@ function toDraftWeights(weights: ModelPriceComparisonWeights) {
 interface PriceComparisonControlsProps {
   conditionFields?: ReactNode
   conditionSummary?: ReactNode
+  expanded?: boolean
   embedded?: boolean
   presetId: ModelPriceComparisonPresetId
   onPresetIdChange: (presetId: ModelPriceComparisonPresetId) => void
@@ -106,11 +109,12 @@ export function PriceComparisonControls({
   onPresetIdChange,
   weights,
   onWeightsChange,
+  expanded = false,
   embedded = false,
   conditionFields,
   conditionSummary,
 }: PriceComparisonControlsProps) {
-  const { t, i18n } = useTranslation("modelList")
+  const { t } = useTranslation("modelList")
   const [draftWeights, setDraftWeights] = useState(() =>
     toDraftWeights(weights),
   )
@@ -119,28 +123,7 @@ export function PriceComparisonControls({
     setDraftWeights(toDraftWeights(weights))
   }, [weights])
 
-  const presetOptions = [
-    {
-      value: MODEL_PRICE_COMPARISON_PRESET_IDS.AZURE_CONVERSATION,
-      label: t("priceComparison.presets.generalChat"),
-    },
-    {
-      value: MODEL_PRICE_COMPARISON_PRESET_IDS.MOONCAKE_TOOL_AGENT,
-      label: t("priceComparison.presets.toolAgent"),
-    },
-    {
-      value: MODEL_PRICE_COMPARISON_PRESET_IDS.AZURE_CODE,
-      label: t("priceComparison.presets.codeCompletion"),
-    },
-    {
-      value: MODEL_PRICE_COMPARISON_PRESET_IDS.TRACELAB_CODING_AGENT,
-      label: t("priceComparison.presets.codingAgent"),
-    },
-    {
-      value: MODEL_PRICE_COMPARISON_PRESET_IDS.CUSTOM,
-      label: t("priceComparison.presets.custom"),
-    },
-  ]
+  const presetOptions = usePresetOptions()
   const sourceDetailsByPresetId: Partial<
     Record<ModelPriceComparisonPresetId, string>
   > = {
@@ -158,13 +141,7 @@ export function PriceComparisonControls({
     ),
   }
   const sourceDetails = sourceDetailsByPresetId[presetId]
-  const weightLabels: Record<ModelPriceComparisonWeightKey, string> = {
-    input: t("priceComparison.weights.input"),
-    output: t("priceComparison.weights.output"),
-    cacheRead: t("priceComparison.weights.cacheRead"),
-    cacheWrite: t("priceComparison.weights.cacheWrite"),
-  }
-
+  const weightLabels = useWeightLabels()
   const handlePresetChange = (value: string) => {
     const nextPresetId = value as ModelPriceComparisonPresetId
     onPresetIdChange(nextPresetId)
@@ -239,10 +216,6 @@ export function PriceComparisonControls({
     }))
   }
 
-  const weightTotal = MODEL_PRICE_COMPARISON_WEIGHT_KEYS.reduce(
-    (total, key) => total + Math.max(0, weights[key] ?? 0),
-    0,
-  )
   return (
     <section
       aria-labelledby="model-price-comparison-title"
@@ -252,32 +225,32 @@ export function PriceComparisonControls({
       className={
         embedded
           ? undefined
-          : "dark:bg-background/40 border-border bg-surface-subtle/70 mt-density-4 py-density-3 relative rounded-md border px-3"
+          : "relative mt-density-4 rounded-md border border-border bg-surface-subtle/70 px-3 py-density-3 dark:bg-background/40"
       }
     >
       {!embedded && (
         <div className="space-y-density-1 [@container(min-width:48rem)]:pr-44">
           <h3
             id="model-price-comparison-title"
-            className="text-foreground text-sm font-semibold"
+            className="text-sm font-semibold text-foreground"
           >
             {t("priceComparison.sectionTitle")}
           </h3>
           <p
             id="model-price-comparison-description"
-            className="text-muted-foreground text-xs"
+            className="text-xs text-muted-foreground"
           >
             {t("priceComparison.sectionDescription")}
           </p>
         </div>
       )}
 
-      <div className="gap-y-density-3 flex flex-wrap items-center gap-x-6">
-        <div className="gap-y-density-2 flex flex-wrap items-center gap-x-2">
-          <div className="gap-y-density-1-5 flex items-center gap-x-1.5">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-density-3">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-density-2">
+          <div className="flex items-center gap-x-1.5 gap-y-density-1-5">
             <label
               htmlFor="model-price-comparison-preset"
-              className="text-foreground text-sm font-medium"
+              className="text-sm font-medium text-foreground"
             >
               {t("priceComparison.presetLabel")}
             </label>
@@ -286,7 +259,7 @@ export function PriceComparisonControls({
                 <button
                   type="button"
                   aria-label={sourceDetails}
-                  className="dark:text-muted-foreground text-faint-foreground hover:text-muted-foreground focus-visible:ring-ring dark:hover:text-secondary-foreground inline-flex h-4 w-4 items-center justify-center rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:outline-none"
+                  className="inline-flex h-4 w-4 items-center justify-center rounded-full text-faint-foreground transition-colors hover:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:outline-none dark:text-muted-foreground dark:hover:text-secondary-foreground"
                 >
                   <HelpHintIcon className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -303,55 +276,42 @@ export function PriceComparisonControls({
             />
           </div>
         </div>
-        <div className="gap-y-density-1 flex flex-wrap items-center gap-x-3">
-          <dl className="gap-y-density-2 flex flex-wrap gap-x-6">
-            {MODEL_PRICE_COMPARISON_WEIGHT_KEYS.filter(
-              (key) => (weights[key] ?? 0) > 0,
-            ).map((key) => (
-              <div
-                key={key}
-                className="gap-y-density-1 flex items-baseline gap-x-1"
-              >
-                <dt className="text-muted-foreground text-xs">
-                  {weightLabels[key]}
-                </dt>
-                <dd className="text-foreground text-sm font-medium tabular-nums">
-                  {new Intl.NumberFormat(i18n?.language ?? "en", {
-                    style: "percent",
-                    maximumFractionDigits: 0,
-                  }).format((weights[key] ?? 0) / weightTotal)}
-                </dd>
-              </div>
-            ))}
-          </dl>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-density-1">
+          <WeightSummary weights={weights} />
         </div>
       </div>
       {conditionSummary && (
         <div className="mt-density-2">{conditionSummary}</div>
       )}
-      <details className="group/comparison mt-density-2">
-        <summary className="bg-background text-foreground hover:bg-muted/70 focus-visible:ring-ring gap-y-density-1-5 py-density-1 inline-flex min-h-(--density-control) cursor-pointer list-none items-center gap-x-1.5 rounded-md border px-3 text-sm font-medium shadow-sm transition-colors focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:outline-none [&::-webkit-details-marker]:hidden [@container(min-width:48rem)]:absolute [@container(min-width:48rem)]:top-3 [@container(min-width:48rem)]:right-3">
+      <details
+        open={expanded || undefined}
+        className="group/comparison mt-density-2"
+      >
+        <summary
+          hidden={expanded}
+          className="hidden:hidden inline-flex min-h-(--density-control) cursor-pointer list-none items-center gap-x-1.5 gap-y-density-1-5 rounded-md border bg-background px-3 py-density-1 text-sm font-medium text-foreground shadow-sm transition-colors hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:outline-none [&::-webkit-details-marker]:hidden [@container(min-width:48rem)]:absolute [@container(min-width:48rem)]:top-3 [@container(min-width:48rem)]:right-3"
+        >
           <SlidersHorizontal
-            className="text-muted-foreground size-3.5"
+            className="size-3.5 text-muted-foreground"
             aria-hidden="true"
           />
           <span>{t("priceComparison.customize")}</span>
           <ChevronDown
-            className="text-muted-foreground size-3.5 transition-transform group-open/comparison:rotate-180"
+            className="size-3.5 text-muted-foreground transition-transform group-open/comparison:rotate-180"
             aria-hidden="true"
           />
         </summary>
-        <div className="mt-density-3 space-y-density-4 pt-density-3 border-t">
-          <div className="space-y-density-3 min-w-0">
+        <div className="mt-density-3 space-y-density-4 border-t pt-density-3">
+          <div className="min-w-0 space-y-density-3">
             <div className="space-y-0.5">
               <h4 className="text-sm font-medium">
                 {t("priceComparison.weightSectionTitle")}
               </h4>
-              <p className="text-muted-foreground text-xs">
+              <p className="text-xs text-muted-foreground">
                 {t("priceComparison.weightEffect")}
               </p>
             </div>
-            <div className="gap-y-density-3 grid grid-cols-2 gap-x-3 [@container(min-width:48rem)]:grid-cols-4">
+            <div className="grid grid-cols-2 gap-x-3 gap-y-density-3 [@container(min-width:36rem)]:grid-cols-4">
               {MODEL_PRICE_COMPARISON_WEIGHT_KEYS.map((key) => (
                 <FormField
                   key={key}
@@ -381,7 +341,7 @@ export function PriceComparisonControls({
               ))}
               <p
                 id="model-price-comparison-helper"
-                className="text-muted-foreground col-span-full text-xs leading-5"
+                className="col-span-full text-xs leading-5 text-muted-foreground"
               >
                 {t("priceComparison.helperNote")}
               </p>
@@ -391,5 +351,102 @@ export function PriceComparisonControls({
         </div>
       </details>
     </section>
+  )
+}
+
+/** Labels shared by the collapsed scenario and the editor. */
+export function usePresetOptions() {
+  const { t } = useTranslation("modelList")
+  return [
+    {
+      value: MODEL_PRICE_COMPARISON_PRESET_IDS.AZURE_CONVERSATION,
+      label: t("priceComparison.presets.generalChat"),
+    },
+    {
+      value: MODEL_PRICE_COMPARISON_PRESET_IDS.MOONCAKE_TOOL_AGENT,
+      label: t("priceComparison.presets.toolAgent"),
+    },
+    {
+      value: MODEL_PRICE_COMPARISON_PRESET_IDS.AZURE_CODE,
+      label: t("priceComparison.presets.codeCompletion"),
+    },
+    {
+      value: MODEL_PRICE_COMPARISON_PRESET_IDS.TRACELAB_CODING_AGENT,
+      label: t("priceComparison.presets.codingAgent"),
+    },
+    {
+      value: MODEL_PRICE_COMPARISON_PRESET_IDS.CUSTOM,
+      label: t("priceComparison.presets.custom"),
+    },
+  ]
+}
+
+/** Localized weight names shared by inputs and the expanded summary. */
+function useWeightLabels() {
+  const { t } = useTranslation("modelList")
+  const weightLabels: Record<ModelPriceComparisonWeightKey, string> = {
+    input: t("priceComparison.weights.input"),
+    output: t("priceComparison.weights.output"),
+    cacheRead: t("priceComparison.weights.cacheRead"),
+    cacheWrite: t("priceComparison.weights.cacheWrite"),
+  }
+
+  return weightLabels
+}
+
+/** Preserve real shares even below the precision shown by the formula. */
+export function WeightSummary({
+  weights,
+  compact = false,
+}: {
+  weights: ModelPriceComparisonWeights
+  compact?: boolean
+}) {
+  const { i18n, t } = useTranslation("modelList")
+  const longLabels = useWeightLabels()
+  const weightLabels = compact ? pricingMeterLabels(t) : longLabels
+  const weightTotal = MODEL_PRICE_COMPARISON_WEIGHT_KEYS.reduce(
+    (total, key) => total + Math.max(0, weights[key] ?? 0),
+    0,
+  )
+
+  const percent = new Intl.NumberFormat(i18n?.language ?? "en", {
+    style: "percent",
+    maximumFractionDigits: 2,
+  })
+  const format = (value: number) =>
+    value < 0.0001 ? "<" + percent.format(0.0001) : percent.format(value)
+  const shares = MODEL_PRICE_COMPARISON_WEIGHT_KEYS.filter(
+    (key) => (weights[key] ?? 0) > 0,
+  ).map((key) => ({
+    key,
+    label: weightLabels[key],
+    share: (weights[key] ?? 0) / weightTotal,
+  }))
+  if (compact) {
+    if (!shares.length) return null
+    const summary = shares
+      .map(({ label, share }) => label + " " + format(share))
+      .join(" · ")
+    return (
+      <span
+        title={summary}
+        className="text-xs text-muted-foreground tabular-nums"
+      >
+        · {shares.map(({ share }) => Math.round(share * 100) || "<1").join("/")}
+      </span>
+    )
+  }
+  return (
+    <dl className="flex flex-wrap gap-x-2 gap-y-density-2">
+      {shares.map(({ key, label, share }) => (
+        <div key={key} className="flex items-baseline gap-x-1 gap-y-density-1">
+          <dt className="text-xs text-muted-foreground">{label}</dt>
+          <dd className="text-xs font-medium text-foreground tabular-nums">
+            {format(share)}
+          </dd>
+        </div>
+      ))}
+    </dl>
   )
 }

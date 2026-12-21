@@ -15,6 +15,10 @@ import {
 } from "~~/e2e/utils/commonUserFlows"
 import { getServiceWorker } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+import {
+  closeModelListEditor,
+  openModelListEditor,
+} from "~~/e2e/utils/modelListDisclosure"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 
 const origin = "https://sub2-plaza-matrix.example"
@@ -319,6 +323,7 @@ for (const filter of ["free", "billing"] as const) {
     const free = page.getByRole("switch", { name: "Free models only" })
     if (filter === "free") await free.click()
     else {
+      await openModelListEditor(page, "filters")
       await page
         .getByRole("combobox")
         .filter({ hasText: "All Billing Modes" })
@@ -326,6 +331,7 @@ for (const filter of ["free", "billing"] as const) {
       await page
         .getByRole("option", { name: "Per-call billing", exact: true })
         .click()
+      await closeModelListEditor(page)
     }
     await expect(model).toHaveCount(0)
     options.priced = false
@@ -342,10 +348,16 @@ for (const filter of ["free", "billing"] as const) {
     options.priced = true
     await refresh.click()
     if (filter === "free") await expect(free).toBeChecked()
-    else
+    else {
+      await expect(
+        page.getByRole("button", { name: /Clear Per-call billing/ }),
+      ).toBeVisible()
+      await openModelListEditor(page, "filters")
       await expect(
         page.getByRole("combobox").filter({ hasText: "Per-call billing" }),
       ).toBeVisible()
+      await closeModelListEditor(page)
+    }
     await expect(model).toHaveCount(0)
   })
 }
@@ -416,13 +428,18 @@ test("captures normal, narrow and empty account-visible plaza states", async ({
     id: "plaza-matrix-source-actions-compact",
   })
   const panel = page.getByTestId(MODEL_LIST_TEST_IDS.controlPanel)
-  await expect(page.getByText("排序方式", { exact: true })).toBeVisible()
+  await expect(panel.getByRole("combobox", { name: "排序方式" })).toBeVisible()
+  await panel.getByRole("button", { name: "筛选", exact: true }).click()
+  const filters = page.getByRole("dialog")
   await expect(page.getByText("计费方式", { exact: true })).toHaveCount(0)
-  await expect(page.getByText("价格币种", { exact: true })).toHaveCount(0)
-  await expect(panel.getByText("测试结果", { exact: true })).toBeVisible()
+  await expect(filters.getByText("测试结果", { exact: true })).toBeVisible()
   await expect(
-    panel.getByRole("combobox").filter({ hasText: /成功.*失败/ }),
+    filters.getByRole("combobox").filter({ hasText: /成功.*失败/ }),
   ).toBeVisible()
+  await closeModelListEditor(page)
+  await panel.getByRole("button", { name: "视图与操作" }).click()
+  await expect(page.getByText("价格币种", { exact: true })).toHaveCount(0)
+  await closeModelListEditor(page)
   await expect(panel.locator("details")).toHaveCount(0)
   await captureVisualViews({
     page,
@@ -643,7 +660,7 @@ test("captures filtered-empty results and dark plaza styling", async ({
   await page.getByRole("textbox", { name: "搜索模型" }).fill("no-match")
   await expect(page.getByText("没有找到匹配的模型")).toBeVisible()
   await expect(
-    page.getByRole("button", { name: "清除筛选条件" }),
+    page.getByRole("button", { name: "清除筛选和搜索词" }),
   ).toBeInViewport()
   await expect(page.getByRole("button", { name: "一键比价" })).toHaveCount(0)
   await expect(page.getByRole("note")).toHaveCount(0)
@@ -758,8 +775,11 @@ test("captures priced plaza cards and inline filters on desktop and mobile", asy
 
   const panel = page.getByTestId(MODEL_LIST_TEST_IDS.controlPanel)
   await expect(panel.locator("details")).toHaveCount(0)
-  await expect(page.getByText("排序方式", { exact: true })).toBeVisible()
-  await expect(page.getByText("计费方式", { exact: true })).toBeVisible()
+  await expect(panel.getByRole("combobox", { name: "排序方式" })).toBeVisible()
+  await panel.getByRole("button", { name: "筛选", exact: true }).click()
+  const filters = page.getByRole("dialog")
+  await expect(filters.getByText("计费方式", { exact: true })).toBeVisible()
+  await closeModelListEditor(page)
   await captureVisualViews({
     page,
     extensionDir,
@@ -768,8 +788,7 @@ test("captures priced plaza cards and inline filters on desktop and mobile", asy
   })
 
   await page.setViewportSize({ width: 390, height: 844 })
-  const search = panel.getByRole("region", { name: "搜索模型" })
-  const sortSelector = search.locator('[data-slot="searchable-select-trigger"]')
+  const sortSelector = panel.getByRole("combobox", { name: "排序方式" })
   await expect(sortSelector).toContainText("默认顺序")
   await sortSelector.scrollIntoViewIfNeeded()
   await expect(sortSelector).toBeInViewport({ ratio: 1 })
@@ -788,10 +807,11 @@ test("captures priced plaza cards and inline filters on desktop and mobile", asy
   await sortSelector.click()
   await page.getByRole("option", { name: "默认顺序" }).click()
   await expect(sortSelector).toContainText("默认顺序")
-  const endpoint = panel.getByText("端点类型", { exact: true })
+  await panel.getByRole("button", { name: "视图与操作" }).click()
+  const endpoint = page.getByText("端点类型", { exact: true })
   await endpoint.scrollIntoViewIfNeeded()
   await expect(endpoint).toBeInViewport({ ratio: 1 })
-  await expect(panel.getByText("价格币种", { exact: true })).toBeVisible()
+  await expect(page.getByText("价格币种", { exact: true })).toBeVisible()
   await captureVisualViews({
     page,
     extensionDir,
@@ -855,15 +875,18 @@ test("captures empty plaza copy in German, Russian and Japanese", async ({
   extensionId,
 }) => {
   for (const [language, title, action] of [
-    ["de", "Keine Modelle in dieser Quelle", "Neu laden"],
-    ["ru", "В источнике нет моделей", "Загрузить снова"],
-    ["ja", "このデータソースにモデルはありません", "再読み込み"],
+    ["de", "Keine Modelle in dieser Quelle", "Daten aktualisieren"],
+    ["ru", "В источнике нет моделей", "Обновить данные"],
+    ["ja", "このデータソースにモデルはありません", "データを更新"],
   ] as const) {
     await routePlaza(context, { empty: true })
     await openPlaza(context, page, extensionId, language)
     await expect(page.locator("html")).toHaveAttribute("lang", language)
     await expect(page.getByText(title, { exact: true })).toBeVisible()
-    const reload = page.getByRole("button", { name: action, exact: true })
+    const reload = page
+      .getByTestId(MODEL_LIST_TEST_IDS.page)
+      .locator("header")
+      .getByRole("button", { name: action, exact: true })
     await expect(reload).toHaveCount(1)
     await expect(reload).toBeVisible()
     await captureVisualViews({

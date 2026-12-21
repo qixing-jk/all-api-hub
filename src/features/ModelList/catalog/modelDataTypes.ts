@@ -67,6 +67,7 @@ export interface UseModelDataReturn {
   dataFormatError: boolean
   unsupportedSource: boolean
   accountQueryStates: AccountQueryState[]
+  retryFailedAccounts?: () => Promise<void>
   loadPricingData: () => Promise<void>
   loadErrorMessage: string | null
   authenticationExpired?: boolean

@@ -4,13 +4,18 @@ import { OPTIONS_PAGE_PATH } from "~/constants/extensionPages"
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
 import { OPENROUTER_WEB_ORIGIN, SITE_TYPES } from "~/constants/siteType"
 import { API_CREDENTIAL_PROFILES_TEST_IDS } from "~/features/ApiCredentialProfiles/testIds"
+import { pmPricing } from "~/features/DevPanel/modelCardAccessResponses"
 import {
   emrank,
   kimi,
   routerPark,
   specs,
 } from "~/features/DevPanel/modelCardCatalogResponses"
-import { sharedRows } from "~/features/DevPanel/modelCardResponses"
+import {
+  bananaGroupOptions,
+  bananaModels,
+  sharedRows,
+} from "~/features/DevPanel/modelCardResponses"
 import { MODEL_LIST_TEST_IDS } from "~/features/ModelList/testIds"
 import { OPENROUTER_API_BASE_URL } from "~/services/accountSiteDefinitions/identifiers"
 import { STORAGE_KEYS } from "~/services/core/storageKeys"
@@ -36,11 +41,14 @@ import { assertModelSummaryRates } from "~~/e2e/utils/modelCardLayout"
 import {
   assertModelDisclosure,
   captureModelDisclosure,
+  closeModelListEditor,
   disclosureOffset,
+  openModelListEditor,
 } from "~~/e2e/utils/modelListDisclosure"
 import { parallelizeShardableSpec } from "~~/e2e/utils/parallelizeShardableSpec"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 import mediaPricingRows from "~~/tests/fixtures/newApi/mediaPricing.json" with { type: "json" }
+import { createDeferred } from "~~/tests/test-utils/deferred"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
 parallelizeShardableSpec()
@@ -250,32 +258,20 @@ test("filters the catalog to free model offers and restores the full list", asyn
     extensionDir,
   })
   const freeFilter = panel.getByRole("switch", { name: "Free models only" })
-  const billingLabel = panel.getByText("Billing Mode", { exact: true })
-  const billingSelect = panel
+  const billingSelect = page
     .getByRole("combobox")
     .filter({ hasText: "All Billing Modes" })
   const originalViewport = page.viewportSize()
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 900 })
-    await expect(billingLabel).toBeVisible()
-    await expect(billingSelect).toBeVisible()
     await expect(freeFilter).toBeVisible()
-    const [label, toggle, select] = await Promise.all([
-      billingLabel.boundingBox(),
-      freeFilter.boundingBox(),
-      billingSelect.boundingBox(),
-    ])
-    expect(label && toggle && select).toBeTruthy()
-    expect(toggle!.x).toBeGreaterThan(label!.x + label!.width)
-    expect(
-      Math.abs(toggle!.y + toggle!.height / 2 - (label!.y + label!.height / 2)),
-    ).toBeLessThanOrEqual(4)
-    expect(select!.y).toBeGreaterThan(toggle!.y + toggle!.height)
-    expect(select!.x + select!.width).toBeGreaterThanOrEqual(
-      toggle!.x + toggle!.width - 1,
-    )
+    await expect(billingSelect).toHaveCount(0)
+    await openModelListEditor(page, "filters")
+    await expect(billingSelect).toBeInViewport()
+    await closeModelListEditor(page)
   }
   if (originalViewport) await page.setViewportSize(originalViewport)
+  await openModelListEditor(page, "filters")
   await billingSelect.click()
   await page
     .getByRole("option", { name: "Per-call billing", exact: true })
@@ -283,13 +279,14 @@ test("filters the catalog to free model offers and restores the full list", asyn
   await expect(
     page.getByText("No matching models found", { exact: true }),
   ).toBeVisible()
-  await panel
+  await page
     .getByRole("combobox")
     .filter({ hasText: "Per-call billing" })
     .click()
   await page
     .getByRole("option", { name: "All Billing Modes", exact: true })
     .click()
+  await closeModelListEditor(page)
   await expect(
     page.getByRole("heading", { name: paidModel, exact: true }),
   ).toBeVisible()
@@ -298,9 +295,7 @@ test("filters the catalog to free model offers and restores the full list", asyn
   await expect(freeFilter).toBeChecked()
   await expect(page.getByText(freeModel, { exact: true })).toBeVisible()
   await expect(page.getByText(paidModel, { exact: true })).toHaveCount(0)
-  await expect(
-    panel.getByText("Showing 1 model", { exact: true }),
-  ).toBeVisible()
+  await expect(panel.getByText("1 model", { exact: true })).toBeVisible()
   await page.mouse.move(0, 0)
   await captureVisualViews({
     page,
@@ -310,9 +305,7 @@ test("filters the catalog to free model offers and restores the full list", asyn
   })
   const search = panel.getByRole("textbox", { name: "Search models" })
   await search.fill(paidModel)
-  await expect(
-    panel.getByText("Showing 0 models", { exact: true }),
-  ).toBeVisible()
+  await expect(panel.getByText("0 models", { exact: true })).toBeVisible()
   const noMatches = page.getByText("No matching models found", { exact: true })
   await expect(noMatches).toBeVisible()
   await captureVisualViews({
@@ -324,16 +317,14 @@ test("filters the catalog to free model offers and restores the full list", asyn
   await freeFilter.click()
   await expect(page.getByText(paidModel, { exact: true })).toBeVisible()
   await search.clear()
-  await expect(
-    panel.getByText("Showing 2 models", { exact: true }),
-  ).toBeVisible()
+  await expect(panel.getByText("2 models", { exact: true })).toBeVisible()
 
   await freeFilter.click()
   await page
     .getByRole("button", { name: "Compare Prices", exact: true })
     .first()
     .click()
-  await expect(freeFilter).not.toBeChecked()
+  await expect(freeFilter).toHaveCount(0)
   const paidComparisonGroup = page.getByRole("heading", {
     name: paidModel,
     level: 2,
@@ -341,11 +332,17 @@ test("filters the catalog to free model offers and restores the full list", asyn
   })
   await expect(paidComparisonGroup).toBeVisible()
 
-  await freeFilter.click()
-  await panel
+  await openModelListEditor(page, "filters")
+  const freeOnly = page.getByRole("switch", { name: "Free models only" })
+  await freeOnly.click()
+  await closeModelListEditor(page)
+  await expect(paidComparisonGroup).toHaveCount(0)
+  await page
     .getByRole("button", { name: "Compare Prices", exact: true })
     .click()
-  await expect(freeFilter).not.toBeChecked()
+  await openModelListEditor(page, "filters")
+  await expect(freeOnly).not.toBeChecked()
+  await closeModelListEditor(page)
   await expect(paidComparisonGroup).toBeVisible()
 })
 
@@ -440,6 +437,119 @@ async function seedPriceComparisonAccounts(
     },
   })
 }
+
+test(
+  "preserves the site failure message in catalog details and on the selected account",
+  { tag: "@pricing-503" },
+  async ({ context, extensionId, page }) => {
+    const message = "session=expired. Sign in again to retry."
+    await seedPriceComparisonAccounts(context)
+    let failed = true
+    await context.route(
+      `${PRICE_COMPARISON_BASE_URL_B}/api/pricing`,
+      (route) =>
+        failed
+          ? route.fulfill({ status: 503, json: { success: false, message } })
+          : route.fallback(),
+    )
+    await page.goto(
+      `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}?accountId=all#${MENU_ITEM_IDS.MODELS}`,
+    )
+
+    const panel = page.getByTestId(MODEL_LIST_TEST_IDS.controlPanel)
+    const alert = panel.getByRole("alert")
+    await expect(alert).toHaveText(
+      "Incomplete model catalog · Comparison Account B",
+    )
+    await panel
+      .getByRole("button", {
+        name: "Comparison Account B · load failed",
+        exact: true,
+      })
+      .click()
+    const details = panel.getByRole("group", { name: /Models unavailable/ })
+    await expect(details).toContainText(message)
+    await expect(details.getByTitle(message, { exact: true })).toContainText(
+      "Comparison Account B",
+    )
+
+    // A failed refresh keeps the selected account's cached offers and badge.
+    failed = false
+    await panel.getByRole("button", { name: "Retry" }).click()
+    await expect(details).toHaveCount(0)
+    await expect(alert).toHaveCount(0)
+    await openModelListEditor(page, "filters")
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: /^Comparison Account B/ })
+      .click()
+    await closeModelListEditor(page)
+    const badge = panel.getByRole("button", { name: /^Comparison Account B/ })
+    await expect(badge).toHaveAttribute("aria-pressed", "true")
+    failed = true
+    await page
+      .getByRole("button", { name: "Refresh Data", exact: true })
+      .click()
+    await expect(alert).toHaveText(
+      "Incomplete model catalog · Comparison Account B",
+    )
+    await expect(badge).toHaveAttribute("title", message)
+    await expect(badge).toHaveAccessibleName(
+      `Comparison Account B load failed ${message}`,
+    )
+    await expect(badge).toHaveAttribute("aria-pressed", "true")
+  },
+)
+
+test(
+  "retries only the failed account when the healthy catalog is empty",
+  { tag: "@pricing-503" },
+  async ({ context, extensionId, page }) => {
+    await seedPriceComparisonAccounts(context)
+    let healthyReads = 0
+    let failed = true
+    await context.route(
+      `${PRICE_COMPARISON_BASE_URL_A}/api/pricing`,
+      (route) => {
+        healthyReads++
+        return route.fulfill({
+          json: {
+            success: true,
+            data: [],
+            group_ratio: { default: 1 },
+            usable_group: { default: "Default" },
+          },
+        })
+      },
+    )
+    await context.route(
+      `${PRICE_COMPARISON_BASE_URL_B}/api/pricing`,
+      (route) =>
+        failed
+          ? route.fulfill({
+              status: 503,
+              json: { success: false, message: "Offline" },
+            })
+          : route.fallback(),
+    )
+    await page.goto(
+      `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}?accountId=all#${MENU_ITEM_IDS.MODELS}`,
+    )
+    await expect(
+      page.getByRole("button", { name: "Retry Load", exact: true }),
+    ).toBeVisible()
+    const retry = page.getByRole("button", { name: "Retry", exact: true })
+    await expect(retry).toBeVisible()
+    expect(healthyReads).toBe(1)
+    failed = false
+    await retry.click()
+    await expect(
+      page.getByTestId(MODEL_LIST_TEST_IDS.controlPanel),
+    ).toBeVisible()
+    await expect(retry).toHaveCount(0)
+    expect(healthyReads).toBe(1)
+  },
+)
 
 test("aligns group offers with the expanded base rates", async ({
   context,
@@ -540,6 +650,64 @@ function verticalCenter(control: Locator) {
   })
 }
 
+test("keeps comparison reachable above the full-width initial source picker", async ({
+  context,
+  extensionId,
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await seedPriceComparisonAccounts(context)
+  await page.goto(
+    `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}#${MENU_ITEM_IDS.MODELS}`,
+  )
+
+  const header = page.getByTestId(MODEL_LIST_TEST_IDS.page).locator("header")
+  const selector = header.getByTestId(MODEL_LIST_TEST_IDS.sourceSelector)
+  const compare = header.getByTestId(
+    MODEL_LIST_TEST_IDS.headerPriceComparisonButton,
+  )
+  await expect(compare).toBeEnabled()
+  // The English hint can wrap to three lines at different system font widths.
+  for (const width of [1440, 390, 360]) {
+    await page.setViewportSize({ width, height: 900 })
+    const bounds = await header.boundingBox()
+    const picker = await selector.boundingBox()
+    const action = await compare.boundingBox()
+    if (!bounds || !picker || !action)
+      throw new Error("Missing model source controls")
+    expect(picker.width).toBeCloseTo(bounds.width, 0)
+    expect(picker.y).toBeGreaterThan(action.y + action.height)
+
+    await selector.focus()
+    await page.keyboard.press("Shift+Tab")
+    await expect(compare).toBeFocused()
+    const hint = page.getByRole("tooltip")
+    await expect(hint).toBeVisible()
+    await expect(async () => {
+      const box = await hint.boundingBox()
+      if (!box) throw new Error("Missing price comparison tooltip")
+      expect(box.x + box.width).toBeCloseTo(action.x + action.width, 0)
+      const gap = action.y - (box.y + box.height)
+      expect(gap).toBeGreaterThanOrEqual(0)
+      expect(gap).toBeLessThanOrEqual(16)
+    }).toPass({ timeout: 3000 })
+    await page.keyboard.press("Tab")
+    await expect(selector).toBeFocused()
+    await expect(hint).toBeHidden()
+  }
+
+  await selector.click()
+  await expect(page.getByRole("option", { name: "All accounts" })).toBeVisible()
+  await compare.click()
+  await expect(selector).toHaveText("All accounts")
+  await expect(header.getByText("Select Source", { exact: true })).toHaveCount(
+    0,
+  )
+  await expect(
+    page.getByTestId(MODEL_LIST_TEST_IDS.controlPanel),
+  ).toContainText("Cheapest First Per Model")
+})
+
 test("keeps all-account sources with their group controls", async ({
   context,
   extensionDir,
@@ -574,6 +742,20 @@ test("keeps all-account sources with their group controls", async ({
   await expect(singleAccountSource).toBeFocused()
   await page.getByTestId(MODEL_LIST_TEST_IDS.sourceSelector).click()
   await page.getByRole("option", { name: "All accounts", exact: true }).click()
+
+  const selector = page.getByTestId(MODEL_LIST_TEST_IDS.sourceSelector)
+  const refresh = page.getByRole("button", {
+    name: "Refresh Data",
+    exact: true,
+  })
+  for (const width of [390, 744]) {
+    await page.setViewportSize({ width, height: 940 })
+    await expect(refresh).toBeVisible()
+    expect(await verticalCenter(refresh)).toBeGreaterThanOrEqual(
+      (await verticalCenter(selector)) - 1,
+    )
+  }
+  await page.setViewportSize({ width: 660, height: 940 })
 
   const accountA = results
     .locator('[data-slot="card"]')
@@ -669,6 +851,98 @@ test("keeps all-account sources with their group controls", async ({
     accountA.getByRole("button", { name: "Details Expand" }).boundingBox(),
   ])
   expect(wideSource!.y + wideSource!.height).toBeLessThanOrEqual(details!.y)
+
+  const panel = page.getByTestId(MODEL_LIST_TEST_IDS.controlPanel)
+  await expect(
+    panel.getByRole("button", { name: /^Comparison Account A/ }),
+  ).toHaveCount(0)
+  await openModelListEditor(page, "filters")
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /^Comparison Account A/ })
+    .click()
+  await closeModelListEditor(page)
+  await panel.getByRole("button", { name: /^Comparison Account B/ }).click()
+  await expect(
+    panel.getByText("Comparison Account A", { exact: true }),
+  ).toHaveCount(1)
+  await expect(accountA).toBeVisible()
+  await expect(accountB).toBeVisible()
+  await panel
+    .getByRole("button", { name: /^Comparison Account A/, pressed: true })
+    .click()
+  await expect(accountA).toHaveCount(0)
+  await expect(accountB).toBeVisible()
+  await expect(
+    panel.getByRole("button", { name: /^Comparison Account B/, pressed: true }),
+  ).toBeVisible()
+})
+
+test("keeps a loading account selection removable when both catalogs omit account summaries", async ({
+  context,
+  extensionId,
+  page,
+}) => {
+  const banana = "https://bananarouter.com"
+  const pm = "https://pm.example.com"
+  await stubLlmMetadataIndex(context)
+  await seedStoredAccounts(await getServiceWorker(context), [
+    createStoredAccount({
+      id: "banana",
+      site_name: "BananaRouter",
+      site_type: SITE_TYPES.BANANAROUTER,
+      site_url: banana,
+    }),
+    createStoredAccount({
+      id: "pm",
+      site_name: "PM-API",
+      site_type: SITE_TYPES.PMAPI,
+      site_url: pm,
+    }),
+  ])
+  const catalogs = createDeferred<void>()
+  for (const [url, json] of [
+    [`${banana}/api/user/profile`, { id: 1, username: "e2e-user", balance: 1 }],
+    [`${banana}/api/models`, bananaModels],
+    [`${banana}/api/tokens/group-options`, bananaGroupOptions],
+    [`${pm}/api/pricing`, { success: true, data: pmPricing }],
+    [`${pm}/api/me`, { success: true, data: { id: 1, username: "e2e-user" } }],
+    [`${pm}/api/token-groups`, { success: true, data: ["standard"] }],
+  ] as const) {
+    await context.route(url, async (route) => {
+      await catalogs.promise
+      await route.fulfill({ json })
+    })
+  }
+
+  try {
+    await page.goto(
+      `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}?accountId=all#${MENU_ITEM_IDS.MODELS}`,
+    )
+    const pending = page.getByRole("button", { name: "BananaRouter loading" })
+    await pending.click()
+    await expect(pending).toHaveAttribute("aria-pressed", "true")
+  } finally {
+    catalogs.resolve()
+  }
+
+  const panel = page.getByTestId(MODEL_LIST_TEST_IDS.controlPanel)
+  const results = page.getByTestId(MODEL_LIST_TEST_IDS.modelDisplay)
+  await expect(page.getByRole("button", { name: "Refresh Data" })).toBeEnabled()
+  await expect(results).toContainText("gpt-image-2")
+  await expect(results).not.toContainText("group-chat")
+  const clear = panel.getByRole("button", { name: "Clear Only BananaRouter" })
+  await expect(clear).toBeVisible()
+  await expect(
+    panel.getByRole("button", { name: "Clear filters" }),
+  ).toBeVisible()
+  const search = panel.getByRole("textbox", { name: "Search models" })
+  await search.fill("group-chat")
+  await expect(page.getByText("No matching models found")).toBeVisible()
+  await clear.click()
+  await expect(search).toHaveValue("group-chat")
+  await expect(results).toContainText("group-chat")
+  await expect(clear).toHaveCount(0)
 })
 
 async function seedMixedOpenRouterModelList(context: BrowserContext) {
@@ -909,8 +1183,12 @@ async function seedMixedOpenRouterModelList(context: BrowserContext) {
   return { personalizedCatalogRequests, publicCatalogRequests }
 }
 
-test.beforeEach(async ({ context, page }) => {
+test.beforeEach(async ({ context, page }, testInfo) => {
   installExtensionPageGuards(page, {
+    ignoreConsoleError: (message) =>
+      testInfo.tags.includes("@pricing-503") &&
+      message.location().url === `${PRICE_COMPARISON_BASE_URL_B}/api/pricing` &&
+      /Failed to load resource: .*status of 503/u.test(message.text()),
     ignoreConsoleErrorPatterns: [/Failed to load resource: .*status of 403/u],
   })
   await forceExtensionLanguage(page, "en")
@@ -1476,7 +1754,7 @@ test("groups same-model offers when comparing prices at narrow options width", a
     name: `${PRICE_COMPARISON_MODEL_ID} Token-based billing`,
   })
   await expect(comparisonGroup).toBeVisible()
-  await expect(comparisonGroup).toContainText("Comparable models: 2")
+  await expect(comparisonGroup).toContainText("Comparable offers: 2")
   await expect(comparisonGroup).toContainText("Comparison Account A")
   await expect(comparisonGroup).toContainText("Comparison Account B")
 
@@ -1487,9 +1765,11 @@ test("groups same-model offers when comparing prices at narrow options width", a
     ),
   ).toBe(true)
 
+  await openModelListEditor(page, "scenario")
   await page.getByRole("combobox", { name: "Use case" }).click()
   await page.getByRole("option", { name: "Coding agent" }).click()
-  await expect(comparisonGroup).toContainText("Comparable models: 1")
+  await closeModelListEditor(page)
+  await expect(comparisonGroup).toContainText("Comparable offers: 1")
   await expect(comparisonGroup).toContainText(
     "Not compared under current conditions: 1",
   )
@@ -1538,15 +1818,16 @@ test("compares peak rates across partial, unavailable and complete group quotes"
     name: "Set conditions",
     exact: true,
   })
+  await openModelListEditor(page, "view")
   await page.getByRole("combobox", { name: "Price currency" }).click()
   await page.getByRole("option", { name: "USD ($)" }).click()
-  const adjust = controls.getByText("Adjust comparison", { exact: true })
+  await closeModelListEditor(page)
   const setWeights = async (
     input: number,
     output: number,
     cacheWrite: number,
   ) => {
-    await adjust.click()
+    await openModelListEditor(page, "scenario")
     for (const [meter, value] of Object.entries({
       input,
       output,
@@ -1557,7 +1838,7 @@ test("compares peak rates across partial, unavailable and complete group quotes"
         .locator(`#model-price-comparison-weight-${meter}`)
         .fill(String(value))
     }
-    await adjust.click()
+    await closeModelListEditor(page)
   }
   await setWeights(70, 20, 10)
   const card = page.getByRole("region", {
@@ -1575,7 +1856,7 @@ test("compares peak rates across partial, unavailable and complete group quotes"
       await expect(details.getByRole("table")).toContainText(subtotal)
     } else {
       await expect(target).toContainText("Choose Billing response format")
-      await expect(target).not.toContainText("Known price")
+      await expect(target).not.toContainText("Known subtotal")
       await expect(details.getByRole("table")).toHaveCount(0)
     }
     const peak = {
@@ -1616,7 +1897,7 @@ test("compares peak rates across partial, unavailable and complete group quotes"
   await group.click()
   await page.getByRole("option", { name: "priority (2x)" }).click()
   await capture("locked", "$7.800000")
-  await adjust.click()
+  await openModelListEditor(page, "scenario")
   await controls.getByText("Other billing conditions", { exact: true }).click()
   const format = controls.getByRole("combobox", {
     name: "Billing response format",
@@ -1624,11 +1905,17 @@ test("compares peak rates across partial, unavailable and complete group quotes"
   const chooseFormat = async (name: "OpenAI" | "Unspecified") => {
     await format.click()
     await page.getByRole("option", { name, exact: true }).click()
-    await adjust.click()
+    await expect(format).toContainText(name)
+    await page
+      .getByRole("dialog", { name: "Adjust comparison" })
+      .getByRole("button", { name: "Close", exact: true })
+      .click()
+    await expect(controls).toBeHidden()
   }
   await chooseFormat("OpenAI")
   await capture("complete", "$8.400000")
-  await adjust.click()
+  await openModelListEditor(page, "scenario")
+  await controls.getByText("Other billing conditions", { exact: true }).click()
   await chooseFormat("Unspecified")
   await group.click()
   await page
@@ -1642,12 +1929,16 @@ test("compares peak rates across partial, unavailable and complete group quotes"
   await capture("write-partial", "$0.060000")
   await setWeights(0, 0, 100)
   await capture("write-unavailable", null)
-  await adjust.click()
+  await openModelListEditor(page, "scenario")
+  await controls.getByText("Other billing conditions", { exact: true }).click()
   await chooseFormat("OpenAI")
   await capture("write-complete", "$6.000000")
-  await adjust.click()
+  await openModelListEditor(page, "scenario")
+  await controls.getByText("Other billing conditions", { exact: true }).click()
   await chooseFormat("Unspecified")
+  await openModelListEditor(page, "view")
   await page.getByRole("switch", { name: "Expand account groups" }).click()
+  await closeModelListEditor(page)
   // The deferred list still contains the previously expanded priority card until both groups render.
   const offers = card.locator('[data-slot="card"]')
   await expect(offers).toHaveCount(2)
@@ -1759,10 +2050,10 @@ test("keeps mixed pricing settings compact and opens the missing condition group
     name: "Set conditions",
     exact: true,
   })
+  await openModelListEditor(page, "scenario")
   await expect(controls).toBeVisible()
   await expect(page.getByText(/Complete quotes:/)).toHaveCount(0)
   await expect(controls.getByText(/^Compare prices at:/)).toBeVisible()
-  await controls.getByText("Adjust comparison", { exact: true }).click()
   await expect(page.getByText("Model data loaded successfully")).toBeHidden()
   for (const width of [1440, 720, 390]) {
     await page.setViewportSize({ width, height: 1000 })
@@ -1935,9 +2226,11 @@ test("loads personalized OpenRouter catalogs with visible provider fallback and 
   await expect(
     page.getByTestId(MODEL_LIST_TEST_IDS.verifyCliSupportButton),
   ).toBeVisible()
+  await openModelListEditor(page, "view")
   await expect(
     page.getByTestId(MODEL_LIST_TEST_IDS.batchVerifyButton),
   ).toBeVisible()
+  await closeModelListEditor(page)
 
   await page.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton).click()
   await expect(
@@ -2008,20 +2301,34 @@ test("loads personalized OpenRouter catalogs with visible provider fallback and 
   await expect(
     page.getByRole("heading", { name: "ordinary-account-model", exact: true }),
   ).toBeVisible()
-  await expect(
-    page.getByRole("heading", {
-      name: OPENROUTER_PERSONALIZED_MODEL_A_NAME,
-      exact: true,
-    }),
-  ).toHaveCount(1)
+  // The first expanded card can push adjacent models outside the window.
+  const revealModel = async (name: string) => {
+    const heading = page.getByRole("heading", { name, exact: true })
+    await expect(async () => {
+      await page.evaluate(() =>
+        window.scrollTo({ top: 0, behavior: "instant" }),
+      )
+      for (let i = 0; i < 10; i++) {
+        if (await heading.count()) break
+        await page.evaluate(async () => {
+          window.scrollBy({ top: window.innerHeight / 2, behavior: "instant" })
+          await new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve)),
+          )
+        })
+      }
+      await expect(heading).toHaveCount(1, { timeout: 1000 })
+    }).toPass({ timeout: 10000 })
+  }
+  await revealModel(OPENROUTER_PERSONALIZED_MODEL_A_NAME)
   // Source rows are virtualized; the provider catalog can be below the rendered
   // range while the previously expanded personalized model remains above it.
-  const modelScroller = page
-    .getByTestId(MODEL_LIST_TEST_IDS.modelDisplay)
-    .locator("[data-virtuoso-scroller]")
+  const modelScroller = page.locator("html")
   await expect(page.getByText("Using the provider-wide catalog")).toBeVisible()
-  await expect(page.getByText(/^Total 3 models$/)).toBeVisible()
-  await expect(page.getByText(/^Showing 3 models$/)).toBeVisible()
+  await expect(
+    page.getByRole("status").filter({ hasText: /3 offers/ }),
+  ).toBeVisible()
+  await expect(page.getByText(/^3 models · 3 offers$/)).toBeVisible()
   const providerFallback = page.locator('[data-slot="card"]').filter({
     has: page.getByRole("heading", {
       name: OPENROUTER_MODEL_DISPLAY_NAME,
@@ -2057,7 +2364,7 @@ test("loads personalized OpenRouter catalogs with visible provider fallback and 
       expanded,
       extensionDir,
       desktopWidth: 1280,
-      // The full catalog facts exceed the virtual list's 70vh viewport.
+      // The full catalog facts exceed one viewport.
       desktopHeight: expanded ? 2100 : 1200,
       narrowHeight: expanded ? 2800 : 1800,
       beforeCapture: async () => {
@@ -2115,32 +2422,34 @@ test("loads personalized OpenRouter catalogs with visible provider fallback and 
     expect(JSON.stringify(publicRequest)).not.toContain(managementKey)
   }
 
+  const search = page.getByRole("textbox", { name: "Search models" })
+  await search.fill(OPENROUTER_MODEL_ID)
+  await page
+    .getByTestId(MODEL_LIST_TEST_IDS.headerPriceComparisonButton)
+    .click()
+  await openModelListEditor(page, "scenario")
+  const editor = page.getByRole("dialog")
+  await expect(editor).toContainText("OpenRouter · Provider Model Catalog")
+  await expect(editor).not.toContainText("Example OpenRouter B")
+  await closeModelListEditor(page)
+  await page.getByRole("combobox", { name: "Sort By" }).click()
+  await page.getByRole("option", { name: "Default Order", exact: true }).click()
+  await search.clear()
   await page
     .getByTestId(MODEL_LIST_TEST_IDS.retryPersonalizedCatalogButton)
     .click()
-  await expect(
-    page.getByRole("heading", {
-      name: OPENROUTER_PERSONALIZED_MODEL_B_NAME,
-      exact: true,
-    }),
-  ).toBeVisible()
   await expect(page.getByText("Using the provider-wide catalog")).toHaveCount(0)
-  await modelScroller.evaluate((element) => {
-    element.scrollTop = 0
-  })
-  await expect(
-    page.getByRole("heading", {
-      name: OPENROUTER_PERSONALIZED_MODEL_A_NAME,
-      exact: true,
-    }),
-  ).toHaveCount(1)
+  await revealModel(OPENROUTER_PERSONALIZED_MODEL_B_NAME)
+  await revealModel(OPENROUTER_PERSONALIZED_MODEL_A_NAME)
   await expect(
     page.getByRole("heading", {
       name: OPENROUTER_MODEL_DISPLAY_NAME,
       exact: true,
     }),
   ).toHaveCount(0)
-  await expect(page.getByText(/^Total 3 models$/)).toBeVisible()
+  await expect(
+    page.getByRole("status").filter({ hasText: /3 offers/ }),
+  ).toBeVisible()
 })
 
 test("names the OpenRouter details disclosure by its visible Simplified Chinese labels", async ({
@@ -2150,7 +2459,7 @@ test("names the OpenRouter details disclosure by its visible Simplified Chinese 
   page,
 }) => {
   await seedMixedOpenRouterModelList(context)
-  // The catalog details need enough room inside the virtual list's 70vh limit.
+  // The catalog details need enough room inside the viewport.
   await page.setViewportSize({ width: 1280, height: 2100 })
   await page.emulateMedia({ reducedMotion: "reduce" })
   await page.goto(
@@ -2407,7 +2716,7 @@ test("switches account groups and expands independent group offers", async ({
   const group = page.getByRole("region", {
     name: `${PRICE_COMPARISON_MODEL_ID} Token-based billing`,
   })
-  await expect(group).toContainText("Comparable models: 2")
+  await expect(group).toContainText("Comparable offers: 2")
   await group.screenshot({
     path: testInfo.outputPath("account-group-dropdown.png"),
     animations: "disabled",
@@ -2451,6 +2760,7 @@ test("switches account groups and expands independent group offers", async ({
     "Comparison Account A",
   )
   await expect(accountA.locator("[data-group-change-highlight]")).toBeVisible()
+  await openModelListEditor(page, "view")
   const displayOptions = page.getByRole("group", {
     name: "Display",
     exact: true,
@@ -2479,12 +2789,10 @@ test("switches account groups and expands independent group offers", async ({
         preserveHover: true,
       })
   }
-  await page
-    .getByTestId(MODEL_LIST_TEST_IDS.controlPanel)
-    .getByText("Search Models", { exact: true })
-    .hover()
+  await page.mouse.move(0, 0)
   await page.getByRole("switch", { name: "Expand account groups" }).click()
-  await expect(group).toContainText("Comparable models: 4")
+  await closeModelListEditor(page)
+  await expect(group).toContainText("Comparable offers: 4")
   await expect(group.locator("li")).toHaveCount(4)
   await expect(
     group.getByRole("combobox", { name: "Model group" }),
@@ -2512,8 +2820,10 @@ test("switches account groups and expands independent group offers", async ({
     path: testInfo.outputPath("expanded-account-groups-narrow.png"),
     animations: "disabled",
   })
+  await openModelListEditor(page, "view")
   await page.getByRole("switch", { name: "Expand account groups" }).click()
-  await expect(group).toContainText("Comparable models: 2")
+  await closeModelListEditor(page)
+  await expect(group).toContainText("Comparable offers: 2")
   await group.screenshot({
     path: testInfo.outputPath("account-group-dropdown-narrow.png"),
     animations: "disabled",
@@ -2595,10 +2905,15 @@ test("keeps a reordered account offer visible in a short comparison viewport", a
   await expect
     .poll(() =>
       moved.evaluate((element) => {
-        const scroller = element.closest('[data-virtuoso-scroller="true"]')
-        if (!scroller) return false
+        const toolbar = document.querySelector(
+          '[data-testid="model-list-control-panel"]',
+        )
+        if (!toolbar) return false
         const row = element.getBoundingClientRect()
-        const viewport = scroller.getBoundingClientRect()
+        const viewport = {
+          top: toolbar.getBoundingClientRect().bottom,
+          bottom: window.innerHeight,
+        }
         return row.top >= viewport.top - 1 && row.bottom <= viewport.bottom + 1
       }),
     )
@@ -2643,7 +2958,7 @@ test("model group selection preserves other models and account group filters", a
       .last()
       .getByRole("combobox", { name: "Model group" }),
   ).toHaveText("vip (3x)")
-  await expect(defaultOnly).toContainText("Comparable models: 2")
+  await expect(defaultOnly).toContainText("Comparable offers: 2")
   await expect(defaultOnly).toContainText("Comparison Account A")
   await expect(
     defaultOnly.getByRole("combobox", { name: "Model group" }),
@@ -2671,7 +2986,7 @@ test("model group selection preserves other models and account group filters", a
   await expect(compared.locator("li").first()).toContainText(
     "Comparison Account A",
   )
-  await expect(defaultOnly).toContainText("Comparable models: 2")
+  await expect(defaultOnly).toContainText("Comparable offers: 2")
   await defaultOnly.scrollIntoViewIfNeeded()
   await defaultOnly.screenshot({
     path: testInfo.outputPath("other-models-preserved.png"),
@@ -2752,7 +3067,7 @@ for (const grouped of [true, false]) {
       page.getByRole("region", {
         name: `${PRICE_COMPARISON_MODEL_ID} Token-based billing`,
       }),
-    ).toContainText("Comparable models: 80")
+    ).toContainText("Comparable offers: 80")
     if (!grouped) {
       await page
         .getByRole("combobox")
@@ -2773,12 +3088,15 @@ for (const grouped of [true, false]) {
           async () => {
             const visible = await targetSelect
               .evaluate((element) => {
-                const scroller = element.closest(
-                  '[data-virtuoso-scroller="true"]',
+                const toolbar = document.querySelector(
+                  '[data-testid="model-list-control-panel"]',
                 )
-                if (!scroller) return false
+                if (!toolbar) return false
                 const row = element.getBoundingClientRect()
-                const viewport = scroller.getBoundingClientRect()
+                const viewport = {
+                  top: toolbar.getBoundingClientRect().bottom,
+                  bottom: window.innerHeight,
+                }
                 return (
                   row.top >= viewport.top - 1 &&
                   row.bottom <= viewport.bottom + 1
@@ -2795,8 +3113,7 @@ for (const grouped of [true, false]) {
     await expect
       .poll(() =>
         targetSelect.evaluate(
-          (element) =>
-            element.closest('[data-virtuoso-scroller="true"]')?.scrollHeight,
+          (element) => element.ownerDocument.documentElement.scrollHeight,
         ),
       )
       .toBeGreaterThan(10000)
@@ -2817,8 +3134,7 @@ for (const grouped of [true, false]) {
     await expect
       .poll(() =>
         targetSelect.evaluate(
-          (element) =>
-            element.closest('[data-virtuoso-scroller="true"]')?.scrollTop,
+          (element) => element.ownerDocument.documentElement.scrollTop,
         ),
       )
       .toBeGreaterThan(5000)
@@ -2960,7 +3276,9 @@ test("keeps both native cache lifetimes visible when hiding Kimi currency conver
     beforeCapture: () => waitForModelToast(page),
     id: "kimi-converted",
   })
+  await openModelListEditor(page, "view")
   await toggle.click()
+  await closeModelListEditor(page)
   await expect(rates).toHaveText(native)
   await expect(display).not.toContainText("$")
   await captureVisualViews({
@@ -3019,8 +3337,10 @@ test("preserves native quota warnings and cache lifetimes across comparison scen
   await expect(quota).toContainText("/ million modeled tokens")
   await expect(quota.getByText(/Base usage only/)).toHaveCount(1)
   await capture("default")
+  await openModelListEditor(page, "scenario")
   await preset.click()
   await page.getByRole("option", { name: "Coding agent", exact: true }).click()
+  await closeModelListEditor(page)
   await expect(cache).toContainText("1-hour cache write: ¥12.000000")
   await expect(cache).toContainText("Not included: Cache read")
   await expect(quota).not.toContainText("/ million modeled tokens")
@@ -3029,8 +3349,7 @@ test("preserves native quota warnings and cache lifetimes across comparison scen
   await expect(quota.getByText(/Base usage only/)).toHaveCount(1)
   await expect(cache).toContainText("Cache write (5 min): ¥8.000000")
   await capture("tracelab")
-  const adjust = controls.getByText("Adjust comparison", { exact: true })
-  await adjust.click()
+  await openModelListEditor(page, "scenario")
   for (const [meter, value] of Object.entries({
     input: "60",
     output: "20",
@@ -3041,7 +3360,7 @@ test("preserves native quota warnings and cache lifetimes across comparison scen
       .locator(`#model-price-comparison-weight-${meter}`)
       .fill(value)
   }
-  await adjust.click()
+  await closeModelListEditor(page)
   await cache.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton).click()
   const calculation = cache.getByRole("table")
   const write = calculation
@@ -3050,13 +3369,17 @@ test("preserves native quota warnings and cache lifetimes across comparison scen
   await expect(write).toContainText("¥8.000000")
   await expect(write).toContainText("20%")
   await expect(write).toContainText("$0.228571")
+  await openModelListEditor(page, "view")
   await page.getByRole("combobox", { name: "Price currency" }).click()
   await page.getByRole("option", { name: "CNY (¥)" }).click()
+  await closeModelListEditor(page)
   await expect(write).toContainText("¥1.600000")
   await expect(calculation).toContainText("¥9.200000")
   await capture("custom")
+  await openModelListEditor(page, "scenario")
   await preset.click()
   await page.getByRole("option", { name: "General chat", exact: true }).click()
+  await closeModelListEditor(page)
   await expect(quota).toContainText("/ million modeled tokens")
   await expect(quota.getByText(/Base usage only/)).toHaveCount(1)
 })
@@ -3353,9 +3676,9 @@ test("previews weekday and context rates together without changing the selected 
   ).toBeVisible()
   const checkPeak = async () => {
     const selected = weekly.getByRole("button", { name: "Wed", pressed: true })
-    expect
-      .soft(
-        await selected.evaluate((button) => {
+    await expect
+      .poll(() =>
+        selected.evaluate((button) => {
           const peak = button.querySelector(
             '[aria-hidden="true"] > :last-child',
           )!
@@ -3393,6 +3716,10 @@ test("previews weekday and context rates together without changing the selected 
       width < 1024 ? "static" : "sticky",
     )
     if (width < 1024) {
+      // The window now scrolls through the entire list. Center this row before hit testing.
+      await heading.evaluate((node) =>
+        node.scrollIntoView({ block: "center", behavior: "instant" }),
+      )
       await expect
         .poll(() =>
           heading.evaluate((node) => {
@@ -3420,13 +3747,11 @@ test("previews weekday and context rates together without changing the selected 
   }
   await page.setViewportSize({ width: 390, height: 844 })
   await page.evaluate(() => document.documentElement.classList.add("dark"))
-  await heading.scrollIntoViewIfNeeded()
-  await page.evaluate(() =>
-    window.scrollTo({
-      top: document.documentElement.scrollHeight,
-      behavior: "instant",
-    }),
+  // Scrolling to the page footer can unmount the weekly card in the virtual list.
+  await heading.evaluate((node) =>
+    node.scrollIntoView({ block: "center", behavior: "instant" }),
   )
+  await expect(heading).toBeInViewport()
   await captureVisualViews({
     page,
     extensionDir,
@@ -3434,7 +3759,10 @@ test("previews weekday and context rates together without changing the selected 
     ready: heading,
   })
   await checkPeak()
-  const row = weekly.getByRole("row").first()
+  const row = weekly
+    .getByRole("row")
+    .filter({ has: page.getByRole("rowheader") })
+    .first()
   const leftPadding = (name: "rowheader" | "cell") =>
     row
       .getByRole(name)

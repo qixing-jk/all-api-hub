@@ -379,8 +379,6 @@ it("restores the preview after filtering the last timed model out of the list", 
         source
           ? {
               hasSourceModels: true,
-              onClearFilters: vi.fn(),
-              onReload: vi.fn(),
             }
           : undefined
       }

@@ -19,12 +19,14 @@
       "unsupportedSource": "该站点类型暂未适配模型列表。"
     },
     "incompatible": "格式不兼容",
+    "incomplete": "模型目录不完整",
     "loadFailed": "加载失败",
     "loading": "加载中",
     "models": "{{count}} 个模型",
+    "only": "仅看 {{name}}",
     "partialLoadFailed": "部分加载",
     "partialLoadFailedReason": "部分密钥加载失败。首个原因：{{reason}}",
-    "title": "账号概览",
+    "title": "渠道信息",
     "unavailableAccounts": "未能加载模型 · {{count}}",
     "unsupported": "暂未适配"
   },
@@ -111,12 +113,13 @@
   "comparison": {
     "cta": "一键比价",
     "currency": "按 {{currency}} 比价，各站分别换算。缺少汇率的跨币报价不参与排名。",
-    "tooltip": "清空当前筛选，切换到所有账号，并按同模型最低价优先排序。"
+    "currentAccount": "保留筛选，按价升序比线路",
+    "tooltip": "保留搜索词，切换到所有账号，清除计费方式、免费和用户分组筛选，按同模型最低价优先排序。"
   },
   "contextTokenRange": "上下文 {{min}}–{{max}} tokens",
   "controlPanelSections": {
     "actions": "操作",
-    "filters": "筛选条件"
+    "filters": "筛选"
   },
   "convertedPrice": "已换算",
   "convertedPriceTitle": "按当前汇率换算显示，原币种价格不变。",
@@ -363,10 +366,11 @@
   "emptyCatalogDescription": "此来源返回的模型列表为空。刷新后可以重新检查。",
   "emptyCatalogTitle": "目录中没有模型",
   "emptySource": {
+    "clearAll": "清除筛选和搜索词",
     "clearFilters": "清除筛选条件",
     "description": "当前数据源没有返回任何模型。",
+    "freeConflict": "关闭“只看免费模型”即可恢复，搜索词会保留。",
     "noMatchingDescription": "请尝试其他搜索词或放宽筛选条件。",
-    "reload": "重新加载",
     "title": "此数据源暂无模型"
   },
   "endpointType": "端点类型",
@@ -430,6 +434,8 @@
   "groupRatioTooltip": "{{group}} 分组倍率: {{ratio}}x",
   "groupRatioUnavailable": "分组倍率不可用",
   "groupSelectionHint": "留空表示所有分组；价格排序会在已选分组范围内自动取最优价",
+  "hiddenEndpoints": "隐藏端点",
+  "hiddenReference": "隐藏换算",
   "inferenceRouteFallbackNotice": {
     "description": "无法获取最新线路信息，已使用内置地址读取模型列表。线路地址可能已过时；模型仍来自接口实时返回。",
     "title": "正在使用内置线路"
@@ -522,7 +528,7 @@
     "selectionHint": "选择多个能力时，模型需要同时满足所有条件。"
   },
   "modelGroupQuickSelect": "模型分组",
-  "noAvailableModelsDescription": "符合条件的模型都没有可用分组。你可以显示无权使用的模型或重置筛选。",
+  "noAvailableModelsDescription": "符合条件的模型都没有可用分组。你仍可显示无权使用的模型。",
   "noAvailableModelsTitle": "当前筛选条件下没有可用模型",
   "noMatchingModels": "没有找到匹配的模型",
   "noMatchingModelsDescription": "当前搜索和分组筛选没有匹配的模型。你可能隐藏了无权使用的模型。",
@@ -568,7 +574,7 @@
       "toolAgent": "Tool / Agent"
     },
     "results": {
-      "comparable": "可比模型",
+      "comparable": "可比报价",
       "notCompared": "未参与当前条件比较",
       "notComparedHint": "当前条件下，部分价格或适用条件尚不完整，以下报价未参与比较。具体原因见各条报价说明。",
       "publishedUnitPricesHint": "每项报价都会显示已发布的计量单价，无法与 Token 或按次报价进行比较。"
@@ -671,7 +677,6 @@
     "source": "计费规则"
   },
   "referencePrice": "参考价",
-  "refreshCatalog": "刷新模型列表",
   "refreshData": "刷新数据",
   "resetFilters": "重置搜索和分组筛选",
   "scenario": {
@@ -749,7 +754,7 @@
     "input": "参考输入长度（Token，含缓存）",
     "inputCacheBasisUnknown": "参考输入长度（是否计入缓存未知）",
     "knownCost": "已知费用",
-    "knownPrice": "已知价格",
+    "knownPrice": "部分已知价",
     "layerDecomposition": "图层分解",
     "lowest": "本次比较最低",
     "matched": "命中规则",
@@ -767,6 +772,7 @@
     "missingGroupRate": "缺少当前分组的价格倍率，暂无法换算价格。",
     "missingMeterRate": "未提供可用的{{meter}}单价。",
     "missingPrice": "站点未提供足够的价格信息，暂无法计算。请查看站点价格说明。",
+    "missingRateLabel": "缺少",
     "modelLimit": "请求超过了已确认的模型输入、输出或上下文限制。",
     "month": "月份",
     "needsConditions": "请设置此模型计价所需的条件。",
@@ -776,6 +782,7 @@
     "noComparisonPrice": "暂无法预估单价",
     "noComparisonTotal": "暂时无法算出综合价格",
     "noRange": "当前用量未匹配到可用价格，请查看此模型的价格档位。",
+    "notComparable": "未参与比价",
     "numericRequirement": "{{field}}：当前值 {{current}}。请填写有效数值；已知范围：{{ranges}}。",
     "originalRate": "来源单价",
     "otherSettingsEffect": "页数、字符数和搜索用量影响报价；服务等级、格式和时间用于匹配价格规则。",
@@ -869,11 +876,11 @@
   "searchPlaceholder": "输入模型名称或描述...",
   "searchResults": "搜索结果",
   "selectSource": "选择数据源",
-  "selectSourceToContinue": "请先在上方选择一个数据源，然后查看模型列表。",
+  "selectSourceToContinue": "在上方选择数据源，即可查看模型。",
   "showConvertedPrice": "换算参考",
   "showConvertedPriceHint": "原币按每项发布费率显示。换算优先采用目录汇率，其次采用账号汇率。缺少汇率时保留原价。",
-  "showing": "显示 {{count}} 个模型",
-  "showingGroupQuotes": "显示 {{count}} 条报价",
+  "showing": "{{count}} 模型",
+  "showingGroupQuotes": "{{count}} 报价",
   "showUnavailableModels": "同时显示无权使用的模型",
   "siteDescription": "站点说明：",
   "siteSupportedGroups": "站点支持的分组",
@@ -996,5 +1003,7 @@
     },
     "label": "测试结果",
     "none": "未选择测试结果"
-  }
+  },
+  "view": "视图",
+  "viewActions": "视图与操作"
 }

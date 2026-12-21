@@ -11,6 +11,10 @@ import {
   stubLlmMetadataIndex,
 } from "~~/e2e/utils/commonUserFlows"
 import { getServiceWorker } from "~~/e2e/utils/extensionState"
+import {
+  closeModelListEditor,
+  openModelListEditor,
+} from "~~/e2e/utils/modelListDisclosure"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 
 test("shows BananaRouter pricing shapes, currencies and failure recovery", async ({
@@ -273,9 +277,10 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
   const videoTokenCard = cardForModel("video-token-model")
   const unpricedImageCard = cardForModel("unpriced-image-model")
   const imageTokenCard = cardForModel("gpt-image-2")
-  const modelSearch = page.getByPlaceholder(
-    "Enter model name or description...",
-  )
+  const modelSearch = page.getByRole("textbox", {
+    name: "Search Models",
+    exact: true,
+  })
   const waitForModelToastToClear = () =>
     page
       .getByText("Model data loaded successfully")
@@ -307,7 +312,9 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
   const currencyToggle = page.getByRole("switch", {
     name: "Conversion reference",
   })
+  await openModelListEditor(page, "view")
   await expect(currencyToggle).toBeChecked()
+  await closeModelListEditor(page)
   await expect(tokenCard).toContainText("1-hour cache write")
   const selectedRates = tokenCard
     .getByRole("table", { name: "Price tiers" })
@@ -385,6 +392,9 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
   await expect(
     tokenCard.getByText("All routes (2)", { exact: true }),
   ).toBeVisible()
+  // The card returns under the pointer after filtering. Keep the capabilities
+  // popover from reopening above the keyboard-driven route preview.
+  await modelSearch.hover()
   await modelSearch.fill("image-count-model")
   await expect(tokenCard).toBeHidden()
   await expect(imageCard.getByText("Current", { exact: true })).toBeVisible()
@@ -711,7 +721,9 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
       { id: "dark-narrow", width: 480, height: 900, theme: "dark" },
     ],
   })
+  await openModelListEditor(page, "view")
   await currencyToggle.uncheck()
+  await closeModelListEditor(page)
   await expect(
     fixedSummary.getByText("¥0.7000 / call", { exact: true }),
   ).toBeVisible()
@@ -745,7 +757,9 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
     id: "bananarouter-image-summary",
     extensionDir,
   })
+  await openModelListEditor(page, "view")
   await currencyToggle.check()
+  await closeModelListEditor(page)
   await expect(imageSummary).toContainText("¥0.2430 / image")
   await expect(imageSummary).toContainText("≈ $0.0337 / image")
   await expect(imageCard.getByText("Item prices")).toHaveCount(0)
@@ -908,14 +922,16 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
   const emptyResults = page.getByRole("status").filter({
     hasText: "No matching models found",
   })
-  const clearFilters = emptyResults.getByRole("button", {
-    name: "Clear filters",
-  })
+  const clearFilters = page
+    .getByTestId(MODEL_LIST_TEST_IDS.controlPanel)
+    .getByRole("button", {
+      name: "Clear filters",
+    })
   await expect(clearFilters).toBeVisible()
   await captureVisualViews({
     page,
     ready: emptyResults,
-    captureTarget: emptyResults,
+    captureTarget: page.getByTestId(MODEL_LIST_TEST_IDS.page),
     id: "bananarouter-empty-results",
     extensionDir,
   })
@@ -975,6 +991,7 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
   await expect(comparedCard).toContainText("¥29.28")
   await clock.getByRole("button", { name: "Back to now" }).click()
   await expect(comparedCard.getByRole("slider")).toHaveCount(0)
+  await openModelListEditor(page, "view")
   const currency = page.getByRole("combobox", { name: "Price currency" })
   await expect(currency).toHaveText("Original")
   await expect(formula).toContainText("$4.066111")
@@ -982,6 +999,7 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
   await expect(formula).toContainText("$1.717778")
   await currency.click()
   await page.getByRole("option", { name: "CNY (¥)" }).click()
+  await closeModelListEditor(page)
   await expect(formula).toContainText("¥29.276")
   await expect(formula).toContainText("¥16.908")
   await expect(formula).toContainText("¥12.368")
@@ -1044,7 +1062,9 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
       }
     })
   await expect(from).toBeVisible()
+  await expect(videoOffer).toBeInViewport()
   const startingLayout = await videoLayout()
+  expect(startingLayout.height).toBeGreaterThan(0)
   expect(startingLayout.tops).toHaveLength(2)
   await videoOffer.getByRole("button", { name: /^Unpriced Route/ }).click()
   await expect(noPrice).toBeVisible()
@@ -1245,13 +1265,16 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
       name: "Also show models without account access",
     }),
   ).toBeVisible()
+  await expect(modelSearch).toHaveValue("")
   await expect(
-    page.getByRole("button", { name: "Reset search and group filters" }),
-  ).toBeVisible()
+    page.getByRole("button", {
+      name: /^(Reset search and group filters|Clear filters(?: and search)?)$/,
+    }),
+  ).toHaveCount(0)
   await captureVisualViews({
     page,
     ready: noAvailableModels,
-    captureTarget: page.getByRole("status").filter({ has: noAvailableModels }),
+    captureTarget: page.getByTestId(MODEL_LIST_TEST_IDS.page),
     id: "bananarouter-no-available-groups",
     extensionDir,
     views: [
@@ -1278,8 +1301,15 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
     hasText: "No models in this source",
   })
   await expect(emptyCatalog).toBeVisible()
+  await expect(emptyCatalog.getByRole("button")).toHaveCount(0)
+  await expect(page.getByTestId(MODEL_LIST_TEST_IDS.controlPanel)).toHaveCount(
+    0,
+  )
   await expect(
-    emptyCatalog.getByRole("button", { name: "Reload" }),
+    page
+      .getByTestId(MODEL_LIST_TEST_IDS.page)
+      .locator("header")
+      .getByRole("button", { name: "Refresh Data" }),
   ).toBeVisible()
   await expect(page.getByRole("button", { name: "Clear filters" })).toHaveCount(
     0,
@@ -1287,7 +1317,7 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
   await captureVisualViews({
     page,
     ready: emptyCatalog,
-    captureTarget: emptyCatalog,
+    captureTarget: page.getByTestId(MODEL_LIST_TEST_IDS.page),
     id: "bananarouter-empty-catalog",
     extensionDir,
     views: [
