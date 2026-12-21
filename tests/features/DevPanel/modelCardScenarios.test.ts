@@ -48,7 +48,7 @@ it("accounts for every registered site exactly once and identifies unsupported s
         resolveModelListAccountSourceReadiness({ siteType }).route ===
         MODEL_LIST_ACCOUNT_SOURCE_ROUTES.Unsupported,
     ),
-  ).toEqual(["voapi-v2"])
+  ).toEqual(["voapi-v2", "nofxone"])
 })
 
 it("keeps all cross-cutting variants under their owning site without duplicating mixed packets", () => {

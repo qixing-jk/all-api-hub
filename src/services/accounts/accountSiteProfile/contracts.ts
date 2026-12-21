@@ -80,6 +80,8 @@ export type AccountSiteUrlProfile = {
   autoDetectOrigin?: string
   /** Client-facing API base URL; it may include a required path prefix. */
   managedChannelOrigin?: string
+  /** Use the declared gateway for account-row Kelivo exports and channel search fallbacks. */
+  useGatewayForAccountRowActions?: boolean
   duplicateOrigin?: string
   /** Declared protocol mount URLs for supported inference engines. */
   inferenceApiBaseUrls?: AccountSiteInferenceProtocols

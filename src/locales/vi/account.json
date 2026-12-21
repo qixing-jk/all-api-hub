@@ -480,6 +480,7 @@
       "checkInAutomationGloballyDisabled": "Điểm danh tự động của tài khoản đã bật nhưng công tắc chung đang tắt",
       "checkInLastKnownChecked": "Lần cuối xác nhận đã điểm danh: {{time}}",
       "checkInLastKnownNotChecked": "Lần cuối xác nhận chưa điểm danh: {{time}}",
+      "checkInManualOnlyDisabled": "Tài khoản đã bị vô hiệu hóa. Hãy bật lại để mở trang nhiệm vụ của trang web từ danh sách tài khoản và điểm danh thủ công.",
       "checkInNeedsConfiguration": "Điểm danh tự động cần được cấu hình: {{reason}}. Nhấn để sửa tài khoản",
       "checkInNeedsRedetection": "Cần phát hiện lại phương thức điểm danh: {{reason}}. Nhấn để phát hiện lại",
       "checkInRefreshPartial": "Đã làm mới dữ liệu của {{accountName}} nhưng chưa cập nhật được trạng thái điểm danh. Vui lòng thử lại",

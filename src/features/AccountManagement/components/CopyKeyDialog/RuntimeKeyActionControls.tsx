@@ -29,6 +29,7 @@ import { KelivoExportDialog } from "~/features/CredentialExport/KelivoExportDial
 import type { KeyResourceActionPolicy } from "~/features/KeyManagement/presentation/keyResourceCard"
 import { useChannelDialog } from "~/features/ManagedSiteChannels/editor/ChannelDialog"
 import { ManagedSiteImportButton } from "~/features/ManagedSiteWidgets/ManagedSiteImportButton"
+import { getAccountSiteProductProfile } from "~/services/accounts/accountSiteProfile/registry"
 import { resolveAccountKeyForUserCommand } from "~/services/accounts/keys/accountKeyCommands"
 import {
   collectAccountRuntimeKeySecrets,
@@ -37,7 +38,10 @@ import {
   type AccountRuntimeKey,
   type ServiceCredentialRuntimeKey,
 } from "~/services/accounts/keys/accountRuntimeKeys"
-import { createAccountRuntimeKeyExportSource } from "~/services/accounts/utils/credentialExport"
+import {
+  createAccountRuntimeKeyExportSource,
+  resolveAccountRuntimeKeyExternalApiBaseUrl,
+} from "~/services/accounts/utils/credentialExport"
 import { buildApiCredentialProfileName } from "~/services/apiCredentialProfiles/accountImport/accountTokenProfileName"
 import {
   createProfileCredentialExportData,
@@ -226,7 +230,13 @@ export function RuntimeKeyActionControls({
             fallbackAccountName: account.name,
             tokenName: resolvedRuntimeKey.label,
           }),
-          baseUrl: resolvedRuntimeKey.baseUrl,
+          baseUrl: getAccountSiteProductProfile(account.siteType).urls
+            .useGatewayForAccountRowActions
+            ? resolveAccountRuntimeKeyExternalApiBaseUrl(
+                account,
+                resolvedRuntimeKey,
+              )
+            : resolvedRuntimeKey.baseUrl,
           apiKey: resolvedRuntimeKey.secret,
         }
       }

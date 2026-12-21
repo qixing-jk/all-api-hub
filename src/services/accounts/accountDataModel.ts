@@ -125,6 +125,8 @@ export type RefreshAccountResult =
   | (RefreshAccountResultBase & {
       success: true
       data: AccountData
+      /** A partial observation can be saved without restoring a disabled account. */
+      canReEnable?: boolean
     })
   | (RefreshAccountResultBase & {
       success: false

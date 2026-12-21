@@ -28,6 +28,7 @@ interface HeaderProps {
   onRepairMissingKeys?: () => void
   onRefresh: () => void
   onOpenSelectedAccountModels?: () => void
+  keyConsoleUrl?: string | null
   onOpenSelectedAccountConsole?: () => void
   onRefreshManagedSiteStatus?: () => void
   managedSiteStatusHint?: string
@@ -49,6 +50,7 @@ export function Header({
   onRepairMissingKeys,
   onRefresh,
   onOpenSelectedAccountModels,
+  keyConsoleUrl,
   onOpenSelectedAccountConsole,
   onRefreshManagedSiteStatus,
   managedSiteStatusHint,
@@ -166,6 +168,18 @@ export function Header({
                 )
               }
             >
+              {keyConsoleUrl ? (
+                <Button size="sm" variant="outline" asChild>
+                  <a
+                    href={keyConsoleUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <WorkflowTransitionIcon className="h-4 w-4" />
+                    {t("modelList:status.openApiKeyConsole")}
+                  </a>
+                </Button>
+              ) : null}
               {onOpenSelectedAccountConsole ? (
                 <Button
                   type="button"

@@ -312,4 +312,48 @@ describe("StatusIndicator", () => {
         "modelList:status.unsupportedSourceSupportRequestErrorMessage",
     })
   })
+
+  it("guides users to the native API-key console when model data is unavailable", async () => {
+    const user = userEvent.setup()
+    const open = vi.spyOn(window, "open").mockReturnValue(null)
+    const account = {
+      ...ACCOUNT,
+      siteType: SITE_TYPES.NOFXONE,
+      baseUrl: "https://nofxone.com",
+    }
+
+    render(
+      <StatusIndicator
+        selectedSource={{ ...ACCOUNT_SOURCE, account }}
+        currentAccount={account}
+        isLoading={false}
+        dataFormatError={false}
+        loadErrorMessage={null}
+        loadPricingData={vi.fn()}
+        accountFallback={null}
+        unsupportedSource
+      />,
+    )
+
+    expect(
+      screen.getByText(
+        "modelList:status.keyManagementUnsupportedSourceDescription",
+      ),
+    ).toBeVisible()
+    await user.click(
+      screen.getByRole("button", {
+        name: "modelList:status.openApiKeyConsole",
+      }),
+    )
+
+    const { default: messages } = await import("~/locales/en/modelList.json")
+    expect(messages.status.keyManagementUnsupportedSourceDescription).toMatch(
+      /view and copy existing keys in Key Management.*console to create, edit or delete/i,
+    )
+    expect(open).toHaveBeenCalledWith(
+      "https://nofxone.com/en/api-keys",
+      "_blank",
+      "noopener,noreferrer",
+    )
+  })
 })

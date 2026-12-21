@@ -10,6 +10,7 @@ import "./copyKeyDialogMocks"
 import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { SITE_TYPES } from "~/constants/siteType"
 import CopyKeyDialog from "~/features/AccountManagement/components/CopyKeyDialog"
 import { TOKEN_PROVISIONING_TEST_IDS } from "~/features/TokenProvisioning/testIds"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
@@ -22,6 +23,7 @@ import {
   PRODUCT_ANALYTICS_SURFACE_IDS,
 } from "~/services/productAnalytics/contracts"
 import { API_TYPES } from "~/services/verification/aiApiVerification"
+import { AuthTypeEnum } from "~/types"
 import { act, render, screen, waitFor } from "~~/tests/test-utils/render"
 
 import {
@@ -53,10 +55,10 @@ import {
   TOKEN,
 } from "./copyKeyDialogTestSupport"
 
-async function renderExpandedDetails() {
+async function renderExpandedDetails(account = ACCOUNT) {
   const user = userEvent.setup()
 
-  render(<CopyKeyDialog isOpen={true} onClose={() => {}} account={ACCOUNT} />)
+  render(<CopyKeyDialog isOpen={true} onClose={() => {}} account={account} />)
 
   await user.click(
     await screen.findByRole("button", {
@@ -191,28 +193,50 @@ describe("CopyKeyDialog exports and service credentials", () => {
     })
   })
 
-  it("opens an editable Kelivo export dialog for an account token", async () => {
-    fetchAccountTokensMock.mockResolvedValueOnce([TOKEN])
-    resolveApiTokenKeyMock.mockResolvedValueOnce("sk-full-secret")
-    const user = await renderExpandedDetails()
+  it.each([
+    { account: ACCOUNT, baseUrl: "https://example.com" },
+    {
+      account: { ...ACCOUNT, baseUrl: "https://example.com/v1" },
+      baseUrl: "https://example.com/v1",
+    },
+    {
+      account: {
+        ...ACCOUNT,
+        name: "NofxOne",
+        siteType: SITE_TYPES.NOFXONE,
+        baseUrl: "https://nofxone.com",
+        authType: AuthTypeEnum.Cookie,
+      },
+      baseUrl: "https://global.nofx.one",
+    },
+  ])(
+    "opens an editable Kelivo export dialog with endpoint $baseUrl",
+    async ({ account, baseUrl }) => {
+      fetchAccountTokensMock.mockResolvedValueOnce([TOKEN])
+      resolveApiTokenKeyMock.mockResolvedValueOnce("sk-full-secret")
+      const user = await renderExpandedDetails(account)
 
-    await selectExportAction(user, "keyManagement:actions.copyKelivoImportCode")
-
-    await waitFor(() => {
-      expect(kelivoExportDialogMock).toHaveBeenCalledWith(
-        expect.objectContaining({
-          isOpen: true,
-          initialValue: {
-            apiType: API_TYPES.OPENAI_COMPATIBLE,
-            name: "Example - default",
-            baseUrl: "https://example.com",
-            apiKey: "sk-full-secret",
-          },
-        }),
+      await selectExportAction(
+        user,
+        "keyManagement:actions.copyKelivoImportCode",
       )
-    })
-    expect(startProductAnalyticsActionMock).not.toHaveBeenCalled()
-  })
+
+      await waitFor(() => {
+        expect(kelivoExportDialogMock).toHaveBeenCalledWith(
+          expect.objectContaining({
+            isOpen: true,
+            initialValue: {
+              apiType: API_TYPES.OPENAI_COMPATIBLE,
+              name: `${account.name} - default`,
+              baseUrl,
+              apiKey: "sk-full-secret",
+            },
+          }),
+        )
+      })
+      expect(startProductAnalyticsActionMock).not.toHaveBeenCalled()
+    },
+  )
 
   it("reports Cherry Studio export failures without leaving the action pending", async () => {
     fetchAccountTokensMock.mockResolvedValueOnce([TOKEN])

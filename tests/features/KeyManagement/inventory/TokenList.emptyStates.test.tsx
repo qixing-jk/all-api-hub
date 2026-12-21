@@ -1,6 +1,7 @@
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { SITE_TYPES } from "~/constants/siteType"
 import { KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE } from "~/features/KeyManagement/constants"
 import { TokenEmptyState } from "~/features/KeyManagement/inventory/TokenEmptyState"
 import { TokenList } from "~/features/KeyManagement/inventory/TokenList"
@@ -38,6 +39,37 @@ vi.mock("~/utils/navigation/feedbackPages", async (importOriginal) => {
 })
 
 describe("TokenList empty states", () => {
+  it("offers the NofxOne console when the account has no keys", async () => {
+    const user = userEvent.setup()
+    const account = createAccount({
+      siteType: SITE_TYPES.NOFXONE,
+      baseUrl: "https://nofxone.com",
+    })
+    render(
+      <TokenEmptyState
+        selectedAccount={account.id}
+        totalCount={0}
+        handleAddToken={vi.fn()}
+        canCreateTokens={false}
+        displayData={[account]}
+      />,
+    )
+    expect(await screen.findByText("keyManagement:noKeys")).toBeVisible()
+    expect(screen.queryByText("keyManagement:createFirstKey")).toBeNull()
+    expect(
+      screen.getByText("keyManagement:native.editor.nofxone.createUnavailable"),
+    ).toBeVisible()
+    await user.click(
+      screen.getByRole("button", {
+        name: "modelList:status.openApiKeyConsole",
+      }),
+    )
+    expect(createTab).toHaveBeenCalledWith(
+      "https://nofxone.com/en/api-keys",
+      true,
+    )
+  })
+
   it("shows selected search and status filters with an explicit reset action", async () => {
     const user = userEvent.setup()
     const account = createAccount({ id: "filtered-account" })

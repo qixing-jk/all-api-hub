@@ -175,6 +175,31 @@ const compatibleQuotaFixture = {
 } satisfies ProducerFixture
 
 const producerFixturesByFamily = {
+  [ACCOUNT_SITE_ADAPTER_FAMILIES.Nofxone]: {
+    baseUrl: "https://nofxone.com",
+    authType: AuthTypeEnum.Cookie,
+    expectedAvailability: {
+      consumption: providerDay,
+      requests: providerDay,
+      tokens: providerDay,
+      income: unavailable(ACCOUNT_TODAY_METRIC_REASONS.Unsupported),
+    },
+    handlers: [
+      http.get("https://nofxone.com/api/auth/get-session", () =>
+        HttpResponse.json({
+          session: { userId: "user-1" },
+          user: { id: "user-1", name: "User" },
+        }),
+      ),
+      http.get("https://nofxone.com/en/dashboard", () =>
+        HttpResponse.html(
+          '<div data-slot="card"><div data-slot="card-description">Requests today</div><div data-slot="card-content"><p>0</p><p>0 tokens</p></div></div>',
+        ),
+      ),
+    ],
+    expectRequests: () => {},
+  },
+
   [ACCOUNT_SITE_ADAPTER_FAMILIES.GptGod]: {
     baseUrl: "https://gptgod.online",
     authType: AuthTypeEnum.Cookie,
@@ -1769,6 +1794,12 @@ describe("AccountData availability producer conformance", () => {
     "classifies both registered producer paths for %s",
     async (siteType) => {
       const capabilities = getSiteTypeCapabilities(siteType)
+      if (capabilities.family === ACCOUNT_SITE_ADAPTER_FAMILIES.Nofxone) {
+        installCookieTransport(
+          "__Secure-better-auth.session_token",
+          "nofxone.com",
+        )
+      }
       if (capabilities.family === ACCOUNT_SITE_ADAPTER_FAMILIES.GptGod) {
         const boundary = installCookieTransport("EGG_SESS", "gptgod.online")
         boundary.cookies.mockResolvedValue([

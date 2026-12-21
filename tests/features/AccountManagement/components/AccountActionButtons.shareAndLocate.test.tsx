@@ -7,7 +7,10 @@ import { describe, expect, it, onTestFinished, vi } from "vitest"
 import { SITE_TYPES } from "~/constants/siteType"
 import AccountActionButtons from "~/features/AccountManagement/components/AccountActionButtons"
 import { useLocateManagedSiteChannel } from "~/features/AccountManagement/components/AccountActionButtons/useLocateManagedSiteChannel"
-import { buildServiceCredentialRuntimeKey } from "~/services/accounts/keys/accountRuntimeKeys"
+import {
+  buildAccountKeyResourceRuntimeKey,
+  buildServiceCredentialRuntimeKey,
+} from "~/services/accounts/keys/accountRuntimeKeys"
 import * as openaiCompatible from "~/services/aiApi/openaiCompatible"
 import { magpieManagedSiteCapabilities } from "~/services/apiAdapters/managedSites/magpie"
 import { newApiSecretVerification } from "~/services/apiAdapters/managedSites/newApi/newApiSecretVerification"
@@ -150,6 +153,81 @@ describe("AccountActionButtons", () => {
       }
     },
   )
+
+  it.each([
+    ["empty", "channelLocateNoKeyFallback"],
+    ["masked", "channelLocateNoKeyFallback"],
+    ["draft-error", "channelLocateInputPreparationFallback"],
+    ["empty-draft-url", "channelLocateInputPreparationFallback"],
+    ["inventory-error", "channelLocateFailed"],
+    ["missing-config", "channelLocateConfigMissing"],
+  ])("filters NofxOne channels by URL on %s", async (scenario, message) => {
+    const site = buildDisplaySiteData({
+      siteType: SITE_TYPES.NOFXONE,
+      baseUrl: "https://nofxone.com",
+    })
+    const missingConfig = scenario === "missing-config"
+    const masked = scenario === "masked"
+    const key = buildAccountKeyResourceRuntimeKey(site, {
+      ref: {
+        accountId: site.id,
+        siteType: site.siteType,
+        scopeKey: "account",
+        resourceId: "103",
+      },
+      label: "Console key",
+      secret: masked ? "sk-****1234" : "sk-1",
+      secretAvailable: !masked,
+    })
+    if (scenario === "inventory-error") {
+      fetchAccountTokensMock.mockRejectedValueOnce(new Error("Unavailable"))
+    } else if (!missingConfig) {
+      fetchAccountTokensMock.mockResolvedValueOnce(
+        scenario === "empty" ? [] : [key],
+      )
+    }
+    const prepareFormData = vi.fn().mockResolvedValue({ base_url: "" })
+    if (scenario === "draft-error") {
+      prepareFormData.mockRejectedValueOnce(new Error("Draft unavailable"))
+    }
+    getManagedSiteCapabilitiesMock.mockReturnValueOnce({
+      siteType: SITE_TYPES.NEW_API,
+      config: {
+        get: vi
+          .fn()
+          .mockResolvedValue(
+            missingConfig
+              ? null
+              : userPreferencesContextValue.preferences.newApi,
+          ),
+      },
+      channelDrafts: { prepareFormData },
+    })
+    const { result } = renderHook(() =>
+      useLocateManagedSiteChannel({
+        site,
+        canLocateManagedSiteChannel: true,
+        isManagedSiteChannelLookupSupported: true,
+      }),
+    )
+    await act(async () => {
+      await result.current()
+    })
+
+    if (missingConfig) {
+      expect(fetchAccountTokensMock).not.toHaveBeenCalled()
+    } else {
+      expect(fetchAccountTokensMock).toHaveBeenCalledWith(
+        expect.objectContaining({ baseUrl: "https://nofxone.com" }),
+      )
+    }
+    expect(
+      scenario === "inventory-error" ? toastErrorMock : toastWarningMock,
+    ).toHaveBeenCalledWith(`account:actions.${message}`)
+    expect(openManagedSiteChannelsPageMock).toHaveBeenCalledWith({
+      search: "https://global.nofx.one",
+    })
+  })
 
   it.each([false, true])(
     "skips channel lookup with unavailable capability: %s",
@@ -582,7 +660,7 @@ describe("AccountActionButtons", () => {
         },
       }
 
-      getManagedSiteCapabilitiesMock.mockReturnValueOnce(managedService as any)
+      getManagedSiteCapabilitiesMock.mockReturnValueOnce(managedService)
 
       const user = userEvent.setup({ skipHover: true })
 
@@ -1201,62 +1279,77 @@ describe("AccountActionButtons", () => {
     expect(managedService.channelDrafts.prepareFormData).not.toHaveBeenCalled()
   })
 
-  it("falls back to base URL search when multiple keys are present", async () => {
-    fetchAccountTokensMock.mockResolvedValueOnce([
-      { key: "sk-1" },
-      { key: "sk-2" },
-    ])
+  it.each([
+    [
+      SITE_TYPES.NEW_API,
+      "https://api.example.com/v1/",
+      "https://api.example.com",
+    ],
+    [SITE_TYPES.AIHUBMIX, "https://aihubmix.com", "https://aihubmix.com"],
+    [SITE_TYPES.NOFXONE, "https://nofxone.com", "https://global.nofx.one"],
+  ] as const)(
+    "falls back to %s channel search when multiple keys are present",
+    async (siteType, baseUrl, search) => {
+      fetchAccountTokensMock.mockResolvedValueOnce([
+        { key: "sk-1" },
+        { key: "sk-2" },
+      ])
 
-    const managedService = {
-      config: {
-        get: vi.fn().mockResolvedValue({
-          baseUrl: "https://admin.example",
-          adminToken: "t",
-          userId: "1",
-        }),
-      },
-      channelDrafts: { prepareFormData: vi.fn() },
-    }
+      const managedService = {
+        config: {
+          get: vi.fn().mockResolvedValue({
+            baseUrl: "https://admin.example",
+            adminToken: "t",
+            userId: "1",
+          }),
+        },
+        channelDrafts: { prepareFormData: vi.fn() },
+      }
 
-    getManagedSiteCapabilitiesMock.mockReturnValueOnce(managedService as any)
+      getManagedSiteCapabilitiesMock.mockReturnValueOnce(managedService as any)
 
-    const user = userEvent.setup({ skipHover: true })
+      const user = userEvent.setup({ skipHover: true })
 
-    render(
-      <AccountActionButtons
-        site={buildDisplaySiteData({
-          id: "acc-8",
-          disabled: false,
-          name: "Site",
-          baseUrl: "https://api.example.com/v1/",
-        })}
-        onCopyKey={vi.fn()}
-        onDeleteAccount={vi.fn()}
-      />,
-    )
-
-    await user.click(
-      screen.getByRole("button", { name: "common:actions.more" }),
-    )
-
-    const menu = await screen.findByRole("menu")
-    const button = await within(menu).findByRole("menuitem", {
-      name: "account:actions.locateManagedSiteChannel",
-    })
-
-    await user.click(button)
-
-    await waitFor(() => {
-      expect(openManagedSiteChannelsPageMock).toHaveBeenCalledWith({
-        search: "https://api.example.com",
-      })
-      expect(toastWarningMock).toHaveBeenCalledWith(
-        "account:actions.channelLocateMultipleKeysFallback",
+      render(
+        <AccountActionButtons
+          site={buildDisplaySiteData({
+            id: "acc-8",
+            disabled: false,
+            name: "Site",
+            siteType,
+            baseUrl,
+          })}
+          onCopyKey={vi.fn()}
+          onDeleteAccount={vi.fn()}
+        />,
       )
-    })
-    expect(toastSuccessMock).not.toHaveBeenCalled()
-    expect(managedService.channelDrafts.prepareFormData).not.toHaveBeenCalled()
-  })
+
+      await user.click(
+        screen.getByRole("button", { name: "common:actions.more" }),
+      )
+
+      const menu = await screen.findByRole("menu")
+      const button = await within(menu).findByRole("menuitem", {
+        name: "account:actions.locateManagedSiteChannel",
+      })
+
+      await user.click(button)
+
+      await waitFor(() => {
+        expect(fetchAccountTokensMock).toHaveBeenCalledWith(
+          expect.objectContaining({ baseUrl }),
+        )
+        expect(openManagedSiteChannelsPageMock).toHaveBeenCalledWith({ search })
+        expect(toastWarningMock).toHaveBeenCalledWith(
+          "account:actions.channelLocateMultipleKeysFallback",
+        )
+      })
+      expect(toastSuccessMock).not.toHaveBeenCalled()
+      expect(
+        managedService.channelDrafts.prepareFormData,
+      ).not.toHaveBeenCalled()
+    },
+  )
 
   it("shows an actionable locate action for providers with reliable base-url lookup", async () => {
     const user = userEvent.setup({ skipHover: true })

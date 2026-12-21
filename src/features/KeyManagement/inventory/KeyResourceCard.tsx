@@ -369,7 +369,7 @@ export function KeyResourceFactList({
               : fact.layout
                 ? cn(
                     "flex min-w-0 flex-col gap-1",
-                    fact.layout === KEY_RESOURCE_FACT_LAYOUTS.Scrollable &&
+                    fact.layout !== KEY_RESOURCE_FACT_LAYOUTS.Stacked &&
                       "col-span-full",
                   )
                 : "flex min-w-0 flex-wrap items-baseline gap-x-2 break-words"

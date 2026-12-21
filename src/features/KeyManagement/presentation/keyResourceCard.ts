@@ -18,6 +18,7 @@ export const KEY_RESOURCE_DETAIL_STATUSES = {
 } as const
 
 export const KEY_RESOURCE_FACT_LAYOUTS = {
+  Wide: "wide",
   Stacked: "stacked",
   Scrollable: "scrollable",
 } as const
@@ -28,7 +29,7 @@ export type KeyResourceFact = {
   value: string
   /** Typed milliseconds or ISO date; the UI owns the live clock and disclosure. */
   timestamp?: { value: number | string; mode: TimeDisplayMode }
-  /** Long detail values occupy one bounded, scrollable row. */
+  /** Wide and scrollable facts span a row. Only the latter limits height. */
   layout?: (typeof KEY_RESOURCE_FACT_LAYOUTS)[keyof typeof KEY_RESOURCE_FACT_LAYOUTS]
   /** Full typed budget for aligned metrics; value remains the exact fallback. */
   budget?: BudgetConstraint

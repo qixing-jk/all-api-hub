@@ -696,6 +696,10 @@
         "zdr": "Keine Datenspeicherung",
         "zdrPolicy": "Datenschutz-Routing"
       },
+      "nofxone": {
+        "createUnavailable": "All API Hub kann NofxOne-Schlüssel lesen, aber hier keine erstellen. Verwalte Schlüssel in der NofxOne-Konsole.",
+        "pointsQuota": "Punktelimit"
+      },
       "novita": {
         "allEnabled": "Alle aktivierten Modelle",
         "allowedIps": "Erlaubte IPs",

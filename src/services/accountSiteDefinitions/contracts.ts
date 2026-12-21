@@ -74,6 +74,7 @@ export const ACCOUNT_SITE_ADAPTER_FAMILIES = {
   TeamRouter: "teamRouter",
   Refable: "refable",
   Midcode: "midcode",
+  Nofxone: "nofxone",
   RouterPark: "routerpark",
   Unsupported: "unsupported",
 } as const
@@ -218,6 +219,8 @@ export interface AccountSiteDefinitionOnboardingMetadata {
   }
   detection?: AccountSiteDetectionMetadata
   routes: AccountSiteRouteConfig
+  /** Offer the native task page even without an executable method. */
+  manualCheckInOnly?: boolean
   manualAddGuideAnchor?: AccountSiteManualAddGuideAnchor
   accessTokenVerificationGuide?: AccountSiteAccessTokenVerificationGuide
   /** Primary dashboard identity store; absent keeps the compatible `user` store. */

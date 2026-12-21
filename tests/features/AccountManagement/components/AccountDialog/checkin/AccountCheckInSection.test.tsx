@@ -96,6 +96,30 @@ describe("check-in method replacement feedback", () => {
     testI18n.removeResourceBundle("en", "autoCheckin")
   })
 
+  it("explains manual NofxOne check-in and keeps the custom URL available", async () => {
+    render(
+      <AccountCheckInSection
+        {...migrationProps()}
+        siteType={SITE_TYPES.NOFXONE}
+        siteUrl="https://nofxone.com"
+        checkInRedetectionFeedback={null}
+        checkIn={createCompatibilityCheckInConfig({
+          siteType: SITE_TYPES.NOFXONE,
+          supported: false,
+          automaticExecutionEnabled: false,
+        })}
+      />,
+    )
+    expect(await screen.findByText(/check in manually/i)).toBeVisible()
+    expect(
+      screen.queryByText("No confirmed built-in check-in method"),
+    ).toBeNull()
+    expect(screen.queryByText("Request check-in support")).toBeNull()
+    expect(
+      screen.getByPlaceholderText("https://cdk.example.com/"),
+    ).toBeVisible()
+  })
+
   it("withdraws the previous switch confirmation when the user selects another method", async () => {
     const user = userEvent.setup()
     render(<Editor initialProps={migrationProps()} />)

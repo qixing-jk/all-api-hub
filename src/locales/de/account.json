@@ -511,6 +511,7 @@
       "checkInAutomationGloballyDisabled": "Automatischer Check-in für das Konto ist aktiviert, aber global ausgeschaltet",
       "checkInLastKnownChecked": "Zuletzt als eingecheckt bestätigt: {{time}}",
       "checkInLastKnownNotChecked": "Zuletzt als nicht eingecheckt bestätigt: {{time}}",
+      "checkInManualOnlyDisabled": "Das Konto ist deaktiviert. Aktiviere es, um über die Kontoliste die Aufgabenseite der Website zu öffnen und manuell einzuchecken.",
       "checkInNeedsConfiguration": "Automatischer Check-in muss eingerichtet werden: {{reason}}. Zum Bearbeiten des Kontos klicken",
       "checkInNeedsRedetection": "Check-in-Methode muss neu erkannt werden: {{reason}}. Zum erneuten Erkennen klicken",
       "checkInRefreshPartial": "Kontodaten für {{accountName}} wurden aktualisiert, der Check-in-Status jedoch nicht. Bitte erneut versuchen",

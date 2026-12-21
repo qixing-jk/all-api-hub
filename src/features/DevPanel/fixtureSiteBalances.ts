@@ -58,6 +58,7 @@ import {
   newApiFinancialAmount,
   QULINK_POINTS_ASSET,
 } from "~/services/apiService/newApiFamily/quotaAsset"
+import { NOFXONE_POINTS_ASSET } from "~/services/apiService/nofxone/constants"
 
 const STANDARD_QUOTA_TYPES = new Set<AccountSiteType>([
   SITE_TYPES.ONE_API,
@@ -664,6 +665,11 @@ export function buildDevSiteFinancialScenarios(
             }),
           ]
           allowances = plans([BUDGET_PERIODS.FiveHours, BUDGET_PERIODS.Week])
+          break
+        case SITE_TYPES.NOFXONE:
+          positions = [
+            position("points", "12.34", { asset: NOFXONE_POINTS_ASSET }),
+          ]
           break
         case SITE_TYPES.PMPLAN:
           positions = []

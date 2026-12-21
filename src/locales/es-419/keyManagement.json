@@ -709,6 +709,10 @@
         "zdr": "Sin retención de datos",
         "zdrPolicy": "Enrutamiento de privacidad"
       },
+      "nofxone": {
+        "createUnavailable": "All API Hub puede leer las claves de NofxOne, pero no crearlas aquí. Administra las claves en la consola de NofxOne.",
+        "pointsQuota": "Límite de puntos"
+      },
       "novita": {
         "allEnabled": "Todos los modelos habilitados",
         "allowedIps": "IP permitidas",

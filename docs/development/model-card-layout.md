@@ -109,7 +109,7 @@ For a focused check, run `pnpm e2e e2e/modelCardPreview.spec.ts e2e/modelCardAcc
 
 ### Coverage by primary site
 
-The [registry check](../../tests/features/DevPanel/modelCardScenarios.test.ts) compares the union of account and management identifiers with the primary assignments and checks every applicable account source against the actual replay results. The 57 identifiers include 49 with a model source (40 direct, seven provider catalogs and two runtime-key catalogs), one without a source and seven management-only types. The 65 packets produce 79 cards. A packet can return several models, or none. Shapes organize the samples. They never select a layout.
+The [registry check](../../tests/features/DevPanel/modelCardScenarios.test.ts) compares the union of account and management identifiers with the primary assignments and checks every applicable account source against the actual replay results. The 58 identifiers include 49 with a model source (40 direct, seven provider catalogs and two runtime-key catalogs), two without a source (VoAPI v2 and NofxOne) and seven management-only types. The 65 packets produce 79 cards. A packet can return several models, or none. Shapes organize the samples. They never select a layout.
 
 | Shape | Sites | Packets | Cards | Distinguishing cases |
 | --- | ---: | ---: | ---: | --- |
@@ -122,7 +122,7 @@ The [registry check](../../tests/features/DevPanel/modelCardScenarios.test.ts) c
 | 07 Unit and mixed pricing | 6 | 6 | 10 | Daya discounted text and image placeholder, Refable conditional call price, PM-Plan eligibility and channel minima, Grsai credits and variable cost |
 | 08 Meters and references | 5 | 6 | 6 | Promotion windows, missing inputs, unpriced extras and independent official, VIP and text references |
 | 09 Native quota | 3 | 3 | 4 | Token consumption, real zero output, adjustments, label-only and unpriced rows |
-| 10 IDs and unavailable sources | 11 | 4 | 3 | Runtime IDs, disabled pricing, empty discovery, one unsupported account type and seven management-only types |
+| 10 IDs and unavailable sources | 12 | 4 | 3 | Runtime IDs, disabled pricing, empty discovery, VoAPI v2 and NofxOne without model sources, and seven management-only types |
 
 Cross-cutting cases stay with their site. Sub2API belongs to Direct because its primary source is the [account model plaza](../../e2e/sub2ApiModelPlaza.spec.ts). Its shape 05 packets exercise the key fallback, including ID-only discovery. New API covers time windows under 01 and PM-Plan combines eligibility and estimates under 07. Filtering by site keeps all its packets, even when several use the same model ID. Mixed mode counts each packet once. The [RelayFor workflow](../../e2e/relayForAccountParity.spec.ts) checks the account request and catalog refresh. [Common flows](../../e2e/modelListCommonFlows.spec.ts) cover API credentials, source switching and comparison.
 

@@ -1,4 +1,5 @@
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
+import { dispatchFirefoxCookieRequest } from "~/services/apiTransport/firefoxCookieSession"
 import {
   fetchSafariNativeCookie,
   isSafariNativeCookieEnabled,
@@ -212,6 +213,21 @@ export async function fetchWithHeaderOverrides(
     : hasOverrides || requestOrigin
       ? { ...init, headers, redirect: "error" as const }
       : init
+  const dispatch = async () => {
+    if (execution?.beforeDispatch) await execution.beforeDispatch()
+    assertFetchDispatchDeadline(options)
+    execution?.onDispatch?.()
+    return fetch(input, options)
+  }
+  if (session && import.meta.env.BROWSER === "firefox") {
+    const url = new URL(input instanceof Request ? input.url : String(input))
+    return dispatchFirefoxCookieRequest(
+      url,
+      headers,
+      session.cookieHeader,
+      dispatch,
+    )
+  }
   const userAgent = custom["user-agent"]
   const chromeApi = getChromiumRequestHeaderApi()
   const dnr = chromeApi?.declarativeNetRequest
@@ -256,12 +272,6 @@ export async function fetchWithHeaderOverrides(
     throw new Error(
       t("apiCredentialProfiles:dialog.errors.userAgentPermission"),
     )
-  }
-  const dispatch = async () => {
-    if (execution?.beforeDispatch) await execution.beforeDispatch()
-    assertFetchDispatchDeadline(options)
-    execution?.onDispatch?.()
-    return fetch(input, options)
   }
   if (!canCoordinate) return dispatch()
 
