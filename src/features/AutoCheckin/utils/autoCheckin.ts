@@ -417,6 +417,8 @@ export function translateAutoCheckinMessageKey(
         "autoCheckin:skipReasons.manual_verification_required",
         messageParams,
       )
+    case "autoCheckin:providerFallback.openMindsFull":
+      return t("autoCheckin:providerFallback.openMindsFull", messageParams)
     case "autoCheckin:skipReasons.method_disabled":
       return t("autoCheckin:skipReasons.method_disabled", messageParams)
     case "autoCheckin:skipReasons.method_not_matched":

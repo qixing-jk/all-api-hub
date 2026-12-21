@@ -67,6 +67,7 @@ describe("siteRouteResolver", () => {
   it.each([
     ["vc:daily-checkin", "https://custom-vc.example", "/dashboard"],
     ["daigua:daily-checkin", "https://api.daigua.icu", "/checkin"],
+    ["openminds:daily-checkin", "https://openminds.one", "/custom/claim"],
     ["luna-ai:daily-checkin", "https://luna-ai.shop", "/points"],
     ["nexavlinks:daily-checkin", "https://asia.nexavlinks.com", "/check-in"],
   ] as const)(

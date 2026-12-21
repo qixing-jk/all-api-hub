@@ -52,7 +52,10 @@ import type {
   AutoCheckinProviderOutcome,
   AutoCheckinProviderResult,
 } from "~/services/checkin/autoCheckin/providers/types"
-import { canConfirmSelectedCheckInMethod } from "~/services/checkin/autoCheckin/skipReasons"
+import {
+  canConfirmSelectedCheckInMethod,
+  canRecheckAvailability,
+} from "~/services/checkin/autoCheckin/skipReasons"
 import {
   isPersistableInitialCheckInDetection,
   replaceCheckInMethodDetection,
@@ -714,7 +717,7 @@ async function continueAfterAccountExecution(
       !admission.eligible &&
       !(
         (canRecoverAutomaticallyStartedAttempt || hasMutationOutcomeToReuse) &&
-        (admission.reason === CHECK_IN_EXECUTION_SKIP_REASONS.MethodDisabled ||
+        (canRecheckAvailability(admission.reason) ||
           admission.reason === CHECK_IN_EXECUTION_SKIP_REASONS.AlreadyChecked)
       )
     ) {
@@ -852,8 +855,7 @@ async function executeSelectedCheckInOnce(
   })
   const canRefreshCachedStatus =
     !initialState.executionEligibility.eligible &&
-    (initialState.executionEligibility.skipReason ===
-      CHECK_IN_EXECUTION_SKIP_REASONS.MethodDisabled ||
+    (canRecheckAvailability(initialState.executionEligibility.skipReason) ||
       initialState.executionEligibility.skipReason ===
         CHECK_IN_EXECUTION_SKIP_REASONS.AlreadyChecked)
   if (!initialState.executionEligibility.eligible && !canRefreshCachedStatus) {

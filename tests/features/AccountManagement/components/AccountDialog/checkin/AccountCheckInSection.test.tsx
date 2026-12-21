@@ -2,7 +2,16 @@ import userEvent from "@testing-library/user-event"
 import { useState, type ComponentProps } from "react"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 
-import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
+import {
+  AUTO_CHECKIN_METHOD_IDS,
+  CHECK_IN_DISCOVERY_DECISION_OUTCOMES,
+  CHECK_IN_METHOD_AVAILABILITIES,
+  CHECK_IN_METHOD_DETECTION_EVIDENCE_SOURCES,
+  CHECK_IN_METHOD_DETECTION_OUTCOMES,
+  CHECK_IN_METHOD_STATUS_OUTCOMES,
+  CHECK_IN_METHOD_TODAY_STATUSES,
+  CHECK_IN_SELECTION_MODES,
+} from "~/constants/checkIn"
 import { SITE_TYPES } from "~/constants/siteType"
 import { AccountCheckInSection } from "~/features/AccountManagement/components/AccountDialog/checkin/AccountCheckInSection"
 import enAccountDialog from "~/locales/en/accountDialog.json"
@@ -95,6 +104,71 @@ describe("check-in method replacement feedback", () => {
     testI18n.removeResourceBundle("en", "accountDialog")
     testI18n.removeResourceBundle("en", "autoCheckin")
   })
+
+  it.each([false, true])(
+    "expires the full-balance hint after Shanghai midnight (draft notice: %s)",
+    async (draft) => {
+      const methodId = AUTO_CHECKIN_METHOD_IDS.OpenMindsDailyCheckIn
+      const observedAt = Date.parse("2026-12-21T23:59:00+08:00")
+      const evidence = {
+        source: CHECK_IN_METHOD_DETECTION_EVIDENCE_SOURCES.Probe,
+        observedAt,
+      } as const
+      const props: SectionProps = {
+        ...migrationProps(),
+        siteUrl: "https://openminds.one",
+        checkIn: {
+          automaticExecutionEnabled: false,
+          selection: { mode: CHECK_IN_SELECTION_MODES.Automatic, methodId },
+          methodKnowledge: {
+            methods: {
+              [methodId]: {
+                detection: {
+                  outcome: CHECK_IN_METHOD_DETECTION_OUTCOMES.Matched,
+                  evidence,
+                },
+                status: {
+                  outcome: CHECK_IN_METHOD_STATUS_OUTCOMES.Known,
+                  availability: CHECK_IN_METHOD_AVAILABILITIES.Enabled,
+                  today: CHECK_IN_METHOD_TODAY_STATUSES.NotChecked,
+                  dailyBalanceFull: true,
+                  evidence,
+                },
+              },
+            },
+          },
+        },
+        checkInRedetectionFeedback: draft
+          ? {
+              kind: "completed",
+              decisionOutcome: CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Resolved,
+              selectedMethodDisabled: false,
+              dailyBalanceFull: true,
+              saveRequired: true,
+              unknownReasons: [],
+            }
+          : null,
+      }
+      const now = vi.spyOn(Date, "now").mockReturnValue(observedAt)
+      try {
+        const { rerender } = render(<AccountCheckInSection {...props} />)
+        expect(
+          await screen.findByText(/Your daily balance is full/),
+        ).toBeVisible()
+        now.mockReturnValue(Date.parse("2026-12-22T00:01:00+08:00"))
+        rerender(<AccountCheckInSection {...props} />)
+        expect(screen.queryByText(/Your daily balance is full/)).toBeNull()
+        if (draft)
+          expect(
+            screen.getByText(
+              enAccountDialog.messages.checkInRedetectSaveRequired,
+            ),
+          ).toBeVisible()
+      } finally {
+        now.mockRestore()
+      }
+    },
+  )
 
   it("explains manual NofxOne check-in and keeps the custom URL available", async () => {
     render(

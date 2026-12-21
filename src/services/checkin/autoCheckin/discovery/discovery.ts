@@ -46,6 +46,7 @@ export function hasConfirmedCheckInReplacement(
     detection?.outcome === CHECK_IN_METHOD_DETECTION_OUTCOMES.Matched &&
     status?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
     status.availability === CHECK_IN_METHOD_AVAILABILITIES.Enabled &&
+    !status.dailyBalanceFull &&
     status.today !== undefined
   )
 }

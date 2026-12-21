@@ -106,7 +106,21 @@ const linxiProtocol = {
   }),
 } satisfies HttpCheckInProtocol
 
+const openMindsProtocol = {
+  name: "OpenMinds",
+  methodId: AUTO_CHECKIN_METHOD_IDS.OpenMindsDailyCheckIn,
+  statusPath: "/claim/api/status",
+  claimPath: "/claim/api/daily",
+  status: (checked: boolean) => ({
+    enabled: true,
+    claimed_today: checked,
+    available: checked ? 0 : 1,
+  }),
+  receipt: () => ({ amount: 1 }),
+} satisfies HttpCheckInProtocol
+
 const protocols = [
+  openMindsProtocol,
   {
     name: "VC",
     methodId: AUTO_CHECKIN_METHOD_IDS.VcDailyCheckIn,
@@ -434,6 +448,7 @@ async function withHttpSite<T>(
   run: (account: SiteAccount) => Promise<T>,
 ) {
   const trace: string[] = []
+  const openMinds = protocol.methodId === openMindsProtocol.methodId
   let checked = scenario === SCENARIOS.AlreadyChecked
   const server = createServer((req, res) => {
     const url = new URL(req.url!, "http://localhost")
@@ -443,6 +458,8 @@ async function withHttpSite<T>(
     const reply = (status: number, body: unknown) =>
       res.writeHead(status).end(JSON.stringify(body))
     const ok = (data: unknown) => reply(200, { code: 0, message: "ok", data })
+    const nativeReply = (data: unknown) =>
+      openMinds ? reply(200, data) : ok(data)
     const unauthorized = () =>
       reply(401, { code: "INVALID_TOKEN", message: "Invalid token" })
     if (
@@ -495,7 +512,7 @@ async function withHttpSite<T>(
     )
       return void reply(200, { ok: true, data: protocol.status(checked) })
     if (req.method === "GET" && path === protocol.statusPath)
-      return void ok(protocol.status(checked))
+      return void nativeReply(protocol.status(checked))
     if (
       scenario === SCENARIOS.UnrelatedLinxiStatus &&
       req.method === "GET" &&
@@ -533,7 +550,7 @@ async function withHttpSite<T>(
         return void reply(401, {})
       if (scenario === SCENARIOS.DuplicateClaim)
         return void reply(200, { code: 0, data: protocol.receipt() })
-      return void ok(protocol.receipt())
+      return void nativeReply(protocol.receipt())
     }
     res.writeHead(404).end()
   })
@@ -545,10 +562,18 @@ async function withHttpSite<T>(
     const localOrigin = `http://127.0.0.1:${addr.port}`
     const splitOrigin =
       protocol.methodId === AUTO_CHECKIN_METHOD_IDS.AiRouterDailyCheckIn
-    const origin = splitOrigin ? "https://ai-router.dev" : localOrigin
+    const origin = splitOrigin
+      ? "https://ai-router.dev"
+      : openMinds
+        ? "https://openminds.one"
+        : localOrigin
     interception.use(http.all(`${localOrigin}/*`, () => passthrough()))
-    // Route split-origin requests to loopback.
-    const routedHosts = splitOrigin ? [origin, "https://api.ai-router.dev"] : []
+    // Route deployment-specific hosts to loopback.
+    const routedHosts = splitOrigin
+      ? [origin, "https://api.ai-router.dev"]
+      : openMinds
+        ? [origin]
+        : []
     for (const host of routedHosts) {
       interception.use(
         http.all(`${host}/*`, async ({ request }) => {
@@ -1352,6 +1377,7 @@ describe.each(protocols)("$name check-in over HTTP", (protocol) => {
         ? [get]
         : []
   const afterClaim =
+    protocol.methodId === openMindsProtocol.methodId ||
     protocol.methodId === AUTO_CHECKIN_METHOD_IDS.XingchiDailyCheckIn ||
     protocol.methodId === gogogoProtocol.methodId
       ? [get]

@@ -19,6 +19,7 @@ import {
   updateSnapshotWithResult,
 } from "~/services/checkin/autoCheckin/execution/runResults"
 import { mergeRetryRunOutcomes } from "~/services/checkin/autoCheckin/scheduling/retryQueue"
+import { canRecheckAvailability } from "~/services/checkin/autoCheckin/skipReasons"
 import { autoCheckinStorage } from "~/services/checkin/autoCheckin/storage"
 import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
 import { userPreferences } from "~/services/preferences/userPreferences"
@@ -137,7 +138,7 @@ export async function runRetryCheckins(
       accountDisplayNameById.get(account.id) ?? account.id,
       loginProviderOwners,
     )
-    if (snapshot.skipReason === AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED) {
+    if (canRecheckAvailability(snapshot.skipReason)) {
       allowSnapshotStatusRecheck(account, snapshot)
     }
     if (snapshot.skipReason) {

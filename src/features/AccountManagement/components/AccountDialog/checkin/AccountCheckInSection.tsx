@@ -61,6 +61,7 @@ import {
 import { getAccountSiteDefinition } from "~/services/accountSiteDefinitions"
 import { setCheckInSelection } from "~/services/checkin/autoCheckin/discovery/discovery"
 import { inspectAccountCheckIn } from "~/services/checkin/autoCheckin/discovery/inspection"
+import { isDailyBalanceFull } from "~/services/checkin/autoCheckin/domain"
 import {
   getCheckInAccountLoginMode,
   getCheckInMethodPresentationMetadata,
@@ -172,7 +173,7 @@ export function AccountCheckInSection({
     inspection.selectionState.status === CHECK_IN_SELECTION_STATUSES.Selected
       ? checkIn.methodKnowledge.methods[inspection.selectionState.methodId]
           ?.status
-      : null
+      : undefined
   const isSelectedMethodDisabled =
     selectedStatus?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
     selectedStatus.availability === CHECK_IN_METHOD_AVAILABILITIES.Disabled
@@ -194,19 +195,26 @@ export function AccountCheckInSection({
     !manualOnly &&
     inspection.decision.outcome ===
       CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Unsupported
-  const methodStatusMessage = isSelectedMethodDisabled
-    ? (selectedStatus.availabilityMessage ??
-      t("accountDialog:form.checkIn.status.disabled"))
-    : isSelectedStatusUnavailable
-      ? t("accountDialog:form.checkIn.status.unavailable")
-      : !attentionMessage && hasUnknownDetection
-        ? t("accountDialog:form.checkIn.status.unknown")
-        : !attentionMessage &&
-            hasCandidates &&
-            !hasSelectedMethod &&
-            !requestSupport
-          ? t("accountDialog:form.checkIn.status.pending")
-          : null
+  const balanceFull = isDailyBalanceFull(selectedMethodId, selectedStatus)
+  const eligibilityMessage = balanceFull
+    ? t("autoCheckin:providerFallback.openMindsFull")
+    : isSelectedMethodDisabled
+      ? selectedStatus.availabilityMessage
+      : undefined
+  const methodStatusMessage =
+    eligibilityMessage ??
+    (isSelectedMethodDisabled
+      ? t("accountDialog:form.checkIn.status.disabled")
+      : isSelectedStatusUnavailable
+        ? t("accountDialog:form.checkIn.status.unavailable")
+        : !attentionMessage && hasUnknownDetection
+          ? t("accountDialog:form.checkIn.status.unknown")
+          : !attentionMessage &&
+              hasCandidates &&
+              !hasSelectedMethod &&
+              !requestSupport
+            ? t("accountDialog:form.checkIn.status.pending")
+            : null)
   const methodDescriptionIds = [
     redetectionHint && CHECK_IN_METHOD_REDETECTION_HINT_ID,
     methodStatusMessage && CHECK_IN_METHOD_STATUS_ID,
@@ -241,7 +249,15 @@ export function AccountCheckInSection({
       : undefined
   const redetectionFeedbackPresentation = selectionMigration
     ? null
-    : getCheckInRedetectionFeedbackPresentation(t, checkInRedetectionFeedback)
+    : getCheckInRedetectionFeedbackPresentation(
+        t,
+        checkInRedetectionFeedback,
+        balanceFull,
+      )
+  // The detection notice can already contain the account's eligibility reason.
+  const statusInNotice =
+    !!eligibilityMessage &&
+    eligibilityMessage === redetectionFeedbackPresentation?.title
   const switchToDetectedMethod = (
     methodId: (typeof candidateMethodIds)[number],
   ) =>
@@ -423,7 +439,7 @@ export function AccountCheckInSection({
           </FormField>
           {(methodStatusMessage || attentionMessage || description) && (
             <div className="space-y-density-1">
-              {methodStatusMessage && (
+              {methodStatusMessage && !statusInNotice && (
                 <InlineMessage
                   id={CHECK_IN_METHOD_STATUS_ID}
                   role="note"
@@ -463,6 +479,7 @@ export function AccountCheckInSection({
 
       {redetectionFeedbackPresentation && (
         <Notice
+          id={statusInNotice ? CHECK_IN_METHOD_STATUS_ID : undefined}
           tone={redetectionFeedbackPresentation.tone}
           title={redetectionFeedbackPresentation.title}
           description={redetectionFeedbackPresentation.description}
@@ -616,7 +633,7 @@ export function AccountCheckInSection({
               <AutoCheckinRiskHint />
             </div>
             <p className="mt-density-1 text-xs text-muted-foreground">
-              {isSelectedMethodDisabled
+              {isSelectedMethodDisabled && !selectedStatus.availabilityMessage
                 ? t("accountDialog:form.checkIn.automatic.pausedBySiteDesc")
                 : hasSelectedMethod || !checkIn.automaticExecutionEnabled
                   ? t("accountDialog:form.checkIn.automatic.enabledDesc")

@@ -83,6 +83,12 @@ import {
   resolveNexaVlinksCheckInTimezone,
 } from "~/services/apiService/sub2api/checkin/nexavlinksCheckInProtocol"
 import {
+  OPEN_MINDS_ORIGIN,
+  OPEN_MINDS_PAGE_PATH,
+  OPEN_MINDS_RESET_TIME_ZONE,
+  OPEN_MINDS_STATUS_ENDPOINT,
+} from "~/services/apiService/sub2api/checkin/openMindsCheckInProtocol"
+import {
   TOKEN_FUTURE_CHECK_IN_RESET_TIME_ZONE,
   tokenFutureStatusRoute,
 } from "~/services/apiService/sub2api/checkin/tokenFutureCheckInProtocol"
@@ -178,6 +184,7 @@ type CheckInMethodSourceNameKey = `methods.sources.${
   | "vc"
   | "tokenFuture"
   | "freeGg"
+  | "openMinds"
   | "baiApi"
   | "sub2apiPro"
   | "toolcode"
@@ -257,6 +264,7 @@ export const NON_REPEAT_SAFE_CHECKIN_METHOD_IDS: ReadonlySet<CheckInMethodId> =
     AUTO_CHECKIN_METHOD_IDS.XingyaDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.ApiKeyCasaDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.HubwayDailyCheckIn,
+    AUTO_CHECKIN_METHOD_IDS.OpenMindsDailyCheckIn,
     // Hosted Huihui fork: duplicate guarantees have not been verified.
     AUTO_CHECKIN_METHOD_IDS.HuihuiDailyCheckIn,
   ])
@@ -972,6 +980,24 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
         ),
       },
     ],
+    legacy: false,
+    newAccountCompatibility: false,
+  },
+  [AUTO_CHECKIN_METHOD_IDS.OpenMindsDailyCheckIn]: {
+    id: AUTO_CHECKIN_METHOD_IDS.OpenMindsDailyCheckIn,
+    siteTypes: [SITE_TYPES.SUB2API],
+    // The operator embeds this separate application as a custom menu item.
+    origins: [OPEN_MINDS_ORIGIN],
+    discoveryOrigins: [OPEN_MINDS_ORIGIN],
+    nativePagePath: OPEN_MINDS_PAGE_PATH,
+    resetTimeZone: OPEN_MINDS_RESET_TIME_ZONE,
+    presentation: { sourceNameKey: "methods.sources.openMinds" },
+    source: {
+      kind: AUTO_CHECKIN_METHOD_SOURCE_KINDS.ThirdParty,
+      sourceName: "OpenMinds",
+    },
+    supportsStatusReadback: true,
+    feedbackStatusRoutes: [{ path: OPEN_MINDS_STATUS_ENDPOINT }],
     legacy: false,
     newAccountCompatibility: false,
   },

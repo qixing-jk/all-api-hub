@@ -10,6 +10,7 @@ import {
   CHECK_IN_SELECTION_STATUSES,
 } from "~/constants/checkIn"
 import type { AccountCheckInRedetectionFeedback } from "~/features/AccountManagement/components/AccountDialog/models"
+import { isDailyBalanceFull } from "~/services/checkin/autoCheckin/domain"
 import { getCheckInMethodPresentationMetadata } from "~/services/checkin/autoCheckin/providers/registry"
 import type {
   CheckInAccountState,
@@ -46,6 +47,11 @@ export function createCheckInRedetectionFeedback(input: {
   return {
     kind: "completed",
     decisionOutcome,
+    ...(decisionOutcome === CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Resolved &&
+    selectionState.status === CHECK_IN_SELECTION_STATUSES.Selected &&
+    isDailyBalanceFull(selectionState.methodId, selectedStatus)
+      ? { dailyBalanceFull: true as const }
+      : {}),
     selectedMethodDisabled:
       decisionOutcome === CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Resolved &&
       selectedStatus?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
@@ -199,6 +205,8 @@ function joinFeedbackDescription(parts: readonly string[]): string | undefined {
 export function getCheckInRedetectionFeedbackPresentation(
   t: TFunction<"accountDialog">,
   feedback: AccountCheckInRedetectionFeedback | null,
+  // An editor draft can outlive the site day of the original detection.
+  balanceStillFull = true,
 ) {
   if (!feedback) return null
   if (feedback.kind === "failed") {
@@ -230,12 +238,14 @@ export function getCheckInRedetectionFeedbackPresentation(
           }),
         ]
       : []
-  if (feedback.selectedMethodDisabled) {
+  const balanceFull = feedback.dailyBalanceFull && balanceStillFull
+  if (balanceFull || feedback.selectedMethodDisabled) {
     return {
       tone: "warning" as const,
-      title:
-        feedback.selectedMethodUnavailableMessage ??
-        t("messages.checkInRedetectDisabled"),
+      title: balanceFull
+        ? t("autoCheckin:providerFallback.openMindsFull")
+        : (feedback.selectedMethodUnavailableMessage ??
+          t("messages.checkInRedetectDisabled")),
       description: joinFeedbackDescription(descriptionParts),
     }
   }
