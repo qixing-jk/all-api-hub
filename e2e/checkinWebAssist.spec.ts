@@ -51,8 +51,8 @@ test("web-assist capability, preference, and verification recovery in Chromium",
       useConfiguredViews: false,
     })
 
-  await forceExtensionLanguage(page, "en")
   await stubLlmMetadataIndex(context)
+  await forceExtensionLanguage(page, "en")
   await page.emulateMedia({ reducedMotion: "reduce" })
   await page.setViewportSize({ width: 1360, height: 1000 })
 
@@ -476,8 +476,8 @@ test("pending verification keeps status checks and account navigation separate",
   extensionId,
   extensionDir,
 }) => {
-  await forceExtensionLanguage(page, "en")
   await stubLlmMetadataIndex(context)
+  await forceExtensionLanguage(page, "en")
   await page.emulateMedia({ reducedMotion: "reduce" })
   const worker = await getServiceWorker(context)
   const methodId = AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn
@@ -573,8 +573,8 @@ for (const [methodId, defaultPath] of recoveryMethods) {
     extensionId,
     extensionDir,
   }) => {
-    await forceExtensionLanguage(page, "en")
     await stubLlmMetadataIndex(context)
+    await forceExtensionLanguage(page, "en")
     const worker = await getServiceWorker(context)
     const override = "/rewards?tab=daily"
     // Extension-created tabs can navigate before Playwright attaches.

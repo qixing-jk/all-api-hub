@@ -66,11 +66,11 @@ export default function ResultsTableRow({
       result.status === CHECKIN_RESULT_STATUS.UNCERTAIN) &&
     result.reasonCode ===
       AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED &&
-    supportsCheckInWebAssist(result.methodId, account?.baseUrl)
+    account !== undefined &&
+    supportsCheckInWebAssist(result.methodId, account.baseUrl)
   const shouldRecommendWebAssist =
     offerManualRecovery &&
     result.status === CHECKIN_RESULT_STATUS.FAILED &&
-    account !== undefined &&
     account.checkIn.continueWhenVerificationRequired === undefined &&
     globalWebAssistEnabled !== true
 

@@ -700,6 +700,36 @@ describe("AutoCheckin ResultsTable", () => {
     )
   })
 
+  it("waits for the New API site before offering recovery and excludes Qulink", async () => {
+    const result = {
+      ...failedResult,
+      methodId: AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+    }
+    const props = { results: [result], onOpenManualSignIn: vi.fn() }
+    const title = "autoCheckin:execution.actions.openAccountCheckInPage"
+    const { rerender } = render(<ResultsTable {...props} />)
+    await screen.findByText(result.accountName)
+    expect(screen.queryByTitle(title)).not.toBeInTheDocument()
+    const account = buildDisplaySiteData({
+      id: result.accountId,
+      siteType: SITE_TYPES.NEW_API,
+      baseUrl: "https://qulink.cyou",
+    })
+    rerender(
+      <ResultsTable {...props} accountInfoById={{ [account.id]: account }} />,
+    )
+    expect(screen.queryByTitle(title)).not.toBeInTheDocument()
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "common:actions.more" }))
+    expect(
+      screen.getByRole("menuitem", {
+        name: "autoCheckin:execution.actions.openManual",
+      }),
+    ).toBeVisible()
+  })
+
   it("labels New API recovery as account navigation even if discovery found a different page", async () => {
     const account = buildDisplaySiteData({
       id: failedResult.accountId,
