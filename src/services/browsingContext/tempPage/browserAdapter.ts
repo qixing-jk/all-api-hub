@@ -5,6 +5,7 @@ import { startAbortableTask } from "~/services/apiTransport/abortableTask"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import {
   checkTempContextProtectionGuards,
+  PROTECTION_PROBE_TIMEOUT_MS,
   ProtectionPageTimeoutError,
 } from "~/services/browsingContext/tempPage/tempContextProtectionGuards"
 import { createDeploymentProbeMemory } from "~/services/core/deploymentProbeMemory"
@@ -385,7 +386,7 @@ export async function isTempContextContentReady(
     const guards = await startAbortableTask(
       () =>
         checkTempContextProtectionGuards({ tabId, requestId: meta.requestId }),
-      { timeoutMs: 2000, signals: [meta.signal] },
+      { timeoutMs: PROTECTION_PROBE_TIMEOUT_MS, signals: [meta.signal] },
     ).result
     if (
       !guards.cap?.success ||
@@ -412,8 +413,8 @@ type ProtectedTabWaitOptions = {
   requestId?: string
   origin?: string
   signal?: AbortSignal
-  /** The guards passed, but the loaded document must still stay unchanged. */
-  onStabilizing?: (active: boolean) => void
+  /** Tracks the current document read, protection check and stability check. */
+  onProbeActive?: (active: boolean) => void
 }
 
 const TAB_LOAD_TIMEOUT_MS = 20_000
@@ -540,9 +541,15 @@ function waitForProtectedTab(
       origin: meta?.origin ?? null,
     })
 
+    const scheduleRecheck = (delay: number) => {
+      meta?.onProbeActive?.(false)
+      if (!settled) retry = setTimeout(checkStatus, delay)
+    }
+
     const checkStatus = async () => {
       if (settled) return
       try {
+        meta?.onProbeActive?.(true)
         const tab: browser.tabs.Tab & { pendingUrl?: string } =
           await getTab(tabId)
 
@@ -641,7 +648,6 @@ function waitForProtectedTab(
             })
           }
           if (passed) {
-            meta?.onStabilizing?.(true)
             if (observedDocument) {
               retry = setTimeout(async () => {
                 try {
@@ -672,7 +678,7 @@ function waitForProtectedTab(
                 } catch {
                   // Recheck under the normal timeout if the document was replaced.
                 }
-                meta?.onStabilizing?.(false)
+                meta?.onProbeActive?.(false)
                 void checkStatus()
               }, 500)
             } else {
@@ -681,11 +687,11 @@ function waitForProtectedTab(
             }
           } else {
             // 盾页面未通过，继续轮询
-            retry = setTimeout(checkStatus, 500)
+            scheduleRecheck(500)
           }
         } else {
           // 页面未完全加载，继续轮询
-          retry = setTimeout(checkStatus, 100)
+          scheduleRecheck(100)
         }
       } catch (error) {
         clearTimeout(timeout)

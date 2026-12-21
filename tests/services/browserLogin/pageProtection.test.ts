@@ -18,6 +18,10 @@ afterEach(() => {
 it.each([
   "stable",
   "stable-tab",
+  "reading",
+  "checking",
+  "still-blocked",
+  "stalled",
   "replaced",
   "blocked",
   "cancelled",
@@ -37,12 +41,24 @@ it.each([
       status: "complete",
     } as Awaited<ReturnType<typeof tabs.getTab>>)
     vi.spyOn(messages, "sendTabMessageWithRetry").mockImplementation(
-      async () => ({ url, readyState: "complete", timeOrigin }),
+      async () => {
+        if (presenting && state === "reading" && !guard.mock.calls.length)
+          await new Promise((resolve) => setTimeout(resolve, 300))
+        return { url, readyState: "complete", timeOrigin }
+      },
     )
     const guard = vi
       .spyOn(guards, "checkTempContextProtectionGuards")
       .mockImplementation(async () => {
-        const passed = presenting && state !== "blocked"
+        if (
+          presenting &&
+          ["checking", "still-blocked", "stalled"].includes(state)
+        )
+          await new Promise((resolve) =>
+            setTimeout(resolve, state === "stalled" ? 10_000 : 300),
+          )
+        const passed =
+          presenting && state !== "blocked" && state !== "still-blocked"
         return {
           passed,
           verificationRequired: !passed,
@@ -76,14 +92,14 @@ it.each([
       interactionDeadline: () => 0,
     }).then(ready, failed)
     // Full-tab loading uses 20 seconds. The shorter document wait includes
-    // a three-second fallback budget. Delivery fails 250 ms into stabilization.
+    // a three-second fallback budget. Delivery fails 250 ms into the fresh probe.
     await vi.advanceTimersByTimeAsync(state === "stable-tab" ? 20_300 : 3_800)
     expect(notice).toHaveBeenCalledOnce()
     expect(ready).not.toHaveBeenCalled()
     if (state === "cancelled") controller.abort()
-    await vi.advanceTimersByTimeAsync(400)
+    await vi.advanceTimersByTimeAsync(state === "stalled" ? 2_500 : 600)
     expect(guard).toHaveBeenCalledOnce()
-    if (state === "stable" || state === "stable-tab")
+    if (["stable", "stable-tab", "reading", "checking"].includes(state))
       expect(ready).toHaveBeenCalledOnce()
     else if (state === "lost")
       expect(getBrowserLoginPageFailureReason(failed.mock.calls[0]?.[0])).toBe(

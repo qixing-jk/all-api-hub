@@ -8,7 +8,10 @@ import {
   waitForTabComplete,
   waitForTabDocumentReady,
 } from "~/services/browsingContext/tempPage/browserAdapter"
-import { ProtectionPageTimeoutError } from "~/services/browsingContext/tempPage/tempContextProtectionGuards"
+import {
+  PROTECTION_PROBE_TIMEOUT_MS,
+  ProtectionPageTimeoutError,
+} from "~/services/browsingContext/tempPage/tempContextProtectionGuards"
 import { sleep } from "~/utils/core/async"
 
 import { requestLoginVerificationAssist } from "./verificationContexts"
@@ -43,7 +46,7 @@ type PageProtectionContext = {
 async function checkPage(
   context: PageProtectionContext,
   signal?: AbortSignal,
-  onStabilizing?: (active: boolean) => void,
+  onProbeActive?: (active: boolean) => void,
 ) {
   await context.assertOrigin()
   signal?.throwIfAborted()
@@ -51,7 +54,7 @@ async function checkPage(
     requestId: context.requestId,
     origin: context.origin,
     signal,
-    onStabilizing,
+    onProbeActive,
   }
   if (context.document)
     await waitForTabDocumentReady(context.tabId, context.document.url, {
@@ -67,10 +70,10 @@ async function checkPage(
 async function waitForDeliveryOrClearance(context: PageProtectionContext) {
   const stop = new AbortController()
   const signals = [context.signal, stop.signal]
-  let stabilizing = false
+  let probeActive = false
   let deliveryFailed = false
-  const onStabilizing = (active: boolean) => {
-    stabilizing = active
+  const onProbeActive = (active: boolean) => {
+    probeActive = active
     if (!active && deliveryFailed) stop.abort()
   }
   const delivery = runAbortableTask(
@@ -82,11 +85,12 @@ async function waitForDeliveryOrClearance(context: PageProtectionContext) {
       for (;;) {
         signal?.throwIfAborted()
         try {
-          await checkPage(context, signal, onStabilizing)
+          await checkPage(context, signal, onProbeActive)
           return "ready" as const
         } catch (error) {
-          if (deliveryFailed || !(error instanceof ProtectionPageTimeoutError))
+          if (!(error instanceof ProtectionPageTimeoutError))
             throw new BrowserLoginPageUnavailableError()
+          onProbeActive(false)
           await sleep(PROTECTION_RECHECK_DELAY_MS)
         }
       }
@@ -95,12 +99,14 @@ async function waitForDeliveryOrClearance(context: PageProtectionContext) {
   )
   try {
     const result = await Promise.race([delivery, clearance])
-    if (result !== false || !stabilizing) return result
-    // Finish verifying the already cleared document, without starting another
-    // probe or granting a manual wait if the document was replaced.
+    if (result !== false || !probeActive) return result
+    // Let only the active automatic probe finish. Do not grant a manual wait
+    // or start another poll when delivery failed.
     deliveryFailed = true
-    return await clearance.catch((error) => {
-      if (stop.signal.aborted) return false
+    return await runAbortableTask(() => clearance, {
+      timeoutMs: PROTECTION_PROBE_TIMEOUT_MS,
+    }).catch((error) => {
+      if (stop.signal.aborted || error?.name === "TimeoutError") return false
       throw error
     })
   } finally {
