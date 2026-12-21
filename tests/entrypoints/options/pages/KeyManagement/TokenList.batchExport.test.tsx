@@ -1,34 +1,44 @@
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-import { SITE_TYPES } from "~/constants/siteType"
+import { MANAGED_SITE_TYPES, SITE_TYPES } from "~/constants/siteType"
 import { KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE } from "~/features/KeyManagement/constants"
 import { KEY_MANAGEMENT_TEST_IDS } from "~/features/KeyManagement/testIds"
 import { KEY_MANAGEMENT_LOAD_STATUSES } from "~/features/KeyManagement/types"
 import { buildServiceCredentialRuntimeKey } from "~/services/accounts/keys/accountRuntimeKeys"
+import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
+import type { PreferenceWriteResult } from "~/services/preferences/preferencesStore"
+import { userPreferences } from "~/services/preferences/userPreferences"
 import {
   PRODUCT_ANALYTICS_ACTION_IDS,
   PRODUCT_ANALYTICS_ENTRYPOINTS,
   PRODUCT_ANALYTICS_FEATURE_IDS,
   PRODUCT_ANALYTICS_SURFACE_IDS,
 } from "~/services/productAnalytics/contracts"
+import { createDeferred } from "~~/tests/test-utils/deferred"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 import { TokenListHarness as TokenList } from "~~/tests/test-utils/keyManagement/TokenListHarness"
-import { render, screen, waitFor, within } from "~~/tests/test-utils/render"
+import {
+  act,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "~~/tests/test-utils/render"
 import {
   createAccount,
   createToken,
 } from "~~/tests/utils/keyManagementFactories"
 
-const createDeferred = <T,>() => {
-  let resolve!: (value: T) => void
-  let reject!: (reason?: unknown) => void
-  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
-    resolve = resolvePromise
-    reject = rejectPromise
-  })
-
-  return { promise, reject, resolve }
+function sharedChatCredential(key: string) {
+  return {
+    kind: "singleton_service_key",
+    service: "codex",
+    label: "Codex API Key",
+    key,
+    baseUrl: "https://sharedchat.example.invalid/v1",
+    isAuthenticated: true,
+  } as const
 }
 
 const {
@@ -183,15 +193,15 @@ const defaultProps = {
   handleDeleteToken: vi.fn(),
   handleAddToken: vi.fn(),
   selectedAccount: account.id,
-  displayData: [account] as any,
+  displayData: [account],
 }
 
 const renderTokenList = (props?: Partial<Parameters<typeof TokenList>[0]>) =>
   render(
     <TokenList
-      {...(defaultProps as any)}
-      tokens={[token1, token2] as any}
-      filteredTokens={[token1, token2] as any}
+      {...defaultProps}
+      tokens={[token1, token2]}
+      filteredTokens={[token1, token2]}
       {...props}
     />,
     { withFeatureGuidanceProvider: true },
@@ -337,9 +347,9 @@ describe("TokenList batch export selection", () => {
 
     renderTokenList({
       selectedAccount: KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE,
-      displayData: [recoverableAccount, createOnlyAccount] as any,
-      tokens: [recoverableToken, createOnlyToken] as any,
-      filteredTokens: [recoverableToken, createOnlyToken] as any,
+      displayData: [recoverableAccount, createOnlyAccount],
+      tokens: [recoverableToken, createOnlyToken],
+      filteredTokens: [recoverableToken, createOnlyToken],
     })
 
     await user.click(
@@ -385,9 +395,9 @@ describe("TokenList batch export selection", () => {
 
     renderTokenList({
       selectedAccount: KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE,
-      displayData: [createOnlyAccount] as any,
-      tokens: [createOnlyToken] as any,
-      filteredTokens: [createOnlyToken] as any,
+      displayData: [createOnlyAccount],
+      tokens: [createOnlyToken],
+      filteredTokens: [createOnlyToken],
     })
 
     const user = userEvent.setup()
@@ -432,9 +442,9 @@ describe("TokenList batch export selection", () => {
 
     rerender(
       <TokenList
-        {...(defaultProps as any)}
-        tokens={[token2] as any}
-        filteredTokens={[token2] as any}
+        {...defaultProps}
+        tokens={[token2]}
+        filteredTokens={[token2]}
       />,
     )
 
@@ -488,6 +498,208 @@ describe("TokenList batch export selection", () => {
     expect(visibleSelection).toHaveAttribute("aria-checked", "mixed")
   })
 
+  it("chooses the default gateway before preview without starting an import", async ({
+    onTestFinished,
+  }) => {
+    const user = userEvent.setup()
+    const write = vi
+      .spyOn(userPreferences, "updateManagedSiteType")
+      .mockResolvedValue({
+        ok: true,
+        preferences: {
+          ...DEFAULT_PREFERENCES,
+          managedSiteType: SITE_TYPES.DONE_HUB,
+        },
+      })
+    onTestFinished(() => {
+      write.mockRestore()
+    })
+    renderTokenList()
+    await user.click(await screen.findByRole("checkbox", { name: "Token 2" }))
+    await user.click(
+      screen.getByRole("button", {
+        name: "keyManagement:batchManagedSiteExport.target.change",
+      }),
+    )
+    const choices = within(await screen.findByRole("dialog"))
+    expect(choices.getAllByRole("button")).toHaveLength(
+      MANAGED_SITE_TYPES.length,
+    )
+    expect(mockPrepareManagedSiteTokenBatchExportPreview).not.toHaveBeenCalled()
+    await user.click(
+      choices.getByRole("button", { name: /settings:managedSite\.doneHub/ }),
+    )
+    expect(write).toHaveBeenCalledExactlyOnceWith(SITE_TYPES.DONE_HUB)
+    expect(
+      await screen.findByText("keyManagement:batchManagedSiteExport.title"),
+    ).toBeVisible()
+    expect(mockPrepareManagedSiteTokenBatchExportPreview).toHaveBeenCalledWith(
+      expect.objectContaining({
+        items: [
+          expect.objectContaining({
+            runtimeKey: expect.objectContaining({ label: "Token 2" }),
+          }),
+        ],
+      }),
+    )
+    expect(mockExecuteManagedSiteTokenBatchExport).not.toHaveBeenCalled()
+  })
+
+  it("previews only selected Kilo providers across accounts and closes on loss of a key", async () => {
+    const user = userEvent.setup()
+    const props = {
+      selectedAccount: KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE,
+      displayData: [account, accountB],
+      tokens: [token1, token2, tokenB],
+      filteredTokens: [token1, token2, tokenB],
+    }
+    const { rerender } = renderTokenList(props)
+    await user.click(
+      await screen.findByRole("button", {
+        name: "keyManagement:actions.expandAll",
+      }),
+    )
+    for (const name of ["Token 1", "Token B"]) {
+      await user.click(await screen.findByRole("checkbox", { name }))
+    }
+    await user.click(
+      screen.getByRole("button", {
+        name: "apiCredentialProfiles:grouping.batchKilo",
+      }),
+    )
+    const dialog = await screen.findByRole("dialog", {
+      name: "exportTools:kiloCode.title",
+    })
+    expect(dialog).toHaveTextContent("Account 1 - Token 1")
+    expect(dialog).toHaveTextContent("Account 2 - Token B")
+    expect(dialog).not.toHaveTextContent("Token 2")
+    expect(dialog).not.toHaveTextContent("sk-test")
+    expect(mockSaveApiCredentialProfiles).not.toHaveBeenCalled()
+    expect(mockPrepareManagedSiteTokenBatchExportPreview).not.toHaveBeenCalled()
+    rerender(
+      <TokenList
+        {...defaultProps}
+        {...props}
+        tokens={[token1, token2]}
+        filteredTokens={[token1, token2]}
+      />,
+    )
+    expect(dialog).not.toBeInTheDocument()
+    expect(screen.getByRole("checkbox", { name: "Token 1" })).toBeChecked()
+  })
+
+  const serviceKeyList = (key: string) => {
+    const site = createAccount({
+      id: "shared",
+      name: "SharedChat",
+      siteType: SITE_TYPES.SHAREDCHAT,
+    })
+    return (
+      <TokenList
+        {...defaultProps}
+        selectedAccount={site.id}
+        displayData={[site]}
+        onCopyServiceCredential={vi.fn()}
+        serviceCredentials={{
+          [site.id]: {
+            status: KEY_MANAGEMENT_LOAD_STATUSES.Loaded,
+            credential: sharedChatCredential(key),
+          },
+        }}
+      />
+    )
+  }
+
+  it("rejects rotated service keys both during gateway selection and in an open preview", async ({
+    onTestFinished,
+  }) => {
+    const user = userEvent.setup()
+    const pending = createDeferred<PreferenceWriteResult>()
+    const write = vi
+      .spyOn(userPreferences, "updateManagedSiteType")
+      .mockReturnValue(pending.promise)
+    onTestFinished(() => {
+      write.mockRestore()
+    })
+    const { rerender } = render(serviceKeyList("sk-original"), {
+      withFeatureGuidanceProvider: true,
+    })
+    const checkbox = await screen.findByRole("checkbox", {
+      name: "Codex API Key",
+    })
+    await user.click(checkbox)
+    await user.click(
+      screen.getByRole("button", {
+        name: "keyManagement:batchManagedSiteExport.target.change",
+      }),
+    )
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: /settings:managedSite\.doneHub/,
+      }),
+    )
+    expect(write).toHaveBeenCalledExactlyOnceWith(SITE_TYPES.DONE_HUB)
+    rerender(serviceKeyList("sk-current"))
+    await act(async () => {
+      pending.resolve({
+        ok: true,
+        preferences: {
+          ...DEFAULT_PREFERENCES,
+          managedSiteType: SITE_TYPES.DONE_HUB,
+        },
+      })
+      await pending.promise
+    })
+    expect(mockPrepareManagedSiteTokenBatchExportPreview).not.toHaveBeenCalled()
+    expect(checkbox).toBeChecked()
+    await user.click(
+      screen.getByRole("button", {
+        name: /keyManagement:batchManagedSiteExport.actions.open/,
+      }),
+    )
+    const title = await screen.findByText(
+      "keyManagement:batchManagedSiteExport.title",
+    )
+    expect(mockPrepareManagedSiteTokenBatchExportPreview).toHaveBeenCalledWith(
+      expect.objectContaining({
+        items: [
+          expect.objectContaining({
+            runtimeKey: expect.objectContaining({ secret: "sk-current" }),
+          }),
+        ],
+      }),
+    )
+    rerender(serviceKeyList("sk-rotated"))
+    expect(title).not.toBeInTheDocument()
+    expect(checkbox).toBeChecked()
+    expect(mockExecuteManagedSiteTokenBatchExport).not.toHaveBeenCalled()
+  })
+
+  it("discards a Kilo preview on service key rotation without clearing the selection", async () => {
+    const user = userEvent.setup()
+    const { rerender } = render(serviceKeyList("sk-current"), {
+      withFeatureGuidanceProvider: true,
+    })
+    await user.click(
+      await screen.findByRole("checkbox", { name: "Codex API Key" }),
+    )
+    await user.click(
+      screen.getByRole("button", {
+        name: "apiCredentialProfiles:grouping.batchKilo",
+      }),
+    )
+    const dialog = await screen.findByRole("dialog", {
+      name: "exportTools:kiloCode.title",
+    })
+    expect(dialog).toHaveTextContent("https://sharedchat.example.invalid")
+    expect(dialog).not.toHaveTextContent("sk-current")
+    rerender(serviceKeyList("sk-rotated"))
+    expect(dialog).not.toBeInTheDocument()
+    expect(
+      screen.getByRole("checkbox", { name: "Codex API Key" }),
+    ).toBeChecked()
+  })
+
   it("uses the frozen open-time selection for completion mapping", async () => {
     const user = userEvent.setup()
     const onManagedSiteImportSuccess = vi.fn()
@@ -521,9 +733,9 @@ describe("TokenList batch export selection", () => {
 
     rerender(
       <TokenList
-        {...(defaultProps as any)}
-        tokens={[token1, token2] as any}
-        filteredTokens={[token2] as any}
+        {...defaultProps}
+        tokens={[token1, token2]}
+        filteredTokens={[token2]}
         onManagedSiteImportSuccess={onManagedSiteImportSuccess}
       />,
     )
@@ -625,10 +837,10 @@ describe("TokenList batch export selection", () => {
     })
     rerender(
       <TokenList
-        {...(defaultProps as any)}
-        displayData={[createResponseOnlyAccount] as any}
-        tokens={[token1, token2] as any}
-        filteredTokens={[token1, token2] as any}
+        {...defaultProps}
+        displayData={[createResponseOnlyAccount]}
+        tokens={[token1, token2]}
+        filteredTokens={[token1, token2]}
       />,
     )
 
@@ -661,9 +873,9 @@ describe("TokenList batch export selection", () => {
 
     rerender(
       <TokenList
-        {...(defaultProps as any)}
-        tokens={[token2] as any}
-        filteredTokens={[token2] as any}
+        {...defaultProps}
+        tokens={[token2]}
+        filteredTokens={[token2]}
       />,
     )
 
@@ -678,7 +890,7 @@ describe("TokenList batch export selection", () => {
     const user = userEvent.setup()
     renderTokenList({
       selectedAccount: KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE,
-      displayData: [account] as any,
+      displayData: [account],
     })
 
     await user.click(
@@ -706,9 +918,9 @@ describe("TokenList batch export selection", () => {
     const user = userEvent.setup()
     renderTokenList({
       selectedAccount: KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE,
-      displayData: [account, accountB] as any,
-      tokens: [token1, token2, tokenB] as any,
-      filteredTokens: [token1, token2, tokenB] as any,
+      displayData: [account, accountB],
+      tokens: [token1, token2, tokenB],
+      filteredTokens: [token1, token2, tokenB],
     })
 
     const groupSelections = await screen.findAllByRole("checkbox", {
@@ -736,8 +948,8 @@ describe("TokenList batch export selection", () => {
     const user = userEvent.setup()
     renderTokenList({
       selectedAccount: KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE,
-      displayData: [account] as any,
-      filteredTokens: [token1] as any,
+      displayData: [account],
+      filteredTokens: [token1],
     })
 
     await user.click(
@@ -786,10 +998,10 @@ describe("TokenList batch export selection", () => {
     })
     rerender(
       <TokenList
-        {...(defaultProps as any)}
-        displayData={[createResponseOnlyAccount] as any}
-        tokens={[currentToken] as any}
-        filteredTokens={[currentToken] as any}
+        {...defaultProps}
+        displayData={[createResponseOnlyAccount]}
+        tokens={[currentToken]}
+        filteredTokens={[currentToken]}
       />,
     )
 
@@ -897,15 +1109,8 @@ describe("TokenList batch export selection", () => {
     })
 
     const serviceCredentialRuntimeKey = buildServiceCredentialRuntimeKey(
-      sharedChatAccount as any,
-      {
-        kind: "singleton_service_key",
-        service: "codex",
-        label: "Codex API Key",
-        key: "sk-sharedchat",
-        baseUrl: "https://sharedchat.example.invalid/v1",
-        isAuthenticated: true,
-      },
+      sharedChatAccount,
+      sharedChatCredential("sk-sharedchat"),
       { canRotate: true },
     )
     const serviceCredentialEntry = {
@@ -918,11 +1123,11 @@ describe("TokenList batch export selection", () => {
 
     renderTokenList({
       selectedAccount: KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE,
-      displayData: [sharedChatAccount] as any,
+      displayData: [sharedChatAccount],
       tokens: [],
       filteredTokens: [],
-      entries: [serviceCredentialEntry] as any,
-      filteredEntries: [serviceCredentialEntry] as any,
+      entries: [serviceCredentialEntry],
+      filteredEntries: [serviceCredentialEntry],
       onCopyServiceCredential: vi.fn(),
       onRotateServiceCredential: vi.fn(),
     })
@@ -985,20 +1190,13 @@ describe("TokenList batch export selection", () => {
 
     renderTokenList({
       selectedAccount: sharedChatAccount.id,
-      displayData: [sharedChatAccount] as any,
+      displayData: [sharedChatAccount],
       tokens: [],
       filteredTokens: [],
       serviceCredentials: {
         [sharedChatAccount.id]: {
           status: KEY_MANAGEMENT_LOAD_STATUSES.Loaded,
-          credential: {
-            kind: "singleton_service_key",
-            service: "codex",
-            label: "Codex API Key",
-            key: "sk-sharedchat",
-            baseUrl: "https://sharedchat.example.invalid/v1",
-            isAuthenticated: true,
-          },
+          credential: sharedChatCredential("sk-sharedchat"),
         },
       },
     })
@@ -1051,8 +1249,8 @@ describe("TokenList batch export selection", () => {
     })
 
     renderTokenList({
-      tokens: [orphanToken] as any,
-      filteredTokens: [orphanToken] as any,
+      tokens: [orphanToken],
+      filteredTokens: [orphanToken],
     })
 
     await waitFor(() => {

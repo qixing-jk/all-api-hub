@@ -6,12 +6,21 @@ import { IconButton, type IconButtonProps } from "~/components/ui/IconButton"
 import { Z_INDEX } from "~/constants/designTokens"
 import { cn } from "~/lib/utils"
 
+export const SELECTION_DOCK_BREAKPOINTS = {
+  Narrow: 380,
+  Default: 440,
+} as const
+
+type SelectionDockBreakpoint =
+  (typeof SELECTION_DOCK_BREAKPOINTS)[keyof typeof SELECTION_DOCK_BREAKPOINTS]
+
 /** Each list owns its selection, eligibility and any confirmation steps. */
 export function SelectionDock({
   label,
   className,
   summary,
   compactCount,
+  compactBelow = SELECTION_DOCK_BREAKPOINTS.Default,
   children,
   closeLabel,
   onClose,
@@ -25,6 +34,7 @@ export function SelectionDock({
   className?: string
   summary?: ReactNode
   compactCount?: number
+  compactBelow?: SelectionDockBreakpoint
   children: ReactNode
   closeLabel: string
   onClose: () => void
@@ -35,6 +45,7 @@ export function SelectionDock({
   /** Pages with trailing content can reserve this space after their footer. */
   reserveSpace?: boolean
 }) {
+  const narrow = compactBelow === SELECTION_DOCK_BREAKPOINTS.Narrow
   // Inline hints inherit the fixed dock's stacking context and can be painted
   // under the star prompt. Keep any enclosing dialog's portal when available.
   const tooltipHost = useContext(TooltipPortalContext) ?? document.body
@@ -71,14 +82,30 @@ export function SelectionDock({
             <span
               role="status"
               title={label}
-              className="min-w-0 truncate rounded-full bg-primary-soft px-3 text-sm leading-9 font-medium text-primary-soft-foreground tabular-nums"
+              className={cn(
+                "min-w-0 truncate rounded-full bg-primary-soft px-3 text-sm leading-9 font-medium text-primary-soft-foreground tabular-nums",
+                narrow && "min-[380px]:max-[440px]:px-2",
+              )}
             >
               {compactCount == null ? (
                 label
               ) : (
                 <>
-                  <span className="max-[440px]:sr-only">{label}</span>
-                  <span aria-hidden="true" className="min-[440px]:hidden">
+                  <span
+                    className={
+                      narrow
+                        ? "max-[380px]:sr-only min-[380px]:max-[440px]:text-xs"
+                        : "max-[440px]:sr-only"
+                    }
+                  >
+                    {label}
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className={
+                      narrow ? "min-[380px]:hidden" : "min-[440px]:hidden"
+                    }
+                  >
                     {compactCount}
                   </span>
                 </>

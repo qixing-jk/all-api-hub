@@ -3,8 +3,11 @@ import { useTranslation } from "react-i18next"
 
 import { isBatchSelectableEntry } from "~/features/KeyManagement/runtimeKeyExportEligibility"
 import { type KeyManagementEntry } from "~/features/KeyManagement/types"
+import { createKiloCodeAccountSelection } from "~/features/KiloCodeExport/createKiloCodeAccountSelection"
+import type { KiloCodeAccountExportSelection } from "~/features/KiloCodeExport/kiloCodeAccountExport"
 import { saveAccountRuntimeKeysToApiCredentialProfiles } from "~/features/TokenProvisioning/secretDelivery/apiCredentialProfileSaveAction"
 import { type AccountRuntimeKey } from "~/services/accounts/keys/accountRuntimeKeys"
+import { createAccountRuntimeKeyExportSource } from "~/services/accounts/utils/credentialExport"
 import { startProductAnalyticsAction } from "~/services/productAnalytics/actions"
 import {
   PRODUCT_ANALYTICS_ACTION_IDS,
@@ -15,10 +18,9 @@ import {
   PRODUCT_ANALYTICS_SURFACE_IDS,
 } from "~/services/productAnalytics/contracts"
 import type { DisplaySiteData } from "~/types"
-import {
-  isResolvedManagedSiteTokenBatchExportItemInput,
-  type ManagedSiteTokenBatchExportExecutionResult,
-  type ManagedSiteTokenBatchExportItemInput,
+import type {
+  ManagedSiteTokenBatchExportExecutionResult,
+  ResolvedManagedSiteTokenBatchExportItemInput,
 } from "~/types/managedSiteTokenBatchExport"
 import { createLogger } from "~/utils/core/logger"
 
@@ -26,13 +28,33 @@ import { useBatchSelection } from "./useBatchSelection"
 
 const logger = createLogger("TokenList")
 
-const isBatchSnapshotEligible = (
-  items: ReadonlyArray<Pick<KeyManagementEntry, "runtimeKey">>,
-  eligibilityByRuntimeKeyId: ReadonlyMap<string, boolean>,
-) =>
-  items.every(
-    (item) => eligibilityByRuntimeKeyId.get(item.runtimeKey.id) === true,
+/** Keep each selected key paired with its account snapshot across both exports. */
+function toBatchItem({
+  runtimeKey,
+}: KeyManagementEntry): ResolvedManagedSiteTokenBatchExportItemInput {
+  return { account: runtimeKey.account as DisplaySiteData, runtimeKey }
+}
+
+/** Reject a frozen preview if a key rotates while the gateway choice is saving. */
+function isGatewaySnapshotCurrent(
+  items: ResolvedManagedSiteTokenBatchExportItemInput[],
+  eligibleEntries: KeyManagementEntry[],
+) {
+  if (!items.length) return true
+  const current = new Map(
+    eligibleEntries.map((entry) => [entry.runtimeKey.id, entry]),
   )
+  return items.every(({ account, runtimeKey }) => {
+    const entry = current.get(runtimeKey.id)
+    if (!entry || entry.runtimeKey.secret !== runtimeKey.secret) return false
+    const next = toBatchItem(entry)
+    return (
+      createAccountRuntimeKeyExportSource(next.account, next.runtimeKey)
+        .cacheKey ===
+      createAccountRuntimeKeyExportSource(account, runtimeKey).cacheKey
+    )
+  })
+}
 
 interface BatchTokenActionsInput {
   actionEntries: KeyManagementEntry[]
@@ -51,7 +73,7 @@ export function useBatchTokenActions({
   const { t } = useTranslation(["keyManagement", "settings"])
   const [batchExportOpen, setBatchExportOpen] = useState(false)
   const [batchExportItems, setBatchExportItems] = useState<
-    ManagedSiteTokenBatchExportItemInput[]
+    ResolvedManagedSiteTokenBatchExportItemInput[]
   >([])
 
   const [isBatchApiProfilesSaving, setIsBatchApiProfilesSaving] =
@@ -62,32 +84,43 @@ export function useBatchTokenActions({
   )
   const selection = useBatchSelection(eligibleEntries, filteredActionEntries)
   const { selectedEntries, clearSelection } = selection
-  const selectedManagedSiteBatchItems = useMemo(
-    (): ManagedSiteTokenBatchExportItemInput[] =>
-      selectedEntries.map((entry) => ({
-        account: entry.runtimeKey.account as DisplaySiteData,
-        runtimeKey: entry.runtimeKey,
-      })),
+  const selectedBatchItems = useMemo(
+    () => selectedEntries.map(toBatchItem),
     [selectedEntries],
   )
 
-  const currentBatchEligibilityByRuntimeKeyId = useMemo(
-    () =>
-      new Map(
-        actionEntries.map((entry) => [
-          entry.runtimeKey.id,
-          isBatchSelectableEntry(entry),
-        ]),
+  const [kiloSelections, setKiloSelections] = useState<
+    KiloCodeAccountExportSelection[]
+  >([])
+  const getKiloSelections = () =>
+    selectedBatchItems.map(({ account, runtimeKey }) =>
+      createKiloCodeAccountSelection(
+        account,
+        runtimeKey,
+        t("common:labels.token"),
       ),
-    [actionEntries],
-  )
+    )
+
+  // A refresh may remove a key, rotate its secret or change the linked endpoint.
+  // Never silently export the remainder or replace a source the user reviewed.
+  if (kiloSelections.length) {
+    const current = new Map(
+      getKiloSelections().map((item) => [item.selectionId, item]),
+    )
+    const invalidated = kiloSelections.some((item) => {
+      const next = current.get(item.selectionId)
+      return (
+        !next ||
+        next.credential.cacheKey !== item.credential.cacheKey ||
+        next.providerName !== item.providerName
+      )
+    })
+    if (invalidated) setKiloSelections([])
+  }
+
   const isBatchExportSnapshotEligible = useMemo(
-    () =>
-      isBatchSnapshotEligible(
-        batchExportItems.filter(isResolvedManagedSiteTokenBatchExportItemInput),
-        currentBatchEligibilityByRuntimeKeyId,
-      ),
-    [batchExportItems, currentBatchEligibilityByRuntimeKeyId],
+    () => isGatewaySnapshotCurrent(batchExportItems, eligibleEntries),
+    [batchExportItems, eligibleEntries],
   )
 
   useEffect(() => {
@@ -98,7 +131,7 @@ export function useBatchTokenActions({
   }, [batchExportOpen, isBatchExportSnapshotEligible])
 
   const openBatchExportDialog = () => {
-    setBatchExportItems(selectedManagedSiteBatchItems)
+    setBatchExportItems(selectedBatchItems)
     setBatchExportOpen(true)
   }
 
@@ -143,11 +176,7 @@ export function useBatchTokenActions({
     if (!onManagedSiteImportSuccess) return
 
     const selectedTokenByIdentity = new Map(
-      batchExportItems.flatMap((item) =>
-        isResolvedManagedSiteTokenBatchExportItemInput(item)
-          ? [[item.runtimeKey.id, item.runtimeKey] as const]
-          : [],
-      ),
+      batchExportItems.map(({ runtimeKey }) => [runtimeKey.id, runtimeKey]),
     )
 
     for (const item of result.items) {
@@ -159,6 +188,9 @@ export function useBatchTokenActions({
   }
 
   return {
+    kiloSelections,
+    openKiloExport: () => setKiloSelections(getKiloSelections()),
+    closeKiloExport: () => setKiloSelections([]),
     batchExportOpen,
     batchExportItems,
     isBatchApiProfilesSaving,

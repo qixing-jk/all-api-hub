@@ -43,6 +43,13 @@ import {
   stubLlmMetadataIndex,
 } from "~~/e2e/utils/commonUserFlows"
 import {
+  checkKiloProviderCopy,
+  checkLegacyConfigCopy,
+  downloadExportJson,
+  installClipboardRecorder,
+  readClipboardWrites,
+} from "~~/e2e/utils/exportOutput"
+import {
   expectPermissionOnboardingHidden,
   getPlasmoStorageRawValue,
   getServiceWorker,
@@ -55,46 +62,6 @@ import {
 } from "~~/e2e/utils/visualCapture"
 import { createDeferred } from "~~/tests/test-utils/deferred"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
-
-const CLIPBOARD_WRITES_KEY = "__aah_e2e_profile_clipboard_writes__"
-
-async function installClipboardRecorder(page: Page) {
-  await page.addInitScript((storageKey) => {
-    window.sessionStorage.setItem(storageKey, JSON.stringify([]))
-
-    const readWrites = (): string[] => {
-      try {
-        const raw = window.sessionStorage.getItem(storageKey)
-        return raw ? (JSON.parse(raw) as string[]) : []
-      } catch {
-        return []
-      }
-    }
-
-    Object.defineProperty(navigator, "clipboard", {
-      configurable: true,
-      value: {
-        writeText: async (text: string) => {
-          window.sessionStorage.setItem(
-            storageKey,
-            JSON.stringify([...readWrites(), text]),
-          )
-        },
-      },
-    })
-  }, CLIPBOARD_WRITES_KEY)
-}
-
-async function readClipboardWrites(page: Page): Promise<string[]> {
-  return await page.evaluate((storageKey) => {
-    try {
-      const raw = window.sessionStorage.getItem(storageKey)
-      return raw ? (JSON.parse(raw) as string[]) : []
-    } catch {
-      return []
-    }
-  }, CLIPBOARD_WRITES_KEY)
-}
 
 async function openProfilesPage(page: Page, extensionId: string) {
   await page.goto(
@@ -1159,7 +1126,17 @@ test("exports a cross-endpoint credential selection to both Kilo Code formats", 
     name: "2 credentials selected across 2 endpoints",
   })
   await expect(summary).toBeInViewport()
-  await capture("dock-cross", summary)
+  const dock = page.getByRole("group", {
+    name: "2 credentials selected across 2 endpoints",
+  })
+  await captureVisualViews({
+    page,
+    extensionDir,
+    id: "dock-cross",
+    ready: summary,
+    captureTarget: dock,
+    views: lightAndDarkViews(1440, 900),
+  })
   await summary.click()
   const details = page.getByRole("dialog", {
     name: "2 credentials selected across 2 endpoints",
@@ -1187,24 +1164,9 @@ test("exports a cross-endpoint credential selection to both Kilo Code formats", 
   ).toContainText("model-Boreal")
   await capture("dock-kilo", dialog)
   await capture("dock-kilo-narrow", dialog, true)
-  const exportFile = async (button: Locator, filename: string) => {
-    const pending = page.waitForEvent("download")
-    await button.click()
-    const file = await pending
-    expect(file.suggestedFilename()).toBe(filename)
-    return JSON.parse(await fs.readFile(await file.path(), "utf8"))
-  }
-  const settings = await exportFile(download, "kilo-settings.json")
-  await dialog.getByRole("button", { name: "Copy provider config" }).click()
-  await expect.poll(() => readClipboardWrites(page)).toHaveLength(1)
-  expect(JSON.parse(atIndex(await readClipboardWrites(page), 0))).toEqual({
-    provider: settings.provider,
-    model: settings.model,
-  })
-  const providers = Object.entries(settings.provider) as [
-    string,
-    { name: string },
-  ][]
+  const settings = await downloadExportJson(download, "kilo-settings.json")
+  await checkKiloProviderCopy(dialog, settings)
+  const providers = Object.entries(settings.provider)
   expect(providers).toHaveLength(2)
   for (const profile of [atlas, boreal]) {
     const entry = providers.find(([, value]) => value.name === profile.name)
@@ -1223,16 +1185,11 @@ test("exports a cross-endpoint credential selection to both Kilo Code formats", 
   await expect(legacy).toBeEnabled()
   await expect(dialog.getByText("Model ID", { exact: true })).toHaveCount(2)
   await capture("dock-legacy", dialog)
-  const { providerProfiles } = await exportFile(
+  const { providerProfiles } = await downloadExportJson(
     legacy,
     "kilo-code-settings.json",
   )
-  await dialog.getByRole("button", { name: "Copy legacy apiConfigs" }).click()
-  await expect.poll(() => readClipboardWrites(page)).toHaveLength(2)
-  const legacyCopy = JSON.parse(atIndex(await readClipboardWrites(page), 1))
-  expect(Object.keys(legacyCopy)).toEqual(
-    Object.keys(providerProfiles.apiConfigs),
-  )
+  const legacyCopy = await checkLegacyConfigCopy(dialog, providerProfiles)
   expect(Object.values(providerProfiles.apiConfigs)).toHaveLength(2)
   for (const profile of [atlas, boreal]) {
     expect(legacyCopy[profile.name + " - API Key"]).toMatchObject({
@@ -1252,9 +1209,6 @@ test("exports a cross-endpoint credential selection to both Kilo Code formats", 
   ])
   await expect(dialog).toHaveCount(0)
   await expect(summary).toBeVisible()
-  const dock = page.getByRole("group", {
-    name: "2 credentials selected across 2 endpoints",
-  })
   await dock.getByRole("button", { name: "Change target" }).click()
   const targetMenu = page.getByRole("dialog", { name: "Change target" })
   await capture("dock-targets", targetMenu)
@@ -1378,15 +1332,13 @@ test("keeps duplicate credential labels aligned with each key across the dock an
   await dialog.getByText("Shared #1 - API Key", { exact: true }).click()
   await page.getByRole("option", { name: "Shared #2 - API Key" }).click()
   await capture("duplicate-legacy", dialog)
-  const pending = page.waitForEvent("download")
-  await dialog.getByRole("button", { name: "Download legacy settings" }).click()
-  const file = await pending
-  const { providerProfiles } = JSON.parse(
-    await fs.readFile(await file.path(), "utf8"),
+  const { providerProfiles } = await downloadExportJson(
+    dialog.getByRole("button", { name: "Download legacy settings" }),
+    "kilo-code-settings.json",
   )
   expect(providerProfiles.currentApiConfigName).toBe("Shared #2 - API Key")
   expect(
-    providerProfiles.apiConfigs[providerProfiles.currentApiConfigName]
+    atIndex(providerProfiles.apiConfigs, providerProfiles.currentApiConfigName)
       .openAiApiKey,
   ).toBe(first.apiKey)
 })
@@ -1618,12 +1570,22 @@ test("recovers missing batch models and invalidates discovery when request heade
   await expect(dialog.getByText(/deselect this provider/)).toHaveCount(0)
   await expect(dialog.getByText("API protocol", { exact: true })).toHaveCount(2)
   await expect(dialog.getByText("Model ID", { exact: true })).toBeVisible()
-  const retry = dialog.getByRole("button", { name: /Retry model discovery/ })
+  const retry = dialog.getByRole("button", {
+    name: "Retry model discovery Manual",
+  })
   await expect(retry).toBeInViewport()
   await retry.click()
   await expect
     .poll(() => seen.filter(Boolean))
     .toEqual(["private-fixture", "private-fixture"])
+  await expect(retry).toBeEnabled()
+  await capture("dock-retry-focus")
+  await expect(
+    dialog.getByRole("combobox", { name: "API protocol Manual" }),
+  ).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(dialog).toBeHidden()
+  await kiloBatchButton(page).click()
   await expect(retry).toBeEnabled()
   await dialog.getByRole("combobox", { name: "API protocol Manual" }).click()
   await page.getByRole("option", { name: "OpenAI Responses" }).click()
@@ -1776,38 +1738,15 @@ test("downloads Kilo Code settings for an API credential profile", async ({
   await slashBearingModelOption.click({ force: true })
   await expect(defaultModel).toContainText(slashBearingModel)
 
-  const v7DownloadPromise = page.waitForEvent("download")
-  await page.getByRole("button", { name: "Download Kilo 7.x settings" }).click()
-  const v7Download = await v7DownloadPromise
-
-  expect(v7Download.suggestedFilename()).toBe("kilo-settings.json")
-  const v7DownloadPath = await v7Download.path()
-  if (!v7DownloadPath) {
-    throw new Error(
-      "Kilo Code settings export did not produce a readable download",
-    )
-  }
-
-  const v7Settings = JSON.parse(await fs.readFile(v7DownloadPath, "utf8")) as {
-    _meta?: { version?: number }
-    provider?: Record<
-      string,
-      {
-        name?: string
-        npm?: string
-        models?: Record<string, { name?: string }>
-        options?: { apiKey?: string; baseURL?: string }
-      }
-    >
-    model?: string
-  }
+  const v7Settings = await downloadExportJson(
+    page.getByRole("button", { name: "Download Kilo 7.x settings" }),
+    "kilo-settings.json",
+  )
 
   expect(v7Settings._meta?.version).toBe(1)
   const providerEntries = Object.entries(v7Settings.provider ?? {})
   expect(providerEntries).toHaveLength(1)
-  const indexedItems = providerEntries[0]
-  const providerId = atIndex(indexedItems, 0)
-  const provider = atIndex(indexedItems, 1)
+  const [providerId, provider] = atIndex(providerEntries, 0)
   expect(provider.name).toBe(profileName)
   expect(providerId).not.toBe(profileName)
   expect(provider).toMatchObject({
@@ -1847,35 +1786,10 @@ test("downloads Kilo Code settings for an API credential profile", async ({
   await page.getByRole("option", { name: legacyTargetName }).click()
   await expect(exportTarget).toContainText(legacyTargetName)
 
-  const legacyDownloadPromise = page.waitForEvent("download")
-  await page.getByRole("button", { name: "Download legacy settings" }).click()
-  const legacyDownload = await legacyDownloadPromise
-
-  expect(legacyDownload.suggestedFilename()).toBe("kilo-code-settings.json")
-  const legacyDownloadPath = await legacyDownload.path()
-  if (!legacyDownloadPath) {
-    throw new Error(
-      "Legacy Kilo Code settings export did not produce a readable download",
-    )
-  }
-
-  const legacySettings = JSON.parse(
-    await fs.readFile(legacyDownloadPath, "utf8"),
-  ) as {
-    providerProfiles?: {
-      currentApiConfigName?: string
-      apiConfigs?: Record<
-        string,
-        {
-          id?: string
-          apiProvider?: string
-          openAiBaseUrl?: string
-          openAiApiKey?: string
-          openAiModelId?: string
-        }
-      >
-    }
-  }
+  const legacySettings = await downloadExportJson(
+    page.getByRole("button", { name: "Download legacy settings" }),
+    "kilo-code-settings.json",
+  )
 
   const legacyProfileName = `${profileName} - API Key`
   expect(legacySettings.providerProfiles?.currentApiConfigName).toBe(

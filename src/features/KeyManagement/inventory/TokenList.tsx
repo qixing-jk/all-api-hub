@@ -30,6 +30,7 @@ import {
   type KeyManagementEntry,
   type NativeKeyManagementRow,
 } from "~/features/KeyManagement/types"
+import { KiloCodeBatchExportDialog } from "~/features/KiloCodeExport/KiloCodeBatchExportDialog"
 import { cn } from "~/lib/utils"
 import {
   ACCOUNT_RUNTIME_KEY_SOURCES,
@@ -121,7 +122,7 @@ export function TokenList(props: TokenListProps) {
     onAssociationTargetStatusChange,
   } = props
   const { t } = useTranslation(["keyManagement", "settings"])
-  const { managedSiteType } = useUserPreferencesContext()
+  const { managedSiteType, updateManagedSiteType } = useUserPreferencesContext()
   const {
     actionEntries,
     filteredActionEntries,
@@ -173,6 +174,9 @@ export function TokenList(props: TokenListProps) {
   })
   const managedSiteLabel = getManagedSiteLabel(t, managedSiteType)
   const {
+    kiloSelections,
+    openKiloExport,
+    closeKiloExport,
     batchExportOpen,
     batchExportItems,
     isBatchApiProfilesSaving,
@@ -555,9 +559,11 @@ export function TokenList(props: TokenListProps) {
         <BatchExportToolbar
           managedSiteType={managedSiteType}
           managedSiteLabel={managedSiteLabel}
-          selectedCount={selectedEntries.length}
+          updateManagedSiteType={updateManagedSiteType}
+          selectedEntries={selectedEntries}
           clearSelection={clearSelection}
-          openBatchExportDialog={openBatchExportDialog}
+          onImport={openBatchExportDialog}
+          onKilo={openKiloExport}
           saving={isBatchApiProfilesSaving}
           onSave={() => void handleBatchSaveToApiProfiles()}
         />
@@ -567,6 +573,13 @@ export function TokenList(props: TokenListProps) {
         <DeeplinkExportDialog
           request={currentDeeplinkExportRequest}
           onClose={handleCloseDeeplinkExport}
+        />
+      )}
+
+      {kiloSelections.length > 0 && (
+        <KiloCodeBatchExportDialog
+          selections={kiloSelections}
+          onClose={closeKiloExport}
         />
       )}
 

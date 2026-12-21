@@ -58,6 +58,11 @@ export function KiloCodeBatchSettings({
       value: provider.selectionId,
       label: provider.providerName,
     })) ?? []
+  // A generated host or ordinal is the only way to distinguish duplicate names.
+  const hasDisambiguatedNames = defaultProviderOptions.some(
+    (option, index) =>
+      option.label !== modelDiscovery.v7Selections[index]?.providerName,
+  )
   const selectedDefaultProvider = preparedCatalog?.providers.find(
     (provider) => provider.selectionId === v7DefaultModel?.selectionId,
   )
@@ -107,6 +112,16 @@ export function KiloCodeBatchSettings({
               data-testid={KILO_CODE_EXPORT_TEST_IDS.defaultProvider}
               value={v7DefaultModel?.selectionId ?? ""}
               options={defaultProviderOptions}
+              className={
+                hasDisambiguatedNames
+                  ? "[&>span]:wrap-anywhere [&>span]:whitespace-normal"
+                  : undefined
+              }
+              listClassName={
+                hasDisambiguatedNames
+                  ? "[&_[data-slot=command-item]>span]:whitespace-normal [&_[data-slot=command-item]>span]:wrap-anywhere"
+                  : undefined
+              }
               onChange={(selectionId) => {
                 selectV7DefaultProvider(selectionId)
               }}

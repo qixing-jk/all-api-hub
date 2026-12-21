@@ -155,7 +155,26 @@ for (const width of [1280, 390, 320]) {
       await expect(rows.last().getByRole("checkbox")).toBeChecked()
       await expect(batchSave).toBeEnabled()
       await expect(dock).toBeInViewport({ ratio: 1 })
+      expect(
+        await dock
+          .getByRole("status")
+          .evaluate((status) => status.scrollWidth <= status.clientWidth),
+      ).toBe(true)
       await expect(clearSelection).toBeVisible()
+      await captureVisualViews({
+        page,
+        ready: dock,
+        captureTarget: dock,
+        id: `key-dock-${isAllAccounts ? "grouped" : "single"}-${width}`,
+        extensionDir,
+      })
+      const count = isAllAccounts ? 8 : 4
+      const visibleCount = dock
+        .getByRole("status")
+        .getByText(width === 320 ? String(count) : `${count} keys selected`, {
+          exact: true,
+        })
+      expect((await visibleCount.boundingBox())!.width).toBeGreaterThan(1)
       const notes = page.getByRole("alert").filter({ hasText: "Notes" })
       await page.evaluate(() =>
         window.scrollTo(0, document.documentElement.scrollHeight),
