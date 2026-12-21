@@ -1728,6 +1728,34 @@ describe("AccountDialog AccountForm", () => {
     },
   )
 
+  it("shows the shared reminder mode for a local opt-in and preserves the account draft", async () => {
+    const props = createProps()
+    props.draft.siteType = SITE_TYPES.PMAPI
+    props.draft.checkIn = {
+      ...createVerificationGatedCheckIn({ automaticExecutionEnabled: true }),
+      continueWhenVerificationRequired: true,
+    }
+    render(<AccountForm {...withSitePolicy(props)} />)
+    expect(
+      await screen.findByText("settings:refresh.shieldTurnstileAssistPage"),
+    ).toBeVisible()
+    await userEvent
+      .setup()
+      .click(
+        screen.getByRole("button", {
+          name: "settings:refresh.manageVerificationReminders",
+        }),
+      )
+    expect(openSettingsTabInNewTab).toHaveBeenCalledWith(
+      BASIC_SETTINGS_TAB_IDS.Notifications,
+      {
+        anchor: "shield-turnstile-assist",
+        highlight: true,
+        keepCurrentWindow: true,
+      },
+    )
+  })
+
   it("shows the resolved global value and links to the setting that owns it", async () => {
     const user = userEvent.setup()
     const props = createProps()

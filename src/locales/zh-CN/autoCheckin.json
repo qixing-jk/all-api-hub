@@ -264,7 +264,7 @@
   },
   "settings": {
     "continueWhenVerificationRequired": "需要手动验证时继续签到",
-    "continueWhenVerificationRequiredDesc": "默认关闭，可为单个账号设置。开启后，扩展会打开或保留签到页，等你完成验证。关闭后，仍会尝试可自动通过的验证。临时页面和提醒由「网站验证辅助」设置控制。",
+    "continueWhenVerificationRequiredDesc": "默认关闭，可为单个账号设置。开启后，扩展会打开或保留签到页，等你完成验证。关闭后，仍会尝试可自动通过的验证。",
     "deterministicTimeDesc": "启用固定模式时，选择开始签到的具体时间（HH:mm）。",
     "deterministicTimeTitle": "固定时间",
     "enable": "启用自动签到",

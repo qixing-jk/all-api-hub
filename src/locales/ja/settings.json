@@ -810,6 +810,7 @@
     "autoRefresh": "自動更新",
     "autoRefreshDesc": "アカウントデータを定期的に自動更新します（拡張機能画面を閉じた後もバックグラウンドで動作します）",
     "description": "更新間隔や起動時の挙動など、自動更新に関する設定を行います",
+    "manageVerificationReminders": "認証のリマインダーを管理",
     "minRefreshInterval": "最小更新間隔",
     "minRefreshIntervalDesc": "リクエストの過剰発生を防ぐための最小更新間隔です（{{minSeconds}} 秒以上）",
     "minRefreshIntervalInvalid": "有効な最小更新間隔を入力してください（{{minSeconds}} 秒以上）。",
@@ -887,13 +888,13 @@
     "shieldPermissionWarningTitle": "Cookies、Web Request、Web Request Blocking の権限が必要です",
     "shieldPopupFirefoxNote": "Firefox では、拡張機能のポップアップからこの機能を開始するとポップアップが閉じるため、この入口は利用できません。サイドパネルまたは設定ページを使用してください。",
     "shieldTitle": "サイト認証の補助",
-    "shieldTurnstileAssistDesc": "Turnstile を自分で完了する必要があるときの知らせ方です。確認ウィンドウは完了するか時間切れになるまで開いたままです。",
+    "shieldTurnstileAssistDesc": "チェックインやログインの際に通知をクリックすると、認証画面が開きます。この設定はすべてのアカウントに適用されます。",
     "shieldTurnstileAssistNotify": "ブラウザー通知",
     "shieldTurnstileAssistNotifyHint": "ローカルのブラウザー通知を送信します。クリックすると認証画面が開きます。通知の権限が必要です。",
     "shieldTurnstileAssistPage": "画面内の通知",
     "shieldTurnstileAssistPageHint": "現在のウェブページや拡張機能の画面に通知を表示します。クリックすると認証画面が開きます。",
-    "shieldTurnstileAssistQuietNotice": "すべてのリマインダーが無効です。検証はバックグラウンドウィンドウで続行されますが、通知は表示されません。",
-    "shieldTurnstileAssistTitle": "手動確認が必要なとき",
+    "shieldTurnstileAssistQuietNotice": "すべてのリマインダーがオフのため、認証の期限に間に合わない場合があります。",
+    "shieldTurnstileAssistTitle": "手動認証のリマインダー",
     "shieldWindowHeight": "高さ（px）",
     "shieldWindowSizeDesc": "幅と高さをピクセル単位で設定して保存します。次に開く認証ウィンドウに適用されます。既存のウィンドウとタブのサイズは変わりません。",
     "shieldWindowSizeReset": "既定値に戻す",
@@ -1092,7 +1093,7 @@
       },
       "setup": {
         "description": "チャネルと通知対象イベントを選ぶ前に、スケジュールタスク通知全体をオンまたはオフにします。",
-        "title": "設定"
+        "title": "タスク通知"
       },
       "tasks": {
         "description": "通知するスケジュールタスクの完了イベントまたはサイト公告の更新を選択します。",

@@ -6,6 +6,7 @@ import {
   type BasicSettingsTabId as TabId,
 } from "~/constants/basicSettingsTabs"
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
+import { SETTINGS_ANCHORS } from "~/constants/settingsAnchors"
 import { useUserPreferencesContext } from "~/contexts/UserPreferencesContext"
 import { useOptionsTargetNavigation } from "~/features/OptionsMenu/useOptionsTargetNavigation"
 import { OPTIONS_SEARCH_ANCHOR_PARAM } from "~/features/OptionsSearch/navigation"
@@ -27,7 +28,7 @@ function getTabFromSearchAnchor(): TabId | null {
     .get(OPTIONS_SEARCH_ANCHOR_PARAM)
     ?.trim()
 
-  return anchor ? BASIC_SETTINGS_ANCHOR_TO_TAB[anchor] ?? null : null
+  return anchor ? (BASIC_SETTINGS_ANCHOR_TO_TAB[anchor] ?? null) : null
 }
 
 /** Resolve only legacy heading links owned by Basic Settings. */
@@ -58,7 +59,14 @@ function resolveSelectedTabIndexFromUrl(
     defaultHashPage: MENU_ITEM_IDS.BASIC,
   })
 
-  if (tab) {
+  // Older reminders explicitly linked to Refresh before the control moved.
+  const previousReminderLink =
+    tab === BASIC_SETTINGS_TAB_IDS.Refresh &&
+    (new URLSearchParams(window.location.search).get(
+      OPTIONS_SEARCH_ANCHOR_PARAM,
+    ) ?? anchor) === SETTINGS_ANCHORS.SHIELD_TURNSTILE_ASSIST
+
+  if (tab && !previousReminderLink) {
     const normalizedTab =
       tab === LEGACY_SYNC_TAB_ID ? BASIC_SETTINGS_TAB_IDS.AccountUsage : tab
     const index = tabConfigs.findIndex((config) => config.id === normalizedTab)

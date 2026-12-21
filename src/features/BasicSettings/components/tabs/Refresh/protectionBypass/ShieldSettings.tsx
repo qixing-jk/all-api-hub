@@ -42,7 +42,9 @@ import { canUseTempWindowFetch } from "~/utils/browser/tempWindowFetch"
 import { openSettingsTab } from "~/utils/navigation"
 import { matchesDefaultSettings } from "~/utils/preferences/matchesDefaultSettings"
 
-import { TurnstileNotificationStatus } from "./TurnstileNotificationStatus"
+// Reminders share the stored object but have their own reset in Notifications.
+const { turnstileAssistPresentation: _reminders, ...shieldDefaults } =
+  DEFAULT_PREFERENCES.tempWindowFallback!
 
 /** Compares complete automatic-feature preference maps. */
 function hasSameAutomaticFeatureBypass(
@@ -193,12 +195,10 @@ export default function ShieldSettings() {
     <SettingSection
       resetRequiresConfirmation={false}
       resetDisabled={matchesDefaultSettings(
-        normalizedPreferences,
-        DEFAULT_PREFERENCES.tempWindowFallback,
+        { ...normalizedPreferences, turnstileAssistPresentation: undefined },
+        shieldDefaults,
       )}
-      onReset={() =>
-        updateTempWindowFallback(DEFAULT_PREFERENCES.tempWindowFallback!)
-      }
+      onReset={() => updateTempWindowFallback(shieldDefaults)}
       id={SHIELD_SETTINGS_TARGET_IDS.root}
       title={t("refresh.shieldTitle")}
       description={shieldDescription}
@@ -248,7 +248,7 @@ export default function ShieldSettings() {
             description={t("refresh.shieldMethodDesc")}
             rightContentClassName="[@container(min-width:42rem)]:flex-1"
             rightContent={
-              <div className="space-y-density-2 flex flex-col items-stretch text-left">
+              <div className="flex flex-col items-stretch space-y-density-2 text-left">
                 <SegmentedControl
                   aria-label={t("refresh.shieldMethodTitle")}
                   size="sm"
@@ -303,27 +303,13 @@ export default function ShieldSettings() {
               </div>
             }
           />
-          <CardItem
-            id={SHIELD_SETTINGS_TARGET_IDS.turnstileAssist}
-            title={t("refresh.shieldTurnstileAssistTitle")}
-            description={t("refresh.shieldTurnstileAssistDesc")}
-            rightContentClassName="[@container(min-width:42rem)]:flex-1"
-            rightContent={
-              <TurnstileNotificationStatus
-                preference={normalizedPreferences.turnstileAssistPresentation}
-                onChange={(turnstileAssistPresentation) => {
-                  void updateTempWindowFallback({ turnstileAssistPresentation })
-                }}
-              />
-            }
-          />
           <ShieldWindowSizeSettings />
           <CardItem
             id={SHIELD_SETTINGS_TARGET_IDS.automaticFeatures}
             title={t("refresh.shieldAutomaticFeaturesTitle")}
             description={t("refresh.shieldAutomaticFeaturesDesc")}
             rightContent={
-              <div className="gap-y-density-2 grid grid-cols-1 gap-x-2 text-left md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-x-2 gap-y-density-2 text-left md:grid-cols-2">
                 {automaticFeatures.map(([feature, label]) => (
                   <label
                     id={SHIELD_SETTINGS_TARGET_IDS.feature[feature]}

@@ -592,7 +592,7 @@ describe("setupRuntimeMessageListeners additional routing", () => {
     await waitForAsyncResponse()
     expect(mocks.openOrFocusOptionsMenuItem).toHaveBeenLastCalledWith(
       MENU_ITEM_IDS.BASIC,
-      { tab: "refresh", anchor: "shield-turnstile-assist" },
+      { tab: "notifications", anchor: "shield-turnstile-assist" },
     )
     expect(success).toHaveBeenCalledWith({ success: true })
     mocks.openOrFocusOptionsMenuItem.mockRejectedValueOnce(

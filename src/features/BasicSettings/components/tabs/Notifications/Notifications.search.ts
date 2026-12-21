@@ -183,6 +183,24 @@ const TASK_NOTIFICATION_CREDENTIAL_SEARCH_CONTROLS = [
 
 export const notificationsSearchSections: OptionsSearchItemDefinition[] = [
   buildSectionDefinition(
+    "section:verification-reminders",
+    NOTIFICATIONS_TAB_ID,
+    SETTINGS_ANCHORS.SHIELD_TURNSTILE_ASSIST,
+    "settings:refresh.shieldTurnstileAssistTitle",
+    302,
+    {
+      descriptionKey: "settings:refresh.shieldTurnstileAssistDesc",
+      keywords: ["turnstile", "notification", "login", "check-in", "captcha"],
+      keywordKeys: [
+        "common:actions.reset",
+        "settings:refresh.shieldTurnstileAssistNotify",
+        "settings:refresh.shieldTurnstileAssistPage",
+        "settings:refresh.turnstileNotificationEnable",
+        "settings:refresh.turnstileNotificationManage",
+      ],
+    },
+  ),
+  buildSectionDefinition(
     "section:task-notifications",
     NOTIFICATIONS_TAB_ID,
     SETTINGS_ANCHORS.TASK_NOTIFICATIONS,

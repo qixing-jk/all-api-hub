@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net"
 
 import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
+import { SETTINGS_ANCHORS } from "~/constants/settingsAnchors"
 import { SITE_TYPES } from "~/constants/siteType"
 import {
   ACCOUNT_MANAGEMENT_TEST_IDS,
@@ -223,6 +224,15 @@ test("web-assist capability, preference, and verification recovery in Chromium",
   await assistance.click()
   await page.getByRole("option", { name: "Wait for me to verify" }).click()
   await expect(assistance).toContainText("Wait for me to verify")
+  await expect(nativeSection.getByText("In-page reminders")).toBeVisible()
+  await expect(
+    nativeSection.getByRole("button", {
+      name: "Manage verification reminders",
+    }),
+  ).toBeVisible()
+  await nativeSection.screenshot({
+    path: testInfo.outputPath("after-account.png"),
+  })
   await automatic.click()
   await expect(automatic).not.toBeChecked()
   await expect(assistance).toHaveCount(0)
@@ -386,6 +396,71 @@ test("web-assist capability, preference, and verification recovery in Chromium",
     path: testInfo.outputPath("09-global-setting.png"),
     animations: "disabled",
   })
+  const pageReminder = settingsPage.getByRole("switch", {
+    name: "In-page reminders",
+    exact: true,
+  })
+  await expect(pageReminder).toHaveCount(0)
+  await assistSetting.getByRole("switch").click()
+  await expect(pageReminder).toBeChecked()
+  await settingsPage.screenshot({
+    path: testInfo.outputPath("after-checkin.png"),
+    animations: "disabled",
+  })
+  const browserReminder = settingsPage.getByRole("switch", {
+    name: "Browser notifications",
+    exact: true,
+  })
+  await expect(browserReminder).not.toBeChecked()
+  await browserReminder.click()
+  const permission = settingsPage.getByRole("dialog", {
+    name: "Allow browser notifications from All API Hub",
+  })
+  await expect(permission).toBeVisible()
+  await permission.getByRole("button", { name: "Cancel", exact: true }).click()
+  await expect(browserReminder).not.toBeChecked()
+  await expect(pageReminder).toBeChecked()
+  await pageReminder.click()
+  await expect(
+    settingsPage.getByText(/All verification reminders are off/),
+  ).toBeVisible()
+  await settingsPage
+    .getByRole("button", { name: "Manage verification reminders" })
+    .click()
+  await expect(settingsPage).toHaveURL(/tab=notifications/)
+  const panel = settingsPage.locator(
+    "#" + SETTINGS_ANCHORS.SHIELD_TURNSTILE_ASSIST,
+  )
+  await expect(panel).toBeInViewport()
+  const notificationReminder = panel.getByRole("switch", {
+    name: "In-page reminders",
+  })
+  await expect(notificationReminder).not.toBeChecked()
+  await settingsPage.setViewportSize({ width: 390, height: 844 })
+  await panel.scrollIntoViewIfNeeded()
+  await panel.screenshot({
+    path: testInfo.outputPath("after-quiet-narrow.png"),
+    animations: "disabled",
+  })
+  await panel.getByRole("button", { name: "Reset", exact: true }).click()
+  await expect(notificationReminder).toBeChecked()
+  await settingsPage.setViewportSize({ width: 1360, height: 1000 })
+  await settingsPage.goBack()
+  await expect(assistSetting).toBeVisible()
+  await expect(pageReminder).toBeChecked()
+  // Bookmarks created before the move include the old tab.
+  await settingsPage.goto(
+    `chrome-extension://${extensionId}/options.html?tab=refresh&anchor=${SETTINGS_ANCHORS.SHIELD_TURNSTILE_ASSIST}#basic`,
+  )
+  await expect(panel).toBeInViewport()
+  await expect(notificationReminder).toBeChecked()
+  await settingsPage.screenshot({
+    path: testInfo.outputPath("after-reminders.png"),
+    animations: "disabled",
+  })
+  await expect(
+    settingsPage.getByText("Task notifications", { exact: true }).first(),
+  ).toBeVisible()
   await settingsPage.close()
 
   await seedUserPreferences(worker, {

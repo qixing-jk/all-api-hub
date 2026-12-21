@@ -810,6 +810,7 @@
     "autoRefresh": "自动刷新",
     "autoRefreshDesc": "定期自动刷新账号数据（关闭扩展界面后仍在后台运行）",
     "description": "配置自动数据刷新相关的设置，例如刷新间隔和启动时的行为。",
+    "manageVerificationReminders": "管理验证提醒",
     "minRefreshInterval": "最小刷新间隔",
     "minRefreshIntervalDesc": "限制连续刷新最小间隔，避免频繁请求（至少 {{minSeconds}} 秒）",
     "minRefreshIntervalInvalid": "请输入有效的最小刷新间隔（至少 {{minSeconds}} 秒）。",
@@ -887,13 +888,13 @@
     "shieldPermissionWarningTitle": "需要 Cookies、Web Request 和 Web Request Blocking 权限",
     "shieldPopupFirefoxNote": "在 Firefox 中，从扩展弹窗启动此功能会导致弹窗关闭，因此该入口不可用。请改用侧边栏或设置页。",
     "shieldTitle": "网站验证辅助",
-    "shieldTurnstileAssistDesc": "Turnstile 必须由你亲手完成时，选择如何提醒。验证窗口会保持打开，直到完成或超时。",
+    "shieldTurnstileAssistDesc": "签到、登录等操作需要你验证时，点击提醒即可打开验证窗口。以下设置适用于所有账号。",
     "shieldTurnstileAssistNotify": "浏览器通知",
     "shieldTurnstileAssistNotifyHint": "发送本地浏览器通知，点击后打开验证窗口；需要通知权限。",
     "shieldTurnstileAssistPage": "界面内提醒",
     "shieldTurnstileAssistPageHint": "在当前网页或插件界面显示提醒，点击后打开验证窗口。",
-    "shieldTurnstileAssistQuietNotice": "已关闭所有提醒。验证仍会在后台窗口进行，但不会主动提示。",
-    "shieldTurnstileAssistTitle": "需要手动验证时",
+    "shieldTurnstileAssistQuietNotice": "所有验证提醒均已关闭，你可能会错过验证时限。",
+    "shieldTurnstileAssistTitle": "人工验证提醒",
     "shieldWindowHeight": "高度（像素）",
     "shieldWindowSizeDesc": "设置宽度和高度（像素）后保存，下次新建验证窗口时生效；已有窗口和标签页保持原尺寸。",
     "shieldWindowSizeReset": "恢复默认值",
@@ -1092,7 +1093,7 @@
       },
       "setup": {
         "description": "先开启或关闭定时任务通知，再选择通知渠道和需要提醒的事件。",
-        "title": "设置"
+        "title": "任务通知"
       },
       "tasks": {
         "description": "选择哪些后台定时任务完成或网站公告更新时需要发送通知。",

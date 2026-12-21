@@ -268,7 +268,7 @@
   },
   "settings": {
     "continueWhenVerificationRequired": "Check-in bei manueller Verifizierung fortsetzen",
-    "continueWhenVerificationRequiredDesc": "Standardmäßig aus, pro Konto einstellbar. Wenn aktiviert, bleibt die Check-in-Seite für deine Bestätigung geöffnet. Automatische Prüfungen werden auch sonst versucht. Temporäre Seiten und Hinweise lassen sich unter Website-Verifizierung einstellen.",
+    "continueWhenVerificationRequiredDesc": "Standardmäßig aus, pro Konto einstellbar. Wenn aktiviert, bleibt die Check-in-Seite für deine Bestätigung geöffnet. Automatische Prüfungen werden auch sonst versucht.",
     "deterministicTimeDesc": "Wählen Sie den genauen Zeitpunkt (HH:mm), um mit dem Check-in zu beginnen, wenn der deterministische Modus aktiviert ist.",
     "deterministicTimeTitle": "Deterministische Zeit",
     "enable": "Automatisches Einchecken aktivieren",

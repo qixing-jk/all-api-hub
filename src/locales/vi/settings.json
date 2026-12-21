@@ -810,6 +810,7 @@
     "autoRefresh": "Tự động làm mới",
     "autoRefreshDesc": "Định kỳ tự động làm mới dữ liệu tài khoản (vẫn chạy dưới nền ngay cả sau khi đóng giao diện tiện ích)",
     "description": "Cấu hình các cài đặt liên quan đến tự động làm mới dữ liệu, ví dụ khoảng thời gian làm mới và hành vi khi khởi động.",
+    "manageVerificationReminders": "Quản lý lời nhắc xác minh",
     "minRefreshInterval": "Khoảng làm mới tối thiểu",
     "minRefreshIntervalDesc": "Giới hạn khoảng thời gian tối thiểu giữa các lần làm mới liên tiếp để tránh yêu cầu quá thường xuyên (ít nhất {{minSeconds}} giây)",
     "minRefreshIntervalInvalid": "Vui lòng nhập khoảng làm mới tối thiểu hợp lệ (ít nhất {{minSeconds}} giây).",
@@ -887,13 +888,13 @@
     "shieldPermissionWarningTitle": "Cần các quyền Cookies, Web Request và Web Request Blocking",
     "shieldPopupFirefoxNote": "Trên Firefox, bắt đầu tính năng này từ popup của tiện ích sẽ làm popup đóng lại, nên không thể dùng điểm truy cập này. Hãy dùng thanh bên hoặc trang cài đặt.",
     "shieldTitle": "Hỗ trợ xác minh trang web",
-    "shieldTurnstileAssistDesc": "Chọn cách được báo khi Turnstile phải hoàn tất bằng tay. Cửa sổ xác minh vẫn mở cho đến khi xong hoặc hết thời gian.",
+    "shieldTurnstileAssistDesc": "Nhấn vào lời nhắc để mở cửa sổ xác minh khi điểm danh hoặc đăng nhập. Các cài đặt này áp dụng cho mọi tài khoản.",
     "shieldTurnstileAssistNotify": "Thông báo trình duyệt",
     "shieldTurnstileAssistNotifyHint": "Gửi thông báo trình duyệt cục bộ. Nhấp để mở cửa sổ xác minh; cần quyền thông báo.",
     "shieldTurnstileAssistPage": "Nhắc trong giao diện",
     "shieldTurnstileAssistPageHint": "Hiển thị lời nhắc trên trang web hoặc giao diện tiện ích hiện tại. Nhấp để mở cửa sổ xác minh.",
-    "shieldTurnstileAssistQuietNotice": "Đã tắt tất cả lời nhắc. Xác minh vẫn tiếp tục trong cửa sổ nền nhưng sẽ không nhắc bạn.",
-    "shieldTurnstileAssistTitle": "Khi cần bạn xác minh",
+    "shieldTurnstileAssistQuietNotice": "Đã tắt mọi lời nhắc. Bạn có thể không kịp xác minh.",
+    "shieldTurnstileAssistTitle": "Nhắc xác minh thủ công",
     "shieldWindowHeight": "Chiều cao (px)",
     "shieldWindowSizeDesc": "Đặt chiều rộng và chiều cao theo pixel rồi lưu. Áp dụng cho cửa sổ xác minh mở mới; cửa sổ và thẻ hiện có giữ nguyên kích thước.",
     "shieldWindowSizeReset": "Khôi phục mặc định",
@@ -1092,7 +1093,7 @@
       },
       "setup": {
         "description": "Trước tiên bật hoặc tắt thông báo tác vụ định kỳ, sau đó chọn kênh thông báo và sự kiện cần nhắc.",
-        "title": "Cài đặt"
+        "title": "Thông báo tác vụ"
       },
       "tasks": {
         "description": "Chọn các tác vụ nền hoặc cập nhật thông báo website cần gửi thông báo khi hoàn tất.",

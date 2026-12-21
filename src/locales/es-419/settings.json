@@ -816,6 +816,7 @@
     "autoRefresh": "Actualización automática",
     "autoRefreshDesc": "Actualizar automáticamente datos de cuenta con regularidad (sigue ejecutándose en segundo plano incluso después de cerrar la interfaz de la extensión)",
     "description": "Configura ajustes relacionados con actualización automática, como intervalo y comportamiento al iniciar",
+    "manageVerificationReminders": "Administrar avisos de verificación",
     "minRefreshInterval": "Intervalo mínimo de actualización",
     "minRefreshIntervalDesc": "Tiempo mínimo entre actualizaciones para evitar solicitudes frecuentes (al menos {{minSeconds}} segundos)",
     "minRefreshIntervalInvalid": "Ingresa un intervalo mínimo de actualización válido (al menos {{minSeconds}} segundos).",
@@ -895,13 +896,13 @@
     "shieldPermissionWarningTitle": "Se requieren los permisos Cookies, Web Request y Web Request Blocking",
     "shieldPopupFirefoxNote": "En Firefox, iniciar esta función desde la ventana emergente de la extensión cerraría la ventana. Usa el panel lateral o la página de ajustes.",
     "shieldTitle": "Asistencia para verificar el sitio",
-    "shieldTurnstileAssistDesc": "Elige cómo avisarte cuando Turnstile deba completarse a mano. La ventana de verificación permanece abierta hasta que termine o se agote el tiempo.",
+    "shieldTurnstileAssistDesc": "Haz clic en el aviso para abrir la ventana de verificación durante el registro diario o el inicio de sesión. Estos ajustes se aplican a todas las cuentas.",
     "shieldTurnstileAssistNotify": "Notificaciones del navegador",
     "shieldTurnstileAssistNotifyHint": "Envía una notificación local del navegador. Haz clic para abrir la verificación; requiere permiso de notificaciones.",
     "shieldTurnstileAssistPage": "Avisos en la interfaz",
     "shieldTurnstileAssistPageHint": "Muestra un aviso en la página web o de la extensión actual. Haz clic para abrir la verificación.",
-    "shieldTurnstileAssistQuietNotice": "Todos los recordatorios están desactivados. La verificación continúa en la ventana en segundo plano, pero no le avisará.",
-    "shieldTurnstileAssistTitle": "Cuando la verificación te necesita",
+    "shieldTurnstileAssistQuietNotice": "Todos los avisos están desactivados. Es posible que se agote el tiempo para verificar.",
+    "shieldTurnstileAssistTitle": "Avisos de verificación manual",
     "shieldWindowHeight": "Alto (px)",
     "shieldWindowSizeDesc": "Configura el ancho y el alto en píxeles y guarda. Se aplica a las nuevas ventanas de verificación; las ventanas y pestañas existentes conservan su tamaño.",
     "shieldWindowSizeReset": "Restaurar valores predeterminados",
@@ -1100,7 +1101,7 @@
       },
       "setup": {
         "description": "Activa o desactiva las notificaciones de tareas programadas antes de elegir canales y tipos de evento.",
-        "title": "Ajustes"
+        "title": "Notificaciones de tareas"
       },
       "tasks": {
         "description": "Selecciona qué finalizaciones de tareas programadas o actualizaciones de anuncios del sitio deben notificarte.",

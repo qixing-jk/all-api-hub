@@ -264,7 +264,7 @@
   },
   "settings": {
     "continueWhenVerificationRequired": "手動認証が必要なときもチェックインを続ける",
-    "continueWhenVerificationRequiredDesc": "既定ではオフです。アカウントごとに変更できます。オンにするとチェックインページを開いたまま、認証の完了を待ちます。オフでも自動認証は試みます。一時ページと通知はサイト認証の補助設定で管理できます。",
+    "continueWhenVerificationRequiredDesc": "既定ではオフです。アカウントごとに変更できます。オンにするとチェックインページを開いたまま、認証の完了を待ちます。オフでも自動認証は試みます。",
     "deterministicTimeDesc": "固定モード有効時にチェックインを開始する正確な時刻（HH:mm）を指定します。",
     "deterministicTimeTitle": "固定時刻",
     "enable": "自動チェックインを有効化",

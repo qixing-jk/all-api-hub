@@ -144,6 +144,36 @@ describe("AutoCheckinSettings", () => {
     })
   })
 
+  it("edits shared reminders only when waiting for verification", async () => {
+    const updateTempWindowFallback = vi.fn()
+    const options = {
+      withUserPreferencesProvider: false,
+      withThemeProvider: false,
+    }
+    const { rerender } = render(<AutoCheckinSettings />, options)
+    const reminder = { name: "settings:refresh.shieldTurnstileAssistPage" }
+    expect(screen.queryByRole("switch", reminder)).not.toBeInTheDocument()
+    useUserPreferencesContextMock.mockReturnValue({
+      preferences: {
+        autoCheckin: createPreferences({
+          continueWhenVerificationRequired: true,
+        }),
+      },
+      tempWindowFallback: { turnstileAssistPresentation: "both" },
+      updateTempWindowFallback,
+      updateAutoCheckin,
+      resetAutoCheckinConfig,
+    })
+    rerender(<AutoCheckinSettings />)
+    const toggle = screen.getByRole("switch", reminder)
+    expect(toggle).toBeChecked()
+    await userEvent.setup().click(toggle)
+    expect(updateTempWindowFallback).toHaveBeenCalledWith({
+      turnstileAssistPresentation: "notify",
+    })
+    expect(updateAutoCheckin).not.toHaveBeenCalled()
+  })
+
   it("allows discarding an invalid draft even when stored settings are default", async () => {
     useUserPreferencesContextMock.mockReturnValue({
       preferences: {

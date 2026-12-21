@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest"
 
-import { TurnstileNotificationStatus } from "~/features/BasicSettings/components/tabs/Refresh/protectionBypass/TurnstileNotificationStatus"
+import { TurnstileNotificationStatus } from "~/features/BasicSettings/components/tabs/Notifications/TurnstileNotificationStatus"
 import { BROWSER_NOTIFICATION_AVAILABILITY } from "~/services/notifications/browserNotificationAvailability"
 import { fireEvent, render, screen, waitFor } from "~~/tests/test-utils/render"
 

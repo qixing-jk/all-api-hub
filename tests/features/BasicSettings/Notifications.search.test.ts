@@ -7,16 +7,29 @@ import {
 } from "~/features/BasicSettings/components/tabs/Notifications/Notifications.search"
 
 describe("notifications settings search definitions", () => {
+  it("keeps the verification reminder bookmark searchable independently of scheduled tasks", () => {
+    expect(notificationsSearchSections).toContainEqual(
+      expect.objectContaining({
+        targetId: SETTINGS_ANCHORS.SHIELD_TURNSTILE_ASSIST,
+        tabId: "notifications",
+        keywordKeys: expect.arrayContaining([
+          "settings:refresh.shieldTurnstileAssistNotify",
+        ]),
+      }),
+    )
+  })
+
   it("registers notification sections on the notifications tab", () => {
     expect(
       notificationsSearchSections.map((section) => [section.id, section.tabId]),
     ).toEqual([
+      ["section:verification-reminders", "notifications"],
       ["section:task-notifications", "notifications"],
       ["section:task-notification-channels", "notifications"],
       ["section:task-notification-events", "notifications"],
     ])
     expect(notificationsSearchSections.map((section) => section.order)).toEqual(
-      [303, 304, 305],
+      [302, 303, 304, 305],
     )
   })
 

@@ -7,7 +7,6 @@ import { RuntimeActionIds } from "~/constants/runtimeActions"
 import { SETTINGS_ANCHORS } from "~/constants/settingsAnchors"
 import { POPUP_TEST_IDS } from "~/entrypoints/popup/testIds"
 import { API_CREDENTIAL_PROFILES_TEST_IDS } from "~/features/ApiCredentialProfiles/testIds"
-import { SHIELD_SETTINGS_TARGET_IDS } from "~/features/BasicSettings/components/tabs/Refresh/searchTargets"
 import { BASIC_SETTINGS_TEST_IDS } from "~/features/BasicSettings/testIds"
 import { OPTIONS_OVERVIEW_TEST_IDS } from "~/features/OptionsOverview/testIds"
 import { STORAGE_KEYS, STORAGE_LOCKS } from "~/services/core/storageKeys"
@@ -81,9 +80,9 @@ test("Firefox enables Turnstile notifications after granting permission", async 
   firefoxExtension,
 }, testInfo) => {
   const options = firefoxExtension.page("options.html")
-  const sectionId = SHIELD_SETTINGS_TARGET_IDS.turnstileAssist
+  const sectionId = SETTINGS_ANCHORS.SHIELD_TURNSTILE_ASSIST
   await options.openInTab(
-    `?tab=${BASIC_SETTINGS_TAB_IDS.Refresh}&anchor=${sectionId}#${MENU_ITEM_IDS.BASIC}`,
+    `?tab=${BASIC_SETTINGS_TAB_IDS.Notifications}&anchor=${sectionId}#${MENU_ITEM_IDS.BASIC}`,
   )
   const toggle = `#${sectionId} [role="switch"][aria-label="Browser notifications"]`
   const status = `#${sectionId} [role="status"]`

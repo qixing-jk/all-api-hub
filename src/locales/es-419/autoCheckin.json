@@ -272,7 +272,7 @@
   },
   "settings": {
     "continueWhenVerificationRequired": "Continuar el registro si se requiere verificación manual",
-    "continueWhenVerificationRequiredDesc": "Desactivado de forma predeterminada. Puedes cambiarlo por cuenta. Al activarlo, la página de registro se mantiene abierta mientras verificas. La verificación automática se intenta aunque esté desactivado. Configura las páginas temporales y los avisos en la asistencia de verificación del sitio.",
+    "continueWhenVerificationRequiredDesc": "Desactivado de forma predeterminada. Puedes cambiarlo por cuenta. Al activarlo, la página de registro se mantiene abierta mientras verificas. La verificación automática se intenta aunque esté desactivado.",
     "deterministicTimeDesc": "Elige la hora exacta (HH:mm) para iniciar el check-in cuando el modo determinista esté habilitado.",
     "deterministicTimeTitle": "Hora determinista",
     "enable": "Habilitar check-in automático",
