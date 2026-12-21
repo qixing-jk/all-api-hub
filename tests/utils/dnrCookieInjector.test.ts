@@ -302,7 +302,7 @@ describe("dnrCookieInjector", () => {
       declarativeNetRequest: { updateSessionRules },
     }
 
-    await removeTempWindowCookieRule(42)
+    await expect(removeTempWindowCookieRule(42)).resolves.toBe(true)
 
     expect(updateSessionRules).toHaveBeenCalledTimes(1)
     expect(updateSessionRules).toHaveBeenCalledWith({ removeRuleIds: [42] })
@@ -311,7 +311,7 @@ describe("dnrCookieInjector", () => {
   it("removeTempWindowCookieRule no-ops when the DNR API is unavailable", async () => {
     ;(globalThis as any).chrome = {}
 
-    await expect(removeTempWindowCookieRule(42)).resolves.toBeUndefined()
+    await expect(removeTempWindowCookieRule(42)).resolves.toBe(false)
     expect(loggerWarnMock).not.toHaveBeenCalled()
   })
 
@@ -324,7 +324,7 @@ describe("dnrCookieInjector", () => {
       declarativeNetRequest: { updateSessionRules },
     }
 
-    await expect(removeTempWindowCookieRule(42)).resolves.toBeUndefined()
+    await expect(removeTempWindowCookieRule(42)).resolves.toBe(false)
 
     expect(loggerWarnMock).toHaveBeenCalledWith(
       "Failed to remove temp-window cookie rule",

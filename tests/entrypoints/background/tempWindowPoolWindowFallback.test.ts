@@ -154,7 +154,7 @@ describe("tempWindowPool window fallback", () => {
     applyTempWindowDownloadBlockRuleMock = vi.fn().mockResolvedValue(null)
     removeTempWindowDownloadBlockRuleMock = vi.fn().mockResolvedValue(undefined)
     applyTempWindowCookieRuleMock = vi.fn().mockResolvedValue(null)
-    removeTempWindowCookieRuleMock = vi.fn().mockResolvedValue(undefined)
+    removeTempWindowCookieRuleMock = vi.fn().mockResolvedValue(true)
     isProtectionBypassFirefoxEnvMock = vi.fn(() => false)
     getSiteTypeMock = vi.fn().mockResolvedValue("new-api")
     getPreferencesMock = vi.fn().mockImplementation(() =>
@@ -5001,6 +5001,67 @@ describe("tempWindowPool window fallback", () => {
       },
     })
   })
+
+  it.each([true, false])(
+    "reuses a session tab for a challenged Bearer read only after successful rule removal (removed=%s)",
+    async (removed) => {
+      tempContextMode = "tab"
+      createTabMock
+        .mockResolvedValueOnce({ id: 606 })
+        .mockResolvedValueOnce({ id: 607 })
+      applyTempWindowCookieRuleMock.mockResolvedValueOnce(1_000_606)
+      removeTempWindowCookieRuleMock.mockResolvedValueOnce(removed)
+      const { handleTempWindowFetch } =
+        await import("~~/tests/entrypoints/background/tempWindowPoolTestAdapter")
+      const originUrl = "https://example.com"
+      const savedResponse = vi.fn()
+      const saved = handleTempWindowFetch(
+        {
+          originUrl,
+          fetchUrl: originUrl + "/api/token/",
+          requestId: "saved-session",
+          authType: AuthTypeEnum.Cookie,
+          cookieAuthSessionCookie: "session=saved",
+          fetchOptions: { method: "GET" },
+        },
+        savedResponse,
+      )
+      await vi.advanceTimersByTimeAsync(500)
+      await saved
+      expect(savedResponse).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ success: true }),
+      )
+      expect(removeTempWindowCookieRuleMock).toHaveBeenCalledWith(1_000_606)
+
+      const draft = handleTempWindowFetch(
+        {
+          originUrl,
+          fetchUrl: originUrl + "/api/user/self",
+          requestId: "draft",
+          authType: AuthTypeEnum.AccessToken,
+          scriptChallengeRead: true,
+          fetchOptions: {
+            method: "GET",
+            credentials: "omit",
+            headers: { Authorization: "Bearer draft" },
+          },
+        },
+        vi.fn(),
+      )
+      await vi.advanceTimersByTimeAsync(500)
+      await draft
+      expect(applyTempWindowCookieRuleMock).toHaveBeenCalledOnce()
+      expect(sendMessageMock).toHaveBeenCalledWith(
+        removed ? 606 : 607,
+        expect.objectContaining({
+          requestId: "draft",
+          scriptChallengeRead: true,
+          fetchOptions: expect.objectContaining({ credentials: "omit" }),
+        }),
+      )
+      expect(removeTabMock).toHaveBeenCalledTimes(removed ? 0 : 1)
+    },
+  )
 
   it("injects a WAF cookie rule for token-auth temp fetches and removes it afterward", async () => {
     tempContextMode = "tab"

@@ -110,6 +110,7 @@ it("holds Qulink cookie setup, dispatch and rule removal in one same-origin oper
   })
   vi.spyOn(dnr, "removeTempWindowCookieRule").mockImplementation(async () => {
     events.push("cleanup")
+    return true
   })
   vi.spyOn(tempWindowBackgroundRuntime, "release").mockResolvedValue(undefined)
   vi.spyOn(browser.tabs, "sendMessage").mockImplementation(async () => {
@@ -184,6 +185,7 @@ it("cleans up a saved session before a challenged Bearer read reuses the tab", a
   )
   vi.spyOn(dnr, "removeTempWindowCookieRule").mockImplementation(async () => {
     events.push("cleanup")
+    return true
   })
   const send = vi
     .spyOn(browser.tabs, "sendMessage")

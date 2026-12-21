@@ -21,7 +21,6 @@ import {
   type TempWindowTurnstileMeta,
 } from "~/types/tempWindowFetch"
 import { TURNSTILE_PRE_TRIGGER_KINDS } from "~/types/turnstile"
-import { removeTempWindowCookieRule } from "~/utils/browser/dnrCookieInjector"
 import { normalizeRequestInitForMessage } from "~/utils/browser/requestInitMessage"
 import { isAllowedIncognitoAccess } from "~/utils/browser/runtime"
 import { sendTabMessageWithRetry } from "~/utils/browser/runtimeMessages"
@@ -48,6 +47,7 @@ import {
   trackTempWindowFetchCompleted,
   TURNSTILE_TOKEN_UNAVAILABLE_ERROR,
 } from "./failures"
+import { releaseFetchContext } from "./releaseFetchContext"
 import { tempWindowBackgroundRuntime } from "./runtime"
 
 /**
@@ -265,11 +265,9 @@ export async function executeTempWindowFetch(
       errorCategory: getTempWindowErrorCategory(failure),
     })
   } finally {
-    for (const ruleId of ruleIds) {
-      await removeTempWindowCookieRule(ruleId)
-    }
-
-    await tempWindowBackgroundRuntime.release(tempRequestId)
+    await releaseFetchContext(ruleIds, (options) =>
+      tempWindowBackgroundRuntime.release(tempRequestId, options),
+    )
   }
 }
 
@@ -585,10 +583,8 @@ export async function executeTempWindowTurnstileFetch(
       errorCategory: getTempWindowErrorCategory(failure),
     })
   } finally {
-    for (const ruleId of ruleIds) {
-      await removeTempWindowCookieRule(ruleId)
-    }
-
-    await tempWindowBackgroundRuntime.release(tempRequestId)
+    await releaseFetchContext(ruleIds, (options) =>
+      tempWindowBackgroundRuntime.release(tempRequestId, options),
+    )
   }
 }
