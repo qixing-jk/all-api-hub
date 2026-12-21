@@ -10,7 +10,7 @@
 
 站点是否要求人工验证由签到状态描述。新建 PM-Plan 和需要验证码的 PM-API 账号采用通用自动签到默认值，保留用户明确选择。既有账号不迁移。账号关闭自动签到后，刷新时仍可查询已匹配方式的状态。开启网页协助不改变账号是否参与自动签到。
 
-v4.15.0 已对 PM-Plan 检查网页协助偏好，NexaVlinks 以前直接开页。此决策取代中间版本 6f7a747556 的原生网页例外。沿用 [PM-Plan](../pmplan/spec.md) 与 [NexaVlinks](../nexavlinks-checkin/spec.md) 既有网页动作和状态核对。见 [验收记录](./acceptance.md)。
+v4.15.0 已对 PM-Plan 检查网页协助偏好，NexaVlinks 以前直接开页。此决策取代中间版本 6f7a747556 的原生网页例外。沿用 [PM-Plan](../pmplan/spec.md) 与 [NexaVlinks](../nexavlinks-checkin/spec.md) 既有网页动作和状态核对。见 [Chromium 验收场景](../../e2e/checkinWebAssist.spec.ts)。
 
 ## Owner 决策
 
@@ -170,4 +170,4 @@ const showVerificationContinuation =
 3. `prototype-option-b.html`：方案 B 原型页面（分级协助模式与智能诊断卡片）；
 4. `prototype-option-c.html`：方案 C 原型页面（渐进折叠与自适应推荐）。
 
-实施与验收证据见 [acceptance.md](./acceptance.md)。
+当前行为见 [自动签到说明](../../docs/docs/auto-checkin.md)。[PR #2140](https://github.com/qixing-jk/all-api-hub/pull/2140) 提供界面对照和验证结果。

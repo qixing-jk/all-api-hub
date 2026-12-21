@@ -386,6 +386,17 @@ describe("BasicSettings tab mounting", () => {
     expect(screen.queryByTestId("general-tab-content")).not.toBeInTheDocument()
   })
 
+  it.each([
+    "/?tab=refresh&anchor=shield-turnstile-assist#basic",
+    "/?anchor=shield-turnstile-assist#basic",
+  ])("keeps the verification reminder destination for %s", async (url) => {
+    window.history.replaceState(null, "", url)
+    render(<BasicSettings />, { withReleaseUpdateStatusProvider: false })
+    expect(
+      await screen.findByTestId("notifications-tab-content"),
+    ).toBeInTheDocument()
+  })
+
   it("falls back to the anchor's settings tab when the tab parameter is missing", async () => {
     window.history.replaceState(null, "", "/?anchor=auto-checkin#basic")
 

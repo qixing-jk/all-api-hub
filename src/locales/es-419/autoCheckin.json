@@ -3,8 +3,9 @@
   "execution": {
     "actions": {
       "checkOnSite": "Check on site",
-      "continueOnPage": "Continuar en la página de registro",
+      "continueOnPage": "Continuar en la página de check-in",
       "devModeHint": "Modo dev: los botones de acción siempre se muestran para pruebas.",
+      "openAccountCheckInPage": "Abrir página de check-in de la cuenta",
       "openExternal": "Check-in externo",
       "openFailedManual": "Abrir páginas de check-in de todas las cuentas con error",
       "openManual": "Inicio de sesión manual",
@@ -90,7 +91,7 @@
     },
     "hints": {
       "invalidAccessToken": "Solución: es posible que el Access Token haya vencido. Vuelve a iniciar sesión en el sitio y luego, en 'Administración de cuentas → Editar cuenta', vuelve a identificar/actualizar automáticamente el Access Token. Si el problema continúa después de la identificación automática, obtén y modifica manualmente el Access Token.",
-      "manualVerificationRequired": "Abre la página de check-in y completa la verificación manualmente. Después, vuelve e inténtalo de nuevo. La extensión no la completará por ti.",
+      "manualVerificationRequired": "Abre el sitio y espera a que terminen las comprobaciones automáticas. Si se solicita una verificación manual, complétala tú. Antes de reintentar, revisa si ya hiciste el check-in de hoy.",
       "noTabWithId": "Consejo: no cierres ninguna pestaña/ventana abierta automáticamente por la extensión. La extensión las cerrará después de poco tiempo. Si debes cerrarlas manualmente, espera al menos 1 minuto antes de hacerlo.",
       "openExternalCheckIn": "Abrir de forma predeterminada los check-ins externos pendientes. Ctrl/Cmd abre todos; Shift abre en una ventana nueva.",
       "openFailedManualNewWindow": "Abre la página de check-in del sitio para cada cuenta cuyo último check-in automático falló. Usa Mayús+clic para abrirlas en una ventana nueva.",
@@ -271,8 +272,8 @@
     "label": "Aviso de riesgos del registro diario automático"
   },
   "settings": {
-    "continueWhenVerificationRequired": "Continuar el registro si se requiere verificación manual",
-    "continueWhenVerificationRequiredDesc": "Desactivado de forma predeterminada. Puedes cambiarlo por cuenta. Al activarlo, la página de registro se mantiene abierta mientras verificas. La verificación automática se intenta aunque esté desactivado.",
+    "continueWhenVerificationRequired": "Continuar el check-in si se requiere verificación manual",
+    "continueWhenVerificationRequiredDesc": "Desactivado de forma predeterminada. Puedes cambiarlo por cuenta. Al activarlo, la página de check-in se mantiene abierta mientras verificas. La verificación automática se intenta aunque esté desactivado.",
     "deterministicTimeDesc": "Elige la hora exacta (HH:mm) para iniciar el check-in cuando el modo determinista esté habilitado.",
     "deterministicTimeTitle": "Hora determinista",
     "enable": "Habilitar check-in automático",

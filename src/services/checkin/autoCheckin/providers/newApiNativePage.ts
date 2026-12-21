@@ -13,6 +13,7 @@ import {
   NewApiSessionIdentityError,
 } from "~/services/apiAdapters/newApi/account/authenticatedSession"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
+import { ProtectionPageTimeoutError } from "~/services/browsingContext/tempPage/tempContextProtectionGuards"
 import { readNativeCheckInPageHint } from "~/services/checkin/autoCheckin/configuration/nativePagePath"
 import type { AutoCheckinProviderContext } from "~/services/checkin/autoCheckin/providers/contracts"
 import {
@@ -126,11 +127,19 @@ async function checkInWithAccountSession(
     requestId: safeRandomUUID(`native-checkin-${params.account.id}`),
     attended: params.protectionBypassExecution.kind !== "automatic",
     async onAuthenticated(session) {
+      const allowManualVerification = await resolveVerificationContinuation(
+        params.account.checkIn ?? {},
+      )
+      session.setVerificationReason(
+        LOGIN_VERIFICATION_REASONS.CheckIn,
+        allowManualVerification,
+      )
       try {
         outcome = await performNativeSessionCheckin(
           params,
           checkInUrl,
           session,
+          allowManualVerification,
           () => {
             attempted = true
             params.mutationLifecycle?.onDispatch()
@@ -144,6 +153,15 @@ async function checkInWithAccountSession(
           outcome = {
             status: CHECKIN_RESULT_STATUS.UNCERTAIN,
             reasonCode: AUTO_CHECKIN_SKIP_REASON.CHECKIN_UNCONFIRMED,
+          }
+          return
+        }
+        if (error instanceof ProtectionPageTimeoutError) {
+          outcome = {
+            status: CHECKIN_RESULT_STATUS.FAILED,
+            reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+            messageKey: manualVerificationMessageKey(allowManualVerification),
+            messageParams: { checkInUrl },
           }
           return
         }
@@ -182,6 +200,7 @@ async function performNativeSessionCheckin(
   params: NativePageParams,
   checkInUrl: string,
   session: AccountAuthenticatedSession,
+  allowManualVerification: boolean,
   onDispatch: () => void,
   onPageResolved: (url: string) => void,
 ): Promise<CheckinResult> {
@@ -230,10 +249,6 @@ async function performNativeSessionCheckin(
     if (!prepared.success)
       throw new Error("Native check-in target is unavailable")
   }
-  const allowManualVerification = await resolveVerificationContinuation(
-    params.account.checkIn ?? {},
-  )
-  session.setVerificationReason(LOGIN_VERIFICATION_REASONS.CheckIn)
   let trigger:
     (CheckinPageActionTriggerResult & { success: boolean }) | undefined
   let preparationOutcome: CheckinResult | undefined

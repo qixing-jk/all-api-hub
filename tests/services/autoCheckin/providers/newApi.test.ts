@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { ACCOUNT_LOGIN_PROVIDERS } from "~/constants/accountLogin"
+import { LOGIN_VERIFICATION_REASONS } from "~/constants/browserLogin"
 import { RuntimeActionIds } from "~/constants/runtimeActions"
 import { SITE_TYPES } from "~/constants/siteType"
 import { accountCheckInState } from "~/services/accounts/accountStorage/accountCheckInState"
@@ -13,6 +14,7 @@ import { ANYROUTER_CONSOLE } from "~/services/accountSiteDefinitions/deployments
 import { OBSERVATION_STATUSES } from "~/services/amounts/financialConstants"
 import { newApiFamilyRequests } from "~/services/apiService/newApiFamily/request"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
+import { ProtectionPageTimeoutError } from "~/services/browsingContext/tempPage/tempContextProtectionGuards"
 import { createCompatibilityCheckInConfig } from "~/services/checkin/autoCheckin/configuration/compatibilityConfig"
 import { isCheckInMethodStatusCurrent } from "~/services/checkin/autoCheckin/domain"
 import { executeAccountCheckin } from "~/services/checkin/autoCheckin/execution/accountExecution"
@@ -2135,6 +2137,34 @@ describe("newApiProvider", () => {
     })
     expect(clicked).toHaveBeenCalledOnce()
   })
+  it("stops a protected check-in page before dispatch when manual assistance is off", async () => {
+    const { account } = prepareAccountSession()
+    account.checkIn.continueWhenVerificationRequired = false
+    const setVerificationReason = vi.fn()
+    const sendSiteAction = vi.fn()
+    login.loginAccount.mockImplementation(async (input) => {
+      await input.onAuthenticated({
+        navigate: vi.fn(),
+        waitForReadyPage: vi
+          .fn()
+          .mockRejectedValue(new ProtectionPageTimeoutError()),
+        setVerificationReason,
+        sendSiteAction,
+      })
+      return { status: "authenticated" }
+    })
+    await expect(checkInForTest(account)).resolves.toMatchObject({
+      status: "failed",
+      reasonCode: "manual_verification_required",
+      messageKey: "autoCheckin:providerFallback.verificationAssistanceDisabled",
+    })
+    expect(setVerificationReason).toHaveBeenCalledWith(
+      LOGIN_VERIFICATION_REASONS.CheckIn,
+      false,
+    )
+    expect(sendSiteAction).not.toHaveBeenCalled()
+  })
+
   it.each(["unknown-status", "login-message"])(
     "prepares target login for %s and performs one native claim",
     async (mode) => {

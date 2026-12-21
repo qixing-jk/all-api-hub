@@ -38,6 +38,7 @@ import {
   type CheckinAccountResult,
 } from "~/types/autoCheckin"
 import { toggleDevUnlocked } from "~/utils/core/devMode"
+import * as navigation from "~/utils/navigation"
 import { openTargetedOptionsPage } from "~/utils/navigation/optionsPage"
 import {
   buildCheckInConfig,
@@ -667,6 +668,68 @@ describe("AutoCheckin ResultsTable", () => {
     },
   )
 
+  it("waits for account preferences before recommending the global default", async () => {
+    const openSettings = vi
+      .spyOn(navigation, "openSettingsTabInNewTab")
+      .mockResolvedValue(undefined)
+    onTestFinished(() => {
+      openSettings.mockRestore()
+    })
+    const result = {
+      ...failedResult,
+      methodId: AUTO_CHECKIN_METHOD_IDS.PmApiDailyCheckIn,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+    }
+    const account = buildDisplaySiteData({ id: result.accountId })
+    const guidance = {
+      name: "accountDialog:form.checkIn.verificationContinuation.openSettings",
+    }
+    const { rerender } = render(<ResultsTable results={[result]} />)
+    await screen.findByText(result.accountName)
+    expect(screen.queryByRole("button", guidance)).not.toBeInTheDocument()
+    rerender(
+      <ResultsTable
+        results={[result]}
+        accountInfoById={{ [account.id]: account }}
+      />,
+    )
+    fireEvent.click(await screen.findByRole("button", guidance))
+    expect(openSettings).toHaveBeenCalledWith(
+      "checkinRedeem",
+      expect.objectContaining({ highlight: true }),
+    )
+  })
+
+  it("labels New API recovery as account navigation even if discovery found a different page", async () => {
+    const account = buildDisplaySiteData({
+      id: failedResult.accountId,
+      siteType: SITE_TYPES.NEW_API,
+    })
+    const onOpenManualSignIn = vi.fn()
+    const result = {
+      ...failedResult,
+      methodId: AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+      messageParams: { checkInUrl: "https://example.org/discovered" },
+    }
+    const props = {
+      results: [result],
+      accountInfoById: { [account.id]: account },
+      onOpenManualSignIn,
+    }
+    const { rerender } = render(<ResultsTable {...props} />)
+    fireEvent.click(
+      await screen.findByTitle(
+        "autoCheckin:execution.actions.openAccountCheckInPage",
+      ),
+    )
+    expect(onOpenManualSignIn).toHaveBeenCalledWith(account.id)
+    rerender(<ResultsTable {...props} openingManualAccountId={account.id} />)
+    expect(screen.getByTitle("common:status.opening")).toHaveTextContent(
+      "common:status.opening",
+    )
+  })
+
   it("offers direct web recovery for a supported verification failure", async () => {
     const account = buildDisplaySiteData({
       id: failedResult.accountId,
@@ -734,7 +797,9 @@ describe("AutoCheckin ResultsTable", () => {
 
     await screen.findByText(failedResult.accountName)
     expect(
-      screen.queryByRole("button", { name: "Change global default" }),
+      screen.queryByRole("button", {
+        name: "accountDialog:form.checkIn.verificationContinuation.openSettings",
+      }),
     ).not.toBeInTheDocument()
     await user.click(
       screen.getByRole("button", { name: "common:actions.more" }),

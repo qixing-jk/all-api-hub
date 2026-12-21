@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
   BROWSER_LOGIN_PAGE_TIMEOUT_MS,
   BROWSER_LOGIN_SESSION_MODES,
+  LOGIN_VERIFICATION_REASONS,
 } from "~/constants/browserLogin"
 import {
   BROWSER_OAUTH_COMPLETION_STATUS,
@@ -318,6 +319,51 @@ describe("browser OAuth context", () => {
     ).resolves.toMatchObject({ status: "authenticated" })
     expect(onAuthenticated).toHaveBeenCalledOnce()
   })
+
+  it.each([
+    [false, true],
+    [true, false],
+    [true, null],
+    [true, true],
+  ])(
+    "extends check-in page protection only when allowed=%s and presented=%s",
+    async (allowed, presented) => {
+      const present = vi.fn()
+      if (presented === null)
+        present.mockRejectedValue(new Error("Notification unavailable"))
+      else present.mockResolvedValue({ presented })
+      setLoginVerificationPresenter(present)
+      const url = `${origin}/checkin`
+      const prepare = vi.fn().mockResolvedValue({})
+      const blocked = vi.fn()
+      const onAuthenticated = vi.fn(async (session) => {
+        session.setVerificationReason(
+          LOGIN_VERIFICATION_REASONS.CheckIn,
+          allowed,
+        )
+        browserApi.getTab.mockResolvedValue({ ...completedTab, url })
+        await session.waitForReadyPage(url)
+        vi.mocked(waitForTabDocumentReady).mockRejectedValueOnce(
+          new ProtectionPageTimeoutError(),
+        )
+        await session.sendSiteAction("checkin:inspect", prepare).catch(blocked)
+      })
+      await browserOAuthContext.authenticate({
+        origin,
+        requestId: "checkin-protection",
+        expectedIdentity: "user-1",
+        onAuthenticated,
+      })
+      expect(onAuthenticated).toHaveBeenCalledOnce()
+      expect(present).toHaveBeenCalledTimes(allowed ? 1 : 0)
+      expect(prepare).toHaveBeenCalledTimes(allowed && presented ? 1 : 0)
+      if (allowed && presented) expect(blocked).not.toHaveBeenCalled()
+      else
+        expect(blocked).toHaveBeenCalledWith(
+          expect.any(ProtectionPageTimeoutError),
+        )
+    },
+  )
 
   it("cancels an active authenticated operation and rejects later actions", async () => {
     const controller = new AbortController()

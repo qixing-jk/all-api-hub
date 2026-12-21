@@ -1,5 +1,8 @@
 import { BROWSER_LOGIN_FAILURE_REASONS } from "~/constants/browserLogin"
-import { TURNSTILE_MANUAL_WAIT_MS } from "~/constants/turnstile"
+import {
+  TURNSTILE_ASSIST_TURN_WAIT_MS,
+  TURNSTILE_MANUAL_WAIT_MS,
+} from "~/constants/turnstile"
 import { runAbortableTask } from "~/services/apiTransport/abortableTask"
 import {
   waitForTabComplete,
@@ -28,6 +31,8 @@ export async function waitForBrowserLoginPageProtection(context: {
   tabId: number
   origin: string
   requestId: string
+  /** Absent during login. Check-in requires a delivered reminder to extend the wait. */
+  allowManualVerification?: boolean
   signal?: AbortSignal
   document?: { url: string; allowLoadedRedirect?: boolean; timeoutMs?: number }
   assertOrigin(): Promise<void>
@@ -80,11 +85,21 @@ export async function waitForBrowserLoginPageProtection(context: {
       if (!(error instanceof ProtectionPageTimeoutError))
         throw new BrowserLoginPageUnavailableError()
       if (!manualDeadline) {
+        if (context.allowManualVerification === false) throw error
+        if (context.allowManualVerification === true) {
+          const presented = await runAbortableTask(
+            () => requestLoginVerificationAssist(context.requestId),
+            { signals: [signal], timeoutMs: TURNSTILE_ASSIST_TURN_WAIT_MS },
+          ).catch(() => false)
+          signal?.throwIfAborted()
+          if (!presented) throw error
+        } else {
+          // Reminder delivery is observational during login.
+          void requestLoginVerificationAssist(context.requestId).catch(
+            () => false,
+          )
+        }
         manualDeadline = Date.now() + TURNSTILE_MANUAL_WAIT_MS
-        // Reminder delivery is observational; it cannot hold the live login.
-        void requestLoginVerificationAssist(context.requestId).catch(
-          () => false,
-        )
       }
       await runAbortableTask(
         () =>

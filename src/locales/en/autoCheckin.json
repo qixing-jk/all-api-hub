@@ -5,6 +5,7 @@
       "checkOnSite": "Check on site",
       "continueOnPage": "Continue on check-in page",
       "devModeHint": "Dev mode: action buttons are always shown for testing.",
+      "openAccountCheckInPage": "Open account check-in page",
       "openExternal": "External check-in",
       "openFailedManual": "Open check-in pages for all accounts with failed auto check-ins",
       "openManual": "Manual sign-in",
@@ -88,7 +89,7 @@
     },
     "hints": {
       "invalidAccessToken": "Solution: The Access Token may have expired. Please log in to the site again, then in 'Account Management → Edit Account', automatically re-identify/refresh the Access Token. If this issue still occurs after automatic identification, please manually obtain and modify the Access Token.",
-      "manualVerificationRequired": "Open the check-in page, complete the human verification yourself, then retry. The extension will not complete it for you.",
+      "manualVerificationRequired": "Open the site and let automatic checks finish. Complete any manual challenge yourself. Check whether you’ve already checked in today before retrying.",
       "noTabWithId": "Tip: Don't close any tab/window opened automatically by the extension. The extension will close them after a short time. If you must close them manually, wait at least 1 minute before closing.",
       "openExternalCheckIn": "Open unchecked external check-ins by default. Ctrl/Cmd opens all; Shift opens in a new window.",
       "openFailedManualNewWindow": "Open the site check-in page for every account whose latest auto check-in failed. Shift-click to open them in a new window.",

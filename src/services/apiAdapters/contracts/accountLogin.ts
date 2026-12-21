@@ -50,7 +50,10 @@ export interface AccountAuthenticatedSession {
     options?: { reuseCurrentPage?: boolean },
   ): Promise<unknown>
   waitForReadyPage(url: string): Promise<void>
-  setVerificationReason(reason: LoginVerificationReason): void
+  setVerificationReason(
+    reason: LoginVerificationReason,
+    allowManualVerification?: boolean,
+  ): void
   assertOrigin(): Promise<void>
   sendSiteAction<T = unknown>(
     action: string,

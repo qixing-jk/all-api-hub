@@ -29,13 +29,28 @@ import {
 } from "~~/e2e/utils/commonUserFlows"
 import { getServiceWorker } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 
 test("web-assist capability, preference, and verification recovery in Chromium", async ({
   page,
   context,
   extensionId,
   extensionDir,
-}, testInfo) => {
+}) => {
+  const capture = (
+    id: string,
+    ready: import("@playwright/test").Locator,
+    viewport = false,
+  ) =>
+    captureVisualViews({
+      id,
+      extensionDir,
+      ready,
+      page: ready.page(),
+      captureTarget: viewport ? undefined : ready,
+      useConfiguredViews: false,
+    })
+
   await forceExtensionLanguage(page, "en")
   await stubLlmMetadataIndex(context)
   await page.emulateMedia({ reducedMotion: "reduce" })
@@ -158,10 +173,7 @@ test("web-assist capability, preference, and verification recovery in Chromium",
       name: "When manual verification is needed",
     }),
   ).toContainText("Use global (end attempt)")
-  await supportedDialog.screenshot({
-    path: testInfo.outputPath("01-supported-method-preference-off.png"),
-    animations: "disabled",
-  })
+  await capture("01-supported-method-preference-off", supportedDialog)
   await page.keyboard.press("Escape")
 
   const unsupportedRow = page.getByTestId(
@@ -182,10 +194,7 @@ test("web-assist capability, preference, and verification recovery in Chromium",
       name: "When manual verification is needed",
     }),
   ).toHaveCount(0)
-  await unsupportedDialog.screenshot({
-    path: testInfo.outputPath("02-api-only-method-no-preference.png"),
-    animations: "disabled",
-  })
+  await capture("02-api-only-method-no-preference", unsupportedDialog)
   await page.keyboard.press("Escape")
 
   const nativeRow = page.getByTestId(
@@ -212,15 +221,9 @@ test("web-assist capability, preference, and verification recovery in Chromium",
     ACCOUNT_MANAGEMENT_TEST_IDS.accountFormSectionCheckIn,
   )
   await nativeSection.scrollIntoViewIfNeeded()
-  await nativeSection.screenshot({
-    path: testInfo.outputPath("11-native-section.png"),
-    animations: "disabled",
-  })
+  await capture("11-native-section", nativeSection)
   await expect(automatic).toBeInViewport()
-  await nativeDialog.screenshot({
-    path: testInfo.outputPath("07-native-page.png"),
-    animations: "disabled",
-  })
+  await capture("07-native-page", nativeDialog)
   await assistance.click()
   await page.getByRole("option", { name: "Wait for me to verify" }).click()
   await expect(assistance).toContainText("Wait for me to verify")
@@ -230,19 +233,14 @@ test("web-assist capability, preference, and verification recovery in Chromium",
       name: "Manage verification reminders",
     }),
   ).toBeVisible()
-  await nativeSection.screenshot({
-    path: testInfo.outputPath("after-account.png"),
-  })
+  await capture("after-account", nativeSection)
   await automatic.click()
   await expect(automatic).not.toBeChecked()
   await expect(assistance).toHaveCount(0)
   await expect(
     nativeSection.getByText(/Automatic check-in is off for this account/),
   ).toBeVisible()
-  await nativeDialog.screenshot({
-    path: testInfo.outputPath("10-native-off.png"),
-    animations: "disabled",
-  })
+  await capture("10-native-off", nativeDialog)
   await automatic.click()
   await expect(assistance).toContainText("Wait for me to verify")
   await assistance.click()
@@ -310,7 +308,7 @@ test("web-assist capability, preference, and verification recovery in Chromium",
   }, MENU_ITEM_IDS.AUTO_CHECKIN)
   await expect(
     page.getByRole("button", { name: "Continue on check-in page" }),
-  ).toHaveCount(3)
+  ).toHaveCount(2)
   const nativeResult = page
     .getByRole("row")
     .filter({ hasText: "Native PM-Plan fixture" })
@@ -320,10 +318,7 @@ test("web-assist capability, preference, and verification recovery in Chromium",
   await expect(
     nativeResult.getByRole("button", { name: "Change global default" }),
   ).toBeVisible()
-  await nativeResult.screenshot({
-    path: testInfo.outputPath("08-native-result.png"),
-    animations: "disabled",
-  })
+  await capture("08-native-result", nativeResult)
   const resultsRow = page
     .getByRole("row")
     .filter({ hasText: "Web assist supported fixture" })
@@ -342,28 +337,26 @@ test("web-assist capability, preference, and verification recovery in Chromium",
       .filter({ hasText: "API-only fixture" })
       .getByRole("button", { name: "Continue on check-in page" }),
   ).toHaveCount(0)
-  await resultsRow.screenshot({
-    path: testInfo.outputPath("03-verification-failure-recovery-off.png"),
-    animations: "disabled",
-  })
+  await capture("03-verification-failure-recovery-off", resultsRow)
   const newApiRow = page.getByRole("row").filter({ hasText: "New API fixture" })
+  await expect(
+    newApiRow.getByRole("button", { name: "Open account check-in page" }),
+  ).toBeVisible()
   await expect(newApiRow).toContainText(
     "Human verification is required. Open the check-in page to complete it: https://new-api.example.invalid/#/checkin",
   )
-  await newApiRow.screenshot({
-    path: testInfo.outputPath("05-new-api-verification-recovery-off.png"),
-    animations: "disabled",
-  })
+  await capture("05-new-api-verification-recovery-off", newApiRow)
 
   await page.setViewportSize({ width: 760, height: 1000 })
   await resultsRow.getByRole("button", { name: "More" }).click()
   await expect(
     page.getByRole("menuitem", { name: "Manual sign-in" }),
   ).toBeVisible()
-  await page.screenshot({
-    path: testInfo.outputPath("06-verification-recovery-narrow.png"),
-    animations: "disabled",
-  })
+  await capture(
+    "06-verification-recovery-narrow",
+    page.getByRole("menuitem", { name: "Manual sign-in" }),
+    true,
+  )
   await page.keyboard.press("Escape")
   await page.setViewportSize({ width: 1360, height: 1000 })
 
@@ -394,10 +387,7 @@ test("web-assist capability, preference, and verification recovery in Chromium",
     "Automatic verification is still attempted when off",
   )
   await expect(assistSetting.getByRole("switch")).not.toBeChecked()
-  await assistSetting.screenshot({
-    path: testInfo.outputPath("09-global-setting.png"),
-    animations: "disabled",
-  })
+  await capture("09-global-setting", assistSetting)
   const pageReminder = settingsPage.getByRole("switch", {
     name: "In-page reminders",
     exact: true,
@@ -405,10 +395,7 @@ test("web-assist capability, preference, and verification recovery in Chromium",
   await expect(pageReminder).toHaveCount(0)
   await assistSetting.getByRole("switch").click()
   await expect(pageReminder).toBeChecked()
-  await settingsPage.screenshot({
-    path: testInfo.outputPath("after-checkin.png"),
-    animations: "disabled",
-  })
+  await capture("after-checkin", pageReminder, true)
   const browserReminder = settingsPage.getByRole("switch", {
     name: "Browser notifications",
     exact: true,
@@ -440,10 +427,7 @@ test("web-assist capability, preference, and verification recovery in Chromium",
   await expect(notificationReminder).not.toBeChecked()
   await settingsPage.setViewportSize({ width: 390, height: 844 })
   await panel.scrollIntoViewIfNeeded()
-  await panel.screenshot({
-    path: testInfo.outputPath("after-quiet-narrow.png"),
-    animations: "disabled",
-  })
+  await capture("after-quiet-narrow", panel)
   await panel.getByRole("button", { name: "Reset", exact: true }).click()
   await expect(notificationReminder).toBeChecked()
   await settingsPage.setViewportSize({ width: 1360, height: 1000 })
@@ -456,10 +440,7 @@ test("web-assist capability, preference, and verification recovery in Chromium",
   )
   await expect(panel).toBeInViewport()
   await expect(notificationReminder).toBeChecked()
-  await settingsPage.screenshot({
-    path: testInfo.outputPath("after-reminders.png"),
-    animations: "disabled",
-  })
+  await capture("after-reminders", panel, true)
   await expect(
     settingsPage.getByText("Task notifications", { exact: true }).first(),
   ).toBeVisible()
@@ -484,10 +465,7 @@ test("web-assist capability, preference, and verification recovery in Chromium",
   await expect(
     enabledRow.getByRole("button", { name: "Change global default" }),
   ).toHaveCount(0)
-  await page.screenshot({
-    path: testInfo.outputPath("04-verification-failure-recovery-on.png"),
-    animations: "disabled",
-  })
+  await capture("04-verification-failure-recovery-on", enabledRow, true)
 
   expect(extensionDir).toContain("chrome-mv3")
 })
@@ -503,7 +481,8 @@ for (const [methodId, defaultPath] of recoveryMethods) {
     page,
     context,
     extensionId,
-  }, testInfo) => {
+    extensionDir,
+  }) => {
     await forceExtensionLanguage(page, "en")
     await stubLlmMetadataIndex(context)
     const worker = await getServiceWorker(context)
@@ -595,9 +574,12 @@ for (const [methodId, defaultPath] of recoveryMethods) {
               : row.getByRole("button", { name: "Continue on check-in page" })
           await expect(action).toBeVisible()
           if (index === 0)
-            await page.screenshot({
-              path: testInfo.outputPath(`recovery-${width}.png`),
-              animations: "disabled",
+            await captureVisualViews({
+              page,
+              ready: action,
+              extensionDir,
+              id: `recovery-${methodId.split(":")[0]}-${width}`,
+              useConfiguredViews: false,
             })
           const [opened] = await Promise.all([
             context.waitForEvent("page", { timeout: 10000 }),

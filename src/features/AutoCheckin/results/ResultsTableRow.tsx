@@ -68,7 +68,8 @@ export default function ResultsTableRow({
     supportsCheckInWebAssist(result.methodId, account?.baseUrl)
   const shouldRecommendWebAssist =
     offerManualRecovery &&
-    account?.checkIn.continueWhenVerificationRequired === undefined &&
+    account !== undefined &&
+    account.checkIn.continueWhenVerificationRequired === undefined &&
     globalWebAssistEnabled !== true
 
   const getTroubleshootingHintLabel = (

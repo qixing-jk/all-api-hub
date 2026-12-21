@@ -28,6 +28,9 @@ import enAccountDialog from "~/locales/en/accountDialog.json"
 import enAutoCheckin from "~/locales/en/autoCheckin.json"
 import enCommon from "~/locales/en/common.json"
 import { mergeCheckInDiscoveryResults } from "~/services/checkin/autoCheckin/domain"
+import * as notifications from "~/services/notifications/browserNotificationAvailability"
+import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
+import { userPreferences } from "~/services/preferences/userPreferences"
 import { SITE_TYPE_MISMATCH_OUTCOMES } from "~/services/siteDetection/siteTypeMismatch"
 import { AuthTypeEnum } from "~/types"
 import { testI18n } from "~~/tests/test-utils/i18n"
@@ -1728,6 +1731,49 @@ describe("AccountDialog AccountForm", () => {
     },
   )
 
+  it.each([
+    ["quiet", "available", "shieldTurnstileAssistQuietNotice"],
+    ["notify", "available", "shieldTurnstileAssistNotify"],
+    [
+      "both",
+      "permission_required",
+      "turnstileNotificationStatus.permission_required",
+    ],
+  ] as const)(
+    "shows inherited reminder channels for %s with %s notifications",
+    async (mode, availability, label) => {
+      vi.spyOn(
+        notifications,
+        "getBrowserNotificationAvailability",
+      ).mockResolvedValue(availability)
+      vi.spyOn(userPreferences, "getPreferences").mockResolvedValue({
+        ...DEFAULT_PREFERENCES,
+        autoCheckin: {
+          ...DEFAULT_PREFERENCES.autoCheckin!,
+          continueWhenVerificationRequired: true,
+        },
+        tempWindowFallback: {
+          ...DEFAULT_PREFERENCES.tempWindowFallback!,
+          turnstileAssistPresentation: mode,
+        },
+      })
+      const props = createProps()
+      props.draft.siteType = SITE_TYPES.PMAPI
+      props.draft.checkIn = createVerificationGatedCheckIn({
+        automaticExecutionEnabled: true,
+      })
+      render(<AccountForm {...withSitePolicy(props)} />)
+      expect(await screen.findByText(`settings:refresh.${label}`)).toBeVisible()
+      expect(
+        screen.getByRole("combobox", {
+          name: "accountDialog:form.checkIn.verificationContinuation.label",
+        }),
+      ).toHaveTextContent(
+        "accountDialog:form.checkIn.verificationContinuation.inheritOn",
+      )
+    },
+  )
+
   it("shows the shared reminder mode for a local opt-in and preserves the account draft", async () => {
     const props = createProps()
     props.draft.siteType = SITE_TYPES.PMAPI
@@ -1739,13 +1785,11 @@ describe("AccountDialog AccountForm", () => {
     expect(
       await screen.findByText("settings:refresh.shieldTurnstileAssistPage"),
     ).toBeVisible()
-    await userEvent
-      .setup()
-      .click(
-        screen.getByRole("button", {
-          name: "settings:refresh.manageVerificationReminders",
-        }),
-      )
+    await userEvent.setup().click(
+      screen.getByRole("button", {
+        name: "settings:refresh.manageVerificationReminders",
+      }),
+    )
     expect(openSettingsTabInNewTab).toHaveBeenCalledWith(
       BASIC_SETTINGS_TAB_IDS.Notifications,
       {

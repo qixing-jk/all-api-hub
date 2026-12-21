@@ -1,8 +1,16 @@
 import { beforeEach, expect, it, vi } from "vitest"
 
 import { TurnstileNotificationStatus } from "~/features/BasicSettings/components/tabs/Notifications/TurnstileNotificationStatus"
+import { useBrowserNotificationAvailability } from "~/hooks/useBrowserNotificationAvailability"
 import { BROWSER_NOTIFICATION_AVAILABILITY } from "~/services/notifications/browserNotificationAvailability"
-import { fireEvent, render, screen, waitFor } from "~~/tests/test-utils/render"
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from "~~/tests/test-utils/render"
 
 const { availability, request, openSettings } = vi.hoisted(() => ({
   availability: vi.fn(),
@@ -33,6 +41,38 @@ beforeEach(() => {
     .mockResolvedValue(BROWSER_NOTIFICATION_AVAILABILITY.PermissionRequired)
   request.mockReset()
   openSettings.mockReset()
+})
+
+it("ignores a stale permission result after disabling and re-enabling reminders", async () => {
+  let resolvePrevious!: (value: string) => void
+  availability.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        resolvePrevious = resolve
+      }),
+  )
+  const { result, rerender } = renderHook(
+    ({ enabled }: { enabled: boolean }) =>
+      useBrowserNotificationAvailability(enabled),
+    {
+      initialProps: { enabled: true },
+      withUserPreferencesProvider: false,
+      withThemeProvider: false,
+    },
+  )
+  rerender({ enabled: false })
+  rerender({ enabled: true })
+  await waitFor(() =>
+    expect(result.current[0]).toBe(
+      BROWSER_NOTIFICATION_AVAILABILITY.PermissionRequired,
+    ),
+  )
+  await act(async () =>
+    resolvePrevious(BROWSER_NOTIFICATION_AVAILABILITY.Available),
+  )
+  expect(result.current[0]).toBe(
+    BROWSER_NOTIFICATION_AVAILABILITY.PermissionRequired,
+  )
 })
 
 it.each([

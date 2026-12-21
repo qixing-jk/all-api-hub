@@ -5,6 +5,7 @@
       "checkOnSite": "Check on site",
       "continueOnPage": "チェックインページで続行",
       "devModeHint": "開発モード: テスト用にアクションボタンを常に表示します。",
+      "openAccountCheckInPage": "アカウントのチェックインページを開く",
       "openExternal": "外部チェックイン",
       "openFailedManual": "失敗した全アカウントのチェックインページを開く",
       "openManual": "手動チェックイン",
@@ -86,7 +87,7 @@
     },
     "hints": {
       "invalidAccessToken": "対処方法: Access Token の有効期限が切れている可能性があります。サイトに再ログインしてから、「アカウント管理 → アカウント編集」で Access Token を自動再認識 / 更新してください。自動認識後も問題が続く場合は、Access Token を手動で取得して更新してください。",
-      "manualVerificationRequired": "チェックインページを開き、本人が認証を完了してから戻って再試行してください。拡張機能が認証を代行することはありません。",
+      "manualVerificationRequired": "サイトを開いて自動チェックが終わるまで待ち、手動認証を求められた場合はご自身で完了してください。再試行する前に、本日のチェックインが済んでいるか確認してください。",
       "noTabWithId": "ヒント: 拡張機能が自動で開いたタブ / ウィンドウは閉じないでください。短時間後に拡張機能が自動で閉じます。手動で閉じる必要がある場合は、少なくとも 1 分待ってから閉じてください。",
       "openExternalCheckIn": "既定では未完了の外部チェックインだけを開きます。Ctrl/Cmd で全件、Shift で新しいウィンドウに開きます。",
       "openFailedManualNewWindow": "直近の自動チェックインに失敗した全アカウントについて、各サイトのチェックインページを開きます。Shift キーを押しながらクリックすると、新しいウィンドウで開きます。",

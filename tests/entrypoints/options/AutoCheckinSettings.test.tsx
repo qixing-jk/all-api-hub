@@ -12,6 +12,7 @@ import {
   AUTO_CHECKIN_SCHEDULE_MODE,
   type AutoCheckinPreferences,
 } from "~/types/autoCheckin"
+import * as navigation from "~/utils/navigation"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 import {
   act,
@@ -172,6 +173,22 @@ describe("AutoCheckinSettings", () => {
       turnstileAssistPresentation: "notify",
     })
     expect(updateAutoCheckin).not.toHaveBeenCalled()
+    const openSettings = vi
+      .spyOn(navigation, "openSettingsTab")
+      .mockResolvedValue(undefined)
+    try {
+      await userEvent.setup().click(
+        screen.getByRole("button", {
+          name: "settings:refresh.manageVerificationReminders",
+        }),
+      )
+      expect(openSettings).toHaveBeenCalledWith("notifications", {
+        preserveHistory: true,
+        anchor: "shield-turnstile-assist",
+      })
+    } finally {
+      openSettings.mockRestore()
+    }
   })
 
   it("allows discarding an invalid draft even when stored settings are default", async () => {

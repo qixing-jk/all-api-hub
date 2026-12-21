@@ -20,6 +20,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu"
+import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import { ProductAnalyticsScope } from "~/contexts/ProductAnalyticsScopeContext"
 import type { ResultsTableActionsProps } from "~/features/AutoCheckin/results/ResultsTable.types"
 import { useCheckInRedetection } from "~/features/CheckIn/useCheckInRedetection"
@@ -155,6 +156,14 @@ export default function ResultsTableRowActions({
     result.reasonCode === AUTO_CHECKIN_SKIP_REASON.METHOD_UNSUPPORTED ||
     result.reasonCode === AUTO_CHECKIN_SKIP_REASON.NO_AVAILABLE_METHOD ||
     result.reasonCode === AUTO_CHECKIN_SKIP_REASON.NO_PROVIDER
+  // New API may discover a different page. Manual navigation uses the current
+  // account route, never a URL from a historical result message.
+  const manualActionLabel =
+    openingManualAccountId === accountId
+      ? t("common:status.opening")
+      : result.methodId === AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn
+        ? t("execution.actions.openAccountCheckInPage")
+        : t("execution.actions.continueOnPage")
   const showDirectManualAction = Boolean(
     !showDirectFeedback &&
     !showCheckOnSiteAction &&
@@ -221,16 +230,10 @@ export default function ResultsTableRowActions({
             variant="outline"
             loading={openingManualAccountId === accountId}
             onClick={() => onOpenManualSignIn(accountId)}
-            title={
-              openingManualAccountId === accountId
-                ? t("common:status.opening")
-                : t("execution.actions.continueOnPage")
-            }
+            title={manualActionLabel}
             leftIcon={<WorkflowTransitionIcon className="h-3.5 w-3.5" />}
           >
-            {openingManualAccountId === accountId
-              ? t("common:status.opening")
-              : t("execution.actions.continueOnPage")}
+            {manualActionLabel}
           </DirectResultActionButton>
         )}
         <ProductAnalyticsScope
