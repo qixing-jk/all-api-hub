@@ -1,32 +1,12 @@
 import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import { compareDecimal, parseDecimal } from "~/services/amounts/decimal"
-import { executeAuthenticatedSub2ApiRequest } from "~/services/apiService/sub2api/auth/authLifecycle"
-import { createCheckInCodeEnvelopeParser } from "~/services/apiService/sub2api/checkin/codeEnvelope"
-import { postSub2ApiCheckIn } from "~/services/apiService/sub2api/checkin/mutationRequest"
-import { assertCompatibleSiblingStatusDto } from "~/services/apiService/sub2api/checkin/siblingStatusContracts"
-import {
-  PASSIVE_CHECK_IN_AUTH,
-  readAuthenticatedCheckInStatus,
-  type Sub2ApiCheckInStatusAuth,
-} from "~/services/apiService/sub2api/checkin/statusAuthentication"
-import {
-  SUB2API_CHECK_IN_RECOVERY_REASONS,
-  Sub2ApiCheckInRecoveryBlockedError,
-} from "~/services/apiService/sub2api/checkin/unauthorizedRecovery"
-import { fetchApiResponse } from "~/services/apiTransport/request"
-import type {
-  ApiServiceRequest,
-  ApiTransportResponse,
-} from "~/services/apiTransport/type"
-import {
-  getCheckInDayDispatchDeadline,
-  isCheckInObservationCurrent,
-  readCurrentDatedCheckInObservation,
-  resolveDatedCheckInObservation,
-} from "~/services/checkin/statusObservation"
-import { getDayKeyFromUnixSeconds } from "~/utils/core/dayKey"
+import type { ApiTransportResponse } from "~/services/apiTransport/type"
+import { resolveDatedCheckInObservation } from "~/services/checkin/statusObservation"
 import { isRecord } from "~/utils/core/object"
 
+import { createCheckInCodeEnvelopeParser } from "./codeEnvelope"
+import { createDatedCheckIn } from "./datedCheckIn"
+import { assertCompatibleSiblingStatusDto } from "./siblingStatusContracts"
 import {
   TOKEN_FUTURE_CHECK_IN_ENDPOINT,
   TOKEN_FUTURE_CHECK_IN_RESET_TIME_ZONE,
@@ -105,100 +85,16 @@ export function parseTokenFutureClaim(
   }
 }
 
-/** Retry only a status read that crossed Beijing midnight. */
-async function readStatus(request: ApiServiceRequest) {
-  const status = await readCurrentDatedCheckInObservation(
-    async (requestedAt) => {
-      const response = await fetchApiResponse(request, {
-        endpoint: tokenFutureStatusRoute(),
-        options: { method: "GET", cache: "no-store" },
-      })
-      return parseTokenFutureStatus(response, requestedAt)
-    },
-  )
-  if (!status) throw invalidResponse(TOKEN_FUTURE_CHECK_IN_ENDPOINT)
-  return status
-}
+export const tokenFutureCheckIn = createDatedCheckIn({
+  endpoint: TOKEN_FUTURE_CHECK_IN_ENDPOINT,
+  resetTimeZone: TOKEN_FUTURE_CHECK_IN_RESET_TIME_ZONE,
+  statusRoute: tokenFutureStatusRoute,
+  invalidResponse,
+  parseStatus: parseTokenFutureStatus,
+  parseClaim: parseTokenFutureClaim,
+})
 
-/** Passive by default; selected execution owns any matching-account recovery. */
-export function fetchTokenFutureStatus(
-  request: ApiServiceRequest,
-  auth?: Sub2ApiCheckInStatusAuth,
-) {
-  return readAuthenticatedCheckInStatus(
-    request,
-    TOKEN_FUTURE_CHECK_IN_ENDPOINT,
-    readStatus,
-    auth,
-  )
-}
-
-/** Submit once, after current-day and current-account admission. Never replay a lost claim. */
-export function performTokenFutureClaim(
-  request: ApiServiceRequest,
-  admission: ReturnType<typeof parseTokenFutureStatus>,
-  options: {
-    revalidateAccount?: () => Promise<boolean>
-    onAdmitted?: (mutation: {
-      startedAt: number
-      resetTimeZone: string
-    }) => void
-  } = {},
-) {
-  return executeAuthenticatedSub2ApiRequest(
-    request,
-    TOKEN_FUTURE_CHECK_IN_ENDPOINT,
-    async (authenticated) => {
-      const revalidate = async () => {
-        if (options.revalidateAccount && !(await options.revalidateAccount()))
-          throw new Sub2ApiCheckInRecoveryBlockedError(
-            SUB2API_CHECK_IN_RECOVERY_REASONS.PreconditionFailed,
-          )
-      }
-      await revalidate()
-      const status = isCheckInObservationCurrent(
-        admission.observedAt,
-        TOKEN_FUTURE_CHECK_IN_RESET_TIME_ZONE,
-      )
-        ? admission
-        : await readStatus({ ...authenticated, observer: undefined })
-      if (status.checkedInToday || !status.enabled)
-        return { kind: "observed" as const, status }
-      const requestedAt = Date.now()
-      const dispatchDeadlineAt = getCheckInDayDispatchDeadline(
-        getDayKeyFromUnixSeconds(
-          status.observedAt / 1000,
-          TOKEN_FUTURE_CHECK_IN_RESET_TIME_ZONE,
-        ),
-        TOKEN_FUTURE_CHECK_IN_RESET_TIME_ZONE,
-        requestedAt,
-      )
-      if (dispatchDeadlineAt <= requestedAt)
-        throw new Sub2ApiCheckInRecoveryBlockedError(
-          SUB2API_CHECK_IN_RECOVERY_REASONS.StatusUnavailable,
-        )
-      const response = await postSub2ApiCheckIn(
-        authenticated,
-        TOKEN_FUTURE_CHECK_IN_ENDPOINT,
-        {
-          body: "{}",
-          dispatchDeadlineAt,
-          beforeDispatch: async () => {
-            await revalidate()
-            const startedAt = Date.now()
-            if (startedAt >= dispatchDeadlineAt)
-              throw new Sub2ApiCheckInRecoveryBlockedError(
-                SUB2API_CHECK_IN_RECOVERY_REASONS.StatusUnavailable,
-              )
-            options.onAdmitted?.({
-              startedAt,
-              resetTimeZone: TOKEN_FUTURE_CHECK_IN_RESET_TIME_ZONE,
-            })
-          },
-        },
-      )
-      return parseTokenFutureClaim(response, requestedAt)
-    },
-    PASSIVE_CHECK_IN_AUTH,
-  )
-}
+export const {
+  fetchStatus: fetchTokenFutureStatus,
+  performClaim: performTokenFutureClaim,
+} = tokenFutureCheckIn

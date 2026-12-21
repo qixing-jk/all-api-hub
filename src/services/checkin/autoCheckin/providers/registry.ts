@@ -61,10 +61,6 @@ import {
   GOGOGO_CHECK_IN_STATUS_ENDPOINT,
 } from "~/services/apiService/sub2api/checkin/gogogoCheckInProtocol"
 import {
-  createHiyoCheckInStatusEndpoint,
-  resolveHiyoCheckInTimezone,
-} from "~/services/apiService/sub2api/checkin/hiyoCheckInProtocol"
-import {
   HUBWAY_CHECK_IN_RESET_TIME_ZONE,
   HUBWAY_CHECK_IN_STATUS_ENDPOINT,
 } from "~/services/apiService/sub2api/checkin/hubwayCheckInProtocol"
@@ -82,6 +78,10 @@ import {
   NEXAVLINKS_CHECK_IN_PAGE_PATH,
   resolveNexaVlinksCheckInTimezone,
 } from "~/services/apiService/sub2api/checkin/nexavlinksCheckInProtocol"
+import {
+  rootCheckInStatusRoute,
+  YBO_CHECK_IN_RESET_TIME_ZONE,
+} from "~/services/apiService/sub2api/checkin/rootCheckInProtocol"
 import {
   TOKEN_FUTURE_CHECK_IN_RESET_TIME_ZONE,
   tokenFutureStatusRoute,
@@ -182,6 +182,7 @@ type CheckInMethodSourceNameKey = `methods.sources.${
   | "sub2apiPro"
   | "toolcode"
   | "hiyo"
+  | "ybo"
   | "bizDecipher"
   | "aiRouter"
   | "daigua"
@@ -244,6 +245,7 @@ export const NON_REPEAT_SAFE_CHECKIN_METHOD_IDS: ReadonlySet<CheckInMethodId> =
   new Set([
     AUTO_CHECKIN_METHOD_IDS.BizDecipherFreeCheckIn,
     AUTO_CHECKIN_METHOD_IDS.HiyoDailyCheckIn,
+    AUTO_CHECKIN_METHOD_IDS.YboDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.DaiguaDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.LoxoDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.SidruneDailyCheckIn,
@@ -687,6 +689,25 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     legacy: false,
     newAccountCompatibility: false,
   },
+  [AUTO_CHECKIN_METHOD_IDS.YboDailyCheckIn]: {
+    presentation: { sourceNameKey: "methods.sources.ybo" },
+    discoveryOrigins: ["https://ybo50.cloud"],
+    unknownDiscoveryPriority: CHECK_IN_DISCOVERY_PRIORITIES.Generic,
+    id: AUTO_CHECKIN_METHOD_IDS.YboDailyCheckIn,
+    siteTypes: [SITE_TYPES.SUB2API],
+    source: {
+      kind: AUTO_CHECKIN_METHOD_SOURCE_KINDS.ThirdParty,
+      sourceName: "YBO",
+    },
+    resetTimeZone: YBO_CHECK_IN_RESET_TIME_ZONE,
+    reportsResetTimeZone: true,
+    supportsStatusReadback: true,
+    feedbackStatusRoutes: (): FeedbackStatusRoutes => [
+      { path: rootCheckInStatusRoute() },
+    ],
+    legacy: false,
+    newAccountCompatibility: false,
+  },
   [AUTO_CHECKIN_METHOD_IDS.HiyoDailyCheckIn]: {
     presentation: { sourceNameKey: "methods.sources.hiyo" },
     // Deployment observation: apiService/sub2api/checkin/hiyoCheckIn.ts.
@@ -703,7 +724,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     },
     supportsStatusReadback: true,
     feedbackStatusRoutes: (): FeedbackStatusRoutes => [
-      { path: createHiyoCheckInStatusEndpoint(resolveHiyoCheckInTimezone()) },
+      { path: rootCheckInStatusRoute() },
     ],
     legacy: false,
     newAccountCompatibility: false,

@@ -255,6 +255,35 @@ const protocols = [
   linxiProtocol,
   gogogoProtocol,
   {
+    name: "YBO",
+    methodId: AUTO_CHECKIN_METHOD_IDS.YboDailyCheckIn,
+    statusPath: "/api/v1/checkin",
+    claimPath: "/api/v1/checkin",
+    status: (checked: boolean) => ({
+      enabled: true,
+      eligible: !checked,
+      claimed_today: checked,
+      today: checked
+        ? {
+            biz_date: getDayKeyFromUnixSeconds(
+              Date.now() / 1000,
+              "Asia/Shanghai",
+            ),
+            reward_cents: 137,
+          }
+        : null,
+      server_date: getDayKeyFromUnixSeconds(Date.now() / 1000, "Asia/Shanghai"),
+    }),
+    receipt: () => ({
+      replayed: false,
+      server_date: getDayKeyFromUnixSeconds(Date.now() / 1000, "Asia/Shanghai"),
+      record: {
+        biz_date: getDayKeyFromUnixSeconds(Date.now() / 1000, "Asia/Shanghai"),
+        reward_cents: 137,
+      },
+    }),
+  },
+  {
     name: "TokenFuture",
     methodId: AUTO_CHECKIN_METHOD_IDS.TokenFutureDailyCheckIn,
     statusPath: "/api/v1/user/checkin",

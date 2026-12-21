@@ -2,6 +2,7 @@ import {
   type CHECK_IN_METHOD_STATUS_OUTCOMES,
   type CHECK_IN_PROVIDER_READINESS_REASONS,
 } from "~/constants/checkIn"
+import type { CheckInDiscoveryReads } from "~/services/apiService/sub2api/checkin/statusRequest"
 import type {
   ApiServiceRequest,
   ApiTransportRequestObserver,
@@ -33,6 +34,8 @@ export interface AutoCheckinProviderReadContext {
   request?: ApiServiceRequest
   signal?: AbortSignal
   observedAt: number
+  /** Scoped to one passive discovery of one account. Never reused by execution or readback. */
+  discoveryReads?: CheckInDiscoveryReads
   /** The caller checks the read interval and bounds rollover retries when selected. */
   dayBoundaryGuardOwner?: (typeof CHECK_IN_STATUS_DAY_GUARD_OWNERS)[keyof typeof CHECK_IN_STATUS_DAY_GUARD_OWNERS]
 }
