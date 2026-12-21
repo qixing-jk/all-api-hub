@@ -18,6 +18,8 @@
 
 ## Troubleshoot with shield bypass history
 
+To get a reminder when you need to take over a check-in, login, or other operation, go to **Settings → Notifications → Manual verification reminders** and select **In-page reminders** or **Browser notifications**. Click the reminder to open the verification window.
+
 To find out why a temporary page opened, or why it did not open, go to **Settings → Data Refresh** and select **Shield bypass history** beside the **Website verification assistance** heading. The history dialog stays closed until you open it.
 
 You can also select **View shield bypass history** from account warnings about shield bypass, automatic-bypass restriction reminders, check-in results that mention failed verification or a closed temporary page, and the helper prompt on a temporary page.

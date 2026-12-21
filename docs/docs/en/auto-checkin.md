@@ -9,7 +9,7 @@
 - **Check-in status detection**: Adding or refreshing an account automatically detects whether its site has a check-in entry point. There is no manual "check-in detection" switch.
 - **Custom check-in entry point**: If the page is not at the standard path, enter an External Check-in Site URL under the account's Check-in Settings.
 - **Automatic scheduling**: Uses browser background scheduling for a regular **once-per-day** automatic check-in and optional same-day retries for eligible failed or unconfirmed results.
-- **Execution result**: Saves the latest result with success, failure, skip reasons, last run time, and next schedule. This is not a multi-day history log.
+- **Execution result**: The Automatic Check-in page shows the latest result, including successes, failures, reasons for skipping accounts, the last run time, and the next scheduled run. The extension keeps only the latest result.
 
 ## Requirements
 
@@ -36,7 +36,7 @@
 
 ### 2. Global Time Window
 
-Under **Settings → Check-in & Redemption → Automatic Check-in**:
+Under **Settings → Check-in & Redeem → Automatic Check-in**:
 
 | Option | Description |
 |------|------|
@@ -102,7 +102,19 @@ If the selected method requires website login, open its configuration from the c
 
 ### Website verification and rewards
 
-When prompted for manual verification, follow the instructions on the website. For methods that can resume after website verification, **After verification blocks check-in** controls whether the extension waits and continues the same attempt. After a timeout, open the site from the results page to check in manually.
+An account's automatic check-in switch determines whether it participates in automatic tasks. Even with the switch off, refreshing the account can still retrieve its check-in status if the extension has matched a method that supports status checks.
+
+Under **Check-in & Redeem**, **Continue check-in when manual verification is needed** is off by default. When editing an account, you can choose **End this attempt** or **Wait for me to verify** for that account. Choose **Use global** to follow the global setting.
+
+- On New API, DaiGua, and Luna AI, Turnstile verification may succeed automatically. The extension tries automatic verification with either setting. If you need to intervene, the extension ends the attempt when waiting is off and keeps the page open for you when waiting is on.
+- PM-Plan and NexaVlinks require manual verification. The same applies to PM-API and Loxo when the site explicitly requests it. With waiting off, the extension prompts you to check in manually. With waiting on, it tries to open the check-in page and click the check-in button.
+- When you enable waiting, you can select **In-page reminders**, **Browser notifications**, or both. Browser notifications require permission. Click a reminder to open the verification window. These settings are shared with **Notifications → Manual verification reminders** and apply to check-ins, logins, and other operations across all accounts. If both channels are off or no reminder reaches you, the extension does not extend the wait. You can still open the page from the check-in results and complete verification manually.
+- If you enable waiting for just one account, select **Manage verification reminders** in the account editor. Task notifications sent after scheduled check-ins are configured separately.
+- **Data Refresh → Website verification assistance** controls whether automatic tasks can open temporary pages. Check-in preferences cannot override **Allow automatic tasks to open temporary pages** when it is off.
+
+Newly added PM-Plan accounts and new PM-API accounts that require a CAPTCHA use the standard automatic check-in defaults. Existing accounts keep their settings. Choosing to wait for verification does not enable automatic check-in for the account.
+
+You must complete the CAPTCHA yourself. If the result asks for manual verification, select **Continue on check-in page**. On narrow screens, choose **Manual sign-in** under **More**. For New API, **Open account check-in page** uses the account's current check-in URL, which may differ from the page last detected automatically. Check whether you've already checked in today before deciding whether to retry.
 
 If the site requires you to unlock check-in, check its eligibility requirements. Use the site for missed days, paid draws, or additional rewards.
 
