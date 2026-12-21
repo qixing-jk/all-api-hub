@@ -31,8 +31,12 @@ function Comparison() {
 }
 it("omits an empty compact summary and distinguishes very small shares from zero", async () => {
   const weights = { input: 0, output: 0, cacheRead: null, cacheWrite: null }
-  const { rerender } = render(<WeightSummary compact weights={weights} />)
-  expect(screen.queryByText(/%/)).toBeNull()
+  const { container, rerender } = render(
+    <WeightSummary compact weights={{ ...weights, input: 1, output: 3 }} />,
+  )
+  expect(await screen.findByText("· 25/75")).toBeVisible()
+  rerender(<WeightSummary compact weights={weights} />)
+  expect(container).toBeEmptyDOMElement()
   rerender(
     <WeightSummary weights={{ ...weights, input: 100, output: 0.001 }} />,
   )

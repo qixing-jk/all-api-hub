@@ -233,13 +233,14 @@ export function useAllAccountsModelData(
       targets: typeof loadTargets,
       { fullRefresh }: { fullRefresh: boolean },
     ) => {
-      // Invalidate shared provider snapshots once, before any account starts a
-      // replacement fetch, so one refresh preserves cross-account coalescing.
+      // Only full refreshes replace shared snapshots. Invalidate each once
+      // before fetching so accounts can still share the replacement request.
       const invalidated = new Set<() => void>()
       for (const target of targets) {
         if (
+          fullRefresh &&
           target.readiness.route ===
-          MODEL_LIST_ACCOUNT_SOURCE_ROUTES.DirectPricing
+            MODEL_LIST_ACCOUNT_SOURCE_ROUTES.DirectPricing
         ) {
           const invalidate = target.readiness.modelPricing.invalidateCache
           if (invalidate && !invalidated.has(invalidate)) {

@@ -1213,6 +1213,50 @@ describe("useModelData all-accounts loading", () => {
     },
   )
 
+  it("keeps shared AIHubMix snapshots when retrying one failed account", async () => {
+    const fetchPricing = vi.fn().mockImplementation(async ({ accountId }) => {
+      if (accountId === "retry-failed") throw new Error("offline")
+      return pricedCatalog("healthy")
+    })
+    const invalidate = vi.fn()
+    const capabilities = createMockSiteTypeCapabilities(fetchPricing, {
+      siteType: SITE_TYPES.AIHUBMIX,
+    })
+    capabilities.account.modelPricing.invalidateCache = invalidate
+    vi.mocked(getSiteTypeCapabilities).mockReturnValue(capabilities)
+    const accounts = ["retry-healthy", "retry-failed"].map((id) =>
+      createDisplayAccount({ id, siteType: SITE_TYPES.AIHUBMIX }),
+    )
+    const { result } = renderHook(
+      () =>
+        useModelData({ selectedSource: createAllAccountsSource(), accounts }),
+      { wrapper: createWrapper() },
+    )
+    await waitFor(
+      () =>
+        expect(
+          result.current.accountQueryStates.map(({ hasError }) => hasError),
+        ).toEqual([false, true]),
+      { timeout: 3000 },
+    )
+    fetchPricing.mockClear().mockResolvedValue(pricedCatalog("recovered"))
+    await act(async () => {
+      await result.current.retryFailedAccounts!()
+    })
+    expect(fetchPricing).toHaveBeenCalledOnce()
+    expect(fetchPricing).toHaveBeenCalledWith(
+      expect.objectContaining({ accountId: "retry-failed" }),
+    )
+    expect(invalidate).not.toHaveBeenCalled()
+    await waitFor(() =>
+      expect(
+        result.current.pricingContexts.map(
+          ({ pricing }) => pricing.data[0]?.model_name,
+        ),
+      ).toEqual(["healthy", "recovered"]),
+    )
+  })
+
   it("combines ordinary pricing with one provider-wide catalog for repeated provider accounts", async () => {
     const fetchOrdinaryPricing = vi.fn().mockResolvedValue({
       data: [

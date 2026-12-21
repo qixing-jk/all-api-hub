@@ -637,6 +637,7 @@ export default function ModelList(props: {
                 (!selectedSource ||
                   (selectedSource.kind ===
                     MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT &&
+                    modelListData.accounts.length > 1 &&
                     totalModels > 0) ||
                   displayedModels.length > 0 ||
                   totalModels > missingPriceCount ||

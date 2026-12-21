@@ -610,6 +610,24 @@ describe("ModelList", () => {
     )
   })
 
+  it("omits comparison for an unmatched unpriced plaza with no other account", () => {
+    const fixture = createModelListData()
+    const account = { ...ACCOUNT, siteType: "sub2api" }
+    mockUseModelListData.mockReturnValue({
+      ...fixture,
+      accounts: [account],
+      currentAccount: account,
+      selectedSource: { ...ACCOUNT_SOURCE, account },
+      searchTerm: "other-model",
+      missingPriceCount: fixture.totalModels,
+      filteredModels: [],
+    })
+    render(<ModelList />)
+    expect(
+      screen.queryByTestId(MODEL_LIST_TEST_IDS.headerPriceComparisonButton),
+    ).not.toBeInTheDocument()
+  })
+
   it("keeps the search when comparing beyond an unpriced account with no local matches", async () => {
     const fixture = createModelListData()
     mockUseModelListData.mockReturnValue({
