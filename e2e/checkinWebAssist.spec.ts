@@ -470,6 +470,96 @@ test("web-assist capability, preference, and verification recovery in Chromium",
   expect(extensionDir).toContain("chrome-mv3")
 })
 
+test("pending verification keeps status checks and account navigation separate", async ({
+  page,
+  context,
+  extensionId,
+  extensionDir,
+}) => {
+  await forceExtensionLanguage(page, "en")
+  await stubLlmMetadataIndex(context)
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  const worker = await getServiceWorker(context)
+  const methodId = AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn
+  await context.route("https://new-api.example.invalid/**", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: "<main>Account page</main>",
+    }),
+  )
+  const account = createStoredAccount({
+    id: "pending-verification",
+    site_name: "Pending New API",
+    site_type: SITE_TYPES.NEW_API,
+    site_url: "https://new-api.example.invalid",
+    checkIn: {
+      automaticExecutionEnabled: true,
+      selection: { mode: "manual", methodId },
+    },
+  })
+  await seedUserPreferences(worker, {
+    refreshOnOpen: false,
+    autoCheckin: {
+      ...DEFAULT_PREFERENCES.autoCheckin!,
+      globalEnabled: false,
+      pretriggerDailyOnUiOpen: false,
+    },
+  })
+  await seedStoredAccounts(worker, [account])
+  await seedAutoCheckinStatus(worker, {
+    perAccount: {
+      [account.id]: {
+        accountId: account.id,
+        accountName: account.site_name,
+        methodId,
+        timestamp: Date.now(),
+        status: CHECKIN_RESULT_STATUS.UNCERTAIN,
+        reconciliation: "unknown",
+        reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+        retryable: false,
+      },
+    },
+    accountsSnapshot: [],
+  } as never)
+  await page.goto(
+    `chrome-extension://${extensionId}/options.html#${MENU_ITEM_IDS.AUTO_CHECKIN}`,
+  )
+  await waitForExtensionRoot(page)
+  const row = page.getByRole("row").filter({ hasText: account.site_name })
+  for (const width of [1360, 760]) {
+    await page.setViewportSize({ width, height: 1000 })
+    await expect(row).toContainText("Pending confirmation")
+    if (width === 1360)
+      await expect(
+        row.getByRole("button", { name: "Verify status" }),
+      ).toBeVisible()
+    await row.getByRole("button", { name: "More" }).click()
+    const verify = page.getByRole("menuitem", { name: "Verify status" })
+    await expect(verify).toBeVisible()
+    await expect(page.getByRole("menuitem", { name: "Retry" })).toHaveCount(0)
+    const open = page.getByRole("menuitem", {
+      name: "Open account check-in page",
+    })
+    await expect(open).toBeVisible()
+    await captureVisualViews({
+      page,
+      ready: verify,
+      extensionDir,
+      id: `pending-verification-${width}`,
+      useConfiguredViews: false,
+    })
+    const [opened] = await Promise.all([
+      context.waitForEvent("page"),
+      open.click(),
+    ])
+    await expect(opened).toHaveURL(
+      "https://new-api.example.invalid/console/personal",
+    )
+    await opened.close()
+    await expect(row).toContainText("Pending confirmation")
+  }
+})
+
 const recoveryMethods = [
   [AUTO_CHECKIN_METHOD_IDS.NexaVlinksDailyCheckIn, "/check-in"],
   [AUTO_CHECKIN_METHOD_IDS.DaiguaDailyCheckIn, "/checkin"],

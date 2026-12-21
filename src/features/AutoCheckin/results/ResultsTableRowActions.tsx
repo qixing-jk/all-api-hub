@@ -140,7 +140,8 @@ export default function ResultsTableRowActions({
         result.retryable === false)),
   )
   const showManualAction = Boolean(
-    onOpenManualSignIn && (forceShowActions || isFailedResult),
+    onOpenManualSignIn &&
+    (forceShowActions || isFailedResult || offerManualRecovery),
   )
   const showExternalAction = Boolean(
     onOpenExternalCheckIn && canOpenExternalCheckIn,
@@ -164,7 +165,9 @@ export default function ResultsTableRowActions({
       : result.methodId === AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn
         ? t("execution.actions.openAccountCheckInPage")
         : t("execution.actions.continueOnPage")
+  // After dispatch, keep confirmation primary and offer navigation only in More.
   const showDirectManualAction = Boolean(
+    isFailedResult &&
     !showDirectFeedback &&
     !showCheckOnSiteAction &&
     offerManualRecovery &&
@@ -361,7 +364,9 @@ export default function ResultsTableRowActions({
                   <WorkflowTransitionIcon className="h-4 w-4" />
                   {openingManualAccountId === accountId
                     ? t("common:status.opening")
-                    : t("execution.actions.openManual")}
+                    : isUncertainResult && offerManualRecovery
+                      ? t("execution.actions.openAccountCheckInPage")
+                      : t("execution.actions.openManual")}
                 </DropdownMenuItem>
               ) : null}
               {showExternalAction && onOpenExternalCheckIn ? (

@@ -1302,6 +1302,8 @@ describe("AutoCheckin ResultsTable", () => {
 
   it("offers a retry when status discovery was temporarily unavailable", async () => {
     const user = userEvent.setup()
+    const onRetryAccount = vi.fn()
+    const onOpenManualSignIn = vi.fn()
     render(
       <ResultsTable
         results={[
@@ -1313,7 +1315,8 @@ describe("AutoCheckin ResultsTable", () => {
             timestamp: 1,
           },
         ]}
-        onRetryAccount={vi.fn()}
+        onRetryAccount={onRetryAccount}
+        onOpenManualSignIn={onOpenManualSignIn}
       />,
       {
         withReleaseUpdateStatusProvider: false,
@@ -1332,11 +1335,13 @@ describe("AutoCheckin ResultsTable", () => {
       screen.getByRole("button", { name: "common:actions.more" }),
     )
 
-    expect(
+    await user.click(
       screen.getByRole("menuitem", {
         name: "autoCheckin:execution.actions.retryAccount",
       }),
-    ).toBeVisible()
+    )
+    expect(onRetryAccount).toHaveBeenCalledExactlyOnceWith("status-unavailable")
+    expect(onOpenManualSignIn).not.toHaveBeenCalled()
   })
 
   it("keeps one site action in More when a direct endpoint recovery action is shown", async () => {
@@ -1456,6 +1461,61 @@ describe("AutoCheckin ResultsTable", () => {
     },
   )
 
+  it.each([
+    ["unknown", "verifyStatus"],
+    ["unavailable", "checkOnSite"],
+  ] as const)(
+    "keeps confirmation primary and offers page-only recovery for %s verification outcomes",
+    async (reconciliation, primary) => {
+      const user = userEvent.setup()
+      const onOpenManualSignIn = vi.fn()
+      const onRetryAccount = vi.fn()
+      const onVerifyAccountStatus = vi.fn()
+      const account = buildDisplaySiteData({ siteType: SITE_TYPES.NEW_API })
+      const result = {
+        accountId: account.id,
+        accountName: "Uncertain Account",
+        methodId: AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
+        status: CHECKIN_RESULT_STATUS.UNCERTAIN,
+        reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+        reconciliation,
+        timestamp: 1,
+      }
+      render(
+        <ResultsTable
+          results={[result]}
+          accountInfoById={{ [account.id]: account }}
+          onRetryAccount={onRetryAccount}
+          onVerifyAccountStatus={onVerifyAccountStatus}
+          onOpenAccountSite={vi.fn()}
+          onOpenManualSignIn={onOpenManualSignIn}
+        />,
+      )
+      expect(
+        await screen.findByTitle(`autoCheckin:execution.actions.${primary}`),
+      ).toBeInTheDocument()
+      await user.click(
+        screen.getByRole("button", { name: "common:actions.more" }),
+      )
+      expect(
+        screen.queryByRole("menuitem", {
+          name: "autoCheckin:execution.actions.retryAccount",
+        }),
+      ).not.toBeInTheDocument()
+      await user.click(
+        screen.getByRole("menuitem", {
+          name: "autoCheckin:execution.actions.openAccountCheckInPage",
+        }),
+      )
+      expect(onOpenManualSignIn).toHaveBeenCalledExactlyOnceWith(account.id)
+      expect(onRetryAccount).not.toHaveBeenCalled()
+      expect(onVerifyAccountStatus).not.toHaveBeenCalled()
+      expect(
+        screen.getByText("autoCheckin:execution.status.uncertain"),
+      ).toBeVisible()
+    },
+  )
+
   it("offers status verification for uncertain results that can read status", async () => {
     const user = userEvent.setup()
     const onVerifyAccountStatus = vi.fn()
@@ -1473,6 +1533,7 @@ describe("AutoCheckin ResultsTable", () => {
         ]}
         onRetryAccount={vi.fn()}
         onVerifyAccountStatus={onVerifyAccountStatus}
+        onOpenManualSignIn={vi.fn()}
       />,
       {
         withReleaseUpdateStatusProvider: false,
@@ -1484,6 +1545,11 @@ describe("AutoCheckin ResultsTable", () => {
     await user.click(
       await screen.findByRole("button", { name: "common:actions.more" }),
     )
+    expect(
+      screen.queryByRole("menuitem", {
+        name: "autoCheckin:execution.actions.openAccountCheckInPage",
+      }),
+    ).not.toBeInTheDocument()
     expect(
       screen.queryByRole("menuitem", {
         name: "autoCheckin:execution.actions.retryAccount",
