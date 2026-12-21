@@ -48,12 +48,14 @@ import {
 } from "~/services/apiService/sub2api/oauth/content"
 import { showAccessTokenCue } from "~/services/browsingContext/newApiAccessTokenPage/cue"
 import { showGitHubFeedbackHint } from "~/services/checkin/feedback/githubHint"
-import { getExtensionURL } from "~/utils/browser/runtime"
 import { onRuntimeMessage } from "~/utils/browser/runtimeMessages"
 
 import { handleCheckAliyunGuard } from "./handlers/aliyunGuard"
 import { handleInspectCredentialPage } from "./handlers/credentialPage"
-import { handleSub2ApiBrowserSession } from "./handlers/sub2apiBrowserSession"
+import {
+  handleSub2ApiBrowserSession,
+  isSub2ApiSessionSender,
+} from "./handlers/sub2apiBrowserSession"
 
 /**
  * Registers content-script message handlers for fetching storage data,
@@ -252,11 +254,7 @@ export function setupContentMessageHandlers() {
     }
 
     if (request.action === RuntimeActionIds.ContentPerformTempWindowFetch) {
-      if (
-        request.browserSession &&
-        (!sender.url?.startsWith(getExtensionURL("")) || window.top !== window)
-      )
-        return
+      if (request.browserSession && !isSub2ApiSessionSender(sender)) return
       return handlePerformTempWindowFetch(request, sendResponse)
     }
 
