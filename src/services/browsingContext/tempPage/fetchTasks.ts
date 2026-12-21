@@ -1,6 +1,7 @@
 import { RuntimeActionIds } from "~/constants/runtimeActions"
 import { TURNSTILE_DEFAULT_QUERY_PARAM_NAME } from "~/constants/turnstile"
 import { type ApiErrorCode } from "~/services/apiTransport/errors"
+import { dispatchFirefoxCookieRequest } from "~/services/apiTransport/firefoxCookieSession"
 import { applyLocalRemoteFetchResultEvidence } from "~/services/apiTransport/remoteLifecycle"
 import {
   discoverNativeCheckInPage,
@@ -112,7 +113,6 @@ export async function executeTempWindowFetch(
   const ruleIds = new Set<number>()
 
   const rawOptions = (fetchOptions ?? {}) as RequestInit
-  let effectiveFetchOptions: RequestInit
 
   const resolvedAuthType = resolveAuthTypeEnum(authType)
 
@@ -194,24 +194,34 @@ export async function executeTempWindowFetch(
     for (const ruleId of prepared.ruleIds) {
       ruleIds.add(ruleId)
     }
-    effectiveFetchOptions = prepared.effectiveFetchOptions
+    const dispatch = (options: RequestInit) =>
+      sendTabMessageWithRetry(
+        tabId,
+        {
+          action: RuntimeActionIds.ContentPerformTempWindowFetch,
+          ...("siteType" in request ? { siteType: request.siteType } : {}),
+          ...(scriptChallengeRead ? { scriptChallengeRead } : {}),
+          requestId: tempRequestId,
+          expectedOrigin: normalizeOrigin(originUrl),
+          fetchUrl,
+          fetchOptions: normalizeRequestInitForMessage(options),
+          responseType,
+        },
+        ...(executionOptions.beforeDispatch
+          ? ([{ beforeSend: executionOptions.beforeDispatch }] as const)
+          : []),
+      )
 
-    const response = await sendTabMessageWithRetry(
-      tabId,
-      {
-        action: RuntimeActionIds.ContentPerformTempWindowFetch,
-        ...("siteType" in request ? { siteType: request.siteType } : {}),
-        ...(scriptChallengeRead ? { scriptChallengeRead } : {}),
-        requestId: tempRequestId,
-        expectedOrigin: normalizeOrigin(originUrl),
-        fetchUrl,
-        fetchOptions: normalizeRequestInitForMessage(effectiveFetchOptions),
-        responseType,
-      },
-      ...(executionOptions.beforeDispatch
-        ? ([{ beforeSend: executionOptions.beforeDispatch }] as const)
-        : []),
-    )
+    const { effectiveFetchOptions, firefoxClearance } = prepared
+    const response = firefoxClearance
+      ? await dispatchFirefoxCookieRequest(
+          new URL(fetchUrl),
+          new Headers(effectiveFetchOptions.headers),
+          firefoxClearance.cookie,
+          (headers) => dispatch({ ...effectiveFetchOptions, headers }),
+          { tabId, method: firefoxClearance.method },
+        )
+      : await dispatch(effectiveFetchOptions)
 
     if (!response) {
       throw new Error(TEMP_WINDOW_FETCH_NO_RESPONSE_ERROR)

@@ -10,6 +10,7 @@ import {
 import { AuthTypeEnum } from "~/types"
 import * as cookieHelper from "~/utils/browser/cookieHelper"
 import * as dnr from "~/utils/browser/dnrCookieInjector"
+import * as protectionBypass from "~/utils/browser/protectionBypass"
 import { createDeferred } from "~~/tests/test-utils/deferred"
 
 const authorizeAtAcquire = async () => {
@@ -250,6 +251,83 @@ it("cleans up a saved session before a challenged Bearer read reuses the tab", a
     )
   } finally {
     finish.resolve()
+    vi.restoreAllMocks()
+  }
+})
+
+it("binds Firefox script clearance to one marked Bearer read, even when MV2 omits the tab ID", async () => {
+  const origin = "https://new-api.example:8443"
+  const url = origin + "/api/token/1/key"
+  const clearance = "acw_sc__v2=" + "b".repeat(40)
+  const event = browser.webRequest.onBeforeSendHeaders
+  const add = vi.spyOn(event, "addListener").mockImplementation(() => {})
+  const remove = vi.spyOn(event, "removeListener").mockImplementation(() => {})
+  vi.spyOn(event, "hasListener").mockReturnValue(true)
+  vi.spyOn(protectionBypass, "isProtectionBypassFirefoxEnv").mockReturnValue(
+    true,
+  )
+  vi.spyOn(tempWindowBackgroundRuntime, "acquire").mockResolvedValue({
+    tabId: 14,
+  } as Awaited<ReturnType<typeof tempWindowBackgroundRuntime.acquire>>)
+  vi.spyOn(tempWindowBackgroundRuntime, "release").mockResolvedValue(undefined)
+  vi.spyOn(browser.scripting, "executeScript").mockResolvedValue([
+    { frameId: 0, result: clearance },
+  ])
+  const ambient = vi.spyOn(cookieHelper, "getCookieHeaderForUrl")
+  const respond = vi.fn()
+  vi.spyOn(browser.tabs, "sendMessage").mockImplementation(
+    async (tabId, message) => {
+      const intercept = add.mock.calls[0]![0]
+      const headers = new Headers(message.fetchOptions.headers)
+      expect(message.fetchOptions.credentials).toBe("omit")
+      const details = {
+        tabId,
+        url,
+        method: "POST",
+        requestHeaders: [...headers].map(([name, value]) => ({ name, value })),
+      } as browser.webRequest._OnBeforeSendHeadersDetails
+      for (const other of [
+        { tabId: 15 },
+        { method: "GET" },
+        { url: url.replace(":8443", "") },
+        { requestHeaders: [{ name: "all-api-hub-request", value: "other" }] },
+      ]) {
+        expect(await intercept({ ...details, ...other })).toBeUndefined()
+      }
+      const result = await intercept({ ...details, tabId: -1 })
+      return { success: true, data: result?.requestHeaders }
+    },
+  )
+  try {
+    await executeAuthorizedTempContextTask(
+      {
+        kind: TEMP_CONTEXT_TASK_KINDS.ApiFallbackFetch,
+        params: {
+          originUrl: origin,
+          fetchUrl: url,
+          authType: AuthTypeEnum.AccessToken,
+          scriptChallengeRead: true,
+          fetchOptions: {
+            method: "POST",
+            credentials: "omit",
+            headers: { Authorization: "Bearer selected" },
+          },
+        },
+      },
+      PROTECTION_BYPASS_SURFACES.Options,
+      authorizeAtAcquire,
+      respond,
+    )
+    expect(respond).toHaveBeenCalledWith({
+      success: true,
+      data: [
+        { name: "authorization", value: "Bearer selected" },
+        { name: "Cookie", value: clearance },
+      ],
+    })
+    expect(ambient).not.toHaveBeenCalled()
+    expect(remove).toHaveBeenCalledExactlyOnceWith(add.mock.calls[0]![0])
+  } finally {
     vi.restoreAllMocks()
   }
 })
