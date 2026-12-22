@@ -253,7 +253,7 @@
       "completed": "All 7 daily rewards have been claimed.",
       "creditLabel": "{{source}} credit (CNY)",
       "creditUnit": "CNY credit",
-      "description": "The first check-in starts a 7-day campaign, available once per account. Days reset at midnight Beijing time. Missing a day ends the campaign.",
+      "description": "The first check-in starts a 7-day campaign, available once per account. Missing a day ends it. Choose an automatic check-in window that does not cross Beijing midnight, when the day resets.",
       "ended": "This campaign has ended. Automatic check-in will not run for this account.",
       "missed": "A missed day ended this check-in campaign.",
       "unconfirmed": "{{reason}} Today's check-in could not be confirmed.",

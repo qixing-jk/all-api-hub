@@ -641,6 +641,25 @@ test("Wuxiankeneng discovers and runs the seven-day check-in", async ({
           page.getByText("Account updated successfully", { exact: true }),
         ).toBeHidden(),
       id: "wxk-" + state,
+      assertView: async () => {
+        // Reflowing the scrollable form can move this section below the fold.
+        await detect.evaluate((button) =>
+          button.scrollIntoView({ block: "center", inline: "nearest" }),
+        )
+        await expect(dialog).toBeInViewport({ ratio: 0.99 })
+        expect(
+          await dialog.evaluate((el) => el.scrollWidth - el.clientWidth),
+        ).toBeLessThanOrEqual(1)
+        for (const control of [
+          method,
+          detect,
+          dialog.getByRole("status", { name: message }),
+          dialog.locator("#account-check-in-automatic-execution"),
+          dialog.getByRole("button", { name: "Save Changes", exact: true }),
+        ]) {
+          await expect(control).toBeInViewport({ ratio: 1 })
+        }
+      },
       views: [
         ...lightAndDarkViews(1280, 900),
         { id: "narrow", width: 375, height: 812, theme: "light" },

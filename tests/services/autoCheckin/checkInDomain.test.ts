@@ -1006,6 +1006,29 @@ describe("mergeCheckInDiscoveryResults", () => {
 })
 
 describe("normalizeCheckInConfigV7", () => {
+  it("keeps an imported disabled campaign with no recognized end reason undated", () => {
+    const methodId = AUTO_CHECKIN_METHOD_IDS.WuxiankenengDailyCheckIn
+    const config = normalizeCheckInConfigV7({
+      methodKnowledge: {
+        methods: {
+          [methodId]: {
+            detection: matched,
+            status: {
+              outcome: "known",
+              availability: "disabled",
+              campaignEnd: "unknown",
+              evidence: { source: "probe", observedAt: 100 },
+            },
+          },
+        },
+      },
+    })
+    const status = config.methodKnowledge.methods[methodId]?.status
+    expect(status).toMatchObject({ outcome: "known", availability: "disabled" })
+    expect(status).not.toHaveProperty("campaignEnd")
+    expect(status).not.toHaveProperty("today")
+  })
+
   it.each([
     [AUTO_CHECKIN_METHOD_IDS.JarvisAiDailyCheckIn, "2026-12-17", true],
     [AUTO_CHECKIN_METHOD_IDS.GogogoDailyCheckIn, "2026-12-17", true],

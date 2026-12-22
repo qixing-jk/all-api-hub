@@ -257,7 +257,7 @@
       "completed": "Você já recebeu as recompensas dos 7 dias.",
       "creditLabel": "Crédito de {{source}} (CNY)",
       "creditUnit": "CNY em créditos",
-      "description": "O primeiro check-in inicia uma sequência de 7 dias, uma única vez por conta. O dia muda à meia-noite no horário de Pequim. Se você perder um dia, sua participação termina.",
+      "description": "O primeiro check-in inicia uma sequência de 7 dias, uma única vez por conta. O dia muda à meia-noite no horário de Pequim. Se você perder um dia, sua participação termina. Escolha um intervalo para o check-in automático que não atravesse a meia-noite em Pequim.",
       "ended": "A campanha terminou. Não haverá mais check-ins automáticos nesta conta.",
       "missed": "A campanha terminou porque você perdeu um dia de check-in.",
       "unconfirmed": "{{reason}} Não foi possível confirmar o check-in de hoje.",

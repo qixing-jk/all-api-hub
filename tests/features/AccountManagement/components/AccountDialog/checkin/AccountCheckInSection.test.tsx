@@ -217,6 +217,56 @@ describe("check-in method replacement feedback", () => {
     },
   )
 
+  it("explains the Beijing reset before starting a campaign and shows its end once after detection", async () => {
+    const methodId = AUTO_CHECKIN_METHOD_IDS.WuxiankenengDailyCheckIn
+    const props = migrationProps(methodId)
+    props.siteUrl = "https://api.wuxiankeneng.top"
+    props.checkInRedetectionFeedback = null
+    const evidence = { source: "probe", observedAt: Date.now() } as const
+    const detection = { outcome: "matched", evidence } as const
+    props.checkIn.methodKnowledge.methods = { [methodId]: { detection } }
+    const view = render(<AccountCheckInSection {...props} />)
+    expect(await screen.findByText(/once per account/)).toHaveTextContent(
+      /automatic check-in window.*Beijing midnight/i,
+    )
+
+    const checkIn = structuredClone(props.checkIn)
+    checkIn.methodKnowledge.methods[methodId] = {
+      detection,
+      status: {
+        outcome: "known",
+        availability: "disabled",
+        campaignEnd: "missed",
+        evidence,
+      },
+    }
+    const state = inspectCheckInMethods({
+      config: checkIn,
+      candidateMethodIds: [methodId],
+    })
+    const feedback = createCheckInRedetectionFeedback({
+      config: checkIn,
+      state,
+      decision: state.decision,
+      saveRequired: true,
+      detections: {},
+    })
+    view.rerender(
+      <AccountCheckInSection
+        {...props}
+        checkIn={checkIn}
+        checkInRedetectionFeedback={feedback}
+      />,
+    )
+    expect(
+      screen.getByText(enAutoCheckin.methods.wuxiankeneng.missed),
+    ).toBeVisible()
+    expect(
+      screen.getByText(enAutoCheckin.methods.wuxiankeneng.ended),
+    ).toBeVisible()
+    expect(screen.queryByText(/once per account/)).toBeNull()
+  })
+
   it("explains a disabled JarvisAI account without suggesting the site will enable check-in", async () => {
     const methodId = AUTO_CHECKIN_METHOD_IDS.JarvisAiDailyCheckIn
     const { checkIn, ...props } = migrationProps(methodId)

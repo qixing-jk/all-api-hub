@@ -41,14 +41,15 @@ export function buildSkippedSnapshotResult(
   snapshot: AutoCheckinAccountSnapshot,
   timestamp: number,
 ): CheckinAccountResult {
+  const methodDisabled =
+    snapshot.skipReason === AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED
   return {
     accountId: snapshot.accountId,
     accountName: snapshot.accountName,
     status: CHECKIN_RESULT_STATUS.SKIPPED,
-    ...(snapshot.campaignEnd
+    ...(methodDisabled && snapshot.campaignEnd
       ? { messageKey: CHECK_IN_CAMPAIGN_END_MESSAGES[snapshot.campaignEnd] }
-      : snapshot.skipReason === AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED &&
-          snapshot.skipMessage
+      : methodDisabled && snapshot.skipMessage
         ? { rawMessage: snapshot.skipMessage }
         : {
             messageKey: getAutoCheckinSkipReasonTranslationKey(

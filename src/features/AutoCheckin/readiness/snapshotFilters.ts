@@ -115,7 +115,10 @@ export function getAutoCheckinSnapshotStatusReason(
     return reasonMessage(t, latest?.reasonCode, latest?.methodId)
   if (snapshot.skipReason === AUTO_CHECKIN_SKIP_REASON.DAILY_BALANCE_FULL)
     return t("autoCheckin:providerFallback.openMindsFullHint")
-  if (snapshot.campaignEnd)
+  if (
+    snapshot.skipReason === AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED &&
+    snapshot.campaignEnd
+  )
     return t(CHECK_IN_CAMPAIGN_END_MESSAGES[snapshot.campaignEnd])
   return reasonMessage(t, snapshot.skipReason, snapshot.disabledMethodId)
 }

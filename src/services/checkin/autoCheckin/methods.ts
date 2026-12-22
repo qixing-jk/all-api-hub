@@ -1145,6 +1145,7 @@ async function executeSelectedCheckInOnce(
   const { dispatchedAt } = mutationLifecycle
   const duplicate =
     execution.result.status === CHECKIN_RESULT_STATUS.ALREADY_CHECKED
+  const success = execution.result.status === CHECKIN_RESULT_STATUS.SUCCESS
   const unconfirmedCampaignEnd =
     execution.result.status === CHECKIN_RESULT_STATUS.UNCERTAIN &&
     execution.confirmation.kind === CHECK_IN_CONFIRMATION_KINDS.Observed &&
@@ -1155,7 +1156,7 @@ async function executeSelectedCheckInOnce(
     registration.id === AUTO_CHECKIN_METHOD_IDS.WuxiankenengDailyCheckIn &&
     dispatchedAt !== undefined &&
     (duplicate ||
-      (unconfirmedCampaignEnd &&
+      ((success || unconfirmedCampaignEnd) &&
         !isCheckInObservationCurrent(
           dispatchedAt,
           getCheckInResetTimeZone(registration.id),
@@ -1166,15 +1167,16 @@ async function executeSelectedCheckInOnce(
   return {
     kind: CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Executed,
     methodId: registration.id,
-    result: attribution?.siteDay
-      ? {
-          ...execution.result,
-          messageKey: duplicate
-            ? "autoCheckin:methods.wuxiankeneng.alreadyCheckedOn"
-            : execution.result.messageKey,
-          messageParams: { day: attribution.siteDay },
-        }
-      : execution.result,
+    result:
+      attribution?.siteDay && !success
+        ? {
+            ...execution.result,
+            messageKey: duplicate
+              ? "autoCheckin:methods.wuxiankeneng.alreadyCheckedOn"
+              : execution.result.messageKey,
+            messageParams: { day: attribution.siteDay },
+          }
+        : execution.result,
     confirmation: execution.confirmation,
     retryable: execution.result.retryable,
     ...(registration.provider.requiresPositiveReadback &&

@@ -257,7 +257,7 @@
       "completed": "Ya recibiste las recompensas de los 7 días.",
       "creditLabel": "Crédito de {{source}} (CNY)",
       "creditUnit": "CNY de crédito",
-      "description": "El primer registro inicia una racha de 7 días, una sola vez por cuenta. El día cambia a medianoche, hora de Pekín. Si omites un día, termina tu participación.",
+      "description": "El primer registro inicia una racha de 7 días, una sola vez por cuenta. El día cambia a medianoche, hora de Pekín. Si omites un día, termina tu participación. Elige un horario de registro automático que no cruce la medianoche de Pekín.",
       "ended": "La campaña terminó. No se realizarán más registros automáticos en esta cuenta.",
       "missed": "Tu participación terminó porque omitiste un día de registro.",
       "unconfirmed": "{{reason}} No se pudo confirmar el registro de hoy.",

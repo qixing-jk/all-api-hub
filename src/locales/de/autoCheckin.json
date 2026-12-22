@@ -253,7 +253,7 @@
       "completed": "Alle 7 Tagesprämien wurden abgeholt.",
       "creditLabel": "{{source}}-Guthaben (CNY)",
       "creditUnit": "CNY-Guthaben",
-      "description": "Mit dem ersten Check-in startet die einmalige 7-Tage-Serie pro Konto. Der Tag wechselt um Mitternacht (Pekinger Zeit). Wer einen Tag verpasst, scheidet aus.",
+      "description": "Mit dem ersten Check-in startet die einmalige 7-Tage-Serie pro Konto. Der Tag wechselt um Mitternacht (Pekinger Zeit). Wer einen Tag verpasst, scheidet aus. Wähle für den automatischen Check-in ein Zeitfenster, das nicht über Mitternacht in Peking hinausgeht.",
       "ended": "Die Aktion ist beendet. Für dieses Konto wird kein automatischer Check-in mehr ausgeführt.",
       "missed": "Die Aktion ist für dieses Konto beendet, weil ein Tag ausgelassen wurde.",
       "unconfirmed": "{{reason}} Der heutige Check-in konnte nicht bestätigt werden.",
