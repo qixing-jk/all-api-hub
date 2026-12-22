@@ -5,6 +5,7 @@ import { CURRENCIES } from "~/constants/money"
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
 import { SETTINGS_ANCHORS } from "~/constants/settingsAnchors"
 import { useUserPreferencesContext } from "~/contexts/UserPreferencesContext"
+import { BALANCE_HISTORY_BREAKDOWN_CHART_TYPES } from "~/features/BalanceHistory/contracts"
 import { useBalanceHistoryData } from "~/features/BalanceHistory/data/useBalanceHistoryData"
 import { useBalanceHistoryReporting } from "~/features/BalanceHistory/reporting/useBalanceHistoryReporting"
 import { useBalanceHistoryViewModel } from "~/features/BalanceHistory/workspace/useBalanceHistoryViewModel"
@@ -168,7 +169,9 @@ describe("useBalanceHistoryViewModel", () => {
     expect(result.current.effectiveBreakdownMetric).toBe("balance")
     expect(result.current.trendScope).toBe("accounts")
     expect(result.current.trendChartType).toBe("line")
-    expect(result.current.breakdownChartType).toBe("bar")
+    expect(result.current.breakdownChartType).toBe(
+      BALANCE_HISTORY_BREAKDOWN_CHART_TYPES.Bar,
+    )
     expect(result.current.currencySymbol).toBe("$")
     expect(result.current.isInitialLoading).toBe(false)
     expect(result.current.isStoreEmpty).toBe(false)
@@ -283,22 +286,30 @@ describe("useBalanceHistoryViewModel", () => {
     expect(result.current.effectiveBreakdownMetric).toBe("estimatedIncome")
   })
 
-  it("switches pie chart to bar chart when breakdown data contains negative values", () => {
+  it("switches pie chart to bar chart when all breakdown values are zero", () => {
     const { result, rerender } = renderHook(() => useBalanceHistoryViewModel())
-    act(() => result.current.setBreakdownChartType("pie"))
-    expect(result.current.breakdownChartType).toBe("pie")
+    act(() =>
+      result.current.setBreakdownChartType(
+        BALANCE_HISTORY_BREAKDOWN_CHART_TYPES.Pie,
+      ),
+    )
+    expect(result.current.breakdownChartType).toBe(
+      BALANCE_HISTORY_BREAKDOWN_CHART_TYPES.Pie,
+    )
 
     vi.mocked(useBalanceHistoryReporting).mockReturnValue({
       ...defaultReportingResult,
       breakdownData: {
-        hasNegativeValues: true,
+        hasNegativeValues: false,
         canUsePie: false,
-        entries: [{ value: -10 }, { value: 20 }],
+        entries: [{ value: 0 }, { value: 0 }],
       },
     } as unknown as ReturnType<typeof useBalanceHistoryReporting>)
 
     rerender()
-    expect(result.current.breakdownChartType).toBe("bar")
+    expect(result.current.breakdownChartType).toBe(
+      BALANCE_HISTORY_BREAKDOWN_CHART_TYPES.Bar,
+    )
   })
 
   it("filters effectiveAccountIds when selectedTagIds or selectedAccountIds are set", () => {

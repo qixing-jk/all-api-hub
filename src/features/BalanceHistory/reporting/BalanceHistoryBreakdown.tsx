@@ -62,11 +62,9 @@ export function BalanceHistoryBreakdown({
   const disabledReason =
     !hasComparison || breakdownData.canUsePie
       ? undefined
-      : hasNegativeValues
-        ? t("breakdown.hints.pieDisabledForNegative")
-        : breakdownData.values.every((value) => value === 0)
-          ? t("breakdown.hints.pieDisabledForZero")
-          : t("breakdown.hints.pieNotSummable")
+      : breakdownData.values.every((value) => value === 0)
+        ? t("breakdown.hints.pieDisabledForZero")
+        : t("breakdown.hints.pieNotSummable")
   const disabledPie = useRef<HTMLButtonElement>(null)
   // The view model resets the selection. Explain the transition only while this panel is visible.
   useEffect(() => {
@@ -178,9 +176,16 @@ export function BalanceHistoryBreakdown({
             </span>
           </div>
         ) : breakdownOption ? (
-          <div className="h-56 w-full">
-            <EChart option={breakdownOption} />
-          </div>
+          <>
+            {hasNegativeValues && (
+              <p className="text-xs text-muted-foreground">
+                {t("breakdown.hints.pieAbsoluteValues")}
+              </p>
+            )}
+            <div className="h-56 w-full">
+              <EChart option={breakdownOption} />
+            </div>
+          </>
         ) : entries.length > 0 ? (
           <BreakdownBars
             entries={entries}

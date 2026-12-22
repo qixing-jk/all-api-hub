@@ -2980,7 +2980,7 @@ describe("BalanceHistory options page", () => {
     })
   })
 
-  it("forces histogram mode for negative net breakdown values", async () => {
+  it("explains magnitude shares only in pie mode for a mixed net breakdown", async () => {
     const FIXED_NOW = new Date(2026, 1, 7, 12, 0, 0)
     const fixedNowMs = FIXED_NOW.getTime()
     const dateNowSpy = vi.spyOn(Date, "now").mockReturnValue(fixedNowMs)
@@ -3085,22 +3085,17 @@ describe("BalanceHistory options page", () => {
       const pie = screen.getByRole("button", {
         name: "balanceHistory:breakdown.chartTypes.pie",
       })
-      const reason = "balanceHistory:breakdown.hints.pieDisabledForNegative"
-      expect(pie).toHaveAttribute("aria-disabled", "true")
-      expect(screen.queryByText(reason)).not.toBeInTheDocument()
+      const hint = "balanceHistory:breakdown.hints.pieAbsoluteValues"
+      expect(screen.queryByText(hint)).not.toBeInTheDocument()
       await user.click(pie)
-      expect(await screen.findByText(reason)).toBeVisible()
-      expect(pie).toHaveAccessibleDescription(reason)
-      expect(
+      expect(pie).toHaveAttribute("aria-pressed", "true")
+      expect(await screen.findByText(hint)).toBeVisible()
+      await user.click(
         screen.getByRole("button", {
           name: "balanceHistory:breakdown.chartTypes.bars",
-          pressed: true,
         }),
-      ).toBeVisible()
-      await user.keyboard("{Escape}")
-      await waitFor(() =>
-        expect(screen.queryByText(reason)).not.toBeInTheDocument(),
       )
+      expect(screen.queryByText(hint)).not.toBeInTheDocument()
     } finally {
       dateNowSpy.mockRestore()
     }

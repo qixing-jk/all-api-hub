@@ -25,7 +25,7 @@
     "coverage": "{{covered}}/{{total}} accounts with data",
     "empty": "No data to display for this breakdown.",
     "hints": {
-      "pieDisabledForNegative": "Pie charts are unavailable for negative values.",
+      "pieAbsoluteValues": "Slices show each account’s share of the sum of absolute values.",
       "pieDisabledForZero": "Pie charts are unavailable when all values are zero.",
       "pieNotSummable": "This metric cannot be summed for a pie chart.",
       "switchedToBars": "Switched to bars."

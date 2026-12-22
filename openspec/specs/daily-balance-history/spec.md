@@ -199,11 +199,12 @@ The page MUST provide a single unified table that lists multiple accounts togeth
 - **WHEN** the user changes the breakdown reference date within the selected range
 - **THEN** the system MUST render the balance breakdown using the selected reference date values across accounts
 
-#### Scenario: Pie breakdown is unavailable for negative values
-- **GIVEN** the selected breakdown metric can yield negative values
-- **WHEN** any breakdown value across accounts is negative
-- **THEN** the system MUST disable the pie chart option and provide a histogram-style bar alternative
-- **AND** the system MUST inform the user why the pie chart is unavailable
+#### Scenario: Pie breakdown includes negative values
+- **GIVEN** the selected breakdown metric is summable and at least two accounts have values
+- **WHEN** any breakdown value is negative
+- **THEN** the system MUST allow the pie chart and size slices by each value’s magnitude relative to the sum of magnitudes
+- **AND** the chart MUST explain this basis and retain signed amounts in the legend and tooltips
+- **AND** switching back to bars MUST show the original signed values
 
 #### Scenario: User views a unified multi-account table for the selected range
 - **GIVEN** the user selects one or more accounts and a date range

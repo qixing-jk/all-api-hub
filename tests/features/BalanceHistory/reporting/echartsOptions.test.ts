@@ -212,7 +212,67 @@ describe("BalanceHistory echartsOptions", () => {
       { name: "Bravo", value: 0 },
     ])
     expect(option.tooltip.valueFormatter([12], 0)).toBe("0:12")
+    expect(option.series[0]).not.toHaveProperty("stillShowZeroSum")
     expect(option.legend.textStyle.color).toBe("var(--chart-axis)")
+  })
+
+  function signedPie(
+    params: Parameters<typeof buildAccountBreakdownPieOption>[0],
+  ) {
+    const option = buildAccountBreakdownPieOption(params)
+    // Narrow the generic ECharts options to the signed pie contract under test.
+    const [series] = option.series as Array<{
+      data: Array<{
+        name: string
+        value: number
+        tooltip: { valueFormatter: (value: number, index: number) => string }
+      }>
+    }>
+    const legend = option.legend as { formatter: (name: string) => string }
+    return { slices: series!.data, formatLegend: legend.formatter }
+  }
+
+  it("sizes slices by magnitude and keeps signed amounts even after hiding the first account", () => {
+    const { slices, formatLegend } = signedPie({
+      categories: ["Alpha", "Bravo"],
+      values: [3, -9],
+      valueFormatter: (value) => `${value} CNY`,
+    })
+
+    expect(slices).toMatchObject([
+      { name: "Alpha", value: 3 },
+      { name: "Bravo", value: 9 },
+    ])
+    expect(formatLegend("Bravo")).toContain("-9 CNY")
+    expect(slices[1]!.tooltip.valueFormatter(9, 0)).toBe("-9 CNY")
+  })
+
+  it("keeps raw signed amounts without a formatter and preserves unknown legend names", () => {
+    const { slices, formatLegend } = signedPie({
+      categories: ["Alpha", "Bravo"],
+      values: [3, -9],
+    })
+
+    expect(formatLegend("Bravo")).toBe("-9 · Bravo")
+    expect(slices[1]!.tooltip.valueFormatter(9, 0)).toBe("-9")
+    expect(formatLegend("Other")).toBe("Other")
+  })
+
+  it("gives same-named wallets separate legend selections and signed amounts", () => {
+    const name = "New API · alice"
+    const { slices, formatLegend } = signedPie({
+      categories: [name, name, `#1 ${name}`],
+      values: [30, -10, -10],
+      valueFormatter: (value) => `${value} CNY`,
+    })
+
+    const names = slices.map((slice) => slice.name)
+    expect(names).toEqual([`#2 ${name}`, `#3 ${name}`, `#1 ${name}`])
+    expect(names.map(formatLegend)).toEqual([
+      `30 CNY · ${names[0]}`,
+      `-10 CNY · ${names[1]}`,
+      `-10 CNY · ${names[2]}`,
+    ])
   })
 
   it("falls back to empty series names and omits tooltip formatters when no formatter is provided", () => {

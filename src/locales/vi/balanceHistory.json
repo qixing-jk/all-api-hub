@@ -24,7 +24,7 @@
     "coverage": "{{covered}}/{{total}} tài khoản có dữ liệu",
     "empty": "Không có dữ liệu để hiển thị cho phân bổ này.",
     "hints": {
-      "pieDisabledForNegative": "Không thể sử dụng biểu đồ tròn khi có giá trị âm.",
+      "pieAbsoluteValues": "Tỷ lệ của từng tài khoản được tính theo giá trị tuyệt đối.",
       "pieDisabledForZero": "Không thể dùng biểu đồ tròn khi tất cả giá trị đều bằng 0.",
       "pieNotSummable": "Không thể cộng các giá trị của chỉ số này để vẽ biểu đồ tròn.",
       "switchedToBars": "Đã chuyển sang biểu đồ thanh."

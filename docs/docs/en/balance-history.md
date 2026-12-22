@@ -125,7 +125,9 @@ Supports:
 - Typing a reference date or choosing one from the calendar when viewing balances
 - Switching between Balance / Income / Expenses / Net Change
 
-With only one record, the page shows the amount directly. With multiple records, it shows a bar chart if any value is negative, all values are zero, or the metric cannot be summed. Click the disabled **Pie** button to see why. If you change the date or metric and a pie chart is no longer available, the page automatically switches back to a bar chart.
+With only one record, the page shows the amount directly. With multiple records, you can switch to a pie chart even when some values are negative. In that case, slice sizes use absolute values, while the legend and tooltips keep the original signs. For example, balances of 30 CNY and −10 CNY take up 75% and 25% of the pie. The total balance is still 20 CNY.
+
+If all values are zero or the metric cannot be summed, only the bar chart is available. Click the disabled **Pie** button to see why. If you change the date or metric and a pie chart is no longer available, the page automatically switches back to a bar chart.
 
 ### Account Summary Table
 

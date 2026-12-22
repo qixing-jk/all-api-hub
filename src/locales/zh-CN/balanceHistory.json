@@ -24,7 +24,7 @@
     "coverage": "{{covered}}/{{total}} 个账户有数据",
     "empty": "该分布暂无可展示的数据。",
     "hints": {
-      "pieDisabledForNegative": "存在负值时无法使用饼图。",
+      "pieAbsoluteValues": "各账户按数值的绝对值计算占比。",
       "pieDisabledForZero": "所有值均为零，无法使用饼图。",
       "pieNotSummable": "该指标无法求和，无法使用饼图。",
       "switchedToBars": "已切换为条形图。"

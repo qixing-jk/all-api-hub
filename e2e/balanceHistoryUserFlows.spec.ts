@@ -1,13 +1,17 @@
+import type { Page } from "@playwright/test"
+
 import { OPTIONS_PAGE_PATH } from "~/constants/extensionPages"
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
 import { THEME_ATTRIBUTES, THEME_PRESET } from "~/constants/theme"
 import { createBalanceHistoryPreview } from "~/features/BalanceHistory/data/createBalanceHistoryPreview"
 import { BALANCE_HISTORY_TEST_IDS } from "~/features/BalanceHistory/testIds"
+import { REPORT_PREVIEW_SCENARIOS } from "~/features/DevPanel/reportPreviewScenarios"
 import {
   accountBalanceScope,
   accountBalanceSnapshot,
 } from "~/services/accounts/balanceSnapshot"
 import { balancePosition, observeAmount } from "~/services/amounts/balance"
+import { OBSERVATION_STATUSES } from "~/services/amounts/financialConstants"
 import { STORAGE_KEYS, STORAGE_LOCKS } from "~/services/core/storageKeys"
 import { getFinancialSeriesKey } from "~/services/history/dailyBalanceHistory/identity"
 import { AuthTypeEnum } from "~/types"
@@ -118,17 +122,17 @@ test.beforeEach(async ({ context, page }) => {
   await stubLlmMetadataIndex(context)
 })
 
-test("groups balance history controls on desktop and narrow screens", async ({
-  context,
-  page,
-  extensionId,
-}) => {
-  const worker = await getServiceWorker(context)
-  const { accounts, store } = createBalanceHistoryPreview("mixed")
-  for (const snapshots of Object.values(store.financialSnapshotsByAccountId!)) {
-    const amount = snapshots.at(-2)!.balance!.positions[0]!.amount
-    if (amount.status === "known") amount.value = "0"
-  }
+const BREAKDOWN_VIEWPORTS = {
+  desktop: { width: 1536, height: 960 },
+  narrow: { width: 390, height: 900 },
+} as const
+
+async function openBreakdownPreview(
+  page: Page,
+  extensionId: string,
+  { accounts, store }: ReturnType<typeof createBalanceHistoryPreview>,
+) {
+  const worker = await getServiceWorker(page.context())
   await seedStoredAccounts(worker, accounts)
   await seedUserPreferences(worker, { autoRefresh: false })
   await setPlasmoStorageValue(
@@ -136,8 +140,171 @@ test("groups balance history controls on desktop and narrow screens", async ({
     STORAGE_KEYS.DAILY_BALANCE_HISTORY_STORE,
     store,
   )
-  await page.setViewportSize({ width: 1536, height: 960 })
+  await page.setViewportSize(BREAKDOWN_VIEWPORTS.desktop)
   await page.goto(BALANCE_HISTORY_URL(extensionId))
+  const breakdown = page.getByRole("region", {
+    name: "Account breakdown",
+    exact: true,
+  })
+  const pie = breakdown.getByRole("button", { name: "Pie", exact: true })
+  const canvas = breakdown.locator("canvas")
+  const absoluteHint = breakdown.getByText(/sum of absolute values/)
+  return { breakdown, pie, canvas, absoluteHint }
+}
+
+for (const { scenario, duplicate } of [
+  { scenario: "duplicate", duplicate: true },
+  { scenario: "zero-negative", duplicate: false },
+] as const) {
+  test(`filters signed balance slices independently: ${scenario}`, async ({
+    page,
+    extensionId,
+    extensionDir,
+  }) => {
+    const preview = createBalanceHistoryPreview(REPORT_PREVIEW_SCENARIOS.Mixed)
+    const { accounts, store } = preview
+    // The two CNY wallets have independent origins, even with identical labels.
+    for (const [index, value] of [
+      [0, duplicate ? "30" : "0"],
+      [3, "-10"],
+    ] as const) {
+      const account = accounts[index]!
+      if (duplicate) {
+        account.site_name = "New API"
+        account.account_info.username = "alice"
+      }
+      const snapshots = store.financialSnapshotsByAccountId![account.id]!
+      const amount = snapshots.at(duplicate ? -2 : -1)!.balance!.positions[0]!
+        .amount
+      if (amount.status === OBSERVATION_STATUSES.Known) amount.value = value
+    }
+    if (duplicate) {
+      // Open the pie on a day with distinct labels, then switch to the duplicate pair.
+      const history = store.financialSnapshotsByAccountId!
+      const today = history[accounts[3]!.id]!.pop()!
+      history[accounts[1]!.id]!.at(-1)!.balance!.positions[0]!.asset =
+        today.balance!.positions[0]!.asset
+    }
+    const { breakdown, pie, canvas, absoluteHint } = await openBreakdownPreview(
+      page,
+      extensionId,
+      preview,
+    )
+    await pie.click()
+    await expect(canvas).toBeVisible()
+    if (duplicate) {
+      const reference = breakdown.getByRole("textbox", { name: "Reference" })
+      await reference.fill(
+        subtractDaysFromDayKey(await reference.inputValue(), 1),
+      )
+      await reference.press("Enter")
+    }
+    await expect(absoluteHint).toBeVisible()
+    const capture = (id: string, preserveHover = false) =>
+      captureVisualViews({
+        page,
+        ready: canvas,
+        captureTarget: breakdown,
+        extensionDir,
+        id,
+        preserveHover,
+      })
+    // Sample the ring on the right and upper left, away from slice boundaries.
+    const sliceColors = () =>
+      canvas.evaluate((chart: HTMLCanvasElement) => {
+        const paint = chart.getContext("2d")!
+        const color = (x: number, y: number) =>
+          Array.from(
+            paint.getImageData(
+              chart.width / 2 + x * chart.height,
+              y * chart.height,
+              1,
+              1,
+            ).data,
+          )
+        return [color(0.25, 0.44), color(-0.18, 0.26)] as const
+      })
+    await expect
+      .poll(async () => {
+        const [right, left] = await sliceColors()
+        return {
+          opacity: [right[3], left[3]],
+          distinct: right.join() !== left.join(),
+        }
+      })
+      .toEqual({ opacity: [255, 255], distinct: duplicate })
+    const original = await sliceColors()
+    await capture(scenario)
+    const { width, height } = (await canvas.boundingBox())!
+    // Click the first legend item (30) or the second (-10) on the canvas.
+    const toggle = async () => {
+      await canvas.click({
+        position: { x: duplicate ? 18 : 165, y: height - 12 },
+      })
+      await page.mouse.move(0, 0)
+      await expect(
+        breakdown.getByText(duplicate ? /alice/ : "Dawn API"),
+      ).toBeHidden()
+    }
+    await toggle()
+    const remaining = duplicate ? original[1] : [0, 0, 0, 0]
+    await expect.poll(sliceColors).toEqual([remaining, remaining])
+    await capture(`${scenario}-hidden`)
+    if (duplicate) {
+      await canvas.hover({
+        position: { x: width / 2 + height / 4, y: height * 0.44 },
+      })
+      await expect(
+        breakdown.getByText("-10 CNY", { exact: true }),
+      ).toBeVisible()
+      await expect(
+        breakdown.getByText("#2 New API · alice", { exact: true }),
+      ).toBeVisible()
+      await capture("duplicate-hover", true)
+    }
+    await toggle()
+    await expect.poll(sliceColors).toEqual(original)
+    await capture(`${scenario}-restored`)
+    if (duplicate) {
+      await page.setViewportSize(BREAKDOWN_VIEWPORTS.narrow)
+      await page.getByRole("tab", { name: "Account breakdown" }).click()
+      await expect(canvas).toBeVisible()
+      await capture("duplicate-narrow")
+      const narrow = (await canvas.boundingBox())!
+      // Follow the legend pager and inspect the second wallet's full label.
+      await canvas.click({
+        position: { x: narrow.width - 12, y: narrow.height - 12 },
+      })
+      await canvas.hover({ position: { x: 18, y: narrow.height - 12 } })
+      await expect(
+        breakdown.getByText("#2 New API · alice", { exact: true }),
+      ).toBeVisible()
+      await capture("duplicate-page-two", true)
+    }
+  })
+}
+
+test("groups balance history controls on desktop and narrow screens", async ({
+  page,
+  extensionId,
+  extensionDir,
+}) => {
+  const preview = createBalanceHistoryPreview(REPORT_PREVIEW_SCENARIOS.Mixed)
+  for (const [index, snapshots] of Object.values(
+    preview.store.financialSnapshotsByAccountId!,
+  ).entries()) {
+    const negative = snapshots.at(-3)!.balance!.positions[0]!.amount
+    if (negative.status === OBSERVATION_STATUSES.Known)
+      negative.value = index ? "-36" : "-12"
+    const amount = snapshots.at(-2)!.balance!.positions[0]!.amount
+    if (amount.status === OBSERVATION_STATUSES.Known) amount.value = "0"
+  }
+  const {
+    breakdown,
+    pie,
+    canvas: slices,
+    absoluteHint,
+  } = await openBreakdownPreview(page, extensionId, preview)
   const summary = page.getByTestId(BALANCE_HISTORY_TEST_IDS.accountSummary)
   await expect(
     summary.getByRole("heading", { name: "Account summary · 4" }),
@@ -150,11 +317,6 @@ test("groups balance history controls on desktop and narrow screens", async ({
   expect(search!.y).toBeCloseTo(sort!.y)
   expect(sort!.x - (search!.x + search!.width)).toBeLessThanOrEqual(16)
   const trend = page.getByRole("region", { name: "Trend", exact: true })
-  const breakdown = page.getByRole("region", {
-    name: "Account breakdown",
-    exact: true,
-  })
-  const pie = breakdown.getByRole("button", { name: "Pie", exact: true })
   const bars = breakdown.getByRole("button", { name: "Bars", pressed: true })
   const reference = breakdown.getByRole("textbox", { name: "Reference" })
   const today = await reference.inputValue()
@@ -162,34 +324,70 @@ test("groups balance history controls on desktop and narrow screens", async ({
     await reference.fill(subtractDaysFromDayKey(today, daysAgo))
     await reference.press("Enter")
   }
-  await expect(pie).toBeDisabled()
+  const zeroNotice = page.getByRole("status").filter({ hasText: /zero/ })
+  const capture = (id: string, preserveHover = false) =>
+    captureVisualViews({
+      page,
+      ready: breakdown,
+      captureTarget: breakdown,
+      extensionDir,
+      id,
+      preserveHover,
+    })
+  await expect(pie).toBeEnabled()
   await expect(bars).toBeVisible()
+  await expect(absoluteHint).toBeHidden()
+  await capture("mixed-bars")
+  await pie.click()
+  await expect(slices).toBeVisible()
+  await expect(absoluteHint).toBeVisible()
+  await capture("mixed-pie")
+  await selectDate(2)
+  await expect(pie).toHaveAttribute("aria-pressed", "true")
+  await expect(absoluteHint).toBeVisible()
+  await capture("negative-pie")
+  // The -36 slice covers the left side of the ring (-12 and -36).
+  const bounds = (await slices.boundingBox())!
+  await slices.hover({
+    position: {
+      x: bounds.width / 2 - bounds.height / 4,
+      y: bounds.height * 0.44,
+    },
+  })
+  await expect(breakdown.getByText("-36 CNY", { exact: true })).toBeVisible()
+  await capture("negative-hover", true)
+  await page.mouse.move(0, 0)
+  await selectDate(5)
+  await expect(
+    breakdown.getByText("No data to display for this breakdown."),
+  ).toBeVisible()
+  await expect(pie).toHaveCount(0)
+  await capture("empty")
   await selectDate(6)
   await pie.click()
-  await expect(breakdown.locator("canvas")).toBeVisible()
+  await expect(slices).toBeVisible()
+  await expect(absoluteHint).toBeHidden()
+  await capture("positive-pie")
   await selectDate(1)
   await expect(bars).toBeVisible()
   await expect(pie).toBeDisabled()
-  await expect(
-    page.getByRole("status").filter({ hasText: /zero/ }),
-  ).toBeVisible()
+  await expect(zeroNotice).toBeVisible()
+  await capture("zero")
   await pie.focus()
   const hint = page.getByRole("dialog", { name: "Pie" })
   await expect(hint).toContainText("zero")
   await page.keyboard.press("Escape")
   await expect(hint).toBeHidden()
   await selectDate(0)
-  await page.mouse.move(0, 0)
-  await pie.hover()
-  await expect(hint).toHaveText(
-    "Pie charts are unavailable for negative values.",
-  )
-  await page.keyboard.press("Escape")
-  await page.mouse.move(0, 0)
+  await expect(pie).toBeEnabled()
+  await pie.click()
+  await expect(absoluteHint).toBeVisible()
+  await breakdown.getByRole("button", { name: "Bars" }).click()
+  await expect(absoluteHint).toBeHidden()
   const chartType = { name: "Chart type", exact: true }
   const trendTypes = trend.getByRole("group", chartType)
   const breakdownTypes = breakdown.getByRole("group", chartType)
-  for (const width of [1536, 1280]) {
+  for (const width of [BREAKDOWN_VIEWPORTS.desktop.width, 1280]) {
     await page.setViewportSize({ width, height: 960 })
     const metricLabel = breakdown.getByText("Ledger balance · CNY", {
       exact: true,
@@ -208,7 +406,7 @@ test("groups balance history controls on desktop and narrow screens", async ({
     ).toBeCloseTo(line.y)
     expect((await reference.boundingBox())!.y).toBeCloseTo(bars.y + 1)
   }
-  for (const width of [340, 390]) {
+  for (const width of [340, BREAKDOWN_VIEWPORTS.narrow.width]) {
     await page.setViewportSize({ width, height: 900 })
     const tabs = page.getByRole("tablist", { name: "Chart view" })
     const trendTab = tabs.getByRole("tab", { name: "Trend" })
@@ -226,6 +424,13 @@ test("groups balance history controls on desktop and narrow screens", async ({
     await tabs.getByRole("tab", { name: "Account breakdown" }).click()
     await expect(breakdown.getByText("-12 CNY", { exact: true })).toBeVisible()
     expect(await offset(breakdownTypes)).toBeCloseTo(top)
+    if (width === BREAKDOWN_VIEWPORTS.narrow.width) {
+      await pie.click()
+      await expect(absoluteHint).toBeVisible()
+      await expect(slices).toBeVisible()
+      await expect(zeroNotice).toBeHidden()
+      await capture("narrow")
+    }
     await trendTab.click()
     await expect(
       trend.getByRole("button", { name: /^Trend: Recorded spending/ }),
