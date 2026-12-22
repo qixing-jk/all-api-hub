@@ -12,7 +12,11 @@ import {
   readAuthenticatedCheckInStatus,
   type Sub2ApiCheckInStatusAuth,
 } from "./statusAuthentication"
-import { executeSub2ApiCheckInWithRecovery } from "./unauthorizedRecovery"
+import {
+  executeSub2ApiCheckInWithRecovery,
+  SUB2API_CHECK_IN_RECOVERY_REASONS,
+  Sub2ApiCheckInRecoveryBlockedError,
+} from "./unauthorizedRecovery"
 import {
   createXishuApiStatusEndpoint,
   isXishuActivityRejection,
@@ -133,6 +137,13 @@ export function performXishuApiCheckIn(
     async (authenticated) => {
       const response = await postSub2ApiCheckIn(authenticated, endpoint, {
         body: JSON.stringify({ request_id: crypto.randomUUID() }),
+        // The account can be disabled while the claim waits for an origin slot.
+        beforeDispatch: async () => {
+          if (beforeRecoveredMutation && !(await beforeRecoveredMutation()))
+            throw new Sub2ApiCheckInRecoveryBlockedError(
+              SUB2API_CHECK_IN_RECOVERY_REASONS.PreconditionFailed,
+            )
+        },
       })
       const sanitize = activityMessageSanitizer(
         request,

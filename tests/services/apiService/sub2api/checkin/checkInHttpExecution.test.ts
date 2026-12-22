@@ -20,6 +20,7 @@ import { CURRENT_CONFIG_VERSION } from "~/services/accounts/migrations/accountDa
 import { SUB2API_AUTH_PERSISTENCE_STATUSES } from "~/services/apiService/sub2api/auth/authSession"
 import * as browserAuth from "~/services/apiService/sub2api/auth/browserAuth"
 import { getChatflowsCheckInPeriodBounds } from "~/services/apiService/sub2api/checkin/chatflowsCheckInProtocol"
+import * as limiter from "~/services/apiTransport/siteRequestLimiter"
 import { discoverCheckInMethods } from "~/services/checkin/autoCheckin/discovery/discovery"
 import { inspectAccountCheckIn } from "~/services/checkin/autoCheckin/discovery/inspection"
 import { executeAccountCheckin } from "~/services/checkin/autoCheckin/execution/accountExecution"
@@ -777,6 +778,54 @@ describe("Xishu API daily check-in over HTTP", () => {
     })
     expect(trace).toEqual([])
   })
+
+  it.each([false, true])(
+    "rechecks Xishu admission after the claim waits for a slot (disabled: %s)",
+    async (disableWhileQueued) => {
+      let disabled = false
+      const { result, trace } = await withHttpSite(
+        {
+          ...xishuProtocol,
+          status: (checked) => {
+            // The GET already owns its slot. Change the saved account before
+            // releasing the next request to the real dispatch path.
+            vi.spyOn(limiter, "withSiteApiRequestLease").mockImplementationOnce(
+              async (_key, start) => {
+                disabled = disableWhileQueued
+                return start().result
+              },
+            )
+            return xishuStatus(checked)
+          },
+        },
+        SCENARIOS.Healthy,
+        (account) =>
+          executeSelectedCheckIn({
+            account,
+            revalidateAccount: async (config) => ({
+              ...account,
+              disabled,
+              checkIn: config ?? account.checkIn,
+            }),
+            globalAutomaticExecutionEnabled: true,
+            context: executionContext(),
+          }),
+      )
+      expect(trace.filter((call) => call.startsWith("POST"))).toEqual(
+        disableWhileQueued ? [] : ["POST /api/v1/activities/check-in"],
+      )
+      expect(result).toMatchObject({
+        kind: "executed",
+        result: disableWhileQueued
+          ? {
+              status: "failed",
+              reasonCode: "account_unavailable",
+              retryable: false,
+            }
+          : { status: "success" },
+      })
+    },
+  )
 
   it("redacts the participation notice during detection and passive refresh", async () => {
     const { trace, result } = await withHttpSite(
