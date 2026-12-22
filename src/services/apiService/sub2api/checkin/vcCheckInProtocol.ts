@@ -1,5 +1,10 @@
+import {
+  createUserCheckInEndpoint,
+  USER_CHECK_IN_ENDPOINT,
+} from "./userCheckInProtocol"
+
 /** VC's dashboard reads and claims the daily gift on the same route. */
-export const VC_CHECK_IN_ENDPOINT = "/api/v1/user/checkin"
+export const VC_CHECK_IN_ENDPOINT = USER_CHECK_IN_ENDPOINT
 export const VC_CHECK_IN_RESET_TIME_ZONE = "Asia/Shanghai"
 export const VC_CHECK_IN_GIFT_WALLET_ID = "vc:gift"
 
@@ -11,5 +16,5 @@ export const VC_CHECK_IN_RESULT_KINDS = {
 
 /** Mirror the native client's GET timezone parameter; the response owns the reset calendar. */
 export function createVcCheckInStatusEndpoint() {
-  return `${VC_CHECK_IN_ENDPOINT}?timezone=${encodeURIComponent(VC_CHECK_IN_RESET_TIME_ZONE)}`
+  return createUserCheckInEndpoint(VC_CHECK_IN_RESET_TIME_ZONE)
 }

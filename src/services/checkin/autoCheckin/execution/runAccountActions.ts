@@ -1,4 +1,5 @@
 import {
+  AUTO_CHECKIN_METHOD_IDS,
   CHECK_IN_METHOD_STATUS_OUTCOMES,
   CHECK_IN_METHOD_TODAY_STATUSES,
   CHECK_IN_STATUS_REFRESH_OUTCOMES,
@@ -336,11 +337,21 @@ export async function verifyAccountStatus(
       verifiedToday === CHECK_IN_METHOD_TODAY_STATUSES.Checked
 
     const currentResult = current.perAccount?.[account.id]
+    const timestamp = observedAt ?? now
+    const attribution = siteDay
+      ? { siteDay }
+      : getCheckInSiteAttribution(
+          selectedMethodId,
+          timestamp,
+          selectedStatus.resetTimeZone,
+        )
     // The account now has the current observation. It cannot settle another day's history.
+    // Hanhegufei stores its reset zone, so the verified day comes from the observation.
     if (
-      siteDay &&
+      (siteDay ||
+        selectedMethodId === AUTO_CHECKIN_METHOD_IDS.HanhegufeiDailyCheckIn) &&
       currentResult?.methodId === selectedMethodId &&
-      currentResult.siteDay !== siteDay
+      currentResult.siteDay !== attribution.siteDay
     )
       return { patch: null, result: verifiedToday }
     if (
@@ -364,7 +375,7 @@ export async function verifyAccountStatus(
         }),
         reconciliation: CHECKIN_RECONCILIATION_OUTCOME.CHECKED,
         methodId: selectedMethodId,
-        timestamp: observedAt ?? now,
+        timestamp,
       }
     } else {
       const reasonCode =
@@ -390,17 +401,10 @@ export async function verifyAccountStatus(
           selectedMethodId,
         ),
         methodId: selectedMethodId,
-        timestamp: observedAt ?? now,
+        timestamp,
       }
     }
 
-    const attribution = siteDay
-      ? { siteDay }
-      : getCheckInSiteAttribution(
-          selectedMethodId,
-          updatedResult.timestamp,
-          selectedStatus.resetTimeZone,
-        )
     Object.assign(updatedResult, attribution)
     const pendingClaims = remainingPendingClaims(
       current.pendingClaims,

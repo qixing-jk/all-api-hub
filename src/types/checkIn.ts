@@ -2,6 +2,7 @@ import { type ACCOUNT_LOGIN_METHODS } from "~/constants/accountLogin"
 import type { AccountLoginProvider } from "~/constants/accountLogin"
 import type {
   AUTO_CHECKIN_METHOD_IDS,
+  CHECK_IN_AVAILABILITY_MESSAGE_KEYS,
   CHECK_IN_DISCOVERY_DECISION_OUTCOMES,
   CHECK_IN_EXECUTION_SKIP_REASONS,
   CHECK_IN_METHOD_AVAILABILITIES,
@@ -83,12 +84,18 @@ export type CheckInMethodDetection =
 
 export type CheckInCampaignEnd = "completed" | "missed"
 
+export type CheckInAvailabilityMessageKey =
+  (typeof CHECK_IN_AVAILABILITY_MESSAGE_KEYS)[keyof typeof CHECK_IN_AVAILABILITY_MESSAGE_KEYS]
+
+/** Keep literal upstream notices separate from extension-owned translations. */
+export type CheckInAvailabilityMessage =
+  string | { messageKey: CheckInAvailabilityMessageKey }
+
 export type CheckInMethodStatus =
   | {
       outcome: typeof CHECK_IN_METHOD_STATUS_OUTCOMES.Known
       availability?: (typeof CHECK_IN_METHOD_AVAILABILITIES)[keyof typeof CHECK_IN_METHOD_AVAILABILITIES]
-      /** Plain upstream explanation for an unavailable method, including account eligibility. */
-      availabilityMessage?: string
+      availabilityMessage?: CheckInAvailabilityMessage
       /** Today's top-up is unavailable until the account spends credit. */
       dailyBalanceFull?: boolean
       /** This device used today's opportunity, but this account is still unchecked. */

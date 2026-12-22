@@ -68,7 +68,7 @@ export interface AutoCheckinMutationLifecycle extends ApiTransportRequestObserve
     startedAt: number
     resetTimeZone: string
   }) => Promise<void>
-  /** Server period to match on readback when the reset timezone is unknown. */
+  /** Server day admitted for this attempt, independent of when readback completes. */
   admittedSiteDay?: string
 }
 

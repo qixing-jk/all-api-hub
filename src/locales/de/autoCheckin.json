@@ -201,6 +201,11 @@
     "generic": {
       "name": "Täglicher Check-in"
     },
+    "hanhegufei": {
+      "hold": "Ihr vorheriger Check-in wird überprüft. Versuchen Sie es erneut, sobald die Website ihn bestätigt hat.",
+      "ineligible": "Dieses Konto ist derzeit nicht für den Check-in berechtigt. Wenden Sie sich an die Websiteverwaltung.",
+      "migration": "Der Check-in ist möglich, sobald die Website die bisherigen Check-in-Einträge übertragen hat."
+    },
     "kakouAi": {
       "assistanceOff": "Nutzen Sie die Prämienseite oder wählen Sie im Konto „Auf mich warten“.",
       "description": "Melden Sie sich in diesem Browser bei Kakou AI an. Mit Webhilfe klickt die Erweiterung auf der Prämienseite auf den Check-in-Button. Damit nutzen Sie Ihre tägliche Chance. Die Desktop-App bietet eventuell mehr."
@@ -224,6 +229,7 @@
       "geniusProgrammer": "Genius Programmer Relay",
       "gogogo": "Qingxiang AI",
       "guguga": "GuGuGa API",
+      "hanhegufei": "Hanhegufei",
       "hiyo": "Hiyo Free",
       "hubway": "HUBWAY",
       "huihui": "Huihui Cloud",

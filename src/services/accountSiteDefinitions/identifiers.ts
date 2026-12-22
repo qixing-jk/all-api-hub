@@ -83,6 +83,8 @@ export const LAOZHANG_HOSTNAMES = [
 
 export const AGENT_ROUTER_ORIGIN = "https://agentrouter.org"
 
+export const HANHEGUFEI_ORIGIN = "https://panel.hanhegufei.online"
+export const HANHEGUFEI_CHECK_IN_PAGE_PATH = "/check-in"
 export const HUBWAY_ORIGIN = "https://hubway.cc"
 // OAuth can land on .top. Keep both check-in flows on the signed-in origin.
 export const KAKOU_AI_ORIGINS = [

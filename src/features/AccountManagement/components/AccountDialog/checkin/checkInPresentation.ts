@@ -255,9 +255,11 @@ export function getCheckInRedetectionFeedbackPresentation(
         ? t("autoCheckin:providerFallback.openMindsFullHint")
         : feedback.campaignEnd
           ? t(CHECK_IN_CAMPAIGN_END_MESSAGES[feedback.campaignEnd])
-          : (getDisabledMethodMessage(t, feedback.disabledMethodId) ??
-            feedback.selectedMethodUnavailableMessage ??
-            t("messages.checkInRedetectDisabled")),
+          : (getDisabledMethodMessage(
+              t,
+              feedback.disabledMethodId,
+              feedback.selectedMethodUnavailableMessage,
+            ) ?? t("messages.checkInRedetectDisabled")),
       description: joinFeedbackDescription(descriptionParts),
     }
   }

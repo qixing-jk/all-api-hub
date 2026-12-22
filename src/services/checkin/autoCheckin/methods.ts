@@ -77,6 +77,7 @@ import {
   CHECKIN_RECONCILIATION_OUTCOME,
   CHECKIN_RESULT_STATUS,
   getAutoCheckinSkipReasonTranslationKey,
+  getCheckInAvailabilityResultMessage,
   type CheckinAccountResult,
 } from "~/types/autoCheckin"
 import type {
@@ -156,7 +157,7 @@ function disabledMethodMessage(
   if (status.campaignEnd)
     return { messageKey: CHECK_IN_CAMPAIGN_END_MESSAGES[status.campaignEnd] }
   return status.availabilityMessage
-    ? { rawMessage: status.availabilityMessage }
+    ? getCheckInAvailabilityResultMessage(status.availabilityMessage)
     : {}
 }
 
@@ -1186,7 +1187,10 @@ async function executeSelectedCheckInOnce(
       ? { pendingClaimIdentity: checkInAccountIdentity(currentAccount) }
       : {}),
     ...(mutationLifecycle.admittedSiteDay
-      ? { siteDay: mutationLifecycle.admittedSiteDay }
+      ? {
+          siteDay: mutationLifecycle.admittedSiteDay,
+          resetTimeZone: statusProof?.resetTimeZone,
+        }
       : attribution),
     completedAt:
       execution.confirmation.kind === CHECK_IN_CONFIRMATION_KINDS.Response

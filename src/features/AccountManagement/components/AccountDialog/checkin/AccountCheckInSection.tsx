@@ -237,8 +237,11 @@ export function AccountCheckInSection({
     : isSelectedMethodDisabled
       ? selectedStatus.campaignEnd
         ? t(CHECK_IN_CAMPAIGN_END_MESSAGES[selectedStatus.campaignEnd])
-        : (getDisabledMethodMessage(t, selectedMethodId) ??
-          selectedStatus.availabilityMessage)
+        : getDisabledMethodMessage(
+            t,
+            selectedMethodId,
+            selectedStatus.availabilityMessage,
+          )
       : undefined
   const deviceLimitMessage = deviceClaimed
     ? t("autoCheckin:skipReasons.device_claimed_today")

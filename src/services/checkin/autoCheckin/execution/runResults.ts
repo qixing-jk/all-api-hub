@@ -9,6 +9,7 @@ import {
   AUTO_CHECKIN_SKIP_REASON,
   CHECKIN_RESULT_STATUS,
   getAutoCheckinSkipReasonTranslationKey,
+  getCheckInAvailabilityResultMessage,
   type AutoCheckinAccountSnapshot,
   type AutoCheckinRunSummary,
   type CheckinAccountResult,
@@ -50,7 +51,7 @@ export function buildSkippedSnapshotResult(
     ...(methodDisabled && snapshot.campaignEnd
       ? { messageKey: CHECK_IN_CAMPAIGN_END_MESSAGES[snapshot.campaignEnd] }
       : methodDisabled && snapshot.skipMessage
-        ? { rawMessage: snapshot.skipMessage }
+        ? getCheckInAvailabilityResultMessage(snapshot.skipMessage)
         : {
             messageKey: getAutoCheckinSkipReasonTranslationKey(
               snapshot.skipReason!,

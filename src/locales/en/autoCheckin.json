@@ -201,6 +201,11 @@
     "generic": {
       "name": "Daily check-in"
     },
+    "hanhegufei": {
+      "hold": "Your previous check-in is under review. Try again once the site confirms it.",
+      "ineligible": "This account is currently ineligible for check-in. Contact the site administrator for details.",
+      "migration": "Check-in will open after the site finishes migrating previous records."
+    },
     "kakouAi": {
       "assistanceOff": "Check in on the rewards page or choose “Wait for me to verify” for this account.",
       "description": "Sign in to Kakou AI in this browser. With web assistance on, the extension clicks the check-in button on the rewards page. A web claim uses today’s opportunity. The desktop app may offer more."
@@ -224,6 +229,7 @@
       "geniusProgrammer": "Genius Programmer Relay",
       "gogogo": "Qingxiang AI",
       "guguga": "GuGuGa API",
+      "hanhegufei": "Hanhegufei",
       "hiyo": "Hiyo Free",
       "hubway": "HUBWAY",
       "huihui": "Huihui Cloud",

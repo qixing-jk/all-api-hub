@@ -9,7 +9,10 @@ import type { RuntimeActionIds } from "~/constants/runtimeActions"
 import type { AccountSiteType } from "~/constants/siteType"
 import type { ConfirmedAward } from "~/services/amounts/awards"
 import type { QuotaAsset } from "~/services/quotaAssets/quotaAsset"
-import type { CheckInCampaignEnd } from "~/types/checkIn"
+import type {
+  CheckInAvailabilityMessage,
+  CheckInCampaignEnd,
+} from "~/types/checkIn"
 
 export const CHECK_IN_RESULT_MESSAGE_KEYS = {
   KakouAiAssistanceOff: "autoCheckin:methods.kakouAi.assistanceOff",
@@ -216,6 +219,15 @@ export function translateAutoCheckinSkipReason(
   reason: AutoCheckinSkipReason,
 ): string {
   return t(getAutoCheckinSkipReasonTranslationKey(reason))
+}
+
+/** Project a method restriction into the normal result message fields. */
+export function getCheckInAvailabilityResultMessage(
+  message: CheckInAvailabilityMessage,
+) {
+  return typeof message === "string"
+    ? { rawMessage: message }
+    : { messageKey: message.messageKey }
 }
 
 export const CHECKIN_REQUEST_FAILURE_STAGE = {
@@ -478,7 +490,7 @@ export interface AutoCheckinAccountSnapshot {
   /** Current selection when disabled, independent of the last executed method. */
   disabledMethodId?: string
   /** Native eligibility explanation when the selected method is disabled. */
-  skipMessage?: string
+  skipMessage?: CheckInAvailabilityMessage
   campaignEnd?: CheckInCampaignEnd
   lastResult?: CheckinAccountResult
 }

@@ -207,11 +207,39 @@ const wuxiankenengProtocol = {
   receipt: () => ({ state: "claimed", credited: true, amount_cents: 37 }),
 } satisfies HttpCheckInProtocol
 
+const memberStatus = (checked: boolean) => {
+  const timezone = "Asia/Shanghai"
+  const day = getDayKeyFromUnixSeconds(Date.now() / 1000, timezone)
+  return {
+    day,
+    timezone,
+    eligible: !checked,
+    reason: checked ? "claimed" : "available",
+    next_refresh_at: new Date(
+      Date.parse(day + "T00:00:00+08:00") + 86_400_000,
+    ).toISOString(),
+  }
+}
 const protocols = [
   gugugaProtocol,
   openMindsProtocol,
   xishuProtocol,
   wuxiankenengProtocol,
+  {
+    name: "Hanhegufei",
+    methodId: AUTO_CHECKIN_METHOD_IDS.HanhegufeiDailyCheckIn,
+    statusPath: "/api/v1/user/checkin",
+    claimPath: "/api/v1/user/checkin",
+    status: memberStatus,
+    receipt: () => {
+      const status = memberStatus(true)
+      return {
+        ...status,
+        granted: true,
+        receipt: { day: status.day, amount: 0.37 },
+      }
+    },
+  },
   {
     name: "VC",
     methodId: AUTO_CHECKIN_METHOD_IDS.VcDailyCheckIn,
@@ -3041,7 +3069,8 @@ describe.each(protocols)("$name check-in over HTTP", (protocol) => {
     expect(result).toMatchObject({
       kind: "executed",
       result:
-        protocol.methodId === xishuProtocol.methodId
+        protocol.methodId === xishuProtocol.methodId ||
+        protocol.methodId === AUTO_CHECKIN_METHOD_IDS.HanhegufeiDailyCheckIn
           ? {
               status: "already_checked",
               messageKey: "autoCheckin:providerFallback.alreadyCheckedToday",

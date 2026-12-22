@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import {
   AUTO_CHECKIN_METHOD_IDS,
   AUTOMATIC_CHECK_IN_DISCOVERY_COOLDOWN_MS,
+  CHECK_IN_AVAILABILITY_MESSAGE_KEYS,
   CHECK_IN_SELECTION_MODES,
 } from "~/constants/checkIn"
 import { normalizeCheckInConfigV7 } from "~/services/checkin/autoCheckin/configuration/configCodec"
@@ -1006,6 +1007,42 @@ describe("mergeCheckInDiscoveryResults", () => {
 })
 
 describe("normalizeCheckInConfigV7", () => {
+  const hold = CHECK_IN_AVAILABILITY_MESSAGE_KEYS.HanhegufeiHold
+  it.each([
+    [{ messageKey: hold }, { messageKey: hold }],
+    [{ messageKey: "autoCheckin:unknown" }, undefined],
+    ["   ", undefined],
+    [hold, hold],
+  ])(
+    "keeps known restriction keys separate from literal notices (%j)",
+    (availabilityMessage, expected) => {
+      const methodId = AUTO_CHECKIN_METHOD_IDS.HanhegufeiDailyCheckIn
+      const config = normalizeCheckInConfigV7({
+        methodKnowledge: {
+          methods: {
+            [methodId]: {
+              detection: matched,
+              status: {
+                outcome: "known",
+                availability: "disabled",
+                availabilityMessage,
+                evidence: { source: "probe", observedAt: 100 },
+              },
+            },
+          },
+        },
+      })
+      const status = config.methodKnowledge.methods[methodId]?.status
+      expect(status).toMatchObject({
+        outcome: "known",
+        availability: "disabled",
+      })
+      if (expected === undefined)
+        expect(status).not.toHaveProperty("availabilityMessage")
+      else expect(status).toHaveProperty("availabilityMessage", expected)
+    },
+  )
+
   it("keeps an imported disabled campaign with no recognized end reason undated", () => {
     const methodId = AUTO_CHECKIN_METHOD_IDS.WuxiankenengDailyCheckIn
     const config = normalizeCheckInConfigV7({

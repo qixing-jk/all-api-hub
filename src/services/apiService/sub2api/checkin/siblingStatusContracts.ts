@@ -5,7 +5,10 @@ import {
   TOKEN_FUTURE_CHECK_IN_ENDPOINT,
   TOKEN_FUTURE_CHECK_IN_RESET_TIME_ZONE,
 } from "~/services/apiService/sub2api/checkin/tokenFutureCheckInProtocol"
-import { USER_CHECK_IN_STATUS_ENDPOINT } from "~/services/apiService/sub2api/checkin/userCheckInProtocol"
+import {
+  USER_CHECK_IN_ENDPOINT,
+  USER_CHECK_IN_STATUS_ENDPOINT,
+} from "~/services/apiService/sub2api/checkin/userCheckInProtocol"
 import { VC_CHECK_IN_ENDPOINT } from "~/services/apiService/sub2api/checkin/vcCheckInProtocol"
 import { XINGCHI_CHECK_IN_ENDPOINT } from "~/services/apiService/sub2api/checkin/xingchiCheckInProtocol"
 import type { CheckInMethodId } from "~/types/checkIn"
@@ -66,6 +69,30 @@ export function isBizDecipherStatusDto(
     Number.isFinite(data.balance) &&
     typeof data.credit_balance === "number" &&
     Number.isFinite(data.credit_balance)
+  )
+}
+
+const HANHEGUFEI_ELIGIBILITY_FIELD = "eligible"
+
+/** MemberCheckinView pairs eligibility with a reason and a dated refresh boundary. */
+export function isHanhegufeiStatusDto(
+  data: Record<string, unknown>,
+): data is Record<string, unknown> & {
+  eligible: boolean
+  reason: string
+  day: string
+  timezone: string
+  next_refresh_at: string
+} {
+  return (
+    typeof data.eligible === "boolean" &&
+    typeof data.reason === "string" &&
+    typeof data.day === "string" &&
+    Boolean(parseDayKey(data.day)) &&
+    typeof data.timezone === "string" &&
+    data.timezone.length > 0 &&
+    typeof data.next_refresh_at === "string" &&
+    Number.isFinite(Date.parse(data.next_refresh_at))
   )
 }
 
@@ -130,6 +157,18 @@ const hasClawhudCalendar = (data: Record<string, unknown>) =>
  * BizDecipher distinguishes its free gift with `free_claimed` and separate wallets.
  */
 export const SIBLING_STATUS_DTO_DISCRIMINATORS = [
+  {
+    methodId: AUTO_CHECKIN_METHOD_IDS.HanhegufeiDailyCheckIn,
+    endpoint: USER_CHECK_IN_ENDPOINT,
+    completionField: HANHEGUFEI_ELIGIBILITY_FIELD,
+    ownDtoMatches: isHanhegufeiStatusDto,
+    siblingDtoSample: {
+      enabled: true,
+      checked_in: false,
+      date: "2026-12-22",
+      timezone: "Asia/Shanghai",
+    },
+  },
   {
     methodId: AUTO_CHECKIN_METHOD_IDS.VcDailyCheckIn,
     endpoint: VC_CHECK_IN_ENDPOINT,
@@ -234,7 +273,12 @@ const completionFields = [
   ),
 ]
 const hasMixedCompletionFields = (data: Record<string, unknown>) =>
-  completionFields.filter((field) => Object.hasOwn(data, field)).length > 1
+  completionFields.filter((field) =>
+    // Eligibility alone is not a completion flag on other forks.
+    field === HANHEGUFEI_ELIGIBILITY_FIELD
+      ? isHanhegufeiStatusDto(data)
+      : Object.hasOwn(data, field),
+  ).length > 1
 
 const partialStatusSiblings = new Set<CheckInMethodId>([
   AUTO_CHECKIN_METHOD_IDS.FreeApiDailyCheckIn,

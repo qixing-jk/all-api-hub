@@ -16,6 +16,8 @@ import {
   isQulinkBaseUrl,
 } from "~/services/accountSiteDefinitions/deployments"
 import {
+  HANHEGUFEI_CHECK_IN_PAGE_PATH,
+  HANHEGUFEI_ORIGIN,
   HUBWAY_ORIGIN,
   KAKOU_AI_CHECK_IN_PAGE,
   KAKOU_AI_ORIGINS,
@@ -104,6 +106,7 @@ import {
   resolveToolcodeCheckInTimezone,
 } from "~/services/apiService/sub2api/checkin/toolcodeCheckInProtocol"
 import {
+  createUserCheckInEndpoint,
   createUserCheckInStatusEndpoint,
   createUserDailyCheckInStatusEndpoint,
   resolveUserCheckInTimezone,
@@ -196,6 +199,7 @@ type CheckInMethodSourceNameKey = `methods.sources.${
   | "freeApi"
   | "xingchi"
   | "vc"
+  | "hanhegufei"
   | "tokenFuture"
   | "freeGg"
   | "guguga"
@@ -281,6 +285,7 @@ export const NON_REPEAT_SAFE_CHECKIN_METHOD_IDS: ReadonlySet<CheckInMethodId> =
     AUTO_CHECKIN_METHOD_IDS.FreeApiDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.XingchiDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.VcDailyCheckIn,
+    AUTO_CHECKIN_METHOD_IDS.HanhegufeiDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.TokenFutureDailyCheckIn,
     // Linxi deployments may require a manual security step; never queue a retry.
     AUTO_CHECKIN_METHOD_IDS.LinxiDailyCheckIn,
@@ -992,6 +997,26 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     unknownDiscoveryPriority: CHECK_IN_DISCOVERY_PRIORITIES.Generic,
     supportsStatusReadback: true,
     feedbackStatusRoutes: () => [{ path: createVcCheckInStatusEndpoint() }],
+    legacy: false,
+    newAccountCompatibility: false,
+  },
+  [AUTO_CHECKIN_METHOD_IDS.HanhegufeiDailyCheckIn]: {
+    presentation: { sourceNameKey: "methods.sources.hanhegufei" },
+    discoveryOrigins: [HANHEGUFEI_ORIGIN],
+    unknownDiscoveryPriority: CHECK_IN_DISCOVERY_PRIORITIES.Generic,
+    id: AUTO_CHECKIN_METHOD_IDS.HanhegufeiDailyCheckIn,
+    siteTypes: [SITE_TYPES.SUB2API],
+    source: {
+      kind: AUTO_CHECKIN_METHOD_SOURCE_KINDS.ThirdParty,
+      sourceName: "寒鹤的小破站",
+    },
+    nativePagePath: HANHEGUFEI_CHECK_IN_PAGE_PATH,
+    resetTimeZone: "Asia/Shanghai",
+    reportsResetTimeZone: true,
+    supportsStatusReadback: true,
+    feedbackStatusRoutes: (): FeedbackStatusRoutes => [
+      { path: createUserCheckInEndpoint(resolveUserCheckInTimezone()) },
+    ],
     legacy: false,
     newAccountCompatibility: false,
   },

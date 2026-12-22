@@ -126,7 +126,7 @@ export const toSub2ApiCheckInStatus = (
   } as const
 }
 
-/** Only methods with a server calendar bind a claim to the day in the admission GET. */
+/** Bind the attempt to the server day admitted by this execution's status read. */
 export function admitSub2ApiCheckInDay(context: AutoCheckinProviderContext) {
   const status = context.statusProof
   if (
