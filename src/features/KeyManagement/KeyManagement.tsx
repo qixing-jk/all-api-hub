@@ -179,7 +179,7 @@ export default function KeyManagement(props: {
   }, [setIsAccountSelectorOpen])
 
   return (
-    <div className="px-4 py-density-4 sm:px-6 sm:py-density-6">
+    <div className="px-4 py-density-4 has-[[data-slot=selection-dock]]:pb-20 sm:px-6 sm:py-density-6">
       <Header
         onProvisionKeys={
           provisioningAccount

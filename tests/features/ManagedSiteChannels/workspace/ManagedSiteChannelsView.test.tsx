@@ -494,6 +494,35 @@ describe("ManagedSiteChannelsView", () => {
     expect(onRefresh).toHaveBeenCalledOnce()
   })
 
+  it("hides the dock without eligible actions and clears the controlled selection when available", async () => {
+    const user = userEvent.setup()
+    const state = createState({ selectedRowKeys: { "opaque:first": true } })
+    const callbacks = createCallbacks()
+    const props = { ...commonProps, state, callbacks }
+    const view = render(
+      <ManagedSiteChannelsView
+        {...props}
+        capabilities={{
+          ...commonProps.capabilities,
+          canDeleteSelected: false,
+          canSyncSelected: false,
+        }}
+      />,
+    )
+    expect(screen.getByRole("checkbox", { name: "Select row" })).toBeChecked()
+    const dockLabel = { name: /multiSelect\.filteredSelectedCount/ }
+    expect(screen.queryByRole("group", dockLabel)).not.toBeInTheDocument()
+
+    view.rerender(<ManagedSiteChannelsView {...props} />)
+    const dock = screen.getByRole("group", dockLabel)
+    await user.click(
+      within(dock).getByRole("button", {
+        name: "ui:multiSelect.cancelSelected",
+      }),
+    )
+    expect(callbacks.onSelectedRowKeysChange).toHaveBeenCalledWith({})
+  })
+
   it("shows selected sync as busy and prevents resubmission until it finishes", async () => {
     const user = userEvent.setup()
     const onSyncSelected = vi.fn()
@@ -552,7 +581,7 @@ describe("ManagedSiteChannelsView", () => {
     expect(onSyncSelected).not.toHaveBeenCalled()
   })
 
-  it("keeps toolbar order and common columns while emitting opaque row keys", async () => {
+  it("separates global actions from selection and keeps common columns while emitting opaque row keys", async () => {
     const user = userEvent.setup()
     const onSelectedRowKeysChange = vi.fn()
     const callbacks = createCallbacks({ onSelectedRowKeysChange })
@@ -565,16 +594,8 @@ describe("ManagedSiteChannelsView", () => {
       />,
     )
 
-    const toolbarButtons = screen.getAllByRole("button")
-    expect(
-      toolbarButtons.findIndex((button) =>
-        button.textContent?.includes("Delete selected"),
-      ),
-    ).toBeLessThan(
-      toolbarButtons.findIndex((button) =>
-        button.textContent?.includes("Add channel"),
-      ),
-    )
+    expect(screen.getByRole("button", { name: "Add channel" })).toBeEnabled()
+    expect(screen.queryByRole("button", { name: "Delete selected" })).toBeNull()
     expect(screen.getByRole("columnheader", { name: "ID" })).toBeVisible()
     expect(screen.getByRole("columnheader", { name: "Name" })).toBeVisible()
     expect(screen.getByRole("columnheader", { name: "Type" })).toBeVisible()
@@ -1035,6 +1056,7 @@ describe("ManagedSiteChannelsView", () => {
       <ManagedSiteChannelsView
         {...commonProps}
         state={createState({
+          selectedRowKeys: { "opaque:first": true },
           isResourceInteractionBlocked: true,
           deleteState: {
             isOpen: false,

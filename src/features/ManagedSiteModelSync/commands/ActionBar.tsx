@@ -1,6 +1,7 @@
 import { RefreshCw } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
+import { SelectionDock } from "~/components/SelectionDock"
 import { Button } from "~/components/ui"
 import { ProductAnalyticsScope } from "~/contexts/ProductAnalyticsScopeContext"
 import {
@@ -21,10 +22,8 @@ interface ActionBarProps {
   isRunning: boolean
   activeAction?: ManagedSiteModelSyncAction | null
   isRefreshing?: boolean
-  selectedCount: number
   failedCount: number
   onRunAll: () => void
-  onRunSelected: () => void
   onRetryFailed: () => void
   onRefresh: () => void
 }
@@ -35,10 +34,8 @@ interface ActionBarProps {
  * @param props.isRunning Disables buttons while sync is in progress.
  * @param props.activeAction Identifies the action awaiting its execution promise.
  * @param props.isRefreshing Shows refresh progress while the latest snapshot is being reloaded.
- * @param props.selectedCount Number of selected items for targeted runs.
  * @param props.failedCount Number of failed items eligible for retry.
  * @param props.onRunAll Handler to run all channels.
- * @param props.onRunSelected Handler to run only selected channels.
  * @param props.onRetryFailed Handler to retry failed executions.
  * @param props.onRefresh Handler to refresh execution results.
  */
@@ -46,10 +43,8 @@ export default function ActionBar({
   isRunning,
   activeAction,
   isRefreshing,
-  selectedCount,
   failedCount,
   onRunAll,
-  onRunSelected,
   onRetryFailed,
   onRefresh,
 }: ActionBarProps) {
@@ -62,7 +57,7 @@ export default function ActionBar({
       featureId={PRODUCT_ANALYTICS_FEATURE_IDS.ManagedSiteModelSync}
       surfaceId={actionBarSurface}
     >
-      <div className="gap-y-density-3 flex flex-wrap gap-x-3">
+      <div className="flex flex-wrap gap-x-3 gap-y-density-3">
         <Button
           onClick={onRunAll}
           variant="default"
@@ -73,19 +68,6 @@ export default function ActionBar({
           {activeAction === MANAGED_SITE_MODEL_SYNC_ACTIONS.RUN_ALL
             ? t("execution.actions.runningAll")
             : t("execution.actions.runAll")}
-        </Button>
-        <Button
-          onClick={onRunSelected}
-          variant="secondary"
-          disabled={isBusy || selectedCount === 0}
-          loading={
-            activeAction ===
-            MANAGED_SITE_MODEL_SYNC_ACTIONS.RUN_SELECTED_HISTORY
-          }
-        >
-          {activeAction === MANAGED_SITE_MODEL_SYNC_ACTIONS.RUN_SELECTED_HISTORY
-            ? t("execution.actions.runningSelected")
-            : `${t("execution.actions.runSelected")} (${selectedCount})`}
         </Button>
         <Button
           onClick={onRetryFailed}
@@ -112,5 +94,43 @@ export default function ActionBar({
         </Button>
       </div>
     </ProductAnalyticsScope>
+  )
+}
+
+/** Both tabs act on their own selection, including rows hidden by a filter. */
+export function ModelSyncSelectionDock({
+  selectedCount,
+  onRunSelected,
+  onClear,
+  disabled,
+  loading,
+}: {
+  selectedCount: number
+  onRunSelected: () => void
+  onClear: () => void
+  disabled: boolean
+  loading: boolean
+}) {
+  const { t } = useTranslation(["managedSiteModelSync", "ui"])
+  if (!selectedCount) return null
+  const label = `${t("execution.actions.runSelected")} (${selectedCount})`
+  return (
+    <SelectionDock
+      label={label}
+      summary={false}
+      closeLabel={t("ui:multiSelect.cancelSelected")}
+      onClose={onClear}
+      closeDisabled={disabled}
+    >
+      <Button
+        size="sm"
+        className="min-h-9 rounded-full"
+        onClick={onRunSelected}
+        disabled={disabled}
+        loading={loading}
+      >
+        {loading ? t("execution.actions.runningSelected") : label}
+      </Button>
+    </SelectionDock>
   )
 }

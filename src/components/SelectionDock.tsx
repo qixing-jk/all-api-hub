@@ -1,0 +1,121 @@
+import { X } from "lucide-react"
+import { useContext, type ReactNode, type Ref } from "react"
+
+import { TooltipPortalContext } from "~/components/Tooltip"
+import { IconButton, type IconButtonProps } from "~/components/ui/IconButton"
+import { Z_INDEX } from "~/constants/designTokens"
+import { cn } from "~/lib/utils"
+
+/** Each list owns its selection, eligibility and any confirmation steps. */
+export function SelectionDock({
+  label,
+  className,
+  summary,
+  compactCount,
+  children,
+  closeLabel,
+  onClose,
+  closeDisabled,
+  closeRef,
+  testId,
+  hint,
+  reserveSpace = true,
+}: {
+  label: string
+  className?: string
+  summary?: ReactNode
+  compactCount?: number
+  children: ReactNode
+  closeLabel: string
+  onClose: () => void
+  closeDisabled?: boolean
+  closeRef?: Ref<HTMLButtonElement>
+  testId?: string
+  hint?: ReactNode
+  /** Pages with trailing content can reserve this space after their footer. */
+  reserveSpace?: boolean
+}) {
+  // Inline hints inherit the fixed dock's stacking context and can be painted
+  // under the star prompt. Keep any enclosing dialog's portal when available.
+  const tooltipHost = useContext(TooltipPortalContext) ?? document.body
+  // Leave room below the last row. The static horizontal position centers the
+  // fixed group in its list (including a side sheet), not across the sidebar.
+  return (
+    <div
+      className={cn(
+        "flex shrink-0 justify-center",
+        reserveSpace && (hint ? "h-28" : "h-20"),
+      )}
+    >
+      <TooltipPortalContext.Provider value={tooltipHost}>
+        <div
+          data-slot="selection-dock"
+          role="group"
+          aria-label={label}
+          data-testid={testId}
+          className={cn(
+            Z_INDEX.pageHeader,
+            "fixed bottom-3 flex max-w-[calc(100vw-1rem)] items-center gap-1 rounded-full bg-popover p-1.5 text-popover-foreground shadow-xl ring-1 ring-border max-[360px]:gap-0.5 max-[360px]:px-1",
+            className,
+          )}
+        >
+          {hint && (
+            <p
+              data-slot="selection-dock-hint"
+              className="absolute inset-x-0 bottom-full mb-1 rounded-2xl bg-popover px-3 py-1 text-center text-xs text-warning-text shadow-md ring-1 ring-border"
+            >
+              {hint}
+            </p>
+          )}
+          {summary ?? (
+            <span
+              role="status"
+              title={label}
+              className="min-w-0 truncate rounded-full bg-primary-soft px-3 text-sm leading-9 font-medium text-primary-soft-foreground tabular-nums"
+            >
+              {compactCount == null ? (
+                label
+              ) : (
+                <>
+                  <span className="max-[440px]:sr-only">{label}</span>
+                  <span aria-hidden="true" className="min-[440px]:hidden">
+                    {compactCount}
+                  </span>
+                </>
+              )}
+            </span>
+          )}
+          {children}
+          <span
+            className="mx-0.5 h-5 w-px shrink-0 bg-border max-[360px]:mx-0"
+            aria-hidden="true"
+          />
+          <SelectionDockAction
+            ref={closeRef}
+            aria-label={closeLabel}
+            disabled={closeDisabled}
+            onClick={onClose}
+          >
+            <X className="size-4" />
+          </SelectionDockAction>
+        </div>
+      </TooltipPortalContext.Provider>
+    </div>
+  )
+}
+
+/** Use a consistent hit area and expose the action label on hover and focus. */
+export function SelectionDockAction({
+  className,
+  ...props
+}: IconButtonProps & { ref?: Ref<HTMLButtonElement> }) {
+  return (
+    <IconButton
+      type="button"
+      size="none"
+      variant="ghost"
+      className={cn("size-9 shrink-0 rounded-full", className)}
+      {...props}
+    />
+  )
+}

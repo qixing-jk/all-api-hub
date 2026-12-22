@@ -715,7 +715,9 @@ async function getBulkAction(
   user: ReturnType<typeof userEvent.setup>,
   key: string,
 ) {
-  const toolbar = within(screen.getByTestId("account-bulk-toolbar"))
+  const toolbar = within(
+    screen.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.accountListBulkToolbar),
+  )
   const directAction = toolbar.queryByRole("button", {
     name: new RegExp(`account:bulk.${key}`),
   })
@@ -1806,7 +1808,9 @@ describe("AccountList", () => {
     await user.click(
       screen.getByRole("button", { name: "account:bulk.manage" }),
     )
-    expect(screen.getByTestId("account-bulk-toolbar")).toBeVisible()
+    expect(
+      screen.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.accountListBulkToolbar),
+    ).toBeVisible()
 
     const bulkReorderButton = screen.getByRole("button", {
       name: "account:list.reorder",
@@ -3651,7 +3655,11 @@ describe("AccountList", () => {
 
     await waitFor(() => {
       expect(
-        within(screen.getByTestId("account-bulk-toolbar")).getByRole("button", {
+        within(
+          screen.getByTestId(
+            ACCOUNT_MANAGEMENT_TEST_IDS.accountListBulkToolbar,
+          ),
+        ).getByRole("button", {
           name: "account:bulk.copyInviteLinks",
         }),
       ).toBeEnabled()

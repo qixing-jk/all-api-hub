@@ -12,6 +12,7 @@ import {
 } from "~~/e2e/utils/commonUserFlows"
 import { getServiceWorker } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+import { DOCK_BOTTOM_TOLERANCE_PX } from "~~/e2e/utils/selectionDock"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 
 const accountId = "layout-account"
@@ -21,7 +22,7 @@ for (const width of [1280, 390, 320]) {
     accountId,
     KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE,
   ]) {
-    test(`keeps key batch actions above ${selectedAccount} results at ${width}px`, async ({
+    test(`keeps selection above ${selectedAccount} results and batch actions at the bottom at ${width}px`, async ({
       context,
       extensionDir,
       extensionId,
@@ -138,33 +139,53 @@ for (const width of [1280, 390, 320]) {
       })
       await visibleSelection.scrollIntoViewIfNeeded()
 
-      // Check rendered positions: DOM order alone cannot catch CSS reordering or overlap.
-      const firstRowBounds = await rows.first().boundingBox()
-      expect(firstRowBounds).not.toBeNull()
-      for (const control of [visibleSelection, batchSave, clearSelection]) {
-        await expect(control).toBeVisible()
-        const bounds = await control.boundingBox()
-        expect(bounds).not.toBeNull()
-        expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(
-          firstRowBounds!.y,
-        )
-        expect(bounds!.x).toBeGreaterThanOrEqual(0)
-        expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width)
-      }
+      const dock = page.getByRole("group", { name: /\d+ keys? selected/ })
+      await expect(visibleSelection).toBeVisible()
+      await expect(dock).toBeHidden()
+      await expect(batchSave).toBeHidden()
+      await expect(clearSelection).toBeHidden()
+      const firstRow = await rows.first().boundingBox()
+      const selection = await visibleSelection.boundingBox()
+      expect(selection!.y + selection!.height).toBeLessThanOrEqual(firstRow!.y)
+      expect(selection!.x).toBeGreaterThanOrEqual(0)
+      expect(selection!.x + selection!.width).toBeLessThanOrEqual(width)
 
       await visibleSelection.check()
       await expect(rows.first().getByRole("checkbox")).toBeChecked()
       await expect(rows.last().getByRole("checkbox")).toBeChecked()
       await expect(batchSave).toBeEnabled()
+      await expect(dock).toBeInViewport({ ratio: 1 })
+      await expect(clearSelection).toBeVisible()
+      const notes = page.getByRole("alert").filter({ hasText: "Notes" })
+      await page.evaluate(() =>
+        window.scrollTo(0, document.documentElement.scrollHeight),
+      )
+      await expect(notes).toBeInViewport({ ratio: 1 })
+      const dockBounds = await dock.boundingBox()
+      const notesBounds = await notes.boundingBox()
+      expect(dockBounds!.y).toBeGreaterThanOrEqual(
+        page.viewportSize()!.height - DOCK_BOTTOM_TOLERANCE_PX,
+      )
+      expect(notesBounds!.y + notesBounds!.height).toBeLessThanOrEqual(
+        dockBounds!.y,
+      )
+      const checkpoint = `key-list-${isAllAccounts ? "grouped" : "single"}-${width}`
+      await captureVisualViews({
+        page,
+        ready: dock,
+        id: `${checkpoint}-selected`,
+        extensionDir,
+      })
       await clearSelection.click()
       await expect(rows.first().getByRole("checkbox")).not.toBeChecked()
       await expect(rows.last().getByRole("checkbox")).not.toBeChecked()
-      await expect(batchSave).toBeDisabled()
+      await expect(dock).toBeHidden()
+      await expect(visibleSelection).not.toBeChecked()
 
       await captureVisualViews({
         page,
         ready: rows.first(),
-        id: `key-list-${isAllAccounts ? "grouped" : "single"}-${width}`,
+        id: checkpoint,
         extensionDir,
         views: [
           { id: "light", width, height: 900, theme: "light" },

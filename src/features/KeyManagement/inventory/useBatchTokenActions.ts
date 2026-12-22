@@ -163,7 +163,6 @@ export function useBatchTokenActions({
     batchExportItems,
     isBatchApiProfilesSaving,
     ...selection,
-    selectedManagedSiteBatchItems,
     isBatchExportSnapshotEligible,
     openBatchExportDialog,
     closeBatchExportDialog,

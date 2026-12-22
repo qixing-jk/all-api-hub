@@ -12,6 +12,7 @@ import { useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { DateTime } from "~/components/DateTime"
+import { SelectionDock } from "~/components/SelectionDock"
 import { Badge, Button, Checkbox } from "~/components/ui"
 import {
   Table,
@@ -283,44 +284,6 @@ export default function UsageHistorySyncStateTable({
 
   return (
     <div className="space-y-density-3">
-      <div className="flex flex-wrap items-center justify-between gap-density-2">
-        <div className="text-xs text-muted-foreground">
-          {t("syncTab.table.selectedCount", {
-            count: selectedAccountIds.length,
-          })}
-        </div>
-        <div className="flex flex-wrap gap-density-2">
-          <Button
-            variant="default"
-            size="sm"
-            onClick={() => void handleSyncSelection()}
-            disabled={
-              !selectedAccountIds.length ||
-              isSyncingAll ||
-              hasSyncingSelectedAccount
-            }
-            loading={isSyncingSelection}
-            data-testid={
-              USAGE_ANALYTICS_TEST_IDS.usageHistorySyncSelectedButton
-            }
-          >
-            {isSyncingSelection
-              ? t("syncTab.actions.syncing")
-              : t("syncTab.actions.syncSelected")}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => table.resetRowSelection()}
-            disabled={
-              !selectedAccountIds.length || isSyncingAll || isSyncingSelection
-            }
-          >
-            {t("syncTab.actions.clearSelection")}
-          </Button>
-        </div>
-      </div>
-
       <div className="@container overflow-auto rounded-lg border border-border">
         <Table className="@max-xl:block @max-xl:[&_tbody]:block @max-xl:[&_thead]:block @max-xl:[&_tr]:grid @max-xl:[&_tr]:grid-cols-[2rem_minmax(0,1fr)_auto_auto] @max-xl:[&_tr]:items-center">
           <TableHeader>
@@ -410,6 +373,33 @@ export default function UsageHistorySyncStateTable({
           </TableBody>
         </Table>
       </div>
+      {selectedAccountIds.length > 0 && (
+        <SelectionDock
+          compactCount={selectedAccountIds.length}
+          label={t("syncTab.table.selectedCount", {
+            count: selectedAccountIds.length,
+          })}
+          closeLabel={t("syncTab.actions.clearSelection")}
+          onClose={() => table.resetRowSelection()}
+          closeDisabled={isSyncingAll || isSyncingSelection}
+        >
+          <Button
+            variant="default"
+            className="min-h-9 rounded-full"
+            size="sm"
+            onClick={() => void handleSyncSelection()}
+            disabled={isSyncingAll || hasSyncingSelectedAccount}
+            loading={isSyncingSelection}
+            data-testid={
+              USAGE_ANALYTICS_TEST_IDS.usageHistorySyncSelectedButton
+            }
+          >
+            {isSyncingSelection
+              ? t("syncTab.actions.syncing")
+              : t("syncTab.actions.syncSelected")}
+          </Button>
+        </SelectionDock>
+      )}
     </div>
   )
 }

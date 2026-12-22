@@ -1,26 +1,33 @@
 import {
   Ban,
   CheckCheck,
-  ChevronDown,
+  ChevronUp,
   Eraser,
   ListChecks,
   SquareX,
   Trash2,
   UserPlus,
 } from "lucide-react"
-import { useLayoutEffect, useRef, useState } from "react"
+import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { AccountSiteIcon } from "~/components/icons/productIcons"
-import { Button, Checkbox, Modal } from "~/components/ui"
+import { SelectionDock, SelectionDockAction } from "~/components/SelectionDock"
+import { Button, Checkbox, IconButton, Modal } from "~/components/ui"
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu"
-import { cn } from "~/lib/utils"
+import { ACCOUNT_MANAGEMENT_TEST_IDS } from "~/features/AccountManagement/testIds"
 import type { DisplaySiteData } from "~/types"
+
+// Let icon-only actions share any shortfall from wider digits or a scrollbar.
+const compactAction =
+  "max-[480px]:min-w-7 max-[480px]:shrink max-[400px]:size-8"
+const labeledAction = `${compactAction} @min-[58rem]:w-auto @min-[58rem]:gap-1.5 @min-[58rem]:px-2`
+const actionText = "hidden max-w-36 truncate text-xs @min-[58rem]:inline"
 
 interface AccountBulkToolbarProps {
   selectedAccounts: DisplaySiteData[]
@@ -39,9 +46,74 @@ interface AccountBulkToolbarProps {
   onExit: () => void
 }
 
-const controlClass = "shrink-0 px-2 text-xs shadow-xs"
-/** Inline icons only appear once the toolbar is wide enough for them. */
-const inlineIconClass = "hidden size-3.5 [@container(min-width:24rem)]:block"
+/** Wide and compact controls share the same visible-list actions. */
+function AccountSelectionScope({
+  isBusy,
+  isListEmpty,
+  selectedVisibleCount,
+  onSelectVisible,
+  onClearVisible,
+}: Pick<
+  AccountBulkToolbarProps,
+  "isBusy" | "onSelectVisible" | "onClearVisible"
+> & {
+  isListEmpty: boolean
+  selectedVisibleCount: number
+}) {
+  const { t } = useTranslation("account")
+  const selectVisible = t("account:bulk.selectVisible")
+  const clearVisible = t("account:bulk.clearVisible")
+  return (
+    <>
+      <div className="hidden items-center min-[440px]:flex">
+        <SelectionDockAction
+          aria-label={selectVisible}
+          onClick={onSelectVisible}
+          disabled={isListEmpty || isBusy}
+        >
+          <CheckCheck className="size-4" />
+        </SelectionDockAction>
+        <SelectionDockAction
+          aria-label={clearVisible}
+          onClick={onClearVisible}
+          disabled={selectedVisibleCount === 0 || isBusy}
+        >
+          <SquareX className="size-4" />
+        </SelectionDockAction>
+      </div>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <IconButton
+            variant="ghost"
+            size="none"
+            className="group/scope size-8 shrink-0 rounded-full min-[440px]:hidden"
+            disabled={isBusy}
+            aria-label={t("account:bulk.selectionScope")}
+          >
+            <CheckCheck className="size-4" />
+            <ChevronUp
+              aria-hidden="true"
+              className="size-3 group-aria-expanded/scope:rotate-180"
+            />
+          </IconButton>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent side="top" align="start">
+          <DropdownMenuItem onSelect={onSelectVisible} disabled={isListEmpty}>
+            <CheckCheck aria-hidden="true" />
+            {selectVisible}
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onSelect={onClearVisible}
+            disabled={selectedVisibleCount === 0}
+          >
+            <SquareX aria-hidden="true" />
+            {clearVisible}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </>
+  )
+}
 
 /** Keeps selection scope, inspection, and account mutations visually separate. */
 export function AccountBulkToolbar({
@@ -64,281 +136,131 @@ export function AccountBulkToolbar({
   const [isReviewOpen, setIsReviewOpen] = useState(false)
   const exitButtonRef = useRef<HTMLButtonElement>(null)
   const reviewButtonRef = useRef<HTMLButtonElement>(null)
-  const contentRef = useRef<HTMLDivElement>(null)
-  const selectionGroupRef = useRef<HTMLDivElement>(null)
-  const actionGroupRef = useRef<HTMLDivElement>(null)
-  const selectionPairRef = useRef<HTMLDivElement>(null)
-  const clearButtonRef = useRef<HTMLButtonElement>(null)
-  const [compactSelection, setCompactSelection] = useState(true)
-  const [selectionMenuOpen, setSelectionMenuOpen] = useState(false)
-  const [actionsWrapped, setActionsWrapped] = useState(false)
-
-  useLayoutEffect(() => {
-    const content = contentRef.current
-    const pair = selectionPairRef.current
-    const clear = clearButtonRef.current
-    const selectionGroup = selectionGroupRef.current
-    const actionGroup = actionGroupRef.current
-    if (!content || !pair || !clear || !selectionGroup || !actionGroup) return
-    const measure = () => {
-      if (!content.clientWidth) return
-      setCompactSelection(
-        pair.getBoundingClientRect().width +
-          clear.getBoundingClientRect().width +
-          6 >
-          content.clientWidth,
-      )
-      // The separator follows the actual flex line, including translated labels.
-      // Its absolute positioning keeps this measurement independent of styling.
-      setActionsWrapped(
-        actionGroup.getBoundingClientRect().top >=
-          selectionGroup.getBoundingClientRect().bottom,
-      )
-    }
-    measure()
-    const observer = new ResizeObserver(measure)
-    for (const element of [content, pair, clear, selectionGroup, actionGroup])
-      observer.observe(element)
-    return () => observer.disconnect()
-  }, [])
-
   const selectedCount = selectedAccounts.length
-  const visibleCount = selectedAccounts.filter((account) =>
+  const selectedVisibleCount = selectedAccounts.filter((account) =>
     visibleAccountIds.has(account.id),
   ).length
-  const hiddenCount = selectedCount - visibleCount
+  const hiddenCount = selectedCount - selectedVisibleCount
   const enabledCount = selectedAccounts.filter(
     (account) => account.disabled !== true,
   ).length
 
+  const reviewSelection = t("account:bulk.reviewSelection")
+  const clearAll = t("account:bulk.clearAll")
+  const copyInviteLinks = t("account:bulk.copyInviteLinks")
+  const copySiteUrls = t("account:bulk.copySiteUrls")
+  const summary = t("account:bulk.selectedSummary", {
+    count: selectedCount,
+    selected: selectedCount,
+  })
   return (
-    <section
-      data-testid="account-bulk-toolbar"
-      aria-label={t("account:bulk.manage")}
-      className="border-theme-100 bg-theme-50/40 dark:border-theme-900/50 dark:bg-theme-950/15 py-density-2 border-b px-3"
-    >
-      <div className="gap-y-density-2 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2">
-        <div
-          ref={contentRef}
-          className="gap-y-density-4 flex min-w-0 flex-wrap items-center gap-x-8"
-        >
-          <div
-            ref={selectionGroupRef}
-            data-testid="account-bulk-selection-group"
-            className="gap-y-density-1-5 flex max-w-full flex-wrap items-center gap-x-1.5"
+    <>
+      <SelectionDock
+        label={t("account:bulk.manage")}
+        className="max-[480px]:max-w-[calc(100%-0.5rem)] max-[450px]:gap-0.5 max-[450px]:px-1 max-[340px]:gap-0"
+        testId={ACCOUNT_MANAGEMENT_TEST_IDS.accountListBulkToolbar}
+        closeLabel={t("account:bulk.exit")}
+        onClose={onExit}
+        closeDisabled={isBusy}
+        closeRef={exitButtonRef}
+        hint={
+          hiddenCount > 0
+            ? t("account:bulk.hiddenSelectedHint", { count: hiddenCount })
+            : undefined
+        }
+        summary={
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-9 min-w-8 shrink-0 gap-1 rounded-full bg-primary-soft px-2 text-primary-soft-foreground hover:bg-primary-soft-hover hover:text-primary-soft-foreground max-[380px]:has-[>svg]:px-1"
+            onClick={() => setIsReviewOpen(true)}
+            ref={reviewButtonRef}
+            disabled={selectedCount === 0 || isBusy}
+            aria-label={reviewSelection}
+            title={reviewSelection}
           >
-            <Button
-              variant="outline"
-              size="sm"
-              className={cn(
-                controlClass,
-                "border-primary-soft-border bg-primary-soft text-primary-soft-foreground hover:bg-primary-soft-hover",
-              )}
-              onClick={() => setIsReviewOpen(true)}
-              ref={reviewButtonRef}
-              disabled={selectedCount === 0 || isBusy}
-              aria-label={t("account:bulk.reviewSelection")}
-            >
-              <ListChecks className="size-3.5" aria-hidden="true" />
-              <span role="status" className="tabular-nums">
-                {t("account:bulk.selectedSummary", {
-                  count: selectedCount,
-                  selected: selectedCount,
-                })}
+            <ListChecks
+              className="hidden size-4 @min-[36rem]:block"
+              aria-hidden="true"
+            />
+            <span role="status" className="whitespace-nowrap tabular-nums">
+              <span className="@max-[36rem]:sr-only">{summary}</span>
+              <span aria-hidden="true" className="@min-[36rem]:hidden">
+                {selectedCount}
               </span>
-              <span
-                className="bg-theme-200 dark:bg-theme-700 h-3 w-px"
-                aria-hidden="true"
-              />
-              {t("account:bulk.reviewSelection")}
-            </Button>
-            <div className="gap-y-density-1-5 flex max-w-full flex-wrap items-center gap-x-1.5">
-              <div
-                ref={selectionPairRef}
-                aria-hidden={compactSelection}
-                inert={compactSelection}
-                className={cn(
-                  "inline-flex w-max shrink-0 items-center -space-x-px",
-                  compactSelection &&
-                    "pointer-events-none invisible fixed top-0 -left-[10000px]",
-                )}
-              >
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className={cn(
-                    controlClass,
-                    "rounded-r-none focus-visible:z-10",
-                  )}
-                  onClick={onSelectVisible}
-                  disabled={visibleAccountIds.size === 0 || isBusy}
-                  leftIcon={
-                    <CheckCheck
-                      className={inlineIconClass}
-                      aria-hidden="true"
-                    />
-                  }
-                >
-                  {t("account:bulk.selectVisible")}
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className={cn(
-                    controlClass,
-                    "rounded-l-none focus-visible:z-10",
-                  )}
-                  onClick={onClearVisible}
-                  disabled={visibleCount === 0 || isBusy}
-                  leftIcon={
-                    <SquareX className={inlineIconClass} aria-hidden="true" />
-                  }
-                >
-                  {t("account:bulk.clearVisible")}
-                </Button>
-              </div>
-              {compactSelection && (
-                <DropdownMenu
-                  open={selectionMenuOpen}
-                  onOpenChange={setSelectionMenuOpen}
-                >
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className={controlClass}
-                      disabled={isBusy}
-                    >
-                      {t("account:bulk.selectionScope")}
-                      <ChevronDown className="size-3.5" aria-hidden="true" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start">
-                    <DropdownMenuItem
-                      onSelect={onSelectVisible}
-                      disabled={visibleAccountIds.size === 0}
-                    >
-                      <CheckCheck aria-hidden="true" />
-                      {t("account:bulk.selectVisible")}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onSelect={onClearVisible}
-                      disabled={visibleCount === 0}
-                    >
-                      <SquareX aria-hidden="true" />
-                      {t("account:bulk.clearVisible")}
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              )}
-              <Button
-                ref={clearButtonRef}
-                variant="outline"
-                size="sm"
-                className={controlClass}
-                onClick={onClearAll}
-                disabled={selectedCount === 0 || isBusy}
-                leftIcon={
-                  <Eraser className={inlineIconClass} aria-hidden="true" />
-                }
-              >
-                {t("account:bulk.clearAll")}
-              </Button>
-            </div>
-          </div>
-          <div
-            ref={actionGroupRef}
-            data-testid="account-bulk-action-group"
-            className={cn(
-              "before:bg-surface-strong gap-y-density-1-5 relative flex max-w-full flex-wrap items-center gap-x-1.5 before:pointer-events-none before:absolute before:content-['']",
-              actionsWrapped
-                ? "before:-top-2 before:right-0 before:left-0 before:h-px"
-                : "before:top-1 before:bottom-1 before:-left-4 before:w-px",
-            )}
-          >
-            <Button
-              variant="outline"
-              size="sm"
-              className={controlClass}
-              onClick={onDisable}
-              leftIcon={<Ban className={inlineIconClass} />}
-              disabled={enabledCount === 0 || isBusy}
-              loading={isDisabling}
-            >
-              {isDisabling
-                ? t("common:status.disabling")
-                : t("account:bulk.disableSelected")}
-              <span className="tabular-nums">{enabledCount}</span>
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className={controlClass}
-              onClick={onCopy}
-              leftIcon={<UserPlus className={inlineIconClass} />}
-              disabled={enabledCount === 0 || isBusy}
-              loading={isCopying}
-            >
-              {isCopying
-                ? t("common:status.copying")
-                : t("account:bulk.copyInviteLinks")}
-            </Button>
-            {/* Stored addresses cover disabled accounts too, so this follows
-                the selection count instead of the enabled count. */}
-            <Button
-              variant="outline"
-              size="sm"
-              className={controlClass}
-              onClick={onCopySiteUrls}
-              leftIcon={<AccountSiteIcon className={inlineIconClass} />}
-              disabled={selectedCount === 0 || isBusy}
-            >
-              {t("account:bulk.copySiteUrls")}
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className={cn(
-                controlClass,
-                "border-destructive-border bg-destructive-soft text-destructive-soft-foreground hover:bg-destructive-soft hover:text-destructive-soft-foreground",
-              )}
-              onClick={onDelete}
-              leftIcon={<Trash2 className={inlineIconClass} />}
-              disabled={selectedCount === 0 || isBusy}
-            >
-              {t("account:bulk.deleteSelected")}
-              <span className="tabular-nums">{selectedCount}</span>
-            </Button>
-          </div>
-        </div>
-        <Button
-          variant="ghost"
-          size="sm"
-          className={cn(controlClass, "text-muted-foreground")}
-          onClick={onExit}
-          disabled={isBusy}
-          ref={exitButtonRef}
+            </span>
+            <ChevronUp
+              aria-hidden="true"
+              className="size-3.5 max-[380px]:hidden"
+            />
+          </Button>
+        }
+      >
+        <AccountSelectionScope
+          isBusy={isBusy}
+          isListEmpty={visibleAccountIds.size === 0}
+          selectedVisibleCount={selectedVisibleCount}
+          onSelectVisible={onSelectVisible}
+          onClearVisible={onClearVisible}
+        />
+        <SelectionDockAction
+          className={labeledAction}
+          aria-label={clearAll}
+          onClick={onClearAll}
+          disabled={selectedCount === 0 || isBusy}
         >
-          {t("account:bulk.exit")}
-        </Button>
-      </div>
-      {hiddenCount > 0 && (
-        <p className="text-warning-text mt-density-1-5 text-xs leading-5">
-          {t("account:bulk.hiddenSelectedHint", { count: hiddenCount })}
-        </p>
-      )}
+          <Eraser className="size-4" />
+          <span className={actionText}>{clearAll}</span>
+        </SelectionDockAction>
+        <span aria-hidden="true" className="h-5 w-px shrink-0 bg-border" />
+        <SelectionDockAction
+          className="w-auto gap-1 px-2 text-xs tabular-nums max-[400px]:px-1 max-[360px]:gap-0.5"
+          aria-label={`${isDisabling ? t("common:status.disabling") : t("account:bulk.disableSelected")} ${enabledCount}`}
+          onClick={onDisable}
+          disabled={enabledCount === 0 || isBusy}
+          loading={isDisabling}
+        >
+          <Ban className="size-4" />
+          {enabledCount}
+        </SelectionDockAction>
+        <SelectionDockAction
+          className={labeledAction}
+          aria-label={isCopying ? t("common:status.copying") : copyInviteLinks}
+          onClick={onCopy}
+          disabled={enabledCount === 0 || isBusy}
+          loading={isCopying}
+        >
+          <UserPlus className="size-4" />
+          <span className={actionText}>{copyInviteLinks}</span>
+        </SelectionDockAction>
+        {/* Stored addresses cover disabled accounts too. */}
+        <SelectionDockAction
+          className={labeledAction}
+          aria-label={copySiteUrls}
+          onClick={onCopySiteUrls}
+          disabled={selectedCount === 0 || isBusy}
+        >
+          <AccountSiteIcon className="size-4" />
+          <span className={actionText}>{copySiteUrls}</span>
+        </SelectionDockAction>
+        <SelectionDockAction
+          variant="destructiveGhost"
+          className={compactAction}
+          aria-label={`${t("account:bulk.deleteSelected")} ${selectedCount}`}
+          onClick={onDelete}
+          disabled={selectedCount === 0 || isBusy}
+        >
+          <Trash2 className="size-4" />
+        </SelectionDockAction>
+      </SelectionDock>
       <Modal
         isOpen={isReviewOpen}
         onClose={() => setIsReviewOpen(false)}
         onCloseComplete={() => {
           if (reviewButtonRef.current?.disabled) exitButtonRef.current?.focus()
         }}
-        title={t("account:bulk.reviewSelection")}
-        header={
-          <h2 className="pr-8 text-sm font-medium">
-            {t("account:bulk.reviewSelection")}
-          </h2>
-        }
+        title={reviewSelection}
+        header={<h2 className="pr-8 text-sm font-medium">{reviewSelection}</h2>}
         size="md"
         focusFallbackKey={selectedCount}
         footer={
@@ -348,16 +270,16 @@ export function AccountBulkToolbar({
             onClick={onClearAll}
             disabled={selectedCount === 0 || isBusy}
           >
-            {t("account:bulk.clearAll")}
+            {clearAll}
           </Button>
         }
       >
-        <div className="space-y-density-3 py-density-4 px-4">
-          <p className="text-muted-foreground text-xs">
+        <div className="space-y-density-3 px-4 py-density-4">
+          <p className="text-xs text-muted-foreground">
             {t("account:bulk.reviewHint")}
           </p>
           {selectedCount === 0 ? (
-            <p className="text-muted-foreground py-density-6 text-center text-sm">
+            <p className="py-density-6 text-center text-sm text-muted-foreground">
               {t("account:bulk.selectionEmpty")}
             </p>
           ) : (
@@ -365,7 +287,7 @@ export function AccountBulkToolbar({
               {selectedAccounts.map((account) => (
                 <label
                   key={account.id}
-                  className="border-border-subtle dark:border-foreground/5 gap-y-density-3 py-density-3 flex cursor-pointer items-center gap-x-3 border-b last:border-0"
+                  className="flex cursor-pointer items-center gap-x-3 gap-y-density-3 border-b border-border-subtle py-density-3 last:border-0 dark:border-foreground/5"
                 >
                   <Checkbox
                     checked
@@ -380,7 +302,7 @@ export function AccountBulkToolbar({
                       {account.name}
                     </span>
                     {!visibleAccountIds.has(account.id) && (
-                      <span className="text-warning-text mt-0.5 block text-xs">
+                      <span className="mt-0.5 block text-xs text-warning-text">
                         {t("account:bulk.hiddenAccount")}
                       </span>
                     )}
@@ -391,6 +313,6 @@ export function AccountBulkToolbar({
           )}
         </div>
       </Modal>
-    </section>
+    </>
   )
 }

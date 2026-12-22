@@ -34,6 +34,7 @@ import {
   runManagedSiteChannelsCrudScenario,
 } from "~~/e2e/scenarios/managedSiteChannels"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+import { checkSelectionDock } from "~~/e2e/utils/selectionDock"
 import { readVisualThemeRoleColor } from "~~/e2e/utils/visualTheme"
 
 test.use({
@@ -258,6 +259,7 @@ test("keeps DoneHub channel deep links editable in the native table", async ({
 
 test("reconciles confirmed New API edits and deletes without reloading the collection", async ({
   context,
+  extensionDir,
   extensionId,
   page,
 }) => {
@@ -291,6 +293,12 @@ test("reconciles confirmed New API edits and deletes without reloading the colle
   await editedRow
     .getByTestId(getManagedSiteChannelRowSelectTestId(editedRowToken))
     .click()
+  await checkSelectionDock(
+    page.getByRole("button", { name: "Sync selected channel models" }),
+    extensionDir,
+    "channels-sync",
+    editedRow,
+  )
   await page
     .getByTestId(MANAGED_SITE_CHANNELS_TEST_IDS.deleteSelectedButton)
     .click()
@@ -548,6 +556,7 @@ test("runs shared AxonHub CRUD without depending on name-derived row tokens", as
 
 test("cancels native bulk-delete confirmation without dispatching a request", async ({
   context,
+  extensionDir,
   extensionId,
   page,
 }) => {
@@ -563,6 +572,12 @@ test("cancels native bulk-delete confirmation without dispatching a request", as
   await page
     .getByTestId(getManagedSiteChannelRowSelectTestId(rowTestToken))
     .click()
+  await checkSelectionDock(
+    page.getByTestId(MANAGED_SITE_CHANNELS_TEST_IDS.deleteSelectedButton),
+    extensionDir,
+    "channels",
+    row,
+  )
   await page
     .getByTestId(MANAGED_SITE_CHANNELS_TEST_IDS.deleteSelectedButton)
     .click()
@@ -579,6 +594,18 @@ test("cancels native bulk-delete confirmation without dispatching a request", as
   await expect(confirmButton).toBeHidden()
   await expect(row).toBeVisible()
   expect(getInterceptedAxonHubDeleteRequestCount()).toBe(0)
+  await page
+    .getByTestId(MANAGED_SITE_CHANNELS_TEST_IDS.migrationModeButton)
+    .click()
+  await page
+    .getByTestId(getManagedSiteChannelRowSelectTestId(rowTestToken))
+    .check()
+  await checkSelectionDock(
+    page.getByRole("button", { name: "Migrate selected" }),
+    extensionDir,
+    "migration",
+    row,
+  )
 })
 
 test.describe("mobile New API parity", () => {

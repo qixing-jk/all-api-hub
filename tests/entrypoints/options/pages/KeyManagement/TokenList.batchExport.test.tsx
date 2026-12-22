@@ -261,7 +261,7 @@ describe("TokenList batch export selection", () => {
   })
 
   it.each([account.id, KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE])(
-    "places batch actions before keys and toggles visible selection in %s",
+    "shows batch actions only while eligible keys are selected in %s",
     async (selectedAccount) => {
       const user = userEvent.setup()
       renderTokenList({ selectedAccount })
@@ -284,16 +284,14 @@ describe("TokenList batch export selection", () => {
         name: "Token 2",
       })
 
-      const batchSave = screen.getByRole("button", {
-        name: "keyManagement:batchApiCredentialProfiles.actions.open",
-      })
+      const batchSave = () =>
+        screen.queryByRole("button", {
+          name: "keyManagement:batchApiCredentialProfiles.actions.open",
+        })
+      expect(batchSave()).not.toBeInTheDocument()
       for (const selection of [token1Selection, token2Selection]) {
         expect(
           visibleSelection.compareDocumentPosition(selection) &
-            Node.DOCUMENT_POSITION_FOLLOWING,
-        ).toBeTruthy()
-        expect(
-          batchSave.compareDocumentPosition(selection) &
             Node.DOCUMENT_POSITION_FOLLOWING,
         ).toBeTruthy()
       }
@@ -304,6 +302,7 @@ describe("TokenList batch export selection", () => {
       await user.click(visibleSelection)
       expect(token1Selection).toBeChecked()
       expect(token2Selection).toBeChecked()
+      expect(batchSave()).toBeEnabled()
 
       await user.click(visibleSelection)
       expect(token1Selection).not.toBeChecked()
@@ -445,10 +444,10 @@ describe("TokenList batch export selection", () => {
         screen.getByRole("checkbox", { name: "Token 2" }),
       ).not.toBeChecked()
       expect(
-        screen.getByRole("button", {
+        screen.queryByRole("button", {
           name: /keyManagement:batchManagedSiteExport.actions.open/,
         }),
-      ).toBeDisabled()
+      ).not.toBeInTheDocument()
     })
   })
 
@@ -470,10 +469,10 @@ describe("TokenList batch export selection", () => {
     expect(screen.getByRole("checkbox", { name: "Token 1" })).not.toBeChecked()
     expect(screen.getByRole("checkbox", { name: "Token 2" })).not.toBeChecked()
     expect(
-      screen.getByRole("button", {
+      screen.queryByRole("button", {
         name: /keyManagement:batchManagedSiteExport.actions.open/,
       }),
-    ).toBeDisabled()
+    ).not.toBeInTheDocument()
   })
 
   it("shows the visible-selection checkbox as mixed when only part of the filtered list is selected", async () => {
@@ -849,7 +848,7 @@ describe("TokenList batch export selection", () => {
     )
     expect(screen.getByRole("checkbox", { name: "Token 1" })).not.toBeChecked()
     expect(screen.getByRole("checkbox", { name: "Token 2" })).not.toBeChecked()
-    expect(saveButton).toBeDisabled()
+    expect(saveButton).not.toBeInTheDocument()
   })
 
   it("shows a shared saving state, suppresses duplicate saves, and restores the count label after rejection", async () => {

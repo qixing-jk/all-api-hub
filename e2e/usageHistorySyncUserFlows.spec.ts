@@ -30,6 +30,7 @@ import {
   setPlasmoStorageValue,
 } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+import { checkSelectionDock } from "~~/e2e/utils/selectionDock"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 
 const analytics = (id: string) =>
@@ -111,7 +112,6 @@ async function stubUsageHistoryLogRoute(
 
 test.beforeEach(async ({ context, page }) => {
   installExtensionPageGuards(page)
-  await forceExtensionLanguage(page, "en")
   await stubLlmMetadataIndex(context)
 })
 
@@ -121,6 +121,7 @@ test("reloads accounts locally and spans the compact search result", async ({
   extensionDir,
   page,
 }) => {
+  await forceExtensionLanguage(page, "en")
   const worker = await getServiceWorker(context)
   await page.emulateMedia({ reducedMotion: "reduce" })
   await page.setViewportSize({ width: 390, height: 850 })
@@ -180,6 +181,7 @@ test("keeps account controls available when history cannot be read and recovers 
   extensionDir,
   page,
 }) => {
+  await forceExtensionLanguage(page, "en")
   const worker = await getServiceWorker(context)
   await seedStoredAccounts(worker, [
     createStoredAccount({
@@ -241,9 +243,11 @@ test("keeps account controls available when history cannot be read and recovers 
 
 test("updates usage-history sync settings and syncs only the selected account", async ({
   context,
+  extensionDir,
   extensionId,
   page,
 }, testInfo) => {
+  await forceExtensionLanguage(page, "en")
   const serviceWorker = await getServiceWorker(context)
   const selectedAccountId = "usage-sync-account-a"
   const unselectedAccountId = "usage-sync-account-b"
@@ -391,6 +395,11 @@ test("updates usage-history sync settings and syncs only the selected account", 
       `${USAGE_ANALYTICS_TEST_IDS.usageHistorySyncAccountCheckboxPrefix}-${selectedAccountId}`,
     )
     .click()
+  await checkSelectionDock(
+    page.getByTestId(USAGE_ANALYTICS_TEST_IDS.usageHistorySyncSelectedButton),
+    extensionDir,
+    "usage",
+  )
   await page
     .getByTestId(USAGE_ANALYTICS_TEST_IDS.usageHistorySyncSelectedButton)
     .click()
@@ -469,6 +478,7 @@ test("opens with cached data, cancels a stale import, resumes only that account 
   extensionId,
   extensionDir,
 }) => {
+  await forceExtensionLanguage(page, "en")
   const worker = await getServiceWorker(context)
   const now = Date.now()
   const day = getDayKeyFromUnixSeconds(now / 1000)
@@ -565,4 +575,47 @@ test("opens with cached data, cancels a stale import, resumes only that account 
     "2/2",
   )
   expect(calls).toHaveLength(2)
+})
+
+test("keeps the Spanish sync selection count visible at 320px", async ({
+  context,
+  page,
+  extensionId,
+  extensionDir,
+}) => {
+  const worker = await getServiceWorker(context)
+  await forceExtensionLanguage(page, "es-419")
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.setViewportSize({ width: 320, height: 740 })
+  await seedStoredAccounts(worker, [
+    createStoredAccount({ id: "local", site_name: "Cuenta local" }),
+  ])
+  await seedUserPreferences(worker, {
+    usageHistory: {
+      enabled: true,
+      scheduleMode: USAGE_HISTORY_SCHEDULE_MODE.MANUAL,
+      retentionDays: 7,
+      syncIntervalMinutes: 360,
+    },
+  })
+  await page.goto(analytics(extensionId))
+  await page.getByRole("button", { name: "Estado de sincronización" }).click()
+  await page
+    .getByRole("checkbox", { name: "Seleccionar todas las cuentas" })
+    .click()
+  const dock = page.getByRole("group", { name: "Cuentas seleccionadas: 1" })
+  const summary = dock.getByRole("status")
+  await expect(summary).toBeVisible()
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: dock,
+    id: "usage-es-320",
+  })
+  expect(
+    await summary.evaluate((node) => node.scrollWidth <= node.clientWidth),
+  ).toBe(true)
+  await expect(dock).toBeInViewport({ ratio: 1 })
+  await dock.getByRole("button", { name: "Limpiar selección" }).click()
+  await expect(dock).toBeHidden()
 })
