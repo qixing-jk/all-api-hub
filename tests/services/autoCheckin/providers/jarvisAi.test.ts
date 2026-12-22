@@ -1,5 +1,5 @@
 import { http, HttpResponse } from "msw"
-import { beforeEach, describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
 
 import {
   AUTO_CHECKIN_METHOD_IDS,
@@ -388,7 +388,20 @@ describe("JarvisAI perks", () => {
     },
   )
   it("keeps a valid grant when the final calendar cannot be read", async () => {
+    const receivedAt = Date.parse("2026-12-22T10:00:00Z")
+    const attemptedAt = receivedAt + 5000
+    const clock = vi.spyOn(Date, "now").mockReturnValue(receivedAt - 1000)
+    onTestFinished(() => clock.mockRestore())
     const calls = fixture(profile, { amount: 340, streak: 3 }, "invalid")
+    server.use(
+      http.post(origin + claimPath, () => {
+        clock.mockReturnValue(receivedAt)
+      }),
+      http.get(origin + statusPath, () => {
+        if (calls.includes("POST " + claimPath))
+          clock.mockReturnValue(attemptedAt)
+      }),
+    )
     const execution = await execute()
     expect(execution).toMatchObject({
       kind: "executed",
@@ -402,9 +415,10 @@ describe("JarvisAI perks", () => {
         status: {
           outcome: "unknown",
           reason: "source_unavailable",
+          attemptedAt,
           lastKnown: {
             today: "checked",
-            evidence: { source: "execution", observedAt: expect.any(Number) },
+            evidence: { source: "execution", observedAt: receivedAt },
           },
         },
       },
