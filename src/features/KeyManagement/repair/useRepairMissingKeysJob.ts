@@ -249,7 +249,11 @@ export function useRepairMissingKeysJob({
   }, [])
 
   const handleStartAudit = useCallback(
-    async (runIds = accountIds, sourceJobId?: string) => {
+    async (
+      runIds = accountIds,
+      sourceJobId?: string,
+      replaceInterruptedJobId?: string,
+    ) => {
       if (startInFlightRef.current || runIds?.length === 0) {
         return
       }
@@ -283,6 +287,7 @@ export function useRepairMissingKeysJob({
           {
             renameAutoTemplateTokens,
             ...(sourceJobId !== undefined ? { sourceJobId } : {}),
+            ...(replaceInterruptedJobId ? { replaceInterruptedJobId } : {}),
             ...(runIds ? { accountIds: [...runIds] } : {}),
           },
         )

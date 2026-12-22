@@ -1488,6 +1488,16 @@ async function openExistingKeyCheck(
   return page.getByRole("dialog").filter({ hasText: "Check account keys" })
 }
 
+async function stopKeyCheckWorker(page: Page) {
+  const session = await page.context().newCDPSession(page)
+  try {
+    await session.send("ServiceWorker.enable")
+    await session.send("ServiceWorker.stopAllWorkers")
+  } finally {
+    await session.detach()
+  }
+}
+
 test("resumes a stalled account key check after cancellation and worker loss", async ({
   context,
   extensionDir,
@@ -1607,13 +1617,7 @@ test("resumes a stalled account key check after cancellation and worker loss", a
     await resume.click()
     await expect.poll(() => stalled).toBe(2)
     await expect(dialog.getByText(/Timeout per/)).toHaveCount(0)
-    const session = await context.newCDPSession(page)
-    try {
-      await session.send("ServiceWorker.enable")
-      await session.send("ServiceWorker.stopAllWorkers")
-    } finally {
-      await session.detach()
-    }
+    await stopKeyCheckWorker(page)
     await expect(dialog.getByText("Background check interrupted")).toBeVisible({
       timeout: 15_000,
     })
@@ -1635,8 +1639,9 @@ test("resumes a stalled account key check after cancellation and worker loss", a
   expect(writes).toEqual([])
 })
 
-for (const interruption of ["timed-out", "cancelled"]) {
-  test(`refreshes a ${interruption} write in place without issuing another write`, async ({
+for (const interruption of ["timed-out", "cancelled", "interrupted"]) {
+  const article = interruption === "interrupted" ? "an" : "a"
+  test(`refreshes ${article} ${interruption} write in place without issuing another write`, async ({
     context,
     extensionId,
     extensionDir,
@@ -1664,7 +1669,7 @@ for (const interruption of ["timed-out", "cancelled"]) {
     // Fire the actual pending step guard only once the POST is in flight.
     // The request tests cover the full ten minutes with a virtual clock.
     const expireStep =
-      interruption === "cancelled"
+      interruption !== "timed-out"
         ? undefined
         : await worker.evaluateHandle(() => {
             const original = globalThis.setTimeout
@@ -1701,6 +1706,27 @@ for (const interruption of ["timed-out", "cancelled"]) {
       await expect.poll(() => writes).toEqual(["POST"])
       if (expireStep) {
         await expireStep.evaluate((expire) => expire())
+      } else if (interruption === "interrupted") {
+        await stopKeyCheckWorker(page)
+        await expect(
+          dialog.getByText("Background check interrupted"),
+        ).toBeVisible({ timeout: 15_000 })
+        await page.reload()
+        await openExistingKeyCheck(page, extensionId, account.id)
+        const warning = dialog.getByText(
+          /Changes already sent may still take effect/,
+        )
+        await expect(warning).toBeVisible()
+        await captureVisualViews({
+          page,
+          extensionDir,
+          ready: warning,
+          captureTarget: dialog,
+          id: "repair-interrupted-write",
+        })
+        await dialog
+          .getByRole("button", { name: "View previous result" })
+          .click()
       } else {
         await dialog.getByRole("button", { name: "Cancel check" }).click()
         await expect(
@@ -1714,6 +1740,11 @@ for (const interruption of ["timed-out", "cancelled"]) {
       const before = reads
       await refresh.click()
       await expect(row.getByRole("status")).toContainText("Existing Key")
+      if (interruption === "interrupted") {
+        expect(reads).toBeGreaterThan(before)
+        expect(writes).toEqual(["POST"])
+        return
+      }
       if (!expireStep)
         await captureVisualViews({
           page,

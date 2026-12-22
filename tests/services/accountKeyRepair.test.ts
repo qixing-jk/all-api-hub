@@ -464,6 +464,34 @@ describe("accountKeyRepair", () => {
     await expect(accountKeyRepairRunner.getProgress()).resolves.toBe(stored)
   })
 
+  it("admits a fresh check if only a receipt on the prior job changes during loading", async () => {
+    const stored = createProgress({ jobId: "previous" })
+    mocks.storageMap.set(REPAIR_PROGRESS_STORAGE_KEY, stored)
+    const { accountKeyRepairRunner: runner, recordManagedSiteImportResults } =
+      await loadRepair()
+    const account = buildRepairAccount("fresh", SITE_TYPES.NEW_API)
+    const read = createDeferred<SiteAccount[]>()
+    mocks.getAllAccounts
+      .mockReturnValueOnce(read.promise)
+      .mockResolvedValue([account])
+    const starting = runner.start({ accountIds: [account.id] })
+    await vi.waitFor(() => expect(mocks.getAllAccounts).toHaveBeenCalledOnce())
+    await recordManagedSiteImportResults({
+      jobId: stored.jobId,
+      targetFingerprint: "a".repeat(64),
+      items: [
+        {
+          resourceRef: createRef("prior", "key"),
+          status: ACCOUNT_KEY_REPAIR_MANAGED_SITE_IMPORT_STATUSES.Created,
+        },
+      ],
+    })
+    read.resolve([account])
+    expect((await starting).jobId).not.toBe(stored.jobId)
+    await waitForStoredState(ACCOUNT_KEY_REPAIR_JOB_STATES.Completed)
+    expect(mocks.openKeyResources).toHaveBeenCalledOnce()
+  })
+
   it("merges managed-import receipts by exact resource ref without accepting extra fields", async () => {
     const stored = createProgress({ jobId: "receipt-job" })
     const firstRef = createRef("account-1", "resource-1")
@@ -1637,7 +1665,8 @@ describe("accountKeyRepair", () => {
     const first = await runner.start()
     await waitForStoredState(ACCOUNT_KEY_REPAIR_JOB_STATES.Completed)
     slow.resolve([buildRepairAccount("late", SITE_TYPES.NEW_API)])
-    expect(await delayed).toMatchObject({
+    await expect(delayed).rejects.toThrow("stale_repair_selection")
+    expect(await runner.getProgress()).toMatchObject({
       jobId: first.jobId,
       state: ACCOUNT_KEY_REPAIR_JOB_STATES.Completed,
     })
@@ -1851,6 +1880,17 @@ describe("accountKeyRepair", () => {
         expect(await restarted.accountKeyRepairRunner.getProgress()).toEqual(
           progress,
         )
+        await expect(restarted.accountKeyRepairRunner.start()).rejects.toThrow(
+          "repair_interrupted",
+        )
+        await expect(
+          restarted.accountKeyRepairRunner.start({
+            replaceInterruptedJobId: "unrelated",
+          }),
+        ).rejects.toThrow("repair_interrupted")
+        expect(await restarted.accountKeyRepairRunner.getProgress()).toEqual(
+          progress,
+        )
         if (reason !== "worker loss") {
           expect(progress.finishedAt).toEqual(
             reason === "older worker cancellation" ? 123 : expect.any(Number),
@@ -1885,6 +1925,16 @@ describe("accountKeyRepair", () => {
           accountIds: [write.id],
         }),
       ).rejects.toThrow("stale_repair_selection")
+      if (reason === "worker loss") {
+        const restarted = await loadRepair()
+        mocks.safeRandomUUID.mockReturnValue("explicit-new")
+        const admitted = await restarted.accountKeyRepairRunner.start({
+          replaceInterruptedJobId: progress.jobId,
+          accountIds: [done.id],
+        })
+        expect(admitted.jobId).toBe("explicit-new")
+        await waitForStoredState(ACCOUNT_KEY_REPAIR_JOB_STATES.Completed)
+      }
       if (reason === "cancel") {
         mocks.safeRandomUUID.mockReturnValue("next")
         mocks.sessionsByAccountId.set(

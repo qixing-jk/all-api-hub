@@ -751,6 +751,15 @@ describe("RepairMissingKeysDialog", () => {
             startOnOpen={false}
           />,
         )
+        expect(
+          await screen.findByText("keyManagement:repairMissingKeys.stopped"),
+        ).toBeVisible()
+        await user.click(screen.getByRole("button", { name: /actions.start/ }))
+        expect(mockHandleStartAudit).toHaveBeenCalledWith(
+          [account.id, "read"],
+          undefined,
+          "current-job",
+        )
         await user.click(
           await screen.findByRole("button", { name: /previousResult.view/ }),
         )

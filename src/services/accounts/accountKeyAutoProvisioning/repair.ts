@@ -157,6 +157,18 @@ class AccountKeyRepairRunner {
     return this.restoring
   }
 
+  /** Only ordinary starts may join an active run. A terminal snapshot is never a start receipt. */
+  private async joinActiveRun(options: AccountKeyRepairStartOptions) {
+    const progress = await this.getProgress()
+    if (
+      options.sourceJobId !== undefined ||
+      progress.state !== ACCOUNT_KEY_REPAIR_JOB_STATES.Running
+    ) {
+      throw new Error("stale_repair_selection")
+    }
+    return progress
+  }
+
   async start(
     options: AccountKeyRepairStartOptions = {},
   ): Promise<AccountKeyRepairProgress> {
@@ -173,17 +185,7 @@ class AccountKeyRepairRunner {
       options = { ...options, accountIds: [...new Set(options.accountIds)] }
     }
     const pending = this.pendingStarts.signal
-    // A cold Start can race the dialog's first read. Make an interrupted
-    // write visible before an unrelated job can replace its only record.
-    if (!this.progressStore.current || this.restoring) {
-      const restored = await this.getProgress()
-      if (
-        options.sourceJobId === undefined &&
-        restored.interrupted &&
-        restored.results.some(hasUncertainRepairWrite)
-      )
-        throw new Error("repair_interrupted")
-    }
+    if (!this.progressStore.current || this.restoring) await this.getProgress()
     // A terminal broadcast can make the retry button available before the
     // runner's finally block releases its reservation.
     if (
@@ -194,15 +196,18 @@ class AccountKeyRepairRunner {
     ) {
       await this.currentRun
     }
-    if (this.currentRun) {
-      // An ordinary start can join the active job. A recovery request must
-      // acknowledge only the selection that was actually admitted.
-      if (options.sourceJobId !== undefined)
-        throw new Error("stale_repair_selection")
-      return await this.getProgress()
-    }
+    if (this.currentRun) return this.joinActiveRun(options)
 
-    const source = this.progressStore.current
+    const previous = this.progressStore.current
+    // Never replace an interrupted write on an automatic or stale start.
+    // A manual full check can replace the result displayed with its warning.
+    if (
+      options.sourceJobId === undefined &&
+      previous?.interrupted &&
+      options.replaceInterruptedJobId !== previous.jobId &&
+      previous.results.some(hasUncertainRepairWrite)
+    )
+      throw new Error("repair_interrupted")
     const loaded = await runAbortableTask(
       () => accountQueries.getAllAccountsOrThrow(),
       {
@@ -213,10 +218,10 @@ class AccountKeyRepairRunner {
     if (pending.aborted) throw new Error("repair_start_cancelled")
     // Never replace a job accepted while this request was reading storage.
     // Keep selection validation and reservation synchronous from here to begin.
-    if (this.currentRun || this.progressStore.current !== source) {
-      if (options.sourceJobId !== undefined)
-        throw new Error("stale_repair_selection")
-      return this.getProgress()
+    // An import receipt can revise the same job without taking ownership.
+    const source = this.progressStore.current
+    if (this.currentRun || source?.jobId !== previous?.jobId) {
+      return this.joinActiveRun(options)
     }
 
     let retained: AccountKeyRepairProgress["results"] = []

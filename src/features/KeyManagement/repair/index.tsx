@@ -30,6 +30,7 @@ import { AccountKeyProvisioningDialog } from "~/features/TokenProvisioning/creat
 import {
   canContinueRepairWithUserInput,
   getRepairRetryTargets,
+  hasUncertainRepairWrite,
   needsRepairAttention,
 } from "~/services/accounts/accountKeyAutoProvisioning/repairRecovery"
 import { canCreateAccountKeyResources } from "~/services/accounts/keys/keyProductCapabilities"
@@ -231,6 +232,10 @@ export function RepairMissingKeysDialog(props: RepairMissingKeysDialogProps) {
     return getRepairRetryTargets(accountIds, enabledAccounts, progress)
   }, [accountIds, enabledAccounts, isTerminalProgress, progress])
   const startDisabled = !accountIds.length || isCancelling
+  const interruptedWriteJobId =
+    progress?.interrupted && progress.results.some(hasUncertainRepairWrite)
+      ? progress.jobId
+      : undefined
   const handleStartRepair = (runIds: string[], sourceJobId?: string) => {
     setActiveView(REPAIR_RESULT_VIEWS.AccountCoverage)
     setSearchTerm("")
@@ -238,6 +243,8 @@ export function RepairMissingKeysDialog(props: RepairMissingKeysDialogProps) {
     setPreviousResultJobId(progress?.jobId ?? IDLE_ACCOUNT_KEY_REPAIR_JOB_ID)
     setIsPreviousResultExpanded(false)
     if (sourceJobId) void handleStartAudit(runIds, sourceJobId)
+    else if (interruptedWriteJobId)
+      void handleStartAudit(runIds, undefined, interruptedWriteJobId)
     else void handleStartAudit(runIds)
   }
 
@@ -381,10 +388,19 @@ export function RepairMissingKeysDialog(props: RepairMissingKeysDialogProps) {
             accountScope={accountScope}
             previousResultSummary={
               shouldShowPreviousResultSummary ? (
-                <RepairPreviousResultSummary
-                  onViewResult={() => setIsPreviousResultExpanded(true)}
-                  t={t}
-                />
+                <>
+                  {interruptedWriteJobId && (
+                    <Alert
+                      variant="warning"
+                      compact
+                      description={t("keyManagement:repairMissingKeys.stopped")}
+                    />
+                  )}
+                  <RepairPreviousResultSummary
+                    onViewResult={() => setIsPreviousResultExpanded(true)}
+                    t={t}
+                  />
+                </>
               ) : null
             }
             renameOption={renameOption}

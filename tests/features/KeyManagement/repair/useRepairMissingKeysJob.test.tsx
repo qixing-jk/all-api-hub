@@ -165,6 +165,21 @@ describe("useRepairMissingKeysJob", () => {
         sourceJobId: "old-job",
       },
     )
+    await act(async () =>
+      result.current.handleStartAudit(
+        ["account-1"],
+        undefined,
+        "interrupted-job",
+      ),
+    )
+    expect(sendAccountKeyRepairMessageMock).toHaveBeenCalledWith(
+      AccountKeyRepairMessageTypes.Start,
+      {
+        renameAutoTemplateTokens: true,
+        accountIds: ["account-1"],
+        replaceInterruptedJobId: "interrupted-job",
+      },
+    )
     sendAccountKeyRepairMessageMock.mockClear()
     rerender({ accountIds: [] })
     await act(async () => result.current.handleStartAudit())

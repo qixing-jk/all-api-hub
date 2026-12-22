@@ -121,6 +121,8 @@ export interface AccountKeyRepairDeleteInvalidResourcesResult {
 export interface AccountKeyRepairStartOptions {
   /** Recovery must still refer to the job displayed by the caller. */
   sourceJobId?: string
+  /** Only a manual full check may replace the interrupted result shown in the dialog. */
+  replaceInterruptedJobId?: string
   renameAutoTemplateTokens?: boolean
   /** Omitted for all enabled accounts; an explicit selection never expands to all accounts. */
   accountIds?: string[]
