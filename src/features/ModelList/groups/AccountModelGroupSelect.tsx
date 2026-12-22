@@ -6,6 +6,7 @@ import {
   formatGroupLabelFromRatios,
   resolveGroupDisplayName,
 } from "~/features/ModelList/groups/groupLabels"
+import type { AccountRouteMode } from "~/features/ModelList/groups/groupSelectionScopes"
 import { cn } from "~/lib/utils"
 import { MODEL_OFFER_SCOPE_KINDS as OFFER_SCOPE } from "~/services/modelPricing/pricingConstants"
 
@@ -18,6 +19,7 @@ const GROUP_SELECT_VALUES = {
 /** Selects the quote group for one account model within the active account filter. */
 export function AccountModelGroupSelect({
   selectedGroup,
+  routeMode,
   groups,
   excludedGroups,
   groupRatios,
@@ -27,6 +29,7 @@ export function AccountModelGroupSelect({
   onChange,
 }: {
   selectedGroup?: string
+  routeMode?: AccountRouteMode
   groups: string[]
   excludedGroups: string[]
   groupRatios: Record<string, number>
@@ -46,7 +49,12 @@ export function AccountModelGroupSelect({
   const segmentClass =
     segmented &&
     "h-full rounded-full rounded-s-none border-0 bg-surface-subtle px-2.25 py-0 text-foreground"
-  const allLabel = `${t("allAccountGroups")} (${included.size})`
+  const autoSelect = routeMode && !routeMode.locked && !routeMode.browsing
+  const allLabel = routeMode?.locked
+    ? t("groupQuotes.restoreAuto")
+    : autoSelect
+      ? t("groupQuotes.autoLowest", { total: routeMode.candidateCount })
+      : `${t("allAccountGroups")} (${included.size})`
   // A label must not change to the ID of a group the user just excluded.
   const options = distinctModelOptions(
     groups.map((group) => ({
@@ -56,6 +64,12 @@ export function AccountModelGroupSelect({
     })),
     [allLabel],
   ).filter(({ value }) => included.has(value))
+  const selected = options.find(({ value }) => value === selectedGroup)
+  const hasOverride = selected !== undefined
+  const selectionSummary = t("modelList:accountGroupFilter.selectedSummary", {
+    selected: hasOverride ? 1 : included.size,
+    total: included.size,
+  })
   const [onlyGroup] = options
   if (options.length === 1 && onlyGroup !== undefined) {
     return (
@@ -66,18 +80,12 @@ export function AccountModelGroupSelect({
           "max-w-full min-w-0 text-xs font-medium whitespace-nowrap",
           segmentClass,
         )}
-        title={t("modelList:accountGroupFilter.selectedSummary", {
-          selected: 1,
-          total: 1,
-        })}
+        title={selectionSummary}
       >
         <span className="truncate">{onlyGroup.label}</span>
       </Badge>
     )
   }
-  const selected = options.find(({ value }) => value === selectedGroup)
-  const hasOverride = selected !== undefined
-  const selectedCount = hasOverride ? 1 : included.size
   const activeLabel = selected?.label ?? t("allAccountGroups")
   return (
     <SearchableSelect
@@ -87,16 +95,16 @@ export function AccountModelGroupSelect({
         segmentClass,
         segmented && "hover:bg-secondary dark:hover:bg-secondary",
       )}
-      contentClassName="w-64 max-w-[calc(100vw-2rem)]"
+      contentClassName={cn(
+        "max-w-[calc(100vw-2rem)]",
+        autoSelect ? "w-72" : "w-64",
+      )}
       aria-label={
         selectionKind === OFFER_SCOPE.ROUTE
           ? t("groupQuotes.currentRoute", { group: activeLabel })
           : t("modelGroupQuickSelect")
       }
-      title={t("modelList:accountGroupFilter.selectedSummary", {
-        selected: selectedCount,
-        total: included.size,
-      })}
+      title={selectionSummary}
       value={
         hasOverride
           ? `${GROUP_SELECT_VALUES.GROUP_PREFIX}${selectedGroup}`
@@ -104,10 +112,7 @@ export function AccountModelGroupSelect({
             ? GROUP_SELECT_VALUES.ALL
             : GROUP_SELECT_VALUES.EMPTY
       }
-      placeholder={t("modelList:accountGroupFilter.selectedSummary", {
-        selected: selectedCount,
-        total: included.size,
-      })}
+      placeholder={selectionSummary}
       options={[
         {
           value: GROUP_SELECT_VALUES.ALL,

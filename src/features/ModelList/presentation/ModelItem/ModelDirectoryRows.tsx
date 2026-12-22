@@ -1,17 +1,22 @@
 import { useTranslation } from "react-i18next"
 
+import type { AccountRouteMode } from "~/features/ModelList/groups/groupSelectionScopes"
 import { cn } from "~/lib/utils"
 import { PRICING_METERS } from "~/services/modelPricing/pricingConstants"
 
 import type { DirectoryRow } from "./modelDirectory"
 import { getScopePresentation } from "./modelQuoteFormatting"
 import { ModelRouteFacts, QuoteSelectionIndicator } from "./ModelQuoteLayout"
-import { RouteComparisonBadge } from "./ModelRouteLedger"
+import { RoutePin } from "./ModelQuoteSelection"
+import { RouteComparisonBadge, RouteRanking } from "./ModelRouteLedger"
+import { RouteMeterMatrix, type getMeterMatrix } from "./RouteMeterMatrix"
 
 export type DirectoryRowsProps = {
   routes: DirectoryRow[]
   onSelect: (id: string) => void
   current?: DirectoryRow
+  routeMode?: AccountRouteMode
+  matrix?: ReturnType<typeof getMeterMatrix>
 }
 
 const COMPACT_ID = { threshold: 24, prefix: 12, suffix: 6 } as const
@@ -28,6 +33,8 @@ export function DirectoryRows({
   peek,
   results = routes,
   current,
+  routeMode,
+  matrix,
 }: DirectoryRowsProps & { peek?: boolean; results?: DirectoryRow[] }) {
   const { t, i18n } = useTranslation("modelList")
   const entries = routes.flatMap((row) => row.entries)
@@ -36,7 +43,10 @@ export function DirectoryRows({
   )
   const layout = cn(
     "grid items-center gap-x-1 px-1 @min-[500px]/directory:gap-x-2 @min-[500px]/directory:px-1.5",
-    "grid-cols-[minmax(0,1fr)_auto] @min-[800px]/directory:grid-cols-[minmax(0,1fr)_19rem_4.5rem_4.5rem_10rem]",
+    "grid-cols-[minmax(0,1fr)_auto]",
+    matrix
+      ? "@min-[800px]/directory:grid-cols-[minmax(0,1fr)_15rem_4.5rem_4.5rem_6.5rem_10rem]"
+      : "@min-[800px]/directory:grid-cols-[minmax(0,1fr)_19rem_4.5rem_4.5rem_10rem]",
   )
   const prices = cn(
     "gap-x-1 text-end",
@@ -70,6 +80,7 @@ export function DirectoryRows({
           <span title={t("displayFacts.cacheHitRate")}>
             {t("directory.hit")}
           </span>
+          {matrix && <span />}
           <span>{t("directory.delta")}</span>
         </div>
       )}
@@ -170,16 +181,25 @@ export function DirectoryRows({
                     ),
                 )}
               </div>
+              {matrix && (
+                <RouteMeterMatrix
+                  matrix={matrix}
+                  id={scope.id}
+                  entries={route.comparable ? entries : []}
+                  t={t}
+                  className="ms-auto flex items-center gap-0.5 @min-[800px]/directory:col-start-5 @min-[800px]/directory:row-start-1"
+                />
+              )}
             </div>
             <div className="col-start-[-2] row-start-1 flex max-w-[51cqw] flex-wrap items-center justify-end gap-x-1 text-end wrap-anywhere tabular-nums">
-              {route.lowest && (
-                <span className="text-success-text">
-                  {t(
-                    route.completeRatesOnly
-                      ? "groupQuotes.lowestComplete"
-                      : "groupQuotes.lowest",
-                  )}
-                </span>
+              <RouteRanking
+                matrix={matrix}
+                route={route}
+                routeMode={routeMode}
+                t={t}
+              />
+              {selected && routeMode?.browsing && routeMode.locked && (
+                <RoutePin />
               )}
               {selected || peek ? (
                 <span title={route.title} className="font-medium text-link">

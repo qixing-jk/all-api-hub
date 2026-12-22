@@ -1,8 +1,8 @@
-import { ChevronUp, Plus } from "lucide-react"
+import { ChevronUp, Pin, Plus } from "lucide-react"
 import { useId, useLayoutEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
-import { Button } from "~/components/ui"
+import { Badge, Button } from "~/components/ui"
 import {
   formatGroupLabel,
   optimalGroupTitle,
@@ -231,15 +231,35 @@ export function ModelGroupChips({
   )
 }
 
+/** A manual route stays editable and is independent of the price delta. */
+export function RoutePin({ label }: { label?: string }) {
+  const { t } = useTranslation("modelList")
+  return (
+    <Badge
+      variant="secondary"
+      size="sm"
+      className="max-w-full self-start wrap-anywhere"
+    >
+      <Pin aria-hidden="true" />
+      <span>
+        {t("groupQuotes.routePinned")}
+        {label && " · " + label}
+      </span>
+    </Badge>
+  )
+}
+
 /** Show lock state and restore the automatic choice without closing the card. */
 export function ModelQuoteSelection({
   label,
   candidateOnly,
   onReset,
+  pinnedRoute,
 }: {
   label: string
   candidateOnly: boolean
   onReset?: () => void
+  pinnedRoute?: boolean
 }) {
   const { t } = useTranslation("modelList")
   return (
@@ -247,6 +267,7 @@ export function ModelQuoteSelection({
       className={cn(
         "inline-flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-density-1",
         onReset &&
+          !pinnedRoute &&
           "rounded-xl border border-warning-border bg-warning-soft py-0.5 ps-2 pe-1 text-warning-text",
       )}
     >
@@ -255,20 +276,24 @@ export function ModelQuoteSelection({
           {t("groupQuotes.candidate")}
         </span>
       )}
-      <span
-        className={cn(
-          "wrap-anywhere",
-          !onReset && "rounded-full px-2 py-0.5",
-          !onReset &&
-            (candidateOnly
-              ? "bg-warning-soft text-warning-text"
-              : "bg-success-soft text-success-text"),
-        )}
-      >
-        {t(onReset ? "groupQuotes.lockedRoute" : "groupQuotes.autoRoute", {
-          group: label,
-        })}
-      </span>
+      {pinnedRoute ? (
+        <RoutePin label={label} />
+      ) : (
+        <span
+          className={cn(
+            "wrap-anywhere",
+            !onReset && "rounded-full px-2 py-0.5",
+            !onReset &&
+              (candidateOnly
+                ? "bg-warning-soft text-warning-text"
+                : "bg-success-soft text-success-text"),
+          )}
+        >
+          {t(onReset ? "groupQuotes.lockedRoute" : "groupQuotes.autoRoute", {
+            group: label,
+          })}
+        </span>
+      )}
       {onReset && (
         <Button
           type="button"

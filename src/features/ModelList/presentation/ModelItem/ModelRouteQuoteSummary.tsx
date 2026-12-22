@@ -2,6 +2,7 @@ import type { TFunction } from "i18next"
 import type { ReactNode } from "react"
 
 import { Badge } from "~/components/ui"
+import type { AccountRouteMode } from "~/features/ModelList/groups/groupSelectionScopes"
 import {
   formatProjectedPrice,
   projectPrice,
@@ -23,6 +24,7 @@ import {
 import { formatPriceCompact } from "~/services/models/utils/modelPricing"
 
 import type { projectOfferPrice } from "../modelCardProjection"
+import { flatOfferRates } from "../offerRates"
 import { publishedRateItems } from "../publishedRateDisplay"
 import { directoryPriceRows } from "./modelDirectory"
 import { PriceRateView } from "./ModelItemPicingView"
@@ -42,12 +44,24 @@ import {
   visibleRateEntries,
 } from "./modelQuoteFormatting"
 import { ModelRouteFacts } from "./ModelQuoteLayout"
+import { RoutePin } from "./ModelQuoteSelection"
 import {
   compareRoutes,
   ROUTE_QUOTE_KEY,
   type RouteSwitchRow,
 } from "./modelRouteComparison"
 import { ModelRouteLedger } from "./ModelRouteLedger"
+
+/** Rank the same rates that the directory shows, excluding token-rule placeholders. */
+function directoryBrowseRow(route: RouteSwitchRow) {
+  const { row } = route
+  const rates = visibleRateEntries(row.rates)
+  if (rates.length === row.rates.length) return route
+  return {
+    ...route,
+    row: { ...row, rates, flatRates: flatOfferRates(rates, row.unitRates) },
+  }
+}
 
 /**
  * Pair the selected price with all switchable routes. On narrow cards with
@@ -63,6 +77,7 @@ export function ModelRouteQuoteSummary({
   actions,
   directory,
   totalRoutes = rows.length,
+  routeMode,
   t,
   language,
   rateLabels,
@@ -82,6 +97,7 @@ export function ModelRouteQuoteSummary({
   actions?: ReactNode
   directory?: DirectoryOptions
   totalRoutes?: number
+  routeMode?: AccountRouteMode
   t: TFunction<"modelList">
   language: string
   rateLabels: ReturnType<typeof pricingRateItemLabels>
@@ -164,14 +180,25 @@ export function ModelRouteQuoteSummary({
     }))
   }
 
-  const routes = compareRoutes(rows, offer?.id, t, rateLabels).map((route) => {
+  // Visible routes can establish missing rates even while the rest are collapsed.
+  const allVisible =
+    totalRoutes === rows.length &&
+    (!directory || !!directory.mode.inline || directory.mode.panel)
+  const routes = compareRoutes(
+    directory && routeMode?.browsing ? rows.map(directoryBrowseRow) : rows,
+    offer?.id,
+    t,
+    rateLabels,
+    routeMode?.browsing,
+  ).map((route) => {
     const prices = priceEntries(route.row)
+    const lowest = route.lowest && allVisible
     return {
       ...route,
-      lowest:
-        route.lowest &&
-        totalRoutes === rows.length &&
-        (!directory || !!directory.mode.inline || directory.mode.panel),
+      columns: allVisible ? route.columns : [],
+      lowest,
+      lowestMeter:
+        lowest && routeMode?.browsing ? route.lowestMeter : undefined,
       prices,
       entries: prices.length ? prices : nativePreviewEntries(route.row),
       rateCount: Math.max(
@@ -181,7 +208,9 @@ export function ModelRouteQuoteSummary({
     }
   })
   const directoryProps =
-    directory && onSelect ? { ...directory, routes, onSelect } : undefined
+    directory && onSelect
+      ? { ...directory, routes, onSelect, routeMode }
+      : undefined
   if (directoryProps && !offer) {
     return <ModelQuoteDirectory {...directoryProps} pricing={fallbackPricing} />
   }
@@ -191,6 +220,7 @@ export function ModelRouteQuoteSummary({
         routes={routes}
         totalRoutes={totalRoutes}
         currentLabel={offer?.label}
+        routeMode={routeMode}
         onSelect={onSelect}
         actions={actions}
         t={t}
@@ -265,6 +295,17 @@ export function ModelRouteQuoteSummary({
             selected && entries.length > 0 && "model-route-price-summary",
           )}
         >
+          {selected &&
+            showLedger &&
+            routeMode &&
+            !routeMode.browsing &&
+            (routeMode.locked ? (
+              <RoutePin />
+            ) : (
+              <Badge variant="success" size="sm" className="self-start">
+                {t("modelList:groupQuotes.routeAuto")}
+              </Badge>
+            ))}
           {entries.length > 0 &&
             (selected ? isStartingTier : row?.price?.isStartingTier) && (
               <Badge
