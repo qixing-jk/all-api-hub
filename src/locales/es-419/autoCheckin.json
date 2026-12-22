@@ -242,6 +242,7 @@
       "tokenFuture": "TokenFuture",
       "toolcode": "ToolCode",
       "vc": "VC",
+      "wuxiankeneng": "Wuxiankeneng",
       "xiaobaiCode": "Xiaobai Code",
       "xingchi": "Xingchi",
       "xingya": "Xingya",
@@ -250,6 +251,17 @@
     },
     "vcGift": {
       "description": "Las recompensas se acreditan al saldo de regalo y solo se pueden usar en grupos permitidos. No se pueden retirar ni transferir. Si se requiere verificación de seguridad, realiza el registro diario en el panel del sitio."
+    },
+    "wuxiankeneng": {
+      "alreadyCheckedOn": "Intento del {{day}}. El sitio indicó que ya te habías registrado.",
+      "completed": "Ya recibiste las recompensas de los 7 días.",
+      "creditLabel": "Crédito de {{source}} (CNY)",
+      "creditUnit": "CNY de crédito",
+      "description": "El primer registro inicia una racha de 7 días, una sola vez por cuenta. El día cambia a medianoche, hora de Pekín. Si omites un día, termina tu participación.",
+      "ended": "La campaña terminó. No se realizarán más registros automáticos en esta cuenta.",
+      "missed": "Tu participación terminó porque omitiste un día de registro.",
+      "unconfirmed": "{{reason}} No se pudo confirmar el registro de hoy.",
+      "unconfirmedOn": "{{reason}} No se pudo confirmar el registro del {{day}}."
     }
   },
   "providerFallback": {

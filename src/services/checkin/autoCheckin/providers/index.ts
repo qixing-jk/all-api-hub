@@ -49,6 +49,7 @@ import { vcProvider } from "./vc"
 import { veloeraProvider } from "./veloera"
 import { weiwanProvider } from "./weiwan"
 import { wongGongyiProvider } from "./wong"
+import { wuxiankenengProvider } from "./wuxiankeneng"
 import { xiaobaiCodeProvider } from "./xiaobaiCode"
 import { xiaoenProvider } from "./xiaoen"
 import { xingchiProvider } from "./xingchi"
@@ -77,6 +78,7 @@ const PROVIDER_BY_METHOD_ID = {
     geniusProgrammerProvider,
   [AUTO_CHECKIN_METHOD_IDS.DenxioDailyCheckIn]: denxioProvider,
   [AUTO_CHECKIN_METHOD_IDS.XiaobaiCodeDailyCheckIn]: xiaobaiCodeProvider,
+  [AUTO_CHECKIN_METHOD_IDS.WuxiankenengDailyCheckIn]: wuxiankenengProvider,
   [AUTO_CHECKIN_METHOD_IDS.AiRouterDailyCheckIn]: aiRouterProvider,
   [AUTO_CHECKIN_METHOD_IDS.ToolcodeDailyCheckIn]: toolcodeProvider,
   [AUTO_CHECKIN_METHOD_IDS.HiyoDailyCheckIn]: hiyoProvider,

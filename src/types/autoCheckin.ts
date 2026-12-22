@@ -9,6 +9,7 @@ import type { RuntimeActionIds } from "~/constants/runtimeActions"
 import type { AccountSiteType } from "~/constants/siteType"
 import type { ConfirmedAward } from "~/services/amounts/awards"
 import type { QuotaAsset } from "~/services/quotaAssets/quotaAsset"
+import type { CheckInCampaignEnd } from "~/types/checkIn"
 
 export const CHECK_IN_RESULT_MESSAGE_KEYS = {
   KakouAiAssistanceOff: "autoCheckin:methods.kakouAi.assistanceOff",
@@ -478,6 +479,7 @@ export interface AutoCheckinAccountSnapshot {
   disabledMethodId?: string
   /** Native eligibility explanation when the selected method is disabled. */
   skipMessage?: string
+  campaignEnd?: CheckInCampaignEnd
   lastResult?: CheckinAccountResult
 }
 

@@ -514,6 +514,21 @@ describe("autoCheckinMethodRegistry", () => {
     expect(getNewAccountCompatibilityMethodIds(SITE_TYPES.SUB2API)).toEqual([])
   })
 
+  it("limits the one-time seven-day campaign to the verified Sub2API console", () => {
+    const candidates = (url?: string) =>
+      getAutoCheckinCandidateMethodIds(SITE_TYPES.SUB2API, url)
+    const target = candidates("https://api.wuxiankeneng.top/daily-checkin")
+    expect(target).toContain("wuxiankeneng:daily-checkin")
+    expect(target).not.toContain("ai-router:daily-checkin")
+    for (const url of [
+      undefined,
+      "https://ai-router.dev",
+      "http://api.wuxiankeneng.top",
+      "https://api.wuxiankeneng.top.example",
+    ]) {
+      expect(candidates(url)).not.toContain("wuxiankeneng:daily-checkin")
+    }
+  })
   it("gates the AI-ROUTER method on its registered deployment origins", () => {
     const candidatesFor = (siteUrl?: string) =>
       autoCheckinMethodRegistry

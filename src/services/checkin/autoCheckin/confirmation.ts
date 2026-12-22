@@ -326,6 +326,15 @@ export async function confirmCheckInAttempt(input: {
       ))
       ? confirmation
       : undefined
+  // Campaign completion is independent of the day. Only the original day's
+  // observation can supply a claim status or awards.
+  const campaignEnd =
+    !observation &&
+    confirmation.kind === CHECK_IN_CONFIRMATION_KINDS.Observed &&
+    confirmation.status.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
+    confirmation.status.today === undefined
+      ? confirmation.status.campaignEnd
+      : undefined
   // A matching read confirms prior completion, not a grant from this attempt.
   if (
     undatedDuplicate &&
@@ -335,6 +344,7 @@ export async function confirmCheckInAttempt(input: {
     return { result: attempt, confirmation }
   const reconciled = reconcileCheckInResult({
     result,
+    campaignEnd,
     methodId: input.methodId,
     requiresPositiveReadback: input.requiresPositiveReadback,
     status: observation?.status,

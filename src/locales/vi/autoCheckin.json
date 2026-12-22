@@ -234,6 +234,7 @@
       "tokenFuture": "TokenFuture",
       "toolcode": "ToolCode",
       "vc": "VC",
+      "wuxiankeneng": "Wuxiankeneng",
       "xiaobaiCode": "Xiaobai Code",
       "xingchi": "Xingchi",
       "xingya": "Xingya",
@@ -242,6 +243,17 @@
     },
     "vcGift": {
       "description": "Phần thưởng được cộng vào ví quà tặng, chỉ dùng cho các nhóm được phép và không thể rút hoặc chuyển. Nếu cần xác minh bảo mật, hãy điểm danh trên bảng điều khiển của trang web."
+    },
+    "wuxiankeneng": {
+      "alreadyCheckedOn": "Đã thử điểm danh vào {{day}}. Trang web báo đã điểm danh.",
+      "completed": "Bạn đã nhận đủ phần thưởng của 7 ngày.",
+      "creditLabel": "Tín dụng {{source}} (CNY)",
+      "creditUnit": "CNY tín dụng",
+      "description": "Lần điểm danh đầu tiên bắt đầu chuỗi 7 ngày, mỗi tài khoản chỉ được tham gia một lần. Ngày mới bắt đầu lúc 0 giờ Bắc Kinh. Bỏ lỡ một ngày sẽ kết thúc chuỗi.",
+      "ended": "Đợt điểm danh đã kết thúc. Tài khoản này sẽ không tự động điểm danh nữa.",
+      "missed": "Bạn đã bỏ lỡ một ngày nên đợt điểm danh này đã kết thúc.",
+      "unconfirmed": "{{reason}} Không thể xác nhận lượt điểm danh hôm nay.",
+      "unconfirmedOn": "{{reason}} Không thể xác nhận lượt điểm danh ngày {{day}}."
     }
   },
   "providerFallback": {

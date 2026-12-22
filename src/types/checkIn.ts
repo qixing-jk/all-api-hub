@@ -81,6 +81,8 @@ export type CheckInMethodDetection =
       attemptedAt: number
     }
 
+export type CheckInCampaignEnd = "completed" | "missed"
+
 export type CheckInMethodStatus =
   | {
       outcome: typeof CHECK_IN_METHOD_STATUS_OUTCOMES.Known
@@ -91,6 +93,8 @@ export type CheckInMethodStatus =
       dailyBalanceFull?: boolean
       /** This device used today's opportunity, but this account is still unchecked. */
       deviceClaimedToday?: boolean
+      /** A one-time campaign can end without establishing today's claim status. */
+      campaignEnd?: CheckInCampaignEnd
       today?: (typeof CHECK_IN_METHOD_TODAY_STATUSES)[keyof typeof CHECK_IN_METHOD_TODAY_STATUSES]
       /**
        * Claiming the grant on this deployment requires the site's own human

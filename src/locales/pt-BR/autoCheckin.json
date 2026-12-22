@@ -242,6 +242,7 @@
       "tokenFuture": "TokenFuture",
       "toolcode": "ToolCode",
       "vc": "VC",
+      "wuxiankeneng": "Wuxiankeneng",
       "xiaobaiCode": "Xiaobai Code",
       "xingchi": "Xingchi",
       "xingya": "Xingya",
@@ -250,6 +251,17 @@
     },
     "vcGift": {
       "description": "As recompensas vão para o saldo de bônus e só podem ser usadas nos grupos permitidos. Não podem ser sacadas ou transferidas. Se for necessária uma verificação de segurança, faça o check-in no painel do site."
+    },
+    "wuxiankeneng": {
+      "alreadyCheckedOn": "Tentativa em {{day}}. O site informou que o check-in já havia sido feito.",
+      "completed": "Você já recebeu as recompensas dos 7 dias.",
+      "creditLabel": "Crédito de {{source}} (CNY)",
+      "creditUnit": "CNY em créditos",
+      "description": "O primeiro check-in inicia uma sequência de 7 dias, uma única vez por conta. O dia muda à meia-noite no horário de Pequim. Se você perder um dia, sua participação termina.",
+      "ended": "A campanha terminou. Não haverá mais check-ins automáticos nesta conta.",
+      "missed": "A campanha terminou porque você perdeu um dia de check-in.",
+      "unconfirmed": "{{reason}} Não foi possível confirmar o check-in de hoje.",
+      "unconfirmedOn": "{{reason}} Não foi possível confirmar o check-in de {{day}}."
     }
   },
   "providerFallback": {

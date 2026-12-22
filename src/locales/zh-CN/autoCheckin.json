@@ -234,6 +234,7 @@
       "tokenFuture": "TokenFuture",
       "toolcode": "ToolCode",
       "vc": "VC",
+      "wuxiankeneng": "无限可能",
       "xiaobaiCode": "小白Code",
       "xingchi": "星驰",
       "xingya": "星芽",
@@ -242,6 +243,17 @@
     },
     "vcGift": {
       "description": "奖励进入赠金账户，仅可用于允许赠金的分组，不可提现或转赠。需要安全验证时，请前往站点仪表盘签到。"
+    },
+    "wuxiankeneng": {
+      "alreadyCheckedOn": "{{day}} 尝试签到，站点回复已签到。",
+      "completed": "已领完 7 天的签到奖励。",
+      "creditLabel": "{{source}}额度（元）",
+      "creditUnit": "元额度",
+      "description": "首次签到即开始，每个账号仅限一次，需连签 7 天。北京时间零点换日，漏签即结束。",
+      "ended": "活动已结束，此账号不会再自动签到。",
+      "missed": "已断签，本次活动已结束。",
+      "unconfirmed": "{{reason}}无法确认今天是否签到成功。",
+      "unconfirmedOn": "{{reason}}无法确认 {{day}} 是否签到成功。"
     }
   },
   "providerFallback": {

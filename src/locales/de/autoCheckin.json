@@ -238,6 +238,7 @@
       "tokenFuture": "TokenFuture",
       "toolcode": "ToolCode",
       "vc": "VC",
+      "wuxiankeneng": "Wuxiankeneng",
       "xiaobaiCode": "Xiaobai Code",
       "xingchi": "Xingchi",
       "xingya": "Xingya",
@@ -246,6 +247,17 @@
     },
     "vcGift": {
       "description": "Prämien werden dem Geschenkguthaben gutgeschrieben und gelten nur für berechtigte Gruppen. Auszahlung und Übertragung sind nicht möglich. Falls eine Sicherheitsprüfung nötig ist, melden Sie sich im Dashboard der Website für den täglichen Bonus an."
+    },
+    "wuxiankeneng": {
+      "alreadyCheckedOn": "Versuch am {{day}}. Die Website meldete einen bereits erfolgten Check-in.",
+      "completed": "Alle 7 Tagesprämien wurden abgeholt.",
+      "creditLabel": "{{source}}-Guthaben (CNY)",
+      "creditUnit": "CNY-Guthaben",
+      "description": "Mit dem ersten Check-in startet die einmalige 7-Tage-Serie pro Konto. Der Tag wechselt um Mitternacht (Pekinger Zeit). Wer einen Tag verpasst, scheidet aus.",
+      "ended": "Die Aktion ist beendet. Für dieses Konto wird kein automatischer Check-in mehr ausgeführt.",
+      "missed": "Die Aktion ist für dieses Konto beendet, weil ein Tag ausgelassen wurde.",
+      "unconfirmed": "{{reason}} Der heutige Check-in konnte nicht bestätigt werden.",
+      "unconfirmedOn": "{{reason}} Der Check-in für den {{day}} konnte nicht bestätigt werden."
     }
   },
   "providerFallback": {

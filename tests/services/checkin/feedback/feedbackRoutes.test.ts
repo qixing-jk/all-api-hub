@@ -80,6 +80,29 @@ describe("registered check-in feedback status routes", () => {
     ).toEqual([{ path: "/api/v1/user/checkin/status?timezone=UTC" }])
   })
 
+  it("offers the daily campaign GET only at the verified origin and keeps AI-ROUTER separate", () => {
+    vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockReturnValue({
+      timeZone: "Europe/Berlin",
+    } as Intl.ResolvedDateTimeFormatOptions)
+    const route = {
+      path: "/api/v1/user/daily-checkin?timezone=Europe%2FBerlin",
+    }
+    for (const origin of [
+      "https://api.wuxiankeneng.top",
+      "https://ai-router.dev",
+    ]) {
+      expect(
+        getCheckInFeedbackStatusRoutes(SITE_TYPES.SUB2API, origin),
+      ).toContainEqual(route)
+    }
+    expect(
+      getCheckInFeedbackStatusRoutes(
+        SITE_TYPES.SUB2API,
+        "https://other.example",
+      ),
+    ).not.toContainEqual(route)
+  })
+
   it.each(["https://free.hiyo.top", "https://ybo50.cloud"])(
     "lists the shared read-only route once with browser timezone on %s",
     (origin) => {

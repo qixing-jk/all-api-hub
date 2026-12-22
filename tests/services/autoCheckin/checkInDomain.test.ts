@@ -132,6 +132,11 @@ const unknown: CheckInMethodDetection = {
 describe("check-in reset timezone of imported status", () => {
   it.each([
     {
+      methodId: AUTO_CHECKIN_METHOD_IDS.WuxiankenengDailyCheckIn,
+      importedZone: "UTC",
+      eligible: true,
+    },
+    {
       methodId: AUTO_CHECKIN_METHOD_IDS.ApiKeyCasaDailyCheckIn,
       importedZone: "UTC",
       eligible: true,

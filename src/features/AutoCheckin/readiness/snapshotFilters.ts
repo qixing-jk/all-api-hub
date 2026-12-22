@@ -1,6 +1,9 @@
 import type { TFunction } from "i18next"
 
-import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
+import {
+  AUTO_CHECKIN_METHOD_IDS,
+  CHECK_IN_CAMPAIGN_END_MESSAGES,
+} from "~/constants/checkIn"
 import { getDisabledMethodMessage } from "~/features/CheckIn/disabledMethodMessage"
 import { compareAccountDisplayNames } from "~/services/accounts/utils/accountDisplayName"
 import {
@@ -112,6 +115,8 @@ export function getAutoCheckinSnapshotStatusReason(
     return reasonMessage(t, latest?.reasonCode, latest?.methodId)
   if (snapshot.skipReason === AUTO_CHECKIN_SKIP_REASON.DAILY_BALANCE_FULL)
     return t("autoCheckin:providerFallback.openMindsFullHint")
+  if (snapshot.campaignEnd)
+    return t(CHECK_IN_CAMPAIGN_END_MESSAGES[snapshot.campaignEnd])
   return reasonMessage(t, snapshot.skipReason, snapshot.disabledMethodId)
 }
 

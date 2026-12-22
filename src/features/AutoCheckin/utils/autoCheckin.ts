@@ -1,6 +1,9 @@
 import type { TFunction } from "i18next"
 
-import { JARVIS_AI_CHECK_IN_MESSAGE_KEYS } from "~/constants/checkIn"
+import {
+  CHECK_IN_CAMPAIGN_END_MESSAGES,
+  JARVIS_AI_CHECK_IN_MESSAGE_KEYS,
+} from "~/constants/checkIn"
 import {
   AUTO_CHECKIN_SKIP_CATEGORIES,
   isAutoCheckinSkipReasonActionable,
@@ -312,6 +315,15 @@ export function translateAutoCheckinMessageKey(
   messageParams?: Record<string, unknown>,
 ): string {
   switch (messageKey) {
+    case "autoCheckin:methods.wuxiankeneng.alreadyCheckedOn":
+      return t(
+        "autoCheckin:methods.wuxiankeneng.alreadyCheckedOn",
+        messageParams,
+      )
+    case CHECK_IN_CAMPAIGN_END_MESSAGES.completed:
+      return t("autoCheckin:methods.wuxiankeneng.completed")
+    case CHECK_IN_CAMPAIGN_END_MESSAGES.missed:
+      return t("autoCheckin:methods.wuxiankeneng.missed")
     case "autoCheckin:providerFallback.alreadyCheckedToday":
       return t(
         "autoCheckin:providerFallback.alreadyCheckedToday",
@@ -504,15 +516,22 @@ export function getAutoCheckinResultMessage<
   }
   if (
     result.status === CHECKIN_RESULT_STATUS.UNCERTAIN &&
-    result.reconciliation === CHECKIN_RECONCILIATION_OUTCOME.UNAVAILABLE
+    (result.reconciliation === CHECKIN_RECONCILIATION_OUTCOME.UNKNOWN ||
+      result.reconciliation === CHECKIN_RECONCILIATION_OUTCOME.UNAVAILABLE)
   ) {
-    return t("autoCheckin:execution.uncertainUnavailable")
-  }
-  if (
-    result.status === CHECKIN_RESULT_STATUS.UNCERTAIN &&
-    result.reconciliation === CHECKIN_RECONCILIATION_OUTCOME.UNKNOWN
-  ) {
-    return t("autoCheckin:execution.uncertainUnknown")
+    if (
+      result.messageKey === CHECK_IN_CAMPAIGN_END_MESSAGES.completed ||
+      result.messageKey === CHECK_IN_CAMPAIGN_END_MESSAGES.missed
+    ) {
+      const reason = translateAutoCheckinMessageKey(t, result.messageKey)
+      const day = result.messageParams?.day
+      return typeof day === "string"
+        ? t("autoCheckin:methods.wuxiankeneng.unconfirmedOn", { reason, day })
+        : t("autoCheckin:methods.wuxiankeneng.unconfirmed", { reason })
+    }
+    return result.reconciliation === CHECKIN_RECONCILIATION_OUTCOME.UNAVAILABLE
+      ? t("autoCheckin:execution.uncertainUnavailable")
+      : t("autoCheckin:execution.uncertainUnknown")
   }
   if (result.messageKey) {
     const message = translateAutoCheckinMessageKey(
