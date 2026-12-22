@@ -7,6 +7,7 @@ import { accountConfigStore } from "~/services/accounts/accountStorage/accountCo
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { accountRefresh } from "~/services/accounts/accountStorage/accountRefresh"
 import { CURRENT_CONFIG_VERSION } from "~/services/accounts/migrations/accountDataMigration"
+import { accountCheckinRunWorkflow } from "~/services/checkin/autoCheckin/execution/runAccountWorkflow"
 import {
   runAutoCheckinNow,
   triggerAutoCheckinDailyAlarmNow,
@@ -18,6 +19,7 @@ import { userPreferences } from "~/services/preferences/userPreferences"
 import { PROTECTION_BYPASS_USER_COMMANDS } from "~/services/protectionBypass/contracts"
 import { server } from "~~/tests/msw/server"
 import { userCommandExecution } from "~~/tests/services/protectionBypass/fixtures"
+import { createDeferred } from "~~/tests/test-utils/deferred"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
 
 async function prepareYboAccount() {
@@ -208,6 +210,7 @@ it.each([
   "repeat",
   "disabled",
   "identity",
+  "identity unavailable",
   "tomorrow",
   "receipt",
   "unavailable",
@@ -220,7 +223,8 @@ it.each([
     let claimed = false
     const claim = vi.fn(() => HttpResponse.error())
     const read = vi.fn(() =>
-      scenario === "unavailable" && claim.mock.calls.length > 0
+      (scenario === "unavailable" || scenario === "identity unavailable") &&
+      claim.mock.calls.length > 0
         ? HttpResponse.error()
         : HttpResponse.json({
             code: 0,
@@ -251,7 +255,7 @@ it.each([
 
     if (scenario === "tomorrow") day = "2026-12-23"
     if (scenario === "receipt") claimed = true
-    if (scenario === "identity" || scenario === "disabled") {
+    if (scenario.startsWith("identity") || scenario === "disabled") {
       await accountConfigStore.mutate((config) => {
         const saved = config.accounts[0]!
         if (scenario === "disabled") saved.disabled = true
@@ -282,6 +286,11 @@ it.each([
     }
     expect(claim).toHaveBeenCalledOnce()
     expect(read).toHaveBeenCalledTimes(scenario === "disabled" ? 0 : 1)
+    if (scenario === "identity unavailable") {
+      expect((await history())?.status).not.toBe("uncertain")
+      expect((await history())?.pendingClaimIdentity).toBeUndefined()
+      return
+    }
     if (scenario === "receipt") {
       expect(await history()).toMatchObject({
         status: "skipped",
@@ -296,5 +305,114 @@ it.each([
       ])
       expect(await history()).toEqual(pending)
     }
+  },
+)
+
+it("persists YBO admission before POST and prevents a second claim while a batch is still open", async () => {
+  const { account, path, methodId } = await prepareYboAccount()
+  const history = async () =>
+    (await autoCheckinStorage.getStatus())?.perAccount?.[account.id]
+  const admissions: Awaited<ReturnType<typeof history>>[] = []
+  const claim = vi.fn(async () => {
+    admissions.push(await history())
+    return HttpResponse.error()
+  })
+  server.use(
+    http.get(path, () =>
+      HttpResponse.json({
+        code: 0,
+        data: {
+          enabled: true,
+          eligible: true,
+          claimed_today: false,
+          server_date: "2026-12-22",
+          today: null,
+        },
+      }),
+    ),
+    http.post(path, claim),
+  )
+  const run = () =>
+    runAutoCheckinNow({
+      accountIds: [account.id],
+      protectionBypassExecution: userCommandExecution(
+        PROTECTION_BYPASS_USER_COMMANDS.ManualCheckin,
+      ),
+    })
+  const done = createDeferred<void>()
+  const release = createDeferred<void>()
+  const workflow = accountCheckinRunWorkflow
+  const execute = workflow.runAccountCheckins.bind(workflow)
+  const batch = vi
+    .spyOn(workflow, "runAccountCheckins")
+    .mockImplementationOnce(async (params) => {
+      const results = await execute(params)
+      done.resolve()
+      await release.promise
+      return results
+    })
+  vi.setSystemTime(new Date("2026-12-22T04:01:00Z"))
+  const first = run()
+  try {
+    await done.promise
+    vi.setSystemTime(Date.now() + 2000)
+    await run()
+    expect(claim).toHaveBeenCalledOnce()
+    expect(admissions[0]).toMatchObject({
+      methodId,
+      status: "uncertain",
+      siteDay: "2026-12-22",
+      retryable: false,
+      pendingClaimIdentity: expect.any(String),
+      executionReceiptId: expect.any(String),
+    })
+  } finally {
+    release.resolve()
+    await first
+    batch.mockRestore()
+  }
+  expect((await history())?.executionReceiptId).toBe(
+    admissions[0]?.executionReceiptId,
+  )
+})
+
+it.each(["write failed", "midnight"])(
+  "prevents YBO dispatch when the admission write cannot protect this day (%s)",
+  async (scenario) => {
+    const { path } = await prepareYboAccount()
+    vi.setSystemTime(new Date("2026-12-22T23:59:55+08:00"))
+    const reserve = vi
+      .spyOn(autoCheckinStorage, "reserveClaim")
+      .mockImplementationOnce(async () => {
+        if (scenario === "midnight")
+          vi.setSystemTime(new Date("2026-12-23T00:00:01+08:00"))
+        return { ok: scenario === "midnight", result: null }
+      })
+    onTestFinished(() => {
+      reserve.mockRestore()
+    })
+    const claim = vi.fn(() => HttpResponse.error())
+    server.use(
+      http.get(path, () =>
+        HttpResponse.json({
+          code: 0,
+          data: {
+            enabled: true,
+            eligible: true,
+            claimed_today: false,
+            server_date: "2026-12-22",
+            today: null,
+          },
+        }),
+      ),
+      http.post(path, claim),
+    )
+    await runAutoCheckinNow({
+      protectionBypassExecution: userCommandExecution(
+        PROTECTION_BYPASS_USER_COMMANDS.ManualCheckin,
+      ),
+    })
+    expect(reserve).toHaveBeenCalledOnce()
+    expect(claim).not.toHaveBeenCalled()
   },
 )

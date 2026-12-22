@@ -66,7 +66,9 @@ import { PROTECTION_BYPASS_EXECUTION_KINDS } from "~/services/protectionBypass/c
 import type { SiteAccount } from "~/types"
 import {
   AUTO_CHECKIN_SKIP_REASON,
+  CHECKIN_RECONCILIATION_OUTCOME,
   CHECKIN_RESULT_STATUS,
+  getAutoCheckinSkipReasonTranslationKey,
   type CheckinAccountResult,
 } from "~/types/autoCheckin"
 import type {
@@ -809,7 +811,7 @@ export async function executeSelectedCheckIn(
     const executionReceiptId = safeRandomUUID("checkin-execution")
     const attempt = {
       input: next,
-      promise: executeSelectedCheckInOnce(next)
+      promise: executeSelectedCheckInOnce(next, executionReceiptId)
         .then((result) =>
           result.kind === CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Executed
             ? { ...result, executionReceiptId }
@@ -841,6 +843,7 @@ export async function executeSelectedCheckIn(
 /** Execute after this account's preceding status/mutation sequence has settled. */
 async function executeSelectedCheckInOnce(
   input: ExecuteSelectedCheckInInput,
+  executionReceiptId: string,
 ): Promise<ExecuteSelectedCheckInResult> {
   const prepared = await confirmSelectedCheckInMethod(input)
   if (prepared.outcome === SELECTED_METHOD_CONFIRMATION_OUTCOMES.Finished)
@@ -1021,31 +1024,37 @@ async function executeSelectedCheckInOnce(
   }
   currentAccount = admission.account
 
-  // A fresh negative probe cannot authorize a second claim after a lost response.
-  if (registration.provider.requiresPositiveReadback) {
-    const previous = (await autoCheckinStorage.getStatus())?.perAccount?.[
-      account.id
-    ]
-    if (
-      previous?.status === CHECKIN_RESULT_STATUS.UNCERTAIN &&
-      previous.methodId === registration.id &&
-      previous.pendingClaimIdentity ===
-        checkInAccountIdentity(currentAccount) &&
-      previous.siteDay ===
-        getCheckInSiteAttribution(
-          registration.id,
-          Date.now(),
-          statusProof?.resetTimeZone,
-        ).siteDay
-    )
-      return {
-        kind: CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Pending,
-        result: previous,
-        reused: true,
-      }
-  }
-
   const mutationLifecycle = createMutationLifecycle()
+  let stoppedClaim: ExecuteSelectedCheckInResult | undefined
+  if (registration.provider.requiresPositiveReadback) {
+    const identity = checkInAccountIdentity(currentAccount)
+    mutationLifecycle.reserveClaim = async ({ startedAt, resetTimeZone }) => {
+      const reservation = await autoCheckinStorage.reserveClaim({
+        accountId: account.id,
+        accountName: account.site_name,
+        methodId: registration.id,
+        executionReceiptId,
+        pendingClaimIdentity: identity,
+        status: CHECKIN_RESULT_STATUS.UNCERTAIN,
+        retryable: false,
+        reconciliation: CHECKIN_RECONCILIATION_OUTCOME.UNAVAILABLE,
+        reasonCode: AUTO_CHECKIN_SKIP_REASON.CHECKIN_UNCONFIRMED,
+        messageKey: getAutoCheckinSkipReasonTranslationKey(
+          AUTO_CHECKIN_SKIP_REASON.CHECKIN_UNCONFIRMED,
+        ),
+        timestamp: startedAt,
+        ...getCheckInSiteAttribution(registration.id, startedAt, resetTimeZone),
+      })
+      if (!reservation.ok) stoppedClaim = accountStateWriteFailure()
+      else if (reservation.result)
+        stoppedClaim = {
+          kind: CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Pending,
+          result: reservation.result,
+          reused: true,
+        }
+      if (stoppedClaim) throw new Error("checkin_claim_not_admitted")
+    }
+  }
   const beforeRecoveredMutation = createRecoveredMutationGuard({
     currentAccount,
     refreshedConfig,
@@ -1061,6 +1070,7 @@ async function executeSelectedCheckInOnce(
     ...(statusProof ? { statusProof } : {}),
     ...(beforeRecoveredMutation ? { beforeRecoveredMutation } : {}),
   })
+  if (stoppedClaim) return stoppedClaim
   if (
     providerResult.status === CHECKIN_RESULT_STATUS.FAILED &&
     providerResult.reasonCode === AUTO_CHECKIN_SKIP_REASON.METHOD_UNSUPPORTED

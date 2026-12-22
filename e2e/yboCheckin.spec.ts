@@ -46,6 +46,7 @@ for (const scenario of [
     const origin = "https://ybo50.cloud"
     const worker = await getServiceWorker(context)
     const calls: string[] = []
+    const claimDays: string[] = []
     let checked = scenario === "already"
     await stubLlmMetadataIndex(context)
     await context.route(origin + "/**", async (route) => {
@@ -65,6 +66,7 @@ for (const scenario of [
       )
       const record = { biz_date: server_date, reward_cents: 137 }
       if (request.method() === "POST") {
+        claimDays.push(server_date)
         expect(request.postData()).toBe("{}")
         checked = scenario !== "unclaimed"
         if (scenario === "lost" || pending) return route.abort("failed")
@@ -178,9 +180,15 @@ for (const scenario of [
     }
     await runNow.click()
     await expect
-      .poll(async () => (await readRun())?.perAccount?.ybo?.status, {
-        timeout: 15000,
-      })
+      .poll(
+        async () => {
+          const run = await readRun()
+          return run?.lastRunAt && run.perAccount?.ybo?.status
+        },
+        {
+          timeout: 15000,
+        },
+      )
       .toBe(
         scenario === "already" ? "skipped" : pending ? "uncertain" : "success",
       )
@@ -226,10 +234,28 @@ for (const scenario of [
       await expect
         .poll(async () => (await readRun())?.lastRunAt)
         .not.toBe(previous?.lastRunAt)
-      expect((await readRun())?.perAccount?.ybo).toEqual(
-        previous?.perAccount?.ybo,
-      )
-      expect(calls.slice(callsBeforeVerification)).toEqual(["GET", "GET"])
+      const repeated = (await readRun())?.perAccount?.ybo
+      // A Beijing midnight between commands permits one new claim for the new day.
+      if (
+        getDayKeyFromUnixSeconds(Date.now() / 1000, "Asia/Shanghai") !==
+          claimDays[0] &&
+        claimDays.length === 2
+      ) {
+        expect(claimDays[1]).not.toBe(claimDays[0])
+        expect(repeated).toMatchObject({
+          status: "uncertain",
+          siteDay: claimDays[1],
+        })
+        expect(calls.slice(callsBeforeVerification)).toEqual([
+          "GET",
+          "GET",
+          "POST",
+          "GET",
+        ])
+      } else {
+        expect(repeated).toEqual(previous?.perAccount?.ybo)
+        expect(calls.slice(callsBeforeVerification)).toEqual(["GET", "GET"])
+      }
       await expect(result).toContainText("Pending confirmation")
       await captureVisualViews({
         page,

@@ -177,6 +177,7 @@ export async function runRetryCheckins(
       const currentResults = selectCurrentRunResults(
         current?.perAccount,
         updates,
+        allAccounts,
       )
       const perAccount: Record<string, CheckinAccountResult> = {
         ...(current?.perAccount ?? {}),

@@ -113,7 +113,7 @@ export function createDatedCheckIn({
       onAdmitted?: (mutation: {
         startedAt: number
         resetTimeZone: string
-      }) => void
+      }) => void | Promise<void>
     } = {},
   ): Promise<
     | DatedReceipt
@@ -158,10 +158,14 @@ export function createDatedCheckIn({
               throw new Sub2ApiCheckInRecoveryBlockedError(
                 SUB2API_CHECK_IN_RECOVERY_REASONS.StatusUnavailable,
               )
-            options.onAdmitted?.({
+            await options.onAdmitted?.({
               startedAt,
               resetTimeZone,
             })
+            if (Date.now() >= dispatchDeadlineAt)
+              throw new Sub2ApiCheckInRecoveryBlockedError(
+                SUB2API_CHECK_IN_RECOVERY_REASONS.StatusUnavailable,
+              )
           },
         })
         return parseClaim(response, requestedAt)

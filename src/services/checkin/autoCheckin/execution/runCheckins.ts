@@ -361,6 +361,7 @@ export async function runCheckins(options: {
           const currentResults = selectCurrentRunResults(
             current?.perAccount,
             results,
+            allAccounts,
           )
           const perAccount = mergePerAccountIfNeeded(current, currentResults)
           const accountsSnapshot = mergeAccountsSnapshotIfNeeded(
@@ -514,6 +515,7 @@ export async function runCheckins(options: {
         const currentResults = selectCurrentRunResults(
           current?.perAccount,
           results,
+          allAccounts,
         )
         const retryStrategy = config.retryStrategy
         const retryState = preserveGenericRetryLedger

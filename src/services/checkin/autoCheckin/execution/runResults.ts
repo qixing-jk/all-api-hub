@@ -1,5 +1,6 @@
 import { buildAutoCheckinAccountSnapshot } from "~/services/checkin/autoCheckin/accountSnapshot"
 import { preserveCheckinAwards } from "~/services/checkin/autoCheckin/awards"
+import { checkInAccountIdentity } from "~/services/checkin/autoCheckin/execution/checkInMutationAdmission"
 import { isRetryableCheckinResult } from "~/services/checkin/autoCheckin/execution/resultPolicy"
 import { autoCheckinMethodRegistry } from "~/services/checkin/autoCheckin/providers"
 import { type SiteAccount } from "~/types"
@@ -73,6 +74,7 @@ export const isFailedCheckinStatus = (status: CheckinResultStatus): boolean =>
 export function selectCurrentRunResults(
   current: Record<string, CheckinAccountResult> | undefined,
   incoming: Record<string, CheckinAccountResult>,
+  accounts: readonly SiteAccount[] = [],
 ): Record<string, CheckinAccountResult> {
   return Object.fromEntries(
     Object.entries(incoming).map(([accountId, result]) => {
@@ -81,8 +83,15 @@ export function selectCurrentRunResults(
         previous &&
         (previous.timestamp > result.timestamp ||
           (previous.pendingClaimIdentity &&
+            previous.executionReceiptId !== result.executionReceiptId &&
             previous.methodId === result.methodId &&
             previous.siteDay === result.siteDay &&
+            accounts.some(
+              (account) =>
+                account.id === accountId &&
+                checkInAccountIdentity(account) ===
+                  previous.pendingClaimIdentity,
+            ) &&
             (result.status === CHECKIN_RESULT_STATUS.FAILED ||
               (result.status === CHECKIN_RESULT_STATUS.SKIPPED &&
                 result.reasonCode !==

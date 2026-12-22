@@ -1,7 +1,10 @@
 import { Storage } from "@plasmohq/storage"
 
 import { confirmedAwardSchema } from "~/services/amounts/awards"
-import { readCheckinAwards } from "~/services/checkin/autoCheckin/awards"
+import {
+  preserveCheckinAwards,
+  readCheckinAwards,
+} from "~/services/checkin/autoCheckin/awards"
 import { isRetryableCheckinResult } from "~/services/checkin/autoCheckin/execution/resultPolicy"
 import {
   AUTO_CHECKIN_STORAGE_KEYS as STORAGE_KEYS,
@@ -313,6 +316,38 @@ class AutoCheckinStorage {
         }
       },
     )
+  }
+
+  /** Check and record admission together, before dispatch and before the rest of the batch settles. */
+  reserveClaim(claim: CheckinAccountResult) {
+    return this.updateStatus<CheckinAccountResult>((current) => {
+      const previous = current?.perAccount?.[claim.accountId]
+      if (
+        previous?.status === CHECKIN_RESULT_STATUS.UNCERTAIN &&
+        previous.methodId === claim.methodId &&
+        previous.pendingClaimIdentity === claim.pendingClaimIdentity &&
+        previous.siteDay === claim.siteDay
+      )
+        return { patch: null, result: previous }
+
+      const pending = preserveCheckinAwards(previous, claim)
+      const perAccount = { ...current?.perAccount, [claim.accountId]: pending }
+      const summary = recalculateSummaryFromResults(
+        perAccount,
+        current?.summary,
+      )
+      return {
+        patch: {
+          perAccount,
+          summary,
+          lastRunResult: getAutoCheckinRunResultFromSummary(summary),
+          accountsSnapshot: updateSnapshotWithResult(
+            current?.accountsSnapshot,
+            pending,
+          ),
+        },
+      }
+    })
   }
 
   /**

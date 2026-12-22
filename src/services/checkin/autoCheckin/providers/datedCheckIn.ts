@@ -89,7 +89,8 @@ export function createDatedCheckInProvider(
             },
             {
               revalidateAccount: context.beforeRecoveredMutation,
-              onAdmitted: (mutation) => {
+              onAdmitted: async (mutation) => {
+                await context.mutationLifecycle?.reserveClaim?.(mutation)
                 if (context.mutationLifecycle)
                   context.mutationLifecycle.admittedMutation = mutation
               },
