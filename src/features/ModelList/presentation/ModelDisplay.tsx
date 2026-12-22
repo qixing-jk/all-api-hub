@@ -289,13 +289,31 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
             clearGroupHighlight.current = revealNavigationTarget(element, {
               block: "nearest",
               inline: "nearest",
-              behavior: "smooth",
+              // Chrome 114 can stop a smooth scroll with the reordered offer's
+              // group selector behind the sticky toolbar inside a shared row.
+              behavior: isComparisonOffer ? "instant" : "smooth",
               highlight: {
                 onChange: (active) => {
                   element.toggleAttribute("data-group-change-highlight", active)
                 },
               },
             })
+            if (isComparisonOffer) {
+              // Chrome 114 can clip the scroll margin at the group boundary.
+              // Measure what still covers the row: on short screens the
+              // toolbar scrolls away while the options header stays pinned.
+              const header = document.querySelector("[data-options-header]")
+              const toolbar = element
+                .closest("[data-model-source]")
+                ?.querySelector("[data-model-toolbar]")
+              const visibleTop = Math.max(
+                header?.getBoundingClientRect().bottom ?? 0,
+                toolbar?.getBoundingClientRect().bottom ?? 0,
+              )
+              const offset = element.getBoundingClientRect().top - visibleTop
+              if (offset < 0)
+                window.scrollBy({ top: offset, behavior: "instant" })
+            }
           }}
         >
           <ModelItem
