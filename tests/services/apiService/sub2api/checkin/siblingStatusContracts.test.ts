@@ -51,6 +51,7 @@ describe("sibling status DTO discriminators", () => {
       "clawhud:daily-checkin",
       "freeapi:daily-checkin",
       "genius-programmer:daily-checkin",
+      "hanhegufei:daily-checkin",
       "huihui:daily-checkin",
       "tokenfuture:daily-checkin",
       "vc:daily-checkin",
@@ -188,6 +189,14 @@ describe("sibling status DTO discriminators", () => {
     },
   )
 
+  it("does not mistake unrelated eligibility metadata for a completion flag", () => {
+    expect(
+      classifySiblingStatusDto(AUTO_CHECKIN_METHOD_IDS.FreeApiDailyCheckIn, {
+        ...FREE_API_DTO,
+        eligible: true,
+      }),
+    ).toBe(SIBLING_DTO_VERDICTS.Own)
+  })
   it("never classifies an unregistered method", () => {
     expect(
       classifySiblingStatusDto(

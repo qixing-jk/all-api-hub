@@ -23,6 +23,7 @@ import { geniusProgrammerProvider } from "./geniusProgrammer"
 import { gogogoProvider } from "./gogogo"
 import { gptGodProvider } from "./gptgod"
 import { gugugaProvider } from "./guguga"
+import { hanhegufeiProvider } from "./hanhegufei"
 import { hiyoProvider } from "./hiyo"
 import { hubwayProvider } from "./hubway"
 import { huihuiProvider } from "./huihui"
@@ -90,6 +91,7 @@ const PROVIDER_BY_METHOD_ID = {
   [AUTO_CHECKIN_METHOD_IDS.FreeApiDailyCheckIn]: freeApiProvider,
   [AUTO_CHECKIN_METHOD_IDS.XingchiDailyCheckIn]: xingchiProvider,
   [AUTO_CHECKIN_METHOD_IDS.VcDailyCheckIn]: vcProvider,
+  [AUTO_CHECKIN_METHOD_IDS.HanhegufeiDailyCheckIn]: hanhegufeiProvider,
   [AUTO_CHECKIN_METHOD_IDS.TokenFutureDailyCheckIn]: tokenFutureProvider,
   [AUTO_CHECKIN_METHOD_IDS.NexaVlinksDailyCheckIn]: nexavlinksProvider,
   [AUTO_CHECKIN_METHOD_IDS.ChatflowsDailyCheckIn]: chatflowsProvider,

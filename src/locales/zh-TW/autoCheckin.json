@@ -197,6 +197,11 @@
     "generic": {
       "name": "每日簽到"
     },
+    "hanhegufei": {
+      "hold": "原簽到記錄待核對，請在站點確認後重試。",
+      "ineligible": "目前帳號暫不符合簽到條件，詳情請聯絡站點管理員。",
+      "migration": "站點正在移轉原簽到記錄，移轉完成後才能簽到。"
+    },
     "kakouAi": {
       "assistanceOff": "請在福利頁手動簽到，或在此帳號中選擇「等我完成驗證」。",
       "description": "請在同一瀏覽器登入卡扣 AI。開啟網頁輔助後，擴充功能會點擊福利頁的簽到按鈕。網頁簽到會用掉當天的領取機會，用戶端獎勵可能更高。"
@@ -220,6 +225,7 @@
       "geniusProgrammer": "天才程式設計師中轉站",
       "gogogo": "輕享AI",
       "guguga": "咕咕嘎 API",
+      "hanhegufei": "寒鶴的小破站",
       "hiyo": "Hiyo Free",
       "hubway": "HUBWAY",
       "huihui": "慧慧雲",

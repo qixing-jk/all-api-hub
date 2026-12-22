@@ -40,6 +40,7 @@ export const AUTO_CHECKIN_METHOD_IDS = {
   FreeApiDailyCheckIn: "freeapi:daily-checkin",
   XingchiDailyCheckIn: "xingchi:daily-checkin",
   VcDailyCheckIn: "vc:daily-checkin",
+  HanhegufeiDailyCheckIn: "hanhegufei:daily-checkin",
   TokenFutureDailyCheckIn: "tokenfuture:daily-checkin",
   NexaVlinksDailyCheckIn: "nexavlinks:daily-checkin",
   ChatflowsDailyCheckIn: "chatflows:daily-checkin",
@@ -136,6 +137,13 @@ export const CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES = {
 export const CHECK_IN_CAMPAIGN_END_MESSAGES = {
   completed: "autoCheckin:methods.wuxiankeneng.completed",
   missed: "autoCheckin:methods.wuxiankeneng.missed",
+} as const
+
+/** Localizable explanations accepted from saved check-in status. */
+export const CHECK_IN_AVAILABILITY_MESSAGE_KEYS = {
+  HanhegufeiHold: "autoCheckin:methods.hanhegufei.hold",
+  HanhegufeiMigration: "autoCheckin:methods.hanhegufei.migration",
+  HanhegufeiIneligible: "autoCheckin:methods.hanhegufei.ineligible",
 } as const
 
 export const CHECK_IN_METHOD_AVAILABILITIES = {

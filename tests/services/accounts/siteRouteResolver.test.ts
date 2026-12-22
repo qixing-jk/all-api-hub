@@ -46,6 +46,21 @@ describe("siteRouteResolver", () => {
     ).resolves.toBe("https://qulink.cyou/points/check-in")
   })
 
+  it("opens Hanhegufei's native page even before successful detection", () => {
+    const target = {
+      siteType: SITE_TYPES.SUB2API,
+      baseUrl: "https://panel.hanhegufei.online",
+    }
+    expect(getStaticAccountSiteRouteUrl(target, SITE_ROUTE_KINDS.CheckIn)).toBe(
+      target.baseUrl + "/check-in",
+    )
+    expect(
+      getStaticAccountSiteRouteUrl(
+        { ...target, checkIn: { nativePagePath: "/custom" } },
+        SITE_ROUTE_KINDS.CheckIn,
+      ),
+    ).toBe(target.baseUrl + "/custom")
+  })
   it("opens the registered VC dashboard for manual check-in", async () => {
     const target = {
       baseUrl: "https://sub.vcnovb.cn",

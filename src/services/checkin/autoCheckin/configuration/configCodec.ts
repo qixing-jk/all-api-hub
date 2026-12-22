@@ -4,6 +4,7 @@ import {
 } from "~/constants/accountLogin"
 import {
   AUTO_CHECKIN_METHOD_IDS,
+  CHECK_IN_AVAILABILITY_MESSAGE_KEYS,
   CHECK_IN_DISCOVERY_METADATA_MAX_HOSTS,
   CHECK_IN_METHOD_AVAILABILITIES,
   CHECK_IN_METHOD_DETECTION_EVIDENCE_SOURCES,
@@ -30,6 +31,7 @@ import {
   reportsCheckInServerDay,
 } from "~/services/checkin/autoCheckin/providers/registry"
 import type {
+  CheckInAvailabilityMessage,
   CheckInConfig,
   CheckInMethodDetection,
   CheckInMethodId,
@@ -301,9 +303,8 @@ const normalizeStatus = (
       : undefined
   if (!availability && !today) return undefined
   const availabilityMessage =
-    availability === CHECK_IN_METHOD_AVAILABILITIES.Disabled &&
-    typeof value.availabilityMessage === "string"
-      ? value.availabilityMessage.trim().slice(0, 2000)
+    availability === CHECK_IN_METHOD_AVAILABILITIES.Disabled
+      ? normalizeAvailabilityMessage(value.availabilityMessage)
       : undefined
   // Earlier OpenMinds builds stored a translated full-balance notice as disabled.
   const isOpenMinds = methodId === AUTO_CHECKIN_METHOD_IDS.OpenMindsDailyCheckIn
@@ -380,6 +381,22 @@ const normalizeStatus = (
     ...(resetTimeZone ? { resetTimeZone } : {}),
     evidence,
   }
+}
+
+const availabilityMessageKeys = Object.values(
+  CHECK_IN_AVAILABILITY_MESSAGE_KEYS,
+)
+
+/** Only accept known extension messages. Site-provided text always stays literal. */
+function normalizeAvailabilityMessage(
+  value: unknown,
+): CheckInAvailabilityMessage | undefined {
+  if (typeof value === "string") return value.trim().slice(0, 2000) || undefined
+  if (!isRecord(value)) return undefined
+  const messageKey = availabilityMessageKeys.find(
+    (key) => key === value.messageKey,
+  )
+  return messageKey ? { messageKey } : undefined
 }
 
 /** Discard imported timezone values that cannot be used to compare reset days. */

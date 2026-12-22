@@ -205,6 +205,11 @@
     "generic": {
       "name": "Check-in diário"
     },
+    "hanhegufei": {
+      "hold": "O site está analisando seu check-in anterior. Tente novamente quando o site o confirmar.",
+      "ineligible": "No momento, esta conta não atende aos requisitos para o check-in. Consulte o administrador do site para saber mais.",
+      "migration": "O site está migrando os registros de check-ins anteriores. Você poderá fazer o check-in após a conclusão da migração."
+    },
     "kakouAi": {
       "assistanceOff": "Faça check-in na página de recompensas ou escolha “Aguardar minha verificação” nesta conta.",
       "description": "Entre no Kakou AI neste navegador. Com a assistência na web ativada, a extensão clica no botão de check-in na página de recompensas. Resgatar pela web usa a chance de hoje. O aplicativo para computador pode oferecer mais."
@@ -228,6 +233,7 @@
       "geniusProgrammer": "Genius Programmer Relay",
       "gogogo": "Qingxiang AI",
       "guguga": "GuGuGa API",
+      "hanhegufei": "Hanhegufei",
       "hiyo": "Hiyo Free",
       "hubway": "HUBWAY",
       "huihui": "Huihui Cloud",

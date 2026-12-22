@@ -91,11 +91,12 @@ function reasonMessage(
   t: TFunction,
   reason: AutoCheckinAccountSnapshot["skipReason"],
   methodId?: string,
+  message?: AutoCheckinAccountSnapshot["skipMessage"],
 ) {
   if (!reason) return ""
   if (reason === AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED) {
-    const message = getDisabledMethodMessage(t, methodId)
-    if (message) return message
+    const disabled = getDisabledMethodMessage(t, methodId, message)
+    if (disabled) return disabled
   }
   return translateAutoCheckinSkipReason(t, reason)
 }
@@ -120,7 +121,12 @@ export function getAutoCheckinSnapshotStatusReason(
     snapshot.campaignEnd
   )
     return t(CHECK_IN_CAMPAIGN_END_MESSAGES[snapshot.campaignEnd])
-  return reasonMessage(t, snapshot.skipReason, snapshot.disabledMethodId)
+  return reasonMessage(
+    t,
+    snapshot.skipReason,
+    snapshot.disabledMethodId,
+    snapshot.skipMessage,
+  )
 }
 
 /**

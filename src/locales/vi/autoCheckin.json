@@ -197,6 +197,11 @@
     "generic": {
       "name": "Điểm danh hằng ngày"
     },
+    "hanhegufei": {
+      "hold": "Trang web đang kiểm tra lần điểm danh trước. Hãy thử lại sau khi có xác nhận.",
+      "ineligible": "Tài khoản này hiện chưa đủ điều kiện điểm danh. Hãy liên hệ với quản trị viên trang web để biết thêm chi tiết.",
+      "migration": "Bạn có thể điểm danh sau khi trang web chuyển xong dữ liệu điểm danh cũ."
+    },
     "kakouAi": {
       "assistanceOff": "Điểm danh trên trang phần thưởng hoặc chọn “Chờ tôi xác minh” cho tài khoản này.",
       "description": "Đăng nhập Kakou AI trong trình duyệt này. Khi bật hỗ trợ trên web, tiện ích sẽ nhấn nút điểm danh trên trang phần thưởng. Nhận trên web sẽ dùng hết lượt hôm nay. Ứng dụng máy tính có thể thưởng nhiều hơn."
@@ -220,6 +225,7 @@
       "geniusProgrammer": "Trạm chuyển tiếp Lập trình viên Thiên tài",
       "gogogo": "Qingxiang AI",
       "guguga": "GuGuGa API",
+      "hanhegufei": "Hanhegufei",
       "hiyo": "Hiyo Free",
       "hubway": "HUBWAY",
       "huihui": "Huihui Cloud",

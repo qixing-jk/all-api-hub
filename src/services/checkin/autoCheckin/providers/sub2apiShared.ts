@@ -126,9 +126,10 @@ export const toSub2ApiCheckInStatus = (
   } as const
 }
 
-/** Only methods with a server calendar bind a claim to the day in the admission GET. */
-export function admitSub2ApiCheckInDay(context: AutoCheckinProviderContext) {
-  const status = context.statusProof
+/** The current execution's GET must explicitly allow a claim for this day. */
+export function getClaimableSub2ApiDay(
+  status: AutoCheckinProviderContext["statusProof"],
+) {
   if (
     status?.availability !== CHECK_IN_METHOD_AVAILABILITIES.Enabled ||
     status.today !== CHECK_IN_METHOD_TODAY_STATUSES.NotChecked ||
@@ -136,7 +137,13 @@ export function admitSub2ApiCheckInDay(context: AutoCheckinProviderContext) {
     !status.evidence.periodKey
   )
     return undefined
-  const day = status.evidence.periodKey
+  return status.evidence.periodKey
+}
+
+/** Record the admitted day for methods without a known reset zone. */
+export function admitSub2ApiCheckInDay(context: AutoCheckinProviderContext) {
+  const day = getClaimableSub2ApiDay(context.statusProof)
+  if (!day) return undefined
   if (context.mutationLifecycle) context.mutationLifecycle.admittedSiteDay = day
   return { day }
 }

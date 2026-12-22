@@ -124,6 +124,8 @@ import {
   GRSAI_API_BASE_URL,
   GRSAI_DISPLAY_NAME,
   GRSAI_HOSTNAMES,
+  HANHEGUFEI_CHECK_IN_PAGE_PATH,
+  HANHEGUFEI_ORIGIN,
   HUBWAY_ORIGIN,
   KAKOU_AI_CHECK_IN_PAGE,
   KAKOU_AI_ORIGINS,
@@ -1165,6 +1167,7 @@ const ACCOUNT_SITE_DEFINITIONS = [
       ...Object.fromEntries(
         KAKOU_AI_ORIGINS.map((origin) => [origin, KAKOU_AI_CHECK_IN_PAGE]),
       ),
+      [HANHEGUFEI_ORIGIN]: HANHEGUFEI_CHECK_IN_PAGE_PATH,
       [HUBWAY_ORIGIN]: "/daily-benefits",
       "https://api.huihuiyun.top": "/affiliate",
       [LOXO_ORIGIN]: "/check-in",

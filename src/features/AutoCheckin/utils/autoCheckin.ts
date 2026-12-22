@@ -8,7 +8,10 @@ import {
   AUTO_CHECKIN_SKIP_CATEGORIES,
   isAutoCheckinSkipReasonActionable,
 } from "~/features/AutoCheckin/results/skipCategories"
-import { getDisabledMethodMessage } from "~/features/CheckIn/disabledMethodMessage"
+import {
+  getDisabledMethodMessage,
+  translateCheckInAvailabilityKey,
+} from "~/features/CheckIn/disabledMethodMessage"
 import {
   AUTO_CHECKIN_SKIP_CATEGORY,
   getCheckinSkipReasonCategory,
@@ -483,7 +486,7 @@ export function translateAutoCheckinMessageKey(
     case "autoCheckin:skipReasons.login_provider_in_use":
       return t("autoCheckin:skipReasons.login_provider_in_use", messageParams)
     default:
-      return messageKey
+      return translateCheckInAvailabilityKey(t, messageKey) ?? messageKey
   }
 }
 

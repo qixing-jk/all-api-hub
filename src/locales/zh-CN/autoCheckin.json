@@ -197,6 +197,11 @@
     "generic": {
       "name": "每日签到"
     },
+    "hanhegufei": {
+      "hold": "原签到记录待核对，请在站点确认后重试。",
+      "ineligible": "当前账号暂不符合签到条件，详情请联系站点管理员。",
+      "migration": "站点正在迁移原签到记录，迁移完成后才能签到。"
+    },
     "kakouAi": {
       "assistanceOff": "请在福利页手动签到，或在此账号中选择“等待我完成验证”。",
       "description": "请在同一浏览器登录卡扣 AI。开启网页辅助后，扩展会点击福利页的签到按钮。网页签到会用掉当天的领取机会，客户端奖励可能更高。"
@@ -220,6 +225,7 @@
       "geniusProgrammer": "天才程序员中转站",
       "gogogo": "轻享AI",
       "guguga": "咕咕嘎 API",
+      "hanhegufei": "寒鹤的小破站",
       "hiyo": "Hiyo Free",
       "hubway": "HUBWAY",
       "huihui": "慧慧云",

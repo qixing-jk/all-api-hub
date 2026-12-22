@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
 import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
+import { SITE_TYPES } from "~/constants/siteType"
 import AccountSnapshotTable from "~/features/AutoCheckin/readiness/AccountSnapshotTable"
 import {
   AUTO_CHECKIN_SKIP_REASON,
@@ -26,6 +27,45 @@ const renderSnapshotTable = (snapshots: AutoCheckinAccountSnapshot[]) =>
   })
 
 describe("AutoCheckin AccountSnapshotTable", () => {
+  it("shows and searches the current restriction without translating site text or hiding other reasons", async () => {
+    const user = userEvent.setup()
+    const snapshot = {
+      accountId: "locked",
+      accountName: "Locked",
+      siteType: SITE_TYPES.SUB2API,
+      detectionEnabled: true,
+      autoCheckinEnabled: true,
+      providerAvailable: true,
+      skipReason: AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED,
+      skipMessage: "Minimum activity required",
+    } as const
+    renderSnapshotTable([
+      snapshot,
+      {
+        ...snapshot,
+        accountId: "other",
+        accountName: "Other",
+        skipReason: AUTO_CHECKIN_SKIP_REASON.CREDENTIALS_MISSING,
+      },
+      {
+        ...snapshot,
+        accountId: "generic",
+        accountName: "Generic",
+        skipMessage: undefined,
+      },
+    ])
+    expect(screen.getByText("Minimum activity required")).toBeVisible()
+    expect(
+      screen.getByText("autoCheckin:skipReasons.credentials_missing"),
+    ).toBeVisible()
+    expect(
+      screen.getByText("autoCheckin:skipReasons.method_disabled"),
+    ).toBeVisible()
+    await user.type(screen.getByRole("textbox"), "activity")
+    expect(screen.getByText("Locked")).toBeVisible()
+    expect(screen.queryByText("Other")).not.toBeInTheDocument()
+  })
+
   it("shows and searches for an account restriction separately from a site pause", async () => {
     const user = userEvent.setup()
     const paused = {
