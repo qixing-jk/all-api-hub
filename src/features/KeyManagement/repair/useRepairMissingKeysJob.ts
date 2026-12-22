@@ -315,6 +315,31 @@ export function useRepairMissingKeysJob({
     [renameAutoTemplateTokens, applyProgress, accountIds],
   )
 
+  const reportCompletion = useCallback((progress: AccountKeyRepairProgress) => {
+    if (
+      progress.state !== ACCOUNT_KEY_REPAIR_JOB_STATES.Completed &&
+      progress.state !== ACCOUNT_KEY_REPAIR_JOB_STATES.Failed &&
+      progress.state !== ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled
+    ) {
+      return
+    }
+    if (completedAnalyticsJobIdRef.current === progress.jobId) return
+
+    completedAnalyticsJobIdRef.current = progress.jobId
+
+    void trackProductAnalyticsActionCompleted({
+      ...repairMissingKeysAnalyticsContext,
+      result: getRepairProgressResult(progress),
+      ...(progress.state === ACCOUNT_KEY_REPAIR_JOB_STATES.Failed
+        ? { errorCategory: PRODUCT_ANALYTICS_ERROR_CATEGORIES.Unknown }
+        : {}),
+      insights: {
+        ...getRepairProgressInsightCounts(progress),
+        statusKind: getRepairProgressStatusKind(progress),
+      },
+    })
+  }, [])
+
   const handleCancelAudit = useCallback(async () => {
     if (cancelInFlightRef.current) {
       return
@@ -332,11 +357,9 @@ export function useRepairMissingKeysJob({
         AccountKeyRepairMessageTypes.Cancel,
       )
       if (response?.success && response.data) {
-        // Reuse the terminal effect for the admitted job, including when it
-        // finished before Cancel arrived. Leave an unchanged prior job alone.
-        if (response.data.jobId !== previousJobId) {
-          setStartedAnalyticsJobId(response.data.jobId)
-        }
+        // Cancel may settle after the dialog closes, with no visible progress update.
+        if (response.data.jobId !== previousJobId)
+          reportCompletion(response.data)
         if (isDialogOpenRef.current) {
           setProgress(response.data)
         }
@@ -356,7 +379,7 @@ export function useRepairMissingKeysJob({
         setIsCancelling(false)
       }
     }
-  }, [invalidatePendingStart, setProgress])
+  }, [invalidatePendingStart, reportCompletion, setProgress])
 
   useEffect(() => {
     isDialogOpenRef.current = isOpen
@@ -378,7 +401,6 @@ export function useRepairMissingKeysJob({
   useEffect(() => {
     if (!isOpen) {
       setStartedAnalyticsJobId(null)
-      completedAnalyticsJobIdRef.current = null
     }
   }, [isOpen])
 
@@ -441,31 +463,9 @@ export function useRepairMissingKeysJob({
   }, [handleStartAudit, isOpen, startOnOpen])
 
   useEffect(() => {
-    if (!progress) return
-    if (
-      progress.state !== ACCOUNT_KEY_REPAIR_JOB_STATES.Completed &&
-      progress.state !== ACCOUNT_KEY_REPAIR_JOB_STATES.Failed &&
-      progress.state !== ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled
-    ) {
-      return
-    }
-    if (startedAnalyticsJobId !== progress.jobId) return
-    if (completedAnalyticsJobIdRef.current === progress.jobId) return
-
-    completedAnalyticsJobIdRef.current = progress.jobId
-
-    void trackProductAnalyticsActionCompleted({
-      ...repairMissingKeysAnalyticsContext,
-      result: getRepairProgressResult(progress),
-      ...(progress.state === ACCOUNT_KEY_REPAIR_JOB_STATES.Failed
-        ? { errorCategory: PRODUCT_ANALYTICS_ERROR_CATEGORIES.Unknown }
-        : {}),
-      insights: {
-        ...getRepairProgressInsightCounts(progress),
-        statusKind: getRepairProgressStatusKind(progress),
-      },
-    })
-  }, [progress, startedAnalyticsJobId])
+    if (progress && startedAnalyticsJobId === progress.jobId)
+      reportCompletion(progress)
+  }, [progress, startedAnalyticsJobId, reportCompletion])
 
   return {
     error:
