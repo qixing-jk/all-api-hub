@@ -88,6 +88,36 @@ type ConfirmationEvidence = (
 
 export type CheckInConfirmation = ConfirmationScope & ConfirmationEvidence
 
+/** The claim can belong to an earlier period than the response or readback. */
+export function getCheckInGrantTiming(
+  confirmation: CheckInConfirmation | undefined,
+  fallbackTime: number,
+) {
+  if (confirmation?.attempt)
+    return {
+      timestamp: confirmation.attempt.startedAt,
+      resetTimeZone: confirmation.attempt.resetTimeZone,
+    }
+  if (confirmation?.kind === CHECK_IN_CONFIRMATION_KINDS.Response)
+    return {
+      timestamp: confirmation.completedAt ?? fallbackTime,
+      resetTimeZone: confirmation.resetTimeZone,
+    }
+  if (
+    confirmation?.kind === CHECK_IN_CONFIRMATION_KINDS.Observed &&
+    confirmation.status.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known
+  ) {
+    const { evidence, resetTimeZone } = confirmation.status
+    return {
+      timestamp:
+        confirmation.serverTime ??
+        ("observedAt" in evidence ? evidence.observedAt : fallbackTime),
+      resetTimeZone,
+    }
+  }
+  return undefined
+}
+
 /** Only a matching server day can confirm an attempt with an explicit date. */
 export function matchesCheckInSiteDay(
   status: CheckInMethodStatus,

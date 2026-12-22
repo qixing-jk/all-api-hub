@@ -260,70 +260,182 @@ it.each(["automatic", "manual"])(
   },
 )
 
-it("expires a Chatflows receipt at Beijing noon while the batch remains queued", async () => {
-  const now = vi
-    .spyOn(Date, "now")
-    .mockReturnValue(Date.parse("2026-01-01T03:59:59Z"))
-  const methodId = AUTO_CHECKIN_METHOD_IDS.ChatflowsDailyCheckIn
-  const registration = autoCheckinMethodRegistry.resolveById(methodId)!
-  const account = buildSiteAccount({
-    site_type: SITE_TYPES.SUB2API,
-    site_url: "https://ai.chatflowsai.com",
-    checkIn: buildCheckInConfig({
-      automaticExecutionEnabled: true,
-      selection: { mode: "manual", methodId },
-      methodKnowledge: {
-        methods: {
-          [methodId]: {
-            detection: {
-              outcome: "matched",
-              evidence: { source: "probe", observedAt: 100 },
+it.each([
+  "during admission",
+  "disabled cache",
+  "unchanged disabled",
+  "no safe calendar",
+  "prior completion",
+  "earlier attempt",
+] as const)(
+  "handles period changes with a waiting batch (%s)",
+  async (scenario) => {
+    const before = Date.parse("2026-01-01T06:00:00Z")
+    const after = Date.parse("2026-01-02T06:00:00Z")
+    const now = vi.spyOn(Date, "now").mockReturnValue(before)
+    const unsafe = scenario === "no safe calendar"
+    const { input, checkIn, completion, status } = setup(true, unsafe)
+    const batchQueue = createKeyedTaskQueue({ concurrency: 1 })
+    const hold = deferred<void>()
+    const blocker = batchQueue.run("blocker", () => hold.promise)
+    const waiting = executeSelectedCheckIn({
+      ...input,
+      context: dailyContext,
+      batchQueue,
+    })
+    const prior =
+      scenario === "prior completion" || scenario === "earlier attempt"
+    if (prior) now.mockReturnValue(after)
+    completion.resolve(
+      prior
+        ? withCheckInConfirmation(
+            input.account,
+            { status: "success" },
+            {
+              kind: "response",
+              ...(scenario === "prior completion"
+                ? { completedAt: before }
+                : { attempt: { startedAt: before, resetTimeZone: "UTC" } }),
+            },
+          )
+        : { status: "success" },
+    )
+    const first = await executeSelectedCheckIn(input)
+    if (scenario !== "during admission") now.mockReturnValue(after)
+    const disabled =
+      scenario === "disabled cache" || scenario === "unchanged disabled"
+    const disabledStatus = {
+      outcome: "known" as const,
+      availability: "disabled" as const,
+      evidence: { source: "probe" as const, observedAt: after },
+    }
+    if (scenario === "unchanged disabled")
+      status!.mockResolvedValue(disabledStatus)
+    const config = disabled
+      ? replaceCheckInMethodStatus({
+          config: input.account.checkIn,
+          methodId: "new-api:daily-checkin",
+          status: disabledStatus,
+        })
+      : input.account.checkIn
+    const next = await executeSelectedCheckIn({
+      ...input,
+      revalidateAccount: async (refreshed) => ({
+        ...input.account,
+        checkIn: refreshed ?? config,
+      }),
+      isAutomaticExecutionEnabled: async () => {
+        now.mockReturnValue(after)
+        return true
+      },
+    })
+    hold.resolve()
+    await blocker
+    await waiting
+    expect(first).toMatchObject({
+      kind: "executed",
+      result: { status: "success" },
+    })
+    if (unsafe) {
+      expect(next).toMatchObject({ ...first, reused: true })
+      expect(checkIn).toHaveBeenCalledOnce()
+    } else if (scenario === "unchanged disabled") {
+      expect(next).toMatchObject({ kind: "skipped", reason: "method_disabled" })
+      expect(status!.mock.calls.length).toBeGreaterThan(1)
+      expect(checkIn).toHaveBeenCalledOnce()
+    } else {
+      expect(next).toMatchObject({
+        kind: "executed",
+        result: { status: "success" },
+      })
+      expect(next).not.toHaveProperty("reused")
+      expect(checkIn).toHaveBeenCalledTimes(2)
+    }
+  },
+)
+
+it.each([
+  {
+    methodId: AUTO_CHECKIN_METHOD_IDS.ChatflowsDailyCheckIn,
+    siteUrl: "https://ai.chatflowsai.com",
+    reset: "2026-01-01T04:00:00Z",
+    status: "success",
+  },
+  {
+    methodId: AUTO_CHECKIN_METHOD_IDS.WuxiankenengDailyCheckIn,
+    siteUrl: "https://api.wuxiankeneng.top",
+    reset: "2026-01-01T16:00:00Z",
+    status: "already_checked",
+  },
+] as const)(
+  "expires a $methodId receipt at the provider reset while the batch remains queued",
+  async ({ methodId, siteUrl, reset, status }) => {
+    const now = vi.spyOn(Date, "now").mockReturnValue(Date.parse(reset) - 1000)
+    const registration = autoCheckinMethodRegistry.resolveById(methodId)!
+    const account = buildSiteAccount({
+      site_type: SITE_TYPES.SUB2API,
+      site_url: siteUrl,
+      checkIn: buildCheckInConfig({
+        automaticExecutionEnabled: true,
+        selection: { mode: "manual", methodId },
+        methodKnowledge: {
+          methods: {
+            [methodId]: {
+              detection: {
+                outcome: "matched",
+                evidence: { source: "probe", observedAt: 100 },
+              },
             },
           },
         },
-      },
-    }),
-  })
-  vi.spyOn(registration.provider, "getReadiness").mockReturnValue({
-    ready: true,
-  })
-  vi.spyOn(registration.provider, "getStatus").mockImplementation(async () => ({
-    outcome: "known" as const,
-    availability: "enabled" as const,
-    today: "not_checked" as const,
-    evidence: { source: "probe" as const, observedAt: Date.now() },
-  }))
-  const checkIn = vi
-    .spyOn(registration.provider, "checkIn")
-    .mockResolvedValue({ status: "success" })
-  const input = {
-    account,
-    context: manualContext,
-    globalAutomaticExecutionEnabled: true,
-  }
-  const batchQueue = createKeyedTaskQueue({ concurrency: 1 })
-  const hold = deferred<void>()
-  const blocker = batchQueue.run("blocker", () => hold.promise)
-  const waiting = executeSelectedCheckIn({
-    ...input,
-    context: dailyContext,
-    batchQueue,
-  })
-  const prior = await executeSelectedCheckIn(input)
-  const same = await executeSelectedCheckIn(input)
-  now.mockReturnValue(Date.parse("2026-01-01T04:00:01Z"))
-  const later = await executeSelectedCheckIn(input)
-  hold.resolve()
-  await blocker
-  expect(prior).toMatchObject({
-    kind: "executed",
-    result: { status: "success" },
-  })
-  expect(same).toMatchObject({ ...prior, reused: true })
-  expect(later).not.toHaveProperty("reused")
-  expect(await waiting).toMatchObject({ ...later, reused: true })
-  expect(checkIn).toHaveBeenCalledTimes(2)
-})
+      }),
+    })
+    vi.spyOn(registration.provider, "getReadiness").mockReturnValue({
+      ready: true,
+    })
+    vi.spyOn(registration.provider, "getStatus").mockImplementation(
+      async () => ({
+        outcome: "known" as const,
+        availability: "enabled" as const,
+        today: "not_checked" as const,
+        evidence: { source: "probe" as const, observedAt: Date.now() },
+      }),
+    )
+    const checkIn = vi
+      .spyOn(registration.provider, "checkIn")
+      .mockImplementation(async (_account, context) => {
+        context.mutationLifecycle?.onDispatch()
+        return { status }
+      })
+    const input = {
+      account,
+      context: manualContext,
+      globalAutomaticExecutionEnabled: true,
+    }
+    const batchQueue = createKeyedTaskQueue({ concurrency: 1 })
+    const hold = deferred<void>()
+    const blocker = batchQueue.run("blocker", () => hold.promise)
+    const waiting = executeSelectedCheckIn({
+      ...input,
+      context: dailyContext,
+      batchQueue,
+    })
+    const prior = await executeSelectedCheckIn(input)
+    const same = await executeSelectedCheckIn(input)
+    now.mockReturnValue(Date.parse(reset) + 1000)
+    const later = await executeSelectedCheckIn(input)
+    hold.resolve()
+    await blocker
+    expect(prior).toMatchObject({
+      kind: "executed",
+      result: { status },
+    })
+    expect(same).toMatchObject({ ...prior, reused: true })
+    expect(later).not.toHaveProperty("reused")
+    expect(await waiting).toMatchObject({ ...later, reused: true })
+    expect(checkIn).toHaveBeenCalledTimes(2)
+  },
+)
 
 it.each(["success", "already_checked"] as const)(
   "starts a fresh check after the site day changes while a batch holds yesterday's %s",

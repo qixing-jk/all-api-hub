@@ -11,8 +11,8 @@ import { accountQueries } from "~/services/accounts/accountStorage/accountQuerie
 import { hasSameAccountRequestIdentity } from "~/services/accounts/identity/accountIdentity"
 import {
   CHECK_IN_CONFIRMATION_KINDS,
+  getCheckInGrantTiming,
   matchesCheckInSiteDay,
-  type CheckInConfirmation,
 } from "~/services/checkin/autoCheckin/confirmation"
 import { logger } from "~/services/checkin/autoCheckin/diagnostics"
 import { prepareAutomaticCheckIn } from "~/services/checkin/autoCheckin/discovery/automaticDiscovery"
@@ -113,39 +113,6 @@ export async function revalidateCheckinGrants(
     }
   })
   return { outcomes: verified, changedSubjects }
-}
-
-/** Confirmation owns grant-day attribution; observation time still orders result history. */
-function getConfirmedSiteAttribution(
-  methodId: CheckInMethodId,
-  timestamp: number,
-  confirmation?: CheckInConfirmation,
-): Pick<CheckinAccountResult, "siteDay" | "resetTimeZone"> {
-  if (confirmation?.attempt)
-    return getCheckInSiteAttribution(
-      methodId,
-      confirmation.attempt.startedAt,
-      confirmation.attempt.resetTimeZone,
-    )
-  if (confirmation?.kind === CHECK_IN_CONFIRMATION_KINDS.Response)
-    return getCheckInSiteAttribution(
-      methodId,
-      confirmation.completedAt ?? timestamp,
-      confirmation.resetTimeZone,
-    )
-  if (
-    confirmation?.kind === CHECK_IN_CONFIRMATION_KINDS.Observed &&
-    confirmation.status.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known
-  ) {
-    const { evidence, resetTimeZone } = confirmation.status
-    return getCheckInSiteAttribution(
-      methodId,
-      confirmation.serverTime ??
-        ("observedAt" in evidence ? evidence.observedAt : timestamp),
-      resetTimeZone,
-    )
-  }
-  return {}
 }
 
 /** Executes the selected method and preserves mutation certainty, discovery, and persistence outcomes. */
@@ -341,6 +308,7 @@ export async function executeAccountCheckin(
     const confirmation = execution.confirmation
     const timestamp =
       confirmation?.observedAt ?? execution.completedAt ?? Date.now()
+    const grant = getCheckInGrantTiming(confirmation, timestamp)
     const attribution = execution.siteDay
       ? {
           siteDay: execution.siteDay,
@@ -348,7 +316,13 @@ export async function executeAccountCheckin(
             ? { resetTimeZone: execution.resetTimeZone }
             : {}),
         }
-      : getConfirmedSiteAttribution(execution.methodId, timestamp, confirmation)
+      : grant
+        ? getCheckInSiteAttribution(
+            execution.methodId,
+            grant.timestamp,
+            grant.resetTimeZone,
+          )
+        : {}
     // History compares observation freshness; a grant may belong to an earlier day.
     const result = buildResult(providerResult.status, {
       messageKey: providerResult.messageKey,

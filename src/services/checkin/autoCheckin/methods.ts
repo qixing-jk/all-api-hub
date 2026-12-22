@@ -14,6 +14,7 @@ import { ApiError } from "~/services/apiTransport/errors"
 import {
   CHECK_IN_CONFIRMATION_KINDS,
   confirmCheckInAttempt,
+  getCheckInGrantTiming,
   type CheckInConfirmation,
 } from "~/services/checkin/autoCheckin/confirmation"
 import { logger } from "~/services/checkin/autoCheckin/diagnostics"
@@ -678,26 +679,31 @@ type AccountExecutionGroup = {
 const accountExecutionQueue = createKeyedTaskQueue()
 const activeAccountExecutions = new Map<string, AccountExecutionGroup>()
 
-/** A queued batch can keep a receipt alive across the method's reset. */
+/** Use the same period as result attribution, including a grant confirmed after reset. */
 function isCurrentCheckInReceipt(
-  methodId: CheckInMethodId,
-  confirmation: CheckInConfirmation,
+  result: Extract<
+    ExecuteSelectedCheckInResult,
+    { kind: typeof CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Executed }
+  >,
 ) {
-  const { observedAt } = confirmation
-  const period = getCheckInMethodStatusPeriodKey(methodId, observedAt)
+  const { methodId, confirmation } = result
+  const grant = getCheckInGrantTiming(confirmation, confirmation.observedAt)
+  const timestamp = grant?.timestamp ?? confirmation.observedAt
+  const now = Date.now()
+  const period = getCheckInMethodStatusPeriodKey(methodId, timestamp)
   if (period !== undefined)
-    return period === getCheckInMethodStatusPeriodKey(methodId, Date.now())
-  const zone =
-    confirmation.kind === CHECK_IN_CONFIRMATION_KINDS.Response
-      ? confirmation.resetTimeZone
-      : confirmation.kind === CHECK_IN_CONFIRMATION_KINDS.Observed &&
-          confirmation.status.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known
-        ? confirmation.status.resetTimeZone
-        : undefined
-  return isCheckInObservationCurrent(
-    observedAt,
-    getCheckInResetTimeZone(methodId, zone),
+    return period === getCheckInMethodStatusPeriodKey(methodId, now)
+  const zone = getCheckInResetTimeZone(
+    methodId,
+    result.resetTimeZone ?? grant?.resetTimeZone,
   )
+  // Device midnight alone cannot authorize repeating a bonus-bearing write.
+  if (!zone && NON_REPEAT_SAFE_CHECKIN_METHOD_IDS.has(methodId)) return true
+  if (result.siteDay && zone)
+    return (
+      result.siteDay === getCheckInSiteAttribution(methodId, now, zone).siteDay
+    )
+  return isCheckInObservationCurrent(timestamp, zone, now)
 }
 
 /**
@@ -762,24 +768,26 @@ async function continueAfterAccountExecution(
     !NON_REPEAT_SAFE_CHECKIN_METHOD_IDS.has(registration.id) &&
     (result.kind !== CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Executed ||
       result.result.status === CHECKIN_RESULT_STATUS.FAILED)
+  const admission = registration
+    ? await inspectCheckInMutationAdmission({
+        expectedAccount: input.account,
+        account: latestAccount,
+        registration,
+        globalAutomaticExecutionEnabled: input.globalAutomaticExecutionEnabled,
+        loginProviderClaimedByAnother: input.loginProviderClaimedByAnother,
+        isAutomaticExecutionEnabled: input.isAutomaticExecutionEnabled,
+      })
+    : null
   const expiredSuccess =
     result.kind === CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Executed &&
     (result.result.status === CHECKIN_RESULT_STATUS.SUCCESS ||
       result.result.status === CHECKIN_RESULT_STATUS.ALREADY_CHECKED) &&
-    !isCurrentCheckInReceipt(result.methodId, result.confirmation)
+    !isCurrentCheckInReceipt(result)
   const hasMutationOutcomeToReuse =
     !expiredSuccess &&
     result.kind === CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Executed &&
     result.result.status !== CHECKIN_RESULT_STATUS.FAILED
-  if (registration) {
-    const admission = await inspectCheckInMutationAdmission({
-      expectedAccount: input.account,
-      account: latestAccount,
-      registration,
-      globalAutomaticExecutionEnabled: input.globalAutomaticExecutionEnabled,
-      loginProviderClaimedByAnother: input.loginProviderClaimedByAnother,
-      isAutomaticExecutionEnabled: input.isAutomaticExecutionEnabled,
-    })
+  if (registration && admission) {
     // Disabling future execution cannot erase an already completed attempt for
     // this identity and method. No new read or mutation is admitted here.
     if (
@@ -798,7 +806,9 @@ async function continueAfterAccountExecution(
     if (
       !admission.eligible &&
       !(
-        (canRecoverAutomaticallyStartedAttempt || hasMutationOutcomeToReuse) &&
+        (canRecoverAutomaticallyStartedAttempt ||
+          hasMutationOutcomeToReuse ||
+          expiredSuccess) &&
         (canRecheckAvailability(admission.reason) ||
           admission.reason === CHECK_IN_EXECUTION_SKIP_REASONS.AlreadyChecked)
       )
