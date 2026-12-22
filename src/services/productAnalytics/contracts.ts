@@ -1109,6 +1109,7 @@ export const PRODUCT_ANALYTICS_AUTO_CHECKIN_SKIP_REASONS = {
   AccountDisabled: "account_disabled",
   AccountUnavailable: "account_unavailable",
   DetectionDisabled: "detection_disabled",
+  DailyBalanceFull: "daily_balance_full",
   MethodDisabled: "method_disabled",
   AutoCheckinDisabled: "auto_checkin_disabled",
   AlreadyCheckedToday: "already_checked_today",

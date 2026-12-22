@@ -146,6 +146,19 @@ const gugugaProtocol = {
   receipt: () => ({ participation: gugugaParticipation() }),
 } satisfies HttpCheckInProtocol
 
+const openMindsProtocol = {
+  name: "OpenMinds",
+  methodId: AUTO_CHECKIN_METHOD_IDS.OpenMindsDailyCheckIn,
+  statusPath: "/claim/api/status",
+  claimPath: "/claim/api/daily",
+  status: (checked: boolean) => ({
+    enabled: true,
+    claimed_today: checked,
+    available: checked ? 0 : 1,
+  }),
+  receipt: () => ({ amount: 1 }),
+} satisfies HttpCheckInProtocol
+
 const xishuStatus = (checked: boolean) => ({
   today: formatLocalDayKey(new Date()),
   config: { enabled: true, checkin_enabled: true },
@@ -166,6 +179,7 @@ const xishuProtocol = {
 
 const protocols = [
   gugugaProtocol,
+  openMindsProtocol,
   xishuProtocol,
   {
     name: "VC",
@@ -494,6 +508,7 @@ async function withHttpSite<T>(
   run: (account: SiteAccount) => Promise<T>,
 ) {
   const trace: string[] = []
+  const openMinds = protocol.methodId === openMindsProtocol.methodId
   let checked = scenario === SCENARIOS.AlreadyChecked
   const server = createServer((req, res) => {
     const url = new URL(req.url!, "http://localhost")
@@ -503,6 +518,8 @@ async function withHttpSite<T>(
     const reply = (status: number, body: unknown) =>
       res.writeHead(status).end(JSON.stringify(body))
     const ok = (data: unknown) => reply(200, { code: 0, message: "ok", data })
+    const nativeReply = (data: unknown) =>
+      openMinds ? reply(200, data) : ok(data)
     const unauthorized = () =>
       reply(401, { code: "INVALID_TOKEN", message: "Invalid token" })
     if (
@@ -560,7 +577,7 @@ async function withHttpSite<T>(
     )
       return void reply(200, { ok: true, data: protocol.status(checked) })
     if (req.method === "GET" && path === protocol.statusPath)
-      return void ok(protocol.status(checked))
+      return void nativeReply(protocol.status(checked))
     if (
       scenario === SCENARIOS.UnrelatedLinxiStatus &&
       req.method === "GET" &&
@@ -612,7 +629,7 @@ async function withHttpSite<T>(
         })
       if (scenario === SCENARIOS.DuplicateClaim)
         return void reply(200, { code: 0, data: protocol.receipt() })
-      return void ok(protocol.receipt())
+      return void nativeReply(protocol.receipt())
     }
     res.writeHead(404).end()
   })
@@ -624,10 +641,18 @@ async function withHttpSite<T>(
     const localOrigin = `http://127.0.0.1:${addr.port}`
     const splitOrigin =
       protocol.methodId === AUTO_CHECKIN_METHOD_IDS.AiRouterDailyCheckIn
-    const origin = splitOrigin ? "https://ai-router.dev" : localOrigin
+    const origin = splitOrigin
+      ? "https://ai-router.dev"
+      : openMinds
+        ? "https://openminds.one"
+        : localOrigin
     interception.use(http.all(`${localOrigin}/*`, () => passthrough()))
-    // Route split-origin requests to loopback.
-    const routedHosts = splitOrigin ? [origin, "https://api.ai-router.dev"] : []
+    // Route deployment-specific hosts to loopback.
+    const routedHosts = splitOrigin
+      ? [origin, "https://api.ai-router.dev"]
+      : openMinds
+        ? [origin]
+        : []
     for (const host of routedHosts) {
       interception.use(
         http.all(`${host}/*`, async ({ request }) => {
@@ -769,6 +794,75 @@ async function executeStoredCheckIn(account: SiteAccount) {
     saved: saved.checkIn.methodKnowledge.methods[methodId]?.status,
   }
 }
+
+it("does not send an OpenMinds claim if account revalidation crosses Shanghai midnight", async () => {
+  const midnight = Date.parse("2026-12-23T00:00:00+08:00")
+  const clock = vi.spyOn(Date, "now").mockReturnValue(midnight - 1)
+  const { trace, result } = await withHttpSite(
+    openMindsProtocol,
+    SCENARIOS.Healthy,
+    (account) =>
+      executeSelectedCheckIn({
+        account,
+        globalAutomaticExecutionEnabled: true,
+        context: executionContext(),
+        revalidateAccount: async (checkIn) => {
+          if (!checkIn) return account
+          clock.mockReturnValue(midnight)
+          return { ...account, checkIn }
+        },
+      }),
+  )
+  // Reconciliation can read the new day, but the first day's proof cannot spend it.
+  expect(trace).toEqual([
+    "GET " + openMindsProtocol.statusPath,
+    "GET " + openMindsProtocol.statusPath,
+  ])
+  expect(result).toMatchObject({
+    kind: "executed",
+    result: { status: "failed" },
+  })
+})
+
+it.each([
+  { delayed: "receipt", siteDay: null },
+  { delayed: "readback", siteDay: "2026-12-22" },
+])(
+  "keeps OpenMinds credit separate from today's eligibility after a late $delayed",
+  async ({ delayed, siteDay }) => {
+    const midnight = Date.parse("2026-12-23T00:00:00+08:00")
+    const clock = vi.spyOn(Date, "now").mockReturnValue(midnight - 1)
+    const { result, trace } = await withHttpSite(
+      {
+        ...openMindsProtocol,
+        receipt: () => {
+          if (delayed === "receipt") clock.mockReturnValue(midnight)
+          return openMindsProtocol.receipt()
+        },
+        status: (claimed) => {
+          if (claimed) clock.mockReturnValue(midnight)
+          return openMindsProtocol.status(false)
+        },
+      },
+      SCENARIOS.Healthy,
+      executeStoredCheckIn,
+    )
+    expect(trace.filter((request) => request.startsWith("POST"))).toEqual([
+      "POST " + openMindsProtocol.claimPath,
+    ])
+    expect(result.history).toMatchObject({
+      status: "success",
+      siteDay,
+      timestamp: midnight,
+      awards: [{ amount: { value: "1" } }],
+    })
+    expect(result.saved).toMatchObject({
+      today: "not_checked",
+      evidence: { observedAt: midnight },
+    })
+    expect(result.eligible).toBe(true)
+  },
+)
 
 describe("GuGuGa activities", () => {
   it("uses a direct admission once and preserves undated credit when readback fails", async () => {
@@ -2320,6 +2414,7 @@ describe.each(protocols)("$name check-in over HTTP", (protocol) => {
         ? [get]
         : []
   const afterClaim =
+    protocol.methodId === openMindsProtocol.methodId ||
     protocol.methodId === AUTO_CHECKIN_METHOD_IDS.XingchiDailyCheckIn ||
     protocol.methodId === gugugaProtocol.methodId ||
     protocol.methodId === gogogoProtocol.methodId

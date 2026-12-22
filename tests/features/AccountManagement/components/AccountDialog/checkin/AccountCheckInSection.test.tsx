@@ -2,15 +2,25 @@ import userEvent from "@testing-library/user-event"
 import { useState, type ComponentProps } from "react"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 
-import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
+import {
+  AUTO_CHECKIN_METHOD_IDS,
+  CHECK_IN_METHOD_AVAILABILITIES,
+  CHECK_IN_METHOD_DETECTION_EVIDENCE_SOURCES,
+  CHECK_IN_METHOD_DETECTION_OUTCOMES,
+  CHECK_IN_METHOD_STATUS_OUTCOMES,
+  CHECK_IN_METHOD_TODAY_STATUSES,
+  CHECK_IN_SELECTION_MODES,
+} from "~/constants/checkIn"
 import { SITE_TYPES } from "~/constants/siteType"
 import { AccountCheckInSection } from "~/features/AccountManagement/components/AccountDialog/checkin/AccountCheckInSection"
+import { createCheckInRedetectionFeedback } from "~/features/AccountManagement/components/AccountDialog/checkin/checkInPresentation"
 import enAccountDialog from "~/locales/en/accountDialog.json"
 import enAutoCheckin from "~/locales/en/autoCheckin.json"
 import { createCompatibilityCheckInConfig } from "~/services/checkin/autoCheckin/configuration/compatibilityConfig"
+import { inspectCheckInMethods } from "~/services/checkin/autoCheckin/domain"
 import type { CheckInMethodId } from "~/types/checkIn"
 import { testI18n } from "~~/tests/test-utils/i18n"
-import { render, screen } from "~~/tests/test-utils/render"
+import { act, render, screen } from "~~/tests/test-utils/render"
 
 type SectionProps = ComponentProps<typeof AccountCheckInSection>
 
@@ -95,6 +105,79 @@ describe("check-in method replacement feedback", () => {
     testI18n.removeResourceBundle("en", "accountDialog")
     testI18n.removeResourceBundle("en", "autoCheckin")
   })
+
+  it.each([false, true])(
+    "expires the full-balance hint after Shanghai midnight (draft notice: %s)",
+    async (draft) => {
+      const methodId = AUTO_CHECKIN_METHOD_IDS.OpenMindsDailyCheckIn
+      const observedAt = Date.parse("2026-12-21T23:59:00+08:00")
+      const evidence = {
+        source: CHECK_IN_METHOD_DETECTION_EVIDENCE_SOURCES.Probe,
+        observedAt,
+      } as const
+      const props: SectionProps = {
+        ...migrationProps(),
+        siteUrl: "https://openminds.one",
+        checkIn: {
+          automaticExecutionEnabled: false,
+          selection: { mode: CHECK_IN_SELECTION_MODES.Automatic, methodId },
+          methodKnowledge: {
+            methods: {
+              [methodId]: {
+                detection: {
+                  outcome: CHECK_IN_METHOD_DETECTION_OUTCOMES.Matched,
+                  evidence,
+                },
+                status: {
+                  outcome: CHECK_IN_METHOD_STATUS_OUTCOMES.Known,
+                  availability: CHECK_IN_METHOD_AVAILABILITIES.Enabled,
+                  today: CHECK_IN_METHOD_TODAY_STATUSES.NotChecked,
+                  dailyBalanceFull: true,
+                  evidence,
+                },
+              },
+            },
+          },
+        },
+        checkInRedetectionFeedback: null,
+      }
+      vi.useFakeTimers()
+      vi.setSystemTime(observedAt)
+      try {
+        if (draft) {
+          const state = inspectCheckInMethods({
+            config: props.checkIn,
+            candidateMethodIds: [methodId],
+          })
+          props.checkInRedetectionFeedback = createCheckInRedetectionFeedback({
+            config: props.checkIn,
+            state,
+            decision: state.decision,
+            saveRequired: true,
+            detections: {},
+          })
+          expect(props.checkInRedetectionFeedback.dailyBalanceFull).toBe(true)
+        }
+        render(<AccountCheckInSection {...props} />)
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(59_999)
+        })
+        expect(screen.getByText(/Your daily balance is full/)).toBeVisible()
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(1)
+        })
+        expect(screen.queryByText(/Your daily balance is full/)).toBeNull()
+        if (draft)
+          expect(
+            screen.getByText(
+              enAccountDialog.messages.checkInRedetectSaveRequired,
+            ),
+          ).toBeVisible()
+      } finally {
+        vi.useRealTimers()
+      }
+    },
+  )
 
   it("explains manual NofxOne check-in and keeps the custom URL available", async () => {
     render(
