@@ -8,7 +8,11 @@ import {
   SNAPSHOT_READINESS_FILTER,
   SNAPSHOT_STATUS_FILTER,
 } from "~/features/AutoCheckin/readiness/snapshotFilters"
-import type { AutoCheckinAccountSnapshot } from "~/types/autoCheckin"
+import {
+  AUTO_CHECKIN_SKIP_REASON,
+  CHECKIN_RESULT_STATUS,
+  type AutoCheckinAccountSnapshot,
+} from "~/types/autoCheckin"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
 const snapshot = (
@@ -30,6 +34,10 @@ describe("auto-checkin snapshot readiness categories", () => {
     ["credentials_missing", SNAPSHOT_READINESS_FILTER.SETUP_REQUIRED],
     ["auto_checkin_disabled", SNAPSHOT_READINESS_FILTER.DISABLED],
     ["account_disabled", SNAPSHOT_READINESS_FILTER.DISABLED],
+    [
+      AUTO_CHECKIN_SKIP_REASON.DAILY_BALANCE_FULL,
+      SNAPSHOT_READINESS_FILTER.TEMPORARILY_UNAVAILABLE,
+    ],
     ["method_disabled", SNAPSHOT_READINESS_FILTER.DISABLED],
     ["no_provider", SNAPSHOT_READINESS_FILTER.UNSUPPORTED],
     // A missing account record or credentials, and a platform failure with its
@@ -49,6 +57,27 @@ describe("auto-checkin snapshot readiness categories", () => {
         snapshot(skipReason ? { skipReason } : {}),
       ),
     ).toBe(expected)
+  })
+
+  it("includes a rechecked account in Ready while preserving its last full-balance skip", () => {
+    const rechecked = snapshot({
+      lastResult: {
+        accountId: "account",
+        accountName: "Account",
+        status: CHECKIN_RESULT_STATUS.SKIPPED,
+        reasonCode: AUTO_CHECKIN_SKIP_REASON.DAILY_BALANCE_FULL,
+        timestamp: 1,
+      },
+    })
+    expect(
+      filterAutoCheckinSnapshots(
+        [rechecked],
+        SNAPSHOT_READINESS_FILTER.READY,
+        SNAPSHOT_STATUS_FILTER.SKIPPED,
+        "",
+        ((key: string) => key) as TFunction,
+      ),
+    ).toEqual([rechecked])
   })
 
   it("uses the latest classified result when readiness had no initial skip reason", () => {

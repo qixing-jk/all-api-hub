@@ -388,6 +388,7 @@ describe("product analytics event enums", () => {
       AuthenticationRequired: "authentication_required",
       CredentialsMissing: "credentials_missing",
       DetectionDisabled: "detection_disabled",
+      DailyBalanceFull: "daily_balance_full",
       MethodDisabled: "method_disabled",
       MethodNotMatched: "method_not_matched",
       MethodUnavailable: "method_unavailable",

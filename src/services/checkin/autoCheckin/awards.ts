@@ -179,6 +179,27 @@ export function preserveCheckinAwards(
     return selected
   const previousAwards = readCheckinAwards(previous)
   const incomingAwards = readCheckinAwards(incoming)
+  // Keep a late receipt through status-only updates on its observation day.
+  // Arrival time limits retention, but cannot date or combine independent grants.
+  if (previous.siteDay === null || incoming.siteDay === null) {
+    const keepPrevious = selected === previous
+    const other = keepPrevious ? incoming : previous
+    const awards = keepPrevious ? incomingAwards : previousAwards
+    if (
+      other.siteDay !== null ||
+      !awards.length ||
+      (keepPrevious ? previousAwards : incomingAwards).length
+    )
+      return selected
+    return {
+      ...selected,
+      methodId,
+      siteDay: null,
+      resetTimeZone,
+      awards,
+      awardExecutionReceiptIds: awardReceiptIds(other),
+    }
+  }
   if (selected === previous && !incomingAwards.length) return selected
   if (!previousAwards.length && !incomingAwards.length) return selected
   const previousReceipts = awardReceiptIds(previous)

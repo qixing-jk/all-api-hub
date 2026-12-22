@@ -20,6 +20,8 @@ import { performDenxioDailyCheckIn } from "~/services/apiService/sub2api/checkin
 import { performFreeApiDailyCheckIn } from "~/services/apiService/sub2api/checkin/freeApiCheckIn"
 import { performGeniusProgrammerDailyCheckIn } from "~/services/apiService/sub2api/checkin/geniusProgrammerCheckIn"
 import { performHiyoDailyCheckIn } from "~/services/apiService/sub2api/checkin/hiyoCheckIn"
+import { postSub2ApiCheckIn } from "~/services/apiService/sub2api/checkin/mutationRequest"
+import { claimOpenMindsDaily } from "~/services/apiService/sub2api/checkin/openMindsCheckIn"
 import { performSub2ApiProDailyCheckIn } from "~/services/apiService/sub2api/checkin/proCheckInExecution"
 import { performSidruneDailyCheckIn } from "~/services/apiService/sub2api/checkin/sidruneCheckIn"
 import { performToolcodeDailyCheckIn } from "~/services/apiService/sub2api/checkin/toolcodeCheckIn"
@@ -529,6 +531,58 @@ describe.each(cases)(
     })
   },
 )
+
+describe("OpenMinds mutation admission", () => {
+  it.each([
+    [true, 0, SUB2API_CHECK_IN_RECOVERY_REASONS.Disabled],
+    [false, 2, SUB2API_CHECK_IN_RECOVERY_REASONS.Disabled],
+    [true, 2, undefined],
+  ] as const)(
+    "rechecks eligibility when recovery is explicitly allowed (enabled %s, available %s)",
+    async (enabled, available, reason) => {
+      vi.mocked(recoverSub2ApiBrowserAuth).mockResolvedValue({
+        accessToken: "recovered",
+        userId: "42",
+        source: ACCOUNT_BROWSER_SESSION_SOURCES.EXISTING_TAB,
+      })
+      const transport = vi
+        .mocked(fetchApiResponse)
+        .mockReset()
+        .mockResolvedValueOnce(response(null, 401))
+        .mockResolvedValueOnce({
+          ...response(null),
+          body: { enabled, available, claimed_today: false },
+        })
+        .mockResolvedValueOnce({
+          ...response(null),
+          body: { amount: available },
+        })
+      const result = claimOpenMindsDaily(request, {
+        dispatchDeadlineAt: Date.now() + 60_000,
+        allowAuthenticationRecovery: true,
+      })
+      if (reason) await expect(result).rejects.toMatchObject({ reason })
+      else await expect(result).resolves.toBe("2")
+      expect(
+        transport.mock.calls.map(([, init]) => init.options?.method),
+      ).toEqual(reason ? ["POST", "GET"] : ["POST", "GET", "POST"])
+    },
+  )
+
+  it("does not trust a native login match with ambiguous grant data", async () => {
+    vi.mocked(fetchApiResponse)
+      .mockReset()
+      .mockResolvedValueOnce({
+        ...response(null, 401),
+        body: { error: "Login required", amount: 10 },
+      })
+    await expect(
+      postSub2ApiCheckIn(request, "/claim/api/daily", {
+        isNativeLoginRejection: (body) => !!body.error,
+      }),
+    ).rejects.toMatchObject({ code: API_ERROR_CODES.JSON_PARSE_ERROR })
+  })
+})
 
 describe("FreeAPI mutation with unverified authentication rejection", () => {
   it.each([

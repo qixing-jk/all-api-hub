@@ -19,6 +19,8 @@ import {
   OBSERVATION_STATUSES,
   SCOPE_SELECTION_KINDS,
 } from "~/services/amounts/financialConstants"
+import { accountAward } from "~/services/checkin/autoCheckin/awards"
+import { prepareAutomaticCheckIn } from "~/services/checkin/autoCheckin/discovery/automaticDiscovery"
 import { CheckInExecutionError } from "~/services/checkin/autoCheckin/errors"
 import { accountCheckinRunWorkflow } from "~/services/checkin/autoCheckin/execution/runAccountWorkflow"
 import { autoCheckinScheduler } from "~/services/checkin/autoCheckin/scheduling/schedulerCore"
@@ -55,6 +57,164 @@ import {
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
 
 describe("dailyBatch", () => {
+  it.each([
+    "manual retry",
+    "batch",
+    "same identity",
+    "read unavailable",
+    "after manual write",
+    "after batch write",
+    "after retry write",
+    "automatic recovery",
+  ])(
+    "checks a late grant against the account before publishing history (%s)",
+    async (run) => {
+      const methodId = AUTO_CHECKIN_METHOD_IDS.OpenMindsDailyCheckIn
+      const account = buildSiteAccount({
+        site_type: SITE_TYPES.SUB2API,
+        site_url: "https://openminds.one",
+        checkIn: {
+          automaticExecutionEnabled: true,
+          selection: { mode: "automatic", methodId },
+          methodKnowledge: {
+            methods: {
+              [methodId]: {
+                detection: {
+                  outcome: "matched",
+                  evidence: { source: "probe", observedAt: Date.now() },
+                },
+              },
+            },
+          },
+        },
+      })
+      const grant = accountAward(account, {
+        id: "amount",
+        operation: "/claim/api/daily",
+        field: "amount",
+        asset: { kind: ASSET_KINDS.Currency, code: CURRENCIES.USD },
+        value: "1",
+      })
+      mockedAccountStorage.getAllAccounts.mockResolvedValue([account])
+      resolveProviderForTest.mockReturnValue({
+        getReadiness: () => ({ ready: true }),
+      })
+      const afterWrite = run.startsWith("after")
+      const recovered = run === "automatic recovery"
+      const latest = structuredClone(account)
+      if (run !== "same identity") latest.account_info.id = "other-user"
+      if (recovered) {
+        mockedMethods.executeSelectedCheckIn.mockResolvedValueOnce({
+          kind: "skipped",
+          reason: "method_unsupported",
+        })
+        mockedAccountStorage.getAccountById.mockResolvedValueOnce(latest)
+        vi.mocked(prepareAutomaticCheckIn)
+          .mockResolvedValueOnce({ account, discovered: false })
+          .mockResolvedValueOnce({ account: latest, discovered: true })
+      }
+      const readback = run === "batch" || run === "after batch write"
+      const writer = readback
+        ? mockedAccountStorage.prepareAccountForSelectedCheckIn
+        : mockedAccountStorage.markAccountAsSiteCheckedIn
+      writer.mockImplementationOnce(async () => {
+        mockedAccountStorage.getAllAccounts.mockResolvedValue(
+          run === "read unavailable" ? [] : [latest],
+        )
+        mockedAccountStorage.getAccountById.mockResolvedValue(
+          run === "read unavailable" ? null : latest,
+        )
+        if (afterWrite || recovered) return readback ? account : true
+        return readback ? null : false
+      })
+      mockedMethods.executeSelectedCheckIn.mockImplementationOnce(async () => {
+        return {
+          kind: "executed",
+          methodId,
+          result: { status: "success", awards: [grant] },
+          executionReceiptId: "original",
+          reused: readback,
+          ...(readback
+            ? {
+                confirmation: {
+                  kind: "observed",
+                  observedAt: Date.now(),
+                  status: {
+                    outcome: "known",
+                    today: "checked",
+                    evidence: { source: "probe", observedAt: Date.now() },
+                  },
+                },
+              }
+            : {}),
+          retryable: false,
+          completedAt: Date.now(),
+        }
+      })
+      if (afterWrite || recovered) {
+        schedulerTestState.storedStatus = {
+          perAccount: {
+            [account.id]: {
+              accountId: account.id,
+              accountName: "Original",
+              methodId,
+              timestamp: Date.now() - 1,
+              status: "success",
+              awards: [grant],
+              executionReceiptId: "previous",
+              awardExecutionReceiptIds: ["previous"],
+            },
+          },
+        }
+      }
+      if (recovered) {
+        await runCheckinsForTest({ runType: AUTO_CHECKIN_RUN_TYPE.DAILY })
+        expect(
+          mockedMethods.executeSelectedCheckIn.mock.calls[1]?.[0].account,
+        ).toEqual(latest)
+      } else if (run === "after retry write") {
+        mockedAccountStorage.getAccountById.mockResolvedValueOnce(account)
+        mockedUserPreferences.getPreferences.mockResolvedValue({
+          autoCheckin: {
+            ...DEFAULT_PREFERENCES.autoCheckin!,
+            globalEnabled: true,
+            retryStrategy: {
+              enabled: true,
+              maxAttemptsPerDay: 3,
+              intervalMinutes: 30,
+            },
+          },
+        })
+        schedulerTestState.storedStatus = {
+          ...schedulerTestState.storedStatus,
+          retryState: {
+            day: formatLocalDayKey(),
+            pendingAccountIds: [account.id],
+            attemptsByAccount: { [account.id]: 1 },
+          },
+        }
+        await (autoCheckinScheduler as any).runRetryCheckins()
+      } else if (readback)
+        await runCheckinsForTest({ runType: AUTO_CHECKIN_RUN_TYPE.MANUAL })
+      else await retryAccountForTest(account.id)
+      expect(writer).toHaveBeenCalledOnce()
+      const saved = schedulerTestState.storedStatus.perAccount[account.id]
+      if (run === "same identity" || run === "read unavailable" || recovered) {
+        expect(saved).toMatchObject({ status: "success", awards: [grant] })
+        expect(saved.awardExecutionReceiptIds).toEqual(["original"])
+      } else {
+        expect(saved).toMatchObject({
+          status: "skipped",
+          reasonCode: "account_unavailable",
+        })
+        expect(saved.awards).toBeUndefined()
+        expect(saved.executionReceiptId).toBeUndefined()
+        expect(saved.awardExecutionReceiptIds).toBeUndefined()
+        expect(mockedAccountStorage.refreshAccount).not.toHaveBeenCalled()
+      }
+    },
+  )
+
   it("rechecks a cached Gogogo claim on a daily run because the device cannot establish the server day", async () => {
     const methodId = AUTO_CHECKIN_METHOD_IDS.GogogoDailyCheckIn
     const account = buildSiteAccount({

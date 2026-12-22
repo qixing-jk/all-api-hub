@@ -30,6 +30,7 @@ import { linxiProvider } from "./linxiCheckIn"
 import { loxoProvider } from "./loxo"
 import { lunaAiProvider } from "./lunaAi"
 import { nexavlinksProvider } from "./nexavlinks"
+import { openMindsProvider } from "./openMinds"
 import { pmApiProvider } from "./pmapi"
 import { pmplanProvider } from "./pmplan"
 import {
@@ -92,6 +93,7 @@ const PROVIDER_BY_METHOD_ID = {
   [AUTO_CHECKIN_METHOD_IDS.DayaDailyCheckIn]: dayaProvider,
   [AUTO_CHECKIN_METHOD_IDS.PmApiDailyCheckIn]: pmApiProvider,
   [AUTO_CHECKIN_METHOD_IDS.GugugaDailyCheckIn]: gugugaProvider,
+  [AUTO_CHECKIN_METHOD_IDS.OpenMindsDailyCheckIn]: openMindsProvider,
   [AUTO_CHECKIN_METHOD_IDS.BaiApiDailyCheckIn]: baiApiProvider,
   [AUTO_CHECKIN_METHOD_IDS.XishuApiDailyCheckIn]: xishuApiProvider,
   [AUTO_CHECKIN_METHOD_IDS.ApiKeyCasaDailyCheckIn]: apiKeyCasaProvider,

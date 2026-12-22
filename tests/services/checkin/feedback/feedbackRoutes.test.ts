@@ -12,6 +12,17 @@ import { atIndex } from "~~/tests/test-utils/indexedAccess"
 afterEach(() => vi.restoreAllMocks())
 
 describe("registered check-in feedback status routes", () => {
+  it("limits OpenMinds feedback to the deployment's read-only claim status", () => {
+    const claims = (origin: string) =>
+      getCheckInFeedbackStatusRoutes(SITE_TYPES.SUB2API, origin).filter(
+        ({ path }) => path.startsWith("/claim/"),
+      )
+    expect(claims("https://openminds.one")).toEqual([
+      { path: "/claim/api/status" },
+    ])
+    expect(claims("https://other.example")).toEqual([])
+  })
+
   it.each([
     AUTO_CHECKIN_METHOD_IDS.ClawhudDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.GeniusProgrammerDailyCheckIn,

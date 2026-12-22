@@ -10,6 +10,7 @@ import {
   AWARD_TARGETS,
 } from "~/services/amounts/financialConstants"
 import { accountAward } from "~/services/checkin/autoCheckin/awards"
+import { revalidateCheckinGrants } from "~/services/checkin/autoCheckin/execution/accountExecution"
 import {
   buildAccountSnapshot,
   recalculateSummaryFromResults,
@@ -18,6 +19,7 @@ import {
 } from "~/services/checkin/autoCheckin/execution/runResults"
 import * as dayKey from "~/utils/core/dayKey"
 import {
+  mockedAccountStorage,
   mockedMethods,
   noSelectedCheckIn,
   resolveProviderForTest,
@@ -28,6 +30,46 @@ import { buildSiteAccount } from "~~/tests/test-utils/factories"
 describe("execution/runResults", () => {
   beforeEach(() => {
     vi.clearAllMocks()
+  })
+  it("keeps a fresher result after an identity edit and leaves unrelated rows alone", async () => {
+    const original = buildSiteAccount({ id: "a" })
+    const current = structuredClone(original)
+    current.account_info.id = "replacement"
+    const grant = {
+      accountId: original.id,
+      accountName: "Original",
+      status: "success",
+      timestamp: 100,
+      executionReceiptId: "old",
+    } as const
+    const other = {
+      accountId: "b",
+      accountName: "B",
+      status: "skipped",
+      timestamp: 100,
+    } as const
+    mockedAccountStorage.getAllAccounts.mockResolvedValueOnce([current])
+    const { outcomes, changedSubjects } = await revalidateCheckinGrants(
+      [original],
+      [
+        {
+          result: grant,
+          matchesGrantSubject: (account) => account === original,
+        },
+        { result: other },
+      ],
+    )
+    const newer = { ...grant, timestamp: 101, executionReceiptId: "new" }
+    expect(
+      selectCurrentRunResults(
+        { a: newer },
+        Object.fromEntries(
+          outcomes.map(({ result }) => [result.accountId, result]),
+        ),
+        changedSubjects,
+      ),
+    ).toEqual({ a: newer, b: other })
+    expect(mockedAccountStorage.getAllAccounts).toHaveBeenCalledOnce()
   })
   it("keeps confirmed awards from a partial attempt when the next same-day result has no grant details", () => {
     const timestamp = Date.UTC(2026, 10, 11, 5)

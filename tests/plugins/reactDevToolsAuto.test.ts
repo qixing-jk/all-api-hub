@@ -324,6 +324,7 @@ describe("React DevTools development server", () => {
   it.each([false, true])(
     "falls back to a fresh cache if launch throws (hasCache=%s)",
     async (hasCache) => {
+      // Only the launch failure is under test. Let each bind choose a free port.
       const port = 0
       if (hasCache) {
         await writeFile(path.join(root, backendFile), backendForPort(port))

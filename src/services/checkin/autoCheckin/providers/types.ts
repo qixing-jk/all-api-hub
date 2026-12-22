@@ -41,6 +41,8 @@ export interface AutoCheckinProviderResult<
   reward?: CheckInReward
   /** Confirmed grants survive a later failure in a multi-activity operation. */
   awards?: ConfirmedAward[]
+  /** Receipt day, independent of status readback. Null rules out timestamp inference. */
+  grantDay?: string | null
   data?: TData
 }
 

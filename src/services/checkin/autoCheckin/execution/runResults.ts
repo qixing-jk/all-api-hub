@@ -74,11 +74,18 @@ export const isFailedCheckinStatus = (status: CheckinResultStatus): boolean =>
 export function selectCurrentRunResults(
   current: Record<string, CheckinAccountResult> | undefined,
   incoming: Record<string, CheckinAccountResult>,
+  changedSubjects?: ReadonlySet<string>,
   accounts: readonly SiteAccount[] = [],
 ): Record<string, CheckinAccountResult> {
   return Object.fromEntries(
     Object.entries(incoming).map(([accountId, result]) => {
       const previous = current?.[accountId]
+      // Never carry an older subject's grants or receipt IDs into the new row.
+      if (changedSubjects?.has(accountId))
+        return [
+          accountId,
+          previous && previous.timestamp > result.timestamp ? previous : result,
+        ]
       const keepPrevious =
         previous &&
         (previous.timestamp > result.timestamp ||

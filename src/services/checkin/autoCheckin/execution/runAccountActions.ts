@@ -17,6 +17,10 @@ import {
   getReportedCheckInDay,
   isCheckInMethodStatusCurrent,
 } from "~/services/checkin/autoCheckin/domain"
+import {
+  revalidateCheckinGrants,
+  type AccountCheckinExecutionOutcome,
+} from "~/services/checkin/autoCheckin/execution/accountExecution"
 import { checkInAccountIdentity } from "~/services/checkin/autoCheckin/execution/checkInMutationAdmission"
 import { canAutomaticallyRetryCheckinResult } from "~/services/checkin/autoCheckin/execution/resultPolicy"
 import { accountCheckinRunWorkflow } from "~/services/checkin/autoCheckin/execution/runAccountWorkflow"
@@ -76,7 +80,7 @@ export async function retryAccount(
   }
 
   const timestamp = Date.now()
-  const outcome =
+  const outcome: AccountCheckinExecutionOutcome =
     account.disabled === true
       ? {
           result: {
@@ -90,7 +94,6 @@ export async function retryAccount(
             timestamp,
             ...getAccountCheckInAttribution(account, timestamp),
           },
-          reused: false,
         }
       : await accountCheckinRunWorkflow.runAccountCheckin(
           account,
@@ -99,7 +102,6 @@ export async function retryAccount(
           protectionBypassExecution,
           { loginProviderOwners },
         )
-  const result = outcome.result
 
   // Derived from the stored status inside the update so a run that persisted
   // while this one was executing is not reverted. The result carries what was
@@ -108,6 +110,11 @@ export async function retryAccount(
   const manualRetryConfig =
     retryPreferences.autoCheckin ?? DEFAULT_PREFERENCES.autoCheckin
   const manualRetryStrategy = manualRetryConfig?.retryStrategy
+  const { outcomes, changedSubjects } = await revalidateCheckinGrants(
+    [account],
+    [outcome],
+  )
+  const result = outcomes[0]!.result
   const { result: retryOutcome } = await autoCheckinStorage.updateStatus(
     (current) => {
       const currentResults = selectCurrentRunResults(
@@ -115,6 +122,7 @@ export async function retryAccount(
         {
           [result.accountId]: result,
         },
+        changedSubjects,
         [account],
       )
       const selectedResult = currentResults[result.accountId]!
