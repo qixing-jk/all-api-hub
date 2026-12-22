@@ -186,6 +186,7 @@ export interface ManagedSiteTokenBatchExportPreview {
 
 export const MANAGED_SITE_TOKEN_BATCH_EXPORT_EXECUTION_RESULTS = {
   CREATED: "created",
+  SKIPPED: "skipped",
   FAILED: "failed",
   UNCERTAIN: "uncertain",
 } as const

@@ -623,7 +623,10 @@ describe("TokenList batch export selection", () => {
     ).toHaveLength(2)
   })
 
-  const serviceKeyList = (key: string) => {
+  const serviceKeyList = (
+    key: string,
+    onManagedSiteImportSuccess?: () => void,
+  ) => {
     const site = createAccount({
       id: "shared",
       name: "SharedChat",
@@ -634,6 +637,7 @@ describe("TokenList batch export selection", () => {
         {...defaultProps}
         selectedAccount={site.id}
         displayData={[site]}
+        onManagedSiteImportSuccess={onManagedSiteImportSuccess}
         onCopyServiceCredential={vi.fn()}
         serviceCredentials={{
           [site.id]: {
@@ -709,6 +713,99 @@ describe("TokenList batch export selection", () => {
     expect(checkbox).toBeChecked()
     expect(mockExecuteManagedSiteTokenBatchExport).not.toHaveBeenCalled()
   })
+
+  it.each(["created", "failed", "uncertain"] as const)(
+    "keeps a confirmed %s result when a service key rotates mid-import",
+    async (result) => {
+      const user = userEvent.setup()
+      const onSuccess = vi.fn()
+      const pending = createDeferred<void>()
+      mockExecuteManagedSiteTokenBatchExport.mockImplementationOnce(
+        async ({ selectedItemIds: [id] }) => {
+          await pending.promise
+          return {
+            totalSelected: 1,
+            attemptedCount: 1,
+            createdCount: Number(result === "created"),
+            failedCount: Number(result === "failed"),
+            uncertainCount: Number(result === "uncertain"),
+            skippedCount: 0,
+            items: [
+              { id, result, success: result === "created", skipped: false },
+            ],
+          }
+        },
+      )
+      const { rerender } = render(serviceKeyList("sk-current", onSuccess), {
+        withFeatureGuidanceProvider: true,
+      })
+      await user.click(
+        await screen.findByRole("checkbox", { name: "Codex API Key" }),
+      )
+      await user.click(
+        screen.getByRole("button", {
+          name: /keyManagement:batchManagedSiteExport.actions.open/,
+        }),
+      )
+      await user.click(
+        await screen.findByTestId(
+          KEY_MANAGEMENT_TEST_IDS.managedSiteBatchExportStartButton,
+        ),
+      )
+      const confirm = await screen.findByRole("dialog", {
+        name: "keyManagement:batchManagedSiteExport.confirm.title",
+      })
+      await user.click(
+        within(confirm).getByRole("button", {
+          name: "keyManagement:batchManagedSiteExport.actions.start",
+        }),
+      )
+      expect(mockExecuteManagedSiteTokenBatchExport).toHaveBeenCalledOnce()
+      rerender(serviceKeyList("sk-rotated", onSuccess))
+      if (result === "uncertain") {
+        rerender(<TokenList {...defaultProps} isLoading />)
+        rerender(<TokenList {...defaultProps} />)
+      }
+      expect(
+        screen.queryByText("keyManagement:batchManagedSiteExport.title"),
+      ).toBeVisible()
+      const { runtimeKeySignal } = atIndex(
+        mockExecuteManagedSiteTokenBatchExport.mock.calls,
+        0,
+      )[0]
+      expect(runtimeKeySignal.aborted).toBe(true)
+      await act(async () => pending.resolve())
+      if (result === "uncertain") {
+        rerender(<TokenList {...defaultProps} inventoryUnavailable />)
+      }
+      expect(
+        await screen.findByText(
+          `keyManagement:batchManagedSiteExport.results.status.${result === "created" ? "success" : result}`,
+        ),
+      ).toBeVisible()
+      expect(onSuccess).toHaveBeenCalledTimes(result === "created" ? 1 : 0)
+      expect(
+        screen.getByTestId(
+          KEY_MANAGEMENT_TEST_IDS.managedSiteBatchExportTargetSwitcher,
+        ),
+      ).toBeDisabled()
+      expect(
+        screen.queryByTestId(
+          KEY_MANAGEMENT_TEST_IDS.managedSiteBatchExportRetryButton,
+        ),
+      ).toBeNull()
+      await user.click(
+        screen.getByTestId(
+          KEY_MANAGEMENT_TEST_IDS.managedSiteBatchExportCloseButton,
+        ),
+      )
+      if (result !== "uncertain") {
+        expect(
+          screen.getByRole("checkbox", { name: "Codex API Key" }),
+        ).toBeChecked()
+      }
+    },
+  )
 
   it("discards a Kilo preview on service key rotation without clearing the selection", async () => {
     const user = userEvent.setup()

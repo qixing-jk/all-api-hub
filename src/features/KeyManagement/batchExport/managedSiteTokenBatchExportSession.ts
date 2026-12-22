@@ -75,7 +75,7 @@ export const mergeManagedSiteTokenBatchRetryPreview = (
   return {
     ...next,
     items: previous.items.map((item) =>
-      retryItemIds.has(item.id) ? nextItemsById.get(item.id) ?? item : item,
+      retryItemIds.has(item.id) ? (nextItemsById.get(item.id) ?? item) : item,
     ),
     totalCount: previous.items.length,
   }
@@ -111,10 +111,11 @@ export const mergeManagedSiteTokenBatchExportExecutionResults = (
       MANAGED_SITE_TOKEN_BATCH_EXPORT_EXECUTION_RESULTS.UNCERTAIN,
   ).length
   const skippedCount = previous.skippedCount + next.skippedCount
+  const attemptedCount = createdCount + failedCount + uncertainCount
 
   return {
-    totalSelected: items.length + skippedCount,
-    attemptedCount: items.length,
+    totalSelected: attemptedCount + skippedCount,
+    attemptedCount,
     createdCount,
     failedCount,
     uncertainCount,

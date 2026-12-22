@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next"
-import { useMemo, useState } from "react"
+import { useLayoutEffect, useMemo, useRef, useState } from "react"
 
 import { PREVIEW_LOAD_ORIGINS } from "~/constants/previewLoadOrigin"
 import { useUserPreferencesContext } from "~/contexts/UserPreferencesContext"
@@ -54,6 +54,7 @@ export interface ManagedSiteTokenBatchExportDialogProps {
   isPopup?: boolean
   onClose: () => void
   items: ManagedSiteTokenBatchExportItemInput[]
+  runtimeKeySnapshotCurrent?: boolean
   intent?: ManagedSiteBatchImportIntent
   onCompleted?: (
     result: ManagedSiteTokenBatchExportExecutionResult,
@@ -98,6 +99,7 @@ export function useManagedSiteTokenBatchExportDialog({
   isPopup = false,
   onClose,
   items,
+  runtimeKeySnapshotCurrent,
   intent = DEFAULT_MANAGED_SITE_TOKEN_BATCH_IMPORT_INTENT,
   onCompleted,
   t,
@@ -121,6 +123,7 @@ export function useManagedSiteTokenBatchExportDialog({
   const closeVerificationDialog = verification.closeDialog
   const session = useManagedSiteTokenBatchSession({
     isOpen,
+    runtimeKeySnapshotCurrent,
     items,
     intent,
     managedSiteConfigFingerprint,
@@ -154,6 +157,14 @@ export function useManagedSiteTokenBatchExportDialog({
     handleToggleItem,
     handleItemModelsChange,
   } = session
+  // Source changes stop stale writes, but the workflow still owns their results.
+  const runtimeKeyWrites = useRef<AbortController | null>(null)
+  useLayoutEffect(() => {
+    if (isOpen && runtimeKeySnapshotCurrent === false) {
+      if (isRunning) runtimeKeyWrites.current?.abort()
+      else if (!executionResult) onClose()
+    }
+  }, [executionResult, isOpen, isRunning, onClose, runtimeKeySnapshotCurrent])
   const [modeOverrides, setModeOverrides] = useState<
     Record<string, ManagedSiteTokenBatchImportMode>
   >({})
@@ -320,6 +331,8 @@ export function useManagedSiteTokenBatchExportDialog({
       return
     }
 
+    const writes = runtimeKeySnapshotCurrent ? new AbortController() : null
+    runtimeKeyWrites.current = writes
     session.beginExecution()
     const analyticsContext = getBatchExportAnalyticsContext(isPopup)
     const managedSiteBatchImportSource = getBatchExportAnalyticsSource(
@@ -330,6 +343,7 @@ export function useManagedSiteTokenBatchExportDialog({
       const result = await executeManagedSiteTokenBatchExport({
         preview,
         selectedItemIds: selectedExecutionIds,
+        ...(writes ? { runtimeKeySignal: writes.signal } : {}),
         ...(signal && preview.items.some((item) => item.credentialSource)
           ? { credentialSessionSignal: signal }
           : {}),

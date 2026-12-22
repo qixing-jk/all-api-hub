@@ -57,6 +57,7 @@ export function ManagedSiteTokenBatchExportDialog({
   isPopup,
   onClose,
   items,
+  runtimeKeySnapshotCurrent,
   intent,
   onCompleted,
 }: ManagedSiteTokenBatchExportDialogProps) {
@@ -71,6 +72,7 @@ export function ManagedSiteTokenBatchExportDialog({
     isPopup,
     onClose,
     items,
+    runtimeKeySnapshotCurrent,
     intent,
     onCompleted,
     t,
@@ -151,13 +153,16 @@ export function ManagedSiteTokenBatchExportDialog({
             selectedExecutableCount={dialog.executableSelection.selectedCount}
             hasInvalidImportGroups={dialog.hasInvalidImportGroups}
             importMode={dialog.importMode}
-            canRetry={Boolean(
-              dialog.executionResult?.items.some(
-                (item) =>
-                  item.result ===
-                  MANAGED_SITE_TOKEN_BATCH_EXPORT_EXECUTION_RESULTS.FAILED,
-              ),
-            )}
+            canRetry={
+              runtimeKeySnapshotCurrent !== false &&
+              Boolean(
+                dialog.executionResult?.items.some(
+                  (item) =>
+                    item.result ===
+                    MANAGED_SITE_TOKEN_BATCH_EXPORT_EXECUTION_RESULTS.FAILED,
+                ),
+              )
+            }
             onClose={dialog.actions.close}
             onStart={dialog.actions.start}
             onRetry={dialog.actions.retry}
@@ -192,7 +197,11 @@ export function ManagedSiteTokenBatchExportDialog({
                 triggerTestId={
                   KEY_MANAGEMENT_TEST_IDS.managedSiteBatchExportTargetSwitcher
                 }
-                disabled={dialog.isLoadingPreview || dialog.isRunning}
+                disabled={
+                  dialog.isLoadingPreview ||
+                  dialog.isRunning ||
+                  runtimeKeySnapshotCurrent === false
+                }
               />
             </div>
           ) : null}

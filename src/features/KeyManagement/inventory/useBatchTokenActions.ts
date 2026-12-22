@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { isBatchSelectableEntry } from "~/features/KeyManagement/runtimeKeyExportEligibility"
@@ -122,13 +122,6 @@ export function useBatchTokenActions({
     () => isGatewaySnapshotCurrent(batchExportItems, eligibleEntries),
     [batchExportItems, eligibleEntries],
   )
-
-  useEffect(() => {
-    if (batchExportOpen && !isBatchExportSnapshotEligible) {
-      setBatchExportOpen(false)
-      setBatchExportItems([])
-    }
-  }, [batchExportOpen, isBatchExportSnapshotEligible])
 
   const openBatchExportDialog = () => {
     setBatchExportItems(selectedBatchItems)

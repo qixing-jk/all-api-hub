@@ -619,9 +619,14 @@ describe("ApiCredentialProfilesList endpoint navigation", () => {
         }),
       )
       const sites = within(await screen.findByRole("dialog"))
-      await user.click(
-        sites.getByRole("button", { name: /settings:managedSite\.doneHub/ }),
-      )
+      const target = sites.getByRole("button", {
+        name: /settings:managedSite\.doneHub/,
+      })
+      // A second activation can arrive before the disabled state renders.
+      act(() => {
+        target.click()
+        target.click()
+      })
       expect(controller.updateManagedSiteType).toHaveBeenCalledExactlyOnceWith(
         SITE_TYPES.DONE_HUB,
       )

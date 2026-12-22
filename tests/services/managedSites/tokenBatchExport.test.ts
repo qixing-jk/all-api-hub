@@ -419,9 +419,11 @@ describe("managed-site token batch export", () => {
         expect(submit).not.toHaveBeenCalled()
         return
       }
+      const controller = new AbortController()
       const result = await executeManagedSiteTokenBatchExport({
         preview,
         selectedItemIds: [runtimeKey.id],
+        runtimeKeySignal: controller.signal,
         mode: "reuse",
       })
       expect(result).toMatchObject({
@@ -436,6 +438,7 @@ describe("managed-site token batch export", () => {
         expect(append).toHaveBeenCalledWith(
           target.ref,
           expect.objectContaining({ key: "key-new" }),
+          { signal: controller.signal },
         )
       expect(submit).not.toHaveBeenCalled()
     },
@@ -1485,6 +1488,61 @@ describe("managed-site token batch export", () => {
 
     expect(managedSite.submit).toHaveBeenCalledOnce()
     expect(managedSite.reconcile).toHaveBeenCalledOnce()
+  })
+
+  it("stops queued runtime key imports while retaining confirmed and uncertain writes", async () => {
+    const controller = new AbortController()
+    const managedSite = buildService()
+    configureManagedSiteCapabilities(managedSite)
+    managedSite.submit
+      .mockResolvedValueOnce({
+        outcome: "succeeded",
+        data: null,
+        confirmedEffects: [
+          { kind: "resource-created", resourceKind: "channel", resourceId: 7 },
+        ],
+      })
+      .mockImplementationOnce(async () => {
+        controller.abort()
+        return {
+          outcome: "uncertain",
+          diagnostic: { message: "response lost" },
+        }
+      })
+    const { prepareManagedSiteTokenBatchExportPreview } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
+    const { executeManagedSiteTokenBatchExport } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportExecution")
+    const preview = await prepareManagedSiteTokenBatchExportPreview({
+      items: Array.from({ length: 3 }, (_, i) =>
+        buildAccountTokenInput(
+          buildDisplaySiteData({ id: `account-${i}` }),
+          buildAccountToken({ id: i + 1, key: `sk-test-${i}` }),
+        ),
+      ),
+    })
+    const result = await executeManagedSiteTokenBatchExport({
+      preview,
+      selectedItemIds: preview.items.map((item) => item.id),
+      runtimeKeySignal: controller.signal,
+    })
+    expect(managedSite.submit).toHaveBeenCalledTimes(2)
+    expect(managedSite.submit).toHaveBeenCalledWith(expect.anything(), {
+      signal: controller.signal,
+    })
+    expect(managedSite.reconcile).toHaveBeenCalledOnce()
+    expect(result).toMatchObject({
+      totalSelected: 3,
+      attemptedCount: 2,
+      createdCount: 1,
+      uncertainCount: 1,
+      skippedCount: 1,
+      items: [
+        { result: "created" },
+        { result: "uncertain" },
+        { result: "skipped", skipped: true },
+      ],
+    })
   })
 
   it("settles all writes and preserves every result after one create throws", async () => {

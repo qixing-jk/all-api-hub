@@ -345,56 +345,69 @@ describe("managed-site token batch export session", () => {
     })
   })
 
-  it("removes a previous retry failure when refreshed preparation skips it", () => {
-    const createdItem = {
-      id: "created-key",
-      accountName: "Example account",
-      runtimeKeyName: "Created key",
-      result: MANAGED_SITE_TOKEN_BATCH_EXPORT_EXECUTION_RESULTS.CREATED,
-      success: true,
-      skipped: false,
-    }
-    const failedItem = {
-      id: "failed-key",
-      accountName: "Example account",
-      runtimeKeyName: "Failed key",
-      result: MANAGED_SITE_TOKEN_BATCH_EXPORT_EXECUTION_RESULTS.FAILED,
-      success: false,
-      skipped: false,
-    }
-    const previous: ManagedSiteTokenBatchExportExecutionResult = {
-      totalSelected: 2,
-      attemptedCount: 2,
-      createdCount: 1,
-      failedCount: 1,
-      uncertainCount: 0,
-      skippedCount: 0,
-      items: [createdItem, failedItem],
-    }
-    const retry: ManagedSiteTokenBatchExportExecutionResult = {
-      totalSelected: 1,
-      attemptedCount: 0,
-      createdCount: 0,
-      failedCount: 0,
-      uncertainCount: 0,
-      skippedCount: 1,
-      items: [],
-    }
+  it.each(["preparation", "execution"])(
+    "counts a skipped retry once during %s",
+    (phase) => {
+      const createdItem = {
+        id: "created-key",
+        accountName: "Example account",
+        runtimeKeyName: "Created key",
+        result: MANAGED_SITE_TOKEN_BATCH_EXPORT_EXECUTION_RESULTS.CREATED,
+        success: true,
+        skipped: false,
+      }
+      const failedItem = {
+        id: "failed-key",
+        accountName: "Example account",
+        runtimeKeyName: "Failed key",
+        result: MANAGED_SITE_TOKEN_BATCH_EXPORT_EXECUTION_RESULTS.FAILED,
+        success: false,
+        skipped: false,
+      }
+      const previous: ManagedSiteTokenBatchExportExecutionResult = {
+        totalSelected: 2,
+        attemptedCount: 2,
+        createdCount: 1,
+        failedCount: 1,
+        uncertainCount: 0,
+        skippedCount: 0,
+        items: [createdItem, failedItem],
+      }
+      const retry: ManagedSiteTokenBatchExportExecutionResult = {
+        totalSelected: 1,
+        attemptedCount: 0,
+        createdCount: 0,
+        failedCount: 0,
+        uncertainCount: 0,
+        skippedCount: 1,
+        items:
+          phase === "preparation"
+            ? []
+            : [
+                {
+                  ...failedItem,
+                  result:
+                    MANAGED_SITE_TOKEN_BATCH_EXPORT_EXECUTION_RESULTS.SKIPPED,
+                  skipped: true,
+                },
+              ],
+      }
 
-    expect(
-      mergeManagedSiteTokenBatchExportExecutionResults(
-        previous,
-        retry,
-        new Set(["failed-key"]),
-      ),
-    ).toEqual({
-      totalSelected: 2,
-      attemptedCount: 1,
-      createdCount: 1,
-      failedCount: 0,
-      uncertainCount: 0,
-      skippedCount: 1,
-      items: [createdItem],
-    })
-  })
+      expect(
+        mergeManagedSiteTokenBatchExportExecutionResults(
+          previous,
+          retry,
+          new Set(["failed-key"]),
+        ),
+      ).toEqual({
+        totalSelected: 2,
+        attemptedCount: 1,
+        createdCount: 1,
+        failedCount: 0,
+        uncertainCount: 0,
+        skippedCount: 1,
+        items: [createdItem, ...retry.items],
+      })
+    },
+  )
 })

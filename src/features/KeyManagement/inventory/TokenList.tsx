@@ -199,8 +199,24 @@ export function TokenList(props: TokenListProps) {
     onManagedSiteImportSuccess,
   })
 
+  // Keep the dialog mounted through empty and loading inventory states.
+  const batchExportDialog = (
+    <ManagedSiteTokenBatchExportDialog
+      isOpen={batchExportOpen}
+      runtimeKeySnapshotCurrent={isBatchExportSnapshotEligible}
+      onClose={closeBatchExportDialog}
+      items={batchExportItems}
+      intent={MANUAL_MANAGED_SITE_BATCH_IMPORT_INTENT}
+      onCompleted={handleBatchExportCompleted}
+    />
+  )
   if ((isLoading || nativeLoading) && displayRows.length === 0) {
-    return <LoadingSkeleton />
+    return (
+      <>
+        {batchExportDialog}
+        <LoadingSkeleton />
+      </>
+    )
   }
 
   const renderServiceCredentialCard = (
@@ -348,10 +364,18 @@ export function TokenList(props: TokenListProps) {
       </InlineMessage>
     ) : null
   if (filteredDisplayRows.length === 0) {
-    if (inventoryUnavailable) return recoveryGuidance
+    if (inventoryUnavailable) {
+      return (
+        <>
+          {batchExportDialog}
+          {recoveryGuidance}
+        </>
+      )
+    }
 
     return (
       <>
+        {batchExportDialog}
         <TokenEmptyState
           selectedAccount={selectedAccount}
           totalCount={displayRows.length}
@@ -383,6 +407,7 @@ export function TokenList(props: TokenListProps) {
 
   return (
     <>
+      {batchExportDialog}
       {inventoryFailureNotice}
       {recoveryGuidance}
       {filteredEligibleEntries.length > 0 ? (
@@ -582,14 +607,6 @@ export function TokenList(props: TokenListProps) {
           onClose={closeKiloExport}
         />
       )}
-
-      <ManagedSiteTokenBatchExportDialog
-        isOpen={batchExportOpen && isBatchExportSnapshotEligible}
-        onClose={closeBatchExportDialog}
-        items={batchExportItems}
-        intent={MANUAL_MANAGED_SITE_BATCH_IMPORT_INTENT}
-        onCompleted={handleBatchExportCompleted}
-      />
     </>
   )
 }

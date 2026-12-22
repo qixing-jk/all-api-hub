@@ -70,6 +70,7 @@ export async function executeManagedSiteTokenBatchExport(params: {
   preview: ManagedSiteTokenBatchExportPreview
   selectedItemIds: string[]
   credentialSessionSignal?: AbortSignal
+  runtimeKeySignal?: AbortSignal
   mode?: ManagedSiteTokenBatchImportMode
   resourceNamesByItemId?: Readonly<Record<string, string>>
   targetsByGroupId?: Readonly<Record<string, ManagedResourceRef | null>>
@@ -138,7 +139,9 @@ export async function executeManagedSiteTokenBatchExport(params: {
     }
   }
   const signal = sources.length ? params.credentialSessionSignal : undefined
-  const writeOptions = signal ? [{ signal }] : []
+  // A stale runtime key cancels writes, not the collection of settled results.
+  const writeSignal = signal ?? params.runtimeKeySignal
+  const writeOptions = writeSignal ? [{ signal: writeSignal }] : []
   const reconcileBestEffort = async () => {
     try {
       await nativeImportSessionResult.session?.reconcile()
@@ -151,6 +154,16 @@ export async function executeManagedSiteTokenBatchExport(params: {
     executedItems = await mapBatchImportWithConcurrency(
       executionItems,
       async (item): Promise<ManagedSiteTokenBatchExportExecutionItem> => {
+        if (params.runtimeKeySignal?.aborted) {
+          return {
+            id: item.id,
+            accountName: item.accountName,
+            runtimeKeyName: item.runtimeKeyName,
+            result: MANAGED_SITE_TOKEN_BATCH_EXPORT_EXECUTION_RESULTS.SKIPPED,
+            success: false,
+            skipped: true,
+          }
+        }
         const secretCollection = collectManagedResourceSecrets(
           target.config,
           item.draft,
@@ -323,11 +336,12 @@ export async function executeManagedSiteTokenBatchExport(params: {
       item.result ===
       MANAGED_SITE_TOKEN_BATCH_EXPORT_EXECUTION_RESULTS.UNCERTAIN,
   ).length
-  const skippedCount = selectedPreviewItems.length - executableItems.length
+  const attemptedCount = createdCount + failedCount + uncertainCount
+  const skippedCount = selectedPreviewItems.length - attemptedCount
 
   return {
     totalSelected: selectedPreviewItems.length,
-    attemptedCount: executableItems.length,
+    attemptedCount,
     createdCount,
     failedCount,
     uncertainCount,

@@ -56,7 +56,8 @@ import { getErrorMessage } from "~/utils/core/error"
 
 /** Owns one batch-import session, including preview edits, invalidation and retry results. */
 export function useManagedSiteTokenBatchSession({
-  isOpen,
+  isOpen: requestedOpen,
+  runtimeKeySnapshotCurrent,
   items,
   intent,
   managedSiteConfigFingerprint,
@@ -64,12 +65,22 @@ export function useManagedSiteTokenBatchSession({
   closeVerificationDialog,
 }: {
   isOpen: boolean
+  runtimeKeySnapshotCurrent?: boolean
   items: ManagedSiteTokenBatchExportItemInput[]
   intent: ManagedSiteBatchImportIntent
   managedSiteConfigFingerprint: string
   isVerificationDialogOpen: boolean
   closeVerificationDialog: () => void
 }) {
+  const [isRunning, setIsRunning] = useState(false)
+  const [executionResult, setExecutionResult] =
+    useState<ManagedSiteTokenBatchExportExecutionResult | null>(null)
+  // Never start preview work for an already stale selection.
+  const isOpen =
+    requestedOpen &&
+    (runtimeKeySnapshotCurrent !== false ||
+      isRunning ||
+      executionResult !== null)
   const [preview, setPreview] =
     useState<ManagedSiteTokenBatchExportPreview | null>(null)
   const [activeIntent, setActiveIntent] =
@@ -93,9 +104,6 @@ export function useManagedSiteTokenBatchSession({
     useState<ManagedSiteBatchExecutionFailure | null>(null)
   const [isTargetChanged, setIsTargetChanged] = useState(false)
   const [isConfirmOpen, setIsConfirmOpen] = useState(false)
-  const [isRunning, setIsRunning] = useState(false)
-  const [executionResult, setExecutionResult] =
-    useState<ManagedSiteTokenBatchExportExecutionResult | null>(null)
   const [retryItemIds, setRetryItemIds] = useState<Set<string>>(new Set())
   const [refreshKey, setRefreshKey] = useState(0)
   const [verifyingItemId, setVerifyingItemId] = useState<string | null>(null)
