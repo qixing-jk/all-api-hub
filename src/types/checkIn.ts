@@ -89,6 +89,8 @@ export type CheckInMethodStatus =
       availabilityMessage?: string
       /** Today's top-up is unavailable until the account spends credit. */
       dailyBalanceFull?: boolean
+      /** This device used today's opportunity, but this account is still unchecked. */
+      deviceClaimedToday?: boolean
       today?: (typeof CHECK_IN_METHOD_TODAY_STATUSES)[keyof typeof CHECK_IN_METHOD_TODAY_STATUSES]
       /**
        * Claiming the grant on this deployment requires the site's own human

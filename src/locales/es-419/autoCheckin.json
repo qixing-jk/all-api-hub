@@ -205,6 +205,10 @@
     "generic": {
       "name": "Check-in diario"
     },
+    "kakouAi": {
+      "assistanceOff": "Regístrate en la página de recompensas o elige «Esperar mi verificación» en esta cuenta.",
+      "description": "Inicia sesión en Kakou AI en este navegador. Con la asistencia web activada, la extensión pulsa el botón de registro en la página de recompensas. Al cobrar en la web agotas la oportunidad de hoy. La aplicación de escritorio puede ofrecer más."
+    },
     "login": {
       "description": "Inicia sesión en {{source}} y verifica el resultado del registro diario.",
       "name": "Check-in por inicio de sesión en {{source}}"
@@ -227,6 +231,7 @@
       "hiyo": "Hiyo Free",
       "hubway": "HUBWAY",
       "huihui": "Huihui Cloud",
+      "kakouAi": "Kakou AI",
       "linxi": "100xLabs",
       "loxo": "Loxo",
       "nexavlinks": "NexaVlinks",
@@ -318,6 +323,7 @@
     "checkin_unconfirmed": "Check-in sin confirmar. Revisa el registro de hoy en el sitio.",
     "credentials_missing": "Faltan credenciales. Actualízalas o vuelve a detectar la cuenta en \"Editar cuenta\".",
     "detection_disabled": "La detección de check-in está desactivada para esta cuenta.",
+    "device_claimed_today": "Este dispositivo ya recibió la recompensa de hoy. Esta cuenta aún no se ha registrado hoy.",
     "endpoint_unavailable": "Endpoint de la solicitud de check-in no disponible",
     "execution_context_invalid": "Esta ejecución no pudo obtener una sesión utilizable. Vuelve a iniciar el check-in.",
     "login_provider_in_use": "Ya hay otra cuenta de AgentRouter usando este método de inicio de sesión. Elige otro o ajústalo allí.",

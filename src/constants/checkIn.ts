@@ -54,7 +54,13 @@ export const AUTO_CHECKIN_METHOD_IDS = {
   PmplanDailyCheckIn: "pmplan:daily-checkin",
   GptGodDailyCheckIn: "gptgod:daily-checkin",
   RouterParkDailyCheckIn: "routerpark:daily-checkin",
+  KakouAiDailyCheckIn: "kakouai:daily-checkin",
   LunaAiDailyCheckIn: "luna-ai:daily-checkin",
+} as const
+
+export const CHECK_IN_RESULT_MESSAGE_KEYS = {
+  KakouAiAssistanceOff: "autoCheckin:methods.kakouAi.assistanceOff",
+  DeviceClaimedToday: "autoCheckin:skipReasons.device_claimed_today",
 } as const
 
 export const CHECK_IN_METHOD_UNKNOWN_REASON_CODES = {

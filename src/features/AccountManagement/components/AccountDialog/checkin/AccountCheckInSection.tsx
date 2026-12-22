@@ -64,6 +64,7 @@ import { setCheckInSelection } from "~/services/checkin/autoCheckin/discovery/di
 import { inspectAccountCheckIn } from "~/services/checkin/autoCheckin/discovery/inspection"
 import {
   getCheckInSiteAttribution,
+  isCheckInMethodStatusCurrent,
   isDailyBalanceFull,
 } from "~/services/checkin/autoCheckin/domain"
 import {
@@ -191,8 +192,6 @@ export function AccountCheckInSection({
           CHECK_IN_METHOD_DETECTION_OUTCOMES.Unknown &&
         checkIn.methodKnowledge.methods[choice.methodId]?.detection,
     )
-  const isSelectedStatusUnavailable =
-    selectedStatus?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Unknown
   const manualOnly =
     !hasCandidates &&
     getAccountSiteDefinition(siteType)?.onboarding?.manualCheckInOnly
@@ -222,20 +221,29 @@ export function AccountCheckInSection({
     : isSelectedMethodDisabled
       ? selectedStatus.availabilityMessage
       : undefined
-  const methodStatusMessage =
-    eligibilityMessage ??
-    (isSelectedMethodDisabled
-      ? t("accountDialog:form.checkIn.status.disabled")
-      : isSelectedStatusUnavailable
-        ? t("accountDialog:form.checkIn.status.unavailable")
-        : !attentionMessage && hasUnknownDetection
-          ? t("accountDialog:form.checkIn.status.unknown")
-          : !attentionMessage &&
-              hasCandidates &&
-              !hasSelectedMethod &&
-              !requestSupport
-            ? t("accountDialog:form.checkIn.status.pending")
-            : null)
+
+  /** Prefer the selected method's status over general discovery guidance. */
+  function getMethodStatusMessage() {
+    if (
+      selectedMethodId &&
+      selectedStatus?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
+      selectedStatus.deviceClaimedToday &&
+      isCheckInMethodStatusCurrent(selectedMethodId, selectedStatus)
+    )
+      return t("autoCheckin:skipReasons.device_claimed_today")
+    if (eligibilityMessage !== undefined) return eligibilityMessage
+    if (isSelectedMethodDisabled)
+      return t("accountDialog:form.checkIn.status.disabled")
+    if (selectedStatus?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Unknown)
+      return t("accountDialog:form.checkIn.status.unavailable")
+    if (attentionMessage) return null
+    if (hasUnknownDetection)
+      return t("accountDialog:form.checkIn.status.unknown")
+    if (hasCandidates && !hasSelectedMethod && !requestSupport)
+      return t("accountDialog:form.checkIn.status.pending")
+    return null
+  }
+  const methodStatusMessage = getMethodStatusMessage()
   const methodDescriptionIds = [
     redetectionHint && CHECK_IN_METHOD_REDETECTION_HINT_ID,
     methodStatusMessage && CHECK_IN_METHOD_STATUS_ID,

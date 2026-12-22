@@ -1,5 +1,8 @@
 import { isAccountSiteType } from "~/constants/siteType"
-import { verifyAccountBrowserIdentity } from "~/services/accountBrowserSession/identityVerification"
+import {
+  consumePreparedBrowserIdentity,
+  verifyAccountBrowserIdentity,
+} from "~/services/accountBrowserSession/identityVerification"
 import { normalizeAccountIdentity } from "~/services/accounts/identity/accountIdentity"
 import type { NativeCheckInPageProbe } from "~/services/checkin/discovery/nativePageDiscovery"
 import {
@@ -50,7 +53,10 @@ export function handleTriggerCheckinPageAction(
 ) {
   const perform = async () => {
     try {
-      if (request.trigger?.kind === TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector) {
+      if (
+        !request.usePreparedIdentity &&
+        request.trigger?.kind === TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector
+      ) {
         await waitForCheckinPageActionTarget(
           request.trigger,
           request.waitForVerificationBeforeClick
@@ -111,18 +117,24 @@ export function handleTriggerCheckinPageAction(
         return
       }
       if (
+        request.usePreparedIdentity ||
         request.expectedUserId !== undefined ||
         request.siteType !== undefined
       ) {
         const expectedUserId = normalizeAccountIdentity(request.expectedUserId)
-        const userId =
-          expectedUserId && isAccountSiteType(request.siteType)
-            ? await verifyAccountBrowserIdentity({
+        let userId: string | null = null
+        if (expectedUserId && isAccountSiteType(request.siteType)) {
+          userId = request.usePreparedIdentity
+            ? consumePreparedBrowserIdentity(
+                request.siteType,
+                request.requestId,
+              )
+            : await verifyAccountBrowserIdentity({
                 siteType: request.siteType,
                 url: request.url,
                 fresh: true,
               })
-            : null
+        }
         if (!userId || userId !== expectedUserId) {
           sendResponse({
             success: false,

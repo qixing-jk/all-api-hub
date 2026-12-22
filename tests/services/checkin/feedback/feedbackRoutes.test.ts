@@ -23,6 +23,17 @@ describe("registered check-in feedback status routes", () => {
     expect(claims("https://other.example")).toEqual([])
   })
 
+  it("prioritizes only the read-only web reward route on Kakou AI", () => {
+    const routes = (url: string) =>
+      getCheckInFeedbackStatusRoutes(SITE_TYPES.SUB2API, url).filter((route) =>
+        route.path.includes("/client/checkin"),
+      )
+    expect(routes("https://kakouai.com")).toEqual([
+      { path: "/api/v1/client/checkin/reward?versionId=web" },
+    ])
+    expect(routes("https://kakouai.top")).toEqual(routes("https://kakouai.com"))
+    expect(routes("https://other.example")).toEqual([])
+  })
   it.each([
     AUTO_CHECKIN_METHOD_IDS.ClawhudDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.GeniusProgrammerDailyCheckIn,

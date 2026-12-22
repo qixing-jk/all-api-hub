@@ -5,6 +5,7 @@
 
 import type { TFunction } from "i18next"
 
+import { CHECK_IN_RESULT_MESSAGE_KEYS } from "~/constants/checkIn"
 import type { RuntimeActionIds } from "~/constants/runtimeActions"
 import type { AccountSiteType } from "~/constants/siteType"
 import type { ConfirmedAward } from "~/services/amounts/awards"
@@ -49,6 +50,7 @@ export const AUTO_CHECKIN_SKIP_REASON = {
   ACCOUNT_DISABLED: "account_disabled",
   DETECTION_DISABLED: "detection_disabled",
   DAILY_BALANCE_FULL: "daily_balance_full",
+  DEVICE_CLAIMED_TODAY: "device_claimed_today",
   METHOD_DISABLED: "method_disabled",
   AUTO_CHECKIN_DISABLED: "auto_checkin_disabled",
   ALREADY_CHECKED_TODAY: "already_checked_today",
@@ -155,6 +157,8 @@ const SKIP_REASON_TRANSLATION_KEYS: Record<AutoCheckinSkipReason, string> = {
     "autoCheckin:skipReasons.manual_verification_required",
   [AUTO_CHECKIN_SKIP_REASON.DAILY_BALANCE_FULL]:
     "autoCheckin:providerFallback.openMindsFull",
+  [AUTO_CHECKIN_SKIP_REASON.DEVICE_CLAIMED_TODAY]:
+    CHECK_IN_RESULT_MESSAGE_KEYS.DeviceClaimedToday,
   [AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED]:
     "autoCheckin:skipReasons.method_disabled",
   [AUTO_CHECKIN_SKIP_REASON.METHOD_NOT_MATCHED]:

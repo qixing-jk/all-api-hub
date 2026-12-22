@@ -235,6 +235,8 @@ const AUTO_CHECKIN_METHOD_CATEGORY_BY_ID = {
   // An unsupported challenge can require manual verification in the console.
   [AUTO_CHECKIN_METHOD_IDS.RouterParkDailyCheckIn]:
     PRODUCT_ANALYTICS_AUTO_CHECKIN_METHOD_CATEGORIES.Compatibility,
+  [AUTO_CHECKIN_METHOD_IDS.KakouAiDailyCheckIn]:
+    PRODUCT_ANALYTICS_AUTO_CHECKIN_METHOD_CATEGORIES.StrictReadback,
   [AUTO_CHECKIN_METHOD_IDS.LunaAiDailyCheckIn]:
     PRODUCT_ANALYTICS_AUTO_CHECKIN_METHOD_CATEGORIES.StrictReadback,
 } as const satisfies Record<

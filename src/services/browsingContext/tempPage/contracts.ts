@@ -30,6 +30,8 @@ export interface TempContextTaskLocalHooks {
     ) => Promise<() => Promise<void>>
   }
   beforeFetchDispatch?: () => Promise<void>
+  /** Wait for the actionable selector before checking assistance and identity. */
+  waitForTargetBeforeGuard?: boolean
   beforeNativePageAction?: () => Promise<
     | typeof TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.AccountUnavailable
     | typeof TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.VerificationContinuationDisabled

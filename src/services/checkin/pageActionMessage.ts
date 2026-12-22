@@ -16,6 +16,8 @@ export interface TriggerCheckinPageActionRequest {
   waitForVerificationBeforeClick?: boolean
   preparedVerificationProviders?: readonly PageVerificationProvider[]
   expectedUserId?: string
+  /** Only consume the session verified for this request before final admission. */
+  usePreparedIdentity?: boolean
   siteType?: AccountSiteType
   url?: string
 }

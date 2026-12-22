@@ -17,6 +17,8 @@ import {
 } from "~/services/accountSiteDefinitions/deployments"
 import {
   HUBWAY_ORIGIN,
+  KAKOU_AI_CHECK_IN_PAGE,
+  KAKOU_AI_ORIGINS,
   LOXO_ORIGIN,
   VC_CHECK_IN_PAGE_PATH,
   VC_ORIGIN,
@@ -72,6 +74,7 @@ import {
   HUBWAY_CHECK_IN_RESET_TIME_ZONE,
   HUBWAY_CHECK_IN_STATUS_ENDPOINT,
 } from "~/services/apiService/sub2api/checkin/hubwayCheckInProtocol"
+import { KAKOU_AI_CHECK_IN_STATUS } from "~/services/apiService/sub2api/checkin/kakouAiCheckInProtocol"
 import {
   LINXI_DEFAULT_RESET_TIME_ZONE,
   linxiStatusRoute,
@@ -180,6 +183,7 @@ type CheckInMethodDisclosureKey =
   | "methods.login.description"
   | "methods.bizDecipherFreeGift.description"
   | "methods.freeGgAllowance.description"
+  | "methods.kakouAi.description"
   | "methods.vcGift.description"
 type CheckInMethodSourceNameKey = `methods.sources.${
   | "geniusProgrammer"
@@ -202,6 +206,7 @@ type CheckInMethodSourceNameKey = `methods.sources.${
   | "bizDecipher"
   | "aiRouter"
   | "daigua"
+  | "kakouAi"
   | "loxo"
   | "sidrune"
   | "nexavlinks"
@@ -277,6 +282,7 @@ export const NON_REPEAT_SAFE_CHECKIN_METHOD_IDS: ReadonlySet<CheckInMethodId> =
     AUTO_CHECKIN_METHOD_IDS.ApiKeyCasaDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.HubwayDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.OpenMindsDailyCheckIn,
+    AUTO_CHECKIN_METHOD_IDS.KakouAiDailyCheckIn,
     // Hosted Huihui fork: duplicate guarantees have not been verified.
     AUTO_CHECKIN_METHOD_IDS.HuihuiDailyCheckIn,
   ])
@@ -1157,6 +1163,28 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     },
     supportsStatusReadback: true,
     feedbackStatusRoutes: [{ path: XINGYA_CHECK_IN_STATUS_ENDPOINT }],
+    legacy: false,
+    newAccountCompatibility: false,
+  },
+  [AUTO_CHECKIN_METHOD_IDS.KakouAiDailyCheckIn]: {
+    id: AUTO_CHECKIN_METHOD_IDS.KakouAiDailyCheckIn,
+    siteTypes: [SITE_TYPES.SUB2API],
+    // The deployed welfare button and device verification belong to this console.
+    origins: KAKOU_AI_ORIGINS,
+    discoveryOrigins: KAKOU_AI_ORIGINS,
+    resetTimeZone: "Asia/Shanghai",
+    supportsWebAssist: true,
+    nativePagePath: KAKOU_AI_CHECK_IN_PAGE,
+    presentation: {
+      sourceNameKey: "methods.sources.kakouAi",
+      disclosureKey: "methods.kakouAi.description",
+    },
+    source: {
+      kind: AUTO_CHECKIN_METHOD_SOURCE_KINDS.ThirdParty,
+      sourceName: "Kakou AI",
+    },
+    supportsStatusReadback: true,
+    feedbackStatusRoutes: [{ path: KAKOU_AI_CHECK_IN_STATUS }],
     legacy: false,
     newAccountCompatibility: false,
   },

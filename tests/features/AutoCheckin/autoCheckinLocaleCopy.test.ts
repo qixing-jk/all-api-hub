@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import deAutoCheckin from "~/locales/de/autoCheckin.json"
+import type enAccountDialog from "~/locales/en/accountDialog.json"
 import enAutoCheckin from "~/locales/en/autoCheckin.json"
 import enSettings from "~/locales/en/settings.json"
 import esAutoCheckin from "~/locales/es-419/autoCheckin.json"
@@ -10,6 +11,32 @@ import viAutoCheckin from "~/locales/vi/autoCheckin.json"
 import zhCnAutoCheckin from "~/locales/zh-CN/autoCheckin.json"
 import zhCnSettings from "~/locales/zh-CN/settings.json"
 import zhTwAutoCheckin from "~/locales/zh-TW/autoCheckin.json"
+
+describe("Kakou AI web assistance", () => {
+  const dialogs = import.meta.glob<typeof enAccountDialog>(
+    "../../../src/locales/*/accountDialog.json",
+    { eager: true, import: "default" },
+  )
+  const messages = import.meta.glob<typeof enAutoCheckin>(
+    "../../../src/locales/*/autoCheckin.json",
+    { eager: true, import: "default" },
+  )
+  it.each(Object.entries(dialogs))(
+    "names the actual account option in %s",
+    (path, dialog) => {
+      const copy =
+        messages[path.replace("accountDialog.json", "autoCheckin.json")]!
+          .methods.kakouAi
+      expect(copy.assistanceOff).toContain(
+        dialog.form.checkIn.verificationContinuation.on,
+      )
+      if (path.includes("/de/"))
+        expect(copy.description + " " + copy.assistanceOff).not.toMatch(
+          /\b(du|dich|deine?)\b/i,
+        )
+    },
+  )
+})
 
 describe("auto-checkin result category copy", () => {
   it("describes skipped check-in outcomes as not executed in Chinese", () => {

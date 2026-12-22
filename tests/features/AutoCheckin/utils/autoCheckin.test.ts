@@ -123,6 +123,7 @@ describe("autoCheckin utils", () => {
       "autoCheckin:providerFallback.nativePageIdentityMissing",
       "autoCheckin:providerFallback.nativePageStatusUnconfirmed",
       "autoCheckin:providerFallback.nativePageVerificationRequired",
+      "autoCheckin:methods.kakouAi.assistanceOff",
       "autoCheckin:providerFallback.verificationAssistanceDisabled",
       "autoCheckin:providerFallback.nativePageTargetNotFound",
       "autoCheckin:providerFallback.nativePageTriggerFailed",
@@ -809,6 +810,13 @@ describe("autoCheckin utils", () => {
     it("narrows skipped results by their precise skip reason", () => {
       const results: CheckinAccountResult[] = [
         {
+          accountId: "skipped-device",
+          accountName: "Device",
+          status: CHECKIN_RESULT_STATUS.SKIPPED,
+          reasonCode: AUTO_CHECKIN_SKIP_REASON.DEVICE_CLAIMED_TODAY,
+          timestamp: 5,
+        },
+        {
           accountId: "skipped-credentials-a",
           accountName: "Credentials A",
           status: CHECKIN_RESULT_STATUS.SKIPPED,
@@ -856,6 +864,7 @@ describe("autoCheckin utils", () => {
         [AUTO_CHECKIN_SKIP_REASON.ACCOUNT_DISABLED]: 0,
         [AUTO_CHECKIN_SKIP_REASON.DETECTION_DISABLED]: 0,
         [AUTO_CHECKIN_SKIP_REASON.DAILY_BALANCE_FULL]: 0,
+        [AUTO_CHECKIN_SKIP_REASON.DEVICE_CLAIMED_TODAY]: 1,
         [AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED]: 0,
         [AUTO_CHECKIN_SKIP_REASON.AUTO_CHECKIN_DISABLED]: 0,
         [AUTO_CHECKIN_SKIP_REASON.ALREADY_CHECKED_TODAY]: 0,
