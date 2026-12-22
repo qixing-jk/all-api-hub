@@ -33,19 +33,24 @@ class AccountCheckinRunWorkflow {
    * - This batch has its own queue. API and temporary page limits still apply.
    */
   async refreshAccountsAfterSuccessfulCheckins(params: {
-    accountIds: string[]
+    outcomes: readonly AccountCheckinExecutionOutcome[]
     force?: boolean
     tempWindowRequestSource?: TempWindowRequestSource
     protectionBypassExecution?: ProtectionBypassExecution
   }): Promise<void> {
     try {
-      const uniqueAccountIds = Array.from(new Set(params.accountIds)).filter(
-        (id) => typeof id === "string" && id.trim().length > 0,
-      )
-
-      if (uniqueAccountIds.length === 0) {
-        return
+      const targets = new Map<string, (account: SiteAccount) => boolean>()
+      for (const { result, reused, matchesRefreshAccount } of params.outcomes) {
+        if (
+          !reused &&
+          result.status === CHECKIN_RESULT_STATUS.SUCCESS &&
+          result.accountId.trim() &&
+          matchesRefreshAccount
+        ) {
+          targets.set(result.accountId, matchesRefreshAccount)
+        }
       }
+      if (!targets.size) return
 
       let refreshedCount = 0
       let failedCount = 0
@@ -53,20 +58,27 @@ class AccountCheckinRunWorkflow {
       const force = params.force ?? true
       const queue = createAccountBatchQueue()
       const results = await Promise.all(
-        uniqueAccountIds.map((accountId) =>
+        Array.from(targets, ([accountId, matchesBatchAccount]) =>
           queue.run(accountId, async (): Promise<PostCheckinRefreshOutcome> => {
             try {
-              const result = params.tempWindowRequestSource
-                ? await accountRefresh.refreshAccount(accountId, force, {
-                    tempWindowRequestSource: params.tempWindowRequestSource,
-                    ...(params.protectionBypassExecution
-                      ? {
-                          protectionBypassExecution:
-                            params.protectionBypassExecution,
-                        }
-                      : {}),
-                  })
-                : await accountRefresh.refreshAccount(accountId, force)
+              const result = await accountRefresh.refreshAccount(
+                accountId,
+                force,
+                {
+                  matchesBatchAccount,
+                  ...(params.tempWindowRequestSource
+                    ? {
+                        tempWindowRequestSource: params.tempWindowRequestSource,
+                      }
+                    : {}),
+                  ...(params.protectionBypassExecution
+                    ? {
+                        protectionBypassExecution:
+                          params.protectionBypassExecution,
+                      }
+                    : {}),
+                },
+              )
               if (result?.refreshed === true) return "refreshed"
               if (result == null) return "failed"
               return "unchanged"
@@ -86,7 +98,7 @@ class AccountCheckinRunWorkflow {
       }
 
       logger.debug("Post-checkin refresh finished", {
-        total: uniqueAccountIds.length,
+        total: targets.size,
         refreshedCount,
         failedCount,
       })

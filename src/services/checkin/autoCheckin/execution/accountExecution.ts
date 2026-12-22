@@ -68,6 +68,8 @@ export interface RunAccountCheckinOptions {
 export type AccountCheckinExecutionOutcome = {
   result: CheckinAccountResult
   reused?: true
+  /** Binds a delayed balance refresh to the account that actually checked in. */
+  matchesRefreshAccount?: (current: SiteAccount) => boolean
   /** Transient only. Recovery can replace the account before the grant. */
   matchesGrantSubject?: (current: SiteAccount) => boolean
 }
@@ -373,14 +375,14 @@ export async function executeAccountCheckin(
 
     if (execution.pendingClaimIdentity)
       result.pendingClaimIdentity = execution.pendingClaimIdentity
+    const matchesSubject = (current: SiteAccount) =>
+      hasSameAccountRequestIdentity(current, account)
     const outcome: AccountCheckinExecutionOutcome = {
       result,
       ...(execution.reused ? { reused: true } : {}),
-      ...(result.awards?.length
-        ? {
-            matchesGrantSubject: (current: SiteAccount) =>
-              hasSameAccountRequestIdentity(current, account),
-          }
+      ...(result.awards?.length ? { matchesGrantSubject: matchesSubject } : {}),
+      ...(result.status === CHECKIN_RESULT_STATUS.SUCCESS
+        ? { matchesRefreshAccount: matchesSubject }
         : {}),
     }
     const completed =

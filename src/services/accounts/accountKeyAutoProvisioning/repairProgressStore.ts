@@ -60,6 +60,107 @@ function createIdleProgress(): AccountKeyRepairProgress {
   }
 }
 
+/** Apply the same result accounting to a new completion or a retained warning. */
+function appendResult(
+  prev: AccountKeyRepairProgress,
+  result: AccountKeyRepairAccountResult,
+  activeOrigins?: number,
+): AccountKeyRepairProgress {
+  const nextResults = [...prev.results, result]
+
+  const nextSummary = { ...prev.summary }
+  switch (result.outcome) {
+    case ACCOUNT_KEY_REPAIR_OUTCOMES.Covered:
+    case ACCOUNT_KEY_REPAIR_OUTCOMES.Repaired:
+      nextSummary.complete += 1
+      break
+    case ACCOUNT_KEY_REPAIR_OUTCOMES.Partial:
+      nextSummary.partial += 1
+      break
+    case ACCOUNT_KEY_REPAIR_OUTCOMES.Blocked:
+      nextSummary.blocked += 1
+      break
+    case ACCOUNT_KEY_REPAIR_OUTCOMES.Skipped:
+      nextSummary.skipped += 1
+      break
+    case ACCOUNT_KEY_REPAIR_OUTCOMES.Failed:
+      nextSummary.failed += 1
+      break
+    default:
+      break
+  }
+
+  const isEligibleOutcome =
+    result.outcome !== ACCOUNT_KEY_REPAIR_OUTCOMES.Skipped
+  const coveredRequirements = result.requirementResults.filter(
+    ({ outcome }) => outcome === ACCOUNT_KEY_RECONCILIATION_OUTCOMES.Covered,
+  ).length
+  const createdRequirements = result.requirementResults.filter(
+    ({ outcome }) => outcome === ACCOUNT_KEY_RECONCILIATION_OUTCOMES.Created,
+  ).length
+  const blockedRequirements = result.requirementResults.filter(
+    ({ outcome }) =>
+      outcome ===
+        ACCOUNT_KEY_RECONCILIATION_OUTCOMES.BlockedIncompleteInventory ||
+      outcome === ACCOUNT_KEY_RECONCILIATION_OUTCOMES.BlockedInputRequired,
+  ).length
+  const rejectedRequirements = result.requirementResults.filter(
+    ({ outcome }) => outcome === ACCOUNT_KEY_RECONCILIATION_OUTCOMES.Rejected,
+  ).length
+  const uncertainRequirements = result.requirementResults.filter(
+    ({ outcome }) =>
+      outcome === ACCOUNT_KEY_RECONCILIATION_OUTCOMES.Uncertain ||
+      outcome === ACCOUNT_KEY_RECONCILIATION_OUTCOMES.CoveredAfterUncertain,
+  ).length
+  const renameApplied = result.renameResults.filter(
+    ({ outcome }) => outcome === ACCOUNT_KEY_REPAIR_MUTATION_OUTCOMES.Applied,
+  ).length
+  const renameRejected = result.renameResults.filter(
+    ({ outcome }) => outcome === ACCOUNT_KEY_REPAIR_MUTATION_OUTCOMES.Rejected,
+  ).length
+  const renameUncertain = result.renameResults.filter(
+    ({ outcome }) => outcome === ACCOUNT_KEY_REPAIR_MUTATION_OUTCOMES.Uncertain,
+  ).length
+
+  return {
+    ...prev,
+    pendingWrites: prev.pendingWrites?.filter(
+      (item) => item.accountId !== result.accountId,
+    ),
+    results: nextResults,
+    resumableAccounts: prev.resumableAccounts?.filter(
+      (target) => target.accountId !== result.accountId,
+    ),
+    ...(activeOrigins !== undefined ? { activeOrigins } : {}),
+    summary: {
+      ...nextSummary,
+      requirements:
+        prev.summary.requirements + result.requirementResults.length,
+      coveredRequirements:
+        prev.summary.coveredRequirements + coveredRequirements,
+      createdRequirements:
+        prev.summary.createdRequirements + createdRequirements,
+      blockedRequirements:
+        prev.summary.blockedRequirements + blockedRequirements,
+      rejectedRequirements:
+        prev.summary.rejectedRequirements + rejectedRequirements,
+      uncertainRequirements:
+        prev.summary.uncertainRequirements + uncertainRequirements,
+      invalidResources:
+        prev.summary.invalidResources + result.invalidResources.length,
+      renameApplied: prev.summary.renameApplied + renameApplied,
+      renameRejected: prev.summary.renameRejected + renameRejected,
+      renameUncertain: prev.summary.renameUncertain + renameUncertain,
+    },
+    totals: {
+      ...prev.totals,
+      processedAccounts: isEligibleOutcome
+        ? prev.totals.processedAccounts + 1
+        : prev.totals.processedAccounts,
+    },
+  }
+}
+
 /** Owns ordered repair progress writes, result totals, rollback and UI notification. */
 export class AccountKeyRepairProgressStore {
   private currentProgress: AccountKeyRepairProgress | null = null
@@ -89,8 +190,9 @@ export class AccountKeyRepairProgressStore {
     jobId: string,
     now: number,
     resumableAccounts?: AccountKeyRepairProgress["resumableAccounts"],
+    retained: AccountKeyRepairAccountResult[] = [],
   ) {
-    const progress: AccountKeyRepairProgress = {
+    let progress: AccountKeyRepairProgress = {
       schemaVersion: ACCOUNT_KEY_REPAIR_PROGRESS_SCHEMA_VERSION,
       jobId,
       state: ACCOUNT_KEY_REPAIR_JOB_STATES.Running,
@@ -99,14 +201,22 @@ export class AccountKeyRepairProgressStore {
       // A worker can stop immediately after replacing the previous job.
       ...(resumableAccounts ? { resumableAccounts } : {}),
       totals: {
-        enabledAccounts: resumableAccounts?.length ?? 0,
-        eligibleAccounts: 0,
+        enabledAccounts: (resumableAccounts?.length ?? 0) + retained.length,
+        eligibleAccounts: retained.length,
         processedAccounts: 0,
       },
       summary: createEmptySummary(),
       results: [],
     }
 
+    for (const result of retained) {
+      // Only carry evidence. A new job cannot delete or import from the old session.
+      progress = appendResult(progress, {
+        ...result,
+        createdRefs: [],
+        invalidResources: [],
+      })
+    }
     return { progress, persisted: this.queueProgressReplacement(progress) }
   }
 
@@ -137,105 +247,7 @@ export class AccountKeyRepairProgressStore {
   ): Promise<void> {
     await this.update((prev) => {
       if (prev.state !== ACCOUNT_KEY_REPAIR_JOB_STATES.Running) return null
-      const nextResults = [...prev.results, result]
-
-      const nextSummary = { ...prev.summary }
-      switch (result.outcome) {
-        case ACCOUNT_KEY_REPAIR_OUTCOMES.Covered:
-        case ACCOUNT_KEY_REPAIR_OUTCOMES.Repaired:
-          nextSummary.complete += 1
-          break
-        case ACCOUNT_KEY_REPAIR_OUTCOMES.Partial:
-          nextSummary.partial += 1
-          break
-        case ACCOUNT_KEY_REPAIR_OUTCOMES.Blocked:
-          nextSummary.blocked += 1
-          break
-        case ACCOUNT_KEY_REPAIR_OUTCOMES.Skipped:
-          nextSummary.skipped += 1
-          break
-        case ACCOUNT_KEY_REPAIR_OUTCOMES.Failed:
-          nextSummary.failed += 1
-          break
-        default:
-          break
-      }
-
-      const isEligibleOutcome =
-        result.outcome !== ACCOUNT_KEY_REPAIR_OUTCOMES.Skipped
-      const coveredRequirements = result.requirementResults.filter(
-        ({ outcome }) =>
-          outcome === ACCOUNT_KEY_RECONCILIATION_OUTCOMES.Covered,
-      ).length
-      const createdRequirements = result.requirementResults.filter(
-        ({ outcome }) =>
-          outcome === ACCOUNT_KEY_RECONCILIATION_OUTCOMES.Created,
-      ).length
-      const blockedRequirements = result.requirementResults.filter(
-        ({ outcome }) =>
-          outcome ===
-            ACCOUNT_KEY_RECONCILIATION_OUTCOMES.BlockedIncompleteInventory ||
-          outcome === ACCOUNT_KEY_RECONCILIATION_OUTCOMES.BlockedInputRequired,
-      ).length
-      const rejectedRequirements = result.requirementResults.filter(
-        ({ outcome }) =>
-          outcome === ACCOUNT_KEY_RECONCILIATION_OUTCOMES.Rejected,
-      ).length
-      const uncertainRequirements = result.requirementResults.filter(
-        ({ outcome }) =>
-          outcome === ACCOUNT_KEY_RECONCILIATION_OUTCOMES.Uncertain ||
-          outcome === ACCOUNT_KEY_RECONCILIATION_OUTCOMES.CoveredAfterUncertain,
-      ).length
-      const renameApplied = result.renameResults.filter(
-        ({ outcome }) =>
-          outcome === ACCOUNT_KEY_REPAIR_MUTATION_OUTCOMES.Applied,
-      ).length
-      const renameRejected = result.renameResults.filter(
-        ({ outcome }) =>
-          outcome === ACCOUNT_KEY_REPAIR_MUTATION_OUTCOMES.Rejected,
-      ).length
-      const renameUncertain = result.renameResults.filter(
-        ({ outcome }) =>
-          outcome === ACCOUNT_KEY_REPAIR_MUTATION_OUTCOMES.Uncertain,
-      ).length
-
-      return {
-        ...prev,
-        pendingWrites: prev.pendingWrites?.filter(
-          (item) => item.accountId !== result.accountId,
-        ),
-        results: nextResults,
-        resumableAccounts: prev.resumableAccounts?.filter(
-          (target) => target.accountId !== result.accountId,
-        ),
-        ...(activeOrigins !== undefined ? { activeOrigins } : {}),
-        summary: {
-          ...nextSummary,
-          requirements:
-            prev.summary.requirements + result.requirementResults.length,
-          coveredRequirements:
-            prev.summary.coveredRequirements + coveredRequirements,
-          createdRequirements:
-            prev.summary.createdRequirements + createdRequirements,
-          blockedRequirements:
-            prev.summary.blockedRequirements + blockedRequirements,
-          rejectedRequirements:
-            prev.summary.rejectedRequirements + rejectedRequirements,
-          uncertainRequirements:
-            prev.summary.uncertainRequirements + uncertainRequirements,
-          invalidResources:
-            prev.summary.invalidResources + result.invalidResources.length,
-          renameApplied: prev.summary.renameApplied + renameApplied,
-          renameRejected: prev.summary.renameRejected + renameRejected,
-          renameUncertain: prev.summary.renameUncertain + renameUncertain,
-        },
-        totals: {
-          ...prev.totals,
-          processedAccounts: isEligibleOutcome
-            ? prev.totals.processedAccounts + 1
-            : prev.totals.processedAccounts,
-        },
-      }
+      return appendResult(prev, result, activeOrigins)
     })
   }
 

@@ -506,14 +506,6 @@ export async function runCheckins(options: {
       .filter((outcome) => isSuccessfulCheckinStatus(outcome.result.status))
       .map((outcome) => outcome.result.accountId)
 
-    const accountIdsToRefresh = checkinOutcomes
-      .filter(
-        (outcome) =>
-          !outcome.reused &&
-          outcome.result.status === CHECKIN_RESULT_STATUS.SUCCESS,
-      )
-      .map((outcome) => outcome.result.accountId)
-
     const analyticsSnapshots = buildAnalyticsSnapshots(
       allAccounts,
       accountDisplayNameById,
@@ -608,7 +600,7 @@ export async function runCheckins(options: {
     )
 
     await accountCheckinRunWorkflow.refreshAccountsAfterSuccessfulCheckins({
-      accountIds: accountIdsToRefresh,
+      outcomes: checkinOutcomes,
       force: true,
       tempWindowRequestSource,
       protectionBypassExecution,

@@ -49,7 +49,11 @@ import {
 } from "./repairCreatedRuntimeSecrets"
 import { getOriginKey } from "./repairOrigin"
 import { AccountKeyRepairProgressStore } from "./repairProgressStore"
-import { getRepairRetryTargets, repairTarget } from "./repairRecovery"
+import {
+  getRepairRetryTargets,
+  hasUncertainRepairWrite,
+  repairTarget,
+} from "./repairRecovery"
 import {
   ACCOUNT_KEY_REPAIR_MANAGED_SITE_IMPORT_RECEIPT_LIMIT,
   assertControlledManagedSiteImportRequest,
@@ -104,6 +108,7 @@ function getSkipReason(
 class AccountKeyRepairRunner {
   private readonly progressStore = new AccountKeyRepairProgressStore()
   private currentRun: Promise<void> | null = null
+  private restoring?: Promise<AccountKeyRepairProgress>
   private currentRunProgress: AccountKeyRepairProgress | null = null
   private currentAbortController: AbortController | null = null
 
@@ -120,13 +125,15 @@ class AccountKeyRepairRunner {
       return reservedRunProgress
     }
 
-    if (this.progressStore.current) {
-      return this.progressStore.current
-    }
-
-    const stored = await this.progressStore.read()
-
-    return await this.terminalizeInactiveRunningProgress(stored)
+    if (this.restoring) return this.restoring
+    if (this.progressStore.current) return this.progressStore.current
+    this.restoring = this.progressStore
+      .read()
+      .then((stored) => this.terminalizeInactiveRunningProgress(stored))
+      .finally(() => {
+        this.restoring = undefined
+      })
+    return this.restoring
   }
 
   async start(
@@ -144,6 +151,17 @@ class AccountKeyRepairRunner {
       }
       options = { ...options, accountIds: [...new Set(options.accountIds)] }
     }
+    // A cold Start can race the dialog's first read. Make an interrupted
+    // write visible before an unrelated job can replace its only record.
+    if (!this.progressStore.current || this.restoring) {
+      const restored = await this.getProgress()
+      if (
+        options.sourceJobId === undefined &&
+        restored.interrupted &&
+        restored.results.some(hasUncertainRepairWrite)
+      )
+        return restored
+    }
     // A terminal broadcast can make the retry button available before the
     // runner's finally block releases its reservation.
     if (
@@ -158,6 +176,7 @@ class AccountKeyRepairRunner {
       return await this.getProgress()
     }
 
+    let retained: AccountKeyRepairProgress["results"] = []
     let recoveryTargets: AccountKeyRepairProgress["resumableAccounts"]
     let recoveryAccounts: SiteAccount[] | undefined
     if (options.sourceJobId !== undefined) {
@@ -181,6 +200,7 @@ class AccountKeyRepairRunner {
       ) {
         throw new Error("stale_repair_selection")
       }
+      retained = source.results.filter(hasUncertainRepairWrite)
       const selected = new Set(ids)
       recoveryTargets = recoveryAccounts
         .filter((account) => selected.has(account.id))
@@ -194,6 +214,7 @@ class AccountKeyRepairRunner {
       safeRandomUUID("accountKeyRepair"),
       now,
       recoveryTargets,
+      retained,
     )
     const runPromise = initialPersist
       .then(async () => {
@@ -371,7 +392,8 @@ class AccountKeyRepairRunner {
         resumableAccounts: eligibleAccounts.map(repairTarget),
         totals: {
           ...prev.totals,
-          enabledAccounts: enabledAccounts.length,
+          enabledAccounts:
+            enabledAccounts.length + prev.totals.processedAccounts,
         },
       }))
       for (const { account, skipReason } of skipped) {
@@ -396,7 +418,8 @@ class AccountKeyRepairRunner {
         activeOrigins: activeOrigins(),
         totals: {
           ...prev.totals,
-          eligibleAccounts: eligibleAccounts.length,
+          eligibleAccounts:
+            eligibleAccounts.length + prev.totals.processedAccounts,
         },
       }))
       await runPerKeySequential({

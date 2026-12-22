@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { SITE_TYPES, type AccountSiteType } from "~/constants/siteType"
 import { executeAccountKeyRepair } from "~/services/accounts/accountKeyAutoProvisioning/accountRepairExecution"
+import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import {
   ACCOUNT_KEY_RECONCILIATION_INVENTORY_STATUSES,
   ACCOUNT_KEY_RECONCILIATION_OUTCOMES,
@@ -33,12 +34,14 @@ function pauseSiteRequests(retryAfter: string) {
 function startRepair(siteType: AccountSiteType = SITE_TYPES.NEW_API) {
   const controller = new AbortController()
   const recordResult = vi.fn(async () => {})
+  const account = buildSiteAccount({
+    site_url: origin,
+    site_type: siteType,
+  })
+  vi.spyOn(accountQueries, "getAccountById").mockResolvedValue(account)
   const run = executeAccountKeyRepair({
     jobId: "test",
-    account: buildSiteAccount({
-      site_url: origin,
-      site_type: siteType,
-    }),
+    account,
     accountName: "Test",
     abortSignal: controller.signal,
     options: {},

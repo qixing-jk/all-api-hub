@@ -448,12 +448,6 @@ describe("dailyBatch", () => {
       const successes = vi
         .spyOn(accountCheckinRunWorkflow, "recordStarPromotionCheckinSuccesses")
         .mockResolvedValue()
-      const refresh = vi
-        .spyOn(
-          accountCheckinRunWorkflow,
-          "refreshAccountsAfterSuccessfulCheckins",
-        )
-        .mockResolvedValue()
       if (runKind === "manual retry") await retryAccountForTest(account.id)
       else await (autoCheckinScheduler as any).runRetryCheckins()
       const status = schedulerTestState.storedStatus
@@ -472,7 +466,7 @@ describe("dailyBatch", () => {
         successes.mock.calls.reduce((sum, [count]) => sum + count, 0),
       ).toBe(0)
       expect(
-        refresh.mock.calls.flatMap(([request]) => request.accountIds),
+        mockedAccountStorage.refreshAccount.mock.calls.map(([id]) => id),
       ).toEqual([])
     },
   )
@@ -543,12 +537,6 @@ describe("dailyBatch", () => {
       const successes = vi
         .spyOn(accountCheckinRunWorkflow, "recordStarPromotionCheckinSuccesses")
         .mockResolvedValue()
-      const refresh = vi
-        .spyOn(
-          accountCheckinRunWorkflow,
-          "refreshAccountsAfterSuccessfulCheckins",
-        )
-        .mockResolvedValue()
       await runCheckinsForTest({ runType: AUTO_CHECKIN_RUN_TYPE.MANUAL })
       await runCheckinsForTest({ runType: AUTO_CHECKIN_RUN_TYPE.MANUAL })
       const status = schedulerTestState.storedStatus
@@ -570,7 +558,7 @@ describe("dailyBatch", () => {
         successes.mock.calls.reduce((sum, [count]) => sum + count, 0),
       ).toBe(1)
       expect(
-        refresh.mock.calls.flatMap(([request]) => request.accountIds),
+        mockedAccountStorage.refreshAccount.mock.calls.map(([id]) => id),
       ).toEqual([account.id])
     },
   )

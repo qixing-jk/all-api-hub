@@ -362,6 +362,39 @@ it("keeps different accounts parallel and admits a later independent attempt", a
   expect(checkIn).toHaveBeenCalledTimes(3)
 })
 
+it.each(["network", "authentication_required"] as const)(
+  "allows a fresh command after a manual %s read failure while preserving the original waiter",
+  async (reason) => {
+    const { input, status, checkIn, completion } = setup()
+    const batchQueue = createKeyedTaskQueue({ concurrency: 1 })
+    const hold = deferred<void>()
+    const blocker = batchQueue.run("blocker", () => hold.promise)
+    const request = { ...input, requireStatusConfirmationBeforeMutation: true }
+    const waiting = executeSelectedCheckIn({
+      ...request,
+      context: dailyContext,
+      batchQueue,
+    })
+    status!.mockResolvedValueOnce({
+      outcome: "unknown",
+      reason,
+      attemptedAt: Date.now(),
+    })
+    completion.resolve({ status: "success" })
+    const failed = await executeSelectedCheckIn(request)
+    const retry = await executeSelectedCheckIn(request)
+    hold.resolve()
+    await blocker
+    expect(await waiting).toMatchObject(failed)
+    expect(failed.kind).toBe(reason === "network" ? "blocked" : "skipped")
+    expect(retry).toMatchObject({
+      kind: "executed",
+      result: { status: "success" },
+    })
+    expect(checkIn).toHaveBeenCalledOnce()
+  },
+)
+
 it("shares one blocked status read without spending another retry attempt", async () => {
   const { input, status, checkIn } = setup()
   const entered = deferred<void>()

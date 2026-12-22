@@ -72,6 +72,7 @@ const mocks = vi.hoisted(() => {
     pendingStorageSets,
     sessionsByAccountId,
     StorageMock,
+    getAccountById: vi.fn(),
     getAllAccounts: vi.fn(),
     prepareCleanup: vi.fn(),
     finishCleanup: vi.fn(),
@@ -113,7 +114,10 @@ vi.mock("@plasmohq/storage", () => ({
 }))
 
 vi.mock("~/services/accounts/accountStorage/accountQueries", () => ({
-  accountQueries: { getAllAccounts: mocks.getAllAccounts },
+  accountQueries: {
+    getAllAccounts: mocks.getAllAccounts,
+    getAccountById: mocks.getAccountById,
+  },
 }))
 vi.mock("~/services/accounts/accountStorage/accountPresentation", () => ({
   accountPresentation: { convertToDisplayData: mocks.convertToDisplayData },
@@ -269,6 +273,12 @@ describe("accountKeyRepair", () => {
     mocks.pendingStorageSets.splice(0)
     mocks.sessionsByAccountId.clear()
     mocks.safeRandomUUID.mockReturnValue("job-123")
+    mocks.getAccountById.mockImplementation(
+      async (id: string) =>
+        (await mocks.getAllAccounts()).find(
+          (value: SiteAccount) => value.id === id,
+        ) ?? null,
+    )
     mocks.getAllAccounts.mockResolvedValue([])
     mocks.getSiteTypeCapabilities.mockImplementation((siteType: string) => ({
       siteType,
@@ -1137,6 +1147,35 @@ describe("accountKeyRepair", () => {
     )
   })
 
+  it.each(["disabled", "removed", "replaced", "unavailable", "no auth"])(
+    "does not open a queued repair when an account changes (%s)",
+    async (mode) => {
+      const account = buildRepairAccount("original", SITE_TYPES.NEW_API)
+      mocks.getAllAccounts.mockResolvedValue([account])
+      if (mode === "unavailable")
+        mocks.getAccountById.mockRejectedValueOnce(new Error("unavailable"))
+      else
+        mocks.getAccountById.mockResolvedValueOnce(
+          mode === "removed"
+            ? null
+            : mode === "disabled"
+              ? { ...account, disabled: true }
+              : mode === "no auth"
+                ? { ...account, authType: AuthTypeEnum.None }
+                : { ...account, site_url: account.site_url + "/other" },
+        )
+      const { accountKeyRepairRunner: runner } = await loadRepair()
+      await runner.start()
+      const progress = await waitForStoredState(
+        ACCOUNT_KEY_REPAIR_JOB_STATES.Completed,
+      )
+      expect(mocks.openKeyResources).not.toHaveBeenCalled()
+      expect(progress.results).toMatchObject([
+        { accountId: account.id, outcome: "failed" },
+      ])
+    },
+  )
+
   it("runs 32 origins for up to ten minutes per step regardless of stale preferences", async () => {
     const accounts = Array.from({ length: 33 }, (_, i) =>
       buildRepairAccount("origin-" + i, SITE_TYPES.NEW_API),
@@ -1422,6 +1461,35 @@ describe("accountKeyRepair", () => {
     }
   })
 
+  it("does not write after the selected account changes during inspection", async () => {
+    const account = buildRepairAccount("changed", SITE_TYPES.NEW_API)
+    mocks.getAllAccounts.mockResolvedValue([account])
+    const provision = vi.fn()
+    mocks.sessionsByAccountId.set(
+      account.id,
+      createSession({
+        inspect: async () => {
+          mocks.getAccountById.mockResolvedValueOnce({
+            ...account,
+            disabled: true,
+          })
+          return {
+            requirements: [automaticRequirement("default", "Default")],
+            items: [],
+          }
+        },
+        provision,
+      }),
+    )
+    const { accountKeyRepairRunner: runner } = await loadRepair()
+    await runner.start()
+    const progress = await waitForStoredState(
+      ACCOUNT_KEY_REPAIR_JOB_STATES.Completed,
+    )
+    expect(provision).not.toHaveBeenCalled()
+    expect(progress.pendingWrites ?? []).toEqual([])
+  })
+
   it("does not dispatch a write if its exclusion from resume cannot be saved", async () => {
     const account = buildRepairAccount("write", SITE_TYPES.NEW_API)
     const provision = vi.fn()
@@ -1503,7 +1571,11 @@ describe("accountKeyRepair", () => {
         mocks.storageMap.set(REPAIR_PROGRESS_STORAGE_KEY, snapshot)
         vi.resetModules()
         const restarted = await loadRepair()
-        progress = await restarted.accountKeyRepairRunner.getProgress()
+        const loading = restarted.accountKeyRepairRunner.getProgress()
+        const started = restarted.accountKeyRepairRunner.start()
+        progress = await loading
+        expect((await started).jobId).toBe(progress.jobId)
+        expect((await started).interrupted).toBe(true)
         expect(progress.interrupted).toBe(true)
       }
       expect(progress).toMatchObject({
@@ -1527,6 +1599,38 @@ describe("accountKeyRepair", () => {
           accountIds: [write.id],
         }),
       ).rejects.toThrow("stale_repair_selection")
+      if (reason === "cancel") {
+        mocks.safeRandomUUID.mockReturnValue("next")
+        mocks.sessionsByAccountId.set(
+          read.id,
+          createSession({
+            inspect: async () => ({ requirements: [], items: [] }),
+            provision: vi.fn(),
+          }),
+        )
+        const begun = await accountKeyRepairRunner.start({
+          sourceJobId: progress.jobId,
+          accountIds: [read.id],
+        })
+        expect(begun.results).toMatchObject([
+          { accountId: write.id, interruptedWrite: true },
+        ])
+        const complete = await waitForStoredState(
+          ACCOUNT_KEY_REPAIR_JOB_STATES.Completed,
+        )
+        expect(complete).toMatchObject({
+          results: [
+            { accountId: write.id, interruptedWrite: true },
+            { accountId: read.id },
+          ],
+          summary: { failed: 1 },
+          totals: {
+            enabledAccounts: 2,
+            eligibleAccounts: 2,
+            processedAccounts: 2,
+          },
+        })
+      }
       expect(provision).toHaveBeenCalledOnce()
     },
   )

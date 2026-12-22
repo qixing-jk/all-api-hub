@@ -1,3 +1,5 @@
+import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
+import { hasSameAccountRequestIdentity } from "~/services/accounts/identity/accountIdentity"
 import {
   ACCOUNT_KEY_RECONCILIATION_INVENTORY_STATUSES,
   ACCOUNT_KEY_RECONCILIATION_OUTCOMES,
@@ -5,9 +7,13 @@ import {
   type AccountKeyInventoryReconciliationResult,
 } from "~/services/accounts/keys/accountKeyInventoryReconciliation"
 import { createAccountApiRequestFromStoredAccount } from "~/services/accounts/utils/apiServiceRequest"
+import {
+  ACCOUNT_KEY_RESOURCE_FAILURE_CODES,
+  AccountKeyResourceError,
+} from "~/services/apiAdapters/contracts/accountKeyResource"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import { isTimeoutError } from "~/services/apiTransport/abortableTask"
-import type { SiteAccount } from "~/types"
+import { AuthTypeEnum, type SiteAccount } from "~/types"
 import type {
   AccountKeyRepairAccountResult,
   AccountKeyRepairRequirementResult,
@@ -122,7 +128,24 @@ export async function executeAccountKeyRepair({
     ...repairTarget(account),
     accountName,
   }
-  const steps = createRepairSteps(abortSignal, beforeWrite)
+  const readCurrentAccount = async () => {
+    const current = await accountQueries.getAccountById(account.id)
+    if (
+      !current ||
+      current.disabled ||
+      current.authType === AuthTypeEnum.None ||
+      !hasSameAccountRequestIdentity(current, account)
+    ) {
+      throw new AccountKeyResourceError({
+        code: ACCOUNT_KEY_RESOURCE_FAILURE_CODES.ResourceChanged,
+      })
+    }
+    return current
+  }
+  const steps = createRepairSteps(abortSignal, async () => {
+    await steps.runStep(readCurrentAccount)
+    await beforeWrite?.()
+  })
   const unavailable = (): AccountKeyRepairAccountResult => ({
     ...identity,
     outcome: ACCOUNT_KEY_REPAIR_OUTCOMES.Skipped,
@@ -144,7 +167,9 @@ export async function executeAccountKeyRepair({
       return unavailable()
     }
 
-    const { request } = createAccountApiRequestFromStoredAccount(account)
+    // Batch capacity may have delayed this account since selection.
+    const current = await steps.runStep(readCurrentAccount)
+    const { request } = createAccountApiRequestFromStoredAccount(current)
     const session = await steps.runStep((signal) =>
       keyResourceManagement.open(
         {

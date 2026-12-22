@@ -826,19 +826,27 @@ export async function executeSelectedCheckIn(
       input: next,
       promise: executeSelectedCheckInOnce(next, executionReceiptId)
         .then((result) => {
-          if (result.kind !== CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Executed)
-            return result
-          // Already registered waiters retain this receipt through their group.
-          // A new command after a definite manual failure gets its own attempt.
+          // Existing waiters retain the receipt. A fresh manual command may
+          // retry a pre-mutation failure, but must not replay an uncertain write.
+          const retryableCommand =
+            result.kind === CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Blocked ||
+            (result.kind === CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Skipped &&
+              (isAccountAccessFailure(result.reason) ||
+                result.reason ===
+                  CHECK_IN_EXECUTION_SKIP_REASONS.MethodUnsupported)) ||
+            (result.kind === CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Executed &&
+              result.result.status === CHECKIN_RESULT_STATUS.FAILED)
           if (
-            result.result.status === CHECKIN_RESULT_STATUS.FAILED &&
+            retryableCommand &&
             next.context.protectionBypassExecution.kind ===
               PROTECTION_BYPASS_EXECUTION_KINDS.UserCommand &&
             activeAccountExecutions.get(next.account.id) === group
           ) {
             activeAccountExecutions.delete(next.account.id)
           }
-          return { ...result, executionReceiptId }
+          return result.kind === CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Executed
+            ? { ...result, executionReceiptId }
+            : result
         })
         .catch((error) => {
           throw new CheckInExecutionError(error)

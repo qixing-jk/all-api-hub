@@ -190,7 +190,12 @@ describe("retryBatch", () => {
     )
     expect(schedulerTestState.storedStatus.pendingRetry).toBe(true)
     expect(refreshSpy).toHaveBeenCalledWith({
-      accountIds: ["success"],
+      outcomes: expect.arrayContaining([
+        expect.objectContaining({
+          result: expect.objectContaining({ accountId: "success" }),
+          matchesRefreshAccount: expect.any(Function),
+        }),
+      ]),
       force: true,
       tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Background,
       protectionBypassExecution: RETRY_EXECUTION,

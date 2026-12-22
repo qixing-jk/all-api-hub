@@ -110,7 +110,6 @@ export async function runRetryCheckins(
   const attemptedAccountIds: string[] = []
   const attemptedAccounts: typeof allAccounts = []
   const outcomes: AccountCheckinExecutionOutcome[] = []
-  const accountIdsToRefresh: string[] = []
   let successfulAttemptCount = 0
   const loginProviderOwners =
     await accountCheckinRunWorkflow.resolveLoginProviderOwners(allAccounts)
@@ -178,12 +177,6 @@ export async function runRetryCheckins(
     updates[accountId] = outcome.result
     if (isSuccessfulCheckinStatus(outcome.result.status)) {
       if (!outcome.reused) successfulAttemptCount++
-    }
-    if (
-      !outcome.reused &&
-      outcome.result.status === CHECKIN_RESULT_STATUS.SUCCESS
-    ) {
-      accountIdsToRefresh.push(outcome.result.accountId)
     }
   }
 
@@ -260,7 +253,7 @@ export async function runRetryCheckins(
     .map((result) => result.accountId)
 
   await accountCheckinRunWorkflow.refreshAccountsAfterSuccessfulCheckins({
-    accountIds: accountIdsToRefresh,
+    outcomes: verified,
     force: true,
     tempWindowRequestSource,
     protectionBypassExecution,
