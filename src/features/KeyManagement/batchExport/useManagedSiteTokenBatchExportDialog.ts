@@ -123,7 +123,7 @@ export function useManagedSiteTokenBatchExportDialog({
   const closeVerificationDialog = verification.closeDialog
   const session = useManagedSiteTokenBatchSession({
     isOpen,
-    runtimeKeySnapshotCurrent: !staleRuntimeKeyIds?.size,
+    staleRuntimeKeyIds,
     items,
     intent,
     managedSiteConfigFingerprint,
@@ -164,10 +164,17 @@ export function useManagedSiteTokenBatchExportDialog({
     if (isRunning) {
       for (const id of staleRuntimeKeyIds)
         runtimeKeyWrites.current.get(id)?.abort()
-    } else if (!executionResult) {
+    } else if (!executionResult && !retryItemIds.size) {
       onClose()
     }
-  }, [executionResult, isOpen, isRunning, onClose, staleRuntimeKeyIds])
+  }, [
+    executionResult,
+    isOpen,
+    isRunning,
+    onClose,
+    staleRuntimeKeyIds,
+    retryItemIds,
+  ])
   const [modeOverrides, setModeOverrides] = useState<
     Record<string, ManagedSiteTokenBatchImportMode>
   >({})
@@ -485,6 +492,7 @@ export function useManagedSiteTokenBatchExportDialog({
     isRunning,
     executionResult,
     retainedExecutionItems: session.retainedExecutionItems,
+    canRetry: session.canRetry,
     retryItemIds,
     isConfirmOpen,
     verifyingItemId,

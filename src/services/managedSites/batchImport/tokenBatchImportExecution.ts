@@ -5,6 +5,7 @@ import {
   type ResourceFailure,
 } from "~/services/apiAdapters/contracts/managedResourceNative"
 import { openNativeManagedChannelImportSession } from "~/services/apiAdapters/managedResources/channelImport"
+import { CreateCancelledBeforeDispatch } from "~/services/apiAdapters/managedResources/shared/createAttribution"
 import { readApiCredentialProfilesConfig } from "~/services/apiCredentialProfiles/storage/configReader"
 import { areCredentialSourcesCurrent } from "~/services/managedSites/batchImport/credentialSources"
 import { mapBatchImportWithConcurrency } from "~/services/managedSites/batchImport/tokenBatchImportConcurrency"
@@ -152,16 +153,15 @@ export async function executeManagedSiteTokenBatchExport(params: {
       executionItems,
       async (item): Promise<ManagedSiteTokenBatchExportExecutionItem> => {
         const runtimeKeySignal = params.runtimeKeySignals?.get(item.id)
-        if (runtimeKeySignal?.aborted) {
-          return {
-            id: item.id,
-            accountName: item.accountName,
-            runtimeKeyName: item.runtimeKeyName,
-            result: MANAGED_SITE_TOKEN_BATCH_EXPORT_EXECUTION_RESULTS.SKIPPED,
-            success: false,
-            skipped: true,
-          }
-        }
+        const skipped = (): ManagedSiteTokenBatchExportExecutionItem => ({
+          id: item.id,
+          accountName: item.accountName,
+          runtimeKeyName: item.runtimeKeyName,
+          result: MANAGED_SITE_TOKEN_BATCH_EXPORT_EXECUTION_RESULTS.SKIPPED,
+          success: false,
+          skipped: true,
+        })
+        if (runtimeKeySignal?.aborted) return skipped()
         const secretCollection = collectManagedResourceSecrets(
           target.config,
           item.draft,
@@ -211,6 +211,7 @@ export async function executeManagedSiteTokenBatchExport(params: {
             )
           }
         } catch (error) {
+          if (error instanceof CreateCancelledBeforeDispatch) return skipped()
           const message = secretCollection.complete
             ? toPrivateManagedSiteThrownErrorMessage(error, {
                 knownSecrets: secretCollection.knownSecrets,

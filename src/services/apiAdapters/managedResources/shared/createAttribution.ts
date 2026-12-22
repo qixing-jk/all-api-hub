@@ -10,6 +10,20 @@ import {
 
 const createAttributionTails = new Map<string, Promise<void>>()
 
+/** Only the code that has not yet called the provider can certify this outcome. */
+export class CreateCancelledBeforeDispatch extends Error {}
+
+/** Mark cancelled batch creates as skipped only during preparation, before any write. */
+export function rethrowCreatePreparationError(
+  error: unknown,
+  options?: ResourceOperationOptions,
+): never {
+  if (options?.finishCreateReadback && options.signal?.aborted) {
+    throw new CreateCancelledBeforeDispatch()
+  }
+  throw error
+}
+
 const withSerializedCreateAttribution = async <T>(
   attributionKey: string,
   operation: () => Promise<T>,
@@ -63,10 +77,15 @@ export async function attributeCreatedNativeResource<T>(input: {
   return await withSerializedCreateAttribution(
     input.attributionKey,
     async () => {
-      input.options?.signal?.throwIfAborted()
-      const before = await input.listInventory(input.options)
-      const existingIds = new Set(before.map(input.identity))
-      input.options?.signal?.throwIfAborted()
+      let existingIds: Set<string | number>
+      try {
+        input.options?.signal?.throwIfAborted()
+        const before = await input.listInventory(input.options)
+        existingIds = new Set(before.map(input.identity))
+        input.options?.signal?.throwIfAborted()
+      } catch (error) {
+        rethrowCreatePreparationError(error, input.options)
+      }
       const result = await input.create()
       if (result.outcome === MANAGED_SITE_MUTATION_OUTCOMES.Rejected) {
         return result

@@ -32,7 +32,6 @@ import { getManagedResourceRefKey } from "~/services/managedSites/managedResourc
 import { getManagedSiteLabel } from "~/services/managedSites/utils/managedSite"
 import {
   MANAGED_SITE_TOKEN_BATCH_IMPORT_MODES as IMPORT_MODES,
-  MANAGED_SITE_TOKEN_BATCH_EXPORT_EXECUTION_RESULTS,
   MANAGED_SITE_TOKEN_BATCH_IMPORT_SOURCES,
   MANAGED_SITE_TOKEN_BATCH_IMPORT_VERIFICATIONS,
 } from "~/types/managedSiteTokenBatchExport"
@@ -153,16 +152,7 @@ export function ManagedSiteTokenBatchExportDialog({
             selectedExecutableCount={dialog.executableSelection.selectedCount}
             hasInvalidImportGroups={dialog.hasInvalidImportGroups}
             importMode={dialog.importMode}
-            canRetry={
-              !staleRuntimeKeyIds?.size &&
-              Boolean(
-                dialog.executionResult?.items.some(
-                  (item) =>
-                    item.result ===
-                    MANAGED_SITE_TOKEN_BATCH_EXPORT_EXECUTION_RESULTS.FAILED,
-                ),
-              )
-            }
+            canRetry={dialog.canRetry}
             onClose={dialog.actions.close}
             onStart={dialog.actions.start}
             onRetry={dialog.actions.retry}

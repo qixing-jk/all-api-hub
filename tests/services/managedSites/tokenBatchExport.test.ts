@@ -11,6 +11,7 @@ import {
   ManagedResourceError,
 } from "~/services/apiAdapters/contracts/managedResourceNative"
 import type { ManagedSiteCapabilities } from "~/services/apiAdapters/contracts/managedSiteCapabilities"
+import { attributeCreatedNativeResource } from "~/services/apiAdapters/managedResources/shared/createAttribution"
 import type { NewApiToken } from "~/services/apiService/newApiFamily/tokenTypes"
 import { API_ERROR_CODES } from "~/services/apiTransport/errors"
 import { getManagedResourceRefKey } from "~/services/managedSites/managedResourceIdentity"
@@ -1489,6 +1490,55 @@ describe("managed-site token batch export", () => {
     expect(managedSite.submit).toHaveBeenCalledOnce()
     expect(managedSite.reconcile).toHaveBeenCalledOnce()
   })
+
+  it.each(["queued", "reading", "dispatched"])(
+    "distinguishes cancellation while %s during create attribution",
+    async (phase) => {
+      const controller = new AbortController()
+      const create = vi.fn(async () => {
+        controller.abort()
+        throw controller.signal.reason
+      })
+      const managedSite = buildService({
+        submit: vi.fn(async (_draft, options) => {
+          if (phase === "queued") controller.abort()
+          return attributeCreatedNativeResource({
+            attributionKey: "scope",
+            options,
+            listInventory: async () => {
+              if (phase === "reading") controller.abort()
+              return []
+            },
+            identity: (item: { id: number }) => item.id,
+            create,
+          })
+        }),
+      })
+      configureManagedSiteCapabilities(managedSite)
+      const { prepareManagedSiteTokenBatchExportPreview } =
+        await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
+      const { executeManagedSiteTokenBatchExport } =
+        await import("~/services/managedSites/batchImport/tokenBatchImportExecution")
+      const preview = await prepareManagedSiteTokenBatchExportPreview({
+        items: [buildAccountTokenInput()],
+      })
+      const id = atIndex(preview.items, 0).id
+      const result = await executeManagedSiteTokenBatchExport({
+        preview,
+        selectedItemIds: [id],
+        runtimeKeySignals: new Map([[id, controller.signal]]),
+      })
+      const dispatched = phase === "dispatched"
+      expect(create).toHaveBeenCalledTimes(Number(dispatched))
+      expect(managedSite.reconcile).toHaveBeenCalledTimes(Number(dispatched))
+      expect(result).toMatchObject({
+        attemptedCount: Number(dispatched),
+        uncertainCount: Number(dispatched),
+        skippedCount: Number(!dispatched),
+        items: [{ result: dispatched ? "uncertain" : "skipped" }],
+      })
+    },
+  )
 
   it("stops queued runtime key imports while retaining confirmed and uncertain writes", async () => {
     const controller = new AbortController()
