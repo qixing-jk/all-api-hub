@@ -73,40 +73,48 @@ const analyticsResultByCreateResult: Record<
   [createResults.InputRequired]: PRODUCT_ANALYTICS_RESULTS.Skipped,
 }
 
-/** Compare labels with collapsed whitespace, keeping the original IDs for selection. */
-function visibleGroupLabel(label: string) {
-  return label.trim().replace(/\s+/g, " ")
+/** Compare what is visible without modifying provider IDs or key names. */
+function visibleOptionLabel(label: string) {
+  return label
+    .replace(/\p{Default_Ignorable_Code_Point}/gu, "")
+    .normalize()
+    .trim()
+    .replace(/\s+/g, " ")
 }
 
-/** Reserve all literal IDs first so even an alias with its suffix cannot mask another option. */
-function buildKeyGroupLabels(
+/** Key names and aliases can both contain separators. Reserve the complete unaliased options. */
+function buildKeyOptions(
   groups: readonly string[],
-  groupDisplayNames?: Readonly<Record<string, string>>,
+  keys: readonly AccountRuntimeKey[],
+  displayNames?: Readonly<Record<string, string>>,
 ) {
-  const ids = new Set(groups)
-  const reserved = new Set(groups.map(visibleGroupLabel))
-  const labels = new Map<string, string>()
-  for (const id of ids) {
-    const name = resolveGroupDisplayName(id, groupDisplayNames)
-    if (name === id) continue
-    const label = `${name} (${id})`
-    const visible = visibleGroupLabel(label)
-    if (reserved.has(visible)) continue
-    reserved.add(visible)
-    labels.set(id, label)
+  /** Preserve the provider's ID alongside any distinct display name. */
+  function formatGroup(id: string) {
+    const alias = resolveGroupDisplayName(id, displayNames)
+    return alias === id ? id : `${alias} (${id})`
   }
-  return (id: string) => labels.get(id) ?? id
-}
+  const options = keys.length
+    ? keys.map(({ id, label, modelAccess }) => {
+        const ids = modelAccess.groups
+        return {
+          value: id,
+          plain: ids?.length ? `${label} · ${ids.join(", ")}` : label,
+          named: ids?.length
+            ? `${label} · ${ids.map(formatGroup).join(", ")}`
+            : label,
+        }
+      })
+    : groups.map((id) => ({ value: id, plain: id, named: formatGroup(id) }))
 
-/** Builds a compact label that disambiguates same-named keys across groups. */
-function getCompatibleRuntimeKeyLabel(
-  runtimeKey: AccountRuntimeKey,
-  formatGroup: (id: string) => string,
-) {
-  const groups = runtimeKey.modelAccess.groups
-  return groups?.length
-    ? `${runtimeKey.label} · ${groups.map(formatGroup).join(", ")}`
-    : runtimeKey.label
+  const reserved = new Set(
+    options.map(({ plain }) => visibleOptionLabel(plain)),
+  )
+  return options.map(({ value, plain, named }) => {
+    const visible = visibleOptionLabel(named)
+    if (reserved.has(visible)) return { value, label: plain }
+    reserved.add(visible)
+    return { value, label: named }
+  })
 }
 
 /**
@@ -241,15 +249,23 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
     compatibleGroups: props.compatibleGroups,
     onLateCreated: setLateCreation,
   })
-  const formatGroup = useMemo(
+  const keyOptions = useMemo(
     () =>
-      buildKeyGroupLabels(
-        compatibleRuntimeKeys.length
-          ? compatibleRuntimeKeys.flatMap((key) => key.modelAccess.groups ?? [])
-          : createGroupOptions,
+      buildKeyOptions(
+        createGroupOptions,
+        compatibleRuntimeKeys,
         groupDisplayNames,
       ),
-    [compatibleRuntimeKeys, createGroupOptions, groupDisplayNames],
+    [createGroupOptions, compatibleRuntimeKeys, groupDisplayNames],
+  )
+  const optionList = (
+    <SelectContent>
+      {keyOptions.map(({ value, label }) => (
+        <SelectItem key={value} value={value}>
+          {label}
+        </SelectItem>
+      ))}
+    </SelectContent>
   )
   const oneTimeSecret = lateCreation?.createdSecret ?? currentOneTimeSecret
   const oneTimeKeySaveAction = oneTimeSecret
@@ -491,20 +507,14 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
                               )}
                             />
                           </SelectTrigger>
-                          <SelectContent>
-                            {createGroupOptions.map((group) => (
-                              <SelectItem key={group} value={group}>
-                                {formatGroup(group)}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
+                          {optionList}
                         </Select>
                       ) : (
                         <div
                           id={createGroupSelectId}
                           className="flex min-h-(--density-control) items-center rounded-md border border-border bg-surface-subtle px-3 text-sm font-medium text-secondary-foreground dark:bg-card dark:text-foreground"
                         >
-                          {formatGroup(createGroupOptions[0] ?? "")}
+                          {keyOptions[0]?.label}
                         </div>
                       )}
                     </div>
@@ -574,16 +584,7 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
                         placeholder={t("modelList:keyDialog.selectPlaceholder")}
                       />
                     </SelectTrigger>
-                    <SelectContent>
-                      {compatibleRuntimeKeys.map((runtimeKey) => (
-                        <SelectItem key={runtimeKey.id} value={runtimeKey.id}>
-                          {getCompatibleRuntimeKeyLabel(
-                            runtimeKey,
-                            formatGroup,
-                          )}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
+                    {optionList}
                   </Select>
                 </div>
                 {requiresExplicitSelection && selectedRuntimeKeyId === null ? (

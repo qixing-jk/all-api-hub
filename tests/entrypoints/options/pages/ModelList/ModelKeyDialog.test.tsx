@@ -597,7 +597,15 @@ describe("ModelKeyDialog", () => {
   it.each([false, true])(
     "reserves literal group IDs before appending IDs to aliases (existing keys: %s)",
     async (existing) => {
-      const groups = ["default", "vip (default)", "other", "one", "Gold  (one)"]
+      const groups = [
+        "default",
+        "vip (default)",
+        "other",
+        "one",
+        "Gold  (one)",
+        "two",
+        "Gold\u200b (two)",
+      ]
       fetchAccountTokensMock.mockResolvedValueOnce(
         existing
           ? groups.map((group, i) => ({
@@ -616,7 +624,12 @@ describe("ModelKeyDialog", () => {
           account={ACCOUNT}
           modelId="gpt-4"
           modelEnableGroups={groups}
-          groupDisplayNames={{ default: "vip", other: "Standard", one: "Gold" }}
+          groupDisplayNames={{
+            default: "vip",
+            other: "Standard",
+            one: "Gold",
+            two: "Gold",
+          }}
         />,
       )
       await user.click(await screen.findByRole("combobox"))
@@ -627,6 +640,8 @@ describe("ModelKeyDialog", () => {
         "Standard (other)",
         "one",
         "Gold (one)",
+        "two",
+        "Gold\u200b (two)",
       ]) {
         expect(
           screen.getByRole("option", { name: prefix + label }),
@@ -647,6 +662,44 @@ describe("ModelKeyDialog", () => {
       }
     },
   )
+
+  it("disambiguates the complete key label when an alias includes the key separator", async () => {
+    fetchAccountTokensMock.mockResolvedValueOnce([
+      { ...TOKEN, id: 1, name: "Client", group: "default", key: "sk-first" },
+      {
+        ...TOKEN,
+        id: 2,
+        name: "Client · Pro",
+        group: "vip (default)",
+        key: "sk-second",
+      },
+    ])
+    const user = userEvent.setup()
+    const writeText = vi
+      .spyOn(navigator.clipboard, "writeText")
+      .mockResolvedValue(undefined)
+    render(
+      <ModelKeyDialog
+        isOpen
+        onClose={() => {}}
+        account={ACCOUNT}
+        modelId="gpt-4"
+        modelEnableGroups={["default", "vip (default)"]}
+        groupDisplayNames={{ default: "Pro · vip" }}
+      />,
+    )
+    await user.click(await screen.findByRole("combobox"))
+    expect(
+      screen.getByRole("option", { name: "Client · default" }),
+    ).toBeVisible()
+    await user.click(
+      screen.getByRole("option", { name: "Client · Pro · vip (default)" }),
+    )
+    await user.click(
+      screen.getByRole("button", { name: "common:actions.copyKey" }),
+    )
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("sk-second"))
+  })
 
   it("copies the runtime key selected from multiple compatible options", async () => {
     fetchAccountTokensMock.mockResolvedValueOnce([
