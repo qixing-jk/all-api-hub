@@ -423,7 +423,7 @@ describe("managed-site token batch export", () => {
       const result = await executeManagedSiteTokenBatchExport({
         preview,
         selectedItemIds: [runtimeKey.id],
-        runtimeKeySignal: controller.signal,
+        runtimeKeySignals: new Map([[runtimeKey.id, controller.signal]]),
         mode: "reuse",
       })
       expect(result).toMatchObject({
@@ -1524,11 +1524,14 @@ describe("managed-site token batch export", () => {
     const result = await executeManagedSiteTokenBatchExport({
       preview,
       selectedItemIds: preview.items.map((item) => item.id),
-      runtimeKeySignal: controller.signal,
+      runtimeKeySignals: new Map(
+        preview.items.map(({ id }) => [id, controller.signal]),
+      ),
     })
     expect(managedSite.submit).toHaveBeenCalledTimes(2)
     expect(managedSite.submit).toHaveBeenCalledWith(expect.anything(), {
       signal: controller.signal,
+      finishCreateReadback: true,
     })
     expect(managedSite.reconcile).toHaveBeenCalledOnce()
     expect(result).toMatchObject({

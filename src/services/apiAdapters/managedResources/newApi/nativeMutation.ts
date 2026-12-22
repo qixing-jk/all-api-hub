@@ -12,7 +12,10 @@ import {
 import type { NewApiNativeConfig } from "~/services/apiAdapters/managedResources/newApi/nativeConfig"
 import { newApiChannelOperations } from "~/services/apiAdapters/managedResources/newApi/operations"
 import { throwIfNewApiResourceOperationAborted } from "~/services/apiAdapters/managedResources/newApi/resourceUtils"
-import { attributeCreatedNativeResource } from "~/services/apiAdapters/managedResources/shared/createAttribution"
+import {
+  attributeCreatedNativeResource,
+  createReadbackOptions,
+} from "~/services/apiAdapters/managedResources/shared/createAttribution"
 import { resolveCredentialPatch } from "~/services/apiAdapters/managedResources/shared/credentialListEditor"
 import {
   MANAGED_SITE_MUTATION_COMPLETIONS,
@@ -59,10 +62,10 @@ export const createChannel = async (
     basePayload.multi_key_mode = draft.multiKeyMode ?? "random"
   }
   const result = await attributeCreatedNativeResource({
-    signal: options?.signal,
+    options,
     attributionKey: `${SITE_TYPES.NEW_API}:${nativeConfig.scopeKey}`,
-    listInventory: async () =>
-      (await listCompleteChannelInventory(nativeConfig, options)).items,
+    listInventory: async (readOptions) =>
+      (await listCompleteChannelInventory(nativeConfig, readOptions)).items,
     create: async () =>
       await channels.create(
         nativeConfig.config,
@@ -77,7 +80,12 @@ export const createChannel = async (
       ),
     identity: (item) => item.id,
   })
-  return await verifyAdvancedSave(nativeConfig, draft, result, options)
+  return await verifyAdvancedSave(
+    nativeConfig,
+    draft,
+    result,
+    createReadbackOptions(options),
+  )
 }
 
 const applyUpdate = (

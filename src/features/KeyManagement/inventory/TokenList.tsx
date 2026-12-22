@@ -185,7 +185,7 @@ export function TokenList(props: TokenListProps) {
     selectedVisibleCount,
     visibleSelectionChecked,
     selectedEntries,
-    isBatchExportSnapshotEligible,
+    staleRuntimeKeyIds,
     getSelectionProps,
     toggleFilteredSelection,
     clearSelection,
@@ -203,7 +203,7 @@ export function TokenList(props: TokenListProps) {
   const batchExportDialog = (
     <ManagedSiteTokenBatchExportDialog
       isOpen={batchExportOpen}
-      runtimeKeySnapshotCurrent={isBatchExportSnapshotEligible}
+      staleRuntimeKeyIds={staleRuntimeKeyIds}
       onClose={closeBatchExportDialog}
       items={batchExportItems}
       intent={MANUAL_MANAGED_SITE_BATCH_IMPORT_INTENT}

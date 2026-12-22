@@ -714,6 +714,66 @@ describe("TokenList batch export selection", () => {
     expect(mockExecuteManagedSiteTokenBatchExport).not.toHaveBeenCalled()
   })
 
+  it("continues confirmed writes when a key excluded in preview disappears", async () => {
+    const user = userEvent.setup()
+    const pending = createDeferred<void>()
+    const execute =
+      mockExecuteManagedSiteTokenBatchExport.getMockImplementation()!
+    mockExecuteManagedSiteTokenBatchExport.mockImplementationOnce(
+      async (params) => {
+        await pending.promise
+        return execute(params)
+      },
+    )
+    const onSuccess = vi.fn()
+    const { rerender } = renderTokenList({
+      onManagedSiteImportSuccess: onSuccess,
+    })
+    await user.click(
+      await screen.findByRole("checkbox", {
+        name: "keyManagement:batchManagedSiteExport.selection.visible",
+      }),
+    )
+    await user.click(
+      screen.getByRole("button", {
+        name: /keyManagement:batchManagedSiteExport.actions.open/,
+      }),
+    )
+    await user.click(
+      await screen.findByRole("checkbox", { name: "Account 1 / Token 2" }),
+    )
+    await user.click(
+      screen.getByTestId(
+        KEY_MANAGEMENT_TEST_IDS.managedSiteBatchExportStartButton,
+      ),
+    )
+    const confirm = await screen.findByRole("dialog", {
+      name: "keyManagement:batchManagedSiteExport.confirm.title",
+    })
+    await user.click(
+      within(confirm).getByRole("button", {
+        name: "keyManagement:batchManagedSiteExport.actions.start",
+      }),
+    )
+    rerender(
+      <TokenList
+        {...defaultProps}
+        tokens={[token1]}
+        onManagedSiteImportSuccess={onSuccess}
+      />,
+    )
+    const params = atIndex(
+      mockExecuteManagedSiteTokenBatchExport.mock.calls,
+      0,
+    )[0]
+    expect(params.selectedItemIds).toHaveLength(1)
+    expect(
+      params.runtimeKeySignals.get(params.selectedItemIds[0]).aborted,
+    ).toBe(false)
+    await act(async () => pending.resolve())
+    expect(onSuccess).toHaveBeenCalledOnce()
+  })
+
   it.each(["created", "failed", "uncertain"] as const)(
     "keeps a confirmed %s result when a service key rotates mid-import",
     async (result) => {
@@ -769,11 +829,11 @@ describe("TokenList batch export selection", () => {
       expect(
         screen.queryByText("keyManagement:batchManagedSiteExport.title"),
       ).toBeVisible()
-      const { runtimeKeySignal } = atIndex(
+      const { runtimeKeySignals, selectedItemIds } = atIndex(
         mockExecuteManagedSiteTokenBatchExport.mock.calls,
         0,
       )[0]
-      expect(runtimeKeySignal.aborted).toBe(true)
+      expect(runtimeKeySignals.get(selectedItemIds[0]).aborted).toBe(true)
       await act(async () => pending.resolve())
       if (result === "uncertain") {
         rerender(<TokenList {...defaultProps} inventoryUnavailable />)

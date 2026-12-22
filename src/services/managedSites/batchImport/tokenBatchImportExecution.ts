@@ -70,7 +70,7 @@ export async function executeManagedSiteTokenBatchExport(params: {
   preview: ManagedSiteTokenBatchExportPreview
   selectedItemIds: string[]
   credentialSessionSignal?: AbortSignal
-  runtimeKeySignal?: AbortSignal
+  runtimeKeySignals?: ReadonlyMap<string, AbortSignal>
   mode?: ManagedSiteTokenBatchImportMode
   resourceNamesByItemId?: Readonly<Record<string, string>>
   targetsByGroupId?: Readonly<Record<string, ManagedResourceRef | null>>
@@ -139,9 +139,6 @@ export async function executeManagedSiteTokenBatchExport(params: {
     }
   }
   const signal = sources.length ? params.credentialSessionSignal : undefined
-  // A stale runtime key cancels writes, not the collection of settled results.
-  const writeSignal = signal ?? params.runtimeKeySignal
-  const writeOptions = writeSignal ? [{ signal: writeSignal }] : []
   const reconcileBestEffort = async () => {
     try {
       await nativeImportSessionResult.session?.reconcile()
@@ -154,7 +151,8 @@ export async function executeManagedSiteTokenBatchExport(params: {
     executedItems = await mapBatchImportWithConcurrency(
       executionItems,
       async (item): Promise<ManagedSiteTokenBatchExportExecutionItem> => {
-        if (params.runtimeKeySignal?.aborted) {
+        const runtimeKeySignal = params.runtimeKeySignals?.get(item.id)
+        if (runtimeKeySignal?.aborted) {
           return {
             id: item.id,
             accountName: item.accountName,
@@ -191,6 +189,8 @@ export async function executeManagedSiteTokenBatchExport(params: {
           }
         }
         let mutation: ManagedSiteMutationResult<unknown>
+        const writeSignal = signal ?? runtimeKeySignal
+        const writeOptions = writeSignal ? [{ signal: writeSignal }] : []
         try {
           if (item.importTarget) {
             if (!nativeImportSessionResult.session.append)
@@ -205,7 +205,9 @@ export async function executeManagedSiteTokenBatchExport(params: {
           } else {
             mutation = await nativeImportSessionResult.session.submit(
               item.draft,
-              ...writeOptions,
+              ...(runtimeKeySignal
+                ? [{ signal: runtimeKeySignal, finishCreateReadback: true }]
+                : writeOptions),
             )
           }
         } catch (error) {

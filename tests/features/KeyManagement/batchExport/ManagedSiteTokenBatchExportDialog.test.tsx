@@ -3936,6 +3936,79 @@ describe("ManagedSiteTokenBatchExportDialog", () => {
     ).toBeVisible()
   })
 
+  it("restores the receipt when rotation invalidates a pending retry preview", async () => {
+    const user = userEvent.setup()
+    const pending = createDeferred<typeof preview>()
+    mockPreparePreview
+      .mockResolvedValueOnce(preview)
+      .mockReturnValueOnce(pending.promise)
+    mockExecuteBatchExport.mockResolvedValueOnce({
+      totalSelected: 2,
+      attemptedCount: 2,
+      createdCount: 1,
+      failedCount: 1,
+      uncertainCount: 0,
+      skippedCount: 0,
+      items: preview.items.map(
+        ({ id, accountName, runtimeKeyName }, index) => ({
+          id,
+          accountName,
+          runtimeKeyName,
+          result: index ? "failed" : "created",
+          success: !index,
+          skipped: false,
+        }),
+      ),
+    })
+    const onClose = vi.fn()
+    const onCompleted = vi.fn()
+    const items = preview.items.map(({ id }) => ({
+      account,
+      runtimeKey: { ...runtimeKey, id },
+    }))
+    const dialog = (ids: string[]) => (
+      <ManagedSiteTokenBatchExportDialog
+        isOpen
+        onClose={onClose}
+        items={items}
+        onCompleted={onCompleted}
+        staleRuntimeKeyIds={new Set(ids)}
+      />
+    )
+    const { rerender } = render(dialog([]))
+    await screen.findByText("Account 1 / Token 1")
+    await user.click(
+      screen.getByRole("button", {
+        name: "keyManagement:batchManagedSiteExport.actions.start",
+      }),
+    )
+    await user.click(getBatchImportConfirmButton())
+    await user.click(
+      await screen.findByTestId(
+        "key-management-managed-site-batch-export-retry-button",
+      ),
+    )
+    await waitFor(() => expect(mockPreparePreview).toHaveBeenCalledTimes(2))
+    rerender(dialog([preview.items[1]!.id]))
+    expect(onClose).not.toHaveBeenCalled()
+    expect(mockPreparePreview.mock.calls[1]![0].signal.aborted).toBe(true)
+    await act(async () => pending.resolve(preview))
+    for (const status of ["success", "failed"]) {
+      expect(
+        screen.getByText(
+          `keyManagement:batchManagedSiteExport.results.status.${status}`,
+        ),
+      ).toBeVisible()
+    }
+    expect(
+      screen.queryByTestId(
+        "key-management-managed-site-batch-export-retry-button",
+      ),
+    ).toBeNull()
+    expect(mockExecuteBatchExport).toHaveBeenCalledOnce()
+    expect(onCompleted).toHaveBeenCalledOnce()
+  })
+
   it("retries only failed rows and keeps confirmed successes visible", async () => {
     const user = userEvent.setup()
     const firstResult = {

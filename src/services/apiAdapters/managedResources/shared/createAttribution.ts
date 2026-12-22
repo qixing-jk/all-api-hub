@@ -1,4 +1,7 @@
-import { MANAGED_RESOURCE_FAILURE_CODES } from "~/services/apiAdapters/contracts/managedResourceNative"
+import {
+  MANAGED_RESOURCE_FAILURE_CODES,
+  type ResourceOperationOptions,
+} from "~/services/apiAdapters/contracts/managedResourceNative"
 import {
   MANAGED_SITE_MUTATION_COMPLETIONS,
   MANAGED_SITE_MUTATION_OUTCOMES,
@@ -45,21 +48,25 @@ const unresolvedCreatedIdentity = <T>(
   },
 })
 
+/** Only detach source cancellation for read-only verification after a successful create. */
+export const createReadbackOptions = (options?: ResourceOperationOptions) =>
+  options?.finishCreateReadback ? { ...options, signal: undefined } : options
+
 /** Attributes one create response that omitted its new resource identity. */
 export async function attributeCreatedNativeResource<T>(input: {
   attributionKey: string
-  signal?: AbortSignal
-  listInventory(): Promise<readonly T[]>
+  options?: ResourceOperationOptions
+  listInventory(options?: ResourceOperationOptions): Promise<readonly T[]>
   create(): Promise<ManagedSiteMutationResult<unknown>>
   identity(item: T): string | number
 }): Promise<ManagedSiteMutationResult<T>> {
   return await withSerializedCreateAttribution(
     input.attributionKey,
     async () => {
-      input.signal?.throwIfAborted()
-      const before = await input.listInventory()
+      input.options?.signal?.throwIfAborted()
+      const before = await input.listInventory(input.options)
       const existingIds = new Set(before.map(input.identity))
-      input.signal?.throwIfAborted()
+      input.options?.signal?.throwIfAborted()
       const result = await input.create()
       if (result.outcome === MANAGED_SITE_MUTATION_OUTCOMES.Rejected) {
         return result
@@ -72,7 +79,9 @@ export async function attributeCreatedNativeResource<T>(input: {
         return withoutUnknownData
       }
       try {
-        const after = await input.listInventory()
+        const after = await input.listInventory(
+          createReadbackOptions(input.options),
+        )
         const created = after.filter(
           (item) => !existingIds.has(input.identity(item)),
         )

@@ -57,7 +57,7 @@ export function ManagedSiteTokenBatchExportDialog({
   isPopup,
   onClose,
   items,
-  runtimeKeySnapshotCurrent,
+  staleRuntimeKeyIds,
   intent,
   onCompleted,
 }: ManagedSiteTokenBatchExportDialogProps) {
@@ -72,7 +72,7 @@ export function ManagedSiteTokenBatchExportDialog({
     isPopup,
     onClose,
     items,
-    runtimeKeySnapshotCurrent,
+    staleRuntimeKeyIds,
     intent,
     onCompleted,
     t,
@@ -154,7 +154,7 @@ export function ManagedSiteTokenBatchExportDialog({
             hasInvalidImportGroups={dialog.hasInvalidImportGroups}
             importMode={dialog.importMode}
             canRetry={
-              runtimeKeySnapshotCurrent !== false &&
+              !staleRuntimeKeyIds?.size &&
               Boolean(
                 dialog.executionResult?.items.some(
                   (item) =>
@@ -200,7 +200,7 @@ export function ManagedSiteTokenBatchExportDialog({
                 disabled={
                   dialog.isLoadingPreview ||
                   dialog.isRunning ||
-                  runtimeKeySnapshotCurrent === false
+                  Boolean(staleRuntimeKeyIds?.size)
                 }
               />
             </div>

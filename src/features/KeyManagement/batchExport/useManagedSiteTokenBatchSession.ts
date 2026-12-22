@@ -65,7 +65,7 @@ export function useManagedSiteTokenBatchSession({
   closeVerificationDialog,
 }: {
   isOpen: boolean
-  runtimeKeySnapshotCurrent?: boolean
+  runtimeKeySnapshotCurrent: boolean
   items: ManagedSiteTokenBatchExportItemInput[]
   intent: ManagedSiteBatchImportIntent
   managedSiteConfigFingerprint: string
@@ -75,12 +75,16 @@ export function useManagedSiteTokenBatchSession({
   const [isRunning, setIsRunning] = useState(false)
   const [executionResult, setExecutionResult] =
     useState<ManagedSiteTokenBatchExportExecutionResult | null>(null)
+  const [retryItemIds, setRetryItemIds] = useState<Set<string>>(new Set())
+  const showRetryReceipt =
+    requestedOpen &&
+    !runtimeKeySnapshotCurrent &&
+    !isRunning &&
+    retryItemIds.size > 0
   // Never start preview work for an already stale selection.
   const isOpen =
     requestedOpen &&
-    (runtimeKeySnapshotCurrent !== false ||
-      isRunning ||
-      executionResult !== null)
+    (runtimeKeySnapshotCurrent || isRunning || executionResult !== null)
   const [preview, setPreview] =
     useState<ManagedSiteTokenBatchExportPreview | null>(null)
   const [activeIntent, setActiveIntent] =
@@ -104,7 +108,6 @@ export function useManagedSiteTokenBatchSession({
     useState<ManagedSiteBatchExecutionFailure | null>(null)
   const [isTargetChanged, setIsTargetChanged] = useState(false)
   const [isConfirmOpen, setIsConfirmOpen] = useState(false)
-  const [retryItemIds, setRetryItemIds] = useState<Set<string>>(new Set())
   const [refreshKey, setRefreshKey] = useState(0)
   const [verifyingItemId, setVerifyingItemId] = useState<string | null>(null)
   const workflowSignalRef = useRef<AbortSignal | null>(null)
@@ -182,6 +185,9 @@ export function useManagedSiteTokenBatchSession({
   }, [closeVerificationDialog, isOpen, isVerificationDialogOpen])
 
   useEffect(() => {
+    // The retry preview and its workflow have been cancelled. Keep only the
+    // previous receipt until the operator closes the dialog.
+    if (showRetryReceipt) return
     if (!isOpen) {
       setPreview(null)
       setSelectedIds(new Set())
@@ -301,7 +307,13 @@ export function useManagedSiteTokenBatchSession({
     })()
 
     return () => previewController.abort()
-  }, [activeIntent, isOpen, managedSiteConfigFingerprint, refreshKey])
+  }, [
+    activeIntent,
+    isOpen,
+    managedSiteConfigFingerprint,
+    refreshKey,
+    showRetryReceipt,
+  ])
 
   const executableItems = useMemo(
     () =>
@@ -608,23 +620,25 @@ export function useManagedSiteTokenBatchSession({
     }
   }
   return {
-    preview,
+    preview: showRetryReceipt ? retryBaselinePreviewRef.current : preview,
     activeIntent,
     selectedIds,
     modelOptions,
-    previewError,
+    previewError: showRetryReceipt ? null : previewError,
     executionFailure,
     isTargetChanged,
-    isLoadingPreview,
-    previewLoadOrigin,
+    isLoadingPreview: !showRetryReceipt && isLoadingPreview,
+    previewLoadOrigin: showRetryReceipt ? null : previewLoadOrigin,
     isRunning,
-    executionResult,
+    executionResult: showRetryReceipt
+      ? retryBaselineRef.current
+      : executionResult,
     retainedExecutionItems:
       retryBaselineRef.current?.items.filter(
         (item) => !retryItemIds.has(item.id),
       ) ?? [],
     retryItemIds,
-    isConfirmOpen,
+    isConfirmOpen: !showRetryReceipt && isConfirmOpen,
     verifyingItemId,
     selectedExecutionIds,
     executableItems,

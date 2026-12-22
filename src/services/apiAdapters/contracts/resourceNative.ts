@@ -76,6 +76,8 @@ export type ResourceSecretReplacementBlockReason =
 
 export type ResourceOperationOptions = {
   signal?: AbortSignal
+  /** Source invalidation stops pending writes but must not interrupt an accepted create's readback. */
+  finishCreateReadback?: boolean
   operationContext?: ApiOperationContext
 }
 

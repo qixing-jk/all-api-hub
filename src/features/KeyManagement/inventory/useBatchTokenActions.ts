@@ -35,25 +35,30 @@ function toBatchItem({
   return { account: runtimeKey.account as DisplaySiteData, runtimeKey }
 }
 
-/** Reject a frozen preview if a key rotates while the gateway choice is saving. */
-function isGatewaySnapshotCurrent(
+/** Identify exactly which frozen sources can no longer be submitted. */
+function getStaleRuntimeKeyIds(
   items: ResolvedManagedSiteTokenBatchExportItemInput[],
   eligibleEntries: KeyManagementEntry[],
 ) {
-  if (!items.length) return true
+  const stale = new Set<string>()
+  if (!items.length) return stale
   const current = new Map(
     eligibleEntries.map((entry) => [entry.runtimeKey.id, entry]),
   )
-  return items.every(({ account, runtimeKey }) => {
+  for (const { account, runtimeKey } of items) {
     const entry = current.get(runtimeKey.id)
-    if (!entry || entry.runtimeKey.secret !== runtimeKey.secret) return false
-    const next = toBatchItem(entry)
-    return (
+    const next = entry && toBatchItem(entry)
+    if (
+      !next ||
+      next.runtimeKey.secret !== runtimeKey.secret ||
       createAccountRuntimeKeyExportSource(next.account, next.runtimeKey)
-        .cacheKey ===
-      createAccountRuntimeKeyExportSource(account, runtimeKey).cacheKey
-    )
-  })
+        .cacheKey !==
+        createAccountRuntimeKeyExportSource(account, runtimeKey).cacheKey
+    ) {
+      stale.add(runtimeKey.id)
+    }
+  }
+  return stale
 }
 
 interface BatchTokenActionsInput {
@@ -118,8 +123,8 @@ export function useBatchTokenActions({
     if (invalidated) setKiloSelections([])
   }
 
-  const isBatchExportSnapshotEligible = useMemo(
-    () => isGatewaySnapshotCurrent(batchExportItems, eligibleEntries),
+  const staleRuntimeKeyIds = useMemo(
+    () => getStaleRuntimeKeyIds(batchExportItems, eligibleEntries),
     [batchExportItems, eligibleEntries],
   )
 
@@ -188,7 +193,7 @@ export function useBatchTokenActions({
     batchExportItems,
     isBatchApiProfilesSaving,
     ...selection,
-    isBatchExportSnapshotEligible,
+    staleRuntimeKeyIds,
     openBatchExportDialog,
     closeBatchExportDialog,
     handleBatchSaveToApiProfiles,

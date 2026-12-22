@@ -54,7 +54,7 @@ export interface ManagedSiteTokenBatchExportDialogProps {
   isPopup?: boolean
   onClose: () => void
   items: ManagedSiteTokenBatchExportItemInput[]
-  runtimeKeySnapshotCurrent?: boolean
+  staleRuntimeKeyIds?: ReadonlySet<string>
   intent?: ManagedSiteBatchImportIntent
   onCompleted?: (
     result: ManagedSiteTokenBatchExportExecutionResult,
@@ -99,7 +99,7 @@ export function useManagedSiteTokenBatchExportDialog({
   isPopup = false,
   onClose,
   items,
-  runtimeKeySnapshotCurrent,
+  staleRuntimeKeyIds,
   intent = DEFAULT_MANAGED_SITE_TOKEN_BATCH_IMPORT_INTENT,
   onCompleted,
   t,
@@ -123,7 +123,7 @@ export function useManagedSiteTokenBatchExportDialog({
   const closeVerificationDialog = verification.closeDialog
   const session = useManagedSiteTokenBatchSession({
     isOpen,
-    runtimeKeySnapshotCurrent,
+    runtimeKeySnapshotCurrent: !staleRuntimeKeyIds?.size,
     items,
     intent,
     managedSiteConfigFingerprint,
@@ -158,13 +158,16 @@ export function useManagedSiteTokenBatchExportDialog({
     handleItemModelsChange,
   } = session
   // Source changes stop stale writes, but the workflow still owns their results.
-  const runtimeKeyWrites = useRef<AbortController | null>(null)
+  const runtimeKeyWrites = useRef(new Map<string, AbortController>())
   useLayoutEffect(() => {
-    if (isOpen && runtimeKeySnapshotCurrent === false) {
-      if (isRunning) runtimeKeyWrites.current?.abort()
-      else if (!executionResult) onClose()
+    if (!isOpen || !staleRuntimeKeyIds?.size) return
+    if (isRunning) {
+      for (const id of staleRuntimeKeyIds)
+        runtimeKeyWrites.current.get(id)?.abort()
+    } else if (!executionResult) {
+      onClose()
     }
-  }, [executionResult, isOpen, isRunning, onClose, runtimeKeySnapshotCurrent])
+  }, [executionResult, isOpen, isRunning, onClose, staleRuntimeKeyIds])
   const [modeOverrides, setModeOverrides] = useState<
     Record<string, ManagedSiteTokenBatchImportMode>
   >({})
@@ -331,8 +334,17 @@ export function useManagedSiteTokenBatchExportDialog({
       return
     }
 
-    const writes = runtimeKeySnapshotCurrent ? new AbortController() : null
-    runtimeKeyWrites.current = writes
+    // A grouped draft writes all its keys together. Other groups remain independent.
+    const signals = new Map<string, AbortSignal>()
+    runtimeKeyWrites.current.clear()
+    if (staleRuntimeKeyIds) {
+      for (const group of importGroups) {
+        const controller = new AbortController()
+        for (const id of group.itemIds)
+          runtimeKeyWrites.current.set(id, controller)
+        signals.set(group.id, controller.signal)
+      }
+    }
     session.beginExecution()
     const analyticsContext = getBatchExportAnalyticsContext(isPopup)
     const managedSiteBatchImportSource = getBatchExportAnalyticsSource(
@@ -343,7 +355,7 @@ export function useManagedSiteTokenBatchExportDialog({
       const result = await executeManagedSiteTokenBatchExport({
         preview,
         selectedItemIds: selectedExecutionIds,
-        ...(writes ? { runtimeKeySignal: writes.signal } : {}),
+        ...(signals.size ? { runtimeKeySignals: signals } : {}),
         ...(signal && preview.items.some((item) => item.credentialSource)
           ? { credentialSessionSignal: signal }
           : {}),
