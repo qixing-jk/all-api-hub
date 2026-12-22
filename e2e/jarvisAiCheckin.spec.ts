@@ -192,9 +192,9 @@ for (const scenario of Object.values(SCENARIOS)) {
     extensionDir,
     page,
   }) => {
+    await stubLlmMetadataIndex(context)
     const worker = await getServiceWorker(context)
     const id = "jarvis-fixture"
-    await stubLlmMetadataIndex(context)
     const { calls, isChecked } = await mockPerks(context, scenario)
     const methodId = AUTO_CHECKIN_METHOD_IDS.JarvisAiDailyCheckIn
     await seedStoredAccounts(worker, [
@@ -216,7 +216,7 @@ for (const scenario of Object.values(SCENARIOS)) {
       refreshOnOpen: false,
       autoCheckin: {
         ...DEFAULT_PREFERENCES.autoCheckin!,
-        globalEnabled: false,
+        globalEnabled: scenario === SCENARIOS.Banned,
         pretriggerDailyOnUiOpen: false,
         notifyUiOnCompletion: true,
       },
@@ -465,6 +465,18 @@ for (const scenario of Object.values(SCENARIOS)) {
         id: "jarvis-banned-redetect",
       })
       expect(calls.slice(beforeRedetect)).toEqual([statusRequest])
+      await page.getByRole("tab", { name: /Account readiness/ }).click()
+      await expect(row).toContainText(disabledMessage)
+      await expect(row).not.toContainText(
+        "This site currently has check-in turned off.",
+      )
+      await captureVisualViews({
+        page,
+        ready: row,
+        captureTarget: page.getByRole("table"),
+        extensionDir,
+        id: "jarvis-banned-readiness",
+      })
     }
     if (scenario === SCENARIOS.Capped || scenario === SCENARIOS.Invalid) {
       if (scenario === SCENARIOS.Capped)

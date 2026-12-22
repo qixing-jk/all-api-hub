@@ -68,6 +68,10 @@ export const jarvisAiProvider = withSub2ApiCheckInExecution({
         site,
         {
           status: CHECKIN_RESULT_STATUS.SUCCESS,
+          // A reset during page loading can move a confirmed claim to the next site day.
+          grantDay: current?.observation.checkedInToday
+            ? current.observation.periodKey
+            : admission.day,
           messageKey: !receipt.capped
             ? messages.checkinSuccessful
             : receipt.amount === 0

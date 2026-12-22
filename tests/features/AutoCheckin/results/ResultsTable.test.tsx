@@ -106,12 +106,15 @@ vi.mock("~/components/ui", async (importOriginal) => {
   }
 })
 
-const failedResult: CheckinAccountResult = {
+const accountResult = {
   accountId: "account-private-id",
   accountName: "Private Account",
+  timestamp: Date.UTC(2026, 4, 13, 1, 0, 0),
+}
+const failedResult: CheckinAccountResult = {
+  ...accountResult,
   status: CHECKIN_RESULT_STATUS.FAILED,
   messageKey: "autoCheckin:providerFallback.checkinFailed",
-  timestamp: Date.UTC(2026, 4, 13, 1, 0, 0),
 }
 
 const confirmedAward = (
@@ -150,6 +153,82 @@ const confirmedAward = (
 })
 
 describe("AutoCheckin ResultsTable", () => {
+  it.each([
+    { amount: "0", label: "capped", display: "$0.00" },
+    { amount: "2", label: "partial", display: "+$2.00" },
+  ] as const)(
+    "shows the JarvisAI $label credit without claiming an extra grant",
+    async ({ amount, label, display }) => {
+      const i18n = await createResourceTestI18n({
+        en: { autoCheckin: autoCheckinLocale, account: accountLocale },
+      })
+      render(
+        <I18nextProvider i18n={i18n}>
+          <ResultsTable
+            currencyType={CURRENCIES.USD}
+            exchangeRateByAccountId={{ [accountResult.accountId]: 7 }}
+            results={[
+              {
+                ...accountResult,
+                methodId: AUTO_CHECKIN_METHOD_IDS.JarvisAiDailyCheckIn,
+                status: CHECKIN_RESULT_STATUS.SUCCESS,
+                messageKey: `autoCheckin:providerJarvisAi.${label}`,
+                awards: [
+                  confirmedAward({
+                    amount: observeAmount(
+                      amount,
+                      confirmedAward().amount.source,
+                      1000,
+                    ),
+                  }),
+                ],
+              },
+            ]}
+          />
+        </I18nextProvider>,
+        { withUserPreferencesProvider: false, withThemeProvider: false },
+      )
+      expect(await screen.findByText(display)).toBeVisible()
+      expect(
+        screen.getByText(autoCheckinLocale.providerJarvisAi[label]),
+      ).toBeVisible()
+      if (amount === "0") {
+        expect(screen.getByText("No credit added")).toBeVisible()
+        expect(screen.queryByText("Credited")).toBeNull()
+      } else expect(screen.getByText("Credited")).toBeVisible()
+    },
+  )
+
+  it("keeps account restrictions distinct from site-wide pauses in results", () => {
+    const disabled = {
+      ...accountResult,
+      status: CHECKIN_RESULT_STATUS.SKIPPED,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED,
+      messageKey: "autoCheckin:skipReasons.method_disabled",
+    } as const
+    render(
+      <ResultsTable
+        results={[
+          {
+            ...disabled,
+            methodId: AUTO_CHECKIN_METHOD_IDS.JarvisAiDailyCheckIn,
+          },
+          {
+            ...disabled,
+            accountId: "other",
+            methodId: AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
+          },
+        ]}
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    expect(
+      screen.getByText("autoCheckin:providerJarvisAi.disabled"),
+    ).toBeVisible()
+    expect(
+      screen.getByText("autoCheckin:skipReasons.method_disabled"),
+    ).toBeVisible()
+  })
   it.each([
     { walletId: "another-provider:promotional", described: true },
     { walletId: undefined, described: true },

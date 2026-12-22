@@ -280,8 +280,13 @@ export default function ResultsTable({
               <TableRow className="border-border hover:bg-transparent">
                 {sortableHeader(SORTABLE_RESULT_COLUMNS.AccountName)}
                 {sortableHeader(SORTABLE_RESULT_COLUMNS.Status)}
-                <TableHead className="h-auto px-4 py-density-3 text-xs font-medium tracking-wider text-muted-foreground uppercase [@container(max-width:47.999rem)]:sr-only [@container(min-width:64rem)]:px-6">
-                  {t("execution.table.message")}
+                <TableHead
+                  aria-label={t("execution.table.message")}
+                  className="h-auto px-4 py-density-3 text-xs font-medium tracking-wider text-muted-foreground uppercase [@container(max-width:47.999rem)]:sr-only [@container(min-width:64rem)]:px-6"
+                >
+                  <span className="[@container(max-width:47.999rem)]:hidden">
+                    {t("execution.table.message")}
+                  </span>
                 </TableHead>
                 {sortableHeader(SORTABLE_RESULT_COLUMNS.Timestamp)}
                 <TableHead

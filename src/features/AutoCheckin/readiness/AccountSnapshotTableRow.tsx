@@ -17,9 +17,7 @@ import { CheckInRedetectionButton } from "~/features/CheckIn/CheckInRedetectionB
 import { CheckInFeedbackButton } from "~/features/CheckInFeedback/CheckInFeedbackButton"
 import { cn } from "~/lib/utils"
 import {
-  AUTO_CHECKIN_SKIP_REASON,
   CHECKIN_RESULT_STATUS,
-  translateAutoCheckinSkipReason,
   type AutoCheckinAccountSnapshot,
 } from "~/types/autoCheckin"
 
@@ -34,7 +32,7 @@ export default function AccountSnapshotTableRow({
   onCheckInUpdated,
 }: AccountSnapshotTableRowProps) {
   const { t } = useTranslation("autoCheckin")
-  const reason = getAutoCheckinSnapshotStatusReason(snapshot)
+  const reason = getAutoCheckinSnapshotStatusReason(snapshot, t)
   const readinessCategory = getAutoCheckinSnapshotReadinessCategory(snapshot)
   const readinessLabels: Record<SnapshotReadinessFilter, string> = {
     [SNAPSHOT_READINESS_FILTER.ALL]: t("snapshot.filters.readinessAll"),
@@ -161,12 +159,7 @@ export default function AccountSnapshotTableRow({
         <div className="space-y-density-1-5">
           {statusBadge}
           {reason && (
-            <div className="text-xs text-muted-foreground">
-              {snapshot.skipReason ===
-              AUTO_CHECKIN_SKIP_REASON.DAILY_BALANCE_FULL
-                ? t("providerFallback.openMindsFullHint")
-                : translateAutoCheckinSkipReason(t, reason)}
-            </div>
+            <div className="text-xs text-muted-foreground">{reason}</div>
           )}
         </div>
       </TableCell>

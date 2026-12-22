@@ -8,7 +8,12 @@ import {
   CHECK_IN_SELECTION_MODES,
 } from "~/constants/checkIn"
 import { SITE_TYPES } from "~/constants/siteType"
+import { accountConfigStore } from "~/services/accounts/accountStorage/accountConfigStore"
+import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
+import { CURRENT_CONFIG_VERSION } from "~/services/accounts/migrations/accountDataMigration"
 import { API_ERROR_CODES } from "~/services/apiTransport/errors"
+import { buildAutoCheckinAccountSnapshot } from "~/services/checkin/autoCheckin/accountSnapshot"
+import { executeAccountCheckin } from "~/services/checkin/autoCheckin/execution/accountExecution"
 import { executeSelectedCheckIn } from "~/services/checkin/autoCheckin/methods"
 import { autoCheckinMethodRegistry } from "~/services/checkin/autoCheckin/providers"
 import { getCheckInFeedbackStatusRoutes } from "~/services/checkin/autoCheckin/providers/feedbackRoutes"
@@ -166,6 +171,21 @@ describe("JarvisAI perks", () => {
     expect(calls).toEqual([])
   })
 
+  it("keeps the disabled method in readiness before any check-in run", () => {
+    const restricted = structuredClone(account)
+    restricted.checkIn.methodKnowledge.methods[methodId]!.status = {
+      outcome: "known",
+      availability: "disabled",
+      evidence: { source: "probe", observedAt: Date.now() },
+    }
+    expect(buildAutoCheckinAccountSnapshot(restricted, "Jarvis")).toMatchObject(
+      {
+        skipReason: "method_disabled",
+        disabledMethodId: methodId,
+      },
+    )
+  })
+
   it("uses the ordinary demo receipt in a scheduled run and shares concurrent execution", async () => {
     const calls = fixture(profile, { amount: 340, streak: 3 })
     const results = await Promise.all([execute(true), execute(true)])
@@ -183,6 +203,38 @@ describe("JarvisAI perks", () => {
     expect(pageFetch.mock.calls[0]?.[0]).toMatchObject({
       task: { params: { fetchUrl: origin + claimPath } },
     })
+  })
+  it("requires fresh day evidence even when called without an execution session", async () => {
+    const calls = fixture()
+    const provider = autoCheckinMethodRegistry.resolveById(methodId)!.provider
+    const context = {
+      tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Background,
+      protectionBypassExecution: userCommandExecution(
+        PROTECTION_BYPASS_USER_COMMANDS.ManualCheckin,
+      ),
+    }
+    expect(await provider.checkIn(account, context)).toMatchObject({
+      status: "failed",
+      reasonCode: "status_unavailable",
+    })
+    expect(calls).toEqual([])
+    const statusProof = await provider.getStatus!({
+      account,
+      observedAt: Date.now(),
+    })
+    if (statusProof?.outcome !== "known")
+      throw new Error("Expected a dated status")
+    expect(
+      await provider.checkIn(account, { ...context, statusProof }),
+    ).toMatchObject({
+      status: "success",
+      awards: [{ amount: { value: "16" } }],
+    })
+    expect(calls).toEqual([
+      "GET " + statusPath,
+      "POST " + claimPath,
+      "GET " + statusPath,
+    ])
   })
 
   it.each(["global disabled", "account deleted"])(
@@ -352,6 +404,37 @@ describe("JarvisAI perks", () => {
       },
     })
     expect(calls.at(-1)).toBe("GET " + statusPath)
+  })
+  it("dates the saved grant by the checked server day when the page crosses midnight", async () => {
+    const calls = fixture(profile, { amount: 17, streak: 4 }, "20261223")
+    const saved = { ...account, configVersion: CURRENT_CONFIG_VERSION }
+    await accountConfigStore.mutate((config) => {
+      config.accounts = [saved]
+      return { changed: true, result: undefined }
+    })
+    const { result } = await executeAccountCheckin(
+      saved,
+      saved.site_name,
+      TEMP_WINDOW_REQUEST_SOURCES.Background,
+      userCommandExecution(PROTECTION_BYPASS_USER_COMMANDS.ManualCheckin),
+    )
+    expect(result).toMatchObject({
+      status: "success",
+      siteDay: "2026-12-23",
+      awards: [{ amount: { value: "17" } }],
+    })
+    const updated = await accountQueries.getAccountById(saved.id)
+    expect(
+      updated?.checkIn.methodKnowledge.methods[methodId]?.status,
+    ).toMatchObject({
+      today: "checked",
+      evidence: { periodKey: "2026-12-23" },
+    })
+    expect(calls).toEqual([
+      "GET " + statusPath,
+      "POST " + claimPath,
+      "GET " + statusPath,
+    ])
   })
   it("does not confirm a lost receipt from a different server day", async () => {
     fixture(profile, {}, "20261223")

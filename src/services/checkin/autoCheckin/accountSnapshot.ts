@@ -85,6 +85,10 @@ export function buildAutoCheckinAccountSnapshot(
         : undefined,
     skipReason,
     ...(skipReason === AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED &&
+    detectionEnabled
+      ? { disabledMethodId: selectionState.methodId }
+      : {}),
+    ...(skipReason === AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED &&
     selectedStatus?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
     selectedStatus.availabilityMessage
       ? { skipMessage: selectedStatus.availabilityMessage }

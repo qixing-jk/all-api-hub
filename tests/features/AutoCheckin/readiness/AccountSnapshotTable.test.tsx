@@ -2,6 +2,7 @@ import { screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
+import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import AccountSnapshotTable from "~/features/AutoCheckin/readiness/AccountSnapshotTable"
 import {
   AUTO_CHECKIN_SKIP_REASON,
@@ -25,6 +26,65 @@ const renderSnapshotTable = (snapshots: AutoCheckinAccountSnapshot[]) =>
   })
 
 describe("AutoCheckin AccountSnapshotTable", () => {
+  it("shows and searches for an account restriction separately from a site pause", async () => {
+    const user = userEvent.setup()
+    const paused = {
+      accountId: "paused",
+      accountName: "Paused site",
+      siteType: "sub2api",
+      detectionEnabled: true,
+      autoCheckinEnabled: true,
+      providerAvailable: true,
+      skipReason: AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED,
+    } as const
+    renderSnapshotTable([
+      paused,
+      {
+        ...paused,
+        accountId: "restricted",
+        accountName: "Restricted account",
+        disabledMethodId: AUTO_CHECKIN_METHOD_IDS.JarvisAiDailyCheckIn,
+      },
+    ])
+    expect(
+      screen.getByText("autoCheckin:providerJarvisAi.disabled"),
+    ).toBeVisible()
+    expect(
+      screen.getByText("autoCheckin:skipReasons.method_disabled"),
+    ).toBeVisible()
+    await user.type(screen.getByRole("textbox"), "providerJarvisAi")
+    expect(screen.getByText("Restricted account")).toBeVisible()
+    expect(screen.queryByText("Paused site")).toBeNull()
+  })
+
+  it.each([CHECKIN_RESULT_STATUS.FAILED, CHECKIN_RESULT_STATUS.UNCERTAIN])(
+    "shows a manual JarvisAI %s reason when participation is off",
+    (status) => {
+      const account = { accountId: "manual", accountName: "Manual" }
+      renderSnapshotTable([
+        {
+          ...account,
+          siteType: "sub2api",
+          detectionEnabled: true,
+          autoCheckinEnabled: false,
+          providerAvailable: true,
+          skipReason: AUTO_CHECKIN_SKIP_REASON.AUTO_CHECKIN_DISABLED,
+          lastResult: {
+            ...account,
+            methodId: AUTO_CHECKIN_METHOD_IDS.JarvisAiDailyCheckIn,
+            ...(status === CHECKIN_RESULT_STATUS.UNCERTAIN
+              ? { status, reconciliation: "unknown" as const }
+              : { status }),
+            reasonCode: AUTO_CHECKIN_SKIP_REASON.CHECKIN_UNCONFIRMED,
+            timestamp: 1,
+          },
+        },
+      ])
+      expect(
+        screen.getByText("autoCheckin:skipReasons.checkin_unconfirmed"),
+      ).toBeVisible()
+    },
+  )
   it.each([true, false])(
     "uses spending advice only for a current full balance (current: %s)",
     (current) => {
