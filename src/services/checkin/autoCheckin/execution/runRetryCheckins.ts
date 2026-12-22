@@ -2,8 +2,9 @@ import { accountQueries } from "~/services/accounts/accountStorage/accountQuerie
 import { buildAccountDisplayNameMap } from "~/services/accounts/utils/accountDisplayName"
 import { logger } from "~/services/checkin/autoCheckin/diagnostics"
 import {
-  revalidateCheckinGrants,
+  withVerifiedCheckinGrants,
   type AccountCheckinExecutionOutcome,
+  type VerifiedCheckinGrants,
 } from "~/services/checkin/autoCheckin/execution/accountExecution"
 import { accountCheckinRunWorkflow } from "~/services/checkin/autoCheckin/execution/runAccountWorkflow"
 import type { AutoCheckinRetryScheduling } from "~/services/checkin/autoCheckin/execution/runContracts"
@@ -167,31 +168,30 @@ export async function runRetryCheckins(
     outcomes.push(outcome)
   }
 
-  const { outcomes: verified, changedSubjects } = await revalidateCheckinGrants(
-    attemptedAccounts,
-    outcomes,
-  )
-  for (const outcome of verified) {
-    const { accountId } = outcome.result
-    // This account spent one of the day's attempts, whatever the outcome.
-    if (!outcome.reused) attemptedAccountIds.push(accountId)
-    updates[accountId] = outcome.result
-    if (isSuccessfulCheckinStatus(outcome.result.status)) {
-      if (!outcome.reused) successfulAttemptCount++
+  const publish = ({
+    outcomes: verified,
+    changedSubjects,
+  }: VerifiedCheckinGrants) => {
+    for (const outcome of verified) {
+      const { accountId } = outcome.result
+      // This account spent one of the day's attempts, whatever the outcome.
+      if (!outcome.reused) attemptedAccountIds.push(accountId)
+      updates[accountId] = outcome.result
+      if (isSuccessfulCheckinStatus(outcome.result.status)) {
+        if (!outcome.reused) successfulAttemptCount++
+      }
+      if (
+        !outcome.reused &&
+        outcome.result.status === CHECKIN_RESULT_STATUS.SUCCESS
+      ) {
+        accountIdsToRefresh.push(outcome.result.accountId)
+      }
     }
-    if (
-      !outcome.reused &&
-      outcome.result.status === CHECKIN_RESULT_STATUS.SUCCESS
-    ) {
-      accountIdsToRefresh.push(outcome.result.accountId)
-    }
-  }
 
-  // Derived from the stored status inside the update so a run that persisted
-  // while this one was executing is not reverted. The result carries what was
-  // persisted to the notifications and analytics below.
-  const { ok: persisted, result: retryOutcome } =
-    await autoCheckinStorage.updateStatus((current) => {
+    // Derived from the stored status inside the update so a run that persisted
+    // while this one was executing is not reverted. The result carries what was
+    // persisted to the notifications and analytics below.
+    return autoCheckinStorage.updateStatus((current) => {
       const currentResults = selectCurrentRunResults(
         current?.perAccount,
         updates,
@@ -246,6 +246,9 @@ export async function runRetryCheckins(
         },
       }
     })
+  }
+  const { ok: persisted, result: retryOutcome } =
+    await withVerifiedCheckinGrants(attemptedAccounts, outcomes, publish)
 
   await accountCheckinRunWorkflow.recordStarPromotionCheckinSuccesses(
     successfulAttemptCount,

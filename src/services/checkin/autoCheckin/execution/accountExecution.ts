@@ -70,45 +70,53 @@ export type AccountCheckinExecutionOutcome = {
   matchesGrantSubject?: (current: SiteAccount) => boolean
 }
 
-/** Check the execution subjects once per batch, just before publishing history. */
-export async function revalidateCheckinGrants(
+export type VerifiedCheckinGrants = {
+  outcomes: AccountCheckinExecutionOutcome[]
+  changedSubjects: ReadonlySet<string>
+}
+
+/**
+ * Only grants need serialization with identity edits. Acquire the account
+ * lock before the status lock and release both before refresh or notification.
+ */
+export function withVerifiedCheckinGrants<T>(
   accounts: readonly SiteAccount[],
   outcomes: AccountCheckinExecutionOutcome[],
-) {
+  publish: (verified: VerifiedCheckinGrants) => Promise<T>,
+): Promise<T> {
   const changedSubjects = new Set<string>()
   if (!outcomes.some((outcome) => outcome.matchesGrantSubject))
-    return { outcomes, changedSubjects }
+    return publish({ outcomes, changedSubjects })
   const original = new Map(accounts.map((account) => [account.id, account]))
-  const latest = new Map(
-    (await accountQueries.getAllAccounts()).map((account) => [
-      account.id,
-      account,
-    ]),
-  )
-  const verified = outcomes.map((outcome): AccountCheckinExecutionOutcome => {
-    if (!outcome.matchesGrantSubject) return outcome
-    const { accountId, accountName, timestamp } = outcome.result
-    const before = original.get(accountId)
-    const current = latest.get(accountId)
-    if (before && !outcome.matchesGrantSubject(before))
+  return accountCheckInState.withLockedCheckInAccounts((currentAccounts) => {
+    const latest = new Map(
+      currentAccounts.map((account) => [account.id, account]),
+    )
+    const verified = outcomes.map((outcome): AccountCheckinExecutionOutcome => {
+      if (!outcome.matchesGrantSubject) return outcome
+      const { accountId, accountName, timestamp } = outcome.result
+      const before = original.get(accountId)
+      const current = latest.get(accountId)
+      if (before && !outcome.matchesGrantSubject(before))
+        changedSubjects.add(accountId)
+      // A storage read failure alone must not erase a confirmed grant.
+      if (!current || outcome.matchesGrantSubject(current)) return outcome
       changedSubjects.add(accountId)
-    // A storage read failure alone must not erase a confirmed grant.
-    if (!current || outcome.matchesGrantSubject(current)) return outcome
-    changedSubjects.add(accountId)
-    const reasonCode = AUTO_CHECKIN_SKIP_REASON.ACCOUNT_UNAVAILABLE
-    return {
-      ...outcome,
-      result: {
-        accountId,
-        accountName,
-        timestamp,
-        status: CHECKIN_RESULT_STATUS.SKIPPED,
-        reasonCode,
-        messageKey: getAutoCheckinSkipReasonTranslationKey(reasonCode),
-      },
-    }
+      const reasonCode = AUTO_CHECKIN_SKIP_REASON.ACCOUNT_UNAVAILABLE
+      return {
+        ...outcome,
+        result: {
+          accountId,
+          accountName,
+          timestamp,
+          status: CHECKIN_RESULT_STATUS.SKIPPED,
+          reasonCode,
+          messageKey: getAutoCheckinSkipReasonTranslationKey(reasonCode),
+        },
+      }
+    })
+    return publish({ outcomes: verified, changedSubjects })
   })
-  return { outcomes: verified, changedSubjects }
 }
 
 /** Confirmation owns grant-day attribution; observation time still orders result history. */

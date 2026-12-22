@@ -237,6 +237,10 @@ vi.mock("~/services/accounts/accountStorage/accountQueries", () => ({
 }))
 vi.mock("~/services/accounts/accountStorage/accountCheckInState", () => ({
   accountCheckInState: {
+    withLockedCheckInAccounts: (async (publish) =>
+      publish(
+        await accountStorage.getAllAccounts(),
+      )) satisfies typeof accountStorage.withLockedCheckInAccounts,
     updateAccount: vi.fn(),
     markAccountAsSiteCheckedIn: vi.fn(),
     prepareAccountForSelectedCheckIn: vi.fn(),

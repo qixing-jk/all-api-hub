@@ -10,7 +10,7 @@ import {
   AWARD_TARGETS,
 } from "~/services/amounts/financialConstants"
 import { accountAward } from "~/services/checkin/autoCheckin/awards"
-import { revalidateCheckinGrants } from "~/services/checkin/autoCheckin/execution/accountExecution"
+import { withVerifiedCheckinGrants } from "~/services/checkin/autoCheckin/execution/accountExecution"
 import {
   buildAccountSnapshot,
   buildSkippedSnapshotResult,
@@ -18,6 +18,7 @@ import {
   selectCurrentRunResults,
   updateSnapshotWithResult,
 } from "~/services/checkin/autoCheckin/execution/runResults"
+import { CHECKIN_RESULT_STATUS } from "~/types/autoCheckin"
 import * as dayKey from "~/utils/core/dayKey"
 import {
   mockedAccountStorage,
@@ -59,6 +60,26 @@ describe("execution/runResults", () => {
     },
   )
 
+  it("skips the account read when publishing results with no grants", async () => {
+    const account = buildSiteAccount()
+    const result = {
+      accountId: account.id,
+      accountName: "Original",
+      status: CHECKIN_RESULT_STATUS.ALREADY_CHECKED,
+      timestamp: 100,
+    }
+    const published = await withVerifiedCheckinGrants(
+      [account],
+      [{ result }],
+      async (verified) => verified,
+    )
+    expect(published).toEqual({
+      outcomes: [{ result }],
+      changedSubjects: new Set(),
+    })
+    expect(mockedAccountStorage.getAllAccounts).not.toHaveBeenCalled()
+  })
+
   it("keeps a fresher result after an identity edit and leaves unrelated rows alone", async () => {
     const original = buildSiteAccount({ id: "a" })
     const current = structuredClone(original)
@@ -66,18 +87,18 @@ describe("execution/runResults", () => {
     const grant = {
       accountId: original.id,
       accountName: "Original",
-      status: "success",
+      status: CHECKIN_RESULT_STATUS.SUCCESS,
       timestamp: 100,
       executionReceiptId: "old",
     } as const
     const other = {
       accountId: "b",
       accountName: "B",
-      status: "skipped",
+      status: CHECKIN_RESULT_STATUS.SKIPPED,
       timestamp: 100,
     } as const
     mockedAccountStorage.getAllAccounts.mockResolvedValueOnce([current])
-    const { outcomes, changedSubjects } = await revalidateCheckinGrants(
+    const { outcomes, changedSubjects } = await withVerifiedCheckinGrants(
       [original],
       [
         {
@@ -86,6 +107,7 @@ describe("execution/runResults", () => {
         },
         { result: other },
       ],
+      async (verified) => verified,
     )
     const newer = { ...grant, timestamp: 101, executionReceiptId: "new" }
     expect(

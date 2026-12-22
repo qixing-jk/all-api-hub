@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { fakeBrowser } from "wxt/testing/fake-browser"
 
 import {
   AUTO_CHECKIN_METHOD_IDS,
@@ -8,10 +9,13 @@ import {
   CHECK_IN_SELECTION_MODES,
 } from "~/constants/checkIn"
 import { SITE_TYPES } from "~/constants/siteType"
+import { accountConfigStore } from "~/services/accounts/accountStorage/accountConfigStore"
+import { accountRefresh } from "~/services/accounts/accountStorage/accountRefresh"
 import {
   AccountUpdateUserTimestampMode,
   applySiteAccountUpdates,
 } from "~/services/accounts/editing/accountDefaults"
+import { CURRENT_CONFIG_VERSION } from "~/services/accounts/migrations/accountDataMigration"
 import { fetchApiResponse } from "~/services/apiTransport/request"
 import { buildAutoCheckinAccountSnapshot } from "~/services/checkin/autoCheckin/accountSnapshot"
 import { normalizeCheckInConfigV7 } from "~/services/checkin/autoCheckin/configuration/configCodec"
@@ -24,9 +28,19 @@ import {
   getCheckInResetTimeZone,
   NON_REPEAT_SAFE_CHECKIN_METHOD_IDS,
 } from "~/services/checkin/autoCheckin/providers/registry"
+import {
+  retryAutoCheckinAccount,
+  runAutoCheckinNow,
+  triggerAutoCheckinRetryAlarmNow,
+} from "~/services/checkin/autoCheckin/scheduling/schedulerMessaging"
+import { autoCheckinStorage } from "~/services/checkin/autoCheckin/storage"
+import { AUTO_CHECKIN_STORAGE_KEYS } from "~/services/core/storageKeys"
+import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
+import { userPreferences } from "~/services/preferences/userPreferences"
 import { PROTECTION_BYPASS_USER_COMMANDS } from "~/services/protectionBypass/contracts"
 import { AuthTypeEnum } from "~/types"
 import { TEMP_WINDOW_REQUEST_SOURCES } from "~/types/tempWindowFetch"
+import { formatLocalDayKey } from "~/utils/core/dayKey"
 import { userCommandExecution } from "~~/tests/services/protectionBypass/fixtures"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
 
@@ -35,6 +49,11 @@ vi.mock("~/services/apiTransport/request", async (importOriginal) => ({
   fetchApiResponse: vi.fn(),
 }))
 const origin = "https://openminds.one"
+const grantRun = {
+  Batch: "batch",
+  ManualRetry: "manual retry",
+  AutomaticRetry: "automatic retry",
+} as const
 const methodId = AUTO_CHECKIN_METHOD_IDS.OpenMindsDailyCheckIn
 const provider = () => autoCheckinMethodRegistry.resolveById(methodId)!.provider
 const site = () =>
@@ -76,7 +95,7 @@ const executionContext = () => ({
     PROTECTION_BYPASS_USER_COMMANDS.ManualCheckin,
   ),
 })
-const run = async () => {
+const selectedAccount = () => {
   const account = site()
   account.checkIn = normalizeCheckInConfigV7({
     automaticExecutionEnabled: true,
@@ -95,8 +114,11 @@ const run = async () => {
       },
     },
   })
+  return account
+}
+const run = async () => {
   return executeSelectedCheckIn({
-    account,
+    account: selectedAccount(),
     globalAutomaticExecutionEnabled: true,
     context: executionContext(),
   })
@@ -107,6 +129,86 @@ describe("OpenMinds daily balance top-up", () => {
   beforeEach(() => {
     fetchMock.mockReset().mockResolvedValue(response(available))
   })
+  it.each(Object.values(grantRun))(
+    "serializes an identity edit arriving during the OpenMinds history write (%s)",
+    async (runKind) => {
+      const account = selectedAccount()
+      account.configVersion = CURRENT_CONFIG_VERSION
+      await accountConfigStore.mutate((config) => {
+        config.accounts = [account]
+        return { changed: true, result: undefined }
+      })
+      vi.spyOn(accountRefresh, "refreshAccount").mockResolvedValue(null)
+      if (runKind === grantRun.AutomaticRetry) {
+        await userPreferences.savePreferences({
+          autoCheckin: {
+            ...DEFAULT_PREFERENCES.autoCheckin!,
+            globalEnabled: true,
+            retryStrategy: {
+              enabled: true,
+              intervalMinutes: 30,
+              maxAttemptsPerDay: 3,
+            },
+          },
+        })
+        await autoCheckinStorage.updateStatus(() => ({
+          patch: {
+            retryState: {
+              day: formatLocalDayKey(),
+              attemptsByAccount: { [account.id]: 1 },
+              pendingAccountIds: [account.id],
+            },
+            pendingRetry: true,
+          },
+        }))
+      }
+      fetchMock
+        .mockResolvedValueOnce(response(available))
+        .mockResolvedValueOnce(response({ amount: "0.013" }))
+        .mockResolvedValueOnce(response(checked))
+
+      const local = fakeBrowser.storage.local
+      const write = local.set.bind(local)
+      const userId = async () =>
+        (await accountConfigStore.read()).accounts[0]!.account_info.id
+      let edit: Promise<void> | undefined
+      let userAtWrite: typeof account.account_info.id | undefined
+      vi.spyOn(local, "set").mockImplementation(async (items) => {
+        if (!edit && AUTO_CHECKIN_STORAGE_KEYS.AUTO_CHECKIN_STATUS in items) {
+          edit = accountConfigStore.mutate((config) => {
+            config.accounts[0]!.account_info.id = "replacement"
+            return { changed: true, result: undefined }
+          })
+          // Let the fake storage finish any unblocked edit before committing history.
+          await new Promise<void>((resolve) => setImmediate(resolve))
+          userAtWrite = await userId()
+        }
+        return write(items)
+      })
+
+      if (runKind === grantRun.Batch)
+        await runAutoCheckinNow(executionContext())
+      else if (runKind === grantRun.ManualRetry)
+        await retryAutoCheckinAccount(
+          account.id,
+          TEMP_WINDOW_REQUEST_SOURCES.Background,
+          userCommandExecution(
+            PROTECTION_BYPASS_USER_COMMANDS.RetryCheckinAccount,
+          ),
+        )
+      else await triggerAutoCheckinRetryAlarmNow()
+      await edit
+      expect(
+        (await autoCheckinStorage.getStatus())?.perAccount?.[account.id],
+      ).toMatchObject({
+        status: "success",
+        awards: [{ amount: { value: "0.013" } }],
+        executionReceiptId: expect.any(String),
+      })
+      expect(await userId()).toBe("replacement")
+      expect(userAtWrite).toBe("42")
+    },
+  )
   it("confines the independent claim app to the verified console and exposes only its GET for feedback", () => {
     const candidates = (url: string) =>
       autoCheckinMethodRegistry
