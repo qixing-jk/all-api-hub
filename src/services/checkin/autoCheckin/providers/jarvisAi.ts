@@ -68,10 +68,11 @@ export const jarvisAiProvider = withSub2ApiCheckInExecution({
         site,
         {
           status: CHECKIN_RESULT_STATUS.SUCCESS,
-          // A reset during page loading can move a confirmed claim to the next site day.
-          grantDay: current?.observation.checkedInToday
-            ? current.observation.periodKey
-            : admission.day,
+          // A checked day after reset could belong to a separate claim on the site.
+          grantDay:
+            current?.observation.periodKey === admission.day
+              ? admission.day
+              : null,
           messageKey: !receipt.capped
             ? messages.checkinSuccessful
             : receipt.amount === 0
@@ -86,7 +87,7 @@ export const jarvisAiProvider = withSub2ApiCheckInExecution({
           kind: CHECK_IN_CONFIRMATION_KINDS.Observed,
           status: current
             ? toSub2ApiCheckInStatus(current.observation, current.observedAt)
-            : unknownStatusAfterSub2ApiReceipt(admission.evidence),
+            : unknownStatusAfterSub2ApiReceipt(),
         },
       )
     } catch (error) {

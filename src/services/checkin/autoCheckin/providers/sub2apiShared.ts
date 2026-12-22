@@ -138,18 +138,22 @@ export function admitSub2ApiCheckInDay(context: AutoCheckinProviderContext) {
     return undefined
   const day = status.evidence.periodKey
   if (context.mutationLifecycle) context.mutationLifecycle.admittedSiteDay = day
-  return { day, evidence: status.evidence }
+  return { day }
 }
 
-/** Keep the dated admission as historical evidence when a receipt outlives the calendar read. */
-export function unknownStatusAfterSub2ApiReceipt(evidence: {
+/** Preserve historical completion only when the claim itself establishes its day. */
+export function unknownStatusAfterSub2ApiReceipt(evidence?: {
   observedAt: number
   periodKey?: string
 }) {
-  return {
+  const unknown = {
     outcome: CHECK_IN_METHOD_STATUS_OUTCOMES.Unknown,
     reason: CHECK_IN_METHOD_UNKNOWN_REASON_CODES.SourceUnavailable,
     attemptedAt: Date.now(),
+  } as const
+  if (!evidence) return unknown
+  return {
+    ...unknown,
     lastKnown: {
       outcome: CHECK_IN_METHOD_STATUS_OUTCOMES.Known,
       availability: CHECK_IN_METHOD_AVAILABILITIES.Enabled,

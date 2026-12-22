@@ -309,6 +309,7 @@ describe("JarvisAI perks", () => {
       siteDay: "2026-12-22",
       result: {
         status: "success",
+        grantDay: "2026-12-22",
         messageKey: "autoCheckin:providerJarvisAi.partial",
         awards: [{ amount: { value: "16" }, asset: { code: "USD" } }],
       },
@@ -388,24 +389,26 @@ describe("JarvisAI perks", () => {
   )
   it("keeps a valid grant when the final calendar cannot be read", async () => {
     const calls = fixture(profile, { amount: 340, streak: 3 }, "invalid")
-    expect(await execute()).toMatchObject({
+    const execution = await execute()
+    expect(execution).toMatchObject({
       kind: "executed",
-      result: { status: "success", awards: [{ amount: { value: "340" } }] },
+      result: {
+        status: "success",
+        grantDay: null,
+        awards: [{ amount: { value: "340" } }],
+      },
       confirmation: {
         kind: "observed",
         status: {
           outcome: "unknown",
           reason: "source_unavailable",
-          lastKnown: {
-            today: "checked",
-            evidence: { source: "execution", periodKey: "2026-12-22" },
-          },
         },
       },
     })
+    expect(execution).not.toHaveProperty("confirmation.status.lastKnown")
     expect(calls.at(-1)).toBe("GET " + statusPath)
   })
-  it("dates the saved grant by the checked server day when the page crosses midnight", async () => {
+  it("keeps a grant undated across a reset while saving the new checked day", async () => {
     const calls = fixture(profile, { amount: 17, streak: 4 }, "20261223")
     const saved = { ...account, configVersion: CURRENT_CONFIG_VERSION }
     await accountConfigStore.mutate((config) => {
@@ -420,7 +423,7 @@ describe("JarvisAI perks", () => {
     )
     expect(result).toMatchObject({
       status: "success",
-      siteDay: "2026-12-23",
+      siteDay: null,
       awards: [{ amount: { value: "17" } }],
     })
     const updated = await accountQueries.getAccountById(saved.id)
