@@ -310,6 +310,7 @@ describe("managed-site token batch export", () => {
     "uncertain",
     "append-unavailable",
     "ambiguous",
+    "rotation",
   ])(
     "uses the existing Magpie target without falling back to provider creation (%s)",
     async (outcome) => {
@@ -363,7 +364,7 @@ describe("managed-site token batch export", () => {
           channel: null,
         },
       })
-      const append = vi.fn().mockResolvedValue({
+      const success = {
         outcome: "succeeded",
         data: null,
         confirmedEffects: [
@@ -373,7 +374,8 @@ describe("managed-site token batch export", () => {
             resourceId: "existing",
           },
         ],
-      })
+      }
+      const append = vi.fn().mockResolvedValue(success)
       const submit = vi.fn()
       if (outcome === "changed" || outcome === "uncertain")
         append.mockRejectedValue(
@@ -399,7 +401,16 @@ describe("managed-site token batch export", () => {
         buildNewApiToken({ key: "key-new" }),
       )
       const preview = await prepareManagedSiteTokenBatchExportPreview({
-        items: [{ account, runtimeKey }],
+        items:
+          outcome === "rotation"
+            ? [1, 2, 3].map((id) => ({
+                account,
+                runtimeKey: buildNewApiRuntimeKey(
+                  account,
+                  buildNewApiToken({ id, key: `key-${id}` }),
+                ),
+              }))
+            : [{ account, runtimeKey }],
       })
       expect(preview.items[0]?.existingImportTargets).toEqual([
         { ref: target.ref, name: "Coding group" },
@@ -421,6 +432,35 @@ describe("managed-site token batch export", () => {
         return
       }
       const controller = new AbortController()
+      if (outcome === "rotation") {
+        const ids = preview.items.map((item) => item.id)
+        const controllers = ids.map(() => new AbortController())
+        append.mockImplementationOnce(async (_ref, _draft, options) => {
+          controllers[0]!.abort()
+          controllers[1]!.abort()
+          options?.signal?.throwIfAborted()
+          return success
+        })
+        const result = await executeManagedSiteTokenBatchExport({
+          preview,
+          selectedItemIds: ids,
+          runtimeKeySignals: new Map(
+            ids.map((id, i) => [id, controllers[i]!.signal]),
+          ),
+          mode: "reuse",
+        })
+        expect(append.mock.calls.map(([, draft]) => draft.key)).toEqual([
+          "key-1",
+          "key-3",
+        ])
+        expect(result.items.map((item) => item.result)).toEqual([
+          "created",
+          "skipped",
+          "created",
+        ])
+        expect(submit).not.toHaveBeenCalled()
+        return
+      }
       const result = await executeManagedSiteTokenBatchExport({
         preview,
         selectedItemIds: [runtimeKey.id],
@@ -439,7 +479,7 @@ describe("managed-site token batch export", () => {
         expect(append).toHaveBeenCalledWith(
           target.ref,
           expect.objectContaining({ key: "key-new" }),
-          { signal: controller.signal },
+          { beforeDispatchSignal: controller.signal },
         )
       expect(submit).not.toHaveBeenCalled()
     },
@@ -1580,8 +1620,7 @@ describe("managed-site token batch export", () => {
     })
     expect(managedSite.submit).toHaveBeenCalledTimes(2)
     expect(managedSite.submit).toHaveBeenCalledWith(expect.anything(), {
-      signal: controller.signal,
-      finishCreateReadback: true,
+      beforeDispatchSignal: controller.signal,
     })
     expect(managedSite.reconcile).toHaveBeenCalledOnce()
     expect(result).toMatchObject({

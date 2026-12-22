@@ -2298,15 +2298,15 @@ describe("New API native managed resource", () => {
     mocks.list
       .mockResolvedValueOnce({ items: [channel], total: 1 })
       .mockResolvedValueOnce({ items: [channel, created], total: 2 })
-    mocks.create.mockImplementationOnce(async () => {
+    mocks.create.mockImplementationOnce(async (_config, _payload, options) => {
       controller.abort()
+      options?.signal?.throwIfAborted()
       return success()
     })
     const operations = await openNewApiNativeResourceOperations()
     await expect(
       operations.create(createDraft(created.name), {
-        signal: controller.signal,
-        finishCreateReadback: true,
+        beforeDispatchSignal: controller.signal,
       }),
     ).resolves.toMatchObject({
       outcome: MANAGED_SITE_MUTATION_OUTCOMES.Succeeded,

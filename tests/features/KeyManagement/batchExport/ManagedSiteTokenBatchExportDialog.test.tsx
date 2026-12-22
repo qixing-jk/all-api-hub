@@ -847,7 +847,14 @@ describe("ManagedSiteTokenBatchExportDialog", () => {
         draft: item.draft ? { ...item.draft, type: "chat" } : null,
       })),
     })
-    renderDialog()
+    render(
+      <ManagedSiteTokenBatchExportDialog
+        isOpen
+        items={[{ account, runtimeKey }]}
+        onClose={vi.fn()}
+        staleRuntimeKeyIds={new Set()}
+      />,
+    )
     await screen.findByRole("checkbox", { name: "Account 1 / Token 1" })
     expect(
       within(
@@ -881,6 +888,8 @@ describe("ManagedSiteTokenBatchExportDialog", () => {
         targetsByGroupId: { [preview.items[0]!.id]: target.ref },
       }),
     )
+    const { runtimeKeySignals } = mockExecuteBatchExport.mock.calls[0]![0]
+    expect(new Set(runtimeKeySignals.values()).size).toBe(2)
   })
 
   it.each(["existing", "new"])(

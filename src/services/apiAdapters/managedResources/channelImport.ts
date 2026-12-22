@@ -17,7 +17,7 @@ import {
   ManagedResourceError,
 } from "~/services/apiAdapters/contracts/managedResourceNative"
 import { getManagedResourceRegistration } from "~/services/apiAdapters/managedResources/registry"
-import { rethrowCreatePreparationError } from "~/services/apiAdapters/managedResources/shared/createAttribution"
+import { throwIfImportCancelled } from "~/services/apiAdapters/managedResources/shared/importCancellation"
 import type { ManagedSiteMutationResult } from "~/services/managedSites/mutations/contracts"
 import { hasUsableManagedSiteChannelKey } from "~/services/managedSites/utils/channelKeys"
 import { type ManagedSiteChannelDraft } from "~/types/managedSiteChannelDraft"
@@ -200,13 +200,9 @@ export async function openNativeManagedChannelImportSession(
       await workspace.list(undefined, reconcileOptions)
     },
     submit: async (draft, submitOptions) => {
-      let prepared: NativeManagedChannelImportEditor
-      try {
-        prepared = await openEditor(draft, submitOptions)
-        submitOptions?.signal?.throwIfAborted()
-      } catch (error) {
-        rethrowCreatePreparationError(error, submitOptions)
-      }
+      const prepared = await openEditor(draft, submitOptions)
+      submitOptions?.signal?.throwIfAborted()
+      throwIfImportCancelled(submitOptions)
       return await prepared.editor.submit(
         prepared.editor.initialValues,
         submitOptions,

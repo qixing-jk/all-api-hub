@@ -12,10 +12,7 @@ import {
 import type { NewApiNativeConfig } from "~/services/apiAdapters/managedResources/newApi/nativeConfig"
 import { newApiChannelOperations } from "~/services/apiAdapters/managedResources/newApi/operations"
 import { throwIfNewApiResourceOperationAborted } from "~/services/apiAdapters/managedResources/newApi/resourceUtils"
-import {
-  attributeCreatedNativeResource,
-  createReadbackOptions,
-} from "~/services/apiAdapters/managedResources/shared/createAttribution"
+import { attributeCreatedNativeResource } from "~/services/apiAdapters/managedResources/shared/createAttribution"
 import { resolveCredentialPatch } from "~/services/apiAdapters/managedResources/shared/credentialListEditor"
 import {
   MANAGED_SITE_MUTATION_COMPLETIONS,
@@ -80,12 +77,7 @@ export const createChannel = async (
       ),
     identity: (item) => item.id,
   })
-  return await verifyAdvancedSave(
-    nativeConfig,
-    draft,
-    result,
-    createReadbackOptions(options),
-  )
+  return await verifyAdvancedSave(nativeConfig, draft, result, options)
 }
 
 const applyUpdate = (

@@ -341,15 +341,17 @@ export function useManagedSiteTokenBatchExportDialog({
       return
     }
 
-    // A grouped draft writes all its keys together. Other groups remain independent.
+    // A create has one native command. Appending to an existing target writes each key separately.
     const signals = new Map<string, AbortSignal>()
     runtimeKeyWrites.current.clear()
     if (staleRuntimeKeyIds) {
       for (const group of importGroups) {
-        const controller = new AbortController()
-        for (const id of group.itemIds)
+        const shared = group.target ? null : new AbortController()
+        for (const id of group.itemIds) {
+          const controller = shared ?? new AbortController()
           runtimeKeyWrites.current.set(id, controller)
-        signals.set(group.id, controller.signal)
+          signals.set(id, controller.signal)
+        }
       }
     }
     session.beginExecution()
