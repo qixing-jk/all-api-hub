@@ -1953,9 +1953,12 @@ describe("无限可能 seven-day check-in over HTTP", () => {
       expect(trace).toEqual([get, post, get])
       expect(result.history).toMatchObject({
         status: "uncertain",
+        siteDay: "2026-12-17",
+        resetTimeZone: "Asia/Shanghai",
         reconciliation: "unavailable",
         retryable: false,
       })
+      expect(result.history.messageParams).toBeUndefined()
       expect(result.history.awards).toBeUndefined()
       expect(result.saved).toMatchObject({ today })
       expect(result.saved).not.toHaveProperty("campaignEnd")

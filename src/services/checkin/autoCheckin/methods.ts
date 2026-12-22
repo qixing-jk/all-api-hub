@@ -1146,8 +1146,9 @@ async function executeSelectedCheckInOnce(
   const duplicate =
     execution.result.status === CHECKIN_RESULT_STATUS.ALREADY_CHECKED
   const success = execution.result.status === CHECKIN_RESULT_STATUS.SUCCESS
+  const uncertain = execution.result.status === CHECKIN_RESULT_STATUS.UNCERTAIN
   const unconfirmedCampaignEnd =
-    execution.result.status === CHECKIN_RESULT_STATUS.UNCERTAIN &&
+    uncertain &&
     execution.confirmation.kind === CHECK_IN_CONFIRMATION_KINDS.Observed &&
     execution.confirmation.status.outcome ===
       CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
@@ -1156,7 +1157,7 @@ async function executeSelectedCheckInOnce(
     registration.id === AUTO_CHECKIN_METHOD_IDS.WuxiankenengDailyCheckIn &&
     dispatchedAt !== undefined &&
     (duplicate ||
-      ((success || unconfirmedCampaignEnd) &&
+      ((success || uncertain) &&
         !isCheckInObservationCurrent(
           dispatchedAt,
           getCheckInResetTimeZone(registration.id),
@@ -1168,7 +1169,7 @@ async function executeSelectedCheckInOnce(
     kind: CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Executed,
     methodId: registration.id,
     result:
-      attribution?.siteDay && !success
+      attribution?.siteDay && (duplicate || unconfirmedCampaignEnd)
         ? {
             ...execution.result,
             messageKey: duplicate

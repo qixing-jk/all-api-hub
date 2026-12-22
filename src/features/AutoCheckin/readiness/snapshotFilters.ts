@@ -185,7 +185,10 @@ export function filterAutoCheckinSnapshots(
         snapshot.accountName.toLowerCase().includes(normalizedKeyword) ||
         String(snapshot.accountId).toLowerCase().includes(normalizedKeyword) ||
         skipReason.toLowerCase().includes(normalizedKeyword) ||
-        latestReason.toLowerCase().includes(normalizedKeyword)
+        latestReason.toLowerCase().includes(normalizedKeyword) ||
+        getAutoCheckinSnapshotStatusReason(snapshot, t)
+          .toLowerCase()
+          .includes(normalizedKeyword)
       )
     })
     .sort((a, b) =>
