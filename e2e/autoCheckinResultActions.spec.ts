@@ -303,13 +303,23 @@ for (const language of ["zh-CN", "en"] as const) {
           }),
         ).toBeInViewport()
       }
+      await expect(
+        page.getByRole("columnheader", {
+          name: copy.execution.table.message,
+          exact: true,
+        }),
+      ).toHaveCount(1)
       for (const header of await page.getByRole("columnheader").all()) {
         if (await header.isVisible()) {
+          const dimensions = await header.evaluate((element) => ({
+            label: element.textContent,
+            content: element.scrollWidth,
+            available: element.clientWidth,
+          }))
           expect(
-            await header.evaluate(
-              (element) => element.scrollWidth <= element.clientWidth,
-            ),
-          ).toBe(true)
+            dimensions.content,
+            `${dimensions.label} header at ${width}px`,
+          ).toBeLessThanOrEqual(dimensions.available)
         }
       }
       const uncertain = page

@@ -1,9 +1,11 @@
 import type { TFunction } from "i18next"
 
+import { JARVIS_AI_CHECK_IN_MESSAGE_KEYS } from "~/constants/checkIn"
 import {
   AUTO_CHECKIN_SKIP_CATEGORIES,
   isAutoCheckinSkipReasonActionable,
 } from "~/features/AutoCheckin/results/skipCategories"
+import { getDisabledMethodMessage } from "~/features/CheckIn/disabledMethodMessage"
 import {
   AUTO_CHECKIN_SKIP_CATEGORY,
   getCheckinSkipReasonCategory,
@@ -386,6 +388,10 @@ export function translateAutoCheckinMessageKey(
         "autoCheckin:providerFallback.turnstileIncognitoAccessRequired",
         messageParams,
       )
+    case JARVIS_AI_CHECK_IN_MESSAGE_KEYS.Capped:
+      return t("autoCheckin:providerJarvisAi.capped", messageParams)
+    case JARVIS_AI_CHECK_IN_MESSAGE_KEYS.Partial:
+      return t("autoCheckin:providerJarvisAi.partial", messageParams)
     case "autoCheckin:providerWong.checkinDisabled":
       return t("autoCheckin:providerWong.checkinDisabled", messageParams)
     case "autoCheckin:skipReasons.account_disabled":
@@ -440,6 +446,8 @@ export function translateAutoCheckinMessageKey(
       return t("autoCheckin:skipReasons.no_selected_method", messageParams)
     case "autoCheckin:skipReasons.permission_denied":
       return t("autoCheckin:skipReasons.permission_denied", messageParams)
+    case "autoCheckin:skipReasons.origin_rejected":
+      return t("autoCheckin:skipReasons.origin_rejected", messageParams)
     case "autoCheckin:skipReasons.source_unavailable":
       return t("autoCheckin:skipReasons.source_unavailable", messageParams)
     case "autoCheckin:skipReasons.timeout":
@@ -481,6 +489,7 @@ export function getAutoCheckinResultMessage<
   T extends Pick<
     CheckinAccountResult,
     | "status"
+    | "methodId"
     | "reasonCode"
     | "messageKey"
     | "messageParams"
@@ -489,6 +498,10 @@ export function getAutoCheckinResultMessage<
     | "reconciliation"
   >,
 >(t: TFunction, result: T): string {
+  if (result.reasonCode === AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED) {
+    const message = getDisabledMethodMessage(t, result.methodId)
+    if (message) return message
+  }
   if (
     result.status === CHECKIN_RESULT_STATUS.UNCERTAIN &&
     result.reconciliation === CHECKIN_RECONCILIATION_OUTCOME.UNAVAILABLE
@@ -687,6 +700,14 @@ export function resolveAutoCheckinTroubleshootingHintKey(params: {
   if (
     params.status !== CHECKIN_RESULT_STATUS.FAILED &&
     params.status !== CHECKIN_RESULT_STATUS.UNCERTAIN
+  ) {
+    return null
+  }
+
+  // Localized recovery instructions can also say "open the site to check in".
+  if (
+    params.reasonCode === AUTO_CHECKIN_SKIP_REASON.ORIGIN_REJECTED ||
+    params.messageKey === "autoCheckin:skipReasons.origin_rejected"
   ) {
     return null
   }

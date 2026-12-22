@@ -231,6 +231,7 @@
       "hiyo": "Hiyo Free",
       "hubway": "HUBWAY",
       "huihui": "Huihui Cloud",
+      "jarvisAi": "JarvisAI",
       "kakouAi": "Kakou AI",
       "linxi": "100xLabs",
       "loxo": "Loxo",
@@ -274,6 +275,12 @@
     "turnstileIncognitoAccessRequired": "Ya hay otra cuenta con sesión en este sitio, así que la extensión necesita una ventana de incógnito para abrir la página de check-in de esta cuenta, pero no tiene permiso para ejecutarse en incógnito. Permite la extensión en incógnito desde los ajustes de extensiones del navegador y vuelve a intentarlo, o completa tú la verificación en la página de check-in: {{checkInUrl}}",
     "unknownError": "Ocurrió un error desconocido. Vuelve a intentarlo más tarde.",
     "verificationAssistanceDisabled": "Se requiere una verificación humana. Abre la página de check-in para completarla: {{checkInUrl}}"
+  },
+  "providerJarvisAi": {
+    "capped": "Check-in completado. Alcanzaste el límite de crédito por check-ins. Tu racha continúa.",
+    "disabled": "JarvisAI desactivó esta cuenta.",
+    "noCredit": "Sin crédito adicional",
+    "partial": "Check-in completado. Solo se acreditó una parte de la recompensa hasta alcanzar el límite. Tu racha continúa."
   },
   "providerWong": {
     "checkinDisabled": "La función de check-in está deshabilitada"
@@ -339,6 +346,7 @@
     "no_available_method": "No hay un método de registro integrado disponible. Usa una URL externa o solicita soporte.",
     "no_provider": "El tipo de sitio de esta cuenta aún no admite check-in automático.",
     "no_selected_method": "No hay método de check-in seleccionado. Vuelve a detectarlo o elígelo en \"Editar cuenta\".",
+    "origin_rejected": "Origen de la solicitud de check-in rechazado. Revisa el estado de hoy en el sitio y hazlo manualmente si hace falta.",
     "permission_denied": "El sitio rechazó el check-in. Inicia sesión otra vez y vuelve a intentarlo.",
     "session_busy": "Ya hay otro inicio de sesión en curso. Inténtalo de nuevo más tarde.",
     "source_unavailable": "El sitio no está disponible temporalmente. Vuelve a intentarlo más tarde.",

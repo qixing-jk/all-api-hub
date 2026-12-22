@@ -223,6 +223,7 @@
       "hiyo": "Hiyo Free",
       "hubway": "HUBWAY",
       "huihui": "慧慧雲",
+      "jarvisAi": "賈維斯公益站",
       "kakouAi": "卡扣 AI",
       "linxi": "100xLabs",
       "loxo": "Loxo",
@@ -266,6 +267,12 @@
     "turnstileIncognitoAccessRequired": "該站點有其他帳號已登入，擴充套件需要用無痕視窗單獨開啟這個帳號的簽到頁面，但目前未獲准在無痕模式執行。請在瀏覽器擴充套件管理頁開啟「允許在無痕模式執行」後重試，或自行開啟簽到頁面完成驗證：{{checkInUrl}}",
     "unknownError": "發生未知錯誤。可稍後重試。",
     "verificationAssistanceDisabled": "需要進行人機驗證。請開啟簽到頁面完成驗證：{{checkInUrl}}"
+  },
+  "providerJarvisAi": {
+    "capped": "簽到成功，簽到額度已達上限，連續簽到天數照常累計。",
+    "disabled": "賈維斯公益站已停用此帳號。",
+    "noCredit": "本次未增加額度",
+    "partial": "簽到成功，因額度達到上限，僅部分獎勵入帳，連續簽到天數照常累計。"
   },
   "providerWong": {
     "checkinDisabled": "該站點未開啟簽到功能"
@@ -331,6 +338,7 @@
     "no_available_method": "未偵測到可用的內建簽到方式，可設定外部簽到網址或申請支援。",
     "no_provider": "該帳號的站點型別暫不支援自動簽到。",
     "no_selected_method": "尚未選擇簽到方式，請在「編輯帳號」中重新偵測或選擇。",
+    "origin_rejected": "站點拒絕了本次簽到請求的來源。請開啟站點簽到頁查看今日狀態，如未簽到再手動簽到。",
     "permission_denied": "站點拒絕了簽到請求，請重新登入該站點後重試。",
     "session_busy": "另一個登入流程正在進行中，請稍後重試。",
     "source_unavailable": "站點暫時無法使用，請稍後重試。",

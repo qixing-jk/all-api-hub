@@ -7,7 +7,7 @@ const toRecord = (value: unknown): Record<string, unknown> | null =>
     ? (value as Record<string, unknown>)
     : null
 
-const getHttpErrorCode = (status: number) => {
+export const getHttpErrorCode = (status: number) => {
   if (status === 401) return API_ERROR_CODES.HTTP_401
   if (status === 403) return API_ERROR_CODES.HTTP_403
   if (status === 429) return API_ERROR_CODES.HTTP_429

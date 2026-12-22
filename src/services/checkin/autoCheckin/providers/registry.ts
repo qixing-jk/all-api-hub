@@ -70,6 +70,7 @@ import {
   HUBWAY_CHECK_IN_RESET_TIME_ZONE,
   HUBWAY_CHECK_IN_STATUS_ENDPOINT,
 } from "~/services/apiService/sub2api/checkin/hubwayCheckInProtocol"
+import { JARVIS_AI_STATUS_PATH } from "~/services/apiService/sub2api/checkin/jarvisAiCheckInProtocol"
 import { KAKOU_AI_CHECK_IN_STATUS } from "~/services/apiService/sub2api/checkin/kakouAiCheckInProtocol"
 import {
   LINXI_DEFAULT_RESET_TIME_ZONE,
@@ -209,6 +210,7 @@ type CheckInMethodSourceNameKey = `methods.sources.${
   | "daigua"
   | "kakouAi"
   | "loxo"
+  | "jarvisAi"
   | "sidrune"
   | "nexavlinks"
   | "xingya"
@@ -270,6 +272,7 @@ export const NON_REPEAT_SAFE_CHECKIN_METHOD_IDS: ReadonlySet<CheckInMethodId> =
     AUTO_CHECKIN_METHOD_IDS.YboDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.DaiguaDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.LoxoDailyCheckIn,
+    AUTO_CHECKIN_METHOD_IDS.JarvisAiDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.SidruneDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.FreeApiDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.XingchiDailyCheckIn,
@@ -889,6 +892,23 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     legacy: false,
     newAccountCompatibility: false,
   },
+  [AUTO_CHECKIN_METHOD_IDS.JarvisAiDailyCheckIn]: {
+    id: AUTO_CHECKIN_METHOD_IDS.JarvisAiDailyCheckIn,
+    siteTypes: [SITE_TYPES.SUB2API],
+    // The separate perks app accepts the console bearer outside /api/v1.
+    // Only this deployment advertises that credential handoff.
+    origins: ["https://jarvisai.to"],
+    nativePagePath: "/perks/",
+    presentation: { sourceNameKey: "methods.sources.jarvisAi" },
+    source: {
+      kind: AUTO_CHECKIN_METHOD_SOURCE_KINDS.ThirdParty,
+      sourceName: "JarvisAI",
+    },
+    supportsStatusReadback: true,
+    feedbackStatusRoutes: [{ path: JARVIS_AI_STATUS_PATH }],
+    legacy: false,
+    newAccountCompatibility: false,
+  },
   [AUTO_CHECKIN_METHOD_IDS.SidruneDailyCheckIn]: {
     // #1688's selector links both consoles; public settings verified 2026-11-15.
     // These hints do not assert shared accounts or credentials across currencies.
@@ -1284,7 +1304,8 @@ export function reportsCheckInServerDay(
 ): boolean {
   return (
     methodId === AUTO_CHECKIN_METHOD_IDS.GogogoDailyCheckIn ||
-    methodId === AUTO_CHECKIN_METHOD_IDS.XishuApiDailyCheckIn
+    methodId === AUTO_CHECKIN_METHOD_IDS.XishuApiDailyCheckIn ||
+    methodId === AUTO_CHECKIN_METHOD_IDS.JarvisAiDailyCheckIn
   )
 }
 

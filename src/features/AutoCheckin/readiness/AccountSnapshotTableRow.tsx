@@ -7,6 +7,7 @@ import { TableCell, TableRow } from "~/components/ui"
 import {
   getAutoCheckinSnapshotReadinessCategory,
   getAutoCheckinSnapshotStatus,
+  getAutoCheckinSnapshotStatusReason,
   SNAPSHOT_READINESS_FILTER,
   SNAPSHOT_STATUS_FILTER,
   type SnapshotReadinessFilter,
@@ -16,9 +17,7 @@ import { CheckInRedetectionButton } from "~/features/CheckIn/CheckInRedetectionB
 import { CheckInFeedbackButton } from "~/features/CheckInFeedback/CheckInFeedbackButton"
 import { cn } from "~/lib/utils"
 import {
-  AUTO_CHECKIN_SKIP_REASON,
   CHECKIN_RESULT_STATUS,
-  translateAutoCheckinSkipReason,
   type AutoCheckinAccountSnapshot,
 } from "~/types/autoCheckin"
 
@@ -33,7 +32,7 @@ export default function AccountSnapshotTableRow({
   onCheckInUpdated,
 }: AccountSnapshotTableRowProps) {
   const { t } = useTranslation("autoCheckin")
-  const reason = snapshot.skipReason ?? snapshot.lastResult?.reasonCode
+  const reason = getAutoCheckinSnapshotStatusReason(snapshot, t)
   const readinessCategory = getAutoCheckinSnapshotReadinessCategory(snapshot)
   const readinessLabels: Record<SnapshotReadinessFilter, string> = {
     [SNAPSHOT_READINESS_FILTER.ALL]: t("snapshot.filters.readinessAll"),
@@ -102,7 +101,7 @@ export default function AccountSnapshotTableRow({
       <TableCell className="px-4 py-density-4 text-sm">
         <span
           className={cn(
-            "inline-flex rounded-full px-2 py-0.5 text-xs font-medium",
+            "inline-flex rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap",
             snapshot.autoCheckinEnabled
               ? "bg-success-soft text-success-soft-foreground"
               : "bg-muted text-muted-foreground dark:bg-card dark:text-secondary-foreground",
@@ -160,12 +159,7 @@ export default function AccountSnapshotTableRow({
         <div className="space-y-density-1-5">
           {statusBadge}
           {reason && (
-            <div className="text-xs text-muted-foreground">
-              {snapshot.skipReason ===
-              AUTO_CHECKIN_SKIP_REASON.DAILY_BALANCE_FULL
-                ? t("providerFallback.openMindsFullHint")
-                : translateAutoCheckinSkipReason(t, reason)}
-            </div>
+            <div className="text-xs text-muted-foreground">{reason}</div>
           )}
         </div>
       </TableCell>

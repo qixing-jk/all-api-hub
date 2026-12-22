@@ -23,6 +23,7 @@ import {
 } from "~/types"
 import type {
   CheckInDiscoveryDecision,
+  CheckInMethodId,
   CheckInMethodUnknownReason,
 } from "~/types/checkIn"
 
@@ -160,6 +161,7 @@ export type AccountCheckInRedetectionFeedback =
       decisionOutcome: CheckInDiscoveryDecision["outcome"]
       selectedMethodDisabled: boolean
       dailyBalanceFull?: true
+      disabledMethodId?: CheckInMethodId
       selectedMethodUnavailableMessage?: string
       saveRequired: boolean
       unknownReasons: CheckInMethodUnknownReason[]

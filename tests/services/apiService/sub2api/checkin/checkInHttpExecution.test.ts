@@ -48,6 +48,7 @@ import {
 import { server as interception } from "~~/tests/msw/server"
 import { userCommandExecution } from "~~/tests/services/protectionBypass/fixtures"
 import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
+import { installCheckInPageFetch } from "~~/tests/test-utils/checkInPageFetch"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
 
 type HttpCheckInProtocol = {
@@ -357,6 +358,21 @@ const protocols = [
     receipt: () => ({ replayed: false, ...yboDailyRecord() }),
   },
   {
+    name: "JarvisAI",
+    routedHosts: ["https://jarvisai.to"],
+    methodId: AUTO_CHECKIN_METHOD_IDS.JarvisAiDailyCheckIn,
+    statusPath: "/perks/api/status",
+    claimPath: "/perks/api/checkin",
+    status: (checked: boolean) => ({
+      user: { id: 42, banned: false },
+      checkin: {
+        done: checked,
+        today: formatLocalDayKey().replaceAll("-", ""),
+      },
+    }),
+    receipt: () => ({ amount: 17.25, capped: true, streak: 3 }),
+  },
+  {
     name: "TokenFuture",
     methodId: AUTO_CHECKIN_METHOD_IDS.TokenFutureDailyCheckIn,
     statusPath: "/api/v1/user/checkin",
@@ -548,6 +564,8 @@ async function withHttpSite<T>(
 ) {
   const trace: string[] = []
   const openMinds = protocol.methodId === openMindsProtocol.methodId
+  const jarvisAi =
+    protocol.methodId === AUTO_CHECKIN_METHOD_IDS.JarvisAiDailyCheckIn
   let checked = scenario === SCENARIOS.AlreadyChecked
   const server = createServer((req, res) => {
     const url = new URL(req.url!, "http://localhost")
@@ -558,7 +576,7 @@ async function withHttpSite<T>(
       res.writeHead(status).end(JSON.stringify(body))
     const ok = (data: unknown) => reply(200, { code: 0, message: "ok", data })
     const nativeReply = (data: unknown) =>
-      openMinds ? reply(200, data) : ok(data)
+      openMinds || jarvisAi ? reply(200, data) : ok(data)
     const unauthorized = () =>
       reply(401, { code: "INVALID_TOKEN", message: "Invalid token" })
     if (
@@ -681,6 +699,7 @@ async function withHttpSite<T>(
     const routedHosts = protocol.routedHosts ?? []
     const origin = routedHosts[0] ?? localOrigin
     interception.use(http.all(`${localOrigin}/*`, () => passthrough()))
+    if (jarvisAi) installCheckInPageFetch(origin)
     for (const host of routedHosts) {
       interception.use(
         http.all(`${host}/*`, async ({ request }) => {
@@ -2445,6 +2464,7 @@ describe.each(protocols)("$name check-in over HTTP", (protocol) => {
     protocol.methodId === openMindsProtocol.methodId ||
     protocol.methodId === AUTO_CHECKIN_METHOD_IDS.XingchiDailyCheckIn ||
     protocol.methodId === gugugaProtocol.methodId ||
+    protocol.methodId === AUTO_CHECKIN_METHOD_IDS.JarvisAiDailyCheckIn ||
     protocol.methodId === gogogoProtocol.methodId
       ? [get]
       : []

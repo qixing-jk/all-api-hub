@@ -1,5 +1,7 @@
 import type { TFunction } from "i18next"
 
+import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
+import { getDisabledMethodMessage } from "~/features/CheckIn/disabledMethodMessage"
 import { compareAccountDisplayNames } from "~/services/accounts/utils/accountDisplayName"
 import {
   AUTO_CHECKIN_SKIP_CATEGORY,
@@ -81,6 +83,38 @@ export function getAutoCheckinSnapshotReadinessCategory(
   return SNAPSHOT_READINESS_FILTER.SETUP_REQUIRED
 }
 
+/** Keep the reason shown in the readiness table searchable in the current language. */
+function reasonMessage(
+  t: TFunction,
+  reason: AutoCheckinAccountSnapshot["skipReason"],
+  methodId?: string,
+) {
+  if (!reason) return ""
+  if (reason === AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED) {
+    const message = getDisabledMethodMessage(t, methodId)
+    if (message) return message
+  }
+  return translateAutoCheckinSkipReason(t, reason)
+}
+
+/** A manual JarvisAI claim can fail while automatic participation is off. */
+export function getAutoCheckinSnapshotStatusReason(
+  snapshot: AutoCheckinAccountSnapshot,
+  t: TFunction,
+) {
+  const latest = snapshot.lastResult
+  if (
+    !snapshot.skipReason ||
+    (latest?.methodId === AUTO_CHECKIN_METHOD_IDS.JarvisAiDailyCheckIn &&
+      (latest.status === CHECKIN_RESULT_STATUS.FAILED ||
+        latest.status === CHECKIN_RESULT_STATUS.UNCERTAIN))
+  )
+    return reasonMessage(t, latest?.reasonCode, latest?.methodId)
+  if (snapshot.skipReason === AUTO_CHECKIN_SKIP_REASON.DAILY_BALANCE_FULL)
+    return t("autoCheckin:providerFallback.openMindsFullHint")
+  return reasonMessage(t, snapshot.skipReason, snapshot.disabledMethodId)
+}
+
 /**
  * Maps snapshot history and skip metadata to the status displayed by the table.
  */
@@ -129,12 +163,16 @@ export function filterAutoCheckinSnapshots(
       if (!matchesStatus) return false
       if (!normalizedKeyword) return true
 
-      const skipReason = snapshot.skipReason
-        ? translateAutoCheckinSkipReason(t, snapshot.skipReason)
-        : ""
-      const latestReason = snapshot.lastResult?.reasonCode
-        ? translateAutoCheckinSkipReason(t, snapshot.lastResult.reasonCode)
-        : ""
+      const skipReason = reasonMessage(
+        t,
+        snapshot.skipReason,
+        snapshot.disabledMethodId,
+      )
+      const latestReason = reasonMessage(
+        t,
+        snapshot.lastResult?.reasonCode,
+        snapshot.lastResult?.methodId,
+      )
       return (
         snapshot.accountName.toLowerCase().includes(normalizedKeyword) ||
         String(snapshot.accountId).toLowerCase().includes(normalizedKeyword) ||

@@ -227,6 +227,7 @@
       "hiyo": "Hiyo Free",
       "hubway": "HUBWAY",
       "huihui": "Huihui Cloud",
+      "jarvisAi": "JarvisAI",
       "kakouAi": "Kakou AI",
       "linxi": "100xLabs",
       "loxo": "Loxo",
@@ -270,6 +271,12 @@
     "turnstileIncognitoAccessRequired": "Auf dieser Website ist bereits ein anderes Konto angemeldet. Die Erweiterung braucht ein Inkognito-Fenster, um die Check-in-Seite dieses Kontos zu öffnen, darf aber nicht im Inkognito-Modus laufen. Erlauben Sie die Erweiterung im Inkognito-Modus in den Erweiterungseinstellungen des Browsers und versuchen Sie es erneut, oder schließen Sie die Verifizierung selbst auf der Check-in-Seite ab: {{checkInUrl}}",
     "unknownError": "Unbekannter Fehler. Versuchen Sie es später erneut.",
     "verificationAssistanceDisabled": "Eine menschliche Verifizierung ist erforderlich. Öffnen Sie die Check-in-Seite, um sie abzuschließen: {{checkInUrl}}"
+  },
+  "providerJarvisAi": {
+    "capped": "Check-in erfolgreich. Das Guthabenlimit für Check-ins ist erreicht. Ihre Serie läuft weiter.",
+    "disabled": "JarvisAI hat dieses Konto deaktiviert.",
+    "noCredit": "Keine Gutschrift",
+    "partial": "Check-in erfolgreich. Bis zum Guthabenlimit wurde nur ein Teil gutgeschrieben. Ihre Serie läuft weiter."
   },
   "providerWong": {
     "checkinDisabled": "Die Check-in-Funktion ist deaktiviert"
@@ -335,6 +342,7 @@
     "no_available_method": "Keine integrierte Check-in-Methode verfügbar. Externe URL verwenden oder Unterstützung anfragen.",
     "no_provider": "Der Website-Typ dieses Kontos unterstützt noch keinen automatischen Check-in.",
     "no_selected_method": "Es ist keine Check-in-Methode gewählt. Wählen Sie eine im Dialog „Konto bearbeiten“.",
+    "origin_rejected": "Herkunft der Anfrage abgelehnt. Prüfen Sie den heutigen Status auf der Website und checken Sie ggf. manuell ein.",
     "permission_denied": "Die Website hat den Check-in abgelehnt. Melden Sie sich erneut an und versuchen Sie es noch einmal.",
     "session_busy": "Eine andere Anmeldung läuft bereits. Versuchen Sie es später erneut.",
     "source_unavailable": "Die Website ist vorübergehend nicht verfügbar. Versuchen Sie es später erneut.",

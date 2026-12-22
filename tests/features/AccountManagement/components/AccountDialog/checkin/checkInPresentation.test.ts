@@ -23,7 +23,10 @@ import englishAutoCheckin from "~/locales/en/autoCheckin.json"
 import simplifiedChineseAutoCheckin from "~/locales/zh-CN/autoCheckin.json"
 import { createCompatibilityCheckInConfig } from "~/services/checkin/autoCheckin/configuration/compatibilityConfig"
 import { inspectAccountCheckIn } from "~/services/checkin/autoCheckin/discovery/inspection"
-import { mergeCheckInDiscoveryResults } from "~/services/checkin/autoCheckin/domain"
+import {
+  inspectCheckInMethods,
+  mergeCheckInDiscoveryResults,
+} from "~/services/checkin/autoCheckin/domain"
 import { getCheckInMethodPresentationMetadata } from "~/services/checkin/autoCheckin/providers/registry"
 import type { CheckInAccountState } from "~/types/checkIn"
 
@@ -88,6 +91,47 @@ const createAmbiguousState = (): CheckInAccountState => ({
 })
 
 describe("check-in presentation", () => {
+  it.each([
+    [
+      "Invite a member to unlock check-in",
+      "Invite a member to unlock check-in",
+    ],
+    [undefined, "messages.checkInRedetectDisabled"],
+  ] as const)(
+    "shows the resolved disabled method explanation (%s)",
+    (availabilityMessage, title) => {
+      const methodId = AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn
+      const config = createCompatibilityCheckInConfig({
+        siteType: SITE_TYPES.NEW_API,
+        supported: true,
+        automaticExecutionEnabled: false,
+      })
+      const evidence = { source: "probe", observedAt: Date.now() } as const
+      config.methodKnowledge.methods[methodId] = {
+        detection: { outcome: "matched", evidence },
+        status: {
+          outcome: "known",
+          availability: "disabled",
+          availabilityMessage,
+          evidence,
+        },
+      }
+      const state = inspectCheckInMethods({
+        config,
+        candidateMethodIds: [methodId],
+      })
+      const feedback = createCheckInRedetectionFeedback({
+        config,
+        state,
+        decision: state.decision,
+        detections: {},
+        saveRequired: true,
+      })
+      expect(
+        getCheckInRedetectionFeedbackPresentation(t, feedback)?.title,
+      ).toBe(title)
+    },
+  )
   it("shows the account eligibility explanation instead of claiming the site disabled check-in", () => {
     expect(
       getCheckInRedetectionFeedbackPresentation(t, {

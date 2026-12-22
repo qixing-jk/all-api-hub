@@ -227,6 +227,7 @@
       "hiyo": "Hiyo Free",
       "hubway": "HUBWAY",
       "huihui": "Huihui Cloud",
+      "jarvisAi": "JarvisAI",
       "kakouAi": "Kakou AI",
       "linxi": "100xLabs",
       "loxo": "Loxo",
@@ -270,6 +271,12 @@
     "turnstileIncognitoAccessRequired": "Another account is already signed in to this site, so the extension needs an Incognito window to open this account's check-in page, but it is not allowed to run in Incognito. Allow the extension in Incognito from your browser's extension settings and retry, or complete the verification on the check-in page yourself: {{checkInUrl}}",
     "unknownError": "Something went wrong. Try again later.",
     "verificationAssistanceDisabled": "Human verification is required. Open the check-in page to complete it: {{checkInUrl}}"
+  },
+  "providerJarvisAi": {
+    "capped": "Checked in. You reached the check-in credit limit. Your streak continues.",
+    "disabled": "JarvisAI has disabled this account.",
+    "noCredit": "No credit added",
+    "partial": "Checked in. You received partial credit up to the limit. Your streak continues."
   },
   "providerWong": {
     "checkinDisabled": "Check-in feature is disabled"
@@ -335,6 +342,7 @@
     "no_available_method": "No built-in check-in method available. Use an external check-in URL or request support.",
     "no_provider": "This account's site type does not support auto check-in yet.",
     "no_selected_method": "No check-in method is selected. Re-detect or select one in the account's Edit dialog.",
+    "origin_rejected": "The site rejected the origin of this check-in request. Check today’s status on the site and check in manually if needed.",
     "permission_denied": "The site refused the check-in. Sign in to the site again and retry.",
     "session_busy": "Another login is already in progress. Try again later.",
     "source_unavailable": "The site is temporarily unavailable. Try again later.",

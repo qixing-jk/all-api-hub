@@ -223,6 +223,7 @@
       "hiyo": "Hiyo Free",
       "hubway": "HUBWAY",
       "huihui": "Huihui Cloud",
+      "jarvisAi": "JarvisAI",
       "kakouAi": "Kakou AI",
       "linxi": "100xLabs",
       "loxo": "Loxo",
@@ -266,6 +267,12 @@
     "turnstileIncognitoAccessRequired": "Site này đã có tài khoản khác đăng nhập, nên tiện ích cần cửa sổ ẩn danh để mở trang điểm danh của tài khoản này, nhưng tiện ích chưa được phép chạy ở chế độ ẩn danh. Hãy cho phép tiện ích chạy ẩn danh trong phần cài đặt tiện ích của trình duyệt rồi thử lại, hoặc tự mở trang điểm danh để hoàn tất xác minh: {{checkInUrl}}",
     "unknownError": "Đã xảy ra lỗi không xác định. Hãy thử lại sau.",
     "verificationAssistanceDisabled": "Cần xác minh con người. Hãy mở trang điểm danh để hoàn tất: {{checkInUrl}}"
+  },
+  "providerJarvisAi": {
+    "capped": "Điểm danh thành công. Bạn đã đạt giới hạn tín dụng điểm danh. Chuỗi ngày vẫn được tính.",
+    "disabled": "JarvisAI đã vô hiệu hóa tài khoản này.",
+    "noCredit": "Không cộng thêm tín dụng",
+    "partial": "Điểm danh thành công. Do giới hạn tín dụng, bạn chỉ nhận được một phần của phần thưởng. Chuỗi ngày vẫn được tính."
   },
   "providerWong": {
     "checkinDisabled": "Trang web này chưa bật chức năng điểm danh"
@@ -331,6 +338,7 @@
     "no_available_method": "Không có phương thức điểm danh tích hợp khả dụng. Dùng URL bên ngoài hoặc yêu cầu hỗ trợ.",
     "no_provider": "Loại trang web của tài khoản này chưa hỗ trợ điểm danh tự động.",
     "no_selected_method": "Chưa chọn phương thức điểm danh. Hãy phát hiện lại hoặc chọn trong \"Chỉnh sửa tài khoản\".",
+    "origin_rejected": "Trang web từ chối nguồn yêu cầu. Xem trạng thái hôm nay trên trang và điểm danh thủ công nếu cần.",
     "permission_denied": "Site đã từ chối yêu cầu điểm danh. Hãy đăng nhập lại rồi thử lại.",
     "session_busy": "Một phiên đăng nhập khác đang diễn ra. Hãy thử lại sau.",
     "source_unavailable": "Site tạm thời không khả dụng. Hãy thử lại sau.",

@@ -1293,6 +1293,7 @@ describe("useAccountDialog re-detect preservation", () => {
       kind: "completed",
       decisionOutcome: "resolved",
       selectedMethodDisabled: true,
+      disabledMethodId: "new-api:daily-checkin",
       saveRequired: false,
       unknownReasons: [],
     })

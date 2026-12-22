@@ -1,6 +1,7 @@
 import { Fragment } from "react"
 import { useTranslation } from "react-i18next"
 
+import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import { CURRENCIES, QUOTA_PER_USD } from "~/constants/money"
 import { FinancialObservationDetails } from "~/features/AccountManagement/components/FinancialObservationDetails"
 import { formatTimestamp } from "~/features/AutoCheckin/table/tableUtils"
@@ -90,7 +91,13 @@ export default function CheckinAwards({
         ]
         const unit = getAssetLabel(asset, t("execution.awards.unknownAsset"))
         let value = t("execution.awards.amountUnknown", { asset: unit })
+        let fulfillment = fulfillmentLabels[award.fulfillment]
         if (isKnownOrStaleObservation(amount)) {
+          const noCredit =
+            result.methodId === AUTO_CHECKIN_METHOD_IDS.JarvisAiDailyCheckIn &&
+            amount.value === "0"
+          const prefix = noCredit ? "" : "+"
+          if (noCredit) fulfillment = t("providerJarvisAi.noCredit")
           const legacyValue =
             currencyType !== undefined &&
             award.id === LEGACY_CHECKIN_AWARD_ID &&
@@ -111,8 +118,9 @@ export default function CheckinAwards({
             legacyValue !== undefined ||
             (currencyType !== undefined && rateAvailable)
           )
-            value = `+${formatBalanceAmount(displayAmount, i18n.language, currencyType, exchangeRate)}`
-          else value = `+${formatAssetAmount(displayAmount, i18n.language)}`
+            value = `${prefix}${formatBalanceAmount(displayAmount, i18n.language, currencyType, exchangeRate)}`
+          else
+            value = `${prefix}${formatAssetAmount(displayAmount, i18n.language)}`
         }
         return (
           <li key={`${award.id}-${index}`}>
@@ -121,7 +129,7 @@ export default function CheckinAwards({
                 {value}
               </span>
               <span className="text-xs text-muted-foreground">
-                {fulfillmentLabels[award.fulfillment]}
+                {fulfillment}
               </span>
               {amount.status === OBSERVATION_STATUSES.Stale && (
                 <span className="text-xs text-muted-foreground">
