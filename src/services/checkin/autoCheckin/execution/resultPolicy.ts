@@ -91,6 +91,7 @@ export function canManuallyRetryCheckinResult(
     result.retryable === true &&
     !result.executionReceiptId &&
     (result.reasonCode === AUTO_CHECKIN_SKIP_REASON.SOURCE_UNAVAILABLE ||
+      result.reasonCode === AUTO_CHECKIN_SKIP_REASON.NETWORK_ERROR ||
       result.reasonCode === AUTO_CHECKIN_SKIP_REASON.TIMEOUT)
   )
 }

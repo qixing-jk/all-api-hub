@@ -74,7 +74,9 @@ test("detects Xishu daily check-in without changing the account switch", async (
     checked_in_today: checked,
     participation_blocked: blocked,
     ...(blocked
-      ? { participation_notice: "Membership required for activities" }
+      ? {
+          participation_notice: "Membership required for activities. e2e-token",
+        }
       : {}),
   })
   await context.route(`${origin}/**`, async (route) => {
@@ -211,7 +213,10 @@ test("detects Xishu daily check-in without changing the account switch", async (
   })
   await row.hover()
   await row.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.rowEditButton).click()
-  await expect(dialog).toContainText("Membership required for activities")
+  await expect(dialog).toContainText(
+    "Membership required for activities. [REDACTED]",
+  )
+  expect(JSON.stringify(await savedCheckIn())).not.toContain("e2e-token")
   await captureVisualViews({
     page,
     ready: method,
@@ -331,6 +336,11 @@ for (const scenario of [
     message: "The site is temporarily unavailable. Try again later.",
   },
   {
+    id: "network",
+    message:
+      "The network connection failed and check-in did not finish. Check your connection and retry.",
+  },
+  {
     id: "timeout",
     status: 504,
     message:
@@ -386,6 +396,8 @@ for (const scenario of [
             message: scenario.message,
           },
         })
+      if (scenario.id === "network" && !recovered)
+        return route.abort("internetdisconnected")
       if (!scenario.reason && !recovered)
         return route.fulfill({
           status: scenario.status,

@@ -54,7 +54,7 @@ interface Sub2ApiCheckInProtocol extends Omit<
   AutoCheckinProvider,
   "detect" | "getStatus" | "checkIn" | "forExecution"
 > {
-  /** Keep the initial credentials for protocols that display upstream rejection text. */
+  /** Keep the initial credentials for protocols that display upstream messages. */
   redactAdmissionCredentials?: boolean
   detect?(
     context: AutoCheckinProviderReadContext,
@@ -129,15 +129,15 @@ export function withSub2ApiCheckInExecution(
           protocol.redactAdmissionCredentials
         ) {
           admissionSecrets = [
-            request.auth.accessToken ?? "",
-            context.account?.sub2apiAuth?.refreshToken ??
-              request.auth.refreshToken ??
-              "",
-          ]
+            request.auth.accessToken,
+            request.auth.refreshToken,
+            context.account?.sub2apiAuth?.refreshToken,
+          ].filter((value) => typeof value === "string")
         }
         return operation(
           { ...context, request: { ...request, ...binding } },
           {
+            admissionSecrets,
             allowAuthenticationRecovery,
             ...(allowAuthenticationRecovery
               ? {

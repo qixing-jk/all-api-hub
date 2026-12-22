@@ -93,8 +93,16 @@ describe("manual retry after Xishu status failure", () => {
     timestamp: 1,
   } as const
 
-  it("only offers retry for a blocked read with an explicit retry decision", () => {
-    expect(canManuallyRetryCheckinResult(unavailable)).toBe(true)
+  it.each([
+    AUTO_CHECKIN_SKIP_REASON.SOURCE_UNAVAILABLE,
+    AUTO_CHECKIN_SKIP_REASON.TIMEOUT,
+    AUTO_CHECKIN_SKIP_REASON.NETWORK_ERROR,
+  ])("only offers manual retry for a retryable pre-claim %s", (reasonCode) => {
+    const result = { ...unavailable, reasonCode }
+    expect(canManuallyRetryCheckinResult(result)).toBe(true)
+    expect(canAutomaticallyRetryCheckinResult(result, result.methodId)).toBe(
+      false,
+    )
     for (const change of [
       { executionReceiptId: "attempt" },
       { retryable: false },
@@ -102,7 +110,7 @@ describe("manual retry after Xishu status failure", () => {
       { reasonCode: AUTO_CHECKIN_SKIP_REASON.PERMISSION_DENIED },
       { methodId: AUTO_CHECKIN_METHOD_IDS.GogogoDailyCheckIn },
     ]) {
-      expect(canManuallyRetryCheckinResult({ ...unavailable, ...change })).toBe(
+      expect(canManuallyRetryCheckinResult({ ...result, ...change })).toBe(
         false,
       )
     }

@@ -30,8 +30,32 @@ const outageEnvelope = createCheckInCodeEnvelopeParser(XISHU_SOURCE_NAME, {
   preserveHttpStatusForUnknownEnvelope: true,
 })
 
+/** Redact before truncating so the display limit cannot split a credential. */
+function activityMessageSanitizer(
+  request: ApiServiceRequest,
+  authenticated: ApiServiceRequest,
+  additionalSecrets: readonly string[],
+) {
+  return (message: string) =>
+    sanitizeHeaderOverrideError(
+      message,
+      authenticated.requestHeaders,
+      [
+        ...additionalSecrets,
+        request.auth.accessToken,
+        request.auth.refreshToken,
+        authenticated.auth.accessToken,
+        authenticated.auth.refreshToken,
+      ].filter((value) => typeof value === "string"),
+    )
+}
+
 /** /activities has separate switches for the whole page, check-in, lottery and tasks. */
-function readActivityStatus(data: unknown, endpoint: string) {
+function readActivityStatus(
+  data: unknown,
+  endpoint: string,
+  sanitize: (message: string) => string,
+) {
   if (
     !isRecord(data) ||
     !isRecord(data.config) ||
@@ -44,9 +68,8 @@ function readActivityStatus(data: unknown, endpoint: string) {
     !parseDayKey(data.today)
   )
     throw invalidResponse(endpoint)
-  const availabilityMessage = data.participation_blocked
-    ? trimToNull(data.participation_notice)?.slice(0, XISHU_MESSAGE_LIMIT)
-    : undefined
+  const notice =
+    data.participation_blocked && trimToNull(data.participation_notice)
   return {
     enabled:
       data.config.enabled &&
@@ -54,7 +77,9 @@ function readActivityStatus(data: unknown, endpoint: string) {
       !data.participation_blocked,
     checkedInToday: data.checked_in_today,
     periodKey: data.today,
-    ...(availabilityMessage ? { availabilityMessage } : {}),
+    ...(notice
+      ? { availabilityMessage: sanitize(notice).slice(0, XISHU_MESSAGE_LIMIT) }
+      : {}),
   }
 }
 
@@ -78,6 +103,11 @@ export function fetchXishuApiCheckInStatus(
           allowMissingSuccessMessage: true,
         }),
         XISHU_ACTIVITIES_ENDPOINT,
+        activityMessageSanitizer(
+          request,
+          authenticated,
+          auth?.admissionSecrets ?? [],
+        ),
       )
     },
     auth,
@@ -104,23 +134,19 @@ export function performXishuApiCheckIn(
       const response = await postSub2ApiCheckIn(authenticated, endpoint, {
         body: JSON.stringify({ request_id: crypto.randomUUID() }),
       })
+      const sanitize = activityMessageSanitizer(
+        request,
+        authenticated,
+        additionalSecrets,
+      )
       const data = activityEnvelope.parseEnvelopeData(response, endpoint, {
         allowMissingSuccessMessage: true,
         formatFailureMessage(message, code) {
           if (!isXishuActivityRejection(code)) return
-          return sanitizeHeaderOverrideError(
-            message,
-            authenticated.requestHeaders,
-            [
-              request.auth.accessToken ?? "",
-              ...additionalSecrets,
-              authenticated.auth.accessToken ?? "",
-              authenticated.auth.refreshToken ?? "",
-            ],
-          )
+          return sanitize(message)
         },
       })
-      const status = readActivityStatus(data.status, endpoint)
+      const status = readActivityStatus(data.status, endpoint, sanitize)
       if (!status.checkedInToday || status.periodKey !== day)
         throw invalidResponse(endpoint)
       const record = isRecord(data.record) ? data.record : undefined

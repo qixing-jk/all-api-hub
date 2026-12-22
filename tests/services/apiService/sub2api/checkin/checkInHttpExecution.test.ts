@@ -27,6 +27,8 @@ import { canAutomaticallyRetryCheckinResult } from "~/services/checkin/autoCheck
 import { executeSelectedCheckIn } from "~/services/checkin/autoCheckin/methods"
 import { gogogoProvider } from "~/services/checkin/autoCheckin/providers/gogogo"
 import { AUTO_CHECKIN_METHOD_DEFINITIONS } from "~/services/checkin/autoCheckin/providers/registry"
+import { toSub2ApiCheckInStatus } from "~/services/checkin/autoCheckin/providers/sub2apiShared"
+import { xishuApiProvider } from "~/services/checkin/autoCheckin/providers/xishuApi"
 import { refreshSelectedStatus } from "~/services/checkin/autoCheckin/scheduling/refresh"
 import { PROTECTION_BYPASS_USER_COMMANDS } from "~/services/protectionBypass/contracts"
 import type { SiteAccount } from "~/types"
@@ -696,7 +698,10 @@ const discover = (account: SiteAccount) =>
   discoverCheckInMethods({ account, config: buildCheckInConfig() })
 
 /** Run through the account write and reload the normalized status from storage. */
-async function executeStoredCheckIn(account: SiteAccount) {
+async function executeStoredCheckIn(
+  account: SiteAccount,
+  methodId: CheckInMethodId = gogogoProtocol.methodId,
+) {
   account.configVersion = CURRENT_CONFIG_VERSION
   await accountConfigStore.mutate((config) => {
     config.accounts = [account]
@@ -724,12 +729,115 @@ async function executeStoredCheckIn(account: SiteAccount) {
       siteUrl: saved.site_url,
       globalAutomaticExecutionEnabled: true,
     }).executionEligibility.eligible,
-    saved:
-      saved.checkIn.methodKnowledge.methods[gogogoProtocol.methodId]?.status,
+    saved: saved.checkIn.methodKnowledge.methods[methodId]?.status,
   }
 }
 
 describe("Xishu API daily check-in over HTTP", () => {
+  const proof = (periodKey?: string) =>
+    toSub2ApiCheckInStatus(
+      { enabled: true, checkedInToday: false, periodKey },
+      Date.now(),
+    )
+
+  it.each([undefined, proof()])(
+    "refuses a direct claim without evidence of the admitted day (%j)",
+    async (statusProof) => {
+      const { result, trace } = await withHttpSite(
+        xishuProtocol,
+        SCENARIOS.Healthy,
+        (account) =>
+          xishuApiProvider.checkIn(account, {
+            ...executionContext(),
+            statusProof,
+          }),
+      )
+      expect(result).toMatchObject({
+        status: "failed",
+        reasonCode: "status_unavailable",
+      })
+      expect(trace).toEqual([])
+    },
+  )
+
+  it("stops a direct claim when the account is withdrawn before dispatch", async () => {
+    const { result, trace } = await withHttpSite(
+      xishuProtocol,
+      SCENARIOS.Healthy,
+      (account) =>
+        xishuApiProvider.checkIn(account, {
+          ...executionContext(),
+          statusProof: proof(formatLocalDayKey()),
+          beforeRecoveredMutation: async () => false,
+        }),
+    )
+    expect(result).toMatchObject({
+      status: "failed",
+      reasonCode: "account_unavailable",
+    })
+    expect(trace).toEqual([])
+  })
+
+  it("redacts the participation notice during detection and passive refresh", async () => {
+    const { trace, result } = await withHttpSite(
+      {
+        ...xishuProtocol,
+        status: () => ({
+          ...xishuStatus(false),
+          participation_blocked: true,
+          participation_notice: "  Members only. renewed fixture-refresh  ",
+        }),
+      },
+      SCENARIOS.Healthy,
+      async (account) => {
+        const { methodId } = xishuProtocol
+        const detected = await discoverCheckInMethods({
+          account,
+          config: buildCheckInConfig(),
+          methodIds: [methodId],
+        })
+        const refreshed = await refreshSelectedStatus({
+          account,
+          config: account.checkIn,
+          siteType: account.site_type,
+        })
+        return [detected.config, refreshed].map(
+          (config) => config.methodKnowledge.methods[methodId]?.status,
+        )
+      },
+    )
+    expect(trace).toEqual(["GET /api/v1/activities", "GET /api/v1/activities"])
+    for (const status of result) {
+      expect(status).toMatchObject({
+        availability: "disabled",
+        availabilityMessage: "Members only. [REDACTED] [REDACTED]",
+      })
+    }
+  })
+
+  it("redacts both credential pairs before persisting a blocked admission after renewal", async () => {
+    const { trace, result } = await withHttpSite(
+      {
+        ...xishuProtocol,
+        status: () => ({
+          ...xishuStatus(false),
+          participation_blocked: true,
+          participation_notice:
+            "Members only. expired fixture-refresh renewed rotated",
+        }),
+      },
+      SCENARIOS.Renew,
+      (account) => {
+        account.sub2apiAuth = { refreshToken: "fixture-refresh" }
+        return executeStoredCheckIn(account, xishuProtocol.methodId)
+      },
+    )
+    const message = "Members only. [REDACTED] [REDACTED] [REDACTED] [REDACTED]"
+    expect(trace).not.toContain("POST /api/v1/activities/check-in")
+    expect(result.saved).toMatchObject({ availabilityMessage: message })
+    expect(result.history).toMatchObject({ rawMessage: message })
+  })
+
   it.each([
     [503, "source_unavailable"],
     [504, "timeout"],
