@@ -73,20 +73,26 @@ const analyticsResultByCreateResult: Record<
   [createResults.InputRequired]: PRODUCT_ANALYTICS_RESULTS.Skipped,
 }
 
+/** Compare labels with collapsed whitespace, keeping the original IDs for selection. */
+function visibleGroupLabel(label: string) {
+  return label.trim().replace(/\s+/g, " ")
+}
+
 /** Reserve all literal IDs first so even an alias with its suffix cannot mask another option. */
 function buildKeyGroupLabels(
   groups: readonly string[],
   groupDisplayNames?: Readonly<Record<string, string>>,
 ) {
   const ids = new Set(groups)
-  const reserved = new Set(ids)
+  const reserved = new Set(groups.map(visibleGroupLabel))
   const labels = new Map<string, string>()
   for (const id of ids) {
     const name = resolveGroupDisplayName(id, groupDisplayNames)
     if (name === id) continue
     const label = `${name} (${id})`
-    if (reserved.has(label)) continue
-    reserved.add(label)
+    const visible = visibleGroupLabel(label)
+    if (reserved.has(visible)) continue
+    reserved.add(visible)
     labels.set(id, label)
   }
   return (id: string) => labels.get(id) ?? id

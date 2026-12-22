@@ -597,7 +597,7 @@ describe("ModelKeyDialog", () => {
   it.each([false, true])(
     "reserves literal group IDs before appending IDs to aliases (existing keys: %s)",
     async (existing) => {
-      const groups = ["default", "vip (default)", "other"]
+      const groups = ["default", "vip (default)", "other", "one", "Gold  (one)"]
       fetchAccountTokensMock.mockResolvedValueOnce(
         existing
           ? groups.map((group, i) => ({
@@ -616,15 +616,34 @@ describe("ModelKeyDialog", () => {
           account={ACCOUNT}
           modelId="gpt-4"
           modelEnableGroups={groups}
-          groupDisplayNames={{ default: "vip", other: "Standard" }}
+          groupDisplayNames={{ default: "vip", other: "Standard", one: "Gold" }}
         />,
       )
       await user.click(await screen.findByRole("combobox"))
       const prefix = existing ? "same · " : ""
-      for (const label of ["default", "vip (default)", "Standard (other)"]) {
+      for (const label of [
+        "default",
+        "vip (default)",
+        "Standard (other)",
+        "one",
+        "Gold (one)",
+      ]) {
         expect(
           screen.getByRole("option", { name: prefix + label }),
         ).toBeVisible()
+      }
+      if (!existing) {
+        prepareCreationMock.mockResolvedValueOnce({ kind: "input-required" })
+        await user.click(screen.getByRole("option", { name: "Gold (one)" }))
+        await user.click(
+          screen.getByRole("button", { name: "modelList:keyDialog.createKey" }),
+        )
+        expect(prepareCreationMock).toHaveBeenCalledWith(
+          ACCOUNT,
+          expect.objectContaining({
+            intent: expect.objectContaining({ preferredGroup: "Gold  (one)" }),
+          }),
+        )
       }
     },
   )
