@@ -1,5 +1,6 @@
 import type { TFunction } from "i18next"
 
+import { hasUncertainRepairWrite } from "~/services/accounts/accountKeyAutoProvisioning/repairRecovery"
 import {
   ACCOUNT_KEY_RECONCILIATION_INVALID_REASONS,
   ACCOUNT_KEY_RECONCILIATION_INVENTORY_ISSUES,
@@ -22,91 +23,9 @@ import type {
 } from "~/types/accountKeyAutoProvisioning"
 import {
   ACCOUNT_KEY_REPAIR_JOB_STATES,
-  ACCOUNT_KEY_REPAIR_MUTATION_OUTCOMES,
   ACCOUNT_KEY_REPAIR_OUTCOMES,
   ACCOUNT_KEY_REPAIR_SKIP_REASONS,
 } from "~/types/accountKeyAutoProvisioning"
-
-/** A later provider error may mask an earlier unconfirmed create or rename. */
-export function hasUncertainRepairWrite(result: AccountKeyRepairAccountResult) {
-  const uncertain = ACCOUNT_KEY_RESOURCE_FAILURE_CODES.MutationStateUncertain
-  return (
-    result.failure?.code === uncertain ||
-    result.partialFailure?.code === uncertain ||
-    getLegacyRepairFailure(result.errorMessage)?.code === uncertain ||
-    result.requirementResults.some(
-      ({ outcome }) =>
-        outcome === ACCOUNT_KEY_RECONCILIATION_OUTCOMES.Uncertain ||
-        outcome === ACCOUNT_KEY_RECONCILIATION_OUTCOMES.CoveredAfterUncertain,
-    ) ||
-    result.renameResults.some(
-      ({ outcome }) =>
-        outcome === ACCOUNT_KEY_REPAIR_MUTATION_OUTCOMES.Uncertain,
-    )
-  )
-}
-
-/** Keep failures first when a run settles, without moving rows during a check. */
-export function needsRepairAttention({
-  outcome,
-}: AccountKeyRepairAccountResult) {
-  return (
-    outcome === ACCOUNT_KEY_REPAIR_OUTCOMES.Failed ||
-    outcome === ACCOUNT_KEY_REPAIR_OUTCOMES.Partial ||
-    outcome === ACCOUNT_KEY_REPAIR_OUTCOMES.Blocked
-  )
-}
-
-/** Only known input blocks may continue; unresolved writes must not be replayed. */
-export function canContinueRepairWithUserInput(
-  result: AccountKeyRepairAccountResult,
-): boolean {
-  if (
-    result.failure?.code ===
-      ACCOUNT_KEY_RESOURCE_FAILURE_CODES.MutationStateUncertain ||
-    result.requirementResults.some(
-      (requirement) =>
-        requirement.outcome === ACCOUNT_KEY_RECONCILIATION_OUTCOMES.Uncertain,
-    )
-  )
-    return false
-  return (
-    result.skipReason === ACCOUNT_KEY_REPAIR_SKIP_REASONS.OneTimeKey ||
-    result.skipReason ===
-      ACCOUNT_KEY_REPAIR_SKIP_REASONS.ProvisioningUnavailable ||
-    result.requirementResults.some(
-      (requirement) =>
-        requirement.outcome ===
-        ACCOUNT_KEY_RECONCILIATION_OUTCOMES.BlockedInputRequired,
-    )
-  )
-}
-
-/**
- * Preserve result order for failures and queue order for unfinished reads.
- * Only the runner can identify unfinished accounts that never attempted a write.
- */
-export function getRepairRetryTargets(
-  accountIds: string[],
-  results: AccountKeyRepairAccountResult[],
-  resumableAccountIds: string[] = [],
-) {
-  const selected = new Set(accountIds)
-  const retryIds = results
-    .filter(
-      (result) =>
-        selected.has(result.accountId) &&
-        needsRepairAttention(result) &&
-        !hasUncertainRepairWrite(result) &&
-        !canContinueRepairWithUserInput(result),
-    )
-    .map((result) => result.accountId)
-  const unfinishedIds = resumableAccountIds.filter((id) => selected.has(id))
-  return {
-    retryIds,
-    resumeIds: unfinishedIds.length ? [...retryIds, ...unfinishedIds] : [],
-  }
-}
 
 export const REPAIR_RESULT_VIEWS = {
   AccountCoverage: "accountCoverage",

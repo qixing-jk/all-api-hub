@@ -107,11 +107,11 @@ export class AccountKeyRepairProgressStore {
   /** Commit the exclusion before dispatch so worker loss cannot make a write replayable. */
   async excludeFromResume(accountId: string) {
     await this.update((prev) =>
-      prev.resumableAccountIds?.includes(accountId)
+      prev.resumableAccounts?.some((target) => target.accountId === accountId)
         ? {
             ...prev,
-            resumableAccountIds: prev.resumableAccountIds.filter(
-              (id) => id !== accountId,
+            resumableAccounts: prev.resumableAccounts.filter(
+              (target) => target.accountId !== accountId,
             ),
           }
         : null,
@@ -188,8 +188,8 @@ export class AccountKeyRepairProgressStore {
       return {
         ...prev,
         results: nextResults,
-        resumableAccountIds: prev.resumableAccountIds?.filter(
-          (id) => id !== result.accountId,
+        resumableAccounts: prev.resumableAccounts?.filter(
+          (target) => target.accountId !== result.accountId,
         ),
         ...(activeOrigins !== undefined ? { activeOrigins } : {}),
         summary: {

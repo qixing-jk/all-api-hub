@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next"
-import { useEffect, useState, type ReactNode } from "react"
+import { useEffect, useState } from "react"
 
 import { Button, Card, CardContent, Progress } from "~/components/ui"
 import {
@@ -25,7 +25,7 @@ interface RepairMissingKeysProgressCardProps {
   onResume?: () => void
   retryCount?: number
   onRetryFailed?: () => void
-  actions?: ReactNode
+  resumeOnly?: boolean
   t: TFunction
 }
 
@@ -92,7 +92,7 @@ export function RepairMissingKeysProgressCard({
   onResume,
   retryCount = 0,
   onRetryFailed,
-  actions,
+  resumeOnly,
   t,
 }: RepairMissingKeysProgressCardProps) {
   const timeoutCount = progress.results.filter(
@@ -107,9 +107,8 @@ export function RepairMissingKeysProgressCard({
       </span>
     ) : null
   const action =
-    actions !== undefined ? (
-      actions
-    ) : progress.state === ACCOUNT_KEY_REPAIR_JOB_STATES.Running ? (
+    resumeOnly && !resumeCount ? null : progress.state ===
+      ACCOUNT_KEY_REPAIR_JOB_STATES.Running ? (
       <Button
         type="button"
         variant="outline"
@@ -148,20 +147,22 @@ export function RepairMissingKeysProgressCard({
             })}
           </Button>
         ) : null}
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={onStartAudit}
-          loading={isStarting}
-          disabled={isStartDisabled}
-        >
-          {isStarting
-            ? t("common:status.starting")
-            : t("keyManagement:repairMissingKeys.actions.rerun", {
-                total: selectedCount,
-              })}
-        </Button>
+        {!resumeOnly && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={onStartAudit}
+            loading={isStarting}
+            disabled={isStartDisabled}
+          >
+            {isStarting
+              ? t("common:status.starting")
+              : t("keyManagement:repairMissingKeys.actions.rerun", {
+                  total: selectedCount,
+                })}
+          </Button>
+        )}
       </div>
     )
 

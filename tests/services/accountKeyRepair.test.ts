@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { RuntimeMessageTypes } from "~/constants/runtimeActions"
 import { SITE_TYPES } from "~/constants/siteType"
+import { assertInvalidResourceDeleteRequest } from "~/services/accounts/accountKeyAutoProvisioning/repairRequestValidation"
 import {
   ACCOUNT_KEY_RECONCILIATION_INVENTORY_STATUSES,
   ACCOUNT_KEY_RECONCILIATION_OUTCOMES,
@@ -345,6 +346,40 @@ describe("accountKeyRepair", () => {
     expect(mocks.openKeyResources).not.toHaveBeenCalled()
   })
 
+  it.each([1, 2])(
+    "stops after cancellation during the first of %s skip records",
+    async (count) => {
+      const skipped = Array.from({ length: count }, (_, i) =>
+        buildRepairAccount("skip-" + i, SITE_TYPES.NEW_API, {
+          authType: AuthTypeEnum.None,
+        }),
+      )
+      mocks.getAllAccounts.mockResolvedValue([
+        ...skipped,
+        buildRepairAccount("eligible", SITE_TYPES.NEW_API),
+      ])
+      mocks.convertToDisplayData.mockReturnValueOnce([])
+      const { accountKeyRepairRunner: runner } = await loadRepair()
+      let cancel: ReturnType<typeof runner.cancel> | undefined
+      mocks.sendRuntimeMessage.mockImplementation(({ payload }) => {
+        if (!cancel && payload.summary.skipped === 1) cancel = runner.cancel()
+        return Promise.resolve()
+      })
+      try {
+        await runner.start()
+        await vi.waitFor(() => expect(cancel).toBeDefined())
+        await cancel
+        const progress = await runner.getProgress()
+        expect(progress.state).toBe(ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled)
+        expect(progress.results).toHaveLength(1)
+        expect(progress.results[0]?.accountName).toBe(skipped[0]?.site_name)
+        expect(mocks.openKeyResources).not.toHaveBeenCalled()
+      } finally {
+        mocks.sendRuntimeMessage.mockReset()
+      }
+    },
+  )
+
   it("orders progress snapshots even when the clock does not advance", async () => {
     const { startAccountKeyRepair } = await loadRepair()
     const dateNow = vi.spyOn(Date, "now").mockReturnValue(1000)
@@ -665,6 +700,11 @@ describe("accountKeyRepair", () => {
       invalidResources: 1,
       renameApplied: 1,
     })
+    expect(() =>
+      assertInvalidResourceDeleteRequest({
+        resources: progress.results[0]!.invalidResources,
+      }),
+    ).not.toThrow()
     expect(JSON.stringify(progress)).not.toContain("transient-created-secret")
     expect(mocks.resetRepairCreatedRuntimeSecrets).toHaveBeenCalledWith(
       "job-123",
@@ -1204,56 +1244,61 @@ describe("accountKeyRepair", () => {
     }
   })
 
-  it("keeps confirmed results and reconciles timed-out writes as uncertain without replaying them", async () => {
-    const account = buildRepairAccount("slow", SITE_TYPES.NEW_API)
-    const ref = createRef(account.id, "confirmed")
-    const inspect = vi.fn().mockResolvedValue({
-      requirements: ["basic", "first", "second"].map((key) =>
-        automaticRequirement(key, key),
-      ),
-      items: [
-        {
-          ref: createRef(account.id, "existing"),
-          placement: {
-            kind: ACCOUNT_KEY_PROVISIONING_PLACEMENT_KINDS.Requirement,
-            requirementKeys: ["basic"],
+  it.each([false, true])(
+    "keeps confirmed results and uncertain writes without replay (result save failure %s)",
+    async (failSave) => {
+      const account = buildRepairAccount("slow", SITE_TYPES.NEW_API)
+      const ref = createRef(account.id, "confirmed")
+      const inspect = vi.fn().mockResolvedValue({
+        requirements: ["basic", "first", "second"].map((key) =>
+          automaticRequirement(key, key),
+        ),
+        items: [
+          {
+            ref: createRef(account.id, "existing"),
+            placement: {
+              kind: ACCOUNT_KEY_PROVISIONING_PLACEMENT_KINDS.Requirement,
+              requirementKeys: ["basic"],
+            },
+            coverage: ACCOUNT_KEY_PROVISIONING_COVERAGE.Usable,
+            renameSuggestion: { targetDisplayName: "basic" },
           },
-          coverage: ACCOUNT_KEY_PROVISIONING_COVERAGE.Usable,
-          renameSuggestion: { targetDisplayName: "basic" },
-        },
-      ],
-    })
-    const never = new Promise<never>(() => {})
-    const rename = vi.fn(() => never)
-    const provision = vi
-      .fn()
-      .mockResolvedValueOnce({
-        certainty: NATIVE_RESOURCE_MUTATION_CERTAINTIES.Applied,
-        value: { ref },
+        ],
       })
-      .mockReturnValueOnce(never)
-    mocks.getAllAccounts.mockResolvedValue([account])
-    mocks.sessionsByAccountId.set(
-      account.id,
-      createSession({ inspect, provision, rename }),
-    )
-    const { accountKeyRepairRunner } = await loadRepair()
-    vi.useFakeTimers()
-    try {
-      await accountKeyRepairRunner.start()
-      await vi.advanceTimersByTimeAsync(2 * 600_000)
-      expect(await accountKeyRepairRunner.getProgress()).toMatchObject({
-        state: ACCOUNT_KEY_REPAIR_JOB_STATES.Completed,
-        summary: { partial: 1, renameUncertain: 1, uncertainRequirements: 1 },
-        results: [{ timedOut: true, createdRefs: [ref] }],
-      })
-      expect(inspect).toHaveBeenCalledTimes(2)
-      expect(rename).toHaveBeenCalledOnce()
-      expect(provision).toHaveBeenCalledTimes(2)
-    } finally {
-      vi.useRealTimers()
-    }
-  })
+      const never = new Promise<never>(() => {})
+      const rename = vi.fn(() => never)
+      const provision = vi
+        .fn()
+        .mockResolvedValueOnce({
+          certainty: NATIVE_RESOURCE_MUTATION_CERTAINTIES.Applied,
+          value: { ref },
+        })
+        .mockReturnValueOnce(never)
+      mocks.getAllAccounts.mockResolvedValue([account])
+      mocks.sessionsByAccountId.set(
+        account.id,
+        createSession({ inspect, provision, rename }),
+      )
+      const { accountKeyRepairRunner } = await loadRepair()
+      vi.useFakeTimers()
+      try {
+        await accountKeyRepairRunner.start()
+        await vi.advanceTimersByTimeAsync(1_199_999)
+        if (failSave) mocks.rejectNextStorageSet()
+        await vi.advanceTimersByTimeAsync(1)
+        expect(await accountKeyRepairRunner.getProgress()).toMatchObject({
+          state: ACCOUNT_KEY_REPAIR_JOB_STATES.Completed,
+          summary: { partial: 1, renameUncertain: 1, uncertainRequirements: 1 },
+          results: [{ timedOut: true, createdRefs: [ref] }],
+        })
+        expect(inspect).toHaveBeenCalledTimes(2)
+        expect(rename).toHaveBeenCalledOnce()
+        expect(provision).toHaveBeenCalledTimes(2)
+      } finally {
+        vi.useRealTimers()
+      }
+    },
+  )
 
   it("keeps confirmed and timed-out writes when a later preflight throws", async () => {
     const account = buildRepairAccount("mixed", SITE_TYPES.NEW_API)
@@ -1457,12 +1502,63 @@ describe("accountKeyRepair", () => {
         expect(progress.interrupted).toBe(true)
       }
       expect(progress).toMatchObject({
-        resumableAccountIds: [read.id, queued.id],
+        resumableAccounts: [{ accountId: read.id }, { accountId: queued.id }],
         results: [{ accountId: done.id }],
       })
       expect(provision).toHaveBeenCalledOnce()
     },
   )
+
+  it("binds recovery to the latest job and the original account before opening a session", async () => {
+    const account = buildRepairAccount("saved", SITE_TYPES.NEW_API)
+    mocks.getAllAccounts.mockResolvedValue([account])
+    mocks.openKeyResources.mockImplementationOnce(
+      () => new Promise<never>(() => {}),
+    )
+    const { accountKeyRepairRunner: runner } = await loadRepair()
+    const first = await runner.start()
+    await vi.waitFor(() =>
+      expect(mocks.openKeyResources).toHaveBeenCalledOnce(),
+    )
+    await runner.cancel()
+    await expect(runner.start({ sourceJobId: first.jobId })).rejects.toThrow(
+      "stale_repair_selection",
+    )
+    const recovery = { sourceJobId: first.jobId, accountIds: [account.id] }
+    for (const edited of [
+      {
+        ...account,
+        account_info: { ...account.account_info, id: "replacement" },
+      },
+      { ...account, site_url: "https://other.invalid" },
+      { ...account, site_type: SITE_TYPES.VELOERA },
+      { ...account, disabled: true },
+    ]) {
+      mocks.getAllAccounts.mockResolvedValue([edited])
+      await expect(runner.start(recovery)).rejects.toThrow(
+        "stale_repair_selection",
+      )
+    }
+    expect(mocks.openKeyResources).toHaveBeenCalledOnce()
+    mocks.safeRandomUUID.mockReturnValue("second")
+    mocks.getAllAccounts.mockResolvedValue([account])
+    await runner.start(recovery)
+    const second = await waitForStoredState(
+      ACCOUNT_KEY_REPAIR_JOB_STATES.Completed,
+    )
+    expect(second.summary.failed).toBe(1)
+    await expect(runner.start(recovery)).rejects.toThrow(
+      "stale_repair_selection",
+    )
+    await expect(
+      runner.start({ sourceJobId: second.jobId, accountIds: ["other"] }),
+    ).rejects.toThrow("stale_repair_selection")
+    expect(mocks.openKeyResources).toHaveBeenCalledTimes(2)
+    mocks.safeRandomUUID.mockReturnValue("third")
+    await runner.start({ ...recovery, sourceJobId: second.jobId })
+    await waitForStoredState(ACCOUNT_KEY_REPAIR_JOB_STATES.Completed)
+    expect(mocks.openKeyResources).toHaveBeenCalledTimes(3)
+  })
 
   it("can immediately start another check after cancelling a non-cooperative open", async () => {
     const account = buildRepairAccount("slow", SITE_TYPES.NEW_API)
@@ -1482,6 +1578,36 @@ describe("accountKeyRepair", () => {
       state: ACCOUNT_KEY_REPAIR_JOB_STATES.Running,
     })
     await waitForStoredState(ACCOUNT_KEY_REPAIR_JOB_STATES.Completed)
+  })
+
+  it("does not resave a rejected result after cancellation", async () => {
+    const account = buildRepairAccount("pending-save", SITE_TYPES.NEW_API)
+    mocks.getAllAccounts.mockResolvedValue([account])
+    mocks.sessionsByAccountId.set(
+      account.id,
+      createSession({
+        inspect: async () => ({ requirements: [], items: [] }),
+        provision: vi.fn(),
+      }),
+    )
+    mocks.captureRepairCreatedRuntimeSecrets.mockImplementationOnce(
+      async () => {
+        mocks.blockNextStorageSet()
+        mocks.rejectNextStorageSet()
+        return true
+      },
+    )
+    const { accountKeyRepairRunner: runner } = await loadRepair()
+    await runner.start()
+    await vi.waitFor(() => expect(mocks.pendingStorageSets).toHaveLength(1))
+    const done = getRunCompletion(runner)
+    const cancel = runner.cancel()
+    mocks.resolveNextStorageSet()
+    await Promise.all([done, cancel])
+    expect(await runner.getProgress()).toMatchObject({
+      state: ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled,
+      results: [],
+    })
   })
 
   it("does not append a result after cancellation during local result capture", async () => {

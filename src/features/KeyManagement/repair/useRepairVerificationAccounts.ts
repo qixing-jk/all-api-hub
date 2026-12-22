@@ -1,19 +1,20 @@
 import { useEffect, useMemo, useState } from "react"
 
-import { hasUncertainRepairWrite } from "~/features/KeyManagement/repair/repairMissingKeysDialogHelpers"
-import { getOriginKey } from "~/services/accounts/accountKeyAutoProvisioning/repairOrigin"
+import {
+  hasUncertainRepairWrite,
+  matchesRepairTarget,
+  repairTarget,
+} from "~/services/accounts/accountKeyAutoProvisioning/repairRecovery"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { ACCOUNT_STORAGE_KEYS } from "~/services/core/storageKeys"
 import type { DisplaySiteData } from "~/types"
-import type { AccountKeyRepairAccountResult } from "~/types/accountKeyAutoProvisioning"
+import type {
+  AccountKeyRepairAccountResult,
+  AccountKeyRepairTarget,
+} from "~/types/accountKeyAutoProvisioning"
 import { onStorageChanged } from "~/utils/browser/storage"
 
 const LOCAL_STORAGE_AREA = "local"
-
-type SavedSite = Pick<
-  AccountKeyRepairAccountResult,
-  "siteType" | "siteUrlOrigin"
->
 
 const needsVerification = (result: AccountKeyRepairAccountResult) =>
   result.timedOut && hasUncertainRepairWrite(result)
@@ -25,7 +26,8 @@ export function useRepairVerificationAccounts(
   results: AccountKeyRepairAccountResult[],
 ) {
   const watch = active && results.some(needsVerification)
-  const [savedSites, setSavedSites] = useState<Map<string, SavedSite>>()
+  const [savedSites, setSavedSites] =
+    useState<Map<string, AccountKeyRepairTarget>>()
   useEffect(() => {
     if (!watch) {
       setSavedSites(undefined)
@@ -37,12 +39,9 @@ export function useRepairVerificationAccounts(
       const current = ++revision
       const saved = await accountQueries.getEnabledAccounts()
       if (current !== revision) return
-      const sites = new Map<string, SavedSite>()
+      const sites = new Map<string, AccountKeyRepairTarget>()
       for (const account of saved) {
-        sites.set(account.id, {
-          siteType: account.site_type,
-          siteUrlOrigin: getOriginKey(account.site_url),
-        })
+        sites.set(account.id, repairTarget(account))
       }
       setSavedSites(sites)
     }
@@ -71,12 +70,9 @@ export function useRepairVerificationAccounts(
     const saved = savedSites?.get(result.accountId)
     const account = byId.get(result.accountId)
     if (
-      saved &&
-      saved.siteType === result.siteType &&
-      saved.siteUrlOrigin === result.siteUrlOrigin &&
+      matchesRepairTarget(result, saved) &&
       account &&
-      account.siteType === result.siteType &&
-      getOriginKey(account.baseUrl) === result.siteUrlOrigin
+      matchesRepairTarget(result, repairTarget(account))
     ) {
       return account
     }

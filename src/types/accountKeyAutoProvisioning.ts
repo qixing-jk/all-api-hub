@@ -119,6 +119,8 @@ export interface AccountKeyRepairDeleteInvalidResourcesResult {
 }
 
 export interface AccountKeyRepairStartOptions {
+  /** Recovery must still refer to the job displayed by the caller. */
+  sourceJobId?: string
   renameAutoTemplateTokens?: boolean
   /** Omitted for all enabled accounts; an explicit selection never expands to all accounts. */
   accountIds?: string[]
@@ -166,11 +168,16 @@ export interface AccountKeyRepairManagedSiteImportReceipt extends AccountKeyRepa
   updatedAt: number
 }
 
-export interface AccountKeyRepairAccountResult {
+export interface AccountKeyRepairTarget {
   accountId: string
-  accountName: string
   siteType: AccountSiteType
   siteUrlOrigin: string
+  /** Older results have no provider identity and cannot authorize recovery. */
+  userId?: string
+}
+
+export interface AccountKeyRepairAccountResult extends AccountKeyRepairTarget {
+  accountName: string
   outcome: AccountKeyRepairOutcome
   skipReason?: AccountKeyRepairSkipReason
   timedOut?: boolean
@@ -197,7 +204,7 @@ export interface AccountKeyRepairProgress {
   /** Occupied origin queues at the last scheduling boundary. */
   activeOrigins?: number
   /** Unfinished accounts with no attempted writes. Never infer safety from a missing result. */
-  resumableAccountIds?: string[]
+  resumableAccounts?: AccountKeyRepairTarget[]
   startedAt?: number
   updatedAt?: number
   finishedAt?: number

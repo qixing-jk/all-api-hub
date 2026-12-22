@@ -68,6 +68,21 @@ function renderCard(
 }
 
 describe("RepairMissingKeysProgressCard", () => {
+  it("disables recovery during restart and labels the pending check", () => {
+    renderCard({
+      progress: buildProgress({
+        state: ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled,
+      }),
+      isStarting: true,
+      resumeCount: 1,
+      onResume: vi.fn(),
+    })
+    expect(
+      screen.getByRole("button", { name: /actions.resume/ }),
+    ).toBeDisabled()
+    expect(screen.getByText("common:status.starting")).toBeInTheDocument()
+  })
+
   it("shows elapsed time, skipped accounts and both deadlines before the first check settles", async () => {
     const i18n = await createResourceTestI18n({
       en: { keyManagement: enKeyManagement },

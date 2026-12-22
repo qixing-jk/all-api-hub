@@ -8,6 +8,7 @@ import { RepairMissingKeysDialog } from "~/features/KeyManagement/repair"
 import { useRepairCreatedKeyManagedSiteImport } from "~/features/KeyManagement/repair/useRepairCreatedKeyManagedSiteImport"
 import { KEY_MANAGEMENT_TEST_IDS } from "~/features/KeyManagement/testIds"
 import { AccountKeyRepairMessageTypes } from "~/services/accounts/accountKeyAutoProvisioning/messaging"
+import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { ACCOUNT_KEY_RECONCILIATION_OUTCOMES } from "~/services/accounts/keys/accountKeyInventoryReconciliation"
 import { buildAccountKeyResourceRuntimeKey } from "~/services/accounts/keys/accountRuntimeKeys"
 import {
@@ -32,6 +33,7 @@ import {
 } from "~/types/managedSiteTokenBatchExport"
 import { buildCompleteTodayStatsAvailability } from "~~/tests/test-utils/accountTodayStats"
 import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
+import { buildSiteAccount } from "~~/tests/test-utils/factories"
 import { testI18n } from "~~/tests/test-utils/i18n"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 import {
@@ -65,7 +67,7 @@ const {
   mockManagedSiteTokenBatchExportDialog: vi.fn(),
   mockOpenSettingsTabInNewTab: vi.fn(),
 }))
-let mockProgress: AccountKeyRepairProgress
+let mockProgress: AccountKeyRepairProgress | null
 let mockIsStarting = false
 
 vi.mock(
@@ -271,6 +273,7 @@ function buildAccountResult(
     accountName: "Account 1",
     siteType: SITE_TYPES.NEW_API,
     siteUrlOrigin: "https://one.example.invalid",
+    userId: "user-1",
     outcome: ACCOUNT_KEY_REPAIR_OUTCOMES.Covered,
     requirementResults: [],
     createdRefs: [],
@@ -690,12 +693,70 @@ describe("RepairMissingKeysDialog", () => {
     await user.click(
       await screen.findByRole("button", { name: /actions.retryFailed/ }),
     )
-    expect(mockHandleStartAudit).toHaveBeenCalledWith(["other"])
+    expect(mockHandleStartAudit).toHaveBeenCalledWith(["other"], "current-job")
     view.rerender(<RepairMissingKeysDialog {...props} isOpen={false} />)
     view.rerender(<RepairMissingKeysDialog {...props} />)
     expect(
       await screen.findByRole("button", { name: /previousResult.view/ }),
     ).toBeVisible()
+  })
+
+  it("offers safe recovery and read-only verification when reopening interrupted results after a reload", async () => {
+    const user = userEvent.setup()
+    const account = buildAccount()
+    const saved = buildSiteAccount({
+      id: account.id,
+      site_url: account.baseUrl,
+      site_type: account.siteType,
+    })
+    saved.account_info.id = account.userId
+    const query = vi
+      .spyOn(accountQueries, "getEnabledAccounts")
+      .mockResolvedValue([saved])
+    try {
+      mockProgress = buildRepairProgress(
+        ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled,
+        {
+          interrupted: true,
+          resumableAccounts: [
+            {
+              accountId: "read",
+              siteType: account.siteType,
+              siteUrlOrigin: account.baseUrl,
+              userId: account.userId,
+            },
+          ],
+          results: [
+            buildAccountResult({
+              timedOut: true,
+              outcome: ACCOUNT_KEY_REPAIR_OUTCOMES.Partial,
+              failure: {
+                code: ACCOUNT_KEY_RESOURCE_FAILURE_CODES.MutationStateUncertain,
+              },
+            }),
+          ],
+        },
+      )
+      render(
+        <RepairMissingKeysDialog
+          isOpen
+          onClose={vi.fn()}
+          accounts={[account, { ...account, id: "read" }]}
+          startOnOpen={false}
+        />,
+      )
+      await user.click(
+        await screen.findByRole("button", { name: /previousResult.view/ }),
+      )
+      expect(
+        await screen.findByRole("button", { name: /refreshTokenList/ }),
+      ).toBeVisible()
+      await user.click(screen.getByRole("button", { name: /actions.resume/ }))
+      expect(mockHandleStartAudit).toHaveBeenCalledWith(["read"], "current-job")
+      expect(screen.queryByRole("button", { name: /actions.rerun/ })).toBeNull()
+    } finally {
+      query.mockRestore()
+    }
   })
 
   it("resumes only selected unfinished reads plus safe failures after cancellation", async () => {
@@ -716,7 +777,12 @@ describe("RepairMissingKeysDialog", () => {
     mockProgress = buildRepairProgress(
       ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled,
       {
-        resumableAccountIds: ["read", "removed"],
+        resumableAccounts: ["read", "removed"].map((accountId) => ({
+          accountId,
+          siteType: SITE_TYPES.NEW_API,
+          siteUrlOrigin: "https://one.example.invalid",
+          userId: "user-1",
+        })),
         results: [
           buildAccountResult({ accountId: "good" }),
           buildAccountResult({
@@ -730,7 +796,10 @@ describe("RepairMissingKeysDialog", () => {
     await user.click(
       await screen.findByRole("button", { name: /actions.resume/ }),
     )
-    expect(mockHandleStartAudit).toHaveBeenCalledWith(["fail", "read"])
+    expect(mockHandleStartAudit).toHaveBeenCalledWith(
+      ["fail", "read"],
+      "current-job",
+    )
     expect(
       screen.getByRole("button", { name: /actions.retryFailed/ }),
     ).toBeVisible()
@@ -813,11 +882,14 @@ describe("RepairMissingKeysDialog", () => {
     await user.click(
       await screen.findByRole("button", { name: /actions.retryFailed/ }),
     )
-    expect(mockHandleStartAudit).toHaveBeenCalledWith([
-      "slow",
-      "partial",
-      "blocked",
-    ])
+    expect(mockHandleStartAudit).toHaveBeenCalledWith(
+      ["slow", "partial", "blocked"],
+      "current-job",
+    )
+    await user.click(screen.getByRole("button", { name: /actions.rerun/ }))
+    expect(mockHandleStartAudit).toHaveBeenLastCalledWith(
+      ids.filter((id) => id !== "disabled"),
+    )
     expect(mockUseRepairMissingKeysJob).toHaveBeenLastCalledWith(
       expect.objectContaining({
         accountIds: [
@@ -832,9 +904,9 @@ describe("RepairMissingKeysDialog", () => {
     )
   })
 
-  it("starts the selected check without a tuning panel", async () => {
+  it("starts the selected check while previous progress is loading", async () => {
     const user = userEvent.setup()
-    mockProgress = buildRepairProgress(ACCOUNT_KEY_REPAIR_JOB_STATES.Idle)
+    mockProgress = null
     render(
       <RepairMissingKeysDialog
         isOpen

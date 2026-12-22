@@ -8,12 +8,9 @@ import { ManagedSiteTokenBatchExportDialog } from "~/features/KeyManagement/batc
 import { RepairInvalidKeysDeleteConfirm } from "~/features/KeyManagement/repair/RepairInvalidKeysDeleteConfirm"
 import { RepairKeyVerification } from "~/features/KeyManagement/repair/RepairKeyVerification"
 import {
-  canContinueRepairWithUserInput,
   filterRepairInvalidResources,
   filterRepairResults,
   getRepairOutcomeCounts,
-  getRepairRetryTargets,
-  needsRepairAttention,
   REPAIR_RESULT_VIEWS,
   type RepairResultView,
 } from "~/features/KeyManagement/repair/repairMissingKeysDialogHelpers"
@@ -30,6 +27,11 @@ import { useRepairVerificationAccounts } from "~/features/KeyManagement/repair/u
 import { KEY_MANAGEMENT_TEST_IDS } from "~/features/KeyManagement/testIds"
 import ManagedSiteTypeSwitcher from "~/features/ManagedSiteWidgets/ManagedSiteTypeSwitcher"
 import { AccountKeyProvisioningDialog } from "~/features/TokenProvisioning/creation/AccountKeyProvisioningDialog"
+import {
+  canContinueRepairWithUserInput,
+  getRepairRetryTargets,
+  needsRepairAttention,
+} from "~/services/accounts/accountKeyAutoProvisioning/repairRecovery"
 import { canCreateAccountKeyResources } from "~/services/accounts/keys/keyProductCapabilities"
 import { getManagedSiteLabel } from "~/services/managedSites/utils/managedSite"
 import type { DisplaySiteData } from "~/types"
@@ -209,7 +211,7 @@ export function RepairMissingKeysDialog(props: RepairMissingKeysDialogProps) {
   const showRetryOptions = !isRunning && !shouldShowReadonlyPreviousResult
   const statusProgress = shouldShowPreviousResultSummary ? null : progress
   const getVerificationAccount = useRepairVerificationAccounts(
-    isOpen && isTerminalProgress && !isPreviousResult,
+    isOpen && isTerminalProgress && shouldShowProgressDetails,
     enabledAccounts,
     visibleResults,
   )
@@ -225,31 +227,18 @@ export function RepairMissingKeysDialog(props: RepairMissingKeysDialogProps) {
   })
 
   const { retryIds, resumeIds } = useMemo(() => {
-    if (!showRetryOptions || !isTerminalProgress)
-      return { retryIds: [], resumeIds: [] }
-    return getRepairRetryTargets(
-      accountIds,
-      visibleResults,
-      progress?.state === ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled
-        ? progress.resumableAccountIds
-        : undefined,
-    )
-  }, [
-    accountIds,
-    isTerminalProgress,
-    progress,
-    showRetryOptions,
-    visibleResults,
-  ])
+    if (!isTerminalProgress || !progress) return { retryIds: [], resumeIds: [] }
+    return getRepairRetryTargets(accountIds, enabledAccounts, progress)
+  }, [accountIds, enabledAccounts, isTerminalProgress, progress])
   const startDisabled = !accountIds.length
-  const handleStartRepair = (runIds: string[]) => {
-    if (!runIds.length) return
+  const handleStartRepair = (runIds: string[], sourceJobId?: string) => {
     setActiveView(REPAIR_RESULT_VIEWS.AccountCoverage)
     setSearchTerm("")
     setOutcomeFilter(null)
     setPreviousResultJobId(progress?.jobId ?? IDLE_ACCOUNT_KEY_REPAIR_JOB_ID)
     setIsPreviousResultExpanded(false)
-    void handleStartAudit(runIds)
+    if (sourceJobId) void handleStartAudit(runIds, sourceJobId)
+    else void handleStartAudit(runIds)
   }
 
   useEffect(() => {
@@ -413,10 +402,10 @@ export function RepairMissingKeysDialog(props: RepairMissingKeysDialogProps) {
               onStartAudit={() => handleStartRepair(accountIds)}
               selectedCount={accountIds.length}
               resumeCount={resumeIds.length}
-              onResume={() => handleStartRepair(resumeIds)}
-              retryCount={retryIds.length}
-              onRetryFailed={() => handleStartRepair(retryIds)}
-              actions={shouldShowReadonlyPreviousResult ? null : undefined}
+              onResume={() => handleStartRepair(resumeIds, progress.jobId)}
+              retryCount={showRetryOptions ? retryIds.length : 0}
+              onRetryFailed={() => handleStartRepair(retryIds, progress.jobId)}
+              resumeOnly={shouldShowReadonlyPreviousResult}
               t={t}
             />
 

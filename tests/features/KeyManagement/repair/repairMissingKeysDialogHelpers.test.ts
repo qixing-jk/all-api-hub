@@ -2,7 +2,6 @@ import { createInstance, type TFunction } from "i18next"
 import { describe, expect, it } from "vitest"
 
 import {
-  canContinueRepairWithUserInput,
   filterRepairInvalidResources,
   filterRepairResults,
   getInvalidResourceKey,
@@ -22,6 +21,10 @@ import {
   REPAIR_RESULT_VIEWS,
 } from "~/features/KeyManagement/repair/repairMissingKeysDialogHelpers"
 import zhCN from "~/locales/zh-CN/keyManagement.json"
+import {
+  canContinueRepairWithUserInput,
+  hasUncertainRepairWrite,
+} from "~/services/accounts/accountKeyAutoProvisioning/repairRecovery"
 import {
   ACCOUNT_KEY_RECONCILIATION_INVALID_REASONS,
   ACCOUNT_KEY_RECONCILIATION_INVENTORY_ISSUES,
@@ -69,6 +72,27 @@ const emptySummary: AccountKeyRepairProgress["summary"] = {
 }
 
 describe("interactive repair continuation", () => {
+  it.each(["uncertain", "covered-after-uncertain"] as const)(
+    "keeps %s requirements out of automatic retries",
+    (outcome) => {
+      const requirement = buildResult().requirementResults[0]!.requirement
+      expect(
+        hasUncertainRepairWrite(
+          buildResult({
+            requirementResults: [
+              {
+                requirement,
+                outcome,
+                failure: {
+                  code: ACCOUNT_KEY_RESOURCE_FAILURE_CODES.MutationStateUncertain,
+                },
+              },
+            ],
+          }),
+        ),
+      ).toBe(true)
+    },
+  )
   it("allows an explicitly input-blocked account", () => {
     expect(
       canContinueRepairWithUserInput(

@@ -153,6 +153,17 @@ describe("useRepairMissingKeysJob", () => {
       AccountKeyRepairMessageTypes.Start,
       { renameAutoTemplateTokens: true, accountIds: ["account-1"] },
     )
+    await act(async () =>
+      result.current.handleStartAudit(["account-1"], "old-job"),
+    )
+    expect(sendAccountKeyRepairMessageMock).toHaveBeenCalledWith(
+      AccountKeyRepairMessageTypes.Start,
+      {
+        renameAutoTemplateTokens: true,
+        accountIds: ["account-1"],
+        sourceJobId: "old-job",
+      },
+    )
     sendAccountKeyRepairMessageMock.mockClear()
     rerender({ accountIds: [] })
     await act(async () => result.current.handleStartAudit())
@@ -161,6 +172,42 @@ describe("useRepairMissingKeysJob", () => {
       expect.anything(),
     )
   })
+
+  it.each(["rejected", "stale"])(
+    "keeps previous progress after a %s recovery request",
+    async (mode) => {
+      const previous = buildProgress({
+        state: ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled,
+      })
+      sendAccountKeyRepairMessageMock.mockResolvedValue({
+        success: true,
+        data: previous,
+      })
+      const { result } = renderHook(() =>
+        useRepairMissingKeysJob({
+          accounts: [buildAccount()],
+          isOpen: true,
+          startOnOpen: false,
+          t: testI18n.t,
+        }),
+      )
+      await waitFor(() => expect(result.current.progress).toEqual(previous))
+      if (mode === "rejected")
+        sendAccountKeyRepairMessageMock.mockRejectedValueOnce(
+          new Error("offline"),
+        )
+      else
+        sendAccountKeyRepairMessageMock.mockResolvedValueOnce({
+          success: false,
+          error: "stale_repair_selection",
+        })
+      await act(async () =>
+        result.current.handleStartAudit(["account-1"], previous.jobId),
+      )
+      expect(result.current.progress).toEqual(previous)
+      expect(result.current.error).toContain("startFailed")
+    },
+  )
 
   it("ignores a delayed older job without replacing the current job", async () => {
     const current = buildProgress({
@@ -626,6 +673,30 @@ describe("useRepairMissingKeysJob", () => {
     expect(sendAccountKeyRepairMessageMock).toHaveBeenCalledWith(
       AccountKeyRepairMessageTypes.GetProgress,
     )
+  })
+
+  it("ignores a rejected read after the dialog closes", async () => {
+    let fail!: () => void
+    sendAccountKeyRepairMessageMock.mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          fail = () => reject(new Error("late failure"))
+        }),
+    )
+    const { result, rerender } = renderHook(
+      ({ isOpen }) =>
+        useRepairMissingKeysJob({
+          accounts: [buildAccount()],
+          isOpen,
+          startOnOpen: false,
+          t: testI18n.t,
+        }),
+      { initialProps: { isOpen: true } },
+    )
+    await waitFor(() => expect(fail).toBeTypeOf("function"))
+    rerender({ isOpen: false })
+    await act(async () => fail())
+    expect(result.current.error).toBeFalsy()
   })
 
   it("shows the load failure message when progress loading rejects", async () => {

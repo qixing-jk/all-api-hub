@@ -21,7 +21,7 @@ import {
 import { getErrorMessage } from "~/utils/core/error"
 
 import { captureRepairCreatedRuntimeSecrets } from "./repairCreatedRuntimeSecrets"
-import { getOriginKey } from "./repairOrigin"
+import { repairTarget } from "./repairRecovery"
 import { getControlledAccountKeyResourceFailure } from "./repairRequestValidation"
 import { createRepairSteps } from "./repairSteps"
 
@@ -119,22 +119,21 @@ export async function executeAccountKeyRepair({
   recordResult: (result: AccountKeyRepairAccountResult) => Promise<void>
 }): Promise<void> {
   const identity = {
-    accountId: account.id,
+    ...repairTarget(account),
     accountName,
-    siteType: account.site_type,
-    siteUrlOrigin: getOriginKey(account.site_url),
   }
   const steps = createRepairSteps(abortSignal, beforeWrite)
-  const recordUnavailable = () =>
-    recordResult({
-      ...identity,
-      outcome: ACCOUNT_KEY_REPAIR_OUTCOMES.Skipped,
-      skipReason: ACCOUNT_KEY_REPAIR_SKIP_REASONS.ProvisioningUnavailable,
-      ...createEmptyAccountItemResults(),
-      finishedAt: Date.now(),
-    })
+  const unavailable = (): AccountKeyRepairAccountResult => ({
+    ...identity,
+    outcome: ACCOUNT_KEY_REPAIR_OUTCOMES.Skipped,
+    skipReason: ACCOUNT_KEY_REPAIR_SKIP_REASONS.ProvisioningUnavailable,
+    ...createEmptyAccountItemResults(),
+    finishedAt: Date.now(),
+  })
 
-  try {
+  const inspect = async (): Promise<
+    AccountKeyRepairAccountResult | undefined
+  > => {
     if (abortSignal.aborted) {
       return
     }
@@ -142,8 +141,7 @@ export async function executeAccountKeyRepair({
     const keyResourceManagement = getSiteTypeCapabilities(account.site_type)
       .account?.keyResourceManagement
     if (!keyResourceManagement) {
-      await recordUnavailable()
-      return
+      return unavailable()
     }
 
     const { request } = createAccountApiRequestFromStoredAccount(account)
@@ -167,8 +165,7 @@ export async function executeAccountKeyRepair({
 
     const provisioning = session.provisioning
     if (!provisioning) {
-      await recordUnavailable()
-      return
+      return unavailable()
     }
 
     let interruption: ReturnType<typeof describeRepairFailure> | undefined
@@ -207,7 +204,7 @@ export async function executeAccountKeyRepair({
     if (abortSignal.aborted) return
     const requirementResults = stripCreatedSecrets(result.requirementResults)
 
-    await recordResult({
+    return {
       ...identity,
       ...(interruption ?? { outcome: classifyReconciliationResult(result) }),
       ...(steps.timedOut ? { timedOut: true } : {}),
@@ -223,7 +220,10 @@ export async function executeAccountKeyRepair({
         "created" in requirementResult ? [requirementResult.created.ref] : [],
       ),
       invalidResources: result.invalidResources.map((resource) => ({
-        ...identity,
+        accountId: identity.accountId,
+        accountName,
+        siteType: identity.siteType,
+        siteUrlOrigin: identity.siteUrlOrigin,
         ref: resource.ref,
         ...(resource.displayLabel
           ? { displayLabel: resource.displayLabel }
@@ -233,18 +233,29 @@ export async function executeAccountKeyRepair({
       })),
       renameResults: [...result.renameResults],
       finishedAt: Date.now(),
-    })
-  } catch (error) {
+    }
+  }
+
+  const result = await inspect().catch((error: unknown) => {
     if (abortSignal.aborted) {
       return
     }
 
-    await recordResult({
+    return {
       ...identity,
       ...describeRepairFailure(error),
       ...(steps.timedOut ? { timedOut: true } : {}),
       ...createEmptyAccountItemResults(),
       finishedAt: Date.now(),
-    })
+    }
+  })
+  if (!result || abortSignal.aborted) return
+  try {
+    await recordResult(result)
+  } catch {
+    // Storage rolls back a rejected update. Retry only the same secret-free
+    // snapshot, never the provider work or a synthetic empty failure.
+    if (abortSignal.aborted) return
+    await recordResult(result)
   }
 }

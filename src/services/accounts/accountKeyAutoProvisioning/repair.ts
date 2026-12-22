@@ -48,6 +48,7 @@ import {
 } from "./repairCreatedRuntimeSecrets"
 import { getOriginKey } from "./repairOrigin"
 import { AccountKeyRepairProgressStore } from "./repairProgressStore"
+import { getRepairRetryTargets, repairTarget } from "./repairRecovery"
 import {
   ACCOUNT_KEY_REPAIR_MANAGED_SITE_IMPORT_RECEIPT_LIMIT,
   assertControlledManagedSiteImportRequest,
@@ -156,6 +157,30 @@ class AccountKeyRepairRunner {
       return await this.getProgress()
     }
 
+    let recoveryAccounts: SiteAccount[] | undefined
+    if (options.sourceJobId !== undefined) {
+      const source = await this.getProgress()
+      recoveryAccounts = await accountQueries.getAllAccounts()
+      const ids = options.accountIds ?? []
+      const { retryIds, resumeIds } = getRepairRetryTargets(
+        ids,
+        recoveryAccounts,
+        source,
+      )
+      const allowed = new Set([...retryIds, ...resumeIds])
+      // No await between the reservation check and begin. Never replace a
+      // newer job or reopen an account edited during the recovery request.
+      if (
+        this.currentRun ||
+        this.progressStore.current !== source ||
+        source.jobId !== options.sourceJobId ||
+        !ids.length ||
+        ids.some((id) => !allowed.has(id))
+      ) {
+        throw new Error("stale_repair_selection")
+      }
+    }
+
     const abortController = new AbortController()
     const now = Date.now()
     this.currentAbortController = abortController
@@ -166,7 +191,12 @@ class AccountKeyRepairRunner {
     const runPromise = initialPersist
       .then(async () => {
         await resetRepairCreatedRuntimeSecrets(progress.jobId)
-        await this.run(progress.jobId, abortController.signal, options)
+        await this.run(
+          progress.jobId,
+          abortController.signal,
+          options,
+          recoveryAccounts,
+        )
       })
       .catch((error) => {
         logger.error("Repair run failed to start", error)
@@ -253,18 +283,18 @@ class AccountKeyRepairRunner {
     jobId: string,
     abortSignal: AbortSignal,
     options: AccountKeyRepairStartOptions,
+    recoveryAccounts?: SiteAccount[],
   ): Promise<void> {
     try {
       if (this.isCurrentJobCancelled(jobId, abortSignal)) {
         return
       }
 
-      const allAccounts = await runAbortableTask(
-        () => accountQueries.getAllAccounts(),
-        {
+      const allAccounts =
+        recoveryAccounts ??
+        (await runAbortableTask(() => accountQueries.getAllAccounts(), {
           signals: [abortSignal],
-        },
-      )
+        }))
       if (this.isCurrentJobCancelled(jobId, abortSignal)) {
         return
       }
@@ -301,7 +331,7 @@ class AccountKeyRepairRunner {
 
       await this.progressStore.update((prev) => ({
         ...prev,
-        resumableAccountIds: eligibleAccounts.map((account) => account.id),
+        resumableAccounts: eligibleAccounts.map(repairTarget),
         totals: {
           ...prev.totals,
           enabledAccounts: enabledAccounts.length,

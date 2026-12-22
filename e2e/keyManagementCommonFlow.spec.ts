@@ -1576,6 +1576,11 @@ test("resumes a stalled account key check after cancellation and worker loss", a
   } finally {
     release()
   }
+  await page.reload()
+  await openExistingKeyCheck(page, extensionId, account.id)
+  await dialog.getByRole("button", { name: "View previous result" }).click()
+  await expect(resume).toBeVisible()
+  await capture("repair-restored")
   await resume.click()
   await expect(
     dialog.getByText("Check complete. No issues need attention."),
@@ -1652,6 +1657,16 @@ test("refreshes a timed-out write in place without issuing another write", async
     await expect(
       dialog.getByRole("button", { name: /Retry failed/ }),
     ).toHaveCount(0)
+    await seedStoredAccounts(worker, [
+      {
+        ...account,
+        account_info: { ...account.account_info, id: "replacement" },
+      },
+    ])
+    await expect(refresh).toHaveCount(0)
+    await expect(row.getByRole("status")).toHaveCount(0)
+    await seedStoredAccounts(worker, [account])
+    await expect(refresh).toBeVisible()
     // A different options tab can move the account while these results stay open.
     await seedStoredAccounts(worker, [
       { ...account, site_url: "https://moved.example.invalid" },
