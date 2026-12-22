@@ -133,7 +133,6 @@ export async function executeAccountCheckin(
         | "executionReceiptId"
         | "awardExecutionReceiptIds"
         | "reconciliation"
-        | "duplicateReported"
         | "accountStateDurability"
         | "reward"
         | "awards"
@@ -291,7 +290,6 @@ export async function executeAccountCheckin(
         ? { awardExecutionReceiptIds: [execution.executionReceiptId] }
         : {}),
       reconciliation: providerResult.reconciliation,
-      ...(providerResult.duplicateReported ? { duplicateReported: true } : {}),
       reward: providerResult.reward,
       awards: providerResult.awards,
       timestamp,

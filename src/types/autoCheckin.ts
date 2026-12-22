@@ -234,8 +234,6 @@ interface CheckinAccountResultBase {
   reasonCode?: AutoCheckinSkipReason
   retryable?: boolean
   reconciliation?: CheckinReconciliationOutcome
-  /** A later status read can confirm completion but cannot turn this rejection into a grant. */
-  duplicateReported?: true
   accountStateDurability?: CheckinAccountStateDurability
   reward?: CheckInReward
   awards?: ConfirmedAward[]

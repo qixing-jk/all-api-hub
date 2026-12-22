@@ -16,7 +16,7 @@ import {
   getAutoCheckinSkipReasonTranslationKey,
   type CheckInReward,
 } from "~/types/autoCheckin"
-import type { CheckInMethodStatus } from "~/types/checkIn"
+import type { CheckInMethodId, CheckInMethodStatus } from "~/types/checkIn"
 import { parseOptionalDate } from "~/utils/core/date"
 import { formatLocalDayKey, parseDayKey } from "~/utils/core/dayKey"
 
@@ -200,6 +200,7 @@ export function completeSessionCheckIn(
 
 /** Read while a provider-owned session is alive, or reuse evidence it already obtained. */
 export async function confirmCheckInAttempt(input: {
+  methodId?: CheckInMethodId
   timeZone?: string
   account: SiteAccount
   result: AutoCheckinProviderOutcome
@@ -241,7 +242,6 @@ export async function confirmCheckInAttempt(input: {
   if (undatedDuplicate || staleObservation) {
     result = {
       status: CHECKIN_RESULT_STATUS.UNCERTAIN,
-      ...(undatedDuplicate ? { duplicateReported: true } : {}),
       reasonCode: AUTO_CHECKIN_SKIP_REASON.CHECKIN_UNCONFIRMED,
       messageKey: getAutoCheckinSkipReasonTranslationKey(
         AUTO_CHECKIN_SKIP_REASON.CHECKIN_UNCONFIRMED,
@@ -329,10 +329,11 @@ export async function confirmCheckInAttempt(input: {
     observation?.status.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
     observation.status.today === CHECK_IN_METHOD_TODAY_STATUSES.Checked
   )
-    return { result: { ...attempt, duplicateReported: true }, confirmation }
+    return { result: attempt, confirmation }
   return {
     result: reconcileCheckInResult({
       result,
+      methodId: input.methodId,
       status: observation?.status,
       reward: observation?.reward,
       awards: observation?.awards,

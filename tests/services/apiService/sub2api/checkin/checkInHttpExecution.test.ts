@@ -1456,13 +1456,27 @@ describe("Xishu API daily check-in over HTTP", () => {
     },
   )
 
-  it.each(["2026-12-22", "2026-12-23"])(
-    "keeps a rejected duplicate distinct from a grant on later verification for %s",
-    async (day) => {
+  it.each([
+    ["duplicate", "2026-12-22"],
+    ["duplicate", "2026-12-23"],
+    ["lost", "2026-12-22"],
+    ["lost", "2026-12-23"],
+    ["confirmed", "2026-12-22"],
+  ] as const)(
+    "distinguishes a %s receipt from observed completion on verification for %s",
+    async (receipt, day) => {
       let verifying = false
+      const confirmed = receipt === "confirmed"
       const { trace } = await withHttpSite(
         {
           ...xishuProtocol,
+          receipt: () =>
+            confirmed
+              ? {
+                  ...xishuProtocol.receipt(),
+                  status: { ...xishuStatus(true), today: "2026-12-22" },
+                }
+              : {},
           status: (checked) =>
             checked && !verifying
               ? {}
@@ -1471,10 +1485,10 @@ describe("Xishu API daily check-in over HTTP", () => {
                   today: verifying ? day : "2026-12-22",
                 },
         },
-        SCENARIOS.DuplicateClaim,
+        receipt === "duplicate" ? SCENARIOS.DuplicateClaim : SCENARIOS.Healthy,
         async (account) => {
           const { history } = await executeStoredCheckIn(account)
-          expect(history.status).toBe("uncertain")
+          expect(history.status).toBe(confirmed ? "success" : "uncertain")
           await autoCheckinStorage.updateStatus(() => ({
             patch: { perAccount: { [account.id]: history } },
           }))
@@ -1495,6 +1509,14 @@ describe("Xishu API daily check-in over HTTP", () => {
               expect(stored).toEqual(history)
               return
             }
+            if (confirmed) {
+              expect(stored).toMatchObject({
+                status: "success",
+                messageKey: "autoCheckin:providerFallback.checkinSuccessful",
+                awards: history.awards,
+              })
+              return
+            }
             expect(stored).toMatchObject({
               status: "already_checked",
               messageKey: "autoCheckin:providerFallback.alreadyCheckedToday",
@@ -1509,7 +1531,7 @@ describe("Xishu API daily check-in over HTTP", () => {
       expect(trace).toEqual([
         "GET /api/v1/activities",
         "POST /api/v1/activities/check-in",
-        "GET /api/v1/activities",
+        ...(confirmed ? [] : ["GET /api/v1/activities"]),
         "GET /api/v1/activities",
         "GET /api/v1/activities",
       ])
@@ -2402,7 +2424,7 @@ describe.each(protocols)("$name check-in over HTTP", (protocol) => {
       result: { status: "failed", reasonCode: "authentication_required" },
     })
   })
-  it("uses status to confirm an applied claim with a malformed 401 reply", async () => {
+  it("reconciles a malformed 401 reply with the available status evidence", async () => {
     const { trace, result } = await executeHttpScenario(
       protocol,
       SCENARIOS.PostMalformedAfterGrant,
@@ -2418,7 +2440,13 @@ describe.each(protocols)("$name check-in over HTTP", (protocol) => {
     ])
     expect(result).toMatchObject({
       kind: "executed",
-      result: { status: "success" },
+      result:
+        protocol.methodId === xishuProtocol.methodId
+          ? {
+              status: "already_checked",
+              messageKey: "autoCheckin:providerFallback.alreadyCheckedToday",
+            }
+          : { status: "success" },
     })
     if (protocol.methodId === gugugaProtocol.methodId) {
       expect(result).toMatchObject({
