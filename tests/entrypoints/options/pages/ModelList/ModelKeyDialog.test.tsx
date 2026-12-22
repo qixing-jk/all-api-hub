@@ -594,6 +594,41 @@ describe("ModelKeyDialog", () => {
     )
   })
 
+  it.each([false, true])(
+    "reserves literal group IDs before appending IDs to aliases (existing keys: %s)",
+    async (existing) => {
+      const groups = ["default", "vip (default)", "other"]
+      fetchAccountTokensMock.mockResolvedValueOnce(
+        existing
+          ? groups.map((group, i) => ({
+              ...TOKEN,
+              id: i + 1,
+              name: "same",
+              group,
+            }))
+          : [],
+      )
+      const user = userEvent.setup()
+      render(
+        <ModelKeyDialog
+          isOpen
+          onClose={() => {}}
+          account={ACCOUNT}
+          modelId="gpt-4"
+          modelEnableGroups={groups}
+          groupDisplayNames={{ default: "vip", other: "Standard" }}
+        />,
+      )
+      await user.click(await screen.findByRole("combobox"))
+      const prefix = existing ? "same · " : ""
+      for (const label of ["default", "vip (default)", "Standard (other)"]) {
+        expect(
+          screen.getByRole("option", { name: prefix + label }),
+        ).toBeVisible()
+      }
+    },
+  )
+
   it("copies the runtime key selected from multiple compatible options", async () => {
     fetchAccountTokensMock.mockResolvedValueOnce([
       { ...TOKEN, id: 1, key: "sk-default", name: "shared key", group: null },

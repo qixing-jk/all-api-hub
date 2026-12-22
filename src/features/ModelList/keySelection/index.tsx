@@ -73,25 +73,33 @@ const analyticsResultByCreateResult: Record<
   [createResults.InputRequired]: PRODUCT_ANALYTICS_RESULTS.Skipped,
 }
 
-/** Provider aliases can repeat or match a different group's ID. */
-function formatKeyGroup(
-  group: string,
+/** Reserve all literal IDs first so even an alias with its suffix cannot mask another option. */
+function buildKeyGroupLabels(
+  groups: readonly string[],
   groupDisplayNames?: Readonly<Record<string, string>>,
 ) {
-  const name = resolveGroupDisplayName(group, groupDisplayNames)
-  return name === group ? group : `${name} (${group})`
+  const ids = new Set(groups)
+  const reserved = new Set(ids)
+  const labels = new Map<string, string>()
+  for (const id of ids) {
+    const name = resolveGroupDisplayName(id, groupDisplayNames)
+    if (name === id) continue
+    const label = `${name} (${id})`
+    if (reserved.has(label)) continue
+    reserved.add(label)
+    labels.set(id, label)
+  }
+  return (id: string) => labels.get(id) ?? id
 }
 
 /** Builds a compact label that disambiguates same-named keys across groups. */
 function getCompatibleRuntimeKeyLabel(
   runtimeKey: AccountRuntimeKey,
-  groupDisplayNames?: Readonly<Record<string, string>>,
+  formatGroup: (id: string) => string,
 ) {
   const groups = runtimeKey.modelAccess.groups
   return groups?.length
-    ? `${runtimeKey.label} · ${groups
-        .map((group) => formatKeyGroup(group, groupDisplayNames))
-        .join(", ")}`
+    ? `${runtimeKey.label} · ${groups.map(formatGroup).join(", ")}`
     : runtimeKey.label
 }
 
@@ -227,6 +235,16 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
     compatibleGroups: props.compatibleGroups,
     onLateCreated: setLateCreation,
   })
+  const formatGroup = useMemo(
+    () =>
+      buildKeyGroupLabels(
+        compatibleRuntimeKeys.length
+          ? compatibleRuntimeKeys.flatMap((key) => key.modelAccess.groups ?? [])
+          : createGroupOptions,
+        groupDisplayNames,
+      ),
+    [compatibleRuntimeKeys, createGroupOptions, groupDisplayNames],
+  )
   const oneTimeSecret = lateCreation?.createdSecret ?? currentOneTimeSecret
   const oneTimeKeySaveAction = oneTimeSecret
     ? buildOneTimeApiKeyProfileSaveAction({
@@ -470,7 +488,7 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
                           <SelectContent>
                             {createGroupOptions.map((group) => (
                               <SelectItem key={group} value={group}>
-                                {formatKeyGroup(group, groupDisplayNames)}
+                                {formatGroup(group)}
                               </SelectItem>
                             ))}
                           </SelectContent>
@@ -480,10 +498,7 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
                           id={createGroupSelectId}
                           className="flex min-h-(--density-control) items-center rounded-md border border-border bg-surface-subtle px-3 text-sm font-medium text-secondary-foreground dark:bg-card dark:text-foreground"
                         >
-                          {formatKeyGroup(
-                            createGroupOptions[0] ?? "",
-                            groupDisplayNames,
-                          )}
+                          {formatGroup(createGroupOptions[0] ?? "")}
                         </div>
                       )}
                     </div>
@@ -558,7 +573,7 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
                         <SelectItem key={runtimeKey.id} value={runtimeKey.id}>
                           {getCompatibleRuntimeKeyLabel(
                             runtimeKey,
-                            groupDisplayNames,
+                            formatGroup,
                           )}
                         </SelectItem>
                       ))}
