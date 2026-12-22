@@ -36,7 +36,7 @@ export function DirectoryRows({
   )
   const layout = cn(
     "grid items-center gap-x-1 px-1 @min-[500px]/directory:gap-x-2 @min-[500px]/directory:px-1.5",
-    "grid-cols-[minmax(0,1fr)_auto_auto] @min-[800px]/directory:grid-cols-[minmax(0,1fr)_19rem_4.5rem_4.5rem_9rem]",
+    "grid-cols-[minmax(0,1fr)_auto] @min-[800px]/directory:grid-cols-[minmax(0,1fr)_19rem_4.5rem_4.5rem_10rem]",
   )
   const prices = cn(
     "gap-x-1 text-end",
@@ -102,22 +102,47 @@ export function DirectoryRows({
               selected ? "bg-primary-soft" : "hover:bg-surface-subtle",
             )}
           >
-            <button
-              type="button"
-              aria-pressed={peek ? undefined : selected}
-              title={scope.label + " · " + scope.id}
-              onClick={() => {
-                if (!selected) onSelect(scope.id)
-              }}
-              className="flex min-w-0 cursor-pointer items-center gap-1.5 text-start font-semibold after:absolute after:inset-0 after:rounded-md focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
-            >
-              <QuoteSelectionIndicator selected={selected} />
-              <span className="truncate">{name}</span>
-            </button>
+            <div className="flex min-w-0 flex-wrap items-center gap-x-1 @min-[800px]/directory:contents">
+              <button
+                type="button"
+                aria-pressed={peek ? undefined : selected}
+                title={scope.label + " · " + scope.id}
+                onClick={() => {
+                  if (!selected) onSelect(scope.id)
+                }}
+                className="flex max-w-full min-w-0 cursor-pointer items-center gap-1.5 text-start font-semibold after:absolute after:inset-0 after:rounded-md focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
+              >
+                <QuoteSelectionIndicator selected={selected} />
+                <span className="truncate">{name}</span>
+              </button>
+              <div className="ms-auto flex items-center gap-1 text-muted-foreground tabular-nums @min-[800px]/directory:contents">
+                <span
+                  className="text-end @min-[800px]/directory:col-start-3"
+                  title={t("displayFacts.medianTtft")}
+                >
+                  <span className="sr-only">
+                    {t("displayFacts.medianTtft")}{" "}
+                  </span>
+                  {latency ?? "—"}
+                </span>
+                <span aria-hidden className="@min-[800px]/directory:hidden">
+                  /
+                </span>
+                <span
+                  className="text-end @min-[800px]/directory:col-start-4"
+                  title={t("displayFacts.cacheHitRate")}
+                >
+                  <span className="sr-only">
+                    {t("displayFacts.cacheHitRate")}{" "}
+                  </span>
+                  {hit ?? "—"}
+                </span>
+              </div>
+            </div>
             <div className="col-span-full row-start-2 flex min-w-0 flex-wrap items-center gap-x-2 text-muted-foreground tabular-nums @min-[800px]/directory:contents">
               <div
                 className={cn(
-                  "contents @min-[800px]/directory:block",
+                  "contents @min-[800px]/directory:col-start-2 @min-[800px]/directory:row-start-1 @min-[800px]/directory:block",
                   hasTokens && "@min-[800px]/directory:grid",
                   hasTokens && prices,
                 )}
@@ -146,22 +171,7 @@ export function DirectoryRows({
                 )}
               </div>
             </div>
-            <div className="col-start-2 row-start-1 flex items-center gap-1 text-muted-foreground tabular-nums @min-[800px]/directory:contents">
-              <span className="text-end" title={t("displayFacts.medianTtft")}>
-                <span className="sr-only">{t("displayFacts.medianTtft")} </span>
-                {latency ?? "—"}
-              </span>
-              <span aria-hidden className="@min-[800px]/directory:hidden">
-                /
-              </span>
-              <span className="text-end" title={t("displayFacts.cacheHitRate")}>
-                <span className="sr-only">
-                  {t("displayFacts.cacheHitRate")}{" "}
-                </span>
-                {hit ?? "—"}
-              </span>
-            </div>
-            <div className="col-start-[-2] row-start-1 flex max-w-[47cqw] flex-wrap items-center justify-end gap-x-1 text-end wrap-anywhere tabular-nums">
+            <div className="col-start-[-2] row-start-1 flex max-w-[51cqw] flex-wrap items-center justify-end gap-x-1 text-end wrap-anywhere tabular-nums">
               {route.lowest && (
                 <span className="text-success-text">
                   {t(

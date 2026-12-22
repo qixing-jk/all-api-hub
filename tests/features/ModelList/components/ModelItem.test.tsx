@@ -401,6 +401,9 @@ describe("ModelItem", () => {
                   windowSeconds: 86400,
                   computedAtSeconds: 1797879551,
                 },
+                ...(id === "supply-5"
+                  ? [{ kind: DETAIL.MEDIAN_TTFT, milliseconds: 200 } as const]
+                  : []),
               ]
             : id === "supply-2"
               ? [{ kind: DETAIL.MEDIAN_TTFT, milliseconds: 85 }]
@@ -439,7 +442,8 @@ describe("ModelItem", () => {
     expect(screen.getByRole("dialog")).toHaveTextContent("directory.none 4")
     await user.keyboard("{Escape}")
     expect(screen.queryByRole("searchbox")).toBeNull()
-    await user.click(screen.getByRole("button", { name: /directory.expand/ }))
+    await user.click(screen.getByRole("button", { name: "directory.search" }))
+    expect(screen.getByRole("searchbox")).toHaveFocus()
     await user.click(screen.getByRole("button", { name: "directory.panel" }))
     const dialog = within(screen.getByRole("dialog"))
     const list = within(
@@ -447,6 +451,13 @@ describe("ModelItem", () => {
     )
     expect(dialog.getByText(/24 hr/)).toBeVisible()
     expect(dialog.getByTitle(/2026/)).toBeVisible()
+    await user.click(dialog.getByRole("button", { name: /directory.has/ }))
+    expect(list.getAllByRole("group")).toHaveLength(3)
+    await user.click(dialog.getByRole("button", { name: /directory.both/ }))
+    expect(list.getAllByRole("group")).toHaveLength(1)
+    expect(list.getByRole("group", { name: "supply-5" })).toHaveTextContent(
+      "0%",
+    )
     await user.click(dialog.getByRole("button", { name: /directory.hit/ }))
     expect(
       list.getByRole("group", { name: "Late provider" }),
@@ -525,6 +536,12 @@ describe("ModelItem", () => {
           }),
         ).toBeNull()
       } else expect(search).not.toHaveFocus()
+      await user.type(search, "TION-1")
+      expect(screen.getAllByRole("button", { pressed: false })).toHaveLength(2)
+      expect(screen.getByRole("button", { pressed: true })).toHaveTextContent(
+        "option-11",
+      )
+      await user.clear(search)
       await user.type(search, "OPTION-9")
       expect(
         screen.getByRole("button", { name: /option-9/, pressed: false }),

@@ -847,6 +847,137 @@ describe("ModelGroupQuotes", () => {
     expect(onSelect).toHaveBeenCalledWith("Paid")
   })
 
+  it("keeps fallback pricing and searchable routes before an offer is selected", async () => {
+    const user = userEvent.setup()
+    const onSelect = vi.fn()
+    const id = "route-with-a-long-original-identifier"
+    const rows = ["A", "B", "C", "D", id].map((name) => routeOffer(name))
+    render(
+      <ModelGroupQuotes
+        groups={rows.map(({ offer }) => offer.scope.id)}
+        hasRouteOffer
+        fallbackPricing={<span>Pending quote</span>}
+        readRows={rowsFor(rows)}
+        onSelect={onSelect}
+        showQuickSwitch
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    expect(screen.getByText("Pending quote")).toBeVisible()
+    await user.click(screen.getByRole("button", { name: /directory.search/ }))
+    const search = screen.getByRole("searchbox")
+    expect(search).toHaveFocus()
+    await user.type(search, "original")
+    const row = within(screen.getByRole("group", { name: id }))
+    expect(row.getByText("route-with-a…tifier")).toBeVisible()
+    await user.click(row.getByRole("button", { pressed: false }))
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith(id)
+  })
+
+  it("distinguishes equal group prices from the lowest price after expanding", async () => {
+    const user = userEvent.setup()
+    const groups = ["Base", "Equal", "Premium", "Plus", "Cheaper"]
+    const rows = groups.map((id, index) => ({
+      offer: { scope: { kind: OFFER_SCOPE.GROUP, id, label: id } },
+      price: { quote: quote([2, 2, 3, 4, 1][index]!) },
+    }))
+    render(
+      <ModelGroupQuotes
+        groups={groups}
+        currentGroup="Base"
+        currentOffer={rows[0]!.offer}
+        readRows={rowsFor(rows)}
+        onSelect={vi.fn()}
+        showQuickSwitch
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    expect(
+      screen.getByRole("button", { name: /Equal.*samePrice/ }),
+    ).toBeVisible()
+    expect(screen.queryByText(/groupQuotes.lowest/)).toBeNull()
+    await user.click(screen.getByRole("button", { name: /directory.expand/ }))
+    expect(
+      screen.getByRole("button", { name: /Cheaper.*lowest/ }),
+    ).toBeVisible()
+  })
+
+  it("keeps mismatched meters and sub-hour windows visible in the route directory", async () => {
+    const user = userEvent.setup()
+    const onSelect = vi.fn()
+    const short = routeOffer("Short", { publishedPricing })
+    const active = {
+      ...short.offer,
+      scope: {
+        ...short.offer.scope,
+        details: [
+          {
+            kind: MODEL_OFFER_DETAIL_KINDS.CACHE_HIT_RATE,
+            percent: 80,
+            windowSeconds: 90,
+          },
+        ],
+      },
+    }
+    const rows = [
+      {
+        ...short,
+        offer: active,
+        publishedUnitPrices: [
+          {
+            meter: "output",
+            unit: "token",
+            asset: { kind: "currency", code: "USD" },
+            amount: 3,
+            per: 1_000_000,
+            condition: "Off peak",
+          },
+        ],
+      },
+      {
+        ...routeOffer("Long"),
+        quotaPricing: {
+          unit: {
+            id: "points",
+            label: "points",
+            displayLabel: "points",
+            displayScale: 1,
+          },
+          rates: {
+            input: { amount: 1, per: 1_000_000 },
+            output: { amount: 2, per: 1_000_000 },
+            cacheRead: { amount: 3, per: 1_000_000 },
+          },
+          adjustments: [],
+          comparisonScope: "unit",
+          rounding: "none",
+        },
+      },
+      ...["B", "C", "D"].map((name) => routeOffer(name, rates(1, 2))),
+    ] satisfies ModelOfferPrice[]
+    render(
+      <ModelGroupQuotes
+        groups={rows.map(({ offer }) => offer.scope.id)}
+        currentOffer={active}
+        readRows={rowsFor(rows)}
+        onSelect={onSelect}
+        showQuickSwitch
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    expect(screen.getByTitle(/directory.window/)).toHaveTextContent("90 sec")
+    expect(screen.getByText("Off peak")).toBeVisible()
+    await user.click(
+      screen.getByRole("button", { name: "Short", pressed: true }),
+    )
+    expect(onSelect).not.toHaveBeenCalled()
+    await user.click(screen.getByRole("button", { name: /directory.expand/ }))
+    const shortRow = within(screen.getByRole("group", { name: "Short" }))
+    const longRow = within(screen.getByRole("group", { name: "Long" }))
+    expect(shortRow.getAllByText(/\$0.2500/)).toHaveLength(1)
+    expect(longRow.getAllByText(/points\/M/)).toHaveLength(3)
+  })
+
   it("reveals previews for hidden routes and only ranks a complete list", async () => {
     const user = userEvent.setup()
     const rows = [1, 2, 3, 4, 0].map((amount, index) =>

@@ -537,6 +537,63 @@ describe("ModelKeyDialog", () => {
     expect(screen.getByText("shared key · vip")).toBeInTheDocument()
   })
 
+  it("distinguishes same-named keys even when one group alias matches another ID", async () => {
+    fetchAccountTokensMock.mockResolvedValueOnce([
+      { ...TOKEN, id: 1, name: "shared key", group: "default" },
+      { ...TOKEN, id: 2, name: "shared key", group: "vip" },
+    ])
+    const user = userEvent.setup()
+    render(
+      <ModelKeyDialog
+        isOpen
+        onClose={() => {}}
+        account={ACCOUNT}
+        modelId="gpt-4"
+        modelEnableGroups={["default", "vip"]}
+        groupDisplayNames={{ default: "vip" }}
+      />,
+    )
+    await user.click(await screen.findByRole("combobox"))
+    expect(
+      screen.getByRole("option", { name: "shared key · vip (default)" }),
+    ).toBeVisible()
+    expect(
+      screen.getByRole("option", { name: "shared key · vip" }),
+    ).toBeVisible()
+  })
+
+  it("shows the original ID for duplicate aliases and creates in the chosen group", async () => {
+    fetchAccountTokensMock.mockResolvedValueOnce([])
+    prepareCreationMock.mockResolvedValueOnce({ kind: "input-required" })
+    const user = userEvent.setup()
+    render(
+      <ModelKeyDialog
+        isOpen
+        onClose={() => {}}
+        account={ACCOUNT}
+        modelId="gpt-4"
+        modelEnableGroups={["default", "vip"]}
+        groupDisplayNames={{ default: "Shared", vip: "Shared" }}
+      />,
+    )
+    const picker = await screen.findByRole("combobox")
+    await user.click(picker)
+    expect(
+      screen.getByRole("option", { name: "Shared (default)" }),
+    ).toBeVisible()
+    await user.click(screen.getByRole("option", { name: "Shared (vip)" }))
+    expect(picker).toHaveTextContent("Shared (vip)")
+    await user.click(
+      screen.getByRole("button", { name: "modelList:keyDialog.createKey" }),
+    )
+    expect(prepareCreationMock).toHaveBeenCalledWith(
+      ACCOUNT,
+      expect.objectContaining({
+        intent: expect.objectContaining({ preferredGroup: "vip" }),
+      }),
+    )
+  })
+
   it("copies the runtime key selected from multiple compatible options", async () => {
     fetchAccountTokensMock.mockResolvedValueOnce([
       { ...TOKEN, id: 1, key: "sk-default", name: "shared key", group: null },

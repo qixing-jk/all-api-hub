@@ -73,9 +73,16 @@ const analyticsResultByCreateResult: Record<
   [createResults.InputRequired]: PRODUCT_ANALYTICS_RESULTS.Skipped,
 }
 
-/**
- * Builds a compact label that disambiguates same-named keys across groups.
- */
+/** Provider aliases can repeat or match a different group's ID. */
+function formatKeyGroup(
+  group: string,
+  groupDisplayNames?: Readonly<Record<string, string>>,
+) {
+  const name = resolveGroupDisplayName(group, groupDisplayNames)
+  return name === group ? group : `${name} (${group})`
+}
+
+/** Builds a compact label that disambiguates same-named keys across groups. */
 function getCompatibleRuntimeKeyLabel(
   runtimeKey: AccountRuntimeKey,
   groupDisplayNames?: Readonly<Record<string, string>>,
@@ -83,7 +90,7 @@ function getCompatibleRuntimeKeyLabel(
   const groups = runtimeKey.modelAccess.groups
   return groups?.length
     ? `${runtimeKey.label} · ${groups
-        .map((group) => resolveGroupDisplayName(group, groupDisplayNames))
+        .map((group) => formatKeyGroup(group, groupDisplayNames))
         .join(", ")}`
     : runtimeKey.label
 }
@@ -463,10 +470,7 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
                           <SelectContent>
                             {createGroupOptions.map((group) => (
                               <SelectItem key={group} value={group}>
-                                {resolveGroupDisplayName(
-                                  group,
-                                  groupDisplayNames,
-                                )}
+                                {formatKeyGroup(group, groupDisplayNames)}
                               </SelectItem>
                             ))}
                           </SelectContent>
@@ -476,7 +480,7 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
                           id={createGroupSelectId}
                           className="flex min-h-(--density-control) items-center rounded-md border border-border bg-surface-subtle px-3 text-sm font-medium text-secondary-foreground dark:bg-card dark:text-foreground"
                         >
-                          {resolveGroupDisplayName(
+                          {formatKeyGroup(
                             createGroupOptions[0] ?? "",
                             groupDisplayNames,
                           )}

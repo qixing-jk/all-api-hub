@@ -251,6 +251,45 @@ it("moves the local input-price recommendation without changing the selected rou
   expect(select).not.toHaveBeenCalled()
 })
 
+it("ranks complete directory prices without replacing a separate rate preview", async () => {
+  const user = userEvent.setup()
+  const base = row("base", 2)
+  base.rates.output = base.rates.input!
+  const night = row("night", 1, valley)
+  night.rates.output = night.rates.input!
+  const rows = [
+    route("active", [base, night]),
+    route("incomplete", [row("base", 0.5)]),
+    ...["b", "c", "d"].map((id) => route(id, [base])),
+  ]
+  renderModelList(
+    <PricePreview timeZone={zone}>
+      <ModelGroupQuotes
+        groups={rows.map(({ offer }) => offer.scope.id)}
+        currentOffer={rows[0]!.offer}
+        currentPrice={rows[0]}
+        preview={projectPriceSchedule(
+          [base, night],
+          new Date("2026-12-16T00:15Z"),
+        )}
+        fallbackPricing={<span>Separate rate preview</span>}
+        showQuickSwitch
+        readRows={() => rows}
+        onSelect={vi.fn()}
+      />
+    </PricePreview>,
+  )
+  await user.click(screen.getByRole("button", { name: "00:30" }))
+  await user.click(screen.getByRole("button", { name: /directory.expand/ }))
+  expect(screen.getByText("Separate rate preview")).toBeVisible()
+  expect(screen.getByRole("group", { name: "active" })).toHaveTextContent(
+    "groupQuotes.lowestComplete",
+  )
+  expect(
+    screen.getByRole("group", { name: "incomplete" }),
+  ).not.toHaveTextContent("groupQuotes.lowest")
+})
+
 it("resumes live prices immediately after a fixed-only filter and preserves manual previews", () => {
   vi.useFakeTimers()
   try {
@@ -854,45 +893,51 @@ it("retains base cache writes in long tiers with independent peak input rates", 
   expect(long.rates.cacheWrite1h).toBeUndefined()
 })
 
-it("labels published base rates only in live mode when the timed projection is declined", () => {
-  const rows = [
-    route("fixed", [row("base", 2)]),
-    route("mixed", [
-      row("base", 1),
-      row("night", 3, valley),
-      row("other", 6, { ...valley, timeZone: "UTC" }),
-    ]),
-  ]
-  renderModelList(
-    <PricePreview timeZone={zone}>
-      <ModelGroupQuotes
-        groups={["fixed", "mixed"]}
-        currentGroup="fixed"
-        currentOffer={rows[0]!.offer}
-        currentPrice={rows[0]}
-        hasRouteOffer
-        showQuickSwitch
-        readRows={() => rows}
-        onSelect={vi.fn()}
-        expanded
-      />
-    </PricePreview>,
-  )
-  const mixed = within(screen.getByRole("group", { name: "mixed" }))
-  expect(mixed.getByText("-50%")).toBeVisible()
-  expect(mixed.getByText(/scenario.baseRates/)).toBeVisible()
-  const detailLabel = within(
-    within(screen.getByRole("list")).getByText("mixed").parentElement!,
-  )
-  expect(detailLabel.getByText(/scenario.baseRates/)).toBeVisible()
-  fireEvent.click(screen.getByText("00:30"))
-  expect(mixed.queryByText("-50%")).toBeNull()
-  expect(mixed.queryByText(/scenario.baseRates/)).toBeNull()
-  expect(detailLabel.queryByText(/scenario.baseRates/)).toBeNull()
-  fireEvent.click(screen.getByText(/pricePreview.restore/))
-  expect(mixed.getByText("-50%")).toBeVisible()
-  expect(mixed.getByText(/scenario.baseRates/)).toBeVisible()
-})
+it.each([2, 5])(
+  "labels published base rates only in live mode when the timed projection is declined (%i routes)",
+  (count) => {
+    const rows = [
+      route("fixed", [row("base", 2)]),
+      route("mixed", [
+        row("base", 1),
+        row("night", 3, valley),
+        row("other", 6, { ...valley, timeZone: "UTC" }),
+      ]),
+      ...Array.from({ length: count - 2 }, (_, i) =>
+        route("extra-" + i, [row("base", 5)]),
+      ),
+    ]
+    renderModelList(
+      <PricePreview timeZone={zone}>
+        <ModelGroupQuotes
+          groups={rows.map(({ offer }) => offer.scope.id)}
+          currentGroup="fixed"
+          currentOffer={rows[0]!.offer}
+          currentPrice={rows[0]}
+          hasRouteOffer
+          showQuickSwitch
+          readRows={() => rows}
+          onSelect={vi.fn()}
+          expanded
+        />
+      </PricePreview>,
+    )
+    const mixed = within(screen.getByRole("group", { name: "mixed" }))
+    expect(mixed.getByText("-50%")).toBeVisible()
+    expect(mixed.getByText(/scenario.baseRates/)).toBeVisible()
+    const detailLabel = within(
+      within(screen.getByRole("list")).getByText("mixed").parentElement!,
+    )
+    expect(detailLabel.getByText(/scenario.baseRates/)).toBeVisible()
+    fireEvent.click(screen.getByText("00:30"))
+    expect(mixed.queryByText("-50%")).toBeNull()
+    expect(mixed.queryByText(/scenario.baseRates/)).toBeNull()
+    expect(detailLabel.queryByText(/scenario.baseRates/)).toBeNull()
+    fireEvent.click(screen.getByText(/pricePreview.restore/))
+    expect(mixed.getByText("-50%")).toBeVisible()
+    expect(mixed.getByText(/scenario.baseRates/)).toBeVisible()
+  },
+)
 
 it("keeps quote candidates independent of missing meters in rate-based comparisons", () => {
   const priced = row("peak", 4, valley)
