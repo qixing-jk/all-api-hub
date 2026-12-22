@@ -239,7 +239,10 @@ it("keeps a waiting batch receipt without swallowing a later manual retry", asyn
     context: dailyContext,
     batchQueue,
   })
-  completion.resolve({ status: "failed" })
+  completion.resolve({
+    status: "failed",
+    reasonCode: "authentication_required",
+  })
   const failed = await executeSelectedCheckIn(input)
   const retry = await executeSelectedCheckIn(input)
   hold.resolve()
