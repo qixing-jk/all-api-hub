@@ -12,6 +12,7 @@ import { accountCheckinRunWorkflow } from "~/services/checkin/autoCheckin/execut
 import {
   runAutoCheckinNow,
   triggerAutoCheckinDailyAlarmNow,
+  triggerAutoCheckinRetryAlarmNow,
   verifyAutoCheckinAccountStatus,
 } from "~/services/checkin/autoCheckin/scheduling/schedulerMessaging"
 import { autoCheckinStorage } from "~/services/checkin/autoCheckin/storage"
@@ -213,6 +214,8 @@ it.each([
   "disabled",
   "identity",
   "identity unavailable",
+  "identity verify",
+  "identity retry",
   "tomorrow",
   "receipt",
   "unavailable",
@@ -281,6 +284,43 @@ it.each([
       expect(await history()).toEqual(pending)
       read.mockClear()
     }
+    if (scenario === "identity retry") {
+      claimed = true
+      const earlier = vi
+        .spyOn(accountQueries, "getAllAccounts")
+        .mockResolvedValueOnce([account])
+      onTestFinished(() => {
+        earlier.mockRestore()
+      })
+      await userPreferences.savePreferences({
+        autoCheckin: {
+          ...DEFAULT_PREFERENCES.autoCheckin!,
+          globalEnabled: true,
+          retryStrategy: {
+            enabled: true,
+            intervalMinutes: 30,
+            maxAttemptsPerDay: 3,
+          },
+        },
+      })
+      await autoCheckinStorage.updateStatus(() => ({
+        patch: {
+          retryState: {
+            day,
+            attemptsByAccount: {},
+            pendingAccountIds: [account.id],
+          },
+          pendingRetry: true,
+        },
+      }))
+      await triggerAutoCheckinRetryAlarmNow()
+      expect(read).toHaveBeenCalledOnce()
+      expect((await history())?.reasonCode).toBe("already_checked_today")
+      expect(
+        (await autoCheckinStorage.getStatus())?.pendingClaims,
+      ).toMatchObject([{ executionReceiptId: pending?.executionReceiptId }])
+      return
+    }
     if (scenario === "batch failure") {
       const load = vi
         .spyOn(accountQueries, "getAllAccounts")
@@ -293,6 +333,29 @@ it.each([
       }
     }
     await run()
+    if (scenario === "identity verify") {
+      const other = await history()
+      expect(claim).toHaveBeenCalledTimes(2)
+      await accountConfigStore.mutate((config) => {
+        config.accounts[0]!.account_info.id = account.account_info.id
+        return { changed: true, result: undefined }
+      })
+      vi.setSystemTime(Date.now() + 2000)
+      claimed = true
+      await expect(
+        verifyAutoCheckinAccountStatus(
+          account.id,
+          userCommandExecution(
+            PROTECTION_BYPASS_USER_COMMANDS.VerifyCheckinStatus,
+          ),
+        ),
+      ).resolves.toMatchObject({ success: true, verifiedStatus: "checked" })
+      expect(await history()).toEqual(other)
+      expect(
+        (await autoCheckinStorage.getStatus())?.pendingClaims,
+      ).toMatchObject([{ executionReceiptId: other?.executionReceiptId }])
+      return
+    }
     if (scenario === "identity" || scenario === "tomorrow") {
       expect(claim).toHaveBeenCalledTimes(2)
       expect((await history())?.executionReceiptId).not.toBe(
@@ -486,9 +549,6 @@ it.each([
         retryable: false,
         reasonCode: "account_unavailable",
       })
-      await run()
-      expect(claim).not.toHaveBeenCalled()
-      return
     }
     expect((await autoCheckinStorage.getStatus())?.pendingClaims).toEqual([])
   } else {

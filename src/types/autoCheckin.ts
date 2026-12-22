@@ -307,6 +307,15 @@ export type CheckinAccountResult = CheckinAccountResultBase &
       }
   )
 
+/** A non-repeatable admission always has a verified site day, owner and receipt. */
+export type PendingCheckinClaim = CheckinAccountResult & {
+  status: typeof CHECKIN_RESULT_STATUS.UNCERTAIN
+  methodId: string
+  executionReceiptId: string
+  pendingClaimIdentity: string
+  siteDay: string
+}
+
 /**
  * Overall auto check-in execution result
  */
@@ -468,7 +477,7 @@ export interface AutoCheckinStatus {
   lastRunResult?: AutoCheckinRunResult
   perAccount?: Record<string, CheckinAccountResult>
   /** Unresolved admissions survive replacement of the displayed account history. */
-  pendingClaims?: CheckinAccountResult[]
+  pendingClaims?: PendingCheckinClaim[]
   summary?: AutoCheckinRunSummary
   accountsSnapshot?: AutoCheckinAccountSnapshot[]
 

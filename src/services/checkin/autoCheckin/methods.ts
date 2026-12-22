@@ -130,6 +130,8 @@ type ExecuteSelectedCheckInResult =
       kind: typeof CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Blocked
       reason: CheckInExecutionSkipReason
       retryable: boolean
+      /** Allows the batch write to finish releasing a known unsent claim. */
+      executionReceiptId?: string
       completedAt?: number
       reused?: true
     }
@@ -218,10 +220,13 @@ const toUnknownStatusSkipReason = (
   }
 }
 
-const accountStateWriteFailure = (): ExecuteSelectedCheckInResult => ({
+const accountStateWriteFailure = (
+  executionReceiptId?: string,
+): ExecuteSelectedCheckInResult => ({
   kind: CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Blocked,
   reason: CHECK_IN_EXECUTION_SKIP_REASONS.AccountUnavailable,
   retryable: false,
+  ...(executionReceiptId ? { executionReceiptId } : {}),
   completedAt: Date.now(),
 })
 
@@ -1032,7 +1037,11 @@ async function executeSelectedCheckInOnce(
   let reserved = false
   if (registration.provider.requiresPositiveReadback) {
     const identity = checkInAccountIdentity(currentAccount)
-    mutationLifecycle.reserveClaim = async ({ startedAt, resetTimeZone }) => {
+    mutationLifecycle.reserveClaim = async ({
+      startedAt,
+      resetTimeZone,
+      siteDay,
+    }) => {
       // A receiver retry can revisit this hook before delivery, never after a possible POST.
       if (mutationLifecycle.dispatched)
         throw new Error("checkin_claim_already_sent")
@@ -1050,7 +1059,8 @@ async function executeSelectedCheckInOnce(
           AUTO_CHECKIN_SKIP_REASON.CHECKIN_UNCONFIRMED,
         ),
         timestamp: startedAt,
-        ...getCheckInSiteAttribution(registration.id, startedAt, resetTimeZone),
+        siteDay,
+        resetTimeZone,
       })
       if (!reservation.ok) stoppedClaim = accountStateWriteFailure()
       else if (
@@ -1083,7 +1093,7 @@ async function executeSelectedCheckInOnce(
   })
   if (reserved && !mutationLifecycle.dispatched) {
     const released = await autoCheckinStorage.releaseClaim(executionReceiptId)
-    if (!released.ok) return accountStateWriteFailure()
+    if (!released.ok) return accountStateWriteFailure(executionReceiptId)
   }
   if (stoppedClaim) return stoppedClaim
   if (

@@ -12,6 +12,7 @@ import {
   type AutoCheckinRunSummary,
   type CheckinAccountResult,
   type CheckinResultStatus,
+  type PendingCheckinClaim,
 } from "~/types/autoCheckin"
 
 /** Lets a ready provider confirm a cached status before attempting a check-in. */
@@ -116,7 +117,7 @@ export function selectCurrentRunResults(
 
 /** Settle only this execution or a matching later receipt, under the history write lock. */
 export function remainingPendingClaims(
-  claims: CheckinAccountResult[] | undefined,
+  claims: PendingCheckinClaim[] | undefined,
   results: Record<string, CheckinAccountResult>,
   accounts: readonly SiteAccount[],
 ) {

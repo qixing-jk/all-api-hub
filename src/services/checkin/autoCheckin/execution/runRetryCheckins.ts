@@ -196,7 +196,7 @@ export async function runRetryCheckins(
         current?.perAccount,
         updates,
         changedSubjects,
-        allAccounts,
+        attemptedAccounts,
       )
       const perAccount: Record<string, CheckinAccountResult> = {
         ...(current?.perAccount ?? {}),
@@ -235,7 +235,7 @@ export async function runRetryCheckins(
           pendingClaims: remainingPendingClaims(
             current?.pendingClaims,
             updates,
-            allAccounts,
+            attemptedAccounts,
           ),
           summary,
           accountsSnapshot: nextSnapshots,

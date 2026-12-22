@@ -111,6 +111,7 @@ export function createDatedCheckIn({
     options: {
       revalidateAccount?: () => Promise<boolean>
       reserveClaim?: (mutation: {
+        siteDay: string
         startedAt: number
         resetTimeZone: string
       }) => Promise<void>
@@ -143,8 +144,12 @@ export function createDatedCheckIn({
         if (status.checkedInToday || !status.enabled)
           return { kind: DATED_CHECK_IN_RESULT_KINDS.Observed, status }
         const requestedAt = Date.now()
+        const siteDay = getDayKeyFromUnixSeconds(
+          status.observedAt / 1000,
+          resetTimeZone,
+        )
         const dispatchDeadlineAt = getCheckInDayDispatchDeadline(
-          getDayKeyFromUnixSeconds(status.observedAt / 1000, resetTimeZone),
+          siteDay,
           resetTimeZone,
           requestedAt,
         )
@@ -164,7 +169,7 @@ export function createDatedCheckIn({
               )
             const mutation = { startedAt, resetTimeZone }
             if (options.reserveClaim) {
-              await options.reserveClaim(mutation)
+              await options.reserveClaim({ ...mutation, siteDay })
               await revalidate()
             }
             await options.onAdmitted?.(mutation)

@@ -392,7 +392,13 @@ export async function verifyAccountStatus(
           updatedResult.timestamp,
           selectedStatus.resetTimeZone,
         )
-    // A new observation can settle a pending receipt-based claim only for its own day.
+    Object.assign(updatedResult, attribution)
+    const pendingClaims = remainingPendingClaims(
+      current.pendingClaims,
+      { [account.id]: updatedResult },
+      [account],
+    )
+    // A receipt may settle this user while a different user's pending row stays visible.
     if (
       currentResult?.methodId === selectedMethodId &&
       currentResult.status === CHECKIN_RESULT_STATUS.UNCERTAIN &&
@@ -404,8 +410,13 @@ export async function verifyAccountStatus(
           currentResult.pendingClaimIdentity !==
             checkInAccountIdentity(account)))
     )
-      return { patch: null, result: verifiedToday }
-    Object.assign(updatedResult, attribution)
+      return {
+        patch:
+          pendingClaims?.length !== current.pendingClaims?.length
+            ? { pendingClaims }
+            : null,
+        result: verifiedToday,
+      }
     updatedResult = preserveCheckinAwards(currentResult, updatedResult)
 
     const perAccount: Record<string, CheckinAccountResult> = {
@@ -445,11 +456,7 @@ export async function verifyAccountStatus(
       patch: {
         lastRunResult: getAutoCheckinRunResultFromSummary(summary),
         perAccount,
-        pendingClaims: remainingPendingClaims(
-          current?.pendingClaims,
-          { [account.id]: updatedResult },
-          [account],
-        ),
+        pendingClaims,
         summary,
         retryState,
         pendingRetry,

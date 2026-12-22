@@ -64,6 +64,7 @@ export interface AutoCheckinMutationLifecycle extends ApiTransportRequestObserve
   admittedMutation?: { startedAt: number; resetTimeZone: string }
   /** Persist a non-repeatable claim before transport can send it. */
   reserveClaim?: (mutation: {
+    siteDay: string
     startedAt: number
     resetTimeZone: string
   }) => Promise<void>

@@ -23,6 +23,7 @@ import {
   type AutoCheckinRunSummary,
   type AutoCheckinStatus,
   type CheckinAccountResult,
+  type PendingCheckinClaim,
 } from "~/types/autoCheckin"
 import { createLogger } from "~/utils/core/logger"
 import { isPlainObject } from "~/utils/core/object"
@@ -317,12 +318,11 @@ class AutoCheckinStorage {
   }
 
   /** Keep reservations separate from the last displayed batch and any replacement user. */
-  reserveClaim(claim: CheckinAccountResult) {
+  reserveClaim(claim: PendingCheckinClaim) {
     return this.updateStatus<CheckinAccountResult>((current) => {
       const active = (current?.pendingClaims ?? []).filter(
         (row) =>
-          row.methodId !== claim.methodId ||
-          (row.siteDay ?? "") >= (claim.siteDay ?? ""),
+          row.methodId !== claim.methodId || row.siteDay >= claim.siteDay,
       )
       const existing = active.find(
         (row) =>

@@ -301,6 +301,9 @@ export async function executeAccountCheckin(
             CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Blocked
               ? {
                   retryable: execution.retryable,
+                  ...(execution.executionReceiptId
+                    ? { executionReceiptId: execution.executionReceiptId }
+                    : {}),
                   timestamp: execution.completedAt ?? Date.now(),
                 }
               : {}),
