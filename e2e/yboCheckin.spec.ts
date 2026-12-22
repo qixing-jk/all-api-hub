@@ -205,6 +205,24 @@ for (const scenario of [
       id: `ybo-${scenario}`,
       extensionDir,
     })
+    if (scenario === "unclaimed") {
+      const callsBeforeVerification = calls.length
+      await result.getByRole("button", { name: "Verify status" }).click()
+      await expect(
+        page.getByText("The selected check-in status was verified."),
+      ).toBeVisible()
+      await expect(
+        result.getByRole("button", { name: "Verify status" }),
+      ).toBeEnabled()
+      await captureVisualViews({
+        page,
+        ready: result,
+        id: "ybo-verified-unclaimed",
+        extensionDir,
+      })
+      expect(calls.slice(callsBeforeVerification)).toEqual(["GET"])
+      await expect(result).toContainText("Pending confirmation")
+    }
     console.log({ extensionId, scenario, calls })
   })
 }

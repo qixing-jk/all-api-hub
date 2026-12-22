@@ -72,10 +72,7 @@ function getConfirmedSiteAttribution(
   timestamp: number,
   confirmation?: CheckInConfirmation,
 ): Pick<CheckinAccountResult, "siteDay" | "resetTimeZone"> {
-  if (
-    confirmation?.kind === CHECK_IN_CONFIRMATION_KINDS.Unavailable &&
-    confirmation.attempt
-  )
+  if (confirmation?.attempt)
     return getCheckInSiteAttribution(
       methodId,
       confirmation.attempt.startedAt,

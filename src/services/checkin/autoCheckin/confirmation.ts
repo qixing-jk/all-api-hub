@@ -55,7 +55,7 @@ function isCurrentStatus(
 }
 
 /** Process-local evidence; it is removed before an execution result is persisted. */
-type ConfirmationEvidence =
+type ConfirmationEvidence = (
   | {
       kind: typeof CHECK_IN_CONFIRMATION_KINDS.Observed
       status: CheckInMethodStatus
@@ -72,14 +72,16 @@ type ConfirmationEvidence =
     }
   | {
       kind: typeof CHECK_IN_CONFIRMATION_KINDS.Unavailable
-      /** The protocol can identify the attempted day even when a receipt is lost. */
-      attempt?: { startedAt: number; resetTimeZone: string }
     }
   | {
       kind:
         | typeof CHECK_IN_CONFIRMATION_KINDS.Unsupported
         | typeof CHECK_IN_CONFIRMATION_KINDS.NotRequired
     }
+) & {
+  /** A lost claim belongs to the attempted day, even when readback is on a later day. */
+  attempt?: { startedAt: number; resetTimeZone: string }
+}
 
 export type CheckInConfirmation = ConfirmationScope & ConfirmationEvidence
 
@@ -316,14 +318,27 @@ export async function confirmCheckInAttempt(input: {
       ))
       ? confirmation
       : undefined
+  const reconciled = reconcileCheckInResult({
+    result,
+    requiresPositiveReadback: input.requiresPositiveReadback,
+    status: observation?.status,
+    reward: observation?.reward,
+    awards: observation?.awards,
+  })
   return {
-    result: reconcileCheckInResult({
-      result,
-      requiresPositiveReadback: input.requiresPositiveReadback,
-      status: observation?.status,
-      reward: observation?.reward,
-      awards: observation?.awards,
-    }),
-    confirmation,
+    result: reconciled,
+    confirmation:
+      input.requiresPositiveReadback &&
+      reconciled.status === CHECKIN_RESULT_STATUS.UNCERTAIN &&
+      input.mutationStartedAt !== undefined &&
+      input.timeZone
+        ? {
+            ...confirmation,
+            attempt: {
+              startedAt: input.mutationStartedAt,
+              resetTimeZone: input.timeZone,
+            },
+          }
+        : confirmation,
   }
 }

@@ -26,6 +26,7 @@ import {
   selectCurrentRunResults,
   updateSnapshotWithResult,
 } from "~/services/checkin/autoCheckin/execution/runResults"
+import { autoCheckinMethodRegistry } from "~/services/checkin/autoCheckin/providers"
 import { AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS } from "~/services/checkin/autoCheckin/providers/shared"
 import { refreshSelectedStatus } from "~/services/checkin/autoCheckin/scheduling/refresh"
 import { mergeRunResults } from "~/services/checkin/autoCheckin/scheduling/retryQueue"
@@ -317,6 +318,22 @@ export async function verifyAccountStatus(
       currentResult.timestamp > observedAt
     )
       return { patch: null }
+    const attribution = siteDay
+      ? { siteDay }
+      : getCheckInSiteAttribution(
+          selectedMethodId,
+          observedAt ?? now,
+          selectedStatus.resetTimeZone,
+        )
+    // A new observation can settle a pending receipt-based claim only for its own day.
+    if (
+      currentResult?.methodId === selectedMethodId &&
+      currentResult.status === CHECKIN_RESULT_STATUS.UNCERTAIN &&
+      autoCheckinMethodRegistry.resolveById(selectedMethodId)?.provider
+        .requiresPositiveReadback &&
+      (!isCheckedInToday || currentResult.siteDay !== attribution.siteDay)
+    )
+      return { patch: null, result: verifiedToday }
     let updatedResult: CheckinAccountResult
 
     if (isCheckedInToday) {
@@ -358,16 +375,7 @@ export async function verifyAccountStatus(
       }
     }
 
-    Object.assign(
-      updatedResult,
-      siteDay
-        ? { siteDay }
-        : getCheckInSiteAttribution(
-            selectedMethodId,
-            updatedResult.timestamp,
-            selectedStatus.resetTimeZone,
-          ),
-    )
+    Object.assign(updatedResult, attribution)
     updatedResult = preserveCheckinAwards(currentResult, updatedResult)
 
     const perAccount: Record<string, CheckinAccountResult> = {

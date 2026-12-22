@@ -4,11 +4,13 @@ import { expect, it, onTestFinished, vi } from "vitest"
 import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import { SITE_TYPES } from "~/constants/siteType"
 import { accountConfigStore } from "~/services/accounts/accountStorage/accountConfigStore"
+import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { accountRefresh } from "~/services/accounts/accountStorage/accountRefresh"
 import { CURRENT_CONFIG_VERSION } from "~/services/accounts/migrations/accountDataMigration"
 import {
   runAutoCheckinNow,
   triggerAutoCheckinDailyAlarmNow,
+  verifyAutoCheckinAccountStatus,
 } from "~/services/checkin/autoCheckin/scheduling/schedulerMessaging"
 import { autoCheckinStorage } from "~/services/checkin/autoCheckin/storage"
 import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
@@ -18,7 +20,7 @@ import { server } from "~~/tests/msw/server"
 import { userCommandExecution } from "~~/tests/services/protectionBypass/fixtures"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
 
-it("rechecks cached YBO ineligibility on Run now and claims only after eligibility returns on a scheduled run", async () => {
+async function prepareYboAccount() {
   vi.useFakeTimers({ toFake: ["Date"] })
   vi.setSystemTime(new Date("2026-12-22T04:00:00Z"))
   const refresh = vi
@@ -62,7 +64,11 @@ it("rechecks cached YBO ineligibility on Run now and claims only after eligibili
     autoCheckin: { ...DEFAULT_PREFERENCES.autoCheckin!, globalEnabled: true },
   })
 
-  const path = origin + "/api/v1/checkin"
+  return { account, methodId, path: origin + "/api/v1/checkin" }
+}
+
+it("rechecks cached YBO ineligibility on Run now and claims only after eligibility returns on a scheduled run", async () => {
+  const { account, methodId, path } = await prepareYboAccount()
   const server_date = "2026-12-22"
   let eligible = false
   const read = vi.fn(() =>
@@ -110,3 +116,90 @@ it("rechecks cached YBO ineligibility on Run now and claims only after eligibili
     methodId,
   })
 })
+
+it.each([
+  { readDay: "2026-12-22", receiptDay: "2026-12-22" },
+  { readDay: "2026-12-22", receiptDay: "2026-12-23" },
+  { readDay: "2026-12-23", receiptDay: "2026-12-23" },
+])(
+  "only settles a lost YBO claim with its own day's receipt (readback $readDay, receipt $receiptDay)",
+  async ({ readDay, receiptDay }) => {
+    const { account, methodId, path } = await prepareYboAccount()
+    let serverDay = "2026-12-22"
+    let receipt: string | null = null
+    vi.setSystemTime(new Date("2026-12-22T23:59:55+08:00"))
+    const claim = vi.fn(() => {
+      serverDay = readDay
+      if (readDay === "2026-12-23")
+        vi.setSystemTime(new Date("2026-12-23T00:00:01+08:00"))
+      return HttpResponse.error()
+    })
+    server.use(
+      http.get(path, () =>
+        HttpResponse.json({
+          code: 0,
+          data: {
+            enabled: true,
+            eligible: true,
+            claimed_today: Boolean(receipt),
+            server_date: receipt ?? serverDay,
+            today: receipt ? { biz_date: receipt, reward_cents: 137 } : null,
+          },
+        }),
+      ),
+      http.post(path, claim),
+    )
+    await runAutoCheckinNow({
+      protectionBypassExecution: userCommandExecution(
+        PROTECTION_BYPASS_USER_COMMANDS.ManualCheckin,
+      ),
+    })
+    const history = async () =>
+      (await autoCheckinStorage.getStatus())?.perAccount?.[account.id]
+    const pending = await history()
+    expect(pending).toMatchObject({
+      methodId,
+      status: "uncertain",
+      retryable: false,
+      siteDay: "2026-12-22",
+    })
+    const verify = () =>
+      verifyAutoCheckinAccountStatus(
+        account.id,
+        userCommandExecution(
+          PROTECTION_BYPASS_USER_COMMANDS.VerifyCheckinStatus,
+        ),
+      )
+    vi.setSystemTime(Date.now() + 1000)
+    await expect(verify()).resolves.toMatchObject({
+      success: true,
+      verifiedStatus: "not_checked",
+    })
+    expect(
+      (await accountQueries.getAccountById(account.id))?.checkIn.methodKnowledge
+        .methods[methodId]?.status,
+    ).toMatchObject({
+      today: "not_checked",
+      evidence: { observedAt: Date.now() },
+    })
+    expect(await history()).toEqual(pending)
+
+    receipt = receiptDay
+    vi.setSystemTime(new Date(receiptDay + "T23:59:58+08:00"))
+    await expect(verify()).resolves.toMatchObject({
+      success: true,
+      verifiedStatus: "checked",
+    })
+    if (receiptDay === pending?.siteDay) {
+      expect(await history()).toMatchObject({
+        status: "success",
+        siteDay: receiptDay,
+      })
+      expect((await history())?.awards).toBeUndefined()
+    } else {
+      expect(await history()).toEqual(pending)
+    }
+    expect(claim).toHaveBeenCalledOnce()
+    expect((await autoCheckinStorage.getStatus())?.pendingRetry).toBe(false)
+  },
+)
