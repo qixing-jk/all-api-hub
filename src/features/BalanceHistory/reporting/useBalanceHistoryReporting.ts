@@ -608,8 +608,7 @@ export function useBalanceHistoryReporting({
       canUsePie:
         (!nativeBreakdown || nativeBreakdown.totalSeries !== undefined) &&
         values.length > 1 &&
-        values.every((value) => Number.isFinite(value) && value >= 0) &&
-        values.some((value) => value > 0),
+        values.some((value) => value !== 0),
     }
   }, [
     accountDisplayLabelById,

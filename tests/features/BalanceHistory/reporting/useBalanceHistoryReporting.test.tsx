@@ -254,7 +254,7 @@ describe("useBalanceHistoryReporting", () => {
     )
   })
 
-  it("keeps duplicate native wallet balances readable without offering pie shares", async () => {
+  it.each([10, -10])("bars only for shared wallets (%i)", async (balance) => {
     const at = new Date(2026, 9, 1, 12).getTime()
     const options = buildOptions({ asOf: at, trendBalanceKey: null })
     options.store = {
@@ -282,7 +282,7 @@ describe("useBalanceHistoryReporting", () => {
                         code: CURRENCIES.USD,
                       },
                       role: BALANCE_ROLES.Available,
-                      value: "10",
+                      value: String(balance),
                       observedAt: at,
                       source: {
                         adapter: "new-api",
@@ -305,7 +305,7 @@ describe("useBalanceHistoryReporting", () => {
     const { result } = renderHook(() => useBalanceHistoryReporting(options))
     await waitFor(() => expect(result.current).not.toBeNull())
     expect(result.current.breakdownData).toMatchObject({
-      values: [10, 10],
+      values: [balance, balance],
       canUsePie: false,
     })
     expect(result.current.breakdownOption).toBeNull()
@@ -356,9 +356,12 @@ describe("useBalanceHistoryReporting", () => {
   it.each([
     ["0", "0", false],
     ["0", "5", true],
-    ["-1", "5", false],
+    ["-1", "5", true],
+    ["-5", "5", true],
+    ["-5", "0", true],
+    ["-1", "-5", true],
   ] as const)(
-    "offers native pie shares only for nonnegative balances with a positive amount (%s, %s)",
+    "offers native pie shares when at least one summable balance is nonzero (%s, %s)",
     async (alpha, beta, canUsePie) => {
       const at = new Date(2026, 9, 1, 12).getTime()
       const options = buildOptions({ asOf: at, trendBalanceKey: null })
@@ -435,9 +438,7 @@ describe("useBalanceHistoryReporting", () => {
         expect(pie).toHaveAttribute("aria-disabled", "true")
         await userEvent.setup().click(pie)
         expect(pie).toHaveAccessibleDescription(
-          alpha === "0"
-            ? "balanceHistory:breakdown.hints.pieDisabledForZero"
-            : "balanceHistory:breakdown.hints.pieDisabledForNegative",
+          "balanceHistory:breakdown.hints.pieDisabledForZero",
         )
         expect(screen.getByText("Alpha")).toBeVisible()
         expect(screen.getByText("Beta")).toBeVisible()

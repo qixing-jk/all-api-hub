@@ -25,7 +25,7 @@
     "coverage": "{{covered}}/{{total}} Konten mit Daten",
     "empty": "Für diese Aufschlüsselung können keine Daten angezeigt werden.",
     "hints": {
-      "pieDisabledForNegative": "Kreisdiagramme sind für negative Werte nicht verfügbar.",
+      "pieAbsoluteValues": "Die Anteile der Konten werden aus den Absolutwerten berechnet.",
       "pieDisabledForZero": "Wenn alle Werte null sind, ist kein Kreisdiagramm möglich.",
       "pieNotSummable": "Diese Kennzahl lässt sich für ein Kreisdiagramm nicht summieren.",
       "switchedToBars": "Zum Balkendiagramm gewechselt."

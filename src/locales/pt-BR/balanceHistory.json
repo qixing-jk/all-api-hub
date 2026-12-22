@@ -26,7 +26,7 @@
     "coverage": "Contas com dados: {{covered}}/{{total}}",
     "empty": "Não há dados para exibir para este detalhamento.",
     "hints": {
-      "pieDisabledForNegative": "Os gráficos de pizza não estão disponíveis para valores negativos.",
+      "pieAbsoluteValues": "A participação de cada conta é calculada com valores absolutos.",
       "pieDisabledForZero": "O gráfico de pizza não está disponível quando todos os valores são zero.",
       "pieNotSummable": "Não é possível somar esta métrica para gerar um gráfico de pizza.",
       "switchedToBars": "Exibindo o gráfico de barras."

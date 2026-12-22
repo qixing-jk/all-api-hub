@@ -249,6 +249,23 @@ export function buildMultiSeriesTrendOption(params: {
   }
 }
 
+/** ECharts shares colors and legend selection by name. Keep existing names reserved. */
+function distinguishPieNames(categories: string[]) {
+  const reserved = new Set<string>()
+  const duplicates = new Map<string, number>()
+  for (const name of categories) {
+    if (reserved.has(name)) duplicates.set(name, 1)
+    reserved.add(name)
+  }
+  return categories.map((name) => {
+    let ordinal = duplicates.get(name)
+    if (ordinal === undefined) return name
+    while (reserved.has(`#${ordinal} ${name}`)) ordinal++
+    duplicates.set(name, ordinal + 1)
+    return `#${ordinal} ${name}`
+  })
+}
+
 /**
  * Build a donut-style pie option for per-account distribution views.
  */
@@ -265,10 +282,24 @@ export function buildAccountBreakdownPieOption(params: {
         valueFormatter(normalizeTooltipValue(value), dataIndex)
     : undefined
 
-  const data = categories.map((name, index) => ({
-    name,
-    value: values[index] ?? 0,
-  }))
+  // ECharts drops negative pie values. Use magnitude only for slice geometry.
+  const signedLabels = values.some((value) => value < 0)
+    ? new Map<string, string>()
+    : undefined
+  const names = signedLabels ? distinguishPieNames(categories) : categories
+  const data = names.map((name, index) => {
+    const value = values[index] ?? 0
+    if (!signedLabels) return { name, value }
+
+    const amount = valueFormatter?.(value, index) ?? String(value)
+    signedLabels.set(name, `${amount} · ${name}`)
+    return {
+      name,
+      value: Math.abs(value),
+      // Filtering via the legend can renumber the visible slices.
+      tooltip: { valueFormatter: () => amount },
+    }
+  })
 
   return {
     backgroundColor: "transparent",
@@ -278,11 +309,20 @@ export function buildAccountBreakdownPieOption(params: {
         ? { valueFormatter: tooltipValueFormatter }
         : {}),
     },
-    legend: { ...scrollLegend(), bottom: 0, right: 0 },
+    legend: {
+      ...scrollLegend(),
+      bottom: 0,
+      right: 0,
+      formatter: signedLabels
+        ? (name) => signedLabels.get(name) ?? name
+        : undefined,
+    },
     series: [
       {
         name: valueLabel ?? "",
         type: BALANCE_HISTORY_BREAKDOWN_CHART_TYPES.Pie,
+        // A legend selection can leave only zero balances in a signed pie.
+        ...(signedLabels ? { stillShowZeroSum: false } : {}),
         radius: ["35%", "70%"],
         center: ["50%", "44%"],
         avoidLabelOverlap: true,

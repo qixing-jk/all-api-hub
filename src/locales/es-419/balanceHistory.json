@@ -26,7 +26,7 @@
     "coverage": "{{covered}}/{{total}} cuentas con datos",
     "empty": "No hay datos para mostrar en este desglose.",
     "hints": {
-      "pieDisabledForNegative": "Los gráficos circulares no están disponibles para valores negativos.",
+      "pieAbsoluteValues": "Los porcentajes de cada cuenta se calculan con valores absolutos.",
       "pieDisabledForZero": "Los gráficos circulares no están disponibles cuando todos los valores son cero.",
       "pieNotSummable": "Esta métrica no se puede sumar para crear un gráfico circular.",
       "switchedToBars": "Se cambió al gráfico de barras."

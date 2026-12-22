@@ -24,7 +24,7 @@
     "coverage": "データあり {{covered}}/{{total}} アカウント",
     "empty": "この内訳に表示できるデータがありません。",
     "hints": {
-      "pieDisabledForNegative": "負の値では円グラフを利用できません。",
+      "pieAbsoluteValues": "各アカウントの割合は値の絶対値で計算します。",
       "pieDisabledForZero": "すべての値がゼロのため、円グラフは利用できません。",
       "pieNotSummable": "この指標は合計できないため、円グラフは利用できません。",
       "switchedToBars": "棒グラフに切り替えました。"
