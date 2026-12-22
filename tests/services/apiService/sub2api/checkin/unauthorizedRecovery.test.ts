@@ -558,6 +558,7 @@ describe("OpenMinds mutation admission", () => {
           body: { amount: available },
         })
       const result = claimOpenMindsDaily(request, {
+        dispatchDeadlineAt: Date.now() + 60_000,
         allowAuthenticationRecovery: true,
       })
       if (reason) await expect(result).rejects.toMatchObject({ reason })

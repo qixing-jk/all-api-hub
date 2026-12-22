@@ -750,6 +750,35 @@ async function executeStoredCheckIn(account: SiteAccount) {
   }
 }
 
+it("does not send an OpenMinds claim if account revalidation crosses Shanghai midnight", async () => {
+  const midnight = Date.parse("2026-12-23T00:00:00+08:00")
+  const clock = vi.spyOn(Date, "now").mockReturnValue(midnight - 1)
+  const { trace, result } = await withHttpSite(
+    openMindsProtocol,
+    SCENARIOS.Healthy,
+    (account) =>
+      executeSelectedCheckIn({
+        account,
+        globalAutomaticExecutionEnabled: true,
+        context: executionContext(),
+        revalidateAccount: async (checkIn) => {
+          if (!checkIn) return account
+          clock.mockReturnValue(midnight)
+          return { ...account, checkIn }
+        },
+      }),
+  )
+  // Reconciliation can read the new day, but the first day's proof cannot spend it.
+  expect(trace).toEqual([
+    "GET " + openMindsProtocol.statusPath,
+    "GET " + openMindsProtocol.statusPath,
+  ])
+  expect(result).toMatchObject({
+    kind: "executed",
+    result: { status: "failed" },
+  })
+})
+
 describe("GuGuGa activities", () => {
   it("uses a direct admission once and preserves undated credit when readback fails", async () => {
     const { trace, result } = await withHttpSite(

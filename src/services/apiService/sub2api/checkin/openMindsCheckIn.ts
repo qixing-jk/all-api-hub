@@ -81,7 +81,7 @@ export function fetchOpenMindsStatus(
 /** Only the daily top-up is in scope. The separate invitation grant uses /rewards. */
 export function claimOpenMindsDaily(
   request: ApiServiceRequest,
-  options: Sub2ApiCheckInRecoveryOptions,
+  options: Sub2ApiCheckInRecoveryOptions & { dispatchDeadlineAt: number },
 ) {
   return executeSub2ApiCheckInWithRecovery(
     request,
@@ -91,6 +91,7 @@ export function claimOpenMindsDaily(
         authenticated,
         OPEN_MINDS_CLAIM_ENDPOINT,
         {
+          dispatchDeadlineAt: options.dispatchDeadlineAt,
           // The claim app returns a lone error instead of the console envelope.
           isNativeLoginRejection: (body) =>
             Object.keys(body).length === 1 &&

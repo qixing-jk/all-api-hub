@@ -1,9 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import {
   AUTO_CHECKIN_METHOD_IDS,
   CHECK_IN_METHOD_DETECTION_EVIDENCE_SOURCES,
   CHECK_IN_METHOD_DETECTION_OUTCOMES,
+  CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES,
   CHECK_IN_SELECTION_MODES,
 } from "~/constants/checkIn"
 import { SITE_TYPES } from "~/constants/siteType"
@@ -102,6 +103,7 @@ const run = async () => {
 }
 
 describe("OpenMinds daily balance top-up", () => {
+  afterEach(() => vi.restoreAllMocks())
   beforeEach(() => {
     fetchMock.mockReset().mockResolvedValue(response(available))
   })
@@ -232,6 +234,26 @@ describe("OpenMinds daily balance top-up", () => {
       expect(fetchMock).not.toHaveBeenCalled()
     },
   )
+
+  it("rejects undated legacy evidence before claiming", async () => {
+    const proof = await readStatusProof()
+    fetchMock.mockClear()
+    await expect(
+      provider().checkIn(site(), {
+        ...executionContext(),
+        statusProof: {
+          ...proof,
+          evidence: {
+            source: CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES.LegacyMigration,
+          },
+        },
+      }),
+    ).resolves.toMatchObject({
+      status: "failed",
+      reasonCode: "status_unavailable",
+    })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
 
   it("submits and reads back a proven direct claim without an execution wrapper", async () => {
     const proof = await readStatusProof()
@@ -386,6 +408,7 @@ describe("OpenMinds daily balance top-up", () => {
     ).toEqual(["GET", "POST", "GET"])
   })
   it("reads back after a bodyless daily POST and credits only the receipt", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-12-22T16:01:00Z"))
     fetchMock
       .mockResolvedValueOnce(response(available))
       .mockResolvedValueOnce(response({ amount: "0.013", target_usd: 100 }))
@@ -407,6 +430,7 @@ describe("OpenMinds daily balance top-up", () => {
       method: "POST",
       cache: "no-store",
       redirect: "error",
+      dispatchDeadlineAt: Date.parse("2026-12-23T16:00:00Z"),
     })
   })
   it("keeps a confirmed receipt when the subsequent read fails", async () => {

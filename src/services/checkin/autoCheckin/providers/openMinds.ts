@@ -16,13 +16,17 @@ import {
   withCheckInConfirmation,
   withCheckInResponseConfirmation,
 } from "~/services/checkin/autoCheckin/confirmation"
-import { readDayStableCheckInObservation } from "~/services/checkin/statusObservation"
+import {
+  getCheckInDayDispatchDeadline,
+  readDayStableCheckInObservation,
+} from "~/services/checkin/statusObservation"
 import type { SiteAccount } from "~/types"
 import {
   AUTO_CHECKIN_SKIP_REASON,
   CHECKIN_RESULT_STATUS,
   getAutoCheckinSkipReasonTranslationKey,
 } from "~/types/autoCheckin"
+import { getDayKeyFromUnixSeconds } from "~/utils/core/dayKey"
 
 import type { AutoCheckinProviderReadContext } from "./contracts"
 import { AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS } from "./shared"
@@ -63,14 +67,25 @@ export const openMindsProvider = withSub2ApiCheckInExecution({
       context.statusProof?.availability !==
         CHECK_IN_METHOD_AVAILABILITIES.Enabled ||
       context.statusProof.dailyBalanceFull ||
-      context.statusProof.today !== CHECK_IN_METHOD_TODAY_STATUSES.NotChecked
+      context.statusProof.today !== CHECK_IN_METHOD_TODAY_STATUSES.NotChecked ||
+      !("observedAt" in context.statusProof.evidence)
     )
       return failedSub2ApiCheckIn(AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE)
     const site = account as SiteAccount
     const request =
       attempt?.request ?? createSub2ApiCheckInMutationRequest(site, context)
     try {
+      // Account revalidation and transport setup can outlive the admitted day.
+      const day = getDayKeyFromUnixSeconds(
+        context.statusProof.evidence.observedAt / 1000,
+        OPEN_MINDS_RESET_TIME_ZONE,
+      )
       const amount = await claimOpenMindsDaily(request, {
+        dispatchDeadlineAt: getCheckInDayDispatchDeadline(
+          day,
+          OPEN_MINDS_RESET_TIME_ZONE,
+          Date.now(),
+        ),
         allowAuthenticationRecovery: false,
         beforeRecoveredMutation: context.beforeRecoveredMutation,
       })
