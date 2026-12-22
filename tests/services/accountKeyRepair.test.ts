@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { RuntimeMessageTypes } from "~/constants/runtimeActions"
 import { SITE_TYPES } from "~/constants/siteType"
+import { getRepairRetryTargets } from "~/services/accounts/accountKeyAutoProvisioning/repairRecovery"
 import { assertInvalidResourceDeleteRequest } from "~/services/accounts/accountKeyAutoProvisioning/repairRequestValidation"
 import {
   ACCOUNT_KEY_RECONCILIATION_INVENTORY_STATUSES,
@@ -1363,12 +1364,9 @@ describe("accountKeyRepair", () => {
           await import("~/services/accounts/accountKeyAutoProvisioning/repairProgressStore")
         const successor = new AccountKeyRepairProgressStore()
         const current = await accountKeyRepairRunner.getProgress()
-        const { progress, persisted } = successor.begin(
-          "next",
-          Date.now(),
-          [],
-          current.results,
-        )
+        const { progress, persisted } = successor.begin("next", Date.now(), {
+          retained: current.results,
+        })
         await persisted
         expect(
           progress.results[0]?.requirementResults.some(
@@ -1885,7 +1883,7 @@ describe("accountKeyRepair", () => {
         )
         await expect(
           restarted.accountKeyRepairRunner.start({
-            replaceInterruptedJobId: "unrelated",
+            replaceUncertainJobId: "unrelated",
           }),
         ).rejects.toThrow("repair_interrupted")
         expect(await restarted.accountKeyRepairRunner.getProgress()).toEqual(
@@ -1929,11 +1927,17 @@ describe("accountKeyRepair", () => {
         const restarted = await loadRepair()
         mocks.safeRandomUUID.mockReturnValue("explicit-new")
         const admitted = await restarted.accountKeyRepairRunner.start({
-          replaceInterruptedJobId: progress.jobId,
+          replaceUncertainJobId: progress.jobId,
           accountIds: [done.id],
         })
         expect(admitted.jobId).toBe("explicit-new")
         await waitForStoredState(ACCOUNT_KEY_REPAIR_JOB_STATES.Completed)
+      }
+      if (reason === "cancel") {
+        await expect(
+          accountKeyRepairRunner.start({ accountIds: [read.id] }),
+        ).rejects.toThrow("repair_interrupted")
+        expect(await accountKeyRepairRunner.getProgress()).toEqual(progress)
       }
       if (reason === "cancel") {
         mocks.safeRandomUUID.mockReturnValue("next")
@@ -1970,6 +1974,56 @@ describe("accountKeyRepair", () => {
       expect(provision).toHaveBeenCalledOnce()
     },
   )
+
+  it("keeps unfinished reads available when retrying just the failures", async () => {
+    const { accountKeyRepairRunner: runner } = await loadRepair()
+    const read = buildRepairAccount("read", SITE_TYPES.NEW_API)
+    const failed = buildRepairAccount("failed", SITE_TYPES.NEW_API)
+    mocks.getAllAccounts.mockResolvedValue([read, failed])
+    const slow = createDeferred<AccountKeyResourceSession>()
+    mocks.openKeyResources.mockImplementationOnce(() => slow.promise)
+    const source = await runner.start()
+    await vi.waitFor(() =>
+      expect(mocks.storageMap.get(REPAIR_PROGRESS_STORAGE_KEY)).toMatchObject({
+        results: [{ accountId: failed.id }],
+      }),
+    )
+    await runner.cancel()
+    mocks.safeRandomUUID.mockReturnValue("retry-only")
+    mocks.sessionsByAccountId.set(
+      failed.id,
+      createSession({
+        inspect: async () => ({ requirements: [], items: [] }),
+        provision: vi.fn(),
+      }),
+    )
+    const retry = await runner.start({
+      accountIds: [failed.id],
+      sourceJobId: source.jobId,
+    })
+    expect(getRepairRetryTargets([read.id], [read], retry).resumeIds).toEqual(
+      [],
+    )
+    expect(retry.resumableAccounts).toEqual(
+      expect.arrayContaining([expect.objectContaining({ accountId: read.id })]),
+    )
+    const completed = await waitForStoredState(
+      ACCOUNT_KEY_REPAIR_JOB_STATES.Completed,
+    )
+    expect(completed.totals.enabledAccounts).toBe(1)
+    expect(
+      getRepairRetryTargets([read.id], [read], completed).resumeIds,
+    ).toEqual([read.id])
+    expect(completed.resumableAccounts).toMatchObject([{ accountId: read.id }])
+    expect(mocks.openKeyResources).toHaveBeenCalledTimes(3)
+    mocks.safeRandomUUID.mockReturnValue("recover-read")
+    await runner.start({ accountIds: [read.id], sourceJobId: completed.jobId })
+    expect(
+      (await waitForStoredState(ACCOUNT_KEY_REPAIR_JOB_STATES.Completed))
+        .resumableAccounts,
+    ).toEqual([])
+    expect(mocks.openKeyResources).toHaveBeenCalledTimes(4)
+  })
 
   it("persists only the selected resume targets before the first successor step", async () => {
     const accounts = ["one", "two"].map((id) =>

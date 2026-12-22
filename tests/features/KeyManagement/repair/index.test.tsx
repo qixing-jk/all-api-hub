@@ -702,7 +702,7 @@ describe("RepairMissingKeysDialog", () => {
     ).toBeVisible()
   })
 
-  it.each(["timed out", "interrupted"])(
+  it.each(["timed out", "interrupted", "uncertain at completion"])(
     "offers safe recovery and read-only verification when reopening results after a write was %s",
     async (mode) => {
       const user = userEvent.setup()
@@ -718,9 +718,11 @@ describe("RepairMissingKeysDialog", () => {
         .mockResolvedValue([saved])
       try {
         mockProgress = buildRepairProgress(
-          ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled,
+          mode === "uncertain at completion"
+            ? ACCOUNT_KEY_REPAIR_JOB_STATES.Completed
+            : ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled,
           {
-            interrupted: true,
+            interrupted: mode === "interrupted",
             resumableAccounts: [
               {
                 accountId: "read",
@@ -732,7 +734,7 @@ describe("RepairMissingKeysDialog", () => {
             ],
             results: [
               buildAccountResult({
-                ...(mode === "timed out"
+                ...(mode !== "interrupted"
                   ? { timedOut: true }
                   : { interruptedWrite: true }),
                 outcome: ACCOUNT_KEY_REPAIR_OUTCOMES.Partial,
@@ -752,7 +754,11 @@ describe("RepairMissingKeysDialog", () => {
           />,
         )
         expect(
-          await screen.findByText("keyManagement:repairMissingKeys.stopped"),
+          await screen.findByText(
+            mode === "uncertain at completion"
+              ? "keyManagement:repairMissingKeys.failureGuidance.mutationStateUncertain"
+              : "keyManagement:repairMissingKeys.stopped",
+          ),
         ).toBeVisible()
         await user.click(screen.getByRole("button", { name: /actions.start/ }))
         expect(mockHandleStartAudit).toHaveBeenCalledWith(
@@ -783,6 +789,7 @@ describe("RepairMissingKeysDialog", () => {
   it.each([
     ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled,
     ACCOUNT_KEY_REPAIR_JOB_STATES.Failed,
+    ACCOUNT_KEY_REPAIR_JOB_STATES.Completed,
   ])(
     "resumes only selected unfinished reads plus safe failures after %s",
     async (state) => {
@@ -918,6 +925,8 @@ describe("RepairMissingKeysDialog", () => {
     await user.click(screen.getByRole("button", { name: /actions.rerun/ }))
     expect(mockHandleStartAudit).toHaveBeenLastCalledWith(
       ids.filter((id) => id !== "disabled"),
+      undefined,
+      "current-job",
     )
     expect(mockUseRepairMissingKeysJob).toHaveBeenLastCalledWith(
       expect.objectContaining({

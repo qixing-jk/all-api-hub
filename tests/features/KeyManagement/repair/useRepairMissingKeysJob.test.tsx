@@ -177,7 +177,7 @@ describe("useRepairMissingKeysJob", () => {
       {
         renameAutoTemplateTokens: true,
         accountIds: ["account-1"],
-        replaceInterruptedJobId: "interrupted-job",
+        replaceUncertainJobId: "interrupted-job",
       },
     )
     sendAccountKeyRepairMessageMock.mockClear()

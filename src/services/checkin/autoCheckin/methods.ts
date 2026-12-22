@@ -637,6 +637,7 @@ type ExecuteSelectedCheckInInput = {
 }
 
 type ActiveAccountExecution = {
+  retryableManualFailure?: boolean
   input: ExecuteSelectedCheckInInput
   promise: Promise<ExecuteSelectedCheckInResult>
 }
@@ -812,6 +813,11 @@ export async function executeSelectedCheckIn(
   const group = activeAccountExecutions.get(input.account.id) ?? {
     pendingCallers: 0,
   }
+  // Only a caller arriving after this failure may start a fresh attempt.
+  // Keep one group so an older waiter sees a later successful retry.
+  const retryOf = group.attempt?.retryableManualFailure
+    ? group.attempt
+    : undefined
   group.pendingCallers++
   activeAccountExecutions.set(input.account.id, group)
   if (group.pendingCallers > 1) {
@@ -822,12 +828,11 @@ export async function executeSelectedCheckIn(
   }
   const execute = (next: ExecuteSelectedCheckInInput) => {
     const executionReceiptId = safeRandomUUID("checkin-execution")
-    const attempt = {
+    const attempt: ActiveAccountExecution = {
       input: next,
       promise: executeSelectedCheckInOnce(next, executionReceiptId)
         .then((result) => {
-          // Existing waiters retain the receipt. A fresh manual command may
-          // retry a pre-mutation failure, but must not replay an uncertain write.
+          // Never mark a successful or uncertain write as replayable.
           const retryableCommand =
             result.kind === CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Blocked ||
             (result.kind === CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Skipped &&
@@ -836,14 +841,10 @@ export async function executeSelectedCheckIn(
                   CHECK_IN_EXECUTION_SKIP_REASONS.MethodUnsupported)) ||
             (result.kind === CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Executed &&
               result.result.status === CHECKIN_RESULT_STATUS.FAILED)
-          if (
+          attempt.retryableManualFailure =
             retryableCommand &&
             next.context.protectionBypassExecution.kind ===
-              PROTECTION_BYPASS_EXECUTION_KINDS.UserCommand &&
-            activeAccountExecutions.get(next.account.id) === group
-          ) {
-            activeAccountExecutions.delete(next.account.id)
-          }
+              PROTECTION_BYPASS_EXECUTION_KINDS.UserCommand
           return result.kind === CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Executed
             ? { ...result, executionReceiptId }
             : result
@@ -857,7 +858,7 @@ export async function executeSelectedCheckIn(
   }
   try {
     const start = async (): Promise<ExecuteSelectedCheckInResult> => {
-      if (group.attempt)
+      if (group.attempt && group.attempt !== retryOf)
         return continueAfterAccountExecution(input, group.attempt, execute)
       // Reload after waiting for capacity, before the first provider read.
       if (!input.batchQueue || !input.revalidateAccount) return execute(input)

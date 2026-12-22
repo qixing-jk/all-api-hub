@@ -232,10 +232,9 @@ export function RepairMissingKeysDialog(props: RepairMissingKeysDialogProps) {
     return getRepairRetryTargets(accountIds, enabledAccounts, progress)
   }, [accountIds, enabledAccounts, isTerminalProgress, progress])
   const startDisabled = !accountIds.length || isCancelling
-  const interruptedWriteJobId =
-    progress?.interrupted && progress.results.some(hasUncertainRepairWrite)
-      ? progress.jobId
-      : undefined
+  const uncertainWriteJobId = progress?.results.some(hasUncertainRepairWrite)
+    ? progress.jobId
+    : undefined
   const handleStartRepair = (runIds: string[], sourceJobId?: string) => {
     setActiveView(REPAIR_RESULT_VIEWS.AccountCoverage)
     setSearchTerm("")
@@ -243,8 +242,8 @@ export function RepairMissingKeysDialog(props: RepairMissingKeysDialogProps) {
     setPreviousResultJobId(progress?.jobId ?? IDLE_ACCOUNT_KEY_REPAIR_JOB_ID)
     setIsPreviousResultExpanded(false)
     if (sourceJobId) void handleStartAudit(runIds, sourceJobId)
-    else if (interruptedWriteJobId)
-      void handleStartAudit(runIds, undefined, interruptedWriteJobId)
+    else if (uncertainWriteJobId)
+      void handleStartAudit(runIds, undefined, uncertainWriteJobId)
     else void handleStartAudit(runIds)
   }
 
@@ -389,11 +388,16 @@ export function RepairMissingKeysDialog(props: RepairMissingKeysDialogProps) {
             previousResultSummary={
               shouldShowPreviousResultSummary ? (
                 <>
-                  {interruptedWriteJobId && (
+                  {uncertainWriteJobId && (
                     <Alert
                       variant="warning"
                       compact
-                      description={t("keyManagement:repairMissingKeys.stopped")}
+                      description={t(
+                        progress?.state ===
+                          ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled
+                          ? "keyManagement:repairMissingKeys.stopped"
+                          : "keyManagement:repairMissingKeys.failureGuidance.mutationStateUncertain",
+                      )}
                     />
                   )}
                   <RepairPreviousResultSummary

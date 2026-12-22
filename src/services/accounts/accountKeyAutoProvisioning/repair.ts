@@ -199,12 +199,12 @@ class AccountKeyRepairRunner {
     if (this.currentRun) return this.joinActiveRun(options)
 
     const previous = this.progressStore.current
-    // Never replace an interrupted write on an automatic or stale start.
+    // Never replace an unconfirmed write on an automatic or stale start.
     // A manual full check can replace the result displayed with its warning.
     if (
       options.sourceJobId === undefined &&
-      previous?.interrupted &&
-      options.replaceInterruptedJobId !== previous.jobId &&
+      previous &&
+      options.replaceUncertainJobId !== previous.jobId &&
       previous.results.some(hasUncertainRepairWrite)
     )
       throw new Error("repair_interrupted")
@@ -224,6 +224,7 @@ class AccountKeyRepairRunner {
       return this.joinActiveRun(options)
     }
 
+    let deferred: AccountKeyRepairProgress["resumableAccounts"]
     let retained: AccountKeyRepairProgress["results"] = []
     // A failed read cannot authorize replacing an existing recovery record.
     if ("error" in loaded && (source || options.sourceJobId !== undefined))
@@ -242,6 +243,11 @@ class AccountKeyRepairRunner {
       const allowed = new Set([...retryIds, ...resumeIds])
       if (ids.some((id) => !allowed.has(id)))
         throw new Error("stale_repair_selection")
+      // Retrying failures alone does not consume the separate Resume action.
+      // Keep dormant targets out of this run's queue and counts.
+      const retryable = new Set(retryIds)
+      if (ids.every((id) => retryable.has(id)))
+        deferred = source.resumableAccounts
       // A recovered job may narrow, but never expand, the original rename permission.
       options = {
         ...options,
@@ -258,9 +264,12 @@ class AccountKeyRepairRunner {
     const { progress, persisted: initialPersist } = this.progressStore.begin(
       safeRandomUUID("accountKeyRepair"),
       now,
-      plan.eligibleAccounts.map(repairTarget),
-      retained,
-      options.renameAutoTemplateTokens !== false,
+      {
+        targets: plan.eligibleAccounts.map(repairTarget),
+        deferred,
+        retained,
+        renameAutoTemplateTokens: options.renameAutoTemplateTokens !== false,
+      },
     )
     const runPromise = initialPersist
       .then(async () => {

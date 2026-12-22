@@ -130,6 +130,7 @@ export function getRepairRetryTargets(
     )
     .map((result) => result.accountId)
   const unfinishedIds =
+    progress.state === ACCOUNT_KEY_REPAIR_JOB_STATES.Completed ||
     progress.state === ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled ||
     progress.state === ACCOUNT_KEY_REPAIR_JOB_STATES.Failed
       ? (progress.resumableAccounts ?? [])

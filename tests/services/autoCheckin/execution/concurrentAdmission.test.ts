@@ -229,7 +229,7 @@ it.each([true, false])(
   },
 )
 
-it("keeps a waiting batch receipt without swallowing a later manual retry", async () => {
+it("lets a waiting batch reuse the successful manual retry without another mutation", async () => {
   const { input, checkIn, completion } = setup()
   const batchQueue = createKeyedTaskQueue({ concurrency: 1 })
   const hold = deferred<void>()
@@ -247,7 +247,7 @@ it("keeps a waiting batch receipt without swallowing a later manual retry", asyn
   const retry = await executeSelectedCheckIn(input)
   hold.resolve()
   await blocker
-  expect(await waiting).toMatchObject({ ...failed, reused: true })
+  expect(await waiting).toMatchObject({ ...retry, reused: true })
   expect(failed).toMatchObject({
     kind: "executed",
     result: { status: "failed" },
@@ -363,7 +363,7 @@ it("keeps different accounts parallel and admits a later independent attempt", a
 })
 
 it.each(["network", "authentication_required"] as const)(
-  "allows a fresh command after a manual %s read failure while preserving the original waiter",
+  "shares the fresh command with a waiting batch after a manual %s read failure",
   async (reason) => {
     const { input, status, checkIn, completion } = setup()
     const batchQueue = createKeyedTaskQueue({ concurrency: 1 })
@@ -385,7 +385,7 @@ it.each(["network", "authentication_required"] as const)(
     const retry = await executeSelectedCheckIn(request)
     hold.resolve()
     await blocker
-    expect(await waiting).toMatchObject(failed)
+    expect(await waiting).toMatchObject({ ...retry, reused: true })
     expect(failed.kind).toBe(reason === "network" ? "blocked" : "skipped")
     expect(retry).toMatchObject({
       kind: "executed",

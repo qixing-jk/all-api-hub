@@ -252,7 +252,7 @@ export function useRepairMissingKeysJob({
     async (
       runIds = accountIds,
       sourceJobId?: string,
-      replaceInterruptedJobId?: string,
+      replaceUncertainJobId?: string,
     ) => {
       if (startInFlightRef.current || runIds?.length === 0) {
         return
@@ -287,7 +287,7 @@ export function useRepairMissingKeysJob({
           {
             renameAutoTemplateTokens,
             ...(sourceJobId !== undefined ? { sourceJobId } : {}),
-            ...(replaceInterruptedJobId ? { replaceInterruptedJobId } : {}),
+            ...(replaceUncertainJobId ? { replaceUncertainJobId } : {}),
             ...(runIds ? { accountIds: [...runIds] } : {}),
           },
         )

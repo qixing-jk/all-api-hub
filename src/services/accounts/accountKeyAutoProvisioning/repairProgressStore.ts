@@ -189,9 +189,17 @@ export class AccountKeyRepairProgressStore {
   begin(
     jobId: string,
     now: number,
-    resumableAccounts?: AccountKeyRepairProgress["resumableAccounts"],
-    retained: AccountKeyRepairAccountResult[] = [],
-    renameAutoTemplateTokens = true,
+    {
+      targets = [],
+      deferred = [],
+      retained = [],
+      renameAutoTemplateTokens = true,
+    }: {
+      targets?: AccountKeyRepairProgress["resumableAccounts"]
+      deferred?: AccountKeyRepairProgress["resumableAccounts"]
+      retained?: AccountKeyRepairAccountResult[]
+      renameAutoTemplateTokens?: boolean
+    } = {},
   ) {
     let progress: AccountKeyRepairProgress = {
       schemaVersion: ACCOUNT_KEY_REPAIR_PROGRESS_SCHEMA_VERSION,
@@ -201,9 +209,9 @@ export class AccountKeyRepairProgressStore {
       startedAt: now,
       updatedAt: now,
       // A worker can stop immediately after replacing the previous job.
-      ...(resumableAccounts ? { resumableAccounts } : {}),
+      resumableAccounts: [...targets, ...deferred],
       totals: {
-        enabledAccounts: (resumableAccounts?.length ?? 0) + retained.length,
+        enabledAccounts: targets.length + retained.length,
         eligibleAccounts: retained.length,
         processedAccounts: 0,
       },
