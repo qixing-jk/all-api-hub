@@ -46,6 +46,7 @@ import {
 } from "~/services/checkin/autoCheckin/providers/contracts"
 import { readProviderDetectResult } from "~/services/checkin/autoCheckin/providers/detection"
 import {
+  getCheckInMethodStatusPeriodKey,
   getCheckInResetTimeZone,
   isCheckInMethodId,
   NON_REPEAT_SAFE_CHECKIN_METHOD_IDS,
@@ -677,6 +678,28 @@ type AccountExecutionGroup = {
 const accountExecutionQueue = createKeyedTaskQueue()
 const activeAccountExecutions = new Map<string, AccountExecutionGroup>()
 
+/** A queued batch can keep a receipt alive across the method's reset. */
+function isCurrentCheckInReceipt(
+  methodId: CheckInMethodId,
+  confirmation: CheckInConfirmation,
+) {
+  const { observedAt } = confirmation
+  const period = getCheckInMethodStatusPeriodKey(methodId, observedAt)
+  if (period !== undefined)
+    return period === getCheckInMethodStatusPeriodKey(methodId, Date.now())
+  const zone =
+    confirmation.kind === CHECK_IN_CONFIRMATION_KINDS.Response
+      ? confirmation.resetTimeZone
+      : confirmation.kind === CHECK_IN_CONFIRMATION_KINDS.Observed &&
+          confirmation.status.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known
+        ? confirmation.status.resetTimeZone
+        : undefined
+  return isCheckInObservationCurrent(
+    observedAt,
+    getCheckInResetTimeZone(methodId, zone),
+  )
+}
+
 /**
  * Reuse an overlapping attempt instead of replaying a successful or uncertain
  * write. A manual command may recover an automatic failure, but only with its
@@ -739,7 +762,13 @@ async function continueAfterAccountExecution(
     !NON_REPEAT_SAFE_CHECKIN_METHOD_IDS.has(registration.id) &&
     (result.kind !== CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Executed ||
       result.result.status === CHECKIN_RESULT_STATUS.FAILED)
+  const expiredSuccess =
+    result.kind === CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Executed &&
+    (result.result.status === CHECKIN_RESULT_STATUS.SUCCESS ||
+      result.result.status === CHECKIN_RESULT_STATUS.ALREADY_CHECKED) &&
+    !isCurrentCheckInReceipt(result.methodId, result.confirmation)
   const hasMutationOutcomeToReuse =
+    !expiredSuccess &&
     result.kind === CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Executed &&
     result.result.status !== CHECKIN_RESULT_STATUS.FAILED
   if (registration) {
@@ -794,7 +823,8 @@ async function continueAfterAccountExecution(
         })
   if (
     !hasSameCheckInAccountIdentity(previous.input.account, latestAccount) ||
-    methodId !== previousMethodId
+    methodId !== previousMethodId ||
+    expiredSuccess
   ) {
     return execute({ ...input, account: latestAccount })
   }
@@ -864,7 +894,8 @@ export async function executeSelectedCheckIn(
                 result.reason ===
                   CHECK_IN_EXECUTION_SKIP_REASONS.MethodUnsupported)) ||
             (result.kind === CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Executed &&
-              result.result.status === CHECKIN_RESULT_STATUS.FAILED)
+              result.result.status === CHECKIN_RESULT_STATUS.FAILED &&
+              !NON_REPEAT_SAFE_CHECKIN_METHOD_IDS.has(result.methodId))
           attempt.retryableManualFailure =
             retryableCommand &&
             next.context.protectionBypassExecution.kind ===

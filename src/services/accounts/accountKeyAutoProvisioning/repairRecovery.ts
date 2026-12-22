@@ -55,6 +55,7 @@ export function matchesRepairTarget(
 export function hasUncertainRepairWrite(result: AccountKeyRepairAccountResult) {
   const uncertain = ACCOUNT_KEY_RESOURCE_FAILURE_CODES.MutationStateUncertain
   return (
+    result.interruptedWrite === true ||
     result.failure?.code === uncertain ||
     result.partialFailure?.code === uncertain ||
     result.errorMessage?.trim() === uncertain ||
@@ -85,15 +86,7 @@ export function needsRepairAttention({
 export function canContinueRepairWithUserInput(
   result: AccountKeyRepairAccountResult,
 ): boolean {
-  if (
-    result.failure?.code ===
-      ACCOUNT_KEY_RESOURCE_FAILURE_CODES.MutationStateUncertain ||
-    result.requirementResults.some(
-      (requirement) =>
-        requirement.outcome === ACCOUNT_KEY_RECONCILIATION_OUTCOMES.Uncertain,
-    )
-  )
-    return false
+  if (hasUncertainRepairWrite(result)) return false
   return (
     result.skipReason === ACCOUNT_KEY_REPAIR_SKIP_REASONS.OneTimeKey ||
     result.skipReason ===

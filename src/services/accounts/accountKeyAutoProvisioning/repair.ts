@@ -148,9 +148,19 @@ class AccountKeyRepairRunner {
     }
 
     if (this.restoring) return this.restoring
-    if (this.progressStore.current) return this.progressStore.current
-    this.restoring = this.progressStore
-      .read()
+    // A failed cancellation save can roll the cache back to Running after
+    // the worker has released the run. Recover it just like a cold snapshot.
+    const cached = this.progressStore.current
+    if (
+      cached &&
+      (this.currentRun ||
+        (cached.state !== ACCOUNT_KEY_REPAIR_JOB_STATES.Running &&
+          !cached.pendingWrites?.length))
+    )
+      return cached
+    this.restoring = (
+      cached ? Promise.resolve(cached) : this.progressStore.read()
+    )
       .then((stored) => this.restoreInterruptedProgress(stored))
       .finally(() => {
         this.restoring = undefined
@@ -186,7 +196,7 @@ class AccountKeyRepairRunner {
       options = { ...options, accountIds: [...new Set(options.accountIds)] }
     }
     const pending = this.pendingStarts.signal
-    if (!this.progressStore.current || this.restoring) await this.getProgress()
+    if (!this.currentRun) await this.getProgress()
     // A terminal broadcast can make the retry button available before the
     // runner's finally block releases its reservation.
     if (

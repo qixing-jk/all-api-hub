@@ -1808,6 +1808,46 @@ describe("accountKeyRepair", () => {
     expect(stored.summary.failed).toBe(1)
   })
 
+  it.each(["progress", "start"])(
+    "recovers the saved pending write after cancellation persistence fails before %s",
+    async (next) => {
+      const account = buildRepairAccount("pending", SITE_TYPES.NEW_API)
+      mocks.getAllAccounts.mockResolvedValue([account])
+      const provision = vi.fn(() => new Promise<never>(() => {}))
+      mocks.sessionsByAccountId.set(
+        account.id,
+        createSession({
+          inspect: async () => ({
+            requirements: [automaticRequirement("default", "Default")],
+            items: [],
+          }),
+          provision,
+        }),
+      )
+      const { accountKeyRepairRunner: runner } = await loadRepair()
+      const source = await runner.start()
+      await vi.waitFor(() => expect(provision).toHaveBeenCalledOnce())
+      const completion = getRunCompletion(runner)
+      mocks.rejectNextStorageSet()
+      await expect(runner.cancel()).rejects.toThrow("storage write failed")
+      await completion
+      mocks.safeRandomUUID.mockReturnValue("replacement")
+      if (next === "start")
+        await expect(runner.start()).rejects.toThrow("repair_interrupted")
+      const progress = await runner.getProgress()
+      expect(progress).toMatchObject({
+        jobId: source.jobId,
+        state: ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled,
+        pendingWrites: [],
+        results: [{ accountId: account.id, interruptedWrite: true }],
+      })
+      expect(mocks.storageMap.get(REPAIR_PROGRESS_STORAGE_KEY)).toEqual(
+        progress,
+      )
+      expect(provision).toHaveBeenCalledOnce()
+    },
+  )
+
   it.each([
     "cancel",
     "worker loss",

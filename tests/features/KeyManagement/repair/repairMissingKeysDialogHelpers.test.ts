@@ -93,6 +93,33 @@ describe("interactive repair continuation", () => {
       ).toBe(true)
     },
   )
+  it("withholds interactive provisioning when a different key rename is unconfirmed", () => {
+    const requirement = buildResult().requirementResults[0]!.requirement
+    const result = buildResult({
+      requirementResults: [{ requirement, outcome: "blocked-input-required" }],
+      renameResults: [
+        {
+          ref: buildInvalidResource().ref,
+          outcome: "uncertain",
+          failure: {
+            code: ACCOUNT_KEY_RESOURCE_FAILURE_CODES.MutationStateUncertain,
+          },
+        },
+      ],
+    })
+    expect(canContinueRepairWithUserInput(result)).toBe(false)
+    expect(
+      canContinueRepairWithUserInput({
+        ...result,
+        renameResults: [],
+        interruptedWrite: true,
+      }),
+    ).toBe(false)
+    expect(
+      canContinueRepairWithUserInput({ ...result, renameResults: [] }),
+    ).toBe(true)
+  })
+
   it("allows an explicitly input-blocked account", () => {
     expect(
       canContinueRepairWithUserInput(
