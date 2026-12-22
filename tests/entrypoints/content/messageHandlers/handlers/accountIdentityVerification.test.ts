@@ -2,10 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { RuntimeActionIds } from "~/constants/runtimeActions"
 import { SITE_TYPES, type AccountSiteType } from "~/constants/siteType"
+import { handleTriggerCheckinPageAction } from "~/entrypoints/content/messageHandlers/handlers/checkinPage"
 import { handleGetUserFromLocalStorage } from "~/entrypoints/content/messageHandlers/handlers/storage"
 import { setupAccountBrowserIdentityRateLimitMessaging } from "~/services/accountBrowserSession/identityRateLimit"
 import { sub2ApiBrowserIdentity } from "~/services/apiAdapters/sub2api/auth/browserIdentity"
 import { ACCOUNT_BROWSER_IDENTITY_STORAGE_KEYS } from "~/services/core/storageKeys"
+import { TURNSTILE_PRE_TRIGGER_KINDS } from "~/types/turnstile"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
 /** Verifies identity through the same message-handler boundary as the popup. */
@@ -108,6 +110,90 @@ describe("current browser account identity verification", () => {
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
   })
+
+  it.each([
+    "session",
+    "request",
+    "expired",
+    "replay",
+    "midnight",
+    "unreadable",
+    "token-expired",
+  ])(
+    "binds a prepared click to one verified session through final authorization (%s)",
+    async (scenario) => {
+      const siteType = SITE_TYPES.SUB2API
+      const requestId = "checkin-authorization"
+      localStorage.setItem("auth_token", "original-session")
+      const fetchMock = vi.fn(async () =>
+        Response.json({ code: 0, data: { id: 7 } }),
+      )
+      vi.stubGlobal("fetch", fetchMock)
+      document.body.innerHTML = '<button id="claim">Check in</button>'
+      const click = vi.fn()
+      document.querySelector("button")!.addEventListener("click", click)
+      const identity = await new Promise((resolve) =>
+        handleGetUserFromLocalStorage(
+          {
+            siteType,
+            verifyIdentity: true,
+            requireFreshIdentity: true,
+            prepareForAction: requestId,
+          },
+          resolve,
+        ),
+      )
+      expect(identity).toEqual({
+        success: true,
+        data: {
+          userId: "7",
+          identityVerified: true,
+          preparedActionId: requestId,
+        },
+      })
+      if (scenario === "session")
+        localStorage.setItem("auth_token", "changed-session")
+      if (scenario === "expired")
+        vi.spyOn(Date, "now").mockReturnValue(Date.now() + 60_000)
+      if (scenario === "token-expired")
+        localStorage.setItem("token_expires_at", String(Date.now() - 1))
+      if (scenario === "unreadable")
+        vi.spyOn(sub2ApiBrowserIdentity, "observe").mockImplementationOnce(
+          () => {
+            throw new Error("Session storage unavailable")
+          },
+        )
+      const trigger = () =>
+        new Promise((resolve) =>
+          handleTriggerCheckinPageAction(
+            {
+              requestId:
+                scenario === "request" ? "different-request" : requestId,
+              siteType,
+              expectedUserId: "7",
+              usePreparedIdentity: true,
+              dispatchDeadlineAt:
+                Date.now() + (scenario === "midnight" ? 0 : 60_000),
+              trigger: {
+                kind: TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector,
+                selector: "#claim",
+              },
+            },
+            resolve,
+          ),
+        )
+      if (scenario === "replay") {
+        expect(await trigger()).toMatchObject({ success: true, clicked: true })
+      }
+      const result = await trigger()
+      expect(click).toHaveBeenCalledTimes(scenario === "replay" ? 1 : 0)
+      expect(fetchMock).toHaveBeenCalledOnce()
+      expect(result).toMatchObject({
+        success: false,
+        reason: scenario === "midnight" ? "day_expired" : "identity_missing",
+      })
+    },
+  )
 
   it("rechecks Cubence after an HttpOnly login switches with unchanged visible cookies", async () => {
     vi.stubGlobal("location", new URL("https://cubence.com/dashboard"))

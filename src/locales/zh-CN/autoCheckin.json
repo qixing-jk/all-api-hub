@@ -197,6 +197,10 @@
     "generic": {
       "name": "每日签到"
     },
+    "kakouAi": {
+      "assistanceOff": "请在福利页手动签到，或在此账号中选择“等待我完成验证”。",
+      "description": "请在同一浏览器登录卡扣 AI。开启网页辅助后，扩展会点击福利页的签到按钮。网页签到会用掉当天的领取机会，客户端奖励可能更高。"
+    },
     "login": {
       "description": "登录 {{source}} 并确认本次签到结果。",
       "name": "{{source}} 登录签到"
@@ -219,6 +223,7 @@
       "hiyo": "Hiyo Free",
       "hubway": "HUBWAY",
       "huihui": "慧慧云",
+      "kakouAi": "卡扣 AI",
       "linxi": "100xLabs",
       "loxo": "Loxo",
       "nexavlinks": "NexaVlinks",
@@ -311,6 +316,7 @@
     "checkin_unconfirmed": "签到结果尚未确认，请先到站点核对。",
     "credentials_missing": "登录凭据缺失，请在「编辑账号」中更新或重新识别。",
     "detection_disabled": "该账号的签到检测已关闭。",
+    "device_claimed_today": "这台设备今天已领取奖励，当前账号尚未签到。",
     "endpoint_unavailable": "签到请求接口不可用",
     "execution_context_invalid": "这次没能取得可用的登录会话，请重新发起签到。",
     "login_provider_in_use": "该登录方式已被另一个 AgentRouter 账号占用，请改选或调整。",

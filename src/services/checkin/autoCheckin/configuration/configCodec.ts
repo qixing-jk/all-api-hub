@@ -363,6 +363,11 @@ const normalizeStatus = (
         ? { availabilityMessage }
         : {}),
     ...(today ? { today } : {}),
+    ...(methodId === AUTO_CHECKIN_METHOD_IDS.KakouAiDailyCheckIn &&
+    today === CHECK_IN_METHOD_TODAY_STATUSES.NotChecked &&
+    value.deviceClaimedToday === true
+      ? { deviceClaimedToday: true }
+      : {}),
     ...(requiresManualVerification ? { requiresManualVerification } : {}),
     ...(resetTimeZone ? { resetTimeZone } : {}),
     evidence,

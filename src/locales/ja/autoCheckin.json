@@ -197,6 +197,10 @@
     "generic": {
       "name": "デイリーチェックイン"
     },
+    "kakouAi": {
+      "assistanceOff": "特典ページで手動チェックインするか、このアカウントで「認証の完了を待つ」を選択してください。",
+      "description": "同じブラウザーで Kakou AI にログインしてください。ウェブ支援を有効にすると、拡張機能が特典ページのチェックインボタンを押します。ウェブで受け取ると、当日はアプリで受け取れません。アプリの報酬の方が高い場合があります。"
+    },
     "login": {
       "description": "{{source}} にログインしてチェックイン結果を確認します。",
       "name": "{{source}} ログインチェックイン"
@@ -219,6 +223,7 @@
       "hiyo": "Hiyo Free",
       "hubway": "HUBWAY",
       "huihui": "慧慧雲",
+      "kakouAi": "Kakou AI",
       "linxi": "100xLabs",
       "loxo": "Loxo",
       "nexavlinks": "NexaVlinks",
@@ -311,6 +316,7 @@
     "checkin_unconfirmed": "チェックイン結果は未確認です。サイトで確認してください。",
     "credentials_missing": "ログイン情報が不足しています。「アカウントを編集」で更新または再検出してください。",
     "detection_disabled": "このアカウントのチェックイン検出はオフです。",
+    "device_claimed_today": "この端末では本日の報酬を受け取り済みです。このアカウントはまだチェックインしていません。",
     "endpoint_unavailable": "チェックイン要求のエンドポイントが利用できません",
     "execution_context_invalid": "使用できるログインセッションを取得できませんでした。チェックインをやり直してください。",
     "login_provider_in_use": "このログイン方法は別の AgentRouter アカウントが使用中です。変更してください。",

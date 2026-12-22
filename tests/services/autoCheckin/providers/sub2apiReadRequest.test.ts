@@ -1163,7 +1163,11 @@ describe("Sub2API check-in read request", () => {
     },
   )
 
-  it.each(["denxio:daily-checkin", "ai-router:daily-checkin"] as const)(
+  it.each([
+    AUTO_CHECKIN_METHOD_IDS.DenxioDailyCheckIn,
+    AUTO_CHECKIN_METHOD_IDS.AiRouterDailyCheckIn,
+    AUTO_CHECKIN_METHOD_IDS.KakouAiDailyCheckIn,
+  ] as const)(
     "keeps %s discovery passive when a saved access token is missing",
     async (methodId) => {
       const recover = vi

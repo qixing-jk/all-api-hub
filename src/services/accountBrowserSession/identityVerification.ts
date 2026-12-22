@@ -23,6 +23,7 @@ type IdentityCacheEntry = {
   controller: AbortController
   expiresAt: number
   identity: Promise<string | null>
+  preparedAction?: { id: string; userId: string; isCurrent: () => boolean }
 }
 
 // The document owns this cache. Session keys stay in page memory; only the
@@ -109,12 +110,44 @@ function createIdentityRead(
   }
 }
 
-/** Performs a bounded check and rejects observations changed while it was in flight. */
-async function checkObservation(
+/** The same session must survive both the identity read and final authorization. */
+function matchesObservation(
   capability: AccountBrowserIdentityCapability,
   context: AccountBrowserIdentityContext,
   observation: BrowserIdentityObservation,
+): boolean {
+  if (tryParseOrigin(location.href) !== context.origin) return false
+  const current = capability.observe(context)
+  return (
+    current?.sessionKey === observation.sessionKey &&
+    (current.expiresAt === undefined || current.expiresAt > Date.now())
+  )
+}
+
+/** Consume a fresh document-bound identity once, without any asynchronous fallback. */
+export function consumePreparedBrowserIdentity(
+  siteType: AccountSiteType,
+  requestId: string | undefined,
+): string | null {
+  const entry = documentCaches.get(document)?.get(siteType)
+  const prepared = entry?.preparedAction
+  if (!entry || !prepared || prepared.id !== requestId) return null
+  delete entry.preparedAction
+  try {
+    return entry.expiresAt > Date.now() && prepared.isCurrent()
+      ? prepared.userId
+      : null
+  } catch {
+    return null
+  }
+}
+
+/** Performs a bounded check and rejects observations changed while it was in flight. */
+async function checkObservation(
+  context: AccountBrowserIdentityContext,
+  observation: BrowserIdentityObservation,
   controller: AbortController,
+  isCurrentObservation: () => boolean,
 ): Promise<string | null> {
   let abort!: () => void
   const cancelled = new Promise<null>((resolve) => {
@@ -125,13 +158,6 @@ async function checkObservation(
     () => controller.abort(),
     IDENTITY_VERIFICATION_TIMEOUT_MS,
   )
-  const isCurrentObservation = () => {
-    const current = capability.observe(context)
-    return (
-      current?.sessionKey === observation.sessionKey &&
-      (current.expiresAt === undefined || current.expiresAt > Date.now())
-    )
-  }
   try {
     const value = await Promise.race([
       observation.verify(
@@ -143,12 +169,9 @@ async function checkObservation(
       ),
       cancelled,
     ])
-    if (
-      controller.signal.aborted ||
-      tryParseOrigin(location.href) !== context.origin
-    )
-      return null
-    return isCurrentObservation() ? normalizeAccountIdentity(value) : null
+    return !controller.signal.aborted && isCurrentObservation()
+      ? normalizeAccountIdentity(value)
+      : null
   } catch {
     return null
   } finally {
@@ -169,6 +192,7 @@ export async function verifyAccountBrowserIdentity(input: {
   url?: string
   candidateUserIds?: readonly unknown[]
   fresh?: boolean
+  prepareForAction?: string
 }): Promise<string | null> {
   try {
     const origin = tryParseOrigin(location.href)
@@ -226,16 +250,24 @@ export async function verifyAccountBrowserIdentity(input: {
 
     previous?.controller.abort()
     const controller = new AbortController()
+    const isCurrent = () => matchesObservation(capability, context, observation)
     const entry: IdentityCacheEntry = {
       key,
       controller,
       expiresAt: Infinity,
       identity: checkObservation(
-        capability,
         context,
         observation,
         controller,
+        isCurrent,
       ).then((userId) => {
+        if (userId && input.fresh && input.prepareForAction) {
+          entry.preparedAction = {
+            id: input.prepareForAction,
+            userId,
+            isCurrent,
+          }
+        }
         entry.expiresAt =
           Date.now() +
           (observation.cacheResult === false

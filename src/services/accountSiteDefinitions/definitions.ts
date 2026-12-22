@@ -125,6 +125,8 @@ import {
   GRSAI_DISPLAY_NAME,
   GRSAI_HOSTNAMES,
   HUBWAY_ORIGIN,
+  KAKOU_AI_CHECK_IN_PAGE,
+  KAKOU_AI_ORIGINS,
   KIMI_API_BASE_URL,
   KIMI_CONSOLE_ORIGIN,
   KIMI_DISPLAY_NAME,
@@ -1160,6 +1162,9 @@ const ACCOUNT_SITE_DEFINITIONS = [
   {
     siteType: SITE_TYPES.SUB2API,
     checkInPathsByOrigin: {
+      ...Object.fromEntries(
+        KAKOU_AI_ORIGINS.map((origin) => [origin, KAKOU_AI_CHECK_IN_PAGE]),
+      ),
       [HUBWAY_ORIGIN]: "/daily-benefits",
       "https://api.huihuiyun.top": "/affiliate",
       [LOXO_ORIGIN]: "/check-in",
