@@ -494,6 +494,35 @@ describe("ManagedSiteChannelsView", () => {
     expect(onRefresh).toHaveBeenCalledOnce()
   })
 
+  it("hides the dock without eligible actions and clears the controlled selection when available", async () => {
+    const user = userEvent.setup()
+    const state = createState({ selectedRowKeys: { "opaque:first": true } })
+    const callbacks = createCallbacks()
+    const props = { ...commonProps, state, callbacks }
+    const view = render(
+      <ManagedSiteChannelsView
+        {...props}
+        capabilities={{
+          ...commonProps.capabilities,
+          canDeleteSelected: false,
+          canSyncSelected: false,
+        }}
+      />,
+    )
+    expect(screen.getByRole("checkbox", { name: "Select row" })).toBeChecked()
+    const dockLabel = { name: /multiSelect\.filteredSelectedCount/ }
+    expect(screen.queryByRole("group", dockLabel)).not.toBeInTheDocument()
+
+    view.rerender(<ManagedSiteChannelsView {...props} />)
+    const dock = screen.getByRole("group", dockLabel)
+    await user.click(
+      within(dock).getByRole("button", {
+        name: "ui:multiSelect.cancelSelected",
+      }),
+    )
+    expect(callbacks.onSelectedRowKeysChange).toHaveBeenCalledWith({})
+  })
+
   it("shows selected sync as busy and prevents resubmission until it finishes", async () => {
     const user = userEvent.setup()
     const onSyncSelected = vi.fn()

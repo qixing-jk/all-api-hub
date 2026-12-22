@@ -112,7 +112,6 @@ async function stubUsageHistoryLogRoute(
 
 test.beforeEach(async ({ context, page }) => {
   installExtensionPageGuards(page)
-  await forceExtensionLanguage(page, "en")
   await stubLlmMetadataIndex(context)
 })
 
@@ -122,6 +121,7 @@ test("reloads accounts locally and spans the compact search result", async ({
   extensionDir,
   page,
 }) => {
+  await forceExtensionLanguage(page, "en")
   const worker = await getServiceWorker(context)
   await page.emulateMedia({ reducedMotion: "reduce" })
   await page.setViewportSize({ width: 390, height: 850 })
@@ -181,6 +181,7 @@ test("keeps account controls available when history cannot be read and recovers 
   extensionDir,
   page,
 }) => {
+  await forceExtensionLanguage(page, "en")
   const worker = await getServiceWorker(context)
   await seedStoredAccounts(worker, [
     createStoredAccount({
@@ -246,6 +247,7 @@ test("updates usage-history sync settings and syncs only the selected account", 
   extensionId,
   page,
 }, testInfo) => {
+  await forceExtensionLanguage(page, "en")
   const serviceWorker = await getServiceWorker(context)
   const selectedAccountId = "usage-sync-account-a"
   const unselectedAccountId = "usage-sync-account-b"
@@ -476,6 +478,7 @@ test("opens with cached data, cancels a stale import, resumes only that account 
   extensionId,
   extensionDir,
 }) => {
+  await forceExtensionLanguage(page, "en")
   const worker = await getServiceWorker(context)
   const now = Date.now()
   const day = getDayKeyFromUnixSeconds(now / 1000)

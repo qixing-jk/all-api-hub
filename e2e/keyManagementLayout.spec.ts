@@ -185,15 +185,16 @@ for (const width of [1280, 390, 320]) {
       expect(dockBounds!.y).toBeGreaterThanOrEqual(
         page.viewportSize()!.height - DOCK_BOTTOM_TOLERANCE_PX,
       )
-      if (process.env.AAH_VISUAL_CAPTURE_DIR) {
-        await page.screenshot({
-          path: testInfo.outputPath("selected-notes.png"),
-          animations: "disabled",
-        })
-      }
       expect(notesBounds!.y + notesBounds!.height).toBeLessThanOrEqual(
         dockBounds!.y,
       )
+      const checkpoint = `key-list-${isAllAccounts ? "grouped" : "single"}-${width}`
+      await captureVisualViews({
+        page,
+        ready: dock,
+        id: `${checkpoint}-selected`,
+        extensionDir,
+      })
       await clearSelection.click()
       await expect(rows.first().getByRole("checkbox")).not.toBeChecked()
       await expect(rows.last().getByRole("checkbox")).not.toBeChecked()
@@ -203,7 +204,7 @@ for (const width of [1280, 390, 320]) {
       await captureVisualViews({
         page,
         ready: rows.first(),
-        id: `key-list-${isAllAccounts ? "grouped" : "single"}-${width}`,
+        id: checkpoint,
         extensionDir,
         views: [
           { id: "light", width, height: 900, theme: "light" },

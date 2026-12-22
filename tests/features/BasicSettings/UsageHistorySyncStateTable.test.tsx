@@ -147,5 +147,12 @@ describe("UsageHistorySyncStateTable", () => {
     expect(restoredSyncSelectedButton).toBeEnabled()
     expect(restoredSyncSelectedButton).not.toHaveAttribute("aria-busy")
     expect(clearSelectionButton).toBeEnabled()
+
+    await user.click(clearSelectionButton)
+    expect(restoredSyncSelectedButton).not.toBeInTheDocument()
+    for (const checkbox of screen.getAllByRole("checkbox")) {
+      expect(checkbox).not.toBeChecked()
+    }
+    expect(onSyncAccounts).toHaveBeenCalledTimes(1)
   })
 })

@@ -236,6 +236,16 @@ function expectRunSelectedHidden() {
   ).not.toBeInTheDocument()
 }
 
+function clearSelectionFromDock() {
+  fireEvent.click(
+    screen.getByRole("button", { name: "ui:multiSelect.cancelSelected" }),
+  )
+  expectRunSelectedHidden()
+  for (const checkbox of screen.getAllByRole("checkbox")) {
+    expect(checkbox).not.toBeChecked()
+  }
+}
+
 function createExecution(
   channelName: string,
   channelId: number,
@@ -3060,6 +3070,9 @@ describe("ManagedSiteModelSync page", () => {
     fireEvent.click(selectAllCheckbox)
     expectRunSelectedHidden()
 
+    fireEvent.click(selectAllCheckbox)
+    clearSelectionFromDock()
+
     expect(mockStartProductAnalyticsAction).toHaveBeenCalledWith(
       resultsTableAnalyticsContext(
         PRODUCT_ANALYTICS_ACTION_IDS.SelectAllManagedSiteModelSyncChannels,
@@ -3362,6 +3375,9 @@ describe("ManagedSiteModelSync page", () => {
 
     fireEvent.click(selectAllCheckbox)
     expectRunSelectedHidden()
+
+    fireEvent.click(selectAllCheckbox)
+    clearSelectionFromDock()
 
     expect(mockStartProductAnalyticsAction).toHaveBeenCalledWith(
       resultsTableAnalyticsContext(

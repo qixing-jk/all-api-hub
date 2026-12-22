@@ -23,8 +23,10 @@ import {
 import { ACCOUNT_MANAGEMENT_TEST_IDS } from "~/features/AccountManagement/testIds"
 import type { DisplaySiteData } from "~/types"
 
-const labeledAction =
-  "max-[400px]:size-8 @min-[58rem]:w-auto @min-[58rem]:gap-1.5 @min-[58rem]:px-2"
+// Let icon-only actions share any shortfall from wider digits or a scrollbar.
+const compactAction =
+  "max-[480px]:min-w-7 max-[480px]:shrink max-[400px]:size-8"
+const labeledAction = `${compactAction} @min-[58rem]:w-auto @min-[58rem]:gap-1.5 @min-[58rem]:px-2`
 const actionText = "hidden max-w-36 truncate text-xs @min-[58rem]:inline"
 
 interface AccountBulkToolbarProps {
@@ -155,7 +157,7 @@ export function AccountBulkToolbar({
     <>
       <SelectionDock
         label={t("account:bulk.manage")}
-        className="max-[450px]:gap-0.5 max-[450px]:px-1 max-[340px]:gap-0"
+        className="max-[480px]:max-w-[calc(100%-0.5rem)] max-[450px]:gap-0.5 max-[450px]:px-1 max-[340px]:gap-0"
         testId={ACCOUNT_MANAGEMENT_TEST_IDS.accountListBulkToolbar}
         closeLabel={t("account:bulk.exit")}
         onClose={onExit}
@@ -170,7 +172,7 @@ export function AccountBulkToolbar({
           <Button
             size="sm"
             variant="ghost"
-            className="h-9 min-w-8 shrink-0 gap-1 rounded-full bg-primary-soft px-2 text-primary-soft-foreground hover:bg-primary-soft-hover hover:text-primary-soft-foreground max-[380px]:has-[>svg]:px-1.5"
+            className="h-9 min-w-8 shrink-0 gap-1 rounded-full bg-primary-soft px-2 text-primary-soft-foreground hover:bg-primary-soft-hover hover:text-primary-soft-foreground max-[380px]:has-[>svg]:px-1"
             onClick={() => setIsReviewOpen(true)}
             ref={reviewButtonRef}
             disabled={selectedCount === 0 || isBusy}
@@ -212,7 +214,7 @@ export function AccountBulkToolbar({
         </SelectionDockAction>
         <span aria-hidden="true" className="h-5 w-px shrink-0 bg-border" />
         <SelectionDockAction
-          className="w-auto gap-1 px-2 text-xs tabular-nums max-[400px]:px-1"
+          className="w-auto gap-1 px-2 text-xs tabular-nums max-[400px]:px-1 max-[360px]:gap-0.5"
           aria-label={`${isDisabling ? t("common:status.disabling") : t("account:bulk.disableSelected")} ${enabledCount}`}
           onClick={onDisable}
           disabled={enabledCount === 0 || isBusy}
@@ -243,7 +245,7 @@ export function AccountBulkToolbar({
         </SelectionDockAction>
         <SelectionDockAction
           variant="destructiveGhost"
-          className="max-[400px]:size-8"
+          className={compactAction}
           aria-label={`${t("account:bulk.deleteSelected")} ${selectedCount}`}
           onClick={onDelete}
           disabled={selectedCount === 0 || isBusy}
