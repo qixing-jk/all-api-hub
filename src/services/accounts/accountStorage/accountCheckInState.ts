@@ -184,15 +184,19 @@ class AccountCheckInState {
   }
 
   /** Claims one bounded automatic discovery under the existing account write lock. */
-  async claimAutomaticCheckInDiscovery(id: string): Promise<{
+  async claimAutomaticCheckInDiscovery(snapshot: SiteAccount): Promise<{
     account: SiteAccount
     claimed: boolean
   } | null> {
+    const { id } = snapshot
     try {
       return await accountConfigStore.mutateAccount<{
         account: SiteAccount
         claimed: boolean
-      }>(id, (account) => {
+      } | null>(id, (account) => {
+        if (!hasSameAccountRequestIdentity(account, snapshot)) {
+          return { nextAccount: account, result: null, changed: false }
+        }
         const now = Date.now()
         if (!shouldAutomaticallyDiscoverAccountCheckIn(account, now)) {
           return {

@@ -567,6 +567,28 @@ describe("automatic check-in preparation", () => {
     })
   })
 
+  it("does not claim a replacement account while waiting for discovery admission", async () => {
+    const original = saveAccount()
+    const replacement = {
+      ...original,
+      account_info: { ...original.account_info, id: "other" },
+    }
+    const result = await prepare(
+      original,
+      vi.fn(async () => {
+        saveAccount(replacement)
+        return true
+      }),
+    )
+    expect(result.discovered).toBe(false)
+    expect(storageSet).not.toHaveBeenCalled()
+    expect(
+      (await accountQueries.getAccountById(original.id))?.checkIn
+        .methodKnowledge.lastAutomaticDiscoveryAttemptAt,
+    ).toBeUndefined()
+    detectors.forEach((detect) => expect(detect).not.toHaveBeenCalled())
+  })
+
   it("does not probe when automation is disabled while the cooldown claim is pending", async () => {
     const account = saveAccount()
     let enabled = true

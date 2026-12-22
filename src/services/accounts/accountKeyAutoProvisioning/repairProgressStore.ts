@@ -110,18 +110,25 @@ export class AccountKeyRepairProgressStore {
     return { progress, persisted: this.queueProgressReplacement(progress) }
   }
 
-  /** Commit the exclusion before dispatch so worker loss cannot make a write replayable. */
-  async excludeFromResume(accountId: string) {
-    await this.update((prev) =>
-      prev.resumableAccounts?.some((target) => target.accountId === accountId)
-        ? {
-            ...prev,
-            resumableAccounts: prev.resumableAccounts.filter(
-              (target) => target.accountId !== accountId,
-            ),
-          }
-        : null,
-    )
+  /** Reserve once per account before any write can leave the worker. */
+  async markWritePending(accountId: string, accountName: string) {
+    await this.update((prev) => {
+      const target = prev.resumableAccounts?.find(
+        (item) => item.accountId === accountId,
+      )
+      if (!target || prev.state !== ACCOUNT_KEY_REPAIR_JOB_STATES.Running)
+        return null
+      return {
+        ...prev,
+        pendingWrites: [
+          ...(prev.pendingWrites ?? []),
+          { ...target, accountName },
+        ],
+        resumableAccounts: prev.resumableAccounts?.filter(
+          (item) => item.accountId !== accountId,
+        ),
+      }
+    })
   }
 
   async recordResult(
@@ -129,6 +136,7 @@ export class AccountKeyRepairProgressStore {
     activeOrigins?: number,
   ): Promise<void> {
     await this.update((prev) => {
+      if (prev.state !== ACCOUNT_KEY_REPAIR_JOB_STATES.Running) return null
       const nextResults = [...prev.results, result]
 
       const nextSummary = { ...prev.summary }
@@ -193,6 +201,9 @@ export class AccountKeyRepairProgressStore {
 
       return {
         ...prev,
+        pendingWrites: prev.pendingWrites?.filter(
+          (item) => item.accountId !== result.accountId,
+        ),
         results: nextResults,
         resumableAccounts: prev.resumableAccounts?.filter(
           (target) => target.accountId !== result.accountId,

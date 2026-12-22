@@ -107,7 +107,11 @@ describe("accountRefresh usage-history coordination", () => {
       await accountRefresh.refreshAllAccounts(true, options)
       expect(refresh).toHaveBeenCalledTimes(2)
       for (const [id, , actual] of refresh.mock.calls) {
-        expect(actual).toMatchObject({ ...options, batchAccount: { id } })
+        expect(actual).toMatchObject(options)
+        expect(actual?.matchesBatchAccount?.(createAccount(id))).toBe(true)
+        expect(actual?.matchesBatchAccount?.(createAccount("another"))).toBe(
+          false,
+        )
       }
     } finally {
       refresh.mockRestore()

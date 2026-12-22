@@ -702,64 +702,74 @@ describe("RepairMissingKeysDialog", () => {
     ).toBeVisible()
   })
 
-  it("offers safe recovery and read-only verification when reopening interrupted results after a reload", async () => {
-    const user = userEvent.setup()
-    const account = buildAccount()
-    const saved = buildSiteAccount({
-      id: account.id,
-      site_url: account.baseUrl,
-      site_type: account.siteType,
-    })
-    saved.account_info.id = account.userId
-    const query = vi
-      .spyOn(accountQueries, "getEnabledAccounts")
-      .mockResolvedValue([saved])
-    try {
-      mockProgress = buildRepairProgress(
-        ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled,
-        {
-          interrupted: true,
-          resumableAccounts: [
-            {
-              accountId: "read",
-              siteType: account.siteType,
-              siteUrlPath: "/",
-              siteUrlOrigin: account.baseUrl,
-              userId: account.userId,
-            },
-          ],
-          results: [
-            buildAccountResult({
-              timedOut: true,
-              outcome: ACCOUNT_KEY_REPAIR_OUTCOMES.Partial,
-              failure: {
-                code: ACCOUNT_KEY_RESOURCE_FAILURE_CODES.MutationStateUncertain,
+  it.each(["timed out", "interrupted"])(
+    "offers safe recovery and read-only verification when reopening results after a write was %s",
+    async (mode) => {
+      const user = userEvent.setup()
+      const account = buildAccount()
+      const saved = buildSiteAccount({
+        id: account.id,
+        site_url: account.baseUrl,
+        site_type: account.siteType,
+      })
+      saved.account_info.id = account.userId
+      const query = vi
+        .spyOn(accountQueries, "getEnabledAccounts")
+        .mockResolvedValue([saved])
+      try {
+        mockProgress = buildRepairProgress(
+          ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled,
+          {
+            interrupted: true,
+            resumableAccounts: [
+              {
+                accountId: "read",
+                siteType: account.siteType,
+                siteUrlPath: "/",
+                siteUrlOrigin: account.baseUrl,
+                userId: account.userId,
               },
-            }),
-          ],
-        },
-      )
-      render(
-        <RepairMissingKeysDialog
-          isOpen
-          onClose={vi.fn()}
-          accounts={[account, { ...account, id: "read" }]}
-          startOnOpen={false}
-        />,
-      )
-      await user.click(
-        await screen.findByRole("button", { name: /previousResult.view/ }),
-      )
-      expect(
-        await screen.findByRole("button", { name: /refreshTokenList/ }),
-      ).toBeVisible()
-      await user.click(screen.getByRole("button", { name: /actions.resume/ }))
-      expect(mockHandleStartAudit).toHaveBeenCalledWith(["read"], "current-job")
-      expect(screen.queryByRole("button", { name: /actions.rerun/ })).toBeNull()
-    } finally {
-      query.mockRestore()
-    }
-  })
+            ],
+            results: [
+              buildAccountResult({
+                ...(mode === "timed out"
+                  ? { timedOut: true }
+                  : { interruptedWrite: true }),
+                outcome: ACCOUNT_KEY_REPAIR_OUTCOMES.Partial,
+                failure: {
+                  code: ACCOUNT_KEY_RESOURCE_FAILURE_CODES.MutationStateUncertain,
+                },
+              }),
+            ],
+          },
+        )
+        render(
+          <RepairMissingKeysDialog
+            isOpen
+            onClose={vi.fn()}
+            accounts={[account, { ...account, id: "read" }]}
+            startOnOpen={false}
+          />,
+        )
+        await user.click(
+          await screen.findByRole("button", { name: /previousResult.view/ }),
+        )
+        expect(
+          await screen.findByRole("button", { name: /refreshTokenList/ }),
+        ).toBeVisible()
+        await user.click(screen.getByRole("button", { name: /actions.resume/ }))
+        expect(mockHandleStartAudit).toHaveBeenCalledWith(
+          ["read"],
+          "current-job",
+        )
+        expect(
+          screen.queryByRole("button", { name: /actions.rerun/ }),
+        ).toBeNull()
+      } finally {
+        query.mockRestore()
+      }
+    },
+  )
 
   it.each([
     ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled,

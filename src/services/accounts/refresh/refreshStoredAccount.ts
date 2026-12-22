@@ -8,7 +8,6 @@ import { normalizeAccountSiteSupplementalAuth } from "~/services/accounts/accoun
 import { accountMutations } from "~/services/accounts/accountStorage/accountMutations"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { AccountUpdateUserTimestampMode } from "~/services/accounts/editing/accountDefaults"
-import { hasSameAccountRequestIdentity } from "~/services/accounts/identity/accountIdentity"
 import { buildAccountRefreshUpdate } from "~/services/accounts/refresh/accountRefreshUpdate"
 import { ACCOUNT_REFRESH_SKIP_REASONS } from "~/services/accounts/refresh/constants"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
@@ -46,8 +45,8 @@ const createMissingAccountRefreshResult = (
 })
 
 export type RefreshAccountOptions = {
-  /** Snapshot that qualified for this batch, checked again inside the credential lock. */
-  batchAccount?: SiteAccount
+  /** Validate the batch selection after waiting for any required credential lock. */
+  matchesBatchAccount?: (current: SiteAccount) => boolean
   /** Read-only discovery requested by a successful user save, never a periodic refresh. */
   discoverCheckInAfterSave?: boolean
   includeTodayCashflow?: boolean
@@ -132,10 +131,7 @@ async function runRefreshAttempt(
   if (!account) {
     throw new Error(t("messages:storage.accountNotFound", { id }))
   }
-  if (
-    options?.batchAccount &&
-    !hasSameAccountRequestIdentity(account, options.batchAccount)
-  ) {
+  if (options?.matchesBatchAccount && !options.matchesBatchAccount(account)) {
     return skipChangedAccount(account)
   }
   if (account.disabled && options?.allowDisabled !== true) {

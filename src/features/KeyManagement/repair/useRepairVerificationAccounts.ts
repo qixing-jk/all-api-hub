@@ -17,9 +17,10 @@ import { onStorageChanged } from "~/utils/browser/storage"
 const LOCAL_STORAGE_AREA = "local"
 
 const needsVerification = (result: AccountKeyRepairAccountResult) =>
-  result.timedOut && hasUncertainRepairWrite(result)
+  (result.timedOut || result.interruptedWrite) &&
+  hasUncertainRepairWrite(result)
 
-/** Watch saved identities once per dialog, only while a timed-out write can be checked. */
+/** Watch saved identities once per dialog, only while an unresolved write can be checked. */
 export function useRepairVerificationAccounts(
   active: boolean,
   enabledAccounts: DisplaySiteData[],

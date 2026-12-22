@@ -1459,6 +1459,7 @@ describe("accountKeyRepair", () => {
       const write = buildRepairAccount("write", SITE_TYPES.NEW_API)
       const stall = () => new Promise<never>(() => {})
       const provision = vi.fn(stall)
+      mocks.convertToDisplayData.mockReturnValueOnce([])
       mocks.getAllAccounts.mockResolvedValue([read, queued, done, write])
       mocks.sessionsByAccountId.set(
         read.id,
@@ -1492,7 +1493,11 @@ describe("accountKeyRepair", () => {
         )
       })
       const snapshot = mocks.storageMap.get(REPAIR_PROGRESS_STORAGE_KEY)
-      const { data } = await accountKeyRepairRunner.cancel()
+      const [{ data }, duplicate] = await Promise.all([
+        accountKeyRepairRunner.cancel(),
+        accountKeyRepairRunner.cancel(),
+      ])
+      expect(duplicate.data).toEqual(data)
       let progress = data
       if (reason === "worker loss") {
         mocks.storageMap.set(REPAIR_PROGRESS_STORAGE_KEY, snapshot)
@@ -1503,8 +1508,25 @@ describe("accountKeyRepair", () => {
       }
       expect(progress).toMatchObject({
         resumableAccounts: [{ accountId: read.id }, { accountId: queued.id }],
-        results: [{ accountId: done.id }],
+        results: [
+          { accountId: done.id },
+          {
+            accountId: write.id,
+            accountName: write.site_name,
+            interruptedWrite: true,
+            outcome: ACCOUNT_KEY_REPAIR_OUTCOMES.Failed,
+            failure: { code: RESOURCE_FAILURE_CODES.MutationStateUncertain },
+          },
+        ],
+        summary: { failed: 1 },
       })
+      expect(progress.results[1]?.timedOut).toBeUndefined()
+      await expect(
+        accountKeyRepairRunner.start({
+          sourceJobId: progress.jobId,
+          accountIds: [write.id],
+        }),
+      ).rejects.toThrow("stale_repair_selection")
       expect(provision).toHaveBeenCalledOnce()
     },
   )

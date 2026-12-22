@@ -182,6 +182,8 @@ export interface AccountKeyRepairAccountResult extends AccountKeyRepairTarget {
   accountName: string
   outcome: AccountKeyRepairOutcome
   skipReason?: AccountKeyRepairSkipReason
+  /** Stopped after a possible write, before a definitive result was saved. */
+  interruptedWrite?: boolean
   timedOut?: boolean
   /** Controlled account-key resource failure retained for repair UI disclosure. */
   failure?: ResourceFailure
@@ -207,6 +209,8 @@ export interface AccountKeyRepairProgress {
   activeOrigins?: number
   /** Unfinished accounts with no attempted writes. Never infer safety from a missing result. */
   resumableAccounts?: AccountKeyRepairTarget[]
+  /** Only account identity and display name, never a key or a request. */
+  pendingWrites?: Array<AccountKeyRepairTarget & { accountName: string }>
   startedAt?: number
   updatedAt?: number
   finishedAt?: number

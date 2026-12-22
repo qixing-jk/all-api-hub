@@ -9,6 +9,7 @@ import {
   getInventorySecretAvailability,
   INVENTORY_SECRET_AVAILABILITIES,
 } from "~/services/apiAdapters/contracts/inventorySecret"
+import { RESOURCE_FAILURE_CODES } from "~/services/apiAdapters/contracts/resourceNative"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import { runAbortableTask } from "~/services/apiTransport/abortableTask"
 import type { SiteAccount } from "~/types"
@@ -237,22 +238,55 @@ class AccountKeyRepairRunner {
 
     this.currentAbortController?.abort()
     this.currentAbortController = null
-    await this.progressStore.update((prev) =>
-      prev.state === ACCOUNT_KEY_REPAIR_JOB_STATES.Running
-        ? {
-            ...prev,
-            state: ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled,
-            activeOrigins: 0,
-            finishedAt: Date.now(),
-          }
-        : prev,
-    )
+    await this.stopRun({ state: ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled })
     await resetRepairCreatedRuntimeSecrets(progress.jobId)
 
     return {
       success: true as const,
       data: this.progressStore.current ?? progress,
     }
+  }
+
+  /** End a stopped run and make unrecorded writes visible for read-only verification. */
+  private async stopRun(
+    reason:
+      | {
+          state: typeof ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled
+          interrupted?: true
+        }
+      | {
+          state: typeof ACCOUNT_KEY_REPAIR_JOB_STATES.Failed
+          lastError: string
+        },
+  ) {
+    await this.progressStore.update((prev) => {
+      if (prev.state !== ACCOUNT_KEY_REPAIR_JOB_STATES.Running) return null
+      const finishedAt = Date.now()
+      const uncertain = (prev.pendingWrites ?? []).map((target) => ({
+        ...target,
+        ...createEmptyAccountItemResults(),
+        outcome: ACCOUNT_KEY_REPAIR_OUTCOMES.Failed,
+        failure: { code: RESOURCE_FAILURE_CODES.MutationStateUncertain },
+        interruptedWrite: true,
+        finishedAt,
+      }))
+      return {
+        ...prev,
+        ...reason,
+        activeOrigins: 0,
+        finishedAt,
+        pendingWrites: [],
+        results: [...prev.results, ...uncertain],
+        summary: {
+          ...prev.summary,
+          failed: prev.summary.failed + uncertain.length,
+        },
+        totals: {
+          ...prev.totals,
+          processedAccounts: prev.totals.processedAccounts + uncertain.length,
+        },
+      }
+    })
   }
 
   private isCurrentJobCancelled(jobId: string, abortSignal: AbortSignal) {
@@ -274,13 +308,10 @@ class AccountKeyRepairRunner {
       return progress
     }
 
-    await this.progressStore.update((prev) => ({
-      ...prev,
+    await this.stopRun({
       state: ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled,
       interrupted: true,
-      activeOrigins: 0,
-      finishedAt: Date.now(),
-    }))
+    })
     await resetRepairCreatedRuntimeSecrets(progress.jobId)
     return this.progressStore.current ?? progress
   }
@@ -374,14 +405,16 @@ class AccountKeyRepairRunner {
         getKey: (account) => getOriginKey(account.site_url),
         shouldContinue: () => !this.isCurrentJobCancelled(jobId, abortSignal),
         worker: async (account) => {
+          const accountName =
+            displaySiteDataById.get(account.id)?.name ?? account.site_name
           await executeAccountKeyRepair({
             jobId,
             account,
-            accountName:
-              displaySiteDataById.get(account.id)?.name ?? account.site_name,
+            accountName,
             abortSignal,
             options,
-            beforeWrite: () => this.progressStore.excludeFromResume(account.id),
+            beforeWrite: () =>
+              this.progressStore.markWritePending(account.id, accountName),
             recordResult: (result) => {
               if (lastByOrigin.get(result.siteUrlOrigin) === account.id) {
                 lastByOrigin.delete(result.siteUrlOrigin)
@@ -407,13 +440,10 @@ class AccountKeyRepairRunner {
       }
 
       logger.error("Repair run failed", error)
-      await this.progressStore.update((prev) => ({
-        ...prev,
+      await this.stopRun({
         state: ACCOUNT_KEY_REPAIR_JOB_STATES.Failed,
-        activeOrigins: 0,
-        finishedAt: Date.now(),
         lastError: getErrorMessage(error),
-      }))
+      })
       await resetRepairCreatedRuntimeSecrets(jobId)
     } finally {
       const current = await this.getProgress()

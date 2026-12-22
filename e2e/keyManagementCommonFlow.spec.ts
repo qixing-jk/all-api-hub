@@ -1589,103 +1589,126 @@ test("resumes a stalled account key check after cancellation and worker loss", a
   expect(writes).toEqual([])
 })
 
-test("refreshes a timed-out write in place without issuing another write", async ({
-  context,
-  extensionId,
-  page,
-}) => {
-  const worker = await getServiceWorker(context)
-  const baseUrl = "https://verify-write.example.invalid"
-  const account = createStoredAccount({
-    site_name: "Write verification",
-    site_url: baseUrl,
-  })
-  await seedStoredAccounts(worker, [account])
-  await stubNewApiSiteRoutes(context, {
-    baseUrl,
-    groups: {
-      default: { desc: "Default", ratio: 1 },
-      alpha: { desc: "Alpha", ratio: 1 },
-    },
-    initialTokens: [createStubApiToken()],
-  })
-  const dialog = await openExistingKeyCheck(page, extensionId, account.id)
-  const { promise: gate, resolve: release } = createDeferred<void>()
-  const writes: string[] = []
-  let reads = 0
-  // Fire the actual pending step guard only once the POST is in flight.
-  // The request tests cover the full ten minutes with a virtual clock.
-  const expireStep = await worker.evaluateHandle(() => {
-    const original = globalThis.setTimeout
-    let expire: (() => void) | undefined
-    globalThis.setTimeout = new Proxy(original, {
-      apply(target, receiver, args) {
-        if (args[1] === 600_000) expire = args[0]
-        return Reflect.apply(target, receiver, args)
-      },
+for (const interruption of ["timed-out", "cancelled"]) {
+  test(`refreshes a ${interruption} write in place without issuing another write`, async ({
+    context,
+    extensionId,
+    extensionDir,
+    page,
+  }) => {
+    const worker = await getServiceWorker(context)
+    const baseUrl = "https://verify-write.example.invalid"
+    const account = createStoredAccount({
+      site_name: "Write verification",
+      site_url: baseUrl,
     })
-    return () => {
-      globalThis.setTimeout = original
-      if (!expire) throw new Error("Missing step guard")
-      expire()
-    }
-  })
-  await context.route(`${baseUrl}/**`, async (route) => {
-    const request = route.request()
-    if (request.method() !== "GET") {
-      writes.push(request.method())
-      await gate
-      await route.abort().catch(() => {})
-      return
-    }
-    if (new URL(request.url()).pathname === "/api/token/") reads++
-    await route.fallback()
-  })
-  try {
-    await dialog
-      .getByRole("button", { name: "Start check and fill gaps" })
-      .click()
-    const row = dialog.getByTestId(getRepairAccountResultTestId(account.id))
-    const refresh = row.getByRole("button", { name: "Refresh Key List" })
-    await expect.poll(() => writes).toEqual(["POST"])
-    await expireStep.evaluate((expire) => expire())
-    await expect(refresh).toBeVisible()
-    const before = reads
-    await refresh.click()
-    await expect(row.getByRole("status")).toContainText("Existing Key")
-    expect(reads).toBeGreaterThan(before)
-    await expect(
-      dialog.getByRole("button", { name: /Retry failed/ }),
-    ).toHaveCount(0)
-    await seedStoredAccounts(worker, [
-      {
-        ...account,
-        account_info: { ...account.account_info, id: "replacement" },
+    await seedStoredAccounts(worker, [account])
+    await stubNewApiSiteRoutes(context, {
+      baseUrl,
+      groups: {
+        default: { desc: "Default", ratio: 1 },
+        alpha: { desc: "Alpha", ratio: 1 },
       },
-    ])
-    await expect(refresh).toHaveCount(0)
-    await expect(row.getByRole("status")).toHaveCount(0)
-    await seedStoredAccounts(worker, [account])
-    await expect(refresh).toBeVisible()
-    // A different options tab can move the account while these results stay open.
-    await seedStoredAccounts(worker, [
-      { ...account, site_url: "https://moved.example.invalid" },
-    ])
-    await expect(refresh).toHaveCount(0)
-    await expect(row.getByRole("status")).toHaveCount(0)
-    await seedStoredAccounts(worker, [account])
-    await expect(refresh).toBeVisible()
-    await expect(row.getByRole("status")).toHaveCount(0)
-    await seedStoredAccounts(worker, [
-      { ...account, site_type: SITE_TYPES.VELOERA },
-    ])
-    await expect(refresh).toHaveCount(0)
-    expect(writes).toEqual(["POST"])
-  } finally {
-    release()
-  }
-})
-
+      initialTokens: [createStubApiToken()],
+    })
+    const dialog = await openExistingKeyCheck(page, extensionId, account.id)
+    const { promise: gate, resolve: release } = createDeferred<void>()
+    const writes: string[] = []
+    let reads = 0
+    // Fire the actual pending step guard only once the POST is in flight.
+    // The request tests cover the full ten minutes with a virtual clock.
+    const expireStep =
+      interruption === "cancelled"
+        ? undefined
+        : await worker.evaluateHandle(() => {
+            const original = globalThis.setTimeout
+            let expire: (() => void) | undefined
+            globalThis.setTimeout = new Proxy(original, {
+              apply(target, receiver, args) {
+                if (args[1] === 600_000) expire = args[0]
+                return Reflect.apply(target, receiver, args)
+              },
+            })
+            return () => {
+              globalThis.setTimeout = original
+              if (!expire) throw new Error("Missing step guard")
+              expire()
+            }
+          })
+    await context.route(`${baseUrl}/**`, async (route) => {
+      const request = route.request()
+      if (request.method() !== "GET") {
+        writes.push(request.method())
+        await gate
+        await route.abort().catch(() => {})
+        return
+      }
+      if (new URL(request.url()).pathname === "/api/token/") reads++
+      await route.fallback()
+    })
+    try {
+      await dialog
+        .getByRole("button", { name: "Start check and fill gaps" })
+        .click()
+      const row = dialog.getByTestId(getRepairAccountResultTestId(account.id))
+      const refresh = row.getByRole("button", { name: "Refresh Key List" })
+      await expect.poll(() => writes).toEqual(["POST"])
+      if (expireStep) {
+        await expireStep.evaluate((expire) => expire())
+      } else {
+        await dialog.getByRole("button", { name: "Cancel check" }).click()
+        await expect(
+          dialog.getByText("Cancelled", { exact: true }),
+        ).toBeVisible()
+        await expect(
+          dialog.getByRole("button", { name: /Resume unfinished/ }),
+        ).toHaveCount(0)
+      }
+      await expect(refresh).toBeVisible()
+      const before = reads
+      await refresh.click()
+      await expect(row.getByRole("status")).toContainText("Existing Key")
+      if (!expireStep)
+        await captureVisualViews({
+          page,
+          extensionDir,
+          ready: row,
+          captureTarget: dialog,
+          id: "repair-cancelled-write",
+        })
+      expect(reads).toBeGreaterThan(before)
+      await expect(
+        dialog.getByRole("button", { name: /Retry failed/ }),
+      ).toHaveCount(0)
+      await seedStoredAccounts(worker, [
+        {
+          ...account,
+          account_info: { ...account.account_info, id: "replacement" },
+        },
+      ])
+      await expect(refresh).toHaveCount(0)
+      await expect(row.getByRole("status")).toHaveCount(0)
+      await seedStoredAccounts(worker, [account])
+      await expect(refresh).toBeVisible()
+      // A different options tab can move the account while these results stay open.
+      await seedStoredAccounts(worker, [
+        { ...account, site_url: "https://moved.example.invalid" },
+      ])
+      await expect(refresh).toHaveCount(0)
+      await expect(row.getByRole("status")).toHaveCount(0)
+      await seedStoredAccounts(worker, [account])
+      await expect(refresh).toBeVisible()
+      await expect(row.getByRole("status")).toHaveCount(0)
+      await seedStoredAccounts(worker, [
+        { ...account, site_type: SITE_TYPES.VELOERA },
+      ])
+      await expect(refresh).toHaveCount(0)
+      expect(writes).toEqual(["POST"])
+    } finally {
+      release()
+    }
+  })
+}
 test("retries only failed accounts and keeps the original selection", async ({
   context,
   page,
