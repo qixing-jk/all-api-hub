@@ -596,7 +596,9 @@ export function useManagedSiteTokenBatchSession({
     const cumulativeResult = mergeManagedSiteTokenBatchExportExecutionResults(
       retryBaselineRef.current?.result ?? null,
       result,
-      retryItemIds,
+      // Match the submitted selection, including rows skipped during preparation.
+      // Unchecked candidates keep their previous result and remain retryable.
+      selectedIds,
     )
     retryBaselineRef.current = null
     setRetryItemIds(new Set())

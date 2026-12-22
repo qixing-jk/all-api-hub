@@ -4072,6 +4072,118 @@ describe("ManagedSiteTokenBatchExportDialog", () => {
     ).toBeNull()
   })
 
+  it.each(["skipped", "failed"])(
+    "retains unchecked %s rows for a later retry",
+    async (status) => {
+      const user = userEvent.setup()
+      const [stale, submitted] = [
+        atIndex(preview.items, 0),
+        atIndex(preview.items, 1),
+      ]
+      const third = {
+        ...stale,
+        id: "account_token:account-1:3",
+        runtimeKeyId: "account_token:account-1:3",
+        runtimeKeyName: "Token 3",
+        draft: { ...stale.draft!, key: "third-key" },
+      }
+      const rows = [stale, submitted, third]
+      const items = rows.map(({ id }) => ({
+        account,
+        runtimeKey: { ...runtimeKey, id },
+      }))
+      const dialog = (ids: string[]) => (
+        <ManagedSiteTokenBatchExportDialog
+          isOpen
+          items={items}
+          staleRuntimeKeyIds={new Set(ids)}
+          onClose={vi.fn()}
+        />
+      )
+      mockPreparePreview
+        .mockResolvedValueOnce({
+          ...preview,
+          totalCount: 3,
+          readyCount: 3,
+          items: rows,
+        })
+        .mockResolvedValueOnce({ ...preview, items: [submitted, third] })
+        .mockResolvedValueOnce({
+          ...preview,
+          totalCount: 1,
+          readyCount: 1,
+          items: [third],
+        })
+      const skipped = status === "skipped"
+      mockExecuteBatchExport
+        .mockResolvedValueOnce({
+          totalSelected: 3,
+          attemptedCount: skipped ? 0 : 3,
+          createdCount: 0,
+          failedCount: skipped ? 0 : 3,
+          uncertainCount: 0,
+          skippedCount: skipped ? 3 : 0,
+          items: rows.map(({ id, accountName, runtimeKeyName }) => ({
+            id,
+            accountName,
+            runtimeKeyName,
+            result: status,
+            success: false,
+            skipped,
+          })),
+        })
+        .mockResolvedValueOnce({
+          totalSelected: 1,
+          attemptedCount: 1,
+          createdCount: 1,
+          failedCount: 0,
+          uncertainCount: 0,
+          skippedCount: 0,
+          items: [
+            {
+              id: submitted.id,
+              result: "created",
+              success: true,
+              skipped: false,
+            },
+          ],
+        })
+      const { rerender } = render(dialog([]))
+      const confirm = async () => {
+        await user.click(
+          await screen.findByRole("button", {
+            name: "keyManagement:batchManagedSiteExport.actions.start",
+          }),
+        )
+        await user.click(getBatchImportConfirmButton())
+      }
+      const retry = () =>
+        user.click(
+          screen.getByTestId(
+            "key-management-managed-site-batch-export-retry-button",
+          ),
+        )
+      await screen.findByText("Account 1 / Token 3")
+      await confirm()
+      rerender(dialog([stale.id]))
+      await retry()
+      await user.click(
+        await screen.findByRole("checkbox", { name: "Account 1 / Token 3" }),
+      )
+      await confirm()
+      expect(mockExecuteBatchExport.mock.calls[1]![0].selectedItemIds).toEqual([
+        submitted.id,
+      ])
+      expect(
+        screen.getAllByText(
+          `keyManagement:batchManagedSiteExport.results.status.${status}`,
+        ),
+      ).toHaveLength(2)
+      await retry()
+      expect(mockPreparePreview.mock.calls[2]![0].items).toEqual([items[2]])
+    },
+  )
+
   it("restores the receipt when rotation invalidates a pending retry preview", async () => {
     const user = userEvent.setup()
     const pending = createDeferred<typeof preview>()
