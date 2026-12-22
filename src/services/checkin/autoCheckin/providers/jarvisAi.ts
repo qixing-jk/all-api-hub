@@ -60,7 +60,8 @@ export const jarvisAiProvider = withSub2ApiCheckInExecution({
         ...attempt?.recovery,
         beforeRecoveredMutation: context.beforeRecoveredMutation,
       })
-      // The receipt proves the grant but has no date. Refresh the calendar as the native page does.
+      // Receipt time proves when we saw the grant, not which site day it belongs to.
+      const receivedAt = Date.now()
       const current = await readDayStableCheckInObservation(() =>
         fetchJarvisAiCheckInStatus({ ...request, observer: undefined }),
       ).catch(() => undefined)
@@ -87,7 +88,7 @@ export const jarvisAiProvider = withSub2ApiCheckInExecution({
           kind: CHECK_IN_CONFIRMATION_KINDS.Observed,
           status: current
             ? toSub2ApiCheckInStatus(current.observation, current.observedAt)
-            : unknownStatusAfterSub2ApiReceipt(),
+            : unknownStatusAfterSub2ApiReceipt({ observedAt: receivedAt }),
         },
       )
     } catch (error) {

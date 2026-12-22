@@ -402,10 +402,16 @@ describe("JarvisAI perks", () => {
         status: {
           outcome: "unknown",
           reason: "source_unavailable",
+          lastKnown: {
+            today: "checked",
+            evidence: { source: "execution", observedAt: expect.any(Number) },
+          },
         },
       },
     })
-    expect(execution).not.toHaveProperty("confirmation.status.lastKnown")
+    expect(execution).not.toHaveProperty(
+      "confirmation.status.lastKnown.evidence.periodKey",
+    )
     expect(calls.at(-1)).toBe("GET " + statusPath)
   })
   it("keeps a grant undated across a reset while saving the new checked day", async () => {

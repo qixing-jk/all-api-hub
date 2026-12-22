@@ -141,19 +141,15 @@ export function admitSub2ApiCheckInDay(context: AutoCheckinProviderContext) {
   return { day }
 }
 
-/** Preserve historical completion only when the claim itself establishes its day. */
-export function unknownStatusAfterSub2ApiReceipt(evidence?: {
+/** Keep the last confirmed receipt, including a site day only for dated claims. */
+export function unknownStatusAfterSub2ApiReceipt(evidence: {
   observedAt: number
   periodKey?: string
 }) {
-  const unknown = {
+  return {
     outcome: CHECK_IN_METHOD_STATUS_OUTCOMES.Unknown,
     reason: CHECK_IN_METHOD_UNKNOWN_REASON_CODES.SourceUnavailable,
     attemptedAt: Date.now(),
-  } as const
-  if (!evidence) return unknown
-  return {
-    ...unknown,
     lastKnown: {
       outcome: CHECK_IN_METHOD_STATUS_OUTCOMES.Known,
       availability: CHECK_IN_METHOD_AVAILABILITIES.Enabled,
