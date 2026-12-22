@@ -21,15 +21,18 @@ import {
   revalidateCheckinGrants,
   type AccountCheckinExecutionOutcome,
 } from "~/services/checkin/autoCheckin/execution/accountExecution"
+import { checkInAccountIdentity } from "~/services/checkin/autoCheckin/execution/checkInMutationAdmission"
 import { canAutomaticallyRetryCheckinResult } from "~/services/checkin/autoCheckin/execution/resultPolicy"
 import { accountCheckinRunWorkflow } from "~/services/checkin/autoCheckin/execution/runAccountWorkflow"
 import type { AutoCheckinRetryScheduling } from "~/services/checkin/autoCheckin/execution/runContracts"
 import {
   isSuccessfulCheckinStatus,
   recalculateSummaryFromResults,
+  remainingPendingClaims,
   selectCurrentRunResults,
   updateSnapshotWithResult,
 } from "~/services/checkin/autoCheckin/execution/runResults"
+import { autoCheckinMethodRegistry } from "~/services/checkin/autoCheckin/providers"
 import {
   createConfirmedCheckInResult,
   getObservedCompletionStatus,
@@ -120,6 +123,7 @@ export async function retryAccount(
           [result.accountId]: result,
         },
         changedSubjects,
+        [account],
       )
       const selectedResult = currentResults[result.accountId]!
       const perAccount: Record<string, CheckinAccountResult> = {
@@ -155,6 +159,11 @@ export async function retryAccount(
           lastRunAt: new Date().toISOString(),
           lastRunResult: getAutoCheckinRunResultFromSummary(summary),
           perAccount,
+          pendingClaims: remainingPendingClaims(
+            current?.pendingClaims,
+            { [account.id]: result },
+            [account],
+          ),
           summary,
           retryState,
           pendingRetry,
@@ -376,16 +385,38 @@ export async function verifyAccountStatus(
       }
     }
 
-    Object.assign(
-      updatedResult,
-      siteDay
-        ? { siteDay }
-        : getCheckInSiteAttribution(
-            selectedMethodId,
-            updatedResult.timestamp,
-            selectedStatus.resetTimeZone,
-          ),
+    const attribution = siteDay
+      ? { siteDay }
+      : getCheckInSiteAttribution(
+          selectedMethodId,
+          updatedResult.timestamp,
+          selectedStatus.resetTimeZone,
+        )
+    Object.assign(updatedResult, attribution)
+    const pendingClaims = remainingPendingClaims(
+      current.pendingClaims,
+      { [account.id]: updatedResult },
+      [account],
     )
+    // A receipt may settle this user while a different user's pending row stays visible.
+    if (
+      currentResult?.methodId === selectedMethodId &&
+      currentResult.status === CHECKIN_RESULT_STATUS.UNCERTAIN &&
+      autoCheckinMethodRegistry.resolveById(selectedMethodId)?.provider
+        .requiresPositiveReadback &&
+      (!isCheckedInToday ||
+        currentResult.siteDay !== attribution.siteDay ||
+        (currentResult.pendingClaimIdentity &&
+          currentResult.pendingClaimIdentity !==
+            checkInAccountIdentity(account)))
+    )
+      return {
+        patch:
+          pendingClaims?.length !== current.pendingClaims?.length
+            ? { pendingClaims }
+            : null,
+        result: verifiedToday,
+      }
     updatedResult = preserveCheckinAwards(currentResult, updatedResult)
 
     const perAccount: Record<string, CheckinAccountResult> = {
@@ -425,6 +456,7 @@ export async function verifyAccountStatus(
       patch: {
         lastRunResult: getAutoCheckinRunResultFromSummary(summary),
         perAccount,
+        pendingClaims,
         summary,
         retryState,
         pendingRetry,

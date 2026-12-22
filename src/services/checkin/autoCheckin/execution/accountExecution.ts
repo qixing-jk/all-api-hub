@@ -117,10 +117,7 @@ function getConfirmedSiteAttribution(
   timestamp: number,
   confirmation?: CheckInConfirmation,
 ): Pick<CheckinAccountResult, "siteDay" | "resetTimeZone"> {
-  if (
-    confirmation?.kind === CHECK_IN_CONFIRMATION_KINDS.Unavailable &&
-    confirmation.attempt
-  )
+  if (confirmation?.attempt)
     return getCheckInSiteAttribution(
       methodId,
       confirmation.attempt.startedAt,
@@ -270,6 +267,8 @@ export async function executeAccountCheckin(
         execution = await execute()
       }
     }
+    if (execution.kind === CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Pending)
+      return { result: execution.result, reused: true }
     if (execution.kind !== CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Executed) {
       const reasonCode = toSchedulerSkipReason(execution.reason)
       const blocked =
@@ -302,6 +301,9 @@ export async function executeAccountCheckin(
             CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Blocked
               ? {
                   retryable: execution.retryable,
+                  ...(execution.executionReceiptId
+                    ? { executionReceiptId: execution.executionReceiptId }
+                    : {}),
                   timestamp: execution.completedAt ?? Date.now(),
                 }
               : {}),
@@ -348,6 +350,8 @@ export async function executeAccountCheckin(
         : {}),
     })
 
+    if (execution.pendingClaimIdentity)
+      result.pendingClaimIdentity = execution.pendingClaimIdentity
     const outcome: AccountCheckinExecutionOutcome = {
       result,
       ...(execution.reused ? { reused: true } : {}),

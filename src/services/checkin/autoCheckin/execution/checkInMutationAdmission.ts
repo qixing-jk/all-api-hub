@@ -19,22 +19,25 @@ export const toProviderReadinessSkipReason = (
     ? CHECK_IN_EXECUTION_SKIP_REASONS.CredentialsMissing
     : CHECK_IN_EXECUTION_SKIP_REASONS.AccountDataMissing
 
+/** A saved account can be edited to point at another deployment or user. */
+export function checkInAccountIdentity(account: SiteAccount): string {
+  return JSON.stringify([
+    account.site_type,
+    normalizeAccountIdentity(account.account_info?.id),
+    normalizeAccountSiteProfileUrlForOriginKey({
+      siteType: account.site_type,
+      url: account.site_url,
+    }),
+  ])
+}
+
 export const hasSameCheckInAccountIdentity = (
   currentAccount: SiteAccount,
   latestAccount: SiteAccount,
 ): boolean =>
   latestAccount.id === currentAccount.id &&
-  latestAccount.site_type === currentAccount.site_type &&
-  normalizeAccountIdentity(latestAccount.account_info?.id) ===
-    normalizeAccountIdentity(currentAccount.account_info?.id) &&
-  normalizeAccountSiteProfileUrlForOriginKey({
-    siteType: latestAccount.site_type,
-    url: latestAccount.site_url,
-  }) ===
-    normalizeAccountSiteProfileUrlForOriginKey({
-      siteType: currentAccount.site_type,
-      url: currentAccount.site_url,
-    })
+  checkInAccountIdentity(latestAccount) ===
+    checkInAccountIdentity(currentAccount)
 
 /** Compare the routes that will be requested, regardless of override metadata. */
 function hasSameCheckInRoute(

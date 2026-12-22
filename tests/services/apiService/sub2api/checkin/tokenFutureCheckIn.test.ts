@@ -1,6 +1,15 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest"
 
 import { parseClawhudDailyCheckInStatusResponse } from "~/services/apiService/sub2api/checkin/clawhudCheckIn"
+import { DATED_CHECK_IN_RESULT_KINDS } from "~/services/apiService/sub2api/checkin/datedCheckIn"
 import { ForeignCheckInContractError } from "~/services/apiService/sub2api/checkin/foreignCheckInContract"
 import { parseFreeApiDailyCheckInStatusResponse } from "~/services/apiService/sub2api/checkin/freeApiCheckIn"
 import { parseGeniusProgrammerDailyCheckInStatusResponse } from "~/services/apiService/sub2api/checkin/geniusProgrammerCheckIn"
@@ -15,6 +24,7 @@ import { parseXingchiDailyCheckInStatusResponse } from "~/services/apiService/su
 import { fetchApiResponse } from "~/services/apiTransport/request"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import type { ApiTransportResponse } from "~/services/apiTransport/type"
+import * as observation from "~/services/checkin/statusObservation"
 import { AuthTypeEnum } from "~/types"
 
 vi.mock("~/services/apiTransport/request", async (original) => ({
@@ -130,7 +140,7 @@ describe("TokenFuture native check-in", () => {
     expect(
       parseTokenFutureClaim(response({ already_checked_in: false, record })),
     ).toEqual({
-      kind: "applied",
+      kind: DATED_CHECK_IN_RESULT_KINDS.Applied,
       amount: record.amount,
       completedAt: now,
       resetTimeZone: "Asia/Shanghai",
@@ -138,7 +148,7 @@ describe("TokenFuture native check-in", () => {
     expect(
       parseTokenFutureClaim(response({ already_checked_in: true, record })),
     ).toEqual({
-      kind: "already",
+      kind: DATED_CHECK_IN_RESULT_KINDS.AlreadyChecked,
       completedAt: now,
       resetTimeZone: "Asia/Shanghai",
     })
@@ -197,7 +207,10 @@ describe("TokenFuture native check-in", () => {
     )
     await expect(
       performTokenFutureClaim(request, status),
-    ).resolves.toMatchObject({ kind: "applied", amount: "1.00000000" })
+    ).resolves.toMatchObject({
+      kind: DATED_CHECK_IN_RESULT_KINDS.Applied,
+      amount: "1.00000000",
+    })
     expect(fetchApiResponse).toHaveBeenLastCalledWith(
       expect.anything(),
       expect.objectContaining({
@@ -223,6 +236,45 @@ describe("TokenFuture native check-in", () => {
       ),
     ).rejects.toMatchObject({ reason: "precondition_failed" })
     expect(fetchApiResponse).not.toHaveBeenCalled()
+  })
+
+  it("blocks submission if the admitted day ends before the dispatch deadline is computed", async () => {
+    const admission = parseTokenFutureStatus(response(nativeStatus))
+    const current = observation.isCheckInObservationCurrent
+    const check = vi
+      .spyOn(observation, "isCheckInObservationCurrent")
+      .mockImplementationOnce((...args) => {
+        const valid = current(...args)
+        vi.setSystemTime(new Date("2026-11-29T16:00:00Z"))
+        return valid
+      })
+    onTestFinished(() => check.mockRestore())
+    await expect(
+      performTokenFutureClaim(request, admission),
+    ).rejects.toMatchObject({
+      reason: "status_unavailable",
+    })
+    expect(check).toHaveReturnedWith(true)
+    expect(fetchApiResponse).not.toHaveBeenCalled()
+  })
+
+  it("does not admit a delayed transport at the reset deadline", async () => {
+    const onAdmitted = vi.fn()
+    vi.mocked(fetchApiResponse).mockImplementationOnce(async (_, options) => {
+      vi.setSystemTime(new Date("2026-11-29T16:00:00Z"))
+      await options.beforeDispatch?.()
+      throw new Error("Unexpected dispatch")
+    })
+    await expect(
+      performTokenFutureClaim(
+        request,
+        parseTokenFutureStatus(response(nativeStatus)),
+        { onAdmitted },
+      ),
+    ).rejects.toMatchObject({
+      reason: "status_unavailable",
+    })
+    expect(onAdmitted).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -276,7 +328,7 @@ describe("TokenFuture native check-in", () => {
     await expect(
       performTokenFutureClaim(request, admission),
     ).resolves.toMatchObject({
-      kind: "observed",
+      kind: DATED_CHECK_IN_RESULT_KINDS.Observed,
       status: { checkedInToday: true },
     })
     expect(fetchApiResponse).toHaveBeenCalledTimes(1)

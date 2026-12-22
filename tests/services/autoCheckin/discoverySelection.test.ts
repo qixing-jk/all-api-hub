@@ -447,6 +447,7 @@ const knownSub2ApiSourceAddresses = [
   ["toolcode:daily-checkin", "https://toolcode.cc"],
   ["toolcode:daily-checkin", "https://api.fasttoken.top"],
   ["denxio:daily-checkin", "https://api.denxio.top"],
+  ["ybo:daily-checkin", "https://ybo50.cloud"],
   ["hiyo:daily-checkin", "https://free.hiyo.top"],
   ["hiyo:daily-checkin", "https://codexfree.xiaotuxp.com"],
   ["xiaobai-code:daily-checkin", "https://token.dialoguedui.com"],

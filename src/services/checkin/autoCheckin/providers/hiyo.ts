@@ -2,11 +2,12 @@ import {
   CHECK_IN_METHOD_AVAILABILITIES,
   CHECK_IN_METHOD_TODAY_STATUSES,
 } from "~/constants/checkIn"
+import { isForeignCheckInContract } from "~/services/apiService/sub2api/checkin/foreignCheckInContract"
 import {
   fetchHiyoDailyCheckInStatus,
   performHiyoDailyCheckIn,
 } from "~/services/apiService/sub2api/checkin/hiyoCheckIn"
-import { HIYO_CHECK_IN_ENDPOINT } from "~/services/apiService/sub2api/checkin/hiyoCheckInProtocol"
+import { ROOT_CHECK_IN_ENDPOINT } from "~/services/apiService/sub2api/checkin/rootCheckInProtocol"
 import type { Sub2ApiCheckInStatusAuth } from "~/services/apiService/sub2api/checkin/statusAuthentication"
 import { AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS } from "~/services/checkin/autoCheckin/providers/shared"
 import type { SiteAccount } from "~/types"
@@ -16,7 +17,10 @@ import {
 } from "~/types/autoCheckin"
 
 import type { AutoCheckinProviderReadContext } from "./contracts"
-import { withSub2ApiCheckInExecution } from "./sub2apiExecution"
+import {
+  createSub2ApiStatusDetector,
+  withSub2ApiCheckInExecution,
+} from "./sub2apiExecution"
 import {
   createSub2ApiCheckInMutationRequest,
   createSub2ApiCheckInReadRequest,
@@ -35,6 +39,7 @@ const readStatus = async (
     await fetchHiyoDailyCheckInStatus(
       createSub2ApiCheckInReadRequest(context),
       auth,
+      context.discoveryReads,
     ),
     context.observedAt,
   )
@@ -42,6 +47,7 @@ const readStatus = async (
 export const hiyoProvider = withSub2ApiCheckInExecution({
   requiresAuthoritativeStatusBeforeMutation: true,
   getReadiness: getSub2ApiCheckInReadiness,
+  detect: createSub2ApiStatusDetector(readStatus, isForeignCheckInContract),
   getStatus: readStatus,
   async checkIn(account, context, attempt) {
     if (
@@ -65,7 +71,7 @@ export const hiyoProvider = withSub2ApiCheckInExecution({
         messageKey:
           AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS.checkinSuccessful,
         awards: readUsdAwards(account as SiteAccount, data.rewardAmount, {
-          operation: HIYO_CHECK_IN_ENDPOINT,
+          operation: ROOT_CHECK_IN_ENDPOINT,
           field: "amount",
         }),
         data,

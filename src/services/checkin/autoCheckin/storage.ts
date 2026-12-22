@@ -23,6 +23,7 @@ import {
   type AutoCheckinRunSummary,
   type AutoCheckinStatus,
   type CheckinAccountResult,
+  type PendingCheckinClaim,
 } from "~/types/autoCheckin"
 import { createLogger } from "~/utils/core/logger"
 import { isPlainObject } from "~/utils/core/object"
@@ -38,6 +39,7 @@ function assertSupportedStatus(
   if (stored.schemaVersion !== undefined && stored.schemaVersion !== 2)
     throw new Error("unsupported_checkin_status_version")
   const rows = [
+    ...(Array.isArray(stored.pendingClaims) ? stored.pendingClaims : []),
     ...(isPlainObject(stored.perAccount)
       ? Object.values(stored.perAccount)
       : []),
@@ -315,6 +317,49 @@ class AutoCheckinStorage {
     )
   }
 
+  /** Keep reservations separate from the last displayed batch and any replacement user. */
+  reserveClaim(claim: PendingCheckinClaim) {
+    return this.updateStatus<CheckinAccountResult>((current) => {
+      const active = (current?.pendingClaims ?? []).filter(
+        (row) =>
+          row.methodId !== claim.methodId || row.siteDay >= claim.siteDay,
+      )
+      const existing = active.find(
+        (row) =>
+          row.accountId === claim.accountId &&
+          row.methodId === claim.methodId &&
+          row.siteDay === claim.siteDay &&
+          row.pendingClaimIdentity === claim.pendingClaimIdentity,
+      )
+      if (existing) {
+        // Prefer the completed batch's richer evidence. If a different identity
+        // displaced it, this run has just observed the original user again.
+        const shown = current?.perAccount?.[claim.accountId]
+        const result =
+          shown && shown.executionReceiptId === existing.executionReceiptId
+            ? shown
+            : { ...existing, timestamp: claim.timestamp }
+        return { patch: null, result }
+      }
+      return { patch: { pendingClaims: [...active, claim] } }
+    })
+  }
+
+  /** Admission failed before dispatch. Never remove a concurrent execution. */
+  releaseClaim(executionReceiptId: string) {
+    return this.updateStatus((current) => {
+      const pendingClaims = current?.pendingClaims?.filter(
+        (row) => row.executionReceiptId !== executionReceiptId,
+      )
+      return {
+        patch:
+          pendingClaims?.length === current?.pendingClaims?.length
+            ? null
+            : { pendingClaims },
+      }
+    })
+  }
+
   /**
    * Clear auto check-in status
    */
@@ -411,10 +456,13 @@ class AutoCheckinStorage {
             : {}),
         }
 
-        perAccount[account.accountId] = disabledResult
+        const retainedResult = historicalResult?.pendingClaimIdentity
+          ? historicalResult
+          : disabledResult
+        perAccount[account.accountId] = retainedResult
         nextSnapshots = updateSnapshotWithResult(
           nextSnapshots,
-          disabledResult,
+          retainedResult,
           AUTO_CHECKIN_SKIP_REASON.ACCOUNT_DISABLED,
         )
       }
@@ -534,6 +582,12 @@ class AutoCheckinStorage {
 
       const next: AutoCheckinStatus = { ...current }
 
+      if (current.pendingClaims) {
+        next.pendingClaims = current.pendingClaims.filter(
+          (row) => !idSet.has(row.accountId),
+        )
+        changed = next.pendingClaims.length !== current.pendingClaims.length
+      }
       const perAccountValue = current.perAccount
       if (perAccountValue && !isPlainObject(perAccountValue)) {
         next.perAccount = undefined
