@@ -19,6 +19,7 @@ import {
   OBSERVATION_STATUSES,
   SCOPE_SELECTION_KINDS,
 } from "~/services/amounts/financialConstants"
+import { accountAward } from "~/services/checkin/autoCheckin/awards"
 import { CheckInExecutionError } from "~/services/checkin/autoCheckin/errors"
 import { accountCheckinRunWorkflow } from "~/services/checkin/autoCheckin/execution/runAccountWorkflow"
 import { autoCheckinScheduler } from "~/services/checkin/autoCheckin/scheduling/schedulerCore"
@@ -55,6 +56,92 @@ import {
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
 
 describe("dailyBatch", () => {
+  it.each(["manual retry", "batch", "same identity", "read unavailable"])(
+    "keeps a late grant with its original subject after a failed status write (%s)",
+    async (run) => {
+      const methodId = AUTO_CHECKIN_METHOD_IDS.OpenMindsDailyCheckIn
+      const account = buildSiteAccount({
+        site_type: SITE_TYPES.SUB2API,
+        site_url: "https://openminds.one",
+        checkIn: {
+          automaticExecutionEnabled: true,
+          selection: { mode: "automatic", methodId },
+          methodKnowledge: {
+            methods: {
+              [methodId]: {
+                detection: {
+                  outcome: "matched",
+                  evidence: { source: "probe", observedAt: Date.now() },
+                },
+              },
+            },
+          },
+        },
+      })
+      const grant = accountAward(account, {
+        id: "amount",
+        operation: "/claim/api/daily",
+        field: "amount",
+        asset: { kind: ASSET_KINDS.Currency, code: CURRENCIES.USD },
+        value: "1",
+      })
+      mockedAccountStorage.getAllAccounts.mockResolvedValue([account])
+      resolveProviderForTest.mockReturnValue({
+        getReadiness: () => ({ ready: true }),
+      })
+      const readback = run === "batch"
+      const writer = readback
+        ? mockedAccountStorage.prepareAccountForSelectedCheckIn
+        : mockedAccountStorage.markAccountAsSiteCheckedIn
+      writer.mockResolvedValueOnce(readback ? null : false)
+      mockedMethods.executeSelectedCheckIn.mockImplementationOnce(async () => {
+        const latest = structuredClone(account)
+        if (run !== "same identity") latest.account_info.id = "other-user"
+        mockedAccountStorage.getAccountById.mockResolvedValueOnce(
+          run === "read unavailable" ? null : latest,
+        )
+        return {
+          kind: "executed",
+          methodId,
+          result: { status: "success", awards: [grant] },
+          executionReceiptId: "original",
+          reused: readback,
+          ...(readback
+            ? {
+                confirmation: {
+                  kind: "observed",
+                  observedAt: Date.now(),
+                  status: {
+                    outcome: "known",
+                    today: "checked",
+                    evidence: { source: "probe", observedAt: Date.now() },
+                  },
+                },
+              }
+            : {}),
+          retryable: false,
+          completedAt: Date.now(),
+        }
+      })
+      if (run === "batch")
+        await runCheckinsForTest({ runType: AUTO_CHECKIN_RUN_TYPE.MANUAL })
+      else await retryAccountForTest(account.id)
+      expect(writer).toHaveBeenCalledOnce()
+      const saved = schedulerTestState.storedStatus.perAccount[account.id]
+      if (run === "same identity" || run === "read unavailable") {
+        expect(saved).toMatchObject({ status: "success", awards: [grant] })
+      } else {
+        expect(saved).toMatchObject({
+          status: "skipped",
+          reasonCode: "account_unavailable",
+        })
+        expect(saved.awards).toBeUndefined()
+        expect(saved.executionReceiptId).toBeUndefined()
+        expect(mockedAccountStorage.refreshAccount).not.toHaveBeenCalled()
+      }
+    },
+  )
+
   it("rechecks a cached Gogogo claim on a daily run because the device cannot establish the server day", async () => {
     const methodId = AUTO_CHECKIN_METHOD_IDS.GogogoDailyCheckIn
     const account = buildSiteAccount({

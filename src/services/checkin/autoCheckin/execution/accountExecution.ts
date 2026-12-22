@@ -8,6 +8,7 @@ import {
 import { getLoginProviderClaimedByAnother } from "~/services/accountLogin/providerClaims"
 import { accountCheckInState } from "~/services/accounts/accountStorage/accountCheckInState"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
+import { hasSameAccountRequestIdentity } from "~/services/accounts/identity/accountIdentity"
 import {
   CHECK_IN_CONFIRMATION_KINDS,
   matchesCheckInSiteDay,
@@ -36,6 +37,7 @@ import { userPreferences } from "~/services/preferences/userPreferences"
 import { type ProtectionBypassExecution } from "~/services/protectionBypass/contracts"
 import { type SiteAccount } from "~/types"
 import {
+  AUTO_CHECKIN_SKIP_REASON,
   CHECKIN_ACCOUNT_STATE_DURABILITY,
   CHECKIN_RECONCILIATION_OUTCOME,
   CHECKIN_RESULT_STATUS,
@@ -381,6 +383,22 @@ export async function executeAccountCheckin(
             ...(resetTimeZone ? { resetTimeZone } : {}),
           },
         )
+      }
+      // A rejected write may mean the local entry now represents someone else.
+      // A storage failure alone must not erase a confirmed grant.
+      if (persisted === false && result.awards?.length) {
+        const latest = await accountQueries.getAccountById(account.id)
+        if (latest && !hasSameAccountRequestIdentity(latest, account)) {
+          const reasonCode = AUTO_CHECKIN_SKIP_REASON.ACCOUNT_UNAVAILABLE
+          return {
+            result: buildResult(CHECKIN_RESULT_STATUS.SKIPPED, {
+              reasonCode,
+              messageKey: getAutoCheckinSkipReasonTranslationKey(reasonCode),
+              timestamp,
+            }),
+            ...(execution.reused ? { reused: true } : {}),
+          }
+        }
       }
       result.accountStateDurability =
         persisted === false
