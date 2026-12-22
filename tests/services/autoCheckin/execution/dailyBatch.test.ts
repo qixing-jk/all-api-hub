@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
 import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import { RuntimeActionIds } from "~/constants/runtimeActions"
 import { SITE_TYPES } from "~/constants/siteType"
+import { createAccountBatchQueue } from "~/services/accounts/accountBatch"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import type { ConfirmedAward } from "~/services/amounts/awards"
 import {
@@ -109,7 +110,9 @@ describe("dailyBatch", () => {
           kind: "skipped",
           reason: "method_unsupported",
         })
-        mockedAccountStorage.getAccountById.mockResolvedValueOnce(latest)
+        mockedAccountStorage.getAccountById
+          .mockResolvedValueOnce(latest)
+          .mockResolvedValueOnce(latest)
         vi.mocked(prepareAutomaticCheckIn)
           .mockResolvedValueOnce({ account, discovered: false })
           .mockResolvedValueOnce({ account: latest, discovered: true })
@@ -941,6 +944,40 @@ describe("dailyBatch", () => {
     expect(prepareAutomaticCheckIn).not.toHaveBeenCalled()
     expect(outcome.result.reasonCode).toBe("account_unavailable")
   })
+
+  it.each(["waiting", "discovering"])(
+    "does not continue a recovery replaced while %s",
+    async (phase) => {
+      const account = buildSiteAccount({ checkIn: runnableCheckIn() })
+      const latest = { ...account, site_url: "https://replacement.invalid" }
+      vi.mocked(accountQueries.getAccountById)
+        .mockResolvedValueOnce(account)
+        .mockResolvedValueOnce(phase === "waiting" ? latest : account)
+      mockedMethods.executeSelectedCheckIn.mockResolvedValueOnce({
+        kind: "skipped",
+        reason: "method_unsupported",
+      })
+      vi.mocked(prepareAutomaticCheckIn).mockResolvedValueOnce({
+        account: latest,
+        discovered: true,
+      })
+      const outcome = await accountCheckinRunWorkflow.runAccountCheckin(
+        account,
+        "name",
+        TEMP_WINDOW_REQUEST_SOURCES.Background,
+        SCHEDULED_EXECUTION,
+        {
+          allowAutomaticDiscovery: true,
+          batchQueue: createAccountBatchQueue(),
+        },
+      )
+      expect(prepareAutomaticCheckIn).toHaveBeenCalledTimes(
+        phase === "waiting" ? 0 : 1,
+      )
+      expect(mockedMethods.executeSelectedCheckIn).toHaveBeenCalledOnce()
+      expect(outcome.result.reasonCode).toBe("account_unavailable")
+    },
+  )
 
   it("bounds recovery discovery after an unsupported selection", async () => {
     const accounts = Array.from({ length: 40 }, (_, index) =>

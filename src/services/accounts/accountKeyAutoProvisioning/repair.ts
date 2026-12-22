@@ -157,6 +157,7 @@ class AccountKeyRepairRunner {
       return await this.getProgress()
     }
 
+    let recoveryTargets: AccountKeyRepairProgress["resumableAccounts"]
     let recoveryAccounts: SiteAccount[] | undefined
     if (options.sourceJobId !== undefined) {
       const source = await this.getProgress()
@@ -179,6 +180,10 @@ class AccountKeyRepairRunner {
       ) {
         throw new Error("stale_repair_selection")
       }
+      const selected = new Set(ids)
+      recoveryTargets = recoveryAccounts
+        .filter((account) => selected.has(account.id))
+        .map(repairTarget)
     }
 
     const abortController = new AbortController()
@@ -187,6 +192,7 @@ class AccountKeyRepairRunner {
     const { progress, persisted: initialPersist } = this.progressStore.begin(
       safeRandomUUID("accountKeyRepair"),
       now,
+      recoveryTargets,
     )
     const runPromise = initialPersist
       .then(async () => {

@@ -11,6 +11,7 @@ import {
   type AccountKeyRepairProgress,
   type AccountKeyRepairTarget,
 } from "~/types/accountKeyAutoProvisioning"
+import { normalizeUrlPathname, tryParseHttpUrl } from "~/utils/core/urlParsing"
 
 import { getOriginKey } from "./repairOrigin"
 
@@ -19,10 +20,13 @@ export function repairTarget(
   account: SiteAccount | DisplaySiteData,
 ): AccountKeyRepairTarget {
   const stored = "site_url" in account
+  const siteUrl = stored ? account.site_url : account.baseUrl
+  const url = tryParseHttpUrl(siteUrl)
   return {
     accountId: account.id,
     siteType: stored ? account.site_type : account.siteType,
-    siteUrlOrigin: getOriginKey(stored ? account.site_url : account.baseUrl),
+    siteUrlOrigin: getOriginKey(siteUrl),
+    siteUrlPath: url ? normalizeUrlPathname(url.pathname) : undefined,
     userId:
       normalizeAccountIdentity(
         stored ? account.account_info.id : account.userId,
@@ -41,6 +45,8 @@ export function matchesRepairTarget(
     target.accountId === current.accountId &&
     target.siteType === current.siteType &&
     target.siteUrlOrigin === current.siteUrlOrigin &&
+    target.siteUrlPath &&
+    target.siteUrlPath === current.siteUrlPath &&
     target.userId === current.userId,
   )
 }
@@ -124,7 +130,8 @@ export function getRepairRetryTargets(
     )
     .map((result) => result.accountId)
   const unfinishedIds =
-    progress.state === ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled
+    progress.state === ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled ||
+    progress.state === ACCOUNT_KEY_REPAIR_JOB_STATES.Failed
       ? (progress.resumableAccounts ?? [])
           .filter(matches)
           .map((target) => target.accountId)

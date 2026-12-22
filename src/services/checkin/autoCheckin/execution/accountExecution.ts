@@ -255,11 +255,17 @@ export async function executeAccountCheckin(
     ) {
       // This result proves the old method stopped before POST. Recover at most
       // once; failed or uncertain mutation results never enter this path.
+      // Recovery starts with the current subject. Do not switch it again
+      // while waiting for capacity or discovering a replacement method.
+      const subject = await accountQueries.getAccountById(account.id)
       const recover = async () => {
-        const latest = await accountQueries.getAccountById(account.id)
-        // Discovery starts fresh. A recovered grant belongs to the account
-        // read after admission, which may have replaced the original subject.
-        return latest
+        const latest =
+          batchQueue && subject
+            ? await accountQueries.getAccountById(account.id)
+            : subject
+        return subject &&
+          latest &&
+          hasSameAccountRequestIdentity(latest, subject)
           ? prepareAutomaticCheckIn({
               account: latest,
               context,
@@ -270,7 +276,11 @@ export async function executeAccountCheckin(
       const prepared = await (batchQueue
         ? batchQueue.run(account.id, recover)
         : recover())
-      if (!prepared.account) {
+      if (
+        !subject ||
+        !prepared.account ||
+        !hasSameAccountRequestIdentity(prepared.account, subject)
+      ) {
         execution = {
           kind: CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Blocked,
           reason: CHECK_IN_EXECUTION_SKIP_REASONS.AccountUnavailable,

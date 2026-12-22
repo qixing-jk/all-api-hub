@@ -49,9 +49,8 @@ vi.mock("@plasmohq/storage", () => ({
 vi.mock("~/services/checkin/autoCheckin/providers", async () => {
   const { AUTO_CHECKIN_METHOD_IDS } = await import("~/constants/checkIn")
   const { SITE_TYPES } = await import("~/constants/siteType")
-  const { createAutoCheckinMethodRegistry } = await import(
-    "~/services/checkin/autoCheckin/providers/registry"
-  )
+  const { createAutoCheckinMethodRegistry } =
+    await import("~/services/checkin/autoCheckin/providers/registry")
   return {
     autoCheckinMethodRegistry: createAutoCheckinMethodRegistry(
       [
@@ -440,9 +439,8 @@ describe("automatic check-in preparation", () => {
     expect(detectors[0]).toHaveBeenCalledTimes(1)
 
     vi.resetModules()
-    const restarted = await import(
-      "~/services/checkin/autoCheckin/discovery/automaticDiscovery"
-    )
+    const restarted =
+      await import("~/services/checkin/autoCheckin/discovery/automaticDiscovery")
     await restarted.prepareAutomaticCheckIn({
       account,
       context,
@@ -771,8 +769,13 @@ describe("automatic check-in preparation", () => {
 
   it("persists cooldown after a timed-out read and still allows explicit rediscovery", async () => {
     const account = saveAccount()
-    atIndex(detectors, 0).mockImplementation(() => new Promise(() => {}))
+    const started = createDeferred<void>()
+    atIndex(detectors, 0).mockImplementation(() => {
+      started.resolve()
+      return new Promise<never>(() => {})
+    })
     const pending = prepare(account)
+    await started.promise
     await vi.advanceTimersByTimeAsync(60_000)
     await pending
     const saved = (await accountQueries.getAccountById(account.id))!

@@ -172,6 +172,8 @@ export interface AccountKeyRepairTarget {
   accountId: string
   siteType: AccountSiteType
   siteUrlOrigin: string
+  /** Normalized deployment path, excluding credentials, query and fragment. */
+  siteUrlPath?: string
   /** Older results have no provider identity and cannot authorize recovery. */
   userId?: string
 }

@@ -85,15 +85,21 @@ export class AccountKeyRepairProgressStore {
     return stored
   }
 
-  begin(jobId: string, now: number) {
+  begin(
+    jobId: string,
+    now: number,
+    resumableAccounts?: AccountKeyRepairProgress["resumableAccounts"],
+  ) {
     const progress: AccountKeyRepairProgress = {
       schemaVersion: ACCOUNT_KEY_REPAIR_PROGRESS_SCHEMA_VERSION,
       jobId,
       state: ACCOUNT_KEY_REPAIR_JOB_STATES.Running,
       startedAt: now,
       updatedAt: now,
+      // A worker can stop immediately after replacing the previous job.
+      ...(resumableAccounts ? { resumableAccounts } : {}),
       totals: {
-        enabledAccounts: 0,
+        enabledAccounts: resumableAccounts?.length ?? 0,
         eligibleAccounts: 0,
         processedAccounts: 0,
       },

@@ -120,6 +120,7 @@ class AccountRefresh {
       accounts.map((account) =>
         queue.run(account.id, () =>
           this.refreshAccount(account.id, force, {
+            batchAccount: account,
             includeTodayCashflow,
             ...(options?.awaitUsageHistory ? { awaitUsageHistory: true } : {}),
             ...additionalOptions,

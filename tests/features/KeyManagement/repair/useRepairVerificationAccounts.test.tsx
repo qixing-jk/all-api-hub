@@ -31,6 +31,7 @@ it("requires the page account to match the timed-out site even when the saved ac
     userId: account.userId,
     accountName: account.name,
     siteType: account.siteType,
+    siteUrlPath: "/api",
     siteUrlOrigin: "https://example.com",
     timedOut: true,
     outcome: ACCOUNT_KEY_REPAIR_OUTCOMES.Failed,
@@ -45,6 +46,7 @@ it("requires the page account to match the timed-out site even when the saved ac
   }
   const saved = buildSiteAccount({
     id: account.id,
+    site_url: "https://example.com/api",
     site_type: account.siteType,
   })
   const subscribe = vi.spyOn(storage, "onStorageChanged")
@@ -57,6 +59,7 @@ it("requires the page account to match the timed-out site even when the saved ac
     { initialProps: account },
   )
   await waitFor(() => expect(lookup.current(result)).toBe(account))
+  expect(lookup.current({ ...result, siteUrlPath: undefined })).toBeUndefined()
   expect(lookup.current({ ...result, userId: undefined })).toBeUndefined()
   const changed = subscribe.mock.calls[0]![0]
   const changes = { [ACCOUNT_STORAGE_KEYS.ACCOUNTS]: {} }
@@ -78,6 +81,10 @@ it("requires the page account to match the timed-out site even when the saved ac
   expect(lookup.current(result)).toBeUndefined()
   await act(async () => changed(changes, "local"))
   expect(lookup.current(result)).toBe(account)
+  rerender({ ...account, baseUrl: account.baseUrl + "/other" })
+  expect(lookup.current(result)).toBeUndefined()
+  rerender({ ...account, baseUrl: "invalid" })
+  expect(lookup.current(result)).toBeUndefined()
   rerender({ ...account, userId: "" })
   expect(lookup.current(result)).toBeUndefined()
   rerender({ ...account, userId: "replacement" })

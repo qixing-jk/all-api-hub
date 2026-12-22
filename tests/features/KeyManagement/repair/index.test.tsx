@@ -272,6 +272,7 @@ function buildAccountResult(
     accountId: "account-1",
     accountName: "Account 1",
     siteType: SITE_TYPES.NEW_API,
+    siteUrlPath: "/",
     siteUrlOrigin: "https://one.example.invalid",
     userId: "user-1",
     outcome: ACCOUNT_KEY_REPAIR_OUTCOMES.Covered,
@@ -722,6 +723,7 @@ describe("RepairMissingKeysDialog", () => {
             {
               accountId: "read",
               siteType: account.siteType,
+              siteUrlPath: "/",
               siteUrlOrigin: account.baseUrl,
               userId: account.userId,
             },
@@ -759,27 +761,31 @@ describe("RepairMissingKeysDialog", () => {
     }
   })
 
-  it("resumes only selected unfinished reads plus safe failures after cancellation", async () => {
-    const user = userEvent.setup()
-    const props = {
-      isOpen: true,
-      onClose: vi.fn(),
-      accounts: ["read", "good", "fail", "write", "new"].map((id) => ({
-        ...buildAccount(),
-        id,
-        name: id,
-      })),
-      startOnOpen: false,
-    }
-    mockProgress = buildRepairProgress(ACCOUNT_KEY_REPAIR_JOB_STATES.Running)
-    const view = render(<RepairMissingKeysDialog {...props} />)
-    await screen.findByRole("progressbar")
-    mockProgress = buildRepairProgress(
-      ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled,
-      {
+  it.each([
+    ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled,
+    ACCOUNT_KEY_REPAIR_JOB_STATES.Failed,
+  ])(
+    "resumes only selected unfinished reads plus safe failures after %s",
+    async (state) => {
+      const user = userEvent.setup()
+      const props = {
+        isOpen: true,
+        onClose: vi.fn(),
+        accounts: ["read", "good", "fail", "write", "new"].map((id) => ({
+          ...buildAccount(),
+          id,
+          name: id,
+        })),
+        startOnOpen: false,
+      }
+      mockProgress = buildRepairProgress(ACCOUNT_KEY_REPAIR_JOB_STATES.Running)
+      const view = render(<RepairMissingKeysDialog {...props} />)
+      await screen.findByRole("progressbar")
+      mockProgress = buildRepairProgress(state, {
         resumableAccounts: ["read", "removed"].map((accountId) => ({
           accountId,
           siteType: SITE_TYPES.NEW_API,
+          siteUrlPath: "/",
           siteUrlOrigin: "https://one.example.invalid",
           userId: "user-1",
         })),
@@ -790,20 +796,20 @@ describe("RepairMissingKeysDialog", () => {
             outcome: ACCOUNT_KEY_REPAIR_OUTCOMES.Failed,
           }),
         ],
-      },
-    )
-    view.rerender(<RepairMissingKeysDialog {...props} />)
-    await user.click(
-      await screen.findByRole("button", { name: /actions.resume/ }),
-    )
-    expect(mockHandleStartAudit).toHaveBeenCalledWith(
-      ["fail", "read"],
-      "current-job",
-    )
-    expect(
-      screen.getByRole("button", { name: /actions.retryFailed/ }),
-    ).toBeVisible()
-  })
+      })
+      view.rerender(<RepairMissingKeysDialog {...props} />)
+      await user.click(
+        await screen.findByRole("button", { name: /actions.resume/ }),
+      )
+      expect(mockHandleStartAudit).toHaveBeenCalledWith(
+        ["fail", "read"],
+        "current-job",
+      )
+      expect(
+        screen.getByRole("button", { name: /actions.retryFailed/ }),
+      ).toBeVisible()
+    },
+  )
 
   it("retries only selected failures without unresolved writes and preserves the full scope", async () => {
     const user = userEvent.setup()

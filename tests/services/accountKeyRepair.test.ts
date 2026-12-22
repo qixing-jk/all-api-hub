@@ -1509,6 +1509,37 @@ describe("accountKeyRepair", () => {
     },
   )
 
+  it("persists only the selected resume targets before the first successor step", async () => {
+    const accounts = ["one", "two"].map((id) =>
+      buildRepairAccount(id, SITE_TYPES.NEW_API),
+    )
+    mocks.getAllAccounts.mockResolvedValue(accounts)
+    mocks.openKeyResources.mockImplementation(
+      () => new Promise<never>(() => {}),
+    )
+    const { accountKeyRepairRunner: runner } = await loadRepair()
+    const source = await runner.start()
+    await vi.waitFor(() =>
+      expect(mocks.openKeyResources).toHaveBeenCalledTimes(2),
+    )
+    await runner.cancel()
+    mocks.safeRandomUUID.mockReturnValue("successor")
+    const gate = createDeferred<boolean>()
+    mocks.resetRepairCreatedRuntimeSecrets.mockReturnValueOnce(gate.promise)
+    try {
+      await runner.start({ sourceJobId: source.jobId, accountIds: ["two"] })
+      const stored = await waitForStoredState(
+        ACCOUNT_KEY_REPAIR_JOB_STATES.Running,
+      )
+      expect(stored.resumableAccounts).toMatchObject([{ accountId: "two" }])
+      expect(stored.totals.enabledAccounts).toBe(1)
+      expect(mocks.openKeyResources).toHaveBeenCalledTimes(2)
+    } finally {
+      gate.resolve(true)
+      await runner.cancel()
+    }
+  })
+
   it("binds recovery to the latest job and the original account before opening a session", async () => {
     const account = buildRepairAccount("saved", SITE_TYPES.NEW_API)
     mocks.getAllAccounts.mockResolvedValue([account])
@@ -1530,6 +1561,7 @@ describe("accountKeyRepair", () => {
         ...account,
         account_info: { ...account.account_info, id: "replacement" },
       },
+      { ...account, site_url: account.site_url + "/different-deployment" },
       { ...account, site_url: "https://other.invalid" },
       { ...account, site_type: SITE_TYPES.VELOERA },
       { ...account, disabled: true },
@@ -1542,7 +1574,10 @@ describe("accountKeyRepair", () => {
     expect(mocks.openKeyResources).toHaveBeenCalledOnce()
     mocks.safeRandomUUID.mockReturnValue("second")
     mocks.getAllAccounts.mockResolvedValue([account])
-    await runner.start(recovery)
+    const successor = await runner.start(recovery)
+    expect(successor.resumableAccounts).toMatchObject([
+      { accountId: account.id },
+    ])
     const second = await waitForStoredState(
       ACCOUNT_KEY_REPAIR_JOB_STATES.Completed,
     )

@@ -8,6 +8,7 @@ import { normalizeAccountSiteSupplementalAuth } from "~/services/accounts/accoun
 import { accountMutations } from "~/services/accounts/accountStorage/accountMutations"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { AccountUpdateUserTimestampMode } from "~/services/accounts/editing/accountDefaults"
+import { hasSameAccountRequestIdentity } from "~/services/accounts/identity/accountIdentity"
 import { buildAccountRefreshUpdate } from "~/services/accounts/refresh/accountRefreshUpdate"
 import { ACCOUNT_REFRESH_SKIP_REASONS } from "~/services/accounts/refresh/constants"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
@@ -45,6 +46,8 @@ const createMissingAccountRefreshResult = (
 })
 
 export type RefreshAccountOptions = {
+  /** Snapshot that qualified for this batch, checked again inside the credential lock. */
+  batchAccount?: SiteAccount
   /** Read-only discovery requested by a successful user save, never a periodic refresh. */
   discoverCheckInAfterSave?: boolean
   includeTodayCashflow?: boolean
@@ -107,6 +110,18 @@ export async function refreshStoredAccount(
   }
 }
 
+/** A replacement must not inherit refresh or re-enable options from a queued account. */
+function skipChangedAccount(account: SiteAccount): RefreshAttempt {
+  return {
+    result: {
+      account,
+      refreshed: false,
+      skippedReason: ACCOUNT_REFRESH_SKIP_REASONS.AccountIdentityChanged,
+    },
+    followUpAccount: null,
+  }
+}
+
 /** Fetches and persists an account refresh within any required credential lock. */
 async function runRefreshAttempt(
   id: string,
@@ -116,6 +131,12 @@ async function runRefreshAttempt(
   let account = await accountQueries.getAccountById(id)
   if (!account) {
     throw new Error(t("messages:storage.accountNotFound", { id }))
+  }
+  if (
+    options?.batchAccount &&
+    !hasSameAccountRequestIdentity(account, options.batchAccount)
+  ) {
+    return skipChangedAccount(account)
   }
   if (account.disabled && options?.allowDisabled !== true) {
     logger.debug("账号已禁用，跳过刷新", {
@@ -158,15 +179,7 @@ async function runRefreshAttempt(
     id,
     account,
   )
-  if (balanceGeneration === null)
-    return {
-      result: {
-        account,
-        refreshed: false,
-        skippedReason: ACCOUNT_REFRESH_SKIP_REASONS.AccountIdentityChanged,
-      },
-      followUpAccount: null,
-    }
+  if (balanceGeneration === null) return skipChangedAccount(account)
   let result: RefreshAccountResult
   let requestFailed = false
   try {
