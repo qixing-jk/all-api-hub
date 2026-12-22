@@ -87,6 +87,8 @@ export type CheckInMethodStatus =
       availability?: (typeof CHECK_IN_METHOD_AVAILABILITIES)[keyof typeof CHECK_IN_METHOD_AVAILABILITIES]
       /** Plain upstream explanation for an unavailable method, including account eligibility. */
       availabilityMessage?: string
+      /** Today's top-up is unavailable until the account spends credit. */
+      dailyBalanceFull?: boolean
       today?: (typeof CHECK_IN_METHOD_TODAY_STATUSES)[keyof typeof CHECK_IN_METHOD_TODAY_STATUSES]
       /**
        * Claiming the grant on this deployment requires the site's own human

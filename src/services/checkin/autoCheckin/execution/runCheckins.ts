@@ -7,7 +7,10 @@ import {
   getAccountCheckInAttribution,
   resolveSelectedCheckInMethod,
 } from "~/services/checkin/autoCheckin/discovery/inspection"
-import { isAutomaticExecutionEnabled } from "~/services/checkin/autoCheckin/execution/accountExecution"
+import {
+  isAutomaticExecutionEnabled,
+  revalidateCheckinGrants,
+} from "~/services/checkin/autoCheckin/execution/accountExecution"
 import { isRetryableCheckinResult } from "~/services/checkin/autoCheckin/execution/resultPolicy"
 import { accountCheckinRunWorkflow } from "~/services/checkin/autoCheckin/execution/runAccountWorkflow"
 import {
@@ -30,7 +33,10 @@ import {
 } from "~/services/checkin/autoCheckin/execution/runResults"
 import { reportsCheckInServerDay } from "~/services/checkin/autoCheckin/providers/registry"
 import { mergeRunResults } from "~/services/checkin/autoCheckin/scheduling/retryQueue"
-import { canConfirmSelectedCheckInMethod } from "~/services/checkin/autoCheckin/skipReasons"
+import {
+  canConfirmSelectedCheckInMethod,
+  canRecheckAvailability,
+} from "~/services/checkin/autoCheckin/skipReasons"
 import { autoCheckinStorage } from "~/services/checkin/autoCheckin/storage"
 import { notifyTaskResult } from "~/services/notifications/taskNotificationService"
 import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
@@ -301,7 +307,7 @@ export async function runCheckins(options: {
       } else if (preparationFailedIds.has(account.id)) {
         snapshot.skipReason = AUTO_CHECKIN_SKIP_REASON.ACCOUNT_UNAVAILABLE
       } else if (
-        snapshot.skipReason === AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED ||
+        canRecheckAvailability(snapshot.skipReason) ||
         // The device clock cannot establish whether this server day has ended.
         (snapshot.skipReason ===
           AUTO_CHECKIN_SKIP_REASON.ALREADY_CHECKED_TODAY &&
@@ -437,7 +443,7 @@ export async function runCheckins(options: {
     let failedCount = 0
     let uncertainCount = 0
 
-    const checkinOutcomes = await accountCheckinRunWorkflow.runAccountCheckins({
+    const attempts = await accountCheckinRunWorkflow.runAccountCheckins({
       accounts: runnableAccounts,
       accountDisplayNameById,
       tempWindowRequestSource,
@@ -449,6 +455,8 @@ export async function runCheckins(options: {
       expectedMethodIdsByAccount: options.expectedMethodIdsByAccount,
     })
 
+    const { outcomes: checkinOutcomes, changedSubjects } =
+      await revalidateCheckinGrants(runnableAccounts, attempts)
     for (const outcome of checkinOutcomes) {
       results[outcome.result.accountId] = outcome.result
       if (isSuccessfulCheckinStatus(outcome.result.status)) {
@@ -486,13 +494,6 @@ export async function runCheckins(options: {
       .filter((outcome) => isSuccessfulCheckinStatus(outcome.result.status))
       .map((outcome) => outcome.result.accountId)
 
-    await accountCheckinRunWorkflow.recordStarPromotionCheckinSuccesses(
-      checkinOutcomes.filter(
-        (outcome) =>
-          !outcome.reused && isSuccessfulCheckinStatus(outcome.result.status),
-      ).length,
-    )
-
     const accountIdsToRefresh = checkinOutcomes
       .filter(
         (outcome) =>
@@ -517,6 +518,7 @@ export async function runCheckins(options: {
         const currentResults = selectCurrentRunResults(
           current?.perAccount,
           results,
+          changedSubjects,
         )
         const retryStrategy = config.retryStrategy
         const retryState = preserveGenericRetryLedger
@@ -579,6 +581,13 @@ export async function runCheckins(options: {
       })
     const mergedSummary = runOutcome?.mergedSummary ?? currentRunSummary
     const retryPendingAfter = runOutcome?.retryPendingAfter ?? 0
+
+    await accountCheckinRunWorkflow.recordStarPromotionCheckinSuccesses(
+      checkinOutcomes.filter(
+        (outcome) =>
+          !outcome.reused && isSuccessfulCheckinStatus(outcome.result.status),
+      ).length,
+    )
 
     await accountCheckinRunWorkflow.refreshAccountsAfterSuccessfulCheckins({
       accountIds: accountIdsToRefresh,

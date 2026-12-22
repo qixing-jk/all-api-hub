@@ -6,6 +6,7 @@ import {
   getCheckinSkipReasonCategory,
 } from "~/services/checkin/autoCheckin/reasonCatalog"
 import {
+  AUTO_CHECKIN_SKIP_REASON,
   CHECKIN_RESULT_STATUS,
   translateAutoCheckinSkipReason,
   type AutoCheckinAccountSnapshot,
@@ -64,6 +65,9 @@ export function getAutoCheckinSnapshotReadinessCategory(
     case AUTO_CHECKIN_SKIP_CATEGORY.UNSUPPORTED:
       return SNAPSHOT_READINESS_FILTER.UNSUPPORTED
     case AUTO_CHECKIN_SKIP_CATEGORY.EXPECTED:
+      // Spending or a new site day can reopen a claim after the last skip.
+      if (snapshot.skipReason === AUTO_CHECKIN_SKIP_REASON.DAILY_BALANCE_FULL)
+        return SNAPSHOT_READINESS_FILTER.TEMPORARILY_UNAVAILABLE
       // Routine skips (e.g. already checked today) fall back to live readiness.
       break
   }

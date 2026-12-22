@@ -16,6 +16,7 @@ import { CheckInRedetectionButton } from "~/features/CheckIn/CheckInRedetectionB
 import { CheckInFeedbackButton } from "~/features/CheckInFeedback/CheckInFeedbackButton"
 import { cn } from "~/lib/utils"
 import {
+  AUTO_CHECKIN_SKIP_REASON,
   CHECKIN_RESULT_STATUS,
   translateAutoCheckinSkipReason,
   type AutoCheckinAccountSnapshot,
@@ -160,7 +161,10 @@ export default function AccountSnapshotTableRow({
           {statusBadge}
           {reason && (
             <div className="text-xs text-muted-foreground">
-              {translateAutoCheckinSkipReason(t, reason)}
+              {snapshot.skipReason ===
+              AUTO_CHECKIN_SKIP_REASON.DAILY_BALANCE_FULL
+                ? t("providerFallback.openMindsFullHint")
+                : translateAutoCheckinSkipReason(t, reason)}
             </div>
           )}
         </div>

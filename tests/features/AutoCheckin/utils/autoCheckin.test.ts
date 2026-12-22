@@ -229,6 +229,22 @@ describe("autoCheckin utils", () => {
     },
   )
 
+  it("describes a full balance at the time of the skipped run without current advice", async () => {
+    const { t } = await createResourceTestI18n({ en: { autoCheckin } })
+    const result = {
+      status: CHECKIN_RESULT_STATUS.SKIPPED,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.DAILY_BALANCE_FULL,
+    } as const
+    for (const messageKey of [
+      undefined,
+      "autoCheckin:providerFallback.openMindsFull",
+    ]) {
+      expect(getAutoCheckinResultMessage(t, { ...result, messageKey })).toBe(
+        "The daily balance was full at check-in.",
+      )
+    }
+  })
+
   it("shows the reconnect action alongside the original failure only for a lost browser session", async () => {
     const { t } = await createResourceTestI18n({
       en: { autoCheckin, accountDialog },
@@ -839,6 +855,7 @@ describe("autoCheckin utils", () => {
       expect(countAutoCheckinResultReasons(results)).toEqual({
         [AUTO_CHECKIN_SKIP_REASON.ACCOUNT_DISABLED]: 0,
         [AUTO_CHECKIN_SKIP_REASON.DETECTION_DISABLED]: 0,
+        [AUTO_CHECKIN_SKIP_REASON.DAILY_BALANCE_FULL]: 0,
         [AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED]: 0,
         [AUTO_CHECKIN_SKIP_REASON.AUTO_CHECKIN_DISABLED]: 0,
         [AUTO_CHECKIN_SKIP_REASON.ALREADY_CHECKED_TODAY]: 0,

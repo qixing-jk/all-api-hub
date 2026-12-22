@@ -397,7 +397,7 @@ class AutoCheckinStorage {
           ...(historicalResult
             ? {
                 methodId: historicalResult.methodId,
-                ...(historicalResult.siteDay
+                ...(historicalResult.siteDay !== undefined
                   ? { siteDay: historicalResult.siteDay }
                   : {}),
                 ...(historicalResult.resetTimeZone

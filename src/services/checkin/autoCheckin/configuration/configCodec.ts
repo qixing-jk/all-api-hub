@@ -3,6 +3,7 @@ import {
   ACCOUNT_LOGIN_PROVIDERS,
 } from "~/constants/accountLogin"
 import {
+  AUTO_CHECKIN_METHOD_IDS,
   CHECK_IN_DISCOVERY_METADATA_MAX_HOSTS,
   CHECK_IN_METHOD_AVAILABILITIES,
   CHECK_IN_METHOD_DETECTION_EVIDENCE_SOURCES,
@@ -31,6 +32,7 @@ import {
 import type {
   CheckInConfig,
   CheckInMethodDetection,
+  CheckInMethodId,
   CheckInMethodSelection,
   CheckInMethodStatus,
   CheckInMethodUnknownAttempt,
@@ -250,8 +252,8 @@ const normalizeDetection = (
 
 const normalizeStatus = (
   value: unknown,
-  reportsResetTimeZone: boolean,
-  preserveServerDay: boolean,
+  methodId: CheckInMethodId,
+  siteUrl?: string,
 ): CheckInMethodStatus | undefined => {
   if (!isRecord(value)) return undefined
   if (value.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Unknown) {
@@ -261,11 +263,7 @@ const normalizeStatus = (
     const lastKnown =
       isRecord(value.lastKnown) &&
       value.lastKnown.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known
-        ? normalizeStatus(
-            value.lastKnown,
-            reportsResetTimeZone,
-            preserveServerDay,
-          )
+        ? normalizeStatus(value.lastKnown, methodId, siteUrl)
         : undefined
     return {
       outcome: CHECK_IN_METHOD_STATUS_OUTCOMES.Unknown,
@@ -294,9 +292,20 @@ const normalizeStatus = (
       ? value.today
       : undefined
   if (!availability && !today) return undefined
+  const availabilityMessage =
+    availability === CHECK_IN_METHOD_AVAILABILITIES.Disabled &&
+    typeof value.availabilityMessage === "string"
+      ? value.availabilityMessage.trim().slice(0, 2000)
+      : undefined
+  // Earlier OpenMinds builds stored a translated full-balance notice as disabled.
+  const isOpenMinds = methodId === AUTO_CHECKIN_METHOD_IDS.OpenMindsDailyCheckIn
+  const legacyFull =
+    isOpenMinds &&
+    !!availabilityMessage &&
+    today === CHECK_IN_METHOD_TODAY_STATUSES.NotChecked
   const requiresManualVerification =
     value.requiresManualVerification === true ? true : undefined
-  const resetTimeZone = reportsResetTimeZone
+  const resetTimeZone = reportsCheckInResetTimeZone(methodId, siteUrl)
     ? normalizeResetTimeZone(value.resetTimeZone)
     : undefined
 
@@ -310,7 +319,7 @@ const normalizeStatus = (
   ) {
     const observedAt = coerceTimestamp(value.evidence.observedAt)
     if (observedAt === undefined) return undefined
-    const periodKey = preserveServerDay
+    const periodKey = reportsCheckInServerDay(methodId)
       ? normalizeDayKey(value.evidence.periodKey)
       : undefined
     evidence = {
@@ -335,12 +344,24 @@ const normalizeStatus = (
 
   return {
     outcome: CHECK_IN_METHOD_STATUS_OUTCOMES.Known,
-    ...(availability ? { availability } : {}),
-    ...(availability === CHECK_IN_METHOD_AVAILABILITIES.Disabled &&
-    typeof value.availabilityMessage === "string" &&
-    value.availabilityMessage.trim()
-      ? { availabilityMessage: value.availabilityMessage.trim().slice(0, 2000) }
+    ...(availability
+      ? {
+          availability: legacyFull
+            ? CHECK_IN_METHOD_AVAILABILITIES.Enabled
+            : availability,
+        }
       : {}),
+    ...(isOpenMinds
+      ? {
+          dailyBalanceFull:
+            legacyFull ||
+            (availability === CHECK_IN_METHOD_AVAILABILITIES.Enabled &&
+              today === CHECK_IN_METHOD_TODAY_STATUSES.NotChecked &&
+              value.dailyBalanceFull === true),
+        }
+      : availabilityMessage
+        ? { availabilityMessage }
+        : {}),
     ...(today ? { today } : {}),
     ...(requiresManualVerification ? { requiresManualVerification } : {}),
     ...(resetTimeZone ? { resetTimeZone } : {}),
@@ -443,11 +464,7 @@ export function normalizeCheckInConfigV7(
     }
     const detection = normalizeDetection(rawKnowledge.detection)
     if (!detection) continue
-    const status = normalizeStatus(
-      rawKnowledge.status,
-      reportsCheckInResetTimeZone(methodId, siteUrl),
-      reportsCheckInServerDay(methodId),
-    )
+    const status = normalizeStatus(rawKnowledge.status, methodId, siteUrl)
     methods[methodId] = {
       detection,
       ...(status ? { status } : {}),

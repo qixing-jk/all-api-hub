@@ -159,6 +159,7 @@ export type AccountCheckInRedetectionFeedback =
       kind: "completed"
       decisionOutcome: CheckInDiscoveryDecision["outcome"]
       selectedMethodDisabled: boolean
+      dailyBalanceFull?: true
       selectedMethodUnavailableMessage?: string
       saveRequired: boolean
       unknownReasons: CheckInMethodUnknownReason[]

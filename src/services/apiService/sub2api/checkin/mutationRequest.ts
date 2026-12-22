@@ -8,7 +8,7 @@ import type {
 } from "~/services/apiTransport/type"
 import { isRecord } from "~/utils/core/object"
 
-/** Only the primary middleware code can authorize recovery; grant data makes the reply ambiguous. */
+/** Recognize middleware and provider-specific login rejections while excluding ambiguous grant data. */
 function readAuthRejection(
   body: unknown,
   isNativeLoginRejection?: (envelope: Record<string, unknown>) => boolean,
@@ -26,8 +26,11 @@ function readAuthRejection(
     )
   )
     return { code, message }
-  if (typeof code === "string" && message && isNativeLoginRejection?.(body))
-    return { code, message }
+  if (isNativeLoginRejection?.(body)) {
+    if (typeof code === "string" && message) return { code, message }
+    if (typeof body.error === "string" && Object.keys(body).length === 1)
+      return { code: undefined, message: undefined }
+  }
 }
 
 /** A check-in POST can be recovered only when its response identifies a pre-handler rejection. */

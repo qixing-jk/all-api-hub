@@ -25,6 +25,37 @@ const renderSnapshotTable = (snapshots: AutoCheckinAccountSnapshot[]) =>
   })
 
 describe("AutoCheckin AccountSnapshotTable", () => {
+  it.each([true, false])(
+    "uses spending advice only for a current full balance (current: %s)",
+    (current) => {
+      const reason = AUTO_CHECKIN_SKIP_REASON.DAILY_BALANCE_FULL
+      const account = { accountId: "om", accountName: "OpenMinds" }
+      renderSnapshotTable([
+        {
+          ...account,
+          siteType: "sub2api",
+          detectionEnabled: true,
+          autoCheckinEnabled: true,
+          providerAvailable: true,
+          skipReason: current ? reason : undefined,
+          lastResult: {
+            ...account,
+            status: CHECKIN_RESULT_STATUS.SKIPPED,
+            reasonCode: reason,
+            timestamp: 1,
+          },
+        },
+      ])
+      expect(
+        screen.getByText(
+          current
+            ? "autoCheckin:providerFallback.openMindsFullHint"
+            : "autoCheckin:providerFallback.openMindsFull",
+        ),
+      ).toBeVisible()
+    },
+  )
+
   it("shows and filters uncertain check-ins separately from confirmed failures", async () => {
     const user = userEvent.setup()
     renderSnapshotTable([
