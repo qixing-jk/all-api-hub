@@ -197,6 +197,10 @@
     "generic": {
       "name": "Điểm danh hằng ngày"
     },
+    "kakouAi": {
+      "assistanceOff": "Điểm danh trên trang phần thưởng hoặc chọn “Chờ tôi xác minh” cho tài khoản này.",
+      "description": "Đăng nhập Kakou AI trong trình duyệt này. Khi bật hỗ trợ trên web, tiện ích sẽ nhấn nút điểm danh trên trang phần thưởng. Nhận trên web sẽ dùng hết lượt hôm nay. Ứng dụng máy tính có thể thưởng nhiều hơn."
+    },
     "login": {
       "description": "Đăng nhập {{source}} và xác nhận kết quả điểm danh.",
       "name": "Điểm danh bằng đăng nhập vào {{source}}"
@@ -219,6 +223,7 @@
       "hiyo": "Hiyo Free",
       "hubway": "HUBWAY",
       "huihui": "Huihui Cloud",
+      "kakouAi": "Kakou AI",
       "linxi": "100xLabs",
       "loxo": "Loxo",
       "nexavlinks": "NexaVlinks",
@@ -311,6 +316,7 @@
     "checkin_unconfirmed": "Chưa xác nhận điểm danh. Hãy kiểm tra bản ghi hôm nay trên trang.",
     "credentials_missing": "Thiếu thông tin đăng nhập. Hãy cập nhật hoặc phát hiện lại tài khoản trong \"Chỉnh sửa tài khoản\".",
     "detection_disabled": "Tính năng phát hiện điểm danh đang tắt cho tài khoản này.",
+    "device_claimed_today": "Thiết bị này đã nhận phần thưởng hôm nay. Tài khoản này chưa điểm danh.",
     "endpoint_unavailable": "Điểm cuối yêu cầu điểm danh không khả dụng",
     "execution_context_invalid": "Lần chạy này không lấy được phiên đăng nhập dùng được. Hãy bắt đầu điểm danh lại.",
     "login_provider_in_use": "Phương thức đăng nhập này đã được một tài khoản AgentRouter khác dùng. Hãy chọn cách khác.",

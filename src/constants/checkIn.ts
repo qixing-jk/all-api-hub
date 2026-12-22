@@ -55,6 +55,7 @@ export const AUTO_CHECKIN_METHOD_IDS = {
   PmplanDailyCheckIn: "pmplan:daily-checkin",
   GptGodDailyCheckIn: "gptgod:daily-checkin",
   RouterParkDailyCheckIn: "routerpark:daily-checkin",
+  KakouAiDailyCheckIn: "kakouai:daily-checkin",
   LunaAiDailyCheckIn: "luna-ai:daily-checkin",
 } as const
 

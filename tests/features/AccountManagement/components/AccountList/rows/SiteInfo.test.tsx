@@ -794,6 +794,42 @@ describe("SiteInfo", () => {
     ).toBeVisible()
   })
 
+  it("labels a device limit without claiming the account checked in", () => {
+    const methodId = AUTO_CHECKIN_METHOD_IDS.KakouAiDailyCheckIn
+    const evidence = { source: "probe" as const, observedAt: Date.now() }
+    render(
+      <SiteInfo
+        site={buildSite({
+          siteType: SITE_TYPES.SUB2API,
+          baseUrl: "https://kakouai.com",
+          checkIn: {
+            automaticExecutionEnabled: true,
+            selection: { mode: "automatic", methodId },
+            methodKnowledge: {
+              methods: {
+                [methodId]: {
+                  detection: { outcome: "matched", evidence },
+                  status: {
+                    outcome: "known",
+                    today: "not_checked",
+                    availability: "enabled",
+                    deviceClaimedToday: true,
+                    evidence,
+                  },
+                },
+              },
+            },
+          },
+        })}
+      />,
+    )
+    expect(
+      screen.getByRole("button", {
+        name: "autoCheckin:skipReasons.device_claimed_today",
+      }),
+    ).toBeVisible()
+  })
+
   it("shows the normal check-in indicator when status was detected today", async () => {
     const dateNowSpy = vi
       .spyOn(Date, "now")

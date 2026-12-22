@@ -51,6 +51,7 @@ interface TempPageAccountIdentityContentResponse {
     user?: unknown
     siteTypeHint?: unknown
     identityVerified?: unknown
+    preparedActionId?: unknown
   }
 }
 
@@ -61,6 +62,7 @@ async function resolveTempPageAccountIdentity(params: {
   tabId: number
   url: string
   siteType: AccountSiteType
+  prepareForAction?: string
 }): Promise<TempWindowPageAccountIdentity | null> {
   let userResponse: TempPageAccountIdentityContentResponse
   try {
@@ -73,6 +75,9 @@ async function resolveTempPageAccountIdentity(params: {
           siteType: params.siteType,
           verifyIdentity: true,
           requireFreshIdentity: true,
+          ...(params.prepareForAction
+            ? { prepareForAction: params.prepareForAction }
+            : {}),
         },
         // A lost response must not replay a possibly rotating refresh.
         { maxAttempts: 1 },
@@ -84,7 +89,12 @@ async function resolveTempPageAccountIdentity(params: {
     return null
   }
 
-  if (!userResponse?.success || userResponse.data?.identityVerified !== true) {
+  if (
+    !userResponse?.success ||
+    userResponse.data?.identityVerified !== true ||
+    (params.prepareForAction &&
+      userResponse.data.preparedActionId !== params.prepareForAction)
+  ) {
     logger.warn("Temporary page account identity lookup failed", {
       reason: userResponse?.error ?? null,
     })
@@ -200,6 +210,25 @@ export async function executeTempWindowCheckinPageAction(
     }
 
     let resolvedPageUrl = pageUrl
+    const recheckIdentity = async (prepareForAction?: string) => {
+      const currentIdentity = await resolveTempPageAccountIdentity({
+        tabId,
+        url: resolvedPageUrl,
+        siteType,
+        prepareForAction,
+      })
+      if (currentIdentity?.userId === normalizedExpectedUserId) return true
+      sendResponse({
+        success: false,
+        reason: currentIdentity
+          ? TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.IdentityMismatch
+          : TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.IdentityMissing,
+        identity: currentIdentity,
+        expectedUserId: normalizedExpectedUserId,
+        pageUrl: resolvedPageUrl,
+      })
+      return false
+    }
     let discoveryNavigated = false
     const pageTrigger = trigger ?? {
       kind: TURNSTILE_PRE_TRIGGER_KINDS.CheckinButton,
@@ -241,25 +270,11 @@ export async function executeTempWindowCheckinPageAction(
         return
       }
       resolvedPageUrl = discovered
-      if (discoveryNavigated || resolvedPageUrl !== pageUrl) {
-        const currentIdentity = await resolveTempPageAccountIdentity({
-          tabId,
-          url: resolvedPageUrl,
-          siteType,
-        })
-        if (currentIdentity?.userId !== normalizedExpectedUserId) {
-          sendResponse({
-            success: false,
-            reason: currentIdentity
-              ? TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.IdentityMismatch
-              : TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.IdentityMissing,
-            identity: currentIdentity,
-            expectedUserId: normalizedExpectedUserId,
-            pageUrl: resolvedPageUrl,
-          })
-          return
-        }
-      }
+      if (
+        (discoveryNavigated || resolvedPageUrl !== pageUrl) &&
+        !(await recheckIdentity())
+      )
+        return
     }
 
     let preparedVerificationProviders:
@@ -300,7 +315,35 @@ export async function executeTempWindowCheckinPageAction(
       preparedVerificationProviders = preparation.preparedVerificationProviders
     }
 
-    const blockReason = await localHooks?.beforeNativePageAction?.()
+    // For a page-only claim, finish SPA hydration before the operator's
+    // final authorization. Do not introduce an inline verification prompt.
+    const waitForTarget =
+      localHooks?.waitForTargetBeforeGuard &&
+      pageTrigger.kind === TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector
+    if (waitForTarget) {
+      const probe = await sendTabMessageWithRetry<NativeCheckInPageProbe>(
+        tabId,
+        {
+          action: RuntimeActionIds.ContentInspectCheckinPage,
+          trigger: pageTrigger,
+        },
+      )
+      if (!probe?.success || !probe.hasTarget) {
+        sendResponse({
+          success: false,
+          reason: TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.TargetNotFound,
+          identity,
+        })
+        return
+      }
+    }
+    let blockReason = await localHooks?.beforeNativePageAction?.()
+    if (!blockReason && waitForTarget) {
+      // The identity GET can outlive the operator's permission. Bind its
+      // session in the page, then re-read admission before sending one click.
+      if (!(await recheckIdentity(tempRequestId))) return
+      blockReason = await localHooks?.beforeNativePageAction?.()
+    }
     if (blockReason) {
       sendResponse({
         success: false,
@@ -311,25 +354,42 @@ export async function executeTempWindowCheckinPageAction(
     awaitingClickReply = true
     const triggerResult = await sendTabMessageWithRetry<
       TriggerCheckinPageActionResult | undefined
-    >(tabId, {
-      action: RuntimeActionIds.ContentTriggerCheckinPageAction,
-      allowManualVerification: request.allowManualVerification,
-      requestId: tempRequestId,
-      trigger: pageTrigger,
-      // The inline wait can outlive the page's signed-in identity. Its final
-      // check runs in the same content task as the click, after target waiting.
-      ...(request.waitForVerificationBeforeClick
-        ? {
-            expectedUserId: normalizedExpectedUserId,
-            siteType,
-            url: resolvedPageUrl,
-            preparedVerificationProviders,
-          }
-        : {}),
-    } satisfies TriggerCheckinPageActionMessage)
+    >(
+      tabId,
+      {
+        action: RuntimeActionIds.ContentTriggerCheckinPageAction,
+        allowManualVerification: request.allowManualVerification,
+        requestId: tempRequestId,
+        trigger: pageTrigger,
+        ...(waitForTarget
+          ? {
+              usePreparedIdentity: true,
+              dispatchDeadlineAt: localHooks.dispatchDeadlineAt,
+            }
+          : {}),
+        // The page identity can change during either wait. Recheck it in
+        // the content task immediately before dispatching the click.
+        ...(request.waitForVerificationBeforeClick || waitForTarget
+          ? {
+              expectedUserId: normalizedExpectedUserId,
+              siteType,
+              url: resolvedPageUrl,
+              preparedVerificationProviders,
+            }
+          : {}),
+      } satisfies TriggerCheckinPageActionMessage,
+      waitForTarget ? { maxAttempts: 1 } : undefined,
+    )
     awaitingClickReply = false
 
     if (!triggerResult || triggerResult.success !== true) {
+      if (
+        triggerResult?.reason ===
+        TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.DayExpired
+      ) {
+        sendResponse({ success: false, reason: triggerResult.reason })
+        return
+      }
       if (
         triggerResult?.reason ===
           TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.IdentityMismatch ||

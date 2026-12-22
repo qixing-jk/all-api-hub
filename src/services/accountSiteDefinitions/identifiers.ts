@@ -84,6 +84,12 @@ export const LAOZHANG_HOSTNAMES = [
 export const AGENT_ROUTER_ORIGIN = "https://agentrouter.org"
 
 export const HUBWAY_ORIGIN = "https://hubway.cc"
+// OAuth can land on .top. Keep both check-in flows on the signed-in origin.
+export const KAKOU_AI_ORIGINS = [
+  "https://kakouai.com",
+  "https://kakouai.top",
+] as const
+export const KAKOU_AI_CHECK_IN_PAGE = "/welfare?tab=checkin"
 export const LOXO_ORIGIN = "https://loxo.cc"
 export const VC_ORIGIN = "https://sub.vcnovb.cn"
 export const VC_CHECK_IN_PAGE_PATH = "/dashboard"

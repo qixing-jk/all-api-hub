@@ -54,6 +54,8 @@ type HttpCheckInProtocol = {
   name: string
   methodId: CheckInMethodId
   statusPath: string
+  /** Console first, followed by any separate API origin. All requests go to loopback. */
+  routedHosts?: string[]
   status: (checked: boolean) => unknown
   statusFailure?: { status: number; body: unknown }
   claimPath?: string
@@ -156,6 +158,7 @@ const gugugaProtocol = {
 
 const openMindsProtocol = {
   name: "OpenMinds",
+  routedHosts: ["https://openminds.one"],
   methodId: AUTO_CHECKIN_METHOD_IDS.OpenMindsDailyCheckIn,
   statusPath: "/claim/api/status",
   claimPath: "/claim/api/daily",
@@ -474,6 +477,7 @@ const statusProtocols: HttpCheckInProtocol[] = [
   },
   {
     name: "AI-ROUTER",
+    routedHosts: ["https://ai-router.dev", "https://api.ai-router.dev"],
     methodId: AUTO_CHECKIN_METHOD_IDS.AiRouterDailyCheckIn,
     statusPath: "/api/v1/user/daily-checkin",
     status: (checked) => ({
@@ -493,6 +497,16 @@ const statusProtocols: HttpCheckInProtocol[] = [
     }),
     claimPath: "/api/v1/user/check-in",
     receipt: () => ({ reward: 0.12, streak_days: 3 }),
+  },
+  {
+    name: "Kakou AI",
+    routedHosts: ["https://kakouai.com"],
+    methodId: AUTO_CHECKIN_METHOD_IDS.KakouAiDailyCheckIn,
+    statusPath: "/api/v1/client/checkin/reward",
+    status: (checked) => ({
+      checked_in_today: checked,
+      device_claimed_today: checked,
+    }),
   },
   {
     name: "Luna AI",
@@ -664,20 +678,9 @@ async function withHttpSite<T>(
     const addr = server.address()
     if (!addr || typeof addr === "string") throw new Error("No HTTP listener")
     const localOrigin = `http://127.0.0.1:${addr.port}`
-    const splitOrigin =
-      protocol.methodId === AUTO_CHECKIN_METHOD_IDS.AiRouterDailyCheckIn
-    const origin = splitOrigin
-      ? "https://ai-router.dev"
-      : openMinds
-        ? "https://openminds.one"
-        : localOrigin
+    const routedHosts = protocol.routedHosts ?? []
+    const origin = routedHosts[0] ?? localOrigin
     interception.use(http.all(`${localOrigin}/*`, () => passthrough()))
-    // Route deployment-specific hosts to loopback.
-    const routedHosts = splitOrigin
-      ? [origin, "https://api.ai-router.dev"]
-      : openMinds
-        ? [origin]
-        : []
     for (const host of routedHosts) {
       interception.use(
         http.all(`${host}/*`, async ({ request }) => {

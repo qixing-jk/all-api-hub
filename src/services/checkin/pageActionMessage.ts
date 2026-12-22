@@ -16,6 +16,9 @@ export interface TriggerCheckinPageActionRequest {
   waitForVerificationBeforeClick?: boolean
   preparedVerificationProviders?: readonly PageVerificationProvider[]
   expectedUserId?: string
+  /** Only consume the session verified for this request before final admission. */
+  usePreparedIdentity?: boolean
+  dispatchDeadlineAt?: number
   siteType?: AccountSiteType
   url?: string
 }
@@ -35,6 +38,11 @@ interface TriggerCheckinPageActionPreparedResponse {
 export type TriggerCheckinPageActionResult =
   | (CheckinPageActionTriggerResult & { success: true })
   | { success: false; error: string; reason?: never }
+  | {
+      success: false
+      reason: typeof TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.DayExpired
+      error?: never
+    }
   | {
       success: false
       reason:

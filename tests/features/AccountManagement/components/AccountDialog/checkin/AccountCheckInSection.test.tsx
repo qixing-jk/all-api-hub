@@ -106,10 +106,48 @@ describe("check-in method replacement feedback", () => {
     testI18n.removeResourceBundle("en", "autoCheckin")
   })
 
-  it.each([false, true])(
-    "expires the full-balance hint after Shanghai midnight (draft notice: %s)",
-    async (draft) => {
-      const methodId = AUTO_CHECKIN_METHOD_IDS.OpenMindsDailyCheckIn
+  it("shows pending detection before a new Kakou account has a method", async () => {
+    render(
+      <AccountCheckInSection
+        {...migrationProps()}
+        siteUrl="https://kakouai.com"
+        checkInRedetectionFeedback={null}
+        checkIn={{
+          automaticExecutionEnabled: true,
+          selection: { mode: "automatic" },
+          methodKnowledge: { methods: {} },
+        }}
+      />,
+    )
+    expect(
+      await screen.findByText(
+        enAccountDialog.form.checkIn.selection.automaticPending,
+      ),
+    ).toBeVisible()
+    expect(
+      screen.queryByText(enAutoCheckin.skipReasons.device_claimed_today),
+    ).toBeNull()
+  })
+
+  const fullBalance = {
+    methodId: AUTO_CHECKIN_METHOD_IDS.OpenMindsDailyCheckIn,
+    siteUrl: "https://openminds.one",
+    status: { dailyBalanceFull: true },
+    hint: /Your daily balance is full/,
+  }
+  it.each([
+    { ...fullBalance, draft: false },
+    { ...fullBalance, draft: true },
+    {
+      methodId: AUTO_CHECKIN_METHOD_IDS.KakouAiDailyCheckIn,
+      siteUrl: "https://kakouai.top",
+      status: { deviceClaimedToday: true },
+      hint: /This device has already claimed/,
+      draft: false,
+    },
+  ])(
+    "expires the $methodId hint in an idle editor at Shanghai midnight (draft notice: $draft)",
+    async ({ methodId, siteUrl, status, hint, draft }) => {
       const observedAt = Date.parse("2026-12-21T23:59:00+08:00")
       const evidence = {
         source: CHECK_IN_METHOD_DETECTION_EVIDENCE_SOURCES.Probe,
@@ -117,7 +155,7 @@ describe("check-in method replacement feedback", () => {
       } as const
       const props: SectionProps = {
         ...migrationProps(),
-        siteUrl: "https://openminds.one",
+        siteUrl,
         checkIn: {
           automaticExecutionEnabled: false,
           selection: { mode: CHECK_IN_SELECTION_MODES.Automatic, methodId },
@@ -132,7 +170,7 @@ describe("check-in method replacement feedback", () => {
                   outcome: CHECK_IN_METHOD_STATUS_OUTCOMES.Known,
                   availability: CHECK_IN_METHOD_AVAILABILITIES.Enabled,
                   today: CHECK_IN_METHOD_TODAY_STATUSES.NotChecked,
-                  dailyBalanceFull: true,
+                  ...status,
                   evidence,
                 },
               },
@@ -162,11 +200,11 @@ describe("check-in method replacement feedback", () => {
         await act(async () => {
           await vi.advanceTimersByTimeAsync(59_999)
         })
-        expect(screen.getByText(/Your daily balance is full/)).toBeVisible()
+        expect(screen.getByText(hint)).toBeVisible()
         await act(async () => {
           await vi.advanceTimersByTimeAsync(1)
         })
-        expect(screen.queryByText(/Your daily balance is full/)).toBeNull()
+        expect(screen.queryByText(hint)).toBeNull()
         if (draft)
           expect(
             screen.getByText(

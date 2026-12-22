@@ -383,6 +383,7 @@ describe("product analytics event enums", () => {
       Retry: "retry",
     })
     expect(PRODUCT_ANALYTICS_AUTO_CHECKIN_SKIP_REASONS).toMatchObject({
+      DeviceClaimedToday: "device_claimed_today",
       AccountDataMissing: "account_data_missing",
       AccountDisabled: "account_disabled",
       AuthenticationRequired: "authentication_required",
