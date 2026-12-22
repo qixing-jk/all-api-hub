@@ -324,7 +324,6 @@ test("groups balance history controls on desktop and narrow screens", async ({
     await reference.fill(subtractDaysFromDayKey(today, daysAgo))
     await reference.press("Enter")
   }
-  const narrowCheckpoint = "narrow"
   const zeroNotice = page.getByRole("status").filter({ hasText: /zero/ })
   const capture = (id: string, preserveHover = false) =>
     captureVisualViews({
@@ -334,9 +333,6 @@ test("groups balance history controls on desktop and narrow screens", async ({
       extensionDir,
       id,
       preserveHover,
-      beforeCapture: async () => {
-        if (id === narrowCheckpoint) await expect(zeroNotice).toBeHidden()
-      },
     })
   await expect(pie).toBeEnabled()
   await expect(bars).toBeVisible()
@@ -432,7 +428,8 @@ test("groups balance history controls on desktop and narrow screens", async ({
       await pie.click()
       await expect(absoluteHint).toBeVisible()
       await expect(slices).toBeVisible()
-      await capture(narrowCheckpoint)
+      await expect(zeroNotice).toBeHidden()
+      await capture("narrow")
     }
     await trendTab.click()
     await expect(

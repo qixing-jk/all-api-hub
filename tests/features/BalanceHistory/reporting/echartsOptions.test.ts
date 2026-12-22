@@ -216,12 +216,10 @@ describe("BalanceHistory echartsOptions", () => {
     expect(option.legend.textStyle.color).toBe("var(--chart-axis)")
   })
 
-  function signedPie(categories: string[], values: number[]) {
-    const option = buildAccountBreakdownPieOption({
-      categories,
-      values,
-      valueFormatter: (value) => `${value} CNY`,
-    })
+  function signedPie(
+    params: Parameters<typeof buildAccountBreakdownPieOption>[0],
+  ) {
+    const option = buildAccountBreakdownPieOption(params)
     // Narrow the generic ECharts options to the signed pie contract under test.
     const [series] = option.series as Array<{
       data: Array<{
@@ -235,7 +233,11 @@ describe("BalanceHistory echartsOptions", () => {
   }
 
   it("sizes slices by magnitude and keeps signed amounts even after hiding the first account", () => {
-    const { slices, formatLegend } = signedPie(["Alpha", "Bravo"], [3, -9])
+    const { slices, formatLegend } = signedPie({
+      categories: ["Alpha", "Bravo"],
+      values: [3, -9],
+      valueFormatter: (value) => `${value} CNY`,
+    })
 
     expect(slices).toMatchObject([
       { name: "Alpha", value: 3 },
@@ -245,12 +247,24 @@ describe("BalanceHistory echartsOptions", () => {
     expect(slices[1]!.tooltip.valueFormatter(9, 0)).toBe("-9 CNY")
   })
 
+  it("keeps raw signed amounts without a formatter and preserves unknown legend names", () => {
+    const { slices, formatLegend } = signedPie({
+      categories: ["Alpha", "Bravo"],
+      values: [3, -9],
+    })
+
+    expect(formatLegend("Bravo")).toBe("-9 · Bravo")
+    expect(slices[1]!.tooltip.valueFormatter(9, 0)).toBe("-9")
+    expect(formatLegend("Other")).toBe("Other")
+  })
+
   it("gives same-named wallets separate legend selections and signed amounts", () => {
     const name = "New API · alice"
-    const { slices, formatLegend } = signedPie(
-      [name, name, `#1 ${name}`],
-      [30, -10, -10],
-    )
+    const { slices, formatLegend } = signedPie({
+      categories: [name, name, `#1 ${name}`],
+      values: [30, -10, -10],
+      valueFormatter: (value) => `${value} CNY`,
+    })
 
     const names = slices.map((slice) => slice.name)
     expect(names).toEqual([`#2 ${name}`, `#3 ${name}`, `#1 ${name}`])

@@ -637,9 +637,9 @@ for (const fixture of [
       await expect(
         breakdown.getByText("-12 CNY", { exact: true }),
       ).toBeVisible()
-      await expect(
-        breakdown.getByRole("button", { name: "Pie", exact: true }),
-      ).toBeDisabled()
+      const pie = breakdown.getByRole("button", { name: "Pie", exact: true })
+      await expect(pie).toBeEnabled()
+      await expect(pie).toHaveAttribute("aria-pressed", "false")
       await captureVisualViews({
         page,
         ready: trend,
