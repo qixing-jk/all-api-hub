@@ -19,6 +19,7 @@ import { autoCheckinStorage } from "~/services/checkin/autoCheckin/storage"
 import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
 import { userPreferences } from "~/services/preferences/userPreferences"
 import { PROTECTION_BYPASS_USER_COMMANDS } from "~/services/protectionBypass/contracts"
+import { formatLocalDayKey } from "~/utils/core/dayKey"
 import { server } from "~~/tests/msw/server"
 import { userCommandExecution } from "~~/tests/services/protectionBypass/fixtures"
 import { createDeferred } from "~~/tests/test-utils/deferred"
@@ -215,6 +216,7 @@ it.each([
   "identity",
   "identity unavailable",
   "identity verify",
+  "verify with yesterday displayed",
   "identity retry",
   "tomorrow",
   "receipt",
@@ -271,6 +273,31 @@ it.each([
       })
     }
     vi.setSystemTime(new Date(day + "T04:03:00Z"))
+    if (scenario === "verify with yesterday displayed") {
+      // A new claim was reserved but the batch has not published today's row yet.
+      const yesterday = {
+        ...pending!,
+        executionReceiptId: "previous-execution",
+        siteDay: "2026-12-21",
+        timestamp: pending!.timestamp - 86_400_000,
+      }
+      await autoCheckinStorage.updateStatus(() => ({
+        patch: { perAccount: { [account.id]: yesterday } },
+      }))
+      claimed = true
+      await expect(
+        verifyAutoCheckinAccountStatus(
+          account.id,
+          userCommandExecution(
+            PROTECTION_BYPASS_USER_COMMANDS.VerifyCheckinStatus,
+          ),
+        ),
+      ).resolves.toMatchObject({ success: true, verifiedStatus: "checked" })
+      expect(await history()).toEqual(yesterday)
+      expect((await autoCheckinStorage.getStatus())?.pendingClaims).toEqual([])
+      expect(claim).toHaveBeenCalledOnce()
+      return
+    }
     if (scenario.endsWith("snapshot")) {
       const load = vi
         .spyOn(accountQueries, "getAllAccounts")
@@ -306,7 +333,7 @@ it.each([
       await autoCheckinStorage.updateStatus(() => ({
         patch: {
           retryState: {
-            day,
+            day: formatLocalDayKey(new Date()),
             attemptsByAccount: {},
             pendingAccountIds: [account.id],
           },
