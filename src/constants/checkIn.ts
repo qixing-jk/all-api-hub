@@ -23,6 +23,7 @@ export const AUTO_CHECKIN_METHOD_IDS = {
   GeniusProgrammerDailyCheckIn: "genius-programmer:daily-checkin",
   DenxioDailyCheckIn: "denxio:daily-checkin",
   XiaobaiCodeDailyCheckIn: "xiaobai-code:daily-checkin",
+  WuxiankenengDailyCheckIn: "wuxiankeneng:daily-checkin",
   AiRouterDailyCheckIn: "ai-router:daily-checkin",
   ToolcodeDailyCheckIn: "toolcode:daily-checkin",
   HiyoDailyCheckIn: "hiyo:daily-checkin",
@@ -130,6 +131,11 @@ export const CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES = {
   Probe: "probe",
   Execution: "execution",
   LegacyMigration: "legacy_migration",
+} as const
+
+export const CHECK_IN_CAMPAIGN_END_MESSAGES = {
+  completed: "autoCheckin:methods.wuxiankeneng.completed",
+  missed: "autoCheckin:methods.wuxiankeneng.missed",
 } as const
 
 export const CHECK_IN_METHOD_AVAILABILITIES = {

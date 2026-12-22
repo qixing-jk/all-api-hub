@@ -234,6 +234,7 @@
       "tokenFuture": "TokenFuture",
       "toolcode": "ToolCode",
       "vc": "VC",
+      "wuxiankeneng": "無限可能",
       "xiaobaiCode": "小白Code",
       "xingchi": "星馳",
       "xingya": "星芽",
@@ -242,6 +243,17 @@
     },
     "vcGift": {
       "description": "獎勵存入贈金帳戶，僅可用於允許贈金的群組，不可提領或轉贈。需要安全驗證時，請前往站點儀表板簽到。"
+    },
+    "wuxiankeneng": {
+      "alreadyCheckedOn": "{{day}} 嘗試簽到，網站回覆已簽到。",
+      "completed": "已領完 7 天的簽到獎勵。",
+      "creditLabel": "{{source}}額度（元）",
+      "creditUnit": "元額度",
+      "description": "首次簽到即開始，每個帳號限一次，需連續簽到 7 天。以北京時間午夜換日，漏簽即結束。請將自動簽到時段設在北京時間的同一天內，避免跨午夜漏簽。",
+      "ended": "活動已結束，此帳號不會再自動簽到。",
+      "missed": "已中斷連續簽到，本次活動已結束。",
+      "unconfirmed": "{{reason}}無法確認今天是否簽到成功。",
+      "unconfirmedOn": "{{reason}}無法確認 {{day}} 是否簽到成功。"
     }
   },
   "providerFallback": {

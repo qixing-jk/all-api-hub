@@ -36,7 +36,6 @@ import {
 } from "~/services/apiService/newApiFamily/variants/xingyaCheckInProtocol"
 import { PMAPI_ENDPOINTS } from "~/services/apiService/pmapi/constants"
 import { ROUTERPARK_ENDPOINTS } from "~/services/apiService/routerpark/constants"
-import { createAiRouterCheckInStatusEndpoint } from "~/services/apiService/sub2api/checkin/aiRouterCheckInProtocol"
 import {
   API_KEY_CASA_CHECK_IN_RESET_TIME_ZONE,
   createApiKeyCasaDailyCheckInStatusEndpoint,
@@ -106,6 +105,7 @@ import {
 } from "~/services/apiService/sub2api/checkin/toolcodeCheckInProtocol"
 import {
   createUserCheckInStatusEndpoint,
+  createUserDailyCheckInStatusEndpoint,
   resolveUserCheckInTimezone,
 } from "~/services/apiService/sub2api/checkin/userCheckInProtocol"
 import {
@@ -185,6 +185,7 @@ type CheckInMethodDisclosureKey =
   | "methods.bizDecipherFreeGift.description"
   | "methods.freeGgAllowance.description"
   | "methods.kakouAi.description"
+  | "methods.wuxiankeneng.description"
   | "methods.vcGift.description"
 type CheckInMethodSourceNameKey = `methods.sources.${
   | "geniusProgrammer"
@@ -206,6 +207,7 @@ type CheckInMethodSourceNameKey = `methods.sources.${
   | "hiyo"
   | "ybo"
   | "bizDecipher"
+  | "wuxiankeneng"
   | "aiRouter"
   | "daigua"
   | "kakouAi"
@@ -224,6 +226,8 @@ type CheckInMethodSourceNameKey = `methods.sources.${
 export type CheckInMethodPresentationMetadata = {
   /** Account balance reads can also claim this method on the deployment. */
   readonly accountRefreshMayGrant?: boolean
+  /** A finished campaign cannot resume when the site re-enables check-in. */
+  readonly oneTimeCampaign?: boolean
   readonly kind: "daily" | "login"
   readonly labelKey: CheckInMethodLabelKey
   readonly disclosureKey?: CheckInMethodDisclosureKey
@@ -290,6 +294,7 @@ export const NON_REPEAT_SAFE_CHECKIN_METHOD_IDS: ReadonlySet<CheckInMethodId> =
     AUTO_CHECKIN_METHOD_IDS.KakouAiDailyCheckIn,
     // Hosted Huihui fork: duplicate guarantees have not been verified.
     AUTO_CHECKIN_METHOD_IDS.HuihuiDailyCheckIn,
+    AUTO_CHECKIN_METHOD_IDS.WuxiankenengDailyCheckIn,
   ])
 
 /**
@@ -796,6 +801,29 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     legacy: false,
     newAccountCompatibility: false,
   },
+  [AUTO_CHECKIN_METHOD_IDS.WuxiankenengDailyCheckIn]: {
+    id: AUTO_CHECKIN_METHOD_IDS.WuxiankenengDailyCheckIn,
+    siteTypes: [SITE_TYPES.SUB2API],
+    // AI-ROUTER serves a different claim contract at the same path.
+    origins: ["https://api.wuxiankeneng.top"],
+    source: {
+      kind: AUTO_CHECKIN_METHOD_SOURCE_KINDS.ThirdParty,
+      sourceName: "无限可能",
+    },
+    presentation: {
+      oneTimeCampaign: true,
+      sourceNameKey: "methods.sources.wuxiankeneng",
+      disclosureKey: "methods.wuxiankeneng.description",
+    },
+    resetTimeZone: "Asia/Shanghai",
+    nativePagePath: "/daily-checkin",
+    supportsStatusReadback: true,
+    feedbackStatusRoutes: (): FeedbackStatusRoutes => [
+      { path: createUserDailyCheckInStatusEndpoint() },
+    ],
+    legacy: false,
+    newAccountCompatibility: false,
+  },
   [AUTO_CHECKIN_METHOD_IDS.AiRouterDailyCheckIn]: {
     presentation: { sourceNameKey: "methods.sources.aiRouter" },
     id: AUTO_CHECKIN_METHOD_IDS.AiRouterDailyCheckIn,
@@ -812,7 +840,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     },
     supportsStatusReadback: true,
     feedbackStatusRoutes: (): FeedbackStatusRoutes => [
-      { path: createAiRouterCheckInStatusEndpoint() },
+      { path: createUserDailyCheckInStatusEndpoint() },
     ],
     legacy: false,
     newAccountCompatibility: false,

@@ -1,3 +1,4 @@
+import { CHECK_IN_CAMPAIGN_END_MESSAGES } from "~/constants/checkIn"
 import { buildAutoCheckinAccountSnapshot } from "~/services/checkin/autoCheckin/accountSnapshot"
 import { preserveCheckinAwards } from "~/services/checkin/autoCheckin/awards"
 import { checkInAccountIdentity } from "~/services/checkin/autoCheckin/execution/checkInMutationAdmission"
@@ -31,6 +32,7 @@ export function allowSnapshotStatusRecheck(
   ) {
     delete snapshot.skipReason
     delete snapshot.skipMessage
+    delete snapshot.campaignEnd
   }
 }
 
@@ -39,18 +41,21 @@ export function buildSkippedSnapshotResult(
   snapshot: AutoCheckinAccountSnapshot,
   timestamp: number,
 ): CheckinAccountResult {
+  const methodDisabled =
+    snapshot.skipReason === AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED
   return {
     accountId: snapshot.accountId,
     accountName: snapshot.accountName,
     status: CHECKIN_RESULT_STATUS.SKIPPED,
-    ...(snapshot.skipReason === AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED &&
-    snapshot.skipMessage
-      ? { rawMessage: snapshot.skipMessage }
-      : {
-          messageKey: getAutoCheckinSkipReasonTranslationKey(
-            snapshot.skipReason!,
-          ),
-        }),
+    ...(methodDisabled && snapshot.campaignEnd
+      ? { messageKey: CHECK_IN_CAMPAIGN_END_MESSAGES[snapshot.campaignEnd] }
+      : methodDisabled && snapshot.skipMessage
+        ? { rawMessage: snapshot.skipMessage }
+        : {
+            messageKey: getAutoCheckinSkipReasonTranslationKey(
+              snapshot.skipReason!,
+            ),
+          }),
     reasonCode: snapshot.skipReason,
     timestamp,
   }

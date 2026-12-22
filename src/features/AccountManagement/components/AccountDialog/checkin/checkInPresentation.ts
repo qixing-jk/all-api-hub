@@ -1,6 +1,7 @@
 import type { TFunction } from "i18next"
 
 import {
+  CHECK_IN_CAMPAIGN_END_MESSAGES,
   CHECK_IN_DISCOVERY_DECISION_OUTCOMES,
   CHECK_IN_METHOD_AVAILABILITIES,
   CHECK_IN_METHOD_DETECTION_OUTCOMES,
@@ -64,6 +65,10 @@ export function createCheckInRedetectionFeedback(input: {
     ...(selectedMethodDisabled ? { disabledMethodId: selectedMethodId } : {}),
     ...(selectedMethodDisabled && selectedStatus.availabilityMessage
       ? { selectedMethodUnavailableMessage: selectedStatus.availabilityMessage }
+      : {}),
+    ...(selectedStatus?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
+    selectedStatus.campaignEnd
+      ? { campaignEnd: selectedStatus.campaignEnd }
       : {}),
     saveRequired: input.saveRequired,
     unknownReasons: [
@@ -248,9 +253,11 @@ export function getCheckInRedetectionFeedbackPresentation(
       tone: "warning" as const,
       title: balanceFull
         ? t("autoCheckin:providerFallback.openMindsFullHint")
-        : (getDisabledMethodMessage(t, feedback.disabledMethodId) ??
-          feedback.selectedMethodUnavailableMessage ??
-          t("messages.checkInRedetectDisabled")),
+        : feedback.campaignEnd
+          ? t(CHECK_IN_CAMPAIGN_END_MESSAGES[feedback.campaignEnd])
+          : (getDisabledMethodMessage(t, feedback.disabledMethodId) ??
+            feedback.selectedMethodUnavailableMessage ??
+            t("messages.checkInRedetectDisabled")),
       description: joinFeedbackDescription(descriptionParts),
     }
   }

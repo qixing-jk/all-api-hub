@@ -81,6 +81,11 @@ describe("siteRouteResolver", () => {
     ["jarvisai:daily-checkin", "https://jarvisai.to", "/perks/"],
     ["vc:daily-checkin", "https://custom-vc.example", "/dashboard"],
     ["guguga:daily-checkin", "https://v2.aicode2api.cc", "/activities"],
+    [
+      "wuxiankeneng:daily-checkin",
+      "https://api.wuxiankeneng.top",
+      "/daily-checkin",
+    ],
     ["daigua:daily-checkin", "https://api.daigua.icu", "/checkin"],
     ["openminds:daily-checkin", "https://openminds.one", "/custom/claim"],
     ["luna-ai:daily-checkin", "https://luna-ai.shop", "/points"],

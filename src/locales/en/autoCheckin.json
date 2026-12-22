@@ -238,6 +238,7 @@
       "tokenFuture": "TokenFuture",
       "toolcode": "ToolCode",
       "vc": "VC",
+      "wuxiankeneng": "Wuxiankeneng",
       "xiaobaiCode": "Xiaobai Code",
       "xingchi": "Xingchi",
       "xingya": "Xingya",
@@ -246,6 +247,17 @@
     },
     "vcGift": {
       "description": "Rewards go to the gift wallet for eligible groups only. They cannot be withdrawn or transferred. If security verification is required, check in on the site dashboard."
+    },
+    "wuxiankeneng": {
+      "alreadyCheckedOn": "Attempted on {{day}}. The site reported an existing check-in.",
+      "completed": "All 7 daily rewards have been claimed.",
+      "creditLabel": "{{source}} credit (CNY)",
+      "creditUnit": "CNY credit",
+      "description": "The first check-in starts a 7-day campaign, available once per account. Missing a day ends it. Choose an automatic check-in window that does not cross Beijing midnight, when the day resets.",
+      "ended": "This campaign has ended. Automatic check-in will not run for this account.",
+      "missed": "A missed day ended this check-in campaign.",
+      "unconfirmed": "{{reason}} Today's check-in could not be confirmed.",
+      "unconfirmedOn": "{{reason}} The check-in for {{day}} could not be confirmed."
     }
   },
   "providerFallback": {

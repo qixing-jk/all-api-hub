@@ -153,6 +153,37 @@ const confirmedAward = (
 })
 
 describe("AutoCheckin ResultsTable", () => {
+  it("shows Wuxiankeneng credit in native units and explains the withdrawal restriction", async () => {
+    const i18n = await createResourceTestI18n({
+      en: { autoCheckin: autoCheckinLocale, account: accountLocale },
+    })
+    const award = confirmedAward({
+      asset: {
+        kind: ASSET_KINDS.Quota,
+        id: "wuxiankeneng:balance-credit",
+        label: "Wuxiankeneng (CNY)",
+        displayScale: 1,
+        displayLabel: "CNY",
+      },
+      amount: observeAmount("0.37", confirmedAward().amount.source, 1000),
+      restrictions: [AWARD_RESTRICTIONS.NonWithdrawable],
+    })
+    render(
+      <I18nextProvider i18n={i18n}>
+        <ResultsTable
+          currencyType={CURRENCIES.USD}
+          exchangeRateByAccountId={{ [accountResult.accountId]: 7 }}
+          results={[{ ...accountResult, status: "success", awards: [award] }]}
+        />
+      </I18nextProvider>,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    expect(await screen.findByText("+0.37 CNY credit")).toBeVisible()
+    expect(screen.getByText("Cannot be withdrawn")).toBeVisible()
+    await userEvent.click(screen.getByText("Award details"))
+    expect(screen.getByText("0.37 Wuxiankeneng credit (CNY)")).toBeVisible()
+  })
+
   it.each([
     { amount: "0", label: "capped", display: "$0.00" },
     { amount: "2", label: "partial", display: "+$2.00" },

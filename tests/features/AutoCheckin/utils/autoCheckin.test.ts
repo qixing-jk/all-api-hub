@@ -304,6 +304,37 @@ describe("autoCheckin utils", () => {
     ).toBe("translated:autoCheckin:providerFallback.checkinFailed")
   })
 
+  it("distinguishes a duplicate from an uncertain campaign end on the attempt day", async () => {
+    const { t } = await createResourceTestI18n({ en: { autoCheckin } })
+    const day = "2026-12-17"
+    expect(
+      getAutoCheckinResultMessage(t, {
+        status: "already_checked",
+        messageKey: "autoCheckin:methods.wuxiankeneng.alreadyCheckedOn",
+        messageParams: { day },
+      }),
+    ).toBe("Attempted on 2026-12-17. The site reported an existing check-in.")
+    expect(
+      getAutoCheckinResultMessage(t, {
+        status: "uncertain",
+        messageKey: "autoCheckin:methods.wuxiankeneng.missed",
+        messageParams: { day },
+        reconciliation: "unavailable",
+      }),
+    ).toBe(
+      "A missed day ended this check-in campaign. The check-in for 2026-12-17 could not be confirmed.",
+    )
+    expect(
+      getAutoCheckinResultMessage(t, {
+        status: "uncertain",
+        messageKey: "autoCheckin:methods.wuxiankeneng.completed",
+        reconciliation: "unknown",
+      }),
+    ).toBe(
+      "All 7 daily rewards have been claimed. Today's check-in could not be confirmed.",
+    )
+  })
+
   it("shows the reconciliation detail when an uncertain result has no site text", () => {
     const t = vi.fn((key: string) => `translated:${key}`)
 

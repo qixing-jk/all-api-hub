@@ -21,6 +21,8 @@ import type { SiteAccount } from "~/types"
 import type { CheckinAccountResult } from "~/types/autoCheckin"
 import { formatLocalDayKey, parseDayKey } from "~/utils/core/dayKey"
 
+export const WUXIANKENENG_CREDIT_ASSET_ID = "wuxiankeneng:balance-credit"
+
 /** Identifies the legacy reward projection whose display still supports quota conversion. */
 export const LEGACY_CHECKIN_AWARD_ID = "legacy-reward"
 

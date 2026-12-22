@@ -21,6 +21,7 @@ import {
 import {
   LEGACY_CHECKIN_AWARD_ID,
   readCheckinAwards,
+  WUXIANKENENG_CREDIT_ASSET_ID,
 } from "~/services/checkin/autoCheckin/awards"
 import type { CurrencyType } from "~/types"
 import type { CheckinAccountResult } from "~/types/autoCheckin"
@@ -78,7 +79,18 @@ export default function CheckinAwards({
   return (
     <ul aria-label={t("execution.awards.title")} className="space-y-2">
       {awards.map((award, index) => {
-        const { asset, amount } = award
+        const { amount } = award
+        const asset =
+          award.asset.kind === ASSET_KINDS.Quota &&
+          award.asset.id === WUXIANKENENG_CREDIT_ASSET_ID
+            ? {
+                ...award.asset,
+                displayLabel: t("methods.wuxiankeneng.creditUnit"),
+                label: t("methods.wuxiankeneng.creditLabel", {
+                  source: t("methods.sources.wuxiankeneng"),
+                }),
+              }
+            : award.asset
         const descriptions = [
           ...(award.kind === AWARD_KINDS.GiftCredit
             ? [t("execution.awards.giftCredit")]

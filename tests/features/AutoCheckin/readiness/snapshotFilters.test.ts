@@ -5,6 +5,7 @@ import {
   filterAutoCheckinSnapshots,
   getAutoCheckinSnapshotReadinessCategory,
   getAutoCheckinSnapshotStatus,
+  getAutoCheckinSnapshotStatusReason,
   SNAPSHOT_READINESS_FILTER,
   SNAPSHOT_STATUS_FILTER,
 } from "~/features/AutoCheckin/readiness/snapshotFilters"
@@ -28,6 +29,47 @@ const snapshot = (
 })
 
 describe("auto-checkin snapshot readiness categories", () => {
+  it.each(["missed", "completed"] as const)(
+    "searches for the displayed %s explanation only while it applies",
+    (campaignEnd) => {
+      const ended = snapshot({ skipReason: "method_disabled", campaignEnd })
+      const unavailable = snapshot({
+        skipReason: "account_unavailable",
+        campaignEnd,
+      })
+      const t = ((key: string) =>
+        key === `autoCheckin:methods.wuxiankeneng.${campaignEnd}`
+          ? "Campaign ended"
+          : key) as TFunction
+      expect(
+        filterAutoCheckinSnapshots(
+          [ended, unavailable],
+          SNAPSHOT_READINESS_FILTER.ALL,
+          SNAPSHOT_STATUS_FILTER.ALL,
+          "campaign ended",
+          t,
+        ),
+      ).toEqual([ended])
+    },
+  )
+
+  it("shows a campaign end only while it explains the current skip", () => {
+    const ended = snapshot({
+      skipReason: "method_disabled",
+      campaignEnd: "missed",
+    })
+    const t = ((key: string) => key) as TFunction
+    expect(getAutoCheckinSnapshotStatusReason(ended, t)).toBe(
+      "autoCheckin:methods.wuxiankeneng.missed",
+    )
+    expect(
+      getAutoCheckinSnapshotStatusReason(
+        { ...ended, skipReason: "account_unavailable" },
+        t,
+      ),
+    ).toBe("autoCheckin:skipReasons.account_unavailable")
+  })
+
   it.each([
     [undefined, SNAPSHOT_READINESS_FILTER.READY],
     ["no_selected_method", SNAPSHOT_READINESS_FILTER.SETUP_REQUIRED],

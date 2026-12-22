@@ -1,4 +1,6 @@
 import {
+  AUTO_CHECKIN_METHOD_IDS,
+  CHECK_IN_CAMPAIGN_END_MESSAGES,
   CHECK_IN_EXECUTION_SKIP_REASONS,
   CHECK_IN_METHOD_AVAILABILITIES,
   CHECK_IN_METHOD_DETECTION_EVIDENCE_SOURCES,
@@ -63,7 +65,10 @@ import {
   replaceCheckInMethodStatus,
 } from "~/services/checkin/autoCheckin/state"
 import { autoCheckinStorage } from "~/services/checkin/autoCheckin/storage"
-import { readDayStableCheckInObservation } from "~/services/checkin/statusObservation"
+import {
+  isCheckInObservationCurrent,
+  readDayStableCheckInObservation,
+} from "~/services/checkin/statusObservation"
 import { createKeyedTaskQueue } from "~/services/core/keyedTaskQueue"
 import { PROTECTION_BYPASS_EXECUTION_KINDS } from "~/services/protectionBypass/contracts"
 import type { SiteAccount } from "~/types"
@@ -102,8 +107,9 @@ type ExecuteSelectedCheckInResult =
       methodId: CheckInMethodId
       result: AutoCheckinProviderResult
       confirmation: CheckInConfirmation
-      /** Server date of this attempt, independent of any later status read. */
+      /** Site date of this attempt, independent of any later status read. */
       siteDay?: string
+      resetTimeZone?: string
       /** Whether a later attempt can safely begin with authoritative readback. */
       retryable: boolean
       /**
@@ -124,6 +130,7 @@ type ExecuteSelectedCheckInResult =
       siteDay?: string
       resetTimeZone?: string
       rawMessage?: string
+      messageKey?: string
     }
   | {
       /** Execution or local state recovery failed; persisted as an existing failed result. */
@@ -135,6 +142,23 @@ type ExecuteSelectedCheckInResult =
       completedAt?: number
       reused?: true
     }
+
+/** Keep app-owned reasons translatable and native site messages verbatim. */
+function disabledMethodMessage(
+  reason: CheckInExecutionSkipReason,
+  status?: CheckInMethodStatus,
+) {
+  if (
+    reason !== CHECK_IN_EXECUTION_SKIP_REASONS.MethodDisabled ||
+    status?.outcome !== CHECK_IN_METHOD_STATUS_OUTCOMES.Known
+  )
+    return {}
+  if (status.campaignEnd)
+    return { messageKey: CHECK_IN_CAMPAIGN_END_MESSAGES[status.campaignEnd] }
+  return status.availabilityMessage
+    ? { rawMessage: status.availabilityMessage }
+    : {}
+}
 
 const resolveSelectedCheckInRegistration = (input: {
   account: SiteAccount
@@ -230,18 +254,20 @@ const accountStateWriteFailure = (
   completedAt: Date.now(),
 })
 
-const createMutationLifecycle = (): AutoCheckinMutationLifecycle => {
-  const lifecycle: AutoCheckinMutationLifecycle = {
+const createMutationLifecycle = () => {
+  const lifecycle: AutoCheckinMutationLifecycle & { dispatchedAt?: number } = {
     dispatched: false,
     responseReceived: false,
     onDispatch() {
       lifecycle.dispatched = true
+      lifecycle.dispatchedAt = Date.now()
     },
     onResponse() {
       lifecycle.responseReceived = true
     },
     onPreHandlerUnauthorized() {
       lifecycle.dispatched = false
+      lifecycle.dispatchedAt = undefined
       lifecycle.responseReceived = false
     },
   }
@@ -748,12 +774,7 @@ async function continueAfterAccountExecution(
       return {
         kind: CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Skipped,
         reason: admission.reason,
-        ...(admission.reason ===
-          CHECK_IN_EXECUTION_SKIP_REASONS.MethodDisabled &&
-        status?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
-        status.availabilityMessage
-          ? { rawMessage: status.availabilityMessage }
-          : {}),
+        ...disabledMethodMessage(admission.reason, status),
       }
     }
   }
@@ -1024,10 +1045,7 @@ async function executeSelectedCheckInOnce(
       ...(attribution.siteDay
         ? { methodId: registration.id, ...attribution }
         : {}),
-      ...(admission.reason === CHECK_IN_EXECUTION_SKIP_REASONS.MethodDisabled &&
-      statusProof?.availabilityMessage
-        ? { rawMessage: statusProof.availabilityMessage }
-        : {}),
+      ...disabledMethodMessage(admission.reason, statusProof),
     }
   }
   currentAccount = admission.account
@@ -1122,10 +1140,44 @@ async function executeSelectedCheckInOnce(
     admittedSiteDay: mutationLifecycle.admittedSiteDay,
     getStatus: operations.getStatus,
   })
+  // Account revalidation can cross midnight before POST. Date the attempt by
+  // dispatch, keeping the full execution window for conservative readback.
+  const { dispatchedAt } = mutationLifecycle
+  const duplicate =
+    execution.result.status === CHECKIN_RESULT_STATUS.ALREADY_CHECKED
+  const success = execution.result.status === CHECKIN_RESULT_STATUS.SUCCESS
+  const uncertain = execution.result.status === CHECKIN_RESULT_STATUS.UNCERTAIN
+  const unconfirmedCampaignEnd =
+    uncertain &&
+    execution.confirmation.kind === CHECK_IN_CONFIRMATION_KINDS.Observed &&
+    execution.confirmation.status.outcome ===
+      CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
+    execution.confirmation.status.campaignEnd
+  const attribution =
+    registration.id === AUTO_CHECKIN_METHOD_IDS.WuxiankenengDailyCheckIn &&
+    dispatchedAt !== undefined &&
+    (duplicate ||
+      ((success || uncertain) &&
+        !isCheckInObservationCurrent(
+          dispatchedAt,
+          getCheckInResetTimeZone(registration.id),
+          execution.confirmation.observedAt,
+        )))
+      ? getCheckInSiteAttribution(registration.id, dispatchedAt)
+      : undefined
   return {
     kind: CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Executed,
     methodId: registration.id,
-    result: execution.result,
+    result:
+      attribution?.siteDay && (duplicate || unconfirmedCampaignEnd)
+        ? {
+            ...execution.result,
+            messageKey: duplicate
+              ? "autoCheckin:methods.wuxiankeneng.alreadyCheckedOn"
+              : execution.result.messageKey,
+            messageParams: { day: attribution.siteDay },
+          }
+        : execution.result,
     confirmation: execution.confirmation,
     retryable: execution.result.retryable,
     ...(registration.provider.requiresPositiveReadback &&
@@ -1135,7 +1187,7 @@ async function executeSelectedCheckInOnce(
       : {}),
     ...(mutationLifecycle.admittedSiteDay
       ? { siteDay: mutationLifecycle.admittedSiteDay }
-      : {}),
+      : attribution),
     completedAt:
       execution.confirmation.kind === CHECK_IN_CONFIRMATION_KINDS.Response
         ? (execution.confirmation.completedAt ??

@@ -22,6 +22,7 @@ import {
   type KimiOpenPlatformAuthConfig,
 } from "~/types"
 import type {
+  CheckInCampaignEnd,
   CheckInDiscoveryDecision,
   CheckInMethodId,
   CheckInMethodUnknownReason,
@@ -163,6 +164,7 @@ export type AccountCheckInRedetectionFeedback =
       dailyBalanceFull?: true
       disabledMethodId?: CheckInMethodId
       selectedMethodUnavailableMessage?: string
+      campaignEnd?: CheckInCampaignEnd
       saveRequired: boolean
       unknownReasons: CheckInMethodUnknownReason[]
       selectionMigration?: CheckInSelectionChange

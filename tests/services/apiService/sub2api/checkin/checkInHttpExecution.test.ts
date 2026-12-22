@@ -14,6 +14,7 @@ import {
 import { SITE_TYPES } from "~/constants/siteType"
 import { getSiteCheckInDisplayState } from "~/features/AccountManagement/checkInStatus"
 import { accountSub2ApiAuthSession } from "~/services/accounts/accountSiteProfile/sub2apiAuthSession"
+import { accountCheckInState } from "~/services/accounts/accountStorage/accountCheckInState"
 import { accountConfigStore } from "~/services/accounts/accountStorage/accountConfigStore"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { CURRENT_CONFIG_VERSION } from "~/services/accounts/migrations/accountDataMigration"
@@ -21,6 +22,7 @@ import { SUB2API_AUTH_PERSISTENCE_STATUSES } from "~/services/apiService/sub2api
 import * as browserAuth from "~/services/apiService/sub2api/auth/browserAuth"
 import { getChatflowsCheckInPeriodBounds } from "~/services/apiService/sub2api/checkin/chatflowsCheckInProtocol"
 import * as limiter from "~/services/apiTransport/siteRequestLimiter"
+import { buildAutoCheckinAccountSnapshot } from "~/services/checkin/autoCheckin/accountSnapshot"
 import { discoverCheckInMethods } from "~/services/checkin/autoCheckin/discovery/discovery"
 import { inspectAccountCheckIn } from "~/services/checkin/autoCheckin/discovery/inspection"
 import { executeAccountCheckin } from "~/services/checkin/autoCheckin/execution/accountExecution"
@@ -34,6 +36,7 @@ import {
   isCheckInMethodId,
 } from "~/services/checkin/autoCheckin/providers/registry"
 import { toSub2ApiCheckInStatus } from "~/services/checkin/autoCheckin/providers/sub2apiShared"
+import { wuxiankenengProvider } from "~/services/checkin/autoCheckin/providers/wuxiankeneng"
 import { xishuApiProvider } from "~/services/checkin/autoCheckin/providers/xishuApi"
 import { refreshSelectedStatus } from "~/services/checkin/autoCheckin/scheduling/refresh"
 import { autoCheckinStorage } from "~/services/checkin/autoCheckin/storage"
@@ -57,6 +60,7 @@ type HttpCheckInProtocol = {
   statusPath: string
   /** Console first, followed by any separate API origin. All requests go to loopback. */
   routedHosts?: string[]
+  unwrapped?: boolean
   status: (checked: boolean) => unknown
   statusFailure?: { status: number; body: unknown }
   claimPath?: string
@@ -189,10 +193,25 @@ const xishuProtocol = {
   }),
 } as const satisfies HttpCheckInProtocol
 
+const wuxiankenengProtocol = {
+  routedHosts: ["https://api.wuxiankeneng.top"],
+  name: "无限可能",
+  methodId: AUTO_CHECKIN_METHOD_IDS.WuxiankenengDailyCheckIn,
+  statusPath: "/api/v1/user/daily-checkin",
+  claimPath: "/api/v1/user/daily-checkin",
+  status: (checked: boolean) => ({
+    state: checked ? "claimed" : "available",
+    days_claimed: checked ? 2 : 1,
+    amount_cents: 50,
+  }),
+  receipt: () => ({ state: "claimed", credited: true, amount_cents: 37 }),
+} satisfies HttpCheckInProtocol
+
 const protocols = [
   gugugaProtocol,
   openMindsProtocol,
   xishuProtocol,
+  wuxiankenengProtocol,
   {
     name: "VC",
     methodId: AUTO_CHECKIN_METHOD_IDS.VcDailyCheckIn,
@@ -576,7 +595,7 @@ async function withHttpSite<T>(
       res.writeHead(status).end(JSON.stringify(body))
     const ok = (data: unknown) => reply(200, { code: 0, message: "ok", data })
     const nativeReply = (data: unknown) =>
-      openMinds || jarvisAi ? reply(200, data) : ok(data)
+      openMinds || jarvisAi || protocol.unwrapped ? reply(200, data) : ok(data)
     const unauthorized = () =>
       reply(401, { code: "INVALID_TOKEN", message: "Invalid token" })
     if (
@@ -825,6 +844,11 @@ async function executeStoredCheckIn(account: SiteAccount) {
   const { methodId } = account.checkIn.selection
   if (!isCheckInMethodId(methodId))
     throw new Error("Expected a selected method")
+  const selection = {
+    config: saved.checkIn,
+    siteType: saved.site_type,
+    siteUrl: saved.site_url,
+  }
   return {
     history,
     display: getSiteCheckInDisplayState({
@@ -833,9 +857,7 @@ async function executeStoredCheckIn(account: SiteAccount) {
       baseUrl: saved.site_url,
     }),
     eligible: inspectAccountCheckIn({
-      config: saved.checkIn,
-      siteType: saved.site_type,
-      siteUrl: saved.site_url,
+      ...selection,
       globalAutomaticExecutionEnabled: true,
     }).executionEligibility.eligible,
     saved: saved.checkIn.methodKnowledge.methods[methodId]?.status,
@@ -1795,6 +1817,441 @@ describe("Xishu API daily check-in over HTTP", () => {
       },
       confirmation: { kind: "observed", status: { today: "checked" } },
     })
+  })
+})
+
+describe("无限可能 seven-day check-in over HTTP", () => {
+  const get = "GET /api/v1/user/daily-checkin"
+  const post = "POST /api/v1/user/daily-checkin"
+
+  it("accepts bare status and receipt objects but requires an available day before a direct claim", async () => {
+    const { trace, result } = await withHttpSite(
+      { ...wuxiankenengProtocol, unwrapped: true },
+      SCENARIOS.Healthy,
+      async (account) => {
+        const context = executionContext()
+        const missing = await wuxiankenengProvider.checkIn(account, context)
+        const claim = async () => {
+          const statusProof = await wuxiankenengProvider.getStatus!({
+            account,
+            observedAt: Date.now(),
+          })
+          if (statusProof?.outcome !== "known")
+            throw new Error("Expected campaign status")
+          return wuxiankenengProvider.checkIn(account, {
+            ...context,
+            statusProof,
+          })
+        }
+        return { missing, first: await claim(), repeat: await claim() }
+      },
+    )
+    const unavailable = { status: "failed", reasonCode: "status_unavailable" }
+    expect(result.missing).toMatchObject(unavailable)
+    expect(result.first).toMatchObject({
+      status: "success",
+      awards: [{ amount: { value: "0.37" } }],
+    })
+    expect(result.repeat).toMatchObject(unavailable)
+    expect(trace).toEqual([get, post, get])
+  })
+
+  it.each([{ state: "claimed" }, { state: "available", credited: true }])(
+    "rechecks an inconsistent receipt %j without inventing credit",
+    async (receipt) => {
+      const { trace, result } = await executeHttpScenario(
+        {
+          ...wuxiankenengProtocol,
+          receipt: () => ({ ...receipt, amount_cents: 37 }),
+          status: (claimed) => ({ state: claimed ? "completed" : "available" }),
+        },
+        SCENARIOS.Healthy,
+      )
+      expect(trace).toEqual([get, post, get])
+      expect(result).toMatchObject({
+        kind: "executed",
+        result: { status: "uncertain" },
+        retryable: false,
+      })
+      expect(result).not.toHaveProperty("result.awards")
+    },
+  )
+
+  it("retains campaign completion without inferring today's grant after a lost final receipt", async () => {
+    const { trace, result } = await withHttpSite(
+      {
+        ...wuxiankenengProtocol,
+        status: (claimed) =>
+          claimed
+            ? { state: "completed", days_claimed: 7 }
+            : { state: "available", days_claimed: 6 },
+        receipt: () => ({}),
+      },
+      SCENARIOS.Healthy,
+      executeStoredCheckIn,
+    )
+    expect(trace).toEqual([get, post, get])
+    expect(result.history).toMatchObject({
+      status: "uncertain",
+      messageKey: "autoCheckin:methods.wuxiankeneng.completed",
+      reconciliation: "unknown",
+      retryable: false,
+    })
+    expect(result.history.awards).toBeUndefined()
+    expect(result.saved).toMatchObject({
+      availability: "disabled",
+      campaignEnd: "completed",
+    })
+    expect(result.saved).not.toHaveProperty("today")
+    expect(result.eligible).toBe(false)
+  })
+
+  function executeAcrossMidnight(
+    nextState: string,
+    receipt: unknown = {},
+    rollover: "beforeDispatch" | "afterDispatch" = "afterDispatch",
+  ) {
+    const clock = vi
+      .spyOn(Date, "now")
+      .mockReturnValue(Date.parse("2026-12-17T23:59:59+08:00"))
+    if (rollover === "beforeDispatch") {
+      // Admission saves the GET first. The provider then rechecks the account
+      // immediately before submitting, which can finish on a different day.
+      const prepare =
+        accountCheckInState.prepareAccountForSelectedCheckIn.bind(
+          accountCheckInState,
+        )
+      vi.spyOn(accountCheckInState, "prepareAccountForSelectedCheckIn")
+        .mockImplementationOnce(prepare)
+        .mockImplementationOnce(async (...args) => {
+          const account = await prepare(...args)
+          clock.mockReturnValue(Date.parse("2026-12-18T00:00:00.500+08:00"))
+          return account
+        })
+    }
+    return withHttpSite(
+      {
+        ...wuxiankenengProtocol,
+        status: (claimed) => ({ state: claimed ? nextState : "available" }),
+        receipt: () => {
+          clock.mockReturnValue(Date.parse("2026-12-18T00:00:01+08:00"))
+          return receipt
+        },
+      },
+      SCENARIOS.Healthy,
+      executeStoredCheckIn,
+    )
+  }
+
+  it.each([
+    ["claimed", "checked"],
+    ["available", "not_checked"],
+  ])(
+    "does not settle a lost claim using the next day's %s status",
+    async (state, today) => {
+      const { trace, result } = await executeAcrossMidnight(state)
+      expect(trace).toEqual([get, post, get])
+      expect(result.history).toMatchObject({
+        status: "uncertain",
+        siteDay: "2026-12-17",
+        resetTimeZone: "Asia/Shanghai",
+        reconciliation: "unavailable",
+        retryable: false,
+      })
+      expect(result.history.messageParams).toBeUndefined()
+      expect(result.history.awards).toBeUndefined()
+      expect(result.saved).toMatchObject({ today })
+      expect(result.saved).not.toHaveProperty("campaignEnd")
+    },
+  )
+
+  it.each(["completed", "missed"] as const)(
+    "keeps %s separate from the lost claim across Beijing midnight",
+    async (campaignEnd) => {
+      const { trace, result } = await executeAcrossMidnight(campaignEnd)
+      expect(trace).toEqual([get, post, get])
+      expect(result.history).toMatchObject({
+        status: "uncertain",
+        siteDay: "2026-12-17",
+        resetTimeZone: "Asia/Shanghai",
+        timestamp: Date.now(),
+        messageKey: `autoCheckin:methods.wuxiankeneng.${campaignEnd}`,
+        messageParams: { day: "2026-12-17" },
+        reconciliation: "unavailable",
+        retryable: false,
+      })
+      expect(result.history.awards).toBeUndefined()
+      expect(result.saved).toMatchObject({
+        availability: "disabled",
+        campaignEnd,
+        evidence: { source: "probe", observedAt: Date.now() },
+      })
+      expect(result.saved).not.toHaveProperty("today")
+      expect(result.eligible).toBe(false)
+    },
+  )
+
+  it.each([
+    ["afterDispatch", "2026-12-17"],
+    ["beforeDispatch", "2026-12-18"],
+  ] as const)(
+    "dates credited rewards by dispatch when Beijing midnight falls %s",
+    async (rollover, siteDay) => {
+      const { trace, result } = await executeAcrossMidnight(
+        "available",
+        wuxiankenengProtocol.receipt(),
+        rollover,
+      )
+      expect(trace).toEqual([get, post, get])
+      expect(result.history).toMatchObject({
+        status: "success",
+        siteDay,
+        resetTimeZone: "Asia/Shanghai",
+        timestamp: Date.now(),
+        awards: [{ amount: { value: "0.37" } }],
+      })
+      expect(result.history.messageParams).toBeUndefined()
+      expect(result.saved).toMatchObject({
+        today: "not_checked",
+        evidence: { source: "probe", observedAt: Date.now() },
+      })
+      expect(result.eligible).toBe(true)
+    },
+  )
+
+  it("reads the new day before saving a duplicate receipt across Beijing midnight", async () => {
+    const { trace, result } = await executeAcrossMidnight("available", {
+      state: "claimed",
+      credited: false,
+      amount_cents: 50,
+    })
+    expect(trace).toEqual([get, post, get])
+    expect(result.history).toMatchObject({
+      status: "already_checked",
+      siteDay: "2026-12-17",
+      resetTimeZone: "Asia/Shanghai",
+      timestamp: Date.now(),
+      messageKey: "autoCheckin:methods.wuxiankeneng.alreadyCheckedOn",
+      messageParams: { day: "2026-12-17" },
+    })
+    expect(result.history.awards).toBeUndefined()
+    expect(result.saved).toMatchObject({
+      today: "not_checked",
+      evidence: { source: "probe", observedAt: Date.now() },
+    })
+    expect(result.eligible).toBe(true)
+  })
+
+  it("describes a same-day duplicate as the site's reply to the attempt", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(
+      Date.parse("2026-12-18T00:00:01+08:00"),
+    )
+    const { trace, result } = await withHttpSite(
+      {
+        ...wuxiankenengProtocol,
+        receipt: () => ({ state: "claimed", credited: false }),
+      },
+      SCENARIOS.Healthy,
+      executeStoredCheckIn,
+    )
+    expect(trace).toEqual([get, post])
+    expect(result.history).toMatchObject({
+      status: "already_checked",
+      siteDay: "2026-12-18",
+      messageKey: "autoCheckin:methods.wuxiankeneng.alreadyCheckedOn",
+      messageParams: { day: "2026-12-18" },
+    })
+    expect(result.history.awards).toBeUndefined()
+    expect(result.saved).toMatchObject({ today: "checked" })
+  })
+
+  it("dates a duplicate by dispatch when account revalidation crosses Beijing midnight", async () => {
+    const { trace, result } = await executeAcrossMidnight(
+      "claimed",
+      { state: "claimed", credited: false },
+      "beforeDispatch",
+    )
+    expect(trace).toEqual([get, post, get])
+    expect(result.history).toMatchObject({
+      status: "already_checked",
+      siteDay: "2026-12-18",
+      resetTimeZone: "Asia/Shanghai",
+      timestamp: Date.now(),
+      messageKey: "autoCheckin:methods.wuxiankeneng.alreadyCheckedOn",
+      messageParams: { day: "2026-12-18" },
+    })
+    expect(result.history.awards).toBeUndefined()
+    expect(result.saved).toMatchObject({
+      today: "checked",
+      evidence: { observedAt: Date.now() },
+    })
+    expect(result.eligible).toBe(false)
+  })
+
+  it.each(["completed", "missed"])(
+    "keeps a lost receipt pending on the dispatch day when revalidation crosses midnight before %s",
+    async (campaignEnd) => {
+      const { trace, result } = await executeAcrossMidnight(
+        campaignEnd,
+        {},
+        "beforeDispatch",
+      )
+      expect(trace).toEqual([get, post, get])
+      expect(result.history).toMatchObject({
+        status: "uncertain",
+        siteDay: "2026-12-18",
+        messageKey: `autoCheckin:methods.wuxiankeneng.${campaignEnd}`,
+        retryable: false,
+      })
+      expect(result.history.messageParams).toBeUndefined()
+      expect(result.history.awards).toBeUndefined()
+      expect(result.saved).toMatchObject({
+        availability: "disabled",
+        campaignEnd,
+      })
+      expect(result.saved).not.toHaveProperty("today")
+      expect(result.eligible).toBe(false)
+    },
+  )
+
+  it("does not infer today's grant from a campaign that may have ended days ago", async () => {
+    const { result } = await withHttpSite(
+      {
+        ...wuxiankenengProtocol,
+        status: () => ({ state: "completed", days_claimed: 7 }),
+      },
+      SCENARIOS.Healthy,
+      async (account) => {
+        const checkIn = await refreshSelectedStatus({
+          account,
+          config: account.checkIn,
+          siteType: account.site_type,
+        })
+        return {
+          status:
+            checkIn.methodKnowledge.methods[wuxiankenengProtocol.methodId]
+              ?.status,
+          snapshot: buildAutoCheckinAccountSnapshot(
+            { ...account, checkIn },
+            "Campaign",
+          ),
+        }
+      },
+    )
+    expect(result.status).toMatchObject({
+      outcome: "known",
+      availability: "disabled",
+    })
+    expect(result.status).not.toHaveProperty("today")
+    expect(result.snapshot).toMatchObject({
+      skipReason: "method_disabled",
+      campaignEnd: "completed",
+    })
+    expect(result.snapshot.isCheckedInToday).toBeUndefined()
+  })
+  it.each(["completed", "missed"])(
+    "leaves the %s campaign disabled",
+    async (state) => {
+      const { trace, result } = await executeHttpScenario(
+        {
+          ...wuxiankenengProtocol,
+          status: () => ({ state }),
+        },
+        SCENARIOS.Healthy,
+      )
+      expect(trace).toEqual([get])
+      expect(result).toMatchObject({
+        kind: "skipped",
+        reason: "method_disabled",
+        messageKey: `autoCheckin:methods.wuxiankeneng.${state}`,
+      })
+    },
+  )
+
+  it.each([{ state: "unknown" }, { enabled: true, checked_today: false }])(
+    "rejects unfamiliar status %j before claiming",
+    async (data) => {
+      const { trace, result } = await executeHttpScenario(
+        {
+          ...wuxiankenengProtocol,
+          status: () => data,
+        },
+        SCENARIOS.Healthy,
+      )
+      expect(trace).toEqual([get])
+      expect(result.kind).not.toBe("executed")
+    },
+  )
+
+  it("counts the last credit in native units even if the campaign ends on this claim", async () => {
+    const { trace, result } = await executeHttpScenario(
+      {
+        ...wuxiankenengProtocol,
+        receipt: () => ({
+          state: "completed",
+          credited: true,
+          amount_cents: 37,
+        }),
+      },
+      SCENARIOS.Healthy,
+    )
+    expect(trace).toEqual([get, post])
+    expect(result).toMatchObject({
+      kind: "executed",
+      result: {
+        status: "success",
+        awards: [
+          {
+            amount: { value: "0.37" },
+            asset: { kind: "quota", id: "wuxiankeneng:balance-credit" },
+            fulfillment: "credited",
+            restrictions: ["non-withdrawable"],
+          },
+        ],
+      },
+    })
+  })
+
+  it.each([
+    [
+      { state: "claimed", credited: false, amount_cents: 50 },
+      "already_checked",
+    ],
+    [{ state: "claimed", credited: true }, "success"],
+    [{ state: "claimed", credited: true, amount_cents: -1 }, "success"],
+  ] as const)(
+    "does not invent a new grant amount for %j",
+    async (receipt, status) => {
+      const { trace, result } = await executeHttpScenario(
+        {
+          ...wuxiankenengProtocol,
+          receipt: () => receipt,
+        },
+        SCENARIOS.Healthy,
+      )
+      expect(trace).toEqual([get, post])
+      expect(result).toMatchObject({ kind: "executed", result: { status } })
+      expect(result).not.toHaveProperty("result.awards")
+    },
+  )
+
+  it("rechecks an ambiguous receipt without queuing a replay when confirmation fails", async () => {
+    const { trace, result } = await executeHttpScenario(
+      {
+        ...wuxiankenengProtocol,
+        receipt: () => ({}),
+        status: (checked) =>
+          checked ? {} : wuxiankenengProtocol.status(false),
+      },
+      SCENARIOS.Healthy,
+    )
+    expect(trace).toEqual([get, post, get])
+    expect(result).toMatchObject({
+      kind: "executed",
+      result: { status: "uncertain" },
+      retryable: false,
+    })
+    expect(result).not.toHaveProperty("result.awards")
   })
 })
 

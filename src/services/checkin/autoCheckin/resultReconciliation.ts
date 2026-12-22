@@ -1,5 +1,6 @@
 import {
   AUTO_CHECKIN_METHOD_IDS,
+  CHECK_IN_CAMPAIGN_END_MESSAGES,
   CHECK_IN_METHOD_AVAILABILITIES,
   CHECK_IN_METHOD_STATUS_OUTCOMES,
   CHECK_IN_METHOD_TODAY_STATUSES,
@@ -24,7 +25,11 @@ import {
   getAutoCheckinSkipReasonTranslationKey,
   type CheckInReward,
 } from "~/types/autoCheckin"
-import type { CheckInMethodId, CheckInMethodStatus } from "~/types/checkIn"
+import type {
+  CheckInCampaignEnd,
+  CheckInMethodId,
+  CheckInMethodStatus,
+} from "~/types/checkIn"
 
 type ConfirmedCheckInResult = Extract<
   AutoCheckinProviderOutcome,
@@ -73,6 +78,7 @@ export function reconcileCheckInResult<
   methodId?: CheckInMethodId
   status: CheckInMethodStatus | undefined
   requiresPositiveReadback?: boolean
+  campaignEnd?: CheckInCampaignEnd
   reward?: CheckInReward
   awards?: ConfirmedAward[]
 }): T | AutoCheckinProviderOutcome {
@@ -81,6 +87,13 @@ export function reconcileCheckInResult<
   const unresolved = (
     reconciliation: AutoCheckinProviderResult["reconciliation"],
   ) => (uncertain ? { ...result, reconciliation } : result)
+  if (uncertain && !status && input.campaignEnd) {
+    return {
+      ...result,
+      messageKey: CHECK_IN_CAMPAIGN_END_MESSAGES[input.campaignEnd],
+      reconciliation: CHECKIN_RECONCILIATION_OUTCOME.UNAVAILABLE,
+    }
+  }
   if (status?.outcome !== CHECK_IN_METHOD_STATUS_OUTCOMES.Known) {
     return unresolved(
       status
@@ -117,6 +130,13 @@ export function reconcileCheckInResult<
   if (!uncertain) return result
   if (input.requiresPositiveReadback)
     return unresolved(CHECKIN_RECONCILIATION_OUTCOME.UNKNOWN)
+  if (status.campaignEnd && status.today === undefined) {
+    return {
+      ...result,
+      messageKey: CHECK_IN_CAMPAIGN_END_MESSAGES[status.campaignEnd],
+      reconciliation: CHECKIN_RECONCILIATION_OUTCOME.UNKNOWN,
+    }
+  }
   if (status.availability === CHECK_IN_METHOD_AVAILABILITIES.Disabled) {
     return {
       ...result,

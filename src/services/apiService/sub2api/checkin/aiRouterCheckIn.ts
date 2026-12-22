@@ -1,10 +1,6 @@
 import { CHECK_IN_METHOD_DETECTION_OUTCOMES } from "~/constants/checkIn"
 import { compareDecimal, parseDecimal } from "~/services/amounts/decimal"
 import { NATIVE_RESOURCE_MUTATION_CERTAINTIES } from "~/services/apiAdapters/contracts/resourceNative"
-import {
-  AI_ROUTER_DAILY_CHECK_IN_ENDPOINT,
-  createAiRouterCheckInStatusEndpoint,
-} from "~/services/apiService/sub2api/checkin/aiRouterCheckInProtocol"
 import { postSub2ApiCheckIn } from "~/services/apiService/sub2api/checkin/mutationRequest"
 import {
   executeSub2ApiCheckInWithRecovery,
@@ -21,6 +17,10 @@ import {
   fetchAuthenticatedCheckInStatusText,
   tryParseCheckInJson,
 } from "./textStatusRequest"
+import {
+  USER_DAILY_CHECK_IN_ENDPOINT as AI_ROUTER_DAILY_CHECK_IN_ENDPOINT,
+  createUserDailyCheckInStatusEndpoint,
+} from "./userCheckInProtocol"
 
 /**
  * AI-ROUTER (`https://ai-router.dev`) is a Sub2API fork that keeps the host's
@@ -41,7 +41,7 @@ import {
  * this module addresses the path only.
  */
 
-export { AI_ROUTER_DAILY_CHECK_IN_ENDPOINT } from "~/services/apiService/sub2api/checkin/aiRouterCheckInProtocol"
+export { AI_ROUTER_DAILY_CHECK_IN_ENDPOINT }
 
 /**
  * The fork refuses a repeat claim with HTTP 409 and this reason. The claim is
@@ -218,7 +218,7 @@ export async function probeAiRouterDailyCheckInStatus(
   return classifyStatusResponse(
     await fetchAuthenticatedCheckInStatusText(
       request,
-      createAiRouterCheckInStatusEndpoint(),
+      createUserDailyCheckInStatusEndpoint(),
       auth,
     ),
   )
