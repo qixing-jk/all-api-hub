@@ -11,6 +11,7 @@ import {
 } from "react"
 
 import { getInvalidResourceKey } from "~/features/KeyManagement/repair/repairMissingKeysDialogHelpers"
+import toast from "~/lib/notify"
 import {
   AccountKeyRepairMessageTypes,
   sendAccountKeyRepairMessage,
@@ -41,6 +42,30 @@ const deleteInvalidKeysAnalyticsContext = {
   entrypoint: PRODUCT_ANALYTICS_ENTRYPOINTS.Options,
 }
 
+type DeleteResult =
+  | { kind: "failed" }
+  | {
+      kind: "completed"
+      applied: number
+      rejected: number
+      uncertain: number
+    }
+
+/** Share localized counts between the active result panel and late notifications. */
+function describeDeletion(deleteResult: DeleteResult, t: TFunction) {
+  return deleteResult.kind === "failed"
+    ? t("keyManagement:repairMissingKeys.invalidKeys.deleteFailed")
+    : deleteResult.rejected + deleteResult.uncertain > 0
+      ? t("keyManagement:repairMissingKeys.invalidKeys.deleteNeedsAttention", {
+          applied: deleteResult.applied,
+          rejected: deleteResult.rejected,
+          uncertain: deleteResult.uncertain,
+        })
+      : t("keyManagement:repairMissingKeys.invalidKeys.deleteSuccess", {
+          count: deleteResult.applied,
+        })
+}
+
 interface UseInvalidKeyDeletionOptions {
   jobId: string | undefined
   invalidResources: AccountKeyRepairInvalidResource[]
@@ -61,16 +86,7 @@ export function useInvalidKeyDeletion({
   const [cleanupLinkedChannels, setCleanupLinkedChannels] = useState(false)
   const [isDeletingInvalidResources, setIsDeletingInvalidResources] =
     useState(false)
-  const [deleteResult, setDeleteResult] = useState<
-    | { kind: "failed" }
-    | {
-        kind: "completed"
-        applied: number
-        rejected: number
-        uncertain: number
-      }
-    | null
-  >(null)
+  const [deleteResult, setDeleteResult] = useState<DeleteResult | null>(null)
 
   const selectedInvalidResources = useMemo(
     () =>
@@ -100,24 +116,36 @@ export function useInvalidKeyDeletion({
     setDeleteResult(null)
   }, [])
 
-  const activeJob = useRef(jobId)
+  const dialog = useRef({ jobId, t })
   useLayoutEffect(() => {
-    if (activeJob.current !== jobId) {
-      activeJob.current = jobId
-      resetInvalidResourceDeletionState()
-    }
-  }, [jobId, resetInvalidResourceDeletionState])
+    if (dialog.current.jobId !== jobId) resetInvalidResourceDeletionState()
+    dialog.current = { jobId, t }
+  }, [jobId, t, resetInvalidResourceDeletionState])
 
   const handleDeleteInvalidResources = useCallback(async () => {
     if (isDeletingInvalidResources) return
     const resourcesToDelete = selectedInvalidResources
     if (resourcesToDelete.length === 0) return
 
-    const reportFailure = () => {
-      if (activeJob.current === jobId) {
-        setDeleteResult({ kind: "failed" })
+    const reportResult = (result: DeleteResult) => {
+      if (dialog.current.jobId === jobId) {
+        setDeleteResult(result)
         setIsDeleteConfirmOpen(false)
+        return
       }
+      // A successor owns the panel. Report the original operation separately.
+      const translate = dialog.current.t
+      const message = describeDeletion(result, translate)
+      if (result.kind === "failed") toast.error(message)
+      else if (result.rejected + result.uncertain > 0)
+        toast.warning(message, {
+          title: translate("keyManagement:repairMissingKeys.views.invalidKeys"),
+          duration: Infinity,
+        })
+      else toast.success(message)
+    }
+    const reportFailure = () => {
+      reportResult({ kind: "failed" })
       void trackProductAnalyticsActionCompleted({
         ...deleteInvalidKeysAnalyticsContext,
         result: PRODUCT_ANALYTICS_RESULTS.Failure,
@@ -165,7 +193,7 @@ export function useInvalidKeyDeletion({
         appliedResults.map(({ resource }) => getInvalidResourceKey(resource)),
       )
 
-      if (activeJob.current === jobId)
+      if (dialog.current.jobId === jobId)
         setSelectedInvalidResourceKeys((previous) => {
           const next = new Set(previous)
           for (const key of appliedKeys) next.delete(key)
@@ -202,15 +230,12 @@ export function useInvalidKeyDeletion({
       })
 
       const nonAppliedCount = rejectedCount + uncertainCount
-      if (activeJob.current === jobId) {
-        setDeleteResult({
-          kind: "completed",
-          applied: appliedResults.length,
-          rejected: rejectedCount,
-          uncertain: uncertainCount,
-        })
-        setIsDeleteConfirmOpen(false)
-      }
+      reportResult({
+        kind: "completed",
+        applied: appliedResults.length,
+        rejected: rejectedCount,
+        uncertain: uncertainCount,
+      })
       void trackProductAnalyticsActionCompleted({
         ...deleteInvalidKeysAnalyticsContext,
         result:
@@ -241,22 +266,9 @@ export function useInvalidKeyDeletion({
     cleanupLinkedChannels,
   ])
 
-  const deleteResultMessage = !deleteResult
-    ? ""
-    : deleteResult.kind === "failed"
-      ? t("keyManagement:repairMissingKeys.invalidKeys.deleteFailed")
-      : deleteResult.rejected + deleteResult.uncertain > 0
-        ? t(
-            "keyManagement:repairMissingKeys.invalidKeys.deleteNeedsAttention",
-            {
-              applied: deleteResult.applied,
-              rejected: deleteResult.rejected,
-              uncertain: deleteResult.uncertain,
-            },
-          )
-        : t("keyManagement:repairMissingKeys.invalidKeys.deleteSuccess", {
-            count: deleteResult.applied,
-          })
+  const deleteResultMessage = deleteResult
+    ? describeDeletion(deleteResult, t)
+    : ""
 
   return {
     cleanupLinkedChannels,

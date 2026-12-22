@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { SITE_TYPES } from "~/constants/siteType"
 import { getInvalidResourceKey } from "~/features/KeyManagement/repair/repairMissingKeysDialogHelpers"
 import { useInvalidKeyDeletion } from "~/features/KeyManagement/repair/useInvalidKeyDeletion"
+import toast from "~/lib/notify"
 import enKeyManagement from "~/locales/en/keyManagement.json"
 import zhKeyManagement from "~/locales/zh-CN/keyManagement.json"
 import {
@@ -24,6 +25,10 @@ import {
 import { createDeferred } from "~~/tests/test-utils/deferred"
 import { createResourceTestI18n, testI18n } from "~~/tests/test-utils/i18n"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
+
+vi.mock("~/lib/notify", () => ({
+  default: { success: vi.fn(), warning: vi.fn(), error: vi.fn() },
+}))
 
 vi.mock("~/services/accounts/accountKeyAutoProvisioning/messaging", () => ({
   AccountKeyRepairMessageTypes: {
@@ -248,6 +253,7 @@ describe("useInvalidKeyDeletion", () => {
       uncertainResource,
     ])
     expect(result.current.deleteResultMessage).not.toBe("")
+    expect(toast.warning).not.toHaveBeenCalled()
   })
 
   it("skips deletion when no invalid resources are selected", async () => {
@@ -270,8 +276,8 @@ describe("useInvalidKeyDeletion", () => {
     expect(result.current.isDeletingInvalidResources).toBe(false)
   })
 
-  it.each(["applied", "failed", "rejected"] as const)(
-    "ignores the previous job's late %s deletion result",
+  it.each(["applied", "uncertain", "failed", "rejected"] as const)(
+    "reports the previous job's late %s deletion separately without editing the new result",
     async (mode) => {
       const gate = createDeferred<void>()
       sendAccountKeyRepairMessageMock.mockReturnValueOnce(
@@ -286,7 +292,14 @@ describe("useInvalidKeyDeletion", () => {
               results: [
                 {
                   resource: appliedResource,
-                  outcome: ACCOUNT_KEY_REPAIR_MUTATION_OUTCOMES.Applied,
+                  ...(mode === "uncertain"
+                    ? {
+                        outcome: ACCOUNT_KEY_REPAIR_MUTATION_OUTCOMES.Uncertain,
+                        failure: { code: "mutation_state_uncertain" },
+                      }
+                    : {
+                        outcome: ACCOUNT_KEY_REPAIR_MUTATION_OUTCOMES.Applied,
+                      }),
                   finishedAt: 1,
                 },
               ],
@@ -304,7 +317,7 @@ describe("useInvalidKeyDeletion", () => {
             jobId,
             invalidResources: [appliedResource],
             setProgress,
-            t: testI18n.t,
+            t: languageI18n.getFixedT(jobId === "successor" ? "zh-CN" : "en"),
           }),
         { initialProps: { jobId: progress.jobId } },
       )
@@ -313,10 +326,19 @@ describe("useInvalidKeyDeletion", () => {
           new Set([getInvalidResourceKey(appliedResource)]),
         )
       act(select)
+      act(() => result.current.setCleanupLinkedChannels(true))
       let completion!: Promise<void>
       act(() => {
         completion = result.current.handleDeleteInvalidResources()
       })
+      expect(sendAccountKeyRepairMessageMock).toHaveBeenCalledWith(
+        AccountKeyRepairMessageTypes.DeleteInvalidResources,
+        {
+          jobId: progress.jobId,
+          resources: [appliedResource],
+          cleanupLinkedChannels: true,
+        },
+      )
       progress = { ...progress, jobId: "successor" }
       rerender({ jobId: progress.jobId })
       expect(result.current.selectedInvalidResources).toEqual([])
@@ -327,6 +349,28 @@ describe("useInvalidKeyDeletion", () => {
       })
       expect(result.current.selectedInvalidResources).toEqual([appliedResource])
       expect(result.current.deleteResultMessage).toBe("")
+      const t = languageI18n.getFixedT("zh-CN")
+      if (mode === "applied")
+        expect(toast.success).toHaveBeenCalledWith(
+          t("keyManagement:repairMissingKeys.invalidKeys.deleteSuccess", {
+            count: 1,
+          }),
+        )
+      else if (mode === "uncertain")
+        expect(toast.warning).toHaveBeenCalledWith(
+          t(
+            "keyManagement:repairMissingKeys.invalidKeys.deleteNeedsAttention",
+            { applied: 0, rejected: 0, uncertain: 1 },
+          ),
+          {
+            title: t("keyManagement:repairMissingKeys.views.invalidKeys"),
+            duration: Infinity,
+          },
+        )
+      else
+        expect(toast.error).toHaveBeenCalledWith(
+          t("keyManagement:repairMissingKeys.invalidKeys.deleteFailed"),
+        )
       expect(progress.summary.invalidResources).toBe(1)
       expect(result.current.isDeletingInvalidResources).toBe(false)
     },
