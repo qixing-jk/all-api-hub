@@ -635,7 +635,14 @@ export async function runCheckins(options: {
         patch: {
           lastRunAt: new Date().toISOString(),
           lastRunResult: AUTO_CHECKIN_RUN_RESULT.FAILED,
-          perAccount: mergeHistory ? (current?.perAccount ?? {}) : {},
+          // A failed batch has no evidence to release a pending claim.
+          perAccount: mergeHistory
+            ? (current?.perAccount ?? {})
+            : Object.fromEntries(
+                Object.entries(current?.perAccount ?? {}).filter(
+                  ([, result]) => result.pendingClaimIdentity,
+                ),
+              ),
           ...(!preserveGenericRetryLedger
             ? {
                 pendingRetry: false,

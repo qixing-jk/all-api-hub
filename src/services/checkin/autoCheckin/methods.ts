@@ -29,6 +29,7 @@ import {
   getCheckInMethodUnknownReason,
 } from "~/services/checkin/autoCheckin/errors"
 import {
+  checkInAccountIdentity,
   hasSameCheckInAccountIdentity,
   inspectCheckInMutationAdmission,
   toProviderReadinessSkipReason,
@@ -58,6 +59,7 @@ import {
   replaceCheckInMethodDetection,
   replaceCheckInMethodStatus,
 } from "~/services/checkin/autoCheckin/state"
+import { autoCheckinStorage } from "~/services/checkin/autoCheckin/storage"
 import { readDayStableCheckInObservation } from "~/services/checkin/statusObservation"
 import { createKeyedTaskQueue } from "~/services/core/keyedTaskQueue"
 import { PROTECTION_BYPASS_EXECUTION_KINDS } from "~/services/protectionBypass/contracts"
@@ -65,6 +67,7 @@ import type { SiteAccount } from "~/types"
 import {
   AUTO_CHECKIN_SKIP_REASON,
   CHECKIN_RESULT_STATUS,
+  type CheckinAccountResult,
 } from "~/types/autoCheckin"
 import type {
   CheckInConfig,
@@ -85,6 +88,10 @@ type DecidedCheckInResult = AutoCheckinProviderResult & { retryable: boolean }
 
 type ExecuteSelectedCheckInResult =
   | {
+      kind: typeof CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Pending
+      result: CheckinAccountResult
+    }
+  | {
       kind: typeof CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Executed
       methodId: CheckInMethodId
       result: AutoCheckinProviderResult
@@ -100,6 +107,7 @@ type ExecuteSelectedCheckInResult =
       completedAt?: number
       /** Identifies this local execution independently of upstream award events. */
       executionReceiptId?: string
+      pendingClaimIdentity?: string
       /** A waiter observed this attempt without executing another mutation. */
       reused?: true
     }
@@ -1012,6 +1020,29 @@ async function executeSelectedCheckInOnce(
   }
   currentAccount = admission.account
 
+  // A fresh negative probe cannot authorize a second claim after a lost response.
+  if (registration.provider.requiresPositiveReadback) {
+    const previous = (await autoCheckinStorage.getStatus())?.perAccount?.[
+      account.id
+    ]
+    if (
+      previous?.status === CHECKIN_RESULT_STATUS.UNCERTAIN &&
+      previous.methodId === registration.id &&
+      previous.pendingClaimIdentity ===
+        checkInAccountIdentity(currentAccount) &&
+      previous.siteDay ===
+        getCheckInSiteAttribution(
+          registration.id,
+          Date.now(),
+          statusProof?.resetTimeZone,
+        ).siteDay
+    )
+      return {
+        kind: CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Pending,
+        result: previous,
+      }
+  }
+
   const mutationLifecycle = createMutationLifecycle()
   const beforeRecoveredMutation = createRecoveredMutationGuard({
     currentAccount,
@@ -1060,6 +1091,11 @@ async function executeSelectedCheckInOnce(
     result: execution.result,
     confirmation: execution.confirmation,
     retryable: execution.result.retryable,
+    ...(registration.provider.requiresPositiveReadback &&
+    execution.result.status === CHECKIN_RESULT_STATUS.UNCERTAIN &&
+    mutationLifecycle.admittedMutation
+      ? { pendingClaimIdentity: checkInAccountIdentity(currentAccount) }
+      : {}),
     ...(mutationLifecycle.admittedSiteDay
       ? { siteDay: mutationLifecycle.admittedSiteDay }
       : {}),

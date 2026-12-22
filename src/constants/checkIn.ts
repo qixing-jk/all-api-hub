@@ -190,6 +190,7 @@ export const CHECK_IN_EXECUTION_SKIP_REASONS = {
 
 export const CHECK_IN_METHOD_EXECUTION_RESULT_KINDS = {
   Executed: "executed",
+  Pending: "pending",
   Skipped: "skipped",
   Blocked: "blocked",
 } as const

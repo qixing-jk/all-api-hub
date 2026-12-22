@@ -17,6 +17,7 @@ import {
   getReportedCheckInDay,
   isCheckInMethodStatusCurrent,
 } from "~/services/checkin/autoCheckin/domain"
+import { checkInAccountIdentity } from "~/services/checkin/autoCheckin/execution/checkInMutationAdmission"
 import { canAutomaticallyRetryCheckinResult } from "~/services/checkin/autoCheckin/execution/resultPolicy"
 import { accountCheckinRunWorkflow } from "~/services/checkin/autoCheckin/execution/runAccountWorkflow"
 import type { AutoCheckinRetryScheduling } from "~/services/checkin/autoCheckin/execution/runContracts"
@@ -318,22 +319,6 @@ export async function verifyAccountStatus(
       currentResult.timestamp > observedAt
     )
       return { patch: null }
-    const attribution = siteDay
-      ? { siteDay }
-      : getCheckInSiteAttribution(
-          selectedMethodId,
-          observedAt ?? now,
-          selectedStatus.resetTimeZone,
-        )
-    // A new observation can settle a pending receipt-based claim only for its own day.
-    if (
-      currentResult?.methodId === selectedMethodId &&
-      currentResult.status === CHECKIN_RESULT_STATUS.UNCERTAIN &&
-      autoCheckinMethodRegistry.resolveById(selectedMethodId)?.provider
-        .requiresPositiveReadback &&
-      (!isCheckedInToday || currentResult.siteDay !== attribution.siteDay)
-    )
-      return { patch: null, result: verifiedToday }
     let updatedResult: CheckinAccountResult
 
     if (isCheckedInToday) {
@@ -375,6 +360,26 @@ export async function verifyAccountStatus(
       }
     }
 
+    const attribution = siteDay
+      ? { siteDay }
+      : getCheckInSiteAttribution(
+          selectedMethodId,
+          updatedResult.timestamp,
+          selectedStatus.resetTimeZone,
+        )
+    // A new observation can settle a pending receipt-based claim only for its own day.
+    if (
+      currentResult?.methodId === selectedMethodId &&
+      currentResult.status === CHECKIN_RESULT_STATUS.UNCERTAIN &&
+      autoCheckinMethodRegistry.resolveById(selectedMethodId)?.provider
+        .requiresPositiveReadback &&
+      (!isCheckedInToday ||
+        currentResult.siteDay !== attribution.siteDay ||
+        (currentResult.pendingClaimIdentity &&
+          currentResult.pendingClaimIdentity !==
+            checkInAccountIdentity(account)))
+    )
+      return { patch: null, result: verifiedToday }
     Object.assign(updatedResult, attribution)
     updatedResult = preserveCheckinAwards(currentResult, updatedResult)
 

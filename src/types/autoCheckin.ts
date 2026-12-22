@@ -223,6 +223,8 @@ interface CheckinAccountResultBase {
   methodId?: string
   /** Local attempt identity, shared by admission waiters; not an upstream grant ID. */
   executionReceiptId?: string
+  /** Normalized site and user of an unresolved claim that cannot be repeated. */
+  pendingClaimIdentity?: string
   /** Local executions whose confirmed awards are retained in this result. */
   awardExecutionReceiptIds?: string[]
   message?: string

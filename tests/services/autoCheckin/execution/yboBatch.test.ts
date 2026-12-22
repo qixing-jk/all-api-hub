@@ -203,3 +203,98 @@ it.each([
     expect((await autoCheckinStorage.getStatus())?.pendingRetry).toBe(false)
   },
 )
+
+it.each([
+  "repeat",
+  "disabled",
+  "identity",
+  "tomorrow",
+  "receipt",
+  "unavailable",
+  "batch failure",
+])(
+  "keeps pending YBO history and checks for a receipt before another run (%s)",
+  async (scenario) => {
+    const { account, path } = await prepareYboAccount()
+    let day = "2026-12-22"
+    let claimed = false
+    const claim = vi.fn(() => HttpResponse.error())
+    const read = vi.fn(() =>
+      scenario === "unavailable" && claim.mock.calls.length > 0
+        ? HttpResponse.error()
+        : HttpResponse.json({
+            code: 0,
+            data: {
+              enabled: true,
+              eligible: true,
+              claimed_today: claimed,
+              server_date: day,
+              today: claimed ? { biz_date: day, reward_cents: 137 } : null,
+            },
+          }),
+    )
+    server.use(http.get(path, read), http.post(path, claim))
+    const run = () =>
+      runAutoCheckinNow({
+        protectionBypassExecution: userCommandExecution(
+          PROTECTION_BYPASS_USER_COMMANDS.ManualCheckin,
+        ),
+      })
+    const history = async () =>
+      (await autoCheckinStorage.getStatus())?.perAccount?.[account.id]
+    vi.setSystemTime(new Date("2026-12-22T04:01:00Z"))
+    await run()
+    const pending = await history()
+    expect(pending).toMatchObject({ status: "uncertain", siteDay: day })
+    expect(claim).toHaveBeenCalledOnce()
+    read.mockClear()
+
+    if (scenario === "tomorrow") day = "2026-12-23"
+    if (scenario === "receipt") claimed = true
+    if (scenario === "identity" || scenario === "disabled") {
+      await accountConfigStore.mutate((config) => {
+        const saved = config.accounts[0]!
+        if (scenario === "disabled") saved.disabled = true
+        else saved.account_info.id = "another-user"
+        return { changed: true, result: undefined }
+      })
+    }
+    vi.setSystemTime(new Date(day + "T04:03:00Z"))
+    if (scenario === "batch failure") {
+      const load = vi
+        .spyOn(accountQueries, "getAllAccounts")
+        .mockRejectedValueOnce(new Error("accounts unavailable"))
+      try {
+        await run()
+        expect(await history()).toEqual(pending)
+      } finally {
+        load.mockRestore()
+      }
+    }
+    await run()
+    if (scenario === "identity" || scenario === "tomorrow") {
+      expect(claim).toHaveBeenCalledTimes(2)
+      expect((await history())?.executionReceiptId).not.toBe(
+        pending?.executionReceiptId,
+      )
+      expect((await history())?.siteDay).toBe(day)
+      return
+    }
+    expect(claim).toHaveBeenCalledOnce()
+    expect(read).toHaveBeenCalledTimes(scenario === "disabled" ? 0 : 1)
+    if (scenario === "receipt") {
+      expect(await history()).toMatchObject({
+        status: "skipped",
+        reasonCode: "already_checked_today",
+      })
+      return
+    }
+    expect(await history()).toEqual(pending)
+    if (scenario === "disabled") {
+      await autoCheckinStorage.markAccountsDisabledInStatus([
+        { accountId: account.id },
+      ])
+      expect(await history()).toEqual(pending)
+    }
+  },
+)

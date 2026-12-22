@@ -166,22 +166,21 @@ for (const scenario of [
         methodId: "ybo:daily-checkin",
       })
     await page.goto(options + "#" + MENU_ITEM_IDS.AUTO_CHECKIN)
-    await page.getByRole("button", { name: "Run now", exact: true }).click()
-    await expect
-      .poll(
-        async () => {
-          const raw = await getPlasmoStorageRawValue<unknown>(
-            worker,
-            AUTO_CHECKIN_STORAGE_KEYS.AUTO_CHECKIN_STATUS,
-          )
-          const status =
-            typeof raw === "string"
-              ? (JSON.parse(raw) as AutoCheckinStatus)
-              : null
-          return status?.perAccount?.ybo?.status
-        },
-        { timeout: 15000 },
+    const runNow = page.getByRole("button", { name: "Run now", exact: true })
+    const readRun = async () => {
+      const raw = await getPlasmoStorageRawValue<unknown>(
+        worker,
+        AUTO_CHECKIN_STORAGE_KEYS.AUTO_CHECKIN_STATUS,
       )
+      return typeof raw === "string"
+        ? (JSON.parse(raw) as AutoCheckinStatus)
+        : null
+    }
+    await runNow.click()
+    await expect
+      .poll(async () => (await readRun())?.perAccount?.ybo?.status, {
+        timeout: 15000,
+      })
       .toBe(
         scenario === "already" ? "skipped" : pending ? "uncertain" : "success",
       )
@@ -222,6 +221,22 @@ for (const scenario of [
       })
       expect(calls.slice(callsBeforeVerification)).toEqual(["GET"])
       await expect(result).toContainText("Pending confirmation")
+      const previous = await readRun()
+      await runNow.click()
+      await expect
+        .poll(async () => (await readRun())?.lastRunAt)
+        .not.toBe(previous?.lastRunAt)
+      expect((await readRun())?.perAccount?.ybo).toEqual(
+        previous?.perAccount?.ybo,
+      )
+      expect(calls.slice(callsBeforeVerification)).toEqual(["GET", "GET"])
+      await expect(result).toContainText("Pending confirmation")
+      await captureVisualViews({
+        page,
+        ready: result,
+        id: "ybo-repeat-unclaimed",
+        extensionDir,
+      })
     }
     console.log({ extensionId, scenario, calls })
   })

@@ -411,10 +411,13 @@ class AutoCheckinStorage {
             : {}),
         }
 
-        perAccount[account.accountId] = disabledResult
+        const retainedResult = historicalResult?.pendingClaimIdentity
+          ? historicalResult
+          : disabledResult
+        perAccount[account.accountId] = retainedResult
         nextSnapshots = updateSnapshotWithResult(
           nextSnapshots,
-          disabledResult,
+          retainedResult,
           AUTO_CHECKIN_SKIP_REASON.ACCOUNT_DISABLED,
         )
       }

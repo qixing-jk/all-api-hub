@@ -80,6 +80,13 @@ export function selectCurrentRunResults(
       const keepPrevious =
         previous &&
         (previous.timestamp > result.timestamp ||
+          (previous.pendingClaimIdentity &&
+            previous.methodId === result.methodId &&
+            previous.siteDay === result.siteDay &&
+            (result.status === CHECKIN_RESULT_STATUS.FAILED ||
+              (result.status === CHECKIN_RESULT_STATUS.SKIPPED &&
+                result.reasonCode !==
+                  AUTO_CHECKIN_SKIP_REASON.ALREADY_CHECKED_TODAY))) ||
           (previous.timestamp === result.timestamp &&
             isSuccessfulCheckinStatus(previous.status) &&
             !isSuccessfulCheckinStatus(result.status)))

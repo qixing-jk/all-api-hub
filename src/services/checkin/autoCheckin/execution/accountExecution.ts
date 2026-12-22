@@ -222,6 +222,8 @@ export async function executeAccountCheckin(
         execution = await execute()
       }
     }
+    if (execution.kind === CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Pending)
+      return { result: execution.result, reused: true }
     if (execution.kind !== CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Executed) {
       const reasonCode = toSchedulerSkipReason(execution.reason)
       const blocked =
@@ -297,6 +299,8 @@ export async function executeAccountCheckin(
         : {}),
     })
 
+    if (execution.pendingClaimIdentity)
+      result.pendingClaimIdentity = execution.pendingClaimIdentity
     const completed =
       providerResult.status === CHECKIN_RESULT_STATUS.SUCCESS ||
       providerResult.status === CHECKIN_RESULT_STATUS.ALREADY_CHECKED
