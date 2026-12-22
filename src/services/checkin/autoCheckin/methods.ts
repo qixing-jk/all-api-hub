@@ -328,6 +328,7 @@ const reconcileProviderResult = async (input: {
 }> => {
   const execution = await confirmCheckInAttempt({
     account: input.account,
+    methodId: input.registration.id,
     timeZone: getCheckInResetTimeZone(
       input.registration.id,
       input.resetTimeZone,

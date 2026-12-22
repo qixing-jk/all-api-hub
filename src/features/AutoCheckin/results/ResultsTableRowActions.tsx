@@ -25,7 +25,7 @@ import { ProductAnalyticsScope } from "~/contexts/ProductAnalyticsScopeContext"
 import type { ResultsTableActionsProps } from "~/features/AutoCheckin/results/ResultsTable.types"
 import { useCheckInRedetection } from "~/features/CheckIn/useCheckInRedetection"
 import { useCheckInFeedback } from "~/features/CheckInFeedback/useCheckInFeedback"
-import { canAutomaticallyRetryCheckinResult } from "~/services/checkin/autoCheckin/execution/resultPolicy"
+import { canManuallyRetryCheckinResult } from "~/services/checkin/autoCheckin/execution/resultPolicy"
 import { supportsCheckInReadOnlyDetection } from "~/services/checkin/autoCheckin/providers"
 import { supportsCheckInStatusReadback } from "~/services/checkin/autoCheckin/providers/registry"
 import {
@@ -107,16 +107,7 @@ export default function ResultsTableRowActions({
   const isOpeningSite = pendingOpeningSiteAccountIds?.has(accountId) ?? false
   const isFailedResult = result.status === CHECKIN_RESULT_STATUS.FAILED
   const isUncertainResult = result.status === CHECKIN_RESULT_STATUS.UNCERTAIN
-  /**
-   * The button asks the policy the execution path applies, so a provider's own
-   * `retryable` flag can neither hide nor invent the action. The queue reads the
-   * decision the row stored instead; for every row this version produced the two
-   * agree, which the execution tests assert, and the status-unavailable clause
-   * keeps a manual attempt available for rows stored before that contract.
-   */
-  const canRetryResult =
-    canAutomaticallyRetryCheckinResult(result, result.methodId) ||
-    result.reasonCode === AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE
+  const canRetryResult = canManuallyRetryCheckinResult(result)
   const canOpenExternalCheckIn =
     externalCheckInAccountIds?.has(accountId) ?? false
   const showRetryAction = Boolean(

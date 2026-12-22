@@ -54,6 +54,8 @@ interface Sub2ApiCheckInProtocol extends Omit<
   AutoCheckinProvider,
   "detect" | "getStatus" | "checkIn" | "forExecution"
 > {
+  /** Keep the initial credentials for protocols that display upstream messages. */
+  redactAdmissionCredentials?: boolean
   detect?(
     context: AutoCheckinProviderReadContext,
     auth?: Sub2ApiCheckInStatusAuth,
@@ -67,6 +69,7 @@ interface Sub2ApiCheckInProtocol extends Omit<
     context: AutoCheckinProviderContext,
     attempt?: {
       request: ApiServiceRequest
+      admissionSecrets?: readonly string[]
       recovery: Sub2ApiCheckInRecoveryOptions
       onAuthenticatedTransport: (binding: CheckInBrowserBinding) => void
     },
@@ -99,6 +102,7 @@ export function withSub2ApiCheckInExecution(
       execution: AutoCheckinProviderContext,
     ): ReturnType<NonNullable<AutoCheckinProvider["forExecution"]>> {
       let binding: CheckInBrowserBinding | undefined
+      let admissionSecrets: readonly string[] | undefined
       let firstRead = true
       const rememberBinding = (next: CheckInBrowserBinding) => {
         binding = next.fetchContext || next.forceTempWindow ? next : undefined
@@ -119,9 +123,21 @@ export function withSub2ApiCheckInExecution(
             ? execution
             : undefined,
         )
+        // The first read can rotate both tokens before the account is reloaded for POST.
+        if (
+          allowAuthenticationRecovery &&
+          protocol.redactAdmissionCredentials
+        ) {
+          admissionSecrets = [
+            request.auth.accessToken,
+            request.auth.refreshToken,
+            context.account?.sub2apiAuth?.refreshToken,
+          ].filter((value) => typeof value === "string")
+        }
         return operation(
           { ...context, request: { ...request, ...binding } },
           {
+            admissionSecrets,
             allowAuthenticationRecovery,
             ...(allowAuthenticationRecovery
               ? {
@@ -144,6 +160,7 @@ export function withSub2ApiCheckInExecution(
           read(context, false, provider.getStatus),
         checkIn: (account, context) =>
           provider.checkIn(account, context, {
+            admissionSecrets,
             request: {
               ...createSub2ApiCheckInMutationRequest(
                 account as SiteAccount,
