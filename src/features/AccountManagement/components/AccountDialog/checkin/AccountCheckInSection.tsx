@@ -6,6 +6,7 @@ import {
   ScanSearch,
   Ticket,
 } from "lucide-react"
+import { useEffect, useReducer } from "react"
 import { useTranslation } from "react-i18next"
 
 import {
@@ -61,12 +62,16 @@ import {
 import { getAccountSiteDefinition } from "~/services/accountSiteDefinitions"
 import { setCheckInSelection } from "~/services/checkin/autoCheckin/discovery/discovery"
 import { inspectAccountCheckIn } from "~/services/checkin/autoCheckin/discovery/inspection"
-import { isDailyBalanceFull } from "~/services/checkin/autoCheckin/domain"
+import {
+  getCheckInSiteAttribution,
+  isDailyBalanceFull,
+} from "~/services/checkin/autoCheckin/domain"
 import {
   getCheckInAccountLoginMode,
   getCheckInMethodPresentationMetadata,
   supportsCheckInWebAssist,
 } from "~/services/checkin/autoCheckin/providers/registry"
+import { getCheckInDayDispatchDeadline } from "~/services/checkin/statusObservation"
 import type { CheckInConfig } from "~/types"
 
 import { AccountCheckInPageField } from "./AccountCheckInPageField"
@@ -195,9 +200,25 @@ export function AccountCheckInSection({
     !manualOnly &&
     inspection.decision.outcome ===
       CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Unsupported
-  const balanceFull = isDailyBalanceFull(selectedMethodId, selectedStatus)
+  const now = Date.now()
+  const balanceFull = isDailyBalanceFull(selectedMethodId, selectedStatus, now)
+  const { siteDay, resetTimeZone } = balanceFull
+    ? getCheckInSiteAttribution(selectedMethodId, now)
+    : {}
+  // Expire the hint in an idle editor without re-detecting or changing the draft.
+  const [, refreshDay] = useReducer((day: number) => day + 1, 0)
+  useEffect(() => {
+    if (!siteDay || !resetTimeZone) return
+    const deadline = getCheckInDayDispatchDeadline(
+      siteDay,
+      resetTimeZone,
+      Date.now(),
+    )
+    const timer = setTimeout(refreshDay, Math.max(0, deadline - Date.now()))
+    return () => clearTimeout(timer)
+  }, [siteDay, resetTimeZone])
   const eligibilityMessage = balanceFull
-    ? t("autoCheckin:providerFallback.openMindsFull")
+    ? t("autoCheckin:providerFallback.openMindsFullHint")
     : isSelectedMethodDisabled
       ? selectedStatus.availabilityMessage
       : undefined

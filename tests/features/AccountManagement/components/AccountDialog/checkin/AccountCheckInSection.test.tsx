@@ -4,7 +4,6 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 
 import {
   AUTO_CHECKIN_METHOD_IDS,
-  CHECK_IN_DISCOVERY_DECISION_OUTCOMES,
   CHECK_IN_METHOD_AVAILABILITIES,
   CHECK_IN_METHOD_DETECTION_EVIDENCE_SOURCES,
   CHECK_IN_METHOD_DETECTION_OUTCOMES,
@@ -14,12 +13,14 @@ import {
 } from "~/constants/checkIn"
 import { SITE_TYPES } from "~/constants/siteType"
 import { AccountCheckInSection } from "~/features/AccountManagement/components/AccountDialog/checkin/AccountCheckInSection"
+import { createCheckInRedetectionFeedback } from "~/features/AccountManagement/components/AccountDialog/checkin/checkInPresentation"
 import enAccountDialog from "~/locales/en/accountDialog.json"
 import enAutoCheckin from "~/locales/en/autoCheckin.json"
 import { createCompatibilityCheckInConfig } from "~/services/checkin/autoCheckin/configuration/compatibilityConfig"
+import { inspectCheckInMethods } from "~/services/checkin/autoCheckin/domain"
 import type { CheckInMethodId } from "~/types/checkIn"
 import { testI18n } from "~~/tests/test-utils/i18n"
-import { render, screen } from "~~/tests/test-utils/render"
+import { act, render, screen } from "~~/tests/test-utils/render"
 
 type SectionProps = ComponentProps<typeof AccountCheckInSection>
 
@@ -138,25 +139,33 @@ describe("check-in method replacement feedback", () => {
             },
           },
         },
-        checkInRedetectionFeedback: draft
-          ? {
-              kind: "completed",
-              decisionOutcome: CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Resolved,
-              selectedMethodDisabled: false,
-              dailyBalanceFull: true,
-              saveRequired: true,
-              unknownReasons: [],
-            }
-          : null,
+        checkInRedetectionFeedback: null,
       }
-      const now = vi.spyOn(Date, "now").mockReturnValue(observedAt)
+      vi.useFakeTimers()
+      vi.setSystemTime(observedAt)
       try {
-        const { rerender } = render(<AccountCheckInSection {...props} />)
-        expect(
-          await screen.findByText(/Your daily balance is full/),
-        ).toBeVisible()
-        now.mockReturnValue(Date.parse("2026-12-22T00:01:00+08:00"))
-        rerender(<AccountCheckInSection {...props} />)
+        if (draft) {
+          const state = inspectCheckInMethods({
+            config: props.checkIn,
+            candidateMethodIds: [methodId],
+          })
+          props.checkInRedetectionFeedback = createCheckInRedetectionFeedback({
+            config: props.checkIn,
+            state,
+            decision: state.decision,
+            saveRequired: true,
+            detections: {},
+          })
+          expect(props.checkInRedetectionFeedback.dailyBalanceFull).toBe(true)
+        }
+        render(<AccountCheckInSection {...props} />)
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(59_999)
+        })
+        expect(screen.getByText(/Your daily balance is full/)).toBeVisible()
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(1)
+        })
         expect(screen.queryByText(/Your daily balance is full/)).toBeNull()
         if (draft)
           expect(
@@ -165,7 +174,7 @@ describe("check-in method replacement feedback", () => {
             ),
           ).toBeVisible()
       } finally {
-        now.mockRestore()
+        vi.useRealTimers()
       }
     },
   )

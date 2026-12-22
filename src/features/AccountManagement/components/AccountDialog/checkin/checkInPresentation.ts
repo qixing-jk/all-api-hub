@@ -243,7 +243,7 @@ export function getCheckInRedetectionFeedbackPresentation(
     return {
       tone: "warning" as const,
       title: balanceFull
-        ? t("autoCheckin:providerFallback.openMindsFull")
+        ? t("autoCheckin:providerFallback.openMindsFullHint")
         : (feedback.selectedMethodUnavailableMessage ??
           t("messages.checkInRedetectDisabled")),
       description: joinFeedbackDescription(descriptionParts),

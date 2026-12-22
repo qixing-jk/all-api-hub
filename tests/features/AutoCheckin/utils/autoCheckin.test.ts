@@ -229,6 +229,22 @@ describe("autoCheckin utils", () => {
     },
   )
 
+  it("describes a full balance at the time of the skipped run without current advice", async () => {
+    const { t } = await createResourceTestI18n({ en: { autoCheckin } })
+    const result = {
+      status: CHECKIN_RESULT_STATUS.SKIPPED,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.DAILY_BALANCE_FULL,
+    } as const
+    for (const messageKey of [
+      undefined,
+      "autoCheckin:providerFallback.openMindsFull",
+    ]) {
+      expect(getAutoCheckinResultMessage(t, { ...result, messageKey })).toBe(
+        "The daily balance was full at check-in.",
+      )
+    }
+  })
+
   it("shows the reconnect action alongside the original failure only for a lost browser session", async () => {
     const { t } = await createResourceTestI18n({
       en: { autoCheckin, accountDialog },

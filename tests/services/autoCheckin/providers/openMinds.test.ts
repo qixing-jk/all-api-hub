@@ -12,6 +12,7 @@ import {
   applySiteAccountUpdates,
 } from "~/services/accounts/editing/accountDefaults"
 import { fetchApiResponse } from "~/services/apiTransport/request"
+import { buildAutoCheckinAccountSnapshot } from "~/services/checkin/autoCheckin/accountSnapshot"
 import { normalizeCheckInConfigV7 } from "~/services/checkin/autoCheckin/configuration/configCodec"
 import { hasConfirmedCheckInReplacement } from "~/services/checkin/autoCheckin/discovery/discovery"
 import { inspectCheckInMethods } from "~/services/checkin/autoCheckin/domain"
@@ -62,6 +63,18 @@ const checked = { ...available, claimed_today: true, available: 0 }
 const fetchMock = vi.mocked(fetchApiResponse)
 const detect = () =>
   provider().detect!({ account: site(), observedAt: Date.now() })
+const readStatusProof = async () => {
+  const result = await detect()
+  if (!("status" in result) || result.status?.outcome !== "known")
+    throw new Error("Expected a known status")
+  return result.status
+}
+const executionContext = () => ({
+  tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Background,
+  protectionBypassExecution: userCommandExecution(
+    PROTECTION_BYPASS_USER_COMMANDS.ManualCheckin,
+  ),
+})
 const run = async () => {
   const account = site()
   account.checkIn = normalizeCheckInConfigV7({
@@ -84,12 +97,7 @@ const run = async () => {
   return executeSelectedCheckIn({
     account,
     globalAutomaticExecutionEnabled: true,
-    context: {
-      tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Background,
-      protectionBypassExecution: userCommandExecution(
-        PROTECTION_BYPASS_USER_COMMANDS.ManualCheckin,
-      ),
-    },
+    context: executionContext(),
   })
 }
 
@@ -184,6 +192,67 @@ describe("OpenMinds daily balance top-up", () => {
     }
     expect(fetchMock).toHaveBeenCalledOnce()
   })
+  it("reports a full, unclaimed balance as a temporary skip in account readiness", async () => {
+    fetchMock.mockResolvedValue(response({ ...available, available: 0 }))
+    const account = site()
+    account.checkIn = normalizeCheckInConfigV7({
+      automaticExecutionEnabled: true,
+      selection: { mode: CHECK_IN_SELECTION_MODES.Automatic, methodId },
+      methodKnowledge: { methods: { [methodId]: await detect() } },
+    })
+    expect(buildAutoCheckinAccountSnapshot(account, "OpenMinds")).toMatchObject(
+      {
+        skipReason: "daily_balance_full",
+        isCheckedInToday: false,
+        providerAvailable: true,
+      },
+    )
+  })
+
+  it.each([
+    undefined,
+    { ...available, enabled: false },
+    checked,
+    { ...available, available: 0 },
+  ])(
+    "refuses a direct claim without eligible status proof %j",
+    async (body) => {
+      if (body) fetchMock.mockResolvedValueOnce(response(body))
+      const proof = body ? await readStatusProof() : undefined
+      fetchMock.mockClear()
+      await expect(
+        provider().checkIn(site(), {
+          ...executionContext(),
+          statusProof: proof,
+        }),
+      ).resolves.toMatchObject({
+        status: "failed",
+        reasonCode: "status_unavailable",
+      })
+      expect(fetchMock).not.toHaveBeenCalled()
+    },
+  )
+
+  it("submits and reads back a proven direct claim without an execution wrapper", async () => {
+    const proof = await readStatusProof()
+    fetchMock
+      .mockClear()
+      .mockResolvedValueOnce(response({ amount: 2 }))
+      .mockResolvedValueOnce(response(checked))
+    await expect(
+      provider().checkIn(site(), {
+        ...executionContext(),
+        statusProof: proof,
+      }),
+    ).resolves.toMatchObject({
+      status: "success",
+      awards: [{ amount: { value: "2" } }],
+    })
+    expect(
+      fetchMock.mock.calls.map(([, init]) => init.options?.method),
+    ).toEqual(["POST", "GET"])
+  })
+
   it("persists full eligibility independently of the UI language", async () => {
     fetchMock.mockResolvedValue(response({ ...available, available: 0 }))
     const knowledge = await detect()

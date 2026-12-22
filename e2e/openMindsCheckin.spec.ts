@@ -9,7 +9,10 @@ import {
   getAccountManagementListItemTestId,
 } from "~/features/AccountManagement/testIds"
 import { AUTO_CHECKIN_STORAGE_KEYS } from "~/services/core/storageKeys"
-import { CHECKIN_RESULT_STATUS } from "~/types/autoCheckin"
+import {
+  CHECKIN_RESULT_STATUS,
+  type AutoCheckinStatus,
+} from "~/types/autoCheckin"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
 import {
   createStoredAccount,
@@ -20,7 +23,7 @@ import {
   stubLlmMetadataIndex,
 } from "~~/e2e/utils/commonUserFlows"
 import {
-  getPlasmoStorageRawValue,
+  getPlasmoStorageJsonValue,
   getServiceWorker,
 } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
@@ -226,16 +229,22 @@ for (const scenario of Object.values(SCENARIO)) {
     await page.evaluate((hash) => {
       location.hash = hash
     }, MENU_ITEM_IDS.AUTO_CHECKIN)
+    const readResult = async () => {
+      const status = await getPlasmoStorageJsonValue<AutoCheckinStatus>(
+        worker,
+        AUTO_CHECKIN_STORAGE_KEYS.AUTO_CHECKIN_STATUS,
+      )
+      return status?.perAccount?.[id]
+    }
+    // A reused profile may already contain a skipped result for this account.
+    const previousTimestamp = (await readResult())?.timestamp
     await page.getByRole("button", { name: "Run now", exact: true }).click()
     await expect
       .poll(
         async () => {
-          const raw = await getPlasmoStorageRawValue(
-            worker,
-            AUTO_CHECKIN_STORAGE_KEYS.AUTO_CHECKIN_STATUS,
-          )
-          return typeof raw === "string"
-            ? JSON.parse(raw).perAccount?.[id]?.status
+          const current = await readResult()
+          return current?.timestamp !== previousTimestamp
+            ? current?.status
             : undefined
         },
         { timeout: 15000 },
@@ -267,7 +276,7 @@ for (const scenario of Object.values(SCENARIO)) {
         ? "This site currently has check-in turned off"
         : expired
           ? "Sign in to this site with this account"
-          : "Your daily balance is full"
+          : "The daily balance was full at check-in."
       await expect(result).toContainText(expected)
       expect(calls.filter((call) => call.startsWith("POST"))).toHaveLength(
         expired ? 1 : 0,
@@ -293,7 +302,9 @@ for (const scenario of Object.values(SCENARIO)) {
       await readiness.click()
       await expect(result).toBeVisible()
       if (!revisit) await capture("readiness")
-      await expect(result).toContainText(expected)
+      await expect(result).toContainText(
+        disabled ? expected : "Use some and claim again later today.",
+      )
       await expect(result).toContainText(
         disabled ? "Disabled" : "Temporarily unavailable",
       )
@@ -331,7 +342,9 @@ for (const scenario of Object.values(SCENARIO)) {
               { id: "narrow", width: 390, height: 844, theme: "dark" },
             ],
           })
-          await expect.soft(panel).not.toContainText(expected)
+          await expect
+            .soft(panel)
+            .not.toContainText("Your daily balance is full")
           await page.keyboard.press("Escape")
           await expect(dialog).toBeHidden()
           await page.evaluate((hash) => {
@@ -341,6 +354,9 @@ for (const scenario of Object.values(SCENARIO)) {
           expect(calls).toHaveLength(previousCalls)
         }
         await expect(result).toContainText(expected)
+        await expect(result).not.toContainText(
+          "Use some and claim again later today.",
+        )
         await expect.soft(result).toContainText("Ready to run")
         const panel = page.getByRole("tabpanel", { name: /Account readiness/ })
         const captureReadiness = (suffix: string) =>
@@ -473,7 +489,7 @@ async function verifyLocalizedFullBalance(
         id: "openminds-full-result-zh",
         extensionDir,
       })
-      await expect(localResult).toContainText(copy)
+      await expect(localResult).toContainText("签到时每日额度已满。")
     }
     await localized.close()
   }
