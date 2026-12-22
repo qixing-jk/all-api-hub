@@ -107,13 +107,20 @@ export async function retryAccount(
   const manualRetryConfig =
     retryPreferences.autoCheckin ?? DEFAULT_PREFERENCES.autoCheckin
   const manualRetryStrategy = manualRetryConfig?.retryStrategy
-  const result = (await revalidateCheckinGrants([account], [outcome]))[0]!
-    .result
+  const { outcomes, changedSubjects } = await revalidateCheckinGrants(
+    [account],
+    [outcome],
+  )
+  const result = outcomes[0]!.result
   const { result: retryOutcome } = await autoCheckinStorage.updateStatus(
     (current) => {
-      const currentResults = selectCurrentRunResults(current?.perAccount, {
-        [result.accountId]: result,
-      })
+      const currentResults = selectCurrentRunResults(
+        current?.perAccount,
+        {
+          [result.accountId]: result,
+        },
+        changedSubjects,
+      )
       const selectedResult = currentResults[result.accountId]!
       const perAccount: Record<string, CheckinAccountResult> = {
         ...(current?.perAccount ?? {}),

@@ -66,14 +66,18 @@ export interface RunAccountCheckinOptions {
 export type AccountCheckinExecutionOutcome = {
   result: CheckinAccountResult
   reused?: true
+  /** Transient only. Recovery can replace the account before the grant. */
+  matchesGrantSubject?: (current: SiteAccount) => boolean
 }
 
 /** Check the execution subjects once per batch, just before publishing history. */
 export async function revalidateCheckinGrants(
   accounts: readonly SiteAccount[],
   outcomes: AccountCheckinExecutionOutcome[],
-): Promise<AccountCheckinExecutionOutcome[]> {
-  if (!outcomes.some(({ result }) => result.awards?.length)) return outcomes
+) {
+  const changedSubjects = new Set<string>()
+  if (!outcomes.some((outcome) => outcome.matchesGrantSubject))
+    return { outcomes, changedSubjects }
   const original = new Map(accounts.map((account) => [account.id, account]))
   const latest = new Map(
     (await accountQueries.getAllAccounts()).map((account) => [
@@ -81,18 +85,16 @@ export async function revalidateCheckinGrants(
       account,
     ]),
   )
-  return outcomes.map((outcome) => {
-    const { accountId, accountName, awards, timestamp } = outcome.result
+  const verified = outcomes.map((outcome): AccountCheckinExecutionOutcome => {
+    if (!outcome.matchesGrantSubject) return outcome
+    const { accountId, accountName, timestamp } = outcome.result
     const before = original.get(accountId)
     const current = latest.get(accountId)
+    if (before && !outcome.matchesGrantSubject(before))
+      changedSubjects.add(accountId)
     // A storage read failure alone must not erase a confirmed grant.
-    if (
-      !awards?.length ||
-      !before ||
-      !current ||
-      hasSameAccountRequestIdentity(current, before)
-    )
-      return outcome
+    if (!current || outcome.matchesGrantSubject(current)) return outcome
+    changedSubjects.add(accountId)
     const reasonCode = AUTO_CHECKIN_SKIP_REASON.ACCOUNT_UNAVAILABLE
     return {
       ...outcome,
@@ -106,6 +108,7 @@ export async function revalidateCheckinGrants(
       },
     }
   })
+  return { outcomes: verified, changedSubjects }
 }
 
 /** Confirmation owns grant-day attribution; observation time still orders result history. */
@@ -345,6 +348,16 @@ export async function executeAccountCheckin(
         : {}),
     })
 
+    const outcome: AccountCheckinExecutionOutcome = {
+      result,
+      ...(execution.reused ? { reused: true } : {}),
+      ...(result.awards?.length
+        ? {
+            matchesGrantSubject: (current: SiteAccount) =>
+              hasSameAccountRequestIdentity(current, account),
+          }
+        : {}),
+    }
     const completed =
       providerResult.status === CHECKIN_RESULT_STATUS.SUCCESS ||
       providerResult.status === CHECKIN_RESULT_STATUS.ALREADY_CHECKED
@@ -362,7 +375,7 @@ export async function executeAccountCheckin(
         confirmation?.kind === CHECK_IN_CONFIRMATION_KINDS.Unavailable ||
         confirmation?.kind === CHECK_IN_CONFIRMATION_KINDS.Unsupported
       )
-        return { result, ...(execution.reused ? { reused: true } : {}) }
+        return outcome
       let persisted: boolean
       if (confirmation?.kind === CHECK_IN_CONFIRMATION_KINDS.Observed) {
         const observed = confirmation.status
@@ -434,7 +447,7 @@ export async function executeAccountCheckin(
         status: providerResult.status,
         message: providerResult.rawMessage ?? providerResult.messageKey ?? "",
       })
-      return { result, ...(execution.reused ? { reused: true } : {}) }
+      return outcome
     }
 
     logger.warn("Check-in failed", {
@@ -443,7 +456,7 @@ export async function executeAccountCheckin(
       status: providerResult.status,
       message: providerResult.rawMessage ?? providerResult.messageKey ?? "",
     })
-    return { result, ...(execution.reused ? { reused: true } : {}) }
+    return outcome
   } catch (error) {
     const executionFailure =
       error instanceof CheckInExecutionError ? error : null

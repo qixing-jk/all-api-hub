@@ -452,10 +452,8 @@ export async function runCheckins(options: {
       expectedMethodIdsByAccount: options.expectedMethodIdsByAccount,
     })
 
-    const checkinOutcomes = await revalidateCheckinGrants(
-      runnableAccounts,
-      attempts,
-    )
+    const { outcomes: checkinOutcomes, changedSubjects } =
+      await revalidateCheckinGrants(runnableAccounts, attempts)
     for (const outcome of checkinOutcomes) {
       results[outcome.result.accountId] = outcome.result
       if (isSuccessfulCheckinStatus(outcome.result.status)) {
@@ -517,6 +515,7 @@ export async function runCheckins(options: {
         const currentResults = selectCurrentRunResults(
           current?.perAccount,
           results,
+          changedSubjects,
         )
         const retryStrategy = config.retryStrategy
         const retryState = preserveGenericRetryLedger

@@ -20,6 +20,7 @@ import {
   SCOPE_SELECTION_KINDS,
 } from "~/services/amounts/financialConstants"
 import { accountAward } from "~/services/checkin/autoCheckin/awards"
+import { prepareAutomaticCheckIn } from "~/services/checkin/autoCheckin/discovery/automaticDiscovery"
 import { CheckInExecutionError } from "~/services/checkin/autoCheckin/errors"
 import { accountCheckinRunWorkflow } from "~/services/checkin/autoCheckin/execution/runAccountWorkflow"
 import { autoCheckinScheduler } from "~/services/checkin/autoCheckin/scheduling/schedulerCore"
@@ -64,6 +65,7 @@ describe("dailyBatch", () => {
     "after manual write",
     "after batch write",
     "after retry write",
+    "automatic recovery",
   ])(
     "checks a late grant against the account before publishing history (%s)",
     async (run) => {
@@ -98,20 +100,31 @@ describe("dailyBatch", () => {
         getReadiness: () => ({ ready: true }),
       })
       const afterWrite = run.startsWith("after")
+      const recovered = run === "automatic recovery"
+      const latest = structuredClone(account)
+      if (run !== "same identity") latest.account_info.id = "other-user"
+      if (recovered) {
+        mockedMethods.executeSelectedCheckIn.mockResolvedValueOnce({
+          kind: "skipped",
+          reason: "method_unsupported",
+        })
+        mockedAccountStorage.getAccountById.mockResolvedValueOnce(latest)
+        vi.mocked(prepareAutomaticCheckIn)
+          .mockResolvedValueOnce({ account, discovered: false })
+          .mockResolvedValueOnce({ account: latest, discovered: true })
+      }
       const readback = run === "batch" || run === "after batch write"
       const writer = readback
         ? mockedAccountStorage.prepareAccountForSelectedCheckIn
         : mockedAccountStorage.markAccountAsSiteCheckedIn
       writer.mockImplementationOnce(async () => {
-        const latest = structuredClone(account)
-        if (run !== "same identity") latest.account_info.id = "other-user"
         mockedAccountStorage.getAllAccounts.mockResolvedValue(
           run === "read unavailable" ? [] : [latest],
         )
         mockedAccountStorage.getAccountById.mockResolvedValue(
           run === "read unavailable" ? null : latest,
         )
-        if (afterWrite) return readback ? account : true
+        if (afterWrite || recovered) return readback ? account : true
         return readback ? null : false
       })
       mockedMethods.executeSelectedCheckIn.mockImplementationOnce(async () => {
@@ -138,7 +151,28 @@ describe("dailyBatch", () => {
           completedAt: Date.now(),
         }
       })
-      if (run === "after retry write") {
+      if (afterWrite || recovered) {
+        schedulerTestState.storedStatus = {
+          perAccount: {
+            [account.id]: {
+              accountId: account.id,
+              accountName: "Original",
+              methodId,
+              timestamp: Date.now() - 1,
+              status: "success",
+              awards: [grant],
+              executionReceiptId: "previous",
+              awardExecutionReceiptIds: ["previous"],
+            },
+          },
+        }
+      }
+      if (recovered) {
+        await runCheckinsForTest({ runType: AUTO_CHECKIN_RUN_TYPE.DAILY })
+        expect(
+          mockedMethods.executeSelectedCheckIn.mock.calls[1]?.[0].account,
+        ).toEqual(latest)
+      } else if (run === "after retry write") {
         mockedAccountStorage.getAccountById.mockResolvedValueOnce(account)
         mockedUserPreferences.getPreferences.mockResolvedValue({
           autoCheckin: {
@@ -152,6 +186,7 @@ describe("dailyBatch", () => {
           },
         })
         schedulerTestState.storedStatus = {
+          ...schedulerTestState.storedStatus,
           retryState: {
             day: formatLocalDayKey(),
             pendingAccountIds: [account.id],
@@ -164,8 +199,9 @@ describe("dailyBatch", () => {
       else await retryAccountForTest(account.id)
       expect(writer).toHaveBeenCalledOnce()
       const saved = schedulerTestState.storedStatus.perAccount[account.id]
-      if (run === "same identity" || run === "read unavailable") {
+      if (run === "same identity" || run === "read unavailable" || recovered) {
         expect(saved).toMatchObject({ status: "success", awards: [grant] })
+        expect(saved.awardExecutionReceiptIds).toEqual(["original"])
       } else {
         expect(saved).toMatchObject({
           status: "skipped",
@@ -173,6 +209,7 @@ describe("dailyBatch", () => {
         })
         expect(saved.awards).toBeUndefined()
         expect(saved.executionReceiptId).toBeUndefined()
+        expect(saved.awardExecutionReceiptIds).toBeUndefined()
         expect(mockedAccountStorage.refreshAccount).not.toHaveBeenCalled()
       }
     },

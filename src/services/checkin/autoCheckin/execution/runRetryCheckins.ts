@@ -166,10 +166,11 @@ export async function runRetryCheckins(
     outcomes.push(outcome)
   }
 
-  for (const outcome of await revalidateCheckinGrants(
+  const { outcomes: verified, changedSubjects } = await revalidateCheckinGrants(
     attemptedAccounts,
     outcomes,
-  )) {
+  )
+  for (const outcome of verified) {
     const { accountId } = outcome.result
     // This account spent one of the day's attempts, whatever the outcome.
     if (!outcome.reused) attemptedAccountIds.push(accountId)
@@ -193,6 +194,7 @@ export async function runRetryCheckins(
       const currentResults = selectCurrentRunResults(
         current?.perAccount,
         updates,
+        changedSubjects,
       )
       const perAccount: Record<string, CheckinAccountResult> = {
         ...(current?.perAccount ?? {}),
