@@ -801,11 +801,21 @@ export async function executeSelectedCheckIn(
     const attempt = {
       input: next,
       promise: executeSelectedCheckInOnce(next)
-        .then((result) =>
-          result.kind === CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Executed
-            ? { ...result, executionReceiptId }
-            : result,
-        )
+        .then((result) => {
+          if (result.kind !== CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Executed)
+            return result
+          // Already registered waiters retain this receipt through their group.
+          // A new command after a definite manual failure gets its own attempt.
+          if (
+            result.result.status === CHECKIN_RESULT_STATUS.FAILED &&
+            next.context.protectionBypassExecution.kind ===
+              PROTECTION_BYPASS_EXECUTION_KINDS.UserCommand &&
+            activeAccountExecutions.get(next.account.id) === group
+          ) {
+            activeAccountExecutions.delete(next.account.id)
+          }
+          return { ...result, executionReceiptId }
+        })
         .catch((error) => {
           throw new CheckInExecutionError(error)
         }),
@@ -814,14 +824,28 @@ export async function executeSelectedCheckIn(
     return attempt.promise
   }
   try {
+    const start = async (): Promise<ExecuteSelectedCheckInResult> => {
+      if (group.attempt)
+        return continueAfterAccountExecution(input, group.attempt, execute)
+      // Reload after waiting for capacity, before the first provider read.
+      if (!input.batchQueue || !input.revalidateAccount) return execute(input)
+      let latest
+      try {
+        latest = await input.revalidateAccount()
+      } catch {
+        return accountStateWriteFailure()
+      }
+      if (!latest || !hasSameCheckInAccountIdentity(input.account, latest)) {
+        return {
+          kind: CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Skipped,
+          reason: CHECK_IN_EXECUTION_SKIP_REASONS.AccountUnavailable,
+        }
+      }
+      return execute({ ...input, account: latest })
+    }
     // Register before waiting for batch capacity. A manual check-in can run
     // meanwhile, and its receipt must survive until this caller observes it.
-    const admit = () =>
-      accountExecutionQueue.run(input.account.id, () =>
-        group.attempt
-          ? continueAfterAccountExecution(input, group.attempt, execute)
-          : execute(input),
-      )
+    const admit = () => accountExecutionQueue.run(input.account.id, start)
     return await (input.batchQueue
       ? input.batchQueue.run(input.account.id, admit)
       : admit())
@@ -829,7 +853,10 @@ export async function executeSelectedCheckIn(
     // Keep the last attempt (including a rejection) until every overlapping
     // caller has observed it. A later independent command starts a new group.
     group.pendingCallers--
-    if (group.pendingCallers === 0) {
+    if (
+      group.pendingCallers === 0 &&
+      activeAccountExecutions.get(input.account.id) === group
+    ) {
       activeAccountExecutions.delete(input.account.id)
     }
   }

@@ -8,6 +8,7 @@ import {
 import { getLoginProviderClaimedByAnother } from "~/services/accountLogin/providerClaims"
 import { accountCheckInState } from "~/services/accounts/accountStorage/accountCheckInState"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
+import { hasSameAccountRequestIdentity } from "~/services/accounts/identity/accountIdentity"
 import {
   CHECK_IN_CONFIRMATION_KINDS,
   matchesCheckInSiteDay,
@@ -210,14 +211,19 @@ export async function executeAccountCheckin(
     ) {
       // This result proves the old method stopped before POST. Recover at most
       // once; failed or uncertain mutation results never enter this path.
-      const latest = await accountQueries.getAccountById(account.id)
-      const prepared = latest
-        ? await prepareAutomaticCheckIn({
-            account: latest,
-            context,
-            isAutomaticExecutionEnabled: () => isAutomaticExecutionEnabled(),
-          })
-        : { account: null, discovered: false }
+      const recover = async () => {
+        const latest = await accountQueries.getAccountById(account.id)
+        return latest && hasSameAccountRequestIdentity(latest, account)
+          ? prepareAutomaticCheckIn({
+              account: latest,
+              context,
+              isAutomaticExecutionEnabled: () => isAutomaticExecutionEnabled(),
+            })
+          : { account: null, discovered: false }
+      }
+      const prepared = await (batchQueue
+        ? batchQueue.run(account.id, recover)
+        : recover())
       if (!prepared.account) {
         execution = {
           kind: CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Blocked,

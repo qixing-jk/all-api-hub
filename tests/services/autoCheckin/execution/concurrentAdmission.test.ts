@@ -10,6 +10,7 @@ import { executeSelectedCheckIn } from "~/services/checkin/autoCheckin/methods"
 import { autoCheckinMethodRegistry } from "~/services/checkin/autoCheckin/providers"
 import type { AutoCheckinProviderOutcome } from "~/services/checkin/autoCheckin/providers/types"
 import { replaceCheckInMethodStatus } from "~/services/checkin/autoCheckin/state"
+import { createKeyedTaskQueue } from "~/services/core/keyedTaskQueue"
 import {
   PROTECTION_BYPASS_AUTOMATIC_TRIGGERS,
   PROTECTION_BYPASS_FEATURES,
@@ -225,6 +226,54 @@ it.each([true, false])(
       kind: "executed",
       result: { status: "uncertain" },
     })
+  },
+)
+
+it("keeps a waiting batch receipt without swallowing a later manual retry", async () => {
+  const { input, checkIn, completion } = setup()
+  const batchQueue = createKeyedTaskQueue({ concurrency: 1 })
+  const hold = deferred<void>()
+  const blocker = batchQueue.run("blocker", () => hold.promise)
+  const waiting = executeSelectedCheckIn({
+    ...input,
+    context: dailyContext,
+    batchQueue,
+  })
+  completion.resolve({ status: "failed" })
+  const failed = await executeSelectedCheckIn(input)
+  const retry = await executeSelectedCheckIn(input)
+  hold.resolve()
+  await blocker
+  expect(await waiting).toMatchObject({ ...failed, reused: true })
+  expect(failed).toMatchObject({
+    kind: "executed",
+    result: { status: "failed" },
+  })
+  expect(retry).toMatchObject({
+    kind: "executed",
+    result: { status: "success" },
+  })
+  expect(checkIn).toHaveBeenCalledTimes(2)
+})
+
+it.each(["removed", "changed", "error"])(
+  "skips provider reads after batch admission if account is %s",
+  async (mode) => {
+    const { input, status, checkIn, completion } = setup()
+    completion.resolve({ status: "success" })
+    const result = await executeSelectedCheckIn({
+      ...input,
+      batchQueue: createKeyedTaskQueue(),
+      revalidateAccount: async () => {
+        if (mode === "error") throw new Error("storage")
+        return mode === "removed"
+          ? null
+          : { ...input.account, site_url: "https://changed.invalid" }
+      },
+    })
+    expect(status).not.toHaveBeenCalled()
+    expect(checkIn).not.toHaveBeenCalled()
+    expect(result.kind).not.toBe("executed")
   },
 )
 

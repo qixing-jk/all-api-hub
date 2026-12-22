@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
 import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import { RuntimeActionIds } from "~/constants/runtimeActions"
 import { SITE_TYPES } from "~/constants/siteType"
+import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import type { ConfirmedAward } from "~/services/amounts/awards"
 import {
   ASSET_KINDS,
@@ -759,6 +760,72 @@ describe("dailyBatch", () => {
     expect(schedulerTestState.storedStatus.pendingRetry).toBe(false)
 
     vi.useRealTimers()
+  })
+
+  it.each(["removed", "replaced"])(
+    "does not probe a %s account during discovery recovery",
+    async (mode) => {
+      const account = buildSiteAccount({ checkIn: runnableCheckIn() })
+      vi.mocked(accountQueries.getAccountById).mockResolvedValueOnce(
+        mode === "removed"
+          ? null
+          : { ...account, site_url: "https://replacement.invalid" },
+      )
+      mockedMethods.executeSelectedCheckIn.mockResolvedValueOnce({
+        kind: "skipped",
+        reason: "method_unsupported",
+      })
+      const outcome = await accountCheckinRunWorkflow.runAccountCheckin(
+        account,
+        "name",
+        TEMP_WINDOW_REQUEST_SOURCES.Background,
+        SCHEDULED_EXECUTION,
+        { allowAutomaticDiscovery: true },
+      )
+      expect(prepareAutomaticCheckIn).not.toHaveBeenCalled()
+      expect(outcome.result.reasonCode).toBe("account_unavailable")
+    },
+  )
+
+  it("bounds recovery discovery after an unsupported selection", async () => {
+    const accounts = Array.from({ length: 40 }, (_, index) =>
+      buildSiteAccount({ id: String(index), checkIn: runnableCheckIn() }),
+    )
+    onTestFinished(() => {
+      vi.mocked(accountQueries.getAccountById).mockReset()
+    })
+    vi.mocked(accountQueries.getAccountById).mockImplementation(
+      async (id) => accounts[Number(id)] ?? null,
+    )
+    mockedMethods.executeSelectedCheckIn.mockResolvedValue({
+      kind: "skipped",
+      reason: "method_unsupported",
+    })
+    const hold = createDeferred<void>()
+    let active = 0
+    let peak = 0
+    vi.mocked(prepareAutomaticCheckIn).mockImplementation(
+      async ({ account, isAutomaticExecutionEnabled }) => {
+        await isAutomaticExecutionEnabled()
+        peak = Math.max(peak, ++active)
+        await hold.promise
+        active--
+        return { account, discovered: false }
+      },
+    )
+    const run = accountCheckinRunWorkflow.runAccountCheckins({
+      accounts,
+      accountDisplayNameById: new Map(),
+      tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Background,
+      protectionBypassExecution: SCHEDULED_EXECUTION,
+      loginProviderOwners: new Map(),
+      allowAutomaticDiscovery: true,
+    })
+    await vi.waitFor(() => expect(active).toBeGreaterThanOrEqual(32))
+    hold.resolve()
+    await run
+    expect(peak).toBe(32)
+    expect(prepareAutomaticCheckIn).toHaveBeenCalledTimes(40)
   })
 
   it("bounds daily method discovery before checking eligible accounts", async () => {
