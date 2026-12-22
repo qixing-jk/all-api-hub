@@ -73,6 +73,47 @@ function renderList(
 }
 
 describe("RepairAccountCoverageList", () => {
+  it("shows timeout recovery guidance on the affected account", () => {
+    renderList({
+      filteredResults: [
+        buildResult({
+          outcome: ACCOUNT_KEY_REPAIR_OUTCOMES.Failed,
+          timedOut: true,
+        }),
+      ],
+    })
+    expect(
+      screen.getByText(/timed out.*check the site or proxy and try again/i),
+    ).toBeVisible()
+    expect(screen.queryByText(/refresh the key list/i)).not.toBeInTheDocument()
+  })
+
+  it("shows the later provider error alongside timeout guidance", () => {
+    renderList({
+      filteredResults: [
+        buildResult({
+          outcome: ACCOUNT_KEY_REPAIR_OUTCOMES.Failed,
+          timedOut: true,
+          errorMessage: "HTTP 429",
+          requirementResults: [
+            {
+              requirement: requirement("alpha"),
+              outcome: ACCOUNT_KEY_RECONCILIATION_OUTCOMES.Uncertain,
+              failure: {
+                code: ACCOUNT_KEY_RESOURCE_FAILURE_CODES.MutationStateUncertain,
+              },
+            },
+          ],
+        }),
+      ],
+    })
+    expect(screen.getByText(/timed out.*refresh the key list/i)).toBeVisible()
+    expect(screen.getByText(/HTTP 429/)).toBeVisible()
+    expect(
+      screen.getByText(/rate limit reached.*try again later/i),
+    ).toBeVisible()
+  })
+
   it("offers an explicit foreground continuation for input-required accounts", async () => {
     const user = userEvent.setup()
     const onContinue = vi.fn()

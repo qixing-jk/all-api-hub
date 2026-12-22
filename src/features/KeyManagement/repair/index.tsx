@@ -6,11 +6,14 @@ import { CompactMultiSelect } from "~/components/ui/CompactMultiSelect"
 import { useUserPreferencesContext } from "~/contexts/UserPreferencesContext"
 import { ManagedSiteTokenBatchExportDialog } from "~/features/KeyManagement/batchExport/ManagedSiteTokenBatchExportDialog"
 import { RepairInvalidKeysDeleteConfirm } from "~/features/KeyManagement/repair/RepairInvalidKeysDeleteConfirm"
+import { RepairKeyVerification } from "~/features/KeyManagement/repair/RepairKeyVerification"
 import {
   canContinueRepairWithUserInput,
   filterRepairInvalidResources,
   filterRepairResults,
   getRepairOutcomeCounts,
+  getRepairRetryTargets,
+  needsRepairAttention,
   REPAIR_RESULT_VIEWS,
   type RepairResultView,
 } from "~/features/KeyManagement/repair/repairMissingKeysDialogHelpers"
@@ -23,6 +26,7 @@ import { RepairRenameOption } from "~/features/KeyManagement/repair/RepairRename
 import { useInvalidKeyDeletion } from "~/features/KeyManagement/repair/useInvalidKeyDeletion"
 import { useRepairCreatedKeyManagedSiteImport } from "~/features/KeyManagement/repair/useRepairCreatedKeyManagedSiteImport"
 import { useRepairMissingKeysJob } from "~/features/KeyManagement/repair/useRepairMissingKeysJob"
+import { useRepairVerificationAccounts } from "~/features/KeyManagement/repair/useRepairVerificationAccounts"
 import { KEY_MANAGEMENT_TEST_IDS } from "~/features/KeyManagement/testIds"
 import ManagedSiteTypeSwitcher from "~/features/ManagedSiteWidgets/ManagedSiteTypeSwitcher"
 import { AccountKeyProvisioningDialog } from "~/features/TokenProvisioning/creation/AccountKeyProvisioningDialog"
@@ -30,7 +34,11 @@ import { canCreateAccountKeyResources } from "~/services/accounts/keys/keyProduc
 import { getManagedSiteLabel } from "~/services/managedSites/utils/managedSite"
 import type { DisplaySiteData } from "~/types"
 import type { AccountKeyRepairOutcome } from "~/types/accountKeyAutoProvisioning"
-import { ACCOUNT_KEY_REPAIR_JOB_STATES } from "~/types/accountKeyAutoProvisioning"
+import {
+  ACCOUNT_KEY_AUTO_PROVISION_MODES,
+  ACCOUNT_KEY_REPAIR_JOB_STATES,
+  IDLE_ACCOUNT_KEY_REPAIR_JOB_ID,
+} from "~/types/accountKeyAutoProvisioning"
 
 interface RepairMissingKeysDialogProps {
   isOpen: boolean
@@ -41,13 +49,12 @@ interface RepairMissingKeysDialogProps {
 }
 
 /**
- * Modal dialog showing the background progress of the "ensure at least one key" job.
+ * Shares selection and settings across account key checks and retries.
  */
 export function RepairMissingKeysDialog(props: RepairMissingKeysDialogProps) {
   const { isOpen, onClose, accounts, startOnOpen, initialAccountId } = props
   const { t } = useTranslation(["keyManagement", "common"])
   const { managedSiteType } = useUserPreferencesContext()
-
   const [searchTerm, setSearchTerm] = useState("")
   const [interactiveAccountId, setInteractiveAccountId] = useState<
     string | null
@@ -75,15 +82,7 @@ export function RepairMissingKeysDialog(props: RepairMissingKeysDialogProps) {
       enabledAccounts.some((account) => account.id === id),
     )
   }, [selectedAccountIds, initialAccountId, enabledAccounts])
-  useEffect(() => {
-    if (!isOpen) setSelectedAccountIds(null)
-    else if (selectedAccountIds === null && accountIds.length > 0)
-      setSelectedAccountIds(accountIds)
-  }, [isOpen, selectedAccountIds, accountIds])
-  const [hasStartedRepairInSession, setHasStartedRepairInSession] =
-    useState(false)
-  const [hasSeenRunningRepairInSession, setHasSeenRunningRepairInSession] =
-    useState(false)
+  const [runningJobId, setRunningJobId] = useState<string | null>(null)
   const [previousResultJobId, setPreviousResultJobId] = useState<string | null>(
     null,
   )
@@ -114,9 +113,16 @@ export function RepairMissingKeysDialog(props: RepairMissingKeysDialogProps) {
 
   const visibleResults = useMemo(() => {
     if (!progress) return []
-    return progress.results.filter(
+    const results = progress.results.filter(
       (result) => !disabledAccountIds.has(result.accountId),
     )
+    if (progress.state !== ACCOUNT_KEY_REPAIR_JOB_STATES.Running) {
+      results.sort(
+        (a, b) =>
+          Number(needsRepairAttention(b)) - Number(needsRepairAttention(a)),
+      )
+    }
+    return results
   }, [disabledAccountIds, progress])
 
   const invalidResources = useMemo(() => {
@@ -158,6 +164,7 @@ export function RepairMissingKeysDialog(props: RepairMissingKeysDialogProps) {
     return getRepairOutcomeCounts(visibleResults)
   }, [visibleResults])
 
+  const isRunning = progress?.state === ACCOUNT_KEY_REPAIR_JOB_STATES.Running
   const isTerminalProgress =
     progress?.state === ACCOUNT_KEY_REPAIR_JOB_STATES.Completed ||
     progress?.state === ACCOUNT_KEY_REPAIR_JOB_STATES.Failed ||
@@ -185,8 +192,8 @@ export function RepairMissingKeysDialog(props: RepairMissingKeysDialogProps) {
   const isPreviousResult =
     Boolean(progress) &&
     isTerminalProgress &&
-    ((!hasStartedRepairInSession && !hasSeenRunningRepairInSession) ||
-      progress?.jobId === previousResultJobId)
+    progress?.jobId !== runningJobId &&
+    (previousResultJobId === null || progress?.jobId === previousResultJobId)
   const shouldShowPreviousResultSummary =
     isPreviousResult && !isPreviousResultExpanded
   const shouldShowCheckSetup =
@@ -199,7 +206,13 @@ export function RepairMissingKeysDialog(props: RepairMissingKeysDialogProps) {
     (!isPreviousResult || isPreviousResultExpanded)
   const shouldShowReadonlyPreviousResult =
     Boolean(progress) && isPreviousResult && isPreviousResultExpanded
+  const showRetryOptions = !isRunning && !shouldShowReadonlyPreviousResult
   const statusProgress = shouldShowPreviousResultSummary ? null : progress
+  const getVerificationAccount = useRepairVerificationAccounts(
+    isOpen && isTerminalProgress && !isPreviousResult,
+    enabledAccounts,
+    visibleResults,
+  )
 
   const repairCreatedImport = useRepairCreatedKeyManagedSiteImport({
     accounts,
@@ -211,12 +224,32 @@ export function RepairMissingKeysDialog(props: RepairMissingKeysDialogProps) {
     t,
   })
 
-  const handleStartRepair = () => {
-    if (!accountIds.length) return
-    setHasStartedRepairInSession(true)
-    setPreviousResultJobId(progress?.jobId ?? null)
+  const { retryIds, resumeIds } = useMemo(() => {
+    if (!showRetryOptions || !isTerminalProgress)
+      return { retryIds: [], resumeIds: [] }
+    return getRepairRetryTargets(
+      accountIds,
+      visibleResults,
+      progress?.state === ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled
+        ? progress.resumableAccountIds
+        : undefined,
+    )
+  }, [
+    accountIds,
+    isTerminalProgress,
+    progress,
+    showRetryOptions,
+    visibleResults,
+  ])
+  const startDisabled = !accountIds.length
+  const handleStartRepair = (runIds: string[]) => {
+    if (!runIds.length) return
+    setActiveView(REPAIR_RESULT_VIEWS.AccountCoverage)
+    setSearchTerm("")
+    setOutcomeFilter(null)
+    setPreviousResultJobId(progress?.jobId ?? IDLE_ACCOUNT_KEY_REPAIR_JOB_ID)
     setIsPreviousResultExpanded(false)
-    void handleStartAudit()
+    void handleStartAudit(runIds)
   }
 
   useEffect(() => {
@@ -225,8 +258,6 @@ export function RepairMissingKeysDialog(props: RepairMissingKeysDialogProps) {
       setSearchTerm("")
       setOutcomeFilter(null)
       setActiveView(REPAIR_RESULT_VIEWS.AccountCoverage)
-      setHasStartedRepairInSession(false)
-      setHasSeenRunningRepairInSession(false)
       setPreviousResultJobId(null)
       setIsPreviousResultExpanded(false)
       resetInvalidResourceDeletionState()
@@ -241,13 +272,24 @@ export function RepairMissingKeysDialog(props: RepairMissingKeysDialogProps) {
   }, [isOpen, startOnOpen])
 
   useEffect(() => {
-    if (progress?.state === ACCOUNT_KEY_REPAIR_JOB_STATES.Running) {
-      setHasStartedRepairInSession(true)
-      setHasSeenRunningRepairInSession(true)
+    // Keep this job and its selection across a background wait. Closing a
+    // finished result returns subsequent visits to the usual history view.
+    if (!isOpen) {
+      if (!isRunning) {
+        setRunningJobId(null)
+        setSelectedAccountIds(null)
+      }
+      return
+    }
+    if (selectedAccountIds === null && accountIds.length > 0) {
+      setSelectedAccountIds(accountIds)
+    }
+    if (isRunning && progress) {
+      setRunningJobId(progress.jobId)
       setPreviousResultJobId(null)
       setIsPreviousResultExpanded(true)
     }
-  }, [progress?.state])
+  }, [accountIds, isOpen, isRunning, progress, selectedAccountIds])
 
   const renameOption = (
     <RepairRenameOption
@@ -270,10 +312,7 @@ export function RepairMissingKeysDialog(props: RepairMissingKeysDialogProps) {
         }))}
         selected={accountIds}
         onChange={setSelectedAccountIds}
-        disabled={
-          isStarting ||
-          progress?.state === ACCOUNT_KEY_REPAIR_JOB_STATES.Running
-        }
+        disabled={isStarting || isRunning}
       />
     </div>
   )
@@ -291,19 +330,31 @@ export function RepairMissingKeysDialog(props: RepairMissingKeysDialogProps) {
         panelClassName="sm:max-w-3xl"
         header={
           <div className="space-y-density-1 pr-10">
-            <div className="gap-y-density-2 flex flex-wrap items-center gap-x-2">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-density-2">
               <h2 className="text-base font-semibold">
                 {t("repairMissingKeys.title")}
               </h2>
               <RepairMissingKeysStatusBadge progress={statusProgress} t={t} />
             </div>
-            <p className="dark:text-secondary-foreground text-muted-foreground text-sm">
+            <p className="text-sm text-muted-foreground dark:text-secondary-foreground">
               {t("repairMissingKeys.description")}
             </p>
           </div>
         }
         footer={
-          shouldShowReadonlyPreviousResult ? (
+          shouldShowCheckSetup ? (
+            <Button
+              type="button"
+              className="w-full sm:w-auto"
+              loading={isStarting}
+              disabled={startDisabled}
+              onClick={() => void handleStartRepair(accountIds)}
+            >
+              {isStarting
+                ? t("common:status.starting")
+                : t("keyManagement:repairMissingKeys.actions.start")}
+            </Button>
+          ) : shouldShowReadonlyPreviousResult ? (
             <div className="flex justify-end">
               <Button
                 type="button"
@@ -314,11 +365,9 @@ export function RepairMissingKeysDialog(props: RepairMissingKeysDialogProps) {
                 {t("repairMissingKeys.previousResult.backToSetup")}
               </Button>
             </div>
-          ) : shouldShowProgressDetails && progress ? (
-            <p className="dark:text-secondary-foreground text-muted-foreground text-xs">
-              {progress.state === ACCOUNT_KEY_REPAIR_JOB_STATES.Running
-                ? t("repairMissingKeys.runningNote")
-                : t("repairMissingKeys.historyNote")}
+          ) : isRunning ? (
+            <p className="text-xs text-muted-foreground dark:text-secondary-foreground">
+              {t("repairMissingKeys.runningNote")}
             </p>
           ) : null
         }
@@ -327,8 +376,6 @@ export function RepairMissingKeysDialog(props: RepairMissingKeysDialogProps) {
 
         {shouldShowCheckSetup ? (
           <RepairMissingKeysSetupCard
-            isStarting={isStarting}
-            isStartDisabled={!accountIds.length}
             accountScope={accountScope}
             previousResultSummary={
               shouldShowPreviousResultSummary ? (
@@ -339,48 +386,55 @@ export function RepairMissingKeysDialog(props: RepairMissingKeysDialogProps) {
               ) : null
             }
             renameOption={renameOption}
-            onStartRepair={handleStartRepair}
             t={t}
           />
         ) : null}
 
         {shouldShowProgressDetails && progress ? (
           <div className="space-y-density-4">
-            {progress.state !== ACCOUNT_KEY_REPAIR_JOB_STATES.Running &&
-            !shouldShowReadonlyPreviousResult
-              ? accountScope
-              : null}
-            {progress.state !== ACCOUNT_KEY_REPAIR_JOB_STATES.Running &&
-            !shouldShowReadonlyPreviousResult
-              ? renameOption
-              : null}
+            {showRetryOptions ? (
+              <details className="open:space-y-density-3">
+                <summary className="cursor-pointer text-sm font-medium text-secondary-foreground">
+                  {t("repairMissingKeys.scope.edit", {
+                    total: accountIds.length,
+                  })}
+                </summary>
+                {accountScope}
+                {renameOption}
+              </details>
+            ) : null}
 
             <RepairMissingKeysProgressCard
               progress={progress}
               isCancelling={isCancelling}
               isStarting={isStarting}
-              isStartDisabled={!accountIds.length}
+              isStartDisabled={startDisabled}
               onCancelAudit={() => void handleCancelAudit()}
-              onStartAudit={handleStartRepair}
+              onStartAudit={() => handleStartRepair(accountIds)}
+              selectedCount={accountIds.length}
+              resumeCount={resumeIds.length}
+              onResume={() => handleStartRepair(resumeIds)}
+              retryCount={retryIds.length}
+              onRetryFailed={() => handleStartRepair(retryIds)}
               actions={shouldShowReadonlyPreviousResult ? null : undefined}
               t={t}
             />
 
             {repairCreatedImport.createdReferenceCount > 0 ? (
               <div
-                className="dark:bg-background/40 border-border bg-surface-subtle/70 space-y-density-3 py-density-3 rounded-lg border px-3"
+                className="space-y-density-3 rounded-lg border border-border bg-surface-subtle/70 px-3 py-density-3 dark:bg-background/40"
                 data-testid={
                   KEY_MANAGEMENT_TEST_IDS.repairCreatedManagedSiteImportCard
                 }
               >
-                <div className="gap-y-density-3 flex flex-wrap items-start justify-between gap-x-3">
-                  <div className="space-y-density-1 min-w-0">
+                <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-density-3">
+                  <div className="min-w-0 space-y-density-1">
                     <div className="text-sm font-medium">
                       {t(
                         "keyManagement:repairMissingKeys.managedSiteImport.title",
                       )}
                     </div>
-                    <div className="dark:text-secondary-foreground text-muted-foreground text-xs">
+                    <div className="text-xs text-muted-foreground dark:text-secondary-foreground">
                       {t(
                         "keyManagement:repairMissingKeys.managedSiteImport.target",
                         {
@@ -390,7 +444,7 @@ export function RepairMissingKeysDialog(props: RepairMissingKeysDialogProps) {
                       )}
                     </div>
                   </div>
-                  <div className="gap-y-density-2 flex flex-wrap gap-x-2">
+                  <div className="flex flex-wrap gap-x-2 gap-y-density-2">
                     <ManagedSiteTypeSwitcher
                       ariaLabel={t(
                         "keyManagement:repairMissingKeys.managedSiteImport.changeTarget",
@@ -460,7 +514,22 @@ export function RepairMissingKeysDialog(props: RepairMissingKeysDialogProps) {
             ) : null}
 
             <RepairMissingKeysResultsPanel
+              isRunning={isRunning}
+              isStopped={
+                progress.state === ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled ||
+                progress.interrupted
+              }
               continuableAccountIds={continuableAccountIds}
+              renderVerification={(result) => {
+                const account = getVerificationAccount(result)
+                return account ? (
+                  <RepairKeyVerification
+                    key={`${result.siteType}:${result.siteUrlOrigin}`}
+                    account={account}
+                    t={t}
+                  />
+                ) : null
+              }}
               onContinue={setInteractiveAccountId}
               activeView={activeView}
               deleteResultMessage={deleteResultMessage}
@@ -500,7 +569,7 @@ export function RepairMissingKeysDialog(props: RepairMissingKeysDialogProps) {
       {isOpen && interactiveAccount ? (
         <AccountKeyProvisioningDialog
           account={interactiveAccount}
-          mode="all-groups"
+          mode={ACCOUNT_KEY_AUTO_PROVISION_MODES.AllGroups}
           onClose={() => setInteractiveAccountId(null)}
         />
       ) : null}

@@ -42,9 +42,6 @@ import {
   PROTECTION_BYPASS_USER_COMMANDS,
 } from "~/services/protectionBypass/contracts"
 import type { DisplaySiteData } from "~/types"
-import { normalizeUrlForOriginKey } from "~/utils/core/urlParsing"
-
-export const ALL_ACCOUNT_CONCURRENCY = 4
 
 export const AUTOMATIC_INVENTORY_EXECUTION =
   createAutomaticProtectionBypassExecution(
@@ -320,16 +317,3 @@ export const readScopeInventory = async (
   session.listScopeInventory
     ? await session.listScopeInventory(options)
     : { scopes: await session.listScopes(options) }
-
-export const groupAccountsByOrigin = (accounts: readonly DisplaySiteData[]) => {
-  const groups = new Map<string, DisplaySiteData[]>()
-  accounts.forEach((account) => {
-    const origin = normalizeUrlForOriginKey(account.baseUrl, {
-      stripTrailingSlashes: false,
-    })
-    const group = groups.get(origin)
-    if (group) group.push(account)
-    else groups.set(origin, [account])
-  })
-  return [...groups.values()]
-}

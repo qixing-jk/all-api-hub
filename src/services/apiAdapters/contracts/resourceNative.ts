@@ -261,6 +261,8 @@ export type ResourceFailure = {
   message?: string
   /** Adapter-sanitized upstream identifier safe for the affected user's private UI. */
   upstreamCode?: string
+  /** The transport reported HTTP 429, independently of the provider's own code. */
+  rateLimited?: boolean
   fieldIssues?: readonly ResourceFieldIssue[]
 }
 

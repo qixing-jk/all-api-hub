@@ -1,4 +1,5 @@
 import { resolveRepairCreatedRuntimeSecret } from "~/services/accounts/accountKeyAutoProvisioning/repairCreatedRuntimeSecrets"
+import { getOriginKey } from "~/services/accounts/accountKeyAutoProvisioning/repairOrigin"
 import {
   buildAccountKeyResourceRuntimeKey,
   buildAccountKeyResourceRuntimeKeyId,
@@ -33,7 +34,6 @@ import {
 import { getErrorMessage } from "~/utils/core/error"
 import { createLogger } from "~/utils/core/logger"
 import { sanitizeSensitiveErrorText } from "~/utils/core/sanitizeSensitiveErrorText"
-import { normalizeUrlForOriginKey } from "~/utils/core/urlParsing"
 
 const logger = createLogger("RepairCreatedKeyBatchImport")
 const RUNTIME_KEY_RESOLUTION_CONCURRENCY = 4
@@ -100,12 +100,6 @@ const getReceiptKey = (targetFingerprint: string, ref: AccountKeyResourceRef) =>
 
 const getAccountLabel = (accountName: string, accountId: string) =>
   accountName.trim() || accountId
-
-const getOriginKey = (siteUrl: string) =>
-  normalizeUrlForOriginKey(siteUrl, {
-    lowerCase: true,
-    stripTrailingSlashes: false,
-  })
 
 const buildBlockedReference = (
   reference: Pick<

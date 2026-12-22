@@ -8,7 +8,10 @@ import {
   type ResourceFailure,
 } from "~/services/apiAdapters/contracts/accountKeyResource"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
-import { runAbortableTask } from "~/services/apiTransport/abortableTask"
+import {
+  isTimeoutError,
+  runAbortableTask,
+} from "~/services/apiTransport/abortableTask"
 import { deleteWithLinkedChannelCleanup } from "~/services/managedSites/linkedChannelCleanup"
 import type {
   AccountKeyRepairDeleteInvalidResourcesRequest,
@@ -16,14 +19,14 @@ import type {
   AccountKeyRepairProgress,
 } from "~/types/accountKeyAutoProvisioning"
 import { ACCOUNT_KEY_REPAIR_MUTATION_OUTCOMES } from "~/types/accountKeyAutoProvisioning"
-import { normalizeUrlForOriginKey } from "~/utils/core/urlParsing"
 
+import { getOriginKey } from "./repairOrigin"
 import { getControlledAccountKeyResourceFailure } from "./repairRequestValidation"
 
 const INVALID_RESOURCE_DELETE_OPERATION_TIMEOUT_MS = 30_000
 
 const mapInvalidDeleteFailure = (error: unknown): ResourceFailure =>
-  error instanceof DOMException && error.name === "TimeoutError"
+  isTimeoutError(error)
     ? {
         code: ACCOUNT_KEY_RESOURCE_FAILURE_CODES.MutationStateUncertain,
         message: error.message,
@@ -70,10 +73,7 @@ export async function deleteInvalidRepairResources(
     if (
       !account ||
       account.site_type !== resource.siteType ||
-      normalizeUrlForOriginKey(account.site_url, {
-        lowerCase: true,
-        stripTrailingSlashes: false,
-      }) !== resource.siteUrlOrigin ||
+      getOriginKey(account.site_url) !== resource.siteUrlOrigin ||
       !currentInvalidByRef.has(
         buildAccountKeyResourceRuntimeKeyId(resource.ref),
       ) ||

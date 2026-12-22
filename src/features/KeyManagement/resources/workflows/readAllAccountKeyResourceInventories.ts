@@ -1,16 +1,13 @@
 import type { OpenResourceSession } from "~/features/KeyManagement/resources/workflows/accountKeyResourceControllerTypes"
-import {
-  ALL_ACCOUNT_CONCURRENCY,
-  awaitAbortable,
-  groupAccountsByOrigin,
-} from "~/features/KeyManagement/resources/workflows/accountKeyResourceWorkflowSupport"
+import { awaitAbortable } from "~/features/KeyManagement/resources/workflows/accountKeyResourceWorkflowSupport"
+import { createAccountBatchQueue } from "~/services/accounts/accountBatch"
 import type {
   AccountKeyResourceFacts,
   AccountKeyScope,
 } from "~/services/apiAdapters/contracts/accountKeyResource"
 import { collectAccountKeyResourceInventory } from "~/services/apiAdapters/nativeResources/accountKeyResourceInventory"
-import { mapSettledWithConcurrency } from "~/services/apiAdapters/nativeResources/concurrency"
 import type { DisplaySiteData } from "~/types"
+import { normalizeUrlForOriginKey } from "~/utils/core/urlParsing"
 
 type AccountInventory = {
   rows: AccountKeyResourceFacts[]
@@ -51,21 +48,17 @@ export async function readAllAccountKeyResourceInventories({
     return { rows, scope }
   }
 
-  const groups = groupAccountsByOrigin(accounts)
-  const settled = await mapSettledWithConcurrency(
-    groups,
-    ALL_ACCOUNT_CONCURRENCY,
-    async (group) => {
-      for (const account of group) {
+  const queue = createAccountBatchQueue()
+  await Promise.all(
+    accounts.map((account) => {
+      const origin = normalizeUrlForOriginKey(account.baseUrl, {
+        stripTrailingSlashes: false,
+      })
+      return queue.run(origin, async () => {
+        if (signal.aborted) return
         const [result] = await Promise.allSettled([readAccount(account)])
         onSettled(account, result)
-      }
-    },
+      })
+    }),
   )
-  settled.forEach((result, index) => {
-    if (result.status === "fulfilled") return
-    groups[index]?.forEach((account) =>
-      onSettled(account, { status: "rejected", reason: result.reason }),
-    )
-  })
 }

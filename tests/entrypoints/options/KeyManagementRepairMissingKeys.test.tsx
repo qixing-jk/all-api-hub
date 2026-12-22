@@ -945,7 +945,7 @@ describe("KeyManagement repair missing keys entry point", () => {
     ).not.toBeInTheDocument()
   })
 
-  it("uses processed eligible totals for progress UI", async () => {
+  it("includes skipped accounts in both progress totals", async () => {
     sendRuntimeActionMessageMock.mockImplementation(async (message: any) => {
       if (message === AccountKeyRepairMessageTypes.GetProgress) {
         return { success: true, data: idleProgress }
@@ -973,15 +973,15 @@ describe("KeyManagement repair missing keys entry point", () => {
       )
     })
 
-    expect(screen.getByText("3 / 3")).toBeInTheDocument()
+    expect(screen.getByText("5 / 5")).toBeInTheDocument()
     expect(screen.queryByText(/5\/3/)).not.toBeInTheDocument()
 
     const progressBar = screen.getByRole("progressbar", {
       name: "keyManagement:repairMissingKeys.progressLabel",
     })
-    expect(progressBar).toHaveAttribute("aria-valuetext", "3/3 (100%)")
-    expect(progressBar).toHaveAttribute("aria-valuemax", "3")
-    expect(progressBar).toHaveAttribute("aria-valuenow", "3")
+    expect(progressBar).toHaveAttribute("aria-valuetext", "5/5 (100%)")
+    expect(progressBar).toHaveAttribute("aria-valuemax", "5")
+    expect(progressBar).toHaveAttribute("aria-valuenow", "5")
   })
 
   it("shows the none-auth skip reason for skipped accounts", async () => {

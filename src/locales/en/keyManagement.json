@@ -1043,9 +1043,13 @@
     "action": "Check and repair",
     "actions": {
       "cancel": "Cancel check",
-      "rerun": "Check again",
+      "rerun": "Check selected ({{total}})",
+      "resume": "Resume unfinished and failed ({{total}})",
+      "retryFailed": "Retry failed ({{total}})",
       "start": "Start check and fill gaps"
     },
+    "activeSites": "Active sites: {{total}}",
+    "activity": "Elapsed {{elapsed}} · Skipped {{skipped}}",
     "deleteConfirm": {
       "confirm": "Delete selected keys",
       "description": "These keys will also be deleted from their sites and cannot be restored through the extension. Confirm they are no longer needed.",
@@ -1068,8 +1072,8 @@
       "upstreamRejected": "The site rejected the request. Correct the issue described in its response, then retry.",
       "validationFailed": "Review the required key settings, correct them, and retry."
     },
-    "historyNote": "This shows the previous check result. No job is currently running, and you can rerun the check.",
     "initialNotice": "Check selected accounts group by group and create missing keys where supported. Groups that already have usable keys are skipped.",
+    "interrupted": "Background check interrupted",
     "invalidKeys": {
       "badge": "Invalid",
       "deleteFailed": "Failed to delete invalid keys",
@@ -1139,8 +1143,11 @@
       "title": "Previous check result available",
       "view": "View previous result"
     },
+    "processed": "Processed",
     "progressChecked": "Checked",
     "progressLabel": "Progress",
+    "rateLimited": "Rate limit reached. Try again later.",
+    "readTimeout": "Reading keys timed out. Check the site or proxy and try again.",
     "remoteWriteNotice": "This action may create new keys on the corresponding sites. It will not automatically delete any keys.",
     "renameOption": {
       "helper": "Only applies to keys created automatically by the extension. During the check, their names will follow the current group.",
@@ -1169,6 +1176,7 @@
     "runningNote": "This job runs in the background. You can close this dialog and check later, or cancel it from the progress card.",
     "scope": {
       "allSelected": "All accounts selected",
+      "edit": "Accounts and options ({{total}})",
       "label": "Accounts to check"
     },
     "searchLabel": "Search",
@@ -1182,17 +1190,22 @@
       "completed": "Completed",
       "needsAttention": "Action needed"
     },
+    "stopped": "The check stopped. Changes already sent may still take effect. Refresh the key list before retrying.",
+    "stoppedEmpty": "The check stopped before any account results were available.",
     "summary": {
       "completedNeedsAttention": "Check complete, but some results need attention. See the details below.",
       "completedWithSkipped": "Check complete. Some accounts could not be handled automatically; see the reasons below.",
       "healthy": "Check complete. No issues need attention."
     },
+    "timeoutGuidance": "A write timed out and may have taken effect. Refresh the key list before retrying.",
+    "timeoutTotal": "Timed out {{total}}",
     "title": "Check account keys",
     "views": {
       "accountCoverage": "Account results",
       "invalidKeys": "Invalid keys",
       "label": "Result view"
-    }
+    },
+    "waiting": "Waiting for the first result…"
   },
   "resetStatusFilter": "Reset status filter",
   "searchPlaceholder": "Search names, full keys, or visible key prefixes/suffixes...",

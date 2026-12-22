@@ -1,4 +1,4 @@
-import type { Locator, Route } from "@playwright/test"
+import type { Locator, Page, Route } from "@playwright/test"
 
 import { OPTIONS_PAGE_PATH } from "~/constants/extensionPages"
 import { SITE_TYPES } from "~/constants/siteType"
@@ -1464,6 +1464,331 @@ test("filters keys by search query and shows the no-results state", async ({
   await expect(page.getByRole("heading", { name: "Beta Key" })).toBeVisible()
 })
 
+async function openAccountKeyCheck(page: Page) {
+  await page.getByRole("button", { name: "Key tools", exact: true }).click()
+  await page
+    .getByRole("menuitem", { name: "Check and repair", exact: true })
+    .click()
+}
+
+async function openExistingKeyCheck(
+  page: Page,
+  extensionId: string,
+  accountId: string,
+) {
+  await page.goto(
+    `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}#keys?accountId=${accountId}`,
+  )
+  await waitForExtensionRoot(page)
+  await expect(
+    page.getByRole("heading", { name: "Existing Key" }),
+  ).toBeVisible()
+  await openAccountKeyCheck(page)
+  return page.getByRole("dialog").filter({ hasText: "Check account keys" })
+}
+
+test("resumes a stalled account key check after cancellation and worker loss", async ({
+  context,
+  extensionDir,
+  extensionId,
+  page,
+}) => {
+  const worker = await getServiceWorker(context)
+  const baseUrl = "https://slow-check.example.invalid"
+  const account = createStoredAccount({
+    site_name: "Test site",
+    site_url: baseUrl,
+  })
+  await seedStoredAccounts(worker, [account])
+  await stubNewApiSiteRoutes(context, {
+    baseUrl,
+    groups: { default: { desc: "Default", ratio: 1 } },
+    initialTokens: [createStubApiToken()],
+  })
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.setViewportSize({ width: 1280, height: 800 })
+  const dialog = await openExistingKeyCheck(page, extensionId, account.id)
+  const capture = (id: string) =>
+    captureVisualViews({
+      page,
+      extensionDir,
+      ready: dialog,
+      captureTarget: dialog,
+      id,
+    })
+  await expect(
+    dialog.getByRole("button", { name: "Timeout and concurrency" }),
+  ).toHaveCount(0)
+  await capture("repair-setup")
+  let stalled = 0
+  const { promise: gate, resolve: release } = createDeferred<void>()
+  const writes: string[] = []
+  await context.route(`${baseUrl}/**`, async (route) => {
+    const request = route.request()
+    if (request.method() !== "GET") {
+      writes.push(request.method())
+      await route.abort()
+      return
+    }
+    if (new URL(request.url()).pathname === "/api/token/" && stalled < 2) {
+      stalled++
+      await gate
+      await route.abort()
+      return
+    }
+    await route.fallback()
+  })
+  const resume = dialog.getByRole("button", {
+    name: "Resume unfinished and failed (1)",
+  })
+  try {
+    await dialog
+      .getByRole("button", { name: "Start check and fill gaps" })
+      .click()
+    await expect.poll(() => stalled).toBe(1)
+    await expect(dialog.getByText("0 / 1")).toBeVisible()
+    await expect(
+      dialog.getByText("Waiting for the first result…"),
+    ).toBeVisible()
+    await expect(dialog.getByText(/Elapsed .* · Skipped 0/)).toBeVisible()
+    await capture("repair-running")
+    await dialog.getByRole("button", { name: "Cancel check" }).click()
+    await expect(dialog.getByText("Cancelled", { exact: true })).toBeVisible()
+    await capture("repair-cancelled")
+    await expect(
+      dialog.getByText(/stopped before any account results/),
+    ).toBeVisible()
+    await resume.click()
+    await expect.poll(() => stalled).toBe(2)
+    await expect(dialog.getByText(/Timeout per/)).toHaveCount(0)
+    const session = await context.newCDPSession(page)
+    try {
+      await session.send("ServiceWorker.enable")
+      await session.send("ServiceWorker.stopAllWorkers")
+    } finally {
+      await session.detach()
+    }
+    await expect(dialog.getByText("Background check interrupted")).toBeVisible({
+      timeout: 15_000,
+    })
+    await expect(resume).toBeVisible()
+    await capture("repair-interrupted")
+  } finally {
+    release()
+  }
+  await resume.click()
+  await expect(
+    dialog.getByText("Check complete. No issues need attention."),
+  ).toBeVisible()
+  await capture("repair-recovered")
+  expect(writes).toEqual([])
+})
+
+test("refreshes a timed-out write in place without issuing another write", async ({
+  context,
+  extensionId,
+  page,
+}) => {
+  const worker = await getServiceWorker(context)
+  const baseUrl = "https://verify-write.example.invalid"
+  const account = createStoredAccount({
+    site_name: "Write verification",
+    site_url: baseUrl,
+  })
+  await seedStoredAccounts(worker, [account])
+  await stubNewApiSiteRoutes(context, {
+    baseUrl,
+    groups: {
+      default: { desc: "Default", ratio: 1 },
+      alpha: { desc: "Alpha", ratio: 1 },
+    },
+    initialTokens: [createStubApiToken()],
+  })
+  const dialog = await openExistingKeyCheck(page, extensionId, account.id)
+  const { promise: gate, resolve: release } = createDeferred<void>()
+  const writes: string[] = []
+  let reads = 0
+  // Fire the actual pending step guard only once the POST is in flight.
+  // The request tests cover the full ten minutes with a virtual clock.
+  const expireStep = await worker.evaluateHandle(() => {
+    const original = globalThis.setTimeout
+    let expire: (() => void) | undefined
+    globalThis.setTimeout = new Proxy(original, {
+      apply(target, receiver, args) {
+        if (args[1] === 600_000) expire = args[0]
+        return Reflect.apply(target, receiver, args)
+      },
+    })
+    return () => {
+      globalThis.setTimeout = original
+      if (!expire) throw new Error("Missing step guard")
+      expire()
+    }
+  })
+  await context.route(`${baseUrl}/**`, async (route) => {
+    const request = route.request()
+    if (request.method() !== "GET") {
+      writes.push(request.method())
+      await gate
+      await route.abort().catch(() => {})
+      return
+    }
+    if (new URL(request.url()).pathname === "/api/token/") reads++
+    await route.fallback()
+  })
+  try {
+    await dialog
+      .getByRole("button", { name: "Start check and fill gaps" })
+      .click()
+    const row = dialog.getByTestId(getRepairAccountResultTestId(account.id))
+    const refresh = row.getByRole("button", { name: "Refresh Key List" })
+    await expect.poll(() => writes).toEqual(["POST"])
+    await expireStep.evaluate((expire) => expire())
+    await expect(refresh).toBeVisible()
+    const before = reads
+    await refresh.click()
+    await expect(row.getByRole("status")).toContainText("Existing Key")
+    expect(reads).toBeGreaterThan(before)
+    await expect(
+      dialog.getByRole("button", { name: /Retry failed/ }),
+    ).toHaveCount(0)
+    // A different options tab can move the account while these results stay open.
+    await seedStoredAccounts(worker, [
+      { ...account, site_url: "https://moved.example.invalid" },
+    ])
+    await expect(refresh).toHaveCount(0)
+    await expect(row.getByRole("status")).toHaveCount(0)
+    await seedStoredAccounts(worker, [account])
+    await expect(refresh).toBeVisible()
+    await expect(row.getByRole("status")).toHaveCount(0)
+    await seedStoredAccounts(worker, [
+      { ...account, site_type: SITE_TYPES.VELOERA },
+    ])
+    await expect(refresh).toHaveCount(0)
+    expect(writes).toEqual(["POST"])
+  } finally {
+    release()
+  }
+})
+
+test("retries only failed accounts and keeps the original selection", async ({
+  context,
+  page,
+  extensionDir,
+  extensionId,
+}) => {
+  const worker = await getServiceWorker(context)
+  const slow = createStoredAccount({
+    id: "slow",
+    site_name: "Slow site",
+    site_url: "https://slow.example.invalid",
+  })
+  const healthy = createStoredAccount({
+    id: "healthy",
+    site_name: "Healthy site",
+    site_url: "https://healthy.example.invalid",
+  })
+  await seedStoredAccounts(worker, [slow, healthy])
+  for (const account of [slow, healthy]) {
+    await stubNewApiSiteRoutes(context, {
+      baseUrl: account.site_url,
+      groups: { default: { desc: "Default", ratio: 1 } },
+      initialTokens: [createStubApiToken()],
+    })
+  }
+  await page.setViewportSize({ width: 1280, height: 800 })
+  const dialog = await openExistingKeyCheck(page, extensionId, slow.id)
+  await dialog.getByRole("button", { name: "Select all", exact: true }).click()
+  const { promise: gate, resolve: release } = createDeferred<void>()
+  let stalled = false
+  let healthyReads = 0
+  await context.route(`${healthy.site_url}/**`, async (route) => {
+    if (new URL(route.request().url()).pathname === "/api/token/")
+      healthyReads++
+    await route.fallback()
+  })
+  await context.route(`${slow.site_url}/**`, async (route) => {
+    if (!stalled && new URL(route.request().url()).pathname === "/api/token/") {
+      stalled = true
+      await gate
+      await route.fulfill({
+        status: 429,
+        json: { success: false, message: "Too many requests" },
+      })
+      return
+    }
+    await route.fallback()
+  })
+  const retry = dialog.getByRole("button", { name: "Retry failed (1)" })
+  const selected = dialog.getByRole("button", { name: "Check selected (2)" })
+  const slowRow = dialog.getByTestId(getRepairAccountResultTestId(slow.id))
+  const healthyRow = dialog.getByTestId(
+    getRepairAccountResultTestId(healthy.id),
+  )
+  try {
+    await dialog
+      .getByRole("button", { name: "Start check and fill gaps" })
+      .click()
+    await expect(healthyRow).toBeVisible()
+    await expect(dialog.getByText("1 / 2")).toBeVisible()
+    await expect(retry).toHaveCount(0)
+    release()
+    await expect(retry).toBeVisible()
+    await expect(slowRow).toContainText(/try again later/i)
+    expect(healthyReads).toBeGreaterThan(0)
+    expect((await slowRow.boundingBox())?.y).toBeLessThan(
+      (await healthyRow.boundingBox())?.y ?? 0,
+    )
+    await captureVisualViews({
+      page,
+      extensionDir,
+      ready: retry,
+      captureTarget: dialog,
+      id: "retry-selected",
+    })
+  } finally {
+    release()
+  }
+  const before = healthyReads
+  await page.setViewportSize({ width: 390, height: 700 })
+  await retry.scrollIntoViewIfNeeded()
+  await expect(retry).toBeInViewport()
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: retry,
+    captureTarget: dialog,
+    id: "retry-narrow",
+  })
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await retry.click()
+  await expect(
+    dialog.getByText("Check complete. No issues need attention."),
+  ).toBeVisible()
+  await expect(slowRow).toBeVisible()
+  await expect(healthyRow).toHaveCount(0)
+  expect(healthyReads).toBe(before)
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: selected,
+    captureTarget: dialog,
+    id: "retry-subset",
+  })
+  await dialog.getByText("Accounts and options (2)").click()
+  await expect(dialog.getByRole("checkbox")).toBeChecked()
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: selected,
+    captureTarget: dialog,
+    id: "retry-expanded",
+  })
+  await selected.click()
+  await expect(healthyRow).toBeVisible()
+  expect(healthyReads).toBeGreaterThan(before)
+})
+
 test("repairs missing account keys, deletes invalid resources, and records managed imports", async ({
   context,
   extensionId,
@@ -1541,10 +1866,7 @@ test("repairs missing account keys, deletes invalid resources, and records manag
     page.getByRole("heading", { name: "Legacy Group Key" }),
   ).toBeVisible()
 
-  await page.getByRole("button", { name: "Key tools", exact: true }).click()
-  await page
-    .getByRole("menuitem", { name: "Check and repair", exact: true })
-    .click()
+  await openAccountKeyCheck(page)
   await expect(
     page.getByRole("heading", { name: "Check account keys" }),
   ).toBeVisible()

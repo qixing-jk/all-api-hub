@@ -12,6 +12,7 @@ import {
   ACCOUNT_KEY_REPAIR_MUTATION_OUTCOMES,
   ACCOUNT_KEY_REPAIR_OUTCOMES,
   ACCOUNT_KEY_REPAIR_PROGRESS_SCHEMA_VERSION,
+  IDLE_ACCOUNT_KEY_REPAIR_JOB_ID,
 } from "~/types/accountKeyAutoProvisioning"
 import { sendRuntimeMessage } from "~/utils/browser/runtimeMessages"
 import { createLogger } from "~/utils/core/logger"
@@ -47,7 +48,7 @@ const createEmptySummary = (): AccountKeyRepairProgress["summary"] => ({
 function createIdleProgress(): AccountKeyRepairProgress {
   return {
     schemaVersion: ACCOUNT_KEY_REPAIR_PROGRESS_SCHEMA_VERSION,
-    jobId: "idle",
+    jobId: IDLE_ACCOUNT_KEY_REPAIR_JOB_ID,
     state: ACCOUNT_KEY_REPAIR_JOB_STATES.Idle,
     totals: {
       enabledAccounts: 0,
@@ -103,7 +104,24 @@ export class AccountKeyRepairProgressStore {
     return { progress, persisted: this.queueProgressReplacement(progress) }
   }
 
-  async recordResult(result: AccountKeyRepairAccountResult): Promise<void> {
+  /** Commit the exclusion before dispatch so worker loss cannot make a write replayable. */
+  async excludeFromResume(accountId: string) {
+    await this.update((prev) =>
+      prev.resumableAccountIds?.includes(accountId)
+        ? {
+            ...prev,
+            resumableAccountIds: prev.resumableAccountIds.filter(
+              (id) => id !== accountId,
+            ),
+          }
+        : null,
+    )
+  }
+
+  async recordResult(
+    result: AccountKeyRepairAccountResult,
+    activeOrigins?: number,
+  ): Promise<void> {
     await this.update((prev) => {
       const nextResults = [...prev.results, result]
 
@@ -170,6 +188,10 @@ export class AccountKeyRepairProgressStore {
       return {
         ...prev,
         results: nextResults,
+        resumableAccountIds: prev.resumableAccountIds?.filter(
+          (id) => id !== result.accountId,
+        ),
+        ...(activeOrigins !== undefined ? { activeOrigins } : {}),
         summary: {
           ...nextSummary,
           requirements:

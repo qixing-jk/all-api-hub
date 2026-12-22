@@ -14,6 +14,10 @@ export type AccountKeyAutoProvisionMode =
   (typeof ACCOUNT_KEY_AUTO_PROVISION_MODES)[keyof typeof ACCOUNT_KEY_AUTO_PROVISION_MODES]
 
 export const ACCOUNT_KEY_REPAIR_PROGRESS_SCHEMA_VERSION = 2 as const
+export const IDLE_ACCOUNT_KEY_REPAIR_JOB_ID = "idle"
+
+/** Last resort for a provider step that never settles. No per-request repair timer. */
+export const ACCOUNT_KEY_REPAIR_STEP_TIMEOUT_MS = 10 * 60_000
 
 export const ACCOUNT_KEY_REPAIR_JOB_STATES = {
   Idle: "idle",
@@ -157,8 +161,7 @@ export interface AccountKeyRepairRecordManagedSiteImportResultsRequest {
   items: AccountKeyRepairManagedSiteImportResultItem[]
 }
 
-export interface AccountKeyRepairManagedSiteImportReceipt
-  extends AccountKeyRepairManagedSiteImportResultItem {
+export interface AccountKeyRepairManagedSiteImportReceipt extends AccountKeyRepairManagedSiteImportResultItem {
   targetFingerprint: string
   updatedAt: number
 }
@@ -170,6 +173,7 @@ export interface AccountKeyRepairAccountResult {
   siteUrlOrigin: string
   outcome: AccountKeyRepairOutcome
   skipReason?: AccountKeyRepairSkipReason
+  timedOut?: boolean
   /** Controlled account-key resource failure retained for repair UI disclosure. */
   failure?: ResourceFailure
   /** Fallback for non-resource exceptions. */
@@ -188,6 +192,12 @@ export interface AccountKeyRepairProgress {
   schemaVersion: typeof ACCOUNT_KEY_REPAIR_PROGRESS_SCHEMA_VERSION
   jobId: string
   state: AccountKeyRepairJobState
+  /** A persisted running job lost its background worker. */
+  interrupted?: boolean
+  /** Occupied origin queues at the last scheduling boundary. */
+  activeOrigins?: number
+  /** Unfinished accounts with no attempted writes. Never infer safety from a missing result. */
+  resumableAccountIds?: string[]
   startedAt?: number
   updatedAt?: number
   finishedAt?: number

@@ -3586,9 +3586,15 @@ describe("useAccountKeyResourceController", () => {
     const openedScopes: string[] = []
     let active = 0
     let maximumActive = 0
-    const accounts = Array.from({ length: 6 }, (_, index) =>
-      createAccount(`account-${index + 1}`),
-    )
+    const accounts = Array.from({ length: 33 }, (_, index) => ({
+      ...createAccount(`account-${index + 1}`),
+      baseUrl: `https://site-${index}.example.invalid`,
+    }))
+    // A second account on the first origin must wait behind every queued site.
+    accounts.splice(1, 0, {
+      ...createAccount("repeat"),
+      baseUrl: "https://site-0.example.invalid/path",
+    })
     const openNativeResources = vi.fn((input: any) =>
       Promise.resolve({
         resolveDefaultScope: vi.fn().mockResolvedValue({
@@ -3623,10 +3629,13 @@ describe("useAccountKeyResourceController", () => {
     )
 
     await waitFor(() => expect(openedScopes).toHaveLength(accounts.length))
-    expect(openedScopes).toEqual(
-      accounts.map((account) => `scope-${account.id}`),
-    )
-    expect(maximumActive).toBeLessThanOrEqual(4)
+    expect(openedScopes).toEqual([
+      ...accounts
+        .filter((account) => account.id !== "repeat")
+        .map((account) => `scope-${account.id}`),
+      "scope-repeat",
+    ])
+    expect(maximumActive).toBe(32)
   })
 
   it("isolates all-account failures and reports completion progress", async () => {

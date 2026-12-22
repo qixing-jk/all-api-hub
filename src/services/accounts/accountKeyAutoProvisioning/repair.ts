@@ -1,3 +1,4 @@
+import { ACCOUNT_BATCH_CONCURRENCY } from "~/services/accounts/accountBatch"
 import { accountPresentation } from "~/services/accounts/accountStorage/accountPresentation"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import {
@@ -9,6 +10,7 @@ import {
   INVENTORY_SECRET_AVAILABILITIES,
 } from "~/services/apiAdapters/contracts/inventorySecret"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
+import { runAbortableTask } from "~/services/apiTransport/abortableTask"
 import type { SiteAccount } from "~/types"
 import { AuthTypeEnum } from "~/types"
 import type {
@@ -33,7 +35,6 @@ import { createLogger } from "~/utils/core/logger"
 import {
   createEmptyAccountItemResults,
   executeAccountKeyRepair,
-  getOriginKey,
 } from "./accountRepairExecution"
 import { deleteInvalidRepairResources } from "./deleteInvalidRepairResources"
 import {
@@ -45,6 +46,7 @@ import {
   discardRepairCreatedRuntimeSecrets,
   resetRepairCreatedRuntimeSecrets,
 } from "./repairCreatedRuntimeSecrets"
+import { getOriginKey } from "./repairOrigin"
 import { AccountKeyRepairProgressStore } from "./repairProgressStore"
 import {
   ACCOUNT_KEY_REPAIR_MANAGED_SITE_IMPORT_RECEIPT_LIMIT,
@@ -140,11 +142,17 @@ class AccountKeyRepairRunner {
       }
       options = { ...options, accountIds: [...new Set(options.accountIds)] }
     }
+    // A terminal broadcast can make the retry button available before the
+    // runner's finally block releases its reservation.
+    if (
+      this.currentRun &&
+      !this.getReservedRunProgress() &&
+      this.progressStore.current?.state !==
+        ACCOUNT_KEY_REPAIR_JOB_STATES.Running
+    ) {
+      await this.currentRun
+    }
     if (this.currentRun) {
-      const reservedRunProgress = this.getReservedRunProgress()
-      if (reservedRunProgress) {
-        return reservedRunProgress
-      }
       return await this.getProgress()
     }
 
@@ -198,6 +206,7 @@ class AccountKeyRepairRunner {
         ? {
             ...prev,
             state: ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled,
+            activeOrigins: 0,
             finishedAt: Date.now(),
           }
         : prev,
@@ -232,6 +241,8 @@ class AccountKeyRepairRunner {
     await this.progressStore.update((prev) => ({
       ...prev,
       state: ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled,
+      interrupted: true,
+      activeOrigins: 0,
       finishedAt: Date.now(),
     }))
     await resetRepairCreatedRuntimeSecrets(progress.jobId)
@@ -248,7 +259,12 @@ class AccountKeyRepairRunner {
         return
       }
 
-      const allAccounts = await accountQueries.getAllAccounts()
+      const allAccounts = await runAbortableTask(
+        () => accountQueries.getAllAccounts(),
+        {
+          signals: [abortSignal],
+        },
+      )
       if (this.isCurrentJobCancelled(jobId, abortSignal)) {
         return
       }
@@ -267,40 +283,50 @@ class AccountKeyRepairRunner {
       )
 
       const eligibleAccounts: SiteAccount[] = []
+      const skipped: {
+        account: SiteAccount
+        skipReason: AccountKeyRepairSkipReason
+      }[] = []
+      // A nonempty site can supply one account whenever a slot opens.
+      const lastByOrigin = new Map<string, string>()
+      for (const account of enabledAccounts) {
+        const skipReason = getSkipReason(account)
+        if (skipReason) {
+          skipped.push({ account, skipReason })
+        } else {
+          eligibleAccounts.push(account)
+          lastByOrigin.set(getOriginKey(account.site_url), account.id)
+        }
+      }
 
       await this.progressStore.update((prev) => ({
         ...prev,
+        resumableAccountIds: eligibleAccounts.map((account) => account.id),
         totals: {
           ...prev.totals,
           enabledAccounts: enabledAccounts.length,
         },
       }))
-      for (const account of enabledAccounts) {
-        if (this.isCurrentJobCancelled(jobId, abortSignal)) {
-          return
-        }
-
-        const skipReason = getSkipReason(account)
-        if (skipReason) {
-          await this.progressStore.recordResult({
-            accountId: account.id,
-            accountName:
-              displaySiteDataById.get(account.id)?.name ?? account.site_name,
-            siteType: account.site_type,
-            siteUrlOrigin: getOriginKey(account.site_url),
-            outcome: ACCOUNT_KEY_REPAIR_OUTCOMES.Skipped,
-            skipReason,
-            ...createEmptyAccountItemResults(),
-            finishedAt: Date.now(),
-          })
-          continue
-        }
-
-        eligibleAccounts.push(account)
+      for (const { account, skipReason } of skipped) {
+        if (this.isCurrentJobCancelled(jobId, abortSignal)) return
+        await this.progressStore.recordResult({
+          accountId: account.id,
+          accountName:
+            displaySiteDataById.get(account.id)?.name ?? account.site_name,
+          siteType: account.site_type,
+          siteUrlOrigin: getOriginKey(account.site_url),
+          outcome: ACCOUNT_KEY_REPAIR_OUTCOMES.Skipped,
+          skipReason,
+          ...createEmptyAccountItemResults(),
+          finishedAt: Date.now(),
+        })
       }
-
+      if (this.isCurrentJobCancelled(jobId, abortSignal)) return
+      const activeOrigins = () =>
+        Math.min(lastByOrigin.size, ACCOUNT_BATCH_CONCURRENCY)
       await this.progressStore.update((prev) => ({
         ...prev,
+        activeOrigins: activeOrigins(),
         totals: {
           ...prev.totals,
           eligibleAccounts: eligibleAccounts.length,
@@ -308,6 +334,7 @@ class AccountKeyRepairRunner {
       }))
       await runPerKeySequential({
         items: eligibleAccounts,
+        concurrency: ACCOUNT_BATCH_CONCURRENCY,
         getKey: (account) => getOriginKey(account.site_url),
         shouldContinue: () => !this.isCurrentJobCancelled(jobId, abortSignal),
         worker: async (account) => {
@@ -318,7 +345,13 @@ class AccountKeyRepairRunner {
               displaySiteDataById.get(account.id)?.name ?? account.site_name,
             abortSignal,
             options,
-            recordResult: (result) => this.progressStore.recordResult(result),
+            beforeWrite: () => this.progressStore.excludeFromResume(account.id),
+            recordResult: (result) => {
+              if (lastByOrigin.get(result.siteUrlOrigin) === account.id) {
+                lastByOrigin.delete(result.siteUrlOrigin)
+              }
+              return this.progressStore.recordResult(result, activeOrigins())
+            },
           })
         },
       })
@@ -341,6 +374,7 @@ class AccountKeyRepairRunner {
       await this.progressStore.update((prev) => ({
         ...prev,
         state: ACCOUNT_KEY_REPAIR_JOB_STATES.Failed,
+        activeOrigins: 0,
         finishedAt: Date.now(),
         lastError: getErrorMessage(error),
       }))

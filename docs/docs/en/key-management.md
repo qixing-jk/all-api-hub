@@ -98,11 +98,19 @@ Click **`Edit Key`** to modify the name, quota, expiration, group, model restric
 
 ### 7. Key Check (Repair)
 
-Click **`Key Check`** at the top:
+1. Open **`Key tools`** → **`Check and repair`**. In the **Check account keys** dialog, review the selected accounts and the option to sync key names with groups, then click **`Start check and fill gaps`**.
+2. The extension checks each group for a usable key and may create missing keys where automatic creation is supported. If any accounts are skipped, the **Processed** count includes them and the results list explains why. You can also see how many sites are being checked at once.
+3. Closing the dialog lets the check continue in the background. Reopen it on the same Key Management page to see progress or retry from the results. Once you close the completed results, you can open them again from the check setup. To stop a running check, click **`Cancel check`**. Completed results remain available.
 
-1. In **`Check Account Keys`**, click **`Start Checking and Fill Missing Keys`**.
-2. The extension checks saved accounts for a usable key. It may create a key for accounts that support automatic creation and lists other problems with reasons.
-3. Accounts that cannot be handled automatically, such as AIHubMix one-time keys or sites without automatic key creation, show manual guidance.
+The extension checks up to 32 sites at once, one account per site at a time. After each account, other waiting sites get a turn first. If a site returns HTTP 429 (too many requests), try again later.
+
+If a site responds slowly, you can wait or cancel and resume later. The extension stops waiting for an individual step after 10 minutes. The batch has no overall time limit.
+
+After the check, accounts needing attention appear first. Expand **Accounts and options** to change the selection or name syncing.
+
+- **Retry failed** runs another check for selected failed, partial or blocked accounts that can be retried automatically. It excludes accounts requiring input, accounts with unconfirmed changes and accounts with no result when the check stopped. Your selection stays intact. The new results replace the previous ones, so review and import any newly created keys first.
+- **Resume unfinished and failed** is available in the current results after you cancel or the background check is interrupted. It includes retryable failures and any selected unfinished accounts for which the extension can confirm that no write was attempted. Resuming displays a new set of results.
+- **Check selected** checks every selected account, including those that passed. After cancellation, interruption or a write timeout, changes already sent may still take effect. If a write times out, click **Refresh Key List** under the affected account in the current results to see key names, groups and other details in its default scope. Refreshing only reads the list. It never creates or renames keys. Verify the outcome before retrying.
 
 > Key Check fills gaps only when the source, permissions, and recoverability allow it. It cannot recover every key. Actions that may create a remote key explicitly warn that a new key may be created on the corresponding site.
 

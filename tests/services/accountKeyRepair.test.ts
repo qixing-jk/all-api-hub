@@ -16,7 +16,11 @@ import {
   type AccountKeyResourceRef,
   type AccountKeyResourceSession,
 } from "~/services/apiAdapters/contracts/accountKeyResource"
-import { RESOURCE_FAILURE_CODES } from "~/services/apiAdapters/contracts/resourceNative"
+import {
+  NATIVE_RESOURCE_MUTATION_CERTAINTIES,
+  RESOURCE_FAILURE_CODES,
+} from "~/services/apiAdapters/contracts/resourceNative"
+import { USER_PREFERENCES_STORAGE_KEYS } from "~/services/core/storageKeys"
 import { API_TYPES } from "~/services/verification/aiApiVerification"
 import { AuthTypeEnum, type SiteAccount } from "~/types"
 import {
@@ -28,6 +32,7 @@ import {
   ACCOUNT_KEY_REPAIR_SKIP_REASONS,
   type AccountKeyRepairProgress,
 } from "~/types/accountKeyAutoProvisioning"
+import { createDeferred } from "~~/tests/test-utils/deferred"
 import {
   buildDisplaySiteData,
   buildSiteAccount,
@@ -224,13 +229,27 @@ const automaticRequirement = (requirementKey: string, displayName: string) => ({
   } as const,
 })
 
+// Load a fresh runner after each vi.resetModules().
+const loadRepair = () =>
+  import("~/services/accounts/accountKeyAutoProvisioning/repair")
+
+// Cancellation returns before background cleanup. Join the active run before
+// asserting that its late results were discarded.
+const getRunCompletion = (
+  runner: Awaited<ReturnType<typeof loadRepair>>["accountKeyRepairRunner"],
+) => {
+  const run: unknown = Reflect.get(runner, "currentRun")
+  if (!(run instanceof Promise))
+    throw new Error("Expected an active repair run")
+  return run
+}
+
 const waitForStoredState = async (state: AccountKeyRepairProgress["state"]) => {
   await vi.waitFor(() => {
     expect(
       (
         mocks.storageMap.get(REPAIR_PROGRESS_STORAGE_KEY) as
-          | AccountKeyRepairProgress
-          | undefined
+          AccountKeyRepairProgress | undefined
       )?.state,
     ).toBe(state)
   })
@@ -293,9 +312,7 @@ describe("accountKeyRepair", () => {
       buildRepairAccount("selected", SITE_TYPES.SHAREDCHAT),
       buildRepairAccount("other", SITE_TYPES.SHAREDCHAT),
     ])
-    const { startAccountKeyRepair, accountKeyRepairRunner } = await import(
-      "~/services/accounts/accountKeyAutoProvisioning/repair"
-    )
+    const { startAccountKeyRepair, accountKeyRepairRunner } = await loadRepair()
     await startAccountKeyRepair({ accountIds: ["selected"] })
     await waitForStoredState(ACCOUNT_KEY_REPAIR_JOB_STATES.Completed)
     const progress = await accountKeyRepairRunner.getProgress()
@@ -308,9 +325,7 @@ describe("accountKeyRepair", () => {
   it.each([[], [""], [null], "all"])(
     "rejects invalid explicit account selections: %j",
     async (accountIds) => {
-      const { accountKeyRepairRunner } = await import(
-        "~/services/accounts/accountKeyAutoProvisioning/repair"
-      )
+      const { accountKeyRepairRunner } = await loadRepair()
       await expect(
         accountKeyRepairRunner.start({ accountIds } as never),
       ).rejects.toThrow("invalid_account_selection")
@@ -323,9 +338,7 @@ describe("accountKeyRepair", () => {
       buildRepairAccount("disabled", SITE_TYPES.SHAREDCHAT, { disabled: true }),
       buildRepairAccount("other", SITE_TYPES.SHAREDCHAT),
     ])
-    const { startAccountKeyRepair, accountKeyRepairRunner } = await import(
-      "~/services/accounts/accountKeyAutoProvisioning/repair"
-    )
+    const { startAccountKeyRepair, accountKeyRepairRunner } = await loadRepair()
     await startAccountKeyRepair({ accountIds: ["missing", "disabled"] })
     await waitForStoredState(ACCOUNT_KEY_REPAIR_JOB_STATES.Completed)
     expect((await accountKeyRepairRunner.getProgress()).results).toEqual([])
@@ -333,9 +346,7 @@ describe("accountKeyRepair", () => {
   })
 
   it("orders progress snapshots even when the clock does not advance", async () => {
-    const { startAccountKeyRepair } = await import(
-      "~/services/accounts/accountKeyAutoProvisioning/repair"
-    )
+    const { startAccountKeyRepair } = await loadRepair()
     const dateNow = vi.spyOn(Date, "now").mockReturnValue(1000)
     try {
       await startAccountKeyRepair()
@@ -355,9 +366,7 @@ describe("accountKeyRepair", () => {
   })
 
   it("returns the required current-schema idle progress", async () => {
-    const { accountKeyRepairRunner } = await import(
-      "~/services/accounts/accountKeyAutoProvisioning/repair"
-    )
+    const { accountKeyRepairRunner } = await loadRepair()
 
     await expect(accountKeyRepairRunner.getProgress()).resolves.toEqual({
       schemaVersion: ACCOUNT_KEY_REPAIR_PROGRESS_SCHEMA_VERSION,
@@ -385,9 +394,7 @@ describe("accountKeyRepair", () => {
     mocks.storageMap.set(REPAIR_PROGRESS_STORAGE_KEY, legacyProgress)
     mocks.getAllAccounts.mockResolvedValue([savedAccount])
 
-    const { accountKeyRepairRunner } = await import(
-      "~/services/accounts/accountKeyAutoProvisioning/repair"
-    )
+    const { accountKeyRepairRunner } = await loadRepair()
 
     await expect(accountKeyRepairRunner.getProgress()).resolves.toMatchObject({
       schemaVersion: ACCOUNT_KEY_REPAIR_PROGRESS_SCHEMA_VERSION,
@@ -406,9 +413,7 @@ describe("accountKeyRepair", () => {
   it("returns a stored current-schema snapshot", async () => {
     const stored = createProgress({ jobId: "current-job", updatedAt: 100 })
     mocks.storageMap.set(REPAIR_PROGRESS_STORAGE_KEY, stored)
-    const { accountKeyRepairRunner } = await import(
-      "~/services/accounts/accountKeyAutoProvisioning/repair"
-    )
+    const { accountKeyRepairRunner } = await loadRepair()
 
     await expect(accountKeyRepairRunner.getProgress()).resolves.toBe(stored)
   })
@@ -420,7 +425,7 @@ describe("accountKeyRepair", () => {
     const targetFingerprint = "a".repeat(64)
     mocks.storageMap.set(REPAIR_PROGRESS_STORAGE_KEY, stored)
     const { accountKeyRepairRunner, recordManagedSiteImportResults } =
-      await import("~/services/accounts/accountKeyAutoProvisioning/repair")
+      await loadRepair()
 
     await recordManagedSiteImportResults({
       jobId: stored.jobId,
@@ -500,7 +505,7 @@ describe("accountKeyRepair", () => {
     })
     mocks.storageMap.set(REPAIR_PROGRESS_STORAGE_KEY, stored)
     const { accountKeyRepairRunner, recordManagedSiteImportResults } =
-      await import("~/services/accounts/accountKeyAutoProvisioning/repair")
+      await loadRepair()
     const item = {
       resourceRef: createRef("account-1", "new-resource"),
       status: ACCOUNT_KEY_REPAIR_MANAGED_SITE_IMPORT_STATUSES.Created,
@@ -561,11 +566,11 @@ describe("accountKeyRepair", () => {
       ],
     })
     const rename = vi.fn().mockResolvedValue({
-      certainty: "applied",
+      certainty: NATIVE_RESOURCE_MUTATION_CERTAINTIES.Applied,
       value: undefined,
     })
     const provision = vi.fn().mockResolvedValue({
-      certainty: "applied",
+      certainty: NATIVE_RESOURCE_MUTATION_CERTAINTIES.Applied,
       value: {
         ref: createdRef,
         createdSecret: createAccountKeyResourceCreatedRuntimeSecret({
@@ -588,9 +593,7 @@ describe("accountKeyRepair", () => {
     )
     mocks.getAllAccounts.mockResolvedValue([account])
 
-    const { startAccountKeyRepair } = await import(
-      "~/services/accounts/accountKeyAutoProvisioning/repair"
-    )
+    const { startAccountKeyRepair } = await loadRepair()
     await startAccountKeyRepair({ renameAutoTemplateTokens: true })
     const progress = await waitForStoredState(
       ACCOUNT_KEY_REPAIR_JOB_STATES.Completed,
@@ -702,9 +705,7 @@ describe("accountKeyRepair", () => {
     )
     mocks.getAllAccounts.mockResolvedValue([account])
 
-    const { startAccountKeyRepair } = await import(
-      "~/services/accounts/accountKeyAutoProvisioning/repair"
-    )
+    const { startAccountKeyRepair } = await loadRepair()
     await startAccountKeyRepair()
     const progress = await waitForStoredState(
       ACCOUNT_KEY_REPAIR_JOB_STATES.Completed,
@@ -732,9 +733,7 @@ describe("accountKeyRepair", () => {
     )
     mocks.getAllAccounts.mockResolvedValue([account])
 
-    const { startAccountKeyRepair } = await import(
-      "~/services/accounts/accountKeyAutoProvisioning/repair"
-    )
+    const { startAccountKeyRepair } = await loadRepair()
     await startAccountKeyRepair()
     const progress = await waitForStoredState(
       ACCOUNT_KEY_REPAIR_JOB_STATES.Completed,
@@ -800,11 +799,11 @@ describe("accountKeyRepair", () => {
         provision: vi.fn(async (requirementKey: string) =>
           requirementKey === "rejected"
             ? {
-                certainty: "not-applied" as const,
+                certainty: NATIVE_RESOURCE_MUTATION_CERTAINTIES.NotApplied,
                 failure: { code: RESOURCE_FAILURE_CODES.UpstreamRejected },
               }
             : {
-                certainty: "possibly-applied" as const,
+                certainty: NATIVE_RESOURCE_MUTATION_CERTAINTIES.PossiblyApplied,
                 failure: {
                   code: RESOURCE_FAILURE_CODES.MutationStateUncertain,
                   message: "Create result could not be confirmed",
@@ -816,9 +815,7 @@ describe("accountKeyRepair", () => {
     mocks.sessionsByAccountId.set(failed.id, new Error("adapter exploded"))
     mocks.getAllAccounts.mockResolvedValue([blocked, partial, failed])
 
-    const { startAccountKeyRepair } = await import(
-      "~/services/accounts/accountKeyAutoProvisioning/repair"
-    )
+    const { startAccountKeyRepair } = await loadRepair()
     await startAccountKeyRepair()
     const progress = await waitForStoredState(
       ACCOUNT_KEY_REPAIR_JOB_STATES.Completed,
@@ -887,9 +884,7 @@ describe("accountKeyRepair", () => {
     )
     mocks.getAllAccounts.mockResolvedValue([account])
 
-    const { startAccountKeyRepair } = await import(
-      "~/services/accounts/accountKeyAutoProvisioning/repair"
-    )
+    const { startAccountKeyRepair } = await loadRepair()
     await startAccountKeyRepair()
     const progress = await waitForStoredState(
       ACCOUNT_KEY_REPAIR_JOB_STATES.Completed,
@@ -930,9 +925,7 @@ describe("accountKeyRepair", () => {
     )
     mocks.getAllAccounts.mockResolvedValue([account])
 
-    const { startAccountKeyRepair } = await import(
-      "~/services/accounts/accountKeyAutoProvisioning/repair"
-    )
+    const { startAccountKeyRepair } = await loadRepair()
     await startAccountKeyRepair()
     const progress = await waitForStoredState(
       ACCOUNT_KEY_REPAIR_JOB_STATES.Completed,
@@ -965,9 +958,7 @@ describe("accountKeyRepair", () => {
           },
         },
       })
-      const { startAccountKeyRepair } = await import(
-        "~/services/accounts/accountKeyAutoProvisioning/repair"
-      )
+      const { startAccountKeyRepair } = await loadRepair()
       await startAccountKeyRepair()
       const progress = await waitForStoredState(
         ACCOUNT_KEY_REPAIR_JOB_STATES.Completed,
@@ -1003,9 +994,7 @@ describe("accountKeyRepair", () => {
       missingProvisioning,
     ])
 
-    const { startAccountKeyRepair } = await import(
-      "~/services/accounts/accountKeyAutoProvisioning/repair"
-    )
+    const { startAccountKeyRepair } = await loadRepair()
     await startAccountKeyRepair()
     const progress = await waitForStoredState(
       ACCOUNT_KEY_REPAIR_JOB_STATES.Completed,
@@ -1050,9 +1039,7 @@ describe("accountKeyRepair", () => {
       })
       .mockReturnValueOnce({ siteType: account.site_type, account: {} })
 
-    const { startAccountKeyRepair } = await import(
-      "~/services/accounts/accountKeyAutoProvisioning/repair"
-    )
+    const { startAccountKeyRepair } = await loadRepair()
     await startAccountKeyRepair()
     const progress = await waitForStoredState(
       ACCOUNT_KEY_REPAIR_JOB_STATES.Completed,
@@ -1069,10 +1056,7 @@ describe("accountKeyRepair", () => {
   })
 
   it("preserves per-origin serialization while allowing different origins to proceed", async () => {
-    let releaseFirst!: () => void
-    const firstGate = new Promise<void>((resolve) => {
-      releaseFirst = resolve
-    })
+    const { promise: firstGate, resolve: releaseFirst } = createDeferred<void>()
     const first = buildRepairAccount("first", SITE_TYPES.NEW_API, {
       site_url: "https://same.example.invalid",
     })
@@ -1099,9 +1083,7 @@ describe("accountKeyRepair", () => {
     }
     mocks.getAllAccounts.mockResolvedValue([first, second, other])
 
-    const { startAccountKeyRepair } = await import(
-      "~/services/accounts/accountKeyAutoProvisioning/repair"
-    )
+    const { startAccountKeyRepair } = await loadRepair()
     await startAccountKeyRepair()
     await vi.waitFor(() => {
       expect(started).toEqual(expect.arrayContaining([first.id, other.id]))
@@ -1115,11 +1097,425 @@ describe("accountKeyRepair", () => {
     )
   })
 
-  it("cancels an in-flight reconciliation without recording a late result", async () => {
-    let releaseInspect!: () => void
-    const inspectGate = new Promise<void>((resolve) => {
-      releaseInspect = resolve
+  it("runs 32 origins for up to ten minutes per step regardless of stale preferences", async () => {
+    const accounts = Array.from({ length: 33 }, (_, i) =>
+      buildRepairAccount("origin-" + i, SITE_TYPES.NEW_API),
+    )
+    mocks.getAllAccounts.mockResolvedValue(accounts)
+    const { accountKeyRepairRunner } = await loadRepair()
+    mocks.storageMap.set(USER_PREFERENCES_STORAGE_KEYS.USER_PREFERENCES, {
+      accountKeyRepair: { stepTimeoutSeconds: 3, maxConcurrentOrigins: 1 },
     })
+    for (const account of accounts) {
+      mocks.sessionsByAccountId.set(
+        account.id,
+        createSession({
+          inspect: () => new Promise<never>(() => {}),
+          provision: vi.fn(),
+        }),
+      )
+    }
+    vi.useFakeTimers()
+    try {
+      await accountKeyRepairRunner.start()
+      await vi.advanceTimersByTimeAsync(599_999)
+      expect(mocks.openKeyResources).toHaveBeenCalledTimes(32)
+      expect(await accountKeyRepairRunner.getProgress()).toMatchObject({
+        activeOrigins: 32,
+        results: [],
+      })
+      await vi.advanceTimersByTimeAsync(1)
+      expect(mocks.openKeyResources).toHaveBeenCalledTimes(33)
+      expect(await accountKeyRepairRunner.getProgress()).toMatchObject({
+        activeOrigins: 1,
+        summary: { failed: 32 },
+      })
+      await vi.advanceTimersByTimeAsync(600_000)
+      expect(await accountKeyRepairRunner.getProgress()).toMatchObject({
+        state: ACCOUNT_KEY_REPAIR_JOB_STATES.Completed,
+        activeOrigins: 0,
+        summary: { failed: 33 },
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("times out a stuck inspection and advances the same origin without accepting late work", async () => {
+    const first = buildRepairAccount("slow", SITE_TYPES.NEW_API)
+    const next = buildRepairAccount("next", SITE_TYPES.NEW_API, {
+      site_url: first.site_url,
+    })
+    mocks.getAllAccounts.mockResolvedValue([first, next])
+    const { promise: gate, resolve: release } = createDeferred<void>()
+    const provision = vi.fn()
+    let signal: AbortSignal | undefined
+    mocks.sessionsByAccountId.set(
+      first.id,
+      createSession({
+        inspect: async (options) => {
+          signal = options?.signal
+          await gate
+          return {
+            requirements: [automaticRequirement("default", "Default")],
+            items: [],
+          }
+        },
+        provision,
+      }),
+    )
+    mocks.sessionsByAccountId.set(
+      next.id,
+      createSession({
+        inspect: async () => ({ requirements: [], items: [] }),
+        provision,
+      }),
+    )
+    const { accountKeyRepairRunner } = await loadRepair()
+    vi.useFakeTimers()
+    try {
+      await accountKeyRepairRunner.start()
+      await vi.advanceTimersByTimeAsync(600_000 - 1)
+      expect(signal?.aborted).toBe(false)
+      expect(mocks.openKeyResources).toHaveBeenCalledOnce()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(await accountKeyRepairRunner.getProgress()).toMatchObject({
+        state: ACCOUNT_KEY_REPAIR_JOB_STATES.Completed,
+        totals: { processedAccounts: 2 },
+        summary: { failed: 1, complete: 1 },
+        results: [
+          {
+            accountId: first.id,
+            timedOut: true,
+            outcome: ACCOUNT_KEY_REPAIR_OUTCOMES.Failed,
+          },
+          { accountId: next.id, outcome: ACCOUNT_KEY_REPAIR_OUTCOMES.Covered },
+        ],
+      })
+      expect(signal?.aborted).toBe(true)
+      release()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(provision).not.toHaveBeenCalled()
+      expect((await accountKeyRepairRunner.getProgress()).results).toHaveLength(
+        2,
+      )
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("keeps confirmed results and reconciles timed-out writes as uncertain without replaying them", async () => {
+    const account = buildRepairAccount("slow", SITE_TYPES.NEW_API)
+    const ref = createRef(account.id, "confirmed")
+    const inspect = vi.fn().mockResolvedValue({
+      requirements: ["basic", "first", "second"].map((key) =>
+        automaticRequirement(key, key),
+      ),
+      items: [
+        {
+          ref: createRef(account.id, "existing"),
+          placement: {
+            kind: ACCOUNT_KEY_PROVISIONING_PLACEMENT_KINDS.Requirement,
+            requirementKeys: ["basic"],
+          },
+          coverage: ACCOUNT_KEY_PROVISIONING_COVERAGE.Usable,
+          renameSuggestion: { targetDisplayName: "basic" },
+        },
+      ],
+    })
+    const never = new Promise<never>(() => {})
+    const rename = vi.fn(() => never)
+    const provision = vi
+      .fn()
+      .mockResolvedValueOnce({
+        certainty: NATIVE_RESOURCE_MUTATION_CERTAINTIES.Applied,
+        value: { ref },
+      })
+      .mockReturnValueOnce(never)
+    mocks.getAllAccounts.mockResolvedValue([account])
+    mocks.sessionsByAccountId.set(
+      account.id,
+      createSession({ inspect, provision, rename }),
+    )
+    const { accountKeyRepairRunner } = await loadRepair()
+    vi.useFakeTimers()
+    try {
+      await accountKeyRepairRunner.start()
+      await vi.advanceTimersByTimeAsync(2 * 600_000)
+      expect(await accountKeyRepairRunner.getProgress()).toMatchObject({
+        state: ACCOUNT_KEY_REPAIR_JOB_STATES.Completed,
+        summary: { partial: 1, renameUncertain: 1, uncertainRequirements: 1 },
+        results: [{ timedOut: true, createdRefs: [ref] }],
+      })
+      expect(inspect).toHaveBeenCalledTimes(2)
+      expect(rename).toHaveBeenCalledOnce()
+      expect(provision).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("keeps confirmed and timed-out writes when a later preflight throws", async () => {
+    const account = buildRepairAccount("mixed", SITE_TYPES.NEW_API)
+    const ref = createRef(account.id, "confirmed")
+    const requirements = ["first", "slow", "limited", "later"].map((key) =>
+      automaticRequirement(key, key),
+    )
+    const inspect = vi.fn().mockResolvedValue({ requirements, items: [] })
+    const provision = vi
+      .fn()
+      .mockResolvedValueOnce({
+        certainty: NATIVE_RESOURCE_MUTATION_CERTAINTIES.Applied,
+        value: { ref },
+      })
+      .mockReturnValueOnce(new Promise<never>(() => {}))
+      .mockRejectedValueOnce(new Error("HTTP 429"))
+    mocks.getAllAccounts.mockResolvedValue([account])
+    mocks.sessionsByAccountId.set(
+      account.id,
+      createSession({ inspect, provision }),
+    )
+
+    const { accountKeyRepairRunner } = await loadRepair()
+    vi.useFakeTimers()
+    try {
+      await accountKeyRepairRunner.start()
+      await vi.advanceTimersByTimeAsync(600_000)
+      expect(await accountKeyRepairRunner.getProgress()).toMatchObject({
+        state: ACCOUNT_KEY_REPAIR_JOB_STATES.Completed,
+        summary: {
+          failed: 1,
+          createdRequirements: 1,
+          uncertainRequirements: 1,
+        },
+        results: [
+          {
+            outcome: ACCOUNT_KEY_REPAIR_OUTCOMES.Failed,
+            timedOut: true,
+            errorMessage: "HTTP 429",
+            createdRefs: [ref],
+            requirementResults: [
+              {
+                requirement: { requirementKey: "first" },
+                outcome: ACCOUNT_KEY_RECONCILIATION_OUTCOMES.Created,
+                created: { ref },
+              },
+              {
+                requirement: { requirementKey: "slow" },
+                outcome: ACCOUNT_KEY_RECONCILIATION_OUTCOMES.Uncertain,
+                failure: {
+                  code: RESOURCE_FAILURE_CODES.MutationStateUncertain,
+                },
+              },
+            ],
+          },
+        ],
+      })
+      expect(inspect).toHaveBeenCalledTimes(2)
+      expect(provision.mock.calls.map(([key]) => key)).toEqual([
+        "first",
+        "slow",
+        "limited",
+      ])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("retains earlier rename outcomes and the provider failure when a later rename throws", async () => {
+    const account = buildRepairAccount("renames", SITE_TYPES.NEW_API)
+    const failure = {
+      code: RESOURCE_FAILURE_CODES.Unavailable,
+      message: "HTTP 429 Too Many Requests",
+    }
+    const items = ["confirmed", "slow", "limited"].map((key) => ({
+      ref: createRef(account.id, key),
+      placement: {
+        kind: ACCOUNT_KEY_PROVISIONING_PLACEMENT_KINDS.Requirement,
+        requirementKeys: ["basic"],
+      },
+      coverage: ACCOUNT_KEY_PROVISIONING_COVERAGE.Usable,
+      renameSuggestion: { targetDisplayName: "basic" },
+    }))
+    const rename = vi
+      .fn()
+      .mockResolvedValueOnce({
+        certainty: NATIVE_RESOURCE_MUTATION_CERTAINTIES.Applied,
+      })
+      .mockReturnValueOnce(new Promise<never>(() => {}))
+      .mockRejectedValueOnce(new AccountKeyResourceError(failure))
+    const provision = vi.fn()
+    mocks.getAllAccounts.mockResolvedValue([account])
+    mocks.sessionsByAccountId.set(
+      account.id,
+      createSession({
+        inspect: vi.fn().mockResolvedValue({
+          requirements: [
+            automaticRequirement("basic", "Basic"),
+            automaticRequirement("later", "Later"),
+          ],
+          items,
+        }),
+        provision,
+        rename,
+      }),
+    )
+    const { accountKeyRepairRunner } = await loadRepair()
+    vi.useFakeTimers()
+    try {
+      await accountKeyRepairRunner.start()
+      await vi.advanceTimersByTimeAsync(2 * 600_000)
+      expect(await accountKeyRepairRunner.getProgress()).toMatchObject({
+        state: ACCOUNT_KEY_REPAIR_JOB_STATES.Completed,
+        summary: { failed: 1, renameApplied: 1, renameUncertain: 1 },
+        results: [{ timedOut: true, failure }],
+      })
+      expect(rename).toHaveBeenCalledTimes(3)
+      expect(provision).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("does not dispatch a write if its exclusion from resume cannot be saved", async () => {
+    const account = buildRepairAccount("write", SITE_TYPES.NEW_API)
+    const provision = vi.fn()
+    mocks.getAllAccounts.mockResolvedValue([account])
+    mocks.sessionsByAccountId.set(
+      account.id,
+      createSession({
+        inspect: async () => {
+          mocks.rejectNextStorageSet()
+          return {
+            requirements: [automaticRequirement("default", "Default")],
+            items: [],
+          }
+        },
+        provision,
+      }),
+    )
+    const { accountKeyRepairRunner } = await loadRepair()
+    await accountKeyRepairRunner.start()
+    const stored = await waitForStoredState(
+      ACCOUNT_KEY_REPAIR_JOB_STATES.Completed,
+    )
+    expect(provision).not.toHaveBeenCalled()
+    expect(stored.summary.failed).toBe(1)
+  })
+
+  it.each(["cancel", "worker loss"])(
+    "can resume queued and reading accounts after %s without replaying writes or completed accounts",
+    async (reason) => {
+      const read = buildRepairAccount("read", SITE_TYPES.NEW_API)
+      const queued = buildRepairAccount("queued", SITE_TYPES.NEW_API, {
+        site_url: read.site_url,
+      })
+      const done = buildRepairAccount("done", SITE_TYPES.NEW_API)
+      const write = buildRepairAccount("write", SITE_TYPES.NEW_API)
+      const stall = () => new Promise<never>(() => {})
+      const provision = vi.fn(stall)
+      mocks.getAllAccounts.mockResolvedValue([read, queued, done, write])
+      mocks.sessionsByAccountId.set(
+        read.id,
+        createSession({ inspect: stall, provision: vi.fn() }),
+      )
+      mocks.sessionsByAccountId.set(
+        done.id,
+        createSession({
+          inspect: async () => ({ requirements: [], items: [] }),
+          provision: vi.fn(),
+        }),
+      )
+      mocks.sessionsByAccountId.set(
+        write.id,
+        createSession({
+          inspect: async () => ({
+            requirements: [automaticRequirement("default", "Default")],
+            items: [],
+          }),
+          provision,
+        }),
+      )
+      const { accountKeyRepairRunner } = await loadRepair()
+      await accountKeyRepairRunner.start()
+      await vi.waitFor(() => {
+        expect(provision).toHaveBeenCalledOnce()
+        expect(mocks.storageMap.get(REPAIR_PROGRESS_STORAGE_KEY)).toMatchObject(
+          {
+            results: [{ accountId: done.id }],
+          },
+        )
+      })
+      const snapshot = mocks.storageMap.get(REPAIR_PROGRESS_STORAGE_KEY)
+      const { data } = await accountKeyRepairRunner.cancel()
+      let progress = data
+      if (reason === "worker loss") {
+        mocks.storageMap.set(REPAIR_PROGRESS_STORAGE_KEY, snapshot)
+        vi.resetModules()
+        const restarted = await loadRepair()
+        progress = await restarted.accountKeyRepairRunner.getProgress()
+        expect(progress.interrupted).toBe(true)
+      }
+      expect(progress).toMatchObject({
+        resumableAccountIds: [read.id, queued.id],
+        results: [{ accountId: done.id }],
+      })
+      expect(provision).toHaveBeenCalledOnce()
+    },
+  )
+
+  it("can immediately start another check after cancelling a non-cooperative open", async () => {
+    const account = buildRepairAccount("slow", SITE_TYPES.NEW_API)
+    mocks.getAllAccounts.mockResolvedValue([account])
+    mocks.openKeyResources.mockImplementationOnce(
+      () => new Promise<never>(() => {}),
+    )
+    const { accountKeyRepairRunner } = await loadRepair()
+    await accountKeyRepairRunner.start()
+    await vi.waitFor(() =>
+      expect(mocks.openKeyResources).toHaveBeenCalledOnce(),
+    )
+    await accountKeyRepairRunner.cancel()
+    mocks.safeRandomUUID.mockReturnValue("retry")
+    expect(await accountKeyRepairRunner.start()).toMatchObject({
+      jobId: "retry",
+      state: ACCOUNT_KEY_REPAIR_JOB_STATES.Running,
+    })
+    await waitForStoredState(ACCOUNT_KEY_REPAIR_JOB_STATES.Completed)
+  })
+
+  it("does not append a result after cancellation during local result capture", async () => {
+    const account = buildRepairAccount("capture", SITE_TYPES.NEW_API)
+    mocks.getAllAccounts.mockResolvedValue([account])
+    mocks.sessionsByAccountId.set(
+      account.id,
+      createSession({
+        inspect: async () => ({ requirements: [], items: [] }),
+        provision: vi.fn(),
+      }),
+    )
+    const { promise: gate, resolve: release } = createDeferred<void>()
+    mocks.captureRepairCreatedRuntimeSecrets.mockImplementationOnce(
+      async () => {
+        await gate
+        return true
+      },
+    )
+    const { accountKeyRepairRunner } = await loadRepair()
+    await accountKeyRepairRunner.start()
+    await vi.waitFor(() =>
+      expect(mocks.captureRepairCreatedRuntimeSecrets).toHaveBeenCalledOnce(),
+    )
+    const done = getRunCompletion(accountKeyRepairRunner)
+    await accountKeyRepairRunner.cancel()
+    release()
+    await done
+    expect((await accountKeyRepairRunner.getProgress()).results).toEqual([])
+  })
+
+  it("cancels an in-flight reconciliation without recording a late result", async () => {
+    const { promise: inspectGate, resolve: releaseInspect } =
+      createDeferred<void>()
     const account = buildRepairAccount("cancelled", SITE_TYPES.NEW_API)
     mocks.sessionsByAccountId.set(
       account.id,
@@ -1133,15 +1529,10 @@ describe("accountKeyRepair", () => {
     )
     mocks.getAllAccounts.mockResolvedValue([account])
 
-    const { accountKeyRepairRunner } = await import(
-      "~/services/accounts/accountKeyAutoProvisioning/repair"
-    )
+    const { accountKeyRepairRunner } = await loadRepair()
     await accountKeyRepairRunner.start()
     await vi.waitFor(() => expect(mocks.openKeyResources).toHaveBeenCalled())
-    const runCompletion = Reflect.get(
-      accountKeyRepairRunner,
-      "currentRun",
-    ) as Promise<void>
+    const runCompletion = getRunCompletion(accountKeyRepairRunner)
     await expect(accountKeyRepairRunner.cancel()).resolves.toMatchObject({
       success: true,
       data: { state: ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled },
@@ -1159,10 +1550,7 @@ describe("accountKeyRepair", () => {
     "does not reconcile or report failure when cancellation lands before native resource opening settles by %s",
     async (settlement) => {
       const account = buildRepairAccount("cancelled-open", SITE_TYPES.NEW_API)
-      let releaseOpen!: () => void
-      const openGate = new Promise<void>((resolve) => {
-        releaseOpen = resolve
-      })
+      const { promise: openGate, resolve: releaseOpen } = createDeferred<void>()
       const inspect = vi.fn()
       mocks.getAllAccounts.mockResolvedValue([account])
       mocks.openKeyResources.mockImplementationOnce(async () => {
@@ -1172,17 +1560,12 @@ describe("accountKeyRepair", () => {
         return createSession({ inspect, provision: vi.fn() })
       })
 
-      const { accountKeyRepairRunner } = await import(
-        "~/services/accounts/accountKeyAutoProvisioning/repair"
-      )
+      const { accountKeyRepairRunner } = await loadRepair()
       await accountKeyRepairRunner.start()
       await vi.waitFor(() =>
         expect(mocks.openKeyResources).toHaveBeenCalledOnce(),
       )
-      const runCompletion = Reflect.get(
-        accountKeyRepairRunner,
-        "currentRun",
-      ) as Promise<void>
+      const runCompletion = getRunCompletion(accountKeyRepairRunner)
       await accountKeyRepairRunner.cancel()
       releaseOpen()
       await runCompletion
@@ -1198,9 +1581,7 @@ describe("accountKeyRepair", () => {
 
   it("rolls back failed persistence and recovers the serialized storage queue", async () => {
     mocks.rejectNextStorageSet()
-    const { accountKeyRepairRunner } = await import(
-      "~/services/accounts/accountKeyAutoProvisioning/repair"
-    )
+    const { accountKeyRepairRunner } = await loadRepair()
 
     await expect(accountKeyRepairRunner.start()).rejects.toThrow(
       "storage write failed",
@@ -1225,13 +1606,12 @@ describe("accountKeyRepair", () => {
         state: ACCOUNT_KEY_REPAIR_JOB_STATES.Running,
       }),
     )
-    const { accountKeyRepairRunner } = await import(
-      "~/services/accounts/accountKeyAutoProvisioning/repair"
-    )
+    const { accountKeyRepairRunner } = await loadRepair()
 
     await expect(accountKeyRepairRunner.getProgress()).resolves.toMatchObject({
       jobId: "stale-running",
       state: ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled,
+      interrupted: true,
       finishedAt: expect.any(Number),
     })
     expect(mocks.resetRepairCreatedRuntimeSecrets).toHaveBeenCalledWith(
@@ -1315,9 +1695,7 @@ describe("accountKeyRepair", () => {
           summary: { ...createEmptySummary(), invalidResources: 3 },
         }),
       )
-      const { deleteInvalidAccountKeyResources } = await import(
-        "~/services/accounts/accountKeyAutoProvisioning/repair"
-      )
+      const { deleteInvalidAccountKeyResources } = await loadRepair()
 
       const response = await deleteInvalidAccountKeyResources({
         resources,
@@ -1446,9 +1824,7 @@ describe("accountKeyRepair", () => {
             summary: { ...createEmptySummary(), invalidResources: 1 },
           }),
         )
-        const { deleteInvalidAccountKeyResources } = await import(
-          "~/services/accounts/accountKeyAutoProvisioning/repair"
-        )
+        const { deleteInvalidAccountKeyResources } = await loadRepair()
 
         const responsePromise = deleteInvalidAccountKeyResources({
           resources: [resource],
@@ -1501,9 +1877,7 @@ describe("accountKeyRepair", () => {
       ref: createRef("account-1", "duplicate-resource"),
       reason: "orphaned-placement",
     }
-    const { deleteInvalidAccountKeyResources } = await import(
-      "~/services/accounts/accountKeyAutoProvisioning/repair"
-    )
+    const { deleteInvalidAccountKeyResources } = await loadRepair()
 
     await expect(
       deleteInvalidAccountKeyResources({ resources: [resource, resource] }),
@@ -1533,9 +1907,7 @@ describe("accountKeyRepair", () => {
       },
     },
   ])("rejects invalid deletion input containing $name", async ({ request }) => {
-    const { deleteInvalidAccountKeyResources } = await import(
-      "~/services/accounts/accountKeyAutoProvisioning/repair"
-    )
+    const { deleteInvalidAccountKeyResources } = await loadRepair()
 
     await expect(deleteInvalidAccountKeyResources(request)).rejects.toThrow(
       "invalid_resource_delete_request",
@@ -1580,9 +1952,7 @@ describe("accountKeyRepair", () => {
         summary: { ...createEmptySummary(), invalidResources: 1 },
       }),
     )
-    const { deleteInvalidAccountKeyResources } = await import(
-      "~/services/accounts/accountKeyAutoProvisioning/repair"
-    )
+    const { deleteInvalidAccountKeyResources } = await loadRepair()
 
     await expect(
       deleteInvalidAccountKeyResources({ resources: [staleResource] }),
@@ -1641,9 +2011,7 @@ describe("accountKeyRepair", () => {
         summary: { ...createEmptySummary(), invalidResources: 1 },
       }),
     )
-    const { deleteInvalidAccountKeyResources } = await import(
-      "~/services/accounts/accountKeyAutoProvisioning/repair"
-    )
+    const { deleteInvalidAccountKeyResources } = await loadRepair()
 
     await expect(
       deleteInvalidAccountKeyResources({ resources: [resource] }),
@@ -1664,9 +2032,7 @@ describe("accountKeyRepair", () => {
 
   it("marks the job failed when account loading throws", async () => {
     mocks.getAllAccounts.mockRejectedValue(new Error("storage unavailable"))
-    const { startAccountKeyRepair } = await import(
-      "~/services/accounts/accountKeyAutoProvisioning/repair"
-    )
+    const { startAccountKeyRepair } = await loadRepair()
 
     await startAccountKeyRepair()
     await expect(

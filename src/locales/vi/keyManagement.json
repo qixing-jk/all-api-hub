@@ -1030,9 +1030,13 @@
     "action": "Kiểm tra và sửa chữa",
     "actions": {
       "cancel": "Hủy kiểm tra",
-      "rerun": "Kiểm tra lại",
+      "rerun": "Kiểm tra lại mục đã chọn ({{total}})",
+      "resume": "Tiếp tục mục chưa xong và bị lỗi ({{total}})",
+      "retryFailed": "Thử lại mục lỗi ({{total}})",
       "start": "Bắt đầu kiểm tra và bổ sung"
     },
+    "activeSites": "Trang đang kiểm tra: {{total}}",
+    "activity": "Đã chạy {{elapsed}} · Bỏ qua {{skipped}}",
     "deleteConfirm": {
       "confirm": "Xóa khóa đã chọn",
       "description": "Các khóa này cũng sẽ bị xóa khỏi trang web tương ứng và không thể khôi phục bằng tiện ích. Hãy xác nhận rằng chúng không còn cần thiết.",
@@ -1053,8 +1057,8 @@
       "upstreamRejected": "Trang web đã từ chối yêu cầu. Hãy khắc phục vấn đề được nêu trong phản hồi rồi thử lại.",
       "validationFailed": "Kiểm tra và sửa các thiết lập khóa bắt buộc, rồi thử lại."
     },
-    "historyNote": "Đây là kết quả kiểm tra trước đó. Hiện không có tác vụ nào đang chạy và bạn có thể kiểm tra lại.",
     "initialNotice": "Kiểm tra từng nhóm của các tài khoản đã chọn và tạo khóa còn thiếu khi được hỗ trợ. Các nhóm đã có khóa dùng được sẽ được bỏ qua.",
+    "interrupted": "Kiểm tra nền bị gián đoạn",
     "invalidKeys": {
       "badge": "Bất thường",
       "deleteFailed": "Xóa khóa bất thường thất bại",
@@ -1115,8 +1119,11 @@
       "title": "Có kết quả kiểm tra trước đó",
       "view": "Xem kết quả trước đó"
     },
+    "processed": "Đã xử lý",
     "progressChecked": "Đã kiểm tra",
     "progressLabel": "Tiến trình",
+    "rateLimited": "Quá nhiều yêu cầu. Vui lòng thử lại sau.",
+    "readTimeout": "Đã hết thời gian đọc khóa. Kiểm tra kết nối đến trang hoặc proxy rồi thử lại.",
     "remoteWriteNotice": "Thao tác này có thể tạo khóa mới trên các trang web tương ứng; sẽ không tự động xóa bất kỳ khóa nào.",
     "renameOption": {
       "helper": "Chỉ áp dụng cho khóa do tiện ích tự động tạo. Khi kiểm tra, tên khóa sẽ theo nhóm hiện tại.",
@@ -1142,6 +1149,7 @@
     "runningNote": "Tác vụ đang chạy trong nền. Bạn có thể đóng hộp thoại này để kiểm tra sau hoặc hủy trong thẻ tiến trình.",
     "scope": {
       "allSelected": "Đã chọn tất cả tài khoản",
+      "edit": "Tài khoản và tùy chọn ({{total}})",
       "label": "Tài khoản cần kiểm tra"
     },
     "searchLabel": "Tìm kiếm",
@@ -1155,17 +1163,22 @@
       "completed": "Đã hoàn tất",
       "needsAttention": "Cần xử lý"
     },
+    "stopped": "Đã dừng kiểm tra. Các thay đổi đã gửi vẫn có thể có hiệu lực. Hãy làm mới danh sách khóa trước khi thử lại.",
+    "stoppedEmpty": "Đã dừng kiểm tra trước khi có kết quả đầu tiên.",
     "summary": {
       "completedNeedsAttention": "Đã kiểm tra xong, nhưng có kết quả cần xử lý. Xem lý do cụ thể bên dưới.",
       "completedWithSkipped": "Đã kiểm tra xong. Một số tài khoản chưa được xử lý tự động; xem lý do bên dưới.",
       "healthy": "Đã kiểm tra xong. Không phát hiện vấn đề nào cần xử lý."
     },
+    "timeoutGuidance": "Đã hết thời gian ghi. Thay đổi có thể đã có hiệu lực. Hãy làm mới danh sách khóa trước khi thử lại.",
+    "timeoutTotal": "Hết thời gian chờ {{total}}",
     "title": "Kiểm tra khóa tài khoản",
     "views": {
       "accountCoverage": "Kết quả theo tài khoản",
       "invalidKeys": "Khóa bất thường",
       "label": "Chế độ xem kết quả"
-    }
+    },
+    "waiting": "Đang chờ kết quả đầu tiên…"
   },
   "resetStatusFilter": "Đặt lại bộ lọc trạng thái",
   "searchPlaceholder": "Tìm tên, khóa đầy đủ hoặc tiền tố/hậu tố hiển thị...",

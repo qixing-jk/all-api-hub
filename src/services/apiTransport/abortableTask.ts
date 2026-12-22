@@ -27,8 +27,14 @@ const getAbortReason = (signal: AbortSignal): unknown =>
 const isPositiveFiniteTimeout = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value) && value > 0
 
+const TIMEOUT_ERROR_NAME = "TimeoutError"
+
 const createTimeoutError = (timeoutMs: number): DOMException =>
-  new DOMException(`Request timed out after ${timeoutMs}ms`, "TimeoutError")
+  new DOMException(`Request timed out after ${timeoutMs}ms`, TIMEOUT_ERROR_NAME)
+
+/** Distinguish a missed deadline from user cancellation. */
+export const isTimeoutError = (error: unknown): error is DOMException =>
+  error instanceof DOMException && error.name === TIMEOUT_ERROR_NAME
 
 const relayAbortsInto = (
   controller: AbortController,
