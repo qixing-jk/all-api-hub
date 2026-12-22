@@ -64,10 +64,12 @@ type NativeBalanceScenario = {
   suffix: string
 }
 
-// Keep every site's details and converted balance covered in bounded batches.
+// Searching the virtualized list for every row in one pass can exhaust the
+// test budget before cleanup. Bound all three per-site phases alike.
 // Each batch still creates and verifies the complete fixture inventory.
 const nativeBalanceBatchSize = 15
 const nativeBalanceBatches: NativeBalanceScenario[] = [
+  NATIVE_BALANCE_PHASES.Rows,
   NATIVE_BALANCE_PHASES.Details,
   NATIVE_BALANCE_PHASES.Conversion,
 ].flatMap((phase) =>
@@ -88,7 +90,6 @@ const nativeBalanceBatches: NativeBalanceScenario[] = [
   ),
 )
 const nativeBalanceScenarios: NativeBalanceScenario[] = [
-  { phase: NATIVE_BALANCE_PHASES.Rows, siteTypes: [], suffix: "" },
   ...nativeBalanceBatches,
   { phase: NATIVE_BALANCE_PHASES.Switching, siteTypes: [], suffix: "" },
 ]
@@ -151,7 +152,8 @@ for (const { phase, siteTypes, suffix } of nativeBalanceScenarios) {
     if (!config) throw new Error("Missing native scenarios")
     if (
       process.env.AAH_BALANCE_FIXTURE_EVIDENCE_DIR &&
-      (phase === NATIVE_BALANCE_PHASES.Rows ||
+      ((phase === NATIVE_BALANCE_PHASES.Rows &&
+        siteTypes[0] === ACCOUNT_SITE_TYPE_VALUES[0]) ||
         phase === NATIVE_BALANCE_PHASES.Switching)
     ) {
       const directory = process.env.AAH_BALANCE_FIXTURE_EVIDENCE_DIR
@@ -202,8 +204,11 @@ for (const { phase, siteTypes, suffix } of nativeBalanceScenarios) {
       await expect(row(type)).toBeVisible()
       return row(type)
     }
+    const batchAccounts = config.accounts.filter((account) =>
+      siteTypes.some((type) => type === account.site_type),
+    )
     if (phase === NATIVE_BALANCE_PHASES.Rows) {
-      for (const account of config.accounts) {
+      for (const account of batchAccounts) {
         const visibleRow = await show(account.site_type)
         const { categories, multiple, amounts } = nativeRowExpectations(
           account.site_type,
@@ -254,6 +259,7 @@ for (const { phase, siteTypes, suffix } of nativeBalanceScenarios) {
           SITE_TYPES.CUBENCE,
           SITE_TYPES.FREEMODEL,
         ]) {
+          if (!siteTypes.includes(type)) continue
           const visibleRow = await show(type)
           await captureVisualViews({
             page,
@@ -297,9 +303,7 @@ for (const { phase, siteTypes, suffix } of nativeBalanceScenarios) {
         name: "Balance details",
         exact: true,
       })
-      for (const { site_type: type } of config.accounts.filter((account) =>
-        siteTypes.some((type) => type === account.site_type),
-      )) {
+      for (const { site_type: type } of batchAccounts) {
         const visibleRow = await show(type)
         await visibleRow
           .getByRole("button", { name: "Balance details", exact: true })
@@ -399,9 +403,7 @@ for (const { phase, siteTypes, suffix } of nativeBalanceScenarios) {
       await page.goto(`chrome-extension://${extensionId}/options.html#account`)
       await waitForExtensionRoot(page)
       if (phase === NATIVE_BALANCE_PHASES.Conversion) {
-        for (const account of config.accounts.filter((account) =>
-          siteTypes.some((type) => type === account.site_type),
-        )) {
+        for (const account of batchAccounts) {
           const visibleRow = await show(account.site_type)
           const { amounts } = nativeRowExpectations(account.site_type)
           for (const text of amounts) {
