@@ -1,4 +1,5 @@
 import { CHECK_IN_STATUS_REFRESH_OUTCOMES } from "~/constants/checkIn"
+import { createAccountBatchQueue } from "~/services/accounts/accountBatch"
 import {
   refreshStoredAccount,
   type RefreshAccountOptions,
@@ -114,19 +115,22 @@ class AccountRefresh {
   ) {
     const includeTodayCashflow =
       (await userPreferences.getPreferences()).showTodayCashflow ?? true
+    const queue = createAccountBatchQueue()
     return Promise.allSettled(
       accounts.map((account) =>
-        this.refreshAccount(account.id, force, {
-          includeTodayCashflow,
-          ...(options?.awaitUsageHistory ? { awaitUsageHistory: true } : {}),
-          ...additionalOptions,
-          ...(options?.tempWindowRequestSource
-            ? { tempWindowRequestSource: options.tempWindowRequestSource }
-            : {}),
-          ...(options?.protectionBypassExecution
-            ? { protectionBypassExecution: options.protectionBypassExecution }
-            : {}),
-        }),
+        queue.run(account.id, () =>
+          this.refreshAccount(account.id, force, {
+            includeTodayCashflow,
+            ...(options?.awaitUsageHistory ? { awaitUsageHistory: true } : {}),
+            ...additionalOptions,
+            ...(options?.tempWindowRequestSource
+              ? { tempWindowRequestSource: options.tempWindowRequestSource }
+              : {}),
+            ...(options?.protectionBypassExecution
+              ? { protectionBypassExecution: options.protectionBypassExecution }
+              : {}),
+          }),
+        ),
       ),
     )
   }

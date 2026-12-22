@@ -82,6 +82,42 @@ describe("accountRefresh usage-history coordination", () => {
     } as unknown as ReturnType<typeof getSiteTypeCapabilities>)
   })
 
+  it("bounds refresh work and replaces a finished account without waiting for the batch", async () => {
+    const accounts = Array.from({ length: 33 }, (_, index) =>
+      createAccount(String(index)),
+    )
+    vi.mocked(accountQueries.getEnabledAccounts).mockResolvedValue(accounts)
+    const hold = createDeferred<void>()
+    const first = createDeferred<void>()
+    const refresh = vi
+      .spyOn(accountRefresh, "refreshAccount")
+      .mockImplementation(async (id) => {
+        if (id === "0") {
+          await first.promise
+          throw new Error("failed refresh")
+        }
+        await hold.promise
+        return { account: createAccount(id), refreshed: true }
+      })
+    const run = accountRefresh.refreshAllAccounts(true)
+    try {
+      await vi.waitFor(() => expect(refresh).toHaveBeenCalled())
+      expect(refresh).toHaveBeenCalledTimes(32)
+      first.resolve()
+      await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(33))
+    } finally {
+      first.resolve()
+      hold.resolve()
+      await run
+      refresh.mockRestore()
+    }
+    expect(await run).toMatchObject({
+      success: 32,
+      failed: 1,
+      refreshedCount: 32,
+    })
+  })
+
   it("reports check-in query failures separately from refreshed account data", async () => {
     const refresh = vi.spyOn(accountRefresh, "refreshAccount")
     refresh.mockResolvedValueOnce({
