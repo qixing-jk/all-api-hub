@@ -126,10 +126,9 @@ export const toSub2ApiCheckInStatus = (
   } as const
 }
 
-/** The current execution's GET must explicitly allow a claim for this day. */
-export function getClaimableSub2ApiDay(
-  status: AutoCheckinProviderContext["statusProof"],
-) {
+/** Bind the attempt to the server day admitted by this execution's status read. */
+export function admitSub2ApiCheckInDay(context: AutoCheckinProviderContext) {
+  const status = context.statusProof
   if (
     status?.availability !== CHECK_IN_METHOD_AVAILABILITIES.Enabled ||
     status.today !== CHECK_IN_METHOD_TODAY_STATUSES.NotChecked ||
@@ -137,13 +136,7 @@ export function getClaimableSub2ApiDay(
     !status.evidence.periodKey
   )
     return undefined
-  return status.evidence.periodKey
-}
-
-/** Record the admitted day for methods without a known reset zone. */
-export function admitSub2ApiCheckInDay(context: AutoCheckinProviderContext) {
-  const day = getClaimableSub2ApiDay(context.statusProof)
-  if (!day) return undefined
+  const day = status.evidence.periodKey
   if (context.mutationLifecycle) context.mutationLifecycle.admittedSiteDay = day
   return { day }
 }

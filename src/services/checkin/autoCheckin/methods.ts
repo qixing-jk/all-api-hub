@@ -1187,7 +1187,10 @@ async function executeSelectedCheckInOnce(
       ? { pendingClaimIdentity: checkInAccountIdentity(currentAccount) }
       : {}),
     ...(mutationLifecycle.admittedSiteDay
-      ? { siteDay: mutationLifecycle.admittedSiteDay }
+      ? {
+          siteDay: mutationLifecycle.admittedSiteDay,
+          resetTimeZone: statusProof?.resetTimeZone,
+        }
       : attribution),
     completedAt:
       execution.confirmation.kind === CHECK_IN_CONFIRMATION_KINDS.Response

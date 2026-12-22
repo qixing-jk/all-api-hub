@@ -3069,7 +3069,8 @@ describe.each(protocols)("$name check-in over HTTP", (protocol) => {
     expect(result).toMatchObject({
       kind: "executed",
       result:
-        protocol.methodId === xishuProtocol.methodId
+        protocol.methodId === xishuProtocol.methodId ||
+        protocol.methodId === AUTO_CHECKIN_METHOD_IDS.HanhegufeiDailyCheckIn
           ? {
               status: "already_checked",
               messageKey: "autoCheckin:providerFallback.alreadyCheckedToday",

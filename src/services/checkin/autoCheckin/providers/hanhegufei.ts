@@ -26,10 +26,10 @@ import {
   withSub2ApiCheckInExecution,
 } from "./sub2apiExecution"
 import {
+  admitSub2ApiCheckInDay,
   createSub2ApiCheckInMutationRequest,
   createSub2ApiCheckInReadRequest,
   failedSub2ApiCheckIn,
-  getClaimableSub2ApiDay,
   getSub2ApiCheckInReadiness,
   mapSub2ApiCheckInMutationError,
   readUsdAwards,
@@ -78,9 +78,9 @@ export const hanhegufeiProvider = withSub2ApiCheckInExecution(
     detect: createSub2ApiStatusDetector(readStatus, isForeignCheckInContract),
     getStatus: readStatus,
     async checkIn(account, context, attempt) {
-      const day = getClaimableSub2ApiDay(context.statusProof)
       const resetTimeZone = context.statusProof?.resetTimeZone
-      if (!day || !resetTimeZone)
+      const admission = resetTimeZone && admitSub2ApiCheckInDay(context)
+      if (!admission || !resetTimeZone)
         return failedSub2ApiCheckIn(AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE)
       const site = account as SiteAccount
       const startedAt = Date.now()
@@ -88,7 +88,7 @@ export const hanhegufeiProvider = withSub2ApiCheckInExecution(
         const result = await performHanhegufeiCheckIn(
           attempt?.request ??
             createSub2ApiCheckInMutationRequest(site, context),
-          day,
+          admission.day,
           resetTimeZone,
           context.beforeRecoveredMutation,
         )

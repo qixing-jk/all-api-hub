@@ -1011,6 +1011,7 @@ describe("normalizeCheckInConfigV7", () => {
   it.each([
     [{ messageKey: hold }, { messageKey: hold }],
     [{ messageKey: "autoCheckin:unknown" }, undefined],
+    ["   ", undefined],
     [hold, hold],
   ])(
     "keeps known restriction keys separate from literal notices (%j)",

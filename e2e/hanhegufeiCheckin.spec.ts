@@ -1,4 +1,5 @@
 import { writeFile } from "node:fs/promises"
+import type { Locator } from "@playwright/test"
 
 import {
   AUTO_CHECKIN_METHOD_IDS,
@@ -38,10 +39,20 @@ import {
   openAccountManagementPage,
   waitForSavedAccount,
 } from "~~/e2e/utils/realSite/accountAdd"
+import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 import { assertAccountDetectionOutcome } from "~~/scripts/flows/auto-detect.mjs"
 
 const origin = "https://panel.hanhegufei.online"
 const methodId = AUTO_CHECKIN_METHOD_IDS.HanhegufeiDailyCheckIn
+
+function capture(extensionDir: string, name: string, ready: Locator) {
+  return captureVisualViews({
+    page: ready.page(),
+    ready,
+    extensionDir,
+    id: `hanhegufei-${name}`,
+  })
+}
 
 /** Pin each mocked member flow to one Shanghai day and refresh rule. */
 function memberDay() {
@@ -149,6 +160,7 @@ test("Hanhegufei saves the signed-in account after an anonymous 401 and complete
 // The public MemberCheckinView defines the wire fields. Every site response here is synthetic.
 test("Hanhegufei detects, saves, claims the server day and skips a repeat", async ({
   context,
+  extensionDir,
   extensionId,
   page,
 }, testInfo) => {
@@ -238,11 +250,6 @@ test("Hanhegufei detects, saves, claims the server day and skips a repeat", asyn
     await row.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.rowEditButton).click()
     await expect(dialog).toBeVisible()
   }
-  const capture = async (name: string) =>
-    page.screenshot({
-      path: testInfo.outputPath(name + ".png"),
-      animations: "disabled",
-    })
   await open()
   const detect = dialog.getByRole("button", {
     name: "Detect method",
@@ -251,13 +258,13 @@ test("Hanhegufei detects, saves, claims the server day and skips a repeat", asyn
   await detect.click()
   await expect(detect).toBeEnabled()
   await method.scrollIntoViewIfNeeded()
-  await capture("detected")
   const selected = "Automatic selection: Hanhegufei daily check-in"
   await expect(method).toContainText(selected)
+  await capture(extensionDir, "detected", method)
   const toggle = dialog.locator("#account-check-in-automatic-execution")
   await expect(toggle).not.toBeChecked()
   await toggle.evaluate((el) => el.scrollIntoView({ block: "center" }))
-  await capture("off")
+  await capture(extensionDir, "off", toggle)
   await toggle.click()
   await dialog
     .getByRole("button", { name: "Save Changes", exact: true })
@@ -273,7 +280,7 @@ test("Hanhegufei detects, saves, claims the server day and skips a repeat", asyn
   await expect(method).toContainText(selected)
   await expect(toggle).toBeChecked()
   await toggle.evaluate((el) => el.scrollIntoView({ block: "center" }))
-  await capture("saved")
+  await capture(extensionDir, "saved", toggle)
   onHold = true
   await detect.click()
   await expect(detect).toBeEnabled()
@@ -285,7 +292,7 @@ test("Hanhegufei detects, saves, claims the server day and skips a repeat", asyn
     )
   await expect(held).toBeVisible()
   await held.evaluate((el) => el.scrollIntoView({ block: "center" }))
-  await capture("hold")
+  await capture(extensionDir, "hold", held)
   await expect(
     dialog.getByText(/Your previous check-in is under review/),
   ).toHaveCount(1)
@@ -344,7 +351,7 @@ test("Hanhegufei detects, saves, claims the server day and skips a repeat", asyn
         .first(),
     ).toBeVisible()
     await expect(page.getByText(/0\.37/).first()).toBeVisible()
-    await capture(expected)
+    await capture(extensionDir, expected, run)
   }
   expect(calls.filter((x) => x === "POST")).toHaveLength(1)
   // The repeat can skip from cached evidence. Explicit redetection must perform a fresh GET.
@@ -373,7 +380,7 @@ test("Hanhegufei detects, saves, claims the server day and skips a repeat", asyn
       today: "checked",
       resetTimeZone: timezone,
     })
-  await capture("readback")
+  await capture(extensionDir, "readback", row)
   const path = testInfo.outputPath("calls.json")
   await writeFile(path, JSON.stringify({ extensionId, day, calls }))
   await testInfo.attach("check-in calls", {
@@ -384,9 +391,10 @@ test("Hanhegufei detects, saves, claims the server day and skips a repeat", asyn
 
 test("Hanhegufei explains skipped claims in the current language without another probe", async ({
   context,
+  extensionDir,
   extensionId,
   page,
-}, testInfo) => {
+}) => {
   const period = memberDay()
   const reasons = [
     ["account_on_hold", "原签到记录待核对，请在站点确认后重试。"],
@@ -461,11 +469,6 @@ test("Hanhegufei explains skipped claims in the current language without another
   await forceExtensionLanguage(translated, "zh-CN")
   await translated.emulateMedia({ reducedMotion: "reduce" })
   await translated.setViewportSize({ width: 1280, height: 960 })
-  const capture = async (name: string) =>
-    translated.screenshot({
-      path: testInfo.outputPath(name + ".png"),
-      animations: "disabled",
-    })
   await translated.goto(options + MENU_ITEM_IDS.AUTO_CHECKIN)
   await waitForExtensionRoot(translated)
   for (const view of ["results", "readiness"]) {
@@ -489,7 +492,7 @@ test("Hanhegufei explains skipped claims in the current language without another
         }),
       ).toBe(1)
     }
-    await capture(view)
+    await capture(extensionDir, view, panel)
   }
   await translated.evaluate((hash) => {
     location.hash = hash
@@ -502,6 +505,6 @@ test("Hanhegufei explains skipped claims in the current language without another
   const status = translated.locator("#check-in-method-status")
   await status.evaluate((el) => el.scrollIntoView({ block: "center" }))
   await expect(status).toContainText(reasons[0][1])
-  await capture("editor")
+  await capture(extensionDir, "editor", status)
   expect(calls).toEqual(["GET", "GET", "GET"])
 })

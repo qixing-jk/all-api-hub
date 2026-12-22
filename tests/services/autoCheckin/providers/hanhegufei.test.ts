@@ -68,16 +68,17 @@ const account = () =>
       },
     },
   })
+const context = {
+  tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Background,
+  protectionBypassExecution: userCommandExecution(
+    PROTECTION_BYPASS_USER_COMMANDS.ManualCheckin,
+  ),
+}
 const run = () =>
   executeSelectedCheckIn({
     account: account(),
     globalAutomaticExecutionEnabled: true,
-    context: {
-      tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Background,
-      protectionBypassExecution: userCommandExecution(
-        PROTECTION_BYPASS_USER_COMMANDS.ManualCheckin,
-      ),
-    },
+    context,
   })
 const transport = vi.mocked(fetchApiResponse)
 const posts = () =>
@@ -177,6 +178,7 @@ it.each([
 })
 it.each([
   { reason: "future" },
+  { next_refresh_at: "malformed" },
   { eligible: false },
   { day: "2026-12-21" },
   { timezone: "invalid" },
@@ -190,6 +192,75 @@ it.each([
   })
   expect(posts()).toHaveLength(0)
 })
+it("rejects status if both reads cross a site reset", async () => {
+  const tomorrow = "2026-12-23"
+  transport
+    .mockImplementationOnce(async () => {
+      vi.mocked(Date.now).mockReturnValue(now + 86400000)
+      return response(available)
+    })
+    .mockImplementationOnce(async () => {
+      vi.mocked(Date.now).mockReturnValue(now + 2 * 86400000)
+      return response({
+        ...available,
+        day: tomorrow,
+        next_refresh_at: "2026-12-24T00:00:00+08:00",
+      })
+    })
+  expect(
+    await hanhegufeiProvider.detect!({ account: account(), observedAt: now }),
+  ).toMatchObject({
+    outcome: "unknown",
+    reason: "invalid_response",
+  })
+  expect(transport).toHaveBeenCalledTimes(2)
+  expect(posts()).toHaveLength(0)
+})
+
+async function readAvailableStatus(site: ReturnType<typeof account>) {
+  transport.mockResolvedValueOnce(response(available))
+  const statusProof = await hanhegufeiProvider.getStatus!({
+    account: site,
+    observedAt: now,
+  })
+  if (statusProof?.outcome !== "known")
+    throw new Error("Expected a dated status")
+  return statusProof
+}
+
+it("blocks direct claims without proof or after the admitted day expires", async () => {
+  const site = account()
+  const unavailable = { status: "failed", reasonCode: "status_unavailable" }
+  expect(await hanhegufeiProvider.checkIn(site, context)).toMatchObject(
+    unavailable,
+  )
+  const statusProof = await readAvailableStatus(site)
+  vi.mocked(Date.now).mockReturnValue(now + 86400000)
+  expect(
+    await hanhegufeiProvider.checkIn(site, { ...context, statusProof }),
+  ).toMatchObject(unavailable)
+  expect(posts()).toHaveLength(0)
+})
+
+it("cancels the queued claim before dispatch if the account is no longer eligible", async () => {
+  const site = account()
+  const statusProof = await readAvailableStatus(site)
+  const dispatch = vi.fn()
+  transport.mockImplementationOnce(async (_, input) => {
+    await input.beforeDispatch?.()
+    dispatch()
+    return response({ ...claimed, granted: true })
+  })
+  expect(
+    await hanhegufeiProvider.checkIn(site, {
+      ...context,
+      statusProof,
+      beforeRecoveredMutation: async () => false,
+    }),
+  ).toMatchObject({ status: "failed", reasonCode: "account_unavailable" })
+  expect(dispatch).not.toHaveBeenCalled()
+})
+
 it("keeps migration, review and eligibility explanations distinct", async () => {
   for (const [reason, key] of [
     ["migration_pending", "migration"],
@@ -226,7 +297,12 @@ it("keeps an unconfirmed attempt separate from the next Shanghai day", async () 
       }),
     )
   const result = await run()
-  expect(result).toMatchObject({ result: { status: "uncertain" } })
+  expect(result).toMatchObject({
+    siteDay: day,
+    resetTimeZone: available.timezone,
+    result: { status: "uncertain" },
+    confirmation: { status: { evidence: { periodKey: nextDay } } },
+  })
   expect(posts()).toHaveLength(1)
   expect(transport.mock.calls.at(-1)?.[1].options?.method).toBe("GET")
 })
@@ -255,20 +331,28 @@ it("never reports a duplicate receipt as a new award", async () => {
   expect(result).not.toHaveProperty("result.awards")
 })
 it.each([
-  { ...claimed, granted: true, receipt: { day: "2026-12-21", amount: 18 } },
-  { ...claimed, granted: true, day: "2026-12-23" },
-  {},
-])("reads back an ambiguous response without replay or award", async (data) => {
-  transport
-    .mockResolvedValueOnce(response(available))
-    .mockImplementationOnce(async (request) => {
-      request.observer?.onDispatch()
-      return response(data)
+  [
+    { ...claimed, granted: true, receipt: { day: "2026-12-21", amount: 18 } },
+    "claimed",
+  ],
+  [{ ...claimed, granted: true, day: "2026-12-23" }, "claimed"],
+  [{}, "legacy_claimed"],
+] as const)(
+  "reads back %j as %s without claiming credit for this run",
+  async (data, reason) => {
+    transport
+      .mockResolvedValueOnce(response(available))
+      .mockImplementationOnce(async (request) => {
+        request.observer?.onDispatch()
+        return response(data)
+      })
+      .mockResolvedValue(response({ ...claimed, reason }))
+    const result = await run()
+    expect(result).toMatchObject({
+      result: { status: "already_checked", reconciliation: "checked" },
     })
-    .mockResolvedValue(response(claimed))
-  const result = await run()
-  expect(result).toMatchObject({ result: { status: "success" } })
-  expect(result).not.toHaveProperty("result.awards")
-  expect(posts()).toHaveLength(1)
-  expect(transport.mock.calls.at(-1)?.[1].options?.method).toBe("GET")
-})
+    expect(result).not.toHaveProperty("result.awards")
+    expect(posts()).toHaveLength(1)
+    expect(transport.mock.calls.at(-1)?.[1].options?.method).toBe("GET")
+  },
+)

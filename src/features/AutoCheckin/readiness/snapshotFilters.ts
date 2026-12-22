@@ -110,6 +110,8 @@ export function getAutoCheckinSnapshotStatusReason(
   if (
     !snapshot.skipReason ||
     (latest?.methodId === AUTO_CHECKIN_METHOD_IDS.JarvisAiDailyCheckIn &&
+      (!snapshot.disabledMethodId ||
+        snapshot.disabledMethodId === latest.methodId) &&
       (latest.status === CHECKIN_RESULT_STATUS.FAILED ||
         latest.status === CHECKIN_RESULT_STATUS.UNCERTAIN))
   )

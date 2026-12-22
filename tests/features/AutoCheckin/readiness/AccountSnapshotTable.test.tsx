@@ -2,7 +2,10 @@ import { screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
-import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
+import {
+  AUTO_CHECKIN_METHOD_IDS,
+  CHECK_IN_AVAILABILITY_MESSAGE_KEYS,
+} from "~/constants/checkIn"
 import { SITE_TYPES } from "~/constants/siteType"
 import AccountSnapshotTable from "~/features/AutoCheckin/readiness/AccountSnapshotTable"
 import {
@@ -27,6 +30,39 @@ const renderSnapshotTable = (snapshots: AutoCheckinAccountSnapshot[]) =>
   })
 
 describe("AutoCheckin AccountSnapshotTable", () => {
+  it.each([
+    [CHECK_IN_AVAILABILITY_MESSAGE_KEYS.HanhegufeiHold, "hold"],
+    [CHECK_IN_AVAILABILITY_MESSAGE_KEYS.HanhegufeiMigration, "migration"],
+    [CHECK_IN_AVAILABILITY_MESSAGE_KEYS.HanhegufeiIneligible, "ineligible"],
+  ] as const)(
+    "shows the current %s restriction ahead of a prior JarvisAI failure",
+    (messageKey, reason) => {
+      const account = { accountId: "changed", accountName: "Changed" }
+      renderSnapshotTable([
+        {
+          ...account,
+          siteType: SITE_TYPES.SUB2API,
+          detectionEnabled: true,
+          autoCheckinEnabled: true,
+          providerAvailable: true,
+          skipReason: AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED,
+          disabledMethodId: AUTO_CHECKIN_METHOD_IDS.HanhegufeiDailyCheckIn,
+          skipMessage: { messageKey },
+          lastResult: {
+            ...account,
+            methodId: AUTO_CHECKIN_METHOD_IDS.JarvisAiDailyCheckIn,
+            status: CHECKIN_RESULT_STATUS.FAILED,
+            reasonCode: AUTO_CHECKIN_SKIP_REASON.CHECKIN_UNCONFIRMED,
+            timestamp: 1,
+          },
+        },
+      ])
+      expect(
+        screen.getByText("autoCheckin:methods.hanhegufei." + reason),
+      ).toBeVisible()
+    },
+  )
+
   it("shows and searches the current restriction without translating site text or hiding other reasons", async () => {
     const user = userEvent.setup()
     const snapshot = {
