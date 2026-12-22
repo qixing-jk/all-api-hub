@@ -229,7 +229,8 @@
       "vc": "VC",
       "xiaobaiCode": "Xiaobai Code",
       "xingchi": "Xingchi",
-      "xingya": "Xingya"
+      "xingya": "Xingya",
+      "xishuApi": "Xishu API"
     },
     "vcGift": {
       "description": "Phần thưởng được cộng vào ví quà tặng, chỉ dùng cho các nhóm được phép và không thể rút hoặc chuyển. Nếu cần xác minh bảo mật, hãy điểm danh trên bảng điều khiển của trang web."

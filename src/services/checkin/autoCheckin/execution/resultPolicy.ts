@@ -1,3 +1,4 @@
+import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import {
   isCheckInMethodId,
   NON_REPEAT_SAFE_CHECKIN_METHOD_IDS,
@@ -7,6 +8,7 @@ import {
   getCheckinSkipReasonCategory,
 } from "~/services/checkin/autoCheckin/reasonCatalog"
 import {
+  AUTO_CHECKIN_SKIP_REASON,
   CHECKIN_REQUEST_FAILURE_STAGE,
   CHECKIN_RESULT_STATUS,
   type CheckinAccountResult,
@@ -68,6 +70,29 @@ export function canAutomaticallyRetryCheckinResult(
   return (
     getCheckinSkipReasonCategory(result.reasonCode) ===
     AUTO_CHECKIN_SKIP_CATEGORY.WAITING
+  )
+}
+
+/** Preserve manual recovery for a failed status read before a Xishu claim. */
+export function canManuallyRetryCheckinResult(
+  result: CheckinAccountResult,
+): boolean {
+  if (
+    canAutomaticallyRetryCheckinResult(result, result.methodId) ||
+    result.reasonCode === AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE
+  )
+    return true
+
+  // Admission failures have an explicit retry decision but no execution receipt.
+  // A submitted claim must still follow the non-repeat-safe method policy.
+  return (
+    result.methodId === AUTO_CHECKIN_METHOD_IDS.XishuApiDailyCheckIn &&
+    result.status === CHECKIN_RESULT_STATUS.FAILED &&
+    result.retryable === true &&
+    !result.executionReceiptId &&
+    (result.reasonCode === AUTO_CHECKIN_SKIP_REASON.SOURCE_UNAVAILABLE ||
+      result.reasonCode === AUTO_CHECKIN_SKIP_REASON.NETWORK_ERROR ||
+      result.reasonCode === AUTO_CHECKIN_SKIP_REASON.TIMEOUT)
   )
 }
 

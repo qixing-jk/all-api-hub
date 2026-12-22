@@ -26,7 +26,10 @@ import {
   selectCurrentRunResults,
   updateSnapshotWithResult,
 } from "~/services/checkin/autoCheckin/execution/runResults"
-import { AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS } from "~/services/checkin/autoCheckin/providers/shared"
+import {
+  createConfirmedCheckInResult,
+  getObservedCompletionStatus,
+} from "~/services/checkin/autoCheckin/resultReconciliation"
 import { refreshSelectedStatus } from "~/services/checkin/autoCheckin/scheduling/refresh"
 import { mergeRunResults } from "~/services/checkin/autoCheckin/scheduling/retryQueue"
 import { autoCheckinStorage } from "~/services/checkin/autoCheckin/storage"
@@ -323,9 +326,13 @@ export async function verifyAccountStatus(
       updatedResult = {
         accountId: account.id,
         accountName,
-        status: CHECKIN_RESULT_STATUS.SUCCESS,
-        messageKey:
-          AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS.checkinSuccessful,
+        ...createConfirmedCheckInResult({
+          status:
+            currentResult?.methodId === selectedMethodId &&
+            currentResult.status === CHECKIN_RESULT_STATUS.SUCCESS
+              ? CHECKIN_RESULT_STATUS.SUCCESS
+              : getObservedCompletionStatus(selectedMethodId),
+        }),
         reconciliation: CHECKIN_RECONCILIATION_OUTCOME.CHECKED,
         methodId: selectedMethodId,
         timestamp: observedAt ?? now,

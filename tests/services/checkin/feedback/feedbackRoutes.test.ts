@@ -69,6 +69,43 @@ describe("registered check-in feedback status routes", () => {
       ),
     ).toContainEqual({ path: "/api/v1/checkin?timezone=Asia%2FSingapore" })
   })
+  it("offers only the timezone-aware status GET for Xishu activities", () => {
+    vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockReturnValue({
+      timeZone: "Asia/Singapore",
+    } as Intl.ResolvedDateTimeFormatOptions)
+    const routes = getCheckInFeedbackStatusRoutes(
+      SITE_TYPES.SUB2API,
+      "https://www.xishuapi.com",
+    )
+    expect(routes[0]).toEqual({
+      path: "/api/v1/activities?timezone=Asia%2FSingapore",
+    })
+    expect(routes.map(({ path }) => path.split("?")[0])).not.toContain(
+      "/api/v1/activities/check-in",
+    )
+  })
+  it("ranks matching discovery origins behind account paths without filtering candidates", () => {
+    const accountPath = "/api/own-checkin"
+    const ranked = getCheckInFeedbackStatusRoutes(
+      SITE_TYPES.SUB2API,
+      "https://v2.aicode2api.cc/activities",
+      [accountPath],
+    )
+    const generic = getCheckInFeedbackStatusRoutes(
+      SITE_TYPES.SUB2API,
+      "https://unrelated.example",
+    )
+    expect(ranked[0]).toEqual({ path: accountPath })
+    expect(ranked[1]?.path).toMatch(
+      /^\/api\/v1\/activities\/checkin\?timezone=/,
+    )
+    expect(
+      ranked
+        .slice(1)
+        .map(({ path }) => path)
+        .sort(),
+    ).toEqual(generic.map(({ path }) => path).sort())
+  })
   it("uses Gogogo's status route without a timezone query", () => {
     expect(
       getCheckInFeedbackStatusRoutes(
@@ -147,6 +184,7 @@ describe("registered check-in feedback status routes", () => {
         "/api/v1/user/checkin",
         "/api/v1/check-in",
         "/api/v1/activities/checkin",
+        "/api/v1/activities",
         "/api/v1/daily-rewards/checkin/status",
         "/api/v1/redeem/checkin",
       ]),

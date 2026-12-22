@@ -229,7 +229,8 @@
       "vc": "VC",
       "xiaobaiCode": "小白Code",
       "xingchi": "星驰",
-      "xingya": "星芽"
+      "xingya": "星芽",
+      "xishuApi": "熙数API"
     },
     "vcGift": {
       "description": "奖励进入赠金账户，仅可用于允许赠金的分组，不可提现或转赠。需要安全验证时，请前往站点仪表盘签到。"
