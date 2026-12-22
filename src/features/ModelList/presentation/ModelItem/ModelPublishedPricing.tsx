@@ -30,7 +30,6 @@ import {
   PRICE_RATE_UNITS,
   PRICING_CONDITION_KINDS,
   PRICING_ISSUE_REASONS,
-  PRICING_METERS,
   PRICING_SOURCE_NOTE_KINDS,
 } from "~/services/modelPricing/pricingConstants"
 import type { PriceMeter, PriceRate } from "~/services/modelPricing/pricingPlan"
@@ -43,7 +42,7 @@ import { formatPriceCompact } from "~/services/models/utils/modelPricing"
 import { CardPriceTime, usePricePreview } from "../PricePreview"
 import { projectPriceSchedule } from "../priceSchedule"
 import { ModelDetailBand } from "./ModelDetailBand"
-import { rateSuffix } from "./modelQuoteFormatting"
+import { rateSuffix, visibleRateEntries } from "./modelQuoteFormatting"
 
 type PublishedRateEntry = { key: string; meter: PriceMeter; rate: PriceRate }
 
@@ -150,23 +149,13 @@ export function ModelPublishedPricing({
     : schedule
   const listRates = (rules: typeof schedule): PublishedRateEntry[] =>
     rules.flatMap(({ id, rates }) => {
-      const hasTokenRate = Object.values(rates).some(
-        (rate) => rate.unit === PRICE_RATE_UNITS.TOKEN,
-      )
-      return Object.entries(rates)
-        .filter(
-          ([meter, rate]) =>
-            !(
-              hasTokenRate &&
-              meter === PRICING_METERS.REQUEST &&
-              rate.amount === 0
-            ),
-        )
-        .map(([meter, rate]) => ({
-          key: `${id}:${meter}`,
-          meter: meter as PriceMeter,
-          rate,
-        }))
+      return visibleRateEntries(
+        Object.entries(rates) as [PriceMeter, PriceRate][],
+      ).map(([meter, rate]) => ({
+        key: `${id}:${meter}`,
+        meter,
+        rate,
+      }))
     })
   const formatRateWithUnit = (rate: PriceRate) =>
     `${formatRate(rate).value}${rateSuffix(rate, unitLabels)}`

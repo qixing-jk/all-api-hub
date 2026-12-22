@@ -8,8 +8,11 @@ import {
   MODEL_OFFER_DETAIL_KINDS,
   type PublishedModelOffer,
 } from "~/services/modelList/pricingModel"
-import { PRICE_RATE_UNITS } from "~/services/modelPricing/pricingConstants"
-import type { PriceRate } from "~/services/modelPricing/pricingPlan"
+import {
+  PRICE_RATE_UNITS,
+  PRICING_METERS,
+} from "~/services/modelPricing/pricingConstants"
+import type { PriceMeter, PriceRate } from "~/services/modelPricing/pricingPlan"
 import { formatPriceCompact } from "~/services/models/utils/modelPricing"
 import { formatQuotaAmount } from "~/services/quotaAssets/quotaAsset"
 
@@ -113,6 +116,15 @@ export function formatScopeDescription(
 ) {
   const { description, facts } = getScopePresentation(scope, t, language)
   return [description, ...facts].filter(Boolean).join(" · ")
+}
+
+/** A zero request placeholder on a token rule is not a separate offer. */
+export function visibleRateEntries(rates: [PriceMeter, PriceRate][]) {
+  if (!rates.some(([, rate]) => rate.unit === PRICE_RATE_UNITS.TOKEN))
+    return rates
+  return rates.filter(
+    ([meter, rate]) => meter !== PRICING_METERS.REQUEST || rate.amount !== 0,
+  )
 }
 
 type UnitLabels = ReturnType<typeof compactPricingRateUnitLabels>

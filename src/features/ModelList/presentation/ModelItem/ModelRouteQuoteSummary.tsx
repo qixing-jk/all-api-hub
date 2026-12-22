@@ -24,15 +24,22 @@ import { formatPriceCompact } from "~/services/models/utils/modelPricing"
 
 import type { projectOfferPrice } from "../modelCardProjection"
 import { publishedRateItems } from "../publishedRateDisplay"
+import { directoryPriceRows } from "./modelDirectory"
 import { PriceRateView } from "./ModelItemPicingView"
 import { ModelPriceEvidenceBadge } from "./ModelPriceEvidenceBadge"
 import { ModelPriceQuote } from "./ModelPriceQuote"
 import { ModelPublishedPricing } from "./ModelPublishedPricing"
 import { ModelPublishedUnitPrices } from "./ModelPublishedUnitPrices"
+import { ModelQuotaPricing } from "./ModelQuotaPricing"
+import {
+  ModelQuoteDirectory,
+  type DirectoryOptions,
+} from "./ModelQuoteDirectory"
 import {
   formatQuotaRouteQuote,
   getScopePresentation,
   rateSuffix,
+  visibleRateEntries,
 } from "./modelQuoteFormatting"
 import { ModelRouteFacts } from "./ModelQuoteLayout"
 import {
@@ -54,6 +61,7 @@ export function ModelRouteQuoteSummary({
   rows,
   onSelect,
   actions,
+  directory,
   totalRoutes = rows.length,
   t,
   language,
@@ -72,6 +80,7 @@ export function ModelRouteQuoteSummary({
   rows: RouteSwitchRow[]
   onSelect?: (group: string) => void
   actions?: ReactNode
+  directory?: DirectoryOptions
   totalRoutes?: number
   t: TFunction<"modelList">
   language: string
@@ -108,23 +117,25 @@ export function ModelRouteQuoteSummary({
       ]
     }
     const rates = price?.rates ?? []
-    return rates.map(([meter, rate]) => {
-      const label = rateLabels[meter]
-      const suffix = rateSuffix(rate, unitLabels)
-      const { value: text, secondary } = formatProjectedPrice(
-        t,
-        projectPrice(rate, priceDisplay, exchangeRate),
-        formatPriceCompact,
-      )
-      return {
-        key: meter,
-        label,
-        value: text + suffix,
-        secondary,
-        suffix,
-        className: getPriceRateTextClass(meter),
-      }
-    })
+    return (directory ? visibleRateEntries(rates) : rates).map(
+      ([meter, rate]) => {
+        const label = rateLabels[meter]
+        const suffix = rateSuffix(rate, unitLabels)
+        const { value: text, secondary } = formatProjectedPrice(
+          t,
+          projectPrice(rate, priceDisplay, exchangeRate),
+          formatPriceCompact,
+        )
+        return {
+          key: meter,
+          label,
+          value: text + suffix,
+          secondary,
+          suffix,
+          className: getPriceRateTextClass(meter),
+        }
+      },
+    )
   }
 
   /** Show a weighted amount in the preview while keeping native meters in the price column. */
@@ -157,7 +168,10 @@ export function ModelRouteQuoteSummary({
     const prices = priceEntries(route.row)
     return {
       ...route,
-      lowest: route.lowest && totalRoutes === rows.length,
+      lowest:
+        route.lowest &&
+        totalRoutes === rows.length &&
+        (!directory || !!directory.mode.inline || directory.mode.panel),
       prices,
       entries: prices.length ? prices : nativePreviewEntries(route.row),
       rateCount: Math.max(
@@ -166,6 +180,11 @@ export function ModelRouteQuoteSummary({
       ),
     }
   })
+  const directoryProps =
+    directory && onSelect ? { ...directory, routes, onSelect } : undefined
+  if (directoryProps && !offer) {
+    return <ModelQuoteDirectory {...directoryProps} pricing={fallbackPricing} />
+  }
   const ledger =
     onSelect && routes.length > 1 ? (
       <ModelRouteLedger
@@ -198,11 +217,14 @@ export function ModelRouteQuoteSummary({
     !separateRates && (entries.length > 0 || !!fallbackPricing)
   const priceRows =
     showLedger && active
-      ? routes
+      ? directory
+        ? directoryPriceRows(routes, active)
+        : routes
       : [{ scope: offer, selected: true, prices: entries, row: summary }]
   // A single quote and a missing-price message can share a compact slot.
   // Put variable-length lists below the switches on stacked cards instead.
   const variableRates =
+    !directory &&
     showLedger &&
     routes.some(
       ({ prices: rates, row, rateCount }) =>
@@ -217,6 +239,131 @@ export function ModelRouteQuoteSummary({
   const rowClass =
     "grid grid-cols-1 gap-y-density-1 text-xs @min-[720px]:grid-cols-[56px_minmax(0,1fr)] @min-[720px]:items-baseline @min-[720px]:gap-x-2"
 
+  const priceColumn = hasPriceColumn && (
+    <div
+      className={cn(
+        "grid min-w-0",
+        !directory &&
+          "border-border-subtle @min-[720px]:border-e @min-[720px]:pe-6",
+        variableRates &&
+          "@max-[720px]:order-last @max-[720px]:border-t @max-[720px]:pt-density-1-5",
+      )}
+    >
+      {priceRows.map(({ scope, selected, prices: entries, row }) => (
+        <div
+          key={scope.id}
+          aria-hidden={!selected}
+          inert={!!directory && !selected}
+          className={cn(
+            "col-start-1 row-start-1 flex min-w-0 flex-col gap-y-density-1",
+            !selected && "invisible",
+            !selected && variableRates && "@max-[720px]:hidden",
+            showLedger &&
+              !variableRates &&
+              !entries.length &&
+              "@max-[720px]:justify-center",
+            selected && entries.length > 0 && "model-route-price-summary",
+          )}
+        >
+          {entries.length > 0 &&
+            (selected ? isStartingTier : row?.price?.isStartingTier) && (
+              <Badge
+                variant="secondary"
+                size="sm"
+                className="model-route-starting-tier shrink-0 self-start"
+              >
+                {t("modelList:scenario.startingRate")}
+              </Badge>
+            )}
+          {selected &&
+            entries.length > 0 &&
+            !incompleteQuote &&
+            summary?.precision === MODEL_PRICE_PRECISION_KINDS.ESTIMATED && (
+              <div className="flex">
+                <ModelPriceEvidenceBadge kind={summary.precision} />
+              </div>
+            )}
+          {selected && entries.length > 0 && isLowestPrice && (
+            <Badge
+              variant="success"
+              size="sm"
+              className="self-start"
+              title={t("modelList:lowestPriceWithinBillingMode")}
+            >
+              {t("modelList:lowestPrice")}
+            </Badge>
+          )}
+          {selected && entries.length > 0 && missingConversionOnly && (
+            <span className="text-xs text-muted-foreground">
+              {t("modelList:scenario.missingConversion")}
+            </span>
+          )}
+          {entries.length > 0 && !!row?.unitRates.additional.length && (
+            <ModelPublishedUnitPrices
+              prices={row.unitRates.additional}
+              isAvailableForUser
+              priceDisplay={priceDisplay}
+              exchangeRate={exchangeRate}
+            />
+          )}
+          {entries.length ? (
+            <PriceRateView
+              isAvailableForUser
+              items={entries.map(({ secondary, suffix, ...entry }) => ({
+                ...entry,
+                secondary: secondary && secondary + suffix,
+              }))}
+            />
+          ) : selected ? (
+            fallbackPricing
+          ) : directory && row && "quotaPricing" in row && row.quotaPricing ? (
+            <ModelQuotaPricing
+              plan={row.quotaPricing}
+              rates={row.unitRates.quotaTokens}
+            />
+          ) : (
+            row?.hasConditions &&
+            row.price?.publishedPricing && (
+              <ModelPublishedPricing
+                pricing={row.price.publishedPricing}
+                schedule={row.schedule}
+                priceDisplay={priceDisplay}
+                exchangeRate={exchangeRate}
+                isRouteOffer
+                tiersDisplayedInDrawer
+              />
+            )
+          )}
+        </div>
+      ))}
+    </div>
+  )
+  const warning = entries.length > 0 && incompleteQuote && (
+    <div className="order-last col-span-full min-w-0">
+      <ModelPriceQuote
+        quote={incompleteQuote}
+        pricePrecision={summary?.precision}
+        priceDisplay={priceDisplay}
+        exchangeRate={exchangeRate}
+        summarySchedule={[]}
+        showCalculationTrigger={false}
+      />
+    </div>
+  )
+  if (directoryProps) {
+    return (
+      <ModelQuoteDirectory
+        {...directoryProps}
+        pricing={
+          <>
+            {separateRates ? fallbackPricing : priceColumn}
+            {warning}
+          </>
+        }
+      />
+    )
+  }
+
   return (
     <div
       className={cn(
@@ -225,99 +372,7 @@ export function ModelRouteQuoteSummary({
         hasPriceColumn && "@min-[720px]:grid-cols-[236px_minmax(0,1fr)]",
       )}
     >
-      {hasPriceColumn && (
-        <div
-          className={cn(
-            "grid min-w-0 border-border-subtle @min-[720px]:border-e @min-[720px]:pe-6",
-            variableRates &&
-              "@max-[720px]:order-last @max-[720px]:border-t @max-[720px]:pt-density-1-5",
-          )}
-        >
-          {priceRows.map(({ scope, selected, prices: entries, row }) => (
-            <div
-              key={scope.id}
-              aria-hidden={!selected}
-              className={cn(
-                "col-start-1 row-start-1 flex min-w-0 flex-col gap-y-density-1",
-                !selected && "invisible",
-                !selected && variableRates && "@max-[720px]:hidden",
-                showLedger &&
-                  !variableRates &&
-                  !entries.length &&
-                  "@max-[720px]:justify-center",
-                selected && entries.length > 0 && "model-route-price-summary",
-              )}
-            >
-              {entries.length > 0 &&
-                (selected ? isStartingTier : row?.price?.isStartingTier) && (
-                  <Badge
-                    variant="secondary"
-                    size="sm"
-                    className="model-route-starting-tier shrink-0 self-start"
-                  >
-                    {t("modelList:scenario.startingRate")}
-                  </Badge>
-                )}
-              {selected &&
-                entries.length > 0 &&
-                !incompleteQuote &&
-                summary?.precision ===
-                  MODEL_PRICE_PRECISION_KINDS.ESTIMATED && (
-                  <div className="flex">
-                    <ModelPriceEvidenceBadge kind={summary.precision} />
-                  </div>
-                )}
-              {selected && entries.length > 0 && isLowestPrice && (
-                <Badge
-                  variant="success"
-                  size="sm"
-                  className="self-start"
-                  title={t("modelList:lowestPriceWithinBillingMode")}
-                >
-                  {t("modelList:lowestPrice")}
-                </Badge>
-              )}
-              {selected && entries.length > 0 && missingConversionOnly && (
-                <span className="text-xs text-muted-foreground">
-                  {t("modelList:scenario.missingConversion")}
-                </span>
-              )}
-              {entries.length > 0 && !!row?.unitRates.additional.length && (
-                <ModelPublishedUnitPrices
-                  prices={row.unitRates.additional}
-                  isAvailableForUser
-                  priceDisplay={priceDisplay}
-                  exchangeRate={exchangeRate}
-                />
-              )}
-              {entries.length ? (
-                <PriceRateView
-                  isAvailableForUser
-                  items={entries.map(({ secondary, suffix, ...entry }) => ({
-                    ...entry,
-                    secondary: secondary && secondary + suffix,
-                  }))}
-                />
-              ) : selected ? (
-                fallbackPricing
-              ) : (
-                row?.hasConditions &&
-                row.price?.publishedPricing && (
-                  <ModelPublishedPricing
-                    pricing={row.price.publishedPricing}
-                    schedule={row.schedule}
-                    priceDisplay={priceDisplay}
-                    exchangeRate={exchangeRate}
-                    isRouteOffer
-                    tiersDisplayedInDrawer
-                  />
-                )
-              )}
-            </div>
-          ))}
-        </div>
-      )}
-
+      {priceColumn}
       {ledger ?? (
         <div
           className={cn(
@@ -370,18 +425,7 @@ export function ModelRouteQuoteSummary({
           {fallbackPricing}
         </div>
       )}
-      {entries.length > 0 && incompleteQuote && (
-        <div className="order-last col-span-full min-w-0">
-          <ModelPriceQuote
-            quote={incompleteQuote}
-            pricePrecision={summary?.precision}
-            priceDisplay={priceDisplay}
-            exchangeRate={exchangeRate}
-            summarySchedule={[]}
-            showCalculationTrigger={false}
-          />
-        </div>
-      )}
+      {warning}
     </div>
   )
 }

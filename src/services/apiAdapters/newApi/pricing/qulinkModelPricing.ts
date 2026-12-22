@@ -434,9 +434,16 @@ function pointsRouteDetails(quote: Record<string, unknown>) {
     cacheHitRate !== undefined &&
     cacheHitRate <= 100
   ) {
+    const windowSeconds = readAmount(quote.cache_hit_rate_window_seconds)
+    const computedAtSeconds = readAmount(quote.cache_hit_rate_computed_at)
     details.push({
       kind: MODEL_OFFER_DETAIL_KINDS.CACHE_HIT_RATE,
       percent: cacheHitRate,
+      ...(windowSeconds ? { windowSeconds } : {}),
+      ...(computedAtSeconds &&
+      Number.isFinite(new Date(computedAtSeconds * 1000).getTime())
+        ? { computedAtSeconds }
+        : {}),
     })
   }
   return details.length ? details : undefined

@@ -863,8 +863,8 @@ describe("ModelGroupQuotes", () => {
       { withUserPreferencesProvider: false, withThemeProvider: false },
     )
     expect(screen.queryByText(/groupQuotes.lowest/)).toBeNull()
-    expect(screen.queryByText("Option 4")).toBeNull()
-    await user.click(screen.getByRole("button", { name: /disclosure.expand/ }))
+    expect(screen.queryByRole("button", { name: "Option 4" })).toBeNull()
+    await user.click(screen.getByRole("button", { name: /directory.expand/ }))
     const last = screen.getByRole("group", { name: "Option 4" })
     expect(last).toHaveTextContent("groupQuotes.lowest")
     await user.click(within(last).getByText("-100%"))
@@ -873,7 +873,7 @@ describe("ModelGroupQuotes", () => {
     await user.click(
       screen.getByRole("button", { name: /disclosure.collapse/ }),
     )
-    expect(screen.queryByText("Option 4")).toBeNull()
+    expect(screen.queryByRole("button", { name: "Option 4" })).toBeNull()
   })
 
   it("explains opposing changes, the lowest marker, and omitted meters in the preview", async () => {
@@ -948,8 +948,10 @@ describe("ModelGroupQuotes", () => {
       { withUserPreferencesProvider: false, withThemeProvider: false },
     )
     const row = (name: string) => screen.getByRole("group", { name })
-    expect(row("Base")).not.toHaveTextContent("$")
-    expect(row("Premium")).not.toHaveTextContent("$")
+    const user = userEvent.setup()
+    await user.click(screen.getByRole("button", { name: /directory.expand/ }))
+    expect(row("Base")).toHaveTextContent("$10.00/M")
+    expect(row("Premium")).toHaveTextContent("$18.00/M")
     expect(row("Premium")).toHaveTextContent("+44%~+80%")
     expect(row("Uniform")).toHaveTextContent("-38%")
     expect(row("Uniform")).not.toHaveTextContent("-37%")
@@ -958,7 +960,6 @@ describe("ModelGroupQuotes", () => {
     expect(row("Missing")).toHaveTextContent("groupQuotes.noQuote")
     expect(row("Call")).not.toHaveTextContent("%")
     expect(row("Equal")).toHaveTextContent("groupQuotes.samePrice")
-    const user = userEvent.setup()
     await user.click(screen.getByText("+44%~+80%"))
     const details = screen.getByRole("dialog")
     expect(details).toHaveTextContent(
@@ -1097,6 +1098,9 @@ describe("ModelGroupQuotes", () => {
     )
     const row = (index: number) =>
       screen.getByRole("group", { name: new RegExp("^Rate " + index) })
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: /directory.expand/ }))
     expect.soft(row(1)).toHaveTextContent("+<1%")
     expect.soft(row(2)).toHaveTextContent("-<1%")
     await userEvent.setup().click(within(row(3)).getByText("-100%"))

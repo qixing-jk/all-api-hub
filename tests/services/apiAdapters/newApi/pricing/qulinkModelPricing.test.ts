@@ -305,8 +305,20 @@ describe("Qulink model pricing", () => {
   it("attaches valid history to each points route and keeps it out of the model summary", () => {
     const quotes = [
       { median_ttft: 3211, cache_hit_rate: 26.660117111717202 },
-      { median_ttft: null, cache_hit_rate: 0, cache_hit_rate_available: true },
-      { median_ttft: 85, cache_hit_rate: 70, cache_hit_rate_available: false },
+      {
+        median_ttft: null,
+        cache_hit_rate: 0,
+        cache_hit_rate_available: true,
+        cache_hit_rate_window_seconds: 86400,
+        cache_hit_rate_computed_at: 1797879551,
+      },
+      {
+        median_ttft: 85,
+        cache_hit_rate: 70,
+        cache_hit_rate_available: false,
+        cache_hit_rate_window_seconds: 86400,
+        cache_hit_rate_computed_at: 1797879551,
+      },
       { median_ttft: 0, cache_hit_rate: -1 },
       { median_ttft: -2, cache_hit_rate: 101 },
       { median_ttft: "unknown", cache_hit_rate: null },
@@ -330,7 +342,14 @@ describe("Qulink model pricing", () => {
       { kind: "median-ttft", milliseconds: 3211 },
       { kind: "cache-hit-rate", percent: 26.660117111717202 },
     ])
-    expect(facts("route-1")).toEqual([{ kind: "cache-hit-rate", percent: 0 }])
+    expect(facts("route-1")).toEqual([
+      {
+        kind: "cache-hit-rate",
+        percent: 0,
+        windowSeconds: 86400,
+        computedAtSeconds: 1797879551,
+      },
+    ])
     expect(facts("route-2")).toEqual([
       { kind: "median-ttft", milliseconds: 85 },
     ])

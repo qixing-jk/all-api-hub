@@ -16,6 +16,7 @@ import {
   pricingRateItemLabels,
 } from "~/features/ModelList/pricing/pricingScenarioOptions"
 import { cn } from "~/lib/utils"
+import type { PublishedModelOffer } from "~/services/modelList/pricingModel"
 import {
   MODEL_OFFER_SCOPE_KINDS as OFFER_SCOPE,
   PRICE_RATE_UNITS,
@@ -30,6 +31,7 @@ import {
 import type { PriceDisplay } from "../priceDisplay"
 import { usePricePreview } from "../PricePreview"
 import { ModelDetailBand, ModelPricingSource } from "./ModelDetailBand"
+import { QUICK_SWITCH_LIMIT, type DirectoryMode } from "./modelDirectory"
 import { ModelGroupQuoteRow } from "./ModelGroupQuoteRow"
 import { formatScopeDescription } from "./modelQuoteFormatting"
 import { ModelGroupChips, ModelQuoteSelection } from "./ModelQuoteSelection"
@@ -44,11 +46,10 @@ import { ModelRouteQuoteSummary } from "./ModelRouteQuoteSummary"
 
 export const QUOTE_PARTS = { SUMMARY: "summary", ROWS: "rows" } as const
 
-const QUICK_SWITCH_LIMIT = 4
-
 /** Shows the quote behind a model card and lets users compare its available groups. */
 export function ModelGroupQuotes({
   groups,
+  publishedOffers,
   kind,
   currentGroup,
   currentOffer,
@@ -76,6 +77,7 @@ export function ModelGroupQuotes({
   part,
 }: {
   groups: string[]
+  publishedOffers?: readonly PublishedModelOffer[]
   kind?: typeof OFFER_SCOPE.REFERENCE
   currentGroup?: string
   currentOffer?: ModelOfferPrice["offer"]
@@ -133,7 +135,12 @@ export function ModelGroupQuotes({
   const automaticLabel = isRouteScoped
     ? t("groupQuotes.automaticRoute")
     : t("groupQuotes.automatic")
-  const [showAll, setShowAll] = useState(false)
+  const [mode, setMode] = useState<DirectoryMode>({
+    inline: null,
+    panel: false,
+  })
+  const [groupsOpen, setGroupsOpen] = useState(false)
+  const showAll = isRouteScoped ? !!mode.inline || mode.panel : groupsOpen
   const clock = usePricePreview()
   const browse = (rows: ProjectedQuoteRow[]) =>
     isRouteScoped ? previewRouteRows(rows, clock) : rows
@@ -145,30 +152,17 @@ export function ModelGroupQuotes({
     onSelect &&
     groups.length > 1
       ? switchRows(
-          browse(readRows(showAll ? undefined : QUICK_SWITCH_LIMIT)),
+          browse(readRows(showAll ? undefined : QUICK_SWITCH_LIMIT + 1)),
           clock?.preview,
         )
       : []
-  const overflow = groups.length - QUICK_SWITCH_LIMIT
-  const truncated = overflow > 0 && !showAll
-  const more = quickSwitchRows.length > 0 && overflow > 0 && (
-    <Button
-      type="button"
-      variant="link"
-      size="xs"
-      className="px-1"
-      aria-expanded={showAll}
-      onClick={() => setShowAll(!showAll)}
-    >
-      {showAll ? (
-        t("disclosure.collapse")
-      ) : (
-        <>
-          +{overflow} {t("disclosure.expand")}
-        </>
-      )}
-    </Button>
-  )
+  const directory =
+    isRouteScoped &&
+    groups.length > QUICK_SWITCH_LIMIT &&
+    quickSwitchRows.length > 1 &&
+    onSelect
+      ? { mode, setMode, groups, publishedOffers }
+      : undefined
   const groupChips =
     !isRouteScoped && quickSwitchRows.length > 1
       ? compareRoutes(quickSwitchRows, currentGroup, t, rateLabels)
@@ -259,7 +253,8 @@ export function ModelGroupQuotes({
           rows={quickSwitchRows}
           onSelect={onSelect}
           totalRoutes={groups.length}
-          actions={more || (routeScope && routeSummaryActions)}
+          directory={directory}
+          actions={routeScope && routeSummaryActions}
           t={t}
           language={language}
           rateLabels={rateLabels}
@@ -275,11 +270,12 @@ export function ModelGroupQuotes({
             {groupChips.length > 0 && onSelect && (
               <ModelGroupChips
                 chips={groupChips}
+                total={groups.length}
+                expanded={groupsOpen}
+                onExpandedChange={setGroupsOpen}
                 optimalGroup={optimalGroup}
                 candidateOnly={candidateOnly}
-                truncated={truncated}
                 onSelect={onSelect}
-                more={more}
               />
             )}
             {!groupChips.length && currentGroup !== undefined && (

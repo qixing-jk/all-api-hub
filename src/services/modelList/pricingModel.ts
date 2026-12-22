@@ -30,7 +30,12 @@ export const MODEL_OFFER_DETAIL_KINDS = {
 /** Structured, localizable performance and promotion facts for one native scope. */
 export type ModelOfferScopeDetail =
   | { kind: typeof MODEL_OFFER_DETAIL_KINDS.MEDIAN_TTFT; milliseconds: number }
-  | { kind: typeof MODEL_OFFER_DETAIL_KINDS.CACHE_HIT_RATE; percent: number }
+  | {
+      kind: typeof MODEL_OFFER_DETAIL_KINDS.CACHE_HIT_RATE
+      percent: number
+      windowSeconds?: number
+      computedAtSeconds?: number
+    }
   | { kind: typeof MODEL_OFFER_DETAIL_KINDS.DISCOUNT; percent: number }
   | { kind: typeof MODEL_OFFER_DETAIL_KINDS.CUSTOM_BADGE; text: string }
   | { kind: typeof MODEL_OFFER_DETAIL_KINDS.FREE_INPUT_IMAGES; count: number }

@@ -1216,6 +1216,31 @@ describe("New API model pricing adapter", () => {
     })
   })
 
+  it("uses explicit group names without interpreting descriptions or changing access", async () => {
+    fetchModelPricingMock.mockResolvedValueOnce({
+      data: [
+        { ...modelRow, enable_groups: ["supply-f729", "plain", "missing"] },
+      ],
+      group_ratio: { "supply-f729": 0.875, plain: 1 },
+      usable_group: { "supply-f729": "long description", plain: "not a name" },
+      group_names: {
+        "supply-f729": " AWS Bedrock-I ",
+        missing: " ",
+        outside: "Other",
+      },
+      success: true,
+    })
+    const catalog = await createNewApiModelPricing(
+      SITE_TYPES.NEW_API,
+    ).fetchPricing(request)
+    expect(catalog.data[0]?.groupDisplayNames).toEqual({
+      "supply-f729": "AWS Bedrock-I",
+    })
+    expect(catalog.groupAccess).toMatchObject({
+      usableGroups: ["supply-f729", "plain"],
+    })
+  })
+
   it("adapts current V-API group names when usable groups are omitted", async () => {
     fetchModelPricingMock.mockResolvedValueOnce({
       data: [modelRow],

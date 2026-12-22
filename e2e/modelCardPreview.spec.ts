@@ -27,6 +27,11 @@ import {
 } from "~~/e2e/utils/modelListDisclosure"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 
+/** The workbench action excludes each directory's numbered expansion button. */
+function expandAllCards(preview: Locator) {
+  return preview.getByRole("button", { name: "Expand all", exact: true })
+}
+
 // Independent expectations for every packet, including deliberately empty ones.
 const expectedModels = {
   "six-groups": ["six-group-chat"],
@@ -405,7 +410,7 @@ test("previews model cards across site types without saved accounts", async ({
       ).toHaveAttribute("aria-expanded", "false")
       await preview.getByRole("button", { name: "Collapse all" }).click()
       await expect(offers).toHaveAttribute("aria-expanded", "false")
-      await preview.getByRole("button", { name: "Expand all" }).click()
+      await expandAllCards(preview).click()
       await expect(offers).toHaveAttribute("aria-expanded", "true")
       await expect(preview.locator("a[href]")).toHaveCount(0)
     }
@@ -432,7 +437,7 @@ test("verifies the mixed preview inventory and expanded layouts at 390px", async
   const { preview, cards, openMixed, checkInventory, assertUnsupported } =
     previewSession
   await checkInventory(await openMixed())
-  await preview.getByRole("button", { name: "Expand all" }).click()
+  await expandAllCards(preview).click()
   // Chromium can repeat the first scanlines after a 16K screenshot boundary.
   // Keep every expanded packet and the footer in independent 390px captures.
   await page.setViewportSize({ width: 390, height: 3000 })
@@ -567,7 +572,7 @@ test("checks candidate groups and restores automatic route prices in the preview
     shared.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton),
   ).toHaveCount(0)
   await captureSample("shape-03-summary", preview)
-  await preview.getByRole("button", { name: "Expand all" }).click()
+  await expandAllCards(preview).click()
   await expect(candidates).not.toContainText("Current usable groups")
   await expect(
     sample("pm-empty").getByText(/This account currently has no usable group/),
@@ -649,7 +654,7 @@ test("checks candidate groups and restores automatic route prices in the preview
     credit.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton),
   ).toHaveCount(0)
   await captureSample("shape-07-summary", preview)
-  await preview.getByRole("button", { name: "Expand all" }).click()
+  await expandAllCards(preview).click()
   await expect(
     dual.getByRole("group", { name: "Base rates" }),
   ).not.toContainText("$0.25")
@@ -765,7 +770,7 @@ test("checks candidate groups and restores automatic route prices in the preview
   await expect(preview.getByRole("status")).toContainText(
     "3/3 applicable sites",
   )
-  await preview.getByRole("button", { name: "Expand all" }).click()
+  await expandAllCards(preview).click()
   const alternative = sample("route")
     .getByRole("listitem")
     .filter({
@@ -869,7 +874,7 @@ test("checks pricing shapes and isolates mock management actions", async ({
     await expect(preview.getByRole("status")).toContainText(
       "0 missing · 0 failed",
     )
-    await preview.getByRole("button", { name: "Expand all" }).click()
+    await expandAllCards(preview).click()
     await expect(preview.locator("a[href]")).toHaveCount(0)
     if (id === "02") {
       const dual = sample("onehub")
@@ -1006,7 +1011,7 @@ test("checks pricing shapes and isolates mock management actions", async ({
   ])
     await expect(quota).toContainText(text)
   await expect(sample("xiaoen").first()).toContainText("15 credits per call")
-  await preview.getByRole("button", { name: "Expand all" }).click()
+  await expandAllCards(preview).click()
   for (const card of await cards.all())
     await expect(card).not.toContainText(/[$¥]|Lowest price/)
   await captureSample("shape-09", preview)
@@ -1101,7 +1106,7 @@ test("checks pricing shapes and isolates mock management actions", async ({
     await expect(sample(id)).toContainText("5 min")
     await expect(sample(id)).toContainText("1-hour cache write")
   }
-  await preview.getByRole("button", { name: "Expand all" }).click()
+  await expandAllCards(preview).click()
   await expect(sample("gptgod")).toContainText("9,000 credits")
   await expect(sample("nano")).toContainText("Audio input tokens")
   await expect(sample("nano")).toContainText("With video reference")
@@ -1221,7 +1226,7 @@ test("keeps the workbench toolbar usable when scrolling past price controls", as
     ready: search,
     id: "workbench-scroll",
   })
-  const expand = preview.getByRole("button", { name: "Expand all" })
+  const expand = expandAllCards(preview)
   expect(
     await expand.evaluate((button) => {
       const { x, y, width, height } = button.getBoundingClientRect()
@@ -1277,7 +1282,7 @@ test("browses model card workbench", async ({
   )
   await capture("all-sites", search)
   await shape("04")
-  await preview.getByRole("button", { name: "Expand all" }).click()
+  await expandAllCards(preview).click()
   await capture("routes", sample("route"), sample("route"))
   const fox = sample("foxcode")
   await fox
@@ -1286,7 +1291,7 @@ test("browses model card workbench", async ({
   await expect(fox).toContainText("No price found")
   await capture("missing", fox, fox)
   await shape("03")
-  await preview.getByRole("button", { name: "Expand all" }).click()
+  await expandAllCards(preview).click()
   const candidate = sample("pm-candidates")
   await candidate.getByRole("button", { name: "View quote for plus" }).click()
   await expect(candidate).toContainText("Availability unconfirmed")
@@ -1326,7 +1331,7 @@ test("locks and restores a sixth group across workbench display settings", async
   )
   await expect(price).toContainText("$1.50")
   await expect(quick.locator("button[aria-pressed]")).toHaveCount(4)
-  await quick.getByRole("button", { name: "+2 Expand" }).click()
+  await quick.getByRole("button", { name: "Expand all (6)" }).click()
   await expect(quick.locator("button[aria-pressed]")).toHaveCount(6)
   await quick.getByRole("button", { name: /express/ }).click()
   await expect(price).toContainText("$9.00")
@@ -1410,7 +1415,7 @@ test("compares routes and read-only quotes in check mode", async ({
     .getByRole("button", { name: "Groups & routes" })
     .click()
   await preview.getByRole("checkbox", { name: "Check mode" }).check()
-  await preview.getByRole("button", { name: "Expand all" }).click()
+  await expandAllCards(preview).click()
   const choose = async (id: ModelCardSample, group: string) => {
     await sample(id)
       .getByRole("button", { name: "View quote for " + group, exact: true })
