@@ -79,6 +79,7 @@ export function createDatedCheckIn({
           request,
           statusRoute(),
           discoveryReads,
+          resetTimeZone,
         )
         // A retry after midnight needs a new server date.
         discoveryReads = undefined

@@ -111,6 +111,8 @@ export interface AutoCheckinProvider {
   readonly requiresAuthoritativeStatusBeforeMutation?: boolean
   /** The account can regain eligibility outside the extension and needs fresh status on a run. */
   readonly revalidateDisabledStatusOnRun?: boolean
+  /** A negative status cannot settle an uncertain submission for this protocol. */
+  readonly requiresPositiveReadback?: boolean
   /** Only pre-mutation admission is owned by this account's login workflow. */
   ownsStatusAdmission?: (account: SiteAccount) => boolean
   /**

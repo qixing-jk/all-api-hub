@@ -304,7 +304,7 @@ const withAutomaticRetry = (
 /** Gather final evidence without taking over provider-owned login sessions. */
 const reconcileProviderResult = async (input: {
   account: SiteAccount
-  methodId: AutoCheckinMethodRegistration["id"]
+  registration: AutoCheckinMethodRegistration
   providerResult: AutoCheckinProviderOutcome
   startedAt: number
   mutationStartedAt?: number
@@ -317,7 +317,12 @@ const reconcileProviderResult = async (input: {
 }> => {
   const execution = await confirmCheckInAttempt({
     account: input.account,
-    timeZone: getCheckInResetTimeZone(input.methodId, input.resetTimeZone),
+    timeZone: getCheckInResetTimeZone(
+      input.registration.id,
+      input.resetTimeZone,
+    ),
+    requiresPositiveReadback:
+      input.registration.provider.requiresPositiveReadback,
     result: input.providerResult,
     startedAt: input.startedAt,
     mutationStartedAt: input.mutationStartedAt,
@@ -334,7 +339,7 @@ const reconcileProviderResult = async (input: {
       : undefined,
   })
   return {
-    result: withAutomaticRetry(execution.result, input.methodId),
+    result: withAutomaticRetry(execution.result, input.registration.id),
     confirmation: execution.confirmation,
   }
 }
@@ -1039,7 +1044,7 @@ async function executeSelectedCheckInOnce(
   }
   const execution = await reconcileProviderResult({
     account: currentAccount,
-    methodId: registration.id,
+    registration,
     providerResult,
     startedAt,
     resetTimeZone:

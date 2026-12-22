@@ -198,6 +198,7 @@ export function completeSessionCheckIn(
 /** Read while a provider-owned session is alive, or reuse evidence it already obtained. */
 export async function confirmCheckInAttempt(input: {
   timeZone?: string
+  requiresPositiveReadback?: boolean
   account: SiteAccount
   result: AutoCheckinProviderOutcome
   startedAt: number
@@ -318,6 +319,7 @@ export async function confirmCheckInAttempt(input: {
   return {
     result: reconcileCheckInResult({
       result,
+      requiresPositiveReadback: input.requiresPositiveReadback,
       status: observation?.status,
       reward: observation?.reward,
       awards: observation?.awards,

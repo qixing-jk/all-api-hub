@@ -13,6 +13,8 @@ import { getDeploymentCheckInPagePath } from "~/services/accountSiteDefinitions/
 import { fetchApiResponse } from "~/services/apiTransport/request"
 import { discoverCheckInMethods } from "~/services/checkin/autoCheckin/discovery/discovery"
 import { executeSelectedCheckIn } from "~/services/checkin/autoCheckin/methods"
+import { hiyoProvider } from "~/services/checkin/autoCheckin/providers/hiyo"
+import { yboProvider } from "~/services/checkin/autoCheckin/providers/ybo"
 import { PROTECTION_BYPASS_USER_COMMANDS } from "~/services/protectionBypass/contracts"
 import { CHECKIN_RESULT_STATUS as results } from "~/types/autoCheckin"
 import { TEMP_WINDOW_REQUEST_SOURCES } from "~/types/tempWindowFetch"
@@ -181,6 +183,27 @@ describe("YBO on Sub2API", () => {
     expect(transport).not.toHaveBeenCalled()
   })
 
+  it("refreshes Hiyo's shared GET when YBO detection starts after Beijing midnight", async () => {
+    vi.setSystemTime(new Date("2026-12-22T15:59:59Z"))
+    const context = {
+      account: makeAccount(),
+      observedAt: Date.now(),
+      discoveryReads: new Map(),
+    }
+    transport
+      .mockResolvedValueOnce(response(checked))
+      .mockResolvedValueOnce(response({ ...status, server_date: "2026-12-23" }))
+    await expect(hiyoProvider.detect!(context)).resolves.toMatchObject({
+      outcome: detection.Unsupported,
+    })
+    vi.setSystemTime(new Date("2026-12-22T16:00:01Z"))
+    await expect(yboProvider.detect!(context)).resolves.toMatchObject({
+      detection: { outcome: detection.Matched },
+      status: { today: today.NotChecked },
+    })
+    expect(methods()).toEqual(["GET", "GET"])
+  })
+
   it.each(["abort", "timeout"])(
     "bounds %s even when the request ignores cancellation",
     async (mode) => {
@@ -243,23 +266,29 @@ describe("YBO on Sub2API", () => {
     },
   )
 
-  it("does not confirm a lost claim from a flag without the matching daily record", async () => {
-    transport.mockImplementation(async (request, options) => {
-      if (options.options?.method === "POST") {
-        await options.beforeDispatch?.()
-        request.observer?.onDispatch()
-        throw new TypeError("Response lost")
-      }
-      return response(
-        methods().length === 1 ? status : { ...checked, today: null },
-      )
-    })
-    expect(await execute()).toMatchObject({
-      kind: execution.Executed,
-      result: { status: results.UNCERTAIN },
-    })
-    expect(methods()).toEqual(["GET", "POST", "GET"])
-  })
+  it.each([
+    { ...checked, today: null },
+    { ...status, today: null },
+    { ...status, eligible: false, today: null },
+  ])(
+    "keeps a lost claim pending without a matching record: %j",
+    async (readback) => {
+      transport.mockImplementation(async (request, options) => {
+        if (options.options?.method === "POST") {
+          await options.beforeDispatch?.()
+          request.observer?.onDispatch()
+          throw new TypeError("Response lost")
+        }
+        return response(methods().length === 1 ? status : readback)
+      })
+      expect(await execute()).toMatchObject({
+        kind: execution.Executed,
+        result: { status: results.UNCERTAIN },
+        retryable: false,
+      })
+      expect(methods()).toEqual(["GET", "POST", "GET"])
+    },
+  )
 
   it.each(["lost", "bad amount", "wrong day", "missing replay flag", "reset"])(
     "reconciles %s via GET without another grant",

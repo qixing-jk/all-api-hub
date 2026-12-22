@@ -63,6 +63,7 @@ export function reconcileCheckInResult<
 >(input: {
   result: T
   status: CheckInMethodStatus | undefined
+  requiresPositiveReadback?: boolean
   reward?: CheckInReward
   awards?: ConfirmedAward[]
 }): T | AutoCheckinProviderOutcome {
@@ -105,6 +106,8 @@ export function reconcileCheckInResult<
   }
   // An inconclusive or lagging read must not erase a confirmed provider grant.
   if (!uncertain) return result
+  if (input.requiresPositiveReadback)
+    return unresolved(CHECKIN_RECONCILIATION_OUTCOME.UNKNOWN)
   if (status.availability === CHECK_IN_METHOD_AVAILABILITIES.Disabled) {
     return {
       ...result,

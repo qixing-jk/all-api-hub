@@ -29,7 +29,14 @@ import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 
 // Existing Sub2API account as in #2049 / #2057. All site traffic is intercepted.
 // Field names and amounts follow YBO's CheckinView-FfuRo8vi.js, not a live award.
-for (const scenario of ["grant", "lost", "already", "incomplete"] as const) {
+for (const scenario of [
+  "grant",
+  "lost",
+  "already",
+  "incomplete",
+  "unclaimed",
+] as const) {
+  const pending = scenario === "incomplete" || scenario === "unclaimed"
   test(`YBO detects, saves and runs check-in (${scenario})`, async ({
     context,
     page,
@@ -59,9 +66,8 @@ for (const scenario of ["grant", "lost", "already", "incomplete"] as const) {
       const record = { biz_date: server_date, reward_cents: 137 }
       if (request.method() === "POST") {
         expect(request.postData()).toBe("{}")
-        checked = true
-        if (scenario === "lost" || scenario === "incomplete")
-          return route.abort("failed")
+        checked = scenario !== "unclaimed"
+        if (scenario === "lost" || pending) return route.abort("failed")
         return route.fulfill({
           json: {
             code: 0,
@@ -177,22 +183,17 @@ for (const scenario of ["grant", "lost", "already", "incomplete"] as const) {
         { timeout: 15000 },
       )
       .toBe(
-        scenario === "already"
-          ? "skipped"
-          : scenario === "incomplete"
-            ? "uncertain"
-            : "success",
+        scenario === "already" ? "skipped" : pending ? "uncertain" : "success",
       )
     expect(calls.filter((method) => method === "POST")).toHaveLength(
       scenario === "already" ? 0 : 1,
     )
-    if (scenario === "lost" || scenario === "incomplete")
-      expect(calls.at(-1)).toBe("GET")
+    if (scenario === "lost" || pending) expect(calls.at(-1)).toBe("GET")
     const result = page.getByRole("row").filter({ hasText: "YBO" })
     await expect(result).toContainText(
       scenario === "already"
         ? /Already checked/i
-        : scenario === "incomplete"
+        : pending
           ? /Pending confirmation/i
           : "Checked in this run",
     )
