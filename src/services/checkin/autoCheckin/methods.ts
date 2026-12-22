@@ -1027,9 +1027,13 @@ async function executeSelectedCheckInOnce(
 
   const mutationLifecycle = createMutationLifecycle()
   let stoppedClaim: ExecuteSelectedCheckInResult | undefined
+  let reserved = false
   if (registration.provider.requiresPositiveReadback) {
     const identity = checkInAccountIdentity(currentAccount)
     mutationLifecycle.reserveClaim = async ({ startedAt, resetTimeZone }) => {
+      // A receiver retry can revisit this hook before delivery, never after a possible POST.
+      if (mutationLifecycle.dispatched)
+        throw new Error("checkin_claim_already_sent")
       const reservation = await autoCheckinStorage.reserveClaim({
         accountId: account.id,
         accountName: account.site_name,
@@ -1047,13 +1051,17 @@ async function executeSelectedCheckInOnce(
         ...getCheckInSiteAttribution(registration.id, startedAt, resetTimeZone),
       })
       if (!reservation.ok) stoppedClaim = accountStateWriteFailure()
-      else if (reservation.result)
+      else if (
+        reservation.result &&
+        reservation.result.executionReceiptId !== executionReceiptId
+      )
         stoppedClaim = {
           kind: CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Pending,
           result: reservation.result,
           reused: true,
         }
       if (stoppedClaim) throw new Error("checkin_claim_not_admitted")
+      reserved = true
     }
   }
   const beforeRecoveredMutation = createRecoveredMutationGuard({
@@ -1071,6 +1079,10 @@ async function executeSelectedCheckInOnce(
     ...(statusProof ? { statusProof } : {}),
     ...(beforeRecoveredMutation ? { beforeRecoveredMutation } : {}),
   })
+  if (reserved && !mutationLifecycle.dispatched) {
+    const released = await autoCheckinStorage.releaseClaim(executionReceiptId)
+    if (!released.ok) return accountStateWriteFailure()
+  }
   if (stoppedClaim) return stoppedClaim
   if (
     providerResult.status === CHECKIN_RESULT_STATUS.FAILED &&

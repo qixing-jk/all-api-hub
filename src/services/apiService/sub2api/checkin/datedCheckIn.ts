@@ -110,6 +110,10 @@ export function createDatedCheckIn({
     admission: DatedStatus,
     options: {
       revalidateAccount?: () => Promise<boolean>
+      reserveClaim?: (mutation: {
+        startedAt: number
+        resetTimeZone: string
+      }) => Promise<void>
       onAdmitted?: (mutation: {
         startedAt: number
         resetTimeZone: string
@@ -158,10 +162,12 @@ export function createDatedCheckIn({
               throw new Sub2ApiCheckInRecoveryBlockedError(
                 SUB2API_CHECK_IN_RECOVERY_REASONS.StatusUnavailable,
               )
-            await options.onAdmitted?.({
-              startedAt,
-              resetTimeZone,
-            })
+            const mutation = { startedAt, resetTimeZone }
+            if (options.reserveClaim) {
+              await options.reserveClaim(mutation)
+              await revalidate()
+            }
+            await options.onAdmitted?.(mutation)
             if (Date.now() >= dispatchDeadlineAt)
               throw new Sub2ApiCheckInRecoveryBlockedError(
                 SUB2API_CHECK_IN_RECOVERY_REASONS.StatusUnavailable,

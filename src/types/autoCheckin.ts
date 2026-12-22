@@ -464,6 +464,8 @@ export interface AutoCheckinStatus {
   lastRunAt?: string // ISO timestamp
   lastRunResult?: AutoCheckinRunResult
   perAccount?: Record<string, CheckinAccountResult>
+  /** Unresolved admissions survive replacement of the displayed account history. */
+  pendingClaims?: CheckinAccountResult[]
   summary?: AutoCheckinRunSummary
   accountsSnapshot?: AutoCheckinAccountSnapshot[]
 

@@ -7,6 +7,7 @@ import { accountConfigStore } from "~/services/accounts/accountStorage/accountCo
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { accountRefresh } from "~/services/accounts/accountStorage/accountRefresh"
 import { CURRENT_CONFIG_VERSION } from "~/services/accounts/migrations/accountDataMigration"
+import * as mutationRequest from "~/services/apiService/sub2api/checkin/mutationRequest"
 import { accountCheckinRunWorkflow } from "~/services/checkin/autoCheckin/execution/runAccountWorkflow"
 import {
   runAutoCheckinNow,
@@ -198,6 +199,7 @@ it.each([
         siteDay: receiptDay,
       })
       expect((await history())?.awards).toBeUndefined()
+      expect((await autoCheckinStorage.getStatus())?.pendingClaims).toEqual([])
     } else {
       expect(await history()).toEqual(pending)
     }
@@ -215,6 +217,8 @@ it.each([
   "receipt",
   "unavailable",
   "batch failure",
+  "empty snapshot",
+  "different snapshot",
 ])(
   "keeps pending YBO history and checks for a receipt before another run (%s)",
   async (scenario) => {
@@ -264,6 +268,19 @@ it.each([
       })
     }
     vi.setSystemTime(new Date(day + "T04:03:00Z"))
+    if (scenario.endsWith("snapshot")) {
+      const load = vi
+        .spyOn(accountQueries, "getAllAccounts")
+        .mockResolvedValueOnce(
+          scenario === "empty snapshot"
+            ? []
+            : [{ ...account, id: "unrelated" }],
+        )
+      await run()
+      load.mockRestore()
+      expect(await history()).toEqual(pending)
+      read.mockClear()
+    }
     if (scenario === "batch failure") {
       const load = vi
         .spyOn(accountQueries, "getAllAccounts")
@@ -282,6 +299,29 @@ it.each([
         pending?.executionReceiptId,
       )
       expect((await history())?.siteDay).toBe(day)
+      if (scenario === "tomorrow") {
+        expect(
+          (await autoCheckinStorage.getStatus())?.pendingClaims,
+        ).toMatchObject([{ siteDay: day }])
+      }
+      if (scenario === "identity") {
+        await accountConfigStore.mutate((config) => {
+          config.accounts[0]!.account_info.id = account.account_info.id
+          return { changed: true, result: undefined }
+        })
+        vi.setSystemTime(Date.now() + 2000)
+        await run()
+        expect(claim).toHaveBeenCalledTimes(2)
+        expect((await history())?.executionReceiptId).toBe(
+          pending?.executionReceiptId,
+        )
+        const both = (await autoCheckinStorage.getStatus())?.pendingClaims
+        expect(both).toHaveLength(2)
+        await autoCheckinStorage.pruneStatusForAccountIds([account.id])
+        expect((await autoCheckinStorage.getStatus())?.pendingClaims).toEqual(
+          [],
+        )
+      }
       return
     }
     expect(claim).toHaveBeenCalledOnce()
@@ -292,6 +332,7 @@ it.each([
       return
     }
     if (scenario === "receipt") {
+      expect((await autoCheckinStorage.getStatus())?.pendingClaims).toEqual([])
       expect(await history()).toMatchObject({
         status: "skipped",
         reasonCode: "already_checked_today",
@@ -314,7 +355,7 @@ it("persists YBO admission before POST and prevents a second claim while a batch
     (await autoCheckinStorage.getStatus())?.perAccount?.[account.id]
   const admissions: Awaited<ReturnType<typeof history>>[] = []
   const claim = vi.fn(async () => {
-    admissions.push(await history())
+    admissions.push((await autoCheckinStorage.getStatus())?.pendingClaims?.[0])
     return HttpResponse.error()
   })
   server.use(
@@ -374,6 +415,102 @@ it("persists YBO admission before POST and prevents a second claim while a batch
   expect((await history())?.executionReceiptId).toBe(
     admissions[0]?.executionReceiptId,
   )
+})
+
+it.each([
+  "disable",
+  "disable and release fails",
+  "receiver retry",
+  "after dispatch",
+])("guards the YBO claim at dispatch (%s)", async (scenario) => {
+  const { path, account } = await prepareYboAccount()
+  vi.setSystemTime(Date.now() + 60_000)
+  const claim = vi.fn(() => HttpResponse.error())
+  server.use(
+    http.get(path, () =>
+      HttpResponse.json({
+        code: 0,
+        data: {
+          enabled: true,
+          eligible: true,
+          claimed_today: false,
+          server_date: "2026-12-22",
+          today: null,
+        },
+      }),
+    ),
+    http.post(path, claim),
+  )
+  const run = () =>
+    runAutoCheckinNow({
+      protectionBypassExecution: userCommandExecution(
+        PROTECTION_BYPASS_USER_COMMANDS.ManualCheckin,
+      ),
+    })
+  const setDisabled = (disabled: boolean) =>
+    accountConfigStore.mutate((config) => {
+      config.accounts[0]!.disabled = disabled
+      return { changed: true, result: undefined }
+    })
+  if (scenario.startsWith("disable")) {
+    if (scenario === "disable and release fails") {
+      const release = vi
+        .spyOn(autoCheckinStorage, "releaseClaim")
+        .mockResolvedValueOnce({ ok: false, result: null })
+      onTestFinished(() => {
+        release.mockRestore()
+      })
+    }
+    const reserve = autoCheckinStorage.reserveClaim.bind(autoCheckinStorage)
+    const spy = vi
+      .spyOn(autoCheckinStorage, "reserveClaim")
+      .mockImplementationOnce(async (row) => {
+        const result = await reserve(row)
+        await setDisabled(true)
+        return result
+      })
+    onTestFinished(() => {
+      spy.mockRestore()
+    })
+    await run()
+    expect(claim).not.toHaveBeenCalled()
+    expect(
+      (await autoCheckinStorage.getStatus())?.perAccount?.[account.id]?.status,
+    ).not.toBe("uncertain")
+    await setDisabled(false)
+    if (scenario === "disable and release fails") {
+      expect(
+        (await autoCheckinStorage.getStatus())?.perAccount?.[account.id],
+      ).toMatchObject({
+        status: "failed",
+        retryable: false,
+        reasonCode: "account_unavailable",
+      })
+      await run()
+      expect(claim).not.toHaveBeenCalled()
+      return
+    }
+    expect((await autoCheckinStorage.getStatus())?.pendingClaims).toEqual([])
+  } else {
+    const post = mutationRequest.postSub2ApiCheckIn
+    const spy = vi
+      .spyOn(mutationRequest, "postSub2ApiCheckIn")
+      .mockImplementationOnce(async (request, endpoint, options) => {
+        // A missing receiver reruns the guard before the first actual POST.
+        await options?.beforeDispatch?.()
+        if (scenario === "after dispatch") request.observer?.onDispatch?.()
+        return post(request, endpoint, options)
+      })
+    onTestFinished(() => {
+      spy.mockRestore()
+    })
+  }
+  await run()
+  await run()
+  expect(claim).toHaveBeenCalledTimes(scenario === "after dispatch" ? 0 : 1)
+  expect(
+    (await autoCheckinStorage.getStatus())?.perAccount?.[account.id]?.status,
+  ).toBe("uncertain")
 })
 
 it.each(["write failed", "midnight"])(

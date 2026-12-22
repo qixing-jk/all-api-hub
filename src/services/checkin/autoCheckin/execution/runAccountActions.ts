@@ -24,6 +24,7 @@ import type { AutoCheckinRetryScheduling } from "~/services/checkin/autoCheckin/
 import {
   isSuccessfulCheckinStatus,
   recalculateSummaryFromResults,
+  remainingPendingClaims,
   selectCurrentRunResults,
   updateSnapshotWithResult,
 } from "~/services/checkin/autoCheckin/execution/runResults"
@@ -150,6 +151,11 @@ export async function retryAccount(
           lastRunAt: new Date().toISOString(),
           lastRunResult: getAutoCheckinRunResultFromSummary(summary),
           perAccount,
+          pendingClaims: remainingPendingClaims(
+            current?.pendingClaims,
+            { [account.id]: result },
+            [account],
+          ),
           summary,
           retryState,
           pendingRetry,
@@ -431,6 +437,11 @@ export async function verifyAccountStatus(
       patch: {
         lastRunResult: getAutoCheckinRunResultFromSummary(summary),
         perAccount,
+        pendingClaims: remainingPendingClaims(
+          current?.pendingClaims,
+          { [account.id]: updatedResult },
+          [account],
+        ),
         summary,
         retryState,
         pendingRetry,

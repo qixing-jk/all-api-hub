@@ -107,6 +107,35 @@ export function selectCurrentRunResults(
   )
 }
 
+/** Settle only this execution or a matching later receipt, under the history write lock. */
+export function remainingPendingClaims(
+  claims: CheckinAccountResult[] | undefined,
+  results: Record<string, CheckinAccountResult>,
+  accounts: readonly SiteAccount[],
+) {
+  return claims?.filter((claim) => {
+    const result = results[claim.accountId]
+    if (!result || result.status === CHECKIN_RESULT_STATUS.UNCERTAIN)
+      return true
+    if (result.executionReceiptId === claim.executionReceiptId) return false
+    if (
+      result.timestamp < claim.timestamp ||
+      result.methodId !== claim.methodId ||
+      result.siteDay !== claim.siteDay ||
+      !(
+        isSuccessfulCheckinStatus(result.status) ||
+        result.reasonCode === AUTO_CHECKIN_SKIP_REASON.ALREADY_CHECKED_TODAY
+      )
+    )
+      return true
+    return !accounts.some(
+      (account) =>
+        account.id === claim.accountId &&
+        checkInAccountIdentity(account) === claim.pendingClaimIdentity,
+    )
+  })
+}
+
 /** Rebuilds run counts while preserving the prior eligible-account total. */
 export function recalculateSummaryFromResults(
   perAccount: Record<string, CheckinAccountResult>,

@@ -1,10 +1,7 @@
 import { Storage } from "@plasmohq/storage"
 
 import { confirmedAwardSchema } from "~/services/amounts/awards"
-import {
-  preserveCheckinAwards,
-  readCheckinAwards,
-} from "~/services/checkin/autoCheckin/awards"
+import { readCheckinAwards } from "~/services/checkin/autoCheckin/awards"
 import { isRetryableCheckinResult } from "~/services/checkin/autoCheckin/execution/resultPolicy"
 import {
   AUTO_CHECKIN_STORAGE_KEYS as STORAGE_KEYS,
@@ -41,6 +38,7 @@ function assertSupportedStatus(
   if (stored.schemaVersion !== undefined && stored.schemaVersion !== 2)
     throw new Error("unsupported_checkin_status_version")
   const rows = [
+    ...(Array.isArray(stored.pendingClaims) ? stored.pendingClaims : []),
     ...(isPlainObject(stored.perAccount)
       ? Object.values(stored.perAccount)
       : []),
@@ -318,34 +316,46 @@ class AutoCheckinStorage {
     )
   }
 
-  /** Check and record admission together, before dispatch and before the rest of the batch settles. */
+  /** Keep reservations separate from the last displayed batch and any replacement user. */
   reserveClaim(claim: CheckinAccountResult) {
     return this.updateStatus<CheckinAccountResult>((current) => {
-      const previous = current?.perAccount?.[claim.accountId]
-      if (
-        previous?.status === CHECKIN_RESULT_STATUS.UNCERTAIN &&
-        previous.methodId === claim.methodId &&
-        previous.pendingClaimIdentity === claim.pendingClaimIdentity &&
-        previous.siteDay === claim.siteDay
+      const active = (current?.pendingClaims ?? []).filter(
+        (row) =>
+          row.methodId !== claim.methodId ||
+          (row.siteDay ?? "") >= (claim.siteDay ?? ""),
       )
-        return { patch: null, result: previous }
+      const existing = active.find(
+        (row) =>
+          row.accountId === claim.accountId &&
+          row.methodId === claim.methodId &&
+          row.siteDay === claim.siteDay &&
+          row.pendingClaimIdentity === claim.pendingClaimIdentity,
+      )
+      if (existing) {
+        // Prefer the completed batch's richer evidence. If a different identity
+        // displaced it, this run has just observed the original user again.
+        const shown = current?.perAccount?.[claim.accountId]
+        const result =
+          shown && shown.executionReceiptId === existing.executionReceiptId
+            ? shown
+            : { ...existing, timestamp: claim.timestamp }
+        return { patch: null, result }
+      }
+      return { patch: { pendingClaims: [...active, claim] } }
+    })
+  }
 
-      const pending = preserveCheckinAwards(previous, claim)
-      const perAccount = { ...current?.perAccount, [claim.accountId]: pending }
-      const summary = recalculateSummaryFromResults(
-        perAccount,
-        current?.summary,
+  /** Admission failed before dispatch. Never remove a concurrent execution. */
+  releaseClaim(executionReceiptId: string) {
+    return this.updateStatus((current) => {
+      const pendingClaims = current?.pendingClaims?.filter(
+        (row) => row.executionReceiptId !== executionReceiptId,
       )
       return {
-        patch: {
-          perAccount,
-          summary,
-          lastRunResult: getAutoCheckinRunResultFromSummary(summary),
-          accountsSnapshot: updateSnapshotWithResult(
-            current?.accountsSnapshot,
-            pending,
-          ),
-        },
+        patch:
+          pendingClaims?.length === current?.pendingClaims?.length
+            ? null
+            : { pendingClaims },
       }
     })
   }
@@ -572,6 +582,12 @@ class AutoCheckinStorage {
 
       const next: AutoCheckinStatus = { ...current }
 
+      if (current.pendingClaims) {
+        next.pendingClaims = current.pendingClaims.filter(
+          (row) => !idSet.has(row.accountId),
+        )
+        changed = next.pendingClaims.length !== current.pendingClaims.length
+      }
       const perAccountValue = current.perAccount
       if (perAccountValue && !isPlainObject(perAccountValue)) {
         next.perAccount = undefined
