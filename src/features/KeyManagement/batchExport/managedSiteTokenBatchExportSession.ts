@@ -45,11 +45,13 @@ export const getManagedSiteTokenBatchExportRetryItemIds = (
     .filter(
       (item) =>
         item.result ===
-        MANAGED_SITE_TOKEN_BATCH_EXPORT_EXECUTION_RESULTS.FAILED,
+          MANAGED_SITE_TOKEN_BATCH_EXPORT_EXECUTION_RESULTS.FAILED ||
+        item.result ===
+          MANAGED_SITE_TOKEN_BATCH_EXPORT_EXECUTION_RESULTS.SKIPPED,
     )
     .map((item) => item.id)
 
-/** Restricts retry preparation to failed inputs while leaving normal refreshes intact. */
+/** Restricts retry preparation to failed or undispatched inputs while leaving normal refreshes intact. */
 export const selectManagedSiteTokenBatchPreviewInputs = (
   inputs: ManagedSiteTokenBatchExportItemInput[],
   retryItemIds: ReadonlySet<string> | null,
@@ -110,7 +112,10 @@ export const mergeManagedSiteTokenBatchExportExecutionResults = (
       item.result ===
       MANAGED_SITE_TOKEN_BATCH_EXPORT_EXECUTION_RESULTS.UNCERTAIN,
   ).length
-  const skippedCount = previous.skippedCount + next.skippedCount
+  const retriedSkips = previous.items.filter(
+    (item) => item.skipped && retriedItemIds.has(item.id),
+  ).length
+  const skippedCount = previous.skippedCount - retriedSkips + next.skippedCount
   const attemptedCount = createdCount + failedCount + uncertainCount
 
   return {

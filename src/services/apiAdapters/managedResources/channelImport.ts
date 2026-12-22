@@ -200,7 +200,10 @@ export async function openNativeManagedChannelImportSession(
       await workspace.list(undefined, reconcileOptions)
     },
     submit: async (draft, submitOptions) => {
-      const prepared = await openEditor(draft, submitOptions)
+      const prepared = await openEditor(draft, submitOptions).catch((error) => {
+        throwIfImportCancelled(submitOptions)
+        throw error
+      })
       submitOptions?.signal?.throwIfAborted()
       throwIfImportCancelled(submitOptions)
       return await prepared.editor.submit(

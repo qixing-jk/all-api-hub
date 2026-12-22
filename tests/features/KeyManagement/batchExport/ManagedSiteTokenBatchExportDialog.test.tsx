@@ -3945,121 +3945,132 @@ describe("ManagedSiteTokenBatchExportDialog", () => {
     ).toBeVisible()
   })
 
-  it.each(["before retry", "during retry", "with preview recovery"])(
-    "retries only unchanged failed keys when another rotates %s",
-    async (timing) => {
-      const user = userEvent.setup()
-      const onClose = vi.fn()
-      const items = preview.items.map(({ id }) => ({
-        account,
-        runtimeKey: { ...runtimeKey, id },
-      }))
-      const dialog = (ids: string[]) => (
-        <ManagedSiteTokenBatchExportDialog
-          isOpen
-          onClose={onClose}
-          items={items}
-          staleRuntimeKeyIds={new Set(ids)}
-        />
-      )
-      const [changed, unchanged] = [
-        atIndex(preview.items, 0),
-        atIndex(preview.items, 1),
-      ]
+  it.each([
+    "before retry",
+    "during retry",
+    "with preview recovery",
+    "in a skipped group",
+  ])("retries only unchanged keys when another rotates %s", async (timing) => {
+    const skipped = timing === "in a skipped group"
+    const user = userEvent.setup()
+    const onClose = vi.fn()
+    const items = preview.items.map(({ id }) => ({
+      account,
+      runtimeKey: { ...runtimeKey, id },
+    }))
+    const dialog = (ids: string[]) => (
+      <ManagedSiteTokenBatchExportDialog
+        isOpen
+        onClose={onClose}
+        items={items}
+        staleRuntimeKeyIds={new Set(ids)}
+      />
+    )
+    const [changed, unchanged] = [
+      atIndex(preview.items, 0),
+      atIndex(preview.items, 1),
+    ]
+    mockPreparePreview.mockResolvedValueOnce(preview)
+    if (timing === "during retry")
       mockPreparePreview.mockResolvedValueOnce(preview)
-      if (timing === "during retry")
-        mockPreparePreview.mockResolvedValueOnce(preview)
-      if (timing === "with preview recovery")
-        mockPreparePreview.mockRejectedValueOnce(new Error("offline"))
-      mockPreparePreview.mockResolvedValueOnce({
-        ...preview,
-        totalCount: 1,
-        readyCount: 1,
-        items: [unchanged],
+    if (timing === "with preview recovery")
+      mockPreparePreview.mockRejectedValueOnce(new Error("offline"))
+    mockPreparePreview.mockResolvedValueOnce({
+      ...preview,
+      totalCount: 1,
+      readyCount: 1,
+      items: [unchanged],
+    })
+    mockExecuteBatchExport
+      .mockResolvedValueOnce({
+        totalSelected: 2,
+        attemptedCount: skipped ? 0 : 2,
+        createdCount: 0,
+        failedCount: skipped ? 0 : 2,
+        uncertainCount: 0,
+        skippedCount: skipped ? 2 : 0,
+        items: preview.items.map(({ id, accountName, runtimeKeyName }) => ({
+          id,
+          accountName,
+          runtimeKeyName,
+          result: skipped ? "skipped" : "failed",
+          success: false,
+          skipped,
+        })),
       })
-      mockExecuteBatchExport
-        .mockResolvedValueOnce({
-          totalSelected: 2,
-          attemptedCount: 2,
-          createdCount: 0,
-          failedCount: 2,
-          uncertainCount: 0,
-          skippedCount: 0,
-          items: preview.items.map(({ id, accountName, runtimeKeyName }) => ({
-            id,
-            accountName,
-            runtimeKeyName,
-            result: "failed",
-            success: false,
+      .mockResolvedValueOnce({
+        totalSelected: 1,
+        attemptedCount: 1,
+        createdCount: 1,
+        failedCount: 0,
+        uncertainCount: 0,
+        skippedCount: 0,
+        items: [
+          {
+            id: unchanged.id,
+            result: "created",
+            success: true,
             skipped: false,
-          })),
-        })
-        .mockResolvedValueOnce({
-          totalSelected: 1,
-          attemptedCount: 1,
-          createdCount: 1,
-          failedCount: 0,
-          uncertainCount: 0,
-          skippedCount: 0,
-          items: [
-            {
-              id: unchanged.id,
-              result: "created",
-              success: true,
-              skipped: false,
-            },
-          ],
-        })
-      const { rerender } = render(dialog([]))
-      const confirm = async () => {
-        await user.click(
-          screen.getByRole("button", {
-            name: "keyManagement:batchManagedSiteExport.actions.start",
-          }),
-        )
-        await user.click(getBatchImportConfirmButton())
-      }
-      await screen.findByText("Account 1 / Token 1")
-      await confirm()
-      const retry = () =>
-        user.click(
-          screen.getByTestId(
-            "key-management-managed-site-batch-export-retry-button",
-          ),
-        )
-      if (timing === "during retry") await retry()
-      rerender(dialog([changed.id]))
-      await retry()
-      if (timing === "with preview recovery") {
-        await user.click(
-          await screen.findByRole("button", {
-            name: "keyManagement:batchManagedSiteExport.actions.refreshPreview",
-          }),
-        )
-      }
-      expect(onClose).not.toHaveBeenCalled()
-      expect(mockPreparePreview.mock.calls.at(-1)![0].items).toEqual([items[1]])
-      await confirm()
-      expect(mockExecuteBatchExport.mock.calls[1]![0].selectedItemIds).toEqual([
-        unchanged.id,
-      ])
-      expect(
-        screen.getByText(
-          "keyManagement:batchManagedSiteExport.results.status.success",
-        ),
-      ).toBeVisible()
-      expect(
-        screen.getByText(
-          "keyManagement:batchManagedSiteExport.results.status.failed",
-        ),
-      ).toBeVisible()
-      expect(
-        screen.queryByTestId(
+          },
+        ],
+      })
+    const { rerender } = render(dialog([]))
+    const confirm = async () => {
+      await user.click(
+        screen.getByRole("button", {
+          name: "keyManagement:batchManagedSiteExport.actions.start",
+        }),
+      )
+      await user.click(getBatchImportConfirmButton())
+    }
+    await screen.findByText("Account 1 / Token 1")
+    await confirm()
+    const retry = () =>
+      user.click(
+        screen.getByTestId(
           "key-management-managed-site-batch-export-retry-button",
         ),
-      ).toBeNull()
-    },
-  )
+      )
+    if (timing === "during retry") await retry()
+    rerender(dialog([changed.id]))
+    if (skipped)
+      expect(
+        screen.getByTestId(
+          "key-management-managed-site-batch-export-retry-button",
+        ),
+      ).toHaveTextContent("common:actions.retry")
+    await retry()
+    if (timing === "with preview recovery") {
+      await user.click(
+        await screen.findByRole("button", {
+          name: "keyManagement:batchManagedSiteExport.actions.refreshPreview",
+        }),
+      )
+    }
+    expect(onClose).not.toHaveBeenCalled()
+    expect(mockPreparePreview.mock.calls.at(-1)![0].items).toEqual([items[1]])
+    await confirm()
+    expect(mockExecuteBatchExport.mock.calls[1]![0].selectedItemIds).toEqual([
+      unchanged.id,
+    ])
+    expect(
+      screen.getByText(
+        "keyManagement:batchManagedSiteExport.results.status.success",
+      ),
+    ).toBeVisible()
+    expect(
+      screen.getByText(
+        skipped
+          ? "keyManagement:batchManagedSiteExport.results.status.skipped"
+          : "keyManagement:batchManagedSiteExport.results.status.failed",
+      ),
+    ).toBeVisible()
+    expect(
+      screen.queryByTestId(
+        "key-management-managed-site-batch-export-retry-button",
+      ),
+    ).toBeNull()
+  })
 
   it("restores the receipt when rotation invalidates a pending retry preview", async () => {
     const user = userEvent.setup()

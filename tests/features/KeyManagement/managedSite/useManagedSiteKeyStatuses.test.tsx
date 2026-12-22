@@ -251,6 +251,24 @@ describe("managed-site status for runtime keys", () => {
     ).toBeUndefined()
   })
 
+  it("preserves the replacement check when an older import completes", async () => {
+    const original = key()
+    const view = renderStatuses([original])
+    await waitFor(() => expect(check).toHaveBeenCalledTimes(1))
+    view.rerender({ keys: [] })
+    const pending = deferred()
+    check.mockReturnValueOnce(pending.promise)
+    view.rerender({
+      keys: [{ ...original, baseUrl: "https://replacement.test" }],
+    })
+    await waitFor(() => expect(check).toHaveBeenCalledTimes(2))
+    const signal = check.mock.lastCall![0].signal
+    await act(async () => view.result.current.refreshKey(original))
+    expect(signal.aborted).toBe(false)
+    expect(check).toHaveBeenCalledTimes(2)
+    await act(async () => pending.resolve({ status: "not-added" }))
+  })
+
   it("forces only the requested key and discards its superseded result", async () => {
     const firstResponse = deferred()
     const otherResponse = deferred()

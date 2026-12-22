@@ -60,6 +60,18 @@ function displayStatus(
   return display
 }
 
+const getStatusCacheKey = (key: AccountRuntimeKey, configFingerprint: string) =>
+  hashProviderCatalogValue(
+    JSON.stringify([
+      key.id,
+      key.account,
+      key.baseUrl,
+      key.secret,
+      key.modelAccess,
+      configFingerprint,
+    ]),
+  )
+
 /** Check managed-site associations for current runtime keys, including native resources. */
 export function useManagedSiteKeyStatuses(
   runtimeKeys: readonly AccountRuntimeKey[],
@@ -77,16 +89,7 @@ export function useManagedSiteKeyStatuses(
           key.id,
           {
             key,
-            cacheKey: hashProviderCatalogValue(
-              JSON.stringify([
-                key.id,
-                key.account,
-                key.baseUrl,
-                key.secret,
-                key.modelAccess,
-                configFingerprint,
-              ]),
-            ),
+            cacheKey: getStatusCacheKey(key, configFingerprint),
           },
         ]),
       ),
@@ -300,9 +303,16 @@ export function useManagedSiteKeyStatuses(
   )
 
   const refreshKey = useCallback(
-    async (key: AccountRuntimeKey, options?: RefreshOptions) =>
-      (await check([key.id], { ...options, force: true }))[key.id],
-    [check],
+    async (key: AccountRuntimeKey, options?: RefreshOptions) => {
+      // A late receipt must not evict a replacement key's active verification.
+      if (
+        targetsRef.current.get(key.id)?.cacheKey !==
+        getStatusCacheKey(key, configFingerprint)
+      )
+        return
+      return (await check([key.id], { ...options, force: true }))[key.id]
+    },
+    [check, configFingerprint],
   )
 
   const confirm = useCallback(

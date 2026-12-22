@@ -240,6 +240,52 @@ describe("managed-site token batch export session", () => {
     ])
   })
 
+  it("retries an undispatched grouped member without counting the old skip twice", () => {
+    const item = {
+      id: "waiting",
+      accountName: "Account",
+      runtimeKeyName: "Key",
+      result: MANAGED_SITE_TOKEN_BATCH_EXPORT_EXECUTION_RESULTS.SKIPPED,
+      success: false,
+      skipped: true,
+    }
+    const previous = {
+      totalSelected: 2,
+      attemptedCount: 0,
+      createdCount: 0,
+      failedCount: 0,
+      uncertainCount: 0,
+      skippedCount: 2,
+      items: [item, { ...item, id: "changed" }],
+    }
+    expect(getManagedSiteTokenBatchExportRetryItemIds(previous)).toEqual([
+      "waiting",
+      "changed",
+    ])
+    const next = {
+      ...previous,
+      totalSelected: 1,
+      attemptedCount: 1,
+      createdCount: 1,
+      skippedCount: 0,
+      items: [
+        {
+          ...item,
+          result: MANAGED_SITE_TOKEN_BATCH_EXPORT_EXECUTION_RESULTS.CREATED,
+          success: true,
+          skipped: false,
+        },
+      ],
+    }
+    expect(
+      mergeManagedSiteTokenBatchExportExecutionResults(
+        previous,
+        next,
+        new Set(["waiting"]),
+      ),
+    ).toMatchObject({ totalSelected: 2, createdCount: 1, skippedCount: 1 })
+  })
+
   it("selects only definitely failed execution rows for retry", () => {
     const result: ManagedSiteTokenBatchExportExecutionResult = {
       totalSelected: 3,

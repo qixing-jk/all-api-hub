@@ -34,6 +34,7 @@ const discardResponseBody = (response: Response) => {
 
 export interface MagpieRequestOptions {
   signal?: AbortSignal
+  onMutationDispatch?: () => void
   operationContext?: ApiOperationContext
 }
 
@@ -195,6 +196,7 @@ export async function requestMagpie(
               matchRequestOrigin:
                 body !== undefined && path.startsWith("/api/"),
               onDispatch: () => {
+                options?.onMutationDispatch?.()
                 dispatched = true
               },
             },

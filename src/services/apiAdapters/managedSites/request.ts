@@ -1,4 +1,5 @@
 import type { AccountSiteType } from "~/constants/siteType"
+import { withImportDispatch } from "~/services/apiAdapters/managedResources/shared/importCancellation"
 import type { RequestScheduling } from "~/services/apiTransport/requestScheduling"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import type {
@@ -26,6 +27,7 @@ type ManagedSiteApiServiceRequestOptions = {
   siteType?: AccountSiteType
   requestScheduling?: RequestScheduling
   signal?: AbortSignal | null
+  beforeDispatchSignal?: AbortSignal
   bypassSiteRequestLimit?: boolean
   observer?: ApiTransportRequestObserver
 }
@@ -94,41 +96,46 @@ export async function runManagedSiteApiServiceMutationStep<
     diagnostic: ManagedSiteMutationDiagnostic
   }
 }): Promise<ManagedSiteMutationStepRunResult<TData>> {
-  return await runManagedSiteMutationStep({
-    sequence: input.sequence,
-    effect: input.effect,
-    execute: async (observer) => {
-      let responseReceived = false
-      const requestObserver: ApiTransportRequestObserver = {
-        onDispatch: observer.onDispatch,
-        onResponse() {
-          responseReceived = true
-          observer.onResponse()
-        },
-      }
+  return withImportDispatch(input.options, async (options) =>
+    runManagedSiteMutationStep({
+      sequence: input.sequence,
+      effect: input.effect,
+      execute: async (observer) => {
+        let responseReceived = false
+        const requestObserver: ApiTransportRequestObserver = {
+          onDispatch() {
+            options?.onMutationDispatch?.()
+            observer.onDispatch()
+          },
+          onResponse() {
+            responseReceived = true
+            observer.onResponse()
+          },
+        }
 
-      try {
-        return {
-          kind: "response",
-          response: await input.execute(
-            toManagedSiteApiServiceRequest(input.config, {
-              ...input.options,
-              siteType: input.siteType ?? input.options?.siteType,
-              observer: requestObserver,
-            }),
-          ),
-        } satisfies ManagedSiteApiServiceMutationAttempt<TResponse>
-      } catch (error) {
-        if (!responseReceived) throw error
-        return {
-          kind: "response-error",
-          error,
-        } satisfies ManagedSiteApiServiceMutationAttempt<TResponse>
-      }
-    },
-    classifyResponse: (attempt) =>
-      attempt.kind === "response"
-        ? input.classifyResponse(attempt.response)
-        : input.classifyResponseError(attempt.error),
-  })
+        try {
+          return {
+            kind: "response",
+            response: await input.execute(
+              toManagedSiteApiServiceRequest(input.config, {
+                ...options,
+                siteType: input.siteType ?? input.options?.siteType,
+                observer: requestObserver,
+              }),
+            ),
+          } satisfies ManagedSiteApiServiceMutationAttempt<TResponse>
+        } catch (error) {
+          if (!responseReceived) throw error
+          return {
+            kind: "response-error",
+            error,
+          } satisfies ManagedSiteApiServiceMutationAttempt<TResponse>
+        }
+      },
+      classifyResponse: (attempt) =>
+        attempt.kind === "response"
+          ? input.classifyResponse(attempt.response)
+          : input.classifyResponseError(attempt.error),
+    }),
+  )
 }
