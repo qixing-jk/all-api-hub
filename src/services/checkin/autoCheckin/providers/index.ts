@@ -22,6 +22,7 @@ import { freeggProvider } from "./freegg"
 import { geniusProgrammerProvider } from "./geniusProgrammer"
 import { gogogoProvider } from "./gogogo"
 import { gptGodProvider } from "./gptgod"
+import { gugugaProvider } from "./guguga"
 import { hiyoProvider } from "./hiyo"
 import { hubwayProvider } from "./hubway"
 import { huihuiProvider } from "./huihui"
@@ -89,6 +90,7 @@ const PROVIDER_BY_METHOD_ID = {
   [AUTO_CHECKIN_METHOD_IDS.RelayForDailyCheckIn]: relayForProvider,
   [AUTO_CHECKIN_METHOD_IDS.DayaDailyCheckIn]: dayaProvider,
   [AUTO_CHECKIN_METHOD_IDS.PmApiDailyCheckIn]: pmApiProvider,
+  [AUTO_CHECKIN_METHOD_IDS.GugugaDailyCheckIn]: gugugaProvider,
   [AUTO_CHECKIN_METHOD_IDS.BaiApiDailyCheckIn]: baiApiProvider,
   [AUTO_CHECKIN_METHOD_IDS.ApiKeyCasaDailyCheckIn]: apiKeyCasaProvider,
   [AUTO_CHECKIN_METHOD_IDS.HubwayDailyCheckIn]: hubwayProvider,

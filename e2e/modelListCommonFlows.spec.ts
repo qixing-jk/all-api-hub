@@ -43,6 +43,7 @@ import {
   captureModelDisclosure,
   closeModelListEditor,
   disclosureOffset,
+  MODEL_LIST_EDITOR_NAMES,
   openModelListEditor,
 } from "~~/e2e/utils/modelListDisclosure"
 import { parallelizeShardableSpec } from "~~/e2e/utils/parallelizeShardableSpec"
@@ -59,6 +60,7 @@ const PRICE_COMPARISON_BASE_URL_B = "https://comparison-b.example.com"
 const PRICE_COMPARISON_ACCOUNT_A_ID = "price-comparison-account-a"
 const PRICE_COMPARISON_ACCOUNT_B_ID = "price-comparison-account-b"
 const PRICE_COMPARISON_MODEL_ID = "comparison-model"
+const ALL_GROUPS_OPTION = "All groups (2)"
 const OPENROUTER_ACCOUNT_A_ID = "openrouter-catalog-account-a"
 const OPENROUTER_ACCOUNT_B_ID = "openrouter-catalog-account-b"
 const OPENROUTER_MANAGEMENT_KEYS = [
@@ -1822,6 +1824,17 @@ test("compares peak rates across partial, unavailable and complete group quotes"
   await page.getByRole("combobox", { name: "Price currency" }).click()
   await page.getByRole("option", { name: "USD ($)" }).click()
   await closeModelListEditor(page)
+  // A closing popover can return focus after it disappears and dismiss
+  // the next editor. Wait for that handoff before switching editors.
+  await expect(
+    page.getByRole("button", {
+      name: MODEL_LIST_EDITOR_NAMES.view,
+      exact: true,
+    }),
+  ).toBeFocused()
+  const scenarioTrigger = page.getByRole("button", {
+    name: MODEL_LIST_EDITOR_NAMES.scenario,
+  })
   const setWeights = async (
     input: number,
     output: number,
@@ -1839,6 +1852,7 @@ test("compares peak rates across partial, unavailable and complete group quotes"
         .fill(String(value))
     }
     await closeModelListEditor(page)
+    await expect(scenarioTrigger).toBeFocused()
   }
   await setWeights(70, 20, 10)
   const card = page.getByRole("region", {
@@ -1893,9 +1907,14 @@ test("compares peak rates across partial, unavailable and complete group quotes"
       id: "timed-" + state,
     })
   }
+  const priority = { name: "priority (2x)" }
+  const chooseGroup = async (option: { name: string; exact?: boolean }) => {
+    await group.click()
+    await page.getByRole("option", option).click()
+    await expect(group).toBeFocused()
+  }
   await capture("auto", "$3.900000")
-  await group.click()
-  await page.getByRole("option", { name: "priority (2x)" }).click()
+  await chooseGroup(priority)
   await capture("locked", "$7.800000")
   await openModelListEditor(page, "scenario")
   await controls.getByText("Other billing conditions", { exact: true }).click()
@@ -1911,20 +1930,17 @@ test("compares peak rates across partial, unavailable and complete group quotes"
       .getByRole("button", { name: "Close", exact: true })
       .click()
     await expect(controls).toBeHidden()
+    await expect(scenarioTrigger).toBeFocused()
   }
   await chooseFormat("OpenAI")
   await capture("complete", "$8.400000")
   await openModelListEditor(page, "scenario")
   await controls.getByText("Other billing conditions", { exact: true }).click()
   await chooseFormat("Unspecified")
-  await group.click()
-  await page
-    .getByRole("option", { name: "All groups (2)", exact: true })
-    .click()
+  await chooseGroup({ name: ALL_GROUPS_OPTION, exact: true })
   await capture("restored", "$3.900000")
 
-  await group.click()
-  await page.getByRole("option", { name: "priority (2x)" }).click()
+  await chooseGroup(priority)
   await setWeights(1, 0, 99)
   await capture("write-partial", "$0.060000")
   await setWeights(0, 0, 100)
@@ -1942,7 +1958,7 @@ test("compares peak rates across partial, unavailable and complete group quotes"
   // The deferred list still contains the previously expanded priority card until both groups render.
   const offers = card.locator('[data-slot="card"]')
   await expect(offers).toHaveCount(2)
-  const fixed = offers.filter({ hasText: "priority (2x)" })
+  const fixed = offers.filter({ hasText: priority.name })
   const disclosure = fixed.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton)
   await expect(disclosure).toHaveAttribute("aria-expanded", "false")
   await disclosure.click()
@@ -2754,7 +2770,7 @@ test("switches account groups and expands independent group offers", async ({
   await expect(highlight).toHaveCount(0)
   await accountA.getByRole("combobox", { name: "Model group" }).click()
   await page
-    .getByRole("option", { name: "All groups (2)", exact: true })
+    .getByRole("option", { name: ALL_GROUPS_OPTION, exact: true })
     .click()
   await expect(group.locator("li").first()).toContainText(
     "Comparison Account A",
@@ -2981,7 +2997,7 @@ test("model group selection preserves other models and account group filters", a
     .getByRole("combobox", { name: "Model group" })
     .click()
   await page
-    .getByRole("option", { name: "All groups (2)", exact: true })
+    .getByRole("option", { name: ALL_GROUPS_OPTION, exact: true })
     .click()
   await expect(compared.locator("li").first()).toContainText(
     "Comparison Account A",
@@ -3087,21 +3103,34 @@ for (const grouped of [true, false]) {
         .poll(
           async () => {
             const visible = await targetSelect
-              .evaluate((element) => {
-                const toolbar = document.querySelector(
-                  '[data-testid="model-list-control-panel"]',
-                )
-                if (!toolbar) return false
-                const row = element.getBoundingClientRect()
-                const viewport = {
-                  top: toolbar.getBoundingClientRect().bottom,
-                  bottom: window.innerHeight,
-                }
-                return (
-                  row.top >= viewport.top - 1 &&
-                  row.bottom <= viewport.bottom + 1
-                )
-              })
+              .evaluate(
+                (element, { checkRowTop, toolbarId }) => {
+                  const toolbar = document.querySelector(
+                    `[data-testid="${toolbarId}"]`,
+                  )
+                  const header = document.querySelector("[data-options-header]")
+                  const row = element.closest("[data-model-row-key]")
+                  if (!header || !toolbar || !row) return false
+                  const select = element.getBoundingClientRect()
+                  const viewport = {
+                    top: Math.max(
+                      header.getBoundingClientRect().bottom,
+                      toolbar.getBoundingClientRect().bottom,
+                    ),
+                    bottom: window.innerHeight,
+                  }
+                  return (
+                    (!checkRowTop ||
+                      row.getBoundingClientRect().top >= viewport.top - 1) &&
+                    select.top >= viewport.top - 1 &&
+                    select.bottom <= viewport.bottom + 1
+                  )
+                },
+                {
+                  checkRowTop: grouped,
+                  toolbarId: MODEL_LIST_TEST_IDS.controlPanel,
+                },
+              )
               .catch(() => false)
             settledSamples = visible ? settledSamples + 1 : 0
             return settledSamples
@@ -3118,12 +3147,16 @@ for (const grouped of [true, false]) {
       )
       .toBeGreaterThan(10000)
     await expectTargetSettledInView()
+    const changeGroup = async (name: string) => {
+      await targetSelect.click()
+      await page.getByRole("option", { name, exact: true }).click()
+      await expect(targetSelect).toHaveText(name)
+      await expect(target).toHaveAttribute("data-group-change-highlight")
+      await expectTargetSettledInView()
+    }
+    const vip = "vip (100x)"
     const previousTarget = await target.elementHandle()
-    await targetSelect.click()
-    await page.getByRole("option", { name: "vip (100x)", exact: true }).click()
-    await expect(targetSelect).toHaveText("vip (100x)")
-    await expect(target).toHaveAttribute("data-group-change-highlight")
-    await expectTargetSettledInView()
+    await changeGroup(vip)
     if (!grouped) {
       // A successful reveal must remount the offer outside the old virtual range.
       expect(
@@ -3138,13 +3171,23 @@ for (const grouped of [true, false]) {
         ),
       )
       .toBeGreaterThan(5000)
-    await targetSelect.click()
-    await page
-      .getByRole("option", { name: "All groups (2)", exact: true })
-      .click()
-    await expect(targetSelect).toHaveText("All groups (2)")
-    await expect(target).toHaveAttribute("data-group-change-highlight")
-    await expectTargetSettledInView()
+    await changeGroup(ALL_GROUPS_OPTION)
+
+    if (grouped) {
+      // The toolbar scrolls away in landscape. Reserving its full height
+      // would push the price below the viewport in both directions.
+      await page.setViewportSize({ width: 568, height: 300 })
+      await changeGroup(vip)
+      await expect(target.getByText("$200.00", { exact: true })).toBeInViewport(
+        {
+          ratio: 1,
+        },
+      )
+      await changeGroup(ALL_GROUPS_OPTION)
+      await expect(target.getByText("$2.00", { exact: true })).toBeInViewport({
+        ratio: 1,
+      })
+    }
   })
 }
 

@@ -124,19 +124,20 @@ export async function captureModelDisclosure({
   }
 }
 
+export const MODEL_LIST_EDITOR_NAMES = {
+  filters: "Filters",
+  view: "View & actions",
+  scenario: /^Adjust comparison ·/,
+} as const
+
 /** Open the model list editor through the same button on desktop and narrow screens. */
 export async function openModelListEditor(
   page: Page,
-  editor: "filters" | "view" | "scenario",
+  editor: keyof typeof MODEL_LIST_EDITOR_NAMES,
 ) {
-  const names = {
-    filters: "Filters",
-    view: "View & actions",
-    scenario: /^Adjust comparison ·/,
-  }
   const trigger = page
     .getByTestId(MODEL_LIST_TEST_IDS.controlPanel)
-    .getByRole("button", { name: names[editor], exact: true })
+    .getByRole("button", { name: MODEL_LIST_EDITOR_NAMES[editor], exact: true })
   await trigger.click()
   await expect(page.getByRole("dialog").last()).toBeVisible()
 }

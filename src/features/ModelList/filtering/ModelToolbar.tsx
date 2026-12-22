@@ -24,6 +24,7 @@ export function ModelToolbar({ children }: { children: ReactNode }) {
   return (
     <div
       ref={ref}
+      data-model-toolbar=""
       data-testid={MODEL_LIST_TEST_IDS.controlPanel}
       className="sticky top-(--options-header-height) z-20 my-1.5 rounded-lg bg-muted p-2 [@media(max-height:480px)]:relative [@media(max-height:480px)]:top-auto"
     >

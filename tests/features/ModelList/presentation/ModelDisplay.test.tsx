@@ -1,6 +1,6 @@
 import userEvent from "@testing-library/user-event"
 import React from "react"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
 
 import { CURRENCIES } from "~/constants/money"
 import { SITE_TYPES } from "~/constants/siteType"
@@ -791,9 +791,19 @@ describe("ModelDisplay", () => {
       view.unmount()
     },
   )
-  it.each([false, true])(
-    "identifies the operated card after group selection reorders matching models (grouped: %s)",
-    async (showPriceComparisonGroups) => {
+  it.each([
+    { grouped: false, toolbarBottom: 132, rowTop: 123, offset: 0 },
+    { grouped: true, toolbarBottom: 132, rowTop: 123, offset: -9 },
+    { grouped: true, toolbarBottom: -6, rowTop: 54, offset: -6 },
+    { grouped: true, toolbarBottom: -6, rowTop: 78, offset: 0 },
+  ])(
+    "reveals the reordered card at $rowTop with toolbar bottom $toolbarBottom (grouped: $grouped)",
+    async ({
+      grouped: showPriceComparisonGroups,
+      toolbarBottom,
+      rowTop,
+      offset,
+    }) => {
       const user = userEvent.setup()
       const onModelGroupChange = vi.fn()
       const first = createCalculatedModel({
@@ -810,24 +820,51 @@ describe("ModelDisplay", () => {
         onModelGroupChange,
         showPriceComparisonGroups,
       }
-      const view = render(<ModelDisplay {...props} models={[first, second]} />)
-      await user.click(
-        screen.getByRole("button", { name: "change-group-first" }),
+      const list = (models: CalculatedModelItem[]) => (
+        <div data-model-source="first">
+          <header data-options-header="">Options</header>
+          <div data-model-toolbar="">Filters</div>
+          <ModelDisplay {...props} models={models} />
+        </div>
       )
+      const view = render(list([first, second]))
+      const trigger = screen.getByRole("button", { name: "change-group-first" })
+      const row = trigger.closest<HTMLElement>("[data-model-row-key]")!
+      const scrollBy = vi.spyOn(window, "scrollBy").mockImplementation(() => {})
+      onTestFinished(() => scrollBy.mockRestore())
+      vi.spyOn(
+        screen.getByText("Options"),
+        "getBoundingClientRect",
+      ).mockReturnValue(new DOMRect(0, 0, 568, 60))
+      vi.spyOn(
+        screen.getByText("Filters"),
+        "getBoundingClientRect",
+      ).mockReturnValue(new DOMRect(0, toolbarBottom - 72, 568, 72))
+      vi.spyOn(row, "getBoundingClientRect").mockReturnValue(
+        new DOMRect(0, rowTop, 568, 200),
+      )
+      row.scrollIntoView = vi.fn()
+      await user.click(trigger)
       expect(onModelGroupChange).toHaveBeenCalledWith(
         "account:first:gpt-4o-mini",
         "vip",
       )
-      view.rerender(
-        <ModelDisplay
-          {...props}
-          models={[second, { ...first, effectiveGroup: "vip" }]}
-        />,
-      )
+      view.rerender(list([second, { ...first, effectiveGroup: "vip" }]))
       const changedRow = screen
         .getByRole("button", { name: "change-group-first" })
         .closest("[data-model-row-key]")
       expect(changedRow).toHaveAttribute("data-group-change-highlight")
+      if (offset === 0) expect(scrollBy).not.toHaveBeenCalled()
+      else
+        expect(scrollBy).toHaveBeenCalledExactlyOnceWith({
+          top: offset,
+          behavior: "instant",
+        })
+      expect(row.scrollIntoView).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          behavior: showPriceComparisonGroups ? "instant" : "smooth",
+        }),
+      )
       expect(
         screen
           .getByRole("button", { name: "change-group-second" })
