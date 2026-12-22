@@ -26,6 +26,7 @@ import { gugugaProvider } from "./guguga"
 import { hiyoProvider } from "./hiyo"
 import { hubwayProvider } from "./hubway"
 import { huihuiProvider } from "./huihui"
+import { jarvisAiProvider } from "./jarvisAi"
 import { linxiProvider } from "./linxiCheckIn"
 import { loxoProvider } from "./loxo"
 import { lunaAiProvider } from "./lunaAi"
@@ -57,6 +58,7 @@ import { yboProvider } from "./ybo"
 const PROVIDER_BY_METHOD_ID = {
   [AUTO_CHECKIN_METHOD_IDS.PmplanDailyCheckIn]: pmplanProvider,
   [AUTO_CHECKIN_METHOD_IDS.LoxoDailyCheckIn]: loxoProvider,
+  [AUTO_CHECKIN_METHOD_IDS.JarvisAiDailyCheckIn]: jarvisAiProvider,
   [AUTO_CHECKIN_METHOD_IDS.SidruneDailyCheckIn]: sidruneProvider,
   [AUTO_CHECKIN_METHOD_IDS.XiaoenDailyCheckIn]: xiaoenProvider,
   [AUTO_CHECKIN_METHOD_IDS.WeiwanDailyCheckIn]: weiwanProvider,

@@ -3,6 +3,7 @@ import {
   CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES,
   CHECK_IN_METHOD_STATUS_OUTCOMES,
   CHECK_IN_METHOD_TODAY_STATUSES,
+  CHECK_IN_METHOD_UNKNOWN_REASON_CODES,
   CHECK_IN_PROVIDER_READINESS_REASONS,
 } from "~/constants/checkIn"
 import { CURRENCIES } from "~/constants/money"
@@ -121,6 +122,42 @@ export const toSub2ApiCheckInStatus = (
       source: CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES.Probe,
       observedAt,
       ...(status.periodKey ? { periodKey: status.periodKey } : {}),
+    },
+  } as const
+}
+
+/** Only methods with a server calendar bind a claim to the day in the admission GET. */
+export function admitSub2ApiCheckInDay(context: AutoCheckinProviderContext) {
+  const status = context.statusProof
+  if (
+    status?.availability !== CHECK_IN_METHOD_AVAILABILITIES.Enabled ||
+    status.today !== CHECK_IN_METHOD_TODAY_STATUSES.NotChecked ||
+    !("periodKey" in status.evidence) ||
+    !status.evidence.periodKey
+  )
+    return undefined
+  const day = status.evidence.periodKey
+  if (context.mutationLifecycle) context.mutationLifecycle.admittedSiteDay = day
+  return { day, evidence: status.evidence }
+}
+
+/** Keep the dated admission as historical evidence when a receipt outlives the calendar read. */
+export function unknownStatusAfterSub2ApiReceipt(evidence: {
+  observedAt: number
+  periodKey?: string
+}) {
+  return {
+    outcome: CHECK_IN_METHOD_STATUS_OUTCOMES.Unknown,
+    reason: CHECK_IN_METHOD_UNKNOWN_REASON_CODES.SourceUnavailable,
+    attemptedAt: Date.now(),
+    lastKnown: {
+      outcome: CHECK_IN_METHOD_STATUS_OUTCOMES.Known,
+      availability: CHECK_IN_METHOD_AVAILABILITIES.Enabled,
+      today: CHECK_IN_METHOD_TODAY_STATUSES.Checked,
+      evidence: {
+        ...evidence,
+        source: CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES.Execution,
+      },
     },
   } as const
 }

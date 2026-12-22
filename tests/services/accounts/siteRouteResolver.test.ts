@@ -65,6 +65,7 @@ describe("siteRouteResolver", () => {
     ).toBeNull()
   })
   it.each([
+    ["jarvisai:daily-checkin", "https://jarvisai.to", "/perks/"],
     ["vc:daily-checkin", "https://custom-vc.example", "/dashboard"],
     ["guguga:daily-checkin", "https://v2.aicode2api.cc", "/activities"],
     ["daigua:daily-checkin", "https://api.daigua.icu", "/checkin"],

@@ -71,6 +71,15 @@ interface ResultsTableProps extends ResultsTableActionsProps {
   currencyType?: CurrencyType
 }
 
+const SORTABLE_RESULT_COLUMNS = {
+  AccountName: "accountName",
+  Status: "status",
+  Timestamp: "timestamp",
+} as const satisfies Record<string, keyof CheckinAccountResult>
+
+type SortableResultColumn =
+  (typeof SORTABLE_RESULT_COLUMNS)[keyof typeof SORTABLE_RESULT_COLUMNS]
+
 const RESULT_STATUS_SORT_RANK: Record<CheckinResultStatus, number> = {
   [CHECKIN_RESULT_STATUS.FAILED]: 0,
   [CHECKIN_RESULT_STATUS.UNCERTAIN]: 1,
@@ -98,7 +107,7 @@ export default function ResultsTable({
     EMPTY_AUTO_CHECKIN_RESULT_FILTER,
   )
   const [sorting, setSorting] = useState<SortingState>([
-    { id: "status", desc: false },
+    { id: SORTABLE_RESULT_COLUMNS.Status, desc: false },
   ])
   const [pagination, setPagination] = useState<PaginationState>({
     pageIndex: 0,
@@ -108,14 +117,14 @@ export default function ResultsTable({
   const columns = useMemo<ColumnDef<CheckinAccountResult>[]>(
     () => [
       {
-        accessorKey: "accountName",
+        accessorKey: SORTABLE_RESULT_COLUMNS.AccountName,
         header: t("execution.table.accountName"),
         enableGlobalFilter: true,
         sortingFn: (left, right) =>
           compareAccountTableIdentity(left.original, right.original),
       },
       {
-        accessorKey: "status",
+        accessorKey: SORTABLE_RESULT_COLUMNS.Status,
         header: t("execution.table.status"),
         enableGlobalFilter: false,
         sortingFn: (left, right) => {
@@ -137,7 +146,7 @@ export default function ResultsTable({
         enableSorting: false,
       },
       {
-        accessorKey: "timestamp",
+        accessorKey: SORTABLE_RESULT_COLUMNS.Timestamp,
         header: t("execution.table.time"),
         enableGlobalFilter: false,
         sortDescFirst: true,
@@ -167,7 +176,7 @@ export default function ResultsTable({
     () =>
       filter.statuses.length === 0 && !isAutoCheckinReasonFilterActive(filter)
         ? []
-        : [{ id: "status", value: filter }],
+        : [{ id: SORTABLE_RESULT_COLUMNS.Status, value: filter }],
     [filter],
   )
 
@@ -217,7 +226,7 @@ export default function ResultsTable({
     })
   }
 
-  const sortableHeader = (columnId: "accountName" | "status" | "timestamp") => {
+  const sortableHeader = (columnId: SortableResultColumn) => {
     const column = table.getColumn(columnId)
     if (!column) return null
     const label = String(column.columnDef.header)
@@ -227,11 +236,12 @@ export default function ResultsTable({
         column={column}
         label={label}
         className={cn(
-          columnId === "accountName" &&
-            "w-40 max-w-40 min-w-40 pl-4 [@container(min-width:48rem)]:w-56 [@container(min-width:48rem)]:max-w-56 [@container(min-width:48rem)]:min-w-56 [@container(min-width:48rem)]:pl-6",
-          columnId === "status" && "px-4 [@container(min-width:48rem)]:px-6",
-          columnId === "timestamp" &&
-            "hidden px-4 whitespace-nowrap [@container(min-width:48rem)]:table-cell [@container(min-width:48rem)]:px-6",
+          columnId === SORTABLE_RESULT_COLUMNS.AccountName &&
+            "min-w-0 pl-4 [@container(min-width:48rem)]:w-48 [@container(min-width:64rem)]:w-56 [@container(min-width:64rem)]:pl-6",
+          columnId === SORTABLE_RESULT_COLUMNS.Status &&
+            "px-2 [@container(min-width:48rem)]:px-4 [@container(min-width:64rem)]:px-6",
+          columnId === SORTABLE_RESULT_COLUMNS.Timestamp &&
+            "hidden px-4 whitespace-nowrap [@container(min-width:48rem)]:table-cell [@container(min-width:64rem)]:px-6",
         )}
         onSort={trackColumnSort}
       />
@@ -264,18 +274,19 @@ export default function ResultsTable({
         />
       ) : (
         <div className="[container-type:inline-size]">
-          <Table className="w-full min-w-0 table-fixed">
+          {/* Narrow rows keep the message below the account, status and actions. */}
+          <Table className="w-full table-fixed [@container(max-width:47.999rem)]:[&_tr]:grid [@container(max-width:47.999rem)]:[&_tr]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_5rem] [@container(max-width:47.999rem)]:[&_tr]:items-center [@container(min-width:48rem)]:table-auto">
             <TableHeader className="bg-surface-subtle dark:bg-card">
               <TableRow className="border-border hover:bg-transparent">
-                {sortableHeader("accountName")}
-                {sortableHeader("status")}
-                <TableHead className="h-auto px-6 py-density-3 text-xs font-medium tracking-wider text-muted-foreground uppercase">
+                {sortableHeader(SORTABLE_RESULT_COLUMNS.AccountName)}
+                {sortableHeader(SORTABLE_RESULT_COLUMNS.Status)}
+                <TableHead className="h-auto px-4 py-density-3 text-xs font-medium tracking-wider text-muted-foreground uppercase [@container(max-width:47.999rem)]:sr-only [@container(min-width:64rem)]:px-6">
                   {t("execution.table.message")}
                 </TableHead>
-                {sortableHeader("timestamp")}
+                {sortableHeader(SORTABLE_RESULT_COLUMNS.Timestamp)}
                 <TableHead
                   className={cn(
-                    "sticky right-0 h-auto w-20 min-w-20 border-l border-border bg-surface-subtle px-3 py-density-3 text-right text-xs font-medium tracking-wider whitespace-nowrap text-muted-foreground uppercase dark:bg-card [@container(min-width:48rem)]:w-[18rem] [@container(min-width:48rem)]:min-w-[18rem] [@container(min-width:48rem)]:px-3",
+                    "sticky right-0 h-auto w-20 min-w-20 border-l border-border bg-surface-subtle px-1 py-density-3 text-right text-xs font-medium whitespace-nowrap text-muted-foreground uppercase dark:bg-card [@container(min-width:48rem)]:px-3 [@container(min-width:48rem)]:tracking-wider",
                     Z_INDEX.tableStickyHeader,
                   )}
                 >

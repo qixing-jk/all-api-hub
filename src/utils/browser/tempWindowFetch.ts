@@ -70,6 +70,15 @@ const TEMP_WINDOW_POLICY_BLOCK_CODES = new Set<ApiErrorCode>([
   API_ERROR_CODES.TEMP_WINDOW_POLICY_CONTEXT_INVALID,
 ])
 
+/** A policy or platform restriction prevented the requested page from opening. */
+export function isTempWindowUnavailableCode(code?: ApiErrorCode): boolean {
+  return (
+    !!code &&
+    (TEMP_WINDOW_POLICY_BLOCK_CODES.has(code) ||
+      isTempWindowUnsupportedErrorCode(code))
+  )
+}
+
 /** Recognizes remote failures that structurally prove fetch was never reached. */
 function hasAffirmativeTempWindowPreDispatchEvidence(
   response: TempWindowFetch,
@@ -79,11 +88,7 @@ function hasAffirmativeTempWindowPreDispatchEvidence(
   if (lifecycleAssessment.affirmativePreDispatch) return true
   if (lifecycleAssessment.hasTransportLifecycle) return false
 
-  return Boolean(
-    response.code &&
-    (TEMP_WINDOW_POLICY_BLOCK_CODES.has(response.code) ||
-      isTempWindowUnsupportedErrorCode(response.code)),
-  )
+  return isTempWindowUnavailableCode(response.code)
 }
 
 /** Copies the controlled temp-window response fields from an unknown boundary. */

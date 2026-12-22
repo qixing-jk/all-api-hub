@@ -34,6 +34,7 @@ export const AUTO_CHECKIN_METHOD_IDS = {
   XiaoenDailyCheckIn: "xiaoen:daily-checkin",
   WeiwanDailyCheckIn: "weiwan:daily-checkin",
   LoxoDailyCheckIn: "loxo:daily-checkin",
+  JarvisAiDailyCheckIn: "jarvisai:daily-checkin",
   SidruneDailyCheckIn: "sidrune:daily-checkin",
   FreeApiDailyCheckIn: "freeapi:daily-checkin",
   XingchiDailyCheckIn: "xingchi:daily-checkin",
@@ -56,6 +57,11 @@ export const AUTO_CHECKIN_METHOD_IDS = {
   GptGodDailyCheckIn: "gptgod:daily-checkin",
   RouterParkDailyCheckIn: "routerpark:daily-checkin",
   LunaAiDailyCheckIn: "luna-ai:daily-checkin",
+} as const
+
+export const JARVIS_AI_CHECK_IN_MESSAGE_KEYS = {
+  Capped: "autoCheckin:providerJarvisAi.capped",
+  Partial: "autoCheckin:providerJarvisAi.partial",
 } as const
 
 export const CHECK_IN_METHOD_UNKNOWN_REASON_CODES = {

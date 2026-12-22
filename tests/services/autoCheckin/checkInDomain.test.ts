@@ -1002,6 +1002,7 @@ describe("mergeCheckInDiscoveryResults", () => {
 
 describe("normalizeCheckInConfigV7", () => {
   it.each([
+    [AUTO_CHECKIN_METHOD_IDS.JarvisAiDailyCheckIn, "2026-12-17", true],
     [AUTO_CHECKIN_METHOD_IDS.GogogoDailyCheckIn, "2026-12-17", true],
     [AUTO_CHECKIN_METHOD_IDS.GogogoDailyCheckIn, "2026-02-30", false],
     [NEW_API_METHOD_ID, "2026-12-17", false],

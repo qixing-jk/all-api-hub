@@ -1,5 +1,6 @@
 import type { TFunction } from "i18next"
 
+import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import { compareAccountDisplayNames } from "~/services/accounts/utils/accountDisplayName"
 import {
   AUTO_CHECKIN_SKIP_CATEGORY,
@@ -79,6 +80,20 @@ export function getAutoCheckinSnapshotReadinessCategory(
     return SNAPSHOT_READINESS_FILTER.DISABLED
   }
   return SNAPSHOT_READINESS_FILTER.SETUP_REQUIRED
+}
+
+/** A manual JarvisAI claim can fail while automatic participation is off. */
+export function getAutoCheckinSnapshotStatusReason(
+  snapshot: AutoCheckinAccountSnapshot,
+) {
+  const latest = snapshot.lastResult
+  if (
+    latest?.methodId === AUTO_CHECKIN_METHOD_IDS.JarvisAiDailyCheckIn &&
+    (latest.status === CHECKIN_RESULT_STATUS.FAILED ||
+      latest.status === CHECKIN_RESULT_STATUS.UNCERTAIN)
+  )
+    return latest.reasonCode
+  return snapshot.skipReason ?? latest?.reasonCode
 }
 
 /**

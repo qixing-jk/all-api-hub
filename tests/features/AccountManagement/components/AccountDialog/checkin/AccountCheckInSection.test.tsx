@@ -179,6 +179,43 @@ describe("check-in method replacement feedback", () => {
     },
   )
 
+  it("explains a disabled JarvisAI account without suggesting the site will enable check-in", async () => {
+    const methodId = AUTO_CHECKIN_METHOD_IDS.JarvisAiDailyCheckIn
+    const { checkIn, ...props } = migrationProps(methodId)
+    const evidence = {
+      source: CHECK_IN_METHOD_DETECTION_EVIDENCE_SOURCES.Probe,
+      observedAt: 2,
+    } as const
+    checkIn.methodKnowledge.methods = {
+      [methodId]: {
+        detection: {
+          outcome: CHECK_IN_METHOD_DETECTION_OUTCOMES.Matched,
+          evidence,
+        },
+        status: {
+          outcome: CHECK_IN_METHOD_STATUS_OUTCOMES.Known,
+          availability: CHECK_IN_METHOD_AVAILABILITIES.Disabled,
+          evidence,
+        },
+      },
+    }
+    render(
+      <AccountCheckInSection
+        {...props}
+        siteUrl="https://jarvisai.to"
+        checkInRedetectionFeedback={null}
+        checkIn={checkIn}
+      />,
+    )
+    expect(
+      await screen.findByText("JarvisAI has disabled this account."),
+    ).toBeVisible()
+    expect(screen.queryByText(/when the site enables check-in/)).toBeNull()
+    expect(
+      screen.getByRole("switch", { name: "Enable daily automatic check-in" }),
+    ).not.toBeChecked()
+  })
+
   it("explains manual NofxOne check-in and keeps the custom URL available", async () => {
     render(
       <AccountCheckInSection

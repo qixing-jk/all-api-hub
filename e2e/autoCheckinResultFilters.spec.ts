@@ -359,8 +359,7 @@ test("preserves original award assets and fulfillment alongside partial check-in
     id: "checkin-award-details",
     extensionDir,
   })
-  // The shared results table scrolls horizontally on narrow viewports.
-  // Verify the native amount and its details can be brought into the viewport.
+  // The shared results table places details below each account on narrow viewports.
   await page.setViewportSize({ width: 390, height: 1000 })
   const nativeAmount = row("Welfare wallet").getByText("+42 credits", {
     exact: true,

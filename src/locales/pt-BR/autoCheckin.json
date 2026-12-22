@@ -227,6 +227,7 @@
       "hiyo": "Hiyo Free",
       "hubway": "HUBWAY",
       "huihui": "Huihui Cloud",
+      "jarvisAi": "JarvisAI",
       "linxi": "100xLabs",
       "loxo": "Loxo",
       "nexavlinks": "NexaVlinks",
@@ -269,6 +270,12 @@
     "turnstileIncognitoAccessRequired": "Já há outra conta conectada a este site, então a extensão precisa de uma janela anônima para abrir a página de check-in desta conta, mas não tem permissão para rodar em modo anônimo. Permita a extensão em modo anônimo nas configurações de extensões do navegador e tente novamente, ou conclua você mesmo a verificação na página de check-in: {{checkInUrl}}",
     "unknownError": "Ocorreu um erro desconhecido. Tente novamente mais tarde.",
     "verificationAssistanceDisabled": "É necessária uma verificação humana. Abra a página de check-in para concluí-la: {{checkInUrl}}"
+  },
+  "providerJarvisAi": {
+    "capped": "Check-in concluído. Você atingiu o limite de créditos de check-in. Sua sequência continua.",
+    "disabled": "O JarvisAI desativou esta conta.",
+    "noCredit": "Nenhum crédito adicionado",
+    "partial": "Check-in concluído. Apenas parte da recompensa foi creditada até atingir o limite. Sua sequência continua."
   },
   "providerWong": {
     "checkinDisabled": "O recurso de check-in está desativado"
@@ -333,6 +340,7 @@
     "no_available_method": "Nenhum método de check-in integrado disponível. Use uma URL externa ou solicite suporte.",
     "no_provider": "O tipo de site desta conta ainda não suporta check-in automático.",
     "no_selected_method": "Nenhum método de check-in está selecionado. Detecte novamente ou escolha em \"Editar conta\".",
+    "origin_rejected": "Origem da solicitação recusada. Confira o status de hoje no site e faça o check-in manual se necessário.",
     "permission_denied": "O site recusou o check-in. Entre novamente e tente outra vez.",
     "session_busy": "Já existe outro login em andamento. Tente novamente mais tarde.",
     "source_unavailable": "O site está temporariamente indisponível. Tente novamente mais tarde.",

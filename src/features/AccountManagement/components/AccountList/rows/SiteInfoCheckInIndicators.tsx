@@ -256,6 +256,11 @@ export function SiteInfoCheckInIndicators({
                   .filter(Boolean)
                   .join(" · ")}
                 position="top"
+                className={
+                  siteState.kind === SITE_CHECK_IN_DISPLAY_KINDS.Failed
+                    ? "max-w-[min(24rem,85vw)] whitespace-normal"
+                    : undefined
+                }
                 wrapperClassName="flex items-center"
               >
                 <IconButton

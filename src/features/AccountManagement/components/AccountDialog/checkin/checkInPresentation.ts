@@ -10,6 +10,7 @@ import {
   CHECK_IN_SELECTION_STATUSES,
 } from "~/constants/checkIn"
 import type { AccountCheckInRedetectionFeedback } from "~/features/AccountManagement/components/AccountDialog/models"
+import { getDisabledMethodMessage } from "~/features/CheckIn/disabledMethodMessage"
 import { isDailyBalanceFull } from "~/services/checkin/autoCheckin/domain"
 import { getCheckInMethodPresentationMetadata } from "~/services/checkin/autoCheckin/providers/registry"
 import type {
@@ -32,10 +33,13 @@ export function createCheckInRedetectionFeedback(input: {
 }): Extract<AccountCheckInRedetectionFeedback, { kind: "completed" }> {
   const { selectionState } = input.state
   const { decision } = input
-  const selectedStatus =
+  const selectedMethodId =
     selectionState.status === CHECK_IN_SELECTION_STATUSES.Selected
-      ? input.config.methodKnowledge.methods[selectionState.methodId]?.status
+      ? selectionState.methodId
       : undefined
+  const selectedStatus = selectedMethodId
+    ? input.config.methodKnowledge.methods[selectedMethodId]?.status
+    : undefined
   const retainedManualChoice =
     input.config.selection.mode === CHECK_IN_SELECTION_MODES.Manual &&
     selectionState.status === CHECK_IN_SELECTION_STATUSES.Selected
@@ -44,6 +48,10 @@ export function createCheckInRedetectionFeedback(input: {
     decision.outcome === CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Ambiguous
       ? CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Resolved
       : decision.outcome
+  const selectedMethodDisabled =
+    decisionOutcome === CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Resolved &&
+    selectedStatus?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
+    selectedStatus.availability === CHECK_IN_METHOD_AVAILABILITIES.Disabled
   return {
     kind: "completed",
     decisionOutcome,
@@ -52,13 +60,9 @@ export function createCheckInRedetectionFeedback(input: {
     isDailyBalanceFull(selectionState.methodId, selectedStatus)
       ? { dailyBalanceFull: true as const }
       : {}),
-    selectedMethodDisabled:
-      decisionOutcome === CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Resolved &&
-      selectedStatus?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
-      selectedStatus.availability === CHECK_IN_METHOD_AVAILABILITIES.Disabled,
-    ...(selectedStatus?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
-    selectedStatus.availability === CHECK_IN_METHOD_AVAILABILITIES.Disabled &&
-    selectedStatus.availabilityMessage
+    selectedMethodDisabled,
+    ...(selectedMethodDisabled ? { disabledMethodId: selectedMethodId } : {}),
+    ...(selectedMethodDisabled && selectedStatus.availabilityMessage
       ? { selectedMethodUnavailableMessage: selectedStatus.availabilityMessage }
       : {}),
     saveRequired: input.saveRequired,
@@ -244,7 +248,8 @@ export function getCheckInRedetectionFeedbackPresentation(
       tone: "warning" as const,
       title: balanceFull
         ? t("autoCheckin:providerFallback.openMindsFullHint")
-        : (feedback.selectedMethodUnavailableMessage ??
+        : (getDisabledMethodMessage(t, feedback.disabledMethodId) ??
+          feedback.selectedMethodUnavailableMessage ??
           t("messages.checkInRedetectDisabled")),
       description: joinFeedbackDescription(descriptionParts),
     }

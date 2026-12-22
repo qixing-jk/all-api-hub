@@ -55,6 +55,7 @@ import {
 import type { AccountCheckInRedetectionFeedback } from "~/features/AccountManagement/components/AccountDialog/models"
 import { ACCOUNT_MANAGEMENT_TEST_IDS } from "~/features/AccountManagement/testIds"
 import { AutoCheckinRiskHint } from "~/features/AutoCheckin/pretrigger/AutoCheckinRiskHint"
+import { getDisabledMethodMessage } from "~/features/CheckIn/disabledMethodMessage"
 import {
   useCheckInFeedback,
   type CheckInFeedbackSource,
@@ -220,7 +221,8 @@ export function AccountCheckInSection({
   const eligibilityMessage = balanceFull
     ? t("autoCheckin:providerFallback.openMindsFullHint")
     : isSelectedMethodDisabled
-      ? selectedStatus.availabilityMessage
+      ? (getDisabledMethodMessage(t, selectedMethodId) ??
+        selectedStatus.availabilityMessage)
       : undefined
   const methodStatusMessage =
     eligibilityMessage ??
@@ -654,7 +656,7 @@ export function AccountCheckInSection({
               <AutoCheckinRiskHint />
             </div>
             <p className="mt-density-1 text-xs text-muted-foreground">
-              {isSelectedMethodDisabled && !selectedStatus.availabilityMessage
+              {isSelectedMethodDisabled && !eligibilityMessage
                 ? t("accountDialog:form.checkIn.automatic.pausedBySiteDesc")
                 : hasSelectedMethod || !checkIn.automaticExecutionEnabled
                   ? t("accountDialog:form.checkIn.automatic.enabledDesc")

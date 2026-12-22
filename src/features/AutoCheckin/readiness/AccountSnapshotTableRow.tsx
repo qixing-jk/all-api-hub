@@ -7,6 +7,7 @@ import { TableCell, TableRow } from "~/components/ui"
 import {
   getAutoCheckinSnapshotReadinessCategory,
   getAutoCheckinSnapshotStatus,
+  getAutoCheckinSnapshotStatusReason,
   SNAPSHOT_READINESS_FILTER,
   SNAPSHOT_STATUS_FILTER,
   type SnapshotReadinessFilter,
@@ -33,7 +34,7 @@ export default function AccountSnapshotTableRow({
   onCheckInUpdated,
 }: AccountSnapshotTableRowProps) {
   const { t } = useTranslation("autoCheckin")
-  const reason = snapshot.skipReason ?? snapshot.lastResult?.reasonCode
+  const reason = getAutoCheckinSnapshotStatusReason(snapshot)
   const readinessCategory = getAutoCheckinSnapshotReadinessCategory(snapshot)
   const readinessLabels: Record<SnapshotReadinessFilter, string> = {
     [SNAPSHOT_READINESS_FILTER.ALL]: t("snapshot.filters.readinessAll"),
@@ -102,7 +103,7 @@ export default function AccountSnapshotTableRow({
       <TableCell className="px-4 py-density-4 text-sm">
         <span
           className={cn(
-            "inline-flex rounded-full px-2 py-0.5 text-xs font-medium",
+            "inline-flex rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap",
             snapshot.autoCheckinEnabled
               ? "bg-success-soft text-success-soft-foreground"
               : "bg-muted text-muted-foreground dark:bg-card dark:text-secondary-foreground",
