@@ -19,9 +19,38 @@ vi.mock("~/services/history/usageHistory/scheduler", () => ({
   },
 }))
 
+const success = (accountId: string) => ({
+  result: {
+    accountId,
+    accountName: accountId,
+    timestamp: 1,
+    status: "success" as const,
+  },
+  matchesRefreshAccount: () => true,
+})
+
 describe("execution/postRunRefresh", () => {
   beforeEach(() => {
     vi.clearAllMocks()
+  })
+
+  it("limits simultaneous refreshes after deduplicating successful check-ins", async () => {
+    const ids = Array.from({ length: 40 }, (_, i) => String(i))
+    let active = 0
+    let peak = 0
+    mockedAccountStorage.refreshAccount.mockImplementation(async () => {
+      peak = Math.max(peak, ++active)
+      await Promise.resolve()
+      active--
+      return null
+    })
+    await accountCheckinRunWorkflow.refreshAccountsAfterSuccessfulCheckins({
+      outcomes: [...ids, ...ids].map(success),
+    })
+    expect(peak).toBe(32)
+    expect(mockedAccountStorage.refreshAccount).toHaveBeenCalledTimes(
+      ids.length,
+    )
   })
 
   it("dispatches post-checkin refreshes concurrently with best-effort isolation", async () => {
@@ -39,7 +68,7 @@ describe("execution/postRunRefresh", () => {
 
     const refreshPromise =
       accountCheckinRunWorkflow.refreshAccountsAfterSuccessfulCheckins({
-        accountIds: ["a", "a", " ", "b", "c", "d"],
+        outcomes: ["a", "a", " ", "b", "c", "d"].map(success),
         force: false,
         tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Popup,
       })
@@ -54,6 +83,7 @@ describe("execution/postRunRefresh", () => {
       false,
       {
         tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Popup,
+        matchesBatchAccount: expect.any(Function),
       },
     )
     expect(mockedAccountStorage.refreshAccount).toHaveBeenNthCalledWith(
@@ -62,6 +92,7 @@ describe("execution/postRunRefresh", () => {
       false,
       {
         tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Popup,
+        matchesBatchAccount: expect.any(Function),
       },
     )
     expect(mockedAccountStorage.refreshAccount).toHaveBeenNthCalledWith(
@@ -70,6 +101,7 @@ describe("execution/postRunRefresh", () => {
       false,
       {
         tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Popup,
+        matchesBatchAccount: expect.any(Function),
       },
     )
     expect(mockedAccountStorage.refreshAccount).toHaveBeenNthCalledWith(
@@ -78,6 +110,7 @@ describe("execution/postRunRefresh", () => {
       false,
       {
         tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Popup,
+        matchesBatchAccount: expect.any(Function),
       },
     )
 
@@ -97,20 +130,21 @@ describe("execution/postRunRefresh", () => {
 
     await expect(
       accountCheckinRunWorkflow.refreshAccountsAfterSuccessfulCheckins({
-        accountIds: ["account-1"],
+        outcomes: ["account-1"].map(success),
       }),
     ).resolves.toBeUndefined()
 
     expect(mockedAccountStorage.refreshAccount).toHaveBeenCalledWith(
       "account-1",
       true,
+      { matchesBatchAccount: expect.any(Function) },
     )
   })
 
   it("returns early when there are no valid accounts to refresh", async () => {
     await expect(
       accountCheckinRunWorkflow.refreshAccountsAfterSuccessfulCheckins({
-        accountIds: ["", "   "],
+        outcomes: ["", "   "].map(success),
       }),
     ).resolves.toBeUndefined()
 

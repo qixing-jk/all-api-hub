@@ -14,6 +14,10 @@ export type AccountKeyAutoProvisionMode =
   (typeof ACCOUNT_KEY_AUTO_PROVISION_MODES)[keyof typeof ACCOUNT_KEY_AUTO_PROVISION_MODES]
 
 export const ACCOUNT_KEY_REPAIR_PROGRESS_SCHEMA_VERSION = 2 as const
+export const IDLE_ACCOUNT_KEY_REPAIR_JOB_ID = "idle"
+
+/** Last resort for a provider step that never settles. No per-request repair timer. */
+export const ACCOUNT_KEY_REPAIR_STEP_TIMEOUT_MS = 10 * 60_000
 
 export const ACCOUNT_KEY_REPAIR_JOB_STATES = {
   Idle: "idle",
@@ -106,6 +110,8 @@ export type AccountKeyRepairInvalidResourceMutationResult =
     }
 
 export interface AccountKeyRepairDeleteInvalidResourcesRequest {
+  /** Bind the selection to its displayed result. Older callers omit this. */
+  jobId?: string
   resources: AccountKeyRepairInvalidResource[]
   cleanupLinkedChannels?: boolean
 }
@@ -115,6 +121,10 @@ export interface AccountKeyRepairDeleteInvalidResourcesResult {
 }
 
 export interface AccountKeyRepairStartOptions {
+  /** Recovery must still refer to the job displayed by the caller. */
+  sourceJobId?: string
+  /** Only a manual full check may replace a pending verification result shown in the dialog. */
+  replaceUncertainJobId?: string
   renameAutoTemplateTokens?: boolean
   /** Omitted for all enabled accounts; an explicit selection never expands to all accounts. */
   accountIds?: string[]
@@ -157,19 +167,28 @@ export interface AccountKeyRepairRecordManagedSiteImportResultsRequest {
   items: AccountKeyRepairManagedSiteImportResultItem[]
 }
 
-export interface AccountKeyRepairManagedSiteImportReceipt
-  extends AccountKeyRepairManagedSiteImportResultItem {
+export interface AccountKeyRepairManagedSiteImportReceipt extends AccountKeyRepairManagedSiteImportResultItem {
   targetFingerprint: string
   updatedAt: number
 }
 
-export interface AccountKeyRepairAccountResult {
+export interface AccountKeyRepairTarget {
   accountId: string
-  accountName: string
   siteType: AccountSiteType
   siteUrlOrigin: string
+  /** Normalized deployment path, excluding credentials, query and fragment. */
+  siteUrlPath?: string
+  /** Older results have no provider identity and cannot authorize recovery. */
+  userId?: string
+}
+
+export interface AccountKeyRepairAccountResult extends AccountKeyRepairTarget {
+  accountName: string
   outcome: AccountKeyRepairOutcome
   skipReason?: AccountKeyRepairSkipReason
+  /** Stopped after a possible write, before a definitive result was saved. */
+  interruptedWrite?: boolean
+  timedOut?: boolean
   /** Controlled account-key resource failure retained for repair UI disclosure. */
   failure?: ResourceFailure
   /** Fallback for non-resource exceptions. */
@@ -188,6 +207,18 @@ export interface AccountKeyRepairProgress {
   schemaVersion: typeof ACCOUNT_KEY_REPAIR_PROGRESS_SCHEMA_VERSION
   jobId: string
   state: AccountKeyRepairJobState
+  /** Recovery may sync key names only if the original job allowed it. */
+  renameAutoTemplateTokens?: boolean
+  /** Mixed recovery scopes default to denied except for these original targets. */
+  renameAllowedAccountIds?: string[]
+  /** A persisted running job lost its background worker. */
+  interrupted?: boolean
+  /** Occupied origin queues at the last scheduling boundary. */
+  activeOrigins?: number
+  /** Unfinished accounts with no attempted writes. Never infer safety from a missing result. */
+  resumableAccounts?: AccountKeyRepairTarget[]
+  /** Only account identity and display name, never a key or a request. */
+  pendingWrites?: Array<AccountKeyRepairTarget & { accountName: string }>
   startedAt?: number
   updatedAt?: number
   finishedAt?: number

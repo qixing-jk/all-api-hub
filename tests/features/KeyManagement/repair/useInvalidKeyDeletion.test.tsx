@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { SITE_TYPES } from "~/constants/siteType"
 import { getInvalidResourceKey } from "~/features/KeyManagement/repair/repairMissingKeysDialogHelpers"
 import { useInvalidKeyDeletion } from "~/features/KeyManagement/repair/useInvalidKeyDeletion"
+import toast from "~/lib/notify"
 import enKeyManagement from "~/locales/en/keyManagement.json"
 import zhKeyManagement from "~/locales/zh-CN/keyManagement.json"
 import {
@@ -21,8 +22,13 @@ import {
   ACCOUNT_KEY_REPAIR_OUTCOMES,
   ACCOUNT_KEY_REPAIR_PROGRESS_SCHEMA_VERSION,
 } from "~/types/accountKeyAutoProvisioning"
+import { createDeferred } from "~~/tests/test-utils/deferred"
 import { createResourceTestI18n, testI18n } from "~~/tests/test-utils/i18n"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
+
+vi.mock("~/lib/notify", () => ({
+  default: { success: vi.fn(), warning: vi.fn(), error: vi.fn() },
+}))
 
 vi.mock("~/services/accounts/accountKeyAutoProvisioning/messaging", () => ({
   AccountKeyRepairMessageTypes: {
@@ -139,6 +145,7 @@ describe("useInvalidKeyDeletion", () => {
       },
     })
     const options = {
+      jobId: "job-1",
       invalidResources: [uncertainResource],
       setProgress: vi.fn(),
     }
@@ -199,6 +206,7 @@ describe("useInvalidKeyDeletion", () => {
 
     const { result } = renderHook(() =>
       useInvalidKeyDeletion({
+        jobId: "job-1",
         invalidResources: [
           appliedResource,
           rejectedResource,
@@ -226,6 +234,7 @@ describe("useInvalidKeyDeletion", () => {
     expect(sendAccountKeyRepairMessageMock).toHaveBeenCalledWith(
       AccountKeyRepairMessageTypes.DeleteInvalidResources,
       {
+        jobId: "job-1",
         resources: [appliedResource, rejectedResource, uncertainResource],
       },
     )
@@ -244,12 +253,14 @@ describe("useInvalidKeyDeletion", () => {
       uncertainResource,
     ])
     expect(result.current.deleteResultMessage).not.toBe("")
+    expect(toast.warning).not.toHaveBeenCalled()
   })
 
   it("skips deletion when no invalid resources are selected", async () => {
     const setProgress = vi.fn()
     const { result } = renderHook(() =>
       useInvalidKeyDeletion({
+        jobId: "job-1",
         invalidResources: [appliedResource],
         setProgress,
         t: testI18n.t,
@@ -265,6 +276,106 @@ describe("useInvalidKeyDeletion", () => {
     expect(result.current.isDeletingInvalidResources).toBe(false)
   })
 
+  it.each(["applied", "uncertain", "failed", "rejected"] as const)(
+    "reports the previous job's late %s deletion separately without editing the new result",
+    async (mode) => {
+      const gate = createDeferred<void>()
+      sendAccountKeyRepairMessageMock.mockReturnValueOnce(
+        (async () => {
+          await gate.promise
+          if (mode === "rejected") throw new Error("failed")
+          if (mode === "failed")
+            return { success: false as const, error: "failed" }
+          return {
+            success: true as const,
+            data: {
+              results: [
+                {
+                  resource: appliedResource,
+                  ...(mode === "uncertain"
+                    ? {
+                        outcome: ACCOUNT_KEY_REPAIR_MUTATION_OUTCOMES.Uncertain,
+                        failure: { code: "mutation_state_uncertain" },
+                      }
+                    : {
+                        outcome: ACCOUNT_KEY_REPAIR_MUTATION_OUTCOMES.Applied,
+                      }),
+                  finishedAt: 1,
+                },
+              ],
+            },
+          }
+        })() as ReturnType<typeof sendAccountKeyRepairMessage>,
+      )
+      let progress = createProgress([appliedResource])
+      const setProgress = vi.fn((updater) => {
+        progress = typeof updater === "function" ? updater(progress) : updater
+      })
+      const { result, rerender } = renderHook(
+        ({ jobId }) =>
+          useInvalidKeyDeletion({
+            jobId,
+            invalidResources: [appliedResource],
+            setProgress,
+            t: languageI18n.getFixedT(jobId === "successor" ? "zh-CN" : "en"),
+          }),
+        { initialProps: { jobId: progress.jobId } },
+      )
+      const select = () =>
+        result.current.setSelectedInvalidResourceKeys(
+          new Set([getInvalidResourceKey(appliedResource)]),
+        )
+      act(select)
+      act(() => result.current.setCleanupLinkedChannels(true))
+      let completion!: Promise<void>
+      act(() => {
+        completion = result.current.handleDeleteInvalidResources()
+      })
+      expect(sendAccountKeyRepairMessageMock).toHaveBeenCalledWith(
+        AccountKeyRepairMessageTypes.DeleteInvalidResources,
+        {
+          jobId: progress.jobId,
+          resources: [appliedResource],
+          cleanupLinkedChannels: true,
+        },
+      )
+      progress = { ...progress, jobId: "successor" }
+      rerender({ jobId: progress.jobId })
+      expect(result.current.selectedInvalidResources).toEqual([])
+      act(select)
+      await act(async () => {
+        gate.resolve()
+        await completion
+      })
+      expect(result.current.selectedInvalidResources).toEqual([appliedResource])
+      expect(result.current.deleteResultMessage).toBe("")
+      const t = languageI18n.getFixedT("zh-CN")
+      if (mode === "applied")
+        expect(toast.success).toHaveBeenCalledWith(
+          t("keyManagement:repairMissingKeys.invalidKeys.deleteSuccess", {
+            count: 1,
+          }),
+        )
+      else if (mode === "uncertain")
+        expect(toast.warning).toHaveBeenCalledWith(
+          t(
+            "keyManagement:repairMissingKeys.invalidKeys.deleteNeedsAttention",
+            { applied: 0, rejected: 0, uncertain: 1 },
+          ),
+          {
+            title: t("keyManagement:repairMissingKeys.views.invalidKeys"),
+            duration: Infinity,
+          },
+        )
+      else
+        expect(toast.error).toHaveBeenCalledWith(
+          t("keyManagement:repairMissingKeys.invalidKeys.deleteFailed"),
+        )
+      expect(progress.summary.invalidResources).toBe(1)
+      expect(result.current.isDeletingInvalidResources).toBe(false)
+    },
+  )
+
   it("ignores repeated delete submissions while a request is in flight", async () => {
     let resolveDelete:
       | ((
@@ -279,6 +390,7 @@ describe("useInvalidKeyDeletion", () => {
     const setProgress = vi.fn()
     const { result } = renderHook(() =>
       useInvalidKeyDeletion({
+        jobId: "job-1",
         invalidResources: [appliedResource],
         setProgress,
         t: testI18n.t,

@@ -45,6 +45,8 @@ const createMissingAccountRefreshResult = (
 })
 
 export type RefreshAccountOptions = {
+  /** Validate the batch selection after waiting for any required credential lock. */
+  matchesBatchAccount?: (current: SiteAccount) => boolean
   /** Read-only discovery requested by a successful user save, never a periodic refresh. */
   discoverCheckInAfterSave?: boolean
   includeTodayCashflow?: boolean
@@ -107,6 +109,18 @@ export async function refreshStoredAccount(
   }
 }
 
+/** A replacement must not inherit refresh or re-enable options from a queued account. */
+function skipChangedAccount(account: SiteAccount): RefreshAttempt {
+  return {
+    result: {
+      account,
+      refreshed: false,
+      skippedReason: ACCOUNT_REFRESH_SKIP_REASONS.AccountIdentityChanged,
+    },
+    followUpAccount: null,
+  }
+}
+
 /** Fetches and persists an account refresh within any required credential lock. */
 async function runRefreshAttempt(
   id: string,
@@ -116,6 +130,9 @@ async function runRefreshAttempt(
   let account = await accountQueries.getAccountById(id)
   if (!account) {
     throw new Error(t("messages:storage.accountNotFound", { id }))
+  }
+  if (options?.matchesBatchAccount && !options.matchesBatchAccount(account)) {
+    return skipChangedAccount(account)
   }
   if (account.disabled && options?.allowDisabled !== true) {
     logger.debug("账号已禁用，跳过刷新", {
@@ -158,15 +175,7 @@ async function runRefreshAttempt(
     id,
     account,
   )
-  if (balanceGeneration === null)
-    return {
-      result: {
-        account,
-        refreshed: false,
-        skippedReason: ACCOUNT_REFRESH_SKIP_REASONS.AccountIdentityChanged,
-      },
-      followUpAccount: null,
-    }
+  if (balanceGeneration === null) return skipChangedAccount(account)
   let result: RefreshAccountResult
   let requestFailed = false
   try {

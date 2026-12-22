@@ -29,6 +29,7 @@ import {
 import { onRuntimeMessage } from "~/utils/browser/runtimeMessages"
 import { buildCompleteTodayStatsAvailability } from "~~/tests/test-utils/accountTodayStats"
 import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
+import { createDeferred } from "~~/tests/test-utils/deferred"
 import { createResourceTestI18n, testI18n } from "~~/tests/test-utils/i18n"
 import { renderHook } from "~~/tests/test-utils/render"
 
@@ -153,6 +154,32 @@ describe("useRepairMissingKeysJob", () => {
       AccountKeyRepairMessageTypes.Start,
       { renameAutoTemplateTokens: true, accountIds: ["account-1"] },
     )
+    await act(async () =>
+      result.current.handleStartAudit(["account-1"], "old-job"),
+    )
+    expect(sendAccountKeyRepairMessageMock).toHaveBeenCalledWith(
+      AccountKeyRepairMessageTypes.Start,
+      {
+        renameAutoTemplateTokens: true,
+        accountIds: ["account-1"],
+        sourceJobId: "old-job",
+      },
+    )
+    await act(async () =>
+      result.current.handleStartAudit(
+        ["account-1"],
+        undefined,
+        "interrupted-job",
+      ),
+    )
+    expect(sendAccountKeyRepairMessageMock).toHaveBeenCalledWith(
+      AccountKeyRepairMessageTypes.Start,
+      {
+        renameAutoTemplateTokens: true,
+        accountIds: ["account-1"],
+        replaceUncertainJobId: "interrupted-job",
+      },
+    )
     sendAccountKeyRepairMessageMock.mockClear()
     rerender({ accountIds: [] })
     await act(async () => result.current.handleStartAudit())
@@ -161,6 +188,42 @@ describe("useRepairMissingKeysJob", () => {
       expect.anything(),
     )
   })
+
+  it.each(["rejected", "stale"])(
+    "keeps previous progress after a %s recovery request",
+    async (mode) => {
+      const previous = buildProgress({
+        state: ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled,
+      })
+      sendAccountKeyRepairMessageMock.mockResolvedValue({
+        success: true,
+        data: previous,
+      })
+      const { result } = renderHook(() =>
+        useRepairMissingKeysJob({
+          accounts: [buildAccount()],
+          isOpen: true,
+          startOnOpen: false,
+          t: testI18n.t,
+        }),
+      )
+      await waitFor(() => expect(result.current.progress).toEqual(previous))
+      if (mode === "rejected")
+        sendAccountKeyRepairMessageMock.mockRejectedValueOnce(
+          new Error("offline"),
+        )
+      else
+        sendAccountKeyRepairMessageMock.mockResolvedValueOnce({
+          success: false,
+          error: "stale_repair_selection",
+        })
+      await act(async () =>
+        result.current.handleStartAudit(["account-1"], previous.jobId),
+      )
+      expect(result.current.progress).toEqual(previous)
+      expect(result.current.error).toContain("startFailed")
+    },
+  )
 
   it("ignores a delayed older job without replacing the current job", async () => {
     const current = buildProgress({
@@ -328,6 +391,50 @@ describe("useRepairMissingKeysJob", () => {
       }
     },
   )
+
+  it("reports the original job once if it finishes while the dialog is closed", async () => {
+    const running = buildProgress({ jobId: "active", updatedAt: 10 })
+    const terminal = buildProgress({
+      ...running,
+      state: ACCOUNT_KEY_REPAIR_JOB_STATES.Completed,
+      updatedAt: 20,
+    })
+    sendAccountKeyRepairMessageMock.mockResolvedValue({
+      success: true,
+      data: running,
+    })
+    const { result, rerender } = renderHook(
+      ({ isOpen }) =>
+        useRepairMissingKeysJob({
+          accounts: [buildAccount()],
+          isOpen,
+          startOnOpen: false,
+          t: testI18n.t,
+        }),
+      { initialProps: { isOpen: true } },
+    )
+    await waitFor(() => expect(result.current.progress).toEqual(running))
+    await act(async () => {
+      await result.current.handleStartAudit()
+    })
+    rerender({ isOpen: false })
+    sendAccountKeyRepairMessageMock.mockResolvedValue({
+      success: true,
+      data: terminal,
+    })
+    rerender({ isOpen: true })
+    await waitFor(() => expect(result.current.progress).toEqual(terminal))
+    expect(trackProductAnalyticsActionCompletedMock).toHaveBeenCalledOnce()
+    rerender({ isOpen: false })
+    const newer = { ...terminal, updatedAt: 30 }
+    sendAccountKeyRepairMessageMock.mockResolvedValue({
+      success: true,
+      data: newer,
+    })
+    rerender({ isOpen: true })
+    await waitFor(() => expect(result.current.progress).toEqual(newer))
+    expect(trackProductAnalyticsActionCompletedMock).toHaveBeenCalledOnce()
+  })
 
   it.each(["start", "reopen"])(
     "accepts the current job after clock rollback on %s and ignores the old job afterwards",
@@ -628,6 +735,30 @@ describe("useRepairMissingKeysJob", () => {
     )
   })
 
+  it("ignores a rejected read after the dialog closes", async () => {
+    let fail!: () => void
+    sendAccountKeyRepairMessageMock.mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          fail = () => reject(new Error("late failure"))
+        }),
+    )
+    const { result, rerender } = renderHook(
+      ({ isOpen }) =>
+        useRepairMissingKeysJob({
+          accounts: [buildAccount()],
+          isOpen,
+          startOnOpen: false,
+          t: testI18n.t,
+        }),
+      { initialProps: { isOpen: true } },
+    )
+    await waitFor(() => expect(fail).toBeTypeOf("function"))
+    rerender({ isOpen: false })
+    await act(async () => fail())
+    expect(result.current.error).toBeFalsy()
+  })
+
   it("shows the load failure message when progress loading rejects", async () => {
     sendAccountKeyRepairMessageMock.mockRejectedValue(new Error("network down"))
 
@@ -764,6 +895,48 @@ describe("useRepairMissingKeysJob", () => {
     })
   })
 
+  it("tracks an unsuccessful start after close without showing an error in the hidden dialog", async () => {
+    const gate = createDeferred<void>()
+    const previous = buildProgress({
+      state: ACCOUNT_KEY_REPAIR_JOB_STATES.Completed,
+    })
+    sendAccountKeyRepairMessageMock.mockImplementation(async (type) => {
+      if (type === AccountKeyRepairMessageTypes.Start) {
+        await gate.promise
+        return { success: false, error: "repair_interrupted" }
+      }
+      return { success: true, data: previous }
+    })
+    const { result, rerender } = renderHook(
+      ({ isOpen }) =>
+        useRepairMissingKeysJob({
+          accounts: [buildAccount()],
+          isOpen,
+          startOnOpen: false,
+          t: testI18n.t,
+        }),
+      { initialProps: { isOpen: true } },
+    )
+    await waitFor(() => expect(result.current.progress).toEqual(previous))
+    let pending!: Promise<void>
+    act(() => {
+      pending = result.current.handleStartAudit()
+    })
+    rerender({ isOpen: false })
+    await act(async () => {
+      gate.resolve()
+      await pending
+    })
+    expect(result.current.error).toBe("")
+    expect(result.current.progress).toEqual(previous)
+    expect(trackProductAnalyticsActionStartedMock).not.toHaveBeenCalled()
+    expect(
+      trackProductAnalyticsActionCompletedMock,
+    ).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ result: PRODUCT_ANALYTICS_RESULTS.Failure }),
+    )
+  })
+
   it("ignores duplicate start requests while a start is already in flight", async () => {
     let resolveStart:
       | ((value: { success: true; data: AccountKeyRepairProgress }) => void)
@@ -854,6 +1027,53 @@ describe("useRepairMissingKeysJob", () => {
     )
   })
 
+  it("reports a deferred cancellation once after closing without updating the hidden dialog", async () => {
+    const running = buildProgress({ jobId: "cancel-after-close" })
+    const cancelled = buildProgress({
+      ...running,
+      state: ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled,
+      finishedAt: 123,
+    })
+    const gate = createDeferred<void>()
+    let snapshot = running
+    sendAccountKeyRepairMessageMock.mockImplementation(async (type) => {
+      if (type === AccountKeyRepairMessageTypes.Cancel) {
+        await gate.promise
+        snapshot = cancelled
+      }
+      return { success: true, data: snapshot }
+    })
+    const { result, rerender } = renderHook(
+      ({ isOpen }) =>
+        useRepairMissingKeysJob({
+          accounts: [buildAccount()],
+          isOpen,
+          startOnOpen: false,
+          t: testI18n.t,
+        }),
+      { initialProps: { isOpen: true } },
+    )
+    await waitFor(() => expect(result.current.progress).toEqual(running))
+    let pending!: Promise<void>
+    act(() => {
+      pending = result.current.handleCancelAudit()
+    })
+    rerender({ isOpen: false })
+    await act(async () => {
+      gate.resolve()
+      await pending
+    })
+    expect(result.current.progress).toEqual(running)
+    expect(
+      trackProductAnalyticsActionCompletedMock,
+    ).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ result: PRODUCT_ANALYTICS_RESULTS.Cancelled }),
+    )
+    rerender({ isOpen: true })
+    await waitFor(() => expect(result.current.progress).toEqual(cancelled))
+    expect(trackProductAnalyticsActionCompletedMock).toHaveBeenCalledOnce()
+  })
+
   it("sends a cancel request and stores the cancelled progress", async () => {
     const runningProgress = buildProgress({ jobId: "running-job" })
     const cancelledProgress = buildProgress({
@@ -888,6 +1108,10 @@ describe("useRepairMissingKeysJob", () => {
       expect(result.current.progress).toEqual(runningProgress)
     })
 
+    // The admitted job is also observed by the terminal progress effect.
+    await act(async () => {
+      await result.current.handleStartAudit()
+    })
     await act(async () => {
       await result.current.handleCancelAudit()
     })
@@ -897,7 +1121,9 @@ describe("useRepairMissingKeysJob", () => {
     )
     expect(result.current.progress).toEqual(cancelledProgress)
     expect(result.current.error).toBe("")
-    expect(trackProductAnalyticsActionCompletedMock).toHaveBeenCalledWith(
+    expect(
+      trackProductAnalyticsActionCompletedMock,
+    ).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
         result: PRODUCT_ANALYTICS_RESULTS.Cancelled,
         insights: expect.objectContaining({
@@ -910,6 +1136,61 @@ describe("useRepairMissingKeysJob", () => {
       }),
     )
   })
+
+  it.each([
+    [ACCOUNT_KEY_REPAIR_JOB_STATES.Completed, false],
+    [ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled, false],
+    [ACCOUNT_KEY_REPAIR_JOB_STATES.Completed, true],
+    [ACCOUNT_KEY_REPAIR_JOB_STATES.Failed, true],
+  ] as const)(
+    "tracks only new terminal records returned by cancel before start settles (%s, admitted %s)",
+    async (state, admitted) => {
+      const previous = buildProgress({
+        jobId: "prior",
+        state,
+      })
+      const returned = admitted
+        ? buildProgress({ jobId: "new", state })
+        : previous
+      let finish!: () => void
+      sendAccountKeyRepairMessageMock.mockImplementation(async (type) => {
+        if (type === AccountKeyRepairMessageTypes.Start) {
+          await new Promise<void>((resolve) => {
+            finish = resolve
+          })
+          if (!admitted)
+            return { success: false, error: "repair_start_cancelled" }
+        }
+        return {
+          success: true,
+          data:
+            type === AccountKeyRepairMessageTypes.GetProgress
+              ? previous
+              : returned,
+        }
+      })
+      const { result } = renderHook(() =>
+        useRepairMissingKeysJob({
+          accounts: [buildAccount()],
+          isOpen: true,
+          startOnOpen: false,
+          t: testI18n.t,
+        }),
+      )
+      await waitFor(() => expect(result.current.progress).toEqual(previous))
+      await act(async () => {
+        const starting = result.current.handleStartAudit()
+        await result.current.handleCancelAudit()
+        finish()
+        await starting
+      })
+      expect(result.current.progress).toEqual(returned)
+      expect(trackProductAnalyticsActionStartedMock).not.toHaveBeenCalled()
+      expect(trackProductAnalyticsActionCompletedMock).toHaveBeenCalledTimes(
+        admitted ? 1 : 0,
+      )
+    },
+  )
 
   it("keeps cancelled progress when an older start response settles after cancel", async () => {
     let resolveStart:

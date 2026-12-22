@@ -51,12 +51,16 @@ export function RepairMissingKeysStatusBadge({
       <Badge
         role="status"
         variant={
-          hasRepairAttentionOutcomes(progress.summary) ? "warning" : "secondary"
+          progress.interrupted || hasRepairAttentionOutcomes(progress.summary)
+            ? "warning"
+            : "secondary"
         }
         size="sm"
         className="shrink-0 border-transparent"
       >
-        {t("common:status.cancelled")}
+        {progress.interrupted
+          ? t("keyManagement:repairMissingKeys.interrupted")
+          : t("common:status.cancelled")}
       </Badge>
     )
   }

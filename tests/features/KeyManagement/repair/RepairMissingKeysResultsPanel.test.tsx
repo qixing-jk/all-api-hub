@@ -11,11 +11,21 @@ import {
 import { RepairMissingKeysResultsPanel } from "~/features/KeyManagement/repair/RepairMissingKeysResultsPanel"
 import enCommon from "~/locales/en/common.json"
 import enKeyManagement from "~/locales/en/keyManagement.json"
+import { ACCOUNT_KEY_RECONCILIATION_OUTCOMES } from "~/services/accounts/keys/accountKeyInventoryReconciliation"
+import { mapAccountKeyResourceFailure } from "~/services/apiAdapters/accountKeyResources/failure"
+import {
+  ACCOUNT_KEY_REQUIREMENT_PROVISIONING_KINDS,
+  ACCOUNT_KEY_RESOURCE_FAILURE_CODES,
+} from "~/services/apiAdapters/contracts/accountKeyResource"
+import { ApiError } from "~/services/apiTransport/errors"
 import type {
   AccountKeyRepairAccountResult,
   AccountKeyRepairInvalidResource,
 } from "~/types/accountKeyAutoProvisioning"
-import { ACCOUNT_KEY_REPAIR_OUTCOMES } from "~/types/accountKeyAutoProvisioning"
+import {
+  ACCOUNT_KEY_REPAIR_MUTATION_OUTCOMES,
+  ACCOUNT_KEY_REPAIR_OUTCOMES,
+} from "~/types/accountKeyAutoProvisioning"
 import { createResourceTestI18n } from "~~/tests/test-utils/i18n"
 
 const i18n = await createResourceTestI18n({
@@ -110,6 +120,101 @@ function renderPanel(
 }
 
 describe("RepairMissingKeysResultsPanel", () => {
+  const limited = mapAccountKeyResourceFailure(
+    new ApiError("Too Many Requests", 429, "/api/token/"),
+  )
+  it.each([
+    ["check", limited],
+    ["create", limited],
+    ["rename", limited],
+    [
+      "create",
+      {
+        code: ACCOUNT_KEY_RESOURCE_FAILURE_CODES.UpstreamRejected,
+        message: "HTTP 429 create rejected",
+      },
+    ],
+    [
+      "rename",
+      {
+        code: ACCOUNT_KEY_RESOURCE_FAILURE_CODES.UpstreamRejected,
+        message: "Site refused key rename",
+        upstreamCode: "429",
+      },
+    ],
+  ] as const)(
+    "shows 429 guidance and the original %s rejection (%#)",
+    (operation, failure) => {
+      const result = buildResult({
+        outcome:
+          operation === "check"
+            ? ACCOUNT_KEY_REPAIR_OUTCOMES.Failed
+            : ACCOUNT_KEY_REPAIR_OUTCOMES.Partial,
+        failure: operation === "check" ? failure : undefined,
+        requirementResults:
+          operation === "create"
+            ? [
+                {
+                  requirement: {
+                    requirementKey: "default",
+                    displayName: "Default",
+                    provisioning: {
+                      kind: ACCOUNT_KEY_REQUIREMENT_PROVISIONING_KINDS.Automatic,
+                    },
+                  },
+                  outcome: ACCOUNT_KEY_RECONCILIATION_OUTCOMES.Rejected,
+                  failure,
+                },
+              ]
+            : [],
+        renameResults:
+          operation === "rename"
+            ? [
+                {
+                  ref: buildResource().ref,
+                  outcome: ACCOUNT_KEY_REPAIR_MUTATION_OUTCOMES.Rejected,
+                  failure,
+                },
+              ]
+            : [],
+      })
+      renderPanel({ filteredResults: [result] })
+      expect(
+        screen.getByText(
+          new RegExp(enKeyManagement.repairMissingKeys.rateLimited),
+        ),
+      ).toBeVisible()
+      expect(
+        screen.getByText(new RegExp(failure.message ?? "Too Many Requests")),
+      ).toBeVisible()
+    },
+  )
+
+  it("distinguishes a stopped check with no results from a failed search", () => {
+    renderPanel({
+      isStopped: true,
+      visibleResults: [],
+      filteredResults: [],
+      searchTerm: "",
+    })
+    expect(
+      screen.getByText(
+        "The check stopped before any account results were available.",
+      ),
+    ).toBeVisible()
+    expect(screen.queryByText("No matching results")).not.toBeInTheDocument()
+  })
+
+  it("distinguishes waiting for results from an empty search", () => {
+    renderPanel({
+      isRunning: true,
+      visibleResults: [],
+      filteredResults: [],
+      searchTerm: "",
+    })
+    expect(screen.getByText("Waiting for the first result…")).toBeVisible()
+    expect(screen.queryByText("No matching results")).not.toBeInTheDocument()
+  })
   it("renders all current outcome filters and routes selection", async () => {
     const user = userEvent.setup()
     const onOutcomeFilterChange = vi.fn()

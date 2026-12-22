@@ -12,6 +12,8 @@ import {
   type AccountKeyResourceRef,
   type AccountKeyResourceSession,
 } from "~/services/apiAdapters/contracts/accountKeyResource"
+import { NATIVE_RESOURCE_MUTATION_CERTAINTIES } from "~/services/apiAdapters/contracts/resourceNative"
+import { createDeferred } from "~~/tests/test-utils/deferred"
 
 const uncertainFailure = {
   code: ACCOUNT_KEY_RESOURCE_FAILURE_CODES.MutationStateUncertain,
@@ -132,7 +134,7 @@ describe("reconcileAccountKeyInventory", () => {
       automaticRequirement("opaque:requirement-b", "Beta"),
     ]
     const provision = vi.fn(async () => ({
-      certainty: "applied" as const,
+      certainty: NATIVE_RESOURCE_MUTATION_CERTAINTIES.Applied,
       value: { ref: createdRef },
     }))
     const session = createSession({
@@ -324,7 +326,7 @@ describe("reconcileAccountKeyInventory", () => {
     const requirement = automaticRequirement("opaque:unusable", "Unusable")
     const createdRef = createRef("replacement-key")
     const provision = vi.fn(async () => ({
-      certainty: "applied" as const,
+      certainty: NATIVE_RESOURCE_MUTATION_CERTAINTIES.Applied,
       value: { ref: createdRef },
     }))
     const session = createSession({
@@ -379,7 +381,7 @@ describe("reconcileAccountKeyInventory", () => {
         ],
       })
     const provision = vi.fn(async () => ({
-      certainty: "possibly-applied" as const,
+      certainty: NATIVE_RESOURCE_MUTATION_CERTAINTIES.PossiblyApplied,
       failure: uncertainFailure,
     }))
 
@@ -438,7 +440,7 @@ describe("reconcileAccountKeyInventory", () => {
         ],
       })
     const provision = vi.fn(async () => ({
-      certainty: "possibly-applied" as const,
+      certainty: NATIVE_RESOURCE_MUTATION_CERTAINTIES.PossiblyApplied,
       failure: uncertainFailure,
     }))
 
@@ -497,7 +499,7 @@ describe("reconcileAccountKeyInventory", () => {
         partialFailure,
       })
     const provision = vi.fn(async () => ({
-      certainty: "possibly-applied" as const,
+      certainty: NATIVE_RESOURCE_MUTATION_CERTAINTIES.PossiblyApplied,
       failure: uncertainFailure,
     }))
 
@@ -537,7 +539,7 @@ describe("reconcileAccountKeyInventory", () => {
         items: [],
       })
     const provision = vi.fn(async () => ({
-      certainty: "possibly-applied" as const,
+      certainty: NATIVE_RESOURCE_MUTATION_CERTAINTIES.PossiblyApplied,
       failure: uncertainFailure,
     }))
 
@@ -561,16 +563,10 @@ describe("reconcileAccountKeyInventory", () => {
       automaticRequirement("opaque:create-c", "Created C"),
     ]
     const failure = { code: "upstream_rejected" as const }
-    let resolveFirst!: (value: {
-      certainty: "not-applied"
+    const { promise: firstResult, resolve: resolveFirst } = createDeferred<{
+      certainty: typeof NATIVE_RESOURCE_MUTATION_CERTAINTIES.NotApplied
       failure: typeof failure
-    }) => void
-    const firstResult = new Promise<{
-      certainty: "not-applied"
-      failure: typeof failure
-    }>((resolve) => {
-      resolveFirst = resolve
-    })
+    }>()
     let active = 0
     let maximumActive = 0
     const callOrder: string[] = []
@@ -584,7 +580,7 @@ describe("reconcileAccountKeyInventory", () => {
             return await firstResult
           }
           return {
-            certainty: "applied",
+            certainty: NATIVE_RESOURCE_MUTATION_CERTAINTIES.Applied,
             value: { ref: createRef(`created-${requirementKey}`) },
           }
         } finally {
@@ -601,7 +597,10 @@ describe("reconcileAccountKeyInventory", () => {
 
     await vi.waitFor(() => expect(provision).toHaveBeenCalledOnce())
     expect(callOrder).toEqual(["opaque:reject"])
-    resolveFirst({ certainty: "not-applied", failure })
+    resolveFirst({
+      certainty: NATIVE_RESOURCE_MUTATION_CERTAINTIES.NotApplied,
+      failure,
+    })
 
     await expect(run).resolves.toEqual({
       inventoryStatus: "complete",
@@ -649,7 +648,7 @@ describe("reconcileAccountKeyInventory", () => {
         ],
       })),
       provision: vi.fn(async () => ({
-        certainty: "not-applied" as const,
+        certainty: NATIVE_RESOURCE_MUTATION_CERTAINTIES.NotApplied,
         failure: { code: "upstream_rejected" as const },
       })),
     })
@@ -681,9 +680,12 @@ describe("reconcileAccountKeyInventory", () => {
       await Promise.resolve()
       active -= 1
       return ref.resourceId === "rename-a"
-        ? ({ certainty: "applied", value: undefined } as const)
+        ? ({
+            certainty: NATIVE_RESOURCE_MUTATION_CERTAINTIES.Applied,
+            value: undefined,
+          } as const)
         : ({
-            certainty: "possibly-applied",
+            certainty: NATIVE_RESOURCE_MUTATION_CERTAINTIES.PossiblyApplied,
             failure: uncertainFailure,
           } as const)
     })
@@ -735,7 +737,10 @@ describe("reconcileAccountKeyInventory", () => {
     const abortController = new AbortController()
     const rename = vi.fn(async () => {
       abortController.abort()
-      return { certainty: "applied", value: undefined } as const
+      return {
+        certainty: NATIVE_RESOURCE_MUTATION_CERTAINTIES.Applied,
+        value: undefined,
+      } as const
     })
     const session = createSession({
       inspect: vi.fn(async () => ({
@@ -971,7 +976,7 @@ describe("reconcileAccountKeyInventory", () => {
           })),
           provision: vi.fn(),
           rename: vi.fn(async () => ({
-            certainty: "not-applied" as const,
+            certainty: NATIVE_RESOURCE_MUTATION_CERTAINTIES.NotApplied,
             failure,
           })),
         }),
@@ -996,7 +1001,7 @@ describe("reconcileAccountKeyInventory", () => {
         createSession({
           inspect,
           provision: vi.fn(async () => ({
-            certainty: "possibly-applied" as const,
+            certainty: NATIVE_RESOURCE_MUTATION_CERTAINTIES.PossiblyApplied,
             failure: uncertainFailure,
           })),
         }),

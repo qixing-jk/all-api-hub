@@ -49,6 +49,15 @@ function buildProgress(
 }
 
 describe("RepairMissingKeysStatusBadge", () => {
+  it("distinguishes a lost background job from user cancellation", () => {
+    const progress = buildProgress()
+    progress.state = ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled
+    progress.interrupted = true
+    render(<RepairMissingKeysStatusBadge progress={progress} t={t} />)
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "keyManagement:repairMissingKeys.interrupted",
+    )
+  })
   it.each([
     [0, "bg-secondary"],
     [1, "bg-warning-soft"],

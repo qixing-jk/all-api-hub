@@ -73,7 +73,8 @@ const isControlledInvalidResourceDeleteRequest = (
 ): request is AccountKeyRepairDeleteInvalidResourcesRequest => {
   if (
     !isRecord(request) ||
-    !hasOnlyKeys(request, ["resources", "cleanupLinkedChannels"]) ||
+    !hasOnlyKeys(request, ["jobId", "resources", "cleanupLinkedChannels"]) ||
+    (request.jobId !== undefined && typeof request.jobId !== "string") ||
     (request.cleanupLinkedChannels !== undefined &&
       typeof request.cleanupLinkedChannels !== "boolean") ||
     !Array.isArray(request.resources) ||

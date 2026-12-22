@@ -1,6 +1,9 @@
 import { resolveLoginProviderOwners } from "~/services/accountLogin/providerClaims"
 import { loginProviderEvidence } from "~/services/accountLogin/providerEvidence"
+import { createAccountBatchQueue } from "~/services/accounts/accountBatch"
+import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { accountRefresh } from "~/services/accounts/accountStorage/accountRefresh"
+import { hasSameAccountRequestIdentity } from "~/services/accounts/identity/accountIdentity"
 import { logger } from "~/services/checkin/autoCheckin/diagnostics"
 import { resolveSelectedCheckInMethod } from "~/services/checkin/autoCheckin/discovery/inspection"
 import { recordSiteTypeObservationForResult } from "~/services/checkin/autoCheckin/discovery/recordSiteTypeObservation"
@@ -14,7 +17,10 @@ import { resolveProviderErrorResult } from "~/services/checkin/autoCheckin/provi
 import { type ProtectionBypassExecution } from "~/services/protectionBypass/contracts"
 import { starPromotionState } from "~/services/starPromotion/state"
 import { type SiteAccount } from "~/types"
-import { CHECKIN_RESULT_STATUS } from "~/types/autoCheckin"
+import {
+  CHECKIN_RESULT_STATUS,
+  isSiteTypeRelatedSkipReason,
+} from "~/types/autoCheckin"
 import type { CheckInMethodId } from "~/types/checkIn"
 import { type TempWindowRequestSource } from "~/types/tempWindowFetch"
 import { getErrorMessage } from "~/utils/core/error"
@@ -29,49 +35,62 @@ class AccountCheckinRunWorkflow {
    * Notes:
    * - This MUST NOT invoke provider `checkIn` again; it uses the existing account refresh pipeline.
    * - Best-effort: failures are swallowed so check-in completion semantics are unchanged.
-   * - API/page resources are limited by their owning lower layers.
+   * - This batch has its own queue. API and temporary page limits still apply.
    */
   async refreshAccountsAfterSuccessfulCheckins(params: {
-    accountIds: string[]
+    outcomes: readonly AccountCheckinExecutionOutcome[]
     force?: boolean
     tempWindowRequestSource?: TempWindowRequestSource
     protectionBypassExecution?: ProtectionBypassExecution
   }): Promise<void> {
     try {
-      const uniqueAccountIds = Array.from(new Set(params.accountIds)).filter(
-        (id) => typeof id === "string" && id.trim().length > 0,
-      )
-
-      if (uniqueAccountIds.length === 0) {
-        return
+      const targets = new Map<string, (account: SiteAccount) => boolean>()
+      for (const { result, reused, matchesRefreshAccount } of params.outcomes) {
+        if (
+          !reused &&
+          result.status === CHECKIN_RESULT_STATUS.SUCCESS &&
+          result.accountId.trim() &&
+          matchesRefreshAccount
+        ) {
+          targets.set(result.accountId, matchesRefreshAccount)
+        }
       }
+      if (!targets.size) return
 
       let refreshedCount = 0
       let failedCount = 0
 
       const force = params.force ?? true
+      const queue = createAccountBatchQueue()
       const results = await Promise.all(
-        uniqueAccountIds.map(
-          async (accountId): Promise<PostCheckinRefreshOutcome> => {
+        Array.from(targets, ([accountId, matchesBatchAccount]) =>
+          queue.run(accountId, async (): Promise<PostCheckinRefreshOutcome> => {
             try {
-              const result = params.tempWindowRequestSource
-                ? await accountRefresh.refreshAccount(accountId, force, {
-                    tempWindowRequestSource: params.tempWindowRequestSource,
-                    ...(params.protectionBypassExecution
-                      ? {
-                          protectionBypassExecution:
-                            params.protectionBypassExecution,
-                        }
-                      : {}),
-                  })
-                : await accountRefresh.refreshAccount(accountId, force)
+              const result = await accountRefresh.refreshAccount(
+                accountId,
+                force,
+                {
+                  matchesBatchAccount,
+                  ...(params.tempWindowRequestSource
+                    ? {
+                        tempWindowRequestSource: params.tempWindowRequestSource,
+                      }
+                    : {}),
+                  ...(params.protectionBypassExecution
+                    ? {
+                        protectionBypassExecution:
+                          params.protectionBypassExecution,
+                      }
+                    : {}),
+                },
+              )
               if (result?.refreshed === true) return "refreshed"
               if (result == null) return "failed"
               return "unchanged"
             } catch {
               return "failed"
             }
-          },
+          }),
         ),
       )
 
@@ -84,7 +103,7 @@ class AccountCheckinRunWorkflow {
       }
 
       logger.debug("Post-checkin refresh finished", {
-        total: uniqueAccountIds.length,
+        total: targets.size,
         refreshedCount,
         failedCount,
       })
@@ -147,9 +166,28 @@ class AccountCheckinRunWorkflow {
       options,
     )
 
-    await recordSiteTypeObservationForResult(account, outcome.result, {
-      protectionBypassExecution,
-    })
+    const observe = () =>
+      recordSiteTypeObservationForResult(account, outcome.result, {
+        protectionBypassExecution,
+      })
+    const queue = options.batchQueue
+    const { reasonCode } = outcome.result
+    if (queue && reasonCode && isSiteTypeRelatedSkipReason(reasonCode)) {
+      // A mismatch probe may contact the site after the provider released its slot.
+      await queue.run(account.id, async () => {
+        const current = await accountQueries
+          .getAccountById(account.id)
+          .catch(() => null)
+        if (
+          current &&
+          !current.disabled &&
+          hasSameAccountRequestIdentity(current, account)
+        )
+          await observe()
+      })
+    } else {
+      await observe()
+    }
 
     return outcome
   }
@@ -165,6 +203,7 @@ class AccountCheckinRunWorkflow {
     selectedConfirmations?: ReadonlyMap<string, CheckInMethodId>
     expectedMethodIdsByAccount?: Partial<Record<string, CheckInMethodId>>
   }): Promise<AccountCheckinExecutionOutcome[]> {
+    const batchQueue = createAccountBatchQueue()
     return Promise.all(
       params.accounts.map(async (account) => {
         const accountName =
@@ -176,6 +215,7 @@ class AccountCheckinRunWorkflow {
             params.tempWindowRequestSource,
             params.protectionBypassExecution,
             {
+              batchQueue,
               allowAutomaticDiscovery: params.allowAutomaticDiscovery,
               requireAutomaticExecution: params.requireAutomaticExecution,
               confirmAfterDiscovery: params.selectedConfirmations?.get(

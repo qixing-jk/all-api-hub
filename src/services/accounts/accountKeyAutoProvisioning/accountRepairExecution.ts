@@ -1,3 +1,5 @@
+import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
+import { hasSameAccountRequestIdentity } from "~/services/accounts/identity/accountIdentity"
 import {
   ACCOUNT_KEY_RECONCILIATION_INVENTORY_STATUSES,
   ACCOUNT_KEY_RECONCILIATION_OUTCOMES,
@@ -5,8 +7,13 @@ import {
   type AccountKeyInventoryReconciliationResult,
 } from "~/services/accounts/keys/accountKeyInventoryReconciliation"
 import { createAccountApiRequestFromStoredAccount } from "~/services/accounts/utils/apiServiceRequest"
+import {
+  ACCOUNT_KEY_RESOURCE_FAILURE_CODES,
+  AccountKeyResourceError,
+} from "~/services/apiAdapters/contracts/accountKeyResource"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
-import type { SiteAccount } from "~/types"
+import { isTimeoutError } from "~/services/apiTransport/abortableTask"
+import { AuthTypeEnum, type SiteAccount } from "~/types"
 import type {
   AccountKeyRepairAccountResult,
   AccountKeyRepairRequirementResult,
@@ -18,10 +25,11 @@ import {
   ACCOUNT_KEY_REPAIR_SKIP_REASONS,
 } from "~/types/accountKeyAutoProvisioning"
 import { getErrorMessage } from "~/utils/core/error"
-import { normalizeUrlForOriginKey } from "~/utils/core/urlParsing"
 
 import { captureRepairCreatedRuntimeSecrets } from "./repairCreatedRuntimeSecrets"
+import { repairTarget } from "./repairRecovery"
 import { getControlledAccountKeyResourceFailure } from "./repairRequestValidation"
+import { createRepairSteps } from "./repairSteps"
 
 export const createEmptyAccountItemResults = () => ({
   requirementResults: [],
@@ -88,12 +96,14 @@ const classifyReconciliationResult = (
   return ACCOUNT_KEY_REPAIR_OUTCOMES.Partial
 }
 
-/** Derives the shared per-origin repair queue and result identity. */
-export function getOriginKey(siteUrl: string): string {
-  return normalizeUrlForOriginKey(siteUrl, {
-    lowerCase: true,
-    stripTrailingSlashes: false,
-  })
+/** Describe the terminating error independently of any earlier step timeout. */
+function describeRepairFailure(error: unknown) {
+  const outcome = ACCOUNT_KEY_REPAIR_OUTCOMES.Failed
+  if (isTimeoutError(error)) return { outcome, timedOut: true }
+  const failure = getControlledAccountKeyResourceFailure(error)
+  return failure
+    ? { outcome, failure }
+    : { outcome, errorMessage: getErrorMessage(error) }
 }
 
 /** Executes one account repair, captures temporary secrets and publishes only safe results. */
@@ -104,16 +114,53 @@ export async function executeAccountKeyRepair({
   abortSignal,
   options,
   recordResult,
+  beforeWrite,
 }: {
   jobId: string
   account: SiteAccount
   accountName: string
   abortSignal: AbortSignal
   options: AccountKeyRepairStartOptions
+  beforeWrite?: () => Promise<void>
   recordResult: (result: AccountKeyRepairAccountResult) => Promise<void>
 }): Promise<void> {
-  const originKey = getOriginKey(account.site_url)
-  try {
+  const identity = {
+    ...repairTarget(account),
+    accountName,
+  }
+  const readCurrentAccount = async () => {
+    const current = await accountQueries.getAccountById(account.id)
+    if (
+      !current ||
+      current.disabled ||
+      current.authType === AuthTypeEnum.None ||
+      !hasSameAccountRequestIdentity(current, account)
+    ) {
+      throw new AccountKeyResourceError({
+        code: ACCOUNT_KEY_RESOURCE_FAILURE_CODES.ResourceChanged,
+      })
+    }
+    return current
+  }
+  const steps = createRepairSteps(abortSignal, async () => {
+    await steps.runStep(readCurrentAccount)
+    if (beforeWrite) {
+      await beforeWrite()
+      // The account may have changed while the pending marker was saved.
+      await steps.runStep(readCurrentAccount)
+    }
+  })
+  const unavailable = (): AccountKeyRepairAccountResult => ({
+    ...identity,
+    outcome: ACCOUNT_KEY_REPAIR_OUTCOMES.Skipped,
+    skipReason: ACCOUNT_KEY_REPAIR_SKIP_REASONS.ProvisioningUnavailable,
+    ...createEmptyAccountItemResults(),
+    finishedAt: Date.now(),
+  })
+
+  const inspect = async (): Promise<
+    AccountKeyRepairAccountResult | undefined
+  > => {
     if (abortSignal.aborted) {
       return
     }
@@ -121,54 +168,49 @@ export async function executeAccountKeyRepair({
     const keyResourceManagement = getSiteTypeCapabilities(account.site_type)
       .account?.keyResourceManagement
     if (!keyResourceManagement) {
-      await recordResult({
-        accountId: account.id,
-        accountName,
-        siteType: account.site_type,
-        siteUrlOrigin: originKey,
-        outcome: ACCOUNT_KEY_REPAIR_OUTCOMES.Skipped,
-        skipReason: ACCOUNT_KEY_REPAIR_SKIP_REASONS.ProvisioningUnavailable,
-        ...createEmptyAccountItemResults(),
-        finishedAt: Date.now(),
-      })
-      return
+      return unavailable()
     }
 
-    const { request } = createAccountApiRequestFromStoredAccount(account)
-    const session = await keyResourceManagement.open(
-      {
-        account: {
-          id: account.id,
-          name: accountName,
-          siteType: account.site_type,
+    // Batch capacity may have delayed this account since selection.
+    const current = await steps.runStep(readCurrentAccount)
+    const { request } = createAccountApiRequestFromStoredAccount(current)
+    const session = await steps.runStep((signal) =>
+      keyResourceManagement.open(
+        {
+          account: {
+            id: account.id,
+            name: accountName,
+            siteType: account.site_type,
+          },
+          request,
         },
-        request,
-      },
-      { signal: abortSignal },
+        { signal },
+      ),
     )
 
     if (abortSignal.aborted) {
       return
     }
 
-    if (!session.provisioning) {
-      await recordResult({
-        accountId: account.id,
-        accountName,
-        siteType: account.site_type,
-        siteUrlOrigin: originKey,
-        outcome: ACCOUNT_KEY_REPAIR_OUTCOMES.Skipped,
-        skipReason: ACCOUNT_KEY_REPAIR_SKIP_REASONS.ProvisioningUnavailable,
-        ...createEmptyAccountItemResults(),
-        finishedAt: Date.now(),
-      })
-      return
+    const provisioning = session.provisioning
+    if (!provisioning) {
+      return unavailable()
     }
 
-    const result = await reconcileAccountKeyInventory(session, {
-      signal: abortSignal,
-      renameSuggestedResources: options.renameAutoTemplateTokens !== false,
-    })
+    let interruption: ReturnType<typeof describeRepairFailure> | undefined
+    const result = await reconcileAccountKeyInventory(
+      {
+        ...session,
+        provisioning: steps.wrapProvisioning(provisioning),
+      },
+      {
+        signal: abortSignal,
+        renameSuggestedResources: options.renameAutoTemplateTokens !== false,
+        onInterrupted: (error) => {
+          interruption = describeRepairFailure(error)
+        },
+      },
+    )
 
     if (abortSignal.aborted) {
       return
@@ -188,14 +230,13 @@ export async function executeAccountKeyRepair({
           : [],
       ),
     )
+    if (abortSignal.aborted) return
     const requirementResults = stripCreatedSecrets(result.requirementResults)
 
-    await recordResult({
-      accountId: account.id,
-      accountName,
-      siteType: account.site_type,
-      siteUrlOrigin: originKey,
-      outcome: classifyReconciliationResult(result),
+    return {
+      ...identity,
+      ...(interruption ?? { outcome: classifyReconciliationResult(result) }),
+      ...(steps.timedOut ? { timedOut: true } : {}),
       inventoryStatus: result.inventoryStatus,
       ...(result.inventoryIssues?.length
         ? { inventoryIssues: [...result.inventoryIssues] }
@@ -208,10 +249,10 @@ export async function executeAccountKeyRepair({
         "created" in requirementResult ? [requirementResult.created.ref] : [],
       ),
       invalidResources: result.invalidResources.map((resource) => ({
-        accountId: account.id,
+        accountId: identity.accountId,
         accountName,
-        siteType: account.site_type,
-        siteUrlOrigin: originKey,
+        siteType: identity.siteType,
+        siteUrlOrigin: identity.siteUrlOrigin,
         ref: resource.ref,
         ...(resource.displayLabel
           ? { displayLabel: resource.displayLabel }
@@ -221,23 +262,29 @@ export async function executeAccountKeyRepair({
       })),
       renameResults: [...result.renameResults],
       finishedAt: Date.now(),
-    })
-  } catch (error) {
+    }
+  }
+
+  const result = await inspect().catch((error: unknown) => {
     if (abortSignal.aborted) {
       return
     }
 
-    const failure = getControlledAccountKeyResourceFailure(error)
-
-    await recordResult({
-      accountId: account.id,
-      accountName,
-      siteType: account.site_type,
-      siteUrlOrigin: originKey,
-      outcome: ACCOUNT_KEY_REPAIR_OUTCOMES.Failed,
-      ...(failure ? { failure } : { errorMessage: getErrorMessage(error) }),
+    return {
+      ...identity,
+      ...describeRepairFailure(error),
+      ...(steps.timedOut ? { timedOut: true } : {}),
       ...createEmptyAccountItemResults(),
       finishedAt: Date.now(),
-    })
+    }
+  })
+  if (!result || abortSignal.aborted) return
+  try {
+    await recordResult(result)
+  } catch {
+    // Storage rolls back a rejected update. Retry only the same secret-free
+    // snapshot, never the provider work or a synthetic empty failure.
+    if (abortSignal.aborted) return
+    await recordResult(result)
   }
 }

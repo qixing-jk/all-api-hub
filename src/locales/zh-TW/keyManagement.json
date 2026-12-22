@@ -1030,9 +1030,13 @@
     "action": "檢查與修復",
     "actions": {
       "cancel": "取消檢查",
-      "rerun": "重新檢查",
+      "rerun": "重新檢查所選帳號 ({{total}})",
+      "resume": "續查未完成及失敗項目 ({{total}})",
+      "retryFailed": "重試失敗項目 ({{total}})",
       "start": "開始檢查並補齊"
     },
+    "activeSites": "檢查中的站點 {{total}}",
+    "activity": "已用時 {{elapsed}} · 已略過 {{skipped}}",
     "deleteConfirm": {
       "confirm": "刪除所選金鑰",
       "description": "這些金鑰會同時從對應網站刪除，無法透過擴充功能恢復。請確認它們已不再需要。",
@@ -1053,8 +1057,8 @@
       "upstreamRejected": "網站拒絕了要求；請依照網站回覆的資訊處理後重試。",
       "validationFailed": "請檢查並修正所需的金鑰設定，然後重試。"
     },
-    "historyNote": "這裡顯示上次檢查結果；目前沒有正在執行的任務，可重新檢查。",
     "initialNotice": "開始後會逐一檢查所選帳號的分組，並為支援自動建立的缺少分組補齊金鑰；已有可用金鑰的分組會略過。",
+    "interrupted": "背景檢查已中斷",
     "invalidKeys": {
       "badge": "異常",
       "deleteFailed": "刪除異常金鑰失敗",
@@ -1115,8 +1119,11 @@
       "title": "有上次檢查結果",
       "view": "查看上次結果"
     },
+    "processed": "已處理",
     "progressChecked": "已檢查",
     "progressLabel": "進度",
+    "rateLimited": "站點限制了請求頻率。請稍後重試。",
+    "readTimeout": "讀取金鑰逾時。請檢查站點或代理連線後重試。",
     "remoteWriteNotice": "此操作可能會在對應網站建立新金鑰；不會自動刪除任何金鑰。",
     "renameOption": {
       "helper": "僅針對擴充功能自動建立的金鑰。檢查修復時，會讓名稱跟隨目前分組。",
@@ -1142,6 +1149,7 @@
     "runningNote": "任務在後台執行；可關閉此對話框稍後查看，或在進度卡片中取消任務。",
     "scope": {
       "allSelected": "已選取全部帳號",
+      "edit": "檢查範圍與選項 ({{total}})",
       "label": "檢查帳號"
     },
     "searchLabel": "搜尋",
@@ -1155,17 +1163,22 @@
       "completed": "已完成",
       "needsAttention": "需處理"
     },
+    "stopped": "檢查已停止。已送出的變更仍可能生效，請先重新整理金鑰清單再重試。",
+    "stoppedEmpty": "檢查在產生第一筆帳號結果前已停止。",
     "summary": {
       "completedNeedsAttention": "檢查完成，但有結果需要處理。請在下方查看具體原因。",
       "completedWithSkipped": "檢查完成，部分帳號未自動處理。請在下方查看原因。",
       "healthy": "檢查完成，未發現需要處理的問題。"
     },
+    "timeoutGuidance": "寫入逾時，變更可能已生效。請先重新整理金鑰清單確認，再重試。",
+    "timeoutTotal": "逾時 {{total}}",
     "title": "檢查帳號金鑰",
     "views": {
       "accountCoverage": "帳號結果",
       "invalidKeys": "異常金鑰",
       "label": "結果視圖"
-    }
+    },
+    "waiting": "正在等待第一筆檢查結果…"
   },
   "resetStatusFilter": "重設狀態篩選",
   "searchPlaceholder": "搜尋名稱、完整金鑰或可見的金鑰前後綴...",

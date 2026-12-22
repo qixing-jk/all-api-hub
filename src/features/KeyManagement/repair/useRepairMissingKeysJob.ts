@@ -31,6 +31,14 @@ import type { AccountKeyRepairProgress } from "~/types/accountKeyAutoProvisionin
 import { ACCOUNT_KEY_REPAIR_JOB_STATES } from "~/types/accountKeyAutoProvisioning"
 import { onRuntimeMessage } from "~/utils/browser/runtimeMessages"
 
+const REPAIR_JOB_FAILURES = {
+  Start: "start",
+  Cancel: "cancel",
+  Load: "load",
+} as const
+type RepairJobFailure =
+  (typeof REPAIR_JOB_FAILURES)[keyof typeof REPAIR_JOB_FAILURES]
+
 const REPAIR_PROGRESS_POLL_INTERVAL_MS = 3000
 
 const repairMissingKeysAnalyticsContext = {
@@ -132,9 +140,7 @@ export function useRepairMissingKeysJob({
 }: UseRepairMissingKeysJobOptions) {
   const [progress, setProgressState] =
     useState<AccountKeyRepairProgress | null>(null)
-  const [failure, setFailure] = useState<"start" | "cancel" | "load" | null>(
-    null,
-  )
+  const [failure, setFailure] = useState<RepairJobFailure | null>(null)
   const [isStarting, setIsStarting] = useState(false)
   const [isCancelling, setIsCancelling] = useState(false)
   const [startedAnalyticsJobId, setStartedAnalyticsJobId] = useState<
@@ -146,6 +152,7 @@ export function useRepairMissingKeysJob({
   const accountsRef = useRef(accounts)
   const isDialogOpenRef = useRef(isOpen)
   const hasAutoStartedRef = useRef(false)
+  const priorJobIdRef = useRef<string | undefined>(undefined)
   const startInFlightRef = useRef(false)
   const startRequestIdRef = useRef(0)
   const progressRevisionRef = useRef(0)
@@ -214,12 +221,14 @@ export function useRepairMissingKeysJob({
         if (isStale()) return
         if (response?.success && response.data) {
           applyProgress(response.data, true)
-          setFailure((current) => (current === "load" ? null : current))
+          setFailure((current) =>
+            current === REPAIR_JOB_FAILURES.Load ? null : current,
+          )
         } else {
-          setFailure("load")
+          setFailure(REPAIR_JOB_FAILURES.Load)
         }
       } catch {
-        if (!isStale()) setFailure("load")
+        if (!isStale()) setFailure(REPAIR_JOB_FAILURES.Load)
       } finally {
         if (progressReadInFlightRef.current === request) {
           progressReadInFlightRef.current = null
@@ -239,71 +248,109 @@ export function useRepairMissingKeysJob({
     }
   }, [])
 
-  const handleStartAudit = useCallback(async () => {
-    if (startInFlightRef.current || accountIds?.length === 0) {
-      return
-    }
-
-    startInFlightRef.current = true
-    const requestId = startRequestIdRef.current + 1
-    startRequestIdRef.current = requestId
-
-    setIsStarting(true)
-    setFailure(null)
-    const reportStartFailure = () => {
-      void trackProductAnalyticsActionCompleted({
-        ...repairMissingKeysAnalyticsContext,
-        result: PRODUCT_ANALYTICS_RESULTS.Failure,
-        errorCategory: PRODUCT_ANALYTICS_ERROR_CATEGORIES.Unknown,
-        insights: getRepairStartFailureInsights(
-          progressRef.current,
-          accountsRef.current,
-        ),
-      })
-      if (isDialogOpenRef.current && startRequestIdRef.current === requestId) {
-        setFailure("start")
-      }
-    }
-    try {
-      const response = await sendAccountKeyRepairMessage(
-        AccountKeyRepairMessageTypes.Start,
-        {
-          renameAutoTemplateTokens,
-          ...(accountIds ? { accountIds: [...accountIds] } : {}),
-        },
-      )
-      if (response?.success && response.data) {
-        setStartedAnalyticsJobId(response.data.jobId)
-        void trackProductAnalyticsActionStarted(
-          repairMissingKeysAnalyticsContext,
-        )
-        if (
-          isDialogOpenRef.current &&
-          startRequestIdRef.current === requestId
-        ) {
-          applyProgress(response.data, true)
-        }
+  const handleStartAudit = useCallback(
+    async (
+      runIds = accountIds,
+      sourceJobId?: string,
+      replaceUncertainJobId?: string,
+    ) => {
+      if (startInFlightRef.current || runIds?.length === 0) {
         return
       }
 
-      reportStartFailure()
-    } catch {
-      reportStartFailure()
-    } finally {
-      if (startRequestIdRef.current === requestId) {
-        startInFlightRef.current = false
+      // A terminal broadcast can arrive before the start response.
+      priorJobIdRef.current = progressRef.current?.jobId
+      startInFlightRef.current = true
+      const requestId = startRequestIdRef.current + 1
+      startRequestIdRef.current = requestId
+
+      setIsStarting(true)
+      setFailure(null)
+      const reportStartFailure = () => {
+        if (startRequestIdRef.current !== requestId) return
+        void trackProductAnalyticsActionCompleted({
+          ...repairMissingKeysAnalyticsContext,
+          result: PRODUCT_ANALYTICS_RESULTS.Failure,
+          errorCategory: PRODUCT_ANALYTICS_ERROR_CATEGORIES.Unknown,
+          insights: getRepairStartFailureInsights(
+            progressRef.current,
+            accountsRef.current,
+          ),
+        })
         if (isDialogOpenRef.current) {
-          setIsStarting(false)
+          setFailure(REPAIR_JOB_FAILURES.Start)
         }
       }
+      try {
+        const response = await sendAccountKeyRepairMessage(
+          AccountKeyRepairMessageTypes.Start,
+          {
+            renameAutoTemplateTokens,
+            ...(sourceJobId !== undefined ? { sourceJobId } : {}),
+            ...(replaceUncertainJobId ? { replaceUncertainJobId } : {}),
+            ...(runIds ? { accountIds: [...runIds] } : {}),
+          },
+        )
+        if (response?.success && response.data) {
+          if (startRequestIdRef.current !== requestId) return
+          setStartedAnalyticsJobId(response.data.jobId)
+          void trackProductAnalyticsActionStarted(
+            repairMissingKeysAnalyticsContext,
+          )
+          if (isDialogOpenRef.current) {
+            applyProgress(response.data, true)
+          }
+          return
+        }
+
+        reportStartFailure()
+      } catch {
+        reportStartFailure()
+      } finally {
+        if (startRequestIdRef.current === requestId) {
+          startInFlightRef.current = false
+          if (isDialogOpenRef.current) {
+            setIsStarting(false)
+          }
+        }
+      }
+    },
+    [renameAutoTemplateTokens, applyProgress, accountIds],
+  )
+
+  const reportCompletion = useCallback((progress: AccountKeyRepairProgress) => {
+    if (
+      progress.state !== ACCOUNT_KEY_REPAIR_JOB_STATES.Completed &&
+      progress.state !== ACCOUNT_KEY_REPAIR_JOB_STATES.Failed &&
+      progress.state !== ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled
+    ) {
+      return
     }
-  }, [renameAutoTemplateTokens, applyProgress, accountIds])
+    if (completedAnalyticsJobIdRef.current === progress.jobId) return
+
+    completedAnalyticsJobIdRef.current = progress.jobId
+
+    void trackProductAnalyticsActionCompleted({
+      ...repairMissingKeysAnalyticsContext,
+      result: getRepairProgressResult(progress),
+      ...(progress.state === ACCOUNT_KEY_REPAIR_JOB_STATES.Failed
+        ? { errorCategory: PRODUCT_ANALYTICS_ERROR_CATEGORIES.Unknown }
+        : {}),
+      insights: {
+        ...getRepairProgressInsightCounts(progress),
+        statusKind: getRepairProgressStatusKind(progress),
+      },
+    })
+  }, [])
 
   const handleCancelAudit = useCallback(async () => {
     if (cancelInFlightRef.current) {
       return
     }
 
+    const previousJobId = startInFlightRef.current
+      ? priorJobIdRef.current
+      : undefined
     cancelInFlightRef.current = true
     invalidatePendingStart()
     setIsCancelling(true)
@@ -313,15 +360,9 @@ export function useRepairMissingKeysJob({
         AccountKeyRepairMessageTypes.Cancel,
       )
       if (response?.success && response.data) {
-        completedAnalyticsJobIdRef.current = response.data.jobId
-        void trackProductAnalyticsActionCompleted({
-          ...repairMissingKeysAnalyticsContext,
-          result: getRepairProgressResult(response.data),
-          insights: {
-            ...getRepairProgressInsightCounts(response.data),
-            statusKind: getRepairProgressStatusKind(response.data),
-          },
-        })
+        // Cancel may settle after the dialog closes, with no visible progress update.
+        if (response.data.jobId !== previousJobId)
+          reportCompletion(response.data)
         if (isDialogOpenRef.current) {
           setProgress(response.data)
         }
@@ -329,11 +370,11 @@ export function useRepairMissingKeysJob({
       }
 
       if (isDialogOpenRef.current) {
-        setFailure("cancel")
+        setFailure(REPAIR_JOB_FAILURES.Cancel)
       }
     } catch {
       if (isDialogOpenRef.current) {
-        setFailure("cancel")
+        setFailure(REPAIR_JOB_FAILURES.Cancel)
       }
     } finally {
       cancelInFlightRef.current = false
@@ -341,7 +382,7 @@ export function useRepairMissingKeysJob({
         setIsCancelling(false)
       }
     }
-  }, [invalidatePendingStart, setProgress])
+  }, [invalidatePendingStart, reportCompletion, setProgress])
 
   useEffect(() => {
     isDialogOpenRef.current = isOpen
@@ -359,13 +400,6 @@ export function useRepairMissingKeysJob({
       invalidatePendingStart()
     }
   }, [invalidatePendingStart])
-
-  useEffect(() => {
-    if (!isOpen) {
-      setStartedAnalyticsJobId(null)
-      completedAnalyticsJobIdRef.current = null
-    }
-  }, [isOpen])
 
   useEffect(() => {
     accountsRef.current = accounts
@@ -426,39 +460,17 @@ export function useRepairMissingKeysJob({
   }, [handleStartAudit, isOpen, startOnOpen])
 
   useEffect(() => {
-    if (!progress) return
-    if (
-      progress.state !== ACCOUNT_KEY_REPAIR_JOB_STATES.Completed &&
-      progress.state !== ACCOUNT_KEY_REPAIR_JOB_STATES.Failed &&
-      progress.state !== ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled
-    ) {
-      return
-    }
-    if (startedAnalyticsJobId !== progress.jobId) return
-    if (completedAnalyticsJobIdRef.current === progress.jobId) return
-
-    completedAnalyticsJobIdRef.current = progress.jobId
-
-    void trackProductAnalyticsActionCompleted({
-      ...repairMissingKeysAnalyticsContext,
-      result: getRepairProgressResult(progress),
-      ...(progress.state === ACCOUNT_KEY_REPAIR_JOB_STATES.Failed
-        ? { errorCategory: PRODUCT_ANALYTICS_ERROR_CATEGORIES.Unknown }
-        : {}),
-      insights: {
-        ...getRepairProgressInsightCounts(progress),
-        statusKind: getRepairProgressStatusKind(progress),
-      },
-    })
-  }, [progress, startedAnalyticsJobId])
+    if (progress && startedAnalyticsJobId === progress.jobId)
+      reportCompletion(progress)
+  }, [progress, startedAnalyticsJobId, reportCompletion])
 
   return {
     error:
-      failure === "start"
+      failure === REPAIR_JOB_FAILURES.Start
         ? t("keyManagement:repairMissingKeys.messages.startFailed")
-        : failure === "cancel"
+        : failure === REPAIR_JOB_FAILURES.Cancel
           ? t("keyManagement:repairMissingKeys.messages.cancelFailed")
-          : failure === "load"
+          : failure === REPAIR_JOB_FAILURES.Load
             ? t("keyManagement:repairMissingKeys.messages.loadFailed")
             : "",
     handleCancelAudit,

@@ -1056,9 +1056,13 @@
     "action": "Verificar e reparar",
     "actions": {
       "cancel": "Cancelar verificação",
-      "rerun": "Verificar novamente",
+      "rerun": "Verificar seleção ({{total}})",
+      "resume": "Retomar pendentes e falhas ({{total}})",
+      "retryFailed": "Tentar falhas novamente ({{total}})",
       "start": "Iniciar verificação e preencher lacunas"
     },
+    "activeSites": "Sites ativos: {{total}}",
+    "activity": "Tempo decorrido {{elapsed}} · Ignorados {{skipped}}",
     "deleteConfirm": {
       "confirm": "Excluir chaves selecionadas",
       "description": "Essas chaves também serão excluídas dos sites correspondentes e não poderão ser restauradas pela extensão. Confirme que não são mais necessárias.",
@@ -1083,8 +1087,8 @@
       "upstreamRejected": "O site rejeitou a solicitação. Corrija o problema descrito na resposta e tente novamente.",
       "validationFailed": "Revise as configurações de chave obrigatórias, corrija-as e tente novamente."
     },
-    "historyNote": "Este é o resultado da verificação anterior. Nenhuma tarefa está em execução no momento, e você pode iniciar a verificação novamente.",
     "initialNotice": "Verifique as contas selecionadas grupo por grupo e crie as chaves ausentes quando houver suporte. Grupos que já possuem chaves utilizáveis são ignorados.",
+    "interrupted": "Verificação em segundo plano interrompida",
     "invalidKeys": {
       "badge": "Inválida",
       "deleteFailed": "Falha ao excluir as chaves inválidas",
@@ -1163,8 +1167,11 @@
       "title": "Resultado da verificação anterior disponível",
       "view": "Ver resultado anterior"
     },
+    "processed": "Processadas",
     "progressChecked": "Verificadas",
     "progressLabel": "Progresso",
+    "rateLimited": "Muitas solicitações. Tente novamente mais tarde.",
+    "readTimeout": "O tempo para ler as chaves se esgotou. Verifique o site ou o proxy e tente novamente.",
     "remoteWriteNotice": "Esta ação pode criar novas chaves nos sites correspondentes. Nenhuma chave será excluída automaticamente.",
     "renameOption": {
       "helper": "Aplica-se somente às chaves criadas automaticamente pela extensão. Durante a verificação, os nomes delas acompanharão o grupo atual.",
@@ -1196,6 +1203,7 @@
     "runningNote": "Esta tarefa é executada em segundo plano. Você pode fechar esta caixa de diálogo e voltar mais tarde ou cancelá-la no cartão de progresso.",
     "scope": {
       "allSelected": "Todas as contas selecionadas",
+      "edit": "Contas e opções ({{total}})",
       "label": "Contas a verificar"
     },
     "searchLabel": "Pesquisar",
@@ -1209,17 +1217,22 @@
       "completed": "Concluído",
       "needsAttention": "Ação necessária"
     },
+    "stopped": "A verificação foi interrompida. As alterações enviadas ainda podem ser aplicadas. Atualize a lista de chaves antes de tentar novamente.",
+    "stoppedEmpty": "A verificação parou antes do primeiro resultado.",
     "summary": {
       "completedNeedsAttention": "A verificação foi concluída, mas alguns resultados precisam de atenção. Veja os detalhes abaixo.",
       "completedWithSkipped": "A verificação foi concluída. Algumas contas não puderam ser processadas automaticamente; veja os motivos abaixo.",
       "healthy": "A verificação foi concluída. Nenhum problema precisa de atenção."
     },
+    "timeoutGuidance": "Tempo de gravação esgotado. As alterações podem ter sido aplicadas. Atualize a lista de chaves antes de tentar novamente.",
+    "timeoutTotal": "Tempo esgotado {{total}}",
     "title": "Verificar chaves das contas",
     "views": {
       "accountCoverage": "Resultados por conta",
       "invalidKeys": "Chaves inválidas",
       "label": "Visualização dos resultados"
-    }
+    },
+    "waiting": "Aguardando o primeiro resultado…"
   },
   "resetStatusFilter": "Redefinir filtro de status",
   "searchPlaceholder": "Pesquisar nomes, chaves completas ou prefixos/sufixos visíveis...",

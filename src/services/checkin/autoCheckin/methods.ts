@@ -14,6 +14,7 @@ import { ApiError } from "~/services/apiTransport/errors"
 import {
   CHECK_IN_CONFIRMATION_KINDS,
   confirmCheckInAttempt,
+  getCheckInGrantTiming,
   type CheckInConfirmation,
 } from "~/services/checkin/autoCheckin/confirmation"
 import { logger } from "~/services/checkin/autoCheckin/diagnostics"
@@ -46,6 +47,7 @@ import {
 } from "~/services/checkin/autoCheckin/providers/contracts"
 import { readProviderDetectResult } from "~/services/checkin/autoCheckin/providers/detection"
 import {
+  getCheckInMethodStatusPeriodKey,
   getCheckInResetTimeZone,
   isCheckInMethodId,
   NON_REPEAT_SAFE_CHECKIN_METHOD_IDS,
@@ -69,7 +71,10 @@ import {
   isCheckInObservationCurrent,
   readDayStableCheckInObservation,
 } from "~/services/checkin/statusObservation"
-import { createKeyedTaskQueue } from "~/services/core/keyedTaskQueue"
+import {
+  createKeyedTaskQueue,
+  type KeyedTaskQueue,
+} from "~/services/core/keyedTaskQueue"
 import { PROTECTION_BYPASS_EXECUTION_KINDS } from "~/services/protectionBypass/contracts"
 import type { SiteAccount } from "~/types"
 import {
@@ -635,6 +640,7 @@ const confirmSelectedCheckInMethod = async (input: {
 }
 
 type ExecuteSelectedCheckInInput = {
+  batchQueue?: KeyedTaskQueue
   account: SiteAccount
   /** Limits one-shot reset runs to the method that scheduled them. */
   expectedMethodId?: CheckInMethodId
@@ -660,6 +666,7 @@ type ExecuteSelectedCheckInInput = {
 }
 
 type ActiveAccountExecution = {
+  retryableManualFailure?: boolean
   input: ExecuteSelectedCheckInInput
   promise: Promise<ExecuteSelectedCheckInResult>
 }
@@ -672,6 +679,33 @@ type AccountExecutionGroup = {
 
 const accountExecutionQueue = createKeyedTaskQueue()
 const activeAccountExecutions = new Map<string, AccountExecutionGroup>()
+
+/** Use the same period as result attribution, including a grant confirmed after reset. */
+function isCurrentCheckInReceipt(
+  result: Extract<
+    ExecuteSelectedCheckInResult,
+    { kind: typeof CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Executed }
+  >,
+) {
+  const { methodId, confirmation } = result
+  const grant = getCheckInGrantTiming(confirmation, confirmation.observedAt)
+  const timestamp = grant?.timestamp ?? confirmation.observedAt
+  const now = Date.now()
+  const period = getCheckInMethodStatusPeriodKey(methodId, timestamp)
+  if (period !== undefined)
+    return period === getCheckInMethodStatusPeriodKey(methodId, now)
+  const zone = getCheckInResetTimeZone(
+    methodId,
+    result.resetTimeZone ?? grant?.resetTimeZone,
+  )
+  // Device midnight alone cannot authorize repeating a bonus-bearing write.
+  if (!zone && NON_REPEAT_SAFE_CHECKIN_METHOD_IDS.has(methodId)) return true
+  if (result.siteDay && zone)
+    return (
+      result.siteDay === getCheckInSiteAttribution(methodId, now, zone).siteDay
+    )
+  return isCheckInObservationCurrent(timestamp, zone, now)
+}
 
 /**
  * Reuse an overlapping attempt instead of replaying a successful or uncertain
@@ -735,18 +769,26 @@ async function continueAfterAccountExecution(
     !NON_REPEAT_SAFE_CHECKIN_METHOD_IDS.has(registration.id) &&
     (result.kind !== CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Executed ||
       result.result.status === CHECKIN_RESULT_STATUS.FAILED)
+  const admission = registration
+    ? await inspectCheckInMutationAdmission({
+        expectedAccount: input.account,
+        account: latestAccount,
+        registration,
+        globalAutomaticExecutionEnabled: input.globalAutomaticExecutionEnabled,
+        loginProviderClaimedByAnother: input.loginProviderClaimedByAnother,
+        isAutomaticExecutionEnabled: input.isAutomaticExecutionEnabled,
+      })
+    : null
+  const expiredSuccess =
+    result.kind === CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Executed &&
+    (result.result.status === CHECKIN_RESULT_STATUS.SUCCESS ||
+      result.result.status === CHECKIN_RESULT_STATUS.ALREADY_CHECKED) &&
+    !isCurrentCheckInReceipt(result)
   const hasMutationOutcomeToReuse =
+    !expiredSuccess &&
     result.kind === CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Executed &&
     result.result.status !== CHECKIN_RESULT_STATUS.FAILED
-  if (registration) {
-    const admission = await inspectCheckInMutationAdmission({
-      expectedAccount: input.account,
-      account: latestAccount,
-      registration,
-      globalAutomaticExecutionEnabled: input.globalAutomaticExecutionEnabled,
-      loginProviderClaimedByAnother: input.loginProviderClaimedByAnother,
-      isAutomaticExecutionEnabled: input.isAutomaticExecutionEnabled,
-    })
+  if (registration && admission) {
     // Disabling future execution cannot erase an already completed attempt for
     // this identity and method. No new read or mutation is admitted here.
     if (
@@ -765,7 +807,9 @@ async function continueAfterAccountExecution(
     if (
       !admission.eligible &&
       !(
-        (canRecoverAutomaticallyStartedAttempt || hasMutationOutcomeToReuse) &&
+        (canRecoverAutomaticallyStartedAttempt ||
+          hasMutationOutcomeToReuse ||
+          expiredSuccess) &&
         (canRecheckAvailability(admission.reason) ||
           admission.reason === CHECK_IN_EXECUTION_SKIP_REASONS.AlreadyChecked)
       )
@@ -790,7 +834,8 @@ async function continueAfterAccountExecution(
         })
   if (
     !hasSameCheckInAccountIdentity(previous.input.account, latestAccount) ||
-    methodId !== previousMethodId
+    methodId !== previousMethodId ||
+    expiredSuccess
   ) {
     return execute({ ...input, account: latestAccount })
   }
@@ -830,6 +875,14 @@ export async function executeSelectedCheckIn(
   const group = activeAccountExecutions.get(input.account.id) ?? {
     pendingCallers: 0,
   }
+  // Only a manual command arriving after this failure may start a fresh attempt.
+  // Keep one group so an older waiter sees a later successful retry.
+  const retryOf =
+    input.context.protectionBypassExecution.kind ===
+      PROTECTION_BYPASS_EXECUTION_KINDS.UserCommand &&
+    group.attempt?.retryableManualFailure
+      ? group.attempt
+      : undefined
   group.pendingCallers++
   activeAccountExecutions.set(input.account.id, group)
   if (group.pendingCallers > 1) {
@@ -840,14 +893,28 @@ export async function executeSelectedCheckIn(
   }
   const execute = (next: ExecuteSelectedCheckInInput) => {
     const executionReceiptId = safeRandomUUID("checkin-execution")
-    const attempt = {
+    const attempt: ActiveAccountExecution = {
       input: next,
       promise: executeSelectedCheckInOnce(next, executionReceiptId)
-        .then((result) =>
-          result.kind === CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Executed
+        .then((result) => {
+          // Never mark a successful or uncertain write as replayable.
+          const retryableCommand =
+            result.kind === CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Blocked ||
+            (result.kind === CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Skipped &&
+              (isAccountAccessFailure(result.reason) ||
+                result.reason ===
+                  CHECK_IN_EXECUTION_SKIP_REASONS.MethodUnsupported)) ||
+            (result.kind === CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Executed &&
+              result.result.status === CHECKIN_RESULT_STATUS.FAILED &&
+              !NON_REPEAT_SAFE_CHECKIN_METHOD_IDS.has(result.methodId))
+          attempt.retryableManualFailure =
+            retryableCommand &&
+            next.context.protectionBypassExecution.kind ===
+              PROTECTION_BYPASS_EXECUTION_KINDS.UserCommand
+          return result.kind === CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Executed
             ? { ...result, executionReceiptId }
-            : result,
-        )
+            : result
+        })
         .catch((error) => {
           throw new CheckInExecutionError(error)
         }),
@@ -856,16 +923,39 @@ export async function executeSelectedCheckIn(
     return attempt.promise
   }
   try {
-    return await accountExecutionQueue.run(input.account.id, () =>
-      group.attempt
-        ? continueAfterAccountExecution(input, group.attempt, execute)
-        : execute(input),
-    )
+    const start = async (): Promise<ExecuteSelectedCheckInResult> => {
+      if (group.attempt && group.attempt !== retryOf)
+        return continueAfterAccountExecution(input, group.attempt, execute)
+      // Reload after waiting for capacity, before the first provider read.
+      if (!input.batchQueue || !input.revalidateAccount) return execute(input)
+      let latest
+      try {
+        latest = await input.revalidateAccount()
+      } catch {
+        return accountStateWriteFailure()
+      }
+      if (!latest || !hasSameCheckInAccountIdentity(input.account, latest)) {
+        return {
+          kind: CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Skipped,
+          reason: CHECK_IN_EXECUTION_SKIP_REASONS.AccountUnavailable,
+        }
+      }
+      return execute({ ...input, account: latest })
+    }
+    // Register before waiting for batch capacity. A manual check-in can run
+    // meanwhile, and its receipt must survive until this caller observes it.
+    const admit = () => accountExecutionQueue.run(input.account.id, start)
+    return await (input.batchQueue
+      ? input.batchQueue.run(input.account.id, admit)
+      : admit())
   } finally {
     // Keep the last attempt (including a rejection) until every overlapping
     // caller has observed it. A later independent command starts a new group.
     group.pendingCallers--
-    if (group.pendingCallers === 0) {
+    if (
+      group.pendingCallers === 0 &&
+      activeAccountExecutions.get(input.account.id) === group
+    ) {
       activeAccountExecutions.delete(input.account.id)
     }
   }

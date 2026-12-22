@@ -696,9 +696,22 @@ it("distinguishes account-following allowance, explicit rate limits and budget r
   )
 })
 
-it.each([true, false])(
-  "renders billing channels independently of account groups (default=%s)",
-  (usesDefault) => {
+it.each([
+  {
+    usesDefault: true,
+    value: ["Openai 官渠"],
+    expected: "keyManagement:keyDetails.defaultChannels (Openai 官渠)",
+  },
+  { usesDefault: false, value: ["Openai 官渠"], expected: "Openai 官渠" },
+  {
+    usesDefault: true,
+    value: [],
+    expected: "keyManagement:keyDetails.defaultChannels",
+  },
+  { usesDefault: false, value: [], expected: "common:labels.notAvailable" },
+])(
+  "renders billing channels independently of account groups ($expected)",
+  ({ usesDefault, value, expected }) => {
     const row: NativeKeyManagementRow = {
       kind: "account-key-resource",
       rowKey: "krill",
@@ -721,7 +734,7 @@ it.each([true, false])(
           {
             fieldId: "channels",
             kind: ACCOUNT_KEY_DISPLAY_FACT_KINDS.Channels,
-            value: ["Openai 官渠"],
+            value,
             usesDefault,
           },
         ],
@@ -733,9 +746,7 @@ it.each([true, false])(
     expect(card.contextFact).toEqual({
       id: "channels",
       label: "keyManagement:keyDetails.channels",
-      value: usesDefault
-        ? "keyManagement:keyDetails.defaultChannels (Openai 官渠)"
-        : "Openai 官渠",
+      value: expected,
     })
     expect(JSON.stringify(card)).not.toContain("followsAccountGroup")
   },

@@ -1,3 +1,4 @@
+import { ACCOUNT_BATCH_CONCURRENCY } from "~/services/accounts/accountBatch"
 import { accountPresentation } from "~/services/accounts/accountStorage/accountPresentation"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import {
@@ -8,7 +9,9 @@ import {
   getInventorySecretAvailability,
   INVENTORY_SECRET_AVAILABILITIES,
 } from "~/services/apiAdapters/contracts/inventorySecret"
+import { RESOURCE_FAILURE_CODES } from "~/services/apiAdapters/contracts/resourceNative"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
+import { runAbortableTask } from "~/services/apiTransport/abortableTask"
 import type { SiteAccount } from "~/types"
 import { AuthTypeEnum } from "~/types"
 import type {
@@ -25,6 +28,7 @@ import {
   ACCOUNT_KEY_REPAIR_MUTATION_OUTCOMES,
   ACCOUNT_KEY_REPAIR_OUTCOMES,
   ACCOUNT_KEY_REPAIR_SKIP_REASONS,
+  ACCOUNT_KEY_REPAIR_STEP_TIMEOUT_MS,
 } from "~/types/accountKeyAutoProvisioning"
 import { getErrorMessage } from "~/utils/core/error"
 import { safeRandomUUID } from "~/utils/core/identifier"
@@ -33,7 +37,6 @@ import { createLogger } from "~/utils/core/logger"
 import {
   createEmptyAccountItemResults,
   executeAccountKeyRepair,
-  getOriginKey,
 } from "./accountRepairExecution"
 import { deleteInvalidRepairResources } from "./deleteInvalidRepairResources"
 import {
@@ -45,7 +48,14 @@ import {
   discardRepairCreatedRuntimeSecrets,
   resetRepairCreatedRuntimeSecrets,
 } from "./repairCreatedRuntimeSecrets"
+import { getOriginKey } from "./repairOrigin"
 import { AccountKeyRepairProgressStore } from "./repairProgressStore"
+import {
+  hasUncertainRepairWrite,
+  planRepairRecovery,
+  repairRenamePermission,
+  repairTarget,
+} from "./repairRecovery"
 import {
   ACCOUNT_KEY_REPAIR_MANAGED_SITE_IMPORT_RECEIPT_LIMIT,
   assertControlledManagedSiteImportRequest,
@@ -97,9 +107,30 @@ function getSkipReason(
   return null
 }
 
+/** Use one selection for both the durable start record and the worker queue. */
+function planRepair(allAccounts: SiteAccount[], accountIds?: string[]) {
+  const selected = accountIds ? new Set(accountIds) : null
+  const eligibleAccounts: SiteAccount[] = []
+  const skipped: {
+    account: SiteAccount
+    skipReason: AccountKeyRepairSkipReason
+  }[] = []
+  for (const account of allAccounts) {
+    if (account.disabled || (selected && !selected.has(account.id))) continue
+    const skipReason = getSkipReason(account)
+    if (skipReason) skipped.push({ account, skipReason })
+    else eligibleAccounts.push(account)
+  }
+  return { allAccounts, eligibleAccounts, skipped }
+}
+
 class AccountKeyRepairRunner {
   private readonly progressStore = new AccountKeyRepairProgressStore()
+  // All unaccepted starts share a cancellation boundary. Cancelling while
+  // reading storage must also invalidate a late result from a second dialog.
+  private pendingStarts = new AbortController()
   private currentRun: Promise<void> | null = null
+  private restoring?: Promise<AccountKeyRepairProgress>
   private currentRunProgress: AccountKeyRepairProgress | null = null
   private currentAbortController: AbortController | null = null
 
@@ -116,13 +147,37 @@ class AccountKeyRepairRunner {
       return reservedRunProgress
     }
 
-    if (this.progressStore.current) {
-      return this.progressStore.current
+    if (this.restoring) return this.restoring
+    // A failed cancellation save can roll the cache back to Running after
+    // the worker has released the run. Recover it just like a cold snapshot.
+    const cached = this.progressStore.current
+    if (
+      cached &&
+      (this.currentRun ||
+        (cached.state !== ACCOUNT_KEY_REPAIR_JOB_STATES.Running &&
+          !cached.pendingWrites?.length))
+    )
+      return cached
+    this.restoring = (
+      cached ? Promise.resolve(cached) : this.progressStore.read()
+    )
+      .then((stored) => this.restoreInterruptedProgress(stored))
+      .finally(() => {
+        this.restoring = undefined
+      })
+    return this.restoring
+  }
+
+  /** Only ordinary starts may join an active run. A terminal snapshot is never a start receipt. */
+  private async joinActiveRun(options: AccountKeyRepairStartOptions) {
+    const progress = await this.getProgress()
+    if (
+      options.sourceJobId !== undefined ||
+      progress.state !== ACCOUNT_KEY_REPAIR_JOB_STATES.Running
+    ) {
+      throw new Error("stale_repair_selection")
     }
-
-    const stored = await this.progressStore.read()
-
-    return await this.terminalizeInactiveRunningProgress(stored)
+    return progress
   }
 
   async start(
@@ -140,12 +195,62 @@ class AccountKeyRepairRunner {
       }
       options = { ...options, accountIds: [...new Set(options.accountIds)] }
     }
-    if (this.currentRun) {
-      const reservedRunProgress = this.getReservedRunProgress()
-      if (reservedRunProgress) {
-        return reservedRunProgress
+    const pending = this.pendingStarts.signal
+    if (!this.currentRun) await this.getProgress()
+    // A terminal broadcast can make the retry button available before the
+    // runner's finally block releases its reservation.
+    if (
+      this.currentRun &&
+      !this.getReservedRunProgress() &&
+      this.progressStore.current?.state !==
+        ACCOUNT_KEY_REPAIR_JOB_STATES.Running
+    ) {
+      await this.currentRun
+    }
+    if (this.currentRun) return this.joinActiveRun(options)
+
+    const previous = this.progressStore.current
+    // Never replace an unconfirmed write on an automatic or stale start.
+    // A manual full check can replace the result displayed with its warning.
+    if (
+      options.sourceJobId === undefined &&
+      previous &&
+      options.replaceUncertainJobId !== previous.jobId &&
+      previous.results.some(hasUncertainRepairWrite)
+    )
+      throw new Error("repair_interrupted")
+    const loaded = await runAbortableTask(
+      () => accountQueries.getAllAccountsOrThrow(),
+      {
+        signals: [pending],
+        timeoutMs: ACCOUNT_KEY_REPAIR_STEP_TIMEOUT_MS,
+      },
+    ).catch((error: unknown) => ({ error }))
+    if (pending.aborted) throw new Error("repair_start_cancelled")
+    // Never replace a job accepted while this request was reading storage.
+    // Keep selection validation and reservation synchronous from here to begin.
+    // An import receipt can revise the same job without taking ownership.
+    const source = this.progressStore.current
+    if (this.currentRun || source?.jobId !== previous?.jobId) {
+      return this.joinActiveRun(options)
+    }
+
+    let recovery: ReturnType<typeof planRepairRecovery> | undefined
+    // A failed read cannot authorize replacing an existing recovery record.
+    if ("error" in loaded && (source || options.sourceJobId !== undefined))
+      throw loaded.error
+    const plan = planRepair("error" in loaded ? [] : loaded, options.accountIds)
+    if (options.sourceJobId !== undefined) {
+      const ids = options.accountIds ?? []
+      if (!source || source.jobId !== options.sourceJobId || !ids.length) {
+        throw new Error("stale_repair_selection")
       }
-      return await this.getProgress()
+      recovery = planRepairRecovery(
+        source,
+        ids,
+        plan.allAccounts,
+        options.renameAutoTemplateTokens !== false,
+      )
     }
 
     const abortController = new AbortController()
@@ -154,11 +259,24 @@ class AccountKeyRepairRunner {
     const { progress, persisted: initialPersist } = this.progressStore.begin(
       safeRandomUUID("accountKeyRepair"),
       now,
+      {
+        targets: plan.eligibleAccounts.map(repairTarget),
+        ...(recovery ?? {
+          renameAutoTemplateTokens: options.renameAutoTemplateTokens !== false,
+        }),
+      },
     )
     const runPromise = initialPersist
       .then(async () => {
         await resetRepairCreatedRuntimeSecrets(progress.jobId)
-        await this.run(progress.jobId, abortController.signal, options)
+        if ("error" in loaded) {
+          await this.stopRun({
+            state: ACCOUNT_KEY_REPAIR_JOB_STATES.Failed,
+            lastError: getErrorMessage(loaded.error),
+          })
+          return
+        }
+        await this.run(progress, abortController.signal, plan)
       })
       .catch((error) => {
         logger.error("Repair run failed to start", error)
@@ -185,6 +303,8 @@ class AccountKeyRepairRunner {
     success: true
     data: AccountKeyRepairProgress
   }> {
+    this.pendingStarts.abort()
+    this.pendingStarts = new AbortController()
     const progress = await this.getProgress()
 
     if (progress.state !== ACCOUNT_KEY_REPAIR_JOB_STATES.Running) {
@@ -193,21 +313,58 @@ class AccountKeyRepairRunner {
 
     this.currentAbortController?.abort()
     this.currentAbortController = null
-    await this.progressStore.update((prev) =>
-      prev.state === ACCOUNT_KEY_REPAIR_JOB_STATES.Running
-        ? {
-            ...prev,
-            state: ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled,
-            finishedAt: Date.now(),
-          }
-        : prev,
-    )
+    await this.stopRun({ state: ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled })
     await resetRepairCreatedRuntimeSecrets(progress.jobId)
 
     return {
       success: true as const,
       data: this.progressStore.current ?? progress,
     }
+  }
+
+  /** End a stopped run and make unrecorded writes visible for read-only verification. */
+  private async stopRun(
+    reason:
+      | {
+          state: typeof ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled
+          interrupted?: true
+        }
+      | {
+          state: typeof ACCOUNT_KEY_REPAIR_JOB_STATES.Failed
+          lastError: string
+        },
+  ) {
+    await this.progressStore.update((prev) => {
+      // Older workers cancelled interrupted jobs without consuming pending writes.
+      // Preserve their terminal state and finish time when repairing that record.
+      const running = prev.state === ACCOUNT_KEY_REPAIR_JOB_STATES.Running
+      if (!running && !prev.pendingWrites?.length) return null
+      const finishedAt = running ? Date.now() : (prev.finishedAt ?? Date.now())
+      const uncertain = (prev.pendingWrites ?? []).map((target) => ({
+        ...target,
+        ...createEmptyAccountItemResults(),
+        outcome: ACCOUNT_KEY_REPAIR_OUTCOMES.Failed,
+        failure: { code: RESOURCE_FAILURE_CODES.MutationStateUncertain },
+        interruptedWrite: true,
+        finishedAt,
+      }))
+      return {
+        ...prev,
+        ...(running ? reason : { interrupted: true as const }),
+        activeOrigins: 0,
+        finishedAt,
+        pendingWrites: [],
+        results: [...prev.results, ...uncertain],
+        summary: {
+          ...prev.summary,
+          failed: prev.summary.failed + uncertain.length,
+        },
+        totals: {
+          ...prev.totals,
+          processedAccounts: prev.totals.processedAccounts + uncertain.length,
+        },
+      }
+    })
   }
 
   private isCurrentJobCancelled(jobId: string, abortSignal: AbortSignal) {
@@ -219,106 +376,105 @@ class AccountKeyRepairRunner {
     )
   }
 
-  private async terminalizeInactiveRunningProgress(
+  private async restoreInterruptedProgress(
     progress: AccountKeyRepairProgress,
   ): Promise<AccountKeyRepairProgress> {
     if (
-      progress.state !== ACCOUNT_KEY_REPAIR_JOB_STATES.Running ||
-      this.currentRun
+      this.currentRun ||
+      (progress.state !== ACCOUNT_KEY_REPAIR_JOB_STATES.Running &&
+        !progress.pendingWrites?.length)
     ) {
       return progress
     }
 
-    await this.progressStore.update((prev) => ({
-      ...prev,
+    await this.stopRun({
       state: ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled,
-      finishedAt: Date.now(),
-    }))
+      interrupted: true,
+    })
     await resetRepairCreatedRuntimeSecrets(progress.jobId)
     return this.progressStore.current ?? progress
   }
 
   private async run(
-    jobId: string,
+    progress: AccountKeyRepairProgress,
     abortSignal: AbortSignal,
-    options: AccountKeyRepairStartOptions,
+    { allAccounts, eligibleAccounts, skipped }: ReturnType<typeof planRepair>,
   ): Promise<void> {
+    const { jobId } = progress
+    const mayRename = repairRenamePermission(progress)
     try {
       if (this.isCurrentJobCancelled(jobId, abortSignal)) {
         return
       }
 
-      const allAccounts = await accountQueries.getAllAccounts()
-      if (this.isCurrentJobCancelled(jobId, abortSignal)) {
-        return
-      }
-      const selectedIds = options.accountIds
-        ? new Set(options.accountIds)
-        : null
-      const enabledAccounts = allAccounts.filter(
-        (account) =>
-          account.disabled !== true &&
-          (!selectedIds || selectedIds.has(account.id)),
-      )
       const displaySiteDataById = new Map(
         accountPresentation
           .convertToDisplayData(allAccounts)
           .map((account) => [account.id, account] as const),
       )
 
-      const eligibleAccounts: SiteAccount[] = []
-
-      await this.progressStore.update((prev) => ({
-        ...prev,
-        totals: {
-          ...prev.totals,
-          enabledAccounts: enabledAccounts.length,
-        },
-      }))
-      for (const account of enabledAccounts) {
-        if (this.isCurrentJobCancelled(jobId, abortSignal)) {
-          return
-        }
-
-        const skipReason = getSkipReason(account)
-        if (skipReason) {
-          await this.progressStore.recordResult({
-            accountId: account.id,
-            accountName:
-              displaySiteDataById.get(account.id)?.name ?? account.site_name,
-            siteType: account.site_type,
-            siteUrlOrigin: getOriginKey(account.site_url),
-            outcome: ACCOUNT_KEY_REPAIR_OUTCOMES.Skipped,
-            skipReason,
-            ...createEmptyAccountItemResults(),
-            finishedAt: Date.now(),
-          })
-          continue
-        }
-
-        eligibleAccounts.push(account)
+      const lastByOrigin = new Map(
+        eligibleAccounts.map(
+          (account) => [getOriginKey(account.site_url), account.id] as const,
+        ),
+      )
+      if (skipped.length) {
+        await this.progressStore.update((prev) => ({
+          ...prev,
+          totals: {
+            ...prev.totals,
+            enabledAccounts: prev.totals.enabledAccounts + skipped.length,
+          },
+        }))
       }
-
+      for (const { account, skipReason } of skipped) {
+        if (this.isCurrentJobCancelled(jobId, abortSignal)) return
+        await this.progressStore.recordResult({
+          accountId: account.id,
+          accountName:
+            displaySiteDataById.get(account.id)?.name ?? account.site_name,
+          siteType: account.site_type,
+          siteUrlOrigin: getOriginKey(account.site_url),
+          outcome: ACCOUNT_KEY_REPAIR_OUTCOMES.Skipped,
+          skipReason,
+          ...createEmptyAccountItemResults(),
+          finishedAt: Date.now(),
+        })
+      }
+      if (this.isCurrentJobCancelled(jobId, abortSignal)) return
+      const activeOrigins = () =>
+        Math.min(lastByOrigin.size, ACCOUNT_BATCH_CONCURRENCY)
       await this.progressStore.update((prev) => ({
         ...prev,
+        activeOrigins: activeOrigins(),
         totals: {
           ...prev.totals,
-          eligibleAccounts: eligibleAccounts.length,
+          eligibleAccounts:
+            eligibleAccounts.length + prev.totals.processedAccounts,
         },
       }))
       await runPerKeySequential({
         items: eligibleAccounts,
+        concurrency: ACCOUNT_BATCH_CONCURRENCY,
         getKey: (account) => getOriginKey(account.site_url),
         shouldContinue: () => !this.isCurrentJobCancelled(jobId, abortSignal),
         worker: async (account) => {
+          const accountName =
+            displaySiteDataById.get(account.id)?.name ?? account.site_name
           await executeAccountKeyRepair({
             jobId,
             account,
-            accountName:
-              displaySiteDataById.get(account.id)?.name ?? account.site_name,
+            accountName,
             abortSignal,
-            options,
-            recordResult: (result) => this.progressStore.recordResult(result),
+            options: { renameAutoTemplateTokens: mayRename(account.id) },
+            beforeWrite: () =>
+              this.progressStore.markWritePending(account.id, accountName),
+            recordResult: (result) => {
+              if (lastByOrigin.get(result.siteUrlOrigin) === account.id) {
+                lastByOrigin.delete(result.siteUrlOrigin)
+              }
+              return this.progressStore.recordResult(result, activeOrigins())
+            },
           })
         },
       })
@@ -338,12 +494,10 @@ class AccountKeyRepairRunner {
       }
 
       logger.error("Repair run failed", error)
-      await this.progressStore.update((prev) => ({
-        ...prev,
+      await this.stopRun({
         state: ACCOUNT_KEY_REPAIR_JOB_STATES.Failed,
-        finishedAt: Date.now(),
         lastError: getErrorMessage(error),
-      }))
+      })
       await resetRepairCreatedRuntimeSecrets(jobId)
     } finally {
       const current = await this.getProgress()
@@ -365,6 +519,8 @@ class AccountKeyRepairRunner {
     assertInvalidResourceDeleteRequest(request)
 
     const progress = await this.getProgress()
+    if (request.jobId !== undefined && request.jobId !== progress.jobId)
+      throw new Error("stale_repair_selection")
     const { results } = await deleteInvalidRepairResources(request, progress)
 
     const appliedRefKeys = new Set(
@@ -386,28 +542,32 @@ class AccountKeyRepairRunner {
         outcome === ACCOUNT_KEY_REPAIR_MUTATION_OUTCOMES.Uncertain,
     ).length
 
-    await this.progressStore.update((prev) => ({
-      ...prev,
-      results: prev.results.map((accountResult) => ({
-        ...accountResult,
-        invalidResources: accountResult.invalidResources.filter(
-          (resource) =>
-            !appliedRefKeys.has(
-              buildAccountKeyResourceRuntimeKeyId(resource.ref),
-            ),
-        ),
-      })),
-      summary: {
-        ...prev.summary,
-        invalidResources: Math.max(
-          0,
-          prev.summary.invalidResources - deleteApplied,
-        ),
-        deleteApplied: prev.summary.deleteApplied + deleteApplied,
-        deleteRejected: prev.summary.deleteRejected + deleteRejected,
-        deleteUncertain: prev.summary.deleteUncertain + deleteUncertain,
-      },
-    }))
+    await this.progressStore.update((prev) => {
+      // The provider response belongs to the job that authorized deletion.
+      if (prev.jobId !== progress.jobId) return null
+      return {
+        ...prev,
+        results: prev.results.map((accountResult) => ({
+          ...accountResult,
+          invalidResources: accountResult.invalidResources.filter(
+            (resource) =>
+              !appliedRefKeys.has(
+                buildAccountKeyResourceRuntimeKeyId(resource.ref),
+              ),
+          ),
+        })),
+        summary: {
+          ...prev.summary,
+          invalidResources: Math.max(
+            0,
+            prev.summary.invalidResources - deleteApplied,
+          ),
+          deleteApplied: prev.summary.deleteApplied + deleteApplied,
+          deleteRejected: prev.summary.deleteRejected + deleteRejected,
+          deleteUncertain: prev.summary.deleteUncertain + deleteUncertain,
+        },
+      }
+    })
 
     return { results }
   }

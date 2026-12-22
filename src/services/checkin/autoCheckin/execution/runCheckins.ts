@@ -1,3 +1,4 @@
+import { createAccountBatchQueue } from "~/services/accounts/accountBatch"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { buildAccountDisplayNameMap } from "~/services/accounts/utils/accountDisplayName"
 import { logger } from "~/services/checkin/autoCheckin/diagnostics"
@@ -253,21 +254,24 @@ export async function runCheckins(options: {
     if (isDailyRun) {
       // Unselected automatic accounts must reach discovery before readiness
       // filtering. Probes retain the normal transport's per-site limits.
+      const discoveryQueue = createAccountBatchQueue()
       allAccounts = await Promise.all(
-        allAccounts.map(async (account) => {
-          const prepared = await prepareAutomaticCheckIn({
-            account,
-            context: { tempWindowRequestSource, protectionBypassExecution },
-            isAutomaticExecutionEnabled: () => isAutomaticExecutionEnabled(),
-          })
-          if (!prepared.account) preparationFailedIds.add(account.id)
-          if (prepared.confirmSelectedMethod)
-            selectedConfirmations.set(
-              account.id,
-              prepared.confirmSelectedMethod,
-            )
-          return prepared.account ?? account
-        }),
+        allAccounts.map((account) =>
+          discoveryQueue.run(account.id, async () => {
+            const prepared = await prepareAutomaticCheckIn({
+              account,
+              context: { tempWindowRequestSource, protectionBypassExecution },
+              isAutomaticExecutionEnabled: () => isAutomaticExecutionEnabled(),
+            })
+            if (!prepared.account) preparationFailedIds.add(account.id)
+            if (prepared.confirmSelectedMethod)
+              selectedConfirmations.set(
+                account.id,
+                prepared.confirmSelectedMethod,
+              )
+            return prepared.account ?? account
+          }),
+        ),
       )
     }
     const automaticExecutionEnabled =
@@ -447,7 +451,6 @@ export async function runCheckins(options: {
       return { persisted, summary: currentRunSummary }
     }
 
-    // API/page resources are limited by their owning lower layers.
     const attempts = await accountCheckinRunWorkflow.runAccountCheckins({
       accounts: runnableAccounts,
       accountDisplayNameById,
@@ -610,14 +613,6 @@ export async function runCheckins(options: {
       .filter((outcome) => isSuccessfulCheckinStatus(outcome.result.status))
       .map((outcome) => outcome.result.accountId)
 
-    const accountIdsToRefresh = checkinOutcomes
-      .filter(
-        (outcome) =>
-          !outcome.reused &&
-          outcome.result.status === CHECKIN_RESULT_STATUS.SUCCESS,
-      )
-      .map((outcome) => outcome.result.accountId)
-
     const mergedSummary = runOutcome?.mergedSummary ?? currentRunSummary
     const retryPendingAfter = runOutcome?.retryPendingAfter ?? 0
 
@@ -629,7 +624,7 @@ export async function runCheckins(options: {
     )
 
     await accountCheckinRunWorkflow.refreshAccountsAfterSuccessfulCheckins({
-      accountIds: accountIdsToRefresh,
+      outcomes: checkinOutcomes,
       force: true,
       tempWindowRequestSource,
       protectionBypassExecution,

@@ -1,5 +1,7 @@
 import { useLayoutEffect, useState, type RefObject } from "react"
 
+const MIN_RESULT_LIST_HEIGHT_PX = 180
+
 interface RepairResultListHeightMetrics {
   bodyPaddingBottom: number
   footerHeight: number
@@ -96,8 +98,9 @@ export function useRepairResultListMaxHeight(
       })
 
       // When setup fills the viewport, let the modal body scroll to the results.
-      // A zero-height inner scroller would hide every result and its controls.
-      const height = nextMaxHeight > 0 ? nextMaxHeight : null
+      // Keep enough space for an account, feedback and its first detail.
+      const height =
+        nextMaxHeight >= MIN_RESULT_LIST_HEIGHT_PX ? nextMaxHeight : null
       setMaxHeight((current) => (current === height ? current : height))
     }
 

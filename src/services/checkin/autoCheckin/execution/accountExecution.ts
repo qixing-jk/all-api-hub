@@ -11,8 +11,8 @@ import { accountQueries } from "~/services/accounts/accountStorage/accountQuerie
 import { hasSameAccountRequestIdentity } from "~/services/accounts/identity/accountIdentity"
 import {
   CHECK_IN_CONFIRMATION_KINDS,
+  getCheckInGrantTiming,
   matchesCheckInSiteDay,
-  type CheckInConfirmation,
 } from "~/services/checkin/autoCheckin/confirmation"
 import { logger } from "~/services/checkin/autoCheckin/diagnostics"
 import { prepareAutomaticCheckIn } from "~/services/checkin/autoCheckin/discovery/automaticDiscovery"
@@ -32,6 +32,7 @@ import {
 import { resolveProviderErrorResult } from "~/services/checkin/autoCheckin/providers/shared"
 import { toAutoCheckinSkipReason as toSchedulerSkipReason } from "~/services/checkin/autoCheckin/skipReasons"
 import { isCheckInObservationCurrent } from "~/services/checkin/statusObservation"
+import type { KeyedTaskQueue } from "~/services/core/keyedTaskQueue"
 import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
 import { userPreferences } from "~/services/preferences/userPreferences"
 import { type ProtectionBypassExecution } from "~/services/protectionBypass/contracts"
@@ -50,6 +51,7 @@ import { type TempWindowRequestSource } from "~/types/tempWindowFetch"
 import { getErrorMessage } from "~/utils/core/error"
 
 export interface RunAccountCheckinOptions {
+  batchQueue?: KeyedTaskQueue
   requireStatusConfirmationBeforeMutation?: boolean
   allowAutomaticDiscovery?: boolean
   requireAutomaticExecution?: boolean
@@ -66,6 +68,8 @@ export interface RunAccountCheckinOptions {
 export type AccountCheckinExecutionOutcome = {
   result: CheckinAccountResult
   reused?: true
+  /** Binds a delayed balance refresh to the account that actually checked in. */
+  matchesRefreshAccount?: (current: SiteAccount) => boolean
   /** Transient only. Recovery can replace the account before the grant. */
   matchesGrantSubject?: (current: SiteAccount) => boolean
 }
@@ -119,39 +123,6 @@ export function withVerifiedCheckinGrants<T>(
   })
 }
 
-/** Confirmation owns grant-day attribution; observation time still orders result history. */
-function getConfirmedSiteAttribution(
-  methodId: CheckInMethodId,
-  timestamp: number,
-  confirmation?: CheckInConfirmation,
-): Pick<CheckinAccountResult, "siteDay" | "resetTimeZone"> {
-  if (confirmation?.attempt)
-    return getCheckInSiteAttribution(
-      methodId,
-      confirmation.attempt.startedAt,
-      confirmation.attempt.resetTimeZone,
-    )
-  if (confirmation?.kind === CHECK_IN_CONFIRMATION_KINDS.Response)
-    return getCheckInSiteAttribution(
-      methodId,
-      confirmation.completedAt ?? timestamp,
-      confirmation.resetTimeZone,
-    )
-  if (
-    confirmation?.kind === CHECK_IN_CONFIRMATION_KINDS.Observed &&
-    confirmation.status.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known
-  ) {
-    const { evidence, resetTimeZone } = confirmation.status
-    return getCheckInSiteAttribution(
-      methodId,
-      confirmation.serverTime ??
-        ("observedAt" in evidence ? evidence.observedAt : timestamp),
-      resetTimeZone,
-    )
-  }
-  return {}
-}
-
 /** Executes the selected method and preserves mutation certainty, discovery, and persistence outcomes. */
 export async function executeAccountCheckin(
   account: SiteAccount,
@@ -159,6 +130,7 @@ export async function executeAccountCheckin(
   tempWindowRequestSource: TempWindowRequestSource,
   protectionBypassExecution: ProtectionBypassExecution,
   {
+    batchQueue,
     requireStatusConfirmationBeforeMutation = false,
     allowAutomaticDiscovery = false,
     requireAutomaticExecution = false,
@@ -219,6 +191,7 @@ export async function executeAccountCheckin(
     const context = { tempWindowRequestSource, protectionBypassExecution }
     const execute = async () =>
       executeSelectedCheckIn({
+        batchQueue,
         account,
         globalAutomaticExecutionEnabled:
           !(allowAutomaticDiscovery || requireAutomaticExecution) ||
@@ -256,15 +229,32 @@ export async function executeAccountCheckin(
     ) {
       // This result proves the old method stopped before POST. Recover at most
       // once; failed or uncertain mutation results never enter this path.
-      const latest = await accountQueries.getAccountById(account.id)
-      const prepared = latest
-        ? await prepareAutomaticCheckIn({
-            account: latest,
-            context,
-            isAutomaticExecutionEnabled: () => isAutomaticExecutionEnabled(),
-          })
-        : { account: null, discovered: false }
-      if (!prepared.account) {
+      // Recovery starts with the current subject. Do not switch it again
+      // while waiting for capacity or discovering a replacement method.
+      const subject = await accountQueries.getAccountById(account.id)
+      const recover = async () => {
+        const latest =
+          batchQueue && subject
+            ? await accountQueries.getAccountById(account.id)
+            : subject
+        return subject &&
+          latest &&
+          hasSameAccountRequestIdentity(latest, subject)
+          ? prepareAutomaticCheckIn({
+              account: latest,
+              context,
+              isAutomaticExecutionEnabled: () => isAutomaticExecutionEnabled(),
+            })
+          : { account: null, discovered: false }
+      }
+      const prepared = await (batchQueue
+        ? batchQueue.run(account.id, recover)
+        : recover())
+      if (
+        !subject ||
+        !prepared.account ||
+        !hasSameAccountRequestIdentity(prepared.account, subject)
+      ) {
         execution = {
           kind: CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Blocked,
           reason: CHECK_IN_EXECUTION_SKIP_REASONS.AccountUnavailable,
@@ -326,6 +316,7 @@ export async function executeAccountCheckin(
     const confirmation = execution.confirmation
     const timestamp =
       confirmation?.observedAt ?? execution.completedAt ?? Date.now()
+    const grant = getCheckInGrantTiming(confirmation, timestamp)
     const attribution = execution.siteDay
       ? {
           siteDay: execution.siteDay,
@@ -333,7 +324,13 @@ export async function executeAccountCheckin(
             ? { resetTimeZone: execution.resetTimeZone }
             : {}),
         }
-      : getConfirmedSiteAttribution(execution.methodId, timestamp, confirmation)
+      : grant
+        ? getCheckInSiteAttribution(
+            execution.methodId,
+            grant.timestamp,
+            grant.resetTimeZone,
+          )
+        : {}
     // History compares observation freshness; a grant may belong to an earlier day.
     const result = buildResult(providerResult.status, {
       messageKey: providerResult.messageKey,
@@ -364,14 +361,14 @@ export async function executeAccountCheckin(
 
     if (execution.pendingClaimIdentity)
       result.pendingClaimIdentity = execution.pendingClaimIdentity
+    const matchesSubject = (current: SiteAccount) =>
+      hasSameAccountRequestIdentity(current, account)
     const outcome: AccountCheckinExecutionOutcome = {
       result,
       ...(execution.reused ? { reused: true } : {}),
-      ...(result.awards?.length
-        ? {
-            matchesGrantSubject: (current: SiteAccount) =>
-              hasSameAccountRequestIdentity(current, account),
-          }
+      ...(result.awards?.length ? { matchesGrantSubject: matchesSubject } : {}),
+      ...(result.status === CHECKIN_RESULT_STATUS.SUCCESS
+        ? { matchesRefreshAccount: matchesSubject }
         : {}),
     }
     const completed =

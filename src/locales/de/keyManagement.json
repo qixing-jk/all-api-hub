@@ -1043,9 +1043,13 @@
     "action": "Prüfen und reparieren",
     "actions": {
       "cancel": "Prüfung abbrechen",
-      "rerun": "Überprüfen Sie es noch einmal",
+      "rerun": "Auswahl erneut prüfen ({{total}})",
+      "resume": "Offene und fehlgeschlagene erneut prüfen ({{total}})",
+      "retryFailed": "Fehlgeschlagene erneut prüfen ({{total}})",
       "start": "Beginnen Sie mit der Überprüfung und füllen Sie Lücken"
     },
+    "activeSites": "Aktive Websites: {{total}}",
+    "activity": "Verstrichen {{elapsed}} · Übersprungen {{skipped}}",
     "deleteConfirm": {
       "confirm": "Ausgewählte Schlüssel löschen",
       "description": "Diese Schlüssel werden auch von den entsprechenden Websites gelöscht und können nicht über die Erweiterung wiederhergestellt werden. Bestätigen Sie, dass sie nicht mehr benötigt werden.",
@@ -1068,8 +1072,8 @@
       "upstreamRejected": "Die Website hat die Anfrage abgelehnt. Beheben Sie das in der Antwort beschriebene Problem und versuchen Sie es erneut.",
       "validationFailed": "Prüfen Sie die erforderlichen Schlüsseleinstellungen, korrigieren Sie sie und versuchen Sie es erneut."
     },
-    "historyNote": "Dies zeigt das vorherige Prüfergebnis. Derzeit wird kein Job ausgeführt und Sie können die Prüfung erneut ausführen.",
     "initialNotice": "Ausgewählte Konten Gruppe für Gruppe prüfen und fehlende Schlüssel erstellen, soweit unterstützt. Gruppen mit nutzbaren Schlüsseln werden übersprungen.",
+    "interrupted": "Hintergrundprüfung unterbrochen",
     "invalidKeys": {
       "badge": "Ungültig",
       "deleteFailed": "Ungültige Schlüssel konnten nicht gelöscht werden",
@@ -1139,8 +1143,11 @@
       "title": "Vorheriges Prüfergebnis verfügbar",
       "view": "Vorheriges Ergebnis anzeigen"
     },
+    "processed": "Bearbeitet",
     "progressChecked": "Geprüft",
     "progressLabel": "Fortschritt",
+    "rateLimited": "Zu viele Anfragen. Bitte später erneut versuchen.",
+    "readTimeout": "Zeitlimit beim Lesen der Schlüssel erreicht. Website oder Proxy prüfen und erneut versuchen.",
     "remoteWriteNotice": "Diese Aktion erstellt möglicherweise neue Schlüssel auf den entsprechenden Websites. Es werden keine Schlüssel automatisch gelöscht.",
     "renameOption": {
       "helper": "Gilt nur für Schlüssel, die automatisch von der Erweiterung erstellt werden. Bei der Prüfung folgen ihre Namen der aktuellen Gruppe.",
@@ -1169,6 +1176,7 @@
     "runningNote": "Dieser Job läuft im Hintergrund. Sie können dieses Dialogfeld schließen und später überprüfen oder den Vorgang über die Fortschrittskarte abbrechen.",
     "scope": {
       "allSelected": "Alle Konten ausgewählt",
+      "edit": "Konten und Optionen ({{total}})",
       "label": "Zu prüfende Konten"
     },
     "searchLabel": "Suche",
@@ -1182,17 +1190,22 @@
       "completed": "Abgeschlossen",
       "needsAttention": "Handlung nötig"
     },
+    "stopped": "Die Prüfung wurde gestoppt. Gesendete Änderungen können noch wirksam werden. Aktualisieren Sie vor dem nächsten Versuch die Schlüsselliste.",
+    "stoppedEmpty": "Prüfung vor dem ersten Kontoergebnis gestoppt.",
     "summary": {
       "completedNeedsAttention": "Prüfung abgeschlossen. Einige Ergebnisse müssen bearbeitet werden. Details finden Sie unten.",
       "completedWithSkipped": "Prüfung abgeschlossen. Einige Konten konnten nicht automatisch bearbeitet werden. Gründe finden Sie unten.",
       "healthy": "Prüfung abgeschlossen. Es wurden keine zu bearbeitenden Probleme gefunden."
     },
+    "timeoutGuidance": "Zeitlimit beim Schreiben erreicht. Änderungen sind eventuell wirksam. Vor dem nächsten Versuch die Schlüsselliste aktualisieren.",
+    "timeoutTotal": "Zeitüberschreitungen {{total}}",
     "title": "Kontoschlüssel prüfen",
     "views": {
       "accountCoverage": "Kontoergebnisse",
       "invalidKeys": "Ungültige Schlüssel",
       "label": "Ergebnisansicht"
-    }
+    },
+    "waiting": "Warten auf das erste Ergebnis…"
   },
   "resetStatusFilter": "Statusfilter zurücksetzen",
   "searchPlaceholder": "Namen, vollständige Schlüssel oder sichtbare Präfixe/Suffixe suchen...",

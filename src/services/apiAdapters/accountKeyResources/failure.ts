@@ -13,6 +13,17 @@ import {
   isAbortError,
 } from "~/services/verification/aiApiVerification/utils"
 
+const HTTP_STATUS = {
+  BadRequest: 400,
+  Unauthorized: 401,
+  Forbidden: 403,
+  NotFound: 404,
+  RequestTimeout: 408,
+  TooManyRequests: 429,
+  ClientClosedRequest: 499,
+  InternalServerError: 500,
+} as const
+
 const failureCodes = new Set<string>(
   Object.values(ACCOUNT_KEY_RESOURCE_FAILURE_CODES),
 )
@@ -32,6 +43,7 @@ const readControlledFailure = (value: unknown): ResourceFailure | undefined => {
   const upstreamCode = readNonBlankString(value.upstreamCode)
   return {
     code: value.code as ResourceFailure["code"],
+    ...(value.rateLimited === true ? { rateLimited: true } : {}),
     ...(message ? { message } : {}),
     ...(upstreamCode ? { upstreamCode } : {}),
     ...(Array.isArray(value.fieldIssues)
@@ -71,16 +83,18 @@ const classifyApiErrorCode = (
   }
 }
 
-const classifyFailureCode = (error: unknown): ResourceFailure["code"] => {
-  const status = inferStructuredHttpStatus(error)
-  if (isAbortError(error) || status === 499) {
+const classifyFailureCode = (
+  error: unknown,
+  status: number | undefined,
+  apiCode: string | undefined,
+): ResourceFailure["code"] => {
+  if (isAbortError(error) || status === HTTP_STATUS.ClientClosedRequest) {
     return ACCOUNT_KEY_RESOURCE_FAILURE_CODES.Aborted
   }
-  const apiCode = getApiErrorCode(error)
   if (
     (hasUnattributedMessage(error) &&
-      (status === 401 ||
-        status === 403 ||
+      (status === HTTP_STATUS.Unauthorized ||
+        status === HTTP_STATUS.Forbidden ||
         apiCode === API_ERROR_CODES.HTTP_401 ||
         apiCode === API_ERROR_CODES.HTTP_403)) ||
     apiCode === API_ERROR_CODES.ROBOT_CHALLENGE ||
@@ -88,21 +102,22 @@ const classifyFailureCode = (error: unknown): ResourceFailure["code"] => {
   ) {
     return ACCOUNT_KEY_RESOURCE_FAILURE_CODES.Unavailable
   }
-  if (status === 401) {
+  if (status === HTTP_STATUS.Unauthorized) {
     return ACCOUNT_KEY_RESOURCE_FAILURE_CODES.AuthenticationFailed
   }
-  if (status === 403) {
+  if (status === HTTP_STATUS.Forbidden) {
     return ACCOUNT_KEY_RESOURCE_FAILURE_CODES.PermissionDenied
   }
-  if (status === 404) return ACCOUNT_KEY_RESOURCE_FAILURE_CODES.NotFound
+  if (status === HTTP_STATUS.NotFound)
+    return ACCOUNT_KEY_RESOURCE_FAILURE_CODES.NotFound
   if (
-    status === 408 ||
-    status === 429 ||
-    (status !== undefined && status >= 500)
+    status === HTTP_STATUS.RequestTimeout ||
+    status === HTTP_STATUS.TooManyRequests ||
+    (status !== undefined && status >= HTTP_STATUS.InternalServerError)
   ) {
     return ACCOUNT_KEY_RESOURCE_FAILURE_CODES.Unavailable
   }
-  if (status !== undefined && status >= 400) {
+  if (status !== undefined && status >= HTTP_STATUS.BadRequest) {
     return ACCOUNT_KEY_RESOURCE_FAILURE_CODES.UpstreamRejected
   }
   return (
@@ -133,8 +148,14 @@ export function mapAccountKeyResourceFailure(error: unknown): ResourceFailure {
         ? readNonBlankString(error.message)
         : undefined
   const upstreamCode = readUpstreamCode(error)
+  const status = inferStructuredHttpStatus(error)
+  const apiCode = getApiErrorCode(error)
+  const rateLimited =
+    status === HTTP_STATUS.TooManyRequests ||
+    (status === undefined && apiCode === API_ERROR_CODES.HTTP_429)
   return {
-    code: classifyFailureCode(error),
+    code: classifyFailureCode(error, status, apiCode),
+    ...(rateLimited ? { rateLimited: true } : {}),
     ...(message ? { message } : {}),
     ...(upstreamCode ? { upstreamCode } : {}),
   }
@@ -148,6 +169,7 @@ export function mapAccountKeyResourceUncertainFailure(
     error === undefined ? undefined : mapAccountKeyResourceFailure(error)
   return {
     code: ACCOUNT_KEY_RESOURCE_FAILURE_CODES.MutationStateUncertain,
+    ...(failure?.rateLimited ? { rateLimited: true } : {}),
     ...(failure?.message ? { message: failure.message } : {}),
     ...(failure?.upstreamCode ? { upstreamCode: failure.upstreamCode } : {}),
   }

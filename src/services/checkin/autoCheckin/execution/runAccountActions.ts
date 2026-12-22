@@ -178,9 +178,9 @@ export async function retryAccount(
       },
     )
 
-    return { result, retryOutcome }
+    return { result, retryOutcome, outcomes }
   }
-  const { result, retryOutcome } = await withVerifiedCheckinGrants(
+  const { result, retryOutcome, outcomes } = await withVerifiedCheckinGrants(
     [account],
     [outcome],
     publish,
@@ -191,7 +191,7 @@ export async function retryAccount(
   }
   if (!outcome.reused && result.status === CHECKIN_RESULT_STATUS.SUCCESS) {
     await accountCheckinRunWorkflow.refreshAccountsAfterSuccessfulCheckins({
-      accountIds: [account.id],
+      outcomes,
       force: true,
       tempWindowRequestSource,
       protectionBypassExecution,

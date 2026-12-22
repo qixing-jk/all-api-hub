@@ -1056,9 +1056,13 @@
     "action": "Revisar y reparar",
     "actions": {
       "cancel": "Cancelar comprobación",
-      "rerun": "Comprobar de nuevo",
+      "rerun": "Revisar selección ({{total}})",
+      "resume": "Reanudar pendientes y fallidas ({{total}})",
+      "retryFailed": "Reintentar fallidos ({{total}})",
       "start": "Iniciar comprobación y completar faltantes"
     },
+    "activeSites": "Sitios activos: {{total}}",
+    "activity": "Tiempo transcurrido {{elapsed}} · Omitidos {{skipped}}",
     "deleteConfirm": {
       "confirm": "Eliminar claves seleccionadas",
       "description": "Estas claves también se eliminarán de los sitios correspondientes y no podrán restaurarse desde la extensión. Confirma que ya no se necesitan.",
@@ -1083,8 +1087,8 @@
       "upstreamRejected": "El sitio rechazó la solicitud. Corrige el problema indicado en su respuesta y vuelve a intentarlo.",
       "validationFailed": "Revisa la configuración requerida de la clave, corrígela y vuelve a intentarlo."
     },
-    "historyNote": "Esto muestra el resultado de la comprobación anterior. No hay ningún trabajo en ejecución y puedes volver a ejecutar la comprobación.",
     "initialNotice": "Revisa las cuentas seleccionadas grupo por grupo y crea las claves faltantes donde se admita. Se omiten los grupos que ya tienen claves utilizables.",
+    "interrupted": "Se interrumpió la revisión en segundo plano",
     "invalidKeys": {
       "badge": "Inválida",
       "deleteFailed": "No se pudieron eliminar las claves inválidas",
@@ -1163,8 +1167,11 @@
       "title": "Resultado de comprobación anterior disponible",
       "view": "Ver resultado anterior"
     },
+    "processed": "Procesadas",
     "progressChecked": "Revisadas",
     "progressLabel": "Progreso",
+    "rateLimited": "Demasiadas solicitudes. Vuelve a intentarlo más tarde.",
+    "readTimeout": "Se agotó el tiempo de lectura de las claves. Revisa el sitio o el proxy y vuelve a intentarlo.",
     "remoteWriteNotice": "Esta acción puede crear claves nuevas en los sitios correspondientes. No eliminará automáticamente ninguna clave.",
     "renameOption": {
       "helper": "Solo aplica a claves creadas automáticamente por la extensión. Durante la comprobación, sus nombres seguirán el grupo actual.",
@@ -1196,6 +1203,7 @@
     "runningNote": "Este trabajo se ejecuta en segundo plano. Puedes cerrar este diálogo y revisar más tarde, o cancelarlo desde la tarjeta de progreso.",
     "scope": {
       "allSelected": "Todas las cuentas seleccionadas",
+      "edit": "Cuentas y opciones ({{total}})",
       "label": "Cuentas para revisar"
     },
     "searchLabel": "Buscar",
@@ -1209,17 +1217,22 @@
       "completed": "Completado",
       "needsAttention": "Requiere acción"
     },
+    "stopped": "La revisión se detuvo. Los cambios enviados aún pueden aplicarse. Actualiza la lista de claves antes de volver a intentarlo.",
+    "stoppedEmpty": "La revisión se detuvo antes del primer resultado.",
     "summary": {
       "completedNeedsAttention": "La revisión terminó, pero algunos resultados requieren atención. Consulta los detalles abajo.",
       "completedWithSkipped": "La revisión terminó. Algunas cuentas no se pudieron procesar automáticamente; consulta los motivos abajo.",
       "healthy": "La revisión terminó. No se encontraron problemas que requieran atención."
     },
+    "timeoutGuidance": "Se agotó el tiempo de escritura. Los cambios podrían haberse aplicado. Actualiza la lista de claves antes de reintentar.",
+    "timeoutTotal": "Tiempo agotado {{total}}",
     "title": "Revisar claves de cuentas",
     "views": {
       "accountCoverage": "Resultados por cuenta",
       "invalidKeys": "Claves inválidas",
       "label": "Vista de resultados"
-    }
+    },
+    "waiting": "Esperando el primer resultado…"
   },
   "resetStatusFilter": "Restablecer filtro de estado",
   "searchPlaceholder": "Buscar nombres, claves completas o prefijos/sufijos visibles...",

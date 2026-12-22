@@ -1,6 +1,11 @@
 import type { TFunction } from "i18next"
 import { Search, ShieldCheck, TriangleAlert, X } from "lucide-react"
-import { useRef, type Dispatch, type SetStateAction } from "react"
+import {
+  useRef,
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+} from "react"
 
 import {
   Badge,
@@ -30,7 +35,10 @@ import type {
 import { ACCOUNT_KEY_REPAIR_OUTCOMES } from "~/types/accountKeyAutoProvisioning"
 
 interface RepairMissingKeysResultsPanelProps {
+  isStopped?: boolean
+  isRunning?: boolean
   continuableAccountIds?: ReadonlySet<string>
+  renderVerification?: (result: AccountKeyRepairAccountResult) => ReactNode
   onContinue?: (accountId: string) => void
   activeView: RepairResultView
   deleteResultMessage: string
@@ -56,7 +64,10 @@ interface RepairMissingKeysResultsPanelProps {
  * Coordinates result view switching, search, filtering, and result lists.
  */
 export function RepairMissingKeysResultsPanel({
+  isStopped,
+  isRunning,
   continuableAccountIds,
+  renderVerification,
   onContinue,
   activeView,
   deleteResultMessage,
@@ -285,9 +296,22 @@ export function RepairMissingKeysResultsPanel({
                 }
                 t={t}
               />
+            ) : (isRunning || isStopped) &&
+              visibleResults.length === 0 &&
+              !searchTerm.trim() &&
+              !outcomeFilter ? (
+              <p
+                role="status"
+                className="py-density-6 text-center text-sm text-muted-foreground"
+              >
+                {isStopped
+                  ? t("keyManagement:repairMissingKeys.stoppedEmpty")
+                  : t("keyManagement:repairMissingKeys.waiting")}
+              </p>
             ) : (
               <RepairAccountCoverageList
                 continuableAccountIds={continuableAccountIds}
+                renderVerification={renderVerification}
                 onContinue={readOnly ? undefined : onContinue}
                 filteredResults={filteredResults}
                 searchTerm={searchTerm}

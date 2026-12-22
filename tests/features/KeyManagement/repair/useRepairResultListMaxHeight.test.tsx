@@ -66,7 +66,7 @@ describe("useRepairResultListMaxHeight", () => {
   })
 
   it("updates the result list when the measured upper content changes", async () => {
-    let resultListTop = 500
+    let resultListTop = 400
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
       function (this: HTMLElement) {
         switch (this.dataset.layout) {
@@ -87,12 +87,12 @@ describe("useRepairResultListMaxHeight", () => {
     render(<HeightHarness />)
 
     const resultList = await screen.findByText("Results")
-    expect(resultList).toHaveStyle({ maxHeight: "115px" })
+    expect(resultList).toHaveStyle({ maxHeight: "215px" })
 
-    resultListTop = 520
+    resultListTop = 612
     act(() => window.dispatchEvent(new Event("resize")))
 
-    expect(resultList).toHaveStyle({ maxHeight: "95px" })
+    expect(resultList.style.maxHeight).toBe("")
 
     // A taller setup area must leave results reachable through the modal body's scroll.
     resultListTop = 700

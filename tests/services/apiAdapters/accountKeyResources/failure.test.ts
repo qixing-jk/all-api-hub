@@ -65,7 +65,6 @@ describe("account key resource failure mapping", () => {
       API_ERROR_CODES.HTTP_403,
       ACCOUNT_KEY_RESOURCE_FAILURE_CODES.PermissionDenied,
     ],
-    [API_ERROR_CODES.HTTP_429, ACCOUNT_KEY_RESOURCE_FAILURE_CODES.Unavailable],
     [
       API_ERROR_CODES.NETWORK_ERROR,
       ACCOUNT_KEY_RESOURCE_FAILURE_CODES.Unavailable,
@@ -100,7 +99,6 @@ describe("account key resource failure mapping", () => {
     [403, ACCOUNT_KEY_RESOURCE_FAILURE_CODES.PermissionDenied],
     [404, ACCOUNT_KEY_RESOURCE_FAILURE_CODES.NotFound],
     [408, ACCOUNT_KEY_RESOURCE_FAILURE_CODES.Unavailable],
-    [429, ACCOUNT_KEY_RESOURCE_FAILURE_CODES.Unavailable],
     [503, ACCOUNT_KEY_RESOURCE_FAILURE_CODES.Unavailable],
     [422, ACCOUNT_KEY_RESOURCE_FAILURE_CODES.UpstreamRejected],
   ])("maps HTTP status %s to %s", (status, failureCode) => {
@@ -116,6 +114,39 @@ describe("account key resource failure mapping", () => {
       upstreamCode: "PROVIDER_CODE",
     })
   })
+
+  it.each([
+    new ApiError("Too Many Requests", 429, "/api/token/"),
+    new ApiError(
+      "Too Many Requests",
+      undefined,
+      undefined,
+      API_ERROR_CODES.HTTP_429,
+    ),
+    {
+      response: { status: 429 },
+      message: "Too Many Requests",
+      upstreamCode: "PROVIDER_CODE",
+    },
+  ])(
+    "retains rate limiting across controlled failures and uncertain writes (%#)",
+    (error) => {
+      const failure = mapAccountKeyResourceFailure(error)
+      expect(failure).toEqual({
+        code: ACCOUNT_KEY_RESOURCE_FAILURE_CODES.Unavailable,
+        rateLimited: true,
+        message: "Too Many Requests",
+        ...(error.upstreamCode ? { upstreamCode: error.upstreamCode } : {}),
+      })
+      expect(
+        mapAccountKeyResourceFailure(new AccountKeyResourceError(failure)),
+      ).toEqual(failure)
+      expect(mapAccountKeyResourceUncertainFailure(failure)).toEqual({
+        ...failure,
+        code: ACCOUNT_KEY_RESOURCE_FAILURE_CODES.MutationStateUncertain,
+      })
+    },
+  )
 
   it("maps aborts and unknown values without fabricating details", () => {
     expect(

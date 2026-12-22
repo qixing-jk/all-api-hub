@@ -97,10 +97,18 @@ describe("autoCheckinScheduler run-completed notifications", () => {
       tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Popup,
     })
 
+    const matches =
+      mockedAccountStorage.refreshAccount.mock.calls[0]?.[2]
+        ?.matchesBatchAccount
+    expect(matches?.(accountA)).toBe(true)
+    expect(
+      matches?.({ ...accountA, site_url: "https://replacement.invalid" }),
+    ).toBe(false)
     expect(mockedAccountStorage.refreshAccount).toHaveBeenCalledWith(
       "a",
       true,
       {
+        matchesBatchAccount: expect.any(Function),
         tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Popup,
         protectionBypassExecution: manualExecution(
           TEMP_WINDOW_REQUEST_SOURCES.Popup,
@@ -182,6 +190,7 @@ describe("autoCheckinScheduler run-completed notifications", () => {
       "a",
       true,
       {
+        matchesBatchAccount: expect.any(Function),
         tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Background,
         protectionBypassExecution: manualExecution(
           TEMP_WINDOW_REQUEST_SOURCES.Background,
@@ -258,6 +267,7 @@ describe("autoCheckinScheduler run-completed notifications", () => {
       "a",
       true,
       {
+        matchesBatchAccount: expect.any(Function),
         tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Background,
         protectionBypassExecution: manualExecution(
           TEMP_WINDOW_REQUEST_SOURCES.Background,

@@ -11,6 +11,7 @@ import {
   type ResourceFailure,
   type ResourceOperationOptions,
 } from "~/services/apiAdapters/contracts/accountKeyResource"
+import { NATIVE_RESOURCE_MUTATION_CERTAINTIES } from "~/services/apiAdapters/contracts/resourceNative"
 
 export const ACCOUNT_KEY_RECONCILIATION_INVENTORY_STATUSES = {
   Complete: "complete",
@@ -115,6 +116,8 @@ export type AccountKeyInventoryReconciliationResult = {
 
 type AccountKeyInventoryReconciliationOptions = ResourceOperationOptions & {
   readonly renameSuggestedResources?: boolean
+  /** Opt into retaining completed work if a later rename or creation throws. */
+  readonly onInterrupted?: (error: unknown) => void
 }
 
 const collectCoveredRequirementKeys = (
@@ -310,6 +313,25 @@ export async function reconcileAccountKeyInventory(
   let invalidResources = initialAnalysis.invalidResources
   let partialFailure = snapshot.partialFailure
   const renameResults: AccountKeyReconciliationRenameResult[] = []
+  const interrupted = (
+    error: unknown,
+  ): AccountKeyInventoryReconciliationResult => {
+    if (
+      !options?.onInterrupted ||
+      options.signal?.aborted ||
+      (!requirementResults.length && !renameResults.length)
+    ) {
+      throw error
+    }
+    options.onInterrupted(error)
+    // A failed run cannot authorize deletion from a potentially stale inventory.
+    return {
+      inventoryStatus: ACCOUNT_KEY_RECONCILIATION_INVENTORY_STATUSES.Incomplete,
+      requirementResults,
+      renameResults,
+      invalidResources: [],
+    }
+  }
   const throwIfAborted = () => {
     if (options?.signal?.aborted) {
       throw (
@@ -327,21 +349,28 @@ export async function reconcileAccountKeyInventory(
         item.placement.kind ===
           ACCOUNT_KEY_PROVISIONING_PLACEMENT_KINDS.Requirement,
     )
-    if (renameCandidates.length > 0 && !provisioning.rename) {
-      throw new Error("Account key provisioning rename is not supported")
-    }
     for (const item of renameCandidates) {
+      if (!provisioning.rename) {
+        throw new Error("Account key provisioning rename is not supported")
+      }
       throwIfAborted()
-      const renameResult = await provisioning.rename!(
-        item.ref,
-        operationOptions,
-      )
-      if (renameResult.certainty === "applied") {
+      let renameResult
+      try {
+        renameResult = await provisioning.rename(item.ref, operationOptions)
+      } catch (error) {
+        return interrupted(error)
+      }
+      if (
+        renameResult.certainty === NATIVE_RESOURCE_MUTATION_CERTAINTIES.Applied
+      ) {
         renameResults.push({
           ref: item.ref,
           outcome: ACCOUNT_KEY_RECONCILIATION_MUTATION_OUTCOMES.Applied,
         })
-      } else if (renameResult.certainty === "not-applied") {
+      } else if (
+        renameResult.certainty ===
+        NATIVE_RESOURCE_MUTATION_CERTAINTIES.NotApplied
+      ) {
         renameResults.push({
           ref: item.ref,
           outcome: ACCOUNT_KEY_RECONCILIATION_MUTATION_OUTCOMES.Rejected,
@@ -386,17 +415,24 @@ export async function reconcileAccountKeyInventory(
     }
 
     throwIfAborted()
-    const result = await provisioning.provision(
-      requirement.requirementKey,
-      operationOptions,
-    )
-    if (result.certainty === "applied") {
+    let result
+    try {
+      result = await provisioning.provision(
+        requirement.requirementKey,
+        operationOptions,
+      )
+    } catch (error) {
+      return interrupted(error)
+    }
+    if (result.certainty === NATIVE_RESOURCE_MUTATION_CERTAINTIES.Applied) {
       requirementResults.push({
         requirement,
         outcome: ACCOUNT_KEY_RECONCILIATION_OUTCOMES.Created,
         created: result.value,
       })
-    } else if (result.certainty === "not-applied") {
+    } else if (
+      result.certainty === NATIVE_RESOURCE_MUTATION_CERTAINTIES.NotApplied
+    ) {
       requirementResults.push({
         requirement,
         outcome: ACCOUNT_KEY_RECONCILIATION_OUTCOMES.Rejected,

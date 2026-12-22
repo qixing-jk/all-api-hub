@@ -8,6 +8,8 @@ import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
 import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import { RuntimeActionIds } from "~/constants/runtimeActions"
 import { SITE_TYPES } from "~/constants/siteType"
+import { createAccountBatchQueue } from "~/services/accounts/accountBatch"
+import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import type { ConfirmedAward } from "~/services/amounts/awards"
 import {
   ASSET_KINDS,
@@ -53,6 +55,7 @@ import {
   runnableCheckIn,
   SCHEDULED_EXECUTION,
   schedulerTestState,
+  siteTypeObservationMocks,
 } from "~~/tests/services/autoCheckin/schedulerTestHarness"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
 
@@ -108,7 +111,9 @@ describe("dailyBatch", () => {
           kind: "skipped",
           reason: "method_unsupported",
         })
-        mockedAccountStorage.getAccountById.mockResolvedValueOnce(latest)
+        mockedAccountStorage.getAccountById
+          .mockResolvedValueOnce(latest)
+          .mockResolvedValueOnce(latest)
         vi.mocked(prepareAutomaticCheckIn)
           .mockResolvedValueOnce({ account, discovered: false })
           .mockResolvedValueOnce({ account: latest, discovered: true })
@@ -169,6 +174,9 @@ describe("dailyBatch", () => {
       }
       if (recovered) {
         await runCheckinsForTest({ runType: AUTO_CHECKIN_RUN_TYPE.DAILY })
+        expect(
+          vi.mocked(prepareAutomaticCheckIn).mock.calls[1]?.[0].account,
+        ).toEqual(latest)
         expect(
           mockedMethods.executeSelectedCheckIn.mock.calls[1]?.[0].account,
         ).toEqual(latest)
@@ -441,12 +449,6 @@ describe("dailyBatch", () => {
       const successes = vi
         .spyOn(accountCheckinRunWorkflow, "recordStarPromotionCheckinSuccesses")
         .mockResolvedValue()
-      const refresh = vi
-        .spyOn(
-          accountCheckinRunWorkflow,
-          "refreshAccountsAfterSuccessfulCheckins",
-        )
-        .mockResolvedValue()
       if (runKind === "manual retry") await retryAccountForTest(account.id)
       else await (autoCheckinScheduler as any).runRetryCheckins()
       const status = schedulerTestState.storedStatus
@@ -465,7 +467,7 @@ describe("dailyBatch", () => {
         successes.mock.calls.reduce((sum, [count]) => sum + count, 0),
       ).toBe(0)
       expect(
-        refresh.mock.calls.flatMap(([request]) => request.accountIds),
+        mockedAccountStorage.refreshAccount.mock.calls.map(([id]) => id),
       ).toEqual([])
     },
   )
@@ -536,12 +538,6 @@ describe("dailyBatch", () => {
       const successes = vi
         .spyOn(accountCheckinRunWorkflow, "recordStarPromotionCheckinSuccesses")
         .mockResolvedValue()
-      const refresh = vi
-        .spyOn(
-          accountCheckinRunWorkflow,
-          "refreshAccountsAfterSuccessfulCheckins",
-        )
-        .mockResolvedValue()
       await runCheckinsForTest({ runType: AUTO_CHECKIN_RUN_TYPE.MANUAL })
       await runCheckinsForTest({ runType: AUTO_CHECKIN_RUN_TYPE.MANUAL })
       const status = schedulerTestState.storedStatus
@@ -563,7 +559,7 @@ describe("dailyBatch", () => {
         successes.mock.calls.reduce((sum, [count]) => sum + count, 0),
       ).toBe(1)
       expect(
-        refresh.mock.calls.flatMap(([request]) => request.accountIds),
+        mockedAccountStorage.refreshAccount.mock.calls.map(([id]) => id),
       ).toEqual([account.id])
     },
   )
@@ -918,6 +914,162 @@ describe("dailyBatch", () => {
     expect(schedulerTestState.storedStatus.pendingRetry).toBe(false)
 
     vi.useRealTimers()
+  })
+
+  it("does not probe a removed account during discovery recovery", async () => {
+    const account = buildSiteAccount({ checkIn: runnableCheckIn() })
+    vi.mocked(accountQueries.getAccountById).mockResolvedValueOnce(null)
+    mockedMethods.executeSelectedCheckIn.mockResolvedValueOnce({
+      kind: "skipped",
+      reason: "method_unsupported",
+    })
+    const outcome = await accountCheckinRunWorkflow.runAccountCheckin(
+      account,
+      "name",
+      TEMP_WINDOW_REQUEST_SOURCES.Background,
+      SCHEDULED_EXECUTION,
+      { allowAutomaticDiscovery: true },
+    )
+    expect(prepareAutomaticCheckIn).not.toHaveBeenCalled()
+    expect(outcome.result.reasonCode).toBe("account_unavailable")
+  })
+
+  it.each(["waiting", "discovering"])(
+    "does not continue a recovery replaced while %s",
+    async (phase) => {
+      const account = buildSiteAccount({ checkIn: runnableCheckIn() })
+      const latest = { ...account, site_url: "https://replacement.invalid" }
+      vi.mocked(accountQueries.getAccountById)
+        .mockResolvedValueOnce(account)
+        .mockResolvedValueOnce(phase === "waiting" ? latest : account)
+      mockedMethods.executeSelectedCheckIn.mockResolvedValueOnce({
+        kind: "skipped",
+        reason: "method_unsupported",
+      })
+      vi.mocked(prepareAutomaticCheckIn).mockResolvedValueOnce({
+        account: latest,
+        discovered: true,
+      })
+      const outcome = await accountCheckinRunWorkflow.runAccountCheckin(
+        account,
+        "name",
+        TEMP_WINDOW_REQUEST_SOURCES.Background,
+        SCHEDULED_EXECUTION,
+        {
+          allowAutomaticDiscovery: true,
+          batchQueue: createAccountBatchQueue(),
+        },
+      )
+      expect(prepareAutomaticCheckIn).toHaveBeenCalledTimes(
+        phase === "waiting" ? 0 : 1,
+      )
+      expect(mockedMethods.executeSelectedCheckIn).toHaveBeenCalledOnce()
+      expect(outcome.result.reasonCode).toBe("account_unavailable")
+    },
+  )
+
+  it("bounds site-type probes after execution and skips replaced accounts", async () => {
+    const accounts = Array.from({ length: 40 }, (_, i) =>
+      buildSiteAccount({ id: String(i), checkIn: runnableCheckIn() }),
+    )
+    vi.mocked(accountQueries.getAccountById).mockImplementation(async (id) => {
+      if (id === "38") throw new Error("storage unavailable")
+      return id === "39" ? null : (accounts[Number(id)] ?? null)
+    })
+    onTestFinished(() => {
+      vi.mocked(accountQueries.getAccountById).mockReset()
+    })
+    mockedMethods.executeSelectedCheckIn.mockResolvedValue({
+      kind: "skipped",
+      reason: "method_unsupported",
+    })
+    const hold = createDeferred<void>()
+    let active = 0,
+      peak = 0
+    const record = siteTypeObservationMocks.recordSiteTypeObservationForResult
+    record.mockImplementation(async () => {
+      peak = Math.max(peak, ++active)
+      await hold.promise
+      active--
+    })
+    const run = accountCheckinRunWorkflow.runAccountCheckins({
+      accounts,
+      accountDisplayNameById: new Map(),
+      tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Background,
+      protectionBypassExecution: SCHEDULED_EXECUTION,
+      loginProviderOwners: new Map(),
+    })
+    await vi.waitFor(() => expect(active).toBeGreaterThanOrEqual(32))
+    hold.resolve()
+    const results = await run
+    expect(peak).toBe(32)
+    expect(record).toHaveBeenCalledTimes(38)
+    expect(results[38]?.result.reasonCode).toBe("method_unsupported")
+  })
+
+  it("bounds recovery discovery after an unsupported selection", async () => {
+    const accounts = Array.from({ length: 40 }, (_, index) =>
+      buildSiteAccount({ id: String(index), checkIn: runnableCheckIn() }),
+    )
+    onTestFinished(() => {
+      vi.mocked(accountQueries.getAccountById).mockReset()
+    })
+    vi.mocked(accountQueries.getAccountById).mockImplementation(
+      async (id) => accounts[Number(id)] ?? null,
+    )
+    mockedMethods.executeSelectedCheckIn.mockResolvedValue({
+      kind: "skipped",
+      reason: "method_unsupported",
+    })
+    const hold = createDeferred<void>()
+    let active = 0
+    let peak = 0
+    vi.mocked(prepareAutomaticCheckIn).mockImplementation(
+      async ({ account, isAutomaticExecutionEnabled }) => {
+        await isAutomaticExecutionEnabled()
+        peak = Math.max(peak, ++active)
+        await hold.promise
+        active--
+        return { account, discovered: false }
+      },
+    )
+    const run = accountCheckinRunWorkflow.runAccountCheckins({
+      accounts,
+      accountDisplayNameById: new Map(),
+      tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Background,
+      protectionBypassExecution: SCHEDULED_EXECUTION,
+      loginProviderOwners: new Map(),
+      allowAutomaticDiscovery: true,
+    })
+    await vi.waitFor(() => expect(active).toBeGreaterThanOrEqual(32))
+    hold.resolve()
+    await run
+    expect(peak).toBe(32)
+    expect(prepareAutomaticCheckIn).toHaveBeenCalledTimes(40)
+  })
+
+  it("bounds daily method discovery before checking eligible accounts", async () => {
+    const accounts = Array.from({ length: 40 }, (_, index) =>
+      buildSiteAccount({ id: String(index), checkIn: runnableCheckIn() }),
+    )
+    mockedAccountStorage.getAllAccounts.mockResolvedValue(accounts)
+    mockedUserPreferences.getPreferences.mockResolvedValue({
+      ...DEFAULT_PREFERENCES,
+      autoCheckin: { ...DEFAULT_PREFERENCES.autoCheckin!, globalEnabled: true },
+    })
+    let active = 0
+    let peak = 0
+    vi.mocked(prepareAutomaticCheckIn).mockImplementation(
+      async ({ account }) => {
+        peak = Math.max(peak, ++active)
+        await Promise.resolve()
+        active--
+        return { account, discovered: false }
+      },
+    )
+    await runCheckinsForTest({ runType: AUTO_CHECKIN_RUN_TYPE.DAILY })
+    expect(prepareAutomaticCheckIn).toHaveBeenCalledTimes(accounts.length)
+    expect(peak).toBe(32)
   })
 
   it("dispatches every eligible account without a scheduler batch barrier", async () => {

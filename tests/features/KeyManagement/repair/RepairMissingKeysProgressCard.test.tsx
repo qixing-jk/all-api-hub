@@ -1,14 +1,16 @@
-import { render, screen } from "@testing-library/react"
+import { act, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { TFunction } from "i18next"
 import { describe, expect, it, vi } from "vitest"
 
 import { RepairMissingKeysProgressCard } from "~/features/KeyManagement/repair/RepairMissingKeysProgressCard"
+import enKeyManagement from "~/locales/en/keyManagement.json"
 import type { AccountKeyRepairProgress } from "~/types/accountKeyAutoProvisioning"
 import {
   ACCOUNT_KEY_REPAIR_JOB_STATES,
   ACCOUNT_KEY_REPAIR_PROGRESS_SCHEMA_VERSION,
 } from "~/types/accountKeyAutoProvisioning"
+import { createResourceTestI18n } from "~~/tests/test-utils/i18n"
 
 const t = ((key: string) => key) as TFunction
 
@@ -66,6 +68,70 @@ function renderCard(
 }
 
 describe("RepairMissingKeysProgressCard", () => {
+  it("disables recovery during restart and labels the pending check", () => {
+    renderCard({
+      progress: buildProgress({
+        state: ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled,
+      }),
+      isStarting: true,
+      resumeCount: 1,
+      onResume: vi.fn(),
+    })
+    expect(
+      screen.getByRole("button", { name: /actions.resume/ }),
+    ).toBeDisabled()
+    expect(screen.getByText("common:status.starting")).toBeInTheDocument()
+  })
+
+  it("shows elapsed time, skipped accounts and both deadlines before the first check settles", async () => {
+    const i18n = await createResourceTestI18n({
+      en: { keyManagement: enKeyManagement },
+    })
+    vi.useFakeTimers()
+    try {
+      const progress = buildProgress({
+        startedAt: Date.now(),
+      })
+      progress.totals.processedAccounts = 0
+      progress.summary.skipped = 5
+      const { unmount } = renderCard({
+        progress,
+        t: i18n.t,
+      })
+      act(() => vi.advanceTimersByTime(2000))
+      expect(screen.getByText("Elapsed 0:02 · Skipped 5")).toBeVisible()
+      unmount()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("counts skipped results in progress and shows occupied origins before timeout", async () => {
+    const i18n = await createResourceTestI18n({
+      en: { keyManagement: enKeyManagement },
+    })
+    const progress = buildProgress({ activeOrigins: 2 })
+    progress.summary.skipped = 1
+    renderCard({ progress, t: i18n.t })
+    expect(screen.getByText("3 / 5")).toBeVisible()
+    expect(screen.getByRole("progressbar")).toHaveAttribute(
+      "aria-valuetext",
+      "3/5 (60%)",
+    )
+    expect(screen.getByText(/Active sites: 2/)).toBeVisible()
+  })
+
+  it("explains that cancellation cannot undo changes on the site", () => {
+    renderCard({
+      progress: buildProgress({
+        state: ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled,
+      }),
+    })
+    expect(
+      screen.getByText("keyManagement:repairMissingKeys.stopped"),
+    ).toBeVisible()
+  })
+
   it("renders progressbar ARIA values from current processedAccounts", () => {
     renderCard()
 

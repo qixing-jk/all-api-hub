@@ -1030,9 +1030,13 @@
     "action": "检查与修复",
     "actions": {
       "cancel": "取消检查",
-      "rerun": "重新检查",
+      "rerun": "重新检查所选账号 ({{total}})",
+      "resume": "续查未完成和失败项 ({{total}})",
+      "retryFailed": "重试失败项 ({{total}})",
       "start": "开始检查并补齐"
     },
+    "activeSites": "正在检查的站点 {{total}}",
+    "activity": "已用时 {{elapsed}} · 已跳过 {{skipped}}",
     "deleteConfirm": {
       "confirm": "删除所选密钥",
       "description": "这些密钥会同时从对应网站删除，无法通过扩展恢复。请确认它们已不再需要。",
@@ -1053,8 +1057,8 @@
       "upstreamRejected": "站点拒绝了请求；请根据站点返回的信息处理后重试。",
       "validationFailed": "请检查并修正所需的密钥设置，然后重试。"
     },
-    "historyNote": "这里显示上次检查结果；当前没有正在执行的任务，可重新检查。",
     "initialNotice": "开始后会逐个检查所选账号的分组，并为支持自动创建的缺失分组补齐密钥；已有可用密钥的分组会跳过。",
+    "interrupted": "后台检查已中断",
     "invalidKeys": {
       "badge": "异常",
       "deleteFailed": "删除异常密钥失败",
@@ -1115,8 +1119,11 @@
       "title": "有上次检查结果",
       "view": "查看上次结果"
     },
+    "processed": "已处理",
     "progressChecked": "已检查",
     "progressLabel": "进度",
+    "rateLimited": "站点限流。请稍后重试。",
+    "readTimeout": "读取密钥超时。请检查站点或代理连接后重试。",
     "remoteWriteNotice": "此操作可能会在对应网站创建新密钥；不会自动删除任何密钥。",
     "renameOption": {
       "helper": "仅针对扩展自动创建的密钥。检查修复时，会让名称跟随当前分组。",
@@ -1142,6 +1149,7 @@
     "runningNote": "任务在后台运行；可关闭此对话框稍后查看，或在进度卡片中取消任务。",
     "scope": {
       "allSelected": "已选择全部账号",
+      "edit": "检查范围与选项 ({{total}})",
       "label": "检查账号"
     },
     "searchLabel": "搜索",
@@ -1155,17 +1163,22 @@
       "completed": "已完成",
       "needsAttention": "需处理"
     },
+    "stopped": "检查已停止。已提交的更改仍可能生效，请先刷新密钥列表再重试。",
+    "stoppedEmpty": "检查在产生首条账号结果前已停止。",
     "summary": {
       "completedNeedsAttention": "检查完成，但有结果需要处理。请在下方查看具体原因。",
       "completedWithSkipped": "检查完成，部分账号未自动处理。请在下方查看原因。",
       "healthy": "检查完成，未发现需要处理的问题。"
     },
+    "timeoutGuidance": "写入超时，更改可能已生效。请先刷新密钥列表核实，再重试。",
+    "timeoutTotal": "超时 {{total}}",
     "title": "检查账号密钥",
     "views": {
       "accountCoverage": "账号结果",
       "invalidKeys": "异常密钥",
       "label": "结果视图"
-    }
+    },
+    "waiting": "正在等待首个检查结果…"
   },
   "resetStatusFilter": "重置状态筛选",
   "searchPlaceholder": "搜索名称、完整密钥或可见的密钥前后缀...",

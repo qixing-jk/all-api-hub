@@ -1,6 +1,6 @@
 import type { TFunction } from "i18next"
 import { ChevronDown, Search } from "lucide-react"
-import { useEffect, useState } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 
 import { Badge, Button, EmptyState } from "~/components/ui"
 import {
@@ -10,18 +10,17 @@ import {
 } from "~/components/ui/collapsible"
 import {
   getInventoryIssueLabel,
-  getLegacyRepairFailure,
+  getRepairAccountFeedback,
   getRepairFailureMessage,
   getRepairOutcomeLabel,
   getRequirementOutcomeLabel,
-  getSkipReasonLabel,
   isSuccessfulRepairOutcome,
   OUTCOME_BADGE_VARIANTS,
   REQUIREMENT_OUTCOME_BADGE_VARIANTS,
 } from "~/features/KeyManagement/repair/repairMissingKeysDialogHelpers"
 import { getRepairAccountResultTestId } from "~/features/KeyManagement/testIds"
 import { cn } from "~/lib/utils"
-import { ACCOUNT_KEY_RESOURCE_FAILURE_CODES } from "~/services/apiAdapters/contracts/accountKeyResource"
+import { buildAccountKeyResourceRuntimeKeyId } from "~/services/accounts/keys/accountRuntimeKeys"
 import type { AccountKeyRepairAccountResult } from "~/types/accountKeyAutoProvisioning"
 import {
   ACCOUNT_KEY_REPAIR_MUTATION_OUTCOMES,
@@ -29,6 +28,7 @@ import {
 } from "~/types/accountKeyAutoProvisioning"
 
 interface RepairAccountCoverageListProps {
+  renderVerification?: (result: AccountKeyRepairAccountResult) => ReactNode
   continuableAccountIds?: ReadonlySet<string>
   onContinue?: (accountId: string) => void
   filteredResults: AccountKeyRepairAccountResult[]
@@ -50,6 +50,7 @@ interface RepairAccountDetailsProps {
 }
 
 interface RepairAccountCoverageItemProps {
+  verification?: ReactNode
   onContinue?: () => void
   openWhenSearching: boolean
   result: AccountKeyRepairAccountResult
@@ -65,34 +66,34 @@ function RepairAccountSummary({
   t,
 }: RepairAccountSummaryProps) {
   return (
-    <div className="gap-density-3 grid w-full min-w-0 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
-      <div className="space-y-density-1 min-w-0">
-        <div className="gap-density-2 flex min-w-0 items-center">
+    <div className="grid w-full min-w-0 gap-density-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
+      <div className="min-w-0 space-y-density-1">
+        <div className="flex min-w-0 items-center gap-density-2">
           <span className="min-w-0 truncate text-sm font-medium">
             {result.accountName}
           </span>
           <Badge
             variant="outline"
             size="sm"
-            className="border-border text-2xs shrink-0 px-2 py-0.5 font-medium"
+            className="shrink-0 border-border px-2 py-0.5 text-2xs font-medium"
             title={result.siteType}
           >
             {result.siteType}
           </Badge>
         </div>
-        <div className="dark:text-secondary-foreground text-muted-foreground truncate text-xs">
+        <div className="truncate text-xs text-muted-foreground dark:text-secondary-foreground">
           {result.siteUrlOrigin}
         </div>
       </div>
 
-      <div className="gap-density-2 flex min-w-0 items-start justify-between sm:max-w-md sm:items-center sm:justify-end">
+      <div className="flex min-w-0 items-start justify-between gap-density-2 sm:max-w-md sm:items-center sm:justify-end">
         {feedbackMessage ? (
           <span
             className={cn(
-              "min-w-0 flex-1 text-xs leading-5 break-words sm:max-w-72 sm:text-right",
+              "min-w-0 flex-1 text-xs leading-5 break-words whitespace-pre-line sm:max-w-72 sm:text-right",
               result.outcome === ACCOUNT_KEY_REPAIR_OUTCOMES.Failed
                 ? "text-destructive-text"
-                : "dark:text-secondary-foreground text-muted-foreground",
+                : "text-muted-foreground dark:text-secondary-foreground",
             )}
           >
             {feedbackMessage}
@@ -109,7 +110,7 @@ function RepairAccountSummary({
           <ChevronDown
             aria-hidden="true"
             className={cn(
-              "text-muted-foreground mt-0.5 h-4 w-4 shrink-0 transition-transform sm:mt-0",
+              "mt-0.5 h-4 w-4 shrink-0 text-muted-foreground transition-transform sm:mt-0",
               open ? "rotate-180" : "rotate-0",
             )}
           />
@@ -136,7 +137,7 @@ function RepairAccountDetails({ result, t }: RepairAccountDetailsProps) {
   return (
     <div className="space-y-density-2-5">
       {result.inventoryIssues?.length ? (
-        <ul className="bg-warning-soft text-warning-soft-foreground space-y-density-1 py-density-2 rounded-md px-3 text-xs">
+        <ul className="space-y-density-1 rounded-md bg-warning-soft px-3 py-density-2 text-xs text-warning-soft-foreground">
           {result.inventoryIssues.map((issue) => (
             <li key={issue.code}>{getInventoryIssueLabel(t, issue)}</li>
           ))}
@@ -154,9 +155,9 @@ function RepairAccountDetails({ result, t }: RepairAccountDetailsProps) {
             return (
               <li
                 key={requirementResult.requirement.requirementKey}
-                className="dark:border-border border-border-subtle gap-density-2 py-density-2 flex min-w-0 flex-wrap items-center justify-between rounded-md border px-3"
+                className="flex min-w-0 flex-wrap items-center justify-between gap-density-2 rounded-md border border-border-subtle px-3 py-density-2 dark:border-border"
               >
-                <span className="text-secondary-foreground min-w-0 truncate text-xs font-medium">
+                <span className="min-w-0 truncate text-xs font-medium text-secondary-foreground">
                   {requirementResult.requirement.displayName}
                 </span>
                 <Badge
@@ -171,7 +172,7 @@ function RepairAccountDetails({ result, t }: RepairAccountDetailsProps) {
                   {getRequirementOutcomeLabel(t, requirementResult.outcome)}
                 </Badge>
                 {requirementFailureMessage ? (
-                  <p className="text-destructive-text w-full text-xs break-words">
+                  <p className="w-full text-xs break-words text-destructive-text">
                     {requirementFailureMessage}
                   </p>
                 ) : null}
@@ -182,7 +183,7 @@ function RepairAccountDetails({ result, t }: RepairAccountDetailsProps) {
       ) : null}
 
       {result.renameResults.length > 0 ? (
-        <div className="gap-density-2 flex flex-wrap text-xs">
+        <div className="flex flex-wrap gap-density-2 text-xs">
           {renameCounts[ACCOUNT_KEY_REPAIR_MUTATION_OUTCOMES.Applied] > 0 ? (
             <Badge variant="success" size="sm">
               {t(
@@ -218,6 +219,16 @@ function RepairAccountDetails({ result, t }: RepairAccountDetailsProps) {
               )}
             </Badge>
           ) : null}
+          {result.renameResults.map((rename) =>
+            "failure" in rename ? (
+              <p
+                key={buildAccountKeyResourceRuntimeKeyId(rename.ref)}
+                className="w-full break-words text-destructive-text"
+              >
+                {getRepairFailureMessage(t, rename.failure)}
+              </p>
+            ) : null,
+          )}
         </div>
       ) : null}
     </div>
@@ -227,28 +238,16 @@ function RepairAccountDetails({ result, t }: RepairAccountDetailsProps) {
 /** Renders one static or expandable account result card. */
 function RepairAccountCoverageItem({
   onContinue,
+  verification,
   openWhenSearching,
   result,
   t,
 }: RepairAccountCoverageItemProps) {
-  const legacyFailure = getLegacyRepairFailure(result.errorMessage)
-  const failure = result.failure ?? result.partialFailure ?? legacyFailure
-  const feedbackMessage = failure
-    ? getRepairFailureMessage(t, failure)
-    : result.outcome === ACCOUNT_KEY_REPAIR_OUTCOMES.Skipped
-      ? getSkipReasonLabel(t, result.skipReason)
-      : result.outcome === ACCOUNT_KEY_REPAIR_OUTCOMES.Failed
-        ? getRepairFailureMessage(t, {
-            code: ACCOUNT_KEY_RESOURCE_FAILURE_CODES.Unexpected,
-            ...(result.errorMessage?.trim()
-              ? { message: result.errorMessage.trim() }
-              : {}),
-          })
-        : ""
+  const feedbackMessage = getRepairAccountFeedback(t, result)
   const hasDetails = Boolean(
     result.inventoryIssues?.length ||
-      result.requirementResults.length ||
-      result.renameResults.length,
+    result.requirementResults.length ||
+    result.renameResults.length,
   )
   const [open, setOpen] = useState(
     hasDetails && !isSuccessfulRepairOutcome(result.outcome),
@@ -276,27 +275,33 @@ function RepairAccountCoverageItem({
         <Collapsible
           open={open}
           onOpenChange={setOpen}
-          className="corners-concentric border-border overflow-hidden rounded-lg border [--corner-inset:1px]"
+          className="overflow-hidden rounded-lg border border-border [--corner-inset:1px] corners-concentric"
         >
           <CollapsibleTrigger
             aria-label={t("keyManagement:actions.detailsFor", {
               name: result.accountName,
             })}
-            className="dark:hover:bg-secondary/60 focus-visible:ring-ring/50 hover:bg-surface-subtle py-density-3 w-full rounded-[var(--corner-inner-radius)] px-3 text-left transition-colors focus-visible:ring-[3px] focus-visible:outline-none focus-visible:ring-inset data-[state=open]:rounded-b-none"
+            className="w-full rounded-[var(--corner-inner-radius)] px-3 py-density-3 text-left transition-colors hover:bg-surface-subtle focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none focus-visible:ring-inset data-[state=open]:rounded-b-none dark:hover:bg-secondary/60"
           >
             {summary}
           </CollapsibleTrigger>
-          <CollapsibleContent className="dark:border-border border-border-subtle py-density-2-5 border-t px-3">
+          <CollapsibleContent className="border-t border-border-subtle px-3 py-density-2-5 dark:border-border">
             <RepairAccountDetails result={result} t={t} />
           </CollapsibleContent>
         </Collapsible>
       ) : (
-        <div className="border-border py-density-3 rounded-lg border px-3">
+        <div className="rounded-lg border border-border px-3 py-density-3">
           {summary}
         </div>
       )}
+      {verification}
       {onContinue ? (
-        <Button size="sm" variant="outline" onClick={onContinue}>
+        <Button
+          className="mt-density-2"
+          size="sm"
+          variant="outline"
+          onClick={onContinue}
+        >
           {t("keyManagement:provisioning.continue")}
         </Button>
       ) : null}
@@ -306,6 +311,7 @@ function RepairAccountCoverageItem({
 
 /** Renders per-account repair outcomes and expandable result details. */
 export function RepairAccountCoverageList({
+  renderVerification,
   continuableAccountIds,
   onContinue,
   filteredResults,
@@ -323,10 +329,11 @@ export function RepairAccountCoverageList({
   }
 
   return (
-    <ul className="space-y-density-2 py-density-2 px-2">
+    <ul className="space-y-density-2 px-2 py-density-2">
       {filteredResults.map((result) => (
         <RepairAccountCoverageItem
           key={`${result.accountId}-${result.finishedAt}`}
+          verification={renderVerification?.(result)}
           openWhenSearching={Boolean(searchTerm.trim())}
           result={result}
           onContinue={

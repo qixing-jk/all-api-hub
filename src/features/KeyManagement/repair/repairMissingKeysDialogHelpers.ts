@@ -1,5 +1,6 @@
 import type { TFunction } from "i18next"
 
+import { hasUncertainRepairWrite } from "~/services/accounts/accountKeyAutoProvisioning/repairRecovery"
 import {
   ACCOUNT_KEY_RECONCILIATION_INVALID_REASONS,
   ACCOUNT_KEY_RECONCILIATION_INVENTORY_ISSUES,
@@ -16,6 +17,7 @@ import type {
   AccountKeyRepairInvalidResource,
   AccountKeyRepairOutcome,
   AccountKeyRepairProgress,
+  AccountKeyRepairRenameResult,
   AccountKeyRepairRequirementResult,
   AccountKeyRepairSkipReason,
 } from "~/types/accountKeyAutoProvisioning"
@@ -24,31 +26,6 @@ import {
   ACCOUNT_KEY_REPAIR_OUTCOMES,
   ACCOUNT_KEY_REPAIR_SKIP_REASONS,
 } from "~/types/accountKeyAutoProvisioning"
-
-/** Only known input blocks may continue; unresolved writes must not be replayed. */
-export function canContinueRepairWithUserInput(
-  result: AccountKeyRepairAccountResult,
-): boolean {
-  if (
-    result.failure?.code ===
-      ACCOUNT_KEY_RESOURCE_FAILURE_CODES.MutationStateUncertain ||
-    result.requirementResults.some(
-      (requirement) =>
-        requirement.outcome === ACCOUNT_KEY_RECONCILIATION_OUTCOMES.Uncertain,
-    )
-  )
-    return false
-  return (
-    result.skipReason === ACCOUNT_KEY_REPAIR_SKIP_REASONS.OneTimeKey ||
-    result.skipReason ===
-      ACCOUNT_KEY_REPAIR_SKIP_REASONS.ProvisioningUnavailable ||
-    result.requirementResults.some(
-      (requirement) =>
-        requirement.outcome ===
-        ACCOUNT_KEY_RECONCILIATION_OUTCOMES.BlockedInputRequired,
-    )
-  )
-}
 
 export const REPAIR_RESULT_VIEWS = {
   AccountCoverage: "accountCoverage",
@@ -183,6 +160,60 @@ export function getLegacyRepairFailure(
   return code && repairFailureCodes.has(code)
     ? { code: code as ResourceFailure["code"] }
     : undefined
+}
+
+const HTTP_429_MESSAGE = /\bHTTP\s+429\b/i
+const RATE_LIMIT_UPSTREAM_CODE = "429"
+
+// Older results can carry only the provider code or HTTP message.
+const isRateLimited = (error?: ResourceFailure) =>
+  error?.rateLimited ||
+  error?.upstreamCode === RATE_LIMIT_UPSTREAM_CODE ||
+  HTTP_429_MESSAGE.test(error?.message ?? "")
+
+const isRateLimitedOperation = (
+  operation: AccountKeyRepairRequirementResult | AccountKeyRepairRenameResult,
+) => "failure" in operation && isRateLimited(operation.failure)
+
+/** Keep timeout guidance alongside any later provider error on the same account. */
+export function getRepairAccountFeedback(
+  t: TFunction,
+  result: AccountKeyRepairAccountResult,
+): string {
+  const legacyFailure = getLegacyRepairFailure(result.errorMessage)
+  const failure = result.failure ?? result.partialFailure ?? legacyFailure
+  let feedback = ""
+  if (failure) {
+    feedback = getRepairFailureMessage(t, failure)
+  } else if (result.outcome === ACCOUNT_KEY_REPAIR_OUTCOMES.Skipped) {
+    feedback = getSkipReasonLabel(t, result.skipReason)
+  } else if (
+    result.outcome === ACCOUNT_KEY_REPAIR_OUTCOMES.Failed &&
+    (!result.timedOut || result.errorMessage?.trim())
+  ) {
+    feedback = getRepairFailureMessage(t, {
+      code: ACCOUNT_KEY_RESOURCE_FAILURE_CODES.Unexpected,
+      message: result.errorMessage,
+    })
+  }
+  const rateLimited =
+    HTTP_429_MESSAGE.test(feedback) ||
+    isRateLimited(result.failure) ||
+    isRateLimited(result.partialFailure) ||
+    result.requirementResults.some(isRateLimitedOperation) ||
+    result.renameResults.some(isRateLimitedOperation)
+  const guidance = result.timedOut
+    ? hasUncertainRepairWrite(result)
+      ? t("keyManagement:repairMissingKeys.timeoutGuidance")
+      : t("keyManagement:repairMissingKeys.readTimeout")
+    : ""
+  return [
+    guidance,
+    rateLimited ? t("keyManagement:repairMissingKeys.rateLimited") : "",
+    feedback,
+  ]
+    .filter(Boolean)
+    .join("\n")
 }
 
 /** Filters enabled repair results by free-text search and an optional outcome. */
@@ -404,8 +435,12 @@ export function getInvalidResourceKey(
 
 /** Derives progress bar values from repair progress totals. */
 export function getRepairProgressTotals(progress: AccountKeyRepairProgress) {
-  const eligibleTotal = progress.totals.eligibleAccounts
-  const processedTotal = progress.totals.processedAccounts
+  const eligibleTotal =
+    progress.summary.skipped > 0
+      ? progress.totals.enabledAccounts
+      : progress.totals.eligibleAccounts
+  const processedTotal =
+    progress.totals.processedAccounts + progress.summary.skipped
   const progressMax = Math.max(1, eligibleTotal)
   const progressPercent =
     eligibleTotal <= 0

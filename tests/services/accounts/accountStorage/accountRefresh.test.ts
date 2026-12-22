@@ -9,7 +9,10 @@ import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import { usageHistoryScheduler } from "~/services/history/usageHistory/scheduler"
 import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
 import { userPreferences } from "~/services/preferences/userPreferences"
+import { PROTECTION_BYPASS_USER_COMMANDS } from "~/services/protectionBypass/contracts"
 import { AuthTypeEnum, SiteHealthStatus, type SiteAccount } from "~/types"
+import { TEMP_WINDOW_REQUEST_SOURCES } from "~/types/tempWindowFetch"
+import { userCommandExecution } from "~~/tests/services/protectionBypass/fixtures"
 import { createDeferred } from "~~/tests/test-utils/deferred"
 
 vi.mock("~/services/accounts/accountStorage/accountQueries", () => ({
@@ -80,6 +83,93 @@ describe("accountRefresh usage-history coordination", () => {
     vi.mocked(getSiteTypeCapabilities).mockReturnValue({
       account: { refresh: { refreshAccount: refreshFromSite } },
     } as unknown as ReturnType<typeof getSiteTypeCapabilities>)
+  })
+
+  it("skips a refresh when the balance reservation finds a replaced account", async () => {
+    vi.mocked(accountMutations.beginBalanceRefresh).mockResolvedValueOnce(null)
+    expect(await accountRefresh.refreshAccount("acc-1", true)).toMatchObject({
+      skippedReason: "account_identity_changed",
+      refreshed: false,
+    })
+    expect(refreshFromSite).not.toHaveBeenCalled()
+    expect(usageHistoryScheduler.runAfterRefreshSync).not.toHaveBeenCalled()
+  })
+
+  it("forwards the caller's request context to each queued refresh", async () => {
+    const options = {
+      tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Background,
+      protectionBypassExecution: userCommandExecution(
+        PROTECTION_BYPASS_USER_COMMANDS.RefreshAllAccounts,
+      ),
+    }
+    const refresh = vi.spyOn(accountRefresh, "refreshAccount")
+    try {
+      await accountRefresh.refreshAllAccounts(true, options)
+      expect(refresh).toHaveBeenCalledTimes(2)
+      for (const [id, , actual] of refresh.mock.calls) {
+        expect(actual).toMatchObject(options)
+        expect(actual?.matchesBatchAccount?.(createAccount(id))).toBe(true)
+        expect(actual?.matchesBatchAccount?.(createAccount("another"))).toBe(
+          false,
+        )
+      }
+    } finally {
+      refresh.mockRestore()
+    }
+  })
+
+  it("skips a replacement account when a batch slot opens", async () => {
+    const original = createAccount("selected")
+    vi.mocked(accountQueries.getEnabledAccounts).mockResolvedValue([original])
+    vi.mocked(accountQueries.getAccountById)
+      .mockResolvedValueOnce(original)
+      .mockResolvedValueOnce({
+        ...original,
+        site_url: "https://replacement.invalid",
+      })
+    expect(await accountRefresh.refreshAllAccounts(true)).toMatchObject({
+      success: 1,
+      failed: 0,
+      refreshedCount: 0,
+    })
+    expect(refreshFromSite).not.toHaveBeenCalled()
+    expect(accountMutations.beginBalanceRefresh).not.toHaveBeenCalled()
+  })
+
+  it("bounds refresh work and replaces a finished account without waiting for the batch", async () => {
+    const accounts = Array.from({ length: 33 }, (_, index) =>
+      createAccount(String(index)),
+    )
+    vi.mocked(accountQueries.getEnabledAccounts).mockResolvedValue(accounts)
+    const hold = createDeferred<void>()
+    const first = createDeferred<void>()
+    const refresh = vi
+      .spyOn(accountRefresh, "refreshAccount")
+      .mockImplementation(async (id) => {
+        if (id === "0") {
+          await first.promise
+          throw new Error("failed refresh")
+        }
+        await hold.promise
+        return { account: createAccount(id), refreshed: true }
+      })
+    const run = accountRefresh.refreshAllAccounts(true)
+    try {
+      await vi.waitFor(() => expect(refresh).toHaveBeenCalled())
+      expect(refresh).toHaveBeenCalledTimes(32)
+      first.resolve()
+      await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(33))
+    } finally {
+      first.resolve()
+      hold.resolve()
+      await run
+      refresh.mockRestore()
+    }
+    expect(await run).toMatchObject({
+      success: 32,
+      failed: 1,
+      refreshedCount: 32,
+    })
   })
 
   it("reports check-in query failures separately from refreshed account data", async () => {

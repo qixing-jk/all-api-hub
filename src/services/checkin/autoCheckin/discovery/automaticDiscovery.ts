@@ -41,7 +41,7 @@ export async function prepareAutomaticCheckIn(input: {
     }
 
     const claim = await accountCheckInState.claimAutomaticCheckInDiscovery(
-      input.account.id,
+      input.account,
     )
     if (!claim) return { account: null, discovered: false }
     if (!claim.claimed) return { account: claim.account, discovered: false }

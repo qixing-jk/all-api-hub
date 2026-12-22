@@ -111,7 +111,6 @@ export async function runRetryCheckins(
   const attemptedAccountIds: string[] = []
   const attemptedAccounts: typeof allAccounts = []
   const outcomes: AccountCheckinExecutionOutcome[] = []
-  const accountIdsToRefresh: string[] = []
   let successfulAttemptCount = 0
   const loginProviderOwners =
     await accountCheckinRunWorkflow.resolveLoginProviderOwners(allAccounts)
@@ -168,7 +167,7 @@ export async function runRetryCheckins(
     outcomes.push(outcome)
   }
 
-  const publish = ({
+  const publish = async ({
     outcomes: verified,
     changedSubjects,
   }: VerifiedCheckinGrants) => {
@@ -180,18 +179,12 @@ export async function runRetryCheckins(
       if (isSuccessfulCheckinStatus(outcome.result.status)) {
         if (!outcome.reused) successfulAttemptCount++
       }
-      if (
-        !outcome.reused &&
-        outcome.result.status === CHECKIN_RESULT_STATUS.SUCCESS
-      ) {
-        accountIdsToRefresh.push(outcome.result.accountId)
-      }
     }
 
     // Derived from the stored status inside the update so a run that persisted
     // while this one was executing is not reverted. The result carries what was
     // persisted to the notifications and analytics below.
-    return autoCheckinStorage.updateStatus((current) => {
+    const stored = await autoCheckinStorage.updateStatus((current) => {
       const currentResults = selectCurrentRunResults(
         current?.perAccount,
         updates,
@@ -246,9 +239,12 @@ export async function runRetryCheckins(
         },
       }
     })
+    return { verified, stored }
   }
-  const { ok: persisted, result: retryOutcome } =
-    await withVerifiedCheckinGrants(attemptedAccounts, outcomes, publish)
+  const {
+    verified,
+    stored: { ok: persisted, result: retryOutcome },
+  } = await withVerifiedCheckinGrants(attemptedAccounts, outcomes, publish)
 
   await accountCheckinRunWorkflow.recordStarPromotionCheckinSuccesses(
     successfulAttemptCount,
@@ -263,7 +259,7 @@ export async function runRetryCheckins(
     .map((result) => result.accountId)
 
   await accountCheckinRunWorkflow.refreshAccountsAfterSuccessfulCheckins({
-    accountIds: accountIdsToRefresh,
+    outcomes: verified,
     force: true,
     tempWindowRequestSource,
     protectionBypassExecution,

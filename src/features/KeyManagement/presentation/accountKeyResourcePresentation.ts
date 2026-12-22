@@ -350,6 +350,38 @@ function nativeCardFacts(
   }
 }
 
+/** Share provider group and billing channel labels with repair verification. */
+export function getAccountKeyContextFact(
+  facts: AccountKeyResourceFacts,
+  t: TFunction,
+) {
+  const group = facts.displayFacts?.find(
+    (fact) =>
+      fact.kind === ACCOUNT_KEY_DISPLAY_FACT_KINDS.Group ||
+      fact.kind === ACCOUNT_KEY_DISPLAY_FACT_KINDS.Channels,
+  )
+  if (!group) return
+  const value = displayText(group.value)
+  if (group.kind === ACCOUNT_KEY_DISPLAY_FACT_KINDS.Channels) {
+    return {
+      id: group.kind,
+      label: t("keyManagement:keyDetails.channels"),
+      value: group.usesDefault
+        ? `${t("keyManagement:keyDetails.defaultChannels")}${group.value.length ? ` (${value})` : ""}`
+        : value || t("common:labels.notAvailable"),
+    }
+  }
+  return {
+    id: group.kind,
+    label: t("keyManagement:keyDetails.group"),
+    value:
+      value ||
+      (group.emptyValue === ACCOUNT_KEY_GROUP_EMPTY_VALUES.AccountGroup
+        ? t("keyManagement:keyDetails.followsAccountGroup")
+        : t("keyManagement:keyDetails.ungrouped")),
+  }
+}
+
 const nativeKeyResourceCardAdapter: AccountKeyResourceCardAdapter = {
   buildPresentation(row, t, options) {
     const base = genericKeyResourceCardAdapter.buildPresentation(
@@ -357,30 +389,7 @@ const nativeKeyResourceCardAdapter: AccountKeyResourceCardAdapter = {
       t,
       options,
     )
-    const group = row.facts.displayFacts?.find(
-      (fact) =>
-        fact.kind === ACCOUNT_KEY_DISPLAY_FACT_KINDS.Group ||
-        fact.kind === ACCOUNT_KEY_DISPLAY_FACT_KINDS.Channels,
-    )
-    const contextFact = group
-      ? group.kind === ACCOUNT_KEY_DISPLAY_FACT_KINDS.Channels
-        ? {
-            id: "channels",
-            label: t("keyManagement:keyDetails.channels"),
-            value: group.usesDefault
-              ? `${t("keyManagement:keyDetails.defaultChannels")}${group.value.length ? ` (${displayText(group.value)})` : ""}`
-              : displayText(group.value) || t("common:labels.notAvailable"),
-          }
-        : {
-            id: "group",
-            label: t("keyManagement:keyDetails.group"),
-            value:
-              displayText(group.value) ||
-              (group.emptyValue === ACCOUNT_KEY_GROUP_EMPTY_VALUES.AccountGroup
-                ? t("keyManagement:keyDetails.followsAccountGroup")
-                : t("keyManagement:keyDetails.ungrouped")),
-          }
-      : undefined
+    const contextFact = getAccountKeyContextFact(row.facts, t)
     const secretActions = secretActionPolicy({
       hasAssociatedSecret: options.hasAssociatedSecret,
       recoverable:
