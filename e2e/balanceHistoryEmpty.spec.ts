@@ -133,8 +133,10 @@ test("balance history guidance across account and report states", async ({
     paused,
     title,
   } of scenes) {
+    // A hash change reuses the options page and can retain the previous
+    // accounts and preferences. Boot it only after the next scene is seeded.
     if (scene !== "absent")
-      await page.goto(`chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}`)
+      await page.goto(`chrome-extension://${extensionId}/manifest.json`)
     const { accounts, store } = createBalanceHistoryPreview(
       empty ? "empty" : "mixed",
     )
