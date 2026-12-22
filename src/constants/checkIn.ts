@@ -44,6 +44,7 @@ export const AUTO_CHECKIN_METHOD_IDS = {
   RelayForDailyCheckIn: "relayfor:daily-checkin",
   DayaDailyCheckIn: "daya:daily-checkin",
   PmApiDailyCheckIn: "pmapi:daily-checkin",
+  GugugaDailyCheckIn: "guguga:daily-checkin",
   BaiApiDailyCheckIn: "bai-api:daily-checkin",
   ApiKeyCasaDailyCheckIn: "apikey-casa:daily-checkin",
   HubwayDailyCheckIn: "hubway:daily-checkin",
