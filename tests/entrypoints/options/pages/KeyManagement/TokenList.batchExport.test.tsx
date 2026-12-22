@@ -588,6 +588,41 @@ describe("TokenList batch export selection", () => {
     expect(screen.getByRole("checkbox", { name: "Token 1" })).toBeChecked()
   })
 
+  it("distinguishes same-name keys in Kilo and keeps both selected after cancel", async () => {
+    const user = userEvent.setup()
+    const tokens = [token1, { ...token2, name: token1.name, key: "sk-second" }]
+    renderTokenList({ tokens, filteredTokens: tokens })
+    await user.click(
+      await screen.findByRole("checkbox", {
+        name: "keyManagement:batchManagedSiteExport.selection.visible",
+      }),
+    )
+    await user.click(
+      screen.getByRole("button", {
+        name: "apiCredentialProfiles:grouping.batchKilo",
+      }),
+    )
+    const dialog = await screen.findByRole("dialog", {
+      name: "exportTools:kiloCode.title",
+    })
+    for (const ordinal of [1, 2]) {
+      const name = `Account 1 - Token 1 (example.com) #${ordinal}`
+      expect(within(dialog).getByText(name)).toBeVisible()
+      expect(
+        within(dialog).getByRole("combobox", {
+          name: `exportTools:kiloCode.labels.providerProtocol ${name}`,
+        }),
+      ).toBeVisible()
+    }
+    await user.click(
+      within(dialog).getByRole("button", { name: "common:actions.cancel" }),
+    )
+    expect(dialog).not.toBeInTheDocument()
+    expect(
+      screen.getAllByRole("checkbox", { name: "Token 1", checked: true }),
+    ).toHaveLength(2)
+  })
+
   const serviceKeyList = (key: string) => {
     const site = createAccount({
       id: "shared",
