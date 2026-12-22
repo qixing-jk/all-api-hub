@@ -77,9 +77,12 @@ describe("registered check-in feedback status routes", () => {
       SITE_TYPES.SUB2API,
       "https://www.xishuapi.com",
     )
-    expect(
-      routes.filter(({ path }) => path.startsWith("/api/v1/activities")),
-    ).toEqual([{ path: "/api/v1/activities?timezone=Asia%2FSingapore" }])
+    expect(routes).toContainEqual({
+      path: "/api/v1/activities?timezone=Asia%2FSingapore",
+    })
+    expect(routes.map(({ path }) => path.split("?")[0])).not.toContain(
+      "/api/v1/activities/check-in",
+    )
   })
   it("uses Gogogo's status route without a timezone query", () => {
     expect(
@@ -158,6 +161,8 @@ describe("registered check-in feedback status routes", () => {
         "/api/v1/welfare/profile",
         "/api/v1/user/checkin",
         "/api/v1/check-in",
+        "/api/v1/activities/checkin",
+        "/api/v1/activities",
         "/api/v1/daily-rewards/checkin/status",
         "/api/v1/redeem/checkin",
       ]),

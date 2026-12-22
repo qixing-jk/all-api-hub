@@ -27,7 +27,11 @@ import { executeAccountCheckin } from "~/services/checkin/autoCheckin/execution/
 import { canAutomaticallyRetryCheckinResult } from "~/services/checkin/autoCheckin/execution/resultPolicy"
 import { executeSelectedCheckIn } from "~/services/checkin/autoCheckin/methods"
 import { gogogoProvider } from "~/services/checkin/autoCheckin/providers/gogogo"
-import { AUTO_CHECKIN_METHOD_DEFINITIONS } from "~/services/checkin/autoCheckin/providers/registry"
+import { gugugaProvider } from "~/services/checkin/autoCheckin/providers/guguga"
+import {
+  AUTO_CHECKIN_METHOD_DEFINITIONS,
+  isCheckInMethodId,
+} from "~/services/checkin/autoCheckin/providers/registry"
 import { toSub2ApiCheckInStatus } from "~/services/checkin/autoCheckin/providers/sub2apiShared"
 import { xishuApiProvider } from "~/services/checkin/autoCheckin/providers/xishuApi"
 import { refreshSelectedStatus } from "~/services/checkin/autoCheckin/scheduling/refresh"
@@ -111,6 +115,35 @@ const linxiProtocol = {
   }),
 } satisfies HttpCheckInProtocol
 
+const gugugaParticipation = () => ({
+  participation_date: getDayKeyFromUnixSeconds(
+    Date.now() / 1000,
+    "Asia/Shanghai",
+  ),
+  outcome: {
+    checkin: { streak_days: 3, expires_at: "2030-01-01T00:00:00+08:00" },
+    reward_balance: "0.08765432",
+  },
+})
+
+const gugugaProtocol = {
+  name: "GuGuGa",
+  methodId: AUTO_CHECKIN_METHOD_IDS.GugugaDailyCheckIn,
+  statusPath: "/api/v1/activities/checkin",
+  claimPath: "/api/v1/activities/109/participate",
+  status: (checked: boolean) => ({
+    id: 109,
+    enabled: true,
+    type: "daily_checkin",
+    configuration_version: 4,
+    checkin: { rules: { reward_mode: "legacy" } },
+    can_participate: !checked,
+    server_time: new Date(Date.now()).toISOString(),
+    today_result: checked ? gugugaParticipation() : null,
+  }),
+  receipt: () => ({ participation: gugugaParticipation() }),
+} satisfies HttpCheckInProtocol
+
 const xishuStatus = (checked: boolean) => ({
   today: formatLocalDayKey(new Date()),
   config: { enabled: true, checkin_enabled: true },
@@ -130,6 +163,7 @@ const xishuProtocol = {
 } as const satisfies HttpCheckInProtocol
 
 const protocols = [
+  gugugaProtocol,
   xishuProtocol,
   {
     name: "VC",
@@ -699,10 +733,7 @@ const discover = (account: SiteAccount) =>
   discoverCheckInMethods({ account, config: buildCheckInConfig() })
 
 /** Run through the account write and reload the normalized status from storage. */
-async function executeStoredCheckIn(
-  account: SiteAccount,
-  methodId: CheckInMethodId = gogogoProtocol.methodId,
-) {
+async function executeStoredCheckIn(account: SiteAccount) {
   account.configVersion = CURRENT_CONFIG_VERSION
   await accountConfigStore.mutate((config) => {
     config.accounts = [account]
@@ -717,6 +748,9 @@ async function executeStoredCheckIn(
   )
   const saved = await accountQueries.getAccountById(account.id)
   if (!saved) throw new Error("Expected a stored check-in account")
+  const { methodId } = account.checkIn.selection
+  if (!isCheckInMethodId(methodId))
+    throw new Error("Expected a selected method")
   return {
     history,
     display: getSiteCheckInDisplayState({
@@ -733,6 +767,281 @@ async function executeStoredCheckIn(
     saved: saved.checkIn.methodKnowledge.methods[methodId]?.status,
   }
 }
+
+describe("GuGuGa activities", () => {
+  it("uses a direct admission once and preserves undated credit when readback fails", async () => {
+    const { trace, result } = await withHttpSite(
+      {
+        ...gugugaProtocol,
+        status: (checked) => (checked ? {} : gugugaProtocol.status(false)),
+        receipt: () => ({
+          participation: {
+            ...gugugaParticipation(),
+            activity_id: 109,
+            outcome: { reward_balance: "0.25", checkin: { streak_days: 1 } },
+          },
+        }),
+      },
+      SCENARIOS.Healthy,
+      async (account) => {
+        const proof = await gugugaProvider.getStatus!({
+          account,
+          observedAt: Date.now(),
+        })
+        if (proof?.outcome !== "known")
+          throw new Error("Expected activity admission")
+        const context = { ...executionContext(), statusProof: proof }
+        const claim = await gugugaProvider.checkIn(account, context)
+        const replay = await gugugaProvider.checkIn(account, context)
+        return { claim, replay }
+      },
+    )
+    expect(trace).toEqual([
+      "GET " + gugugaProtocol.statusPath,
+      "POST " + gugugaProtocol.claimPath,
+      "GET " + gugugaProtocol.statusPath,
+    ])
+    expect(result.claim).toMatchObject({
+      status: "success",
+      awards: [{ amount: { value: "0.25" }, validity: { kind: "unknown" } }],
+    })
+    expect(result.replay).toMatchObject({
+      status: "failed",
+      reasonCode: "status_unavailable",
+    })
+  })
+
+  it("dates a delayed readback of a lost claim to the original Shanghai day", async () => {
+    const started = Date.parse("2026-12-22T23:59:59.500+08:00")
+    const clock = vi.spyOn(Date, "now").mockReturnValue(started)
+    const { result, trace } = await withHttpSite(
+      {
+        ...gugugaProtocol,
+        status: (checked) => {
+          const status = gugugaProtocol.status(checked)
+          if (checked) clock.mockReturnValue(started + 1000)
+          return status
+        },
+        receipt: () => ({}),
+      },
+      SCENARIOS.Healthy,
+      executeStoredCheckIn,
+    )
+    expect(trace).toEqual([
+      "GET " + gugugaProtocol.statusPath,
+      "POST " + gugugaProtocol.claimPath,
+      "GET " + gugugaProtocol.statusPath,
+    ])
+    expect(result.history).toMatchObject({
+      status: "success",
+      siteDay: "2026-12-22",
+    })
+    expect(result.eligible).toBe(true)
+  })
+
+  it("rechecks admission after Shanghai midnight and only claims the new activity", async () => {
+    const started = Date.parse("2026-12-22T23:59:59.500+08:00")
+    const clock = vi.spyOn(Date, "now").mockReturnValue(started)
+    let firstRead = true
+    const { result, trace } = await executeHttpScenario(
+      {
+        ...gugugaProtocol,
+        status: (checked) => {
+          const status = gugugaProtocol.status(checked)
+          if (!firstRead) return status
+          firstRead = false
+          clock.mockReturnValue(started + 1000)
+          return { ...status, id: 108 }
+        },
+      },
+      SCENARIOS.Healthy,
+    )
+    expect(trace).toEqual([
+      "GET " + gugugaProtocol.statusPath,
+      "GET " + gugugaProtocol.statusPath,
+      "POST " + gugugaProtocol.claimPath,
+      "GET " + gugugaProtocol.statusPath,
+    ])
+    expect(result).toMatchObject({
+      kind: "executed",
+      result: { status: "success" },
+    })
+  })
+
+  it("keeps a late receipt on the submitted Shanghai day and leaves tomorrow eligible", async () => {
+    const submitted = Date.parse("2026-12-22T23:59:59.500+08:00")
+    const received = submitted + 1000
+    const clock = vi.spyOn(Date, "now").mockReturnValue(submitted)
+    const { result, trace } = await withHttpSite(
+      {
+        ...gugugaProtocol,
+        status: () => gugugaProtocol.status(false),
+        receipt: () => {
+          const receipt = gugugaProtocol.receipt()
+          clock.mockReturnValue(received)
+          return receipt
+        },
+      },
+      SCENARIOS.Healthy,
+      executeStoredCheckIn,
+    )
+    expect(trace).toEqual([
+      "GET " + gugugaProtocol.statusPath,
+      "POST " + gugugaProtocol.claimPath,
+      "GET " + gugugaProtocol.statusPath,
+    ])
+    expect(result.history).toMatchObject({
+      status: "success",
+      siteDay: "2026-12-22",
+      timestamp: received,
+      accountStateDurability: "persisted",
+    })
+    expect(result.saved).toMatchObject({
+      today: "checked",
+      evidence: { source: "execution", observedAt: submitted },
+    })
+    expect(result.display).toMatchObject({ kind: "outdated" })
+    expect(result.eligible).toBe(true)
+  })
+
+  it("selects only from a read-only probe on a neutral origin", async () => {
+    const { trace, result } = await withHttpSite(
+      gugugaProtocol,
+      SCENARIOS.Healthy,
+      discover,
+    )
+    expect(trace.every((call) => call.startsWith("GET "))).toBe(true)
+    expect(result.decision).toEqual({
+      outcome: "resolved",
+      methodId: gugugaProtocol.methodId,
+    })
+  })
+  it.each([
+    { type: "lucky_wheel" },
+    { id: "../other" },
+    { configuration_version: 1.5 },
+    { server_time: "2000-01-01T12:00:00+08:00" },
+    { server_time: "2099-01-01T12:00:00+08:00" },
+    { today_result: { ...gugugaParticipation(), activity_id: 108 } },
+    { checkin: null },
+    { can_participate: false },
+    { enabled: false },
+    { today_result: {} },
+    {
+      today_result: {
+        ...gugugaParticipation(),
+        participation_date: "2000-01-01",
+      },
+    },
+  ])("never participates when the status is unsafe: %j", async (patch) => {
+    const { trace, result } = await executeHttpScenario(
+      {
+        ...gugugaProtocol,
+        status: () => ({ ...gugugaProtocol.status(false), ...patch }),
+      },
+      SCENARIOS.Healthy,
+    )
+    expect(trace).toEqual(["GET " + gugugaProtocol.statusPath])
+    expect(result.kind).not.toBe("executed")
+  })
+  it("does not substitute an estimated amount for a missing grant", async () => {
+    const { result } = await executeHttpScenario(
+      {
+        ...gugugaProtocol,
+        status: (checked) => ({
+          ...gugugaProtocol.status(checked),
+          today_result: checked
+            ? {
+                ...gugugaParticipation(),
+                outcome: { checkin: { streak_days: 3 } },
+              }
+            : null,
+        }),
+        receipt: () => ({
+          participation: {
+            ...gugugaParticipation(),
+            outcome: { checkin: { streak_days: 3 } },
+          },
+        }),
+      },
+      SCENARIOS.Healthy,
+    )
+    expect(result).toMatchObject({
+      kind: "executed",
+      result: { status: "success" },
+    })
+    if (result.kind === "executed") expect(result.result.awards).toBeUndefined()
+  })
+  it("does not confirm a lost claim from another activity", async () => {
+    const { result } = await executeHttpScenario(
+      {
+        ...gugugaProtocol,
+        status: (checked) => ({
+          ...gugugaProtocol.status(checked),
+          id: checked ? 110 : 109,
+        }),
+      },
+      SCENARIOS.PostMalformedAfterGrant,
+    )
+    expect(result).toMatchObject({
+      kind: "executed",
+      result: { status: "uncertain", retryable: false },
+    })
+  })
+  it("does not attribute a stale receipt or replay when readback cannot confirm the grant", async () => {
+    const { trace, result } = await executeHttpScenario(
+      {
+        ...gugugaProtocol,
+        status: () => gugugaProtocol.status(false),
+        receipt: () => ({
+          participation: {
+            ...gugugaParticipation(),
+            participation_date: "2000-01-01",
+          },
+        }),
+      },
+      SCENARIOS.Healthy,
+    )
+    expect(trace).toEqual([
+      "GET " + gugugaProtocol.statusPath,
+      "POST " + gugugaProtocol.claimPath,
+      "GET " + gugugaProtocol.statusPath,
+    ])
+    expect(result).toMatchObject({
+      kind: "executed",
+      result: { retryable: false },
+    })
+    if (result.kind === "executed") {
+      expect(result.result.status).not.toBe("success")
+      expect(result.result.awards).toBeUndefined()
+    }
+  })
+  it("retains the exact expiring award separately from wallet funds", async () => {
+    const { result } = await executeHttpScenario(
+      gugugaProtocol,
+      SCENARIOS.Healthy,
+    )
+    expect(result).toMatchObject({
+      kind: "executed",
+      result: {
+        status: "success",
+        awards: [
+          {
+            target: "wallet",
+            scope: { walletId: "guguga:checkin_reward_balance" },
+            kind: "gift-credit",
+            amount: { status: "known", value: "0.08765432" },
+            asset: { kind: "currency", code: "USD" },
+            validity: {
+              kind: "expires",
+              at: Date.parse("2030-01-01T00:00:00+08:00"),
+            },
+          },
+        ],
+      },
+    })
+  })
+})
 
 describe("Xishu API daily check-in over HTTP", () => {
   const proof = (periodKey?: string) =>
@@ -878,7 +1187,7 @@ describe("Xishu API daily check-in over HTTP", () => {
       SCENARIOS.Renew,
       (account) => {
         account.sub2apiAuth = { refreshToken: "fixture-refresh" }
-        return executeStoredCheckIn(account, xishuProtocol.methodId)
+        return executeStoredCheckIn(account)
       },
     )
     const message = "Members only. [REDACTED] [REDACTED] [REDACTED] [REDACTED]"
@@ -1898,6 +2207,7 @@ describe.each(protocols)("$name check-in over HTTP", (protocol) => {
         : []
   const afterClaim =
     protocol.methodId === AUTO_CHECKIN_METHOD_IDS.XingchiDailyCheckIn ||
+    protocol.methodId === gugugaProtocol.methodId ||
     protocol.methodId === gogogoProtocol.methodId
       ? [get]
       : []
@@ -2018,7 +2328,20 @@ describe.each(protocols)("$name check-in over HTTP", (protocol) => {
       kind: "executed",
       result: { status: "success" },
     })
-    expect(result).not.toHaveProperty("result.awards")
+    if (protocol.methodId === gugugaProtocol.methodId) {
+      expect(result).toMatchObject({
+        result: {
+          awards: [
+            {
+              amount: {
+                value: "0.08765432",
+                source: { inputs: ["today_result.outcome.reward_balance"] },
+              },
+            },
+          ],
+        },
+      })
+    } else expect(result).not.toHaveProperty("result.awards")
   })
   it.each([SCENARIOS.Forbidden, SCENARIOS.RateLimited] as const)(
     "leaves authentication alone for a %s status",
