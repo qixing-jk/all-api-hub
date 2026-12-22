@@ -928,16 +928,34 @@ describe("ModelKeyDialog", () => {
   it("waits for the returned reference rather than accepting an unrelated compatible key", async () => {
     const token = { ...TOKEN, id: 8, name: "Returned key" }
     const creation = buildNewApiKeyCreationResult(ACCOUNT, token)
+    const pending = createDeferred<AccountKeyCreationResult>()
     fetchAccountTokensMock
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([{ ...TOKEN, id: 9, name: "Other key" }])
       .mockResolvedValueOnce([token])
-    createKeyMock.mockResolvedValue({ ref: creation.ref, facts: null })
+    createKeyMock.mockReturnValue(pending.promise)
     await beginCreate(ACCOUNT)
-    await waitFor(() => expect(fetchAccountTokensMock).toHaveBeenCalledTimes(3))
+
+    // Keep the click on real timers and run the 1s retry on a controlled clock.
+    vi.useFakeTimers()
+    try {
+      await act(async () => {
+        pending.resolve({ ref: creation.ref, facts: null })
+        await vi.runAllTimersAsync()
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+
+    expect(fetchAccountTokensMock).toHaveBeenCalledTimes(3)
     expect(
-      await screen.findByRole("button", { name: "common:actions.copyKey" }),
-    ).toBeVisible()
+      screen.getByRole("combobox", { name: "modelList:keyDialog.selectLabel" }),
+    ).toHaveTextContent("Returned key")
+    const copyButton = screen.getByRole("button", {
+      name: "common:actions.copyKey",
+    })
+    expect(copyButton).toBeVisible()
+    expect(copyButton).toBeEnabled()
     expect(completeProductAnalyticsActionMock).toHaveBeenCalledWith(
       PRODUCT_ANALYTICS_RESULTS.Success,
     )
