@@ -56,8 +56,16 @@ import {
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
 
 describe("dailyBatch", () => {
-  it.each(["manual retry", "batch", "same identity", "read unavailable"])(
-    "keeps a late grant with its original subject after a failed status write (%s)",
+  it.each([
+    "manual retry",
+    "batch",
+    "same identity",
+    "read unavailable",
+    "after manual write",
+    "after batch write",
+    "after retry write",
+  ])(
+    "checks a late grant against the account before publishing history (%s)",
     async (run) => {
       const methodId = AUTO_CHECKIN_METHOD_IDS.OpenMindsDailyCheckIn
       const account = buildSiteAccount({
@@ -89,17 +97,24 @@ describe("dailyBatch", () => {
       resolveProviderForTest.mockReturnValue({
         getReadiness: () => ({ ready: true }),
       })
-      const readback = run === "batch"
+      const afterWrite = run.startsWith("after")
+      const readback = run === "batch" || run === "after batch write"
       const writer = readback
         ? mockedAccountStorage.prepareAccountForSelectedCheckIn
         : mockedAccountStorage.markAccountAsSiteCheckedIn
-      writer.mockResolvedValueOnce(readback ? null : false)
-      mockedMethods.executeSelectedCheckIn.mockImplementationOnce(async () => {
+      writer.mockImplementationOnce(async () => {
         const latest = structuredClone(account)
         if (run !== "same identity") latest.account_info.id = "other-user"
-        mockedAccountStorage.getAccountById.mockResolvedValueOnce(
+        mockedAccountStorage.getAllAccounts.mockResolvedValue(
+          run === "read unavailable" ? [] : [latest],
+        )
+        mockedAccountStorage.getAccountById.mockResolvedValue(
           run === "read unavailable" ? null : latest,
         )
+        if (afterWrite) return readback ? account : true
+        return readback ? null : false
+      })
+      mockedMethods.executeSelectedCheckIn.mockImplementationOnce(async () => {
         return {
           kind: "executed",
           methodId,
@@ -123,7 +138,28 @@ describe("dailyBatch", () => {
           completedAt: Date.now(),
         }
       })
-      if (run === "batch")
+      if (run === "after retry write") {
+        mockedAccountStorage.getAccountById.mockResolvedValueOnce(account)
+        mockedUserPreferences.getPreferences.mockResolvedValue({
+          autoCheckin: {
+            ...DEFAULT_PREFERENCES.autoCheckin!,
+            globalEnabled: true,
+            retryStrategy: {
+              enabled: true,
+              maxAttemptsPerDay: 3,
+              intervalMinutes: 30,
+            },
+          },
+        })
+        schedulerTestState.storedStatus = {
+          retryState: {
+            day: formatLocalDayKey(),
+            pendingAccountIds: [account.id],
+            attemptsByAccount: { [account.id]: 1 },
+          },
+        }
+        await (autoCheckinScheduler as any).runRetryCheckins()
+      } else if (readback)
         await runCheckinsForTest({ runType: AUTO_CHECKIN_RUN_TYPE.MANUAL })
       else await retryAccountForTest(account.id)
       expect(writer).toHaveBeenCalledOnce()

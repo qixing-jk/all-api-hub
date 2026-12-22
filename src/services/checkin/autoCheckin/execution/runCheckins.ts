@@ -6,7 +6,10 @@ import {
   getAccountCheckInAttribution,
   resolveSelectedCheckInMethod,
 } from "~/services/checkin/autoCheckin/discovery/inspection"
-import { isAutomaticExecutionEnabled } from "~/services/checkin/autoCheckin/execution/accountExecution"
+import {
+  isAutomaticExecutionEnabled,
+  revalidateCheckinGrants,
+} from "~/services/checkin/autoCheckin/execution/accountExecution"
 import { isRetryableCheckinResult } from "~/services/checkin/autoCheckin/execution/resultPolicy"
 import { accountCheckinRunWorkflow } from "~/services/checkin/autoCheckin/execution/runAccountWorkflow"
 import {
@@ -437,7 +440,7 @@ export async function runCheckins(options: {
     let failedCount = 0
     let uncertainCount = 0
 
-    const checkinOutcomes = await accountCheckinRunWorkflow.runAccountCheckins({
+    const attempts = await accountCheckinRunWorkflow.runAccountCheckins({
       accounts: runnableAccounts,
       accountDisplayNameById,
       tempWindowRequestSource,
@@ -449,6 +452,10 @@ export async function runCheckins(options: {
       expectedMethodIdsByAccount: options.expectedMethodIdsByAccount,
     })
 
+    const checkinOutcomes = await revalidateCheckinGrants(
+      runnableAccounts,
+      attempts,
+    )
     for (const outcome of checkinOutcomes) {
       results[outcome.result.accountId] = outcome.result
       if (isSuccessfulCheckinStatus(outcome.result.status)) {
@@ -485,13 +492,6 @@ export async function runCheckins(options: {
     const updatedAccountIds = checkinOutcomes
       .filter((outcome) => isSuccessfulCheckinStatus(outcome.result.status))
       .map((outcome) => outcome.result.accountId)
-
-    await accountCheckinRunWorkflow.recordStarPromotionCheckinSuccesses(
-      checkinOutcomes.filter(
-        (outcome) =>
-          !outcome.reused && isSuccessfulCheckinStatus(outcome.result.status),
-      ).length,
-    )
 
     const accountIdsToRefresh = checkinOutcomes
       .filter(
@@ -579,6 +579,13 @@ export async function runCheckins(options: {
       })
     const mergedSummary = runOutcome?.mergedSummary ?? currentRunSummary
     const retryPendingAfter = runOutcome?.retryPendingAfter ?? 0
+
+    await accountCheckinRunWorkflow.recordStarPromotionCheckinSuccesses(
+      checkinOutcomes.filter(
+        (outcome) =>
+          !outcome.reused && isSuccessfulCheckinStatus(outcome.result.status),
+      ).length,
+    )
 
     await accountCheckinRunWorkflow.refreshAccountsAfterSuccessfulCheckins({
       accountIds: accountIdsToRefresh,

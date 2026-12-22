@@ -68,6 +68,46 @@ export type AccountCheckinExecutionOutcome = {
   reused?: true
 }
 
+/** Check the execution subjects once per batch, just before publishing history. */
+export async function revalidateCheckinGrants(
+  accounts: readonly SiteAccount[],
+  outcomes: AccountCheckinExecutionOutcome[],
+): Promise<AccountCheckinExecutionOutcome[]> {
+  if (!outcomes.some(({ result }) => result.awards?.length)) return outcomes
+  const original = new Map(accounts.map((account) => [account.id, account]))
+  const latest = new Map(
+    (await accountQueries.getAllAccounts()).map((account) => [
+      account.id,
+      account,
+    ]),
+  )
+  return outcomes.map((outcome) => {
+    const { accountId, accountName, awards, timestamp } = outcome.result
+    const before = original.get(accountId)
+    const current = latest.get(accountId)
+    // A storage read failure alone must not erase a confirmed grant.
+    if (
+      !awards?.length ||
+      !before ||
+      !current ||
+      hasSameAccountRequestIdentity(current, before)
+    )
+      return outcome
+    const reasonCode = AUTO_CHECKIN_SKIP_REASON.ACCOUNT_UNAVAILABLE
+    return {
+      ...outcome,
+      result: {
+        accountId,
+        accountName,
+        timestamp,
+        status: CHECKIN_RESULT_STATUS.SKIPPED,
+        reasonCode,
+        messageKey: getAutoCheckinSkipReasonTranslationKey(reasonCode),
+      },
+    }
+  })
+}
+
 /** Confirmation owns grant-day attribution; observation time still orders result history. */
 function getConfirmedSiteAttribution(
   methodId: CheckInMethodId,
@@ -383,22 +423,6 @@ export async function executeAccountCheckin(
             ...(resetTimeZone ? { resetTimeZone } : {}),
           },
         )
-      }
-      // A rejected write may mean the local entry now represents someone else.
-      // A storage failure alone must not erase a confirmed grant.
-      if (persisted === false && result.awards?.length) {
-        const latest = await accountQueries.getAccountById(account.id)
-        if (latest && !hasSameAccountRequestIdentity(latest, account)) {
-          const reasonCode = AUTO_CHECKIN_SKIP_REASON.ACCOUNT_UNAVAILABLE
-          return {
-            result: buildResult(CHECKIN_RESULT_STATUS.SKIPPED, {
-              reasonCode,
-              messageKey: getAutoCheckinSkipReasonTranslationKey(reasonCode),
-              timestamp,
-            }),
-            ...(execution.reused ? { reused: true } : {}),
-          }
-        }
       }
       result.accountStateDurability =
         persisted === false

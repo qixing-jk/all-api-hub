@@ -1,6 +1,10 @@
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { buildAccountDisplayNameMap } from "~/services/accounts/utils/accountDisplayName"
 import { logger } from "~/services/checkin/autoCheckin/diagnostics"
+import {
+  revalidateCheckinGrants,
+  type AccountCheckinExecutionOutcome,
+} from "~/services/checkin/autoCheckin/execution/accountExecution"
 import { accountCheckinRunWorkflow } from "~/services/checkin/autoCheckin/execution/runAccountWorkflow"
 import type { AutoCheckinRetryScheduling } from "~/services/checkin/autoCheckin/execution/runContracts"
 import {
@@ -103,6 +107,8 @@ export async function runRetryCheckins(
 
   const updates: Record<string, CheckinAccountResult> = {}
   const attemptedAccountIds: string[] = []
+  const attemptedAccounts: typeof allAccounts = []
+  const outcomes: AccountCheckinExecutionOutcome[] = []
   const accountIdsToRefresh: string[] = []
   let successfulAttemptCount = 0
   const loginProviderOwners =
@@ -156,6 +162,15 @@ export async function runRetryCheckins(
         loginProviderOwners,
       },
     )
+    attemptedAccounts.push(account)
+    outcomes.push(outcome)
+  }
+
+  for (const outcome of await revalidateCheckinGrants(
+    attemptedAccounts,
+    outcomes,
+  )) {
+    const { accountId } = outcome.result
     // This account spent one of the day's attempts, whatever the outcome.
     if (!outcome.reused) attemptedAccountIds.push(accountId)
     updates[accountId] = outcome.result
