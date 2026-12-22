@@ -61,6 +61,10 @@ import {
   GOGOGO_CHECK_IN_STATUS_ENDPOINT,
 } from "~/services/apiService/sub2api/checkin/gogogoCheckInProtocol"
 import {
+  createGugugaCheckInStatusEndpoint,
+  GUGUGA_CHECK_IN_TIME_ZONE,
+} from "~/services/apiService/sub2api/checkin/gugugaCheckInProtocol"
+import {
   createHiyoCheckInStatusEndpoint,
   resolveHiyoCheckInTimezone,
 } from "~/services/apiService/sub2api/checkin/hiyoCheckInProtocol"
@@ -184,6 +188,7 @@ type CheckInMethodSourceNameKey = `methods.sources.${
   | "vc"
   | "tokenFuture"
   | "freeGg"
+  | "guguga"
   | "openMinds"
   | "baiApi"
   | "sub2apiPro"
@@ -261,6 +266,7 @@ export const NON_REPEAT_SAFE_CHECKIN_METHOD_IDS: ReadonlySet<CheckInMethodId> =
     // Linxi deployments may require a manual security step; never queue a retry.
     AUTO_CHECKIN_METHOD_IDS.LinxiDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.GogogoDailyCheckIn,
+    AUTO_CHECKIN_METHOD_IDS.GugugaDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.XingyaDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.ApiKeyCasaDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.HubwayDailyCheckIn,
@@ -1018,6 +1024,25 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
       {
         path: createBaiApiCheckInStatusEndpoint(resolveBaiApiCheckInTimezone()),
       },
+    ],
+    legacy: false,
+    newAccountCompatibility: false,
+  },
+  [AUTO_CHECKIN_METHOD_IDS.GugugaDailyCheckIn]: {
+    id: AUTO_CHECKIN_METHOD_IDS.GugugaDailyCheckIn,
+    siteTypes: [SITE_TYPES.SUB2API],
+    discoveryOrigins: ["https://v2.aicode2api.cc"],
+    unknownDiscoveryPriority: CHECK_IN_DISCOVERY_PRIORITIES.Generic,
+    nativePagePath: "/activities",
+    resetTimeZone: GUGUGA_CHECK_IN_TIME_ZONE,
+    presentation: { sourceNameKey: "methods.sources.guguga" },
+    source: {
+      kind: AUTO_CHECKIN_METHOD_SOURCE_KINDS.ThirdParty,
+      sourceName: "咕咕嘎 API",
+    },
+    supportsStatusReadback: true,
+    feedbackStatusRoutes: (): FeedbackStatusRoutes => [
+      { path: createGugugaCheckInStatusEndpoint() },
     ],
     legacy: false,
     newAccountCompatibility: false,
