@@ -1454,20 +1454,50 @@ describe("Xishu API daily check-in over HTTP", () => {
     },
   )
 
-  it("does not count a concurrent check-in as a fresh grant", async () => {
-    const { result, trace } = await executeHttpScenario(
-      xishuProtocol,
-      SCENARIOS.DuplicateClaim,
-    )
-    expect(result).toMatchObject({
-      kind: "executed",
-      result: { status: "already_checked" },
-    })
-    expect(result).not.toHaveProperty("result.awards")
-    expect(trace.filter((call) => call.startsWith("POST"))).toEqual([
-      "POST /api/v1/activities/check-in",
-    ])
-  })
+  it.each([
+    ["same day", "already_checked"],
+    ["next day", "uncertain"],
+    ["unavailable", "uncertain"],
+    ["not checked", "failed"],
+  ] as const)(
+    "verifies the day of an undated duplicate without replaying it (%s)",
+    async (readback, expected) => {
+      const { result, trace } = await withHttpSite(
+        {
+          ...xishuProtocol,
+          status: (checked) => {
+            if (checked && readback === "unavailable") return {}
+            return {
+              ...xishuStatus(checked && readback !== "not checked"),
+              today:
+                checked && readback === "next day"
+                  ? "2026-12-23"
+                  : "2026-12-22",
+            }
+          },
+        },
+        SCENARIOS.DuplicateClaim,
+        executeStoredCheckIn,
+      )
+      expect(result.history).toMatchObject({
+        status: expected,
+        siteDay: "2026-12-22",
+      })
+      expect(result.history.awards).toBeUndefined()
+      if (expected !== "already_checked")
+        expect(result.history.retryable).toBe(false)
+      if (readback === "next day")
+        expect(result.saved).toMatchObject({
+          today: "checked",
+          evidence: { periodKey: "2026-12-23" },
+        })
+      expect(trace).toEqual([
+        "GET /api/v1/activities",
+        "POST /api/v1/activities/check-in",
+        "GET /api/v1/activities",
+      ])
+    },
+  )
 
   it.each([
     {

@@ -1,4 +1,7 @@
-import { CHECK_IN_METHOD_STATUS_OUTCOMES } from "~/constants/checkIn"
+import {
+  CHECK_IN_METHOD_STATUS_OUTCOMES,
+  CHECK_IN_METHOD_TODAY_STATUSES,
+} from "~/constants/checkIn"
 import type { ConfirmedAward } from "~/services/amounts/awards"
 import type { AutoCheckinProviderOutcome } from "~/services/checkin/autoCheckin/providers/types"
 import { reconcileCheckInResult } from "~/services/checkin/autoCheckin/resultReconciliation"
@@ -225,13 +228,17 @@ export async function confirmCheckInAttempt(input: {
     supplied.observedAt <= Date.now() &&
     (supplied.kind !== CHECK_IN_CONFIRMATION_KINDS.Observed ||
       isCurrentStatus(supplied.status, input.startedAt))
-  if (
+  // A duplicate without a date can describe a later day than the one admitted.
+  const undatedDuplicate =
+    !supplied &&
+    input.admittedSiteDay !== undefined &&
+    result.status === CHECKIN_RESULT_STATUS.ALREADY_CHECKED
+  const staleObservation =
     supplied?.kind === CHECK_IN_CONFIRMATION_KINDS.Observed &&
     !fresh &&
     (result.status === CHECKIN_RESULT_STATUS.SUCCESS ||
       result.status === CHECKIN_RESULT_STATUS.ALREADY_CHECKED)
-  ) {
-    // A discarded observation cannot be relabelled as a granted protocol response.
+  if (undatedDuplicate || staleObservation) {
     result = {
       status: CHECKIN_RESULT_STATUS.UNCERTAIN,
       reasonCode: AUTO_CHECKIN_SKIP_REASON.CHECKIN_UNCONFIRMED,
@@ -315,6 +322,13 @@ export async function confirmCheckInAttempt(input: {
       ))
       ? confirmation
       : undefined
+  // A matching read confirms prior completion, not a grant from this attempt.
+  if (
+    undatedDuplicate &&
+    observation?.status.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
+    observation.status.today === CHECK_IN_METHOD_TODAY_STATUSES.Checked
+  )
+    return { result: attempt, confirmation }
   return {
     result: reconcileCheckInResult({
       result,
