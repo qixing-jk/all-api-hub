@@ -2,6 +2,7 @@ import {
   type CHECK_IN_METHOD_STATUS_OUTCOMES,
   type CHECK_IN_PROVIDER_READINESS_REASONS,
 } from "~/constants/checkIn"
+import type { CheckInDiscoveryReads } from "~/services/apiService/sub2api/checkin/statusRequest"
 import type {
   ApiServiceRequest,
   ApiTransportRequestObserver,
@@ -33,6 +34,8 @@ export interface AutoCheckinProviderReadContext {
   request?: ApiServiceRequest
   signal?: AbortSignal
   observedAt: number
+  /** Scoped to one passive discovery of one account. Never reused by execution or readback. */
+  discoveryReads?: CheckInDiscoveryReads
   /** The caller checks the read interval and bounds rollover retries when selected. */
   dayBoundaryGuardOwner?: (typeof CHECK_IN_STATUS_DAY_GUARD_OWNERS)[keyof typeof CHECK_IN_STATUS_DAY_GUARD_OWNERS]
 }
@@ -59,6 +62,12 @@ export interface AutoCheckinMutationLifecycle extends ApiTransportRequestObserve
   responseReceived: boolean
   /** Earliest possible submission and its verified site calendar. */
   admittedMutation?: { startedAt: number; resetTimeZone: string }
+  /** Persist a non-repeatable claim before transport can send it. */
+  reserveClaim?: (mutation: {
+    siteDay: string
+    startedAt: number
+    resetTimeZone: string
+  }) => Promise<void>
   /** Server period to match on readback when the reset timezone is unknown. */
   admittedSiteDay?: string
 }
@@ -108,6 +117,8 @@ export interface AutoCheckinProvider {
   readonly requiresAuthoritativeStatusBeforeMutation?: boolean
   /** The account can regain eligibility outside the extension and needs fresh status on a run. */
   readonly revalidateDisabledStatusOnRun?: boolean
+  /** A negative status cannot settle an uncertain submission for this protocol. */
+  readonly requiresPositiveReadback?: boolean
   /** Only pre-mutation admission is owned by this account's login workflow. */
   ownsStatusAdmission?: (account: SiteAccount) => boolean
   /**

@@ -1,5 +1,6 @@
 import { buildAutoCheckinAccountSnapshot } from "~/services/checkin/autoCheckin/accountSnapshot"
 import { preserveCheckinAwards } from "~/services/checkin/autoCheckin/awards"
+import { checkInAccountIdentity } from "~/services/checkin/autoCheckin/execution/checkInMutationAdmission"
 import { isRetryableCheckinResult } from "~/services/checkin/autoCheckin/execution/resultPolicy"
 import { autoCheckinMethodRegistry } from "~/services/checkin/autoCheckin/providers"
 import { type SiteAccount } from "~/types"
@@ -11,6 +12,7 @@ import {
   type AutoCheckinRunSummary,
   type CheckinAccountResult,
   type CheckinResultStatus,
+  type PendingCheckinClaim,
 } from "~/types/autoCheckin"
 
 /** Lets a ready provider confirm a cached status before attempting a check-in. */
@@ -74,6 +76,7 @@ export function selectCurrentRunResults(
   current: Record<string, CheckinAccountResult> | undefined,
   incoming: Record<string, CheckinAccountResult>,
   changedSubjects?: ReadonlySet<string>,
+  accounts: readonly SiteAccount[] = [],
 ): Record<string, CheckinAccountResult> {
   return Object.fromEntries(
     Object.entries(incoming).map(([accountId, result]) => {
@@ -87,6 +90,20 @@ export function selectCurrentRunResults(
       const keepPrevious =
         previous &&
         (previous.timestamp > result.timestamp ||
+          (previous.pendingClaimIdentity &&
+            previous.executionReceiptId !== result.executionReceiptId &&
+            previous.methodId === result.methodId &&
+            previous.siteDay === result.siteDay &&
+            accounts.some(
+              (account) =>
+                account.id === accountId &&
+                checkInAccountIdentity(account) ===
+                  previous.pendingClaimIdentity,
+            ) &&
+            (result.status === CHECKIN_RESULT_STATUS.FAILED ||
+              (result.status === CHECKIN_RESULT_STATUS.SKIPPED &&
+                result.reasonCode !==
+                  AUTO_CHECKIN_SKIP_REASON.ALREADY_CHECKED_TODAY))) ||
           (previous.timestamp === result.timestamp &&
             isSuccessfulCheckinStatus(previous.status) &&
             !isSuccessfulCheckinStatus(result.status)))
@@ -96,6 +113,35 @@ export function selectCurrentRunResults(
       return [accountId, accepted]
     }),
   )
+}
+
+/** Settle only this execution or a matching later receipt, under the history write lock. */
+export function remainingPendingClaims(
+  claims: PendingCheckinClaim[] | undefined,
+  results: Record<string, CheckinAccountResult>,
+  accounts: readonly SiteAccount[],
+) {
+  return claims?.filter((claim) => {
+    const result = results[claim.accountId]
+    if (!result || result.status === CHECKIN_RESULT_STATUS.UNCERTAIN)
+      return true
+    if (result.executionReceiptId === claim.executionReceiptId) return false
+    if (
+      result.timestamp < claim.timestamp ||
+      result.methodId !== claim.methodId ||
+      result.siteDay !== claim.siteDay ||
+      !(
+        isSuccessfulCheckinStatus(result.status) ||
+        result.reasonCode === AUTO_CHECKIN_SKIP_REASON.ALREADY_CHECKED_TODAY
+      )
+    )
+      return true
+    return !accounts.some(
+      (account) =>
+        account.id === claim.accountId &&
+        checkInAccountIdentity(account) === claim.pendingClaimIdentity,
+    )
+  })
 }
 
 /** Rebuilds run counts while preserving the prior eligible-account total. */

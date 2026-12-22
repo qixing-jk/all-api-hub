@@ -117,6 +117,14 @@ const linxiProtocol = {
   }),
 } satisfies HttpCheckInProtocol
 
+function yboDailyRecord() {
+  const server_date = getDayKeyFromUnixSeconds(
+    Date.now() / 1000,
+    "Asia/Shanghai",
+  )
+  return { server_date, record: { biz_date: server_date, reward_cents: 137 } }
+}
+
 const gugugaParticipation = () => ({
   participation_date: getDayKeyFromUnixSeconds(
     Date.now() / 1000,
@@ -328,6 +336,23 @@ const protocols = [
   },
   linxiProtocol,
   gogogoProtocol,
+  {
+    name: "YBO",
+    methodId: AUTO_CHECKIN_METHOD_IDS.YboDailyCheckIn,
+    statusPath: "/api/v1/checkin",
+    claimPath: "/api/v1/checkin",
+    status: (checked: boolean) => {
+      const { server_date, record } = yboDailyRecord()
+      return {
+        enabled: true,
+        eligible: !checked,
+        claimed_today: checked,
+        today: checked ? record : null,
+        server_date,
+      }
+    },
+    receipt: () => ({ replayed: false, ...yboDailyRecord() }),
+  },
   {
     name: "TokenFuture",
     methodId: AUTO_CHECKIN_METHOD_IDS.TokenFutureDailyCheckIn,

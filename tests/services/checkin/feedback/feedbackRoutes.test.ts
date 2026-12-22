@@ -69,17 +69,23 @@ describe("registered check-in feedback status routes", () => {
     ).toEqual([{ path: "/api/v1/user/checkin/status?timezone=UTC" }])
   })
 
-  it("uses Hiyo's read-only route with the browser timezone", () => {
-    vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockReturnValue({
-      timeZone: "Asia/Singapore",
-    } as Intl.ResolvedDateTimeFormatOptions)
-    expect(
-      getCheckInFeedbackStatusRoutes(
-        SITE_TYPES.SUB2API,
-        "https://free.hiyo.top",
-      ),
-    ).toContainEqual({ path: "/api/v1/checkin?timezone=Asia%2FSingapore" })
-  })
+  it.each(["https://free.hiyo.top", "https://ybo50.cloud"])(
+    "lists the shared read-only route once with browser timezone on %s",
+    (origin) => {
+      vi.spyOn(
+        Intl.DateTimeFormat.prototype,
+        "resolvedOptions",
+      ).mockReturnValue({
+        timeZone: "Asia/Singapore",
+      } as Intl.ResolvedDateTimeFormatOptions)
+      expect(
+        getCheckInFeedbackStatusRoutes(SITE_TYPES.SUB2API, origin).filter(
+          ({ path }) => path.startsWith("/api/v1/checkin?"),
+        ),
+      ).toEqual([{ path: "/api/v1/checkin?timezone=Asia%2FSingapore" }])
+    },
+  )
+
   it("offers only the timezone-aware status GET for Xishu activities", () => {
     vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockReturnValue({
       timeZone: "Asia/Singapore",

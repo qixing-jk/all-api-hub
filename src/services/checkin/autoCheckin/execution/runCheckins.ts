@@ -27,6 +27,7 @@ import {
   isFailedCheckinStatus,
   isSuccessfulCheckinStatus,
   recalculateSummaryFromResults,
+  remainingPendingClaims,
   selectCurrentRunResults,
   updateSnapshotWithResult,
 } from "~/services/checkin/autoCheckin/execution/runResults"
@@ -144,11 +145,15 @@ export async function runCheckins(options: {
     base: AutoCheckinStatus | null,
     nextResults: Record<string, CheckinAccountResult>,
   ): Record<string, CheckinAccountResult> => {
-    if (!mergeHistory) return nextResults
-    return {
-      ...(base?.perAccount ?? {}),
-      ...nextResults,
-    }
+    const previous = base?.perAccount ?? {}
+    const retained = mergeHistory
+      ? previous
+      : Object.fromEntries(
+          Object.entries(previous).filter(
+            ([, result]) => result.pendingClaimIdentity,
+          ),
+        )
+    return { ...retained, ...nextResults }
   }
 
   const mergeAccountsSnapshotIfNeeded = (
@@ -367,6 +372,8 @@ export async function runCheckins(options: {
           const currentResults = selectCurrentRunResults(
             current?.perAccount,
             results,
+            undefined,
+            allAccounts,
           )
           const perAccount = mergePerAccountIfNeeded(current, currentResults)
           const accountsSnapshot = mergeAccountsSnapshotIfNeeded(
@@ -388,6 +395,11 @@ export async function runCheckins(options: {
               lastRunAt: new Date().toISOString(),
               lastRunResult: getAutoCheckinRunResultFromSummary(mergedSummary),
               perAccount,
+              pendingClaims: remainingPendingClaims(
+                current?.pendingClaims,
+                results,
+                allAccounts,
+              ),
               summary: mergedSummary,
               accountsSnapshot,
               ...(isDailyRun
@@ -516,6 +528,7 @@ export async function runCheckins(options: {
           current?.perAccount,
           results,
           changedSubjects,
+          allAccounts,
         )
         const retryStrategy = config.retryStrategy
         const retryState = preserveGenericRetryLedger
@@ -556,6 +569,11 @@ export async function runCheckins(options: {
             lastRunAt: new Date().toISOString(),
             lastRunResult: getAutoCheckinRunResultFromSummary(mergedSummary),
             perAccount,
+            pendingClaims: remainingPendingClaims(
+              current?.pendingClaims,
+              results,
+              allAccounts,
+            ),
             summary: mergedSummary,
             ...(!preserveGenericRetryLedger
               ? {
@@ -644,7 +662,8 @@ export async function runCheckins(options: {
         patch: {
           lastRunAt: new Date().toISOString(),
           lastRunResult: AUTO_CHECKIN_RUN_RESULT.FAILED,
-          perAccount: mergeHistory ? (current?.perAccount ?? {}) : {},
+          // A failed batch has no evidence to release a pending claim.
+          perAccount: mergePerAccountIfNeeded(current, {}),
           ...(!preserveGenericRetryLedger
             ? {
                 pendingRetry: false,

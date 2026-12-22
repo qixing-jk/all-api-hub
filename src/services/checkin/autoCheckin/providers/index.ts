@@ -52,6 +52,7 @@ import { xiaoenProvider } from "./xiaoen"
 import { xingchiProvider } from "./xingchi"
 import { xingyaProvider } from "./xingya"
 import { xishuApiProvider } from "./xishuApi"
+import { yboProvider } from "./ybo"
 
 const PROVIDER_BY_METHOD_ID = {
   [AUTO_CHECKIN_METHOD_IDS.PmplanDailyCheckIn]: pmplanProvider,
@@ -76,6 +77,7 @@ const PROVIDER_BY_METHOD_ID = {
   [AUTO_CHECKIN_METHOD_IDS.AiRouterDailyCheckIn]: aiRouterProvider,
   [AUTO_CHECKIN_METHOD_IDS.ToolcodeDailyCheckIn]: toolcodeProvider,
   [AUTO_CHECKIN_METHOD_IDS.HiyoDailyCheckIn]: hiyoProvider,
+  [AUTO_CHECKIN_METHOD_IDS.YboDailyCheckIn]: yboProvider,
   [AUTO_CHECKIN_METHOD_IDS.BizDecipherFreeCheckIn]: bizDecipherProvider,
   [AUTO_CHECKIN_METHOD_IDS.ClawhudDailyCheckIn]: clawhudProvider,
   [AUTO_CHECKIN_METHOD_IDS.HuihuiDailyCheckIn]: huihuiProvider,

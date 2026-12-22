@@ -26,6 +26,7 @@ export const AUTO_CHECKIN_METHOD_IDS = {
   AiRouterDailyCheckIn: "ai-router:daily-checkin",
   ToolcodeDailyCheckIn: "toolcode:daily-checkin",
   HiyoDailyCheckIn: "hiyo:daily-checkin",
+  YboDailyCheckIn: "ybo:daily-checkin",
   BizDecipherFreeCheckIn: "bizdecipher:free-checkin",
   ClawhudDailyCheckIn: "clawhud:daily-checkin",
   HuihuiDailyCheckIn: "huihui:daily-checkin",
@@ -192,6 +193,7 @@ export const CHECK_IN_EXECUTION_SKIP_REASONS = {
 
 export const CHECK_IN_METHOD_EXECUTION_RESULT_KINDS = {
   Executed: "executed",
+  Pending: "pending",
   Skipped: "skipped",
   Blocked: "blocked",
 } as const

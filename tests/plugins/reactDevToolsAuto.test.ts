@@ -20,6 +20,10 @@ import type { ResolvedPublicFile } from "wxt"
 import { reactDevToolsAuto } from "~~/plugins/react-devtools-auto"
 
 vi.mock("node:child_process", { spy: true })
+vi.mock("node:net", async (importOriginal) => {
+  const net = await importOriginal<typeof import("node:net")>()
+  return { ...net, createServer: vi.fn(net.createServer) }
+})
 
 const backendFile = "react-devtools-backend.js"
 // Node caches Electron's resolved executable across server instances.
@@ -47,13 +51,6 @@ function stubResponse(body: string, status = 200) {
 
 function stubOffline() {
   vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("offline")))
-}
-
-async function getFreePort() {
-  await using listener = createTcpServer()
-  listener.listen(0)
-  await once(listener, "listening")
-  return (listener.address() as AddressInfo).port
 }
 
 function render(
@@ -298,16 +295,29 @@ describe("React DevTools development server", () => {
   })
 
   it("withholds the cache when another listener takes the port during a failed launch", async () => {
-    const port = await getFreePort()
+    // Let the OS choose free ports for preflight. Only the post-launch
+    // probe targets the competing listener, which never releases its port.
+    const port = 0
     await writeFile(path.join(root, backendFile), backendForPort(port))
     stubOffline()
     await using listener = createTcpServer()
+    listener.listen(0, "127.0.0.1")
+    await once(listener, "listening")
+    await using recheck = createTcpServer()
+    const bind = recheck.listen.bind(recheck)
+    const probe = vi
+      .spyOn(recheck, "listen")
+      .mockImplementation(() =>
+        bind((listener.address() as AddressInfo).port, "127.0.0.1"),
+      )
     vi.mocked(spawn).mockImplementation(() => {
-      listener.listen(port, "127.0.0.1")
+      vi.mocked(createTcpServer).mockReturnValueOnce(recheck)
       throw new Error("Electron unavailable")
     })
     const html = await render({ enabled: true, port })
+    expect(spawn).toHaveBeenCalledOnce()
     expect(listener.listening).toBe(true)
+    expect(probe).toHaveBeenCalledWith(port, "127.0.0.1", expect.any(Function))
     expect(html).not.toContain(backendFile)
   })
 
