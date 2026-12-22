@@ -779,6 +779,46 @@ it("does not send an OpenMinds claim if account revalidation crosses Shanghai mi
   })
 })
 
+it.each([
+  { delayed: "receipt", siteDay: null },
+  { delayed: "readback", siteDay: "2026-12-22" },
+])(
+  "keeps OpenMinds credit separate from today's eligibility after a late $delayed",
+  async ({ delayed, siteDay }) => {
+    const midnight = Date.parse("2026-12-23T00:00:00+08:00")
+    const clock = vi.spyOn(Date, "now").mockReturnValue(midnight - 1)
+    const { result, trace } = await withHttpSite(
+      {
+        ...openMindsProtocol,
+        receipt: () => {
+          if (delayed === "receipt") clock.mockReturnValue(midnight)
+          return openMindsProtocol.receipt()
+        },
+        status: (claimed) => {
+          if (claimed) clock.mockReturnValue(midnight)
+          return openMindsProtocol.status(false)
+        },
+      },
+      SCENARIOS.Healthy,
+      executeStoredCheckIn,
+    )
+    expect(trace.filter((request) => request.startsWith("POST"))).toEqual([
+      "POST " + openMindsProtocol.claimPath,
+    ])
+    expect(result.history).toMatchObject({
+      status: "success",
+      siteDay,
+      timestamp: midnight,
+      awards: [{ amount: { value: "1" } }],
+    })
+    expect(result.saved).toMatchObject({
+      today: "not_checked",
+      evidence: { observedAt: midnight },
+    })
+    expect(result.eligible).toBe(true)
+  },
+)
+
 describe("GuGuGa activities", () => {
   it("uses a direct admission once and preserves undated credit when readback fails", async () => {
     const { trace, result } = await withHttpSite(

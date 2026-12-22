@@ -80,17 +80,20 @@ export const openMindsProvider = withSub2ApiCheckInExecution({
         context.statusProof.evidence.observedAt / 1000,
         OPEN_MINDS_RESET_TIME_ZONE,
       )
+      const dispatchDeadlineAt = getCheckInDayDispatchDeadline(
+        day,
+        OPEN_MINDS_RESET_TIME_ZONE,
+        Date.now(),
+      )
       const amount = await claimOpenMindsDaily(request, {
-        dispatchDeadlineAt: getCheckInDayDispatchDeadline(
-          day,
-          OPEN_MINDS_RESET_TIME_ZONE,
-          Date.now(),
-        ),
+        dispatchDeadlineAt,
         allowAuthenticationRecovery: false,
         beforeRecoveredMutation: context.beforeRecoveredMutation,
       })
       const result = {
         status: CHECKIN_RESULT_STATUS.SUCCESS,
+        // The receipt has no date. Only a response before reset proves the grant day.
+        grantDay: Date.now() < dispatchDeadlineAt ? day : null,
         messageKey:
           AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS.checkinSuccessful,
         awards: readUsdAwards(site, amount, {

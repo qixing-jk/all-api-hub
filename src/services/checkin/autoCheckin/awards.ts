@@ -163,6 +163,9 @@ export function preserveCheckinAwards(
   if (
     !previous ||
     previous.accountId !== incoming.accountId ||
+    // A receipt spanning reset cannot be grouped by its local arrival time.
+    previous.siteDay === null ||
+    incoming.siteDay === null ||
     (previous.methodId &&
       incoming.methodId &&
       previous.methodId !== incoming.methodId)

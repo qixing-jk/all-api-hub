@@ -148,7 +148,7 @@ export async function executeAccountCheckin(
       accountName,
       status,
       timestamp,
-      ...(!partial?.siteDay
+      ...(partial?.siteDay === undefined
         ? getAccountCheckInAttribution(
             account,
             timestamp,
@@ -294,6 +294,9 @@ export async function executeAccountCheckin(
       awards: providerResult.awards,
       timestamp,
       ...attribution,
+      ...(providerResult.grantDay !== undefined
+        ? { siteDay: providerResult.grantDay }
+        : {}),
       ...(providerResult.status === CHECKIN_RESULT_STATUS.FAILED ||
       providerResult.status === CHECKIN_RESULT_STATUS.UNCERTAIN
         ? { retryable: execution.retryable === true }

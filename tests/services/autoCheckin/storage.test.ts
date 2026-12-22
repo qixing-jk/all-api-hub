@@ -321,6 +321,28 @@ describe("autoCheckinStorage", () => {
     expect(result.siteDay).toBe("2026-11-29")
   })
 
+  it("preserves an unknown grant day on disable without inferring it from the receipt time", async () => {
+    const { get, set } = storageMocks
+    const timestamp = Date.parse("2026-12-23T00:00:00+08:00")
+    const next = {
+      accountId: "a",
+      accountName: "A",
+      status: CHECKIN_RESULT_STATUS.SUCCESS,
+      methodId: "openminds:daily-checkin",
+      timestamp,
+      siteDay: "2026-12-23",
+    }
+    get.mockResolvedValueOnce({
+      perAccount: { a: { ...next, siteDay: null, reward: { quota: 500000 } } },
+    })
+    await autoCheckinStorage.markAccountDisabledInStatus("a")
+    const disabled = set.mock.calls[0]![1].perAccount.a
+    expect(disabled.siteDay).toBeNull()
+    expect(readCheckinAwards(disabled)).toHaveLength(1)
+    expect(preserveCheckinAwards(disabled, next)).toEqual(next)
+    expect(preserveCheckinAwards(next, disabled)).toEqual(disabled)
+  })
+
   it("does not carry yesterday's grants into today's execution after disabling", async () => {
     const { get, set } = storageMocks
     const today = new Date(2026, 10, 11, 12).getTime()
