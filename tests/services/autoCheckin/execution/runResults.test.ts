@@ -13,6 +13,7 @@ import { accountAward } from "~/services/checkin/autoCheckin/awards"
 import { revalidateCheckinGrants } from "~/services/checkin/autoCheckin/execution/accountExecution"
 import {
   buildAccountSnapshot,
+  buildSkippedSnapshotResult,
   recalculateSummaryFromResults,
   selectCurrentRunResults,
   updateSnapshotWithResult,
@@ -31,6 +32,33 @@ describe("execution/runResults", () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
+  it.each([
+    ["method_disabled", "autoCheckin:methods.wuxiankeneng.completed"],
+    ["auto_checkin_disabled", "autoCheckin:skipReasons.auto_checkin_disabled"],
+  ] as const)(
+    "explains the effective %s skip even with a saved campaign end",
+    (skipReason, messageKey) => {
+      const result = buildSkippedSnapshotResult(
+        {
+          accountId: "a",
+          accountName: "A",
+          siteType: SITE_TYPES.SUB2API,
+          detectionEnabled: true,
+          autoCheckinEnabled: true,
+          providerAvailable: true,
+          campaignEnd: "completed",
+          skipReason,
+        },
+        1,
+      )
+      expect(result).toMatchObject({
+        status: "skipped",
+        reasonCode: skipReason,
+        messageKey,
+      })
+    },
+  )
+
   it("keeps a fresher result after an identity edit and leaves unrelated rows alone", async () => {
     const original = buildSiteAccount({ id: "a" })
     const current = structuredClone(original)

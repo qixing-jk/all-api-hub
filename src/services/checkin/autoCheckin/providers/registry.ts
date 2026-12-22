@@ -36,7 +36,6 @@ import {
 } from "~/services/apiService/newApiFamily/variants/xingyaCheckInProtocol"
 import { PMAPI_ENDPOINTS } from "~/services/apiService/pmapi/constants"
 import { ROUTERPARK_ENDPOINTS } from "~/services/apiService/routerpark/constants"
-import { createAiRouterCheckInStatusEndpoint } from "~/services/apiService/sub2api/checkin/aiRouterCheckInProtocol"
 import {
   API_KEY_CASA_CHECK_IN_RESET_TIME_ZONE,
   createApiKeyCasaDailyCheckInStatusEndpoint,
@@ -70,6 +69,7 @@ import {
   HUBWAY_CHECK_IN_RESET_TIME_ZONE,
   HUBWAY_CHECK_IN_STATUS_ENDPOINT,
 } from "~/services/apiService/sub2api/checkin/hubwayCheckInProtocol"
+import { JARVIS_AI_STATUS_PATH } from "~/services/apiService/sub2api/checkin/jarvisAiCheckInProtocol"
 import { KAKOU_AI_CHECK_IN_STATUS } from "~/services/apiService/sub2api/checkin/kakouAiCheckInProtocol"
 import {
   LINXI_DEFAULT_RESET_TIME_ZONE,
@@ -105,6 +105,7 @@ import {
 } from "~/services/apiService/sub2api/checkin/toolcodeCheckInProtocol"
 import {
   createUserCheckInStatusEndpoint,
+  createUserDailyCheckInStatusEndpoint,
   resolveUserCheckInTimezone,
 } from "~/services/apiService/sub2api/checkin/userCheckInProtocol"
 import {
@@ -184,6 +185,7 @@ type CheckInMethodDisclosureKey =
   | "methods.bizDecipherFreeGift.description"
   | "methods.freeGgAllowance.description"
   | "methods.kakouAi.description"
+  | "methods.wuxiankeneng.description"
   | "methods.vcGift.description"
 type CheckInMethodSourceNameKey = `methods.sources.${
   | "geniusProgrammer"
@@ -205,10 +207,12 @@ type CheckInMethodSourceNameKey = `methods.sources.${
   | "hiyo"
   | "ybo"
   | "bizDecipher"
+  | "wuxiankeneng"
   | "aiRouter"
   | "daigua"
   | "kakouAi"
   | "loxo"
+  | "jarvisAi"
   | "sidrune"
   | "nexavlinks"
   | "xingya"
@@ -222,6 +226,8 @@ type CheckInMethodSourceNameKey = `methods.sources.${
 export type CheckInMethodPresentationMetadata = {
   /** Account balance reads can also claim this method on the deployment. */
   readonly accountRefreshMayGrant?: boolean
+  /** A finished campaign cannot resume when the site re-enables check-in. */
+  readonly oneTimeCampaign?: boolean
   readonly kind: "daily" | "login"
   readonly labelKey: CheckInMethodLabelKey
   readonly disclosureKey?: CheckInMethodDisclosureKey
@@ -270,6 +276,7 @@ export const NON_REPEAT_SAFE_CHECKIN_METHOD_IDS: ReadonlySet<CheckInMethodId> =
     AUTO_CHECKIN_METHOD_IDS.YboDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.DaiguaDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.LoxoDailyCheckIn,
+    AUTO_CHECKIN_METHOD_IDS.JarvisAiDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.SidruneDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.FreeApiDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.XingchiDailyCheckIn,
@@ -287,6 +294,7 @@ export const NON_REPEAT_SAFE_CHECKIN_METHOD_IDS: ReadonlySet<CheckInMethodId> =
     AUTO_CHECKIN_METHOD_IDS.KakouAiDailyCheckIn,
     // Hosted Huihui fork: duplicate guarantees have not been verified.
     AUTO_CHECKIN_METHOD_IDS.HuihuiDailyCheckIn,
+    AUTO_CHECKIN_METHOD_IDS.WuxiankenengDailyCheckIn,
   ])
 
 /**
@@ -793,6 +801,29 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     legacy: false,
     newAccountCompatibility: false,
   },
+  [AUTO_CHECKIN_METHOD_IDS.WuxiankenengDailyCheckIn]: {
+    id: AUTO_CHECKIN_METHOD_IDS.WuxiankenengDailyCheckIn,
+    siteTypes: [SITE_TYPES.SUB2API],
+    // AI-ROUTER serves a different claim contract at the same path.
+    origins: ["https://api.wuxiankeneng.top"],
+    source: {
+      kind: AUTO_CHECKIN_METHOD_SOURCE_KINDS.ThirdParty,
+      sourceName: "无限可能",
+    },
+    presentation: {
+      oneTimeCampaign: true,
+      sourceNameKey: "methods.sources.wuxiankeneng",
+      disclosureKey: "methods.wuxiankeneng.description",
+    },
+    resetTimeZone: "Asia/Shanghai",
+    nativePagePath: "/daily-checkin",
+    supportsStatusReadback: true,
+    feedbackStatusRoutes: (): FeedbackStatusRoutes => [
+      { path: createUserDailyCheckInStatusEndpoint() },
+    ],
+    legacy: false,
+    newAccountCompatibility: false,
+  },
   [AUTO_CHECKIN_METHOD_IDS.AiRouterDailyCheckIn]: {
     presentation: { sourceNameKey: "methods.sources.aiRouter" },
     id: AUTO_CHECKIN_METHOD_IDS.AiRouterDailyCheckIn,
@@ -809,7 +840,7 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     },
     supportsStatusReadback: true,
     feedbackStatusRoutes: (): FeedbackStatusRoutes => [
-      { path: createAiRouterCheckInStatusEndpoint() },
+      { path: createUserDailyCheckInStatusEndpoint() },
     ],
     legacy: false,
     newAccountCompatibility: false,
@@ -886,6 +917,23 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     feedbackStatusRoutes: (): FeedbackStatusRoutes => [
       { path: createLoxoCheckInStatusEndpoint() },
     ],
+    legacy: false,
+    newAccountCompatibility: false,
+  },
+  [AUTO_CHECKIN_METHOD_IDS.JarvisAiDailyCheckIn]: {
+    id: AUTO_CHECKIN_METHOD_IDS.JarvisAiDailyCheckIn,
+    siteTypes: [SITE_TYPES.SUB2API],
+    // The separate perks app accepts the console bearer outside /api/v1.
+    // Only this deployment advertises that credential handoff.
+    origins: ["https://jarvisai.to"],
+    nativePagePath: "/perks/",
+    presentation: { sourceNameKey: "methods.sources.jarvisAi" },
+    source: {
+      kind: AUTO_CHECKIN_METHOD_SOURCE_KINDS.ThirdParty,
+      sourceName: "JarvisAI",
+    },
+    supportsStatusReadback: true,
+    feedbackStatusRoutes: [{ path: JARVIS_AI_STATUS_PATH }],
     legacy: false,
     newAccountCompatibility: false,
   },
@@ -1284,7 +1332,8 @@ export function reportsCheckInServerDay(
 ): boolean {
   return (
     methodId === AUTO_CHECKIN_METHOD_IDS.GogogoDailyCheckIn ||
-    methodId === AUTO_CHECKIN_METHOD_IDS.XishuApiDailyCheckIn
+    methodId === AUTO_CHECKIN_METHOD_IDS.XishuApiDailyCheckIn ||
+    methodId === AUTO_CHECKIN_METHOD_IDS.JarvisAiDailyCheckIn
   )
 }
 

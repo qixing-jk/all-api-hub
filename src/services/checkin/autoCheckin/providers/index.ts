@@ -26,6 +26,7 @@ import { gugugaProvider } from "./guguga"
 import { hiyoProvider } from "./hiyo"
 import { hubwayProvider } from "./hubway"
 import { huihuiProvider } from "./huihui"
+import { jarvisAiProvider } from "./jarvisAi"
 import { kakouAiProvider } from "./kakouAi"
 import { linxiProvider } from "./linxiCheckIn"
 import { loxoProvider } from "./loxo"
@@ -48,6 +49,7 @@ import { vcProvider } from "./vc"
 import { veloeraProvider } from "./veloera"
 import { weiwanProvider } from "./weiwan"
 import { wongGongyiProvider } from "./wong"
+import { wuxiankenengProvider } from "./wuxiankeneng"
 import { xiaobaiCodeProvider } from "./xiaobaiCode"
 import { xiaoenProvider } from "./xiaoen"
 import { xingchiProvider } from "./xingchi"
@@ -58,6 +60,7 @@ import { yboProvider } from "./ybo"
 const PROVIDER_BY_METHOD_ID = {
   [AUTO_CHECKIN_METHOD_IDS.PmplanDailyCheckIn]: pmplanProvider,
   [AUTO_CHECKIN_METHOD_IDS.LoxoDailyCheckIn]: loxoProvider,
+  [AUTO_CHECKIN_METHOD_IDS.JarvisAiDailyCheckIn]: jarvisAiProvider,
   [AUTO_CHECKIN_METHOD_IDS.SidruneDailyCheckIn]: sidruneProvider,
   [AUTO_CHECKIN_METHOD_IDS.XiaoenDailyCheckIn]: xiaoenProvider,
   [AUTO_CHECKIN_METHOD_IDS.WeiwanDailyCheckIn]: weiwanProvider,
@@ -75,6 +78,7 @@ const PROVIDER_BY_METHOD_ID = {
     geniusProgrammerProvider,
   [AUTO_CHECKIN_METHOD_IDS.DenxioDailyCheckIn]: denxioProvider,
   [AUTO_CHECKIN_METHOD_IDS.XiaobaiCodeDailyCheckIn]: xiaobaiCodeProvider,
+  [AUTO_CHECKIN_METHOD_IDS.WuxiankenengDailyCheckIn]: wuxiankenengProvider,
   [AUTO_CHECKIN_METHOD_IDS.AiRouterDailyCheckIn]: aiRouterProvider,
   [AUTO_CHECKIN_METHOD_IDS.ToolcodeDailyCheckIn]: toolcodeProvider,
   [AUTO_CHECKIN_METHOD_IDS.HiyoDailyCheckIn]: hiyoProvider,

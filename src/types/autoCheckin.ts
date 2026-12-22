@@ -9,6 +9,7 @@ import type { RuntimeActionIds } from "~/constants/runtimeActions"
 import type { AccountSiteType } from "~/constants/siteType"
 import type { ConfirmedAward } from "~/services/amounts/awards"
 import type { QuotaAsset } from "~/services/quotaAssets/quotaAsset"
+import type { CheckInCampaignEnd } from "~/types/checkIn"
 
 export const CHECK_IN_RESULT_MESSAGE_KEYS = {
   KakouAiAssistanceOff: "autoCheckin:methods.kakouAi.assistanceOff",
@@ -75,6 +76,7 @@ export const AUTO_CHECKIN_SKIP_REASON = {
   NETWORK_ERROR: "network_error",
   SOURCE_UNAVAILABLE: "source_unavailable",
   PERMISSION_DENIED: "permission_denied",
+  ORIGIN_REJECTED: "origin_rejected",
   TIMEOUT: "timeout",
   ACCOUNT_UNAVAILABLE: "account_unavailable",
   EXECUTION_CONTEXT_INVALID: "execution_context_invalid",
@@ -182,6 +184,8 @@ const SKIP_REASON_TRANSLATION_KEYS: Record<AutoCheckinSkipReason, string> = {
     "autoCheckin:skipReasons.no_available_method",
   [AUTO_CHECKIN_SKIP_REASON.PERMISSION_DENIED]:
     "autoCheckin:skipReasons.permission_denied",
+  [AUTO_CHECKIN_SKIP_REASON.ORIGIN_REJECTED]:
+    "autoCheckin:skipReasons.origin_rejected",
   [AUTO_CHECKIN_SKIP_REASON.SOURCE_UNAVAILABLE]:
     "autoCheckin:skipReasons.source_unavailable",
   [AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE]:
@@ -471,8 +475,11 @@ export interface AutoCheckinAccountSnapshot {
   isCheckedInToday?: boolean
   lastCheckInDate?: string
   skipReason?: AutoCheckinSkipReason
+  /** Current selection when disabled, independent of the last executed method. */
+  disabledMethodId?: string
   /** Native eligibility explanation when the selected method is disabled. */
   skipMessage?: string
+  campaignEnd?: CheckInCampaignEnd
   lastResult?: CheckinAccountResult
 }
 

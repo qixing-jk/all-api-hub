@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { SITE_TYPES } from "~/constants/siteType"
 import ResultsTable from "~/features/AutoCheckin/results/ResultsTable"
 import enAutoCheckinMessages from "~/locales/en/autoCheckin.json"
+import zhAutoCheckin from "~/locales/zh-CN/autoCheckin.json"
+import zhShieldBypass from "~/locales/zh-CN/shieldBypass.json"
 import {
   AUTO_CHECKIN_SKIP_REASON,
   CHECKIN_RESULT_STATUS,
@@ -23,6 +25,47 @@ vi.mock("~/utils/navigation", async (importOriginal) => {
 
 describe("AutoCheckin ResultsTable troubleshooting hints", () => {
   beforeEach(() => vi.clearAllMocks())
+
+  it.each([
+    { reasonCode: AUTO_CHECKIN_SKIP_REASON.ORIGIN_REJECTED },
+    { messageKey: "autoCheckin:skipReasons.origin_rejected" },
+  ])(
+    "keeps a Chinese origin refusal separate from manual verification (%j)",
+    async (reason) => {
+      const i18n = await createResourceTestI18n(
+        {
+          "zh-CN": { autoCheckin: zhAutoCheckin, shieldBypass: zhShieldBypass },
+        },
+        "zh-CN",
+      )
+      render(
+        <I18nextProvider i18n={i18n}>
+          <ResultsTable
+            results={[
+              {
+                accountId: "origin",
+                accountName: "JarvisAI",
+                status: CHECKIN_RESULT_STATUS.FAILED,
+                ...reason,
+                timestamp: 0,
+              },
+            ]}
+          />
+        </I18nextProvider>,
+      )
+      expect(
+        await screen.findByText(zhAutoCheckin.skipReasons.origin_rejected),
+      ).toBeVisible()
+      expect(
+        screen.queryByText(
+          zhAutoCheckin.execution.hints.manualVerificationRequired,
+        ),
+      ).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole("button", { name: zhShieldBypass.history.open }),
+      ).not.toBeInTheDocument()
+    },
+  )
 
   it("shows invalidAccessToken hint when the backend reports an invalid access token", async () => {
     render(

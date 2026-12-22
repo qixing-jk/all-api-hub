@@ -286,6 +286,14 @@ const normalizeStatus = (
     value.availability === CHECK_IN_METHOD_AVAILABILITIES.Disabled
       ? value.availability
       : undefined
+  // Account updates deep-merge status fields. A terminal observation must
+  // discard the admission probe's stale daily status.
+  const campaignEnd =
+    methodId === AUTO_CHECKIN_METHOD_IDS.WuxiankenengDailyCheckIn &&
+    availability === CHECK_IN_METHOD_AVAILABILITIES.Disabled &&
+    (value.campaignEnd === "completed" || value.campaignEnd === "missed")
+      ? value.campaignEnd
+      : undefined
   const today =
     value.today === CHECK_IN_METHOD_TODAY_STATUSES.Checked ||
     value.today === CHECK_IN_METHOD_TODAY_STATUSES.NotChecked
@@ -362,7 +370,7 @@ const normalizeStatus = (
       : availabilityMessage
         ? { availabilityMessage }
         : {}),
-    ...(today ? { today } : {}),
+    ...(campaignEnd ? { campaignEnd } : today ? { today } : {}),
     ...(methodId === AUTO_CHECKIN_METHOD_IDS.KakouAiDailyCheckIn &&
     today === CHECK_IN_METHOD_TODAY_STATUSES.NotChecked &&
     value.deviceClaimedToday === true

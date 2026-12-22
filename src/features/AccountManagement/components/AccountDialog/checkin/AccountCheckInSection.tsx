@@ -32,6 +32,7 @@ import {
 import {
   AUTO_CHECKIN_METHOD_IDS,
   CHECK_IN_ACCOUNT_LOGIN_MODES,
+  CHECK_IN_CAMPAIGN_END_MESSAGES,
   CHECK_IN_DISCOVERY_DECISION_OUTCOMES,
   CHECK_IN_METHOD_AVAILABILITIES,
   CHECK_IN_METHOD_DETECTION_OUTCOMES,
@@ -55,6 +56,7 @@ import {
 import type { AccountCheckInRedetectionFeedback } from "~/features/AccountManagement/components/AccountDialog/models"
 import { ACCOUNT_MANAGEMENT_TEST_IDS } from "~/features/AccountManagement/testIds"
 import { AutoCheckinRiskHint } from "~/features/AutoCheckin/pretrigger/AutoCheckinRiskHint"
+import { getDisabledMethodMessage } from "~/features/CheckIn/disabledMethodMessage"
 import {
   useCheckInFeedback,
   type CheckInFeedbackSource,
@@ -169,7 +171,7 @@ export function AccountCheckInSection({
     triggerLabel,
     redetectionHint,
     attentionMessage,
-    description,
+    description: methodDescription,
   } = getCheckInSelectionPresentation(t, inspection, checkIn.selection)
   const hasSelectedMethod =
     hasCandidates &&
@@ -201,6 +203,12 @@ export function AccountCheckInSection({
     !manualOnly &&
     inspection.decision.outcome ===
       CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Unsupported
+  const presentation = selectedMethodId
+    ? getCheckInMethodPresentationMetadata(selectedMethodId)
+    : undefined
+  const campaignEnded =
+    isSelectedMethodDisabled && presentation?.oneTimeCampaign
+  const description = campaignEnded ? null : methodDescription
   const now = Date.now()
   const balanceFull = isDailyBalanceFull(selectedMethodId, selectedStatus, now)
   const deviceClaimed =
@@ -227,7 +235,10 @@ export function AccountCheckInSection({
   const eligibilityMessage = balanceFull
     ? t("autoCheckin:providerFallback.openMindsFullHint")
     : isSelectedMethodDisabled
-      ? selectedStatus.availabilityMessage
+      ? selectedStatus.campaignEnd
+        ? t(CHECK_IN_CAMPAIGN_END_MESSAGES[selectedStatus.campaignEnd])
+        : (getDisabledMethodMessage(t, selectedMethodId) ??
+          selectedStatus.availabilityMessage)
       : undefined
   const deviceLimitMessage = deviceClaimed
     ? t("autoCheckin:skipReasons.device_claimed_today")
@@ -259,11 +270,7 @@ export function AccountCheckInSection({
     hasSelectedMethod &&
     !methodStatusMessage &&
     !hasUnknownDetection &&
-    !(
-      selectedMethodId &&
-      getCheckInMethodPresentationMetadata(selectedMethodId)
-        .accountRefreshMayGrant
-    )
+    !presentation?.accountRefreshMayGrant
   // The deployment's own gate: the site asks for human verification when the
   // grant is claimed, so unattended execution cannot complete on its own.
   const selectedRequiresManualVerification =
@@ -290,6 +297,7 @@ export function AccountCheckInSection({
   const statusInNotice =
     !!eligibilityMessage &&
     eligibilityMessage === redetectionFeedbackPresentation?.title
+  const inlineStatus = statusInNotice ? null : methodStatusMessage
   const switchToDetectedMethod = (
     methodId: (typeof candidateMethodIds)[number],
   ) =>
@@ -469,16 +477,16 @@ export function AccountCheckInSection({
               {detectButton}
             </div>
           </FormField>
-          {(methodStatusMessage || attentionMessage || description) && (
+          {(inlineStatus || attentionMessage || description) && (
             <div className="space-y-density-1">
-              {methodStatusMessage && !statusInNotice && (
+              {inlineStatus && (
                 <InlineMessage
                   id={CHECK_IN_METHOD_STATUS_ID}
                   role="note"
                   size="sm"
                   tone="warning"
                 >
-                  {methodStatusMessage}
+                  {inlineStatus}
                 </InlineMessage>
               )}
               {attentionMessage && (
@@ -665,11 +673,13 @@ export function AccountCheckInSection({
               <AutoCheckinRiskHint />
             </div>
             <p className="mt-density-1 text-xs text-muted-foreground">
-              {isSelectedMethodDisabled && !selectedStatus.availabilityMessage
-                ? t("accountDialog:form.checkIn.automatic.pausedBySiteDesc")
-                : hasSelectedMethod || !checkIn.automaticExecutionEnabled
-                  ? t("accountDialog:form.checkIn.automatic.enabledDesc")
-                  : t("accountDialog:form.checkIn.automatic.pendingDesc")}
+              {campaignEnded
+                ? t("autoCheckin:methods.wuxiankeneng.ended")
+                : isSelectedMethodDisabled && !eligibilityMessage
+                  ? t("accountDialog:form.checkIn.automatic.pausedBySiteDesc")
+                  : hasSelectedMethod || !checkIn.automaticExecutionEnabled
+                    ? t("accountDialog:form.checkIn.automatic.enabledDesc")
+                    : t("accountDialog:form.checkIn.automatic.pendingDesc")}
             </p>
           </div>
           <Switch

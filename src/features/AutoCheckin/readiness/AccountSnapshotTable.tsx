@@ -90,7 +90,7 @@ export default function AccountSnapshotTable({
       {
         id: "readiness",
         accessorFn: getAutoCheckinSnapshotReadinessCategory,
-        header: t("snapshot.filters.readinessLabel"),
+        header: t("snapshot.title"),
         enableGlobalFilter: false,
         filterFn: ((row, _columnId, value: SnapshotReadinessFilter) =>
           getAutoCheckinSnapshotReadinessCategory(row.original) ===
@@ -179,7 +179,11 @@ export default function AccountSnapshotTable({
     if (!column) return null
     const label = String(column.columnDef.header)
     return (
-      <SortableTableHead column={column} label={label} className="first:pl-6" />
+      <SortableTableHead
+        column={column}
+        label={label}
+        className="text-balance wrap-normal break-keep first:pl-6"
+      />
     )
   }
 

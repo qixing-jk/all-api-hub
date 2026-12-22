@@ -101,17 +101,18 @@ export default function ResultsTableRow({
 
   return (
     <TableRow className="group border-border hover:bg-surface-subtle dark:hover:bg-card">
-      <TableCell className="w-40 max-w-40 min-w-40 px-4 py-density-3 text-sm font-medium text-foreground [@container(min-width:48rem)]:w-56 [@container(min-width:48rem)]:max-w-56 [@container(min-width:48rem)]:min-w-56 [@container(min-width:48rem)]:px-6">
+      <TableCell className="min-w-0 px-4 py-density-3 text-sm font-medium text-foreground [@container(min-width:48rem)]:max-w-48 [@container(min-width:64rem)]:max-w-56 [@container(min-width:64rem)]:px-6">
         <AccountLinkButton
           accountId={result.accountId}
           accountName={result.accountName}
           className="w-full max-w-full min-w-0 shrink justify-start overflow-hidden px-0 text-left"
         />
       </TableCell>
-      <TableCell className="px-4 py-density-3 text-sm whitespace-nowrap [@container(min-width:48rem)]:px-6">
+      {/* Preserve word widths in table-auto despite the document's inherited overflow-wrap. */}
+      <TableCell className="px-2 py-density-3 text-sm wrap-break-word [&_svg]:shrink-0 [@container(min-width:48rem)]:px-4 [@container(min-width:56rem)]:whitespace-nowrap [@container(min-width:64rem)]:px-6">
         <ResultStatusBadge status={result.status} />
       </TableCell>
-      <TableCell className="max-w-lg min-w-0 px-4 py-density-3 text-sm break-words text-muted-foreground [@container(min-width:48rem)]:min-w-64 [@container(min-width:48rem)]:px-6">
+      <TableCell className="col-span-full row-start-2 px-4 pt-0 pb-density-3 text-sm wrap-anywhere text-muted-foreground [@container(min-width:48rem)]:min-w-56 [@container(min-width:48rem)]:pt-density-3 [@container(min-width:64rem)]:px-6">
         <div className="space-y-density-1">
           <p>{message}</p>
           <CheckinAwards
@@ -180,12 +181,12 @@ export default function ResultsTableRow({
           )}
         </div>
       </TableCell>
-      <TableCell className="hidden px-4 py-density-3 text-sm whitespace-nowrap text-muted-foreground [@container(min-width:48rem)]:table-cell [@container(min-width:48rem)]:px-6">
+      <TableCell className="hidden px-4 py-density-3 text-sm whitespace-nowrap text-muted-foreground [@container(min-width:48rem)]:table-cell [@container(min-width:64rem)]:px-6">
         <DateTime value={result.timestamp} fallback="-" />
       </TableCell>
       <TableCell
         className={cn(
-          "sticky right-0 w-20 min-w-20 border-l border-border bg-card px-3 py-density-3 text-sm text-muted-foreground group-hover:bg-surface-subtle dark:bg-background dark:group-hover:bg-card [@container(min-width:48rem)]:w-[18rem] [@container(min-width:48rem)]:min-w-[18rem] [@container(min-width:48rem)]:px-3",
+          "sticky right-0 w-20 min-w-20 border-l border-border bg-card px-3 py-density-3 text-sm text-muted-foreground group-hover:bg-surface-subtle dark:bg-background dark:group-hover:bg-card",
           Z_INDEX.tableStickyCell,
         )}
       >

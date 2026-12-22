@@ -223,6 +223,7 @@
       "hiyo": "Hiyo Free",
       "hubway": "HUBWAY",
       "huihui": "慧慧雲",
+      "jarvisAi": "JarvisAI",
       "kakouAi": "Kakou AI",
       "linxi": "100xLabs",
       "loxo": "Loxo",
@@ -233,6 +234,7 @@
       "tokenFuture": "TokenFuture",
       "toolcode": "ToolCode",
       "vc": "VC",
+      "wuxiankeneng": "無限可能",
       "xiaobaiCode": "Xiaobai Code",
       "xingchi": "Xingchi",
       "xingya": "星芽",
@@ -241,6 +243,17 @@
     },
     "vcGift": {
       "description": "報酬はギフト残高に入り、対象グループでのみ利用できます。出金や譲渡はできません。セキュリティ認証が必要な場合はサイトのダッシュボードでチェックインしてください。"
+    },
+    "wuxiankeneng": {
+      "alreadyCheckedOn": "{{day}} にチェックインを試みたところ、サイトからチェックイン済みとの回答がありました。",
+      "completed": "7日分の報酬をすべて受け取りました。",
+      "creditLabel": "{{source}}の利用枠（人民元）",
+      "creditUnit": "元分の利用枠",
+      "description": "初回のチェックインから7日間連続で参加できます。各アカウントにつき1回限りです。北京時間の午前0時に日付が変わり、1日でも逃すと終了します。自動チェックインの時間帯は、北京時間の午前0時をまたがないように設定してください。",
+      "ended": "キャンペーンは終了しました。このアカウントでは自動チェックインは実行されません。",
+      "missed": "チェックインを逃したため、今回のキャンペーンは終了しました。",
+      "unconfirmed": "{{reason}}本日のチェックインは確認できませんでした。",
+      "unconfirmedOn": "{{reason}}{{day}} のチェックインは確認できませんでした。"
     }
   },
   "providerFallback": {
@@ -266,6 +279,12 @@
     "turnstileIncognitoAccessRequired": "このサイトには別のアカウントがログイン済みのため、拡張機能はシークレットウィンドウでこのアカウントのチェックインページを開く必要がありますが、シークレットモードでの実行が許可されていません。ブラウザの拡張機能設定で「シークレットモードでの実行を許可」を有効にして再試行するか、ご自身でチェックインページを開いて認証を完了してください: {{checkInUrl}}",
     "unknownError": "不明なエラーが発生しました。しばらくして再試行してください。",
     "verificationAssistanceDisabled": "人間による認証が必要です。チェックインページを開いて認証を完了してください：{{checkInUrl}}"
+  },
+  "providerJarvisAi": {
+    "capped": "チェックインしました。チェックイン報酬が上限に達しました。連続日数は加算されます。",
+    "disabled": "JarvisAI がこのアカウントを無効にしました。",
+    "noCredit": "今回の付与なし",
+    "partial": "チェックインしました。上限に達したため、報酬の一部のみが付与されました。連続日数は加算されます。"
   },
   "providerWong": {
     "checkinDisabled": "チェックイン機能は無効です"
@@ -331,6 +350,7 @@
     "no_available_method": "利用可能な内蔵チェックイン方法がありません。外部URLの設定か対応申請をご利用ください。",
     "no_provider": "このアカウントのサイト種別は自動チェックインに対応していません。",
     "no_selected_method": "チェックイン方法が未選択です。「アカウントを編集」で再検出または選択してください。",
+    "origin_rejected": "リクエスト元が拒否されました。サイトで本日分を確認し、未完了なら手動でチェックインしてください。",
     "permission_denied": "サイトがチェックインを拒否しました。ログインし直してから再試行してください。",
     "session_busy": "別のログイン処理が進行中です。しばらくして再試行してください。",
     "source_unavailable": "サイトが一時的に利用できません。しばらくして再試行してください。",

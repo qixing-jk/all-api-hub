@@ -60,6 +60,11 @@ export function buildAutoCheckinAccountSnapshot(
         : AUTO_CHECKIN_SKIP_REASON.NO_PROVIDER
   }
 
+  const disabledStatus =
+    skipReason === AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED &&
+    selectedStatus?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known
+      ? selectedStatus
+      : undefined
   const checkInStatusIsCurrent =
     selectionState.status === CHECK_IN_SELECTION_STATUSES.Selected &&
     selectedStatus?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
@@ -85,9 +90,14 @@ export function buildAutoCheckinAccountSnapshot(
         : undefined,
     skipReason,
     ...(skipReason === AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED &&
-    selectedStatus?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
-    selectedStatus.availabilityMessage
-      ? { skipMessage: selectedStatus.availabilityMessage }
+    detectionEnabled
+      ? { disabledMethodId: selectionState.methodId }
+      : {}),
+    ...(disabledStatus?.campaignEnd
+      ? { campaignEnd: disabledStatus.campaignEnd }
+      : {}),
+    ...(disabledStatus?.availabilityMessage
+      ? { skipMessage: disabledStatus.availabilityMessage }
       : {}),
   }
 }

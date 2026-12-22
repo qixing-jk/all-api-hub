@@ -231,6 +231,7 @@
       "hiyo": "Hiyo Free",
       "hubway": "HUBWAY",
       "huihui": "Huihui Cloud",
+      "jarvisAi": "JarvisAI",
       "kakouAi": "Kakou AI",
       "linxi": "100xLabs",
       "loxo": "Loxo",
@@ -241,6 +242,7 @@
       "tokenFuture": "TokenFuture",
       "toolcode": "ToolCode",
       "vc": "VC",
+      "wuxiankeneng": "Wuxiankeneng",
       "xiaobaiCode": "Xiaobai Code",
       "xingchi": "Xingchi",
       "xingya": "Xingya",
@@ -249,6 +251,17 @@
     },
     "vcGift": {
       "description": "As recompensas vão para o saldo de bônus e só podem ser usadas nos grupos permitidos. Não podem ser sacadas ou transferidas. Se for necessária uma verificação de segurança, faça o check-in no painel do site."
+    },
+    "wuxiankeneng": {
+      "alreadyCheckedOn": "Tentativa em {{day}}. O site informou que o check-in já havia sido feito.",
+      "completed": "Você já recebeu as recompensas dos 7 dias.",
+      "creditLabel": "Crédito de {{source}} (CNY)",
+      "creditUnit": "CNY em créditos",
+      "description": "O primeiro check-in inicia uma sequência de 7 dias, uma única vez por conta. O dia muda à meia-noite no horário de Pequim. Se você perder um dia, sua participação termina. Escolha um intervalo para o check-in automático que não atravesse a meia-noite em Pequim.",
+      "ended": "A campanha terminou. Não haverá mais check-ins automáticos nesta conta.",
+      "missed": "A campanha terminou porque você perdeu um dia de check-in.",
+      "unconfirmed": "{{reason}} Não foi possível confirmar o check-in de hoje.",
+      "unconfirmedOn": "{{reason}} Não foi possível confirmar o check-in de {{day}}."
     }
   },
   "providerFallback": {
@@ -274,6 +287,12 @@
     "turnstileIncognitoAccessRequired": "Já há outra conta conectada a este site, então a extensão precisa de uma janela anônima para abrir a página de check-in desta conta, mas não tem permissão para rodar em modo anônimo. Permita a extensão em modo anônimo nas configurações de extensões do navegador e tente novamente, ou conclua você mesmo a verificação na página de check-in: {{checkInUrl}}",
     "unknownError": "Ocorreu um erro desconhecido. Tente novamente mais tarde.",
     "verificationAssistanceDisabled": "É necessária uma verificação humana. Abra a página de check-in para concluí-la: {{checkInUrl}}"
+  },
+  "providerJarvisAi": {
+    "capped": "Check-in concluído. Você atingiu o limite de créditos de check-in. Sua sequência continua.",
+    "disabled": "O JarvisAI desativou esta conta.",
+    "noCredit": "Nenhum crédito adicionado",
+    "partial": "Check-in concluído. Apenas parte da recompensa foi creditada até atingir o limite. Sua sequência continua."
   },
   "providerWong": {
     "checkinDisabled": "O recurso de check-in está desativado"
@@ -339,6 +358,7 @@
     "no_available_method": "Nenhum método de check-in integrado disponível. Use uma URL externa ou solicite suporte.",
     "no_provider": "O tipo de site desta conta ainda não suporta check-in automático.",
     "no_selected_method": "Nenhum método de check-in está selecionado. Detecte novamente ou escolha em \"Editar conta\".",
+    "origin_rejected": "Origem da solicitação recusada. Confira o status de hoje no site e faça o check-in manual se necessário.",
     "permission_denied": "O site recusou o check-in. Entre novamente e tente outra vez.",
     "session_busy": "Já existe outro login em andamento. Tente novamente mais tarde.",
     "source_unavailable": "O site está temporariamente indisponível. Tente novamente mais tarde.",

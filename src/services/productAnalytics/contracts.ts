@@ -1126,6 +1126,7 @@ export const PRODUCT_ANALYTICS_AUTO_CHECKIN_SKIP_REASONS = {
   AuthenticationRequired: "authentication_required",
   CredentialsMissing: "credentials_missing",
   ManualVerificationRequired: "manual_verification_required",
+  OriginRejected: "origin_rejected",
   NetworkError: "network_error",
   SourceUnavailable: "source_unavailable",
   PermissionDenied: "permission_denied",

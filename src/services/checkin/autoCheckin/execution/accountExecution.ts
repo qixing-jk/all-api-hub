@@ -294,30 +294,29 @@ export async function executeAccountCheckin(
       return { result: execution.result, reused: true }
     if (execution.kind !== CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Executed) {
       const reasonCode = toSchedulerSkipReason(execution.reason)
-      const blocked =
-        execution.kind === CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Blocked
+      const skipped =
+        execution.kind === CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Skipped
+          ? execution
+          : undefined
       return {
         result: buildResult(
-          blocked
-            ? CHECKIN_RESULT_STATUS.FAILED
-            : CHECKIN_RESULT_STATUS.SKIPPED,
+          skipped
+            ? CHECKIN_RESULT_STATUS.SKIPPED
+            : CHECKIN_RESULT_STATUS.FAILED,
           {
-            ...(execution.kind ===
-              CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Skipped &&
-            execution.rawMessage
-              ? { rawMessage: execution.rawMessage }
+            ...(skipped?.rawMessage
+              ? { rawMessage: skipped.rawMessage }
               : {
                   messageKey:
+                    skipped?.messageKey ??
                     getAutoCheckinSkipReasonTranslationKey(reasonCode),
                 }),
             reasonCode,
-            ...(execution.kind ===
-              CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Skipped &&
-            execution.siteDay
+            ...(skipped?.siteDay
               ? {
-                  methodId: execution.methodId,
-                  siteDay: execution.siteDay,
-                  resetTimeZone: execution.resetTimeZone,
+                  methodId: skipped.methodId,
+                  siteDay: skipped.siteDay,
+                  resetTimeZone: skipped.resetTimeZone,
                 }
               : {}),
             ...(execution.kind ===
@@ -343,7 +342,12 @@ export async function executeAccountCheckin(
     const timestamp =
       confirmation?.observedAt ?? execution.completedAt ?? Date.now()
     const attribution = execution.siteDay
-      ? { siteDay: execution.siteDay }
+      ? {
+          siteDay: execution.siteDay,
+          ...(execution.resetTimeZone
+            ? { resetTimeZone: execution.resetTimeZone }
+            : {}),
+        }
       : getConfirmedSiteAttribution(execution.methodId, timestamp, confirmation)
     // History compares observation freshness; a grant may belong to an earlier day.
     const result = buildResult(providerResult.status, {
@@ -389,7 +393,7 @@ export async function executeAccountCheckin(
       providerResult.status === CHECKIN_RESULT_STATUS.SUCCESS ||
       providerResult.status === CHECKIN_RESULT_STATUS.ALREADY_CHECKED
     // A new day's status is independent of an uncertain or stopped claim.
-    const observedToday =
+    const observedStatus =
       (providerResult.status === CHECKIN_RESULT_STATUS.UNCERTAIN ||
         providerResult.reasonCode ===
           AUTO_CHECKIN_SKIP_REASON.DEVICE_CLAIMED_TODAY ||
@@ -397,8 +401,9 @@ export async function executeAccountCheckin(
           providerResult.status === CHECKIN_RESULT_STATUS.SKIPPED)) &&
       confirmation?.kind === CHECK_IN_CONFIRMATION_KINDS.Observed &&
       confirmation.status.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
-      confirmation.status.today !== undefined
-    if (completed || observedToday) {
+      (confirmation.status.today !== undefined ||
+        confirmation.status.campaignEnd !== undefined)
+    if (completed || observedStatus) {
       const completedAt = execution.completedAt ?? result.timestamp
       if (
         confirmation?.kind === CHECK_IN_CONFIRMATION_KINDS.Unavailable ||

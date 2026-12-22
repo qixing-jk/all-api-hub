@@ -150,6 +150,7 @@ describe("autoCheckin utils", () => {
       "autoCheckin:skipReasons.no_selected_method",
       "autoCheckin:skipReasons.no_available_method",
       "autoCheckin:skipReasons.permission_denied",
+      "autoCheckin:skipReasons.origin_rejected",
       "autoCheckin:skipReasons.session_busy",
       "autoCheckin:skipReasons.source_unavailable",
       "autoCheckin:skipReasons.timeout",
@@ -301,6 +302,37 @@ describe("autoCheckin utils", () => {
         timestamp: 1,
       }),
     ).toBe("translated:autoCheckin:providerFallback.checkinFailed")
+  })
+
+  it("distinguishes a duplicate from an uncertain campaign end on the attempt day", async () => {
+    const { t } = await createResourceTestI18n({ en: { autoCheckin } })
+    const day = "2026-12-17"
+    expect(
+      getAutoCheckinResultMessage(t, {
+        status: "already_checked",
+        messageKey: "autoCheckin:methods.wuxiankeneng.alreadyCheckedOn",
+        messageParams: { day },
+      }),
+    ).toBe("Attempted on 2026-12-17. The site reported an existing check-in.")
+    expect(
+      getAutoCheckinResultMessage(t, {
+        status: "uncertain",
+        messageKey: "autoCheckin:methods.wuxiankeneng.missed",
+        messageParams: { day },
+        reconciliation: "unavailable",
+      }),
+    ).toBe(
+      "A missed day ended this check-in campaign. The check-in for 2026-12-17 could not be confirmed.",
+    )
+    expect(
+      getAutoCheckinResultMessage(t, {
+        status: "uncertain",
+        messageKey: "autoCheckin:methods.wuxiankeneng.completed",
+        reconciliation: "unknown",
+      }),
+    ).toBe(
+      "All 7 daily rewards have been claimed. Today's check-in could not be confirmed.",
+    )
   })
 
   it("shows the reconciliation detail when an uncertain result has no site text", () => {
@@ -889,6 +921,7 @@ describe("autoCheckin utils", () => {
         [AUTO_CHECKIN_SKIP_REASON.SESSION_BUSY]: 0,
         [AUTO_CHECKIN_SKIP_REASON.UPSTREAM_ERROR]: 0,
         [AUTO_CHECKIN_SKIP_REASON.UPSTREAM_REJECTED]: 0,
+        [AUTO_CHECKIN_SKIP_REASON.ORIGIN_REJECTED]: 0,
         [AUTO_CHECKIN_SKIP_REASON.NETWORK_ERROR]: 0,
         [AUTO_CHECKIN_SKIP_REASON.SOURCE_UNAVAILABLE]: 0,
         [AUTO_CHECKIN_SKIP_REASON.PERMISSION_DENIED]: 0,
