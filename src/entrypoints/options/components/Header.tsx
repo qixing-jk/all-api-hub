@@ -53,7 +53,7 @@ function SearchTrigger({
       type="button"
       onClick={onClick}
       className={cn(
-        "border-border/70 bg-surface-subtle hover:border-border-strong hover:bg-muted focus-visible:ring-ring flex h-(--density-control-lg) w-full items-center justify-between gap-2 rounded-xl border px-3 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-offset-2",
+        "flex h-(--density-control-lg) w-full items-center justify-between gap-2 rounded-xl border border-border/70 bg-surface-subtle px-3 text-left transition-colors outline-none hover:border-border-strong hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
         className,
       )}
       aria-label={ariaLabel}
@@ -61,12 +61,12 @@ function SearchTrigger({
         [PRODUCT_TOUR_TARGET_ATTRIBUTE]: productTourTarget,
       }}
     >
-      <span className="text-muted-foreground gap-y-density-2 flex min-w-0 items-center gap-x-2 text-sm">
+      <span className="flex min-w-0 items-center gap-x-2 gap-y-density-2 text-sm text-muted-foreground">
         <Search className="h-4 w-4 shrink-0" />
         <span className="truncate">{placeholder}</span>
       </span>
       {showShortcutHint ? (
-        <span className="border-border bg-card text-muted-foreground shrink-0 rounded-md border px-1.5 py-0.5 text-xs shadow-xs">
+        <span className="shrink-0 rounded-md border border-border bg-card px-1.5 py-0.5 text-xs text-muted-foreground shadow-xs">
           {navigator.platform.includes("Mac") ? "Cmd+K" : "Ctrl+K"}
         </span>
       ) : null}
@@ -119,16 +119,17 @@ function Header({
 
   return (
     <header
+      data-options-header=""
       className={cn(
-        "border-workspace-border bg-workspace sticky top-0 h-(--options-header-height) border-b",
+        "sticky top-0 h-(--options-header-height) border-b border-workspace-border bg-workspace",
         Z_INDEX.pageHeader,
       )}
     >
       <div className="mx-auto h-full px-2 sm:px-4 md:px-5">
-        <div className="gap-y-density-2 flex h-full items-center gap-x-2">
+        <div className="flex h-full items-center gap-x-2 gap-y-density-2">
           <div
             className={cn(
-              "gap-y-density-2 flex min-w-0 items-center gap-x-2",
+              "flex min-w-0 items-center gap-x-2 gap-y-density-2",
               showMobileExpandedSearch ? "shrink-0" : "flex-1",
             )}
           >
@@ -137,7 +138,7 @@ function Header({
               onClick={onMenuToggle}
               variant="ghost"
               size="default"
-              className="tap-highlight-transparent touch-manipulation md:hidden"
+              className="touch-manipulation tap-highlight-transparent md:hidden"
               aria-label={t("navigation.toggleMenu")}
               {...{
                 [PRODUCT_TOUR_TARGET_ATTRIBUTE]:
@@ -152,11 +153,11 @@ function Header({
             </IconButton>
 
             {/* 插件图标和名称 */}
-            <div className="tap-highlight-transparent @container flex min-w-7.5 flex-1 touch-manipulation items-center gap-x-2 sm:min-w-8.5 sm:gap-x-3">
+            <div className="@container flex min-w-7.5 flex-1 touch-manipulation items-center gap-x-2 tap-highlight-transparent sm:min-w-8.5 sm:gap-x-3">
               <button
                 type="button"
                 onClick={onTitleClick}
-                className="tap-highlight-transparent focus-visible:ring-ring shrink-0 touch-manipulation rounded-lg focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
+                className="shrink-0 touch-manipulation rounded-lg tap-highlight-transparent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none"
                 aria-label={t("app.name")}
                 title={t("app.name")}
               >
@@ -169,21 +170,21 @@ function Header({
               {!showMobileExpandedSearch ? (
                 <div className="hidden min-w-0 @min-[8rem]:block">
                   <div className="flex min-w-0 flex-col gap-0.5">
-                    <Heading5 className="text-foreground truncate text-sm leading-tight font-semibold tracking-tight sm:text-lg">
+                    <Heading5 className="truncate text-sm leading-tight font-semibold tracking-tight text-foreground sm:text-lg">
                       <a
                         href={repositoryUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="tap-highlight-transparent touch-manipulation underline-offset-4 hover:underline"
+                        className="touch-manipulation underline-offset-4 tap-highlight-transparent hover:underline"
                       >
                         {t("app.name")}
                       </a>
                     </Heading5>
-                    <div className="xs:block hidden">
+                    <div className="hidden xs:block">
                       {/* Current extension version (links to the changelog). */}
                       <VersionBadge
                         size="sm"
-                        className="[&>a]:gap-y-density-1 w-fit self-start text-[length:calc(0.7rem+var(--text-size-increment))] leading-tight [&>a]:gap-x-1 [&>a]:leading-tight [&>a>svg]:size-3"
+                        className="w-fit self-start text-[length:calc(0.7rem+var(--text-size-increment))] leading-tight [&>a]:gap-x-1 [&>a]:gap-y-density-1 [&>a]:leading-tight [&>a>svg]:size-3"
                       />
                     </div>
                   </div>
@@ -227,7 +228,7 @@ function Header({
             </IconButton>
             <ProductAnnouncementButton surface="options-header" />
             <FeedbackDropdownMenu language={i18n.language} />
-            <div className="border-border flex items-center gap-1 sm:gap-2 sm:border-s sm:ps-3">
+            <div className="flex items-center gap-1 border-border sm:gap-2 sm:border-s sm:ps-3">
               <LanguageSwitcher variant="icon-dropdown" />
               <HeaderThemeSwitcher />
               <HeaderAppearanceButton />
