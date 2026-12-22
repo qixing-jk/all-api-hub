@@ -152,6 +152,7 @@ export function useRepairMissingKeysJob({
   const accountsRef = useRef(accounts)
   const isDialogOpenRef = useRef(isOpen)
   const hasAutoStartedRef = useRef(false)
+  const priorJobIdRef = useRef<string | undefined>(undefined)
   const startInFlightRef = useRef(false)
   const startRequestIdRef = useRef(0)
   const progressRevisionRef = useRef(0)
@@ -253,6 +254,8 @@ export function useRepairMissingKeysJob({
         return
       }
 
+      // A terminal broadcast can arrive before the start response.
+      priorJobIdRef.current = progressRef.current?.jobId
       startInFlightRef.current = true
       const requestId = startRequestIdRef.current + 1
       startRequestIdRef.current = requestId
@@ -317,10 +320,9 @@ export function useRepairMissingKeysJob({
       return
     }
 
-    const previousJobId =
-      progressRef.current?.state === ACCOUNT_KEY_REPAIR_JOB_STATES.Running
-        ? undefined
-        : progressRef.current?.jobId
+    const previousJobId = startInFlightRef.current
+      ? priorJobIdRef.current
+      : undefined
     cancelInFlightRef.current = true
     invalidatePendingStart()
     setIsCancelling(true)
@@ -330,20 +332,10 @@ export function useRepairMissingKeysJob({
         AccountKeyRepairMessageTypes.Cancel,
       )
       if (response?.success && response.data) {
-        // Cancelling before admission returns the unchanged previous record.
-        if (
-          response.data.state === ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled &&
-          response.data.jobId !== previousJobId
-        ) {
-          completedAnalyticsJobIdRef.current = response.data.jobId
-          void trackProductAnalyticsActionCompleted({
-            ...repairMissingKeysAnalyticsContext,
-            result: getRepairProgressResult(response.data),
-            insights: {
-              ...getRepairProgressInsightCounts(response.data),
-              statusKind: getRepairProgressStatusKind(response.data),
-            },
-          })
+        // Reuse the terminal effect for the admitted job, including when it
+        // finished before Cancel arrived. Leave an unchanged prior job alone.
+        if (response.data.jobId !== previousJobId) {
+          setStartedAnalyticsJobId(response.data.jobId)
         }
         if (isDialogOpenRef.current) {
           setProgress(response.data)

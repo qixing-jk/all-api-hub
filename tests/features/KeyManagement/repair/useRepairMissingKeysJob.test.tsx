@@ -983,22 +983,33 @@ describe("useRepairMissingKeysJob", () => {
   })
 
   it.each([
-    ACCOUNT_KEY_REPAIR_JOB_STATES.Completed,
-    ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled,
-  ])(
-    "does not log a new job when cancel returns the prior %s record",
-    async (state) => {
+    [ACCOUNT_KEY_REPAIR_JOB_STATES.Completed, false],
+    [ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled, false],
+    [ACCOUNT_KEY_REPAIR_JOB_STATES.Completed, true],
+    [ACCOUNT_KEY_REPAIR_JOB_STATES.Failed, true],
+  ] as const)(
+    "tracks only new terminal records returned by cancel before start settles (%s, admitted %s)",
+    async (state, admitted) => {
       const previous = buildProgress({
         jobId: "prior",
         state,
       })
+      const returned = admitted
+        ? buildProgress({ jobId: "new", state })
+        : previous
       let finish!: () => void
       sendAccountKeyRepairMessageMock.mockImplementation(async (type) => {
         if (type === AccountKeyRepairMessageTypes.Start)
           await new Promise<void>((resolve) => {
             finish = resolve
           })
-        return { success: true, data: previous }
+        return {
+          success: true,
+          data:
+            type === AccountKeyRepairMessageTypes.GetProgress
+              ? previous
+              : returned,
+        }
       })
       const { result } = renderHook(() =>
         useRepairMissingKeysJob({
@@ -1015,9 +1026,11 @@ describe("useRepairMissingKeysJob", () => {
         finish()
         await starting
       })
-      expect(result.current.progress).toEqual(previous)
+      expect(result.current.progress).toEqual(returned)
       expect(trackProductAnalyticsActionStartedMock).not.toHaveBeenCalled()
-      expect(trackProductAnalyticsActionCompletedMock).not.toHaveBeenCalled()
+      expect(trackProductAnalyticsActionCompletedMock).toHaveBeenCalledTimes(
+        admitted ? 1 : 0,
+      )
     },
   )
 

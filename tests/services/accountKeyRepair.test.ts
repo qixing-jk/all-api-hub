@@ -1725,7 +1725,12 @@ describe("accountKeyRepair", () => {
     expect(stored.summary.failed).toBe(1)
   })
 
-  it.each(["cancel", "worker loss"])(
+  it.each([
+    "cancel",
+    "worker loss",
+    "older worker cancellation",
+    "cancellation without a finish time",
+  ])(
     "can resume queued and reading accounts after %s without replaying writes or completed accounts",
     async (reason) => {
       const read = buildRepairAccount("read", SITE_TYPES.NEW_API)
@@ -1776,8 +1781,17 @@ describe("accountKeyRepair", () => {
       ])
       expect(duplicate.data).toEqual(data)
       let progress = data
-      if (reason === "worker loss") {
-        mocks.storageMap.set(REPAIR_PROGRESS_STORAGE_KEY, snapshot)
+      if (reason !== "cancel") {
+        const stored =
+          reason === "worker loss"
+            ? snapshot
+            : {
+                ...(snapshot as AccountKeyRepairProgress),
+                state: ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled,
+                finishedAt:
+                  reason === "older worker cancellation" ? 123 : undefined,
+              }
+        mocks.storageMap.set(REPAIR_PROGRESS_STORAGE_KEY, stored)
         vi.resetModules()
         const restarted = await loadRepair()
         const loading = restarted.accountKeyRepairRunner.getProgress()
@@ -1785,6 +1799,17 @@ describe("accountKeyRepair", () => {
         progress = await loading
         expect((await started).jobId).toBe(progress.jobId)
         expect((await started).interrupted).toBe(true)
+        if (reason !== "worker loss") {
+          expect(progress.finishedAt).toEqual(
+            reason === "older worker cancellation" ? 123 : expect.any(Number),
+          )
+          expect(progress.pendingWrites).toEqual([])
+          vi.resetModules()
+          const again = await loadRepair()
+          expect(await again.accountKeyRepairRunner.getProgress()).toEqual(
+            progress,
+          )
+        }
         expect(progress.interrupted).toBe(true)
       }
       expect(progress).toMatchObject({

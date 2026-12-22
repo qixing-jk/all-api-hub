@@ -150,7 +150,7 @@ class AccountKeyRepairRunner {
     if (this.progressStore.current) return this.progressStore.current
     this.restoring = this.progressStore
       .read()
-      .then((stored) => this.terminalizeInactiveRunningProgress(stored))
+      .then((stored) => this.restoreInterruptedProgress(stored))
       .finally(() => {
         this.restoring = undefined
       })
@@ -322,8 +322,11 @@ class AccountKeyRepairRunner {
         },
   ) {
     await this.progressStore.update((prev) => {
-      if (prev.state !== ACCOUNT_KEY_REPAIR_JOB_STATES.Running) return null
-      const finishedAt = Date.now()
+      // Older workers cancelled interrupted jobs without consuming pending writes.
+      // Preserve their terminal state and finish time when repairing that record.
+      const running = prev.state === ACCOUNT_KEY_REPAIR_JOB_STATES.Running
+      if (!running && !prev.pendingWrites?.length) return null
+      const finishedAt = running ? Date.now() : (prev.finishedAt ?? Date.now())
       const uncertain = (prev.pendingWrites ?? []).map((target) => ({
         ...target,
         ...createEmptyAccountItemResults(),
@@ -334,7 +337,7 @@ class AccountKeyRepairRunner {
       }))
       return {
         ...prev,
-        ...reason,
+        ...(running ? reason : { interrupted: true as const }),
         activeOrigins: 0,
         finishedAt,
         pendingWrites: [],
@@ -360,12 +363,13 @@ class AccountKeyRepairRunner {
     )
   }
 
-  private async terminalizeInactiveRunningProgress(
+  private async restoreInterruptedProgress(
     progress: AccountKeyRepairProgress,
   ): Promise<AccountKeyRepairProgress> {
     if (
-      progress.state !== ACCOUNT_KEY_REPAIR_JOB_STATES.Running ||
-      this.currentRun
+      this.currentRun ||
+      (progress.state !== ACCOUNT_KEY_REPAIR_JOB_STATES.Running &&
+        !progress.pendingWrites?.length)
     ) {
       return progress
     }
