@@ -1400,6 +1400,7 @@ describe("KeyManagement repair missing keys entry point", () => {
       expect(sendRuntimeActionMessageMock).toHaveBeenCalledWith(
         AccountKeyRepairMessageTypes.DeleteInvalidResources,
         {
+          jobId: runningCoverageProgress.jobId,
           resources: [
             expect.objectContaining({
               displayLabel: "old group key",

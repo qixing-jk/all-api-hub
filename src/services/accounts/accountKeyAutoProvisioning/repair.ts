@@ -519,6 +519,8 @@ class AccountKeyRepairRunner {
     assertInvalidResourceDeleteRequest(request)
 
     const progress = await this.getProgress()
+    if (request.jobId !== undefined && request.jobId !== progress.jobId)
+      throw new Error("stale_repair_selection")
     const { results } = await deleteInvalidRepairResources(request, progress)
 
     const appliedRefKeys = new Set(
@@ -540,28 +542,32 @@ class AccountKeyRepairRunner {
         outcome === ACCOUNT_KEY_REPAIR_MUTATION_OUTCOMES.Uncertain,
     ).length
 
-    await this.progressStore.update((prev) => ({
-      ...prev,
-      results: prev.results.map((accountResult) => ({
-        ...accountResult,
-        invalidResources: accountResult.invalidResources.filter(
-          (resource) =>
-            !appliedRefKeys.has(
-              buildAccountKeyResourceRuntimeKeyId(resource.ref),
-            ),
-        ),
-      })),
-      summary: {
-        ...prev.summary,
-        invalidResources: Math.max(
-          0,
-          prev.summary.invalidResources - deleteApplied,
-        ),
-        deleteApplied: prev.summary.deleteApplied + deleteApplied,
-        deleteRejected: prev.summary.deleteRejected + deleteRejected,
-        deleteUncertain: prev.summary.deleteUncertain + deleteUncertain,
-      },
-    }))
+    await this.progressStore.update((prev) => {
+      // The provider response belongs to the job that authorized deletion.
+      if (prev.jobId !== progress.jobId) return null
+      return {
+        ...prev,
+        results: prev.results.map((accountResult) => ({
+          ...accountResult,
+          invalidResources: accountResult.invalidResources.filter(
+            (resource) =>
+              !appliedRefKeys.has(
+                buildAccountKeyResourceRuntimeKeyId(resource.ref),
+              ),
+          ),
+        })),
+        summary: {
+          ...prev.summary,
+          invalidResources: Math.max(
+            0,
+            prev.summary.invalidResources - deleteApplied,
+          ),
+          deleteApplied: prev.summary.deleteApplied + deleteApplied,
+          deleteRejected: prev.summary.deleteRejected + deleteRejected,
+          deleteUncertain: prev.summary.deleteUncertain + deleteUncertain,
+        },
+      }
+    })
 
     return { results }
   }

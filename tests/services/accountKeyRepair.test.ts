@@ -2670,6 +2670,85 @@ describe("accountKeyRepair", () => {
     },
   )
 
+  it("returns an authorized deletion without updating a successor that resumed while it was pending", async () => {
+    const account = buildRepairAccount("account-1", SITE_TYPES.NEW_API)
+    const read = buildRepairAccount("reading", SITE_TYPES.NEW_API)
+    const resource = {
+      accountId: account.id,
+      accountName: account.site_name,
+      siteType: account.site_type,
+      siteUrlOrigin: account.site_url,
+      ref: createRef(account.id, "invalid"),
+      reason: "orphaned-placement",
+    }
+    const identity = {
+      accountId: account.id,
+      siteType: account.site_type,
+      siteUrlOrigin: account.site_url,
+      siteUrlPath: "/",
+      userId: String(account.account_info.id),
+    }
+    const source = createProgress({
+      state: ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled,
+      resumableAccounts: [
+        {
+          ...identity,
+          accountId: read.id,
+          siteUrlOrigin: read.site_url,
+          userId: String(read.account_info.id),
+        },
+      ],
+      results: [
+        {
+          ...identity,
+          accountName: account.site_name,
+          outcome: ACCOUNT_KEY_REPAIR_OUTCOMES.Covered,
+          requirementResults: [],
+          createdRefs: [],
+          invalidResources: [resource],
+          renameResults: [],
+          finishedAt: 1,
+        },
+      ],
+      summary: { ...createEmptySummary(), invalidResources: 1 },
+    })
+    mocks.storageMap.set(REPAIR_PROGRESS_STORAGE_KEY, source)
+    mocks.getAllAccounts.mockResolvedValue([account, read])
+    const gate = createDeferred<void>()
+    const remove = vi.fn(() => gate.promise)
+    mocks.sessionsByAccountId.set(account.id, {
+      ...createSession(),
+      openCollection: vi.fn(async () => ({ delete: remove })),
+    })
+    const { accountKeyRepairRunner: runner } = await loadRepair()
+    await expect(
+      runner.deleteInvalidResources({ jobId: 1, resources: [resource] }),
+    ).rejects.toThrow("invalid_resource_delete_request")
+    const deletion = runner.deleteInvalidResources({
+      jobId: source.jobId,
+      resources: [resource],
+    })
+    await vi.waitFor(() => expect(remove).toHaveBeenCalledOnce())
+    await runner.start({ sourceJobId: source.jobId, accountIds: [read.id] })
+    const successor = await waitForStoredState(
+      ACCOUNT_KEY_REPAIR_JOB_STATES.Completed,
+    )
+    gate.resolve()
+    await expect(deletion).resolves.toMatchObject({
+      results: [{ outcome: "applied" }],
+    })
+    expect(await runner.getProgress()).toEqual(successor)
+    expect(mocks.storageMap.get(REPAIR_PROGRESS_STORAGE_KEY)).toEqual(successor)
+    expect(remove).toHaveBeenCalledOnce()
+    await expect(
+      runner.deleteInvalidResources({
+        jobId: source.jobId,
+        resources: [resource],
+      }),
+    ).rejects.toThrow("stale_repair_selection")
+    expect(remove).toHaveBeenCalledOnce()
+  })
+
   it("rejects duplicate invalid refs before any destructive mutation", async () => {
     const resource = {
       accountId: "account-1",

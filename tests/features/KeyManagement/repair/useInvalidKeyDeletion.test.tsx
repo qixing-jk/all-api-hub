@@ -21,6 +21,7 @@ import {
   ACCOUNT_KEY_REPAIR_OUTCOMES,
   ACCOUNT_KEY_REPAIR_PROGRESS_SCHEMA_VERSION,
 } from "~/types/accountKeyAutoProvisioning"
+import { createDeferred } from "~~/tests/test-utils/deferred"
 import { createResourceTestI18n, testI18n } from "~~/tests/test-utils/i18n"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
@@ -139,6 +140,7 @@ describe("useInvalidKeyDeletion", () => {
       },
     })
     const options = {
+      jobId: "job-1",
       invalidResources: [uncertainResource],
       setProgress: vi.fn(),
     }
@@ -199,6 +201,7 @@ describe("useInvalidKeyDeletion", () => {
 
     const { result } = renderHook(() =>
       useInvalidKeyDeletion({
+        jobId: "job-1",
         invalidResources: [
           appliedResource,
           rejectedResource,
@@ -226,6 +229,7 @@ describe("useInvalidKeyDeletion", () => {
     expect(sendAccountKeyRepairMessageMock).toHaveBeenCalledWith(
       AccountKeyRepairMessageTypes.DeleteInvalidResources,
       {
+        jobId: "job-1",
         resources: [appliedResource, rejectedResource, uncertainResource],
       },
     )
@@ -250,6 +254,7 @@ describe("useInvalidKeyDeletion", () => {
     const setProgress = vi.fn()
     const { result } = renderHook(() =>
       useInvalidKeyDeletion({
+        jobId: "job-1",
         invalidResources: [appliedResource],
         setProgress,
         t: testI18n.t,
@@ -265,6 +270,68 @@ describe("useInvalidKeyDeletion", () => {
     expect(result.current.isDeletingInvalidResources).toBe(false)
   })
 
+  it.each(["applied", "failed", "rejected"] as const)(
+    "ignores the previous job's late %s deletion result",
+    async (mode) => {
+      const gate = createDeferred<void>()
+      sendAccountKeyRepairMessageMock.mockReturnValueOnce(
+        (async () => {
+          await gate.promise
+          if (mode === "rejected") throw new Error("failed")
+          if (mode === "failed")
+            return { success: false as const, error: "failed" }
+          return {
+            success: true as const,
+            data: {
+              results: [
+                {
+                  resource: appliedResource,
+                  outcome: ACCOUNT_KEY_REPAIR_MUTATION_OUTCOMES.Applied,
+                  finishedAt: 1,
+                },
+              ],
+            },
+          }
+        })() as ReturnType<typeof sendAccountKeyRepairMessage>,
+      )
+      let progress = createProgress([appliedResource])
+      const setProgress = vi.fn((updater) => {
+        progress = typeof updater === "function" ? updater(progress) : updater
+      })
+      const { result, rerender } = renderHook(
+        ({ jobId }) =>
+          useInvalidKeyDeletion({
+            jobId,
+            invalidResources: [appliedResource],
+            setProgress,
+            t: testI18n.t,
+          }),
+        { initialProps: { jobId: progress.jobId } },
+      )
+      const select = () =>
+        result.current.setSelectedInvalidResourceKeys(
+          new Set([getInvalidResourceKey(appliedResource)]),
+        )
+      act(select)
+      let completion!: Promise<void>
+      act(() => {
+        completion = result.current.handleDeleteInvalidResources()
+      })
+      progress = { ...progress, jobId: "successor" }
+      rerender({ jobId: progress.jobId })
+      expect(result.current.selectedInvalidResources).toEqual([])
+      act(select)
+      await act(async () => {
+        gate.resolve()
+        await completion
+      })
+      expect(result.current.selectedInvalidResources).toEqual([appliedResource])
+      expect(result.current.deleteResultMessage).toBe("")
+      expect(progress.summary.invalidResources).toBe(1)
+      expect(result.current.isDeletingInvalidResources).toBe(false)
+    },
+  )
+
   it("ignores repeated delete submissions while a request is in flight", async () => {
     let resolveDelete:
       | ((
@@ -279,6 +346,7 @@ describe("useInvalidKeyDeletion", () => {
     const setProgress = vi.fn()
     const { result } = renderHook(() =>
       useInvalidKeyDeletion({
+        jobId: "job-1",
         invalidResources: [appliedResource],
         setProgress,
         t: testI18n.t,

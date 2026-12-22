@@ -158,6 +158,7 @@ export function RepairMissingKeysDialog(props: RepairMissingKeysDialogProps) {
     setIsDeleteConfirmOpen,
     setSelectedInvalidResourceKeys,
   } = useInvalidKeyDeletion({
+    jobId: progress?.jobId,
     invalidResources,
     setProgress,
     t,

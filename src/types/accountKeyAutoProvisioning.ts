@@ -110,6 +110,8 @@ export type AccountKeyRepairInvalidResourceMutationResult =
     }
 
 export interface AccountKeyRepairDeleteInvalidResourcesRequest {
+  /** Bind the selection to its displayed result. Older callers omit this. */
+  jobId?: string
   resources: AccountKeyRepairInvalidResource[]
   cleanupLinkedChannels?: boolean
 }

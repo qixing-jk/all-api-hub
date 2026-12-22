@@ -2,7 +2,9 @@ import type { TFunction } from "i18next"
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   type Dispatch,
   type SetStateAction,
@@ -40,6 +42,7 @@ const deleteInvalidKeysAnalyticsContext = {
 }
 
 interface UseInvalidKeyDeletionOptions {
+  jobId: string | undefined
   invalidResources: AccountKeyRepairInvalidResource[]
   setProgress: Dispatch<SetStateAction<AccountKeyRepairProgress | null>>
   t: TFunction
@@ -47,6 +50,7 @@ interface UseInvalidKeyDeletionOptions {
 
 /** Manages invalid-resource selection, deletion, feedback, and analytics. */
 export function useInvalidKeyDeletion({
+  jobId,
   invalidResources,
   setProgress,
   t,
@@ -96,11 +100,37 @@ export function useInvalidKeyDeletion({
     setDeleteResult(null)
   }, [])
 
+  const activeJob = useRef(jobId)
+  useLayoutEffect(() => {
+    if (activeJob.current !== jobId) {
+      activeJob.current = jobId
+      resetInvalidResourceDeletionState()
+    }
+  }, [jobId, resetInvalidResourceDeletionState])
+
   const handleDeleteInvalidResources = useCallback(async () => {
     if (isDeletingInvalidResources) return
     const resourcesToDelete = selectedInvalidResources
     if (resourcesToDelete.length === 0) return
 
+    const reportFailure = () => {
+      if (activeJob.current === jobId) {
+        setDeleteResult({ kind: "failed" })
+        setIsDeleteConfirmOpen(false)
+      }
+      void trackProductAnalyticsActionCompleted({
+        ...deleteInvalidKeysAnalyticsContext,
+        result: PRODUCT_ANALYTICS_RESULTS.Failure,
+        errorCategory: PRODUCT_ANALYTICS_ERROR_CATEGORIES.Unknown,
+        insights: {
+          itemCount: resourcesToDelete.length,
+          selectedCount: resourcesToDelete.length,
+          successCount: 0,
+          failureCount: resourcesToDelete.length,
+          statusKind: PRODUCT_ANALYTICS_STATUS_KINDS.Error,
+        },
+      })
+    }
     setIsDeletingInvalidResources(true)
     setDeleteResult(null)
     void trackProductAnalyticsActionStarted(deleteInvalidKeysAnalyticsContext)
@@ -108,26 +138,14 @@ export function useInvalidKeyDeletion({
       const response = await sendAccountKeyRepairMessage(
         AccountKeyRepairMessageTypes.DeleteInvalidResources,
         {
+          jobId,
           resources: resourcesToDelete,
           ...(cleanupLinkedChannels ? { cleanupLinkedChannels: true } : {}),
         },
       )
 
       if (!response?.success || !response.data) {
-        setDeleteResult({ kind: "failed" })
-        setIsDeleteConfirmOpen(false)
-        void trackProductAnalyticsActionCompleted({
-          ...deleteInvalidKeysAnalyticsContext,
-          result: PRODUCT_ANALYTICS_RESULTS.Failure,
-          errorCategory: PRODUCT_ANALYTICS_ERROR_CATEGORIES.Unknown,
-          insights: {
-            itemCount: resourcesToDelete.length,
-            selectedCount: resourcesToDelete.length,
-            successCount: 0,
-            failureCount: resourcesToDelete.length,
-            statusKind: PRODUCT_ANALYTICS_STATUS_KINDS.Error,
-          },
-        })
+        reportFailure()
         return
       }
 
@@ -147,13 +165,14 @@ export function useInvalidKeyDeletion({
         appliedResults.map(({ resource }) => getInvalidResourceKey(resource)),
       )
 
-      setSelectedInvalidResourceKeys((previous) => {
-        const next = new Set(previous)
-        for (const key of appliedKeys) next.delete(key)
-        return next
-      })
+      if (activeJob.current === jobId)
+        setSelectedInvalidResourceKeys((previous) => {
+          const next = new Set(previous)
+          for (const key of appliedKeys) next.delete(key)
+          return next
+        })
       setProgress((current) => {
-        if (!current) return current
+        if (!current || current.jobId !== jobId) return current
 
         let removedInvalidResourceCount = 0
         const nextResults = current.results.map((result) => {
@@ -183,13 +202,15 @@ export function useInvalidKeyDeletion({
       })
 
       const nonAppliedCount = rejectedCount + uncertainCount
-      setDeleteResult({
-        kind: "completed",
-        applied: appliedResults.length,
-        rejected: rejectedCount,
-        uncertain: uncertainCount,
-      })
-      setIsDeleteConfirmOpen(false)
+      if (activeJob.current === jobId) {
+        setDeleteResult({
+          kind: "completed",
+          applied: appliedResults.length,
+          rejected: rejectedCount,
+          uncertain: uncertainCount,
+        })
+        setIsDeleteConfirmOpen(false)
+      }
       void trackProductAnalyticsActionCompleted({
         ...deleteInvalidKeysAnalyticsContext,
         result:
@@ -208,24 +229,12 @@ export function useInvalidKeyDeletion({
         },
       })
     } catch {
-      setDeleteResult({ kind: "failed" })
-      setIsDeleteConfirmOpen(false)
-      void trackProductAnalyticsActionCompleted({
-        ...deleteInvalidKeysAnalyticsContext,
-        result: PRODUCT_ANALYTICS_RESULTS.Failure,
-        errorCategory: PRODUCT_ANALYTICS_ERROR_CATEGORIES.Unknown,
-        insights: {
-          itemCount: resourcesToDelete.length,
-          selectedCount: resourcesToDelete.length,
-          successCount: 0,
-          failureCount: resourcesToDelete.length,
-          statusKind: PRODUCT_ANALYTICS_STATUS_KINDS.Error,
-        },
-      })
+      reportFailure()
     } finally {
       setIsDeletingInvalidResources(false)
     }
   }, [
+    jobId,
     isDeletingInvalidResources,
     selectedInvalidResources,
     setProgress,
