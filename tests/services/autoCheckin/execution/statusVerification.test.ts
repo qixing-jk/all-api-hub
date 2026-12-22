@@ -60,18 +60,36 @@ describe("execution/statusVerification", () => {
 
   it.each([
     [AUTO_CHECKIN_METHOD_IDS.LinxiDailyCheckIn, undefined, "checked"],
+    [AUTO_CHECKIN_METHOD_IDS.LinxiDailyCheckIn, undefined, "checked", "legacy"],
     [AUTO_CHECKIN_METHOD_IDS.GogogoDailyCheckIn, "2026-11-29", "checked"],
     [AUTO_CHECKIN_METHOD_IDS.GogogoDailyCheckIn, "2026-11-30", "checked"],
     [AUTO_CHECKIN_METHOD_IDS.GogogoDailyCheckIn, "2026-11-30", "not_checked"],
+    [AUTO_CHECKIN_METHOD_IDS.HanhegufeiDailyCheckIn, "2026-11-29", "checked"],
+    [AUTO_CHECKIN_METHOD_IDS.HanhegufeiDailyCheckIn, "2026-11-30", "checked"],
+    [
+      AUTO_CHECKIN_METHOD_IDS.HanhegufeiDailyCheckIn,
+      "2026-11-30",
+      "not_checked",
+    ],
   ] as const)(
-    "keeps the grant day when verifying %s (server day %s, %s)",
-    async (methodId, periodKey, today) => {
-      vi.setSystemTime(
-        periodKey
-          ? new Date(2026, 10, 30, 1)
-          : new Date("2026-11-29T16:01:00Z"),
-      )
+    "keeps the grant day when verifying %s (server day %s, %s) [case %#]",
+    async (methodId, periodKey, today, source?: "legacy") => {
+      const hanhegufei =
+        methodId === AUTO_CHECKIN_METHOD_IDS.HanhegufeiDailyCheckIn
+      const resetTimeZone = hanhegufei
+        ? "Asia/Shanghai"
+        : periodKey
+          ? undefined
+          : "Etc/UTC"
+      // A single instant is already November 30 in Shanghai but still November 29 in UTC.
+      vi.setSystemTime(new Date("2026-11-29T16:01:00Z"))
       const changedDay = periodKey === "2026-11-30"
+      if (hanhegufei && !changedDay)
+        vi.setSystemTime(new Date("2026-11-29T15:59:00Z"))
+      const status = changedDay && !hanhegufei ? "uncertain" : "success"
+      const timestamp = hanhegufei
+        ? Date.parse("2026-11-29T15:58:00Z")
+        : Date.now() - 1000
       const account = buildSiteAccount({
         site_type: SITE_TYPES.SUB2API,
         checkIn: {
@@ -95,9 +113,9 @@ describe("execution/statusVerification", () => {
             accountId: account.id,
             accountName: account.site_name,
             methodId,
-            status: changedDay ? "uncertain" : "success",
+            status,
             ...(periodKey ? { siteDay: "2026-11-29" } : {}),
-            timestamp: Date.now() - 1000,
+            timestamp,
             reward: { quota: 250_000 },
           },
         },
@@ -117,12 +135,15 @@ describe("execution/statusVerification", () => {
         outcome: "known",
         availability: "enabled",
         today,
-        ...(periodKey ? {} : { resetTimeZone: "Etc/UTC" }),
-        evidence: {
-          source: "probe",
-          observedAt: Date.now(),
-          ...(periodKey ? { periodKey } : {}),
-        },
+        resetTimeZone,
+        evidence:
+          source === "legacy"
+            ? { source: "legacy_migration", legacyDayKey: "2026-11-29" }
+            : {
+                source: "probe",
+                observedAt: Date.now(),
+                ...(periodKey && !hanhegufei ? { periodKey } : {}),
+              },
       })
       await expect(
         autoCheckinScheduler.verifyAccountStatus(account.id),
@@ -132,9 +153,9 @@ describe("execution/statusVerification", () => {
         expect(
           schedulerTestState.storedStatus.perAccount[account.id],
         ).toMatchObject({
-          status: "uncertain",
+          status,
           siteDay: "2026-11-29",
-          timestamp: Date.now() - 1000,
+          timestamp,
         })
         return
       }
@@ -142,7 +163,9 @@ describe("execution/statusVerification", () => {
         schedulerTestState.storedStatus.perAccount[account.id],
       ).toMatchObject({
         siteDay: "2026-11-29",
-        ...(periodKey ? {} : { resetTimeZone: "Etc/UTC" }),
+        ...(resetTimeZone ? { resetTimeZone } : {}),
+        status: "success",
+        timestamp: Date.now(),
         awards: [{ amount: { status: "known", value: "250000" } }],
       })
     },
