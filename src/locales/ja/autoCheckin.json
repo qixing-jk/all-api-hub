@@ -230,7 +230,8 @@
       "vc": "VC",
       "xiaobaiCode": "Xiaobai Code",
       "xingchi": "Xingchi",
-      "xingya": "星芽"
+      "xingya": "星芽",
+      "xishuApi": "Xishu API"
     },
     "vcGift": {
       "description": "報酬はギフト残高に入り、対象グループでのみ利用できます。出金や譲渡はできません。セキュリティ認証が必要な場合はサイトのダッシュボードでチェックインしてください。"

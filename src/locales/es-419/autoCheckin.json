@@ -238,7 +238,8 @@
       "vc": "VC",
       "xiaobaiCode": "Xiaobai Code",
       "xingchi": "Xingchi",
-      "xingya": "Xingya"
+      "xingya": "Xingya",
+      "xishuApi": "Xishu API"
     },
     "vcGift": {
       "description": "Las recompensas se acreditan al saldo de regalo y solo se pueden usar en grupos permitidos. No se pueden retirar ni transferir. Si se requiere verificación de seguridad, realiza el registro diario en el panel del sitio."

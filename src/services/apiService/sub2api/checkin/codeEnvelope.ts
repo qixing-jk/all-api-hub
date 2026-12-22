@@ -50,7 +50,16 @@ export function createCheckInCodeEnvelopeParser(
   const parseEnvelopeData = (
     response: ApiTransportResponse<unknown>,
     endpoint: string,
-    { allowMissingSuccessMessage = false } = {},
+    {
+      allowMissingSuccessMessage = false,
+      formatFailureMessage,
+    }: {
+      allowMissingSuccessMessage?: boolean
+      formatFailureMessage?: (
+        message: string,
+        code: string,
+      ) => string | undefined
+    } = {},
   ): Record<string, unknown> => {
     const envelope = toRecord(response.body)
     if (!response.ok || envelope?.code !== 0) {
@@ -62,15 +71,22 @@ export function createCheckInCodeEnvelopeParser(
         (response.ok || (envelope && !preserveHttpStatusForUnknownEnvelope))
       )
         throw invalidResponse(endpoint)
+      const code = failure?.reason ?? failure?.upstreamCode
+      // An explicit empty string lets the caller localize the known reason.
+      const message =
+        code && failure?.message !== undefined
+          ? formatFailureMessage?.(failure.message, code)
+          : undefined
       throw new ApiError(
-        failure?.message ||
-          `${sourceName} daily check-in request failed with HTTP ${response.status}`,
+        message ??
+          (failure?.message ||
+            `${sourceName} daily check-in request failed with HTTP ${response.status}`),
         response.ok ? undefined : response.status,
         endpoint,
         response.ok
           ? API_ERROR_CODES.BUSINESS_ERROR
           : getHttpErrorCode(response.status),
-        failure?.reason ?? failure?.upstreamCode,
+        code,
       )
     }
     if (

@@ -1,4 +1,5 @@
 import {
+  AUTO_CHECKIN_METHOD_IDS,
   CHECK_IN_METHOD_AVAILABILITIES,
   CHECK_IN_METHOD_STATUS_OUTCOMES,
   CHECK_IN_METHOD_TODAY_STATUSES,
@@ -23,7 +24,7 @@ import {
   getAutoCheckinSkipReasonTranslationKey,
   type CheckInReward,
 } from "~/types/autoCheckin"
-import type { CheckInMethodStatus } from "~/types/checkIn"
+import type { CheckInMethodId, CheckInMethodStatus } from "~/types/checkIn"
 
 type ConfirmedCheckInResult = Extract<
   AutoCheckinProviderOutcome,
@@ -33,6 +34,13 @@ type ConfirmedCheckInResult = Extract<
       | typeof CHECKIN_RESULT_STATUS.ALREADY_CHECKED
   }
 >
+
+/** Xishu's activity status identifies the day, but never the request that earned the grant. */
+export function getObservedCompletionStatus(methodId?: CheckInMethodId) {
+  return methodId === AUTO_CHECKIN_METHOD_IDS.XishuApiDailyCheckIn
+    ? CHECKIN_RESULT_STATUS.ALREADY_CHECKED
+    : CHECKIN_RESULT_STATUS.SUCCESS
+}
 
 /** Build a confirmed result without inheriting obsolete failure copy or reasons. */
 export function createConfirmedCheckInResult(input: {
@@ -62,6 +70,7 @@ export function reconcileCheckInResult<
   T extends AutoCheckinProviderResult,
 >(input: {
   result: T
+  methodId?: CheckInMethodId
   status: CheckInMethodStatus | undefined
   reward?: CheckInReward
   awards?: ConfirmedAward[]
@@ -95,7 +104,7 @@ export function reconcileCheckInResult<
       ...createConfirmedCheckInResult({
         status: observedCompletionOnly
           ? CHECKIN_RESULT_STATUS.ALREADY_CHECKED
-          : CHECKIN_RESULT_STATUS.SUCCESS,
+          : getObservedCompletionStatus(input.methodId),
         data: result.data,
         reward: input.reward,
         awards: mergeConfirmedAwards(result.awards ?? [], input.awards ?? []),

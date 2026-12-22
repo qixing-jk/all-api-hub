@@ -234,7 +234,8 @@
       "vc": "VC",
       "xiaobaiCode": "Xiaobai Code",
       "xingchi": "Xingchi",
-      "xingya": "Xingya"
+      "xingya": "Xingya",
+      "xishuApi": "Xishu API"
     },
     "vcGift": {
       "description": "Rewards go to the gift wallet for eligible groups only. They cannot be withdrawn or transferred. If security verification is required, check in on the site dashboard."

@@ -13,6 +13,8 @@ export type CheckInBrowserBinding = Pick<
 >
 
 export interface Sub2ApiCheckInStatusAuth {
+  /** Local redaction only, including reads after credentials rotate. */
+  admissionSecrets?: readonly string[]
   allowAuthenticationRecovery?: boolean
   prepareRecoveryRequest?: (request: ApiServiceRequest) => ApiServiceRequest
   onAuthenticatedTransport?: (binding: CheckInBrowserBinding) => void
