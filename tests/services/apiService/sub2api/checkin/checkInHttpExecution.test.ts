@@ -26,6 +26,7 @@ import { executeAccountCheckin } from "~/services/checkin/autoCheckin/execution/
 import { canAutomaticallyRetryCheckinResult } from "~/services/checkin/autoCheckin/execution/resultPolicy"
 import { executeSelectedCheckIn } from "~/services/checkin/autoCheckin/methods"
 import { gogogoProvider } from "~/services/checkin/autoCheckin/providers/gogogo"
+import { gugugaProvider } from "~/services/checkin/autoCheckin/providers/guguga"
 import {
   AUTO_CHECKIN_METHOD_DEFINITIONS,
   isCheckInMethodId,
@@ -725,6 +726,105 @@ async function executeStoredCheckIn(account: SiteAccount) {
 }
 
 describe("GuGuGa activities", () => {
+  it("uses a direct admission once and preserves undated credit when readback fails", async () => {
+    const { trace, result } = await withHttpSite(
+      {
+        ...gugugaProtocol,
+        status: (checked) => (checked ? {} : gugugaProtocol.status(false)),
+        receipt: () => ({
+          participation: {
+            ...gugugaParticipation(),
+            activity_id: 109,
+            outcome: { reward_balance: "0.25", checkin: { streak_days: 1 } },
+          },
+        }),
+      },
+      SCENARIOS.Healthy,
+      async (account) => {
+        const proof = await gugugaProvider.getStatus!({
+          account,
+          observedAt: Date.now(),
+        })
+        if (proof?.outcome !== "known")
+          throw new Error("Expected activity admission")
+        const context = { ...executionContext(), statusProof: proof }
+        const claim = await gugugaProvider.checkIn(account, context)
+        const replay = await gugugaProvider.checkIn(account, context)
+        return { claim, replay }
+      },
+    )
+    expect(trace).toEqual([
+      "GET " + gugugaProtocol.statusPath,
+      "POST " + gugugaProtocol.claimPath,
+      "GET " + gugugaProtocol.statusPath,
+    ])
+    expect(result.claim).toMatchObject({
+      status: "success",
+      awards: [{ amount: { value: "0.25" }, validity: { kind: "unknown" } }],
+    })
+    expect(result.replay).toMatchObject({
+      status: "failed",
+      reasonCode: "status_unavailable",
+    })
+  })
+
+  it("dates a delayed readback of a lost claim to the original Shanghai day", async () => {
+    const started = Date.parse("2026-12-22T23:59:59.500+08:00")
+    const clock = vi.spyOn(Date, "now").mockReturnValue(started)
+    const { result, trace } = await withHttpSite(
+      {
+        ...gugugaProtocol,
+        status: (checked) => {
+          const status = gugugaProtocol.status(checked)
+          if (checked) clock.mockReturnValue(started + 1000)
+          return status
+        },
+        receipt: () => ({}),
+      },
+      SCENARIOS.Healthy,
+      executeStoredCheckIn,
+    )
+    expect(trace).toEqual([
+      "GET " + gugugaProtocol.statusPath,
+      "POST " + gugugaProtocol.claimPath,
+      "GET " + gugugaProtocol.statusPath,
+    ])
+    expect(result.history).toMatchObject({
+      status: "success",
+      siteDay: "2026-12-22",
+    })
+    expect(result.eligible).toBe(true)
+  })
+
+  it("rechecks admission after Shanghai midnight and only claims the new activity", async () => {
+    const started = Date.parse("2026-12-22T23:59:59.500+08:00")
+    const clock = vi.spyOn(Date, "now").mockReturnValue(started)
+    let firstRead = true
+    const { result, trace } = await executeHttpScenario(
+      {
+        ...gugugaProtocol,
+        status: (checked) => {
+          const status = gugugaProtocol.status(checked)
+          if (!firstRead) return status
+          firstRead = false
+          clock.mockReturnValue(started + 1000)
+          return { ...status, id: 108 }
+        },
+      },
+      SCENARIOS.Healthy,
+    )
+    expect(trace).toEqual([
+      "GET " + gugugaProtocol.statusPath,
+      "GET " + gugugaProtocol.statusPath,
+      "POST " + gugugaProtocol.claimPath,
+      "GET " + gugugaProtocol.statusPath,
+    ])
+    expect(result).toMatchObject({
+      kind: "executed",
+      result: { status: "success" },
+    })
+  })
+
   it("keeps a late receipt on the submitted Shanghai day and leaves tomorrow eligible", async () => {
     const submitted = Date.parse("2026-12-22T23:59:59.500+08:00")
     const received = submitted + 1000
@@ -777,6 +877,9 @@ describe("GuGuGa activities", () => {
     { type: "lucky_wheel" },
     { id: "../other" },
     { configuration_version: 1.5 },
+    { server_time: "2000-01-01T12:00:00+08:00" },
+    { server_time: "2099-01-01T12:00:00+08:00" },
+    { today_result: { ...gugugaParticipation(), activity_id: 108 } },
     { checkin: null },
     { can_participate: false },
     { enabled: false },

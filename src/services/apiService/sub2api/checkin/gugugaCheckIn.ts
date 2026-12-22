@@ -1,7 +1,10 @@
 import { compareDecimal, parseDecimal } from "~/services/amounts/decimal"
 import { fetchApiResponse } from "~/services/apiTransport/request"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
-import { getCheckInDayDispatchDeadline } from "~/services/checkin/statusObservation"
+import {
+  getCheckInDayDispatchDeadline,
+  resolveDatedCheckInObservation,
+} from "~/services/checkin/statusObservation"
 import { parseOptionalDate } from "~/utils/core/date"
 import { getDayKeyFromUnixSeconds } from "~/utils/core/dayKey"
 import { isRecord } from "~/utils/core/object"
@@ -73,6 +76,7 @@ export function fetchGugugaCheckInStatus(
     request,
     endpoint,
     async (authenticated) => {
+      const requestedAt = Date.now()
       const response = await fetchApiResponse<unknown>(authenticated, {
         endpoint: createGugugaCheckInStatusEndpoint(),
         options: { method: "GET", cache: "no-store" },
@@ -105,11 +109,13 @@ export function fetchGugugaCheckInStatus(
         serverTime / 1000,
         GUGUGA_CHECK_IN_TIME_ZONE,
       )
-      if (
-        day !==
-        getDayKeyFromUnixSeconds(Date.now() / 1000, GUGUGA_CHECK_IN_TIME_ZONE)
+      // A pre-midnight response can arrive after reset. Admission owns the retry.
+      const observation = resolveDatedCheckInObservation(
+        day,
+        GUGUGA_CHECK_IN_TIME_ZONE,
+        requestedAt,
       )
-        throw invalidResponse(endpoint)
+      if (!observation) throw invalidResponse(endpoint)
       const activity = { id, version, day }
       const checkedInToday = today_result != null
       const grant = checkedInToday
@@ -118,7 +124,13 @@ export function fetchGugugaCheckInStatus(
       // A disabled action alone does not establish that today's grant exists.
       if (enabled && !checkedInToday && !can_participate)
         throw invalidResponse(endpoint)
-      return { enabled, checkedInToday, activity, grant }
+      return {
+        enabled,
+        checkedInToday,
+        activity,
+        grant,
+        observedAt: observation.observedAt,
+      }
     },
     auth,
   )

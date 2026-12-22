@@ -80,7 +80,7 @@ export const gugugaProvider = withSub2ApiCheckInExecution(
         createSub2ApiCheckInReadRequest(context),
         auth,
       )
-      const proof = toSub2ApiCheckInStatus(status, Date.now())
+      const proof = toSub2ApiCheckInStatus(status, status.observedAt)
       if (status.enabled && !status.checkedInToday)
         activities.set(proof, status.activity)
       return proof
@@ -133,7 +133,7 @@ export const gugugaProvider = withSub2ApiCheckInExecution(
           { ...outcome, awards },
           {
             kind: CHECK_IN_CONFIRMATION_KINDS.Observed,
-            status: toSub2ApiCheckInStatus(observed, Date.now()),
+            status: toSub2ApiCheckInStatus(observed, observed.observedAt),
           },
         )
       }
