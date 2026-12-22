@@ -818,6 +818,10 @@ describe("RepairMissingKeysDialog", () => {
       expect(
         screen.getByRole("button", { name: /actions.retryFailed/ }),
       ).toBeVisible()
+      mockIsStarting = true
+      view.rerender(<RepairMissingKeysDialog {...props} />)
+      await user.click(screen.getByRole("button", { name: /actions.cancel/ }))
+      expect(mockHandleCancelAudit).toHaveBeenCalledOnce()
     },
   )
 

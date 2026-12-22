@@ -23,6 +23,7 @@ import {
 import type { NewApiToken } from "~/services/apiService/newApiFamily/tokenTypes"
 import {
   ACCOUNT_KEY_AUTO_PROVISIONING_STORAGE_KEYS,
+  ACCOUNT_STORAGE_KEYS,
   STORAGE_KEYS,
 } from "~/services/core/storageKeys"
 import { AuthTypeEnum } from "~/types"
@@ -1519,6 +1520,51 @@ test("resumes a stalled account key check after cancellation and worker loss", a
   await expect(
     dialog.getByRole("button", { name: "Timeout and concurrency" }),
   ).toHaveCount(0)
+  // Delay the worker's account read before any job or provider request exists.
+  const loading = await worker.evaluateHandle((accountsKey) => {
+    const area = chrome.storage.local
+    const original = area.get
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let waiting = false
+    area.get = new Proxy(original, {
+      async apply(target, receiver, args) {
+        const key = args[0]
+        if (
+          key === accountsKey ||
+          (Array.isArray(key) && key.includes(accountsKey))
+        ) {
+          waiting = true
+          await gate
+        }
+        return Reflect.apply(target, receiver, args)
+      },
+    })
+    return {
+      waiting: () => waiting,
+      restore: () => {
+        area.get = original
+        release()
+      },
+    }
+  }, ACCOUNT_STORAGE_KEYS.ACCOUNTS)
+  const start = dialog.getByRole("button", {
+    name: "Start check and fill gaps",
+  })
+  try {
+    await start.click()
+    await expect
+      .poll(() => loading.evaluate((read) => read.waiting()))
+      .toBe(true)
+    await capture("repair-starting")
+    await dialog.getByRole("button", { name: "Cancel check" }).click()
+    await expect(start).toBeEnabled()
+  } finally {
+    await loading.evaluate((read) => read.restore())
+    await loading.dispose()
+  }
   await capture("repair-setup")
   let stalled = 0
   const { promise: gate, resolve: release } = createDeferred<void>()

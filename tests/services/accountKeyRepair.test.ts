@@ -115,7 +115,8 @@ vi.mock("@plasmohq/storage", () => ({
 
 vi.mock("~/services/accounts/accountStorage/accountQueries", () => ({
   accountQueries: {
-    getAllAccounts: mocks.getAllAccounts,
+    getAllAccounts: () => mocks.getAllAccounts().catch(() => []),
+    getAllAccountsOrThrow: mocks.getAllAccounts,
     getAccountById: mocks.getAccountById,
   },
 }))
@@ -1479,6 +1480,101 @@ describe("accountKeyRepair", () => {
     }
   })
 
+  it("cancels account loading before an accepted start and ignores a late read", async () => {
+    const { accountKeyRepairRunner: runner } = await loadRepair()
+    const slow = createDeferred<SiteAccount[]>()
+    mocks.getAllAccounts.mockReturnValueOnce(slow.promise)
+    const pending = runner.start()
+    await vi.waitFor(() => expect(mocks.getAllAccounts).toHaveBeenCalledOnce())
+    const { data } = await runner.cancel()
+    const settled = vi.fn()
+    void pending.then(settled, settled)
+    try {
+      await vi.waitFor(() => expect(settled).toHaveBeenCalledOnce(), {
+        timeout: 400,
+      })
+    } finally {
+      slow.resolve([buildRepairAccount("late", SITE_TYPES.NEW_API)])
+      await pending.catch(() => undefined)
+    }
+    expect(await runner.getProgress()).toMatchObject({
+      state: data.state,
+      jobId: data.jobId,
+    })
+    expect(mocks.safeRandomUUID).not.toHaveBeenCalled()
+    expect(mocks.openKeyResources).not.toHaveBeenCalled()
+    await runner.start()
+    await waitForStoredState(ACCOUNT_KEY_REPAIR_JOB_STATES.Completed)
+  })
+
+  it.each([
+    [false, undefined, false],
+    [false, true, false],
+    [true, undefined, true],
+    [true, false, false],
+    [undefined, true, false],
+  ] as const)(
+    "limits resume renames to the saved permission (%s) and current choice (%s)",
+    async (original, override, allowed) => {
+      const account = buildRepairAccount("original", SITE_TYPES.NEW_API)
+      mocks.getAllAccounts.mockResolvedValue([account])
+      const rename = vi.fn().mockResolvedValue({
+        certainty: NATIVE_RESOURCE_MUTATION_CERTAINTIES.Applied,
+        value: undefined,
+      })
+      mocks.sessionsByAccountId.set(
+        account.id,
+        createSession({
+          inspect: async () => ({
+            requirements: [automaticRequirement("basic", "Basic")],
+            items: [
+              {
+                ref: createRef(account.id, "existing"),
+                placement: {
+                  kind: ACCOUNT_KEY_PROVISIONING_PLACEMENT_KINDS.Requirement,
+                  requirementKeys: ["basic"],
+                },
+                coverage: ACCOUNT_KEY_PROVISIONING_COVERAGE.Usable,
+                renameSuggestion: { targetDisplayName: "Basic key" },
+              },
+            ],
+          }),
+          provision: vi.fn(),
+          rename,
+        }),
+      )
+      mocks.openKeyResources.mockImplementationOnce(
+        () => new Promise<never>(() => {}),
+      )
+      const { accountKeyRepairRunner: runner } = await loadRepair()
+      const source = await runner.start({ renameAutoTemplateTokens: original })
+      await vi.waitFor(() =>
+        expect(mocks.openKeyResources).toHaveBeenCalledOnce(),
+      )
+      const { data } = await runner.cancel()
+      if (original === undefined) {
+        // An earlier record has no evidence that renaming was enabled.
+        const legacy = { ...data }
+        delete legacy.renameAutoTemplateTokens
+        mocks.storageMap.set(REPAIR_PROGRESS_STORAGE_KEY, legacy)
+      }
+      vi.resetModules()
+      const { accountKeyRepairRunner: restarted } = await loadRepair()
+      mocks.safeRandomUUID.mockReturnValue("resumed")
+      await restarted.start({
+        sourceJobId: source.jobId,
+        accountIds: [account.id],
+        renameAutoTemplateTokens: override,
+      })
+      const done = await waitForStoredState(
+        ACCOUNT_KEY_REPAIR_JOB_STATES.Completed,
+      )
+      expect(mocks.openKeyResources).toHaveBeenCalledTimes(2)
+      expect(rename).toHaveBeenCalledTimes(allowed ? 1 : 0)
+      expect(done.renameAutoTemplateTokens).toBe(allowed)
+    },
+  )
+
   it("keeps the accepted job when an older selection finishes loading late", async () => {
     const { accountKeyRepairRunner: runner } = await loadRepair()
     const slow = createDeferred<SiteAccount[]>()
@@ -1794,6 +1890,12 @@ describe("accountKeyRepair", () => {
     await expect(runner.start({ sourceJobId: first.jobId })).rejects.toThrow(
       "stale_repair_selection",
     )
+    mocks.getAllAccounts.mockRejectedValueOnce(new Error("storage unavailable"))
+    await expect(runner.start()).rejects.toThrow("storage unavailable")
+    expect(await runner.getProgress()).toMatchObject({
+      jobId: first.jobId,
+      resumableAccounts: [{ accountId: account.id }],
+    })
     const recovery = { sourceJobId: first.jobId, accountIds: [account.id] }
     mocks.getAllAccounts.mockRejectedValueOnce(new Error("storage unavailable"))
     await expect(runner.start(recovery)).rejects.toThrow("storage unavailable")

@@ -654,6 +654,44 @@ describe("KeyManagement repair missing keys entry point", () => {
     },
   )
 
+  it("allows cancelling while the background is still loading accounts", async () => {
+    const pending = createDeferred<{
+      success: true
+      data: AccountKeyRepairProgress
+    }>()
+    sendRuntimeActionMessageMock.mockImplementation(async (message: any) => {
+      if (message === AccountKeyRepairMessageTypes.Start) return pending.promise
+      return { success: true, data: idleProgress }
+    })
+    render(<KeyManagement />)
+    await openKeyCheck()
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "keyManagement:repairMissingKeys.actions.start",
+      }),
+    )
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "keyManagement:repairMissingKeys.actions.cancel",
+      }),
+    )
+    await waitFor(() =>
+      expect(sendRuntimeActionMessageMock).toHaveBeenCalledWith(
+        AccountKeyRepairMessageTypes.Cancel,
+        undefined,
+      ),
+    )
+    await act(async () => {
+      pending.resolve({ success: true, data: idleProgress })
+      await pending.promise
+    })
+    expect(
+      screen.getByRole("button", {
+        name: "keyManagement:repairMissingKeys.actions.start",
+      }),
+    ).toBeEnabled()
+  })
+
   it("ignores repeated start clicks while the first start request is pending", async () => {
     const startRequest = createDeferred<{
       success: true

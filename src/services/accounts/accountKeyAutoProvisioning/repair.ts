@@ -125,6 +125,9 @@ function planRepair(allAccounts: SiteAccount[], accountIds?: string[]) {
 
 class AccountKeyRepairRunner {
   private readonly progressStore = new AccountKeyRepairProgressStore()
+  // All unaccepted starts share a cancellation boundary. Cancelling while
+  // reading storage must also invalidate a late result from a second dialog.
+  private pendingStarts = new AbortController()
   private currentRun: Promise<void> | null = null
   private restoring?: Promise<AccountKeyRepairProgress>
   private currentRunProgress: AccountKeyRepairProgress | null = null
@@ -169,6 +172,7 @@ class AccountKeyRepairRunner {
       }
       options = { ...options, accountIds: [...new Set(options.accountIds)] }
     }
+    const pending = this.pendingStarts.signal
     // A cold Start can race the dialog's first read. Make an interrupted
     // write visible before an unrelated job can replace its only record.
     if (!this.progressStore.current || this.restoring) {
@@ -196,11 +200,13 @@ class AccountKeyRepairRunner {
 
     const source = this.progressStore.current
     const loaded = await runAbortableTask(
-      () => accountQueries.getAllAccounts(),
+      () => accountQueries.getAllAccountsOrThrow(),
       {
+        signals: [pending],
         timeoutMs: ACCOUNT_KEY_REPAIR_STEP_TIMEOUT_MS,
       },
     ).catch((error: unknown) => ({ error }))
+    if (pending.aborted) return this.getProgress()
     // Never replace a job accepted while this request was reading storage.
     // Keep selection validation and reservation synchronous from here to begin.
     if (this.currentRun || this.progressStore.current !== source) {
@@ -210,21 +216,33 @@ class AccountKeyRepairRunner {
     }
 
     let retained: AccountKeyRepairProgress["results"] = []
+    // A failed read cannot authorize replacing an existing recovery record.
+    if ("error" in loaded && (source || options.sourceJobId !== undefined))
+      throw loaded.error
+    const plan = planRepair("error" in loaded ? [] : loaded, options.accountIds)
     if (options.sourceJobId !== undefined) {
-      // A failed recovery read must leave the source job intact.
-      if ("error" in loaded) throw loaded.error
       const ids = options.accountIds ?? []
       if (!source || source.jobId !== options.sourceJobId || !ids.length) {
         throw new Error("stale_repair_selection")
       }
-      const { retryIds, resumeIds } = getRepairRetryTargets(ids, loaded, source)
+      const { retryIds, resumeIds } = getRepairRetryTargets(
+        ids,
+        plan.allAccounts,
+        source,
+      )
       const allowed = new Set([...retryIds, ...resumeIds])
       if (ids.some((id) => !allowed.has(id)))
         throw new Error("stale_repair_selection")
+      // A recovered job may narrow, but never expand, the original rename permission.
+      options = {
+        ...options,
+        renameAutoTemplateTokens:
+          source.renameAutoTemplateTokens === true &&
+          options.renameAutoTemplateTokens !== false,
+      }
       retained = source.results.filter(hasUncertainRepairWrite)
     }
 
-    const plan = planRepair("error" in loaded ? [] : loaded, options.accountIds)
     const abortController = new AbortController()
     const now = Date.now()
     this.currentAbortController = abortController
@@ -233,6 +251,7 @@ class AccountKeyRepairRunner {
       now,
       plan.eligibleAccounts.map(repairTarget),
       retained,
+      options.renameAutoTemplateTokens !== false,
     )
     const runPromise = initialPersist
       .then(async () => {
@@ -271,6 +290,8 @@ class AccountKeyRepairRunner {
     success: true
     data: AccountKeyRepairProgress
   }> {
+    this.pendingStarts.abort()
+    this.pendingStarts = new AbortController()
     const progress = await this.getProgress()
 
     if (progress.state !== ACCOUNT_KEY_REPAIR_JOB_STATES.Running) {

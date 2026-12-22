@@ -286,14 +286,12 @@ export function useRepairMissingKeysJob({
           },
         )
         if (response?.success && response.data) {
+          if (startRequestIdRef.current !== requestId) return
           setStartedAnalyticsJobId(response.data.jobId)
           void trackProductAnalyticsActionStarted(
             repairMissingKeysAnalyticsContext,
           )
-          if (
-            isDialogOpenRef.current &&
-            startRequestIdRef.current === requestId
-          ) {
+          if (isDialogOpenRef.current) {
             applyProgress(response.data, true)
           }
           return
@@ -319,6 +317,10 @@ export function useRepairMissingKeysJob({
       return
     }
 
+    const previousJobId =
+      progressRef.current?.state === ACCOUNT_KEY_REPAIR_JOB_STATES.Running
+        ? undefined
+        : progressRef.current?.jobId
     cancelInFlightRef.current = true
     invalidatePendingStart()
     setIsCancelling(true)
@@ -328,15 +330,21 @@ export function useRepairMissingKeysJob({
         AccountKeyRepairMessageTypes.Cancel,
       )
       if (response?.success && response.data) {
-        completedAnalyticsJobIdRef.current = response.data.jobId
-        void trackProductAnalyticsActionCompleted({
-          ...repairMissingKeysAnalyticsContext,
-          result: getRepairProgressResult(response.data),
-          insights: {
-            ...getRepairProgressInsightCounts(response.data),
-            statusKind: getRepairProgressStatusKind(response.data),
-          },
-        })
+        // Cancelling before admission returns the unchanged previous record.
+        if (
+          response.data.state === ACCOUNT_KEY_REPAIR_JOB_STATES.Cancelled &&
+          response.data.jobId !== previousJobId
+        ) {
+          completedAnalyticsJobIdRef.current = response.data.jobId
+          void trackProductAnalyticsActionCompleted({
+            ...repairMissingKeysAnalyticsContext,
+            result: getRepairProgressResult(response.data),
+            insights: {
+              ...getRepairProgressInsightCounts(response.data),
+              statusKind: getRepairProgressStatusKind(response.data),
+            },
+          })
+        }
         if (isDialogOpenRef.current) {
           setProgress(response.data)
         }

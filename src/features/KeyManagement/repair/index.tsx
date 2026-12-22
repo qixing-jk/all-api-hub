@@ -230,7 +230,7 @@ export function RepairMissingKeysDialog(props: RepairMissingKeysDialogProps) {
     if (!isTerminalProgress || !progress) return { retryIds: [], resumeIds: [] }
     return getRepairRetryTargets(accountIds, enabledAccounts, progress)
   }, [accountIds, enabledAccounts, isTerminalProgress, progress])
-  const startDisabled = !accountIds.length
+  const startDisabled = !accountIds.length || isCancelling
   const handleStartRepair = (runIds: string[], sourceJobId?: string) => {
     setActiveView(REPAIR_RESULT_VIEWS.AccountCoverage)
     setSearchTerm("")
@@ -331,18 +331,31 @@ export function RepairMissingKeysDialog(props: RepairMissingKeysDialogProps) {
           </div>
         }
         footer={
-          shouldShowCheckSetup ? (
-            <Button
-              type="button"
-              className="w-full sm:w-auto"
-              loading={isStarting}
-              disabled={startDisabled}
-              onClick={() => void handleStartRepair(accountIds)}
-            >
-              {isStarting
-                ? t("common:status.starting")
-                : t("keyManagement:repairMissingKeys.actions.start")}
-            </Button>
+          shouldShowCheckSetup || (isStarting && !isRunning) ? (
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {isStarting && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => void handleCancelAudit()}
+                >
+                  {t("keyManagement:repairMissingKeys.actions.cancel")}
+                </Button>
+              )}
+              {shouldShowCheckSetup && (
+                <Button
+                  type="button"
+                  className={isStarting ? undefined : "w-full sm:w-auto"}
+                  loading={isStarting}
+                  disabled={startDisabled}
+                  onClick={() => void handleStartRepair(accountIds)}
+                >
+                  {isStarting
+                    ? t("common:status.starting")
+                    : t("keyManagement:repairMissingKeys.actions.start")}
+                </Button>
+              )}
+            </div>
           ) : shouldShowReadonlyPreviousResult ? (
             <div className="flex justify-end">
               <Button

@@ -203,6 +203,8 @@ export interface AccountKeyRepairProgress {
   schemaVersion: typeof ACCOUNT_KEY_REPAIR_PROGRESS_SCHEMA_VERSION
   jobId: string
   state: AccountKeyRepairJobState
+  /** Recovery may sync key names only if the original job allowed it. */
+  renameAutoTemplateTokens?: boolean
   /** A persisted running job lost its background worker. */
   interrupted?: boolean
   /** Occupied origin queues at the last scheduling boundary. */

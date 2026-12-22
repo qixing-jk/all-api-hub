@@ -191,11 +191,13 @@ export class AccountKeyRepairProgressStore {
     now: number,
     resumableAccounts?: AccountKeyRepairProgress["resumableAccounts"],
     retained: AccountKeyRepairAccountResult[] = [],
+    renameAutoTemplateTokens = true,
   ) {
     let progress: AccountKeyRepairProgress = {
       schemaVersion: ACCOUNT_KEY_REPAIR_PROGRESS_SCHEMA_VERSION,
       jobId,
       state: ACCOUNT_KEY_REPAIR_JOB_STATES.Running,
+      renameAutoTemplateTokens,
       startedAt: now,
       updatedAt: now,
       // A worker can stop immediately after replacing the previous job.
