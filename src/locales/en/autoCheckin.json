@@ -201,6 +201,10 @@
     "generic": {
       "name": "Daily check-in"
     },
+    "kakouAi": {
+      "assistanceOff": "Check in on the rewards page or choose “Wait for me to verify” for this account.",
+      "description": "Sign in to Kakou AI in this browser. With web assistance on, the extension clicks the check-in button on the rewards page. A web claim uses today’s opportunity. The desktop app may offer more."
+    },
     "login": {
       "description": "Sign in to {{source}} and verify the check-in result.",
       "name": "{{source}} login check-in"
@@ -224,6 +228,7 @@
       "hubway": "HUBWAY",
       "huihui": "Huihui Cloud",
       "jarvisAi": "JarvisAI",
+      "kakouAi": "Kakou AI",
       "linxi": "100xLabs",
       "loxo": "Loxo",
       "nexavlinks": "NexaVlinks",
@@ -322,6 +327,7 @@
     "checkin_unconfirmed": "Check-in not confirmed; check today’s record on the site.",
     "credentials_missing": "Sign-in credentials are missing. Update or re-detect the account in its Edit dialog.",
     "detection_disabled": "Check-in detection is off for this account.",
+    "device_claimed_today": "This device has already claimed today’s reward. This account has not checked in.",
     "endpoint_unavailable": "Check-in request endpoint unavailable",
     "execution_context_invalid": "This run could not get a usable signed-in session. Start the check-in again.",
     "login_provider_in_use": "This login method is already used by another AgentRouter account. Pick another or adjust that account.",

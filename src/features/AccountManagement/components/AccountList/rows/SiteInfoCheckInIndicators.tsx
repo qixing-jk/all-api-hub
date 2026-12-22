@@ -319,7 +319,11 @@ export function SiteInfoCheckInIndicators({
             <CheckInStatusButton
               source="site"
               checkedIn={siteState.checkedIn}
-              label={checkInLabel(siteState.checkedIn)}
+              label={
+                siteState.deviceClaimedToday
+                  ? t("autoCheckin:skipReasons.device_claimed_today")
+                  : checkInLabel(siteState.checkedIn)
+              }
               description={automationDescription}
               onClick={() => void handleCheckIn("site")}
               disabled={

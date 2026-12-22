@@ -64,6 +64,19 @@ describe("siteRouteResolver", () => {
       ),
     ).toBeNull()
   })
+  it.each(["https://kakouai.com", "https://kakouai.top"])(
+    "opens Kakou's check-in tab on the saved origin %s even without status",
+    async (baseUrl) => {
+      const target = { siteType: SITE_TYPES.SUB2API, baseUrl }
+      const expected = `${baseUrl}/welfare?tab=checkin`
+      expect(
+        getStaticAccountSiteRouteUrl(target, SITE_ROUTE_KINDS.CheckIn),
+      ).toBe(expected)
+      await expect(
+        resolveAccountSiteRouteUrl(target, SITE_ROUTE_KINDS.CheckIn),
+      ).resolves.toBe(expected)
+    },
+  )
   it.each([
     ["jarvisai:daily-checkin", "https://jarvisai.to", "/perks/"],
     ["vc:daily-checkin", "https://custom-vc.example", "/dashboard"],

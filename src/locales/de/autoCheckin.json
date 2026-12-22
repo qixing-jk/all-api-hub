@@ -201,6 +201,10 @@
     "generic": {
       "name": "Täglicher Check-in"
     },
+    "kakouAi": {
+      "assistanceOff": "Nutzen Sie die Prämienseite oder wählen Sie im Konto „Auf mich warten“.",
+      "description": "Melden Sie sich in diesem Browser bei Kakou AI an. Mit Webhilfe klickt die Erweiterung auf der Prämienseite auf den Check-in-Button. Damit nutzen Sie Ihre tägliche Chance. Die Desktop-App bietet eventuell mehr."
+    },
     "login": {
       "description": "Bei {{source}} anmelden und das Check-in-Ergebnis prüfen.",
       "name": "Check-in durch Anmeldung bei {{source}}"
@@ -224,6 +228,7 @@
       "hubway": "HUBWAY",
       "huihui": "Huihui Cloud",
       "jarvisAi": "JarvisAI",
+      "kakouAi": "Kakou AI",
       "linxi": "100xLabs",
       "loxo": "Loxo",
       "nexavlinks": "NexaVlinks",
@@ -322,6 +327,7 @@
     "checkin_unconfirmed": "Check-in nicht bestätigt. Prüfen Sie den heutigen Eintrag auf der Website.",
     "credentials_missing": "Zugangsdaten fehlen. Aktualisieren oder erkennen Sie das Konto im Dialog „Konto bearbeiten“.",
     "detection_disabled": "Die Check-in-Erkennung ist für dieses Konto aus.",
+    "device_claimed_today": "Auf diesem Gerät wurde die heutige Prämie bereits abgeholt. Dieses Konto ist noch nicht eingecheckt.",
     "endpoint_unavailable": "Endpunkt der Check-in-Anfrage nicht verfügbar",
     "execution_context_invalid": "Dieser Lauf konnte keine nutzbare Anmeldung herstellen. Starten Sie den Check-in erneut.",
     "login_provider_in_use": "Diese Anmeldemethode nutzt bereits ein anderes AgentRouter-Konto. Wählen Sie eine andere oder ändern Sie es dort.",

@@ -14,6 +14,7 @@ import {
 import {
   AUTO_CHECKIN_SKIP_REASON,
   AUTO_CHECKIN_SKIP_REASONS,
+  CHECK_IN_RESULT_MESSAGE_KEYS,
   CHECKIN_RECONCILIATION_OUTCOME,
   CHECKIN_RESULT_STATUS,
   isSiteTypeRelatedSkipReason,
@@ -361,6 +362,8 @@ export function translateAutoCheckinMessageKey(
         "autoCheckin:providerFallback.nativePageVerificationRequired",
         messageParams,
       )
+    case CHECK_IN_RESULT_MESSAGE_KEYS.KakouAiAssistanceOff:
+      return t("autoCheckin:methods.kakouAi.assistanceOff", messageParams)
     case "autoCheckin:providerFallback.verificationAssistanceDisabled":
       return t(
         "autoCheckin:providerFallback.verificationAssistanceDisabled",
@@ -425,6 +428,8 @@ export function translateAutoCheckinMessageKey(
       )
     case "autoCheckin:providerFallback.openMindsFull":
       return t("autoCheckin:providerFallback.openMindsFull", messageParams)
+    case CHECK_IN_RESULT_MESSAGE_KEYS.DeviceClaimedToday:
+      return t("autoCheckin:skipReasons.device_claimed_today", messageParams)
     case "autoCheckin:skipReasons.method_disabled":
       return t("autoCheckin:skipReasons.method_disabled", messageParams)
     case "autoCheckin:skipReasons.method_not_matched":

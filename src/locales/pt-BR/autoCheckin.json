@@ -205,6 +205,10 @@
     "generic": {
       "name": "Check-in diário"
     },
+    "kakouAi": {
+      "assistanceOff": "Faça check-in na página de recompensas ou escolha “Aguardar minha verificação” nesta conta.",
+      "description": "Entre no Kakou AI neste navegador. Com a assistência na web ativada, a extensão clica no botão de check-in na página de recompensas. Resgatar pela web usa a chance de hoje. O aplicativo para computador pode oferecer mais."
+    },
     "login": {
       "description": "Entre no {{source}} e confirme o resultado do check-in.",
       "name": "Check-in por login em {{source}}"
@@ -228,6 +232,7 @@
       "hubway": "HUBWAY",
       "huihui": "Huihui Cloud",
       "jarvisAi": "JarvisAI",
+      "kakouAi": "Kakou AI",
       "linxi": "100xLabs",
       "loxo": "Loxo",
       "nexavlinks": "NexaVlinks",
@@ -326,6 +331,7 @@
     "checkin_unconfirmed": "Check-in não confirmado. Confira o registro de hoje no site.",
     "credentials_missing": "Faltam credenciais de login. Atualize ou detecte a conta novamente em \"Editar conta\".",
     "detection_disabled": "A detecção de check-in está desligada para esta conta.",
+    "device_claimed_today": "Este dispositivo já resgatou a recompensa de hoje. Esta conta ainda não fez o check-in.",
     "endpoint_unavailable": "Endpoint da solicitação de check-in indisponível",
     "execution_context_invalid": "Esta execução não conseguiu uma sessão de login utilizável. Inicie o check-in novamente.",
     "login_provider_in_use": "Outra conta AgentRouter já usa este método de login. Escolha outro ou ajuste naquela conta.",

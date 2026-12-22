@@ -50,7 +50,11 @@ type KnownStatus = Extract<
   { outcome: typeof CHECK_IN_METHOD_STATUS_OUTCOMES.Known }
 >
 type SiteCheckInDisplayState =
-  | { kind: typeof SITE_CHECK_IN_DISPLAY_KINDS.Current; checkedIn: boolean }
+  | {
+      kind: typeof SITE_CHECK_IN_DISPLAY_KINDS.Current
+      checkedIn: boolean
+      deviceClaimedToday?: boolean
+    }
   | { kind: typeof SITE_CHECK_IN_DISPLAY_KINDS.Outdated; observedAt?: number }
   | {
       kind: typeof SITE_CHECK_IN_DISPLAY_KINDS.Failed
@@ -154,6 +158,7 @@ export function getSiteCheckInDisplayState(
       return {
         kind: SITE_CHECK_IN_DISPLAY_KINDS.Current,
         checkedIn: status.today === CHECK_IN_METHOD_TODAY_STATUSES.Checked,
+        ...(status.deviceClaimedToday ? { deviceClaimedToday: true } : {}),
       }
     return readable
       ? {

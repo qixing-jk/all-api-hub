@@ -1111,6 +1111,7 @@ export const PRODUCT_ANALYTICS_AUTO_CHECKIN_SKIP_REASONS = {
   DetectionDisabled: "detection_disabled",
   DailyBalanceFull: "daily_balance_full",
   MethodDisabled: "method_disabled",
+  DeviceClaimedToday: "device_claimed_today",
   AutoCheckinDisabled: "auto_checkin_disabled",
   AlreadyCheckedToday: "already_checked_today",
   NoProvider: "no_provider",

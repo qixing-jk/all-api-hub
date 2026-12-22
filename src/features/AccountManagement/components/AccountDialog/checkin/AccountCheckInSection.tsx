@@ -65,6 +65,7 @@ import { setCheckInSelection } from "~/services/checkin/autoCheckin/discovery/di
 import { inspectAccountCheckIn } from "~/services/checkin/autoCheckin/discovery/inspection"
 import {
   getCheckInSiteAttribution,
+  isCheckInMethodStatusCurrent,
   isDailyBalanceFull,
 } from "~/services/checkin/autoCheckin/domain"
 import {
@@ -203,9 +204,15 @@ export function AccountCheckInSection({
       CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Unsupported
   const now = Date.now()
   const balanceFull = isDailyBalanceFull(selectedMethodId, selectedStatus, now)
-  const { siteDay, resetTimeZone } = balanceFull
-    ? getCheckInSiteAttribution(selectedMethodId, now)
-    : {}
+  const deviceClaimed =
+    selectedMethodId &&
+    selectedStatus?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
+    selectedStatus.deviceClaimedToday &&
+    isCheckInMethodStatusCurrent(selectedMethodId, selectedStatus, now)
+  const { siteDay, resetTimeZone } =
+    balanceFull || deviceClaimed
+      ? getCheckInSiteAttribution(selectedMethodId, now)
+      : {}
   // Expire the hint in an idle editor without re-detecting or changing the draft.
   const [, refreshDay] = useReducer((day: number) => day + 1, 0)
   useEffect(() => {
@@ -224,7 +231,11 @@ export function AccountCheckInSection({
       ? (getDisabledMethodMessage(t, selectedMethodId) ??
         selectedStatus.availabilityMessage)
       : undefined
+  const deviceLimitMessage = deviceClaimed
+    ? t("autoCheckin:skipReasons.device_claimed_today")
+    : undefined
   const methodStatusMessage =
+    deviceLimitMessage ??
     eligibilityMessage ??
     (isSelectedMethodDisabled
       ? t("accountDialog:form.checkIn.status.disabled")

@@ -27,6 +27,7 @@ import { hiyoProvider } from "./hiyo"
 import { hubwayProvider } from "./hubway"
 import { huihuiProvider } from "./huihui"
 import { jarvisAiProvider } from "./jarvisAi"
+import { kakouAiProvider } from "./kakouAi"
 import { linxiProvider } from "./linxiCheckIn"
 import { loxoProvider } from "./loxo"
 import { lunaAiProvider } from "./lunaAi"
@@ -103,6 +104,7 @@ const PROVIDER_BY_METHOD_ID = {
   [AUTO_CHECKIN_METHOD_IDS.XingyaDailyCheckIn]: xingyaProvider,
   [AUTO_CHECKIN_METHOD_IDS.GptGodDailyCheckIn]: gptGodProvider,
   [AUTO_CHECKIN_METHOD_IDS.RouterParkDailyCheckIn]: routerParkProvider,
+  [AUTO_CHECKIN_METHOD_IDS.KakouAiDailyCheckIn]: kakouAiProvider,
   [AUTO_CHECKIN_METHOD_IDS.LunaAiDailyCheckIn]: lunaAiProvider,
 } as const satisfies Record<CheckInMethodId, AutoCheckinProvider>
 

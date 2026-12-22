@@ -19,6 +19,7 @@ type RuntimeMessage = {
   action: string
   requestId?: string
   prepareOnly?: boolean
+  prepareForAction?: string
   waitForVerificationBeforeClick?: boolean
 }
 
@@ -164,6 +165,100 @@ describe("tempWindowPool native check-in page action", () => {
     vi.useRealTimers()
     vi.restoreAllMocks()
   })
+
+  it.each([
+    ["missing button", "target_not_found"],
+    ["wrong request", "identity_missing"],
+    ["switched account", "identity_mismatch"],
+    ["revoked", "verification_continuation_disabled"],
+    ["late message", "day_expired"],
+    ["ready", "clicked"],
+  ])(
+    "guards a page-only action after waiting for the target (%s)",
+    async (scenario, reason) => {
+      const original = sendMessageMock.getMockImplementation()!
+      const dispatchDeadlineAt = Date.now() + 60_000
+      let prepared = false
+      sendMessageMock.mockImplementation(async (tabId, message) => {
+        if (message.action === RuntimeActionIds.ContentInspectCheckinPage)
+          return { success: true, hasTarget: scenario !== "missing button" }
+        if (message.prepareForAction) {
+          prepared = true
+          return {
+            success: true,
+            data: {
+              userId:
+                scenario === "switched account"
+                  ? "someone-else"
+                  : "target-user",
+              identityVerified: true,
+              preparedActionId:
+                scenario === "wrong request"
+                  ? "other"
+                  : message.prepareForAction,
+            },
+          }
+        }
+        if (
+          message.action === RuntimeActionIds.ContentTriggerCheckinPageAction &&
+          scenario === "late message"
+        )
+          return { success: false, reason: "day_expired" }
+        return original(tabId, message)
+      })
+      const { executeTempWindowCheckinPageAction } =
+        await import("~/services/browsingContext/tempPage/checkinTask")
+      const response = vi.fn()
+      const task = executeTempWindowCheckinPageAction(
+        {
+          originUrl: "https://kakouai.top",
+          pageUrl: "https://kakouai.top/welfare?tab=checkin",
+          expectedUserId: "target-user",
+          siteType: SITE_TYPES.SUB2API,
+          requestId: "page-only",
+          trigger: {
+            kind: TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector,
+            selector: "#checkin",
+          },
+        },
+        true,
+        response,
+        undefined,
+        {
+          waitForTargetBeforeGuard: true,
+          dispatchDeadlineAt,
+          beforeNativePageAction: async () =>
+            prepared && scenario === "revoked"
+              ? "verification_continuation_disabled"
+              : undefined,
+        },
+      )
+      await vi.waitFor(() => expect(response).toHaveBeenCalled(), {
+        timeout: 10_000,
+      })
+      await task
+      expect(response).toHaveBeenCalledWith(
+        expect.objectContaining({ success: scenario === "ready", reason }),
+      )
+      const triggers = sendMessageMock.mock.calls
+        .map(([, message]) => message)
+        .filter(
+          (message) =>
+            message.action === RuntimeActionIds.ContentTriggerCheckinPageAction,
+        )
+      expect(triggers).toEqual(
+        scenario === "ready" || scenario === "late message"
+          ? [
+              expect.objectContaining({
+                requestId: "page-only",
+                usePreparedIdentity: true,
+                dispatchDeadlineAt,
+              }),
+            ]
+          : [],
+      )
+    },
+  )
 
   it("does not claim when admission is revoked during inline verification", async () => {
     const original = sendMessageMock.getMockImplementation()!
@@ -443,9 +538,13 @@ describe("tempWindowPool native check-in page action", () => {
     },
   )
 
-  it.each(["target-user", "another-user"])(
-    "rechecks identity on the discovered page (%s)",
-    async (pageUser) => {
+  it.each([
+    { pageUser: "target-user", direct: false },
+    { pageUser: "another-user", direct: false },
+    { pageUser: "target-user", direct: true },
+  ])(
+    "rechecks identity only after navigating to a discovered page ($pageUser, direct: $direct)",
+    async ({ pageUser, direct }) => {
       let inspections = 0
       let identities = 0
       const original = sendMessageMock.getMockImplementation()!
@@ -454,8 +553,8 @@ describe("tempWindowPool native check-in page action", () => {
           inspections++
           return {
             success: true,
-            hasTarget: inspections > 1,
-            candidates: inspections === 1 ? ["/rewards/daily"] : [],
+            hasTarget: direct || inspections > 1,
+            candidates: !direct && inspections === 1 ? ["/rewards/daily"] : [],
           }
         }
         if (
@@ -489,11 +588,13 @@ describe("tempWindowPool native check-in page action", () => {
       )
       expect(sendResponse).toHaveBeenCalled()
       await request
-      expect(identities).toBe(2)
+      expect(identities).toBe(direct ? 1 : 2)
       expect(sendResponse).toHaveBeenCalledWith(
         expect.objectContaining({
           success: pageUser === "target-user",
-          pageUrl: "https://example.invalid/rewards/daily",
+          ...(direct
+            ? {}
+            : { pageUrl: "https://example.invalid/rewards/daily" }),
           reason: pageUser === "target-user" ? "clicked" : "identity_mismatch",
         }),
       )

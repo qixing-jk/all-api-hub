@@ -146,6 +146,7 @@ export interface TempWindowTurnstileFetchParams extends TempWindowFetchParams {
 export const TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS = {
   AccountUnavailable: "account_unavailable",
   Clicked: "clicked",
+  DayExpired: "day_expired",
   IdentityMissing: "identity_missing",
   IdentityMismatch: "identity_mismatch",
   InvalidRequest: "invalid_request",
