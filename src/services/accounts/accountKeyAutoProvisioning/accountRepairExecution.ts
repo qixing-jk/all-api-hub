@@ -144,7 +144,11 @@ export async function executeAccountKeyRepair({
   }
   const steps = createRepairSteps(abortSignal, async () => {
     await steps.runStep(readCurrentAccount)
-    await beforeWrite?.()
+    if (beforeWrite) {
+      await beforeWrite()
+      // The account may have changed while the pending marker was saved.
+      await steps.runStep(readCurrentAccount)
+    }
   })
   const unavailable = (): AccountKeyRepairAccountResult => ({
     ...identity,

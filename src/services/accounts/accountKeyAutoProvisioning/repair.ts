@@ -28,6 +28,7 @@ import {
   ACCOUNT_KEY_REPAIR_MUTATION_OUTCOMES,
   ACCOUNT_KEY_REPAIR_OUTCOMES,
   ACCOUNT_KEY_REPAIR_SKIP_REASONS,
+  ACCOUNT_KEY_REPAIR_STEP_TIMEOUT_MS,
 } from "~/types/accountKeyAutoProvisioning"
 import { getErrorMessage } from "~/utils/core/error"
 import { safeRandomUUID } from "~/utils/core/identifier"
@@ -105,6 +106,23 @@ function getSkipReason(
   return null
 }
 
+/** Use one selection for both the durable start record and the worker queue. */
+function planRepair(allAccounts: SiteAccount[], accountIds?: string[]) {
+  const selected = accountIds ? new Set(accountIds) : null
+  const eligibleAccounts: SiteAccount[] = []
+  const skipped: {
+    account: SiteAccount
+    skipReason: AccountKeyRepairSkipReason
+  }[] = []
+  for (const account of allAccounts) {
+    if (account.disabled || (selected && !selected.has(account.id))) continue
+    const skipReason = getSkipReason(account)
+    if (skipReason) skipped.push({ account, skipReason })
+    else eligibleAccounts.push(account)
+  }
+  return { allAccounts, eligibleAccounts, skipped }
+}
+
 class AccountKeyRepairRunner {
   private readonly progressStore = new AccountKeyRepairProgressStore()
   private currentRun: Promise<void> | null = null
@@ -176,55 +194,57 @@ class AccountKeyRepairRunner {
       return await this.getProgress()
     }
 
-    let retained: AccountKeyRepairProgress["results"] = []
-    let recoveryTargets: AccountKeyRepairProgress["resumableAccounts"]
-    let recoveryAccounts: SiteAccount[] | undefined
-    if (options.sourceJobId !== undefined) {
-      const source = await this.getProgress()
-      recoveryAccounts = await accountQueries.getAllAccounts()
-      const ids = options.accountIds ?? []
-      const { retryIds, resumeIds } = getRepairRetryTargets(
-        ids,
-        recoveryAccounts,
-        source,
-      )
-      const allowed = new Set([...retryIds, ...resumeIds])
-      // No await between the reservation check and begin. Never replace a
-      // newer job or reopen an account edited during the recovery request.
-      if (
-        this.currentRun ||
-        this.progressStore.current !== source ||
-        source.jobId !== options.sourceJobId ||
-        !ids.length ||
-        ids.some((id) => !allowed.has(id))
-      ) {
+    const source = this.progressStore.current
+    const loaded = await runAbortableTask(
+      () => accountQueries.getAllAccounts(),
+      {
+        timeoutMs: ACCOUNT_KEY_REPAIR_STEP_TIMEOUT_MS,
+      },
+    ).catch((error: unknown) => ({ error }))
+    // Never replace a job accepted while this request was reading storage.
+    // Keep selection validation and reservation synchronous from here to begin.
+    if (this.currentRun || this.progressStore.current !== source) {
+      if (options.sourceJobId !== undefined)
         throw new Error("stale_repair_selection")
-      }
-      retained = source.results.filter(hasUncertainRepairWrite)
-      const selected = new Set(ids)
-      recoveryTargets = recoveryAccounts
-        .filter((account) => selected.has(account.id))
-        .map(repairTarget)
+      return this.getProgress()
     }
 
+    let retained: AccountKeyRepairProgress["results"] = []
+    if (options.sourceJobId !== undefined) {
+      // A failed recovery read must leave the source job intact.
+      if ("error" in loaded) throw loaded.error
+      const ids = options.accountIds ?? []
+      if (!source || source.jobId !== options.sourceJobId || !ids.length) {
+        throw new Error("stale_repair_selection")
+      }
+      const { retryIds, resumeIds } = getRepairRetryTargets(ids, loaded, source)
+      const allowed = new Set([...retryIds, ...resumeIds])
+      if (ids.some((id) => !allowed.has(id)))
+        throw new Error("stale_repair_selection")
+      retained = source.results.filter(hasUncertainRepairWrite)
+    }
+
+    const plan = planRepair("error" in loaded ? [] : loaded, options.accountIds)
     const abortController = new AbortController()
     const now = Date.now()
     this.currentAbortController = abortController
     const { progress, persisted: initialPersist } = this.progressStore.begin(
       safeRandomUUID("accountKeyRepair"),
       now,
-      recoveryTargets,
+      plan.eligibleAccounts.map(repairTarget),
       retained,
     )
     const runPromise = initialPersist
       .then(async () => {
         await resetRepairCreatedRuntimeSecrets(progress.jobId)
-        await this.run(
-          progress.jobId,
-          abortController.signal,
-          options,
-          recoveryAccounts,
-        )
+        if ("error" in loaded) {
+          await this.stopRun({
+            state: ACCOUNT_KEY_REPAIR_JOB_STATES.Failed,
+            lastError: getErrorMessage(loaded.error),
+          })
+          return
+        }
+        await this.run(progress.jobId, abortController.signal, options, plan)
       })
       .catch((error) => {
         logger.error("Repair run failed to start", error)
@@ -341,61 +361,33 @@ class AccountKeyRepairRunner {
     jobId: string,
     abortSignal: AbortSignal,
     options: AccountKeyRepairStartOptions,
-    recoveryAccounts?: SiteAccount[],
+    { allAccounts, eligibleAccounts, skipped }: ReturnType<typeof planRepair>,
   ): Promise<void> {
     try {
       if (this.isCurrentJobCancelled(jobId, abortSignal)) {
         return
       }
 
-      const allAccounts =
-        recoveryAccounts ??
-        (await runAbortableTask(() => accountQueries.getAllAccounts(), {
-          signals: [abortSignal],
-        }))
-      if (this.isCurrentJobCancelled(jobId, abortSignal)) {
-        return
-      }
-      const selectedIds = options.accountIds
-        ? new Set(options.accountIds)
-        : null
-      const enabledAccounts = allAccounts.filter(
-        (account) =>
-          account.disabled !== true &&
-          (!selectedIds || selectedIds.has(account.id)),
-      )
       const displaySiteDataById = new Map(
         accountPresentation
           .convertToDisplayData(allAccounts)
           .map((account) => [account.id, account] as const),
       )
 
-      const eligibleAccounts: SiteAccount[] = []
-      const skipped: {
-        account: SiteAccount
-        skipReason: AccountKeyRepairSkipReason
-      }[] = []
-      // A nonempty site can supply one account whenever a slot opens.
-      const lastByOrigin = new Map<string, string>()
-      for (const account of enabledAccounts) {
-        const skipReason = getSkipReason(account)
-        if (skipReason) {
-          skipped.push({ account, skipReason })
-        } else {
-          eligibleAccounts.push(account)
-          lastByOrigin.set(getOriginKey(account.site_url), account.id)
-        }
+      const lastByOrigin = new Map(
+        eligibleAccounts.map(
+          (account) => [getOriginKey(account.site_url), account.id] as const,
+        ),
+      )
+      if (skipped.length) {
+        await this.progressStore.update((prev) => ({
+          ...prev,
+          totals: {
+            ...prev.totals,
+            enabledAccounts: prev.totals.enabledAccounts + skipped.length,
+          },
+        }))
       }
-
-      await this.progressStore.update((prev) => ({
-        ...prev,
-        resumableAccounts: eligibleAccounts.map(repairTarget),
-        totals: {
-          ...prev.totals,
-          enabledAccounts:
-            enabledAccounts.length + prev.totals.processedAccounts,
-        },
-      }))
       for (const { account, skipReason } of skipped) {
         if (this.isCurrentJobCancelled(jobId, abortSignal)) return
         await this.progressStore.recordResult({

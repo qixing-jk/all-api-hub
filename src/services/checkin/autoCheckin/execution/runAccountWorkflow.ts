@@ -1,7 +1,9 @@
 import { resolveLoginProviderOwners } from "~/services/accountLogin/providerClaims"
 import { loginProviderEvidence } from "~/services/accountLogin/providerEvidence"
 import { createAccountBatchQueue } from "~/services/accounts/accountBatch"
+import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { accountRefresh } from "~/services/accounts/accountStorage/accountRefresh"
+import { hasSameAccountRequestIdentity } from "~/services/accounts/identity/accountIdentity"
 import { logger } from "~/services/checkin/autoCheckin/diagnostics"
 import { resolveSelectedCheckInMethod } from "~/services/checkin/autoCheckin/discovery/inspection"
 import { recordSiteTypeObservationForResult } from "~/services/checkin/autoCheckin/discovery/recordSiteTypeObservation"
@@ -15,7 +17,10 @@ import { resolveProviderErrorResult } from "~/services/checkin/autoCheckin/provi
 import { type ProtectionBypassExecution } from "~/services/protectionBypass/contracts"
 import { starPromotionState } from "~/services/starPromotion/state"
 import { type SiteAccount } from "~/types"
-import { CHECKIN_RESULT_STATUS } from "~/types/autoCheckin"
+import {
+  CHECKIN_RESULT_STATUS,
+  isSiteTypeRelatedSkipReason,
+} from "~/types/autoCheckin"
 import type { CheckInMethodId } from "~/types/checkIn"
 import { type TempWindowRequestSource } from "~/types/tempWindowFetch"
 import { getErrorMessage } from "~/utils/core/error"
@@ -161,9 +166,28 @@ class AccountCheckinRunWorkflow {
       options,
     )
 
-    await recordSiteTypeObservationForResult(account, outcome.result, {
-      protectionBypassExecution,
-    })
+    const observe = () =>
+      recordSiteTypeObservationForResult(account, outcome.result, {
+        protectionBypassExecution,
+      })
+    const queue = options.batchQueue
+    const { reasonCode } = outcome.result
+    if (queue && reasonCode && isSiteTypeRelatedSkipReason(reasonCode)) {
+      // A mismatch probe may contact the site after the provider released its slot.
+      await queue.run(account.id, async () => {
+        const current = await accountQueries
+          .getAccountById(account.id)
+          .catch(() => null)
+        if (
+          current &&
+          !current.disabled &&
+          hasSameAccountRequestIdentity(current, account)
+        )
+          await observe()
+      })
+    } else {
+      await observe()
+    }
 
     return outcome
   }

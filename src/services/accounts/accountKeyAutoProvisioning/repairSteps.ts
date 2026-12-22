@@ -34,8 +34,9 @@ export function createRepairSteps(
   >(
     task: (signal?: AbortSignal) => Promise<T>,
   ) => {
+    // Only a timeout after dispatch can leave the remote state uncertain.
+    await beforeWrite?.()
     try {
-      await beforeWrite?.()
       return await runStep(task)
     } catch (error) {
       if (!isTimeoutError(error)) throw error

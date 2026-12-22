@@ -213,6 +213,9 @@ export class AccountKeyRepairProgressStore {
       // Only carry evidence. A new job cannot delete or import from the old session.
       progress = appendResult(progress, {
         ...result,
+        requirementResults: result.requirementResults.filter(
+          (requirement) => !("created" in requirement),
+        ),
         createdRefs: [],
         invalidResources: [],
       })

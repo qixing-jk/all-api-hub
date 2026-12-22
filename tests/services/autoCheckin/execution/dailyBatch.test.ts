@@ -55,6 +55,7 @@ import {
   runnableCheckIn,
   SCHEDULED_EXECUTION,
   schedulerTestState,
+  siteTypeObservationMocks,
 } from "~~/tests/services/autoCheckin/schedulerTestHarness"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
 
@@ -966,6 +967,45 @@ describe("dailyBatch", () => {
       expect(outcome.result.reasonCode).toBe("account_unavailable")
     },
   )
+
+  it("bounds site-type probes after execution and skips replaced accounts", async () => {
+    const accounts = Array.from({ length: 40 }, (_, i) =>
+      buildSiteAccount({ id: String(i), checkIn: runnableCheckIn() }),
+    )
+    vi.mocked(accountQueries.getAccountById).mockImplementation(async (id) => {
+      if (id === "38") throw new Error("storage unavailable")
+      return id === "39" ? null : (accounts[Number(id)] ?? null)
+    })
+    onTestFinished(() => {
+      vi.mocked(accountQueries.getAccountById).mockReset()
+    })
+    mockedMethods.executeSelectedCheckIn.mockResolvedValue({
+      kind: "skipped",
+      reason: "method_unsupported",
+    })
+    const hold = createDeferred<void>()
+    let active = 0,
+      peak = 0
+    const record = siteTypeObservationMocks.recordSiteTypeObservationForResult
+    record.mockImplementation(async () => {
+      peak = Math.max(peak, ++active)
+      await hold.promise
+      active--
+    })
+    const run = accountCheckinRunWorkflow.runAccountCheckins({
+      accounts,
+      accountDisplayNameById: new Map(),
+      tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Background,
+      protectionBypassExecution: SCHEDULED_EXECUTION,
+      loginProviderOwners: new Map(),
+    })
+    await vi.waitFor(() => expect(active).toBeGreaterThanOrEqual(32))
+    hold.resolve()
+    const results = await run
+    expect(peak).toBe(32)
+    expect(record).toHaveBeenCalledTimes(38)
+    expect(results[38]?.result.reasonCode).toBe("method_unsupported")
+  })
 
   it("bounds recovery discovery after an unsupported selection", async () => {
     const accounts = Array.from({ length: 40 }, (_, index) =>
