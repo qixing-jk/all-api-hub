@@ -5,11 +5,15 @@
 
 import type { TFunction } from "i18next"
 
-import { CHECK_IN_RESULT_MESSAGE_KEYS } from "~/constants/checkIn"
 import type { RuntimeActionIds } from "~/constants/runtimeActions"
 import type { AccountSiteType } from "~/constants/siteType"
 import type { ConfirmedAward } from "~/services/amounts/awards"
 import type { QuotaAsset } from "~/services/quotaAssets/quotaAsset"
+
+export const CHECK_IN_RESULT_MESSAGE_KEYS = {
+  KakouAiAssistanceOff: "autoCheckin:methods.kakouAi.assistanceOff",
+  DeviceClaimedToday: "autoCheckin:skipReasons.device_claimed_today",
+} as const
 
 /**
  * Check-in result status

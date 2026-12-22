@@ -13,6 +13,16 @@ import zhCnSettings from "~/locales/zh-CN/settings.json"
 import zhTwAutoCheckin from "~/locales/zh-TW/autoCheckin.json"
 
 describe("Kakou AI web assistance", () => {
+  it("distinguishes daily check-in from account registration in Spanish", () => {
+    const { kakouAi } = esAutoCheckin.methods
+    for (const message of [
+      kakouAi.assistanceOff,
+      kakouAi.description,
+      esAutoCheckin.skipReasons.device_claimed_today,
+    ])
+      expect(message).toMatch(/check-in|registro diario/i)
+  })
+
   const dialogs = import.meta.glob<typeof enAccountDialog>(
     "../../../src/locales/*/accountDialog.json",
     { eager: true, import: "default" },

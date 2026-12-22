@@ -361,7 +361,12 @@ export async function executeTempWindowCheckinPageAction(
         allowManualVerification: request.allowManualVerification,
         requestId: tempRequestId,
         trigger: pageTrigger,
-        ...(waitForTarget ? { usePreparedIdentity: true } : {}),
+        ...(waitForTarget
+          ? {
+              usePreparedIdentity: true,
+              dispatchDeadlineAt: localHooks.dispatchDeadlineAt,
+            }
+          : {}),
         // The page identity can change during either wait. Recheck it in
         // the content task immediately before dispatching the click.
         ...(request.waitForVerificationBeforeClick || waitForTarget
@@ -378,6 +383,13 @@ export async function executeTempWindowCheckinPageAction(
     awaitingClickReply = false
 
     if (!triggerResult || triggerResult.success !== true) {
+      if (
+        triggerResult?.reason ===
+        TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.DayExpired
+      ) {
+        sendResponse({ success: false, reason: triggerResult.reason })
+        return
+      }
       if (
         triggerResult?.reason ===
           TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.IdentityMismatch ||

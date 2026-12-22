@@ -192,6 +192,8 @@ export function AccountCheckInSection({
           CHECK_IN_METHOD_DETECTION_OUTCOMES.Unknown &&
         checkIn.methodKnowledge.methods[choice.methodId]?.detection,
     )
+  const isSelectedStatusUnavailable =
+    selectedStatus?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Unknown
   const manualOnly =
     !hasCandidates &&
     getAccountSiteDefinition(siteType)?.onboarding?.manualCheckInOnly
@@ -201,9 +203,15 @@ export function AccountCheckInSection({
       CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Unsupported
   const now = Date.now()
   const balanceFull = isDailyBalanceFull(selectedMethodId, selectedStatus, now)
-  const { siteDay, resetTimeZone } = balanceFull
-    ? getCheckInSiteAttribution(selectedMethodId, now)
-    : {}
+  const deviceClaimed =
+    selectedMethodId &&
+    selectedStatus?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
+    selectedStatus.deviceClaimedToday &&
+    isCheckInMethodStatusCurrent(selectedMethodId, selectedStatus, now)
+  const { siteDay, resetTimeZone } =
+    balanceFull || deviceClaimed
+      ? getCheckInSiteAttribution(selectedMethodId, now)
+      : {}
   // Expire the hint in an idle editor without re-detecting or changing the draft.
   const [, refreshDay] = useReducer((day: number) => day + 1, 0)
   useEffect(() => {
@@ -221,29 +229,24 @@ export function AccountCheckInSection({
     : isSelectedMethodDisabled
       ? selectedStatus.availabilityMessage
       : undefined
-
-  /** Prefer the selected method's status over general discovery guidance. */
-  function getMethodStatusMessage() {
-    if (
-      selectedMethodId &&
-      selectedStatus?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
-      selectedStatus.deviceClaimedToday &&
-      isCheckInMethodStatusCurrent(selectedMethodId, selectedStatus)
-    )
-      return t("autoCheckin:skipReasons.device_claimed_today")
-    if (eligibilityMessage !== undefined) return eligibilityMessage
-    if (isSelectedMethodDisabled)
-      return t("accountDialog:form.checkIn.status.disabled")
-    if (selectedStatus?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Unknown)
-      return t("accountDialog:form.checkIn.status.unavailable")
-    if (attentionMessage) return null
-    if (hasUnknownDetection)
-      return t("accountDialog:form.checkIn.status.unknown")
-    if (hasCandidates && !hasSelectedMethod && !requestSupport)
-      return t("accountDialog:form.checkIn.status.pending")
-    return null
-  }
-  const methodStatusMessage = getMethodStatusMessage()
+  const deviceLimitMessage = deviceClaimed
+    ? t("autoCheckin:skipReasons.device_claimed_today")
+    : undefined
+  const methodStatusMessage =
+    deviceLimitMessage ??
+    eligibilityMessage ??
+    (isSelectedMethodDisabled
+      ? t("accountDialog:form.checkIn.status.disabled")
+      : isSelectedStatusUnavailable
+        ? t("accountDialog:form.checkIn.status.unavailable")
+        : !attentionMessage && hasUnknownDetection
+          ? t("accountDialog:form.checkIn.status.unknown")
+          : !attentionMessage &&
+              hasCandidates &&
+              !hasSelectedMethod &&
+              !requestSupport
+            ? t("accountDialog:form.checkIn.status.pending")
+            : null)
   const methodDescriptionIds = [
     redetectionHint && CHECK_IN_METHOD_REDETECTION_HINT_ID,
     methodStatusMessage && CHECK_IN_METHOD_STATUS_ID,

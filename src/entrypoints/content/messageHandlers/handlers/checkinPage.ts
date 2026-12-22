@@ -160,6 +160,17 @@ export function handleTriggerCheckinPageAction(
         }
       }
       const baseline = capturePageVerificationBaseline()
+      // A queued message can reach the page after the admitted site day ends.
+      if (
+        request.dispatchDeadlineAt !== undefined &&
+        Date.now() >= request.dispatchDeadlineAt
+      ) {
+        sendResponse({
+          success: false,
+          reason: TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.DayExpired,
+        })
+        return
+      }
       const result = triggerCheckinPageAction({
         requestId: request.requestId,
         trigger: request.trigger,

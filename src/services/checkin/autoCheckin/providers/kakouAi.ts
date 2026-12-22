@@ -2,19 +2,22 @@ import {
   AUTO_CHECKIN_METHOD_IDS,
   CHECK_IN_METHOD_AVAILABILITIES,
   CHECK_IN_METHOD_TODAY_STATUSES,
-  CHECK_IN_RESULT_MESSAGE_KEYS,
 } from "~/constants/checkIn"
 import { KAKOU_AI_CHECK_IN_PAGE } from "~/services/accountSiteDefinitions/identifiers"
 import { fetchKakouAiCheckInStatus } from "~/services/apiService/sub2api/checkin/kakouAiCheckIn"
+import { getCheckInDayDispatchDeadline } from "~/services/checkin/statusObservation"
 import type { SiteAccount } from "~/types"
 import {
   AUTO_CHECKIN_SKIP_REASON,
-  CHECKIN_RESULT_STATUS,
-  getAutoCheckinSkipReasonTranslationKey,
+  CHECK_IN_RESULT_MESSAGE_KEYS,
 } from "~/types/autoCheckin"
+import { getDayKeyFromUnixSeconds } from "~/utils/core/dayKey"
 
-import { clickNativeCheckInPageAction } from "./nativeCheckInPageAction"
-import { getCheckInResetTimeZone } from "./registry"
+import {
+  clickNativeCheckInPageAction,
+  deviceClaimedTodayResult,
+} from "./nativeCheckInPageAction"
+import { AUTO_CHECKIN_METHOD_DEFINITIONS } from "./registry"
 import {
   getBoundCheckInPageHandoff,
   withSub2ApiCheckInExecution,
@@ -44,17 +47,12 @@ export const kakouAiProvider = withSub2ApiCheckInExecution({
     if (
       context.statusProof?.availability !==
         CHECK_IN_METHOD_AVAILABILITIES.Enabled ||
-      context.statusProof.today !== CHECK_IN_METHOD_TODAY_STATUSES.NotChecked
+      context.statusProof.today !== CHECK_IN_METHOD_TODAY_STATUSES.NotChecked ||
+      !("observedAt" in context.statusProof.evidence)
     )
       return failedSub2ApiCheckIn(AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE)
-    if (context.statusProof.deviceClaimedToday) {
-      const reasonCode = AUTO_CHECKIN_SKIP_REASON.DEVICE_CLAIMED_TODAY
-      return {
-        status: CHECKIN_RESULT_STATUS.SKIPPED,
-        reasonCode,
-        messageKey: getAutoCheckinSkipReasonTranslationKey(reasonCode),
-      }
-    }
+    if (context.statusProof.deviceClaimedToday)
+      return deviceClaimedTodayResult()
     const site = account as SiteAccount
     const handoff = getBoundCheckInPageHandoff(
       attempt?.request,
@@ -67,6 +65,24 @@ export const kakouAiProvider = withSub2ApiCheckInExecution({
         ...blocked,
         messageKey: CHECK_IN_RESULT_MESSAGE_KEYS.KakouAiAssistanceOff,
       }
+    const { resetTimeZone } =
+      AUTO_CHECKIN_METHOD_DEFINITIONS[
+        AUTO_CHECKIN_METHOD_IDS.KakouAiDailyCheckIn
+      ]
+    const startedAt = Date.now()
+    const dispatchDeadlineAt = getCheckInDayDispatchDeadline(
+      getDayKeyFromUnixSeconds(
+        context.statusProof.evidence.observedAt / 1000,
+        resetTimeZone,
+      ),
+      resetTimeZone,
+      startedAt,
+    )
+    if (!dispatchDeadlineAt)
+      return failedSub2ApiCheckIn(AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE)
+    const admission = { startedAt, resetTimeZone }
+    if (context.mutationLifecycle)
+      context.mutationLifecycle.admittedMutation = admission
     // The site owns device verification and POST /client/checkin. Its configured
     // web amount is not evidence of an actual credit or its wallet destination.
     return clickNativeCheckInPageAction(site, context, {
@@ -74,10 +90,9 @@ export const kakouAiProvider = withSub2ApiCheckInExecution({
       confirmByStatusOnly: true,
       webAssistance: {
         disabledMessageKey: CHECK_IN_RESULT_MESSAGE_KEYS.KakouAiAssistanceOff,
+        dispatchDeadlineAt,
+        attempt: admission,
       },
-      resetTimeZone: getCheckInResetTimeZone(
-        AUTO_CHECKIN_METHOD_IDS.KakouAiDailyCheckIn,
-      ),
       requestIdPrefix: "kakouai-checkin",
       selector: 'button[data-testid="welfare-checkin-submit"]:not(:disabled)',
       readStatus: fetchKakouAiCheckInStatus,

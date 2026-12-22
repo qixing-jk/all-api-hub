@@ -139,6 +139,7 @@ describe("autoCheckin utils", () => {
       "autoCheckin:skipReasons.checkin_page_unavailable",
       "autoCheckin:skipReasons.checkin_unconfirmed",
       "autoCheckin:skipReasons.detection_disabled",
+      "autoCheckin:skipReasons.device_claimed_today",
       "autoCheckin:skipReasons.execution_context_invalid",
       "autoCheckin:skipReasons.manual_verification_required",
       "autoCheckin:skipReasons.method_disabled",

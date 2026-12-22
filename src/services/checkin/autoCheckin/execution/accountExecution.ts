@@ -368,6 +368,8 @@ export async function executeAccountCheckin(
     // A new day's status is independent of an uncertain or stopped claim.
     const observedToday =
       (providerResult.status === CHECKIN_RESULT_STATUS.UNCERTAIN ||
+        providerResult.reasonCode ===
+          AUTO_CHECKIN_SKIP_REASON.DEVICE_CLAIMED_TODAY ||
         (execution.siteDay &&
           providerResult.status === CHECKIN_RESULT_STATUS.SKIPPED)) &&
       confirmation?.kind === CHECK_IN_CONFIRMATION_KINDS.Observed &&

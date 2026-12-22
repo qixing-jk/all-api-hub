@@ -1,6 +1,5 @@
 import type { TFunction } from "i18next"
 
-import { CHECK_IN_RESULT_MESSAGE_KEYS } from "~/constants/checkIn"
 import {
   AUTO_CHECKIN_SKIP_CATEGORIES,
   isAutoCheckinSkipReasonActionable,
@@ -13,6 +12,7 @@ import {
 import {
   AUTO_CHECKIN_SKIP_REASON,
   AUTO_CHECKIN_SKIP_REASONS,
+  CHECK_IN_RESULT_MESSAGE_KEYS,
   CHECKIN_RECONCILIATION_OUTCOME,
   CHECKIN_RESULT_STATUS,
   isSiteTypeRelatedSkipReason,

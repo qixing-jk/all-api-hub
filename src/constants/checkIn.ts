@@ -59,11 +59,6 @@ export const AUTO_CHECKIN_METHOD_IDS = {
   LunaAiDailyCheckIn: "luna-ai:daily-checkin",
 } as const
 
-export const CHECK_IN_RESULT_MESSAGE_KEYS = {
-  KakouAiAssistanceOff: "autoCheckin:methods.kakouAi.assistanceOff",
-  DeviceClaimedToday: "autoCheckin:skipReasons.device_claimed_today",
-} as const
-
 export const CHECK_IN_METHOD_UNKNOWN_REASON_CODES = {
   Network: "network",
   Timeout: "timeout",

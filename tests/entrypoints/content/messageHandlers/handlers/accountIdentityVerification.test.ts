@@ -111,7 +111,15 @@ describe("current browser account identity verification", () => {
     vi.restoreAllMocks()
   })
 
-  it.each(["session", "request", "expired", "replay"])(
+  it.each([
+    "session",
+    "request",
+    "expired",
+    "replay",
+    "midnight",
+    "unreadable",
+    "token-expired",
+  ])(
     "binds a prepared click to one verified session through final authorization (%s)",
     async (scenario) => {
       const siteType = SITE_TYPES.SUB2API
@@ -147,6 +155,14 @@ describe("current browser account identity verification", () => {
         localStorage.setItem("auth_token", "changed-session")
       if (scenario === "expired")
         vi.spyOn(Date, "now").mockReturnValue(Date.now() + 60_000)
+      if (scenario === "token-expired")
+        localStorage.setItem("token_expires_at", String(Date.now() - 1))
+      if (scenario === "unreadable")
+        vi.spyOn(sub2ApiBrowserIdentity, "observe").mockImplementationOnce(
+          () => {
+            throw new Error("Session storage unavailable")
+          },
+        )
       const trigger = () =>
         new Promise((resolve) =>
           handleTriggerCheckinPageAction(
@@ -156,6 +172,8 @@ describe("current browser account identity verification", () => {
               siteType,
               expectedUserId: "7",
               usePreparedIdentity: true,
+              dispatchDeadlineAt:
+                Date.now() + (scenario === "midnight" ? 0 : 60_000),
               trigger: {
                 kind: TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector,
                 selector: "#claim",
@@ -172,7 +190,7 @@ describe("current browser account identity verification", () => {
       expect(fetchMock).toHaveBeenCalledOnce()
       expect(result).toMatchObject({
         success: false,
-        reason: "identity_missing",
+        reason: scenario === "midnight" ? "day_expired" : "identity_missing",
       })
     },
   )

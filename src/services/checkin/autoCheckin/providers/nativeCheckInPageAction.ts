@@ -27,6 +27,7 @@ import type { SiteAccount } from "~/types"
 import {
   AUTO_CHECKIN_SKIP_REASON,
   CHECKIN_RESULT_STATUS,
+  getAutoCheckinSkipReasonTranslationKey,
 } from "~/types/autoCheckin"
 import {
   TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS,
@@ -47,12 +48,23 @@ import { resolveVerificationContinuation } from "./verificationContinuationPrefe
 const STATUS_READBACK_TIMEOUT_MS = 8_000
 const STATUS_READBACK_POLL_MS = 1_000
 
+/** A device claim does not imply this account received a reward. */
+export function deviceClaimedTodayResult() {
+  const reasonCode = AUTO_CHECKIN_SKIP_REASON.DEVICE_CLAIMED_TODAY
+  return {
+    status: CHECKIN_RESULT_STATUS.SKIPPED,
+    reasonCode,
+    messageKey: getAutoCheckinSkipReasonTranslationKey(reasonCode),
+  } as const
+}
+
 /** Preserve day-stable readback evidence independently of the click result. */
 function nativePageConfirmation(
   observation:
     | CheckInStatusObservation<{
         checkedInToday: boolean
         requiresManualVerification?: boolean
+        deviceClaimedToday?: boolean
       }>
     | undefined,
 ) {
@@ -64,6 +76,9 @@ function nativePageConfirmation(
       outcome: CHECK_IN_METHOD_STATUS_OUTCOMES.Known,
       ...(observation.observation.requiresManualVerification
         ? { requiresManualVerification: true }
+        : {}),
+      ...(observation.observation.deviceClaimedToday
+        ? { deviceClaimedToday: true }
         : {}),
       today: observation.observation.checkedInToday
         ? CHECK_IN_METHOD_TODAY_STATUSES.Checked
@@ -78,19 +93,22 @@ function nativePageConfirmation(
 
 /** Reuses identity checking, one-click dispatch and the existing verification reminder. */
 export async function clickNativeCheckInPageAction<
-  T extends { checkedInToday: boolean },
+  T extends { checkedInToday: boolean; deviceClaimedToday?: boolean },
 >(
   account: SiteAccount,
   context: AutoCheckinProviderContext,
   protocol: {
     selector: string
     requestIdPrefix: string
-    resetTimeZone?: string
     /** The site may decline a claim for reasons other than human verification. */
     confirmByStatusOnly?: boolean
     waitForVerificationBeforeClick?: boolean
     /** A page-only claim requires authorization even without an inline challenge. */
-    webAssistance?: { disabledMessageKey: string }
+    webAssistance?: {
+      disabledMessageKey: string
+      dispatchDeadlineAt: number
+      attempt: { startedAt: number; resetTimeZone: string }
+    }
     discoverCheckInPage?: boolean
     /** Preserve the admitted authentication transport during readback. */
     request?: ApiServiceRequest
@@ -183,7 +201,10 @@ export async function clickNativeCheckInPageAction<
         ? await tempWindowTriggerCheckinPageAction(params, {
             beforeNativePageAction,
             ...(protocol.webAssistance
-              ? { waitForTargetBeforeGuard: true }
+              ? {
+                  waitForTargetBeforeGuard: true,
+                  dispatchDeadlineAt: protocol.webAssistance.dispatchDeadlineAt,
+                }
               : {}),
           })
         : await tempWindowTriggerCheckinPageAction(params)
@@ -206,6 +227,11 @@ export async function clickNativeCheckInPageAction<
     (!action.success ||
       action.reason !== TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.Clicked)
   ) {
+    if (action.reason === TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.DayExpired)
+      return {
+        status: CHECKIN_RESULT_STATUS.SKIPPED,
+        reasonCode: AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE,
+      }
     const failure = resolveNativePageFailureResult({ action, checkInUrl })
     return action.reason ===
       TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.VerificationContinuationDisabled &&
@@ -225,12 +251,14 @@ export async function clickNativeCheckInPageAction<
   )
   const deadline = Date.now() + STATUS_READBACK_TIMEOUT_MS
   let observation: CheckInStatusObservation<T> | undefined
+  const admission = protocol.webAssistance
   do {
     try {
       observation = await readDayStableCheckInObservation(
         () => protocol.readStatus(request),
-        protocol.resetTimeZone,
+        admission?.attempt.resetTimeZone,
       )
+      if (admission && Date.now() >= admission.dispatchDeadlineAt) break
       if (observation?.observation.checkedInToday)
         return withCheckInConfirmation(
           account,
@@ -242,6 +270,12 @@ export async function clickNativeCheckInPageAction<
           },
           nativePageConfirmation(observation),
         )
+      if (observation?.observation.deviceClaimedToday)
+        return withCheckInConfirmation(
+          account,
+          deviceClaimedTodayResult(),
+          nativePageConfirmation(observation),
+        )
     } catch {
       // A failed read does not establish whether the page completed its claim.
       observation = undefined
@@ -250,6 +284,19 @@ export async function clickNativeCheckInPageAction<
     if (readbackOnly || Date.now() >= deadline) break
     await new Promise((resolve) => setTimeout(resolve, STATUS_READBACK_POLL_MS))
   } while (Date.now() <= deadline)
+  // A later day's status may refresh the account, but cannot settle this click.
+  if (admission && Date.now() >= admission.dispatchDeadlineAt) {
+    const reasonCode = AUTO_CHECKIN_SKIP_REASON.CHECKIN_UNCONFIRMED
+    return withCheckInConfirmation(
+      account,
+      {
+        status: CHECKIN_RESULT_STATUS.UNCERTAIN,
+        reasonCode,
+        messageKey: getAutoCheckinSkipReasonTranslationKey(reasonCode),
+      },
+      { ...nativePageConfirmation(observation), attempt: admission.attempt },
+    )
+  }
   if (readbackOnly || protocol.confirmByStatusOnly)
     return withCheckInConfirmation(
       account,

@@ -11,13 +11,19 @@ import {
 import { SITE_TYPES } from "~/constants/siteType"
 import { getSiteCheckInDisplayState } from "~/features/AccountManagement/checkInStatus"
 import { getAccountCheckInFilterValue } from "~/features/AccountManagement/components/AccountList/filtering/checkInFilter"
+import { accountConfigStore } from "~/services/accounts/accountStorage/accountConfigStore"
+import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
+import { CURRENT_CONFIG_VERSION } from "~/services/accounts/migrations/accountDataMigration"
+import * as authLifecycle from "~/services/apiService/sub2api/auth/authLifecycle"
 import * as transport from "~/services/apiTransport/request"
 import {
   API_DIRECT_REQUEST_REASONS,
+  API_TRANSPORT_FETCH_CONTEXT_KINDS,
   type ApiServiceRequest,
 } from "~/services/apiTransport/type"
 import { normalizeCheckInConfigV7 } from "~/services/checkin/autoCheckin/configuration/configCodec"
 import { isCheckInMethodStatusCurrent } from "~/services/checkin/autoCheckin/domain"
+import { executeAccountCheckin } from "~/services/checkin/autoCheckin/execution/accountExecution"
 import { autoCheckinMethodRegistry } from "~/services/checkin/autoCheckin/providers"
 import { PROTECTION_BYPASS_USER_COMMANDS } from "~/services/protectionBypass/contracts"
 import { AuthTypeEnum } from "~/types"
@@ -59,7 +65,51 @@ function respond(data: unknown, status = 200) {
     body: { code: status === 200 ? 0 : status, message: "fixture", data },
   })
 }
-async function attemptClaim() {
+async function runSavedAccount() {
+  const account = buildSiteAccount({
+    configVersion: CURRENT_CONFIG_VERSION,
+    site_url: request.baseUrl,
+    site_type: SITE_TYPES.SUB2API,
+    authType: AuthTypeEnum.AccessToken,
+    checkIn: {
+      automaticExecutionEnabled: true,
+      continueWhenVerificationRequired: true,
+      selection: { mode: "automatic", methodId },
+      methodKnowledge: {
+        methods: {
+          [methodId]: {
+            detection: {
+              outcome: "matched",
+              evidence: { source: "probe", observedAt: Date.now() },
+            },
+          },
+        },
+      },
+    },
+  })
+  await accountConfigStore.mutate((config) => {
+    config.accounts = [account]
+    return { changed: true, result: undefined }
+  })
+  const { result } = await executeAccountCheckin(
+    account,
+    account.site_name,
+    TEMP_WINDOW_REQUEST_SOURCES.Background,
+    userCommandExecution(PROTECTION_BYPASS_USER_COMMANDS.ManualCheckin),
+  )
+  const saved = await accountQueries.getAccountById(account.id)
+  return {
+    result,
+    status: saved?.checkIn.methodKnowledge.methods[methodId]?.status,
+  }
+}
+
+async function attemptClaim({
+  assistance = true,
+  device = false,
+  checked = false,
+  observedAt = Date.now(),
+} = {}) {
   const account = buildSiteAccount({
     site_url: request.baseUrl,
     site_type: SITE_TYPES.SUB2API,
@@ -67,7 +117,7 @@ async function attemptClaim() {
   })
   account.account_info.id = "42"
   account.account_info.access_token = "fixture"
-  account.checkIn.continueWhenVerificationRequired = true
+  account.checkIn.continueWhenVerificationRequired = assistance
   return candidate(request.baseUrl)?.provider.checkIn(account, {
     tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Background,
     protectionBypassExecution: userCommandExecution(
@@ -76,10 +126,13 @@ async function attemptClaim() {
     statusProof: {
       outcome: CHECK_IN_METHOD_STATUS_OUTCOMES.Known,
       availability: CHECK_IN_METHOD_AVAILABILITIES.Enabled,
-      today: CHECK_IN_METHOD_TODAY_STATUSES.NotChecked,
+      today: checked
+        ? CHECK_IN_METHOD_TODAY_STATUSES.Checked
+        : CHECK_IN_METHOD_TODAY_STATUSES.NotChecked,
+      deviceClaimedToday: device,
       evidence: {
         source: CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES.Probe,
-        observedAt: Date.now(),
+        observedAt,
       },
     },
   })
@@ -180,6 +233,114 @@ describe("Kakou web check-in", () => {
       "deviceClaimedToday",
     )
   })
+  it.each([
+    [{ checked: true }, "status_unavailable"],
+    [{ observedAt: 1 }, "status_unavailable"],
+    [{ device: true }, "device_claimed_today"],
+    [{ assistance: false }, "manual_verification_required"],
+  ] as const)(
+    "does not open a page without current admission (%j)",
+    async (options, reasonCode) => {
+      const click = vi.spyOn(tempWindow, "tempWindowTriggerCheckinPageAction")
+      expect(await attemptClaim(options)).toMatchObject({ reasonCode })
+      expect(click).not.toHaveBeenCalled()
+    },
+  )
+
+  it("keeps a private browser session on the original rewards page", async () => {
+    vi.spyOn(
+      authLifecycle,
+      "executeAuthenticatedSub2ApiRequest",
+    ).mockImplementation((request, _path, execute) =>
+      execute({
+        ...request,
+        fetchContext: {
+          kind: API_TRANSPORT_FETCH_CONTEXT_KINDS.BROWSER_CONTEXT,
+          incognito: true,
+        },
+      }),
+    )
+    respond({ checked_in_today: false })
+    const click = vi.spyOn(tempWindow, "tempWindowTriggerCheckinPageAction")
+    const { result } = await runSavedAccount()
+    expect(result).toMatchObject({
+      reasonCode: "manual_verification_required",
+      messageParams: { checkInUrl: "https://kakouai.com/welfare?tab=checkin" },
+    })
+    expect(click).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ["day_expired", "status_unavailable"],
+    ["verification_continuation_disabled", "manual_verification_required"],
+  ] as const)(
+    "honors the native page guard (%s)",
+    async (reason, reasonCode) => {
+      vi.useFakeTimers({ toFake: ["Date"] })
+      vi.setSystemTime(new Date("2026-12-21T15:59:59Z"))
+      const click = vi
+        .spyOn(tempWindow, "tempWindowTriggerCheckinPageAction")
+        .mockResolvedValue({ success: false, reason })
+      const read = respond({ checked_in_today: true })
+      const result = await attemptClaim()
+      expect(click).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          dispatchDeadlineAt: Date.parse("2026-12-21T16:00:00Z"),
+        }),
+      )
+      expect(result?.reasonCode).toBe(reasonCode)
+      if (reason === "verification_continuation_disabled")
+        expect(result?.messageKey).toBe(
+          "autoCheckin:methods.kakouAi.assistanceOff",
+        )
+      expect(read).not.toHaveBeenCalled()
+    },
+  )
+
+  it("saves a device limit first reported after the page action without marking the account checked", async () => {
+    const read = respond({ checked_in_today: false })
+    const click = vi
+      .spyOn(tempWindow, "tempWindowTriggerCheckinPageAction")
+      .mockImplementation(async () => {
+        respond({ checked_in_today: false, device_claimed_today: true })
+        throw new Error("Reply lost")
+      })
+    const { result, status } = await runSavedAccount()
+    expect(click).toHaveBeenCalledOnce()
+    expect(result).toMatchObject({
+      status: "skipped",
+      reasonCode: "device_claimed_today",
+    })
+    expect(status).toMatchObject({
+      today: "not_checked",
+      deviceClaimedToday: true,
+    })
+    expect(read).toHaveBeenCalledTimes(2)
+  })
+  it("keeps a post-midnight checked observation separate from the previous day's unconfirmed claim", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(new Date("2026-12-21T15:59:59.900Z"))
+    respond({ checked_in_today: false })
+    const click = vi
+      .spyOn(tempWindow, "tempWindowTriggerCheckinPageAction")
+      .mockImplementation(async () => {
+        vi.setSystemTime(new Date("2026-12-21T16:00:00Z"))
+        respond({ checked_in_today: true })
+        throw new Error("Reply lost")
+      })
+    const { result, status } = await runSavedAccount()
+    expect(click).toHaveBeenCalledOnce()
+    expect(result).toMatchObject({
+      status: "uncertain",
+      siteDay: "2026-12-21",
+      retryable: false,
+    })
+    expect(status).toMatchObject({
+      today: "checked",
+      evidence: { observedAt: Date.now() },
+    })
+  })
   it("discards a checked readback spanning Beijing midnight and never replays the click", async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date("2026-12-21T15:59:59.900Z"))
@@ -203,7 +364,7 @@ describe("Kakou web check-in", () => {
       }
     })
     const result = await attemptClaim()
-    expect(result?.status).toBe("failed")
+    expect(result?.status).toBe("uncertain")
     expect(get).toHaveBeenCalledTimes(2)
     expect(click).toHaveBeenCalledOnce()
   })
