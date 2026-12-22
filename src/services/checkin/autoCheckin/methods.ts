@@ -90,6 +90,7 @@ type ExecuteSelectedCheckInResult =
   | {
       kind: typeof CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Pending
       result: CheckinAccountResult
+      reused: true
     }
   | {
       kind: typeof CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Executed
@@ -1040,6 +1041,7 @@ async function executeSelectedCheckInOnce(
       return {
         kind: CHECK_IN_METHOD_EXECUTION_RESULT_KINDS.Pending,
         result: previous,
+        reused: true,
       }
   }
 
