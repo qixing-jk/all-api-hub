@@ -19,6 +19,7 @@ import {
   OBSERVATION_STATUSES,
   SCOPE_SELECTION_KINDS,
 } from "~/services/amounts/financialConstants"
+import { prepareAutomaticCheckIn } from "~/services/checkin/autoCheckin/discovery/automaticDiscovery"
 import { CheckInExecutionError } from "~/services/checkin/autoCheckin/errors"
 import { accountCheckinRunWorkflow } from "~/services/checkin/autoCheckin/execution/runAccountWorkflow"
 import { autoCheckinScheduler } from "~/services/checkin/autoCheckin/scheduling/schedulerCore"
@@ -758,6 +759,30 @@ describe("dailyBatch", () => {
     expect(schedulerTestState.storedStatus.pendingRetry).toBe(false)
 
     vi.useRealTimers()
+  })
+
+  it("bounds daily method discovery before checking eligible accounts", async () => {
+    const accounts = Array.from({ length: 40 }, (_, index) =>
+      buildSiteAccount({ id: String(index), checkIn: runnableCheckIn() }),
+    )
+    mockedAccountStorage.getAllAccounts.mockResolvedValue(accounts)
+    mockedUserPreferences.getPreferences.mockResolvedValue({
+      ...DEFAULT_PREFERENCES,
+      autoCheckin: { ...DEFAULT_PREFERENCES.autoCheckin!, globalEnabled: true },
+    })
+    let active = 0
+    let peak = 0
+    vi.mocked(prepareAutomaticCheckIn).mockImplementation(
+      async ({ account }) => {
+        peak = Math.max(peak, ++active)
+        await Promise.resolve()
+        active--
+        return { account, discovered: false }
+      },
+    )
+    await runCheckinsForTest({ runType: AUTO_CHECKIN_RUN_TYPE.DAILY })
+    expect(prepareAutomaticCheckIn).toHaveBeenCalledTimes(accounts.length)
+    expect(peak).toBe(32)
   })
 
   it("dispatches every eligible account without a scheduler batch barrier", async () => {

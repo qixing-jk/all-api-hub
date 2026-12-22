@@ -31,6 +31,7 @@ import {
 import { resolveProviderErrorResult } from "~/services/checkin/autoCheckin/providers/shared"
 import { toAutoCheckinSkipReason as toSchedulerSkipReason } from "~/services/checkin/autoCheckin/skipReasons"
 import { isCheckInObservationCurrent } from "~/services/checkin/statusObservation"
+import type { KeyedTaskQueue } from "~/services/core/keyedTaskQueue"
 import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
 import { userPreferences } from "~/services/preferences/userPreferences"
 import { type ProtectionBypassExecution } from "~/services/protectionBypass/contracts"
@@ -48,6 +49,7 @@ import { type TempWindowRequestSource } from "~/types/tempWindowFetch"
 import { getErrorMessage } from "~/utils/core/error"
 
 export interface RunAccountCheckinOptions {
+  batchQueue?: KeyedTaskQueue
   requireStatusConfirmationBeforeMutation?: boolean
   allowAutomaticDiscovery?: boolean
   requireAutomaticExecution?: boolean
@@ -109,6 +111,7 @@ export async function executeAccountCheckin(
   tempWindowRequestSource: TempWindowRequestSource,
   protectionBypassExecution: ProtectionBypassExecution,
   {
+    batchQueue,
     requireStatusConfirmationBeforeMutation = false,
     allowAutomaticDiscovery = false,
     requireAutomaticExecution = false,
@@ -169,6 +172,7 @@ export async function executeAccountCheckin(
     const context = { tempWindowRequestSource, protectionBypassExecution }
     const execute = async () =>
       executeSelectedCheckIn({
+        batchQueue,
         account,
         globalAutomaticExecutionEnabled:
           !(allowAutomaticDiscovery || requireAutomaticExecution) ||

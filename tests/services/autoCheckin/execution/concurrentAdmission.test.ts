@@ -2,8 +2,10 @@ import { afterEach, expect, it, vi } from "vitest"
 
 import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import { SITE_TYPES } from "~/constants/siteType"
+import { accountCheckInState } from "~/services/accounts/accountStorage/accountCheckInState"
 import { newApiFamilyRequests } from "~/services/apiService/newApiFamily/request"
 import { createCompatibilityCheckInConfig } from "~/services/checkin/autoCheckin/configuration/compatibilityConfig"
+import { accountCheckinRunWorkflow } from "~/services/checkin/autoCheckin/execution/runAccountWorkflow"
 import { executeSelectedCheckIn } from "~/services/checkin/autoCheckin/methods"
 import { autoCheckinMethodRegistry } from "~/services/checkin/autoCheckin/providers"
 import type { AutoCheckinProviderOutcome } from "~/services/checkin/autoCheckin/providers/types"
@@ -225,6 +227,57 @@ it.each([true, false])(
     })
   },
 )
+
+it("bounds batch check-ins and reuses a manual write completed while the account waits", async () => {
+  const { account, input, checkIn } = setup()
+  const accounts = Array.from({ length: 33 }, (_, i) => ({
+    ...account,
+    id: String(i),
+    site_url: `https://site-${i}.example.invalid`,
+  }))
+  const last = accounts[32]!
+  const hold = deferred<void>()
+  vi.spyOn(
+    accountCheckInState,
+    "prepareAccountForSelectedCheckIn",
+  ).mockImplementation(async (_id, _config, snapshot) => snapshot ?? null)
+  vi.spyOn(accountCheckInState, "markAccountAsSiteCheckedIn").mockResolvedValue(
+    true,
+  )
+  checkIn.mockReset().mockImplementation(async (current) => {
+    if (current.id !== last.id) await hold.promise
+    return { status: "success" }
+  })
+  const batch = accountCheckinRunWorkflow.runAccountCheckins({
+    accounts,
+    accountDisplayNameById: new Map(),
+    ...dailyContext,
+    loginProviderOwners: new Map(),
+  })
+  try {
+    await vi.waitFor(() =>
+      expect(checkIn.mock.calls.length).toBeGreaterThanOrEqual(32),
+    )
+    expect(checkIn).toHaveBeenCalledTimes(32)
+    const manual = await executeSelectedCheckIn({ ...input, account: last })
+    expect(manual).toMatchObject({
+      kind: "executed",
+      result: { status: "success" },
+    })
+  } finally {
+    hold.resolve()
+    await batch
+  }
+  const outcomes = await batch
+  expect(outcomes.map(({ result }) => result.accountId)).toEqual(
+    accounts.map(({ id }) => id),
+  )
+  expect(outcomes[32]).toMatchObject({
+    reused: true,
+    result: { status: "success" },
+  })
+  expect(checkIn).toHaveBeenCalledTimes(33)
+})
 
 it("keeps different accounts parallel and admits a later independent attempt", async () => {
   const { input, started, completion, checkIn } = setup()

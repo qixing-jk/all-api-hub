@@ -59,7 +59,10 @@ import {
   replaceCheckInMethodStatus,
 } from "~/services/checkin/autoCheckin/state"
 import { readDayStableCheckInObservation } from "~/services/checkin/statusObservation"
-import { createKeyedTaskQueue } from "~/services/core/keyedTaskQueue"
+import {
+  createKeyedTaskQueue,
+  type KeyedTaskQueue,
+} from "~/services/core/keyedTaskQueue"
 import { PROTECTION_BYPASS_EXECUTION_KINDS } from "~/services/protectionBypass/contracts"
 import type { SiteAccount } from "~/types"
 import {
@@ -584,6 +587,7 @@ const confirmSelectedCheckInMethod = async (input: {
 }
 
 type ExecuteSelectedCheckInInput = {
+  batchQueue?: KeyedTaskQueue
   account: SiteAccount
   /** Limits one-shot reset runs to the method that scheduled them. */
   expectedMethodId?: CheckInMethodId
@@ -810,11 +814,17 @@ export async function executeSelectedCheckIn(
     return attempt.promise
   }
   try {
-    return await accountExecutionQueue.run(input.account.id, () =>
-      group.attempt
-        ? continueAfterAccountExecution(input, group.attempt, execute)
-        : execute(input),
-    )
+    // Register before waiting for batch capacity. A manual check-in can run
+    // meanwhile, and its receipt must survive until this caller observes it.
+    const admit = () =>
+      accountExecutionQueue.run(input.account.id, () =>
+        group.attempt
+          ? continueAfterAccountExecution(input, group.attempt, execute)
+          : execute(input),
+      )
+    return await (input.batchQueue
+      ? input.batchQueue.run(input.account.id, admit)
+      : admit())
   } finally {
     // Keep the last attempt (including a rejection) until every overlapping
     // caller has observed it. A later independent command starts a new group.

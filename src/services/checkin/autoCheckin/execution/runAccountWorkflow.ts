@@ -1,5 +1,6 @@
 import { resolveLoginProviderOwners } from "~/services/accountLogin/providerClaims"
 import { loginProviderEvidence } from "~/services/accountLogin/providerEvidence"
+import { createAccountBatchQueue } from "~/services/accounts/accountBatch"
 import { accountRefresh } from "~/services/accounts/accountStorage/accountRefresh"
 import { logger } from "~/services/checkin/autoCheckin/diagnostics"
 import { resolveSelectedCheckInMethod } from "~/services/checkin/autoCheckin/discovery/inspection"
@@ -29,7 +30,7 @@ class AccountCheckinRunWorkflow {
    * Notes:
    * - This MUST NOT invoke provider `checkIn` again; it uses the existing account refresh pipeline.
    * - Best-effort: failures are swallowed so check-in completion semantics are unchanged.
-   * - API/page resources are limited by their owning lower layers.
+   * - This batch has its own queue. API and temporary page limits still apply.
    */
   async refreshAccountsAfterSuccessfulCheckins(params: {
     accountIds: string[]
@@ -50,9 +51,10 @@ class AccountCheckinRunWorkflow {
       let failedCount = 0
 
       const force = params.force ?? true
+      const queue = createAccountBatchQueue()
       const results = await Promise.all(
-        uniqueAccountIds.map(
-          async (accountId): Promise<PostCheckinRefreshOutcome> => {
+        uniqueAccountIds.map((accountId) =>
+          queue.run(accountId, async (): Promise<PostCheckinRefreshOutcome> => {
             try {
               const result = params.tempWindowRequestSource
                 ? await accountRefresh.refreshAccount(accountId, force, {
@@ -71,7 +73,7 @@ class AccountCheckinRunWorkflow {
             } catch {
               return "failed"
             }
-          },
+          }),
         ),
       )
 
@@ -165,6 +167,7 @@ class AccountCheckinRunWorkflow {
     selectedConfirmations?: ReadonlyMap<string, CheckInMethodId>
     expectedMethodIdsByAccount?: Partial<Record<string, CheckInMethodId>>
   }): Promise<AccountCheckinExecutionOutcome[]> {
+    const batchQueue = createAccountBatchQueue()
     return Promise.all(
       params.accounts.map(async (account) => {
         const accountName =
@@ -176,6 +179,7 @@ class AccountCheckinRunWorkflow {
             params.tempWindowRequestSource,
             params.protectionBypassExecution,
             {
+              batchQueue,
               allowAutomaticDiscovery: params.allowAutomaticDiscovery,
               requireAutomaticExecution: params.requireAutomaticExecution,
               confirmAfterDiscovery: params.selectedConfirmations?.get(

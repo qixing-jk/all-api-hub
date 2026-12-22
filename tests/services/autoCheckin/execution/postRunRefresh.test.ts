@@ -24,6 +24,25 @@ describe("execution/postRunRefresh", () => {
     vi.clearAllMocks()
   })
 
+  it("limits simultaneous refreshes after deduplicating successful check-ins", async () => {
+    const ids = Array.from({ length: 40 }, (_, i) => String(i))
+    let active = 0
+    let peak = 0
+    mockedAccountStorage.refreshAccount.mockImplementation(async () => {
+      peak = Math.max(peak, ++active)
+      await Promise.resolve()
+      active--
+      return null
+    })
+    await accountCheckinRunWorkflow.refreshAccountsAfterSuccessfulCheckins({
+      accountIds: [...ids, ...ids],
+    })
+    expect(peak).toBe(32)
+    expect(mockedAccountStorage.refreshAccount).toHaveBeenCalledTimes(
+      ids.length,
+    )
+  })
+
   it("dispatches post-checkin refreshes concurrently with best-effort isolation", async () => {
     type ObservableRefreshResult = Pick<
       NonNullable<Awaited<ReturnType<typeof accountStorage.refreshAccount>>>,
