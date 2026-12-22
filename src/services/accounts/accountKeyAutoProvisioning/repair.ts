@@ -195,6 +195,10 @@ class AccountKeyRepairRunner {
       await this.currentRun
     }
     if (this.currentRun) {
+      // An ordinary start can join the active job. A recovery request must
+      // acknowledge only the selection that was actually admitted.
+      if (options.sourceJobId !== undefined)
+        throw new Error("stale_repair_selection")
       return await this.getProgress()
     }
 

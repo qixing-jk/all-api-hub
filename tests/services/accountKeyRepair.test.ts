@@ -1575,6 +1575,28 @@ describe("accountKeyRepair", () => {
     },
   )
 
+  it("joins an active job only for ordinary starts and rejects stale recovery selections", async () => {
+    const { accountKeyRepairRunner: runner } = await loadRepair()
+    const account = buildRepairAccount("active", SITE_TYPES.NEW_API)
+    mocks.getAllAccounts.mockResolvedValue([account])
+    mocks.openKeyResources.mockImplementationOnce(
+      () => new Promise<never>(() => {}),
+    )
+    const current = await runner.start()
+    try {
+      await vi.waitFor(() =>
+        expect(mocks.openKeyResources).toHaveBeenCalledOnce(),
+      )
+      expect((await runner.start()).jobId).toBe(current.jobId)
+      await expect(
+        runner.start({ sourceJobId: "prior", accountIds: [account.id] }),
+      ).rejects.toThrow("stale_repair_selection")
+      expect(mocks.openKeyResources).toHaveBeenCalledOnce()
+    } finally {
+      await runner.cancel()
+    }
+  })
+
   it("keeps the accepted job when an older selection finishes loading late", async () => {
     const { accountKeyRepairRunner: runner } = await loadRepair()
     const slow = createDeferred<SiteAccount[]>()

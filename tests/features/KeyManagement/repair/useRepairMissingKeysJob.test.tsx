@@ -377,6 +377,46 @@ describe("useRepairMissingKeysJob", () => {
     },
   )
 
+  it("reports the original job once if it finishes while the dialog is closed", async () => {
+    const running = buildProgress({ jobId: "active", updatedAt: 10 })
+    const terminal = buildProgress({
+      ...running,
+      state: ACCOUNT_KEY_REPAIR_JOB_STATES.Completed,
+      updatedAt: 20,
+    })
+    sendAccountKeyRepairMessageMock.mockResolvedValue({
+      success: true,
+      data: running,
+    })
+    const { result, rerender } = renderHook(
+      ({ isOpen }) =>
+        useRepairMissingKeysJob({
+          accounts: [buildAccount()],
+          isOpen,
+          startOnOpen: false,
+          t: testI18n.t,
+        }),
+      { initialProps: { isOpen: true } },
+    )
+    await waitFor(() => expect(result.current.progress).toEqual(running))
+    await act(async () => {
+      await result.current.handleStartAudit()
+    })
+    rerender({ isOpen: false })
+    sendAccountKeyRepairMessageMock.mockResolvedValue({
+      success: true,
+      data: terminal,
+    })
+    rerender({ isOpen: true })
+    await waitFor(() => expect(result.current.progress).toEqual(terminal))
+    expect(trackProductAnalyticsActionCompletedMock).toHaveBeenCalledOnce()
+    rerender({ isOpen: false })
+    await act(async () => {
+      rerender({ isOpen: true })
+    })
+    expect(trackProductAnalyticsActionCompletedMock).toHaveBeenCalledOnce()
+  })
+
   it.each(["start", "reopen"])(
     "accepts the current job after clock rollback on %s and ignores the old job afterwards",
     async (source) => {

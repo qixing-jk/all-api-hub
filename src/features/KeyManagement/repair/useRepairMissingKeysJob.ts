@@ -399,12 +399,6 @@ export function useRepairMissingKeysJob({
   }, [invalidatePendingStart])
 
   useEffect(() => {
-    if (!isOpen) {
-      setStartedAnalyticsJobId(null)
-    }
-  }, [isOpen])
-
-  useEffect(() => {
     accountsRef.current = accounts
   }, [accounts])
 
