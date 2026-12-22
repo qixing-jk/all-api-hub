@@ -34,6 +34,8 @@ export interface AutoCheckinProviderResult<
   rawMessage?: string
   requestFailure?: CheckinRequestFailure
   reconciliation?: CheckinReconciliationOutcome
+  /** A duplicate rejection is definitive even when its site day is unconfirmed. */
+  duplicateReported?: true
   /**
    * Read-only compatibility for previously persisted execution receipts.
    * Current providers publish source-aware awards instead.

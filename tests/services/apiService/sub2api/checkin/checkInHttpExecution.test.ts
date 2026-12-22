@@ -25,6 +25,7 @@ import { discoverCheckInMethods } from "~/services/checkin/autoCheckin/discovery
 import { inspectAccountCheckIn } from "~/services/checkin/autoCheckin/discovery/inspection"
 import { executeAccountCheckin } from "~/services/checkin/autoCheckin/execution/accountExecution"
 import { canAutomaticallyRetryCheckinResult } from "~/services/checkin/autoCheckin/execution/resultPolicy"
+import { verifyAccountStatus } from "~/services/checkin/autoCheckin/execution/runAccountActions"
 import { executeSelectedCheckIn } from "~/services/checkin/autoCheckin/methods"
 import { gogogoProvider } from "~/services/checkin/autoCheckin/providers/gogogo"
 import { gugugaProvider } from "~/services/checkin/autoCheckin/providers/guguga"
@@ -35,6 +36,7 @@ import {
 import { toSub2ApiCheckInStatus } from "~/services/checkin/autoCheckin/providers/sub2apiShared"
 import { xishuApiProvider } from "~/services/checkin/autoCheckin/providers/xishuApi"
 import { refreshSelectedStatus } from "~/services/checkin/autoCheckin/scheduling/refresh"
+import { autoCheckinStorage } from "~/services/checkin/autoCheckin/storage"
 import { PROTECTION_BYPASS_USER_COMMANDS } from "~/services/protectionBypass/contracts"
 import type { SiteAccount } from "~/types"
 import type { CheckInMethodId } from "~/types/checkIn"
@@ -1451,6 +1453,66 @@ describe("Xishu API daily check-in over HTTP", () => {
         expect(result.result.awards?.map((award) => award.id) ?? []).toEqual(
           ids,
         )
+    },
+  )
+
+  it.each(["2026-12-22", "2026-12-23"])(
+    "keeps a rejected duplicate distinct from a grant on later verification for %s",
+    async (day) => {
+      let verifying = false
+      const { trace } = await withHttpSite(
+        {
+          ...xishuProtocol,
+          status: (checked) =>
+            checked && !verifying
+              ? {}
+              : {
+                  ...xishuStatus(checked),
+                  today: verifying ? day : "2026-12-22",
+                },
+        },
+        SCENARIOS.DuplicateClaim,
+        async (account) => {
+          const { history } = await executeStoredCheckIn(account)
+          expect(history.status).toBe("uncertain")
+          await autoCheckinStorage.updateStatus(() => ({
+            patch: { perAccount: { [account.id]: history } },
+          }))
+          verifying = true
+          const verify = async () => {
+            const verification = await verifyAccountStatus(account.id, {
+              clearRetryAlarm: vi.fn(),
+              clearRetryAlarmAndState: vi.fn(),
+              scheduleRetryAlarm: vi.fn(),
+            })
+            expect(verification).toMatchObject({
+              outcome: "verified",
+              verifiedStatus: "checked",
+            })
+            const status = await autoCheckinStorage.getStatus()
+            const stored = status?.perAccount?.[account.id]
+            if (day !== history.siteDay) {
+              expect(stored).toEqual(history)
+              return
+            }
+            expect(stored).toMatchObject({
+              status: "already_checked",
+              messageKey: "autoCheckin:providerFallback.alreadyCheckedToday",
+              siteDay: history.siteDay,
+            })
+            expect(stored?.awards).toBeUndefined()
+          }
+          await verify()
+          await verify()
+        },
+      )
+      expect(trace).toEqual([
+        "GET /api/v1/activities",
+        "POST /api/v1/activities/check-in",
+        "GET /api/v1/activities",
+        "GET /api/v1/activities",
+        "GET /api/v1/activities",
+      ])
     },
   )
 

@@ -26,7 +26,7 @@ import {
   selectCurrentRunResults,
   updateSnapshotWithResult,
 } from "~/services/checkin/autoCheckin/execution/runResults"
-import { AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS } from "~/services/checkin/autoCheckin/providers/shared"
+import { createConfirmedCheckInResult } from "~/services/checkin/autoCheckin/resultReconciliation"
 import { refreshSelectedStatus } from "~/services/checkin/autoCheckin/scheduling/refresh"
 import { mergeRunResults } from "~/services/checkin/autoCheckin/scheduling/retryQueue"
 import { autoCheckinStorage } from "~/services/checkin/autoCheckin/storage"
@@ -317,15 +317,22 @@ export async function verifyAccountStatus(
       currentResult.timestamp > observedAt
     )
       return { patch: null }
+    // Verify only observes completion. It cannot undo a same-day duplicate rejection.
+    const duplicateReported =
+      currentResult?.duplicateReported &&
+      currentResult.methodId === selectedMethodId &&
+      siteDay !== undefined
     let updatedResult: CheckinAccountResult
 
     if (isCheckedInToday) {
       updatedResult = {
         accountId: account.id,
         accountName,
-        status: CHECKIN_RESULT_STATUS.SUCCESS,
-        messageKey:
-          AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS.checkinSuccessful,
+        ...createConfirmedCheckInResult({
+          status: duplicateReported
+            ? CHECKIN_RESULT_STATUS.ALREADY_CHECKED
+            : CHECKIN_RESULT_STATUS.SUCCESS,
+        }),
         reconciliation: CHECKIN_RECONCILIATION_OUTCOME.CHECKED,
         methodId: selectedMethodId,
         timestamp: observedAt ?? now,
@@ -360,6 +367,7 @@ export async function verifyAccountStatus(
 
     Object.assign(
       updatedResult,
+      duplicateReported ? { duplicateReported: true } : {},
       siteDay
         ? { siteDay }
         : getCheckInSiteAttribution(
