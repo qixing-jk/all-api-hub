@@ -236,6 +236,29 @@ const automaticRequirement = (requirementKey: string, displayName: string) => ({
   } as const,
 })
 
+const renameSession = (
+  accountId: string,
+  rename: NonNullable<AccountKeyProvisioningSession["rename"]>,
+) =>
+  createSession({
+    inspect: async () => ({
+      requirements: [automaticRequirement("basic", "Basic")],
+      items: [
+        {
+          ref: createRef(accountId, "existing"),
+          placement: {
+            kind: ACCOUNT_KEY_PROVISIONING_PLACEMENT_KINDS.Requirement,
+            requirementKeys: ["basic"],
+          },
+          coverage: ACCOUNT_KEY_PROVISIONING_COVERAGE.Usable,
+          renameSuggestion: { targetDisplayName: "Basic key" },
+        },
+      ],
+    }),
+    provision: vi.fn(),
+    rename,
+  })
+
 // Load a fresh runner after each vi.resetModules().
 const loadRepair = () =>
   import("~/services/accounts/accountKeyAutoProvisioning/repair")
@@ -1578,24 +1601,7 @@ describe("accountKeyRepair", () => {
       })
       mocks.sessionsByAccountId.set(
         account.id,
-        createSession({
-          inspect: async () => ({
-            requirements: [automaticRequirement("basic", "Basic")],
-            items: [
-              {
-                ref: createRef(account.id, "existing"),
-                placement: {
-                  kind: ACCOUNT_KEY_PROVISIONING_PLACEMENT_KINDS.Requirement,
-                  requirementKeys: ["basic"],
-                },
-                coverage: ACCOUNT_KEY_PROVISIONING_COVERAGE.Usable,
-                renameSuggestion: { targetDisplayName: "Basic key" },
-              },
-            ],
-          }),
-          provision: vi.fn(),
-          rename,
-        }),
+        renameSession(account.id, rename),
       )
       mocks.openKeyResources.mockImplementationOnce(
         () => new Promise<never>(() => {}),
@@ -1975,6 +1981,36 @@ describe("accountKeyRepair", () => {
     },
   )
 
+  it("can retry an identified failure without a saved unfinished list or name-sync choice", async () => {
+    const account = buildRepairAccount("failed", SITE_TYPES.NEW_API)
+    mocks.getAllAccounts.mockResolvedValue([account])
+    const { accountKeyRepairRunner: runner } = await loadRepair()
+    await runner.start()
+    const first = await waitForStoredState(
+      ACCOUNT_KEY_REPAIR_JOB_STATES.Completed,
+    )
+    const legacy = { ...first }
+    delete legacy.resumableAccounts
+    delete legacy.renameAutoTemplateTokens
+    mocks.storageMap.set(REPAIR_PROGRESS_STORAGE_KEY, legacy)
+    vi.resetModules()
+    const { accountKeyRepairRunner: restarted } = await loadRepair()
+    mocks.safeRandomUUID.mockReturnValue("retry")
+    const rename = vi.fn()
+    mocks.sessionsByAccountId.set(account.id, renameSession(account.id, rename))
+    await restarted.start({
+      sourceJobId: first.jobId,
+      accountIds: [account.id],
+      renameAutoTemplateTokens: true,
+    })
+    const done = await waitForStoredState(
+      ACCOUNT_KEY_REPAIR_JOB_STATES.Completed,
+    )
+    expect(done.resumableAccounts).toEqual([])
+    expect(done.summary.complete).toBe(1)
+    expect(rename).not.toHaveBeenCalled()
+  })
+
   it("keeps unfinished reads available when retrying just the failures", async () => {
     const { accountKeyRepairRunner: runner } = await loadRepair()
     const read = buildRepairAccount("read", SITE_TYPES.NEW_API)
@@ -2000,6 +2036,7 @@ describe("accountKeyRepair", () => {
     const retry = await runner.start({
       accountIds: [failed.id],
       sourceJobId: source.jobId,
+      renameAutoTemplateTokens: false,
     })
     expect(getRepairRetryTargets([read.id], [read], retry).resumeIds).toEqual(
       [],
@@ -2017,22 +2054,28 @@ describe("accountKeyRepair", () => {
     expect(completed.resumableAccounts).toMatchObject([{ accountId: read.id }])
     expect(mocks.openKeyResources).toHaveBeenCalledTimes(3)
     mocks.safeRandomUUID.mockReturnValue("recover-read")
-    await runner.start({ accountIds: [read.id], sourceJobId: completed.jobId })
-    expect(
-      (await waitForStoredState(ACCOUNT_KEY_REPAIR_JOB_STATES.Completed))
-        .resumableAccounts,
-    ).toEqual([])
+    await runner.start({
+      accountIds: [read.id],
+      sourceJobId: completed.jobId,
+      renameAutoTemplateTokens: true,
+    })
+    const resumed = await waitForStoredState(
+      ACCOUNT_KEY_REPAIR_JOB_STATES.Completed,
+    )
+    expect(resumed.resumableAccounts).toEqual([])
+    expect(resumed.renameAutoTemplateTokens).toBe(true)
     expect(mocks.openKeyResources).toHaveBeenCalledTimes(4)
   })
 
-  it("persists only the selected resume targets before the first successor step", async () => {
+  it("queues only selected targets and preserves omitted reads through another stop", async () => {
     const accounts = ["one", "two"].map((id) =>
       buildRepairAccount(id, SITE_TYPES.NEW_API),
     )
     mocks.getAllAccounts.mockResolvedValue(accounts)
-    mocks.openKeyResources.mockImplementation(
-      () => new Promise<never>(() => {}),
-    )
+    const stall = () => new Promise<never>(() => {})
+    mocks.openKeyResources
+      .mockImplementationOnce(stall)
+      .mockImplementationOnce(stall)
     const { accountKeyRepairRunner: runner } = await loadRepair()
     const source = await runner.start()
     await vi.waitFor(() =>
@@ -2043,17 +2086,45 @@ describe("accountKeyRepair", () => {
     const gate = createDeferred<boolean>()
     mocks.resetRepairCreatedRuntimeSecrets.mockReturnValueOnce(gate.promise)
     try {
-      await runner.start({ sourceJobId: source.jobId, accountIds: ["two"] })
+      await runner.start({
+        sourceJobId: source.jobId,
+        accountIds: ["two"],
+        renameAutoTemplateTokens: false,
+      })
       const stored = await waitForStoredState(
         ACCOUNT_KEY_REPAIR_JOB_STATES.Running,
       )
-      expect(stored.resumableAccounts).toMatchObject([{ accountId: "two" }])
+      expect(stored.resumableAccounts).toMatchObject([
+        { accountId: "two" },
+        { accountId: "one" },
+      ])
       expect(stored.totals.enabledAccounts).toBe(1)
       expect(mocks.openKeyResources).toHaveBeenCalledTimes(2)
     } finally {
       gate.resolve(true)
       await runner.cancel()
     }
+    vi.resetModules()
+    const { accountKeyRepairRunner: restarted } = await loadRepair()
+    const allowed = vi.fn().mockResolvedValue({
+      certainty: NATIVE_RESOURCE_MUTATION_CERTAINTIES.Applied,
+      value: undefined,
+    })
+    const denied = vi.fn()
+    mocks.sessionsByAccountId.set("one", renameSession("one", allowed))
+    mocks.sessionsByAccountId.set("two", renameSession("two", denied))
+    mocks.safeRandomUUID.mockReturnValue("both")
+    await restarted.start({
+      sourceJobId: "successor",
+      accountIds: ["one", "two"],
+      renameAutoTemplateTokens: true,
+    })
+    const done = await waitForStoredState(
+      ACCOUNT_KEY_REPAIR_JOB_STATES.Completed,
+    )
+    expect(done.resumableAccounts).toEqual([])
+    expect(allowed).toHaveBeenCalledOnce()
+    expect(denied).not.toHaveBeenCalled()
   })
 
   it("binds recovery to the latest job and the original account before opening a session", async () => {

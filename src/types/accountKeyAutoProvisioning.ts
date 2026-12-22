@@ -207,6 +207,8 @@ export interface AccountKeyRepairProgress {
   state: AccountKeyRepairJobState
   /** Recovery may sync key names only if the original job allowed it. */
   renameAutoTemplateTokens?: boolean
+  /** Mixed recovery scopes default to denied except for these original targets. */
+  renameAllowedAccountIds?: string[]
   /** A persisted running job lost its background worker. */
   interrupted?: boolean
   /** Occupied origin queues at the last scheduling boundary. */

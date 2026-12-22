@@ -106,6 +106,42 @@ export function canContinueRepairWithUserInput(
   )
 }
 
+/** Older snapshots have no evidence of permission. Mixed scopes grant it per account. */
+export function repairRenamePermission(progress: AccountKeyRepairProgress) {
+  const allowed = new Set(progress.renameAllowedAccountIds)
+  return (id: string) =>
+    progress.renameAutoTemplateTokens === true || allowed.has(id)
+}
+
+/** Keep dormant reads outside this run's queue and preserve their own name-sync choices. */
+export function planRepairRecovery(
+  source: AccountKeyRepairProgress,
+  ids: string[],
+  accounts: SiteAccount[],
+  renameRequested: boolean,
+) {
+  const { retryIds, resumeIds } = getRepairRetryTargets(ids, accounts, source)
+  const allowed = new Set([...retryIds, ...resumeIds])
+  if (ids.some((id) => !allowed.has(id)))
+    throw new Error("stale_repair_selection")
+  const selected = new Set(ids)
+  const deferred = (source.resumableAccounts ?? []).filter(
+    ({ accountId }) => !selected.has(accountId),
+  )
+  const mayRename = repairRenamePermission(source)
+  const permitted = [
+    ...ids.filter((id) => renameRequested && mayRename(id)),
+    ...deferred.map(({ accountId }) => accountId).filter(mayRename),
+  ]
+  const all = permitted.length === ids.length + deferred.length
+  return {
+    deferred,
+    retained: source.results.filter(hasUncertainRepairWrite),
+    renameAutoTemplateTokens: all,
+    renameAllowedAccountIds: !all && permitted.length ? permitted : undefined,
+  }
+}
+
 /** Apply the same recovery policy in the dialog and at background admission. */
 export function getRepairRetryTargets(
   accountIds: string[],

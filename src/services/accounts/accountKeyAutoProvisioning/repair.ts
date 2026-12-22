@@ -51,8 +51,9 @@ import {
 import { getOriginKey } from "./repairOrigin"
 import { AccountKeyRepairProgressStore } from "./repairProgressStore"
 import {
-  getRepairRetryTargets,
   hasUncertainRepairWrite,
+  planRepairRecovery,
+  repairRenamePermission,
   repairTarget,
 } from "./repairRecovery"
 import {
@@ -224,8 +225,7 @@ class AccountKeyRepairRunner {
       return this.joinActiveRun(options)
     }
 
-    let deferred: AccountKeyRepairProgress["resumableAccounts"]
-    let retained: AccountKeyRepairProgress["results"] = []
+    let recovery: ReturnType<typeof planRepairRecovery> | undefined
     // A failed read cannot authorize replacing an existing recovery record.
     if ("error" in loaded && (source || options.sourceJobId !== undefined))
       throw loaded.error
@@ -235,27 +235,12 @@ class AccountKeyRepairRunner {
       if (!source || source.jobId !== options.sourceJobId || !ids.length) {
         throw new Error("stale_repair_selection")
       }
-      const { retryIds, resumeIds } = getRepairRetryTargets(
+      recovery = planRepairRecovery(
+        source,
         ids,
         plan.allAccounts,
-        source,
+        options.renameAutoTemplateTokens !== false,
       )
-      const allowed = new Set([...retryIds, ...resumeIds])
-      if (ids.some((id) => !allowed.has(id)))
-        throw new Error("stale_repair_selection")
-      // Retrying failures alone does not consume the separate Resume action.
-      // Keep dormant targets out of this run's queue and counts.
-      const retryable = new Set(retryIds)
-      if (ids.every((id) => retryable.has(id)))
-        deferred = source.resumableAccounts
-      // A recovered job may narrow, but never expand, the original rename permission.
-      options = {
-        ...options,
-        renameAutoTemplateTokens:
-          source.renameAutoTemplateTokens === true &&
-          options.renameAutoTemplateTokens !== false,
-      }
-      retained = source.results.filter(hasUncertainRepairWrite)
     }
 
     const abortController = new AbortController()
@@ -266,9 +251,9 @@ class AccountKeyRepairRunner {
       now,
       {
         targets: plan.eligibleAccounts.map(repairTarget),
-        deferred,
-        retained,
-        renameAutoTemplateTokens: options.renameAutoTemplateTokens !== false,
+        ...(recovery ?? {
+          renameAutoTemplateTokens: options.renameAutoTemplateTokens !== false,
+        }),
       },
     )
     const runPromise = initialPersist
@@ -281,7 +266,7 @@ class AccountKeyRepairRunner {
           })
           return
         }
-        await this.run(progress.jobId, abortController.signal, options, plan)
+        await this.run(progress, abortController.signal, plan)
       })
       .catch((error) => {
         logger.error("Repair run failed to start", error)
@@ -401,11 +386,12 @@ class AccountKeyRepairRunner {
   }
 
   private async run(
-    jobId: string,
+    progress: AccountKeyRepairProgress,
     abortSignal: AbortSignal,
-    options: AccountKeyRepairStartOptions,
     { allAccounts, eligibleAccounts, skipped }: ReturnType<typeof planRepair>,
   ): Promise<void> {
+    const { jobId } = progress
+    const mayRename = repairRenamePermission(progress)
     try {
       if (this.isCurrentJobCancelled(jobId, abortSignal)) {
         return
@@ -470,7 +456,7 @@ class AccountKeyRepairRunner {
             account,
             accountName,
             abortSignal,
-            options,
+            options: { renameAutoTemplateTokens: mayRename(account.id) },
             beforeWrite: () =>
               this.progressStore.markWritePending(account.id, accountName),
             recordResult: (result) => {

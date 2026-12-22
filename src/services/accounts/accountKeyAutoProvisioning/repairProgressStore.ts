@@ -194,11 +194,13 @@ export class AccountKeyRepairProgressStore {
       deferred = [],
       retained = [],
       renameAutoTemplateTokens = true,
+      renameAllowedAccountIds,
     }: {
       targets?: AccountKeyRepairProgress["resumableAccounts"]
       deferred?: AccountKeyRepairProgress["resumableAccounts"]
       retained?: AccountKeyRepairAccountResult[]
       renameAutoTemplateTokens?: boolean
+      renameAllowedAccountIds?: string[]
     } = {},
   ) {
     let progress: AccountKeyRepairProgress = {
@@ -206,6 +208,7 @@ export class AccountKeyRepairProgressStore {
       jobId,
       state: ACCOUNT_KEY_REPAIR_JOB_STATES.Running,
       renameAutoTemplateTokens,
+      ...(renameAllowedAccountIds ? { renameAllowedAccountIds } : {}),
       startedAt: now,
       updatedAt: now,
       // A worker can stop immediately after replacing the previous job.

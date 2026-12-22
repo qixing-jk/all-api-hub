@@ -813,11 +813,14 @@ export async function executeSelectedCheckIn(
   const group = activeAccountExecutions.get(input.account.id) ?? {
     pendingCallers: 0,
   }
-  // Only a caller arriving after this failure may start a fresh attempt.
+  // Only a manual command arriving after this failure may start a fresh attempt.
   // Keep one group so an older waiter sees a later successful retry.
-  const retryOf = group.attempt?.retryableManualFailure
-    ? group.attempt
-    : undefined
+  const retryOf =
+    input.context.protectionBypassExecution.kind ===
+      PROTECTION_BYPASS_EXECUTION_KINDS.UserCommand &&
+    group.attempt?.retryableManualFailure
+      ? group.attempt
+      : undefined
   group.pendingCallers++
   activeAccountExecutions.set(input.account.id, group)
   if (group.pendingCallers > 1) {

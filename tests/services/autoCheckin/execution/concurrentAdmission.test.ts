@@ -229,6 +229,31 @@ it.each([true, false])(
   },
 )
 
+it("prevents a new automatic caller from repeating a failed manual Hiyo write while a batch waits", async () => {
+  const { input, checkIn, completion } = setup(true, true)
+  const batchQueue = createKeyedTaskQueue({ concurrency: 1 })
+  const hold = deferred<void>()
+  const blocker = batchQueue.run("blocker", () => hold.promise)
+  const daily = { ...input, context: dailyContext }
+  const waiting = executeSelectedCheckIn({ ...daily, batchQueue })
+  completion.resolve({
+    status: "failed",
+    reasonCode: "authentication_required",
+  })
+  const failed = await executeSelectedCheckIn(input)
+  const automatic = await executeSelectedCheckIn(daily)
+  hold.resolve()
+  await blocker
+  const waited = await waiting
+  expect(failed).toMatchObject({
+    kind: "executed",
+    result: { status: "failed" },
+  })
+  expect(automatic).toMatchObject({ ...failed, reused: true })
+  expect(waited).toMatchObject({ ...failed, reused: true })
+  expect(checkIn).toHaveBeenCalledOnce()
+})
+
 it("lets a waiting batch reuse the successful manual retry without another mutation", async () => {
   const { input, checkIn, completion } = setup()
   const batchQueue = createKeyedTaskQueue({ concurrency: 1 })
