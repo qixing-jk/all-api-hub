@@ -5,6 +5,7 @@ import {
   MANAGED_RESOURCE_FAILURE_CODES,
   ManagedResourceError,
   type ManagedChannelImportCreateSeed,
+  type ResourceOperationOptions,
 } from "~/services/apiAdapters/contracts/managedResourceNative"
 import type { MagpieProviderCommand } from "~/services/apiAdapters/managedResources/magpie/editorProjection"
 import {
@@ -15,6 +16,7 @@ import {
   getMagpieProvider,
   requireMagpieApiProvider,
 } from "~/services/apiAdapters/managedResources/magpie/nativeRuntime"
+import { withImportDispatch } from "~/services/apiAdapters/managedResources/shared/importCancellation"
 import { magpieKeyFingerprint } from "~/services/apiService/magpie/keyIdentity"
 import {
   deleteMagpieProvider,
@@ -23,10 +25,7 @@ import {
   type MagpieProvider,
 } from "~/services/apiService/magpie/providers"
 import { buildMagpieProviderSavePayload } from "~/services/apiService/magpie/providerUpdate"
-import {
-  MagpieApiError,
-  type MagpieRequestOptions,
-} from "~/services/apiService/magpie/request"
+import { MagpieApiError } from "~/services/apiService/magpie/request"
 import {
   MANAGED_SITE_MUTATION_EFFECT_KINDS,
   MANAGED_SITE_MUTATION_FINAL_STATES,
@@ -114,7 +113,7 @@ const saved = (items: MagpieProvider[], id: string, enabled?: boolean) => {
 export async function createMagpieResource(
   config: MagpieConfig,
   command: MagpieProviderCommand,
-  options?: MagpieRequestOptions,
+  options?: ResourceOperationOptions,
 ) {
   const id = `aah-${crypto.randomUUID()}`
   if (command.keyPool?.update.length || command.keyPool?.remove.length)
@@ -137,42 +136,44 @@ export async function createMagpieResource(
         command.keyPool,
       )
     : []
-  return mutate(async (step) => {
-    let provider = await step(
-      effect(MANAGED_SITE_MUTATION_EFFECT_KINDS.ResourceCreated, id),
-      async () =>
-        saved(
-          await saveMagpieProvider(
-            config,
-            { ...command.fields, id, new: true },
-            options,
-          ),
-          id,
-        ),
-    )
-    provider = await applyMagpieKeyPool(
-      config,
-      provider,
-      operations,
-      (run) =>
-        step(
-          effect(MANAGED_SITE_MUTATION_EFFECT_KINDS.ResourceUpdated, id),
-          run,
-        ),
-      options,
-    )
-    if (command.enabled === false)
-      provider = await step(
-        effect(MANAGED_SITE_MUTATION_EFFECT_KINDS.StatusUpdated, id),
+  return withImportDispatch(options, async (writeOptions) =>
+    mutate(async (step) => {
+      let provider = await step(
+        effect(MANAGED_SITE_MUTATION_EFFECT_KINDS.ResourceCreated, id),
         async () =>
           saved(
-            await setMagpieProviderEnabled(config, id, false, options),
+            await saveMagpieProvider(
+              config,
+              { ...command.fields, id, new: true },
+              writeOptions,
+            ),
             id,
-            false,
           ),
       )
-    return provider
-  })
+      provider = await applyMagpieKeyPool(
+        config,
+        provider,
+        operations,
+        (run) =>
+          step(
+            effect(MANAGED_SITE_MUTATION_EFFECT_KINDS.ResourceUpdated, id),
+            run,
+          ),
+        writeOptions,
+      )
+      if (command.enabled === false)
+        provider = await step(
+          effect(MANAGED_SITE_MUTATION_EFFECT_KINDS.StatusUpdated, id),
+          async () =>
+            saved(
+              await setMagpieProviderEnabled(config, id, false, writeOptions),
+              id,
+              false,
+            ),
+        )
+      return provider
+    }),
+  )
 }
 
 type MagpieResourceUpdateCommand = MagpieProviderCommand & {
@@ -185,7 +186,7 @@ export async function appendMagpieImportCredentials(
   config: MagpieConfig,
   id: string,
   seed: ManagedChannelImportCreateSeed,
-  options?: MagpieRequestOptions,
+  options?: ResourceOperationOptions,
 ) {
   const credentials = seed.credentials ?? [seed.credential]
   if (
@@ -224,7 +225,7 @@ export async function updateMagpieResource(
   config: MagpieConfig,
   detail: MagpieProvider,
   command: MagpieResourceUpdateCommand,
-  options?: MagpieRequestOptions,
+  options?: ResourceOperationOptions,
 ) {
   return updateMagpieResourceById(config, detail.id, command, options)
 }
@@ -234,7 +235,7 @@ export async function updateMagpieResourceById(
   config: MagpieConfig,
   id: string,
   command: MagpieResourceUpdateCommand,
-  options?: MagpieRequestOptions,
+  options?: ResourceOperationOptions,
 ) {
   const current = requireMagpieApiProvider(
     await getMagpieProvider(config, id, options),
@@ -294,59 +295,64 @@ export async function updateMagpieResourceById(
       finalState: MANAGED_SITE_MUTATION_FINAL_STATES.Confirmed,
       data: current,
     })
-  return mutate(async (step) => {
-    let provider = current
-    if (Object.keys(command.fields).length)
-      provider = await step(
-        effect(MANAGED_SITE_MUTATION_EFFECT_KINDS.ResourceUpdated, current.id),
-        async () =>
-          saved(
-            await saveMagpieProvider(
-              config,
-              buildMagpieProviderSavePayload(current, command.fields),
-              options,
-            ),
-            current.id,
-          ),
-      )
-    provider = await applyMagpieKeyPool(
-      config,
-      provider,
-      operations,
-      (run) =>
-        step(
+  return withImportDispatch(options, async (writeOptions) =>
+    mutate(async (step) => {
+      let provider = current
+      if (Object.keys(command.fields).length)
+        provider = await step(
           effect(
             MANAGED_SITE_MUTATION_EFFECT_KINDS.ResourceUpdated,
             current.id,
           ),
-          run,
-        ),
-      options,
-    )
-    if (command.enabled !== undefined && command.enabled === provider.off)
-      provider = await step(
-        effect(MANAGED_SITE_MUTATION_EFFECT_KINDS.StatusUpdated, current.id),
-        async () =>
-          saved(
-            await setMagpieProviderEnabled(
-              config,
+          async () =>
+            saved(
+              await saveMagpieProvider(
+                config,
+                buildMagpieProviderSavePayload(current, command.fields),
+                writeOptions,
+              ),
               current.id,
-              command.enabled!,
-              options,
             ),
-            current.id,
-            command.enabled,
+        )
+      provider = await applyMagpieKeyPool(
+        config,
+        provider,
+        operations,
+        (run) =>
+          step(
+            effect(
+              MANAGED_SITE_MUTATION_EFFECT_KINDS.ResourceUpdated,
+              current.id,
+            ),
+            run,
           ),
+        writeOptions,
       )
-    return provider
-  })
+      if (command.enabled !== undefined && command.enabled === provider.off)
+        provider = await step(
+          effect(MANAGED_SITE_MUTATION_EFFECT_KINDS.StatusUpdated, current.id),
+          async () =>
+            saved(
+              await setMagpieProviderEnabled(
+                config,
+                current.id,
+                command.enabled!,
+                writeOptions,
+              ),
+              current.id,
+              command.enabled,
+            ),
+        )
+      return provider
+    }),
+  )
 }
 
 /** Confirm disappearance; never remove resources merely related to the selected id. */
 export async function deleteMagpieResource(
   config: MagpieConfig,
   id: string,
-  options?: MagpieRequestOptions,
+  options?: ResourceOperationOptions,
 ) {
   requireMagpieApiProvider(await getMagpieProvider(config, id, options))
   return mutate(async (step) =>

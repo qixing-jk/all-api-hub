@@ -1731,9 +1731,8 @@ describe("New API native managed resource", () => {
       { ...channel, id: 19, key: "" },
     ]
     mocks.list.mockResolvedValue({ items: channels, total: channels.length })
-    mocks.get.mockImplementation(
-      async (_config, channelId) =>
-        channels.find((candidate) => candidate.id === channelId)!,
+    mocks.get.mockImplementation(async (_config, channelId) =>
+      channels.find((candidate) => candidate.id === channelId)!,
     )
     const workspace = await newApiManagedResourceRegistration.open()
     const page = await workspace.list()
@@ -2291,6 +2290,30 @@ describe("New API native managed resource", () => {
     for (const [, options] of mocks.list.mock.calls) {
       expect(options).toEqual({ requireCompleteInventory: true })
     }
+  })
+
+  it("finishes attribution when a runtime key rotates after the gateway accepts a create", async () => {
+    const controller = new AbortController()
+    const created = buildManagedSiteChannel({ id: 18, name: "Accepted" })
+    mocks.list
+      .mockResolvedValueOnce({ items: [channel], total: 1 })
+      .mockResolvedValueOnce({ items: [channel, created], total: 2 })
+    mocks.create.mockImplementationOnce(async (_config, _payload, options) => {
+      controller.abort()
+      options?.signal?.throwIfAborted()
+      return success()
+    })
+    const operations = await openNewApiNativeResourceOperations()
+    await expect(
+      operations.create(createDraft(created.name), {
+        beforeDispatchSignal: controller.signal,
+      }),
+    ).resolves.toMatchObject({
+      outcome: MANAGED_SITE_MUTATION_OUTCOMES.Succeeded,
+      data: { id: created.id },
+    })
+    expect(mocks.create).toHaveBeenCalledOnce()
+    expect(mocks.list).toHaveBeenCalledTimes(2)
   })
 
   it("does not dispatch create when the complete baseline inventory fails", async () => {

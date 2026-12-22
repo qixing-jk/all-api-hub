@@ -215,6 +215,75 @@ it("appends missing keys to an existing provider without saving or replacing its
   expect(provider.keyList[0]?.weight).toBe(7)
 })
 
+it.each(["provider lookup", "header setup"])(
+  "skips an append cancelled during %s",
+  async (phase) => {
+    const controller = new AbortController()
+    if (phase === "header setup") {
+      vi.mocked(
+        chrome.declarativeNetRequest.updateSessionRules,
+      ).mockImplementation(async (rules) => {
+        if (rules.addRules?.length) controller.abort()
+      })
+    }
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.includes("?k=")) return Response.json({})
+      if (phase === "provider lookup") controller.abort()
+      return Response.json({
+        providers: [
+          {
+            id: "existing",
+            name: "Coding",
+            chat: "https://relay.test/v1",
+            responses: "",
+            anthropic: "",
+            chosen: null,
+            models: [],
+            off: false,
+            key: { set: true, masked: "***", optional: false },
+            keyList: [
+              {
+                id: "primary",
+                masked: "***",
+                active: true,
+                on: true,
+                weight: 1,
+              },
+            ],
+          },
+        ],
+      })
+    })
+    vi.stubGlobal("fetch", fetchMock)
+    const workspace = await magpieManagedResourceRegistration.open()
+    await expect(
+      workspace.appendImportCredentials!(
+        {
+          siteType: "magpie",
+          kind: "channel",
+          scopeKey: "http://magpie.test",
+          resourceId: "existing",
+        },
+        {
+          kind: "managed-channel-import",
+          name: "New",
+          channelType: "chat",
+          baseUrl: "https://relay.test/v1",
+          credential: "key-new",
+          models: [],
+          enabled: true,
+          notes: "",
+        },
+        { beforeDispatchSignal: controller.signal },
+      ),
+    ).rejects.toMatchObject({ failure: { code: "resource_changed" } })
+    expect(controller.signal.aborted).toBe(true)
+    expect(
+      fetchMock.mock.calls.some(([url]) => url.endsWith("/api/keys/add")),
+    ).toBe(false)
+  },
+)
+
 it("opens one provider editor with all imported keys and native routing defaults", async () => {
   const workspace = await magpieManagedResourceRegistration.open()
   const editor = await workspace.openCreateEditor({
@@ -239,6 +308,60 @@ it("opens one provider editor with all imported keys and native routing defaults
   })
   expect(editor.validate(editor.initialValues)).toMatchObject({ valid: true })
 })
+
+it.each(["login", "save"])(
+  "honors a rotation during Magpie %s at the actual write boundary",
+  async (phase) => {
+    const controller = new AbortController()
+    const fetchMock = vi.fn(async (url: string, options: RequestInit) => {
+      if (url.includes("?k=")) {
+        if (phase === "login") controller.abort()
+        return Response.json({})
+      }
+      controller.abort()
+      options.signal?.throwIfAborted()
+      const payload = JSON.parse(String(options.body))
+      return Response.json({
+        providers: [
+          {
+            ...payload,
+            responses: "",
+            anthropic: "",
+            key: { set: true, masked: "***", optional: false },
+            chosen: [],
+            models: [],
+            off: false,
+          },
+        ],
+      })
+    })
+    vi.stubGlobal("fetch", fetchMock)
+    const workspace = await magpieManagedResourceRegistration.open()
+    const editor = await workspace.openCreateEditor({
+      seed: {
+        kind: "managed-channel-import",
+        name: "Relay",
+        channelType: "chat",
+        credential: "key-new",
+        baseUrl: "https://relay.test/v1",
+        models: ["m1"],
+        enabled: true,
+        notes: "",
+      },
+    })
+    const pending = editor.submit(editor.initialValues, {
+      beforeDispatchSignal: controller.signal,
+    })
+    if (phase === "login")
+      await expect(pending).rejects.toMatchObject({
+        failure: { code: "resource_changed" },
+      })
+    else await expect(pending).resolves.toMatchObject({ outcome: "succeeded" })
+    expect(
+      fetchMock.mock.calls.filter(([, options]) => options.method === "POST"),
+    ).toHaveLength(phase === "login" ? 0 : 1)
+  },
+)
 
 it("shares authentication across two native imports and their final inventory refresh", async () => {
   const providers: unknown[] = []

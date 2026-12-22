@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next"
-import { useMemo, useState } from "react"
+import { useLayoutEffect, useMemo, useRef, useState } from "react"
 
 import { PREVIEW_LOAD_ORIGINS } from "~/constants/previewLoadOrigin"
 import { useUserPreferencesContext } from "~/contexts/UserPreferencesContext"
@@ -54,6 +54,7 @@ export interface ManagedSiteTokenBatchExportDialogProps {
   isPopup?: boolean
   onClose: () => void
   items: ManagedSiteTokenBatchExportItemInput[]
+  staleRuntimeKeyIds?: ReadonlySet<string>
   intent?: ManagedSiteBatchImportIntent
   onCompleted?: (
     result: ManagedSiteTokenBatchExportExecutionResult,
@@ -98,6 +99,7 @@ export function useManagedSiteTokenBatchExportDialog({
   isPopup = false,
   onClose,
   items,
+  staleRuntimeKeyIds,
   intent = DEFAULT_MANAGED_SITE_TOKEN_BATCH_IMPORT_INTENT,
   onCompleted,
   t,
@@ -121,6 +123,7 @@ export function useManagedSiteTokenBatchExportDialog({
   const closeVerificationDialog = verification.closeDialog
   const session = useManagedSiteTokenBatchSession({
     isOpen,
+    staleRuntimeKeyIds,
     items,
     intent,
     managedSiteConfigFingerprint,
@@ -154,6 +157,24 @@ export function useManagedSiteTokenBatchExportDialog({
     handleToggleItem,
     handleItemModelsChange,
   } = session
+  // Source changes stop stale writes, but the workflow still owns their results.
+  const runtimeKeyWrites = useRef(new Map<string, AbortController>())
+  useLayoutEffect(() => {
+    if (!isOpen || !staleRuntimeKeyIds?.size) return
+    if (isRunning) {
+      for (const id of staleRuntimeKeyIds)
+        runtimeKeyWrites.current.get(id)?.abort()
+    } else if (!executionResult && !retryItemIds.size) {
+      onClose()
+    }
+  }, [
+    executionResult,
+    isOpen,
+    isRunning,
+    onClose,
+    staleRuntimeKeyIds,
+    retryItemIds,
+  ])
   const [modeOverrides, setModeOverrides] = useState<
     Record<string, ManagedSiteTokenBatchImportMode>
   >({})
@@ -320,6 +341,19 @@ export function useManagedSiteTokenBatchExportDialog({
       return
     }
 
+    // A create has one native command. Appending to an existing target writes each key separately.
+    const signals = new Map<string, AbortSignal>()
+    runtimeKeyWrites.current.clear()
+    if (staleRuntimeKeyIds) {
+      for (const group of importGroups) {
+        const shared = group.target ? null : new AbortController()
+        for (const id of group.itemIds) {
+          const controller = shared ?? new AbortController()
+          runtimeKeyWrites.current.set(id, controller)
+          signals.set(id, controller.signal)
+        }
+      }
+    }
     session.beginExecution()
     const analyticsContext = getBatchExportAnalyticsContext(isPopup)
     const managedSiteBatchImportSource = getBatchExportAnalyticsSource(
@@ -330,6 +364,7 @@ export function useManagedSiteTokenBatchExportDialog({
       const result = await executeManagedSiteTokenBatchExport({
         preview,
         selectedItemIds: selectedExecutionIds,
+        ...(signals.size ? { runtimeKeySignals: signals } : {}),
         ...(signal && preview.items.some((item) => item.credentialSource)
           ? { credentialSessionSignal: signal }
           : {}),
@@ -459,6 +494,7 @@ export function useManagedSiteTokenBatchExportDialog({
     isRunning,
     executionResult,
     retainedExecutionItems: session.retainedExecutionItems,
+    canRetry: session.canRetry,
     retryItemIds,
     isConfirmOpen,
     verifyingItemId,

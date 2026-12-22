@@ -343,6 +343,16 @@ describe("native managed-channel import", () => {
     const pending = session.submit(draft, { signal: controller.signal })
     controller.abort()
     await expect(pending).rejects.toMatchObject({ name: "AbortError" })
+    const source = new AbortController()
+    openCreateEditor.mockImplementationOnce(async () => {
+      source.abort()
+      throw new Error("editor unavailable")
+    })
+    await expect(
+      session.submit(draft, { beforeDispatchSignal: source.signal }),
+    ).rejects.toMatchObject({ failure: { code: "resource_changed" } })
+    openCreateEditor.mockRejectedValueOnce(new Error("editor unavailable"))
+    await expect(session.submit(draft)).rejects.toThrow("editor unavailable")
     expect(submit).toHaveBeenCalledOnce()
   })
 })

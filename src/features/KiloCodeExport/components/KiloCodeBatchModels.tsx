@@ -19,16 +19,22 @@ import {
   KILO_CODE_ACCOUNT_MODEL_STATUSES,
   type useKiloCodeAccountModelDiscovery,
 } from "~/features/KiloCodeExport/useKiloCodeAccountModelDiscovery"
+import { getKiloCodeV7ProviderNames } from "~/services/integrations/kiloCode/kiloCodeV7Catalog"
+
+/** Keep focus in the same provider row when an action hides its own button. */
+function focusField(button: HTMLButtonElement, fieldId: string) {
+  button.ownerDocument.getElementById(fieldId)?.focus()
+}
 
 /** Review each provider in place, keeping model recovery tied to its own key. */
-export function KiloCodeBatchProfileModels({
+export function KiloCodeBatchModels({
   discovery,
   isV7,
 }: {
   discovery: ReturnType<typeof useKiloCodeAccountModelDiscovery>
   isV7: boolean
 }) {
-  const { t } = useTranslation(["exportTools", "apiCredentialProfiles"])
+  const { t } = useTranslation(["exportTools", "keyManagement"])
   const [editingSelectionId, setEditingSelectionId] = useState<string | null>(
     null,
   )
@@ -37,11 +43,11 @@ export function KiloCodeBatchProfileModels({
   const retryLabel = t("exportTools:kiloCode.actions.retryModels")
   return (
     <ul className="divide-y">
-      {discovery.v7Selections.map(
-        (
-          { selectionId, providerName, protocol, baseUrl, manualModelId },
-          index,
-        ) => {
+      {getKiloCodeV7ProviderNames(discovery.v7Selections).map(
+        ({ selection, name: providerName }, index) => {
+          const { selectionId, protocol, baseUrl, manualModelId } = selection
+          const protocolFieldId = "protocol-" + selectionId
+          const modelFieldId = "model-" + selectionId
           const inventory = discovery.getModelInventory(selectionId)
           const loading =
             inventory.status === KILO_CODE_ACCOUNT_MODEL_STATUSES.Loading
@@ -68,14 +74,21 @@ export function KiloCodeBatchProfileModels({
             >
               <div className="min-w-0">
                 <div className="flex items-center gap-2 text-sm">
-                  <strong className="truncate font-medium" title={providerName}>
+                  <strong
+                    className={
+                      selection.providerName === providerName
+                        ? "truncate font-medium"
+                        : "font-medium wrap-anywhere"
+                    }
+                    title={providerName}
+                  >
                     {providerName}
                   </strong>
                   {isV7 && (!failed || modelIds.length > 0) && (
                     <span className="shrink-0 text-xs text-muted-foreground">
                       {loading
                         ? t("common:status.loading")
-                        : t("apiCredentialProfiles:telemetry.modelCount", {
+                        : t("keyManagement:keyDetails.modelCount", {
                             count: modelIds.length,
                           })}
                     </span>
@@ -91,7 +104,7 @@ export function KiloCodeBatchProfileModels({
               {isV7 && (
                 <FormField
                   label={protocolLabel}
-                  htmlFor={"protocol-" + selectionId}
+                  htmlFor={protocolFieldId}
                   className="min-w-0 gap-y-1"
                   labelClassName="text-xs text-muted-foreground"
                 >
@@ -108,7 +121,7 @@ export function KiloCodeBatchProfileModels({
                     <SelectTrigger
                       size="sm"
                       className="w-full"
-                      id={"protocol-" + selectionId}
+                      id={protocolFieldId}
                       aria-label={protocolLabel + " " + providerName}
                     >
                       <SelectValue />
@@ -126,7 +139,7 @@ export function KiloCodeBatchProfileModels({
               {showModel && (
                 <FormField
                   label={modelLabel}
-                  htmlFor={"model-" + selectionId}
+                  htmlFor={modelFieldId}
                   className={
                     isV7 ? "min-w-0 gap-y-1 sm:col-span-2" : "min-w-0 gap-y-1"
                   }
@@ -141,7 +154,14 @@ export function KiloCodeBatchProfileModels({
                         className="px-0"
                         aria-label={retryLabel + " " + providerName}
                         disabled={loading}
-                        onClick={retry}
+                        onClick={(event) => {
+                          // The retry button becomes disabled and can disappear on success.
+                          focusField(
+                            event.currentTarget,
+                            isV7 ? protocolFieldId : modelFieldId,
+                          )
+                          retry()
+                        }}
                       >
                         {retryLabel}
                       </Button>
@@ -154,7 +174,7 @@ export function KiloCodeBatchProfileModels({
                   }
                 >
                   <SearchableSelect
-                    id={"model-" + selectionId}
+                    id={modelFieldId}
                     aria-label={modelLabel + " " + providerName}
                     open={editing}
                     onOpenChange={(open) =>
@@ -181,12 +201,12 @@ export function KiloCodeBatchProfileModels({
                       className="justify-self-start px-0"
                       onClick={(event) => {
                         // A successful retry hides the manual picker on removal.
-                        const field = inventory.modelIds.length
-                          ? "protocol-"
-                          : "model-"
-                        event.currentTarget.ownerDocument
-                          .getElementById(field + selectionId)
-                          ?.focus()
+                        focusField(
+                          event.currentTarget,
+                          inventory.modelIds.length
+                            ? protocolFieldId
+                            : modelFieldId,
+                        )
                         discovery.removeV7ManualModel(selectionId)
                       }}
                     >

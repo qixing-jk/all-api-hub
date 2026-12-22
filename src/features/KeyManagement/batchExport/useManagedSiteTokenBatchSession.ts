@@ -56,7 +56,8 @@ import { getErrorMessage } from "~/utils/core/error"
 
 /** Owns one batch-import session, including preview edits, invalidation and retry results. */
 export function useManagedSiteTokenBatchSession({
-  isOpen,
+  isOpen: requestedOpen,
+  staleRuntimeKeyIds,
   items,
   intent,
   managedSiteConfigFingerprint,
@@ -64,12 +65,30 @@ export function useManagedSiteTokenBatchSession({
   closeVerificationDialog,
 }: {
   isOpen: boolean
+  staleRuntimeKeyIds?: ReadonlySet<string>
   items: ManagedSiteTokenBatchExportItemInput[]
   intent: ManagedSiteBatchImportIntent
   managedSiteConfigFingerprint: string
   isVerificationDialogOpen: boolean
   closeVerificationDialog: () => void
 }) {
+  const [isRunning, setIsRunning] = useState(false)
+  const [executionResult, setExecutionResult] =
+    useState<ManagedSiteTokenBatchExportExecutionResult | null>(null)
+  const [retryItemIds, setRetryItemIds] = useState<Set<string>>(new Set())
+  const runtimeKeySnapshotCurrent =
+    !staleRuntimeKeyIds?.size ||
+    (retryItemIds.size > 0 &&
+      !Array.from(retryItemIds).some((id) => staleRuntimeKeyIds.has(id)))
+  const showRetryReceipt =
+    requestedOpen &&
+    !runtimeKeySnapshotCurrent &&
+    !isRunning &&
+    retryItemIds.size > 0
+  // Never start preview work for an already stale selection.
+  const isOpen =
+    requestedOpen &&
+    (runtimeKeySnapshotCurrent || isRunning || executionResult !== null)
   const [preview, setPreview] =
     useState<ManagedSiteTokenBatchExportPreview | null>(null)
   const [activeIntent, setActiveIntent] =
@@ -93,10 +112,6 @@ export function useManagedSiteTokenBatchSession({
     useState<ManagedSiteBatchExecutionFailure | null>(null)
   const [isTargetChanged, setIsTargetChanged] = useState(false)
   const [isConfirmOpen, setIsConfirmOpen] = useState(false)
-  const [isRunning, setIsRunning] = useState(false)
-  const [executionResult, setExecutionResult] =
-    useState<ManagedSiteTokenBatchExportExecutionResult | null>(null)
-  const [retryItemIds, setRetryItemIds] = useState<Set<string>>(new Set())
   const [refreshKey, setRefreshKey] = useState(0)
   const [verifyingItemId, setVerifyingItemId] = useState<string | null>(null)
   const workflowSignalRef = useRef<AbortSignal | null>(null)
@@ -106,10 +121,11 @@ export function useManagedSiteTokenBatchSession({
   const previewRef = useRef<ManagedSiteTokenBatchExportPreview | null>(null)
   const selectedIdsRef = useRef<Set<string>>(new Set())
   const editedModelsByItemIdRef = useRef<Map<string, string[]>>(new Map())
-  const retryBaselineRef =
-    useRef<ManagedSiteTokenBatchExportExecutionResult | null>(null)
-  const retryBaselinePreviewRef =
-    useRef<ManagedSiteTokenBatchExportPreview | null>(null)
+  const retryBaselineRef = useRef<{
+    result: ManagedSiteTokenBatchExportExecutionResult
+    preview: ManagedSiteTokenBatchExportPreview | null
+    ids: Set<string>
+  } | null>(null)
   const latestItemsRef = useRef(items)
   const openedItemsRef = useRef(items)
   const wasOpenRef = useRef(false)
@@ -139,7 +155,6 @@ export function useManagedSiteTokenBatchSession({
       selectedIdsRef.current = new Set()
       editedModelsByItemIdRef.current = new Map()
       retryBaselineRef.current = null
-      retryBaselinePreviewRef.current = null
       pendingPreviewLoadOriginRef.current = null
       setPreview(null)
       setSelectedIds(new Set())
@@ -174,6 +189,8 @@ export function useManagedSiteTokenBatchSession({
   }, [closeVerificationDialog, isOpen, isVerificationDialogOpen])
 
   useEffect(() => {
+    // A stale retry returns to the receipt. Unchanged failures can still retry.
+    if (showRetryReceipt) return
     if (!isOpen) {
       setPreview(null)
       setSelectedIds(new Set())
@@ -193,7 +210,6 @@ export function useManagedSiteTokenBatchSession({
       pendingPreviewLoadOriginRef.current = null
       resolvedChannelKeysByItemIdRef.current = {}
       retryBaselineRef.current = null
-      retryBaselinePreviewRef.current = null
       return
     }
 
@@ -221,9 +237,7 @@ export function useManagedSiteTokenBatchSession({
     const isPreviewActive = () =>
       !previewController.signal.aborted && workflow?.aborted === false
     const retryBaseline = retryBaselineRef.current
-    const retryIds = retryBaseline
-      ? new Set(getManagedSiteTokenBatchExportRetryItemIds(retryBaseline))
-      : null
+    const retryIds = retryBaseline?.ids ?? null
     const previewInputs = selectManagedSiteTokenBatchPreviewInputs(
       openedItemsRef.current,
       retryIds,
@@ -258,8 +272,8 @@ export function useManagedSiteTokenBatchSession({
                 ),
               )
         if (!isPreviewActive()) return
-        const previousPreview = retryIds
-          ? retryBaselinePreviewRef.current
+        const previousPreview = retryBaseline
+          ? retryBaseline.preview
           : previewRef.current
         if (
           retryIds &&
@@ -274,7 +288,9 @@ export function useManagedSiteTokenBatchSession({
           retryIds,
         )
         const reconciled = reconcileManagedSiteTokenBatchExportPreview({
-          previousPreview: previewRef.current,
+          // Recovering from a preview error clears the visible preview. Keep
+          // retained rows out of the default selection on the next attempt.
+          previousPreview: previewRef.current ?? previousPreview,
           nextPreview: combinedPreview,
           selectedIds: selectedIdsRef.current,
           editedModelsByItemId: editedModelsByItemIdRef.current,
@@ -293,7 +309,13 @@ export function useManagedSiteTokenBatchSession({
     })()
 
     return () => previewController.abort()
-  }, [activeIntent, isOpen, managedSiteConfigFingerprint, refreshKey])
+  }, [
+    activeIntent,
+    isOpen,
+    managedSiteConfigFingerprint,
+    refreshKey,
+    showRetryReceipt,
+  ])
 
   const executableItems = useMemo(
     () =>
@@ -379,25 +401,32 @@ export function useManagedSiteTokenBatchSession({
     setRefreshKey((value) => value + 1)
   }
 
+  const retryReceipt = showRetryReceipt ? retryBaselineRef.current : null
+  const receipt = retryReceipt ? retryReceipt.result : executionResult
+  const receiptPreview = retryReceipt ? retryReceipt.preview : preview
+  const retryableIds = receipt
+    ? getManagedSiteTokenBatchExportRetryItemIds(receipt).filter(
+        (id) => !staleRuntimeKeyIds?.has(id),
+      )
+    : []
+  const canRetry = retryableIds.length > 0
   const handleRetry = () => {
     if (
-      !executionResult ||
+      !receipt ||
+      !canRetry ||
       isRunning ||
-      isLoadingPreview ||
-      verifyingItemId ||
+      (!showRetryReceipt && (isLoadingPreview || verifyingItemId)) ||
       isVerificationDialogOpen
     ) {
       return
     }
 
-    const nextRetryItemIds =
-      getManagedSiteTokenBatchExportRetryItemIds(executionResult)
-    if (nextRetryItemIds.length === 0) return
-
-    retryBaselineRef.current = executionResult
-    retryBaselinePreviewRef.current = previewRef.current
-    setRetryItemIds(new Set(nextRetryItemIds))
-    setSelectedIds(new Set(nextRetryItemIds))
+    const ids = new Set(retryableIds)
+    retryBaselineRef.current = { result: receipt, preview: receiptPreview, ids }
+    setRetryItemIds(ids)
+    setSelectedIds(new Set(ids))
+    setIsConfirmOpen(false)
+    setVerifyingItemId(null)
     setExecutionResult(null)
     setActiveIntent({
       source: activeIntent.source,
@@ -565,12 +594,13 @@ export function useManagedSiteTokenBatchSession({
     result: ManagedSiteTokenBatchExportExecutionResult,
   ) => {
     const cumulativeResult = mergeManagedSiteTokenBatchExportExecutionResults(
-      retryBaselineRef.current,
+      retryBaselineRef.current?.result ?? null,
       result,
-      retryItemIds,
+      // Match the submitted selection, including rows skipped during preparation.
+      // Unchecked candidates keep their previous result and remain retryable.
+      selectedIds,
     )
     retryBaselineRef.current = null
-    retryBaselinePreviewRef.current = null
     setRetryItemIds(new Set())
     setExecutionResult(cumulativeResult)
     return cumulativeResult
@@ -593,30 +623,30 @@ export function useManagedSiteTokenBatchSession({
           },
     )
     if (retryBaselineRef.current) {
-      setExecutionResult(retryBaselineRef.current)
+      setExecutionResult(retryBaselineRef.current.result)
       retryBaselineRef.current = null
-      retryBaselinePreviewRef.current = null
       setRetryItemIds(new Set())
     }
   }
   return {
-    preview,
+    preview: receiptPreview,
+    canRetry,
     activeIntent,
     selectedIds,
     modelOptions,
-    previewError,
+    previewError: showRetryReceipt ? null : previewError,
     executionFailure,
     isTargetChanged,
-    isLoadingPreview,
-    previewLoadOrigin,
+    isLoadingPreview: !showRetryReceipt && isLoadingPreview,
+    previewLoadOrigin: showRetryReceipt ? null : previewLoadOrigin,
     isRunning,
-    executionResult,
+    executionResult: receipt,
     retainedExecutionItems:
-      retryBaselineRef.current?.items.filter(
+      retryBaselineRef.current?.result.items.filter(
         (item) => !retryItemIds.has(item.id),
       ) ?? [],
     retryItemIds,
-    isConfirmOpen,
+    isConfirmOpen: !showRetryReceipt && isConfirmOpen,
     verifyingItemId,
     selectedExecutionIds,
     executableItems,

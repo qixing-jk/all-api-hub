@@ -30,6 +30,7 @@ import {
   type KeyManagementEntry,
   type NativeKeyManagementRow,
 } from "~/features/KeyManagement/types"
+import { KiloCodeBatchExportDialog } from "~/features/KiloCodeExport/KiloCodeBatchExportDialog"
 import { cn } from "~/lib/utils"
 import {
   ACCOUNT_RUNTIME_KEY_SOURCES,
@@ -121,7 +122,7 @@ export function TokenList(props: TokenListProps) {
     onAssociationTargetStatusChange,
   } = props
   const { t } = useTranslation(["keyManagement", "settings"])
-  const { managedSiteType } = useUserPreferencesContext()
+  const { managedSiteType, updateManagedSiteType } = useUserPreferencesContext()
   const {
     actionEntries,
     filteredActionEntries,
@@ -173,6 +174,9 @@ export function TokenList(props: TokenListProps) {
   })
   const managedSiteLabel = getManagedSiteLabel(t, managedSiteType)
   const {
+    kiloSelections,
+    openKiloExport,
+    closeKiloExport,
     batchExportOpen,
     batchExportItems,
     isBatchApiProfilesSaving,
@@ -181,7 +185,7 @@ export function TokenList(props: TokenListProps) {
     selectedVisibleCount,
     visibleSelectionChecked,
     selectedEntries,
-    isBatchExportSnapshotEligible,
+    staleRuntimeKeyIds,
     getSelectionProps,
     toggleFilteredSelection,
     clearSelection,
@@ -195,8 +199,24 @@ export function TokenList(props: TokenListProps) {
     onManagedSiteImportSuccess,
   })
 
+  // Keep the dialog mounted through empty and loading inventory states.
+  const batchExportDialog = (
+    <ManagedSiteTokenBatchExportDialog
+      isOpen={batchExportOpen}
+      staleRuntimeKeyIds={staleRuntimeKeyIds}
+      onClose={closeBatchExportDialog}
+      items={batchExportItems}
+      intent={MANUAL_MANAGED_SITE_BATCH_IMPORT_INTENT}
+      onCompleted={handleBatchExportCompleted}
+    />
+  )
   if ((isLoading || nativeLoading) && displayRows.length === 0) {
-    return <LoadingSkeleton />
+    return (
+      <>
+        {batchExportDialog}
+        <LoadingSkeleton />
+      </>
+    )
   }
 
   const renderServiceCredentialCard = (
@@ -344,10 +364,18 @@ export function TokenList(props: TokenListProps) {
       </InlineMessage>
     ) : null
   if (filteredDisplayRows.length === 0) {
-    if (inventoryUnavailable) return recoveryGuidance
+    if (inventoryUnavailable) {
+      return (
+        <>
+          {batchExportDialog}
+          {recoveryGuidance}
+        </>
+      )
+    }
 
     return (
       <>
+        {batchExportDialog}
         <TokenEmptyState
           selectedAccount={selectedAccount}
           totalCount={displayRows.length}
@@ -379,6 +407,7 @@ export function TokenList(props: TokenListProps) {
 
   return (
     <>
+      {batchExportDialog}
       {inventoryFailureNotice}
       {recoveryGuidance}
       {filteredEligibleEntries.length > 0 ? (
@@ -555,9 +584,11 @@ export function TokenList(props: TokenListProps) {
         <BatchExportToolbar
           managedSiteType={managedSiteType}
           managedSiteLabel={managedSiteLabel}
-          selectedCount={selectedEntries.length}
+          updateManagedSiteType={updateManagedSiteType}
+          selectedEntries={selectedEntries}
           clearSelection={clearSelection}
-          openBatchExportDialog={openBatchExportDialog}
+          onImport={openBatchExportDialog}
+          onKilo={openKiloExport}
           saving={isBatchApiProfilesSaving}
           onSave={() => void handleBatchSaveToApiProfiles()}
         />
@@ -570,13 +601,12 @@ export function TokenList(props: TokenListProps) {
         />
       )}
 
-      <ManagedSiteTokenBatchExportDialog
-        isOpen={batchExportOpen && isBatchExportSnapshotEligible}
-        onClose={closeBatchExportDialog}
-        items={batchExportItems}
-        intent={MANUAL_MANAGED_SITE_BATCH_IMPORT_INTENT}
-        onCompleted={handleBatchExportCompleted}
-      />
+      {kiloSelections.length > 0 && (
+        <KiloCodeBatchExportDialog
+          selections={kiloSelections}
+          onClose={closeKiloExport}
+        />
+      )}
     </>
   )
 }

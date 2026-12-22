@@ -1,10 +1,16 @@
 import { Info, Library } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
-import { ManagedSiteIcon } from "~/components/icons/ManagedSiteIcon"
-import { SelectionDock, SelectionDockAction } from "~/components/SelectionDock"
+import {
+  SELECTION_DOCK_BREAKPOINTS,
+  SelectionDock,
+  SelectionDockAction,
+} from "~/components/SelectionDock"
 import { Checkbox, IconButton } from "~/components/ui"
-import type { ManagedSiteType } from "~/constants/siteType"
+import {
+  BatchExportActions,
+  type BatchExportActionsProps,
+} from "~/features/CredentialExport/BatchExportActions"
 import { KEY_MANAGEMENT_TEST_IDS } from "~/features/KeyManagement/testIds"
 
 /** Keep the eligible selection scope beside the list even before selecting a key. */
@@ -47,28 +53,25 @@ export function VisibleKeySelection({
   )
 }
 
-/** Selection and managed gateway actions for account keys. */
+/** Keep the key-specific save action next to the shared batch exports. */
 export function BatchExportToolbar({
-  managedSiteType,
-  managedSiteLabel,
-  selectedCount,
   clearSelection,
-  openBatchExportDialog,
   saving,
   onSave,
-}: {
-  managedSiteType: ManagedSiteType
-  managedSiteLabel: string
-  selectedCount: number
+  ...exportProps
+}: BatchExportActionsProps & {
   clearSelection: () => void
-  openBatchExportDialog: () => void
   saving: boolean
   onSave: () => void
 }) {
+  const selectedCount = exportProps.selectedEntries.length
   const { t } = useTranslation("keyManagement")
   return (
     <SelectionDock
       reserveSpace={false}
+      compactCount={selectedCount}
+      compactBelow={SELECTION_DOCK_BREAKPOINTS.Narrow}
+      className="min-[380px]:max-[440px]:gap-0.5 min-[380px]:max-[440px]:px-1"
       label={t("batchManagedSiteExport.preview.selected", {
         count: selectedCount,
       })}
@@ -87,16 +90,7 @@ export function BatchExportToolbar({
       >
         <Library className="size-4" />
       </SelectionDockAction>
-      <SelectionDockAction
-        variant="secondary"
-        onClick={openBatchExportDialog}
-        aria-label={t("batchManagedSiteExport.actions.open", {
-          site: managedSiteLabel,
-          selectedCount,
-        })}
-      >
-        <ManagedSiteIcon siteType={managedSiteType} size="sm" />
-      </SelectionDockAction>
+      <BatchExportActions {...exportProps} />
     </SelectionDock>
   )
 }

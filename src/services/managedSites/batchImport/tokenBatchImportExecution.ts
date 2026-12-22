@@ -5,6 +5,7 @@ import {
   type ResourceFailure,
 } from "~/services/apiAdapters/contracts/managedResourceNative"
 import { openNativeManagedChannelImportSession } from "~/services/apiAdapters/managedResources/channelImport"
+import { ImportCancelledBeforeDispatch } from "~/services/apiAdapters/managedResources/shared/importCancellation"
 import { readApiCredentialProfilesConfig } from "~/services/apiCredentialProfiles/storage/configReader"
 import { areCredentialSourcesCurrent } from "~/services/managedSites/batchImport/credentialSources"
 import { mapBatchImportWithConcurrency } from "~/services/managedSites/batchImport/tokenBatchImportConcurrency"
@@ -70,6 +71,7 @@ export async function executeManagedSiteTokenBatchExport(params: {
   preview: ManagedSiteTokenBatchExportPreview
   selectedItemIds: string[]
   credentialSessionSignal?: AbortSignal
+  runtimeKeySignals?: ReadonlyMap<string, AbortSignal>
   mode?: ManagedSiteTokenBatchImportMode
   resourceNamesByItemId?: Readonly<Record<string, string>>
   targetsByGroupId?: Readonly<Record<string, ManagedResourceRef | null>>
@@ -105,16 +107,29 @@ export async function executeManagedSiteTokenBatchExport(params: {
     throw new ManagedResourceError({
       code: MANAGED_RESOURCE_FAILURE_CODES.ValidationFailed,
     })
+  const itemsById = new Map(executableItems.map((item) => [item.id, item]))
   const executionItems = groups.map((group) => {
-    const name = params.resourceNamesByItemId?.[group.id]
-    return {
-      ...executableItems.find((item) => item.id === group.id)!,
-      importTarget: group.target,
-      draft:
-        name === undefined
-          ? group.draft
-          : { ...group.draft, name: name.trim() },
+    const importTarget = group.target
+    if (importTarget && params.runtimeKeySignals) {
+      // Keep the selected target, but give each native key addition its own outcome.
+      return group.itemIds.map((id) => ({
+        ...itemsById.get(id)!,
+        itemIds: [id],
+        importTarget,
+      }))
     }
+    const name = params.resourceNamesByItemId?.[group.id]
+    return [
+      {
+        ...itemsById.get(group.id)!,
+        itemIds: group.itemIds,
+        importTarget,
+        draft:
+          name === undefined
+            ? group.draft
+            : { ...group.draft, name: name.trim() },
+      },
+    ]
   })
   const nativeImportSessionResult = executableItems.length
     ? await openNativeManagedChannelImportSession(
@@ -138,7 +153,6 @@ export async function executeManagedSiteTokenBatchExport(params: {
     }
   }
   const signal = sources.length ? params.credentialSessionSignal : undefined
-  const writeOptions = signal ? [{ signal }] : []
   const reconcileBestEffort = async () => {
     try {
       await nativeImportSessionResult.session?.reconcile()
@@ -147,143 +161,156 @@ export async function executeManagedSiteTokenBatchExport(params: {
     }
   }
   let executedItems: ManagedSiteTokenBatchExportExecutionItem[]
-  try {
-    executedItems = await mapBatchImportWithConcurrency(
-      executionItems,
-      async (item): Promise<ManagedSiteTokenBatchExportExecutionItem> => {
-        const secretCollection = collectManagedResourceSecrets(
-          target.config,
+  const executeItem = async (
+    item: (typeof executionItems)[number][number],
+  ): Promise<ManagedSiteTokenBatchExportExecutionItem> => {
+    const runtimeKeySignal = params.runtimeKeySignals?.get(item.id)
+    const skipped = (): ManagedSiteTokenBatchExportExecutionItem => ({
+      id: item.id,
+      accountName: item.accountName,
+      runtimeKeyName: item.runtimeKeyName,
+      result: MANAGED_SITE_TOKEN_BATCH_EXPORT_EXECUTION_RESULTS.SKIPPED,
+      success: false,
+      skipped: true,
+    })
+    if (runtimeKeySignal?.aborted) return skipped()
+    const secretCollection = collectManagedResourceSecrets(
+      target.config,
+      item.draft,
+    )
+    if (nativeImportSessionResult.error || !nativeImportSessionResult.session) {
+      const message = secretCollection.complete
+        ? toPrivateManagedSiteThrownErrorMessage(
+            nativeImportSessionResult.error,
+            { knownSecrets: secretCollection.knownSecrets },
+          )
+        : undefined
+      return {
+        id: item.id,
+        accountName: item.accountName,
+        runtimeKeyName: item.runtimeKeyName,
+        result: MANAGED_SITE_TOKEN_BATCH_EXPORT_EXECUTION_RESULTS.FAILED,
+        success: false,
+        skipped: false,
+        error: message
+          ? `${FALLBACK_EXECUTION_ERROR}: ${message}`
+          : FALLBACK_EXECUTION_ERROR,
+      }
+    }
+    let mutation: ManagedSiteMutationResult<unknown>
+    const writeOptions = runtimeKeySignal
+      ? [{ beforeDispatchSignal: runtimeKeySignal }]
+      : signal
+        ? [{ signal }]
+        : []
+    try {
+      if (item.importTarget) {
+        if (!nativeImportSessionResult.session.append)
+          throw new ManagedResourceError({
+            code: MANAGED_RESOURCE_FAILURE_CODES.Unavailable,
+          })
+        mutation = await nativeImportSessionResult.session.append(
+          item.importTarget.ref,
           item.draft,
+          ...writeOptions,
         )
-        if (
-          nativeImportSessionResult.error ||
-          !nativeImportSessionResult.session
-        ) {
-          const message = secretCollection.complete
-            ? toPrivateManagedSiteThrownErrorMessage(
-                nativeImportSessionResult.error,
-                { knownSecrets: secretCollection.knownSecrets },
-              )
-            : undefined
-          return {
-            id: item.id,
-            accountName: item.accountName,
-            runtimeKeyName: item.runtimeKeyName,
-            result: MANAGED_SITE_TOKEN_BATCH_EXPORT_EXECUTION_RESULTS.FAILED,
-            success: false,
-            skipped: false,
-            error: message
-              ? `${FALLBACK_EXECUTION_ERROR}: ${message}`
-              : FALLBACK_EXECUTION_ERROR,
-          }
-        }
-        let mutation: ManagedSiteMutationResult<unknown>
-        try {
-          if (item.importTarget) {
-            if (!nativeImportSessionResult.session.append)
-              throw new ManagedResourceError({
-                code: MANAGED_RESOURCE_FAILURE_CODES.Unavailable,
-              })
-            mutation = await nativeImportSessionResult.session.append(
-              item.importTarget.ref,
-              item.draft,
-              ...writeOptions,
-            )
-          } else {
-            mutation = await nativeImportSessionResult.session.submit(
-              item.draft,
-              ...writeOptions,
-            )
-          }
-        } catch (error) {
-          const message = secretCollection.complete
-            ? toPrivateManagedSiteThrownErrorMessage(error, {
-                knownSecrets: secretCollection.knownSecrets,
-              })
-            : undefined
-          return {
-            id: item.id,
-            accountName: item.accountName,
-            runtimeKeyName: item.runtimeKeyName,
-            result: isDefiniteNativeImportFailure(error)
-              ? MANAGED_SITE_TOKEN_BATCH_EXPORT_EXECUTION_RESULTS.FAILED
-              : MANAGED_SITE_TOKEN_BATCH_EXPORT_EXECUTION_RESULTS.UNCERTAIN,
-            success: false,
-            skipped: false,
-            error: message
-              ? `${FALLBACK_EXECUTION_ERROR}: ${message}`
-              : FALLBACK_EXECUTION_ERROR,
-          }
-        }
-        assertManagedSiteMutationResult(mutation, {
-          idempotent: Boolean(item.importTarget),
+      } else {
+        mutation = await nativeImportSessionResult.session.submit(
+          item.draft,
+          ...writeOptions,
+        )
+      }
+    } catch (error) {
+      if (error instanceof ImportCancelledBeforeDispatch) return skipped()
+      const message = secretCollection.complete
+        ? toPrivateManagedSiteThrownErrorMessage(error, {
+            knownSecrets: secretCollection.knownSecrets,
+          })
+        : undefined
+      return {
+        id: item.id,
+        accountName: item.accountName,
+        runtimeKeyName: item.runtimeKeyName,
+        result: isDefiniteNativeImportFailure(error)
+          ? MANAGED_SITE_TOKEN_BATCH_EXPORT_EXECUTION_RESULTS.FAILED
+          : MANAGED_SITE_TOKEN_BATCH_EXPORT_EXECUTION_RESULTS.UNCERTAIN,
+        success: false,
+        skipped: false,
+        error: message
+          ? `${FALLBACK_EXECUTION_ERROR}: ${message}`
+          : FALLBACK_EXECUTION_ERROR,
+      }
+    }
+    assertManagedSiteMutationResult(mutation, {
+      idempotent: Boolean(item.importTarget),
+    })
+    const privateOutput = secretCollection.complete
+      ? toPrivateManagedSiteMutationOutput(mutation, {
+          knownSecrets: secretCollection.knownSecrets,
         })
-        const privateOutput = secretCollection.complete
-          ? toPrivateManagedSiteMutationOutput(mutation, {
-              knownSecrets: secretCollection.knownSecrets,
-            })
-          : null
-        const privateError = (() => {
-          const details = [
-            privateOutput?.statusCode
-              ? `HTTP ${privateOutput.statusCode}`
-              : null,
-            privateOutput?.code !== undefined
-              ? String(privateOutput.code)
-              : null,
-          ].filter((detail): detail is string => Boolean(detail))
-          const fallback =
-            details.length > 0
-              ? `${FALLBACK_EXECUTION_ERROR} (${details.join(", ")})`
-              : FALLBACK_EXECUTION_ERROR
+      : null
+    const privateError = (() => {
+      const details = [
+        privateOutput?.statusCode ? `HTTP ${privateOutput.statusCode}` : null,
+        privateOutput?.code !== undefined ? String(privateOutput.code) : null,
+      ].filter((detail): detail is string => Boolean(detail))
+      const fallback =
+        details.length > 0
+          ? `${FALLBACK_EXECUTION_ERROR} (${details.join(", ")})`
+          : FALLBACK_EXECUTION_ERROR
 
-          return privateOutput?.message
-            ? `${fallback}: ${privateOutput.message}`
-            : fallback
-        })()
+      return privateOutput?.message
+        ? `${fallback}: ${privateOutput.message}`
+        : fallback
+    })()
 
-        switch (mutation.outcome) {
-          case MANAGED_SITE_MUTATION_OUTCOMES.Succeeded:
-            return {
-              id: item.id,
-              accountName: item.accountName,
-              runtimeKeyName: item.runtimeKeyName,
-              result: MANAGED_SITE_TOKEN_BATCH_EXPORT_EXECUTION_RESULTS.CREATED,
-              success: true,
-              skipped: false,
-            }
-          case MANAGED_SITE_MUTATION_OUTCOMES.Rejected:
-            return {
-              id: item.id,
-              accountName: item.accountName,
-              runtimeKeyName: item.runtimeKeyName,
-              result: MANAGED_SITE_TOKEN_BATCH_EXPORT_EXECUTION_RESULTS.FAILED,
-              success: false,
-              skipped: false,
-              error: privateError,
-            }
-          case MANAGED_SITE_MUTATION_OUTCOMES.Partial:
-          case MANAGED_SITE_MUTATION_OUTCOMES.Uncertain:
-            return {
-              id: item.id,
-              accountName: item.accountName,
-              runtimeKeyName: item.runtimeKeyName,
-              result:
-                MANAGED_SITE_TOKEN_BATCH_EXPORT_EXECUTION_RESULTS.UNCERTAIN,
-              success: false,
-              skipped: false,
-              error: privateError,
-            }
+    switch (mutation.outcome) {
+      case MANAGED_SITE_MUTATION_OUTCOMES.Succeeded:
+        return {
+          id: item.id,
+          accountName: item.accountName,
+          runtimeKeyName: item.runtimeKeyName,
+          result: MANAGED_SITE_TOKEN_BATCH_EXPORT_EXECUTION_RESULTS.CREATED,
+          success: true,
+          skipped: false,
         }
+      case MANAGED_SITE_MUTATION_OUTCOMES.Rejected:
+        return {
+          id: item.id,
+          accountName: item.accountName,
+          runtimeKeyName: item.runtimeKeyName,
+          result: MANAGED_SITE_TOKEN_BATCH_EXPORT_EXECUTION_RESULTS.FAILED,
+          success: false,
+          skipped: false,
+          error: privateError,
+        }
+      case MANAGED_SITE_MUTATION_OUTCOMES.Partial:
+      case MANAGED_SITE_MUTATION_OUTCOMES.Uncertain:
+        return {
+          id: item.id,
+          accountName: item.accountName,
+          runtimeKeyName: item.runtimeKeyName,
+          result: MANAGED_SITE_TOKEN_BATCH_EXPORT_EXECUTION_RESULTS.UNCERTAIN,
+          success: false,
+          skipped: false,
+          error: privateError,
+        }
+    }
+  }
+  try {
+    const groupResults = await mapBatchImportWithConcurrency(
+      executionItems,
+      async (writes) => {
+        const results: [string, ManagedSiteTokenBatchExportExecutionItem][] = []
+        for (const item of writes) {
+          const result = await executeItem(item)
+          for (const id of item.itemIds) results.push([id, result])
+        }
+        return results
       },
       { signal },
     )
-    const groupResults = new Map(executedItems.map((item) => [item.id, item]))
-    const resultByItemId = new Map(
-      groups.flatMap((group) =>
-        group.itemIds.map((id) => [id, groupResults.get(group.id)!] as const),
-      ),
-    )
+    const resultByItemId = new Map(groupResults.flat())
     executedItems = executableItems.map((item) => ({
       ...resultByItemId.get(item.id)!,
       id: item.id,
@@ -323,11 +350,12 @@ export async function executeManagedSiteTokenBatchExport(params: {
       item.result ===
       MANAGED_SITE_TOKEN_BATCH_EXPORT_EXECUTION_RESULTS.UNCERTAIN,
   ).length
-  const skippedCount = selectedPreviewItems.length - executableItems.length
+  const attemptedCount = createdCount + failedCount + uncertainCount
+  const skippedCount = selectedPreviewItems.length - attemptedCount
 
   return {
     totalSelected: selectedPreviewItems.length,
-    attemptedCount: executableItems.length,
+    attemptedCount,
     createdCount,
     failedCount,
     uncertainCount,

@@ -270,10 +270,10 @@ const createChannel = async (
   options?: ResourceOperationOptions,
 ): Promise<ManagedSiteMutationResult<DoneHubNativeDetail>> =>
   await attributeCreatedNativeResource({
-    signal: options?.signal,
+    options,
     attributionKey: `${SITE_TYPES.DONE_HUB}:${nativeConfig.scopeKey}`,
-    listInventory: async () =>
-      (await listCompleteChannelInventory(nativeConfig, options)).items.map(
+    listInventory: async (readOptions) =>
+      (await listCompleteChannelInventory(nativeConfig, readOptions)).items.map(
         (item) => ({ ...item }) as DoneHubNativeDetail,
       ),
     create: async () =>

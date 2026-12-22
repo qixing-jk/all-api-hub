@@ -1,4 +1,4 @@
-import type { Route } from "@playwright/test"
+import type { Locator, Route } from "@playwright/test"
 
 import { OPTIONS_PAGE_PATH } from "~/constants/extensionPages"
 import { SITE_TYPES } from "~/constants/siteType"
@@ -59,6 +59,13 @@ import {
   stubLlmMetadataIndex,
   stubNewApiSiteRoutes,
 } from "~~/e2e/utils/commonUserFlows"
+import {
+  checkKiloProviderCopy,
+  checkLegacyConfigCopy,
+  downloadExportJson,
+  installClipboardRecorder,
+  readClipboardWrites,
+} from "~~/e2e/utils/exportOutput"
 import {
   expectPermissionOnboardingHidden,
   expectPlasmoStorageJsonValueToBecome,
@@ -1167,6 +1174,236 @@ test("deletes an existing token from key management and shows the empty state", 
   await expect(
     page.getByRole("button", { name: "Create first key" }),
   ).toBeVisible()
+})
+
+test("matches same-name keys in reverse order to their Kilo providers and exported protocols", async ({
+  context,
+  page,
+  extensionDir,
+  extensionId,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.setViewportSize({ width: 1280, height: 900 })
+  const account = createStoredAccount({
+    id: "atlas",
+    site_name: "Atlas",
+    site_url: "https://atlas.example.invalid",
+  })
+  await seedStoredAccounts(await getServiceWorker(context), [account])
+  await stubNewApiSiteRoutes(context, {
+    baseUrl: account.site_url,
+    initialTokens: [2, 1].map((id) =>
+      createStubApiToken({ id, name: "Shared", key: "sk-fixture-" + id }),
+    ),
+    models: ["model-a"],
+  })
+  await page.goto(
+    `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}#keys?accountId=atlas`,
+  )
+  await waitForExtensionRoot(page)
+  await page.getByRole("checkbox", { name: /eligible keys selected/ }).check()
+  await page
+    .getByRole("button", { name: "Batch export to Kilo Code (2)" })
+    .click()
+  const dialog = page.getByRole("dialog", { name: "Export Kilo Code JSON" })
+  const download = dialog.getByRole("button", {
+    name: "Download Kilo 7.x settings",
+  })
+  await expect(download).toBeEnabled()
+  const label = "Atlas - Shared (atlas.example.invalid) #"
+  const provider = dialog.getByRole("combobox", { name: "Default provider" })
+  await expect(provider).toContainText(label + "2")
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: dialog,
+    captureTarget: dialog,
+    id: "keys-duplicate",
+    views: [
+      { id: "desktop", width: 1280, height: 900, theme: "light" },
+      { id: "narrow", width: 360, height: 640, theme: "dark" },
+    ],
+  })
+  await page.setViewportSize({ width: 360, height: 640 })
+  const fits = (element: Element) => element.scrollWidth <= element.clientWidth
+  expect(await provider.getByText(label + "2").evaluate(fits)).toBe(true)
+  await provider.click()
+  const option = page.getByRole("option", { name: label + "1" })
+  expect(await option.getByText(label + "1").evaluate(fits)).toBe(true)
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: option,
+    id: "keys-duplicate-options",
+  })
+  await page.keyboard.press("Escape")
+  await page.setViewportSize({ width: 1280, height: 900 })
+  const rows = dialog.getByRole("listitem")
+  await expect(rows.first()).toContainText(label + "2")
+  await expect(rows.nth(1)).toContainText(label + "1")
+  await dialog
+    .getByRole("combobox", { name: "API protocol " + label + "2" })
+    .click()
+  await page.getByRole("option", { name: "OpenAI Responses" }).click()
+  const settings = await downloadExportJson(download, "kilo-settings.json")
+  expect(
+    settings.provider[atIndex(settings.model.split("/"), 0)],
+  ).toMatchObject({
+    name: label + "2",
+    npm: "@ai-sdk/openai",
+    options: { apiKey: "sk-fixture-2" },
+  })
+  expect(Object.values(settings.provider)).toContainEqual(
+    expect.objectContaining({
+      name: label + "1",
+      npm: "@ai-sdk/openai-compatible",
+      options: expect.objectContaining({ apiKey: "sk-fixture-1" }),
+    }),
+  )
+  await dialog.getByRole("combobox", { name: "Export target" }).click()
+  await page.getByRole("option", { name: /Roo Code/ }).click()
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: dialog,
+    captureTarget: dialog,
+    id: "keys-duplicate-legacy",
+  })
+  for (const number of [2, 1]) {
+    await expect(
+      dialog.getByRole("combobox", { name: "Model ID " + label + number }),
+    ).toBeVisible()
+  }
+})
+
+test("previews a chosen gateway and exports only selected account keys to both Kilo formats", async ({
+  context,
+  extensionDir,
+  extensionId,
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await installClipboardRecorder(page)
+  const accounts = ["Atlas", "Boreal"].map((name) =>
+    createStoredAccount({
+      id: name,
+      site_name: name,
+      site_url: "https://" + name.toLowerCase() + ".example.invalid",
+    }),
+  )
+  await seedStoredAccounts(await getServiceWorker(context), accounts)
+  for (const account of accounts) {
+    await stubNewApiSiteRoutes(context, {
+      baseUrl: account.site_url,
+      initialTokens: [
+        createStubApiToken({
+          id: 1,
+          name: "Selected " + account.id,
+          key: "sk-" + account.id,
+        }),
+        createStubApiToken({ id: 2, name: "Unused", key: "sk-unused" }),
+      ],
+      models: ["model-" + account.id],
+    })
+  }
+  await page.goto(
+    `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}#keys?accountId=all`,
+  )
+  await waitForExtensionRoot(page)
+  await page.getByTestId(KEY_MANAGEMENT_TEST_IDS.expandAllButton).click()
+  for (const account of accounts) {
+    await page
+      .getByTestId(KEY_MANAGEMENT_TEST_IDS.nativeKeyRow)
+      .filter({ hasText: "Selected " + account.id })
+      .getByRole("checkbox")
+      .check()
+  }
+  const dock = page.getByRole("group", { name: "2 keys selected" })
+  const capture = async (id: string, target: Locator) =>
+    captureVisualViews({
+      page,
+      extensionDir,
+      id,
+      ready: target,
+      captureTarget: target,
+      beforeCapture: async () => {
+        await expect(
+          page.getByText(
+            /Settings file downloaded|Export configuration copied/,
+          ),
+        ).toHaveCount(0)
+      },
+      views: [
+        { id: "desktop", width: 1280, height: 900, theme: "light" },
+        { id: "narrow", width: 360, height: 640, theme: "dark" },
+      ],
+    })
+  await dock.getByRole("button", { name: "Change target" }).click()
+  const menu = page.getByRole("dialog", { name: "Change target" })
+  await expect(
+    menu.getByRole("button", { name: "New API", exact: true }),
+  ).toHaveAttribute("aria-current", "true")
+  await capture("keys-targets", menu)
+  await menu.getByRole("button", { name: "Done Hub" }).click()
+  const preview = page
+    .getByRole("dialog")
+    .filter({ hasText: "Batch import to self-hosted AI gateway" })
+  await expect(
+    preview.getByRole("combobox", { name: "Change target" }),
+  ).toContainText("Done Hub")
+  await expect(preview).toContainText("2 blocked")
+  await capture("keys-preview", preview)
+  await page.keyboard.press("Escape")
+  await expect(
+    dock.getByRole("button", { name: "Batch import to Done Hub (2)" }),
+  ).toBeVisible()
+  await dock
+    .getByRole("button", { name: "Batch export to Kilo Code (2)" })
+    .click()
+  const dialog = page.getByRole("dialog", { name: "Export Kilo Code JSON" })
+  const v7 = dialog.getByRole("button", { name: "Download Kilo 7.x settings" })
+  await expect(v7).toBeEnabled()
+  await expect(dialog).not.toContainText(/Unused|sk-/)
+  expect(await readClipboardWrites(page)).toEqual([])
+  await capture("keys-kilo", dialog)
+  const settings = await downloadExportJson(v7, "kilo-settings.json")
+  await checkKiloProviderCopy(dialog, settings)
+  await dialog.getByRole("combobox", { name: "Export target" }).click()
+  await page.getByRole("option", { name: /Roo Code/ }).click()
+  const legacy = dialog.getByRole("button", {
+    name: "Download legacy settings",
+  })
+  await expect(legacy).toBeEnabled()
+  await capture("keys-legacy", dialog)
+  const { providerProfiles } = await downloadExportJson(
+    legacy,
+    "kilo-code-settings.json",
+  )
+  const legacyCopy = await checkLegacyConfigCopy(dialog, providerProfiles)
+  expect(Object.values(settings.provider)).toHaveLength(2)
+  expect(Object.values(providerProfiles.apiConfigs)).toHaveLength(2)
+  for (const account of accounts) {
+    expect(Object.values(settings.provider)).toContainEqual(
+      expect.objectContaining({
+        options: expect.objectContaining({
+          apiKey: "sk-" + account.id,
+          baseURL: account.site_url + "/v1",
+        }),
+      }),
+    )
+    // Legacy generates a fresh config ID for every export.
+    const name = account.id + " - Selected " + account.id
+    const expected = {
+      openAiApiKey: "sk-" + account.id,
+      openAiModelId: "model-" + account.id,
+      openAiBaseUrl: account.site_url + "/v1",
+    }
+    expect(providerProfiles.apiConfigs[name]).toMatchObject(expected)
+    expect(legacyCopy[name]).toMatchObject(expected)
+  }
+  await page.keyboard.press("Escape")
+  await expect(dock).toBeVisible()
 })
 
 test("filters keys by search query and shows the no-results state", async ({

@@ -81,7 +81,9 @@ export function ManagedSiteTokenBatchExportFooter({
                 KEY_MANAGEMENT_TEST_IDS.managedSiteBatchExportRetryButton
               }
             >
-              {t("keyManagement:batchManagedSiteExport.actions.retry")}
+              {executionResult.items.some((item) => item.skipped)
+                ? t("common:actions.retry")
+                : t("keyManagement:batchManagedSiteExport.actions.retry")}
             </Button>
           ) : null}
           {executionResult.createdCount > 0 ? (

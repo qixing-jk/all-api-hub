@@ -76,6 +76,8 @@ export type ResourceSecretReplacementBlockReason =
 
 export type ResourceOperationOptions = {
   signal?: AbortSignal
+  /** Only guards admission to a write. Never cancel a dispatched request or its readback. */
+  beforeDispatchSignal?: AbortSignal
   operationContext?: ApiOperationContext
 }
 

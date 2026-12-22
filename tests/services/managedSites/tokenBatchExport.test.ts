@@ -11,6 +11,7 @@ import {
   ManagedResourceError,
 } from "~/services/apiAdapters/contracts/managedResourceNative"
 import type { ManagedSiteCapabilities } from "~/services/apiAdapters/contracts/managedSiteCapabilities"
+import { attributeCreatedNativeResource } from "~/services/apiAdapters/managedResources/shared/createAttribution"
 import type { NewApiToken } from "~/services/apiService/newApiFamily/tokenTypes"
 import { API_ERROR_CODES } from "~/services/apiTransport/errors"
 import { getManagedResourceRefKey } from "~/services/managedSites/managedResourceIdentity"
@@ -309,6 +310,7 @@ describe("managed-site token batch export", () => {
     "uncertain",
     "append-unavailable",
     "ambiguous",
+    "rotation",
   ])(
     "uses the existing Magpie target without falling back to provider creation (%s)",
     async (outcome) => {
@@ -362,7 +364,7 @@ describe("managed-site token batch export", () => {
           channel: null,
         },
       })
-      const append = vi.fn().mockResolvedValue({
+      const success = {
         outcome: "succeeded",
         data: null,
         confirmedEffects: [
@@ -372,7 +374,8 @@ describe("managed-site token batch export", () => {
             resourceId: "existing",
           },
         ],
-      })
+      }
+      const append = vi.fn().mockResolvedValue(success)
       const submit = vi.fn()
       if (outcome === "changed" || outcome === "uncertain")
         append.mockRejectedValue(
@@ -398,7 +401,16 @@ describe("managed-site token batch export", () => {
         buildNewApiToken({ key: "key-new" }),
       )
       const preview = await prepareManagedSiteTokenBatchExportPreview({
-        items: [{ account, runtimeKey }],
+        items:
+          outcome === "rotation"
+            ? [1, 2, 3].map((id) => ({
+                account,
+                runtimeKey: buildNewApiRuntimeKey(
+                  account,
+                  buildNewApiToken({ id, key: `key-${id}` }),
+                ),
+              }))
+            : [{ account, runtimeKey }],
       })
       expect(preview.items[0]?.existingImportTargets).toEqual([
         { ref: target.ref, name: "Coding group" },
@@ -419,9 +431,40 @@ describe("managed-site token batch export", () => {
         expect(submit).not.toHaveBeenCalled()
         return
       }
+      const controller = new AbortController()
+      if (outcome === "rotation") {
+        const ids = preview.items.map((item) => item.id)
+        const controllers = ids.map(() => new AbortController())
+        append.mockImplementationOnce(async (_ref, _draft, options) => {
+          controllers[0]!.abort()
+          controllers[1]!.abort()
+          options?.signal?.throwIfAborted()
+          return success
+        })
+        const result = await executeManagedSiteTokenBatchExport({
+          preview,
+          selectedItemIds: ids,
+          runtimeKeySignals: new Map(
+            ids.map((id, i) => [id, controllers[i]!.signal]),
+          ),
+          mode: "reuse",
+        })
+        expect(append.mock.calls.map(([, draft]) => draft.key)).toEqual([
+          "key-1",
+          "key-3",
+        ])
+        expect(result.items.map((item) => item.result)).toEqual([
+          "created",
+          "skipped",
+          "created",
+        ])
+        expect(submit).not.toHaveBeenCalled()
+        return
+      }
       const result = await executeManagedSiteTokenBatchExport({
         preview,
         selectedItemIds: [runtimeKey.id],
+        runtimeKeySignals: new Map([[runtimeKey.id, controller.signal]]),
         mode: "reuse",
       })
       expect(result).toMatchObject({
@@ -436,6 +479,7 @@ describe("managed-site token batch export", () => {
         expect(append).toHaveBeenCalledWith(
           target.ref,
           expect.objectContaining({ key: "key-new" }),
+          { beforeDispatchSignal: controller.signal },
         )
       expect(submit).not.toHaveBeenCalled()
     },
@@ -1485,6 +1529,112 @@ describe("managed-site token batch export", () => {
 
     expect(managedSite.submit).toHaveBeenCalledOnce()
     expect(managedSite.reconcile).toHaveBeenCalledOnce()
+  })
+
+  it.each(["queued", "reading", "dispatched"])(
+    "distinguishes cancellation while %s during create attribution",
+    async (phase) => {
+      const controller = new AbortController()
+      const create = vi.fn(async () => {
+        controller.abort()
+        throw controller.signal.reason
+      })
+      const managedSite = buildService({
+        submit: vi.fn(async (_draft, options) => {
+          if (phase === "queued") controller.abort()
+          return attributeCreatedNativeResource({
+            attributionKey: "scope",
+            options,
+            listInventory: async () => {
+              if (phase === "reading") controller.abort()
+              return []
+            },
+            identity: (item: { id: number }) => item.id,
+            create,
+          })
+        }),
+      })
+      configureManagedSiteCapabilities(managedSite)
+      const { prepareManagedSiteTokenBatchExportPreview } =
+        await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
+      const { executeManagedSiteTokenBatchExport } =
+        await import("~/services/managedSites/batchImport/tokenBatchImportExecution")
+      const preview = await prepareManagedSiteTokenBatchExportPreview({
+        items: [buildAccountTokenInput()],
+      })
+      const id = atIndex(preview.items, 0).id
+      const result = await executeManagedSiteTokenBatchExport({
+        preview,
+        selectedItemIds: [id],
+        runtimeKeySignals: new Map([[id, controller.signal]]),
+      })
+      const dispatched = phase === "dispatched"
+      expect(create).toHaveBeenCalledTimes(Number(dispatched))
+      expect(managedSite.reconcile).toHaveBeenCalledTimes(Number(dispatched))
+      expect(result).toMatchObject({
+        attemptedCount: Number(dispatched),
+        uncertainCount: Number(dispatched),
+        skippedCount: Number(!dispatched),
+        items: [{ result: dispatched ? "uncertain" : "skipped" }],
+      })
+    },
+  )
+
+  it("stops queued runtime key imports while retaining confirmed and uncertain writes", async () => {
+    const controller = new AbortController()
+    const managedSite = buildService()
+    configureManagedSiteCapabilities(managedSite)
+    managedSite.submit
+      .mockResolvedValueOnce({
+        outcome: "succeeded",
+        data: null,
+        confirmedEffects: [
+          { kind: "resource-created", resourceKind: "channel", resourceId: 7 },
+        ],
+      })
+      .mockImplementationOnce(async () => {
+        controller.abort()
+        return {
+          outcome: "uncertain",
+          diagnostic: { message: "response lost" },
+        }
+      })
+    const { prepareManagedSiteTokenBatchExportPreview } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportPreview")
+    const { executeManagedSiteTokenBatchExport } =
+      await import("~/services/managedSites/batchImport/tokenBatchImportExecution")
+    const preview = await prepareManagedSiteTokenBatchExportPreview({
+      items: Array.from({ length: 3 }, (_, i) =>
+        buildAccountTokenInput(
+          buildDisplaySiteData({ id: `account-${i}` }),
+          buildAccountToken({ id: i + 1, key: `sk-test-${i}` }),
+        ),
+      ),
+    })
+    const result = await executeManagedSiteTokenBatchExport({
+      preview,
+      selectedItemIds: preview.items.map((item) => item.id),
+      runtimeKeySignals: new Map(
+        preview.items.map(({ id }) => [id, controller.signal]),
+      ),
+    })
+    expect(managedSite.submit).toHaveBeenCalledTimes(2)
+    expect(managedSite.submit).toHaveBeenCalledWith(expect.anything(), {
+      beforeDispatchSignal: controller.signal,
+    })
+    expect(managedSite.reconcile).toHaveBeenCalledOnce()
+    expect(result).toMatchObject({
+      totalSelected: 3,
+      attemptedCount: 2,
+      createdCount: 1,
+      uncertainCount: 1,
+      skippedCount: 1,
+      items: [
+        { result: "created" },
+        { result: "uncertain" },
+        { result: "skipped", skipped: true },
+      ],
+    })
   })
 
   it("settles all writes and preserves every result after one create throws", async () => {

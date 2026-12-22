@@ -16,10 +16,44 @@ const effect = {
 } as const
 
 describe("managed-site API service mutation requests", () => {
+  it.each(["queued", "dispatched"])(
+    "honors source changes only until dispatch (%s)",
+    async (phase) => {
+      const { runManagedSiteApiServiceMutationStep } =
+        await import("~/services/apiAdapters/managedSites/request")
+      const controller = new AbortController()
+      let sent = false
+      const pending = runManagedSiteApiServiceMutationStep({
+        config,
+        options: { beforeDispatchSignal: controller.signal },
+        sequence: createManagedSiteMutationSequence({ idempotent: false }),
+        effect,
+        execute: async (request) => {
+          if (phase === "queued") controller.abort()
+          request.abortSignal?.throwIfAborted()
+          request.observer?.onDispatch()
+          sent = true
+          controller.abort()
+          request.abortSignal?.throwIfAborted()
+          request.observer?.onResponse()
+        },
+        classifyResponse: () => ({ outcome: "applied", data: undefined }),
+        classifyResponseError: (error) => {
+          throw error
+        },
+      })
+      if (phase === "queued")
+        await expect(pending).rejects.toMatchObject({
+          failure: { code: "resource_changed" },
+        })
+      else await expect(pending).resolves.toMatchObject({ outcome: "applied" })
+      expect(sent).toBe(phase === "dispatched")
+    },
+  )
+
   it("binds provider identity while preserving caller controls and credentials", async () => {
-    const { createManagedSiteApiServiceRequest } = await import(
-      "~/services/apiAdapters/managedSites/request"
-    )
+    const { createManagedSiteApiServiceRequest } =
+      await import("~/services/apiAdapters/managedSites/request")
     const { SITE_TYPES } = await import("~/constants/siteType")
     const signal = new AbortController().signal
     const observer = { onDispatch: () => {}, onResponse: () => {} }
@@ -45,9 +79,8 @@ describe("managed-site API service mutation requests", () => {
   })
 
   it("creates provider-neutral channel effects", async () => {
-    const { createManagedSiteChannelEffect } = await import(
-      "~/services/managedSites/mutations/execution"
-    )
+    const { createManagedSiteChannelEffect } =
+      await import("~/services/managedSites/mutations/execution")
 
     expect(createManagedSiteChannelEffect("resource-created")).toEqual({
       kind: "resource-created",
@@ -84,9 +117,8 @@ describe("managed-site API service mutation requests", () => {
 
   it("lets the provider mapper reject a response-level thrown error with its raw value", async () => {
     const raw = new ApiError("provider rejected", undefined, "/api/channel/")
-    const { runManagedSiteApiServiceMutationStep } = await import(
-      "~/services/apiAdapters/managedSites/request"
-    )
+    const { runManagedSiteApiServiceMutationStep } =
+      await import("~/services/apiAdapters/managedSites/request")
 
     const result = await runManagedSiteApiServiceMutationStep({
       config,
@@ -112,9 +144,8 @@ describe("managed-site API service mutation requests", () => {
 
   it("keeps a pre-dispatch failure rejected without calling the response-error mapper", async () => {
     const raw = new DOMException("cancelled", "AbortError")
-    const { runManagedSiteApiServiceMutationStep } = await import(
-      "~/services/apiAdapters/managedSites/request"
-    )
+    const { runManagedSiteApiServiceMutationStep } =
+      await import("~/services/apiAdapters/managedSites/request")
     let responseErrorMapped = false
 
     const result = await runManagedSiteApiServiceMutationStep({
@@ -143,9 +174,8 @@ describe("managed-site API service mutation requests", () => {
 
   it("keeps a dispatched failure without a response uncertain", async () => {
     const raw = new TypeError("Failed to fetch")
-    const { runManagedSiteApiServiceMutationStep } = await import(
-      "~/services/apiAdapters/managedSites/request"
-    )
+    const { runManagedSiteApiServiceMutationStep } =
+      await import("~/services/apiAdapters/managedSites/request")
 
     const result = await runManagedSiteApiServiceMutationStep({
       config,

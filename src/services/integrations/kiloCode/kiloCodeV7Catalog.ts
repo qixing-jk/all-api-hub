@@ -187,6 +187,13 @@ export function buildUniqueKiloCodeProviderNames<
   return withDomainNames.map(({ selection, name }) => ({ selection, name }))
 }
 
+/** Resolve the same names for model discovery rows before the catalog is complete. */
+export function getKiloCodeV7ProviderNames(
+  selections: KiloCodeV7ProviderSelection[],
+) {
+  return buildUniqueKiloCodeProviderNames(selections, getBaseProviderName)
+}
+
 /** Validate and normalize one V7 provider selection. */
 function normalizeSelection(
   selection: KiloCodeV7ProviderSelection,
@@ -244,10 +251,7 @@ export function prepareKiloCodeV7Catalog(
     throw new Error("Kilo Code provider IDs must be settings-safe")
   }
 
-  const providerNames = buildUniqueKiloCodeProviderNames(
-    selections,
-    getBaseProviderName,
-  )
+  const providerNames = getKiloCodeV7ProviderNames(selections)
   const providers: PreparedKiloCodeV7Provider[] = normalizedSelections.flatMap(
     (normalized, index) => {
       const providerId = providerIds[index]

@@ -180,6 +180,22 @@ async function openEndpointKiloExport(
   return within(await screen.findByRole("dialog"))
 }
 
+async function selectLegacyKiloTarget(
+  user: ReturnType<typeof userEvent.setup>,
+  dialog: ReturnType<typeof within>,
+) {
+  await user.click(
+    dialog.getByRole("combobox", {
+      name: "exportTools:kiloCode.labels.exportTarget",
+    }),
+  )
+  await user.click(
+    await screen.findByRole("option", {
+      name: "exportTools:kiloCode.targets.legacy",
+    }),
+  )
+}
+
 describe("ApiCredentialProfilesList endpoint navigation", () => {
   beforeEach(() => {
     fetchModels.mockReset()
@@ -230,16 +246,7 @@ describe("ApiCredentialProfilesList endpoint navigation", () => {
       ]),
     )
     expect(Object.keys(provider)).toHaveLength(2)
-    await user.click(
-      dialog.getByRole("combobox", {
-        name: "exportTools:kiloCode.labels.exportTarget",
-      }),
-    )
-    await user.click(
-      await screen.findByRole("option", {
-        name: "exportTools:kiloCode.targets.legacy",
-      }),
-    )
+    await selectLegacyKiloTarget(user, dialog)
     await user.click(
       dialog.getByRole("combobox", { name: /modelId Shared #2/ }),
     )
@@ -265,6 +272,29 @@ describe("ApiCredentialProfilesList endpoint navigation", () => {
       dialog.getByRole("button", { name: "common:actions.cancel" }),
     )
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+  })
+
+  it("returns focus to the legacy model picker when a retry restores models", async () => {
+    const user = userEvent.setup()
+    fetchModels.mockResolvedValueOnce([]).mockResolvedValueOnce(["ready"])
+    render(
+      <ApiCredentialProfilesList
+        controller={createController()}
+        profiles={[createProfile("a", "Alpha", "https://one.invalid")]}
+      />,
+    )
+    const dialog = await openEndpointKiloExport(user)
+    await selectLegacyKiloTarget(user, dialog)
+    const retry = await dialog.findByRole("button", {
+      name: /retryModels Alpha/,
+    })
+    await waitFor(() => expect(retry).toBeEnabled())
+    retry.focus()
+    await user.keyboard("{Enter}")
+    await waitFor(() => expect(retry).not.toBeInTheDocument())
+    const model = dialog.getByRole("combobox", { name: /modelId Alpha/ })
+    await waitFor(() => expect(model).toHaveTextContent("ready"))
+    expect(model).toHaveFocus()
   })
 
   it("warns when the popup settings exceed Kilo's import limit and leaves copy available", async () => {
@@ -589,12 +619,20 @@ describe("ApiCredentialProfilesList endpoint navigation", () => {
         }),
       )
       const sites = within(await screen.findByRole("dialog"))
-      await user.click(
-        sites.getByRole("button", { name: /settings:managedSite\.doneHub/ }),
-      )
+      const target = sites.getByRole("button", {
+        name: /settings:managedSite\.doneHub/,
+      })
+      // A second activation can arrive before the disabled state renders.
+      act(() => {
+        target.click()
+        target.click()
+      })
       expect(controller.updateManagedSiteType).toHaveBeenCalledExactlyOnceWith(
         SITE_TYPES.DONE_HUB,
       )
+      for (const choice of sites.getAllByRole("button")) {
+        expect(choice).toBeDisabled()
+      }
       await user.keyboard("{Escape}")
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
       if (cancel === "clear") {
@@ -622,10 +660,12 @@ describe("ApiCredentialProfilesList endpoint navigation", () => {
   it("offers one direct gateway chooser and a separate Kilo batch action", async () => {
     const user = userEvent.setup()
     const profile = createProfile("one", "First", "https://one.invalid")
+    const controller = createController()
+    controller.updateManagedSiteType = vi.fn()
     render(
       <ApiCredentialProfilesList
         profiles={[profile]}
-        controller={createController()}
+        controller={controller}
       />,
     )
     await user.click(
@@ -663,6 +703,16 @@ describe("ApiCredentialProfilesList endpoint navigation", () => {
     ).toBeVisible()
     await user.keyboard("{Escape}")
     expect(change).toHaveFocus()
+    await user.click(change)
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        current: true,
+      }),
+    )
+    expect(
+      await screen.findByRole("dialog", { name: "Import preview" }),
+    ).toHaveTextContent(SITE_TYPES.NEW_API + " (1)")
+    expect(controller.updateManagedSiteType).not.toHaveBeenCalled()
   })
 
   it("reviews and removes credentials from another endpoint without clearing the current one", async () => {

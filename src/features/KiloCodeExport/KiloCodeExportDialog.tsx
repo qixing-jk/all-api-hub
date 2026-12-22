@@ -18,12 +18,7 @@ import { useKiloCodeExportActions } from "~/features/KiloCodeExport/hooks/useKil
 import { useKiloCodeTokenInventory } from "~/features/KiloCodeExport/hooks/useKiloCodeTokenInventory"
 import { type KiloCodeAccountExportSelection } from "~/features/KiloCodeExport/kiloCodeAccountExport"
 import { KiloCodeExportGuidance } from "~/features/KiloCodeExport/KiloCodeExportGuidance"
-import {
-  canExportToKiloCode,
-  getSiteDisplayName,
-  getTokenLabel,
-  getTokenSelectionKey,
-} from "~/features/KiloCodeExport/presentation"
+import { canExportToKiloCode } from "~/features/KiloCodeExport/presentation"
 import {
   KILO_CODE_ACCOUNT_MODEL_STATUSES,
   useKiloCodeAccountModelDiscovery,
@@ -31,13 +26,13 @@ import {
 import AddTokenDialog from "~/features/TokenProvisioning/creation/AddTokenDialog"
 import { getAccountRuntimeKeyExportId } from "~/services/accounts/keys/accountRuntimeKeys"
 import { compareAccountDisplayNames } from "~/services/accounts/utils/accountDisplayName"
-import { createAccountRuntimeKeyExportSource } from "~/services/accounts/utils/credentialExport"
-import { buildCredentialExportDisplayName } from "~/services/integrations/credentialExport"
 import {
   KILO_CODE_EXPORT_TARGETS,
   type KiloCodeExportTarget,
 } from "~/services/integrations/kiloCode/kiloCodeExport"
 import type { DisplaySiteData, SiteAccount } from "~/types"
+
+import { createKiloCodeAccountSelection } from "./createKiloCodeAccountSelection"
 
 interface KiloCodeExportDialogProps {
   isOpen: boolean
@@ -208,33 +203,9 @@ export function KiloCodeExportDialog({
         )
         if (!token || !canExportToKiloCode(token)) continue
 
-        const selectionId = getTokenSelectionKey(
-          siteId,
-          getAccountRuntimeKeyExportId(token),
+        selections.push(
+          createKiloCodeAccountSelection(site, token, t("common:labels.token")),
         )
-        const tokenName = getTokenLabel(token, t("common:labels.token"))
-        const siteName = getSiteDisplayName(site)
-        const credential = createAccountRuntimeKeyExportSource(site, token, {
-          preferCurrentSecret: true,
-        })
-
-        selections.push({
-          selectionId,
-          credential,
-          sourceSnapshots: [site, token],
-          providerName: buildCredentialExportDisplayName({
-            providerName: siteName,
-            credentialName: tokenName,
-          }),
-          runtimeKey: {
-            accountId: siteId,
-            siteName,
-            baseUrl: credential.baseUrl,
-            tokenId: getAccountRuntimeKeyExportId(token),
-            tokenName,
-            tokenKey: token.secret,
-          },
-        })
       }
     }
 
