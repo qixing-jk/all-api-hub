@@ -1,36 +1,36 @@
-import {
-  createHiyoCheckInStatusEndpoint,
-  HIYO_CHECK_IN_ENDPOINT,
-  resolveHiyoCheckInTimezone,
-} from "~/services/apiService/sub2api/checkin/hiyoCheckInProtocol"
 import { postSub2ApiCheckIn } from "~/services/apiService/sub2api/checkin/mutationRequest"
+import {
+  ROOT_CHECK_IN_ENDPOINT,
+  rootCheckInStatusRoute,
+} from "~/services/apiService/sub2api/checkin/rootCheckInProtocol"
 import {
   executeSub2ApiCheckInWithRecovery,
   type Sub2ApiCheckInRecoveryOptions,
 } from "~/services/apiService/sub2api/checkin/unauthorizedRecovery"
 import { readSub2ApiSessionBindingMismatch } from "~/services/apiService/sub2api/responseError"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
-import { fetchApiResponse } from "~/services/apiTransport/request"
 import type {
   ApiServiceRequest,
   ApiTransportResponse,
 } from "~/services/apiTransport/type"
+import { isRecord } from "~/utils/core/object"
 
+import { ForeignCheckInContractError } from "./foreignCheckInContract"
+import { isHiyoStatus, isYboStatus } from "./rootCheckInStatus"
 import {
   readAuthenticatedCheckInStatus,
   type Sub2ApiCheckInStatusAuth,
 } from "./statusAuthentication"
-
-const toRecord = (value: unknown): Record<string, unknown> | null =>
-  value !== null && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null
+import {
+  getCheckInStatusResponse,
+  type CheckInDiscoveryReads,
+} from "./statusRequest"
 
 const invalidResponse = () =>
   new ApiError(
     "Invalid Hiyo daily check-in response",
     undefined,
-    HIYO_CHECK_IN_ENDPOINT,
+    ROOT_CHECK_IN_ENDPOINT,
     API_ERROR_CODES.JSON_PARSE_ERROR,
   )
 
@@ -40,7 +40,7 @@ function parseData(response: ApiTransportResponse<unknown>) {
     throw new ApiError(
       `Hiyo daily check-in request failed with HTTP ${response.status}`,
       response.status,
-      HIYO_CHECK_IN_ENDPOINT,
+      ROOT_CHECK_IN_ENDPOINT,
       response.status === 401
         ? API_ERROR_CODES.HTTP_401
         : response.status === 403
@@ -51,9 +51,10 @@ function parseData(response: ApiTransportResponse<unknown>) {
       readSub2ApiSessionBindingMismatch(response.body),
     )
   }
-  const envelope = toRecord(response.body)
+  const envelope = response.body
   if (
-    typeof envelope?.code !== "number" ||
+    !isRecord(envelope) ||
+    typeof envelope.code !== "number" ||
     !Number.isFinite(envelope.code) ||
     typeof envelope.message !== "string"
   ) {
@@ -63,13 +64,12 @@ function parseData(response: ApiTransportResponse<unknown>) {
     throw new ApiError(
       "Hiyo daily check-in business error",
       undefined,
-      HIYO_CHECK_IN_ENDPOINT,
+      ROOT_CHECK_IN_ENDPOINT,
       API_ERROR_CODES.BUSINESS_ERROR,
     )
   }
-  const data = toRecord(envelope.data)
-  if (!data) throw invalidResponse()
-  return data
+  if (!isRecord(envelope.data)) throw invalidResponse()
+  return envelope.data
 }
 
 /**
@@ -77,14 +77,7 @@ function parseData(response: ApiTransportResponse<unknown>) {
  * is distinct from bonus claims exposed by the same endpoint and can_claim.
  */
 function parseStatus(data: Record<string, unknown>) {
-  if (
-    typeof data.enabled !== "boolean" ||
-    typeof data.daily_claimed !== "boolean" ||
-    typeof data.daily_available !== "boolean" ||
-    typeof data.can_claim !== "boolean" ||
-    typeof data.tokens_met !== "boolean"
-  )
-    throw invalidResponse()
+  if (!isHiyoStatus(data)) throw invalidResponse()
   return {
     enabled:
       data.enabled &&
@@ -98,15 +91,30 @@ function parseStatus(data: Record<string, unknown>) {
 export async function fetchHiyoDailyCheckInStatus(
   request: ApiServiceRequest,
   auth?: Sub2ApiCheckInStatusAuth,
+  discoveryReads?: CheckInDiscoveryReads,
 ) {
   return readAuthenticatedCheckInStatus(
     request,
-    HIYO_CHECK_IN_ENDPOINT,
+    ROOT_CHECK_IN_ENDPOINT,
     async (authenticatedRequest) => {
-      const response = await fetchApiResponse<unknown>(authenticatedRequest, {
-        endpoint: createHiyoCheckInStatusEndpoint(resolveHiyoCheckInTimezone()),
-        options: { method: "GET", cache: "no-store" },
-      })
+      const response = await getCheckInStatusResponse(
+        authenticatedRequest,
+        rootCheckInStatusRoute(),
+        discoveryReads,
+      )
+      // YBO can omit the success message required by Hiyo.
+      const envelope = response.body
+      if (
+        response.ok &&
+        isRecord(envelope) &&
+        envelope.code === 0 &&
+        isRecord(envelope.data) &&
+        isYboStatus(envelope.data)
+      )
+        throw new ForeignCheckInContractError(
+          ROOT_CHECK_IN_ENDPOINT,
+          envelope.data,
+        )
       return parseStatus(parseData(response))
     },
     auth,
@@ -125,22 +133,21 @@ export async function performHiyoDailyCheckIn(
 ) {
   return executeSub2ApiCheckInWithRecovery(
     request,
-    HIYO_CHECK_IN_ENDPOINT,
+    ROOT_CHECK_IN_ENDPOINT,
     async (authenticatedRequest) => {
       const response = await postSub2ApiCheckIn(
         authenticatedRequest,
-        HIYO_CHECK_IN_ENDPOINT,
+        ROOT_CHECK_IN_ENDPOINT,
         { body: "{}" },
       )
       const data = parseData(response)
-      const status = toRecord(data.status)
       if (
         data.type !== "daily" ||
         typeof data.amount !== "number" ||
         !Number.isFinite(data.amount) ||
         data.amount < 0 ||
-        !status ||
-        !parseStatus(status).checkedInToday
+        !isRecord(data.status) ||
+        !parseStatus(data.status).checkedInToday
       )
         throw invalidResponse()
       return { rewardAmount: data.amount }

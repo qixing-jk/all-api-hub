@@ -1164,6 +1164,7 @@ const ACCOUNT_SITE_DEFINITIONS = [
       "https://api.huihuiyun.top": "/affiliate",
       [LOXO_ORIGIN]: "/check-in",
       [VC_ORIGIN]: VC_CHECK_IN_PAGE_PATH,
+      "https://ybo50.cloud": "/checkin",
       "https://tokenfuture.si": "/custom/public-benefits",
     },
     scopes: ACCOUNT_AND_MANAGED_SCOPES,

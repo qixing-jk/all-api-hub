@@ -226,6 +226,8 @@ interface CheckinAccountResultBase {
   methodId?: string
   /** Local attempt identity, shared by admission waiters; not an upstream grant ID. */
   executionReceiptId?: string
+  /** Normalized site and user of an unresolved claim that cannot be repeated. */
+  pendingClaimIdentity?: string
   /** Local executions whose confirmed awards are retained in this result. */
   awardExecutionReceiptIds?: string[]
   message?: string
@@ -304,6 +306,15 @@ export type CheckinAccountResult = CheckinAccountResultBase &
         reward?: never
       }
   )
+
+/** A non-repeatable admission always has a verified site day, owner and receipt. */
+export type PendingCheckinClaim = CheckinAccountResult & {
+  status: typeof CHECKIN_RESULT_STATUS.UNCERTAIN
+  methodId: string
+  executionReceiptId: string
+  pendingClaimIdentity: string
+  siteDay: string
+}
 
 /**
  * Overall auto check-in execution result
@@ -465,6 +476,8 @@ export interface AutoCheckinStatus {
   lastRunAt?: string // ISO timestamp
   lastRunResult?: AutoCheckinRunResult
   perAccount?: Record<string, CheckinAccountResult>
+  /** Unresolved admissions survive replacement of the displayed account history. */
+  pendingClaims?: PendingCheckinClaim[]
   summary?: AutoCheckinRunSummary
   accountsSnapshot?: AutoCheckinAccountSnapshot[]
 

@@ -3121,7 +3121,9 @@ describe("check-in methods compatibility activation", () => {
     async (_name, revalidateAccount): Promise<void> => {
       const registration = getNewApiExecutionRegistration()
       const account = createUnrecordedMethodAccount()
-      vi.spyOn(registration.provider, "detect").mockResolvedValue({
+      const detect = mockNewApiExecutionDetection(
+        registration.provider,
+      ).mockResolvedValue({
         detection: {
           outcome: "matched",
           evidence: { source: "probe", observedAt: 400 },
@@ -3136,6 +3138,7 @@ describe("check-in methods compatibility activation", () => {
         revalidateAccount,
       })
 
+      expect(detect).toHaveBeenCalledOnce()
       expect(result).toEqual({
         kind: "blocked",
         reason: "account_unavailable",

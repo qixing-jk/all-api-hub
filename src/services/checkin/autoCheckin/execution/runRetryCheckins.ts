@@ -19,6 +19,7 @@ import {
   buildSkippedSnapshotResult,
   isSuccessfulCheckinStatus,
   recalculateSummaryFromResults,
+  remainingPendingClaims,
   selectCurrentRunResults,
   updateSnapshotWithResult,
 } from "~/services/checkin/autoCheckin/execution/runResults"
@@ -195,6 +196,7 @@ export async function runRetryCheckins(
         current?.perAccount,
         updates,
         changedSubjects,
+        attemptedAccounts,
       )
       const perAccount: Record<string, CheckinAccountResult> = {
         ...(current?.perAccount ?? {}),
@@ -230,6 +232,11 @@ export async function runRetryCheckins(
           lastRunAt: new Date().toISOString(),
           lastRunResult: getAutoCheckinRunResultFromSummary(summary),
           perAccount,
+          pendingClaims: remainingPendingClaims(
+            current?.pendingClaims,
+            updates,
+            attemptedAccounts,
+          ),
           summary,
           accountsSnapshot: nextSnapshots,
           retryState: nextRetryState,

@@ -298,6 +298,8 @@ export async function discoverCheckInMethods(
   const statuses: Partial<Record<CheckInMethodId, CheckInMethodStatus>> = {}
   const timedOutMethodIds: CheckInMethodId[] = []
 
+  const discoveryReads: AutoCheckinProviderReadContext["discoveryReads"] =
+    new Map()
   const results = await Promise.all(
     registrations.map(async (registration) => {
       const now = Date.now()
@@ -317,6 +319,7 @@ export async function discoverCheckInMethods(
         input.signal.addEventListener("abort", onAbort, { once: true })
       }
       const context: AutoCheckinProviderReadContext = {
+        discoveryReads,
         account: input.account,
         ...(input.request ? { request: input.request } : {}),
         observedAt,

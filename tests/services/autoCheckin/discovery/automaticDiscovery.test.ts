@@ -772,7 +772,7 @@ describe("automatic check-in preparation", () => {
     const started = createDeferred<void>()
     atIndex(detectors, 0).mockImplementation(() => {
       started.resolve()
-      return new Promise<never>(() => {})
+      return new Promise<CheckInMethodDetection>(() => {})
     })
     const pending = prepare(account)
     await started.promise

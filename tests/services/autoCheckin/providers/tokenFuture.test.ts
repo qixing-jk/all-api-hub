@@ -174,20 +174,26 @@ describe("TokenFuture selected check-in", () => {
     expect(fetchApiResponse).not.toHaveBeenCalled()
   })
 
+  async function preparePreviousDayProof() {
+    const site = account()
+    const fetchResponse = vi.mocked(fetchApiResponse)
+    fetchResponse.mockResolvedValueOnce(response(status()))
+    const statusProof = await tokenFutureProvider.getStatus!({
+      account: site,
+      observedAt: Date.now(),
+    })
+    if (statusProof?.outcome !== CHECK_IN_METHOD_STATUS_OUTCOMES.Known)
+      throw new Error("Expected an authoritative status proof")
+    fetchResponse.mockClear()
+    vi.setSystemTime(new Date("2026-11-29T16:00:01Z"))
+    return { site, fetchResponse, statusProof }
+  }
+
   it.each([true, false])(
     "uses fresh eligibility after reset when the site is already checked=%s",
     async (checked) => {
-      const site = account()
-      const fetchResponse = vi.mocked(fetchApiResponse)
-      fetchResponse.mockResolvedValueOnce(response(status()))
-      const statusProof = await tokenFutureProvider.getStatus!({
-        account: site,
-        observedAt: Date.now(),
-      })
-      if (statusProof?.outcome !== CHECK_IN_METHOD_STATUS_OUTCOMES.Known)
-        throw new Error("Expected an authoritative status proof")
-      fetchResponse.mockClear()
-      vi.setSystemTime(new Date("2026-11-29T16:00:01Z"))
+      const { site, fetchResponse, statusProof } =
+        await preparePreviousDayProof()
       fetchResponse.mockResolvedValueOnce(
         response({
           ...status(checked),
@@ -210,6 +216,29 @@ describe("TokenFuture selected check-in", () => {
       ).toEqual(["GET"])
     },
   )
+
+  it("claims once on fresh next-day eligibility without a scheduler lifecycle", async () => {
+    const { site, fetchResponse, statusProof } = await preparePreviousDayProof()
+    const day = "2026-11-30"
+    fetchResponse
+      .mockResolvedValueOnce(response({ ...status(), server_date: day }))
+      .mockImplementationOnce(async (_, options) => {
+        await options.beforeDispatch?.()
+        return response({
+          already_checked_in: false,
+          record: { date: day, amount: "1.00" },
+        })
+      })
+    await expect(
+      tokenFutureProvider.checkIn(site, { ...context(), statusProof }),
+    ).resolves.toMatchObject({
+      status: "success",
+      confirmation: { kind: "response", completedAt: Date.now() },
+    })
+    expect(
+      fetchResponse.mock.calls.map(([, opts]) => opts.options?.method),
+    ).toEqual(["GET", "POST"])
+  })
 
   it("keeps duplicate receipts free of newly granted rewards", async () => {
     vi.mocked(fetchApiResponse).mockImplementation(async (request, options) => {
