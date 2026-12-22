@@ -411,9 +411,13 @@ describe("useRepairMissingKeysJob", () => {
     await waitFor(() => expect(result.current.progress).toEqual(terminal))
     expect(trackProductAnalyticsActionCompletedMock).toHaveBeenCalledOnce()
     rerender({ isOpen: false })
-    await act(async () => {
-      rerender({ isOpen: true })
+    const newer = { ...terminal, updatedAt: 30 }
+    sendAccountKeyRepairMessageMock.mockResolvedValue({
+      success: true,
+      data: newer,
     })
+    rerender({ isOpen: true })
+    await waitFor(() => expect(result.current.progress).toEqual(newer))
     expect(trackProductAnalyticsActionCompletedMock).toHaveBeenCalledOnce()
   })
 
@@ -876,6 +880,48 @@ describe("useRepairMissingKeysJob", () => {
     })
   })
 
+  it("tracks an unsuccessful start after close without showing an error in the hidden dialog", async () => {
+    const gate = createDeferred<void>()
+    const previous = buildProgress({
+      state: ACCOUNT_KEY_REPAIR_JOB_STATES.Completed,
+    })
+    sendAccountKeyRepairMessageMock.mockImplementation(async (type) => {
+      if (type === AccountKeyRepairMessageTypes.Start) {
+        await gate.promise
+        return { success: false, error: "repair_interrupted" }
+      }
+      return { success: true, data: previous }
+    })
+    const { result, rerender } = renderHook(
+      ({ isOpen }) =>
+        useRepairMissingKeysJob({
+          accounts: [buildAccount()],
+          isOpen,
+          startOnOpen: false,
+          t: testI18n.t,
+        }),
+      { initialProps: { isOpen: true } },
+    )
+    await waitFor(() => expect(result.current.progress).toEqual(previous))
+    let pending!: Promise<void>
+    act(() => {
+      pending = result.current.handleStartAudit()
+    })
+    rerender({ isOpen: false })
+    await act(async () => {
+      gate.resolve()
+      await pending
+    })
+    expect(result.current.error).toBe("")
+    expect(result.current.progress).toEqual(previous)
+    expect(trackProductAnalyticsActionStartedMock).not.toHaveBeenCalled()
+    expect(
+      trackProductAnalyticsActionCompletedMock,
+    ).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ result: PRODUCT_ANALYTICS_RESULTS.Failure }),
+    )
+  })
+
   it("ignores duplicate start requests while a start is already in flight", async () => {
     let resolveStart:
       | ((value: { success: true; data: AccountKeyRepairProgress }) => void)
@@ -1093,10 +1139,13 @@ describe("useRepairMissingKeysJob", () => {
         : previous
       let finish!: () => void
       sendAccountKeyRepairMessageMock.mockImplementation(async (type) => {
-        if (type === AccountKeyRepairMessageTypes.Start)
+        if (type === AccountKeyRepairMessageTypes.Start) {
           await new Promise<void>((resolve) => {
             finish = resolve
           })
+          if (!admitted)
+            return { success: false, error: "repair_start_cancelled" }
+        }
         return {
           success: true,
           data:

@@ -182,7 +182,7 @@ class AccountKeyRepairRunner {
         restored.interrupted &&
         restored.results.some(hasUncertainRepairWrite)
       )
-        return restored
+        throw new Error("repair_interrupted")
     }
     // A terminal broadcast can make the retry button available before the
     // runner's finally block releases its reservation.
@@ -210,7 +210,7 @@ class AccountKeyRepairRunner {
         timeoutMs: ACCOUNT_KEY_REPAIR_STEP_TIMEOUT_MS,
       },
     ).catch((error: unknown) => ({ error }))
-    if (pending.aborted) return this.getProgress()
+    if (pending.aborted) throw new Error("repair_start_cancelled")
     // Never replace a job accepted while this request was reading storage.
     // Keep selection validation and reservation synchronous from here to begin.
     if (this.currentRun || this.progressStore.current !== source) {

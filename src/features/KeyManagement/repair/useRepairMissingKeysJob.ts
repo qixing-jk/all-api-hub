@@ -263,6 +263,7 @@ export function useRepairMissingKeysJob({
       setIsStarting(true)
       setFailure(null)
       const reportStartFailure = () => {
+        if (startRequestIdRef.current !== requestId) return
         void trackProductAnalyticsActionCompleted({
           ...repairMissingKeysAnalyticsContext,
           result: PRODUCT_ANALYTICS_RESULTS.Failure,
@@ -272,10 +273,7 @@ export function useRepairMissingKeysJob({
             accountsRef.current,
           ),
         })
-        if (
-          isDialogOpenRef.current &&
-          startRequestIdRef.current === requestId
-        ) {
+        if (isDialogOpenRef.current) {
           setFailure(REPAIR_JOB_FAILURES.Start)
         }
       }

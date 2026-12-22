@@ -1480,22 +1480,50 @@ describe("accountKeyRepair", () => {
     }
   })
 
+  it("rejects a pending recovery cancelled by another dialog and retains the source", async () => {
+    const { accountKeyRepairRunner: runner } = await loadRepair()
+    const account = buildRepairAccount("resuming", SITE_TYPES.NEW_API)
+    mocks.getAllAccounts.mockResolvedValue([account])
+    mocks.openKeyResources.mockImplementationOnce(
+      () => new Promise<never>(() => {}),
+    )
+    const source = await runner.start()
+    await vi.waitFor(() =>
+      expect(mocks.openKeyResources).toHaveBeenCalledOnce(),
+    )
+    await runner.cancel()
+    const slow = createDeferred<SiteAccount[]>()
+    mocks.getAllAccounts.mockClear().mockReturnValueOnce(slow.promise)
+    const pending = runner.start({
+      sourceJobId: source.jobId,
+      accountIds: [account.id],
+    })
+    await vi.waitFor(() => expect(mocks.getAllAccounts).toHaveBeenCalledOnce())
+    const rejected = expect(pending).rejects.toThrow("repair_start_cancelled")
+    const { data } = await runner.cancel()
+    slow.resolve([account])
+    await rejected
+    expect(data.jobId).toBe(source.jobId)
+    expect(data.resumableAccounts).toMatchObject([{ accountId: account.id }])
+    expect(mocks.openKeyResources).toHaveBeenCalledOnce()
+  })
+
   it("cancels account loading before an accepted start and ignores a late read", async () => {
     const { accountKeyRepairRunner: runner } = await loadRepair()
     const slow = createDeferred<SiteAccount[]>()
     mocks.getAllAccounts.mockReturnValueOnce(slow.promise)
     const pending = runner.start()
-    await vi.waitFor(() => expect(mocks.getAllAccounts).toHaveBeenCalledOnce())
-    const { data } = await runner.cancel()
     const settled = vi.fn()
     void pending.then(settled, settled)
+    await vi.waitFor(() => expect(mocks.getAllAccounts).toHaveBeenCalledOnce())
+    const { data } = await runner.cancel()
     try {
       await vi.waitFor(() => expect(settled).toHaveBeenCalledOnce(), {
         timeout: 400,
       })
     } finally {
       slow.resolve([buildRepairAccount("late", SITE_TYPES.NEW_API)])
-      await pending.catch(() => undefined)
+      await expect(pending).rejects.toThrow("repair_start_cancelled")
     }
     expect(await runner.getProgress()).toMatchObject({
       state: data.state,
@@ -1819,8 +1847,10 @@ describe("accountKeyRepair", () => {
         const loading = restarted.accountKeyRepairRunner.getProgress()
         const started = restarted.accountKeyRepairRunner.start()
         progress = await loading
-        expect((await started).jobId).toBe(progress.jobId)
-        expect((await started).interrupted).toBe(true)
+        await expect(started).rejects.toThrow("repair_interrupted")
+        expect(await restarted.accountKeyRepairRunner.getProgress()).toEqual(
+          progress,
+        )
         if (reason !== "worker loss") {
           expect(progress.finishedAt).toEqual(
             reason === "older worker cancellation" ? 123 : expect.any(Number),
