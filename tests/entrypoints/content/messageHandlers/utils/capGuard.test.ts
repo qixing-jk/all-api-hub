@@ -14,6 +14,19 @@ describe("capGuard", () => {
   })
 
   describe("detectCapChallengePage", () => {
+    it("keeps an explicit clearance endpoint even inside a sign-in form", () => {
+      const originalUrl = location.href
+      try {
+        history.replaceState(null, "", "/sign-in")
+        document.body.innerHTML =
+          '<form><input type="password"><cap-widget data-cap-api-endpoint="/cap/__cap_clearance/"></cap-widget></form>'
+        expect(detectCapChallengePage().reasons).toContain(
+          "cap-clearance-endpoint",
+        )
+      } finally {
+        history.replaceState(null, "", originalUrl)
+      }
+    })
     it("leaves the inline sign-in widget to the form but still detects a clearance checkpoint", () => {
       const originalUrl = location.href
       try {

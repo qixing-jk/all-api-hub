@@ -37,6 +37,7 @@ export const capWidget = {
   provider: PAGE_VERIFICATION_PROVIDERS.Cap,
   selector: "cap-widget",
   endpointAttribute: "data-cap-api-endpoint",
+  clearanceMarker: "__cap_clearance",
   verified: NATIVE_PROOF_STATES.Done,
   state: (element: Element) =>
     element.shadowRoot?.querySelector(".captcha")?.getAttribute("data-state"),
@@ -104,7 +105,9 @@ export function isSignInCapWidget(element: Element): boolean {
   try {
     const url = new URL(endpoint, location.href)
     return (
-      url.origin === location.origin && /^\/cap\/[^/]+\/?$/.test(url.pathname)
+      url.origin === location.origin &&
+      !url.pathname.includes(capWidget.clearanceMarker) &&
+      /^\/cap\/[^/]+\/?$/.test(url.pathname)
     )
   } catch {
     return false

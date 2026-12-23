@@ -198,10 +198,46 @@ describe("New API sign-in verification", () => {
       expect.objectContaining({
         provider: "cap",
         status: "timeout",
-        assistDelivered: false,
+        assistActive: false,
       }),
     )
   })
+
+  it.each([true, false])(
+    "does not duplicate a reminder still in flight after Cap disappears (Turnstile present: %s)",
+    async (withTurnstile) => {
+      const { panel, widget } = mountWidget()
+      if (withTurnstile)
+        document.body.insertAdjacentHTML(
+          "beforeend",
+          '<div class="cf-turnstile"></div>',
+        )
+      const reminders = vi.fn()
+      vi.mocked(sendRuntimeMessage).mockImplementation(async (message) => {
+        if (
+          (message as { action: string }).action ===
+          RuntimeActionIds.TurnstileRequestUserAssist
+        ) {
+          reminders()
+          await new Promise((resolve) => setTimeout(resolve, 20_000))
+          return { presented: true }
+        }
+        return { success: true, token: null }
+      })
+      const response = waitForProof(location.origin, true)
+      await vi.advanceTimersByTimeAsync(250)
+      panel.dataset.state = "error"
+      await vi.advanceTimersByTimeAsync(500)
+      expect(reminders).toHaveBeenCalledOnce()
+      widget.remove()
+      await vi.advanceTimersByTimeAsync(15_000)
+      expect(reminders).toHaveBeenCalledOnce()
+      expect(response).toHaveBeenCalledWith(
+        expect.objectContaining({ provider: "cap", assistActive: true }),
+      )
+      await vi.advanceTimersByTimeAsync(6000)
+    },
+  )
 
   it.each([true, false])(
     "shares delivered assistance between Cap and Turnstile (Cap presented: %s)",
@@ -228,7 +264,7 @@ describe("New API sign-in verification", () => {
       await vi.advanceTimersByTimeAsync(150_000)
       expect(reminders).toHaveBeenCalledTimes(presented ? 1 : 2)
       expect(response).toHaveBeenCalledWith(
-        expect.objectContaining({ assistDelivered: true }),
+        expect.objectContaining({ assistActive: true }),
       )
     },
   )

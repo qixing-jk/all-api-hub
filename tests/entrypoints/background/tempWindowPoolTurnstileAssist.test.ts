@@ -453,7 +453,7 @@ describe("tempWindowPool Turnstile assist turns", () => {
     contentWaits.get(tabId)!.resolve({
       success: true,
       provider: fallback ? undefined : PAGE_VERIFICATION_PROVIDERS.Cap,
-      ...(fallback === "same tab" || !token ? { assistDelivered: false } : {}),
+      ...(fallback === "same tab" || !token ? { assistActive: false } : {}),
       status: token
         ? TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained
         : TEMP_WINDOW_TURNSTILE_STATUSES.Timeout,
@@ -471,7 +471,7 @@ describe("tempWindowPool Turnstile assist turns", () => {
     expect(respond).toHaveBeenCalledWith(
       expect.objectContaining({
         success: false,
-        turnstile: expect.objectContaining({ assistDelivered: false }),
+        turnstile: expect.objectContaining({ assistActive: false }),
         transportLifecycle: {
           upstreamRequestDispatched: false,
           upstreamResponseReceived: false,

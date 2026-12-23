@@ -115,8 +115,8 @@ export type TempWindowTurnstileStatus =
   (typeof TEMP_WINDOW_TURNSTILE_STATUSES)[keyof typeof TEMP_WINDOW_TURNSTILE_STATUSES]
 
 export interface TempWindowTurnstileMeta {
-  /** Whether a reminder reached the user during the Cap and Turnstile waits. */
-  assistDelivered?: boolean
+  /** A reminder is in flight or has reached the user during the Cap and Turnstile waits. */
+  assistActive?: boolean
   provider?: TurnstileTokenWaitResult["provider"]
   /** Admitted handoff to the verification tab, excluding unavailable receivers. */
   replayDispatchedAt?: number

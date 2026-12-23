@@ -161,8 +161,8 @@ export type TurnstileTokenWaitStatus =
  * message boundaries.
  */
 export type TurnstileTokenWaitResult = {
-  /** Set only after a tokenless sign-in Cap attempt, including same-page fallback. */
-  assistDelivered?: boolean
+  /** Pending or delivered reminder after a tokenless Cap, including same-page fallback. */
+  assistActive?: boolean
   /** New API uses the same request field for Cap and Turnstile. */
   provider?: typeof PAGE_VERIFICATION_PROVIDERS.Cap
   status: TurnstileTokenWaitStatus

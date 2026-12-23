@@ -52,10 +52,13 @@ export function handleWaitForTurnstileToken(
 ) {
   const perform = async () => {
     try {
-      let assistDelivered = false
-      const userAssist = createTurnstileUserAssist(request.requestId, () => {
-        assistDelivered = true
-      })
+      let assistActive = false
+      const userAssist = createTurnstileUserAssist(
+        request.requestId,
+        (active) => {
+          assistActive = active
+        },
+      )
       const cap =
         request.signInCapOrigin &&
         request.preTrigger?.kind === TURNSTILE_PRE_TRIGGER_KINDS.None
@@ -79,14 +82,20 @@ export function handleWaitForTurnstileToken(
             ...(request.expectTurnstile === true
               ? { expectTurnstile: true }
               : {}),
-            allowManualVerification: assistDelivered
-              ? false
-              : request.allowManualVerification,
-            userAssist,
+            allowManualVerification: request.allowManualVerification,
+            // The Cap widget can disappear before its reminder receives a reply.
+            // Check at presentation time so a rejected reminder remains retryable.
+            userAssist: cap
+              ? {
+                  ...userAssist,
+                  requestAssist: () =>
+                    assistActive ? false : userAssist.requestAssist(),
+                }
+              : userAssist,
           })
       const result =
         cap && !cap.token
-          ? { ...(proof.token ? proof : cap), assistDelivered }
+          ? { ...(proof.token ? proof : cap), assistActive }
           : proof
 
       logger.debug("Turnstile token wait completed", {

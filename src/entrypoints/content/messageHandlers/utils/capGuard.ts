@@ -108,7 +108,7 @@ export function detectCapChallengePage(): CapChallengeDetection {
     reasons.push("cap-api-endpoint")
   }
 
-  if (apiEndpoint && apiEndpoint.includes("__cap_clearance")) {
+  if (apiEndpoint && apiEndpoint.includes(capWidget.clearanceMarker)) {
     score += 1
     reasons.push("cap-clearance-endpoint")
   }

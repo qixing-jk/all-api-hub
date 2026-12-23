@@ -14,7 +14,7 @@ import type { TurnstileUserAssist } from "./turnstileGuard"
  */
 export function createTurnstileUserAssist(
   requestId?: string,
-  onPresented?: () => void,
+  onAssistActive?: (active: boolean) => void,
 ): TurnstileUserAssist {
   return {
     autoAttemptMs: TURNSTILE_DEFAULT_WAIT_TIMEOUT_MS,
@@ -22,6 +22,7 @@ export function createTurnstileUserAssist(
     pageTokenIntervalMs: TURNSTILE_PAGE_API_POLL_MS,
     requestAssist: async () => {
       let presented: boolean
+      onAssistActive?.(true)
       try {
         const response = await sendRuntimeMessage<{ presented?: boolean }>({
           action: RuntimeActionIds.TurnstileRequestUserAssist,
@@ -31,8 +32,10 @@ export function createTurnstileUserAssist(
       } catch {
         presented = false
       }
-      if (!presented) return false
-      onPresented?.()
+      if (!presented) {
+        onAssistActive?.(false)
+        return false
+      }
       // Loaded lazily so content-script UI setup is not pulled into node tests.
       const { showTurnstileManualAssistToast } =
         await import("~/entrypoints/content/shieldBypassAssist/utils/shieldBypassToasts")

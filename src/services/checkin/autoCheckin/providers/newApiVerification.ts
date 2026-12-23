@@ -254,13 +254,13 @@ async function runAssistedAttempt(input: {
   assistedParams: AssistedParams
   beforeFetchDispatch?: () => Promise<void>
   useIncognito: boolean
-  afterCap?: { assistDelivered: boolean }
+  afterCap?: { assistActive: boolean }
   responseMessage: string
 }): Promise<AssistedAttempt> {
   const request = {
     ...input.assistedParams,
     ...(input.afterCap ? { allowSignInCap: false, afterSignInCap: true } : {}),
-    allowManualVerification: input.afterCap?.assistDelivered
+    allowManualVerification: input.afterCap?.assistActive
       ? false
       : await resolveVerificationContinuation(input.account.checkIn ?? {}),
     ...(input.useIncognito ? { useIncognito: true } : {}),
@@ -358,9 +358,12 @@ function hasDecisiveAssistedResult(attempt: AssistedAttempt): boolean {
     return true
   const verification = response?.turnstile
   if (verification?.provider === PAGE_VERIFICATION_PROVIDERS.Cap) {
-    // Only the tokenless timeout path proves that no claim was dispatched.
+    // Automatic verification in another context can still work with reminders
+    // disabled. Both outcomes require proof of non-dispatch.
     return (
-      verification.status !== TEMP_WINDOW_TURNSTILE_STATUSES.Timeout ||
+      (verification.status !== TEMP_WINDOW_TURNSTILE_STATUSES.Timeout &&
+        verification.status !==
+          TEMP_WINDOW_TURNSTILE_STATUSES.ManualRequired) ||
       verification.replayDispatchedAt !== undefined ||
       response?.transportLifecycle?.upstreamRequestDispatched !== false
     )
@@ -457,13 +460,12 @@ export async function resolveAssistedCheckinResult(params: {
   const fallback = await runAssistedAttempt({
     ...attemptInput,
     useIncognito: !useIncognito,
-    // A proven pre-dispatch Cap timeout permits the original regular-context
+    // A proven pre-dispatch Cap failure permits the original regular-context
     // Turnstile path, without another Cap activation or duplicate reminder.
     afterCap:
       initial.response.turnstile?.provider === PAGE_VERIFICATION_PROVIDERS.Cap
         ? {
-            assistDelivered:
-              initial.response.turnstile.assistDelivered === true,
+            assistActive: initial.response.turnstile.assistActive === true,
           }
         : undefined,
   })
