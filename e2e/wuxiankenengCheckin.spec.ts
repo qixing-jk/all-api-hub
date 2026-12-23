@@ -646,7 +646,11 @@ test("Wuxiankeneng discovers and runs the seven-day check-in", async ({
         await detect.evaluate((button) =>
           button.scrollIntoView({ block: "center", inline: "nearest" }),
         )
-        await expect(dialog).toBeInViewport({ ratio: 0.99 })
+        // The transparent positioner can extend into the scrollbar gutter.
+        const panel = dialog.getByTestId(
+          ACCOUNT_MANAGEMENT_TEST_IDS.accountDialog,
+        )
+        await expect(panel).toBeInViewport({ ratio: 0.99 })
         expect(
           await dialog.evaluate((el) => el.scrollWidth - el.clientWidth),
         ).toBeLessThanOrEqual(1)
