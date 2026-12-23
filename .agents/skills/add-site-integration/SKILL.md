@@ -1,6 +1,6 @@
 ---
 name: add-site-integration
-description: Add or extend account, managed-site or check-in integrations, improve native editors or compare their UX, or decide site-type boundaries. Uses scoped capability and workflow checks; not isolated bug fixes.
+description: Add or extend account, managed-site or check-in integrations, fix site-specific check-in, improve native editors or compare their UX, or decide site-type boundaries. Excludes other isolated fixes.
 ---
 
 # Add Site Integration
@@ -17,12 +17,12 @@ Keep one entrypoint for shared evidence, authentication, and validation decision
 | Automatic account detection or credential-completion guidance | [Detection outcome acceptance](references/integration-acceptance.md#accept-the-intended-detection-outcome) | Defines expected fields, missing credentials, guidance and next action for each site/auth state before testing |
 | Management/admin site: connect, channels, providers, native resources | [Managed sites](references/managed-sites.md) and [management checklist](references/managed-site-checklist.md) | Owns admin scopes and resource operations; assessed separately from account capabilities |
 | Add, extend or compare a native editor, including existing integrations | [Native editor task design](references/native-editor-parity.md) and the relevant account/managed checklist | Establishes common tasks and product choices before choosing fields and layout |
-| Check-in for a new or existing site | [Check-in](references/check-in.md) | Owns read-only discovery, execution, day/status semantics, and rewards |
+| Site-specific check-in additions and fixes | [Check-in](references/check-in.md) | Start with the original report and extension reproduction. For isolated fixes use this reference directly with the owning code and tests, skipping the full integration checklist. |
 | Deployment investigation, retained artifacts, or live validation | [Evidence and validation](references/evidence-and-validation.md), including [coverage before execution](references/evidence-and-validation.md#coverage-before-execution) | Full scoped scenario inventory, execution and coverage closure; shared evidence and reproducible test infrastructure |
 | CDP/UI validation and visual handoff | [Visual previews](references/visual-previews.md) and the project live-extension skill | Shows the actual current-worktree result alongside assertions |
 | Final acceptance of user-facing integration or editor changes | [Independent integration acceptance](references/integration-acceptance.md) | Reviews native task coverage, reachable actions and displayed meaning independently of implementation claims |
 
-For combined scopes, compose the relevant workflows and reuse captured contracts. For check-in-only work on a registered site, confirm its existing type/auth contract and update only check-in capabilities and consumers; skip unrelated onboarding, key management, and managed-site work. Split these into independent skills only if their invocation or shared workflow actually diverges; separate references already keep loading selective.
+For combined scopes, compose the relevant workflows and reuse captured contracts. For check-in-only work on a registered site, confirm its existing type/auth contract and update only check-in capabilities and consumers; skip unrelated onboarding, key management, and managed-site work. The [check-in workflow](references/check-in.md) takes precedence over general public documentation and screenshot requirements for this scope. Split these into independent skills only if their invocation or shared workflow actually diverges; separate references already keep loading selective.
 
 Before choosing the adaptation, investigate the official experience and the closest project workflow for the scoped user tasks. Apply [product guidance](../../../docs/agents/product.md#integration-defaults-validation-and-ui) to distinguish backend constraints from product choices and design a consistent, useful extension experience. Record the intended outcomes and tradeoffs in the task spec, then validate the delivered result against them.
 

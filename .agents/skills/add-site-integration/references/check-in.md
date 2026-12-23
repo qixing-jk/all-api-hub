@@ -1,8 +1,27 @@
 # Site-specific check-in workflow
 
-Use when adding a check-in method, including to an already-supported site. Confirm existing site identity/authentication and reuse it; check-in does not require a new site type or unrelated account/managed capability changes.
+Use for new methods and isolated site-specific fixes. For a fix, start with the affected code and tests and follow the relevant steps here. For additions, track each capability and its adaptation rationale or evidence-backed exclusion in the existing [check-in checklist](capability-assessment.md#check-in-adaptation) and handoff table.
 
-Use the [completeness checklist and handoff table](capability-assessment.md) to assess candidate/source eligibility, read-only discovery, status readback, execution, duplicate/uncertain results, day boundaries, rewards and UI feedback separately. Give each part an adaptation reason or an evidence-backed exclusion; distinguish deployment disablement from upstream absence and a registered candidate from a ready method.
+## Reproduce the reported path first
+
+Read the original reports, follow-up comments and relevant attachments. Cite each source and preserve differences between reports. Record which clues guided the investigation, which were ruled out and why, and which remain open. Treat editable feedback as a starting point. Mark missing facts unknown.
+
+Compare each run with the reported conditions in the task record.
+
+- Record the entry domain, redirects, final origin, browser and extension versions, draft or saved account, authentication method, account refresh result and time.
+- Check the current account and global automatic check-in switches, candidate methods and discovery results, selection mode and selected method. Keep partial scans distinct from negative results. Preserve relevant request counts, sources and response differences even on the same route.
+- Trace linked history separately by time, method, manual or scheduled trigger, result and reason. A feedback entry point cannot identify the execution trigger. Do not project current settings onto earlier attempts or attach unrelated history to a draft.
+
+Prefer reproducing the user's steps in the installed extension under the original conditions. Check access, site rules, eligibility and the site-day window early. Record the initial state without spending the day's claim on baseline reproduction. If a condition must change, keep a matching control where possible and say what the substitute can establish.
+
+## Choose the scope
+
+Assess site identity, account refresh, discovery, selection and execution independently. Keep `unknown` local to the observation and distinguish [intent, readiness and outcome](../../../../CONTEXT.md#relationships).
+
+- **Unknown site type.** Check for missed recognition of an [existing type](../../../../docs/agents/site-integrations.md#site-types-and-upstream-relationships) using the actual origins, identity, authentication and balance contracts. If compatible, restore recognition first and retest existing methods. Consider a new base adapter only for a distinct account protocol. Leave the type unresolved if evidence is insufficient.
+- **Known type.** Locate the first affected step. Distinguish no matching method, disabled automation, no selection, failed execution and unconfirmed readback. Verify disabled deployment, account eligibility and upstream absence separately. Branding, a single HTTP 200 or a generic error cannot establish compatibility.
+
+Reuse shared controls and messages. Keep verified protocol differences in the owning adapter or method. For check-in alone, leave `docs/docs/**` and READMEs unchanged unless explicitly requested. Remove task-introduced documentation drift, one-site UI branches, announcements or warnings from the diff. Apply normal catalog rules to separately scoped site support.
 
 ## Establish discovery, status and execution separately
 
@@ -24,8 +43,24 @@ Keep points, expiring bonus credit, subscription allowance and cash balance dist
 
 Set `AutoCheckinProviderOutcome.reward` from the granted amount using the existing `readQuotaReward` or `readUsdReward` helper for verified monetary units. For a balance-equivalent native asset without a cash conversion, retain the atomic `amount` and explicit `asset` in the native reward variant. Leave it unset when the response has no authoritative amount; do not substitute a usual award or estimated balance delta. Record the source field, unit and supporting evidence in the current task's spec/evidence index.
 
-## Validate and hand off
+## Verify the candidate
 
-Start with focused failing tests for the actual discovery/transport/provider and affected consumers, including missing credentials without recovery side effects, duplicate result, uncertainty, cancellation and reward semantics where applicable. Then exercise the authorized real deployment or self-hosted backend. Explain whether discovery is structurally reusable or hostname-specific and name the observed deployment/version.
+Start implementation with focused failing tests for the affected discovery, provider, transport and consumers. Cover missing credentials without recovery side effects, duplicates, uncertainty, cancellation and rewards where applicable. Explain whether discovery is structurally reusable or hostname-specific.
 
-Persist the probe and site-specific CDP flow. Show the detected method and relevant status/result UI using [visual previews](visual-previews.md); include live protocol evidence and identify any fresh-grant path that could not be exercised. Check-in rewards generally cannot be rolled back, so record the real account change instead of claiming resource cleanup restored it.
+As soon as the candidate runs, verify the worktree build via CDP on the real deployment with an authorized logged-in session. Follow [live extension automation](../../live-extension-ui-automation/SKILL.md) from the normal extension entry point and [persist the probe and flow](evidence-and-validation.md#persist-probes-and-cdp-automation). Use an isolated profile and keep any authorized daily-browser session transfer read-only at the source. Claim only within site rules and authorization, in a natural eligible window. If login, a saved account or eligibility is missing, identify the minimum step needed and continue independent checks.
+
+## Report verified outcomes and gaps
+
+**Start with whether the user can complete check-in in the extension, on which tested revision/build, and where verification stops.** Fold applicable rows into the existing [acceptance record](../../../../docs/agents/task-acceptance.md#account-for-the-behavior-changes). Link each decisive claim to sanitized evidence from the same attempt, with the date, deployment/version, tested conditions and differences from the current candidate.
+
+| User path | Report or baseline | Candidate extension evidence | Limits and next step |
+| --- | --- | --- | --- |
+| Detect and save | Identity, draft and settings | Detected type and method, selection and switches before save and after reopening | Changed origin, browser, auth or settings |
+| Read and execute | Site day, initial status, eligibility and trigger | Relevant wait, prompt, intervention, submission count and result. For manual guidance, follow the actual entry and verify the return state. | Blocker and recovery action |
+| Read back and repeat | Original receipt or uncertainty | Site and extension history, confirmed reward or balance change, additional submissions on a safe same-day repeat | Unproven grant, amount or repeat behavior |
+
+Separate extension runs from direct protocol calls, manual website actions and mocks. A restricted account proves only the restriction and an already-checked skip proves only the skip. Require direct evidence for credited amounts, scheduled first claims, consecutive days and resolution in the reported browser. Record irreversible changes.
+
+For unchanged UI, a brief sanitized timeline normally suffices. For changed UI, include key [before/after previews](visual-previews.md). Follow [evidence retention](../../../../docs/agents/issue-tracker.md#retention-and-cleanup). Open each retained or attached copy and check that its evidence remains readable without the original worktree. Keep full logs, credentials and private account data out of the handoff.
+
+At [independent review](integration-acceptance.md), compare the original reports, implementation claims and actual run evidence. Before release, compare the tested commit with the candidate and justify reuse against behavior, build inputs and environment. Rerun affected steps after changes. Missing critical live extension evidence leaves acceptance incomplete. Mark paths partial or unverified with the next action, responsible party and condition for retesting. Review, release authorization and verification of the released build are separate decisions.

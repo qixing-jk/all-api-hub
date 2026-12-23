@@ -18,7 +18,8 @@ Single-context layout: read root `CONTEXT.md` and root `docs/adr/` when present.
 
 Read only the guidance relevant to the current task; reuse unchanged material already read. These links are task routes, not a startup reading list.
 
-- Adding or extending account/managed site support, improving a native editor or comparing its UX, adding site-specific check-in, or deciding site-type boundaries: use the project [`add-site-integration` skill](.agents/skills/add-site-integration/SKILL.md) and only its relevant workflow references. The [integration guide](docs/agents/site-integrations.md) explains type relationships, links upstream material and locates code/documentation owners; for an isolated bug fix, start with the owning adapter and tests.
+- For site-specific check-in additions and isolated fixes, follow the [check-in workflow](.agents/skills/add-site-integration/references/check-in.md) from the original report through extension verification and handoff. For a fix, use it directly with the owning code and tests.
+- For new or extended integrations (account, managed site or check-in), native editor improvements or UX comparisons, and site-type decisions, use the project [`add-site-integration` skill](.agents/skills/add-site-integration/SKILL.md) and only its relevant references. The [integration guide](docs/agents/site-integrations.md) maps types, upstream material and owners. Start other isolated fixes with the owning adapter and tests.
 - Integration defaults and frontend validation, UI design, dependencies, settings navigation, analytics, or user-facing errors: [product guidance](docs/agents/product.md).
 - Persistent stores, data migrations or compatibility, storage keys, or writes that cross extension contexts: [storage guidance](docs/agents/storage.md).
 - Translation keys, resources, or language behavior: [i18n guidance](docs/agents/i18n.md). Use `add-app-language` only when adding a supported application language.
