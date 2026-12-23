@@ -29,8 +29,6 @@ export async function injectContentScript(
   const scripting = browser.scripting
   if (!expected || typeof scripting?.executeScript !== "function") return false
   try {
-    const tab = await browser.tabs.get(tabId)
-    if (tryParseHttpUrl(tab.url)?.origin !== expected.origin) return false
     const manifestScripts = browser.runtime.getManifest().content_scripts ?? []
     let files = manifestScripts.find(
       (script) => script.matches?.includes("<all_urls>") && script.js?.length,
@@ -45,7 +43,13 @@ export async function injectContentScript(
         (script) => script.matches?.includes("<all_urls>") && script.js?.length,
       )?.js
     }
-    if (!files?.length || isCurrent?.() === false) return false
+    if (!files?.length) return false
+    const tab = await browser.tabs.get(tabId)
+    if (
+      tryParseHttpUrl(tab.url)?.origin !== expected.origin ||
+      isCurrent?.() === false
+    )
+      return false
     const results = await scripting.executeScript({ target: { tabId }, files })
     return results.length > 0 && results.every((result) => !result.error)
   } catch {

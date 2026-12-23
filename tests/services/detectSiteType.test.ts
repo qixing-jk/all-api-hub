@@ -2,6 +2,7 @@ import { http, HttpResponse } from "msw"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { ACCOUNT_SITE_TITLE_RULES, SITE_TYPES } from "~/constants/siteType"
+import { newApiFamilyRequests } from "~/services/apiService/newApiFamily/request"
 import {
   fetchSiteOriginalTitle,
   getAccountSiteType,
@@ -809,6 +810,118 @@ describe("detectSiteType", () => {
           )
         },
       )
+
+      it.each(["/api/user/info", "/api/v1/auth/me"])(
+        "skips later probes when the draft changes during %s",
+        async (path) => {
+          let current = true
+          const late: string[] = []
+          server.use(
+            ...["/api/user/info", "/api/v1/auth/me", "/", "/api/user/self"].map(
+              (endpoint) =>
+                http.get(`https://example.com${endpoint}`, () => {
+                  if (!current) late.push(endpoint)
+                  if (endpoint === path) current = false
+                  return HttpResponse.json({}, { status: 404 })
+                }),
+            ),
+          )
+          await expect(
+            getAccountSiteType("https://example.com", undefined, () => current),
+          ).resolves.toBe(SITE_TYPES.UNKNOWN)
+          expect(current).toBe(false)
+          expect(late).toEqual([])
+        },
+      )
+
+      it("does not select a failed-title adapter from an unsigned name before a signed identity", async () => {
+        server.use(
+          http.get("https://example.com", () => HttpResponse.error()),
+          http.get("https://example.com/api/status", () =>
+            HttpResponse.json({
+              success: true,
+              data: { system_name: "One API" },
+            }),
+          ),
+          http.get("https://example.com/api/user/self", () =>
+            HttpResponse.json(
+              { success: false, message: "auth.not_logged_in" },
+              { status: 401, headers: { "X-New-Api-Version": "v1" } },
+            ),
+          ),
+        )
+        await expect(
+          getAccountSiteType("https://example.com", undefined, () => true),
+        ).resolves.toBe(SITE_TYPES.NEW_API)
+      })
+
+      it("stops an anonymous identity probe superseded between admission and dispatch", async () => {
+        let current = true
+        const identity = vi.fn(() => HttpResponse.error())
+        server.use(
+          http.get("https://example.com", () =>
+            HttpResponse.text("unavailable", { status: 503 }),
+          ),
+          http.get("https://example.com/api/user/self", identity),
+        )
+        const data = newApiFamilyRequests.data
+        const admitted = vi
+          .spyOn(newApiFamilyRequests, "data")
+          .mockImplementationOnce((request, options) => {
+            current = false
+            return data(request, options)
+          })
+        try {
+          await expect(
+            getAccountSiteType("https://example.com", undefined, () => current),
+          ).rejects.toMatchObject({ statusCode: 503 })
+          expect(admitted).toHaveBeenCalledOnce()
+          expect(identity).not.toHaveBeenCalled()
+        } finally {
+          admitted.mockRestore()
+        }
+      })
+
+      it("preserves the title failure when an anonymous identity body never finishes", async () => {
+        let finish!: () => void
+        let started!: () => void
+        const reading = new Promise<void>((resolve) => {
+          started = resolve
+        })
+        server.use(
+          http.get("https://example.com", () =>
+            HttpResponse.text("unavailable", { status: 503 }),
+          ),
+          http.get(
+            "https://example.com/api/user/self",
+            () =>
+              new HttpResponse(
+                new ReadableStream({
+                  start(controller) {
+                    controller.enqueue(new TextEncoder().encode("{"))
+                    finish = () => controller.close()
+                    started()
+                  },
+                }),
+                { headers: { "Content-Type": "application/json" } },
+              ),
+          ),
+        )
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+        try {
+          const result = getAccountSiteType("https://example.com").catch(
+            (error) => error,
+          )
+          await reading
+          await vi.advanceTimersByTimeAsync(5001)
+          expect(
+            await Promise.race([result, Promise.resolve("pending")]),
+          ).toMatchObject({ statusCode: 503 })
+        } finally {
+          vi.useRealTimers()
+          finish?.()
+        }
+      })
 
       it("uses an anonymous identity probe when the title fails and status is unavailable", async () => {
         const credentials: RequestCredentials[] = []

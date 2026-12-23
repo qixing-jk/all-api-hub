@@ -35,7 +35,7 @@ const COMPAT_USER_ID_HEADER_MESSAGE_RULES =
     ),
   }))
 const VOAPI_V2_USER_INFO_ENDPOINT = "/api/user/info"
-const PUBLIC_STATUS_TIMEOUT_MS = 5_000
+const PUBLIC_PROBE_TIMEOUT_MS = 5_000
 
 /**
  * Fetch the raw HTML title from the site root.
@@ -173,6 +173,7 @@ async function detectNewApiFamilySiteType(
   url: string,
   statusIdentifiesNewApi: boolean,
   authType: AuthTypeEnum.Cookie | AuthTypeEnum.None,
+  isCurrent?: () => boolean,
   protectionBypassExecution?: ProtectionBypassExecution,
 ): Promise<AccountSiteType> {
   let identifiesNewApi = statusIdentifiesNewApi
@@ -183,12 +184,21 @@ async function detectNewApiFamilySiteType(
         {
           baseUrl: url,
           auth: { authType },
+          ...(authType === AuthTypeEnum.None
+            ? { requestTimeoutMs: PUBLIC_PROBE_TIMEOUT_MS }
+            : {}),
           protectionBypassExecution,
         },
         API_DIRECT_REQUEST_REASONS.CallerManaged,
       ),
       {
         endpoint: "/api/user/self",
+        beforeDispatch: isCurrent
+          ? async () => {
+              if (!isCurrent())
+                throw new DOMException("Superseded", "AbortError")
+            }
+          : undefined,
         onParsedResponse: (response) => {
           observedIdentity = true
           identifiesNewApi ||= hasNewApiSignature(response)
@@ -377,7 +387,7 @@ async function fetchPublicSiteStatusSignals(
         {
           baseUrl: new URL("/", url).toString(),
           auth: { authType: AuthTypeEnum.None },
-          requestTimeoutMs: PUBLIC_STATUS_TIMEOUT_MS,
+          requestTimeoutMs: PUBLIC_PROBE_TIMEOUT_MS,
           ...(attempt ? { protectionBypassExecution: attempt } : {}),
         },
         API_DIRECT_REQUEST_REASONS.CallerManaged,
@@ -489,12 +499,15 @@ export const getAccountSiteType = async (
   )
   const pmplanRead = detectsPmplan(url)
   const voApiV2SiteType = await detectVoApiV2FromProtectedEndpoint(url)
+  if (isCurrent?.() === false) return SITE_TYPES.UNKNOWN
   const protectedSiteType =
     voApiV2SiteType !== SITE_TYPES.UNKNOWN
       ? voApiV2SiteType
       : await detectSub2ApiFromAuthEndpoint(url)
 
-  if (await pmplanRead) {
+  const isPmplan = await pmplanRead
+  if (isCurrent?.() === false) return SITE_TYPES.UNKNOWN
+  if (isPmplan) {
     const status = await statusRead
     return protectedSiteType !== SITE_TYPES.UNKNOWN ||
       status.identifiesShellApi ||
@@ -520,10 +533,8 @@ export const getAccountSiteType = async (
   if (isCurrent?.() === false) return SITE_TYPES.UNKNOWN
   // Preserve the existing title and Shell paths. A redirected status body
   // cannot supply new evidence when the original site's title failed.
-  const useStatusBody =
-    "value" in title ||
-    publicSiteStatus.identifiesShellApi ||
-    publicSiteStatus.canRecoverTitle
+  const needsRecovery = "error" in title && !publicSiteStatus.identifiesShellApi
+  const useStatusBody = !needsRecovery || publicSiteStatus.canRecoverTitle
   if (useStatusBody && publicSiteStatus.identifiesRixApi) {
     return publicSiteStatus.identifiesShellApi
       ? SITE_TYPES.UNKNOWN
@@ -531,7 +542,10 @@ export const getAccountSiteType = async (
   }
 
   const identifyingTextSiteType = matchFirstIdentifyingText(
-    useStatusBody ? publicSiteStatus.systemName : undefined,
+    // A display name alone cannot establish a protocol after a title failure.
+    useStatusBody && (!needsRecovery || publicSiteStatus.identifiesNewApi)
+      ? publicSiteStatus.systemName
+      : undefined,
     "value" in title ? title.value : undefined,
   )
   if (publicSiteStatus.identifiesShellApi) {
@@ -549,6 +563,7 @@ export const getAccountSiteType = async (
       url,
       publicSiteStatus.identifiesNewApi,
       AuthTypeEnum.Cookie,
+      isCurrent,
       protectionBypassExecution,
     )
   }
@@ -558,6 +573,7 @@ export const getAccountSiteType = async (
     url,
     publicSiteStatus.identifiesNewApi,
     AuthTypeEnum.None,
+    isCurrent,
   ).catch(() => SITE_TYPES.UNKNOWN)
   if (siteType === SITE_TYPES.UNKNOWN) throw title.error
   return siteType

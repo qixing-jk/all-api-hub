@@ -91,6 +91,26 @@ describe("executeMainWorldFunction", () => {
     expect(result).toBeNull()
   })
 
+  it("skips injection after navigation while reading registered scripts", async () => {
+    let url = "https://site.example.invalid/profile"
+    const executeScript = vi.fn().mockResolvedValue([{ frameId: 0 }])
+    ;(globalThis as any).browser = {
+      tabs: { get: vi.fn(async () => ({ url })) },
+      runtime: { getManifest: () => ({}) },
+      scripting: {
+        executeScript,
+        getRegisteredContentScripts: vi.fn(async () => {
+          url = "https://other.example.invalid/"
+          return [{ matches: ["<all_urls>"], js: ["content.js"] }]
+        }),
+      },
+    }
+    await expect(
+      injectContentScript(1, "https://site.example.invalid"),
+    ).resolves.toBe(false)
+    expect(executeScript).not.toHaveBeenCalled()
+  })
+
   it("restores the WXT development script when it is registered dynamically", async () => {
     const executeScript = vi.fn().mockResolvedValue([{ frameId: 0 }])
     ;(globalThis as any).browser = {
