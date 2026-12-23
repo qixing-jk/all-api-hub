@@ -1,5 +1,6 @@
 import type { LoginVerificationReason } from "~/constants/browserLogin"
 import { connectRuntime } from "~/utils/browser/runtime"
+import { safeRandomUUID } from "~/utils/core/identifier"
 
 const NOTICE_KEEP_ALIVE_INTERVAL_MS = 20_000
 export const LOGIN_NOTICE_PORT = "login-authorization-notice"
@@ -44,8 +45,22 @@ export function setLoginVerificationPresenter(
 }
 /** Requests the user's configured reminder channels without focusing their window. */
 export async function requestLoginVerificationAssist(requestId: string) {
-  if (presentNotice) return (await presentNotice(requestId))?.presented === true
   const context = contexts.get(requestId)
+  if (presentNotice) {
+    // A background login can outlive its provider. Late delivery and clicks
+    // must only address that notice, never a later phase of the same login.
+    let noticeId = requestId
+    if (context?.authorization) {
+      const { disconnectNotice, ...notice } = context
+      disconnectNotice?.()
+      noticeId = safeRandomUUID("oauth-notice")
+      context.disconnectNotice = registerLoginVerificationContext(
+        noticeId,
+        notice,
+      )
+    }
+    return (await presentNotice(noticeId))?.presented === true
+  }
   if (!context?.authorization) return false
 
   // Extension pages own their login and deadline. Only reminder delivery lives

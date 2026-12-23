@@ -871,6 +871,64 @@ describe("tempWindowPool Turnstile assist turns", () => {
     await finish(task)
   })
 
+  it("rejects a late provider notice without removing the next reminder for the same login", async () => {
+    const { setupTempWindowListeners } =
+      await import("./tempWindowPoolTestAdapter")
+    const {
+      clearAuthorizationNotice,
+      registerLoginVerificationContext,
+      requestLoginVerificationAssist,
+    } = await import("~/services/browserLogin/verificationContexts")
+    setupTempWindowListeners()
+    const handler = runtimeMessageListeners.at(-1)!
+    const login = {
+      tabId: 304,
+      ownerWindowId: 999,
+      onOpened: vi.fn(),
+      authorization: {
+        site: "Gateway",
+        account: "member",
+        checkIn: false,
+        provider: "GitHub",
+        deadline: Date.now() + 45_000,
+      },
+    }
+    const dispose = registerLoginVerificationContext("login", login)
+    const delivery = createDeferred<{ presented: boolean }>()
+    const send = vi
+      .fn()
+      .mockReturnValueOnce(delivery.promise)
+      .mockResolvedValue({ presented: true })
+    Object.assign(globalThis.browser.runtime, { sendMessage: send })
+    const first = requestLoginVerificationAssist("login")
+    await flushAssistWork()
+    const firstId = send.mock.calls[0]![0].requestId
+    clearAuthorizationNotice("login")
+    await expect(requestLoginVerificationAssist("login")).resolves.toBe(true)
+    const nextId = send.mock.calls.at(-1)![0].requestId
+    delivery.resolve({ presented: true })
+    await expect(first).resolves.toBe(false)
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({ requestId: firstId, dismiss: true }),
+    )
+    const open = async (requestId: string) => {
+      const reply = vi.fn()
+      handler(
+        { action: RuntimeActionIds.TurnstileAssistOpen, requestId },
+        {},
+        reply,
+      )
+      await flushAssistWork()
+      return reply.mock.calls[0]![0].presented
+    }
+    expect(await open(firstId)).toBe(false)
+    expect(windowsUpdateMock).not.toHaveBeenCalled()
+    expect(login.onOpened).not.toHaveBeenCalled()
+    expect(await open(nextId)).toBe(true)
+    expect(login.onOpened).toHaveBeenCalledOnce()
+    dispose()
+  })
+
   it("does not report a successful open when authorization ends during focus", async () => {
     const onOpened = vi.fn()
     const login = {
