@@ -183,7 +183,7 @@ GitHub Stable 和 Nightly 属于手动安装通道。必须从 GitHub 安装时�
 
 <div>
   <a href="https://kejicode.com/register?aff=ALLAPIHUB26">
-    <img src="resources/partners/kejicode.png" alt="KejiCode" width="128" align="left" hspace="10" vspace="4">
+    <img src="resources/partners/kejicode.png" alt="KejiCode" width="64" align="left" hspace="10" vspace="4">
   </a>
   <p>
     <a href="https://kejicode.com/register?aff=ALLAPIHUB26">KejiCode</a> — 高质不降智，倍率明码标价，充值 1:1。GPT 特价 0.12x、主力 0.22x、旗舰高速 0.32x，独家 GPT 破甲专线 0.35x、Ultrafst 破甲 0.50x。Claude 特惠 0.12x 起，kiro 企业 0.60x，ccmax 满血 1.50x。国模专属倍率低至 0.15x，Kimi 0.28x 起、K3.2 Flash 官转 0.60x、DeepSeek 0.28x 起、GLM 特惠 0.15x。Gemini Ultra 0.80x，真 4K 生图 ¥0.03/张。支持支付宝、微信支付，可开发票。

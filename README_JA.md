@@ -183,7 +183,7 @@ GitHub Stable と Nightly は手動インストール用チャネルです。Git
 
 <div>
   <a href="https://kejicode.com/register?aff=ALLAPIHUB26">
-    <img src="resources/partners/kejicode.png" alt="KejiCode" width="128" align="left" hspace="10" vspace="4">
+    <img src="resources/partners/kejicode.png" alt="KejiCode" width="64" align="left" hspace="10" vspace="4">
   </a>
   <p>
     <a href="https://kejicode.com/register?aff=ALLAPIHUB26">KejiCode</a> — モデルの品質を維持し、料金倍率を明示。チャージ比率は 1:1 です。GPT は特価 0.12 倍、標準 0.22 倍、高速フラッグシップ 0.32 倍、独自の「破甲」専用回線 0.35 倍、Ultrafst「破甲」0.50 倍。Claude は特価 0.12 倍から、kiro 企業版は 0.60 倍、フル性能の ccmax は 1.50 倍です。Kimi と DeepSeek はそれぞれ 0.28 倍から、公式 API 経由の K3.2 Flash は 0.60 倍、GLM は特価 0.15 倍、Gemini Ultra は 0.80 倍。ネイティブ 4K 画像生成は 1 枚 0.03 元です。Alipay・WeChat Pay に対応し、請求書も発行できます。

@@ -82,6 +82,11 @@
   height: auto;
 }
 
+.readme-sponsor-logo img.sponsor-logo-small,
+.sponsor-logo img.sponsor-logo-small {
+  width: 64px;
+}
+
 @media (max-width: 640px) {
   .vp-hero-image {
     max-height: 140px;

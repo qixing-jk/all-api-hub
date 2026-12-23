@@ -160,7 +160,7 @@ footer: "AGPL-3.0 Licensed | Copyright 2025-present All API Hub"
 <div class="readme-sponsor">
   <div class="readme-sponsor-logo">
     <a href="https://kejicode.com/register?aff=ALLAPIHUB26">
-      <img src="../../resources/partners/kejicode.png" alt="KejiCode">
+      <img class="sponsor-logo-small" src="../../resources/partners/kejicode.png" alt="KejiCode">
     </a>
   </div>
   <p class="readme-sponsor-copy">
