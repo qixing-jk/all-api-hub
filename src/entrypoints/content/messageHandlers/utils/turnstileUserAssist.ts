@@ -14,6 +14,7 @@ import type { TurnstileUserAssist } from "./turnstileGuard"
  */
 export function createTurnstileUserAssist(
   requestId?: string,
+  onPresented?: () => void,
 ): TurnstileUserAssist {
   return {
     autoAttemptMs: TURNSTILE_DEFAULT_WAIT_TIMEOUT_MS,
@@ -31,6 +32,7 @@ export function createTurnstileUserAssist(
         presented = false
       }
       if (!presented) return false
+      onPresented?.()
       // Loaded lazily so content-script UI setup is not pulled into node tests.
       const { showTurnstileManualAssistToast } =
         await import("~/entrypoints/content/shieldBypassAssist/utils/shieldBypassToasts")

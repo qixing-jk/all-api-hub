@@ -52,7 +52,10 @@ export function handleWaitForTurnstileToken(
 ) {
   const perform = async () => {
     try {
-      const userAssist = createTurnstileUserAssist(request.requestId)
+      let assistDelivered = false
+      const userAssist = createTurnstileUserAssist(request.requestId, () => {
+        assistDelivered = true
+      })
       const cap =
         request.signInCapOrigin &&
         request.preTrigger?.kind === TURNSTILE_PRE_TRIGGER_KINDS.None
@@ -76,12 +79,15 @@ export function handleWaitForTurnstileToken(
             ...(request.expectTurnstile === true
               ? { expectTurnstile: true }
               : {}),
-            allowManualVerification: cap
+            allowManualVerification: assistDelivered
               ? false
               : request.allowManualVerification,
             userAssist,
           })
-      const result = cap && !proof.token ? cap : proof
+      const result =
+        cap && !cap.token
+          ? { ...(proof.token ? proof : cap), assistDelivered }
+          : proof
 
       logger.debug("Turnstile token wait completed", {
         requestId: request.requestId ?? null,

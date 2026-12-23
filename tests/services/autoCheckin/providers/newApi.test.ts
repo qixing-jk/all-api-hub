@@ -4429,6 +4429,7 @@ describe("newApiProvider", () => {
         dispatchedAt?: number
         receivedAt?: number
         unreadable?: boolean
+        turnstileFallback?: boolean
         failure?: "refused" | "before dispatch" | "lost reply"
       } = {},
     ) {
@@ -4441,7 +4442,22 @@ describe("newApiProvider", () => {
         message: "请完成人机验证",
         data: null,
       })
-      vi.mocked(isAllowedIncognitoAccess).mockResolvedValue(false)
+      vi.mocked(isAllowedIncognitoAccess).mockResolvedValue(
+        Boolean(options.turnstileFallback),
+      )
+      if (options.turnstileFallback)
+        vi.mocked(tempWindowTurnstileFetch).mockResolvedValueOnce({
+          success: false,
+          transportLifecycle: {
+            upstreamRequestDispatched: false,
+            upstreamResponseReceived: false,
+          },
+          turnstile: {
+            provider: PAGE_VERIFICATION_PROVIDERS.Cap,
+            status: "timeout",
+            hasTurnstile: false,
+          },
+        })
       vi.mocked(tempWindowTurnstileFetch).mockImplementationOnce(async () => {
         if (options.receivedAt !== undefined)
           vi.setSystemTime(options.receivedAt)
@@ -4474,7 +4490,9 @@ describe("newApiProvider", () => {
                     data: options.receipt,
                   },
           turnstile: {
-            provider: PAGE_VERIFICATION_PROVIDERS.Cap,
+            provider: options.turnstileFallback
+              ? undefined
+              : PAGE_VERIFICATION_PROVIDERS.Cap,
             replayDispatchedAt: options.dispatchedAt ?? Date.now(),
             status: TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained,
             hasTurnstile: false,
@@ -4515,6 +4533,24 @@ describe("newApiProvider", () => {
         retryable: false,
       })
     })
+
+    it.each([false, undefined, true])(
+      "does not retry a lost Turnstile fallback reply (today=%s)",
+      async (today) => {
+        const outcome = await executeSignInCap(today, {
+          turnstileFallback: true,
+          failure: "lost reply",
+        })
+        expect(tempWindowTurnstileFetch).toHaveBeenCalledTimes(2)
+        expect(outcome).toMatchObject({
+          kind: "executed",
+          result: today
+            ? { status: "already_checked" }
+            : { status: "uncertain", reasonCode: "mutation_outcome_unknown" },
+          retryable: false,
+        })
+      },
+    )
 
     it("uses the server date for a sign-in Cap grant completed after midnight", async () => {
       const midnight = new Date(2026, 11, 24).getTime()
@@ -4822,40 +4858,57 @@ describe("newApiProvider", () => {
       expect(result.reasonCode).toBe("manual_verification_required")
     })
 
-    it("tries regular Turnstile without another Cap or reminder after a proven pre-dispatch timeout", async () => {
-      vi.mocked(newApiFamilyRequests.envelope).mockResolvedValueOnce({
-        success: false,
-        message: "Turnstile token is empty",
-        data: null,
-      })
-      vi.mocked(isAllowedIncognitoAccess).mockResolvedValue(true)
-      vi.mocked(tempWindowTurnstileFetch)
-        .mockResolvedValueOnce({
+    it.each([
+      [true, true],
+      [true, false],
+      [false, false],
+    ] as const)(
+      "tries regular Turnstile without repeating a delivered reminder (enabled=%s, presented=%s)",
+      async (enabled, assistDelivered) => {
+        vi.mocked(newApiFamilyRequests.envelope).mockResolvedValueOnce({
           success: false,
-          transportLifecycle: {
-            upstreamRequestDispatched: false,
-            upstreamResponseReceived: false,
-          },
-          turnstile: {
-            provider: PAGE_VERIFICATION_PROVIDERS.Cap,
-            status: TEMP_WINDOW_TURNSTILE_STATUSES.Timeout,
-            hasTurnstile: false,
+          message: "Turnstile token is empty",
+          data: null,
+        })
+        vi.mocked(isAllowedIncognitoAccess).mockResolvedValue(true)
+        vi.mocked(tempWindowTurnstileFetch)
+          .mockResolvedValueOnce({
+            success: false,
+            transportLifecycle: {
+              upstreamRequestDispatched: false,
+              upstreamResponseReceived: false,
+            },
+            turnstile: {
+              provider: PAGE_VERIFICATION_PROVIDERS.Cap,
+              status: TEMP_WINDOW_TURNSTILE_STATUSES.Timeout,
+              assistDelivered,
+              hasTurnstile: false,
+            },
+          })
+          .mockResolvedValueOnce({
+            success: true,
+            data: { success: true, message: "Check-in successful" },
+            turnstile: { status: "token_obtained", hasTurnstile: true },
+          })
+        const result = await checkInForTest({
+          ...mockAccount,
+          checkIn: {
+            ...mockAccount.checkIn,
+            continueWhenVerificationRequired: enabled,
           },
         })
-        .mockResolvedValueOnce({
-          success: true,
-          data: { success: true, message: "Check-in successful" },
-          turnstile: { status: "token_obtained", hasTurnstile: true },
-        })
-      const result = await checkInForTest(mockAccount)
-      expect(result.status).toBe("success")
-      expect(tempWindowTurnstileFetch).toHaveBeenCalledTimes(2)
-      const [first, second] = vi.mocked(tempWindowTurnstileFetch).mock.calls
-      expect(first?.[0].useIncognito).toBe(true)
-      expect(second?.[0].useIncognito).not.toBe(true)
-      expect(second?.[0].allowSignInCap).toBe(false)
-      expect(second?.[0].allowManualVerification).toBe(false)
-    })
+        expect(result.status).toBe("success")
+        expect(tempWindowTurnstileFetch).toHaveBeenCalledTimes(2)
+        const [first, second] = vi.mocked(tempWindowTurnstileFetch).mock.calls
+        expect(first?.[0].useIncognito).toBe(true)
+        expect(second?.[0].useIncognito).not.toBe(true)
+        expect(second?.[0].allowSignInCap).toBe(false)
+        expect(second?.[0].afterSignInCap).toBe(true)
+        expect(second?.[0].allowManualVerification).toBe(
+          enabled && !assistDelivered,
+        )
+      },
+    )
 
     it("captures an existing Turnstile token without clicking a native submission control", async () => {
       vi.mocked(newApiFamilyRequests.envelope).mockResolvedValueOnce({

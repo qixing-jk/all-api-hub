@@ -159,8 +159,8 @@ type AssistedAttempt = {
   result: CheckinResult
 }
 
-/** A Cap submission without a definitive outcome must not enter the retry queue. */
-function uncertainCapClaim(data: unknown): CheckinResult {
+/** A sign-in replay without a definitive outcome must not enter the retry queue. */
+function uncertainSignInClaim(data: unknown): CheckinResult {
   return {
     status: CHECKIN_RESULT_STATUS.UNCERTAIN,
     reasonCode: AUTO_CHECKIN_SKIP_REASON.MUTATION_OUTCOME_UNKNOWN,
@@ -223,12 +223,11 @@ function resolveAssistedResponse(
   }
   // A replay without a protocol refusal may still have applied the claim.
   if (
-    assisted.turnstile?.provider === PAGE_VERIFICATION_PROVIDERS.Cap &&
-    assisted.turnstile.replayDispatchedAt !== undefined &&
+    assisted.turnstile?.replayDispatchedAt !== undefined &&
     assisted.transportLifecycle?.upstreamRequestDispatched !== false &&
     payload?.success !== false
   )
-    return uncertainCapClaim(payload)
+    return uncertainSignInClaim(payload)
   return {
     status:
       payload?.success === false
@@ -255,13 +254,13 @@ async function runAssistedAttempt(input: {
   assistedParams: AssistedParams
   beforeFetchDispatch?: () => Promise<void>
   useIncognito: boolean
-  turnstileOnly?: boolean
+  afterCap?: { assistDelivered: boolean }
   responseMessage: string
 }): Promise<AssistedAttempt> {
   const request = {
     ...input.assistedParams,
-    ...(input.turnstileOnly ? { allowSignInCap: false } : {}),
-    allowManualVerification: input.turnstileOnly
+    ...(input.afterCap ? { allowSignInCap: false, afterSignInCap: true } : {}),
+    allowManualVerification: input.afterCap?.assistDelivered
       ? false
       : await resolveVerificationContinuation(input.account.checkIn ?? {}),
     ...(input.useIncognito ? { useIncognito: true } : {}),
@@ -328,7 +327,7 @@ async function runAssistedAttempt(input: {
     // A sign-in control has no account identity. Confirm the saved account's day.
     const outcome = observation?.checkedInToday
       ? { ...result, awards: result.awards ?? awards }
-      : uncertainCapClaim(result.data)
+      : uncertainSignInClaim(result.data)
     return {
       response,
       result: withNewApiStatusConfirmation(input.account, outcome, observation),
@@ -459,9 +458,14 @@ export async function resolveAssistedCheckinResult(params: {
     ...attemptInput,
     useIncognito: !useIncognito,
     // A proven pre-dispatch Cap timeout permits the original regular-context
-    // Turnstile path, never a second Cap activation or verification reminder.
-    turnstileOnly:
-      initial.response.turnstile?.provider === PAGE_VERIFICATION_PROVIDERS.Cap,
+    // Turnstile path, without another Cap activation or duplicate reminder.
+    afterCap:
+      initial.response.turnstile?.provider === PAGE_VERIFICATION_PROVIDERS.Cap
+        ? {
+            assistDelivered:
+              initial.response.turnstile.assistDelivered === true,
+          }
+        : undefined,
   })
   if (hasDecisiveAssistedResult(fallback)) return fallback.result
   // Retain the actionable message, but only the last attempt can supply final evidence.

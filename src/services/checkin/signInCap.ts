@@ -15,6 +15,7 @@ import {
   detectTurnstileWidget,
   readTurnstileTokenFromDom,
 } from "./turnstile/dom"
+import { VERIFICATION_INTERACTION_STATES } from "./turnstile/interaction"
 import {
   waitForVerificationAppearance,
   waitForVerificationCompletion,
@@ -86,7 +87,8 @@ export async function waitForSignInCap(
     detection,
     token: null,
     status:
-      params.allowManualVerification === false
+      params.allowManualVerification === false &&
+      observed.interactionState?.() === VERIFICATION_INTERACTION_STATES.Required
         ? TURNSTILE_TOKEN_WAIT_STATUSES.ManualRequired
         : TURNSTILE_TOKEN_WAIT_STATUSES.Timeout,
   }

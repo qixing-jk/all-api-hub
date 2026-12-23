@@ -10,6 +10,13 @@ vi.mock("~/utils/browser/runtimeMessages", () => ({
   onRuntimeMessage: vi.fn(() => vi.fn()),
 }))
 
+vi.mock(
+  "~/entrypoints/content/shieldBypassAssist/utils/shieldBypassToasts",
+  () => ({
+    showTurnstileManualAssistToast: vi.fn(),
+  }),
+)
+
 function mountWidget() {
   const widget = document.createElement("cap-widget")
   widget.setAttribute("data-cap-api-endpoint", "/cap/site/")
@@ -182,6 +189,49 @@ describe("New API sign-in verification", () => {
       expect.objectContaining({ provider: "cap" }),
     )
   })
+
+  it("keeps automatic fallback available when Cap stalls with reminders off", async () => {
+    mountWidget()
+    const response = waitForProof()
+    await vi.advanceTimersByTimeAsync(46_000)
+    expect(response).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider: "cap",
+        status: "timeout",
+        assistDelivered: false,
+      }),
+    )
+  })
+
+  it.each([true, false])(
+    "shares delivered assistance between Cap and Turnstile (Cap presented: %s)",
+    async (presented) => {
+      const { panel } = mountWidget()
+      document.body.insertAdjacentHTML(
+        "beforeend",
+        '<div class="cf-turnstile"></div>',
+      )
+      const reminders = vi.fn()
+      vi.mocked(sendRuntimeMessage).mockImplementation(async (message) => {
+        if (
+          (message as { action: string }).action ===
+          RuntimeActionIds.TurnstileRequestUserAssist
+        ) {
+          reminders()
+          return { presented: presented || reminders.mock.calls.length > 1 }
+        }
+        return { success: true, token: null }
+      })
+      const response = waitForProof(location.origin, true)
+      await vi.advanceTimersByTimeAsync(250)
+      panel.dataset.state = "error"
+      await vi.advanceTimersByTimeAsync(150_000)
+      expect(reminders).toHaveBeenCalledTimes(presented ? 1 : 2)
+      expect(response).toHaveBeenCalledWith(
+        expect.objectContaining({ assistDelivered: true }),
+      )
+    },
+  )
 
   it.each([
     ["completed", "page-only"],

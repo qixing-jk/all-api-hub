@@ -422,6 +422,7 @@ describe("tempWindowPool Turnstile assist turns", () => {
   async function startCapReplay(
     beforeFetchDispatch: () => Promise<void>,
     token: string | null = "fixture",
+    fallback?: "same tab" | "regular tab",
   ) {
     const origin = "https://example.invalid"
     const respond = vi.fn()
@@ -433,7 +434,8 @@ describe("tempWindowPool Turnstile assist turns", () => {
         fetchOptions: { method: "POST" },
         authType: AuthTypeEnum.AccessToken,
         requestId: "cap-replay",
-        allowSignInCap: true,
+        allowSignInCap: fallback !== "regular tab",
+        afterSignInCap: fallback === "regular tab",
         turnstilePreTrigger: { kind: TURNSTILE_PRE_TRIGGER_KINDS.None },
       },
       respond,
@@ -445,12 +447,13 @@ describe("tempWindowPool Turnstile assist turns", () => {
       tabId,
       expect.objectContaining({
         action: RuntimeActionIds.ContentWaitForTurnstileToken,
-        signInCapOrigin: origin,
+        ...(fallback !== "regular tab" ? { signInCapOrigin: origin } : {}),
       }),
     )
     contentWaits.get(tabId)!.resolve({
       success: true,
-      provider: PAGE_VERIFICATION_PROVIDERS.Cap,
+      provider: fallback ? undefined : PAGE_VERIFICATION_PROVIDERS.Cap,
+      ...(fallback === "same tab" || !token ? { assistDelivered: false } : {}),
       status: token
         ? TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained
         : TEMP_WINDOW_TURNSTILE_STATUSES.Timeout,
@@ -468,6 +471,7 @@ describe("tempWindowPool Turnstile assist turns", () => {
     expect(respond).toHaveBeenCalledWith(
       expect.objectContaining({
         success: false,
+        turnstile: expect.objectContaining({ assistDelivered: false }),
         transportLifecycle: {
           upstreamRequestDispatched: false,
           upstreamResponseReceived: false,
@@ -475,6 +479,32 @@ describe("tempWindowPool Turnstile assist turns", () => {
       }),
     )
   })
+
+  it.each(["same tab", "regular tab"] as const)(
+    "retains dispatch time for a lost Turnstile reply after Cap in the %s",
+    async (fallback) => {
+      const original = sendMessageMock.getMockImplementation()!
+      sendMessageMock.mockImplementation(async (tabId, message) => {
+        if (message.action === RuntimeActionIds.ContentPerformTempWindowFetch)
+          throw new Error("tab vanished")
+        return original(tabId, message)
+      })
+      const { pending, respond } = await startCapReplay(
+        vi.fn(),
+        "turnstile",
+        fallback,
+      )
+      await pending
+      expect(respond).toHaveBeenCalledWith(
+        expect.objectContaining({
+          success: false,
+          turnstile: expect.objectContaining({
+            replayDispatchedAt: expect.any(Number),
+          }),
+        }),
+      )
+    },
+  )
 
   it.each([true, false])(
     "binds Cap to the admitted replay time even if the tab reply is lost (reply=%s)",
