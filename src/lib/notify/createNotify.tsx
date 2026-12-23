@@ -8,6 +8,7 @@ import type { NotificationAction } from "~/components/toast/types"
 import { NOTIFICATION_DURATIONS } from "./defaults"
 
 export type NotificationOptions = ToastOptions & {
+  banner?: boolean
   title?: string
   action?: NotificationAction
   secondaryAction?: NotificationAction
@@ -38,7 +39,8 @@ export function createNotify(runtime: typeof toast) {
       message = message.trim()
       if (!message) return undefined
     }
-    const { title, action, secondaryAction, ...overrides } = options ?? {}
+    const { title, banner, action, secondaryAction, ...overrides } =
+      options ?? {}
     const Icon = kind === "warning" ? TriangleAlert : Info
     return runtime(
       title || action || secondaryAction
@@ -50,6 +52,7 @@ export function createNotify(runtime: typeof toast) {
               }
               action={action}
               title={title}
+              banner={banner}
               secondaryAction={secondaryAction}
               onDismiss={() => runtime.dismiss(instance.id)}
             />
@@ -63,8 +66,8 @@ export function createNotify(runtime: typeof toast) {
             aria-hidden="true"
             className={
               kind === "warning"
-                ? "text-warning-text h-5 w-5 shrink-0"
-                : "text-info-text h-5 w-5 shrink-0"
+                ? "h-5 w-5 shrink-0 text-warning-text"
+                : "h-5 w-5 shrink-0 text-info-text"
             }
           />
         ),

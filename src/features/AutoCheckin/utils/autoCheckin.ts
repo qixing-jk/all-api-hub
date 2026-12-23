@@ -1,8 +1,12 @@
 import type { TFunction } from "i18next"
 
+import { ACCOUNT_LOGIN_PROVIDER_LABELS } from "~/constants/accountLogin"
 import {
+  AGENT_ROUTER_AUTHORIZATION_MESSAGES,
+  AUTO_CHECKIN_METHOD_IDS,
   CHECK_IN_CAMPAIGN_END_MESSAGES,
   JARVIS_AI_CHECK_IN_MESSAGE_KEYS,
+  OAUTH_VERIFICATION_MESSAGE_KEY,
 } from "~/constants/checkIn"
 import {
   AUTO_CHECKIN_SKIP_CATEGORIES,
@@ -308,6 +312,17 @@ export function countAutoCheckinResultReasonCategories(
   return counts
 }
 
+/** Older verification receipts identify Linux DO in the key itself. */
+export function authorizationVerificationParams(
+  messageKey?: string,
+  messageParams?: Record<string, unknown>,
+) {
+  return messageKey ===
+    AGENT_ROUTER_AUTHORIZATION_MESSAGES.LegacyLinuxDoVerification
+    ? { provider: ACCOUNT_LOGIN_PROVIDER_LABELS.linuxdo }
+    : messageParams
+}
+
 /**
  * Translate a known auto-checkin i18n key while preserving non-i18n backend
  * messages as-is.
@@ -341,6 +356,18 @@ export function translateAutoCheckinMessageKey(
       )
     case "autoCheckin:providerFallback.checkinFailed":
       return t("autoCheckin:providerFallback.checkinFailed", messageParams)
+    case OAUTH_VERIFICATION_MESSAGE_KEY:
+      return t("autoCheckin:providerFallback.oauthVerification", messageParams)
+    case AGENT_ROUTER_AUTHORIZATION_MESSAGES.LegacyLinuxDoVerification:
+    case AGENT_ROUTER_AUTHORIZATION_MESSAGES.Verification:
+      return t(
+        "autoCheckin:providerFallback.authorizationVerification",
+        authorizationVerificationParams(messageKey, messageParams),
+      )
+    case AGENT_ROUTER_AUTHORIZATION_MESSAGES.Login:
+      return t("autoCheckin:providerFallback.linuxDoLogin")
+    case AGENT_ROUTER_AUTHORIZATION_MESSAGES.Timeout:
+      return t("autoCheckin:providerFallback.linuxDoTimeout")
     case "autoCheckin:providerFallback.oauthPreparationFailed":
       return t("autoCheckin:providerFallback.oauthPreparationFailed")
     case "autoCheckin:providerFallback.endpointNotSupported":
@@ -667,6 +694,8 @@ function isManualVerificationRequiredMessage(message: string): boolean {
  * constant alone counts as unused and is pruned from the locale files.
  */
 export const AUTO_CHECKIN_TROUBLESHOOTING_HINT_KEYS = {
+  oauthVerification: "execution.hints.oauthVerification",
+  authorizationVerification: "execution.hints.authorizationVerification",
   invalidAccessToken: "execution.hints.invalidAccessToken",
   manualVerificationRequired: "execution.hints.manualVerificationRequired",
   noTabWithId: "execution.hints.noTabWithId",
@@ -683,6 +712,7 @@ export type AutoCheckinTroubleshootingHintKey =
  * structured message key first, then on known raw/backend message patterns.
  */
 export function resolveAutoCheckinTroubleshootingHintKey(params: {
+  methodId?: string
   status?: string
   reasonCode?: AutoCheckinSkipReason
   messageKey?: string
@@ -733,6 +763,21 @@ export function resolveAutoCheckinTroubleshootingHintKey(params: {
   ) {
     return null
   }
+
+  if (params.messageKey === OAUTH_VERIFICATION_MESSAGE_KEY)
+    return AUTO_CHECKIN_TROUBLESHOOTING_HINT_KEYS.oauthVerification
+  if (
+    params.messageKey === AGENT_ROUTER_AUTHORIZATION_MESSAGES.Verification ||
+    params.messageKey ===
+      AGENT_ROUTER_AUTHORIZATION_MESSAGES.LegacyLinuxDoVerification
+  )
+    return AUTO_CHECKIN_TROUBLESHOOTING_HINT_KEYS.authorizationVerification
+  // Historical AgentRouter results did not record which page was blocked.
+  if (
+    params.methodId === AUTO_CHECKIN_METHOD_IDS.AgentRouterLoginCheckIn &&
+    params.reasonCode === AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED
+  )
+    return AUTO_CHECKIN_TROUBLESHOOTING_HINT_KEYS.manualVerificationRequired
 
   // The generic manual-verification copy is stable across locales, so the key
   // decides the hint; the regexes below only cover raw backend messages.

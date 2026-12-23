@@ -212,7 +212,7 @@ export default function StatusCard({
           </div>
           <div className="mt-density-2 grid grid-cols-2 gap-x-6 gap-y-density-3 text-sm text-muted-foreground sm:grid-cols-3 lg:grid-cols-7 dark:text-secondary-foreground">
             {summaryItems.map((item) => (
-              <div key={item.label} className="flex flex-col">
+              <div key={item.label} className="flex flex-col justify-between">
                 <span className="text-xs text-muted-foreground">
                   {item.label}
                 </span>

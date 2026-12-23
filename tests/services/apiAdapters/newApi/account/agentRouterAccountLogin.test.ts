@@ -107,6 +107,26 @@ describe("AgentRouter GitHub OAuth adapter", () => {
     ).toBe(true)
   })
 
+  it.each([
+    ["https://linux.do/login", true],
+    ["https://connect.linux.do/login/?return_to=auth", true],
+    ["https://linux.do/", false],
+    ["https://linux.do.example/login", false],
+    ["https://agentrouter.org/login", false],
+  ] as const)(
+    "recognizes the Linux DO login destination only on known hosts (%s)",
+    (url, expected) => {
+      expect(
+        agentRouterLinuxDoOAuthFlow.authorizationGuard.isLoginPage?.(
+          new URL(url),
+        ),
+      ).toBe(expected)
+      expect(
+        agentRouterGithubOAuthFlow.authorizationGuard.isLoginPage,
+      ).toBeUndefined()
+    },
+  )
+
   it("builds Linux DO authorization with the signed login state", () => {
     expect(
       buildAgentRouterLinuxDoAuthorizeUrl({

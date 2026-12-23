@@ -1,4 +1,8 @@
-import { BROWSER_LOGIN_FAILURE_REASONS } from "~/constants/browserLogin"
+import {
+  BROWSER_LOGIN_FAILURE_REASONS,
+  LOGIN_VERIFICATION_REASONS,
+  type LoginVerificationReason,
+} from "~/constants/browserLogin"
 import {
   TURNSTILE_ASSIST_TURN_WAIT_MS,
   TURNSTILE_MANUAL_WAIT_MS,
@@ -11,7 +15,16 @@ import {
 import { ProtectionPageTimeoutError } from "~/services/browsingContext/tempPage/tempContextProtectionGuards"
 import { sleep } from "~/utils/core/async"
 
-import { requestLoginVerificationAssist } from "./verificationContexts"
+import {
+  waitForProtectedRedirect,
+  type ProtectedRedirect,
+  type WaitForLoginTab,
+} from "./protectedRedirect"
+import {
+  registerLoginVerificationContext,
+  requestLoginVerificationAssist,
+  type VerificationContext,
+} from "./verificationContexts"
 
 const PROTECTION_RECHECK_DELAY_MS = 750
 
@@ -27,16 +40,84 @@ export function getBrowserLoginPageFailureReason(error: unknown) {
   return undefined
 }
 
-type PageProtectionContext = {
+type LoginPageContext = {
   tabId: number
   origin: string
   requestId: string
+  signal?: AbortSignal
+  assertOrigin(): Promise<void>
+}
+
+type PageProtectionContext = LoginPageContext & {
   /** Absent during login. Check-in requires a delivered reminder to extend the wait. */
   allowManualVerification?: boolean
-  signal?: AbortSignal
   document?: { url: string; allowLoadedRedirect?: boolean; timeoutMs?: number }
-  assertOrigin(): Promise<void>
   interactionDeadline(): number
+}
+
+/** One window owns both site and redirect notices, with one extension per phase. */
+export function createLoginPageProtection(
+  context: LoginPageContext & {
+    ownerWindowId?: number
+    waitForTab: WaitForLoginTab
+  },
+) {
+  const { requestId, tabId, ownerWindowId, signal } = context
+  let deadline = 0
+  let redirectDeadline = 0
+  let allowManualVerification: boolean | undefined
+  const verification: VerificationContext = {
+    tabId,
+    ownerWindowId,
+    reason: LOGIN_VERIFICATION_REASONS.Login,
+    reserveManualWait() {
+      if (verification.authorization)
+        return (redirectDeadline ||= Date.now() + TURNSTILE_MANUAL_WAIT_MS)
+      return (deadline ||= Date.now() + TURNSTILE_MANUAL_WAIT_MS)
+    },
+  }
+  const interactionDeadline = () => deadline
+  const requestAssist = async (
+    reason?: LoginVerificationReason,
+    authorization?: VerificationContext["authorization"],
+  ) => {
+    signal?.throwIfAborted()
+    verification.reason = reason
+    verification.authorization = authorization
+    return requestLoginVerificationAssist(requestId)
+  }
+  return {
+    dispose: registerLoginVerificationContext(requestId, verification),
+    interactionDeadline,
+    requestAssist,
+    setVerificationReason(
+      reason: LoginVerificationReason,
+      allowManual?: boolean,
+    ) {
+      signal?.throwIfAborted()
+      verification.reason = reason
+      allowManualVerification = allowManual
+    },
+    waitForSite: (document?: PageProtectionContext["document"]) =>
+      waitForBrowserLoginPageProtection({
+        ...context,
+        document,
+        allowManualVerification,
+        interactionDeadline,
+      }),
+    waitForRedirect: (redirect: ProtectedRedirect) =>
+      waitForProtectedRedirect(
+        {
+          tabId,
+          requestId,
+          waitForTab: context.waitForTab,
+          openedDeadline: () => redirectDeadline,
+          remind: (notice) =>
+            requestAssist(LOGIN_VERIFICATION_REASONS.Login, notice),
+        },
+        redirect,
+      ),
+  }
 }
 
 /** Check only the owned page. Never dispatch a site action from a readiness probe. */

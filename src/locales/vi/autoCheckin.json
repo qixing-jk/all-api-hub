@@ -86,9 +86,11 @@
       "uncertain": "Đang chờ xác nhận"
     },
     "hints": {
+      "authorizationVerification": "Chọn “Thử lại” rồi hoàn tất xác minh trong cửa sổ {{provider}} để tiếp tục điểm danh.",
       "invalidAccessToken": "Giải pháp: Access Token có thể đã hết hạn. Vui lòng đăng nhập lại trang web này, sau đó tự động nhận diện/làm mới lại Access Token trong \"Quản lý tài khoản → Chỉnh sửa tài khoản\"; nếu sự cố này vẫn xảy ra sau khi nhận diện tự động, vui lòng lấy và sửa đổi Access Token theo cách thủ công.",
       "manualVerificationRequired": "Mở trang web và đợi quá trình kiểm tra tự động hoàn tất. Nếu được yêu cầu, hãy tự xác minh thủ công. Kiểm tra xem bạn đã điểm danh hôm nay chưa trước khi thử lại.",
       "noTabWithId": "Mẹo: Vui lòng không đóng thẻ/cửa sổ do tiện ích mở rộng tự động tạo, tiện ích mở rộng sẽ tự động đóng sau một khoảng thời gian. Nếu bạn cần đóng thủ công, vui lòng đợi ít nhất 1 phút trước khi đóng.",
+      "oauthVerification": "Lần điểm danh tới, hãy hoàn tất xác minh trong cửa sổ {{provider}}.",
       "openExternalCheckIn": "Mặc định chỉ mở điểm danh bên ngoài chưa mở hôm nay. Ctrl/Cmd mở tất cả; Shift mở trong cửa sổ mới.",
       "openFailedManualNewWindow": "Mở trang điểm danh trên trang web cho mọi tài khoản có lần điểm danh tự động gần nhất thất bại. Nhấn giữ Shift khi nhấp để mở trong cửa sổ mới.",
       "siteTypeCheckinUnsupported": "Giải pháp: Trước tiên hãy kiểm tra trong \"Quản lý tài khoản → Chỉnh sửa tài khoản\" xem \"Loại trang web\" có khớp với trang web thực tế hay không. Tiêu đề trang có thể chỉ là phần vỏ chung (ví dụ \"New API\") trong khi trang thực tế chạy backend khác, nên nhận diện tự động có thể chọn sai loại. Nếu đây là kết quả nhận diện tự động, hãy đăng nhập lại vào trang đích và nhận diện lại, hoặc tự chọn đúng loại rồi chạy lại. Nếu loại trang web đã đúng mà vẫn thất bại, trang web này có thể chưa được điều chỉnh cho điểm danh tự động, vui lòng chuyển sang sử dụng \"Mở trang web\" hoặc \"Điểm danh thủ công\" để xử lý.",
@@ -264,10 +266,13 @@
   },
   "providerFallback": {
     "alreadyCheckedToday": "Hôm nay đã điểm danh",
+    "authorizationVerification": "Xác minh trên {{provider}} đã chặn đăng nhập vào AgentRouter.",
     "checkinFailed": "Điểm danh thất bại và trang không nêu lý do. Hãy thử lại sau hoặc điểm danh thủ công.",
     "checkinSuccessful": "Điểm danh thành công",
     "checkinVerificationRequired": "Hoàn tất xác minh trên trang điểm danh. Kiểm tra lịch sử điểm danh hôm nay rồi làm mới tài khoản trong tiện ích. {{checkInUrl}}",
     "endpointNotSupported": "Điểm cuối được yêu cầu trong quá trình điểm danh không khả dụng hoặc không được hỗ trợ. Hãy mở trang web để kiểm tra đăng nhập và quy trình điểm danh; nếu vẫn lỗi, hãy cung cấp báo cáo thực thi mới.",
+    "linuxDoLogin": "Quá trình đăng nhập AgentRouter dừng ở trang đăng nhập Linux DO. Hãy đăng nhập Linux DO trên trình duyệt này rồi thử lại.",
+    "linuxDoTimeout": "Đã hết thời gian đăng nhập AgentRouter qua Linux DO. Hãy kiểm tra phiên Linux DO và kết quả điểm danh hôm nay trước khi thử lại.",
     "loginProviderRequired": "Chưa cấu hình đăng nhập. Hãy sửa tài khoản và hoàn tất cấu hình đăng nhập.",
     "nativePageIdentityMismatch": "Trang điểm danh mở cho site này đang đăng nhập bằng tài khoản khác, không phải tài khoản bạn đang điểm danh. Hãy đăng nhập site này bằng tài khoản đó rồi thử lại: {{checkInUrl}}",
     "nativePageIdentityMissing": "Tiện ích đã mở trang điểm danh của site này nhưng không xác định được tài khoản nào đang đăng nhập. Hãy đăng nhập site này bằng tài khoản bạn đang điểm danh rồi thử lại; nếu vẫn tiếp diễn, hãy phát hiện lại tài khoản trong \"Chỉnh sửa tài khoản\": {{checkInUrl}}",
@@ -276,6 +281,7 @@
     "nativePageTriggerFailed": "Tiện ích không bấm được nút điểm danh trên trang của site này (trang có thể chậm hoặc thao tác bị giới hạn tạm thời). Hãy mở trang đó và điểm danh thủ công: {{checkInUrl}}",
     "nativePageVerificationRequired": "Xác minh con người đã chặn điểm danh và chưa được ghi nhận hoàn tất trong thời gian chờ. Mở trang, hoàn thành captcha và xác nhận điểm danh hôm nay. Nếu trạng thái tiện ích chưa cập nhật, hãy thử lại: {{checkInUrl}}",
     "oauthPreparationFailed": "Điểm danh đã dừng trước khi bắt đầu xác thực qua bên thứ ba. Hãy thử lại sau hoặc mở trang web để điểm danh thủ công.",
+    "oauthVerification": "Đăng nhập bị chặn vì bạn chưa hoàn tất bước xác minh con người trong cửa sổ {{provider}}.",
     "openMindsFull": "Hạn mức ngày đã đầy khi điểm danh.",
     "openMindsFullHint": "Hạn mức ngày đã đầy. Bạn có thể nhận thêm trong hôm nay sau khi dùng bớt.",
     "relayForBenefits": "Quyền lợi đã nhận: {{details}}",

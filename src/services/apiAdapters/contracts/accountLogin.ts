@@ -23,7 +23,7 @@ import type { TempWindowRequestSource } from "~/types/tempWindowFetch"
 
 /** Adapters select their identity fields; login does not require saved API credentials. */
 export type AccountLoginTarget = Pick<SiteAccount, "site_url"> &
-  Partial<Pick<SiteAccount, "id" | "site_type" | "login">> & {
+  Partial<Pick<SiteAccount, "id" | "site_name" | "site_type" | "login">> & {
     account_info: Partial<
       Pick<SiteAccount["account_info"], "id" | "username" | "access_token">
     >
@@ -77,6 +77,8 @@ export interface AccountLoginRequest {
   attended?: boolean
   /** Fresh login is required only when the task depends on the login action itself. */
   sessionMode?: BrowserLoginSessionMode
+  /** Labels login reminders without forcing a fresh website session. */
+  checkIn?: boolean
   /** Export the verified login context's credential before that context closes. */
   captureCredential?: boolean
   /** Holds the context and its same-origin queue until this operation settles. */

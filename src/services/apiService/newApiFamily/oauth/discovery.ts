@@ -1,4 +1,5 @@
 import {
+  LINUX_DO_OAUTH,
   NEW_API_OAUTH_PROVIDER_LABELS,
   NEW_API_OAUTH_PROVIDERS,
   type NewApiOAuthProvider,
@@ -31,6 +32,8 @@ export function buildGithubAuthorizeUrl(input: {
   return url.href
 }
 
+const LINUX_DO_AUTHORIZE_URL = LINUX_DO_OAUTH.origin + LINUX_DO_OAUTH.path
+
 /** Linux DO's OAuth2 endpoint and parameters: https://linux.do/t/topic/32752. */
 export function buildLinuxDoAuthorizeUrl(input: {
   clientId: string
@@ -42,7 +45,7 @@ export function buildLinuxDoAuthorizeUrl(input: {
     throw new Error("Invalid Linux DO OAuth parameters.")
   }
 
-  const url = new URL("https://connect.linux.do/oauth2/authorize")
+  const url = new URL(LINUX_DO_AUTHORIZE_URL)
   url.searchParams.set("response_type", "code")
   url.searchParams.set("client_id", clientId)
   url.searchParams.set("state", state)
@@ -74,7 +77,7 @@ export function discoverNewApiLoginMethods(
       label: NEW_API_OAUTH_PROVIDER_LABELS.linuxdo,
       flag: "linuxdo_oauth",
       client: "linuxdo_client_id",
-      endpoint: "https://connect.linux.do/oauth2/authorize",
+      endpoint: LINUX_DO_AUTHORIZE_URL,
     },
     {
       provider: "discord",

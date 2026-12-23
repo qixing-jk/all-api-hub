@@ -25,7 +25,10 @@ import { ProductAnalyticsScope } from "~/contexts/ProductAnalyticsScopeContext"
 import type { ResultsTableActionsProps } from "~/features/AutoCheckin/results/ResultsTable.types"
 import { useCheckInRedetection } from "~/features/CheckIn/useCheckInRedetection"
 import { useCheckInFeedback } from "~/features/CheckInFeedback/useCheckInFeedback"
-import { canManuallyRetryCheckinResult } from "~/services/checkin/autoCheckin/execution/resultPolicy"
+import {
+  canManuallyRetryCheckinResult,
+  isAgentRouterAuthorizationFailure,
+} from "~/services/checkin/autoCheckin/execution/resultPolicy"
 import { supportsCheckInReadOnlyDetection } from "~/services/checkin/autoCheckin/providers"
 import { supportsCheckInStatusReadback } from "~/services/checkin/autoCheckin/providers/registry"
 import {
@@ -48,8 +51,9 @@ interface ResultsTableRowActionsProps extends ResultsTableActionsProps {
 /** Keeps the direct action's icon and label breakpoints consistent across result states. */
 function DirectResultActionButton({
   children,
+  prominent,
   ...props
-}: Pick<
+}: { prominent?: boolean } & Pick<
   ComponentProps<typeof Button>,
   "children" | "type" | "variant" | "onClick" | "title" | "leftIcon" | "loading"
 >) {
@@ -57,9 +61,19 @@ function DirectResultActionButton({
     <Button
       {...props}
       size="sm"
-      className="hidden w-8 shrink-0 px-0 whitespace-nowrap [@container(min-width:48rem)]:inline-flex [@container(min-width:64rem)]:w-auto [@container(min-width:64rem)]:px-3"
+      className={
+        prominent
+          ? "inline-flex w-8 shrink-0 px-0 whitespace-nowrap [@container(min-width:48rem)]:w-auto [@container(min-width:48rem)]:px-3"
+          : "hidden w-8 shrink-0 px-0 whitespace-nowrap [@container(min-width:48rem)]:inline-flex [@container(min-width:64rem)]:w-auto [@container(min-width:64rem)]:px-3"
+      }
     >
-      <span className="sr-only [@container(min-width:64rem)]:not-sr-only [@container(min-width:64rem)]:whitespace-nowrap">
+      <span
+        className={
+          prominent
+            ? "sr-only [@container(min-width:48rem)]:not-sr-only [@container(min-width:48rem)]:whitespace-nowrap"
+            : "sr-only [@container(min-width:64rem)]:not-sr-only [@container(min-width:64rem)]:whitespace-nowrap"
+        }
+      >
         {children}
       </span>
     </Button>
@@ -236,6 +250,7 @@ export default function ResultsTableRowActions({
           {showDirectRetryAction && onRetryAccount && (
             <DirectResultActionButton
               variant="secondary"
+              prominent={isAgentRouterAuthorizationFailure(result)}
               loading={retryingAccountId === accountId}
               onClick={() => onRetryAccount(accountId)}
               title={

@@ -1,7 +1,11 @@
-import type { BrowserLoginFailureReason } from "~/constants/browserLogin"
-import { BROWSER_LOGIN_FAILURE_REASONS } from "~/constants/browserLogin"
+import {
+  BROWSER_LOGIN_FAILURE_REASONS,
+  LOGIN_REDIRECT_STAGES,
+  type BrowserLoginFailureReason,
+} from "~/constants/browserLogin"
 import {
   BROWSER_OAUTH_COMPLETION_STATUS,
+  BROWSER_OAUTH_CONTENT_FAILURE_REASONS,
   BROWSER_OAUTH_REQUEST_FAILURE_REASONS,
   BROWSER_OAUTH_STATUS,
 } from "~/constants/browserOAuth"
@@ -15,14 +19,19 @@ import {
 } from "~/services/browserLogin/browserLogin"
 import { BrowserLoginResponseError } from "~/services/browserLogin/contentResponse"
 import { getBrowserLoginPageFailureReason } from "~/services/browserLogin/pageProtection"
+import type { VerificationContext } from "~/services/browserLogin/verificationContexts"
 import { isMessageReceiverUnavailableError } from "~/utils/browser/runtimeMessages"
-import { getErrorMessage } from "~/utils/core/error"
 import { createLogger } from "~/utils/core/logger"
 import { isRecord } from "~/utils/core/object"
 
 const logger = createLogger("BrowserOAuth")
 const INTERACTIVE_TIMEOUT_MS = 2 * 60 * 1000
 const UNATTENDED_TIMEOUT_MS = 45 * 1000
+export type AuthorizationReminder = Pick<
+  NonNullable<VerificationContext["authorization"]>,
+  "account" | "checkIn"
+> & { site?: string }
+
 export type BrowserOAuthFailureStatus = Exclude<
   BrowserLoginResult<never>,
   { status: typeof BROWSER_OAUTH_STATUS.Authenticated }
@@ -56,6 +65,13 @@ export interface BrowserOAuthFlow<Evidence> {
   prepareDetails?: Record<string, unknown>
   completeAction: string
   clearEvidenceAction: string
+  authorizationGuard: {
+    provider: string
+    reminder?: AuthorizationReminder
+    approvalMayCheckIn?: boolean
+    isAuthorizationRedirect?(url: URL): boolean
+    isLoginPage?(url: URL): boolean
+  }
   captureCredential?: (
     tabId: number,
     origin: string,
@@ -131,6 +147,100 @@ async function sendOAuthSiteAction(
   }
 }
 
+/**
+ * The login session owns protection and timing. Only the protocol can
+ * identify the signed request and decide whether consent can be repeated.
+ */
+async function waitForAuthorization<Evidence>(
+  flow: BrowserOAuthFlow<Evidence>,
+  session: BrowserLoginSession,
+  authorizationUrl: URL,
+): Promise<BrowserOAuthFailure | void> {
+  const { input } = session
+  const { authorizationGuard: guard, authorizationInteraction: interaction } =
+    flow
+  let approvalSent = false
+  const timeout = await session.waitForProtectedRedirect({
+    timeoutMs:
+      input.attended === false ? UNATTENDED_TIMEOUT_MS : INTERACTIVE_TIMEOUT_MS,
+    notice: {
+      site: guard.reminder?.site ?? flow.displayName,
+      provider: guard.provider,
+      account: guard.reminder?.account ?? input.expectedIdentity ?? "",
+      checkIn: guard.reminder?.checkIn ?? false,
+    },
+    isComplete: (url) => flow.isCompletionUrl(url, input.origin),
+    stageFor(url) {
+      if (approvalSent) return
+      if (interaction)
+        return interaction.isInteractionUrl(url, authorizationUrl)
+          ? LOGIN_REDIRECT_STAGES.Provider
+          : undefined
+      if (
+        url.href === authorizationUrl.href ||
+        guard.isAuthorizationRedirect?.(url)
+      )
+        return guard.isAuthorizationRedirect && url.origin === input.origin
+          ? LOGIN_REDIRECT_STAGES.Site
+          : LOGIN_REDIRECT_STAGES.Provider
+    },
+    async onReady(signal) {
+      if (!interaction || approvalSent) return
+      approvalSent = true
+      try {
+        const response = await session.sendAuthorizationAction(
+          interaction.action,
+          authorizationUrl.href,
+          signal,
+          {
+            authorizationUrl: authorizationUrl.href,
+          },
+          guard.approvalMayCheckIn
+            ? BROWSER_LOGIN_FAILURE_REASONS.AuthorizationUnconfirmed
+            : undefined,
+        )
+        if (
+          isRecord(response) &&
+          response.success === false &&
+          (response.reason ===
+            BROWSER_OAUTH_CONTENT_FAILURE_REASONS.AuthorizationControlUnavailable ||
+            response.reason ===
+              BROWSER_OAUTH_CONTENT_FAILURE_REASONS.UnexpectedPage)
+        )
+          approvalSent = false
+      } catch (error) {
+        // Delivery failures may be retried. A lost response cannot rule out a click.
+        if (
+          error instanceof BrowserLoginOriginMismatchError ||
+          isMessageReceiverUnavailableError(error)
+        )
+          approvalSent = false
+        throw error
+      } finally {
+        if (!approvalSent) session.clearPendingAuthorization()
+      }
+    },
+  })
+  if (!timeout) return
+  if (session.pendingAuthorization)
+    return {
+      status: BROWSER_OAUTH_STATUS.Uncertain,
+      reason: session.pendingAuthorization,
+    }
+  if (!timeout.verification && !guard.isLoginPage) throw timeout.error
+  return {
+    status: BROWSER_OAUTH_STATUS.InteractionRequired,
+    reason:
+      timeout.verification === LOGIN_REDIRECT_STAGES.Site
+        ? BROWSER_LOGIN_FAILURE_REASONS.VerificationRequired
+        : timeout.verification
+          ? BROWSER_LOGIN_FAILURE_REASONS.AuthorizationVerificationRequired
+          : timeout.lastUrl && guard.isLoginPage?.(timeout.lastUrl)
+            ? BROWSER_LOGIN_FAILURE_REASONS.ProviderLoginPage
+            : BROWSER_LOGIN_FAILURE_REASONS.AuthorizationTimeout,
+  }
+}
+
 /** Executes OAuth navigation and completion inside the shared account session. */
 async function executeOAuth<Evidence>(
   flow: BrowserOAuthFlow<Evidence>,
@@ -171,55 +281,8 @@ async function executeOAuth<Evidence>(
   }
 
   await session.navigate(authorizationUrl.href)
-  const handledInteractionUrls = new Set<string>()
-  await session.waitForTab(
-    (tab) => {
-      if (tab.status !== "complete" || !tab.url) return false
-      try {
-        return flow.isCompletionUrl(new URL(tab.url), input.origin)
-      } catch {
-        return false
-      }
-    },
-    input.attended === false ? UNATTENDED_TIMEOUT_MS : INTERACTIVE_TIMEOUT_MS,
-    (tab) => {
-      const interaction = flow.authorizationInteraction
-      if (!interaction || !tab.url) return
-
-      try {
-        const currentUrl = new URL(tab.url)
-        if (
-          handledInteractionUrls.has(currentUrl.href) ||
-          !interaction.isInteractionUrl(currentUrl, authorizationUrl)
-        ) {
-          return
-        }
-        handledInteractionUrls.add(currentUrl.href)
-        void session
-          .sendAuthorizationAction(interaction.action, authorizationUrl.href, {
-            authorizationUrl: authorizationUrl.href,
-          })
-          .catch((error) => {
-            if (
-              error instanceof BrowserLoginOriginMismatchError ||
-              isMessageReceiverUnavailableError(error)
-            ) {
-              handledInteractionUrls.delete(currentUrl.href)
-            }
-            logger.warn(
-              `${flow.displayName} OAuth authorization interaction failed`,
-              {
-                error: getErrorMessage(error),
-                flowId: flow.id,
-                requestId: input.requestId,
-              },
-            )
-          })
-      } catch {
-        // Ignore incomplete or invalid intermediate tab URLs.
-      }
-    },
-  )
+  const failure = await waitForAuthorization(flow, session, authorizationUrl)
+  if (failure) return failure
 
   const completionResponse = await sendOAuthSiteAction(
     session,
