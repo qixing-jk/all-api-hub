@@ -34,7 +34,7 @@ import {
   PROTECTION_BYPASS_USER_COMMANDS,
   type ProtectionBypassExecution,
 } from "~/services/protectionBypass/contracts"
-import { type DisplaySiteData, type SiteAccount } from "~/types"
+import { AuthTypeEnum, type DisplaySiteData, type SiteAccount } from "~/types"
 import type { AccountKeyAutoProvisionMode } from "~/types/accountKeyAutoProvisioning"
 import { ACCOUNT_KEY_AUTO_PROVISION_MODES } from "~/types/accountKeyAutoProvisioning"
 import type { CheckInMethodSelection } from "~/types/checkIn"
@@ -153,7 +153,7 @@ type SaveWorkflowInput = {
   draft: AccountDialogDraft
   sub2ApiSession: Pick<
     ReturnType<typeof useSub2ApiAccountSession>,
-    "auth" | "beginPersistence"
+    "auth" | "beginPersistence" | "hasSelectedBrowserSession"
   >
   autoProvisionKeyOnAccountAdd: boolean
   autoProvisionKeyOnAccountAddMode: AccountKeyAutoProvisionMode
@@ -276,6 +276,11 @@ export function useAccountDialogSaveWorkflow({
             options?.skipAutoProvisionKeyOnAccountAdd === true,
         })
       const sub2apiAuth = sub2ApiSession.auth
+      const { loadedSub2ApiAuth } = credentialEvidence.read()
+      const clearSub2ApiRefreshCredentials =
+        authType === AuthTypeEnum.AccessToken &&
+        Boolean(loadedSub2ApiAuth?.refreshToken?.trim()) &&
+        sub2ApiSession.hasSelectedBrowserSession()
       const normalizedUserId = userId.trim()
       const normalizedAccessToken = accessToken.trim()
 
@@ -334,7 +339,10 @@ export function useAccountDialogSaveWorkflow({
                   : {}),
                 selectionChanged: checkInSelectionChangedRef.current,
                 loadedKimiAuth: credentialEvidence.read().loadedKimiAuth,
-                loadedSub2ApiAuth: credentialEvidence.read().loadedSub2ApiAuth,
+                loadedSub2ApiAuth,
+                ...(clearSub2ApiRefreshCredentials
+                  ? { clearSub2ApiRefreshCredentials: true }
+                  : {}),
                 ...(checkInDiscoveryBaseSelectionRef.current
                   ? {
                       discoveryBaseSelection:

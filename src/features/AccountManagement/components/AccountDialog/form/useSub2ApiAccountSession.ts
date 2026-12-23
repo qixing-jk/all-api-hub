@@ -232,7 +232,7 @@ export function useSub2ApiAccountSession({
     if (isOpen) toast.info(t("messages.sub2apiLoginDraftAbandoned"))
   }, [currentSnapshotKey, isOpen, scopeKey, t, updateDraft])
   const generation = useRef(0)
-  const preferenceChanged = useRef(false)
+  const selectedUseRefreshToken = useRef<boolean | undefined>(undefined)
   const invalidate = useCallback(() => {
     generation.current += 1
     loginController.current?.abort()
@@ -267,7 +267,7 @@ export function useSub2ApiAccountSession({
   const reset = useCallback(() => {
     invalidate()
     clearBoundSessionUrl()
-    preferenceChanged.current = false
+    selectedUseRefreshToken.current = undefined
     issuedDraft.current = null
   }, [clearBoundSessionUrl, invalidate])
   const setSub2apiUseRefreshToken = useCallback(
@@ -305,7 +305,7 @@ export function useSub2ApiAccountSession({
   )
   const handleSub2apiUseRefreshTokenChange = useCallback(
     (enabled: boolean) => {
-      preferenceChanged.current = true
+      selectedUseRefreshToken.current = enabled
       setSub2apiUseRefreshToken(enabled)
     },
     [setSub2apiUseRefreshToken],
@@ -555,7 +555,13 @@ export function useSub2ApiAccountSession({
       !draft.sub2apiUseRefreshToken ||
       Boolean(draft.sub2apiRefreshToken.trim()),
     auth,
-    hasUserChangedRefreshMode: () => preferenceChanged.current,
+    hasUserChangedRefreshMode: () =>
+      selectedUseRefreshToken.current !== undefined,
+    // Site policy can reset the draft to Browser without a deliberate switch.
+    hasSelectedBrowserSession: () =>
+      policy.allowSub2ApiRefreshTokenState &&
+      !draft.sub2apiUseRefreshToken &&
+      selectedUseRefreshToken.current === false,
     invalidate,
     reset,
     beginPersistence,

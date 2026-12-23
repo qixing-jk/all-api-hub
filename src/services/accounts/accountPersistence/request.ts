@@ -1,3 +1,5 @@
+import { z } from "zod"
+
 import { isAccountSiteType, SITE_TYPES } from "~/constants/siteType"
 import type { TagIdsInput } from "~/services/accounts/accountPersistence/shared"
 import { getSub2ApiBrowserSessionPolicy } from "~/services/accountSiteDefinitions/sub2apiBrowserSessions"
@@ -44,13 +46,17 @@ interface AccountSaveOptions {
 }
 
 /** Original Sub2API session and identity loaded before background renewal. */
-export type LoadedSub2ApiAuth = Readonly<{
-  siteUrl: string
-  userId: string
-  accessToken: string
-  refreshToken?: string
-  tokenExpiresAt?: number
-}>
+export const loadedSub2ApiAuthSchema = z.object({
+  siteUrl: z.string(),
+  userId: z.string(),
+  accessToken: z.string(),
+  refreshToken: z.string().optional(),
+  tokenExpiresAt: z.number().optional(),
+})
+
+export type LoadedSub2ApiAuth = Readonly<
+  z.infer<typeof loadedSub2ApiAuthSchema>
+>
 
 export interface AccountCreateRequest extends AccountSaveInput {
   options?: AccountSaveOptions & { skipAutoProvisionKeyOnAccountAdd?: boolean }
@@ -66,6 +72,8 @@ export interface AccountUpdateRequest extends AccountSaveInput {
     protectionBypassExecution?: ProtectionBypassExecution
     discoveryBaseSelection?: CheckInMethodSelection
     loadedSub2ApiAuth?: LoadedSub2ApiAuth
+    /** Explicit switch to Browser. An absent draft token alone never requests deletion. */
+    clearSub2ApiRefreshCredentials?: boolean
     loadedKimiAuth?: {
       accessToken: string
       refreshToken?: string

@@ -414,9 +414,18 @@ export function useAccountDialogInitialization({
         checkInDiscoveryBaseSelectionRef.current =
           recoveryState.checkInDiscoveryBaseSelection
         setUrl(recoveryState.url)
-        credentialEvidence.rememberScope({
-          url: recoveryState.url,
-          siteType: recoveredDraft.siteType,
+        // Reading storage again here would treat a rotation during handoff as
+        // the session the user originally opened and could authorize its deletion.
+        credentialEvidence.acceptLoadedCredential({
+          scope: { url: recoveryState.url, siteType: recoveredDraft.siteType },
+          accessToken: recoveredDraft.accessToken,
+          loadedKimiAuth: undefined,
+          loadedSub2ApiAuth:
+            mode === DIALOG_MODES.EDIT &&
+            account &&
+            account.id === recoveryState.accountId
+              ? recoveryState.loadedSub2ApiAuth
+              : undefined,
         })
         setDraft(
           normalizeAccountDialogDraftForSitePolicy({
