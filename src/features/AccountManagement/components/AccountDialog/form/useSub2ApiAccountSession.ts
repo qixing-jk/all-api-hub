@@ -338,7 +338,12 @@ export function useSub2ApiAccountSession({
         site_type: draft.siteType,
         site_url: baseUrl,
         authType: draft.authType,
-        account_info: { id: draft.userId, access_token: draft.accessToken },
+        site_name: draft.siteName,
+        account_info: {
+          id: draft.userId,
+          username: draft.username,
+          access_token: draft.accessToken,
+        },
         login: draft.login,
       }
       if (operation === SUB2API_SESSION_OPERATIONS.ConfiguredLogin) {

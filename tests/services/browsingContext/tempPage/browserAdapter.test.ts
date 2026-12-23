@@ -132,6 +132,35 @@ describe("browserAdapter", () => {
       status: "loading",
     } as Awaited<ReturnType<typeof browserApi_tabs.getTab>>
 
+    it("reports a challenge immediately and admits an interactive authorization document without waiting for images", async () => {
+      vi.useFakeTimers()
+      vi.spyOn(browserApi_tabs, "getTab").mockResolvedValue(loading)
+      vi.spyOn(
+        browserApi_runtimeMessages,
+        "sendTabMessageWithRetry",
+      ).mockResolvedValue({ url, readyState: "interactive", timeOrigin: 1 })
+      vi.mocked(checkTempContextProtectionGuards).mockResolvedValueOnce({
+        passed: false,
+        verificationRequired: true,
+        capPassed: true,
+        cloudflarePassed: false,
+        aliyunPassed: true,
+      })
+      const observed = vi.fn()
+      const ready = vi.fn()
+      const waiting = waitForTabDocumentReady(1, url, {
+        probeInteractiveImmediately: true,
+        onVerification: observed,
+      }).then(ready)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(observed).toHaveBeenCalledWith(true)
+      expect(ready).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1100)
+      expect(observed).toHaveBeenLastCalledWith(false)
+      expect(ready).toHaveBeenCalledOnce()
+      await waiting
+    })
+
     it("rejects non-web destinations before probing the tab", async () => {
       const getTab = vi.spyOn(browserApi_tabs, "getTab")
       await expect(waitForTabDocumentReady(1, "about:blank")).rejects.toThrow(

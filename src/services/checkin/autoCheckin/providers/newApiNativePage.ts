@@ -124,6 +124,7 @@ async function checkInWithAccountSession(
   const result = await loginAccount({
     account: params.account,
     methodId: login.methodId,
+    checkIn: true,
     requestId: safeRandomUUID(`native-checkin-${params.account.id}`),
     attended: params.protectionBypassExecution.kind !== "automatic",
     async onAuthenticated(session) {
@@ -192,7 +193,7 @@ async function checkInWithAccountSession(
       status: CHECKIN_RESULT_STATUS.UNCERTAIN,
       reasonCode: AUTO_CHECKIN_SKIP_REASON.CHECKIN_UNCONFIRMED,
     }
-  return resolveCheckinLoginFailure(result, checkInUrl)
+  return resolveCheckinLoginFailure(result, checkInUrl, login.methodId)
 }
 
 /** Verify the page identity and status before a single native click and readback. */

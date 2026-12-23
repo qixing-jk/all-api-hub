@@ -130,7 +130,10 @@
     "unexpectedContent": "Phản hồi có định dạng không mong đợi và có thể là trang xác minh của trang web."
   },
   "notification": {
+    "authorizationBody": "Mở cửa sổ đăng nhập trước {{deadline}} để xác minh bạn là người trên {{provider}}.",
+    "checkInAuthorization": "Điểm danh tự động {{site}} · {{account}}",
     "loginAssistBody": "Đang chờ đăng nhập. Mở cửa sổ đăng nhập để hoàn tất xác minh hoặc xác thực hai yếu tố; tiện ích sẽ kiểm tra tài khoản và kết quả tác vụ.",
+    "loginAuthorization": "Đăng nhập {{site}} · {{account}}",
     "loginSessionBody": "Cửa sổ này đã có phiên đăng nhập. Để tránh đăng xuất tài khoản ở các cửa sổ khác, hãy mở cửa sổ đăng nhập và tự đăng xuất sau khi xác nhận; tiện ích sẽ đăng nhập tài khoản đích.",
     "openLogin": "Mở cửa sổ đăng nhập",
     "openVerification": "Mở cửa sổ xác minh",

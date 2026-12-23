@@ -88,9 +88,11 @@
       "uncertain": "Bestätigung ausstehend"
     },
     "hints": {
+      "authorizationVerification": "Wähle „Wiederholen“ und schließe die Prüfung im Fenster von {{provider}} ab, um den Check-in fortzusetzen.",
       "invalidAccessToken": "Lösung: Das Zugriffstoken ist möglicherweise abgelaufen. Bitte melden Sie sich erneut auf der Website an und identifizieren/aktualisieren Sie dann unter „Kontoverwaltung → Konto bearbeiten“ automatisch das Zugriffstoken. Wenn dieses Problem nach der automatischen Identifizierung weiterhin auftritt, besorgen Sie sich bitte manuell das Zugriffstoken und ändern Sie es.",
       "manualVerificationRequired": "Öffnen Sie die Website und warten Sie, bis die automatischen Prüfungen abgeschlossen sind. Führen Sie angeforderte manuelle Prüfungen selbst durch. Prüfen Sie vor einem erneuten Versuch, ob der heutige Check-in bereits erfolgt ist.",
       "noTabWithId": "Tipp: Schließen Sie keine Tabs/Fenster, die von der Erweiterung automatisch geöffnet werden. Die Erweiterung schließt sie nach kurzer Zeit. Wenn Sie sie manuell schließen müssen, warten Sie mindestens 1 Minute, bevor Sie sie schließen.",
+      "oauthVerification": "Schließe beim nächsten Check-in die Prüfung im Fenster von {{provider}} ab.",
       "openExternalCheckIn": "Öffnen Sie standardmäßig ungeprüfte externe Check-ins. Ctrl/Cmd öffnet alle; mit Shift werden sie in einem neuen Fenster geöffnet.",
       "openFailedManualNewWindow": "Öffnet die Check-in-Seite der Website für jedes Konto, dessen letzter automatischer Check-in fehlgeschlagen ist. Mit Umschalt+Klick werden sie in einem neuen Fenster geöffnet.",
       "siteTypeCheckinUnsupported": "Lösung: Prüfen Sie unter „Kontoverwaltung → Konto bearbeiten“, ob der Website-Typ zur tatsächlichen Website passt. Der Seitentitel kann eine generische Hülle sein (etwa „New API“), während die Instanz selbst einen anderen Backend-Typ verwendet — die automatische Erkennung kann daher den falschen Typ wählen. Wurde der Typ automatisch erkannt, melden Sie sich erneut bei der Ziel-Website an und erkennen Sie neu, oder wählen Sie den richtigen Typ und starten Sie erneut. Stimmt der Typ und das Einchecken schlägt weiterhin fehl, unterstützt die Website das automatische Einchecken wahrscheinlich nicht — verwenden Sie „Website öffnen“ oder „Manuelle Check-in-Seite“.",
@@ -268,10 +270,13 @@
   },
   "providerFallback": {
     "alreadyCheckedToday": "Heute schon eingecheckt",
+    "authorizationVerification": "Die Prüfung bei {{provider}} hat die Anmeldung bei AgentRouter blockiert.",
     "checkinFailed": "Check-in fehlgeschlagen, die Website hat keinen Grund genannt. Versuchen Sie es später erneut oder checken Sie manuell ein.",
     "checkinSuccessful": "Check-in erfolgreich",
     "checkinVerificationRequired": "Schließen Sie die Verifizierung auf der Check-in-Seite ab. Prüfen Sie den heutigen Eintrag und aktualisieren Sie dann das Konto in der Erweiterung. {{checkInUrl}}",
     "endpointNotSupported": "Ein während des Check-ins angefragter Endpunkt ist nicht verfügbar oder wird nicht unterstützt. Öffnen Sie die Website und prüfen Sie den Anmelde- und Check-in-Ablauf. Falls das Problem weiterhin besteht, stellen Sie einen neuen Ausführungsbericht bereit.",
+    "linuxDoLogin": "Die Anmeldung bei AgentRouter blieb auf der Anmeldeseite von Linux DO stehen. Melde dich in diesem Browser bei Linux DO an und versuche es erneut.",
+    "linuxDoTimeout": "Zeitüberschreitung bei der Anmeldung bei AgentRouter über Linux DO. Prüfe vor einem neuen Versuch deine Linux DO-Sitzung und den heutigen Check-in.",
     "loginProviderRequired": "Kontoanmeldung nicht konfiguriert. Bearbeiten Sie das Konto und richten Sie die Anmeldung ein.",
     "nativePageIdentityMismatch": "Die geöffnete Check-in-Seite dieser Website war mit einem anderen Konto angemeldet als dem, das Sie einchecken. Melden Sie sich mit diesem Konto an der Website an und versuchen Sie es erneut: {{checkInUrl}}",
     "nativePageIdentityMissing": "Die Erweiterung hat die Check-in-Seite dieser Website geöffnet, konnte aber nicht erkennen, welches Konto angemeldet ist. Melden Sie sich mit dem Konto, das Sie einchecken, an dieser Website an und versuchen Sie es erneut; passiert das weiterhin, erkennen Sie das Konto im Dialog „Konto bearbeiten“ erneut: {{checkInUrl}}",
@@ -280,6 +285,7 @@
     "nativePageTriggerFailed": "Die Erweiterung konnte den Check-in-Button auf der Seite dieser Website nicht anklicken (die Seite ist vielleicht langsam, oder die Aktion wurde vorübergehend begrenzt). Öffnen Sie die Seite und checken Sie manuell ein: {{checkInUrl}}",
     "nativePageVerificationRequired": "Eine menschliche Verifizierung blockiert den Check-in. Ihr Abschluss wurde innerhalb der Wartezeit nicht erkannt. Öffnen Sie die Seite, lösen Sie das Captcha und prüfen Sie den heutigen Check-in. Wiederholen Sie den Vorgang, falls der Erweiterungsstatus nicht aktualisiert wird: {{checkInUrl}}",
     "oauthPreparationFailed": "Der Check-in wurde vor der Anmeldung über den Drittanbieter abgebrochen. Versuchen Sie es später erneut oder öffnen Sie die Website und checken Sie manuell ein.",
+    "oauthVerification": "Die Anmeldung wurde durch die Sicherheitsprüfung im Fenster von {{provider}} blockiert.",
     "openMindsFull": "Beim Check-in war das Tagesguthaben bereits voll.",
     "openMindsFullHint": "Ihr Tagesguthaben ist voll. Sobald Sie etwas davon verbraucht haben, können Sie es heute wieder auffüllen.",
     "relayForBenefits": "Erhaltene Vorteile: {{details}}",

@@ -30,6 +30,11 @@ import { notifyApiTransportObserver } from "~/services/apiTransport/requestExecu
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
 import { STORAGE_LOCKS } from "~/services/core/storageKeys"
 import { withExtensionStorageWriteLock } from "~/services/core/storageWriteLock"
+import {
+  PROTECTION_BYPASS_EXECUTION_KINDS,
+  PROTECTION_BYPASS_FEATURES,
+  PROTECTION_BYPASS_USER_COMMANDS,
+} from "~/services/protectionBypass/contracts"
 import { AuthTypeEnum, type SiteAccount } from "~/types"
 import { safeRandomUUID } from "~/utils/core/identifier"
 import { t } from "~/utils/i18n/core"
@@ -154,9 +159,18 @@ export async function executeWithAccountCredentialRecovery<T>(
             ])
             let issuedCredential: AccountLoginCredential | undefined
             try {
+              const execution = request.protectionBypassExecution
               const loggedIn = await loginAccount({
                 account: { ...account, login },
                 methodId: login.methodId,
+                checkIn:
+                  execution?.kind ===
+                  PROTECTION_BYPASS_EXECUTION_KINDS.Automatic
+                    ? execution.feature === PROTECTION_BYPASS_FEATURES.Checkin
+                    : execution?.command ===
+                        PROTECTION_BYPASS_USER_COMMANDS.ManualCheckin ||
+                      execution?.command ===
+                        PROTECTION_BYPASS_USER_COMMANDS.RetryCheckinAccount,
                 requestId: safeRandomUUID("account-credential-recovery"),
                 attended: false,
                 captureCredential: true,

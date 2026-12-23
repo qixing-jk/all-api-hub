@@ -414,6 +414,8 @@ type ProtectedTabWaitOptions = {
   signal?: AbortSignal
   /** Tracks the current document read, protection check and stability check. */
   onProbeActive?: (active: boolean) => void
+  /** Publish confirmed guard results even when the outer operation expires first. */
+  onVerification?: (required: boolean) => void
 }
 
 const TAB_LOAD_TIMEOUT_MS = 20_000
@@ -437,6 +439,8 @@ export function waitForTabDocumentReady(
   url: string,
   meta?: ProtectedTabWaitOptions & {
     allowLoadedRedirect?: boolean
+    /** Allow an interactive document at this exact URL before subresources finish. */
+    probeInteractiveImmediately?: boolean
     timeoutMs?: number
   },
 ) {
@@ -444,6 +448,7 @@ export function waitForTabDocumentReady(
   if (!target) return Promise.reject(new Error("Invalid document URL"))
   return waitForProtectedTab(tabId, meta, {
     target,
+    probeInteractiveImmediately: meta?.probeInteractiveImmediately,
     allowLoadedRedirect: meta?.allowLoadedRedirect,
     timeoutMs: meta?.timeoutMs,
   })
@@ -482,10 +487,16 @@ async function readDocumentTime(
 function waitForProtectedTab(
   tabId: number,
   meta?: ProtectedTabWaitOptions,
-  document?: { target: URL; allowLoadedRedirect?: boolean; timeoutMs?: number },
+  document?: {
+    target: URL
+    probeInteractiveImmediately?: boolean
+    allowLoadedRedirect?: boolean
+    timeoutMs?: number
+  },
 ): Promise<void> {
   const loadTimeout = document?.timeoutMs ?? TAB_LOAD_TIMEOUT_MS
-  const fallbackAt = Date.now() + loadTimeout
+  const fallbackAt =
+    Date.now() + (document?.probeInteractiveImmediately ? 0 : loadTimeout)
   const documentKey =
     document && meta?.requestId ? `${tabId}:${meta.requestId}` : undefined
   const cached = documentKey ? admittedDocuments.read(documentKey) : undefined
@@ -571,9 +582,11 @@ function waitForProtectedTab(
           tab.status === "complete" &&
           (!document ||
             (!tab.pendingUrl &&
-              (document.allowLoadedRedirect ||
-                (current?.origin === document.target.origin &&
-                  current.pathname === document.target.pathname))))
+              (document.probeInteractiveImmediately
+                ? current?.href === document.target.href
+                : document.allowLoadedRedirect ||
+                  (current?.origin === document.target.origin &&
+                    current.pathname === document.target.pathname))))
         const canProbeInteractive =
           document &&
           tab.status === "loading" &&
@@ -620,6 +633,8 @@ function waitForProtectedTab(
             aliyunPassed = result.aliyunPassed
             passed = result.passed
             verificationRequired = result.verificationRequired
+            if (!settled && (passed || verificationRequired))
+              meta?.onVerification?.(verificationRequired)
           } catch (error) {
             logger.warn("Guard checks via content script failed", error)
           }

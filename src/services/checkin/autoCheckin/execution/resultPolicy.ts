@@ -1,4 +1,7 @@
-import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
+import {
+  AGENT_ROUTER_AUTHORIZATION_MESSAGES,
+  AUTO_CHECKIN_METHOD_IDS,
+} from "~/constants/checkIn"
 import {
   isCheckInMethodId,
   NON_REPEAT_SAFE_CHECKIN_METHOD_IDS,
@@ -73,11 +76,25 @@ export function canAutomaticallyRetryCheckinResult(
   )
 }
 
-/** Preserve manual recovery for a failed status read before a Xishu claim. */
+/** Only new, explicitly classified authorization failures offer a fresh login. */
+export function isAgentRouterAuthorizationFailure(
+  result: CheckinAccountResult,
+) {
+  return (
+    result.status === CHECKIN_RESULT_STATUS.FAILED &&
+    result.methodId === AUTO_CHECKIN_METHOD_IDS.AgentRouterLoginCheckIn &&
+    Object.values(AGENT_ROUTER_AUTHORIZATION_MESSAGES).some(
+      (key) => key === result.messageKey,
+    )
+  )
+}
+
+/** Includes user-initiated recovery paths excluded from automatic retries. */
 export function canManuallyRetryCheckinResult(
   result: CheckinAccountResult,
 ): boolean {
   if (
+    isAgentRouterAuthorizationFailure(result) ||
     canAutomaticallyRetryCheckinResult(result, result.methodId) ||
     result.reasonCode === AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE
   )

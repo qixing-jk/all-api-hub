@@ -21,6 +21,7 @@ import {
 } from "~/services/apiService/sub2api/oauth/protocol"
 import { normalizeSub2ApiLoginIdentity } from "~/services/apiService/sub2api/parsing"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
+import { authorizationReminder } from "~/services/browserOAuth/authorizationReminder"
 import { createBrowserOAuthContext } from "~/services/browserOAuth/browserOAuth"
 import { AuthTypeEnum } from "~/types/auth"
 
@@ -130,6 +131,7 @@ export const sub2ApiAccountLogin: AccountLoginCapability = {
     const result = await createBrowserOAuthContext(
       createSub2ApiOAuthFlow({
         provider,
+        reminder: authorizationReminder(request, expectedIdentity),
         origin,
         requestId,
         loginPath: policy.loginPath,

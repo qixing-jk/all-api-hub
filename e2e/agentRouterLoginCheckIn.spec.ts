@@ -1,3 +1,4 @@
+import { ACCOUNT_LOGIN_PROVIDERS } from "~/constants/accountLogin"
 import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import { OPTIONS_PAGE_PATH } from "~/constants/extensionPages"
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
@@ -30,80 +31,153 @@ import { atIndex } from "~~/tests/test-utils/indexedAccess"
 // Viewport emulation resizes popups too; keep native window sizing observable.
 test.use({ viewport: null })
 
+const AUTHORIZATION_CHALLENGE = { Reload: "reload", Open: "open" } as const
+
 for (const scenario of [
-  { matchingIdentity: true, provider: "linuxdo", unattended: false },
-  { matchingIdentity: false, provider: "linuxdo", unattended: false },
-  { matchingIdentity: true, provider: "github", unattended: false },
-  { matchingIdentity: true, provider: "linuxdo", unattended: true },
-  { matchingIdentity: true, provider: "github", unattended: true },
   {
     matchingIdentity: true,
-    provider: "linuxdo",
+    provider: ACCOUNT_LOGIN_PROVIDERS.LinuxDo,
+    unattended: false,
+  },
+  {
+    matchingIdentity: false,
+    provider: ACCOUNT_LOGIN_PROVIDERS.LinuxDo,
+    unattended: false,
+  },
+  {
+    matchingIdentity: true,
+    provider: ACCOUNT_LOGIN_PROVIDERS.Github,
+    unattended: false,
+  },
+  {
+    matchingIdentity: true,
+    provider: ACCOUNT_LOGIN_PROVIDERS.LinuxDo,
+    unattended: true,
+  },
+  {
+    matchingIdentity: true,
+    provider: ACCOUNT_LOGIN_PROVIDERS.Github,
+    unattended: true,
+  },
+  {
+    matchingIdentity: true,
+    provider: ACCOUNT_LOGIN_PROVIDERS.LinuxDo,
+    unattended: true,
+    staleChallengeMarker: true,
+  },
+  {
+    matchingIdentity: true,
+    provider: ACCOUNT_LOGIN_PROVIDERS.LinuxDo,
+    unattended: true,
+    authorizationChallenge: AUTHORIZATION_CHALLENGE.Reload,
+  },
+  {
+    matchingIdentity: true,
+    provider: ACCOUNT_LOGIN_PROVIDERS.Github,
+    unattended: true,
+    authorizationChallenge: AUTHORIZATION_CHALLENGE.Open,
+  },
+  {
+    matchingIdentity: true,
+    provider: ACCOUNT_LOGIN_PROVIDERS.LinuxDo,
+    unattended: true,
+    authorizationChallenge: AUTHORIZATION_CHALLENGE.Open,
+  },
+  {
+    matchingIdentity: true,
+    provider: ACCOUNT_LOGIN_PROVIDERS.LinuxDo,
     unattended: false,
     preparationFailure: true,
   },
   {
     matchingIdentity: true,
-    provider: "github",
+    provider: ACCOUNT_LOGIN_PROVIDERS.Github,
     unattended: false,
     protectedPage: "/login",
   },
   {
     matchingIdentity: true,
-    provider: "linuxdo",
+    provider: ACCOUNT_LOGIN_PROVIDERS.LinuxDo,
     unattended: false,
     protectedPage: "/console/token",
   },
   {
     matchingIdentity: true,
-    provider: "github",
+    provider: ACCOUNT_LOGIN_PROVIDERS.Github,
     unattended: true,
     protectedPage: "/login",
     protectionOutcome: "continue",
   },
   {
     matchingIdentity: true,
-    provider: "linuxdo",
+    provider: ACCOUNT_LOGIN_PROVIDERS.LinuxDo,
     unattended: true,
     protectedPage: "/console/token",
     protectionOutcome: "continue",
   },
   {
     matchingIdentity: true,
-    provider: "github",
+    provider: ACCOUNT_LOGIN_PROVIDERS.Github,
     unattended: false,
     protectedPage: "/login",
     protectionOutcome: "cancel",
   },
   {
     matchingIdentity: true,
-    provider: "linuxdo",
+    provider: ACCOUNT_LOGIN_PROVIDERS.LinuxDo,
     unattended: false,
     protectedPage: "/console/token",
     protectionOutcome: "cancel",
   },
 ] as const) {
   const { matchingIdentity, provider, unattended } = scenario
+  const challenge =
+    "authorizationChallenge" in scenario
+      ? scenario.authorizationChallenge
+      : undefined
+  const openReminder = challenge === AUTHORIZATION_CHALLENGE.Open
+
   const protectedPage =
     "protectedPage" in scenario ? scenario.protectedPage : undefined
   const protectionOutcome =
     "protectionOutcome" in scenario ? scenario.protectionOutcome : undefined
+  const expectsReminder = openReminder || !!protectionOutcome
   const cancelled = protectionOutcome === "cancel"
   const preparationFailure = "preparationFailure" in scenario
   const checkInSucceeded = matchingIdentity && !cancelled && !preparationFailure
-  const outcome = preparationFailure
-    ? "explains an OAuth preparation failure"
-    : cancelled
-      ? "cancels"
-      : checkInSucceeded
-        ? "succeeds"
-        : "rejects another account"
+  const staleMarker = "staleChallengeMarker" in scenario
+  const outcome = staleMarker
+    ? "uses explicit consent despite a stale challenge marker"
+    : challenge
+      ? openReminder
+        ? "continues verification beyond the unattended deadline after opening the reminder"
+        : "succeeds after the authorization challenge reloads"
+      : preparationFailure
+        ? "explains an OAuth preparation failure"
+        : cancelled
+          ? "cancels"
+          : checkInSucceeded
+            ? "succeeds"
+            : "rejects another account"
   test(`${unattended ? "background" : "manual"} ${provider} login check-in ${outcome} without storing cookies${protectionOutcome ? ` with persistent protection ${protectionOutcome} at ${protectedPage}` : protectedPage ? ` after protection clears at ${protectedPage}` : ""}`, async ({
     context,
     page,
     extensionId,
     extensionDir,
   }) => {
+    if (openReminder) test.setTimeout(90_000)
+    let authorizationVisits = 0
+    let imageRequests = 0
+    // The consent control is usable while this nonessential image is pending.
+    const slowImage =
+      provider === ACCOUNT_LOGIN_PROVIDERS.LinuxDo &&
+      unattended &&
+      !protectedPage &&
+      !openReminder
+    if (slowImage)
+      await context.route("https://connect.linux.do/slow.png", () => {
+        imageRequests++
+      })
     const worker = await getServiceWorker(context)
     await worker.evaluate(() => {
       const observation = {
@@ -206,37 +280,55 @@ for (const scenario of [
             : "<html><head><title>Agent Router</title></head><body>Agent Router</body></html>",
       })
     })
-    await context.route(
-      provider === "linuxdo"
-        ? "https://connect.linux.do/oauth2/authorize**"
-        : "https://github.com/login/oauth/authorize**",
-      async (route) => {
-        const url = new URL(route.request().url())
-        expect(url.searchParams.get("client_id")).toBe("test-client")
-        expect(url.searchParams.get("state")).toBe("signed-test-state")
-        const authWindow = await worker.evaluate(async () => {
-          const windows = await chrome.windows.getAll()
-          const popup = windows.find((item) => item.type === "popup")
-          if (!popup) throw new Error("OAuth login window is missing")
-          return popup
+    const authorizationEndpoint =
+      provider === ACCOUNT_LOGIN_PROVIDERS.LinuxDo
+        ? "https://connect.linux.do/oauth2/authorize"
+        : "https://github.com/login/oauth/authorize"
+    await context.route(authorizationEndpoint + "**", async (route) => {
+      const url = new URL(route.request().url())
+      expect(url.searchParams.get("client_id")).toBe("test-client")
+      expect(url.searchParams.get("state")).toBe("signed-test-state")
+      const authWindow = await worker.evaluate(async () => {
+        const windows = await chrome.windows.getAll()
+        const popup = windows.find((item) => item.type === "popup")
+        if (!popup) throw new Error("OAuth login window is missing")
+        return popup
+      })
+      if (!protectionOutcome && !authorizationVisits)
+        expect(authWindow.focused).toBe(false)
+      expect(authWindow.width).toBe(700)
+      expect(authWindow.height).toBe(500)
+      authorizationVisits++
+      if (challenge && authorizationVisits === 1) {
+        await route.fulfill({
+          status: 403,
+          headers: { "cf-mitigated": "challenge" },
+          contentType: "text/html; charset=utf-8",
+          // An inert script preserves the observed challenge marker without
+          // loading third-party code. Clearance replaces the whole document.
+          body: `<title>Just a moment...</title>
+              <script type="application/json" src="/cdn-cgi/challenge-platform/fixture"></script>
+              ${
+                openReminder
+                  ? '<button hidden onclick="location.reload()">Complete verification</button><script>setTimeout(() => document.querySelector("button").hidden=false, 46000)</script>'
+                  : "<script>setTimeout(() => location.reload(), 1500)</script>"
+              }`,
         })
-        if (!protectionOutcome) expect(authWindow.focused).toBe(false)
-        expect(authWindow.width).toBe(700)
-        expect(authWindow.height).toBe(500)
-        if (provider === "github") {
-          // An already-authorized GitHub session returns without another click.
-          await route.fulfill({
-            contentType: "text/html; charset=utf-8",
-            body: "<script>location.replace('https://agentrouter.org/oauth/github?code=test-code&state=signed-test-state');</script>",
-          })
-          return
-        }
+        return
+      }
+      if (provider === ACCOUNT_LOGIN_PROVIDERS.Github) {
+        // An already-authorized GitHub session returns without another click.
         await route.fulfill({
           contentType: "text/html; charset=utf-8",
-          body: `<html><body><a href="https://agentrouter.org/oauth/${provider}?code=test-code&amp;state=signed-test-state">允许</a></body></html>`,
+          body: "<script>location.replace('https://agentrouter.org/oauth/github?code=test-code&state=signed-test-state');</script>",
         })
-      },
-    )
+        return
+      }
+      await route.fulfill({
+        contentType: "text/html; charset=utf-8",
+        body: `<html><body>${staleMarker ? '<script type="application/json" src="/cdn-cgi/challenge-platform/fixture"></script>' : ""}${slowImage ? '<img src="/slow.png">' : ""}<a href="https://agentrouter.org/oauth/${provider}?code=test-code&amp;state=signed-test-state">允许</a></body></html>`,
+      })
+    })
     const saved = createStoredAccount({
       id: "login-checkin",
       site_name: "Agent Router",
@@ -274,7 +366,7 @@ for (const scenario of [
         // Keep the custom dimensions inside headless Chromium's 800x600 screen.
         windowWidth: 700,
         windowHeight: 500,
-        ...(protectionOutcome
+        ...(expectsReminder
           ? { turnstileAssistPresentation: "page" as const }
           : {}),
       },
@@ -300,7 +392,7 @@ for (const scenario of [
     )
     let backgroundRun: Promise<{ res?: { success?: boolean } }> | undefined
     if (unattended) {
-      if (protectionOutcome) {
+      if (expectsReminder) {
         // Page reminders require document focus. Older headless Chrome keeps
         // this page unfocused after navigation, even with bringToFront().
         await page
@@ -395,6 +487,34 @@ for (const scenario of [
           .click()
       }
     }
+    if (openReminder) {
+      const reminder = page.getByRole("button", {
+        name: "Open login window",
+        exact: true,
+      })
+      await expect(reminder).toBeVisible({ timeout: 40_000 })
+      await expect(
+        page.getByText("AgentRouter auto check-in · user", { exact: true }),
+      ).toBeVisible()
+      await expect(
+        page.getByText(
+          provider === ACCOUNT_LOGIN_PROVIDERS.Github
+            ? /on GitHub/
+            : /on Linux DO/,
+        ),
+      ).toBeVisible()
+      const auth = context
+        .pages()
+        .find((candidate) =>
+          candidate.url().startsWith(authorizationEndpoint + "?"),
+        )
+      expect(auth).toBeDefined()
+      await reminder.click()
+      // The fixture enables completion only after the original 45 seconds.
+      await auth!
+        .getByRole("button", { name: "Complete verification" })
+        .click({ timeout: 35_000 })
+    }
     if (backgroundRun) expect((await backgroundRun).res?.success).toBe(true)
     await expect
       .poll(
@@ -412,7 +532,7 @@ for (const scenario of [
           ? CHECKIN_RESULT_STATUS.SUCCESS
           : CHECKIN_RESULT_STATUS.FAILED,
       )
-    if (protectionOutcome) {
+    if (expectsReminder) {
       await expect(
         page.getByRole("button", { name: "Open login window", exact: true }),
       ).toHaveCount(0)
@@ -461,6 +581,13 @@ for (const scenario of [
         "https://agentrouter.org/console/personal",
       )
     } else if (!cancelled) {
+      if (slowImage) expect(imageRequests).toBe(1)
+      if (challenge || slowImage) {
+        expect(authorizationVisits).toBe(challenge ? 2 : 1)
+        expect(
+          calls.filter((path) => path === `/oauth/${provider}`),
+        ).toHaveLength(1)
+      }
       expect(calls.indexOf("/api/user/logout")).toBeLessThan(
         calls.indexOf("/api/oauth/state"),
       )
@@ -492,8 +619,7 @@ for (const scenario of [
       }
     })
     expect(focusedPopups.opened).toBe(1)
-    if (!protectionOutcome || cancelled)
-      expect(focusedPopups.focused).toEqual([])
+    if (!expectsReminder || cancelled) expect(focusedPopups.focused).toEqual([])
     const stored = atIndex(
       (await getPlasmoStorageJsonValue<AccountStorageConfig>(
         worker,

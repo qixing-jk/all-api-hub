@@ -90,9 +90,11 @@
       "uncertain": "Confirmação pendente"
     },
     "hints": {
+      "authorizationVerification": "Selecione “Tentar novamente” e conclua a verificação na janela do {{provider}} para continuar o check-in.",
       "invalidAccessToken": "Solução: o token de acesso pode ter expirado. Entre no site novamente e, em “Gerenciamento de contas → Editar conta”, execute outra detecção para atualizar o token automaticamente. Se o problema continuar, obtenha e altere o token de acesso manualmente.",
       "manualVerificationRequired": "Abra o site e aguarde a conclusão das verificações automáticas. Se for solicitada uma verificação manual, faça você mesmo. Antes de tentar novamente, confira se o check-in de hoje já foi feito.",
       "noTabWithId": "Dica: Não feche nenhuma aba/janela aberta automaticamente pela extensão. A extensão irá fechá-los após um curto período de tempo. Se for necessário fechá-los manualmente, aguarde pelo menos 1 minuto antes de fechá-los.",
+      "oauthVerification": "No próximo check-in, conclua a verificação na janela do {{provider}}.",
       "openExternalCheckIn": "Abra check-ins externos não verificados por padrão. Ctrl/Cmd abre tudo; Shift abre em uma nova janela.",
       "openFailedManualNewWindow": "Abre a página de check-in do site para cada conta cujo último check-in automático falhou. Mantenha Shift pressionado ao clicar para abri-las em uma nova janela.",
       "siteTypeCheckinUnsupported": "Solução: em “Gerenciamento de contas → Editar conta”, confirme se o tipo de site corresponde ao site real. O título da página pode ser apenas uma casca genérica (por exemplo “New API”) enquanto a instância usa outro backend, então a detecção automática pode escolher o tipo errado. Se o tipo foi detectado automaticamente, entre novamente no site de destino e detecte outra vez, ou escolha você mesmo o tipo correto e execute de novo. Se o tipo estiver correto e o check-in continuar falhando, o site provavelmente ainda não é compatível com check-in automático; use “Abrir site” ou “Check-in manual”.",
@@ -272,10 +274,13 @@
   },
   "providerFallback": {
     "alreadyCheckedToday": "Check-in já realizado hoje",
+    "authorizationVerification": "A verificação do {{provider}} impediu o login no AgentRouter.",
     "checkinFailed": "O check-in falhou e o site não informou o motivo. Tente novamente mais tarde ou faça o check-in manual.",
     "checkinSuccessful": "Check-in bem-sucedido",
     "checkinVerificationRequired": "Conclua a verificação na página de check-in. Confira o registro de hoje e atualize a conta na extensão. {{checkInUrl}}",
     "endpointNotSupported": "Um endpoint solicitado durante o check-in está indisponível ou não é compatível. Abra o site para verificar o login e o processo de check-in; se o problema persistir, forneça um novo relatório de execução.",
+    "linuxDoLogin": "O acesso ao AgentRouter parou na página de login do Linux DO. Entre no Linux DO neste navegador e tente novamente.",
+    "linuxDoTimeout": "O tempo de login no AgentRouter via Linux DO esgotou. Verifique sua sessão do Linux DO e o check-in de hoje antes de tentar novamente.",
     "loginProviderRequired": "Login da conta não configurado. Edite a conta e configure o login.",
     "nativePageIdentityMismatch": "A página de check-in aberta para este site estava conectada com outra conta, não a que você está registrando. Entre neste site com essa conta e tente novamente: {{checkInUrl}}",
     "nativePageIdentityMissing": "A extensão abriu a página de check-in deste site, mas não conseguiu identificar qual conta estava conectada. Entre neste site com a conta que você está registrando e tente novamente; se continuar, detecte a conta novamente em \"Editar conta\": {{checkInUrl}}",
@@ -284,6 +289,7 @@
     "nativePageTriggerFailed": "A extensão não conseguiu clicar no botão de check-in da página deste site (a página pode estar lenta ou a ação foi limitada temporariamente). Abra essa página e faça o check-in manual: {{checkInUrl}}",
     "nativePageVerificationRequired": "Uma verificação humana bloqueou o check-in e sua conclusão não foi detectada durante a espera. Abra a página, resolva o captcha e confirme o check-in de hoje. Se o status da extensão não atualizar, tente novamente: {{checkInUrl}}",
     "oauthPreparationFailed": "O check-in foi interrompido antes de iniciar a autorização com o provedor externo. Tente novamente mais tarde ou abra o site e faça o check-in manual.",
+    "oauthVerification": "A verificação humana na janela do {{provider}} impediu o login.",
     "openMindsFull": "O saldo diário estava cheio no momento do check-in.",
     "openMindsFullHint": "Seu saldo diário está cheio. Use uma parte e solicite a recarga ainda hoje.",
     "relayForBenefits": "Benefícios recebidos: {{details}}",

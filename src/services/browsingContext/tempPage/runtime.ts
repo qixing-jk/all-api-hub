@@ -1,10 +1,14 @@
+import { LOGIN_VERIFICATION_REASONS } from "~/constants/browserLogin"
 import { RuntimeActionIds } from "~/constants/runtimeActions"
 import type { ApiTransportBrowserFetchContext } from "~/services/apiTransport/type"
 import {
   getLoginVerificationContext,
   hasLoginVerificationTab,
+  LOGIN_NOTICE_PORT,
+  registerLoginVerificationContext,
   setLoginVerificationNoticeCleanup,
   setLoginVerificationPresenter,
+  type VerificationContext,
 } from "~/services/browserLogin/verificationContexts"
 import { scheduleTempPageReclaimRetry } from "~/services/browsingContext/internalTabReclamation"
 import { unregisterInternalTab } from "~/services/browsingContext/internalTabsBackground"
@@ -23,9 +27,11 @@ import {
   readBrowserFocusState,
 } from "~/utils/browser/browserFocus"
 import { getDeviceTypeInfo } from "~/utils/browser/device"
+import { onExtensionPageConnect } from "~/utils/browser/runtime"
 import { getTab, onTabRemoved } from "~/utils/browser/tabs"
 import { onWindowRemoved } from "~/utils/browser/windows"
 import { getErrorMessage } from "~/utils/core/error"
+import { safeRandomUUID } from "~/utils/core/identifier"
 import { sanitizeUrlForLog } from "~/utils/core/sanitizeUrlForLog"
 import { t } from "~/utils/i18n/core"
 
@@ -76,6 +82,36 @@ export const presentTempContextForTurnstileAssist = turnstileAssist.present
 setLoginVerificationNoticeCleanup(turnstileAssist.drop)
 setLoginVerificationPresenter(turnstileAssist.present)
 
+/** Bind one page-owned reminder to its sender, including dismissal on unload. */
+function handleLoginNotice(port: browser.runtime.Port) {
+  const id = safeRandomUUID("oauth-notice")
+  let dispose: (() => void) | undefined
+  port.onDisconnect.addListener(() => {
+    dispose?.()
+    dispose = undefined
+  })
+  port.onMessage.addListener((notice: Partial<VerificationContext>) => {
+    if (dispose || typeof notice.tabId !== "number" || !notice.authorization)
+      return
+    const { tabId, ownerWindowId, authorization } = notice
+    dispose = registerLoginVerificationContext(id, {
+      tabId,
+      ownerWindowId,
+      authorization,
+      reason: LOGIN_VERIFICATION_REASONS.Login,
+      onOpened: () => {
+        if (dispose) port.postMessage({ opened: true })
+      },
+    })
+    void turnstileAssist
+      .present(id)
+      .catch(() => ({ presented: false }))
+      .then(({ presented }) => {
+        if (dispose) port.postMessage({ presented })
+      })
+  })
+}
+
 const {
   withOriginLock,
   destroyOriginPool,
@@ -104,6 +140,7 @@ async function runTempPageHandler(
  * - 清理对应的临时上下文和映射
  */
 export function setupTempWindowListeners() {
+  onExtensionPageConnect(LOGIN_NOTICE_PORT, handleLoginNotice)
   // 监听窗口/标签页关闭事件，清理记录
   onWindowRemoved(handleTempWindowRemoved)
 

@@ -9,7 +9,10 @@ import {
   BROWSER_LOGIN_FAILURE_REASONS,
   BROWSER_LOGIN_STATUS,
 } from "~/constants/browserLogin"
-import { CHECK_IN_PROVIDER_READINESS_REASONS } from "~/constants/checkIn"
+import {
+  CHECK_IN_PROVIDER_READINESS_REASONS,
+  OAUTH_VERIFICATION_MESSAGE_KEY,
+} from "~/constants/checkIn"
 import { CURRENCIES } from "~/constants/money"
 import type { ConfirmedAward } from "~/services/amounts/awards"
 import {
@@ -18,6 +21,8 @@ import {
   AWARD_TARGETS,
 } from "~/services/amounts/financialConstants"
 import type { AccountLoginResult } from "~/services/apiAdapters/contracts/accountLogin"
+import { NEW_API_OAUTH_PROVIDER_LABELS } from "~/services/apiService/newApiFamily/oauth/contracts"
+import { isNewApiLoginProvider } from "~/services/apiService/newApiFamily/oauth/discovery"
 import {
   API_ERROR_CODES,
   hasUnattributedMessage,
@@ -603,6 +608,7 @@ export function resolveNativePageFailureResult(params: {
 export function resolveCheckinLoginFailure(
   result: AccountLoginResult,
   checkInUrl: string,
+  methodId?: string,
 ): AutoCheckinProviderOutcome {
   if (
     result.status === BROWSER_LOGIN_STATUS.IdentityMismatch ||
@@ -616,12 +622,29 @@ export function resolveCheckinLoginFailure(
       },
       checkInUrl,
     })
+  if (
+    "reason" in result &&
+    result.reason ===
+      BROWSER_LOGIN_FAILURE_REASONS.AuthorizationVerificationRequired &&
+    methodId &&
+    isNewApiLoginProvider(methodId)
+  ) {
+    return {
+      status: CHECKIN_RESULT_STATUS.FAILED,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+      messageKey: OAUTH_VERIFICATION_MESSAGE_KEY,
+      messageParams: { provider: NEW_API_OAUTH_PROVIDER_LABELS[methodId] },
+    }
+  }
   return createTerminalFailureResult({
     reasonCode:
       result.status === BROWSER_LOGIN_STATUS.SessionBusy
         ? AUTO_CHECKIN_SKIP_REASON.SESSION_BUSY
         : "reason" in result &&
-            result.reason === BROWSER_LOGIN_FAILURE_REASONS.VerificationRequired
+            (result.reason ===
+              BROWSER_LOGIN_FAILURE_REASONS.VerificationRequired ||
+              result.reason ===
+                BROWSER_LOGIN_FAILURE_REASONS.AuthorizationVerificationRequired)
           ? AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED
           : AUTO_CHECKIN_SKIP_REASON.AUTHENTICATION_REQUIRED,
   })

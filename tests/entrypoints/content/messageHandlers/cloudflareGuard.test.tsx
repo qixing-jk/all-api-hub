@@ -159,6 +159,19 @@ describe("cloudflare guard utilities and handlers", () => {
     expect(detectCloudflareChallengePage().isChallenge).toBe(true)
   })
 
+  it.each([
+    '<script src="/cdn-cgi/challenge-platform/scripts/jsd/api.js?onload=init"></script>',
+    '<script type="application/json" src="/cdn-cgi/challenge-platform/fixture"></script>',
+  ])(
+    "distinguishes a normal page from an interstitial with the same script %s",
+    (script) => {
+      document.body.innerHTML = `<main>Account</main>${script}`
+      expect(detectCloudflareChallengePage().isChallenge).toBe(false)
+      document.title = "Just a moment..."
+      expect(detectCloudflareChallengePage().isChallenge).toBe(true)
+    },
+  )
+
   it("detects strong and support Cloudflare challenge markers", () => {
     document.title = "Just a moment..."
     document.body.innerHTML = `

@@ -5,6 +5,7 @@ import {
   ACCOUNT_LOGIN_PROVIDERS,
   type AccountLoginProvider,
 } from "~/constants/accountLogin"
+import { BROWSER_LOGIN_FAILURE_REASONS } from "~/constants/browserLogin"
 import { BROWSER_OAUTH_STATUS } from "~/constants/browserOAuth"
 import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import { SITE_TYPES } from "~/constants/siteType"
@@ -66,6 +67,69 @@ function setup() {
 }
 
 describe("AgentRouter login check-in", () => {
+  it.each([
+    [ACCOUNT_LOGIN_PROVIDERS.Github, "GitHub"],
+    [ACCOUNT_LOGIN_PROVIDERS.LinuxDo, "Linux DO"],
+  ] as const)(
+    "retains the challenged provider %s without scheduling another login",
+    async (id, label) => {
+      const { provider, authenticate } = setup()
+      authenticate.mockResolvedValue({
+        status: BROWSER_OAUTH_STATUS.InteractionRequired,
+        reason: BROWSER_LOGIN_FAILURE_REASONS.AuthorizationVerificationRequired,
+      })
+      const result = await provider.checkIn(account(id), context)
+      expect(result).toMatchObject({
+        status: "failed",
+        reasonCode: "manual_verification_required",
+        messageKey: "autoCheckin:providerFallback.authorizationVerification",
+        messageParams: { provider: label },
+      })
+      expect(
+        canAutomaticallyRetryCheckinResult(
+          result,
+          AUTO_CHECKIN_METHOD_IDS.AgentRouterLoginCheckIn,
+        ),
+      ).toBe(false)
+    },
+  )
+  it.each([
+    [
+      BROWSER_LOGIN_FAILURE_REASONS.ProviderLoginPage,
+      "authentication_required",
+      "linuxDoLogin",
+    ],
+    [
+      BROWSER_LOGIN_FAILURE_REASONS.AuthorizationTimeout,
+      "authentication_required",
+      "linuxDoTimeout",
+    ],
+  ] as const)(
+    "explains Linux DO %s without enabling unattended retries",
+    async (reason, reasonCode, key) => {
+      const { provider, authenticate } = setup()
+      authenticate.mockResolvedValue({
+        status: BROWSER_OAUTH_STATUS.InteractionRequired,
+        reason,
+      })
+      const result = await provider.checkIn(
+        account(ACCOUNT_LOGIN_PROVIDERS.LinuxDo),
+        context,
+      )
+      expect(result).toMatchObject({
+        status: "failed",
+        reasonCode,
+        messageKey: "autoCheckin:providerFallback." + key,
+      })
+      expect(
+        canAutomaticallyRetryCheckinResult(
+          result,
+          AUTO_CHECKIN_METHOD_IDS.AgentRouterLoginCheckIn,
+        ),
+      ).toBe(false)
+    },
+  )
+
   it("explains that the check-in stopped before third-party authorization", async () => {
     const { provider, authenticate } = setup()
     authenticate.mockResolvedValue({

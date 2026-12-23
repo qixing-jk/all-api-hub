@@ -3,7 +3,10 @@ import {
   ACCOUNT_LOGIN_METHODS,
   ACCOUNT_LOGIN_PROVIDERS,
 } from "~/constants/accountLogin"
-import { BROWSER_LOGIN_STATUS } from "~/constants/browserLogin"
+import {
+  BROWSER_LOGIN_SESSION_MODES,
+  BROWSER_LOGIN_STATUS,
+} from "~/constants/browserLogin"
 import { RuntimeActionIds } from "~/constants/runtimeActions"
 import { passwordLoginMethod } from "~/services/accountLogin/methods"
 import {
@@ -16,7 +19,10 @@ import type {
   AccountLoginEvidence,
 } from "~/services/apiAdapters/contracts/accountLogin"
 import { createNewApiOAuthFlow } from "~/services/apiAdapters/newApi/account/browserOAuth"
-import { NEW_API_OAUTH_PROVIDER_LABELS } from "~/services/apiService/newApiFamily/oauth/contracts"
+import {
+  LINUX_DO_OAUTH,
+  NEW_API_OAUTH_PROVIDER_LABELS,
+} from "~/services/apiService/newApiFamily/oauth/contracts"
 import {
   buildGithubAuthorizeUrl,
   buildLinuxDoAuthorizeUrl,
@@ -24,19 +30,40 @@ import {
 import { fetchNewApiLoginMethods } from "~/services/apiService/newApiFamily/oauth/publicStatus"
 import {
   createBrowserOAuthContext,
+  type AuthorizationReminder,
   type BrowserOAuthFlow,
 } from "~/services/browserOAuth/browserOAuth"
 import { isRecord } from "~/utils/core/object"
 
 import { loginNewApiWithPassword } from "./passwordLogin"
 
+const LINUX_DO_LOGIN_ORIGINS = new Set([
+  "https://linux.do",
+  LINUX_DO_OAUTH.origin,
+])
+
 /** Adapts the canonical deployment's actions and responses to the shared browser flow. */
 export function createAgentRouterOAuthFlow(
   provider: (typeof AGENT_ROUTER_ACCOUNT_LOGIN.methods)[number],
+  reminder?: AuthorizationReminder,
 ): BrowserOAuthFlow<AccountLoginEvidence> {
+  const flow = createNewApiOAuthFlow({
+    ...AGENT_ROUTER_ACCOUNT_LOGIN,
+    provider,
+  })
   return {
-    ...createNewApiOAuthFlow({ ...AGENT_ROUTER_ACCOUNT_LOGIN, provider }),
+    ...flow,
     id: `agentrouter-${provider}`,
+    authorizationGuard: {
+      ...flow.authorizationGuard,
+      reminder,
+      isLoginPage:
+        provider === ACCOUNT_LOGIN_PROVIDERS.LinuxDo
+          ? (url) =>
+              LINUX_DO_LOGIN_ORIGINS.has(url.origin) &&
+              /^\/login\/?$/.test(url.pathname)
+          : undefined,
+    },
     displayName: AGENT_ROUTER_ACCOUNT_LOGIN.displayName,
     prepareAction: RuntimeActionIds.ContentPrepareAgentRouterOAuth,
     prepareDetails: { loginProvider: provider },
@@ -99,7 +126,10 @@ export const agentRouterAccountLogin: AccountLoginCapability = {
     )
     if (!provider) return { status: BROWSER_LOGIN_STATUS.Unsupported }
     return createBrowserOAuthContext(
-      createAgentRouterOAuthFlow(provider),
+      createAgentRouterOAuthFlow(provider, {
+        account: account.account_info.username?.trim() || expectedIdentity,
+        checkIn: request.sessionMode === BROWSER_LOGIN_SESSION_MODES.Fresh,
+      }),
     ).authenticate({
       origin: new URL(account.site_url).origin,
       expectedIdentity,

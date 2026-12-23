@@ -130,7 +130,10 @@
     "unexpectedContent": "API の応答が想定した形式ではありません。サイトの認証ページが返された可能性があります。"
   },
   "notification": {
+    "authorizationBody": "{{deadline}} までにログイン画面を開き、{{provider}} で人間であることを確認してください。",
+    "checkInAuthorization": "{{site}} 自動チェックイン · {{account}}",
     "loginAssistBody": "ログインは待機中です。ログインウィンドウで認証または二段階認証を完了してください。拡張機能がアカウントとタスクの結果を確認します。",
+    "loginAuthorization": "{{site}} ログイン · {{account}}",
     "loginSessionBody": "このウィンドウにはログイン済みのセッションがあります。他のウィンドウのアカウントを意図せずログアウトしないよう、ログインウィンドウを開いて確認後に手動でログアウトしてください。その後、拡張機能が対象アカウントにログインします。",
     "openLogin": "ログインウィンドウを開く",
     "openVerification": "検証ウィンドウを開く",

@@ -6,6 +6,7 @@ import { verifyRecoveredCredential } from "~/services/accountCredentialRecovery/
 import { getAccountLoginCapability } from "~/services/apiAdapters/registry"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
+import { createAutomaticCheckinExecution } from "~/services/checkin/autoCheckin/execution/executionIntent"
 import { AuthTypeEnum, type SiteAccount } from "~/types"
 
 const deps = vi.hoisted(() => ({
@@ -97,6 +98,33 @@ describe("account credential recovery", () => {
       ),
     }
   }
+
+  it("labels OAuth recovery during scheduled check-in without requesting a fresh session", async () => {
+    const f = sub2ApiFixture(false)
+    f.get().login = { methodId: "google", automaticRecovery: true }
+    deps.login.mockResolvedValue({ status: "cancelled" })
+    const { directRequestReason: _, ...request } = f.request
+    await expect(
+      executeWithAccountCredentialRecovery(
+        {
+          ...request,
+          protectionBypassExecution: createAutomaticCheckinExecution(
+            "scheduled",
+            "background",
+          ),
+        },
+        vi.fn().mockRejectedValue(f.error),
+      ),
+    ).rejects.toThrow()
+    expect(deps.login).toHaveBeenCalledWith(
+      expect.objectContaining({
+        checkIn: true,
+        attended: false,
+        methodId: "google",
+      }),
+    )
+    expect(deps.login.mock.calls[0]?.[0]).not.toHaveProperty("sessionMode")
+  })
 
   it("does not launch automatic OAuth recovery for another account's claimed identity", async () => {
     const f = sub2ApiFixture(false)

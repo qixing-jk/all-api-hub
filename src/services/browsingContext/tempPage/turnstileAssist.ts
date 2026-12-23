@@ -49,7 +49,14 @@ export function createTempContextTurnstileAssist({
       reason: getRequestContext(requestId)?.reason,
     }
     try {
-      const response = await sendRuntimeMessage(message, { maxAttempts: 1 })
+      // Only extension pages receive the account label, never an unrelated site.
+      const response = await sendRuntimeMessage(
+        {
+          ...message,
+          authorization: getRequestContext(requestId)?.authorization,
+        },
+        { maxAttempts: 1 },
+      )
       if (response?.presented === true) {
         pageNotices.set(requestId, {})
         return true

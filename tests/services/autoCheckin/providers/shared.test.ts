@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest"
 
+import {
+  BROWSER_LOGIN_FAILURE_REASONS,
+  BROWSER_LOGIN_STATUS,
+} from "~/constants/browserLogin"
+import { NEW_API_OAUTH_PROVIDERS } from "~/services/apiService/newApiFamily/oauth/contracts"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import {
   createUpstreamFailureResult,
@@ -8,6 +13,35 @@ import {
 } from "~/services/checkin/autoCheckin/providers/shared"
 
 describe("auto-checkin provider error normalization", () => {
+  it("keeps OAuth verification distinct from a missing native check-in login", () => {
+    expect(
+      resolveCheckinLoginFailure(
+        {
+          status: BROWSER_LOGIN_STATUS.InteractionRequired,
+          reason:
+            BROWSER_LOGIN_FAILURE_REASONS.AuthorizationVerificationRequired,
+        },
+        "https://site.example/checkin",
+        NEW_API_OAUTH_PROVIDERS.Discord,
+      ),
+    ).toMatchObject({
+      reasonCode: "manual_verification_required",
+      messageKey: "autoCheckin:providerFallback.oauthVerification",
+      messageParams: { provider: "Discord" },
+    })
+    expect(
+      resolveCheckinLoginFailure(
+        {
+          status: BROWSER_LOGIN_STATUS.InteractionRequired,
+          reason: BROWSER_LOGIN_FAILURE_REASONS.VerificationRequired,
+        },
+        "https://site.example/checkin",
+        NEW_API_OAUTH_PROVIDERS.Discord,
+      ),
+    ).toMatchObject({
+      messageKey: "autoCheckin:skipReasons.manual_verification_required",
+    })
+  })
   it.each([
     "authentication service temporarily unavailable",
     "authenticate endpoint unavailable",
@@ -60,7 +94,10 @@ describe("auto-checkin provider error normalization", () => {
   })
 
   it.each([
-    { status: "interaction_required", reason: "session_conflict" },
+    {
+      status: BROWSER_LOGIN_STATUS.InteractionRequired,
+      reason: "session_conflict",
+    },
     { status: "identity_mismatch" },
   ] as const)(
     "keeps another webpage account ($status) distinct from another queued login",

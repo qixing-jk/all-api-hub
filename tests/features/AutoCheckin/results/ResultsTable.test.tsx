@@ -3,7 +3,10 @@ import userEvent from "@testing-library/user-event"
 import { I18nextProvider } from "react-i18next"
 import { describe, expect, it, onTestFinished, vi } from "vitest"
 
-import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
+import {
+  AUTO_CHECKIN_METHOD_IDS,
+  OAUTH_VERIFICATION_MESSAGE_KEY,
+} from "~/constants/checkIn"
 import { CURRENCIES } from "~/constants/money"
 import { SITE_TYPES } from "~/constants/siteType"
 import ResultsTable from "~/features/AutoCheckin/results/ResultsTable"
@@ -809,6 +812,61 @@ describe("AutoCheckin ResultsTable", () => {
       expect.objectContaining({ highlight: true }),
     )
   })
+
+  it.each([
+    {
+      messageKey: OAUTH_VERIFICATION_MESSAGE_KEY,
+      messageParams: { provider: "GitHub" },
+      recommendSettings: false,
+    },
+    {
+      messageKey: "autoCheckin:providerFallback.verificationAssistanceDisabled",
+      messageParams: { checkInUrl: "https://gateway.example/console" },
+      recommendSettings: true,
+    },
+    {
+      messageKey: "autoCheckin:skipReasons.manual_verification_required",
+      recommendSettings: true,
+    },
+  ])(
+    "limits the default New API web assist recommendation to site verification ($messageKey)",
+    async ({ messageKey, messageParams, recommendSettings }) => {
+      const account = buildDisplaySiteData({
+        id: failedResult.accountId,
+        siteType: SITE_TYPES.NEW_API,
+        baseUrl: "https://gateway.example",
+      })
+      const onOpenManualSignIn = vi.fn()
+      render(
+        <ResultsTable
+          results={[
+            {
+              ...failedResult,
+              methodId: AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
+              reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+              messageKey,
+              messageParams,
+              retryable: false,
+            },
+          ]}
+          accountInfoById={{ [account.id]: account }}
+          globalWebAssistEnabled={false}
+          onOpenManualSignIn={onOpenManualSignIn}
+        />,
+      )
+      fireEvent.click(
+        await screen.findByTitle(
+          "autoCheckin:execution.actions.openAccountCheckInPage",
+        ),
+      )
+      expect(onOpenManualSignIn).toHaveBeenCalledWith(account.id)
+      const settings = screen.queryByRole("button", {
+        name: "accountDialog:form.checkIn.verificationContinuation.openSettings",
+      })
+      if (recommendSettings) expect(settings).toBeVisible()
+      else expect(settings).not.toBeInTheDocument()
+    },
+  )
 
   it("waits for the New API site before offering recovery and excludes Qulink", async () => {
     const result = {
