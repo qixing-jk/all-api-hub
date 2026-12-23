@@ -322,7 +322,7 @@ describe("ModelItem", () => {
     { ratio: 1, large: true },
   ])(
     "keeps the winning ID in both the best-group chip and its title (ratio $ratio, large $large)",
-    ({ ratio, large }) => {
+    async ({ ratio, large }) => {
       const props = createExpandableProps()
       const groups = large
         ? ["default", "vip", "a", "b", "c"]
@@ -331,7 +331,7 @@ describe("ModelItem", () => {
         scope: { kind: OFFER_SCOPE.GROUP, id, label: "Gold" },
         multiplier: id === "default" ? ratio : 2,
       })
-      render(
+      renderWithProviders(
         <ModelItem
           {...props}
           model={{
@@ -356,7 +356,7 @@ describe("ModelItem", () => {
       )
       const expected =
         ratio === undefined ? "default · Gold" : "default · Gold (1x)"
-      const winner = screen.getByRole("button", { pressed: true })
+      const winner = await screen.findByRole("button", { pressed: true })
       expect(winner).toHaveTextContent(
         `optimalGroup:${large ? "default · Gold (1×)" : expected}`,
       )
@@ -411,7 +411,7 @@ describe("ModelItem", () => {
       .spyOn(navigator.clipboard, "writeText")
       .mockRejectedValueOnce(new Error("denied"))
     try {
-      render(
+      renderWithProviders(
         <ModelItem
           {...props}
           groupContext={{
@@ -425,7 +425,9 @@ describe("ModelItem", () => {
           onModelGroupChange={change}
         />,
       )
-      const button = screen.getByRole("button", { name: "directory.copy" })
+      const button = await screen.findByRole("button", {
+        name: "directory.copy",
+      })
       await user.click(button)
       expect(copy).toHaveBeenCalledWith(id)
       expect(toast.error).toHaveBeenCalledWith("common:feedback.copyFailed")
@@ -467,7 +469,7 @@ describe("ModelItem", () => {
     })
     const change = vi.fn()
     const user = userEvent.setup()
-    render(
+    renderWithProviders(
       <ModelItem
         {...props}
         groupContext={{
@@ -485,11 +487,10 @@ describe("ModelItem", () => {
         onModelGroupChange={change}
       />,
     )
+    const definitions = await screen.findAllByRole("definition")
     expect(screen.queryByRole("button", { name: "directory.panel" })).toBeNull()
     expect(screen.queryByRole("button", { name: /directory.info/ })).toBeNull()
-    expect(
-      screen.getAllByRole("definition").map((el) => el.textContent),
-    ).toEqual(["—", "0%"])
+    expect(definitions.map((el) => el.textContent)).toEqual(["—", "0%"])
     const coverage = screen.getByRole("button", {
       name: /directory.coverage.*3\/7/,
     })

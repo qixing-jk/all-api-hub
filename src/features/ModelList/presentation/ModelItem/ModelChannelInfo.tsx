@@ -33,7 +33,12 @@ export function ChannelInfo({ current, counts, panel }: ChannelProps) {
       style: "unit",
       unit: hours ? "hour" : "second",
     }).format(hours ? windowSeconds / SECONDS_PER_HOUR : windowSeconds)
-  const updated = computedAtSeconds && new Date(computedAtSeconds * 1000)
+  const timestamp =
+    typeof computedAtSeconds === "number" && computedAtSeconds > 0
+      ? new Date(computedAtSeconds * 1000)
+      : undefined
+  const updated =
+    timestamp && Number.isFinite(timestamp.getTime()) ? timestamp : undefined
   const fullTime = updated
     ? new Intl.DateTimeFormat(language, {
         dateStyle: "medium",

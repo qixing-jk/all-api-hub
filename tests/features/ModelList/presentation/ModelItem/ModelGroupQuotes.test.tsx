@@ -1001,6 +1001,54 @@ describe("ModelGroupQuotes", () => {
     ).toBeVisible()
   })
 
+  it.each([1e15, 0, -1])(
+    "keeps route rates and controls usable without an invalid update time (%s)",
+    async (computedAtSeconds) => {
+      const user = userEvent.setup()
+      const onSelect = vi.fn()
+      const first = routeOffer("A", { publishedPricing })
+      const active = {
+        scope: {
+          ...first.offer.scope,
+          details: [
+            {
+              kind: MODEL_OFFER_DETAIL_KINDS.CACHE_HIT_RATE,
+              percent: 0,
+              windowSeconds: 90,
+              computedAtSeconds,
+            },
+          ],
+        },
+      }
+      const rows = [
+        { ...first, offer: active },
+        ...["B", "C", "D", "E"].map((id) =>
+          routeOffer(id, { publishedPricing }),
+        ),
+      ] satisfies ModelOfferPrice[]
+      render(
+        <ModelGroupQuotes
+          groups={rows.map(({ offer }) => offer.scope.id)}
+          currentOffer={active}
+          readRows={rowsFor(rows)}
+          onSelect={onSelect}
+          showQuickSwitch
+        />,
+        { withUserPreferencesProvider: false, withThemeProvider: false },
+      )
+
+      expect(screen.queryByRole("time")).toBeNull()
+      expect(
+        screen.getByTitle(/directory.window/).parentElement,
+      ).toHaveTextContent(/^90 sec$/)
+      const selected = within(screen.getByRole("group", { name: "A" }))
+      expect(selected.getByText("0%")).toBeVisible()
+      expect(selected.getByText(/\$0.2500/)).toBeVisible()
+      await user.click(screen.getByRole("button", { name: "B" }))
+      expect(onSelect).toHaveBeenCalledWith("B")
+    },
+  )
+
   it("keeps mismatched meters and sub-hour windows visible in the route directory", async () => {
     const user = userEvent.setup()
     const onSelect = vi.fn()
