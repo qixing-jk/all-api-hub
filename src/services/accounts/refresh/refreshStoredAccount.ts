@@ -214,11 +214,13 @@ async function runRefreshAttempt(
       config: result.data.checkIn ?? account.checkIn,
       siteType: refreshedAccount.site_type,
       account: refreshedAccount,
-      request: createAccountRefreshRequest(
-        refreshedAccount,
-        includeTodayCashflow,
-        options,
-      ),
+      request:
+        result.checkInRequest ??
+        createAccountRefreshRequest(
+          refreshedAccount,
+          includeTodayCashflow,
+          options,
+        ),
     })
   }
   const refreshedCheckIn = result.success ? result.data.checkIn : undefined
