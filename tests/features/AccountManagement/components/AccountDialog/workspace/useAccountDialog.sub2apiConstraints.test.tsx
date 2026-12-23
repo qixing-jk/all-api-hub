@@ -13,6 +13,9 @@ import {
 } from "~/features/AccountManagement/dialogs/accountDialogRecovery"
 import { ACCOUNT_BROWSER_SESSION_SOURCES } from "~/services/accountBrowserSession/types"
 import { loginAccount } from "~/services/accountLogin"
+import { autoDetectAccount } from "~/services/accounts/accountAutoDetection"
+import { AutoDetectErrorType } from "~/services/accounts/utils/autoDetectUtils"
+import { discardSub2ApiLoginCredential } from "~/services/apiAdapters/sub2api/auth/credentialCleanup"
 import {
   PROTECTION_BYPASS_EXECUTION_VERSION,
   PROTECTION_BYPASS_USER_COMMANDS,
@@ -46,12 +49,19 @@ const {
 vi.mock("~/lib/notify", () => ({
   default: {
     success: mockToastSuccess,
+    info: vi.fn(),
     error: mockToastError,
     loading: vi.fn(),
   },
 }))
 
 vi.mock("~/services/accountLogin", () => ({ loginAccount: vi.fn() }))
+vi.mock("~/services/accounts/accountAutoDetection", () => ({
+  autoDetectAccount: vi.fn(),
+}))
+vi.mock("~/services/apiAdapters/sub2api/auth/credentialCleanup", () => ({
+  discardSub2ApiLoginCredential: vi.fn(),
+}))
 vi.mock("~/services/accountCredentialRecovery/result", () => ({
   verifyRecoveredCredential: async (
     result: Awaited<ReturnType<typeof loginAccount>>,
@@ -190,15 +200,11 @@ describe("useAccountDialog Sub2API constraints", () => {
     )
   }
 
-  async function stageLoginHandoff(
+  async function stageHandoff(
     { dialog, open }: IndependentEditor,
-    omitSnapshot = false,
+    handoff: AccountDialogRecoveryState,
   ) {
-    const handoff = dialog.result.current.state.sub2apiLoginRecoveryState
-    if (!handoff) throw new Error("Missing Sub2API login handoff")
-    const prepared = await prepareAccountDialogRecovery(
-      omitSnapshot ? { ...handoff, loadedSub2ApiAuth: undefined } : handoff,
-    )
+    const prepared = await prepareAccountDialogRecovery(handoff)
     dialog.unmount()
     return async () => {
       const accept = vi.fn((_state: AccountDialogRecoveryState) => true)
@@ -207,9 +213,57 @@ describe("useAccountDialog Sub2API constraints", () => {
     }
   }
 
-  it("clears the original renewal credentials when switching to Browser after a Popup login handoff", async () => {
+  function stageLoginHandoff(editor: IndependentEditor, omitSnapshot = false) {
+    const handoff = editor.dialog.result.current.state.sub2apiLoginRecoveryState
+    if (!handoff) throw new Error("Missing Sub2API login handoff")
+    return stageHandoff(
+      editor,
+      omitSnapshot ? { ...handoff, loadedSub2ApiAuth: undefined } : handoff,
+    )
+  }
+
+  it.each([true, false])(
+    "requires an explicit Browser selection across access-token recovery (selected=%s)",
+    async (selected) => {
+      const editor = await openIndependentAccount()
+      vi.mocked(autoDetectAccount).mockResolvedValueOnce({
+        kind: "detected",
+        success: false,
+        message: "Verification required",
+        detailedError: {
+          type: AutoDetectErrorType.ACCESS_TOKEN_VERIFICATION_REQUIRED,
+          message: "Verification required",
+        },
+      })
+      await act(async () => {
+        await editor.dialog.result.current.handlers.handleAutoDetect()
+      })
+      if (selected) selectBrowser(editor.dialog)
+      else
+        act(() =>
+          editor.dialog.result.current.setters.setSub2apiUseRefreshToken(false),
+        )
+      const handoff = editor.dialog.result.current.state.tokenRecoveryState
+      if (!handoff) throw new Error("Missing access-token recovery handoff")
+      const resume = await stageHandoff(editor, handoff)
+      const receiver = await resume()
+      expect(receiver.result.current.state.sub2apiUseRefreshToken).toBe(false)
+      act(() => receiver.result.current.setters.setAccessToken("manual-access"))
+      await act(async () => {
+        expect(
+          (await receiver.result.current.handlers.handleSaveAccount())?.success,
+        ).toBe(true)
+      })
+      const stored = await accountStorage.getAccountById(editor.saved.id)
+      expect(stored?.account_info.access_token).toBe("manual-access")
+      if (selected) expect(stored).not.toHaveProperty("sub2apiAuth")
+      else expect(stored?.sub2apiAuth).toEqual(editor.saved.sub2apiAuth)
+    },
+  )
+
+  async function switchAfterLogin(credentialIssued: boolean) {
     const editor = await openIndependentAccount(true)
-    const { saved, open } = editor
+    const { saved } = editor
     // The popup draft is already different from the stored session before login.
     act(() =>
       editor.dialog.result.current.setters.setSub2apiRefreshToken(
@@ -220,6 +274,7 @@ describe("useAccountDialog Sub2API constraints", () => {
     vi.mocked(loginAccount).mockResolvedValueOnce({
       status: BROWSER_LOGIN_STATUS.Authenticated,
       identity: saved.account_info.id,
+      ...(credentialIssued ? { evidence: { credentialIssued: true } } : {}),
       credential: {
         accessToken: "login-access",
         sub2apiAuth: { refreshToken: "login-refresh" },
@@ -230,17 +285,45 @@ describe("useAccountDialog Sub2API constraints", () => {
       expect(receiver.result.current.state.accessToken).toBe("login-access"),
     )
     selectBrowser(receiver)
-    await act(async () => {
-      expect(
-        (await receiver.result.current.handlers.handleSaveAccount())?.success,
-      ).toBe(true)
-    })
+    expect(receiver.result.current.state.accessToken).toBe("login-access")
+    expect(discardSub2ApiLoginCredential).not.toHaveBeenCalled()
+    return { ...editor, receiver }
+  }
+
+  it.each([true, false])(
+    "keeps the acquired bearer when saving Browser after a Popup login handoff (issued=%s)",
+    async (issued) => {
+      const { saved, open, receiver } = await switchAfterLogin(issued)
+      await act(async () => {
+        expect(
+          (await receiver.result.current.handlers.handleSaveAccount())?.success,
+        ).toBe(true)
+      })
+      receiver.unmount()
+      expect(discardSub2ApiLoginCredential).not.toHaveBeenCalled()
+      const stored = await accountStorage.getAccountById(saved.id)
+      expect(stored?.account_info.access_token).toBe("login-access")
+      expect.soft(stored).not.toHaveProperty("sub2apiAuth")
+      const reopened = await open()
+      expect(reopened.result.current.state.sub2apiUseRefreshToken).toBe(false)
+      expect(reopened.result.current.state.accessToken).toBe("login-access")
+    },
+  )
+
+  it("revokes the issued pair on cancel after selecting Browser and leaves storage untouched", async () => {
+    const { saved, receiver } = await switchAfterLogin(true)
     receiver.unmount()
-    const stored = await accountStorage.getAccountById(saved.id)
-    expect(stored?.account_info.access_token).toBe("login-access")
-    expect.soft(stored).not.toHaveProperty("sub2apiAuth")
-    const reopened = await open()
-    expect(reopened.result.current.state.sub2apiUseRefreshToken).toBe(false)
+    expect(discardSub2ApiLoginCredential).toHaveBeenCalledExactlyOnceWith(
+      saved.site_url,
+      {
+        accessToken: "login-access",
+        sub2apiAuth: { refreshToken: "login-refresh" },
+      },
+    )
+    expect(await accountStorage.getAccountById(saved.id)).toMatchObject({
+      account_info: { access_token: saved.account_info.access_token },
+      sub2apiAuth: saved.sub2apiAuth,
+    })
   })
 
   it("does not use an old Popup draft without a snapshot as authority to delete renewal credentials", async () => {

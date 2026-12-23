@@ -789,17 +789,24 @@ export function useAccountDialog({
     siteType === SITE_TYPES.SUB2API && authType === AuthTypeEnum.AccessToken
       ? credentialEvidence.read().loadedSub2ApiAuth
       : undefined
+  const sub2apiBrowserSelected = sub2ApiSession.hasSelectedBrowserSession()
   const getTokenRecoveryDraft = useCallback(
     () => ({
       url,
       draft,
       ...(mode === DIALOG_MODES.EDIT && account
-        ? { accountId: account.id, loadedSub2ApiAuth }
+        ? {
+            accountId: account.id,
+            loadedSub2ApiAuth,
+            ...(loadedSub2ApiAuth && sub2apiBrowserSelected
+              ? { sub2apiBrowserSelected: true as const }
+              : {}),
+          }
         : {}),
       checkInSelectionChanged: checkInSelectionChangedRef.current,
       checkInDiscoveryBaseSelection: checkInDiscoveryBaseSelectionRef.current,
     }),
-    [account, draft, loadedSub2ApiAuth, mode, url],
+    [account, draft, loadedSub2ApiAuth, mode, sub2apiBrowserSelected, url],
   )
   const sub2apiLoginRecoveryState =
     useMemo<AccountDialogRecoveryState | null>(() => {

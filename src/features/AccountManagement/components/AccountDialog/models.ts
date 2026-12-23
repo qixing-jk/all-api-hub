@@ -125,6 +125,8 @@ export interface AccountDialogRecoveryState {
   accountId?: string
   /** Original edit evidence, independent of the editable or reissued credentials. */
   loadedSub2ApiAuth?: LoadedSub2ApiAuth
+  /** A policy reset can also leave the draft in Browser mode without a user choice. */
+  sub2apiBrowserSelected?: true
   checkInSelectionChanged: boolean
   checkInDiscoveryBaseSelection: CheckInConfig["selection"] | null
 }

@@ -204,6 +204,11 @@ function normalizeRecoveryState(
     url: state.url,
     draft,
     ...(loadedSub2ApiAuth ? { loadedSub2ApiAuth } : {}),
+    ...(loadedSub2ApiAuth &&
+    !draft.sub2apiUseRefreshToken &&
+    state.sub2apiBrowserSelected === true
+      ? { sub2apiBrowserSelected: true }
+      : {}),
     ...(typeof state.accountId === "string"
       ? { accountId: state.accountId }
       : {}),
