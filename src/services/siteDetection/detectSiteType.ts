@@ -11,7 +11,6 @@ import { detectsPmplan } from "~/services/apiService/pmplan/detection"
 import { SUB2API_AUTH_ME_ENDPOINT } from "~/services/apiService/sub2api/type"
 import {
   createDeferredAbortDeadline,
-  isTimeoutError,
   runAbortableTask,
 } from "~/services/apiTransport/abortableTask"
 import { ApiError } from "~/services/apiTransport/errors"
@@ -400,6 +399,12 @@ interface PublicSiteStatusSignals {
   shellAuxiliaryFields?: string[]
 }
 
+const NO_STATUS_SIGNALS: PublicSiteStatusSignals = {
+  identifiesRixApi: false,
+  identifiesShellApi: false,
+  identifiesNewApi: false,
+}
+
 /**
  * Reads the public status signals used for site-type detection.
  *
@@ -415,11 +420,7 @@ async function fetchPublicSiteStatusSignals(
   isCurrent?: () => boolean,
   signal?: AbortSignal,
 ): Promise<PublicSiteStatusSignals> {
-  const fallback: PublicSiteStatusSignals = {
-    identifiesRixApi: false,
-    identifiesShellApi: false,
-    identifiesNewApi: false,
-  }
+  const fallback = { ...NO_STATUS_SIGNALS }
 
   const readSignals = async (attempt?: ProtectionBypassExecution) => {
     let observedStatus = false
@@ -490,7 +491,8 @@ async function fetchPublicSiteStatusSignals(
     logger.debug("public site status probe failed", { url, error })
   }
 
-  if (!protectionBypassExecution || isCurrent?.() === false) return fallback
+  if (!protectionBypassExecution || signal?.aborted || isCurrent?.() === false)
+    return fallback
 
   // A shielded attempt needs a browser context that some deployments never let
   // load, and a plain read is enough for this public endpoint.
@@ -545,21 +547,19 @@ export async function getAccountSiteType(
       recovery,
     )
 
+  const deadline = createDeferredAbortDeadline(PUBLIC_PROBE_TIMEOUT_MS)
+  deadline.start()
   try {
-    return await runAbortableTask(
-      (signal) =>
-        classifyAccountSite(
-          url,
-          protectionBypassExecution,
-          () => !signal?.aborted && isCurrent?.() !== false,
-          recovery,
-          signal,
-        ),
-      { timeoutMs: PUBLIC_PROBE_TIMEOUT_MS },
+    const result = await classifyAccountSite(
+      url,
+      protectionBypassExecution,
+      isCurrent,
+      recovery,
+      deadline.signal,
     )
-  } catch (error) {
-    if (!isTimeoutError(error)) throw error
-    return isCurrent?.() === false ? SITE_TYPES.UNKNOWN : SITE_TYPES.NEW_API
+    return isCurrent?.() === false ? SITE_TYPES.UNKNOWN : result
+  } finally {
+    deadline.dispose()
   }
 }
 
@@ -578,19 +578,38 @@ async function classifyAccountSite(
     return domainSiteType
   }
 
-  const statusRead = fetchPublicSiteStatusSignals(
-    url,
-    protectionBypassExecution,
-    isCurrent,
-    signal,
+  // Expire only unfinished probes. Completed signals still participate in the
+  // same precedence and conflict checks, even if a browser message never returns.
+  const probe = <T>(read: () => Promise<T>, fallback?: T): Promise<T> => {
+    if (!signal) return read()
+    return runAbortableTask(read, { signals: [signal] }).catch((error) => {
+      if (signal.aborted && fallback !== undefined) return fallback
+      throw error
+    })
+  }
+  const statusRead = probe(
+    () =>
+      fetchPublicSiteStatusSignals(
+        url,
+        protectionBypassExecution,
+        isCurrent,
+        signal,
+      ),
+    NO_STATUS_SIGNALS,
   )
-  const pmplanRead = detectsPmplan(url)
-  const voApiV2SiteType = await detectVoApiV2FromProtectedEndpoint(url, signal)
+  const pmplanRead = probe(() => detectsPmplan(url), false)
+  const voApiV2SiteType = await probe(
+    () => detectVoApiV2FromProtectedEndpoint(url, signal),
+    SITE_TYPES.UNKNOWN,
+  )
   if (isCurrent?.() === false) return SITE_TYPES.UNKNOWN
   const protectedSiteType =
     voApiV2SiteType !== SITE_TYPES.UNKNOWN
       ? voApiV2SiteType
-      : await detectSub2ApiFromAuthEndpoint(url, signal)
+      : await probe(
+          () => detectSub2ApiFromAuthEndpoint(url, signal),
+          SITE_TYPES.UNKNOWN,
+        )
 
   const isPmplan = await pmplanRead
   if (isCurrent?.() === false) return SITE_TYPES.UNKNOWN
@@ -610,7 +629,9 @@ async function classifyAccountSite(
   }
 
   const [title, publicSiteStatus] = await Promise.all([
-    fetchSiteOriginalTitle(url, protectionBypassExecution, signal).then(
+    probe(() =>
+      fetchSiteOriginalTitle(url, protectionBypassExecution, signal),
+    ).then(
       (value) => ({ value }),
       (error: unknown) => ({ error }),
     ),
@@ -643,31 +664,29 @@ async function classifyAccountSite(
     return identifyingTextSiteType
   }
 
-  const statusIdentifiesNewApi =
-    publicSiteStatus.identifiesNewApi || recovery?.priorNewApiSignature === true
-  if ("value" in title) {
-    return detectNewApiFamilySiteType(url, {
-      statusIdentifiesNewApi,
-      authType: AuthTypeEnum.Cookie,
-      isCurrent,
-      protectionBypassExecution,
-      deferNewApi: recovery?.deferNewApi,
-      signal,
-    })
-  }
-
   // Let the reusable-tab caller try its authorized title lookup before
   // committing to a generic signature. Only the final pass probes identity.
-  if (recovery?.deferNewApi) {
+  if ("error" in title && recovery?.deferNewApi) {
     if (publicSiteStatus.identifiesNewApi) recovery.deferNewApi()
     return SITE_TYPES.UNKNOWN
   }
-  const siteType = await detectNewApiFamilySiteType(url, {
-    statusIdentifiesNewApi,
-    authType: AuthTypeEnum.None,
-    isCurrent,
-    signal,
-  }).catch(() => SITE_TYPES.UNKNOWN)
+  const statusIdentifiesNewApi =
+    publicSiteStatus.identifiesNewApi || recovery?.priorNewApiSignature === true
+  const identity = probe(
+    () =>
+      detectNewApiFamilySiteType(url, {
+        statusIdentifiesNewApi,
+        authType: "value" in title ? AuthTypeEnum.Cookie : AuthTypeEnum.None,
+        isCurrent,
+        protectionBypassExecution:
+          "value" in title ? protectionBypassExecution : undefined,
+        deferNewApi: recovery?.deferNewApi,
+        signal,
+      }),
+    statusIdentifiesNewApi ? SITE_TYPES.NEW_API : SITE_TYPES.UNKNOWN,
+  )
+  if ("value" in title) return identity
+  const siteType = await identity.catch(() => SITE_TYPES.UNKNOWN)
   if (siteType === SITE_TYPES.UNKNOWN) throw title.error
   return siteType
 }

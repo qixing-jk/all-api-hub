@@ -1055,6 +1055,57 @@ describe("detectSiteType", () => {
         },
       )
 
+      it.each([
+        ["Rix", { rix_version_message: "6.5.17" }, SITE_TYPES.RIX_API],
+        ["Shell", { ShellApiLogOptimizerEnabled: true }, SITE_TYPES.SHELL_API],
+        [
+          "conflicting",
+          { ShellApiLogOptimizerEnabled: true, rix_version_message: "6.5.17" },
+          SITE_TYPES.UNKNOWN,
+        ],
+        ["title", undefined, SITE_TYPES.MODELFLARE],
+        ["generic", { system_name: "Portal" }, SITE_TYPES.NEW_API],
+      ] as const)(
+        "keeps completed %s evidence when the other retry probe times out",
+        async (_, data, expected) => {
+          vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+          let release!: () => void
+          const stalled = new Promise<void>((resolve) => {
+            release = resolve
+          })
+          const identity = vi.fn(() => HttpResponse.error())
+          server.use(
+            http.get("https://example.com", async () => {
+              if (data) await stalled
+              return HttpResponse.html("<title>Model Flare</title>")
+            }),
+            http.get("https://example.com/api/status", async () => {
+              if (!data) await stalled
+              return HttpResponse.json({ success: true, data })
+            }),
+            http.get("https://example.com/api/user/self", identity),
+          )
+          try {
+            const result = getAccountSiteType(
+              "https://example.com",
+              undefined,
+              undefined,
+              {
+                priorNewApiSignature: true,
+              },
+            )
+            await vi.advanceTimersByTimeAsync(5001)
+            expect(
+              await Promise.race([result, Promise.resolve("pending")]),
+            ).toBe(expected)
+            expect(identity).not.toHaveBeenCalled()
+          } finally {
+            release()
+            vi.useRealTimers()
+          }
+        },
+      )
+
       it("does not turn a failed retry guard into a timeout match", async () => {
         const failure = new Error("Attempt context unavailable")
         await expect(
