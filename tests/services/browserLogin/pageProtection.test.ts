@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from "vitest"
 
 import { BROWSER_LOGIN_FAILURE_REASONS } from "~/constants/browserLogin"
 import {
+  createLoginPageProtection,
   getBrowserLoginPageFailureReason,
   waitForBrowserLoginPageProtection,
 } from "~/services/browserLogin/pageProtection"
@@ -13,6 +14,42 @@ import * as tabs from "~/utils/browser/tabs"
 afterEach(() => {
   vi.restoreAllMocks()
   vi.useRealTimers()
+})
+
+it("reserves one independent Open extension each for authorization and site verification", () => {
+  vi.useFakeTimers()
+  const requestId = "separate-waits"
+  const protection = createLoginPageProtection({
+    requestId,
+    tabId: 1,
+    origin: "https://checkin.example",
+    assertOrigin: vi.fn(),
+    waitForTab: vi.fn(),
+  })
+  try {
+    const context = notices.getLoginVerificationContext(requestId)!
+    context.authorization = {
+      site: "Gateway",
+      provider: "GitHub",
+      account: "member",
+      checkIn: true,
+      deadline: Date.now() + 5_000,
+    }
+    const providerDeadline = Date.now() + 45_000
+    expect(context.reserveManualWait?.()).toBe(providerDeadline)
+    vi.advanceTimersByTime(1_000)
+    expect(context.reserveManualWait?.()).toBe(providerDeadline)
+    notices.clearAuthorizationNotice(requestId)
+    expect(protection.interactionDeadline()).toBe(0)
+    vi.advanceTimersByTime(40_000)
+    const siteDeadline = Date.now() + 45_000
+    expect(context.reserveManualWait?.()).toBe(siteDeadline)
+    vi.advanceTimersByTime(1_000)
+    expect(context.reserveManualWait?.()).toBe(siteDeadline)
+    expect(protection.interactionDeadline()).toBe(siteDeadline)
+  } finally {
+    protection.dispose()
+  }
 })
 
 it.each([

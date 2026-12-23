@@ -71,11 +71,9 @@ export function createLoginPageProtection(
     ownerWindowId,
     reason: LOGIN_VERIFICATION_REASONS.Login,
     reserveManualWait() {
-      const reserved = verification.authorization ? redirectDeadline : deadline
-      if (reserved) return reserved
-      deadline = Date.now() + TURNSTILE_MANUAL_WAIT_MS
-      if (verification.authorization) redirectDeadline = deadline
-      return deadline
+      if (verification.authorization)
+        return (redirectDeadline ||= Date.now() + TURNSTILE_MANUAL_WAIT_MS)
+      return (deadline ||= Date.now() + TURNSTILE_MANUAL_WAIT_MS)
     },
   }
   const interactionDeadline = () => deadline

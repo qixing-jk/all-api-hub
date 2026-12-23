@@ -180,16 +180,15 @@ export function createTempContextTurnstileAssist({
 
     if (!options.forceFocus) {
       const { authorization } = context
+      const ownsNotice = (current = getRequestContext(normalized)) =>
+        current === context && context.authorization === authorization
+      const expired = () =>
+        authorization && Date.now() >= authorization.deadline
       for (let attempt = 0; ; attempt++) {
         const preference = normalizeTempWindowFallbackPreferences(
           (await userPreferences.getPreferences()).tempWindowFallback,
         ).turnstileAssistPresentation
-        if (
-          authorization &&
-          (getRequestContext(normalized) !== context ||
-            context.authorization !== authorization ||
-            Date.now() >= authorization.deadline)
-        )
+        if (authorization && (!ownsNotice() || expired()))
           return {
             presented: false as const,
             reason: "missing_context" as const,
@@ -200,8 +199,11 @@ export function createTempContextTurnstileAssist({
             (await canNotifyTurnstileAssist()) &&
             (await notifyTurnstileAssist(normalized)),
         })
-        if (!getRequestContext(normalized)) {
-          clearAssistNotice(normalized)
+        const current = getRequestContext(normalized)
+        // A later owner can reuse the ID. Never dismiss its notice.
+        const replaced = authorization && current && !ownsNotice(current)
+        if (!current || replaced || expired()) {
+          if (!replaced) clearAssistNotice(normalized)
           return {
             presented: false as const,
             reason: "missing_context" as const,

@@ -877,6 +877,7 @@ describe("tempWindowPool Turnstile assist turns", () => {
     "quiet",
     "disabled",
     "expired",
+    "expired during sleep",
     "removed",
   ])(
     "retries an undelivered authorization reminder once while live (%s)",
@@ -907,6 +908,8 @@ describe("tempWindowPool Turnstile assist turns", () => {
       if (mode === "available") send.mockResolvedValue({ presented: true })
       if (mode === "disabled") turnstileAssistPresentation = "quiet"
       if (mode === "removed") live = false
+      if (mode === "expired during sleep")
+        vi.setSystemTime(login.authorization.deadline)
       await vi.advanceTimersByTimeAsync(9_000)
       await expect(delivery).resolves.toMatchObject({
         presented: mode === "available",
@@ -920,6 +923,44 @@ describe("tempWindowPool Turnstile assist turns", () => {
       )
       expect(notificationCreateMock).not.toHaveBeenCalled()
       expect(windowsUpdateMock).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each(["expired", "context", "authorization"])(
+    "rejects a stale notification after delivery without clearing a replacement (%s)",
+    async (mode) => {
+      const { createTempContextTurnstileAssist } =
+        await import("~/services/browsingContext/tempPage/turnstileAssist")
+      turnstileAssistPresentation = "notify"
+      const authorization = {
+        site: "Gateway",
+        account: "member",
+        checkIn: true,
+        provider: "GitHub",
+        deadline: Date.now() + 1_000,
+      }
+      let login = { tabId: 304, authorization }
+      const assist = createTempContextTurnstileAssist({
+        getRequestContext: () => login,
+        hasTab: () => true,
+      })
+      const pending = createDeferred<string>()
+      notificationCreateMock.mockReturnValueOnce(pending.promise)
+      const delivery = assist.present("auth")
+      await flushAssistWork()
+      expect(notificationCreateMock).toHaveBeenCalledOnce()
+      if (mode === "context") login = { ...login }
+      if (mode === "authorization") login.authorization = { ...authorization }
+      vi.setSystemTime(authorization.deadline)
+      const id = "all-api-hub:turnstile-assist:auth"
+      pending.resolve(id)
+      await expect(delivery).resolves.toEqual({
+        presented: false,
+        reason: "missing_context",
+      })
+      if (mode === "expired")
+        expect(notificationClearMock).toHaveBeenCalledWith(id)
+      else expect(notificationClearMock).not.toHaveBeenCalled()
     },
   )
 
