@@ -2791,6 +2791,25 @@ describe("autoDetectSmart", () => {
     expect(mockFetchUserInfo).not.toHaveBeenCalled()
   })
 
+  it("does not start a cookie bootstrap for a superseded detection attempt", async () => {
+    browserAny.tabs = null
+    browserAny.runtime = null
+    let current = true
+    mockHasCookiesForUrl.mockImplementationOnce(async () => {
+      current = false
+      return true
+    })
+    const result = await autoDetectSmartProduction(
+      "https://example.com",
+      testExecution,
+      undefined,
+      () => current,
+    )
+    expect(mockHasCookiesForUrl).toHaveBeenCalledOnce()
+    expect(mockFetchUserInfo).not.toHaveBeenCalled()
+    expect(result.success).toBe(false)
+  })
+
   it("runs the direct API fallback when the target site has cookies", async () => {
     browserAny.tabs = null
     browserAny.runtime = null

@@ -31,11 +31,10 @@ const logger = createLogger("AutoDetectService")
  * 2) Read user identity through the registered account-bootstrap capability
  * 3) Assemble the unified detection result
  */
-export async function autoDetectDirect({
-  url,
-  protectionBypassExecution,
-  diagnostics,
-}: AutoDetectRequest): Promise<AutoDetectResult> {
+export async function autoDetectDirect(
+  { url, protectionBypassExecution, diagnostics }: AutoDetectRequest,
+  isCurrent?: () => boolean,
+): Promise<AutoDetectResult> {
   diagnostics?.record(AUTO_DETECT_DIAGNOSTIC_EVENTS.StrategyStarted, {
     strategy: AUTO_DETECT_STRATEGIES.DirectApi,
   })
@@ -65,6 +64,9 @@ export async function autoDetectDirect({
         }),
       )
     }
+
+    // The draft can change while classification or cookie lookup is pending.
+    if (isCurrent && !isCurrent()) return { success: false }
 
     // 通过 API 获取用户数据
     const userData = await getUserDataViaAPI({
