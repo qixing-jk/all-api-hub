@@ -37,6 +37,18 @@ import {
 const sessionState = { Expired: "expired", Failed: "failed", Ok: "ok" } as const
 type SessionState = (typeof sessionState)[keyof typeof sessionState]
 const origin = "https://www.workbuddy.cn"
+const savedSession = "session=fixture-only; session_2=fixture-tail"
+const loginCookies = [
+  { name: "session", value: "fixture-only" },
+  { name: "session_2", value: "fixture-tail" },
+  { name: "cf_clearance", value: "browser-only" },
+].map((cookie) => ({
+  ...cookie,
+  url: origin,
+  sameSite: "None" as const,
+  secure: true,
+  httpOnly: true,
+}))
 const narrow = { id: "390", width: 390, height: 844, theme: "light" } as const
 const manualOnly = {
   ...DEFAULT_PREFERENCES.autoCheckin!,
@@ -66,16 +78,7 @@ test("WorkBuddy personal Cookie onboarding, credits and recovery", async ({
   await page.emulateMedia({ reducedMotion: "reduce" })
   await page.goto(`chrome-extension://${extensionId}/options.html#account`)
   await requestAndExpectOptionalPermissions(page, ["cookies"])
-  await context.addCookies([
-    {
-      name: "session",
-      value: "fixture-only",
-      url: origin,
-      sameSite: "None",
-      secure: true,
-      httpOnly: true,
-    },
-  ])
+  await context.addCookies(loginCookies)
   let state: SessionState = sessionState.Expired
   let total = 120
   let claims = 0
@@ -192,6 +195,9 @@ test("WorkBuddy personal Cookie onboarding, credits and recovery", async ({
     timeout: 30000,
   })
   await expect(dialog.getByTestId(accounts.usernameInput)).toHaveValue("Sky")
+  await expect(dialog.locator("#account-session-cookie")).toHaveValue(
+    savedSession,
+  )
   await expect
     .soft(dialog.getByTestId(accounts.siteTypeDetection))
     .toContainText("识别为 WorkBuddy", { timeout: 1000 })
@@ -246,6 +252,7 @@ test("WorkBuddy personal Cookie onboarding, credits and recovery", async ({
   await dialog.getByTestId(accounts.confirmAddButton).click()
   await expect(dialog).toBeHidden({ timeout: 30000 })
   await tab.close()
+  await context.clearCookies({ domain: "www.workbuddy.cn" })
   const saved = await waitForSavedAccount({
     serviceWorker: worker,
     siteType: SITE_TYPES.WORKBUDDY,
@@ -258,6 +265,7 @@ test("WorkBuddy personal Cookie onboarding, credits and recovery", async ({
   expect(reads).toBeGreaterThan(0)
   expect(claims).toBe(0)
   expect(saved.authType).toBe("cookie")
+  expect(saved.cookieAuth?.sessionCookie).toBe(savedSession)
   expect(saved.account_info.id).toBe("009")
   expect(saved.account_info.access_token).toBe("")
   const row = page.getByTestId(getAccountManagementListItemTestId(saved.id))
@@ -589,6 +597,14 @@ for (const language of ["zh-CN", "en"]) {
       )
       await row.getByTestId(accounts.rowEditButton).click()
       const dialog = page.getByTestId(accounts.accountDialog)
+      if (!english) {
+        const field = dialog.locator("#account-session-cookie")
+        await expect(field).toHaveValue("session=fixture-only")
+        await context.addCookies(loginCookies)
+        await dialog.getByRole("button", { name: "从当前登录导入" }).click()
+        await expect(field).toHaveValue(savedSession)
+        await context.clearCookies({ domain: "www.workbuddy.cn" })
+      }
       const section = dialog.getByTestId(accounts.accountFormSectionCheckIn)
       const automatic = section.locator("#account-check-in-automatic-execution")
       await expect(automatic).not.toBeChecked()
@@ -608,6 +624,11 @@ for (const language of ["zh-CN", "en"]) {
       await automatic.click()
       await dialog.getByTestId(accounts.confirmAddButton).click()
       await expect(dialog).toBeHidden()
+      const [updated] = await readStoredAccounts(worker)
+      expect(updated?.id).toBe("existing")
+      expect(updated?.cookieAuth?.sessionCookie).toBe(
+        english ? "session=fixture-only" : savedSession,
+      )
       await expect(
         page.getByText(/账号更新成功|Account updated successfully/),
       ).toBeHidden()

@@ -58,6 +58,26 @@ describe("cookieHelper", () => {
     expect(header).toBe("valid=2")
   })
 
+  it("only imports session chunks from the login's own cookie scope", async () => {
+    const login = { domain: "example.com", path: "/", storeId: "0" }
+    const tail = { ...login, name: "session_2", value: "own" }
+    vi.mocked(browser.cookies.getAll).mockResolvedValue([
+      { ...login, name: "session", value: "login" },
+      tail,
+      {
+        ...tail,
+        value: "embedded",
+        partitionKey: { topLevelSite: "https://other.test" },
+      },
+      { ...tail, value: "parent", domain: ".example.com" },
+      { ...tail, value: "other-path", path: "/account" },
+    ] as browser.cookies.Cookie[])
+
+    await expect(
+      getCookieHeaderForUrl("https://example.com/account"),
+    ).resolves.toBe("session=login; session_2=own")
+  })
+
   it.each(["header", "presence"])(
     "reads cookie %s on browsers that reject partitionKey",
     async (operation) => {
