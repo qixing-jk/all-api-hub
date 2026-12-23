@@ -26,7 +26,10 @@ import {
  * response. Native check-in dialogs submit through their own callback.
  */
 export async function waitForSignInCap(
-  params: VerificationWaitOptions & { origin: string },
+  params: VerificationWaitOptions & {
+    origin: string
+    readTurnstilePageToken: () => Promise<string | null>
+  },
 ): Promise<TurnstileTokenWaitResult | undefined> {
   if (location.origin !== params.origin) return
   const widgets = () =>
@@ -35,48 +38,62 @@ export async function waitForSignInCap(
     )
   const initial = await waitForVerificationAppearance(() => {
     const current = widgets()
-    // An existing Turnstile response is usable independently of a stale Cap.
-    if (current.length) return readTurnstileTokenFromDom() ? [] : current
+    if (current.length) return current
     if (detectTurnstileWidget().hasTurnstile) return []
   })
-  if (!initial?.length) return
-  const detection = detectTurnstileWidget()
-  const provider = PAGE_VERIFICATION_PROVIDERS.Cap
-  const unavailable = {
-    provider,
-    detection,
-    token: null,
-    status:
-      params.allowManualVerification === false
-        ? TURNSTILE_TOKEN_WAIT_STATUSES.ManualRequired
-        : TURNSTILE_TOKEN_WAIT_STATUSES.Timeout,
-  } as const
-  const [widget] = initial
-  if (!widget || initial.length !== 1) return unavailable
+  // No Cap attempt means the ordinary Turnstile wait and context fallback apply.
+  const widget = initial?.length === 1 ? initial[0] : undefined
+  if (!widget || capWidget.state(widget) === capWidget.verified) return
+  const readTurnstile = async (): Promise<
+    TurnstileTokenWaitResult | undefined
+  > => {
+    const token =
+      readTurnstileTokenFromDom() ?? (await params.readTurnstilePageToken())
+    if (token)
+      return {
+        detection: detectTurnstileWidget(),
+        status: TURNSTILE_TOKEN_WAIT_STATUSES.TokenObtained,
+        token,
+      }
+  }
+  const ready = await readTurnstile()
+  if (ready) return ready
   const observed = observeProofWidgets(capWidget, () => {
     const current = widgets()
     return current.length === 1 && current[0] === widget ? current : []
   })
-  // Nothing started on an already completed or detached widget. Let Turnstile
-  // read its page API and report absence so the usual context fallback applies.
   if (!observed?.isPending()) return
   const result = await waitForVerificationCompletion(observed, params)
   const current = widgets()
+  const provider = PAGE_VERIFICATION_PROVIDERS.Cap
+  const detection = detectTurnstileWidget()
   if (
-    result.status !== PAGE_VERIFICATION_STATUSES.Completed ||
-    current.length !== 1 ||
-    current[0] !== widget
-  )
-    return unavailable
-  const token = widget
-    .querySelector<HTMLInputElement>('input[type="hidden"][name="cap-token"]')
-    ?.value.trim()
-  return token
-    ? {
+    result.status === PAGE_VERIFICATION_STATUSES.Completed &&
+    current.length === 1 &&
+    current[0] === widget
+  ) {
+    const token = widget
+      .querySelector<HTMLInputElement>('input[type="hidden"][name="cap-token"]')
+      ?.value.trim()
+    if (token)
+      return {
         provider,
         detection,
         token,
         status: TURNSTILE_TOKEN_WAIT_STATUSES.TokenObtained,
       }
-    : unavailable
+  }
+  // A proof may have arrived while Cap was pending. Only read it passively,
+  // without starting a second challenge or extending the reminder window.
+  return (
+    (await readTurnstile()) ?? {
+      provider,
+      detection,
+      token: null,
+      status:
+        params.allowManualVerification === false
+          ? TURNSTILE_TOKEN_WAIT_STATUSES.ManualRequired
+          : TURNSTILE_TOKEN_WAIT_STATUSES.Timeout,
+    }
+  )
 }

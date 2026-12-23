@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { RuntimeActionIds } from "~/constants/runtimeActions"
 import { handleWaitForTurnstileToken } from "~/entrypoints/content/messageHandlers/handlers/turnstileGuard"
 import { TURNSTILE_PRE_TRIGGER_KINDS } from "~/types/turnstile"
 import { sendRuntimeMessage } from "~/utils/browser/runtimeMessages"
@@ -49,7 +50,7 @@ describe("New API sign-in verification", () => {
   const initialUrl = location.href
   beforeEach(() => {
     vi.useFakeTimers()
-    vi.clearAllMocks()
+    vi.mocked(sendRuntimeMessage).mockReset()
     history.replaceState(null, "", "/sign-in?redirect=%2Fprofile")
     document.body.innerHTML =
       '<form><input type="password"><button>Sign in</button></form>'
@@ -80,35 +81,66 @@ describe("New API sign-in verification", () => {
       }),
     )
     expect(submitted).not.toHaveBeenCalled()
-    expect(sendRuntimeMessage).not.toHaveBeenCalled()
+    expect(sendRuntimeMessage).toHaveBeenCalledExactlyOnceWith({
+      action: RuntimeActionIds.TurnstileReadPageApi,
+      allowExecute: false,
+    })
   })
 
-  it("preserves a ready Turnstile response alongside a completed sign-in Cap widget", async () => {
-    const { field, panel, start } = mountWidget()
-    panel.dataset.state = "done"
-    field.value = "stale"
-    document.body.insertAdjacentHTML(
-      "beforeend",
-      '<input name="cf-turnstile-response" value="independent">',
-    )
+  it.each(["pending", "done"])(
+    "keeps a ready DOM response alongside a %s Cap widget",
+    async (state) => {
+      const { field, panel, start } = mountWidget()
+      if (state === "done") {
+        panel.dataset.state = "done"
+        field.value = "stale"
+      }
+      document.body.insertAdjacentHTML(
+        "beforeend",
+        '<input name="cf-turnstile-response" value="independent">',
+      )
+      const response = waitForProof()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(response).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: "token_obtained",
+          token: "independent",
+        }),
+      )
+      expect(start).not.toHaveBeenCalled()
+      expect(sendRuntimeMessage).not.toHaveBeenCalled()
+    },
+  )
+
+  it("does not activate a replacement mounted during the passive page read", async () => {
+    const { widget, start } = mountWidget()
+    const replacement = vi.fn()
+    vi.mocked(sendRuntimeMessage).mockImplementationOnce(async () => {
+      widget.remove()
+      mountWidget().widget.addEventListener("click", replacement, true)
+      return { success: true, token: null }
+    })
     const response = waitForProof()
-    await vi.advanceTimersByTimeAsync(0)
+    await vi.advanceTimersByTimeAsync(500)
     expect(response).toHaveBeenCalledWith(
-      expect.objectContaining({
-        status: "token_obtained",
-        token: "independent",
-      }),
+      expect.objectContaining({ status: "not_present", token: null }),
     )
     expect(start).not.toHaveBeenCalled()
+    expect(replacement).not.toHaveBeenCalled()
   })
 
-  it.each(["page API", "no proof"])(
-    "leaves a completed Cap to the normal Turnstile flow with %s",
-    async (source) => {
+  it.each([
+    ["completed", "page-only"],
+    ["completed", null],
+    ["ambiguous", "page-only"],
+    ["ambiguous", null],
+  ] as const)(
+    "leaves %s Cap controls to the normal Turnstile flow with token %s",
+    async (state, token) => {
       const { field, panel, start } = mountWidget()
       panel.dataset.state = "done"
       field.value = "stale"
-      const token = source === "page API" ? "page-only" : null
+      const second = state === "ambiguous" ? mountWidget() : undefined
       vi.mocked(sendRuntimeMessage).mockResolvedValueOnce({
         success: true,
         token,
@@ -127,6 +159,41 @@ describe("New API sign-in verification", () => {
         expect.objectContaining({ provider: "cap" }),
       )
       expect(start).not.toHaveBeenCalled()
+      if (second) expect(second.start).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each(["ready", "after Cap error"] as const)(
+    "uses independent page API proof when %s without starting Turnstile",
+    async (when) => {
+      const { start, panel } = mountWidget()
+      if (when === "after Cap error")
+        vi.mocked(sendRuntimeMessage).mockResolvedValueOnce({ token: null })
+      vi.mocked(sendRuntimeMessage).mockResolvedValueOnce({
+        success: true,
+        token: "independent",
+      })
+      const response = waitForProof()
+      await vi.advanceTimersByTimeAsync(0)
+      if (when === "after Cap error") {
+        panel.dataset.state = "error"
+        await vi.advanceTimersByTimeAsync(500)
+      }
+      expect(response).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: "token_obtained",
+          token: "independent",
+        }),
+      )
+      expect(start).toHaveBeenCalledTimes(when === "ready" ? 0 : 1)
+      expect(vi.mocked(sendRuntimeMessage).mock.calls).toEqual(
+        Array(when === "ready" ? 1 : 2).fill([
+          {
+            action: RuntimeActionIds.TurnstileReadPageApi,
+            allowExecute: false,
+          },
+        ]),
+      )
     },
   )
 
@@ -174,11 +241,10 @@ describe("New API sign-in verification", () => {
     )
   })
 
-  it.each(["ambiguous", "replacement", "empty"] as const)(
+  it.each(["replacement", "empty"] as const)(
     "rejects a %s control",
     async (mode) => {
       const { start, panel, widget } = mountWidget()
-      if (mode === "ambiguous") mountWidget()
       const response = waitForProof()
       await vi.advanceTimersByTimeAsync(300)
       if (mode === "replacement") {
@@ -188,7 +254,7 @@ describe("New API sign-in verification", () => {
         other.panel.dataset.state = "done"
       } else panel.dataset.state = "done"
       await vi.advanceTimersByTimeAsync(300)
-      expect(start).toHaveBeenCalledTimes(mode === "ambiguous" ? 0 : 1)
+      expect(start).toHaveBeenCalledOnce()
       expect(response).toHaveBeenCalledWith(
         expect.objectContaining({ provider: "cap", token: null }),
       )
@@ -204,7 +270,12 @@ describe("New API sign-in verification", () => {
       panel.dataset.state = "error"
       await vi.advanceTimersByTimeAsync(1000)
       expect(start).toHaveBeenCalledOnce()
-      expect(sendRuntimeMessage).toHaveBeenCalledTimes(allowManual ? 1 : 0)
+      const reminder = {
+        action: RuntimeActionIds.TurnstileRequestUserAssist,
+        requestId: "cap-test",
+      }
+      if (allowManual) expect(sendRuntimeMessage).toHaveBeenCalledWith(reminder)
+      else expect(sendRuntimeMessage).not.toHaveBeenCalledWith(reminder)
       expect(response).toHaveBeenCalledWith(
         expect.objectContaining({
           provider: "cap",

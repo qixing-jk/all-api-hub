@@ -1,4 +1,7 @@
-import { waitForTurnstileToken } from "~/entrypoints/content/messageHandlers/utils/turnstileGuard"
+import {
+  readAssistedPageToken,
+  waitForTurnstileToken,
+} from "~/entrypoints/content/messageHandlers/utils/turnstileGuard"
 import { waitForSignInCap } from "~/services/checkin/signInCap"
 import { TURNSTILE_PRE_TRIGGER_KINDS } from "~/types/turnstile"
 import type {
@@ -57,6 +60,8 @@ export function handleWaitForTurnstileToken(
               requestId: request.requestId,
               allowManualVerification: request.allowManualVerification,
               requestAssist: userAssist.requestAssist,
+              readTurnstilePageToken: () =>
+                readAssistedPageToken(userAssist, false),
             })
           : undefined
       const result =
