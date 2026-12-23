@@ -38,7 +38,7 @@ it.each([
       windows: { update: focus },
       tabs: { update: activate },
     })
-    const onOpened = vi.fn()
+    const reserveManualWait = vi.fn()
     const authorization = {
       account: "member",
       provider: "GitHub",
@@ -53,7 +53,7 @@ it.each([
       tabId: 4,
       ownerWindowId: 7,
       authorization,
-      onOpened,
+      reserveManualWait,
     })
     try {
       const delivered = requestLoginVerificationAssist(id)
@@ -83,14 +83,16 @@ it.each([
           expect.objectContaining({ focused: true }),
         )
         expect(activate).toHaveBeenCalledWith(4, { active: true })
-        expect(onOpened).toHaveBeenCalledOnce()
+        expect(reserveManualWait).toHaveBeenCalledOnce()
         expect(port.postMessage).toHaveBeenLastCalledWith({ accepted: true })
         disconnected()
       } else {
         expect(activate).not.toHaveBeenCalled()
         if (mode !== "closed" && mode !== "replaced")
           expect(focus).not.toHaveBeenCalled()
-        expect(onOpened).not.toHaveBeenCalled()
+        expect(reserveManualWait).toHaveBeenCalledTimes(
+          mode === "closed" || mode === "replaced" ? 1 : 0,
+        )
         expect(port.postMessage).not.toHaveBeenCalledWith({ accepted: true })
       }
       port.postMessage.mockClear()

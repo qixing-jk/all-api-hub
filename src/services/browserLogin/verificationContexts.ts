@@ -17,7 +17,7 @@ export interface VerificationContext {
     checkIn: boolean
     deadline: number
   }
-  onOpened?: () => void
+  reserveManualWait?: () => number
   disconnectNotice?: () => void
 }
 let clearNotice: ((requestId: string) => void) | undefined

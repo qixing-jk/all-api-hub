@@ -884,7 +884,7 @@ describe("tempWindowPool Turnstile assist turns", () => {
     const login = {
       tabId: 304,
       ownerWindowId: 999,
-      onOpened: vi.fn(),
+      reserveManualWait: vi.fn(),
       authorization: {
         site: "Gateway",
         account: "member",
@@ -923,20 +923,20 @@ describe("tempWindowPool Turnstile assist turns", () => {
     }
     expect(await open(firstId)).toBe(false)
     expect(windowsUpdateMock).not.toHaveBeenCalled()
-    expect(login.onOpened).not.toHaveBeenCalled()
+    expect(login.reserveManualWait).not.toHaveBeenCalled()
     expect(await open(nextId)).toBe(true)
-    expect(login.onOpened).toHaveBeenCalledOnce()
+    expect(login.reserveManualWait).toHaveBeenCalledOnce()
     dispose()
   })
 
-  it.each(["before", "window", "tab"])(
+  it.each(["before", "lookup", "window", "tab"])(
     "stops focusing as soon as authorization ends (%s)",
     async (phase) => {
-      const onOpened = vi.fn()
+      const reserveManualWait = vi.fn()
       const login = {
         tabId: 304,
-        ownerWindowId: 999,
-        onOpened,
+        ownerWindowId: phase === "lookup" ? undefined : 999,
+        reserveManualWait,
         authorization: {
           site: "Site",
           account: "member",
@@ -951,6 +951,10 @@ describe("tempWindowPool Turnstile assist turns", () => {
       })
       const focus = createDeferred<void>()
       if (phase === "before") await vi.advanceTimersByTimeAsync(11)
+      if (phase === "lookup")
+        tabsGetMock.mockReturnValueOnce(
+          focus.promise.then(() => ({ windowId: 999 })),
+        )
       if (phase === "window")
         windowsUpdateMock.mockReturnValueOnce(focus.promise)
       if (phase === "tab") tabsUpdateMock.mockReturnValueOnce(focus.promise)
@@ -959,10 +963,12 @@ describe("tempWindowPool Turnstile assist turns", () => {
       focus.resolve()
       await expect(result).resolves.toMatchObject({ presented: false })
       expect(windowsUpdateMock).toHaveBeenCalledTimes(
-        phase === "before" ? 0 : 1,
+        phase === "before" || phase === "lookup" ? 0 : 1,
       )
       expect(tabsUpdateMock).toHaveBeenCalledTimes(phase === "tab" ? 1 : 0)
-      expect(onOpened).not.toHaveBeenCalled()
+      expect(reserveManualWait).toHaveBeenCalledTimes(
+        phase === "before" ? 0 : 1,
+      )
     },
   )
 

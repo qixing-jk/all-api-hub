@@ -91,6 +91,7 @@ export async function waitForProtectedRedirect(
     const controller = new AbortController()
     probe = controller
     try {
+      // Omit requestId so CAP reports challenges without starting its widget.
       await waitForTabDocumentReady(context.tabId, url.href, {
         origin: url.origin,
         signal: controller.signal,
