@@ -24,10 +24,13 @@ import {
 } from "~/utils/browser/runtimeMessages"
 import { executeMainWorldFunction } from "~/utils/browser/scripting"
 import { queryTabs } from "~/utils/browser/tabs"
+import { sleep } from "~/utils/core/async"
 import { getErrorMessage } from "~/utils/core/error"
 import { t } from "~/utils/i18n/core"
 
 import { logTempWindow } from "./diagnostics"
+
+const LOGIN_NOTICE_RETRY_MS = 3_000
 
 export type LoginOpenResult = boolean | "focus_failed"
 
@@ -176,32 +179,59 @@ export function createTempContextTurnstileAssist({
     }
 
     if (!options.forceFocus) {
-      const preference = normalizeTempWindowFallbackPreferences(
-        (await userPreferences.getPreferences()).tempWindowFallback,
-      ).turnstileAssistPresentation
-      const delivered = await deliverTurnstileAssistNotice(preference, {
-        page: () => notifyCurrentPage(normalized),
-        system: async () =>
-          (await canNotifyTurnstileAssist()) &&
-          (await notifyTurnstileAssist(normalized)),
-      })
-      if (!getRequestContext(normalized)) {
-        clearAssistNotice(normalized)
-        return { presented: false as const, reason: "missing_context" as const }
-      }
-      if (delivered.length > 0)
-        return {
-          presented: true as const,
-          focused: false,
-          notified: true,
-          channels: delivered,
+      const { authorization } = context
+      for (let attempt = 0; ; attempt++) {
+        const preference = normalizeTempWindowFallbackPreferences(
+          (await userPreferences.getPreferences()).tempWindowFallback,
+        ).turnstileAssistPresentation
+        if (
+          authorization &&
+          (getRequestContext(normalized) !== context ||
+            context.authorization !== authorization ||
+            Date.now() >= authorization.deadline)
+        )
+          return {
+            presented: false as const,
+            reason: "missing_context" as const,
+          }
+        const delivered = await deliverTurnstileAssistNotice(preference, {
+          page: () => notifyCurrentPage(normalized),
+          system: async () =>
+            (await canNotifyTurnstileAssist()) &&
+            (await notifyTurnstileAssist(normalized)),
+        })
+        if (!getRequestContext(normalized)) {
+          clearAssistNotice(normalized)
+          return {
+            presented: false as const,
+            reason: "missing_context" as const,
+          }
         }
-      return {
-        presented: false as const,
-        reason:
-          preference === "quiet"
-            ? ("quiet" as const)
-            : ("notice_unavailable" as const),
+        if (delivered.length > 0)
+          return {
+            presented: true as const,
+            focused: false,
+            notified: true,
+            channels: delivered,
+          }
+        // The active page may be changing. Only retry a completely undelivered
+        // authorization reminder once, using the latest preferences and owner.
+        if (
+          attempt === 0 &&
+          authorization &&
+          preference !== "quiet" &&
+          Date.now() + LOGIN_NOTICE_RETRY_MS < authorization.deadline
+        ) {
+          await sleep(LOGIN_NOTICE_RETRY_MS)
+          continue
+        }
+        return {
+          presented: false as const,
+          reason:
+            preference === "quiet"
+              ? ("quiet" as const)
+              : ("notice_unavailable" as const),
+        }
       }
     }
 

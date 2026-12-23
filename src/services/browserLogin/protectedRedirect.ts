@@ -66,7 +66,6 @@ export async function waitForProtectedRedirect(
     if (!stage) clearAuthorizationNotice(context.requestId)
     else if (!context.openedDeadline()) {
       timer = setTimeout(() => {
-        timer = undefined
         void context
           .remind({
             ...notice,
@@ -85,10 +84,9 @@ export async function waitForProtectedRedirect(
   const stopProbe = (nextStage?: Stage) => {
     probe?.abort()
     probe = undefined
-    // A new document needs its own probe. Keep an existing reminder for the
-    // same authorization stage until that document is confirmed ready.
-    if (!nextStage || nextStage !== verification || timer !== undefined)
-      observe()
+    // Replace the document probe without resetting a continuous challenge's
+    // timer or withdrawing its existing reminder.
+    if (nextStage !== verification) observe()
   }
   const check = async (url: URL, stage: Stage) => {
     const controller = new AbortController()

@@ -2571,7 +2571,7 @@ describe("browser OAuth context", () => {
     },
   )
 
-  it.each([false, true])(
+  it.each(["none", "scheduled", "delivered"])(
     "waits for New API Linux DO clearance without dropping the reminder (redirect=%s)",
     async (redirect) => {
       vi.useFakeTimers()
@@ -2605,9 +2605,10 @@ describe("browser OAuth context", () => {
           return { success: true, userId: "17" }
         })
       const clearance = createDeferred<void>()
-      const previousProbe = redirect
-        ? simulatePersistentAuthorizationChallenge()
-        : undefined
+      const previousProbe =
+        redirect !== "none"
+          ? simulatePersistentAuthorizationChallenge()
+          : undefined
       vi.mocked(waitForTabDocumentReady).mockImplementationOnce(
         async (_tab, _url, meta) => {
           meta?.onVerification?.(true)
@@ -2621,21 +2622,27 @@ describe("browser OAuth context", () => {
         requestId,
         expectedIdentity: "17",
       })
-      await vi.advanceTimersByTimeAsync(21_000)
+      await vi.advanceTimersByTimeAsync(15_000)
+      expect(presenter).not.toHaveBeenCalled()
+      if (redirect === "scheduled") {
+        current += "&from=redirect"
+        tabUpdatedListeners.at(-1)?.(11, {}, { ...loginTab, url: current })
+      }
+      await vi.advanceTimersByTimeAsync(5_000)
       expect.soft(consent).not.toHaveBeenCalled()
       const notice = getLoginVerificationContext(requestId)?.authorization
-      expect(notice?.provider).toBe("Linux DO")
-      if (redirect) {
+      expect.soft(notice?.provider).toBe("Linux DO")
+      if (redirect === "delivered") {
         current += "&from=redirect"
         tabUpdatedListeners.at(-1)?.(11, {}, { ...loginTab, url: current })
         await vi.advanceTimersByTimeAsync(1_000)
-        expect(previousProbe).toHaveBeenCalledOnce()
         expect(getLoginVerificationContext(requestId)?.authorization).toBe(
           notice,
         )
-        expect(presenter).toHaveBeenCalledOnce()
         expect(consent).not.toHaveBeenCalled()
       }
+      if (previousProbe) expect(previousProbe).toHaveBeenCalledOnce()
+      expect.soft(presenter).toHaveBeenCalledOnce()
       clearance.resolve()
       await vi.advanceTimersByTimeAsync(20_000)
       await expect(result).resolves.toMatchObject({ status: "authenticated" })

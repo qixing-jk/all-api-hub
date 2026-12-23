@@ -871,6 +871,58 @@ describe("tempWindowPool Turnstile assist turns", () => {
     await finish(task)
   })
 
+  it.each([
+    "available",
+    "unavailable",
+    "quiet",
+    "disabled",
+    "expired",
+    "removed",
+  ])(
+    "retries an undelivered authorization reminder once while live (%s)",
+    async (mode) => {
+      const { createTempContextTurnstileAssist } =
+        await import("~/services/browsingContext/tempPage/turnstileAssist")
+      const login = {
+        tabId: 304,
+        authorization: {
+          site: "Gateway",
+          account: "member",
+          checkIn: true,
+          provider: "GitHub",
+          deadline: Date.now() + (mode === "expired" ? 2_000 : 25_000),
+        },
+      }
+      let live = true
+      const assist = createTempContextTurnstileAssist({
+        getRequestContext: () => (live ? login : undefined),
+        hasTab: () => true,
+      })
+      if (mode === "quiet") turnstileAssistPresentation = "quiet"
+      const send = vi.fn().mockResolvedValue({ presented: false })
+      Object.assign(globalThis.browser.runtime, { sendMessage: send })
+      const delivery = assist.present("auth")
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(send).toHaveBeenCalledTimes(mode === "quiet" ? 0 : 1)
+      if (mode === "available") send.mockResolvedValue({ presented: true })
+      if (mode === "disabled") turnstileAssistPresentation = "quiet"
+      if (mode === "removed") live = false
+      await vi.advanceTimersByTimeAsync(9_000)
+      await expect(delivery).resolves.toMatchObject({
+        presented: mode === "available",
+      })
+      expect(send).toHaveBeenCalledTimes(
+        mode === "quiet"
+          ? 0
+          : ["available", "unavailable"].includes(mode)
+            ? 2
+            : 1,
+      )
+      expect(notificationCreateMock).not.toHaveBeenCalled()
+      expect(windowsUpdateMock).not.toHaveBeenCalled()
+    },
+  )
+
   it("rejects a late provider notice without removing the next reminder for the same login", async () => {
     const { setupTempWindowListeners } =
       await import("./tempWindowPoolTestAdapter")
