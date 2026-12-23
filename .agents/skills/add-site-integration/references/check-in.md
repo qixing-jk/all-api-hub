@@ -12,7 +12,9 @@ Compare each run with the reported conditions in the task record.
 - Check the current account and global automatic check-in switches, candidate methods and discovery results, selection mode and selected method. Keep partial scans distinct from negative results. Preserve relevant request counts, sources and response differences even on the same route.
 - Trace linked history separately by time, method, manual or scheduled trigger, result and reason. A feedback entry point cannot identify the execution trigger. Do not project current settings onto earlier attempts or attach unrelated history to a draft.
 
-Prefer reproducing the user's steps in the installed extension under the original conditions. Check access, site rules, eligibility and the site-day window early. Record the initial state without spending the day's claim on baseline reproduction. If a condition must change, keep a matching control where possible and say what the substitute can establish.
+Prefer reproducing the user's steps in the installed extension under the original conditions. Check access, site rules, eligibility and the site-day window early.
+
+Preserve the day's claim for the candidate. Before opening the baseline with an eligible account, guard against both scheduled runs and the default UI-open trigger. For example, in a fresh isolated profile, turn off global automatic check-in before adding the account or transferring a session. Leave the user's profile unchanged. Record the initial state and any changed conditions, keep a matching control where possible and say what the substitute can establish.
 
 ## Choose the scope
 
