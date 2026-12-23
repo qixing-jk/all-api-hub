@@ -63,9 +63,9 @@ If auto-detection fails, click **"Manual Add"**, select the site type, and enter
 ## 3. Supported Site Types
 
 No matter which architecture you use, there is a good chance we support it:
-- **Account-site compatible architectures**: New API, One API, Sub2API, One-Hub, Veloera, Done-Hub, and more.
+- **Account-site compatible architectures**: New API, Sub2API, One API, one-hub, Veloera, DoneHub, and more.
 - **Specialized account platforms and compatible implementations**: [OpenRouter](https://openrouter.ai/), [AnyRouter](https://anyrouter.top/register?aff=tDKX), [AgentRouter](https://agentrouter.org/register?aff=TUX6), [AIHubMix](https://aihubmix.com/?aff=W3DN), Super-API, v-api, Neo-API, and more.
-- **Self-hosted admin backends**: New API, Sub2API, AxonHub, Claude Code Hub, [Octopus](https://github.com/bestruirui/octopus), Veloera, Done-Hub, and more, for backend management, migration, and partial model sync.
+- **Self-hosted admin backends**: OmniRoute, CLIProxyAPI, New API, Magpie, Sub2API, gpt-load, AxonHub, Claude Code Hub, [Octopus](https://github.com/bestruirui/octopus), Veloera, DoneHub, and more, for backend management, migration, and partial model sync.
 
 ::: tip Compatibility Tip
 Relay sites built on account-site compatible architectures can usually be added as accounts. AxonHub, Octopus, Claude Code Hub, and similar systems are mainly used as self-hosted admin backends. For a complete compatibility list, please check [Supported Sites and System Types](./supported-sites.md).

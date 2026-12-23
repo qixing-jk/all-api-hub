@@ -2,7 +2,10 @@ import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { describe, expect, it } from "vitest"
 
-// Public order from the 2026-10-15 upstream-star snapshot in site-integrations.md.
+import { MANAGED_SITE_TYPES, SITE_TYPES } from "~/constants/siteType"
+import { supportsManagedSiteModelSync } from "~/services/managedSites/utils/managedSite"
+
+// Public order from the category snapshots in docs/agents/site-integrations.md.
 const architectures = [
   "New API",
   "Sub2API",
@@ -18,8 +21,8 @@ const gateways = [
   "OmniRoute",
   "CLIProxyAPI",
   "New API",
-  "Sub2API",
   "Magpie",
+  "Sub2API",
   "gpt-load",
   "AxonHub",
   "Claude Code Hub",
@@ -59,6 +62,15 @@ function tables(markdown: string): string[][] {
     )
 }
 
+it("documents each named site type in the integration guide", () => {
+  const names = tables(read("docs/agents/site-integrations.md"))
+    .flat()
+    .map((name) => name.replaceAll("`", ""))
+  for (const type of Object.values(SITE_TYPES)) {
+    if (type !== SITE_TYPES.UNKNOWN) expect(names).toContain(type)
+  }
+})
+
 describe.each(["", "en/", "ja/"])("public catalog order (%s)", (locale) => {
   it("ranks comparable account architectures before entries without a repository", () => {
     const table = tables(read(`docs/docs/${locale}supported-sites.md`)).find(
@@ -77,6 +89,27 @@ describe.each(["", "en/", "ja/"])("public catalog order (%s)", (locale) => {
     },
   )
 
+  it("lists only gateways that support model sync", () => {
+    const [systems] = tables(
+      read(`docs/docs/${locale}managed-site-model-sync.md`),
+    )
+    const normalize = (name: string) =>
+      name.toLowerCase().replace(/[*\s-]/g, "")
+    const documented = systems.flatMap((cell) => cell.split("/")).map(normalize)
+    const supported = MANAGED_SITE_TYPES.filter(
+      supportsManagedSiteModelSync,
+    ).map(normalize)
+    expect(documented.sort()).toEqual(supported.sort())
+  })
+
+  it.each(["quick-export", "key-management", "api-credential-profiles"])(
+    "lists the export destinations in %s",
+    (guide) => {
+      const markdown = read(`docs/docs/${locale}${guide}.md`)
+      expect(exports.filter((name) => !markdown.includes(name))).toEqual([])
+    },
+  )
+
   it("ranks editor tools before the tool without a comparable repository", () => {
     const table = tables(
       read(`docs/docs/${locale}supported-export-tools.md`),
@@ -85,21 +118,42 @@ describe.each(["", "en/", "ja/"])("public catalog order (%s)", (locale) => {
   })
 })
 
-it.each(["README.md", "README_CN.md", "README_JA.md"])(
-  "keeps the same popularity order in %s",
-  (file) => {
-    const lines = read(file).split(/\r?\n/)
-    for (const expected of [architectures, gateways, exports]) {
-      const matching = lines.filter(
-        (text) =>
-          text.startsWith("- **") &&
-          expected.every((name) => text.includes(name)),
-      )
-      expect(matching.length).toBeGreaterThan(0)
-      for (const line of matching) {
-        const positions = expected.map((name) => line.indexOf(name))
-        expect(positions).toEqual([...positions].sort((a, b) => a - b))
-      }
+it.each([
+  ["README.md", "en/"],
+  ["README_CN.md", ""],
+  ["README_JA.md", "ja/"],
+  ["README_EN.md", "en/"],
+])("keeps the same popularity order in %s", (file, locale) => {
+  const markdown = read(file)
+  const lines = markdown.split(/\r?\n/)
+  const highlights = markdown
+    .split('<a id="features">')[1]
+    .split('<a id="installation">')[0]
+    .split(/\r?\n/)
+
+  for (const [names, count] of [
+    [gateways, 4],
+    [exports, 3],
+  ] as const) {
+    const line = highlights.find((text) => text.includes(names[0])) ?? ""
+    const displayed = names
+      .filter((name) => line.includes(name))
+      .sort((a, b) => line.indexOf(a) - line.indexOf(b))
+    expect(displayed).toEqual(names.slice(0, count))
+  }
+  const [accountSites, platforms] = tables(
+    read(`docs/docs/${locale}supported-sites.md`),
+  )
+  for (const expected of [accountSites, platforms, gateways, exports]) {
+    const matching = lines.filter(
+      (text) =>
+        text.startsWith("- **") &&
+        expected.every((name) => text.includes(name)),
+    )
+    expect(matching.length).toBeGreaterThan(0)
+    for (const line of matching) {
+      const positions = expected.map((name) => line.indexOf(name))
+      expect(positions).toEqual([...positions].sort((a, b) => a - b))
     }
-  },
-)
+  }
+})
