@@ -660,8 +660,8 @@ describe("ModelItem", () => {
       isPriceComparisonActive: true,
       onModelGroupChange: change,
     }
-    const { rerender } = render(<ModelItem {...props} />)
-    expect(screen.getByText("groupQuotes.routeAuto")).toBeVisible()
+    const { rerender } = renderWithProviders(<ModelItem {...props} />)
+    expect(await screen.findByText("groupQuotes.routeAuto")).toBeVisible()
     await user.click(screen.getByRole("combobox"))
     expect(
       screen.getByRole("option", { name: "groupQuotes.autoLowest" }),

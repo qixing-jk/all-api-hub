@@ -499,6 +499,52 @@ describe("ModelGroupQuotes", () => {
     },
   )
 
+  it.each([
+    { browsing: false, separate: true },
+    { browsing: false, separate: false },
+    { browsing: true, separate: true },
+    { browsing: true, separate: false },
+  ])(
+    "shows only independent free calls in the directory summary (browsing $browsing, separate $separate)",
+    ({ browsing, separate }) => {
+      const price = rates(1, 2)
+      const { schedule } = price.publishedPricing
+      if (separate)
+        schedule.push({
+          id: "calls",
+          conditions: [],
+          rates: { request: freeRequest },
+        })
+      else schedule[0]!.rates.request = freeRequest
+      const current = routeOffer("Current", price)
+      const rows = Array.from({ length: 5 }, (_, i) =>
+        routeOffer(String(i), rates(3, 4)),
+      )
+      // Browsing filters can remove the current route while retaining its summary.
+      if (!browsing) rows[0] = current
+      const { container } = render(
+        <ModelGroupQuotes
+          groups={rows.map(({ offer }) => offer.scope.id)}
+          currentOffer={current.offer}
+          currentGroup={current.offer.scope.id}
+          currentPrice={projectOfferPrice(price)}
+          routeMode={{ browsing, locked: false, candidateCount: rows.length }}
+          readRows={rowsFor(rows)}
+          showQuickSwitch
+          onSelect={vi.fn()}
+        />,
+        { withUserPreferencesProvider: false, withThemeProvider: false },
+      )
+      const summary = within(
+        container.querySelector<HTMLElement>(".model-route-price-summary")!,
+      )
+      expect(summary.getByText("$1.00/M")).toBeVisible()
+      const request = summary.queryByText(/^\$0 \/ /)
+      if (separate) expect(request).toBeVisible()
+      else expect(request).toBeNull()
+    },
+  )
+
   it("labels a free request-only route and keeps its price comparable", () => {
     browse(
       [1, 0].map((amount) =>

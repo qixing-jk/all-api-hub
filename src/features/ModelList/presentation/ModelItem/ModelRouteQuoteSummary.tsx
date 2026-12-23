@@ -109,7 +109,10 @@ export function ModelRouteQuoteSummary({
   isLowestPrice?: boolean
 }) {
   /** One price projection supplies the full rate column and comparison popovers. */
-  function priceEntries(price?: ReturnType<typeof projectOfferPrice>) {
+  function priceEntries(
+    price?: ReturnType<typeof projectOfferPrice>,
+    alreadyFiltered = false,
+  ) {
     const quote = price?.price?.quote
     const amount = price?.amount ?? null
     if (quote && amount !== null) {
@@ -133,27 +136,28 @@ export function ModelRouteQuoteSummary({
       ]
     }
     const rates = price?.rates ?? []
-    // Single-account browsing already filtered the row before ranking it.
-    const filterForDisplay = directory && !routeMode?.browsing
-    return (filterForDisplay ? visibleRateEntries(rates) : rates).map(
-      ([meter, rate]) => {
-        const label = rateLabels[meter]
-        const suffix = rateSuffix(rate, unitLabels)
-        const { value: text, secondary } = formatProjectedPrice(
-          t,
-          projectPrice(rate, priceDisplay, exchangeRate),
-          formatPriceCompact,
-        )
-        return {
-          key: meter,
-          label,
-          value: text + suffix,
-          secondary,
-          suffix,
-          className: getPriceRateTextClass(meter),
-        }
-      },
-    )
+    // The current offer can survive a filter that removes its ranked row.
+    const visible =
+      !alreadyFiltered && (directory || routeMode?.browsing)
+        ? visibleRateEntries(rates, price?.schedule)
+        : rates
+    return visible.map(([meter, rate]) => {
+      const label = rateLabels[meter]
+      const suffix = rateSuffix(rate, unitLabels)
+      const { value: text, secondary } = formatProjectedPrice(
+        t,
+        projectPrice(rate, priceDisplay, exchangeRate),
+        formatPriceCompact,
+      )
+      return {
+        key: meter,
+        label,
+        value: text + suffix,
+        secondary,
+        suffix,
+        className: getPriceRateTextClass(meter),
+      }
+    })
   }
 
   /** Show a weighted amount in the preview while keeping native meters in the price column. */
@@ -193,7 +197,7 @@ export function ModelRouteQuoteSummary({
     rateLabels,
     routeMode?.browsing,
   ).map((route) => {
-    const prices = priceEntries(route.row)
+    const prices = priceEntries(route.row, routeMode?.browsing)
     const lowest = route.lowest && allVisible
     return {
       ...route,
