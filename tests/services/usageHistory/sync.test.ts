@@ -1,8 +1,6 @@
 import { http, HttpResponse } from "msw"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { type Storage } from "@plasmohq/storage"
-
 import {
   ACCOUNT_CREDENTIAL_RECOVERY_OPERATIONS,
   ACCOUNT_LOGIN_PROVIDERS,
@@ -10,6 +8,7 @@ import {
 import { BROWSER_LOGIN_STATUS } from "~/constants/browserLogin"
 import { SITE_TYPES } from "~/constants/siteType"
 import * as accountLogin from "~/services/accountLogin"
+import { accountConfigStore } from "~/services/accounts/accountStorage/accountConfigStore"
 import { accountMutations } from "~/services/accounts/accountStorage/accountMutations"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { AccountUpdateUserTimestampMode } from "~/services/accounts/editing/accountDefaults"
@@ -17,7 +16,10 @@ import { newApiFamilyRequests } from "~/services/apiService/newApiFamily/request
 import { REQUEST_CONFIG } from "~/services/apiTransport/constant"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import * as transport from "~/services/apiTransport/request"
-import { USAGE_HISTORY_LIMITS } from "~/services/history/usageHistory/constants"
+import {
+  USAGE_HISTORY_ALARM_NAME,
+  USAGE_HISTORY_LIMITS,
+} from "~/services/history/usageHistory/constants"
 import {
   resolveUsageHistorySyncNowMessage,
   usageHistoryScheduler,
@@ -29,12 +31,14 @@ import {
 } from "~/services/history/usageHistory/sync"
 import { LogType } from "~/services/history/usageHistory/usageLogModel"
 import type { LogItem } from "~/services/history/usageHistory/usageLogModel"
+import * as notifications from "~/services/notifications/taskNotificationService"
 import { userPreferences } from "~/services/preferences/userPreferences"
 import { AuthTypeEnum, SiteHealthStatus, type SiteAccount } from "~/types"
 import {
   USAGE_HISTORY_SCHEDULE_MODE,
   type UsageHistoryPreferences,
 } from "~/types/usageHistory"
+import * as alarms from "~/utils/browser/alarms"
 import { getDayKeyFromUnixSeconds } from "~/utils/core/dayKey"
 import { server } from "~~/tests/msw/server"
 import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
@@ -114,6 +118,15 @@ async function createTestAccount(
   return await accountMutations.addAccount(accountData)
 }
 
+function enableAfterRefreshSync() {
+  return userPreferences.savePreferences({
+    usageHistory: {
+      enabled: true,
+      scheduleMode: USAGE_HISTORY_SCHEDULE_MODE.AFTER_REFRESH,
+    },
+  })
+}
+
 function createCookieAccount(automaticRecovery?: boolean) {
   return createTestAccount("https://anyrouter.top", SITE_TYPES.ANYROUTER, {
     authType: AuthTypeEnum.Cookie,
@@ -158,6 +171,9 @@ function mockCookieHistory(
 }
 
 describe("usageHistory sync (MSW)", () => {
+  // Inject failures and cancellation into this history store only.
+  const historyBackend = usageHistoryStorage["storage"]
+
   it("marks GPT-GOD history unsupported without dispatching New API log requests", async () => {
     const accountId = await createTestAccount(
       "https://gptgod.online",
@@ -585,7 +601,7 @@ describe("usageHistory sync (MSW)", () => {
       await userPreferences.savePreferences({
         usageHistory: {
           enabled,
-          scheduleMode: "manual",
+          scheduleMode: USAGE_HISTORY_SCHEDULE_MODE.MANUAL,
           syncIntervalMinutes: 360,
         },
       })
@@ -650,7 +666,10 @@ describe("usageHistory sync (MSW)", () => {
       const b = await createTestAccount("https://b.invalid")
       const manual = change === "disabled"
       await userPreferences.savePreferences({
-        usageHistory: { enabled: !manual, scheduleMode: "afterRefresh" },
+        usageHistory: {
+          enabled: !manual,
+          scheduleMode: USAGE_HISTORY_SCHEDULE_MODE.AFTER_REFRESH,
+        },
       })
       const request = vi
         .spyOn(newApiFamilyRequests, "data")
@@ -661,7 +680,7 @@ describe("usageHistory sync (MSW)", () => {
               usageHistory:
                 change === "off"
                   ? { enabled: false }
-                  : { scheduleMode: "manual" },
+                  : { scheduleMode: USAGE_HISTORY_SCHEDULE_MODE.MANUAL },
             })
           return { items: [], total: 0 }
         })
@@ -681,9 +700,7 @@ describe("usageHistory sync (MSW)", () => {
     "stops before requesting the next page after a policy change to %j",
     async (change) => {
       const accountId = await createTestAccount("https://pages.invalid")
-      await userPreferences.savePreferences({
-        usageHistory: { enabled: true, scheduleMode: "afterRefresh" },
-      })
+      await enableAfterRefreshSync()
       const request = vi
         .spyOn(newApiFamilyRequests, "data")
         .mockImplementation(async () => {
@@ -771,15 +788,147 @@ describe("usageHistory sync (MSW)", () => {
     })
   })
 
+  it("discards a page failure cancelled during the locked history read", async () => {
+    const accountId = await createTestAccount("https://cancel-error.invalid")
+    const before = await usageHistoryStorage.getStore()
+    vi.spyOn(newApiFamilyRequests, "data").mockImplementationOnce(async () => {
+      const read = historyBackend.get.bind(historyBackend)
+      vi.spyOn(historyBackend, "get").mockImplementationOnce((key) => {
+        usageHistoryScheduler.controlSync("cancel-error", true)
+        return read(key)
+      })
+      throw new ApiError("unsupported", 404, "/api/log/self")
+    })
+    const result = await usageHistoryScheduler.runPageSync({
+      pageOpen: true,
+      runId: "cancel-error",
+      accountIds: [accountId],
+    })
+    expect(await usageHistoryStorage.getStore()).toEqual(before)
+    expect(result).toMatchObject({
+      cancelled: true,
+      totals: { skipped: 1, unsupported: 0, error: 0 },
+    })
+  })
+
+  it.each([false, true])(
+    "honors cancellation during the final account read (failed: %s)",
+    async (failed) => {
+      const accountId = await createTestAccount("https://recheck.invalid")
+      const before = await usageHistoryStorage.getStore()
+      const read = accountConfigStore.read.bind(accountConfigStore)
+      vi.spyOn(newApiFamilyRequests, "data").mockImplementationOnce(
+        async () => {
+          vi.spyOn(accountConfigStore, "read").mockImplementationOnce(
+            async () => {
+              const current = await read()
+              usageHistoryScheduler.controlSync("recheck", true)
+              return current
+            },
+          )
+          if (failed) throw new Error("cancelled error")
+          return { items: [], total: 0 }
+        },
+      )
+      const result = await usageHistoryScheduler.runPageSync({
+        runId: "recheck",
+        accountIds: [accountId],
+      })
+      expect(await usageHistoryStorage.getStore()).toEqual(before)
+      expect(result).toMatchObject({
+        cancelled: true,
+        totals: { skipped: 1, success: 0, error: 0 },
+      })
+    },
+  )
+
+  it("allows unrelated edits while a manual commit reads retention and rechecks the target afterwards", async () => {
+    const accountId = await createTestAccount("https://pending.invalid")
+    const otherId = await createTestAccount("https://other.invalid")
+    const prefs = await userPreferences.getPreferencesStrict()
+    const reading = createDeferred<void>()
+    const resume = createDeferred<void>()
+    vi.spyOn(newApiFamilyRequests, "data").mockImplementationOnce(async () => {
+      vi.spyOn(userPreferences, "getPreferencesStrict").mockImplementationOnce(
+        async () => {
+          reading.resolve()
+          await resume.promise
+          return prefs
+        },
+      )
+      return { items: [], total: 0 }
+    })
+    const running = usageHistoryScheduler.runManualSync([accountId])
+    await reading.promise
+    const options = { userTimestampMode: AccountUpdateUserTimestampMode.Touch }
+    const edits = Promise.all([
+      accountMutations.updateAccount(otherId, { notes: "edited" }, options),
+      accountMutations.updateAccount(accountId, { disabled: true }, options),
+    ])
+    try {
+      await vi.waitFor(async () => {
+        expect((await accountQueries.getAccountById(otherId))?.notes).toBe(
+          "edited",
+        )
+        expect((await accountQueries.getAccountById(accountId))?.disabled).toBe(
+          true,
+        )
+      })
+    } finally {
+      resume.resolve()
+      await edits
+    }
+    expect((await running)?.totals.skipped).toBe(1)
+    expect(
+      (await usageHistoryStorage.getStore()).accounts[accountId],
+    ).toBeUndefined()
+  })
+
+  it("preserves the replacement user's history when a manual request finishes late", async () => {
+    const accountId = await createTestAccount("https://switch.invalid")
+    const now = Math.floor(Date.now() / 1000)
+    const started = createDeferred<void>()
+    const resume = createDeferred<void>()
+    vi.spyOn(newApiFamilyRequests, "data")
+      .mockImplementationOnce(async () => {
+        started.resolve()
+        await resume.promise
+        return { items: [createConsumeLogItem({ created_at: now })], total: 1 }
+      })
+      .mockResolvedValueOnce({
+        items: [createConsumeLogItem({ created_at: now - 5, user_id: 2 })],
+        total: 1,
+      })
+    const original = usageHistoryScheduler.runManualSync([accountId])
+    await started.promise
+    await accountMutations.updateAccount(
+      accountId,
+      { account_info: { id: "2" } },
+      { userTimestampMode: AccountUpdateUserTimestampMode.Touch },
+    )
+    const replacement = await syncUsageHistoryForAccount({
+      accountId,
+      trigger: USAGE_HISTORY_SYNC_TRIGGERS.Manual,
+      force: true,
+    })
+    const before = await usageHistoryStorage.getAccountStore(accountId)
+    resume.resolve()
+    const result = await original
+    expect(replacement).toMatchObject({ status: "success", ingestedCount: 1 })
+    expect(before.cursor.lastSeenCreatedAt).toBe(now - 5)
+    expect(await usageHistoryStorage.getAccountStore(accountId)).toEqual(before)
+    expect(result?.perAccount).toMatchObject([
+      { status: "skipped", ingestedCount: 0 },
+    ])
+  })
+
   it.each([true, false])(
     "checks the saved site before queued usage requests (matches: %s)",
     async (matches) => {
       const id = await createTestAccount(
         matches ? "https://original.invalid" : "https://replacement.invalid",
       )
-      await userPreferences.savePreferences({
-        usageHistory: { enabled: true, scheduleMode: "afterRefresh" },
-      })
+      await enableAfterRefreshSync()
       const request = vi.spyOn(newApiFamilyRequests, "data").mockResolvedValue({
         items: [],
         total: 0,
@@ -793,59 +942,146 @@ describe("usageHistory sync (MSW)", () => {
     },
   )
 
-  it.each([
-    {
-      change: "site",
-      updates: { site_url: "https://replacement.invalid" },
-      failed: false,
-    },
-    { change: "user", updates: { account_info: { id: "2" } }, failed: true },
-    {
-      change: "authentication",
-      updates: { authType: AuthTypeEnum.Cookie },
-      failed: false,
-    },
-    { change: "disabled", updates: { disabled: true }, failed: false },
-    { change: "deleted", updates: null, failed: true },
-  ])(
-    "discards saved-site usage results on a mid-request account change ($change)",
-    async ({ updates, failed }) => {
-      const url = "https://original.invalid"
-      const id = await createTestAccount(url)
-      await userPreferences.savePreferences({
-        usageHistory: { enabled: true, scheduleMode: "afterRefresh" },
+  it("skips stale alarm results and still imports for a renamed account", async () => {
+    const register = vi.spyOn(alarms, "onAlarm").mockReturnValue(() => {})
+    vi.spyOn(alarms, "clearAlarm").mockResolvedValue(true)
+    const notify = vi
+      .spyOn(notifications, "notifyTaskResult")
+      .mockResolvedValue(true)
+    await usageHistoryScheduler.initialize()
+    await userPreferences.savePreferences({
+      usageHistory: {
+        enabled: true,
+        scheduleMode: USAGE_HISTORY_SCHEDULE_MODE.ALARM,
+      },
+    })
+    const switched = await createTestAccount("https://switched.invalid")
+    const deleted = await createTestAccount("https://deleted.invalid")
+    const renamed = await createTestAccount("https://renamed.invalid")
+    const options = { userTimestampMode: AccountUpdateUserTimestampMode.Touch }
+    const now = Math.floor(Date.now() / 1000)
+    const request = vi
+      .spyOn(newApiFamilyRequests, "data")
+      .mockImplementation(async ({ baseUrl }) => {
+        if (baseUrl === "https://switched.invalid") {
+          await accountMutations.updateAccount(
+            switched,
+            { account_info: { id: "2" } },
+            options,
+          )
+          throw new ApiError("old endpoint", 404, "/api/log/self")
+        }
+        if (baseUrl === "https://deleted.invalid") {
+          await accountMutations.deleteAccount(deleted)
+        } else {
+          await accountMutations.updateAccount(
+            renamed,
+            { site_name: "Renamed" },
+            options,
+          )
+        }
+        return { items: [createConsumeLogItem({ created_at: now })], total: 1 }
       })
-      const before = await usageHistoryStorage.getSyncState(id)
-      const request = vi
-        .spyOn(newApiFamilyRequests, "data")
-        .mockImplementationOnce(async () => {
-          if (updates) {
-            await accountMutations.updateAccount(id, updates, {
-              userTimestampMode: AccountUpdateUserTimestampMode.Touch,
+    const [onAlarm] = atIndex(register.mock.calls, 0)
+    await onAlarm({ name: USAGE_HISTORY_ALARM_NAME, scheduledTime: Date.now() })
+    expect(request).toHaveBeenCalledTimes(3)
+    expect(await accountQueries.getAccountById(switched)).toMatchObject({
+      account_info: { id: "2" },
+    })
+    expect(await accountQueries.getAccountById(deleted)).toBeNull()
+    expect(await accountQueries.getAccountById(renamed)).toMatchObject({
+      site_name: "Renamed",
+    })
+    const { accounts } = await usageHistoryStorage.getStore()
+    expect(Object.keys(accounts)).toEqual([renamed])
+    expect(accounts[renamed]).toMatchObject({
+      cursor: { lastSeenCreatedAt: now },
+      status: { state: "success" },
+    })
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({
+        counts: { total: 3, skipped: 2, success: 1, failed: 0 },
+      }),
+    )
+  })
+
+  const { Manual, PageOpen, AfterRefresh } = USAGE_HISTORY_SYNC_TRIGGERS
+  const SavedSite = "saved-site"
+  describe.each([Manual, PageOpen, AfterRefresh, SavedSite] as const)(
+    "%s",
+    (entry) => {
+      it.each([
+        {
+          change: "site",
+          updates: { site_url: "https://replacement.invalid" },
+          failed: false,
+        },
+        {
+          change: "site type",
+          updates: { site_type: SITE_TYPES.SHELL_API },
+          failed: false,
+        },
+        {
+          change: "user",
+          updates: { account_info: { id: "2" } },
+          failed: true,
+        },
+        {
+          change: "authentication",
+          updates: { authType: AuthTypeEnum.Cookie },
+          failed: false,
+        },
+        { change: "disabled", updates: { disabled: true }, failed: false },
+        { change: "deleted", updates: null, failed: true },
+        { change: "deleted before success", updates: null, failed: false },
+      ])(
+        "discards usage results on a mid-request account change ($change)",
+        async ({ updates, failed }) => {
+          const url = "https://original.invalid"
+          const id = await createTestAccount(url)
+          await enableAfterRefreshSync()
+          const before = await usageHistoryStorage.getStore()
+          const request = vi
+            .spyOn(newApiFamilyRequests, "data")
+            .mockImplementationOnce(async () => {
+              if (updates) {
+                await accountMutations.updateAccount(id, updates, {
+                  userTimestampMode: AccountUpdateUserTimestampMode.Touch,
+                })
+              } else {
+                await accountMutations.deleteAccount(id)
+              }
+              if (failed) throw new Error("original site failed")
+              return {
+                items: [
+                  createConsumeLogItem({
+                    created_at: Math.floor(Date.now() / 1000),
+                  }),
+                ],
+                total: 1,
+              }
             })
-          } else {
-            await accountMutations.deleteAccount(id)
-          }
-          if (failed) throw new Error("original site failed")
-          return {
-            items: [
-              createConsumeLogItem({
-                created_at: Math.floor(Date.now() / 1000),
-              }),
-            ],
-            total: 1,
-          }
-        })
-      const result = await usageHistoryScheduler.runAfterRefreshSync(
-        [id],
-        (current) => current.site_url === url,
+          const result =
+            entry === Manual || entry === PageOpen
+              ? await usageHistoryScheduler.runPageSync({
+                  accountIds: [id],
+                  runId: entry,
+                  pageOpen: entry === PageOpen,
+                })
+              : await usageHistoryScheduler.runAfterRefreshSync(
+                  [id],
+                  entry === SavedSite
+                    ? (current) => current.site_url === url
+                    : undefined,
+                )
+          expect(request).toHaveBeenCalledOnce()
+          const current = await accountQueries.getAccountById(id)
+          if (updates) expect(current).toMatchObject(updates)
+          else expect(current).toBeNull()
+          expect(await usageHistoryStorage.getStore()).toEqual(before)
+          expect(result?.totals.skipped).toBe(1)
+        },
       )
-      expect(request).toHaveBeenCalledOnce()
-      const current = await accountQueries.getAccountById(id)
-      if (updates) expect(current).toMatchObject(updates)
-      else expect(current).toBeNull()
-      expect(await usageHistoryStorage.getSyncState(id)).toEqual(before)
-      expect(result?.totals.skipped).toBe(1)
     },
   )
 
@@ -859,7 +1095,7 @@ describe("usageHistory sync (MSW)", () => {
       usageHistory: {
         enabled: true,
         retentionDays: 30,
-        scheduleMode: "afterRefresh",
+        scheduleMode: USAGE_HISTORY_SCHEDULE_MODE.AFTER_REFRESH,
         syncIntervalMinutes: 360,
       },
     })
@@ -880,9 +1116,7 @@ describe("usageHistory sync (MSW)", () => {
     async (cancel) => {
       const a = await createTestAccount("https://refresh.invalid")
       const b = await createTestAccount("https://page.invalid")
-      await userPreferences.savePreferences({
-        usageHistory: { enabled: true, scheduleMode: "afterRefresh" },
-      })
+      await enableAfterRefreshSync()
       const started = createDeferred<void>()
       const finish = createDeferred<void>()
       const request = vi
@@ -1042,9 +1276,7 @@ describe("usageHistory sync (MSW)", () => {
         ],
         total: 1,
       })
-      const storage = (usageHistoryStorage as unknown as { storage: Storage })
-        .storage
-      vi.spyOn(storage, operation).mockRejectedValueOnce(
+      vi.spyOn(historyBackend, operation).mockRejectedValueOnce(
         new Error(`history ${operation} failed`),
       )
       const result = await syncUsageHistoryForAccount({
@@ -1064,10 +1296,8 @@ describe("usageHistory sync (MSW)", () => {
     const accountId = await createTestAccount(
       "https://history-commit-read-failure.example.invalid",
     )
-    const storage = (usageHistoryStorage as unknown as { storage: Storage })
-      .storage
     vi.spyOn(newApiFamilyRequests, "data").mockImplementation(async () => {
-      vi.spyOn(storage, "get").mockRejectedValueOnce(
+      vi.spyOn(historyBackend, "get").mockRejectedValueOnce(
         new Error("commit read failed"),
       )
       return {
@@ -1132,10 +1362,8 @@ describe("usageHistory sync (MSW)", () => {
       items: [],
       total: 0,
     })
-    const storage = (usageHistoryStorage as unknown as { storage: Storage })
-      .storage
     const write = vi
-      .spyOn(storage, "set")
+      .spyOn(historyBackend, "set")
       .mockRejectedValue(new Error("history write failed"))
     await expect(
       syncUsageHistoryForAccount({

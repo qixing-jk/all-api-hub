@@ -1,10 +1,8 @@
 import { ACCOUNT_CREDENTIAL_RECOVERY_OPERATIONS } from "~/constants/accountLogin"
 import type { SiteType } from "~/constants/siteType"
 import { createCookieRecoverySessionRequest } from "~/services/accountCredentialRecovery/sessionRequest"
-import { accountConfigStore } from "~/services/accounts/accountStorage/accountConfigStore"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { accountBalanceScope } from "~/services/accounts/balanceSnapshot"
-import { hasSameAccountRequestIdentity } from "~/services/accounts/identity/accountIdentity"
 import { createAccountApiRequestFromStoredAccount } from "~/services/accounts/utils/apiServiceRequest"
 import { isCompatibleAccountFamily } from "~/services/accountSiteDefinitions/contracts"
 import { EVIDENCE_KINDS } from "~/services/amounts/financialConstants"
@@ -243,6 +241,8 @@ export async function syncUsageHistoryForAccount(params: {
   signal?: AbortSignal
 }): Promise<UsageHistoryAccountSyncSummary> {
   const { accountId, trigger, force = false, timeZone } = params
+  const skipped = () =>
+    emptySyncSummary(accountId, USAGE_HISTORY_SYNC_RESULTS.Skipped)
   const nowMs = Date.now()
   const nowUnixSeconds = Math.floor(nowMs / 1000)
 
@@ -253,14 +253,14 @@ export async function syncUsageHistoryForAccount(params: {
 
   // Check if sync should be skipped based on preferences and trigger.
   if (!config.enabled && !force) {
-    return emptySyncSummary(accountId, USAGE_HISTORY_SYNC_RESULTS.Skipped)
+    return skipped()
   }
 
   if (
     trigger === USAGE_HISTORY_SYNC_TRIGGERS.PageOpen &&
     config.scheduleMode === USAGE_HISTORY_SCHEDULE_MODE.MANUAL
   ) {
-    return emptySyncSummary(accountId, USAGE_HISTORY_SYNC_RESULTS.Skipped)
+    return skipped()
   }
   // Schedule mode checks.
   if (!force) {
@@ -268,14 +268,14 @@ export async function syncUsageHistoryForAccount(params: {
       trigger === USAGE_HISTORY_SYNC_TRIGGERS.AfterRefresh &&
       config.scheduleMode !== USAGE_HISTORY_SCHEDULE_MODE.AFTER_REFRESH
     ) {
-      return emptySyncSummary(accountId, USAGE_HISTORY_SYNC_RESULTS.Skipped)
+      return skipped()
     }
 
     if (
       trigger === USAGE_HISTORY_SYNC_TRIGGERS.Alarm &&
       config.scheduleMode !== USAGE_HISTORY_SCHEDULE_MODE.ALARM
     ) {
-      return emptySyncSummary(accountId, USAGE_HISTORY_SYNC_RESULTS.Skipped)
+      return skipped()
     }
   }
 
@@ -291,26 +291,7 @@ export async function syncUsageHistoryForAccount(params: {
     account.disabled ||
     (params.matchesAccount && !params.matchesAccount(account))
   ) {
-    return emptySyncSummary(accountId, USAGE_HISTORY_SYNC_RESULTS.Skipped)
-  }
-
-  // A saved-site retry can outlive the selected account. Hold the account
-  // lock through the history write only, never through provider requests.
-  const writeForCurrentAccount = <T>(write: () => Promise<T>) => {
-    if (!params.matchesAccount) return write()
-    return accountConfigStore.runExclusive(async (transaction) => {
-      const current = (await transaction.read()).accounts.find(
-        (entry) => entry.id === accountId,
-      )
-      if (
-        !current ||
-        current.disabled ||
-        current.authType !== account.authType ||
-        !hasSameAccountRequestIdentity(current, account)
-      )
-        return null
-      return write()
-    })
+    return skipped()
   }
 
   // Defensive: preferences may be corrupted or come from untyped sources; avoid NaN propagation.
@@ -322,7 +303,6 @@ export async function syncUsageHistoryForAccount(params: {
     0,
     nowUnixSeconds - retentionDays * 24 * 60 * 60,
   )
-
   try {
     const accountStore = await usageHistoryStorage.getSyncState(accountId)
 
@@ -332,7 +312,7 @@ export async function syncUsageHistoryForAccount(params: {
       typeof accountStore.status.unsupportedUntil === "number" &&
       accountStore.status.unsupportedUntil > nowMs
     ) {
-      return emptySyncSummary(accountId, USAGE_HISTORY_SYNC_RESULTS.Skipped)
+      return skipped()
     }
 
     // Keep alarms on their existing attempt interval. Failed account refreshes
@@ -358,7 +338,7 @@ export async function syncUsageHistoryForAccount(params: {
           typeof lastSync === "number" &&
           nowMs - lastSync < intervalMs
     ) {
-      return emptySyncSummary(accountId, USAGE_HISTORY_SYNC_RESULTS.Skipped)
+      return skipped()
     }
 
     const apiRequest = createCookieRecoverySessionRequest(
@@ -384,8 +364,6 @@ export async function syncUsageHistoryForAccount(params: {
     let partial = false
     const collectedItems: LogItem[] = []
 
-    const cancelled = () =>
-      emptySyncSummary(accountId, USAGE_HISTORY_SYNC_RESULTS.Skipped)
     // Recheck page-entry policy immediately before each provider request.
     const mayFetch = async () => {
       if (trigger === USAGE_HISTORY_SYNC_TRIGGERS.PageOpen) {
@@ -400,7 +378,7 @@ export async function syncUsageHistoryForAccount(params: {
       }
       return !params.signal?.aborted
     }
-    if (!(await mayFetch())) return cancelled()
+    if (!(await mayFetch())) return skipped()
     const firstPage = await fetchConsumeLogPage({
       siteType: account.site_type,
       request: apiRequest,
@@ -430,13 +408,13 @@ export async function syncUsageHistoryForAccount(params: {
 
     // Iterate from older pages to newer pages so that cursor advancement is safe under caps.
     for (let page = totalPages; page >= 1; page -= 1) {
-      if (params.signal?.aborted) return cancelled()
+      if (params.signal?.aborted) return skipped()
       if (pagesFetched >= USAGE_HISTORY_LIMITS.maxPages) {
         partial = true
         break
       }
 
-      if (page !== 1 && !(await mayFetch())) return cancelled()
+      if (page !== 1 && !(await mayFetch())) return skipped()
       const logData =
         page === 1
           ? firstPage
@@ -457,18 +435,16 @@ export async function syncUsageHistoryForAccount(params: {
       }
     }
 
-    if (params.signal?.aborted) return cancelled()
-    const committed = await writeForCurrentAccount(() =>
-      usageHistoryStorage.commitSync(accountId, {
-        signal: params.signal,
-        items: collectedItems,
-        nowMs,
-        partial,
-        retentionDays,
-        timeZone,
-      }),
-    )
-    if (!committed) return cancelled()
+    if (params.signal?.aborted) return skipped()
+    const committed = await usageHistoryStorage.commitSync(account, {
+      signal: params.signal,
+      items: collectedItems,
+      nowMs,
+      partial,
+      retentionDays,
+      timeZone,
+    })
+    if (!committed) return skipped()
 
     return {
       accountId,
@@ -479,22 +455,20 @@ export async function syncUsageHistoryForAccount(params: {
       partial,
     }
   } catch (error) {
-    if (params.signal?.aborted)
-      return emptySyncSummary(accountId, USAGE_HISTORY_SYNC_RESULTS.Skipped)
+    if (params.signal?.aborted) return skipped()
     const isUnsupported = isUnsupportedLogEndpointError(error)
     const message = getErrorMessage(error)
 
     try {
-      const recorded = await writeForCurrentAccount(() =>
-        usageHistoryStorage.recordSyncFailure(accountId, {
-          nowMs,
-          unsupported: isUnsupported,
-          message,
-        }),
-      )
-      if (recorded === null)
-        return emptySyncSummary(accountId, USAGE_HISTORY_SYNC_RESULTS.Skipped)
+      const recorded = await usageHistoryStorage.recordSyncFailure(account, {
+        signal: params.signal,
+        nowMs,
+        unsupported: isUnsupported,
+        message,
+      })
+      if (!recorded) return skipped()
     } catch {
+      if (params.signal?.aborted) return skipped()
       // The original operation has already failed. A second storage failure
       // must not reject the batch or recursively attempt another status write.
     }
