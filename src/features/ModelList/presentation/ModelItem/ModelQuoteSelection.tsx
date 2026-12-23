@@ -3,6 +3,10 @@ import { useId, useLayoutEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { Button } from "~/components/ui"
+import {
+  formatGroupLabel,
+  optimalGroupTitle,
+} from "~/features/ModelList/groups/groupLabels"
 import { cn } from "~/lib/utils"
 
 import {
@@ -14,6 +18,12 @@ import {
 import { CopyQuoteId, QuoteSearchInput } from "./ModelQuoteControls"
 import type { compareRoutes } from "./modelRouteComparison"
 
+export type OptimalGroup = {
+  ratio: number | undefined
+  allAccounts: boolean
+  lowest: boolean
+}
+
 /** Keep quick selection local, including when group access is unconfirmed. */
 export function ModelGroupChips({
   chips,
@@ -24,7 +34,7 @@ export function ModelGroupChips({
   candidateOnly,
   onSelect,
 }: {
-  optimalGroup?: { label: string; title: string }
+  optimalGroup?: OptimalGroup
   total: number
   expanded: boolean
   onExpandedChange: (open: boolean) => void
@@ -117,12 +127,14 @@ export function ModelGroupChips({
           text,
           title,
         }) => {
-          const optimal = selected && optimalGroup
-          // Short lists already include the multiplier in their best-group label.
+          const optimal = selected ? optimalGroup : undefined
+          // Keep the disambiguated name. Large lists render the multiplier separately.
+          const withRatio =
+            optimal?.ratio === undefined
+              ? scope.label
+              : formatGroupLabel(scope.label, optimal.ratio)
           const label = optimal
-            ? large
-              ? t("optimalGroup", { group: scope.label })
-              : optimal.label
+            ? t("optimalGroup", { group: large ? scope.label : withRatio })
             : scope.label
           return (
             <Button
@@ -131,7 +143,16 @@ export function ModelGroupChips({
               variant="ghost"
               size="xs"
               aria-pressed={selected}
-              title={optimal ? optimal.title : title}
+              title={
+                optimal
+                  ? optimalGroupTitle(
+                      t,
+                      withRatio,
+                      optimal.allAccounts,
+                      optimal.lowest,
+                    )
+                  : title
+              }
               className="min-w-0 flex-wrap gap-x-1.5 rounded-full bg-muted px-2.5 py-1 wrap-anywhere whitespace-normal aria-pressed:bg-primary-soft aria-pressed:text-link aria-pressed:ring-1 aria-pressed:ring-primary/30 aria-pressed:ring-inset"
               onClick={() => {
                 if (!selected) onSelect(scope.id)

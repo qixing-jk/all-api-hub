@@ -134,8 +134,7 @@ describe("ModelGroupQuotes", () => {
       />,
       { withUserPreferencesProvider: false, withThemeProvider: false },
     )
-    expect(readRows).toHaveBeenCalledWith(5)
-    expect(readRows).not.toHaveBeenCalledWith(undefined)
+    expect(readRows.mock.calls).toEqual([[5]])
     expect(screen.getByRole("button", { name: /^two · Special/ })).toBeVisible()
     expect(
       screen.getByRole("button", { name: /^first · last/, pressed: true }),

@@ -316,6 +316,61 @@ async function pricedSample(id: Parameters<typeof loadModelCardSample>[0]) {
 }
 
 describe("ModelItem", () => {
+  it.each([
+    { ratio: 1, large: false },
+    { ratio: undefined, large: false },
+    { ratio: 1, large: true },
+  ])(
+    "keeps the winning ID in both the best-group chip and its title (ratio $ratio, large $large)",
+    ({ ratio, large }) => {
+      const props = createExpandableProps()
+      const groups = large
+        ? ["default", "vip", "a", "b", "c"]
+        : ["default", "vip"]
+      const offer = (id: string) => ({
+        scope: { kind: OFFER_SCOPE.GROUP, id, label: "Gold" },
+        multiplier: id === "default" ? ratio : 2,
+      })
+      render(
+        <ModelItem
+          {...props}
+          model={{
+            ...props.model,
+            enable_groups: groups,
+            groupDisplayNames: { default: "Gold", vip: "Gold" },
+          }}
+          groupContext={{
+            ...props.groupContext,
+            usableGroups: groups,
+            supportedGroups: groups,
+          }}
+          groupRatios={
+            ratio === undefined ? { vip: 2 } : { vip: 2, default: ratio }
+          }
+          effectiveGroup="default"
+          effectiveOffer={offer("default")}
+          readOfferPrices={(ids) => ids.map((id) => ({ offer: offer(id) }))}
+          showsOptimalGroup
+          onModelGroupChange={vi.fn()}
+        />,
+      )
+      const expected =
+        ratio === undefined ? "default · Gold" : "default · Gold (1x)"
+      const winner = screen.getByRole("button", { pressed: true })
+      expect(winner).toHaveTextContent(
+        `optimalGroup:${large ? "default · Gold (1×)" : expected}`,
+      )
+      expect(winner.textContent?.match(/\(1[x×]\)/g) ?? []).toHaveLength(
+        ratio === undefined ? 0 : 1,
+      )
+      expect(winner).toHaveAttribute(
+        "title",
+        `optimalGroupWithinSelectedGroups:${expected}`,
+      )
+      expect(screen.getByRole("button", { name: /^vip · Gold/ })).toBeVisible()
+    },
+  )
+
   it("switches candidate group chips locally without locking the current chip", async () => {
     const item = await pricedSample("pm-candidates")
     const change = vi.fn()

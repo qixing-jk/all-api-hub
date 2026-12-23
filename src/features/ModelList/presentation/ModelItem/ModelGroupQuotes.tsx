@@ -38,7 +38,11 @@ import { ModelDetailBand, ModelPricingSource } from "./ModelDetailBand"
 import { QUICK_SWITCH_LIMIT, type DirectoryMode } from "./modelDirectory"
 import { ModelGroupQuoteRow } from "./ModelGroupQuoteRow"
 import { formatScopeDescription } from "./modelQuoteFormatting"
-import { ModelGroupChips, ModelQuoteSelection } from "./ModelQuoteSelection"
+import {
+  ModelGroupChips,
+  ModelQuoteSelection,
+  type OptimalGroup,
+} from "./ModelQuoteSelection"
 import { ModelRouteBreakdown } from "./ModelRouteBreakdown"
 import {
   compareRoutes,
@@ -132,7 +136,7 @@ export function ModelGroupQuotes({
   showQuickSwitch?: boolean
   previewReference?: boolean
   hasRouteOffer?: boolean
-  optimalGroup?: { label: string; title: string }
+  optimalGroup?: OptimalGroup
   candidateOnly?: boolean
   isStartingTier?: boolean
   isLowestPrice?: boolean
