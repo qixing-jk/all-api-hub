@@ -122,8 +122,12 @@ export function normalizeNewApiModelPricingResponse(
       const label = typeof value === "string" ? value.trim() : ""
       return label && label !== id ? [[id, label]] : []
     })
-    if (labels.length)
-      canonicalRow.groupDisplayNames = Object.fromEntries(labels)
+    if (labels.length) {
+      canonicalRow.groupDisplayNames = {
+        ...(isRecord(row.groupDisplayNames) ? row.groupDisplayNames : {}),
+        ...Object.fromEntries(labels),
+      }
+    }
     const vendorId = canonicalRow.vendor_id
 
     delete canonicalRow.vendor_id

@@ -701,6 +701,67 @@ describe("ModelKeyDialog", () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("sk-second"))
   })
 
+  it("identifies keys when even their unaliased labels collide", async () => {
+    fetchAccountTokensMock.mockResolvedValueOnce([
+      { ...TOKEN, id: 31, name: "A", group: "x · y", key: "sk-first" },
+      { ...TOKEN, id: 42, name: "A · x", group: "y", key: "sk-second" },
+      { ...TOKEN, id: 53, name: "A · B", group: "C (x · y)" },
+    ])
+    const user = userEvent.setup()
+    const writeText = vi
+      .spyOn(navigator.clipboard, "writeText")
+      .mockResolvedValue(undefined)
+    render(
+      <ModelKeyDialog
+        isOpen
+        onClose={() => {}}
+        account={ACCOUNT}
+        modelId="gpt-4"
+        modelEnableGroups={["x · y", "y", "C (x · y)"]}
+        groupDisplayNames={{ "x · y": "B · C", "C (x · y)": "D" }}
+      />,
+    )
+    await user.click(await screen.findByRole("combobox"))
+    expect(
+      screen.getByRole("option", { name: "#31 · A · B · C (x · y)" }),
+    ).toBeVisible()
+    await user.click(screen.getByRole("option", { name: "#42 · A · x · y" }))
+    await user.click(
+      screen.getByRole("button", { name: "common:actions.copyKey" }),
+    )
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("sk-second"))
+  })
+
+  it("distinguishes visually identical group IDs without aliases and keeps the selected ID", async () => {
+    fetchAccountTokensMock.mockResolvedValueOnce([])
+    prepareCreationMock.mockResolvedValueOnce({ kind: "input-required" })
+    const user = userEvent.setup()
+    render(
+      <ModelKeyDialog
+        isOpen
+        onClose={() => {}}
+        account={ACCOUNT}
+        modelId="gpt-4"
+        modelEnableGroups={["default", "de\u200bfault", "#1 · default"]}
+      />,
+    )
+    await user.click(await screen.findByRole("combobox"))
+    const labels = screen
+      .getAllByRole("option")
+      .map((option) => option.textContent?.replaceAll("\u200b", ""))
+    expect(new Set(labels).size).toBe(3)
+    await user.click(screen.getByRole("option", { name: "#2 · de\u200bfault" }))
+    await user.click(
+      screen.getByRole("button", { name: "modelList:keyDialog.createKey" }),
+    )
+    expect(prepareCreationMock).toHaveBeenCalledWith(
+      ACCOUNT,
+      expect.objectContaining({
+        intent: expect.objectContaining({ preferredGroup: "de\u200bfault" }),
+      }),
+    )
+  })
+
   it("copies the runtime key selected from multiple compatible options", async () => {
     fetchAccountTokensMock.mockResolvedValueOnce([
       { ...TOKEN, id: 1, key: "sk-default", name: "shared key", group: null },

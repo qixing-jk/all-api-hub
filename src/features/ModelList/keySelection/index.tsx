@@ -94,26 +94,49 @@ function buildKeyOptions(
     return alias === id ? id : `${alias} (${id})`
   }
   const options = keys.length
-    ? keys.map(({ id, label, modelAccess }) => {
+    ? keys.map((key) => {
+        const { id, label, modelAccess } = key
         const ids = modelAccess.groups
         return {
           value: id,
+          identity:
+            "resourceRef" in key ? key.resourceRef.resourceId : key.service,
           plain: ids?.length ? `${label} · ${ids.join(", ")}` : label,
           named: ids?.length
             ? `${label} · ${ids.map(formatGroup).join(", ")}`
             : label,
         }
       })
-    : groups.map((id) => ({ value: id, plain: id, named: formatGroup(id) }))
+    : groups.map((id, index) => ({
+        value: id,
+        plain: id,
+        named: formatGroup(id),
+        identity: index + 1,
+      }))
 
   const reserved = new Set(
     options.map(({ plain }) => visibleOptionLabel(plain)),
   )
-  return options.map(({ value, plain, named }) => {
+  const counts = new Map<string, number>()
+  const labels = options.map(({ plain, named }) => {
     const visible = visibleOptionLabel(named)
-    if (reserved.has(visible)) return { value, label: plain }
+    const label = reserved.has(visible) ? plain : named
     reserved.add(visible)
-    return { value, label: named }
+    const key = visibleOptionLabel(label)
+    counts.set(key, (counts.get(key) ?? 0) + 1)
+    return label
+  })
+
+  // Even plain options can coincide. Keep the alias and prefix a non-secret
+  // identifier, reserving generated labels against literal provider text too.
+  return options.map(({ value, identity, named }, index) => {
+    let label = labels[index]
+    if (counts.get(visibleOptionLabel(label)) !== 1) {
+      label = `#${identity} · ${named}`
+      while (reserved.has(visibleOptionLabel(label))) label = `#${label}`
+      reserved.add(visibleOptionLabel(label))
+    }
+    return { value, label }
   })
 }
 
