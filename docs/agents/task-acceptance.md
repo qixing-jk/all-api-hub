@@ -7,11 +7,13 @@ Preserve full applicable visual/CDP acceptance for user-visible UI and site-inte
 
 ## Maintain one reviewer entry point
 
-For branch-wide work or UI work spanning several turns, maintain one feature-local acceptance report and update it as the implementation changes. Record a fixed pre-branch or explicitly agreed baseline and the current tested revision/build. Iteration baselines can supplement that comparison; they must not silently replace it. Link the maintained entry point from the feature spec and every handoff.
+For branch-wide work or UI work spanning several turns, use one feature-local acceptance report in the implementation worktree for final review. Update it in place each round so a reviewer can assess the full in-scope branch without reconstructing prior handoffs. Record the fixed pre-branch or explicitly agreed baseline and the current tested revision/build. Keep intermediate comparisons supplemental. Link this report from the feature spec and every handoff.
 
-Organize the report for a software reviewer: first the problem, final behavior changes, affected surfaces, scope boundaries and unresolved risks; then sections by product area. Each section places its before/after behavior, complete related panel, focused comparisons, source owners, executed checks and remaining gaps together. Distinguish observed site behavior, controlled fixtures and inferred contracts. Put chronological logs, superseded iterations and raw metadata below these sections as supporting evidence.
+Lead with a comparison of what users experience on each affected surface at the fixed baseline and in the current version. Explain the requirement or established root cause, how the solution addresses it, and the tradeoffs for users. Make scope boundaries explicit. Show the observed results that affect the review decision alongside the claims they support, and flag remaining risks and verification gaps there. Distinguish observed site behavior, controlled fixtures and inferred contracts.
 
-State a review recommendation within the verified scope. For each unresolved finding, give its priority, trigger, observed behavior, user impact, source owner, evidence and the behavior needed to close it. Keep product defects, missing verification and intentional exclusions distinct so the reviewer can decide what still needs work without reconstructing the conversation.
+State a review recommendation within the verified scope. Keep product defects, missing verification and intentional exclusions distinct. For each unresolved finding, give its priority, trigger, observed behavior, user impact, source owner, evidence and the behavior needed to close it.
+
+Group the details by product area. Keep each area's before/after behavior, complete related panel, focused comparisons, source owners, executed checks and remaining gaps together. Record routine results in the acceptance rows. Place detailed test output, chronological logs, superseded iterations and raw metadata below the product sections as supporting evidence.
 
 Derive the surface/state inventory from the full in-scope branch delta and its consumers. Capture every related panel and risk-relevant state, including surrounding controls, opened details, scrolling content and affected responsive variants. Keep readable focused views beside contextual panel/window captures. A crop of the changed value alone cannot establish layout quality. Expand the review-relevant images in the maintained report; links to other reports or a directory of filenames do not provide a complete review view.
 
@@ -65,7 +67,7 @@ For live extension work, follow the project's `live-extension-ui-automation` ski
 
 ## Handoff
 
-Provide the complete behavior-change table inline for a small change, or link the task-local report and summarize it for a larger change. Include executed checks and results and commands to reproduce them. When visual review applies, include inline previews of the affected surfaces in the final response.
+Provide the complete behavior-change table inline for a small change. For a larger change, link the maintained report and summarize its key behavior changes, review recommendation and outstanding risks or gaps. Include executed checks, results and reproduction commands. When visual review applies, include inline previews of the affected surfaces in the final response.
 
 The main preview report must display every review-relevant screenshot checkpoint, including captured responsive, theme and interaction variants, as an expanded inline image. For before/after evidence, embed the labelled side-by-side composite ([BEFORE | AFTER], via `pnpm visual:compare`); this covers both source images without duplicating them. Group multiple surfaces in one report or gallery. A reviewer should be able to scroll through the evidence without opening image links, nested reports or collapsed sections. Keep original-resolution files, logs, metadata and optional pixel diffs as secondary links. Use readable focused captures; a contact sheet with illegible controls does not satisfy this requirement.
 
