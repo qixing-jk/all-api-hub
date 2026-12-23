@@ -138,7 +138,7 @@ TeamoRouter と Novita のアカウントには、コンソール認証情報と
 Token の操作エリアには、対象に応じて異なる入口があります。
 
 - **チャットクライアント**：Cherry Studio、Kelivo
-- **コーディングエージェント**：CC Switch、Kilo Code / Roo Code、Cursor++
+- **コーディングエージェント**：CC Switch、Kilo Code / Roo Code、AI Toolbox、Cursor++
 - **ゲートウェイとルーティングツール**：Claude Code Router
 - **セルフホスト型 Managed Site**：現在の Managed Site アイコンが直接表示されます。クリックすると事前入力されたチャネル新規作成フローが開きます。同じチャネルが検出されても重複リスクの警告だけが表示され、既存チャネルの更新や上書きは行いません。
 

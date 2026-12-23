@@ -138,7 +138,7 @@ When you select a key, an action bar appears at the bottom of the page. You can 
 The token action area provides different entry points by target:
 
 - **Chat clients**: Cherry Studio, Kelivo
-- **Coding agents**: CC Switch, Kilo Code / Roo Code, Cursor++
+- **Coding agents**: CC Switch, Kilo Code / Roo Code, AI Toolbox, Cursor++
 - **Gateways and routing tools**: Claude Code Router
 - **Self-hosted managed sites**: The current managed-site icon is displayed directly. Clicking it opens a prefilled create-channel flow. An existing match only triggers a duplicate-risk warning; it does not update or overwrite the existing channel.
 

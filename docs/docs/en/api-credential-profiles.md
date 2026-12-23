@@ -23,7 +23,7 @@ The complete API key is stored in the extension's local storage. Masking in the 
 - **Allowance and Usage Overview**: View balance, remaining quota windows, reset countdowns, today's usage, today's requests, available models, last refresh time, and health status when the endpoint provides that data.
 - **API Testing**: Supports verifying API availability and separately testing CLI compatibility.
 - **Model Integration**: Directly open the current credentials in the model list to view the model catalog and verification results.
-- **Quick Export**: Prioritizes a direct action for the currently configured self-hosted site. Other targets are grouped as chat clients, coding agents, and gateways and routing tools: Cherry Studio, Kelivo, CC Switch, Kilo Code / Roo Code, Cursor++, and Claude Code Router.
+- **Quick Export**: Prioritizes a direct action for the currently configured self-hosted site. Other targets are grouped as chat clients, coding agents, and gateways and routing tools: Cherry Studio, Kelivo, CC Switch, Kilo Code / Roo Code, AI Toolbox, Cursor++, and Claude Code Router.
 
 ![API Credential Library list](../static/image/en/api-credential-profile-list.png)
 
@@ -194,7 +194,7 @@ Supports direct export from a single credential to:
 
 - **Self-hosted site**: The actions area shows the currently configured self-hosted site icon. Selecting it opens a prefilled new-channel flow; nothing is written until you review and submit it. Even when a matching channel is detected, the extension only warns about the duplicate risk and does not update or overwrite the existing channel. Fields and failure results vary by managed site, and a failed write is not rolled back automatically.
 - **Chat clients**: Cherry Studio, Kelivo
-- **Coding agents**: CC Switch, Kilo Code / Roo Code, Cursor++
+- **Coding agents**: CC Switch, Kilo Code / Roo Code, AI Toolbox, Cursor++
 - **Gateways and routing tools**: Claude Code Router
 
 Except for the direct self-hosted-site action, all targets are grouped under the **`Export`** menu. Different tools receive credentials in different ways: some use deep links, some use the clipboard or generated configuration, and Claude Code Router calls remote management APIs. These are not one uniform “secure configuration export.”

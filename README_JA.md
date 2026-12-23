@@ -8,6 +8,10 @@
 
 **New API 互換の中継サイトアカウントを一元管理：残高、使用量、モデル価格、自動チェックイン、API 認証情報、ページ内テスト、チャネル/モデル同期とリダイレクトに対応**
 
+<a href="https://trendshift.io/repositories/15744">
+  <img src="https://trendshift.io/api/badge/repositories/15744" alt="qixing-jk/all-api-hub | Trendshift" width="250" height="55">
+</a>
+
 <p align="center">
 <a href="https://chromewebstore.google.com/detail/lapnciffpekdengooeolaienkeoilfeo">
   <img alt="Chrome Web Store" src="https://img.shields.io/chrome-web-store/v/lapnciffpekdengooeolaienkeoilfeo?label=Chrome&logo=googlechrome&style=flat">
@@ -63,50 +67,53 @@
 
 ### 📊 AI 資産をまとめて把握
 
-- **中継サイトアカウントの統合管理**：複数のアカウントを一か所で管理し、サイトごとにログインし直すことなく残高、利用量、状態を確認できます。
-- **API 認証情報ライブラリ**：サイトアカウントを登録せず、共有されたものや日頃個別に収集した Base URL と API Key をまとめて保存できます。残高確認、モデル閲覧、接続テスト、クライアントへのエクスポートもすぐに使えます。
-- **利用量と傾向の統計**：残高の変化を記録し、サイト、アカウント、モデルごとのグラフからクレジットの使い道を把握できます。
+- **中継サイトアカウントの統合管理**：サイトごとにログインしなくても、残高、使用量、アカウントの状態を一覧で確認できます。
+- **API 認証情報ライブラリ**：サイトのアカウントがなくても、ベース URL と API キーだけで残高やモデルの確認、接続テスト、設定のエクスポートができます。Coding Plan の残り利用枠とリセット時刻も確認できます。
+- **利用量と傾向の統計**：残高の推移を確認し、アカウント、モデル、キー別に料金とトークン使用量を分析できます。費用がかさむモデルや応答の遅いリクエストが多いモデルもわかります。
 
 ### 💰 料金比較と自動チェックイン
 
-- **サイト間モデル価格比較**：同じモデルの実質価格をサイト間で比較し、よりお得な接続先をすぐに見つけられます。
-- **複数サイトの自動チェックイン**：対応サイトへワンクリックまたはスケジュールでチェックインし、毎日のログインなしで特典を受け取れます。
+- **サイト間モデル価格比較**：同じモデルの料金を共通の通貨でサイトごとに比較し、用途に合わせて費用を見積もり、お得な利用先を探せます。
+- **複数サイトの自動チェックイン**：ワンクリックまたは定期実行で複数サイトのデイリー報酬を受け取り、結果や対応が必要なアカウントをまとめて確認できます。
 
 ### 🚀 Web からのクイック取り込みとクライアント連携
 
+- **API キーの一元管理**：複数サイトの API キーを一か所で検索、作成、編集できます。複数のアカウントを一括でチェックし、利用可能なキーがないグループを見つけて、対応サイトではキーを自動作成できます。
 - **Web ページからのクイック取り込み**：Web ページから Base URL と API Key を検出し、その場でテストして認証情報ライブラリへ保存できます。
-- **クライアントへのワンクリックエクスポート**：CC Switch、Cherry Studio、Claude Code Router、Kilo Code、Roo Code、Kelivo、AI Toolbox、Cursor++ などの[サポートされているエクスポートツール](https://all-api-hub.qixing1217.top/ja/supported-export-tools.html)へ認証情報をすばやくエクスポートできます。
+- **クライアントへのワンクリックエクスポート**：CC Switch、Cherry Studio、Claude Code Router などの[対応ツール](https://all-api-hub.qixing1217.top/ja/supported-export-tools.html)に API 設定をエクスポートでき、URL やキーを入力し直す手間が省けます。
 
 ### 🧪 API 検証とトラブルシューティング
 
-- **API・モデル検証**：ワンクリックで API の接続状態とモデルの利用可否を確認し、Key やモデルを実際に使えるかすぐに判断できます。
-- **CLI 接続テスト**：一般的なコマンドラインツールから対象 API を利用できるか事前に確認し、設定後のトラブル調査を減らします。
+- **API の利用可否チェック**：API への接続とキーの有効性をワンクリックで確認できます。複数のモデルを一括でテストし、利用できるモデルに絞り込めます。
+- **モデルの能力評価**：ツール呼び出し、ウェブ検索、構造化出力、画像・動画生成を実際に試せます。コンテキスト容量の測定、長文からの情報検索テスト、モデルの真正性チェックにも対応しています。
+- **CLI 互換性テスト**：Claude Code、Codex CLI、Gemini CLI のリクエストをシミュレートし、クライアントの設定前に API の互換性を確認できます。
 
 ### 🔔 お知らせとタスク結果通知
 
-- **お知らせを一か所で確認**：登録済みサイトの各種お知らせを自動で集約・表示し、メンテナンス、モデル変更、価格改定などの更新もすぐに通知します。サイトを一つずつ確認する必要はありません。
-- **タスク結果通知**：自動チェックイン、WebDAV 自動同期、モデル同期などの完了後、ブラウザまたは設定済みの通知先で結果を受け取り、失敗や異常にもすぐ対応できます。
+- **お知らせを一か所で確認**：各サイトのメンテナンス予定、モデルの変更、料金改定をまとめて確認できます。新しいお知らせが届いたときに通知を受け取れます。
+- **タスク結果通知**：自動チェックインや WebDAV 同期、モデル同期などの実行結果を通知で受け取り、失敗にすぐ対応できます。
 
 ### 🛠️ セルフホスト AI ゲートウェイ管理
 
-- **主要 AI ゲートウェイを一元管理**：OmniRoute、CLIProxyAPI、New API、Sub2API、Magpie、gpt-load、AxonHub、Claude Code Hub、Octopus、Veloera、DoneHub のチャネルやプロバイダーを、個別の管理画面を開かずに拡張機能から直接管理できます。
-- **ゲートウェイチャネルをすばやく作成**：保存済みのサイトアカウントや API 認証情報ライブラリの認証情報から、セルフホスト AI ゲートウェイのチャネルをすばやく作成できます。その後はゲートウェイ経由で各種モデルをまとめて呼び出し、チャネルを柔軟に切り替えられます。
-- **モデル同期とリダイレクト**：対応サイトでは、チャネルのモデル一覧を手動またはスケジュールで自動同期し、上流のモデル変更に追従できます。モデルリダイレクトも自由に設定でき、クライアントでは任意のモデル名で呼び出せます。
+- **主要 AI ゲートウェイを一元管理**：個別の管理画面を開かずに、OmniRoute、CLIProxyAPI、New API、Magpie などのチャネルやプロバイダーを拡張機能から直接管理できます。
+- **チャネルの作成と移行**：API キーや認証情報を一括で取り込み、1 つの API エンドポイントから複数サイトのモデルを呼び出せます。移行に対応したゲートウェイ間で既存のチャネルを移せます。
+- **[モデル同期とリダイレクト](https://all-api-hub.qixing1217.top/ja/managed-site-model-sync.html)**：対応するゲートウェイでは、上流のモデル一覧を手動または定期的に同期できます。チャネルごとにモデル名の対応を設定すれば、切り替え後もクライアントでは同じモデル名を使えます。
 
 ### 🔐 データ保護とクラウド同期
 
-- **ローカル優先**：API Key、アカウント、設定はデフォルトでブラウザ内に保存され、バックアップや同期を有効にした場合のみ WebDAV へ書き込まれます。
-- **暗号化 WebDAV 自動同期**：暗号化と定期的な自動同期を有効にすると、複数デバイス間でデータを安全に同期し、パソコンを替えてもそのまま使い続けられます。
+- **ローカル優先**：API キー、アカウント、設定は既定でブラウザー内に保存されます。
+- **クラウドバックアップと自動同期**：WebDAV または GitHub Secret Gist を使ってアカウントと設定を暗号化してバックアップし、複数の端末間で定期的に同期できます。新しい端末でもバックアップから復元できます。
 
 <a id="installation"></a>
 
 ## 🚀 クイックインストール
 
-> [!IMPORTANT] > **ほとんどのユーザーにはストア版を推奨します。** インストールが簡単で、自動更新にも対応しています。
+> [!IMPORTANT]
+> **ほとんどのユーザーにはストア版を推奨します。** インストールが簡単で、自動更新にも対応しています。
 
 | チャネル            | インストールリンク                                                                                  | 現在のバージョン                                                                                                                                                                                                                                                                                                                          | ユーザー数                                                                                                                                                                                                                                                                                                    |
 | ------------------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Chrome ウェブストア | [Chrome ウェブストア](https://chromewebstore.google.com/detail/lapnciffpekdengooeolaienkeoilfeo)    | [![Chrome version](https://img.shields.io/chrome-web-store/v/lapnciffpekdengooeolaienkeoilfeo?label=Chrome&logo=googlechrome&style=flat)](https://chromewebstore.google.com/detail/lapnciffpekdengooeolaienkeoilfeo)                                                                                                                      | [![Chrome Web Store Users](https://img.shields.io/chrome-web-store/users/lapnciffpekdengooeolaienkeoilfeo?label=Chrome%20Users)](https://chromewebstore.google.com/detail/lapnciffpekdengooeolaienkeoilfeo)                                                                                                   |
+| Chrome ウェブストア | [Chrome ウェブストア](https://chromewebstore.google.com/detail/lapnciffpekdengooeolaienkeoilfeo)    | [![Chrome version](https://img.shields.io/chrome-web-store/v/lapnciffpekdengooeolaienkeoilfeo?label=Chrome&logo=googlechrome&style=flat)](https://chromewebstore.google.com/detail/lapnciffpekdengooeolaienkeoilfeo)                                                                                                                      | [ストアで確認](https://chromewebstore.google.com/detail/lapnciffpekdengooeolaienkeoilfeo)                                                                                                                                                                                                                           |
 | Edge アドオン       | [Edge アドオン](https://microsoftedge.microsoft.com/addons/detail/pcokpjaffghgipcgjhapgdpeddlhblaa) | [![Edge version](https://img.shields.io/badge/dynamic/json?label=Edge&prefix=v&query=%24.version&url=https%3A%2F%2Fmicrosoftedge.microsoft.com%2Faddons%2Fgetproductdetailsbycrxid%2Fpcokpjaffghgipcgjhapgdpeddlhblaa&logo=microsoftedge&style=flat)](https://microsoftedge.microsoft.com/addons/detail/pcokpjaffghgipcgjhapgdpeddlhblaa) | [![Edge Add-ons Users](https://img.shields.io/badge/dynamic/json?label=Edge%20Users&query=$.activeInstallCount&url=https://microsoftedge.microsoft.com/addons/getproductdetailsbycrxid/pcokpjaffghgipcgjhapgdpeddlhblaa)](https://microsoftedge.microsoft.com/addons/detail/pcokpjaffghgipcgjhapgdpeddlhblaa) |
 | Firefox Add-ons     | [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/{bc73541a-133d-4b50-b261-36ea20df0d24})  | [![Firefox version](https://img.shields.io/amo/v/%7Bbc73541a-133d-4b50-b261-36ea20df0d24%7D?label=Firefox&logo=firefoxbrowser&style=flat)](https://addons.mozilla.org/firefox/addon/{bc73541a-133d-4b50-b261-36ea20df0d24})                                                                                                               | [![Mozilla Add-on Users](https://img.shields.io/amo/users/%7Bbc73541a-133d-4b50-b261-36ea20df0d24%7D?label=Firefox%20Users)](https://addons.mozilla.org/firefox/addon/{bc73541a-133d-4b50-b261-36ea20df0d24})                                                                                                 |
 
@@ -225,9 +232,9 @@ GitHub Stable と Nightly は手動インストール用チャネルです。Git
 
 どのアーキテクチャを使っていても、高い確率で対応しています。
 
-- **アカウントサイト互換アーキテクチャ**：[New API](https://github.com/QuantumNous/new-api)、[Sub2API](https://github.com/Wei-Shaw/sub2api)、[One API](https://github.com/songquanpeng/one-api)、[one-hub](https://github.com/MartialBE/one-hub)、[Veloera](https://github.com/Veloera/Veloera)、[VoAPI / VoAPI v2](https://github.com/VoAPI/VoAPI)、[DoneHub](https://github.com/deanxv/done-hub)、[Shell API](https://github.com/akl7777777/shell-api)、[Super-API](https://github.com/SuperAI-Api/Super-API)、[PM-Plan](https://github.com/gh7mk2l2/pm-plan)、API易、ModelFlare、v-api、Qulink、Weiwan、Luna AI、および Neo-API、RIX_API などの派生版。
-- **特色あるアカウントプラットフォームと中継サービス**：[OpenRouter](https://openrouter.ai)、[Kimi オープンプラットフォーム（国内版/国際版）](https://platform.kimi.ai)、[AnyRouter](https://anyrouter.top/register?aff=tDKX)、[AgentRouter](https://agentrouter.org/register?aff=TUX6)、[AIHubMix](https://aihubmix.com/?aff=W3DN)、老張 API、Dahl、FoxCode、肖恩 AI、Cubence、RightCode、Grsai、FreeModel、SharedChat、WONG公益站、Krill AI、EMRank、RelayFor、Daya API、PM-API、[Requesty](https://app.requesty.ai)、[Vercel AI Gateway](https://vercel.com/ai-gateway)、Novita AI、AI/ML API、NanoGPT、BananaRouter、TeamoRouter、Refable AI、MidCode、Router Park、[GPT-GOD](https://gptgod.online)、[NofxOne](https://nofxone.com) など
-- **セルフホスト型管理バックエンドと AI ゲートウェイ**：[OmniRoute](https://github.com/diegosouzapw/OmniRoute)、[CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI)、[New API](https://github.com/QuantumNous/new-api)、[Sub2API](https://github.com/Wei-Shaw/sub2api)、[Magpie](https://github.com/yetone/magpie)、[gpt-load](https://github.com/tbphp/gpt-load)、[AxonHub](https://github.com/looplj/axonhub)、[Claude Code Hub](https://github.com/ding113/claude-code-hub)、[Octopus](https://github.com/bestruirui/octopus)、[Veloera](https://github.com/Veloera/Veloera)、[DoneHub](https://github.com/deanxv/done-hub) など。チャネルやプロバイダーの管理に利用でき、対応サイトでは移行とモデル同期も行えます
+- **アカウントサイト互換アーキテクチャ**：[New API](https://github.com/QuantumNous/new-api)、[Sub2API](https://github.com/Wei-Shaw/sub2api)（AI-ROUTER を含む）、[One API](https://github.com/songquanpeng/one-api)、[one-hub](https://github.com/MartialBE/one-hub)、[Veloera](https://github.com/Veloera/Veloera)、[VoAPI / VoAPI v2](https://github.com/VoAPI/VoAPI)、[DoneHub](https://github.com/deanxv/done-hub)、[Shell API](https://github.com/akl7777777/shell-api)、[Super-API](https://github.com/SuperAI-Api/Super-API)、[PM-Plan](https://github.com/gh7mk2l2/pm-plan)、API易、ModelFlare、v-api、Qulink、Weiwan（Mujian、Manliao）、Luna AI、および Neo-API、RIX_API などの派生版。
+- **特色あるアカウントプラットフォームと中継サービス**：[OpenRouter](https://openrouter.ai)、Kimi オープンプラットフォーム（[中国版](https://platform.kimi.com/) / [国際版](https://platform.kimi.ai/)）、[AnyRouter](https://anyrouter.top/register?aff=tDKX)、[AgentRouter](https://agentrouter.org/register?aff=TUX6)、[AIHubMix](https://aihubmix.com/?aff=W3DN)、老张 API、Dahl、FoxCode、肖恩 AI、Cubence、RightCode、Grsai、FreeModel、SharedChat、WONG公益站、Krill AI、EMRank、RelayFor、Daya API、PM-API、[Requesty](https://app.requesty.ai)、[Vercel AI Gateway](https://vercel.com/ai-gateway)、Novita AI、AI/ML API、NanoGPT、BananaRouter、TeamoRouter、Refable AI、MidCode、Router Park、[GPT-GOD](https://gptgod.online)、[NofxOne](https://nofxone.com) など
+- **セルフホスト型管理バックエンドと AI ゲートウェイ**：[OmniRoute](https://github.com/cheaper-inference/OmniRoute)、[CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI)、[New API](https://github.com/QuantumNous/new-api)、[Magpie](https://github.com/yetone/magpie)、[Sub2API](https://github.com/Wei-Shaw/sub2api)、[gpt-load](https://github.com/tbphp/gpt-load)、[AxonHub](https://github.com/looplj/axonhub)、[Claude Code Hub](https://github.com/ding113/claude-code-hub)、[Octopus](https://github.com/bestruirui/octopus)、[Veloera](https://github.com/Veloera/Veloera)、[DoneHub](https://github.com/deanxv/done-hub) など。チャネルやプロバイダーの管理に利用でき、対応サイトでは移行とモデル同期も行えます
   - Magpie、New API、Octopus、gpt-load、AxonHub の通常 API キーチャネル、CLIProxyAPI の OpenAI 互換リソースでは、同じサイトのキーをまとめてインポートできます。キーの振り分けは対象ゲートウェイが行います。 Magpie では同じアドレスとプロトコルの既存チャネルに未登録のキーを追加でき、既存の設定とモデル設定を保持します。
 - **クライアントおよび開発ツールへのエクスポート**：CC Switch、Cherry Studio、Claude Code Router、Kilo Code、Roo Code、Kelivo、AI Toolbox、Cursor++ など、詳細は [サポートされているエクスポートツールリスト](https://all-api-hub.qixing1217.top/ja/supported-export-tools.html)
 - **完全な一覧**：👉 [対応サイト](https://all-api-hub.qixing1217.top/ja/supported-sites.html) と [サポートされているエクスポートツールリスト](https://all-api-hub.qixing1217.top/ja/supported-export-tools.html)
@@ -238,7 +245,7 @@ GitHub Stable と Nightly は手動インストール用チャネルです。Git
 
 <div align="center">
   <img src="docs/docs/static/image/ja/options-overview.png" alt="options-overview" style="width:100%; height:auto;"/>
-  <p><em>オールインワン設定ダッシュボード：全体資産、要対応事項、統合 API 設定、ヘルス状態を一元把握</em></p>
+  <p><em>ダッシュボードでアカウントと認証情報、使用量の推移、要対応事項、自動タスクの実行状況を一覧表示</em></p>
 </div>
 
 ### アカウントと API キー
@@ -293,7 +300,7 @@ GitHub Stable と Nightly は手動インストール用チャネルです。Git
     </td>
     <td align="center" width="50%">
       <img src="docs/docs/static/image/ja/balance-history.png" alt="balance-history" style="width:100%; height:auto;"/>
-      <div><b>残高推移と収支トレンド</b><br/>アカウント別の残高推移、消費分布、収支サマリー</div>
+      <div><b>残高推移と収支トレンド</b><br/>アカウント別の残高推移、期間中の支出、残高の内訳</div>
     </td>
   </tr>
   <tr>
@@ -303,7 +310,7 @@ GitHub Stable と Nightly は手動インストール用チャネルです。Git
     </td>
     <td align="center" width="50%">
       <img src="docs/docs/static/image/ja/account-model-latency-overview.png" alt="account-model-latency-overview" style="width:100%; height:auto;"/>
-      <div><b>応答遅延とスロークエリ分析</b><br/>モデル別レイテンシ比較、高遅延リクエスト診断、警告表示</div>
+      <div><b>応答時間と遅いリクエスト</b><br/>応答時間の分布、遅いリクエストの割合、モデル別の順位を確認</div>
     </td>
   </tr>
 </table>

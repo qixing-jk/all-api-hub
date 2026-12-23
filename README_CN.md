@@ -8,6 +8,10 @@
 
 **一站式管理 New API 兼容中转站账号：余额/用量、模型价格、自动签到、API 凭据、网页内测试，以及渠道与模型同步/重定向**
 
+<a href="https://trendshift.io/repositories/15744">
+  <img src="https://trendshift.io/api/badge/repositories/15744" alt="qixing-jk/all-api-hub | Trendshift" width="250" height="55">
+</a>
+
 <p align="center">
 <a href="https://chromewebstore.google.com/detail/lapnciffpekdengooeolaienkeoilfeo">
   <img alt="Chrome Web Store" src="https://img.shields.io/chrome-web-store/v/lapnciffpekdengooeolaienkeoilfeo?label=Chrome&logo=googlechrome&style=flat">
@@ -64,49 +68,52 @@
 ### 📊 AI 资产全局掌控
 
 - **中转站账号统一看板**：集中管理多个 AI 中转站账号，查看余额、用量与账号状态，免去逐站登录和来回切换。
-- **API 凭据库**：无需绑定站点账号，把别人分享或平时零散收集的 Base URL 与 API Key 集中收好；查余额、看模型、测连接或导出，打开就能用。
-- **用量与趋势统计**：记录余额变化，按站点、账号和模型查看统计图表，消耗情况一目了然。
+- **API 凭据库**：无需绑定站点账号，保存 Base URL 和 API Key 就能查余额、看模型、测连接或导出配置，还能查看 Coding Plan 的剩余额度和重置时间。
+- **用量与趋势统计**：跟踪余额变化，按账号、模型和密钥分析费用与 Token 消耗，找出开销大或慢请求多的模型。
 
 ### 💰 省钱比价与自动签到
 
-- **跨站模型价格比对**：自动换算各站点同一模型的实际价格，快速找出更划算的调用渠道。
-- **多站点自动签到**：支持一键或定时完成每日签到，自动领取签到奖励，免去每天逐站签到操作。
+- **跨站模型价格比对**：自动换算各站点同一模型的价格，按使用场景估算费用，快速找出更划算的调用渠道。
+- **多站点自动签到**：一键或定时完成多个站点的每日签到，自动领取奖励，集中查看签到结果和待处理的账号。
 
 ### 🚀 便捷录入与客户端集成
 
+- **统一密钥管理**：集中搜索、创建和编辑各站点的 API Key。还可批量检查各账号下哪些分组缺少可用密钥，并在支持的站点自动补齐。
 - **网页快速录入**：从网页中识别 Base URL 与 API Key，直接测试并存入 API 凭据库，减少反复复制和切换页面。
-- **客户端一键导出**：将凭据快速导出至 CC Switch、Cherry Studio、Claude Code Router、Kilo Code、Roo Code、Kelivo、AI Toolbox、Cursor++ 等客户端与工具，详见 [支持的导出工具](https://all-api-hub.qixing1217.top/supported-export-tools.html)。
+- **客户端一键导出**：将 API 配置一键导出到 CC Switch、Cherry Studio、Claude Code Router 等[支持的工具](https://all-api-hub.qixing1217.top/supported-export-tools.html)，省去反复填写地址和密钥的麻烦。
 
 ### 🧪 接口验证与故障排查
 
-- **API 与模型验证**：一键检测 API 连通性与模型可用性，快速判断 Key 是否有效、模型能否正常调用。
-- **CLI 接入测试**：验证命令行工具能否正常使用目标 API，减少配置完成后的反复排查。
+- **API 可用性检测**：一键检查接口连通性与密钥有效性，批量筛选可正常调用的模型。
+- **模型能力评测**：实测工具调用、联网搜索、结构化输出、图像与视频生成等能力，支持上下文容量、长文本检索及模型真实性检测。
+- **CLI 兼容性测试**：模拟 Claude Code、Codex CLI 和 Gemini CLI 的请求，在配置客户端前检查 API 兼容性。
 
 ### 🔔 重要消息与任务提醒
 
-- **公告集中查看**：自动汇总并集中展示已添加站点的各类公告消息，维护安排、模型调整、价格变动等任何动态也能及时收到提醒，无需逐站翻找。
-- **任务结果通知**：自动签到、WebDAV 自动同步和模型同步等任务完成后，可通过浏览器或已配置的通知方式接收结果，遇到失败或异常也能及时处理。
+- **公告集中查看**：自动汇总已添加站点的公告，及时接收维护安排、模型调整和价格变动等提醒，无需逐站翻找。
+- **任务结果通知**：自动签到、WebDAV 同步和模型同步等任务完成后接收通知，及时发现并处理异常。
 
 ### 🛠️ 自建 AI 网关集成与管理
 
-- **主流 AI 网关统一管理**：OmniRoute、CLIProxyAPI、New API、Sub2API、Magpie、gpt-load、AxonHub、Claude Code Hub、Octopus、Veloera、DoneHub 网关都能直接在插件里管理渠道或提供商，不必逐个打开后台。
-- **快速创建网关渠道**：把已保存的站点账号或 API 凭据库中的凭据快速创建为自建 AI 网关渠道，之后便能通过网关统一调用各类模型，并在不同渠道间灵活切换。
-- **模型同步与重定向**：在支持的站点中，可手动或定时自动自定义同步渠道模型列表，及时跟进上游模型变化；支持自定义模型重定向规则，让客户端使用任何模型名称也能正常调用。
+- **主流 AI 网关统一管理**：直接在插件里管理 OmniRoute、CLIProxyAPI、New API、Magpie 等网关的渠道或提供商，无需逐个打开后台。
+- **快速创建与迁移渠道**：将已有密钥或 API 凭据批量导入网关，用一个 API 地址调用多个站点的模型。可在支持迁移的网关之间转移已有渠道。
+- **[模型同步与重定向](https://all-api-hub.qixing1217.top/managed-site-model-sync.html)**：在支持此功能的网关上，可手动或定时同步上游模型列表。设置模型映射后，切换渠道也能沿用同一个模型名。
 
 ### 🔐 数据安全与云端同步
 
-- **默认本地管理**：API Key、账号与设置默认保存在浏览器本地，仅在启用备份或同步时写入配置的 WebDAV 存储。
-- **加密 WebDAV 自动同步**：开启加密与定时自动同步后，可在多台设备间安全传输与同步数据，更换设备也能顺畅接续使用。
+- **默认本地管理**：API Key、账号与设置默认保存在浏览器本地。
+- **云端备份与自动同步**：支持通过 WebDAV 或 GitHub Secret Gist 加密备份账号和设置，在多台设备间定时自动同步，换机时可直接从备份恢复。
 
 <a id="installation"></a>
 
 ## 🚀 快速安装
 
-> [!IMPORTANT] > **绝大多数用户建议优先选择商店安装**。商店版安装简单、支持自动更新。
+> [!IMPORTANT]
+> **绝大多数用户建议优先选择商店安装**。商店版安装简单、支持自动更新。
 
 | 渠道         | 安装链接                                                                                        | 当前版本                                                                                                                                                                                                                                                                                                                                  | 用户数                                                                                                                                                                                                                                                                                                        |
 | ------------ | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Chrome 商店  | [Chrome 商店](https://chromewebstore.google.com/detail/lapnciffpekdengooeolaienkeoilfeo)        | [![Chrome version](https://img.shields.io/chrome-web-store/v/lapnciffpekdengooeolaienkeoilfeo?label=Chrome&logo=googlechrome&style=flat)](https://chromewebstore.google.com/detail/lapnciffpekdengooeolaienkeoilfeo)                                                                                                                      | [![Chrome Web Store Users](https://img.shields.io/chrome-web-store/users/lapnciffpekdengooeolaienkeoilfeo?label=Chrome%20Users)](https://chromewebstore.google.com/detail/lapnciffpekdengooeolaienkeoilfeo)                                                                                                   |
+| Chrome 商店  | [Chrome 商店](https://chromewebstore.google.com/detail/lapnciffpekdengooeolaienkeoilfeo)        | [![Chrome version](https://img.shields.io/chrome-web-store/v/lapnciffpekdengooeolaienkeoilfeo?label=Chrome&logo=googlechrome&style=flat)](https://chromewebstore.google.com/detail/lapnciffpekdengooeolaienkeoilfeo)                                                                                                                      | [前往商店查看](https://chromewebstore.google.com/detail/lapnciffpekdengooeolaienkeoilfeo)                                                                                                                                                                                                                           |
 | Edge 商店    | [Edge 商店](https://microsoftedge.microsoft.com/addons/detail/pcokpjaffghgipcgjhapgdpeddlhblaa) | [![Edge version](https://img.shields.io/badge/dynamic/json?label=Edge&prefix=v&query=%24.version&url=https%3A%2F%2Fmicrosoftedge.microsoft.com%2Faddons%2Fgetproductdetailsbycrxid%2Fpcokpjaffghgipcgjhapgdpeddlhblaa&logo=microsoftedge&style=flat)](https://microsoftedge.microsoft.com/addons/detail/pcokpjaffghgipcgjhapgdpeddlhblaa) | [![Edge Add-ons Users](https://img.shields.io/badge/dynamic/json?label=Edge%20Users&query=$.activeInstallCount&url=https://microsoftedge.microsoft.com/addons/getproductdetailsbycrxid/pcokpjaffghgipcgjhapgdpeddlhblaa)](https://microsoftedge.microsoft.com/addons/detail/pcokpjaffghgipcgjhapgdpeddlhblaa) |
 | Firefox 商店 | [Firefox 商店](https://addons.mozilla.org/firefox/addon/{bc73541a-133d-4b50-b261-36ea20df0d24}) | [![Firefox version](https://img.shields.io/amo/v/%7Bbc73541a-133d-4b50-b261-36ea20df0d24%7D?label=Firefox&logo=firefoxbrowser&style=flat)](https://addons.mozilla.org/firefox/addon/{bc73541a-133d-4b50-b261-36ea20df0d24})                                                                                                               | [![Mozilla Add-on Users](https://img.shields.io/amo/users/%7Bbc73541a-133d-4b50-b261-36ea20df0d24%7D?label=Firefox%20Users)](https://addons.mozilla.org/firefox/addon/{bc73541a-133d-4b50-b261-36ea20df0d24})                                                                                                 |
 
@@ -124,7 +131,7 @@ GitHub Stable 和 Nightly 属于手动安装通道。必须从 GitHub 安装时�
 
 - **手机端**：支持 Edge 手机版、Firefox Android、Kiwi 等浏览器，详见 [移动端使用指南](https://all-api-hub.qixing1217.top/faq.html#mobile-browser-support)。
 - **QQ / 360 等**：详见 [手动加载指南](https://all-api-hub.qixing1217.top/other-browser-install.html)。
-- **Safari (Mac)**：需要 Xcode 编译，详详见 [Safari 安装指南](https://all-api-hub.qixing1217.top/safari-install.html)。
+- **Safari (Mac)**：需要 Xcode 编译，详见 [Safari 安装指南](https://all-api-hub.qixing1217.top/safari-install.html)。
 
 </details>
 
@@ -227,9 +234,9 @@ GitHub Stable 和 Nightly 属于手动安装通道。必须从 GitHub 安装时�
 
 不论你用的是哪种架构，我们基本都支持：
 
-- **账号站点兼容架构**：[New API](https://github.com/QuantumNous/new-api)、[Sub2API](https://github.com/Wei-Shaw/sub2api)、[One API](https://github.com/songquanpeng/one-api)、[one-hub](https://github.com/MartialBE/one-hub)、[Veloera](https://github.com/Veloera/Veloera)、[VoAPI / VoAPI v2](https://github.com/VoAPI/VoAPI)、[DoneHub](https://github.com/deanxv/done-hub)、[Shell API](https://github.com/akl7777777/shell-api)、[Super-API](https://github.com/SuperAI-Api/Super-API)、[PM-Plan](https://github.com/gh7mk2l2/pm-plan)、API易、ModelFlare、v-api、Qulink、Weiwan、Luna AI 以及 Neo-API、RIX_API 等变体。
-- **独立账号平台与中转站**：[OpenRouter](https://openrouter.ai)、[Kimi 开放平台（国内/国际版）](https://platform.kimi.ai)、[AnyRouter](https://anyrouter.top/register?aff=tDKX)、[AgentRouter](https://agentrouter.org/register?aff=TUX6)、[AIHubMix](https://aihubmix.com/?aff=W3DN)、老张 API、Dahl、FoxCode、肖恩 AI、Cubence、RightCode、Grsai、FreeModel、SharedChat、WONG公益站、Krill AI、EMRank、RelayFor、Daya API、PM-API、[Requesty](https://app.requesty.ai)、[Vercel AI Gateway](https://vercel.com/ai-gateway)、Novita AI、AI/ML API、NanoGPT、BananaRouter、TeamoRouter、Refable AI、MidCode、Router Park、[GPT-GOD](https://gptgod.online)、[NofxOne](https://nofxone.com) 等
-- **自建管理后台与 AI 网关**：[OmniRoute](https://github.com/diegosouzapw/OmniRoute)、[CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI)、[New API](https://github.com/QuantumNous/new-api)、[Sub2API](https://github.com/Wei-Shaw/sub2api)、[Magpie](https://github.com/yetone/magpie)、[gpt-load](https://github.com/tbphp/gpt-load)、[AxonHub](https://github.com/looplj/axonhub)、[Claude Code Hub](https://github.com/ding113/claude-code-hub)、[Octopus](https://github.com/bestruirui/octopus)、[Veloera](https://github.com/Veloera/Veloera)、[DoneHub](https://github.com/deanxv/done-hub) 等，用于渠道或提供商管理，并按站点能力提供迁移和模型同步
+- **账号站点兼容架构**：[New API](https://github.com/QuantumNous/new-api)、[Sub2API](https://github.com/Wei-Shaw/sub2api)（含 AI-ROUTER）、[One API](https://github.com/songquanpeng/one-api)、[one-hub](https://github.com/MartialBE/one-hub)、[Veloera](https://github.com/Veloera/Veloera)、[VoAPI / VoAPI v2](https://github.com/VoAPI/VoAPI)、[DoneHub](https://github.com/deanxv/done-hub)、[Shell API](https://github.com/akl7777777/shell-api)、[Super-API](https://github.com/SuperAI-Api/Super-API)、[PM-Plan](https://github.com/gh7mk2l2/pm-plan)、API易、ModelFlare、v-api、Qulink、Weiwan（Mujian、Manliao）、Luna AI 以及 Neo-API、RIX_API 等变体。
+- **独立账号平台与中转站**：[OpenRouter](https://openrouter.ai)、Kimi 开放平台（[中国站](https://platform.kimi.com/)、[国际站](https://platform.kimi.ai/)）、[AnyRouter](https://anyrouter.top/register?aff=tDKX)、[AgentRouter](https://agentrouter.org/register?aff=TUX6)、[AIHubMix](https://aihubmix.com/?aff=W3DN)、老张 API、Dahl、FoxCode、肖恩 AI、Cubence、RightCode、Grsai、FreeModel、SharedChat、WONG公益站、Krill AI、EMRank、RelayFor、Daya API、PM-API、[Requesty](https://app.requesty.ai)、[Vercel AI Gateway](https://vercel.com/ai-gateway)、Novita AI、AI/ML API、NanoGPT、BananaRouter、TeamoRouter、Refable AI、MidCode、Router Park、[GPT-GOD](https://gptgod.online)、[NofxOne](https://nofxone.com) 等
+- **自建管理后台与 AI 网关**：[OmniRoute](https://github.com/cheaper-inference/OmniRoute)、[CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI)、[New API](https://github.com/QuantumNous/new-api)、[Magpie](https://github.com/yetone/magpie)、[Sub2API](https://github.com/Wei-Shaw/sub2api)、[gpt-load](https://github.com/tbphp/gpt-load)、[AxonHub](https://github.com/looplj/axonhub)、[Claude Code Hub](https://github.com/ding113/claude-code-hub)、[Octopus](https://github.com/bestruirui/octopus)、[Veloera](https://github.com/Veloera/Veloera)、[DoneHub](https://github.com/deanxv/done-hub) 等，用于渠道或提供商管理，并按站点能力提供迁移和模型同步
   - 批量导入可将同站点密钥合并到 Magpie、New API、Octopus、gpt-load、AxonHub 普通 API key 渠道及 CLIProxyAPI OpenAI 兼容资源中，密钥调度由目标网关负责。 Magpie 还可将缺失密钥添加到同地址、同协议的已有渠道，并保留原有配置和模型设置。
 - **客户端与开发工具一键导出**：CC Switch、Cherry Studio、Claude Code Router、Kilo Code、Roo Code、Kelivo、AI Toolbox、Cursor++ 等，详见 [支持的导出工具](https://all-api-hub.qixing1217.top/supported-export-tools.html)
 - **查看完整列表**：👉 [支持的站点](https://all-api-hub.qixing1217.top/supported-sites.html) 与 [支持的导出工具](https://all-api-hub.qixing1217.top/supported-export-tools.html)
@@ -240,7 +247,7 @@ GitHub Stable 和 Nightly 属于手动安装通道。必须从 GitHub 安装时�
 
 <div align="center">
   <img src="docs/docs/static/image/options-overview.png" alt="options-overview" style="width:100%; height:auto;"/>
-  <p><em>全功能主控制台与仪表盘：全局资产、待办事项、统一 API 配置与健康状态一览</em></p>
+  <p><em>主控制台：账号与凭据、用量趋势、待办事项和自动任务状态一览</em></p>
 </div>
 
 ### 账号与 API 密钥
@@ -295,7 +302,7 @@ GitHub Stable 和 Nightly 属于手动安装通道。必须从 GitHub 安装时�
     </td>
     <td align="center" width="50%">
       <img src="docs/docs/static/image/balance-history.png" alt="balance-history" style="width:100%; height:auto;"/>
-      <div><b>余额走势与收支趋势</b><br/>账户余额走势、消费分布与完整收支汇总</div>
+      <div><b>余额走势与收支趋势</b><br/>各账号的余额走势、区间支出与余额分布</div>
     </td>
   </tr>
   <tr>
@@ -305,7 +312,7 @@ GitHub Stable 和 Nightly 属于手动安装通道。必须从 GitHub 安装时�
     </td>
     <td align="center" width="50%">
       <img src="docs/docs/static/image/account-model-latency-overview.png" alt="account-model-latency-overview" style="width:100%; height:auto;"/>
-      <div><b>响应时间与慢查询分析</b><br/>各模型延迟对比、长请求诊断与高耗时预警</div>
+      <div><b>响应延迟与慢请求</b><br/>查看延迟分布、慢请求占比与模型排行</div>
     </td>
   </tr>
 </table>
