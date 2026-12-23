@@ -267,6 +267,7 @@ it.each([
 it.each([
   { reason: "different user", reads: 1, attempts: 2 },
   { reason: "still expired", reads: 1, attempts: 2 },
+  { reason: "same rejected login with new WAF cookies", reads: 1, attempts: 1 },
   { reason: "missing login", reads: 1, attempts: 1 },
   { reason: "permission denied", reads: 0, attempts: 1 },
 ])(
@@ -278,6 +279,15 @@ it.each([
       )
     if (reason === "missing login")
       vi.mocked(browser.cookies.getAll).mockResolvedValue([])
+    if (reason === "same rejected login with new WAF cookies") {
+      const login = (await browser.cookies.getAll({}))[0]!
+      vi.mocked(browser.cookies.getAll)
+        .mockClear()
+        .mockResolvedValue([
+          { ...login, name: "cf_clearance", value: "waf" },
+          { ...login, value: "expired" },
+        ])
+    }
     const sessions = vi.fn(({ request }: { request: Request }) =>
       HttpResponse.json(
         request.headers.get("cookie") === current && reason === "different user"

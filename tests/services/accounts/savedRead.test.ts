@@ -132,6 +132,34 @@ it("does not dispatch a second request when the browser returns the rejected Coo
   expect(cookies).toHaveBeenCalledOnce()
 })
 
+it("accepts a changed session chunk but ignores unrelated cookies and header order", async () => {
+  const { cookies } = installCookieTransport(
+    "session",
+    new URL(origin).hostname,
+  )
+  const [login] = await cookies({})
+  cookies.mockResolvedValue([
+    login!,
+    { ...login!, name: "session_2", value: "new" },
+    { ...login!, name: "cf_clearance", value: "waf" },
+  ])
+  const session = createCookieOperationSession({
+    origin,
+    loginCookieName: "session",
+  })
+  const retry = (part: string) =>
+    session.withSession(
+      { ...request, auth: { ...request.auth, cookie: undefined } },
+      async (scoped) =>
+        session.getSession(scoped, new URL(origin)).cookieHeader,
+      `Cookie: session_2=${part};session=browser-account`,
+    )
+  await expect(retry("old")).resolves.toBe(
+    "session=browser-account; session_2=new; cf_clearance=waf",
+  )
+  await expect(retry("new")).rejects.toMatchObject({ statusCode: 401 })
+})
+
 it("does not reuse a borrowed snapshot on the next refresh", async () => {
   const { cookies, reads, refreshAccount } = consoleSite()
   expect(await refreshAccount(request)).toMatchObject({ success: true })

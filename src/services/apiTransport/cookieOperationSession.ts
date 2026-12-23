@@ -10,8 +10,10 @@ import {
 } from "~/utils/browser/cookieHelper"
 import { getCookiesForDomain } from "~/utils/browser/cookies"
 import {
+  extractSessionCookieHeader,
   isSessionCookieName,
   normalizeCookieHeaderValue,
+  parseCookieHeader,
 } from "~/utils/browser/cookieString"
 import { t } from "~/utils/i18n/core"
 
@@ -22,6 +24,13 @@ type BrowserSnapshot = {
   rejectedHeader?: string
 }
 type Snapshot = { header: string } | BrowserSnapshot
+
+/** Compare only the login, including consecutive chunks for a split session. */
+function loginCredential(header: string, name: string) {
+  return name === "session"
+    ? extractSessionCookieHeader(header)
+    : parseCookieHeader(header).get(name)
+}
 
 /** All URL matches reference one capture. Never add parts after verifying identity. */
 function bindSessionParts(
@@ -245,15 +254,17 @@ export function createCookieOperationSession({
           .sort((a, b) => b.path.length - a.path.length)
           .map((cookie) => `${cookie.name}=${cookie.value}`)
           .join("; ")
+        if (
+          snapshot.rejectedHeader &&
+          loginCredential(snapshot.rejectedHeader, expectedLoginCookieName) ===
+            loginCredential(cookieHeader, expectedLoginCookieName)
+        )
+          cookieHeader = ""
       } else {
         cookieHeader = ""
       }
     }
-    // Compare the actual URL-scoped candidate before dispatching the identity probe.
-    if (
-      !cookieHeader ||
-      ("rejectedHeader" in snapshot && cookieHeader === snapshot.rejectedHeader)
-    )
+    if (!cookieHeader)
       throw new ApiError(
         t("messages:cookieTransport.sessionUnavailable"),
         401,
