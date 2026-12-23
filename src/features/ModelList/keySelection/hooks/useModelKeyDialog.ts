@@ -9,6 +9,7 @@ import {
 } from "react"
 import { useTranslation } from "react-i18next"
 
+import { modelKeyName } from "~/features/ModelList/keySelection/modelKeyName"
 import toast from "~/lib/notify"
 import {
   prepareAccountKeyCreationForUserCommand,
@@ -19,7 +20,6 @@ import {
   getCreatedAccountRuntimeKeyId,
   type AccountKeyCreationResult,
 } from "~/services/accounts/keys/accountKeyCreation"
-import { getDefaultAccountKeyName } from "~/services/accounts/keys/accountKeyNames"
 import {
   appendOrReplaceAccountRuntimeKey,
   MODEL_KEY_ACTIONS,
@@ -517,7 +517,7 @@ export function useModelKeyDialog(params: UseModelKeyDialogParams) {
         const plan = await prepareAccountKeyCreationForUserCommand(account, {
           signal: controller.signal,
           intent: {
-            nameHint: getDefaultAccountKeyName(normalizedGroup),
+            nameHint: modelKeyName(account.siteType, normalizedGroup),
             preferredGroup: normalizedGroup,
             allowedGroups: modelEnableGroups,
           },

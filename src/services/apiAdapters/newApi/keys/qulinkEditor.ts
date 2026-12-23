@@ -9,6 +9,7 @@ import {
 import {
   POINTS_KEY_CAP_SCOPES as caps,
   POINTS_KEY_FIELDS as fields,
+  POINTS_KEY_NAME_MAX_LENGTH,
   POINTS_KEY_STRATEGIES as strategies,
 } from "~/services/apiAdapters/newApi/keys/qulinkKeyFields"
 import {
@@ -17,7 +18,6 @@ import {
 } from "~/services/apiService/newApiFamily/variants/qulinkKeys"
 
 const DEFAULT_CAP = 100
-const MAX_NAME_LENGTH = 40
 
 type Creation = {
   name: string
@@ -51,7 +51,7 @@ export function renamePointsKey(
     validate: ({ [fields.Name]: value }) =>
       typeof value === "string" &&
       value.trim() &&
-      [...value.trim()].length <= MAX_NAME_LENGTH
+      [...value.trim()].length <= POINTS_KEY_NAME_MAX_LENGTH
         ? { valid: true }
         : invalid(fields.Name),
     buildCommand: (values) => ({ name: String(values[fields.Name]).trim() }),

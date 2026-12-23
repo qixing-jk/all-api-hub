@@ -19,6 +19,7 @@ import {
   AccountKeyResourceError,
   ACCOUNT_KEY_DEFAULT_CREATION_POLICIES as creationPolicies,
 } from "~/services/apiAdapters/contracts/accountKeyResource"
+import { createPointsKeyEditor } from "~/services/apiAdapters/newApi/keys/qulinkEditor"
 import {
   PRODUCT_ANALYTICS_ACTION_IDS,
   PRODUCT_ANALYTICS_ENTRYPOINTS,
@@ -598,6 +599,61 @@ describe("ModelKeyDialog", () => {
       }),
     )
   })
+
+  it.each(["🟢".repeat(27), "route-" + "🟢".repeat(40) + "-end"])(
+    "keeps Qulink default and custom name hints within the native limit for route %s",
+    async (id) => {
+      fetchAccountTokensMock.mockResolvedValueOnce([])
+      prepareCreationMock.mockResolvedValueOnce({ kind: "input-required" })
+      const user = userEvent.setup()
+      render(
+        <ModelKeyDialog
+          isOpen
+          onClose={() => {}}
+          account={pointsAccount}
+          modelId="gpt-4"
+          modelEnableGroups={[id]}
+          groupDisplayNames={{ [id]: "Alpha" }}
+        />,
+      )
+      await user.click(
+        await screen.findByRole("button", {
+          name: "modelList:keyDialog.createKey",
+        }),
+      )
+      const editorView = await screen.findByText("Native key editor")
+      const { intent } = prepareCreationMock.mock.calls[0]![1]
+      expect(intent.preferredGroup).toBe(id)
+      expect(editorView).toHaveAttribute("data-name", intent.nameHint)
+      expect([...intent.nameHint]).toHaveLength(40)
+      expect(intent.nameHint).toBe(
+        id.startsWith("route-")
+          ? "route-" +
+              "🟢".repeat(7) +
+              "…" +
+              "🟢".repeat(9) +
+              "-end group (auto)"
+          : id + " group (auto)",
+      )
+      const editor = createPointsKeyEditor(
+        {
+          maxPoints: 100,
+          routes: [
+            { id, asset: "free", public_code: "Alpha", models: ["gpt-4"] },
+          ],
+        },
+        intent,
+      )
+      expect(editor.validate(editor.initialValues)).toEqual({ valid: true })
+      expect(editor.buildCommand(editor.initialValues)).toMatchObject({
+        routeChoice: id,
+        name: intent.nameHint,
+      })
+      expect(
+        editor.validate({ ...editor.initialValues, name: "🟢".repeat(41) }),
+      ).toMatchObject({ valid: false })
+    },
+  )
 
   it("shows the original ID for duplicate aliases and creates in the chosen group", async () => {
     fetchAccountTokensMock.mockResolvedValueOnce([])
