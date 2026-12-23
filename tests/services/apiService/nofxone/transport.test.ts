@@ -167,6 +167,37 @@ describe("NofxOne Better Auth transport", () => {
     })
   })
 
+  it("reports a 202 null session as an unexpected response, without borrowing a login", async () => {
+    server.use(
+      http.get(origin + endpoint, () =>
+        HttpResponse.json(null, { status: 202 }),
+      ),
+    )
+    await expect(
+      fetchNofxoneIdentity(savedCookieRequest),
+    ).rejects.toMatchObject({
+      statusCode: 202,
+      code: API_ERROR_CODES.JSON_PARSE_ERROR,
+    })
+    expect(browser.cookies.getAll).not.toHaveBeenCalled()
+  })
+
+  it("preserves the HTTP failure and attribution for an empty 401", async () => {
+    server.use(
+      http.get(
+        origin + endpoint,
+        () => new HttpResponse(null, { status: 401 }),
+      ),
+    )
+    await expect(
+      fetchNofxoneIdentity(savedCookieRequest),
+    ).rejects.toMatchObject({
+      statusCode: 401,
+      code: API_ERROR_CODES.HTTP_401,
+      unattributedMessage: true,
+    })
+  })
+
   it.each([{ body: "signed-in-html" }, { body: ["unexpected session array"] }])(
     "rejects non-object JSON $body as a parse error",
     async ({ body }) => {
