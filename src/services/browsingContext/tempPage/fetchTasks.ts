@@ -1,5 +1,7 @@
 import { RuntimeActionIds } from "~/constants/runtimeActions"
 import { TURNSTILE_DEFAULT_QUERY_PARAM_NAME } from "~/constants/turnstile"
+import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
+import { savedReadFingerprint } from "~/services/accounts/identity/accountIdentity"
 import { type ApiErrorCode } from "~/services/apiTransport/errors"
 import { dispatchFirefoxCookieRequest } from "~/services/apiTransport/firefoxCookieSession"
 import { applyLocalRemoteFetchResultEvidence } from "~/services/apiTransport/remoteLifecycle"
@@ -122,6 +124,25 @@ export async function executeTempWindowFetch(
   const rawOptions = (fetchOptions ?? {}) as RequestInit
 
   const resolvedAuthType = resolveAuthTypeEnum(authType)
+  const fingerprint =
+    "savedReadFingerprint" in request ? request.savedReadFingerprint : undefined
+  let superseded = false
+  const beforeSend =
+    fingerprint === undefined
+      ? executionOptions.beforeDispatch
+      : async () => {
+          await executionOptions.beforeDispatch?.()
+          const current =
+            accountId && (await accountQueries.getAccountById(accountId))
+          if (
+            !current ||
+            !requestId ||
+            (await savedReadFingerprint(current, requestId)) !== fingerprint
+          ) {
+            superseded = true
+            throw new Error("Saved read superseded")
+          }
+        }
 
   try {
     if (useIncognito) {
@@ -214,9 +235,7 @@ export async function executeTempWindowFetch(
           fetchOptions: normalizeRequestInitForMessage(options),
           responseType,
         },
-        ...(executionOptions.beforeDispatch
-          ? ([{ beforeSend: executionOptions.beforeDispatch }] as const)
-          : []),
+        ...(beforeSend ? ([{ beforeSend }] as const) : []),
       )
 
     const { effectiveFetchOptions, firefoxClearance } = prepared
@@ -250,6 +269,10 @@ export async function executeTempWindowFetch(
         : {}),
     })
   } catch (error) {
+    if (superseded) {
+      sendResponse({ success: false, savedReadSuperseded: true })
+      return
+    }
     const failure = toTempWindowFailureResponse(error)
 
     logTempWindow("tempWindowFetchError", {

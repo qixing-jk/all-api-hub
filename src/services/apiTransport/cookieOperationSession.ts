@@ -10,8 +10,10 @@ import {
 } from "~/utils/browser/cookieHelper"
 import { getCookiesForDomain } from "~/utils/browser/cookies"
 import {
+  extractSessionCookieHeader,
   isSessionCookieName,
   normalizeCookieHeaderValue,
+  parseCookieHeader,
 } from "~/utils/browser/cookieString"
 import { t } from "~/utils/i18n/core"
 
@@ -19,8 +21,16 @@ type BrowserSnapshot = {
   cookies: browser.cookies.Cookie[]
   loginCookie?: string
   sessionParts?: browser.cookies.Cookie[]
+  rejectedHeader?: string
 }
 type Snapshot = { header: string } | BrowserSnapshot
+
+/** Compare only the login, including consecutive chunks for a split session. */
+function loginCredential(header: string, name: string) {
+  return name === "session"
+    ? extractSessionCookieHeader(header)
+    : parseCookieHeader(header).get(name)
+}
 
 /** All URL matches reference one capture. Never add parts after verifying identity. */
 function bindSessionParts(
@@ -93,6 +103,7 @@ export function createCookieOperationSession({
   async function withSession<TRequest extends ApiServiceRequest, T>(
     request: TRequest,
     run: (request: TRequest) => Promise<T>,
+    rejectedHeader?: string,
   ): Promise<T> {
     if (snapshots.has(request)) return run(request)
     // Caller cancellation covers the operation; only Cookie preparation has an overall limit.
@@ -150,7 +161,10 @@ export function createCookieOperationSession({
                   timeoutMs: request.requestTimeoutMs ?? 15_000,
                 },
               )
-              snapshot = { cookies: cookies.map((cookie) => ({ ...cookie })) }
+              snapshot = {
+                cookies: cookies.map((cookie) => ({ ...cookie })),
+                rejectedHeader,
+              }
             }
             preparationSignal?.throwIfAborted()
             return snapshot
@@ -240,6 +254,12 @@ export function createCookieOperationSession({
           .sort((a, b) => b.path.length - a.path.length)
           .map((cookie) => `${cookie.name}=${cookie.value}`)
           .join("; ")
+        if (
+          snapshot.rejectedHeader &&
+          loginCredential(snapshot.rejectedHeader, expectedLoginCookieName) ===
+            loginCredential(cookieHeader, expectedLoginCookieName)
+        )
+          cookieHeader = ""
       } else {
         cookieHeader = ""
       }

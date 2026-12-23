@@ -59,7 +59,14 @@ export interface ApiTransportRemoteLifecycleObserver {
   onResponse: () => void
 }
 
+/** Only the resulting fingerprint crosses the runtime boundary. */
+export interface SavedReadHandoff {
+  fingerprint(requestId: string): Promise<string>
+  supersede(): never
+}
+
 export interface TempWindowFetchParams {
+  savedReadFingerprint?: string
   siteType?: SiteType
   originUrl: string
   fetchUrl: string
@@ -198,6 +205,7 @@ export interface TempWindowCheckinPageActionParams {
 }
 
 export interface TempWindowFetch {
+  savedReadSuperseded?: true
   transportLifecycle?: ApiTransportRemoteLifecycleEvidence
   success: boolean
   status?: number
@@ -258,6 +266,7 @@ export interface TempWindowFallbackAllowlist {
 }
 
 export interface TempWindowFallbackContext {
+  savedRead?: SavedReadHandoff
   siteType?: SiteType
   baseUrl: string
   url: string

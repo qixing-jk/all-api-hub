@@ -711,6 +711,10 @@ const _fetchApiWithMapper = async <T, TResult>(
             protectionBypassExecution: execution,
             browserSessionFallback,
             beforeDispatch,
+            // Endpoint guards must still execute in the background that owns them.
+            savedRead: options.beforeDispatch
+              ? undefined
+              : request.beforeDispatch?.savedRead,
             transportLifecycleObserver: { onDispatch, onResponse },
           },
           () => primaryRequest(retryReadOnScriptChallenge),

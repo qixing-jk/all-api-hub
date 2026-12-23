@@ -5,6 +5,7 @@ import type { RequestScheduling } from "~/services/apiTransport/requestSchedulin
 import type { ProtectionBypassExecution } from "~/services/protectionBypass/contracts"
 import { type AuthTypeEnum } from "~/types"
 import type {
+  SavedReadHandoff,
   TempWindowFallbackAllowlist,
   TempWindowRequestSource,
   TempWindowResponseType,
@@ -213,6 +214,8 @@ export interface ApiTransportRequestFields {
   forceTempWindow?: boolean
   /** Skip the generic per-site limiter when the caller already applies a narrower limiter. */
   bypassSiteRequestLimit?: boolean
+  /** Process-local operation guard for each dispatch, including queued follow-up reads. */
+  beforeDispatch?: (() => Promise<void>) & { savedRead?: SavedReadHandoff }
   /** Process-local lifecycle evidence; callbacks must never cross extension messaging. */
   observer?: ApiTransportRequestObserver
 }

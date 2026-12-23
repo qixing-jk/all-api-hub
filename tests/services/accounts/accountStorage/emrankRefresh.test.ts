@@ -7,6 +7,7 @@ import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import { SITE_TYPES } from "~/constants/siteType"
 import enAccount from "~/locales/en/account.json"
 import enMessages from "~/locales/en/messages.json"
+import { accountMutations } from "~/services/accounts/accountStorage/accountMutations"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { accountRefresh } from "~/services/accounts/accountStorage/accountRefresh"
 import { createDefaultAccountStorageConfig } from "~/services/accounts/editing/accountDefaults"
@@ -21,12 +22,14 @@ import {
 import { redeemCode } from "~/services/apiService/emrank/surfaces"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import { ACCOUNT_STORAGE_KEYS } from "~/services/core/storageKeys"
+import { dailyBalanceHistoryStorage } from "~/services/history/dailyBalanceHistory/storage"
 import { usageHistoryScheduler } from "~/services/history/usageHistory/scheduler"
-import { AuthTypeEnum, SiteHealthStatus } from "~/types"
+import { AuthTypeEnum, SiteHealthStatus, type SiteAccount } from "~/types"
 import i18n from "~/utils/i18n/core"
 import { server } from "~~/tests/msw/server"
 import { installCookieTransport } from "~~/tests/test-utils/cookieTransport"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
+import { pauseSiteRequests } from "~~/tests/test-utils/siteRequestLease"
 
 const origin = EMRANK_WEB_ORIGIN
 const identityUrl = origin + EMRANK_ENDPOINTS.Identity
@@ -107,31 +110,33 @@ it.each([
 const challenges = [
   {
     signal: "Cloudflare",
-    challenge: () =>
+    challenge: (status: number) =>
       new HttpResponse(null, {
-        status: 401,
+        status,
         headers: { "cf-mitigated": "challenge" },
       }),
   },
   {
     signal: "Aliyun WAF",
-    challenge: () =>
-      HttpResponse.html('<meta name="aliyun_waf_bb">', { status: 401 }),
+    challenge: (status: number) =>
+      HttpResponse.html('<meta name="aliyun_waf_bb">', { status }),
   },
 ]
 
 it.each(
-  challenges.flatMap((challenge) => [
-    { ...challenge, endpoint: "identity", atBalance: false },
-    { ...challenge, endpoint: "balance", atBalance: true },
-  ]),
+  [200, 401, 403].flatMap((status) =>
+    challenges.flatMap((challenge) => [
+      { ...challenge, status, endpoint: "identity", atBalance: false },
+      { ...challenge, status, endpoint: "balance", atBalance: true },
+    ]),
+  ),
 )(
-  "stops at the $signal 401 challenge on $endpoint without reading browser cookies",
-  async ({ atBalance, challenge }) => {
+  "stops at the $signal $status challenge on $endpoint without reading browser cookies",
+  async ({ atBalance, challenge, status }) => {
     const sessions = vi.fn(() =>
-      atBalance ? HttpResponse.json(identity) : challenge(),
+      atBalance ? HttpResponse.json(identity) : challenge(status),
     )
-    const balance = vi.fn(challenge)
+    const balance = vi.fn(() => challenge(status))
     server.use(http.get(identityUrl, sessions), http.get(balanceUrl, balance))
 
     const before = await accountQueries.getAccountById(account.id)
@@ -153,6 +158,31 @@ it.each(
   },
 )
 
+it.each(challenges)(
+  "keeps HTTP 429 ahead of a $signal challenge",
+  async ({ challenge }) => {
+    server.use(http.get(identityUrl, () => challenge(429)))
+    expect(await accountRefresh.refreshAccount(account.id, true)).toBeNull()
+    const stored = await accountQueries.getAccountById(account.id)
+    expect(stored?.health.reason).toContain("HTTP 429")
+    expect(stored?.health.reason).not.toContain(
+      enMessages.errors.api.verificationRequired,
+    )
+    expect(browser.cookies.getAll).not.toHaveBeenCalled()
+  },
+)
+
+it.each(["<html>Login</html>", "invalid json"])(
+  "does not infer session expiry from an unrecognized 401 body (%s)",
+  async (body) => {
+    server.use(
+      http.get(identityUrl, () => HttpResponse.html(body, { status: 401 })),
+    )
+    expect(await accountRefresh.refreshAccount(account.id, true)).toBeNull()
+    expect(browser.cookies.getAll).not.toHaveBeenCalled()
+  },
+)
+
 const unauthorized = () => new HttpResponse(null, { status: 401 })
 
 it.each([
@@ -164,11 +194,6 @@ it.each([
   { scenario: "HTTP 401", rejectIdentity: unauthorized },
   { scenario: "balance 401", rejectBalance: true },
   { scenario: "Firefox 401", rejectIdentity: unauthorized, firefox: true },
-  {
-    scenario: "HTML 401",
-    rejectIdentity: () =>
-      HttpResponse.html("<html>Login</html>", { status: 401 }),
-  },
 ])(
   "uses one verified session for balance and selected status with a $scenario saved session",
   async ({ rejectIdentity, rejectBalance, firefox }) => {
@@ -242,6 +267,7 @@ it.each([
 it.each([
   { reason: "different user", reads: 1, attempts: 2 },
   { reason: "still expired", reads: 1, attempts: 2 },
+  { reason: "same rejected login with new WAF cookies", reads: 1, attempts: 1 },
   { reason: "missing login", reads: 1, attempts: 1 },
   { reason: "permission denied", reads: 0, attempts: 1 },
 ])(
@@ -253,6 +279,15 @@ it.each([
       )
     if (reason === "missing login")
       vi.mocked(browser.cookies.getAll).mockResolvedValue([])
+    if (reason === "same rejected login with new WAF cookies") {
+      const login = (await browser.cookies.getAll({}))[0]!
+      vi.mocked(browser.cookies.getAll)
+        .mockClear()
+        .mockResolvedValue([
+          { ...login, name: "cf_clearance", value: "waf" },
+          { ...login, value: "expired" },
+        ])
+    }
     const sessions = vi.fn(({ request }: { request: Request }) =>
       HttpResponse.json(
         request.headers.get("cookie") === current && reason === "different user"
@@ -260,6 +295,7 @@ it.each([
           : { authenticated: false },
       ),
     )
+    const history = await dailyBalanceHistoryStorage.getStore()
     const balance = vi.fn(() => HttpResponse.json({ quota: "9876" }))
     server.use(http.get(identityUrl, sessions), http.get(balanceUrl, balance))
     const before = await accountQueries.getAccountById(account.id)
@@ -271,6 +307,9 @@ it.each([
     const after = await accountQueries.getAccountById(account.id)
     expect(after?.cookieAuth).toEqual({ sessionCookie: saved })
     expect(after?.account_info.id).toBe("1")
+    expect(after?.checkIn).toEqual(before?.checkIn)
+    expect(await dailyBalanceHistoryStorage.getStore()).toEqual(history)
+    expect(usageHistoryScheduler.runAfterRefreshSync).not.toHaveBeenCalled()
     // Failure may update freshness metadata, but never the saved amount.
     expect(after?.account_info.balance?.positions[0]?.amount).toEqual(
       before?.account_info.balance?.positions[0]?.amount,
@@ -412,3 +451,105 @@ it("requires a saved account, user ID, console origin and recovery admission", a
     })
   expect(browser.cookies.getAll).not.toHaveBeenCalled()
 })
+
+/** Observe each request across the saved, borrowed and status operations. */
+function recordRecoveryReads(
+  onIdentity?: (step: "identity" | "status identity") => Promise<void>,
+) {
+  const reads: string[] = []
+  server.use(
+    http.get(identityUrl, async ({ request }) => {
+      if (request.headers.get("cookie") === saved) {
+        reads.push("saved identity")
+        return HttpResponse.json({ authenticated: false })
+      }
+      const status = reads.includes("balance")
+      reads.push(status ? "status identity" : "borrowed identity")
+      await onIdentity?.(status ? "status identity" : "identity")
+      return HttpResponse.json(identity)
+    }),
+    http.get(balanceUrl, () => {
+      reads.push("balance")
+      return HttpResponse.json({ quota: "100" })
+    }),
+    http.get(statusUrl, () => {
+      reads.push("status")
+      return HttpResponse.json({})
+    }),
+  )
+  return reads
+}
+
+it.each([
+  { step: "saved identity", first: 1, expected: [] },
+  { step: "borrowed identity", first: 2, expected: ["saved identity"] },
+  {
+    step: "borrowed balance",
+    first: 3,
+    expected: ["saved identity", "borrowed identity"],
+  },
+  {
+    step: "status identity",
+    first: 4,
+    expected: ["saved identity", "borrowed identity", "balance"],
+  },
+])(
+  "stops queued $step after deleting the account",
+  async ({ first, expected }) => {
+    const reads = recordRecoveryReads()
+    const queue = pauseSiteRequests(first)
+    const running = accountRefresh.refreshAccount(account.id, true)
+    await queue.queued
+    await accountMutations.deleteAccount(account.id)
+    const history = await dailyBalanceHistoryStorage.getStore()
+    expect(await accountQueries.getAccountById(account.id)).toBeNull()
+    queue.release()
+    expect(await running).toBeNull()
+    expect(await accountQueries.getAccountById(account.id)).toBeNull()
+    expect(await dailyBalanceHistoryStorage.getStore()).toEqual(history)
+    expect(usageHistoryScheduler.runAfterRefreshSync).not.toHaveBeenCalled()
+    expect(reads).toEqual(expected)
+  },
+)
+
+it.each([
+  { phase: "capture", expected: ["saved identity"] },
+  { phase: "identity", expected: ["saved identity", "borrowed identity"] },
+  {
+    phase: "status identity",
+    expected: [
+      "saved identity",
+      "borrowed identity",
+      "balance",
+      "status identity",
+    ],
+  },
+])(
+  "stops before the next Cookie request when disabled during $phase",
+  async ({ phase, expected }) => {
+    const history = await dailyBalanceHistoryStorage.getStore()
+    let disabled: SiteAccount | null | undefined
+    const disable = async () => {
+      await accountMutations.setAccountDisabled(account.id, true)
+      disabled = await accountQueries.getAccountById(account.id)
+    }
+    if (phase === "capture") {
+      const snapshot = await browser.cookies.getAll({})
+      vi.mocked(browser.cookies.getAll)
+        .mockClear()
+        .mockImplementationOnce(async () => {
+          await disable()
+          return snapshot
+        })
+    }
+    const reads = recordRecoveryReads(async (step) => {
+      if (phase === step) await disable()
+    })
+    expect(await accountRefresh.refreshAccount(account.id, true)).toBeNull()
+    expect(disabled?.disabled).toBe(true)
+    expect(await accountQueries.getAccountById(account.id)).toEqual(disabled)
+    expect(await dailyBalanceHistoryStorage.getStore()).toEqual(history)
+    expect(usageHistoryScheduler.runAfterRefreshSync).not.toHaveBeenCalled()
+    expect(reads).toEqual(expected)
+  },
+)

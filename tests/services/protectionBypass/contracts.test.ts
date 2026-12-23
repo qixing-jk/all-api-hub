@@ -221,6 +221,25 @@ describe("protection bypass runtime contracts", () => {
       ).toBe(valid)
     },
   )
+  it("accepts a Turnstile pre-trigger without admitting a saved read handoff", () => {
+    const params = {
+      originUrl: "https://example.invalid",
+      pageUrl: "https://example.invalid/checkin",
+      fetchUrl: "https://example.invalid/api/checkin",
+      accountId: "saved",
+      requestId: "request",
+      turnstilePreTrigger: { kind: "checkinButton" },
+    }
+    const kind = TEMP_CONTEXT_TASK_KINDS.TurnstileFetch
+    expect(isTempContextTask({ kind, params })).toBe(true)
+    expect(
+      isTempContextTask({
+        kind,
+        params: { ...params, savedReadFingerprint: "a".repeat(64) },
+      }),
+    ).toBe(false)
+  })
+
   const staleExecution: ProtectionBypassExecution = {
     // @ts-expect-error V2 execution metadata must not accept legacy versions.
     version: 1,
@@ -444,6 +463,28 @@ describe("protection bypass runtime contracts", () => {
 
   it.each(canonicalTasks)("accepts canonical $kind params", (task) => {
     expect(isTempContextTask(task)).toBe(true)
+  })
+
+  it.each([
+    [{}, true],
+    [{ accountId: undefined }, false],
+    [{ requestId: undefined }, false],
+    [{ savedReadFingerprint: "invalid" }, false],
+    [{ fetchOptions: { method: "POST" } }, false],
+  ] as const)("validates saved read handoff %j", (overrides, valid) => {
+    expect(
+      isTempContextTask({
+        kind: TEMP_CONTEXT_TASK_KINDS.ApiFallbackFetch,
+        params: {
+          originUrl: "https://example.invalid",
+          fetchUrl: "https://example.invalid/api/user/info",
+          accountId: "saved",
+          requestId: "request",
+          savedReadFingerprint: "a".repeat(64),
+          ...overrides,
+        },
+      }),
+    ).toBe(valid)
   })
 
   it.each([

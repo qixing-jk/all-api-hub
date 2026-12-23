@@ -1,4 +1,5 @@
 import { SITE_TYPES } from "~/constants/siteType"
+import { SupersededSavedReadError } from "~/services/accountCredentialRecovery/savedRead"
 import type {
   ApiServiceAccountRequest,
   RefreshAccountResult,
@@ -14,6 +15,8 @@ import {
   ACCOUNT_REFRESH_FAILURE_MODES,
   ACCOUNT_REFRESH_SKIP_REASONS,
 } from "~/services/accounts/refresh/constants"
+import { createSavedReadGuard } from "~/services/accounts/refresh/savedReadGuard"
+import type { AccountRefreshCapability } from "~/services/apiAdapters/contracts/accountRefresh"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import { discoverSavedAccountCheckIn } from "~/services/checkin/autoCheckin/discovery/postSaveDiscovery"
@@ -125,6 +128,11 @@ function skipChangedAccount(account: SiteAccount): RefreshAttempt {
   }
 }
 
+/** A skipped dispatch can be swallowed by optional statistics or status readers. */
+function discardSupersededRead(account: SiteAccount): RefreshAttempt {
+  return { ...skipChangedAccount(account), requestFailed: true }
+}
+
 /** Fetches and persists an account refresh within any required credential lock. */
 async function runRefreshAttempt(
   id: string,
@@ -183,11 +191,24 @@ async function runRefreshAttempt(
     { requireEnabled: options?.allowDisabled !== true },
   )
   if (balanceGeneration === null) return skipChangedAccount(account)
+  const guard = createSavedReadGuard(account, balanceGeneration)
+  let accountRefresh: AccountRefreshCapability | undefined
   let result: RefreshAccountResult
   let requestFailed = false
   try {
-    result = await fetchAccountRefresh(account, includeTodayCashflow, options)
+    accountRefresh = getSiteTypeCapabilities(account.site_type).account?.refresh
+    result = await fetchAccountRefresh(
+      accountRefresh,
+      account,
+      includeTodayCashflow,
+      guard,
+      options,
+    )
+    // Optional statistics may translate a skipped dispatch into missing data.
+    if (guard.superseded) return discardSupersededRead(account)
   } catch (error) {
+    if (error instanceof SupersededSavedReadError)
+      return discardSupersededRead(account)
     requestFailed = true
     result = {
       success: false,
@@ -207,6 +228,15 @@ async function runRefreshAttempt(
   const shouldReEnable = updateData.disabled === false
   if (result.success) {
     const refreshedAccount = deepOverride<SiteAccount>(account, updateData)
+    const statusRequest =
+      result.checkInRequest ??
+      createAccountRefreshRequest(
+        refreshedAccount,
+        includeTodayCashflow,
+        options,
+      )
+    if (accountRefresh?.refreshAccount.savedRead)
+      statusRequest.beforeDispatch = guard.beforeDispatch
     result.data.checkIn = await refreshSelectedStatus({
       onOutcome: (outcome) => {
         checkInStatusRefreshOutcome = outcome
@@ -214,24 +244,30 @@ async function runRefreshAttempt(
       config: result.data.checkIn ?? account.checkIn,
       siteType: refreshedAccount.site_type,
       account: refreshedAccount,
-      request:
-        result.checkInRequest ??
-        createAccountRefreshRequest(
-          refreshedAccount,
-          includeTodayCashflow,
-          options,
-        ),
+      request: statusRequest,
     })
+    // A status provider can translate any error to "unavailable". Never publish a skipped read.
+    if (guard.superseded) return discardSupersededRead(account)
   }
   const refreshedCheckIn = result.success ? result.data.checkIn : undefined
   const observation = result.success ? result.data : result.failureMode
+  // Compare the enabled state for every shared read, including ordinary
+  // failures. Only recovered observations need the additional credential check.
+  const reservation = accountRefresh?.refreshAccount.savedRead
+    ? {
+        generation: balanceGeneration,
+        disabled: !!account.disabled,
+        requireSameCredentials:
+          result.success && !!(result.checkInRequest || result.authUpdate),
+      }
+    : balanceGeneration
   const persistedAccount = await accountMutations.updateAccountFromRefresh(
     id,
     updateData,
     refreshedCheckIn,
     account,
     observation,
-    balanceGeneration,
+    reservation,
   )
   const didPersist = persistedAccount !== null
   const updatedAccount = persistedAccount ?? account
@@ -296,17 +332,23 @@ async function runRefreshAttempt(
 
 /** Dispatches the account's credentials and refresh options to its adapter. */
 async function fetchAccountRefresh(
+  accountRefresh: AccountRefreshCapability | undefined,
   account: SiteAccount,
   includeTodayCashflow: boolean,
+  guard: ReturnType<typeof createSavedReadGuard>,
   options?: RefreshAccountOptions,
 ): Promise<RefreshAccountResult> {
-  const accountRefresh = getSiteTypeCapabilities(account.site_type).account
-    ?.refresh
-  return accountRefresh
-    ? await accountRefresh.refreshAccount(
-        createAccountRefreshRequest(account, includeTodayCashflow, options),
-      )
-    : createMissingAccountRefreshResult(account.site_type)
+  if (!accountRefresh)
+    return createMissingAccountRefreshResult(account.site_type)
+  const request = createAccountRefreshRequest(
+    account,
+    includeTodayCashflow,
+    options,
+  )
+  if (!accountRefresh.refreshAccount.savedRead)
+    return accountRefresh.refreshAccount(request)
+  request.beforeDispatch = guard.beforeDispatch
+  return accountRefresh.refreshAccount(request, guard.isCurrent)
 }
 
 /** Shares credentials and protection context between data and read-only status refreshes. */

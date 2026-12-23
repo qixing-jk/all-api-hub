@@ -31,6 +31,7 @@ type RequestExecutionControls = Pick<
   | "requestTimeoutMs"
   | "requestScheduling"
   | "bypassSiteRequestLimit"
+  | "beforeDispatch"
   | "observer"
   | "requestHeaders"
   | "cookieSession"
@@ -68,6 +69,23 @@ export function notifyApiTransportObserver(
     logger.warn("API transport observer callback failed", {
       event: notification[0],
     })
+  }
+}
+
+/** Check cancellation before the operation and after each asynchronous guard. */
+function composeDispatchGuards(
+  signal: AbortSignal | undefined,
+  operation?: () => Promise<void>,
+  endpoint?: () => Promise<void>,
+) {
+  if (!operation && !endpoint) return undefined
+  return async () => {
+    signal?.throwIfAborted()
+    for (const guard of [operation, endpoint]) {
+      if (!guard) continue
+      await guard()
+      signal?.throwIfAborted()
+    }
   }
 }
 
@@ -111,14 +129,11 @@ export async function executePreparedRequest<T>(
             )
           }
           const options = { ...prepared.options, signal }
-          const guard = prepared.beforeDispatch
-          const beforeDispatch = guard
-            ? async () => {
-                signal?.throwIfAborted()
-                await guard()
-                signal?.throwIfAborted()
-              }
-            : undefined
+          const beforeDispatch = composeDispatchGuards(
+            signal,
+            request.beforeDispatch,
+            prepared.beforeDispatch,
+          )
 
           return await run({
             options,

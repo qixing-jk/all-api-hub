@@ -729,6 +729,21 @@ async function fetchViaTempWindow<TResult>(
     cookieStoreId: context.cookieStoreId,
   }
 
+  // A page can hand off a saved read, never a mutation or an arbitrary local hook.
+  const replaySafe = isReplaySafeRemoteFetch(
+    fetchOptions,
+    context.operationSemantics,
+  )
+  const guard = context.beforeDispatch
+  const remoteRead =
+    !backgroundProtectionBypassExecutor && replaySafe
+      ? context.savedRead
+      : undefined
+  if (remoteRead && guard) {
+    payload.savedReadFingerprint = await remoteRead.fingerprint(requestId)
+    await guard()
+  }
+
   logger.debug("Using temp window fetch fallback", {
     endpoint: context.endpoint,
     url: context.url,
@@ -737,10 +752,6 @@ async function fetchViaTempWindow<TResult>(
   const lifecycle = context.transportLifecycleObserver
     ? observeRemoteFetchLifecycle(requestId, context.transportLifecycleObserver)
     : null
-  const replaySafe = isReplaySafeRemoteFetch(
-    fetchOptions,
-    context.operationSemantics,
-  )
   const abortSignal = fetchOptions.signal
   let hasAffirmativePreDispatchEvidence = false
   const disposeLifecycle = () => lifecycle?.dispose()
@@ -753,23 +764,26 @@ async function fetchViaTempWindow<TResult>(
   abortSignal?.addEventListener("abort", disposeAfterAbort, { once: true })
   let response: TempWindowFetch
   let guardRejected: { error: unknown } | undefined
-  const guard = context.beforeDispatch
-  const localHooks = guard
-    ? {
-        beforeFetchDispatch: async () => {
-          try {
-            await guard()
-          } catch (error) {
-            guardRejected = { error }
-            throw error
-          }
-        },
-      }
-    : undefined
+  const localHooks =
+    guard && !remoteRead
+      ? {
+          beforeFetchDispatch: async () => {
+            try {
+              await guard()
+            } catch (error) {
+              guardRejected = { error }
+              throw error
+            }
+          },
+        }
+      : undefined
   try {
     let remoteResponse: unknown
     try {
-      remoteResponse = await tempWindowFetch(payload, localHooks)
+      const result = await tempWindowFetch(payload, localHooks)
+      if (remoteRead && result?.savedReadSuperseded === true)
+        remoteRead.supersede()
+      remoteResponse = result
     } catch (error) {
       if (guardRejected) throw guardRejected.error
       if (!replaySafe && !isMessageReceiverUnavailableError(error)) {

@@ -63,6 +63,7 @@ const createVoApiV2Request = (): ApiServiceAccountRequest => ({
   directRequestReason: API_DIRECT_REQUEST_REASONS.Passive,
   baseUrl: "https://example.invalid",
   accountId: "account-1",
+  allowAccountCredentialRecovery: true,
   siteType: SITE_TYPES.VO_API_V2,
   auth: {
     authType: AuthTypeEnum.AccessToken,
@@ -550,6 +551,25 @@ describe("apiService VoAPI v2", () => {
     })
   })
 
+  it.each([false, undefined])(
+    "does not recover a draft or excluded request (admission %s)",
+    async (admission) => {
+      server.use(
+        http.get("https://example.invalid/api/user/info", () =>
+          HttpResponse.json({ code: 2, data: null, msg: "Auth expire" }),
+        ),
+      )
+      expect(
+        await refreshAccountData({
+          ...createVoApiV2Request(),
+          includeTodayCashflow: false,
+          allowAccountCredentialRecovery: admission,
+        }),
+      ).toMatchObject({ success: false })
+      expect(mockResyncVoApiV2AuthToken).not.toHaveBeenCalled()
+    },
+  )
+
   it("passes temp-window source to dashboard JWT resync after auth expiry", async () => {
     const authorizations: (string | null)[] = []
     mockResyncVoApiV2AuthToken.mockResolvedValueOnce({
@@ -618,6 +638,7 @@ describe("apiService VoAPI v2", () => {
       TEMP_WINDOW_REQUEST_SOURCES.Popup,
       undefined,
       "7",
+      { incognito: false, defaultCookieStoreOnly: true },
     )
   })
 
@@ -670,6 +691,7 @@ describe("apiService VoAPI v2", () => {
       undefined,
       undefined,
       "7",
+      { incognito: false, defaultCookieStoreOnly: true },
     )
   })
 
