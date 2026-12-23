@@ -835,6 +835,47 @@ describe("detectSiteType", () => {
         },
       )
 
+      it("does not treat a versioned status display name as evidence for a different adapter when the title fails", async () => {
+        server.use(
+          http.get("https://example.com", () => HttpResponse.error()),
+          http.get("https://example.com/api/status", () =>
+            HttpResponse.json(
+              { success: true, data: { system_name: "One API" } },
+              { headers: { "X-New-Api-Version": "v1" } },
+            ),
+          ),
+          http.get("https://example.com/api/user/self", () =>
+            HttpResponse.json(
+              { success: false, message: "Missing X-ModelFlare-User" },
+              { status: 401 },
+            ),
+          ),
+        )
+        await expect(getAccountSiteType("https://example.com")).resolves.toBe(
+          SITE_TYPES.MODELFLARE,
+        )
+      })
+
+      it("defers anonymous title recovery when an existing tab can retry with browser assistance", async () => {
+        const identity = vi.fn(() => HttpResponse.error())
+        server.use(
+          http.get("https://example.com", () => HttpResponse.error()),
+          http.get("https://example.com/api/status", () =>
+            HttpResponse.json(
+              { success: true, data: { system_name: "Portal" } },
+              { headers: { "X-New-Api-Version": "v1" } },
+            ),
+          ),
+          http.get("https://example.com/api/user/self", identity),
+        )
+        await expect(
+          getAccountSiteType("https://example.com", undefined, undefined, {
+            deferTitleRecovery: true,
+          }),
+        ).resolves.toBe(SITE_TYPES.UNKNOWN)
+        expect(identity).not.toHaveBeenCalled()
+      })
+
       it("does not select a failed-title adapter from an unsigned name before a signed identity", async () => {
         server.use(
           http.get("https://example.com", () => HttpResponse.error()),

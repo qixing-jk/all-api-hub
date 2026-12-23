@@ -40,7 +40,9 @@ export async function autoDetectFromExistingTab(
   // An authorized title probe opens a temporary page, so keep reusable-tab
   // detection direct unless the site's protection prevents classification.
   try {
-    siteType = await getAccountSiteType(url, undefined, isCurrent)
+    siteType = await getAccountSiteType(url, undefined, isCurrent, {
+      deferTitleRecovery: Boolean(protectionBypassExecution),
+    })
   } catch (error) {
     if (!protectionBypassExecution) throw error
     siteType = SITE_TYPES.UNKNOWN

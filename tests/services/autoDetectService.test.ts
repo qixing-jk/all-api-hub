@@ -664,6 +664,7 @@ describe("autoDetectSmart", () => {
       "https://example.invalid",
       undefined,
       undefined,
+      { deferTitleRecovery: true },
     )
     expect(mockGetAccountSiteType).toHaveBeenCalledWith(
       "https://example.invalid",
@@ -729,6 +730,7 @@ describe("autoDetectSmart", () => {
         "https://example.invalid",
         undefined,
         undefined,
+        { deferTitleRecovery: true },
       )
       if (classification !== "direct") {
         expect(mockGetAccountSiteType).toHaveBeenNthCalledWith(
@@ -920,6 +922,7 @@ describe("autoDetectSmart", () => {
         "https://example.invalid",
         undefined,
         undefined,
+        { deferTitleRecovery: true },
       )
     },
   )

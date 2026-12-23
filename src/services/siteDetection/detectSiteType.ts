@@ -499,6 +499,7 @@ export const getAccountSiteType = async (
   url: string,
   protectionBypassExecution?: ProtectionBypassExecution,
   isCurrent?: () => boolean,
+  options?: { deferTitleRecovery?: boolean },
 ): Promise<AccountSiteType> => {
   if (isAnyRouterConsole(url)) return SITE_TYPES.NEW_API
 
@@ -557,10 +558,8 @@ export const getAccountSiteType = async (
   }
 
   const identifyingTextSiteType = matchFirstIdentifyingText(
-    // A display name alone cannot establish a protocol after a title failure.
-    useStatusBody && (!needsRecovery || publicSiteStatus.identifiesNewApi)
-      ? publicSiteStatus.systemName
-      : undefined,
+    // A version header identifies a protocol, not the fork named by its branding.
+    needsRecovery ? undefined : publicSiteStatus.systemName,
     "value" in title ? title.value : undefined,
   )
   if (publicSiteStatus.identifiesShellApi) {
@@ -583,7 +582,9 @@ export const getAccountSiteType = async (
     )
   }
 
-  // A failed title only warrants a direct anonymous probe, without browser recovery.
+  // Let the reusable-tab caller try its authorized title lookup before
+  // committing to a generic signature. Only the final pass probes identity.
+  if (options?.deferTitleRecovery) return SITE_TYPES.UNKNOWN
   const siteType = await detectNewApiFamilySiteType(
     url,
     publicSiteStatus.identifiesNewApi,
