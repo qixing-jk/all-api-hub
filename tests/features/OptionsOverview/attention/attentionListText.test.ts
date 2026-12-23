@@ -8,7 +8,10 @@ import {
   getAttentionSeverityLabel,
   getAttentionTitle,
 } from "~/features/OptionsOverview/attention/attentionListText"
-import { OPTIONS_OVERVIEW_ATTENTION_KINDS } from "~/features/OptionsOverview/ids"
+import {
+  OPTIONS_OVERVIEW_ATTENTION_KINDS,
+  OPTIONS_OVERVIEW_SEVERITIES,
+} from "~/features/OptionsOverview/ids"
 import type { OptionsOverviewAttentionItem } from "~/features/OptionsOverview/types"
 
 const target = { menuItemId: "account" } as const
@@ -21,7 +24,7 @@ function createAttentionItem(
     id: item.kind,
     kind: item.kind,
     category: item.category ?? "accounts",
-    severity: item.severity ?? "info",
+    severity: item.severity ?? OPTIONS_OVERVIEW_SEVERITIES.Info,
     titleOptions: item.titleOptions,
     descriptionOptions: item.descriptionOptions,
     target,
@@ -196,6 +199,25 @@ describe("attention list text helpers", () => {
     )
   })
 
+  it("pairs the unrecognized account count with guidance and a filter action", () => {
+    const t = vi.fn((key: string) => key) as unknown as TFunction
+    const item = createAttentionItem({
+      kind: OPTIONS_OVERVIEW_ATTENTION_KINDS.siteTypeUnknownGroup,
+      titleOptions: { total: 3 },
+    })
+    getAttentionTitle(item, t)
+    expect(t).toHaveBeenCalledWith(
+      "optionsOverview:attention.siteTypeUnknownGroup.title",
+      { count: 3 },
+    )
+    expect(getAttentionDescription(item, t)).toBe(
+      "optionsOverview:attention.siteTypeUnknown.info",
+    )
+    expect(getAttentionActionLabel(item, t)).toBe(
+      "optionsOverview:attention.actions.filterUnknown",
+    )
+  })
+
   it("forwards aggregate attention totals as plural counts", () => {
     const t = vi.fn((key: string) => key) as unknown as TFunction
 
@@ -257,10 +279,20 @@ describe("attention list text helpers", () => {
       getAttentionDescription(
         createAttentionItem({
           kind: OPTIONS_OVERVIEW_ATTENTION_KINDS.siteTypeUnknown,
+          severity: OPTIONS_OVERVIEW_SEVERITIES.Warning,
         }),
         t,
       ),
     ).toBe("optionsOverview:attention.siteTypeUnknown.description")
+    expect(
+      getAttentionDescription(
+        createAttentionItem({
+          kind: OPTIONS_OVERVIEW_ATTENTION_KINDS.siteTypeUnknown,
+          severity: OPTIONS_OVERVIEW_SEVERITIES.Info,
+        }),
+        t,
+      ),
+    ).toBe("optionsOverview:attention.siteTypeUnknown.info")
     expect(
       getAttentionDescription(
         createAttentionItem({

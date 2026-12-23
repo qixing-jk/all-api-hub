@@ -52,7 +52,7 @@ describe("AccountSiteSection site type selection", () => {
     )
 
     expect(screen.getAllByRole("option")).toHaveLength(
-      ACCOUNT_SITE_TYPES.filter((type) => type !== SITE_TYPES.UNKNOWN).length,
+      ACCOUNT_SITE_TYPES.length,
     )
     expect(screen.getByRole("option", { name: /BananaRouter/ })).toBeVisible()
     expect(
@@ -125,29 +125,112 @@ describe("AccountSiteSection site type selection", () => {
     expect(onRestoreDetectedType).toHaveBeenCalledOnce()
   })
 
-  it("describes a mismatch against an unresolved selection", () => {
+  it("keeps both restore and re-detect available after choosing compatibility mode", async () => {
+    const onAutoDetect = vi.fn()
     renderSection({
       siteType: SITE_TYPES.UNKNOWN,
       detectedSiteType: SITE_TYPES.NEW_API,
+      detection: { onAutoDetect, siteUrl: "https://example.com" },
     })
 
     expect(
       screen.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.siteTypeDetection),
     ).toHaveTextContent("Detected New API while unknown is selected")
+    expect(
+      screen.getByRole("button", { name: "Restore detected type" }),
+    ).toBeEnabled()
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Re-detect" }))
+    expect(onAutoDetect).toHaveBeenCalledOnce()
   })
 
-  it("does not treat an unknown detected type as a suggestion", () => {
+  it("replaces restore with progress while checking a previously detected type", () => {
     renderSection({
+      siteType: SITE_TYPES.UNKNOWN,
+      highlightSiteType: true,
+      detection: {
+        onAutoDetect: vi.fn(),
+        siteUrl: "https://example.com",
+        isDetecting: true,
+      },
+    })
+    expect(
+      screen.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.siteTypeDetection),
+    ).toHaveTextContent(enAccountDialog.reDetect.detectingAnnouncement)
+    expect(
+      screen.queryByRole("button", { name: "Restore detected type" }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.siteTypeTrigger),
+    ).toHaveClass("focus:outline-2")
+  })
+
+  it("presents re-detection as progress without a warning or competing actions", () => {
+    renderSection({
+      siteType: SITE_TYPES.UNKNOWN,
+      detectedSiteType: SITE_TYPES.UNKNOWN,
+      detection: {
+        onAutoDetect: vi.fn(),
+        siteUrl: "https://example.com",
+        isDetecting: true,
+      },
+    })
+    const trigger = screen.getByTestId(
+      ACCOUNT_MANAGEMENT_TEST_IDS.siteTypeTrigger,
+    )
+    expect(trigger).toBeDisabled()
+    expect(trigger).toHaveAttribute("aria-busy", "true")
+    const progress = screen.getByTestId(
+      ACCOUNT_MANAGEMENT_TEST_IDS.siteTypeGuidance,
+    )
+    expect(progress).toHaveTextContent(
+      enAccountDialog.reDetect.detectingAnnouncement,
+    )
+    expect(progress).toHaveAttribute("data-tone", "info")
+    expect(
+      screen.queryByRole("button", { name: "Re-detect" }),
+    ).not.toBeInTheDocument()
+  })
+
+  it("offers recovery without suggesting an unknown detected type", async () => {
+    const user = userEvent.setup()
+    const onAutoDetect = vi.fn()
+    renderSection({
+      detection: { onAutoDetect, siteUrl: "https://example.com" },
       siteType: SITE_TYPES.UNKNOWN,
       detectedSiteType: SITE_TYPES.UNKNOWN,
     })
 
+    expect(
+      screen.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.siteTypeTrigger),
+    ).toHaveAccessibleName(/unrecognized/i)
+    expect(screen.getByText(/could not identify/i)).toBeVisible()
+    await user.click(screen.getByRole("button", { name: "Re-detect" }))
+    expect(onAutoDetect).toHaveBeenCalledOnce()
+    await user.click(screen.getByRole("button", { name: "Select manually" }))
+    expect(
+      screen.getByRole("option", { name: /compatibility mode/i }),
+    ).toBeVisible()
     expect(
       screen.queryByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.siteTypeDetection),
     ).not.toBeInTheDocument()
     expect(
       screen.queryByRole("button", { name: "Restore detected type" }),
     ).not.toBeInTheDocument()
+  })
+
+  it("lets users undo a manual type selection by returning to compatibility mode", async () => {
+    const user = userEvent.setup()
+    const { onSiteTypeChange } = renderSection()
+    await user.click(
+      screen.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.siteTypeTrigger),
+    )
+    const option = screen.getAllByRole("option").at(-1)!
+    expect(option).toHaveAccessibleName(/compatibility mode.*unknown/i)
+    await user.type(screen.getByRole("combobox"), "unknown")
+    await user.click(screen.getByRole("option"))
+    expect(onSiteTypeChange).toHaveBeenCalledWith(SITE_TYPES.UNKNOWN)
   })
 
   it("keeps the search prompt localized", async () => {

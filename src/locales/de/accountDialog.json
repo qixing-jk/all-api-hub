@@ -732,16 +732,25 @@
       "description": "Dieser Vorschlag basiert auf Signalen der Website. Prüfe die tatsächliche Einrichtung vor dem Speichern.",
       "title": "Als {{siteType}} erkannt"
     },
+    "keepUnknown": "Unklar (Kompatibilitätsmodus)",
     "mismatch": {
       "description": "Erkannt wurde {{detected}}, ausgewählt ist {{selected}}. Die Auswahl bestätigt weder Unterstützung noch eine erfolgreiche Einrichtung.",
       "title": "Manuelle Auswahl weicht vom Erkennungsergebnis ab"
     },
     "noResults": "Keine passenden Seitentypen gefunden.",
+    "notDetected": "Websitetyp nicht erkannt. Speichern ist möglich, aber automatischer Check-in, Schlüsselverwaltung und Modelllisten sind eventuell nicht verfügbar.",
+    "notSelected": "Speichern im Kompatibilitätsmodus ist möglich. Für weitere Funktionen den Typ erkennen lassen oder auswählen.",
+    "pending": "Nicht erkannt · Auswählen",
     "recommended": "Von der Seitenerkennung vorgeschlagen",
     "restoreDetectedType": "Erkannten Typ wiederherstellen",
+    "retryFailed": "Weiterhin nicht erkannt. Die Website erfordert eventuell eine Verifizierung. Speichern oder Typ auswählen.",
+    "savedUnknown": "Im Kompatibilitätsmodus gespeichert. Automatischer Check-in, Schlüsselverwaltung und Modelllisten sind eventuell nicht verfügbar.",
     "searchLabel": "Seitentypen suchen",
     "searchPlaceholder": "Nach Name oder ID des Website-Typs suchen",
-    "selected": "Aktuelle Auswahl"
+    "selected": "Aktuelle Auswahl",
+    "selectManually": "Manuell auswählen",
+    "unknownAria": "Websitetyp nicht erkannt. Manuell auswählen",
+    "unrecognized": "Nicht erkannt"
   },
   "teamoRouterCredentials": {
     "apiKeyScope": "Unterstützt Kontoverwaltung und Modellaufrufe und wird für Kontoanfragen bevorzugt. Schlägt die Authentifizierung fehl, können Daten mit gültigen Konsolen-Zugangsdaten desselben Kontos weiter gelesen werden. Ersetzen Sie einen abgelehnten API Key.",

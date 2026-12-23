@@ -117,6 +117,7 @@
       "ready": "Chờ thêm"
     },
     "title": "Nhập tài khoản từ dấu trang",
+    "unknownSummary_other": "Có {{count}} tài khoản chưa nhận diện được loại trang. Lọc theo loại trang trong danh sách tài khoản để kiểm tra.",
     "untitledFolder": "Thư mục chưa đặt tên"
   },
   "bulk": {
@@ -264,7 +265,8 @@
     },
     "siteType": {
       "all": "Tất cả loại trang web",
-      "placeholder": "Loại trang web"
+      "placeholder": "Loại trang web",
+      "unknown": "Chưa nhận diện (unknown)"
     },
     "summary_other": "Tổng cộng {{count}} tài khoản",
     "tagsAllLabel": "Tất cả",
@@ -508,7 +510,9 @@
       "refreshHealthStatus": "Nhấp để làm mới trạng thái sức khỏe",
       "siteType": "Loại trang",
       "status": "Trạng thái",
-      "unknown": "Không rõ"
+      "unknown": "Không rõ",
+      "unrecognized": "Chưa nhận diện",
+      "unrecognizedTooltip": "Chưa nhận diện loại trang (unknown). Điểm danh tự động và quản lý khóa có thể không khả dụng. Nhấn để dò lại hoặc chọn loại trang."
     },
     "sortMenu": "Sắp xếp theo",
     "toggleSortOrder": "Đổi thứ tự sắp xếp"

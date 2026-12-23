@@ -48,9 +48,15 @@ vi.mock("~/utils/browser/bookmarks", async (original) => ({
   ...(await original<typeof import("~/utils/browser/bookmarks")>()),
   getBrowserBookmarkTree: readBookmarks,
 }))
-vi.mock("~/features/AccountManagement/bookmarkImport/importAccounts", () => ({
-  runBookmarkAccountImport: importAccounts,
-}))
+vi.mock(
+  "~/features/AccountManagement/bookmarkImport/importAccounts",
+  async (original) => ({
+    ...(await original<
+      typeof import("~/features/AccountManagement/bookmarkImport/importAccounts")
+    >()),
+    runBookmarkAccountImport: importAccounts,
+  }),
+)
 vi.mock("~/services/productAnalytics/actions", async (original) => ({
   ...(await original<typeof import("~/services/productAnalytics/actions")>()),
   startProductAnalyticsAction: startAnalytics,

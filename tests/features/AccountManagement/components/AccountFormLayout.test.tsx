@@ -42,6 +42,41 @@ async function renderScrollableForm(options?: { focusSection?: "check-in" }) {
 describe("AccountFormLayout navigation", () => {
   afterEach(() => vi.restoreAllMocks())
 
+  it("focuses the site type selector and scrolls just enough to reveal it", async () => {
+    const form = (focusSection?: "site-info") => (
+      <div data-slot="modal-body">
+        <AccountFormLayout continuous focusSection={focusSection}>
+          <section id="account-form-site-info" data-account-form-section>
+            <h3 tabIndex={-1}>Site</h3>
+            <button type="button" data-site-type-trigger>
+              Site type
+            </button>
+          </section>
+        </AccountFormLayout>
+      </div>
+    )
+    const view = render(form())
+    const trigger = await screen.findByRole("button", { name: "Site type" })
+    const scroller = trigger.closest<HTMLElement>('[data-slot="modal-body"]')!
+    scroller.scrollTo = vi.fn()
+    Object.defineProperties(scroller, {
+      clientHeight: { value: 300 },
+      scrollHeight: { value: 1000 },
+    })
+    vi.spyOn(scroller, "getBoundingClientRect").mockReturnValue({
+      top: 0,
+      bottom: 300,
+    } as DOMRect)
+    vi.spyOn(trigger, "getBoundingClientRect").mockReturnValue({
+      bottom: 400,
+    } as DOMRect)
+    view.rerender(form("site-info"))
+    expect(trigger).toHaveFocus()
+    expect(scroller.scrollTo).toHaveBeenCalledWith(
+      expect.objectContaining({ top: 112 }),
+    )
+  })
+
   it("selects an available section when the active login section disappears", async () => {
     Element.prototype.scrollTo = vi.fn()
     const form = (hasAccountLogin: boolean) => (

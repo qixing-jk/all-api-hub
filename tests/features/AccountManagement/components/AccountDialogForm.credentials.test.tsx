@@ -841,8 +841,10 @@ describe("AccountDialog AccountForm", () => {
       expect(props.onUserIdChange).toHaveBeenCalledWith("team_a"),
     )
   })
-  it("uses the shared site-type glyph for the platform selector", async () => {
-    render(<AccountForm {...createProps()} continuous />)
+  it("uses the shared site-type glyph for a known platform", async () => {
+    const props = createProps()
+    props.draft.siteType = SITE_TYPES.NEW_API
+    render(<AccountForm {...props} continuous />)
     expect(
       (
         await screen.findByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.siteTypeTrigger)

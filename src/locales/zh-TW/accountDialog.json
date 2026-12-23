@@ -732,16 +732,25 @@
       "description": "此建議根據站點訊號產生。儲存前請確認站點的實際設定。",
       "title": "識別為 {{siteType}}"
     },
+    "keepUnknown": "暫不確定（相容模式）",
     "mismatch": {
       "description": "識別結果為{{detected}}，目前選擇為{{selected}}。選擇類型不代表已驗證支援或設定成功。",
       "title": "手動選擇與識別類型不同"
     },
     "noResults": "找不到符合的站點類型。",
+    "notDetected": "無法辨識網站類型。可先儲存，但自動簽到、金鑰管理和模型清單可能無法使用。",
+    "notSelected": "可先以相容模式儲存。建議辨識或手動選擇類型，以使用更多功能。",
+    "pending": "未辨識（待選擇）",
     "recommended": "站點識別建議",
     "restoreDetectedType": "還原識別類型",
+    "retryFailed": "仍無法辨識，網站可能需要驗證。可先儲存或手動選擇。",
+    "savedUnknown": "已以相容模式儲存，自動簽到、金鑰管理和模型清單可能無法使用。",
     "searchLabel": "搜尋站點類型",
     "searchPlaceholder": "依名稱或 ID 搜尋站點類型",
-    "selected": "目前選擇"
+    "selected": "目前選擇",
+    "selectManually": "手動選擇",
+    "unknownAria": "網站類型未辨識，點擊手動選擇",
+    "unrecognized": "未辨識"
   },
   "teamoRouterCredentials": {
     "apiKeyScope": "支援帳號管理和模型呼叫，帳號請求優先使用此 API Key。驗證失敗時，可用同一帳號的有效控制台憑據繼續讀取資料；請更新失效的 API Key。",

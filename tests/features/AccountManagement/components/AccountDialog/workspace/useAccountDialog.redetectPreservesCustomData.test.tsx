@@ -1083,6 +1083,54 @@ describe("useAccountDialog re-detect preservation", () => {
     })
   })
 
+  it("preserves a custom check-in URL across a failed retry and recovery in Add mode", async () => {
+    const data = {
+      username: "detected-user",
+      accessToken: "detected-token",
+      userId: "7",
+      exchangeRate: 7,
+      siteName: "Gateway",
+      siteType: SITE_TYPES.UNKNOWN,
+      checkIn: buildCheckInConfig(),
+    }
+    mockAutoDetectAccount
+      .mockResolvedValueOnce({ success: true, data })
+      .mockResolvedValueOnce({ success: false, message: "offline" })
+      .mockResolvedValueOnce({
+        success: true,
+        data: { ...data, siteType: SITE_TYPES.NEW_API },
+      })
+    const { result } = renderHook(() =>
+      useAccountDialog({
+        mode: DIALOG_MODES.ADD,
+        isOpen: true,
+        onClose: vi.fn(),
+        onSuccess: vi.fn(),
+      }),
+    )
+    await waitFor(() => expect(result.current).toBeTruthy())
+    const detect = () =>
+      act(async () => {
+        await result.current.handlers.handleAutoDetect()
+      })
+    act(() => result.current.setters.setUrl("https://gateway.example.com"))
+    await detect()
+    expect(result.current.state.isDetected).toBe(true)
+    const url = "https://gateway.example.com/custom-check-in"
+    act(() =>
+      result.current.setters.setCheckIn({
+        ...result.current.state.checkIn,
+        customCheckIn: { ...result.current.state.checkIn.customCheckIn, url },
+      }),
+    )
+    await detect()
+    expect(result.current.state.isDetected).toBe(false)
+    expect(result.current.state.checkIn.customCheckIn?.url).toBe(url)
+    await detect()
+    expect(result.current.state.siteType).toBe(SITE_TYPES.NEW_API)
+    expect(result.current.state.checkIn.customCheckIn?.url).toBe(url)
+  })
+
   it("prefills detected check-in support on the first add-account auto-detect", async () => {
     mockAutoDetectAccount.mockResolvedValueOnce({
       success: true,
@@ -2206,6 +2254,36 @@ describe("useAccountDialog re-detect preservation", () => {
     expect(result.current.state.duplicateAccountWarning.isOpen).toBe(false)
     expect(result.current.state.isDetecting).toBe(false)
     expect(result.current.state).toMatchObject(expected)
+  })
+
+  it("clears a failed detection only when the normalized site URL changes", async () => {
+    const detailedError = {
+      type: AutoDetectErrorType.UNKNOWN,
+      message: "Unable to identify the gateway",
+    }
+    mockAutoDetectAccount.mockResolvedValueOnce({
+      success: false,
+      detailedError,
+    })
+    const { result } = renderHook(() =>
+      useAccountDialog({
+        mode: DIALOG_MODES.ADD,
+        isOpen: true,
+        onClose: vi.fn(),
+      }),
+    )
+    await waitFor(() => expect(result.current.state).toBeTruthy())
+    const url = "https://gateway.example.org"
+    act(() => result.current.handlers.handleUrlChange(url))
+    await act(() => result.current.handlers.handleAutoDetect())
+    expect(result.current.state.detectionError).toEqual(detailedError)
+
+    act(() => result.current.handlers.handleUrlChange(`${url}/console`))
+    expect(result.current.state.detectionError).toEqual(detailedError)
+    act(() =>
+      result.current.handlers.handleUrlChange("https://other.example.org"),
+    )
+    expect(result.current.state.detectionError).toBeNull()
   })
 
   it.each([

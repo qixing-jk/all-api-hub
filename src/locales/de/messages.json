@@ -197,6 +197,9 @@
       "shareSnapshotAccountDisabled": "Dieses Konto ist deaktiviert",
       "shareSnapshotNoEnabledAccounts": "Keine aktivierten Konten zum Teilen"
     },
+    "info": {
+      "siteTypeResolved": "Der Website-Typ für {{name}} ist jetzt {{siteType}}."
+    },
     "loading": {
       "refreshingAccount": "{{accountName}} wird aktualisiert..."
     },
@@ -244,6 +247,8 @@
     "accessTokenRequired": "Vercel AI Gateway benötigt ein Vercel-Zugriffstoken für das Team, dem das Gateway gehört."
   },
   "warnings": {
+    "accountSavedUnknown": "{{name}} gespeichert. Der Websitetyp wurde nicht erkannt. Einige Funktionen sind eventuell nicht verfügbar.",
+    "accountSavedUnknownWithoutData": "{{name}} gespeichert. Websitetyp nicht erkannt, Guthaben, Kontingent und Verbrauch nicht abgerufen. Später aktualisieren oder Konto bearbeiten.",
     "accountSavedWithoutDataRefresh": "Konto gespeichert, aber der aktuelle Kontostand, das Kontingent und die heutige Nutzung konnten nicht abgerufen werden. Die aktuellen Werte können Platzhalter sein. Aktualisieren Sie dieses Konto später über die Kontoliste.",
     "accountUpdatedWithoutDataRefresh": "Kontoeinstellungen wurden gespeichert, aber der aktuelle Kontostand, das Kontingent und die heutige Nutzung konnten nicht aktualisiert werden. Die aktuellen Werte sind möglicherweise noch veraltet. Aktualisieren Sie dieses Konto später über die Kontoliste."
   },

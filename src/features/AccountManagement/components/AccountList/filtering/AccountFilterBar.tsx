@@ -15,6 +15,7 @@ import {
   SelectValue,
 } from "~/components/ui"
 import { ACCOUNT_LIST_ALL_FILTER_VALUE } from "~/features/AccountManagement/components/AccountList/filtering/accountListFilters"
+import { ACCOUNT_MANAGEMENT_TEST_IDS } from "~/features/AccountManagement/testIds"
 import { cn } from "~/lib/utils"
 
 export interface AccountFilterSelectOption {
@@ -76,20 +77,20 @@ export default function AccountFilterBar({
         <SelectTrigger
           size="sm"
           className={cn(
-            "border-border hover:bg-surface-subtle gap-y-density-1-5 min-h-(--density-control-lg) w-full min-w-0 gap-x-1.5 rounded-md bg-transparent px-2 shadow-none data-[size=sm]:min-h-(--density-control-lg) [&_[data-slot='select-value']]:min-w-0 [&_[data-slot='select-value']]:flex-1 [&_[data-slot='select-value']]:overflow-hidden [&_[data-slot='select-value']>div]:min-w-0 [@container(min-width:40rem)]:data-[size=sm]:min-h-(--density-control)",
+            "min-h-(--density-control-lg) w-full min-w-0 gap-x-1.5 gap-y-density-1-5 rounded-md border-border bg-transparent px-2 shadow-none hover:bg-surface-subtle data-[size=sm]:min-h-(--density-control-lg) [&_[data-slot='select-value']]:min-w-0 [&_[data-slot='select-value']]:flex-1 [&_[data-slot='select-value']]:overflow-hidden [&_[data-slot='select-value']>div]:min-w-0 [@container(min-width:40rem)]:data-[size=sm]:min-h-(--density-control)",
             value !== ACCOUNT_LIST_ALL_FILTER_VALUE &&
               "border-primary-soft-border bg-primary-soft text-primary-soft-foreground",
           )}
           title={selectedLabel}
           data-testid={testId}
         >
-          <div className="gap-y-density-1-5 flex min-w-0 flex-1 items-center gap-x-1.5">
-            <span className="text-muted-foreground flex size-4 shrink-0 items-center justify-center">
+          <div className="flex min-w-0 flex-1 items-center gap-x-1.5 gap-y-density-1-5">
+            <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground">
               <Icon className="size-3.5" />
             </span>
             <SelectValue
               placeholder={placeholder}
-              className="text-secondary-foreground min-w-0 flex-1 truncate text-xs"
+              className="min-w-0 flex-1 truncate text-xs text-secondary-foreground"
             >
               {selectedLabel}
             </SelectValue>
@@ -102,10 +103,10 @@ export default function AccountFilterBar({
               value={option.value}
               data-count={option.count}
             >
-              <div className="gap-y-density-3 flex w-full min-w-0 items-center gap-x-3">
+              <div className="flex w-full min-w-0 items-center gap-x-3 gap-y-density-3">
                 <span className="min-w-0 flex-1 truncate">{option.label}</span>
                 {typeof option.count === "number" && (
-                  <span className="text-muted-foreground shrink-0 text-xs">
+                  <span className="shrink-0 text-xs text-muted-foreground">
                     {option.count}
                   </span>
                 )}
@@ -118,13 +119,13 @@ export default function AccountFilterBar({
   }
 
   return (
-    <div className="gap-y-density-2 grid grid-cols-2 gap-x-2 [@container(min-width:40rem)]:grid-cols-4">
+    <div className="grid grid-cols-2 gap-x-2 gap-y-density-2 [@container(min-width:40rem)]:grid-cols-4">
       {renderSelect(
         siteTypeValue,
         t("filter.siteType.placeholder"),
         siteTypeOptions,
         onSiteTypeChange,
-        "account-filter-site-type",
+        ACCOUNT_MANAGEMENT_TEST_IDS.siteTypeFilter,
         AccountSiteTypeIcon,
       )}
       {renderSelect(

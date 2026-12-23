@@ -83,6 +83,7 @@ const headerSurface =
 /** Props used to coordinate account-management page actions with provider-owned dialogs. */
 interface AccountManagementContentProps {
   searchQuery?: string
+  initialSiteTypeFilter?: string
   routeAction?: string
   routeAccountId?: string
   routeFocusSection?: string
@@ -96,6 +97,7 @@ interface AccountManagementContentProps {
  */
 function AccountManagementContent({
   searchQuery,
+  initialSiteTypeFilter,
   routeAction,
   routeAccountId,
   routeFocusSection,
@@ -355,7 +357,7 @@ function AccountManagementContent({
 
   return (
     <div
-      className="py-density-4 sm:py-density-6 flex flex-col px-4 sm:px-6"
+      className="flex flex-col px-4 py-density-4 sm:px-6 sm:py-density-6"
       data-page-motion-wait-for={
         displayData.length > 0 ? "[data-page-motion-ready-item]" : undefined
       }
@@ -498,6 +500,7 @@ function AccountManagementContent({
       <div className="flex flex-col">
         <AccountList
           initialSearchQuery={searchQuery}
+          initialSiteTypeFilter={initialSiteTypeFilter}
           onAddAccount={openAddAccount}
         />
       </div>
@@ -562,6 +565,9 @@ function AccountManagement({
     >
       <AccountManagementContent
         searchQuery={routeParams?.search}
+        initialSiteTypeFilter={
+          routeParams?.[ACCOUNT_MANAGEMENT_ROUTE_PARAMS.SiteTypeFilter]
+        }
         routeAction={routeParams?.[ACCOUNT_MANAGEMENT_ROUTE_PARAMS.Action]}
         routeAccountId={
           routeParams?.[ACCOUNT_MANAGEMENT_ROUTE_PARAMS.AccountId]

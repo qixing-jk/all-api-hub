@@ -119,6 +119,8 @@
       "ready": "To add"
     },
     "title": "Import accounts from bookmarks",
+    "unknownSummary_one": "{{count}} account has an unrecognized site type. Filter by site type in Accounts to review it.",
+    "unknownSummary_other": "{{count}} accounts have unrecognized site types. Filter by site type in Accounts to review them.",
     "untitledFolder": "Untitled folder"
   },
   "bulk": {
@@ -279,7 +281,8 @@
     },
     "siteType": {
       "all": "All site types",
-      "placeholder": "Site type"
+      "placeholder": "Site type",
+      "unknown": "Unrecognized (unknown)"
     },
     "summary_one": "{{count}} account",
     "summary_other": "{{count}} accounts",
@@ -539,7 +542,9 @@
       "refreshHealthStatus": "Click to refresh health status",
       "siteType": "Site type",
       "status": "Status",
-      "unknown": "Unknown"
+      "unknown": "Unknown",
+      "unrecognized": "Unrecognized",
+      "unrecognizedTooltip": "Unrecognized site type (unknown). Auto check-in and key management may be unavailable. Click to detect again or select a type."
     },
     "sortMenu": "Sort by",
     "toggleSortOrder": "Toggle sort order"

@@ -3,16 +3,20 @@ import { useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { LdohIcon } from "~/components/icons/LdohIcon"
+import { HelpHintIcon } from "~/components/icons/productIcons"
 import { WorkflowTransitionIcon } from "~/components/icons/WorkflowTransitionIcon"
 import Tooltip from "~/components/Tooltip"
 import { Badge, BodySmall, Button, IconButton } from "~/components/ui"
+import { isUnknownAccountSiteType } from "~/constants/siteType"
 import { useAccountActionsContext } from "~/features/AccountManagement/actions/AccountActionsContext"
+import { ACCOUNT_FORM_SECTIONS } from "~/features/AccountManagement/components/AccountDialog/form/accountFormSections"
 import type { SearchResultWithHighlight } from "~/features/AccountManagement/components/AccountList/filtering/useAccountSearch"
 import { SiteInfoCheckInIndicators } from "~/features/AccountManagement/components/AccountList/rows/SiteInfoCheckInIndicators"
 import { SiteInfoDetails } from "~/features/AccountManagement/components/AccountList/rows/SiteInfoDetails"
 import { SiteInfoHealthIndicator } from "~/features/AccountManagement/components/AccountList/rows/SiteInfoHealthIndicator"
 import { SiteInfoHighlightedText } from "~/features/AccountManagement/components/AccountList/rows/SiteInfoHighlightedText"
 import { useAccountDataContext } from "~/features/AccountManagement/data/AccountDataContext"
+import { useAccountDialogActions } from "~/features/AccountManagement/dialogs/useDialogStateContext"
 import { ACCOUNT_MANAGEMENT_TEST_IDS } from "~/features/AccountManagement/testIds"
 import { useLdohSiteLookupContext } from "~/features/LdohSiteLookup/hooks/LdohSiteLookupContext"
 import toast from "~/lib/notify"
@@ -89,6 +93,7 @@ export default function SiteInfo({
   const isRefreshLocked = isRefreshing || activeRefreshTarget !== null
   const isAccountDisabled = site.disabled === true
   const ldohSearchUrl = getLdohSearchUrlForAccountUrl(site.baseUrl)
+  const { openEditAccount } = useAccountDialogActions()
   const siteTypeLabel = t("list.site.siteType")
   const openSiteTooltip =
     site.name && site.name.trim() !== (site.baseUrl ?? "").trim()
@@ -214,18 +219,49 @@ export default function SiteInfo({
                 {t("list.site.disabled")}
               </Badge>
             )}
-            <Tooltip
-              content={`${siteTypeLabel}: ${site.siteType}`}
-              position="top"
-            >
-              <Badge
-                variant="secondary"
-                size="sm"
-                className="max-w-[10rem] shrink-0 truncate whitespace-nowrap"
+            {isUnknownAccountSiteType(site.siteType) ? (
+              <Tooltip
+                anchorAsChild
+                position="top"
+                positionStrategy="fixed"
+                portalContainer={document.body}
+                className="max-w-[min(20rem,calc(100vw-4rem))] opacity-100"
+                content={t("list.site.unrecognizedTooltip")}
               >
-                {site.siteType}
-              </Badge>
-            </Tooltip>
+                <Badge
+                  asChild
+                  variant={isAccountDisabled ? "secondary" : "warning"}
+                  size="sm"
+                  className="border-dashed border-current/50 whitespace-nowrap"
+                >
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      openEditAccount(site, {
+                        focusSection: ACCOUNT_FORM_SECTIONS.SITE_INFO,
+                      })
+                    }}
+                  >
+                    <HelpHintIcon aria-hidden="true" />
+                    {t("list.site.unrecognized")}
+                  </button>
+                </Badge>
+              </Tooltip>
+            ) : (
+              <Tooltip
+                content={`${siteTypeLabel}: ${site.siteType}`}
+                position="top"
+              >
+                <Badge
+                  variant="secondary"
+                  size="sm"
+                  className="max-w-[10rem] shrink-0 truncate whitespace-nowrap"
+                >
+                  {site.siteType}
+                </Badge>
+              </Tooltip>
+            )}
           </div>
 
           <div className="flex min-w-0 items-center gap-x-0.5 gap-y-density-1 sm:gap-x-1 @max-sm/account-row:order-first @max-sm/account-row:min-h-6 @max-sm/account-row:w-full">

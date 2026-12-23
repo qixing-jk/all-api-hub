@@ -124,6 +124,9 @@
       "ready": "A adicionar"
     },
     "title": "Importar contas de favoritos",
+    "unknownSummary_one": "{{count}} conta com tipo de site não identificado. Filtre por tipo em Contas para conferir.",
+    "unknownSummary_many": "{{count}} contas com tipo de site não identificado. Filtre por tipo em Contas para conferir.",
+    "unknownSummary_other": "{{count}} contas com tipo de site não identificado. Filtre por tipo em Contas para conferir.",
     "untitledFolder": "Pasta sem título"
   },
   "bulk": {
@@ -297,7 +300,8 @@
     },
     "siteType": {
       "all": "Todos os tipos de site",
-      "placeholder": "Tipo de site"
+      "placeholder": "Tipo de site",
+      "unknown": "Não identificado (unknown)"
     },
     "summary_one": "{{count}} conta",
     "summary_many": "{{count}} contas",
@@ -573,7 +577,9 @@
       "refreshHealthStatus": "Clique para atualizar o status de saúde",
       "siteType": "Tipo de site",
       "status": "Status",
-      "unknown": "Desconhecido"
+      "unknown": "Desconhecido",
+      "unrecognized": "Não identificado",
+      "unrecognizedTooltip": "Tipo de site não identificado (unknown). O check-in automático e o gerenciamento de chaves podem ficar indisponíveis. Clique para detectar ou selecionar o tipo."
     },
     "sortMenu": "Ordenar por",
     "toggleSortOrder": "Alternar ordem"

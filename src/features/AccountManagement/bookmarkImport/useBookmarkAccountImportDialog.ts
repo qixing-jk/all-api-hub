@@ -4,13 +4,17 @@ import {
   buildBookmarkAccountImportCandidates,
   summarizeBookmarkAccountImportScan,
 } from "~/features/AccountManagement/bookmarkImport/candidates"
-import { runBookmarkAccountImport } from "~/features/AccountManagement/bookmarkImport/importAccounts"
-import type {
-  BookmarkAccountImportCandidate,
-  BookmarkAccountImportProgress,
-  BookmarkAccountImportRowResult,
-  BookmarkAccountImportRunResult,
-  BookmarkAccountImportScanSummary,
+import {
+  runBookmarkAccountImport,
+  summarizeBookmarkAccountImport,
+} from "~/features/AccountManagement/bookmarkImport/importAccounts"
+import {
+  BOOKMARK_IMPORT_ROW_STATUS,
+  type BookmarkAccountImportCandidate,
+  type BookmarkAccountImportProgress,
+  type BookmarkAccountImportRowResult,
+  type BookmarkAccountImportRunResult,
+  type BookmarkAccountImportScanSummary,
 } from "~/features/AccountManagement/bookmarkImport/types"
 import { useAccountDataContext } from "~/features/AccountManagement/data/AccountDataContext"
 import { useAccountDialogActions } from "~/features/AccountManagement/dialogs/useDialogStateContext"
@@ -410,7 +414,7 @@ export function useBookmarkAccountImportDialog(
       if (stage !== (retryFailed ? "results" : "review")) return
       const failedIds = new Set(
         result.rows
-          .filter((row) => row.status === "failed")
+          .filter((row) => row.status === BOOKMARK_IMPORT_ROW_STATUS.Failed)
           .map((row) => row.candidateId),
       )
       const importCandidates = retryFailed
@@ -474,12 +478,10 @@ export function useBookmarkAccountImportDialog(
         const rows = result.rows.map(
           (row) => retriedRows.get(row.candidateId) ?? row,
         )
-        displayedResult = {
+        displayedResult = summarizeBookmarkAccountImport(
           rows,
-          successCount: rows.filter((row) => row.status === "success").length,
-          failureCount: rows.filter((row) => row.status === "failed").length,
-          skippedCount: result.skippedCount,
-        }
+          result.skippedCount,
+        )
       }
       setResult(displayedResult)
 
@@ -556,7 +558,7 @@ export function useBookmarkAccountImportDialog(
 
   const openFailedAddAccount = useCallback(
     (row: BookmarkAccountImportRowResult) => {
-      if (row.status !== "failed") return
+      if (row.status !== BOOKMARK_IMPORT_ROW_STATUS.Failed) return
       openAddAccount({
         source: BOOKMARK_IMPORT_ADD_ACCOUNT_PREFILL_SOURCE,
         siteUrl: row.url,

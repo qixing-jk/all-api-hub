@@ -19,15 +19,17 @@ import {
   type AccountDialogPhase,
 } from "./models"
 
+export interface AutoDetectPresentation {
+  idleLabel: string
+  pendingLabel: string
+  reDetectLabel?: string
+  multiline?: boolean
+}
+
 interface ActionButtonsProps {
   mode: DialogMode
   url: string
-  autoDetectPresentation?: {
-    idleLabel: string
-    pendingLabel: string
-    reDetectLabel?: string
-    multiline?: boolean
-  }
+  autoDetectPresentation?: AutoDetectPresentation
   phase: AccountDialogPhase
   formSource: AccountDialogFormSource
   isDetecting: boolean
@@ -91,6 +93,12 @@ export default function ActionButtons({
   const managedSiteLabel = getManagedSiteLabel(t, managedSiteType)
   const canAutoConfigure = isFormValid && !isSubmissionBlocked
   const canSubmit = !isSubmissionBlocked && (isFormValid || hasValidationIssues)
+  const detectionStatusId = isDetecting
+    ? "account-dialog-detection-save-status"
+    : undefined
+  const detectionStatus = isDetecting
+    ? t("accountDialog:reDetect.saveDisabledWhileDetecting")
+    : undefined
   const autoConfigTitle = canAutoConfigure
     ? t("accountDialog:actions.autoConfigTitle", {
         managedSite: managedSiteLabel,
@@ -231,14 +239,15 @@ export default function ActionButtons({
         <Button
           type="button"
           onClick={onAutoConfig}
-          disabled={!canAutoConfigure || isSaving}
+          disabled={!canAutoConfigure || isSaving || isDetecting}
+          aria-describedby={detectionStatusId}
           loading={isAutoConfiguring}
           className="w-full sm:w-auto"
           data-testid={ACCOUNT_MANAGEMENT_TEST_IDS.autoConfigButton}
           aria-label={t("accountDialog:actions.autoConfigAriaLabel", {
             managedSite: managedSiteLabel,
           })}
-          title={autoConfigTitle}
+          title={isDetecting ? detectionStatus : autoConfigTitle}
           variant="outline"
           leftIcon={
             !isAutoConfiguring ? <Zap className="h-4 w-4" /> : undefined
@@ -253,12 +262,8 @@ export default function ActionButtons({
       )}
 
       {isDetecting && (
-        <span
-          id="account-dialog-detection-save-status"
-          role="status"
-          className="sr-only"
-        >
-          {t("accountDialog:reDetect.saveDisabledWhileDetecting")}
+        <span id={detectionStatusId} role="status" className="sr-only">
+          {detectionStatus}
         </span>
       )}
       <Button
@@ -266,14 +271,8 @@ export default function ActionButtons({
         form={formId}
         disabled={!canSubmit || isAutoConfiguring || isDetecting}
         aria-busy={isDetecting || undefined}
-        aria-describedby={
-          isDetecting ? "account-dialog-detection-save-status" : undefined
-        }
-        title={
-          isDetecting
-            ? t("accountDialog:reDetect.saveDisabledWhileDetecting")
-            : undefined
-        }
+        aria-describedby={detectionStatusId}
+        title={detectionStatus}
         loading={isSaving}
         className="w-full sm:w-auto"
         variant="default"

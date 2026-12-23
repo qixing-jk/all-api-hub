@@ -119,6 +119,8 @@
       "ready": "Zum Hinzufügen"
     },
     "title": "Konten aus Lesezeichen importieren",
+    "unknownSummary_one": "Bei {{count}} Konto wurde der Websitetyp nicht erkannt. Zur Prüfung die Konten nach Typ filtern.",
+    "unknownSummary_other": "Bei {{count}} Konten wurde der Websitetyp nicht erkannt. Zur Prüfung die Konten nach Typ filtern.",
     "untitledFolder": "Unbenannter Ordner"
   },
   "bulk": {
@@ -279,7 +281,8 @@
     },
     "siteType": {
       "all": "Alle Website-Typen",
-      "placeholder": "Website-Typ"
+      "placeholder": "Website-Typ",
+      "unknown": "Nicht erkannt (unknown)"
     },
     "summary_one": "{{count}} Konto",
     "summary_other": "{{count}} Konten",
@@ -539,7 +542,9 @@
       "refreshHealthStatus": "Klicken Sie hier, um den Gesundheitsstatus zu aktualisieren",
       "siteType": "Website-Typ",
       "status": "Status",
-      "unknown": "Unbekannt"
+      "unknown": "Unbekannt",
+      "unrecognized": "Nicht erkannt",
+      "unrecognizedTooltip": "Websitetyp nicht erkannt (unknown). Automatischer Check-in und Schlüsselverwaltung sind eventuell nicht verfügbar. Klicken, um den Typ erneut zu erkennen oder auszuwählen."
     },
     "sortMenu": "Sortieren nach",
     "toggleSortOrder": "Sortierreihenfolge wechseln"

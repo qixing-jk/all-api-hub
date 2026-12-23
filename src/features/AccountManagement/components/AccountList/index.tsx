@@ -39,6 +39,7 @@ import { VirtualizedAccountList } from "./VirtualizedAccountList"
 
 interface AccountListProps {
   initialSearchQuery?: string
+  initialSiteTypeFilter?: string
   /** External revision for {@link initialSearchQuery}; a change re-applies the query even when its text is unchanged. */
   initialSearchQueryRevision?: number
   onAddAccount?: () => void
@@ -52,6 +53,7 @@ interface AccountListProps {
  */
 export default function AccountList({
   initialSearchQuery,
+  initialSiteTypeFilter,
   initialSearchQueryRevision,
   onAddAccount,
   reorderUnavailableReason,
@@ -61,6 +63,7 @@ export default function AccountList({
   const { t } = useTranslation(["account", "common"])
   const model = useAccountListViewModel({
     initialSearchQuery,
+    initialSiteTypeFilter,
     initialSearchQueryRevision,
     onAddAccount,
     reorderUnavailableReason,

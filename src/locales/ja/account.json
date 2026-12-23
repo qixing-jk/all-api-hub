@@ -117,6 +117,7 @@
       "ready": "追加予定"
     },
     "title": "ブックマークからアカウントをインポート",
+    "unknownSummary_other": "うち {{count}} 件のサイト種別が未認識です。アカウント一覧で絞り込んで確認できます。",
     "untitledFolder": "無題のフォルダー"
   },
   "bulk": {
@@ -264,7 +265,8 @@
     },
     "siteType": {
       "all": "すべてのサイト種別",
-      "placeholder": "サイト種別"
+      "placeholder": "サイト種別",
+      "unknown": "未認識 (unknown)"
     },
     "summary_other": "{{count}} アカウント",
     "tagsAllLabel": "すべて",
@@ -508,7 +510,9 @@
       "refreshHealthStatus": "クリックして健全性を更新",
       "siteType": "サイトタイプ",
       "status": "状態",
-      "unknown": "不明"
+      "unknown": "不明",
+      "unrecognized": "未認識",
+      "unrecognizedTooltip": "サイト種別が未認識です（unknown）。自動チェックインやキー管理が使えない場合があります。クリックして再検出または手動選択できます。"
     },
     "sortMenu": "並び替え",
     "toggleSortOrder": "昇順・降順を切り替え"

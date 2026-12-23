@@ -288,6 +288,8 @@ function resetMockState() {
     openRouterBootstrapRecovery: null,
     isDetected: false,
     siteType: emptyDraft.siteType,
+    credentialScope: null,
+    detectionRevision: 0,
     authType: AuthTypeEnum.AccessToken,
     currentTabUrl: null,
     draft: {
@@ -1493,6 +1495,35 @@ describe("AccountDialog", () => {
     },
   )
 
+  it.each([
+    [SITE_TYPES.UNKNOWN, "https://app.requesty.ai", "createManagementKey"],
+    [SITE_TYPES.REQUESTY, "https://other.example.org", "createManagementKey"],
+    [SITE_TYPES.REQUESTY, "https://app.requesty.ai", "autoDetect"],
+  ] as const)(
+    "labels Requesty detection for a token entered under %s at %s",
+    async (siteType, url, action) => {
+      mockState.phase = ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM
+      mockState.url = "https://app.requesty.ai"
+      mockState.accessToken = mockState.draft.accessToken
+      Object.assign(mockState, { credentialScope: { siteType, url } })
+      render(
+        <AccountDialog
+          isOpen
+          onClose={vi.fn()}
+          mode={DIALOG_MODES.ADD}
+          onSuccess={vi.fn()}
+          onError={vi.fn()}
+        />,
+      )
+      const actions = within(
+        await screen.findByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.siteTypeGuidance),
+      )
+      expect(
+        actions.getByRole("button", { name: `accountDialog:mode.${action}` }),
+      ).toBeEnabled()
+    },
+  )
+
   it("creates a Requesty key from the manual account form", async () => {
     mockState.phase = ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM
     mockState.siteType = SITE_TYPES.REQUESTY
@@ -1515,6 +1546,130 @@ describe("AccountDialog", () => {
       }),
     )
     expect(mockHandlers.handleAutoDetect).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    [SITE_TYPES.NEW_API, "accountDialog:siteTypeSelector.notSelected"],
+    [SITE_TYPES.UNKNOWN, "accountDialog:siteTypeSelector.savedUnknown"],
+  ] as const)(
+    "describes an unknown draft according to the saved type %s",
+    async (siteType, message) => {
+      mockState.phase = ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM
+      mockState.formSource = ACCOUNT_DIALOG_FORM_SOURCES.EXISTING_ACCOUNT
+      mockState.draft.siteType = SITE_TYPES.UNKNOWN
+      render(
+        <AccountDialog
+          isOpen
+          onClose={vi.fn()}
+          mode={DIALOG_MODES.EDIT}
+          account={buildDisplaySiteData({ siteType, baseUrl: mockState.url })}
+          onSuccess={vi.fn()}
+          onError={vi.fn()}
+        />,
+      )
+      expect(
+        await screen.findByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.siteTypeGuidance),
+      ).toHaveTextContent(message)
+    },
+  )
+
+  it("offers support after retrying an unrecognized site without sharing the URL", async () => {
+    mockState.url = "https://internal.invalid/private?key=secret"
+    mockState.phase = ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM
+    mockState.formSource = ACCOUNT_DIALOG_FORM_SOURCES.DETECTED
+    mockState.isDetected = true
+    Object.assign(mockState, { detectionRevision: 1 })
+    const dialog = () => (
+      <AccountDialog
+        isOpen
+        onClose={vi.fn()}
+        mode={DIALOG_MODES.ADD}
+        onSuccess={vi.fn()}
+        onError={vi.fn()}
+      />
+    )
+    const { rerender } = render(dialog())
+    const guidance = within(
+      await screen.findByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.siteTypeGuidance),
+    )
+    const name = "accountDialog:actions.reportUnsupportedSite"
+    expect(guidance.queryByRole("button", { name })).toBeNull()
+
+    Object.assign(mockState, { detectionRevision: 2 })
+    rerender(dialog())
+    await userEvent.setup().click(guidance.getByRole("button", { name }))
+    expect(mockOpenSiteSupportRequestPage).toHaveBeenCalledExactlyOnceWith()
+  })
+
+  it("expires an unrecognized edit result when the URL changes and allows a new retry", async () => {
+    mockState.phase = ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM
+    mockState.formSource = ACCOUNT_DIALOG_FORM_SOURCES.DETECTED
+    mockState.isDetected = true
+    Object.assign(mockState, { detectionRevision: 1 })
+    const account = buildDisplaySiteData({
+      siteType: SITE_TYPES.UNKNOWN,
+      baseUrl: mockState.url,
+    })
+    const dialog = () => (
+      <AccountDialog
+        isOpen
+        onClose={vi.fn()}
+        mode={DIALOG_MODES.EDIT}
+        account={account}
+        onSuccess={vi.fn()}
+        onError={vi.fn()}
+      />
+    )
+    const { rerender } = render(dialog())
+    const message = await screen.findByTestId(
+      ACCOUNT_MANAGEMENT_TEST_IDS.siteTypeGuidance,
+    )
+    const support = () =>
+      within(message).queryByRole("button", {
+        name: "accountDialog:actions.reportUnsupportedSite",
+      })
+    expect(support()).toBeEnabled()
+
+    mockState.url = "https://other.example.org"
+    rerender(dialog())
+    expect(message).toHaveTextContent(
+      "accountDialog:siteTypeSelector.notSelected",
+    )
+    expect(support()).toBeNull()
+    expect(
+      within(message).getByRole("button", {
+        name: "accountDialog:mode.reDetect",
+      }),
+    ).toBeEnabled()
+
+    Object.assign(mockState, { detectionRevision: 2 })
+    rerender(dialog())
+    expect(message).toHaveTextContent(
+      "accountDialog:siteTypeSelector.retryFailed",
+    )
+    expect(support()).toBeEnabled()
+  })
+
+  it("names Management Key creation in the manual form for a typed OpenRouter URL", async () => {
+    mockState.phase = ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM
+    mockState.url = "https://openrouter.ai"
+    render(
+      <AccountDialog
+        isOpen
+        onClose={vi.fn()}
+        mode={DIALOG_MODES.ADD}
+        onSuccess={vi.fn()}
+        onError={vi.fn()}
+      />,
+    )
+    const actions = within(
+      await screen.findByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.siteTypeGuidance),
+    )
+    expect(
+      actions.getByRole("button", {
+        name: "accountDialog:mode.createOpenRouterManagementKey",
+      }),
+    ).toBeEnabled()
   })
 
   it("presents canonical OpenRouter detection as Management Key creation", async () => {

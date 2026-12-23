@@ -2,7 +2,10 @@ import { Building2, ChevronDown, RotateCcw } from "lucide-react"
 import { useMemo, useRef, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 
-import { AccountSiteTypeIcon } from "~/components/icons/productIcons"
+import {
+  AccountSiteTypeIcon,
+  HelpHintIcon,
+} from "~/components/icons/productIcons"
 import {
   Button,
   Command,
@@ -11,7 +14,10 @@ import {
   CommandItem,
   CommandList,
   FormField,
+  InlineMessage,
   Input,
+  NoticeActionButton,
+  Spinner,
 } from "~/components/ui"
 import {
   Popover,
@@ -27,7 +33,11 @@ import {
   ACCOUNT_MANAGEMENT_TEST_IDS,
   getAccountManagementSiteTypeOptionTestId,
 } from "~/features/AccountManagement/testIds"
+import { cn } from "~/lib/utils"
+import type { DisplaySiteData } from "~/types"
+import { openSiteSupportRequestPage } from "~/utils/navigation/feedbackPages"
 
+import type { AutoDetectPresentation } from "../ActionButtons"
 import { AccountFormSection } from "./AccountFormSection"
 import {
   ACCOUNT_FORM_MOBILE_DEFAULT_OPEN,
@@ -44,13 +54,26 @@ const ACCOUNT_FORM_SITE_TYPE_OPTIONS = ACCOUNT_SITE_TYPES.filter(
   (siteType) => siteType !== SITE_TYPES.UNKNOWN,
 )
 
+export interface SiteTypeDetection {
+  presentation?: AutoDetectPresentation
+  onAutoDetect: () => void
+  siteUrl: string
+  isDetecting?: boolean
+  savedAccount?: Pick<DisplaySiteData, "baseUrl" | "siteType"> | null
+  disabled?: boolean
+  hasError?: boolean
+  isRetry?: boolean
+}
+
 /** Site metadata and the identity fields assigned to the site section. */
 export function AccountSiteSection({
   continuous,
+  highlightSiteType,
   siteInfoInput,
   siteName,
   siteType,
   detectedSiteType,
+  detection,
   onRestoreDetectedType,
   onSiteNameChange,
   onSiteTypeChange,
@@ -59,10 +82,12 @@ export function AccountSiteSection({
   children,
 }: {
   continuous?: boolean
+  highlightSiteType?: boolean
   siteInfoInput?: ReactNode
   siteName: string
   siteType: AccountSiteType
   detectedSiteType?: AccountSiteType
+  detection?: SiteTypeDetection
   onSiteNameChange: (value: string) => void
   onSiteTypeChange: (value: string) => void
   onRestoreDetectedType?: () => void
@@ -76,6 +101,7 @@ export function AccountSiteSection({
   const siteTypeTriggerRef = useRef<HTMLButtonElement>(null)
   const selectedSiteType =
     siteType === SITE_TYPES.UNKNOWN ? undefined : siteType
+  const detecting = !selectedSiteType && detection?.isDetecting
   const selectedDisplayName = selectedSiteType
     ? getAccountSiteTypeDisplayName(selectedSiteType)
     : undefined
@@ -90,6 +116,37 @@ export function AccountSiteSection({
     : undefined
   const siteTypeMismatch =
     Boolean(detectedKnownSiteType) && detectedKnownSiteType !== selectedSiteType
+  // AccountForm invalidates the suggestion when the URL changes. A previous
+  // detection in this dialog alone says nothing about the new address.
+  const unresolved = detectedSiteType === SITE_TYPES.UNKNOWN
+  const retryFailed = detection?.hasError || (unresolved && detection?.isRetry)
+  const hasAttempt = unresolved || detection?.hasError
+  const savedUnknown =
+    detection?.savedAccount?.siteType === SITE_TYPES.UNKNOWN &&
+    detection.savedAccount.baseUrl === detection.siteUrl
+  const manual =
+    !hasAttempt && !detection?.savedAccount && !detectedKnownSiteType
+  const detectionAction = !selectedSiteType && detection && (
+    <NoticeActionButton
+      disabled={detection.disabled || !detection.siteUrl.trim()}
+      className="disabled:opacity-50"
+      onClick={detection.onAutoDetect}
+    >
+      {manual
+        ? (detection.presentation?.idleLabel ?? t("mode.autoDetect"))
+        : (detection.presentation?.reDetectLabel ?? t("mode.reDetect"))}
+    </NoticeActionButton>
+  )
+  const detectingLabel =
+    detection?.presentation?.pendingLabel ?? t("reDetect.detectingAnnouncement")
+  const compatibilityLabel = t("siteTypeSelector.keepUnknown")
+  const unknownLabel = t("siteTypeSelector.unrecognized")
+  const compatibilityQuery = siteTypeSearch.trim().toLowerCase()
+  const showCompatibility = [
+    SITE_TYPES.UNKNOWN,
+    compatibilityLabel,
+    unknownLabel,
+  ].some((label) => label.toLowerCase().includes(compatibilityQuery))
   const siteTypeOptions = useMemo(
     () => [
       ...(detectedKnownSiteType ? [detectedKnownSiteType] : []),
@@ -105,25 +162,42 @@ export function AccountSiteSection({
   )
 
   const renderSiteTypeOption = (optionSiteType: AccountSiteType) => {
-    const optionDisplayName = getAccountSiteTypeDisplayName(optionSiteType)
+    const compatibility = optionSiteType === SITE_TYPES.UNKNOWN
+    const optionDisplayName = compatibility
+      ? compatibilityLabel
+      : getAccountSiteTypeDisplayName(optionSiteType)
     const isSuggested = optionSiteType === detectedKnownSiteType
 
     return (
       <CommandItem
         key={optionSiteType}
         value={optionSiteType}
-        checked={selectedSiteType === optionSiteType}
+        checked={siteType === optionSiteType}
         onSelect={() => {
           onSiteTypeChange(optionSiteType)
           setSiteTypeSearch("")
           setSiteTypeSelectorOpen(false)
         }}
-        className="min-h-10 items-center gap-2 py-density-2"
+        className={cn(
+          "min-h-10 items-center gap-2 py-density-2",
+          compatibility && "rounded-t-none border-t text-muted-foreground",
+        )}
         data-testid={getAccountManagementSiteTypeOptionTestId(optionSiteType)}
       >
         <span className="flex min-w-0 flex-1 flex-col gap-density-1">
-          <span className="flex min-w-0 items-baseline gap-2">
-            <span className="truncate font-medium">{optionDisplayName}</span>
+          <span
+            className={cn(
+              "flex min-w-0 items-baseline gap-2",
+              compatibility && "flex-wrap gap-y-0",
+            )}
+          >
+            <span
+              className={
+                compatibility ? "whitespace-normal" : "truncate font-medium"
+              }
+            >
+              {optionDisplayName}
+            </span>
             <span className="truncate font-mono text-xs text-muted-foreground">
               {optionSiteType}
             </span>
@@ -134,7 +208,7 @@ export function AccountSiteSection({
             </span>
           ) : null}
         </span>
-        {selectedSiteType === optionSiteType ? (
+        {siteType === optionSiteType ? (
           <span className="sr-only">, {t("siteTypeSelector.selected")}</span>
         ) : null}
       </CommandItem>
@@ -186,20 +260,27 @@ export function AccountSiteSection({
                 : t("siteTypeSelector.detected.description")}
             </p>
           </div>
-          {siteTypeMismatch && onRestoreDetectedType ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="shrink-0"
-              onClick={() => {
-                onRestoreDetectedType()
-                requestAnimationFrame(() => siteTypeTriggerRef.current?.focus())
-              }}
-            >
-              <RotateCcw aria-hidden="true" className="size-3.5" />
-              {t("siteTypeSelector.restoreDetectedType")}
-            </Button>
+          {detecting ? (
+            detectingLabel
+          ) : siteTypeMismatch && onRestoreDetectedType ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="shrink-0"
+                onClick={() => {
+                  onRestoreDetectedType()
+                  requestAnimationFrame(() =>
+                    siteTypeTriggerRef.current?.focus(),
+                  )
+                }}
+              >
+                <RotateCcw aria-hidden="true" className="size-3.5" />
+                {t("siteTypeSelector.restoreDetectedType")}
+              </Button>
+              {detectionAction}
+            </div>
           ) : null}
         </div>
       )}
@@ -230,25 +311,71 @@ export function AccountSiteSection({
               ref={siteTypeTriggerRef}
               type="button"
               variant="outline"
-              className="w-full justify-between gap-2 px-3"
+              className={cn(
+                "@container w-full justify-between gap-2 px-3",
+                highlightSiteType &&
+                  "focus:outline-2 focus:outline-offset-2 focus:outline-ring focus:outline-solid",
+                !selectedSiteType && "border-dashed",
+                !selectedSiteType &&
+                  !manual &&
+                  !detecting &&
+                  "border-warning-border",
+              )}
+              data-site-type-trigger=""
+              disabled={detecting}
+              aria-busy={detecting || undefined}
               aria-label={
                 selectedDisplayName
                   ? `${t("accountDialog:form.identity.siteType")}: ${selectedDisplayName}`
-                  : t("accountDialog:form.identity.siteType")
+                  : detecting
+                    ? t("mode.detecting")
+                    : t("siteTypeSelector.unknownAria")
               }
               aria-expanded={siteTypeSelectorOpen}
               data-testid={ACCOUNT_MANAGEMENT_TEST_IDS.siteTypeTrigger}
               data-site-type={siteType ?? SITE_TYPES.UNKNOWN}
             >
               <span className="flex min-w-0 items-center gap-2">
-                <AccountSiteTypeIcon
-                  className="size-5 shrink-0 text-muted-foreground"
-                  aria-hidden="true"
-                />
+                {selectedSiteType ? (
+                  <AccountSiteTypeIcon
+                    className="size-5 shrink-0 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                ) : detecting ? (
+                  <Spinner size="sm" variant="current" aria-hidden="true" />
+                ) : (
+                  <HelpHintIcon
+                    aria-hidden="true"
+                    className={cn(
+                      "size-4 shrink-0",
+                      manual
+                        ? "text-muted-foreground"
+                        : "text-warning-indicator",
+                    )}
+                  />
+                )}
                 <span className="truncate">
-                  {selectedDisplayName ??
-                    t("accountDialog:form.identity.siteType")}
+                  {detecting
+                    ? t("mode.detecting")
+                    : (selectedDisplayName ??
+                      (manual ? (
+                        <>
+                          <span className="@[13rem]:hidden">
+                            {unknownLabel}
+                          </span>
+                          <span className="hidden @[13rem]:inline">
+                            {t("siteTypeSelector.pending")}
+                          </span>
+                        </>
+                      ) : (
+                        unknownLabel
+                      )))}
                 </span>
+                {!selectedSiteType && !detecting && hasAttempt && (
+                  <span className="hidden font-mono text-xs text-muted-foreground @[13rem]:inline">
+                    {SITE_TYPES.UNKNOWN}
+                  </span>
+                )}
               </span>
               <ChevronDown
                 aria-hidden="true"
@@ -278,11 +405,49 @@ export function AccountSiteSection({
                   </div>
                 </CommandEmpty>
                 {filteredSiteTypeOptions.map(renderSiteTypeOption)}
+                {showCompatibility && renderSiteTypeOption(SITE_TYPES.UNKNOWN)}
               </CommandList>
             </Command>
           </PopoverContent>
         </Popover>
       </FormField>
+      {!selectedSiteType && !detectedKnownSiteType && (
+        <InlineMessage
+          size="sm"
+          data-testid={ACCOUNT_MANAGEMENT_TEST_IDS.siteTypeGuidance}
+          className="col-span-full xl:order-last"
+          tone={manual || detecting ? "info" : "warning"}
+        >
+          {detecting ? (
+            detectingLabel
+          ) : (
+            <>
+              {retryFailed
+                ? t("siteTypeSelector.retryFailed")
+                : hasAttempt
+                  ? t("siteTypeSelector.notDetected")
+                  : savedUnknown
+                    ? t("siteTypeSelector.savedUnknown")
+                    : t("siteTypeSelector.notSelected")}
+              <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
+                {detectionAction}
+                <NoticeActionButton
+                  onClick={() => setSiteTypeSelectorOpen(true)}
+                >
+                  {t("siteTypeSelector.selectManually")}
+                </NoticeActionButton>
+                {detection && retryFailed && (
+                  <NoticeActionButton
+                    onClick={() => void openSiteSupportRequestPage()}
+                  >
+                    {t("actions.reportUnsupportedSite")}
+                  </NoticeActionButton>
+                )}
+              </div>
+            </>
+          )}
+        </InlineMessage>
+      )}
       {children}
     </AccountFormSection>
   )

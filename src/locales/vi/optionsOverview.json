@@ -19,6 +19,7 @@
       "addAccount": "Thêm tài khoản",
       "addProfile": "Thêm thông tin xác thực API",
       "editAccount": "Chỉnh sửa tài khoản",
+      "filterUnknown": "Lọc tài khoản chưa nhận diện",
       "fixAccount": "Sửa tài khoản",
       "handleCheckIn": "Xử lý điểm danh",
       "manageAccounts": "Quản lý tài khoản",
@@ -76,8 +77,12 @@
       "title": "{{name}} có thể đang sai loại trang web"
     },
     "siteTypeUnknown": {
-      "description": "Điểm danh tự động không thể xác định giao thức của trang này. Hãy chỉnh sửa tài khoản và chọn đúng loại trang, hoặc chạy lại tự động phát hiện.",
-      "title": "{{name}} có loại trang web không xác định"
+      "description": "Đã bật điểm danh tự động nhưng chưa xác định được giao thức. Các tính năng khác có thể bị hạn chế. Hãy dò lại hoặc chọn loại trang.",
+      "info": "Đã lưu ở chế độ tương thích. Quản lý khóa và danh sách mô hình có thể không khả dụng. Hãy dò lại hoặc chọn loại trang.",
+      "title": "Chưa nhận diện loại trang của {{name}}"
+    },
+    "siteTypeUnknownGroup": {
+      "title_other": "{{count}} tài khoản chưa nhận diện được loại trang"
     },
     "sortHint": "Sắp xếp theo mức ảnh hưởng",
     "summary_other": "{{count}} việc cần xử lý",

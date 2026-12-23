@@ -32,6 +32,8 @@ export const ACCOUNT_MANAGEMENT_TEST_IDS = {
   manualAddButton: "account-management-manual-add-button",
   autoConfigButton: "account-management-auto-config-button",
   siteNameInput: "account-management-site-name-input",
+  siteTypeGuidance: "account-site-type-unknown",
+  siteTypeFilter: "account-filter-site-type",
   siteTypeDetection: "account-site-type-detection",
   siteTypeTrigger: "account-management-site-type-trigger",
   usernameInput: "account-management-username-input",

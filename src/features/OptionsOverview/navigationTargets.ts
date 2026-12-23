@@ -1,6 +1,11 @@
 import { BASIC_SETTINGS_ANCHOR_TO_TAB } from "~/constants/basicSettingsTabs"
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
 import { SETTINGS_ANCHORS } from "~/constants/settingsAnchors"
+import { ACCOUNT_FORM_SECTIONS } from "~/features/AccountManagement/components/AccountDialog/form/accountFormSections"
+import {
+  ACCOUNT_MANAGEMENT_ROUTE_ACTIONS,
+  ACCOUNT_MANAGEMENT_ROUTE_PARAMS,
+} from "~/features/AccountManagement/routeParams"
 import type {
   TempWindowFallbackSettingsAnchor,
   TempWindowFallbackSettingsTab,
@@ -175,5 +180,21 @@ export function buildAccountNavigationTarget(
   return {
     menuItemId: MENU_ITEM_IDS.ACCOUNT,
     params: search ? { search } : undefined,
+  }
+}
+
+/** Open a specific account at the type picker. */
+export function buildSiteTypeEditTarget(
+  accountId: string,
+): OptionsOverviewNavigationTarget {
+  return {
+    menuItemId: MENU_ITEM_IDS.ACCOUNT,
+    params: {
+      [ACCOUNT_MANAGEMENT_ROUTE_PARAMS.Action]:
+        ACCOUNT_MANAGEMENT_ROUTE_ACTIONS.Edit,
+      [ACCOUNT_MANAGEMENT_ROUTE_PARAMS.AccountId]: accountId,
+      [ACCOUNT_MANAGEMENT_ROUTE_PARAMS.FocusSection]:
+        ACCOUNT_FORM_SECTIONS.SITE_INFO,
+    },
   }
 }

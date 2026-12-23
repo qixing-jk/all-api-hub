@@ -732,16 +732,25 @@
       "description": "Suggested from this site's signals. Confirm the site's actual setup before saving.",
       "title": "Identified as {{siteType}}"
     },
+    "keepUnknown": "Unsure (compatibility mode)",
     "mismatch": {
       "description": "Detected {{detected}} while {{selected}} is selected. Choosing a type does not confirm support or setup success.",
       "title": "Manual selection differs from detected type"
     },
     "noResults": "No site types match this search.",
+    "notDetected": "Could not identify the site type. You can still save, but auto check-in, keys and model lists may be unavailable.",
+    "notSelected": "You can save in compatibility mode. Detect or select a type to enable more features.",
+    "pending": "Unrecognized · Choose type",
     "recommended": "Suggested by site detection",
     "restoreDetectedType": "Restore detected type",
+    "retryFailed": "Still unrecognized. The site may require verification. You can save or choose a type.",
+    "savedUnknown": "Saved in compatibility mode. Auto check-in, keys and model lists may be unavailable.",
     "searchLabel": "Search site types",
     "searchPlaceholder": "Search site types by name or ID",
-    "selected": "Current selection"
+    "selected": "Current selection",
+    "selectManually": "Select manually",
+    "unknownAria": "Site type unrecognized. Select manually",
+    "unrecognized": "Unrecognized"
   },
   "teamoRouterCredentials": {
     "apiKeyScope": "Supports account management and model calls. Preferred for account requests; if authentication fails, reads can continue with a valid console credential for the same account. Update a rejected API Key.",
