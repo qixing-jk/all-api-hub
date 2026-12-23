@@ -51,7 +51,7 @@ export const QUOTE_PARTS = { SUMMARY: "summary", ROWS: "rows" } as const
 function distinguishGroupRows(rows: ProjectedQuoteRow[]) {
   const options = rows.flatMap(({ offer: { scope } }) =>
     scope.kind === OFFER_SCOPE.GROUP
-      ? [{ value: scope.id, label: scope.label }]
+      ? [{ value: scope.id, label: scope.label, alias: scope.label }]
       : [],
   )
   const labels = new Map(

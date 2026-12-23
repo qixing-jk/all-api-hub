@@ -60,6 +60,8 @@ export interface CompactMultiSelectProps extends Omit<
    * - `chips`: inline chips with a searchable input
    */
   displayMode?: "summary" | "chips"
+  /** Show the complete label in summary-mode dropdown rows. */
+  wrapOptionLabels?: boolean
   /**
    * Placeholder shown when no selection is made.
    * Defaults to the localized `ui:multiSelect.placeholder` string.
@@ -138,6 +140,7 @@ export function CompactMultiSelect({
   onChange,
   label,
   displayMode = "chips",
+  wrapOptionLabels = false,
   placeholder,
   disabled = false,
   loading = false,
@@ -700,7 +703,14 @@ export function CompactMultiSelect({
                         aria-label={getOptionAccessibleLabel(option)}
                         onSelect={() => toggleValue(option.value)}
                       >
-                        <span className="min-w-0 flex-1 truncate">
+                        <span
+                          className={cn(
+                            "min-w-0 flex-1",
+                            wrapOptionLabels
+                              ? "wrap-anywhere whitespace-normal"
+                              : "truncate",
+                          )}
+                        >
                           {option.label}
                         </span>
                         <OptionCountBadge count={option.count} />

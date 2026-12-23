@@ -302,6 +302,7 @@ function AccountGroupFilterContent({
                     options={distinctModelOptions(
                       groupOptions.map((group) => ({
                         value: group.name,
+                        alias: group.displayName,
                         label:
                           group.ratio === undefined
                             ? (group.displayName ?? group.name)
@@ -317,6 +318,7 @@ function AccountGroupFilterContent({
                     }
                     size="sm"
                     displayMode="summary"
+                    wrapOptionLabels
                     placeholder={t(
                       selectedGroups.length === 0
                         ? "modelList:accountGroupFilter.noGroupsIncluded"

@@ -9,16 +9,28 @@ export function visibleOptionLabel(label: string) {
     .replace(/\s+/g, " ")
 }
 
-/** Preserve distinct labels and reserve generated ones against literal provider text. */
+/** Keep group aliases distinct from other IDs, including before a multiplier is added. */
 export function distinctModelOptions(
-  options: readonly { value: string; label: string; collisionLabel?: string }[],
+  options: readonly {
+    value: string
+    label: string
+    alias?: string
+    collisionLabel?: string
+  }[],
   reservedLabels: readonly string[] = [],
 ) {
   const reserved = new Set(reservedLabels.map(visibleOptionLabel))
+  const ids = new Set(options.map(({ value }) => visibleOptionLabel(value)))
   const duplicates = new Set<string>()
-  for (const { label } of options) {
+  for (const { value, label, alias } of options) {
     const key = visibleOptionLabel(label)
-    if (reserved.has(key)) duplicates.add(key)
+    if (
+      reserved.has(key) ||
+      (alias !== undefined &&
+        alias !== value &&
+        ids.has(visibleOptionLabel(alias)))
+    )
+      duplicates.add(key)
     reserved.add(key)
   }
   return options.map(({ value, label, collisionLabel }) => {

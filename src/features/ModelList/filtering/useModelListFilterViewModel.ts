@@ -19,6 +19,7 @@ import {
 import {
   distinctModelOptions,
   formatGroupLabelFromRatios,
+  resolveGroupDisplayName,
 } from "~/features/ModelList/groups/groupLabels"
 import {
   MODEL_LIST_BILLING_MODES,
@@ -155,6 +156,7 @@ export function useModelListFilterViewModel({
   const groupOptions = distinctModelOptions(
     availableGroups.map((group) => ({
       value: group,
+      alias: resolveGroupDisplayName(group, singleSourceGroupDisplayNames),
       label: formatGroupLabelFromRatios(
         group,
         singleSourceGroupRatios,
