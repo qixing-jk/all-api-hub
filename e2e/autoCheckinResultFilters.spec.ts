@@ -508,14 +508,23 @@ offlineTest(
 for (const language of ["en", "zh-CN"] as const) {
   test(`filters results by status and reason (${language})`, async ({
     context,
+    extensionDir,
     extensionId,
     page,
   }, testInfo) => {
     const copy = language === "en" ? enCheckin : zhCheckin
     const filters = copy.execution.filters
     const skipReasons = copy.skipReasons
-    const serviceWorker = await getServiceWorker(context)
     await stubLlmMetadataIndex(context)
+    const serviceWorker = await getServiceWorker(context)
+    const captureReasonMenu = (id: string) =>
+      captureVisualViews({
+        page,
+        extensionDir,
+        ready: page.getByRole("menu"),
+        captureTarget: page.getByRole("menu"),
+        id: language === "en" ? id : `${id}-${language}`,
+      })
     // Keep the scheduled run off so the seeded status stays authoritative.
     await seedUserPreferences(serviceWorker, {
       autoCheckin: {
@@ -680,6 +689,24 @@ for (const language of ["en", "zh-CN"] as const) {
       "Success Account",
     ])
 
+    await reasonTrigger().click()
+    await expect(checkboxItem(skipReasons.credentials_missing, 1)).toBeVisible()
+    await captureReasonMenu("attention-reasons")
+    await expect(
+      checkboxItem(filters.skipCategoryActionRequired, 2),
+    ).toBeVisible()
+    await checkboxItem(skipReasons.credentials_missing, 1).click()
+    await page.keyboard.press("Escape")
+    await expectRowsVisible([
+      "Credentials Account",
+      "Failed Account",
+      "Failed Timeout Account",
+      "Failed Network Account",
+      "Failed Turnstile Account",
+      "Uncertain Account",
+    ])
+    await expectRowsHidden(["Action Account", "Waiting Account"])
+
     // Clearing filters restores every row.
     await page.getByRole("button", { name: filters.clearAll }).click()
     await expectRowsVisible(["Routine Account", "Method Off Account"])
@@ -770,12 +797,9 @@ for (const language of ["en", "zh-CN"] as const) {
     await expect(
       checkboxItem(filters.skipCategoryActionRequired, 0),
     ).toBeVisible()
-    await page.getByRole("menu").screenshot({
-      animations: "disabled",
-      path: testInfo.outputPath("selected-reason-zero.png"),
-    })
     const selectedReason = checkboxItem(skipReasons.credentials_missing, 0)
     await expect(selectedReason).toBeChecked()
+    await captureReasonMenu("selected-reason-zero")
     await selectedReason.click()
     await page.keyboard.press("Escape")
     await expect(row("Waiting Account")).toBeVisible()

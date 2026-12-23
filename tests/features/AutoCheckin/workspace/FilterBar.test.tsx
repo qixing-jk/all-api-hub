@@ -277,6 +277,31 @@ describe("AutoCheckin FilterBar", () => {
     expect(screen.getByText("6 total")).toBeVisible()
   })
 
+  it("keeps all failures and uncertain results through needs-attention reason edits", async () => {
+    const user = await renderSubtypeResults()
+    await user.click(statusTrigger())
+    await user.click(screen.getByRole("menuitem", { name: /Needs attention/ }))
+    await user.click(reasonTrigger())
+    await user.click(
+      screen.getByRole("menuitemcheckbox", {
+        name: /^Sign-in credentials are missing.*1$/,
+      }),
+    )
+    await user.keyboard("{Escape}")
+    expect(screen.getByText("Showing 5 of 10")).toBeVisible()
+    await user.click(reasonTrigger())
+    expect(
+      screen.queryByRole("menuitemcheckbox", {
+        name: /Will retry automatically/,
+      }),
+    ).not.toBeInTheDocument()
+    await user.click(
+      screen.getByRole("menuitemcheckbox", { name: /^Disabled 2$/ }),
+    )
+    await user.keyboard("{Escape}")
+    expect(screen.getByText("Showing 7 of 10")).toBeVisible()
+  })
+
   it("uses one multi-select menu for the five result statuses", async () => {
     const user = userEvent.setup()
     rtlRender(

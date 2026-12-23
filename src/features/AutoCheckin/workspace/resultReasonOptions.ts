@@ -58,9 +58,11 @@ export function getResultReasonOptions(
   filter: AutoCheckinResultFilter,
   keyword: string,
 ) {
-  // The reason control narrows the reason-carrying statuses currently in the
-  // result scope; without a status selection it covers all of them.
-  const reasonScope = resolveAutoCheckinReasonScope(filter.statuses)
+  // Preserve a preset's narrower scope for both menu counts and further edits.
+  const isReasonFilterActive = isAutoCheckinReasonFilterActive(filter)
+  const reasonScope = isReasonFilterActive
+    ? filter.reason.appliesTo
+    : resolveAutoCheckinReasonScope(filter.statuses)
   const scopedResults =
     reasonScope.length > 0
       ? filterAutoCheckinResults(
@@ -100,7 +102,6 @@ export function getResultReasonOptions(
       (option) =>
         option.count > 0 || option.selected || option.selectedReasonCount > 0,
     )
-  const isReasonFilterActive = isAutoCheckinReasonFilterActive(filter)
   const selectedReasonFilterCount =
     filter.reason.categories.length + filter.reason.reasons.length
   const [singleReasonCategory] = filter.reason.categories
