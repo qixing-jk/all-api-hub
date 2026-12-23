@@ -102,6 +102,34 @@ describe("New API sign-in verification", () => {
     expect(start).not.toHaveBeenCalled()
   })
 
+  it.each(["page API", "no proof"])(
+    "leaves a completed Cap to the normal Turnstile flow with %s",
+    async (source) => {
+      const { field, panel, start } = mountWidget()
+      panel.dataset.state = "done"
+      field.value = "stale"
+      const token = source === "page API" ? "page-only" : null
+      vi.mocked(sendRuntimeMessage).mockResolvedValueOnce({
+        success: true,
+        token,
+      })
+
+      const response = waitForProof()
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(response).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: token ? "token_obtained" : "not_present",
+          token,
+        }),
+      )
+      expect(response).not.toHaveBeenCalledWith(
+        expect.objectContaining({ provider: "cap" }),
+      )
+      expect(start).not.toHaveBeenCalled()
+    },
+  )
+
   it("returns a mounted Turnstile response without waiting for a Cap form", async () => {
     document.body.insertAdjacentHTML(
       "beforeend",
@@ -146,14 +174,10 @@ describe("New API sign-in verification", () => {
     )
   })
 
-  it.each(["complete", "ambiguous", "replacement", "empty"] as const)(
+  it.each(["ambiguous", "replacement", "empty"] as const)(
     "rejects a %s control",
     async (mode) => {
-      const { start, panel, field, widget } = mountWidget()
-      if (mode === "complete") {
-        field.value = "stale"
-        panel.dataset.state = "done"
-      }
+      const { start, panel, widget } = mountWidget()
       if (mode === "ambiguous") mountWidget()
       const response = waitForProof()
       await vi.advanceTimersByTimeAsync(300)
@@ -164,9 +188,7 @@ describe("New API sign-in verification", () => {
         other.panel.dataset.state = "done"
       } else panel.dataset.state = "done"
       await vi.advanceTimersByTimeAsync(300)
-      expect(start).toHaveBeenCalledTimes(
-        mode === "complete" || mode === "ambiguous" ? 0 : 1,
-      )
+      expect(start).toHaveBeenCalledTimes(mode === "ambiguous" ? 0 : 1)
       expect(response).toHaveBeenCalledWith(
         expect.objectContaining({ provider: "cap", token: null }),
       )

@@ -57,7 +57,9 @@ export async function waitForSignInCap(
     const current = widgets()
     return current.length === 1 && current[0] === widget ? current : []
   })
-  if (!observed?.isPending()) return unavailable
+  // Nothing started on an already completed or detached widget. Let Turnstile
+  // read its page API and report absence so the usual context fallback applies.
+  if (!observed?.isPending()) return
   const result = await waitForVerificationCompletion(observed, params)
   const current = widgets()
   if (
