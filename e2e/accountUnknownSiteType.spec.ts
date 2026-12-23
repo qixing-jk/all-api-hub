@@ -135,6 +135,17 @@ test("saves a compatible account and recovers the type from the overview", async
   const unknownLabel = "Unrecognized (unknown)"
   await expect(filter).toHaveText(unknownLabel)
   await expect(rows).toHaveCount(2)
+  const allTypes = page.getByRole("option", { name: /All site types/ })
+  await filter.click()
+  await allTypes.click()
+  await expect(rows).toHaveCount(3)
+  await page
+    .getByRole("button", { name: "Account Management", exact: true })
+    .click()
+  await expect(page).toHaveURL(`${options}#account`)
+  await page.goBack()
+  await expect(filter).toHaveText(unknownLabel)
+  await expect(rows).toHaveCount(2)
   for (const remaining of [1, 0]) {
     await page
       .getByRole("button", { name: "Unrecognized", exact: true })
@@ -160,7 +171,6 @@ test("saves a compatible account and recovers the type from the overview", async
   await filter.click()
   const unknownOption = page.getByRole("option", { name: /Unrecognized/ })
   await expect(unknownOption).toHaveText(/Unrecognized \(unknown\)\s*0$/)
-  const allTypes = page.getByRole("option", { name: /All site types/ })
   await allTypes.click()
   await expect(rows).toHaveCount(3)
   await expect(filter).toHaveText("All site types")

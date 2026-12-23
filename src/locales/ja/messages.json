@@ -196,7 +196,7 @@
       "shareSnapshotNoEnabledAccounts": "共有可能な有効アカウントがありません"
     },
     "info": {
-      "siteTypeAutoResolved": "「{{name}}」のサイト種別を {{siteType}} と自動認識しました。"
+      "siteTypeResolved": "「{{name}}」の現在のサイト種別は {{siteType}} です。"
     },
     "loading": {
       "refreshingAccount": "{{accountName}} を更新中..."

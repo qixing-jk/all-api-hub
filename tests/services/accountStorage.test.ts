@@ -5284,6 +5284,38 @@ describe("accountStorage core behaviors", () => {
     expect(updatedAccount).not.toHaveProperty("tempWindowRequestSource")
   })
 
+  it.each([
+    { site_type: SITE_TYPES.ONE_API },
+    { site_url: "https://corrected.example.invalid" },
+  ])(
+    "discards detection after a concurrent correction to %o",
+    async (correction) => {
+      const account = createAccount({
+        id: "stale-detection",
+        site_url: "https://detect.example.invalid",
+        site_type: SITE_TYPES.UNKNOWN,
+      })
+      seedStorage([account])
+      const detection = createDeferred<string>()
+      mockGetAccountSiteType.mockReturnValueOnce(detection.promise)
+      const pending = accountStorage.refreshAccount(account.id, true)
+      await vi.waitFor(() =>
+        expect(mockGetAccountSiteType).toHaveBeenCalledOnce(),
+      )
+      await accountStorage.updateAccount(account.id, correction, {
+        userTimestampMode: AccountUpdateUserTimestampMode.Touch,
+      })
+      detection.resolve(SITE_TYPES.NEW_API)
+      expect(await pending).toMatchObject({ refreshed: false })
+      expect(await accountStorage.getAccountById(account.id)).toMatchObject({
+        site_type: account.site_type,
+        site_url: account.site_url,
+        ...correction,
+      })
+      expect(mockRefreshAccountData).not.toHaveBeenCalled()
+    },
+  )
+
   it("does not start a financial request when detected identity cannot be persisted", async () => {
     const account = createAccount({
       id: "detected-metadata-write-failure",

@@ -2142,6 +2142,25 @@ describe("AccountList", () => {
     expect(screen.getAllByTestId(TEST_IDS.accountRow)).toHaveLength(2)
   })
 
+  it("reapplies the overview filter only when the route changes", async () => {
+    const user = userEvent.setup()
+    const view = render(<AccountList />)
+    const unrecognized = () => <AccountList initialSiteTypeFilter="unknown" />
+    expect(screen.getAllByTestId(TEST_IDS.accountRow)).toHaveLength(4)
+    view.rerender(unrecognized())
+    expect(screen.queryAllByTestId(TEST_IDS.accountRow)).toHaveLength(0)
+    await user.click(
+      screen.getByRole("button", { name: "account:filter.siteType.all" }),
+    )
+    view.rerender(unrecognized())
+    expect(screen.getAllByTestId(TEST_IDS.accountRow)).toHaveLength(4)
+    view.rerender(<AccountList />)
+    view.rerender(unrecognized())
+    expect(screen.queryAllByTestId(TEST_IDS.accountRow)).toHaveLength(0)
+    view.rerender(<AccountList />)
+    expect(screen.getAllByTestId(TEST_IDS.accountRow)).toHaveLength(4)
+  })
+
   it("filters accounts by site type and refresh status together", async () => {
     const user = userEvent.setup()
 

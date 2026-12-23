@@ -50,7 +50,7 @@ type DetectionInput = {
     mode: DialogMode
     url: string
     draft: AccountDialogDraft
-    formSource: AccountDialogFormSource
+    hasDetectedDraft: boolean
     isDetected: boolean
     savedAccount?: { siteType: AccountSiteType; userId: string } | null
   }
@@ -126,7 +126,8 @@ export function useAccountDialogDetection({
   > | null>(null)
   const pendingMigrationIsCurrent = useRef<(() => boolean) | null>(null)
   const pendingMigrationRecovery = useRef<(() => boolean) | null>(null)
-  const { mode, url, draft, formSource, isDetected, savedAccount } = context
+  const { mode, url, draft, hasDetectedDraft, isDetected, savedAccount } =
+    context
   const { siteType, checkIn, authType, cookieAuthSessionCookie } = draft
   const currentCookie = useRef(cookieAuthSessionCookie)
   currentCookie.current = cookieAuthSessionCookie
@@ -226,9 +227,9 @@ export function useAccountDialogDetection({
     rememberCookieStore(resultData.fetchContext?.cookieStoreId)
 
     const detectedCheckIn = normalizeDetectedCheckIn(resultData.checkIn)
+    // A failed retry switches the form to manual but keeps this draft alive.
     const preserveExistingCheckIn =
-      mode === DIALOG_MODES.EDIT ||
-      formSource === ACCOUNT_DIALOG_FORM_SOURCES.DETECTED
+      mode === DIALOG_MODES.EDIT || hasDetectedDraft
     credentialEvidence.rememberScope({
       url: url.trim(),
       siteType: detectedSiteType,

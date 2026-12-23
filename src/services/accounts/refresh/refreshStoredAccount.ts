@@ -149,10 +149,12 @@ async function runRefreshAttempt(
     }
   }
 
-  account = await refreshSiteMetadataIfNeeded(
+  const withMetadata = await refreshSiteMetadataIfNeeded(
     account,
     options?.protectionBypassExecution,
   )
+  if (!withMetadata) return skipChangedAccount(account)
+  account = withMetadata
   if (await shouldSkipRefresh(account, force)) {
     logger.debug("账号刷新间隔未到，跳过刷新", {
       accountId: account.id,
@@ -395,7 +397,7 @@ async function shouldSkipRefresh(
 async function refreshSiteMetadataIfNeeded(
   account: SiteAccount,
   protectionBypassExecution?: ProtectionBypassExecution,
-): Promise<SiteAccount> {
+): Promise<SiteAccount | null> {
   const normalizedUrl = tryParseOrigin(account.site_url)
   if (
     !normalizedUrl ||
@@ -422,10 +424,8 @@ async function refreshSiteMetadataIfNeeded(
 
   const success = await accountMutations.updateAccount(account.id, updates, {
     userTimestampMode: AccountUpdateUserTimestampMode.Preserve,
+    requestSnapshot: account,
   })
-  if (success) {
-    const refreshed = await accountQueries.getAccountById(account.id)
-    if (refreshed) return refreshed
-  }
-  return deepOverride<SiteAccount>(account, updates)
+  if (!success) return null
+  return accountQueries.getAccountById(account.id)
 }

@@ -198,7 +198,7 @@
       "shareSnapshotNoEnabledAccounts": "No enabled accounts to share"
     },
     "info": {
-      "siteTypeAutoResolved": "Automatically identified {{name}} as {{siteType}}."
+      "siteTypeResolved": "The site type for {{name}} is now {{siteType}}."
     },
     "loading": {
       "refreshingAccount": "Refreshing {{accountName}}..."

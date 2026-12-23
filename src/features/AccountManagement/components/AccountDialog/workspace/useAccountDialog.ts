@@ -156,6 +156,10 @@ export function useAccountDialog({
     initialFlowState.formSource,
   )
   const [detectionRevision, setDetectionRevision] = useState(0)
+  const resetDraftDetection = useCallback(() => {
+    setDetectionRevision(0)
+    resetAutoDetection()
+  }, [resetAutoDetection])
   const [showAccessToken, setShowAccessToken] = useState(false)
   const [editedNovitaCredential, setEditedNovitaCredential] = useState<{
     url: string
@@ -481,7 +485,7 @@ export function useAccountDialog({
       invalidateDuplicateConfirmation,
       resetOpenRouterOnboardingSession,
       resetSub2ApiSession,
-      resetAutoDetection,
+      resetAutoDetection: resetDraftDetection,
       resetCheckInRedetection,
       resetCookieSession,
       clearPostSaveWorkflowState,
@@ -627,7 +631,7 @@ export function useAccountDialog({
       mode,
       url,
       draft,
-      formSource,
+      hasDetectedDraft: detectionRevision > 0,
       isDetected,
       savedAccount: account
         ? { siteType: account.siteType, userId: String(account.userId) }

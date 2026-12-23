@@ -196,7 +196,7 @@
       "shareSnapshotNoEnabledAccounts": "沒有可分享的已啟用帳號"
     },
     "info": {
-      "siteTypeAutoResolved": "已自動辨識「{{name}}」的網站類型為 {{siteType}}。"
+      "siteTypeResolved": "「{{name}}」目前的網站類型為 {{siteType}}。"
     },
     "loading": {
       "refreshingAccount": "正在重新整理 {{accountName}}..."

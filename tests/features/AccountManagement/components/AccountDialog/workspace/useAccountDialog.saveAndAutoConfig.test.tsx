@@ -593,6 +593,37 @@ describe("useAccountDialog save and auto-config flows", () => {
     )
   })
 
+  it("publishes the current type after retry without assuming how it was established", async () => {
+    const result = await prepareUnknownAccountDraft()
+    vi.mocked(accountStorage.refreshAccount)
+      .mockResolvedValueOnce({
+        account: buildSiteAccount({ site_type: SITE_TYPES.UNKNOWN }),
+        refreshed: false,
+      })
+      .mockResolvedValueOnce({
+        account: buildSiteAccount({ site_type: SITE_TYPES.NEW_API }),
+        refreshed: false,
+      })
+    await act(async () => {
+      await result.current.handlers.handleSaveAccount()
+    })
+    expect(mockSendRuntimeMessage).not.toHaveBeenCalled()
+    await act(async () => {
+      await vi.mocked(toast.warning).mock.calls[0]?.[1]?.action?.onClick()
+    })
+    expect(mockSendRuntimeMessage).toHaveBeenCalledWith(
+      {
+        action: RuntimeActionIds.AccountRefreshCompleted,
+        updatedAccountIds: ["saved-account-id"],
+      },
+      { maxAttempts: 1 },
+    )
+    expect(toast.info).toHaveBeenCalledWith(
+      "messages:toast.info.siteTypeResolved",
+      expect.anything(),
+    )
+  })
+
   it("keeps the compatibility notice without notifying a refresh when retry changes nothing", async () => {
     const onRefresh = vi.fn()
     const result = await prepareUnknownAccountDraft(onRefresh)
@@ -662,7 +693,7 @@ describe("useAccountDialog save and auto-config flows", () => {
       })
       if (first === "retry") await act(async () => automatic.resolve(resolved))
       expect(toast.info).toHaveBeenLastCalledWith(
-        "messages:toast.info.siteTypeAutoResolved",
+        "messages:toast.info.siteTypeResolved",
         { id: "retry-id" },
       )
       expect(toast.info).toHaveBeenCalledTimes(
@@ -687,7 +718,7 @@ describe("useAccountDialog save and auto-config flows", () => {
       })
       if (visibility === "visible") {
         expect(toast.info).toHaveBeenCalledWith(
-          "messages:toast.info.siteTypeAutoResolved",
+          "messages:toast.info.siteTypeResolved",
           expect.anything(),
         )
         await act(async () => {

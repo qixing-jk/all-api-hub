@@ -196,7 +196,7 @@
       "shareSnapshotNoEnabledAccounts": "Không có tài khoản nào đã bật để chia sẻ"
     },
     "info": {
-      "siteTypeAutoResolved": "Đã tự động nhận diện {{name}} là {{siteType}}."
+      "siteTypeResolved": "Loại trang web hiện tại của {{name}} là {{siteType}}."
     },
     "loading": {
       "refreshingAccount": "Đang làm mới {{accountName}}..."

@@ -136,7 +136,10 @@ async function pruneDeletedAccountVerificationResults(
   }
 }
 
-type UpdateAccountOptions = AccountUpdateOptions
+type UpdateAccountOptions = AccountUpdateOptions & {
+  /** Reject stale request results inside the same lock as the update. */
+  requestSnapshot?: SiteAccount
+}
 
 const removeAccountsFromConfig = (
   config: AccountStorageConfig,
@@ -803,16 +806,24 @@ class AccountMutations {
     options: UpdateAccountOptions,
   ): Promise<boolean> {
     try {
-      return await accountConfigStore.mutateAccount(id, (account) => ({
-        nextAccount: applySiteAccountUpdates({
-          account,
-          updates,
-          now: Date.now(),
-          userTimestampMode: options.userTimestampMode,
-        }),
-        result: true,
-        changed: true,
-      }))
+      return await accountConfigStore.mutateAccount(id, (account) => {
+        if (
+          options.requestSnapshot &&
+          !hasSameAccountRequestIdentity(account, options.requestSnapshot)
+        ) {
+          return { nextAccount: account, result: false, changed: false }
+        }
+        return {
+          nextAccount: applySiteAccountUpdates({
+            account,
+            updates,
+            now: Date.now(),
+            userTimestampMode: options.userTimestampMode,
+          }),
+          result: true,
+          changed: true,
+        }
+      })
     } catch (error) {
       logger.error(t("messages:storage.updateFailed", { error: "" }), error)
       return false

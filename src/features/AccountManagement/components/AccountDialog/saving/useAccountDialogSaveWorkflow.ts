@@ -67,6 +67,40 @@ async function readResolvedType(
     : undefined
 }
 
+/** Notify the initiating view and other open account lists after either refresh path. */
+async function publishPostSaveRefresh(
+  accountId: string,
+  onPostSaveAccountRefresh?: (accountIds: string[]) => Promise<void>,
+) {
+  if (onPostSaveAccountRefresh) {
+    await onPostSaveAccountRefresh([accountId])
+  }
+
+  try {
+    await sendRuntimeMessage(
+      {
+        action: RuntimeActionIds.AccountRefreshCompleted,
+        updatedAccountIds: [accountId],
+      },
+      { maxAttempts: 1 },
+    )
+  } catch (error) {
+    const errorMessage = getErrorMessage(error)
+    if (isMessageReceiverUnavailableError(error)) {
+      logger.debug("Post-save account refresh notification ignored", {
+        accountId,
+        error: errorMessage,
+      })
+      return
+    }
+
+    logger.warn("Post-save account refresh notification failed", {
+      accountId,
+      error: errorMessage,
+    })
+  }
+}
+
 /**
  * Refreshes saved account data after the save command has persisted the account.
  */
@@ -90,33 +124,7 @@ async function refreshPostSaveAccount(
       return
     }
 
-    if (onPostSaveAccountRefresh) {
-      await onPostSaveAccountRefresh([accountId])
-    }
-
-    try {
-      await sendRuntimeMessage(
-        {
-          action: RuntimeActionIds.AccountRefreshCompleted,
-          updatedAccountIds: [accountId],
-        },
-        { maxAttempts: 1 },
-      )
-    } catch (error) {
-      const errorMessage = getErrorMessage(error)
-      if (isMessageReceiverUnavailableError(error)) {
-        logger.debug("Post-save account refresh notification ignored", {
-          accountId,
-          error: errorMessage,
-        })
-        return
-      }
-
-      logger.warn("Post-save account refresh notification failed", {
-        accountId,
-        error: errorMessage,
-      })
-    }
+    await publishPostSaveRefresh(accountId, onPostSaveAccountRefresh)
   } catch (error) {
     logger.warn("Post-save initial account refresh failed", {
       accountId,
@@ -379,7 +387,7 @@ export function useAccountDialogSaveWorkflow({
         result.feedbackLevel === ACCOUNT_SAVE_FEEDBACK_LEVELS.Warning
       const name = saveInput.siteName
       const resolvedMessage = (siteType: string) =>
-        t("messages:toast.info.siteTypeAutoResolved", { name, siteType })
+        t("messages:toast.info.siteTypeResolved", { name, siteType })
       const feedbackMessage = unknown
         ? partial
           ? t("messages:warnings.accountSavedUnknownWithoutData", { name })
@@ -447,7 +455,10 @@ export function useAccountDialogSaveWorkflow({
                           refreshResult,
                         )
                         if (resolved || refreshResult?.refreshed)
-                          await onPostSaveAccountRefresh?.([savedAccountId])
+                          await publishPostSaveRefresh(
+                            savedAccountId,
+                            onPostSaveAccountRefresh,
+                          )
                         if (resolved) showResolved(resolved)
                         else if (!resolutionShown)
                           toast.info(t("siteTypeSelector.savedUnknown"), {

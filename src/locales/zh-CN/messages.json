@@ -195,7 +195,7 @@
       "shareSnapshotNoEnabledAccounts": "没有可分享的已启用账号"
     },
     "info": {
-      "siteTypeAutoResolved": "已自动识别「{{name}}」的站点类型为 {{siteType}}。"
+      "siteTypeResolved": "「{{name}}」当前的站点类型为 {{siteType}}。"
     },
     "loading": {
       "refreshingAccount": "正在刷新 {{accountName}}..."

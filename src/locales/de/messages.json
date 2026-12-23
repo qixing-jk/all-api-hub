@@ -198,7 +198,7 @@
       "shareSnapshotNoEnabledAccounts": "Keine aktivierten Konten zum Teilen"
     },
     "info": {
-      "siteTypeAutoResolved": "{{name}} wurde automatisch als {{siteType}} erkannt."
+      "siteTypeResolved": "Der Website-Typ für {{name}} ist jetzt {{siteType}}."
     },
     "loading": {
       "refreshingAccount": "{{accountName}} wird aktualisiert..."

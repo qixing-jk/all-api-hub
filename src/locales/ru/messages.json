@@ -204,7 +204,7 @@
       "shareSnapshotNoEnabledAccounts": "Нет активных аккаунтов, которыми можно поделиться."
     },
     "info": {
-      "siteTypeAutoResolved": "Для «{{name}}» автоматически определён тип {{siteType}}."
+      "siteTypeResolved": "Текущий тип сайта «{{name}}» — {{siteType}}."
     },
     "loading": {
       "refreshingAccount": "Освежает {{accountName}}..."

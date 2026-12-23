@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from "react"
+import { useEffect, useId, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import {
@@ -91,13 +91,23 @@ export function useAccountListViewModel({
   const [copyKeyDialogAccount, setCopyKeyDialogAccount] =
     useState<DisplaySiteData | null>(null)
   const [isBulkMode, setIsBulkMode] = useState(false)
-  const showUnknown = isUnknownAccountSiteType(initialSiteTypeFilter)
-  const [filtersOpen, setFiltersOpen] = useState(showUnknown)
+  const routeFilter =
+    initialSiteTypeFilter && isUnknownAccountSiteType(initialSiteTypeFilter)
+      ? initialSiteTypeFilter
+      : null
+  const [filtersOpen, setFiltersOpen] = useState(Boolean(routeFilter))
   const filterPanelId = useId()
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([])
   const [siteTypeFilter, setSiteTypeFilter] = useState<string | null>(
-    showUnknown && initialSiteTypeFilter ? initialSiteTypeFilter : null,
+    routeFilter,
   )
+  const lastRouteFilter = useRef(routeFilter)
+  useEffect(() => {
+    if (lastRouteFilter.current === routeFilter) return
+    lastRouteFilter.current = routeFilter
+    setSiteTypeFilter(routeFilter)
+    if (routeFilter) setFiltersOpen(true)
+  }, [routeFilter])
   const [refreshStatusFilter, setRefreshStatusFilter] =
     useState<AccountRefreshFilterValue | null>(null)
   const [checkInFilter, setCheckInFilter] =
