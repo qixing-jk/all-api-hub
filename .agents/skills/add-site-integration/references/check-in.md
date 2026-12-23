@@ -14,7 +14,9 @@ Compare each run with the reported conditions in the task record.
 
 Prefer reproducing the user's steps in the installed extension under the original conditions. Check access, site rules, eligibility and the site-day window early.
 
-Preserve the day's claim for the candidate. Before opening the baseline with an eligible account, guard against both scheduled runs and the default UI-open trigger. For example, in a fresh isolated profile, turn off global automatic check-in before adding the account or transferring a session. Leave the user's profile unchanged. Record the initial state and any changed conditions, keep a matching control where possible and say what the substitute can establish.
+Preserve the day's claim for the candidate. Before opening the baseline with an eligible account, guard against both scheduled runs and the default UI-open trigger. For example, in a fresh isolated profile, turn off global automatic check-in before adding the account or transferring a session.
+
+Leave the user's profile unchanged. If another profile can claim for the same account, verify the candidate before that run or use a separate authorized account. Record the initial state and any changed conditions, keep a matching control where possible and say what the substitute can establish.
 
 ## Choose the scope
 
