@@ -457,8 +457,6 @@ export async function executeTempWindowTurnstileFetch(
         : TEMP_WINDOW_TURNSTILE_STATUSES.Error
     if (turnstileResponse?.provider === PAGE_VERIFICATION_PROVIDERS.Cap)
       turnstile.provider = PAGE_VERIFICATION_PROVIDERS.Cap
-    if (allowSignInCap && typeof turnstileResponse?.assistActive === "boolean")
-      turnstile.assistActive = turnstileResponse.assistActive
     turnstile.hasTurnstile = Boolean(turnstileResponse?.detection?.hasTurnstile)
 
     if (!token) {
@@ -550,7 +548,7 @@ export async function executeTempWindowTurnstileFetch(
     // cannot date the replay or turn a new admission error into a lost reply.
     const beforeSend =
       turnstile.provider === PAGE_VERIFICATION_PROVIDERS.Cap ||
-      turnstile.assistActive !== undefined ||
+      (allowSignInCap && turnstileResponse?.afterSignInCap === true) ||
       request.afterSignInCap
         ? async () => {
             delete turnstile.replayDispatchedAt

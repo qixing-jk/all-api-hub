@@ -183,7 +183,11 @@ describe("New API sign-in verification", () => {
     await vi.advanceTimersByTimeAsync(1000)
     expect(start).toHaveBeenCalledOnce()
     expect(response).toHaveBeenCalledWith(
-      expect.objectContaining({ status: "token_obtained", token: "executed" }),
+      expect.objectContaining({
+        status: "token_obtained",
+        token: "executed",
+        afterSignInCap: true,
+      }),
     )
     expect(response).not.toHaveBeenCalledWith(
       expect.objectContaining({ provider: "cap" }),
@@ -198,7 +202,6 @@ describe("New API sign-in verification", () => {
       expect.objectContaining({
         provider: "cap",
         status: "timeout",
-        assistActive: false,
       }),
     )
   })
@@ -233,7 +236,7 @@ describe("New API sign-in verification", () => {
       await vi.advanceTimersByTimeAsync(15_000)
       expect(reminders).toHaveBeenCalledOnce()
       expect(response).toHaveBeenCalledWith(
-        expect.objectContaining({ provider: "cap", assistActive: true }),
+        expect.objectContaining({ provider: "cap", token: null }),
       )
       await vi.advanceTimersByTimeAsync(6000)
     },
@@ -264,7 +267,7 @@ describe("New API sign-in verification", () => {
       await vi.advanceTimersByTimeAsync(150_000)
       expect(reminders).toHaveBeenCalledTimes(presented ? 1 : 2)
       expect(response).toHaveBeenCalledWith(
-        expect.objectContaining({ assistActive: true }),
+        expect.objectContaining({ provider: "cap", token: null }),
       )
     },
   )

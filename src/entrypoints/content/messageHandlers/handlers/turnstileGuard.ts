@@ -95,7 +95,9 @@ export function handleWaitForTurnstileToken(
           })
       const result =
         cap && !cap.token
-          ? { ...(proof.token ? proof : cap), assistActive }
+          ? proof.token
+            ? { ...proof, afterSignInCap: true }
+            : cap
           : proof
 
       logger.debug("Turnstile token wait completed", {

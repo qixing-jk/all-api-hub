@@ -254,15 +254,18 @@ async function runAssistedAttempt(input: {
   assistedParams: AssistedParams
   beforeFetchDispatch?: () => Promise<void>
   useIncognito: boolean
-  afterCap?: { assistActive: boolean }
+  afterSignInCap?: boolean
   responseMessage: string
 }): Promise<AssistedAttempt> {
   const request = {
     ...input.assistedParams,
-    ...(input.afterCap ? { allowSignInCap: false, afterSignInCap: true } : {}),
-    allowManualVerification: input.afterCap?.assistActive
-      ? false
-      : await resolveVerificationContinuation(input.account.checkIn ?? {}),
+    ...(input.afterSignInCap
+      ? { allowSignInCap: false, afterSignInCap: true }
+      : {}),
+    // Each context owns its reminder. Detaching the old request dismisses it.
+    allowManualVerification: await resolveVerificationContinuation(
+      input.account.checkIn ?? {},
+    ),
     ...(input.useIncognito ? { useIncognito: true } : {}),
   }
   // The account may have changed while the user was completing verification.
@@ -461,13 +464,9 @@ export async function resolveAssistedCheckinResult(params: {
     ...attemptInput,
     useIncognito: !useIncognito,
     // A proven pre-dispatch Cap failure permits the original regular-context
-    // Turnstile path, without another Cap activation or duplicate reminder.
-    afterCap:
-      initial.response.turnstile?.provider === PAGE_VERIFICATION_PROVIDERS.Cap
-        ? {
-            assistActive: initial.response.turnstile.assistActive === true,
-          }
-        : undefined,
+    // Turnstile path, without another Cap activation.
+    afterSignInCap:
+      initial.response.turnstile?.provider === PAGE_VERIFICATION_PROVIDERS.Cap,
   })
   if (hasDecisiveAssistedResult(fallback)) return fallback.result
   // Retain the actionable message, but only the last attempt can supply final evidence.

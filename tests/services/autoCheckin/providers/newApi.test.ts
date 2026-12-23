@@ -4859,13 +4859,12 @@ describe("newApiProvider", () => {
     })
 
     it.each([
-      [true, true, "timeout"],
-      [true, false, "timeout"],
-      [false, false, "timeout"],
-      [false, false, "manual_required"],
+      [true, "timeout"],
+      [false, "timeout"],
+      [false, "manual_required"],
     ] as const)(
-      "tries regular Turnstile without repeating a delivered reminder (enabled=%s, presented=%s, status=%s)",
-      async (enabled, assistActive, status) => {
+      "restores the account reminder preference for regular Turnstile (enabled=%s, status=%s)",
+      async (enabled, status) => {
         vi.mocked(newApiFamilyRequests.envelope).mockResolvedValueOnce({
           success: false,
           message: "Turnstile token is empty",
@@ -4882,7 +4881,6 @@ describe("newApiProvider", () => {
             turnstile: {
               provider: PAGE_VERIFICATION_PROVIDERS.Cap,
               status,
-              assistActive,
               hasTurnstile: false,
             },
           })
@@ -4905,9 +4903,7 @@ describe("newApiProvider", () => {
         expect(second?.[0].useIncognito).not.toBe(true)
         expect(second?.[0].allowSignInCap).toBe(false)
         expect(second?.[0].afterSignInCap).toBe(true)
-        expect(second?.[0].allowManualVerification).toBe(
-          enabled && !assistActive,
-        )
+        expect(second?.[0].allowManualVerification).toBe(enabled)
       },
     )
 
