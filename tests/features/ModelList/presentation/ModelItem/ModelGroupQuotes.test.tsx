@@ -103,6 +103,78 @@ function rates(
 }
 
 describe("ModelGroupQuotes", () => {
+  it("reserves IDs outside the preview without pricing every group", async () => {
+    const groups = ["first", "two", "three", "four", "five", "last"]
+    const names: Record<string, string> = {
+      first: "last",
+      two: "Special",
+      last: "Special",
+    }
+    const rows: ModelOfferPrice[] = groups.map((id) => ({
+      offer: {
+        scope: {
+          kind: OFFER_SCOPE.GROUP,
+          id,
+          label: names[id] ?? id,
+        },
+      },
+      price: { quote: quote(1) },
+    }))
+    const user = userEvent.setup()
+    const readRows = vi.fn((limit?: number) => rowsFor(rows.slice(0, limit))())
+    render(
+      <ModelGroupQuotes
+        groups={groups}
+        groupDisplayNames={names}
+        currentGroup="first"
+        currentOffer={rows[0]!.offer}
+        readRows={readRows}
+        showQuickSwitch
+        onSelect={vi.fn()}
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    expect(readRows).toHaveBeenCalledWith(5)
+    expect(readRows).not.toHaveBeenCalledWith(undefined)
+    expect(screen.getByRole("button", { name: /^two · Special/ })).toBeVisible()
+    expect(
+      screen.getByRole("button", { name: /^first · last/, pressed: true }),
+    ).toBeVisible()
+    await user.click(screen.getByRole("button", { name: /directory.expand/ }))
+    expect(screen.getByRole("button", { name: /^two · Special/ })).toBeVisible()
+    expect(
+      screen.getByRole("button", { name: /^first · last/, pressed: true }),
+    ).toBeVisible()
+  })
+
+  it("copies the original ID for an aliased choice in a short group list", async () => {
+    const user = userEvent.setup()
+    const groups = ["basic", "plus"]
+    const rows: ModelOfferPrice[] = groups.map((id) => ({
+      offer: {
+        scope: {
+          kind: OFFER_SCOPE.GROUP,
+          id,
+          label: id === "basic" ? "Basic tier" : id,
+        },
+      },
+      price: { quote: quote(1) },
+    }))
+    render(
+      <ModelGroupQuotes
+        groups={groups}
+        currentGroup="basic"
+        currentOffer={rows[0]!.offer}
+        readRows={rowsFor(rows)}
+        showQuickSwitch
+        onSelect={vi.fn()}
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    await user.click(screen.getByRole("button", { name: /directory.copy/ }))
+    expect(await navigator.clipboard.readText()).toBe("basic")
+  })
+
   it("distinguishes same-name group quotes in both shortcuts and price details", async () => {
     const groups = ["default", "vip"]
     const rows: ModelOfferPrice[] = groups.map((id) => ({

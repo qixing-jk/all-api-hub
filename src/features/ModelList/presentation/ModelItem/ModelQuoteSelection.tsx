@@ -199,7 +199,7 @@ export function ModelGroupChips({
           </Button>
         </>
       )}
-      {large && current && current.id !== current.label && (
+      {current && current.id !== current.label && (
         <div className="flex w-full items-center gap-1 text-muted-foreground">
           <span className="shrink-0">{t("directory.originalId")}</span>
           <span className="font-mono wrap-anywhere">{current.id}</span>

@@ -379,6 +379,7 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
   const groupQuoteProps = quotes
     ? {
         ...quotes,
+        groupDisplayNames: model.groupDisplayNames,
         publishedOffers: model.publishedOffers,
         currentGroup: currentQuoteGroup,
         currentOffer: effectiveOffer,

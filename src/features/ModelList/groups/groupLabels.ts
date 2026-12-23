@@ -26,6 +26,7 @@ export function distinctModelOptions(
     const key = visibleOptionLabel(label)
     if (
       reserved.has(key) ||
+      (key !== visibleOptionLabel(value) && ids.has(key)) ||
       (alias !== undefined &&
         alias !== value &&
         ids.has(visibleOptionLabel(alias)))
@@ -33,6 +34,7 @@ export function distinctModelOptions(
       duplicates.add(key)
     reserved.add(key)
   }
+  for (const id of ids) reserved.add(id)
   return options.map(({ value, label, collisionLabel }) => {
     if (!duplicates.has(visibleOptionLabel(label))) return { value, label }
     let unique = collisionLabel ?? `${value} · ${label}`

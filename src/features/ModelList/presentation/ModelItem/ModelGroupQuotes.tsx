@@ -8,7 +8,10 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "~/components/ui/collapsible"
-import { distinctModelOptions } from "~/features/ModelList/groups/groupLabels"
+import {
+  distinctModelOptions,
+  resolveGroupDisplayName,
+} from "~/features/ModelList/groups/groupLabels"
 import { ModelPricingSchedule } from "~/features/ModelList/presentation/ModelItem/ModelPricingSchedule"
 import type { ModelOfferPrice } from "~/features/ModelList/presentation/modelListItems"
 import {
@@ -48,12 +51,24 @@ import { ModelRouteQuoteSummary } from "./ModelRouteQuoteSummary"
 export const QUOTE_PARTS = { SUMMARY: "summary", ROWS: "rows" } as const
 
 /** Use the original group ID for repeated names in both shortcuts and details. */
-function distinguishGroupRows(rows: ProjectedQuoteRow[]) {
-  const options = rows.flatMap(({ offer: { scope } }) =>
-    scope.kind === OFFER_SCOPE.GROUP
-      ? [{ value: scope.id, label: scope.label, alias: scope.label }]
-      : [],
-  )
+function distinguishGroupRows(
+  rows: ProjectedQuoteRow[],
+  groups: string[],
+  displayNames?: Readonly<Record<string, string>>,
+) {
+  const visible = new Map<string, string>()
+  for (const {
+    offer: { scope },
+  } of rows) {
+    if (scope.kind === OFFER_SCOPE.GROUP) visible.set(scope.id, scope.label)
+  }
+  if (!visible.size) return rows
+  // Reserve the entire catalogue of eligible names without evaluating hidden prices.
+  const options = groups.map((value) => {
+    const label =
+      visible.get(value) ?? resolveGroupDisplayName(value, displayNames)
+    return { value, label, alias: label }
+  })
   const labels = new Map(
     distinctModelOptions(options).map(({ value, label }) => [value, label]),
   )
@@ -69,6 +84,7 @@ function distinguishGroupRows(rows: ProjectedQuoteRow[]) {
 /** Shows the quote behind a model card and lets users compare its available groups. */
 export function ModelGroupQuotes({
   groups,
+  groupDisplayNames,
   publishedOffers,
   kind,
   currentGroup,
@@ -97,6 +113,7 @@ export function ModelGroupQuotes({
   part,
 }: {
   groups: string[]
+  groupDisplayNames?: Readonly<Record<string, string>>
   publishedOffers?: readonly PublishedModelOffer[]
   kind?: typeof OFFER_SCOPE.REFERENCE
   currentGroup?: string
@@ -163,7 +180,9 @@ export function ModelGroupQuotes({
   const showAll = isRouteScoped ? !!mode.inline || mode.panel : groupsOpen
   const clock = usePricePreview()
   const browse = (rows: ProjectedQuoteRow[]) =>
-    isRouteScoped ? previewRouteRows(rows, clock) : distinguishGroupRows(rows)
+    isRouteScoped
+      ? previewRouteRows(rows, clock)
+      : distinguishGroupRows(rows, groups, groupDisplayNames)
   const quickSwitchRows =
     showsSummary &&
     showQuickSwitch &&

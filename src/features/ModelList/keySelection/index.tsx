@@ -350,10 +350,7 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
       surfaceId: keyDialogSurface,
       entrypoint: optionsEntrypoint,
     })
-    const result = await createDefaultKey(
-      group,
-      resolveGroupDisplayName(group, groupDisplayNames),
-    )
+    const result = await createDefaultKey(group)
     if (result === createResults.InputRequired) handleOpenAddTokenDialog()
 
     if (result === createResults.Failure) {
@@ -656,9 +653,7 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
         preSelectedAccountId={account.id}
         createPrefill={{
           modelId: "",
-          defaultName: getDefaultAccountKeyName(
-            resolveGroupDisplayName(customCreateGroup, groupDisplayNames),
-          ),
+          defaultName: getDefaultAccountKeyName(customCreateGroup),
           group: customCreateGroup,
           allowedGroups:
             modelEnableGroups === undefined ? undefined : createGroupOptions,

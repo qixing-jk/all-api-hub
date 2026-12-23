@@ -484,7 +484,7 @@ export function useModelKeyDialog(params: UseModelKeyDialogParams) {
   )
 
   const createDefaultKey = useCallback(
-    async (group: string, groupDisplayName?: string) => {
+    async (group: string) => {
       if (!account) return MODEL_KEY_CREATE_RESULTS.Skipped
 
       if (!canCreateToken) {
@@ -517,9 +517,7 @@ export function useModelKeyDialog(params: UseModelKeyDialogParams) {
         const plan = await prepareAccountKeyCreationForUserCommand(account, {
           signal: controller.signal,
           intent: {
-            nameHint: getDefaultAccountKeyName(
-              groupDisplayName ?? normalizedGroup,
-            ),
+            nameHint: getDefaultAccountKeyName(normalizedGroup),
             preferredGroup: normalizedGroup,
             allowedGroups: modelEnableGroups,
           },

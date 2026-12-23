@@ -165,10 +165,13 @@ vi.mock("~/features/TokenProvisioning/creation/AddTokenDialog", () => ({
     createPrefill,
   }: {
     isOpen: boolean
-    createPrefill: { allowedGroups?: string[] }
+    createPrefill: { allowedGroups?: string[]; defaultName?: string }
   }) =>
     isOpen ? (
-      <div data-groups={createPrefill.allowedGroups?.join(",")}>
+      <div
+        data-groups={createPrefill.allowedGroups?.join(",")}
+        data-name={createPrefill.defaultName}
+      >
         Native key editor
       </div>
     ) : null,
@@ -560,6 +563,40 @@ describe("ModelKeyDialog", () => {
     expect(
       screen.getByRole("option", { name: "shared key · vip" }),
     ).toBeVisible()
+  })
+
+  it("uses the selected ID for both automatic and custom key name hints", async () => {
+    fetchAccountTokensMock.mockResolvedValueOnce([])
+    prepareCreationMock.mockResolvedValueOnce({ kind: "input-required" })
+    const user = userEvent.setup()
+    render(
+      <ModelKeyDialog
+        isOpen
+        onClose={() => {}}
+        account={ACCOUNT}
+        modelId="gpt-4"
+        modelEnableGroups={["standard", "premium"]}
+        groupDisplayNames={{ standard: "premium", premium: "standard" }}
+      />,
+    )
+    await user.click(await screen.findByRole("combobox"))
+    await user.click(screen.getByRole("option", { name: "standard (premium)" }))
+    await user.click(
+      screen.getByRole("button", { name: "modelList:keyDialog.createKey" }),
+    )
+    expect(await screen.findByText("Native key editor")).toHaveAttribute(
+      "data-name",
+      "premium group (auto)",
+    )
+    expect(prepareCreationMock).toHaveBeenCalledWith(
+      ACCOUNT,
+      expect.objectContaining({
+        intent: expect.objectContaining({
+          nameHint: "premium group (auto)",
+          preferredGroup: "premium",
+        }),
+      }),
+    )
   })
 
   it("shows the original ID for duplicate aliases and creates in the chosen group", async () => {
