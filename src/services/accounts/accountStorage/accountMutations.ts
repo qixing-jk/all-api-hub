@@ -657,21 +657,33 @@ class AccountMutations {
           | "balanceRefreshParts"
           | "allowanceRefreshParts"
         >,
-    balanceGeneration?: number,
+    reservation?:
+      | number
+      | {
+          generation: number
+          disabled: boolean
+          requireSameCredentials: boolean
+        },
   ): Promise<SiteAccount | null> {
+    const savedRead = typeof reservation === "object" ? reservation : undefined
+    const balanceGeneration =
+      typeof reservation === "number" ? reservation : savedRead?.generation
     try {
       return await accountConfigStore.mutateAccount(id, (account) => {
         if (
-          balanceGeneration !== undefined &&
-          account.balanceRefreshGeneration !== balanceGeneration
+          (balanceGeneration !== undefined &&
+            account.balanceRefreshGeneration !== balanceGeneration) ||
+          (savedRead && !!account.disabled !== savedRead.disabled)
         )
           return { nextAccount: account, result: null, changed: false }
-        // Only the failed credential can invalidate the saved observations.
+        // An explicit probe may start disabled and re-enable on success.
+        // A recovered result or failed proof also belongs to the original credential.
         const unverified =
           observation === ACCOUNT_REFRESH_FAILURE_MODES.UnverifiedAccount
-        const matchesRequest = unverified
-          ? hasSameCheckInRequestCredentials
-          : hasSameAccountRequestIdentity
+        const matchesRequest =
+          unverified || savedRead?.requireSameCredentials
+            ? hasSameCheckInRequestCredentials
+            : hasSameAccountRequestIdentity
         if (requestSnapshot && !matchesRequest(account, requestSnapshot)) {
           return { nextAccount: account, result: null, changed: false }
         }

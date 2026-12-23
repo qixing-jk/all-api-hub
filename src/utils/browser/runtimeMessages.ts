@@ -159,17 +159,7 @@ async function withMessageRetry<T>(
  * @param message Payload forwarded to the background/page runtime.
  * @param options Optional retry configuration.
  */
-export async function sendMessageWithRetry(
-  message: unknown,
-  options?: SendMessageRetryOptions,
-): Promise<any>
-
-export async function sendMessageWithRetry<TResponse>(
-  message: unknown,
-  options?: SendMessageRetryOptions,
-): Promise<TResponse>
-
-export async function sendMessageWithRetry<TResponse>(
+async function sendMessageWithRetry<TResponse>(
   message: unknown,
   options?: SendMessageRetryOptions,
 ): Promise<TResponse> {

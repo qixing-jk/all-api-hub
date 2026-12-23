@@ -1,5 +1,31 @@
+import { onTestFinished, vi } from "vitest"
+
 import type { RequestScheduling } from "~/services/apiTransport/requestScheduling"
-import { createSiteRequestLeaseLimiter } from "~/services/apiTransport/siteRequestLimiter"
+import * as siteRequests from "~/services/apiTransport/siteRequestLimiter"
+import { createDeferred } from "~~/tests/test-utils/deferred"
+
+/** Hold one or more requests before granting a slot, without relying on a wall clock. */
+export function pauseSiteRequests(first: number, count = 1) {
+  const queued = createDeferred<void>()
+  const release = createDeferred<void>()
+  let calls = 0
+  const grant = siteRequests.withSiteApiRequestLease
+  const lease = vi
+    .spyOn(siteRequests, "withSiteApiRequestLease")
+    .mockImplementation(async (...args) => {
+      const index = ++calls
+      if (index >= first && index < first + count) {
+        if (index === first + count - 1) queued.resolve()
+        await release.promise
+      }
+      return grant(...args)
+    })
+  onTestFinished(() => {
+    release.resolve()
+    lease.mockRestore()
+  })
+  return { queued: queued.promise, release: release.resolve }
+}
 
 type SiteRequestDispatch<T> = Promise<T> | { result: Promise<T> }
 
@@ -30,9 +56,9 @@ export function createTaskLease<T>(task: () => Promise<T>) {
 
 /** Runs task fixtures through the same lease limiter used by production. */
 export function createTaskLimiter(
-  config: Parameters<typeof createSiteRequestLeaseLimiter>[0],
+  config: Parameters<typeof siteRequests.createSiteRequestLeaseLimiter>[0],
 ) {
-  const limit = createSiteRequestLeaseLimiter(config)
+  const limit = siteRequests.createSiteRequestLeaseLimiter(config)
   return async <T>(
     key: string,
     task: () => Promise<T>,

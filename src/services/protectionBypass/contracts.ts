@@ -11,6 +11,7 @@ import type {
   TempWindowRequestyManagementKeyActionParams,
   TempWindowRequestyManagementKeyActionResult,
 } from "~/services/apiAdapters/requesty/keys/managementKeyPageContract"
+import { isSafeHttpMethod } from "~/services/apiTransport/httpMethods"
 import { normalizeCheckInPagePath } from "~/services/checkin/autoCheckin/configuration/nativePagePath"
 import {
   CHECK_IN_EVIDENCE_SCAN_PURPOSES,
@@ -633,6 +634,23 @@ function isOptionalPositiveNumber(value: unknown): value is number | undefined {
   )
 }
 
+/** A saved read can cross contexts only with a request-bound fingerprint and a safe method. */
+function hasValidSavedReadHandoff(
+  value: Record<string, unknown>,
+  method: unknown,
+): boolean {
+  if (value.savedReadFingerprint === undefined) return true
+  return (
+    isNonEmptyString(value.accountId) &&
+    isNonEmptyString(value.requestId) &&
+    (method === undefined ||
+      (typeof method === "string" &&
+        isSafeHttpMethod(method.trim().toUpperCase()))) &&
+    typeof value.savedReadFingerprint === "string" &&
+    /^[a-f0-9]{64}$/.test(value.savedReadFingerprint)
+  )
+}
+
 /** Checks optional shared fetch fields without duplicating RequestInit. */
 function hasValidSharedFetchParams(value: Record<string, unknown>): boolean {
   return (
@@ -640,6 +658,7 @@ function hasValidSharedFetchParams(value: Record<string, unknown>): boolean {
     isHttpUrl(value.fetchUrl) &&
     (value.fetchOptions === undefined || isPlainObject(value.fetchOptions)) &&
     isOptionalRequestId(value.requestId) &&
+    hasValidSavedReadHandoff(value, value.fetchOptions?.method) &&
     (value.responseType === undefined ||
       TEMP_WINDOW_RESPONSE_TYPE_VALUES.has(
         value.responseType as TempWindowResponseType,
@@ -855,6 +874,7 @@ export function isTempContextTask(value: unknown): value is TempContextTask {
       return hasValidSharedFetchParams(params)
     case TEMP_CONTEXT_TASK_KINDS.TurnstileFetch:
       return (
+        params.savedReadFingerprint === undefined &&
         hasValidSharedFetchParams(params) &&
         isHttpUrl(params.pageUrl) &&
         isOptionalBoolean(params.discoverCheckInPage) &&

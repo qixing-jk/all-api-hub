@@ -234,6 +234,39 @@ async function expectTempWindowDisabledFallback(
 }
 
 describe("apiTransport request helpers", () => {
+  it.each([false, true])(
+    "runs the endpoint guard only if the operation guard remains active (abort %s)",
+    async (abort) => {
+      const controller = new AbortController()
+      const calls: string[] = []
+      const onDispatch = vi.fn()
+      await expect(
+        fetchApiData(
+          {
+            baseUrl: BASE_URL,
+            auth: { authType: AuthTypeEnum.None },
+            directRequestReason: API_DIRECT_REQUEST_REASONS.Passive,
+            abortSignal: controller.signal,
+            observer: { onDispatch, onResponse: vi.fn() },
+            beforeDispatch: async () => {
+              calls.push("operation")
+              if (abort) controller.abort()
+            },
+          },
+          {
+            endpoint: ENDPOINT,
+            beforeDispatch: async () => {
+              calls.push("endpoint")
+              throw new Error("Endpoint expired")
+            },
+          },
+        ),
+      ).rejects.toThrow()
+      expect(calls).toEqual(abort ? ["operation"] : ["operation", "endpoint"])
+      expect(onDispatch).not.toHaveBeenCalled()
+    },
+  )
+
   it.each(["direct", "current-tab", "temp-window"])(
     "audits the raw pricing response exactly once before extracting data through %s",
     async (route) => {
@@ -3558,6 +3591,33 @@ describe("apiTransport request helpers", () => {
       },
     })
   }
+
+  it("does not forward a saved read when a local endpoint guard would be lost", async () => {
+    forceTempWindowRoute()
+    const fingerprint = vi.fn(async () => "unused")
+    const beforeDispatch = Object.assign(async () => {}, {
+      savedRead: {
+        fingerprint,
+        supersede(): never {
+          throw new Error("Superseded")
+        },
+      },
+    })
+    await expect(
+      fetchApiData(
+        {
+          baseUrl: BASE_URL,
+          auth: { authType: AuthTypeEnum.None },
+          protectionBypassExecution: backgroundProtectionBypassExecution,
+          forceTempWindow: true,
+          beforeDispatch,
+        },
+        { endpoint: ENDPOINT, beforeDispatch: vi.fn(async () => {}) },
+      ),
+    ).rejects.toThrow("Browser fetch guards require background execution")
+    expect(fingerprint).not.toHaveBeenCalled()
+    expect(mockSendRuntimeMessage).not.toHaveBeenCalled()
+  })
 
   const createLifecycleObserver = () => ({
     onDispatch: vi.fn(),

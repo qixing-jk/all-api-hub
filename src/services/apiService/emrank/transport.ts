@@ -24,7 +24,7 @@ import {
   EMRANK_SESSION_COOKIE_NAME,
 } from "./constants"
 
-export const EMRANK_ACCOUNT_REFRESH = "accountRefresh"
+const EMRANK_ACCOUNT_REFRESH = "accountRefresh"
 
 /**
  * `__Host-gateway_session` is the console login credential: an HttpOnly
@@ -34,7 +34,22 @@ const session = createCookieOperationSession({
   origin: EMRANK_WEB_ORIGIN,
   loginCookieName: EMRANK_SESSION_COOKIE_NAME,
 })
-export const emRankStatusRequest = session.forFollowUp
+/** Only the saved refresh gets the stricter challenge and rejection parser. */
+export const emRankRefreshSession = {
+  withSession<TRequest extends ApiServiceRequest, T>(
+    request: TRequest,
+    run: (request: TRequest) => Promise<T>,
+    rejectedHeader?: string,
+  ) {
+    return withEmRankSession(
+      request,
+      run,
+      EMRANK_ACCOUNT_REFRESH,
+      rejectedHeader,
+    )
+  },
+  forFollowUp: session.forFollowUp,
+}
 const operations = new WeakMap<
   ApiServiceRequest,
   {
@@ -92,16 +107,21 @@ export async function withEmRankSession<TRequest extends ApiServiceRequest, T>(
   request: TRequest,
   run: (request: TRequest) => Promise<T>,
   purpose?: typeof EMRANK_ACCOUNT_REFRESH,
+  rejectedHeader?: string,
 ): Promise<T> {
-  return session.withSession(request, async (scoped) => {
-    if (operations.has(scoped)) return run(scoped)
-    operations.set(scoped, { reads: new Map(), purpose })
-    try {
-      return await run(scoped)
-    } finally {
-      operations.delete(scoped)
-    }
-  })
+  return session.withSession(
+    request,
+    async (scoped) => {
+      if (operations.has(scoped)) return run(scoped)
+      operations.set(scoped, { reads: new Map(), purpose })
+      try {
+        return await run(scoped)
+      } finally {
+        operations.delete(scoped)
+      }
+    },
+    rejectedHeader,
+  )
 }
 
 /**
@@ -172,25 +192,26 @@ async function readEmRankUncached(
         ...(firefox ? { tempWindowFallback: {} } : {}),
       },
     )
+    // Preserve verification guidance before either JSON parsing or HTTP
+    // error mapping. The shared classifier gives throttling precedence.
+    const refreshing =
+      operations.get(request)?.purpose === EMRANK_ACCOUNT_REFRESH
+    if (refreshing) {
+      assertNotProtectionResponse(
+        response.body,
+        response.status,
+        endpoint,
+        response.headers,
+      )
+    }
     if (!response.ok) {
       const code = httpErrorCode(response.status)
-      // A challenge on either refresh read does not reject the saved Cookie.
-      if (
-        code === API_ERROR_CODES.HTTP_401 &&
-        operations.get(request)?.purpose === EMRANK_ACCOUNT_REFRESH
-      ) {
-        assertNotProtectionResponse(
-          response.body,
-          response.status,
-          endpoint,
-          response.headers,
-        )
-      }
       let parsed: unknown
       try {
         parsed = parseJsonBody(response.body, endpoint)
-      } catch {
-        // Gateways may return HTML; the HTTP status still defines the failure.
+      } catch (error) {
+        // An unknown gateway page is not evidence against the saved credential.
+        if (refreshing && code === API_ERROR_CODES.HTTP_401) throw error
       }
       const envelope =
         isRecord(parsed) && isRecord(parsed.error) ? parsed.error : undefined
