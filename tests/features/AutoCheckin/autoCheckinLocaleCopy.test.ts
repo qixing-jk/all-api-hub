@@ -12,6 +12,11 @@ import zhCnAutoCheckin from "~/locales/zh-CN/autoCheckin.json"
 import zhCnSettings from "~/locales/zh-CN/settings.json"
 import zhTwAutoCheckin from "~/locales/zh-TW/autoCheckin.json"
 
+const translations = import.meta.glob<typeof enAutoCheckin>(
+  "../../../src/locales/*/autoCheckin.json",
+  { eager: true, import: "default" },
+)
+
 describe("Kakou AI web assistance", () => {
   it("distinguishes daily check-in from account registration in Spanish", () => {
     const { kakouAi } = esAutoCheckin.methods
@@ -27,15 +32,11 @@ describe("Kakou AI web assistance", () => {
     "../../../src/locales/*/accountDialog.json",
     { eager: true, import: "default" },
   )
-  const messages = import.meta.glob<typeof enAutoCheckin>(
-    "../../../src/locales/*/autoCheckin.json",
-    { eager: true, import: "default" },
-  )
   it.each(Object.entries(dialogs))(
     "names the actual account option in %s",
     (path, dialog) => {
       const copy =
-        messages[path.replace("accountDialog.json", "autoCheckin.json")]!
+        translations[path.replace("accountDialog.json", "autoCheckin.json")]!
           .methods.kakouAi
       expect(copy.assistanceOff).toContain(
         dialog.form.checkIn.verificationContinuation.on,
@@ -241,7 +242,6 @@ describe("auto-checkin failure copy", () => {
         providerFallback.nativePageTargetNotFound,
         providerFallback.nativePageTriggerFailed,
         providerFallback.nativePageStatusUnconfirmed,
-        providerFallback.nativePageVerificationRequired,
       ]) {
         expect(message).toContain("{{checkInUrl}}")
       }
@@ -263,6 +263,25 @@ describe("auto-checkin failure copy", () => {
       }
     }
   })
+
+  it.each(Object.entries(translations))(
+    "%s keeps verification recovery usable without a retry action",
+    (_path, { providerFallback, execution }) => {
+      const timeout = providerFallback.nativePageVerificationRequired
+      expect(timeout).toContain("{{checkInUrl}}")
+      expect(timeout).not.toBe(providerFallback.nativePageStatusUnconfirmed)
+      const guidance = [
+        timeout,
+        execution.hints.manualVerificationRequired,
+      ].join(" ")
+      expect(guidance.toLowerCase()).not.toContain(
+        execution.actions.retryAccount.toLowerCase(),
+      )
+      expect(guidance).not.toMatch(
+        /重[试試]|重新[尝嘗][试試]|retry|再試行|erneuten Versuch|wiederholen|reintentar|vuelve a intentarlo|tent(?:ar|e) novamente|повтор|thử lại/iu,
+      )
+    },
+  )
 
   it("explains the manual verification step without naming the widget", () => {
     expect(

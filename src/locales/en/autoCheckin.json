@@ -90,7 +90,7 @@
     "hints": {
       "authorizationVerification": "Select Retry, then complete verification in the {{provider}} window to continue check-in.",
       "invalidAccessToken": "Solution: The Access Token may have expired. Please log in to the site again, then in 'Account Management → Edit Account', automatically re-identify/refresh the Access Token. If this issue still occurs after automatic identification, please manually obtain and modify the Access Token.",
-      "manualVerificationRequired": "Open the site and let automatic checks finish. Complete any manual challenge yourself. Check whether you’ve already checked in today before retrying.",
+      "manualVerificationRequired": "Open the site and let automatic checks finish. Complete any manual challenge yourself. If you’ve already checked in today, don’t submit again.",
       "noTabWithId": "Tip: Don't close any tab/window opened automatically by the extension. The extension will close them after a short time. If you must close them manually, wait at least 1 minute before closing.",
       "oauthVerification": "Next time you check in, complete verification in the {{provider}} window.",
       "openExternalCheckIn": "Open unchecked external check-ins by default. Ctrl/Cmd opens all; Shift opens in a new window.",
@@ -284,7 +284,7 @@
     "nativePageStatusUnconfirmed": "Check-in is not confirmed. The extension clicked check-in, but could not find a record for today. Open the check-in page to check; if you are still not checked in, complete check-in there: {{checkInUrl}}",
     "nativePageTargetNotFound": "No check-in button was found on this site's check-in page (the page may still be loading, or the site has changed). Open that page and check in manually: {{checkInUrl}}",
     "nativePageTriggerFailed": "The extension could not click the check-in button on this site's check-in page (the page may be slow, or the action was temporarily limited). Open that page and check in manually: {{checkInUrl}}",
-    "nativePageVerificationRequired": "Human verification blocked check-in and was not detected as completed before the wait ended. Open the check-in page, finish the captcha, and confirm today’s check-in. If the extension still shows the old status, retry: {{checkInUrl}}",
+    "nativePageVerificationRequired": "Human verification blocked check-in. The wait ended before verification was confirmed. Continue on the check-in page and confirm today’s check-in there. {{checkInUrl}}",
     "oauthPreparationFailed": "Check-in stopped before third-party sign-in could start. Try again later, or open the site and check in manually.",
     "oauthVerification": "Sign-in was blocked by human verification in the {{provider}} window.",
     "openMindsFull": "The daily balance was full at check-in.",

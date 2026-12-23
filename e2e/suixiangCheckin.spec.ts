@@ -1,5 +1,7 @@
 import {
   AUTO_CHECKIN_METHOD_IDS,
+  CHECK_IN_METHOD_DETECTION_EVIDENCE_SOURCES,
+  CHECK_IN_METHOD_DETECTION_OUTCOMES,
   CHECK_IN_SELECTION_MODES,
 } from "~/constants/checkIn"
 import { OPTIONS_PAGE_PATH } from "~/constants/extensionPages"
@@ -11,13 +13,18 @@ import {
 } from "~/features/AccountManagement/testIds"
 import { AUTO_CHECKIN_STORAGE_KEYS } from "~/services/core/storageKeys"
 import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
-import type { AutoCheckinStatus } from "~/types/autoCheckin"
+import {
+  AUTO_CHECKIN_SKIP_REASON,
+  CHECKIN_RESULT_STATUS,
+  type AutoCheckinStatus,
+} from "~/types/autoCheckin"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
 import { readStoredAccounts } from "~~/e2e/scenarios/accountManualAdd"
 import {
   createStoredAccount,
   forceExtensionLanguage,
   installExtensionPageGuards,
+  seedAutoCheckinStatus,
   seedStoredAccounts,
   seedUserPreferences,
   stubLlmMetadataIndex,
@@ -204,3 +211,103 @@ test("Suixiang detects the dashboard and waits for native verification before re
   expect(calls.filter((c) => c === "claim")).toHaveLength(1)
   expect(calls.filter((c) => c === "page")).toHaveLength(1)
 })
+
+// Keep the canonical origin for routing, while preventing the browser from
+// contacting the real site even if a new tab navigates before interception.
+const offlineTest = test.extend({
+  contextOptions: { proxy: { server: "http://127.0.0.1:1" } },
+})
+
+offlineTest(
+  "Suixiang verification timeout offers the dashboard without promising a retry",
+  async ({ context, extensionId, extensionDir, page }) => {
+    const worker = await getServiceWorker(context)
+    const account = createStoredAccount({
+      id: "suixiang-test",
+      site_name: "随想测试账号",
+      site_url: origin,
+      site_type: SITE_TYPES.SUB2API,
+      checkIn: {
+        automaticExecutionEnabled: true,
+        selection: { mode: CHECK_IN_SELECTION_MODES.Automatic, methodId },
+        methodKnowledge: {
+          methods: {
+            [methodId]: {
+              detection: {
+                outcome: CHECK_IN_METHOD_DETECTION_OUTCOMES.Matched,
+                evidence: {
+                  source: CHECK_IN_METHOD_DETECTION_EVIDENCE_SOURCES.Probe,
+                  observedAt: Date.now(),
+                },
+              },
+            },
+          },
+        },
+      },
+    })
+    await stubLlmMetadataIndex(context)
+    await seedUserPreferences(worker, manualRunPreferences)
+    await seedStoredAccounts(worker, [account])
+    await seedAutoCheckinStatus(worker, {
+      perAccount: {
+        [account.id]: {
+          accountId: account.id,
+          accountName: account.site_name,
+          timestamp: Date.now(),
+          methodId,
+          status: CHECKIN_RESULT_STATUS.FAILED,
+          reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+          retryable: false,
+          // Pin the historical key so this also covers records saved by older builds.
+          messageKey:
+            "autoCheckin:providerFallback.nativePageVerificationRequired",
+          messageParams: { checkInUrl: dashboard },
+        },
+      },
+      accountsSnapshot: [],
+    })
+    await forceExtensionLanguage(page, "zh-CN")
+    await page.setViewportSize({ width: 1450, height: 960 })
+    await page.goto(
+      `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}#${MENU_ITEM_IDS.AUTO_CHECKIN}`,
+    )
+    const row = page.getByRole("row").filter({ hasText: account.site_name })
+    const open = row.getByRole("button", { name: "打开网页继续签到" })
+    await expect(open).toBeEnabled()
+    await expect(row).toContainText(dashboard)
+    await expect(row).not.toContainText(/重试|重新尝试/)
+    await expect(row).toContainText(/等待时间内.*人机验证/)
+    await expect(row).toContainText(/确认今日.*签到/)
+    await expect(row.getByRole("button", { name: "重新尝试" })).toHaveCount(0)
+    await row.getByRole("button", { name: "更多" }).click()
+    const manual = page.getByRole("menuitem", { name: "手动签到" })
+    await expect(manual).toBeVisible()
+    await expect(page.getByRole("menuitem", { name: "重新尝试" })).toHaveCount(
+      0,
+    )
+    await captureVisualViews({
+      page,
+      ready: manual,
+      extensionDir,
+      id: "suixiang-timeout",
+      useConfiguredViews: false,
+    })
+    await page.keyboard.press("Escape")
+    await expect(manual).toBeHidden()
+    const existing = await worker.evaluate(async () =>
+      (await chrome.tabs.query({})).map((tab) => tab.id),
+    )
+    await open.click()
+    await expect
+      .poll(() =>
+        worker.evaluate(
+          async (ids) =>
+            (await chrome.tabs.query({}))
+              .filter((tab) => !ids.includes(tab.id))
+              .map((tab) => tab.url),
+          existing,
+        ),
+      )
+      .toEqual([dashboard])
+  },
+)

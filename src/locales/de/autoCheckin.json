@@ -90,7 +90,7 @@
     "hints": {
       "authorizationVerification": "Wähle „Wiederholen“ und schließe die Prüfung im Fenster von {{provider}} ab, um den Check-in fortzusetzen.",
       "invalidAccessToken": "Lösung: Das Zugriffstoken ist möglicherweise abgelaufen. Bitte melden Sie sich erneut auf der Website an und identifizieren/aktualisieren Sie dann unter „Kontoverwaltung → Konto bearbeiten“ automatisch das Zugriffstoken. Wenn dieses Problem nach der automatischen Identifizierung weiterhin auftritt, besorgen Sie sich bitte manuell das Zugriffstoken und ändern Sie es.",
-      "manualVerificationRequired": "Öffnen Sie die Website und warten Sie, bis die automatischen Prüfungen abgeschlossen sind. Führen Sie angeforderte manuelle Prüfungen selbst durch. Prüfen Sie vor einem erneuten Versuch, ob der heutige Check-in bereits erfolgt ist.",
+      "manualVerificationRequired": "Öffnen Sie die Website und warten Sie, bis die automatischen Prüfungen abgeschlossen sind. Führen Sie angeforderte manuelle Prüfungen selbst durch. Wenn Sie heute schon eingecheckt haben, senden Sie nichts mehr ab.",
       "noTabWithId": "Tipp: Schließen Sie keine Tabs/Fenster, die von der Erweiterung automatisch geöffnet werden. Die Erweiterung schließt sie nach kurzer Zeit. Wenn Sie sie manuell schließen müssen, warten Sie mindestens 1 Minute, bevor Sie sie schließen.",
       "oauthVerification": "Schließe beim nächsten Check-in die Prüfung im Fenster von {{provider}} ab.",
       "openExternalCheckIn": "Öffnen Sie standardmäßig ungeprüfte externe Check-ins. Ctrl/Cmd öffnet alle; mit Shift werden sie in einem neuen Fenster geöffnet.",
@@ -284,7 +284,7 @@
     "nativePageStatusUnconfirmed": "Der Check-in ist nicht bestätigt. Die Erweiterung hat auf Check-in geklickt, konnte aber keinen heutigen Eintrag finden. Öffnen Sie die Seite und checken Sie dort ein, falls dies noch nicht erfolgt ist: {{checkInUrl}}",
     "nativePageTargetNotFound": "Auf der Check-in-Seite dieser Website wurde kein Check-in-Button gefunden (die Seite lädt vielleicht noch, oder die Website hat sich geändert). Öffnen Sie die Seite und checken Sie manuell ein: {{checkInUrl}}",
     "nativePageTriggerFailed": "Die Erweiterung konnte den Check-in-Button auf der Seite dieser Website nicht anklicken (die Seite ist vielleicht langsam, oder die Aktion wurde vorübergehend begrenzt). Öffnen Sie die Seite und checken Sie manuell ein: {{checkInUrl}}",
-    "nativePageVerificationRequired": "Eine menschliche Verifizierung blockiert den Check-in. Ihr Abschluss wurde innerhalb der Wartezeit nicht erkannt. Öffnen Sie die Seite, lösen Sie das Captcha und prüfen Sie den heutigen Check-in. Wiederholen Sie den Vorgang, falls der Erweiterungsstatus nicht aktualisiert wird: {{checkInUrl}}",
+    "nativePageVerificationRequired": "Die Verifizierung wurde innerhalb der Wartezeit nicht bestätigt. Setzen Sie den Check-in auf der Website fort und prüfen Sie dort den heutigen Eintrag. {{checkInUrl}}",
     "oauthPreparationFailed": "Der Check-in wurde vor der Anmeldung über den Drittanbieter abgebrochen. Versuchen Sie es später erneut oder öffnen Sie die Website und checken Sie manuell ein.",
     "oauthVerification": "Die Anmeldung wurde durch die Sicherheitsprüfung im Fenster von {{provider}} blockiert.",
     "openMindsFull": "Beim Check-in war das Tagesguthaben bereits voll.",

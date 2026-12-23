@@ -92,7 +92,7 @@
     "hints": {
       "authorizationVerification": "Selecciona «Reintentar» y completa la verificación en la ventana de {{provider}} para continuar con el registro diario.",
       "invalidAccessToken": "Solución: es posible que el Access Token haya vencido. Vuelve a iniciar sesión en el sitio y luego, en 'Administración de cuentas → Editar cuenta', vuelve a identificar/actualizar automáticamente el Access Token. Si el problema continúa después de la identificación automática, obtén y modifica manualmente el Access Token.",
-      "manualVerificationRequired": "Abre el sitio y espera a que terminen las comprobaciones automáticas. Si se solicita una verificación manual, complétala tú. Antes de reintentar, revisa si ya hiciste el check-in de hoy.",
+      "manualVerificationRequired": "Abre el sitio y espera a que terminen las comprobaciones automáticas. Si se solicita una verificación manual, complétala tú. Si ya hiciste el check-in de hoy, no lo envíes de nuevo.",
       "noTabWithId": "Consejo: no cierres ninguna pestaña/ventana abierta automáticamente por la extensión. La extensión las cerrará después de poco tiempo. Si debes cerrarlas manualmente, espera al menos 1 minuto antes de hacerlo.",
       "oauthVerification": "La próxima vez que hagas el registro diario, completa la verificación en la ventana de {{provider}}.",
       "openExternalCheckIn": "Abrir de forma predeterminada los check-ins externos pendientes. Ctrl/Cmd abre todos; Shift abre en una ventana nueva.",
@@ -288,7 +288,7 @@
     "nativePageStatusUnconfirmed": "El check-in aún no está confirmado. La extensión pulsó el botón, pero no encontró un registro de hoy. Abre la página y completa el check-in si sigue pendiente: {{checkInUrl}}",
     "nativePageTargetNotFound": "No se encontró el botón de check-in en la página de check-in de este sitio (puede que aún esté cargando o que el sitio haya cambiado). Abre esa página y haz el check-in manualmente: {{checkInUrl}}",
     "nativePageTriggerFailed": "La extensión no pudo pulsar el botón de check-in en la página de este sitio (quizá la página va lenta o la acción se limitó temporalmente). Abre esa página y haz el check-in manualmente: {{checkInUrl}}",
-    "nativePageVerificationRequired": "Una verificación humana bloqueó el check-in y no se detectó su finalización durante la espera. Abre la página, resuelve el captcha y confirma el check-in de hoy. Si el estado de la extensión no se actualiza, vuelve a intentarlo: {{checkInUrl}}",
+    "nativePageVerificationRequired": "Terminó el tiempo de espera sin que se confirmara la verificación humana. Continúa el check-in en el sitio y confirma allí el registro de hoy. {{checkInUrl}}",
     "oauthPreparationFailed": "El check-in se detuvo antes de iniciar la autorización con el proveedor externo. Inténtalo más tarde o abre el sitio y haz el check-in manualmente.",
     "oauthVerification": "La verificación humana en la ventana de {{provider}} impidió el inicio de sesión.",
     "openMindsFull": "El saldo diario estaba completo al momento del registro.",
