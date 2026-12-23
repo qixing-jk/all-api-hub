@@ -54,11 +54,12 @@ export async function autoDetectFromExistingTab({
         siteType,
         browserContext,
         candidateTabs,
+        isCurrent,
         protectionBypassExecution,
         diagnostics,
       })
     : null
-  if (!session) return null
+  if (!session || isCurrent?.() === false) return null
 
   const sessionSiteType = normalizeSiteTypeHint(session.siteTypeHint)
   const result = await combineUserDataAndSiteType(

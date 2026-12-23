@@ -76,6 +76,7 @@ export async function autoDetectDirect({
       protectionBypassExecution,
       diagnostics,
     })
+    if (isCurrent?.() === false) return { success: false }
 
     // 组合用户数据和站点类型（公共逻辑）
     return withAutoDetectContext(

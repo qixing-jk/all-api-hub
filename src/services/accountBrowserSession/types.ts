@@ -79,6 +79,8 @@ export type ReadAccountBrowserSessionFromExistingTabsOptions = {
   browserContext?: AccountBrowserSessionScope
   /** Reuse a tab query snapshot; origin and browser context are still checked. */
   candidateTabs?: readonly browser.tabs.Tab[]
+  /** Stops the local candidate scan when its caller abandons the request. */
+  isCurrent?: () => boolean
   isUsableSession?: AccountBrowserSessionPredicate
   protectionBypassExecution?: ProtectionBypassExecution
   onError?: AccountBrowserSessionErrorHandler

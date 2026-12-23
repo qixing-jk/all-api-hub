@@ -98,6 +98,7 @@ export const AUTO_DETECT_SOURCE_REASONS = {
   Exception: "exception",
   NoSession: "no_session",
   NoSessionData: "no_session_data",
+  Superseded: "superseded",
   TabMissing: "tab_missing",
   TabsUnavailable: "tabs_unavailable",
 } as const

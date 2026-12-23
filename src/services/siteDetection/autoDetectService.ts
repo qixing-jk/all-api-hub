@@ -80,20 +80,23 @@ export async function autoDetectSmart(
   const trace = diagnostics ?? createAccountDetectionDiagnostics()
   trace.record(AUTO_DETECT_DIAGNOSTIC_EVENTS.DetectionStarted)
   try {
-    const result = await runAutoDetectSmart({
+    const detected = await runAutoDetectSmart({
       url: resolveAutoDetectUrl(url),
       protectionBypassExecution,
       diagnostics: trace,
       isCurrent,
     })
+    const superseded = isCurrent?.() === false
+    const result: AutoDetectResult = superseded ? { success: false } : detected
     const details = {
       success: result.success,
       strategy: result.autoDetectContext?.strategy,
-      reason:
-        result.errorCode ??
-        (result.success
-          ? undefined
-          : AUTO_DETECT_FAILURE_REASONS.UserDataMissing),
+      reason: superseded
+        ? AUTO_DETECT_SOURCE_REASONS.Superseded
+        : (result.errorCode ??
+          (result.success
+            ? undefined
+            : AUTO_DETECT_FAILURE_REASONS.UserDataMissing)),
     }
     if (diagnostics)
       trace.record(AUTO_DETECT_DIAGNOSTIC_EVENTS.SiteDetectionFinished, details)

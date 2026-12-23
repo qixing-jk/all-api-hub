@@ -204,6 +204,7 @@ export async function autoDetectFromCurrentTab(
   // 从当前标签页获取用户数据
   const { userData, contentScriptUnavailable, strategy, fetchContext } =
     await getUserDataFromCurrentTab({ ...request, siteType })
+  if (request.isCurrent?.() === false) return { success: false }
 
   // 组合用户数据和站点类型（公共逻辑）
   const result = await combineUserDataAndSiteType(

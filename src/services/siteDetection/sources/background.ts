@@ -133,6 +133,7 @@ export async function autoDetectViaBackground(
 
   // 通过 Background 获取用户数据
   const userData = await getUserDataViaBackground({ ...request, siteType })
+  if (request.isCurrent?.() === false) return { success: false }
 
   // 组合用户数据和站点类型（公共逻辑）
   return withAutoDetectContext(

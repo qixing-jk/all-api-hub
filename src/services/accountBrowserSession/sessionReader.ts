@@ -415,6 +415,7 @@ export async function readAccountBrowserSessionFromExistingTabs(
   })
 
   for (const tab of tabs) {
+    if (options.isCurrent?.() === false) return null
     const tabId = tab.id
     if (typeof tabId !== "number") continue
 
