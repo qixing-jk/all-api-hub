@@ -205,6 +205,11 @@ export function HoverPopover({
           contentFocusedRef.current = false
           if (!pinnedRef.current) scheduleClose()
         }}
+        onFocusOutside={(event) => {
+          // Focusing the hovered anchor is outside the portal, but still
+          // inside this interaction. Keep its explanation open.
+          if (triggerFocusedRef.current) event.preventDefault()
+        }}
         onPointerDownOutside={(event) => {
           if (
             event.target instanceof Node &&

@@ -284,6 +284,27 @@ describe("HoverPopover", () => {
 })
 
 describe("FieldHelpPopover", () => {
+  it("keeps a hover preview open when tabbing onto its trigger, then dismisses on outside focus", async () => {
+    const user = userEvent.setup()
+    render(
+      <>
+        <button type="button">Previous</button>
+        <FieldHelpPopover label="Details" content="Explanation" />
+        <button type="button">Next</button>
+      </>,
+    )
+    const trigger = screen.getByRole("button", { name: "Details" })
+    await user.click(screen.getByRole("button", { name: "Previous" }))
+    await user.hover(trigger)
+    expect(screen.getByRole("dialog")).toBeVisible()
+    await user.tab()
+    expect(trigger).toHaveFocus()
+    expect(screen.getByRole("dialog")).toBeVisible()
+    await user.tab()
+    expect(screen.getByRole("button", { name: "Next" })).toHaveFocus()
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+  })
+
   it("opens on hover and click using the shared HoverPopover behavior", async () => {
     const user = userEvent.setup()
 
