@@ -180,10 +180,12 @@ export default function AccountList({
   return (
     <Card
       padding="none"
-      className="[container-type:inline-size] flex flex-col overflow-hidden rounded-lg border border-border/80 shadow-none"
+      className="flex flex-col overflow-hidden rounded-lg border border-border/80 shadow-none"
       data-testid={ACCOUNT_MANAGEMENT_TEST_IDS.accountListView}
     >
-      <CardContent padding={"none"} spacing={"none"}>
+      {/* Older Chromium anchors fixed descendants to the query container.
+          Keep the floating bulk toolbar outside it so it follows the viewport. */}
+      <CardContent padding="none" spacing="none" className="@container">
         {/* Search + Filters */}
         <div className="bg-card px-3 py-density-3 sm:px-4 sm:py-density-4 dark:border-border dark:bg-background">
           <div className="flex flex-col gap-x-3 gap-y-density-3">
@@ -335,29 +337,27 @@ export default function AccountList({
             scrollParent={virtualScrollParent}
           />
         )}
-
-        {model.bulk.isBulkMode && (
-          <AccountBulkToolbar
-            selectedAccounts={model.bulk.selectedAccounts}
-            visibleAccountIds={model.bulk.visibleAccountIdSet}
-            isBusy={model.bulk.isBulkBusy}
-            isDisabling={model.bulk.isBulkDisabling}
-            isCopying={model.bulk.isBulkCopyingInviteLinks}
-            onSelectVisible={model.bulk.handleSelectVisibleAccounts}
-            onClearVisible={model.bulk.handleClearVisibleSelection}
-            onClearAll={model.bulk.handleClearAllSelection}
-            onDeselect={(id) =>
-              model.bulk.handleToggleAccountSelection(id, false)
-            }
-            onDisable={() => void model.bulk.handleBulkDisable()}
-            onCopy={() => void model.bulk.handleBulkCopyInviteLinks()}
-            onCopySiteUrls={() => void model.bulk.handleBulkCopySiteUrls()}
-            onDelete={() => model.bulk.setIsBulkDeleteConfirmOpen(true)}
-            onExit={model.bulk.handleBulkModeExit}
-          />
-        )}
       </CardContent>
-
+      {model.bulk.isBulkMode && (
+        <AccountBulkToolbar
+          selectedAccounts={model.bulk.selectedAccounts}
+          visibleAccountIds={model.bulk.visibleAccountIdSet}
+          isBusy={model.bulk.isBulkBusy}
+          isDisabling={model.bulk.isBulkDisabling}
+          isCopying={model.bulk.isBulkCopyingInviteLinks}
+          onSelectVisible={model.bulk.handleSelectVisibleAccounts}
+          onClearVisible={model.bulk.handleClearVisibleSelection}
+          onClearAll={model.bulk.handleClearAllSelection}
+          onDeselect={(id) =>
+            model.bulk.handleToggleAccountSelection(id, false)
+          }
+          onDisable={() => void model.bulk.handleBulkDisable()}
+          onCopy={() => void model.bulk.handleBulkCopyInviteLinks()}
+          onCopySiteUrls={() => void model.bulk.handleBulkCopySiteUrls()}
+          onDelete={() => model.bulk.setIsBulkDeleteConfirmOpen(true)}
+          onExit={model.bulk.handleBulkModeExit}
+        />
+      )}
       {/* Dialogs */}
       <DelAccountDialog
         isOpen={model.dialogs.deleteDialogAccount !== null}

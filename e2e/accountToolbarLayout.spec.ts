@@ -499,7 +499,7 @@ for (const [count, textSize] of [
       extensionDir,
       ready: toolbar,
       id: `bulk-${scenario}`,
-      views: [1280, 768, 480, 450, 440, 400, 380, 360, 341, 340, 320].map(
+      views: [1280, 768, 480, 460, 450, 440, 400, 380, 360, 341, 340, 320].map(
         (width) => ({
           id: String(width),
           width,

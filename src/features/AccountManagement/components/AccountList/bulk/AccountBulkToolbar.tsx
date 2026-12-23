@@ -8,7 +8,7 @@ import {
   Trash2,
   UserPlus,
 } from "lucide-react"
-import { useRef, useState } from "react"
+import { useLayoutEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { AccountSiteIcon } from "~/components/icons/productIcons"
@@ -26,8 +26,43 @@ import type { DisplaySiteData } from "~/types"
 // Let icon-only actions share any shortfall from wider digits or a scrollbar.
 const compactAction =
   "max-[480px]:min-w-7 max-[480px]:shrink max-[400px]:size-8"
-const labeledAction = `${compactAction} @min-[58rem]:w-auto @min-[58rem]:gap-1.5 @min-[58rem]:px-2`
-const actionText = "hidden max-w-36 truncate text-xs @min-[58rem]:inline"
+const actionText = "max-w-36 truncate text-xs"
+
+const TOOLBAR_LAYOUT = {
+  Compact: "compact",
+  Summary: "summary",
+  Labels: "labels",
+} as const
+type ToolbarLayout = (typeof TOOLBAR_LAYOUT)[keyof typeof TOOLBAR_LAYOUT]
+const MIN_WIDTH_REM = { Summary: 36, Labels: 58 } as const
+
+/** Measure the list without making it a containing block for the fixed dock. */
+function useToolbarLayout() {
+  const ref = useRef<HTMLDivElement>(null)
+  const [layout, setLayout] = useState<ToolbarLayout>(TOOLBAR_LAYOUT.Compact)
+  useLayoutEffect(() => {
+    const element = ref.current
+    if (!element) return
+    const measure = () => {
+      const rem = Number.parseFloat(
+        getComputedStyle(document.documentElement).fontSize,
+      )
+      const widthRem = element.getBoundingClientRect().width / rem
+      setLayout(
+        widthRem >= MIN_WIDTH_REM.Labels
+          ? TOOLBAR_LAYOUT.Labels
+          : widthRem >= MIN_WIDTH_REM.Summary
+            ? TOOLBAR_LAYOUT.Summary
+            : TOOLBAR_LAYOUT.Compact,
+      )
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+  return { ref, layout }
+}
 
 interface AccountBulkToolbarProps {
   selectedAccounts: DisplaySiteData[]
@@ -134,6 +169,10 @@ export function AccountBulkToolbar({
 }: AccountBulkToolbarProps) {
   const { t } = useTranslation(["account", "common"])
   const [isReviewOpen, setIsReviewOpen] = useState(false)
+  const { ref, layout } = useToolbarLayout()
+  const compact = layout === TOOLBAR_LAYOUT.Compact
+  const showLabels = layout === TOOLBAR_LAYOUT.Labels
+  const labeledAction = showLabels ? "w-auto gap-1.5 px-2" : compactAction
   const exitButtonRef = useRef<HTMLButtonElement>(null)
   const reviewButtonRef = useRef<HTMLButtonElement>(null)
   const selectedCount = selectedAccounts.length
@@ -154,10 +193,10 @@ export function AccountBulkToolbar({
     selected: selectedCount,
   })
   return (
-    <>
+    <div ref={ref}>
       <SelectionDock
         label={t("account:bulk.manage")}
-        className="max-[480px]:max-w-[calc(100%-0.5rem)] max-[450px]:gap-0.5 max-[450px]:px-1 max-[340px]:gap-0"
+        className="max-[480px]:max-w-[calc(100%-0.5rem)] max-[464px]:gap-0.5 max-[464px]:px-1 max-[340px]:gap-0 max-[340px]:px-0.5"
         testId={ACCOUNT_MANAGEMENT_TEST_IDS.accountListBulkToolbar}
         closeLabel={t("account:bulk.exit")}
         onClose={onExit}
@@ -179,15 +218,10 @@ export function AccountBulkToolbar({
             aria-label={reviewSelection}
             title={reviewSelection}
           >
-            <ListChecks
-              className="hidden size-4 @min-[36rem]:block"
-              aria-hidden="true"
-            />
+            {!compact && <ListChecks className="size-4" aria-hidden="true" />}
             <span role="status" className="whitespace-nowrap tabular-nums">
-              <span className="@max-[36rem]:sr-only">{summary}</span>
-              <span aria-hidden="true" className="@min-[36rem]:hidden">
-                {selectedCount}
-              </span>
+              <span className={compact ? "sr-only" : undefined}>{summary}</span>
+              {compact && <span aria-hidden="true">{selectedCount}</span>}
             </span>
             <ChevronUp
               aria-hidden="true"
@@ -210,7 +244,7 @@ export function AccountBulkToolbar({
           disabled={selectedCount === 0 || isBusy}
         >
           <Eraser className="size-4" />
-          <span className={actionText}>{clearAll}</span>
+          {showLabels && <span className={actionText}>{clearAll}</span>}
         </SelectionDockAction>
         <span aria-hidden="true" className="h-5 w-px shrink-0 bg-border" />
         <SelectionDockAction
@@ -231,7 +265,7 @@ export function AccountBulkToolbar({
           loading={isCopying}
         >
           <UserPlus className="size-4" />
-          <span className={actionText}>{copyInviteLinks}</span>
+          {showLabels && <span className={actionText}>{copyInviteLinks}</span>}
         </SelectionDockAction>
         {/* Stored addresses cover disabled accounts too. */}
         <SelectionDockAction
@@ -241,7 +275,7 @@ export function AccountBulkToolbar({
           disabled={selectedCount === 0 || isBusy}
         >
           <AccountSiteIcon className="size-4" />
-          <span className={actionText}>{copySiteUrls}</span>
+          {showLabels && <span className={actionText}>{copySiteUrls}</span>}
         </SelectionDockAction>
         <SelectionDockAction
           variant="destructiveGhost"
@@ -313,6 +347,6 @@ export function AccountBulkToolbar({
           )}
         </div>
       </Modal>
-    </>
+    </div>
   )
 }
