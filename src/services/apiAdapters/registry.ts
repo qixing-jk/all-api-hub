@@ -62,6 +62,7 @@ import { teamRouterCapabilities } from "./teamorouter"
 import { vercelAiGatewayCapabilities } from "./vercelAiGateway"
 import { voApiV2Capabilities } from "./voapiV2"
 import { weiwanCapabilities } from "./weiwan"
+import { workBuddyCapabilities } from "./workbuddy"
 import { xiaoenCapabilities } from "./xiaoen"
 
 const managedSitesBySiteType = {
@@ -130,6 +131,7 @@ const accountCapabilityFactories = {
   [ACCOUNT_SITE_ADAPTER_FAMILIES.TeamRouter]: () => teamRouterCapabilities,
   [ACCOUNT_SITE_ADAPTER_FAMILIES.Midcode]: () => midcodeCapabilities,
   [ACCOUNT_SITE_ADAPTER_FAMILIES.Nofxone]: () => nofxoneCapabilities,
+  [ACCOUNT_SITE_ADAPTER_FAMILIES.WorkBuddy]: () => workBuddyCapabilities,
   [ACCOUNT_SITE_ADAPTER_FAMILIES.KimiOpenPlatform]: (siteType) =>
     createKimiOpenPlatformCapabilities(siteType as AccountSiteType),
   [ACCOUNT_SITE_ADAPTER_FAMILIES.Grsai]: () => grsaiCapabilities,

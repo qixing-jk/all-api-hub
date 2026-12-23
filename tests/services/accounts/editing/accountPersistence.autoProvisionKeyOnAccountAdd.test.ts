@@ -7,6 +7,7 @@ import { autoProvisionKeyOnAccountAdd } from "~/services/accounts/accountKeyAuto
 import { prepareAccountPersistenceIdentity } from "~/services/accounts/accountPersistence/shared"
 import { validateAndSaveAccount } from "~/services/accounts/editing/accountCreation"
 import { validateAndUpdateAccount } from "~/services/accounts/editing/accountUpdate"
+import { SHAREDCHAT_WEB_ORIGIN } from "~/services/accountSiteDefinitions/identifiers"
 import { ACCOUNT_KEY_DEFAULT_CREATION_POLICIES as creationPolicies } from "~/services/apiAdapters/contracts/accountKeyResource"
 import type { AccountKeyResourceSession } from "~/services/apiAdapters/contracts/accountKeyResource"
 import { USER_PREFERENCES_STORAGE_KEYS } from "~/services/core/storageKeys"
@@ -647,7 +648,7 @@ describe("accountPersistence auto-provision key on add", () => {
     })
 
     const result = await validateAndSaveAccount({
-      url: "https://sharedchat.example.invalid",
+      url: SHAREDCHAT_WEB_ORIGIN,
       siteName: "SharedChat",
       username: "tester",
       accessToken: "",

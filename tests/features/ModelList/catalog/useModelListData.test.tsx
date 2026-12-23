@@ -373,6 +373,18 @@ describe("useModelListData", () => {
     )
   })
 
+  it("excludes balance-only accounts from sources and direct selection", () => {
+    const reader = { ...SECOND_ACCOUNT, siteType: SITE_TYPES.WORKBUDDY }
+    mockUseAccountData.mockReturnValue({
+      enabledDisplayData: [reader, ACCOUNT],
+    })
+    const { result } = renderHook(() =>
+      useModelListData({ accountId: reader.id }),
+    )
+    expect(result.current.accounts).toEqual([ACCOUNT])
+    expect(result.current.selectedSource).toBeNull()
+  })
+
   it("restores all-accounts selection from routeParams.accountId", async () => {
     const { result } = renderHook(() =>
       useModelListData({ accountId: ALL_ACCOUNTS_SOURCE_VALUE }),

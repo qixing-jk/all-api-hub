@@ -38,6 +38,8 @@ export function AccountFormLayout({
   onBlurField,
   issueSections,
   hasAccountLogin = false,
+  showCheckIn = true,
+  showBalance = true,
 }: {
   continuous: boolean
   children: ReactNode
@@ -49,6 +51,8 @@ export function AccountFormLayout({
    */
   focusSection?: AccountFormSectionId
   hasAccountLogin?: boolean
+  showCheckIn?: boolean
+  showBalance?: boolean
   formRef?: React.RefObject<HTMLDivElement | null>
   onBlurField?: (element: HTMLElement) => void
   issueSections?: Partial<Record<string, AccountFormIssue["kind"]>>
@@ -60,15 +64,17 @@ export function AccountFormLayout({
   const rootRef = formRef ?? internalRootRef
   const navigationRef = useRef<HTMLElement>(null)
   const directoryRef = useRef<HTMLDivElement>(null)
-  const sections = useMemo(
-    () =>
-      ACCOUNT_EDIT_SECTIONS.filter(
-        ({ id }) =>
-          hasAccountLogin ||
-          id !== ACCOUNT_FORM_SECTION_ELEMENT_IDS[ACCOUNT_FORM_SECTIONS.LOGIN],
-      ),
-    [hasAccountLogin],
-  )
+  const sections = useMemo(() => {
+    const visible: Record<string, boolean> = {
+      [ACCOUNT_FORM_SECTION_ELEMENT_IDS[ACCOUNT_FORM_SECTIONS.LOGIN]]:
+        hasAccountLogin,
+      [ACCOUNT_FORM_SECTION_ELEMENT_IDS[ACCOUNT_FORM_SECTIONS.CHECK_IN]]:
+        showCheckIn,
+      [ACCOUNT_FORM_SECTION_ELEMENT_IDS[ACCOUNT_FORM_SECTIONS.BALANCE]]:
+        showBalance,
+    }
+    return ACCOUNT_EDIT_SECTIONS.filter(({ id }) => visible[id] !== false)
+  }, [hasAccountLogin, showCheckIn, showBalance])
   const requestedSectionId = focusSection
     ? ACCOUNT_FORM_SECTION_ELEMENT_IDS[focusSection]
     : undefined

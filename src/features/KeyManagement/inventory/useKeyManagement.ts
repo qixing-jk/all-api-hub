@@ -11,12 +11,20 @@ import {
   type KeyManagementEntry,
 } from "~/features/KeyManagement/types"
 import { buildServiceCredentialKeyManagementEntry } from "~/features/KeyManagement/utils"
+import { isBalanceOnlyAccountSite } from "~/services/accountSiteDefinitions/registry"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 
 /** Composes account selection and credential inventory presentation. */
 export function useKeyManagement(routeParams?: Record<string, string>) {
   const { t } = useTranslation(["keyManagement", "messages"])
-  const { enabledDisplayData } = useAccountData()
+  const { enabledDisplayData: enabledAccounts } = useAccountData()
+  const enabledDisplayData = useMemo(
+    () =>
+      enabledAccounts.filter(
+        (account) => !isBalanceOnlyAccountSite(account.siteType),
+      ),
+    [enabledAccounts],
+  )
   const [selectedAccount, setSelectedAccount] = useState("")
   const [searchTerm, setSearchTerm] = useState("")
   const [allAccountsFilterAccountIds, setAllAccountsFilterAccountIds] =

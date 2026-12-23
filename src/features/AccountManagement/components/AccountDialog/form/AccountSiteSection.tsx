@@ -167,7 +167,7 @@ export function AccountSiteSection({
               : "col-span-full flex flex-wrap items-center justify-between gap-2 rounded-md border border-border-subtle px-3 py-density-2-5 text-sm"
           }
           role="status"
-          data-testid="account-site-type-detection"
+          data-testid={ACCOUNT_MANAGEMENT_TEST_IDS.siteTypeDetection}
         >
           <div className="min-w-0">
             <p className="font-medium">

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 
-import { SITE_TYPES } from "~/constants/siteType"
+import { ACCOUNT_SITE_TYPE_VALUES, SITE_TYPES } from "~/constants/siteType"
 import {
   buildSub2ApiAuthFromAccountDialogDraft,
   getAccountDialogSitePolicy,
@@ -12,6 +12,9 @@ import {
   createEmptyAccountDialogDraft,
   type AccountDialogDraft,
 } from "~/features/AccountManagement/components/AccountDialog/models"
+import { getAccountSiteProductProfile } from "~/services/accounts/accountSiteProfile"
+import { normalizeAccountSiteProfileUrlForStorage } from "~/services/accounts/accountSiteProfile/urls"
+import { getAccountFormIssues } from "~/services/accounts/editing/accountFormValidation"
 import { AuthTypeEnum } from "~/types"
 import { ACCOUNT_KEY_AUTO_PROVISION_MODES } from "~/types/accountKeyAutoProvisioning"
 
@@ -39,6 +42,120 @@ function createDraft(
 }
 
 describe("Account Dialog site policy", () => {
+  const foreignUrl = "https://other.example"
+  const pinnedCookieSites = ACCOUNT_SITE_TYPE_VALUES.filter((siteType) => {
+    const { auth } = getAccountSiteProductProfile(siteType)
+    return (
+      auth.allowedAuthTypes.includes(AuthTypeEnum.Cookie) &&
+      auth.supportsStoredCookie !== false &&
+      normalizeAccountSiteProfileUrlForStorage({
+        siteType,
+        url: foreignUrl,
+      }) !== foreignUrl
+    )
+  })
+
+  it.each(pinnedCookieSites)(
+    "only imports and saves Cookies from the persisted origin for %s",
+    (siteType) => {
+      const origin = normalizeAccountSiteProfileUrlForStorage({
+        siteType,
+        url: foreignUrl,
+      })
+      const draft = createDraft({ siteType, exchangeRate: "7" })
+      const sameOrigin = origin + ":443/profile"
+      expect(
+        getAccountDialogSitePolicy(siteType, sameOrigin).allowCookieAutoImport,
+      ).toBe(true)
+      expect(getAccountFormIssues({ ...draft, url: sameOrigin })).toEqual([])
+      for (const url of [
+        foreignUrl,
+        origin + ":8443",
+        origin.replace("https:", "http:"),
+      ]) {
+        expect(
+          getAccountDialogSitePolicy(siteType, url).allowCookieAutoImport,
+        ).toBe(false)
+        expect(getAccountFormIssues({ ...draft, url })).toContainEqual({
+          field: "cookie",
+          kind: "invalid",
+        })
+      }
+    },
+  )
+
+  it("keeps Krill's redirect host usable without transferring a Cookie to its console", () => {
+    const siteType = SITE_TYPES.KRILL
+    const url = "https://www.krill-ai.net"
+    const draft = createDraft({ siteType, exchangeRate: "7" })
+    expect(
+      getAccountDialogSitePolicy(siteType, url).allowCookieAutoImport,
+    ).toBe(false)
+    expect(getAccountFormIssues({ ...draft, url })).toContainEqual({
+      field: "cookie",
+      kind: "invalid",
+    })
+    expect(
+      getAccountFormIssues({ ...draft, url, cookieAuthSessionCookie: "" }),
+    ).toEqual([])
+  })
+
+  it("keeps Cookie import and validation on a self-hosted New API URL", () => {
+    const siteType = SITE_TYPES.NEW_API
+    const url = "https://gateway.example:8443/console"
+    expect(
+      getAccountDialogSitePolicy(siteType, url).allowCookieAutoImport,
+    ).toBe(true)
+    expect(
+      getAccountFormIssues({
+        ...createDraft({ siteType, exchangeRate: "7" }),
+        url,
+      }),
+    ).toEqual([])
+  })
+
+  it("never imports a foreign Cookie for the fixed WorkBuddy console", () => {
+    const siteType = SITE_TYPES.WORKBUDDY
+    const policy = getAccountDialogSitePolicy(siteType, "https://other.example")
+    expect(policy).toMatchObject({
+      canonicalSiteUrl: "https://www.workbuddy.cn",
+      lockSiteUrl: true,
+      allowCookieAutoImport: false,
+    })
+    expect(
+      normalizeAccountDialogDraftForSitePolicy({
+        policy,
+        draft: createDraft({
+          siteType,
+          cookieAuthSessionCookie: "session=foreign",
+        }),
+      }).cookieAuthSessionCookie,
+    ).toBe("")
+  })
+  it("does not ask a personal WorkBuddy account for a currency conversion on manual entry or recovery", () => {
+    const siteType = SITE_TYPES.WORKBUDDY
+    const policy = getAccountDialogSitePolicy(
+      siteType,
+      "https://www.workbuddy.cn",
+    )
+    const draft = createDraft({
+      siteType,
+      exchangeRate: "",
+      authType: AuthTypeEnum.AccessToken,
+    })
+    const normalized = normalizeAccountDialogDraftForSitePolicy({
+      policy,
+      draft,
+    })
+    expect(normalized.authType).toBe(AuthTypeEnum.Cookie)
+    expect(Number(normalized.exchangeRate)).toBeGreaterThan(0)
+    expect(
+      normalizeAccountDialogDraftForSitePolicy({
+        policy,
+        draft: { ...normalized, exchangeRate: "8" },
+      }).exchangeRate,
+    ).toBe("8")
+  })
   it.each([SITE_TYPES.UNKNOWN, SITE_TYPES.SUB2API])(
     "keeps Luna Cookie sessions browser-owned for %s",
     (siteType) => {

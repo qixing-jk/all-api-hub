@@ -156,7 +156,7 @@ describe("AccountDialog AccountForm", () => {
 
     const { rerender } = render(<AccountForm {...withSitePolicy(props)} />)
     expect(
-      await screen.findByTestId("account-site-type-detection"),
+      await screen.findByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.siteTypeDetection),
     ).toHaveTextContent("accountDialog:siteTypeSelector.detected.title")
 
     const manuallySelected: ComponentProps<typeof AccountForm> = {
@@ -184,7 +184,7 @@ describe("AccountDialog AccountForm", () => {
     rerender(<AccountForm {...withSitePolicy(changedUrl)} />)
 
     expect(
-      screen.queryByTestId("account-site-type-detection"),
+      screen.queryByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.siteTypeDetection),
     ).not.toBeInTheDocument()
   })
 
@@ -198,7 +198,7 @@ describe("AccountDialog AccountForm", () => {
 
     const { rerender } = render(<AccountForm {...withSitePolicy(props)} />)
     expect(
-      await screen.findByTestId("account-site-type-detection"),
+      await screen.findByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.siteTypeDetection),
     ).toBeInTheDocument()
 
     const agreed: ComponentProps<typeof AccountForm> = {
@@ -214,7 +214,7 @@ describe("AccountDialog AccountForm", () => {
     }
     rerender(<AccountForm {...withSitePolicy(agreed)} />)
     expect(
-      screen.queryByTestId("account-site-type-detection"),
+      screen.queryByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.siteTypeDetection),
     ).not.toBeInTheDocument()
 
     const manuallySelected: ComponentProps<typeof AccountForm> = {
@@ -225,7 +225,7 @@ describe("AccountDialog AccountForm", () => {
     rerender(<AccountForm {...withSitePolicy(manuallySelected)} />)
 
     expect(
-      screen.queryByTestId("account-site-type-detection"),
+      screen.queryByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.siteTypeDetection),
     ).not.toBeInTheDocument()
   })
   it("seeds a fresh detection that lands after the URL changed", async () => {
@@ -238,7 +238,7 @@ describe("AccountDialog AccountForm", () => {
 
     const { rerender } = render(<AccountForm {...withSitePolicy(props)} />)
     expect(
-      await screen.findByTestId("account-site-type-detection"),
+      await screen.findByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.siteTypeDetection),
     ).toHaveTextContent("accountDialog:siteTypeSelector.detected.title")
 
     const changedUrl: ComponentProps<typeof AccountForm> = {
@@ -248,7 +248,7 @@ describe("AccountDialog AccountForm", () => {
     }
     rerender(<AccountForm {...withSitePolicy(changedUrl)} />)
     expect(
-      screen.queryByTestId("account-site-type-detection"),
+      screen.queryByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.siteTypeDetection),
     ).not.toBeInTheDocument()
 
     const detected: ComponentProps<typeof AccountForm> = {
@@ -259,7 +259,7 @@ describe("AccountDialog AccountForm", () => {
     rerender(<AccountForm {...withSitePolicy(detected)} />)
 
     expect(
-      await screen.findByTestId("account-site-type-detection"),
+      await screen.findByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.siteTypeDetection),
     ).toHaveTextContent("accountDialog:siteTypeSelector.detected.title")
   })
 

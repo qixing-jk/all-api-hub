@@ -730,7 +730,7 @@
     "clearSearch": "清除搜尋",
     "detected": {
       "description": "此建議根據站點訊號產生。儲存前請確認站點的實際設定。",
-      "title": "識別為{{siteType}}"
+      "title": "識別為 {{siteType}}"
     },
     "mismatch": {
       "description": "識別結果為{{detected}}，目前選擇為{{selected}}。選擇類型不代表已驗證支援或設定成功。",

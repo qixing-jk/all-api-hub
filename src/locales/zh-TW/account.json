@@ -277,6 +277,7 @@
   "financial": {
     "activityHeading": "今日收支",
     "activitySources": "收支紀錄與來源",
+    "addOn": "購買點數",
     "allocatedTokens": "金鑰上的 Token",
     "allowance": "權益餘量",
     "allowanceExplanation": {
@@ -333,6 +334,7 @@
       "wrongPeriod": "資料對應的統計區間不符"
     },
     "expires": "到期：{{date}}",
+    "expiringCredits": "其中即將到期",
     "filteredSubtotal": "篩選結果小計",
     "financialDetails": "財務明細",
     "fullDay": "全天",
@@ -345,6 +347,7 @@
     "manualSelection": "目前選擇手填餘額；以下保留網站回報值。",
     "mixedFunding": "混合資金來源",
     "mixedNature": "混合資金性質",
+    "modelExclusive": "模型專屬點數",
     "noEstimate": "暫無",
     "normalBalance": "普通餘額",
     "observationReasons": {
@@ -362,6 +365,8 @@
     "olderRecord": "舊版儲存的記錄",
     "pendingCharge": "待入帳費用",
     "permanentBalance": "永久額度",
+    "planBase": "方案基礎點數",
+    "planBonus": "方案贈送點數",
     "plansHeading": "權益餘額與週期進度",
     "poolTokens": "池內 Token",
     "potentialDuplicates_other": "可能重複的餘額：{{count}} 項",
@@ -375,6 +380,7 @@
     "reserved": "預留中",
     "resetsAt": "重設時間",
     "restricted": "有使用範圍限制",
+    "reward": "平台獎勵",
     "saved": "上次記錄",
     "scopeUnknown": "使用範圍未核實",
     "settled": "已結算",
@@ -542,7 +548,7 @@
   },
   "search": {
     "noResults": "沒有找到匹配的帳號",
-    "placeholder": "輸入站點資訊或帳號資訊進行搜尋"
+    "placeholder": "搜尋站點或帳號"
   },
   "sponsor": {
     "actions": {
@@ -644,5 +650,10 @@
       "none": "還沒有帳號來源",
       "profile": "憑據來源"
     }
+  },
+  "workBuddy": {
+    "personalOnly": "請切換到 WorkBuddy 個人帳號後重試。",
+    "summaryUnavailable": "無法讀取 WorkBuddy 點數，請稍後重新整理。",
+    "unit": "點數"
   }
 }

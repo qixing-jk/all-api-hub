@@ -112,6 +112,18 @@ export function getBalanceRoleLabel(
       return t("account:financial.totalTokens")
     case BALANCE_LABEL_KEYS.PoolTokens:
       return t("account:financial.poolTokens")
+    case BALANCE_LABEL_KEYS.ExpiringCredits:
+      return t("account:financial.expiringCredits")
+    case BALANCE_LABEL_KEYS.ModelExclusive:
+      return t("account:financial.modelExclusive")
+    case BALANCE_LABEL_KEYS.Reward:
+      return t("account:financial.reward")
+    case BALANCE_LABEL_KEYS.AddOn:
+      return t("account:financial.addOn")
+    case BALANCE_LABEL_KEYS.PlanBonus:
+      return t("account:financial.planBonus")
+    case BALANCE_LABEL_KEYS.PlanBase:
+      return t("account:financial.planBase")
     case BALANCE_LABEL_KEYS.AllocatedTokens:
       return t("account:financial.allocatedTokens")
   }

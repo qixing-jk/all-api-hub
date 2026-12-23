@@ -4,11 +4,13 @@ import {
   divideDecimalByInteger,
   parseDecimal,
 } from "~/services/amounts/decimal"
+import { WORKBUDDY_CREDITS } from "~/services/apiService/workbuddy/constants"
 import {
   formatCompactDecimal,
   formatExactDecimal,
   type CompactDecimalOptions,
 } from "~/utils/core/decimalFormatting"
+import { t } from "~/utils/i18n/core"
 
 export type { QuotaAsset } from "~/services/amounts/assets"
 
@@ -21,6 +23,11 @@ export function formatQuotaAmount(
   options: CompactDecimalOptions = {},
 ) {
   const value = parseDecimal(amount)
+  // The stored unit is language independent, including for a restored account.
+  if (asset.id === WORKBUDDY_CREDITS.id) {
+    const unit = t("account:workBuddy.unit", { lng: locale })
+    if (unit) asset = { ...asset, label: unit, displayLabel: unit }
+  }
   if (value === undefined) return `- ${asset.label}`
   try {
     const scaled = divideDecimalByInteger(value, asset.displayScale)
