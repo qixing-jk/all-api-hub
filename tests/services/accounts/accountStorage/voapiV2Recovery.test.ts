@@ -108,14 +108,21 @@ beforeEach(async () => {
   profileTokens.length = 0
 })
 
-function expireSavedToken(retryUserId?: number | "expired") {
+function expireSavedToken(retryProfile?: number | "expired" | "unavailable") {
   server.use(
     http.get(baseUrl + "/api/user/info", ({ request }) => {
       const token = request.headers.get("authorization")
       profileTokens.push(token)
-      return token === "saved-token" || retryUserId === "expired"
-        ? HttpResponse.json({ code: 2, data: null, msg: "Auth expire" })
-        : profile(retryUserId, "88")
+      if (token === "saved-token" || retryProfile === "expired") {
+        return HttpResponse.json({ code: 2, data: null, msg: "Auth expire" })
+      }
+      if (retryProfile === "unavailable") {
+        return HttpResponse.json(
+          { msg: "Backend unavailable" },
+          { status: 500 },
+        )
+      }
+      return profile(retryProfile, "88")
     }),
   )
 }
@@ -187,7 +194,7 @@ it.each([
   },
 )
 
-it.each([8, undefined, "expired"] as const)(
+it.each([8, undefined, "expired", "unavailable"] as const)(
   "rejects a matching browser claim when the retry profile is %s",
   async (id) => {
     expireSavedToken(id)
@@ -231,6 +238,21 @@ it("leaves a saved account without an ID for manual repair without reading a bro
   expect((await readSavedAccount()).account_info.id).toBe("")
   await expectRejectedRefresh(["saved-token"])
   expect(resolveAccountBrowserSession).not.toHaveBeenCalled()
+})
+
+it("keeps the saved username when the verified browser session has no name", async () => {
+  expireSavedToken(7)
+  vi.mocked(resolveAccountBrowserSession).mockResolvedValue({
+    ...browserSession("7"),
+    user: { id: "7" },
+  })
+
+  expect(await refresh()).toMatchObject({ refreshed: true })
+  expect((await readSavedAccount()).account_info).toMatchObject({
+    id: "7",
+    access_token: "browser-token",
+    username: "saved-user",
+  })
 })
 
 it("clears last-known warnings after repeated failures when a same-user token is verified", async () => {

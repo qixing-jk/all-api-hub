@@ -714,8 +714,10 @@ describe("apiService VoAPI v2", () => {
     await expect(refreshAccountData(createVoApiV2Request())).resolves.toEqual(
       expect.objectContaining({
         success: false,
+        failureMode: ACCOUNT_REFRESH_FAILURE_MODES.UnverifiedAccount,
         healthStatus: expect.objectContaining({
           status: SiteHealthStatus.Warning,
+          message: "account:healthStatus.httpError",
         }),
       }),
     )

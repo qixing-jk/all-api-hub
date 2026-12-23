@@ -384,9 +384,14 @@ export async function refreshAccountData(
         ...(resynced.username ? { username: resynced.username } : {}),
       })
     } catch (retryError) {
-      return isVoApiV2AuthExpiredError(retryError)
-        ? expiredSession(retryError)
-        : { success: false, healthStatus: determineHealthStatus(retryError) }
+      if (isVoApiV2AuthExpiredError(retryError)) {
+        return expiredSession(retryError)
+      }
+      return {
+        success: false,
+        failureMode: ACCOUNT_REFRESH_FAILURE_MODES.UnverifiedAccount,
+        healthStatus: determineHealthStatus(retryError),
+      }
     }
   }
 }

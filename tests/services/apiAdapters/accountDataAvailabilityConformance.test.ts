@@ -1489,7 +1489,8 @@ const createRequest = (siteType: AccountSiteType) => {
                     : siteType === SITE_TYPES.PMPLAN ||
                         siteType === SITE_TYPES.REFABLE ||
                         siteType === SITE_TYPES.SUB2API ||
-                        siteType === SITE_TYPES.WEIWAN
+                        siteType === SITE_TYPES.WEIWAN ||
+                        siteType === SITE_TYPES.VO_API_V2
                       ? "1"
                       : siteType === SITE_TYPES.NANOGPT
                         ? NANOGPT_CONFORMANCE_DEPOSIT_ADDRESS
