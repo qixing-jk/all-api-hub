@@ -2571,57 +2571,77 @@ describe("browser OAuth context", () => {
     },
   )
 
-  it("waits for New API Linux DO clearance before spending the single consent action", async () => {
-    vi.useFakeTimers()
-    const flow = createNewApiOAuthFlow({
-      provider: NEW_API_OAUTH_PROVIDERS.LinuxDo,
-      loginPath: "/login",
-      userIdHeader: "New-Api-User",
-      completionPaths: ["/console"],
-    })
-    const url =
-      "https://connect.linux.do/oauth2/authorize?response_type=code&client_id=client&state=signed"
-    const consent = vi.fn()
-    browserApi.getTab.mockImplementation(async () =>
-      browserApi.updateTab.mock.calls.length
-        ? {
-            ...loginTab,
-            url: consent.mock.calls.length ? origin + "/console" : url,
-          }
-        : loginTab,
-    )
-    browserApi.sendTabMessageWithRetry
-      .mockReset()
-      .mockImplementation(async (_tab, message) => {
-        if (message.action === flow.prepareAction)
-          return { success: true, authorizationUrl: url }
-        if (message.action === flow.authorizationInteraction!.action) consent()
-        return { success: true, userId: "17" }
+  it.each([false, true])(
+    "waits for New API Linux DO clearance without dropping the reminder (redirect=%s)",
+    async (redirect) => {
+      vi.useFakeTimers()
+      const flow = createNewApiOAuthFlow({
+        provider: NEW_API_OAUTH_PROVIDERS.LinuxDo,
+        loginPath: "/login",
+        userIdHeader: "New-Api-User",
+        completionPaths: ["/console"],
       })
-    const clearance = createDeferred<void>()
-    vi.mocked(waitForTabDocumentReady).mockImplementationOnce(
-      async (_tab, _url, meta) => {
-        meta?.onVerification?.(true)
-        await clearance.promise
-        meta?.onVerification?.(false)
-      },
-    )
-    const requestId = "new-api-challenge"
-    const result = createBrowserOAuthContext(flow).authenticate({
-      origin,
-      requestId,
-      expectedIdentity: "17",
-    })
-    await vi.advanceTimersByTimeAsync(21_000)
-    expect.soft(consent).not.toHaveBeenCalled()
-    expect
-      .soft(getLoginVerificationContext(requestId)?.authorization?.provider)
-      .toBe("Linux DO")
-    clearance.resolve()
-    await vi.advanceTimersByTimeAsync(20_000)
-    await expect(result).resolves.toMatchObject({ status: "authenticated" })
-    expect(consent).toHaveBeenCalledOnce()
-  })
+      const url =
+        "https://connect.linux.do/oauth2/authorize?response_type=code&client_id=client&state=signed"
+      const consent = vi.fn()
+      const presenter = vi.fn().mockResolvedValue({ presented: true })
+      setLoginVerificationPresenter(presenter)
+      let current = url
+      browserApi.getTab.mockImplementation(async () =>
+        browserApi.updateTab.mock.calls.length
+          ? {
+              ...loginTab,
+              url: consent.mock.calls.length ? origin + "/console" : current,
+            }
+          : loginTab,
+      )
+      browserApi.sendTabMessageWithRetry
+        .mockReset()
+        .mockImplementation(async (_tab, message) => {
+          if (message.action === flow.prepareAction)
+            return { success: true, authorizationUrl: url }
+          if (message.action === flow.authorizationInteraction!.action)
+            consent()
+          return { success: true, userId: "17" }
+        })
+      const clearance = createDeferred<void>()
+      const previousProbe = redirect
+        ? simulatePersistentAuthorizationChallenge()
+        : undefined
+      vi.mocked(waitForTabDocumentReady).mockImplementationOnce(
+        async (_tab, _url, meta) => {
+          meta?.onVerification?.(true)
+          await clearance.promise
+          meta?.onVerification?.(false)
+        },
+      )
+      const requestId = "new-api-challenge"
+      const result = createBrowserOAuthContext(flow).authenticate({
+        origin,
+        requestId,
+        expectedIdentity: "17",
+      })
+      await vi.advanceTimersByTimeAsync(21_000)
+      expect.soft(consent).not.toHaveBeenCalled()
+      const notice = getLoginVerificationContext(requestId)?.authorization
+      expect(notice?.provider).toBe("Linux DO")
+      if (redirect) {
+        current += "&from=redirect"
+        tabUpdatedListeners.at(-1)?.(11, {}, { ...loginTab, url: current })
+        await vi.advanceTimersByTimeAsync(1_000)
+        expect(previousProbe).toHaveBeenCalledOnce()
+        expect(getLoginVerificationContext(requestId)?.authorization).toBe(
+          notice,
+        )
+        expect(presenter).toHaveBeenCalledOnce()
+        expect(consent).not.toHaveBeenCalled()
+      }
+      clearance.resolve()
+      await vi.advanceTimersByTimeAsync(20_000)
+      await expect(result).resolves.toMatchObject({ status: "authenticated" })
+      expect(consent).toHaveBeenCalledOnce()
+    },
+  )
 
   it.each([
     "cleared",

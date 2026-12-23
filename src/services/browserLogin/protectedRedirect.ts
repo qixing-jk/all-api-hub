@@ -54,7 +54,6 @@ export async function waitForProtectedRedirect(
   const { timeoutMs, notice } = redirect
   const deadline = Date.now() + timeoutMs
   const interaction = new AbortController()
-  const reminded = new Set<Stage>()
   let verification: Stage | undefined
   let lastUrl: URL | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -65,9 +64,9 @@ export async function waitForProtectedRedirect(
     verification = stage
     clearTimeout(timer)
     if (!stage) clearAuthorizationNotice(context.requestId)
-    else if (!reminded.has(stage) && !context.openedDeadline()) {
+    else if (!context.openedDeadline()) {
       timer = setTimeout(() => {
-        reminded.add(stage)
+        timer = undefined
         void context
           .remind({
             ...notice,
@@ -83,10 +82,13 @@ export async function waitForProtectedRedirect(
       }, REMINDER_DELAY_MS)
     }
   }
-  const stopProbe = () => {
+  const stopProbe = (nextStage?: Stage) => {
     probe?.abort()
     probe = undefined
-    observe()
+    // A new document needs its own probe. Keep an existing reminder for the
+    // same authorization stage until that document is confirmed ready.
+    if (!nextStage || nextStage !== verification || timer !== undefined)
+      observe()
   }
   const check = async (url: URL, stage: Stage) => {
     const controller = new AbortController()
@@ -118,15 +120,14 @@ export async function waitForProtectedRedirect(
     try {
       const url = new URL(tab.url)
       if (tab.status === "complete" && redirect.isComplete(url)) return true
-      if (lastUrl?.href !== url.href) stopProbe()
+      if (lastUrl?.href === url.href && probe) return false
+      const stage = redirect.stageFor(url)
+      if (probe) stopProbe(lastUrl?.origin === url.origin ? stage : undefined)
       lastUrl = url
-      if (!probe) {
-        const stage = redirect.stageFor(url)
-        if (stage)
-          void check(url, stage).catch((error) =>
-            logger.warn("Login interaction failed", getErrorMessage(error)),
-          )
-      }
+      if (stage)
+        void check(url, stage).catch((error) =>
+          logger.warn("Login interaction failed", getErrorMessage(error)),
+        )
     } catch {
       // Ignore incomplete URLs during navigation.
     }
