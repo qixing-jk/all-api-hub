@@ -1981,6 +1981,47 @@ describe("native check-in verification", () => {
     expect(sendRuntimeMessage).not.toHaveBeenCalled()
   })
 
+  it("keeps the dashboard open for the user to complete the native captcha card", async () => {
+    document.body.innerHTML = "<main></main>"
+    const response = vi.fn()
+    handleTriggerCheckinPageAction(
+      {
+        requestId: "dashboard-verification",
+        trigger: {
+          kind: TURNSTILE_PRE_TRIGGER_KINDS.ClickSelector,
+          selector: ".checkin-banner__cta:not(:disabled)",
+          targetWaitMs: CHECKIN_PAGE_ACTION_TARGET_MAX_WAIT_MS,
+          throttle: { maxAttempts: 1 },
+        },
+      },
+      response,
+    )
+    await vi.advanceTimersByTimeAsync(1_000)
+    document.querySelector("main")!.innerHTML =
+      '<button class="checkin-banner__cta">立即签到</button>'
+    const click = vi.fn(() => {
+      document.body.insertAdjacentHTML(
+        "beforeend",
+        '<div role="dialog" class="dash-turnstile-modal"><div class="captcha-wrapper"><button class="captcha-card">点击验证</button></div></div>',
+      )
+    })
+    document.querySelector("button")!.addEventListener("click", click)
+    await vi.advanceTimersByTimeAsync(14_000)
+    expect(click).toHaveBeenCalledOnce()
+    expect(sendRuntimeMessage).toHaveBeenCalledWith({
+      action: RuntimeActionIds.TurnstileRequestUserAssist,
+      requestId: "dashboard-verification",
+    })
+    expect(response).not.toHaveBeenCalled()
+    document.querySelector(".dash-turnstile-modal")!.remove()
+    await vi.advanceTimersByTimeAsync(500)
+    expect(response).toHaveBeenCalledWith(
+      expect.objectContaining({
+        verification: { status: "completed", provider: "interactive" },
+      }),
+    )
+  })
+
   it("uses the existing verification reminder after clicking a delayed wallet button", async () => {
     document.body.innerHTML = "<main></main>"
     const response = vi.fn()

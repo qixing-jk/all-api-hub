@@ -22,6 +22,8 @@ import {
   KAKOU_AI_CHECK_IN_PAGE,
   KAKOU_AI_ORIGINS,
   LOXO_ORIGIN,
+  SUIXIANG_CHECK_IN_PAGE,
+  SUIXIANG_ORIGINS,
   VC_CHECK_IN_PAGE_PATH,
   VC_ORIGIN,
 } from "~/services/accountSiteDefinitions/identifiers"
@@ -97,6 +99,10 @@ import {
   rootCheckInStatusRoute,
   YBO_CHECK_IN_RESET_TIME_ZONE,
 } from "~/services/apiService/sub2api/checkin/rootCheckInProtocol"
+import {
+  SUIXIANG_CHECK_IN_RESET_TIME_ZONE,
+  SUIXIANG_CHECK_IN_STATUS,
+} from "~/services/apiService/sub2api/checkin/suixiangCheckInProtocol"
 import {
   TOKEN_FUTURE_CHECK_IN_RESET_TIME_ZONE,
   tokenFutureStatusRoute,
@@ -215,6 +221,7 @@ type CheckInMethodSourceNameKey = `methods.sources.${
   | "aiRouter"
   | "daigua"
   | "kakouAi"
+  | "suixiang"
   | "loxo"
   | "jarvisAi"
   | "sidrune"
@@ -297,6 +304,7 @@ export const NON_REPEAT_SAFE_CHECKIN_METHOD_IDS: ReadonlySet<CheckInMethodId> =
     AUTO_CHECKIN_METHOD_IDS.HubwayDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.OpenMindsDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.KakouAiDailyCheckIn,
+    AUTO_CHECKIN_METHOD_IDS.SuixiangDailyCheckIn,
     // Hosted Huihui fork: duplicate guarantees have not been verified.
     AUTO_CHECKIN_METHOD_IDS.HuihuiDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.WuxiankenengDailyCheckIn,
@@ -1279,6 +1287,24 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     },
     supportsStatusReadback: true,
     feedbackStatusRoutes: [{ path: KAKOU_AI_CHECK_IN_STATUS }],
+    legacy: false,
+    newAccountCompatibility: false,
+  },
+  [AUTO_CHECKIN_METHOD_IDS.SuixiangDailyCheckIn]: {
+    id: AUTO_CHECKIN_METHOD_IDS.SuixiangDailyCheckIn,
+    siteTypes: [SITE_TYPES.SUB2API],
+    origins: SUIXIANG_ORIGINS,
+    discoveryOrigins: SUIXIANG_ORIGINS,
+    resetTimeZone: SUIXIANG_CHECK_IN_RESET_TIME_ZONE,
+    supportsWebAssist: true,
+    nativePagePath: SUIXIANG_CHECK_IN_PAGE,
+    presentation: { sourceNameKey: "methods.sources.suixiang" },
+    source: {
+      kind: AUTO_CHECKIN_METHOD_SOURCE_KINDS.ThirdParty,
+      sourceName: "Suixiang",
+    },
+    supportsStatusReadback: true,
+    feedbackStatusRoutes: [{ path: SUIXIANG_CHECK_IN_STATUS }],
     legacy: false,
     newAccountCompatibility: false,
   },

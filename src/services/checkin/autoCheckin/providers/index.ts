@@ -44,6 +44,7 @@ import {
 import { relayForProvider } from "./relayfor"
 import { routerParkProvider } from "./routerpark"
 import { sidruneProvider } from "./sidrune"
+import { suixiangProvider } from "./suixiang"
 import { tokenFutureProvider } from "./tokenFuture"
 import { toolcodeProvider } from "./toolcode"
 import { vcProvider } from "./vc"
@@ -109,6 +110,7 @@ const PROVIDER_BY_METHOD_ID = {
   [AUTO_CHECKIN_METHOD_IDS.GptGodDailyCheckIn]: gptGodProvider,
   [AUTO_CHECKIN_METHOD_IDS.RouterParkDailyCheckIn]: routerParkProvider,
   [AUTO_CHECKIN_METHOD_IDS.KakouAiDailyCheckIn]: kakouAiProvider,
+  [AUTO_CHECKIN_METHOD_IDS.SuixiangDailyCheckIn]: suixiangProvider,
   [AUTO_CHECKIN_METHOD_IDS.LunaAiDailyCheckIn]: lunaAiProvider,
 } as const satisfies Record<CheckInMethodId, AutoCheckinProvider>
 

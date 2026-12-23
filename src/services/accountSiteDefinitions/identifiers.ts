@@ -94,6 +94,12 @@ export const KAKOU_AI_ORIGINS = [
 ] as const
 export const KAKOU_AI_CHECK_IN_PAGE = "/welfare?tab=checkin"
 export const LOXO_ORIGIN = "https://loxo.cc"
+export const SUIXIANG_ORIGINS = [
+  "https://sui-xiang.com",
+  "https://www.sui-xiang.net",
+  "https://www.sui-xiang.vip",
+] as const
+export const SUIXIANG_CHECK_IN_PAGE = "/dashboard"
 export const VC_ORIGIN = "https://sub.vcnovb.cn"
 export const VC_CHECK_IN_PAGE_PATH = "/dashboard"
 

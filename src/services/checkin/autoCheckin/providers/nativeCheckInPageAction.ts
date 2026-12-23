@@ -33,7 +33,10 @@ import {
   TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS,
   type TempWindowCheckinPageAction,
 } from "~/types/tempWindowFetch"
-import { TURNSTILE_PRE_TRIGGER_KINDS } from "~/types/turnstile"
+import {
+  PAGE_VERIFICATION_STATUSES,
+  TURNSTILE_PRE_TRIGGER_KINDS,
+} from "~/types/turnstile"
 import { tempWindowTriggerCheckinPageAction } from "~/utils/browser/tempWindowFetch"
 import { safeRandomUUID } from "~/utils/core/identifier"
 
@@ -100,12 +103,11 @@ export async function clickNativeCheckInPageAction<
   protocol: {
     selector: string
     requestIdPrefix: string
-    /** The site may decline a claim for reasons other than human verification. */
-    confirmByStatusOnly?: boolean
     waitForVerificationBeforeClick?: boolean
     /** A page-only claim requires authorization even without an inline challenge. */
     webAssistance?: {
       disabledMessageKey: string
+      reportPendingVerification?: boolean
       dispatchDeadlineAt: number
       attempt: { startedAt: number; resetTimeZone: string }
     }
@@ -218,7 +220,7 @@ export async function clickNativeCheckInPageAction<
     messageKey: messages.nativePageStatusUnconfirmed,
     messageParams: { checkInUrl },
   } as const
-  const recoverClick = protocol.confirmByStatusOnly || !!protocol.readAwards
+  const recoverClick = !!protocol.webAssistance || !!protocol.readAwards
   if (!action && !recoverClick) return unconfirmed
   const readbackOnly = !action || (!!action.clickUnconfirmed && recoverClick)
   if (
@@ -297,7 +299,13 @@ export async function clickNativeCheckInPageAction<
       { ...nativePageConfirmation(observation), attempt: admission.attempt },
     )
   }
-  if (readbackOnly || protocol.confirmByStatusOnly)
+  // Closing a verification dialog does not prove a successful claim or a
+  // blocked challenge. Only describe a timeout when the page reported one.
+  const pendingVerification =
+    admission?.reportPendingVerification &&
+    action?.trigger?.verification?.status ===
+      PAGE_VERIFICATION_STATUSES.Required
+  if (readbackOnly || (admission && !pendingVerification))
     return withCheckInConfirmation(
       account,
       unconfirmed,
