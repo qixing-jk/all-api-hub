@@ -135,6 +135,7 @@
     "checkInAuthorization": "{{site}} auto check-in · {{account}}",
     "loginAssistBody": "Sign-in is waiting. Open the login window to complete verification or two-factor authentication; the extension will then verify the account and task result.",
     "loginAuthorization": "{{site}} sign-in · {{account}}",
+    "loginFocusFailed": "Could not bring the login window to the front. Switch to it manually or try again.",
     "loginSessionBody": "This window already has a signed-in session. To avoid signing out accounts in other windows, open the login window and sign out manually when ready; the extension will then sign in to the target account.",
     "openLogin": "Open login window",
     "openVerification": "Open verification window",

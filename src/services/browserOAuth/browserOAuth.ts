@@ -194,6 +194,9 @@ async function waitForAuthorization<Evidence>(
           {
             authorizationUrl: authorizationUrl.href,
           },
+          guard.approvalMayCheckIn
+            ? BROWSER_LOGIN_FAILURE_REASONS.AuthorizationUnconfirmed
+            : undefined,
         )
         if (
           isRecord(response) &&
@@ -212,14 +215,16 @@ async function waitForAuthorization<Evidence>(
         )
           approvalSent = false
         throw error
+      } finally {
+        if (!approvalSent) session.clearPendingAuthorization()
       }
     },
   })
   if (!timeout) return
-  if (approvalSent && guard.approvalMayCheckIn)
+  if (session.pendingAuthorization)
     return {
       status: BROWSER_OAUTH_STATUS.Uncertain,
-      reason: BROWSER_LOGIN_FAILURE_REASONS.AuthorizationTimeout,
+      reason: session.pendingAuthorization,
     }
   if (!timeout.verification && !guard.isLoginPage) throw timeout.error
   return {

@@ -29,11 +29,13 @@ import { t } from "~/utils/i18n/core"
 
 import { logTempWindow } from "./diagnostics"
 
+export type LoginOpenResult = boolean | "focus_failed"
+
 /** Only the originating extension page has authority to focus its login. */
 export interface PageLoginNotice {
   reason: typeof LOGIN_VERIFICATION_REASONS.Login
   authorization: NonNullable<VerificationContext["authorization"]>
-  openLogin(): Promise<boolean>
+  openLogin(): Promise<LoginOpenResult>
 }
 
 /** Owns Turnstile presentations for request leases in the temporary-page pool. */
@@ -209,7 +211,10 @@ export function createTempContextTurnstileAssist({
     }
 
     if ("openLogin" in context) {
-      return (await context.openLogin().catch(() => false))
+      const result = await context.openLogin().catch(() => false)
+      if (result === "focus_failed")
+        return { presented: false as const, reason: result }
+      return result
         ? { presented: true as const, focused: true, notified: false }
         : { presented: false as const, reason: "missing_context" as const }
     }
@@ -225,8 +230,12 @@ export function createTempContextTurnstileAssist({
           getRequestContext(normalized) === context &&
           context.authorization === authorization,
       )
-      if (!opened)
+      if (!opened || getRequestContext(normalized) !== context)
         return { presented: false as const, reason: "missing_context" as const }
+      if (opened.refused) {
+        context.retryNotice?.()
+        return { presented: false as const, reason: "focus_failed" as const }
+      }
       windowId = opened.windowId
       focused = true
       // The active content wait owns the lease; opening a reminder starts its

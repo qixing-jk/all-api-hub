@@ -2583,6 +2583,8 @@ describe("browser OAuth context", () => {
     "lost reply",
     "lost check-in reply",
     "missing check-in callback",
+    "tab closed after approval",
+    "window closed after approval",
     "late",
     "login",
     "unknown",
@@ -2595,7 +2597,8 @@ describe("browser OAuth context", () => {
       vi.useFakeTimers()
       const missingCallback =
         scenario === "lost check-in reply" ||
-        scenario === "missing check-in callback"
+        scenario === "missing check-in callback" ||
+        scenario.endsWith("closed after approval")
       const flow = createAgentRouterOAuthFlow(ACCOUNT_LOGIN_PROVIDERS.LinuxDo, {
         account: "17",
         checkIn: scenario !== "lost reply",
@@ -2734,6 +2737,16 @@ describe("browser OAuth context", () => {
         scenario === "lost reply" ||
         missingCallback
       if (shouldClick) authorizationClearance.resolve()
+      if (scenario.endsWith("closed after approval")) {
+        await vi.advanceTimersByTimeAsync(1)
+        const tab = scenario.startsWith("tab")
+        // Both the outer login owner and the redirect wait observe removal.
+        const closed = tab
+          ? browserApi.onTabRemoved
+          : browserApi.onWindowRemoved
+        for (const [listener] of closed.mock.calls.slice(-2))
+          listener(tab ? 11 : 7)
+      }
       await vi.advanceTimersByTimeAsync(40_000)
       expect.soft(consent).toHaveBeenCalledTimes(shouldClick ? 1 : 0)
       if (scenario === "cancelled")
@@ -2741,7 +2754,7 @@ describe("browser OAuth context", () => {
       else if (missingCallback)
         await expect(result).resolves.toMatchObject({
           status: "uncertain",
-          reason: "authorization_timeout",
+          reason: "authorization_unconfirmed",
         })
       else if (scenario === "cleared" || opened)
         await expect(result).resolves.toMatchObject({

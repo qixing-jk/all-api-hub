@@ -18,7 +18,9 @@ it.each([
   "disconnected",
   "dismissed",
   "quiet",
-  "closed",
+  "refused",
+  "retry unavailable",
+  "expired while focusing",
   "replaced",
 ])(
   "only acknowledges an open while the page owns a live authorization (%s)",
@@ -71,10 +73,22 @@ it.each([
         if (mode === "dismissed") clearAuthorizationNotice(id)
         if (mode === "expired") await vi.advanceTimersByTimeAsync(25_000)
       }
-      if (mode === "closed")
-        focus.mockRejectedValueOnce(new Error("window closed"))
+      const refused = mode === "refused" || mode === "retry unavailable"
+      if (refused) {
+        if (mode === "retry unavailable")
+          connect.mockImplementationOnce(() => {
+            throw new Error("port closed")
+          })
+        reserveManualWait.mockReturnValue(Date.now() + 45_000)
+        focus.mockRejectedValueOnce(new Error("focus refused"))
+      }
       if (mode === "replaced")
         focus.mockImplementationOnce(async () => clearAuthorizationNotice(id))
+      if (mode === "expired while focusing")
+        focus.mockImplementationOnce(async () => {
+          vi.setSystemTime(authorization.deadline)
+          throw new Error("focus refused")
+        })
       receive({ open: true })
       await vi.advanceTimersByTimeAsync(0)
       if (mode === "opened") {
@@ -88,12 +102,24 @@ it.each([
         disconnected()
       } else {
         expect(activate).not.toHaveBeenCalled()
-        if (mode !== "closed" && mode !== "replaced")
-          expect(focus).not.toHaveBeenCalled()
-        expect(reserveManualWait).toHaveBeenCalledTimes(
-          mode === "closed" || mode === "replaced" ? 1 : 0,
-        )
+        const started =
+          refused || mode === "replaced" || mode === "expired while focusing"
+        if (!started) expect(focus).not.toHaveBeenCalled()
+        expect(reserveManualWait).toHaveBeenCalledTimes(started ? 1 : 0)
         expect(port.postMessage).not.toHaveBeenCalledWith({ accepted: true })
+        if (refused) {
+          expect(port.postMessage).toHaveBeenCalledWith({ accepted: false })
+          expect(connect).toHaveBeenCalledTimes(2)
+          if (mode === "refused") {
+            expect(port.postMessage).toHaveBeenLastCalledWith({
+              authorization: {
+                ...authorization,
+                deadline: Date.now() + 45_000,
+              },
+            })
+            port.onDisconnect.addListener.mock.calls[1]![0]()
+          }
+        } else expect(connect).toHaveBeenCalledOnce()
       }
       port.postMessage.mockClear()
       await vi.advanceTimersByTimeAsync(21_000)

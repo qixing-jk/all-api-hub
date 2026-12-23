@@ -64,6 +64,7 @@ import {
 } from "./failures"
 import {
   createTempContextTurnstileAssist,
+  type LoginOpenResult,
   type PageLoginNotice,
 } from "./turnstileAssist"
 
@@ -88,9 +89,9 @@ setLoginVerificationPresenter(turnstileAssist.present)
 /** Bind one page-owned reminder to its sender, including dismissal on unload. */
 function handleLoginNotice(port: browser.runtime.Port) {
   const id = safeRandomUUID("oauth-notice")
-  let confirmOpen: ((accepted: boolean) => void) | undefined
-  let opening: Promise<boolean> | undefined
-  const finish = (accepted: boolean) => {
+  let confirmOpen: ((accepted: LoginOpenResult) => void) | undefined
+  let opening: Promise<LoginOpenResult> | undefined
+  const finish = (accepted: LoginOpenResult) => {
     confirmOpen?.(accepted)
     if (pageLoginNotices.delete(id)) turnstileAssist.drop(id)
   }
@@ -100,8 +101,8 @@ function handleLoginNotice(port: browser.runtime.Port) {
       authorization?: PageLoginNotice["authorization"]
       accepted?: boolean
     }) => {
-      if (notice.accepted && confirmOpen) {
-        finish(true)
+      if (typeof notice.accepted === "boolean" && confirmOpen) {
+        finish(notice.accepted || "focus_failed")
         port.disconnect()
         return
       }
@@ -110,7 +111,7 @@ function handleLoginNotice(port: browser.runtime.Port) {
         authorization: notice.authorization,
         reason: LOGIN_VERIFICATION_REASONS.Login,
         openLogin: () =>
-          (opening ??= new Promise<boolean>((resolve) => {
+          (opening ??= new Promise<LoginOpenResult>((resolve) => {
             confirmOpen = resolve
             port.postMessage({ open: true })
           })),

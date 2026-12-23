@@ -20,18 +20,26 @@ export async function focusVerificationWindow(
       context.reserveManualWait?.() ?? 0,
     )
   }
-  const windowId = context.ownerWindowId ?? (await getTab(tabId))?.windowId
-  if (typeof windowId === "number") {
+  try {
+    const windowId = context.ownerWindowId ?? (await getTab(tabId))?.windowId
+    if (typeof windowId === "number") {
+      if (!active()) return
+      await updateWindow(windowId, {
+        state: "normal",
+        focused: true,
+        drawAttention: true,
+      })
+    }
     if (!active()) return
-    await updateWindow(windowId, {
-      state: "normal",
-      focused: true,
-      drawAttention: true,
-    })
+    await updateTab(tabId, { active: true })
+    if (!active()) return
+    if (!authorization) context.reserveManualWait?.()
+    return { windowId: windowId ?? null }
+  } catch (error) {
+    if (deadline === undefined || !authorization) throw error
+    if (!active()) return
+    // Retry only the presentation. The first Open still owns the deadline.
+    authorization.deadline = deadline
+    return { refused: true as const }
   }
-  if (!active()) return
-  await updateTab(tabId, { active: true })
-  if (!active()) return
-  if (!authorization) context.reserveManualWait?.()
-  return { windowId: windowId ?? null }
 }

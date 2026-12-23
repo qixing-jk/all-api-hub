@@ -136,6 +136,7 @@
     "checkInAuthorization": "Registro automático en {{site}} · {{account}}",
     "loginAssistBody": "El inicio de sesión está pendiente. Abre la ventana de acceso para completar la verificación o la autenticación de dos factores; la extensión verificará la cuenta y el resultado de la tarea.",
     "loginAuthorization": "Acceso a {{site}} · {{account}}",
+    "loginFocusFailed": "No se pudo traer la ventana de inicio de sesión al frente. Cambia a ella manualmente o vuelve a intentarlo.",
     "loginSessionBody": "Esta ventana ya tiene una sesión iniciada. Para evitar cerrar cuentas en otras ventanas, abre la ventana de acceso y cierra la sesión manualmente cuando lo hayas confirmado; la extensión iniciará sesión en la cuenta de destino.",
     "openLogin": "Abrir ventana de acceso",
     "openVerification": "Abrir ventana de verificación",

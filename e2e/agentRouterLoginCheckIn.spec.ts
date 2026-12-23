@@ -8,6 +8,7 @@ import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
 import { AutoCheckinMessageTypes } from "~/services/runtimeMessaging/messageTypes"
 import { AuthTypeEnum, type AccountStorageConfig } from "~/types"
 import {
+  AUTO_CHECKIN_SKIP_REASON,
   CHECKIN_RESULT_STATUS,
   type AutoCheckinStatus,
 } from "~/types/autoCheckin"
@@ -516,6 +517,11 @@ for (const scenario of [
         .click({ timeout: 35_000 })
     }
     if (backgroundRun) expect((await backgroundRun).res?.success).toBe(true)
+    // Closing the site after Linux DO consent leaves the grant unconfirmed.
+    const closedAfterConsent =
+      cancelled &&
+      protectedPage === "/console/token" &&
+      provider === ACCOUNT_LOGIN_PROVIDERS.LinuxDo
     await expect
       .poll(
         async () =>
@@ -524,13 +530,21 @@ for (const scenario of [
               worker,
               "autoCheckin_status",
             )
-          )?.perAccount?.[saved.id]?.status,
+          )?.perAccount?.[saved.id],
         { timeout: 30_000 },
       )
-      .toBe(
-        checkInSucceeded
-          ? CHECKIN_RESULT_STATUS.SUCCESS
-          : CHECKIN_RESULT_STATUS.FAILED,
+      .toMatchObject(
+        closedAfterConsent
+          ? {
+              status: CHECKIN_RESULT_STATUS.UNCERTAIN,
+              reasonCode: AUTO_CHECKIN_SKIP_REASON.MUTATION_OUTCOME_UNKNOWN,
+              retryable: false,
+            }
+          : {
+              status: checkInSucceeded
+                ? CHECKIN_RESULT_STATUS.SUCCESS
+                : CHECKIN_RESULT_STATUS.FAILED,
+            },
       )
     if (expectsReminder) {
       await expect(

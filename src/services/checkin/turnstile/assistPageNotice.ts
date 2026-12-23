@@ -94,9 +94,14 @@ export function showTurnstileAssistPageNotice(
           })
           if (response?.presented !== true) {
             notify.dismiss(id)
-            notify.info(t("shieldBypass:notification.verificationEnded"), {
-              duration: 5000,
-            })
+            notify.info(
+              response?.reason === "focus_failed"
+                ? t("shieldBypass:notification.loginFocusFailed")
+                : t("shieldBypass:notification.verificationEnded"),
+              {
+                duration: 5000,
+              },
+            )
           }
         },
       },

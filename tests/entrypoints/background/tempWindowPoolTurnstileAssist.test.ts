@@ -903,7 +903,9 @@ describe("tempWindowPool Turnstile assist turns", () => {
     const first = requestLoginVerificationAssist("login")
     await flushAssistWork()
     const firstId = send.mock.calls[0]![0].requestId
+    const authorization = login.authorization
     clearAuthorizationNotice("login")
+    login.authorization = { ...authorization, provider: "Linux DO" }
     await expect(requestLoginVerificationAssist("login")).resolves.toBe(true)
     const nextId = send.mock.calls.at(-1)![0].requestId
     delivery.resolve({ presented: true })
@@ -924,8 +926,13 @@ describe("tempWindowPool Turnstile assist turns", () => {
     expect(await open(firstId)).toBe(false)
     expect(windowsUpdateMock).not.toHaveBeenCalled()
     expect(login.reserveManualWait).not.toHaveBeenCalled()
-    expect(await open(nextId)).toBe(true)
-    expect(login.reserveManualWait).toHaveBeenCalledOnce()
+    windowsUpdateMock.mockRejectedValueOnce(new Error("focus refused"))
+    expect(await open(nextId)).toBe(false)
+    const retryId = send.mock.calls.at(-1)![0].requestId
+    expect(retryId).not.toBe(nextId)
+    expect(await open(nextId)).toBe(false)
+    expect(await open(retryId)).toBe(true)
+    expect(login.reserveManualWait).toHaveBeenCalledTimes(2)
     dispose()
   })
 
@@ -1016,6 +1023,7 @@ describe("tempWindowPool Turnstile assist turns", () => {
   it.each([
     "disconnect",
     "accepted",
+    "refused",
     "expired",
     "loading",
     "failed",
@@ -1130,7 +1138,13 @@ describe("tempWindowPool Turnstile assist turns", () => {
         expect(port.postMessage).toHaveBeenCalledWith({ open: true })
         expect(port.postMessage).toHaveBeenCalledTimes(2)
         if (mode === "accepted") receive({ accepted: true })
+        else if (mode === "refused") receive({ accepted: false })
         else disconnect()
+        if (mode === "refused")
+          await expect(opened).resolves.toMatchObject([
+            { reason: "focus_failed" },
+            { reason: "focus_failed" },
+          ])
         await expect(opened).resolves.toMatchObject([
           { presented: mode === "accepted" },
           { presented: mode === "accepted" },

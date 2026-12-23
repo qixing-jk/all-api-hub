@@ -137,7 +137,7 @@ describe("AgentRouter login check-in", () => {
     const { provider, authenticate } = setup()
     authenticate.mockResolvedValue({
       status: BROWSER_OAUTH_STATUS.Uncertain,
-      reason: BROWSER_LOGIN_FAILURE_REASONS.AuthorizationTimeout,
+      reason: BROWSER_LOGIN_FAILURE_REASONS.AuthorizationUnconfirmed,
     })
     const result = await provider.checkIn(
       account(ACCOUNT_LOGIN_PROVIDERS.LinuxDo),

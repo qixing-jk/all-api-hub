@@ -18,6 +18,7 @@ export const BROWSER_LOGIN_FAILURE_REASONS = {
   AuthorizationVerificationRequired: "authorization_verification_required",
   ProviderLoginPage: "provider_login_page",
   AuthorizationTimeout: "authorization_timeout",
+  AuthorizationUnconfirmed: "authorization_unconfirmed",
   OAuthPreparationFailed: "oauth_preparation_failed",
   PageUnavailable: "page_unavailable",
   SessionConflict: "session_conflict",

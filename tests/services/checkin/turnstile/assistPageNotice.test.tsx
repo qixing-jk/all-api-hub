@@ -49,22 +49,38 @@ it("does not claim delivery on hidden or unfocused pages", () => {
   expect(notify.info).not.toHaveBeenCalled()
 })
 
-it("provides an action for the live request and removes ended reminders even on hidden pages", async () => {
+it.each([undefined, { presented: false }])(
+  "provides an action for the live request and removes ended reminders even on hidden pages",
+  async (response) => {
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible")
+    vi.spyOn(document, "hasFocus").mockReturnValue(true)
+    const notify = { info: vi.fn(), dismiss: vi.fn() }
+    expect(showTurnstileAssistPageNotice(message, notify)).toBe(true)
+    send.mockResolvedValue(response)
+    await notify.info.mock.calls[0]![1].action.onClick()
+    expect(send).toHaveBeenCalledWith({
+      action: RuntimeActionIds.TurnstileAssistOpen,
+      requestId: "request",
+    })
+    expect(notify.dismiss).toHaveBeenCalledWith("turnstile-assist:request")
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden")
+    expect(
+      showTurnstileAssistPageNotice({ ...message, dismiss: true }, notify),
+    ).toBe(true)
+  },
+)
+
+it("distinguishes a refused focus from a finished verification", async () => {
   vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible")
   vi.spyOn(document, "hasFocus").mockReturnValue(true)
   const notify = { info: vi.fn(), dismiss: vi.fn() }
-  expect(showTurnstileAssistPageNotice(message, notify)).toBe(true)
-  send.mockResolvedValue({ presented: false })
+  showTurnstileAssistPageNotice(message, notify)
+  send.mockResolvedValue({ presented: false, reason: "focus_failed" })
   await notify.info.mock.calls[0]![1].action.onClick()
-  expect(send).toHaveBeenCalledWith({
-    action: RuntimeActionIds.TurnstileAssistOpen,
-    requestId: "request",
-  })
-  expect(notify.dismiss).toHaveBeenCalledWith("turnstile-assist:request")
-  vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden")
-  expect(
-    showTurnstileAssistPageNotice({ ...message, dismiss: true }, notify),
-  ).toBe(true)
+  expect(notify.info).toHaveBeenLastCalledWith(
+    "shieldBypass:notification.loginFocusFailed",
+    { duration: 5000 },
+  )
 })
 
 it("rejects invalid or blank request IDs", () => {

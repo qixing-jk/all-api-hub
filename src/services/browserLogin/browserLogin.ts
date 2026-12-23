@@ -150,7 +150,11 @@ export interface BrowserLoginSession extends AccountAuthenticatedSession {
     action: string,
     authorizationUrl: string,
     details?: Record<string, unknown>,
+    risk?: BrowserLoginFailureReason,
   ): Promise<T>
+  /** Retain a dispatched action's risk even if cancellation interrupts execute(). */
+  readonly pendingAuthorization?: BrowserLoginFailureReason
+  clearPendingAuthorization(): void
   assertOrigin(): Promise<void>
   canResetSession(): Promise<boolean>
   requestAssist(reason?: LoginVerificationReason): Promise<boolean>
@@ -376,6 +380,7 @@ async function authenticateBrowserLogin<Evidence>(
   let disposeWindowClosed: (() => void) | undefined
   let context: OpenedAuthContext | null = null
   let authenticated = false
+  let pendingAuthorization: BrowserLoginFailureReason | undefined
   let disposeVerification: (() => void) | undefined
   const active = <T>(task: () => Promise<T>) =>
     runAbortableTask(task, { signals: [signal] })
@@ -454,23 +459,31 @@ async function authenticateBrowserLogin<Evidence>(
         return await sendSiteMessage<T>(action, preparedDetails)
       },
       observeSubmittedAction: sendSiteMessage,
+      get pendingAuthorization() {
+        return pendingAuthorization
+      },
+      clearPendingAuthorization() {
+        pendingAuthorization = undefined
+      },
       async sendAuthorizationAction<T>(
         action: string,
         authorizationUrl: string,
         details?: Record<string, unknown>,
+        risk?: BrowserLoginFailureReason,
       ) {
         await active(() =>
           assertTabOrigin(opened, new URL(authorizationUrl).origin),
         )
-        return await active(() =>
-          sendContentMessage<T>(
+        return await active(() => {
+          pendingAuthorization = risk
+          return sendContentMessage<T>(
             opened.tabId,
             action,
             input.requestId,
             details,
             signal,
-          ),
-        )
+          )
+        })
       },
       navigate: (url, options) =>
         active(async () => {
@@ -556,8 +569,14 @@ async function authenticateBrowserLogin<Evidence>(
     }
     return result
   } catch (error) {
-    if (signal?.aborted || error instanceof AuthCancelledError)
+    if (signal?.aborted || error instanceof AuthCancelledError) {
+      if (pendingAuthorization)
+        return {
+          status: BROWSER_LOGIN_STATUS.Uncertain,
+          reason: pendingAuthorization,
+        }
       return { status: BROWSER_LOGIN_STATUS.Cancelled }
+    }
     if (error instanceof AuthTimeoutError)
       return {
         status: BROWSER_LOGIN_STATUS.InteractionRequired,

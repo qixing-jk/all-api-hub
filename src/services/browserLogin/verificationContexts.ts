@@ -18,6 +18,7 @@ export interface VerificationContext {
     deadline: number
   }
   reserveManualWait?: () => number
+  retryNotice?: () => void
   disconnectNotice?: () => void
 }
 let clearNotice: ((requestId: string) => void) | undefined
@@ -44,8 +45,13 @@ export function setLoginVerificationPresenter(
   presentNotice = present
 }
 /** Requests the user's configured reminder channels without focusing their window. */
-export async function requestLoginVerificationAssist(requestId: string) {
+export async function requestLoginVerificationAssist(
+  requestId: string,
+): Promise<boolean> {
   const context = contexts.get(requestId)
+  const retryNotice = () => {
+    void requestLoginVerificationAssist(requestId).catch(() => false)
+  }
   if (presentNotice) {
     // A background login can outlive its provider. Late delivery and clicks
     // must only address that notice, never a later phase of the same login.
@@ -54,10 +60,10 @@ export async function requestLoginVerificationAssist(requestId: string) {
       const { disconnectNotice, ...notice } = context
       disconnectNotice?.()
       noticeId = safeRandomUUID("oauth-notice")
-      context.disconnectNotice = registerLoginVerificationContext(
-        noticeId,
-        notice,
-      )
+      context.disconnectNotice = registerLoginVerificationContext(noticeId, {
+        ...notice,
+        retryNotice,
+      })
     }
     return (await presentNotice(noticeId))?.presented === true
   }
@@ -82,10 +88,11 @@ export async function requestLoginVerificationAssist(requestId: string) {
     const isCurrent = () => context.disconnectNotice === disconnect
     const open = async () => {
       const opened = await focusVerificationWindow(context, isCurrent)
-      if (!opened) return disconnect()
+      if (!opened || !isCurrent()) return disconnect()
       // Let the receiver close the port after consuming the acknowledgement.
-      port.postMessage({ accepted: true })
+      port.postMessage({ accepted: !opened.refused })
       release()
+      if (opened.refused) retryNotice()
     }
     context.disconnectNotice = disconnect
     port.onDisconnect.addListener(release)

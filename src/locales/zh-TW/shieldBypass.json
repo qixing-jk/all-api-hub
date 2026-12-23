@@ -134,6 +134,7 @@
     "checkInAuthorization": "{{site}} 自動簽到 · {{account}}",
     "loginAssistBody": "登入尚未完成。請開啟登入視窗完成驗證碼或兩步驗證，擴充功能會繼續核驗帳號與任務結果。",
     "loginAuthorization": "{{site}} 登入 · {{account}}",
+    "loginFocusFailed": "無法切換到登入視窗。請手動切換到該視窗，或重試開啟。",
     "loginSessionBody": "此視窗已有登入工作階段。為避免登出其他視窗的帳號，請開啟登入視窗，確認後手動登出；擴充功能會繼續登入目標帳號。",
     "openLogin": "開啟登入視窗",
     "openVerification": "開啟驗證視窗",

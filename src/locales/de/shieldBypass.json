@@ -135,6 +135,7 @@
     "checkInAuthorization": "{{site}}-Check-in · {{account}}",
     "loginAssistBody": "Die Anmeldung wartet. Öffnen Sie das Anmeldefenster, um die Verifizierung oder Zwei-Faktor-Authentifizierung abzuschließen. Danach prüft die Erweiterung Konto und Aufgabenergebnis.",
     "loginAuthorization": "{{site}}-Anmeldung · {{account}}",
+    "loginFocusFailed": "Das Anmeldefenster konnte nicht in den Vordergrund geholt werden. Wechseln Sie manuell dorthin oder versuchen Sie es erneut.",
     "loginSessionBody": "Dieses Fenster hat bereits eine angemeldete Sitzung. Öffnen Sie das Anmeldefenster und melden Sie sich nach Prüfung manuell ab, um andere Fenster nicht unbeabsichtigt abzumelden. Danach meldet die Erweiterung das Zielkonto an.",
     "openLogin": "Anmeldefenster öffnen",
     "openVerification": "Verifizierungsfenster öffnen",

@@ -134,6 +134,7 @@
     "checkInAuthorization": "{{site}} 自动签到 · {{account}}",
     "loginAssistBody": "登录尚未完成。请打开登录窗口完成验证码或二次验证，扩展会继续核验账号与任务结果。",
     "loginAuthorization": "{{site}} 登录 · {{account}}",
+    "loginFocusFailed": "未能切换到登录窗口。请手动切换到该窗口，或重试打开。",
     "loginSessionBody": "此窗口已有登录会话。为避免退出其他窗口的账号，请打开登录窗口，确认后手动退出；扩展会继续登录目标账号。",
     "openLogin": "打开登录窗口",
     "openVerification": "打开验证窗口",
