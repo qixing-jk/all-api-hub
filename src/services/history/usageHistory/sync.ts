@@ -1,8 +1,10 @@
 import { ACCOUNT_CREDENTIAL_RECOVERY_OPERATIONS } from "~/constants/accountLogin"
 import type { SiteType } from "~/constants/siteType"
 import { createCookieRecoverySessionRequest } from "~/services/accountCredentialRecovery/sessionRequest"
+import { accountConfigStore } from "~/services/accounts/accountStorage/accountConfigStore"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { accountBalanceScope } from "~/services/accounts/balanceSnapshot"
+import { hasSameAccountRequestIdentity } from "~/services/accounts/identity/accountIdentity"
 import { createAccountApiRequestFromStoredAccount } from "~/services/accounts/utils/apiServiceRequest"
 import { isCompatibleAccountFamily } from "~/services/accountSiteDefinitions/contracts"
 import { EVIDENCE_KINDS } from "~/services/amounts/financialConstants"
@@ -292,6 +294,25 @@ export async function syncUsageHistoryForAccount(params: {
     return emptySyncSummary(accountId, USAGE_HISTORY_SYNC_RESULTS.Skipped)
   }
 
+  // A saved-site retry can outlive the selected account. Hold the account
+  // lock through the history write only, never through provider requests.
+  const writeForCurrentAccount = <T>(write: () => Promise<T>) => {
+    if (!params.matchesAccount) return write()
+    return accountConfigStore.runExclusive(async (transaction) => {
+      const current = (await transaction.read()).accounts.find(
+        (entry) => entry.id === accountId,
+      )
+      if (
+        !current ||
+        current.disabled ||
+        current.authType !== account.authType ||
+        !hasSameAccountRequestIdentity(current, account)
+      )
+        return null
+      return write()
+    })
+  }
+
   // Defensive: preferences may be corrupted or come from untyped sources; avoid NaN propagation.
   const retentionDaysRaw = Number(config.retentionDays)
   const retentionDays = Number.isFinite(retentionDaysRaw)
@@ -437,19 +458,22 @@ export async function syncUsageHistoryForAccount(params: {
     }
 
     if (params.signal?.aborted) return cancelled()
-    const { ingestedCount } = await usageHistoryStorage.commitSync(accountId, {
-      signal: params.signal,
-      items: collectedItems,
-      nowMs,
-      partial,
-      retentionDays,
-      timeZone,
-    })
+    const committed = await writeForCurrentAccount(() =>
+      usageHistoryStorage.commitSync(accountId, {
+        signal: params.signal,
+        items: collectedItems,
+        nowMs,
+        partial,
+        retentionDays,
+        timeZone,
+      }),
+    )
+    if (!committed) return cancelled()
 
     return {
       accountId,
       status: USAGE_HISTORY_SYNC_RESULTS.Success,
-      ingestedCount,
+      ingestedCount: committed.ingestedCount,
       pagesFetched,
       itemsFetched,
       partial,
@@ -461,11 +485,15 @@ export async function syncUsageHistoryForAccount(params: {
     const message = getErrorMessage(error)
 
     try {
-      await usageHistoryStorage.recordSyncFailure(accountId, {
-        nowMs,
-        unsupported: isUnsupported,
-        message,
-      })
+      const recorded = await writeForCurrentAccount(() =>
+        usageHistoryStorage.recordSyncFailure(accountId, {
+          nowMs,
+          unsupported: isUnsupported,
+          message,
+        }),
+      )
+      if (recorded === null)
+        return emptySyncSummary(accountId, USAGE_HISTORY_SYNC_RESULTS.Skipped)
     } catch {
       // The original operation has already failed. A second storage failure
       // must not reject the batch or recursively attempt another status write.

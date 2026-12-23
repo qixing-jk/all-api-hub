@@ -438,11 +438,7 @@ export function AccountSiteSection({
                 </NoticeActionButton>
                 {detection && retryFailed && (
                   <NoticeActionButton
-                    onClick={() =>
-                      void openSiteSupportRequestPage({
-                        siteUrl: detection.siteUrl,
-                      })
-                    }
+                    onClick={() => void openSiteSupportRequestPage()}
                   >
                     {t("actions.reportUnsupportedSite")}
                   </NoticeActionButton>

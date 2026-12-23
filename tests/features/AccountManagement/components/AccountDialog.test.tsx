@@ -1573,7 +1573,8 @@ describe("AccountDialog", () => {
     },
   )
 
-  it("offers support only after retrying an unrecognized site while adding", async () => {
+  it("offers support after retrying an unrecognized site without sharing the URL", async () => {
+    mockState.url = "https://internal.invalid/private?key=secret"
     mockState.phase = ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM
     mockState.formSource = ACCOUNT_DIALOG_FORM_SOURCES.DETECTED
     mockState.isDetected = true
@@ -1597,9 +1598,7 @@ describe("AccountDialog", () => {
     Object.assign(mockState, { detectionRevision: 2 })
     rerender(dialog())
     await userEvent.setup().click(guidance.getByRole("button", { name }))
-    expect(mockOpenSiteSupportRequestPage).toHaveBeenCalledWith({
-      siteUrl: mockState.url,
-    })
+    expect(mockOpenSiteSupportRequestPage).toHaveBeenCalledExactlyOnceWith()
   })
 
   it("expires an unrecognized edit result when the URL changes and allows a new retry", async () => {
