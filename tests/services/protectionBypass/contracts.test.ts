@@ -221,6 +221,25 @@ describe("protection bypass runtime contracts", () => {
       ).toBe(valid)
     },
   )
+  it("accepts a Turnstile pre-trigger without admitting a saved read handoff", () => {
+    const params = {
+      originUrl: "https://example.invalid",
+      pageUrl: "https://example.invalid/checkin",
+      fetchUrl: "https://example.invalid/api/checkin",
+      accountId: "saved",
+      requestId: "request",
+      turnstilePreTrigger: { kind: "checkinButton" },
+    }
+    const kind = TEMP_CONTEXT_TASK_KINDS.TurnstileFetch
+    expect(isTempContextTask({ kind, params })).toBe(true)
+    expect(
+      isTempContextTask({
+        kind,
+        params: { ...params, savedReadFingerprint: "a".repeat(64) },
+      }),
+    ).toBe(false)
+  })
+
   const staleExecution: ProtectionBypassExecution = {
     // @ts-expect-error V2 execution metadata must not accept legacy versions.
     version: 1,
