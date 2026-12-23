@@ -628,7 +628,7 @@ test("overview attention list surfaces unknown site type check-in setup", async 
   await waitForExtensionRoot(page)
 
   const attention = page.getByTestId(OPTIONS_OVERVIEW_TEST_IDS.needsAttention)
-  const itemTitle = "Unknown Site has an unknown site type"
+  const itemTitle = "Unrecognized site type for Unknown Site"
   await expect(attention).toBeVisible()
   await expect(attention.getByText(itemTitle)).toBeVisible()
 
@@ -636,18 +636,13 @@ test("overview attention list surfaces unknown site type check-in setup", async 
     .getByRole("button", { name: `Edit account: ${itemTitle}` })
     .click()
 
-  await expect
-    .poll(() => {
-      const url = new URL(page.url())
-      return {
-        hash: url.hash,
-        search: url.searchParams.get("search"),
-      }
-    })
-    .toEqual({
-      hash: `#${MENU_ITEM_IDS.ACCOUNT}`,
-      search: "unknown-site-account",
-    })
+  await expect(page).toHaveURL(new RegExp(`#${MENU_ITEM_IDS.ACCOUNT}$`))
+  await expect(
+    page.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.siteUrlInput),
+  ).toHaveValue(account.site_url)
+  const trigger = page.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.siteTypeTrigger)
+  await expect(trigger).toHaveAttribute("data-site-type", SITE_TYPES.UNKNOWN)
+  await expect(trigger).toBeFocused()
 })
 
 test("overview attention list flags disabled-only accounts", async ({

@@ -30,6 +30,7 @@ import {
 } from "~/features/ModelList/groups/groupSelectionState"
 import { MODEL_LIST_BILLING_MODES } from "~/features/ModelList/pricing/billingModes"
 import { resolvePricingScenario } from "~/features/ModelList/pricing/pricingScenario"
+import { isBalanceOnlyAccountSite } from "~/services/accountSiteDefinitions/registry"
 import { modelMetadataService } from "~/services/models/modelMetadata"
 import type { ModelMetadata } from "~/services/models/modelMetadata/types"
 
@@ -67,7 +68,13 @@ export function useModelListData(routeParams?: Record<string, string>) {
   // Single source of account data
   const { enabledDisplayData, isInitialLoad: accountsLoading } =
     useAccountData()
-  const accounts = useMemo(() => enabledDisplayData || [], [enabledDisplayData])
+  const accounts = useMemo(
+    () =>
+      (enabledDisplayData ?? []).filter(
+        (account) => !isBalanceOnlyAccountSite(account.siteType),
+      ),
+    [enabledDisplayData],
+  )
   const { profiles, isLoading: profilesLoading } = useApiCredentialProfiles()
 
   // UI state

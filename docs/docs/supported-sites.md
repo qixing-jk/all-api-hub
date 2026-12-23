@@ -67,6 +67,7 @@
 | Router Park | 提供 AI 模型接口和开发者论坛的独立中转平台。 | [官网](https://routerpark.com/) |
 | GPT-GOD | 提供多模型对话和 OpenAI、Anthropic 兼容 API 的独立平台。 | [官网](https://gptgod.online/) |
 | NofxOne | 提供按积分计费的 AI 模型 API 和开发者接入工具。 | [官网](https://nofxone.com/) |
+| WorkBuddy | 腾讯推出的 AI 办公助手，可协助处理文档、分析数据和执行日常任务。 | [官网](https://www.workbuddy.cn/) |
 
 ## ❤️ 推荐赞助站点
 

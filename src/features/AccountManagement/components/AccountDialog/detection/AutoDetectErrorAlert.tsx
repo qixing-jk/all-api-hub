@@ -199,7 +199,7 @@ export default function AutoDetectErrorAlert({
       >
         <div className="flex min-w-0 flex-col items-start gap-x-3 gap-y-density-3 sm:flex-row sm:flex-wrap">
           <p
-            className="min-w-0 flex-1 text-sm leading-relaxed"
+            className="min-w-0 flex-1 text-sm leading-relaxed text-balance"
             data-testid={ACCOUNT_MANAGEMENT_TEST_IDS.autoDetectErrorMessage}
           >
             {error.message}

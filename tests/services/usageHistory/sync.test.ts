@@ -12,6 +12,7 @@ import { SITE_TYPES } from "~/constants/siteType"
 import * as accountLogin from "~/services/accountLogin"
 import { accountMutations } from "~/services/accounts/accountStorage/accountMutations"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
+import { AccountUpdateUserTimestampMode } from "~/services/accounts/editing/accountDefaults"
 import { newApiFamilyRequests } from "~/services/apiService/newApiFamily/request"
 import { REQUEST_CONFIG } from "~/services/apiTransport/constant"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
@@ -769,6 +770,84 @@ describe("usageHistory sync (MSW)", () => {
       totals: { skipped: 1, success: 0 },
     })
   })
+
+  it.each([true, false])(
+    "checks the saved site before queued usage requests (matches: %s)",
+    async (matches) => {
+      const id = await createTestAccount(
+        matches ? "https://original.invalid" : "https://replacement.invalid",
+      )
+      await userPreferences.savePreferences({
+        usageHistory: { enabled: true, scheduleMode: "afterRefresh" },
+      })
+      const request = vi.spyOn(newApiFamilyRequests, "data").mockResolvedValue({
+        items: [],
+        total: 0,
+      })
+      const result = await usageHistoryScheduler.runAfterRefreshSync(
+        [id],
+        (current) => current.site_url === "https://original.invalid",
+      )
+      expect(request).toHaveBeenCalledTimes(matches ? 1 : 0)
+      expect(result?.totals[matches ? "success" : "skipped"]).toBe(1)
+    },
+  )
+
+  it.each([
+    {
+      change: "site",
+      updates: { site_url: "https://replacement.invalid" },
+      failed: false,
+    },
+    { change: "user", updates: { account_info: { id: "2" } }, failed: true },
+    {
+      change: "authentication",
+      updates: { authType: AuthTypeEnum.Cookie },
+      failed: false,
+    },
+    { change: "disabled", updates: { disabled: true }, failed: false },
+    { change: "deleted", updates: null, failed: true },
+  ])(
+    "discards saved-site usage results on a mid-request account change ($change)",
+    async ({ updates, failed }) => {
+      const url = "https://original.invalid"
+      const id = await createTestAccount(url)
+      await userPreferences.savePreferences({
+        usageHistory: { enabled: true, scheduleMode: "afterRefresh" },
+      })
+      const before = await usageHistoryStorage.getSyncState(id)
+      const request = vi
+        .spyOn(newApiFamilyRequests, "data")
+        .mockImplementationOnce(async () => {
+          if (updates) {
+            await accountMutations.updateAccount(id, updates, {
+              userTimestampMode: AccountUpdateUserTimestampMode.Touch,
+            })
+          } else {
+            await accountMutations.deleteAccount(id)
+          }
+          if (failed) throw new Error("original site failed")
+          return {
+            items: [
+              createConsumeLogItem({
+                created_at: Math.floor(Date.now() / 1000),
+              }),
+            ],
+            total: 1,
+          }
+        })
+      const result = await usageHistoryScheduler.runAfterRefreshSync(
+        [id],
+        (current) => current.site_url === url,
+      )
+      expect(request).toHaveBeenCalledOnce()
+      const current = await accountQueries.getAccountById(id)
+      if (updates) expect(current).toMatchObject(updates)
+      else expect(current).toBeNull()
+      expect(await usageHistoryStorage.getSyncState(id)).toEqual(before)
+      expect(result?.totals.skipped).toBe(1)
+    },
+  )
 
   it("does not admit automatic or manual imports on failed preference reads", async () => {
     const id = await createTestAccount("https://unknown.invalid")

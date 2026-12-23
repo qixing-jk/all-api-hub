@@ -195,6 +195,9 @@
       "shareSnapshotAccountDisabled": "帳號已禁用",
       "shareSnapshotNoEnabledAccounts": "沒有可分享的已啟用帳號"
     },
+    "info": {
+      "siteTypeResolved": "「{{name}}」目前的網站類型為 {{siteType}}。"
+    },
     "loading": {
       "refreshingAccount": "正在重新整理 {{accountName}}..."
     },
@@ -238,6 +241,8 @@
     "accessTokenRequired": "Vercel AI Gateway 需要使用擁有該閘道的團隊的 Vercel 存取權杖。"
   },
   "warnings": {
+    "accountSavedUnknown": "已儲存「{{name}}」，但網站類型未辨識，部分功能可能無法使用。",
+    "accountSavedUnknownWithoutData": "已儲存「{{name}}」，但網站類型未辨識，尚未取得餘額、額度和今日用量。可稍後重新整理或編輯帳號。",
     "accountSavedWithoutDataRefresh": "帳號已儲存，但未能取得餘額、額度與今日用量，目前顯示可能是佔位值。請稍後在帳號列表中重新整理。",
     "accountUpdatedWithoutDataRefresh": "帳號配置已儲存，但未能重新整理最新餘額、額度與今日用量，目前顯示可能仍是舊資料。請稍後在帳號列表中重新整理。"
   },

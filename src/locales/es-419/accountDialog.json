@@ -732,16 +732,25 @@
       "description": "Sugerencia basada en señales del sitio. Confirma la configuración real antes de guardar.",
       "title": "Detectado como {{siteType}}"
     },
+    "keepUnknown": "No lo sé (modo de compatibilidad)",
     "mismatch": {
       "description": "Se detectó {{detected}} y está seleccionado {{selected}}. Elegir un tipo no confirma que sea compatible ni que la configuración funcione.",
       "title": "La selección manual difiere del tipo detectado"
     },
     "noResults": "No hay tipos de sitio que coincidan.",
+    "notDetected": "No se pudo identificar el tipo de sitio. Puedes guardar, pero el registro automático, las claves y las listas de modelos podrían no estar disponibles.",
+    "notSelected": "Puedes guardar en modo de compatibilidad. Detecta o elige el tipo para usar más funciones.",
+    "pending": "Sin identificar · Elegir",
     "recommended": "Sugerido por la detección del sitio",
     "restoreDetectedType": "Restaurar tipo detectado",
+    "retryFailed": "Aún sin identificar. Es posible que el sitio requiera verificación. Puedes guardar o elegir el tipo.",
+    "savedUnknown": "Guardado en modo de compatibilidad. El registro automático, las claves y las listas de modelos podrían no estar disponibles.",
     "searchLabel": "Buscar tipos de sitio",
     "searchPlaceholder": "Buscar tipos de sitio por nombre o ID",
-    "selected": "Selección actual"
+    "selected": "Selección actual",
+    "selectManually": "Elegir manualmente",
+    "unknownAria": "Tipo de sitio sin identificar. Seleccionar manualmente",
+    "unrecognized": "Sin identificar"
   },
   "teamoRouterCredentials": {
     "apiKeyScope": "Permite administrar la cuenta y llamar a modelos. Se prefiere para las solicitudes de la cuenta. Si falla la autenticación, la lectura de datos puede continuar con una credencial válida de la consola de la misma cuenta. Actualiza la API Key rechazada.",

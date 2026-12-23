@@ -327,7 +327,7 @@ function normalizeAssistDelay(value: unknown, fallback: number) {
 /**
  * Read a token from the page-world Turnstile client, if the caller provided one.
  */
-async function readAssistedPageToken(
+export async function readAssistedPageToken(
   assist: TurnstileUserAssist | undefined,
   allowExecute: boolean,
 ): Promise<string | null> {

@@ -19,6 +19,7 @@ import { isAccountAuthType } from "~/features/AccountManagement/utils/accountAut
 import { normalizeAccountIdentity } from "~/services/accounts/identity/accountIdentity"
 import { invalidateCheckInDiscovery } from "~/services/checkin/autoCheckin/state"
 import { AuthTypeEnum } from "~/types"
+import { hasSameHttpOrigin } from "~/utils/core/urlParsing"
 
 type IdentityChanges = {
   draftModel: ReturnType<typeof useAccountDialogDraft>
@@ -35,7 +36,7 @@ type IdentityChanges = {
     sub2api: Pick<ReturnType<typeof useSub2ApiAccountSession>, "invalidate">
     detection: Pick<
       ReturnType<typeof useAccountAutoDetection>,
-      "invalidate" | "clearAccessTokenRecovery"
+      "invalidate" | "clearAccessTokenRecovery" | "clearDetectionError"
     >
     openRouter: Pick<
       ReturnType<typeof useOpenRouterAccountOnboarding>,
@@ -71,6 +72,7 @@ export function useAccountDialogIdentityChanges({
     detection: {
       invalidate: invalidateAutoDetection,
       clearAccessTokenRecovery,
+      clearDetectionError,
     },
     openRouter: {
       notifyUrlChange: notifyOpenRouterUrlChange,
@@ -99,13 +101,17 @@ export function useAccountDialogIdentityChanges({
       notifyCurrentTabUrlChanged(value)
       invalidateAutoDetection()
       if (value !== selectedSiteUrlRef.current) {
-        clearAccessTokenRecovery()
+        clearDetectionError()
       }
       resetCheckInRedetection()
       notifyOpenRouterUrlChange(value)
       if (selectedSiteUrlRef.current.trim() !== value.trim()) {
+        const sameOrigin = hasSameHttpOrigin(selectedSiteUrlRef.current, value)
         setDraft((prev) => ({
           ...prev,
+          cookieAuthSessionCookie: sameOrigin
+            ? prev.cookieAuthSessionCookie
+            : "",
           checkIn: invalidateCheckInDiscovery(prev.checkIn, {
             siteUrlChanged: true,
           }),
@@ -116,7 +122,7 @@ export function useAccountDialogIdentityChanges({
     },
     [
       invalidateCredentialSessions,
-      clearAccessTokenRecovery,
+      clearDetectionError,
       invalidateAutoDetection,
       notifyCurrentTabUrlChanged,
       notifyOpenRouterUrlChange,

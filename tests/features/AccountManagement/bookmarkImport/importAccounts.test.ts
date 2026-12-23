@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
 import { runBookmarkAccountImport } from "~/features/AccountManagement/bookmarkImport/importAccounts"
+import { BOOKMARK_IMPORT_ROW_STATUS } from "~/features/AccountManagement/bookmarkImport/types"
 import { createEmptyAccountDialogDraft } from "~/features/AccountManagement/components/AccountDialog/models"
 import { PROTECTION_BYPASS_EXECUTION_VERSION } from "~/services/protectionBypass/contracts"
 import { AuthTypeEnum } from "~/types"
@@ -332,13 +333,13 @@ describe("runBookmarkAccountImport", () => {
       rows: [
         {
           candidateId: "bookmark-import:https://alpha.example.invalid",
-          status: "success",
+          status: BOOKMARK_IMPORT_ROW_STATUS.Success,
           accountId: "account-alpha",
           failureCategory: undefined,
         },
         {
           candidateId: "bookmark-import:https://beta.example.invalid",
-          status: "failed",
+          status: BOOKMARK_IMPORT_ROW_STATUS.Failed,
           failureCategory: "detection",
           safeMessageKey: "account:bookmarkImport.failures.detection",
         },
@@ -404,7 +405,7 @@ describe("runBookmarkAccountImport", () => {
     expect(result.failureCount).toBe(1)
     expect(result.successCount).toBe(1)
     expect(result.rows[0]).toMatchObject({
-      status: "failed",
+      status: BOOKMARK_IMPORT_ROW_STATUS.Failed,
       failureCategory: "save",
       safeMessageKey: "account:bookmarkImport.failures.save",
     })
@@ -487,12 +488,13 @@ describe("runBookmarkAccountImport", () => {
       failureCount: 1,
       rows: [
         {
-          status: "failed",
+          status: BOOKMARK_IMPORT_ROW_STATUS.Failed,
           failureCategory: "unknown",
           safeMessageKey: "account:bookmarkImport.failures.unknown",
         },
         {
-          status: "success",
+          status: BOOKMARK_IMPORT_ROW_STATUS.Success,
+          siteType: SITE_TYPES.UNKNOWN,
           accountId: null,
         },
       ],

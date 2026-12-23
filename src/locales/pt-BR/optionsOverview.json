@@ -21,6 +21,7 @@
       "addAccount": "Adicionar conta",
       "addProfile": "Adicionar credencial de API",
       "editAccount": "Editar conta",
+      "filterUnknown": "Filtrar contas não identificadas",
       "fixAccount": "Corrigir conta",
       "handleCheckIn": "Resolver check-in",
       "manageAccounts": "Gerenciar contas",
@@ -88,8 +89,14 @@
       "title": "{{name}} pode estar com o tipo de site errado"
     },
     "siteTypeUnknown": {
-      "description": "O check-in automático não consegue determinar o protocolo deste site. Edite a conta e escolha o tipo correto ou execute a detecção automática novamente.",
-      "title": "{{name}} tem um tipo de site desconhecido"
+      "description": "O check-in automático está ativo, mas não foi possível identificar o protocolo. Outros recursos podem ser limitados. Detecte novamente ou escolha o tipo.",
+      "info": "Salvo no modo de compatibilidade. As chaves e listas de modelos podem ficar indisponíveis. Detecte novamente ou escolha o tipo.",
+      "title": "Tipo de site não identificado para {{name}}"
+    },
+    "siteTypeUnknownGroup": {
+      "title_one": "{{count}} conta com tipo de site não identificado",
+      "title_many": "{{count}} contas com tipo de site não identificado",
+      "title_other": "{{count}} contas com tipo de site não identificado"
     },
     "sortHint": "Ordenado por impacto",
     "summary_one": "{{count}} pendente",

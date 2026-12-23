@@ -20,6 +20,7 @@
       "addAccount": "Add account",
       "addProfile": "Add API credential",
       "editAccount": "Edit account",
+      "filterUnknown": "Filter unrecognized accounts",
       "fixAccount": "Fix account",
       "handleCheckIn": "Handle check-in",
       "manageAccounts": "Manage accounts",
@@ -82,8 +83,13 @@
       "title": "{{name}} may have the wrong site type"
     },
     "siteTypeUnknown": {
-      "description": "Automatic check-in cannot determine this site's protocol. Edit the account and choose the correct site type, or run auto-detection again.",
-      "title": "{{name}} has an unknown site type"
+      "description": "Auto check-in is on but cannot identify the protocol. Other features may be limited. Detect again or select a type.",
+      "info": "Saved in compatibility mode. Key management and model lists may be unavailable. Detect again or choose a site type.",
+      "title": "Unrecognized site type for {{name}}"
+    },
+    "siteTypeUnknownGroup": {
+      "title_one": "{{count}} account has an unrecognized site type",
+      "title_other": "{{count}} accounts have unrecognized site types"
     },
     "sortHint": "Sorted by impact",
     "summary_one": "{{count}} pending",

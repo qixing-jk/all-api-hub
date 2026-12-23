@@ -19,6 +19,7 @@
       "addAccount": "添加账号",
       "addProfile": "添加 API 凭据",
       "editAccount": "编辑账号",
+      "filterUnknown": "筛选未识别账号",
       "fixAccount": "修复账号",
       "handleCheckIn": "处理签到",
       "manageAccounts": "管理账号",
@@ -76,8 +77,12 @@
       "title": "{{name}} 的站点类型可能不正确"
     },
     "siteTypeUnknown": {
-      "description": "自动签到暂时无法确定该站点的协议。请编辑账号并选择正确的站点类型，或重新自动识别。",
-      "title": "{{name}} 的站点类型未知"
+      "description": "自动签到已开启，但无法确定站点协议，其他功能也可能受限。请重新识别或手动选择类型。",
+      "info": "已按兼容模式保存，密钥管理和模型列表可能不可用。可重新识别或手动指定类型。",
+      "title": "{{name}} 的站点类型未识别"
+    },
+    "siteTypeUnknownGroup": {
+      "title": "{{count}} 个账号的站点类型未识别"
     },
     "sortHint": "按影响程度排序",
     "summary": "{{count}} 项待处理",

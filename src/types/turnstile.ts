@@ -114,6 +114,7 @@ export const PAGE_VERIFICATION_PROVIDERS = {
   Recaptcha: "recaptcha",
   Hcaptcha: "hcaptcha",
   Altcha: "altcha",
+  Cap: "cap",
   Image: "image",
   Interactive: "interactive",
 } as const
@@ -160,6 +161,10 @@ export type TurnstileTokenWaitStatus =
  * message boundaries.
  */
 export type TurnstileTokenWaitResult = {
+  /** The same page supplied Turnstile proof after a tokenless sign-in Cap. */
+  afterSignInCap?: boolean
+  /** New API uses the same request field for Cap and Turnstile. */
+  provider?: typeof PAGE_VERIFICATION_PROVIDERS.Cap
   status: TurnstileTokenWaitStatus
   token: string | null
   detection: TurnstileWidgetDetection

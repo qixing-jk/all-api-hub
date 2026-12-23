@@ -625,8 +625,22 @@ const _fetchApiWithMapper = async <T, TResult>(
         // On resumption, give the original response to the normal policy and
         // browser fallback. Never send the direct mutation a second time.
         if (pendingChallenge) throw pendingChallenge
+        const raw = await dispatch()
+        // Browsers hide the redirect target and status. Native transports may expose the status.
+        if (
+          fetchOptions.redirect === "manual" &&
+          (raw.type === "opaqueredirect" ||
+            [301, 302, 303, 307, 308].includes(raw.status))
+        ) {
+          throw new ApiError(
+            "HTTP redirect",
+            raw.status,
+            options.endpoint,
+            API_ERROR_CODES.HTTP_REDIRECT,
+          )
+        }
         const response = await readApiResponse<T>(
-          await dispatch(),
+          raw,
           options.endpoint,
           responseType,
           retryReadOnScriptChallenge,

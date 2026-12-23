@@ -641,6 +641,15 @@ describe("protection bypass runtime contracts", () => {
       },
     },
     {
+      kind: "turnstile_fetch",
+      params: {
+        originUrl: "https://example.invalid",
+        pageUrl: "https://example.invalid/checkin",
+        fetchUrl: "https://example.invalid/api/checkin",
+        afterSignInCap: "yes",
+      },
+    },
+    {
       kind: "native_page_action",
       params: {
         originUrl: "https://example.invalid",

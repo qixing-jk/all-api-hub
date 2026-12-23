@@ -19,6 +19,7 @@
       "addAccount": "新增帳號",
       "addProfile": "新增 API 憑據",
       "editAccount": "編輯帳號",
+      "filterUnknown": "篩選未辨識帳號",
       "fixAccount": "修復帳號",
       "handleCheckIn": "處理簽到",
       "manageAccounts": "管理帳號",
@@ -76,8 +77,12 @@
       "title": "{{name}} 的站點型別可能不正確"
     },
     "siteTypeUnknown": {
-      "description": "自動簽到暫時無法判斷該站點的協定。請編輯帳號並選擇正確的站點類型，或重新自動偵測。",
-      "title": "{{name}} 的站點類型未知"
+      "description": "自動簽到已開啟，但無法確定網站協定，其他功能也可能受限。請重新辨識或手動選擇類型。",
+      "info": "已以相容模式儲存，金鑰管理和模型清單可能無法使用。可重新辨識或手動指定類型。",
+      "title": "{{name}} 的網站類型未辨識"
+    },
+    "siteTypeUnknownGroup": {
+      "title_other": "{{count}} 個帳號的網站類型未辨識"
     },
     "sortHint": "依影響程度排序",
     "summary_other": "{{count}} 項待處理",

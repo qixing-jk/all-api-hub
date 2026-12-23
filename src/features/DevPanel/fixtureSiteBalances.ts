@@ -59,6 +59,7 @@ import {
   QULINK_POINTS_ASSET,
 } from "~/services/apiService/newApiFamily/quotaAsset"
 import { NOFXONE_POINTS_ASSET } from "~/services/apiService/nofxone/constants"
+import { WORKBUDDY_CREDITS } from "~/services/apiService/workbuddy/constants"
 
 const STANDARD_QUOTA_TYPES = new Set<AccountSiteType>([
   SITE_TYPES.ONE_API,
@@ -665,6 +666,11 @@ export function buildDevSiteFinancialScenarios(
             }),
           ]
           allowances = plans([BUDGET_PERIODS.FiveHours, BUDGET_PERIODS.Week])
+          break
+        case SITE_TYPES.WORKBUDDY:
+          positions = [
+            position("credits", "12.34", { asset: WORKBUDDY_CREDITS }),
+          ]
           break
         case SITE_TYPES.NOFXONE:
           positions = [

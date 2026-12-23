@@ -54,18 +54,24 @@ export interface BookmarkAccountImportProgress {
   currentCandidateId: string
 }
 
+export const BOOKMARK_IMPORT_ROW_STATUS = {
+  Success: "success",
+  Failed: "failed",
+} as const
+
 export type BookmarkAccountImportRowResult =
   | {
       candidateId: string
       url: string
-      status: "success"
+      status: typeof BOOKMARK_IMPORT_ROW_STATUS.Success
+      siteType?: AccountSiteType
       accountId: string | null
       failureCategory?: undefined
     }
   | {
       candidateId: string
       url: string
-      status: "failed"
+      status: typeof BOOKMARK_IMPORT_ROW_STATUS.Failed
       failureCategory: BookmarkAccountImportFailureCategory
       safeMessageKey: BookmarkAccountImportFailureMessageKey
       siteType?: AccountSiteType

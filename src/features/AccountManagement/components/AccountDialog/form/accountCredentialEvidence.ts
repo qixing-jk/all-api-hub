@@ -1,7 +1,24 @@
 import type { AccountSiteType } from "~/constants/siteType"
 import type { LoadedSub2ApiAuth } from "~/services/accounts/accountPersistence/request"
+import {
+  isCanonicalRequestyUrl,
+  requestyOnboardingDefaults,
+} from "~/services/apiAdapters/requesty/account/accountOnboarding"
 
 type CredentialScope = Readonly<{ url: string; siteType: AccountSiteType }>
+
+/** Keep the creation warning aligned with the credential sent to Requesty. */
+export function resolveRequestyAccessToken(
+  accessToken: string,
+  scope: CredentialScope | null,
+) {
+  return !scope ||
+    (isCanonicalRequestyUrl(scope.url) &&
+      scope.siteType === requestyOnboardingDefaults.siteType)
+    ? accessToken
+    : undefined
+}
+
 type LoadedKimiAuth = Readonly<{
   accessToken: string
   refreshToken?: string

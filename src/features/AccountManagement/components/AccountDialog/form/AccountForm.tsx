@@ -39,6 +39,7 @@ import { isAccountLoginConfigured } from "~/services/accountLogin/configCodec"
 import type { LoginProviderClaimConflict } from "~/services/accountLogin/providerClaims"
 import {
   ACCOUNT_FORM_FIELDS,
+  isValidExchangeRate,
   type AccountFormIssue,
 } from "~/services/accounts/editing/accountFormValidation"
 import type { AccountCookieValidationEvidence } from "~/services/apiAdapters/contracts/accountLogin"
@@ -57,7 +58,10 @@ import { AccountAuthMethodField } from "./AccountAuthMethodField"
 import { AccountBalanceSection } from "./AccountBalanceSection"
 import { AccountCookieField } from "./AccountCookieField"
 import { AccountIdentityFields } from "./AccountIdentityFields"
-import { AccountSiteSection } from "./AccountSiteSection"
+import {
+  AccountSiteSection,
+  type SiteTypeDetection,
+} from "./AccountSiteSection"
 import { AccountTagsAndNotesSection } from "./AccountTagsAndNotesSection"
 import {
   ConsoleApiKeyCredentialGuide,
@@ -89,6 +93,7 @@ export function resolveRedetectedSiteType(
 
 type AccountFormPresentationSitePolicy = Pick<
   AccountDialogSitePolicy,
+  | "balanceOnly"
   | "siteTypeLabel"
   | "accessTokenPresentation"
   | "forceAccessTokenAuth"
@@ -130,6 +135,7 @@ interface AccountFormProps {
   ref?: Ref<AccountFormHandle>
   draft: AccountDialogDraft
   siteUrl?: string
+  siteDetection?: SiteTypeDetection
   sitePolicy: AccountFormPresentationSitePolicy
   /** Conflicts resolved for this draft's deployment and automatic login intent. */
   claimedLoginProviders?: readonly LoginProviderClaimConflict[]
@@ -271,6 +277,7 @@ export default function AccountForm({
   isRedetectingCheckInMethods,
   checkInRedetectionFeedback,
   siteUrl,
+  siteDetection,
   feedbackAccountId,
   feedbackBaseUrl = "",
   feedbackOriginalBaseUrl,
@@ -294,6 +301,12 @@ export default function AccountForm({
     checkIn,
     siteType,
   } = draft
+  const { balanceOnly } = sitePolicy
+  // Keep fields reachable if a user changes type with an override or an invalid rate.
+  const showBalance =
+    !balanceOnly ||
+    Boolean(draft.manualBalanceUsd?.trim()) ||
+    !isValidExchangeRate(draft.exchangeRate)
   const detectedSiteTypeRef = useRef<{
     identityKey: string
     siteType?: AccountSiteType
@@ -494,14 +507,18 @@ export default function AccountForm({
       continuous={continuous}
       focusSection={focusSection}
       hasAccountLogin={usesAccountLogin}
+      showCheckIn={!balanceOnly}
+      showBalance={showBalance}
       guidance={guidance}
     >
       <AccountSiteSection
         continuous={continuous}
+        highlightSiteType={focusSection === ACCOUNT_FORM_SECTIONS.SITE_INFO}
         siteInfoInput={siteInfoInput}
         siteName={siteName}
         siteType={siteType}
         detectedSiteType={detectedSiteType}
+        detection={siteDetection}
         onSiteNameChange={onSiteNameChange}
         onSiteTypeChange={onSiteTypeChange}
         onRestoreDetectedType={() => {
@@ -757,39 +774,41 @@ export default function AccountForm({
 
       {!continuous && tagsAndNotes}
 
-      <AccountCheckInSection
-        nativePageDiscoveryIdentity={draft}
-        continuous={continuous}
-        loginMethodId={draft.login?.methodId}
-        loginConfigured={loginConfigured}
-        onConfigureLogin={usesLoginCheckIn ? handleConfigureLogin : undefined}
-        feedbackSource={{
-          accountId: feedbackAccountId,
-          snapshot: {
-            baseUrl: feedbackBaseUrl,
-            siteName,
-            siteType,
-            checkIn: hasFeedbackSiteChanged
-              ? {
-                  ...checkIn,
-                  methodKnowledge: { methods: {} },
-                  selection: { mode: "automatic" },
-                }
-              : checkIn,
-          },
-          auth: hasFeedbackSiteChanged
-            ? undefined
-            : { authType, accessToken, userId },
-        }}
-        checkIn={checkIn}
-        siteType={siteType}
-        siteUrl={siteUrl}
-        onCheckInChange={onCheckInChange}
-        onCheckInSelectionChange={onCheckInSelectionChange}
-        onRedetectCheckInMethods={onRedetectCheckInMethods}
-        isRedetectingCheckInMethods={isRedetectingCheckInMethods}
-        checkInRedetectionFeedback={checkInRedetectionFeedback}
-      />
+      {!balanceOnly && (
+        <AccountCheckInSection
+          nativePageDiscoveryIdentity={draft}
+          continuous={continuous}
+          loginMethodId={draft.login?.methodId}
+          loginConfigured={loginConfigured}
+          onConfigureLogin={usesLoginCheckIn ? handleConfigureLogin : undefined}
+          feedbackSource={{
+            accountId: feedbackAccountId,
+            snapshot: {
+              baseUrl: feedbackBaseUrl,
+              siteName,
+              siteType,
+              checkIn: hasFeedbackSiteChanged
+                ? {
+                    ...checkIn,
+                    methodKnowledge: { methods: {} },
+                    selection: { mode: "automatic" },
+                  }
+                : checkIn,
+            },
+            auth: hasFeedbackSiteChanged
+              ? undefined
+              : { authType, accessToken, userId },
+          }}
+          checkIn={checkIn}
+          siteType={siteType}
+          siteUrl={siteUrl}
+          onCheckInChange={onCheckInChange}
+          onCheckInSelectionChange={onCheckInSelectionChange}
+          onRedetectCheckInMethods={onRedetectCheckInMethods}
+          isRedetectingCheckInMethods={isRedetectingCheckInMethods}
+          checkInRedetectionFeedback={checkInRedetectionFeedback}
+        />
+      )}
 
       {!usesAccountLogin &&
         draft.loginChanged &&
@@ -835,17 +854,19 @@ export default function AccountForm({
         />
       )}
 
-      <AccountBalanceSection
-        continuous={continuous}
-        draft={draft}
-        fieldFeedback={{ fieldStatus, fieldStatusProps }}
-        usesFormValidation={Boolean(validationIssues)}
-        isManualBalanceUsdInvalid={isManualBalanceUsdInvalid}
-        onExchangeRateChange={onExchangeRateChange}
-        onManualBalanceUsdChange={onManualBalanceUsdChange}
-        onExcludeFromTotalBalanceChange={onExcludeFromTotalBalanceChange}
-        onExcludeFromTodayIncomeChange={onExcludeFromTodayIncomeChange}
-      />
+      {showBalance && (
+        <AccountBalanceSection
+          continuous={continuous}
+          draft={draft}
+          fieldFeedback={{ fieldStatus, fieldStatusProps }}
+          usesFormValidation={Boolean(validationIssues)}
+          isManualBalanceUsdInvalid={isManualBalanceUsdInvalid}
+          onExchangeRateChange={onExchangeRateChange}
+          onManualBalanceUsdChange={onManualBalanceUsdChange}
+          onExcludeFromTotalBalanceChange={onExcludeFromTotalBalanceChange}
+          onExcludeFromTodayIncomeChange={onExcludeFromTodayIncomeChange}
+        />
+      )}
       {continuous && tagsAndNotes}
     </AccountFormLayout>
   )

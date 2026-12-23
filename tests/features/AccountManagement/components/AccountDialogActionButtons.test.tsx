@@ -241,6 +241,24 @@ describe("AccountDialog ActionButtons", () => {
     ).toBeDisabled()
   })
 
+  it("locks both save actions during inline detection of a complete manual draft", async () => {
+    const props = createProps()
+    const { rerender } = render(<ActionButtons {...props} isDetecting />)
+    const configure = await screen.findByTestId(
+      ACCOUNT_MANAGEMENT_TEST_IDS.autoConfigButton,
+    )
+    const save = screen.getByTestId(
+      ACCOUNT_MANAGEMENT_TEST_IDS.confirmAddButton,
+    )
+    expect(configure).toBeDisabled()
+    expect(save).toBeDisabled()
+    await userEvent.setup().click(configure)
+    expect(props.onAutoConfig).not.toHaveBeenCalled()
+    rerender(<ActionButtons {...props} />)
+    expect(configure).toBeEnabled()
+    expect(save).toBeEnabled()
+  })
+
   it("shows add-mode auto-config and save actions, and wires the auto-config handler", async () => {
     const user = userEvent.setup()
     const props = createProps()

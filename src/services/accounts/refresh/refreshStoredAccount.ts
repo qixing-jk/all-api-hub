@@ -8,6 +8,7 @@ import { normalizeAccountSiteSupplementalAuth } from "~/services/accounts/accoun
 import { accountMutations } from "~/services/accounts/accountStorage/accountMutations"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { AccountUpdateUserTimestampMode } from "~/services/accounts/editing/accountDefaults"
+import { hasSameAccountRequestIdentity } from "~/services/accounts/identity/accountIdentity"
 import { buildAccountRefreshUpdate } from "~/services/accounts/refresh/accountRefreshUpdate"
 import { ACCOUNT_REFRESH_SKIP_REASONS } from "~/services/accounts/refresh/constants"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
@@ -45,7 +46,7 @@ const createMissingAccountRefreshResult = (
 })
 
 export type RefreshAccountOptions = {
-  /** Validate the batch selection after waiting for any required credential lock. */
+  /** Validate the selected account after waiting for any required credential lock. */
   matchesBatchAccount?: (current: SiteAccount) => boolean
   /** Read-only discovery requested by a successful user save, never a periodic refresh. */
   discoverCheckInAfterSave?: boolean
@@ -149,10 +150,12 @@ async function runRefreshAttempt(
     }
   }
 
-  account = await refreshSiteMetadataIfNeeded(
+  const withMetadata = await refreshSiteMetadataIfNeeded(
     account,
     options?.protectionBypassExecution,
   )
+  if (!withMetadata) return skipChangedAccount(account)
+  account = withMetadata
   if (await shouldSkipRefresh(account, force)) {
     logger.debug("账号刷新间隔未到，跳过刷新", {
       accountId: account.id,
@@ -174,6 +177,7 @@ async function runRefreshAttempt(
   const balanceGeneration = await accountMutations.beginBalanceRefresh(
     id,
     account,
+    { requireEnabled: options?.allowDisabled !== true },
   )
   if (balanceGeneration === null) return skipChangedAccount(account)
   let result: RefreshAccountResult
@@ -366,11 +370,16 @@ async function runRefreshFollowUps(
   // All refresh callers share this follow-up, after persistence and outside
   // refresh-token serialization. History failures never fail the refresh.
   if (shouldSyncUsageHistory) {
-    const historySync = usageHistoryScheduler
-      .runAfterRefreshSync([id])
-      .catch((error) => {
-        logger.warn("Usage-history sync after account refresh failed", error)
-      })
+    const historySync = (
+      options?.discoverCheckInAfterSave && options.matchesBatchAccount
+        ? usageHistoryScheduler.runAfterRefreshSync(
+            [id],
+            options.matchesBatchAccount,
+          )
+        : usageHistoryScheduler.runAfterRefreshSync([id])
+    ).catch((error) => {
+      logger.warn("Usage-history sync after account refresh failed", error)
+    })
     if (options?.awaitUsageHistory) {
       await historySync
     }
@@ -395,7 +404,7 @@ async function shouldSkipRefresh(
 async function refreshSiteMetadataIfNeeded(
   account: SiteAccount,
   protectionBypassExecution?: ProtectionBypassExecution,
-): Promise<SiteAccount> {
+): Promise<SiteAccount | null> {
   const normalizedUrl = tryParseOrigin(account.site_url)
   if (
     !normalizedUrl ||
@@ -420,12 +429,15 @@ async function refreshSiteMetadataIfNeeded(
   }
   if (Object.keys(updates).length === 0) return account
 
-  const success = await accountMutations.updateAccount(account.id, updates, {
+  await accountMutations.updateAccount(account.id, updates, {
     userTimestampMode: AccountUpdateUserTimestampMode.Preserve,
+    requestSnapshot: account,
   })
-  if (success) {
-    const refreshed = await accountQueries.getAccountById(account.id)
-    if (refreshed) return refreshed
-  }
-  return deepOverride<SiteAccount>(account, updates)
+  // A concurrent refresh may already have committed the same type. Keep this
+  // caller's discovery or history work only if the stored identity now matches.
+  const current = await accountQueries.getAccountById(account.id)
+  const expected = deepOverride<SiteAccount>(account, updates)
+  return current && hasSameAccountRequestIdentity(current, expected)
+    ? current
+    : null
 }

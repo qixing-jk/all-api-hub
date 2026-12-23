@@ -2,6 +2,7 @@ export const ACCOUNT_MANAGEMENT_ROUTE_PARAMS = {
   Action: "action",
   AccountDialogRecovery: "accountDialogRecovery",
   AccountId: "accountId",
+  SiteTypeFilter: "siteTypeFilter",
   FocusSection: "focusSection",
 } as const
 

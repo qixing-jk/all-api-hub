@@ -21,11 +21,13 @@ import { temporarilyHighlight } from "~/utils/dom/temporaryHighlight"
 
 import { AccountFormNavigation } from "./AccountFormNavigation"
 
+const SECTION_SCROLL_MARGIN_PX = 12
+
 /** Leave space below the horizontal directory, which meets the modal header. */
 function getTopInset(navigation: HTMLElement | null) {
   return window.matchMedia("(min-width: 1024px)").matches
-    ? 12
-    : (navigation?.offsetHeight ?? 0) + 12
+    ? SECTION_SCROLL_MARGIN_PX
+    : (navigation?.offsetHeight ?? 0) + SECTION_SCROLL_MARGIN_PX
 }
 
 /** Continuous account form; the modal body remains the only vertical scroller. */
@@ -38,6 +40,8 @@ export function AccountFormLayout({
   onBlurField,
   issueSections,
   hasAccountLogin = false,
+  showCheckIn = true,
+  showBalance = true,
 }: {
   continuous: boolean
   children: ReactNode
@@ -49,6 +53,8 @@ export function AccountFormLayout({
    */
   focusSection?: AccountFormSectionId
   hasAccountLogin?: boolean
+  showCheckIn?: boolean
+  showBalance?: boolean
   formRef?: React.RefObject<HTMLDivElement | null>
   onBlurField?: (element: HTMLElement) => void
   issueSections?: Partial<Record<string, AccountFormIssue["kind"]>>
@@ -60,15 +66,17 @@ export function AccountFormLayout({
   const rootRef = formRef ?? internalRootRef
   const navigationRef = useRef<HTMLElement>(null)
   const directoryRef = useRef<HTMLDivElement>(null)
-  const sections = useMemo(
-    () =>
-      ACCOUNT_EDIT_SECTIONS.filter(
-        ({ id }) =>
-          hasAccountLogin ||
-          id !== ACCOUNT_FORM_SECTION_ELEMENT_IDS[ACCOUNT_FORM_SECTIONS.LOGIN],
-      ),
-    [hasAccountLogin],
-  )
+  const sections = useMemo(() => {
+    const visible: Record<string, boolean> = {
+      [ACCOUNT_FORM_SECTION_ELEMENT_IDS[ACCOUNT_FORM_SECTIONS.LOGIN]]:
+        hasAccountLogin,
+      [ACCOUNT_FORM_SECTION_ELEMENT_IDS[ACCOUNT_FORM_SECTIONS.CHECK_IN]]:
+        showCheckIn,
+      [ACCOUNT_FORM_SECTION_ELEMENT_IDS[ACCOUNT_FORM_SECTIONS.BALANCE]]:
+        showBalance,
+    }
+    return ACCOUNT_EDIT_SECTIONS.filter(({ id }) => visible[id] !== false)
+  }, [hasAccountLogin, showCheckIn, showBalance])
   const requestedSectionId = focusSection
     ? ACCOUNT_FORM_SECTION_ELEMENT_IDS[focusSection]
     : undefined
@@ -155,23 +163,32 @@ export function AccountFormLayout({
   }, [continuous, rootRef, sections])
 
   const navigate = useCallback(
-    (id: string) => {
+    (id: string, control?: HTMLElement | null) => {
       const root = rootRef.current
       const target = root?.querySelector<HTMLElement>(`#${id}`)
       const scroller = root?.closest<HTMLElement>(MODAL_BODY_SELECTOR)
       if (!target) return
       navigationSelection.current = id
       if (scroller) {
-        const destination =
-          scroller.scrollTop +
+        const bounds = scroller.getBoundingClientRect()
+        const sectionTop =
           target.getBoundingClientRect().top -
-          scroller.getBoundingClientRect().top -
+          bounds.top -
           getTopInset(directoryRef.current)
+        // Preserve the heading and URL unless the field would fall below the fold.
+        const offset = control
+          ? Math.max(
+              sectionTop,
+              control.getBoundingClientRect().bottom -
+                bounds.bottom +
+                SECTION_SCROLL_MARGIN_PX,
+            )
+          : sectionTop
         scroller.scrollTo({
           top: Math.max(
             0,
             Math.min(
-              destination,
+              scroller.scrollTop + offset,
               scroller.scrollHeight - scroller.clientHeight,
             ),
           ),
@@ -179,8 +196,12 @@ export function AccountFormLayout({
         })
       }
       setActiveId(id)
-      target.querySelector<HTMLElement>("h3")?.focus({ preventScroll: true })
       destinationAnimation.current?.cancel()
+      if (control) {
+        control.focus({ preventScroll: true })
+        return
+      }
+      target.querySelector<HTMLElement>("h3")?.focus({ preventScroll: true })
       destinationAnimation.current =
         target
           .querySelector<HTMLElement>("[data-navigation-feedback]")
@@ -210,8 +231,13 @@ export function AccountFormLayout({
       `#${requestedSectionId}`,
     )
     if (!target) return
-    navigate(requestedSectionId)
-    return temporarilyHighlight(target)
+    const trigger =
+      requestedSectionId ===
+      ACCOUNT_FORM_SECTION_ELEMENT_IDS[ACCOUNT_FORM_SECTIONS.SITE_INFO]
+        ? target.querySelector<HTMLButtonElement>("[data-site-type-trigger]")
+        : null
+    navigate(requestedSectionId, trigger)
+    if (!trigger) return temporarilyHighlight(target)
   }, [navigate, requestedSectionId, rootRef])
 
   if (!continuous) {

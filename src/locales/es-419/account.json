@@ -124,6 +124,9 @@
       "ready": "Por agregar"
     },
     "title": "Importar cuentas desde marcadores",
+    "unknownSummary_one": "{{count}} cuenta sin tipo de sitio identificado. Filtra por tipo en Cuentas para revisarla.",
+    "unknownSummary_many": "{{count}} cuentas sin tipo de sitio identificado. Filtra por tipo en Cuentas para revisarlas.",
+    "unknownSummary_other": "{{count}} cuentas sin tipo de sitio identificado. Filtra por tipo en Cuentas para revisarlas.",
     "untitledFolder": "Carpeta sin título"
   },
   "bulk": {
@@ -297,7 +300,8 @@
     },
     "siteType": {
       "all": "Todos los tipos de sitio",
-      "placeholder": "Tipo de sitio"
+      "placeholder": "Tipo de sitio",
+      "unknown": "Sin identificar (unknown)"
     },
     "summary_one": "{{count}} cuenta",
     "summary_many": "{{count}} cuentas",
@@ -312,6 +316,7 @@
   "financial": {
     "activityHeading": "Movimientos de hoy",
     "activitySources": "Registros de gastos e ingresos",
+    "addOn": "Créditos comprados",
     "allocatedTokens": "Tokens en claves",
     "allowance": "Cuota restante",
     "allowanceExplanation": {
@@ -372,6 +377,7 @@
       "wrongPeriod": "Los datos corresponden a otro período"
     },
     "expires": "Vence: {{date}}",
+    "expiringCredits": "Próximos a vencer",
     "filteredSubtotal": "Subtotales filtrados",
     "financialDetails": "Detalles financieros",
     "fullDay": "Todo el día",
@@ -384,6 +390,7 @@
     "manualSelection": "Saldo manual seleccionado; se conservan abajo los valores del proveedor.",
     "mixedFunding": "Fuentes de fondos mixtas",
     "mixedNature": "Tipos de crédito mixtos",
+    "modelExclusive": "Créditos por modelo",
     "noEstimate": "N/D",
     "normalBalance": "Saldo normal",
     "observationReasons": {
@@ -401,6 +408,8 @@
     "olderRecord": "Registrado por una versión anterior",
     "pendingCharge": "Cargos pendientes",
     "permanentBalance": "Crédito permanente",
+    "planBase": "Plan básico",
+    "planBonus": "Bono del plan",
     "plansHeading": "Cuotas de los planes",
     "poolTokens": "Pool de tokens",
     "potentialDuplicates_one": "Posibles saldos duplicados: {{count}}",
@@ -416,6 +425,7 @@
     "reserved": "Reservado",
     "resetsAt": "Se restablece el",
     "restricted": "Se aplican restricciones de uso",
+    "reward": "Recompensas",
     "saved": "Guardado",
     "scopeUnknown": "Alcance de uso sin verificar",
     "settled": "Liquidado",
@@ -567,7 +577,9 @@
       "refreshHealthStatus": "Haz clic para actualizar el estado de salud",
       "siteType": "Tipo de sitio",
       "status": "Estado",
-      "unknown": "Desconocido"
+      "unknown": "Desconocido",
+      "unrecognized": "Sin identificar",
+      "unrecognizedTooltip": "Tipo de sitio sin identificar (unknown). El registro automático y las claves podrían no estar disponibles. Haz clic para detectar o elegir el tipo."
     },
     "sortMenu": "Ordenar por",
     "toggleSortOrder": "Cambiar orden"
@@ -711,5 +723,12 @@
       "none": "Aún no hay fuentes de cuentas",
       "profile": "Fuentes de credenciales"
     }
+  },
+  "workBuddy": {
+    "personalOnly": "Cambia a tu cuenta personal de WorkBuddy y vuelve a intentarlo.",
+    "summaryUnavailable": "No se pudieron consultar los créditos de WorkBuddy. Vuelve a actualizar más tarde.",
+    "unit_one": "crédito",
+    "unit_many": "créditos",
+    "unit_other": "créditos"
   }
 }

@@ -172,10 +172,98 @@ describe("useAccountDialog cookie import feedback", () => {
     await accountDataTransfer.clearAllData()
   })
 
-  it("leaves automatic detection free to continue when cookie reading rejects", async () => {
-    const { sendRuntimeMessage } = await import(
-      "~/utils/browser/runtimeMessages"
+  it.each([true, false])(
+    "binds the Cookie to its origin when selecting WorkBuddy (URL changed first: %s)",
+    async (changeFirst) => {
+      const { sendRuntimeMessage } =
+        await import("~/utils/browser/runtimeMessages")
+      const { result } = renderHook(() =>
+        useAccountDialog({
+          mode: DIALOG_MODES.ADD,
+          isOpen: true,
+          onClose: vi.fn(),
+        }),
+      )
+      const origin = "https://www.workbuddy.cn"
+      await waitFor(() => expect(result.current).toBeTruthy())
+      act(() => {
+        result.current.setters.setUrl("https://other.example")
+        result.current.setters.setAuthType(AuthTypeEnum.Cookie)
+        result.current.setters.setCookieAuthSessionCookie("session=foreign")
+      })
+      expect(result.current.state.cookieAuthSessionCookie).toBe(
+        "session=foreign",
+      )
+      if (changeFirst) act(() => result.current.setters.setUrl(origin))
+      act(() => result.current.setters.setSiteType("workbuddy"))
+      expect(result.current.state.url).toBe(origin)
+      expect(result.current.state.cookieAuthSessionCookie).toBe("")
+      vi.mocked(sendRuntimeMessage).mockResolvedValueOnce({
+        success: true,
+        data: "session=domestic",
+      })
+      await act(() =>
+        result.current.handlers.handleImportCookieAuthSessionCookie(),
+      )
+      expect(sendRuntimeMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: RuntimeActionIds.AccountDialogImportCookieAuthSessionCookie,
+          url: origin,
+        }),
+      )
+      act(() => result.current.setters.setUrl(origin + "/profile/plans-usage"))
+      expect(result.current.state.cookieAuthSessionCookie).toBe(
+        "session=domestic",
+      )
+      act(() => result.current.setters.setUrl("http://www.workbuddy.cn"))
+      expect(result.current.state.cookieAuthSessionCookie).toBe("")
+    },
+  )
+
+  it("discards an imported WorkBuddy Cookie when switching to NofxOne before editing the URL", async () => {
+    const { sendRuntimeMessage } =
+      await import("~/utils/browser/runtimeMessages")
+    const { result } = renderHook(() =>
+      useAccountDialog({
+        mode: DIALOG_MODES.ADD,
+        isOpen: true,
+        onClose: vi.fn(),
+      }),
     )
+    await waitFor(() => expect(result.current).toBeTruthy())
+    act(() => result.current.setters.setSiteType("workbuddy"))
+    vi.mocked(sendRuntimeMessage).mockResolvedValueOnce({
+      success: true,
+      data: "session=workbuddy",
+    })
+    await act(() =>
+      result.current.handlers.handleImportCookieAuthSessionCookie(),
+    )
+    expect(result.current.state.cookieAuthSessionCookie).toBe(
+      "session=workbuddy",
+    )
+
+    act(() => result.current.setters.setSiteType("nofxone"))
+    expect(result.current.state.url).toBe("https://www.workbuddy.cn")
+    expect(result.current.state.cookieAuthSessionCookie).toBe("")
+
+    act(() => result.current.setters.setUrl("https://nofxone.com/en/dashboard"))
+    vi.mocked(sendRuntimeMessage).mockResolvedValueOnce({
+      success: true,
+      data: "session=nofxone",
+    })
+    await act(() =>
+      result.current.handlers.handleImportCookieAuthSessionCookie(),
+    )
+    expect(result.current.state.cookieAuthSessionCookie).toBe("session=nofxone")
+    act(() => result.current.setters.setSiteType("workbuddy"))
+    expect(result.current.state.url).toBe("https://www.workbuddy.cn")
+    expect(result.current.state.cookieAuthSessionCookie).toBe("")
+  })
+
+  it("leaves automatic detection free to continue when cookie reading rejects", async () => {
+    const { sendRuntimeMessage } =
+      await import("~/utils/browser/runtimeMessages")
     vi.mocked(sendRuntimeMessage).mockRejectedValueOnce(
       new Error("cookie read failed"),
     )
@@ -225,9 +313,8 @@ describe("useAccountDialog cookie import feedback", () => {
   })
 
   it("requires a URL before dispatching a manual cookie import", async () => {
-    const { sendRuntimeMessage } = await import(
-      "~/utils/browser/runtimeMessages"
-    )
+    const { sendRuntimeMessage } =
+      await import("~/utils/browser/runtimeMessages")
     const { result } = renderHook(() =>
       useAccountDialog({
         mode: DIALOG_MODES.ADD,
@@ -255,9 +342,8 @@ describe("useAccountDialog cookie import feedback", () => {
   ])(
     "reports empty or unreadable cookie results without replacing the draft: %j",
     async (response) => {
-      const { sendRuntimeMessage } = await import(
-        "~/utils/browser/runtimeMessages"
-      )
+      const { sendRuntimeMessage } =
+        await import("~/utils/browser/runtimeMessages")
       vi.mocked(sendRuntimeMessage).mockResolvedValueOnce(response)
       const { result } = renderHook(() =>
         useAccountDialog({
@@ -294,9 +380,8 @@ describe("useAccountDialog cookie import feedback", () => {
     "cookie",
     "url-round-trip",
   ] as const)("ignores a cookie import after changing %s", async (change) => {
-    const { sendRuntimeMessage } = await import(
-      "~/utils/browser/runtimeMessages"
-    )
+    const { sendRuntimeMessage } =
+      await import("~/utils/browser/runtimeMessages")
     let resolveImport!: (response: { success: boolean; data: string }) => void
     const pending = new Promise<{ success: boolean; data: string }>(
       (resolve) => {
@@ -342,9 +427,8 @@ describe("useAccountDialog cookie import feedback", () => {
   })
 
   it("keeps the newer cookie import loading when the older request completes", async () => {
-    const { sendRuntimeMessage } = await import(
-      "~/utils/browser/runtimeMessages"
-    )
+    const { sendRuntimeMessage } =
+      await import("~/utils/browser/runtimeMessages")
     let resolveOld!: (response: { success: boolean; data: string }) => void
     let resolveNew!: (response: { success: boolean; data: string }) => void
     vi.mocked(sendRuntimeMessage)
@@ -395,9 +479,8 @@ describe("useAccountDialog cookie import feedback", () => {
   })
 
   it("does not report a cookie import failure after the dialog closes", async () => {
-    const { sendRuntimeMessage } = await import(
-      "~/utils/browser/runtimeMessages"
-    )
+    const { sendRuntimeMessage } =
+      await import("~/utils/browser/runtimeMessages")
     let rejectImport!: (error: unknown) => void
     vi.mocked(sendRuntimeMessage).mockReturnValueOnce(
       new Promise((_, reject) => {
@@ -471,9 +554,8 @@ describe("useAccountDialog cookie import feedback", () => {
 
   it("shows the empty-cookie message when no cookies are available", async () => {
     vi.mocked(toast.error).mockClear()
-    const { sendRuntimeMessage } = await import(
-      "~/utils/browser/runtimeMessages"
-    )
+    const { sendRuntimeMessage } =
+      await import("~/utils/browser/runtimeMessages")
     vi.mocked(sendRuntimeMessage).mockResolvedValueOnce({
       success: false,
       errorCode: COOKIE_IMPORT_FAILURE_REASONS.NoCookiesFound,
@@ -508,9 +590,8 @@ describe("useAccountDialog cookie import feedback", () => {
 
   it("sends the current incognito tab context when importing cookies manually", async () => {
     vi.mocked(toast.success).mockClear()
-    const { sendRuntimeMessage } = await import(
-      "~/utils/browser/runtimeMessages"
-    )
+    const { sendRuntimeMessage } =
+      await import("~/utils/browser/runtimeMessages")
     vi.mocked(sendRuntimeMessage).mockResolvedValueOnce({
       success: true,
       data: "session=incognito",
@@ -561,9 +642,8 @@ describe("useAccountDialog cookie import feedback", () => {
   })
 
   it("trims and sends the current tab cookie store when importing from a matching origin", async () => {
-    const { sendRuntimeMessage } = await import(
-      "~/utils/browser/runtimeMessages"
-    )
+    const { sendRuntimeMessage } =
+      await import("~/utils/browser/runtimeMessages")
     vi.mocked(sendRuntimeMessage).mockResolvedValueOnce({
       success: true,
       data: "session=container",
@@ -614,9 +694,8 @@ describe("useAccountDialog cookie import feedback", () => {
   })
 
   it("skips current-tab context when importing cookies for a different origin", async () => {
-    const { sendRuntimeMessage } = await import(
-      "~/utils/browser/runtimeMessages"
-    )
+    const { sendRuntimeMessage } =
+      await import("~/utils/browser/runtimeMessages")
     vi.mocked(sendRuntimeMessage).mockResolvedValueOnce({
       success: true,
       data: "session=other",
@@ -660,9 +739,8 @@ describe("useAccountDialog cookie import feedback", () => {
   })
 
   it("sends matching current-tab context without a source tab id when the tab id is unavailable", async () => {
-    const { sendRuntimeMessage } = await import(
-      "~/utils/browser/runtimeMessages"
-    )
+    const { sendRuntimeMessage } =
+      await import("~/utils/browser/runtimeMessages")
     vi.mocked(sendRuntimeMessage).mockResolvedValueOnce({
       success: true,
       data: "session=no-tab-id",
@@ -711,9 +789,8 @@ describe("useAccountDialog cookie import feedback", () => {
 
   it("drops stale current-tab import context when current-tab queries fail", async () => {
     vi.mocked(toast.success).mockClear()
-    const { sendRuntimeMessage } = await import(
-      "~/utils/browser/runtimeMessages"
-    )
+    const { sendRuntimeMessage } =
+      await import("~/utils/browser/runtimeMessages")
     vi.mocked(sendRuntimeMessage).mockResolvedValueOnce({
       success: true,
       data: "session=regular",
@@ -775,9 +852,8 @@ describe("useAccountDialog cookie import feedback", () => {
 
   it("shows a standard permission-denied error toast when cookie access is denied", async () => {
     vi.mocked(toast.error).mockClear()
-    const { sendRuntimeMessage } = await import(
-      "~/utils/browser/runtimeMessages"
-    )
+    const { sendRuntimeMessage } =
+      await import("~/utils/browser/runtimeMessages")
     const onClose = vi.fn()
     vi.mocked(sendRuntimeMessage).mockResolvedValueOnce({
       success: false,
@@ -822,9 +898,8 @@ describe("useAccountDialog cookie import feedback", () => {
 
   it("clears the permission warning when a later import fails for a non-permission reason", async () => {
     vi.mocked(toast.error).mockClear()
-    const { sendRuntimeMessage } = await import(
-      "~/utils/browser/runtimeMessages"
-    )
+    const { sendRuntimeMessage } =
+      await import("~/utils/browser/runtimeMessages")
     vi.mocked(sendRuntimeMessage)
       .mockResolvedValueOnce({
         success: false,
@@ -871,9 +946,8 @@ describe("useAccountDialog cookie import feedback", () => {
 
   it("shows a generic import failure toast when the response has an error without an error code", async () => {
     vi.mocked(toast.error).mockClear()
-    const { sendRuntimeMessage } = await import(
-      "~/utils/browser/runtimeMessages"
-    )
+    const { sendRuntimeMessage } =
+      await import("~/utils/browser/runtimeMessages")
     vi.mocked(sendRuntimeMessage).mockResolvedValueOnce({
       success: false,
       error: "storage backend failed",

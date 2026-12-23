@@ -151,6 +151,12 @@ export const BALANCE_LABEL_KEYS = {
   Daily: "dailyBalance",
   TotalTokens: "totalTokens",
   PoolTokens: "poolTokens",
+  ExpiringCredits: "expiringCredits",
+  ModelExclusive: "modelExclusive",
+  Reward: "reward",
+  AddOn: "addOn",
+  PlanBonus: "planBonus",
+  PlanBase: "planBase",
   AllocatedTokens: "allocatedTokens",
 } as const
 

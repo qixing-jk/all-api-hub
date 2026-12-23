@@ -2,7 +2,12 @@ import type { TempWindowResponseType } from "~/types/tempWindowFetch"
 import { getErrorMessage } from "~/utils/core/error"
 import { t } from "~/utils/i18n/core"
 
-import { API_ERROR_CODES, ApiError, type ApiErrorCode } from "./errors"
+import {
+  API_ERROR_CODES,
+  ApiError,
+  compatibilityHttpFallback,
+  type ApiErrorCode,
+} from "./errors"
 import {
   assertNotProtectionResponse,
   extractDataFromApiResponseBody,
@@ -67,7 +72,7 @@ function createCompatibilityHttpError(
   context: CompatibilityResponseContext,
 ): ApiError {
   let errorCode: ApiErrorCode = API_ERROR_CODES.HTTP_OTHER
-  const fixedFallback = `请求失败: ${response.status}`
+  const fixedFallback = compatibilityHttpFallback(response.status)
 
   if (response.status === 401) {
     errorCode = API_ERROR_CODES.HTTP_401

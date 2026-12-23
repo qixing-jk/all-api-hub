@@ -117,6 +117,7 @@
       "ready": "Chờ thêm"
     },
     "title": "Nhập tài khoản từ dấu trang",
+    "unknownSummary_other": "Có {{count}} tài khoản chưa nhận diện được loại trang. Lọc theo loại trang trong danh sách tài khoản để kiểm tra.",
     "untitledFolder": "Thư mục chưa đặt tên"
   },
   "bulk": {
@@ -264,7 +265,8 @@
     },
     "siteType": {
       "all": "Tất cả loại trang web",
-      "placeholder": "Loại trang web"
+      "placeholder": "Loại trang web",
+      "unknown": "Chưa nhận diện (unknown)"
     },
     "summary_other": "Tổng cộng {{count}} tài khoản",
     "tagsAllLabel": "Tất cả",
@@ -277,6 +279,7 @@
   "financial": {
     "activityHeading": "Thu chi hôm nay",
     "activitySources": "Lịch sử thu chi",
+    "addOn": "Điểm đã mua",
     "allocatedTokens": "Token trên khóa",
     "allowance": "Hạn mức còn lại",
     "allowanceExplanation": {
@@ -333,6 +336,7 @@
       "wrongPeriod": "Dữ liệu thuộc kỳ báo cáo khác"
     },
     "expires": "Hết hạn: {{date}}",
+    "expiringCredits": "Trong đó sắp hết hạn",
     "filteredSubtotal": "Tổng phụ đã lọc",
     "financialDetails": "Chi tiết tài chính",
     "fullDay": "Cả ngày",
@@ -345,6 +349,7 @@
     "manualSelection": "Đang chọn số dư nhập tay; giá trị nhà cung cấp báo cáo được giữ bên dưới.",
     "mixedFunding": "Nhiều nguồn tiền",
     "mixedNature": "Nhiều loại tín dụng",
+    "modelExclusive": "Điểm dành riêng cho mô hình",
     "noEstimate": "Chưa có",
     "normalBalance": "Số dư thông thường",
     "observationReasons": {
@@ -362,6 +367,8 @@
     "olderRecord": "Được ghi lại bởi phiên bản cũ",
     "pendingCharge": "Phí chờ ghi nhận",
     "permanentBalance": "Hạn mức vĩnh viễn",
+    "planBase": "Điểm cơ bản của gói",
+    "planBonus": "Điểm tặng kèm gói",
     "plansHeading": "Hạn mức gói",
     "poolTokens": "Token trong nhóm",
     "potentialDuplicates_other": "Số dư có thể bị trùng: {{count}}",
@@ -375,6 +382,7 @@
     "reserved": "Đã giữ chỗ",
     "resetsAt": "Thời điểm đặt lại",
     "restricted": "Có giới hạn phạm vi sử dụng",
+    "reward": "Phần thưởng",
     "saved": "Đã lưu",
     "scopeUnknown": "Phạm vi sử dụng chưa xác minh",
     "settled": "Đã quyết toán",
@@ -502,7 +510,9 @@
       "refreshHealthStatus": "Nhấp để làm mới trạng thái sức khỏe",
       "siteType": "Loại trang",
       "status": "Trạng thái",
-      "unknown": "Không rõ"
+      "unknown": "Không rõ",
+      "unrecognized": "Chưa nhận diện",
+      "unrecognizedTooltip": "Chưa nhận diện loại trang (unknown). Điểm danh tự động và quản lý khóa có thể không khả dụng. Nhấn để dò lại hoặc chọn loại trang."
     },
     "sortMenu": "Sắp xếp theo",
     "toggleSortOrder": "Đổi thứ tự sắp xếp"
@@ -644,5 +654,10 @@
       "none": "Chưa có nguồn tài khoản",
       "profile": "Nguồn xác thực"
     }
+  },
+  "workBuddy": {
+    "personalOnly": "Hãy chuyển sang tài khoản WorkBuddy cá nhân và thử lại.",
+    "summaryUnavailable": "Không đọc được điểm WorkBuddy. Hãy làm mới sau.",
+    "unit_other": "điểm"
   }
 }

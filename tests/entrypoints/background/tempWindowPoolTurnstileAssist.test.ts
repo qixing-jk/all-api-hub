@@ -19,7 +19,10 @@ import { createTempContextTurnstileAssist } from "~/services/browsingContext/tem
 import { TURNSTILE_ASSIST_PRESENTATIONS } from "~/services/checkin/turnstile/assistPresentation"
 import { AuthTypeEnum } from "~/types/auth"
 import { TEMP_WINDOW_TURNSTILE_STATUSES } from "~/types/tempWindowFetch"
-import { TURNSTILE_PRE_TRIGGER_KINDS } from "~/types/turnstile"
+import {
+  PAGE_VERIFICATION_PROVIDERS,
+  TURNSTILE_PRE_TRIGGER_KINDS,
+} from "~/types/turnstile"
 
 import { advanceTempWindowTimersUntil } from "./advanceTempWindowTimers"
 import { createTempPageTabFixture } from "./tempPageTabFixture"
@@ -415,6 +418,226 @@ describe("tempWindowPool Turnstile assist turns", () => {
       )
       .map(([windowId]) => windowId)
   }
+
+  async function startCapReplay(
+    beforeFetchDispatch: () => Promise<void>,
+    token: string | null = "fixture",
+    fallback?: "same tab" | "regular tab",
+  ) {
+    const origin = "https://example.invalid"
+    const respond = vi.fn()
+    const pending = fetchFromPool(
+      {
+        originUrl: origin,
+        pageUrl: origin + "/console/personal",
+        fetchUrl: origin + "/api/user/checkin",
+        fetchOptions: { method: "POST" },
+        authType: AuthTypeEnum.AccessToken,
+        requestId: "cap-replay",
+        allowSignInCap: fallback !== "regular tab",
+        afterSignInCap: fallback === "regular tab",
+        turnstilePreTrigger: { kind: TURNSTILE_PRE_TRIGGER_KINDS.None },
+      },
+      respond,
+      { beforeFetchDispatch },
+    )
+    await settleTempContextReadiness()
+    const { tabId } = createdContexts[0]!
+    expect(sendMessageMock).toHaveBeenCalledWith(
+      tabId,
+      expect.objectContaining({
+        action: RuntimeActionIds.ContentWaitForTurnstileToken,
+        ...(fallback !== "regular tab" ? { signInCapOrigin: origin } : {}),
+      }),
+    )
+    contentWaits.get(tabId)!.resolve({
+      success: true,
+      provider: fallback ? undefined : PAGE_VERIFICATION_PROVIDERS.Cap,
+      ...(fallback === "same tab" ? { afterSignInCap: true } : {}),
+      status: token
+        ? TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained
+        : TEMP_WINDOW_TURNSTILE_STATUSES.Timeout,
+      token,
+      detection: { hasTurnstile: false },
+    })
+    return { pending, respond }
+  }
+
+  it("reports no upstream dispatch when sign-in Cap times out without proof", async () => {
+    const beforeFetchDispatch = vi.fn()
+    const { pending, respond } = await startCapReplay(beforeFetchDispatch, null)
+    await pending
+    expect(beforeFetchDispatch).not.toHaveBeenCalled()
+    expect(respond).toHaveBeenCalledWith(
+      expect.objectContaining({
+        success: false,
+        turnstile: expect.objectContaining({
+          provider: "cap",
+          status: "timeout",
+        }),
+        transportLifecycle: {
+          upstreamRequestDispatched: false,
+          upstreamResponseReceived: false,
+        },
+      }),
+    )
+  })
+
+  it.each(["same tab", "regular tab"] as const)(
+    "retains dispatch time for a lost Turnstile reply after Cap in the %s",
+    async (fallback) => {
+      const original = sendMessageMock.getMockImplementation()!
+      sendMessageMock.mockImplementation(async (tabId, message) => {
+        if (message.action === RuntimeActionIds.ContentPerformTempWindowFetch)
+          throw new Error("tab vanished")
+        return original(tabId, message)
+      })
+      const { pending, respond } = await startCapReplay(
+        vi.fn(),
+        "turnstile",
+        fallback,
+      )
+      await pending
+      expect(respond).toHaveBeenCalledWith(
+        expect.objectContaining({
+          success: false,
+          turnstile: expect.objectContaining({
+            replayDispatchedAt: expect.any(Number),
+          }),
+        }),
+      )
+    },
+  )
+
+  it.each([true, false])(
+    "binds Cap to the admitted replay time even if the tab reply is lost (reply=%s)",
+    async (reply) => {
+      const original = sendMessageMock.getMockImplementation()!
+      const midnight = new Date(2026, 11, 24).getTime()
+      vi.setSystemTime(midnight - 5000)
+      const beforeFetchDispatch = vi.fn(async () => {
+        vi.setSystemTime(midnight + 100)
+      })
+      sendMessageMock.mockImplementation(async (tabId, message) => {
+        if (message.action === RuntimeActionIds.ContentPerformTempWindowFetch) {
+          vi.setSystemTime(midnight + 500)
+          if (!reply) throw new Error("tab vanished")
+        }
+        return original(tabId, message)
+      })
+      const { pending, respond } = await startCapReplay(beforeFetchDispatch)
+      await pending
+      expect(beforeFetchDispatch).toHaveBeenCalledOnce()
+      expect(respond).toHaveBeenCalledWith(
+        expect.objectContaining({
+          success: reply,
+          turnstile: expect.objectContaining({
+            provider: "cap",
+            replayDispatchedAt: midnight + 100,
+          }),
+        }),
+      )
+    },
+  )
+
+  it.each([
+    "account changed",
+    "receiver ready",
+    "receiver never ready",
+  ] as const)(
+    "keeps an unavailable Cap receiver separate from a lost reply (%s)",
+    async (scenario) => {
+      const original = sendMessageMock.getMockImplementation()!
+      const blocked = new Error("account unavailable")
+      const admit = vi.fn(async () => {
+        if (scenario === "account changed" && admit.mock.calls.length > 1)
+          throw blocked
+      })
+      const deliveries: number[] = []
+      sendMessageMock.mockImplementation(async (tabId, message) => {
+        if (message.action === RuntimeActionIds.ContentPerformTempWindowFetch) {
+          deliveries.push(Date.now())
+          if (deliveries.length === 1 || scenario === "receiver never ready")
+            throw new Error("Receiving end does not exist")
+        }
+        return original(tabId, message)
+      })
+      const { pending, respond } = await startCapReplay(admit)
+      const result = pending.catch((error: unknown) => error)
+      await vi.advanceTimersByTimeAsync(7000)
+      if (scenario === "receiver ready") {
+        expect(deliveries).toHaveLength(2)
+        expect(respond).toHaveBeenCalledWith(
+          expect.objectContaining({
+            success: true,
+            turnstile: expect.objectContaining({
+              replayDispatchedAt: deliveries[1],
+            }),
+          }),
+        )
+      } else {
+        if (scenario === "account changed") {
+          expect(await result).toBe(blocked)
+          expect(deliveries).toHaveLength(1)
+        } else {
+          expect(await result).toEqual(
+            new Error("Receiving end does not exist"),
+          )
+        }
+        expect(respond).not.toHaveBeenCalled()
+      }
+    },
+  )
+
+  it.each([
+    {
+      authType: AuthTypeEnum.Cookie,
+      page: "https://example.invalid",
+      api: "https://example.invalid",
+    },
+    {
+      authType: AuthTypeEnum.AccessToken,
+      page: "https://other.invalid",
+      api: "https://example.invalid",
+    },
+    {
+      authType: AuthTypeEnum.AccessToken,
+      page: "https://example.invalid",
+      api: "https://other.invalid",
+    },
+  ])(
+    "withholds sign-in Cap outside the saved token origin ($authType, $page, $api)",
+    async ({ authType, page, api }) => {
+      const respond = vi.fn()
+      const pending = fetchFromPool(
+        {
+          originUrl: "https://example.invalid",
+          pageUrl: page + "/console/personal",
+          fetchUrl: api + "/api/user/checkin",
+          authType,
+          requestId: "cap-boundary",
+          allowSignInCap: true,
+        },
+        respond,
+      )
+      await settleTempContextReadiness()
+      const { tabId } = createdContexts[0]!
+      const wait = sendMessageMock.mock.calls.find(
+        ([, message]) =>
+          message.action === RuntimeActionIds.ContentWaitForTurnstileToken,
+      )
+      expect(wait?.[1]).toBeDefined()
+      expect(wait?.[1]).not.toHaveProperty("signInCapOrigin")
+      contentWaits.get(tabId)!.resolve({
+        success: true,
+        status: TEMP_WINDOW_TURNSTILE_STATUSES.NotPresent,
+      })
+      await pending
+      expect(respond).toHaveBeenCalledWith(
+        expect.objectContaining({ success: false }),
+      )
+    },
+  )
 
   it("checks admission after receiving the token before sending to the verification tab", async () => {
     const blocked = new Error("account unavailable")

@@ -215,6 +215,18 @@ describe("accountRefresh usage-history coordination", () => {
     ).toHaveBeenCalledExactlyOnceWith(["acc-1"])
   })
 
+  it("passes the saved account guard to queued history sync", async () => {
+    const matchesBatchAccount = () => true
+    await accountRefresh.refreshAccount("acc-1", true, {
+      discoverCheckInAfterSave: true,
+      matchesBatchAccount,
+    })
+    expect(usageHistoryScheduler.runAfterRefreshSync).toHaveBeenCalledWith(
+      ["acc-1"],
+      matchesBatchAccount,
+    )
+  })
+
   it("syncs each refreshed account once during a batch, without a second global sync", async () => {
     const result = await accountRefresh.refreshAllAccounts(true)
 

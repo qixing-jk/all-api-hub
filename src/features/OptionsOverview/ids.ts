@@ -25,6 +25,7 @@ export const OPTIONS_OVERVIEW_ATTENTION_KINDS = {
   accountUnhealthy: "accountUnhealthy",
   accountTempWindowIssue: "accountTempWindowIssue",
   accountsAllDisabled: "accountsAllDisabled",
+  siteTypeUnknownGroup: "siteTypeUnknownGroup",
   siteTypeUnknown: "siteTypeUnknown",
   siteTypeMismatch: "siteTypeMismatch",
   checkInMethodUnresolved: "checkInMethodUnresolved",
