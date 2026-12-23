@@ -428,7 +428,7 @@
         "stopped": "Prueba detenida. Las solicitudes enviadas pueden generar cargos.",
         "suspect": "Sospechoso",
         "title": "Autenticidad del modelo",
-        "truncatedHint": "La respuesta se cortó antes de completar la secuencia de números. Revisa el límite de salida o el presupuesto de razonamiento y vuelve a intentarlo.",
+        "truncatedHint": "La respuesta del modelo se cortó antes de terminar. Revisa el límite de salida o el presupuesto de razonamiento y vuelve a intentarlo.",
         "unavailable": "No se pudieron comparar las huellas digitales del modelo. Vuelve a intentarlo más tarde.",
         "unknown": "Sin conclusión",
         "unsupported": "La biblioteca de huellas digitales aún no incluye este modelo. No se enviaron solicitudes de generación."

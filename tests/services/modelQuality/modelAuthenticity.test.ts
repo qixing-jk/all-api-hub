@@ -789,41 +789,82 @@ it("distinguishes a failed refresh from an unsupported model without generation"
   expect(progress).not.toHaveBeenCalled()
 })
 
+const geminiTarget = {
+  ...target,
+  apiType: API_TYPES.GOOGLE,
+  modelId: "gemini-2.5-pro",
+} as const
+const geminiRoute =
+  target.baseUrl + "/v1beta/models/gemini-2.5-pro:streamGenerateContent"
+
+it("bounds provider finish reasons without losing other Gemini diagnostics", async () => {
+  serveFingerprintDownloads()
+  const prefix = "X".repeat(400)
+  const replies = [
+    {
+      candidates: [
+        {
+          finishReason: prefix + "overflow",
+          content: { parts: [{ text: "42" }] },
+        },
+      ],
+    },
+    { candidates: [{}] },
+    { error: { message: "Model is temporarily unavailable" } },
+  ]
+  server.use(http.post(geminiRoute, () => HttpResponse.json(replies.shift())))
+
+  const report = await runIdentityProbe(geminiTarget)
+  expect(report.valid).toBe(0)
+  expect(report.requests).toHaveLength(3)
+  expect(report.requests?.map(({ output }) => output)).toEqual(
+    expect.arrayContaining([
+      {
+        status: 200,
+        error: "incomplete",
+        body: { finishReason: prefix, textLength: 2 },
+      },
+      { status: 200, error: "incomplete", body: { textLength: 0 } },
+      { status: 200, error: "Model is temporarily unavailable" },
+    ]),
+  )
+  expect(JSON.stringify(report)).not.toContain("overflow")
+})
+
 it.each([
   ["MAX_TOKENS", "", COMPLETION.Truncated, "length", "incomplete"],
+  // Even enough numbers for every challenge cannot override a length stop.
+  [
+    "MAX_TOKENS",
+    Array(350).fill("1").join(","),
+    COMPLETION.Truncated,
+    "length",
+    "incomplete",
+  ],
   ["STOP", "", COMPLETION.Empty, "stop", "incomplete"],
   ["OTHER", "1,2", COMPLETION.Truncated, "OTHER", "incomplete"],
   ["SAFETY", "", COMPLETION.Refused, "content_filter", "refused"],
   ["BLOCKLIST", "", COMPLETION.Refused, "content_filter", "refused"],
 ] as const)(
-  "explains Gemini %s replies and keeps per-request diagnostics",
+  "explains Gemini %s replies and keeps per-request diagnostics (case %#)",
   async (finishReason, text, errorCategory, finish, diagnosticCode) => {
     serveFingerprintDownloads()
     server.use(
-      http.post(
-        target.baseUrl + "/v1beta/models/gemini-2.5-pro:streamGenerateContent",
-        () =>
-          HttpResponse.json({
-            modelVersion: "gemini-2.5-pro",
-            candidates: [
-              {
-                content: {
-                  parts: [
-                    { text: "private reasoning", thought: true },
-                    { text },
-                  ],
-                },
-                finishReason,
+      http.post(geminiRoute, () =>
+        HttpResponse.json({
+          modelVersion: "gemini-2.5-pro",
+          candidates: [
+            {
+              content: {
+                parts: [{ text: "private reasoning", thought: true }, { text }],
               },
-            ],
-          }),
+              finishReason,
+            },
+          ],
+        }),
       ),
     )
-    const report = await runIdentityProbe({
-      ...target,
-      apiType: API_TYPES.GOOGLE,
-      modelId: "gemini-2.5-pro",
-    })
+    const report = await runIdentityProbe(geminiTarget)
     expect(report).toMatchObject({
       errorCategory,
       valid: 0,

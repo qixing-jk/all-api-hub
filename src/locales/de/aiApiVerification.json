@@ -422,7 +422,7 @@
         "stopped": "Gestoppt. Bereits gesendete Anfragen können Kosten verursachen.",
         "suspect": "Auffällig",
         "title": "Modellechtheit prüfen",
-        "truncatedHint": "Die Ausgabe wurde vor dem Ende der Zahlenfolge abgeschnitten. Prüfen Sie das Ausgabelimit oder das Tokenbudget für den Denkprozess und versuchen Sie es erneut.",
+        "truncatedHint": "Die Antwort des Modells wurde abgeschnitten. Prüfen Sie das Ausgabelimit oder das Tokenbudget für den Denkprozess und versuchen Sie es erneut.",
         "unavailable": "Die Modellfingerabdrücke konnten nicht verglichen werden. Versuchen Sie es später erneut.",
         "unknown": "Unklar",
         "unsupported": "Für dieses Modell liegen keine Fingerabdruckdaten vor. Es wurden keine Generierungsanfragen gesendet."

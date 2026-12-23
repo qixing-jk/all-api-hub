@@ -421,7 +421,7 @@
         "stopped": "Đã dừng. Các yêu cầu đã gửi có thể bị tính phí.",
         "suspect": "Đáng ngờ",
         "title": "Kiểm tra tính xác thực",
-        "truncatedHint": "Đầu ra bị cắt trước khi mô hình trả về đầy đủ dãy số. Hãy kiểm tra giới hạn đầu ra hoặc ngân sách suy luận rồi thử lại.",
+        "truncatedHint": "Phản hồi của mô hình đã bị cắt giữa chừng. Hãy kiểm tra giới hạn đầu ra hoặc ngân sách suy luận rồi thử lại.",
         "unavailable": "Không thể so sánh dấu vân tay của mô hình. Vui lòng thử lại sau.",
         "unknown": "Chưa thể kết luận",
         "unsupported": "Thư viện dấu vân tay chưa có mô hình này. Chưa gửi yêu cầu tạo nội dung nào."

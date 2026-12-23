@@ -427,7 +427,7 @@
         "stopped": "Teste interrompido. As solicitações enviadas podem gerar cobranças.",
         "suspect": "Suspeito",
         "title": "Autenticidade do modelo",
-        "truncatedHint": "A resposta foi interrompida antes de concluir a sequência de números. Confira o limite de saída ou o orçamento de raciocínio e tente novamente.",
+        "truncatedHint": "A resposta do modelo foi interrompida antes do fim. Confira o limite de saída ou o orçamento de raciocínio e tente novamente.",
         "unavailable": "Não foi possível comparar as impressões digitais do modelo. Tente novamente mais tarde.",
         "unknown": "Inconclusivo",
         "unsupported": "A biblioteca de impressões digitais ainda não inclui este modelo. Nenhuma solicitação de geração foi enviada."

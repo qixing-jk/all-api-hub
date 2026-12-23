@@ -97,7 +97,11 @@ export function createIdentityDiagnostics(
       }
     }
     if (response?.ok && result.completion) {
-      const { code, finishReason, textLength } = result.completion
+      const { code, textLength } = result.completion
+      const finishReason = result.completion.finishReason?.slice(
+        0,
+        SUMMARY_LIMIT,
+      )
       return {
         ...common,
         message: [code, finishReason]
