@@ -1167,6 +1167,7 @@ describe("Sub2API check-in read request", () => {
     AUTO_CHECKIN_METHOD_IDS.DenxioDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.AiRouterDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.KakouAiDailyCheckIn,
+    AUTO_CHECKIN_METHOD_IDS.SuixiangDailyCheckIn,
   ] as const)(
     "keeps %s discovery passive when a saved access token is missing",
     async (methodId) => {

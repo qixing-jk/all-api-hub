@@ -562,6 +562,17 @@ const statusProtocols: HttpCheckInProtocol[] = [
     receipt: () => ({ reward: 0.12, streak_days: 3 }),
   },
   {
+    name: "Suixiang",
+    routedHosts: ["https://sui-xiang.com"],
+    methodId: AUTO_CHECKIN_METHOD_IDS.SuixiangDailyCheckIn,
+    statusPath: "/api/v1/user/check-in/status",
+    status: (checked) => ({
+      today_signed: checked,
+      eligible: true,
+      today_reward: 0.5,
+    }),
+  },
+  {
     name: "Kakou AI",
     routedHosts: ["https://kakouai.com"],
     methodId: AUTO_CHECKIN_METHOD_IDS.KakouAiDailyCheckIn,

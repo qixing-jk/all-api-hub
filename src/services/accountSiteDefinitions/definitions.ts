@@ -190,6 +190,8 @@ import {
   SHAREDCHAT_HOSTNAMES,
   SHAREDCHAT_WEB_ORIGIN,
   SITE_TYPES,
+  SUIXIANG_CHECK_IN_PAGE,
+  SUIXIANG_ORIGINS,
   TEAMO_ROUTER_API_KEYS_PATH,
   TEAMO_ROUTER_DISPLAY_NAME,
   TEAMO_ROUTER_HOSTNAMES,
@@ -1176,6 +1178,9 @@ const ACCOUNT_SITE_DEFINITIONS = [
       [HUBWAY_ORIGIN]: "/daily-benefits",
       "https://api.huihuiyun.top": "/affiliate",
       [LOXO_ORIGIN]: "/check-in",
+      ...Object.fromEntries(
+        SUIXIANG_ORIGINS.map((origin) => [origin, SUIXIANG_CHECK_IN_PAGE]),
+      ),
       [VC_ORIGIN]: VC_CHECK_IN_PAGE_PATH,
       "https://ybo50.cloud": "/checkin",
       "https://tokenfuture.si": "/custom/public-benefits",
