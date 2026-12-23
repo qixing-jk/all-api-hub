@@ -418,7 +418,7 @@ export default function FilterBar({
                   <span className="text-muted-foreground">{option.label}</span>
                   <MenuCount count={option.count} />
                 </DropdownMenuCheckboxItem>
-                {option.reasons.length > 1
+                {option.reasons.length > 1 || option.selectedReasonCount > 0
                   ? option.reasons.map((reason) => (
                       <DropdownMenuCheckboxItem
                         key={reason.value}

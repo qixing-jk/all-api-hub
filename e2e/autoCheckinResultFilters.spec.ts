@@ -762,10 +762,28 @@ for (const language of ["en", "zh-CN"] as const) {
       })
     }
 
-    // The account-disabled category narrows on its own as well, and the
-    // explicit reason reset keeps the status selection intact.
     await page.setViewportSize({ width: 1600, height: 1100 })
+    // Searching outside the category must leave its selected reason removable.
+    const search = page.getByLabel(filters.searchLabel)
+    await search.fill("Waiting Account")
     await reasonTrigger().click()
+    await expect(
+      checkboxItem(filters.skipCategoryActionRequired, 0),
+    ).toBeVisible()
+    await page.getByRole("menu").screenshot({
+      animations: "disabled",
+      path: testInfo.outputPath("selected-reason-zero.png"),
+    })
+    const selectedReason = checkboxItem(skipReasons.credentials_missing, 0)
+    await expect(selectedReason).toBeChecked()
+    await selectedReason.click()
+    await page.keyboard.press("Escape")
+    await expect(row("Waiting Account")).toBeVisible()
+    await search.clear()
+
+    // The explicit reason reset keeps the status selection intact.
+    await reasonTrigger().click()
+    await checkboxItem(skipReasons.credentials_missing, 1).click()
     await page.getByRole("menuitem", { name: filters.clearReasons }).click()
     await expect(reasonTrigger()).toHaveAccessibleName(
       `${filters.reasonLabel}: ${filters.reasonAll}`,

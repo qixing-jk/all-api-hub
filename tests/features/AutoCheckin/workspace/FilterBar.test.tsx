@@ -183,6 +183,7 @@ function StatefulFilterBar() {
 }
 
 function StatefulSubtypeFilterBar() {
+  const [keyword, setKeyword] = useState("")
   const [filter, setFilter] = useState<AutoCheckinResultFilter>(
     EMPTY_AUTO_CHECKIN_RESULT_FILTER,
   )
@@ -191,9 +192,9 @@ function StatefulSubtypeFilterBar() {
     <FilterBar
       accountResults={subtypeResults}
       filter={filter}
-      keyword=""
+      keyword={keyword}
       onFilterChange={setFilter}
-      onKeywordChange={vi.fn()}
+      onKeywordChange={setKeyword}
     />
   )
 }
@@ -554,6 +555,28 @@ describe("AutoCheckin FilterBar", () => {
       "Filter by execution status: Not executed",
     )
     expect(screen.getByText("Showing 6 of 10")).toBeVisible()
+  })
+
+  it("keeps the last selected reason removable when a search hides its siblings", async () => {
+    const user = await renderSubtypeResults()
+    await user.click(reasonTrigger())
+    const credentials = () =>
+      screen.getByRole("menuitemcheckbox", {
+        name: /^Sign-in credentials are missing.*1$/,
+      })
+    await user.click(credentials())
+    await user.keyboard("{Escape}")
+    await user.type(
+      screen.getByRole("textbox", { name: "Search execution results" }),
+      "credentials",
+    )
+    await user.click(reasonTrigger())
+    expect(credentials()).toBeChecked()
+    await user.click(credentials())
+    await user.keyboard("{Escape}")
+    expect(reasonTrigger()).toHaveAccessibleName(
+      "Filter by reason: All reasons",
+    )
   })
 
   it("clears the reason selection without touching the status filter", async () => {
