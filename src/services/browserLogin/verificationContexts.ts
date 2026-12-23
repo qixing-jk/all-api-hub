@@ -1,4 +1,5 @@
 import type { LoginVerificationReason } from "~/constants/browserLogin"
+import { focusVerificationWindow } from "~/services/browsingContext/verificationFocus"
 import { connectRuntime } from "~/utils/browser/runtime"
 import { safeRandomUUID } from "~/utils/core/identifier"
 
@@ -16,8 +17,7 @@ export interface VerificationContext {
     checkIn: boolean
     deadline: number
   }
-  /** A page-owned login confirms its deadline extension over the notice port. */
-  onOpened?: () => void | Promise<boolean>
+  onOpened?: () => void
   disconnectNotice?: () => void
 }
 let clearNotice: ((requestId: string) => void) | undefined
@@ -65,7 +65,7 @@ export async function requestLoginVerificationAssist(requestId: string) {
 
   // Extension pages own their login and deadline. Only reminder delivery lives
   // in the background, so closing the document also releases its notice.
-  const { tabId, ownerWindowId, authorization } = context
+  const { authorization } = context
   const port = connectRuntime(LOGIN_NOTICE_PORT)
   return new Promise<boolean>((resolve) => {
     let keepAlive: ReturnType<typeof setInterval> | undefined
@@ -79,17 +79,21 @@ export async function requestLoginVerificationAssist(requestId: string) {
       release()
       port.disconnect()
     }
+    const isCurrent = () => context.disconnectNotice === disconnect
+    const open = async () => {
+      const opened = await focusVerificationWindow(context, isCurrent)
+      if (!opened) return disconnect()
+      // Let the receiver close the port after consuming the acknowledgement.
+      port.postMessage({ accepted: true })
+      release()
+    }
     context.disconnectNotice = disconnect
     port.onDisconnect.addListener(release)
     port.onMessage.addListener(
-      (message: { opened?: boolean; presented?: boolean }) => {
-        if (context.disconnectNotice !== disconnect) return
-        if (message.opened) {
-          if (Date.now() >= authorization.deadline) return disconnect()
-          context.onOpened?.()
-          // Let the receiver close the port after consuming the acknowledgement.
-          port.postMessage({ accepted: true })
-          release()
+      (message: { open?: boolean; presented?: boolean }) => {
+        if (!isCurrent()) return
+        if (message.open) {
+          void open().catch(disconnect)
           return
         }
         resolve(message.presented === true)
@@ -102,7 +106,7 @@ export async function requestLoginVerificationAssist(requestId: string) {
         )
       },
     )
-    port.postMessage({ tabId, ownerWindowId, authorization })
+    port.postMessage({ authorization })
   })
 }
 const contexts = new Map<string, VerificationContext>()

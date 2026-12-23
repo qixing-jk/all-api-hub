@@ -5,10 +5,8 @@ import {
   getLoginVerificationContext,
   hasLoginVerificationTab,
   LOGIN_NOTICE_PORT,
-  registerLoginVerificationContext,
   setLoginVerificationNoticeCleanup,
   setLoginVerificationPresenter,
-  type VerificationContext,
 } from "~/services/browserLogin/verificationContexts"
 import { scheduleTempPageReclaimRetry } from "~/services/browsingContext/internalTabReclamation"
 import { unregisterInternalTab } from "~/services/browsingContext/internalTabsBackground"
@@ -64,17 +62,22 @@ import {
   createProtectionBypassDecisionError,
   reportAuthorizedTempContextOutcome,
 } from "./failures"
-import { createTempContextTurnstileAssist } from "./turnstileAssist"
+import {
+  createTempContextTurnstileAssist,
+  type PageLoginNotice,
+} from "./turnstileAssist"
 
 const contextPool = createTempContextPool({
   cleanup: cleanupContext,
   isAlive: isContextAlive,
   onRequestDetached: (requestId) => turnstileAssist.drop(requestId),
 })
+const pageLoginNotices = new Map<string, PageLoginNotice>()
 const turnstileAssist = createTempContextTurnstileAssist({
   getRequestContext: (requestId) =>
     contextPool.getByRequestId(requestId) ??
-    getLoginVerificationContext(requestId),
+    getLoginVerificationContext(requestId) ??
+    pageLoginNotices.get(requestId),
   hasTab: (tabId) =>
     Boolean(contextPool.getByTabId(tabId)) || hasLoginVerificationTab(tabId),
 })
@@ -85,41 +88,38 @@ setLoginVerificationPresenter(turnstileAssist.present)
 /** Bind one page-owned reminder to its sender, including dismissal on unload. */
 function handleLoginNotice(port: browser.runtime.Port) {
   const id = safeRandomUUID("oauth-notice")
-  let dispose: (() => void) | undefined
   let confirmOpen: ((accepted: boolean) => void) | undefined
   let opening: Promise<boolean> | undefined
   const finish = (accepted: boolean) => {
     confirmOpen?.(accepted)
-    dispose?.()
-    dispose = undefined
+    if (pageLoginNotices.delete(id)) turnstileAssist.drop(id)
   }
   port.onDisconnect.addListener(() => finish(false))
   port.onMessage.addListener(
-    (notice: Partial<VerificationContext> & { accepted?: boolean }) => {
+    (notice: {
+      authorization?: PageLoginNotice["authorization"]
+      accepted?: boolean
+    }) => {
       if (notice.accepted && confirmOpen) {
         finish(true)
         port.disconnect()
         return
       }
-      if (dispose || typeof notice.tabId !== "number" || !notice.authorization)
-        return
-      const { tabId, ownerWindowId, authorization } = notice
-      dispose = registerLoginVerificationContext(id, {
-        tabId,
-        ownerWindowId,
-        authorization,
+      if (pageLoginNotices.has(id) || !notice.authorization) return
+      pageLoginNotices.set(id, {
+        authorization: notice.authorization,
         reason: LOGIN_VERIFICATION_REASONS.Login,
-        onOpened: () =>
+        openLogin: () =>
           (opening ??= new Promise<boolean>((resolve) => {
             confirmOpen = resolve
-            port.postMessage({ opened: true })
+            port.postMessage({ open: true })
           })),
       })
       void turnstileAssist
         .present(id)
         .catch(() => ({ presented: false }))
         .then(({ presented }) => {
-          if (dispose) port.postMessage({ presented })
+          if (pageLoginNotices.has(id)) port.postMessage({ presented })
         })
     },
   )

@@ -929,34 +929,64 @@ describe("tempWindowPool Turnstile assist turns", () => {
     dispose()
   })
 
-  it("does not report a successful open when authorization ends during focus", async () => {
-    const onOpened = vi.fn()
-    const login = {
-      tabId: 304,
-      ownerWindowId: 999,
-      onOpened,
-      authorization: {
-        site: "Site",
-        account: "member",
-        checkIn: false,
-        provider: "GitHub",
-        deadline: Date.now() + 10,
-      },
-    }
+  it.each(["before", "window", "tab"])(
+    "stops focusing as soon as authorization ends (%s)",
+    async (phase) => {
+      const onOpened = vi.fn()
+      const login = {
+        tabId: 304,
+        ownerWindowId: 999,
+        onOpened,
+        authorization: {
+          site: "Site",
+          account: "member",
+          checkIn: false,
+          provider: "GitHub",
+          deadline: Date.now() + 10,
+        },
+      }
+      const assist = createTempContextTurnstileAssist({
+        getRequestContext: () => login,
+        hasTab: () => true,
+      })
+      const focus = createDeferred<void>()
+      if (phase === "before") await vi.advanceTimersByTimeAsync(11)
+      if (phase === "window")
+        windowsUpdateMock.mockReturnValueOnce(focus.promise)
+      if (phase === "tab") tabsUpdateMock.mockReturnValueOnce(focus.promise)
+      const result = assist.present("login", { forceFocus: true })
+      await vi.advanceTimersByTimeAsync(11)
+      focus.resolve()
+      await expect(result).resolves.toMatchObject({ presented: false })
+      expect(windowsUpdateMock).toHaveBeenCalledTimes(
+        phase === "before" ? 0 : 1,
+      )
+      expect(tabsUpdateMock).toHaveBeenCalledTimes(phase === "tab" ? 1 : 0)
+      expect(onOpened).not.toHaveBeenCalled()
+    },
+  )
+
+  it("activates the waiting tab when no owning window is available", async () => {
     const assist = createTempContextTurnstileAssist({
-      getRequestContext: () => login,
+      getRequestContext: () => ({ tabId: 304 }),
       hasTab: () => true,
     })
-    const focus = createDeferred<void>()
-    windowsUpdateMock.mockReturnValueOnce(focus.promise)
-    const result = assist.present("login", { forceFocus: true })
-    await vi.advanceTimersByTimeAsync(11)
-    focus.resolve()
-    await expect(result).resolves.toMatchObject({ presented: false })
-    expect(onOpened).not.toHaveBeenCalled()
+    await expect(
+      assist.present("tab-only", { forceFocus: true }),
+    ).resolves.toMatchObject({ presented: true })
+    expect(windowsUpdateMock).not.toHaveBeenCalled()
+    expect(tabsUpdateMock).toHaveBeenCalledWith(304, { active: true })
   })
 
-  it.each(["disconnect", "accepted", "expired", "loading", "failed"])(
+  it.each([
+    "disconnect",
+    "accepted",
+    "expired",
+    "loading",
+    "failed",
+    "unloaded",
+    "closed",
+  ])(
     "isolates page-owned OAuth labels and waits for the login owner (%s)",
     async (mode) => {
       const addListener = vi.fn()
@@ -964,7 +994,7 @@ describe("tempWindowPool Turnstile assist turns", () => {
       Object.assign(runtime, { onConnect: { addListener } })
       const { setupTempWindowListeners } =
         await import("./tempWindowPoolTestAdapter")
-      const { LOGIN_NOTICE_PORT } =
+      const { LOGIN_NOTICE_PORT, hasLoginVerificationTab } =
         await import("~/services/browserLogin/verificationContexts")
       setupTempWindowListeners()
       const connect = addListener.mock.calls[0]![0]
@@ -996,6 +1026,11 @@ describe("tempWindowPool Turnstile assist turns", () => {
       const receive = port.onMessage.addListener.mock.calls[0]![0]
       const disconnect = port.onDisconnect.addListener.mock.calls[0]![0]
       receive({ tabId: 304 })
+      if (mode === "unloaded") {
+        disconnect()
+        expect(runtime.sendMessage).not.toHaveBeenCalled()
+        return
+      }
       if (mode === "failed")
         getPreferencesMock.mockRejectedValueOnce(new Error("unavailable"))
       receive({
@@ -1003,13 +1038,25 @@ describe("tempWindowPool Turnstile assist turns", () => {
         ownerWindowId: 999,
         authorization,
       })
+      expect(hasLoginVerificationTab(304)).toBe(false)
       if (mode === "loading") {
         disconnect()
         await vi.advanceTimersByTimeAsync(0)
         expect(port.postMessage).not.toHaveBeenCalled()
         return
       }
+      const probe = vi.fn()
+      runtimeMessageListeners.at(-1)!(
+        { action: RuntimeActionIds.TurnstileReadPageApi },
+        { tab: { id: 304 } },
+        probe,
+      )
       await vi.advanceTimersByTimeAsync(0)
+      expect(probe).toHaveBeenCalledWith({
+        success: false,
+        token: null,
+        hasApi: false,
+      })
       if (mode === "failed") {
         expect(port.postMessage).toHaveBeenCalledWith({ presented: false })
         disconnect()
@@ -1027,7 +1074,15 @@ describe("tempWindowPool Turnstile assist turns", () => {
         reason: "login",
         requestId: expect.any(String),
       })
-      if (mode === "disconnect") disconnect()
+      if (mode === "closed") {
+        port.postMessage.mockImplementationOnce(() => {
+          throw new Error("page closed")
+        })
+        await expect(
+          presentAssist(message.requestId, { forceFocus: true }),
+        ).resolves.toMatchObject({ presented: false })
+        disconnect()
+      } else if (mode === "disconnect") disconnect()
       else {
         // A system notification and a page action may be clicked together.
         const opened = Promise.all([
@@ -1035,7 +1090,9 @@ describe("tempWindowPool Turnstile assist turns", () => {
           presentAssist(message.requestId, { forceFocus: true }),
         ])
         await vi.advanceTimersByTimeAsync(0)
-        expect(port.postMessage).toHaveBeenCalledWith({ opened: true })
+        expect(windowsUpdateMock).not.toHaveBeenCalled()
+        expect(tabsUpdateMock).not.toHaveBeenCalled()
+        expect(port.postMessage).toHaveBeenCalledWith({ open: true })
         expect(port.postMessage).toHaveBeenCalledTimes(2)
         if (mode === "accepted") receive({ accepted: true })
         else disconnect()

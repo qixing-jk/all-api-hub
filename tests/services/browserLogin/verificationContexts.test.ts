@@ -12,7 +12,15 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-it.each(["opened", "expired", "disconnected", "dismissed", "quiet"])(
+it.each([
+  "opened",
+  "expired",
+  "disconnected",
+  "dismissed",
+  "quiet",
+  "closed",
+  "replaced",
+])(
   "only acknowledges an open while the page owns a live authorization (%s)",
   async (mode) => {
     vi.useFakeTimers()
@@ -23,7 +31,13 @@ it.each(["opened", "expired", "disconnected", "dismissed", "quiet"])(
       disconnect: vi.fn(),
     }
     const connect = vi.fn(() => port)
-    vi.stubGlobal("browser", { runtime: { connect } })
+    const focus = vi.fn().mockResolvedValue(undefined)
+    const activate = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal("browser", {
+      runtime: { connect },
+      windows: { update: focus },
+      tabs: { update: activate },
+    })
     const onOpened = vi.fn()
     const authorization = {
       account: "member",
@@ -44,11 +58,7 @@ it.each(["opened", "expired", "disconnected", "dismissed", "quiet"])(
     try {
       const delivered = requestLoginVerificationAssist(id)
       expect(connect).toHaveBeenCalledWith({ name: LOGIN_NOTICE_PORT })
-      expect(port.postMessage).toHaveBeenCalledWith({
-        tabId: 4,
-        ownerWindowId: 7,
-        authorization,
-      })
+      expect(port.postMessage).toHaveBeenCalledWith({ authorization })
       const receive = port.onMessage.addListener.mock.calls[0]![0]
       const disconnected = port.onDisconnect.addListener.mock.calls[0]![0]
       receive({ presented: mode !== "quiet" })
@@ -61,12 +71,25 @@ it.each(["opened", "expired", "disconnected", "dismissed", "quiet"])(
         if (mode === "dismissed") clearAuthorizationNotice(id)
         if (mode === "expired") await vi.advanceTimersByTimeAsync(25_000)
       }
-      receive({ opened: true })
+      if (mode === "closed")
+        focus.mockRejectedValueOnce(new Error("window closed"))
+      if (mode === "replaced")
+        focus.mockImplementationOnce(async () => clearAuthorizationNotice(id))
+      receive({ open: true })
+      await vi.advanceTimersByTimeAsync(0)
       if (mode === "opened") {
+        expect(focus).toHaveBeenCalledWith(
+          7,
+          expect.objectContaining({ focused: true }),
+        )
+        expect(activate).toHaveBeenCalledWith(4, { active: true })
         expect(onOpened).toHaveBeenCalledOnce()
         expect(port.postMessage).toHaveBeenLastCalledWith({ accepted: true })
         disconnected()
       } else {
+        expect(activate).not.toHaveBeenCalled()
+        if (mode !== "closed" && mode !== "replaced")
+          expect(focus).not.toHaveBeenCalled()
         expect(onOpened).not.toHaveBeenCalled()
         expect(port.postMessage).not.toHaveBeenCalledWith({ accepted: true })
       }
