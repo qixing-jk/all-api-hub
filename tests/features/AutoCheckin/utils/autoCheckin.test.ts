@@ -121,6 +121,7 @@ describe("autoCheckin utils", () => {
       "autoCheckin:providerFallback.loginProviderRequired",
       "autoCheckin:providerFallback.nativePageIdentityMismatch",
       "autoCheckin:providerFallback.nativePageIdentityMissing",
+      "autoCheckin:providerFallback.nativePageClickUnconfirmed",
       "autoCheckin:providerFallback.nativePageStatusUnconfirmed",
       "autoCheckin:providerFallback.nativePageVerificationRequired",
       "autoCheckin:methods.kakouAi.assistanceOff",

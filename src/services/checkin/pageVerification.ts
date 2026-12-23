@@ -368,6 +368,18 @@ function hasActiveWidgetResponse(
 function* observeNonVendorVerification(
   root: VerificationRoot,
 ): Generator<ObservedVerification> {
+  // The dashboard opens a Tencent challenge from this card. Its native
+  // callback dismisses the dialog and submits the claim without a second click.
+  for (const card of root.querySelectorAll(
+    '[role="dialog"].dash-turnstile-modal .captcha-wrapper button.captcha-card',
+  )) {
+    if (isCheckInElementShown(card))
+      yield {
+        surfaces: [card],
+        provider: PAGE_VERIFICATION_PROVIDERS.Interactive,
+        isPending: () => isCheckInElementShown(card),
+      }
+  }
   // Recognizable interactive captcha containers must also have a rendered
   // challenge surface; an empty/loading/error container is insufficient.
   const panelSelector = ".captcha-panel, .geetest_panel, .geetest_holder"

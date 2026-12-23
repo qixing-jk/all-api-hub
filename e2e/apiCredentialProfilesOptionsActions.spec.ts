@@ -1624,8 +1624,13 @@ test("recovers missing batch models and invalidates discovery when request heade
     ]),
   )
   // A missing model makes the catalog incomplete, but does not invalidate Ready/b2.
-  await dialog.getByTestId(KILO_CODE_EXPORT_TEST_IDS.defaultProvider).click()
+  const defaultProvider = dialog.getByTestId(
+    KILO_CODE_EXPORT_TEST_IDS.defaultProvider,
+  )
+  await defaultProvider.click()
   await page.getByRole("option", { name: "Ready" }).click()
+  // The closing provider popover can otherwise reclaim focus and dismiss the model list.
+  await expect(defaultProvider).toBeFocused()
   const defaultModel = dialog.getByTestId(
     KILO_CODE_EXPORT_TEST_IDS.defaultModel,
   )

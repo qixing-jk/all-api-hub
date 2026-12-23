@@ -432,8 +432,7 @@ describe("Loxo check-in", () => {
         result: {
           status: "failed",
           reasonCode: "manual_verification_required",
-          messageKey:
-            "autoCheckin:providerFallback.nativePageStatusUnconfirmed",
+          messageKey: "autoCheckin:providerFallback.nativePageClickUnconfirmed",
         },
       })
       expect(tempWindowTriggerCheckinPageAction).toHaveBeenCalledOnce()

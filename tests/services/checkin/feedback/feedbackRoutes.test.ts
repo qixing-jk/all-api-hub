@@ -29,6 +29,17 @@ describe("registered check-in feedback status routes", () => {
     ).toEqual([])
   })
 
+  it("prioritizes the Suixiang status route only on its consoles", () => {
+    const routes = (url: string) =>
+      getCheckInFeedbackStatusRoutes(SITE_TYPES.SUB2API, url).map(
+        ({ path }) => path,
+      )
+    const status = "/api/v1/user/check-in/status"
+    expect(routes("https://sui-xiang.com")[0]).toBe(status)
+    expect(routes("https://www.sui-xiang.net")[0]).toBe(status)
+    expect(routes("https://www.sui-xiang.vip")[0]).toBe(status)
+    expect(routes("https://other.example")).not.toContain(status)
+  })
   it("limits OpenMinds feedback to the deployment's read-only claim status", () => {
     const claims = (origin: string) =>
       getCheckInFeedbackStatusRoutes(SITE_TYPES.SUB2API, origin).filter(

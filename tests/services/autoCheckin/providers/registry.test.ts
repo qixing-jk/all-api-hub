@@ -91,6 +91,7 @@ describe("autoCheckinMethodRegistry", () => {
       AUTO_CHECKIN_METHOD_IDS.LoxoDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.NexaVlinksDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.KakouAiDailyCheckIn,
+      AUTO_CHECKIN_METHOD_IDS.SuixiangDailyCheckIn,
       AUTO_CHECKIN_METHOD_IDS.LunaAiDailyCheckIn,
     ])
     expect(
