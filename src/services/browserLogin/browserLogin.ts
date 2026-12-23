@@ -149,6 +149,7 @@ export interface BrowserLoginSession extends AccountAuthenticatedSession {
   sendAuthorizationAction<T = unknown>(
     action: string,
     authorizationUrl: string,
+    redirectSignal: AbortSignal,
     details?: Record<string, unknown>,
     risk?: BrowserLoginFailureReason,
   ): Promise<T>
@@ -468,22 +469,25 @@ async function authenticateBrowserLogin<Evidence>(
       async sendAuthorizationAction<T>(
         action: string,
         authorizationUrl: string,
+        redirectSignal: AbortSignal,
         details?: Record<string, unknown>,
         risk?: BrowserLoginFailureReason,
       ) {
-        await active(() =>
-          assertTabOrigin(opened, new URL(authorizationUrl).origin),
+        return runAbortableTask(
+          async (actionSignal) => {
+            await assertTabOrigin(opened, new URL(authorizationUrl).origin)
+            actionSignal?.throwIfAborted()
+            pendingAuthorization = risk
+            return sendContentMessage<T>(
+              opened.tabId,
+              action,
+              input.requestId,
+              details,
+              actionSignal,
+            )
+          },
+          { signals: [signal, redirectSignal] },
         )
-        return await active(() => {
-          pendingAuthorization = risk
-          return sendContentMessage<T>(
-            opened.tabId,
-            action,
-            input.requestId,
-            details,
-            signal,
-          )
-        })
       },
       navigate: (url, options) =>
         active(async () => {

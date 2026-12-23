@@ -26,7 +26,7 @@ export interface ProtectedRedirect {
   notice: Omit<Notice, "deadline">
   isComplete(url: URL): boolean
   stageFor(url: URL): Stage | undefined
-  onReady?(): Promise<void>
+  onReady?(signal: AbortSignal): Promise<void>
 }
 
 export interface RedirectTimeout {
@@ -53,6 +53,7 @@ export async function waitForProtectedRedirect(
 ): Promise<RedirectTimeout | undefined> {
   const { timeoutMs, notice } = redirect
   const deadline = Date.now() + timeoutMs
+  const interaction = new AbortController()
   const reminded = new Set<Stage>()
   let verification: Stage | undefined
   let lastUrl: URL | undefined
@@ -110,7 +111,7 @@ export async function waitForProtectedRedirect(
     } finally {
       if (probe === controller) stopProbe()
     }
-    await redirect.onReady?.()
+    await redirect.onReady?.(interaction.signal)
   }
   const inspect = (tab: browser.tabs.Tab) => {
     if (!tab.url) return false
@@ -144,6 +145,8 @@ export async function waitForProtectedRedirect(
       }
     }
   } finally {
+    // Stop origin checks and undelivered action retries before login cleanup.
+    interaction.abort()
     stopProbe()
   }
 }

@@ -184,13 +184,14 @@ async function waitForAuthorization<Evidence>(
           ? LOGIN_REDIRECT_STAGES.Site
           : LOGIN_REDIRECT_STAGES.Provider
     },
-    async onReady() {
+    async onReady(signal) {
       if (!interaction || approvalSent) return
       approvalSent = true
       try {
         const response = await session.sendAuthorizationAction(
           interaction.action,
           authorizationUrl.href,
+          signal,
           {
             authorizationUrl: authorizationUrl.href,
           },

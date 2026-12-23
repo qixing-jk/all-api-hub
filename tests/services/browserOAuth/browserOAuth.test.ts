@@ -2474,6 +2474,53 @@ describe("browser OAuth context", () => {
     },
   )
 
+  it("does not dispatch consent when the origin check finishes during timeout cleanup", async () => {
+    vi.useFakeTimers()
+    const flow = createAgentRouterOAuthFlow(ACCOUNT_LOGIN_PROVIDERS.LinuxDo, {
+      account: "17",
+      checkIn: true,
+    })
+    const provider = {
+      ...loginTab,
+      url: "https://connect.linux.do/oauth2/authorize?response_type=code&client_id=client&state=signed",
+    }
+    const originCheck = createDeferred<typeof provider>()
+    const cleanup = createDeferred<typeof provider>()
+    browserApi.getTab.mockImplementation(async () =>
+      browserApi.updateTab.mock.calls.length ? provider : loginTab,
+    )
+    vi.mocked(waitForTabDocumentReady).mockImplementationOnce(async () => {
+      browserApi.getTab.mockReturnValueOnce(originCheck.promise)
+    })
+    browserApi.sendTabMessageWithRetry.mockReset().mockResolvedValue({
+      success: true,
+      clientId: "client",
+      state: "signed",
+    })
+    const result = createBrowserOAuthContext(flow).authenticate({
+      origin,
+      requestId: "late-origin",
+      expectedIdentity: "17",
+      attended: false,
+    })
+    await vi.advanceTimersByTimeAsync(44_999)
+    expect(waitForTabDocumentReady).toHaveBeenCalledOnce()
+    browserApi.getTab.mockReturnValueOnce(cleanup.promise)
+    await vi.advanceTimersByTimeAsync(1)
+    originCheck.resolve(provider)
+    await vi.advanceTimersByTimeAsync(1)
+    cleanup.resolve(provider)
+    await expect(result).resolves.toMatchObject({
+      status: "interaction_required",
+      reason: "authorization_timeout",
+    })
+    expect(
+      browserApi.sendTabMessageWithRetry.mock.calls.map(
+        ([, message]) => message.action,
+      ),
+    ).toEqual([flow.prepareAction])
+  })
+
   it.each([
     [BROWSER_OAUTH_CONTENT_FAILURE_REASONS.AuthorizationControlUnavailable, ""],
     [
@@ -2583,6 +2630,7 @@ describe("browser OAuth context", () => {
     "lost reply",
     "lost check-in reply",
     "missing check-in callback",
+    "pending check-in dispatch",
     "tab closed after approval",
     "window closed after approval",
     "late",
@@ -2597,6 +2645,7 @@ describe("browser OAuth context", () => {
       vi.useFakeTimers()
       const missingCallback =
         scenario === "lost check-in reply" ||
+        scenario === "pending check-in dispatch" ||
         scenario === "missing check-in callback" ||
         scenario.endsWith("closed after approval")
       const flow = createAgentRouterOAuthFlow(ACCOUNT_LOGIN_PROVIDERS.LinuxDo, {
@@ -2608,6 +2657,7 @@ describe("browser OAuth context", () => {
       const authorize =
         "https://connect.linux.do/oauth2/authorize?response_type=code&client_id=client&state=signed"
       const consent = vi.fn()
+      const stopDelivery = vi.fn()
       let clicked = false
       browserApi.getTab.mockImplementation(async () =>
         !browserApi.updateTab.mock.calls.length
@@ -2623,11 +2673,18 @@ describe("browser OAuth context", () => {
       )
       browserApi.sendTabMessageWithRetry
         .mockReset()
-        .mockImplementation(async (_tab, message) => {
+        .mockImplementation(async (_tab, message, options) => {
           if (message.action === flow.prepareAction)
             return { success: true, clientId: "client", state: "signed" }
           if (message.action === flow.authorizationInteraction!.action) {
             consent()
+            if (scenario === "pending check-in dispatch")
+              return new Promise<void>((resolve) => {
+                options.abortSignal.addEventListener("abort", () => {
+                  stopDelivery()
+                  resolve()
+                })
+              })
             clicked = true
             if (scenario === "lost reply" || scenario === "lost check-in reply")
               throw new Error(
@@ -2749,6 +2806,8 @@ describe("browser OAuth context", () => {
       }
       await vi.advanceTimersByTimeAsync(40_000)
       expect.soft(consent).toHaveBeenCalledTimes(shouldClick ? 1 : 0)
+      if (scenario === "pending check-in dispatch")
+        expect(stopDelivery).toHaveBeenCalledOnce()
       if (scenario === "cancelled")
         await expect(result).resolves.toMatchObject({ status: "cancelled" })
       else if (missingCallback)
