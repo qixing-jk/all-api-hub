@@ -1001,51 +1001,71 @@ describe("ModelGroupQuotes", () => {
     ).toBeVisible()
   })
 
+  function renderRouteTiming(windowSeconds: number, computedAtSeconds: number) {
+    const user = userEvent.setup()
+    const onSelect = vi.fn()
+    const first = routeOffer("A", { publishedPricing })
+    const active = {
+      scope: {
+        ...first.offer.scope,
+        details: [
+          {
+            kind: MODEL_OFFER_DETAIL_KINDS.CACHE_HIT_RATE,
+            percent: 0,
+            windowSeconds,
+            computedAtSeconds,
+          },
+        ],
+      },
+    }
+    const rows = [
+      { ...first, offer: active },
+      ...["B", "C", "D", "E"].map((id) => routeOffer(id, { publishedPricing })),
+    ] satisfies ModelOfferPrice[]
+    render(
+      <ModelGroupQuotes
+        groups={rows.map(({ offer }) => offer.scope.id)}
+        currentOffer={active}
+        readRows={rowsFor(rows)}
+        onSelect={onSelect}
+        showQuickSwitch
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+
+    const selected = within(screen.getByRole("group", { name: "A" }))
+    expect(selected.getByText("0%")).toBeVisible()
+    expect(selected.getByText(/\$0.2500/)).toBeVisible()
+    return async () => {
+      await user.click(screen.getByRole("button", { name: "B" }))
+      expect(onSelect).toHaveBeenCalledWith("B")
+    }
+  }
+
   it.each([1e15, 0, -1])(
     "keeps route rates and controls usable without an invalid update time (%s)",
     async (computedAtSeconds) => {
-      const user = userEvent.setup()
-      const onSelect = vi.fn()
-      const first = routeOffer("A", { publishedPricing })
-      const active = {
-        scope: {
-          ...first.offer.scope,
-          details: [
-            {
-              kind: MODEL_OFFER_DETAIL_KINDS.CACHE_HIT_RATE,
-              percent: 0,
-              windowSeconds: 90,
-              computedAtSeconds,
-            },
-          ],
-        },
-      }
-      const rows = [
-        { ...first, offer: active },
-        ...["B", "C", "D", "E"].map((id) =>
-          routeOffer(id, { publishedPricing }),
-        ),
-      ] satisfies ModelOfferPrice[]
-      render(
-        <ModelGroupQuotes
-          groups={rows.map(({ offer }) => offer.scope.id)}
-          currentOffer={active}
-          readRows={rowsFor(rows)}
-          onSelect={onSelect}
-          showQuickSwitch
-        />,
-        { withUserPreferencesProvider: false, withThemeProvider: false },
-      )
-
+      const switchRoute = renderRouteTiming(90, computedAtSeconds)
       expect(screen.queryByRole("time")).toBeNull()
       expect(
         screen.getByTitle(/directory.window/).parentElement,
       ).toHaveTextContent(/^90 sec$/)
-      const selected = within(screen.getByRole("group", { name: "A" }))
-      expect(selected.getByText("0%")).toBeVisible()
-      expect(selected.getByText(/\$0.2500/)).toBeVisible()
-      await user.click(screen.getByRole("button", { name: "B" }))
-      expect(onSelect).toHaveBeenCalledWith("B")
+      await switchRoute()
+    },
+  )
+
+  it.each([0, -1, Infinity, { toString: null } as unknown as number])(
+    "ignores an invalid cache window but keeps the update time (case %#)",
+    async (windowSeconds) => {
+      const switchRoute = renderRouteTiming(windowSeconds, 1797879551)
+      expect(screen.queryByTitle(/directory.window/)).toBeNull()
+      const time = screen.getByRole("time")
+      expect(time).toHaveAttribute(
+        "datetime",
+        new Date(1797879551000).toISOString(),
+      )
+      expect(time.parentElement?.textContent).toBe(time.textContent)
+      await switchRoute()
     },
   )
 

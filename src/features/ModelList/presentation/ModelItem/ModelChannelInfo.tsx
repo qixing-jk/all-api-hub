@@ -21,11 +21,21 @@ const SECONDS_PER_HOUR = 3600
 const metricLayout =
   "flex flex-wrap items-baseline justify-between gap-x-1 @min-[290px]/stats:justify-start @min-[290px]/stats:gap-x-1.5"
 
+/** Native offers may include unchecked JSON for either optional timing field. */
+function positiveSeconds(value: unknown) {
+  return typeof value === "number" && Number.isFinite(value) && value > 0
+    ? value
+    : undefined
+}
+
 /** Read the selected route without moving the comparison list or its filters. */
 export function ChannelInfo({ current, counts, panel }: ChannelProps) {
   const { t, i18n } = useTranslation("modelList")
   const language = i18n.resolvedLanguage ?? i18n.language
-  const { windowSeconds, computedAtSeconds } = current.hitDetails ?? {}
+  const windowSeconds = positiveSeconds(current.hitDetails?.windowSeconds)
+  const computedAtSeconds = positiveSeconds(
+    current.hitDetails?.computedAtSeconds,
+  )
   const hours = windowSeconds && windowSeconds % SECONDS_PER_HOUR === 0
   const window =
     windowSeconds &&
@@ -33,10 +43,7 @@ export function ChannelInfo({ current, counts, panel }: ChannelProps) {
       style: "unit",
       unit: hours ? "hour" : "second",
     }).format(hours ? windowSeconds / SECONDS_PER_HOUR : windowSeconds)
-  const timestamp =
-    typeof computedAtSeconds === "number" && computedAtSeconds > 0
-      ? new Date(computedAtSeconds * 1000)
-      : undefined
+  const timestamp = computedAtSeconds && new Date(computedAtSeconds * 1000)
   const updated =
     timestamp && Number.isFinite(timestamp.getTime()) ? timestamp : undefined
   const fullTime = updated
