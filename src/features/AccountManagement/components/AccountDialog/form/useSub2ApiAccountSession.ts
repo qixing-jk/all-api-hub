@@ -182,6 +182,7 @@ export function useSub2ApiAccountSession({
       toast.error(t("messages:errors.api.browserLoginCleanupUnconfirmed")),
   })
   const discardDraftCredential = ownership.discard
+  const retainForSnapshot = ownership.retainForSnapshot
   const beginPersistence = (
     snapshot: Parameters<typeof credentialScopeKey>[0] & {
       accessToken: string
@@ -196,14 +197,11 @@ export function useSub2ApiAccountSession({
       snapshot.refreshToken,
     )
     const lease = ownership.beginPersistence(key)
-    const issued = issuedDraft.current
+    const issued =
+      issuedDraft.current?.snapshotKey === key ? issuedDraft.current : null
     return {
       settle(success: boolean) {
-        if (
-          success &&
-          issued?.snapshotKey === key &&
-          issuedDraft.current === issued
-        )
+        if (success && issued && issuedDraft.current === issued)
           issuedDraft.current = null
         return lease.settle(success)
       },
@@ -232,7 +230,7 @@ export function useSub2ApiAccountSession({
     if (isOpen) toast.info(t("messages.sub2apiLoginDraftAbandoned"))
   }, [currentSnapshotKey, isOpen, scopeKey, t, updateDraft])
   const generation = useRef(0)
-  const preferenceChanged = useRef(false)
+  const selectedUseRefreshToken = useRef<boolean | undefined>(undefined)
   const invalidate = useCallback(() => {
     generation.current += 1
     loginController.current?.abort()
@@ -264,12 +262,15 @@ export function useSub2ApiAccountSession({
     [],
   )
 
-  const reset = useCallback(() => {
-    invalidate()
-    clearBoundSessionUrl()
-    preferenceChanged.current = false
-    issuedDraft.current = null
-  }, [clearBoundSessionUrl, invalidate])
+  const reset = useCallback(
+    (browserSelected?: boolean) => {
+      invalidate()
+      clearBoundSessionUrl()
+      selectedUseRefreshToken.current = browserSelected ? false : undefined
+      issuedDraft.current = null
+    },
+    [clearBoundSessionUrl, invalidate],
+  )
   const setSub2apiUseRefreshToken = useCallback(
     (enabled: boolean) => {
       invalidate()
@@ -305,10 +306,18 @@ export function useSub2ApiAccountSession({
   )
   const handleSub2apiUseRefreshTokenChange = useCallback(
     (enabled: boolean) => {
-      preferenceChanged.current = true
+      // Editing an account in Browser mode still saves the verified bearer.
+      // Revoking its issued family here would invalidate that bearer before save.
+      const issued = issuedDraft.current
+      if (!enabled && mode === DIALOG_MODES.EDIT && issued) {
+        const bearerKey = snapshotKey(issued.scopeKey, issued.accessToken)
+        if (retainForSnapshot(issued.snapshotKey, bearerKey))
+          issued.snapshotKey = bearerKey
+      }
+      selectedUseRefreshToken.current = enabled
       setSub2apiUseRefreshToken(enabled)
     },
-    [setSub2apiUseRefreshToken],
+    [mode, retainForSnapshot, setSub2apiUseRefreshToken],
   )
 
   const acquireSub2apiSession = async (operation: Sub2ApiSessionOperation) => {
@@ -555,7 +564,13 @@ export function useSub2ApiAccountSession({
       !draft.sub2apiUseRefreshToken ||
       Boolean(draft.sub2apiRefreshToken.trim()),
     auth,
-    hasUserChangedRefreshMode: () => preferenceChanged.current,
+    hasUserChangedRefreshMode: () =>
+      selectedUseRefreshToken.current !== undefined,
+    // Site policy can reset the draft to Browser without a deliberate switch.
+    hasSelectedBrowserSession: () =>
+      policy.allowSub2ApiRefreshTokenState &&
+      !draft.sub2apiUseRefreshToken &&
+      selectedUseRefreshToken.current === false,
     invalidate,
     reset,
     beginPersistence,

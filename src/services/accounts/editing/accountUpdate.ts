@@ -285,6 +285,16 @@ export async function validateAndUpdateAccount(
       : {}),
   }
 
+  const draftOptions = {
+    userTimestampMode: AccountUpdateUserTimestampMode.Touch,
+    selectionChanged: options.selectionChanged,
+    discoveryBaseSelection,
+    guard,
+    loadedKimiAuth: options.loadedKimiAuth,
+    loadedSub2ApiAuth: options.loadedSub2ApiAuth,
+    clearSub2ApiRefreshCredentials: options.clearSub2ApiRefreshCredentials,
+  }
+
   if (options.deferDataRefresh === true) {
     const updateData = {
       ...fields,
@@ -293,14 +303,12 @@ export async function validateAndUpdateAccount(
       },
     }
 
-    const save = await saveCheckInDraft(accountId, updateData, checkInConfig, {
-      userTimestampMode: AccountUpdateUserTimestampMode.Touch,
-      selectionChanged: options.selectionChanged,
-      discoveryBaseSelection,
-      guard,
-      loadedKimiAuth: options.loadedKimiAuth,
-      loadedSub2ApiAuth: options.loadedSub2ApiAuth,
-    })
+    const save = await saveCheckInDraft(
+      accountId,
+      updateData,
+      checkInConfig,
+      draftOptions,
+    )
     if (!save.ok) {
       return { success: false, message: save.message }
     }
@@ -425,13 +433,8 @@ export async function validateAndUpdateAccount(
     }
 
     const save = await saveCheckInDraft(accountId, updateData, checkInConfig, {
-      userTimestampMode: AccountUpdateUserTimestampMode.Touch,
-      selectionChanged: options.selectionChanged,
-      discoveryBaseSelection,
+      ...draftOptions,
       refreshed: freshAccountData.checkIn,
-      guard,
-      loadedKimiAuth: options.loadedKimiAuth,
-      loadedSub2ApiAuth: options.loadedSub2ApiAuth,
       balanceRefresh: { ...balanceRefresh, data: freshAccountData },
     })
     if (!save.ok) {
@@ -493,12 +496,7 @@ export async function validateAndUpdateAccount(
       partialUpdateData,
       checkInConfig,
       {
-        userTimestampMode: AccountUpdateUserTimestampMode.Touch,
-        selectionChanged: options.selectionChanged,
-        discoveryBaseSelection,
-        guard,
-        loadedKimiAuth: options.loadedKimiAuth,
-        loadedSub2ApiAuth: options.loadedSub2ApiAuth,
+        ...draftOptions,
         balanceRefresh,
       },
     )

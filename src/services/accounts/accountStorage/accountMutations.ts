@@ -137,6 +137,73 @@ async function pruneDeletedAccountVerificationResults(
   }
 }
 
+type AccountDraftUpdates = Omit<DeepPartial<SiteAccount>, "checkIn">
+
+type Sub2ApiEditOptions = {
+  loadedSub2ApiAuth?: LoadedSub2ApiAuth
+  clearSub2ApiRefreshCredentials?: boolean
+}
+
+/** Resolve session ownership on the transaction's private patch under the account lock. */
+function applySub2ApiDraftCredentials(
+  account: SiteAccount,
+  updates: AccountDraftUpdates,
+  {
+    loadedSub2ApiAuth: loaded,
+    clearSub2ApiRefreshCredentials,
+  }: Sub2ApiEditOptions,
+) {
+  // Compare the same canonical auth shape produced by form persistence.
+  const loadedSession = loaded
+    ? normalizeAccountSiteSupplementalAuth({
+        siteType: account.site_type,
+        sub2apiAuth: {
+          refreshToken: loaded.refreshToken ?? "",
+          tokenExpiresAt: loaded.tokenExpiresAt,
+        },
+      }).sub2apiAuth
+    : undefined
+  const sameSub2ApiIdentity =
+    loaded &&
+    getAccountSiteProductProfile(account.site_type).authSession.kind ===
+      ACCOUNT_SITE_SUPPLEMENTAL_AUTH_KINDS.Sub2ApiRefreshToken &&
+    (updates.site_type ?? account.site_type) === account.site_type &&
+    account.authType === AuthTypeEnum.AccessToken &&
+    (updates.authType ?? account.authType) === AuthTypeEnum.AccessToken &&
+    account.site_url === loaded.siteUrl &&
+    (updates.site_url ?? account.site_url) === loaded.siteUrl &&
+    account.account_info.id === loaded.userId &&
+    (updates.account_info?.id ?? account.account_info.id) === loaded.userId
+  if (clearSub2ApiRefreshCredentials) {
+    // A Browser switch can only remove the session the editor loaded.
+    // Refuse the whole stale edit instead of restoring an old bearer.
+    if (
+      !sameSub2ApiIdentity ||
+      !loadedSession ||
+      updates.sub2apiAuth ||
+      account.account_info.access_token !== loaded.accessToken ||
+      account.sub2apiAuth?.refreshToken !== loaded.refreshToken ||
+      account.sub2apiAuth?.tokenExpiresAt !== loaded.tokenExpiresAt
+    ) {
+      throw new AccountWriteRejectedError(
+        t("shieldBypass:history.denials.resource_stale"),
+      )
+    }
+    updates.sub2apiAuth = undefined
+  } else if (
+    sameSub2ApiIdentity &&
+    updates.account_info?.access_token === loaded.accessToken &&
+    updates.sub2apiAuth?.refreshToken === loadedSession?.refreshToken &&
+    updates.sub2apiAuth?.tokenExpiresAt === loadedSession?.tokenExpiresAt
+  ) {
+    // Unchanged drafts do not own credentials recovered or rotated while
+    // the editor was open. Preserve the latest complete pair under lock.
+    delete updates.sub2apiAuth
+    updates.account_info = { ...updates.account_info }
+    delete updates.account_info.access_token
+  }
+}
+
 type UpdateAccountOptions = AccountUpdateOptions & {
   /** Reject stale request results inside the same lock as the update. */
   requestSnapshot?: SiteAccount
@@ -326,28 +393,28 @@ class AccountMutations {
   }
   async updateAccountWithCheckInDraft(
     id: string,
-    updates: Omit<DeepPartial<SiteAccount>, "checkIn">,
+    updates: AccountDraftUpdates,
     draft: SiteAccount["checkIn"],
-    options: AccountUpdateOptions & {
-      selectionChanged?: boolean
-      discoveryBaseSelection?: CheckInMethodSelection
-      refreshed?: SiteAccount["checkIn"]
-      /** Financial request reserved before editor network work; user fields still save if stale. */
-      balanceRefresh?: {
-        generation: number
-        requestSnapshot: SiteAccount
-        data?: AccountData
-      }
-      /** Runs inside the account storage lock; throwing aborts the update. */
-      guard?: AccountWriteGuard
-      loadedSub2ApiAuth?: LoadedSub2ApiAuth
-      /** Credential pair loaded by the editor, before any background rotation. */
-      loadedKimiAuth?: {
-        accessToken: string
-        refreshToken?: string
-        organizationId?: string
-      }
-    },
+    options: AccountUpdateOptions &
+      Sub2ApiEditOptions & {
+        selectionChanged?: boolean
+        discoveryBaseSelection?: CheckInMethodSelection
+        refreshed?: SiteAccount["checkIn"]
+        /** Financial request reserved before editor network work; user fields still save if stale. */
+        balanceRefresh?: {
+          generation: number
+          requestSnapshot: SiteAccount
+          data?: AccountData
+        }
+        /** Runs inside the account storage lock; throwing aborts the update. */
+        guard?: AccountWriteGuard
+        /** Credential pair loaded by the editor, before any background rotation. */
+        loadedKimiAuth?: {
+          accessToken: string
+          refreshToken?: string
+          organizationId?: string
+        }
+      },
   ): Promise<boolean> {
     const { guard, ...mutationOptions } = options
     try {
@@ -362,43 +429,11 @@ class AccountMutations {
             const { id, username, access_token } = effectiveUpdates.account_info
             effectiveUpdates.account_info = { id, username, access_token }
           }
-          const loadedSub2ApiAuth = mutationOptions.loadedSub2ApiAuth
-          // Compare the same canonical auth shape produced by form persistence.
-          const loadedSession = loadedSub2ApiAuth
-            ? normalizeAccountSiteSupplementalAuth({
-                siteType: account.site_type,
-                sub2apiAuth: {
-                  refreshToken: loadedSub2ApiAuth.refreshToken ?? "",
-                  tokenExpiresAt: loadedSub2ApiAuth.tokenExpiresAt,
-                },
-              }).sub2apiAuth
-            : undefined
-          if (
-            loadedSub2ApiAuth &&
-            getAccountSiteProductProfile(account.site_type).authSession.kind ===
-              ACCOUNT_SITE_SUPPLEMENTAL_AUTH_KINDS.Sub2ApiRefreshToken &&
-            (updates.site_type ?? account.site_type) === account.site_type &&
-            account.authType === AuthTypeEnum.AccessToken &&
-            (updates.authType ?? account.authType) ===
-              AuthTypeEnum.AccessToken &&
-            account.site_url === loadedSub2ApiAuth.siteUrl &&
-            (updates.site_url ?? account.site_url) ===
-              loadedSub2ApiAuth.siteUrl &&
-            account.account_info.id === loadedSub2ApiAuth.userId &&
-            (updates.account_info?.id ?? account.account_info.id) ===
-              loadedSub2ApiAuth.userId &&
-            updates.account_info?.access_token ===
-              loadedSub2ApiAuth.accessToken &&
-            updates.sub2apiAuth?.refreshToken === loadedSession?.refreshToken &&
-            updates.sub2apiAuth?.tokenExpiresAt ===
-              loadedSession?.tokenExpiresAt
-          ) {
-            // Unchanged drafts do not own credentials recovered or rotated while
-            // the editor was open. Preserve the latest complete pair under lock.
-            delete effectiveUpdates.sub2apiAuth
-            effectiveUpdates.account_info = { ...effectiveUpdates.account_info }
-            delete effectiveUpdates.account_info.access_token
-          }
+          applySub2ApiDraftCredentials(
+            account,
+            effectiveUpdates,
+            mutationOptions,
+          )
           // An unchanged editor does not own session credentials. Preserve the
           // latest pair atomically with the unrelated form edit.
           if (

@@ -7,14 +7,19 @@ import { WORKBUDDY_WEB_ORIGIN } from "~/services/accountSiteDefinitions/identifi
 import { parseDecimal } from "~/services/amounts/decimal"
 import { createCookieOperationSession } from "~/services/apiTransport/cookieOperationSession"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
-import { fetchApi } from "~/services/apiTransport/request"
-import type { ApiServiceRequest } from "~/services/apiTransport/type"
+import { HTTP_METHODS } from "~/services/apiTransport/httpMethods"
+import { fetchApi, fetchApiResponse } from "~/services/apiTransport/request"
+import {
+  API_OPERATION_SEMANTICS,
+  type ApiServiceRequest,
+} from "~/services/apiTransport/type"
 import { isRecord } from "~/utils/core/object"
 import { t } from "~/utils/i18n/core"
 
 import { buildWorkBuddyBalance } from "./balance"
 import {
   WORKBUDDY_ENDPOINTS as endpoints,
+  WORKBUDDY_CHECK_IN,
   WORKBUDDY_CONSOLE,
   WORKBUDDY_PACKAGE_STATUS,
 } from "./constants"
@@ -36,7 +41,7 @@ function signedOut(endpoint: string) {
   )
 }
 
-/** Billing POSTs are queries. Keep them on the same Cookie snapshot as the identity GET. */
+/** Read identity or billing data. Keep them on the same Cookie snapshot as the identity GET. */
 async function read(
   request: ApiServiceRequest,
   endpoint: (typeof endpoints)[keyof typeof endpoints],
@@ -54,7 +59,9 @@ async function read(
         options: {
           cache: "no-store",
           redirect: "manual",
-          ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
+          ...(body
+            ? { method: HTTP_METHODS.Post, body: JSON.stringify(body) }
+            : {}),
         },
         ...prepared.transport,
       },
@@ -99,6 +106,67 @@ export function fetchWorkBuddyUserInfo(request: ApiServiceRequest) {
       )
     return user
   })
+}
+
+/** Bind each billing operation to a verified personal UID. Only the claim can signal a mutation. */
+export function postWorkBuddyActivity(
+  { observer, ...request }: ApiServiceRequest,
+  { endpoint, admission }: WorkBuddyActivityRequest,
+) {
+  return session.withSession(request, async (scoped) => {
+    if (!scoped.auth.userId) throw signedOut(endpoints.Identity)
+    await fetchWorkBuddyUserInfo(scoped)
+    const prepared = await session.prepareRequest(
+      scoped,
+      new URL(endpoint, WORKBUDDY_WEB_ORIGIN),
+    )
+    const claim = endpoint === WORKBUDDY_CHECK_IN.Claim
+    const response = await fetchApiResponse(
+      { ...prepared.request, observer: claim ? observer : undefined },
+      {
+        endpoint,
+        beforeDispatch: admission?.beforeDispatch,
+        operationSemantics: claim
+          ? API_OPERATION_SEMANTICS.Mutation
+          : API_OPERATION_SEMANTICS.Read,
+        options: {
+          dispatchDeadlineAt: admission?.dispatchDeadlineAt,
+          method: HTTP_METHODS.Post,
+          body: "{}",
+          redirect: "manual",
+          cache: "no-store",
+        },
+        ...prepared.transport,
+      },
+    ).catch((error: unknown) => {
+      // The transport decodes before returning the status. An empty rejection
+      // still carries the same recovery action as a JSON rejection.
+      if (
+        claim &&
+        error instanceof ApiError &&
+        error.code === API_ERROR_CODES.JSON_PARSE_ERROR &&
+        (error.statusCode === WORKBUDDY_CONSOLE.Unauthorized ||
+          error.statusCode === WORKBUDDY_CONSOLE.Forbidden)
+      )
+        return { ok: false, status: error.statusCode, body: undefined }
+      throw error
+    })
+    if (response.status === WORKBUDDY_CONSOLE.Unauthorized)
+      throw signedOut(endpoint)
+    return response
+  })
+}
+
+export type WorkBuddyActivityRequest =
+  | { endpoint: typeof WORKBUDDY_CHECK_IN.Status; admission?: never }
+  | {
+      endpoint: typeof WORKBUDDY_CHECK_IN.Claim
+      admission: WorkBuddyClaimAdmission
+    }
+
+export type WorkBuddyClaimAdmission = {
+  beforeDispatch: () => Promise<void>
+  dispatchDeadlineAt: number
 }
 
 /** A partial page or a missing package family cannot establish a global expiry. */

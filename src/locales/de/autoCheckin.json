@@ -272,9 +272,11 @@
   "providerFallback": {
     "alreadyCheckedToday": "Heute schon eingecheckt",
     "authorizationVerification": "Die Prüfung bei {{provider}} hat die Anmeldung bei AgentRouter blockiert.",
+    "checkinAppRequired": "Die Website hat den Check-in abgelehnt. Prüfe in der offiziellen App, ob du teilnehmen kannst.",
     "checkinFailed": "Check-in fehlgeschlagen, die Website hat keinen Grund genannt. Versuchen Sie es später erneut oder checken Sie manuell ein.",
     "checkinSuccessful": "Check-in erfolgreich",
     "checkinVerificationRequired": "Schließen Sie die Verifizierung auf der Check-in-Seite ab. Prüfen Sie den heutigen Eintrag und aktualisieren Sie dann das Konto in der Erweiterung. {{checkInUrl}}",
+    "creditDelayed": "Check-in erfolgreich. Die Punkte werden später gutgeschrieben.",
     "endpointNotSupported": "Ein während des Check-ins angefragter Endpunkt ist nicht verfügbar oder wird nicht unterstützt. Öffnen Sie die Website und prüfen Sie den Anmelde- und Check-in-Ablauf. Falls das Problem weiterhin besteht, stellen Sie einen neuen Ausführungsbericht bereit.",
     "linuxDoLogin": "Die Anmeldung bei AgentRouter blieb auf der Anmeldeseite von Linux DO stehen. Melde dich in diesem Browser bei Linux DO an und versuche es erneut.",
     "linuxDoTimeout": "Zeitüberschreitung bei der Anmeldung bei AgentRouter über Linux DO. Prüfe vor einem neuen Versuch deine Linux DO-Sitzung und den heutigen Check-in.",

@@ -26,6 +26,7 @@ import {
   SUIXIANG_ORIGINS,
   VC_CHECK_IN_PAGE_PATH,
   VC_ORIGIN,
+  WORKBUDDY_WEB_ORIGIN,
 } from "~/services/accountSiteDefinitions/identifiers"
 import { getSub2ApiBrowserSessionPolicy } from "~/services/accountSiteDefinitions/sub2apiBrowserSessions"
 import { EMRANK_ENDPOINTS } from "~/services/apiService/emrank/constants"
@@ -129,6 +130,7 @@ import {
   createXishuApiStatusEndpoint,
   XISHU_SOURCE_NAME,
 } from "~/services/apiService/sub2api/checkin/xishuApiCheckInProtocol"
+import { HTTP_METHODS } from "~/services/apiTransport/httpMethods"
 import type { AuthTypeEnum } from "~/types/auth"
 import type { CheckInMethodId, PersistedCheckInMethodId } from "~/types/checkIn"
 
@@ -282,6 +284,7 @@ interface AutoCheckinMethodDefinitionBase {
 /** These methods can award again or lack a verified duplicate guarantee. Never queue replays. */
 export const NON_REPEAT_SAFE_CHECKIN_METHOD_IDS: ReadonlySet<CheckInMethodId> =
   new Set([
+    AUTO_CHECKIN_METHOD_IDS.WorkBuddyDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.BizDecipherFreeCheckIn,
     AUTO_CHECKIN_METHOD_IDS.HiyoDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.YboDailyCheckIn,
@@ -321,6 +324,12 @@ export type AutoCheckinMethodDefinition = AutoCheckinMethodDefinitionBase &
         readonly supportsStatusReadback: true
         readonly feedbackStatusRoutes:
           FeedbackStatusRoutes | ((now: Date) => FeedbackStatusRoutes)
+      }
+    | {
+        /** A read-only POST belongs to the provider, never to the GET-only feedback scan. */
+        readonly supportsStatusReadback: true
+        readonly statusReadMethod: typeof HTTP_METHODS.Post
+        readonly feedbackStatusRoutes: readonly []
       }
     | {
         readonly supportsStatusReadback?: false
@@ -1227,6 +1236,22 @@ export const AUTO_CHECKIN_METHOD_DEFINITIONS = {
     },
     supportsStatusReadback: true,
     feedbackStatusRoutes: [{ path: HUBWAY_CHECK_IN_STATUS_ENDPOINT }],
+    legacy: false,
+    newAccountCompatibility: false,
+  },
+  [AUTO_CHECKIN_METHOD_IDS.WorkBuddyDailyCheckIn]: {
+    id: AUTO_CHECKIN_METHOD_IDS.WorkBuddyDailyCheckIn,
+    // No server reset zone is known. Give reservations and later readbacks
+    // the scheduler's device calendar, including after a timezone change.
+    get resetTimeZone() {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone
+    },
+    siteTypes: [SITE_TYPES.WORKBUDDY],
+    origins: [WORKBUDDY_WEB_ORIGIN],
+    source: OFFICIAL_CHECK_IN_METHOD_SOURCE,
+    supportsStatusReadback: true,
+    statusReadMethod: HTTP_METHODS.Post,
+    feedbackStatusRoutes: [],
     legacy: false,
     newAccountCompatibility: false,
   },

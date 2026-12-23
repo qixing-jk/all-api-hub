@@ -164,6 +164,7 @@ describe("autoCheckin utils", () => {
       "autoCheckin:skipReasons.account_unavailable",
       "autoCheckin:skipReasons.login_provider_in_use",
       "messages:errors.validation.loginProviderInUse",
+      "messages:cookieTransport.sessionUnavailable",
     ])("translates the known key %s", (messageKey) => {
       const t = vi.fn(
         (key: string, params?: Record<string, unknown>) =>
@@ -230,6 +231,33 @@ describe("autoCheckin utils", () => {
           timestamp: 1,
         }),
       ).toBe(`translated:${messageKey}`)
+    },
+  )
+
+  it.each([
+    [
+      CHECKIN_RESULT_STATUS.FAILED,
+      "autoCheckin:providerFallback.checkinAppRequired",
+      "The site declined check-in. Check your eligibility in the official app.",
+    ],
+    [
+      CHECKIN_RESULT_STATUS.SUCCESS,
+      "autoCheckin:providerFallback.creditDelayed",
+      "Check-in succeeded. Credits will arrive later.",
+    ],
+  ] as const)(
+    "explains the WorkBuddy %s outcome",
+    async (status, messageKey, message) => {
+      const { t } = await createResourceTestI18n({ en: { autoCheckin } })
+      expect(
+        getAutoCheckinResultMessage(t, {
+          accountId: "account-1",
+          accountName: "WorkBuddy",
+          status,
+          messageKey,
+          timestamp: 1,
+        }),
+      ).toBe(message)
     },
   )
 

@@ -785,6 +785,29 @@ export function useAccountDialog({
   }, [account, draft, mode, url])
 
   const continuedRecovery = useRef<AccountDialogRecoveryState | null>(null)
+  const loadedSub2ApiAuth =
+    siteType === SITE_TYPES.SUB2API && authType === AuthTypeEnum.AccessToken
+      ? credentialEvidence.read().loadedSub2ApiAuth
+      : undefined
+  const sub2apiBrowserSelected = sub2ApiSession.hasSelectedBrowserSession()
+  const getTokenRecoveryDraft = useCallback(
+    () => ({
+      url,
+      draft,
+      ...(mode === DIALOG_MODES.EDIT && account
+        ? {
+            accountId: account.id,
+            loadedSub2ApiAuth,
+            ...(loadedSub2ApiAuth && sub2apiBrowserSelected
+              ? { sub2apiBrowserSelected: true as const }
+              : {}),
+          }
+        : {}),
+      checkInSelectionChanged: checkInSelectionChangedRef.current,
+      checkInDiscoveryBaseSelection: checkInDiscoveryBaseSelectionRef.current,
+    }),
+    [account, draft, loadedSub2ApiAuth, mode, sub2apiBrowserSelected, url],
+  )
   const sub2apiLoginRecoveryState =
     useMemo<AccountDialogRecoveryState | null>(() => {
       if (
@@ -805,15 +828,9 @@ export function useAccountDialog({
         return null
       return {
         recoveryAction: ACCOUNT_DIALOG_RECOVERY_ACTIONS.Sub2ApiLogin,
-        url,
-        draft,
-        ...(mode === DIALOG_MODES.EDIT && account
-          ? { accountId: account.id }
-          : {}),
-        checkInSelectionChanged: checkInSelectionChangedRef.current,
-        checkInDiscoveryBaseSelection: checkInDiscoveryBaseSelectionRef.current,
+        ...getTokenRecoveryDraft(),
       }
-    }, [account, draft, mode, url])
+    }, [draft, getTokenRecoveryDraft, mode, url])
   useEffect(() => {
     if (!isOpen) {
       continuedRecovery.current = null
@@ -864,15 +881,9 @@ export function useAccountDialog({
             },
           }
         : {}),
-      url,
-      draft,
-      ...(mode === DIALOG_MODES.EDIT && account
-        ? { accountId: account.id }
-        : {}),
-      checkInSelectionChanged: checkInSelectionChangedRef.current,
-      checkInDiscoveryBaseSelection: checkInDiscoveryBaseSelectionRef.current,
+      ...getTokenRecoveryDraft(),
     }
-  }, [account, detectionError, draft, mode, phase, url])
+  }, [detectionError, draft, getTokenRecoveryDraft, phase, url])
 
   return {
     state: {

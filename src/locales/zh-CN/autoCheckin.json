@@ -268,9 +268,11 @@
   "providerFallback": {
     "alreadyCheckedToday": "今日已签到",
     "authorizationVerification": "登录 AgentRouter 时，{{provider}} 的人机验证未完成。",
+    "checkinAppRequired": "站点拒绝了签到请求，请在官方客户端查看领取资格。",
     "checkinFailed": "签到失败，站点没有返回具体原因。可稍后重试，或手动签到。",
     "checkinSuccessful": "签到成功",
     "checkinVerificationRequired": "请在签到页完成验证，核对今日签到记录，再回到扩展刷新账号。{{checkInUrl}}",
+    "creditDelayed": "签到成功，积分将延迟到账。",
     "endpointNotSupported": "签到过程中请求的接口不可用或不受支持。请打开网站确认登录和签到流程；如仍失败，请提供新的执行反馈。",
     "linuxDoLogin": "登录 AgentRouter 时停在了 Linux DO 登录页。请先在此浏览器登录 Linux DO，再重试签到。",
     "linuxDoTimeout": "通过 Linux DO 登录 AgentRouter 超时，无法确认登录状态。请检查 Linux DO 登录状态和今日签到结果，再决定是否重试。",

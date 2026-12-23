@@ -276,9 +276,11 @@
   "providerFallback": {
     "alreadyCheckedToday": "Check-in já realizado hoje",
     "authorizationVerification": "A verificação do {{provider}} impediu o login no AgentRouter.",
+    "checkinAppRequired": "O site recusou o check-in. Confira no aplicativo oficial se você atende aos requisitos.",
     "checkinFailed": "O check-in falhou e o site não informou o motivo. Tente novamente mais tarde ou faça o check-in manual.",
     "checkinSuccessful": "Check-in bem-sucedido",
     "checkinVerificationRequired": "Conclua a verificação na página de check-in. Confira o registro de hoje e atualize a conta na extensão. {{checkInUrl}}",
+    "creditDelayed": "Check-in concluído. Os créditos serão adicionados mais tarde.",
     "endpointNotSupported": "Um endpoint solicitado durante o check-in está indisponível ou não é compatível. Abra o site para verificar o login e o processo de check-in; se o problema persistir, forneça um novo relatório de execução.",
     "linuxDoLogin": "O acesso ao AgentRouter parou na página de login do Linux DO. Entre no Linux DO neste navegador e tente novamente.",
     "linuxDoTimeout": "O tempo de login no AgentRouter via Linux DO esgotou. Verifique sua sessão do Linux DO e o check-in de hoje antes de tentar novamente.",

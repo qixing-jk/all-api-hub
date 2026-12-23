@@ -333,6 +333,8 @@ export function translateAutoCheckinMessageKey(
   messageParams?: Record<string, unknown>,
 ): string {
   switch (messageKey) {
+    case "messages:cookieTransport.sessionUnavailable":
+      return t("messages:cookieTransport.sessionUnavailable", messageParams)
     case "autoCheckin:methods.wuxiankeneng.alreadyCheckedOn":
       return t(
         "autoCheckin:methods.wuxiankeneng.alreadyCheckedOn",
@@ -347,6 +349,10 @@ export function translateAutoCheckinMessageKey(
         "autoCheckin:providerFallback.alreadyCheckedToday",
         messageParams,
       )
+    case "autoCheckin:providerFallback.checkinAppRequired":
+      return t("autoCheckin:providerFallback.checkinAppRequired")
+    case "autoCheckin:providerFallback.creditDelayed":
+      return t("autoCheckin:providerFallback.creditDelayed")
     case "autoCheckin:providerFallback.checkinSuccessful":
       return t("autoCheckin:providerFallback.checkinSuccessful", messageParams)
     case "autoCheckin:providerFallback.checkinVerificationRequired":
