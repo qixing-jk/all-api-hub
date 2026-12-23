@@ -988,46 +988,85 @@ describe("detectSiteType", () => {
         }
       })
 
-      it("bounds anonymous identity admission without bypassing a 429 cooldown", async () => {
-        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] })
-        const limit = siteLimiter.createSiteRequestLeaseLimiter({
-          maxConcurrentPerSite: 4,
-          requestsPerMinute: 600,
-          burst: 10,
-        })
-        const lease = vi
-          .spyOn(siteLimiter, "withSiteApiRequestLease")
-          .mockImplementation(limit)
-        const pause = vi
-          .spyOn(siteLimiter, "reportSiteRateLimit")
-          .mockImplementation(limit.pause)
-        const identity = vi.fn(() => HttpResponse.error())
-        server.use(
-          http.get("https://example.com", () =>
+      it.each(["anonymous identity", "existing tab retry", "superseded retry"])(
+        "bounds %s admission without bypassing a 429 cooldown",
+        async (scenario) => {
+          vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] })
+          const limit = siteLimiter.createSiteRequestLeaseLimiter({
+            maxConcurrentPerSite: 4,
+            requestsPerMinute: 600,
+            burst: 10,
+          })
+          const lease = vi
+            .spyOn(siteLimiter, "withSiteApiRequestLease")
+            .mockImplementation(limit)
+          const pause = vi
+            .spyOn(siteLimiter, "reportSiteRateLimit")
+            .mockImplementation(limit.pause)
+          const identity = vi.fn(() => HttpResponse.error())
+          const title = vi.fn(() =>
             HttpResponse.text("slow down", {
               status: 429,
               headers: { "Retry-After": "3600" },
             }),
-          ),
-          http.get("https://example.com/api/user/self", identity),
-        )
-        try {
-          const result = getAccountSiteType("https://example.com").catch(
-            (error) => error,
           )
-          await vi.advanceTimersByTimeAsync(0)
-          expect(pause).toHaveBeenCalledWith(expect.any(String), "3600")
-          await vi.advanceTimersByTimeAsync(5001)
-          expect(
-            await Promise.race([result, Promise.resolve("pending")]),
-          ).toMatchObject({ statusCode: 429 })
-          await vi.advanceTimersByTimeAsync(3_600_000)
-          expect(identity).not.toHaveBeenCalled()
-        } finally {
-          lease.mockRestore()
-          pause.mockRestore()
-          vi.useRealTimers()
-        }
+          const status = vi.fn(() => HttpResponse.error())
+          server.use(
+            http.get("https://example.com", title),
+            http.get("https://example.com/api/status", status),
+            http.get("https://example.com/api/user/self", identity),
+          )
+          try {
+            const retry = scenario !== "anonymous identity"
+            let current = true
+            if (retry) {
+              limit.pause(
+                siteLimiter.resolveSiteRequestLimitKey("https://example.com"),
+                "3600",
+              )
+            }
+            const result = getAccountSiteType(
+              "https://example.com",
+              undefined,
+              () => current,
+              { priorNewApiSignature: retry },
+            ).catch((error) => error)
+            await vi.advanceTimersByTimeAsync(0)
+            if (scenario === "superseded retry") current = false
+            if (!retry)
+              expect(pause).toHaveBeenCalledWith(expect.any(String), "3600")
+            await vi.advanceTimersByTimeAsync(5001)
+            const outcome = await Promise.race([
+              result,
+              Promise.resolve("pending"),
+            ])
+            if (!current) expect(outcome).toBe(SITE_TYPES.UNKNOWN)
+            else if (retry) expect(outcome).toBe(SITE_TYPES.NEW_API)
+            else expect(outcome).toMatchObject({ statusCode: 429 })
+            await vi.advanceTimersByTimeAsync(3_600_000)
+            expect(identity).not.toHaveBeenCalled()
+            expect(title).toHaveBeenCalledTimes(retry ? 0 : 1)
+            expect(status).toHaveBeenCalledTimes(retry ? 0 : 1)
+          } finally {
+            lease.mockRestore()
+            pause.mockRestore()
+            vi.useRealTimers()
+          }
+        },
+      )
+
+      it("does not turn a failed retry guard into a timeout match", async () => {
+        const failure = new Error("Attempt context unavailable")
+        await expect(
+          getAccountSiteType(
+            "https://example.com",
+            undefined,
+            () => {
+              throw failure
+            },
+            { priorNewApiSignature: true },
+          ),
+        ).rejects.toBe(failure)
       })
 
       it("preserves the title failure when an anonymous identity body never finishes", async () => {

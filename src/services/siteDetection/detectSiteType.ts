@@ -9,7 +9,11 @@ import { readPublicSiteStatus } from "~/services/apiService/newApiFamily/default
 import { newApiFamilyRequests } from "~/services/apiService/newApiFamily/request"
 import { detectsPmplan } from "~/services/apiService/pmplan/detection"
 import { SUB2API_AUTH_ME_ENDPOINT } from "~/services/apiService/sub2api/type"
-import { createDeferredAbortDeadline } from "~/services/apiTransport/abortableTask"
+import {
+  createDeferredAbortDeadline,
+  isTimeoutError,
+  runAbortableTask,
+} from "~/services/apiTransport/abortableTask"
 import { ApiError } from "~/services/apiTransport/errors"
 import { bindApiTransportRequest } from "~/services/apiTransport/recovery"
 import { fetchApi } from "~/services/apiTransport/request"
@@ -46,6 +50,7 @@ const PUBLIC_PROBE_TIMEOUT_MS = 5_000
 export const fetchSiteOriginalTitle = async (
   url: string,
   protectionBypassExecution?: ProtectionBypassExecution,
+  signal?: AbortSignal,
 ) => {
   const parseTitle = (html: string) => {
     const match = html.match(/<title>(.*?)<\/title>/i) // simple, case-insensitive title extract
@@ -58,6 +63,7 @@ export const fetchSiteOriginalTitle = async (
   // 尝试临时上下文获取标题，确保通过 WAF/盾后读取真实页面内容
   try {
     if (protectionBypassExecution && (await canUseTempWindowFetch())) {
+      signal?.throwIfAborted()
       const tempResult = await tempWindowFetch({
         originUrl: fetchUrl,
         fetchUrl,
@@ -81,11 +87,13 @@ export const fetchSiteOriginalTitle = async (
   }
 
   // 临时上下文失败则直接 fetch，可能拿到缓存或被 WAF 误拦截，但总比没有数据好
+  signal?.throwIfAborted()
   const html = await fetchApi<string>(
     bindApiTransportRequest(
       {
         baseUrl: url,
         auth: { authType: AuthTypeEnum.None },
+        abortSignal: signal,
         protectionBypassExecution,
       },
       API_DIRECT_REQUEST_REASONS.CallerManaged,
@@ -181,19 +189,21 @@ async function detectNewApiFamilySiteType(
     isCurrent,
     protectionBypassExecution,
     deferNewApi,
+    signal,
   }: {
     statusIdentifiesNewApi: boolean
     authType: AuthTypeEnum.Cookie | AuthTypeEnum.None
     isCurrent?: () => boolean
     protectionBypassExecution?: ProtectionBypassExecution
     deferNewApi?: () => void
+    signal?: AbortSignal
   },
 ): Promise<AccountSiteType> {
   let identifiesNewApi = statusIdentifiesNewApi
   let observedIdentity = false
   // The anonymous probe must not wait out a long origin cooldown after a 429.
   const deadline =
-    authType === AuthTypeEnum.None
+    authType === AuthTypeEnum.None && !signal
       ? createDeferredAbortDeadline(PUBLIC_PROBE_TIMEOUT_MS)
       : undefined
   deadline?.start()
@@ -203,7 +213,7 @@ async function detectNewApiFamilySiteType(
         {
           baseUrl: url,
           auth: { authType },
-          abortSignal: deadline?.signal,
+          abortSignal: signal ?? deadline?.signal,
           protectionBypassExecution,
         },
         API_DIRECT_REQUEST_REASONS.CallerManaged,
@@ -268,9 +278,11 @@ function isJsonObject(value: unknown): value is Record<string, unknown> {
  */
 async function detectSub2ApiFromAuthEndpoint(
   url: string,
+  signal?: AbortSignal,
 ): Promise<AccountSiteType> {
   try {
     const response = await fetch(new URL(SUB2API_AUTH_ME_ENDPOINT, url), {
+      signal,
       method: "GET",
       cache: "no-store",
       credentials: "omit",
@@ -309,9 +321,11 @@ async function detectSub2ApiFromAuthEndpoint(
  */
 async function detectVoApiV2FromProtectedEndpoint(
   url: string,
+  signal?: AbortSignal,
 ): Promise<AccountSiteType> {
   try {
     const response = await fetch(new URL(VOAPI_V2_USER_INFO_ENDPOINT, url), {
+      signal,
       method: "GET",
       cache: "no-store",
       credentials: "omit",
@@ -399,6 +413,7 @@ async function fetchPublicSiteStatusSignals(
   url: string,
   protectionBypassExecution?: ProtectionBypassExecution,
   isCurrent?: () => boolean,
+  signal?: AbortSignal,
 ): Promise<PublicSiteStatusSignals> {
   const fallback: PublicSiteStatusSignals = {
     identifiesRixApi: false,
@@ -414,6 +429,7 @@ async function fetchPublicSiteStatusSignals(
           baseUrl: new URL("/", url).toString(),
           auth: { authType: AuthTypeEnum.None },
           requestTimeoutMs: PUBLIC_PROBE_TIMEOUT_MS,
+          abortSignal: signal,
           ...(attempt ? { protectionBypassExecution: attempt } : {}),
         },
         API_DIRECT_REQUEST_REASONS.CallerManaged,
@@ -507,17 +523,54 @@ function detectAccountSiteTypeFromDomain(url: string): AccountSiteType {
   }
 }
 
-export const getAccountSiteType = async (
+interface ExistingTabRecovery {
+  /** Retain a generic signature for the existing tab's authorized retry. */
+  deferNewApi?: () => void
+  /** Consulted only after checking more specific or conflicting signals. */
+  priorNewApiSignature?: boolean
+}
+
+/** A second pass with usable evidence must not wait out a shared origin cooldown. */
+export async function getAccountSiteType(
   url: string,
   protectionBypassExecution?: ProtectionBypassExecution,
   isCurrent?: () => boolean,
-  recovery?: {
-    /** Retain a generic signature for the existing tab's authorized retry. */
-    deferNewApi?: () => void
-    /** Used only after the retry has checked for specific or conflicting signals. */
-    priorNewApiSignature?: boolean
-  },
-): Promise<AccountSiteType> => {
+  recovery?: ExistingTabRecovery,
+): Promise<AccountSiteType> {
+  if (!recovery?.priorNewApiSignature)
+    return classifyAccountSite(
+      url,
+      protectionBypassExecution,
+      isCurrent,
+      recovery,
+    )
+
+  try {
+    return await runAbortableTask(
+      (signal) =>
+        classifyAccountSite(
+          url,
+          protectionBypassExecution,
+          () => !signal?.aborted && isCurrent?.() !== false,
+          recovery,
+          signal,
+        ),
+      { timeoutMs: PUBLIC_PROBE_TIMEOUT_MS },
+    )
+  } catch (error) {
+    if (!isTimeoutError(error)) throw error
+    return isCurrent?.() === false ? SITE_TYPES.UNKNOWN : SITE_TYPES.NEW_API
+  }
+}
+
+/** Keep the retry's abort signal local to the requests that can still be cancelled. */
+async function classifyAccountSite(
+  url: string,
+  protectionBypassExecution?: ProtectionBypassExecution,
+  isCurrent?: () => boolean,
+  recovery?: ExistingTabRecovery,
+  signal?: AbortSignal,
+): Promise<AccountSiteType> {
   if (isAnyRouterConsole(url)) return SITE_TYPES.NEW_API
 
   const domainSiteType = detectAccountSiteTypeFromDomain(url)
@@ -529,14 +582,15 @@ export const getAccountSiteType = async (
     url,
     protectionBypassExecution,
     isCurrent,
+    signal,
   )
   const pmplanRead = detectsPmplan(url)
-  const voApiV2SiteType = await detectVoApiV2FromProtectedEndpoint(url)
+  const voApiV2SiteType = await detectVoApiV2FromProtectedEndpoint(url, signal)
   if (isCurrent?.() === false) return SITE_TYPES.UNKNOWN
   const protectedSiteType =
     voApiV2SiteType !== SITE_TYPES.UNKNOWN
       ? voApiV2SiteType
-      : await detectSub2ApiFromAuthEndpoint(url)
+      : await detectSub2ApiFromAuthEndpoint(url, signal)
 
   const isPmplan = await pmplanRead
   if (isCurrent?.() === false) return SITE_TYPES.UNKNOWN
@@ -556,7 +610,7 @@ export const getAccountSiteType = async (
   }
 
   const [title, publicSiteStatus] = await Promise.all([
-    fetchSiteOriginalTitle(url, protectionBypassExecution).then(
+    fetchSiteOriginalTitle(url, protectionBypassExecution, signal).then(
       (value) => ({ value }),
       (error: unknown) => ({ error }),
     ),
@@ -598,6 +652,7 @@ export const getAccountSiteType = async (
       isCurrent,
       protectionBypassExecution,
       deferNewApi: recovery?.deferNewApi,
+      signal,
     })
   }
 
@@ -611,6 +666,7 @@ export const getAccountSiteType = async (
     statusIdentifiesNewApi,
     authType: AuthTypeEnum.None,
     isCurrent,
+    signal,
   }).catch(() => SITE_TYPES.UNKNOWN)
   if (siteType === SITE_TYPES.UNKNOWN) throw title.error
   return siteType
