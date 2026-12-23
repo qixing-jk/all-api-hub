@@ -419,10 +419,45 @@ describe("tempWindowPool Turnstile assist turns", () => {
       .map(([windowId]) => windowId)
   }
 
+  async function startCapReplay(beforeFetchDispatch: () => Promise<void>) {
+    const origin = "https://example.invalid"
+    const respond = vi.fn()
+    const pending = fetchFromPool(
+      {
+        originUrl: origin,
+        pageUrl: origin + "/console/personal",
+        fetchUrl: origin + "/api/user/checkin",
+        fetchOptions: { method: "POST" },
+        authType: AuthTypeEnum.AccessToken,
+        requestId: "cap-replay",
+        allowSignInCap: true,
+        turnstilePreTrigger: { kind: TURNSTILE_PRE_TRIGGER_KINDS.None },
+      },
+      respond,
+      { beforeFetchDispatch },
+    )
+    await settleTempContextReadiness()
+    const { tabId } = createdContexts[0]!
+    expect(sendMessageMock).toHaveBeenCalledWith(
+      tabId,
+      expect.objectContaining({
+        action: RuntimeActionIds.ContentWaitForTurnstileToken,
+        signInCapOrigin: origin,
+      }),
+    )
+    contentWaits.get(tabId)!.resolve({
+      success: true,
+      provider: PAGE_VERIFICATION_PROVIDERS.Cap,
+      status: TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained,
+      token: "fixture",
+      detection: { hasTurnstile: false },
+    })
+    return { pending, respond }
+  }
+
   it.each([true, false])(
     "binds Cap to the admitted replay time even if the tab reply is lost (reply=%s)",
     async (reply) => {
-      const origin = "https://example.invalid"
       const original = sendMessageMock.getMockImplementation()!
       const midnight = new Date(2026, 11, 24).getTime()
       vi.setSystemTime(midnight - 5000)
@@ -436,37 +471,7 @@ describe("tempWindowPool Turnstile assist turns", () => {
         }
         return original(tabId, message)
       })
-      const respond = vi.fn()
-      const pending = fetchFromPool(
-        {
-          originUrl: origin,
-          pageUrl: origin + "/console/personal",
-          fetchUrl: origin + "/api/user/checkin",
-          fetchOptions: { method: "POST" },
-          authType: AuthTypeEnum.AccessToken,
-          requestId: "cap-replay",
-          allowSignInCap: true,
-          turnstilePreTrigger: { kind: TURNSTILE_PRE_TRIGGER_KINDS.None },
-        },
-        respond,
-        { beforeFetchDispatch },
-      )
-      await settleTempContextReadiness()
-      const { tabId } = createdContexts[0]!
-      expect(sendMessageMock).toHaveBeenCalledWith(
-        tabId,
-        expect.objectContaining({
-          action: RuntimeActionIds.ContentWaitForTurnstileToken,
-          signInCapOrigin: origin,
-        }),
-      )
-      contentWaits.get(tabId)!.resolve({
-        success: true,
-        provider: PAGE_VERIFICATION_PROVIDERS.Cap,
-        status: TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained,
-        token: "fixture",
-        detection: { hasTurnstile: false },
-      })
+      const { pending, respond } = await startCapReplay(beforeFetchDispatch)
       await pending
       expect(beforeFetchDispatch).toHaveBeenCalledOnce()
       expect(respond).toHaveBeenCalledWith(
@@ -478,6 +483,55 @@ describe("tempWindowPool Turnstile assist turns", () => {
           }),
         }),
       )
+    },
+  )
+
+  it.each([
+    "account changed",
+    "receiver ready",
+    "receiver never ready",
+  ] as const)(
+    "keeps an unavailable Cap receiver separate from a lost reply (%s)",
+    async (scenario) => {
+      const original = sendMessageMock.getMockImplementation()!
+      const blocked = new Error("account unavailable")
+      const admit = vi.fn(async () => {
+        if (scenario === "account changed" && admit.mock.calls.length > 1)
+          throw blocked
+      })
+      const deliveries: number[] = []
+      sendMessageMock.mockImplementation(async (tabId, message) => {
+        if (message.action === RuntimeActionIds.ContentPerformTempWindowFetch) {
+          deliveries.push(Date.now())
+          if (deliveries.length === 1 || scenario === "receiver never ready")
+            throw new Error("Receiving end does not exist")
+        }
+        return original(tabId, message)
+      })
+      const { pending, respond } = await startCapReplay(admit)
+      const result = pending.catch((error: unknown) => error)
+      await vi.advanceTimersByTimeAsync(7000)
+      if (scenario === "receiver ready") {
+        expect(deliveries).toHaveLength(2)
+        expect(respond).toHaveBeenCalledWith(
+          expect.objectContaining({
+            success: true,
+            turnstile: expect.objectContaining({
+              replayDispatchedAt: deliveries[1],
+            }),
+          }),
+        )
+      } else {
+        if (scenario === "account changed") {
+          expect(await result).toBe(blocked)
+          expect(deliveries).toHaveLength(1)
+        } else {
+          expect(await result).toEqual(
+            new Error("Receiving end does not exist"),
+          )
+        }
+        expect(respond).not.toHaveBeenCalled()
+      }
     },
   )
 

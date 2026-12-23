@@ -11,7 +11,10 @@ import {
   isSignInCapWidget,
   observeProofWidgets,
 } from "./nativeProof"
-import { detectTurnstileWidget } from "./turnstile/dom"
+import {
+  detectTurnstileWidget,
+  readTurnstileTokenFromDom,
+} from "./turnstile/dom"
 import {
   waitForVerificationAppearance,
   waitForVerificationCompletion,
@@ -32,7 +35,8 @@ export async function waitForSignInCap(
     )
   const initial = await waitForVerificationAppearance(() => {
     const current = widgets()
-    if (current.length) return current
+    // An existing Turnstile response is usable independently of a stale Cap.
+    if (current.length) return readTurnstileTokenFromDom() ? [] : current
     if (detectTurnstileWidget().hasTurnstile) return []
   })
   if (!initial?.length) return

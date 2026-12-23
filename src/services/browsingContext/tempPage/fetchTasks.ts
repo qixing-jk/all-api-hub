@@ -27,7 +27,10 @@ import {
 } from "~/types/turnstile"
 import { normalizeRequestInitForMessage } from "~/utils/browser/requestInitMessage"
 import { isAllowedIncognitoAccess } from "~/utils/browser/runtime"
-import { sendTabMessageWithRetry } from "~/utils/browser/runtimeMessages"
+import {
+  isMessageReceiverUnavailableError,
+  sendTabMessageWithRetry,
+} from "~/utils/browser/runtimeMessages"
 import { resolveAuthTypeEnum } from "~/utils/core/authType"
 import { safeRandomUUID } from "~/utils/core/identifier"
 import { sanitizeUrlForLog } from "~/utils/core/sanitizeUrlForLog"
@@ -533,13 +536,14 @@ export async function executeTempWindowTurnstileFetch(
     }
     effectiveFetchOptions = prepared.effectiveFetchOptions
 
-    // Verification can cross midnight. Use the first admitted handoff, even
-    // when the tab's reply is lost or messaging retries the handoff.
+    // Only a missing receiver permits another send. Its previous timestamp
+    // cannot date the replay or turn a new admission error into a lost reply.
     const beforeSend =
       turnstile.provider === PAGE_VERIFICATION_PROVIDERS.Cap
         ? async () => {
+            delete turnstile.replayDispatchedAt
             await beforeFetchDispatch?.()
-            turnstile.replayDispatchedAt ??= Date.now()
+            turnstile.replayDispatchedAt = Date.now()
           }
         : beforeFetchDispatch
     const response = (await sendTabMessageWithRetry(
@@ -581,6 +585,8 @@ export async function executeTempWindowTurnstileFetch(
   } catch (error) {
     // Preserve admission errors. After Cap handoff the caller needs the
     // provider and replay time even if the tab fails to return a response.
+    if (isMessageReceiverUnavailableError(error))
+      delete turnstile.replayDispatchedAt
     if (
       (boundCheckIn || beforeFetchDispatch) &&
       turnstile.replayDispatchedAt === undefined &&

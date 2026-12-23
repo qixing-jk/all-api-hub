@@ -83,6 +83,25 @@ describe("New API sign-in verification", () => {
     expect(sendRuntimeMessage).not.toHaveBeenCalled()
   })
 
+  it("preserves a ready Turnstile response alongside a completed sign-in Cap widget", async () => {
+    const { field, panel, start } = mountWidget()
+    panel.dataset.state = "done"
+    field.value = "stale"
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      '<input name="cf-turnstile-response" value="independent">',
+    )
+    const response = waitForProof()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(response).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: "token_obtained",
+        token: "independent",
+      }),
+    )
+    expect(start).not.toHaveBeenCalled()
+  })
+
   it("returns a mounted Turnstile response without waiting for a Cap form", async () => {
     document.body.insertAdjacentHTML(
       "beforeend",
