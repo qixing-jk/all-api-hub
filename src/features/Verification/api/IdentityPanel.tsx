@@ -37,6 +37,7 @@ export function IdentityPanel({
     label,
     tone,
     summary,
+    blocked,
     showCost,
     hasEvidence,
   } = getIdentityPresentation(controller, t)
@@ -46,7 +47,9 @@ export function IdentityPanel({
       {t("verifyDialog.meta.model")} · <code dir="auto">{modelId || "—"}</code>
     </span>
   )
-  const cost = t("verifyDialog.tools.identity.cost")
+  const cost = blocked
+    ? t("verifyDialog.tools.identity.conditionalCost")
+    : t("verifyDialog.tools.identity.cost")
   const runLabel = idle
     ? t("verifyDialog.tools.identity.run")
     : t("verifyDialog.tools.identity.rerun")
@@ -96,6 +99,7 @@ export function IdentityPanel({
             title={running ? t("verifyDialog.tools.stop") : cost}
           />
         }
+        inlineDetailAction={blocked}
         detailAction={
           !idle && !running ? (
             <div className="flex flex-wrap items-center gap-density-2">

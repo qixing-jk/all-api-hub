@@ -20,7 +20,11 @@ import {
 import { API_TYPES } from "../aiApiVerification/types"
 import { toSanitizedErrorSummary } from "../aiApiVerification/utils"
 import { compareFingerprints, getReferences } from "./fingerprintBanks"
-import { IDENTITY_SERVER_ERROR } from "./identityConstants"
+import {
+  IDENTITY_COMPLETION_CODES as CODE,
+  IDENTITY_COMPLETION_ERRORS,
+  IDENTITY_SERVER_ERROR,
+} from "./identityConstants"
 import {
   createIdentityDiagnostics,
   identitySecrets,
@@ -37,6 +41,11 @@ const MAX_MODEL_ID_LENGTH = 200
 // Match the minimum for an individual sequence in Dubias analyzeSharedOutputs.
 const MIN_NUMBERS = 80
 const MIN_NUMBER_FRACTION = 0.55
+const FINISH_REASON = {
+  ContentFilter: "content_filter",
+  Length: "length",
+  MaxTokens: "MAX_TOKENS",
+} as const
 
 const formats = {
   [API_TYPES.OPENAI_COMPATIBLE]: "openai",
@@ -126,6 +135,33 @@ async function collect(
   }
 }
 
+/** Gemini can stop without a visible answer even when the HTTP request succeeded. */
+function googleCompletionFailure(
+  code: unknown,
+  details: Record<string, unknown>,
+) {
+  const finishReason =
+    typeof details.finishReason === "string" ? details.finishReason : undefined
+  const refused =
+    code === CODE.Refused || finishReason === FINISH_REASON.ContentFilter
+  if (!refused && code !== CODE.Incomplete) return
+  const textLength = typeof details.text === "string" ? details.text.length : 0
+  return {
+    completion: {
+      code: refused ? CODE.Refused : CODE.Incomplete,
+      finishReason,
+      textLength,
+    },
+    category: refused
+      ? IDENTITY_COMPLETION_ERRORS.Refused
+      : finishReason === FINISH_REASON.Length ||
+          finishReason === FINISH_REASON.MaxTokens ||
+          textLength > 0
+        ? IDENTITY_COMPLETION_ERRORS.Truncated
+        : IDENTITY_COMPLETION_ERRORS.Empty,
+  }
+}
+
 type Sample = {
   text: string
   expected_count: number
@@ -172,6 +208,10 @@ async function sampleChallenge(
       isRecord(error) && isRecord(error.completionDetails)
         ? error.completionDetails
         : undefined
+    const failure =
+      target.apiType === API_TYPES.GOOGLE && details && isRecord(error)
+        ? googleCompletionFailure(error.code, details)
+        : undefined
     const model =
       typeof details?.responseModel === "string"
         ? details.responseModel
@@ -182,13 +222,17 @@ async function sampleChallenge(
       valid: false,
       received: !!details,
       model,
-      exchange: await diagnostics.exchange({ error }),
+      exchange: await diagnostics.exchange({
+        error,
+        completion: failure?.completion,
+      }),
       errorCategory:
-        isRecord(error) &&
+        failure?.category ??
+        (isRecord(error) &&
         typeof error.status === "number" &&
         error.status >= 500
           ? IDENTITY_SERVER_ERROR
-          : resolveProductAnalyticsErrorCategoryFromError(error),
+          : resolveProductAnalyticsErrorCategoryFromError(error)),
     }
   } finally {
     generationAbort.dispose()

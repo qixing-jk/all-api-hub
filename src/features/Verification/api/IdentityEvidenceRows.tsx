@@ -37,8 +37,9 @@ export function IdentityEvidenceRows({
       }
       open={open}
       onOpenChange={setOpen}
-      buttonClassName="px-0 py-1 text-link"
-      panelClassName="mt-2 space-y-density-3 rounded-none border-0 bg-transparent px-0 py-2 text-xs leading-relaxed text-muted-foreground"
+      className="verification-disclosure -mx-2"
+      buttonClassName="py-1 text-link"
+      panelClassName="mt-2 space-y-density-3 rounded-none border-0 bg-transparent py-2 text-xs leading-relaxed text-muted-foreground"
     >
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2">
         <dt>{t("verifyDialog.tools.identity.samples")}</dt>

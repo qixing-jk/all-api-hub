@@ -48,6 +48,7 @@ export const VERIFICATION_RAIL_STATUS_VARIANTS = {
   Success: "success",
   Danger: "danger",
   Warning: "warning",
+  Neutral: "neutral",
   Running: "running",
   Idle: "idle",
 } as const
