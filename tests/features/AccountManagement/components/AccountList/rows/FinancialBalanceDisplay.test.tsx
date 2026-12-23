@@ -47,6 +47,7 @@ import {
 } from "~/services/apiService/kimiOpenPlatform/balance"
 import { fetchAccountData } from "~/services/apiService/nanogpt"
 import { NEW_API_FINANCIAL_CONTRACT_VERSIONS } from "~/services/apiService/newApiFamily/financialContractVersions"
+import { buildWorkBuddyBalance } from "~/services/apiService/workbuddy/balance"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import {
   buildAccountShareSnapshotPayload,
@@ -2150,6 +2151,49 @@ it("shows relative observation time beside the amount while preserving its exact
   await userEvent.setup().keyboard("{Escape}")
   expect(screen.queryByRole("tooltip")).not.toBeInTheDocument()
   expect(screen.getByRole("region")).toBeVisible()
+})
+
+it("keeps WorkBuddy expiry attached to the expiring component", async () => {
+  const at = Date.now() + 86400000
+  const { balance } = buildWorkBuddyBalance(
+    {
+      directRequestReason: API_DIRECT_REQUEST_REASONS.Passive,
+      baseUrl: "https://www.workbuddy.cn",
+      accountId: "account",
+      auth: { authType: AuthTypeEnum.Cookie },
+    },
+    "85",
+    [],
+    [{ CapacityRemain: 17, DeductionEndTime: at }],
+  )
+  const user = userEvent.setup()
+  const i18n = await createResourceTestI18n({ en: { account: enAccount } })
+  render(
+    <I18nextProvider i18n={i18n}>
+      <FinancialBalanceDisplay
+        snapshot={balance}
+        disabled={false}
+        refreshing={false}
+        onRefresh={() => {}}
+      />
+    </I18nextProvider>,
+    { withUserPreferencesProvider: false, withThemeProvider: false },
+  )
+  await user.click(
+    await screen.findByRole("button", {
+      name: i18n.t("account:financial.details"),
+    }),
+  )
+  const details = within(screen.getByRole("region"))
+  const expiry = details.getByText(
+    i18n.t("account:financial.expires", {
+      date: new Date(at).toLocaleString(i18n.language),
+    }),
+  )
+  expect(expiry.parentElement).toHaveTextContent(
+    i18n.t("account:financial.expiringCredits"),
+  )
+  expect(expiry.parentElement).toHaveTextContent("17")
 })
 
 it("shows the observation window and its reset separately from expiry in details and sharing", async () => {

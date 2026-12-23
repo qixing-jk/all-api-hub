@@ -996,6 +996,36 @@ describe("accountDefaults", () => {
   })
 
   describe("applySiteAccountUpdates", () => {
+    it.each([
+      [{ site_url: "https://TEST.com:443/dashboard" }, "session=original"],
+      [{ site_url: "http://test.com" }, undefined],
+      [{ site_url: "https://test.com:8443", cookieAuth: {} }, undefined],
+      [{ site_type: SITE_TYPES.NOFXONE }, undefined],
+      [{ cookieAuth: undefined }, undefined],
+      [
+        {
+          site_url: "https://other.example",
+          cookieAuth: { sessionCookie: "session=replaced" },
+        },
+        "session=replaced",
+      ],
+    ] as const)(
+      "limits Cookie inheritance to the saved origin for %j",
+      (updates, expected) => {
+        const updated = applySiteAccountUpdates({
+          account: createSiteAccount({
+            site_type: SITE_TYPES.NEW_API,
+            site_url: "https://test.com",
+            cookieAuth: { sessionCookie: "session=original" },
+          }),
+          updates,
+          now: 1000,
+          userTimestampMode: AccountUpdateUserTimestampMode.Touch,
+        })
+        expect(updated.cookieAuth?.sessionCookie).toBe(expected)
+      },
+    )
+
     it.each([null, 2, true, {}])(
       "allows clearing an imported non-string manual balance %j",
       (manualBalanceUsd) => {

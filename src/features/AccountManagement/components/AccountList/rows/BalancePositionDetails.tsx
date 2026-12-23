@@ -180,7 +180,7 @@ export function BalancePositionDetails({
         </dd>
       ))}
       {p.validity.kind === BALANCE_VALIDITY_KINDS.Expires && (
-        <dd className="col-span-2">
+        <dd className={cn("col-span-2", component && "text-muted-foreground")}>
           {t("financial.expires", {
             date: new Date(p.validity.at).toLocaleString(i18n.language),
           })}

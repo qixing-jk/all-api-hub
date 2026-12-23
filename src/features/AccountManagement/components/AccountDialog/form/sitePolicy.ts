@@ -1,4 +1,5 @@
 import { DIALOG_MODES, type DialogMode } from "~/constants/dialogModes"
+import { DEFAULT_USD_TO_CNY_RATE } from "~/constants/money"
 import type { AccountSiteType } from "~/constants/siteType"
 import type { AccountDialogDraft } from "~/features/AccountManagement/components/AccountDialog/models"
 import { getAccountSiteProductProfile } from "~/services/accounts/accountSiteProfile"
@@ -8,7 +9,11 @@ import {
 } from "~/services/accounts/accountSiteProfile/contracts"
 import { supportsAccountCookieValidation } from "~/services/accounts/cookieValidation"
 import type { AccountSiteDefinitionOnboardingMetadata } from "~/services/accountSiteDefinitions/contracts"
-import { getAccountSiteDefinition } from "~/services/accountSiteDefinitions/registry"
+import {
+  ACCOUNT_COOKIE_SOURCES,
+  allowsAccountCookieOrigin,
+  getAccountSiteDefinition,
+} from "~/services/accountSiteDefinitions/registry"
 import { getSub2ApiBrowserSessionPolicy } from "~/services/accountSiteDefinitions/sub2apiBrowserSessions"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import { AuthTypeEnum, type Sub2ApiAuthConfig } from "~/types"
@@ -29,6 +34,7 @@ export interface AccountDialogSitePolicy {
   canAutoCreateAccessToken: boolean
   canonicalSiteUrl?: string
   defaultSiteName?: string
+  balanceOnly?: boolean
   preserveUserExchangeRateOnDetection?: boolean
   clearAccessTokenOnSiteChange: boolean
   lockSiteUrl: boolean
@@ -94,6 +100,7 @@ export function getAccountDialogSitePolicy(
     ),
     canonicalSiteUrl: onboarding?.accountForm?.fixedSiteUrl,
     defaultSiteName: onboarding?.accountForm?.defaultSiteName,
+    balanceOnly: onboarding?.balanceOnly,
     preserveUserExchangeRateOnDetection:
       onboarding?.accountForm?.preserveUserExchangeRateOnDetection,
     clearAccessTokenOnSiteChange: Boolean(
@@ -112,7 +119,9 @@ export function getAccountDialogSitePolicy(
       !requiresChromiumForCookie && (allowsCookieAuth || Boolean(session)),
     usesBrowserCookieSession: productProfile.auth.usesBrowserCookieSession,
     supportsCookieValidation: supportsAccountCookieValidation(siteType),
-    allowCookieAutoImport: allowsCookieAuth,
+    allowCookieAutoImport:
+      allowsCookieAuth &&
+      allowsAccountCookieOrigin(siteType, url, ACCOUNT_COOKIE_SOURCES.Stored),
     allowKimiOpenPlatformAuthState:
       productProfile.authSession.kind ===
       ACCOUNT_SITE_SUPPLEMENTAL_AUTH_KINDS.KimiRefreshToken,
@@ -144,9 +153,16 @@ export function normalizeAccountDialogDraftForSitePolicy(params: {
   const { draft, policy } = params
   const nextDraft: AccountDialogDraft = {
     ...draft,
-    authType: policy.forceAccessTokenAuth
-      ? AuthTypeEnum.AccessToken
-      : draft.authType,
+    // The shared draft requires a rate even though native credits never use it.
+    exchangeRate:
+      policy.balanceOnly && !draft.exchangeRate.trim()
+        ? String(DEFAULT_USD_TO_CNY_RATE)
+        : draft.exchangeRate,
+    authType: policy.balanceOnly
+      ? AuthTypeEnum.Cookie
+      : policy.forceAccessTokenAuth
+        ? AuthTypeEnum.AccessToken
+        : draft.authType,
     cookieAuthSessionCookie: policy.allowCookieAutoImport
       ? draft.cookieAuthSessionCookie
       : "",
@@ -247,6 +263,7 @@ function arePolicyDraftFieldsEquivalent(
 ): boolean {
   return (
     left.authType === right.authType &&
+    left.exchangeRate === right.exchangeRate &&
     left.cookieAuthSessionCookie === right.cookieAuthSessionCookie &&
     left.sub2apiUseRefreshToken === right.sub2apiUseRefreshToken &&
     left.sub2apiRefreshToken === right.sub2apiRefreshToken &&

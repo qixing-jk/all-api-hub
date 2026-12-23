@@ -331,6 +331,7 @@
   "financial": {
     "activityHeading": "Операции за сегодня",
     "activitySources": "Записи о расходах и доходах",
+    "addOn": "Купленные баллы",
     "allocatedTokens": "Токены на ключах",
     "allowance": "Остаток лимита",
     "allowanceExplanation": {
@@ -393,6 +394,7 @@
       "wrongPeriod": "Данные относятся к другому отчетному периоду."
     },
     "expires": "Срок действия истекает: {{date}}",
+    "expiringCredits": "Из них скоро истекут",
     "filteredSubtotal": "Отфильтрованные промежуточные итоги",
     "financialDetails": "Финансовые сведения",
     "fullDay": "Весь день",
@@ -405,6 +407,7 @@
     "manualSelection": "Выбран ручной баланс; Значения, сообщенные поставщиком, сохранены ниже.",
     "mixedFunding": "Смешанные источники финансирования",
     "mixedNature": "Смешанные типы кредитов",
+    "modelExclusive": "Баллы для отдельных моделей",
     "noEstimate": "Н/Д",
     "normalBalance": "Обычный баланс",
     "observationReasons": {
@@ -422,6 +425,8 @@
     "olderRecord": "Записано старой версией",
     "pendingCharge": "Ожидаемые платежи",
     "permanentBalance": "Бессрочные средства",
+    "planBase": "Базовый тариф",
+    "planBonus": "Бонус тарифа",
     "plansHeading": "Лимиты планов",
     "poolTokens": "Пул токенов",
     "potentialDuplicates_one": "Возможных дубликатов баланса: {{count}}",
@@ -438,6 +443,7 @@
     "reserved": "Зарезервировано",
     "resetsAt": "Сбрасывается в",
     "restricted": "Действуют ограничения на использование",
+    "reward": "Награды",
     "saved": "Сохранено",
     "scopeUnknown": "Область использования не проверена",
     "settled": "Учтено",
@@ -746,5 +752,13 @@
       "none": "Источников аккаунтов пока нет.",
       "profile": "Источники учётных данных"
     }
+  },
+  "workBuddy": {
+    "personalOnly": "Переключитесь на личный аккаунт WorkBuddy и повторите попытку.",
+    "summaryUnavailable": "Не удалось получить баллы WorkBuddy. Повторите обновление позже.",
+    "unit_one": "балл",
+    "unit_few": "балла",
+    "unit_many": "баллов",
+    "unit_other": "балла"
   }
 }

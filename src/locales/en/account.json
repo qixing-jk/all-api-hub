@@ -293,6 +293,7 @@
   "financial": {
     "activityHeading": "Today's activity",
     "activitySources": "Spending and income records",
+    "addOn": "Purchased credits",
     "allocatedTokens": "Tokens on keys",
     "allowance": "Remaining allowance",
     "allowanceExplanation": {
@@ -351,6 +352,7 @@
       "wrongPeriod": "The data covers a different reporting period"
     },
     "expires": "Expires: {{date}}",
+    "expiringCredits": "Next to expire",
     "filteredSubtotal": "Filtered subtotals",
     "financialDetails": "Financial details",
     "fullDay": "All day",
@@ -363,6 +365,7 @@
     "manualSelection": "Manual balance selected; provider-reported values are retained below.",
     "mixedFunding": "Mixed funding sources",
     "mixedNature": "Mixed credit types",
+    "modelExclusive": "Model-specific credits",
     "noEstimate": "N/A",
     "normalBalance": "Normal balance",
     "observationReasons": {
@@ -380,6 +383,8 @@
     "olderRecord": "Recorded by an older version",
     "pendingCharge": "Pending charges",
     "permanentBalance": "Permanent credit",
+    "planBase": "Base plan",
+    "planBonus": "Plan bonus",
     "plansHeading": "Plan allowances",
     "poolTokens": "Token pool",
     "potentialDuplicates_one": "Possible duplicate balances: {{count}}",
@@ -394,6 +399,7 @@
     "reserved": "Reserved",
     "resetsAt": "Resets at",
     "restricted": "Usage restrictions apply",
+    "reward": "Rewards",
     "saved": "Saved",
     "scopeUnknown": "Usage scope unverified",
     "settled": "Settled",
@@ -676,5 +682,11 @@
       "none": "No account sources yet",
       "profile": "Credential sources"
     }
+  },
+  "workBuddy": {
+    "personalOnly": "Switch to your personal WorkBuddy account and retry.",
+    "summaryUnavailable": "Could not read WorkBuddy credits. Try refreshing again.",
+    "unit_one": "Credit",
+    "unit_other": "Credits"
   }
 }

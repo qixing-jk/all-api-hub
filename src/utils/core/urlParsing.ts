@@ -67,6 +67,12 @@ export function tryParseHttpUrl(value: unknown): URL | null {
   return parsed
 }
 
+/** Compare actual HTTP(S) origins. Two invalid URLs never share credentials. */
+export function hasSameHttpOrigin(left: string, right: string): boolean {
+  const origin = tryParseHttpUrl(left)?.origin
+  return origin !== undefined && origin === tryParseHttpUrl(right)?.origin
+}
+
 /**
  * Best-effort URL prefix extraction for matching/logging.
  * Returns `origin + pathname` (no query/hash), or `null` when invalid.

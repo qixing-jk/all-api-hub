@@ -1778,7 +1778,7 @@ test("keeps the three core totals visible and opens precision and coverage on re
   await page.goto(`chrome-extension://${extensionId}/options.html#account`)
   await waitForExtensionRoot(page)
   const search = page.getByRole("textbox", {
-    name: "输入站点信息或账号信息进行搜索",
+    name: "搜索站点或账号",
   })
   await search.fill("Sparse totals")
   const summary = page.getByRole("region", { name: "共 1 个账号", exact: true })

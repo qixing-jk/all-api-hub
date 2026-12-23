@@ -41,6 +41,7 @@ import {
 } from "~/services/apiAdapters/vercelAiGateway/browserIdentity"
 import { voApiV2BrowserIdentity } from "~/services/apiAdapters/voapiV2/browserIdentity"
 import { weiwanBrowserIdentity } from "~/services/apiAdapters/weiwan/browserIdentity"
+import { workBuddyBrowserIdentity } from "~/services/apiAdapters/workbuddy/browserIdentity"
 import { xiaoenBrowserIdentity } from "~/services/apiAdapters/xiaoen/browserIdentity"
 
 import { aimlApiContentSessionExtractor } from "./contentSession/aimlapi"
@@ -208,6 +209,7 @@ const siteBrowserAdapters: readonly {
     identity: midcodeBrowserIdentity,
   },
   { identity: nofxoneBrowserIdentity },
+  { identity: workBuddyBrowserIdentity },
   {
     sessionExtractor: compatibleUserContentSessionExtractor,
     identity: newApiBrowserIdentity,

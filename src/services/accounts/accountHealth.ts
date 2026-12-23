@@ -2,6 +2,7 @@ import type { HealthCheckResult } from "~/services/accounts/accountDataModel"
 import {
   API_ERROR_CODES,
   ApiError,
+  compatibilityHttpFallback,
   isAuthenticationRequiredError,
 } from "~/services/apiTransport/errors"
 import {
@@ -53,10 +54,16 @@ export const determineHealthStatus = (error: any): HealthCheckResult => {
     if (error.statusCode) {
       return {
         status: SiteHealthStatus.Warning,
-        message: t("account:healthStatus.httpError", {
-          statusCode: error.statusCode,
-          message: error.message,
-        }),
+        message:
+          error.unattributedMessage &&
+          error.message === compatibilityHttpFallback(error.statusCode)
+            ? t("messages:errors.api.requestFailed", {
+                status: `HTTP ${error.statusCode}`,
+              })
+            : t("account:healthStatus.httpError", {
+                statusCode: error.statusCode,
+                message: error.message,
+              }),
         ...(isAuthenticationRequiredError(error)
           ? { code: ACCOUNT_AUTH_HEALTH_STATUS_CODES.AUTHENTICATION_REQUIRED }
           : {}),

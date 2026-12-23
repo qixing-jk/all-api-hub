@@ -131,9 +131,9 @@ describe("AccountSiteSection site type selection", () => {
       detectedSiteType: SITE_TYPES.NEW_API,
     })
 
-    expect(screen.getByTestId("account-site-type-detection")).toHaveTextContent(
-      "Detected New API while unknown is selected",
-    )
+    expect(
+      screen.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.siteTypeDetection),
+    ).toHaveTextContent("Detected New API while unknown is selected")
   })
 
   it("does not treat an unknown detected type as a suggestion", () => {
@@ -143,7 +143,7 @@ describe("AccountSiteSection site type selection", () => {
     })
 
     expect(
-      screen.queryByTestId("account-site-type-detection"),
+      screen.queryByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.siteTypeDetection),
     ).not.toBeInTheDocument()
     expect(
       screen.queryByRole("button", { name: "Restore detected type" }),
@@ -303,7 +303,9 @@ describe("AccountSiteSection site type selection", () => {
     (_label, siteType) => {
       renderSection({ siteType })
 
-      const banner = screen.getByTestId("account-site-type-detection")
+      const banner = screen.getByTestId(
+        ACCOUNT_MANAGEMENT_TEST_IDS.siteTypeDetection,
+      )
       expect(banner).toHaveClass("py-density-2-5")
       expect(banner).not.toHaveClass("py-density-2.5")
     },

@@ -67,6 +67,7 @@ AI model platforms and relay services with independent account systems, dedicate
 | Router Park | Independent AI relay platform with model APIs and a developer forum. | [Website](https://routerpark.com/) |
 | GPT-GOD | Independent platform offering multi-model chat and APIs compatible with OpenAI and Anthropic. | [Website](https://gptgod.online/) |
 | NofxOne | AI model API platform with points-based usage and developer integration tools. | [Website](https://nofxone.com/) |
+| WorkBuddy | Tencent’s AI assistant for documents, data analysis and routine office tasks. | [Website](https://www.workbuddy.cn/) |
 
 ## ❤️ Recommended Sponsored Sites
 

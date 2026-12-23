@@ -1,10 +1,59 @@
 import { act, renderHook } from "@testing-library/react"
-import { expect, it } from "vitest"
+import { assert, expect, it } from "vitest"
 
 import { DIALOG_MODES } from "~/constants/dialogModes"
 import { SITE_TYPES } from "~/constants/siteType"
 import { useAccountDialogDraft } from "~/features/AccountManagement/components/AccountDialog/form/useAccountDialogDraft"
+import { accountPresentation } from "~/services/accounts/accountStorage/accountPresentation"
+import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
+import { validateAndSaveAccount } from "~/services/accounts/editing/accountCreation"
 import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
+
+it("keeps custom links editable on other sites but never saves them after switching to WorkBuddy", async () => {
+  const url = "https://www.workbuddy.cn"
+  const { result } = renderHook(() =>
+    useAccountDialogDraft({ mode: DIALOG_MODES.ADD, url }),
+  )
+  const customCheckIn = {
+    url: "https://other.example/check-in",
+    redeemUrl: "https://other.example/redeem",
+    openRedeemWithCheckIn: true,
+  }
+  act(() => result.current.changeSiteTypeDraft(SITE_TYPES.NEW_API))
+  act(() => result.current.setCheckIn(buildCheckInConfig({ customCheckIn })))
+  act(() => result.current.changeSiteTypeDraft(SITE_TYPES.WORKBUDDY))
+  act(() => result.current.changeSiteTypeDraft(SITE_TYPES.NEW_API))
+  expect(result.current.draft.checkIn.customCheckIn).toEqual(customCheckIn)
+
+  act(() => result.current.changeSiteTypeDraft(SITE_TYPES.WORKBUDDY))
+  const { draft } = result.current
+  const saved = await validateAndSaveAccount({
+    ...draft,
+    url,
+    username: "Sky",
+    userId: "009",
+    cookieAuthSessionCookie: "session=domestic",
+    checkInConfig: draft.checkIn,
+    options: { deferDataRefresh: true, skipAutoProvisionKeyOnAccountAdd: true },
+  })
+  expect(saved.success).toBe(true)
+  const account = await accountQueries.getAccountById(saved.accountId!)
+  assert(account)
+  expect(account.site_type).toBe(SITE_TYPES.WORKBUDDY)
+  expect(account.checkIn.customCheckIn).toBeUndefined()
+
+  // An existing draft account with stale links must not expose them on its row.
+  const stale = { ...account, checkIn: { ...account.checkIn, customCheckIn } }
+  expect(
+    accountPresentation.convertToDisplayData(stale).checkIn?.customCheckIn,
+  ).toBeUndefined()
+  expect(
+    accountPresentation.convertToDisplayData({
+      ...stale,
+      site_type: SITE_TYPES.NEW_API,
+    }).checkIn?.customCheckIn,
+  ).toMatchObject(customCheckIn)
+})
 
 it("clears NanoGPT paired credentials when switching to a different provider", () => {
   const { result } = renderHook(() =>

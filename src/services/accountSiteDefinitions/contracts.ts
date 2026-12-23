@@ -75,6 +75,7 @@ export const ACCOUNT_SITE_ADAPTER_FAMILIES = {
   Refable: "refable",
   Midcode: "midcode",
   Nofxone: "nofxone",
+  WorkBuddy: "workbuddy",
   RouterPark: "routerpark",
   Unsupported: "unsupported",
 } as const
@@ -177,6 +178,8 @@ export interface AccountSiteDefinitionOnboardingMetadata {
   displayName?: string
   /** Offer the console login when detection cannot confirm a browser identity. */
   offerLoginOnMissingIdentity?: boolean
+  /** Personal balance readers have no gateway keys, check-in or monetary settings. */
+  balanceOnly?: boolean
   accountForm?: {
     fixedSiteUrl?: string
     defaultSiteName?: string

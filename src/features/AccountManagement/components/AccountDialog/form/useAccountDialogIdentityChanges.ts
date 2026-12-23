@@ -19,6 +19,7 @@ import { isAccountAuthType } from "~/features/AccountManagement/utils/accountAut
 import { normalizeAccountIdentity } from "~/services/accounts/identity/accountIdentity"
 import { invalidateCheckInDiscovery } from "~/services/checkin/autoCheckin/state"
 import { AuthTypeEnum } from "~/types"
+import { hasSameHttpOrigin } from "~/utils/core/urlParsing"
 
 type IdentityChanges = {
   draftModel: ReturnType<typeof useAccountDialogDraft>
@@ -104,8 +105,12 @@ export function useAccountDialogIdentityChanges({
       resetCheckInRedetection()
       notifyOpenRouterUrlChange(value)
       if (selectedSiteUrlRef.current.trim() !== value.trim()) {
+        const sameOrigin = hasSameHttpOrigin(selectedSiteUrlRef.current, value)
         setDraft((prev) => ({
           ...prev,
+          cookieAuthSessionCookie: sameOrigin
+            ? prev.cookieAuthSessionCookie
+            : "",
           checkIn: invalidateCheckInDiscovery(prev.checkIn, {
             siteUrlChanged: true,
           }),

@@ -144,7 +144,7 @@ export function SiteInfoHealthIndicator({
           )}
         </div>
       }
-      position="right"
+      position="top-start"
     >
       <IconButton
         variant="ghost"

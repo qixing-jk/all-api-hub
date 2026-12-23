@@ -212,7 +212,7 @@ async function createPreviewSession(
     if (id === SCENARIO.MIXED) {
       const count = preview.getByRole("status")
       await expect(count).toContainText(
-        "65/65 scenarios loaded · 79 cards · 49/49 applicable sites · 0 missing · 0 failed · 9 not applicable",
+        "65/65 scenarios loaded · 79 cards · 49/49 applicable sites · 0 missing · 0 failed · 10 not applicable",
       )
     }
   }
@@ -1370,7 +1370,7 @@ test("locks and restores a sixth group across workbench display settings", async
   await page.setViewportSize({ width: 390, height: 900 })
   const toggle = directory.getByRole("button", { name: /Site directory/ })
   await toggle.click()
-  await directory.getByRole("button", { name: "No cards (9)" }).press("Enter")
+  await directory.getByRole("button", { name: "No cards (10)" }).press("Enter")
   await expect(toggle).toBeFocused()
   await expect(cards).toHaveCount(0)
   await expect(preview.getByText(/Management only ·/)).toHaveCount(7)
@@ -1503,7 +1503,7 @@ test("navigates and searches the workbench across canvas widths", async ({
   const canvas = toolbar.locator("..")
   await expect(sample("route")).toBeVisible()
   await expect(
-    directory.getByRole("button", { name: "All (58)" }),
+    directory.getByRole("button", { name: "All (59)" }),
   ).toHaveAttribute("aria-pressed", "false")
   await capture("preset", search)
   const heading = sample("route").getByRole("heading", { level: 2 })

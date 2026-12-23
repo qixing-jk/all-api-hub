@@ -9,6 +9,10 @@ import {
   getAccountSiteProductProfile,
   isAccountAuthTypeAllowed,
 } from "~/services/accounts/accountSiteProfile"
+import {
+  ACCOUNT_COOKIE_SOURCES,
+  allowsAccountCookieOrigin,
+} from "~/services/accountSiteDefinitions/registry"
 import { parseDecimal } from "~/services/amounts/decimal"
 import type { AccountLoginMethodDefinition } from "~/services/apiAdapters/contracts/accountLogin"
 import { AuthTypeEnum } from "~/types"
@@ -136,6 +140,20 @@ export function getAccountFormIssues({
     issues.push({
       field: ACCOUNT_FORM_FIELDS.REFRESH_TOKEN,
       kind: ACCOUNT_FORM_ISSUE_KINDS.MISSING,
+    })
+  if (
+    authType === AuthTypeEnum.Cookie &&
+    !allowsAccountCookieOrigin(
+      normalizedSiteType,
+      url,
+      cookieAuthSessionCookie?.trim()
+        ? ACCOUNT_COOKIE_SOURCES.Stored
+        : ACCOUNT_COOKIE_SOURCES.Browser,
+    )
+  )
+    issues.push({
+      field: ACCOUNT_FORM_FIELDS.COOKIE,
+      kind: ACCOUNT_FORM_ISSUE_KINDS.INVALID,
     })
   if (
     authType === AuthTypeEnum.Cookie &&

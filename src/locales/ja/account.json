@@ -277,6 +277,7 @@
   "financial": {
     "activityHeading": "本日の収支",
     "activitySources": "収支の記録と出所",
+    "addOn": "購入ポイント",
     "allocatedTokens": "キーに割り当てた Token",
     "allowance": "残り利用枠",
     "allowanceExplanation": {
@@ -333,6 +334,7 @@
       "wrongPeriod": "データの集計期間が一致しません"
     },
     "expires": "有効期限：{{date}}",
+    "expiringCredits": "うち次回失効分",
     "filteredSubtotal": "絞り込み結果の小計",
     "financialDetails": "財務明細",
     "fullDay": "終日",
@@ -345,6 +347,7 @@
     "manualSelection": "手入力残高を選択中です。以下にサイトの報告値を保持しています。",
     "mixedFunding": "複数の資金源",
     "mixedNature": "複数の残高種別",
+    "modelExclusive": "モデル専用ポイント",
     "noEstimate": "不明",
     "normalBalance": "通常残高",
     "observationReasons": {
@@ -362,6 +365,8 @@
     "olderRecord": "旧バージョンで記録された値",
     "pendingCharge": "未確定請求",
     "permanentBalance": "無期限クレジット",
+    "planBase": "プラン基本ポイント",
+    "planBonus": "プラン特典",
     "plansHeading": "プラン残量と利用状況",
     "poolTokens": "プール内 Token",
     "potentialDuplicates_other": "重複の可能性がある残高：{{count}} 件",
@@ -375,6 +380,7 @@
     "reserved": "予約済み",
     "resetsAt": "リセット日時",
     "restricted": "利用範囲に制限あり",
+    "reward": "報酬",
     "saved": "保存済み",
     "scopeUnknown": "利用範囲は未確認",
     "settled": "決済済み",
@@ -644,5 +650,10 @@
       "none": "アカウントソースはまだありません",
       "profile": "認証情報ソース"
     }
+  },
+  "workBuddy": {
+    "personalOnly": "WorkBuddy の個人アカウントに切り替えて再試行してください。",
+    "summaryUnavailable": "WorkBuddy のポイントを取得できません。後でもう一度更新してください。",
+    "unit_other": "ポイント"
   }
 }

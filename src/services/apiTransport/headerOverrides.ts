@@ -208,7 +208,11 @@ export async function fetchWithHeaderOverrides(
         ...init,
         headers,
         credentials: "omit" as const,
-        redirect: "error" as const,
+        // A caller may inspect a blocked redirect, but credentials must never follow it.
+        redirect:
+          init?.redirect === "manual"
+            ? ("manual" as const)
+            : ("error" as const),
       }
     : hasOverrides || requestOrigin
       ? { ...init, headers, redirect: "error" as const }

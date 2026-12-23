@@ -293,6 +293,7 @@
   "financial": {
     "activityHeading": "Heutige Umsätze",
     "activitySources": "Ausgaben und Einnahmen im Detail",
+    "addOn": "Gekaufte Punkte",
     "allocatedTokens": "Token auf Schlüsseln",
     "allowance": "Verbleibendes Kontingent",
     "allowanceExplanation": {
@@ -351,6 +352,7 @@
       "wrongPeriod": "Die Daten gehören zu einem anderen Berichtszeitraum"
     },
     "expires": "Läuft ab: {{date}}",
+    "expiringCredits": "Davon als Nächstes fällig",
     "filteredSubtotal": "Gefilterte Zwischensummen",
     "financialDetails": "Finanzdetails",
     "fullDay": "Ganztägig",
@@ -363,6 +365,7 @@
     "manualSelection": "Manueller Kontostand ausgewählt; gemeldete Anbieterwerte bleiben unten erhalten.",
     "mixedFunding": "Gemischte Finanzierungsquellen",
     "mixedNature": "Gemischte Guthabenarten",
+    "modelExclusive": "Modellspezifische Punkte",
     "noEstimate": "k. A.",
     "normalBalance": "Reguläres Guthaben",
     "observationReasons": {
@@ -380,6 +383,8 @@
     "olderRecord": "Von einer älteren Version aufgezeichnet",
     "pendingCharge": "Ausstehende Gebühren",
     "permanentBalance": "Unbefristetes Guthaben",
+    "planBase": "Basistarif",
+    "planBonus": "Tarifbonus",
     "plansHeading": "Tarifkontingente",
     "poolTokens": "Token-Pool",
     "potentialDuplicates_one": "Möglicherweise doppelte Guthaben: {{count}}",
@@ -394,6 +399,7 @@
     "reserved": "Reserviert",
     "resetsAt": "Zurücksetzung am",
     "restricted": "Nutzungsbeschränkungen gelten",
+    "reward": "Prämien",
     "saved": "Gespeichert",
     "scopeUnknown": "Nutzungsumfang ungeprüft",
     "settled": "Abgerechnet",
@@ -676,5 +682,11 @@
       "none": "Noch keine Kontoquellen",
       "profile": "Anmeldeinformationsquellen"
     }
+  },
+  "workBuddy": {
+    "personalOnly": "Wechsle zu deinem persönlichen WorkBuddy-Konto und versuche es erneut.",
+    "summaryUnavailable": "WorkBuddy-Punkte konnten nicht geladen werden. Versuche es später erneut.",
+    "unit_one": "Punkt",
+    "unit_other": "Punkte"
   }
 }
