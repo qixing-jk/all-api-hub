@@ -151,7 +151,9 @@ export function createAgentRouterProvider(
         // Uncertainty describes the mutation outcome; the cause still decides
         // whether unattended retries can help. A WAF challenge requires action.
         const reasonCode =
-          failureReason ?? AUTO_CHECKIN_SKIP_REASON.CHECKIN_UNCONFIRMED
+          result.reason === BROWSER_LOGIN_FAILURE_REASONS.AuthorizationTimeout
+            ? AUTO_CHECKIN_SKIP_REASON.MUTATION_OUTCOME_UNKNOWN
+            : (failureReason ?? AUTO_CHECKIN_SKIP_REASON.CHECKIN_UNCONFIRMED)
         return {
           status: CHECKIN_RESULT_STATUS.UNCERTAIN,
           reasonCode,

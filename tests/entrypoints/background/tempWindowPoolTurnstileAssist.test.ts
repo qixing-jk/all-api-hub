@@ -932,7 +932,7 @@ describe("tempWindowPool Turnstile assist turns", () => {
   it.each(["before", "lookup", "window", "tab"])(
     "stops focusing as soon as authorization ends (%s)",
     async (phase) => {
-      const reserveManualWait = vi.fn()
+      const reserveManualWait = vi.fn(() => Date.now() + 45_000)
       const login = {
         tabId: 304,
         ownerWindowId: phase === "lookup" ? undefined : 999,
@@ -959,9 +959,12 @@ describe("tempWindowPool Turnstile assist turns", () => {
         windowsUpdateMock.mockReturnValueOnce(focus.promise)
       if (phase === "tab") tabsUpdateMock.mockReturnValueOnce(focus.promise)
       const result = assist.present("login", { forceFocus: true })
-      await vi.advanceTimersByTimeAsync(11)
+      await vi.advanceTimersByTimeAsync(45_001)
       focus.resolve()
-      await expect(result).resolves.toMatchObject({ presented: false })
+      await expect(result).resolves.toMatchObject({
+        presented: false,
+        reason: "missing_context",
+      })
       expect(windowsUpdateMock).toHaveBeenCalledTimes(
         phase === "before" || phase === "lookup" ? 0 : 1,
       )
@@ -972,9 +975,35 @@ describe("tempWindowPool Turnstile assist turns", () => {
     },
   )
 
+  it.each(["provider", "removed", "replaced"])(
+    "stops a pending site Open when the context changes (%s)",
+    async (phase) => {
+      const reserveManualWait = vi.fn()
+      const login = { tabId: 304, ownerWindowId: 999, reserveManualWait }
+      let current: typeof login | undefined = login
+      const assist = createTempContextTurnstileAssist({
+        getRequestContext: () => current,
+        hasTab: () => true,
+      })
+      windowsUpdateMock.mockImplementationOnce(async () => {
+        if (phase === "provider")
+          Object.assign(login, {
+            authorization: { deadline: Date.now() + 45_000 },
+          })
+        else current = phase === "removed" ? undefined : { ...login }
+      })
+      await expect(
+        assist.present("login", { forceFocus: true }),
+      ).resolves.toMatchObject({ presented: false })
+      expect(tabsUpdateMock).not.toHaveBeenCalled()
+      expect(reserveManualWait).not.toHaveBeenCalled()
+    },
+  )
+
   it("activates the waiting tab when no owning window is available", async () => {
+    const tab = { tabId: 304 }
     const assist = createTempContextTurnstileAssist({
-      getRequestContext: () => ({ tabId: 304 }),
+      getRequestContext: () => tab,
       hasTab: () => true,
     })
     await expect(

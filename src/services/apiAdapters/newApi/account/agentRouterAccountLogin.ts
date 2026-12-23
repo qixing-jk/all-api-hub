@@ -57,6 +57,8 @@ export function createAgentRouterOAuthFlow(
     authorizationGuard: {
       ...flow.authorizationGuard,
       reminder,
+      // A fresh login can grant today's check-in before the callback is seen.
+      approvalMayCheckIn: reminder?.checkIn,
       isLoginPage:
         provider === ACCOUNT_LOGIN_PROVIDERS.LinuxDo
           ? (url) =>

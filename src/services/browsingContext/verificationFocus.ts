@@ -10,7 +10,7 @@ export async function focusVerificationWindow(
   const { authorization, tabId } = context
   let deadline = authorization?.deadline
   const active = () =>
-    deadline === undefined || (Date.now() < deadline && isCurrent())
+    isCurrent() && (deadline === undefined || Date.now() < deadline)
   if (authorization) {
     if (!active()) return
     // A live Open grants one bounded wait even if the browser is slow or

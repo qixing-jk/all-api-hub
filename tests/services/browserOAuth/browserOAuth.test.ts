@@ -2581,6 +2581,8 @@ describe("browser OAuth context", () => {
     "persistent",
     "cancelled",
     "lost reply",
+    "lost check-in reply",
+    "missing check-in callback",
     "late",
     "login",
     "unknown",
@@ -2591,7 +2593,13 @@ describe("browser OAuth context", () => {
     "keeps AgentRouter Linux DO approval pending behind verification (%s)",
     async (scenario) => {
       vi.useFakeTimers()
-      const flow = createAgentRouterOAuthFlow(ACCOUNT_LOGIN_PROVIDERS.LinuxDo)
+      const missingCallback =
+        scenario === "lost check-in reply" ||
+        scenario === "missing check-in callback"
+      const flow = createAgentRouterOAuthFlow(ACCOUNT_LOGIN_PROVIDERS.LinuxDo, {
+        account: "17",
+        checkIn: scenario !== "lost reply",
+      })
       const reminder = vi.fn().mockResolvedValue({ presented: true })
       setLoginVerificationPresenter(reminder)
       const authorize =
@@ -2605,7 +2613,7 @@ describe("browser OAuth context", () => {
               ...loginTab,
               url: !clicked
                 ? authorize
-                : scenario === "lost reply"
+                : scenario === "lost reply" || missingCallback
                   ? `${authorize}&from=redirect`
                   : `${origin}/console/token`,
             },
@@ -2618,7 +2626,7 @@ describe("browser OAuth context", () => {
           if (message.action === flow.authorizationInteraction!.action) {
             consent()
             clicked = true
-            if (scenario === "lost reply")
+            if (scenario === "lost reply" || scenario === "lost check-in reply")
               throw new Error(
                 "The message port closed before a response was received.",
               )
@@ -2721,12 +2729,20 @@ describe("browser OAuth context", () => {
         tabUpdatedListeners.at(-1)?.(11, {}, tab)
       }
       const shouldClick =
-        opened || scenario === "cleared" || scenario === "lost reply"
+        opened ||
+        scenario === "cleared" ||
+        scenario === "lost reply" ||
+        missingCallback
       if (shouldClick) authorizationClearance.resolve()
       await vi.advanceTimersByTimeAsync(40_000)
       expect.soft(consent).toHaveBeenCalledTimes(shouldClick ? 1 : 0)
       if (scenario === "cancelled")
         await expect(result).resolves.toMatchObject({ status: "cancelled" })
+      else if (missingCallback)
+        await expect(result).resolves.toMatchObject({
+          status: "uncertain",
+          reason: "authorization_timeout",
+        })
       else if (scenario === "cleared" || opened)
         await expect(result).resolves.toMatchObject({
           status: "authenticated",

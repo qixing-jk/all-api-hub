@@ -221,7 +221,9 @@ export function createTempContextTurnstileAssist({
       const authorization = context.authorization
       const opened = await focusVerificationWindow(
         context,
-        () => getRequestContext(normalized)?.authorization === authorization,
+        () =>
+          getRequestContext(normalized) === context &&
+          context.authorization === authorization,
       )
       if (!opened)
         return { presented: false as const, reason: "missing_context" as const }

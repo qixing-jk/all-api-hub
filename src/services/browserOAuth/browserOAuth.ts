@@ -68,6 +68,7 @@ export interface BrowserOAuthFlow<Evidence> {
   authorizationGuard: {
     provider: string
     reminder?: AuthorizationReminder
+    approvalMayCheckIn?: boolean
     isAuthorizationRedirect?(url: URL): boolean
     isLoginPage?(url: URL): boolean
   }
@@ -215,6 +216,11 @@ async function waitForAuthorization<Evidence>(
     },
   })
   if (!timeout) return
+  if (approvalSent && guard.approvalMayCheckIn)
+    return {
+      status: BROWSER_OAUTH_STATUS.Uncertain,
+      reason: BROWSER_LOGIN_FAILURE_REASONS.AuthorizationTimeout,
+    }
   if (!timeout.verification && !guard.isLoginPage) throw timeout.error
   return {
     status: BROWSER_OAUTH_STATUS.InteractionRequired,

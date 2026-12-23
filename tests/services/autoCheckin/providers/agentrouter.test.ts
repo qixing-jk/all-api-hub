@@ -10,7 +10,10 @@ import { BROWSER_OAUTH_STATUS } from "~/constants/browserOAuth"
 import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import { SITE_TYPES } from "~/constants/siteType"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
-import { canAutomaticallyRetryCheckinResult } from "~/services/checkin/autoCheckin/execution/resultPolicy"
+import {
+  canAutomaticallyRetryCheckinResult,
+  canManuallyRetryCheckinResult,
+} from "~/services/checkin/autoCheckin/execution/resultPolicy"
 import {
   agentRouterProvider,
   createAgentRouterProvider,
@@ -129,6 +132,37 @@ describe("AgentRouter login check-in", () => {
       ).toBe(false)
     },
   )
+
+  it("does not queue or offer a new login after an unconfirmed consent submission", async () => {
+    const { provider, authenticate } = setup()
+    authenticate.mockResolvedValue({
+      status: BROWSER_OAUTH_STATUS.Uncertain,
+      reason: BROWSER_LOGIN_FAILURE_REASONS.AuthorizationTimeout,
+    })
+    const result = await provider.checkIn(
+      account(ACCOUNT_LOGIN_PROVIDERS.LinuxDo),
+      context,
+    )
+    expect(result).toMatchObject({
+      status: "uncertain",
+      reasonCode: "mutation_outcome_unknown",
+      messageKey: "autoCheckin:skipReasons.mutation_outcome_unknown",
+    })
+    const methodId = AUTO_CHECKIN_METHOD_IDS.AgentRouterLoginCheckIn
+    expect(canAutomaticallyRetryCheckinResult(result, methodId)).toBe(false)
+    expect(
+      canManuallyRetryCheckinResult({
+        accountId: "17",
+        accountName: "member",
+        timestamp: 1,
+        methodId,
+        status: "uncertain",
+        reconciliation: "unavailable",
+        reasonCode: result.reasonCode,
+        messageKey: result.messageKey,
+      }),
+    ).toBe(false)
+  })
 
   it("explains that the check-in stopped before third-party authorization", async () => {
     const { provider, authenticate } = setup()
