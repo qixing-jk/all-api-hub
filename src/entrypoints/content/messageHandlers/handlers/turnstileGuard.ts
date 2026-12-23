@@ -42,8 +42,9 @@ const logger = createLogger("TurnstileGuardHandler")
 /**
  * Handle Turnstile token wait requests.
  *
- * New API can opt into its same-origin sign-in widget. Otherwise the existing
- * Turnstile wait owns the tab, including pre-trigger and page API handling.
+ * New API can opt into its same-origin sign-in widget. timeoutMs bounds the
+ * initial Turnstile wait only. Cap, automatic progress and user assistance
+ * have their own budgets, so it is not an end-to-end deadline.
  */
 export function handleWaitForTurnstileToken(
   request: WaitForTurnstileTokenRequest,
@@ -64,18 +65,23 @@ export function handleWaitForTurnstileToken(
                 readAssistedPageToken(userAssist, false),
             })
           : undefined
-      const result =
-        cap ??
-        (await waitForTurnstileToken({
-          requestId: request.requestId,
-          timeoutMs: request.timeoutMs,
-          preTrigger: request.preTrigger,
-          ...(request.expectTurnstile === true
-            ? { expectTurnstile: true }
-            : {}),
-          allowManualVerification: request.allowManualVerification,
-          userAssist,
-        }))
+      // A tokenless Cap has not sent a claim. Allow the normal Turnstile API
+      // to run, without a second reminder or losing the Cap failure reason.
+      const proof = cap?.token
+        ? cap
+        : await waitForTurnstileToken({
+            requestId: request.requestId,
+            timeoutMs: request.timeoutMs,
+            preTrigger: request.preTrigger,
+            ...(request.expectTurnstile === true
+              ? { expectTurnstile: true }
+              : {}),
+            allowManualVerification: cap
+              ? false
+              : request.allowManualVerification,
+            userAssist,
+          })
+      const result = cap && !proof.token ? cap : proof
 
       logger.debug("Turnstile token wait completed", {
         requestId: request.requestId ?? null,

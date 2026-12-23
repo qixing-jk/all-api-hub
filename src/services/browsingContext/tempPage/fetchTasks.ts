@@ -464,6 +464,14 @@ export async function executeTempWindowTurnstileFetch(
         success: false,
         error: TURNSTILE_TOKEN_UNAVAILABLE_ERROR,
         turnstile,
+        ...(turnstile.provider === PAGE_VERIFICATION_PROVIDERS.Cap
+          ? {
+              transportLifecycle: {
+                upstreamRequestDispatched: false,
+                upstreamResponseReceived: false,
+              },
+            }
+          : {}),
         ...(resolvedPageUrl !== pageUrl ? { pageUrl: resolvedPageUrl } : {}),
       })
       trackTempWindowFetchCompleted({

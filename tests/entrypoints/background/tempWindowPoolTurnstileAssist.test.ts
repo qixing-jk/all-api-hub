@@ -419,7 +419,10 @@ describe("tempWindowPool Turnstile assist turns", () => {
       .map(([windowId]) => windowId)
   }
 
-  async function startCapReplay(beforeFetchDispatch: () => Promise<void>) {
+  async function startCapReplay(
+    beforeFetchDispatch: () => Promise<void>,
+    token: string | null = "fixture",
+  ) {
     const origin = "https://example.invalid"
     const respond = vi.fn()
     const pending = fetchFromPool(
@@ -448,12 +451,30 @@ describe("tempWindowPool Turnstile assist turns", () => {
     contentWaits.get(tabId)!.resolve({
       success: true,
       provider: PAGE_VERIFICATION_PROVIDERS.Cap,
-      status: TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained,
-      token: "fixture",
+      status: token
+        ? TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained
+        : TEMP_WINDOW_TURNSTILE_STATUSES.Timeout,
+      token,
       detection: { hasTurnstile: false },
     })
     return { pending, respond }
   }
+
+  it("reports no upstream dispatch when sign-in Cap times out without proof", async () => {
+    const beforeFetchDispatch = vi.fn()
+    const { pending, respond } = await startCapReplay(beforeFetchDispatch, null)
+    await pending
+    expect(beforeFetchDispatch).not.toHaveBeenCalled()
+    expect(respond).toHaveBeenCalledWith(
+      expect.objectContaining({
+        success: false,
+        transportLifecycle: {
+          upstreamRequestDispatched: false,
+          upstreamResponseReceived: false,
+        },
+      }),
+    )
+  })
 
   it.each([true, false])(
     "binds Cap to the admitted replay time even if the tab reply is lost (reply=%s)",

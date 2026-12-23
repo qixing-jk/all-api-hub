@@ -255,13 +255,15 @@ async function runAssistedAttempt(input: {
   assistedParams: AssistedParams
   beforeFetchDispatch?: () => Promise<void>
   useIncognito: boolean
+  turnstileOnly?: boolean
   responseMessage: string
 }): Promise<AssistedAttempt> {
   const request = {
     ...input.assistedParams,
-    allowManualVerification: await resolveVerificationContinuation(
-      input.account.checkIn ?? {},
-    ),
+    ...(input.turnstileOnly ? { allowSignInCap: false } : {}),
+    allowManualVerification: input.turnstileOnly
+      ? false
+      : await resolveVerificationContinuation(input.account.checkIn ?? {}),
     ...(input.useIncognito ? { useIncognito: true } : {}),
   }
   // The account may have changed while the user was completing verification.
@@ -352,14 +354,21 @@ async function runAssistedAttempt(input: {
 
 /** A confirmed outcome or a replay response is stronger than a missing-widget failure. */
 function hasDecisiveAssistedResult(attempt: AssistedAttempt): boolean {
+  const { result, response } = attempt
+  if (result.status !== CHECKIN_RESULT_STATUS.FAILED || response?.success)
+    return true
+  const verification = response?.turnstile
+  if (verification?.provider === PAGE_VERIFICATION_PROVIDERS.Cap) {
+    // Only the tokenless timeout path proves that no claim was dispatched.
+    return (
+      verification.status !== TEMP_WINDOW_TURNSTILE_STATUSES.Timeout ||
+      verification.replayDispatchedAt !== undefined ||
+      response?.transportLifecycle?.upstreamRequestDispatched !== false
+    )
+  }
   return (
-    attempt.result.status !== CHECKIN_RESULT_STATUS.FAILED ||
-    attempt.response?.success === true ||
-    attempt.response?.turnstile?.provider === PAGE_VERIFICATION_PROVIDERS.Cap ||
-    attempt.response?.turnstile?.status ===
-      TEMP_WINDOW_TURNSTILE_STATUSES.ManualRequired ||
-    attempt.response?.turnstile?.status ===
-      TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained
+    verification?.status === TEMP_WINDOW_TURNSTILE_STATUSES.ManualRequired ||
+    verification?.status === TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained
   )
 }
 
@@ -449,6 +458,10 @@ export async function resolveAssistedCheckinResult(params: {
   const fallback = await runAssistedAttempt({
     ...attemptInput,
     useIncognito: !useIncognito,
+    // A proven pre-dispatch Cap timeout permits the original regular-context
+    // Turnstile path, never a second Cap activation or verification reminder.
+    turnstileOnly:
+      initial.response.turnstile?.provider === PAGE_VERIFICATION_PROVIDERS.Cap,
   })
   if (hasDecisiveAssistedResult(fallback)) return fallback.result
   // Retain the actionable message, but only the last attempt can supply final evidence.

@@ -4802,7 +4802,7 @@ describe("newApiProvider", () => {
       expect(tempWindowTurnstileFetch).not.toHaveBeenCalled()
     })
 
-    it("does not start another verification when an incognito Cap control stalls", async () => {
+    it("does not retry a stalled incognito Cap when dispatch evidence is missing", async () => {
       vi.mocked(newApiFamilyRequests.envelope).mockResolvedValueOnce({
         success: false,
         message: "Turnstile token is empty",
@@ -4820,6 +4820,41 @@ describe("newApiProvider", () => {
       const result = await checkInForTest(mockAccount)
       expect(tempWindowTurnstileFetch).toHaveBeenCalledOnce()
       expect(result.reasonCode).toBe("manual_verification_required")
+    })
+
+    it("tries regular Turnstile without another Cap or reminder after a proven pre-dispatch timeout", async () => {
+      vi.mocked(newApiFamilyRequests.envelope).mockResolvedValueOnce({
+        success: false,
+        message: "Turnstile token is empty",
+        data: null,
+      })
+      vi.mocked(isAllowedIncognitoAccess).mockResolvedValue(true)
+      vi.mocked(tempWindowTurnstileFetch)
+        .mockResolvedValueOnce({
+          success: false,
+          transportLifecycle: {
+            upstreamRequestDispatched: false,
+            upstreamResponseReceived: false,
+          },
+          turnstile: {
+            provider: PAGE_VERIFICATION_PROVIDERS.Cap,
+            status: TEMP_WINDOW_TURNSTILE_STATUSES.Timeout,
+            hasTurnstile: false,
+          },
+        })
+        .mockResolvedValueOnce({
+          success: true,
+          data: { success: true, message: "Check-in successful" },
+          turnstile: { status: "token_obtained", hasTurnstile: true },
+        })
+      const result = await checkInForTest(mockAccount)
+      expect(result.status).toBe("success")
+      expect(tempWindowTurnstileFetch).toHaveBeenCalledTimes(2)
+      const [first, second] = vi.mocked(tempWindowTurnstileFetch).mock.calls
+      expect(first?.[0].useIncognito).toBe(true)
+      expect(second?.[0].useIncognito).not.toBe(true)
+      expect(second?.[0].allowSignInCap).toBe(false)
+      expect(second?.[0].allowManualVerification).toBe(false)
     })
 
     it("captures an existing Turnstile token without clicking a native submission control", async () => {

@@ -44,25 +44,23 @@ export async function waitForSignInCap(
   // No Cap attempt means the ordinary Turnstile wait and context fallback apply.
   const widget = initial?.length === 1 ? initial[0] : undefined
   if (!widget || capWidget.state(widget) === capWidget.verified) return
-  const readTurnstile = async (): Promise<
-    TurnstileTokenWaitResult | undefined
-  > => {
-    const token =
-      readTurnstileTokenFromDom() ?? (await params.readTurnstilePageToken())
-    if (token)
-      return {
-        detection: detectTurnstileWidget(),
-        status: TURNSTILE_TOKEN_WAIT_STATUSES.TokenObtained,
-        token,
-      }
-  }
-  const ready = await readTurnstile()
-  if (ready) return ready
+  const ready =
+    readTurnstileTokenFromDom() ??
+    (await params.readTurnstilePageToken()) ??
+    readTurnstileTokenFromDom()
+  if (ready)
+    return {
+      detection: detectTurnstileWidget(),
+      status: TURNSTILE_TOKEN_WAIT_STATUSES.TokenObtained,
+      token: ready,
+    }
   const observed = observeProofWidgets(capWidget, () => {
     const current = widgets()
     return current.length === 1 && current[0] === widget ? current : []
   })
-  if (!observed?.isPending()) return
+  // The same widget may have finished during the page read. The completion
+  // waiter samples its state before activation, but must never take a replacement.
+  if (!observed) return
   const result = await waitForVerificationCompletion(observed, params)
   const current = widgets()
   const provider = PAGE_VERIFICATION_PROVIDERS.Cap
@@ -83,17 +81,13 @@ export async function waitForSignInCap(
         status: TURNSTILE_TOKEN_WAIT_STATUSES.TokenObtained,
       }
   }
-  // A proof may have arrived while Cap was pending. Only read it passively,
-  // without starting a second challenge or extending the reminder window.
-  return (
-    (await readTurnstile()) ?? {
-      provider,
-      detection,
-      token: null,
-      status:
-        params.allowManualVerification === false
-          ? TURNSTILE_TOKEN_WAIT_STATUSES.ManualRequired
-          : TURNSTILE_TOKEN_WAIT_STATUSES.Timeout,
-    }
-  )
+  return {
+    provider,
+    detection,
+    token: null,
+    status:
+      params.allowManualVerification === false
+        ? TURNSTILE_TOKEN_WAIT_STATUSES.ManualRequired
+        : TURNSTILE_TOKEN_WAIT_STATUSES.Timeout,
+  }
 }

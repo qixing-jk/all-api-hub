@@ -129,6 +129,60 @@ describe("New API sign-in verification", () => {
     expect(replacement).not.toHaveBeenCalled()
   })
 
+  it.each(["cap", "turnstile"])(
+    "keeps %s proof that appears during the passive page read",
+    async (provider) => {
+      const { start, panel, field } = mountWidget()
+      vi.mocked(sendRuntimeMessage).mockImplementationOnce(async () => {
+        if (provider === "cap") {
+          field.value = "fresh"
+          panel.dataset.state = "done"
+        } else {
+          document.body.insertAdjacentHTML(
+            "beforeend",
+            '<input name="cf-turnstile-response" value="fresh">',
+          )
+        }
+        return { success: true, token: null }
+      })
+      const response = waitForProof()
+      await vi.advanceTimersByTimeAsync(500)
+      expect(start).not.toHaveBeenCalled()
+      expect(response).toHaveBeenCalledWith(
+        expect.objectContaining({
+          ...(provider === "cap" ? { provider } : {}),
+          status: "token_obtained",
+          token: "fresh",
+        }),
+      )
+    },
+  )
+
+  it("lets a detected Turnstile execute after a tokenless Cap attempt", async () => {
+    const { start, panel } = mountWidget()
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      '<div class="cf-turnstile"></div>',
+    )
+    vi.mocked(sendRuntimeMessage).mockImplementation(async (message) => ({
+      success: true,
+      token: (message as { allowExecute?: boolean }).allowExecute
+        ? "executed"
+        : null,
+    }))
+    const response = waitForProof()
+    await vi.advanceTimersByTimeAsync(250)
+    panel.dataset.state = "error"
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(start).toHaveBeenCalledOnce()
+    expect(response).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "token_obtained", token: "executed" }),
+    )
+    expect(response).not.toHaveBeenCalledWith(
+      expect.objectContaining({ provider: "cap" }),
+    )
+  })
+
   it.each([
     ["completed", "page-only"],
     ["completed", null],
