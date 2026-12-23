@@ -118,25 +118,23 @@ function buildKeyOptions(
     options.map(({ plain }) => visibleOptionLabel(plain)),
   )
   const counts = new Map<string, number>()
-  const labels = options.map(({ plain, named }) => {
+  const candidates = options.map(({ plain, named, value, identity }) => {
     const visible = visibleOptionLabel(named)
     const label = reserved.has(visible) ? plain : named
     reserved.add(visible)
     const key = visibleOptionLabel(label)
     counts.set(key, (counts.get(key) ?? 0) + 1)
-    return label
+    return { value, identity, named, label, key }
   })
 
   // Even plain options can coincide. Keep the alias and prefix a non-secret
   // identifier, reserving generated labels against literal provider text too.
-  return options.map(({ value, identity, named }, index) => {
-    let label = labels[index]
-    if (counts.get(visibleOptionLabel(label)) !== 1) {
-      label = `#${identity} · ${named}`
-      while (reserved.has(visibleOptionLabel(label))) label = `#${label}`
-      reserved.add(visibleOptionLabel(label))
-    }
-    return { value, label }
+  return candidates.map(({ value, identity, named, label, key }) => {
+    if (counts.get(key) === 1) return { value, label }
+    let unique = `#${identity} · ${named}`
+    while (reserved.has(visibleOptionLabel(unique))) unique = `#${unique}`
+    reserved.add(visibleOptionLabel(unique))
+    return { value, label: unique }
   })
 }
 
