@@ -16,6 +16,8 @@ import {
 } from "~~/e2e/utils/modelListDisclosure"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 
+test.use({ contextOptions: { hasTouch: true } })
+
 test("preserves RightCode channel offers and distinguishes missing from zero request prices", async ({
   context,
   page,
@@ -29,6 +31,17 @@ test("preserves RightCode channel offers and distinguishes missing from zero req
   await page.emulateMedia({ reducedMotion: "reduce" })
   const baseUrl = "https://rightcode.example.com"
   const model = "channel-choice"
+  const cachedModel = (id: number, input: number, output: number) => ({
+    model_id: id,
+    name: "cache-choice",
+    billing_mode: "token",
+    effective_price_config: {
+      input_price: input,
+      output_price: output,
+      cache_read_input_price: 0,
+      cache_creation_input_price: 3,
+    },
+  })
   await context.route(`${baseUrl}/**`, (route) => {
     if (new URL(route.request().url()).pathname !== "/models/effective")
       return route.fulfill({ json: {} })
@@ -66,6 +79,7 @@ test("preserves RightCode channel offers and distinguishes missing from zero req
                 billing_mode: "request",
                 effective_price_config: {},
               },
+              cachedModel(8, 1, 5),
             ],
           },
           {
@@ -87,6 +101,7 @@ test("preserves RightCode channel offers and distinguishes missing from zero req
                 billing_mode: "request",
                 effective_price_config: { request_price: 0 },
               },
+              cachedModel(9, 2, 2),
             ],
           },
           {
@@ -120,7 +135,7 @@ test("preserves RightCode channel offers and distinguishes missing from zero req
     page,
     extensionId,
     account: { accountId: "rightcode-prices" },
-    expectations: { totalModels: 4 },
+    expectations: { totalModels: 5 },
   })
   await openModelListEditor(page, "view")
   await page.getByRole("combobox", { name: "Price currency" }).click()
@@ -130,9 +145,79 @@ test("preserves RightCode channel offers and distinguishes missing from zero req
     .locator('[data-slot="card"]')
     .filter({ has: page.getByRole("heading", { name: model, exact: true }) })
   await expect(card.getByText("All routes (2)")).toBeVisible()
+  const inputRoute = card.getByRole("group", { name: "Input channel" })
+  const outputRoute = card.getByRole("group", { name: "Output channel" })
+  const legend = card.getByRole("button", { name: "Lowest rate icons" })
+  await legend.focus()
+  const explanation = page.getByRole("dialog", { name: "Lowest rate icons" })
+  await expect(explanation).toContainText("Input")
+  await expect(explanation).toContainText("Output")
+  await expect(explanation).toContainText(
+    "A dot (·) means there is no comparable rate.",
+  )
+  await legend.press("Escape")
+  await expect(explanation).toBeHidden()
+  const inputWinner = inputRoute.getByRole("button", { name: "Lowest · Input" })
+  await inputWinner.hover()
+  await expect(page.getByRole("dialog")).toContainText("$1.00/M")
+  await inputWinner.click()
+  await inputWinner.press("Escape")
+  await expect(
+    outputRoute.getByRole("button", { name: "Lowest · Output" }),
+  ).toBeVisible()
+  await expect(outputRoute).toContainText("Current")
+  for (const width of [340, 390, 1280]) {
+    await page.setViewportSize({ width, height: 1000 })
+    const otherInput = outputRoute.getByRole("button", {
+      name: "Input · Higher or tied",
+    })
+    const selection = inputRoute.getByRole("button", {
+      name: "Input channel",
+      exact: true,
+    })
+    const bounds = await inputWinner.boundingBox()
+    expect(bounds!.width).toBeGreaterThanOrEqual(24)
+    expect(bounds!.height).toBeGreaterThanOrEqual(24)
+    expect((await otherInput.boundingBox())?.x).toBe(bounds?.x)
+    const target = await selection.boundingBox()
+    expect(bounds!.y >= target!.y + target!.height).toBe(width === 340)
+    if (width === 340) {
+      await otherInput.tap()
+      await expect(page.getByRole("dialog")).toContainText("$10.00/M")
+      await page.keyboard.press("Escape")
+      await expect(page.getByRole("dialog")).toBeHidden()
+    }
+  }
   const controls = page.getByTestId(MODEL_LIST_TEST_IDS.controlPanel)
   const search = controls.getByRole("textbox", { name: "Search Models" })
+  await search.fill("cache-choice")
+  const cached = page.locator('[data-slot="card"]').filter({
+    has: page.getByRole("heading", { name: "cache-choice", exact: true }),
+  })
+  await page.setViewportSize({ width: 390, height: 1000 })
+  const row = cached.getByRole("group", { name: "Output channel" })
+  const name = row.getByRole("button", { name: "Output channel", exact: true })
+  const meter = row.getByRole("button", { name: "Lowest · Output" })
+  await expect(meter).toBeVisible()
+  const label = (await name.boundingBox())!
+  const icon = (await meter.boundingBox())!
+  expect(icon.y).toBeGreaterThanOrEqual(label.y + label.height)
+  expect(label.height).toBeLessThanOrEqual(20)
+  expect(icon.width).toBeGreaterThanOrEqual(24)
+  expect(icon.height).toBeGreaterThanOrEqual(24)
+  await page.setViewportSize({ width: 1280, height: 1000 })
   await search.fill(model)
+  const routeSelector = card.getByRole("combobox", { name: /Quote route/ })
+  const locked = card.getByText("Pinned", { exact: true })
+  await expect(locked).toHaveCount(0)
+  await card.getByRole("button", { name: /^Input channel/ }).click()
+  await expect(locked).toBeVisible()
+  await expect(inputWinner).toBeVisible()
+  await expect(inputRoute).toContainText("Current")
+  await routeSelector.click()
+  await page.getByRole("option", { name: "Restore auto" }).click()
+  await expect(locked).toHaveCount(0)
+  await expect(routeSelector).toContainText("Output channel")
   await openModelListEditor(page, "view")
   await page
     .getByRole("dialog")
@@ -144,6 +229,29 @@ test("preserves RightCode channel offers and distinguishes missing from zero req
   await expect(
     card.getByRole("button", { name: /^Output channel/ }).first(),
   ).toHaveAttribute("aria-pressed", "true")
+  const auto = card.getByText("Auto", { exact: true })
+  await expect(auto).toBeVisible()
+  await expect(legend).toHaveCount(0)
+  await routeSelector.click()
+  await expect(
+    page.getByRole("option", { name: "Auto-select lowest (2)" }),
+  ).toBeVisible()
+  await page.getByRole("option", { name: "Input channel" }).click()
+  await expect(locked).toBeVisible()
+  await expect(card).toContainText("$16.31 / million tokens")
+  await routeSelector.click()
+  await page.getByRole("option", { name: "Restore auto" }).click()
+  await expect(auto).toBeVisible()
+  await expect(card).toContainText("$8.61 / million tokens")
+  const mixed = page.locator('[data-slot="card"]').filter({
+    has: page.getByRole("heading", { name: "mixed-free", exact: true }),
+  })
+  await search.fill("mixed-free")
+  await mixed.getByRole("button", { name: /^Input channel/ }).click()
+  await expect(mixed.getByText("Pinned", { exact: true })).toBeVisible()
+  await mixed.getByRole("combobox", { name: /Quote route/ }).click()
+  await page.getByRole("option", { name: "Restore auto" }).click()
+  await expect(mixed.getByText("Auto", { exact: true })).toBeVisible()
   await controls.getByRole("combobox", { name: "Sort By" }).click()
   await page.getByRole("option", { name: "Default Order" }).click()
   await search.clear()
@@ -172,7 +280,7 @@ test("preserves RightCode channel offers and distinguishes missing from zero req
   await badge.hover()
   const preview = page.getByRole("dialog", { name: /Input channel/ })
   await expect(preview).toContainText("Some rates rise while others fall.")
-  await expect(preview).toContainText("Lowest compares Input only.")
+  await expect(preview).not.toContainText("Lowest compares Input only.")
   await expect(preview).toContainText(
     /Input.*\$1\.00\/M.*-90%.*Output.*\$100\.00\/M.*\+9900%/,
   )
@@ -261,10 +369,8 @@ test("preserves RightCode channel offers and distinguishes missing from zero req
   await expect(
     page.getByRole("heading", { name: "free-call", exact: true }),
   ).toBeVisible()
-  const mixed = page.locator('[data-slot="card"]').filter({
-    has: page.getByRole("heading", { name: "mixed-free", exact: true }),
-  })
   await mixed.getByRole("button", { name: /^Output channel/ }).click()
+  await expect(mixed).toContainText("Lowest per request")
   await mixed
     .getByRole("button", { name: /Compare routes.*Paid channel/ })
     .click()

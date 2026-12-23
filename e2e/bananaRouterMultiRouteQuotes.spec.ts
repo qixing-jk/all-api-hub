@@ -167,7 +167,7 @@ test("lays out mixed per-call and token routes in stable columns", async ({
     await page.setViewportSize({ width, height: 1200 })
     await expect(routes).toHaveCount(3)
     await expect(routes.nth(0)).toHaveAttribute("aria-pressed", "true")
-    await expect(rows.nth(0)).toContainText("最低")
+    await expect(rows.nth(0)).toContainText("按次最低")
     await expect(rows.nth(1)).toContainText("+200%")
     await expect(rows.nth(2)).toContainText("异单位")
     if (width === 390) {
@@ -196,7 +196,7 @@ test("lays out mixed per-call and token routes in stable columns", async ({
       await expect(preview).toBeHidden()
       await expect(routes.nth(0)).toHaveAttribute("aria-pressed", "true")
       const end = await rightEdge("+200%")
-      expect(await rightEdge("最低")).toBe(end)
+      expect(await rightEdge("按次最低")).toBe(end)
       expect(await rightEdge("当前")).toBe(end)
     }
     const height = () => card.evaluate((el) => el.clientHeight)
@@ -204,6 +204,8 @@ test("lays out mixed per-call and token routes in stable columns", async ({
     const initial = await positions()
     await routes.nth(1).click()
     await expect(routes.nth(1)).toHaveAttribute("aria-pressed", "true")
+    await expect(rows.nth(1)).toContainText("已固定")
+    await expect(rows.nth(0)).toContainText("按次最低")
     await expect(rows.nth(0)).toContainText("-67%")
     await expect(rows.nth(0)).toContainText("1.5k分辨率原生")
     expect(await positions()).toEqual(initial)
@@ -271,4 +273,19 @@ test("lays out mixed per-call and token routes in stable columns", async ({
   await expect(
     rows.nth(2).getByText("文本输入、图像输入和图像输出分别计费"),
   ).toBeVisible()
+
+  const selector = card.getByRole("combobox", { name: /报价线路/ })
+  await selector.click()
+  await page.getByRole("option", { name: "恢复自动" }).click()
+  const controls = page.getByTestId(MODEL_LIST_TEST_IDS.controlPanel)
+  await controls.getByRole("combobox").filter({ hasText: "默认顺序" }).click()
+  await page.getByRole("option", { name: "价格从低到高" }).click()
+  await controls.getByRole("button", { name: "筛选", exact: true }).click()
+  await page.getByRole("combobox").filter({ hasText: "所有计费方式" }).click()
+  await page.getByRole("option", { name: "按次计费" }).click()
+  await page.keyboard.press("Escape")
+  await expect(routes).toHaveCount(2)
+  await selector.click()
+  await expect(page.getByRole("option").first()).toHaveText("自动选最低 (2)")
+  await page.keyboard.press("Escape")
 })

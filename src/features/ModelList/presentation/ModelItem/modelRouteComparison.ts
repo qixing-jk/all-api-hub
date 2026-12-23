@@ -9,6 +9,7 @@ import {
   PRICING_CONDITION_KINDS,
   PRICING_RANGE_AXES,
 } from "~/services/modelPricing/pricingConstants"
+import type { PriceMeter } from "~/services/modelPricing/pricingPlan"
 
 import {
   hasTieredTokenPricing,
@@ -185,12 +186,100 @@ function summarizeChanges(changes: RouteDelta[]) {
   return { text, tone, mixed }
 }
 
+type RoutePoints = RouteSwitchRow & {
+  points: ReturnType<typeof comparisonPoints>
+}
+
+/** Both ranking modes compare unrounded prices in the same billing domain. */
+function rateMinima(
+  points: (RoutePoints["points"][number] & { id: string })[],
+) {
+  return findPriceMinima(
+    points,
+    (point) => point.domain,
+    (a, b) => a.amount - b.amount,
+  )
+}
+
+/** Only peers sharing a comparison domain can populate the ranked matrix. */
+function sharesRate(
+  points: RoutePoints["points"],
+  baseline: Map<string, number>,
+) {
+  return points.some(({ domain }) => baseline.has(domain))
+}
+
+type RateLabels = ReturnType<typeof pricingRateItemLabels>
+type RateRanking = {
+  missing: Map<string, string[]>
+  columns: { meter: PriceMeter; label: string; winner?: string }[]
+  lowest?: string
+  lowestAll?: boolean
+}
+
+/** Only the single-account browsing ledger compares unweighted rate sets. */
+function rankPublishedRates(
+  routes: RoutePoints[],
+  baseline: Map<string, number>,
+  labels: RateLabels,
+): RateRanking {
+  const result: RateRanking = { missing: new Map(), columns: [] }
+  // A common rate links the alternatives even when the selected one is partial.
+  const peers = routes.filter(({ points }) => sharesRate(points, baseline))
+  if (peers.length < 2) return result
+
+  const points = peers.flatMap(({ points, scope }) =>
+    points.map((point) => ({ ...point, id: scope.id })),
+  )
+  const minima = rateMinima(points)
+  const meters = Array.from(minima.values()).map(
+    ({ winners }) => winners[0].meter,
+  )
+  // A meter quoted in different assets cannot share a minimum or a column.
+  if (new Set(meters).size !== minima.size) return result
+  for (const { points, scope } of peers) {
+    const present = new Set(points.map((point) => point.meter))
+    const missing = meters.flatMap((meter) =>
+      meter && !present.has(meter) ? [labels[meter]] : [],
+    )
+    if (missing.length) result.missing.set(scope.id, missing)
+  }
+  if (result.missing.size || routes.some((route) => route.unpricedAtPreview))
+    return result
+
+  // Exactly one route at every minimum beats each peer on at least one
+  // meter. Individual minima can all be tied, including at zero.
+  const best = peers.filter(({ points }) =>
+    points.every(
+      (point) => point.amount === minima.get(point.domain)?.winners[0].amount,
+    ),
+  )
+  if (best.length === 1) {
+    result.lowest = best[0]?.scope.id
+    result.lowestAll = minima.size > 1
+  } else if (!best.length) {
+    for (const { winners } of minima.values()) {
+      const { meter, id } = winners[0]
+      if (meter)
+        result.columns.push({
+          meter,
+          label: labels[meter],
+          winner: winners.length === 1 ? id : undefined,
+        })
+    }
+    if (!result.columns.some((column) => column.winner !== undefined))
+      result.columns = []
+  }
+  return result
+}
+
 /** Compare the unrounded amounts behind the displayed prices, meter by meter. */
 export function compareRoutes(
   rows: RouteSwitchRow[],
   activeId: string | undefined,
   t: TFunction<"modelList">,
-  labels: ReturnType<typeof pricingRateItemLabels>,
+  labels: RateLabels,
+  browseRates = false,
 ) {
   const routes = rows.map((route) => ({
     ...route,
@@ -201,21 +290,24 @@ export function compareRoutes(
   const baseline = new Map(
     active?.points.map((point) => [point.domain, point.amount]),
   )
-  // Browse mode ranks the primary displayed meter. Do not infer an aggregate cost.
   const primary = active?.points[0]
+  const ranking =
+    browseRates && primary?.meter
+      ? rankPublishedRates(routes, baseline, labels)
+      : undefined
   const minimum =
+    !ranking &&
     primary &&
     // A missing timed rate leaves the minimum unknown, but never affects scenario quotes.
     (!primary.meter || !routes.some((route) => route.unpricedAtPreview)) &&
-    findPriceMinima(
+    rateMinima(
       routes.flatMap(({ points, scope, incomplete }) =>
         points[0] && !incomplete ? [{ ...points[0], id: scope.id }] : [],
       ),
-      (point) => point.domain,
-      (a, b) => a.amount - b.amount,
     ).get(primary.domain)
-  const lowest =
-    minimum && minimum.count > 1 && minimum.winners.length === 1
+  const lowest = ranking
+    ? ranking.lowest
+    : minimum && minimum.count > 1 && minimum.winners.length === 1
       ? minimum.winners[0].id
       : undefined
 
@@ -227,6 +319,7 @@ export function compareRoutes(
     )
   return routes.map(({ scope, row, points }) => {
     const selected = scope.id === activeId
+    const comparable = sharesRate(points, baseline)
     const differences = points.flatMap(({ amount, domain, meter }) => {
       const base = baseline.get(domain)
       if (base === undefined || base <= 0) return []
@@ -269,15 +362,21 @@ export function compareRoutes(
           ? t("modelList:groupQuotes.differentStartingTier")
           : t("modelList:groupQuotes.unmatchedRate")
     }
+    // Zero baselines are omitted from percentages but still count when testing for a tie.
+    const sameRates = () =>
+      points.every(
+        ({ domain, amount }) =>
+          !baseline.has(domain) || baseline.get(domain) === amount,
+      )
     let text
     if (selected) text = t("groupQuotes.currentRouteBadge")
     else if (status) text = status
-    else if (changes) text = changes.text ?? t("groupQuotes.samePrice")
+    else if (changes?.text) text = changes.text
+    else if (changes && (!ranking || sameRates()))
+      text = t("groupQuotes.samePrice")
     else {
       text =
-        baseline.size &&
-        !points.some(({ domain }) => baseline.has(domain)) &&
-        !sameQuoteUnit
+        baseline.size && !comparable && !sameQuoteUnit
           ? t("groupQuotes.differentUnit")
           : NO_PRICE_DELTA
     }
@@ -286,9 +385,14 @@ export function compareRoutes(
       scope,
       row,
       selected,
+      comparable,
       conditional,
       status,
+      missingRates: ranking?.missing.get(scope.id) ?? [],
+      columns: ranking?.columns ?? [],
+      lowestAll: lowest === scope.id && ranking?.lowestAll,
       lowest: lowest === scope.id,
+      lowestMeter: primary?.meter ? labels[primary.meter] : undefined,
       completeRatesOnly,
       text,
       tone: changes?.tone,

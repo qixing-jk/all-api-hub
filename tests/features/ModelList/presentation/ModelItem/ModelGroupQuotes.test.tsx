@@ -18,6 +18,7 @@ import {
 } from "~/features/ModelList/pricing/priceEvaluation"
 import { PricingScenarioNavigation } from "~/features/ModelList/pricing/pricingScenarioNavigation"
 import enModelList from "~/locales/en/modelList.json"
+import { ASSET_KINDS } from "~/services/amounts/financialConstants"
 import {
   MODEL_PRICING_BILLING_TYPES as BILLING,
   MODEL_OFFER_DETAIL_KINDS,
@@ -26,6 +27,8 @@ import {
 import {
   MODEL_OFFER_SCOPE_KINDS as OFFER_SCOPE,
   PRICE_RATE_UNITS,
+  PRICING_METERS,
+  PRICING_SOURCE_KINDS,
   QUOTE_STATUSES,
   QUOTE_UNITS,
 } from "~/services/modelPricing/pricingConstants"
@@ -52,7 +55,7 @@ function routeOffer(id: string, price?: ModelOfferPrice["price"]) {
 }
 
 const publishedPricing: PublishedPricing = {
-  source: { kind: "catalog" },
+  source: { kind: PRICING_SOURCE_KINDS.CATALOG },
   schedule: [
     {
       id: "base",
@@ -60,8 +63,8 @@ const publishedPricing: PublishedPricing = {
       rates: {
         input: {
           amount: 0.25,
-          currency: "USD",
-          unit: "token",
+          currency: CURRENCIES.USD,
+          unit: PRICE_RATE_UNITS.TOKEN,
           per: 1_000_000,
         },
       },
@@ -72,20 +75,20 @@ const baseSchedule = publishedPricing.schedule[0]!
 const quote = (amount: number): QuoteResult => ({
   status: QUOTE_STATUSES.COMPLETE,
   amount,
-  currency: "USD",
+  currency: CURRENCIES.USD,
   unit: QUOTE_UNITS.REQUEST,
   schedule: [],
   lines: [],
   matchedRules: [],
   issues: [],
-  source: { kind: "catalog" },
+  source: { kind: PRICING_SOURCE_KINDS.CATALOG },
 })
 
 function rates(
   input: number,
   output: number,
   currency: CurrencyType = CURRENCIES.USD,
-): ModelOfferPrice["price"] {
+): { publishedPricing: PublishedPricing } {
   const token = { ...baseSchedule.rates.input!, currency }
   return {
     publishedPricing: {
@@ -201,6 +204,518 @@ describe("ModelGroupQuotes", () => {
     await user.click(screen.getByRole("button", { name: /^vip · Gold/ }))
     expect(onSelect).toHaveBeenCalledWith("vip")
     expect(screen.getAllByText(/default · Gold/).length).toBeGreaterThan(1)
+  })
+
+  function browse(
+    rows: (ReturnType<typeof routeOffer> &
+      Pick<ModelOfferPrice, "publishedUnitPrices">)[],
+    current = 0,
+    locked = false,
+  ) {
+    const onSelect = vi.fn()
+    render(
+      <ModelGroupQuotes
+        groups={rows.map((row) => row.offer.scope.id)}
+        currentOffer={rows[current]!.offer}
+        currentGroup={rows[current]!.offer.scope.id}
+        readRows={(limit) => rowsFor(rows.slice(0, limit))()}
+        routeMode={{ browsing: true, locked, candidateCount: rows.length }}
+        onSelect={onSelect}
+        showQuickSwitch
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    return onSelect
+  }
+
+  it("keeps manual pin wording and restore action in expanded single-account route details", async () => {
+    const rows = [routeOffer("A", rates(1, 2)), routeOffer("B", rates(2, 3))]
+    const onReset = vi.fn()
+    render(
+      <ModelGroupQuotes
+        groups={["A", "B"]}
+        currentOffer={rows[0]!.offer}
+        currentGroup="A"
+        readRows={rowsFor(rows)}
+        onSelect={vi.fn()}
+        onReset={onReset}
+        routeMode={{ browsing: true, locked: true, candidateCount: 2 }}
+        expanded
+        part={QUOTE_PARTS.ROWS}
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    expect(screen.getByText(/groupQuotes.routePinned/)).toHaveTextContent("A")
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: /restoreAuto/ }))
+    expect(onReset).toHaveBeenCalledOnce()
+  })
+
+  it("keeps the current label beside a manual pin and explains ambiguous audio icons in words", async () => {
+    const makeAudio = (
+      id: string,
+      input: number,
+      audioInput: number,
+      audioOutput: number,
+    ) => {
+      const token = baseSchedule.rates.input!
+      return routeOffer(id, {
+        publishedPricing: {
+          ...publishedPricing,
+          schedule: [
+            {
+              ...baseSchedule,
+              rates: {
+                input: { ...token, amount: input },
+                audioInput: { ...token, amount: audioInput },
+                audioOutput: { ...token, amount: audioOutput },
+              },
+            },
+          ],
+        },
+      })
+    }
+    const select = browse(
+      [
+        makeAudio("A", 1, 1, 5),
+        makeAudio("B", 3, 2, 1),
+        makeAudio("C", 4, 4, 4),
+      ],
+      0,
+      true,
+    )
+    expect(screen.queryByRole("button", { name: /meterLegend/ })).toBeNull()
+    const current = screen.getByRole("group", { name: "A" })
+    expect(current).toHaveTextContent("groupQuotes.currentRouteBadge")
+    expect(current).toHaveTextContent("groupQuotes.routePinned")
+    expect(
+      within(screen.getByRole("group", { name: "C" })).queryByRole("button", {
+        name: /lowestByMeter/,
+      }),
+    ).toBeNull()
+    const user = userEvent.setup()
+    await user.click(within(current).getByText("+1"))
+    expect(screen.getByRole("dialog")).toHaveTextContent("scenario.audioInput")
+    expect(select).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    { extra: [PRICING_METERS.CACHE_WRITE1H] },
+    {
+      extra: [
+        PRICING_METERS.CACHE_READ,
+        PRICING_METERS.CACHE_WRITE,
+        PRICING_METERS.AUDIO_INPUT,
+      ],
+    },
+  ])(
+    "lists minima by name when the matrix cannot show $extra alongside input and output",
+    async ({ extra }) => {
+      const offer = (id: string, input: number, output: number) => {
+        const price = rates(input, output)
+        const meters = price.publishedPricing.schedule[0]!.rates
+        for (const meter of extra)
+          meters[meter] = { ...baseSchedule.rates.input!, amount: input }
+        return routeOffer(id, price)
+      }
+      const select = browse([offer("A", 1, 2), offer("B", 2, 1)])
+      expect(screen.queryByRole("button", { name: /meterLegend/ })).toBeNull()
+      const first = within(screen.getByRole("group", { name: "A" }))
+      await userEvent
+        .setup()
+        .click(first.getByRole("button", { name: /lowestByMeter/ }))
+      const dialog = screen.getByRole("dialog")
+      expect(dialog).toHaveTextContent("scenario.meters.input")
+      for (const meter of extra) expect(dialog).toHaveTextContent(meter)
+      expect(select).not.toHaveBeenCalled()
+    },
+  )
+
+  it("leaves matching meters outside the selected asset out of the matrix", async () => {
+    browse([
+      routeOffer("Base", rates(1, 5)),
+      routeOffer("Other", rates(3, 2)),
+      routeOffer("Yuan", rates(2, 1, CURRENCIES.CNY)),
+      {
+        ...routeOffer("Credits"),
+        publishedUnitPrices: (
+          [PRICING_METERS.INPUT, PRICING_METERS.OUTPUT] as const
+        ).map((meter) => ({
+          meter,
+          unit: PRICE_RATE_UNITS.TOKEN,
+          asset: {
+            kind: ASSET_KINDS.Quota,
+            id: "points",
+            label: "points",
+            displayLabel: "points",
+            displayScale: 1,
+          },
+          amount: 1,
+          per: 1_000_000,
+        })),
+      },
+    ])
+    expect(screen.getAllByRole("button", { name: /notLowest/ })).toHaveLength(2)
+    for (const name of ["Yuan", "Credits"]) {
+      const row = within(screen.getByRole("group", { name }))
+      expect(
+        row.queryByRole("button", { name: /notLowest|lowestByMeter/ }),
+      ).toBeNull()
+      expect(row.getAllByText("·")).toHaveLength(2)
+      expect(row.getAllByRole("img", { name: /notComparable/ })).toHaveLength(2)
+    }
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: /meterLegend/ }))
+    expect(screen.getByRole("dialog")).toHaveTextContent(
+      "groupQuotes.meterLegendHint",
+    )
+  })
+
+  it("explains each distinct minimum and tied meter without selecting the previewed route", async () => {
+    const user = userEvent.setup()
+    const select = browse([
+      routeOffer("Base", rates(1, 100)),
+      routeOffer("Other", rates(10, 1)),
+      routeOffer("Tie", rates(1, 5)),
+    ])
+    await user.click(screen.getByRole("button", { name: /meterLegend/ }))
+    const legend = screen.getByRole("dialog")
+    expect(legend).toHaveTextContent("scenario.meters.input")
+    expect(legend).toHaveTextContent("scenario.meters.output")
+    await user.keyboard("{Escape}")
+    const base = within(screen.getByRole("group", { name: "Base" }))
+    expect(base.getAllByRole("button", { name: /notLowest/ })).toHaveLength(2)
+    const other = within(screen.getByRole("group", { name: "Other" }))
+    const winner = other.getByRole("button", { name: /lowestByMeter/ })
+    await user.hover(winner)
+    expect(await screen.findByRole("dialog")).toHaveTextContent("$1.00/M")
+    await user.click(winner)
+    await user.keyboard("{Escape}")
+    expect(select).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ["identical minima", rates(1, 1)],
+    ["another currency", rates(2, 2, CURRENCIES.CNY)],
+    ["no published rates", undefined],
+  ] as const)("shows no winner or legend for %s", (_, price) => {
+    browse([routeOffer("Base", rates(1, 1)), routeOffer("Other", price)])
+    expect(screen.queryByText(/groupQuotes.lowest/)).toBeNull()
+    expect(screen.queryByRole("button", { name: /meterLegend/ })).toBeNull()
+  })
+
+  it.each([
+    [0, 0.5, "—"],
+    [0.5, 0, "-100%~0%"],
+    [0, 0, "groupQuotes.samePrice"],
+  ] as const)(
+    "compares cache read %s to %s even with a zero baseline",
+    (base, other, expected) => {
+      function cached(id: string, amount: number) {
+        const price = rates(1, 2)
+        price.publishedPricing.schedule[0]!.rates.cacheRead = {
+          ...baseSchedule.rates.input!,
+          amount,
+        }
+        return routeOffer(id, price)
+      }
+      browse([cached("Base", base), cached("Other", other)])
+      expect(screen.getByRole("group", { name: "Other" })).toHaveTextContent(
+        expected,
+      )
+      if (base !== other) {
+        expect(
+          screen.getByRole("group", { name: base ? "Other" : "Base" }),
+        ).toHaveTextContent("groupQuotes.lowestAll")
+      }
+    },
+  )
+
+  it("recognizes a dominant route even when every individual minimum is tied, including zero", () => {
+    browse([
+      routeOffer("Base", rates(1, 2)),
+      routeOffer("Best", rates(0, 2)),
+      routeOffer("Third", rates(0, 3)),
+    ])
+    expect(screen.getByRole("group", { name: "Best" })).toHaveTextContent(
+      "groupQuotes.lowestAll",
+    )
+    expect(screen.queryByRole("button", { name: /meterLegend/ })).toBeNull()
+  })
+
+  const freeRequest = {
+    amount: 0,
+    currency: CURRENCIES.USD,
+    unit: PRICE_RATE_UNITS.REQUEST,
+    per: 1,
+  }
+
+  it.each([2, 5])(
+    "ignores only same-rule token placeholders when browsing %i routes",
+    async (count) => {
+      const base = rates(1, 2)
+      base.publishedPricing.schedule[0]!.rates.request = freeRequest
+      browse(
+        [
+          routeOffer("Base", base),
+          routeOffer("Other", rates(0.25, 3)),
+          routeOffer("Third", rates(3, 4)),
+          routeOffer("Fourth", rates(3, 3)),
+          routeOffer("Fifth", rates(4, 4)),
+        ].slice(0, count),
+      )
+      if (count === 5)
+        await userEvent
+          .setup()
+          .click(screen.getByRole("button", { name: /directory.expand/ }))
+      const other = within(screen.getByRole("group", { name: "Other" }))
+      expect(other.queryByText(/missingRates/)).toBeNull()
+      expect(other.getByRole("button", { name: /lowestByMeter/ })).toBeVisible()
+    },
+  )
+
+  it.each([2, 5])(
+    "compares independently published free calls alongside token rates on %i routes",
+    async (count) => {
+      const rows = Array.from({ length: count }, (_, i) => {
+        const price = rates(i + 1, 2)
+        price.publishedPricing.schedule.push({
+          id: "calls",
+          conditions: [],
+          rates: { request: { ...freeRequest, amount: i } },
+        })
+        return routeOffer(String(i), price)
+      })
+      browse(rows)
+      if (count === 5)
+        await userEvent
+          .setup()
+          .click(screen.getByRole("button", { name: /directory.expand/ }))
+      const free = screen.getByRole("group", { name: "0" })
+      expect(free).toHaveTextContent("groupQuotes.lowestAll")
+      expect(free).not.toHaveTextContent("groupQuotes.missingRates")
+    },
+  )
+
+  it.each([
+    { browsing: false, separate: true },
+    { browsing: false, separate: false },
+    { browsing: true, separate: true },
+    { browsing: true, separate: false },
+  ])(
+    "shows only independent free calls in the directory summary (browsing $browsing, separate $separate)",
+    ({ browsing, separate }) => {
+      const price = rates(1, 2)
+      const { schedule } = price.publishedPricing
+      if (separate)
+        schedule.push({
+          id: "calls",
+          conditions: [],
+          rates: { request: freeRequest },
+        })
+      else schedule[0]!.rates.request = freeRequest
+      const current = routeOffer("Current", price)
+      const rows = Array.from({ length: 5 }, (_, i) =>
+        routeOffer(String(i), rates(3, 4)),
+      )
+      // Browsing filters can remove the current route while retaining its summary.
+      if (!browsing) rows[0] = current
+      const { container } = render(
+        <ModelGroupQuotes
+          groups={rows.map(({ offer }) => offer.scope.id)}
+          currentOffer={current.offer}
+          currentGroup={current.offer.scope.id}
+          currentPrice={projectOfferPrice(price)}
+          routeMode={{ browsing, locked: false, candidateCount: rows.length }}
+          readRows={rowsFor(rows)}
+          showQuickSwitch
+          onSelect={vi.fn()}
+        />,
+        { withUserPreferencesProvider: false, withThemeProvider: false },
+      )
+      const summary = within(
+        container.querySelector<HTMLElement>(".model-route-price-summary")!,
+      )
+      expect(summary.getByText("$1.00/M")).toBeVisible()
+      const request = summary.queryByText(/^\$0 \/ /)
+      if (separate) expect(request).toBeVisible()
+      else expect(request).toBeNull()
+    },
+  )
+
+  it("labels a free request-only route and keeps its price comparable", () => {
+    browse(
+      [1, 0].map((amount) =>
+        routeOffer(String(amount), {
+          publishedPricing: {
+            ...publishedPricing,
+            schedule: [
+              {
+                ...baseSchedule,
+                rates: { request: { ...freeRequest, amount } },
+              },
+            ],
+          },
+        }),
+      ),
+    )
+    const free = screen.getByRole("group", { name: "0" })
+    expect(free).toHaveTextContent("groupQuotes.lowestRequest")
+    expect(free).toHaveTextContent("-100%")
+  })
+
+  it("withholds icons when every minimum is tied across different routes", () => {
+    browse(
+      [rates(1, 3), rates(1, 2), rates(3, 1), rates(2, 1)].map((price, i) =>
+        routeOffer(String(i), price),
+      ),
+    )
+    expect(
+      screen.queryByRole("button", { name: /meterLegend|lowestByMeter/ }),
+    ).toBeNull()
+    expect(screen.queryByText(/groupQuotes.lowest/)).toBeNull()
+  })
+
+  it("does not rank output prices in different currencies despite shared input pricing", () => {
+    const mixed = rates(2, 1)
+    mixed.publishedPricing.schedule[0]!.rates.output!.currency = CURRENCIES.CNY
+    browse([routeOffer("Base", rates(1, 2)), routeOffer("Other", mixed)])
+    expect(screen.queryByRole("button", { name: /meterLegend/ })).toBeNull()
+    expect(screen.queryByText(/groupQuotes.lowest/)).toBeNull()
+    expect(screen.getByRole("group", { name: "Other" })).toHaveTextContent(
+      "+100%",
+    )
+  })
+
+  it("names the winning meter when only input prices are published", () => {
+    const high = rates(1, 2)
+    delete high.publishedPricing.schedule[0]!.rates.output
+    browse([routeOffer("High", high), routeOffer("Low", { publishedPricing })])
+    expect(screen.getByRole("group", { name: "Low" })).toHaveTextContent(
+      "groupQuotes.lowestByMeter",
+    )
+  })
+
+  it("shows each comparable meter in the directory and leaves other currencies unranked", async () => {
+    const rows = [
+      rates(1, 3),
+      rates(3, 1),
+      rates(3, 2),
+      rates(4, 4),
+      rates(1, 1, CURRENCIES.CNY),
+    ].map((price, i) => {
+      price.publishedPricing.schedule[0]!.rates.cacheRead = {
+        ...price.publishedPricing.schedule[0]!.rates.input!,
+        amount: i === 2 ? 0 : 1,
+      }
+      return routeOffer(String(i), price)
+    })
+    browse(rows)
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: /directory.expand/ }))
+    expect(
+      screen.getAllByRole("button", { name: /lowestByMeter/ }),
+    ).toHaveLength(3)
+    const foreign = within(screen.getByRole("group", { name: "4" }))
+    expect(foreign.getAllByRole("img", { name: /notComparable/ })).toHaveLength(
+      3,
+    )
+  })
+
+  it("keeps directory minima and a manual pin independent of local search", async () => {
+    const user = userEvent.setup()
+    const select = browse(
+      [
+        routeOffer("Base", rates(1, 2)),
+        routeOffer("Other", rates(0.25, 3)),
+        routeOffer("Third", rates(3, 4)),
+        routeOffer("Fourth", rates(3, 3)),
+        routeOffer("Fifth", rates(4, 4)),
+      ],
+      0,
+      true,
+    )
+    const current = screen.getByRole("group", { name: "Base" })
+    expect(current).toHaveTextContent("groupQuotes.routePinned")
+    await user.click(screen.getByRole("button", { name: /directory.expand/ }))
+    await user.click(screen.getByRole("button", { name: /directory.panel/ }))
+    const panel = screen.getByRole("dialog", { name: /compareRoutes/ })
+    expect(within(panel).getByRole("searchbox")).toHaveFocus()
+    await user.keyboard("{Escape}")
+    expect(panel).not.toBeInTheDocument()
+    await user.type(screen.getByRole("searchbox"), "Other")
+    expect(screen.queryByRole("group", { name: "Base" })).toBeNull()
+    const other = within(screen.getByRole("group", { name: "Other" }))
+    expect(other.getByRole("button", { name: /notLowest/ })).toBeVisible()
+    await user.click(other.getByRole("button", { name: /lowestByMeter/ }))
+    expect(screen.getByRole("dialog")).toBeVisible()
+    expect(select).not.toHaveBeenCalled()
+  })
+
+  it.each([true, false])(
+    "keeps visible omissions but withholds rankings when truncated (partial %s)",
+    async (partial) => {
+      const user = userEvent.setup()
+      const rows = [
+        routeOffer("Base", rates(1, 2)),
+        routeOffer("Other", partial ? { publishedPricing } : rates(0.25, 3)),
+        routeOffer("Third", rates(3, 4)),
+        routeOffer("Fourth", rates(3, 3)),
+        routeOffer("Fifth", rates(4, 4)),
+      ]
+      browse(rows)
+      const check = (open: boolean) => {
+        const other = screen.getByRole("group", { name: "Other" })
+        expect(other).toHaveTextContent("-75%")
+        expect(other.textContent?.includes("groupQuotes.missingRates")).toBe(
+          partial,
+        )
+        expect(!!screen.queryByRole("group", { name: "Fifth" })).toBe(open)
+        expect(!!screen.queryByRole("button", { name: /meterLegend/ })).toBe(
+          open && !partial,
+        )
+        expect(screen.queryByText(/groupQuotes.lowest/)).toBeNull()
+      }
+      check(false)
+      await user.click(screen.getByRole("button", { name: /directory.expand/ }))
+      check(true)
+      await user.click(
+        screen.getByRole("button", { name: /disclosure.collapse/ }),
+      )
+      check(false)
+    },
+  )
+
+  it("keeps shared deltas but never treats an omitted static output price as free, even when pinned", () => {
+    const rows = [
+      routeOffer("Partial", { publishedPricing }),
+      routeOffer("Full", rates(1, 2)),
+    ]
+    const view = (current: number) => (
+      <ModelGroupQuotes
+        groups={["Partial", "Full"]}
+        currentOffer={rows[current]!.offer}
+        currentGroup={rows[current]!.offer.scope.id}
+        readRows={rowsFor(rows)}
+        routeMode={{ browsing: true, locked: current === 0, candidateCount: 2 }}
+        onSelect={vi.fn()}
+        showQuickSwitch
+      />
+    )
+    const { rerender } = render(view(1), {
+      withUserPreferencesProvider: false,
+      withThemeProvider: false,
+    })
+    const partial = screen.getByRole("group", { name: "Partial" })
+    expect(partial).toHaveTextContent("-75%")
+    expect(partial).toHaveTextContent("groupQuotes.missingRates")
+    expect(screen.queryByText(/groupQuotes.lowest/)).toBeNull()
+    rerender(view(0))
+    expect(partial).toHaveTextContent("groupQuotes.missingRates")
+    expect(screen.queryByText(/groupQuotes.lowest/)).toBeNull()
   })
 
   it("compares rates per token and per million without changing the displayed units", () => {

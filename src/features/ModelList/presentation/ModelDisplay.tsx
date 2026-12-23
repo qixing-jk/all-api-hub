@@ -88,6 +88,7 @@ interface ModelDisplayProps {
   priceDisplay?: PriceDisplay
   showEndpointTypes: boolean
   showPriceComparisonGroups?: boolean
+  isPriceComparisonActive?: boolean
   handleGroupClick: (group: string) => void
   groupSelectionScope?: ModelListGroupSelectionScope
   isGroupSelectionInteractive?: boolean
@@ -166,6 +167,7 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
     priceDisplay,
     showEndpointTypes,
     showPriceComparisonGroups = false,
+    isPriceComparisonActive,
     handleGroupClick,
     groupSelectionScope = MODEL_LIST_GROUP_SELECTION_SCOPES.SINGLE_SOURCE,
     isGroupSelectionInteractive = true,
@@ -371,6 +373,7 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
             onGroupClick={handleGroupClick}
             isLowestPrice={item.isLowestPrice}
             isComparisonOffer={isComparisonOffer}
+            isPriceComparisonActive={isPriceComparisonActive}
             showsOptimalGroup={item.hasUniquelyOptimalGroup}
             groupSelectionScope={groupSelectionScope}
             isGroupSelectionInteractive={isGroupSelectionInteractive}
@@ -513,6 +516,7 @@ const ModelDisplayContent = memo(function ModelDisplayContent(
   }, [
     models,
     selectedAccountId,
+    isPriceComparisonActive,
     duplicateAccountNames,
     filteredAccountIds,
     modelGroupOverrides,

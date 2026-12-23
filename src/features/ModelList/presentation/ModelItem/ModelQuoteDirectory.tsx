@@ -24,6 +24,7 @@ import {
 import { ModelDirectoryBrowser } from "./ModelDirectoryBrowser"
 import { DirectoryRows, type DirectoryRowsProps } from "./ModelDirectoryRows"
 import type { LedgerRow } from "./ModelRouteLedger"
+import { getMeterMatrix } from "./RouteMeterMatrix"
 
 export type DirectoryOptions = {
   mode: DirectoryMode
@@ -33,7 +34,7 @@ export type DirectoryOptions = {
 }
 
 type DirectoryProps = DirectoryOptions &
-  Pick<DirectoryRowsProps, "onSelect"> & {
+  Pick<DirectoryRowsProps, "onSelect" | "routeMode"> & {
     pricing: ReactNode
     routes: LedgerRow[]
   }
@@ -54,7 +55,8 @@ export function ModelQuoteDirectory({
   )
   const current = routes.find((row) => row.selected)
   const counts = directoryCounts(routes, groups, publishedOffers)
-  const props = { ...rest, routes, current, counts }
+  const matrix = getMeterMatrix(routes[0]?.columns ?? [])
+  const props = { ...rest, routes, current, counts, matrix }
   const clearPanelSearch = useRef<(() => boolean) | null>(null)
   const clearInlineSearch = useRef<(() => boolean) | null>(null)
   const id = useId()

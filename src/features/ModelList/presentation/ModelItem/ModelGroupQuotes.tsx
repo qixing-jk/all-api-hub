@@ -12,6 +12,7 @@ import {
   distinctModelOptions,
   resolveGroupDisplayName,
 } from "~/features/ModelList/groups/groupLabels"
+import type { AccountRouteMode } from "~/features/ModelList/groups/groupSelectionScopes"
 import { ModelPricingSchedule } from "~/features/ModelList/presentation/ModelItem/ModelPricingSchedule"
 import type { ModelOfferPrice } from "~/features/ModelList/presentation/modelListItems"
 import {
@@ -107,6 +108,7 @@ export function ModelGroupQuotes({
   showQuickSwitch = false,
   previewReference = false,
   hasRouteOffer = false,
+  routeMode,
   optimalGroup,
   candidateOnly = false,
   isStartingTier = false,
@@ -136,6 +138,7 @@ export function ModelGroupQuotes({
   showQuickSwitch?: boolean
   previewReference?: boolean
   hasRouteOffer?: boolean
+  routeMode?: AccountRouteMode
   optimalGroup?: OptimalGroup
   candidateOnly?: boolean
   isStartingTier?: boolean
@@ -294,6 +297,7 @@ export function ModelGroupQuotes({
           separateRates={!!pricePreview}
           fallbackPricing={fallbackPricing}
           rows={quickSwitchRows}
+          routeMode={routeMode}
           onSelect={onSelect}
           totalRoutes={groups.length}
           directory={directory}
@@ -414,6 +418,7 @@ export function ModelGroupQuotes({
               currentLabel &&
               (onSelect || onReset) && (
                 <ModelQuoteSelection
+                  pinnedRoute={routeMode?.locked && !!onReset}
                   label={currentLabel}
                   candidateOnly={candidateOnly}
                   onReset={onReset}

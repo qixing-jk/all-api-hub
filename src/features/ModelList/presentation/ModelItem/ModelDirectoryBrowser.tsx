@@ -23,6 +23,7 @@ import {
 } from "./modelDirectory"
 import { DirectoryRows, type DirectoryRowsProps } from "./ModelDirectoryRows"
 import { CopyQuoteId, QuoteSearchInput } from "./ModelQuoteControls"
+import { RouteMeterLegend } from "./RouteMeterMatrix"
 
 /** Keep the full provider ID available even when the displayed name is truncated. */
 function Selection({ row }: { row: DirectoryRow }) {
@@ -179,6 +180,7 @@ export function ModelDirectoryBrowser({
               {labels[key]} {counts[key]}
             </Button>
           ))}
+          {props.matrix && <RouteMeterLegend matrix={props.matrix} t={t} />}
         </div>
         <div
           ref={list}

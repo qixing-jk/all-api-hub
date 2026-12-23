@@ -536,7 +536,7 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
       ],
     })
   const routeBand = tokenCard.getByRole("region", { name: "Compare routes" })
-  const lockedStatus = routeBand.getByText("Locked · Premium")
+  const lockedStatus = routeBand.getByText("Pinned · Premium")
   await expect(lockedStatus).toBeVisible()
   const clock = page.getByRole("region", { name: "Preview prices" })
   await clock.getByRole("button", { name: "00:30" }).click()

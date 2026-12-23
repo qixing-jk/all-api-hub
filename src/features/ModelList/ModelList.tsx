@@ -396,6 +396,7 @@ export default function ModelList(props: {
       }
       priceDisplay={priceDisplay}
       showEndpointTypes={showEndpointTypes}
+      isPriceComparisonActive={isModelListPriceSortMode(sortMode)}
       showPriceComparisonGroups={
         isAllAccountsScope &&
         sortMode === MODEL_LIST_SORT_MODES.MODEL_CHEAPEST_FIRST

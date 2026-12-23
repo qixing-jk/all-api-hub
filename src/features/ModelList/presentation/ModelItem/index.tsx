@@ -32,6 +32,7 @@ import {
 } from "~/features/ModelList/groups/groupLabels"
 import {
   MODEL_LIST_GROUP_SELECTION_SCOPES,
+  type AccountRouteMode,
   type ModelListGroupSelectionScope,
 } from "~/features/ModelList/groups/groupSelectionScopes"
 import { ModelAvailabilityNotice } from "~/features/ModelList/presentation/ModelItem/ModelAvailabilityNotice"
@@ -118,6 +119,7 @@ interface ModelItemProps {
   isGroupSelectionInteractive?: boolean
   source: ModelManagementItemSource
   isSelectedAccountRow?: boolean
+  isPriceComparisonActive?: boolean
   showSourceHost?: boolean
   isAccountFilterActive?: boolean
   sourceIdentity?: ModelListSourceIdentity
@@ -277,6 +279,7 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
     source,
     sourceIdentity,
     isSelectedAccountRow = false,
+    isPriceComparisonActive = calculatedPrice.isComparisonActive,
     showSourceHost = false,
     isAccountFilterActive = false,
     isProviderCatalogFallback = false,
@@ -362,6 +365,15 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
       : undefined
   const hasRouteSwitches =
     usesRouteQuoteLayout && canSelect && quotes.groups.length > 1
+  // A manual route stays locked independently of the comparison scenario.
+  const routeMode: AccountRouteMode | undefined =
+    isSelectedAccountRow && hasRouteSwitches
+      ? {
+          browsing: !isPriceComparisonActive,
+          locked: canReset,
+          candidateCount: quotes.groups.length,
+        }
+      : undefined
   const hasGroupChips =
     !!quotes && canSelect && !hasRouteOffer && quotes.groups.length > 1
   const optimalGroup =
@@ -395,6 +407,7 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
         exchangeRate,
         showQuickSwitch: true,
         hasRouteOffer,
+        routeMode,
         optimalGroup,
         candidateOnly,
         isStartingTier: calculatedPrice.isStartingTier,
@@ -459,6 +472,7 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
     <AccountModelGroupSelect
       segmented={isScopePair}
       selectedGroup={selectorGroup}
+      routeMode={routeMode}
       groups={groupContext.usableGroups}
       excludedGroups={props.excludedAccountGroups ?? []}
       groupRatios={groupRatios}
