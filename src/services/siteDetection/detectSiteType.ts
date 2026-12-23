@@ -353,14 +353,13 @@ async function fetchPublicSiteStatusSignals(
   url: string,
   protectionBypassExecution?: ProtectionBypassExecution,
 ): Promise<PublicSiteStatusSignals> {
-  const noSignals: PublicSiteStatusSignals = {
+  const fallback: PublicSiteStatusSignals = {
     identifiesRixApi: false,
     identifiesShellApi: false,
     identifiesNewApi: false,
   }
 
   const readSignals = async (attempt?: ProtectionBypassExecution) => {
-    let identifiesNewApi = false
     const siteStatus = await readPublicSiteStatus(
       bindApiTransportRequest(
         {
@@ -372,10 +371,11 @@ async function fetchPublicSiteStatusSignals(
         API_DIRECT_REQUEST_REASONS.CallerManaged,
       ),
       (response) => {
-        identifiesNewApi = hasNewApiSignature(response)
+        // A signed error can identify the protocol even when decoding throws.
+        fallback.identifiesNewApi ||= hasNewApiSignature(response)
       },
     )
-    if (!siteStatus) return noSignals
+    if (!siteStatus) return fallback
 
     const systemName =
       typeof siteStatus.system_name === "string" &&
@@ -389,7 +389,7 @@ async function fetchPublicSiteStatusSignals(
 
     return {
       ...(systemName ? { systemName } : {}),
-      identifiesNewApi,
+      identifiesNewApi: fallback.identifiesNewApi,
       identifiesRixApi: RIX_API_STATUS_SIGNATURE_FIELDS.some((field) =>
         Object.hasOwn(siteStatus, field),
       ),
@@ -424,7 +424,7 @@ async function fetchPublicSiteStatusSignals(
     logger.debug("public site status probe failed", { url, error })
   }
 
-  if (!protectionBypassExecution) return noSignals
+  if (!protectionBypassExecution) return fallback
 
   // A shielded attempt needs a browser context that some deployments never let
   // load, and a plain read is enough for this public endpoint.
@@ -435,7 +435,7 @@ async function fetchPublicSiteStatusSignals(
       url,
       error,
     })
-    return noSignals
+    return fallback
   }
 }
 
@@ -502,14 +502,6 @@ export const getAccountSiteType = async (
     statusRead,
   ])
 
-  // An unavailable title does not invalidate independent protocol evidence.
-  if (
-    "error" in title &&
-    !publicSiteStatus.identifiesShellApi &&
-    !publicSiteStatus.identifiesNewApi
-  )
-    throw title.error
-
   if (publicSiteStatus.identifiesRixApi) {
     return publicSiteStatus.identifiesShellApi
       ? SITE_TYPES.UNKNOWN
@@ -530,9 +522,15 @@ export const getAccountSiteType = async (
     return identifyingTextSiteType
   }
 
-  return detectNewApiFamilySiteType(
+  const identity = detectNewApiFamilySiteType(
     url,
     publicSiteStatus.identifiesNewApi,
     protectionBypassExecution,
   )
+  if ("value" in title) return identity
+
+  // Keep the original failure when neither probe can identify the site.
+  const siteType = await identity.catch(() => SITE_TYPES.UNKNOWN)
+  if (siteType === SITE_TYPES.UNKNOWN) throw title.error
+  return siteType
 }

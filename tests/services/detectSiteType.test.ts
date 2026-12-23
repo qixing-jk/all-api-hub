@@ -783,6 +783,70 @@ describe("detectSiteType", () => {
     })
 
     describe("Fallback to API detection", () => {
+      it.each([
+        [200, "auth.not_logged_in", SITE_TYPES.NEW_API],
+        [401, "auth.not_logged_in", SITE_TYPES.NEW_API],
+        [401, "Missing X-ModelFlare-User", SITE_TYPES.MODELFLARE],
+      ] as const)(
+        "retains a signed status failure (%i) behind the identity hint %s",
+        async (status, message, expected) => {
+          server.use(
+            http.get("https://example.com", () =>
+              HttpResponse.html("<title>Portal</title>"),
+            ),
+            http.get("https://example.com/api/status", () =>
+              HttpResponse.json(
+                { success: false, message: "auth.not_logged_in" },
+                { status, headers: { "X-New-Api-Version": "v1" } },
+              ),
+            ),
+            http.get("https://example.com/api/user/self", () =>
+              HttpResponse.json({ success: false, message }, { status: 401 }),
+            ),
+          )
+          await expect(getAccountSiteType("https://example.com")).resolves.toBe(
+            expected,
+          )
+        },
+      )
+
+      it("uses a signed identity when the title fails and status is unavailable", async () => {
+        server.use(
+          http.get("https://example.com", () => HttpResponse.error()),
+          http.get("https://example.com/api/user/self", () =>
+            HttpResponse.json(
+              { success: false, message: "auth.not_logged_in" },
+              { status: 401, headers: { "X-New-Api-Version": "v1" } },
+            ),
+          ),
+        )
+        await expect(getAccountSiteType("https://example.com")).resolves.toBe(
+          SITE_TYPES.NEW_API,
+        )
+      })
+
+      it.each(["unsigned", "unreachable"])(
+        "preserves the title failure when identity is %s",
+        async (identity) => {
+          server.use(
+            http.get("https://example.com", () =>
+              HttpResponse.text("unavailable", { status: 503 }),
+            ),
+            http.get("https://example.com/api/user/self", () =>
+              identity === "unreachable"
+                ? HttpResponse.error()
+                : HttpResponse.json({
+                    success: false,
+                    message: "auth.not_logged_in",
+                  }),
+            ),
+          )
+          await expect(
+            getAccountSiteType("https://example.com"),
+          ).rejects.toMatchObject({ statusCode: 503 })
+        },
+      )
+
       it("uses the public version header when the title and identity probes fail", async () => {
         server.use(
           http.get("https://example.com", () => HttpResponse.error()),

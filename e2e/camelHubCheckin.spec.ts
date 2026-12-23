@@ -28,9 +28,9 @@ test("detects a branded New API account before selecting daily check-in", async 
 }) => {
   const baseUrl = "https://camel.kr777.top"
   const headers = { "X-New-Api-Version": "v2.6.1208-u16375" }
+  await stubLlmMetadataIndex(context)
   await forceExtensionLanguage(page, "en")
   await page.emulateMedia({ reducedMotion: "reduce" })
-  await stubLlmMetadataIndex(context)
   await stubNewApiSiteRoutes(context, {
     baseUrl,
     title: "CaMeL AI",
