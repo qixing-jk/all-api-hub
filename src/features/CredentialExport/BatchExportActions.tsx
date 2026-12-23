@@ -1,5 +1,5 @@
 import { Check, ChevronUp } from "lucide-react"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { KiloCodeIcon } from "~/components/icons/KiloCodeIcon"
@@ -37,6 +37,8 @@ export function BatchExportActions({
 }: BatchExportActionsProps) {
   const { t } = useTranslation(["apiCredentialProfiles", "keyManagement"])
   const [gatewaysOpen, setGatewaysOpen] = useState(false)
+  const changeTargetRef = useRef<HTMLButtonElement>(null)
+  const openingPreview = useRef(false)
   const { begin: beginSwitch, isRunning: switching } = useSafeExportAction({
     isOpen: gatewaysOpen,
     signature: JSON.stringify(selectedEntries.map(({ id }) => id)),
@@ -61,6 +63,9 @@ export function BatchExportActions({
         action.finish()
       }
     }
+    // Give the preview a stable return target before the menu unmounts.
+    openingPreview.current = true
+    changeTargetRef.current?.focus({ preventScroll: true })
     setGatewaysOpen(false)
     onImport()
   }
@@ -101,6 +106,7 @@ export function BatchExportActions({
         <Popover open={gatewaysOpen} onOpenChange={setGatewaysOpen}>
           <PopoverTrigger asChild>
             <IconButton
+              ref={changeTargetRef}
               disableAutoTooltip
               type="button"
               variant="ghost"
@@ -115,6 +121,11 @@ export function BatchExportActions({
             </IconButton>
           </PopoverTrigger>
           <PopoverContent
+            onCloseAutoFocus={(event) => {
+              // Radix can restore focus after the preview has already opened.
+              if (openingPreview.current) event.preventDefault()
+              openingPreview.current = false
+            }}
             side="top"
             sideOffset={12}
             collisionPadding={10}
