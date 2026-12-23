@@ -83,7 +83,7 @@ For a new provider-specific representation or capability, include the consumer t
 ### Discovery and status
 
 - [ ] **Read-only discovery**: verify method/source/origin and enabled eligibility without credential issuance, login or recovery writes; register clues through existing definitions.
-- [ ] **Status and day boundary**: verify not-checked/already-checked/auth-failure/unknown, timezone and reset semantics. Declare missing readback; never substitute POST status.
+- [ ] **Status and day boundary**: verify not-checked/already-checked/auth-failure/unknown, timezone and reset semantics. Declare missing readback. Keep provider-only POST status queries out of feedback scans.
 
 ### Execution and rewards
 

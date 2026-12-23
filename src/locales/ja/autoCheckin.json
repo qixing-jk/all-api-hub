@@ -267,9 +267,11 @@
   "providerFallback": {
     "alreadyCheckedToday": "本日はすでにチェックイン済みです",
     "authorizationVerification": "AgentRouter へのログイン中に {{provider}} の人間認証が完了しませんでした。",
+    "checkinAppRequired": "サイトがチェックインを拒否しました。公式アプリで受け取り条件を確認してください。",
     "checkinFailed": "チェックインに失敗しました。サイトから理由は返っていません。しばらくして再試行するか、手動でチェックインしてください。",
     "checkinSuccessful": "チェックインに成功しました",
     "checkinVerificationRequired": "チェックインページで認証を完了し、本日の記録を確認してから、拡張機能でアカウントを更新してください。{{checkInUrl}}",
+    "creditDelayed": "チェックインしました。ポイントは後ほど反映されます。",
     "endpointNotSupported": "チェックイン中に要求したエンドポイントが利用できないか、対応していません。サイトを開いてログインとチェックインの手順を確認し、問題が続く場合は新しい実行レポートを提供してください。",
     "linuxDoLogin": "AgentRouter へのログインが Linux DO のログイン画面で止まりました。このブラウザーで Linux DO にログインしてから再試行してください。",
     "linuxDoTimeout": "Linux DO 経由の AgentRouter ログインがタイムアウトしました。再試行の前に Linux DO のログイン状態と本日のチェックイン結果を確認してください。",

@@ -163,6 +163,7 @@ describe("autoCheckin utils", () => {
       "autoCheckin:skipReasons.account_unavailable",
       "autoCheckin:skipReasons.login_provider_in_use",
       "messages:errors.validation.loginProviderInUse",
+      "messages:cookieTransport.sessionUnavailable",
     ])("translates the known key %s", (messageKey) => {
       const t = vi.fn(
         (key: string, params?: Record<string, unknown>) =>

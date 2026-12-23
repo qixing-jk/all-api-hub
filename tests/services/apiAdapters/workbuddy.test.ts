@@ -39,6 +39,16 @@ describe("WorkBuddy personal console", () => {
   })
   afterEach(() => vi.restoreAllMocks())
 
+  it("advertises daily check-in without issuing credentials or assuming eligibility", async () => {
+    const bootstrap = account().bootstrap!
+    const facts = await bootstrap.loadBootstrapFacts(request)
+    expect(facts.checkInSupported).toBe(true)
+    await expect(bootstrap.fetchCheckInSupport(request, facts)).resolves.toBe(
+      true,
+    )
+    expect(globalThis.fetch).not.toHaveBeenCalled()
+  })
+
   it.each([
     () => HttpResponse.json({ code: 401 }, { status: 401 }),
     () => HttpResponse.html("<title>Sign in</title>"),
@@ -347,7 +357,7 @@ describe("WorkBuddy personal console", () => {
     })
   })
 
-  it("registers only the domestic console and offers no key or check-in capabilities", async () => {
+  it("registers only the domestic console and offers no key or native check-in page", async () => {
     expect(getAccountSiteDefinition(SITE_TYPES.WORKBUDDY)).toMatchObject({
       onboarding: {
         displayName: "WorkBuddy",
