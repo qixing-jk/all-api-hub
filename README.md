@@ -96,8 +96,8 @@ But once you have multiple accounts, management quickly becomes painful:
 ### 🛠️ Self-Hosted AI Gateway Management
 
 - **Manage Popular AI Gateways in One Place**: Manage channels and providers for gateways such as OmniRoute, CLIProxyAPI, New API, and Magpie without opening each admin panel.
-- **Channel Creation & Migration**: Import keys or saved credentials in bulk to access models from multiple sites through one API endpoint. Migrate existing channels when switching gateways.
-- **Model Sync & Redirects**: Sync upstream model lists manually or on a schedule. Map a single model name to different upstream names so clients can switch channels without changing their configuration.
+- **Channel Creation & Migration**: Import keys or saved credentials in bulk to access models from multiple sites through one API endpoint. Move existing channels between supported gateways.
+- **[Model Sync & Redirects](https://all-api-hub.qixing1217.top/en/managed-site-model-sync.html)**: On supported gateways, sync upstream model lists manually or on a schedule. Map a single model name to different upstream names so clients can switch channels without changing their configuration.
 
 ### 🔐 Data Security & Cloud Sync
 
