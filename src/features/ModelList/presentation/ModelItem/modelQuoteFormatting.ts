@@ -121,13 +121,22 @@ export function formatScopeDescription(
   return [description, ...facts].filter(Boolean).join(" · ")
 }
 
-/** A zero request placeholder on a token rule is not a separate offer. */
-export function visibleRateEntries(rates: [PriceMeter, PriceRate][]) {
-  if (!rates.some(([, rate]) => rate.unit === PRICE_RATE_UNITS.TOKEN))
-    return rates
-  return rates.filter(
-    ([meter, rate]) => meter !== PRICING_METERS.REQUEST || rate.amount !== 0,
-  )
+/** A zero request placeholder belongs to its token rule. A separate free call remains visible. */
+export function visibleRateEntries(
+  rates: [PriceMeter, PriceRate][],
+  schedule?: ProjectedQuoteRow["schedule"],
+) {
+  const isToken = (rate: PriceRate) => rate.unit === PRICE_RATE_UNITS.TOKEN
+  if (!rates.some(([, rate]) => isToken(rate))) return rates
+  return rates.filter(([meter, rate]) => {
+    if (meter !== PRICING_METERS.REQUEST || rate.amount !== 0) return true
+    // A projected row flattens multiple rules but retains their rate objects.
+    if (!schedule) return false
+    return !schedule.some(
+      (rule) =>
+        rule.rates.request === rate && Object.values(rule.rates).some(isToken),
+    )
+  })
 }
 
 type UnitLabels = ReturnType<typeof compactPricingRateUnitLabels>

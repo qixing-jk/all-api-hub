@@ -434,7 +434,7 @@
   "freeModelsOnlyHint": "Mostra os modelos com preço zero confirmado nas contas e nos grupos atuais.",
   "groupQuotes": {
     "allRoutes": "Todas as rotas",
-    "autoLowest": "Selecionar menor preço ({{total}})",
+    "autoLowest": "Selecionar automaticamente o menor preço ({{total}})",
     "automatic": "Escolher grupo automaticamente",
     "automaticRoute": "Escolher rota automaticamente",
     "autoRoute": "Automática · {{group}}",
@@ -466,7 +466,7 @@
     "lowestRequest": "Menor por solicitação",
     "meterLegend": "Ícones de menor preço",
     "meterLegendHint": "O ícone destacado indica que apenas esta rota tem o menor preço para o item. Cinza indica preço maior ou empate no menor preço. Um ponto (·) indica que não há tarifa comparável.",
-    "missingRates": "Falta {{meters}}",
+    "missingRates": "Tarifas ausentes: {{meters}}",
     "mixedRates": "Algumas tarifas sobem e outras caem.",
     "noQuote": "Sem cotação",
     "notComparable": "{{meter}} · Sem tarifa comparável",

@@ -52,10 +52,10 @@ import {
 } from "./modelRouteComparison"
 import { ModelRouteLedger } from "./ModelRouteLedger"
 
-/** Rank the same rates that the directory shows, excluding token-rule placeholders. */
-function directoryBrowseRow(route: RouteSwitchRow) {
+/** Rank and display the same published rates in both route lists. */
+function browseRow(route: RouteSwitchRow) {
   const { row } = route
-  const rates = visibleRateEntries(row.rates)
+  const rates = visibleRateEntries(row.rates, row.schedule)
   if (rates.length === row.rates.length) return route
   return {
     ...route,
@@ -133,7 +133,9 @@ export function ModelRouteQuoteSummary({
       ]
     }
     const rates = price?.rates ?? []
-    return (directory ? visibleRateEntries(rates) : rates).map(
+    // Single-account browsing already filtered the row before ranking it.
+    const filterForDisplay = directory && !routeMode?.browsing
+    return (filterForDisplay ? visibleRateEntries(rates) : rates).map(
       ([meter, rate]) => {
         const label = rateLabels[meter]
         const suffix = rateSuffix(rate, unitLabels)
@@ -185,7 +187,7 @@ export function ModelRouteQuoteSummary({
     totalRoutes === rows.length &&
     (!directory || !!directory.mode.inline || directory.mode.panel)
   const routes = compareRoutes(
-    directory && routeMode?.browsing ? rows.map(directoryBrowseRow) : rows,
+    routeMode?.browsing ? rows.map(browseRow) : rows,
     offer?.id,
     t,
     rateLabels,

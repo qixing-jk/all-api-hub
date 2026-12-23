@@ -649,6 +649,35 @@ describe("ModelItem", () => {
     },
   )
 
+  it("distinguishes automatic pricing from a manual route and lets the user restore it", async () => {
+    const item = await pricedSample("rightcode")
+    const change = vi.fn()
+    const user = userEvent.setup()
+    const props = {
+      ...item,
+      showEndpointTypes: true,
+      isSelectedAccountRow: true,
+      isPriceComparisonActive: true,
+      onModelGroupChange: change,
+    }
+    const { rerender } = render(<ModelItem {...props} />)
+    expect(screen.getByText("groupQuotes.routeAuto")).toBeVisible()
+    await user.click(screen.getByRole("combobox"))
+    expect(
+      screen.getByRole("option", { name: "groupQuotes.autoLowest" }),
+    ).toBeVisible()
+    await user.keyboard("{Escape}")
+
+    rerender(<ModelItem {...props} selectedModelGroup={item.effectiveGroup} />)
+    expect(screen.getByText("groupQuotes.routePinned")).toBeVisible()
+    expect(screen.queryByText("groupQuotes.routeAuto")).toBeNull()
+    await user.click(screen.getByRole("combobox"))
+    await user.click(
+      screen.getByRole("option", { name: "groupQuotes.restoreAuto" }),
+    )
+    expect(change).toHaveBeenCalledWith(undefined)
+  })
+
   it.each(["rightcode", "foxcode", "pm-candidates", "ratios"] as const)(
     "compares %s in one selectable band and restores auto",
     async (id) => {

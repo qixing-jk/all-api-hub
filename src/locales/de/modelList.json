@@ -453,7 +453,7 @@
     "lowestRequest": "Günstigste Anfrage",
     "meterLegend": "Symbole für Tiefstpreise",
     "meterLegendHint": "Ein hervorgehobenes Symbol markiert die einzige günstigste Route für diesen Posten. Grau bedeutet einen höheren Preis oder einen geteilten Tiefstpreis. Ein Punkt (·) steht für einen fehlenden Vergleichspreis.",
-    "missingRates": "{{meters}} fehlt",
+    "missingRates": "Fehlende Tarife: {{meters}}",
     "mixedRates": "Einige Preise steigen, andere sinken.",
     "noQuote": "Kein Preis",
     "notComparable": "{{meter}} · Kein vergleichbarer Preis",

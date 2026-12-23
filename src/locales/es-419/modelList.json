@@ -434,7 +434,7 @@
   "freeModelsOnlyHint": "Muestra los modelos con precio cero confirmado para las cuentas y los grupos actuales.",
   "groupQuotes": {
     "allRoutes": "Todas las rutas",
-    "autoLowest": "Elegir el precio más bajo ({{total}})",
+    "autoLowest": "Elegir automáticamente el precio más bajo ({{total}})",
     "automatic": "Elegir grupo automáticamente",
     "automaticRoute": "Elegir ruta automáticamente",
     "autoRoute": "Automática · {{group}}",
@@ -466,7 +466,7 @@
     "lowestRequest": "Menor por solicitud",
     "meterLegend": "Íconos de tarifas mínimas",
     "meterLegendHint": "Un ícono resaltado indica que solo esta ruta tiene la tarifa más baja para ese rubro. El gris indica una tarifa más alta o un empate en la más baja. Un punto (·) indica que no hay una tarifa comparable.",
-    "missingRates": "Falta {{meters}}",
+    "missingRates": "Tarifas faltantes: {{meters}}",
     "mixedRates": "Algunas tarifas suben y otras bajan.",
     "noQuote": "Sin cotización",
     "notComparable": "{{meter}} · Sin tarifa comparable",
