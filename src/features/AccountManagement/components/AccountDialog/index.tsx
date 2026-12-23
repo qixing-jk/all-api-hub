@@ -741,6 +741,7 @@ export default function AccountDialog({
             <div ref={creation.setFooter} />
           ) : (
             <ActionButtons
+              balanceOnly={siteOnboarding?.balanceOnly}
               showAccountActions={activeTokenSetup}
               compactTokenActions={
                 tokenStep ? (

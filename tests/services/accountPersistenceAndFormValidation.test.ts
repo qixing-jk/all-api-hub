@@ -422,6 +422,10 @@ describe("account persistence and form validation", () => {
         siteName: "Example Site",
         username: "example-user",
         userId: "example-user-id",
+        url:
+          auth.siteType === SITE_TYPES.SHAREDCHAT
+            ? "https://new.sharedchat.cc"
+            : undefined,
         exchangeRate: "7.0",
         ...auth,
       })

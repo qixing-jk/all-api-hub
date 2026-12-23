@@ -201,11 +201,40 @@ export function getAccountSiteDefinitions(): readonly AccountSiteDefinition[] {
 export function getAccountSiteDefinition(
   siteType: SiteType | string,
 ): AccountSiteDefinition | undefined {
-  const definition = SITE_TYPE_DEFINITIONS.find(
-    (definition) => definition.siteType === siteType,
-  )
+  const definition = findSiteDefinition(siteType)
 
   return definition ? cloneDefinition(definition) : undefined
+}
+
+/** Internal lookups may read individual fields without cloning the entire profile. */
+function findSiteDefinition(siteType: string) {
+  return SITE_TYPE_DEFINITIONS.find((site) => site.siteType === siteType)
+}
+
+/** Read-only balance accounts cannot supply gateway credentials or models. */
+export function isBalanceOnlyAccountSite(siteType: string): boolean {
+  return findSiteDefinition(siteType)?.onboarding?.balanceOnly === true
+}
+
+export const ACCOUNT_COOKIE_SOURCES = {
+  Stored: "stored",
+  Browser: "browser",
+} as const
+
+/** A stored Cookie must belong to the destination even when the form URL is editable. */
+export function allowsAccountCookieOrigin(
+  siteType: string,
+  url: string | undefined,
+  source: (typeof ACCOUNT_COOKIE_SOURCES)[keyof typeof ACCOUNT_COOKIE_SOURCES],
+): boolean {
+  const site = findSiteDefinition(siteType)
+  const fixed = site?.onboarding?.accountForm?.fixedSiteUrl
+  // Browser-only sessions have no Cookie header to transfer across origins.
+  const destination =
+    source === ACCOUNT_COOKIE_SOURCES.Stored
+      ? (site?.productProfile?.urls?.storageOrigin ?? fixed)
+      : fixed
+  return !destination || tryParseHttpUrl(url)?.origin === destination
 }
 
 /** Reads a registered check-in default for the exact console origin. */
@@ -215,8 +244,7 @@ export function getDeploymentCheckInPagePath(
 ) {
   const origin = tryParseHttpUrl(baseUrl)?.origin
   if (siteType && origin) {
-    return SITE_TYPE_DEFINITIONS.find((site) => site.siteType === siteType)
-      ?.checkInPathsByOrigin?.[origin]
+    return findSiteDefinition(siteType)?.checkInPathsByOrigin?.[origin]
   }
 }
 
@@ -279,8 +307,5 @@ export function getAccountSiteOnboardingDefinitions() {
 export function getAccountSiteProductProfileOverride(
   siteType: SiteType | string,
 ) {
-  return cloneProductProfile(
-    SITE_TYPE_DEFINITIONS.find((definition) => definition.siteType === siteType)
-      ?.productProfile,
-  )
+  return cloneProductProfile(findSiteDefinition(siteType)?.productProfile)
 }

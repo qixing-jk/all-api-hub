@@ -58,7 +58,15 @@ async function recoverCookie(
     authType,
     site_type: input.site_type,
     site_url: input.site_url,
-    account_info: { id: String(identity).trim() },
+    site_name:
+      typeof input.site_name === "string" ? input.site_name : undefined,
+    account_info: {
+      id: String(identity).trim(),
+      username:
+        typeof input.account_info.username === "string"
+          ? input.account_info.username
+          : undefined,
+    },
     login,
   }
   if (!supportsAccountCookieRecovery(account, login.methodId))

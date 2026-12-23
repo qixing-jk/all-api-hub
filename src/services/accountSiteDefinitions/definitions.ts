@@ -204,6 +204,10 @@ import {
   VERCEL_WEB_ORIGIN,
   WEIWAN_DISPLAY_NAME,
   WEIWAN_HOSTNAMES,
+  WORKBUDDY_DISPLAY_NAME,
+  WORKBUDDY_HOSTNAMES,
+  WORKBUDDY_USAGE_PATH,
+  WORKBUDDY_WEB_ORIGIN,
   XIAOEN_HOSTNAMES,
   XIAOEN_WEB_ORIGIN,
 } from "./identifiers"
@@ -322,6 +326,7 @@ export const ACCOUNT_SITE_TYPE_ORDER = [
   SITE_TYPES.REFABLE,
   SITE_TYPES.MIDCODE,
   SITE_TYPES.NOFXONE,
+  SITE_TYPES.WORKBUDDY,
   SITE_TYPES.ROUTERPARK,
   SITE_TYPES.GPTGOD,
   SITE_TYPES.UNKNOWN,
@@ -329,18 +334,18 @@ export const ACCOUNT_SITE_TYPE_ORDER = [
 
 export type AccountSiteDefinitionType = (typeof ACCOUNT_SITE_TYPE_ORDER)[number]
 
-// GitHub stars snapshot (2026-10-15), descending; refresh deliberately rather
-// than fetching popularity during UI rendering. Sources: github.com/<repo>:
-// diegosouzapw/OmniRoute 76741, router-for-me/CLIProxyAPI 55296,
-// QuantumNous/new-api 50001, Wei-Shaw/sub2api 44078, yetone/magpie 13144,
-// tbphp/gpt-load 7097, looplj/axonhub 5359, ding113/claude-code-hub 3396,
-// bestruirui/octopus 2707, Veloera/Veloera 1630, deanxv/done-hub 809.
+// GitHub stars (2026-12-23), in descending order. See docs/agents/site-integrations.md.
+// cheaper-inference/OmniRoute 95812, router-for-me/CLIProxyAPI 61182,
+// QuantumNous/new-api 54076, yetone/magpie 51551, Wei-Shaw/sub2api 48000,
+// tbphp/gpt-load 7273, looplj/axonhub 5568, ding113/claude-code-hub 3395,
+// bestruirui/octopus 2766, Veloera/Veloera 1630 (2026-10-15, provisional),
+// deanxv/done-hub 818.
 export const MANAGED_SITE_TYPE_ORDER = [
   SITE_TYPES.OMNIROUTE,
   SITE_TYPES.CLI_PROXY_API,
   SITE_TYPES.NEW_API,
-  SITE_TYPES.SUB2API,
   SITE_TYPES.MAGPIE,
+  SITE_TYPES.SUB2API,
   SITE_TYPES.GPT_LOAD,
   SITE_TYPES.AXON_HUB,
   SITE_TYPES.CLAUDE_CODE_HUB,
@@ -3014,6 +3019,60 @@ const COMPATIBLE_ACCOUNT_SITE_DEFINITIONS = [
         inferenceApiBaseUrls: {
           openAiCompatible: `${NOFXONE_INFERENCE_ORIGIN}/v1`,
         },
+      },
+    },
+  },
+  {
+    siteType: SITE_TYPES.WORKBUDDY,
+    scopes: ACCOUNT_SCOPE,
+    adapterFamily: ACCOUNT_SITE_ADAPTER_FAMILIES.WorkBuddy,
+    onboarding: {
+      displayName: WORKBUDDY_DISPLAY_NAME,
+      balanceOnly: true,
+      accountForm: {
+        fixedSiteUrl: WORKBUDDY_WEB_ORIGIN,
+        defaultSiteName: WORKBUDDY_DISPLAY_NAME,
+        clearAccessTokenOnSiteChange: true,
+      },
+      offerLoginOnMissingIdentity: true,
+      detection: { hostnames: WORKBUDDY_HOSTNAMES },
+      routes: {
+        loginPath: WORKBUDDY_USAGE_PATH,
+        usagePath: WORKBUDDY_USAGE_PATH,
+        adminCredentialsPath: null,
+        checkInPath: null,
+        accessTokenPath: null,
+        redeemPath: null,
+        siteAnnouncementsPath: null,
+      },
+    },
+    productProfile: {
+      metrics: {
+        deferredTodayStatsAvailability:
+          createUnsupportedTodayStatsAvailability(),
+        legacyTodayStatsAvailability: createUnsupportedTodayStatsAvailability(),
+      },
+      auth: {
+        usesBrowserCookieSession: true,
+        allowedAuthTypes: [ACCOUNT_SITE_AUTH_TYPES.Cookie],
+        defaultAuthType: ACCOUNT_SITE_AUTH_TYPES.Cookie,
+        defaultAuthHostnames: WORKBUDDY_HOSTNAMES,
+      },
+      identity: {
+        usernameRequired: false,
+        storedUserIdentityFields: ["id", "username"],
+      },
+      modelList: {
+        statusScope: ACCOUNT_SITE_MODEL_LIST_STATUS_SCOPES.Account,
+        displayCapabilitiesSource:
+          ACCOUNT_SITE_MODEL_LIST_DISPLAY_CAPABILITY_SOURCES.Profile,
+        groupSemantics: ACCOUNT_SITE_MODEL_LIST_GROUP_SEMANTICS.NOT_APPLICABLE,
+      },
+      urls: {
+        recognizedHostnames: WORKBUDDY_HOSTNAMES,
+        inferFromHostname: true,
+        storageOrigin: WORKBUDDY_WEB_ORIGIN,
+        duplicateOrigin: WORKBUDDY_WEB_ORIGIN,
       },
     },
   },

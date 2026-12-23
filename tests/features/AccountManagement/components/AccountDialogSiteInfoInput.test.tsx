@@ -21,6 +21,7 @@ vi.mock("~/utils/browser/tabs", async (importOriginal) => ({
 describe("AccountDialog SiteInfoInput", () => {
   it("explains Cubence browser session authentication before detection", async () => {
     const props = createAddModeProps()
+    props.url = "https://cubence.com"
     props.testSiteType = SITE_TYPES.CUBENCE
     props.authType = AuthTypeEnum.Cookie
     render(<SiteInfoInput {...withSitePolicy(props)} />)
@@ -403,6 +404,7 @@ describe("AccountDialog SiteInfoInput", () => {
       ...componentProps,
       sitePolicy: getAccountDialogSitePolicy(
         testSiteType ?? SITE_TYPES.UNKNOWN,
+        props.url,
       ),
     }
   }

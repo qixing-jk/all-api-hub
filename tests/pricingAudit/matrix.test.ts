@@ -62,7 +62,11 @@ it("accounts for every supported route and every required raw dependency", () =>
     }
     counts.set(route, (counts.get(route) ?? 0) + 1)
     if (route === routes.Unsupported)
-      expect([SITE_TYPES.VO_API_V2, SITE_TYPES.NOFXONE]).toContain(siteType)
+      expect([
+        SITE_TYPES.VO_API_V2,
+        SITE_TYPES.NOFXONE,
+        SITE_TYPES.WORKBUDDY,
+      ]).toContain(siteType)
     else if (
       route === routes.TokenScopedRuntimeCatalog ||
       siteType === SITE_TYPES.ROUTERPARK
@@ -88,7 +92,7 @@ it("accounts for every supported route and every required raw dependency", () =>
     [routes.DirectPricing]: 40,
     [routes.ProviderCatalog]: 7,
     [routes.TokenScopedRuntimeCatalog]: 2,
-    [routes.Unsupported]: 2,
+    [routes.Unsupported]: 3,
   })
   expect(
     MANAGED_SITE_TYPES.filter(
@@ -136,7 +140,11 @@ it("requires an exercised packet for every registered wire source, including alt
 
 it("reports explicit exclusions and the fixed Dahl quota", async () => {
   const rows = await replayPricing()
-  for (const site of [SITE_TYPES.VO_API_V2, SITE_TYPES.NOFXONE]) {
+  for (const site of [
+    SITE_TYPES.VO_API_V2,
+    SITE_TYPES.NOFXONE,
+    SITE_TYPES.WORKBUDDY,
+  ]) {
     expect(rows).toContainEqual(
       expect.objectContaining({
         site,

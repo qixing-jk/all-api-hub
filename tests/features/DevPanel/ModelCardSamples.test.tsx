@@ -576,9 +576,9 @@ it("distinguishes missing inputs, unsupported sources and an empty catalog", asy
   expect(screen.getByRole("status")).toHaveTextContent(
     "3 cards · 3/3 applicable sites",
   )
-  expect(screen.getByRole("status")).toHaveTextContent("9 not applicable")
+  expect(screen.getByRole("status")).toHaveTextContent("10 not applicable")
   expect(screen.queryByTestId(MODEL_LIST_TEST_IDS.modelExpandButton)).toBeNull()
-  expect(screen.getAllByText(/No account model source/i)).toHaveLength(2)
+  expect(screen.getAllByText(/No account model source/i)).toHaveLength(3)
   expect(screen.getAllByText(/Management only/i)).toHaveLength(7)
   expect(screen.getByText(/Expected empty catalog/i)).toBeVisible()
   expect(screen.queryByText(/Missing response/i)).toBeNull()
@@ -897,10 +897,11 @@ it("limits the simulated audit to matching samples during a model search", async
 it("filters the full directory by source and finds models and candidate checks across shapes", async () => {
   const user = userEvent.setup()
   render(<ModelCardSamples samples={["route"]} />)
-  await user.click(screen.getByRole("button", { name: "No cards (9)" }))
+  await user.click(screen.getByRole("button", { name: "No cards (10)" }))
   expect(screen.queryAllByRole("article")).toHaveLength(0)
   expect(screen.getByText(/No account model source · voapi-v2/)).toBeVisible()
   expect(screen.getByText(/No account model source · nofxone/)).toBeVisible()
+  expect(screen.getByText(/No account model source · workbuddy/)).toBeVisible()
   expect(screen.getByText(/Management only · octopus/)).toBeVisible()
   await user.click(
     screen.getByText("IDs and unavailable sources", {
@@ -971,7 +972,7 @@ it("only marks All when the directory shows all sites", async () => {
   render(<ModelCardSamples samples={["route"]} />)
   await screen.findByRole("article")
   await user.click(screen.getByRole("button", { name: /Site directory/ }))
-  const all = screen.getByRole("button", { name: "All (58)" })
+  const all = screen.getByRole("button", { name: "All (59)" })
   expect(all).toHaveAttribute("aria-pressed", "false")
   await user.click(all)
   expect(all).toHaveAttribute("aria-pressed", "true")

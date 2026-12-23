@@ -228,6 +228,7 @@ async function checkInUsingLoginSession(
   const result = await loginAccount({
     account,
     methodId: login.methodId,
+    checkIn: true,
     requestId: safeRandomUUID("xingya-checkin"),
     attended: context.protectionBypassExecution.kind !== "automatic",
     async onAuthenticated(session) {
@@ -265,7 +266,7 @@ async function checkInUsingLoginSession(
       status: CHECKIN_RESULT_STATUS.UNCERTAIN,
       reasonCode: AUTO_CHECKIN_SKIP_REASON.CHECKIN_UNCONFIRMED,
     }
-  return resolveCheckinLoginFailure(result, account.site_url)
+  return resolveCheckinLoginFailure(result, account.site_url, login.methodId)
 }
 
 /** Only a successful envelope can admit or confirm a session-owned claim. */

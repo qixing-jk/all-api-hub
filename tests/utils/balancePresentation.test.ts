@@ -17,6 +17,12 @@ it.each([
   ["dailyBalance", "dailyBalance"],
   ["totalTokens", "totalTokens"],
   ["poolTokens", "poolTokens"],
+  ["expiringCredits", "expiringCredits"],
+  ["modelExclusive", "modelExclusive"],
+  ["reward", "reward"],
+  ["addOn", "addOn"],
+  ["planBonus", "planBonus"],
+  ["planBase", "planBase"],
   ["allocatedTokens", "allocatedTokens"],
   [undefined, "pendingCharge"],
 ] as const)(

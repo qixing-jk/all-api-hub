@@ -3,6 +3,11 @@ import { createLogger } from "~/utils/core/logger"
 
 const logger = createLogger("CloudflareGuard")
 
+const BACKGROUND_SCRIPT_PATHS = {
+  Precursor: "/cdn-cgi/challenge-platform/scripts/precursor/main.js",
+  JavaScriptDetection: "/cdn-cgi/challenge-platform/scripts/jsd/api.js",
+} as const
+
 /**
  * Log Cloudflare guard events to console and extension background
  */
@@ -70,27 +75,8 @@ export function detectCloudflareChallengePage(): CloudflareChallengeDetection {
 
   const hasCfChlOpt = (() => {
     try {
-      return (
-        typeof (window as any)._cf_chl_opt === "object" &&
-        (window as any)._cf_chl_opt !== null
-      )
-    } catch {
-      return false
-    }
-  })()
-
-  const hasChallengePlatformScript = (() => {
-    try {
-      return Array.from(
-        document.querySelectorAll<HTMLScriptElement>(
-          'script[src*="/cdn-cgi/challenge-platform/"]',
-        ),
-      ).some((script) => {
-        // This background script also appears on fully loaded application pages.
-        // It does not establish that a challenge interstitial is being shown.
-        const path = new URL(script.src, window.location.href).pathname
-        return path !== "/cdn-cgi/challenge-platform/scripts/precursor/main.js"
-      })
+      const page = window as Window & { _cf_chl_opt?: unknown }
+      return typeof page._cf_chl_opt === "object" && page._cf_chl_opt !== null
     } catch {
       return false
     }
@@ -161,6 +147,39 @@ export function detectCloudflareChallengePage(): CloudflareChallengeDetection {
     }
   })()
 
+  const hasSupportMarker =
+    hasCfContent ||
+    hasCfWrapper ||
+    hasCfErrorCode1020 ||
+    urlPathIsCdnCgi ||
+    urlHasCfChlQuery ||
+    titleLooksLikeInterstitial
+
+  const hasChallengePlatformScript = (() => {
+    try {
+      return Array.from(
+        document.querySelectorAll<HTMLScriptElement>(
+          'script[src*="/cdn-cgi/challenge-platform/"]',
+        ),
+      ).some((script) => {
+        // This background script also appears on fully loaded application pages.
+        // It does not establish that a challenge interstitial is being shown.
+        const path = new URL(script.src, window.location.href).pathname
+        if (path === BACKGROUND_SCRIPT_PATHS.Precursor) return false
+        // Background JavaScript Detections and inert data blocks can appear on
+        // normal pages. Keep checking independent signs of an interstitial.
+        if (
+          path === BACKGROUND_SCRIPT_PATHS.JavaScriptDetection ||
+          script.type === "application/json"
+        )
+          return hasSupportMarker
+        return true
+      })
+    } catch {
+      return false
+    }
+  })()
+
   if (hasCfChlOpt) {
     score += 3
     reasons.push("_cf_chl_opt")
@@ -207,14 +226,6 @@ export function detectCloudflareChallengePage(): CloudflareChallengeDetection {
     hasChallengePlatformScript ||
     hasLegacyTraceJsch ||
     hasChallengeForm
-
-  const hasSupportMarker =
-    hasCfContent ||
-    hasCfWrapper ||
-    hasCfErrorCode1020 ||
-    urlPathIsCdnCgi ||
-    urlHasCfChlQuery ||
-    titleLooksLikeInterstitial
 
   const isChallenge = Boolean(
     hasStrongMarker || (score >= 3 && hasSupportMarker),

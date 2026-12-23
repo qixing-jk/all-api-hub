@@ -663,19 +663,45 @@ function getMockBookmarks(t) {
   ]
 }
 
+/** Use the same reported USD amounts for the balance, spending and award views. */
+function demoAmount(account, quota, observedAt, operation) {
+  return {
+    asset: { kind: "currency", code: "USD" },
+    amount: {
+      status: "known",
+      value: String(quota / QUOTA_PER_USD),
+      observedAt,
+      source: {
+        adapter: "demo",
+        operation,
+        contractVersion: "1",
+        kind: "reported",
+      },
+    },
+    scope: {
+      subject: { kind: "account", accountId: account.id },
+      authority: account.site_url,
+      projects: { kind: "all" },
+      keys: { kind: "all" },
+      models: { kind: "all" },
+      groups: { kind: "all" },
+    },
+  }
+}
+
 /** Generate seven days of snapshots whose cashflow reconciles with account balances. */
 function getMockBalanceHistory() {
   const demoAccounts = getMockAccounts()
-  const snapshotsByAccountId = {}
+  const financialSnapshotsByAccountId = {}
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
   const now = new Date()
 
   demoAccounts.forEach((account, index) => {
-    const snapshots = (snapshotsByAccountId[account.id] = {})
+    const snapshots = (financialSnapshotsByAccountId[account.id] = [])
     let quota = account.account_info.quota
     for (let i = 0; i < 7; i++) {
       const d = new Date(now)
       d.setDate(d.getDate() - i)
-      const dayKey = getDayKey(d)
       // The first snapshot precedes demo activity, so period cashflow also
       // matches the change between the displayed start and end balances.
       const today_quota_consumption =
@@ -696,27 +722,62 @@ function getMockBalanceHistory() {
               ? Math.round(quota * (0.18 + (index % 3) * 0.07))
               : account.account_info.today_income
 
-      snapshots[dayKey] = {
-        quota,
-        today_income,
-        today_quota_consumption,
-        capturedAt: d.getTime(),
-        source: "alarm",
+      const start = d.setHours(0, 0, 0, 0)
+      const end =
+        i === 0
+          ? Math.max(now.getTime(), start + 1)
+          : d.setHours(23, 59, 59, 999)
+      const period = { coverage: "complete", window: { start, end, timeZone } }
+      const position = {
+        ...demoAmount(account, quota, end, "balance"),
+        id: "balance",
+        collectionKey: "wallet",
+        role: "ledger",
+        nature: "prepaid",
+        funding: "mixed",
+        cashClassification: "not-cash",
+        validity: { kind: "unknown" },
       }
+      snapshots.unshift({
+        source: "alarm",
+        balance: {
+          schemaVersion: 2,
+          subject: position.scope.subject,
+          positions: [position],
+          capturedAt: end,
+          coverage: "complete",
+        },
+        settledConsumption: [
+          {
+            ...demoAmount(account, today_quota_consumption, end, "usage"),
+            ...period,
+            settlement: "settled",
+          },
+        ],
+        reportedIncome: [
+          {
+            ...demoAmount(account, today_income, end, "income"),
+            ...period,
+            classification: "unclassified",
+          },
+        ],
+      })
       quota += today_quota_consumption - today_income
     }
   })
 
   return {
-    schemaVersion: 1,
-    snapshotsByAccountId,
+    schemaVersion: 4,
+    referenceSnapshotsByAccountId: {},
+    financialSnapshotsByAccountId,
   }
 }
 
-/** Seed completed check-ins with a stable displayed run time and current-day status. */
+/** Show a recent run and the following daily schedule on every capture date. */
 function getMockAutoCheckinStatus(t) {
-  // Keep displayed run timestamps stable; daily eligibility still uses capture day.
-  const now = Date.parse("2026-11-04T02:22:31.000Z")
+  const lastRun = Date.now() - 5 * 60_000
+  const nextRun = new Date(lastRun)
+  nextRun.setDate(nextRun.getDate() + 1)
   const accounts = getMockAccounts().filter(
     (account) => account.checkIn.automaticExecutionEnabled,
   )
@@ -727,12 +788,25 @@ function getMockAutoCheckinStatus(t) {
         accountId: account.id,
         accountName: account.site_name,
         status: account.id === "acc-sub2api" ? "already_checked" : "success",
-        timestamp: now - 2 * 3600000,
+        timestamp: lastRun,
         ...(account.id === "acc-sub2api"
           ? { message: t("Already checked in today") }
           : {
               messageKey: "autoCheckin:providerFallback.checkinSuccessful",
-              reward: { quota: account.account_info.today_income },
+              awards: [
+                {
+                  ...demoAmount(
+                    account,
+                    account.account_info.today_income,
+                    lastRun,
+                    "check-in",
+                  ),
+                  id: "daily",
+                  validity: { kind: "unknown" },
+                  target: "wallet",
+                  fulfillment: "credited",
+                },
+              ],
             }),
         methodId: account.checkIn.selection.methodId,
         methodName: t("Daily API Check-in"),
@@ -740,8 +814,8 @@ function getMockAutoCheckinStatus(t) {
     ]),
   )
   return {
-    lastRunAt: new Date(now - 2 * 3600000).toISOString(),
-    nextDailyScheduledAt: new Date(now + 22 * 3600000).toISOString(),
+    lastRunAt: new Date(lastRun).toISOString(),
+    nextDailyScheduledAt: nextRun.toISOString(),
     lastRunResult: "success",
     lastDailyRunDay: getDayKey(),
     summary: {

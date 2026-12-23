@@ -3,7 +3,11 @@ import {
   BALANCE_IDENTITY_CHANGED_REASON,
   LEGACY_BALANCE_SUPERSEDED_REASON,
 } from "~/services/accounts/refresh/balanceAcceptance"
-import { assetIdentity, type Asset } from "~/services/amounts/assets"
+import {
+  assetIdentity,
+  portfolioQuotaId,
+  type Asset,
+} from "~/services/amounts/assets"
 import {
   balanceMetricKey,
   balancePositionKey,
@@ -167,7 +171,7 @@ export function getPortfolioAsset(asset: Asset, authority: string): Asset {
   return asset.kind === ASSET_KINDS.Quota
     ? {
         ...asset,
-        id: JSON.stringify([authority, asset.id]),
+        id: portfolioQuotaId(authority, asset.id),
       }
     : asset
 }

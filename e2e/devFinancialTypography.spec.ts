@@ -9,6 +9,7 @@ import {
 } from "~/features/AccountManagement/testIds"
 import { buildDevFinancialScenarios } from "~/features/DevPanel/fixtureFinancialScenarios"
 import { buildDevSiteFinancialScenarios } from "~/features/DevPanel/fixtureSiteBalances"
+import zhAccount from "~/locales/zh-CN/account.json" with { type: "json" }
 import {
   accountBalanceScope,
   accountBalanceSnapshot,
@@ -99,7 +100,9 @@ test("balance value typography follows hierarchy across availability and native 
       (dark) => document.documentElement.classList.toggle("dark", dark),
       width === 390,
     )
-    const search = page.getByPlaceholder(/输入站点信息或账号信息/)
+    const search = page.getByRole("textbox", {
+      name: zhAccount.search.placeholder,
+    })
     let reference: { text: string | null; size: number }[] = []
     for (const [index, account] of accounts.entries()) {
       await search.fill(account.site_name)

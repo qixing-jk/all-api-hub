@@ -54,6 +54,24 @@ const NATIVE_ACCOUNT_NAME = "Native Page Fallback Account"
 const NATIVE_ACCOUNT_USER_ID = "native-user"
 const DAILY_REWARDS_PATH = "/rewards/daily"
 const DISCOVERY_SCRIPT_PATH = "/routes.js"
+const CHECKIN_BUTTON_WAIT_MS = {
+  Default: 10_000,
+  WithVerification: 25_000,
+} as const
+const CAPTCHA = {
+  Turnstile: "turnstile",
+  TurnstileAuto: "turnstile-auto",
+  Cap: "cap",
+  CapSignIn: "cap-sign-in",
+  CapSignInError: "cap-sign-in-error",
+  CapError: "cap-error",
+  Image: "image",
+  Interactive: "interactive",
+  Altcha: "altcha",
+  AltchaShadow: "altcha-shadow",
+} as const
+type CaptchaFixture = (typeof CAPTCHA)[keyof typeof CAPTCHA]
+
 const DISCOVERY_SOURCE = {
   Navigation: "navigation",
   Script: "script",
@@ -209,20 +227,18 @@ function fulfillHtml(response: ServerResponse, body: string) {
 }
 
 async function createNativeCheckinFixture(
-  captcha:
-    | false
-    | "turnstile"
-    | "turnstile-auto"
-    | "image"
-    | "interactive"
-    | "altcha"
-    | "altcha-shadow" = false,
+  captcha: CaptchaFixture | false = false,
   beforeDirectPostResponse?: () => Promise<void>,
   nativePagePath?: string,
   actualUserId = NATIVE_ACCOUNT_USER_ID,
   discoverySource: DiscoverySource = DISCOVERY_SOURCE.Navigation,
 ) {
   const usesScript = discoverySource !== DISCOVERY_SOURCE.Navigation
+  const usesCap = captcha === CAPTCHA.Cap || captcha === CAPTCHA.CapError
+  const signedOut =
+    captcha === CAPTCHA.CapSignIn || captcha === CAPTCHA.CapSignInError
+  const usesTurnstileParam =
+    captcha === CAPTCHA.TurnstileAuto || usesCap || signedOut
   const counts = {
     directCheckinPostCount: 0,
     nativePageClickCount: 0,
@@ -231,10 +247,58 @@ async function createNativeCheckinFixture(
     nativePageRequestCount: 0,
     statusCheckCount: 0,
     nativePowStartCount: 0,
+    loginPosts: 0,
+    confirmedReads: 0,
   }
 
   const server = createServer(async (request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1")
+    if (signedOut) {
+      if (url.pathname === "/profile" || url.pathname === "/console/personal") {
+        response.writeHead(302, { location: "/sign-in?redirect=%2Fprofile" })
+        response.end()
+        return
+      }
+      if (url.pathname === "/sign-in") {
+        fulfillHtml(
+          response,
+          `<!doctype html>
+          <form method="post" action="/api/user/login">
+            <input type="password"><button>Sign in</button>
+            <cap-widget data-cap-api-endpoint="/cap/site/"><input type="hidden" name="cap-token"></cap-widget>
+          </form>
+          <script>
+            document.cookie = "unrelated=fixture; path=/"
+            const widget = document.querySelector("cap-widget")
+            const root = widget.attachShadow({mode: "open"})
+            root.innerHTML = '<div class="captcha"><div role="button" class="captcha-trigger">Verify</div></div>'
+            root.querySelector(".captcha-trigger").onclick = async () => {
+              const panel = root.querySelector(".captcha")
+              const retry = panel.dataset.state === "error"
+              panel.dataset.state = "verifying"
+              await fetch("/native-pow-started", {method:"POST"})
+              if (${captcha === CAPTCHA.CapSignInError} && !retry) {
+                panel.dataset.state = "error"
+                panel.querySelector(".captcha-trigger").textContent = "Complete verification"
+                return
+              }
+              widget.querySelector("input").value = "fixture-sign-in"
+              panel.dataset.state = "done"
+            }
+          </script>`,
+        )
+        return
+      }
+      if (url.pathname === "/api/user/login") counts.loginPosts++
+      if (
+        ["/api/user/self", "/api/user/checkin"].includes(url.pathname) &&
+        (request.headers.authorization !== "Bearer native-page-token" ||
+          request.headers.cookie)
+      ) {
+        fulfillJson(response, 401, { success: false, message: "Unauthorized" })
+        return
+      }
+    }
     if (url.pathname === "/api/log/self/stat") {
       fulfillJson(response, 200, {
         success: true,
@@ -285,7 +349,17 @@ async function createNativeCheckinFixture(
 
     if (url.pathname === "/api/user/checkin") {
       if (request.method === "POST") {
-        if (captcha === "turnstile-auto" && url.searchParams.has("turnstile")) {
+        if (usesTurnstileParam && url.searchParams.has("turnstile")) {
+          if (
+            signedOut &&
+            url.searchParams.get("turnstile") !== "fixture-sign-in"
+          ) {
+            fulfillJson(response, 200, {
+              success: false,
+              message: "Verification failed",
+            })
+            return
+          }
           counts.nativePageClickCount += 1
           fulfillJson(response, 200, {
             success: counts.nativePageClickCount === 1,
@@ -301,16 +375,16 @@ async function createNativeCheckinFixture(
         await beforeDirectPostResponse?.()
         fulfillJson(response, 200, {
           success: false,
-          message:
-            captcha === "turnstile-auto"
-              ? "Turnstile token is empty"
-              : "dynamic check-in requires page action",
+          message: usesTurnstileParam
+            ? "Turnstile token is empty"
+            : "dynamic check-in requires page action",
           data: null,
         })
         return
       }
 
       counts.statusCheckCount += 1
+      if (counts.nativePageClickCount > 0) counts.confirmedReads++
       fulfillJson(response, 200, {
         success: true,
         message: "",
@@ -368,7 +442,7 @@ async function createNativeCheckinFixture(
   <head><title>Native check-in fixture</title></head>
   <body>
     ${
-      captcha === "altcha-shadow"
+      captcha === CAPTCHA.AltchaShadow
         ? '<h3><button type="button" id="check-in-section" aria-expanded="true">Daily Check in</button></h3>'
         : `<button type="button" id="check-in-section">
       <h3>Daily Check-in</h3><p>Check in daily to receive points</p>
@@ -390,7 +464,32 @@ async function createNativeCheckinFixture(
       })
 
       document.getElementById("check-in").addEventListener("click", () => {
-        if (${captcha === "turnstile-auto"}) {
+        if (${usesCap}) {
+          const dialog = document.createElement("dialog")
+          const widget = document.createElement("cap-widget")
+          dialog.append(widget)
+          document.body.append(dialog)
+          dialog.showModal()
+          const root = widget.attachShadow({mode: "open"})
+          root.innerHTML = '<div class="captcha"><div role="button" class="captcha-trigger" part="trigger">Verify</div></div>'
+          const control = root.querySelector(".captcha-trigger")
+          control.addEventListener("click", async () => {
+            const panel = root.querySelector(".captcha")
+            const retry = panel.dataset.state === "error"
+            panel.dataset.state = "verifying"
+            await fetch("/native-pow-started", {method: "POST"})
+            if (${captcha === CAPTCHA.CapError} && !retry) {
+              panel.dataset.state = "error"
+              control.textContent = "Complete verification"
+              return
+            }
+            panel.dataset.state = "done"
+            await fetch("/api/user/checkin?turnstile=fixture", {method: "POST"})
+            dialog.close()
+          })
+          return
+        }
+        if (${captcha === CAPTCHA.TurnstileAuto}) {
           const widget = document.createElement('div')
           widget.className = 'cf-turnstile'
           widget.innerHTML = '<input id="cf-chl-widget-native_response" type="hidden" name="cf-turnstile-response">'
@@ -409,9 +508,9 @@ async function createNativeCheckinFixture(
           root.append(frame)
           return
         }
-        if (${captcha === "altcha" || captcha === "altcha-shadow"}) {
+        if (${captcha === CAPTCHA.Altcha || captcha === CAPTCHA.AltchaShadow}) {
           const widget = document.createElement('altcha-widget')
-          const root = ${captcha === "altcha-shadow"} ? widget.attachShadow({mode: 'open'}) : widget
+          const root = ${captcha === CAPTCHA.AltchaShadow} ? widget.attachShadow({mode: 'open'}) : widget
           root.innerHTML = '<div class="altcha" data-state="unverified"><label><input type="checkbox">Start native proof of work</label><input name="altcha" type="hidden"></div>'
           root.querySelector('input[type="checkbox"]').addEventListener('click', async () => {
             root.querySelector('.altcha').dataset.state = 'verifying'
@@ -428,11 +527,11 @@ async function createNativeCheckinFixture(
             const widget = document.createElement('div')
             widget.dataset.fixtureCaptcha = 'true'
             widget.setAttribute('role', 'dialog')
-            widget.className = ${JSON.stringify(captcha === "turnstile" ? "cf-turnstile" : "")}
+            widget.className = ${JSON.stringify(captcha === CAPTCHA.Turnstile ? "cf-turnstile" : "")}
             widget.innerHTML = ${JSON.stringify(
-              (captcha === "image"
+              (captcha === CAPTCHA.Image
                 ? '<img alt="Verification Code" src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22160%22 height=%2258%22%3E%3Ctext x=%2220%22 y=%2236%22%3EABCD%3C/text%3E%3C/svg%3E"><input placeholder="Please enter verification code">'
-                : captcha === "interactive"
+                : captcha === CAPTCHA.Interactive
                   ? '<p>Drag the slider to complete the puzzle</p><div><canvas width="300" height="100"></canvas><input type="range" aria-label="Puzzle slider"></div>'
                   : "") +
                 '<p>Human verification required (local simulation)</p><button id="finish-verification">Complete verification</button>',
@@ -812,14 +911,17 @@ test("refuses a native grant when stored target identity differs from the server
 for (const { order, captcha, discover } of [
   { order: "daily-first", captcha: false, discover: false },
   { order: "manual-first", captcha: false, discover: false },
-  { order: "daily-first", captcha: "altcha", discover: false },
-  { order: "daily-first", captcha: "altcha", discover: true },
-  { order: "daily-first", captcha: "altcha-shadow", discover: false },
-  { order: "daily-first", captcha: "turnstile-auto", discover: false },
+  { order: "daily-first", captcha: CAPTCHA.Altcha, discover: false },
+  { order: "daily-first", captcha: CAPTCHA.Altcha, discover: true },
+  { order: "daily-first", captcha: CAPTCHA.AltchaShadow, discover: false },
+  { order: "daily-first", captcha: CAPTCHA.Cap, discover: false },
+  { order: "daily-first", captcha: CAPTCHA.CapSignIn, discover: false },
+  { order: "daily-first", captcha: CAPTCHA.TurnstileAuto, discover: false },
 ] as const) {
   test(`${discover ? "discovered: " : ""}${captcha ? `${captcha}: ` : ""}${order}: overlapping automatic and manual runs perform one native check-in`, async ({
     context,
     extensionId,
+    extensionDir,
     page,
   }) => {
     const serviceWorker = await getServiceWorker(context)
@@ -827,20 +929,17 @@ for (const { order, captcha, discover } of [
     const postResponse = new Promise<void>((resolve) => {
       releasePost = resolve
     })
-    const nativePagePath = captcha ? DAILY_REWARDS_PATH : undefined
+    const isCap = captcha === CAPTCHA.Cap || captcha === CAPTCHA.CapSignIn
+    const nativePagePath = captcha && !isCap ? DAILY_REWARDS_PATH : undefined
     const nativeFixture = await createNativeCheckinFixture(
       captcha,
       () => postResponse,
       nativePagePath,
     )
     const runs: Promise<unknown>[] = []
-    let markManualPending!: () => void
-    const manualPending = new Promise<void>((resolve) => {
-      markManualPending = resolve
-    })
     try {
       await stubLlmMetadataIndex(context)
-      if (captcha === "turnstile-auto") {
+      if (captcha === CAPTCHA.TurnstileAuto) {
         // Real cross-origin messages from a closed-shadow frame, with completion
         // after the unknown-state grace period, must stay entirely automatic.
         await context.route(
@@ -910,7 +1009,7 @@ for (const { order, captcha, discover } of [
           },
         }),
       ])
-      await forceExtensionLanguage(page, "en")
+      await forceExtensionLanguage(page, isCap ? "zh-CN" : "en")
       installExtensionPageGuards(page)
       await page.goto(autoCheckinOptionsUrl(extensionId))
       await waitForExtensionRoot(page)
@@ -940,18 +1039,14 @@ for (const { order, captcha, discover } of [
             scope.__concurrentCheckinEntered = true
         }
       }, NATIVE_ACCOUNT_ID)
+      const button = page.getByTestId(
+        BASIC_SETTINGS_TEST_IDS.autoCheckinRunNowButton,
+      )
       const run = async (type: string) => {
         if (type === AutoCheckinMessageTypes.RunNow) {
           // The UI owns the user-command lease needed for CAPTCHA/login recovery.
-          const button = page.getByTestId(
-            BASIC_SETTINGS_TEST_IDS.autoCheckinRunNowButton,
-          )
           await button.click()
           await expect(button).toBeDisabled()
-          markManualPending()
-          await expect(button).toBeEnabled({
-            timeout: captcha === "turnstile-auto" ? 25_000 : 10_000,
-          })
         } else {
           const response = await sendTypedRuntimeMessageFromPage(page, type)
           expect(response).toMatchObject({ success: true })
@@ -969,15 +1064,43 @@ for (const { order, captcha, discover } of [
           ),
         )
         .toBe(true)
-      await manualPending
+      await runs[triggers.indexOf(AutoCheckinMessageTypes.RunNow)]
       // The second command has joined account execution while the first POST
       // is held, and the manual UI has entered its pending state.
       releasePost()
       await Promise.all(runs)
+      // Check UI recovery after the daily caller confirms the shared work
+      // finished. The held POST, discovery and CAPTCHA are not UI latency.
+      await expect(button).toBeEnabled({
+        timeout:
+          captcha === CAPTCHA.TurnstileAuto || isCap
+            ? CHECKIN_BUTTON_WAIT_MS.WithVerification
+            : CHECKIN_BUTTON_WAIT_MS.Default,
+      })
+      if (isCap) {
+        const result = page
+          .getByRole("row")
+          .filter({ hasText: NATIVE_ACCOUNT_NAME })
+          .getByText("本次签到成功", { exact: true })
+        await expect(result).toBeVisible()
+        await captureVisualViews({
+          page,
+          ready: result,
+          id:
+            captcha === CAPTCHA.CapSignIn
+              ? "signed-out-cap-result"
+              : "native-cap-result",
+          extensionDir,
+        })
+      }
       expect(nativeFixture.counts.directCheckinPostCount).toBe(1)
       expect(nativeFixture.counts.nativePageClickCount).toBe(1)
       expect(nativeFixture.counts.nativePowStartCount).toBe(captcha ? 1 : 0)
-      if (captcha === "turnstile-auto") {
+      if (captcha === CAPTCHA.CapSignIn) {
+        expect(nativeFixture.counts.loginPosts).toBe(0)
+        expect(nativeFixture.counts.confirmedReads).toBeGreaterThan(0)
+      }
+      if (captcha === CAPTCHA.TurnstileAuto) {
         expect(
           await serviceWorker.evaluate(
             () =>
@@ -1256,10 +1379,14 @@ for (const nearMidnight of [false, true]) {
 }
 
 for (const { captcha, completeVerification } of [
-  { captcha: "turnstile", completeVerification: true },
-  { captcha: "turnstile", completeVerification: false },
-  { captcha: "image", completeVerification: true },
-  { captcha: "interactive", completeVerification: false },
+  { captcha: CAPTCHA.Turnstile, completeVerification: true },
+  { captcha: CAPTCHA.Turnstile, completeVerification: false },
+  { captcha: CAPTCHA.Image, completeVerification: true },
+  { captcha: CAPTCHA.Interactive, completeVerification: false },
+  { captcha: CAPTCHA.CapError, completeVerification: false },
+  { captcha: CAPTCHA.CapError, completeVerification: true },
+  { captcha: CAPTCHA.CapSignInError, completeVerification: false },
+  { captcha: CAPTCHA.CapSignInError, completeVerification: true },
 ] as const) {
   test(
     `${captcha}: ` +
@@ -1268,6 +1395,15 @@ for (const { captcha, completeVerification } of [
         : "native-page captcha result explains the recovery when verification is not completed"),
     async ({ context, extensionId, extensionDir, page }) => {
       const serviceWorker = await getServiceWorker(context)
+      const signedOut = captcha === CAPTCHA.CapSignInError
+      const isCapError = captcha === CAPTCHA.CapError || signedOut
+      const capturePrefix = {
+        [CAPTCHA.Turnstile]: "native-captcha",
+        [CAPTCHA.Image]: "native-image",
+        [CAPTCHA.Interactive]: "native-interactive",
+        [CAPTCHA.CapError]: "native-cap",
+        [CAPTCHA.CapSignInError]: "signed-out-cap",
+      }[captcha]
       const nativeFixture = await createNativeCheckinFixture(captcha)
       try {
         await serviceWorker.evaluate(
@@ -1295,7 +1431,7 @@ for (const { captcha, completeVerification } of [
             // Turnstile without assistance stops at the manual step. Keep the
             // quiet, enabled scenario for the other unfinished challenge.
             continueWhenVerificationRequired:
-              completeVerification || captcha !== "turnstile",
+              completeVerification || captcha !== CAPTCHA.Turnstile,
             // This scenario exercises Run now; an unrelated daily alarm must
             // not issue another POST while the user completes verification.
             globalEnabled: false,
@@ -1344,7 +1480,7 @@ for (const { captcha, completeVerification } of [
         await waitForExtensionRoot(page)
         await expectPermissionOnboardingHidden(page)
         await page.bringToFront()
-        if (captcha === "turnstile" && completeVerification) {
+        if (captcha === CAPTCHA.Turnstile && completeVerification) {
           // Exercise a pending daily callback instead of relying on the random
           // schedule to collide with this manual flow in CI.
           await seedTodayDailyRunTarget(page)
@@ -1373,12 +1509,12 @@ for (const { captcha, completeVerification } of [
               },
             })
           const resultMessage = page.getByText(
-            captcha === "turnstile"
+            captcha === CAPTCHA.Turnstile
               ? /^需要进行人机验证。请打开签到页面完成验证/
               : /^签到被人机验证阻止/,
           )
           await expect(resultMessage).toBeVisible()
-          if (captcha === "turnstile") {
+          if (captcha === CAPTCHA.Turnstile) {
             expect(
               await serviceWorker.evaluate(
                 () => (globalThis as any).__nativeCaptchaMessages,
@@ -1395,10 +1531,12 @@ for (const { captcha, completeVerification } of [
           }
           expect(nativeFixture.counts.nativePageClickCount).toBe(0)
           expect(nativeFixture.counts.directCheckinPostCount).toBe(1)
+          if (isCapError)
+            expect(nativeFixture.counts.nativePowStartCount).toBe(1)
           await captureVisualViews({
             page,
             ready: resultMessage,
-            id: "native-captcha-result",
+            id: `${capturePrefix}-${isCapError ? "error" : "result"}`,
             extensionDir,
           })
           return
@@ -1423,35 +1561,41 @@ for (const { captcha, completeVerification } of [
           )
         }
         expect(nativeFixture.counts.nativePageClickCount).toBe(0)
-        const verificationPage = context
-          .pages()
-          .find((candidate) =>
-            candidate.url().startsWith(nativeFixture.siteUrl),
-          )
-        expect(verificationPage).toBeDefined()
+        if (isCapError) expect(nativeFixture.counts.nativePowStartCount).toBe(1)
         await captureVisualViews({
           page,
           ready: openVerification,
-          id: "native-captcha-reminder",
+          id: `${capturePrefix}-reminder`,
           extensionDir,
         })
         await openVerification.click()
-        await expect(
-          verificationPage!.getByRole("button", {
-            name: "Complete verification",
-          }),
-        ).toBeVisible()
+        // The signed-out identity check can leave a second tab at the same URL.
+        const completion = (candidate: Page) =>
+          candidate.getByRole("button", { name: "Complete verification" })
+        let verificationPage: Page | undefined
+        await expect
+          .poll(async () => {
+            for (const candidate of context.pages()) {
+              if (
+                candidate.url().startsWith(nativeFixture.siteUrl) &&
+                (await completion(candidate).isVisible())
+              ) {
+                verificationPage = candidate
+                return true
+              }
+            }
+            return false
+          })
+          .toBe(true)
+        const completeButton = completion(verificationPage!)
+        await expect(completeButton).toBeVisible()
         await captureVisualViews({
           page: verificationPage!,
-          ready: verificationPage!.getByRole("button", {
-            name: "Complete verification",
-          }),
-          id: "native-captcha-wait",
+          ready: completeButton,
+          id: `${capturePrefix}-wait`,
           extensionDir,
         })
-        await verificationPage!
-          .getByRole("button", { name: "Complete verification" })
-          .click()
+        await completeButton.click()
         await expect
           .poll(() => readAutoCheckinStatus(serviceWorker), { timeout: 20_000 })
           .toMatchObject({
@@ -1459,9 +1603,14 @@ for (const { captcha, completeVerification } of [
           })
         expect(nativeFixture.counts.directCheckinPostCount).toBe(1)
         expect(nativeFixture.counts.nativePageClickCount).toBe(1)
+        if (signedOut) {
+          expect(nativeFixture.counts.nativePowStartCount).toBe(2)
+          expect(nativeFixture.counts.confirmedReads).toBeGreaterThan(0)
+        }
         await expect(openVerification).toBeHidden()
       } finally {
         await nativeFixture.close()
+        if (signedOut) expect(nativeFixture.counts.loginPosts).toBe(0)
       }
     },
   )

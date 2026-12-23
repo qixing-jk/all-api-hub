@@ -17,6 +17,7 @@ export function AccountCredentialRecoveryGuidance({
   onNavigate,
   failure = false,
   compact = false,
+  actionOnly = false,
   checkInMethodId,
 }: {
   account: Pick<DisplaySiteData, "siteType" | "authType" | "baseUrl"> &
@@ -25,6 +26,7 @@ export function AccountCredentialRecoveryGuidance({
   onNavigate?: () => void
   failure?: boolean
   compact?: boolean
+  actionOnly?: boolean
   checkInMethodId?: string
 }) {
   const { t } = useTranslation(["accountDialog", "messages"])
@@ -72,6 +74,7 @@ export function AccountCredentialRecoveryGuidance({
           : t("accountDialog:login.configureRecovery")}
     </WorkflowTransitionButton>
   )
+  if (actionOnly) return action
   if (compact) {
     return (
       <Tooltip

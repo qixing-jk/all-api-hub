@@ -256,9 +256,21 @@ export async function fetchSafariNativeCookie(
     }
     signal?.throwIfAborted()
     if (cancelled) throw permissionError()
+    if (result?.version !== 3 || result.id !== id) throw unavailableError()
+    // The native handler blocks the next hop and returns no response body.
     if (
-      result?.version !== 3 ||
-      result.id !== id ||
+      result.ok === false &&
+      result.code === "redirect-rejected" &&
+      init?.redirect === "manual"
+    ) {
+      throw new ApiError(
+        "HTTP redirect",
+        undefined,
+        url.pathname,
+        API_ERROR_CODES.HTTP_REDIRECT,
+      )
+    }
+    if (
       !result.ok ||
       !Number.isInteger(result.status) ||
       result.status! < 200 ||

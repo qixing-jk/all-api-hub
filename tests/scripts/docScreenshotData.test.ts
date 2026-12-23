@@ -2,6 +2,10 @@ import path from "node:path"
 import { pathToFileURL } from "node:url"
 import { describe, expect, it, vi } from "vitest"
 
+import { confirmedAwardSchema } from "~/services/amounts/awards"
+import { balanceSnapshotSchema } from "~/services/amounts/balance"
+import { financialIncomeFactSchema } from "~/services/amounts/income"
+import { financialConsumptionFactSchema } from "~/services/amounts/usage"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import { hasValidCatalogFacts } from "~/services/modelCatalog/admission"
 import {
@@ -10,6 +14,7 @@ import {
 } from "~/services/modelCatalog/loader"
 import { isValidProviderModelCatalogPricing } from "~/services/modelList/providerCatalogAdmission"
 import { type DisplaySiteData } from "~/types"
+import type { FinancialHistorySnapshot } from "~/types/dailyBalanceHistory"
 
 const fixtures = {
   ...(await import(
@@ -20,18 +25,19 @@ const fixtures = {
   )),
 }
 
-it("keeps the displayed check-in run time stable across regeneration dates", () => {
+it("keeps the demo run recent and its next check-in in the future", () => {
   vi.useFakeTimers()
   try {
-    vi.setSystemTime(new Date("2026-11-04T12:00:00Z"))
-    const before = fixtures.getMockAutoCheckinStatus(
-      fixtures.createTranslator("en"),
-    )
-    vi.setSystemTime(new Date("2027-01-15T12:00:00Z"))
-    const after = fixtures.getMockAutoCheckinStatus(
-      fixtures.createTranslator("en"),
-    )
-    expect(after.lastRunAt).toBe(before.lastRunAt)
+    for (const date of ["2026-11-04T12:00:00Z", "2027-01-15T12:00:00Z"]) {
+      vi.setSystemTime(new Date(date))
+      const status = fixtures.getMockAutoCheckinStatus(
+        fixtures.createTranslator("en"),
+      )
+      expect(Date.now() - Date.parse(status.lastRunAt)).toBe(5 * 60_000)
+      expect(Date.parse(status.nextDailyScheduledAt)).toBeGreaterThan(
+        Date.now(),
+      )
+    }
   } finally {
     vi.useRealTimers()
   }
@@ -265,34 +271,46 @@ describe("documentation screenshot data", () => {
     })
     it(`keeps the latest balance history aligned with the accounts (${locale})`, () => {
       const accounts = fixtures.getMockAccounts()
-      const history = fixtures.getMockBalanceHistory().snapshotsByAccountId
+      const history =
+        fixtures.getMockBalanceHistory().financialSnapshotsByAccountId
       for (const account of accounts) {
-        const latestDay = Object.keys(history[account.id]).sort().at(-1)!
-        expect(history[account.id][latestDay].quota).toBe(
-          account.account_info.quota,
-        )
-        expect(history[account.id][latestDay].today_quota_consumption).toBe(
-          account.account_info.today_quota_consumption,
-        )
-        expect(history[account.id][latestDay].today_income).toBe(
-          account.account_info.today_income,
-        )
-        const days = Object.keys(history[account.id]).sort()
-        expect(days).toHaveLength(7)
-        const netChange = days.reduce((total, day) => {
-          const snapshot = history[account.id][day]
-          return (
-            total + snapshot.today_income - snapshot.today_quota_consumption
+        const snapshots = history[account.id]
+        expect(snapshots).toHaveLength(7)
+        const daily = snapshots.map((snapshot: FinancialHistorySnapshot) => {
+          const balance = balanceSnapshotSchema.parse(snapshot.balance)
+          const spending = financialConsumptionFactSchema.parse(
+            snapshot.settledConsumption?.[0],
           )
-        }, 0)
-        expect(
-          history[account.id][latestDay].quota -
-            history[account.id][days[0]!].quota,
-        ).toBe(netChange)
-        for (let index = 1; index < days.length; index++) {
-          const current = history[account.id][days[index]!]
-          const previous = history[account.id][days[index - 1]!]
-          expect(current.quota - previous.quota).toBe(
+          const income = financialIncomeFactSchema.parse(
+            snapshot.reportedIncome?.[0],
+          )
+          const quota = (amount: typeof spending.amount) => {
+            if (amount.status !== "known")
+              throw new Error("Expected a reported amount")
+            return Math.round(Number(amount.value) * fixtures.QUOTA_PER_USD)
+          }
+          expect(balance.subject).toMatchObject({ accountId: account.id })
+          expect(balance.positions[0]!.asset).toEqual({
+            kind: "currency",
+            code: "USD",
+          })
+          return {
+            quota: quota(balance.positions[0]!.amount),
+            today_quota_consumption: quota(spending.amount),
+            today_income: quota(income.amount),
+          }
+        })
+        expect(daily.at(-1)).toEqual(
+          expect.objectContaining({
+            quota: account.account_info.quota,
+            today_quota_consumption:
+              account.account_info.today_quota_consumption,
+            today_income: account.account_info.today_income,
+          }),
+        )
+        for (let index = 1; index < daily.length; index++) {
+          const current = daily[index]!
+          expect(current.quota - daily[index - 1]!.quota).toBe(
             current.today_income - current.today_quota_consumption,
           )
         }
@@ -309,7 +327,13 @@ describe("documentation screenshot data", () => {
         status: string
         messageKey?: string
         message?: string
+        awards?: unknown[]
       }[]) {
+        if (result.status === "success") {
+          expect(
+            confirmedAwardSchema.parse(result.awards?.[0]).fulfillment,
+          ).toBe("credited")
+        }
         expect(
           result.status === "success" ? result.messageKey : result.message,
         ).toBe(

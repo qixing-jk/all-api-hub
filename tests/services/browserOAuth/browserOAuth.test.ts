@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { ACCOUNT_LOGIN_PROVIDERS } from "~/constants/accountLogin"
 import {
   BROWSER_LOGIN_FAILURE_REASONS,
   BROWSER_LOGIN_PAGE_TIMEOUT_MS,
   BROWSER_LOGIN_SESSION_MODES,
+  LOGIN_REDIRECT_STAGES,
   LOGIN_VERIFICATION_REASONS,
 } from "~/constants/browserLogin"
 import {
@@ -20,8 +22,10 @@ import {
 } from "~/services/accountLogin/passwordUiProtocol"
 import type { AccountLoginResult } from "~/services/apiAdapters/contracts/accountLogin"
 import { createAgentRouterOAuthFlow } from "~/services/apiAdapters/newApi/account/agentRouterAccountLogin"
+import { createNewApiOAuthFlow } from "~/services/apiAdapters/newApi/account/browserOAuth"
 import { captureNewApiLoginCookieCredential } from "~/services/apiAdapters/newApi/account/cookieCredential"
 import { createSub2ApiOAuthFlow } from "~/services/apiAdapters/sub2api/auth/browserOAuth"
+import { NEW_API_OAUTH_PROVIDERS } from "~/services/apiService/newApiFamily/oauth/contracts"
 import { buildSub2ApiOAuthStartUrl } from "~/services/apiService/sub2api/oauth/protocol"
 import { createBrowserLoginContext } from "~/services/browserLogin/browserLogin"
 import { getBrowserLoginPageFailureReason } from "~/services/browserLogin/pageProtection"
@@ -38,6 +42,8 @@ import {
   waitForTabDocumentReady,
 } from "~/services/browsingContext/tempPage/browserAdapter"
 import { ProtectionPageTimeoutError } from "~/services/browsingContext/tempPage/tempContextProtectionGuards"
+import { focusVerificationWindow } from "~/services/browsingContext/verificationFocus"
+import { createDeferred } from "~~/tests/test-utils/deferred"
 
 const tabUpdatedListeners = vi.hoisted(
   () => [] as Array<(tabId: number, changeInfo: unknown, tab: any) => void>,
@@ -70,6 +76,7 @@ const browserApi = vi.hoisted(() => ({
   sendTabMessageWithRetry: vi.fn(),
   setBrowserCookie: vi.fn(),
   updateTab: vi.fn(),
+  updateWindow: vi.fn(),
 }))
 const hasCookieReadPermissionForUrl = vi.hoisted(() => vi.fn())
 const getPreferences = vi.hoisted(() => vi.fn())
@@ -116,6 +123,7 @@ const actions = {
 const testFlow = {
   captureCredential: captureNewApiLoginCookieCredential,
   id: "example-oauth",
+  authorizationGuard: { provider: "Example" },
   concurrencyKey: "example-session",
   displayName: "Example Account",
   loginPath: "/login",
@@ -170,7 +178,185 @@ const completedTab = {
   url: `${origin}/oauth/complete`,
 }
 
+/** Hold the provider document until navigation, cancellation or timeout. */
+function simulatePersistentAuthorizationChallenge() {
+  const aborted = vi.fn()
+  vi.mocked(waitForTabDocumentReady).mockImplementationOnce(
+    async (_tab, _url, meta) => {
+      meta?.onVerification?.(true)
+      await new Promise<void>((resolve) =>
+        meta?.signal?.addEventListener("abort", () => {
+          aborted()
+          resolve()
+        }),
+      )
+    },
+  )
+  return aborted
+}
+
 describe("browser OAuth context", () => {
+  it("reserves the manual wait when Open arrives before expiry even if focus finishes later", async () => {
+    vi.useFakeTimers()
+    const requestId = "protected-redirect"
+    const url = "https://provider.example/verify"
+    const presenter = vi.fn().mockResolvedValue({ presented: true })
+    setLoginVerificationPresenter(presenter)
+    const aborted = simulatePersistentAuthorizationChallenge()
+    const ready = vi.fn()
+    const context = createBrowserLoginContext({
+      ...testFlow,
+      async execute(session) {
+        browserApi.getTab.mockResolvedValue({ ...loginTab, url })
+        const timeout = await session.waitForProtectedRedirect({
+          timeoutMs: 45_000,
+          notice: {
+            site: "Site",
+            provider: "Provider",
+            account: "member",
+            checkIn: false,
+          },
+          isComplete: (current) => current.origin === origin,
+          stageFor: (current) =>
+            current.href === url ? LOGIN_REDIRECT_STAGES.Provider : undefined,
+          onReady: ready,
+        })
+        if (timeout) throw timeout.error
+        return {
+          status: "authenticated" as const,
+          identity: "17",
+          evidence: {},
+        }
+      },
+    })
+    const run = context.authenticate({
+      origin,
+      requestId,
+      expectedIdentity: "17",
+    })
+    await vi.advanceTimersByTimeAsync(21_000)
+    expect(presenter).toHaveBeenCalledOnce()
+    expect(
+      getLoginVerificationContext(requestId)?.authorization?.provider,
+    ).toBe("Provider")
+    await vi.advanceTimersByTimeAsync(23_999)
+    const login = getLoginVerificationContext(presenter.mock.calls[0]![0])!
+    const focus = createDeferred<void>()
+    browserApi.updateWindow.mockReturnValueOnce(focus.promise)
+    const opened = focusVerificationWindow(login, () =>
+      Boolean(getLoginVerificationContext(requestId)?.authorization),
+    )
+    await vi.advanceTimersByTimeAsync(1_001)
+    focus.resolve()
+    await expect(opened).resolves.toEqual({ windowId: 7 })
+    expect(browserApi.removeWindow).not.toHaveBeenCalled()
+    tabUpdatedListeners.at(-1)?.(11, {}, completedTab)
+    await expect(run).resolves.toMatchObject({ status: "authenticated" })
+    expect(aborted).toHaveBeenCalledOnce()
+    expect(ready).not.toHaveBeenCalled()
+    expect(getLoginVerificationContext(requestId)).toBeUndefined()
+  })
+
+  it("still accepts the callback after missing tab data, a failed probe and an unavailable reminder", async () => {
+    vi.useFakeTimers()
+    const url = "https://provider.example/verify"
+    const presenter = vi.fn().mockRejectedValue(new Error("port closed"))
+    setLoginVerificationPresenter(presenter)
+    const probe = vi.mocked(waitForTabDocumentReady)
+    probe.mockRejectedValueOnce(new Error("document replaced"))
+    probe.mockImplementationOnce(async (_tab, _url, meta) => {
+      meta?.onVerification?.(true)
+      await new Promise<void>((resolve) =>
+        meta?.signal?.addEventListener("abort", () => resolve()),
+      )
+      meta?.onVerification?.(true)
+      throw new Error("cancelled")
+    })
+    const ready = vi.fn()
+    const context = createBrowserLoginContext({
+      ...testFlow,
+      async execute(session) {
+        browserApi.getTab.mockResolvedValue({ ...loginTab, url })
+        const waiting = session.waitForProtectedRedirect({
+          timeoutMs: 45_000,
+          notice: {
+            site: "Site",
+            provider: "Provider",
+            account: "member",
+            checkIn: false,
+          },
+          isComplete: (current) => current.origin === origin,
+          stageFor: () => LOGIN_REDIRECT_STAGES.Provider,
+          onReady: ready,
+        })
+        tabUpdatedListeners.at(-1)?.(11, {}, { id: 11 })
+        await waiting
+        return {
+          status: "authenticated" as const,
+          identity: "17",
+          evidence: {},
+        }
+      },
+    })
+    const run = context.authenticate({
+      origin,
+      requestId: "failed-probe",
+      expectedIdentity: "17",
+    })
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(probe).toHaveBeenCalledOnce()
+    tabUpdatedListeners.at(-1)?.(11, {}, { ...loginTab, url })
+    await vi.advanceTimersByTimeAsync(21_000)
+    expect(presenter).toHaveBeenCalledOnce()
+    tabUpdatedListeners.at(-1)?.(11, {}, completedTab)
+    await expect(run).resolves.toMatchObject({ status: "authenticated" })
+    await vi.advanceTimersByTimeAsync(21_000)
+    expect(presenter).toHaveBeenCalledOnce()
+    expect(ready).not.toHaveBeenCalled()
+  })
+
+  it("ignores a pending provider tab read delivered after the callback", async () => {
+    const delayedTab = createDeferred<typeof loginTab>()
+    const ready = vi.fn()
+    const context = createBrowserLoginContext({
+      ...testFlow,
+      async execute(session) {
+        browserApi.getTab.mockReturnValueOnce(delayedTab.promise)
+        const waiting = session.waitForProtectedRedirect({
+          timeoutMs: 45_000,
+          notice: {
+            site: "Site",
+            provider: "Provider",
+            account: "member",
+            checkIn: false,
+          },
+          isComplete: (url) => url.origin === origin,
+          stageFor: () => LOGIN_REDIRECT_STAGES.Provider,
+          onReady: ready,
+        })
+        tabUpdatedListeners.at(-1)?.(11, {}, completedTab)
+        await waiting
+        delayedTab.resolve({
+          ...loginTab,
+          url: "https://provider.example/consent",
+        })
+        return {
+          status: "authenticated" as const,
+          identity: "17",
+          evidence: {},
+        }
+      },
+    })
+    await expect(
+      context.authenticate({
+        origin,
+        requestId: "late-read",
+        expectedIdentity: "17",
+      }),
+    ).resolves.toMatchObject({ status: "authenticated" })
+    expect(ready).not.toHaveBeenCalled()
+  })
+
   it("rejects a protocol's mismatched authenticated identity before exposing account operations", async () => {
     const onAuthenticated = vi.fn()
     const context = createBrowserLoginContext({
@@ -823,7 +1009,7 @@ describe("browser OAuth context", () => {
       requestId: "late-manual-open",
     })
     await vi.advanceTimersByTimeAsync(40_000)
-    getLoginVerificationContext("late-manual-open")?.onOpened?.()
+    getLoginVerificationContext("late-manual-open")?.reserveManualWait?.()
     await vi.advanceTimersByTimeAsync(10_000)
     expect(browserApi.removeWindow).not.toHaveBeenCalled()
     release()
@@ -847,7 +1033,8 @@ describe("browser OAuth context", () => {
       const requestId = "slow-final-origin"
       const result = browserOAuthContext.authenticate({ origin, requestId })
       await vi.advanceTimersByTimeAsync(40_000)
-      if (extended) getLoginVerificationContext(requestId)?.onOpened?.()
+      if (extended)
+        getLoginVerificationContext(requestId)?.reserveManualWait?.()
       await vi.advanceTimersByTimeAsync(6_000)
 
       if (extended) {
@@ -1442,6 +1629,7 @@ describe("browser OAuth context", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(waitForTabComplete).mockReset().mockResolvedValue(undefined)
+    vi.mocked(waitForTabDocumentReady).mockReset().mockResolvedValue(undefined)
     setLoginVerificationPresenter(async () => ({ presented: false }))
     cookieCapture.stores.mockReset()
     cookieCapture.header.mockReset()
@@ -1548,8 +1736,8 @@ describe("browser OAuth context", () => {
     )
     const context = getLoginVerificationContext("reminder")!
     expect(context.tabId).toBe(11)
-    context.onOpened?.()
-    context.onOpened?.()
+    context.reserveManualWait?.()
+    context.reserveManualWait?.()
     complete({ status: "authenticated", identity: "user-1" })
     await expect(result).resolves.toMatchObject({ status: "authenticated" })
     expect(getLoginVerificationContext("reminder")).toBeUndefined()
@@ -2066,6 +2254,671 @@ describe("browser OAuth context", () => {
     ).toHaveLength(1)
     expect(browserApi.updateTab).not.toHaveBeenCalled()
   })
+
+  it.each([
+    ["agentrouter", ACCOUNT_LOGIN_PROVIDERS.Github, "GitHub"],
+    ["new-api", NEW_API_OAUTH_PROVIDERS.Github, "GitHub"],
+    ["new-api", NEW_API_OAUTH_PROVIDERS.Discord, "Discord"],
+    ["new-api", NEW_API_OAUTH_PROVIDERS.Oidc, "OIDC"],
+    ["sub2api", "github", "GitHub"],
+    ["sub2api", "google", "Google"],
+    ["sub2api", "linuxdo", "Linux DO"],
+    ["sub2api", "oidc", "OIDC"],
+    ["sub2api", "dingtalk", "DingTalk"],
+    ["sub2api", "wechat", "WeChat"],
+  ] as const)(
+    "reports a challenge without granting consent for %s %s",
+    async (adapter, provider, label) => {
+      vi.useFakeTimers()
+      const requestId = "passive-challenge"
+      const loginPath = "/login"
+      const flow =
+        adapter === "agentrouter"
+          ? createAgentRouterOAuthFlow(provider)
+          : adapter === "new-api"
+            ? createNewApiOAuthFlow({
+                provider,
+                loginPath,
+                userIdHeader: "New-Api-User",
+                completionPaths: ["/console"],
+              })
+            : createSub2ApiOAuthFlow({ provider, loginPath, origin, requestId })
+      const endpoint =
+        provider === NEW_API_OAUTH_PROVIDERS.Github
+          ? "https://github.com/login/oauth/authorize"
+          : provider === NEW_API_OAUTH_PROVIDERS.Discord
+            ? "https://discord.com/oauth2/authorize"
+            : "https://idp.example.invalid/authorize"
+      const providerUrl =
+        endpoint +
+        (provider === "wechat"
+          ? "?appid=client&state=signed"
+          : "?client_id=client&state=signed") +
+        (provider === NEW_API_OAUTH_PROVIDERS.Github
+          ? "&scope=user%3Aemail"
+          : "")
+      const start =
+        adapter === "sub2api"
+          ? buildSub2ApiOAuthStartUrl(origin, provider, requestId)
+          : providerUrl
+      browserApi.sendTabMessageWithRetry.mockReset().mockResolvedValue({
+        success: true,
+        authorizationUrl: start,
+        clientId: "client",
+        state: "signed",
+      })
+      browserApi.getTab.mockImplementation(async () =>
+        browserApi.updateTab.mock.calls.length
+          ? { ...loginTab, url: providerUrl }
+          : loginTab,
+      )
+      simulatePersistentAuthorizationChallenge()
+      const result = createBrowserOAuthContext<unknown>(flow).authenticate({
+        origin,
+        requestId,
+        expectedIdentity: "17",
+        attended: false,
+      })
+      await vi.advanceTimersByTimeAsync(20_000)
+      // CAP only permits auto-start for a named request. Provider observations
+      // must never carry the login's request ID into the guard handler.
+      expect(
+        vi.mocked(waitForTabDocumentReady).mock.calls.at(-1)?.[2]?.requestId,
+      ).toBeUndefined()
+      expect
+        .soft(getLoginVerificationContext(requestId)?.authorization)
+        .toMatchObject({ provider: label, account: "17", checkIn: false })
+      await vi.advanceTimersByTimeAsync(25_000)
+      await expect(result).resolves.toMatchObject({
+        status: "interaction_required",
+        reason: "authorization_verification_required",
+      })
+      expect(
+        browserApi.sendTabMessageWithRetry.mock.calls.map(([, m]) => m.action),
+      ).toEqual([flow.prepareAction])
+      expect(getLoginVerificationContext(requestId)).toBeUndefined()
+    },
+  )
+
+  it.each(["stay", "redirect", "opened"])(
+    "attributes Sub2API start and provider challenges separately: %s",
+    async (mode) => {
+      vi.useFakeTimers()
+      const requestId = "start-challenge"
+      const flow = createSub2ApiOAuthFlow({
+        provider: "google",
+        loginPath: "/login",
+        origin,
+        requestId,
+      })
+      const start = buildSub2ApiOAuthStartUrl(origin, "google", requestId)
+      browserApi.sendTabMessageWithRetry
+        .mockReset()
+        .mockResolvedValue({ success: true, authorizationUrl: start })
+      browserApi.getTab.mockImplementation(async () =>
+        browserApi.updateTab.mock.calls.length
+          ? { ...loginTab, url: start }
+          : loginTab,
+      )
+      simulatePersistentAuthorizationChallenge()
+      simulatePersistentAuthorizationChallenge()
+      const presenter = vi.fn(async () => ({ presented: true }))
+      setLoginVerificationPresenter(presenter)
+      const result = createBrowserOAuthContext(flow).authenticate({
+        origin,
+        requestId,
+        expectedIdentity: "17",
+      })
+      await vi.advanceTimersByTimeAsync(22_000)
+      const context = getLoginVerificationContext(requestId)!
+      expect.soft(context.authorization?.provider).toBe("Sub2API")
+      if (mode !== "stay") {
+        if (mode === "opened") context.reserveManualWait?.()
+        const tab = {
+          ...loginTab,
+          url: "https://idp.example/authorize?state=signed&client_id=client",
+        }
+        browserApi.getTab.mockResolvedValue(tab)
+        tabUpdatedListeners.at(-1)?.(11, {}, tab)
+        expect(context.authorization).toBeUndefined()
+        await vi.advanceTimersByTimeAsync(19_999)
+        expect(presenter).toHaveBeenCalledOnce()
+        await vi.advanceTimersByTimeAsync(1)
+        expect
+          .soft(context.authorization?.provider)
+          .toBe(mode === "opened" ? undefined : "Google")
+      }
+      await vi.advanceTimersByTimeAsync(100_000)
+      await expect(result).resolves.toMatchObject({
+        reason:
+          mode === "stay"
+            ? "verification_required"
+            : "authorization_verification_required",
+      })
+      expect(presenter).toHaveBeenCalledTimes(mode === "redirect" ? 2 : 1)
+      expect(
+        browserApi.sendTabMessageWithRetry.mock.calls.map(
+          ([, message]) => message.action,
+        ),
+      ).toEqual(
+        mode === "stay"
+          ? [flow.prepareAction, flow.clearEvidenceAction]
+          : [flow.prepareAction],
+      )
+    },
+  )
+
+  it.each(["login", "callback", "cancel"])(
+    "stops a pending GitHub challenge check on %s without sending consent",
+    async (destination) => {
+      vi.useFakeTimers()
+      const flow = createAgentRouterOAuthFlow(ACCOUNT_LOGIN_PROVIDERS.Github)
+      const requestId = "github-redirect"
+      const url =
+        "https://github.com/login/oauth/authorize?client_id=client&state=signed&scope=user%3Aemail"
+      browserApi.sendTabMessageWithRetry
+        .mockReset()
+        .mockResolvedValueOnce({
+          success: true,
+          clientId: "client",
+          state: "signed",
+        })
+        .mockResolvedValue({ success: true, userId: "17" })
+      browserApi.getTab.mockImplementation(async () =>
+        browserApi.updateTab.mock.calls.length
+          ? { ...loginTab, url }
+          : loginTab,
+      )
+      const aborted = simulatePersistentAuthorizationChallenge()
+      const presenter = vi.fn()
+      setLoginVerificationPresenter(presenter)
+      const result = createBrowserOAuthContext(flow).authenticate({
+        origin,
+        requestId,
+        attended: false,
+        expectedIdentity: "17",
+      })
+      await vi.advanceTimersByTimeAsync(1000)
+      if (destination === "cancel") removalListeners.tab?.(11)
+      else {
+        const tab = {
+          ...loginTab,
+          url:
+            destination === "callback"
+              ? origin + "/console/token"
+              : "https://github.com/login?return_to=%2Flogin%2Foauth%2Fauthorize",
+        }
+        browserApi.getTab.mockResolvedValue(tab)
+        tabUpdatedListeners.at(-1)?.(11, {}, tab)
+      }
+      await vi.advanceTimersByTimeAsync(44_000)
+      expect(aborted).toHaveBeenCalledOnce()
+      expect(presenter).not.toHaveBeenCalled()
+      expect(waitForTabDocumentReady).toHaveBeenCalledOnce()
+      if (destination === "login")
+        await expect(result).resolves.toEqual({
+          status: "interaction_required",
+          message: "Authentication timed out.",
+        })
+      else
+        await expect(result).resolves.toMatchObject({
+          status: destination === "callback" ? "authenticated" : "cancelled",
+        })
+      expect(
+        browserApi.sendTabMessageWithRetry.mock.calls.map(([, m]) => m.action),
+      ).toEqual(
+        destination === "callback"
+          ? [flow.prepareAction, flow.completeAction]
+          : [flow.prepareAction],
+      )
+    },
+  )
+
+  it("does not dispatch consent when the origin check finishes during timeout cleanup", async () => {
+    vi.useFakeTimers()
+    const flow = createAgentRouterOAuthFlow(ACCOUNT_LOGIN_PROVIDERS.LinuxDo, {
+      account: "17",
+      checkIn: true,
+    })
+    const provider = {
+      ...loginTab,
+      url: "https://connect.linux.do/oauth2/authorize?response_type=code&client_id=client&state=signed",
+    }
+    const originCheck = createDeferred<typeof provider>()
+    const cleanup = createDeferred<typeof provider>()
+    browserApi.getTab.mockImplementation(async () =>
+      browserApi.updateTab.mock.calls.length ? provider : loginTab,
+    )
+    vi.mocked(waitForTabDocumentReady).mockImplementationOnce(async () => {
+      browserApi.getTab.mockReturnValueOnce(originCheck.promise)
+    })
+    browserApi.sendTabMessageWithRetry.mockReset().mockResolvedValue({
+      success: true,
+      clientId: "client",
+      state: "signed",
+    })
+    const result = createBrowserOAuthContext(flow).authenticate({
+      origin,
+      requestId: "late-origin",
+      expectedIdentity: "17",
+      attended: false,
+    })
+    await vi.advanceTimersByTimeAsync(44_999)
+    expect(waitForTabDocumentReady).toHaveBeenCalledOnce()
+    browserApi.getTab.mockReturnValueOnce(cleanup.promise)
+    await vi.advanceTimersByTimeAsync(1)
+    originCheck.resolve(provider)
+    await vi.advanceTimersByTimeAsync(1)
+    cleanup.resolve(provider)
+    await expect(result).resolves.toMatchObject({
+      status: "interaction_required",
+      reason: "authorization_timeout",
+    })
+    expect(
+      browserApi.sendTabMessageWithRetry.mock.calls.map(
+        ([, message]) => message.action,
+      ),
+    ).toEqual([flow.prepareAction])
+  })
+
+  it.each([
+    [BROWSER_OAUTH_CONTENT_FAILURE_REASONS.AuthorizationControlUnavailable, ""],
+    [
+      BROWSER_OAUTH_CONTENT_FAILURE_REASONS.AuthorizationControlUnavailable,
+      "&from=redirect",
+    ],
+    [BROWSER_OAUTH_CONTENT_FAILURE_REASONS.UnexpectedPage, "&from=redirect"],
+  ])(
+    "resumes Linux DO approval after a confirmed no-click response (%s, suffix %s)",
+    async (reason, suffix) => {
+      vi.useFakeTimers()
+      const flow = createAgentRouterOAuthFlow(ACCOUNT_LOGIN_PROVIDERS.LinuxDo)
+      const url =
+        "https://connect.linux.do/oauth2/authorize?response_type=code&client_id=client&state=signed"
+      let attempts = 0
+      browserApi.getTab.mockImplementation(async () => {
+        if (!browserApi.updateTab.mock.calls.length) return loginTab
+        return {
+          ...loginTab,
+          url:
+            attempts === 2
+              ? origin + "/console/token"
+              : attempts
+                ? url + suffix
+                : url,
+        }
+      })
+      browserApi.sendTabMessageWithRetry
+        .mockReset()
+        .mockImplementation(async (_tab, message) => {
+          if (message.action === flow.prepareAction)
+            return { success: true, clientId: "client", state: "signed" }
+          if (message.action === flow.authorizationInteraction!.action) {
+            attempts++
+            if (attempts === 1) return { success: false, reason }
+          }
+          return { success: true, userId: "17", checkedIn: true }
+        })
+      const result = createBrowserOAuthContext(flow).authenticate({
+        origin,
+        requestId: "missing-control",
+        expectedIdentity: "17",
+        attended: false,
+      })
+      await vi.advanceTimersByTimeAsync(46_000)
+      await expect(result).resolves.toMatchObject({ status: "authenticated" })
+      expect(attempts).toBe(2)
+    },
+  )
+
+  it.each(["none", "scheduled", "delivered"])(
+    "waits for New API Linux DO clearance without dropping the reminder (redirect=%s)",
+    async (redirect) => {
+      vi.useFakeTimers()
+      const flow = createNewApiOAuthFlow({
+        provider: NEW_API_OAUTH_PROVIDERS.LinuxDo,
+        loginPath: "/login",
+        userIdHeader: "New-Api-User",
+        completionPaths: ["/console"],
+      })
+      const url =
+        "https://connect.linux.do/oauth2/authorize?response_type=code&client_id=client&state=signed"
+      const consent = vi.fn()
+      const presenter = vi.fn().mockResolvedValue({ presented: true })
+      setLoginVerificationPresenter(presenter)
+      let current = url
+      browserApi.getTab.mockImplementation(async () =>
+        browserApi.updateTab.mock.calls.length
+          ? {
+              ...loginTab,
+              url: consent.mock.calls.length ? origin + "/console" : current,
+            }
+          : loginTab,
+      )
+      browserApi.sendTabMessageWithRetry
+        .mockReset()
+        .mockImplementation(async (_tab, message) => {
+          if (message.action === flow.prepareAction)
+            return { success: true, authorizationUrl: url }
+          if (message.action === flow.authorizationInteraction!.action)
+            consent()
+          return { success: true, userId: "17" }
+        })
+      const clearance = createDeferred<void>()
+      const previousProbe =
+        redirect !== "none"
+          ? simulatePersistentAuthorizationChallenge()
+          : undefined
+      vi.mocked(waitForTabDocumentReady).mockImplementationOnce(
+        async (_tab, _url, meta) => {
+          meta?.onVerification?.(true)
+          await clearance.promise
+          meta?.onVerification?.(false)
+        },
+      )
+      const requestId = "new-api-challenge"
+      const result = createBrowserOAuthContext(flow).authenticate({
+        origin,
+        requestId,
+        expectedIdentity: "17",
+      })
+      await vi.advanceTimersByTimeAsync(15_000)
+      expect(presenter).not.toHaveBeenCalled()
+      if (redirect === "scheduled") {
+        current += "&from=redirect"
+        tabUpdatedListeners.at(-1)?.(11, {}, { ...loginTab, url: current })
+      }
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect.soft(consent).not.toHaveBeenCalled()
+      const notice = getLoginVerificationContext(requestId)?.authorization
+      expect.soft(notice?.provider).toBe("Linux DO")
+      if (redirect === "delivered") {
+        current += "&from=redirect"
+        tabUpdatedListeners.at(-1)?.(11, {}, { ...loginTab, url: current })
+        await vi.advanceTimersByTimeAsync(1_000)
+        expect(getLoginVerificationContext(requestId)?.authorization).toBe(
+          notice,
+        )
+        expect(consent).not.toHaveBeenCalled()
+      }
+      if (previousProbe) expect(previousProbe).toHaveBeenCalledOnce()
+      expect.soft(presenter).toHaveBeenCalledOnce()
+      clearance.resolve()
+      await vi.advanceTimersByTimeAsync(20_000)
+      await expect(result).resolves.toMatchObject({ status: "authenticated" })
+      expect(consent).toHaveBeenCalledOnce()
+    },
+  )
+
+  it.each([
+    "cleared",
+    "persistent",
+    "cancelled",
+    "lost reply",
+    "lost check-in reply",
+    "missing check-in callback",
+    "pending check-in dispatch",
+    "tab closed after approval",
+    "window closed after approval",
+    "late",
+    "login",
+    "unknown",
+    "opened",
+    "opened both reminders",
+    "reopened authorization after site reminder",
+  ])(
+    "keeps AgentRouter Linux DO approval pending behind verification (%s)",
+    async (scenario) => {
+      vi.useFakeTimers()
+      const missingCallback =
+        scenario === "lost check-in reply" ||
+        scenario === "pending check-in dispatch" ||
+        scenario === "missing check-in callback" ||
+        scenario.endsWith("closed after approval")
+      const flow = createAgentRouterOAuthFlow(ACCOUNT_LOGIN_PROVIDERS.LinuxDo, {
+        account: "17",
+        checkIn: scenario !== "lost reply",
+      })
+      const reminder = vi.fn().mockResolvedValue({ presented: true })
+      setLoginVerificationPresenter(reminder)
+      const authorize =
+        "https://connect.linux.do/oauth2/authorize?response_type=code&client_id=client&state=signed"
+      const consent = vi.fn()
+      const stopDelivery = vi.fn()
+      let clicked = false
+      browserApi.getTab.mockImplementation(async () =>
+        !browserApi.updateTab.mock.calls.length
+          ? loginTab
+          : {
+              ...loginTab,
+              url: !clicked
+                ? authorize
+                : scenario === "lost reply" || missingCallback
+                  ? `${authorize}&from=redirect`
+                  : `${origin}/console/token`,
+            },
+      )
+      browserApi.sendTabMessageWithRetry
+        .mockReset()
+        .mockImplementation(async (_tab, message, options) => {
+          if (message.action === flow.prepareAction)
+            return { success: true, clientId: "client", state: "signed" }
+          if (message.action === flow.authorizationInteraction!.action) {
+            consent()
+            if (scenario === "pending check-in dispatch")
+              return new Promise<void>((resolve) => {
+                options.abortSignal.addEventListener("abort", () => {
+                  stopDelivery()
+                  resolve()
+                })
+              })
+            clicked = true
+            if (scenario === "lost reply" || scenario === "lost check-in reply")
+              throw new Error(
+                "The message port closed before a response was received.",
+              )
+          }
+          return { success: true, userId: "17", checkedIn: true }
+        })
+      const authorizationClearance = createDeferred<void>()
+      vi.mocked(waitForTabDocumentReady).mockImplementationOnce(
+        async (_tab, url, meta) => {
+          expect(url).toBe(authorize)
+          if (scenario === "late")
+            await new Promise((resolve) => setTimeout(resolve, 27000))
+          meta?.onVerification?.(true)
+          await authorizationClearance.promise
+          meta?.onVerification?.(false)
+        },
+      )
+      const requestId = "agentrouter-challenge"
+      const openReminder = () =>
+        getLoginVerificationContext(requestId)?.reserveManualWait?.()
+      const repeated = scenario === "reopened authorization after site reminder"
+      const siteChallenge = scenario === "opened both reminders" || repeated
+      const siteClearance = createDeferred<void>()
+      if (siteChallenge) {
+        vi.mocked(waitForTabComplete)
+          .mockImplementationOnce(
+            () =>
+              new Promise((_, reject) =>
+                setTimeout(
+                  () => reject(new ProtectionPageTimeoutError()),
+                  20_000,
+                ),
+              ),
+          )
+          .mockReturnValueOnce(siteClearance.promise)
+      }
+      const result = createBrowserOAuthContext(flow).authenticate({
+        origin,
+        requestId,
+        attended: false,
+        expectedIdentity: "17",
+      })
+      if (siteChallenge) {
+        await vi.advanceTimersByTimeAsync(22_000)
+        expect(reminder).toHaveBeenCalledOnce()
+        expect(
+          getLoginVerificationContext(requestId)?.authorization,
+        ).toBeUndefined()
+        openReminder()
+        reminder.mockClear()
+        await vi.advanceTimersByTimeAsync(3_000)
+        siteClearance.resolve()
+        await vi.advanceTimersByTimeAsync(0)
+        expect(browserApi.updateTab).toHaveBeenCalledOnce()
+      }
+      await vi.advanceTimersByTimeAsync(19_999)
+      expect(reminder).not.toHaveBeenCalled()
+      expect(consent).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      if (scenario !== "late") {
+        expect(reminder).toHaveBeenCalledOnce()
+        expect(getLoginVerificationContext(requestId)).toMatchObject({
+          reason: LOGIN_VERIFICATION_REASONS.Login,
+          authorization: { provider: "Linux DO" },
+        })
+      }
+      if (scenario === "cancelled") removalListeners.tab?.(11)
+      const opened = scenario === "opened" || siteChallenge
+      if (opened) {
+        await vi.advanceTimersByTimeAsync(20_000)
+        openReminder()
+        if (repeated) {
+          // Click at 40s and again at 44s. Only the first click buys 45s.
+          await vi.advanceTimersByTimeAsync(4_000)
+          openReminder()
+          await vi.advanceTimersByTimeAsync(40_999)
+          expect.soft(browserApi.removeWindow).not.toHaveBeenCalled()
+          await vi.advanceTimersByTimeAsync(1)
+          expect.soft(browserApi.removeWindow).toHaveBeenCalledOnce()
+          await vi.advanceTimersByTimeAsync(4_000)
+          await expect(result).resolves.toMatchObject({
+            status: "interaction_required",
+            reason: "authorization_verification_required",
+          })
+          expect(consent).not.toHaveBeenCalled()
+          return
+        }
+        await vi.advanceTimersByTimeAsync(6_000)
+        expect.soft(browserApi.removeWindow).not.toHaveBeenCalled()
+      }
+      if (scenario === "login" || scenario === "unknown") {
+        const tab = {
+          ...loginTab,
+          url:
+            scenario === "login"
+              ? "https://linux.do/login"
+              : "https://linux.do/",
+        }
+        browserApi.getTab.mockResolvedValue(tab)
+        tabUpdatedListeners.at(-1)?.(11, {}, tab)
+      }
+      const shouldClick =
+        opened ||
+        scenario === "cleared" ||
+        scenario === "lost reply" ||
+        missingCallback
+      if (shouldClick) authorizationClearance.resolve()
+      if (scenario.endsWith("closed after approval")) {
+        await vi.advanceTimersByTimeAsync(1)
+        const tab = scenario.startsWith("tab")
+        // Both the outer login owner and the redirect wait observe removal.
+        const closed = tab
+          ? browserApi.onTabRemoved
+          : browserApi.onWindowRemoved
+        for (const [listener] of closed.mock.calls.slice(-2))
+          listener(tab ? 11 : 7)
+      }
+      await vi.advanceTimersByTimeAsync(40_000)
+      expect.soft(consent).toHaveBeenCalledTimes(shouldClick ? 1 : 0)
+      if (scenario === "pending check-in dispatch")
+        expect(stopDelivery).toHaveBeenCalledOnce()
+      if (scenario === "cancelled")
+        await expect(result).resolves.toMatchObject({ status: "cancelled" })
+      else if (missingCallback)
+        await expect(result).resolves.toMatchObject({
+          status: "uncertain",
+          reason: "authorization_unconfirmed",
+        })
+      else if (scenario === "cleared" || opened)
+        await expect(result).resolves.toMatchObject({
+          status: "authenticated",
+          evidence: { checkedIn: true },
+        })
+      else
+        await expect(result).resolves.toMatchObject({
+          status: "interaction_required",
+          reason:
+            scenario === "login"
+              ? "provider_login_page"
+              : scenario === "unknown" || scenario === "lost reply"
+                ? "authorization_timeout"
+                : "authorization_verification_required",
+        })
+    },
+  )
+
+  it.each([true, false])(
+    "keeps manual callbacks independent of unavailable Linux DO guards (callback=%s)",
+    async (callback) => {
+      vi.useFakeTimers()
+      const flow = createAgentRouterOAuthFlow(ACCOUNT_LOGIN_PROVIDERS.LinuxDo)
+      const url =
+        "https://connect.linux.do/oauth2/authorize?response_type=code&client_id=client&state=signed"
+      const presenter = vi.fn()
+      setLoginVerificationPresenter(presenter)
+      browserApi.getTab.mockImplementation(async () =>
+        browserApi.updateTab.mock.calls.length
+          ? { ...loginTab, url }
+          : loginTab,
+      )
+      browserApi.sendTabMessageWithRetry
+        .mockReset()
+        .mockResolvedValueOnce({
+          success: true,
+          clientId: "client",
+          state: "signed",
+        })
+        .mockResolvedValue({ success: true, userId: "17", checkedIn: true })
+      vi.mocked(waitForTabDocumentReady).mockImplementationOnce(
+        async (_tab, _url, meta) =>
+          new Promise<void>((resolve) =>
+            meta?.signal?.addEventListener("abort", () => resolve()),
+          ),
+      )
+      const result = createBrowserOAuthContext(flow).authenticate({
+        origin,
+        requestId: "unavailable-guards",
+        attended: false,
+        expectedIdentity: "17",
+      })
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(waitForTabDocumentReady).toHaveBeenCalledOnce()
+      if (callback) {
+        const tab = { ...loginTab, url: origin + "/console/token" }
+        browserApi.getTab.mockResolvedValue(tab)
+        tabUpdatedListeners.at(-1)?.(11, {}, tab)
+      }
+      await vi.advanceTimersByTimeAsync(15_000)
+      await expect(result).resolves.toMatchObject(
+        callback
+          ? { status: "authenticated" }
+          : { status: "interaction_required", reason: "authorization_timeout" },
+      )
+      expect(presenter).not.toHaveBeenCalled()
+      expect(
+        browserApi.sendTabMessageWithRetry.mock.calls.map(
+          ([, message]) => message.action,
+        ),
+      ).toEqual(
+        callback
+          ? [flow.prepareAction, flow.completeAction]
+          : [flow.prepareAction],
+      )
+    },
+  )
 
   it("runs a configured interaction only on the matching authorization page", async () => {
     const interactiveFlow = {

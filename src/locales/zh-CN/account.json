@@ -276,6 +276,7 @@
   "financial": {
     "activityHeading": "今日收支",
     "activitySources": "收支记录与来源",
+    "addOn": "购买积分",
     "allocatedTokens": "密钥上的 Token",
     "allowance": "权益余量",
     "allowanceExplanation": {
@@ -332,6 +333,7 @@
       "wrongPeriod": "数据对应的统计区间不匹配"
     },
     "expires": "到期：{{date}}",
+    "expiringCredits": "其中即将到期",
     "filteredSubtotal": "筛选结果小计",
     "financialDetails": "财务明细",
     "fullDay": "全天",
@@ -344,6 +346,7 @@
     "manualSelection": "当前选择手填余额；以下保留站点报告值。",
     "mixedFunding": "混合资金来源",
     "mixedNature": "混合资金性质",
+    "modelExclusive": "模型专属积分",
     "noEstimate": "暂无",
     "normalBalance": "普通余额",
     "observationReasons": {
@@ -361,6 +364,8 @@
     "olderRecord": "旧版保存的记录",
     "pendingCharge": "待入账费用",
     "permanentBalance": "永久额度",
+    "planBase": "套餐基础积分",
+    "planBonus": "套餐赠送积分",
     "plansHeading": "权益余量与周期进度",
     "poolTokens": "池内 Token",
     "potentialDuplicates": "可能重复的余额：{{count}} 项",
@@ -374,6 +379,7 @@
     "reserved": "预留中",
     "resetsAt": "重置时间",
     "restricted": "有使用范围限制",
+    "reward": "平台奖励",
     "saved": "上次记录",
     "scopeUnknown": "使用范围未核实",
     "settled": "已结算",
@@ -543,7 +549,7 @@
   },
   "search": {
     "noResults": "没有找到匹配的账号",
-    "placeholder": "输入站点信息或账号信息进行搜索"
+    "placeholder": "搜索站点或账号"
   },
   "sponsor": {
     "actions": {
@@ -645,5 +651,10 @@
       "none": "还没有账号来源",
       "profile": "凭据来源"
     }
+  },
+  "workBuddy": {
+    "personalOnly": "请切换到 WorkBuddy 个人账号后重试。",
+    "summaryUnavailable": "无法读取 WorkBuddy 积分，请稍后刷新。",
+    "unit": "积分"
   }
 }

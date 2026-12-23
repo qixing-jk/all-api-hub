@@ -127,6 +127,7 @@ export const withSitePolicy = (
   ...props,
   sitePolicy: getAccountDialogSitePolicy(
     props.draft.siteType ?? SITE_TYPES.UNKNOWN,
+    props.siteUrl,
   ),
 })
 

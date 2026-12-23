@@ -2,6 +2,7 @@ import { APP_NOTIFICATION_ICON_PATH } from "~/constants/branding"
 import { LOGIN_VERIFICATION_REASONS } from "~/constants/browserLogin"
 import { RuntimeActionIds } from "~/constants/runtimeActions"
 import type { VerificationContext } from "~/services/browserLogin/verificationContexts"
+import { focusVerificationWindow } from "~/services/browsingContext/verificationFocus"
 import { deliverTurnstileAssistNotice } from "~/services/checkin/turnstile/assistDelivery"
 import { probeTurnstilePageApi } from "~/services/checkin/turnstile/pageApi"
 import {
@@ -22,19 +23,32 @@ import {
   sendTabMessageWithRetry,
 } from "~/utils/browser/runtimeMessages"
 import { executeMainWorldFunction } from "~/utils/browser/scripting"
-import { getTab, queryTabs, updateTab } from "~/utils/browser/tabs"
-import { updateWindow } from "~/utils/browser/windows"
+import { queryTabs } from "~/utils/browser/tabs"
+import { sleep } from "~/utils/core/async"
 import { getErrorMessage } from "~/utils/core/error"
 import { t } from "~/utils/i18n/core"
 
 import { logTempWindow } from "./diagnostics"
+
+const LOGIN_NOTICE_RETRY_MS = 3_000
+
+export type LoginOpenResult = boolean | "focus_failed"
+
+/** Only the originating extension page has authority to focus its login. */
+export interface PageLoginNotice {
+  reason: typeof LOGIN_VERIFICATION_REASONS.Login
+  authorization: NonNullable<VerificationContext["authorization"]>
+  openLogin(): Promise<LoginOpenResult>
+}
 
 /** Owns Turnstile presentations for request leases in the temporary-page pool. */
 export function createTempContextTurnstileAssist({
   getRequestContext,
   hasTab,
 }: {
-  getRequestContext: (requestId: string) => VerificationContext | undefined
+  getRequestContext: (
+    requestId: string,
+  ) => VerificationContext | PageLoginNotice | undefined
   hasTab: (tabId: number) => boolean
 }) {
   const TURNSTILE_ASSIST_NOTIFICATION_PREFIX = "all-api-hub:turnstile-assist:"
@@ -49,7 +63,14 @@ export function createTempContextTurnstileAssist({
       reason: getRequestContext(requestId)?.reason,
     }
     try {
-      const response = await sendRuntimeMessage(message, { maxAttempts: 1 })
+      // Only extension pages receive the account label, never an unrelated site.
+      const response = await sendRuntimeMessage(
+        {
+          ...message,
+          authorization: getRequestContext(requestId)?.authorization,
+        },
+        { maxAttempts: 1 },
+      )
       if (response?.presented === true) {
         pageNotices.set(requestId, {})
         return true
@@ -142,27 +163,6 @@ export function createTempContextTurnstileAssist({
     return createdId !== null
   }
 
-  /** Restores and focuses the temp window that owns this Turnstile wait. */
-  async function focusTempContextForTurnstile(context: VerificationContext) {
-    let windowId =
-      "ownerWindowId" in context && typeof context.ownerWindowId === "number"
-        ? context.ownerWindowId
-        : undefined
-    if (typeof windowId !== "number") {
-      const tab = await getTab(context.tabId)
-      windowId = tab?.windowId
-    }
-    if (typeof windowId === "number") {
-      await updateWindow(windowId, {
-        state: "normal",
-        focused: true,
-        drawAttention: true,
-      })
-    }
-    await updateTab(context.tabId, { active: true })
-    return windowId ?? null
-  }
-
   /** Reminders keep focus in place; only a reminder click opens verification. */
   async function presentTempContextForTurnstileAssist(
     requestId: unknown,
@@ -179,32 +179,61 @@ export function createTempContextTurnstileAssist({
     }
 
     if (!options.forceFocus) {
-      const preference = normalizeTempWindowFallbackPreferences(
-        (await userPreferences.getPreferences()).tempWindowFallback,
-      ).turnstileAssistPresentation
-      const delivered = await deliverTurnstileAssistNotice(preference, {
-        page: () => notifyCurrentPage(normalized),
-        system: async () =>
-          (await canNotifyTurnstileAssist()) &&
-          (await notifyTurnstileAssist(normalized)),
-      })
-      if (!getRequestContext(normalized)) {
-        clearAssistNotice(normalized)
-        return { presented: false as const, reason: "missing_context" as const }
-      }
-      if (delivered.length > 0)
-        return {
-          presented: true as const,
-          focused: false,
-          notified: true,
-          channels: delivered,
+      const { authorization } = context
+      const ownsNotice = (current = getRequestContext(normalized)) =>
+        current === context && context.authorization === authorization
+      const expired = () =>
+        authorization && Date.now() >= authorization.deadline
+      for (let attempt = 0; ; attempt++) {
+        const preference = normalizeTempWindowFallbackPreferences(
+          (await userPreferences.getPreferences()).tempWindowFallback,
+        ).turnstileAssistPresentation
+        if (authorization && (!ownsNotice() || expired()))
+          return {
+            presented: false as const,
+            reason: "missing_context" as const,
+          }
+        const delivered = await deliverTurnstileAssistNotice(preference, {
+          page: () => notifyCurrentPage(normalized),
+          system: async () =>
+            (await canNotifyTurnstileAssist()) &&
+            (await notifyTurnstileAssist(normalized)),
+        })
+        const current = getRequestContext(normalized)
+        // A later owner can reuse the ID. Never dismiss its notice.
+        const replaced = authorization && current && !ownsNotice(current)
+        if (!current || replaced || expired()) {
+          if (!replaced) clearAssistNotice(normalized)
+          return {
+            presented: false as const,
+            reason: "missing_context" as const,
+          }
         }
-      return {
-        presented: false as const,
-        reason:
-          preference === "quiet"
-            ? ("quiet" as const)
-            : ("notice_unavailable" as const),
+        if (delivered.length > 0)
+          return {
+            presented: true as const,
+            focused: false,
+            notified: true,
+            channels: delivered,
+          }
+        // The active page may be changing. Only retry a completely undelivered
+        // authorization reminder once, using the latest preferences and owner.
+        if (
+          attempt === 0 &&
+          authorization &&
+          preference !== "quiet" &&
+          Date.now() + LOGIN_NOTICE_RETRY_MS < authorization.deadline
+        ) {
+          await sleep(LOGIN_NOTICE_RETRY_MS)
+          continue
+        }
+        return {
+          presented: false as const,
+          reason:
+            preference === "quiet"
+              ? ("quiet" as const)
+              : ("notice_unavailable" as const),
+        }
       }
     }
 
@@ -213,13 +242,34 @@ export function createTempContextTurnstileAssist({
       return { presented: false as const, reason: "missing_context" as const }
     }
 
+    if ("openLogin" in context) {
+      const result = await context.openLogin().catch(() => false)
+      if (result === "focus_failed")
+        return { presented: false as const, reason: result }
+      return result
+        ? { presented: true as const, focused: true, notified: false }
+        : { presented: false as const, reason: "missing_context" as const }
+    }
+
     let focused = false
     const notified = false
     let windowId: number | null = null
     try {
-      windowId = await focusTempContextForTurnstile(context)
+      const authorization = context.authorization
+      const opened = await focusVerificationWindow(
+        context,
+        () =>
+          getRequestContext(normalized) === context &&
+          context.authorization === authorization,
+      )
+      if (!opened || getRequestContext(normalized) !== context)
+        return { presented: false as const, reason: "missing_context" as const }
+      if (opened.refused) {
+        context.retryNotice?.()
+        return { presented: false as const, reason: "focus_failed" as const }
+      }
+      windowId = opened.windowId
       focused = true
-      context.onOpened?.()
       // The active content wait owns the lease; opening a reminder starts its
       // fresh manual budget without creating a second tab or replaying actions.
       await sendTabMessageWithRetry(
@@ -287,6 +337,7 @@ export function createTempContextTurnstileAssist({
           : undefined
       if (
         !context ||
+        "openLogin" in context ||
         (typeof sender.tab?.id === "number" && sender.tab.id !== context.tabId)
       ) {
         sendResponse({ presented: false, reason: "missing_context" })

@@ -1,12 +1,12 @@
 # Managed Site Model Sync
 
-> An automation tool for administrators of self-hosted management panels (New API, AxonHub, Octopus, etc.). Automatically pulls the latest model list from upstream providers and updates your channel configurations, ensuring worry-free synchronization.
+> An automation tool for administrators of self-hosted management panels (New API, Magpie, Octopus, etc.). Automatically pulls the latest model list from upstream providers and updates your channel configurations, ensuring worry-free synchronization.
 
 ![Model List Sync Interface](../static/image/en/new-api-channel-sync.png)
 
 ## Feature Overview
 
-- 🔄 **Cross-Platform Auto-Sync**: Supports New API, AxonHub, Octopus, and other systems, executing sync automatically at set intervals.
+- 🔄 **Cross-Platform Auto-Sync**: Supports New API, Magpie, Octopus, and other systems, executing sync automatically at set intervals.
 - 🎯 **Flexible Sync Strategies**: Supports full sync, manually selected channel sync, or retrying only the last failed tasks.
 - ⚡ **Smart Rate Limiting**: Built-in rate-limiting algorithm to avoid being flagged as an attack by upstream sites when syncing dozens or hundreds of channels in bulk.
 - 📊 **Real-time Progress Monitoring**: View the sync status, HTTP status code, and duration of each channel in real-time during the sync process.
@@ -16,13 +16,14 @@
 
 | System Type | Sync Logic |
 |----------|----------|
-| **New API / DoneHub / Veloera** | Calls `GET /api/channel/fetch_models` to fetch upstream models, then updates channel configuration. |
+| **New API / Veloera** | Fetch upstream models by channel ID and update the channel. |
+| **Magpie** | Fetch upstream models and update API providers with an explicit model selection. |
 | **Octopus** | Calls `POST /api/v1/channel/fetch-model` to fetch upstream models. |
-| **AxonHub** | Automatically reads and syncs the model list associated with the channel through the AxonHub management interface. |
+| **DoneHub** | Use the channel configuration to query the upstream provider for models and update the channel. |
 
 ## Prerequisites
 
-Before starting the sync, you need to complete the connection configuration for the corresponding system (Base URL, Admin Token, or account password) in **Basic Settings -> Self-Hosted Site Management**.
+Before starting the sync, you need to complete the connection configuration for the corresponding system (Base URL, Admin Token, Magpie Web key, or account password) in **Basic Settings -> Self-Hosted Site Management**.
 
 ::: tip Tip
 After the configuration is complete, select **"Model List Sync"** on the settings page to enter the task management interface.
@@ -67,7 +68,7 @@ In the **Settings -> Model List Sync** panel, you can customize the sync behavio
 |------|----------|
 | No change in model list after sync | Please check if the upstream site has really updated the models, or if the API Key of the channel has permission to read the model list. |
 | Frequent 429 errors | Please lower the "Requests Per Minute" or increase the "Execution Interval." |
-| Unable to get AxonHub models | Please confirm that the AxonHub administrator account has sufficient permissions and that the Base URL is filled in correctly. |
+| How do I include a Magpie provider in model sync? | Select and save models for the API provider in Magpie, then run sync. |
 | Sync causes some models to be lost | By default, sync will **overwrite** the existing model list. If you have custom models (not returned by upstream), please manually add them after sync or use the Whitelist strategy (Beta). |
 
 ## Related Docs

@@ -9,6 +9,7 @@ import { describe, expect, it, vi } from "vitest"
 import { SITE_TYPES } from "~/constants/siteType"
 import AccountActionButtons from "~/features/AccountManagement/components/AccountActionButtons"
 import { useAccountRowActions } from "~/features/AccountManagement/components/AccountActionButtons/useAccountRowActions"
+import { ACCOUNT_MANAGEMENT_TEST_IDS } from "~/features/AccountManagement/testIds"
 import {
   PRODUCT_ANALYTICS_ACTION_IDS,
   PRODUCT_ANALYTICS_ENTRYPOINTS,
@@ -47,6 +48,11 @@ import {
   createEnabledCheckIn,
   setupAccountActionButtonsTest,
 } from "./accountActionButtonsTestSupport"
+
+const openFeedback = vi.hoisted(() => vi.fn())
+vi.mock("~/features/CheckInFeedback/useCheckInFeedback", () => ({
+  useCheckInFeedback: () => ({ openFeedback, feedbackDialog: null }),
+}))
 
 describe("AccountActionButtons", () => {
   setupAccountActionButtonsTest()
@@ -196,6 +202,29 @@ describe("AccountActionButtons", () => {
     )
   })
 
+  it("keeps the WorkBuddy menu free of key and check-in actions", async () => {
+    const user = userEvent.setup()
+    render(
+      <AccountActionButtons
+        site={buildDisplaySiteData({ siteType: SITE_TYPES.WORKBUDDY })}
+        onCopyKey={vi.fn()}
+        onDeleteAccount={vi.fn()}
+      />,
+    )
+    expect(
+      screen.queryByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.rowCopyKeyButton),
+    ).not.toBeInTheDocument()
+    await user.click(
+      screen.getByRole("button", { name: "common:actions.more" }),
+    )
+    expect(
+      screen.getByRole("menuitem", { name: "common:actions.delete" }),
+    ).toBeVisible()
+    expect(
+      screen.queryByRole("menuitem", { name: /accountDialog:checkInFeedback/ }),
+    ).not.toBeInTheDocument()
+  })
+
   it.each([
     [SITE_TYPES.NEW_API, "feedback"],
     [SITE_TYPES.UNKNOWN, "request"],
@@ -205,7 +234,7 @@ describe("AccountActionButtons", () => {
       const user = userEvent.setup()
       render(
         <AccountActionButtons
-          site={buildDisplaySiteData({ siteType })}
+          site={buildDisplaySiteData({ siteType, id: siteType })}
           onCopyKey={vi.fn()}
           onDeleteAccount={vi.fn()}
         />,
@@ -213,11 +242,12 @@ describe("AccountActionButtons", () => {
       await user.click(
         screen.getByRole("button", { name: "common:actions.more" }),
       )
-      expect(
-        screen.getByRole("menuitem", {
-          name: `accountDialog:checkInFeedback.${action}`,
-        }),
-      ).toBeVisible()
+      const feedback = screen.getByRole("menuitem", {
+        name: `accountDialog:checkInFeedback.${action}`,
+      })
+      expect(feedback).toBeVisible()
+      await user.click(feedback)
+      expect(openFeedback).toHaveBeenCalledWith({ accountId: siteType })
     },
   )
 

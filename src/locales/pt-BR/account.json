@@ -316,6 +316,7 @@
   "financial": {
     "activityHeading": "Movimentações de hoje",
     "activitySources": "Registros de despesas e receitas",
+    "addOn": "Créditos comprados",
     "allocatedTokens": "Tokens nas chaves",
     "allowance": "Cota restante",
     "allowanceExplanation": {
@@ -376,6 +377,7 @@
       "wrongPeriod": "Os dados correspondem a outro período"
     },
     "expires": "Expira: {{date}}",
+    "expiringCredits": "Próximos a expirar",
     "filteredSubtotal": "Subtotais filtrados",
     "financialDetails": "Detalhes financeiros",
     "fullDay": "Dia inteiro",
@@ -388,6 +390,7 @@
     "manualSelection": "Saldo manual selecionado; os valores do provedor são mantidos abaixo.",
     "mixedFunding": "Fontes de recursos mistas",
     "mixedNature": "Tipos de crédito mistos",
+    "modelExclusive": "Créditos por modelo",
     "noEstimate": "N/D",
     "normalBalance": "Saldo normal",
     "observationReasons": {
@@ -405,6 +408,8 @@
     "olderRecord": "Registrado por uma versão anterior",
     "pendingCharge": "Cobranças pendentes",
     "permanentBalance": "Crédito permanente",
+    "planBase": "Plano básico",
+    "planBonus": "Bônus do plano",
     "plansHeading": "Cotas dos planos",
     "poolTokens": "Pool de tokens",
     "potentialDuplicates_one": "Possíveis saldos duplicados: {{count}}",
@@ -420,6 +425,7 @@
     "reserved": "Reservado",
     "resetsAt": "Redefinição em",
     "restricted": "Há restrições de uso",
+    "reward": "Recompensas",
     "saved": "Salvo",
     "scopeUnknown": "Escopo de uso não verificado",
     "settled": "Liquidado",
@@ -717,5 +723,12 @@
       "none": "Nenhuma fonte de conta ainda",
       "profile": "Fontes de credenciais"
     }
+  },
+  "workBuddy": {
+    "personalOnly": "Mude para sua conta pessoal do WorkBuddy e tente novamente.",
+    "summaryUnavailable": "Não foi possível consultar os créditos do WorkBuddy. Atualize mais tarde.",
+    "unit_one": "crédito",
+    "unit_many": "créditos",
+    "unit_other": "créditos"
   }
 }

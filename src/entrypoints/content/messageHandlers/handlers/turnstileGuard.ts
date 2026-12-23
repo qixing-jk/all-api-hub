@@ -1,4 +1,9 @@
-import { waitForTurnstileToken } from "~/entrypoints/content/messageHandlers/utils/turnstileGuard"
+import {
+  readAssistedPageToken,
+  waitForTurnstileToken,
+} from "~/entrypoints/content/messageHandlers/utils/turnstileGuard"
+import { waitForSignInCap } from "~/services/checkin/signInCap"
+import { TURNSTILE_PRE_TRIGGER_KINDS } from "~/types/turnstile"
 import type {
   TurnstilePreTrigger,
   TurnstileTokenWaitResult,
@@ -9,6 +14,7 @@ import { createLogger } from "~/utils/core/logger"
 import { createTurnstileUserAssist } from "../utils/turnstileUserAssist"
 
 interface WaitForTurnstileTokenRequest {
+  signInCapOrigin?: string
   allowManualVerification?: boolean
   expectTurnstile?: boolean
   requestId?: string
@@ -36,8 +42,9 @@ const logger = createLogger("TurnstileGuardHandler")
 /**
  * Handle Turnstile token wait requests.
  *
- * This handler is designed for temporary contexts: it performs a bounded wait
- * for a `cf-turnstile-response` token without attempting to solve Turnstile.
+ * New API can opt into its same-origin sign-in widget. timeoutMs bounds the
+ * initial Turnstile wait only. Cap, automatic progress and user assistance
+ * have their own budgets, so it is not an end-to-end deadline.
  */
 export function handleWaitForTurnstileToken(
   request: WaitForTurnstileTokenRequest,
@@ -45,14 +52,53 @@ export function handleWaitForTurnstileToken(
 ) {
   const perform = async () => {
     try {
-      const result = await waitForTurnstileToken({
-        requestId: request.requestId,
-        timeoutMs: request.timeoutMs,
-        preTrigger: request.preTrigger,
-        ...(request.expectTurnstile === true ? { expectTurnstile: true } : {}),
-        allowManualVerification: request.allowManualVerification,
-        userAssist: createTurnstileUserAssist(request.requestId),
-      })
+      let assistActive = false
+      const userAssist = createTurnstileUserAssist(
+        request.requestId,
+        (active) => {
+          assistActive = active
+        },
+      )
+      const cap =
+        request.signInCapOrigin &&
+        request.preTrigger?.kind === TURNSTILE_PRE_TRIGGER_KINDS.None
+          ? await waitForSignInCap({
+              origin: request.signInCapOrigin,
+              requestId: request.requestId,
+              allowManualVerification: request.allowManualVerification,
+              requestAssist: userAssist.requestAssist,
+              readTurnstilePageToken: () =>
+                readAssistedPageToken(userAssist, false),
+            })
+          : undefined
+      // A tokenless Cap has not sent a claim. Allow the normal Turnstile API
+      // to run, without a second reminder or losing the Cap failure reason.
+      const proof = cap?.token
+        ? cap
+        : await waitForTurnstileToken({
+            requestId: request.requestId,
+            timeoutMs: request.timeoutMs,
+            preTrigger: request.preTrigger,
+            ...(request.expectTurnstile === true
+              ? { expectTurnstile: true }
+              : {}),
+            allowManualVerification: request.allowManualVerification,
+            // The Cap widget can disappear before its reminder receives a reply.
+            // Check at presentation time so a rejected reminder remains retryable.
+            userAssist: cap
+              ? {
+                  ...userAssist,
+                  requestAssist: () =>
+                    assistActive ? false : userAssist.requestAssist(),
+                }
+              : userAssist,
+          })
+      const result =
+        cap && !cap.token
+          ? proof.token
+            ? { ...proof, afterSignInCap: true }
+            : cap
+          : proof
 
       logger.debug("Turnstile token wait completed", {
         requestId: request.requestId ?? null,

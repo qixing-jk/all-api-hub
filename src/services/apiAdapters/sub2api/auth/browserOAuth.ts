@@ -10,11 +10,15 @@ import {
 import { RuntimeActionIds } from "~/constants/runtimeActions"
 import {
   buildSub2ApiOAuthStartUrl,
+  getSub2ApiOAuthMethod,
   isSub2ApiOAuthCompletionUrl,
   type Sub2ApiOAuthProvider,
 } from "~/services/apiService/sub2api/oauth/protocol"
 import { normalizeSub2ApiLoginIdentity } from "~/services/apiService/sub2api/parsing"
-import type { BrowserOAuthFlow } from "~/services/browserOAuth/browserOAuth"
+import type {
+  AuthorizationReminder,
+  BrowserOAuthFlow,
+} from "~/services/browserOAuth/browserOAuth"
 import { isRecord } from "~/utils/core/object"
 
 /** Sub2API owns its routes, response envelope and website Bearer session. */
@@ -22,6 +26,7 @@ export function createSub2ApiOAuthFlow(input: {
   provider: Sub2ApiOAuthProvider
   origin: string
   requestId: string
+  reminder?: AuthorizationReminder
   loginPath: string
   captureCredential?: BrowserOAuthFlow<undefined>["captureCredential"]
 }): BrowserOAuthFlow<undefined> {
@@ -29,6 +34,17 @@ export function createSub2ApiOAuthFlow(input: {
     id: "sub2api-" + input.provider,
     concurrencyKey: BROWSER_LOGIN_SESSION_KEYS.Sub2Api,
     displayName: "Sub2API",
+    authorizationGuard: {
+      reminder: input.reminder,
+      provider: getSub2ApiOAuthMethod(input.provider).label,
+      // The backend selects the IdP. Recognize a redirected OAuth request
+      // for read-only protection checks, never for an approval or callback.
+      isAuthorizationRedirect: (url) =>
+        url.protocol === "https:" &&
+        url.origin !== input.origin &&
+        !!url.searchParams.get("state") &&
+        !!(url.searchParams.get("client_id") || url.searchParams.get("appid")),
+    },
     loginPath: input.loginPath,
     captureCredential: input.captureCredential,
     prepareAction: RuntimeActionIds.ContentPrepareSub2ApiOAuth,

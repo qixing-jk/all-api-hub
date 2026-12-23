@@ -48,6 +48,7 @@ interface ActionButtonsProps {
   showAccountActions?: boolean
   compactTokenActions?: ReactNode
   migrationStaged?: boolean
+  balanceOnly?: boolean
 }
 
 /**
@@ -76,6 +77,7 @@ export default function ActionButtons({
   showAccountActions = false,
   compactTokenActions,
   migrationStaged = false,
+  balanceOnly = false,
 }: ActionButtonsProps) {
   const { t } = useTranslation(["accountDialog", "common", "settings"])
   const { managedSiteType } = useUserPreferencesContext()
@@ -233,7 +235,7 @@ export default function ActionButtons({
         </Button>
       )}
 
-      {isAddMode && !hasValidationIssues && (
+      {isAddMode && !balanceOnly && !hasValidationIssues && (
         <Button
           type="button"
           onClick={onAutoConfig}

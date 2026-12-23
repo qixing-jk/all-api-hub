@@ -76,6 +76,7 @@ export const nativeBalanceExpectations: Record<
   [SITE_TYPES.FREEMODEL]: ["$17.34"],
   [SITE_TYPES.FOXCODE]: ["Daily"],
   [SITE_TYPES.NOFXONE]: ["12.34 points"],
+  [SITE_TYPES.WORKBUDDY]: ["12.34 Credits"],
   [SITE_TYPES.SHAREDCHAT]: ["$8.00", "Daily"],
   [SITE_TYPES.KRILL]: ["$12.34"],
   [SITE_TYPES.RIGHT_CODE]: ["$12.34"],

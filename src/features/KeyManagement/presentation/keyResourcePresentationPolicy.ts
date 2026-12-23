@@ -270,6 +270,7 @@ const policies = {
     },
   },
   [families.Unsupported]: generic,
+  [families.WorkBuddy]: generic,
 } satisfies Record<AccountSiteBackendFamily, PresentationPolicy>
 
 /** Unknown providers retain common presentation without interpreting native fields. */

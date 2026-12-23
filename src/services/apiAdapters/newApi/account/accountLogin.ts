@@ -19,6 +19,7 @@ import {
 } from "~/services/apiService/newApiFamily/oauth/contracts"
 import { isNewApiLoginProvider } from "~/services/apiService/newApiFamily/oauth/discovery"
 import { fetchNewApiLoginMethods } from "~/services/apiService/newApiFamily/oauth/publicStatus"
+import { authorizationReminder } from "~/services/browserOAuth/authorizationReminder"
 import { createBrowserOAuthContext } from "~/services/browserOAuth/browserOAuth"
 
 /** Explicit protocol adoption, independent of the wider API compatibility bucket. */
@@ -85,6 +86,7 @@ export function createNewApiAccountLogin(
         createNewApiOAuthFlow({
           ...protocol,
           provider,
+          reminder: authorizationReminder(request, expectedIdentity),
           loginPath,
         }),
       ).authenticate({

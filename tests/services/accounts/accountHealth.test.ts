@@ -24,6 +24,18 @@ describe("account health helpers", () => {
     vi.useRealTimers()
   })
 
+  it("shows a transport fallback status only once and preserves server text", () => {
+    const fallback = new ApiError("请求失败: 503", 503)
+    fallback.unattributedMessage = true
+    expect(determineHealthStatus(fallback)).toEqual({
+      status: SiteHealthStatus.Warning,
+      message: 'messages:errors.api.requestFailed:{"status":"HTTP 503"}',
+    })
+    expect(
+      determineHealthStatus(new ApiError("service unavailable", 503)).message,
+    ).toContain("service unavailable")
+  })
+
   it("retains authentication rejection as an actionable health reason", () => {
     const result = determineHealthStatus(
       new ApiError("session expired", 401, "/api/user/self"),

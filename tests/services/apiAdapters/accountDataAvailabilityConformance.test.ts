@@ -175,6 +175,26 @@ const compatibleQuotaFixture = {
 } satisfies ProducerFixture
 
 const producerFixturesByFamily = {
+  [ACCOUNT_SITE_ADAPTER_FAMILIES.WorkBuddy]: {
+    baseUrl: "https://www.workbuddy.cn",
+    authType: AuthTypeEnum.Cookie,
+    expectedAvailability: {
+      consumption: unavailable(ACCOUNT_TODAY_METRIC_REASONS.Unsupported),
+      requests: unavailable(ACCOUNT_TODAY_METRIC_REASONS.Unsupported),
+      tokens: unavailable(ACCOUNT_TODAY_METRIC_REASONS.Unsupported),
+      income: unavailable(ACCOUNT_TODAY_METRIC_REASONS.Unsupported),
+    },
+    handlers: [
+      http.get("https://www.workbuddy.cn/console/account", () =>
+        HttpResponse.json({ code: 0, data: { uid: "user-1" } }),
+      ),
+      http.post(
+        "https://www.workbuddy.cn/billing/meter/get-user-resource-summary",
+        () => HttpResponse.json({ code: 0, data: { TotalCredits: 5 } }),
+      ),
+    ],
+    expectRequests: () => {},
+  },
   [ACCOUNT_SITE_ADAPTER_FAMILIES.Nofxone]: {
     baseUrl: "https://nofxone.com",
     authType: AuthTypeEnum.Cookie,
@@ -1794,6 +1814,8 @@ describe("AccountData availability producer conformance", () => {
     "classifies both registered producer paths for %s",
     async (siteType) => {
       const capabilities = getSiteTypeCapabilities(siteType)
+      if (capabilities.family === ACCOUNT_SITE_ADAPTER_FAMILIES.WorkBuddy)
+        installCookieTransport("session", "www.workbuddy.cn")
       if (capabilities.family === ACCOUNT_SITE_ADAPTER_FAMILIES.Nofxone) {
         installCookieTransport(
           "__Secure-better-auth.session_token",

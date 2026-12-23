@@ -36,6 +36,7 @@ import {
   isAnyRouterConsole,
 } from "~/services/accountSiteDefinitions/deployments"
 import { GPTGOD_WEB_ORIGIN } from "~/services/accountSiteDefinitions/identifiers"
+import { isBalanceOnlyAccountSite } from "~/services/accountSiteDefinitions/registry"
 import {
   balanceSnapshotSchema,
   staleObservation,
@@ -77,6 +78,7 @@ import {
 import type { DeepPartial } from "~/types/utils"
 import { deepOverride } from "~/utils"
 import { parseDayKey } from "~/utils/core/dayKey"
+import { hasSameHttpOrigin } from "~/utils/core/urlParsing"
 
 const DEFAULT_ACCOUNT_INFO: AccountInfo = {
   id: "",
@@ -610,6 +612,9 @@ export function normalizeSiteAccount(raw: SiteAccount): SiteAccount {
   )
     delete normalized.gptGodBackupKey
   delete normalized.checkIn.loginCheckIn
+  // Keep links in the unsaved draft for switches back, never on a balance-only account.
+  if (isBalanceOnlyAccountSite(normalized.site_type))
+    delete normalized.checkIn.customCheckIn
   upgradeAnyRouterCheckInSelection(normalized)
   delete (normalized as SiteAccount & { can_check_in?: unknown }).can_check_in
   delete (normalized as SiteAccount & { supports_check_in?: unknown })
@@ -851,6 +856,16 @@ export function applySiteAccountUpdates(params: {
     ).nativePagePath
   }
   const result = normalizeSiteAccount(merged)
+  // Token edits can omit the Cookie. Only inherit it on the same saved
+  // origin, after any profile-specific URL rewrite has taken effect.
+  if (
+    result.cookieAuth &&
+    params.updates.cookieAuth?.sessionCookie === undefined &&
+    result.site_url !== normalized.site_url &&
+    !hasSameHttpOrigin(normalized.site_url, result.site_url)
+  ) {
+    delete result.cookieAuth
+  }
   if (!hasSameAccountRequestIdentity(result, normalized)) {
     if (result.account_info.legacyFinancial?.cashflow)
       result.account_info.legacyFinancial = {

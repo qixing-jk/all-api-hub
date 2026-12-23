@@ -323,7 +323,8 @@ export function useAccountDialog({
     validationTarget: {
       site_type: siteType,
       site_url: url,
-      account_info: { id: userId },
+      site_name: draft.siteName,
+      account_info: { id: userId, username: draft.username },
       cookieAuth: { sessionCookie: cookieAuthSessionCookie },
       login: draft.login,
     },

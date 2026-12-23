@@ -5,11 +5,15 @@ import {
   ACCOUNT_LOGIN_PROVIDERS,
   type AccountLoginProvider,
 } from "~/constants/accountLogin"
+import { BROWSER_LOGIN_FAILURE_REASONS } from "~/constants/browserLogin"
 import { BROWSER_OAUTH_STATUS } from "~/constants/browserOAuth"
 import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import { SITE_TYPES } from "~/constants/siteType"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
-import { canAutomaticallyRetryCheckinResult } from "~/services/checkin/autoCheckin/execution/resultPolicy"
+import {
+  canAutomaticallyRetryCheckinResult,
+  canManuallyRetryCheckinResult,
+} from "~/services/checkin/autoCheckin/execution/resultPolicy"
 import {
   agentRouterProvider,
   createAgentRouterProvider,
@@ -66,6 +70,100 @@ function setup() {
 }
 
 describe("AgentRouter login check-in", () => {
+  it.each([
+    [ACCOUNT_LOGIN_PROVIDERS.Github, "GitHub"],
+    [ACCOUNT_LOGIN_PROVIDERS.LinuxDo, "Linux DO"],
+  ] as const)(
+    "retains the challenged provider %s without scheduling another login",
+    async (id, label) => {
+      const { provider, authenticate } = setup()
+      authenticate.mockResolvedValue({
+        status: BROWSER_OAUTH_STATUS.InteractionRequired,
+        reason: BROWSER_LOGIN_FAILURE_REASONS.AuthorizationVerificationRequired,
+      })
+      const result = await provider.checkIn(account(id), context)
+      expect(result).toMatchObject({
+        status: "failed",
+        reasonCode: "manual_verification_required",
+        messageKey: "autoCheckin:providerFallback.authorizationVerification",
+        messageParams: { provider: label },
+      })
+      expect(
+        canAutomaticallyRetryCheckinResult(
+          result,
+          AUTO_CHECKIN_METHOD_IDS.AgentRouterLoginCheckIn,
+        ),
+      ).toBe(false)
+    },
+  )
+  it.each([
+    [
+      BROWSER_LOGIN_FAILURE_REASONS.ProviderLoginPage,
+      "authentication_required",
+      "linuxDoLogin",
+    ],
+    [
+      BROWSER_LOGIN_FAILURE_REASONS.AuthorizationTimeout,
+      "authentication_required",
+      "linuxDoTimeout",
+    ],
+  ] as const)(
+    "explains Linux DO %s without enabling unattended retries",
+    async (reason, reasonCode, key) => {
+      const { provider, authenticate } = setup()
+      authenticate.mockResolvedValue({
+        status: BROWSER_OAUTH_STATUS.InteractionRequired,
+        reason,
+      })
+      const result = await provider.checkIn(
+        account(ACCOUNT_LOGIN_PROVIDERS.LinuxDo),
+        context,
+      )
+      expect(result).toMatchObject({
+        status: "failed",
+        reasonCode,
+        messageKey: "autoCheckin:providerFallback." + key,
+      })
+      expect(
+        canAutomaticallyRetryCheckinResult(
+          result,
+          AUTO_CHECKIN_METHOD_IDS.AgentRouterLoginCheckIn,
+        ),
+      ).toBe(false)
+    },
+  )
+
+  it("does not queue or offer a new login after an unconfirmed consent submission", async () => {
+    const { provider, authenticate } = setup()
+    authenticate.mockResolvedValue({
+      status: BROWSER_OAUTH_STATUS.Uncertain,
+      reason: BROWSER_LOGIN_FAILURE_REASONS.AuthorizationUnconfirmed,
+    })
+    const result = await provider.checkIn(
+      account(ACCOUNT_LOGIN_PROVIDERS.LinuxDo),
+      context,
+    )
+    expect(result).toMatchObject({
+      status: "uncertain",
+      reasonCode: "mutation_outcome_unknown",
+      messageKey: "autoCheckin:skipReasons.mutation_outcome_unknown",
+    })
+    const methodId = AUTO_CHECKIN_METHOD_IDS.AgentRouterLoginCheckIn
+    expect(canAutomaticallyRetryCheckinResult(result, methodId)).toBe(false)
+    expect(
+      canManuallyRetryCheckinResult({
+        accountId: "17",
+        accountName: "member",
+        timestamp: 1,
+        methodId,
+        status: "uncertain",
+        reconciliation: "unavailable",
+        reasonCode: result.reasonCode,
+        messageKey: result.messageKey,
+      }),
+    ).toBe(false)
+  })
+
   it("explains that the check-in stopped before third-party authorization", async () => {
     const { provider, authenticate } = setup()
     authenticate.mockResolvedValue({

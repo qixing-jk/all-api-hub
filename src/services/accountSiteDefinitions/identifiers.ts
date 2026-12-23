@@ -64,6 +64,7 @@ export const SITE_TYPES = {
   REFABLE: "refable",
   MIDCODE: "midcode",
   NOFXONE: "nofxone",
+  WORKBUDDY: "workbuddy",
   ROUTERPARK: "routerpark",
   UNKNOWN: "unknown",
 } as const
@@ -566,6 +567,12 @@ export const NOFXONE_HOSTNAMES = ["nofxone.com"] as const
 export const NOFXONE_DISPLAY_NAME = "NofxOne"
 export const NOFXONE_INFERENCE_ORIGIN = "https://global.nofx.one"
 export const NOFXONE_WEB_ORIGIN = `https://${NOFXONE_HOSTNAMES[0]}`
+
+/** Personal accounts on Tencent's domestic WorkBuddy console. */
+export const WORKBUDDY_USAGE_PATH = "/profile/plans-usage"
+export const WORKBUDDY_HOSTNAMES = ["www.workbuddy.cn"] as const
+export const WORKBUDDY_DISPLAY_NAME = "WorkBuddy"
+export const WORKBUDDY_WEB_ORIGIN = `https://${WORKBUDDY_HOSTNAMES[0]}`
 
 /** Returns whether the supplied URL belongs to a verified MidCode console host. */
 export function isCanonicalMidcodeUrl(value: string): boolean {

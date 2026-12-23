@@ -2,6 +2,11 @@ import userEvent from "@testing-library/user-event"
 import { I18nextProvider } from "react-i18next"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import {
+  AGENT_ROUTER_AUTHORIZATION_MESSAGES,
+  AUTO_CHECKIN_METHOD_IDS,
+  OAUTH_VERIFICATION_MESSAGE_KEY,
+} from "~/constants/checkIn"
 import { SITE_TYPES } from "~/constants/siteType"
 import ResultsTable from "~/features/AutoCheckin/results/ResultsTable"
 import enAutoCheckinMessages from "~/locales/en/autoCheckin.json"
@@ -25,6 +30,152 @@ vi.mock("~/utils/navigation", async (importOriginal) => {
 
 describe("AutoCheckin ResultsTable troubleshooting hints", () => {
   beforeEach(() => vi.clearAllMocks())
+
+  it("keeps unclassified AgentRouter verification generic with history and no direct retry", async () => {
+    render(
+      <ResultsTable
+        results={[
+          {
+            accountId: "old",
+            accountName: "AgentRouter",
+            status: CHECKIN_RESULT_STATUS.FAILED,
+            methodId: AUTO_CHECKIN_METHOD_IDS.AgentRouterLoginCheckIn,
+            reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+            messageKey: "autoCheckin:skipReasons.manual_verification_required",
+            timestamp: 0,
+            retryable: false,
+          },
+        ]}
+        onRetryAccount={vi.fn()}
+      />,
+    )
+    expect(
+      await screen.findByText(
+        "autoCheckin:execution.hints.manualVerificationRequired",
+      ),
+    ).toBeVisible()
+    expect(
+      screen.getByRole("button", { name: "shieldBypass:history.open" }),
+    ).toBeVisible()
+    expect(
+      screen.queryByRole("button", {
+        name: "autoCheckin:execution.actions.retryAccount",
+      }),
+    ).not.toBeInTheDocument()
+  })
+
+  it("identifies the OAuth window without offering AgentRouter retry on a native check-in", async () => {
+    const i18n = await createResourceTestI18n(
+      { en: { autoCheckin: enAutoCheckinMessages } },
+      "en",
+    )
+    render(
+      <I18nextProvider i18n={i18n}>
+        <ResultsTable
+          results={[
+            {
+              accountId: "ar",
+              accountName: "Gateway",
+              timestamp: 0,
+              status: CHECKIN_RESULT_STATUS.FAILED,
+              methodId: AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
+              reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+              messageKey: OAUTH_VERIFICATION_MESSAGE_KEY,
+              messageParams: { provider: "GitHub" },
+              retryable: false,
+            },
+          ]}
+          onRetryAccount={vi.fn()}
+        />
+      </I18nextProvider>,
+    )
+    expect(
+      await screen.findByText(
+        "Sign-in was blocked by human verification in the GitHub window.",
+      ),
+    ).toBeVisible()
+    expect(
+      screen.getByText(
+        /^Next time you check in, complete verification in the GitHub window\./,
+      ),
+    ).toBeVisible()
+    expect(
+      screen.queryByRole("button", { name: "Retry" }),
+    ).not.toBeInTheDocument()
+  })
+  it("names GitHub in both the persisted verification failure and retry hint", async () => {
+    const i18n = await createResourceTestI18n(
+      { en: { autoCheckin: enAutoCheckinMessages } },
+      "en",
+    )
+    render(
+      <I18nextProvider i18n={i18n}>
+        <ResultsTable
+          results={[
+            {
+              accountId: "ar",
+              accountName: "AgentRouter",
+              timestamp: 0,
+              status: CHECKIN_RESULT_STATUS.FAILED,
+              methodId: AUTO_CHECKIN_METHOD_IDS.AgentRouterLoginCheckIn,
+              reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+              messageKey: AGENT_ROUTER_AUTHORIZATION_MESSAGES.Verification,
+              messageParams: { provider: "GitHub" },
+              retryable: false,
+            },
+          ]}
+          onRetryAccount={vi.fn()}
+        />
+      </I18nextProvider>,
+    )
+    expect(
+      await screen.findByText(
+        "GitHub verification blocked sign-in to AgentRouter.",
+      ),
+    ).toBeVisible()
+    expect(
+      screen.getByText(
+        /^Select Retry, then complete verification in the GitHub window to continue check-in\./,
+      ),
+    ).toBeVisible()
+    expect(screen.getByRole("button", { name: "Retry" })).toBeVisible()
+  })
+  it("offers direct retry and protection history for Linux DO verification", async () => {
+    const user = userEvent.setup()
+    const retry = vi.fn()
+    render(
+      <ResultsTable
+        results={[
+          {
+            accountId: "ar",
+            accountName: "AgentRouter",
+            status: CHECKIN_RESULT_STATUS.FAILED,
+            methodId: AUTO_CHECKIN_METHOD_IDS.AgentRouterLoginCheckIn,
+            reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+            messageKey: "autoCheckin:providerFallback.linuxDoVerification",
+            timestamp: 0,
+            retryable: false,
+          },
+        ]}
+        onRetryAccount={retry}
+      />,
+    )
+    expect(
+      await screen.findByText(
+        "autoCheckin:execution.hints.authorizationVerification",
+      ),
+    ).toBeVisible()
+    await user.click(
+      screen.getByRole("button", { name: "shieldBypass:history.open" }),
+    )
+    expect(openProtectionBypassHistory).toHaveBeenCalledOnce()
+    await user.click(
+      screen.getByRole("button", {
+        name: "autoCheckin:execution.actions.retryAccount",
+      }),
+    )
+    expect(retry).toHaveBeenCalledWith("ar")
+  })
 
   it.each([
     { reasonCode: AUTO_CHECKIN_SKIP_REASON.ORIGIN_REJECTED },

@@ -21,10 +21,16 @@ import {
   type TempWindowTurnstileFetch,
   type TempWindowTurnstileMeta,
 } from "~/types/tempWindowFetch"
-import { TURNSTILE_PRE_TRIGGER_KINDS } from "~/types/turnstile"
+import {
+  PAGE_VERIFICATION_PROVIDERS,
+  TURNSTILE_PRE_TRIGGER_KINDS,
+} from "~/types/turnstile"
 import { normalizeRequestInitForMessage } from "~/utils/browser/requestInitMessage"
 import { isAllowedIncognitoAccess } from "~/utils/browser/runtime"
-import { sendTabMessageWithRetry } from "~/utils/browser/runtimeMessages"
+import {
+  isMessageReceiverUnavailableError,
+  sendTabMessageWithRetry,
+} from "~/utils/browser/runtimeMessages"
 import { resolveAuthTypeEnum } from "~/utils/core/authType"
 import { safeRandomUUID } from "~/utils/core/identifier"
 import { sanitizeUrlForLog } from "~/utils/core/sanitizeUrlForLog"
@@ -414,11 +420,18 @@ export async function executeTempWindowTurnstileFetch(
       resolvedPageUrl = discovered
     }
 
+    const origin = normalizeOrigin(originUrl)
+    const allowSignInCap =
+      request.allowSignInCap &&
+      resolvedAuthType === AuthTypeEnum.AccessToken &&
+      normalizeOrigin(pageUrl) === origin &&
+      normalizeOrigin(fetchUrl) === origin
     const turnstileResponse = await sendTabMessageWithRetry(tabId, {
       action: RuntimeActionIds.ContentWaitForTurnstileToken,
       requestId: tempRequestId,
       timeoutMs: turnstileTimeoutMs,
       preTrigger: turnstilePreTrigger,
+      ...(allowSignInCap ? { signInCapOrigin: origin } : {}),
       allowManualVerification: request.allowManualVerification,
     })
 
@@ -442,6 +455,8 @@ export async function executeTempWindowTurnstileFetch(
       status === TEMP_WINDOW_TURNSTILE_STATUSES.Timeout
         ? status
         : TEMP_WINDOW_TURNSTILE_STATUSES.Error
+    if (turnstileResponse?.provider === PAGE_VERIFICATION_PROVIDERS.Cap)
+      turnstile.provider = PAGE_VERIFICATION_PROVIDERS.Cap
     turnstile.hasTurnstile = Boolean(turnstileResponse?.detection?.hasTurnstile)
 
     if (!token) {
@@ -449,6 +464,14 @@ export async function executeTempWindowTurnstileFetch(
         success: false,
         error: TURNSTILE_TOKEN_UNAVAILABLE_ERROR,
         turnstile,
+        ...(turnstile.provider === PAGE_VERIFICATION_PROVIDERS.Cap
+          ? {
+              transportLifecycle: {
+                upstreamRequestDispatched: false,
+                upstreamResponseReceived: false,
+              },
+            }
+          : {}),
         ...(resolvedPageUrl !== pageUrl ? { pageUrl: resolvedPageUrl } : {}),
       })
       trackTempWindowFetchCompleted({
@@ -521,6 +544,18 @@ export async function executeTempWindowTurnstileFetch(
     }
     effectiveFetchOptions = prepared.effectiveFetchOptions
 
+    // Only a missing receiver permits another send. Its previous timestamp
+    // cannot date the replay or turn a new admission error into a lost reply.
+    const beforeSend =
+      turnstile.provider === PAGE_VERIFICATION_PROVIDERS.Cap ||
+      (allowSignInCap && turnstileResponse?.afterSignInCap === true) ||
+      request.afterSignInCap
+        ? async () => {
+            delete turnstile.replayDispatchedAt
+            await beforeFetchDispatch?.()
+            turnstile.replayDispatchedAt = Date.now()
+          }
+        : beforeFetchDispatch
     const response = (await sendTabMessageWithRetry(
       tabId,
       {
@@ -531,9 +566,7 @@ export async function executeTempWindowTurnstileFetch(
         fetchOptions: normalizeRequestInitForMessage(effectiveFetchOptions),
         responseType,
       },
-      ...(beforeFetchDispatch
-        ? ([{ beforeSend: beforeFetchDispatch }] as const)
-        : []),
+      ...(beforeSend ? ([{ beforeSend }] as const) : []),
     )) as TempWindowFetch | undefined
 
     if (!response) {
@@ -560,9 +593,13 @@ export async function executeTempWindowTurnstileFetch(
         : {}),
     })
   } catch (error) {
-    // Preserve local admission failures and uncertain-write errors for the caller.
+    // Preserve admission errors. After Cap handoff the caller needs the
+    // provider and replay time even if the tab fails to return a response.
+    if (isMessageReceiverUnavailableError(error))
+      delete turnstile.replayDispatchedAt
     if (
       (boundCheckIn || beforeFetchDispatch) &&
+      turnstile.replayDispatchedAt === undefined &&
       turnstile.status === TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained
     )
       throw error

@@ -6,6 +6,7 @@ export const API_ERROR_CODES = {
   HTTP_403: "HTTP_403",
   HTTP_429: "HTTP_429",
   HTTP_OTHER: "HTTP_OTHER",
+  HTTP_REDIRECT: "HTTP_REDIRECT",
   CONTENT_TYPE_MISMATCH: "CONTENT_TYPE_MISMATCH",
   TEMP_WINDOW_DISABLED: TEMP_WINDOW_HEALTH_STATUS_CODES.DISABLED,
   TEMP_WINDOW_PERMISSION_REQUIRED:
@@ -55,6 +56,11 @@ export function isTempWindowUnsupportedErrorCode(
   code?: ApiErrorCode | null,
 ): code is ApiErrorCode {
   return Boolean(code && TEMP_WINDOW_UNSUPPORTED_ERROR_CODES.has(code))
+}
+
+/** Stable fallback used by the compatibility transport when no error detail is available. */
+export function compatibilityHttpFallback(status: number): string {
+  return `请求失败: ${status}`
 }
 
 export class ApiError extends Error {

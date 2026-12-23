@@ -730,7 +730,7 @@
     "clearSearch": "清除搜索",
     "detected": {
       "description": "此建议根据站点信号得出。保存前请确认站点的实际配置。",
-      "title": "识别为{{siteType}}"
+      "title": "识别为 {{siteType}}"
     },
     "keepUnknown": "暂不确定（兼容模式）",
     "mismatch": {

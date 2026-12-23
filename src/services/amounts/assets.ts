@@ -43,6 +43,11 @@ export const assetSchema = z.discriminatedUnion("kind", [
 ])
 export type Asset = z.infer<typeof assetSchema>
 
+/** Scope native units by their issuing authority when aggregating accounts. */
+export function portfolioQuotaId(authority: string, id: string): string {
+  return JSON.stringify([authority, id])
+}
+
 /** Identity deliberately excludes display labels and formatting scale. */
 export function assetIdentity(asset: Asset): string {
   switch (asset.kind) {

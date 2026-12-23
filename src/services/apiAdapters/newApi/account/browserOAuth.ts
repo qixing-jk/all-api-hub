@@ -11,10 +11,13 @@ import { RuntimeActionIds } from "~/constants/runtimeActions"
 import type { AccountLoginEvidence } from "~/services/apiAdapters/contracts/accountLogin"
 import { captureNewApiLoginCookieCredential } from "~/services/apiAdapters/newApi/account/cookieCredential"
 import {
+  LINUX_DO_OAUTH,
+  NEW_API_OAUTH_PROVIDER_LABELS,
   NEW_API_OAUTH_PROVIDERS,
   type NewApiOAuthProvider,
 } from "~/services/apiService/newApiFamily/oauth/contracts"
 import {
+  type AuthorizationReminder,
   type BrowserOAuthCompletion,
   type BrowserOAuthFlow,
 } from "~/services/browserOAuth/browserOAuth"
@@ -53,6 +56,7 @@ function parseCompletion(
 /** Adapts the New API protocol to the generic browser executor using site policy. */
 export function createNewApiOAuthFlow(input: {
   provider: NewApiOAuthProvider
+  reminder?: AuthorizationReminder
   loginPath: string
   userIdHeader: string
   completionPaths: readonly string[]
@@ -62,6 +66,10 @@ export function createNewApiOAuthFlow(input: {
     id: `new-api-${provider}`,
     concurrencyKey: BROWSER_LOGIN_SESSION_KEYS.NewApi,
     displayName: "New API",
+    authorizationGuard: {
+      reminder: input.reminder,
+      provider: NEW_API_OAUTH_PROVIDER_LABELS[provider],
+    },
     loginPath: input.loginPath,
     captureCredential: captureNewApiLoginCookieCredential,
     prepareAction: RuntimeActionIds.ContentPrepareNewApiOAuth,
@@ -78,9 +86,9 @@ export function createNewApiOAuthFlow(input: {
             action: RuntimeActionIds.ContentApproveLinuxDoOAuth,
             isInteractionUrl(current: URL, requested: URL) {
               return (
-                current.origin === "https://connect.linux.do" &&
+                current.origin === LINUX_DO_OAUTH.origin &&
                 current.origin === requested.origin &&
-                current.pathname === "/oauth2/authorize" &&
+                current.pathname === LINUX_DO_OAUTH.path &&
                 current.pathname === requested.pathname &&
                 current.searchParams.get("client_id") ===
                   requested.searchParams.get("client_id") &&
@@ -121,8 +129,8 @@ export function createNewApiOAuthFlow(input: {
         )
       if (provider === NEW_API_OAUTH_PROVIDERS.LinuxDo)
         return (
-          url.origin === "https://connect.linux.do" &&
-          url.pathname === "/oauth2/authorize"
+          url.origin === LINUX_DO_OAUTH.origin &&
+          url.pathname === LINUX_DO_OAUTH.path
         )
       if (provider === NEW_API_OAUTH_PROVIDERS.Discord)
         return (

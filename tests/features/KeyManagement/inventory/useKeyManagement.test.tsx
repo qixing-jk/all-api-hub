@@ -101,6 +101,18 @@ describe("useKeyManagement singleton credentials and selection", () => {
     })
   })
 
+  it("excludes balance-only accounts from inventory and direct selection", () => {
+    const reader = createAccount({
+      id: "reader",
+      siteType: SITE_TYPES.WORKBUDDY,
+    })
+    setAccounts([reader, native, account])
+    const { result } = renderSelected(reader.id)
+    expect(result.current.displayData).toEqual([native, account])
+    expect(result.current.selectedAccount).toBe("")
+    expect(fetchCredential).not.toHaveBeenCalled()
+  })
+
   it("leaves native inventory and progress to its controller", async () => {
     const { result } = renderSelected(native.id)
     await waitFor(() => expect(result.current.selectedAccount).toBe(native.id))
