@@ -13,6 +13,11 @@ import {
   supportsAccountCredentialRecovery,
 } from "~/services/accountCredentialRecovery/policy"
 import { normalizeAccountLogin } from "~/services/accountLogin/configCodec"
+import { loadedSub2ApiAuthSchema } from "~/services/accounts/accountPersistence/request"
+import {
+  ACCOUNT_SITE_SUPPLEMENTAL_AUTH_KINDS,
+  getAccountSiteProductProfile,
+} from "~/services/accounts/accountSiteProfile"
 import { AutoDetectErrorType } from "~/services/accounts/utils/autoDetectUtils"
 import {
   getStaticAccountSiteRouteUrl,
@@ -179,11 +184,31 @@ function normalizeRecoveryState(
   }
   draft.checkIn = normalizeCheckInConfigV7(rawDraft.checkIn, state.url)
 
+  let loadedSub2ApiAuth: AccountDialogRecoveryState["loadedSub2ApiAuth"]
+  if (state.loadedSub2ApiAuth !== undefined) {
+    if (
+      !state.accountId ||
+      draft.authType !== AuthTypeEnum.AccessToken ||
+      getAccountSiteProductProfile(draft.siteType).authSession.kind !==
+        ACCOUNT_SITE_SUPPLEMENTAL_AUTH_KINDS.Sub2ApiRefreshToken
+    )
+      return null
+    const parsed = loadedSub2ApiAuthSchema.safeParse(state.loadedSub2ApiAuth)
+    if (!parsed.success) return null
+    loadedSub2ApiAuth = parsed.data
+  }
+
   return {
     ...(detectionError ? { detectionError } : {}),
     ...(recoveryAction ? { recoveryAction } : {}),
     url: state.url,
     draft,
+    ...(loadedSub2ApiAuth ? { loadedSub2ApiAuth } : {}),
+    ...(loadedSub2ApiAuth &&
+    !draft.sub2apiUseRefreshToken &&
+    state.sub2apiBrowserSelected === true
+      ? { sub2apiBrowserSelected: true }
+      : {}),
     ...(typeof state.accountId === "string"
       ? { accountId: state.accountId }
       : {}),
