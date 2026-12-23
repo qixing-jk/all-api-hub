@@ -7,7 +7,7 @@ import { WEB_AI_API_CHECK_TARGET_IDS } from "~/features/BasicSettings/components
 import { setupAccountBrowserIdentityRateLimitMessaging } from "~/services/accountBrowserSession/identityRateLimit"
 import { setupAccountKeyRepairMessagingListeners } from "~/services/accounts/accountKeyAutoProvisioning"
 import { setupAutoRefreshMessagingListeners } from "~/services/accounts/refresh/autoRefreshService"
-import { getAccountCookieCredential } from "~/services/accountSiteDefinitions/cookieSessions"
+import { selectForStorage } from "~/services/accountSiteDefinitions/accountCookies"
 import { API_ERROR_CODES } from "~/services/apiTransport/errors"
 import { getInternalTabIds } from "~/services/browsingContext/internalTabsBackground"
 import { PAGE_CONTEXT } from "~/services/browsingContext/pageContext"
@@ -61,7 +61,6 @@ import {
   hasCookieReadPermissionForUrl,
 } from "~/utils/browser/cookieHelper"
 import { getAllCookieStores, hasCookieStoresAPI } from "~/utils/browser/cookies"
-import { extractSessionCookieHeader } from "~/utils/browser/cookieString"
 import { getRawExtensionApi } from "~/utils/browser/devApiExplorer"
 import { containsPermissions } from "~/utils/browser/permissions"
 import { getExtensionURL } from "~/utils/browser/runtime"
@@ -401,9 +400,10 @@ export function setupRuntimeMessageListeners() {
               includeSession: true,
               ...(cookieStoreId ? { storeId: cookieStoreId } : {}),
             })
-            const sessionHeader = extractSessionCookieHeader(
+            const sessionHeader = selectForStorage(
+              request.siteType,
+              request.url,
               result.header,
-              getAccountCookieCredential(request.siteType, request.url),
             )
             if (sessionHeader) {
               sendResponse({

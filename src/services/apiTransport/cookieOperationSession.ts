@@ -1,3 +1,8 @@
+import {
+  composeForRequest,
+  selectForStorage,
+  type ConsoleCookieBinding,
+} from "~/services/accountSiteDefinitions/accountCookies"
 import { runAbortableTask } from "~/services/apiTransport/abortableTask"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import type { CookieRequestSession } from "~/services/apiTransport/headerOverrides"
@@ -5,16 +10,18 @@ import type { ApiServiceRequest } from "~/services/apiTransport/type"
 import { hasCookieInterceptorPermissions } from "~/services/permissions/permissionManager"
 import { AuthTypeEnum } from "~/types"
 import {
+  getCookieHeaderForUrl,
   hasCookieReadPermissionForUrl,
+  matchesConsoleCookieScope,
   sameCookieScope,
+  serializeBrowserCookies,
 } from "~/utils/browser/cookieHelper"
 import { getCookiesForDomain } from "~/utils/browser/cookies"
 import {
-  extractSessionCookieHeader,
+  GENERIC_SESSION_COOKIE_NAME,
   isSessionCookieName,
   normalizeCookieHeaderValue,
   parseCookieHeader,
-  parseCookiePairs,
 } from "~/utils/browser/cookieString"
 import { t } from "~/utils/i18n/core"
 
@@ -28,8 +35,8 @@ type Snapshot = { header: string } | BrowserSnapshot
 
 /** Compare only the login, including consecutive chunks for a split session. */
 function loginCredential(header: string, name: string) {
-  return name === "session"
-    ? extractSessionCookieHeader(header)
+  return name === GENERIC_SESSION_COOKIE_NAME
+    ? selectForStorage(undefined, "", header)
     : parseCookieHeader(header).get(name)
 }
 
@@ -40,7 +47,8 @@ function bindSessionParts(
   primary: browser.cookies.Cookie[],
 ) {
   const isPart = (cookie: browser.cookies.Cookie) =>
-    cookie.name.startsWith("session_") && isSessionCookieName(cookie.name)
+    cookie.name.startsWith(`${GENERIC_SESSION_COOKIE_NAME}_`) &&
+    isSessionCookieName(cookie.name)
   // An empty list binds a single-part login even if another path has chunks.
   snapshot.sessionParts ??= cookies.filter(
     (cookie) =>
@@ -61,7 +69,8 @@ function bindSessionParts(
   return cookies.filter((cookie) => !isPart(cookie) || parts.includes(cookie))
 }
 
-const scopeUnavailable = (path?: string) =>
+/** A saved login or browser store cannot be bound to the requested deployment. */
+export const cookieScopeUnavailable = (path?: string) =>
   new ApiError(
     t("messages:cookieTransport.scopeUnavailable"),
     undefined,
@@ -85,11 +94,38 @@ export function getSavedCookieHeader(request: ApiServiceRequest): string {
   )
 }
 
+/** Only browser paths that already supplement a login may request extra Cookies. */
+export async function composeBrowserCookieSession(
+  binding: ConsoleCookieBinding,
+  target: URL,
+  storeId?: string,
+): Promise<CookieRequestSession> {
+  if (!composeForRequest(binding, target))
+    throw cookieScopeUnavailable(target.pathname)
+  if (
+    import.meta.env.BROWSER === "firefox" &&
+    !(await hasCookieInterceptorPermissions())
+  )
+    throw permissionRequired(target.pathname)
+  const browserHeader = await getCookieHeaderForUrl(target.href, {
+    includeSession: false,
+    storeId,
+    consoleScope: true,
+  })
+  const cookieHeader = composeForRequest(binding, target, browserHeader)
+  if (!cookieHeader) throw cookieScopeUnavailable(target.pathname)
+  return { origin: binding.origin, cookieHeader }
+}
+
 /** Capture credentials once and resolve URL-scoped cookies for each request in that operation. */
 export function createCookieOperationSession({
+  siteType,
   origin: originPolicy,
   loginCookieName,
+  companion,
 }: {
+  siteType: NonNullable<ApiServiceRequest["siteType"]>
+  companion?: string
   origin: string | ((request: ApiServiceRequest) => string)
   loginCookieName: string | ((request: ApiServiceRequest) => string)
 }) {
@@ -106,13 +142,17 @@ export function createCookieOperationSession({
   function checkedSavedHeader(request: ApiServiceRequest): string {
     const header = getSavedCookieHeader(request)
     if (!header) return ""
-    const name = resolveLoginName(request)
-    const values = new Set(
-      parseCookiePairs(header)
-        .filter(([key]) => key === name)
-        .map(([, value]) => value),
+    if (
+      !composeForRequest(
+        {
+          origin: resolveOrigin(request),
+          loginCookieName: resolveLoginName(request),
+          cookieHeader: header,
+        },
+        new URL(request.baseUrl),
+      )
     )
-    if (values.size > 1) throw scopeUnavailable()
+      throw cookieScopeUnavailable()
     return header
   }
 
@@ -169,7 +209,7 @@ export function createCookieOperationSession({
                 request.fetchContext?.incognito &&
                 !request.fetchContext.cookieStoreId
               ) {
-                throw scopeUnavailable()
+                throw cookieScopeUnavailable()
               }
               if (!(await hasCookieReadPermissionForUrl(origin))) {
                 throw permissionRequired()
@@ -230,22 +270,13 @@ export function createCookieOperationSession({
     if ("header" in snapshot) {
       cookieHeader = snapshot.header
     } else {
-      const cookies = snapshot.cookies.filter((cookie) => {
-        const domain = cookie.domain.replace(/^\./, "")
-        return (
-          !cookie.partitionKey &&
-          (cookie.hostOnly
-            ? url.hostname === domain
-            : url.hostname === domain || url.hostname.endsWith(`.${domain}`)) &&
-          (!cookie.secure || url.protocol === "https:") &&
-          (!cookie.expirationDate ||
-            cookie.expirationDate > Date.now() / 1000) &&
-          (url.pathname === cookie.path ||
-            (url.pathname.startsWith(cookie.path) &&
-              (cookie.path.endsWith("/") ||
-                url.pathname[cookie.path.length] === "/")))
-        )
-      })
+      const cookies = snapshot.cookies.filter((cookie) =>
+        matchesConsoleCookieScope(
+          cookie,
+          url,
+          request.fetchContext?.cookieStoreId,
+        ),
+      )
       const expectedLoginCookieName = resolveLoginName(request)
       const primary = cookies.filter(
         (cookie) => cookie.name === expectedLoginCookieName,
@@ -253,7 +284,7 @@ export function createCookieOperationSession({
       const logins = new Set(primary.map((cookie) => cookie.value))
       const loginCookie = logins.values().next().value
       const scopedCookies =
-        expectedLoginCookieName === "session" && loginCookie
+        expectedLoginCookieName === GENERIC_SESSION_COOKIE_NAME && loginCookie
           ? bindSessionParts(snapshot, cookies, primary)
           : cookies
       if (
@@ -262,15 +293,14 @@ export function createCookieOperationSession({
         (snapshot.loginCookie !== undefined &&
           loginCookie !== snapshot.loginCookie)
       ) {
-        throw scopeUnavailable(url.pathname)
+        throw cookieScopeUnavailable(url.pathname)
       }
       // WAF/analytics Cookies alone do not establish a console login.
       if (loginCookie) {
         snapshot.loginCookie = loginCookie
-        cookieHeader = scopedCookies
-          .sort((a, b) => b.path.length - a.path.length)
-          .map((cookie) => `${cookie.name}=${cookie.value}`)
-          .join("; ")
+        cookieHeader = serializeBrowserCookies(
+          scopedCookies.sort((a, b) => b.path.length - a.path.length),
+        )
         if (
           snapshot.rejectedHeader &&
           loginCredential(snapshot.rejectedHeader, expectedLoginCookieName) ===
@@ -291,13 +321,21 @@ export function createCookieOperationSession({
     return { origin, cookieHeader }
   }
 
-  /** Select the browser's isolated Cookie transport, without console bearer credentials. */
+  /** Select the browser's isolated Cookie transport, deriving a Bearer only where required. */
   async function prepareRequest<TRequest extends ApiServiceRequest>(
     request: TRequest,
     url: URL,
+    deriveAccessToken?: (header: string) => string,
   ) {
     const cookieSession = getSession(request, url)
+    const accessToken = deriveAccessToken?.(cookieSession.cookieHeader)
     const firefox = import.meta.env.BROWSER === "firefox"
+    if (
+      firefox &&
+      request.fetchContext?.incognito &&
+      !request.fetchContext.cookieStoreId
+    )
+      throw cookieScopeUnavailable(url.pathname)
     if (firefox && !(await hasCookieInterceptorPermissions()))
       throw permissionRequired(url.pathname)
     request.abortSignal?.throwIfAborted()
@@ -306,12 +344,20 @@ export function createCookieOperationSession({
         ...request,
         auth: {
           ...request.auth,
-          accessToken: undefined,
+          accessToken,
           ...(firefox ? { cookie: cookieSession.cookieHeader } : {}),
         },
         ...(firefox
           ? {
               cookieSession: undefined,
+              firefoxCookieBinding: {
+                ...cookieSession,
+                siteType,
+                loginCookieName: resolveLoginName(request),
+                companion,
+                storeId: request.fetchContext?.cookieStoreId,
+                incognito: request.fetchContext?.incognito,
+              },
               fetchContext: undefined,
               forceTempWindow: false,
             }

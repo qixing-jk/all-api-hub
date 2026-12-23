@@ -37,6 +37,7 @@ class SignedOut extends Error {}
 function consoleSite(browserId = "7") {
   const { cookies } = installCookieTransport("sid", new URL(origin).hostname)
   const session = createCookieOperationSession({
+    siteType: SITE_TYPES.UNKNOWN,
     origin,
     loginCookieName: "sid",
   })
@@ -144,6 +145,7 @@ it("accepts a changed session chunk but ignores unrelated cookies and header ord
     { ...login!, name: "cf_clearance", value: "waf" },
   ])
   const session = createCookieOperationSession({
+    siteType: SITE_TYPES.UNKNOWN,
     origin,
     loginCookieName: "session",
   })

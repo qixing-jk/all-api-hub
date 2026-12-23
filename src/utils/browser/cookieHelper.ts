@@ -1,6 +1,7 @@
 import { COOKIE_IMPORT_FAILURE_REASONS } from "~/constants/cookieImport"
 import { hasCookieInterceptorPermissions } from "~/services/permissions/permissionManager"
 import {
+  GENERIC_SESSION_COOKIE_NAME,
   isSessionCookieName,
   mergeCookieHeaders,
 } from "~/utils/browser/cookieString"
@@ -195,12 +196,41 @@ export async function checkCookieInterceptorRequirement(): Promise<boolean> {
   return false
 }
 
+type CookieHeaderOptions = {
+  includeSession?: boolean
+  storeId?: string
+  /** Reapply the operation's URL, partition and store scope before serialization. */
+  consoleScope?: boolean
+}
+
+/** Apply the same scope to snapshot login selection and per-request browser supplements. */
+export function matchesConsoleCookieScope(
+  cookie: browser.cookies.Cookie,
+  url: URL,
+  storeId?: string,
+) {
+  const domain = cookie.domain.replace(/^\./, "")
+  return (
+    !cookie.partitionKey &&
+    (!storeId || cookie.storeId === storeId) &&
+    (cookie.hostOnly
+      ? url.hostname === domain
+      : url.hostname === domain || url.hostname.endsWith(`.${domain}`)) &&
+    (!cookie.secure || url.protocol === "https:") &&
+    (!cookie.expirationDate || cookie.expirationDate > Date.now() / 1000) &&
+    (url.pathname === cookie.path ||
+      (url.pathname.startsWith(cookie.path) &&
+        (cookie.path.endsWith("/") ||
+          url.pathname[cookie.path.length] === "/")))
+  )
+}
+
 /**
  * 获取指定 URL 的 Cookie 请求头
  */
 export async function getCookieHeaderForUrl(
   url: string,
-  options: { includeSession?: boolean; storeId?: string } = {},
+  options: CookieHeaderOptions = {},
 ): Promise<string> {
   const result = await getCookieHeaderForUrlResult(url, options)
   return result.header
@@ -230,7 +260,8 @@ function filterSessionCookies(
 
   const logins = new Map<string, browser.cookies.Cookie>()
   for (const cookie of cookies) {
-    if (cookie.name.toLowerCase() === "session") logins.set(cookie.name, cookie)
+    if (cookie.name.toLowerCase() === GENERIC_SESSION_COOKIE_NAME)
+      logins.set(cookie.name, cookie)
   }
   if (!logins.size) return cookies
 
@@ -242,13 +273,20 @@ function filterSessionCookies(
   })
 }
 
+/** Serialize already scoped browser cookies without dropping duplicate names. */
+export function serializeBrowserCookies(
+  cookies: readonly browser.cookies.Cookie[],
+) {
+  return cookies.map(({ name, value }) => `${name}=${value}`).join("; ")
+}
+
 /**
  * Reads the browser cookie header for a URL and preserves failure diagnostics
  * for callers that need to distinguish permission issues from empty results.
  */
 export async function getCookieHeaderForUrlResult(
   url: string,
-  options: { includeSession?: boolean; storeId?: string } = {},
+  options: CookieHeaderOptions = {},
 ): Promise<CookieHeaderReadResult> {
   const includeSession = options.includeSession ?? true
 
@@ -257,7 +295,10 @@ export async function getCookieHeaderForUrlResult(
     const cookies = await readCookiesForUrl(url, options)
 
     // 过滤并格式化
+    const target = options.consoleScope ? new URL(url) : undefined
     const validCookies = cookies.filter((cookie) => {
+      if (target)
+        return matchesConsoleCookieScope(cookie, target, options.storeId)
       // 检查过期时间
       if (cookie.expirationDate && cookie.expirationDate < Date.now() / 1000) {
         return false
@@ -267,10 +308,7 @@ export async function getCookieHeaderForUrlResult(
 
     const filteredCookies = filterSessionCookies(validCookies, includeSession)
 
-    // 格式化为 Cookie 请求头：name1=value1; name2=value2
-    const cookieHeader = filteredCookies
-      .map((c) => `${c.name}=${c.value}`)
-      .join("; ")
+    const cookieHeader = serializeBrowserCookies(filteredCookies)
 
     logger.debug("获取到 Cookie", { url, cookieCount: validCookies.length })
 

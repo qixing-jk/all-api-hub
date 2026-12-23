@@ -44,7 +44,7 @@ describe("Dahl operation-bound Cookie transport", () => {
     vi.restoreAllMocks()
   })
 
-  it("uses the same bound Cookie through Firefox's existing interceptor transport", async () => {
+  it("uses the same bound Cookie without disclosing override headers on Firefox", async () => {
     vi.stubEnv("BROWSER", "firefox")
     vi.spyOn(browser.runtime, "getURL").mockImplementation(
       (path) => `moz-extension://test-extension/${path}`,
@@ -52,21 +52,22 @@ describe("Dahl operation-bound Cookie transport", () => {
     server.use(
       http.get(`${origin}/v1/account`, ({ request }) => {
         expect(request.headers.get("cookie")).toBe("dahl_session=account-A")
-        // Only reads after identity verification would replace the bound session.
+        // Later supplement reads see an empty store and must keep the bound login.
         boundary.cookies.mockClear()
         boundary.cookies.mockResolvedValue([])
         return HttpResponse.json({ user: { user_id: userId, username: "A" } })
       }),
       http.post(`${origin}/v1/account/keys`, ({ request }) => {
         expect(request.headers.get("cookie")).toBe("dahl_session=account-A")
-        expect(request.headers.get("all-api-hub-session-cookie")).toBe(
-          "dahl_session=account-A",
-        )
+        expect(request.headers.has("all-api-hub-session-cookie")).toBe(false)
+        expect(request.headers.has("all-api-hub-request")).toBe(false)
         return HttpResponse.json({ key })
       }),
     )
     await expect(createKey(request)).resolves.toMatchObject({ id: 7 })
-    expect(boundary.cookies).not.toHaveBeenCalled()
+    expect(boundary.cookies).toHaveBeenCalledWith(
+      expect.objectContaining({ url: `${origin}/v1/account/keys` }),
+    )
     expect(
       boundary.updateRules.mock.calls.every(
         ([update]) => !update.addRules?.length,
@@ -93,7 +94,7 @@ describe("Dahl operation-bound Cookie transport", () => {
       server.use(
         http.get(`${origin}/v1/account`, ({ request }) => {
           expect(request.headers.get("cookie")).toBe("dahl_session=account-A")
-          // Only reads after identity verification would replace the bound session.
+          // Later supplement reads see an empty store and must keep the bound login.
           boundary.cookies.mockClear()
           boundary.cookies.mockResolvedValue([])
           return HttpResponse.json({ user: { user_id: userId, username: "A" } })

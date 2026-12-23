@@ -3,7 +3,10 @@ import {
   weiwanLoginCookieName,
   type WeiwanOrigin,
 } from "~/services/accountSiteDefinitions/cookieSessions"
-import { WEIWAN_ORIGINS } from "~/services/accountSiteDefinitions/identifiers"
+import {
+  SITE_TYPES,
+  WEIWAN_ORIGINS,
+} from "~/services/accountSiteDefinitions/identifiers"
 import { createCookieOperationSession } from "~/services/apiTransport/cookieOperationSession"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import { isSafeHttpMethod } from "~/services/apiTransport/httpMethods"
@@ -55,6 +58,7 @@ export function resolveWeiwanSiteId(
 }
 
 const session = createCookieOperationSession({
+  siteType: SITE_TYPES.WEIWAN,
   origin: resolveWeiwanOrigin,
   // Each verified deployment uses its own storefront customer-cookie name.
   loginCookieName: (request) =>
@@ -87,6 +91,7 @@ export function prepareWeiwanPageRequest(
   return {
     ...scoped,
     baseUrl: origin,
+    siteType: SITE_TYPES.WEIWAN,
     managementApiBaseUrl: undefined,
     // The background applies this override to the tab. Keep it out of page headers.
     auth: { ...scoped.auth, accessToken: undefined, cookie: undefined },

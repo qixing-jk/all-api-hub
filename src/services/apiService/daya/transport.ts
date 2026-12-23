@@ -4,7 +4,6 @@ import { createCookieOperationSession } from "~/services/apiTransport/cookieOper
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import { fetchApi } from "~/services/apiTransport/request"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
-import { hasCookieInterceptorPermissions } from "~/services/permissions/permissionManager"
 import { isRecord } from "~/utils/core/object"
 
 /**
@@ -44,36 +43,16 @@ export async function fetchDayaEnvelope(
   options: RequestInit = {},
 ): Promise<{ code: number; message: unknown; data: unknown }> {
   return withDayaSession(request, async (request) => {
-    const cookieSession = session.getSession(
+    const prepared = await session.prepareRequest(
       request,
       new URL(endpoint, DAYA_WEB_ORIGIN),
     )
-    const firefox = import.meta.env.BROWSER === "firefox"
-    if (firefox && !(await hasCookieInterceptorPermissions()))
-      throw new ApiError(
-        "Daya API requires Cookie interceptor permissions",
-        undefined,
-        endpoint,
-        API_ERROR_CODES.COOKIE_PERMISSION_REQUIRED,
-      )
     const method = (options.method ?? "GET").toUpperCase()
     let body: unknown
     try {
       body = await fetchApi<unknown>(
         {
-          ...request,
-          auth: {
-            ...request.auth,
-            accessToken: undefined,
-            ...(firefox ? { cookie: cookieSession.cookieHeader } : {}),
-          },
-          ...(firefox
-            ? {
-                cookieSession: undefined,
-                fetchContext: undefined,
-                forceTempWindow: false,
-              }
-            : { cookieSession }),
+          ...prepared.request,
           // Identity/inventory reads do not establish that a mutation was sent.
           observer: ["GET", "HEAD", "OPTIONS"].includes(method)
             ? undefined
@@ -82,8 +61,7 @@ export async function fetchDayaEnvelope(
         {
           endpoint,
           options: { cache: "no-store", ...options },
-          currentTabTransport: "disabled",
-          ...(firefox ? { tempWindowFallback: {} } : {}),
+          ...prepared.transport,
         },
         false,
       )

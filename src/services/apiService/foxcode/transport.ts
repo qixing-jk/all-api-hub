@@ -6,7 +6,6 @@ import { isSafeHttpMethod } from "~/services/apiTransport/httpMethods"
 import { fetchApi } from "~/services/apiTransport/request"
 import { notifyApiTransportObserver } from "~/services/apiTransport/requestExecution"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
-import { hasCookieInterceptorPermissions } from "~/services/permissions/permissionManager"
 import { isRecord } from "~/utils/core/object"
 
 import { FOXCODE_ENDPOINTS } from "./constants"
@@ -59,41 +58,20 @@ async function readFoxCodeUncached(
   options: RequestInit = {},
 ): Promise<Record<string, unknown>> {
   return withFoxCodeSession(request, async (request) => {
-    const cookieSession = session.getSession(
+    const prepared = await session.prepareRequest(
       request,
       new URL(endpoint, FOXCODE_CONSOLE_ORIGIN),
     )
-    const firefox = import.meta.env.BROWSER === "firefox"
-    if (firefox && !(await hasCookieInterceptorPermissions()))
-      throw new ApiError(
-        "FoxCode requires Cookie interceptor permissions",
-        undefined,
-        endpoint,
-        API_ERROR_CODES.COOKIE_PERMISSION_REQUIRED,
-      )
     const method = (options.method ?? "GET").toUpperCase()
     const body = await fetchApi<unknown>(
       {
-        ...request,
-        auth: {
-          ...request.auth,
-          accessToken: undefined,
-          ...(firefox ? { cookie: cookieSession.cookieHeader } : {}),
-        },
-        ...(firefox
-          ? {
-              cookieSession: undefined,
-              fetchContext: undefined,
-              forceTempWindow: false,
-            }
-          : { cookieSession }),
+        ...prepared.request,
         observer: isSafeHttpMethod(method) ? undefined : request.observer,
       },
       {
         endpoint,
         options: { cache: "no-store", ...options },
-        currentTabTransport: "disabled",
-        ...(firefox ? { tempWindowFallback: {} } : {}),
+        ...prepared.transport,
       },
       true,
     )

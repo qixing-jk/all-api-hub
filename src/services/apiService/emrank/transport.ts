@@ -14,7 +14,6 @@ import { fetchApiResponse } from "~/services/apiTransport/request"
 import { notifyApiTransportObserver } from "~/services/apiTransport/requestExecution"
 import { assertNotProtectionResponse } from "~/services/apiTransport/response"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
-import { hasCookieInterceptorPermissions } from "~/services/permissions/permissionManager"
 import { AuthTypeEnum } from "~/types"
 import { isRecord } from "~/utils/core/object"
 
@@ -147,37 +146,17 @@ async function readEmRankUncached(
         API_ERROR_CODES.FEATURE_UNSUPPORTED,
       )
     }
-    const cookieSession = session.getSession(
+    const prepared = await session.prepareRequest(
       request,
       new URL(endpoint, EMRANK_WEB_ORIGIN),
     )
-    const firefox = import.meta.env.BROWSER === "firefox"
-    if (firefox && !(await hasCookieInterceptorPermissions()))
-      throw new ApiError(
-        "EMRank requires Cookie interceptor permissions",
-        undefined,
-        endpoint,
-        API_ERROR_CODES.COOKIE_PERMISSION_REQUIRED,
-      )
     const headers = new Headers(options.headers)
     // The gateway rejects every mutating console write without this marker.
     if (!isSafeHttpMethod(method))
       headers.set(EMRANK_CSRF_HEADER_NAME, EMRANK_CSRF_HEADER_VALUE)
     const response = await fetchApiResponse<string>(
       {
-        ...request,
-        auth: {
-          ...request.auth,
-          accessToken: undefined,
-          ...(firefox ? { cookie: cookieSession.cookieHeader } : {}),
-        },
-        ...(firefox
-          ? {
-              cookieSession: undefined,
-              fetchContext: undefined,
-              forceTempWindow: false,
-            }
-          : { cookieSession }),
+        ...prepared.request,
         // Identity/inventory reads do not establish that a mutation was sent.
         observer: isSafeHttpMethod(method) ? undefined : request.observer,
       },
@@ -185,8 +164,7 @@ async function readEmRankUncached(
         endpoint,
         responseType: "text",
         options: { cache: "no-store", ...options, headers },
-        currentTabTransport: "disabled",
-        ...(firefox ? { tempWindowFallback: {} } : {}),
+        ...prepared.transport,
       },
     )
     // Preserve verification guidance before either JSON parsing or HTTP

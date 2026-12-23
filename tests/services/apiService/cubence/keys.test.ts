@@ -161,6 +161,48 @@ describe("Cubence key protocol", () => {
     expect(browser.cookies.getAll).not.toHaveBeenCalled()
   })
 
+  it("keeps the saved Cubence binding in Firefox page writes without a credential in page headers", async () => {
+    vi.stubEnv("BROWSER", "firefox")
+    pageFetch.mockResolvedValue({
+      success: true,
+      status: 200,
+      data: { success: true },
+    })
+    await readCubenceResponse(
+      {
+        ...request,
+        auth: { ...request.auth, cookie: "  " },
+        cookieAuthSessionCookie: "Cookie: session=aux",
+      },
+      "/api/v1/user/apikeys",
+      { method: "POST" },
+    )
+    const message = pageFetch.mock.calls[0]![0].task
+    expect(message).toMatchObject({
+      params: expect.objectContaining({
+        siteType: "cubence",
+        originUrl: origin,
+        cookieAuthSessionCookie: "session=aux",
+      }),
+    })
+    expect(JSON.stringify(message.params.fetchOptions.headers)).not.toContain(
+      "session=aux",
+    )
+  })
+
+  it("does not send saved Cubence credentials after Firefox interception permission is revoked", async () => {
+    vi.stubEnv("BROWSER", "firefox")
+    vi.mocked(browser.permissions.contains).mockResolvedValue(false)
+    await expect(
+      readCubenceResponse(
+        { ...request, cookieAuthSessionCookie: "token=a" },
+        "/api/v1/auth/me",
+      ),
+    ).rejects.toMatchObject({ code: "COOKIE_PERMISSION_REQUIRED" })
+    expect(fetch).not.toHaveBeenCalled()
+    expect(pageFetch).not.toHaveBeenCalled()
+  })
+
   it("retains the Firefox page transport for writes without capturing Chromium Cookie credentials", async () => {
     vi.stubEnv("BROWSER", "firefox")
     pageFetch.mockResolvedValue({

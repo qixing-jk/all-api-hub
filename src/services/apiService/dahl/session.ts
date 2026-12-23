@@ -5,4 +5,4 @@ import { createCookieOperationSession } from "~/services/apiTransport/cookieOper
 // UUID verification, native writes and readback; never follow a changed browser login.
 const session = createCookieOperationSession(CONSOLE_COOKIE_SESSIONS.dahl)
 export const withDahlSession = session.withSession
-export const getDahlCookieSession = session.getSession
+export const prepareDahlRequest = session.prepareRequest

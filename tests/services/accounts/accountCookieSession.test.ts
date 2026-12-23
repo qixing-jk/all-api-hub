@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import { normalizeAccountSaveInput } from "~/services/accounts/accountPersistence/request"
+import { selectForStorage } from "~/services/accountSiteDefinitions/accountCookies"
 import { AuthTypeEnum } from "~/types"
 import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
 
@@ -69,6 +70,23 @@ describe("account Cookie persistence", () => {
     ).toBe("session=A; session=B")
   })
 
+  it("keeps consecutive login chunks together with console credentials on re-save", () => {
+    const input =
+      "session_3=z; session=aux; EGG_SESS=a; EGG_SESS.sig=s; session_2=y; session_5=stale"
+    const expected =
+      "session=aux; EGG_SESS=a; EGG_SESS.sig=s; session_2=y; session_3=z"
+    const stored = save("gptgod", "https://gptgod.online", input)
+    expect(stored).toBe(expected)
+    expect(save("gptgod", "https://gptgod.online", stored)).toBe(expected)
+    expect(
+      save(
+        "workbuddy",
+        "https://www.workbuddy.cn",
+        "session_2=y; session=a; session=b",
+      ),
+    ).toBe("session=a; session=b; session_2=y")
+  })
+
   it("keeps identical WorkBuddy sessions collapsed as before", () => {
     expect(
       save(
@@ -105,5 +123,52 @@ describe("account Cookie persistence", () => {
     expect(
       save("cubence", "https://cubence.com", mixed, AuthTypeEnum.AccessToken),
     ).toBe("")
+  })
+})
+
+describe("legacy Cookie selection", () => {
+  it("keeps consecutive login chunks in order without picking up unrelated cookies", () => {
+    expect(
+      selectForStorage(
+        undefined,
+        "",
+        "Cookie: session_3=c; session_2=b==; session_id=other; session=a; session_5=stale; cf_clearance=waf",
+      ),
+    ).toBe("session=a; session_2=b==; session_3=c")
+  })
+
+  it("returns only the session cookie when present", () => {
+    expect(selectForStorage(undefined, "", "session=abc; foo=1")).toBe(
+      "session=abc",
+    )
+    expect(selectForStorage(undefined, "", "foo=1; session=abc")).toBe(
+      "session=abc",
+    )
+  })
+
+  it("handles Cookie: prefixed values", () => {
+    expect(selectForStorage(undefined, "", "Cookie: session=abc; foo=1")).toBe(
+      "session=abc",
+    )
+  })
+
+  it("falls back to the normalized header when session is missing", () => {
+    expect(selectForStorage(undefined, "", "foo=1; bar=2")).toBe("foo=1; bar=2")
+  })
+
+  it("falls back to the normalized header when parsing finds no cookie pairs", () => {
+    expect(
+      selectForStorage(
+        undefined,
+        "",
+        "Cookie: invalid-fragment; still-not-a-cookie",
+      ),
+    ).toBe("invalid-fragment; still-not-a-cookie")
+  })
+
+  it("matches session cookie name case-insensitively", () => {
+    expect(selectForStorage(undefined, "", "SESSION=abc; foo=1")).toBe(
+      "SESSION=abc",
+    )
   })
 })

@@ -1,4 +1,5 @@
 import { CONSOLE_COOKIE_SESSIONS } from "~/services/accountSiteDefinitions/cookieSessions"
+import { SITE_TYPES } from "~/services/accountSiteDefinitions/identifiers"
 import { createCookieOperationSession } from "~/services/apiTransport/cookieOperationSession"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
 
@@ -12,8 +13,18 @@ export async function withCubenceSession<T>(
 ): Promise<T> {
   if (import.meta.env.BROWSER === "firefox") {
     // Page transport bypasses the operation snapshot, but still uses saved headers.
-    session.checkedSavedHeader(request)
-    return run(request)
+    const cookieHeader = session.checkedSavedHeader(request)
+    if (!cookieHeader) return run(request)
+    return run({
+      ...request,
+      siteType: SITE_TYPES.CUBENCE,
+      auth: { ...request.auth, cookie: cookieHeader },
+      firefoxCookieBinding: {
+        ...CONSOLE_COOKIE_SESSIONS.cubence,
+        cookieHeader,
+        storeId: request.fetchContext?.cookieStoreId,
+      },
+    })
   }
   return session.withSession(request, run)
 }

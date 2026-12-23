@@ -245,7 +245,15 @@ it.each([
       ["identity", accepted],
       ["status", valid ? saved : `status=only; ${current}`],
     ])
-    expect(browser.cookies.getAll).toHaveBeenCalledTimes(valid ? 0 : 1)
+    // Firefox reads non-login supplements for each URL, separate from the single
+    // domain capture that can establish a replacement login after a real 401.
+    const lookups = vi.mocked(browser.cookies.getAll).mock.calls
+    expect(lookups.filter(([query]) => query.domain)).toHaveLength(
+      valid ? 0 : 1,
+    )
+    expect(lookups.filter(([query]) => query.url)).toHaveLength(
+      firefox ? reads.length : 0,
+    )
     expect(result).toMatchObject({
       refreshed: true,
       checkInStatusRefreshOutcome: "read",

@@ -256,6 +256,7 @@ describe("Weiwan native key management", () => {
     expect(create).toMatchObject({
       kind: "explicit_page_fetch",
       params: {
+        siteType: SITE_TYPES.WEIWAN,
         fetchUrl: "https://weiwan.me/api/token/",
         cookieAuthSessionCookie: request.auth.cookie,
         fetchOptions: { method: "POST" },
@@ -280,6 +281,7 @@ describe("Weiwan native key management", () => {
     expect(execute.mock.calls[1]![0].task).toMatchObject({
       kind: "explicit_page_fetch",
       params: {
+        siteType: SITE_TYPES.WEIWAN,
         fetchUrl: "https://weiwan.me/api/token/22",
         cookieAuthSessionCookie: "storefront_qiyu_customer=rotated-account",
         fetchOptions: { method: "DELETE" },

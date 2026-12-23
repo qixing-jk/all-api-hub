@@ -3,6 +3,7 @@ import {
   composeAbortSignals,
   startAbortableTask,
 } from "~/services/apiTransport/abortableTask"
+import { composeBrowserCookieSession } from "~/services/apiTransport/cookieOperationSession"
 import {
   fetchWithHeaderOverrides,
   normalizeHeaderOverrides,
@@ -35,6 +36,7 @@ type RequestExecutionControls = Pick<
   | "observer"
   | "requestHeaders"
   | "cookieSession"
+  | "firefoxCookieBinding"
 >
 
 interface PreparedHttpRequest {
@@ -140,7 +142,7 @@ export async function executePreparedRequest<T>(
             beforeDispatch,
             dispatch: async () => {
               const overrides = normalizeHeaderOverrides(request.requestHeaders)
-              const send = (requestOptions: RequestInit) => {
+              const send = async (requestOptions: RequestInit) => {
                 // Custom headers were applied before protocol preparation. Keep
                 // its final values (or removals) when applying browser overrides.
                 const finalHeaders = new Headers(requestOptions.headers)
@@ -149,12 +151,23 @@ export async function executePreparedRequest<T>(
                     .filter((name) => finalHeaders.has(name))
                     .map((name) => [name, finalHeaders.get(name)!]),
                 )
+                const binding = request.firefoxCookieBinding
+                const cookieSession =
+                  request.cookieSession ??
+                  (binding
+                    ? await composeBrowserCookieSession(
+                        binding,
+                        new URL(prepared.url),
+                        binding.storeId,
+                      )
+                    : undefined)
+                if (binding) signal?.throwIfAborted()
                 return fetchWithHeaderOverrides(
                   prepared.url,
                   requestOptions,
                   finalOverrides,
                   {
-                    cookieSession: request.cookieSession,
+                    cookieSession,
                     beforeDispatch,
                     onDispatch,
                   },

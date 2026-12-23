@@ -50,6 +50,7 @@ it("normalizes a dashboard path and forwards explicit cancellation to a captured
 })
 it("refuses to prepare captured Cookies for another deployment", async () => {
   const session = createCookieOperationSession({
+    siteType: "pmplan",
     origin: request.baseUrl,
     loginCookieName: "pmplan_session",
   })

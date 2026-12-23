@@ -2,7 +2,6 @@ import { RuntimeActionIds } from "~/constants/runtimeActions"
 import { TURNSTILE_DEFAULT_QUERY_PARAM_NAME } from "~/constants/turnstile"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { savedReadFingerprint } from "~/services/accounts/identity/accountIdentity"
-import { type ApiErrorCode } from "~/services/apiTransport/errors"
 import { dispatchFirefoxCookieRequest } from "~/services/apiTransport/firefoxCookieSession"
 import { applyLocalRemoteFetchResultEvidence } from "~/services/apiTransport/remoteLifecycle"
 import {
@@ -14,12 +13,13 @@ import {
   PRODUCT_ANALYTICS_ERROR_CATEGORIES,
   PRODUCT_ANALYTICS_RESULTS,
 } from "~/services/productAnalytics/contracts"
-import { type TEMP_CONTEXT_TASK_KINDS } from "~/services/protectionBypass/contracts"
+import { TEMP_CONTEXT_TASK_KINDS } from "~/services/protectionBypass/contracts"
 import { AuthTypeEnum } from "~/types"
 import {
   TEMP_WINDOW_RESPONSE_TYPES,
   TEMP_WINDOW_TURNSTILE_STATUSES,
   type TempWindowFetch,
+  type TempWindowFetchParams,
   type TempWindowTurnstileFetch,
   type TempWindowTurnstileMeta,
 } from "~/types/tempWindowFetch"
@@ -58,6 +58,51 @@ import {
 } from "./failures"
 import { releaseFetchContext } from "./releaseFetchContext"
 import { tempWindowBackgroundRuntime } from "./runtime"
+
+/** Keep a Firefox override private to the exact tab request, including verification replays. */
+function dispatchPreparedFetch(
+  prepared: Awaited<
+    ReturnType<typeof tempWindowBackgroundRuntime.prepareFetchOptions>
+  >,
+  tabId: number,
+  message: Pick<
+    TempWindowFetchParams,
+    | "fetchUrl"
+    | "originUrl"
+    | "requestId"
+    | "responseType"
+    | "siteType"
+    | "scriptChallengeRead"
+  >,
+  beforeSend?: () => Promise<void>,
+) {
+  const { effectiveFetchOptions, firefoxCookie } = prepared
+  const { originUrl, fetchUrl, requestId, responseType } = message
+  const dispatch = (options: RequestInit) =>
+    sendTabMessageWithRetry<TempWindowFetch | undefined>(
+      tabId,
+      {
+        action: RuntimeActionIds.ContentPerformTempWindowFetch,
+        ...(firefoxCookie ? { privateFirefoxCookie: true } : {}),
+        ...("siteType" in message ? { siteType: message.siteType } : {}),
+        ...(message.scriptChallengeRead ? { scriptChallengeRead: true } : {}),
+        requestId,
+        expectedOrigin: normalizeOrigin(originUrl),
+        fetchUrl,
+        fetchOptions: normalizeRequestInitForMessage(options),
+        responseType,
+      },
+      ...(beforeSend ? ([{ beforeSend }] as const) : []),
+    )
+  if (!firefoxCookie) return dispatch(effectiveFetchOptions)
+  return dispatchFirefoxCookieRequest(
+    new URL(fetchUrl),
+    new Headers(effectiveFetchOptions.headers),
+    firefoxCookie.cookie,
+    (headers) => dispatch({ ...effectiveFetchOptions, headers }),
+    { tabId, method: firefoxCookie.method },
+  )
+}
 
 /**
  * 在临时上下文中执行跨域 fetch 请求，用于绕过需要真实浏览器环境的接口访问。
@@ -170,14 +215,19 @@ export async function executeTempWindowFetch(
     }
 
     const contextPageUrl = executionOptions.contextPageUrl ?? originUrl
+    const cookieFallback =
+      resolvedAuthType === AuthTypeEnum.Cookie &&
+      "tempContextTaskKind" in request &&
+      request.tempContextTaskKind === TEMP_CONTEXT_TASK_KINDS.ApiFallbackFetch
     const context = await tempWindowBackgroundRuntime.acquire(
       contextPageUrl,
       tempRequestId,
       suppressMinimize,
       {
         incognito: Boolean(useIncognito),
-        // Bearers can depend on a signing key or session in this partition.
-        ...(resolvedAuthType === AuthTypeEnum.AccessToken && cookieStoreId
+        // The challenge document itself must load in the original store.
+        ...((resolvedAuthType === AuthTypeEnum.AccessToken || cookieFallback) &&
+        cookieStoreId
           ? { cookieStoreId }
           : {}),
       },
@@ -211,6 +261,9 @@ export async function executeTempWindowFetch(
       normalizeOrigin(originUrl) === normalizeOrigin(fetchUrl)
     const prepared = await tempWindowBackgroundRuntime.prepareFetchOptions({
       tabId,
+      originUrl,
+      useIncognito,
+      siteType: "siteType" in request ? request.siteType : undefined,
       url: fetchUrl,
       rawOptions,
       resolvedAuthType,
@@ -222,32 +275,19 @@ export async function executeTempWindowFetch(
     for (const ruleId of prepared.ruleIds) {
       ruleIds.add(ruleId)
     }
-    const dispatch = (options: RequestInit) =>
-      sendTabMessageWithRetry(
-        tabId,
-        {
-          action: RuntimeActionIds.ContentPerformTempWindowFetch,
-          ...("siteType" in request ? { siteType: request.siteType } : {}),
-          ...(scriptChallengeRead ? { scriptChallengeRead } : {}),
-          requestId: tempRequestId,
-          expectedOrigin: normalizeOrigin(originUrl),
-          fetchUrl,
-          fetchOptions: normalizeRequestInitForMessage(options),
-          responseType,
-        },
-        ...(beforeSend ? ([{ beforeSend }] as const) : []),
-      )
-
-    const { effectiveFetchOptions, firefoxClearance } = prepared
-    const response = firefoxClearance
-      ? await dispatchFirefoxCookieRequest(
-          new URL(fetchUrl),
-          new Headers(effectiveFetchOptions.headers),
-          firefoxClearance.cookie,
-          (headers) => dispatch({ ...effectiveFetchOptions, headers }),
-          { tabId, method: firefoxClearance.method },
-        )
-      : await dispatch(effectiveFetchOptions)
+    const response = await dispatchPreparedFetch(
+      prepared,
+      tabId,
+      {
+        ...("siteType" in request ? { siteType: request.siteType } : {}),
+        scriptChallengeRead,
+        requestId: tempRequestId,
+        originUrl,
+        fetchUrl,
+        responseType,
+      },
+      beforeSend,
+    )
 
     if (!response) {
       throw new Error(TEMP_WINDOW_FETCH_NO_RESPONSE_ERROR)
@@ -262,8 +302,8 @@ export async function executeTempWindowFetch(
       ...(result === PRODUCT_ANALYTICS_RESULTS.Failure
         ? {
             errorCategory: getTempWindowErrorCategory({
-              code: (response as { code?: ApiErrorCode })?.code,
-              status: (response as { status?: number })?.status,
+              code: response.code,
+              status: response.status,
             }),
           }
         : {}),
@@ -369,7 +409,6 @@ export async function executeTempWindowTurnstileFetch(
   const ruleIds = new Set<number>()
 
   const rawOptions = (fetchOptions ?? {}) as RequestInit
-  let effectiveFetchOptions: RequestInit
 
   const resolvedAuthType = resolveAuthTypeEnum(authType)
 
@@ -554,6 +593,9 @@ export async function executeTempWindowTurnstileFetch(
 
     const prepared = await tempWindowBackgroundRuntime.prepareFetchOptions({
       tabId,
+      originUrl,
+      useIncognito,
+      siteType: "siteType" in request ? request.siteType : undefined,
       url: fetchUrlWithToken,
       rawOptions: tokenFetchOptions,
       resolvedAuthType,
@@ -565,7 +607,6 @@ export async function executeTempWindowTurnstileFetch(
     for (const ruleId of prepared.ruleIds) {
       ruleIds.add(ruleId)
     }
-    effectiveFetchOptions = prepared.effectiveFetchOptions
 
     // Only a missing receiver permits another send. Its previous timestamp
     // cannot date the replay or turn a new admission error into a lost reply.
@@ -579,18 +620,17 @@ export async function executeTempWindowTurnstileFetch(
             turnstile.replayDispatchedAt = Date.now()
           }
         : beforeFetchDispatch
-    const response = (await sendTabMessageWithRetry(
+    const response = await dispatchPreparedFetch(
+      prepared,
       tabId,
       {
-        action: RuntimeActionIds.ContentPerformTempWindowFetch,
         requestId: tempRequestId,
-        expectedOrigin: normalizeOrigin(originUrl),
+        originUrl,
         fetchUrl: fetchUrlWithToken,
-        fetchOptions: normalizeRequestInitForMessage(effectiveFetchOptions),
         responseType,
       },
-      ...(beforeSend ? ([{ beforeSend }] as const) : []),
-    )) as TempWindowFetch | undefined
+      beforeSend,
+    )
 
     if (!response) {
       throw new Error(TEMP_WINDOW_FETCH_NO_RESPONSE_ERROR)

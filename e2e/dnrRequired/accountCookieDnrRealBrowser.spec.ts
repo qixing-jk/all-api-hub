@@ -13,6 +13,10 @@ import { KEY_MANAGEMENT_TEST_IDS } from "~/features/KeyManagement/testIds"
 import { OPTIONAL_PERMISSION_IDS } from "~/services/permissions/permissionManager"
 import { PROTECTION_BYPASS_AUTOMATIC_FEATURES } from "~/services/protectionBypass/contracts"
 import { AuthTypeEnum } from "~/types"
+import {
+  CONSOLE_COOKIE_CASES,
+  startConsoleCookieServer,
+} from "~~/e2e/fixtures/consoleCookieServer"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
 import {
   readStoredAccounts,
@@ -508,6 +512,68 @@ test("Cookie verification stays isolated after a direct DNR installation failure
   } finally {
     await closeOtherPages(context)
     await localSite.close()
+  }
+})
+
+test("console cookies stay bound through Chromium direct and temporary-page writes and readback", async ({
+  context,
+  extensionId,
+  page,
+}) => {
+  skipUnlessDnrRequiredVariant()
+  const { port, captures, writes, close } = await startConsoleCookieServer()
+  const origin = `http://127.0.0.1:${port}`
+  try {
+    await openAccountManagementPage({ page, extensionId })
+    await grantCookieDnrPermissions(page, origin)
+    await page.goto(
+      `chrome-extension://${extensionId}/account-detection-test.html`,
+    )
+    await page.waitForFunction(
+      () => typeof window.consoleCookieProbe === "function",
+    )
+    for (const { site, login } of CONSOLE_COOKIE_CASES) {
+      await context.clearCookies()
+      await context.addCookies(
+        [...login, "waf", "session"].map((name) => ({
+          name,
+          value: "b",
+          url: origin,
+          httpOnly: true,
+        })),
+      )
+      for (const temporary of site === "pmplan" ? [false, true] : [false]) {
+        for (const fields of [
+          ["session=aux"],
+          login.map((name) => name + "=a"),
+        ]) {
+          writes.clear()
+          const identity = fields.includes("session=aux") ? "anonymous" : "a"
+          const result = await page.evaluate(
+            ({ port, site, fields, temporary }) =>
+              window.consoleCookieProbe(
+                port,
+                site,
+                fields.join("; "),
+                temporary,
+              ),
+            { port, site, fields, temporary },
+          )
+          expect(result).toEqual([identity, identity])
+          expect(captures.splice(0)).toEqual(
+            ["POST", "GET"].map((method) => ({
+              method,
+              identity,
+              marker: false,
+              fields: [...fields, ...(temporary ? ["waf=b"] : [])].sort(),
+            })),
+          )
+        }
+      }
+    }
+  } finally {
+    await closeOtherPages(context)
+    await close()
   }
 })
 

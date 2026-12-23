@@ -1,4 +1,5 @@
 import type { AccountSiteType } from "~/constants/siteType"
+import type { ConsoleCookieBinding } from "~/services/accountSiteDefinitions/accountCookies"
 import type { DeferredAbortDeadline } from "~/services/apiTransport/abortableTask"
 import type { CookieRequestSession } from "~/services/apiTransport/headerOverrides"
 import type { RequestScheduling } from "~/services/apiTransport/requestScheduling"
@@ -188,6 +189,12 @@ export interface ApiTransportRequestFields {
   aimlApiKey?: string
   /** Explicit private credentials: direct transport only, with no ambient Cookie fallback. */
   cookieSession?: CookieRequestSession
+  /** A challenged Firefox request must keep the same deployment and browser profile. */
+  firefoxCookieBinding?: ConsoleCookieBinding & {
+    siteType: AccountSiteType
+    storeId?: string
+    incognito?: boolean
+  }
   /** Credential-owned headers applied last by the extension transport. */
   requestHeaders?: Record<string, string>
   requestScheduling?: RequestScheduling

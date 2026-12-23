@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest"
 
 import {
-  extractSessionCookieHeader,
   mergeCookieHeaders,
   normalizeCookieHeaderValue,
   parseCookieHeader,
@@ -34,49 +33,6 @@ describe("cookieString", () => {
         ["a", "1"],
         ["b", "2"],
       ])
-    })
-  })
-
-  describe("extractSessionCookieHeader", () => {
-    it("keeps consecutive login chunks in order without picking up unrelated cookies", () => {
-      expect(
-        extractSessionCookieHeader(
-          "Cookie: session_3=c; session_2=b==; session_id=other; session=a; session_5=stale; cf_clearance=waf",
-        ),
-      ).toBe("session=a; session_2=b==; session_3=c")
-    })
-
-    it("returns only the session cookie when present", () => {
-      expect(extractSessionCookieHeader("session=abc; foo=1")).toBe(
-        "session=abc",
-      )
-      expect(extractSessionCookieHeader("foo=1; session=abc")).toBe(
-        "session=abc",
-      )
-    })
-
-    it("handles Cookie: prefixed values", () => {
-      expect(extractSessionCookieHeader("Cookie: session=abc; foo=1")).toBe(
-        "session=abc",
-      )
-    })
-
-    it("falls back to the normalized header when session is missing", () => {
-      expect(extractSessionCookieHeader("foo=1; bar=2")).toBe("foo=1; bar=2")
-    })
-
-    it("falls back to the normalized header when parsing finds no cookie pairs", () => {
-      expect(
-        extractSessionCookieHeader(
-          "Cookie: invalid-fragment; still-not-a-cookie",
-        ),
-      ).toBe("invalid-fragment; still-not-a-cookie")
-    })
-
-    it("matches session cookie name case-insensitively", () => {
-      expect(extractSessionCookieHeader("SESSION=abc; foo=1")).toBe(
-        "SESSION=abc",
-      )
     })
   })
 
