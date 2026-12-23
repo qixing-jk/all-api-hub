@@ -53,6 +53,8 @@ export type AccountBrowserSessionErrorHandler = (
 ) => void
 
 export type ReadAccountBrowserSessionFromTabOptions = {
+  /** Rechecked locally before each tab message, including receiver retries. */
+  isCurrent?: () => boolean
   diagnostics?: AccountDetectionDiagnostics
   tabId: number
   baseUrl: string

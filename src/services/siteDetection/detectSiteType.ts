@@ -176,6 +176,7 @@ async function detectNewApiFamilySiteType(
   protectionBypassExecution?: ProtectionBypassExecution,
 ): Promise<AccountSiteType> {
   let identifiesNewApi = statusIdentifiesNewApi
+  let observedIdentity = false
   try {
     await newApiFamilyRequests.data<unknown>(
       bindApiTransportRequest(
@@ -189,6 +190,7 @@ async function detectNewApiFamilySiteType(
       {
         endpoint: "/api/user/self",
         onParsedResponse: (response) => {
+          observedIdentity = true
           identifiesNewApi ||= hasNewApiSignature(response)
         },
         options: {
@@ -201,7 +203,7 @@ async function detectNewApiFamilySiteType(
       // Anonymous hints require protocol evidence and a provider-decoded message.
       if (
         authType === AuthTypeEnum.Cookie ||
-        (identifiesNewApi && !error.unattributedMessage)
+        (observedIdentity && identifiesNewApi && !error.unattributedMessage)
       ) {
         const matched = detectAccountSiteTypeFromApiErrorMessage(error.message)
         if (matched !== SITE_TYPES.UNKNOWN) return matched

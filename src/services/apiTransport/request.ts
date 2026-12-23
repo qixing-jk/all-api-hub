@@ -64,6 +64,7 @@ import { joinUrl } from "~/utils/core/url"
 import {
   normalizeUrlForOriginKey,
   tryParseHttpUrl,
+  tryParseOrigin,
 } from "~/utils/core/urlParsing"
 import { t } from "~/utils/i18n/core"
 
@@ -599,7 +600,10 @@ const _fetchApiWithMapper = async <T, TResult>(
         ...context,
         fetchOptions: dispatchedFetchOptions,
       }
-      const observeResponse = (response: AcquiredTransportResponse<T>) => {
+      const observeResponse = (
+        response: AcquiredTransportResponse<T>,
+        raw?: Response,
+      ) => {
         if (response.status === 429)
           onRateLimit(response.headers["retry-after"])
         if (responseType === RESPONSE_TYPES.Json)
@@ -609,7 +613,12 @@ const _fetchApiWithMapper = async <T, TResult>(
             options.endpoint,
             response.headers,
           )
-        options.onParsedResponse?.(structuredClone(response))
+        // A redirect target cannot attest to the requested API origin.
+        if (
+          options.onParsedResponse &&
+          (!raw?.url || tryParseOrigin(raw.url) === tryParseOrigin(url))
+        )
+          options.onParsedResponse(structuredClone(response))
         if (
           (import.meta.env.MODE === "development" ||
             import.meta.env.MODE === "test") &&
@@ -645,7 +654,8 @@ const _fetchApiWithMapper = async <T, TResult>(
           responseType,
           retryReadOnScriptChallenge,
         )
-        return await mapObservedResponse(response)
+        observeResponse(response, raw)
+        return await mapResponse(response)
       }
       // Private credentials must never degrade to ambient cookies or a page.
       if (request.cookieSession) return await primaryRequest()

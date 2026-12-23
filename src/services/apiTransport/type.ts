@@ -248,7 +248,7 @@ export interface FetchApiOptions {
   authTokenMode?: ApiAuthTokenMode
   /** Process-local provider decoder; it never crosses extension messaging. */
   errorResponseDecoder?: ApiResponseErrorDecoder
-  /** Inspect an isolated snapshot before envelope decoding or unwrapping. */
+  /** Inspect an isolated snapshot before decoding, excluding direct cross-origin redirects. */
   onParsedResponse?: (response: Readonly<ApiTransportResponse>) => void
 }
 

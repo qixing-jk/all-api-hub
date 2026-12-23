@@ -2964,6 +2964,39 @@ describe("autoDetectSmart", () => {
     expect(mockFetchUserInfo).not.toHaveBeenCalled()
   })
 
+  it.each([true, false])(
+    "retries an existing tab after a receiver error only for the current draft (current: %s)",
+    async (stillCurrent) => {
+      const url = "https://example.invalid"
+      let current = true
+      mockGetActiveOrAllTabs.mockResolvedValue([
+        { id: 1, active: true, url: "chrome-extension://test/options.html" },
+      ])
+      browserAny.tabs.query.mockResolvedValue([{ id: 2, active: false, url }])
+      browserAny.tabs.sendMessage
+        .mockImplementationOnce(async () => {
+          current = stillCurrent
+          throw new Error("Receiving end does not exist")
+        })
+        .mockResolvedValueOnce({
+          success: true,
+          data: { userId: "12", user: { id: 12, username: "alice" } },
+        })
+      const result = await autoDetectSmartProduction(
+        url,
+        testExecution,
+        undefined,
+        () => current,
+      )
+      expect(result.success).toBe(stillCurrent)
+      expect(browserAny.tabs.sendMessage).toHaveBeenCalledTimes(
+        stillCurrent ? 2 : 1,
+      )
+      expect(mockSendRuntimeMessage).not.toHaveBeenCalled()
+      expect(mockFetchUserInfo).not.toHaveBeenCalled()
+    },
+  )
+
   it("stops scanning existing tabs when the draft changes during the first read", async () => {
     const url = "https://example.invalid"
     let current = true

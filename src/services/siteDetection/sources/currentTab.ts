@@ -84,6 +84,7 @@ async function getUserDataFromCurrentTab({
     const readSession = (recovering = false) =>
       readAccountBrowserSessionFromTab({
         diagnostics,
+        isCurrent,
         tabId,
         baseUrl: url,
         siteType,

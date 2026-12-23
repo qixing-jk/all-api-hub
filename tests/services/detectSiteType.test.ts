@@ -828,6 +828,54 @@ describe("detectSiteType", () => {
         expect(credentials).toEqual(["omit"])
       })
 
+      it.each(["/api/status", "/api/user/self"])(
+        "ignores a different origin's version signature after a redirect from %s",
+        async (endpoint) => {
+          server.use(
+            http.get("https://example.com", () =>
+              HttpResponse.text("unavailable", { status: 503 }),
+            ),
+            http.get("https://example.com/api/user/self", () =>
+              HttpResponse.error(),
+            ),
+            http.get("https://other.example.com/identity", () =>
+              HttpResponse.json(
+                { success: false, message: "auth.not_logged_in" },
+                { status: 401, headers: { "X-New-Api-Version": "v1" } },
+              ),
+            ),
+          )
+          server.use(
+            http.get(`https://example.com${endpoint}`, () =>
+              HttpResponse.redirect("https://other.example.com/identity"),
+            ),
+          )
+          await expect(
+            getAccountSiteType("https://example.com"),
+          ).rejects.toMatchObject({
+            statusCode: 503,
+          })
+        },
+      )
+
+      it("accepts the anonymous signature after a same-origin redirect", async () => {
+        server.use(
+          http.get("https://example.com", () => HttpResponse.error()),
+          http.get("https://example.com/api/user/self", () =>
+            HttpResponse.redirect("https://example.com/identity"),
+          ),
+          http.get("https://example.com/identity", () =>
+            HttpResponse.json(
+              { success: false, message: "auth.not_logged_in" },
+              { status: 401, headers: { "X-New-Api-Version": "v1" } },
+            ),
+          ),
+        )
+        await expect(getAccountSiteType("https://example.com")).resolves.toBe(
+          SITE_TYPES.NEW_API,
+        )
+      })
+
       it.each(["unsigned", "message-only", "unreachable"])(
         "preserves the title failure when identity is %s",
         async (identity) => {
@@ -852,6 +900,30 @@ describe("detectSiteType", () => {
           ).rejects.toMatchObject({ statusCode: 503 })
         },
       )
+
+      it("does not let a different origin override a signed status on anonymous detection", async () => {
+        server.use(
+          http.get("https://example.com", () => HttpResponse.error()),
+          http.get("https://example.com/api/status", () =>
+            HttpResponse.json(
+              { success: true, data: { system_name: "Portal" } },
+              { headers: { "X-New-Api-Version": "v1" } },
+            ),
+          ),
+          http.get("https://example.com/api/user/self", () =>
+            HttpResponse.redirect("https://other.example.com/identity"),
+          ),
+          http.get("https://other.example.com/identity", () =>
+            HttpResponse.json(
+              { success: false, message: "Missing X-ModelFlare-User" },
+              { status: 401 },
+            ),
+          ),
+        )
+        await expect(getAccountSiteType("https://example.com")).resolves.toBe(
+          SITE_TYPES.NEW_API,
+        )
+      })
 
       it("ignores a proxy message when a failed title leaves only a signed status", async () => {
         server.use(
