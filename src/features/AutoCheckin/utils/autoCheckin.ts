@@ -392,6 +392,11 @@ export function translateAutoCheckinMessageKey(
         "autoCheckin:providerFallback.nativePageIdentityMissing",
         messageParams,
       )
+    case "autoCheckin:providerFallback.nativePageClickUnconfirmed":
+      return t(
+        "autoCheckin:providerFallback.nativePageClickUnconfirmed",
+        messageParams,
+      )
     case "autoCheckin:providerFallback.nativePageStatusUnconfirmed":
       return t(
         "autoCheckin:providerFallback.nativePageStatusUnconfirmed",

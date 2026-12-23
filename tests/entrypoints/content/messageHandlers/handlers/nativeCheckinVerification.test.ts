@@ -1981,6 +1981,14 @@ describe("native check-in verification", () => {
     expect(sendRuntimeMessage).not.toHaveBeenCalled()
   })
 
+  it("ignores a dashboard captcha card until it is shown", () => {
+    document.body.innerHTML =
+      '<div role="dialog" class="dash-turnstile-modal"><div class="captcha-wrapper"><button class="captcha-card" hidden>点击验证</button></div></div>'
+    expect(pageVerification.hasPageVerification()).toBe(false)
+    document.querySelector("button")!.hidden = false
+    expect(pageVerification.hasPageVerification()).toBe(true)
+  })
+
   it("keeps the dashboard open for the user to complete the native captcha card", async () => {
     document.body.innerHTML = "<main></main>"
     const response = vi.fn()

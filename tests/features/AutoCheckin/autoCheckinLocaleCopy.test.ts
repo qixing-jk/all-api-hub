@@ -268,6 +268,12 @@ describe("auto-checkin failure copy", () => {
     "%s keeps verification recovery usable without a retry action",
     (_path, { providerFallback, execution }) => {
       const timeout = providerFallback.nativePageVerificationRequired
+      expect(providerFallback.nativePageClickUnconfirmed).toContain(
+        "{{checkInUrl}}",
+      )
+      expect(providerFallback.nativePageClickUnconfirmed).not.toBe(
+        providerFallback.nativePageStatusUnconfirmed,
+      )
       expect(timeout).toContain("{{checkInUrl}}")
       expect(timeout).not.toBe(providerFallback.nativePageStatusUnconfirmed)
       const guidance = [

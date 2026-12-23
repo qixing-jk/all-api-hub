@@ -122,6 +122,7 @@ describe("Suixiang daily check-in", () => {
   })
 
   it.each([
+    [undefined, false, "enabled", "not_checked"],
     [true, false, "enabled", "not_checked"],
     [false, false, "disabled", "not_checked"],
     [false, true, "enabled", "checked"],
@@ -285,7 +286,12 @@ describe("Suixiang daily check-in", () => {
       .mockRejectedValue(new Error("Reply lost"))
     const { result } = await runSavedAccount()
     expect(click).toHaveBeenCalledOnce()
-    expect(result).toMatchObject({ retryable: false })
+    expect(result).toMatchObject({
+      status: "failed",
+      retryable: false,
+      messageKey: "autoCheckin:providerFallback.nativePageClickUnconfirmed",
+      messageParams: { checkInUrl: "https://sui-xiang.com/dashboard" },
+    })
     expect(result.awards).toBeUndefined()
   })
 })

@@ -279,6 +279,7 @@
     "linuxDoLogin": "AgentRouter sign-in stopped at the Linux DO login page. Sign in to Linux DO in this browser, then retry.",
     "linuxDoTimeout": "AgentRouter did not confirm sign-in via Linux DO in time. Check your Linux DO session and today’s check-in before retrying.",
     "loginProviderRequired": "Account login not configured. Edit the account to configure login for check-in.",
+    "nativePageClickUnconfirmed": "The extension could not confirm whether it clicked the check-in button. Check today’s record on the check-in page to avoid submitting twice. {{checkInUrl}}",
     "nativePageIdentityMismatch": "The check-in page opened for this site was signed in as a different account, not the account you are checking in. Sign in to this site with that account, then retry: {{checkInUrl}}",
     "nativePageIdentityMissing": "The extension opened this site's check-in page but could not tell which account was signed in. Sign in to this site with the account you are checking in, then retry; if this keeps happening, re-detect the account in its Edit dialog: {{checkInUrl}}",
     "nativePageStatusUnconfirmed": "Check-in is not confirmed. The extension clicked check-in, but could not find a record for today. Open the check-in page to check; if you are still not checked in, complete check-in there: {{checkInUrl}}",

@@ -214,15 +214,17 @@ export async function clickNativeCheckInPageAction<
     // A lost action response is not permission to click again.
   }
   if (action?.pageUrl) checkInUrl = action.pageUrl
+  const recoverClick = !!protocol.webAssistance || !!protocol.readAwards
+  const readbackOnly = !action || (!!action.clickUnconfirmed && recoverClick)
   const unconfirmed = {
     status: CHECKIN_RESULT_STATUS.FAILED,
     reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
-    messageKey: messages.nativePageStatusUnconfirmed,
+    messageKey: readbackOnly
+      ? messages.nativePageClickUnconfirmed
+      : messages.nativePageStatusUnconfirmed,
     messageParams: { checkInUrl },
   } as const
-  const recoverClick = !!protocol.webAssistance || !!protocol.readAwards
   if (!action && !recoverClick) return unconfirmed
-  const readbackOnly = !action || (!!action.clickUnconfirmed && recoverClick)
   if (
     action &&
     !readbackOnly &&

@@ -1511,7 +1511,7 @@ for (const { captcha, completeVerification } of [
           const resultMessage = page.getByText(
             captcha === CAPTCHA.Turnstile
               ? /^需要进行人机验证。请打开签到页面完成验证/
-              : /^签到被人机验证阻止/,
+              : /^未在等待时间内检测到人机验证完成/,
           )
           await expect(resultMessage).toBeVisible()
           if (captcha === CAPTCHA.Turnstile) {
@@ -1524,10 +1524,9 @@ for (const { captcha, completeVerification } of [
               page.getByRole("button", { name: "打开账号签到页", exact: true }),
             ).toBeVisible()
           } else {
-            await expect(resultMessage).toContainText(
-              "请打开签到页面完成验证码",
-            )
-            await expect(resultMessage).toContainText("确认今日已签到")
+            await expect(resultMessage).toContainText("请打开网页继续签到")
+            await expect(resultMessage).toContainText("确认今日签到结果")
+            await expect(resultMessage).not.toContainText(/重试|重新尝试/)
           }
           expect(nativeFixture.counts.nativePageClickCount).toBe(0)
           expect(nativeFixture.counts.directCheckinPostCount).toBe(1)

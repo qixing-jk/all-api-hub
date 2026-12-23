@@ -102,6 +102,8 @@ export const AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS = {
     "autoCheckin:providerFallback.nativePageTargetNotFound",
   nativePageTriggerFailed:
     "autoCheckin:providerFallback.nativePageTriggerFailed",
+  nativePageClickUnconfirmed:
+    "autoCheckin:providerFallback.nativePageClickUnconfirmed",
   nativePageStatusUnconfirmed:
     "autoCheckin:providerFallback.nativePageStatusUnconfirmed",
   nativePageVerificationRequired:

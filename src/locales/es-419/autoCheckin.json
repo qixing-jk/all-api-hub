@@ -283,6 +283,7 @@
     "linuxDoLogin": "El acceso a AgentRouter se detuvo en la página de inicio de sesión de Linux DO. Inicia sesión en Linux DO en este navegador y vuelve a intentarlo.",
     "linuxDoTimeout": "Se agotó el tiempo de acceso a AgentRouter mediante Linux DO. Revisa tu sesión de Linux DO y el registro de hoy antes de volver a intentarlo.",
     "loginProviderRequired": "Inicio de sesión sin configurar. Edita la cuenta y configura el inicio de sesión.",
+    "nativePageClickUnconfirmed": "La extensión no pudo confirmar si hizo clic en el botón de check-in. Revisa el registro de hoy en la página de check-in para evitar enviar la solicitud dos veces. {{checkInUrl}}",
     "nativePageIdentityMismatch": "La página de check-in abierta para este sitio tenía la sesión de otra cuenta, no la que quieres registrar. Inicia sesión en este sitio con esa cuenta y vuelve a intentarlo: {{checkInUrl}}",
     "nativePageIdentityMissing": "La extensión abrió la página de check-in de este sitio, pero no pudo saber qué cuenta tenía la sesión. Inicia sesión en este sitio con la cuenta que quieres registrar y vuelve a intentarlo; si sigue pasando, vuelve a detectar la cuenta en \"Editar cuenta\": {{checkInUrl}}",
     "nativePageStatusUnconfirmed": "El check-in aún no está confirmado. La extensión pulsó el botón, pero no encontró un registro de hoy. Abre la página y completa el check-in si sigue pendiente: {{checkInUrl}}",

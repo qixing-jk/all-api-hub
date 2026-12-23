@@ -275,6 +275,7 @@
     "linuxDoLogin": "Quá trình đăng nhập AgentRouter dừng ở trang đăng nhập Linux DO. Hãy đăng nhập Linux DO trên trình duyệt này rồi thử lại.",
     "linuxDoTimeout": "Đã hết thời gian đăng nhập AgentRouter qua Linux DO. Hãy kiểm tra phiên Linux DO và kết quả điểm danh hôm nay trước khi thử lại.",
     "loginProviderRequired": "Chưa cấu hình đăng nhập. Hãy sửa tài khoản và hoàn tất cấu hình đăng nhập.",
+    "nativePageClickUnconfirmed": "Tiện ích không thể xác nhận đã bấm nút điểm danh hay chưa. Hãy kiểm tra bản ghi hôm nay trên trang điểm danh để tránh gửi yêu cầu hai lần. {{checkInUrl}}",
     "nativePageIdentityMismatch": "Trang điểm danh mở cho site này đang đăng nhập bằng tài khoản khác, không phải tài khoản bạn đang điểm danh. Hãy đăng nhập site này bằng tài khoản đó rồi thử lại: {{checkInUrl}}",
     "nativePageIdentityMissing": "Tiện ích đã mở trang điểm danh của site này nhưng không xác định được tài khoản nào đang đăng nhập. Hãy đăng nhập site này bằng tài khoản bạn đang điểm danh rồi thử lại; nếu vẫn tiếp diễn, hãy phát hiện lại tài khoản trong \"Chỉnh sửa tài khoản\": {{checkInUrl}}",
     "nativePageStatusUnconfirmed": "Chưa xác nhận điểm danh thành công. Tiện ích đã bấm nút nhưng không tìm thấy bản ghi hôm nay. Hãy mở trang điểm danh và hoàn tất tại đó nếu vẫn chưa điểm danh: {{checkInUrl}}",

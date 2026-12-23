@@ -279,6 +279,7 @@
     "linuxDoLogin": "Die Anmeldung bei AgentRouter blieb auf der Anmeldeseite von Linux DO stehen. Melde dich in diesem Browser bei Linux DO an und versuche es erneut.",
     "linuxDoTimeout": "Zeitüberschreitung bei der Anmeldung bei AgentRouter über Linux DO. Prüfe vor einem neuen Versuch deine Linux DO-Sitzung und den heutigen Check-in.",
     "loginProviderRequired": "Kontoanmeldung nicht konfiguriert. Bearbeiten Sie das Konto und richten Sie die Anmeldung ein.",
+    "nativePageClickUnconfirmed": "Die Erweiterung konnte nicht bestätigen, ob sie auf die Check-in-Schaltfläche geklickt hat. Prüfen Sie den heutigen Eintrag auf der Check-in-Seite, um einen doppelten Check-in zu vermeiden. {{checkInUrl}}",
     "nativePageIdentityMismatch": "Die geöffnete Check-in-Seite dieser Website war mit einem anderen Konto angemeldet als dem, das Sie einchecken. Melden Sie sich mit diesem Konto an der Website an und versuchen Sie es erneut: {{checkInUrl}}",
     "nativePageIdentityMissing": "Die Erweiterung hat die Check-in-Seite dieser Website geöffnet, konnte aber nicht erkennen, welches Konto angemeldet ist. Melden Sie sich mit dem Konto, das Sie einchecken, an dieser Website an und versuchen Sie es erneut; passiert das weiterhin, erkennen Sie das Konto im Dialog „Konto bearbeiten“ erneut: {{checkInUrl}}",
     "nativePageStatusUnconfirmed": "Der Check-in ist nicht bestätigt. Die Erweiterung hat auf Check-in geklickt, konnte aber keinen heutigen Eintrag finden. Öffnen Sie die Seite und checken Sie dort ein, falls dies noch nicht erfolgt ist: {{checkInUrl}}",

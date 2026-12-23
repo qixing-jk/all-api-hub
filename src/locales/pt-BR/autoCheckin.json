@@ -283,6 +283,7 @@
     "linuxDoLogin": "O acesso ao AgentRouter parou na página de login do Linux DO. Entre no Linux DO neste navegador e tente novamente.",
     "linuxDoTimeout": "O tempo de login no AgentRouter via Linux DO esgotou. Verifique sua sessão do Linux DO e o check-in de hoje antes de tentar novamente.",
     "loginProviderRequired": "Login da conta não configurado. Edite a conta e configure o login.",
+    "nativePageClickUnconfirmed": "A extensão não conseguiu confirmar se clicou no botão de check-in. Confira o registro de hoje na página de check-in para evitar um envio duplicado. {{checkInUrl}}",
     "nativePageIdentityMismatch": "A página de check-in aberta para este site estava conectada com outra conta, não a que você está registrando. Entre neste site com essa conta e tente novamente: {{checkInUrl}}",
     "nativePageIdentityMissing": "A extensão abriu a página de check-in deste site, mas não conseguiu identificar qual conta estava conectada. Entre neste site com a conta que você está registrando e tente novamente; se continuar, detecte a conta novamente em \"Editar conta\": {{checkInUrl}}",
     "nativePageStatusUnconfirmed": "O check-in ainda não foi confirmado. A extensão clicou no botão, mas não encontrou um registro de hoje. Abra a página e conclua o check-in se ainda estiver pendente: {{checkInUrl}}",
