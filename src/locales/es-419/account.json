@@ -124,6 +124,9 @@
       "ready": "Por agregar"
     },
     "title": "Importar cuentas desde marcadores",
+    "unknownSummary_one": "{{count}} cuenta sin tipo de sitio identificado. Filtra por tipo en Cuentas para revisarla.",
+    "unknownSummary_many": "{{count}} cuentas sin tipo de sitio identificado. Filtra por tipo en Cuentas para revisarlas.",
+    "unknownSummary_other": "{{count}} cuentas sin tipo de sitio identificado. Filtra por tipo en Cuentas para revisarlas.",
     "untitledFolder": "Carpeta sin título"
   },
   "bulk": {
@@ -297,7 +300,8 @@
     },
     "siteType": {
       "all": "Todos los tipos de sitio",
-      "placeholder": "Tipo de sitio"
+      "placeholder": "Tipo de sitio",
+      "unknown": "Sin identificar (unknown)"
     },
     "summary_one": "{{count}} cuenta",
     "summary_many": "{{count}} cuentas",
@@ -567,7 +571,9 @@
       "refreshHealthStatus": "Haz clic para actualizar el estado de salud",
       "siteType": "Tipo de sitio",
       "status": "Estado",
-      "unknown": "Desconocido"
+      "unknown": "Desconocido",
+      "unrecognized": "Sin identificar",
+      "unrecognizedTooltip": "Tipo de sitio sin identificar (unknown). El registro automático y las claves podrían no estar disponibles. Haz clic para detectar o elegir el tipo."
     },
     "sortMenu": "Ordenar por",
     "toggleSortOrder": "Cambiar orden"

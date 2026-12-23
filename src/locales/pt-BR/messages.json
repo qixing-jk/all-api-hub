@@ -200,6 +200,9 @@
       "shareSnapshotAccountDisabled": "Esta conta está desativada",
       "shareSnapshotNoEnabledAccounts": "Nenhuma conta ativada para compartilhar"
     },
+    "info": {
+      "siteTypeAutoResolved": "{{name}} foi identificado automaticamente como {{siteType}}."
+    },
     "loading": {
       "refreshingAccount": "Atualizando {{accountName}}..."
     },
@@ -251,6 +254,8 @@
     "accessTokenRequired": "O Vercel AI Gateway exige um token de acesso da Vercel para a equipe proprietária do gateway."
   },
   "warnings": {
+    "accountSavedUnknown": "{{name}} foi salvo. O tipo de site não foi identificado e alguns recursos podem ficar indisponíveis.",
+    "accountSavedUnknownWithoutData": "{{name}} foi salvo. Não foi possível identificar o tipo de site nem obter o saldo, a cota e o uso de hoje. Atualize mais tarde ou edite a conta.",
     "accountSavedWithoutDataRefresh": "Conta salva, mas não foi possível obter o saldo, a cota e o uso de hoje mais recentes. Os valores atuais podem ser provisórios. Atualize esta conta mais tarde na lista de contas.",
     "accountUpdatedWithoutDataRefresh": "Configurações da conta salvas, mas não foi possível atualizar o saldo, a cota e o uso de hoje mais recentes. Os valores atuais ainda podem estar desatualizados. Atualize esta conta mais tarde na lista de contas."
   },

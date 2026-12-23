@@ -9,6 +9,7 @@ import {
   buildCredentialRecoveryNavigationTarget,
   hasCredentialRecoveryAuthenticationFailure,
 } from "~/features/AccountManagement/credentialRecovery/guidance"
+import { ACCOUNT_MANAGEMENT_ROUTE_PARAMS } from "~/features/AccountManagement/routeParams"
 import {
   getTempWindowFallbackSettingsAnchor,
   getTempWindowFallbackSettingsTab,
@@ -23,6 +24,7 @@ import {
 import {
   buildAccountNavigationTarget,
   buildBasicSettingsAnchorTarget,
+  buildSiteTypeEditTarget,
   buildTempWindowSettingsTarget,
 } from "~/features/OptionsOverview/navigationTargets"
 import type {
@@ -160,6 +162,7 @@ export function buildAttentionItems(input: {
     })
   }
 
+  const blockedUnknownIds = new Set<string>()
   if (automaticExecutionEnabled) {
     for (const account of accounts) {
       if (
@@ -185,13 +188,14 @@ export function buildAttentionItems(input: {
       }
 
       if (isUnknownAccountSiteType(account.siteType)) {
+        blockedUnknownIds.add(account.id)
         items.push({
           id: `checkin:${account.id}:site-type-unknown`,
           kind: OPTIONS_OVERVIEW_ATTENTION_KINDS.siteTypeUnknown,
           category: OPTIONS_OVERVIEW_ATTENTION_CATEGORIES.accounts,
           severity: OPTIONS_OVERVIEW_SEVERITIES.Warning,
           titleOptions: { name: account.name },
-          target: buildAccountNavigationTarget(account.id),
+          target: buildSiteTypeEditTarget(account.id),
         })
         continue
       }
@@ -256,6 +260,38 @@ export function buildAttentionItems(input: {
         target: buildBasicSettingsAnchorTarget(SETTINGS_ANCHORS.AUTO_CHECKIN),
       })
     }
+  }
+
+  const unresolved = accounts.filter(
+    (account) =>
+      !account.disabled &&
+      isUnknownAccountSiteType(account.siteType) &&
+      !blockedUnknownIds.has(account.id),
+  )
+  const [first] = unresolved
+  if (first) {
+    const grouped = unresolved.length > 1
+    items.push({
+      id: grouped
+        ? "accounts:site-type-unknown"
+        : `account:${first.id}:site-type-unknown`,
+      category: OPTIONS_OVERVIEW_ATTENTION_CATEGORIES.accounts,
+      severity: OPTIONS_OVERVIEW_SEVERITIES.Info,
+      kind: grouped
+        ? OPTIONS_OVERVIEW_ATTENTION_KINDS.siteTypeUnknownGroup
+        : OPTIONS_OVERVIEW_ATTENTION_KINDS.siteTypeUnknown,
+      titleOptions: grouped
+        ? { total: unresolved.length }
+        : { name: first.name },
+      target: grouped
+        ? {
+            menuItemId: MENU_ITEM_IDS.ACCOUNT,
+            params: {
+              [ACCOUNT_MANAGEMENT_ROUTE_PARAMS.SiteTypeFilter]: first.siteType,
+            },
+          }
+        : buildSiteTypeEditTarget(first.id),
+    })
   }
 
   if (

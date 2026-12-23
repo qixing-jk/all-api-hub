@@ -114,6 +114,7 @@
       "ready": "待添加"
     },
     "title": "从书签导入账号",
+    "unknownSummary": "其中 {{count}} 个账号的站点类型未识别，可在账号列表中筛选并完善。",
     "untitledFolder": "未命名文件夹"
   },
   "bulk": {
@@ -261,7 +262,8 @@
     },
     "siteType": {
       "all": "全部站点类型",
-      "placeholder": "站点类型"
+      "placeholder": "站点类型",
+      "unknown": "未识别 (unknown)"
     },
     "summary": "共 {{count}} 个账号",
     "tagsAllLabel": "全部",
@@ -499,7 +501,9 @@
       "refreshHealthStatus": "点击刷新健康状态",
       "siteType": "站点类型",
       "status": "状态",
-      "unknown": "未知"
+      "unknown": "未知",
+      "unrecognized": "未识别",
+      "unrecognizedTooltip": "站点类型未识别（unknown）。自动签到、密钥管理等功能可能不可用。点击可重新识别或手动选择。"
     },
     "sortMenu": "排序方式",
     "toggleSortOrder": "切换正序/倒序"

@@ -2,6 +2,8 @@ import { act } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { SITE_TYPES } from "~/constants/siteType"
+import { BOOKMARK_IMPORT_ROW_STATUS } from "~/features/AccountManagement/bookmarkImport/types"
 import BookmarkAccountImportDialog from "~/features/AccountManagement/components/BookmarkAccountImportDialog"
 import { ACCOUNT_MANAGEMENT_TEST_IDS } from "~/features/AccountManagement/testIds"
 import enAccountLocale from "~/locales/en/account.json"
@@ -274,8 +276,9 @@ describe("BookmarkAccountImportDialog", () => {
         {
           candidateId: "bookmark-import:https://new.example.invalid",
           url: "https://new.example.invalid",
-          status: "success",
+          status: BOOKMARK_IMPORT_ROW_STATUS.Success,
           accountId: "account-new",
+          siteType: SITE_TYPES.UNKNOWN,
         },
       ],
       successCount: 1,
@@ -1103,6 +1106,9 @@ describe("BookmarkAccountImportDialog", () => {
     expect(
       await screen.findByText("account:bookmarkImport.resultSummary"),
     ).toBeInTheDocument()
+    expect(
+      screen.getByText("account:bookmarkImport.unknownSummary"),
+    ).toBeInTheDocument()
   })
 
   it("includes duplicate origins when include-existing override is enabled", async () => {
@@ -1465,7 +1471,7 @@ describe("BookmarkAccountImportDialog", () => {
           {
             candidateId: "bookmark-import:https://failed.example.invalid",
             url: "https://failed.example.invalid",
-            status: "failed",
+            status: BOOKMARK_IMPORT_ROW_STATUS.Failed,
             failureCategory,
             safeMessageKey: `account:bookmarkImport.failures.${failureCategory}`,
           },
@@ -1518,13 +1524,13 @@ describe("BookmarkAccountImportDialog", () => {
             {
               candidateId: "bookmark-import:https://one.example",
               url: "https://one.example",
-              status: "success",
+              status: BOOKMARK_IMPORT_ROW_STATUS.Success,
               accountId: "one",
             },
             {
               candidateId: "bookmark-import:https://two.example",
               url: "https://two.example",
-              status: "failed",
+              status: BOOKMARK_IMPORT_ROW_STATUS.Failed,
               failureCategory: "detection",
               safeMessageKey: "account:bookmarkImport.failures.detection",
               siteType: "new-api",
@@ -1540,7 +1546,7 @@ describe("BookmarkAccountImportDialog", () => {
             {
               candidateId: "bookmark-import:https://two.example",
               url: "https://two.example",
-              status: "success",
+              status: BOOKMARK_IMPORT_ROW_STATUS.Success,
               accountId: "two",
             },
           ],
@@ -1621,7 +1627,7 @@ describe("BookmarkAccountImportDialog", () => {
         {
           candidateId: "bookmark-import:https://two.example",
           url: "https://two.example",
-          status: "failed",
+          status: BOOKMARK_IMPORT_ROW_STATUS.Failed,
           failureCategory: "detection",
           safeMessageKey: "account:bookmarkImport.failures.detection",
         },

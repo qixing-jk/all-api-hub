@@ -8,7 +8,10 @@ import {
   getAttentionSeverityLabel,
   getAttentionTitle,
 } from "~/features/OptionsOverview/attention/attentionListText"
-import { OPTIONS_OVERVIEW_ATTENTION_KINDS } from "~/features/OptionsOverview/ids"
+import {
+  OPTIONS_OVERVIEW_ATTENTION_KINDS,
+  OPTIONS_OVERVIEW_SEVERITIES,
+} from "~/features/OptionsOverview/ids"
 import type { OptionsOverviewAttentionItem } from "~/features/OptionsOverview/types"
 
 const target = { menuItemId: "account" } as const
@@ -21,7 +24,7 @@ function createAttentionItem(
     id: item.kind,
     kind: item.kind,
     category: item.category ?? "accounts",
-    severity: item.severity ?? "info",
+    severity: item.severity ?? OPTIONS_OVERVIEW_SEVERITIES.Info,
     titleOptions: item.titleOptions,
     descriptionOptions: item.descriptionOptions,
     target,
@@ -257,10 +260,20 @@ describe("attention list text helpers", () => {
       getAttentionDescription(
         createAttentionItem({
           kind: OPTIONS_OVERVIEW_ATTENTION_KINDS.siteTypeUnknown,
+          severity: OPTIONS_OVERVIEW_SEVERITIES.Warning,
         }),
         t,
       ),
     ).toBe("optionsOverview:attention.siteTypeUnknown.description")
+    expect(
+      getAttentionDescription(
+        createAttentionItem({
+          kind: OPTIONS_OVERVIEW_ATTENTION_KINDS.siteTypeUnknown,
+          severity: OPTIONS_OVERVIEW_SEVERITIES.Info,
+        }),
+        t,
+      ),
+    ).toBe("optionsOverview:attention.siteTypeUnknown.info")
     expect(
       getAttentionDescription(
         createAttentionItem({

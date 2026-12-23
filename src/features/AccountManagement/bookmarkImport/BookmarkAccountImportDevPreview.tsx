@@ -9,9 +9,11 @@ import type { DevPanelSection } from "~/features/DevPanel/types"
 import { AuthTypeEnum } from "~/types"
 import { isDevelopmentMode } from "~/utils/core/environment"
 
-import type {
-  BookmarkAccountImportFailureCategory,
-  BookmarkAccountImportRowResult,
+import { summarizeBookmarkAccountImport } from "./importAccounts"
+import {
+  BOOKMARK_IMPORT_ROW_STATUS,
+  type BookmarkAccountImportFailureCategory,
+  type BookmarkAccountImportRowResult,
 } from "./types"
 import type { BookmarkAccountImportDialogRuntime } from "./useBookmarkAccountImportDialog"
 
@@ -59,7 +61,7 @@ function createFixtureRuntime(): BookmarkAccountImportDialogRuntime {
             ? {
                 candidateId: candidate.id,
                 url: candidate.url,
-                status: "failed",
+                status: BOOKMARK_IMPORT_ROW_STATUS.Failed,
                 failureCategory: category,
                 safeMessageKey: `account:bookmarkImport.failures.${category}`,
                 siteType: SITE_TYPES.NEW_API,
@@ -68,7 +70,7 @@ function createFixtureRuntime(): BookmarkAccountImportDialogRuntime {
             : {
                 candidateId: candidate.id,
                 url: candidate.url,
-                status: "success",
+                status: BOOKMARK_IMPORT_ROW_STATUS.Success,
                 accountId: `dev:${candidate.id}`,
               },
         )
@@ -82,12 +84,7 @@ function createFixtureRuntime(): BookmarkAccountImportDialogRuntime {
           requestAnimationFrame(() => resolve()),
         )
       }
-      return {
-        rows,
-        successCount: rows.filter((row) => row.status === "success").length,
-        failureCount: rows.filter((row) => row.status === "failed").length,
-        skippedCount: 0,
-      }
+      return summarizeBookmarkAccountImport(rows, 0)
     },
     loadAccountData: async () => {},
     startAnalytics: () => ({ complete() {} }),

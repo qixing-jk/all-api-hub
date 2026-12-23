@@ -7,6 +7,7 @@ import { SETTINGS_ANCHORS } from "~/constants/settingsAnchors"
 import { SITE_TYPES } from "~/constants/siteType"
 import { useAccountDialog } from "~/features/AccountManagement/components/AccountDialog/workspace/useAccountDialog"
 import toast from "~/lib/notify"
+import { ACCOUNT_SAVE_FEEDBACK_LEVELS } from "~/services/accounts/accountPersistence/constants"
 import { ACCOUNT_POST_SAVE_WORKFLOW_STEPS } from "~/services/accounts/accountPostSaveWorkflow"
 import type { EnsureAccountKeyResult } from "~/services/accounts/keys/accountKeyCreation"
 import {
@@ -51,6 +52,7 @@ import {
 } from "~~/tests/test-utils/accountKeyFixtures"
 import { accountStorageTestSurface as accountStorage } from "~~/tests/test-utils/accountStorageTestSurface"
 import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
+import { createDeferred } from "~~/tests/test-utils/deferred"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
 import { testI18n } from "~~/tests/test-utils/i18n"
 import { act, renderHook, waitFor } from "~~/tests/test-utils/render"
@@ -250,7 +252,7 @@ describe("useAccountDialog save and auto-config flows", () => {
       success: true,
       accountId: "saved-account-id",
       message: "Saved successfully",
-      feedbackLevel: "success",
+      feedbackLevel: ACCOUNT_SAVE_FEEDBACK_LEVELS.Success,
     })
     mockGetManagedSiteConfig.mockResolvedValue({
       baseUrl: "https://managed.example.com",
@@ -259,7 +261,7 @@ describe("useAccountDialog save and auto-config flows", () => {
     })
     mockValidateAndUpdateAccount.mockResolvedValue({
       success: true,
-      feedbackLevel: "success",
+      feedbackLevel: ACCOUNT_SAVE_FEEDBACK_LEVELS.Success,
     })
     mockFetchRuntimeKeys.mockResolvedValue([])
     mockEnsureAccountKey.mockImplementation(async (account: DisplaySiteData) =>
@@ -508,6 +510,142 @@ describe("useAccountDialog save and auto-config flows", () => {
     })
   }
 
+  const prepareUnknownAccountDraft = async () => {
+    const { result } = renderAddHook()
+    await waitFor(() => expect(result.current).toBeTruthy())
+    await fillStandardAddAccountDraft(result)
+    await act(async () =>
+      result.current.setters.setSiteType(SITE_TYPES.UNKNOWN),
+    )
+    return result
+  }
+
+  it.each([
+    [
+      ACCOUNT_SAVE_FEEDBACK_LEVELS.Success,
+      "messages:warnings.accountSavedUnknown",
+    ],
+    [
+      ACCOUNT_SAVE_FEEDBACK_LEVELS.Warning,
+      "messages:warnings.accountSavedUnknownWithoutData",
+    ],
+  ])(
+    "reports one recoverable warning on unknown site %s",
+    async (feedbackLevel, message) => {
+      const result = await prepareUnknownAccountDraft()
+      mockValidateAndSaveAccount.mockResolvedValueOnce({
+        success: true,
+        accountId: "saved-account-id",
+        feedbackLevel,
+      })
+      vi.mocked(accountStorage.refreshAccount).mockResolvedValue({
+        account: buildSiteAccount({ site_type: SITE_TYPES.UNKNOWN }),
+        refreshed: true,
+      })
+      await act(async () => {
+        await result.current.handlers.handleSaveAccount()
+      })
+      expect(toast.warning).toHaveBeenCalledTimes(1)
+      expect(toast.warning).toHaveBeenCalledWith(
+        message,
+        expect.objectContaining({
+          action: expect.objectContaining({ onClick: expect.any(Function) }),
+        }),
+      )
+      expect(toast.success).not.toHaveBeenCalled()
+      expect(toast.info).not.toHaveBeenCalled()
+      await act(async () => {
+        await vi.mocked(toast.warning).mock.calls[0]?.[1]?.action?.onClick()
+      })
+      expect(accountStorage.refreshAccount).toHaveBeenCalledTimes(2)
+      expect(toast.success).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each([
+    ["retry", "unknown"],
+    ["automatic", "unknown"],
+    ["retry", "resolved"],
+    ["automatic", "resolved"],
+    ["retry", "error"],
+    ["automatic", "error"],
+  ])(
+    "announces one resolution when %s finishes first and retry returns %s",
+    async (first, outcome) => {
+      const result = await prepareUnknownAccountDraft()
+      vi.mocked(toast.loading).mockReturnValueOnce("retry-id")
+      type RefreshResult = Awaited<
+        ReturnType<typeof accountStorage.refreshAccount>
+      >
+      const automatic = createDeferred<RefreshResult>()
+      const manual = createDeferred<RefreshResult>()
+      const resolved = {
+        account: buildSiteAccount({ site_type: SITE_TYPES.NEW_API }),
+        refreshed: true,
+      }
+      vi.mocked(accountStorage.refreshAccount)
+        .mockReturnValueOnce(automatic.promise)
+        .mockReturnValueOnce(manual.promise)
+      await act(async () => {
+        await result.current.handlers.handleSaveAccount()
+      })
+      const retry = vi
+        .mocked(toast.warning)
+        .mock.calls[0]?.[1]?.action?.onClick()
+      await waitFor(() =>
+        expect(accountStorage.refreshAccount).toHaveBeenCalledTimes(2),
+      )
+      if (first === "automatic")
+        await act(async () => automatic.resolve(resolved))
+      await act(async () => {
+        if (outcome === "error") manual.reject(new Error("retry failed"))
+        else
+          manual.resolve(
+            outcome === "resolved"
+              ? resolved
+              : {
+                  account: buildSiteAccount({ site_type: SITE_TYPES.UNKNOWN }),
+                  refreshed: true,
+                },
+          )
+        await retry
+      })
+      if (first === "retry") await act(async () => automatic.resolve(resolved))
+      expect(toast.info).toHaveBeenLastCalledWith(
+        "messages:toast.info.siteTypeAutoResolved",
+        { id: "retry-id" },
+      )
+      expect(toast.info).toHaveBeenCalledTimes(
+        first === "retry" && outcome === "unknown" ? 2 : 1,
+      )
+      expect(toast.error).toHaveBeenCalledTimes(
+        first === "retry" && outcome === "error" ? 1 : 0,
+      )
+    },
+  )
+  it.each(["visible", "hidden"] as const)(
+    "reports a resolved type only when %s after saving",
+    async (visibility) => {
+      vi.spyOn(document, "visibilityState", "get").mockReturnValue(visibility)
+      const result = await prepareUnknownAccountDraft()
+      vi.mocked(accountStorage.refreshAccount).mockResolvedValue({
+        account: buildSiteAccount({ site_type: SITE_TYPES.NEW_API }),
+        refreshed: true,
+      })
+      await act(async () => {
+        await result.current.handlers.handleSaveAccount()
+      })
+      if (visibility === "visible") {
+        expect(toast.info).toHaveBeenCalledWith(
+          "messages:toast.info.siteTypeAutoResolved",
+          expect.anything(),
+        )
+      } else {
+        expect(toast.info).not.toHaveBeenCalled()
+      }
+    },
+  )
+
   it("preserves the save surface for the scheduled post-save refresh", async () => {
     mockGetCurrentTempWindowRequestSource.mockReturnValue(
       TEMP_WINDOW_REQUEST_SOURCES.Popup,
@@ -634,7 +772,7 @@ describe("useAccountDialog save and auto-config flows", () => {
       success: true,
       accountId: "saved-account-id",
       message: "Account saved, but latest metrics are placeholders.",
-      feedbackLevel: "warning",
+      feedbackLevel: ACCOUNT_SAVE_FEEDBACK_LEVELS.Warning,
     })
     const { result } = renderAddHook()
 
@@ -1411,7 +1549,7 @@ describe("useAccountDialog save and auto-config flows", () => {
     mockValidateAndUpdateAccount.mockResolvedValueOnce({
       success: true,
       accountId: "existing-account-id",
-      feedbackLevel: "success",
+      feedbackLevel: ACCOUNT_SAVE_FEEDBACK_LEVELS.Success,
     })
     const { result } = renderEditHook({
       account: {
@@ -1525,7 +1663,7 @@ describe("useAccountDialog save and auto-config flows", () => {
     mockValidateAndUpdateAccount.mockResolvedValueOnce({
       success: true,
       accountId: "existing-account-id",
-      feedbackLevel: "success",
+      feedbackLevel: ACCOUNT_SAVE_FEEDBACK_LEVELS.Success,
     })
     const { result } = renderEditHook({
       account: {
@@ -1554,7 +1692,7 @@ describe("useAccountDialog save and auto-config flows", () => {
       success: true,
       accountId: "saved-account-id",
       message: "Account saved, but latest metrics are placeholders.",
-      feedbackLevel: "warning",
+      feedbackLevel: ACCOUNT_SAVE_FEEDBACK_LEVELS.Warning,
     })
 
     const { result } = renderAddHook()
@@ -1600,7 +1738,7 @@ describe("useAccountDialog save and auto-config flows", () => {
         success: true,
         accountId: "existing-account-id",
         message: "Account settings saved, but latest metrics are still stale.",
-        feedbackLevel: "warning",
+        feedbackLevel: ACCOUNT_SAVE_FEEDBACK_LEVELS.Warning,
       })
 
       const { result } = renderEditHook({
@@ -1673,7 +1811,7 @@ describe("useAccountDialog save and auto-config flows", () => {
       success: true,
       accountId: "saved-account-id",
       message: "",
-      feedbackLevel: "warning",
+      feedbackLevel: ACCOUNT_SAVE_FEEDBACK_LEVELS.Warning,
     })
 
     const { result } = renderAddHook()
@@ -3992,13 +4130,13 @@ describe("useAccountDialog save and auto-config flows", () => {
         success: true,
         accountId: "first-account-id",
         message: "Saved successfully",
-        feedbackLevel: "success",
+        feedbackLevel: ACCOUNT_SAVE_FEEDBACK_LEVELS.Success,
       })
       .mockResolvedValueOnce({
         success: true,
         accountId: "second-account-id",
         message: "Saved successfully",
-        feedbackLevel: "success",
+        feedbackLevel: ACCOUNT_SAVE_FEEDBACK_LEVELS.Success,
       })
     mockEnsureAccountKey
       .mockResolvedValueOnce({ kind: "input-required", reason: "editor" })
@@ -4690,13 +4828,13 @@ describe("useAccountDialog save and auto-config flows", () => {
         success: true,
         accountId: "saved-account-id",
         message: "Saved successfully",
-        feedbackLevel: "success",
+        feedbackLevel: ACCOUNT_SAVE_FEEDBACK_LEVELS.Success,
       })
       .mockResolvedValueOnce({
         success: true,
         accountId: "second-account-id",
         message: "Saved successfully",
-        feedbackLevel: "success",
+        feedbackLevel: ACCOUNT_SAVE_FEEDBACK_LEVELS.Success,
       })
     const firstEnsuredToken = buildToken({ id: 106, key: "sk-first-ensured" })
     const secondEnsuredToken = buildToken({ id: 107, key: "sk-second-ensured" })
@@ -4852,13 +4990,13 @@ describe("useAccountDialog save and auto-config flows", () => {
         success: true,
         accountId: "first-account-id",
         message: "Saved successfully",
-        feedbackLevel: "success",
+        feedbackLevel: ACCOUNT_SAVE_FEEDBACK_LEVELS.Success,
       })
       .mockResolvedValueOnce({
         success: true,
         accountId: "second-account-id",
         message: "Saved successfully",
-        feedbackLevel: "success",
+        feedbackLevel: ACCOUNT_SAVE_FEEDBACK_LEVELS.Success,
       })
 
     const firstEnsuredToken = buildToken({ id: 301, key: "sk-first-ensured" })

@@ -414,7 +414,7 @@ describe("AccountDialog AccountForm", () => {
       screen.queryByTestId(
         getAccountManagementSiteTypeOptionTestId(SITE_TYPES.UNKNOWN),
       ),
-    ).not.toBeInTheDocument()
+    ).toBeInTheDocument()
     expect(
       screen.queryByTestId(
         getAccountManagementSiteTypeOptionTestId(SITE_TYPES.OCTOPUS),

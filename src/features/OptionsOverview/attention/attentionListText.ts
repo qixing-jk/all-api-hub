@@ -2,7 +2,10 @@ import type { TFunction } from "i18next"
 
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
 import { ACCOUNT_MANAGEMENT_ROUTE_PARAMS } from "~/features/AccountManagement/routeParams"
-import { OPTIONS_OVERVIEW_ATTENTION_KINDS } from "~/features/OptionsOverview/ids"
+import {
+  OPTIONS_OVERVIEW_ATTENTION_KINDS,
+  OPTIONS_OVERVIEW_SEVERITIES,
+} from "~/features/OptionsOverview/ids"
 import type {
   OptionsOverviewAttentionCategory,
   OptionsOverviewAttentionItem,
@@ -41,6 +44,13 @@ const attentionTitleResolvers = {
     item: OptionsOverviewAttentionItem,
     t: TFunction,
   ) => t("optionsOverview:attention.accountUnhealthy.title", item.titleOptions),
+  [OPTIONS_OVERVIEW_ATTENTION_KINDS.siteTypeUnknownGroup]: (
+    item: OptionsOverviewAttentionItem,
+    t: TFunction,
+  ) =>
+    t("optionsOverview:attention.siteTypeUnknownGroup.title", {
+      count: resolveAttentionCount(item),
+    }),
   [OPTIONS_OVERVIEW_ATTENTION_KINDS.siteTypeUnknown]: (
     item: OptionsOverviewAttentionItem,
     t: TFunction,
@@ -148,10 +158,16 @@ const attentionDescriptionResolvers = {
     item: OptionsOverviewAttentionItem,
     t: TFunction,
   ) =>
-    t(
-      "optionsOverview:attention.siteTypeUnknown.description",
-      item.descriptionOptions,
-    ),
+    item.severity === OPTIONS_OVERVIEW_SEVERITIES.Info
+      ? t("optionsOverview:attention.siteTypeUnknown.info")
+      : t(
+          "optionsOverview:attention.siteTypeUnknown.description",
+          item.descriptionOptions,
+        ),
+  [OPTIONS_OVERVIEW_ATTENTION_KINDS.siteTypeUnknownGroup]: (
+    _item: OptionsOverviewAttentionItem,
+    t: TFunction,
+  ) => t("optionsOverview:attention.siteTypeUnknown.info"),
   [OPTIONS_OVERVIEW_ATTENTION_KINDS.siteTypeMismatch]: (
     item: OptionsOverviewAttentionItem,
     t: TFunction,
@@ -263,6 +279,8 @@ const attentionDescriptionResolvers = {
 const attentionActionResolvers = {
   [OPTIONS_OVERVIEW_ATTENTION_KINDS.accountUnhealthy]: (t: TFunction) =>
     t("optionsOverview:attention.actions.viewAccount"),
+  [OPTIONS_OVERVIEW_ATTENTION_KINDS.siteTypeUnknownGroup]: (t: TFunction) =>
+    t("optionsOverview:attention.actions.filterUnknown"),
   [OPTIONS_OVERVIEW_ATTENTION_KINDS.siteTypeUnknown]: (t: TFunction) =>
     t("optionsOverview:attention.actions.editAccount"),
   [OPTIONS_OVERVIEW_ATTENTION_KINDS.siteTypeMismatch]: (t: TFunction) =>

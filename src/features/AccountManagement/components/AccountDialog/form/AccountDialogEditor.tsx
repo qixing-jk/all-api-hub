@@ -10,6 +10,7 @@ import {
 } from "~/services/accountSiteDefinitions"
 import type { DisplaySiteData } from "~/types"
 
+import type { AutoDetectPresentation } from "../ActionButtons"
 import InfoPanel from "../InfoPanel"
 import { AUTO_CREATE_ACCESS_TOKEN_STATUSES } from "../models"
 import type { useAccountTokenSetup } from "../newApiToken/useAccountTokenSetup"
@@ -24,6 +25,7 @@ type AccountDialogWorkspace = ReturnType<typeof useAccountDialog>
 /** Connects the account editor to the active dialog draft and its workflows. */
 export function AccountDialogEditor({
   workspace: { state, handlers, setters },
+  autoDetectPresentation,
   account,
   mode,
   formRef,
@@ -45,6 +47,7 @@ export function AccountDialogEditor({
   manualAddGuideAnchor,
 }: {
   workspace: AccountDialogWorkspace
+  autoDetectPresentation?: AutoDetectPresentation
   account?: DisplaySiteData | null
   mode: DialogMode
   formRef: RefObject<AccountFormHandle | null>
@@ -111,6 +114,18 @@ export function AccountDialogEditor({
       }
       siteInfoInput={siteInfoInput}
       siteUrl={state.url}
+      siteDetection={{
+        presentation: autoDetectPresentation,
+        siteUrl: state.url,
+        onAutoDetect: handlers.handleAutoDetect,
+        isDetecting: state.isDetecting,
+        savedAccount: mode === DIALOG_MODES.EDIT ? account : undefined,
+        disabled: state.isSaving || state.isAutoConfiguring,
+        hasError: Boolean(state.detectionError),
+        isRetry:
+          state.isDetected &&
+          (mode === DIALOG_MODES.EDIT || state.detectionRevision > 1),
+      }}
       ref={formRef}
       draft={state.draft}
       feedbackAccountId={

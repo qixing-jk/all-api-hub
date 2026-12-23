@@ -875,6 +875,7 @@ export function useAccountDialog({
       phase,
       formSource,
       detectionRevision,
+      credentialScope: credentialEvidence.read().scope,
       draft,
       cookieRecoveryState,
       sub2apiLoginRecoveryState,

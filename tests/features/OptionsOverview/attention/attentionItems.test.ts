@@ -207,9 +207,80 @@ describe("overview attention items", () => {
       titleOptions: { name: "Unknown Relay" },
       target: {
         menuItemId: MENU_ITEM_IDS.ACCOUNT,
-        params: { search: "unknown-account" },
+        params: {
+          action: "edit",
+          accountId: "unknown-account",
+          focusSection: "site-info",
+        },
       },
     })
+  })
+
+  it("groups only enabled unrecognized accounts not already blocked on check-in", () => {
+    const account = (
+      id: string,
+      automaticExecutionEnabled = false,
+      disabled = false,
+    ) =>
+      buildDisplaySiteData({
+        id,
+        name: id,
+        siteType: SITE_TYPES.UNKNOWN,
+        disabled,
+        checkIn: buildCheckInConfig({ automaticExecutionEnabled }),
+      })
+    const options = {
+      enabledAccountCount: 2,
+      profileCount: 1,
+      problemAccounts: [],
+      accounts: [
+        account("manual"),
+        account("auto", true),
+        account("hidden", false, true),
+      ],
+    }
+    expect(
+      buildAttentionItems({
+        ...options,
+        globalAutomaticExecutionEnabled: true,
+      }),
+    ).toEqual([
+      expect.objectContaining({
+        severity: OPTIONS_OVERVIEW_SEVERITIES.Warning,
+        titleOptions: { name: "auto" },
+      }),
+      expect.objectContaining({
+        severity: OPTIONS_OVERVIEW_SEVERITIES.Info,
+        titleOptions: { name: "manual" },
+        target: {
+          menuItemId: MENU_ITEM_IDS.ACCOUNT,
+          params: {
+            action: "edit",
+            accountId: "manual",
+            focusSection: "site-info",
+          },
+        },
+      }),
+    ])
+    const off = buildAttentionItems({
+      ...options,
+      globalAutomaticExecutionEnabled: false,
+    })
+    expect(
+      off.filter(
+        (item) =>
+          item.category === OPTIONS_OVERVIEW_ATTENTION_CATEGORIES.accounts,
+      ),
+    ).toEqual([
+      expect.objectContaining({
+        severity: OPTIONS_OVERVIEW_SEVERITIES.Info,
+        titleOptions: { total: 2 },
+        target: {
+          menuItemId: MENU_ITEM_IDS.ACCOUNT,
+          params: { siteTypeFilter: "unknown" },
+        },
+      }),
+    ])
   })
 
   it("flags known site types whose automatic check-in method is unresolved", () => {

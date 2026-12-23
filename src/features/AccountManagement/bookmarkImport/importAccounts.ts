@@ -13,12 +13,13 @@ import type {
   AccountSaveResponse,
 } from "~/types/serviceResponse"
 
-import type {
-  BookmarkAccountImportCandidate,
-  BookmarkAccountImportFailureCategory,
-  BookmarkAccountImportProgress,
-  BookmarkAccountImportRowResult,
-  BookmarkAccountImportRunResult,
+import {
+  BOOKMARK_IMPORT_ROW_STATUS,
+  type BookmarkAccountImportCandidate,
+  type BookmarkAccountImportFailureCategory,
+  type BookmarkAccountImportProgress,
+  type BookmarkAccountImportRowResult,
+  type BookmarkAccountImportRunResult,
 } from "./types"
 
 interface RunBookmarkAccountImportInput {
@@ -71,7 +72,7 @@ function createFailureRow(
   return {
     candidateId: candidate.id,
     url: candidate.url,
-    status: "failed",
+    status: BOOKMARK_IMPORT_ROW_STATUS.Failed,
     failureCategory,
     safeMessageKey: `account:bookmarkImport.failures.${failureCategory}`,
     ...(isAccountSiteType(hints?.siteType) ? { siteType: hints.siteType } : {}),
@@ -155,7 +156,8 @@ export async function runBookmarkAccountImport({
       rows.push({
         candidateId: candidate.id,
         url: candidate.url,
-        status: "success",
+        status: BOOKMARK_IMPORT_ROW_STATUS.Success,
+        siteType,
         accountId:
           typeof saveResult.accountId === "string" &&
           saveResult.accountId.trim()
@@ -175,13 +177,22 @@ export async function runBookmarkAccountImport({
     }
   }
 
-  const successCount = rows.filter((row) => row.status === "success").length
-  const failureCount = rows.filter((row) => row.status === "failed").length
+  return summarizeBookmarkAccountImport(rows, 0)
+}
 
+/** Count the final rows after a first import or a retry of failed rows. */
+export function summarizeBookmarkAccountImport(
+  rows: BookmarkAccountImportRowResult[],
+  skippedCount: number,
+): BookmarkAccountImportRunResult {
   return {
     rows,
-    successCount,
-    failureCount,
-    skippedCount: 0,
+    successCount: rows.filter(
+      (row) => row.status === BOOKMARK_IMPORT_ROW_STATUS.Success,
+    ).length,
+    failureCount: rows.filter(
+      (row) => row.status === BOOKMARK_IMPORT_ROW_STATUS.Failed,
+    ).length,
+    skippedCount,
   }
 }

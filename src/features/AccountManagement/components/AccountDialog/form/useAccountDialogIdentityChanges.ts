@@ -35,7 +35,7 @@ type IdentityChanges = {
     sub2api: Pick<ReturnType<typeof useSub2ApiAccountSession>, "invalidate">
     detection: Pick<
       ReturnType<typeof useAccountAutoDetection>,
-      "invalidate" | "clearAccessTokenRecovery"
+      "invalidate" | "clearAccessTokenRecovery" | "clearDetectionError"
     >
     openRouter: Pick<
       ReturnType<typeof useOpenRouterAccountOnboarding>,
@@ -71,6 +71,7 @@ export function useAccountDialogIdentityChanges({
     detection: {
       invalidate: invalidateAutoDetection,
       clearAccessTokenRecovery,
+      clearDetectionError,
     },
     openRouter: {
       notifyUrlChange: notifyOpenRouterUrlChange,
@@ -99,7 +100,7 @@ export function useAccountDialogIdentityChanges({
       notifyCurrentTabUrlChanged(value)
       invalidateAutoDetection()
       if (value !== selectedSiteUrlRef.current) {
-        clearAccessTokenRecovery()
+        clearDetectionError()
       }
       resetCheckInRedetection()
       notifyOpenRouterUrlChange(value)
@@ -116,7 +117,7 @@ export function useAccountDialogIdentityChanges({
     },
     [
       invalidateCredentialSessions,
-      clearAccessTokenRecovery,
+      clearDetectionError,
       invalidateAutoDetection,
       notifyCurrentTabUrlChanged,
       notifyOpenRouterUrlChange,

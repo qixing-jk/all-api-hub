@@ -409,6 +409,23 @@ describe("SiteInfo", () => {
     )
   })
 
+  it.each([
+    [false, "warning"],
+    [true, "secondary"],
+  ] as const)(
+    "opens the type field from an unrecognized badge (disabled %s)",
+    async (disabled, variant) => {
+      const site = buildSite({ siteType: SITE_TYPES.UNKNOWN, disabled })
+      render(<SiteInfo site={site} />)
+      const badge = screen.getByRole("button", { name: /unrecognized/i })
+      expect(badge).toHaveAttribute("data-variant", variant)
+      await userEvent.setup().click(badge)
+      expect(mockOpenEditAccount).toHaveBeenCalledWith(site, {
+        focusSection: "site-info",
+      })
+    },
+  )
+
   it("shows the raw site type in the account row", () => {
     render(<SiteInfo site={buildSite({ siteType: SITE_TYPES.SUB2API })} />)
 

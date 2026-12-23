@@ -18,6 +18,7 @@ import AutoDetectSlowHintAlert from "~/features/AccountManagement/components/Acc
 import { ProtocolTransitionStrip } from "~/features/AccountManagement/components/AccountDialog/detection/ProtocolTransitionStrip"
 import { useLoginProviderEvidence } from "~/features/AccountManagement/components/AccountDialog/detection/useLoginProviderEvidence"
 import { AccessTokenVerificationGuide } from "~/features/AccountManagement/components/AccountDialog/form/AccessTokenVerificationGuide"
+import { resolveRequestyAccessToken } from "~/features/AccountManagement/components/AccountDialog/form/accountCredentialEvidence"
 import {
   ACCOUNT_FORM_FEEDBACK_STAGES,
   type AccountFormFeedbackStage,
@@ -315,8 +316,14 @@ export default function AccountDialog({
   const siteOnboarding = getAccountSiteDefinition(state.siteType)?.onboarding
   const isAimlApiSite = isCanonicalAimlApiUrl(state.url)
   const isRequestySite = isCanonicalRequestyUrl(state.url)
-  const hasManagementAccessToken =
-    (isAimlApiSite || isRequestySite) && Boolean(state.accessToken.trim())
+  const hasManagementAccessToken = isRequestySite
+    ? Boolean(
+        resolveRequestyAccessToken(
+          state.accessToken,
+          state.credentialScope,
+        )?.trim(),
+      )
+    : isAimlApiSite && Boolean(state.accessToken.trim())
   const credentialVerification =
     state.credentialVerification &&
     (!isAimlApiSite ||
@@ -925,6 +932,7 @@ export default function AccountDialog({
             {showAccountForm && (
               <AccountDialogEditor
                 workspace={workspace}
+                autoDetectPresentation={autoDetectPresentation?.action}
                 account={account}
                 mode={mode}
                 formRef={accountFormRef}

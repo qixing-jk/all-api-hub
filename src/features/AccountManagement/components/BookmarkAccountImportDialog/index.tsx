@@ -17,9 +17,13 @@ import { Button } from "~/components/ui/button"
 import { Checkbox } from "~/components/ui/checkbox"
 import { Modal } from "~/components/ui/Dialog/Modal"
 import { InlineMessage } from "~/components/ui/InlineMessage"
+import { isUnknownAccountSiteType } from "~/constants/siteType"
 import { cn } from "~/lib/utils"
 
-import type { BookmarkAccountImportFailureCategory } from "../../bookmarkImport/types"
+import {
+  BOOKMARK_IMPORT_ROW_STATUS,
+  type BookmarkAccountImportFailureCategory,
+} from "../../bookmarkImport/types"
 import {
   useBookmarkAccountImportDialog,
   type BookmarkAccountImportDialogRuntime,
@@ -116,6 +120,11 @@ export default function BookmarkAccountImportDialog({
 }: BookmarkAccountImportDialogProps) {
   const { t } = useTranslation()
   const dialog = useBookmarkAccountImportDialog(runtime)
+  const unknownCount = dialog.result.rows.filter(
+    (row) =>
+      row.status === BOOKMARK_IMPORT_ROW_STATUS.Success &&
+      isUnknownAccountSiteType(row.siteType),
+  ).length
   const importCount = dialog.selectedCandidates.length
   const batchImportSteps = [
     {
@@ -408,6 +417,13 @@ export default function BookmarkAccountImportDialog({
               skipped: dialog.result.skippedCount,
             })}
           </InlineMessage>
+          {unknownCount > 0 && (
+            <InlineMessage tone="info">
+              {t("account:bookmarkImport.unknownSummary", {
+                count: unknownCount,
+              })}
+            </InlineMessage>
+          )}
           <div className="space-y-density-2">
             {dialog.result.rows.map((row) => (
               <div
@@ -416,7 +432,7 @@ export default function BookmarkAccountImportDialog({
               >
                 <div className="min-w-0 space-y-density-1">
                   <div className="flex items-center gap-x-2 gap-y-density-2">
-                    {row.status === "success" ? (
+                    {row.status === BOOKMARK_IMPORT_ROW_STATUS.Success ? (
                       <CircleCheck
                         className="h-4 w-4 text-success-text"
                         aria-hidden="true"
@@ -432,12 +448,12 @@ export default function BookmarkAccountImportDialog({
                     </span>
                   </div>
                   <p className="text-xs text-muted-foreground dark:text-secondary-foreground">
-                    {row.status === "success"
+                    {row.status === BOOKMARK_IMPORT_ROW_STATUS.Success
                       ? t("account:bookmarkImport.status.imported")
                       : translateFailureCategory(t, row.failureCategory)}
                   </p>
                 </div>
-                {row.status === "failed" && (
+                {row.status === BOOKMARK_IMPORT_ROW_STATUS.Failed && (
                   <Button
                     type="button"
                     variant="secondary"

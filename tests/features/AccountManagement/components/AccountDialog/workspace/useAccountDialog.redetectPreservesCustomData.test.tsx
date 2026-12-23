@@ -2208,6 +2208,36 @@ describe("useAccountDialog re-detect preservation", () => {
     expect(result.current.state).toMatchObject(expected)
   })
 
+  it("clears a failed detection only when the normalized site URL changes", async () => {
+    const detailedError = {
+      type: AutoDetectErrorType.UNKNOWN,
+      message: "Unable to identify the gateway",
+    }
+    mockAutoDetectAccount.mockResolvedValueOnce({
+      success: false,
+      detailedError,
+    })
+    const { result } = renderHook(() =>
+      useAccountDialog({
+        mode: DIALOG_MODES.ADD,
+        isOpen: true,
+        onClose: vi.fn(),
+      }),
+    )
+    await waitFor(() => expect(result.current.state).toBeTruthy())
+    const url = "https://gateway.example.org"
+    act(() => result.current.handlers.handleUrlChange(url))
+    await act(() => result.current.handlers.handleAutoDetect())
+    expect(result.current.state.detectionError).toEqual(detailedError)
+
+    act(() => result.current.handlers.handleUrlChange(`${url}/console`))
+    expect(result.current.state.detectionError).toEqual(detailedError)
+    act(() =>
+      result.current.handlers.handleUrlChange("https://other.example.org"),
+    )
+    expect(result.current.state.detectionError).toBeNull()
+  })
+
   it.each([
     [SITE_TYPES.NEW_API, "url", "verification"],
     [SITE_TYPES.NEW_API, "site type", "verification"],

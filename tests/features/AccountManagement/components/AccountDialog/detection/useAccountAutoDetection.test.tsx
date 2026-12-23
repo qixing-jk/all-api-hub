@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { AUTO_DETECT_FAILURE_REASONS } from "~/constants/autoDetect"
 import { DIALOG_MODES } from "~/constants/dialogModes"
+import { SITE_TYPES, type AccountSiteType } from "~/constants/siteType"
 import { useAccountAutoDetection } from "~/features/AccountManagement/components/AccountDialog/detection/useAccountAutoDetection"
 import type { OpenRouterOnboardingStart } from "~/features/AccountManagement/components/AccountDialog/form/useOpenRouterAccountOnboarding"
 import { createEmptyAccountDialogDraft } from "~/features/AccountManagement/components/AccountDialog/models"
@@ -68,14 +69,15 @@ describe("account detection onboarding outcomes", () => {
     }
     const run = (
       url = "https://openrouter.ai",
-      credentialScope: { url: string; siteType: string } | null = null,
+      credentialScope: { url: string; siteType: AccountSiteType } | null = null,
+      accessToken = "",
     ) =>
       hook.result.current.run({
         url,
         mode: DIALOG_MODES.ADD,
         isDetected: false,
-        draft: createEmptyAccountDialogDraft(),
-        credentialScope: credentialScope as never,
+        draft: { ...createEmptyAccountDialogDraft(), accessToken },
+        credentialScope,
         form,
         onboarding: {
           tryPrepareForStart: () => ({
@@ -103,12 +105,14 @@ describe("account detection onboarding outcomes", () => {
     expect(result.current.state.detectionError).toBeNull()
   })
 
-  it.each(["requesty", "openrouter"])(
+  it.each([SITE_TYPES.REQUESTY, SITE_TYPES.OPENROUTER, SITE_TYPES.UNKNOWN])(
     "forwards only a credential owned by the Requesty draft (%s)",
     async (siteType) => {
       onboardRequestyAccount.mockImplementationOnce(
         async ({ accessToken, onCredentialCreated }) => {
-          expect(accessToken).toBe(siteType === "requesty" ? "" : undefined)
+          expect(accessToken).toBe(
+            siteType === SITE_TYPES.REQUESTY ? "entered-key" : undefined,
+          )
           onCredentialCreated("new-key")
           return {
             success: true,
@@ -118,10 +122,14 @@ describe("account detection onboarding outcomes", () => {
       )
       const { run, form } = setup(vi.fn())
       await act(() =>
-        run("https://app.requesty.ai", {
-          url: "https://app.requesty.ai",
-          siteType,
-        }),
+        run(
+          "https://app.requesty.ai",
+          {
+            url: "https://app.requesty.ai",
+            siteType,
+          },
+          "entered-key",
+        ),
       )
       expect(
         form.onManagementKeyCredentialCreated,

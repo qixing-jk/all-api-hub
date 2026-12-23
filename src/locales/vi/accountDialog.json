@@ -732,16 +732,25 @@
       "description": "Đề xuất dựa trên tín hiệu của trang web. Hãy xác nhận cấu hình thực tế trước khi lưu.",
       "title": "Đã nhận diện là {{siteType}}"
     },
+    "keepUnknown": "Chưa rõ (chế độ tương thích)",
     "mismatch": {
       "description": "Đã nhận diện {{detected}}, còn {{selected}} đang được chọn. Việc chọn loại không xác nhận trang web được hỗ trợ hay thiết lập thành công.",
       "title": "Lựa chọn thủ công khác với loại đã nhận diện"
     },
     "noResults": "Không tìm thấy loại trang web phù hợp.",
+    "notDetected": "Không nhận diện được loại trang. Bạn vẫn có thể lưu nhưng có thể không dùng được điểm danh tự động, quản lý khóa và danh sách mô hình.",
+    "notSelected": "Bạn có thể lưu ở chế độ tương thích. Hãy dò hoặc chọn loại trang để dùng thêm tính năng.",
+    "pending": "Chưa nhận diện · Chọn",
     "recommended": "Đề xuất dựa trên nhận diện trang web",
     "restoreDetectedType": "Khôi phục loại đã nhận diện",
+    "retryFailed": "Vẫn chưa nhận diện được. Trang có thể yêu cầu xác minh. Bạn có thể lưu hoặc chọn loại trang.",
+    "savedUnknown": "Đã lưu ở chế độ tương thích. Có thể không dùng được điểm danh tự động, quản lý khóa và danh sách mô hình.",
     "searchLabel": "Tìm loại trang web",
     "searchPlaceholder": "Tìm loại trang web theo tên hoặc ID",
-    "selected": "Lựa chọn hiện tại"
+    "selected": "Lựa chọn hiện tại",
+    "selectManually": "Chọn thủ công",
+    "unknownAria": "Chưa nhận diện loại trang. Chọn thủ công",
+    "unrecognized": "Chưa nhận diện"
   },
   "teamoRouterCredentials": {
     "apiKeyScope": "Hỗ trợ quản lý tài khoản và gọi mô hình, được ưu tiên cho các yêu cầu tài khoản. Nếu xác thực thất bại, có thể tiếp tục đọc dữ liệu bằng thông tin xác thực bảng điều khiển hợp lệ của cùng tài khoản. Hãy cập nhật API Key bị từ chối.",

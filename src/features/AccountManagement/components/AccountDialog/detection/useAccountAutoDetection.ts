@@ -15,6 +15,7 @@ import {
   AccountDetectionAttempts,
   type AccountDetectionAttempt,
 } from "~/features/AccountManagement/components/AccountDialog/detection/accountDetectionAttempts"
+import { resolveRequestyAccessToken } from "~/features/AccountManagement/components/AccountDialog/form/accountCredentialEvidence"
 import {
   type OpenRouterOnboardingStart,
   type useOpenRouterAccountOnboarding,
@@ -395,13 +396,10 @@ export function useAccountAutoDetection({
               (protectionBypassExecution) =>
                 requestyOnboarding
                   ? onboardRequestyAccount({
-                      accessToken:
-                        !credentialScope ||
-                        (isCanonicalRequestyUrl(credentialScope.url) &&
-                          credentialScope.siteType ===
-                            requestyOnboardingDefaults.siteType)
-                          ? accessToken
-                          : undefined,
+                      accessToken: resolveRequestyAccessToken(
+                        accessToken,
+                        credentialScope,
+                      ),
                       protectionBypassExecution,
                       onCredentialCreated: (credential) => {
                         if (!isCurrentAutoDetectRun()) {

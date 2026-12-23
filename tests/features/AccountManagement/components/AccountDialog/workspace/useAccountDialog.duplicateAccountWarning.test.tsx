@@ -22,6 +22,7 @@ const { mockOpenWithAccount, mockOpenDefaultTokenQuickCreateDialogForAccount } =
 vi.mock("~/lib/notify", () => ({
   default: {
     success: vi.fn(),
+    warning: vi.fn(),
     error: vi.fn(),
     loading: vi.fn(),
   },

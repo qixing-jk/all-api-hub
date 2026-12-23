@@ -117,6 +117,7 @@
       "ready": "待新增"
     },
     "title": "從書籤匯入帳號",
+    "unknownSummary_other": "其中 {{count}} 個帳號的網站類型未辨識，可在帳號清單篩選並補齊。",
     "untitledFolder": "未命名資料夾"
   },
   "bulk": {
@@ -264,7 +265,8 @@
     },
     "siteType": {
       "all": "全部站點類型",
-      "placeholder": "站點類型"
+      "placeholder": "站點類型",
+      "unknown": "未辨識 (unknown)"
     },
     "summary_other": "共 {{count}} 個帳號",
     "tagsAllLabel": "全部",
@@ -502,7 +504,9 @@
       "refreshHealthStatus": "點擊重新整理健康狀態",
       "siteType": "站點類型",
       "status": "狀態",
-      "unknown": "未知"
+      "unknown": "未知",
+      "unrecognized": "未辨識",
+      "unrecognizedTooltip": "網站類型未辨識（unknown）。自動簽到、金鑰管理等功能可能無法使用。點擊可重新辨識或手動選擇。"
     },
     "sortMenu": "排序方式",
     "toggleSortOrder": "切換正序/倒序"

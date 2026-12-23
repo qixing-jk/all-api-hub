@@ -195,6 +195,9 @@
       "shareSnapshotAccountDisabled": "Tài khoản đã bị vô hiệu hóa",
       "shareSnapshotNoEnabledAccounts": "Không có tài khoản nào đã bật để chia sẻ"
     },
+    "info": {
+      "siteTypeAutoResolved": "Đã tự động nhận diện {{name}} là {{siteType}}."
+    },
     "loading": {
       "refreshingAccount": "Đang làm mới {{accountName}}..."
     },
@@ -238,6 +241,8 @@
     "accessTokenRequired": "Vercel AI Gateway cần mã truy cập Vercel của nhóm sở hữu gateway."
   },
   "warnings": {
+    "accountSavedUnknown": "Đã lưu {{name}}. Chưa nhận diện được loại trang nên một số tính năng có thể không khả dụng.",
+    "accountSavedUnknownWithoutData": "Đã lưu {{name}}. Chưa nhận diện được loại trang và chưa lấy được số dư, hạn mức và mức sử dụng hôm nay. Hãy làm mới sau hoặc sửa tài khoản.",
     "accountSavedWithoutDataRefresh": "Tài khoản đã được lưu, nhưng không thể lấy số dư, hạn mức và lượng sử dụng hôm nay, các giá trị hiển thị hiện tại có thể là giá trị giữ chỗ. Vui lòng làm mới trong danh sách tài khoản sau.",
     "accountUpdatedWithoutDataRefresh": "Cấu hình tài khoản đã được lưu, nhưng không thể làm mới số dư, hạn mức và lượng sử dụng hôm nay mới nhất, dữ liệu hiển thị hiện tại có thể vẫn là dữ liệu cũ. Vui lòng làm mới trong danh sách tài khoản sau."
   },

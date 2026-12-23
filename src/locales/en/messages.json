@@ -197,6 +197,9 @@
       "shareSnapshotAccountDisabled": "This account is disabled",
       "shareSnapshotNoEnabledAccounts": "No enabled accounts to share"
     },
+    "info": {
+      "siteTypeAutoResolved": "Automatically identified {{name}} as {{siteType}}."
+    },
     "loading": {
       "refreshingAccount": "Refreshing {{accountName}}..."
     },
@@ -244,6 +247,8 @@
     "accessTokenRequired": "Vercel AI Gateway requires a Vercel access token for the team that owns the gateway."
   },
   "warnings": {
+    "accountSavedUnknown": "Saved {{name}}. The site type is unrecognized, so some features may be unavailable.",
+    "accountSavedUnknownWithoutData": "Saved {{name}}. The site type is unrecognized and balance, quota and usage data are unavailable. Refresh later or edit the account.",
     "accountSavedWithoutDataRefresh": "Account saved, but the latest balance, quota, and today's usage could not be fetched. The current values may be placeholders. Refresh this account later from the account list.",
     "accountUpdatedWithoutDataRefresh": "Account settings saved, but the latest balance, quota, and today's usage could not be refreshed. The current values may still be stale. Refresh this account later from the account list."
   },

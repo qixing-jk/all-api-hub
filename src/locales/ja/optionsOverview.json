@@ -19,6 +19,7 @@
       "addAccount": "アカウントを追加",
       "addProfile": "API 認証情報を追加",
       "editAccount": "アカウントを編集",
+      "filterUnknown": "未認識で絞り込む",
       "fixAccount": "アカウントを修正",
       "handleCheckIn": "チェックインを処理",
       "manageAccounts": "アカウントを管理",
@@ -76,8 +77,12 @@
       "title": "{{name}} のサイト種別が正しくない可能性があります"
     },
     "siteTypeUnknown": {
-      "description": "自動チェックインでこのサイトのプロトコルを判定できません。アカウントを編集して正しいサイト種別を選択するか、自動検出を再実行してください。",
-      "title": "{{name}} のサイト種別が不明です"
+      "description": "自動チェックインは有効ですが、プロトコルを判別できません。他の機能にも影響する場合があります。種別を再検出するか手動で選択してください。",
+      "info": "互換モードで保存済みです。キー管理やモデル一覧が使えない場合があります。再検出するか手動で選択してください。",
+      "title": "{{name}} のサイト種別が未認識です"
+    },
+    "siteTypeUnknownGroup": {
+      "title_other": "{{count}} 件のアカウントでサイト種別が未認識です"
     },
     "sortHint": "影響度順",
     "summary_other": "{{count}} 件の未処理",
