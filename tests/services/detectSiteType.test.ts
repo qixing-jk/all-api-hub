@@ -858,6 +858,51 @@ describe("detectSiteType", () => {
         },
       )
 
+      it.each([{ system_name: "One API" }, { rix_version_message: "6.5.17" }])(
+        "does not recover a failed title with redirected status data %o",
+        async (data) => {
+          server.use(
+            http.get("https://example.com", () =>
+              HttpResponse.text("unavailable", { status: 503 }),
+            ),
+            http.get("https://example.com/api/status", () =>
+              HttpResponse.redirect("https://other.example.com/status"),
+            ),
+            http.get("https://other.example.com/status", () =>
+              HttpResponse.json({ success: true, data }),
+            ),
+            http.get("https://example.com/api/user/self", () =>
+              HttpResponse.error(),
+            ),
+          )
+          await expect(
+            getAccountSiteType("https://example.com"),
+          ).rejects.toMatchObject({
+            statusCode: 503,
+          })
+        },
+      )
+
+      it.each([200, 503])(
+        "does not start an identity request when the draft changes during title lookup (%i)",
+        async (status) => {
+          let current = true
+          const identity = vi.fn(() => HttpResponse.error())
+          server.use(
+            http.get("https://example.com", () => {
+              current = false
+              return HttpResponse.html("<title>Portal</title>", { status })
+            }),
+            http.get("https://example.com/api/user/self", identity),
+          )
+          await expect(
+            getAccountSiteType("https://example.com", undefined, () => current),
+          ).resolves.toBe(SITE_TYPES.UNKNOWN)
+          expect(current).toBe(false)
+          expect(identity).not.toHaveBeenCalled()
+        },
+      )
+
       it("accepts the anonymous signature after a same-origin redirect", async () => {
         server.use(
           http.get("https://example.com", () => HttpResponse.error()),

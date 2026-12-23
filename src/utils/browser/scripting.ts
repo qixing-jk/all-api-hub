@@ -23,6 +23,7 @@ export async function executeIsolatedFunction<TArgs extends unknown[], TResult>(
 export async function injectContentScript(
   tabId: number,
   expectedUrl: string,
+  isCurrent?: () => boolean,
 ): Promise<boolean> {
   const expected = tryParseHttpUrl(expectedUrl)
   const scripting = browser.scripting
@@ -44,7 +45,7 @@ export async function injectContentScript(
         (script) => script.matches?.includes("<all_urls>") && script.js?.length,
       )?.js
     }
-    if (!files?.length) return false
+    if (!files?.length || isCurrent?.() === false) return false
     const results = await scripting.executeScript({ target: { tabId }, files })
     return results.length > 0 && results.every((result) => !result.error)
   } catch {

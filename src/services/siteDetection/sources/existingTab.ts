@@ -19,13 +19,16 @@ import {
 } from "./resultAssembly"
 
 /** Reads a reusable session without opening a temporary page for site detection. */
-export async function autoDetectFromExistingTab({
-  url,
-  isCurrent,
-  browserContext,
-  protectionBypassExecution,
-  diagnostics,
-}: ExistingTabAutoDetectRequest): Promise<AutoDetectResult | null> {
+export async function autoDetectFromExistingTab(
+  request: ExistingTabAutoDetectRequest,
+): Promise<AutoDetectResult | null> {
+  const {
+    url,
+    isCurrent,
+    browserContext,
+    protectionBypassExecution,
+    diagnostics,
+  } = request
   const candidateTabs = await getAccountBrowserSessionTabs(
     url,
     browserContext,
@@ -37,14 +40,18 @@ export async function autoDetectFromExistingTab({
   // An authorized title probe opens a temporary page, so keep reusable-tab
   // detection direct unless the site's protection prevents classification.
   try {
-    siteType = await getAccountSiteType(url)
+    siteType = await getAccountSiteType(url, undefined, isCurrent)
   } catch (error) {
     if (!protectionBypassExecution) throw error
     siteType = SITE_TYPES.UNKNOWN
   }
   if (isCurrent?.() === false) return null
   if (siteType === SITE_TYPES.UNKNOWN && protectionBypassExecution) {
-    siteType = await getAccountSiteType(url, protectionBypassExecution)
+    siteType = await getAccountSiteType(
+      url,
+      protectionBypassExecution,
+      isCurrent,
+    )
     if (isCurrent?.() === false) return null
   }
 
@@ -72,9 +79,7 @@ export async function autoDetectFromExistingTab({
             ? siteType
             : undefined,
     },
-    url,
-    protectionBypassExecution,
-    diagnostics,
+    request,
   )
   if (
     !result.success ||

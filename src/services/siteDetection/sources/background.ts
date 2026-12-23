@@ -128,7 +128,11 @@ export async function autoDetectViaBackground(
   )
 
   // 检测站点类型，避免在未知站点上下文中使用默认 API
-  const siteType = await getAccountSiteType(url, protectionBypassExecution)
+  const siteType = await getAccountSiteType(
+    url,
+    protectionBypassExecution,
+    request.isCurrent,
+  )
   if (request.isCurrent?.() === false) return { success: false }
 
   // 通过 Background 获取用户数据
@@ -137,12 +141,7 @@ export async function autoDetectViaBackground(
 
   // 组合用户数据和站点类型（公共逻辑）
   return withAutoDetectContext(
-    await combineUserDataAndSiteType(
-      userData,
-      url,
-      protectionBypassExecution,
-      diagnostics,
-    ),
+    await combineUserDataAndSiteType(userData, request),
     createAutoDetectContext({
       strategy: AUTO_DETECT_STRATEGIES.BackgroundTempContext,
       siteType,

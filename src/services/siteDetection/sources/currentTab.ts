@@ -118,7 +118,7 @@ async function getUserDataFromCurrentTab({
         PROTECTION_BYPASS_EXECUTION_KINDS.UserCommand &&
       protectionBypassExecution.command ===
         PROTECTION_BYPASS_USER_COMMANDS.DetectAccount &&
-      (await injectContentScript(tabId, url))
+      (await injectContentScript(tabId, url, isCurrent))
     ) {
       const { maxAttempts, delayMs } = SITE_TAB_REINJECT_RETRY_OPTIONS
       for (let attempt = 0; attempt < maxAttempts; attempt++) {
@@ -199,7 +199,11 @@ export async function autoDetectFromCurrentTab(
   logger.info("使用当前标签页方式", { url, tabId })
 
   // 检测站点类型，避免在未知站点上下文中使用默认 API
-  const siteType = await getAccountSiteType(url, protectionBypassExecution)
+  const siteType = await getAccountSiteType(
+    url,
+    protectionBypassExecution,
+    request.isCurrent,
+  )
   if (request.isCurrent?.() === false) return { success: false }
 
   // 从当前标签页获取用户数据
@@ -208,12 +212,7 @@ export async function autoDetectFromCurrentTab(
   if (request.isCurrent?.() === false) return { success: false }
 
   // 组合用户数据和站点类型（公共逻辑）
-  const result = await combineUserDataAndSiteType(
-    userData,
-    url,
-    protectionBypassExecution,
-    diagnostics,
-  )
+  const result = await combineUserDataAndSiteType(userData, request)
   const autoDetectContext = createAutoDetectContext({
     strategy:
       contentScriptUnavailable && !result.success

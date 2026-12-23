@@ -662,10 +662,13 @@ describe("autoDetectSmart", () => {
     expect(result.success).toBe(true)
     expect(mockGetAccountSiteType).not.toHaveBeenCalledWith(
       "https://example.invalid",
+      undefined,
+      undefined,
     )
     expect(mockGetAccountSiteType).toHaveBeenCalledWith(
       "https://example.invalid",
       testExecution,
+      undefined,
     )
     expect(browserAny.tabs.sendMessage).not.toHaveBeenCalled()
   })
@@ -724,12 +727,15 @@ describe("autoDetectSmart", () => {
       expect(mockGetAccountSiteType).toHaveBeenNthCalledWith(
         1,
         "https://example.invalid",
+        undefined,
+        undefined,
       )
       if (classification !== "direct") {
         expect(mockGetAccountSiteType).toHaveBeenNthCalledWith(
           2,
           "https://example.invalid",
           testExecution,
+          undefined,
         )
       }
     },
@@ -912,6 +918,8 @@ describe("autoDetectSmart", () => {
       expect(mockSendRuntimeMessage).not.toHaveBeenCalled()
       expect(mockGetAccountSiteType).toHaveBeenCalledWith(
         "https://example.invalid",
+        undefined,
+        undefined,
       )
     },
   )
@@ -1024,6 +1032,7 @@ describe("autoDetectSmart", () => {
       expect(mockGetAccountSiteType).toHaveBeenCalledWith(
         "https://example.invalid",
         testExecution,
+        undefined,
       )
     },
   )
@@ -2832,6 +2841,9 @@ describe("autoDetectSmart", () => {
       expect(mockGetAccountSiteType).toHaveBeenCalledTimes(
         route === "protected existing" ? 2 : 1,
       )
+      expect(mockGetAccountSiteType.mock.lastCall?.[2]).toEqual(
+        expect.any(Function),
+      )
       expect(mockReadAccountBrowserSessionFromTab).not.toHaveBeenCalled()
       if (route === "existing" || route === "protected existing")
         expect(browserAny.tabs.sendMessage).not.toHaveBeenCalled()
@@ -2842,44 +2854,53 @@ describe("autoDetectSmart", () => {
     },
   )
 
-  it("stops before retrying a session read if the draft changes during script injection", async () => {
-    const url = "https://example.invalid"
-    let current = true
-    mockGetActiveOrAllTabs.mockResolvedValue([{ id: 7, active: true, url }])
-    browserAny.tabs.get = vi.fn().mockResolvedValue({ id: 7, url })
-    browserAny.runtime = {
-      ...originalRuntime,
-      getManifest: () => ({
-        content_scripts: [
-          { matches: ["<all_urls>"], js: ["content-scripts/content.js"] },
-        ],
-      }),
-    }
-    browserAny.scripting = {
-      executeScript: vi.fn(async () => {
-        current = false
-        return [{ frameId: 0 }]
-      }),
-    }
-    mockIsMessageReceiverUnavailableError.mockReturnValue(true)
-    mockReadAccountBrowserSessionFromTab.mockImplementationOnce(
-      async (options) => {
-        options.onError?.(new Error("no receiver"))
-        return null
-      },
-    )
-    const result = await autoDetectSmartProduction(
-      url,
-      testExecution,
-      undefined,
-      () => current,
-    )
-    expect(current).toBe(false)
-    expect(result.success).toBe(false)
-    expect(mockReadAccountBrowserSessionFromTab).toHaveBeenCalledOnce()
-    expect(mockSendRuntimeMessage).not.toHaveBeenCalled()
-    expect(mockFetchUserInfo).not.toHaveBeenCalled()
-  })
+  it.each(["tab lookup", "script injection"])(
+    "stops before retrying a session read if the draft changes during %s",
+    async (stage) => {
+      const url = "https://example.invalid"
+      let current = true
+      mockGetActiveOrAllTabs.mockResolvedValue([{ id: 7, active: true, url }])
+      browserAny.tabs.get = vi.fn(async () => {
+        if (stage === "tab lookup") current = false
+        return { id: 7, url }
+      })
+      browserAny.runtime = {
+        ...originalRuntime,
+        getManifest: () => ({
+          content_scripts: [
+            { matches: ["<all_urls>"], js: ["content-scripts/content.js"] },
+          ],
+        }),
+      }
+      browserAny.scripting = {
+        executeScript: vi.fn(async () => {
+          current = false
+          return [{ frameId: 0 }]
+        }),
+      }
+      mockIsMessageReceiverUnavailableError.mockReturnValue(true)
+      mockReadAccountBrowserSessionFromTab.mockImplementationOnce(
+        async (options) => {
+          options.onError?.(new Error("no receiver"))
+          return null
+        },
+      )
+      const result = await autoDetectSmartProduction(
+        url,
+        testExecution,
+        undefined,
+        () => current,
+      )
+      expect(current).toBe(false)
+      expect(result.success).toBe(false)
+      expect(browserAny.scripting.executeScript).toHaveBeenCalledTimes(
+        stage === "tab lookup" ? 0 : 1,
+      )
+      expect(mockReadAccountBrowserSessionFromTab).toHaveBeenCalledOnce()
+      expect(mockSendRuntimeMessage).not.toHaveBeenCalled()
+      expect(mockFetchUserInfo).not.toHaveBeenCalled()
+    },
+  )
 
   it.each(["current", "background"])(
     "skips Cookie fallback when superseded during the %s session read",

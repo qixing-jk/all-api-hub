@@ -340,6 +340,8 @@ const SHELL_API_STATUS_AUXILIARY_FIELDS = [
 ] as const
 
 interface PublicSiteStatusSignals {
+  /** Only an observed API response can replace a failed title lookup. */
+  canRecoverTitle?: boolean
   /** Operator-configured brand, used by the shared title rules. */
   systemName?: string
   /** Whether the deployment reports the RixAPI licence signature. */
@@ -369,6 +371,7 @@ async function fetchPublicSiteStatusSignals(
   }
 
   const readSignals = async (attempt?: ProtectionBypassExecution) => {
+    let observedStatus = false
     const siteStatus = await readPublicSiteStatus(
       bindApiTransportRequest(
         {
@@ -380,6 +383,7 @@ async function fetchPublicSiteStatusSignals(
         API_DIRECT_REQUEST_REASONS.CallerManaged,
       ),
       (response) => {
+        observedStatus = true
         // A signed error can identify the protocol even when decoding throws.
         fallback.identifiesNewApi ||= hasNewApiSignature(response)
       },
@@ -398,6 +402,7 @@ async function fetchPublicSiteStatusSignals(
 
     return {
       ...(systemName ? { systemName } : {}),
+      canRecoverTitle: observedStatus,
       identifiesNewApi: fallback.identifiesNewApi,
       identifiesRixApi: RIX_API_STATUS_SIGNATURE_FIELDS.some((field) =>
         Object.hasOwn(siteStatus, field),
@@ -469,6 +474,7 @@ function detectAccountSiteTypeFromDomain(url: string): AccountSiteType {
 export const getAccountSiteType = async (
   url: string,
   protectionBypassExecution?: ProtectionBypassExecution,
+  isCurrent?: () => boolean,
 ): Promise<AccountSiteType> => {
   if (isAnyRouterConsole(url)) return SITE_TYPES.NEW_API
 
@@ -511,14 +517,21 @@ export const getAccountSiteType = async (
     statusRead,
   ])
 
-  if (publicSiteStatus.identifiesRixApi) {
+  if (isCurrent?.() === false) return SITE_TYPES.UNKNOWN
+  // Preserve the existing title and Shell paths. A redirected status body
+  // cannot supply new evidence when the original site's title failed.
+  const useStatusBody =
+    "value" in title ||
+    publicSiteStatus.identifiesShellApi ||
+    publicSiteStatus.canRecoverTitle
+  if (useStatusBody && publicSiteStatus.identifiesRixApi) {
     return publicSiteStatus.identifiesShellApi
       ? SITE_TYPES.UNKNOWN
       : SITE_TYPES.RIX_API
   }
 
   const identifyingTextSiteType = matchFirstIdentifyingText(
-    publicSiteStatus.systemName,
+    useStatusBody ? publicSiteStatus.systemName : undefined,
     "value" in title ? title.value : undefined,
   )
   if (publicSiteStatus.identifiesShellApi) {
