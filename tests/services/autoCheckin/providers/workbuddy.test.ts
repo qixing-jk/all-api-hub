@@ -613,6 +613,106 @@ describe("WorkBuddy daily credits", () => {
     expect(globalThis.fetch).toHaveBeenCalledTimes(1)
   })
 
+  it.each(["saved", "browser", "/v2", new URL(claimUrl).pathname])(
+    "keeps verified session parts and URL-specific cookies through the claim (%s)",
+    async (mode) => {
+      const login = (await browser.cookies.getAll({}))[0]!
+      const tail = { ...login, name: "session_2", value: "own" }
+      vi.mocked(browser.cookies.getAll).mockResolvedValue([
+        login,
+        tail,
+        { ...login, name: "feature", value: "wanted", path: "/v2" },
+        ...(mode.startsWith("/")
+          ? [{ ...tail, value: "other", path: mode }]
+          : []),
+      ])
+      const saved = "session=saved; session_2=saved-tail"
+      const verified =
+        mode === "saved" ? saved : "session=browser-account; session_2=own"
+      const billing = mode === "saved" ? saved : "feature=wanted; " + verified
+      const requests: [string, string | null][] = []
+      server.use(
+        http.all(origin + "/*", ({ request }) => {
+          requests.push([request.url, request.headers.get("cookie")])
+          if (request.url === identity)
+            return ok({ uid: "009", type: "personal" })
+          if (request.url === statusUrl) return ok(status)
+          return ok({ credit: 125 })
+        }),
+      )
+      await executeSelectedCheckIn({
+        account:
+          mode === "saved"
+            ? { ...account, cookieAuth: { sessionCookie: saved } }
+            : account,
+        globalAutomaticExecutionEnabled: true,
+        context,
+      })
+      expect(requests).toEqual([
+        [identity, verified],
+        [statusUrl, billing],
+        [identity, verified],
+        [claimUrl, billing],
+      ])
+    },
+  )
+
+  it("stops before a claim when the verified split login is out of scope despite an identical first part", async () => {
+    const login = (await browser.cookies.getAll({}))[0]!
+    const tail = { ...login, name: "session_2" }
+    const claim = vi.fn(() => ok({ credit: 125 }))
+    server.use(
+      http.post(statusUrl, () => {
+        // The next operation must bind the claim to its own identity GET.
+        vi.mocked(browser.cookies.getAll).mockResolvedValue([
+          { ...login, path: "/console" },
+          { ...tail, path: "/console", value: "own" },
+          { ...login, path: "/v2" },
+          { ...tail, path: "/v2", value: "other" },
+        ])
+        return ok(status)
+      }),
+      http.post(claimUrl, claim),
+    )
+    const result = await run()
+    expect(result).toMatchObject({ result: { status: "failed" } })
+    expect(claim).not.toHaveBeenCalled()
+    expect(vi.mocked(globalThis.fetch).mock.calls.map(([url]) => url)).toEqual([
+      identity,
+      statusUrl,
+      identity,
+      identity,
+    ])
+  })
+
+  it("rejects two split logins sharing the same first part at identity verification", async () => {
+    const login = (await browser.cookies.getAll({}))[0]!
+    const tail = { ...login, name: "session_2", value: "own" }
+    vi.mocked(browser.cookies.getAll).mockResolvedValue([
+      login,
+      tail,
+      { ...login, path: "/console" },
+      { ...tail, path: "/console", value: "other" },
+    ])
+    await run()
+    expect(globalThis.fetch).not.toHaveBeenCalled()
+  })
+
+  it("keeps identical single-part logins usable across paths", async () => {
+    const login = (await browser.cookies.getAll({}))[0]!
+    vi.mocked(browser.cookies.getAll).mockResolvedValue([
+      login,
+      { ...login, path: "/v2" },
+    ])
+    const claim = vi.fn(() => ok({ credit: 125 }))
+    server.use(
+      http.post(statusUrl, () => ok(status)),
+      http.post(claimUrl, claim),
+    )
+    await run()
+    expect(claim).toHaveBeenCalledOnce()
+  })
+
   it("rejects a Cookie switch between admission and submission", async () => {
     const claim = vi.fn(() => ok({ credit: 100 }))
     server.use(

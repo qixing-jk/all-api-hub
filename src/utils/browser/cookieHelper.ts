@@ -206,6 +206,20 @@ export async function getCookieHeaderForUrl(
   return result.header
 }
 
+/** Numbered login cookies belong to the same browser scope as their first part. */
+export function sameCookieScope(
+  login: browser.cookies.Cookie,
+  cookie: browser.cookies.Cookie,
+) {
+  return (
+    login.domain === cookie.domain &&
+    login.path === cookie.path &&
+    login.storeId === cookie.storeId &&
+    login.firstPartyDomain === cookie.firstPartyDomain &&
+    JSON.stringify(login.partitionKey) === JSON.stringify(cookie.partitionKey)
+  )
+}
+
 /** Match the last value per name used by parseCookieHeader before scope metadata is lost. */
 function filterSessionCookies(
   cookies: browser.cookies.Cookie[],
@@ -224,14 +238,7 @@ function filterSessionCookies(
     if (!isSessionCookieName(cookie.name) || logins.has(cookie.name))
       return true
     const login = logins.get(cookie.name.slice(0, cookie.name.indexOf("_")))
-    return (
-      login &&
-      login.domain === cookie.domain &&
-      login.path === cookie.path &&
-      login.storeId === cookie.storeId &&
-      login.firstPartyDomain === cookie.firstPartyDomain &&
-      JSON.stringify(login.partitionKey) === JSON.stringify(cookie.partitionKey)
-    )
+    return login && sameCookieScope(login, cookie)
   })
 }
 

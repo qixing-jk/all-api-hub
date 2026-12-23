@@ -163,6 +163,26 @@ describe("WorkBuddy personal console", () => {
     },
   )
 
+  it("keeps the verified session on refresh without billing-only login fragments", async () => {
+    const login = (await browser.cookies.getAll({}))[0]!
+    const tail = { ...login, name: "session_2", value: "own" }
+    vi.mocked(browser.cookies.getAll).mockResolvedValue([
+      login,
+      tail,
+      { ...tail, value: "other", path: "/billing" },
+      { ...login, name: "locale", value: "zh", path: "/billing" },
+    ])
+    const seen: (string | null)[] = []
+    server.use(
+      http.post(summary, ({ request }) => {
+        seen.push(request.headers.get("cookie"))
+        return ok({ TotalCredits: 42 })
+      }),
+    )
+    expect(await refresh()).toMatchObject({ success: true })
+    expect(seen).toEqual(["locale=zh; session=browser-account; session_2=own"])
+  })
+
   it("reports the total if the package query fails", async () => {
     server.use(
       http.post(summary, () =>
