@@ -176,6 +176,7 @@ async function runRefreshAttempt(
   const balanceGeneration = await accountMutations.beginBalanceRefresh(
     id,
     account,
+    { requireEnabled: options?.allowDisabled !== true },
   )
   if (balanceGeneration === null) return skipChangedAccount(account)
   let result: RefreshAccountResult

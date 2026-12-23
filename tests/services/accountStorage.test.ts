@@ -5316,6 +5316,28 @@ describe("accountStorage core behaviors", () => {
     },
   )
 
+  it.each([SITE_TYPES.UNKNOWN, SITE_TYPES.NEW_API])(
+    "skips adapter requests when disabled during detection returning %s",
+    async (detectedType) => {
+      const account = createAccount({
+        id: "disabled-during-detection",
+        site_url: "https://detect.example.invalid",
+        site_type: SITE_TYPES.UNKNOWN,
+      })
+      seedStorage([account])
+      mockGetAccountSiteType.mockImplementationOnce(async () => {
+        await accountStorage.setAccountDisabled(account.id, true)
+        return detectedType
+      })
+      const result = await accountStorage.refreshAccount(account.id, true)
+      expect(mockRefreshAccountData).not.toHaveBeenCalled()
+      expect(result?.refreshed).toBe(false)
+      expect((await accountStorage.getAccountById(account.id))?.disabled).toBe(
+        true,
+      )
+    },
+  )
+
   it("does not start a financial request when detected identity cannot be persisted", async () => {
     const account = createAccount({
       id: "detected-metadata-write-failure",

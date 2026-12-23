@@ -308,11 +308,14 @@ class AccountMutations {
   async beginBalanceRefresh(
     id: string,
     requestSnapshot: SiteAccount,
+    options?: { requireEnabled: boolean },
   ): Promise<number | null> {
     return accountConfigStore.runExclusive(async (transaction) => {
       const config = await transaction.read()
       const account = config.accounts.find((item) => item.id === id)
       if (!account) return null
+      // The account can be disabled while site detection is in flight.
+      if (options?.requireEnabled && account.disabled) return null
       if (!hasSameAccountRequestIdentity(account, requestSnapshot)) return null
       const generation = await transaction.reserveFinancialGeneration(config)
       account.balanceRefreshGeneration = generation

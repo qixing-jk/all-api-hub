@@ -23,6 +23,7 @@ import { accountQueries } from "~/services/accounts/accountStorage/accountQuerie
 import { accountRefresh } from "~/services/accounts/accountStorage/accountRefresh"
 import { validateAndSaveAccount } from "~/services/accounts/editing/accountCreation"
 import { validateAndUpdateAccount } from "~/services/accounts/editing/accountUpdate"
+import { ACCOUNT_REFRESH_SKIP_REASONS } from "~/services/accounts/refresh/constants"
 import {
   PRODUCT_ANALYTICS_ACTION_IDS,
   PRODUCT_ANALYTICS_RESULTS,
@@ -60,8 +61,12 @@ async function readResolvedType(
   accountId: string,
   result: Awaited<ReturnType<typeof accountRefresh.refreshAccount>>,
 ) {
+  // An identity rejection returns the original request snapshot.
   const account =
-    result?.account ?? (await accountQueries.getAccountById(accountId))
+    result?.account &&
+    result.skippedReason !== ACCOUNT_REFRESH_SKIP_REASONS.AccountIdentityChanged
+      ? result.account
+      : await accountQueries.getAccountById(accountId)
   return account?.site_type && !isUnknownAccountSiteType(account.site_type)
     ? getAccountSiteTypeDisplayName(account.site_type)
     : undefined
@@ -443,6 +448,9 @@ export function useAccountDialogSaveWorkflow({
                               savedAccountId,
                               true,
                               {
+                                ...(unknown && {
+                                  discoverCheckInAfterSave: true,
+                                }),
                                 tempWindowRequestSource,
                                 protectionBypassExecution,
                               },

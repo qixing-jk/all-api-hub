@@ -14,6 +14,7 @@ import {
   createAccountKeyResourceCreatedRuntimeSecret,
   createUnattributedAccountCreatedRuntimeSecret,
 } from "~/services/accounts/keys/createdRuntimeSecret"
+import { ACCOUNT_REFRESH_SKIP_REASONS } from "~/services/accounts/refresh/constants"
 import { AccountKeyResourceError } from "~/services/apiAdapters/contracts/accountKeyResource"
 import type { NewApiToken } from "~/services/apiService/newApiFamily/tokenTypes"
 import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
@@ -593,6 +594,55 @@ describe("useAccountDialog save and auto-config flows", () => {
     )
   })
 
+  it.each(["identity changed", "balance unavailable"])(
+    "reads the saved correction after the initial refresh (%s)",
+    async (reason) => {
+      const result = await prepareUnknownAccountDraft()
+      vi.mocked(accountStorage.refreshAccount).mockResolvedValueOnce(
+        reason === "balance unavailable"
+          ? null
+          : {
+              account: buildSiteAccount({ site_type: SITE_TYPES.UNKNOWN }),
+              skippedReason:
+                ACCOUNT_REFRESH_SKIP_REASONS.AccountIdentityChanged,
+              refreshed: false,
+            },
+      )
+      vi.spyOn(accountStorage, "getAccountById").mockResolvedValue(
+        buildSiteAccount({ site_type: SITE_TYPES.NEW_API }),
+      )
+      await act(async () => {
+        await result.current.handlers.handleSaveAccount()
+      })
+      expect(toast.info).toHaveBeenCalledWith(
+        "messages:toast.info.siteTypeResolved",
+        expect.anything(),
+      )
+    },
+  )
+
+  it("does not announce a superseded type from a rejected retry", async () => {
+    const result = await prepareUnknownAccountDraft()
+    const current = buildSiteAccount({ site_type: SITE_TYPES.UNKNOWN })
+    vi.mocked(accountStorage.refreshAccount)
+      .mockResolvedValueOnce({ account: current, refreshed: false })
+      .mockResolvedValueOnce({
+        account: buildSiteAccount({ site_type: SITE_TYPES.NEW_API }),
+        skippedReason: ACCOUNT_REFRESH_SKIP_REASONS.AccountIdentityChanged,
+        refreshed: false,
+      })
+    vi.spyOn(accountStorage, "getAccountById").mockResolvedValue(current)
+    await act(async () => {
+      await result.current.handlers.handleSaveAccount()
+      await vi.mocked(toast.warning).mock.calls[0]?.[1]?.action?.onClick()
+    })
+    expect(toast.info).toHaveBeenCalledWith(
+      "accountDialog:siteTypeSelector.savedUnknown",
+      expect.anything(),
+    )
+    expect(mockSendRuntimeMessage).not.toHaveBeenCalled()
+  })
+
   it("publishes the current type after retry without assuming how it was established", async () => {
     const result = await prepareUnknownAccountDraft()
     vi.mocked(accountStorage.refreshAccount)
@@ -611,6 +661,12 @@ describe("useAccountDialog save and auto-config flows", () => {
     await act(async () => {
       await vi.mocked(toast.warning).mock.calls[0]?.[1]?.action?.onClick()
     })
+    expect(accountStorage.refreshAccount).toHaveBeenNthCalledWith(
+      2,
+      "saved-account-id",
+      true,
+      expect.objectContaining({ discoverCheckInAfterSave: true }),
+    )
     expect(mockSendRuntimeMessage).toHaveBeenCalledWith(
       {
         action: RuntimeActionIds.AccountRefreshCompleted,
