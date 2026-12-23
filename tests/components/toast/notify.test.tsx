@@ -62,24 +62,34 @@ afterEach(async () => {
 })
 
 describe("notification facade", () => {
-  it("shows an attributed reminder with separate verification and settings actions", async () => {
-    const verify = vi.fn()
-    const settings = vi.fn()
-    render(<ThemeAwareToaster />)
-    act(() => {
-      notify.info("Complete verification to continue", {
-        title: "All API Hub · Verification reminder",
-        action: { label: "Open verification", onClick: verify },
-        secondaryAction: { label: "Reminder settings", onClick: settings },
+  it.each([true, false])(
+    "shows an attributed reminder with independent verification and settings actions (banner %s)",
+    async (banner) => {
+      const verify = vi.fn()
+      const settings = vi.fn()
+      render(<ThemeAwareToaster />)
+      act(() => {
+        notify.info("Complete verification to continue", {
+          banner,
+          title: "All API Hub · Verification reminder",
+          action: { label: "Open verification", onClick: verify },
+          secondaryAction: { label: "Reminder settings", onClick: settings },
+        })
       })
-    })
-    expect(
-      screen.getByText("All API Hub · Verification reminder"),
-    ).toBeVisible()
-    fireEvent.click(screen.getByRole("button", { name: "Reminder settings" }))
-    await waitFor(() => expect(settings).toHaveBeenCalledTimes(1))
-    expect(verify).not.toHaveBeenCalled()
-  })
+      expect(
+        screen.getByText("All API Hub · Verification reminder"),
+      ).toBeVisible()
+      const settingsButton = screen.getByRole("button", {
+        name: "Reminder settings",
+      })
+      expect(settingsButton).toHaveClass(
+        banner ? "underline" : "text-muted-foreground",
+      )
+      fireEvent.click(settingsButton)
+      await waitFor(() => expect(settings).toHaveBeenCalledTimes(1))
+      expect(verify).not.toHaveBeenCalled()
+    },
+  )
   it("distinguishes primary and secondary action styles and isolates pending state", async () => {
     let resolveAction: () => void = () => {}
     const verifyPromise = new Promise<void>((resolve) => {

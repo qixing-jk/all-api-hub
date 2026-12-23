@@ -3,6 +3,12 @@ import {
   ACCOUNT_LOGIN_PROVIDERS,
 } from "~/constants/accountLogin"
 
+/** Shared by discovery, signed URL construction and browser navigation checks. */
+export const LINUX_DO_OAUTH = {
+  origin: "https://connect.linux.do",
+  path: "/oauth2/authorize",
+} as const
+
 /** Provider protocols actually implemented by the New API OAuth transport. */
 export const NEW_API_OAUTH_PROVIDERS = {
   Github: "github",

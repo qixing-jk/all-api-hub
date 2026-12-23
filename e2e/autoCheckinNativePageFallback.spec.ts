@@ -937,10 +937,6 @@ for (const { order, captcha, discover } of [
       nativePagePath,
     )
     const runs: Promise<unknown>[] = []
-    let markManualPending!: () => void
-    const manualPending = new Promise<void>((resolve) => {
-      markManualPending = resolve
-    })
     try {
       await stubLlmMetadataIndex(context)
       if (captcha === CAPTCHA.TurnstileAuto) {
@@ -1043,21 +1039,14 @@ for (const { order, captcha, discover } of [
             scope.__concurrentCheckinEntered = true
         }
       }, NATIVE_ACCOUNT_ID)
+      const button = page.getByTestId(
+        BASIC_SETTINGS_TEST_IDS.autoCheckinRunNowButton,
+      )
       const run = async (type: string) => {
         if (type === AutoCheckinMessageTypes.RunNow) {
           // The UI owns the user-command lease needed for CAPTCHA/login recovery.
-          const button = page.getByTestId(
-            BASIC_SETTINGS_TEST_IDS.autoCheckinRunNowButton,
-          )
           await button.click()
           await expect(button).toBeDisabled()
-          markManualPending()
-          await expect(button).toBeEnabled({
-            timeout:
-              captcha === CAPTCHA.TurnstileAuto || isCap
-                ? CHECKIN_BUTTON_WAIT_MS.WithVerification
-                : CHECKIN_BUTTON_WAIT_MS.Default,
-          })
         } else {
           const response = await sendTypedRuntimeMessageFromPage(page, type)
           expect(response).toMatchObject({ success: true })
@@ -1075,11 +1064,19 @@ for (const { order, captcha, discover } of [
           ),
         )
         .toBe(true)
-      await manualPending
+      await runs[triggers.indexOf(AutoCheckinMessageTypes.RunNow)]
       // The second command has joined account execution while the first POST
       // is held, and the manual UI has entered its pending state.
       releasePost()
       await Promise.all(runs)
+      // Check UI recovery after the daily caller confirms the shared work
+      // finished. The held POST, discovery and CAPTCHA are not UI latency.
+      await expect(button).toBeEnabled({
+        timeout:
+          captcha === CAPTCHA.TurnstileAuto || isCap
+            ? CHECKIN_BUTTON_WAIT_MS.WithVerification
+            : CHECKIN_BUTTON_WAIT_MS.Default,
+      })
       if (isCap) {
         const result = page
           .getByRole("row")

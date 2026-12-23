@@ -11,6 +11,7 @@ import type { ResultsTableActionsProps } from "~/features/AutoCheckin/results/Re
 import ResultsTableRowActions from "~/features/AutoCheckin/results/ResultsTableRowActions"
 import ResultStatusBadge from "~/features/AutoCheckin/results/ResultStatusBadge"
 import {
+  authorizationVerificationParams,
   AUTO_CHECKIN_TROUBLESHOOTING_HINT_KEYS,
   getAutoCheckinResultMessage,
   resolveAutoCheckinTroubleshootingHintKey,
@@ -20,6 +21,7 @@ import { AUTO_CHECKIN_TARGET_IDS } from "~/features/BasicSettings/components/tab
 import { ProtectionBypassHistoryLink } from "~/features/ProtectionBypass/components/ProtectionBypassHistoryLink"
 import { cn } from "~/lib/utils"
 import { resolveSelectedCheckInMethod } from "~/services/checkin/autoCheckin/discovery/inspection"
+import { isAgentRouterAuthorizationFailure } from "~/services/checkin/autoCheckin/execution/resultPolicy"
 import { supportsCheckInWebAssist } from "~/services/checkin/autoCheckin/providers/registry"
 import type { SiteTypeMismatch } from "~/services/siteDetection/siteTypeMismatch"
 import type { CurrencyType, DisplaySiteData } from "~/types"
@@ -52,8 +54,10 @@ export default function ResultsTableRow({
   ...actionProps
 }: ResultsTableRowProps) {
   const { t } = useTranslation(["autoCheckin", "account", "accountDialog"])
+  const authorizationFailure = isAgentRouterAuthorizationFailure(result)
   const message = getAutoCheckinResultMessage(t, result)
   const troubleshootingHintKey = resolveAutoCheckinTroubleshootingHintKey({
+    methodId: result.methodId,
     status: result.status,
     reasonCode: result.reasonCode,
     messageKey: result.messageKey,
@@ -71,6 +75,8 @@ export default function ResultsTableRow({
   const shouldRecommendWebAssist =
     offerManualRecovery &&
     result.status === CHECKIN_RESULT_STATUS.FAILED &&
+    troubleshootingHintKey !==
+      AUTO_CHECKIN_TROUBLESHOOTING_HINT_KEYS.oauthVerification &&
     account.checkIn.continueWhenVerificationRequired === undefined &&
     globalWebAssistEnabled !== true
 
@@ -80,6 +86,16 @@ export default function ResultsTableRow({
     // Keys stay literal at the t() call: the i18n extractor only sees literal
     // arguments, so a hint translated through its constant alone would be pruned.
     switch (hintKey) {
+      case AUTO_CHECKIN_TROUBLESHOOTING_HINT_KEYS.oauthVerification:
+        return t("execution.hints.oauthVerification", result.messageParams)
+      case AUTO_CHECKIN_TROUBLESHOOTING_HINT_KEYS.authorizationVerification:
+        return t(
+          "execution.hints.authorizationVerification",
+          authorizationVerificationParams(
+            result.messageKey,
+            result.messageParams,
+          ),
+        )
       case AUTO_CHECKIN_TROUBLESHOOTING_HINT_KEYS.invalidAccessToken:
         return t("execution.hints.invalidAccessToken")
       case AUTO_CHECKIN_TROUBLESHOOTING_HINT_KEYS.manualVerificationRequired:
@@ -109,7 +125,12 @@ export default function ResultsTableRow({
         />
       </TableCell>
       {/* Preserve word widths in table-auto despite the document's inherited overflow-wrap. */}
-      <TableCell className="px-2 py-density-3 text-sm wrap-break-word [&_svg]:shrink-0 [@container(min-width:48rem)]:px-4 [@container(min-width:56rem)]:whitespace-nowrap [@container(min-width:64rem)]:px-6">
+      <TableCell
+        className={cn(
+          "px-2 py-density-3 text-sm wrap-break-word [&_svg]:shrink-0 [@container(min-width:48rem)]:px-4 [@container(min-width:56rem)]:whitespace-nowrap [@container(min-width:64rem)]:px-6",
+          authorizationFailure && "whitespace-nowrap",
+        )}
+      >
         <ResultStatusBadge status={result.status} />
       </TableCell>
       <TableCell className="col-span-full row-start-2 px-4 pt-0 pb-density-3 text-sm wrap-anywhere text-muted-foreground [@container(min-width:48rem)]:min-w-56 [@container(min-width:48rem)]:pt-density-3 [@container(min-width:64rem)]:px-6">
@@ -137,6 +158,7 @@ export default function ResultsTableRow({
                 AUTO_CHECKIN_SKIP_REASON.LOGIN_PROVIDER_REQUIRED) && (
               <AccountCredentialRecoveryGuidance
                 account={account}
+                actionOnly={authorizationFailure}
                 failure
                 checkInMethodId={
                   resolveSelectedCheckInMethod({
@@ -149,7 +171,9 @@ export default function ResultsTableRow({
               />
             )}
           {(troubleshootingHintKey ===
-            AUTO_CHECKIN_TROUBLESHOOTING_HINT_KEYS.manualVerificationRequired ||
+            AUTO_CHECKIN_TROUBLESHOOTING_HINT_KEYS.authorizationVerification ||
+            troubleshootingHintKey ===
+              AUTO_CHECKIN_TROUBLESHOOTING_HINT_KEYS.manualVerificationRequired ||
             troubleshootingHintKey ===
               AUTO_CHECKIN_TROUBLESHOOTING_HINT_KEYS.noTabWithId) && (
             <ProtectionBypassHistoryLink
@@ -187,6 +211,7 @@ export default function ResultsTableRow({
       <TableCell
         className={cn(
           "sticky right-0 w-20 min-w-20 border-l border-border bg-card px-3 py-density-3 text-sm text-muted-foreground group-hover:bg-surface-subtle dark:bg-background dark:group-hover:bg-card",
+          authorizationFailure && "[@container(max-width:47.999rem)]:px-1",
           Z_INDEX.tableStickyCell,
         )}
       >

@@ -41,7 +41,7 @@ features:
   - title: "🚀 Web Capture & One-Click Export"
     details: "Quickly find Base URLs or API Keys on web pages and export them to popular AI clients with one click."
   - title: "🛠️ Popular AI Gateway Support"
-    details: "Manage CLIProxyAPI, New API, Sub2API, AxonHub, Claude Code Hub, Octopus, Veloera, and DoneHub in one place; quickly add site configurations from saved accounts or API credentials, with model sync and redirects where supported."
+    details: "Manage OmniRoute, CLIProxyAPI, New API, Magpie, Sub2API, gpt-load, AxonHub, Claude Code Hub, Octopus, Veloera, and DoneHub in one place; quickly add site configurations from saved accounts or API credentials, with model sync and redirects where supported."
   - title: "🔐 Local-First Storage & Auto-Sync"
     details: "Data stays in your browser by default; enable encrypted WebDAV auto-sync to keep it safely synchronized across devices and continue where you left off after switching computers."
 
@@ -78,9 +78,9 @@ In the AI era, many of us keep multiple relay-site accounts to save money or try
 
 No matter which architecture you use, there is a good chance we support it:
 
-- **Account-site compatible architectures**: New API, One API, Sub2API, One-Hub, Veloera, Done-Hub, and more.
+- **Account-site compatible architectures**: New API, Sub2API, One API, one-hub, Veloera, DoneHub, and more.
 - **Specialized account platforms and compatible implementations**: [OpenRouter](https://openrouter.ai/), [AnyRouter](https://anyrouter.top/register?aff=tDKX), [AgentRouter](https://agentrouter.org/register?aff=TUX6), [AIHubMix](https://aihubmix.com/?aff=W3DN), Super-API, v-api, Neo-API, and more.
-- **Self-hosted admin backends**: CLIProxyAPI, New API, Sub2API, AxonHub, Claude Code Hub, Octopus, Veloera, DoneHub, and more, for backend management, with migration and model sync where supported.
+- **Self-hosted admin backends**: OmniRoute, CLIProxyAPI, New API, Magpie, Sub2API, gpt-load, AxonHub, Claude Code Hub, Octopus, Veloera, DoneHub, and more, for backend management, with migration and model sync where supported.
 
 > If you use Safari on macOS, read the [Safari Installation Guide](./safari-install.md) first.
 > If you use QQ Browser, 360 Browser, Brave, Vivaldi, Opera, or similar browsers, read the [Other Browser Installation Guide](./other-browser-install.md).
@@ -165,7 +165,7 @@ Thank you to all our sponsors for supporting the project's long-term feature dev
 <div class="readme-sponsor">
   <div class="readme-sponsor-logo">
     <a href="https://kejicode.com/register?aff=ALLAPIHUB26">
-      <img src="../../../resources/partners/kejicode.png" alt="KejiCode">
+      <img class="sponsor-logo-small" src="../../../resources/partners/kejicode.png" alt="KejiCode">
     </a>
   </div>
   <p class="readme-sponsor-copy">

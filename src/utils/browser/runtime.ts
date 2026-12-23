@@ -10,6 +10,26 @@ export function getExtensionURL(path: string): string {
   return browser.runtime.getURL(path)
 }
 
+/** Connect an extension document to a background operation for its lifetime. */
+export function connectRuntime(name: string) {
+  return browser.runtime.connect({ name })
+}
+
+/** Accept only our own extension documents, never a website content script. */
+export function onExtensionPageConnect(
+  name: string,
+  listener: (port: browser.runtime.Port) => void,
+) {
+  browser.runtime.onConnect?.addListener((port) => {
+    if (port.name !== name) return
+    if (!port.sender?.url?.startsWith(getExtensionURL(""))) {
+      port.disconnect()
+      return
+    }
+    listener(port)
+  })
+}
+
 /**
  * Returns the current extension runtime id when available.
  */

@@ -8,6 +8,10 @@
 
 **One-stop management for New API-compatible relay accounts: balances, usage, model prices, check-ins, API credentials, in-page testing, and channel/model sync & redirects**
 
+<a href="https://trendshift.io/repositories/15744">
+  <img src="https://trendshift.io/api/badge/repositories/15744" alt="qixing-jk/all-api-hub | Trendshift" width="250" height="55">
+</a>
+
 <p align="center">
 <a href="https://chromewebstore.google.com/detail/lapnciffpekdengooeolaienkeoilfeo">
   <img alt="Chrome Web Store" src="https://img.shields.io/chrome-web-store/v/lapnciffpekdengooeolaienkeoilfeo?label=Chrome&logo=googlechrome&style=flat">
@@ -63,50 +67,53 @@ But once you have multiple accounts, management quickly becomes painful:
 
 ### 📊 All Your AI Assets in One View
 
-- **Unified Relay Account Dashboard**: Manage multiple AI relay accounts in one place and review balances, usage, and account status without signing in to each site.
-- **API Credential Library**: No site account required—bring Base URLs and API Keys shared by others or collected over time together, then check balances, view models, test connections, or export whenever needed.
-- **Usage & Trend Analytics**: Track balance changes and view charts by site, account, and model to understand where your credits go.
+- **Unified Relay Account Dashboard**: Check balances, usage, and account status without signing in to each site separately.
+- **API Credential Library**: With just a base URL and API key, check your balance, browse models, test the connection, or export a configuration. Track remaining Coding Plan quotas and reset times without adding a site account.
+- **Usage & Trend Analytics**: Track balance trends and break down costs and token usage by account, model, and key. See which models cost the most or have the most slow requests.
 
 ### 💰 Price Comparison & Auto Check-In
 
-- **Cross-Site Model Price Comparison**: Compare the effective price of the same model across sites and quickly find a better-value endpoint.
-- **Multi-Site Auto Check-In**: Check in to supported sites with one click or on a schedule, collect rewards automatically, and skip daily logins.
+- **Cross-Site Model Price Comparison**: Compare prices for the same model across sites in a common currency and estimate costs for your use case to find the best rate.
+- **Multi-Site Auto Check-In**: Claim daily rewards across sites with one click or on a schedule. Review the results and see which accounts still need attention.
 
 ### 🚀 Quick Capture & Client Integration
 
+- **API Key Management**: Search, create, and edit API keys across sites from one place. Check multiple accounts at once to find groups without a usable key and create missing keys automatically on supported sites.
 - **Quick Web Capture**: Find Base URLs and API Keys on a page, test them immediately, and save them to your credential library with less copying and tab switching.
-- **One-Click Client Export**: Send credentials to CC Switch, Cherry Studio, Claude Code Router, Kilo Code, Roo Code, Kelivo, AI Toolbox, Cursor++, and other [supported export tools](https://all-api-hub.qixing1217.top/en/supported-export-tools.html).
+- **One-Click Client Export**: Export API settings to CC Switch, Cherry Studio, Claude Code Router, and other [supported tools](https://all-api-hub.qixing1217.top/en/supported-export-tools.html) without retyping URLs and keys.
 
 ### 🧪 API Verification & Troubleshooting
 
-- **API & Model Verification**: Check API connectivity and model availability in one click to see whether a Key works and a model can be called.
-- **CLI Integration Testing**: Confirm that common command-line tools can use the target API before you spend time troubleshooting a full setup.
+- **API Availability Checks**: Check connectivity and API key validity with one click. Test models in bulk and filter for those you can use.
+- **Model Capability Evaluation**: Test tool calling, web search, structured output, and image and video generation. You can also measure context capacity, test retrieval from long texts, and check model authenticity.
+- **CLI Compatibility Tests**: Simulate requests from Claude Code, Codex CLI, and Gemini CLI to check API compatibility before configuring your client.
 
 ### 🔔 Announcements & Task Alerts
 
-- **Announcements in One Place**: Automatically collect and display announcements from added sites in one place, with timely alerts for maintenance, model, pricing, and other updates—no need to check sites one by one.
-- **Task Result Alerts**: After automated check-ins, WebDAV auto-sync, or model sync completes, receive the result through your browser or a configured notification method so failures and exceptions can be handled promptly.
+- **Announcements in One Place**: Follow maintenance schedules, model changes, and pricing updates across sites. Get alerts when new announcements appear.
+- **Task Result Alerts**: Get notified when automated check-ins, WebDAV syncs, or model syncs finish so you can follow up on failures.
 
 ### 🛠️ Self-Hosted AI Gateway Management
 
-- **Manage Popular AI Gateways in One Place**: Manage OmniRoute, CLIProxyAPI, New API, Sub2API, Magpie, gpt-load, AxonHub, Claude Code Hub, Octopus, Veloera, and DoneHub directly in the extension without opening each admin panel.
-- **Quickly Create Gateway Channels**: Turn saved site accounts or credentials from the API Credential Library into self-hosted AI gateway channels, then call models through the gateway and switch between channels as needed.
-- **Model Sync & Redirects**: On supported sites, sync channel model lists manually or automatically on a schedule as upstream models change, and define custom redirects so clients can use the model names they prefer.
+- **Manage Popular AI Gateways in One Place**: Manage channels and providers for gateways such as OmniRoute, CLIProxyAPI, New API, and Magpie without opening each admin panel.
+- **Channel Creation & Migration**: Import keys or saved credentials in bulk to access models from multiple sites through one API endpoint. Move existing channels between supported gateways.
+- **[Model Sync & Redirects](https://all-api-hub.qixing1217.top/en/managed-site-model-sync.html)**: On supported gateways, sync upstream model lists manually or on a schedule. Map a single model name to different upstream names so clients can switch channels without changing their configuration.
 
 ### 🔐 Data Security & Cloud Sync
 
-- **Local-First Storage**: API Keys, accounts, and settings stay in your browser by default and are written to WebDAV only when you enable backup or sync.
-- **Encrypted WebDAV Auto-Sync**: Enable encryption and scheduled auto-sync to keep data safely synchronized across devices and pick up where you left off after switching computers.
+- **Local-First Storage**: API keys, accounts, and settings stay in your browser by default.
+- **Cloud Backup & Auto-Sync**: Use WebDAV or GitHub Secret Gist to back up accounts and settings with encryption, sync them across devices on a schedule, and restore them on a new device.
 
 <a id="installation"></a>
 
 ## 🚀 Quick Installation
 
-> [!IMPORTANT] > **For most users, the store build is recommended.** It is easy to install and supports automatic updates.
+> [!IMPORTANT]
+> **For most users, the store build is recommended.** It is easy to install and supports automatic updates.
 
 | Channel          | Install Link                                                                                       | Current Version                                                                                                                                                                                                                                                                                                                           | Users                                                                                                                                                                                                                                                                                                         |
 | ---------------- | -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Chrome Web Store | [Chrome Web Store](https://chromewebstore.google.com/detail/lapnciffpekdengooeolaienkeoilfeo)      | [![Chrome version](https://img.shields.io/chrome-web-store/v/lapnciffpekdengooeolaienkeoilfeo?label=Chrome&logo=googlechrome&style=flat)](https://chromewebstore.google.com/detail/lapnciffpekdengooeolaienkeoilfeo)                                                                                                                      | [![Chrome Web Store Users](https://img.shields.io/chrome-web-store/users/lapnciffpekdengooeolaienkeoilfeo?label=Chrome%20Users)](https://chromewebstore.google.com/detail/lapnciffpekdengooeolaienkeoilfeo)                                                                                                   |
+| Chrome Web Store | [Chrome Web Store](https://chromewebstore.google.com/detail/lapnciffpekdengooeolaienkeoilfeo)      | [![Chrome version](https://img.shields.io/chrome-web-store/v/lapnciffpekdengooeolaienkeoilfeo?label=Chrome&logo=googlechrome&style=flat)](https://chromewebstore.google.com/detail/lapnciffpekdengooeolaienkeoilfeo)                                                                                                                      | [View in store](https://chromewebstore.google.com/detail/lapnciffpekdengooeolaienkeoilfeo)                                                                                                                                                                                                                    |
 | Edge Add-ons     | [Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/pcokpjaffghgipcgjhapgdpeddlhblaa) | [![Edge version](https://img.shields.io/badge/dynamic/json?label=Edge&prefix=v&query=%24.version&url=https%3A%2F%2Fmicrosoftedge.microsoft.com%2Faddons%2Fgetproductdetailsbycrxid%2Fpcokpjaffghgipcgjhapgdpeddlhblaa&logo=microsoftedge&style=flat)](https://microsoftedge.microsoft.com/addons/detail/pcokpjaffghgipcgjhapgdpeddlhblaa) | [![Edge Add-ons Users](https://img.shields.io/badge/dynamic/json?label=Edge%20Users&query=$.activeInstallCount&url=https://microsoftedge.microsoft.com/addons/getproductdetailsbycrxid/pcokpjaffghgipcgjhapgdpeddlhblaa)](https://microsoftedge.microsoft.com/addons/detail/pcokpjaffghgipcgjhapgdpeddlhblaa) |
 | Firefox Add-ons  | [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/{bc73541a-133d-4b50-b261-36ea20df0d24}) | [![Firefox version](https://img.shields.io/amo/v/%7Bbc73541a-133d-4b50-b261-36ea20df0d24%7D?label=Firefox&logo=firefoxbrowser&style=flat)](https://addons.mozilla.org/firefox/addon/{bc73541a-133d-4b50-b261-36ea20df0d24})                                                                                                               | [![Mozilla Add-on Users](https://img.shields.io/amo/users/%7Bbc73541a-133d-4b50-b261-36ea20df0d24%7D?label=Firefox%20Users)](https://addons.mozilla.org/firefox/addon/{bc73541a-133d-4b50-b261-36ea20df0d24})                                                                                                 |
 
@@ -185,7 +192,7 @@ Thank you to all our sponsors for supporting the project's long-term feature dev
 
 <div>
   <a href="https://kejicode.com/register?aff=ALLAPIHUB26">
-    <img src="resources/partners/kejicode.png" alt="KejiCode" width="128" align="left" hspace="10" vspace="4">
+    <img src="resources/partners/kejicode.png" alt="KejiCode" width="64" align="left" hspace="10" vspace="4">
   </a>
   <p>
     <a href="https://kejicode.com/register?aff=ALLAPIHUB26">KejiCode</a> — Get full model quality with transparent rates and 1:1 top-ups. GPT rates are 0.12x for the special offer, 0.22x for standard, 0.32x for high-speed flagship, 0.35x for the exclusive “破甲” route and 0.50x for Ultrafst “破甲”. Claude starts at 0.12x, with kiro Enterprise at 0.60x and full-power ccmax at 1.50x. Kimi and DeepSeek each start at 0.28x, K3.2 Flash via the official API costs 0.60x, and GLM is on offer at 0.15x. Gemini Ultra costs 0.80x. Generate true 4K images for CNY 0.03 each. Pay with Alipay or WeChat Pay and request an invoice.
@@ -227,9 +234,9 @@ Thank you to all our sponsors for supporting the project's long-term feature dev
 
 No matter which architecture you use, there is a good chance we support it:
 
-- **Account-site compatible architectures**: [New API](https://github.com/QuantumNous/new-api), [Sub2API](https://github.com/Wei-Shaw/sub2api), [One API](https://github.com/songquanpeng/one-api), [one-hub](https://github.com/MartialBE/one-hub), [Veloera](https://github.com/Veloera/Veloera), [VoAPI / VoAPI v2](https://github.com/VoAPI/VoAPI), [DoneHub](https://github.com/deanxv/done-hub), [Shell API](https://github.com/akl7777777/shell-api), [Super-API](https://github.com/SuperAI-Api/Super-API), [PM-Plan](https://github.com/gh7mk2l2/pm-plan), APIyi, ModelFlare, v-api, Qulink, Weiwan, Luna AI, and variants such as Neo-API, RIX_API.
-- **Independent platforms and commercial relays**: [OpenRouter](https://openrouter.ai), [Kimi Open Platform (China / Global)](https://platform.kimi.ai), [AnyRouter](https://anyrouter.top/register?aff=tDKX), [AgentRouter](https://agentrouter.org/register?aff=TUX6), [AIHubMix](https://aihubmix.com/?aff=W3DN), LaoZhang API, Dahl, FoxCode, Xiaoen AI, Cubence, RightCode, Grsai, FreeModel, SharedChat, WONG Public Welfare Site, Krill AI, EMRank, RelayFor, Daya API, PM-API, [Requesty](https://app.requesty.ai), [Vercel AI Gateway](https://vercel.com/ai-gateway), Novita AI, AI/ML API, NanoGPT, BananaRouter, TeamoRouter, Refable AI, MidCode, Router Park, [GPT-GOD](https://gptgod.online), [NofxOne](https://nofxone.com), and more
-- **Self-hosted admin backends & AI gateways**: [OmniRoute](https://github.com/diegosouzapw/OmniRoute), [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI), [New API](https://github.com/QuantumNous/new-api), [Sub2API](https://github.com/Wei-Shaw/sub2api), [Magpie](https://github.com/yetone/magpie), [gpt-load](https://github.com/tbphp/gpt-load), [AxonHub](https://github.com/looplj/axonhub), [Claude Code Hub](https://github.com/ding113/claude-code-hub), [Octopus](https://github.com/bestruirui/octopus), [Veloera](https://github.com/Veloera/Veloera), [DoneHub](https://github.com/deanxv/done-hub), and more, for channel or provider management, with migration and model sync where supported
+- **Account-site compatible architectures**: [New API](https://github.com/QuantumNous/new-api), [Sub2API](https://github.com/Wei-Shaw/sub2api) (including AI-ROUTER), [One API](https://github.com/songquanpeng/one-api), [one-hub](https://github.com/MartialBE/one-hub), [Veloera](https://github.com/Veloera/Veloera), [VoAPI / VoAPI v2](https://github.com/VoAPI/VoAPI), [DoneHub](https://github.com/deanxv/done-hub), [Shell API](https://github.com/akl7777777/shell-api), [Super-API](https://github.com/SuperAI-Api/Super-API), [PM-Plan](https://github.com/gh7mk2l2/pm-plan), APIyi, ModelFlare, v-api, Qulink, Weiwan (Mujian, Manliao), Luna AI, and variants such as Neo-API, RIX_API.
+- **Independent platforms and commercial relays**: [OpenRouter](https://openrouter.ai), Kimi Open Platform ([China](https://platform.kimi.com/) / [Global](https://platform.kimi.ai/)), [AnyRouter](https://anyrouter.top/register?aff=tDKX), [AgentRouter](https://agentrouter.org/register?aff=TUX6), [AIHubMix](https://aihubmix.com/?aff=W3DN), LaoZhang API, Dahl, FoxCode, Xiaoen AI, Cubence, RightCode, Grsai, FreeModel, SharedChat, WONG Public Welfare Site, Krill AI, EMRank, RelayFor, Daya API, PM-API, [Requesty](https://app.requesty.ai), [Vercel AI Gateway](https://vercel.com/ai-gateway), Novita AI, AI/ML API, NanoGPT, BananaRouter, TeamoRouter, Refable AI, MidCode, Router Park, [GPT-GOD](https://gptgod.online), [NofxOne](https://nofxone.com), and more
+- **Self-hosted admin backends & AI gateways**: [OmniRoute](https://github.com/cheaper-inference/OmniRoute), [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI), [New API](https://github.com/QuantumNous/new-api), [Magpie](https://github.com/yetone/magpie), [Sub2API](https://github.com/Wei-Shaw/sub2api), [gpt-load](https://github.com/tbphp/gpt-load), [AxonHub](https://github.com/looplj/axonhub), [Claude Code Hub](https://github.com/ding113/claude-code-hub), [Octopus](https://github.com/bestruirui/octopus), [Veloera](https://github.com/Veloera/Veloera), [DoneHub](https://github.com/deanxv/done-hub), and more, for channel or provider management, with migration and model sync where supported
   - Batch imports can combine same-site keys on Magpie, New API, Octopus, gpt-load, regular API-key AxonHub channels, and CLIProxyAPI OpenAI-compatible resources; the target gateway owns scheduling. Magpie can also append missing keys to existing channels with the same address and protocol, preserving their configuration and model settings.
 - **Client & development tool exports**: CC Switch, Cherry Studio, Claude Code Router, Kilo Code, Roo Code, Kelivo, AI Toolbox, Cursor++, and more, see [Supported Export Tools](https://all-api-hub.qixing1217.top/en/supported-export-tools.html)
 - **Full lists**: 👉 [Supported Sites](https://all-api-hub.qixing1217.top/en/supported-sites.html) and [Supported Export Tools](https://all-api-hub.qixing1217.top/en/supported-export-tools.html)
@@ -240,7 +247,7 @@ No matter which architecture you use, there is a good chance we support it:
 
 <div align="center">
   <img src="docs/docs/static/image/en/options-overview.png" alt="options-overview" style="width:100%; height:auto;"/>
-  <p><em>All-in-One Options Dashboard: Global asset overview, pending actions, unified API setup, and health status</em></p>
+  <p><em>Dashboard with accounts, credentials, usage trends, pending actions, and automated task status at a glance</em></p>
 </div>
 
 ### Accounts and API keys
@@ -295,7 +302,7 @@ No matter which architecture you use, there is a good chance we support it:
     </td>
     <td align="center" width="50%">
       <img src="docs/docs/static/image/en/balance-history.png" alt="balance-history" style="width:100%; height:auto;"/>
-      <div><b>Balance History & Spending Trends</b><br/>Account balance trends, spending distribution, and income/expense summaries</div>
+      <div><b>Balance History & Spending Trends</b><br/>Balance trends, spending for the period and balances by account</div>
     </td>
   </tr>
   <tr>
@@ -305,7 +312,7 @@ No matter which architecture you use, there is a good chance we support it:
     </td>
     <td align="center" width="50%">
       <img src="docs/docs/static/image/en/account-model-latency-overview.png" alt="account-model-latency-overview" style="width:100%; height:auto;"/>
-      <div><b>Response Latency & Slow Query Analysis</b><br/>Model latency benchmarks, long-request diagnostics, and timeout alerts</div>
+      <div><b>Latency and slow requests</b><br/>Latency distribution, slow request rate and model rankings</div>
     </td>
   </tr>
 </table>

@@ -11,6 +11,7 @@
 | Chat clients               | Kelivo               | Generates a mobile import code and QR code; desktop requires manual entry   |
 | Coding agents              | CC Switch            | Generates and opens an import link for the selected target application      |
 | Coding agents              | Kilo Code / Roo Code | Copies a configuration fragment or downloads an importable settings file    |
+| Coding agents              | AI Toolbox           | Opens AI Toolbox via a deep link to import the provider configuration |
 | Coding agents              | Cursor++             | Copies a provider configuration that can be merged into `providers.json`    |
 | Gateways and routing tools | Claude Code Router   | Imports provider configuration through the management API                   |
 
@@ -19,7 +20,7 @@
 1. **Key Management exports**: When exporting an account key or service credential, complete account detection first and make sure the key list contains an exportable item.
 2. **API Credential Library exports**: Account detection is not required. Save a valid `Base URL` and API key on the credential card first.
 3. **Target credentials**:
-   - Cherry Studio, Kelivo, CC Switch, Kilo Code / Roo Code, and Cursor++ do not require target credentials in the extension. Follow the export dialog instructions to finish importing.
+   - Cherry Studio, Kelivo, CC Switch, Kilo Code / Roo Code, AI Toolbox, and Cursor++ do not require target credentials in the extension. Follow the export dialog instructions to finish importing.
    - Configure the management address and credentials for Claude Code Router, and the self-hosted site before importing.
 4. **Model list**: If you need a model allowlist, filter the models in New API Model Sync first.
 

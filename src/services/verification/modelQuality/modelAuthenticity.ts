@@ -6,6 +6,7 @@ import type {
 } from "../aiApiVerification/types"
 import type {
   FINGERPRINT_STATUSES,
+  IDENTITY_COMPLETION_ERRORS,
   IDENTITY_REASONS,
   IDENTITY_SERVER_ERROR,
   IDENTITY_VERDICTS,
@@ -45,7 +46,10 @@ export type IdentityReport = {
   candidate?: string
   valid: number
   ids: { model?: string; hidden?: boolean; count: number; match: boolean }[]
-  errorCategory?: ProductAnalyticsErrorCategory | typeof IDENTITY_SERVER_ERROR
+  errorCategory?:
+    | ProductAnalyticsErrorCategory
+    | typeof IDENTITY_SERVER_ERROR
+    | (typeof IDENTITY_COMPLETION_ERRORS)[keyof typeof IDENTITY_COMPLETION_ERRORS]
   requests?: IdentityExchange[]
   dubias: FingerprintResult
   modelTrace: FingerprintResult

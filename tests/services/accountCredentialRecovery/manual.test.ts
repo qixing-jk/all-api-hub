@@ -4,6 +4,7 @@ import {
   ACCOUNT_COOKIE_VALIDATION_REASONS,
   ACCOUNT_COOKIE_VALIDATION_STATUS,
 } from "~/constants/accountCookieValidation"
+import { ACCOUNT_LOGIN_PROVIDERS } from "~/constants/accountLogin"
 import { SITE_TYPES } from "~/constants/siteType"
 import {
   cancelAccountCookieRecovery,
@@ -36,6 +37,24 @@ const request = {
 beforeEach(() => {
   vi.clearAllMocks()
   verify.mockResolvedValue({ status: ACCOUNT_COOKIE_VALIDATION_STATUS.Valid })
+})
+it("keeps the editor's deployment and account labels for OAuth reminders", async () => {
+  login.mockResolvedValue({ status: "cancelled" })
+  const account = {
+    ...request.account,
+    site_name: "Gateway",
+    account_info: { id: "17", username: "member" },
+    login: { methodId: ACCOUNT_LOGIN_PROVIDERS.Github },
+  }
+  await recoverAccountCookieForDialog({ ...request, account })
+  expect(login).toHaveBeenCalledWith(
+    expect.objectContaining({
+      account: expect.objectContaining({
+        site_name: "Gateway",
+        account_info: account.account_info,
+      }),
+    }),
+  )
 })
 it("rejects a manual Cookie recovery request for known Token authentication before login", async () => {
   login.mockResolvedValue({

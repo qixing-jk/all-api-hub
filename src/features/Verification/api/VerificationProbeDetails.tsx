@@ -53,6 +53,7 @@ export function VerificationProbeDetails({
   running,
   action,
   detailAction,
+  inlineDetailAction,
   children,
   detailsContent,
   generation,
@@ -75,6 +76,7 @@ export function VerificationProbeDetails({
   running?: boolean
   action?: ReactNode
   detailAction?: ReactNode
+  inlineDetailAction?: boolean
   children?: ReactNode
   detailsContent?: ReactNode
   generation?: ProbeGenerationState
@@ -170,7 +172,16 @@ export function VerificationProbeDetails({
           <VerificationProbeResult
             result={result}
             resultSummary={resultSummary}
-            detailsContent={detailsContent}
+            detailsContent={
+              inlineDetailAction && showDetailAction ? (
+                <>
+                  {detailsContent}
+                  {detailAction}
+                </>
+              ) : (
+                detailsContent
+              )
+            }
             generation={generation}
             selected={selected}
             question={question}
@@ -179,7 +190,7 @@ export function VerificationProbeDetails({
           {children}
           {idleContent}
           {composerContent}
-          {showDetailAction ? (
+          {showDetailAction && !inlineDetailAction ? (
             <div className="mt-auto shrink-0 pt-3">{detailAction}</div>
           ) : null}
         </div>

@@ -5,6 +5,10 @@ import type { Page } from "@playwright/test"
 import { OPTIONS_PAGE_PATH } from "~/constants/extensionPages"
 import { MENU_ITEM_IDS } from "~/constants/optionsMenuIds"
 import { API_CREDENTIAL_PROFILES_TEST_IDS as IDS } from "~/features/ApiCredentialProfiles/testIds"
+import {
+  VERIFICATION_RAIL_STATUS_VARIANTS as RAIL,
+  type VerificationRailStatusVariant,
+} from "~/features/Verification/api/types"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
 import {
   createStoredApiCredentialProfile,
@@ -143,6 +147,18 @@ test("model authenticity is opt-in and ties findings to observed signals", async
       name: "模型真实性检测",
       exact: true,
     })
+    const checkRail = async (variant: VerificationRailStatusVariant) => {
+      // Use automatic collapse so later mobile checks keep the default list preference.
+      await showMobileDetails()
+      await expect(
+        item.getByTestId("verification-rail-status-" + variant),
+      ).toBeVisible()
+      await page.setViewportSize(DESKTOP)
+      await expect(page.getByTestId("verification-workspace")).toHaveAttribute(
+        "data-layout",
+        "split",
+      )
+    }
     await expect(item).toBeVisible()
     await item.click()
     expect(generations).toBe(0)
@@ -170,6 +186,16 @@ test("model authenticity is opt-in and ties findings to observed signals", async
     await expect(detail.getByRole("alert")).toContainText("未发送生成请求")
     await expect(details).toHaveCount(0)
     expect(generations).toBe(0)
+    const expectInlineRetry = async () => {
+      const message = detail.locator("[data-verification-message]")
+      const bounds = (await message.boundingBox())!
+      const button = (await retry.boundingBox())!
+      expect(button.y).toBeGreaterThanOrEqual(bounds.y + bounds.height)
+      expect(button.y - bounds.y - bounds.height).toBeLessThan(48)
+      await expect(detail).toContainText("才会发送 3 次生成请求")
+    }
+    await expectInlineRetry()
+    await checkRail(RAIL.Danger)
     await capture("unavailable")
     holdAt = 3
     await retry.click()
@@ -186,11 +212,24 @@ test("model authenticity is opt-in and ties findings to observed signals", async
     await stop.click()
     await expect(detail).toContainText("已停止")
     await page.setViewportSize(DESKTOP)
+    await checkRail(RAIL.Neutral)
     await capture("stopped")
     await retry.click()
     await expect(detail.getByText("未发现明显偏差")).toBeVisible()
     await expect(detail.getByText("model-alias")).not.toBeVisible()
     await expect(header).toContainText("已完成")
+    const trigger = detail.getByRole("button", { name: "查看详情" })
+    await trigger.hover()
+    const spacing = await trigger.evaluate((button) => {
+      const body = button.closest('[data-slot="verification-result"]')!
+      const { left, right } = button.getBoundingClientRect()
+      const bounds = body.getBoundingClientRect()
+      return {
+        padding: getComputedStyle(button).paddingInline,
+        fits: left >= bounds.left && right <= bounds.right,
+      }
+    })
+    expect(spacing).toEqual({ padding: "8px", fits: true })
     await capture("pass")
     await details.click()
     await expect(detail.getByText("model-alias")).toBeVisible()
@@ -228,6 +267,7 @@ test("model authenticity is opt-in and ties findings to observed signals", async
       await expect(detail.getByText("model-alias")).not.toBeVisible()
       await capture(name)
       if (name === "partial") {
+        await checkRail(RAIL.Neutral)
         await details.click()
         await expect(detail).toContainText("未返回 × 3")
         await capture("partial-ids")
@@ -348,6 +388,8 @@ test("model authenticity is opt-in and ties findings to observed signals", async
     await expect(details).toHaveCount(0)
     expect(bankReads).toEqual([])
     expect(generations).toBe(before)
+    await expectInlineRetry()
+    await checkRail(RAIL.Neutral)
     await capture("unsupported")
     // Both snapshots survive page reload. A failed refresh must not evict either.
     let failures = 0
@@ -361,6 +403,7 @@ test("model authenticity is opt-in and ties findings to observed signals", async
     await expect(detail).toContainText("更接近 gpt-5.4")
     await expect(header).toContainText("可疑")
     expect(failures).toBe(0)
+    await checkRail(RAIL.Warning)
     await capture("suspect")
     await details.click()
     await expect(detail.getByText(/检测不能证明模型身份/)).toHaveCount(1)

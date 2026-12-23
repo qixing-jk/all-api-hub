@@ -1,10 +1,16 @@
-import { ACCOUNT_LOGIN_METHODS } from "~/constants/accountLogin"
+import {
+  ACCOUNT_LOGIN_METHODS,
+  ACCOUNT_LOGIN_PROVIDER_LABELS,
+  ACCOUNT_LOGIN_PROVIDERS,
+  isAccountLoginProvider,
+} from "~/constants/accountLogin"
 import {
   BROWSER_LOGIN_FAILURE_REASONS,
   BROWSER_LOGIN_SESSION_MODES,
 } from "~/constants/browserLogin"
 import { BROWSER_OAUTH_STATUS } from "~/constants/browserOAuth"
 import {
+  AGENT_ROUTER_AUTHORIZATION_MESSAGES,
   CHECK_IN_METHOD_DETECTION_EVIDENCE_SOURCES,
   CHECK_IN_METHOD_DETECTION_OUTCOMES,
   CHECK_IN_PROVIDER_READINESS_REASONS,
@@ -145,7 +151,10 @@ export function createAgentRouterProvider(
         // Uncertainty describes the mutation outcome; the cause still decides
         // whether unattended retries can help. A WAF challenge requires action.
         const reasonCode =
-          failureReason ?? AUTO_CHECKIN_SKIP_REASON.CHECKIN_UNCONFIRMED
+          result.reason ===
+          BROWSER_LOGIN_FAILURE_REASONS.AuthorizationUnconfirmed
+            ? AUTO_CHECKIN_SKIP_REASON.MUTATION_OUTCOME_UNKNOWN
+            : (failureReason ?? AUTO_CHECKIN_SKIP_REASON.CHECKIN_UNCONFIRMED)
         return {
           status: CHECKIN_RESULT_STATUS.UNCERTAIN,
           reasonCode,
@@ -179,6 +188,35 @@ export function createAgentRouterProvider(
         }
       }
 
+      if (
+        result.status === BROWSER_OAUTH_STATUS.InteractionRequired &&
+        isAccountLoginProvider(provider)
+      ) {
+        const messages = AGENT_ROUTER_AUTHORIZATION_MESSAGES
+        const reasons = BROWSER_LOGIN_FAILURE_REASONS
+        if (result.reason === reasons.AuthorizationVerificationRequired)
+          return {
+            status: CHECKIN_RESULT_STATUS.FAILED,
+            reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+            messageKey: messages.Verification,
+            messageParams: {
+              provider: ACCOUNT_LOGIN_PROVIDER_LABELS[provider],
+            },
+          }
+        if (
+          provider === ACCOUNT_LOGIN_PROVIDERS.LinuxDo &&
+          (result.reason === reasons.ProviderLoginPage ||
+            result.reason === reasons.AuthorizationTimeout)
+        )
+          return {
+            status: CHECKIN_RESULT_STATUS.FAILED,
+            reasonCode: AUTO_CHECKIN_SKIP_REASON.AUTHENTICATION_REQUIRED,
+            messageKey:
+              result.reason === reasons.ProviderLoginPage
+                ? messages.Login
+                : messages.Timeout,
+          }
+      }
       if (failureReason)
         return createTerminalFailureResult({ reasonCode: failureReason })
       if (result.status === BROWSER_OAUTH_STATUS.InteractionRequired) {

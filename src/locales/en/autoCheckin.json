@@ -88,9 +88,11 @@
       "uncertain": "Pending confirmation"
     },
     "hints": {
+      "authorizationVerification": "Select Retry, then complete verification in the {{provider}} window to continue check-in.",
       "invalidAccessToken": "Solution: The Access Token may have expired. Please log in to the site again, then in 'Account Management → Edit Account', automatically re-identify/refresh the Access Token. If this issue still occurs after automatic identification, please manually obtain and modify the Access Token.",
       "manualVerificationRequired": "Open the site and let automatic checks finish. Complete any manual challenge yourself. Check whether you’ve already checked in today before retrying.",
       "noTabWithId": "Tip: Don't close any tab/window opened automatically by the extension. The extension will close them after a short time. If you must close them manually, wait at least 1 minute before closing.",
+      "oauthVerification": "Next time you check in, complete verification in the {{provider}} window.",
       "openExternalCheckIn": "Open unchecked external check-ins by default. Ctrl/Cmd opens all; Shift opens in a new window.",
       "openFailedManualNewWindow": "Open the site check-in page for every account whose latest auto check-in failed. Shift-click to open them in a new window.",
       "siteTypeCheckinUnsupported": "Solution: in 'Account Management → Edit Account', confirm the site type matches the real site. A page title can be a generic shell (New API, for example) while the deployment itself runs a different backend, so auto-detection can pick the wrong type. If the type was auto-detected, log back into the target site and detect again, or pick the correct type yourself, then run once more. If the type is right and check-in still fails, the site likely does not support automatic check-in yet — use 'Open site' or 'Manual sign-in' instead.",
@@ -268,10 +270,13 @@
   },
   "providerFallback": {
     "alreadyCheckedToday": "Already checked in today",
+    "authorizationVerification": "{{provider}} verification blocked sign-in to AgentRouter.",
     "checkinFailed": "Check-in failed and the site did not say why. Try again later, or check in manually.",
     "checkinSuccessful": "Check-in successful",
     "checkinVerificationRequired": "Complete verification on the check-in page. Check today’s record, then refresh the account in the extension. {{checkInUrl}}",
     "endpointNotSupported": "A request made during check-in reached an unavailable or unsupported endpoint. Open the site to check its login and check-in flow; include a fresh execution report if the problem persists.",
+    "linuxDoLogin": "AgentRouter sign-in stopped at the Linux DO login page. Sign in to Linux DO in this browser, then retry.",
+    "linuxDoTimeout": "AgentRouter did not confirm sign-in via Linux DO in time. Check your Linux DO session and today’s check-in before retrying.",
     "loginProviderRequired": "Account login not configured. Edit the account to configure login for check-in.",
     "nativePageIdentityMismatch": "The check-in page opened for this site was signed in as a different account, not the account you are checking in. Sign in to this site with that account, then retry: {{checkInUrl}}",
     "nativePageIdentityMissing": "The extension opened this site's check-in page but could not tell which account was signed in. Sign in to this site with the account you are checking in, then retry; if this keeps happening, re-detect the account in its Edit dialog: {{checkInUrl}}",
@@ -280,6 +285,7 @@
     "nativePageTriggerFailed": "The extension could not click the check-in button on this site's check-in page (the page may be slow, or the action was temporarily limited). Open that page and check in manually: {{checkInUrl}}",
     "nativePageVerificationRequired": "Human verification blocked check-in and was not detected as completed before the wait ended. Open the check-in page, finish the captcha, and confirm today’s check-in. If the extension still shows the old status, retry: {{checkInUrl}}",
     "oauthPreparationFailed": "Check-in stopped before third-party sign-in could start. Try again later, or open the site and check in manually.",
+    "oauthVerification": "Sign-in was blocked by human verification in the {{provider}} window.",
     "openMindsFull": "The daily balance was full at check-in.",
     "openMindsFullHint": "Your daily balance is full. Use some and claim again later today.",
     "relayForBenefits": "Benefits received: {{details}}",

@@ -11,6 +11,7 @@ import en from "~/locales/en/aiApiVerification.json"
 import common from "~/locales/en/common.json"
 import { PRODUCT_ANALYTICS_ERROR_CATEGORIES as ERRORS } from "~/services/productAnalytics/contracts"
 import {
+  IDENTITY_COMPLETION_ERRORS as COMPLETION,
   FINGERPRINT_STATUSES as FINGERPRINT,
   IDENTITY_REASONS,
   IDENTITY_SERVER_ERROR,
@@ -82,6 +83,22 @@ it.each([
     expect(run).toHaveBeenCalledTimes(1)
   },
 )
+it.each([
+  [COMPLETION.Truncated, /output was cut short.*thinking budget/i],
+  [COMPLETION.Empty, /no visible text.*request details/i],
+  [COMPLETION.Refused, /refused or filtered.*safety/i],
+] as const)(
+  "explains %s replies without suggesting a connection failure",
+  async (errorCategory, hint) => {
+    await show({ ...empty, errorCategory })
+    const alert = screen.getByRole("alert")
+    expect(alert).toHaveTextContent(hint)
+    expect(alert).not.toHaveTextContent(
+      en.verifyDialog.tools.identity.retryHint,
+    )
+  },
+)
+
 it("explains a missing fingerprint download only when it blocks generation", async () => {
   const run = await show({
     ...empty,
@@ -92,7 +109,10 @@ it("explains a missing fingerprint download only when it blocks generation", asy
   const alert = screen.getByRole("alert")
   expect(alert).toHaveTextContent("GitHub")
   expect(alert).toHaveTextContent("No generation requests were sent")
-  expect(screen.queryByText(/3 generation requests/)).toBeNull()
+  expect(
+    screen.getByText(/only if the fingerprint library/i),
+  ).toHaveTextContent(/3 generation requests.*each may incur a charge/i)
+  expect(screen.queryByText(en.verifyDialog.tools.identity.cost)).toBeNull()
   await userEvent.click(screen.getByRole("button", { name: "Check again" }))
   expect(run).toHaveBeenCalledTimes(1)
 })
@@ -103,11 +123,12 @@ it("does not report a download failure after replies arrived", async () => {
     valid: 3,
     ids: [{ count: 3, match: true, model: "gpt-5.4" }],
   })
+  expect(screen.queryByText(/3 generation requests/)).toBeNull()
   expect(screen.getByRole("alert")).not.toHaveTextContent(
     /GitHub|No generation requests were sent/,
   )
 })
-it("does not promise three requests for a model with no references", async () => {
+it("explains the condition for billing when the model is missing", async () => {
   await show({
     ...empty,
     reason: IDENTITY_REASONS.Unsupported,
@@ -116,7 +137,10 @@ it("does not promise three requests for a model with no references", async () =>
   })
   expect(screen.getByText("Unsupported")).toBeVisible()
   expect(screen.getByText(/No generation requests were sent/)).toBeVisible()
-  expect(screen.queryByText(/3 generation requests/)).toBeNull()
+  expect(
+    screen.getByText(/only if the fingerprint library/i),
+  ).toHaveTextContent(/3 generation requests.*each may incur a charge/i)
+  expect(screen.queryByText(en.verifyDialog.tools.identity.cost)).toBeNull()
   expect(screen.queryByText("View details")).toBeNull()
 })
 it("keeps partial evidence behind a reversible disclosure with labeled reference dates", async () => {

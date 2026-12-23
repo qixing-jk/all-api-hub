@@ -62,6 +62,16 @@ export const AUTO_CHECKIN_METHOD_IDS = {
   LunaAiDailyCheckIn: "luna-ai:daily-checkin",
 } as const
 
+export const OAUTH_VERIFICATION_MESSAGE_KEY =
+  "autoCheckin:providerFallback.oauthVerification"
+
+export const AGENT_ROUTER_AUTHORIZATION_MESSAGES = {
+  Verification: "autoCheckin:providerFallback.authorizationVerification",
+  LegacyLinuxDoVerification: "autoCheckin:providerFallback.linuxDoVerification",
+  Login: "autoCheckin:providerFallback.linuxDoLogin",
+  Timeout: "autoCheckin:providerFallback.linuxDoTimeout",
+} as const
+
 export const JARVIS_AI_CHECK_IN_MESSAGE_KEYS = {
   Capped: "autoCheckin:providerJarvisAi.capped",
   Partial: "autoCheckin:providerJarvisAi.partial",

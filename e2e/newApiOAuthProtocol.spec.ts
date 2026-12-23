@@ -1,12 +1,20 @@
+import { ACCOUNT_LOGIN_PROVIDERS } from "~/constants/accountLogin"
+import { OPTIONS_PAGE_PATH } from "~/constants/extensionPages"
 import { RuntimeActionIds } from "~/constants/runtimeActions"
+import { SITE_TYPES } from "~/constants/siteType"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
 import { getServiceWorker } from "~~/e2e/utils/extensionState"
 
 for (const modern of [true, false]) {
-  for (const matching of [true, false]) {
-    test(`internal ${modern ? "modern" : "legacy"} OAuth ${matching ? "verifies" : "rejects"} callback identity`, async ({
-      context,
-    }) => {
+  for (const scenario of modern
+    ? ["match", "mismatch"]
+    : ["match", "mismatch", "recovery"]) {
+    const matching = scenario === "match"
+    const recovery = scenario === "recovery"
+    const title = recovery
+      ? "AnyRouter recovery waits for Linux DO challenge reload and rejects a mismatched identity"
+      : `internal ${modern ? "modern" : "legacy"} OAuth ${matching ? "verifies" : "rejects"} callback identity`
+    test(title, async ({ context, page, extensionId }) => {
       const origin = "https://oauth-gateway.example"
       const calls: string[] = []
       await context.route(`${origin}/**`, async (route) => {
@@ -71,14 +79,51 @@ for (const modern of [true, false]) {
           body: "<html><head><title>OAuth fixture</title></head><body>OAuth fixture</body></html>",
         })
       })
+      let visits = 0
       await context.route(
         "https://connect.linux.do/oauth2/authorize**",
-        (route) =>
-          route.fulfill({
+        (route) => {
+          visits++
+          if (recovery && visits === 1)
+            return route.fulfill({
+              status: 403,
+              contentType: "text/html; charset=utf-8",
+              body: '<title>Just a moment...</title><script type="application/json" src="/cdn-cgi/challenge-platform/fixture"></script><script>setTimeout(() => location.reload(), 1500)</script>',
+            })
+          return route.fulfill({
             contentType: "text/html; charset=utf-8",
             body: `<html><head><title>Authorization fixture</title></head><body><a href="${origin}/oauth/linuxdo?code=test&amp;state=signed-state">允许</a></body></html>`,
-          }),
+          })
+        },
       )
+      if (recovery) {
+        // Exercise the background executor as well as the content protocol.
+        await page.goto(
+          `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}`,
+        )
+        const result = await page.evaluate(
+          (request) => chrome.runtime.sendMessage(request),
+          {
+            action: RuntimeActionIds.AccountDialogRecoverCookieSession,
+            requestId: "anyrouter-oauth",
+            account: {
+              site_type: SITE_TYPES.ANYROUTER,
+              site_url: origin,
+              account_info: { id: "17" },
+              login: { methodId: ACCOUNT_LOGIN_PROVIDERS.LinuxDo },
+            },
+          },
+        )
+        expect(result).toMatchObject({ status: "identity_mismatch" })
+        expect(visits).toBe(2)
+        expect(
+          calls.filter((call) => call === "GET /oauth/linuxdo"),
+        ).toHaveLength(1)
+        expect(
+          calls.filter((call) => call === "GET /api/oauth/state"),
+        ).toHaveLength(1)
+        return
+      }
       const worker = await getServiceWorker(context)
       const sitePage = await context.newPage()
       await sitePage.goto(`${origin}/login`)

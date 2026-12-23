@@ -165,6 +165,9 @@ describe("adapter-owned account login", () => {
     const flow = dependencies.createBrowser.mock.calls[0]![0]
     expect(flow).toMatchObject({
       loginPath: "/sign-in",
+      authorizationGuard: {
+        reminder: { site: "gateway.example", account: "17", checkIn: false },
+      },
       prepareDetails: {
         loginProvider: "linuxdo",
         userIdHeader: "Runtime-User",

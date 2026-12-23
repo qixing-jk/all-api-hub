@@ -86,9 +86,11 @@
       "uncertain": "待确认"
     },
     "hints": {
+      "authorizationVerification": "请点击“重新尝试”，在 {{provider}} 授权窗口完成人机验证，扩展会继续签到。",
       "invalidAccessToken": "解决方案：Access Token 可能已失效。请重新登录该站点，然后在「账号管理 → 编辑账号」中重新自动识别/刷新 Access Token；如自动识别后仍出现此问题，请手动获取并修改 Access Token。",
       "manualVerificationRequired": "打开站点，等待自动验证完成。如需手动验证，请本人操作。重试前先确认今天是否已签到。",
       "noTabWithId": "提示：请不要关闭扩展自动创建的标签页/窗口，扩展会在一段时间后自动关闭。如需手动关闭，请至少等待 1 分钟后再关闭。",
+      "oauthVerification": "下次签到时，请在 {{provider}} 授权窗口中完成人机验证。",
       "openExternalCheckIn": "默认仅打开今日未打开过的外部签到；Ctrl/Cmd 打开全部；Shift 在新窗口打开。",
       "openFailedManualNewWindow": "打开最近一次自动签到失败的全部账号对应的站点签到页。按住 Shift 点击可在新窗口中打开。",
       "siteTypeCheckinUnsupported": "解决方案：先在「账号管理 → 编辑账号」中确认「站点类型」与实际站点一致。站点页面的标题可能只是通用的外壳（例如都写着 New API），而站点自身声明的名称和协议并不相同，因此自动识别有可能选错类型。若此前是自动识别的结果，可在目标站点重新登录后重新识别，或直接选正确类型，再运行一次。若确认站点类型无误但仍失败，说明该站点当前可能未适配自动签到，请改用“打开网站”或“手动签到”处理。",
@@ -264,10 +266,13 @@
   },
   "providerFallback": {
     "alreadyCheckedToday": "今日已签到",
+    "authorizationVerification": "登录 AgentRouter 时，{{provider}} 的人机验证未完成。",
     "checkinFailed": "签到失败，站点没有返回具体原因。可稍后重试，或手动签到。",
     "checkinSuccessful": "签到成功",
     "checkinVerificationRequired": "请在签到页完成验证，核对今日签到记录，再回到扩展刷新账号。{{checkInUrl}}",
     "endpointNotSupported": "签到过程中请求的接口不可用或不受支持。请打开网站确认登录和签到流程；如仍失败，请提供新的执行反馈。",
+    "linuxDoLogin": "登录 AgentRouter 时停在了 Linux DO 登录页。请先在此浏览器登录 Linux DO，再重试签到。",
+    "linuxDoTimeout": "通过 Linux DO 登录 AgentRouter 超时，无法确认登录状态。请检查 Linux DO 登录状态和今日签到结果，再决定是否重试。",
     "loginProviderRequired": "尚未配置账号登录。请编辑账号并完善「账号登录」设置。",
     "nativePageIdentityMismatch": "扩展打开该站点的签到页面时，页面上登录的是另一个账号，不是你要签到的这个账号。请先用这个账号登录该站点，再重试：{{checkInUrl}}",
     "nativePageIdentityMissing": "扩展打开该站点的签到页面后，没能确认页面上登录的是哪个账号。请先用这个账号登录该站点再重试；如果反复出现，请在「编辑账号」中重新识别该账号：{{checkInUrl}}",
@@ -276,6 +281,7 @@
     "nativePageTriggerFailed": "扩展没能点到该站点签到页面上的签到按钮（可能页面响应慢，或操作被暂时限制）。请打开该页面手动签到：{{checkInUrl}}",
     "nativePageVerificationRequired": "签到被人机验证阻止，等待时间内未检测到验证完成。请打开签到页面完成验证码，并确认今日已签到；若扩展状态未更新，再点击“重新尝试”：{{checkInUrl}}",
     "oauthPreparationFailed": "签到在第三方授权开始前失败。可稍后重试，或打开站点手动签到。",
+    "oauthVerification": "登录时未完成 {{provider}} 授权窗口中的人机验证。",
     "openMindsFull": "签到时每日额度已满。",
     "openMindsFullHint": "每日额度已满。用掉一些后，今天还可以领取。",
     "relayForBenefits": "已领取权益：{{details}}",

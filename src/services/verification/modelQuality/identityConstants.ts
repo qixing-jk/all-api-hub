@@ -28,3 +28,15 @@ export const IDENTITY_REASONS = {
 } as const
 
 export const IDENTITY_SERVER_ERROR = "server"
+
+// Diagnostic codes from readCompletion are distinct from the user-facing categories.
+export const IDENTITY_COMPLETION_CODES = {
+  Incomplete: "incomplete",
+  Refused: "refused",
+} as const
+
+export const IDENTITY_COMPLETION_ERRORS = {
+  Truncated: "truncated",
+  Empty: "empty",
+  Refused: "refused",
+} as const

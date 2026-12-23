@@ -2,7 +2,6 @@ import {
   BROWSER_LOGIN_FAILURE_REASONS,
   BROWSER_LOGIN_PAGE_TIMEOUT_MS,
   BROWSER_LOGIN_STATUS,
-  LOGIN_VERIFICATION_REASONS,
 } from "~/constants/browserLogin"
 import type {
   BrowserLoginFailureReason,
@@ -42,21 +41,22 @@ import { getErrorMessage } from "~/utils/core/error"
 import { createLogger } from "~/utils/core/logger"
 
 import { BrowserLoginResponseError } from "./contentResponse"
-import { waitForBrowserLoginPageProtection } from "./pageProtection"
+import { createLoginPageProtection } from "./pageProtection"
 import {
-  getLoginVerificationContext,
-  registerLoginVerificationContext,
-  requestLoginVerificationAssist,
-} from "./verificationContexts"
+  AuthTimeoutError,
+  type ProtectedRedirect,
+  type RedirectTimeout,
+  type WaitForLoginTab,
+} from "./protectedRedirect"
 
 const logger = createLogger("BrowserLogin")
 const KEEPALIVE_INTERVAL_MS = 20 * 1000
 const CLEANUP_TIMEOUT_MS = 3_000
 /**
- * How long a queued login waits for the shared session. Its clock starts
- * together with the flow ahead of it, so it only has to outlive that flow's own
- * bound: initial loading, protection before and after authorization, one
- * reminder deadline extension, and the content-script round trips.
+ * Queue budget for loading, site protection before and after authorization,
+ * interactive OAuth, one manual extension and content-script round trips.
+ * Unattended OAuth uses 45s of the 120s allowance, leaving room for a
+ * second 45s extension when both site and provider reminders are opened.
  */
 const SESSION_WAIT_TIMEOUT_MS =
   3 * BROWSER_LOGIN_PAGE_TIMEOUT_MS +
@@ -149,17 +149,21 @@ export interface BrowserLoginSession extends AccountAuthenticatedSession {
   sendAuthorizationAction<T = unknown>(
     action: string,
     authorizationUrl: string,
+    redirectSignal: AbortSignal,
     details?: Record<string, unknown>,
+    risk?: BrowserLoginFailureReason,
   ): Promise<T>
+  /** Retain a dispatched action's risk even if cancellation interrupts execute(). */
+  readonly pendingAuthorization?: BrowserLoginFailureReason
+  clearPendingAuthorization(): void
   assertOrigin(): Promise<void>
   canResetSession(): Promise<boolean>
   requestAssist(reason?: LoginVerificationReason): Promise<boolean>
   interactionDeadline(): number
-  waitForTab(
-    predicate: (tab: browser.tabs.Tab) => boolean,
-    timeoutMs: number,
-    onPending?: (tab: browser.tabs.Tab) => void,
-  ): Promise<browser.tabs.Tab>
+  waitForProtectedRedirect(
+    redirect: ProtectedRedirect,
+  ): Promise<RedirectTimeout | undefined>
+  waitForTab: WaitForLoginTab
 }
 
 export interface BrowserLoginProtocol<Evidence> {
@@ -180,7 +184,6 @@ export interface BrowserLoginProtocol<Evidence> {
 }
 
 class AuthCancelledError extends Error {}
-class AuthTimeoutError extends Error {}
 
 /** The page left the required origin before a content action was dispatched. */
 export class BrowserLoginOriginMismatchError extends Error {
@@ -249,7 +252,6 @@ async function waitForTab(
   context: OpenedAuthContext,
   predicate: (tab: browser.tabs.Tab) => boolean,
   timeoutMs: number,
-  onPending?: (tab: browser.tabs.Tab) => void,
   signal?: AbortSignal,
 ): Promise<browser.tabs.Tab> {
   return await new Promise((resolve, reject) => {
@@ -267,9 +269,9 @@ async function waitForTab(
       else reject(outcome.error)
     }
     const inspect = (tab: browser.tabs.Tab) => {
-      if (tab.id !== context.tabId) return
+      // A pending getTab can resolve after an update already completed the wait.
+      if (settled || tab.id !== context.tabId) return
       if (predicate(tab)) finish({ tab })
-      else onPending?.(tab)
     }
     const removeUpdated = onTabUpdated((tabId, _changeInfo, tab) => {
       if (tabId === context.tabId) inspect(tab)
@@ -379,9 +381,8 @@ async function authenticateBrowserLogin<Evidence>(
   let disposeWindowClosed: (() => void) | undefined
   let context: OpenedAuthContext | null = null
   let authenticated = false
+  let pendingAuthorization: BrowserLoginFailureReason | undefined
   let disposeVerification: (() => void) | undefined
-  let interactionDeadline = 0
-  let openedReminder = false
   const active = <T>(task: () => Promise<T>) =>
     runAbortableTask(task, { signals: [signal] })
   try {
@@ -400,7 +401,6 @@ async function authenticateBrowserLogin<Evidence>(
         tab.status === "complete" &&
         Boolean(tab.url?.startsWith(`${input.origin}/`)),
       BROWSER_LOGIN_PAGE_TIMEOUT_MS,
-      undefined,
       signal,
     )
     await assertTabOrigin(context, input.origin)
@@ -411,17 +411,18 @@ async function authenticateBrowserLogin<Evidence>(
     disposeWindowClosed = onWindowRemoved((id) => {
       if (id === opened.windowId) ownerClosed.abort()
     })
-    disposeVerification = registerLoginVerificationContext(input.requestId, {
-      reason: LOGIN_VERIFICATION_REASONS.Login,
+    const wait: WaitForLoginTab = (predicate, timeoutMs) =>
+      waitForTab(opened, predicate, timeoutMs, signal)
+    const protection = createLoginPageProtection({
       tabId: opened.tabId,
       ownerWindowId: opened.windowId,
-      onOpened: () => {
-        if (!openedReminder) {
-          openedReminder = true
-          interactionDeadline = Date.now() + TURNSTILE_MANUAL_WAIT_MS
-        }
-      },
+      origin: input.origin,
+      requestId: input.requestId,
+      signal,
+      assertOrigin: () => active(() => assertTabOrigin(opened, input.origin)),
+      waitForTab: wait,
     })
+    disposeVerification = protection.dispose
     const sendSiteMessage = async <T>(
       action: string,
       details?: Record<string, unknown>,
@@ -438,23 +439,6 @@ async function authenticateBrowserLogin<Evidence>(
       )
     }
     let interactivePageUrl: string | undefined
-    let allowManualVerification: boolean | undefined
-    const waitForSiteProtection = (document?: {
-      url: string
-      allowLoadedRedirect?: boolean
-      timeoutMs?: number
-    }) =>
-      waitForBrowserLoginPageProtection({
-        tabId: opened.tabId,
-        origin: input.origin,
-        requestId: input.requestId,
-        signal,
-        document,
-        allowManualVerification,
-        assertOrigin: () => active(() => assertTabOrigin(opened, input.origin)),
-        interactionDeadline: () => interactionDeadline,
-      })
-
     const session: BrowserLoginSession = {
       tabId: opened.tabId,
       abortSignal: signal,
@@ -464,7 +448,7 @@ async function authenticateBrowserLogin<Evidence>(
         details?:
           Record<string, unknown> | (() => Promise<Record<string, unknown>>),
       ) {
-        await waitForSiteProtection(
+        await protection.waitForSite(
           interactivePageUrl
             ? { url: interactivePageUrl, allowLoadedRedirect: true }
             : undefined,
@@ -476,22 +460,33 @@ async function authenticateBrowserLogin<Evidence>(
         return await sendSiteMessage<T>(action, preparedDetails)
       },
       observeSubmittedAction: sendSiteMessage,
+      get pendingAuthorization() {
+        return pendingAuthorization
+      },
+      clearPendingAuthorization() {
+        pendingAuthorization = undefined
+      },
       async sendAuthorizationAction<T>(
         action: string,
         authorizationUrl: string,
+        redirectSignal: AbortSignal,
         details?: Record<string, unknown>,
+        risk?: BrowserLoginFailureReason,
       ) {
-        await active(() =>
-          assertTabOrigin(opened, new URL(authorizationUrl).origin),
-        )
-        return await active(() =>
-          sendContentMessage<T>(
-            opened.tabId,
-            action,
-            input.requestId,
-            details,
-            signal,
-          ),
+        return runAbortableTask(
+          async (actionSignal) => {
+            await assertTabOrigin(opened, new URL(authorizationUrl).origin)
+            actionSignal?.throwIfAborted()
+            pendingAuthorization = risk
+            return sendContentMessage<T>(
+              opened.tabId,
+              action,
+              input.requestId,
+              details,
+              actionSignal,
+            )
+          },
+          { signals: [signal, redirectSignal] },
         )
       },
       navigate: (url, options) =>
@@ -520,23 +515,17 @@ async function authenticateBrowserLogin<Evidence>(
             )
           },
           BROWSER_LOGIN_PAGE_TIMEOUT_MS,
-          undefined,
           signal,
         )
         if (tab.status !== "complete") {
-          await waitForSiteProtection({
+          await protection.waitForSite({
             url,
             timeoutMs: BROWSER_LOGIN_PAGE_TIMEOUT_MS,
           })
         }
         interactivePageUrl = url
       },
-      setVerificationReason(reason, allowManual) {
-        signal?.throwIfAborted()
-        allowManualVerification = allowManual
-        const context = getLoginVerificationContext(input.requestId)
-        if (context) context.reason = reason
-      },
+      setVerificationReason: protection.setVerificationReason,
       assertOrigin: () => active(() => assertTabOrigin(opened, input.origin)),
       async canResetSession() {
         signal?.throwIfAborted()
@@ -551,15 +540,10 @@ async function authenticateBrowserLogin<Evidence>(
             new URL(other.url).origin === input.origin,
         )
       },
-      async requestAssist(reason) {
-        signal?.throwIfAborted()
-        const registered = getLoginVerificationContext(input.requestId)
-        if (registered) registered.reason = reason
-        return requestLoginVerificationAssist(input.requestId)
-      },
-      interactionDeadline: () => interactionDeadline,
-      waitForTab: (predicate, timeoutMs, onPending) =>
-        waitForTab(opened, predicate, timeoutMs, onPending, signal),
+      requestAssist: protection.requestAssist,
+      interactionDeadline: protection.interactionDeadline,
+      waitForProtectedRedirect: protection.waitForRedirect,
+      waitForTab: wait,
     }
     let result = await active(() => flow.execute(session))
     signal?.throwIfAborted()
@@ -589,8 +573,14 @@ async function authenticateBrowserLogin<Evidence>(
     }
     return result
   } catch (error) {
-    if (signal?.aborted || error instanceof AuthCancelledError)
+    if (signal?.aborted || error instanceof AuthCancelledError) {
+      if (pendingAuthorization)
+        return {
+          status: BROWSER_LOGIN_STATUS.Uncertain,
+          reason: pendingAuthorization,
+        }
       return { status: BROWSER_LOGIN_STATUS.Cancelled }
+    }
     if (error instanceof AuthTimeoutError)
       return {
         status: BROWSER_LOGIN_STATUS.InteractionRequired,

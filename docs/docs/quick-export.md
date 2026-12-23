@@ -11,6 +11,7 @@
 | 聊天客户端     | Kelivo               | 生成移动端导入码与二维码；桌面端需手动填写 |
 | 编程 Agents    | CC Switch            | 生成并打开目标应用对应的导入链接           |
 | 编程 Agents    | Kilo Code / Roo Code | 复制配置片段或下载可导入的设置文件         |
+| 编程 Agents    | AI Toolbox           | 通过导入链接打开 AI Toolbox，添加供应商配置 |
 | 编程 Agents    | Cursor++             | 复制可合并到 `providers.json` 的提供商配置 |
 | 网关与路由工具 | Claude Code Router   | 通过管理接口导入提供商配置                 |
 
@@ -19,7 +20,7 @@
 1. **密钥管理导出**：从账号密钥或服务凭据导出时，先在插件中完成账号识别，并确保密钥列表中存在可导出的内容。
 2. **API 凭据库导出**：无需识别账号；请先在凭据卡片中保存有效的 `Base URL` 和 API Key。
 3. **目标凭据**：
-   - Cherry Studio、Kelivo、CC Switch、Kilo Code / Roo Code、Cursor++：无需在扩展中配置目标凭据，按导出弹窗的说明完成导入。
+   - Cherry Studio、Kelivo、CC Switch、Kilo Code / Roo Code、AI Toolbox、Cursor++：无需在扩展中配置目标凭据，按导出弹窗的说明完成导入。
    - Claude Code Router 与自建托管站点：先在对应设置中填写管理地址和凭据。
 4. **模型列表**：若需白名单导出，可在「New API 模型同步」中预先筛选模型。
 

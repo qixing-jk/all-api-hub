@@ -69,6 +69,21 @@ describe("Sub2API adapter-owned OAuth login", () => {
   })
   afterEach(() => vi.restoreAllMocks())
 
+  it("uses the deployment, username and check-in intent in an OAuth reminder", async () => {
+    await loginAccount({
+      account: { ...account, site_name: "  Gateway  " },
+      methodId: "google",
+      requestId: "check-in",
+      checkIn: true,
+    })
+    expect(
+      dependencies.createBrowser.mock.calls[0]?.[0].authorizationGuard,
+    ).toMatchObject({
+      provider: "Google",
+      reminder: { site: "Gateway", account: "display-name", checkIn: true },
+    })
+  })
+
   it("exports the full renewable credential from the verified login context", async () => {
     const credential = {
       accessToken: "new-access",
