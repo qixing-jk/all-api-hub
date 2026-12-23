@@ -1,5 +1,6 @@
 import {
   MODEL_OFFER_DETAIL_KINDS as DETAIL,
+  readOfferDetails,
   PUBLISHED_MODEL_OFFER_SCOPE_KINDS as SCOPE,
   type PublishedModelOffer,
 } from "~/services/modelList/pricingModel"
@@ -16,17 +17,25 @@ export type DirectoryMode = {
   panel: boolean
 }
 
+/** Use the same published metrics for priced rows and off-screen coverage. */
+function routeMetrics(raw: PublishedModelOffer["scope"]["details"]) {
+  const details = readOfferDetails(raw)
+  return {
+    details,
+    ttft: details.find((detail) => detail.kind === DETAIL.MEDIAN_TTFT),
+    hit: details.find((detail) => detail.kind === DETAIL.CACHE_HIT_RATE),
+  }
+}
+
 /** Keep absence separate from a published zero. No inference from prices or verification. */
 export function directoryRow(route: LedgerRow, language: string) {
-  const { details } = route.scope
-  const ttft = details?.find((detail) => detail.kind === DETAIL.MEDIAN_TTFT)
-  const hit = details?.find((detail) => detail.kind === DETAIL.CACHE_HIT_RATE)
+  const { ttft, hit, details } = routeMetrics(route.scope.details)
   return {
     ...route,
     latency: ttft && formatDuration(ttft.milliseconds, language),
     hit: hit && formatPercent(hit.percent, language),
     hitDetails: hit,
-    otherDetails: details?.filter(
+    otherDetails: details.filter(
       ({ kind }) =>
         kind !== DETAIL.MEDIAN_TTFT && kind !== DETAIL.CACHE_HIT_RATE,
     ),
@@ -93,12 +102,8 @@ export function directoryCounts(
     for (const route of routes) remaining.delete(route.scope.id)
     for (const { scope } of offers) {
       if (scope.kind !== SCOPE.ROUTE || !remaining.delete(scope.id)) continue
-      count(
-        !!scope.details?.some((detail) => detail.kind === DETAIL.MEDIAN_TTFT),
-        !!scope.details?.some(
-          (detail) => detail.kind === DETAIL.CACHE_HIT_RATE,
-        ),
-      )
+      const metrics = routeMetrics(scope.details)
+      count(!!metrics.ttft, !!metrics.hit)
     }
   }
   const all = eligible.length

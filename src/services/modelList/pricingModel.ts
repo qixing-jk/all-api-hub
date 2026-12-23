@@ -57,6 +57,24 @@ export type ModelOfferScopeDetail =
       rates: readonly { label: string; amount: number }[]
     }
 
+/** Native scopes can carry unchecked JSON. Ignore malformed metrics independently. */
+export function readOfferDetails(
+  details: readonly ModelOfferScopeDetail[] | undefined,
+): readonly ModelOfferScopeDetail[] {
+  if (!Array.isArray(details)) return []
+  return details.filter((detail: ModelOfferScopeDetail) => {
+    if (detail?.kind === MODEL_OFFER_DETAIL_KINDS.MEDIAN_TTFT)
+      return Number.isFinite(detail.milliseconds) && detail.milliseconds >= 0
+    if (detail?.kind === MODEL_OFFER_DETAIL_KINDS.CACHE_HIT_RATE)
+      return (
+        Number.isFinite(detail.percent) &&
+        detail.percent >= 0 &&
+        detail.percent <= 100
+      )
+    return typeof detail?.kind === "string"
+  })
+}
+
 export const MODEL_PRICING_BILLING_TYPES = {
   TOKEN: 0,
   PER_CALL: 1,

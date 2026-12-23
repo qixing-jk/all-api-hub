@@ -21,6 +21,7 @@ import enModelList from "~/locales/en/modelList.json"
 import {
   MODEL_PRICING_BILLING_TYPES as BILLING,
   MODEL_OFFER_DETAIL_KINDS,
+  type ModelOfferScopeDetail,
 } from "~/services/modelList/pricingModel"
 import {
   MODEL_OFFER_SCOPE_KINDS as OFFER_SCOPE,
@@ -1000,6 +1001,100 @@ describe("ModelGroupQuotes", () => {
       screen.getByRole("button", { name: /Cheaper.*lowest/ }),
     ).toBeVisible()
   })
+
+  function renderMetricRoutes(details: ModelOfferScopeDetail[][]) {
+    const onSelect = vi.fn()
+    const groups = details.map((_, index) => "route-" + (index + 1))
+    const rows = groups.map((id, index) => ({
+      offer: {
+        scope: {
+          kind: OFFER_SCOPE.ROUTE,
+          id,
+          label: id,
+          details: details[index],
+        },
+        billingType: BILLING.TOKEN,
+      },
+      price: { publishedPricing },
+    }))
+    render(
+      <ModelGroupQuotes
+        groups={groups}
+        currentOffer={rows[0]!.offer}
+        publishedOffers={rows.map(({ offer }) => offer)}
+        readRows={(limit) => rowsFor(rows.slice(0, limit))()}
+        onSelect={onSelect}
+        showQuickSwitch
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+
+    return onSelect
+  }
+
+  it("keeps a short route list usable with malformed native metric details", async () => {
+    const user = userEvent.setup()
+    const nativeDetails = [
+      [null, { kind: MODEL_OFFER_DETAIL_KINDS.CACHE_HIT_RATE, percent: 0 }],
+      { kind: MODEL_OFFER_DETAIL_KINDS.MEDIAN_TTFT },
+      [
+        {
+          kind: MODEL_OFFER_DETAIL_KINDS.MEDIAN_TTFT,
+          milliseconds: { toString: null },
+        },
+      ],
+    ] as unknown as ModelOfferScopeDetail[][]
+    const onSelect = renderMetricRoutes(nativeDetails)
+    expect(screen.getByRole("group", { name: "route-1" })).toHaveTextContent(
+      "0%",
+    )
+    expect(screen.queryByText(/medianTtft/)).toBeNull()
+    await user.click(screen.getByRole("button", { name: "route-3" }))
+    expect(onSelect).toHaveBeenCalledWith("route-3")
+  })
+
+  it.each(["latency", "hit"] as const)(
+    "omits invalid %s in the fifth preview row and counts only usable metrics beyond it",
+    async (invalid) => {
+      const user = userEvent.setup()
+      const bad = { toString: null } as unknown as number
+      const metrics = (
+        milliseconds: number,
+        percent: number,
+      ): ModelOfferScopeDetail[] => [
+        { kind: MODEL_OFFER_DETAIL_KINDS.MEDIAN_TTFT, milliseconds },
+        { kind: MODEL_OFFER_DETAIL_KINDS.CACHE_HIT_RATE, percent },
+      ]
+      const details = [
+        metrics(0, 100),
+        [],
+        [],
+        [],
+        invalid === "latency" ? metrics(bad, 0) : metrics(125, bad),
+        metrics(-1, 101),
+        metrics(Infinity, -1),
+        metrics(80, 10),
+      ]
+      const onSelect = renderMetricRoutes(details)
+      expect(
+        screen.getAllByRole("definition").map((el) => el.textContent),
+      ).toEqual(["0 ms", "100%"])
+      const coverage = { name: /directory.coverage.*3\/8/ }
+      expect(screen.getByRole("button", coverage)).toBeVisible()
+      await user.click(screen.getByRole("button", { name: /directory.expand/ }))
+      expect(screen.getByRole("button", coverage)).toBeVisible()
+      const fifth = within(screen.getByRole("group", { name: "route-5" }))
+      expect(fifth.getByText(/\$0.2500/)).toBeVisible()
+      expect(fifth.getByTitle(/medianTtft/)).toHaveTextContent(
+        invalid === "latency" ? "—" : "125 ms",
+      )
+      expect(fifth.getByTitle(/cacheHitRate/)).toHaveTextContent(
+        invalid === "hit" ? "—" : "0%",
+      )
+      await user.click(fifth.getByRole("button", { name: "route-5" }))
+      expect(onSelect).toHaveBeenCalledWith("route-5")
+    },
+  )
 
   function renderRouteTiming(windowSeconds: number, computedAtSeconds: number) {
     const user = userEvent.setup()

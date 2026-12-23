@@ -6,6 +6,7 @@ import {
 } from "~/features/ModelList/pricing/pricingScenarioOptions"
 import {
   MODEL_OFFER_DETAIL_KINDS,
+  readOfferDetails,
   type PublishedModelOffer,
 } from "~/services/modelList/pricingModel"
 import {
@@ -48,7 +49,7 @@ export function getScopePresentation(
 ): ScopePresentation {
   const clock = (minute: number) =>
     `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`
-  const facts = (scope.details ?? []).flatMap((detail) => {
+  const facts = readOfferDetails(scope.details).flatMap((detail) => {
     switch (detail.kind) {
       case MODEL_OFFER_DETAIL_KINDS.MEDIAN_TTFT:
         return [
