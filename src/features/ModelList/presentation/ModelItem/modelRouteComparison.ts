@@ -41,6 +41,8 @@ function hasTimedRates(row: ProjectedQuoteRow) {
 
 /** The same scopes support local switching and price deltas. */
 export function switchableScope({ scope }: ProjectedQuoteRow["offer"]) {
+  if (scope.kind === OFFER_SCOPE.ROUTE && typeof scope.label !== "string")
+    return { ...scope, label: scope.id }
   return scope.kind === OFFER_SCOPE.GROUP || scope.kind === OFFER_SCOPE.ROUTE
     ? scope
     : undefined

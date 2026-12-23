@@ -104,7 +104,9 @@ export function getScopePresentation(
     }
   })
   return {
-    ...(scope.description ? { description: scope.description } : {}),
+    ...(typeof scope.description === "string" && scope.description
+      ? { description: scope.description }
+      : {}),
     facts,
   }
 }

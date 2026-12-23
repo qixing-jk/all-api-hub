@@ -1002,7 +1002,10 @@ describe("ModelGroupQuotes", () => {
     ).toBeVisible()
   })
 
-  function renderMetricRoutes(details: ModelOfferScopeDetail[][]) {
+  function renderFactRoutes(
+    details: ModelOfferScopeDetail[][],
+    fifthScope?: { description: string; label: string },
+  ) {
     const onSelect = vi.fn()
     const groups = details.map((_, index) => "route-" + (index + 1))
     const rows = groups.map((id, index) => ({
@@ -1012,6 +1015,7 @@ describe("ModelGroupQuotes", () => {
           id,
           label: id,
           details: details[index],
+          ...(index === 4 && fifthScope),
         },
         billingType: BILLING.TOKEN,
       },
@@ -1044,7 +1048,7 @@ describe("ModelGroupQuotes", () => {
         },
       ],
     ] as unknown as ModelOfferScopeDetail[][]
-    const onSelect = renderMetricRoutes(nativeDetails)
+    const onSelect = renderFactRoutes(nativeDetails)
     expect(screen.getByRole("group", { name: "route-1" })).toHaveTextContent(
       "0%",
     )
@@ -1075,7 +1079,7 @@ describe("ModelGroupQuotes", () => {
         metrics(Infinity, -1),
         metrics(80, 10),
       ]
-      const onSelect = renderMetricRoutes(details)
+      const onSelect = renderFactRoutes(details)
       expect(
         screen.getAllByRole("definition").map((el) => el.textContent),
       ).toEqual(["0 ms", "100%"])
@@ -1095,6 +1099,57 @@ describe("ModelGroupQuotes", () => {
       expect(onSelect).toHaveBeenCalledWith("route-5")
     },
   )
+
+  it("keeps prices, selection and valid facts when the fifth route has malformed terms", async () => {
+    const user = userEvent.setup()
+    const kinds = MODEL_OFFER_DETAIL_KINDS
+    const video = { kind: kinds.REFERENCE_VIDEO, currency: CURRENCIES.USD }
+    const peak = {
+      kind: kinds.PEAK_WINDOW,
+      timeZone: "Asia/Shanghai",
+      days: [1],
+      windows: [{ startMinute: 540, endMinute: 720 }],
+    }
+    const malformed = [
+      { ...video, rates: {} },
+      { ...video, rates: [null] },
+      { ...video, rates: [{ label: "HD", amount: {} }] },
+      { ...peak, days: [1e15] },
+      { ...peak, windows: [null] },
+      { ...peak, windows: [{ startMinute: 1, endMinute: {} }] },
+      { kind: kinds.EXCESS_INPUT_IMAGE, currency: CURRENCIES.USD, amount: {} },
+      { kind: kinds.DISCOUNT, percent: {} },
+      { kind: kinds.FREE_INPUT_IMAGES, count: {} },
+      { kind: kinds.CUSTOM_BADGE, text: {} },
+      { kind: "unsupported" },
+    ] as unknown as ModelOfferScopeDetail[]
+    const onSelect = renderFactRoutes(
+      [
+        [],
+        [],
+        [],
+        [],
+        [
+          ...malformed,
+          { kind: kinds.CUSTOM_BADGE, text: "Special route" },
+          { kind: kinds.CACHE_HIT_RATE, percent: 0 },
+        ],
+      ],
+      { description: {} as unknown as string, label: {} as unknown as string },
+    )
+    await user.click(screen.getByRole("button", { name: /directory.expand/ }))
+    const fifth = within(screen.getByRole("group", { name: "route-5" }))
+    expect(fifth.getByText("Special route")).toBeVisible()
+    expect(fifth.getByText(/\$0.2500/)).toBeVisible()
+    expect(fifth.getByTitle(/cacheHitRate/)).toHaveTextContent("0%")
+    expect(
+      fifth.queryByText(
+        /groupQuotes\.(referenceVideo|peakWindow|excessInputImage|discount|freeInputImages)/,
+      ),
+    ).toBeNull()
+    await user.click(fifth.getByRole("button", { name: "route-5" }))
+    expect(onSelect).toHaveBeenCalledWith("route-5")
+  })
 
   function renderRouteTiming(windowSeconds: number, computedAtSeconds: number) {
     const user = userEvent.setup()

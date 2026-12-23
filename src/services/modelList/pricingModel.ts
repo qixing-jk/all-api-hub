@@ -1,3 +1,4 @@
+import { CURRENCIES } from "~/constants/money"
 import type { AccountSiteType } from "~/constants/siteType"
 import type { QuotaAsset } from "~/services/amounts/assets"
 import { ASSET_KINDS } from "~/services/amounts/financialConstants"
@@ -57,22 +58,70 @@ export type ModelOfferScopeDetail =
       rates: readonly { label: string; amount: number }[]
     }
 
-/** Native scopes can carry unchecked JSON. Ignore malformed metrics independently. */
+/** Keep reported zeroes without coercing native JSON to a number. */
+function nonnegative(value: number) {
+  return Number.isFinite(value) && value >= 0
+}
+
+/** Only format prices in currencies the offer contract supports. */
+function isOfferCurrency(value: string) {
+  return value === CURRENCIES.CNY || value === CURRENCIES.USD
+}
+
+/** Native scopes can carry unchecked JSON. Validate each fact independently. */
+function isDisplayableDetail(detail: ModelOfferScopeDetail) {
+  switch (detail?.kind) {
+    case MODEL_OFFER_DETAIL_KINDS.MEDIAN_TTFT:
+      return nonnegative(detail.milliseconds)
+    case MODEL_OFFER_DETAIL_KINDS.CACHE_HIT_RATE:
+    case MODEL_OFFER_DETAIL_KINDS.DISCOUNT:
+      return nonnegative(detail.percent) && detail.percent <= 100
+    case MODEL_OFFER_DETAIL_KINDS.CUSTOM_BADGE:
+      return typeof detail.text === "string"
+    case MODEL_OFFER_DETAIL_KINDS.FREE_INPUT_IMAGES:
+      return Number.isInteger(detail.count) && detail.count >= 0
+    case MODEL_OFFER_DETAIL_KINDS.SEPARATE_IMAGE_METERS:
+      return true
+    case MODEL_OFFER_DETAIL_KINDS.EXCESS_INPUT_IMAGE:
+      return isOfferCurrency(detail.currency) && nonnegative(detail.amount)
+    case MODEL_OFFER_DETAIL_KINDS.REFERENCE_VIDEO:
+      return (
+        isOfferCurrency(detail.currency) &&
+        Array.isArray(detail.rates) &&
+        detail.rates.length > 0 &&
+        detail.rates.every(
+          (rate) => typeof rate?.label === "string" && nonnegative(rate.amount),
+        )
+      )
+    case MODEL_OFFER_DETAIL_KINDS.PEAK_WINDOW:
+      return (
+        typeof detail.timeZone === "string" &&
+        Array.isArray(detail.days) &&
+        detail.days.every(
+          (day) => Number.isInteger(day) && day >= 0 && day <= 6,
+        ) &&
+        Array.isArray(detail.windows) &&
+        detail.windows.length > 0 &&
+        detail.windows.every(
+          (window) =>
+            Number.isInteger(window?.startMinute) &&
+            window.startMinute >= 0 &&
+            window.startMinute < 1440 &&
+            Number.isInteger(window.endMinute) &&
+            window.endMinute >= 0 &&
+            window.endMinute <= 1440,
+        )
+      )
+    default:
+      return false
+  }
+}
+
+/** Omit malformed facts without discarding the offer or its prices. */
 export function readOfferDetails(
   details: readonly ModelOfferScopeDetail[] | undefined,
 ): readonly ModelOfferScopeDetail[] {
-  if (!Array.isArray(details)) return []
-  return details.filter((detail: ModelOfferScopeDetail) => {
-    if (detail?.kind === MODEL_OFFER_DETAIL_KINDS.MEDIAN_TTFT)
-      return Number.isFinite(detail.milliseconds) && detail.milliseconds >= 0
-    if (detail?.kind === MODEL_OFFER_DETAIL_KINDS.CACHE_HIT_RATE)
-      return (
-        Number.isFinite(detail.percent) &&
-        detail.percent >= 0 &&
-        detail.percent <= 100
-      )
-    return typeof detail?.kind === "string"
-  })
+  return Array.isArray(details) ? details.filter(isDisplayableDetail) : []
 }
 
 export const MODEL_PRICING_BILLING_TYPES = {
