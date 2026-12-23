@@ -39,15 +39,19 @@ export function parseEmRankIdentity(body: unknown): EmRankIdentity | null {
   }
 }
 
+/** Preserve the existing 401 for callers without treating malformed data as expiry. */
+export class InvalidEmRankIdentityError extends ApiError {}
+
 /** Verify the live session before any account read or mutation. */
 export async function fetchEmRankIdentity(
   request: ApiServiceRequest,
 ): Promise<EmRankIdentity> {
-  const user = parseEmRankIdentity(
-    await readEmRank(request, EMRANK_ENDPOINTS.Identity),
-  )
+  const body = await readEmRank(request, EMRANK_ENDPOINTS.Identity)
+  const user = parseEmRankIdentity(body)
   if (!user) {
-    throw new ApiError(
+    const SessionError =
+      body.authenticated === false ? ApiError : InvalidEmRankIdentityError
+    throw new SessionError(
       "EMRank console session unavailable",
       401,
       EMRANK_ENDPOINTS.Identity,

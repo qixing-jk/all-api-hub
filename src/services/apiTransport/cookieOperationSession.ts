@@ -12,6 +12,15 @@ import { t } from "~/utils/i18n/core"
 type Snapshot =
   | { header: string }
   | { cookies: browser.cookies.Cookie[]; loginCookie?: string }
+
+/** Resolve the same saved credential for both capture and provider retry policy. */
+export function getSavedCookieHeader(request: ApiServiceRequest): string {
+  return (
+    normalizeCookieHeaderValue(request.auth.cookie ?? "") ||
+    normalizeCookieHeaderValue(request.cookieAuthSessionCookie ?? "")
+  )
+}
+
 /** Capture credentials once and resolve URL-scoped cookies for each request in that operation. */
 export function createCookieOperationSession({
   origin: originPolicy,
@@ -21,8 +30,27 @@ export function createCookieOperationSession({
   loginCookieName: string | ((request: ApiServiceRequest) => string)
 }) {
   const snapshots = new WeakMap<ApiServiceRequest, Snapshot>()
+  const followUps = new WeakMap<ApiServiceRequest["auth"], Snapshot>()
   const resolveOrigin = (request: ApiServiceRequest) =>
     typeof originPolicy === "string" ? originPolicy : originPolicy(request)
+
+  /** Only an active operation can read its snapshot or pass it to a follow-up. */
+  function requireSnapshot(request: ApiServiceRequest): Snapshot {
+    const snapshot = snapshots.get(request)
+    if (!snapshot) throw new Error("Cookie operation session was not prepared")
+    return snapshot
+  }
+
+  /**
+   * Status readers shallow-copy the request to attach cancellation. A fresh
+   * auth object keeps the snapshot local without putting cookies on the DTO.
+   */
+  function forFollowUp(request: ApiServiceRequest): ApiServiceRequest {
+    const snapshot = requireSnapshot(request)
+    const auth = { ...request.auth }
+    followUps.set(auth, snapshot)
+    return { ...request, auth }
+  }
 
   /** Saved credentials never borrow ambient cookies; callers own rotation policy. */
   async function withSession<TRequest extends ApiServiceRequest, T>(
@@ -49,11 +77,11 @@ export function createCookieOperationSession({
         request.abortSignal?.throwIfAborted()
         const snapshot = await runAbortableTask(
           async (preparationSignal) => {
-            const header =
-              normalizeCookieHeaderValue(request.auth.cookie ?? "") ||
-              normalizeCookieHeaderValue(request.cookieAuthSessionCookie ?? "")
+            const header = getSavedCookieHeader(request)
             let snapshot: Snapshot = { header }
             if (!header) {
+              const continued = followUps.get(request.auth)
+              if (continued) return continued
               if (
                 request.fetchContext?.incognito &&
                 !request.fetchContext.cookieStoreId
@@ -121,8 +149,7 @@ export function createCookieOperationSession({
         API_ERROR_CODES.FEATURE_UNSUPPORTED,
       )
     }
-    const snapshot = snapshots.get(request)
-    if (!snapshot) throw new Error("Cookie operation session was not prepared")
+    const snapshot = requireSnapshot(request)
     let cookieHeader: string
     if ("header" in snapshot) {
       cookieHeader = snapshot.header
@@ -224,5 +251,5 @@ export function createCookieOperationSession({
     }
   }
 
-  return { withSession, getSession, prepareRequest }
+  return { withSession, getSession, prepareRequest, forFollowUp }
 }

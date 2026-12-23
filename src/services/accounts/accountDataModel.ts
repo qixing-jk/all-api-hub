@@ -126,6 +126,8 @@ export type RefreshAccountResult =
   | (RefreshAccountResultBase & {
       success: true
       data: AccountData
+      /** Operation-local credentials for the selected status read, never persisted. */
+      checkInRequest?: ApiServiceRequest
       /** A partial observation can be saved without restoring a disabled account. */
       canReEnable?: boolean
     })
