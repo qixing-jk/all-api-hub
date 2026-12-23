@@ -11,8 +11,10 @@ import { SITE_TYPES } from "~/constants/siteType"
 import { accountConfigStore } from "~/services/accounts/accountStorage/accountConfigStore"
 import { accountRefresh } from "~/services/accounts/accountStorage/accountRefresh"
 import { CURRENT_CONFIG_VERSION } from "~/services/accounts/migrations/accountDataMigration"
+import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import { executeSelectedCheckIn } from "~/services/checkin/autoCheckin/methods"
 import { autoCheckinMethodRegistry } from "~/services/checkin/autoCheckin/providers"
+import { AUTO_CHECKIN_METHOD_DEFINITIONS } from "~/services/checkin/autoCheckin/providers/registry"
 import {
   runAutoCheckinNow,
   triggerAutoCheckinDailyAlarmNow,
@@ -118,6 +120,39 @@ describe("WorkBuddy daily credits", () => {
     vi.restoreAllMocks()
   })
 
+  it("keeps a lost claim on its original calendar when the device changes zones", async () => {
+    await prepareBatch()
+    const zone = vi
+      .spyOn(AUTO_CHECKIN_METHOD_DEFINITIONS[method], "resetTimeZone", "get")
+      .mockReturnValue("UTC")
+    vi.setSystemTime(new Date("2026-12-22T16:59:00Z"))
+    const claim = vi.fn(() => HttpResponse.error())
+    server.use(
+      http.post(statusUrl, () => ok(status)),
+      http.post(claimUrl, claim),
+    )
+    await manual()
+    const pending = (await autoCheckinStorage.getStatus())?.pendingClaims
+    expect(pending).toMatchObject([
+      { siteDay: "2026-12-22", resetTimeZone: "UTC" },
+    ])
+
+    zone.mockReturnValue("Asia/Shanghai")
+    vi.setSystemTime(new Date("2026-12-22T17:00:00Z"))
+    await manual()
+    expect(claim).toHaveBeenCalledOnce()
+    expect((await autoCheckinStorage.getStatus())?.pendingClaims).toEqual(
+      pending,
+    )
+
+    vi.setSystemTime(new Date("2026-12-23T00:01:00Z"))
+    await manual()
+    expect(claim).toHaveBeenCalledTimes(2)
+    expect((await autoCheckinStorage.getStatus())?.pendingClaims).toMatchObject(
+      [{ siteDay: "2026-12-23", resetTimeZone: "Asia/Shanghai" }],
+    )
+  })
+
   it.each([true, false])(
     "holds a lost manual claim across the daily alarm until confirmation or local rollover (confirmed %s)",
     async (confirmed) => {
@@ -171,6 +206,28 @@ describe("WorkBuddy daily credits", () => {
       expect((await autoCheckinStorage.getStatus())?.pendingClaims).toEqual([])
     },
   )
+
+  it("releases an unsent reservation when the calendar changes during the write", async () => {
+    await prepareBatch()
+    const reserve = autoCheckinStorage.reserveClaim.bind(autoCheckinStorage)
+    vi.spyOn(autoCheckinStorage, "reserveClaim").mockImplementationOnce(
+      async (claim) => {
+        const result = await reserve(claim)
+        vi.setSystemTime(new Date(2026, 11, 23, 0, 1))
+        return result
+      },
+    )
+    const claim = vi.fn(() => ok({ credit: 50 }))
+    server.use(
+      http.post(statusUrl, () => ok(status)),
+      http.post(claimUrl, claim),
+    )
+    await manual()
+    expect(claim).not.toHaveBeenCalled()
+    expect((await autoCheckinStorage.getStatus())?.pendingClaims).toEqual([])
+    await manual()
+    expect(claim).toHaveBeenCalledOnce()
+  })
 
   it.each(["account", "global", "midnight"])(
     "stops a scheduled claim when %s changes during the second UID check",
@@ -471,8 +528,63 @@ describe("WorkBuddy daily credits", () => {
   })
 
   it.each([
+    [{ ...status, today_checked_in: true }, "already_checked"],
+    [{ active: false }, "failed"],
+    [{ active: true }, "failed"],
+    [status, "success"],
+  ] as const)(
+    "checks activity without a supplied status proof %j",
+    async (data, expected) => {
+      const claim = vi.fn(() => ok({ credit: 50 }))
+      server.use(
+        http.post(statusUrl, () => ok(data)),
+        http.post(claimUrl, claim),
+      )
+      await expect(provider().checkIn(account, context)).resolves.toMatchObject(
+        { status: expected },
+      )
+      expect(claim).toHaveBeenCalledTimes(expected === "success" ? 1 : 0)
+    },
+  )
+
+  it("refuses a status request missing the expected personal UID before network access", async () => {
+    await expect(
+      provider().getStatus!({
+        observedAt: Date.now(),
+        request: {
+          baseUrl: origin,
+          auth: { authType: AuthTypeEnum.Cookie },
+          directRequestReason: API_DIRECT_REQUEST_REASONS.ProviderProtocol,
+        },
+      }),
+    ).resolves.toMatchObject({
+      outcome: "unknown",
+      reason: "authentication_required",
+    })
+    expect(globalThis.fetch).not.toHaveBeenCalled()
+  })
+
+  it("does not expose a non-string rejection message", async () => {
+    server.use(
+      http.post(statusUrl, () => ok(status)),
+      http.post(claimUrl, () =>
+        HttpResponse.json(
+          { code: 400, msg: { detail: "private" } },
+          { status: 400 },
+        ),
+      ),
+    )
+    const outcome = await run()
+    expect(outcome).toMatchObject({
+      result: { status: "failed", reasonCode: "upstream_rejected" },
+    })
+    expect(JSON.stringify(outcome)).not.toContain("private")
+  })
+
+  it.each([
     [400, 1001, "already_checked", undefined],
     [200, 1002, "failed", "upstream_rejected"],
+    [200, 9999, "failed", "upstream_rejected"],
     [400, 1003, "failed", "method_disabled"],
     [401, 401, "failed", "authentication_required"],
     [403, 403, "failed", "upstream_rejected"],

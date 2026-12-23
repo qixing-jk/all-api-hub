@@ -233,6 +233,33 @@ describe("autoCheckin utils", () => {
     },
   )
 
+  it.each([
+    [
+      CHECKIN_RESULT_STATUS.FAILED,
+      "autoCheckin:providerFallback.checkinAppRequired",
+      "The site declined check-in. Check your eligibility in the official app.",
+    ],
+    [
+      CHECKIN_RESULT_STATUS.SUCCESS,
+      "autoCheckin:providerFallback.creditDelayed",
+      "Check-in succeeded. Credits will arrive later.",
+    ],
+  ] as const)(
+    "explains the WorkBuddy %s outcome",
+    async (status, messageKey, message) => {
+      const { t } = await createResourceTestI18n({ en: { autoCheckin } })
+      expect(
+        getAutoCheckinResultMessage(t, {
+          accountId: "account-1",
+          accountName: "WorkBuddy",
+          status,
+          messageKey,
+          timestamp: 1,
+        }),
+      ).toBe(message)
+    },
+  )
+
   it("describes a full balance at the time of the skipped run without current advice", async () => {
     const { t } = await createResourceTestI18n({ en: { autoCheckin } })
     const result = {

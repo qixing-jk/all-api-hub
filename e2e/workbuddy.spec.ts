@@ -240,7 +240,7 @@ test("WorkBuddy personal Cookie onboarding, credits and recovery", async ({
     extensionDir,
     ready: checkIn,
     captureTarget: dialog,
-    id: "detected",
+    id: "detected-checkin",
     views: [narrow],
     assertView: async () => {
       await checkIn.scrollIntoViewIfNeeded()
@@ -435,6 +435,7 @@ test("WorkBuddy personal Cookie onboarding, credits and recovery", async ({
   await row.getByTestId(accounts.rowMoreActionsButton).blur()
   await captureVisualViews({ page, extensionDir, ready: row, id: "repeat" })
   await expect(page.getByText(/WorkBuddy.*已签到/).first()).toBeHidden()
+  await row.hover()
   await row.getByTestId(accounts.rowEditButton).click()
   await expect(dialog.getByTestId(accounts.userIdInput)).toHaveValue("009")
   await expect(dialog.getByTestId(accounts.siteUrlInput)).toHaveValue(origin)
@@ -477,7 +478,7 @@ test("WorkBuddy personal Cookie onboarding, credits and recovery", async ({
       extensionDir,
       ready: selected,
       captureTarget: feedback,
-      id: "feedback",
+      id: views ? "feedback-focused" : "feedback",
       views,
       assertView: async () => {
         await selected.evaluate((el) => el.scrollIntoView({ block: "center" }))
@@ -595,6 +596,7 @@ for (const language of ["zh-CN", "en"]) {
       const row = page.getByTestId(
         getAccountManagementListItemTestId("existing"),
       )
+      await row.hover()
       await row.getByTestId(accounts.rowEditButton).click()
       const dialog = page.getByTestId(accounts.accountDialog)
       if (!english) {

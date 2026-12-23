@@ -1519,6 +1519,15 @@ describe("AccountDialog AccountForm", () => {
       ACCOUNT_MANAGEMENT_TEST_IDS.accountFormSectionCheckIn,
     )
 
+    fireEvent.change(
+      screen.getByPlaceholderText("https://example.com/console/topup"),
+      { target: { value: "https://redeem.example.com/" } },
+    )
+    expect(onCheckInChange).toHaveBeenLastCalledWith({
+      ...props.draft.checkIn,
+      customCheckIn: { url: "", redeemUrl: "https://redeem.example.com/" },
+    })
+
     fireEvent.change(screen.getByPlaceholderText("https://cdk.example.com/"), {
       target: { value: "https://check.example.com/" },
     })
