@@ -609,6 +609,7 @@ const _fetchApiWithMapper = async <T, TResult>(
             options.endpoint,
             response.headers,
           )
+        options.onParsedResponse?.(response)
         if (
           (import.meta.env.MODE === "development" ||
             import.meta.env.MODE === "test") &&

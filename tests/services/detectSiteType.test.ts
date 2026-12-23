@@ -783,6 +783,114 @@ describe("detectSiteType", () => {
     })
 
     describe("Fallback to API detection", () => {
+      it("uses the public version header when the title and identity probes fail", async () => {
+        server.use(
+          http.get("https://example.com", () => HttpResponse.error()),
+          http.get("https://example.com/api/status", () =>
+            HttpResponse.json(
+              { success: true, data: { system_name: "Portal" } },
+              { headers: { "X-New-Api-Version": "v2.6.1208-u16375" } },
+            ),
+          ),
+          http.get("https://example.com/api/user/self", () =>
+            HttpResponse.error(),
+          ),
+        )
+        await expect(getAccountSiteType("https://example.com")).resolves.toBe(
+          SITE_TYPES.NEW_API,
+        )
+      })
+
+      it.each([
+        ["branded console", "Portal", "auth.not_logged_in", SITE_TYPES.NEW_API],
+        ["known fork", "Veloera", "auth.not_logged_in", SITE_TYPES.VELOERA],
+        [
+          "specific user header",
+          "Portal",
+          "Missing X-ModelFlare-User",
+          SITE_TYPES.MODELFLARE,
+        ],
+      ] as const)(
+        "uses the public New API header as a fallback for %s",
+        async (_, name, message, expected) => {
+          server.use(
+            http.get("https://example.com", () =>
+              HttpResponse.html("<title>Portal</title>"),
+            ),
+            http.get("https://example.com/api/status", () =>
+              HttpResponse.json(
+                { success: true, data: { system_name: name } },
+                { headers: { "X-New-Api-Version": "v2.6.1208-u16375" } },
+              ),
+            ),
+            http.get("https://example.com/api/user/self", () =>
+              HttpResponse.json({ success: false, message }, { status: 401 }),
+            ),
+          )
+          await expect(getAccountSiteType("https://example.com")).resolves.toBe(
+            expected,
+          )
+        },
+      )
+
+      it.each([
+        [" ", { success: false, message: "auth.not_logged_in" }],
+        ["v1.0.0", { message: "Unauthorized" }],
+      ] as const)(
+        "ignores an incomplete New API signature (%s)",
+        async (version, body) => {
+          server.use(
+            http.get("https://example.com", () =>
+              HttpResponse.html("<title>Portal</title>"),
+            ),
+            http.get("https://example.com/api/user/self", () =>
+              HttpResponse.json(body, {
+                status: 401,
+                headers: { "X-New-Api-Version": version },
+              }),
+            ),
+          )
+          await expect(getAccountSiteType("https://example.com")).resolves.toBe(
+            SITE_TYPES.UNKNOWN,
+          )
+        },
+      )
+
+      it.each([
+        ["https://camel.kr777.top", 401],
+        ["https://api.camel-hub.com", 200],
+        ["https://white-label.example", 401],
+      ] as const)(
+        "recognizes a branded New API console on %s with self status %i",
+        async (origin, status) => {
+          server.use(
+            http.get(origin, () =>
+              HttpResponse.html("<title>CaMeL AI</title>"),
+            ),
+            http.get(origin + "/api/status", () =>
+              HttpResponse.json({
+                success: true,
+                data: { system_name: "CaMeL AI" },
+              }),
+            ),
+            http.get(origin + "/api/user/self", () =>
+              HttpResponse.json(
+                status === 401
+                  ? { success: false, message: "auth.not_logged_in" }
+                  : { success: true, data: { id: 7 } },
+                {
+                  status,
+                  headers: { "X-New-Api-Version": "v2.6.1208-u16375" },
+                },
+              ),
+            ),
+          )
+          await expect(getAccountSiteType(origin)).resolves.toBe(
+            SITE_TYPES.NEW_API,
+          )
+        },
+      )
+
       it("does not classify a generic protected endpoint auth error as VoAPI v2", async () => {
         let titleFetched = false
         server.use(

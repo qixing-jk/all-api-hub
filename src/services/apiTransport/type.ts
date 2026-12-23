@@ -248,6 +248,8 @@ export interface FetchApiOptions {
   authTokenMode?: ApiAuthTokenMode
   /** Process-local provider decoder; it never crosses extension messaging. */
   errorResponseDecoder?: ApiResponseErrorDecoder
+  /** Inspect the parsed HTTP response locally before envelope decoding or unwrapping. */
+  onParsedResponse?: (response: Readonly<ApiTransportResponse>) => void
 }
 
 export interface OpenAIAuthParams {

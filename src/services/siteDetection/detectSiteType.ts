@@ -12,7 +12,10 @@ import { SUB2API_AUTH_ME_ENDPOINT } from "~/services/apiService/sub2api/type"
 import { ApiError } from "~/services/apiTransport/errors"
 import { bindApiTransportRequest } from "~/services/apiTransport/recovery"
 import { fetchApi } from "~/services/apiTransport/request"
-import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
+import {
+  API_DIRECT_REQUEST_REASONS,
+  type ApiTransportResponse,
+} from "~/services/apiTransport/type"
 import type { ProtectionBypassExecution } from "~/services/protectionBypass/contracts"
 import { AuthTypeEnum } from "~/types"
 import {
@@ -155,14 +158,23 @@ function detectAccountSiteTypeFromApiErrorMessage(
   return matchAccountSiteTitleRules(normalizedMessage)
 }
 
-/**
- * Probes the /api/user/self endpoint using cookie auth and infers the site
- * type from One/New API-family auth error messages when title detection fails.
- */
-async function detectNewApiFamilySiteTypeFromCompatAuthError(
+/** Branded forks can share this header, so more specific protocol evidence wins. */
+function hasNewApiSignature({ headers, body }: ApiTransportResponse): boolean {
+  return Boolean(
+    headers["x-new-api-version"]?.trim() &&
+    isJsonObject(body) &&
+    ((body.success === true && isJsonObject(body.data)) ||
+      (body.success === false && typeof body.message === "string")),
+  )
+}
+
+/** Check the existing identity probe even when a signed-in console returns no auth error. */
+async function detectNewApiFamilySiteType(
   url: string,
+  statusIdentifiesNewApi: boolean,
   protectionBypassExecution?: ProtectionBypassExecution,
 ): Promise<AccountSiteType> {
+  let identifiesNewApi = statusIdentifiesNewApi
   try {
     await newApiFamilyRequests.data<unknown>(
       bindApiTransportRequest(
@@ -175,6 +187,9 @@ async function detectNewApiFamilySiteTypeFromCompatAuthError(
       ),
       {
         endpoint: "/api/user/self",
+        onParsedResponse: (response) => {
+          identifiesNewApi ||= hasNewApiSignature(response)
+        },
         options: {
           cache: "no-store",
         },
@@ -182,11 +197,13 @@ async function detectNewApiFamilySiteTypeFromCompatAuthError(
     )
   } catch (error) {
     if (error instanceof ApiError) {
-      return detectAccountSiteTypeFromApiErrorMessage(error.message)
+      const matched = detectAccountSiteTypeFromApiErrorMessage(error.message)
+      if (matched !== SITE_TYPES.UNKNOWN) return matched
+    } else if (!statusIdentifiesNewApi) {
+      throw error
     }
-    throw error
   }
-  return SITE_TYPES.UNKNOWN
+  return identifiesNewApi ? SITE_TYPES.NEW_API : SITE_TYPES.UNKNOWN
 }
 
 /**
@@ -319,6 +336,7 @@ interface PublicSiteStatusSignals {
   /** Whether the deployment reports the RixAPI licence signature. */
   identifiesRixApi: boolean
   identifiesShellApi: boolean
+  identifiesNewApi: boolean
   shellAuxiliaryFields?: string[]
 }
 
@@ -338,9 +356,11 @@ async function fetchPublicSiteStatusSignals(
   const noSignals: PublicSiteStatusSignals = {
     identifiesRixApi: false,
     identifiesShellApi: false,
+    identifiesNewApi: false,
   }
 
   const readSignals = async (attempt?: ProtectionBypassExecution) => {
+    let identifiesNewApi = false
     const siteStatus = await readPublicSiteStatus(
       bindApiTransportRequest(
         {
@@ -351,6 +371,9 @@ async function fetchPublicSiteStatusSignals(
         },
         API_DIRECT_REQUEST_REASONS.CallerManaged,
       ),
+      (response) => {
+        identifiesNewApi = hasNewApiSignature(response)
+      },
     )
     if (!siteStatus) return noSignals
 
@@ -366,6 +389,7 @@ async function fetchPublicSiteStatusSignals(
 
     return {
       ...(systemName ? { systemName } : {}),
+      identifiesNewApi,
       identifiesRixApi: RIX_API_STATUS_SIGNATURE_FIELDS.some((field) =>
         Object.hasOwn(siteStatus, field),
       ),
@@ -386,6 +410,7 @@ async function fetchPublicSiteStatusSignals(
     logger.info("public site status signals", {
       url,
       systemName: signals.systemName,
+      identifiesNewApi: signals.identifiesNewApi,
       identifiesRixApi: signals.identifiesRixApi,
       identifiesShellApi: signals.identifiesShellApi,
       shellAuxiliaryFields: signals.shellAuxiliaryFields,
@@ -477,8 +502,12 @@ export const getAccountSiteType = async (
     statusRead,
   ])
 
-  // An unavailable title does not invalidate independent Shell status evidence.
-  if ("error" in title && !publicSiteStatus.identifiesShellApi)
+  // An unavailable title does not invalidate independent protocol evidence.
+  if (
+    "error" in title &&
+    !publicSiteStatus.identifiesShellApi &&
+    !publicSiteStatus.identifiesNewApi
+  )
     throw title.error
 
   if (publicSiteStatus.identifiesRixApi) {
@@ -501,8 +530,9 @@ export const getAccountSiteType = async (
     return identifyingTextSiteType
   }
 
-  return await detectNewApiFamilySiteTypeFromCompatAuthError(
+  return detectNewApiFamilySiteType(
     url,
+    publicSiteStatus.identifiesNewApi,
     protectionBypassExecution,
   )
 }
