@@ -344,15 +344,17 @@ for (const fixture of [
       await expect(periodSummary.getByRole("note")).toHaveText(
         "Native income and spending use the site's reporting dates.",
       )
-      await expect(
-        periodSummary.getByText("2.5 CNY", { exact: true }),
-      ).toBeVisible()
-      await expect(
-        periodSummary.getByText("0.84 USD", { exact: true }),
-      ).toBeVisible()
-      await expect(
-        periodSummary.getByText(/2\/30 days with records/),
-      ).toHaveCount(2)
+      // Near midnight an estimated net inflow can cover the same two days.
+      for (const [label, amount] of [
+        ["Recorded income · CNY", "2.5 CNY"],
+        ["Recorded spending · USD", "0.84 USD"],
+      ] as const) {
+        const entry = periodSummary
+          .locator("section")
+          .filter({ hasText: label })
+        await expect(entry.getByText(amount, { exact: true })).toBeVisible()
+        await expect(entry.getByText(/\b2\/30 days with records/)).toBeVisible()
+      }
       await captureVisualViews({
         page,
         ready: periodSummary,

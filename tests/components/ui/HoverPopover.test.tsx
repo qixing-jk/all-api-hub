@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { FieldHelpPopover } from "~/components/FieldHelpPopover"
 import { HoverPopover } from "~/components/ui/HoverPopover"
+import { render as renderWithProviders } from "~~/tests/test-utils/render"
 
 describe("HoverPopover", () => {
   afterEach(() => {
@@ -284,6 +285,27 @@ describe("HoverPopover", () => {
 })
 
 describe("FieldHelpPopover", () => {
+  it("keeps a hover preview open when tabbing onto its trigger, then dismisses on outside focus", async () => {
+    const user = userEvent.setup()
+    renderWithProviders(
+      <>
+        <button type="button">Previous</button>
+        <FieldHelpPopover label="Details" content="Explanation" />
+        <button type="button">Next</button>
+      </>,
+    )
+    const trigger = await screen.findByRole("button", { name: "Details" })
+    await user.click(screen.getByRole("button", { name: "Previous" }))
+    await user.hover(trigger)
+    expect(screen.getByRole("dialog")).toBeVisible()
+    await user.tab()
+    expect(trigger).toHaveFocus()
+    expect(screen.getByRole("dialog")).toBeVisible()
+    await user.tab()
+    expect(screen.getByRole("button", { name: "Next" })).toHaveFocus()
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+  })
+
   it("opens on hover and click using the shared HoverPopover behavior", async () => {
     const user = userEvent.setup()
 

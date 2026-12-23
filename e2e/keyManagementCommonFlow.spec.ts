@@ -1354,8 +1354,14 @@ test("previews a chosen gateway and exports only selected account keys to both K
     preview.getByRole("combobox", { name: "Change target" }),
   ).toContainText("Done Hub")
   await expect(preview).toContainText("2 blocked")
+  await expect(menu).toHaveCount(0)
+  await expect(preview.locator(":focus")).toHaveCount(1)
   await capture("keys-preview", preview)
   await page.keyboard.press("Escape")
+  await expect(preview).toBeHidden()
+  await expect(
+    dock.getByRole("button", { name: "Change target" }),
+  ).toBeFocused()
   await expect(
     dock.getByRole("button", { name: "Batch import to Done Hub (2)" }),
   ).toBeVisible()
