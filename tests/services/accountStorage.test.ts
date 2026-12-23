@@ -5338,6 +5338,59 @@ describe("accountStorage core behaviors", () => {
     },
   )
 
+  it("continues the requested discovery and capture when another refresh persists the same detected type", async () => {
+    const account = createAccount({
+      id: "shared-detection",
+      site_url: "https://detect.example.invalid",
+      site_type: SITE_TYPES.UNKNOWN,
+    })
+    seedStorage([account])
+    mockGetAccountSiteType.mockImplementationOnce(async () => {
+      await accountStorage.updateAccount(
+        account.id,
+        { site_type: SITE_TYPES.NEW_API },
+        {
+          userTimestampMode: AccountUpdateUserTimestampMode.Preserve,
+        },
+      )
+      return SITE_TYPES.NEW_API
+    })
+    const discover = vi
+      .spyOn(postSaveDiscovery, "discoverSavedAccountCheckIn")
+      .mockImplementationOnce(async (saved) => saved)
+    const capture = vi
+      .spyOn(dailyBalanceCapture, "maybeCaptureDailyBalanceSnapshot")
+      .mockResolvedValueOnce(true)
+    try {
+      const result = await accountStorage.refreshAccount(account.id, true, {
+        discoverCheckInAfterSave: true,
+        includeTodayCashflow: true,
+        balanceHistoryCaptureSource:
+          DAILY_BALANCE_HISTORY_CAPTURE_SOURCES.Alarm,
+      })
+      expect(result?.refreshed).toBe(true)
+      expect(mockRefreshAccountData).toHaveBeenCalledWith(
+        expect.objectContaining({ includeTodayCashflow: true }),
+      )
+      expect(discover).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          id: account.id,
+          site_type: SITE_TYPES.NEW_API,
+        }),
+        expect.anything(),
+      )
+      expect(capture).toHaveBeenCalledWith(
+        expect.objectContaining({
+          accountId: account.id,
+          source: DAILY_BALANCE_HISTORY_CAPTURE_SOURCES.Alarm,
+        }),
+      )
+    } finally {
+      discover.mockRestore()
+      capture.mockRestore()
+    }
+  })
+
   it("does not start a financial request when detected identity cannot be persisted", async () => {
     const account = createAccount({
       id: "detected-metadata-write-failure",

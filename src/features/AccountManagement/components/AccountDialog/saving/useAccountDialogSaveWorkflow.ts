@@ -23,7 +23,7 @@ import { accountQueries } from "~/services/accounts/accountStorage/accountQuerie
 import { accountRefresh } from "~/services/accounts/accountStorage/accountRefresh"
 import { validateAndSaveAccount } from "~/services/accounts/editing/accountCreation"
 import { validateAndUpdateAccount } from "~/services/accounts/editing/accountUpdate"
-import { ACCOUNT_REFRESH_SKIP_REASONS } from "~/services/accounts/refresh/constants"
+import { normalizeAccountIdentity } from "~/services/accounts/identity/accountIdentity"
 import {
   PRODUCT_ANALYTICS_ACTION_IDS,
   PRODUCT_ANALYTICS_RESULTS,
@@ -34,7 +34,7 @@ import {
   PROTECTION_BYPASS_USER_COMMANDS,
   type ProtectionBypassExecution,
 } from "~/services/protectionBypass/contracts"
-import { type DisplaySiteData } from "~/types"
+import { type DisplaySiteData, type SiteAccount } from "~/types"
 import type { AccountKeyAutoProvisionMode } from "~/types/accountKeyAutoProvisioning"
 import { ACCOUNT_KEY_AUTO_PROVISION_MODES } from "~/types/accountKeyAutoProvisioning"
 import type { CheckInMethodSelection } from "~/types/checkIn"
@@ -56,20 +56,24 @@ import { getAccountSiteTypeDisplayName } from "../form/siteTypeSelectorOptions"
 
 const logger = createLogger("AccountDialogHook")
 
-/** Resolve the current type even if a failed balance request returned no account. */
-async function readResolvedType(
-  accountId: string,
-  result: Awaited<ReturnType<typeof accountRefresh.refreshAccount>>,
-) {
-  // An identity rejection returns the original request snapshot.
-  const account =
-    result?.account &&
-    result.skippedReason !== ACCOUNT_REFRESH_SKIP_REASONS.AccountIdentityChanged
-      ? result.account
-      : await accountQueries.getAccountById(accountId)
-  return account?.site_type && !isUnknownAccountSiteType(account.site_type)
-    ? getAccountSiteTypeDisplayName(account.site_type)
-    : undefined
+/** Site type may change during recovery, but the saved site and remote user must still match. */
+function savedSiteRecovery(url: string, userId: string) {
+  const matchesBatchAccount = (current: SiteAccount) =>
+    current.site_url === url &&
+    normalizeAccountIdentity(current.account_info.id) ===
+      normalizeAccountIdentity(userId)
+
+  return {
+    matchesBatchAccount,
+    async readCurrentType(accountId: string) {
+      // Discovery can outlive the row. Even a successful refresh can return an old snapshot.
+      const current = await accountQueries.getAccountById(accountId)
+      if (!current || !matchesBatchAccount(current)) return null
+      return isUnknownAccountSiteType(current.site_type)
+        ? undefined
+        : getAccountSiteTypeDisplayName(current.site_type)
+    },
+  }
 }
 
 /** Notify the initiating view and other open account lists after either refresh path. */
@@ -114,17 +118,21 @@ async function refreshPostSaveAccount(
   tempWindowRequestSource: TempWindowRequestSource,
   protectionBypassExecution: ProtectionBypassExecution,
   onPostSaveAccountRefresh?: (accountIds: string[]) => Promise<void>,
-  onResolved?: (type: string) => void,
+  recovery?: ReturnType<typeof savedSiteRecovery> & {
+    onResolved: (type: string) => void
+  },
 ) {
   try {
     const result = await accountRefresh.refreshAccount(accountId, true, {
       discoverCheckInAfterSave: true,
+      ...(recovery && { matchesBatchAccount: recovery.matchesBatchAccount }),
       tempWindowRequestSource,
       protectionBypassExecution,
     })
     // Metadata can be saved even if the subsequent balance request fails.
-    const resolved = onResolved && (await readResolvedType(accountId, result))
-    if (resolved) onResolved?.(resolved)
+    const resolved = await recovery?.readCurrentType(accountId)
+    if (resolved === null) return
+    if (resolved) recovery?.onResolved(resolved)
     if (!result?.refreshed && !resolved) {
       return
     }
@@ -388,6 +396,9 @@ export function useAccountDialogSaveWorkflow({
           : null
 
       const unknown = isUnknownAccountSiteType(siteType)
+      const recovery = unknown
+        ? savedSiteRecovery(saveInput.url, normalizedUserId)
+        : undefined
       const partial =
         result.feedbackLevel === ACCOUNT_SAVE_FEEDBACK_LEVELS.Warning
       const name = saveInput.siteName
@@ -448,8 +459,10 @@ export function useAccountDialogSaveWorkflow({
                               savedAccountId,
                               true,
                               {
-                                ...(unknown && {
+                                ...(recovery && {
                                   discoverCheckInAfterSave: true,
+                                  matchesBatchAccount:
+                                    recovery.matchesBatchAccount,
                                 }),
                                 tempWindowRequestSource,
                                 protectionBypassExecution,
@@ -457,11 +470,13 @@ export function useAccountDialogSaveWorkflow({
                             ),
                         )
 
-                      if (unknown) {
-                        const resolved = await readResolvedType(
-                          savedAccountId,
-                          refreshResult,
-                        )
+                      if (recovery) {
+                        const resolved =
+                          await recovery.readCurrentType(savedAccountId)
+                        if (resolved === null) {
+                          toast.dismiss(toastId)
+                          return
+                        }
                         if (resolved || refreshResult?.refreshed)
                           await publishPostSaveRefresh(
                             savedAccountId,
@@ -519,10 +534,13 @@ export function useAccountDialogSaveWorkflow({
           tempWindowRequestSource,
           protectionBypassExecution,
           onPostSaveAccountRefresh,
-          unknown
-            ? (siteType) => {
-                if (document.visibilityState === "visible")
-                  showResolved(siteType)
+          recovery
+            ? {
+                ...recovery,
+                onResolved: (siteType) => {
+                  if (document.visibilityState === "visible")
+                    showResolved(siteType)
+                },
               }
             : undefined,
         )

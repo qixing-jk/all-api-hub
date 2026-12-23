@@ -8,6 +8,7 @@ import { normalizeAccountSiteSupplementalAuth } from "~/services/accounts/accoun
 import { accountMutations } from "~/services/accounts/accountStorage/accountMutations"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { AccountUpdateUserTimestampMode } from "~/services/accounts/editing/accountDefaults"
+import { hasSameAccountRequestIdentity } from "~/services/accounts/identity/accountIdentity"
 import { buildAccountRefreshUpdate } from "~/services/accounts/refresh/accountRefreshUpdate"
 import { ACCOUNT_REFRESH_SKIP_REASONS } from "~/services/accounts/refresh/constants"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
@@ -45,7 +46,7 @@ const createMissingAccountRefreshResult = (
 })
 
 export type RefreshAccountOptions = {
-  /** Validate the batch selection after waiting for any required credential lock. */
+  /** Validate the selected account after waiting for any required credential lock. */
   matchesBatchAccount?: (current: SiteAccount) => boolean
   /** Read-only discovery requested by a successful user save, never a periodic refresh. */
   discoverCheckInAfterSave?: boolean
@@ -423,10 +424,15 @@ async function refreshSiteMetadataIfNeeded(
   }
   if (Object.keys(updates).length === 0) return account
 
-  const success = await accountMutations.updateAccount(account.id, updates, {
+  await accountMutations.updateAccount(account.id, updates, {
     userTimestampMode: AccountUpdateUserTimestampMode.Preserve,
     requestSnapshot: account,
   })
-  if (!success) return null
-  return accountQueries.getAccountById(account.id)
+  // A concurrent refresh may already have committed the same type. Keep this
+  // caller's discovery or history work only if the stored identity now matches.
+  const current = await accountQueries.getAccountById(account.id)
+  const expected = deepOverride<SiteAccount>(account, updates)
+  return current && hasSameAccountRequestIdentity(current, expected)
+    ? current
+    : null
 }

@@ -511,6 +511,18 @@ describe("useAccountDialog save and auto-config flows", () => {
     })
   }
 
+  const savedGateway = (
+    site_type: SiteAccount["site_type"] = SITE_TYPES.UNKNOWN,
+  ) => {
+    const account = buildSiteAccount({
+      id: "saved-account-id",
+      site_url: "https://api.example.com/private",
+      site_type,
+    })
+    account.account_info.id = "12345"
+    return account
+  }
+
   const prepareUnknownAccountDraft = async (
     onPostSaveAccountRefresh?: Mock,
   ) => {
@@ -520,8 +532,57 @@ describe("useAccountDialog save and auto-config flows", () => {
     await act(async () =>
       result.current.setters.setSiteType(SITE_TYPES.UNKNOWN),
     )
+    vi.spyOn(accountStorage, "getAccountById").mockResolvedValue(savedGateway())
     return result
   }
+
+  it.each(["deleted", "different site", "different user"])(
+    "discards a stale retry when the saved account is %s",
+    async (change) => {
+      const result = await prepareUnknownAccountDraft()
+      vi.mocked(accountStorage.refreshAccount)
+        .mockResolvedValueOnce({ account: savedGateway(), refreshed: false })
+        .mockResolvedValueOnce({
+          account: savedGateway(SITE_TYPES.NEW_API),
+          refreshed: true,
+        })
+      await act(async () => {
+        await result.current.handlers.handleSaveAccount()
+      })
+      const current = savedGateway(SITE_TYPES.NEW_API)
+      if (change === "different site")
+        current.site_url = "https://replacement.example.org"
+      if (change === "different user") current.account_info.id = "999"
+      vi.mocked(accountStorage.getAccountById).mockResolvedValue(
+        change === "deleted" ? null : current,
+      )
+      vi.mocked(toast.loading).mockReturnValueOnce("retry-notice")
+      await act(async () => {
+        await vi.mocked(toast.warning).mock.calls[0]?.[1]?.action?.onClick()
+      })
+      expect(toast.info).not.toHaveBeenCalled()
+      expect(mockSendRuntimeMessage).not.toHaveBeenCalled()
+      expect(toast.dismiss).toHaveBeenCalledWith("retry-notice")
+      const matches = vi.mocked(accountStorage.refreshAccount).mock
+        .calls[1]?.[2]?.matchesBatchAccount
+      expect(matches?.(savedGateway())).toBe(true)
+      if (change !== "deleted") expect(matches?.(current)).toBe(false)
+    },
+  )
+
+  it("does not announce or publish a deleted account after initial discovery", async () => {
+    const result = await prepareUnknownAccountDraft()
+    vi.mocked(accountStorage.refreshAccount).mockResolvedValueOnce({
+      account: savedGateway(SITE_TYPES.NEW_API),
+      refreshed: true,
+    })
+    vi.mocked(accountStorage.getAccountById).mockResolvedValue(null)
+    await act(async () => {
+      await result.current.handlers.handleSaveAccount()
+    })
+    expect(toast.info).not.toHaveBeenCalled()
+    expect(mockSendRuntimeMessage).not.toHaveBeenCalled()
+  })
 
   it.each([
     [
@@ -602,14 +663,14 @@ describe("useAccountDialog save and auto-config flows", () => {
         reason === "balance unavailable"
           ? null
           : {
-              account: buildSiteAccount({ site_type: SITE_TYPES.UNKNOWN }),
+              account: savedGateway(),
               skippedReason:
                 ACCOUNT_REFRESH_SKIP_REASONS.AccountIdentityChanged,
               refreshed: false,
             },
       )
-      vi.spyOn(accountStorage, "getAccountById").mockResolvedValue(
-        buildSiteAccount({ site_type: SITE_TYPES.NEW_API }),
+      vi.mocked(accountStorage.getAccountById).mockResolvedValue(
+        savedGateway(SITE_TYPES.NEW_API),
       )
       await act(async () => {
         await result.current.handlers.handleSaveAccount()
@@ -623,15 +684,15 @@ describe("useAccountDialog save and auto-config flows", () => {
 
   it("does not announce a superseded type from a rejected retry", async () => {
     const result = await prepareUnknownAccountDraft()
-    const current = buildSiteAccount({ site_type: SITE_TYPES.UNKNOWN })
+    const current = savedGateway()
     vi.mocked(accountStorage.refreshAccount)
       .mockResolvedValueOnce({ account: current, refreshed: false })
       .mockResolvedValueOnce({
-        account: buildSiteAccount({ site_type: SITE_TYPES.NEW_API }),
+        account: savedGateway(SITE_TYPES.NEW_API),
         skippedReason: ACCOUNT_REFRESH_SKIP_REASONS.AccountIdentityChanged,
         refreshed: false,
       })
-    vi.spyOn(accountStorage, "getAccountById").mockResolvedValue(current)
+    vi.mocked(accountStorage.getAccountById).mockResolvedValue(current)
     await act(async () => {
       await result.current.handlers.handleSaveAccount()
       await vi.mocked(toast.warning).mock.calls[0]?.[1]?.action?.onClick()
@@ -647,17 +708,20 @@ describe("useAccountDialog save and auto-config flows", () => {
     const result = await prepareUnknownAccountDraft()
     vi.mocked(accountStorage.refreshAccount)
       .mockResolvedValueOnce({
-        account: buildSiteAccount({ site_type: SITE_TYPES.UNKNOWN }),
+        account: savedGateway(),
         refreshed: false,
       })
       .mockResolvedValueOnce({
-        account: buildSiteAccount({ site_type: SITE_TYPES.NEW_API }),
+        account: savedGateway(SITE_TYPES.NEW_API),
         refreshed: false,
       })
     await act(async () => {
       await result.current.handlers.handleSaveAccount()
     })
     expect(mockSendRuntimeMessage).not.toHaveBeenCalled()
+    vi.mocked(accountStorage.getAccountById).mockResolvedValue(
+      savedGateway(SITE_TYPES.NEW_API),
+    )
     await act(async () => {
       await vi.mocked(toast.warning).mock.calls[0]?.[1]?.action?.onClick()
     })
@@ -684,7 +748,7 @@ describe("useAccountDialog save and auto-config flows", () => {
     const onRefresh = vi.fn()
     const result = await prepareUnknownAccountDraft(onRefresh)
     vi.mocked(accountStorage.refreshAccount).mockResolvedValue({
-      account: buildSiteAccount({ site_type: SITE_TYPES.UNKNOWN }),
+      account: savedGateway(),
       refreshed: false,
     })
     await act(async () => {
@@ -717,7 +781,7 @@ describe("useAccountDialog save and auto-config flows", () => {
       const automatic = createDeferred<RefreshResult>()
       const manual = createDeferred<RefreshResult>()
       const resolved = {
-        account: buildSiteAccount({ site_type: SITE_TYPES.NEW_API }),
+        account: savedGateway(SITE_TYPES.NEW_API),
         refreshed: true,
       }
       vi.mocked(accountStorage.refreshAccount)
@@ -732,8 +796,17 @@ describe("useAccountDialog save and auto-config flows", () => {
       await waitFor(() =>
         expect(accountStorage.refreshAccount).toHaveBeenCalledTimes(2),
       )
-      if (first === "automatic")
+      const finishAutomatic = async () => {
+        vi.mocked(accountStorage.getAccountById).mockResolvedValue(
+          resolved.account,
+        )
         await act(async () => automatic.resolve(resolved))
+      }
+      if (first === "automatic") await finishAutomatic()
+      if (outcome === "resolved")
+        vi.mocked(accountStorage.getAccountById).mockResolvedValue(
+          resolved.account,
+        )
       await act(async () => {
         if (outcome === "error") manual.reject(new Error("retry failed"))
         else
@@ -741,13 +814,13 @@ describe("useAccountDialog save and auto-config flows", () => {
             outcome === "resolved"
               ? resolved
               : {
-                  account: buildSiteAccount({ site_type: SITE_TYPES.UNKNOWN }),
+                  account: savedGateway(),
                   refreshed: true,
                 },
           )
         await retry
       })
-      if (first === "retry") await act(async () => automatic.resolve(resolved))
+      if (first === "retry") await finishAutomatic()
       expect(toast.info).toHaveBeenLastCalledWith(
         "messages:toast.info.siteTypeResolved",
         { id: "retry-id" },
@@ -765,8 +838,11 @@ describe("useAccountDialog save and auto-config flows", () => {
     async (visibility) => {
       vi.spyOn(document, "visibilityState", "get").mockReturnValue(visibility)
       const result = await prepareUnknownAccountDraft()
+      vi.mocked(accountStorage.getAccountById).mockResolvedValue(
+        savedGateway(SITE_TYPES.NEW_API),
+      )
       vi.mocked(accountStorage.refreshAccount).mockResolvedValue({
-        account: buildSiteAccount({ site_type: SITE_TYPES.NEW_API }),
+        account: savedGateway(SITE_TYPES.NEW_API),
         refreshed: true,
       })
       await act(async () => {
