@@ -99,6 +99,29 @@ describe("account dialog recovery handoff", () => {
       }),
     ).rejects.toThrow("Invalid account recovery draft")
   })
+  it.each([
+    { accountId: undefined, siteType: SITE_TYPES.SUB2API, refreshToken: "old" },
+    { accountId: "edited", siteType: SITE_TYPES.NEW_API, refreshToken: "old" },
+    { accountId: "edited", siteType: SITE_TYPES.SUB2API, refreshToken: 123 },
+  ])(
+    "rejects misplaced or malformed Sub2API edit evidence (%#)",
+    async ({ accountId, siteType, refreshToken }) => {
+      const state = recoveryState(siteType)
+      await expect(
+        prepareAccountDialogRecovery({
+          ...state,
+          accountId,
+          loadedSub2ApiAuth: {
+            siteUrl: state.url,
+            userId: state.draft.userId,
+            accessToken: "original",
+            refreshToken,
+          },
+        } as AccountDialogRecoveryState),
+      ).rejects.toThrow("Invalid account recovery draft")
+      expect(sessionValues.size).toBe(0)
+    },
+  )
   it.each([AuthTypeEnum.Cookie, AuthTypeEnum.None])(
     "rejects Sub2API login handoff with incompatible auth %s",
     async (authType) => {

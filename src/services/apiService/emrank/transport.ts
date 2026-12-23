@@ -5,9 +5,13 @@ import {
   ApiError,
   type ApiErrorCode,
 } from "~/services/apiTransport/errors"
-import { isSafeHttpMethod } from "~/services/apiTransport/httpMethods"
+import {
+  HTTP_METHODS,
+  isSafeHttpMethod,
+} from "~/services/apiTransport/httpMethods"
 import { fetchApiResponse } from "~/services/apiTransport/request"
 import { notifyApiTransportObserver } from "~/services/apiTransport/requestExecution"
+import { assertNotProtectionResponse } from "~/services/apiTransport/response"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
 import { hasCookieInterceptorPermissions } from "~/services/permissions/permissionManager"
 import { AuthTypeEnum } from "~/types"
@@ -20,18 +24,23 @@ import {
   EMRANK_SESSION_COOKIE_NAME,
 } from "./constants"
 
-const EMRANK_CONSOLE_ORIGIN = EMRANK_WEB_ORIGIN
+export const EMRANK_ACCOUNT_REFRESH = "accountRefresh"
+
 /**
  * `__Host-gateway_session` is the console login credential: an HttpOnly
  * `Path=/` session Cookie. Verified 2026-10-16 on https://emrank.tech.
  */
 const session = createCookieOperationSession({
-  origin: EMRANK_CONSOLE_ORIGIN,
+  origin: EMRANK_WEB_ORIGIN,
   loginCookieName: EMRANK_SESSION_COOKIE_NAME,
 })
-const operationReads = new WeakMap<
+export const emRankStatusRequest = session.forFollowUp
+const operations = new WeakMap<
   ApiServiceRequest,
-  Map<string, Promise<Record<string, unknown>>>
+  {
+    reads: Map<string, Promise<Record<string, unknown>>>
+    purpose?: typeof EMRANK_ACCOUNT_REFRESH
+  }
 >()
 /** Identity and the public catalogue are stable within one fixed-Cookie operation. */
 const reusableEndpoints = new Set<string>([
@@ -82,14 +91,15 @@ const httpErrorCode = (status: number): ApiErrorCode =>
 export async function withEmRankSession<TRequest extends ApiServiceRequest, T>(
   request: TRequest,
   run: (request: TRequest) => Promise<T>,
+  purpose?: typeof EMRANK_ACCOUNT_REFRESH,
 ): Promise<T> {
   return session.withSession(request, async (scoped) => {
-    if (operationReads.has(scoped)) return run(scoped)
-    operationReads.set(scoped, new Map())
+    if (operations.has(scoped)) return run(scoped)
+    operations.set(scoped, { reads: new Map(), purpose })
     try {
       return await run(scoped)
     } finally {
-      operationReads.delete(scoped)
+      operations.delete(scoped)
     }
   })
 }
@@ -107,9 +117,9 @@ async function readEmRankUncached(
   options: RequestInit = {},
 ): Promise<Record<string, unknown>> {
   return withEmRankSession(request, async (request) => {
-    const method = (options.method ?? "GET").toUpperCase()
+    const method = (options.method ?? HTTP_METHODS.Get).toUpperCase()
     if (
-      new URL(request.baseUrl).origin !== EMRANK_CONSOLE_ORIGIN ||
+      new URL(request.baseUrl).origin !== EMRANK_WEB_ORIGIN ||
       request.auth.authType !== AuthTypeEnum.Cookie ||
       !endpoint.startsWith("/api/")
     ) {
@@ -122,7 +132,7 @@ async function readEmRankUncached(
     }
     const cookieSession = session.getSession(
       request,
-      new URL(endpoint, EMRANK_CONSOLE_ORIGIN),
+      new URL(endpoint, EMRANK_WEB_ORIGIN),
     )
     const firefox = import.meta.env.BROWSER === "firefox"
     if (firefox && !(await hasCookieInterceptorPermissions()))
@@ -163,6 +173,19 @@ async function readEmRankUncached(
       },
     )
     if (!response.ok) {
+      const code = httpErrorCode(response.status)
+      // A challenge on either refresh read does not reject the saved Cookie.
+      if (
+        code === API_ERROR_CODES.HTTP_401 &&
+        operations.get(request)?.purpose === EMRANK_ACCOUNT_REFRESH
+      ) {
+        assertNotProtectionResponse(
+          response.body,
+          response.status,
+          endpoint,
+          response.headers,
+        )
+      }
       let parsed: unknown
       try {
         parsed = parseJsonBody(response.body, endpoint)
@@ -179,7 +202,7 @@ async function readEmRankUncached(
         message || `EMRank request failed: ${response.status}`,
         response.status,
         endpoint,
-        httpErrorCode(response.status),
+        code,
         envelope && typeof envelope.code === "string" && envelope.code
           ? envelope.code
           : undefined,
@@ -213,10 +236,10 @@ export async function readEmRank(
 ): Promise<Record<string, unknown>> {
   return withEmRankSession(request, async (scoped) => {
     const reusable =
-      (options.method ?? "GET").toUpperCase() === "GET" &&
+      (options.method ?? HTTP_METHODS.Get).toUpperCase() === HTTP_METHODS.Get &&
       reusableEndpoints.has(endpoint)
     if (!reusable) return readEmRankUncached(scoped, endpoint, options)
-    const reads = operationReads.get(scoped)!
+    const { reads } = operations.get(scoped)!
     let pending = reads.get(endpoint)
     if (!pending) {
       pending = readEmRankUncached(scoped, endpoint, options).catch((error) => {

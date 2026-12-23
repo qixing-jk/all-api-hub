@@ -7,11 +7,12 @@ import { resolveStaticAccountRoutePath } from "./accountRoutes"
 import type { AccountBootstrapCapability } from "./contracts/accountBootstrap"
 import type { AccountSiteCapabilities } from "./contracts/siteTypeCapabilities"
 
-/** Fixed console routes, verified Cookie identity and no token issuance or automatic check-in. */
+/** Fixed console routes, verified Cookie identity and no token issuance. */
 export function cookieAccountOnboarding(
   siteType: AccountSiteType,
   displayName: string,
   fetchUserInfo: AccountBootstrapCapability["fetchUserInfo"],
+  { checkInSupported = false } = {},
 ): Required<Pick<AccountSiteCapabilities, "bootstrap" | "completion">> {
   return {
     bootstrap: {
@@ -26,9 +27,9 @@ export function cookieAccountOnboarding(
       },
       loadBootstrapFacts: async () => ({
         displayName,
-        checkInSupported: false,
+        checkInSupported,
       }),
-      fetchCheckInSupport: async () => false,
+      fetchCheckInSupport: async () => checkInSupported,
       resolveRoutePath: async (target, route) =>
         resolveStaticAccountRoutePath({ ...target, siteType }, route),
     },
@@ -56,7 +57,9 @@ export function cookieAccountOnboarding(
           siteName: displayName,
           exchangeRate: DEFAULT_USD_TO_CNY_RATE,
           authType: AuthTypeEnum.Cookie,
-          checkIn: helpers.createInitialCheckInConfig({ supported: false }),
+          checkIn: helpers.createInitialCheckInConfig({
+            supported: checkInSupported,
+          }),
         }
       },
     },

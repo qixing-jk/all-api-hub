@@ -212,6 +212,8 @@ describe("cookieHelper interceptor-related behavior", () => {
     )
     ;(globalThis as any).browser.cookies.getAll = vi.fn().mockResolvedValue([
       { name: "session", value: "browser-session" },
+      { name: "session_2", value: "other-account-tail" },
+      { name: "session_3", value: "other-account-extra" },
       { name: "cf_clearance", value: "clearance" },
     ])
 
@@ -257,6 +259,7 @@ describe("cookieHelper interceptor-related behavior", () => {
     )
     ;(globalThis as any).browser.cookies.getAll = vi.fn().mockResolvedValue([
       { name: "session", value: "browser-session" },
+      { name: "session_2", value: "other-account-tail" },
       { name: "cf_clearance", value: "clearance" },
     ])
 

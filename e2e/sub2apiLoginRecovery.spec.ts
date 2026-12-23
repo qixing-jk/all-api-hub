@@ -1,7 +1,14 @@
 import http from "node:http"
 import type { AddressInfo } from "node:net"
-import type { BrowserContext, Locator, Page, TestInfo } from "@playwright/test"
+import type {
+  BrowserContext,
+  Locator,
+  Page,
+  TestInfo,
+  Worker,
+} from "@playwright/test"
 
+import { ACCOUNT_LOGIN_METHODS } from "~/constants/accountLogin"
 import {
   OPTIONS_PAGE_PATH,
   POPUP_PAGE_PATH,
@@ -41,6 +48,16 @@ const presentations = [
 ] as const
 
 const LOGIN_RECOVERY_TIMEOUT_MS = 90_000
+const RECEIVER_TIMEOUT_MS = 30_000
+const RECEIVER_POLL_MS = 100
+const SESSION_LIFETIME_SECONDS = 3600
+const POPUP_EDIT = "popup-edit"
+const RECOVERY_ACCOUNT_ID = "sub2api-recovery"
+const RECOVERY_ROW_ID = getAccountManagementListItemTestId(RECOVERY_ACCOUNT_ID)
+const RECOVERY_LOGIN = {
+  username: "member@example.com",
+  password: "fixture-password",
+} as const
 
 test("Sub2API manual token gains login recovery and subsequent refresh-token renewal", async ({
   context,
@@ -49,6 +66,19 @@ test("Sub2API manual token gains login recovery and subsequent refresh-token ren
   extensionDir,
 }, testInfo) => {
   await runLoginRecovery({ context, page, extensionId, extensionDir }, testInfo)
+})
+
+test("Sub2API Popup re-sign-in can switch a saved account to Browser in the receiving editor", async ({
+  context,
+  page,
+  extensionId,
+  extensionDir,
+}, testInfo) => {
+  await runLoginRecovery(
+    { context, page, extensionId, extensionDir },
+    testInfo,
+    POPUP_EDIT,
+  )
 })
 
 for (const presentation of presentations) {
@@ -79,15 +109,17 @@ async function runLoginRecovery(
     extensionDir: string
   },
   testInfo: TestInfo,
-  presentation?: (typeof presentations)[number],
+  scenario?: (typeof presentations)[number] | typeof POPUP_EDIT,
 ) {
   test.slow()
+  const popupEdit = scenario === POPUP_EDIT
+  const presentation = popupEdit ? undefined : scenario
   let accessToken = "original"
   let logins = 0
   const refreshBodies: unknown[] = []
   const user = {
     id: 17,
-    email: "member@example.com",
+    email: RECOVERY_LOGIN.username,
     username: "member",
     balance: 12.5,
   }
@@ -104,8 +136,8 @@ async function runLoginRecovery(
       for await (const chunk of request) chunks.push(Buffer.from(chunk))
       const credentials = JSON.parse(Buffer.concat(chunks).toString())
       if (
-        credentials.email !== "member@example.com" ||
-        credentials.password !== "fixture-password"
+        credentials.email !== RECOVERY_LOGIN.username ||
+        credentials.password !== RECOVERY_LOGIN.password
       ) {
         response.statusCode = 401
         return response.end(
@@ -118,7 +150,7 @@ async function runLoginRecovery(
         user,
         access_token: accessToken,
         refresh_token: "login-refresh",
-        expires_in: 3600,
+        expires_in: SESSION_LIFETIME_SECONDS,
       })
     }
     if (path === "/api/v1/auth/refresh") {
@@ -136,7 +168,7 @@ async function runLoginRecovery(
       return send({
         access_token: accessToken,
         refresh_token: "rotated-refresh",
-        expires_in: 3600,
+        expires_in: SESSION_LIFETIME_SECONDS,
       })
     }
     if (path === "/api/v1/auth/me") {
@@ -196,7 +228,7 @@ async function runLoginRecovery(
     })
     await seedStoredAccounts(worker, [
       createStoredAccount({
-        id: "sub2api-recovery",
+        id: RECOVERY_ACCOUNT_ID,
         site_name: "Sub2API recovery",
         site_type: SITE_TYPES.SUB2API,
         site_url: origin,
@@ -206,8 +238,19 @@ async function runLoginRecovery(
           username: "member",
           access_token: "original",
         },
-        sub2apiAuth: undefined,
-        login: undefined,
+        sub2apiAuth: popupEdit
+          ? {
+              refreshToken: "old-refresh",
+              tokenExpiresAt: Date.now() + SESSION_LIFETIME_SECONDS * 1000,
+            }
+          : undefined,
+        login: popupEdit
+          ? {
+              methodId: ACCOUNT_LOGIN_METHODS.Password,
+              credentials: RECOVERY_LOGIN,
+              automaticRecovery: false,
+            }
+          : undefined,
       }),
     ])
     await page.goto(
@@ -215,6 +258,17 @@ async function runLoginRecovery(
     )
     await waitForExtensionRoot(page)
     await page.emulateMedia({ reducedMotion: "reduce" })
+    if (popupEdit) {
+      await verifyPopupBrowserSwitch({
+        context,
+        page,
+        worker,
+        extensionId,
+        testInfo,
+      })
+      expect(logins).toBe(1)
+      return
+    }
     if (presentation) {
       await verifySessionModes({
         context,
@@ -229,9 +283,7 @@ async function runLoginRecovery(
       ).toBe("login-refresh")
       return
     }
-    const row = page.getByTestId(
-      getAccountManagementListItemTestId("sub2api-recovery"),
-    )
+    const row = page.getByTestId(RECOVERY_ROW_ID)
     await row.hover()
     await row.getByTestId(ids.rowEditButton).click()
     const dialog = page.getByRole("dialog", {
@@ -281,8 +333,8 @@ async function runLoginRecovery(
     const login = dialog.getByTestId(ids.accountFormSectionLogin)
     await login.getByRole("combobox", { name: "Login method" }).click()
     await page.getByRole("option", { name: /password/i }).click()
-    await login.locator("#account-login-username").fill("member@example.com")
-    await login.locator("#account-login-password").fill("fixture-password")
+    await login.locator("#account-login-username").fill(RECOVERY_LOGIN.username)
+    await login.locator("#account-login-password").fill(RECOVERY_LOGIN.password)
     const toggle = login.getByRole("switch", {
       name: "Automatic login recovery",
     })
@@ -356,8 +408,46 @@ async function runLoginRecovery(
     await row.getByTestId(ids.rowEditButton).click()
     await expect(toggle).toBeChecked()
     await expect(login.locator("#account-login-username")).toHaveValue(
-      "member@example.com",
+      RECOVERY_LOGIN.username,
     )
+
+    const independent = dialog.getByTestId(ids.sub2apiIndependentSessionOption)
+    const browser = dialog.getByTestId(ids.sub2apiBrowserSessionOption)
+    const reopen = async () => {
+      await row.hover()
+      await row.getByTestId(ids.rowEditButton).click()
+      await expect(toggle).toBeChecked()
+    }
+    await expect(independent.getByRole("radio")).toBeChecked()
+    await browser.click()
+    await expect(browser.getByRole("radio")).toBeChecked()
+    await dialog.getByRole("button", { name: "Cancel", exact: true }).click()
+    await expect(dialog).not.toBeVisible()
+    expect(
+      (await readStoredAccounts(worker))[0]?.sub2apiAuth?.refreshToken,
+    ).toBe("rotated-refresh")
+
+    await reopen()
+    await expect(independent.getByRole("radio")).toBeChecked()
+    await browser.click()
+    await save.click()
+    await expect(dialog).not.toBeVisible()
+    await completion
+      .getByRole("button", { name: "Cancel", exact: true })
+      .click()
+    const saved = (await readStoredAccounts(worker))[0]!
+    expect(saved.account_info.access_token).toBe("rotated-access")
+    expect.soft(saved.sub2apiAuth).toBeUndefined()
+    await reopen()
+    await browser.evaluate((option) =>
+      option.scrollIntoView({ block: "center" }),
+    )
+    await createUiCapture({ page, directory: testInfo.outputDir })(
+      "reopened-browser-session.png",
+      dialog,
+    )
+    await expect(browser.getByRole("radio")).toBeChecked()
+    expect(logins).toBe(1)
   } finally {
     // The fixture owns the primary page and context. Closing every tab here can
     // make older Chrome exit before Playwright finishes tracing and teardown.
@@ -370,6 +460,116 @@ async function runLoginRecovery(
     server.closeAllConnections()
     await new Promise<void>((resolve) => server.close(() => resolve()))
   }
+}
+
+async function openRecoveryPopup(
+  context: BrowserContext,
+  extensionId: string,
+  locale: (typeof presentations)[number]["locale"],
+) {
+  const popup = await context.newPage()
+  await popup.setViewportSize({ width: 390, height: 720 })
+  await popup.emulateMedia({ reducedMotion: "reduce" })
+  await forceExtensionLanguage(popup, locale)
+  await popup.goto(`chrome-extension://${extensionId}/${POPUP_PAGE_PATH}`)
+  await waitForExtensionRoot(popup)
+  return popup
+}
+
+async function getRecoveryView(page: Page) {
+  // waitForFunction only resolves after find returns a matching window.
+  return page.waitForFunction(
+    ({ sidePanelPath, routeParam }) =>
+      chrome.extension.getViews().find((view) => {
+        const location = new URL(view.location.href)
+        return (
+          location.pathname === `/${sidePanelPath}` ||
+          location.searchParams.has(routeParam)
+        )
+      })!,
+    {
+      sidePanelPath: SIDEPANEL_PAGE_PATH,
+      routeParam: ACCOUNT_MANAGEMENT_ROUTE_PARAMS.AccountDialogRecovery,
+    },
+    { timeout: RECEIVER_TIMEOUT_MS, polling: RECEIVER_POLL_MS },
+  )
+}
+
+async function verifyPopupBrowserSwitch({
+  context,
+  page,
+  worker,
+  extensionId,
+  testInfo,
+}: {
+  context: BrowserContext
+  page: Page
+  worker: Worker
+  extensionId: string
+  testInfo: TestInfo
+}) {
+  const popup = await openRecoveryPopup(context, extensionId, "en")
+  await popup.getByTestId(RECOVERY_ROW_ID).hover()
+  await popup.getByTestId(ids.rowEditButton).click()
+  await expect(
+    popup.getByTestId(ids.sub2apiIndependentSessionOption).getByRole("radio"),
+  ).toBeChecked()
+  await popup.getByTestId(ids.sub2apiLoginSessionButton).click()
+  await expect.poll(() => popup.isClosed()).toBe(true)
+  // Native side panels are extension views, not Playwright page targets.
+  const receiver = await getRecoveryView(page)
+  await expect
+    .poll(
+      () =>
+        receiver.evaluate(
+          (view, id) =>
+            view.document.querySelector<HTMLInputElement>(
+              `[data-testid="${id}"]`,
+            )?.value === "login-access",
+          ids.accessTokenInput,
+        ),
+      { timeout: LOGIN_RECOVERY_TIMEOUT_MS },
+    )
+    .toBe(true)
+  expect((await readStoredAccounts(worker))[0]?.sub2apiAuth?.refreshToken).toBe(
+    "old-refresh",
+  )
+  const clickInReceiver = (testId: string) =>
+    receiver.evaluate((view, id) => {
+      view.document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!.click()
+    }, testId)
+  await clickInReceiver(ids.sub2apiBrowserSessionOption)
+  await expect
+    .poll(() =>
+      receiver.evaluate(
+        (view, id) =>
+          view.document.querySelector<HTMLInputElement>(
+            `[data-testid="${id}"] input`,
+          )?.checked,
+        ids.sub2apiBrowserSessionOption,
+      ),
+    )
+    .toBe(true)
+  await clickInReceiver(ids.confirmAddButton)
+  await expect
+    .poll(
+      async () =>
+        (await readStoredAccounts(worker))[0]?.account_info.access_token,
+    )
+    .toBe("login-access")
+  const saved = (await readStoredAccounts(worker))[0]!
+  expect.soft(saved.sub2apiAuth).toBeUndefined()
+  expect(saved.login?.automaticRecovery).toBe(false)
+  await page.bringToFront()
+  await page.getByTestId(RECOVERY_ROW_ID).hover()
+  await page.getByTestId(ids.rowEditButton).click()
+  const browser = page.getByTestId(ids.sub2apiBrowserSessionOption)
+  await browser.evaluate((option) => option.scrollIntoView({ block: "center" }))
+  await createUiCapture({ page, directory: testInfo.outputDir })(
+    "handoff-reopened.png",
+    page,
+  )
+  await expect(browser.getByRole("radio")).toBeChecked()
 }
 
 async function verifySessionModes({
@@ -387,9 +587,7 @@ async function verifySessionModes({
 }) {
   const openEditor = async (surface: Page) => {
     await surface.bringToFront()
-    const row = surface.getByTestId(
-      getAccountManagementListItemTestId("sub2api-recovery"),
-    )
+    const row = surface.getByTestId(RECOVERY_ROW_ID)
     await row.hover()
     await row.getByTestId(ids.rowEditButton).click()
     const dialog = surface.getByRole("dialog", { name: copy.title.edit })
@@ -448,9 +646,9 @@ async function verifySessionModes({
     await surface
       .getByRole("option", { name: copy.login.passwordMethod })
       .click()
-    await login.locator("#account-login-username").fill("member@example.com")
+    await login.locator("#account-login-username").fill(RECOVERY_LOGIN.username)
     await expect(acquire).toHaveCount(0)
-    await login.locator("#account-login-password").fill("fixture-password")
+    await login.locator("#account-login-password").fill(RECOVERY_LOGIN.password)
     await expect(acquire).toBeEnabled()
     await expect(panelAction).toHaveText(
       copy.form.session.sub2api.loginForSession,
@@ -462,15 +660,7 @@ async function verifySessionModes({
 
   await page.setViewportSize({ width: 1280, height: 900 })
   const desktop = await prepareEditor(page, "desktop")
-  const openPopup = async () => {
-    const popup = await context.newPage()
-    await popup.setViewportSize({ width: 390, height: 720 })
-    await popup.emulateMedia({ reducedMotion: "reduce" })
-    await forceExtensionLanguage(popup, locale)
-    await popup.goto(`chrome-extension://${extensionId}/${POPUP_PAGE_PATH}`)
-    await waitForExtensionRoot(popup)
-    return popup
-  }
+  const openPopup = () => openRecoveryPopup(context, extensionId, locale)
   let popup = await openPopup()
   try {
     const popupDraft = await prepareEditor(popup, "popup")
@@ -483,17 +673,11 @@ async function verifySessionModes({
     )
     await popupDraft.acquire.click()
     await expect.poll(() => popup.isClosed()).toBe(true)
+    const receiver = await getRecoveryView(page)
     const readReceiverLoginState = () =>
-      page.evaluate(
-        ({ sidePanelPath, routeParam, loginTestId, readyText }) => {
-          const receiver = chrome.extension.getViews().find((view) => {
-            const location = new URL(view.location.href)
-            return (
-              location.pathname === `/${sidePanelPath}` ||
-              location.searchParams.has(routeParam)
-            )
-          })
-          const login = receiver?.document.querySelector(
+      receiver.evaluate(
+        (view, { loginTestId, readyText }) => {
+          const login = view.document.querySelector(
             `[data-testid="${loginTestId}"]`,
           )
           return {
@@ -504,8 +688,6 @@ async function verifySessionModes({
           }
         },
         {
-          sidePanelPath: SIDEPANEL_PAGE_PATH,
-          routeParam: ACCOUNT_MANAGEMENT_ROUTE_PARAMS.AccountDialogRecovery,
           loginTestId: ids.accountFormSectionLogin,
           readyText: copy.login.sub2apiSessionReady,
         },
@@ -515,7 +697,7 @@ async function verifySessionModes({
     await expect
       .poll(async () => (await readReceiverLoginState()).mounted, {
         message: "Popup handoff mounts the receiver login form",
-        timeout: 30_000,
+        timeout: RECEIVER_TIMEOUT_MS,
       })
       .toBe(true)
     await expect

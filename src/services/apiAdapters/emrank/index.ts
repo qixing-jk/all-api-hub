@@ -1,7 +1,6 @@
 import { DEFAULT_USD_TO_CNY_RATE } from "~/constants/money"
 import { ACCOUNT_SITE_ADAPTER_FAMILIES, SITE_TYPES } from "~/constants/siteType"
 import { accountBalanceScope } from "~/services/accounts/balanceSnapshot"
-import { readAccountRefreshResult } from "~/services/accounts/refresh/accountRefreshResult"
 import { EMRANK_DISPLAY_NAME } from "~/services/accountSiteDefinitions/identifiers"
 import { confirmedAward } from "~/services/amounts/awards"
 import {
@@ -11,7 +10,10 @@ import {
   EVIDENCE_KINDS,
 } from "~/services/amounts/financialConstants"
 import type { SiteTypeCapabilities } from "~/services/apiAdapters/contracts/siteTypeCapabilities"
-import { fetchAccountData } from "~/services/apiService/emrank/accountData"
+import {
+  fetchAccountData,
+  refreshAccount,
+} from "~/services/apiService/emrank/accountData"
 import { fetchAnnouncements } from "~/services/apiService/emrank/announcements"
 import { EMRANK_TOKEN_ASSET } from "~/services/apiService/emrank/constants"
 import { fetchEmRankUserInfo } from "~/services/apiService/emrank/identity"
@@ -96,10 +98,7 @@ export const emRankCapabilities: SiteTypeCapabilities = {
       },
     },
     data: { fetchData: fetchAccountData },
-    refresh: {
-      refreshAccount: (request) =>
-        readAccountRefreshResult(() => fetchAccountData(request)),
-    },
+    refresh: { refreshAccount },
     keyResourceManagement: emRankKeyResources,
     modelPricing: { fetchPricing: fetchEmRankPricing },
     redemption: {

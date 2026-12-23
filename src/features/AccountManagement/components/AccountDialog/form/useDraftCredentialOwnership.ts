@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from "react"
 
 interface OwnedCredential {
   snapshotKey: string
+  snapshotKeys: Set<string>
   discard: () => Promise<void>
   pendingPersists: number
   abandoned: boolean
@@ -43,7 +44,7 @@ export function useDraftCredentialOwnership({
   const discardOwned = useCallback(async (owned: OwnedCredential) => {
     if (owned.persisted) return
     owned.abandoned = true
-    abandonedKeys.current.add(owned.snapshotKey)
+    for (const key of owned.snapshotKeys) abandonedKeys.current.add(key)
     if (owned.pendingPersists || owned.discarded) return
     // Retain this snapshot so a delayed save cannot persist a revoked credential.
     owned.discarded = true
@@ -59,12 +60,21 @@ export function useDraftCredentialOwnership({
   const adopt = useCallback((key: string, cleanup: () => Promise<void>) => {
     ownedRef.current = {
       snapshotKey: key,
+      snapshotKeys: new Set([key]),
       discard: cleanup,
       pendingPersists: 0,
       abandoned: false,
       discarded: false,
       persisted: false,
     }
+  }, [])
+  // Keep the same cleanup and in-flight saves when only part of a credential is retained.
+  const retainForSnapshot = useCallback((key: string, nextKey: string) => {
+    const owned = ownedRef.current
+    if (!owned || owned.abandoned || owned.snapshotKey !== key) return false
+    owned.snapshotKeys.add(nextKey)
+    owned.snapshotKey = nextKey
+    return true
   }, [])
   const beginPersistence = useCallback(
     (key: string): DraftCredentialPersistenceLease => {
@@ -87,7 +97,8 @@ export function useDraftCredentialOwnership({
           owned.pendingPersists -= 1
           if (success) {
             owned.persisted = true
-            abandonedKeys.current.delete(owned.snapshotKey)
+            for (const savedKey of owned.snapshotKeys)
+              abandonedKeys.current.delete(savedKey)
             if (ownedRef.current === owned) ownedRef.current = null
           } else if (owned.abandoned) await discardOwned(owned)
         },
@@ -108,5 +119,5 @@ export function useDraftCredentialOwnership({
     },
     [discard],
   )
-  return { adopt, discard, beginPersistence }
+  return { adopt, discard, retainForSnapshot, beginPersistence }
 }

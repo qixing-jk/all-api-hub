@@ -1,12 +1,14 @@
 import { http, HttpResponse } from "msw"
-import { beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { validateAndSaveAccount } from "~/services/accounts/editing/accountCreation"
 import { validateAndUpdateAccount } from "~/services/accounts/editing/accountUpdate"
+import { redetectSavedAccountCheckIn } from "~/services/checkin/autoCheckin/discovery/accountDiscovery"
 import { AuthTypeEnum } from "~/types"
 import { server } from "~~/tests/msw/server"
 import { accountStorageTestSurface as accountStorage } from "~~/tests/test-utils/accountStorageTestSurface"
 import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
+import { installCookieTransport } from "~~/tests/test-utils/cookieTransport"
 
 const origin = "https://www.workbuddy.cn"
 const input = {
@@ -27,6 +29,75 @@ const input = {
 describe("WorkBuddy Cookie persistence before deferred refresh", () => {
   beforeEach(async () => {
     await accountStorage.clearAllData()
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.mocked(browser.permissions.contains).mockResolvedValue(false)
+  })
+
+  it("recovers a truncated login by reimport without borrowing the browser account during refresh or detection", async () => {
+    const { cookies } = installCookieTransport("session", "www.workbuddy.cn")
+    const complete = "session=first; session_2=second=="
+    const identity = origin + "/console/account"
+    const summary = origin + "/billing/meter/get-user-resource-summary"
+    const status = origin + "/v2/billing/meter/checkin-activity-status"
+    const seen: [string, string | null][] = []
+    server.use(
+      http.all(origin + "/*", ({ request }) => {
+        const header = request.headers.get("cookie")
+        seen.push([request.url, header])
+        if (header !== complete)
+          return HttpResponse.redirect(origin + "/login", 302)
+        const data = {
+          [identity]: { uid: "009", type: "personal", nickname: "Sky" },
+          [summary]: { TotalCredits: 120 },
+          [status]: { active: true, today_checked_in: false },
+        }[request.url]
+        return HttpResponse.json({ code: 0, data })
+      }),
+    )
+    const saved = await validateAndSaveAccount({
+      ...input,
+      url: origin,
+      cookieAuthSessionCookie: "session=first",
+    })
+    const accountId = saved.accountId!
+    await accountStorage.refreshAccount(accountId, true)
+    expect(seen).toEqual([[identity, "session=first"]])
+    expect(await accountStorage.getAccountById(accountId)).toMatchObject({
+      health: { code: "authentication_required" },
+      cookieAuth: { sessionCookie: "session=first" },
+    })
+
+    const updated = await validateAndUpdateAccount({
+      ...input,
+      url: origin,
+      accountId,
+      cookieAuthSessionCookie:
+        "Cookie: session_2=second==; cf_clearance=waf; session=first",
+    })
+    expect(updated.success).toBe(true)
+    seen.length = 0
+    await accountStorage.refreshAccount(accountId, true)
+    expect(seen).toEqual([
+      [identity, complete],
+      [summary, complete],
+    ])
+    seen.length = 0
+    await redetectSavedAccountCheckIn(accountId, {})
+    expect(seen).toEqual([
+      [identity, complete],
+      [status, complete],
+    ])
+    expect(await accountStorage.getAccountById(accountId)).toMatchObject({
+      cookieAuth: { sessionCookie: complete },
+      health: { status: "healthy" },
+      checkIn: {
+        automaticExecutionEnabled: false,
+        selection: { methodId: "workbuddy:daily-checkin" },
+      },
+    })
+    expect(cookies).not.toHaveBeenCalled()
   })
 
   it("preserves the personal account type and its Cookie through backup and restore", async () => {

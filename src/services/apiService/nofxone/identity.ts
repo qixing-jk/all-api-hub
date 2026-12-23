@@ -3,7 +3,7 @@ import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
 import { isRecord } from "~/utils/core/object"
 
-import { NOFXONE_ENDPOINTS } from "./constants"
+import { NOFXONE_ENDPOINTS, NOFXONE_SESSION_HTTP } from "./constants"
 import { readNofxone } from "./transport"
 
 export type NofxoneIdentity = {
@@ -33,20 +33,25 @@ export function parseNofxoneIdentity(body: unknown): NofxoneIdentity | null {
   return { id: user.id.trim(), username }
 }
 
+/** Only Better Auth's explicit null is evidence that the session ended. */
+export class NofxoneSignedOutError extends ApiError {}
+
 /** Reads and verifies the live Better Auth identity against the saved account. */
 export async function fetchNofxoneIdentity(
   request: ApiServiceRequest,
 ): Promise<NofxoneIdentity> {
-  const identity = parseNofxoneIdentity(
-    await readNofxone(request, NOFXONE_ENDPOINTS.Identity),
-  )
-  if (!identity)
-    throw new ApiError(
+  const body = await readNofxone(request, NOFXONE_ENDPOINTS.Identity)
+  const identity = parseNofxoneIdentity(body)
+  if (!identity) {
+    // Preserve the existing public 401 for incomplete identities.
+    const SessionError = body === null ? NofxoneSignedOutError : ApiError
+    throw new SessionError(
       "NofxOne console session unavailable",
-      401,
+      NOFXONE_SESSION_HTTP.Unauthorized,
       NOFXONE_ENDPOINTS.Identity,
       API_ERROR_CODES.HTTP_401,
     )
+  }
   if (
     request.auth.userId !== undefined &&
     String(request.auth.userId) !== identity.id

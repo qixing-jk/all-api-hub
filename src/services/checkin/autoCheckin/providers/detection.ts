@@ -38,7 +38,7 @@ export const readProviderDetectResult = (
       }
     : { detection: value }
 
-/** Converts one provider-owned safe status GET into strict discovery evidence. */
+/** Converts one provider-owned read-only status query into strict discovery evidence. */
 export async function detectWithStatusReadback(
   context: AutoCheckinProviderReadContext,
   readStatus: StatusReader,

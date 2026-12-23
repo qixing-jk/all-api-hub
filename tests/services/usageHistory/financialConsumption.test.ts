@@ -4,6 +4,7 @@ import { Storage } from "@plasmohq/storage"
 
 import { CURRENCIES } from "~/constants/money"
 import { SITE_TYPES } from "~/constants/siteType"
+import { accountDataTransfer } from "~/services/accounts/accountStorage/accountDataTransfer"
 import { observeAmount } from "~/services/amounts/balance"
 import {
   ASSET_KINDS,
@@ -29,6 +30,7 @@ import {
   type LogItem,
 } from "~/services/history/usageHistory/usageLogModel"
 import { USAGE_HISTORY_STORE_SCHEMA_VERSION } from "~/types/usageHistory"
+import { buildSiteAccount } from "~~/tests/test-utils/factories"
 
 const at = Date.UTC(2026, 0, 1, 12)
 function consumption(value: string): FinancialConsumptionFact {
@@ -600,7 +602,9 @@ it.each(
     expect(
       migrated.accounts.empty!.daily[day]!.consumptionIncomplete,
     ).toBeUndefined()
-    await usageHistoryStorage.commitSync("a", {
+    const account = buildSiteAccount({ id: "a" })
+    await accountDataTransfer.importData({ accounts: [account] })
+    await usageHistoryStorage.commitSync(account, {
       items: [
         {
           type: LogType.Consume,

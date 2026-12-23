@@ -1,6 +1,8 @@
 import { Storage } from "@plasmohq/storage"
 
 import { QUOTA_PER_USD } from "~/constants/money"
+import { accountConfigStore } from "~/services/accounts/accountStorage/accountConfigStore"
+import { hasSameAccountRequestIdentity } from "~/services/accounts/identity/accountIdentity"
 import { financialConsumptionFactSchema } from "~/services/amounts/usage"
 import { legacyDurationSource } from "~/services/apiAdapters/usageHistoryTiming"
 import { STORAGE_LOCKS } from "~/services/core/storageKeys"
@@ -10,6 +12,7 @@ import {
   type LogItem,
 } from "~/services/history/usageHistory/usageLogModel"
 import { userPreferences } from "~/services/preferences/userPreferences"
+import type { SiteAccount } from "~/types"
 import {
   USAGE_HISTORY_STORE_VERSIONS as HISTORY_VERSION,
   LEGACY_LATENCY_COUNTS,
@@ -755,7 +758,7 @@ class UsageHistoryStorage {
             throw current.error ?? new Error("Failed to load usage history")
           if (current.needsMigration) {
             try {
-              await this.setStore(current.store)
+              await this.setStore(sanitizeStore(current.store))
             } catch (error) {
               // The converted report is readable. Retry persistence on the next read.
               logger.warn("Failed to persist usage history migration", error)
@@ -769,19 +772,11 @@ class UsageHistoryStorage {
   }
 
   private async setStore(store: UsageHistoryStore): Promise<void> {
-    await this.storage.set(
-      USAGE_HISTORY_STORAGE_KEYS.STORE,
-      sanitizeStore(store),
-    )
+    await this.storage.set(USAGE_HISTORY_STORAGE_KEYS.STORE, store)
   }
 
-  /** Returns a mutation receipt only after the locked store write succeeds. */
-  private async mutateStore<TResult>(
-    mutation: (
-      store: UsageHistoryStore,
-    ) =>
-      | { store: UsageHistoryStore; result: TResult }
-      | Promise<{ store: UsageHistoryStore; result: TResult }>,
+  private async withLockedStore<TResult>(
+    work: (store: UsageHistoryStore) => Promise<TResult>,
   ): Promise<TResult> {
     return withExtensionStorageWriteLock(
       STORAGE_LOCKS.USAGE_HISTORY,
@@ -789,9 +784,7 @@ class UsageHistoryStorage {
         const read = await this.readStore()
         if (!read.ok)
           throw read.error ?? new Error("Failed to load usage history")
-        const changed = await mutation(read.store)
-        await this.setStore(changed.store)
-        return changed.result
+        return work(read.store)
       },
     )
   }
@@ -802,9 +795,10 @@ class UsageHistoryStorage {
       store: UsageHistoryStore,
     ) => UsageHistoryStore | void | Promise<UsageHistoryStore | void>,
   ): Promise<UsageHistoryStore> {
-    return this.mutateStore(async (current) => {
+    return this.withLockedStore(async (current) => {
       const store = (await updater(current)) ?? current
-      return { store, result: store }
+      await this.setStore(sanitizeStore(store))
+      return store
     })
   }
 
@@ -840,9 +834,45 @@ class UsageHistoryStorage {
     return { cursor: account.cursor, status: account.status }
   }
 
-  /** Commits collected logs against the latest cursor and retention policy under one write lock. */
+  /**
+   * Prepare history under its own lock, then take the account lock only for
+   * the final identity check and write. No account edit waits on collection,
+   * the history queue, retention reads or aggregation. A null receipt means
+   * the request lost its target or was cancelled before the write started.
+   */
+  private async mutateSync<TResult>(
+    snapshot: SiteAccount,
+    signal: AbortSignal | undefined,
+    update: (account: UsageHistoryAccountStore) => TResult | Promise<TResult>,
+  ): Promise<TResult | null> {
+    return this.withLockedStore(async (store) => {
+      if (signal?.aborted) return null
+      const account =
+        store.accounts[snapshot.id] ?? createEmptyUsageHistoryAccountStore()
+      const result = await update(account)
+      store.accounts[snapshot.id] = account
+      const next = sanitizeStore(store)
+      return accountConfigStore.runExclusive(async (transaction) => {
+        const current = (await transaction.read()).accounts.find(
+          (entry) => entry.id === snapshot.id,
+        )
+        if (
+          signal?.aborted ||
+          !current ||
+          current.disabled ||
+          current.authType !== snapshot.authType ||
+          !hasSameAccountRequestIdentity(current, snapshot)
+        )
+          return null
+        await this.setStore(next)
+        return result
+      })
+    })
+  }
+
+  /** Applies the latest cursor and retention policy before the final account check. */
   async commitSync(
-    accountId: string,
+    snapshot: SiteAccount,
     params: {
       items: LogItem[]
       nowMs: number
@@ -851,10 +881,8 @@ class UsageHistoryStorage {
       signal?: AbortSignal
       timeZone?: string
     },
-  ): Promise<{ ingestedCount: number }> {
-    return this.mutateStore(async (store) => {
-      const account =
-        store.accounts[accountId] ?? createEmptyUsageHistoryAccountStore()
+  ): Promise<{ ingestedCount: number } | null> {
+    return this.mutateSync(snapshot, params.signal, async (account) => {
       // Batch settings are a collection snapshot. A settings change that completed
       // while requests were pending owns the retention applied by this commit.
       const preferences = await userPreferences.getPreferencesStrict()
@@ -905,30 +933,40 @@ class UsageHistoryStorage {
         lastError: undefined,
         unsupportedUntil: undefined,
       }
-      store.accounts[accountId] = account
-      return { store, result: { ingestedCount: result.ingestedCount } }
+      return { ingestedCount: result.ingestedCount }
     })
   }
 
   /** Records one failed attempt; callers may report it even if this write also fails. */
   async recordSyncFailure(
-    accountId: string,
-    params: { nowMs: number; unsupported: boolean; message: string },
-  ): Promise<void> {
-    await this.updateAccountStore(accountId, (account) => {
-      account.status = {
-        ...account.status,
-        state: params.unsupported
-          ? USAGE_HISTORY_SYNC_STATES.Unsupported
-          : USAGE_HISTORY_SYNC_STATES.Error,
-        lastSyncAt: params.nowMs,
-        lastWarning: undefined,
-        lastError: params.message,
-        unsupportedUntil: params.unsupported
-          ? params.nowMs + USAGE_HISTORY_UNSUPPORTED_COOLDOWN_MS
-          : account.status.unsupportedUntil,
-      }
-    })
+    snapshot: SiteAccount,
+    params: {
+      nowMs: number
+      unsupported: boolean
+      message: string
+      signal?: AbortSignal
+    },
+  ): Promise<boolean> {
+    const recorded = await this.mutateSync(
+      snapshot,
+      params.signal,
+      (account) => {
+        account.status = {
+          ...account.status,
+          state: params.unsupported
+            ? USAGE_HISTORY_SYNC_STATES.Unsupported
+            : USAGE_HISTORY_SYNC_STATES.Error,
+          lastSyncAt: params.nowMs,
+          lastWarning: undefined,
+          lastError: params.message,
+          unsupportedUntil: params.unsupported
+            ? params.nowMs + USAGE_HISTORY_UNSUPPORTED_COOLDOWN_MS
+            : account.status.unsupportedUntil,
+        }
+        return true
+      },
+    )
+    return recorded !== null
   }
 
   /**

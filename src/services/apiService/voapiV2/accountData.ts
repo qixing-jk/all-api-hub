@@ -11,6 +11,8 @@ import {
   accountBalanceScope,
   accountReportingScope,
 } from "~/services/accounts/balanceSnapshot"
+import { normalizeAccountIdentity } from "~/services/accounts/identity/accountIdentity"
+import { ACCOUNT_REFRESH_FAILURE_MODES } from "~/services/accounts/refresh/constants"
 import { balancePosition, observeAmount } from "~/services/amounts/balance"
 import { addDecimal, parseDecimal } from "~/services/amounts/decimal"
 import {
@@ -113,6 +115,11 @@ export const fetchSupportCheckIn = async (
 export async function fetchVoApiV2AccountData(
   request: VoApiV2AccountDataRequest,
 ): Promise<AccountData> {
+  return (await fetchVoApiV2Snapshot(request)).data
+}
+
+/** Keep the authenticated profile ID alongside the data derived from the same response. */
+async function fetchVoApiV2Snapshot(request: VoApiV2AccountDataRequest) {
   const resolvedCheckIn = normalizeCheckInConfigV7(request.checkIn)
   const statisticsQuery = buildTodayStatisticsQuery()
   const userInfoPromise = fetchVoApiV2UserInfo(request).then((userInfo) => ({
@@ -236,7 +243,7 @@ export async function fetchVoApiV2AccountData(
               requests === undefined ? invalidPayload : completeAvailability(),
           }
 
-  return {
+  const data: AccountData = {
     ...balance,
     ...(statsResult.kind === STATISTICS_RESULTS.Success
       ? {
@@ -290,92 +297,101 @@ export async function fetchVoApiV2AccountData(
     },
     checkIn: resolvedCheckIn,
   }
+  return { data, userId: normalizeAccountIdentity(userInfo?.id) }
 }
 
-/**
- * Refreshes VoAPI v2 account data with a site-specific expired-session status.
- */
+/** Reject the entire response when the profile cannot prove ownership. */
+function unverifiedAccount(message: string): RefreshAccountResult {
+  return {
+    success: false,
+    failureMode: ACCOUNT_REFRESH_FAILURE_MODES.UnverifiedAccount,
+    healthStatus: { status: SiteHealthStatus.Warning, message },
+  }
+}
+
+/** Preserve the dashboard's expiry message when no usable session remains. */
+function expiredSession(error: Error) {
+  return unverifiedAccount(
+    t("account:healthStatus.httpError", {
+      statusCode: 401,
+      message: error.message,
+    }),
+  )
+}
+
+/** A browser JWT may replace the saved credential, never the saved identity. */
 export async function refreshAccountData(
   request: ApiServiceAccountRequest,
 ): Promise<RefreshAccountResult> {
-  try {
-    const data = await fetchVoApiV2AccountData(request)
+  const expectedUserId = normalizeAccountIdentity(request.auth.userId)
+  const load = async (replacement?: {
+    accessToken: string
+    username?: string
+  }): Promise<RefreshAccountResult> => {
+    const { data, userId } = await fetchVoApiV2Snapshot(
+      replacement
+        ? {
+            ...request,
+            auth: { ...request.auth, accessToken: replacement.accessToken },
+          }
+        : request,
+    )
+    // An existing credential can still read deployments that omit the profile
+    // ID. A replacement requires positive server confirmation of the owner.
+    if (replacement && !userId) {
+      return unverifiedAccount(t("messages:errors.api.invalidResponseFormat"))
+    }
+    if (expectedUserId && userId && userId !== expectedUserId) {
+      return unverifiedAccount(
+        t("accountDialog:messages.autoDetectIdentityMismatch"),
+      )
+    }
     return {
       success: true,
       data,
+      ...(replacement ? { authUpdate: replacement } : {}),
       healthStatus: {
         status: SiteHealthStatus.Healthy,
         message: t("account:healthStatus.normal"),
       },
     }
+  }
+
+  try {
+    return await load()
   } catch (error) {
-    if (isVoApiV2AuthExpiredError(error)) {
-      const resynced = await resyncVoApiV2AuthToken(
-        request.baseUrl,
-        request.tempWindowRequestSource || undefined,
-        request.protectionBypassExecution,
-      )
-      if (resynced) {
-        const resyncedRequest: ApiServiceAccountRequest = {
-          ...request,
-          auth: {
-            ...request.auth,
-            accessToken: resynced.accessToken,
-            userId: resynced.userId,
-          },
-        }
+    if (!isVoApiV2AuthExpiredError(error)) {
+      return { success: false, healthStatus: determineHealthStatus(error) }
+    }
+    if (!expectedUserId) return expiredSession(error)
 
-        try {
-          const data = await fetchVoApiV2AccountData(resyncedRequest)
-          return {
-            success: true,
-            data,
-            authUpdate: {
-              accessToken: resynced.accessToken,
-              userId: resynced.userId,
-              ...(resynced.username ? { username: resynced.username } : {}),
-            },
-            healthStatus: {
-              status: SiteHealthStatus.Healthy,
-              message: t("account:healthStatus.normal"),
-            },
-          }
-        } catch (retryError) {
-          if (isVoApiV2AuthExpiredError(retryError)) {
-            return {
-              success: false,
-              healthStatus: {
-                status: SiteHealthStatus.Warning,
-                message: t("account:healthStatus.httpError", {
-                  statusCode: 401,
-                  message: retryError.message,
-                }),
-              },
-            }
-          }
-
-          return {
-            success: false,
-            healthStatus: determineHealthStatus(retryError),
-          }
-        }
-      }
-
-      return {
-        success: false,
-        healthStatus: {
-          status: SiteHealthStatus.Warning,
-          message: t("account:healthStatus.httpError", {
-            statusCode: 401,
-            message: error.message,
-          }),
-        },
-      }
+    const resynced = await resyncVoApiV2AuthToken(
+      request.baseUrl,
+      request.tempWindowRequestSource || undefined,
+      request.protectionBypassExecution,
+      expectedUserId,
+    )
+    if (
+      !resynced ||
+      normalizeAccountIdentity(resynced.userId) !== expectedUserId
+    ) {
+      return expiredSession(error)
     }
 
-    return {
-      success: false,
-      healthStatus: determineHealthStatus(error),
+    try {
+      return await load({
+        accessToken: resynced.accessToken,
+        ...(resynced.username ? { username: resynced.username } : {}),
+      })
+    } catch (retryError) {
+      if (isVoApiV2AuthExpiredError(retryError)) {
+        return expiredSession(retryError)
+      }
+      return {
+        success: false,
+        failureMode: ACCOUNT_REFRESH_FAILURE_MODES.UnverifiedAccount,
+        healthStatus: determineHealthStatus(retryError),
+      }
     }
   }
 }

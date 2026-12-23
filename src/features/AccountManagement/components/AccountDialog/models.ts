@@ -4,6 +4,7 @@ import {
   BOOKMARK_IMPORT_ADD_ACCOUNT_PREFILL_SOURCE,
   type AddAccountPrefill,
 } from "~/features/AccountManagement/sponsors/types"
+import type { LoadedSub2ApiAuth } from "~/services/accounts/accountPersistence/request"
 import type { AutoDetectError } from "~/services/accounts/utils/autoDetectUtils"
 import { CONSOLE_API_KEY_CREDENTIAL_MODES } from "~/services/apiService/consoleApiKeyCredentials"
 import type { NovitaCredentialMode } from "~/services/apiService/novita/constants"
@@ -122,6 +123,10 @@ export interface AccountDialogRecoveryState {
   url: string
   draft: AccountDialogDraft
   accountId?: string
+  /** Original edit evidence, independent of the editable or reissued credentials. */
+  loadedSub2ApiAuth?: LoadedSub2ApiAuth
+  /** A policy reset can also leave the draft in Browser mode without a user choice. */
+  sub2apiBrowserSelected?: true
   checkInSelectionChanged: boolean
   checkInDiscoveryBaseSelection: CheckInConfig["selection"] | null
 }

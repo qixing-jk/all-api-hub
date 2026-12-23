@@ -38,6 +38,14 @@ describe("cookieString", () => {
   })
 
   describe("extractSessionCookieHeader", () => {
+    it("keeps consecutive login chunks in order without picking up unrelated cookies", () => {
+      expect(
+        extractSessionCookieHeader(
+          "Cookie: session_3=c; session_2=b==; session_id=other; session=a; session_5=stale; cf_clearance=waf",
+        ),
+      ).toBe("session=a; session_2=b==; session_3=c")
+    })
+
     it("returns only the session cookie when present", () => {
       expect(extractSessionCookieHeader("session=abc; foo=1")).toBe(
         "session=abc",

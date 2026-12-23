@@ -1,6 +1,9 @@
 import { COOKIE_IMPORT_FAILURE_REASONS } from "~/constants/cookieImport"
 import { hasCookieInterceptorPermissions } from "~/services/permissions/permissionManager"
-import { mergeCookieHeaders } from "~/utils/browser/cookieString"
+import {
+  isSessionCookieName,
+  mergeCookieHeaders,
+} from "~/utils/browser/cookieString"
 import { containsPermissions } from "~/utils/browser/permissions"
 import { isProtectionBypassFirefoxEnv } from "~/utils/browser/protectionBypass"
 import { getErrorMessage } from "~/utils/core/error"
@@ -203,6 +206,42 @@ export async function getCookieHeaderForUrl(
   return result.header
 }
 
+/** Numbered login cookies belong to the same browser scope as their first part. */
+export function sameCookieScope(
+  login: browser.cookies.Cookie,
+  cookie: browser.cookies.Cookie,
+) {
+  return (
+    login.domain === cookie.domain &&
+    login.path === cookie.path &&
+    login.storeId === cookie.storeId &&
+    login.firstPartyDomain === cookie.firstPartyDomain &&
+    JSON.stringify(login.partitionKey) === JSON.stringify(cookie.partitionKey)
+  )
+}
+
+/** Match the last value per name used by parseCookieHeader before scope metadata is lost. */
+function filterSessionCookies(
+  cookies: browser.cookies.Cookie[],
+  includeSession: boolean,
+) {
+  if (!includeSession)
+    return cookies.filter(({ name }) => !isSessionCookieName(name))
+
+  const logins = new Map<string, browser.cookies.Cookie>()
+  for (const cookie of cookies) {
+    if (cookie.name.toLowerCase() === "session") logins.set(cookie.name, cookie)
+  }
+  if (!logins.size) return cookies
+
+  return cookies.filter((cookie) => {
+    if (!isSessionCookieName(cookie.name) || logins.has(cookie.name))
+      return true
+    const login = logins.get(cookie.name.slice(0, cookie.name.indexOf("_")))
+    return login && sameCookieScope(login, cookie)
+  })
+}
+
 /**
  * Reads the browser cookie header for a URL and preserves failure diagnostics
  * for callers that need to distinguish permission issues from empty results.
@@ -226,9 +265,7 @@ export async function getCookieHeaderForUrlResult(
       return true
     })
 
-    const filteredCookies = includeSession
-      ? validCookies
-      : validCookies.filter((cookie) => cookie.name !== "session")
+    const filteredCookies = filterSessionCookies(validCookies, includeSession)
 
     // 格式化为 Cookie 请求头：name1=value1; name2=value2
     const cookieHeader = filteredCookies

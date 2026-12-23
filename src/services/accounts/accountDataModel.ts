@@ -2,6 +2,7 @@ import type {
   AccountAllowanceRefreshPart,
   AccountAllowanceSnapshot,
 } from "~/services/accounts/allowances"
+import type { ACCOUNT_REFRESH_FAILURE_MODES } from "~/services/accounts/refresh/constants"
 import type {
   BalanceRefreshPart,
   BalanceSnapshot,
@@ -125,12 +126,16 @@ export type RefreshAccountResult =
   | (RefreshAccountResultBase & {
       success: true
       data: AccountData
+      /** Operation-local credentials for the selected status read, never persisted. */
+      checkInRequest?: ApiServiceRequest
       /** A partial observation can be saved without restoring a disabled account. */
       canReEnable?: boolean
     })
   | (RefreshAccountResultBase & {
       success: false
       data?: never
+      /** Mark saved observations stale only for the same credentials, without recording history. */
+      failureMode?: typeof ACCOUNT_REFRESH_FAILURE_MODES.UnverifiedAccount
     })
 
 export interface HealthCheckResult {

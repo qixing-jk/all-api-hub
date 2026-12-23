@@ -6,6 +6,35 @@ import { useDraftCredentialOwnership } from "~/features/AccountManagement/compon
 import { act, renderHook, waitFor } from "~~/tests/test-utils/render"
 
 describe("draft credential persistence ownership", () => {
+  it("rejects both forms of a discarded credential after retaining only its bearer", async () => {
+    const cleanup = vi.fn().mockResolvedValue(undefined)
+    const { result, rerender } = renderIsolatedHook(
+      (snapshotKey: string) =>
+        useDraftCredentialOwnership({
+          isOpen: true,
+          snapshotKey,
+          invalidSnapshot: () => new Error("Draft changed"),
+          onCleanupError: vi.fn(),
+        }),
+      { initialProps: "pair" },
+    )
+    result.current.adopt("pair", cleanup)
+    expect(result.current.retainForSnapshot("other", "bearer")).toBe(false)
+    expect(result.current.retainForSnapshot("pair", "bearer")).toBe(true)
+    rerender("bearer")
+    const lease = result.current.beginPersistence("bearer")
+    await result.current.discard()
+    expect(cleanup).not.toHaveBeenCalled()
+    await lease.settle(false)
+    expect(cleanup).toHaveBeenCalledOnce()
+    expect(() => result.current.beginPersistence("bearer")).toThrow(
+      "Draft changed",
+    )
+    rerender("pair")
+    expect(() => result.current.beginPersistence("pair")).toThrow(
+      "Draft changed",
+    )
+  })
   it.each([false, true])(
     "allows the same saved credential after closing during persistence (other save failed first: %s)",
     async (failedFirst) => {

@@ -10,7 +10,10 @@ import { accountQueries } from "~/services/accounts/accountStorage/accountQuerie
 import { AccountUpdateUserTimestampMode } from "~/services/accounts/editing/accountDefaults"
 import { hasSameAccountRequestIdentity } from "~/services/accounts/identity/accountIdentity"
 import { buildAccountRefreshUpdate } from "~/services/accounts/refresh/accountRefreshUpdate"
-import { ACCOUNT_REFRESH_SKIP_REASONS } from "~/services/accounts/refresh/constants"
+import {
+  ACCOUNT_REFRESH_FAILURE_MODES,
+  ACCOUNT_REFRESH_SKIP_REASONS,
+} from "~/services/accounts/refresh/constants"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import { discoverSavedAccountCheckIn } from "~/services/checkin/autoCheckin/discovery/postSaveDiscovery"
@@ -211,26 +214,32 @@ async function runRefreshAttempt(
       config: result.data.checkIn ?? account.checkIn,
       siteType: refreshedAccount.site_type,
       account: refreshedAccount,
-      request: createAccountRefreshRequest(
-        refreshedAccount,
-        includeTodayCashflow,
-        options,
-      ),
+      request:
+        result.checkInRequest ??
+        createAccountRefreshRequest(
+          refreshedAccount,
+          includeTodayCashflow,
+          options,
+        ),
     })
   }
   const refreshedCheckIn = result.success ? result.data.checkIn : undefined
+  const observation = result.success ? result.data : result.failureMode
   const persistedAccount = await accountMutations.updateAccountFromRefresh(
     id,
     updateData,
     refreshedCheckIn,
     account,
-    result.success ? result.data : undefined,
+    observation,
     balanceGeneration,
   )
   const didPersist = persistedAccount !== null
   const updatedAccount = persistedAccount ?? account
   let balanceHistoryCaptured = false
-  if (persistedAccount) {
+  if (
+    persistedAccount &&
+    observation !== ACCOUNT_REFRESH_FAILURE_MODES.UnverifiedAccount
+  ) {
     try {
       const historyWritten = await maybeCaptureDailyBalanceSnapshot({
         config: prefs.balanceHistory,
