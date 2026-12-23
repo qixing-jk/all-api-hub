@@ -16,7 +16,10 @@ import {
   MODEL_LIST_SORT_MODES,
   type ModelListSortMode,
 } from "~/features/ModelList/filtering/sortModes"
-import { formatGroupLabelFromRatios } from "~/features/ModelList/groups/groupLabels"
+import {
+  distinctModelOptions,
+  formatGroupLabelFromRatios,
+} from "~/features/ModelList/groups/groupLabels"
 import {
   MODEL_LIST_BILLING_MODES,
   type ModelListBillingMode,
@@ -149,14 +152,16 @@ export function useModelListFilterViewModel({
   ]
     .filter(Boolean)
     .join(" ")
-  const groupOptions = availableGroups.map((group) => ({
-    value: group,
-    label: formatGroupLabelFromRatios(
-      group,
-      singleSourceGroupRatios,
-      singleSourceGroupDisplayNames,
-    ),
-  }))
+  const groupOptions = distinctModelOptions(
+    availableGroups.map((group) => ({
+      value: group,
+      label: formatGroupLabelFromRatios(
+        group,
+        singleSourceGroupRatios,
+        singleSourceGroupDisplayNames,
+      ),
+    })),
+  )
   const quotaPricing =
     sourceCapabilities.supportsPricing &&
     sourceCapabilities.supportsCurrencyPricing === false

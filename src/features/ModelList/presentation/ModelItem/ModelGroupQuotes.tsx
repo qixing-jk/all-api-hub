@@ -8,6 +8,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "~/components/ui/collapsible"
+import { distinctModelOptions } from "~/features/ModelList/groups/groupLabels"
 import { ModelPricingSchedule } from "~/features/ModelList/presentation/ModelItem/ModelPricingSchedule"
 import type { ModelOfferPrice } from "~/features/ModelList/presentation/modelListItems"
 import {
@@ -45,6 +46,25 @@ import {
 import { ModelRouteQuoteSummary } from "./ModelRouteQuoteSummary"
 
 export const QUOTE_PARTS = { SUMMARY: "summary", ROWS: "rows" } as const
+
+/** Use the original group ID for repeated names in both shortcuts and details. */
+function distinguishGroupRows(rows: ProjectedQuoteRow[]) {
+  const options = rows.flatMap(({ offer: { scope } }) =>
+    scope.kind === OFFER_SCOPE.GROUP
+      ? [{ value: scope.id, label: scope.label }]
+      : [],
+  )
+  const labels = new Map(
+    distinctModelOptions(options).map(({ value, label }) => [value, label]),
+  )
+  return rows.map((row) => {
+    const { scope } = row.offer
+    if (scope.kind !== OFFER_SCOPE.GROUP) return row
+    const label = labels.get(scope.id)
+    if (label === undefined || scope.label === label) return row
+    return { ...row, offer: { ...row.offer, scope: { ...scope, label } } }
+  })
+}
 
 /** Shows the quote behind a model card and lets users compare its available groups. */
 export function ModelGroupQuotes({
@@ -143,7 +163,7 @@ export function ModelGroupQuotes({
   const showAll = isRouteScoped ? !!mode.inline || mode.panel : groupsOpen
   const clock = usePricePreview()
   const browse = (rows: ProjectedQuoteRow[]) =>
-    isRouteScoped ? previewRouteRows(rows, clock) : rows
+    isRouteScoped ? previewRouteRows(rows, clock) : distinguishGroupRows(rows)
   const quickSwitchRows =
     showsSummary &&
     showQuickSwitch &&

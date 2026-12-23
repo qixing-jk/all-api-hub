@@ -8,7 +8,10 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "~/components/ui/popover"
-import { formatGroupLabel } from "~/features/ModelList/groups/groupLabels"
+import {
+  distinctModelOptions,
+  formatGroupLabel,
+} from "~/features/ModelList/groups/groupLabels"
 import type { AccountGroupOption } from "~/features/ModelList/presentation/modelListItems"
 import type { DisplaySiteData } from "~/types"
 
@@ -296,16 +299,18 @@ function AccountGroupFilterContent({
                   </div>
 
                   <CompactMultiSelect
-                    options={groupOptions.map((group) => ({
-                      value: group.name,
-                      label:
-                        group.ratio === undefined
-                          ? (group.displayName ?? group.name)
-                          : formatGroupLabel(
-                              group.displayName ?? group.name,
-                              group.ratio,
-                            ),
-                    }))}
+                    options={distinctModelOptions(
+                      groupOptions.map((group) => ({
+                        value: group.name,
+                        label:
+                          group.ratio === undefined
+                            ? (group.displayName ?? group.name)
+                            : formatGroupLabel(
+                                group.displayName ?? group.name,
+                                group.ratio,
+                              ),
+                      })),
+                    )}
                     selected={selectedGroups}
                     onChange={(values) =>
                       handleAccountSelectionChange(accountId, values)

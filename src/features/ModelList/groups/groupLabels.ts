@@ -1,5 +1,35 @@
 import type { TFunction } from "i18next"
 
+/** Compare what is visible without modifying provider IDs or key names. */
+export function visibleOptionLabel(label: string) {
+  return label
+    .replace(/\p{Default_Ignorable_Code_Point}/gu, "")
+    .normalize()
+    .trim()
+    .replace(/\s+/g, " ")
+}
+
+/** Preserve distinct labels and reserve generated ones against literal provider text. */
+export function distinctModelOptions(
+  options: readonly { value: string; label: string; collisionLabel?: string }[],
+  reservedLabels: readonly string[] = [],
+) {
+  const reserved = new Set(reservedLabels.map(visibleOptionLabel))
+  const duplicates = new Set<string>()
+  for (const { label } of options) {
+    const key = visibleOptionLabel(label)
+    if (reserved.has(key)) duplicates.add(key)
+    reserved.add(key)
+  }
+  return options.map(({ value, label, collisionLabel }) => {
+    if (!duplicates.has(visibleOptionLabel(label))) return { value, label }
+    let unique = collisionLabel ?? `${value} · ${label}`
+    while (reserved.has(visibleOptionLabel(unique))) unique = `#${unique}`
+    reserved.add(visibleOptionLabel(unique))
+    return { value, label: unique }
+  })
+}
+
 /** Returns a finite group ratio when the source provides one. */
 export function resolveKnownGroupRatio(
   group: string,

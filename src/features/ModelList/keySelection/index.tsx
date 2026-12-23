@@ -20,7 +20,11 @@ import { ProductAnalyticsScope } from "~/contexts/ProductAnalyticsScopeContext"
 import { useApiCredentialProfileLinks } from "~/features/ApiCredentialProfiles/associations/useApiCredentialProfileLinks"
 import { useApiCredentialProfiles } from "~/features/ApiCredentialProfiles/workspace/useApiCredentialProfiles"
 import { getCredentialProfileForLocator } from "~/features/KeyManagement/associations/credentialAssociations"
-import { resolveGroupDisplayName } from "~/features/ModelList/groups/groupLabels"
+import {
+  distinctModelOptions,
+  resolveGroupDisplayName,
+  visibleOptionLabel,
+} from "~/features/ModelList/groups/groupLabels"
 import {
   MODEL_KEY_CREATE_RESULTS as createResults,
   useModelKeyDialog,
@@ -73,15 +77,6 @@ const analyticsResultByCreateResult: Record<
   [createResults.InputRequired]: PRODUCT_ANALYTICS_RESULTS.Skipped,
 }
 
-/** Compare what is visible without modifying provider IDs or key names. */
-function visibleOptionLabel(label: string) {
-  return label
-    .replace(/\p{Default_Ignorable_Code_Point}/gu, "")
-    .normalize()
-    .trim()
-    .replace(/\s+/g, " ")
-}
-
 /** Key names and aliases can both contain separators. Reserve the complete unaliased options. */
 function buildKeyOptions(
   groups: readonly string[],
@@ -117,25 +112,13 @@ function buildKeyOptions(
   const reserved = new Set(
     options.map(({ plain }) => visibleOptionLabel(plain)),
   )
-  const counts = new Map<string, number>()
   const candidates = options.map(({ plain, named, value, identity }) => {
     const visible = visibleOptionLabel(named)
     const label = reserved.has(visible) ? plain : named
     reserved.add(visible)
-    const key = visibleOptionLabel(label)
-    counts.set(key, (counts.get(key) ?? 0) + 1)
-    return { value, identity, named, label, key }
+    return { value, label, collisionLabel: `#${identity} · ${named}` }
   })
-
-  // Even plain options can coincide. Keep the alias and prefix a non-secret
-  // identifier, reserving generated labels against literal provider text too.
-  return candidates.map(({ value, identity, named, label, key }) => {
-    if (counts.get(key) === 1) return { value, label }
-    let unique = `#${identity} · ${named}`
-    while (reserved.has(visibleOptionLabel(unique))) unique = `#${unique}`
-    reserved.add(visibleOptionLabel(unique))
-    return { value, label: unique }
-  })
+  return distinctModelOptions(candidates)
 }
 
 /**

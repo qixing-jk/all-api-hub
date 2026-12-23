@@ -1,7 +1,10 @@
 import { useTranslation } from "react-i18next"
 
 import { Badge, SearchableSelect } from "~/components/ui"
-import { formatGroupLabelFromRatios } from "~/features/ModelList/groups/groupLabels"
+import {
+  distinctModelOptions,
+  formatGroupLabelFromRatios,
+} from "~/features/ModelList/groups/groupLabels"
 import { cn } from "~/lib/utils"
 import { MODEL_OFFER_SCOPE_KINDS as OFFER_SCOPE } from "~/services/modelPricing/pricingConstants"
 
@@ -61,12 +64,18 @@ export function AccountModelGroupSelect({
       </Badge>
     )
   }
-  const hasOverride =
-    selectedGroup !== undefined && included.includes(selectedGroup)
+  const allLabel = `${t("allAccountGroups")} (${included.length})`
+  const options = distinctModelOptions(
+    included.map((group) => ({
+      value: group,
+      label: formatGroupLabelFromRatios(group, groupRatios, displayNames),
+    })),
+    [allLabel],
+  )
+  const selected = options.find(({ value }) => value === selectedGroup)
+  const hasOverride = selected !== undefined
   const selectedCount = hasOverride ? 1 : included.length
-  const activeLabel = hasOverride
-    ? formatGroupLabelFromRatios(selectedGroup, groupRatios, displayNames)
-    : t("allAccountGroups")
+  const activeLabel = selected?.label ?? t("allAccountGroups")
   return (
     <SearchableSelect
       className={cn(
@@ -98,11 +107,11 @@ export function AccountModelGroupSelect({
       options={[
         {
           value: GROUP_SELECT_VALUES.ALL,
-          label: `${t("allAccountGroups")} (${included.length})`,
+          label: allLabel,
         },
-        ...included.map((group) => ({
-          value: `${GROUP_SELECT_VALUES.GROUP_PREFIX}${group}`,
-          label: formatGroupLabelFromRatios(group, groupRatios, displayNames),
+        ...options.map(({ value, label }) => ({
+          value: `${GROUP_SELECT_VALUES.GROUP_PREFIX}${value}`,
+          label,
         })),
       ]}
       onChange={(value) => {

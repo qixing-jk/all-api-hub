@@ -103,6 +103,34 @@ function rates(
 }
 
 describe("ModelGroupQuotes", () => {
+  it("distinguishes same-name group quotes in both shortcuts and price details", async () => {
+    const groups = ["default", "vip"]
+    const rows: ModelOfferPrice[] = groups.map((id) => ({
+      offer: {
+        scope: { kind: OFFER_SCOPE.GROUP, id, label: "Gold" },
+        multiplier: 1,
+      },
+      price: { quote: quote(1) },
+    }))
+    const onSelect = vi.fn()
+    const user = userEvent.setup()
+    render(
+      <ModelGroupQuotes
+        groups={groups}
+        currentGroup="default"
+        currentOffer={rows[0]!.offer}
+        readRows={rowsFor(rows)}
+        showQuickSwitch
+        expanded
+        onSelect={onSelect}
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    await user.click(screen.getByRole("button", { name: /^vip · Gold/ }))
+    expect(onSelect).toHaveBeenCalledWith("vip")
+    expect(screen.getAllByText(/default · Gold/).length).toBeGreaterThan(1)
+  })
+
   it("compares rates per token and per million without changing the displayed units", () => {
     const rows: ModelOfferPrice[] = ["Base", "Other"].map((id, index) => ({
       ...routeOffer(id),
