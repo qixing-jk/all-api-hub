@@ -4,18 +4,52 @@ import type { CookieRequestSession } from "~/services/apiTransport/headerOverrid
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
 import { hasCookieInterceptorPermissions } from "~/services/permissions/permissionManager"
 import { AuthTypeEnum } from "~/types"
-import { hasCookieReadPermissionForUrl } from "~/utils/browser/cookieHelper"
+import {
+  hasCookieReadPermissionForUrl,
+  sameCookieScope,
+} from "~/utils/browser/cookieHelper"
 import { getCookiesForDomain } from "~/utils/browser/cookies"
-import { normalizeCookieHeaderValue } from "~/utils/browser/cookieString"
+import {
+  isSessionCookieName,
+  normalizeCookieHeaderValue,
+} from "~/utils/browser/cookieString"
 import { t } from "~/utils/i18n/core"
 
-type Snapshot =
-  | { header: string }
-  | {
-      cookies: browser.cookies.Cookie[]
-      loginCookie?: string
-      rejectedHeader?: string
-    }
+type BrowserSnapshot = {
+  cookies: browser.cookies.Cookie[]
+  loginCookie?: string
+  sessionParts?: browser.cookies.Cookie[]
+  rejectedHeader?: string
+}
+type Snapshot = { header: string } | BrowserSnapshot
+
+/** All URL matches reference one capture. Never add parts after verifying identity. */
+function bindSessionParts(
+  snapshot: BrowserSnapshot,
+  cookies: browser.cookies.Cookie[],
+  primary: browser.cookies.Cookie[],
+) {
+  const isPart = (cookie: browser.cookies.Cookie) =>
+    cookie.name.startsWith("session_") && isSessionCookieName(cookie.name)
+  // An empty list binds a single-part login even if another path has chunks.
+  snapshot.sessionParts ??= cookies.filter(
+    (cookie) =>
+      isPart(cookie) && primary.some((login) => sameCookieScope(login, cookie)),
+  )
+  const parts = snapshot.sessionParts
+  if (parts.length) {
+    const [login] = primary
+    if (
+      !login ||
+      primary.length !== 1 ||
+      parts.some(
+        (part) => !cookies.includes(part) || !sameCookieScope(login, part),
+      )
+    )
+      return null
+  }
+  return cookies.filter((cookie) => !isPart(cookie) || parts.includes(cookie))
+}
 
 /** Resolve the same saved credential for both capture and provider retry policy. */
 export function getSavedCookieHeader(request: ApiServiceRequest): string {
@@ -182,14 +216,18 @@ export function createCookieOperationSession({
         typeof loginCookieName === "string"
           ? loginCookieName
           : loginCookieName(request)
-      const logins = new Set(
-        cookies
-          .filter((cookie) => cookie.name === expectedLoginCookieName)
-          .map((cookie) => cookie.value),
+      const primary = cookies.filter(
+        (cookie) => cookie.name === expectedLoginCookieName,
       )
+      const logins = new Set(primary.map((cookie) => cookie.value))
       const loginCookie = logins.values().next().value
+      const scopedCookies =
+        expectedLoginCookieName === "session" && loginCookie
+          ? bindSessionParts(snapshot, cookies, primary)
+          : cookies
       if (
         logins.size > 1 ||
+        !scopedCookies ||
         (snapshot.loginCookie !== undefined &&
           loginCookie !== snapshot.loginCookie)
       ) {
@@ -203,7 +241,7 @@ export function createCookieOperationSession({
       // WAF/analytics Cookies alone do not establish a console login.
       if (loginCookie) {
         snapshot.loginCookie = loginCookie
-        cookieHeader = cookies
+        cookieHeader = scopedCookies
           .sort((a, b) => b.path.length - a.path.length)
           .map((cookie) => `${cookie.name}=${cookie.value}`)
           .join("; ")

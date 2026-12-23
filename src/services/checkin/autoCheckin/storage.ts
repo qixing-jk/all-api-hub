@@ -1,5 +1,6 @@
 import { Storage } from "@plasmohq/storage"
 
+import { AUTO_CHECKIN_METHOD_IDS } from "~/constants/checkIn"
 import { confirmedAwardSchema } from "~/services/amounts/awards"
 import { readCheckinAwards } from "~/services/checkin/autoCheckin/awards"
 import { isRetryableCheckinResult } from "~/services/checkin/autoCheckin/execution/resultPolicy"
@@ -25,6 +26,7 @@ import {
   type CheckinAccountResult,
   type PendingCheckinClaim,
 } from "~/types/autoCheckin"
+import { getDayKeyFromUnixSeconds } from "~/utils/core/dayKey"
 import { createLogger } from "~/utils/core/logger"
 import { isPlainObject } from "~/utils/core/object"
 
@@ -320,15 +322,28 @@ class AutoCheckinStorage {
   /** Keep reservations separate from the last displayed batch and any replacement user. */
   reserveClaim(claim: PendingCheckinClaim) {
     return this.updateStatus<CheckinAccountResult>((current) => {
+      // Travelling can advance the device calendar before the reserved day ends.
+      // Keep the original boundary as well as the current day's duplicate guard.
+      const onReservedDay = (row: PendingCheckinClaim) =>
+        row.siteDay === claim.siteDay ||
+        (claim.methodId === AUTO_CHECKIN_METHOD_IDS.WorkBuddyDailyCheckIn &&
+          row.resetTimeZone &&
+          row.resetTimeZone !== claim.resetTimeZone &&
+          getDayKeyFromUnixSeconds(
+            claim.timestamp / 1000,
+            row.resetTimeZone,
+          ) === row.siteDay)
       const active = (current?.pendingClaims ?? []).filter(
         (row) =>
-          row.methodId !== claim.methodId || row.siteDay >= claim.siteDay,
+          row.methodId !== claim.methodId ||
+          row.siteDay > claim.siteDay ||
+          onReservedDay(row),
       )
       const existing = active.find(
         (row) =>
           row.accountId === claim.accountId &&
           row.methodId === claim.methodId &&
-          row.siteDay === claim.siteDay &&
+          onReservedDay(row) &&
           row.pendingClaimIdentity === claim.pendingClaimIdentity,
       )
       if (existing) {

@@ -26,9 +26,11 @@ export function allowSnapshotStatusRecheck(
   const provider =
     methodId && autoCheckinMethodRegistry.resolveById(methodId)?.provider
   if (
-    provider?.forExecution &&
-    (snapshot.skipReason !== AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED ||
-      provider.revalidateDisabledStatusOnRun) &&
+    provider &&
+    (snapshot.skipReason === AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED
+      ? provider.revalidateDisabledStatusOnRun &&
+        (provider.forExecution || provider.getStatus)
+      : provider.forExecution) &&
     provider.getReadiness(account).ready
   ) {
     delete snapshot.skipReason

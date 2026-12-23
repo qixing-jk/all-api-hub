@@ -1127,6 +1127,56 @@ describe("accountStorage core behaviors", () => {
   )
 
   it.each([
+    { siteUrl: "https://previous.example.com" },
+    { userId: "previous-user" },
+    { accessToken: "previous-access" },
+    { refreshToken: "previous-refresh" },
+    { tokenExpiresAt: 1000000000000 },
+  ])(
+    "rejects a Browser switch with a stale Sub2API snapshot (%j)",
+    async (previous) => {
+      const account = createAccount({
+        site_type: SITE_TYPES.SUB2API,
+        sub2apiAuth: {
+          refreshToken: "current-refresh",
+          tokenExpiresAt: 2000000000000,
+        },
+      })
+      seedStorage([account])
+      const loadedSub2ApiAuth = {
+        siteUrl: account.site_url,
+        userId: account.account_info.id,
+        accessToken: account.account_info.access_token,
+        ...account.sub2apiAuth,
+        ...previous,
+      }
+      await expect(
+        accountMutations.updateAccountWithCheckInDraft(
+          account.id,
+          {
+            site_url: loadedSub2ApiAuth.siteUrl,
+            account_info: {
+              id: loadedSub2ApiAuth.userId,
+              access_token: loadedSub2ApiAuth.accessToken,
+            },
+          },
+          account.checkIn,
+          {
+            userTimestampMode: AccountUpdateUserTimestampMode.Touch,
+            loadedSub2ApiAuth,
+            clearSub2ApiRefreshCredentials: true,
+          },
+        ),
+      ).rejects.toBeInstanceOf(AccountWriteRejectedError)
+      const latest = await accountStorage.getAccountById(account.id)
+      expect(latest?.sub2apiAuth).toEqual(account.sub2apiAuth)
+      expect(latest?.account_info.access_token).toBe(
+        account.account_info.access_token,
+      )
+    },
+  )
+
+  it.each([
     "access",
     "refresh",
     "expiry",

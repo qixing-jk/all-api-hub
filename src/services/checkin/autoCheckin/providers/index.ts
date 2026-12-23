@@ -50,6 +50,7 @@ import { vcProvider } from "./vc"
 import { veloeraProvider } from "./veloera"
 import { weiwanProvider } from "./weiwan"
 import { wongGongyiProvider } from "./wong"
+import { workBuddyProvider } from "./workbuddy"
 import { wuxiankenengProvider } from "./wuxiankeneng"
 import { xiaobaiCodeProvider } from "./xiaobaiCode"
 import { xiaoenProvider } from "./xiaoen"
@@ -95,6 +96,7 @@ const PROVIDER_BY_METHOD_ID = {
   [AUTO_CHECKIN_METHOD_IDS.TokenFutureDailyCheckIn]: tokenFutureProvider,
   [AUTO_CHECKIN_METHOD_IDS.NexaVlinksDailyCheckIn]: nexavlinksProvider,
   [AUTO_CHECKIN_METHOD_IDS.ChatflowsDailyCheckIn]: chatflowsProvider,
+  [AUTO_CHECKIN_METHOD_IDS.WorkBuddyDailyCheckIn]: workBuddyProvider,
   [AUTO_CHECKIN_METHOD_IDS.EmrankDailyCheckIn]: emRankProvider,
   [AUTO_CHECKIN_METHOD_IDS.RelayForDailyCheckIn]: relayForProvider,
   [AUTO_CHECKIN_METHOD_IDS.DayaDailyCheckIn]: dayaProvider,

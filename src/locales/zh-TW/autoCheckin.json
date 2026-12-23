@@ -267,9 +267,11 @@
   "providerFallback": {
     "alreadyCheckedToday": "今日已簽到",
     "authorizationVerification": "登入 AgentRouter 時，未完成 {{provider}} 的人機驗證。",
+    "checkinAppRequired": "站點拒絕了簽到請求，請在官方用戶端查看領取資格。",
     "checkinFailed": "簽到失敗，站點沒有回報具體原因。可稍後重試，或手動簽到。",
     "checkinSuccessful": "簽到成功",
     "checkinVerificationRequired": "請在簽到頁完成驗證，核對今日簽到記錄，再回到擴充功能重新整理帳號。{{checkInUrl}}",
+    "creditDelayed": "簽到成功，點數將延遲入帳。",
     "endpointNotSupported": "簽到過程中請求的介面無法使用或不受支援。請開啟網站確認登入和簽到流程；如仍失敗，請提供新的執行回饋。",
     "linuxDoLogin": "登入 AgentRouter 時停在 Linux DO 登入頁。請先在此瀏覽器登入 Linux DO，再重試簽到。",
     "linuxDoTimeout": "透過 Linux DO 登入 AgentRouter 逾時，無法確認登入狀態。請檢查 Linux DO 登入狀態和今日簽到結果，再決定是否重試。",

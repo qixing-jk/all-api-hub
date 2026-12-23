@@ -39,6 +39,16 @@ describe("WorkBuddy personal console", () => {
   })
   afterEach(() => vi.restoreAllMocks())
 
+  it("advertises daily check-in without issuing credentials or assuming eligibility", async () => {
+    const bootstrap = account().bootstrap!
+    const facts = await bootstrap.loadBootstrapFacts(request)
+    expect(facts.checkInSupported).toBe(true)
+    await expect(bootstrap.fetchCheckInSupport(request, facts)).resolves.toBe(
+      true,
+    )
+    expect(globalThis.fetch).not.toHaveBeenCalled()
+  })
+
   it.each([
     () => HttpResponse.json({ code: 401 }, { status: 401 }),
     () => HttpResponse.html("<title>Sign in</title>"),
@@ -152,6 +162,26 @@ describe("WorkBuddy personal console", () => {
       expect(query).not.toHaveBeenCalled()
     },
   )
+
+  it("keeps the verified session on refresh without billing-only login fragments", async () => {
+    const login = (await browser.cookies.getAll({}))[0]!
+    const tail = { ...login, name: "session_2", value: "own" }
+    vi.mocked(browser.cookies.getAll).mockResolvedValue([
+      login,
+      tail,
+      { ...tail, value: "other", path: "/billing" },
+      { ...login, name: "locale", value: "zh", path: "/billing" },
+    ])
+    const seen: (string | null)[] = []
+    server.use(
+      http.post(summary, ({ request }) => {
+        seen.push(request.headers.get("cookie"))
+        return ok({ TotalCredits: 42 })
+      }),
+    )
+    expect(await refresh()).toMatchObject({ success: true })
+    expect(seen).toEqual(["locale=zh; session=browser-account; session_2=own"])
+  })
 
   it("reports the total if the package query fails", async () => {
     server.use(
@@ -347,7 +377,7 @@ describe("WorkBuddy personal console", () => {
     })
   })
 
-  it("registers only the domestic console and offers no key or check-in capabilities", async () => {
+  it("registers only the domestic console and offers no key or native check-in page", async () => {
     expect(getAccountSiteDefinition(SITE_TYPES.WORKBUDDY)).toMatchObject({
       onboarding: {
         displayName: "WorkBuddy",

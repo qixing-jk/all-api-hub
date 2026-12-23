@@ -12,6 +12,23 @@ import { atIndex } from "~~/tests/test-utils/indexedAccess"
 afterEach(() => vi.restoreAllMocks())
 
 describe("registered check-in feedback status routes", () => {
+  it("supports WorkBuddy provider readback without offering a POST to the GET scanner", () => {
+    expect(
+      AUTO_CHECKIN_METHOD_DEFINITIONS[
+        AUTO_CHECKIN_METHOD_IDS.WorkBuddyDailyCheckIn
+      ],
+    ).toMatchObject({
+      supportsStatusReadback: true,
+      statusReadMethod: "POST",
+    })
+    expect(
+      getCheckInFeedbackStatusRoutes(
+        SITE_TYPES.WORKBUDDY,
+        "https://www.workbuddy.cn",
+      ),
+    ).toEqual([])
+  })
+
   it("limits OpenMinds feedback to the deployment's read-only claim status", () => {
     const claims = (origin: string) =>
       getCheckInFeedbackStatusRoutes(SITE_TYPES.SUB2API, origin).filter(
@@ -262,7 +279,7 @@ describe("registered check-in feedback status routes", () => {
     ).toContainEqual({ path: "/api/user/xingya-checkin" })
   })
 
-  it("requires feedback coverage for every method with status readback", () => {
+  it("requires feedback coverage for GET readback and excludes POST-only queries", () => {
     for (const definition of Object.values(AUTO_CHECKIN_METHOD_DEFINITIONS)) {
       if (!definition.supportsStatusReadback) continue
       const routes = getCheckInFeedbackStatusRoutes(
@@ -275,6 +292,13 @@ describe("registered check-in feedback status routes", () => {
       const declared = metadata.feedbackStatusRoutes
       const methodRoutes =
         typeof declared === "function" ? declared(new Date()) : declared
+      if (
+        "statusReadMethod" in metadata &&
+        metadata.statusReadMethod === "POST"
+      ) {
+        expect(methodRoutes, definition.id).toEqual([])
+        continue
+      }
       expect(methodRoutes.length, definition.id).toBeGreaterThan(0)
       expect(routes, definition.id).toEqual(
         expect.arrayContaining([...methodRoutes]),

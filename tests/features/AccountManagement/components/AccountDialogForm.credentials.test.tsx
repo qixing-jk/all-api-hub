@@ -954,10 +954,10 @@ describe("AccountDialog AccountForm", () => {
         ),
       ).toBe(visible)
       expect(
-        screen.queryByTestId(
+        screen.getByTestId(
           ACCOUNT_MANAGEMENT_TEST_IDS.accountFormSectionCheckIn,
         ),
-      ).not.toBeInTheDocument()
+      ).toBeVisible()
     },
   )
 

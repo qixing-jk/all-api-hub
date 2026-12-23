@@ -44,7 +44,10 @@ import {
 } from "~/services/accounts/editing/accountFormValidation"
 import type { AccountCookieValidationEvidence } from "~/services/apiAdapters/contracts/accountLogin"
 import { resolveSelectedCheckInMethod } from "~/services/checkin/autoCheckin/discovery/inspection"
-import { getCheckInAccountLoginMode } from "~/services/checkin/autoCheckin/providers/registry"
+import {
+  getAutoCheckinCandidateMethodIds,
+  getCheckInAccountLoginMode,
+} from "~/services/checkin/autoCheckin/providers/registry"
 import { SITE_TYPE_MISMATCH_OUTCOMES } from "~/services/siteDetection/siteTypeMismatch"
 import { AuthTypeEnum, type CheckInConfig, type Tag } from "~/types"
 import type { AccountLoginConfiguration } from "~/types/accountLogin"
@@ -302,6 +305,9 @@ export default function AccountForm({
     siteType,
   } = draft
   const { balanceOnly } = sitePolicy
+  const showCheckIn =
+    !balanceOnly ||
+    getAutoCheckinCandidateMethodIds(siteType, siteUrl, authType).length > 0
   // Keep fields reachable if a user changes type with an override or an invalid rate.
   const showBalance =
     !balanceOnly ||
@@ -507,7 +513,7 @@ export default function AccountForm({
       continuous={continuous}
       focusSection={focusSection}
       hasAccountLogin={usesAccountLogin}
-      showCheckIn={!balanceOnly}
+      showCheckIn={showCheckIn}
       showBalance={showBalance}
       guidance={guidance}
     >
@@ -774,7 +780,7 @@ export default function AccountForm({
 
       {!continuous && tagsAndNotes}
 
-      {!balanceOnly && (
+      {showCheckIn && (
         <AccountCheckInSection
           nativePageDiscoveryIdentity={draft}
           continuous={continuous}

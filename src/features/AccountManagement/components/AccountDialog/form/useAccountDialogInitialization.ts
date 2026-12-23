@@ -73,7 +73,7 @@ type InitializationInput = {
     resetOpenRouterOnboardingSession: ReturnType<
       typeof useOpenRouterAccountOnboarding
     >["resetSession"]
-    resetSub2ApiSession: () => void
+    resetSub2ApiSession: (browserSelected?: boolean) => void
     resetAutoDetection: () => void
     resetCheckInRedetection: () => void
     resetCookieSession: () => void
@@ -137,7 +137,7 @@ export function useAccountDialogInitialization({
     checkCurrentTab,
   } = sessions
   const resetForm = useCallback(
-    (nextPrefill?: AddAccountPrefill | null) => {
+    (nextPrefill?: AddAccountPrefill | null, browserSelected?: boolean) => {
       invalidateAutoDetection()
       isCloseTransitionStartedRef.current = false
       resetCurrentTab(Boolean(nextPrefill))
@@ -167,7 +167,7 @@ export function useAccountDialogInitialization({
       })
       setUrl(nextUrl)
       automaticExecutionPreferenceChangedRef.current = false
-      resetSub2ApiSession()
+      resetSub2ApiSession(browserSelected)
       const emptyDraft = createEmptyAccountDialogDraft(nextSiteType)
       const nextDraft = {
         ...emptyDraft,
@@ -398,7 +398,16 @@ export function useAccountDialogInitialization({
     if (isOpen) {
       const nextPrefill =
         mode === DIALOG_MODES.ADD ? normalizeAddAccountPrefill(prefill) : null
-      resetForm(nextPrefill)
+      const loadedSub2ApiAuth =
+        mode === DIALOG_MODES.EDIT &&
+        account &&
+        account.id === recoveryState?.accountId
+          ? recoveryState.loadedSub2ApiAuth
+          : undefined
+      resetForm(
+        nextPrefill,
+        loadedSub2ApiAuth && recoveryState?.sub2apiBrowserSelected,
+      )
       if (recoveryState) {
         invalidateAccountLoad()
         setIsLoadingAccount(false)
@@ -414,9 +423,13 @@ export function useAccountDialogInitialization({
         checkInDiscoveryBaseSelectionRef.current =
           recoveryState.checkInDiscoveryBaseSelection
         setUrl(recoveryState.url)
-        credentialEvidence.rememberScope({
-          url: recoveryState.url,
-          siteType: recoveredDraft.siteType,
+        // Reading storage again here would treat a rotation during handoff as
+        // the session the user originally opened and could authorize its deletion.
+        credentialEvidence.acceptLoadedCredential({
+          scope: { url: recoveryState.url, siteType: recoveredDraft.siteType },
+          accessToken: recoveredDraft.accessToken,
+          loadedKimiAuth: undefined,
+          loadedSub2ApiAuth,
         })
         setDraft(
           normalizeAccountDialogDraftForSitePolicy({
