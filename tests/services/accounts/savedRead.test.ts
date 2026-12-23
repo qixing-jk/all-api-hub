@@ -196,6 +196,15 @@ it("explains eligibility without touching the browser or starting a read", () =>
   expect(
     resolveSavedReadPlan(plan, {
       ...request,
+      auth: { authType: AuthTypeEnum.AccessToken, userId: "7" },
+    }),
+  ).toEqual({
+    owner: "manual",
+    reason: "unsupportedAuth",
+  })
+  expect(
+    resolveSavedReadPlan(plan, {
+      ...request,
       auth: { ...request.auth, userId: "" },
     }),
   ).toEqual({

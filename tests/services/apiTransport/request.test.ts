@@ -3592,6 +3592,33 @@ describe("apiTransport request helpers", () => {
     })
   }
 
+  it("does not forward a saved read when a local endpoint guard would be lost", async () => {
+    forceTempWindowRoute()
+    const fingerprint = vi.fn(async () => "unused")
+    const beforeDispatch = Object.assign(async () => {}, {
+      savedRead: {
+        fingerprint,
+        supersede(): never {
+          throw new Error("Superseded")
+        },
+      },
+    })
+    await expect(
+      fetchApiData(
+        {
+          baseUrl: BASE_URL,
+          auth: { authType: AuthTypeEnum.None },
+          protectionBypassExecution: backgroundProtectionBypassExecution,
+          forceTempWindow: true,
+          beforeDispatch,
+        },
+        { endpoint: ENDPOINT, beforeDispatch: vi.fn(async () => {}) },
+      ),
+    ).rejects.toThrow("Browser fetch guards require background execution")
+    expect(fingerprint).not.toHaveBeenCalled()
+    expect(mockSendRuntimeMessage).not.toHaveBeenCalled()
+  })
+
   const createLifecycleObserver = () => ({
     onDispatch: vi.fn(),
     onResponse: vi.fn(),
