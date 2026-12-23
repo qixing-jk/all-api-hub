@@ -57,6 +57,43 @@ describe("capGuard", () => {
   })
 
   describe("maybeAutoStartCapChallenge", () => {
+    it.each([
+      [
+        "sign-in form",
+        '<form><input type="password"><cap-widget id="my-widget" data-cap-api-endpoint="/cap/site/"></cap-widget></form>',
+        false,
+      ],
+      ["second checkpoint", '<cap-widget id="my-widget"></cap-widget>', true],
+      [
+        "custom checkpoint host",
+        '<div id="my-widget" data-cap-api-endpoint="/__cap_clearance"></div>',
+        true,
+      ],
+      ["unrelated element", '<div id="my-widget"></div>', false],
+    ] as const)(
+      "chooses the correct clearance control alongside a %s",
+      (_, markup, useHost) => {
+        const originalUrl = location.href
+        try {
+          history.replaceState(null, "", "/sign-in")
+          document.body.innerHTML =
+            '<cap-widget data-cap-api-endpoint="/__cap_clearance"></cap-widget>' +
+            markup
+          const checkpoint = document.querySelector<HTMLElement>("cap-widget")!
+          const host = document.getElementById("my-widget")!
+          const inner = document.createElement("button")
+          host.attachShadow({ mode: "open" }).append(inner)
+          const start = vi.spyOn(inner, "click")
+          const fallback = vi.spyOn(checkpoint, "click")
+          maybeAutoStartCapChallenge({ requestId: "coexisting-cap" })
+          expect(start).toHaveBeenCalledTimes(useHost ? 1 : 0)
+          expect(fallback).toHaveBeenCalledTimes(useHost ? 0 : 1)
+        } finally {
+          history.replaceState(null, "", originalUrl)
+        }
+      },
+    )
+
     it("skips auto-start when requestId is missing", () => {
       document.body.innerHTML = "<cap-widget></cap-widget>"
       const attempt = maybeAutoStartCapChallenge({})

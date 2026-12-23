@@ -4426,6 +4426,10 @@ describe("newApiProvider", () => {
         receipt?: { checkin_date?: string; quota_awarded?: number }
         records?: { checkin_date: string; quota_awarded: number }[]
         duplicate?: boolean
+        dispatchedAt?: number
+        receivedAt?: number
+        unreadable?: boolean
+        failure?: "refused" | "before dispatch" | "lost reply"
       } = {},
     ) {
       vi.mocked(newApiFamilyRequests.data).mockResolvedValue({
@@ -4439,6 +4443,8 @@ describe("newApiProvider", () => {
       })
       vi.mocked(isAllowedIncognitoAccess).mockResolvedValue(false)
       vi.mocked(tempWindowTurnstileFetch).mockImplementationOnce(async () => {
+        if (options.receivedAt !== undefined)
+          vi.setSystemTime(options.receivedAt)
         vi.mocked(newApiFamilyRequests.data).mockResolvedValueOnce(
           today === undefined
             ? undefined
@@ -4447,15 +4453,29 @@ describe("newApiProvider", () => {
                 stats: { checked_in_today: today, records: options.records },
               },
         )
+        const delivered = !options.failure || options.failure === "refused"
         return {
-          success: true,
-          data: {
-            success: !options.duplicate,
-            message: options.duplicate ? "今日已签到" : "签到成功",
-            data: options.receipt,
-          },
+          success: delivered,
+          transportLifecycle:
+            options.failure === "lost reply"
+              ? undefined
+              : {
+                  upstreamRequestDispatched: delivered,
+                  upstreamResponseReceived: delivered,
+                },
+          data:
+            !delivered || options.unreadable
+              ? null
+              : options.failure === "refused"
+                ? { success: false, message: "Rejected" }
+                : {
+                    success: !options.duplicate,
+                    message: options.duplicate ? "今日已签到" : "签到成功",
+                    data: options.receipt,
+                  },
           turnstile: {
             provider: PAGE_VERIFICATION_PROVIDERS.Cap,
+            replayDispatchedAt: options.dispatchedAt ?? Date.now(),
             status: TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained,
             hasTurnstile: false,
           },
@@ -4474,6 +4494,107 @@ describe("newApiProvider", () => {
         context: DEFAULT_PROVIDER_CONTEXT,
       })
     }
+
+    it.each(["refused", "before dispatch"] as const)(
+      "preserves a known sign-in Cap failure (%s)",
+      async (failure) => {
+        const outcome = await executeSignInCap(false, { failure })
+        expect(outcome).toMatchObject({
+          kind: "executed",
+          result: { status: "failed", reasonCode: "upstream_error" },
+          retryable: true,
+        })
+      },
+    )
+
+    it("keeps a lost sign-in Cap reply unconfirmed without retry", async () => {
+      const outcome = await executeSignInCap(false, { failure: "lost reply" })
+      expect(outcome).toMatchObject({
+        kind: "executed",
+        result: { status: "uncertain", reasonCode: "mutation_outcome_unknown" },
+        retryable: false,
+      })
+    })
+
+    it("uses the server date for a sign-in Cap grant completed after midnight", async () => {
+      const midnight = new Date(2026, 11, 24).getTime()
+      vi.useFakeTimers({ toFake: ["Date"], now: midnight - 100 })
+      try {
+        const day = formatLocalDayKey(new Date(midnight))
+        const outcome = await executeSignInCap(true, {
+          dispatchedAt: midnight - 50,
+          receivedAt: midnight + 100,
+          receipt: { checkin_date: day },
+          records: [{ checkin_date: day, quota_awarded: 500_000 }],
+        })
+        expect(outcome).toMatchObject({
+          kind: "executed",
+          result: { status: "success", awards: [{ event: { id: day } }] },
+          confirmation: { kind: "response" },
+        })
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it.each([false, true])(
+      "does not settle a sign-in Cap replay with tomorrow's record (unreadable=%s)",
+      async (unreadable) => {
+        const midnight = new Date(2026, 11, 24).getTime()
+        vi.useFakeTimers({ toFake: ["Date"], now: midnight - 100 })
+        try {
+          const tomorrow = formatLocalDayKey(new Date(midnight))
+          const outcome = await executeSignInCap(true, {
+            dispatchedAt: midnight - 50,
+            receivedAt: midnight + 100,
+            unreadable,
+            records: [{ checkin_date: tomorrow, quota_awarded: 500_000 }],
+          })
+          expect(outcome).toMatchObject({
+            kind: "executed",
+            result: {
+              status: "uncertain",
+              reasonCode: "mutation_outcome_unknown",
+            },
+            confirmation: { kind: "unavailable" },
+            retryable: false,
+          })
+          if (outcome.kind === "executed")
+            expect(outcome.result.awards).toBeUndefined()
+          expect(tempWindowTurnstileFetch).toHaveBeenCalledOnce()
+        } finally {
+          vi.useRealTimers()
+        }
+      },
+    )
+
+    it.each([false, undefined])(
+      "does not retry a sign-in Cap POST after an unreadable response (today=%s)",
+      async (today) => {
+        const outcome = await executeSignInCap(today, { unreadable: true })
+        expect(outcome).toMatchObject({
+          kind: "executed",
+          result: {
+            status: "uncertain",
+            reasonCode: "mutation_outcome_unknown",
+          },
+          confirmation: {
+            kind: today === undefined ? "unavailable" : "observed",
+          },
+          retryable: false,
+        })
+      },
+    )
+
+    it("confirms an unreadable sign-in Cap response from the replay day's record", async () => {
+      const outcome = await executeSignInCap(true, { unreadable: true })
+      expect(outcome).toMatchObject({
+        kind: "executed",
+        result: { status: "already_checked" },
+        confirmation: { kind: "observed" },
+        retryable: false,
+      })
+    })
 
     it.each([true, false, undefined])(
       "checks the original account after sign-in Cap (today=%s)",

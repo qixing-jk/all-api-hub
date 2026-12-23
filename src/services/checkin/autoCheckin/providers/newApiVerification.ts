@@ -28,6 +28,7 @@ import {
 } from "~/services/checkin/autoCheckin/providers/shared"
 import type { AutoCheckinProviderOutcome } from "~/services/checkin/autoCheckin/providers/types"
 import { reconcileCheckInResult } from "~/services/checkin/autoCheckin/resultReconciliation"
+import { isCheckInObservationCurrent } from "~/services/checkin/statusObservation"
 import type { ProtectionBypassExecution } from "~/services/protectionBypass/contracts"
 import type { SiteAccount } from "~/types"
 import { AuthTypeEnum } from "~/types"
@@ -158,6 +159,18 @@ type AssistedAttempt = {
   result: CheckinResult
 }
 
+/** A Cap submission without a definitive outcome must not enter the retry queue. */
+function uncertainCapClaim(data: unknown): CheckinResult {
+  return {
+    status: CHECKIN_RESULT_STATUS.UNCERTAIN,
+    reasonCode: AUTO_CHECKIN_SKIP_REASON.MUTATION_OUTCOME_UNKNOWN,
+    messageKey: getAutoCheckinSkipReasonTranslationKey(
+      AUTO_CHECKIN_SKIP_REASON.MUTATION_OUTCOME_UNKNOWN,
+    ),
+    data,
+  }
+}
+
 /** Interpret one transport reply independently of which window produced it. */
 function resolveAssistedResponse(
   account: SiteAccount,
@@ -209,6 +222,13 @@ function resolveAssistedResponse(
     }
   }
   // A replay without a protocol refusal may still have applied the claim.
+  if (
+    assisted.turnstile?.provider === PAGE_VERIFICATION_PROVIDERS.Cap &&
+    assisted.turnstile.replayDispatchedAt !== undefined &&
+    assisted.transportLifecycle?.upstreamRequestDispatched !== false &&
+    payload?.success !== false
+  )
+    return uncertainCapClaim(payload)
   return {
     status:
       payload?.success === false
@@ -267,11 +287,24 @@ async function runAssistedAttempt(input: {
     return { response, result }
 
   // The page may have submitted its own claim before our replay consumed a token.
-  const observation = await fetchCheckedInTodayStatus(
+  const readback = await fetchCheckedInTodayStatus(
     input.account,
     input.assistedParams.tempWindowRequestSource,
     input.assistedParams.protectionBypassExecution,
   ).catch(() => undefined)
+  const completedAt =
+    result.confirmation?.kind === CHECK_IN_CONFIRMATION_KINDS.Response
+      ? result.confirmation.completedAt
+      : undefined
+  const claimAt = completedAt ?? response.turnstile?.replayDispatchedAt
+  // A stable calendar read can still describe the day after the replay.
+  // Do not pass that observation to the outer reconciler either.
+  const observation =
+    claimAt !== undefined &&
+    readback &&
+    !isCheckInObservationCurrent(claimAt, undefined, readback.observedAt)
+      ? undefined
+      : readback
   const awards = observation?.checkedInToday
     ? readNewApiAwards(
         input.account,
@@ -281,11 +314,8 @@ async function runAssistedAttempt(input: {
     : undefined
   if (accepted) {
     // Keep a dated grant bound to its own day, even if the calendar lags.
-    if (
-      result.confirmation?.kind === CHECK_IN_CONFIRMATION_KINDS.Response &&
-      result.confirmation.completedAt !== undefined
-    ) {
-      const day = formatLocalDayKey(new Date(result.confirmation.completedAt))
+    if (completedAt !== undefined) {
+      const day = formatLocalDayKey(new Date(completedAt))
       const sameDay = observation?.todayRecord?.checkin_date.trim() === day
       return {
         response,
@@ -294,16 +324,9 @@ async function runAssistedAttempt(input: {
       }
     }
     // A sign-in control has no account identity. Confirm the saved account's day.
-    const outcome: CheckinResult = observation?.checkedInToday
+    const outcome = observation?.checkedInToday
       ? { ...result, awards: result.awards ?? awards }
-      : {
-          status: CHECKIN_RESULT_STATUS.UNCERTAIN,
-          reasonCode: AUTO_CHECKIN_SKIP_REASON.MUTATION_OUTCOME_UNKNOWN,
-          messageKey: getAutoCheckinSkipReasonTranslationKey(
-            AUTO_CHECKIN_SKIP_REASON.MUTATION_OUTCOME_UNKNOWN,
-          ),
-          data: result.data,
-        }
+      : uncertainCapClaim(result.data)
     return {
       response,
       result: withNewApiStatusConfirmation(input.account, outcome, observation),

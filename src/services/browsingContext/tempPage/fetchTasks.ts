@@ -533,6 +533,15 @@ export async function executeTempWindowTurnstileFetch(
     }
     effectiveFetchOptions = prepared.effectiveFetchOptions
 
+    // Verification can cross midnight. Use the first admitted handoff, even
+    // when the tab's reply is lost or messaging retries the handoff.
+    const beforeSend =
+      turnstile.provider === PAGE_VERIFICATION_PROVIDERS.Cap
+        ? async () => {
+            await beforeFetchDispatch?.()
+            turnstile.replayDispatchedAt ??= Date.now()
+          }
+        : beforeFetchDispatch
     const response = (await sendTabMessageWithRetry(
       tabId,
       {
@@ -543,9 +552,7 @@ export async function executeTempWindowTurnstileFetch(
         fetchOptions: normalizeRequestInitForMessage(effectiveFetchOptions),
         responseType,
       },
-      ...(beforeFetchDispatch
-        ? ([{ beforeSend: beforeFetchDispatch }] as const)
-        : []),
+      ...(beforeSend ? ([{ beforeSend }] as const) : []),
     )) as TempWindowFetch | undefined
 
     if (!response) {
@@ -572,9 +579,11 @@ export async function executeTempWindowTurnstileFetch(
         : {}),
     })
   } catch (error) {
-    // Preserve local admission failures and uncertain-write errors for the caller.
+    // Preserve admission errors. After Cap handoff the caller needs the
+    // provider and replay time even if the tab fails to return a response.
     if (
       (boundCheckIn || beforeFetchDispatch) &&
+      turnstile.replayDispatchedAt === undefined &&
       turnstile.status === TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained
     )
       throw error

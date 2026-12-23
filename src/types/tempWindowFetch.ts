@@ -116,6 +116,8 @@ export type TempWindowTurnstileStatus =
 
 export interface TempWindowTurnstileMeta {
   provider?: TurnstileTokenWaitResult["provider"]
+  /** First handoff to the verification tab after admission, in milliseconds. */
+  replayDispatchedAt?: number
   status: TempWindowTurnstileStatus
   hasTurnstile: boolean
 }

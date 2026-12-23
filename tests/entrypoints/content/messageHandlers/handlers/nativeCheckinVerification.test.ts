@@ -4,6 +4,7 @@ import { RuntimeActionIds } from "~/constants/runtimeActions"
 import { SITE_TYPES } from "~/constants/siteType"
 import {
   CHECKIN_PAGE_ACTION_TARGET_MAX_WAIT_MS,
+  TURNSTILE_DEFAULT_WAIT_TIMEOUT_MS,
   TURNSTILE_MESSAGE_EVENTS,
 } from "~/constants/turnstile"
 import {
@@ -13,7 +14,11 @@ import {
 import { showTurnstileManualAssistToast } from "~/entrypoints/content/shieldBypassAssist/utils/shieldBypassToasts"
 import { verifyAccountBrowserIdentity } from "~/services/accountBrowserSession/identityVerification"
 import * as pageVerification from "~/services/checkin/pageVerification"
-import { TURNSTILE_PRE_TRIGGER_KINDS } from "~/types/turnstile"
+import { waitForVerificationCompletion } from "~/services/checkin/verificationWait"
+import {
+  PAGE_VERIFICATION_PROVIDERS,
+  TURNSTILE_PRE_TRIGGER_KINDS,
+} from "~/types/turnstile"
 import {
   onRuntimeMessage,
   sendRuntimeMessage,
@@ -1707,6 +1712,22 @@ describe("native check-in verification", () => {
       expect.objectContaining({ verification: { status: "not_present" } }),
     )
     expect(sendRuntimeMessage).not.toHaveBeenCalled()
+  })
+
+  it("gives a challenge without interaction signals the automatic grace period before requesting help", async () => {
+    const requestAssist = vi.fn(() => false)
+    const pending = waitForVerificationCompletion(
+      { provider: PAGE_VERIFICATION_PROVIDERS.Image, isPending: () => true },
+      { requestAssist },
+    )
+    await vi.advanceTimersByTimeAsync(TURNSTILE_DEFAULT_WAIT_TIMEOUT_MS - 1)
+    expect(requestAssist).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(501)
+    expect(requestAssist).toHaveBeenCalledOnce()
+    await expect(pending).resolves.toEqual({
+      status: "required",
+      provider: "image",
+    })
   })
 
   it("starts only the new Cap widget and keeps waiting while the site verifies", async () => {

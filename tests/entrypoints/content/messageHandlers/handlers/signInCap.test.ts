@@ -83,6 +83,34 @@ describe("New API sign-in verification", () => {
     expect(sendRuntimeMessage).not.toHaveBeenCalled()
   })
 
+  it("returns a mounted Turnstile response without waiting for a Cap form", async () => {
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      '<input name="cf-turnstile-response" value="existing-token">',
+    )
+    const response = waitForProof()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(response).toHaveBeenCalledWith(
+      expect.objectContaining({
+        success: true,
+        status: "token_obtained",
+        token: "existing-token",
+      }),
+    )
+  })
+
+  it("ignores a malformed Cap endpoint without interrupting the verification wait", async () => {
+    const { widget, start } = mountWidget()
+    widget.setAttribute("data-cap-api-endpoint", "https://[")
+    const response = waitForProof()
+    await vi.advanceTimersByTimeAsync(500)
+    expect(response).not.toHaveBeenCalled()
+    expect(start).not.toHaveBeenCalled()
+    widget.setAttribute("data-cap-api-endpoint", "/cap/site/")
+    await vi.advanceTimersByTimeAsync(500)
+    expect(start).toHaveBeenCalledOnce()
+  })
+
   it("accepts a same-origin client-side redirect while the page is mounting", async () => {
     history.replaceState(null, "", "/console/personal")
     const response = waitForProof()
