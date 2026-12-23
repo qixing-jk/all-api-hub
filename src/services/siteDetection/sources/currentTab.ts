@@ -56,6 +56,7 @@ interface CurrentTabUserDataResult {
  */
 async function getUserDataFromCurrentTab({
   url,
+  isCurrent,
   siteType,
   tabId,
   incognito,
@@ -111,6 +112,7 @@ async function getUserDataFromCurrentTab({
     if (
       !session &&
       contentScriptUnavailable &&
+      isCurrent?.() !== false &&
       protectionBypassExecution?.kind ===
         PROTECTION_BYPASS_EXECUTION_KINDS.UserCommand &&
       protectionBypassExecution.command ===
@@ -120,6 +122,7 @@ async function getUserDataFromCurrentTab({
       const { maxAttempts, delayMs } = SITE_TAB_REINJECT_RETRY_OPTIONS
       for (let attempt = 0; attempt < maxAttempts; attempt++) {
         if (attempt > 0) await sleep(delayMs)
+        if (isCurrent?.() === false) break
         // A responsive content script with no session needs sign-in guidance.
         contentScriptUnavailable = false
         session = await readSession(true)
@@ -144,6 +147,7 @@ async function getUserDataFromCurrentTab({
         : AUTO_DETECT_SOURCE_REASONS.NoSession,
     })
     const fallbackUserData = await getUserDataViaAPI({
+      isCurrent,
       url,
       siteType,
       fetchContext,
@@ -186,6 +190,7 @@ export async function autoDetectFromCurrentTab(
   request: CurrentTabAutoDetectRequest,
 ): Promise<AutoDetectResult> {
   const { url, tabId, protectionBypassExecution, diagnostics } = request
+  if (request.isCurrent?.() === false) return { success: false }
   diagnostics?.record(AUTO_DETECT_DIAGNOSTIC_EVENTS.StrategyStarted, {
     strategy: AUTO_DETECT_STRATEGIES.CurrentTab,
     tabId,
@@ -194,6 +199,7 @@ export async function autoDetectFromCurrentTab(
 
   // 检测站点类型，避免在未知站点上下文中使用默认 API
   const siteType = await getAccountSiteType(url, protectionBypassExecution)
+  if (request.isCurrent?.() === false) return { success: false }
 
   // 从当前标签页获取用户数据
   const { userData, contentScriptUnavailable, strategy, fetchContext } =

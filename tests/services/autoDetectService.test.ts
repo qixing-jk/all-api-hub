@@ -2791,6 +2791,125 @@ describe("autoDetectSmart", () => {
     expect(mockFetchUserInfo).not.toHaveBeenCalled()
   })
 
+  it.each([
+    "current",
+    "existing",
+    "protected existing",
+    "background",
+    "direct",
+  ])(
+    "skips session discovery via %s if the draft changes during classification",
+    async (route) => {
+      const url = "https://example.invalid"
+      if (route === "current") {
+        mockGetActiveOrAllTabs.mockResolvedValue([{ id: 1, active: true, url }])
+      } else if (route === "existing" || route === "protected existing") {
+        mockGetActiveOrAllTabs.mockResolvedValue([
+          { id: 1, active: true, url: "chrome-extension://test/options.html" },
+        ])
+        browserAny.tabs.query.mockResolvedValue([{ id: 2, active: false, url }])
+        if (route === "protected existing")
+          mockGetAccountSiteType.mockResolvedValueOnce(SITE_TYPES.UNKNOWN)
+      } else if (route === "direct") {
+        browserAny.tabs = null
+        browserAny.runtime = null
+      } else {
+        browserAny.tabs = null
+        mockIsExtensionBackground.mockReturnValue(true)
+      }
+      let current = true
+      mockGetAccountSiteType.mockImplementationOnce(async () => {
+        current = false
+        return SITE_TYPES.NEW_API
+      })
+      const result = await autoDetectSmartProduction(
+        url,
+        testExecution,
+        undefined,
+        () => current,
+      )
+      expect(result.success).toBe(false)
+      expect(mockGetAccountSiteType).toHaveBeenCalledTimes(
+        route === "protected existing" ? 2 : 1,
+      )
+      expect(mockReadAccountBrowserSessionFromTab).not.toHaveBeenCalled()
+      if (route === "existing" || route === "protected existing")
+        expect(browserAny.tabs.sendMessage).not.toHaveBeenCalled()
+      expect(mockHasCookiesForUrl).not.toHaveBeenCalled()
+      expect(mockSendRuntimeMessage).not.toHaveBeenCalled()
+      expect(mockExecuteProtectionBypassTask).not.toHaveBeenCalled()
+      expect(mockFetchUserInfo).not.toHaveBeenCalled()
+    },
+  )
+
+  it("stops before retrying a session read if the draft changes during script injection", async () => {
+    const url = "https://example.invalid"
+    let current = true
+    mockGetActiveOrAllTabs.mockResolvedValue([{ id: 7, active: true, url }])
+    browserAny.tabs.get = vi.fn().mockResolvedValue({ id: 7, url })
+    browserAny.runtime = {
+      ...originalRuntime,
+      getManifest: () => ({
+        content_scripts: [
+          { matches: ["<all_urls>"], js: ["content-scripts/content.js"] },
+        ],
+      }),
+    }
+    browserAny.scripting = {
+      executeScript: vi.fn(async () => {
+        current = false
+        return [{ frameId: 0 }]
+      }),
+    }
+    mockIsMessageReceiverUnavailableError.mockReturnValue(true)
+    mockReadAccountBrowserSessionFromTab.mockImplementationOnce(
+      async (options) => {
+        options.onError?.(new Error("no receiver"))
+        return null
+      },
+    )
+    const result = await autoDetectSmartProduction(
+      url,
+      testExecution,
+      undefined,
+      () => current,
+    )
+    expect(current).toBe(false)
+    expect(result.success).toBe(false)
+    expect(mockReadAccountBrowserSessionFromTab).toHaveBeenCalledOnce()
+    expect(mockSendRuntimeMessage).not.toHaveBeenCalled()
+    expect(mockFetchUserInfo).not.toHaveBeenCalled()
+  })
+
+  it.each(["current", "background"])(
+    "skips Cookie fallback when superseded during the %s session read",
+    async (route) => {
+      const url = "https://example.invalid"
+      let current = true
+      const supersede = async () => {
+        current = false
+        return null
+      }
+      if (route === "current") {
+        mockGetActiveOrAllTabs.mockResolvedValue([{ id: 1, active: true, url }])
+        mockReadAccountBrowserSessionFromTab.mockImplementationOnce(supersede)
+      } else {
+        browserAny.tabs = null
+        mockSendRuntimeMessage.mockImplementationOnce(supersede)
+      }
+      const result = await autoDetectSmartProduction(
+        url,
+        testExecution,
+        undefined,
+        () => current,
+      )
+      expect(current).toBe(false)
+      expect(result.success).toBe(false)
+      expect(mockGetAccountSiteType).toHaveBeenCalledOnce()
+      expect(mockFetchUserInfo).not.toHaveBeenCalled()
+    },
+  )
+
   it("does not start a cookie bootstrap for a superseded detection attempt", async () => {
     browserAny.tabs = null
     browserAny.runtime = null

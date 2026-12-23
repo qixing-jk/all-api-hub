@@ -21,6 +21,7 @@ import {
 /** Reads a reusable session without opening a temporary page for site detection. */
 export async function autoDetectFromExistingTab({
   url,
+  isCurrent,
   browserContext,
   protectionBypassExecution,
   diagnostics,
@@ -30,7 +31,7 @@ export async function autoDetectFromExistingTab({
     browserContext,
     diagnostics,
   )
-  if (!candidateTabs.length) return null
+  if (!candidateTabs.length || isCurrent?.() === false) return null
 
   let siteType: AccountSiteType
   // An authorized title probe opens a temporary page, so keep reusable-tab
@@ -41,8 +42,10 @@ export async function autoDetectFromExistingTab({
     if (!protectionBypassExecution) throw error
     siteType = SITE_TYPES.UNKNOWN
   }
+  if (isCurrent?.() === false) return null
   if (siteType === SITE_TYPES.UNKNOWN && protectionBypassExecution) {
     siteType = await getAccountSiteType(url, protectionBypassExecution)
+    if (isCurrent?.() === false) return null
   }
 
   const session = siteType

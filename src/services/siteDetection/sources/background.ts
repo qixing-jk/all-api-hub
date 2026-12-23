@@ -42,6 +42,7 @@ const logger = createLogger("AutoDetectService")
  */
 async function getUserDataViaBackground({
   url,
+  isCurrent,
   siteType,
   fetchContext,
   protectionBypassExecution,
@@ -84,6 +85,7 @@ async function getUserDataViaBackground({
     },
   )
   return await getUserDataViaAPI({
+    isCurrent,
     url,
     siteType,
     fetchContext,
@@ -102,6 +104,7 @@ async function getUserDataViaBackground({
 export async function autoDetectViaBackground(
   request: BackgroundAutoDetectRequest,
 ): Promise<AutoDetectResult> {
+  if (request.isCurrent?.() === false) return { success: false }
   const {
     url,
     fetchContext,
@@ -126,6 +129,7 @@ export async function autoDetectViaBackground(
 
   // 检测站点类型，避免在未知站点上下文中使用默认 API
   const siteType = await getAccountSiteType(url, protectionBypassExecution)
+  if (request.isCurrent?.() === false) return { success: false }
 
   // 通过 Background 获取用户数据
   const userData = await getUserDataViaBackground({ ...request, siteType })

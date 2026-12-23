@@ -45,13 +45,15 @@ function resolveAutoDetectUrl(url: string): string {
 /** Selects browser sources before the final API fallback, preserving specific failures. */
 async function runAutoDetectSmart(
   request: AutoDetectRequest,
-  isCurrent?: () => boolean,
 ): Promise<AutoDetectResult> {
+  if (request.isCurrent?.() === false) return { success: false }
   const browserOutcome = await detectFromBrowser(request)
+  if (request.isCurrent?.() === false) return { success: false }
   if (browserOutcome.status === AUTO_DETECT_BROWSER_OUTCOMES.Detected)
     return browserOutcome.result
 
-  const directResult = await autoDetectDirect(request, isCurrent)
+  const directResult = await autoDetectDirect(request)
+  if (request.isCurrent?.() === false) return { success: false }
   recordAutoDetectStrategyResult({
     strategy: AUTO_DETECT_STRATEGIES.DirectApi,
     result: directResult,
@@ -78,14 +80,12 @@ export async function autoDetectSmart(
   const trace = diagnostics ?? createAccountDetectionDiagnostics()
   trace.record(AUTO_DETECT_DIAGNOSTIC_EVENTS.DetectionStarted)
   try {
-    const result = await runAutoDetectSmart(
-      {
-        url: resolveAutoDetectUrl(url),
-        protectionBypassExecution,
-        diagnostics: trace,
-      },
+    const result = await runAutoDetectSmart({
+      url: resolveAutoDetectUrl(url),
+      protectionBypassExecution,
+      diagnostics: trace,
       isCurrent,
-    )
+    })
     const details = {
       success: result.success,
       strategy: result.autoDetectContext?.strategy,

@@ -55,6 +55,8 @@ export type AutoDetectResult = {
 /** Shared execution intent and diagnostics for one account detection request. */
 export interface AutoDetectRequest {
   url: string
+  /** Local attempt lifetime, never sent to browser contexts. */
+  isCurrent?: () => boolean
   protectionBypassExecution?: ProtectionBypassExecution
   diagnostics?: AccountDetectionDiagnostics
 }
