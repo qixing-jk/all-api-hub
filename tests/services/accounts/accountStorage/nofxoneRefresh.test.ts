@@ -77,6 +77,22 @@ beforeEach(async () => {
 
 afterEach(() => vi.restoreAllMocks())
 
+it("does not treat conflicting saved logins as permission to recover a browser session", async () => {
+  const config = createDefaultAccountStorageConfig()
+  config.accounts = [
+    { ...account, cookieAuth: { sessionCookie: `${saved}; ${current}` } },
+  ]
+  await new Storage({ area: "local" }).set(
+    ACCOUNT_STORAGE_KEYS.ACCOUNTS,
+    config,
+  )
+  const sessions = vi.fn(() => HttpResponse.json(null))
+  server.use(http.get(identityUrl, sessions))
+  expect(await accountRefresh.refreshAccount(account.id, true)).toBeNull()
+  expect(sessions).not.toHaveBeenCalled()
+  expect(browser.cookies.getAll).not.toHaveBeenCalled()
+})
+
 it.each([
   ["empty object", () => HttpResponse.json({})],
   ["absent session", () => HttpResponse.json({ user: identity.user })],

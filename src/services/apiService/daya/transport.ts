@@ -1,3 +1,4 @@
+import { CONSOLE_COOKIE_SESSIONS } from "~/services/accountSiteDefinitions/cookieSessions"
 import { DAYA_WEB_ORIGIN } from "~/services/accountSiteDefinitions/identifiers"
 import { createCookieOperationSession } from "~/services/apiTransport/cookieOperationSession"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
@@ -11,10 +12,7 @@ import { isRecord } from "~/utils/core/object"
  * (`domain=.dayaai.com`, browser-session scope, verified 2026-10-20); the site
  * client exposes no personal-access-token or refresh contract.
  */
-const session = createCookieOperationSession({
-  origin: DAYA_WEB_ORIGIN,
-  loginCookieName: "daya_sid",
-})
+const session = createCookieOperationSession(CONSOLE_COOKIE_SESSIONS.daya)
 
 /** Bind the console Cookie across identity checks, native writes and readback. */
 export async function withDayaSession<TRequest extends ApiServiceRequest, T>(

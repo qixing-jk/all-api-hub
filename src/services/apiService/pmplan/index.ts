@@ -2,6 +2,7 @@ import type {
   AccountData,
   ApiServiceAccountRequest,
 } from "~/services/accounts/accountDataModel"
+import { PMPLAN_SESSION_COOKIE_NAME } from "~/services/accountSiteDefinitions/cookieSessions"
 import { runAbortableTask } from "~/services/apiTransport/abortableTask"
 import { createCookieOperationSession } from "~/services/apiTransport/cookieOperationSession"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
@@ -17,7 +18,7 @@ import { parsePmplanIdentity } from "./identity"
 
 const session = createCookieOperationSession({
   origin: (request) => getPmplanOrigin(request.baseUrl),
-  loginCookieName: "pmplan_session",
+  loginCookieName: PMPLAN_SESSION_COOKIE_NAME,
 })
 
 /** Native writes and their readback must share the same captured console login. */

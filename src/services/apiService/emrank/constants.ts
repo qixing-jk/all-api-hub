@@ -1,3 +1,5 @@
+import { CONSOLE_COOKIE_SESSIONS } from "~/services/accountSiteDefinitions/cookieSessions"
+
 /** Console routes of the EMRank account API; all same-origin on the saved site URL. */
 export const EMRANK_ENDPOINTS = {
   Identity: "/api/auth/session",
@@ -27,7 +29,8 @@ export const EMRANK_CHECK_IN_STATUSES = {
   BeforeOpen: "before_open",
 } as const
 
-export const EMRANK_SESSION_COOKIE_NAME = "__Host-gateway_session"
+export const EMRANK_SESSION_COOKIE_NAME =
+  CONSOLE_COOKIE_SESSIONS.emrank.loginCookieName
 
 /**
  * EMRank stores atomic Token and displays M Token (1 M = 1,000,000 Token); no cash

@@ -17,9 +17,6 @@ export const GPTGOD_ENDPOINTS = {
 
 export const GPTGOD_GATEWAY_ACCOUNT_PATH = "/v1/mine"
 
-/** The only verified console credential is this HttpOnly session cookie pair. */
-export const GPTGOD_SESSION_COOKIE_NAME = "EGG_SESS"
-
 /** Console envelope codes that carry protocol meaning beyond "failed". */
 export const GPTGOD_RESPONSE_CODES = {
   /** HTTP 401 `{code:-4}` when the console session is missing or expired. */

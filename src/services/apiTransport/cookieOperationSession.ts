@@ -14,6 +14,7 @@ import {
   isSessionCookieName,
   normalizeCookieHeaderValue,
   parseCookieHeader,
+  parseCookiePairs,
 } from "~/utils/browser/cookieString"
 import { t } from "~/utils/i18n/core"
 
@@ -60,6 +61,22 @@ function bindSessionParts(
   return cookies.filter((cookie) => !isPart(cookie) || parts.includes(cookie))
 }
 
+const scopeUnavailable = (path?: string) =>
+  new ApiError(
+    t("messages:cookieTransport.scopeUnavailable"),
+    undefined,
+    path,
+    API_ERROR_CODES.COOKIE_REQUEST_UNAVAILABLE,
+  )
+
+const permissionRequired = (path?: string) =>
+  new ApiError(
+    t("messages:cookieTransport.permissionRequired"),
+    undefined,
+    path,
+    API_ERROR_CODES.COOKIE_PERMISSION_REQUIRED,
+  )
+
 /** Resolve the same saved credential for both capture and provider retry policy. */
 export function getSavedCookieHeader(request: ApiServiceRequest): string {
   return (
@@ -80,6 +97,24 @@ export function createCookieOperationSession({
   const followUps = new WeakMap<ApiServiceRequest["auth"], Snapshot>()
   const resolveOrigin = (request: ApiServiceRequest) =>
     typeof originPolicy === "string" ? originPolicy : originPolicy(request)
+  const resolveLoginName = (request: ApiServiceRequest) =>
+    typeof loginCookieName === "string"
+      ? loginCookieName
+      : loginCookieName(request)
+
+  /** Saved headers have no path metadata to disambiguate two logins. */
+  function checkedSavedHeader(request: ApiServiceRequest): string {
+    const header = getSavedCookieHeader(request)
+    if (!header) return ""
+    const name = resolveLoginName(request)
+    const values = new Set(
+      parseCookiePairs(header)
+        .filter(([key]) => key === name)
+        .map(([, value]) => value),
+    )
+    if (values.size > 1) throw scopeUnavailable()
+    return header
+  }
 
   /** Only an active operation can read its snapshot or pass it to a follow-up. */
   function requireSnapshot(request: ApiServiceRequest): Snapshot {
@@ -125,7 +160,7 @@ export function createCookieOperationSession({
         request.abortSignal?.throwIfAborted()
         const snapshot = await runAbortableTask(
           async (preparationSignal) => {
-            const header = getSavedCookieHeader(request)
+            const header = checkedSavedHeader(request)
             let snapshot: Snapshot = { header }
             if (!header) {
               const continued = followUps.get(request.auth)
@@ -134,20 +169,10 @@ export function createCookieOperationSession({
                 request.fetchContext?.incognito &&
                 !request.fetchContext.cookieStoreId
               ) {
-                throw new ApiError(
-                  t("messages:cookieTransport.scopeUnavailable"),
-                  undefined,
-                  undefined,
-                  API_ERROR_CODES.COOKIE_REQUEST_UNAVAILABLE,
-                )
+                throw scopeUnavailable()
               }
               if (!(await hasCookieReadPermissionForUrl(origin))) {
-                throw new ApiError(
-                  t("messages:cookieTransport.permissionRequired"),
-                  undefined,
-                  undefined,
-                  API_ERROR_CODES.COOKIE_PERMISSION_REQUIRED,
-                )
+                throw permissionRequired()
               }
               // Domain capture preserves API path scoping; it does not import other sites.
               const cookies = await runAbortableTask(
@@ -221,10 +246,7 @@ export function createCookieOperationSession({
                 url.pathname[cookie.path.length] === "/")))
         )
       })
-      const expectedLoginCookieName =
-        typeof loginCookieName === "string"
-          ? loginCookieName
-          : loginCookieName(request)
+      const expectedLoginCookieName = resolveLoginName(request)
       const primary = cookies.filter(
         (cookie) => cookie.name === expectedLoginCookieName,
       )
@@ -240,12 +262,7 @@ export function createCookieOperationSession({
         (snapshot.loginCookie !== undefined &&
           loginCookie !== snapshot.loginCookie)
       ) {
-        throw new ApiError(
-          t("messages:cookieTransport.scopeUnavailable"),
-          undefined,
-          url.pathname,
-          API_ERROR_CODES.COOKIE_REQUEST_UNAVAILABLE,
-        )
+        throw scopeUnavailable(url.pathname)
       }
       // WAF/analytics Cookies alone do not establish a console login.
       if (loginCookie) {
@@ -282,12 +299,7 @@ export function createCookieOperationSession({
     const cookieSession = getSession(request, url)
     const firefox = import.meta.env.BROWSER === "firefox"
     if (firefox && !(await hasCookieInterceptorPermissions()))
-      throw new ApiError(
-        t("messages:cookieTransport.permissionRequired"),
-        undefined,
-        url.pathname,
-        API_ERROR_CODES.COOKIE_PERMISSION_REQUIRED,
-      )
+      throw permissionRequired(url.pathname)
     request.abortSignal?.throwIfAborted()
     return {
       request: {
@@ -312,5 +324,11 @@ export function createCookieOperationSession({
     }
   }
 
-  return { withSession, getSession, prepareRequest, forFollowUp }
+  return {
+    withSession,
+    checkedSavedHeader,
+    getSession,
+    prepareRequest,
+    forFollowUp,
+  }
 }

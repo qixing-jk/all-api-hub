@@ -1,3 +1,4 @@
+import { CONSOLE_COOKIE_SESSIONS } from "~/services/accountSiteDefinitions/cookieSessions"
 import { EMRANK_WEB_ORIGIN } from "~/services/accountSiteDefinitions/identifiers"
 import { createCookieOperationSession } from "~/services/apiTransport/cookieOperationSession"
 import {
@@ -21,7 +22,6 @@ import {
   EMRANK_CSRF_HEADER_NAME,
   EMRANK_CSRF_HEADER_VALUE,
   EMRANK_ENDPOINTS,
-  EMRANK_SESSION_COOKIE_NAME,
 } from "./constants"
 
 const EMRANK_ACCOUNT_REFRESH = "accountRefresh"
@@ -30,10 +30,7 @@ const EMRANK_ACCOUNT_REFRESH = "accountRefresh"
  * `__Host-gateway_session` is the console login credential: an HttpOnly
  * `Path=/` session Cookie. Verified 2026-10-16 on https://emrank.tech.
  */
-const session = createCookieOperationSession({
-  origin: EMRANK_WEB_ORIGIN,
-  loginCookieName: EMRANK_SESSION_COOKIE_NAME,
-})
+const session = createCookieOperationSession(CONSOLE_COOKIE_SESSIONS.emrank)
 /** Only the saved refresh gets the stricter challenge and rejection parser. */
 export const emRankRefreshSession = {
   withSession<TRequest extends ApiServiceRequest, T>(

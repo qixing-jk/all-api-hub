@@ -1,7 +1,6 @@
 import { ASSET_KINDS } from "~/services/amounts/financialConstants"
 
 export const WORKBUDDY_CONSOLE = {
-  SessionCookie: "session",
   Personal: "personal",
   Success: 0,
   BadRequest: 400,

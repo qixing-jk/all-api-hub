@@ -140,6 +140,27 @@ describe("Cubence key protocol", () => {
     expect(unexpectedRead).toHaveBeenCalledOnce()
   })
 
+  it("blocks conflicting saved logins before dispatching a Firefox page write", async () => {
+    vi.stubEnv("BROWSER", "firefox")
+    pageFetch.mockResolvedValue({
+      success: true,
+      status: 200,
+      data: { success: true },
+    })
+    await expect(
+      readCubenceResponse(
+        {
+          ...request,
+          cookieAuthSessionCookie: "session=aux; token=A; token=B",
+        },
+        "/api/v1/user/apikeys",
+        { method: "POST" },
+      ),
+    ).rejects.toMatchObject({ code: "COOKIE_REQUEST_UNAVAILABLE" })
+    expect(pageFetch).not.toHaveBeenCalled()
+    expect(browser.cookies.getAll).not.toHaveBeenCalled()
+  })
+
   it("retains the Firefox page transport for writes without capturing Chromium Cookie credentials", async () => {
     vi.stubEnv("BROWSER", "firefox")
     pageFetch.mockResolvedValue({

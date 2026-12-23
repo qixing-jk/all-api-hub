@@ -7,6 +7,7 @@ import { WEB_AI_API_CHECK_TARGET_IDS } from "~/features/BasicSettings/components
 import { setupAccountBrowserIdentityRateLimitMessaging } from "~/services/accountBrowserSession/identityRateLimit"
 import { setupAccountKeyRepairMessagingListeners } from "~/services/accounts/accountKeyAutoProvisioning"
 import { setupAutoRefreshMessagingListeners } from "~/services/accounts/refresh/autoRefreshService"
+import { getAccountCookieCredential } from "~/services/accountSiteDefinitions/cookieSessions"
 import { API_ERROR_CODES } from "~/services/apiTransport/errors"
 import { getInternalTabIds } from "~/services/browsingContext/internalTabsBackground"
 import { PAGE_CONTEXT } from "~/services/browsingContext/pageContext"
@@ -400,11 +401,14 @@ export function setupRuntimeMessageListeners() {
               includeSession: true,
               ...(cookieStoreId ? { storeId: cookieStoreId } : {}),
             })
-            const sessionOnly = extractSessionCookieHeader(result.header)
-            if (sessionOnly) {
+            const sessionHeader = extractSessionCookieHeader(
+              result.header,
+              getAccountCookieCredential(request.siteType, request.url),
+            )
+            if (sessionHeader) {
               sendResponse({
                 success: true,
-                data: sessionOnly,
+                data: sessionHeader,
                 ...(cookieStoreId ? { cookieStoreId } : {}),
               })
             } else {

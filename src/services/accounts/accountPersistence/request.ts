@@ -2,6 +2,7 @@ import { z } from "zod"
 
 import { isAccountSiteType, SITE_TYPES } from "~/constants/siteType"
 import type { TagIdsInput } from "~/services/accounts/accountPersistence/shared"
+import { getAccountCookieCredential } from "~/services/accountSiteDefinitions/cookieSessions"
 import { getSub2ApiBrowserSessionPolicy } from "~/services/accountSiteDefinitions/sub2apiBrowserSessions"
 import type { ProtectionBypassExecution } from "~/services/protectionBypass/contracts"
 import {
@@ -104,7 +105,10 @@ export function normalizeAccountSaveInput(input: AccountSaveInput) {
     browserOwnedCookieSession,
     sessionCookieHeader:
       input.authType === AuthTypeEnum.Cookie && !browserOwnedCookieSession
-        ? extractSessionCookieHeader(input.cookieAuthSessionCookie)
+        ? extractSessionCookieHeader(
+            input.cookieAuthSessionCookie,
+            getAccountCookieCredential(normalizedSiteType, input.url),
+          )
         : "",
   }
 }

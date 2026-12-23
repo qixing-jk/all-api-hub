@@ -822,6 +822,33 @@ describe("setupRuntimeMessageListeners routing", () => {
     expect(result).toBeUndefined()
   })
 
+  it("imports the signed console login alongside an auxiliary session without persisting WAF data", async () => {
+    getCookieHeaderForUrlResult.mockResolvedValueOnce({
+      header:
+        "EGG_SESS=A%3D; waf=temporary; session=aux; EGG_SESS.sig=B==; uid=42",
+    })
+    const { setupRuntimeMessageListeners } =
+      await import("~/entrypoints/background/runtimeMessages")
+    setupRuntimeMessageListeners()
+    const result = await new Promise((resolve) => {
+      expect(
+        runtimeMessageListener?.(
+          {
+            action: RuntimeActionIds.AccountDialogImportCookieAuthSessionCookie,
+            siteType: "gptgod",
+            url: "https://gptgod.online/dashboard",
+          },
+          {},
+          resolve,
+        ),
+      ).toBe(true)
+    })
+    expect(result).toEqual({
+      success: true,
+      data: "EGG_SESS=A%3D; session=aux; EGG_SESS.sig=B==",
+    })
+  })
+
   it("returns a structured no-cookie failure for cookie import requests", async () => {
     getCookieHeaderForUrlResult.mockResolvedValueOnce({ header: "" })
 

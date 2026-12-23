@@ -118,6 +118,10 @@ test("Firefox isolates private Cookie requests and PM-Plan deployment sessions",
       "Private sessions stay isolated alongside the ambient interceptor",
       checkPrivateReads,
     )
+    // Ambiguous saved credentials must not fall back to either browser account.
+    expect(
+      await readIdentity(originA, "pmplan_session=one; pmplan_session=two"),
+    ).toEqual({ success: false, errorCode: "COOKIE_REQUEST_UNAVAILABLE" })
     // An explicitly saved session must replace the ambient login at that host.
     expect(await readIdentity(originA, "pmplan_session=saved-a")).toEqual({
       success: true,

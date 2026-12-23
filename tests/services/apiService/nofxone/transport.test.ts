@@ -1,6 +1,7 @@
 import { http, HttpResponse } from "msw"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { NOFXONE_SESSION_COOKIE_NAME as loginName } from "~/services/apiService/nofxone/constants"
 import { fetchNofxoneIdentity } from "~/services/apiService/nofxone/identity"
 import { readNofxone } from "~/services/apiService/nofxone/transport"
 import { API_ERROR_CODES } from "~/services/apiTransport/errors"
@@ -20,18 +21,58 @@ const savedCookieRequest = {
   ...request,
   auth: {
     ...request.auth,
-    cookie: "__Secure-better-auth.session_token=saved-account",
+    cookie: `${loginName}=saved-account`,
   },
 }
 
 describe("NofxOne Better Auth transport", () => {
   beforeEach(() => {
-    installCookieTransport("__Secure-better-auth.session_token", "nofxone.com")
+    installCookieTransport(loginName, "nofxone.com")
   })
 
   afterEach(() => {
     vi.unstubAllEnvs()
     vi.restoreAllMocks()
+  })
+
+  it.each(["auth", "fallback"])(
+    "blocks conflicting saved logins from %s before dispatch without borrowing a browser login",
+    async (source) => {
+      const cookie = `Cookie: ${loginName}=A%3D=; other=x; ${loginName}=A%3D==`
+      server.use(http.get(origin + endpoint, () => HttpResponse.json(null)))
+      await expect(
+        readNofxone(
+          {
+            ...request,
+            auth: { ...request.auth, cookie: source === "auth" ? cookie : "" },
+            cookieAuthSessionCookie:
+              source === "auth" ? savedCookieRequest.auth.cookie : cookie,
+          },
+          endpoint,
+        ),
+      ).rejects.toMatchObject({
+        code: API_ERROR_CODES.COOKIE_REQUEST_UNAVAILABLE,
+      })
+      expect(browser.cookies.getAll).not.toHaveBeenCalled()
+      expect(fetch).not.toHaveBeenCalled()
+    },
+  )
+
+  it("keeps repeated identical values and unknown saved names intact", async () => {
+    const cookie = `${loginName}=A==; ${loginName}=A==; renamed=x; renamed=y; ${loginName.toUpperCase()}=B`
+    let received: string | null = null
+    server.use(
+      http.get(origin + endpoint, ({ request }) => {
+        received = request.headers.get("cookie")
+        return HttpResponse.json(null)
+      }),
+    )
+    await readNofxone(
+      { ...request, auth: { ...request.auth, cookie } },
+      endpoint,
+    )
+    expect(received).toBe(cookie)
+    expect(browser.cookies.getAll).not.toHaveBeenCalled()
   })
 
   it("rejects a session belonging to another saved identity", async () => {

@@ -35,6 +35,11 @@ test("PM-Plan discovers independent deployments and preserves their sessions thr
   let officialRequests = 0
   const expiredOrigins = new Set<string>()
   const identityReads = new Map<string, number>()
+  const lastCookies = new Map<string, string[]>()
+  const expectedCookies = (index: number) => [
+    `pmplan_session=instance-${index}`,
+    ...(index === 1 ? ["session=auxiliary"] : []),
+  ]
   // A real HTTP boundary observes headers after Chromium's DNR rules run.
   const server = createServer((request, response) => {
     const origin = `http://${request.headers.host}`
@@ -53,9 +58,12 @@ test("PM-Plan discovers independent deployments and preserves their sessions thr
       })
     if (pathname === "/api/me") {
       identityReads.set(origin, (identityReads.get(origin) ?? 0) + 1)
+      const cookies = request.headers.cookie?.split("; ").sort() ?? []
+      lastCookies.set(origin, cookies)
       if (
         expiredOrigins.has(origin) ||
-        request.headers.cookie !== `pmplan_session=instance-${index}` ||
+        !expectedCookies(index).every((pair) => cookies.includes(pair)) ||
+        (index === 0 && cookies.length !== 1) ||
         request.headers.authorization
       )
         return json({ error: "unauthorized" }, 401)
@@ -115,6 +123,12 @@ test("PM-Plan discovers independent deployments and preserves their sessions thr
           secure: false,
           sameSite: "Lax",
         },
+        ...(index === 1
+          ? [
+              { name: "session", value: "auxiliary", url: origin },
+              { name: "waf", value: "transient", url: origin },
+            ]
+          : []),
       ])
       const site = await context.newPage()
       await site.goto(origin)
@@ -177,8 +191,8 @@ test("PM-Plan discovers independent deployments and preserves their sessions thr
         (account) => account.site_url === origin,
       )!
       expect(saved.authType).toBe("cookie")
-      expect(saved.cookieAuth?.sessionCookie).toContain(
-        `pmplan_session=instance-${index}`,
+      expect(saved.cookieAuth?.sessionCookie.split("; ").sort()).toEqual(
+        expectedCookies(index),
       )
       expect(saved.account_info.access_token).toBe("")
       await site.close()
@@ -208,6 +222,7 @@ test("PM-Plan discovers independent deployments and preserves their sessions thr
       await expect
         .poll(() => identityReads.get(origin) ?? 0)
         .toBeGreaterThan(previousReads)
+      expect(lastCookies.get(origin)).toEqual(expectedCookies(index))
       await expect
         .poll(
           async () =>

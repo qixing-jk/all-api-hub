@@ -1,3 +1,4 @@
+import { CONSOLE_COOKIE_SESSIONS } from "~/services/accountSiteDefinitions/cookieSessions"
 import { FOXCODE_WEB_ORIGIN } from "~/services/accountSiteDefinitions/identifiers"
 import { createCookieOperationSession } from "~/services/apiTransport/cookieOperationSession"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
@@ -11,10 +12,7 @@ import { isRecord } from "~/utils/core/object"
 import { FOXCODE_ENDPOINTS } from "./constants"
 
 export const FOXCODE_CONSOLE_ORIGIN = FOXCODE_WEB_ORIGIN
-const session = createCookieOperationSession({
-  origin: FOXCODE_CONSOLE_ORIGIN,
-  loginCookieName: "auth_token",
-})
+const session = createCookieOperationSession(CONSOLE_COOKIE_SESSIONS.foxcode)
 /** Reads one non-blank string field off a failure envelope. */
 function readNonBlankString(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value : undefined

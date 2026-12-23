@@ -1,3 +1,4 @@
+import { CONSOLE_COOKIE_SESSIONS } from "~/services/accountSiteDefinitions/cookieSessions"
 import { KRILL_WEB_ORIGIN } from "~/services/accountSiteDefinitions/identifiers"
 import { createCookieOperationSession } from "~/services/apiTransport/cookieOperationSession"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
@@ -17,10 +18,7 @@ import { KRILL_ENDPOINTS } from "./constants"
  * localStorage (sent as `Authorization: Bearer`) and a 7-day `Path=/` Cookie,
  * and a cookie-only authenticated request succeeds. Verified 2026-10-14.
  */
-const session = createCookieOperationSession({
-  origin: KRILL_WEB_ORIGIN,
-  loginCookieName: "krill_jwt",
-})
+const session = createCookieOperationSession(CONSOLE_COOKIE_SESSIONS.krill)
 const operationReads = new WeakMap<
   ApiServiceRequest,
   Map<string, Promise<Record<string, unknown>>>
@@ -82,7 +80,7 @@ async function fetchKrillRaw(
     // Native account routes use the same JWT as both Cookie and Bearer. The
     // identity route alone can accept Cookie, so it cannot prove other reads.
     const encodedJwt = parseCookieHeader(cookieSession.cookieHeader).get(
-      "krill_jwt",
+      CONSOLE_COOKIE_SESSIONS.krill.loginCookieName,
     )
     if (!encodedJwt)
       throw new ApiError(

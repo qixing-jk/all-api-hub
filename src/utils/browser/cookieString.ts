@@ -6,6 +6,8 @@
  */
 
 type CookieMap = Map<string, string>
+type CookiePair = [name: string, value: string]
+const GENERIC_SESSION_COOKIE_NAME = "session"
 
 /**
  * Normalizes a user-provided Cookie header value by stripping a leading
@@ -18,15 +20,11 @@ export function normalizeCookieHeaderValue(value: string): string {
   return trimmed.replace(/^cookie\s*:\s*/i, "").trim()
 }
 
-/**
- * Parses a Cookie header string into a map.
- * @param header Raw Cookie header value (e.g. "a=1; b=2").
- * @returns Map of cookie name -> value.
- */
-export function parseCookieHeader(header: string): CookieMap {
-  const map: CookieMap = new Map()
+/** Preserve duplicate names until the caller has resolved credential ambiguity. */
+export function parseCookiePairs(header: string): CookiePair[] {
+  const pairs: CookiePair[] = []
   const normalized = normalizeCookieHeaderValue(header)
-  if (!normalized) return map
+  if (!normalized) return pairs
 
   const parts = normalized.split(";")
   for (const rawPart of parts) {
@@ -40,10 +38,15 @@ export function parseCookieHeader(header: string): CookieMap {
     const value = part.slice(eqIndex + 1)
     if (!name) continue
 
-    map.set(name, value)
+    pairs.push([name, value])
   }
 
-  return map
+  return pairs
+}
+
+/** Ordinary header merges keep the last value of each exact name. */
+export function parseCookieHeader(header: string): CookieMap {
+  return new Map(parseCookiePairs(header))
 }
 
 /** A browser's numbered session chunks must never supplement a saved login. */
@@ -52,41 +55,58 @@ export function isSessionCookieName(name: string): boolean {
 }
 
 /**
- * Keep the login and consecutive chunks from this header together. Other
- * cookies (e.g. WAF clearance) are resolved at request time.
- *
- * If no "session" cookie is present, this returns the normalized input string
- * unchanged (to avoid breaking sites that use a different session cookie name).
+ * Keep the legacy session selection plus any verified console login and signature.
+ * Without a generic session the normalized header still supports renamed logins.
+ * Never collapse conflicting known logins before operation validation.
  */
-export function extractSessionCookieHeader(header: string): string {
+export function extractSessionCookieHeader(
+  header: string,
+  credential?: { loginCookieName: string; companion?: string },
+): string {
   const normalized = normalizeCookieHeaderValue(header)
   if (!normalized) return ""
 
-  const parsed = parseCookieHeader(normalized)
-  for (const [name, value] of parsed.entries()) {
-    if (name.toLowerCase() === "session") {
-      const parts = [`${name}=${value}`]
-      for (let index = 2; parsed.has(`${name}_${index}`); index++) {
-        const chunk = `${name}_${index}`
-        parts.push(`${chunk}=${parsed.get(chunk)}`)
-      }
-      return parts.join("; ")
-    }
+  const pairs = parseCookiePairs(normalized)
+  // Keep the first spelling with its last value, as in ordinary header merges.
+  let session: CookiePair | undefined
+  for (const pair of pairs) {
+    if (
+      session
+        ? pair[0] === session[0]
+        : pair[0].toLowerCase() === GENERIC_SESSION_COOKIE_NAME
+    )
+      session = pair
   }
+  if (!session) return normalized
+  const parsed = new Map(pairs)
+  const parts: CookiePair[] = []
+  for (let index = 2; parsed.has(`${session[0]}_${index}`); index++) {
+    const chunk = `${session[0]}_${index}`
+    parts.push([chunk, parsed.get(chunk)!])
+  }
+  if (
+    !credential ||
+    !pairs.some(
+      ([name, value]) =>
+        name === credential.loginCookieName &&
+        (name !== session[0] || value !== session[1]),
+    )
+  )
+    return stringifyCookieHeader([session, ...parts])
 
-  return normalized
+  return stringifyCookieHeader(
+    pairs.filter(
+      (pair) =>
+        pair === session ||
+        pair[0] === credential.loginCookieName ||
+        pair[0] === credential.companion,
+    ).concat(parts),
+  )
 }
 
-/**
- * Serializes a cookie map to a Cookie header string.
- * @param cookies Map of cookie name -> value.
- * @returns Cookie header string.
- */
-function stringifyCookieHeader(cookies: CookieMap): string {
-  if (!cookies || cookies.size === 0) return ""
-  return Array.from(cookies.entries())
-    .map(([name, value]) => `${name}=${value}`)
-    .join("; ")
+/** Serialize either a merged map or ordered pairs that may contain duplicate names. */
+function stringifyCookieHeader(cookies: Iterable<CookiePair>): string {
+  return Array.from(cookies, ([name, value]) => `${name}=${value}`).join("; ")
 }
 
 /**

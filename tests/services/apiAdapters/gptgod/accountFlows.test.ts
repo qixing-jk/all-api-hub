@@ -254,6 +254,46 @@ describe("GPT-GOD account workflows", () => {
     })
   })
 
+  it("keeps the signed login on edit and sends it without borrowing the browser account", async () => {
+    const stored = account()
+    const accountId = await accountMutations.addAccount(stored)
+    const expected = "session=aux; EGG_SESS=A%3D; EGG_SESS.sig=B=="
+    await expect(
+      validateAndUpdateAccount({
+        accountId,
+        authType: AuthTypeEnum.Cookie,
+        checkInConfig: stored.checkIn,
+        siteType: SITE_TYPES.GPTGOD,
+        cookieAuthSessionCookie: `Cookie: waf=temporary; ${expected}; uid=42`,
+        url: origin,
+        siteName: "GPT-GOD fixture",
+        username: userFacts.email,
+        userId,
+        accessToken: "",
+        exchangeRate: "7",
+        notes: "",
+        tagIds: [],
+        options: { deferDataRefresh: true },
+      }),
+    ).resolves.toMatchObject({ success: true })
+    const saved = (await accountQueries.getAccountById(accountId))?.cookieAuth
+      ?.sessionCookie
+    let received: string | null = null
+    server.use(
+      http.get(`${origin}/api/user/info`, ({ request }) => {
+        received = request.headers.get("cookie")
+        return respond(userFacts)
+      }),
+    )
+    vi.mocked(browser.cookies.getAll).mockClear()
+    await gptGodCapabilities.account!.bootstrap!.fetchUserInfo({
+      ...request,
+      cookieAuthSessionCookie: saved,
+    })
+    expect({ saved, received }).toEqual({ saved: expected, received: expected })
+    expect(browser.cookies.getAll).not.toHaveBeenCalled()
+  })
+
   it("validates a replacement backup key before saving and lets users clear it", async () => {
     const stored = account()
     const accountId = await accountMutations.addAccount(stored)
