@@ -414,7 +414,7 @@ type ProtectedTabWaitOptions = {
   signal?: AbortSignal
   /** Tracks the current document read, protection check and stability check. */
   onProbeActive?: (active: boolean) => void
-  /** Publish confirmed guard results even when the outer operation expires first. */
+  /** Report challenges immediately, but only clear them after stable readiness. */
   onVerification?: (required: boolean) => void
 }
 
@@ -511,7 +511,10 @@ function waitForProtectedTab(
       clearTimeout(retry)
       meta?.signal?.removeEventListener("abort", cancel)
       if (error) reject(error)
-      else resolve()
+      else {
+        resolve()
+        meta?.onVerification?.(false)
+      }
     }
     const cancel = () => finish(new Error("Temporary page cancelled"))
     const timeout = setTimeout(
@@ -633,8 +636,7 @@ function waitForProtectedTab(
             aliyunPassed = result.aliyunPassed
             passed = result.passed
             verificationRequired = result.verificationRequired
-            if (!settled && (passed || verificationRequired))
-              meta?.onVerification?.(verificationRequired)
+            if (!settled && verificationRequired) meta?.onVerification?.(true)
           } catch (error) {
             logger.warn("Guard checks via content script failed", error)
           }

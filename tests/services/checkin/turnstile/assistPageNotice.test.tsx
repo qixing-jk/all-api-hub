@@ -111,33 +111,38 @@ it.each(["login-session", "login"] as const)(
   },
 )
 
-it("limits the authorization reminder to the remaining check-in window", () => {
-  vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible")
-  vi.spyOn(document, "hasFocus").mockReturnValue(true)
-  vi.spyOn(Date, "now").mockReturnValue(1000)
-  const notify = { info: vi.fn(), dismiss: vi.fn() }
-  const request = {
-    ...message,
-    reason: LOGIN_VERIFICATION_REASONS.Login,
-    authorization: {
-      account: "alice",
-      site: "AgentRouter",
-      provider: "Linux DO",
-      deadline: 16000,
-      checkIn: true,
-    },
-  } as const
-  expect(showTurnstileAssistPageNotice(request, notify)).toBe(true)
-  expect(notify.info).toHaveBeenCalledWith(
-    "shieldBypass:notification.authorizationBody",
-    expect.objectContaining({
-      title: "shieldBypass:notification.checkInAuthorization",
-      position: "top-center",
-      duration: 15000,
-      banner: true,
-      style: expect.objectContaining({ alignItems: "flex-start" }),
-    }),
-  )
-  vi.mocked(Date.now).mockReturnValue(16001)
-  expect(showTurnstileAssistPageNotice(request, notify)).toBe(false)
-})
+it.each([true, false])(
+  "labels and limits authorization reminders to the remaining window (check-in %s)",
+  (checkIn) => {
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible")
+    vi.spyOn(document, "hasFocus").mockReturnValue(true)
+    vi.spyOn(Date, "now").mockReturnValue(1000)
+    const notify = { info: vi.fn(), dismiss: vi.fn() }
+    const request = {
+      ...message,
+      reason: LOGIN_VERIFICATION_REASONS.Login,
+      authorization: {
+        account: "alice",
+        site: "AgentRouter",
+        provider: "Linux DO",
+        deadline: 16000,
+        checkIn,
+      },
+    } as const
+    expect(showTurnstileAssistPageNotice(request, notify)).toBe(true)
+    expect(notify.info).toHaveBeenCalledWith(
+      "shieldBypass:notification.authorizationBody",
+      expect.objectContaining({
+        title: checkIn
+          ? "shieldBypass:notification.checkInAuthorization"
+          : "shieldBypass:notification.loginAuthorization",
+        position: "top-center",
+        duration: 15000,
+        banner: true,
+        style: expect.objectContaining({ alignItems: "flex-start" }),
+      }),
+    )
+    vi.mocked(Date.now).mockReturnValue(16001)
+    expect(showTurnstileAssistPageNotice(request, notify)).toBe(false)
+  },
+)

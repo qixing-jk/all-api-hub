@@ -23,13 +23,15 @@ import {
   readE2eBuildVariant,
 } from "~~/e2e/utils/e2eBuildVariants"
 import { getServiceWorker } from "~~/e2e/utils/extensionState"
+import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 
 for (const mode of ["open", "cancel", "quiet"] as const) {
   test(`AnyRouter invite link recovery handles OAuth reminder: ${mode}`, async ({
     context,
     page,
     extensionId,
-  }, testInfo) => {
+    extensionDir,
+  }) => {
     test.skip(
       readE2eBuildVariant() !== E2E_BUILD_VARIANTS.DnrRequired,
       "Requires Cookie/DNR transport",
@@ -153,10 +155,11 @@ for (const mode of ["open", "cancel", "quiet"] as const) {
           await page.evaluate(() => document.documentElement.scrollWidth),
         ).toBeLessThanOrEqual(800)
       }
-      await page.evaluate(() => document.fonts.ready)
-      await page.screenshot({
-        path: testInfo.outputPath("invite.png"),
-        animations: "disabled",
+      await captureVisualViews({
+        page,
+        ready: mode === "quiet" ? row : open,
+        id: `oauth-invite-${mode}`,
+        extensionDir,
       })
       if (mode === "open") {
         await open.click()

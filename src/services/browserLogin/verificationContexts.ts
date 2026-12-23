@@ -15,7 +15,8 @@ export interface VerificationContext {
     checkIn: boolean
     deadline: number
   }
-  onOpened?: () => void
+  /** A page-owned login confirms its deadline extension over the notice port. */
+  onOpened?: () => void | Promise<boolean>
   disconnectNotice?: () => void
 }
 let clearNotice: ((requestId: string) => void) | undefined
@@ -69,8 +70,11 @@ export async function requestLoginVerificationAssist(requestId: string) {
       (message: { opened?: boolean; presented?: boolean }) => {
         if (context.disconnectNotice !== disconnect) return
         if (message.opened) {
+          if (Date.now() >= authorization.deadline) return disconnect()
           context.onOpened?.()
-          disconnect()
+          // Let the receiver close the port after consuming the acknowledgement.
+          port.postMessage({ accepted: true })
+          release()
           return
         }
         resolve(message.presented === true)

@@ -99,6 +99,17 @@ describe("cloudflare guard utilities and handlers", () => {
     sendRuntimeMessageMock.mockResolvedValue(undefined)
   })
 
+  it("ignores an invalid script URL while retaining independent challenge evidence", () => {
+    document.body.innerHTML =
+      '<script src="https://[bad/cdn-cgi/challenge-platform/fixture"></script>'
+    expect(detectCloudflareChallengePage().isChallenge).toBe(false)
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      '<form id="challenge-form"></form>',
+    )
+    expect(detectCloudflareChallengePage().isChallenge).toBe(true)
+  })
+
   it("logs Cloudflare events and tolerates relay failures", async () => {
     sendRuntimeMessageMock.mockRejectedValueOnce(new Error("relay failed"))
 

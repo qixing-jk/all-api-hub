@@ -643,19 +643,32 @@ describe("AutoCheckin ResultsTable", () => {
   it.each([
     [
       AUTO_CHECKIN_METHOD_IDS.AgentRouterLoginCheckIn,
+      AUTO_CHECKIN_SKIP_REASON.AUTHENTICATION_REQUIRED,
+      "autoCheckin:providerFallback.linuxDoLogin",
+    ],
+    [
+      AUTO_CHECKIN_METHOD_IDS.AgentRouterLoginCheckIn,
+      AUTO_CHECKIN_SKIP_REASON.AUTHENTICATION_REQUIRED,
+      "autoCheckin:providerFallback.linuxDoTimeout",
+    ],
+    [
+      AUTO_CHECKIN_METHOD_IDS.AgentRouterLoginCheckIn,
       AUTO_CHECKIN_SKIP_REASON.LOGIN_PROVIDER_REQUIRED,
+      undefined,
     ],
     [
       AUTO_CHECKIN_METHOD_IDS.XingyaDailyCheckIn,
       AUTO_CHECKIN_SKIP_REASON.CREDENTIALS_MISSING,
+      undefined,
     ],
     [
       AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
       AUTO_CHECKIN_SKIP_REASON.AUTHENTICATION_REQUIRED,
+      undefined,
     ],
-  ])(
-    "takes a blocked %s account to its login configuration even with Access Token auth",
-    async (methodId, reasonCode) => {
+  ] as const)(
+    "takes a blocked %s account to its login configuration even with Access Token auth (%s, %s)",
+    async (methodId, reasonCode, messageKey) => {
       const account = buildDisplaySiteData({
         id: failedResult.accountId,
         siteType: SITE_TYPES.NEW_API,
@@ -684,10 +697,23 @@ describe("AutoCheckin ResultsTable", () => {
       const user = userEvent.setup()
       render(
         <ResultsTable
-          results={[{ ...failedResult, methodId, reasonCode }]}
+          results={[
+            {
+              ...failedResult,
+              methodId,
+              reasonCode,
+              messageKey: messageKey ?? failedResult.messageKey,
+            },
+          ]}
           accountInfoById={{ [account.id]: account }}
         />,
       )
+      if (messageKey) {
+        expect(await screen.findByText(messageKey)).toBeVisible()
+        expect(
+          screen.queryByText("accountDialog:login.checkInFailureDescription"),
+        ).not.toBeInTheDocument()
+      }
       await user.click(
         await screen.findByRole("button", {
           name: "accountDialog:login.configure",

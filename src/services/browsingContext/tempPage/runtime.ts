@@ -86,30 +86,43 @@ setLoginVerificationPresenter(turnstileAssist.present)
 function handleLoginNotice(port: browser.runtime.Port) {
   const id = safeRandomUUID("oauth-notice")
   let dispose: (() => void) | undefined
-  port.onDisconnect.addListener(() => {
+  let confirmOpen: ((accepted: boolean) => void) | undefined
+  let opening: Promise<boolean> | undefined
+  const finish = (accepted: boolean) => {
+    confirmOpen?.(accepted)
     dispose?.()
     dispose = undefined
-  })
-  port.onMessage.addListener((notice: Partial<VerificationContext>) => {
-    if (dispose || typeof notice.tabId !== "number" || !notice.authorization)
-      return
-    const { tabId, ownerWindowId, authorization } = notice
-    dispose = registerLoginVerificationContext(id, {
-      tabId,
-      ownerWindowId,
-      authorization,
-      reason: LOGIN_VERIFICATION_REASONS.Login,
-      onOpened: () => {
-        if (dispose) port.postMessage({ opened: true })
-      },
-    })
-    void turnstileAssist
-      .present(id)
-      .catch(() => ({ presented: false }))
-      .then(({ presented }) => {
-        if (dispose) port.postMessage({ presented })
+  }
+  port.onDisconnect.addListener(() => finish(false))
+  port.onMessage.addListener(
+    (notice: Partial<VerificationContext> & { accepted?: boolean }) => {
+      if (notice.accepted && confirmOpen) {
+        finish(true)
+        port.disconnect()
+        return
+      }
+      if (dispose || typeof notice.tabId !== "number" || !notice.authorization)
+        return
+      const { tabId, ownerWindowId, authorization } = notice
+      dispose = registerLoginVerificationContext(id, {
+        tabId,
+        ownerWindowId,
+        authorization,
+        reason: LOGIN_VERIFICATION_REASONS.Login,
+        onOpened: () =>
+          (opening ??= new Promise<boolean>((resolve) => {
+            confirmOpen = resolve
+            port.postMessage({ opened: true })
+          })),
       })
-  })
+      void turnstileAssist
+        .present(id)
+        .catch(() => ({ presented: false }))
+        .then(({ presented }) => {
+          if (dispose) port.postMessage({ presented })
+        })
+    },
+  )
 }
 
 const {

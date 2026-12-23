@@ -224,9 +224,18 @@ export function createTempContextTurnstileAssist({
     const notified = false
     let windowId: number | null = null
     try {
+      const authorization = context.authorization
       windowId = await focusTempContextForTurnstile(context)
+      // Focusing a window can outlast its original authorization attempt.
+      if (
+        authorization &&
+        (getRequestContext(normalized)?.authorization !== authorization ||
+          Date.now() >= authorization.deadline)
+      )
+        return { presented: false as const, reason: "missing_context" as const }
+      if ((await context.onOpened?.()) === false)
+        return { presented: false as const, reason: "missing_context" as const }
       focused = true
-      context.onOpened?.()
       // The active content wait owns the lease; opening a reminder starts its
       // fresh manual budget without creating a second tab or replaying actions.
       await sendTabMessageWithRetry(

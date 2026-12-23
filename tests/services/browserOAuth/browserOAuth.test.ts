@@ -247,6 +247,64 @@ describe("browser OAuth context", () => {
     expect(getLoginVerificationContext(requestId)).toBeUndefined()
   })
 
+  it("still accepts the callback after missing tab data, a failed probe and an unavailable reminder", async () => {
+    vi.useFakeTimers()
+    const url = "https://provider.example/verify"
+    const presenter = vi.fn().mockRejectedValue(new Error("port closed"))
+    setLoginVerificationPresenter(presenter)
+    const probe = vi.mocked(waitForTabDocumentReady)
+    probe.mockRejectedValueOnce(new Error("document replaced"))
+    probe.mockImplementationOnce(async (_tab, _url, meta) => {
+      meta?.onVerification?.(true)
+      await new Promise<void>((resolve) =>
+        meta?.signal?.addEventListener("abort", () => resolve()),
+      )
+      meta?.onVerification?.(true)
+      throw new Error("cancelled")
+    })
+    const ready = vi.fn()
+    const context = createBrowserLoginContext({
+      ...testFlow,
+      async execute(session) {
+        browserApi.getTab.mockResolvedValue({ ...loginTab, url })
+        const waiting = session.waitForProtectedRedirect({
+          timeoutMs: 45_000,
+          notice: {
+            site: "Site",
+            provider: "Provider",
+            account: "member",
+            checkIn: false,
+          },
+          isComplete: (current) => current.origin === origin,
+          stageFor: () => LOGIN_REDIRECT_STAGES.Provider,
+          onReady: ready,
+        })
+        tabUpdatedListeners.at(-1)?.(11, {}, { id: 11 })
+        await waiting
+        return {
+          status: "authenticated" as const,
+          identity: "17",
+          evidence: {},
+        }
+      },
+    })
+    const run = context.authenticate({
+      origin,
+      requestId: "failed-probe",
+      expectedIdentity: "17",
+    })
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(probe).toHaveBeenCalledOnce()
+    tabUpdatedListeners.at(-1)?.(11, {}, { ...loginTab, url })
+    await vi.advanceTimersByTimeAsync(21_000)
+    expect(presenter).toHaveBeenCalledOnce()
+    tabUpdatedListeners.at(-1)?.(11, {}, completedTab)
+    await expect(run).resolves.toMatchObject({ status: "authenticated" })
+    await vi.advanceTimersByTimeAsync(21_000)
+    expect(presenter).toHaveBeenCalledOnce()
+    expect(ready).not.toHaveBeenCalled()
+  })
+
   it("ignores a pending provider tab read delivered after the callback", async () => {
     const delayedTab = createDeferred<typeof loginTab>()
     const ready = vi.fn()
