@@ -145,6 +145,27 @@ describe("AccountSiteSection site type selection", () => {
     expect(onAutoDetect).toHaveBeenCalledOnce()
   })
 
+  it("replaces restore with progress while checking a previously detected type", () => {
+    renderSection({
+      siteType: SITE_TYPES.UNKNOWN,
+      highlightSiteType: true,
+      detection: {
+        onAutoDetect: vi.fn(),
+        siteUrl: "https://example.com",
+        isDetecting: true,
+      },
+    })
+    expect(screen.getByTestId("account-site-type-detection")).toHaveTextContent(
+      enAccountDialog.reDetect.detectingAnnouncement,
+    )
+    expect(
+      screen.queryByRole("button", { name: "Restore detected type" }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.siteTypeTrigger),
+    ).toHaveClass("focus:outline-2")
+  })
+
   it("presents re-detection as progress without a warning or competing actions", () => {
     renderSection({
       siteType: SITE_TYPES.UNKNOWN,

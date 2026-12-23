@@ -2109,6 +2109,39 @@ describe("AccountList", () => {
     ).toBeVisible()
   })
 
+  it("keeps the overview filter visible at zero after correcting the last unknown account", async () => {
+    const setAccounts = (siteType: "unknown" | "new-api") => {
+      const accounts = [
+        buildDisplaySiteData({ id: "a", name: "Gateway", siteType }),
+        buildDisplaySiteData({ id: "b", name: "Other", siteType: "new-api" }),
+      ]
+      mockUseAccountDataContext.mockReturnValue(
+        createAccountDataContextValue({
+          displayData: accounts,
+          sortedData: accounts,
+        }),
+      )
+    }
+    setAccounts("unknown")
+    const view = render(<AccountList initialSiteTypeFilter="unknown" />)
+    const filter = () =>
+      screen.getByRole("button", { name: "account:filter.siteType.unknown" })
+    expect(filter()).toHaveAttribute("data-count", "1")
+    expect(screen.getByText("Gateway")).toBeVisible()
+    expect(screen.queryByText("Other")).toBeNull()
+
+    setAccounts("new-api")
+    view.rerender(<AccountList initialSiteTypeFilter="unknown" />)
+    expect(filter()).toHaveAttribute("data-count", "0")
+    expect(screen.queryByText("Gateway")).toBeNull()
+    await userEvent
+      .setup()
+      .click(
+        screen.getByRole("button", { name: "account:filter.siteType.all" }),
+      )
+    expect(screen.getAllByTestId(TEST_IDS.accountRow)).toHaveLength(2)
+  })
+
   it("filters accounts by site type and refresh status together", async () => {
     const user = userEvent.setup()
 

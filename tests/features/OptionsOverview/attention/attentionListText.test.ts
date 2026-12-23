@@ -199,6 +199,25 @@ describe("attention list text helpers", () => {
     )
   })
 
+  it("pairs the unrecognized account count with guidance and a filter action", () => {
+    const t = vi.fn((key: string) => key) as unknown as TFunction
+    const item = createAttentionItem({
+      kind: OPTIONS_OVERVIEW_ATTENTION_KINDS.siteTypeUnknownGroup,
+      titleOptions: { total: 3 },
+    })
+    getAttentionTitle(item, t)
+    expect(t).toHaveBeenCalledWith(
+      "optionsOverview:attention.siteTypeUnknownGroup.title",
+      { count: 3 },
+    )
+    expect(getAttentionDescription(item, t)).toBe(
+      "optionsOverview:attention.siteTypeUnknown.info",
+    )
+    expect(getAttentionActionLabel(item, t)).toBe(
+      "optionsOverview:attention.actions.filterUnknown",
+    )
+  })
+
   it("forwards aggregate attention totals as plural counts", () => {
     const t = vi.fn((key: string) => key) as unknown as TFunction
 

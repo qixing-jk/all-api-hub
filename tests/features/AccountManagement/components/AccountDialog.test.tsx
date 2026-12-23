@@ -1573,6 +1573,35 @@ describe("AccountDialog", () => {
     },
   )
 
+  it("offers support only after retrying an unrecognized site while adding", async () => {
+    mockState.phase = ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM
+    mockState.formSource = ACCOUNT_DIALOG_FORM_SOURCES.DETECTED
+    mockState.isDetected = true
+    Object.assign(mockState, { detectionRevision: 1 })
+    const dialog = () => (
+      <AccountDialog
+        isOpen
+        onClose={vi.fn()}
+        mode={DIALOG_MODES.ADD}
+        onSuccess={vi.fn()}
+        onError={vi.fn()}
+      />
+    )
+    const { rerender } = render(dialog())
+    const guidance = within(
+      await screen.findByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.siteTypeGuidance),
+    )
+    const name = "accountDialog:actions.reportUnsupportedSite"
+    expect(guidance.queryByRole("button", { name })).toBeNull()
+
+    Object.assign(mockState, { detectionRevision: 2 })
+    rerender(dialog())
+    await userEvent.setup().click(guidance.getByRole("button", { name }))
+    expect(mockOpenSiteSupportRequestPage).toHaveBeenCalledWith({
+      siteUrl: mockState.url,
+    })
+  })
+
   it("expires an unrecognized edit result when the URL changes and allows a new retry", async () => {
     mockState.phase = ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM
     mockState.formSource = ACCOUNT_DIALOG_FORM_SOURCES.DETECTED

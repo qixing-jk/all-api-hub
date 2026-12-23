@@ -510,8 +510,10 @@ describe("useAccountDialog save and auto-config flows", () => {
     })
   }
 
-  const prepareUnknownAccountDraft = async () => {
-    const { result } = renderAddHook()
+  const prepareUnknownAccountDraft = async (
+    onPostSaveAccountRefresh?: Mock,
+  ) => {
+    const { result } = renderAddHook({ onPostSaveAccountRefresh })
     await waitFor(() => expect(result.current).toBeTruthy())
     await fillStandardAddAccountDraft(result)
     await act(async () =>
@@ -561,6 +563,54 @@ describe("useAccountDialog save and auto-config flows", () => {
       expect(toast.success).not.toHaveBeenCalled()
     },
   )
+
+  it("omits re-detection when saving a disabled unrecognized account", async () => {
+    const account = buildSiteAccount({
+      disabled: true,
+      site_type: SITE_TYPES.UNKNOWN,
+    })
+    vi.spyOn(accountStorage, "getAccountById").mockResolvedValue(account)
+    mockValidateAndUpdateAccount.mockResolvedValueOnce({
+      success: true,
+      accountId: account.id,
+    })
+    vi.mocked(accountStorage.refreshAccount).mockResolvedValue({
+      account,
+      refreshed: false,
+    })
+    const { result } = renderEditHook({
+      account: accountStorage.convertToDisplayData(account),
+    })
+    await waitFor(() =>
+      expect(result.current.state.draft.siteName).toBe(account.site_name),
+    )
+    await act(async () => {
+      await result.current.handlers.handleSaveAccount()
+    })
+    expect(toast.warning).toHaveBeenCalledWith(
+      "messages:warnings.accountSavedUnknown",
+      { action: undefined },
+    )
+  })
+
+  it("keeps the compatibility notice without notifying a refresh when retry changes nothing", async () => {
+    const onRefresh = vi.fn()
+    const result = await prepareUnknownAccountDraft(onRefresh)
+    vi.mocked(accountStorage.refreshAccount).mockResolvedValue({
+      account: buildSiteAccount({ site_type: SITE_TYPES.UNKNOWN }),
+      refreshed: false,
+    })
+    await act(async () => {
+      await result.current.handlers.handleSaveAccount()
+      await vi.mocked(toast.warning).mock.calls[0]?.[1]?.action?.onClick()
+    })
+    expect(accountStorage.refreshAccount).toHaveBeenCalledTimes(2)
+    expect(toast.info).toHaveBeenCalledWith(
+      "accountDialog:siteTypeSelector.savedUnknown",
+      expect.anything(),
+    )
+    expect(onRefresh).not.toHaveBeenCalled()
+  })
 
   it.each([
     ["retry", "unknown"],
@@ -640,6 +690,11 @@ describe("useAccountDialog save and auto-config flows", () => {
           "messages:toast.info.siteTypeAutoResolved",
           expect.anything(),
         )
+        await act(async () => {
+          await vi.mocked(toast.warning).mock.calls[0]?.[1]?.action?.onClick()
+        })
+        expect(accountStorage.refreshAccount).toHaveBeenCalledOnce()
+        expect(toast.loading).not.toHaveBeenCalled()
       } else {
         expect(toast.info).not.toHaveBeenCalled()
       }
