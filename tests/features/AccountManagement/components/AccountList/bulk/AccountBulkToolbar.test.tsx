@@ -1,5 +1,5 @@
 import userEvent from "@testing-library/user-event"
-import { expect, it, vi } from "vitest"
+import { expect, it, onTestFinished, vi } from "vitest"
 
 import { AccountBulkToolbar } from "~/features/AccountManagement/components/AccountList/bulk/AccountBulkToolbar"
 import { buildDisplaySiteData } from "~~/tests/test-utils/factories"
@@ -45,9 +45,8 @@ it("selects visible accounts from the compact menu without enabling empty action
   expect(onSelectVisible).toHaveBeenCalledTimes(1)
 })
 
-it("copies site addresses from the action group without leaving bulk mode", async () => {
+function renderSelectedAccount() {
   const onCopySiteUrls = vi.fn()
-  const user = userEvent.setup()
   render(
     <AccountBulkToolbar
       selectedAccounts={[buildDisplaySiteData({ id: "alpha" })]}
@@ -67,6 +66,52 @@ it("copies site addresses from the action group without leaving bulk mode", asyn
     />,
   )
 
+  return { onCopySiteUrls }
+}
+
+it.each([
+  { width: 719, compact: true, labels: false },
+  { width: 720, compact: false, labels: false },
+  { width: 1159, compact: false, labels: false },
+  { width: 1160, compact: false, labels: true },
+])(
+  "adapts the selection summary and action labels to a $width px list at 20px per rem",
+  async ({ width, compact, labels }) => {
+    const root = document.documentElement
+    const originalFontSize = root.style.fontSize
+    const bounds = vi
+      .spyOn(HTMLDivElement.prototype, "getBoundingClientRect")
+      .mockReturnValue(new DOMRect(0, 0, width, 0))
+    onTestFinished(() => {
+      bounds.mockRestore()
+      root.style.fontSize = originalFontSize
+    })
+    root.style.fontSize = "20px"
+    renderSelectedAccount()
+
+    const status = await screen.findByRole("status")
+    const summary = screen.getByText("account:bulk.selectedSummary")
+    if (compact) {
+      expect(summary).toHaveClass("sr-only")
+      expect(status).toHaveTextContent("1")
+    } else {
+      expect(summary).not.toHaveClass("sr-only")
+      expect(status).toHaveTextContent(/^account:bulk.selectedSummary$/)
+    }
+    for (const name of [
+      "account:bulk.clearAll",
+      "account:bulk.copyInviteLinks",
+      "account:bulk.copySiteUrls",
+    ]) {
+      const button = screen.getByRole("button", { name })
+      expect(button.textContent).toBe(labels ? name : "")
+    }
+  },
+)
+
+it("copies site addresses from the action group without leaving bulk mode", async () => {
+  const user = userEvent.setup()
+  const { onCopySiteUrls } = renderSelectedAccount()
   const copySiteUrlsButton = await screen.findByRole("button", {
     name: "account:bulk.copySiteUrls",
   })
