@@ -57,6 +57,11 @@ export function isTempWindowUnsupportedErrorCode(
   return Boolean(code && TEMP_WINDOW_UNSUPPORTED_ERROR_CODES.has(code))
 }
 
+/** Stable fallback used by the compatibility transport when no error detail is available. */
+export function compatibilityHttpFallback(status: number): string {
+  return `请求失败: ${status}`
+}
+
 export class ApiError extends Error {
   constructor(
     message: string,
