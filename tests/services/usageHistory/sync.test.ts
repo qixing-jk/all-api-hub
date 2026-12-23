@@ -770,6 +770,28 @@ describe("usageHistory sync (MSW)", () => {
     })
   })
 
+  it.each([true, false])(
+    "checks the saved site before queued usage requests (matches: %s)",
+    async (matches) => {
+      const id = await createTestAccount(
+        matches ? "https://original.invalid" : "https://replacement.invalid",
+      )
+      await userPreferences.savePreferences({
+        usageHistory: { enabled: true, scheduleMode: "afterRefresh" },
+      })
+      const request = vi.spyOn(newApiFamilyRequests, "data").mockResolvedValue({
+        items: [],
+        total: 0,
+      })
+      const result = await usageHistoryScheduler.runAfterRefreshSync(
+        [id],
+        (current) => current.site_url === "https://original.invalid",
+      )
+      expect(request).toHaveBeenCalledTimes(matches ? 1 : 0)
+      expect(result?.totals[matches ? "success" : "skipped"]).toBe(1)
+    },
+  )
+
   it("does not admit automatic or manual imports on failed preference reads", async () => {
     const id = await createTestAccount("https://unknown.invalid")
     vi.spyOn(userPreferences, "getPreferencesStrict").mockRejectedValue(

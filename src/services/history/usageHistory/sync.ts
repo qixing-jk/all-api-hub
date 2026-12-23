@@ -25,6 +25,7 @@ import {
   PROTECTION_BYPASS_SURFACES,
   PROTECTION_BYPASS_USER_COMMANDS,
 } from "~/services/protectionBypass/contracts"
+import type { SiteAccount } from "~/types"
 import {
   DEFAULT_USAGE_HISTORY_PREFERENCES,
   USAGE_HISTORY_SCHEDULE_MODE,
@@ -218,6 +219,8 @@ function resolveTotalPages(logData: LogResponseData): number {
  */
 export async function syncUsageHistoryForAccount(params: {
   accountId: string
+  /** Recheck the original refresh target after queued imports have settled. */
+  matchesAccount?: (current: SiteAccount) => boolean
   trigger: UsageHistorySyncTrigger
   /**
    * Manual commands bypass the automatic schedule and interval. Their
@@ -276,14 +279,17 @@ export async function syncUsageHistoryForAccount(params: {
 
   // Load account info.
   const account = await accountQueries.getAccountById(accountId)
-  if (account?.disabled) {
-    return emptySyncSummary(accountId, USAGE_HISTORY_SYNC_RESULTS.Skipped)
-  }
   if (!account) {
     return {
       ...emptySyncSummary(accountId, USAGE_HISTORY_SYNC_RESULTS.Error),
       error: t("messages:storage.accountNotFound", { id: accountId }),
     }
+  }
+  if (
+    account.disabled ||
+    (params.matchesAccount && !params.matchesAccount(account))
+  ) {
+    return emptySyncSummary(accountId, USAGE_HISTORY_SYNC_RESULTS.Skipped)
   }
 
   // Defensive: preferences may be corrupted or come from untyped sources; avoid NaN propagation.

@@ -471,17 +471,24 @@ export function useAccountDialogSaveWorkflow({
                         )
 
                       if (recovery) {
-                        const resolved =
+                        let resolved =
                           await recovery.readCurrentType(savedAccountId)
-                        if (resolved === null) {
-                          toast.dismiss(toastId)
-                          return
-                        }
-                        if (resolved || refreshResult?.refreshed)
+                        if (
+                          resolved !== null &&
+                          (resolved || refreshResult?.refreshed)
+                        ) {
                           await publishPostSaveRefresh(
                             savedAccountId,
                             onPostSaveAccountRefresh,
                           )
+                          // Another view can edit or delete the account during reload.
+                          resolved =
+                            await recovery.readCurrentType(savedAccountId)
+                        }
+                        if (resolved === null) {
+                          toast.dismiss(toastId)
+                          return
+                        }
                         if (resolved) showResolved(resolved)
                         else if (!resolutionShown)
                           toast.info(t("siteTypeSelector.savedUnknown"), {

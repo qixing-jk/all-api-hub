@@ -5,6 +5,7 @@ import { userPreferences } from "~/services/preferences/userPreferences"
 import { UsageHistoryMessageTypes } from "~/services/runtimeMessaging/messageTypes"
 import { createRuntimeMessageFailure } from "~/services/runtimeMessaging/result"
 import type { RuntimeMessageResponse } from "~/services/runtimeMessaging/result"
+import type { SiteAccount } from "~/types"
 import {
   getTaskNotificationStatusFromCounts,
   TASK_NOTIFICATION_STATUSES,
@@ -56,6 +57,7 @@ interface UsageHistoryBatchSyncResult {
 interface UsageHistorySyncRequest {
   trigger: UsageHistorySyncTrigger
   accountIds?: string[]
+  matchesAccount?: (current: SiteAccount) => boolean
   force?: boolean
   pendingOnly?: boolean
   runId?: string
@@ -218,10 +220,14 @@ class UsageHistoryScheduler {
     return pruned ? { warning } : { warning, pruneFailed: true }
   }
 
-  async runAfterRefreshSync(accountIds?: string[]) {
+  async runAfterRefreshSync(
+    accountIds?: string[],
+    matchesAccount?: UsageHistorySyncRequest["matchesAccount"],
+  ) {
     return await this.runSync({
       trigger: USAGE_HISTORY_SYNC_TRIGGERS.AfterRefresh,
       accountIds,
+      matchesAccount,
     })
   }
 
@@ -328,6 +334,7 @@ class UsageHistoryScheduler {
         if (activeRun?.controller.signal.aborted) break
         const result = await syncUsageHistoryForAccount({
           accountId: account.id,
+          matchesAccount: params.matchesAccount,
           trigger: params.trigger,
           force: params.force,
           pendingOnly: params.pendingOnly,

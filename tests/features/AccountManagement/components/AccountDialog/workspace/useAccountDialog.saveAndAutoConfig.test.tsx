@@ -570,6 +570,36 @@ describe("useAccountDialog save and auto-config flows", () => {
     },
   )
 
+  it.each(["deleted", "corrected"])(
+    "updates retry feedback if the account is %s during list reload",
+    async (change) => {
+      const reload = vi.fn(async () => {
+        vi.mocked(accountStorage.getAccountById).mockResolvedValue(
+          change === "deleted" ? null : savedGateway(SITE_TYPES.NEW_API),
+        )
+      })
+      const result = await prepareUnknownAccountDraft(reload)
+      vi.mocked(accountStorage.refreshAccount)
+        .mockResolvedValueOnce({ account: savedGateway(), refreshed: false })
+        .mockResolvedValueOnce({ account: savedGateway(), refreshed: true })
+      vi.mocked(toast.loading).mockReturnValueOnce("retry-notice")
+      await act(async () => {
+        await result.current.handlers.handleSaveAccount()
+        await vi.mocked(toast.warning).mock.calls[0]?.[1]?.action?.onClick()
+      })
+      expect(reload).toHaveBeenCalledOnce()
+      if (change === "deleted") {
+        expect(toast.dismiss).toHaveBeenCalledWith("retry-notice")
+        expect(toast.info).not.toHaveBeenCalled()
+      } else {
+        expect(toast.info).toHaveBeenCalledWith(
+          "messages:toast.info.siteTypeResolved",
+          { id: "retry-notice" },
+        )
+      }
+    },
+  )
+
   it("does not announce or publish a deleted account after initial discovery", async () => {
     const result = await prepareUnknownAccountDraft()
     vi.mocked(accountStorage.refreshAccount).mockResolvedValueOnce({
@@ -803,6 +833,12 @@ describe("useAccountDialog save and auto-config flows", () => {
         await act(async () => automatic.resolve(resolved))
       }
       if (first === "automatic") await finishAutomatic()
+      // A later read may see compatibility mode again. Never replace the
+      // successful resolution notice with a competing retry's fallback.
+      if (first === "automatic" && outcome === "unknown")
+        vi.mocked(accountStorage.getAccountById).mockResolvedValue(
+          savedGateway(),
+        )
       if (outcome === "resolved")
         vi.mocked(accountStorage.getAccountById).mockResolvedValue(
           resolved.account,
