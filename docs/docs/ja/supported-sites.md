@@ -117,6 +117,17 @@
 
   <hr>
 
+  <section class="sponsor-item">
+    <a class="sponsor-logo" href="https://kejicode.com/register?aff=ALLAPIHUB26">
+      <img src="../../../resources/partners/kejicode.png" alt="KejiCode">
+    </a>
+    <p>
+      <a href="https://kejicode.com/register?aff=ALLAPIHUB26">KejiCode</a> — モデルの品質を維持し、料金倍率を明示。チャージ比率は 1:1 です。GPT は特価 0.12 倍、標準 0.22 倍、高速フラッグシップ 0.32 倍、独自の「破甲」専用回線 0.35 倍、Ultrafst「破甲」0.50 倍。Claude は特価 0.12 倍から、kiro 企業版は 0.60 倍、フル性能の ccmax は 1.50 倍です。Kimi と DeepSeek はそれぞれ 0.28 倍から、公式 API 経由の K3.2 Flash は 0.60 倍、GLM は特価 0.15 倍、Gemini Ultra は 0.80 倍。ネイティブ 4K 画像生成は 1 枚 0.03 元です。Alipay・WeChat Pay に対応し、請求書も発行できます。
+    </p>
+  </section>
+
+  <hr>
+
   <section class="sponsor-item sponsor-item-featured">
     <a href="https://www.byteplus.com/en/product/modelark?utm_campaign=hw&utm_content=all-api-hub&utm_medium=devrel_tool_web&utm_source=OWO&utm_term=all-api-hub">
       <img src="../../../resources/partners/volcengine_en.jpg" alt="Dola Seed on BytePlus ModelArk">

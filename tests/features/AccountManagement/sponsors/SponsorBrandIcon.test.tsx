@@ -1,3 +1,4 @@
+import { parse } from "node:path"
 import { fireEvent, render, screen } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
 
@@ -19,19 +20,21 @@ describe("SponsorBrandIcon component", () => {
   })
 
   it("resolves all bundled sponsor icons properly", () => {
-    const sponsorIds = [
-      "packycode",
-      "suixiang",
-      "volcengine-coding-plan",
-      "88api",
-      "noonoo-ai",
-    ]
+    const icons = import.meta.glob<string>(
+      "/resources/partners/icons/*.{png,jpg}",
+      {
+        eager: true,
+        import: "default",
+      },
+    )
+    expect(Object.values(icons)).toContain(DEFAULT_SPONSOR_ICON)
 
-    for (const id of sponsorIds) {
+    for (const [path, src] of Object.entries(icons)) {
+      if (src === DEFAULT_SPONSOR_ICON) continue
+      const id = parse(path).name
       const { unmount } = render(<SponsorBrandIcon sponsorId={id} name={id} />)
       const img = screen.getByTestId("sponsor-brand-image")
-      expect(img).toBeInTheDocument()
-      expect(img.getAttribute("src")).toBeTruthy()
+      expect(img).toHaveAttribute("src", src)
       unmount()
     }
   })

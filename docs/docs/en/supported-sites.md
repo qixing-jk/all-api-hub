@@ -117,6 +117,17 @@ If you are looking for stable, efficient, and highly compatible AI relay service
 
   <hr>
 
+  <section class="sponsor-item">
+    <a class="sponsor-logo" href="https://kejicode.com/register?aff=ALLAPIHUB26">
+      <img src="../../../resources/partners/kejicode.png" alt="KejiCode">
+    </a>
+    <p>
+      <a href="https://kejicode.com/register?aff=ALLAPIHUB26">KejiCode</a> — Get full model quality with transparent rates and 1:1 top-ups. GPT rates are 0.12x for the special offer, 0.22x for standard, 0.32x for high-speed flagship, 0.35x for the exclusive “破甲” route and 0.50x for Ultrafst “破甲”. Claude starts at 0.12x, with kiro Enterprise at 0.60x and full-power ccmax at 1.50x. Kimi and DeepSeek each start at 0.28x, K3.2 Flash via the official API costs 0.60x, and GLM is on offer at 0.15x. Gemini Ultra costs 0.80x. Generate true 4K images for CNY 0.03 each. Pay with Alipay or WeChat Pay and request an invoice.
+    </p>
+  </section>
+
+  <hr>
+
   <section class="sponsor-item sponsor-item-featured">
     <a href="https://www.byteplus.com/en/product/modelark?utm_campaign=hw&utm_content=all-api-hub&utm_medium=devrel_tool_web&utm_source=OWO&utm_term=all-api-hub">
       <img src="../../../resources/partners/volcengine_en.jpg" alt="Dola Seed on BytePlus ModelArk">

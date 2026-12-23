@@ -3,6 +3,7 @@ import { useMemo, useState } from "react"
 import { cn } from "~/lib/utils"
 import api88Icon from "~~/resources/partners/icons/88api.jpg"
 import defaultSponsorIcon from "~~/resources/partners/icons/default.png"
+import kejicodeIcon from "~~/resources/partners/icons/kejicode.png"
 import noonooIcon from "~~/resources/partners/icons/noonoo-ai.jpg"
 import packycodeIcon from "~~/resources/partners/icons/packycode.png"
 import suixiangIcon from "~~/resources/partners/icons/suixiang.png"
@@ -40,6 +41,7 @@ const LOCAL_SPONSOR_ICONS: Record<string, string> = {
   "volcengine-coding-plan": volcengineIcon,
   "88api": api88Icon,
   "noonoo-ai": noonooIcon,
+  kejicode: kejicodeIcon,
 }
 
 export const DEFAULT_SPONSOR_ICON = defaultSponsorIcon

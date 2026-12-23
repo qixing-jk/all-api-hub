@@ -526,6 +526,137 @@
       }
     },
     {
+      "id": "kejicode",
+      "locales": {
+        "zh-CN": {
+          "enabled": true,
+          "rank": 119.9375,
+          "supportStatus": "supported",
+          "name": "KejiCode",
+          "tagline": "GPT、Claude 均 0.12x 起，独家 GPT 破甲专线 0.35x，真 4K 生图 ¥0.03/张。",
+          "links": {
+            "primary": "https://kejicode.com/register?aff=ALLAPIHUB26"
+          },
+          "postClickNote": "国模专属倍率低至 0.15x（Kimi、DeepSeek 均 0.28x 起，GLM 特惠 0.15x）。充值 1:1，支持支付宝、微信支付，可开发票。",
+          "actions": {
+            "addAccount": {
+              "siteType": "sub2api",
+              "siteUrl": "https://kejicode.com",
+              "authType": "access_token"
+            }
+          }
+        },
+        "zh-TW": {
+          "enabled": true,
+          "rank": 119.9375,
+          "supportStatus": "supported",
+          "name": "KejiCode",
+          "tagline": "GPT、Claude 均 0.12x 起，獨家 GPT 破甲專線 0.35x，真 4K 生圖每張人民幣 0.03 元。",
+          "links": {
+            "primary": "https://kejicode.com/register?aff=ALLAPIHUB26"
+          },
+          "postClickNote": "中國模型專屬倍率低至 0.15x（Kimi、DeepSeek 均 0.28x 起，GLM 特惠 0.15x）。儲值 1:1，支援支付寶、微信支付，可開立發票。",
+          "actions": {
+            "addAccount": {
+              "siteType": "sub2api",
+              "siteUrl": "https://kejicode.com",
+              "authType": "access_token"
+            }
+          }
+        },
+        "en": {
+          "enabled": true,
+          "rank": 119.9375,
+          "supportStatus": "supported",
+          "name": "KejiCode",
+          "tagline": "GPT and Claude from 0.12x each, exclusive GPT “破甲” route at 0.35x and true 4K images at CNY 0.03 each.",
+          "links": {
+            "primary": "https://kejicode.com/register?aff=ALLAPIHUB26"
+          },
+          "postClickNote": "Kimi and DeepSeek start at 0.28x each. GLM is on offer at 0.15x. Top up at 1:1 with Alipay or WeChat Pay. Invoices are available.",
+          "actions": {
+            "addAccount": {
+              "siteType": "sub2api",
+              "siteUrl": "https://kejicode.com",
+              "authType": "access_token"
+            }
+          }
+        },
+        "pt-BR": {
+          "enabled": true,
+          "rank": 119.9375,
+          "supportStatus": "supported",
+          "name": "KejiCode",
+          "tagline": "GPT e Claude a partir de 0,12x, rota exclusiva GPT “破甲” a 0,35x e imagens em 4K real por CNY 0,03 cada.",
+          "links": {
+            "primary": "https://kejicode.com/register?aff=ALLAPIHUB26"
+          },
+          "postClickNote": "Kimi e DeepSeek a partir de 0,28x e GLM em promoção a 0,15x. Recargas na proporção de 1:1 via Alipay ou WeChat Pay. Emissão de faturas disponível.",
+          "actions": {
+            "addAccount": {
+              "siteType": "sub2api",
+              "siteUrl": "https://kejicode.com",
+              "authType": "access_token"
+            }
+          }
+        },
+        "ja": {
+          "enabled": true,
+          "rank": 119.9375,
+          "supportStatus": "supported",
+          "name": "KejiCode",
+          "tagline": "GPT と Claude は各 0.12 倍から。独自の GPT「破甲」専用回線は 0.35 倍、ネイティブ 4K 画像生成は 1 枚 0.03 元。",
+          "links": {
+            "primary": "https://kejicode.com/register?aff=ALLAPIHUB26"
+          },
+          "postClickNote": "Kimi と DeepSeek は各 0.28 倍から、GLM は特価 0.15 倍。チャージ比率は 1:1 です。Alipay・WeChat Pay に対応し、請求書も発行できます。",
+          "actions": {
+            "addAccount": {
+              "siteType": "sub2api",
+              "siteUrl": "https://kejicode.com",
+              "authType": "access_token"
+            }
+          }
+        },
+        "vi": {
+          "enabled": true,
+          "rank": 119.9375,
+          "supportStatus": "supported",
+          "name": "KejiCode",
+          "tagline": "GPT và Claude từ 0,12x, tuyến GPT “破甲” độc quyền 0,35x và tạo ảnh 4K thực với giá 0,03 CNY/ảnh.",
+          "links": {
+            "primary": "https://kejicode.com/register?aff=ALLAPIHUB26"
+          },
+          "postClickNote": "Kimi và DeepSeek từ 0,28x, GLM ưu đãi 0,15x. Nạp tiền theo tỷ lệ 1:1 qua Alipay hoặc WeChat Pay. Có thể xuất hóa đơn.",
+          "actions": {
+            "addAccount": {
+              "siteType": "sub2api",
+              "siteUrl": "https://kejicode.com",
+              "authType": "access_token"
+            }
+          }
+        },
+        "ru": {
+          "enabled": true,
+          "rank": 119.9375,
+          "supportStatus": "supported",
+          "name": "KejiCode",
+          "tagline": "GPT и Claude от 0,12x, эксклюзивный канал GPT «破甲» за 0,35x и генерация изображений в настоящем 4K по 0,03 юаня за штуку.",
+          "links": {
+            "primary": "https://kejicode.com/register?aff=ALLAPIHUB26"
+          },
+          "postClickNote": "Kimi и DeepSeek от 0,28x, GLM по акции за 0,15x. Пополнение 1:1 через Alipay или WeChat Pay. Можно получить счёт.",
+          "actions": {
+            "addAccount": {
+              "siteType": "sub2api",
+              "siteUrl": "https://kejicode.com",
+              "authType": "access_token"
+            }
+          }
+        }
+      }
+    },
+    {
       "id": "volcengine-coding-plan",
       "locales": {
         "zh-CN": {
