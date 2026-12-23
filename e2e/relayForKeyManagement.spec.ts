@@ -149,31 +149,30 @@ test("RelayFor key lifecycle follows native operations and preserves editor sett
   await expect(
     editor.getByRole("heading", { name: "轮换 API Key", exact: true }),
   ).toBeVisible()
-  await expect(
-    editor.getByRole("button", { name: "轮换 API Key", exact: true }),
-  ).toBeDisabled()
+  const confirmRotation = editor.getByRole("button", {
+    name: "轮换 API Key",
+    exact: true,
+  })
+  await expect(confirmRotation).toBeDisabled()
   await expect(page.getByTestId(ids.nativeEditorLoading)).toHaveCount(0)
   await editor.screenshot({
     path: testInfo.outputPath("rotation-preparing.png"),
   })
   await expect.poll(() => releaseInventoryRead !== undefined).toBe(true)
   releaseInventoryRead?.()
-  await expect(
-    editor.getByRole("button", { name: "轮换 API Key", exact: true }),
-  ).toBeEnabled()
-  await expect(
-    editor.getByRole("button", { name: "轮换 API Key", exact: true }),
-  ).toHaveAttribute("data-variant", "destructive")
+  await expect(confirmRotation).toBeEnabled()
+  await expect(confirmRotation).toHaveAttribute("data-variant", "destructive")
   await editor.getByRole("button", { name: "取消", exact: true }).click()
   await expect(page.getByRole("dialog")).toHaveCount(0)
   expect(rotations).toBe(0)
   await row.getByRole("button", { name: "轮换 API Key", exact: true }).click()
+  // The temporary and ready panels share a test ID. Wait for the ready action
+  // before capturing the panel so it cannot be replaced during the screenshot.
+  await expect(confirmRotation).toBeEnabled()
   await editor.screenshot({
     path: testInfo.outputPath("rotation-confirmation.png"),
   })
-  await editor
-    .getByRole("button", { name: "轮换 API Key", exact: true })
-    .click()
+  await confirmRotation.click()
   await expect(page.getByTestId(secretIds.oneTimeKeyInput)).toHaveValue(
     "sk-rotated-e2e-response-secret",
   )

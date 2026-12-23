@@ -65,6 +65,69 @@ async function openAccountGroupFilterMenu(
 }
 
 describe("AllAccountsGroupFilterMenu", () => {
+  it("reserves other IDs against the complete name and multiplier", async () => {
+    const user = userEvent.setup()
+    const { onExcludedGroupsChange } = renderMenu({
+      availableAccountGroupsByAccountId: { "account-1": ["vip", "Gold (1x)"] },
+      availableAccountGroupOptionsByAccountId: {
+        "account-1": [
+          { name: "vip", displayName: "Gold", ratio: 1 },
+          { name: "Gold (1x)", displayName: "Other", ratio: 2 },
+        ],
+      },
+    })
+    await openAccountGroupFilterMenu(user)
+    await user.click(getAccountSection("Primary Account").getByRole("combobox"))
+    await user.click(
+      await screen.findByRole("option", { name: "vip · Gold (1x)" }),
+    )
+    expect(onExcludedGroupsChange).toHaveBeenCalledWith({
+      "account-1": ["vip"],
+    })
+  })
+
+  it("keeps IDs visible and selectable when the provider swaps group names", async () => {
+    const user = userEvent.setup()
+    const { onExcludedGroupsChange } = renderMenu({
+      availableAccountGroupOptionsByAccountId: {
+        "account-1": [
+          { name: "vip", displayName: "default", ratio: 1 },
+          { name: "default", displayName: "vip", ratio: 2 },
+        ],
+      },
+    })
+    await openAccountGroupFilterMenu(user)
+    await user.click(getAccountSection("Primary Account").getByRole("combobox"))
+    expect(await screen.findByText("default · vip (2x)")).toHaveClass(
+      "wrap-anywhere",
+    )
+    await user.click(screen.getByRole("option", { name: "vip · default (1x)" }))
+    expect(onExcludedGroupsChange).toHaveBeenCalledWith({
+      "account-1": ["vip"],
+    })
+  })
+
+  it("identifies equal account labels and excludes only the chosen group ID", async () => {
+    const user = userEvent.setup()
+    const { onExcludedGroupsChange } = renderMenu({
+      availableAccountGroupOptionsByAccountId: {
+        "account-1": [
+          { name: "vip", displayName: "Gold", ratio: 1 },
+          { name: "default", displayName: "Gold", ratio: 1 },
+        ],
+      },
+    })
+    await openAccountGroupFilterMenu(user)
+    await user.click(getAccountSection("Primary Account").getByRole("combobox"))
+    expect(
+      await screen.findByRole("option", { name: "default · Gold (1x)" }),
+    ).toBeVisible()
+    await user.click(screen.getByRole("option", { name: "vip · Gold (1x)" }))
+    expect(onExcludedGroupsChange).toHaveBeenCalledWith({
+      "account-1": ["vip"],
+    })
+  })
+
   it("renders an empty state and keeps reset disabled when no account has groups", async () => {
     const user = userEvent.setup()
     const { onExcludedGroupsChange } = renderMenu({

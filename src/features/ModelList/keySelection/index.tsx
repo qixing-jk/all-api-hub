@@ -20,21 +20,23 @@ import { ProductAnalyticsScope } from "~/contexts/ProductAnalyticsScopeContext"
 import { useApiCredentialProfileLinks } from "~/features/ApiCredentialProfiles/associations/useApiCredentialProfileLinks"
 import { useApiCredentialProfiles } from "~/features/ApiCredentialProfiles/workspace/useApiCredentialProfiles"
 import { getCredentialProfileForLocator } from "~/features/KeyManagement/associations/credentialAssociations"
-import { resolveGroupDisplayName } from "~/features/ModelList/groups/groupLabels"
+import {
+  distinctModelOptions,
+  resolveGroupDisplayName,
+  visibleOptionLabel,
+} from "~/features/ModelList/groups/groupLabels"
 import {
   MODEL_KEY_CREATE_RESULTS as createResults,
   useModelKeyDialog,
   type ModelKeyDialogCreateResult,
 } from "~/features/ModelList/keySelection/hooks/useModelKeyDialog"
+import { modelKeyName } from "~/features/ModelList/keySelection/modelKeyName"
 import { MODEL_LIST_TEST_IDS } from "~/features/ModelList/testIds"
 import AddTokenDialog from "~/features/TokenProvisioning/creation/AddTokenDialog"
 import { buildOneTimeApiKeyProfileSaveAction } from "~/features/TokenProvisioning/secretDelivery/apiCredentialProfileSaveAction"
 import { OneTimeSecretDialog } from "~/features/TokenProvisioning/secretDelivery/OneTimeSecretDialog"
 import type { AccountKeyCreationResult } from "~/services/accounts/keys/accountKeyCreation"
-import {
-  getDefaultAccountKeyName,
-  getPreferredAccountKeyGroup,
-} from "~/services/accounts/keys/accountKeyNames"
+import { getPreferredAccountKeyGroup } from "~/services/accounts/keys/accountKeyNames"
 import {
   getAccountRuntimeKeyLocator,
   hasUsableAccountRuntimeKeySecret,
@@ -73,19 +75,48 @@ const analyticsResultByCreateResult: Record<
   [createResults.InputRequired]: PRODUCT_ANALYTICS_RESULTS.Skipped,
 }
 
-/**
- * Builds a compact label that disambiguates same-named keys across groups.
- */
-function getCompatibleRuntimeKeyLabel(
-  runtimeKey: AccountRuntimeKey,
-  groupDisplayNames?: Readonly<Record<string, string>>,
+/** Key names and aliases can both contain separators. Reserve the complete unaliased options. */
+function buildKeyOptions(
+  groups: readonly string[],
+  keys: readonly AccountRuntimeKey[],
+  displayNames?: Readonly<Record<string, string>>,
 ) {
-  const groups = runtimeKey.modelAccess.groups
-  return groups?.length
-    ? `${runtimeKey.label} · ${groups
-        .map((group) => resolveGroupDisplayName(group, groupDisplayNames))
-        .join(", ")}`
-    : runtimeKey.label
+  /** Preserve the provider's ID alongside any distinct display name. */
+  function formatGroup(id: string) {
+    const alias = resolveGroupDisplayName(id, displayNames)
+    return alias === id ? id : `${alias} (${id})`
+  }
+  const options = keys.length
+    ? keys.map((key) => {
+        const { id, label, modelAccess } = key
+        const ids = modelAccess.groups
+        return {
+          value: id,
+          identity:
+            "resourceRef" in key ? key.resourceRef.resourceId : key.service,
+          plain: ids?.length ? `${label} · ${ids.join(", ")}` : label,
+          named: ids?.length
+            ? `${label} · ${ids.map(formatGroup).join(", ")}`
+            : label,
+        }
+      })
+    : groups.map((id, index) => ({
+        value: id,
+        plain: id,
+        named: formatGroup(id),
+        identity: index + 1,
+      }))
+
+  const reserved = new Set(
+    options.map(({ plain }) => visibleOptionLabel(plain)),
+  )
+  const candidates = options.map(({ plain, named, value, identity }) => {
+    const visible = visibleOptionLabel(named)
+    const label = reserved.has(visible) ? plain : named
+    reserved.add(visible)
+    return { value, label, collisionLabel: `#${identity} · ${named}` }
+  })
+  return distinctModelOptions(candidates)
 }
 
 /**
@@ -220,6 +251,24 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
     compatibleGroups: props.compatibleGroups,
     onLateCreated: setLateCreation,
   })
+  const keyOptions = useMemo(
+    () =>
+      buildKeyOptions(
+        createGroupOptions,
+        compatibleRuntimeKeys,
+        groupDisplayNames,
+      ),
+    [createGroupOptions, compatibleRuntimeKeys, groupDisplayNames],
+  )
+  const optionList = (
+    <SelectContent>
+      {keyOptions.map(({ value, label }) => (
+        <SelectItem key={value} value={value}>
+          {label}
+        </SelectItem>
+      ))}
+    </SelectContent>
+  )
   const oneTimeSecret = lateCreation?.createdSecret ?? currentOneTimeSecret
   const oneTimeKeySaveAction = oneTimeSecret
     ? buildOneTimeApiKeyProfileSaveAction({
@@ -299,10 +348,7 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
       surfaceId: keyDialogSurface,
       entrypoint: optionsEntrypoint,
     })
-    const result = await createDefaultKey(
-      group,
-      resolveGroupDisplayName(group, groupDisplayNames),
-    )
+    const result = await createDefaultKey(group)
     if (result === createResults.InputRequired) handleOpenAddTokenDialog()
 
     if (result === createResults.Failure) {
@@ -460,26 +506,14 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
                               )}
                             />
                           </SelectTrigger>
-                          <SelectContent>
-                            {createGroupOptions.map((group) => (
-                              <SelectItem key={group} value={group}>
-                                {resolveGroupDisplayName(
-                                  group,
-                                  groupDisplayNames,
-                                )}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
+                          {optionList}
                         </Select>
                       ) : (
                         <div
                           id={createGroupSelectId}
                           className="flex min-h-(--density-control) items-center rounded-md border border-border bg-surface-subtle px-3 text-sm font-medium text-secondary-foreground dark:bg-card dark:text-foreground"
                         >
-                          {resolveGroupDisplayName(
-                            createGroupOptions[0] ?? "",
-                            groupDisplayNames,
-                          )}
+                          {keyOptions[0]?.label}
                         </div>
                       )}
                     </div>
@@ -549,16 +583,7 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
                         placeholder={t("modelList:keyDialog.selectPlaceholder")}
                       />
                     </SelectTrigger>
-                    <SelectContent>
-                      {compatibleRuntimeKeys.map((runtimeKey) => (
-                        <SelectItem key={runtimeKey.id} value={runtimeKey.id}>
-                          {getCompatibleRuntimeKeyLabel(
-                            runtimeKey,
-                            groupDisplayNames,
-                          )}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
+                    {optionList}
                   </Select>
                 </div>
                 {requiresExplicitSelection && selectedRuntimeKeyId === null ? (
@@ -626,9 +651,7 @@ export default function ModelKeyDialog(props: ModelKeyDialogProps) {
         preSelectedAccountId={account.id}
         createPrefill={{
           modelId: "",
-          defaultName: getDefaultAccountKeyName(
-            resolveGroupDisplayName(customCreateGroup, groupDisplayNames),
-          ),
+          defaultName: modelKeyName(account.siteType, customCreateGroup),
           group: customCreateGroup,
           allowedGroups:
             modelEnableGroups === undefined ? undefined : createGroupOptions,

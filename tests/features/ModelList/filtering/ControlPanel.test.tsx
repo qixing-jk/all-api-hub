@@ -1218,6 +1218,27 @@ describe("ControlPanel", () => {
     )
   })
 
+  it("distinguishes colliding single-account filter labels without changing other multipliers", async () => {
+    const user = userEvent.setup()
+    const props = renderControlPanel({
+      selectedGroups: ["default"],
+      availableGroups: ["default", "vip", "other"],
+      singleSourceGroupRatios: { default: 1, other: 2 },
+      singleSourceGroupDisplayNames: {
+        default: "Gold",
+        vip: "Gold (1x)",
+        other: "Gold",
+      },
+    })
+    openFilters()
+    expect(
+      screen.getByRole("checkbox", { name: "default · Gold (1x)" }),
+    ).toBeChecked()
+    expect(screen.getByRole("checkbox", { name: "Gold (2x)" })).toBeVisible()
+    await user.click(screen.getByRole("checkbox", { name: "vip · Gold (1x)" }))
+    expect(props.setSelectedGroups).toHaveBeenCalledWith(["default", "vip"])
+  })
+
   it("shows normalized and zero group ratios without inventing a missing multiplier", async () => {
     const user = userEvent.setup()
     const props = renderControlPanel({

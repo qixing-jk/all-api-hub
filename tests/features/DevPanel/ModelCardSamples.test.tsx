@@ -827,9 +827,16 @@ it("shows four quick choices and lets a developer lock a sixth group then reset"
   const user = userEvent.setup()
   render(<ModelCardSamples samples={["six-groups"]} />)
   const card = within(screen.getByRole("article"))
-  expect(card.getByText(/^\+2 /)).toBeVisible()
+  const choices = within(
+    card.getByRole("group", { name: /modelGroupQuickSelect/ }),
+  )
+  expect(choices.getAllByRole("button", { pressed: false })).toHaveLength(3)
+  expect(choices.getByRole("button", { pressed: true })).toBeVisible()
+  const expand = choices.getByRole("button", {
+    name: /directory.expand.*\(6\)/,
+  })
   expect(card.queryByText(/^express/)).toBeNull()
-  await user.click(card.getByText(/^\+2 /))
+  await user.click(expand)
   await user.click(card.getByText(/^express/))
   const currency = screen.getByRole("combobox", { name: "Price currency" })
   await user.selectOptions(currency, "CNY")

@@ -1,7 +1,11 @@
 import { useTranslation } from "react-i18next"
 
 import { Badge, SearchableSelect } from "~/components/ui"
-import { formatGroupLabelFromRatios } from "~/features/ModelList/groups/groupLabels"
+import {
+  distinctModelOptions,
+  formatGroupLabelFromRatios,
+  resolveGroupDisplayName,
+} from "~/features/ModelList/groups/groupLabels"
 import { cn } from "~/lib/utils"
 import { MODEL_OFFER_SCOPE_KINDS as OFFER_SCOPE } from "~/services/modelPricing/pricingConstants"
 
@@ -36,12 +40,24 @@ export function AccountModelGroupSelect({
   ) => void
 }) {
   const { t } = useTranslation("modelList")
-  const included = groups.filter((group) => !excludedGroups.includes(group))
+  const included = new Set(
+    groups.filter((group) => !excludedGroups.includes(group)),
+  )
   const segmentClass =
     segmented &&
     "h-full rounded-full rounded-s-none border-0 bg-surface-subtle px-2.25 py-0 text-foreground"
-  const [onlyGroup] = included
-  if (included.length === 1 && onlyGroup !== undefined) {
+  const allLabel = `${t("allAccountGroups")} (${included.size})`
+  // A label must not change to the ID of a group the user just excluded.
+  const options = distinctModelOptions(
+    groups.map((group) => ({
+      value: group,
+      alias: resolveGroupDisplayName(group, displayNames),
+      label: formatGroupLabelFromRatios(group, groupRatios, displayNames),
+    })),
+    [allLabel],
+  ).filter(({ value }) => included.has(value))
+  const [onlyGroup] = options
+  if (options.length === 1 && onlyGroup !== undefined) {
     return (
       <Badge
         variant="secondary"
@@ -55,20 +71,17 @@ export function AccountModelGroupSelect({
           total: 1,
         })}
       >
-        <span className="truncate">
-          {formatGroupLabelFromRatios(onlyGroup, groupRatios, displayNames)}
-        </span>
+        <span className="truncate">{onlyGroup.label}</span>
       </Badge>
     )
   }
-  const hasOverride =
-    selectedGroup !== undefined && included.includes(selectedGroup)
-  const selectedCount = hasOverride ? 1 : included.length
-  const activeLabel = hasOverride
-    ? formatGroupLabelFromRatios(selectedGroup, groupRatios, displayNames)
-    : t("allAccountGroups")
+  const selected = options.find(({ value }) => value === selectedGroup)
+  const hasOverride = selected !== undefined
+  const selectedCount = hasOverride ? 1 : included.size
+  const activeLabel = selected?.label ?? t("allAccountGroups")
   return (
     <SearchableSelect
+      wrapOptionLabels
       className={cn(
         "h-auto min-h-0 w-auto max-w-full min-w-0 gap-1 rounded-full border-transparent bg-secondary px-2 py-0.5 text-xs font-medium whitespace-nowrap text-secondary-foreground shadow-none hover:bg-secondary/80 dark:hover:bg-secondary/80 [&_svg]:size-3",
         segmentClass,
@@ -82,27 +95,27 @@ export function AccountModelGroupSelect({
       }
       title={t("modelList:accountGroupFilter.selectedSummary", {
         selected: selectedCount,
-        total: included.length,
+        total: included.size,
       })}
       value={
         hasOverride
           ? `${GROUP_SELECT_VALUES.GROUP_PREFIX}${selectedGroup}`
-          : included.length > 0
+          : included.size > 0
             ? GROUP_SELECT_VALUES.ALL
             : GROUP_SELECT_VALUES.EMPTY
       }
       placeholder={t("modelList:accountGroupFilter.selectedSummary", {
         selected: selectedCount,
-        total: included.length,
+        total: included.size,
       })}
       options={[
         {
           value: GROUP_SELECT_VALUES.ALL,
-          label: `${t("allAccountGroups")} (${included.length})`,
+          label: allLabel,
         },
-        ...included.map((group) => ({
-          value: `${GROUP_SELECT_VALUES.GROUP_PREFIX}${group}`,
-          label: formatGroupLabelFromRatios(group, groupRatios, displayNames),
+        ...options.map(({ value, label }) => ({
+          value: `${GROUP_SELECT_VALUES.GROUP_PREFIX}${value}`,
+          label,
         })),
       ]}
       onChange={(value) => {

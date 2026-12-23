@@ -6,10 +6,14 @@ import {
 } from "~/features/ModelList/pricing/pricingScenarioOptions"
 import {
   MODEL_OFFER_DETAIL_KINDS,
+  readOfferDetails,
   type PublishedModelOffer,
 } from "~/services/modelList/pricingModel"
-import { PRICE_RATE_UNITS } from "~/services/modelPricing/pricingConstants"
-import type { PriceRate } from "~/services/modelPricing/pricingPlan"
+import {
+  PRICE_RATE_UNITS,
+  PRICING_METERS,
+} from "~/services/modelPricing/pricingConstants"
+import type { PriceMeter, PriceRate } from "~/services/modelPricing/pricingPlan"
 import { formatPriceCompact } from "~/services/models/utils/modelPricing"
 import { formatQuotaAmount } from "~/services/quotaAssets/quotaAsset"
 
@@ -45,7 +49,7 @@ export function getScopePresentation(
 ): ScopePresentation {
   const clock = (minute: number) =>
     `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`
-  const facts = (scope.details ?? []).flatMap((detail) => {
+  const facts = readOfferDetails(scope.details).flatMap((detail) => {
     switch (detail.kind) {
       case MODEL_OFFER_DETAIL_KINDS.MEDIAN_TTFT:
         return [
@@ -100,7 +104,9 @@ export function getScopePresentation(
     }
   })
   return {
-    ...(scope.description ? { description: scope.description } : {}),
+    ...(typeof scope.description === "string" && scope.description
+      ? { description: scope.description }
+      : {}),
     facts,
   }
 }
@@ -113,6 +119,15 @@ export function formatScopeDescription(
 ) {
   const { description, facts } = getScopePresentation(scope, t, language)
   return [description, ...facts].filter(Boolean).join(" · ")
+}
+
+/** A zero request placeholder on a token rule is not a separate offer. */
+export function visibleRateEntries(rates: [PriceMeter, PriceRate][]) {
+  if (!rates.some(([, rate]) => rate.unit === PRICE_RATE_UNITS.TOKEN))
+    return rates
+  return rates.filter(
+    ([meter, rate]) => meter !== PRICING_METERS.REQUEST || rate.amount !== 0,
+  )
 }
 
 type UnitLabels = ReturnType<typeof compactPricingRateUnitLabels>

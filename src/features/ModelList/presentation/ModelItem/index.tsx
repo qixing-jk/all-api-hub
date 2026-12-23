@@ -28,7 +28,7 @@ import {
 } from "~/features/ModelList/groups/groupContext"
 import {
   formatGroupLabelFromRatios,
-  optimalGroupTitle,
+  resolveKnownGroupRatio,
 } from "~/features/ModelList/groups/groupLabels"
 import {
   MODEL_LIST_GROUP_SELECTION_SCOPES,
@@ -364,21 +364,25 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
     usesRouteQuoteLayout && canSelect && quotes.groups.length > 1
   const hasGroupChips =
     !!quotes && canSelect && !hasRouteOffer && quotes.groups.length > 1
-  const optimalLabel =
+  const optimalGroup =
     hasGroupChips &&
     showsOptimalGroup &&
     !candidateOnly &&
     effectiveGroup &&
     quotes.groups.includes(effectiveGroup)
-      ? formatGroupLabelFromRatios(
-          effectiveGroup,
-          accountRatios,
-          model.groupDisplayNames,
-        )
+      ? {
+          ratio: resolveKnownGroupRatio(effectiveGroup, accountRatios),
+          allAccounts:
+            groupSelectionScope ===
+            MODEL_LIST_GROUP_SELECTION_SCOPES.ALL_ACCOUNTS,
+          lowest: isLowestPrice,
+        }
       : undefined
   const groupQuoteProps = quotes
     ? {
         ...quotes,
+        groupDisplayNames: model.groupDisplayNames,
+        publishedOffers: model.publishedOffers,
         currentGroup: currentQuoteGroup,
         currentOffer: effectiveOffer,
         currentPrice: routePrice,
@@ -391,18 +395,7 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
         exchangeRate,
         showQuickSwitch: true,
         hasRouteOffer,
-        optimalGroup: optimalLabel
-          ? {
-              label: t("optimalGroup", { group: optimalLabel }),
-              title: optimalGroupTitle(
-                t,
-                optimalLabel,
-                groupSelectionScope ===
-                  MODEL_LIST_GROUP_SELECTION_SCOPES.ALL_ACCOUNTS,
-                isLowestPrice,
-              ),
-            }
-          : undefined,
+        optimalGroup,
         candidateOnly,
         isStartingTier: calculatedPrice.isStartingTier,
         isLowestPrice,
@@ -576,7 +569,7 @@ const ModelItemContent = memo(function ModelItemContent(props: ModelItemProps) {
         effectiveGroup={effectiveGroup}
         isRouteOffer={hasRouteOffer}
         groupRatios={groupRatios}
-        showsOptimalGroup={showsOptimalGroup && !candidateOnly && !optimalLabel}
+        showsOptimalGroup={showsOptimalGroup && !candidateOnly && !optimalGroup}
         groupSelectionScope={groupSelectionScope}
       />
     </div>

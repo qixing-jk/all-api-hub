@@ -20,6 +20,7 @@ import {
   isPublishedQuotaRate,
   MODEL_OFFER_DETAIL_KINDS,
   MODEL_UNAVAILABLE_PRICE_REASONS,
+  readOfferDetails,
   type ModelPricePrecisionKind,
 } from "~/services/modelList/pricingModel"
 import { resolveCanonicalPricingPlan } from "~/services/modelPricing/canonicalPricingPlan"
@@ -97,7 +98,7 @@ export function projectOfferPrice(
   // in settlement, but don't use it as the starting price of an output.
   const schedule =
     scope?.kind === OFFER_SCOPE.ROUTE &&
-    scope.details?.some(
+    readOfferDetails(scope.details).some(
       (detail) => detail.kind === MODEL_OFFER_DETAIL_KINDS.EXCESS_INPUT_IMAGE,
     )
       ? published.filter(

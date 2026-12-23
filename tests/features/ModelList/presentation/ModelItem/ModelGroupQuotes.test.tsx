@@ -21,6 +21,7 @@ import enModelList from "~/locales/en/modelList.json"
 import {
   MODEL_PRICING_BILLING_TYPES as BILLING,
   MODEL_OFFER_DETAIL_KINDS,
+  type ModelOfferScopeDetail,
 } from "~/services/modelList/pricingModel"
 import {
   MODEL_OFFER_SCOPE_KINDS as OFFER_SCOPE,
@@ -103,6 +104,105 @@ function rates(
 }
 
 describe("ModelGroupQuotes", () => {
+  it("reserves IDs outside the preview without pricing every group", async () => {
+    const groups = ["first", "two", "three", "four", "five", "last"]
+    const names: Record<string, string> = {
+      first: "last",
+      two: "Special",
+      last: "Special",
+    }
+    const rows: ModelOfferPrice[] = groups.map((id) => ({
+      offer: {
+        scope: {
+          kind: OFFER_SCOPE.GROUP,
+          id,
+          label: names[id] ?? id,
+        },
+      },
+      price: { quote: quote(1) },
+    }))
+    const user = userEvent.setup()
+    const readRows = vi.fn((limit?: number) => rowsFor(rows.slice(0, limit))())
+    render(
+      <ModelGroupQuotes
+        groups={groups}
+        groupDisplayNames={names}
+        currentGroup="first"
+        currentOffer={rows[0]!.offer}
+        readRows={readRows}
+        showQuickSwitch
+        onSelect={vi.fn()}
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    expect(readRows.mock.calls).toEqual([[5]])
+    expect(screen.getByRole("button", { name: /^two · Special/ })).toBeVisible()
+    expect(
+      screen.getByRole("button", { name: /^first · last/, pressed: true }),
+    ).toBeVisible()
+    await user.click(screen.getByRole("button", { name: /directory.expand/ }))
+    expect(screen.getByRole("button", { name: /^two · Special/ })).toBeVisible()
+    expect(
+      screen.getByRole("button", { name: /^first · last/, pressed: true }),
+    ).toBeVisible()
+  })
+
+  it("copies the original ID for an aliased choice in a short group list", async () => {
+    const user = userEvent.setup()
+    const groups = ["basic", "plus"]
+    const rows: ModelOfferPrice[] = groups.map((id) => ({
+      offer: {
+        scope: {
+          kind: OFFER_SCOPE.GROUP,
+          id,
+          label: id === "basic" ? "Basic tier" : id,
+        },
+      },
+      price: { quote: quote(1) },
+    }))
+    render(
+      <ModelGroupQuotes
+        groups={groups}
+        currentGroup="basic"
+        currentOffer={rows[0]!.offer}
+        readRows={rowsFor(rows)}
+        showQuickSwitch
+        onSelect={vi.fn()}
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    await user.click(screen.getByRole("button", { name: /directory.copy/ }))
+    expect(await navigator.clipboard.readText()).toBe("basic")
+  })
+
+  it("distinguishes same-name group quotes in both shortcuts and price details", async () => {
+    const groups = ["default", "vip"]
+    const rows: ModelOfferPrice[] = groups.map((id) => ({
+      offer: {
+        scope: { kind: OFFER_SCOPE.GROUP, id, label: "Gold" },
+        multiplier: 1,
+      },
+      price: { quote: quote(1) },
+    }))
+    const onSelect = vi.fn()
+    const user = userEvent.setup()
+    render(
+      <ModelGroupQuotes
+        groups={groups}
+        currentGroup="default"
+        currentOffer={rows[0]!.offer}
+        readRows={rowsFor(rows)}
+        showQuickSwitch
+        expanded
+        onSelect={onSelect}
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    await user.click(screen.getByRole("button", { name: /^vip · Gold/ }))
+    expect(onSelect).toHaveBeenCalledWith("vip")
+    expect(screen.getAllByText(/default · Gold/).length).toBeGreaterThan(1)
+  })
+
   it("compares rates per token and per million without changing the displayed units", () => {
     const rows: ModelOfferPrice[] = ["Base", "Other"].map((id, index) => ({
       ...routeOffer(id),
@@ -847,6 +947,354 @@ describe("ModelGroupQuotes", () => {
     expect(onSelect).toHaveBeenCalledWith("Paid")
   })
 
+  it("keeps fallback pricing and searchable routes before an offer is selected", async () => {
+    const user = userEvent.setup()
+    const onSelect = vi.fn()
+    const id = "route-with-a-long-original-identifier"
+    const rows = ["A", "B", "C", "D", id].map((name) => routeOffer(name))
+    render(
+      <ModelGroupQuotes
+        groups={rows.map(({ offer }) => offer.scope.id)}
+        hasRouteOffer
+        fallbackPricing={<span>Pending quote</span>}
+        readRows={rowsFor(rows)}
+        onSelect={onSelect}
+        showQuickSwitch
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    expect(screen.getByText("Pending quote")).toBeVisible()
+    await user.click(screen.getByRole("button", { name: /directory.search/ }))
+    const search = screen.getByRole("searchbox")
+    expect(search).toHaveFocus()
+    await user.type(search, "original")
+    const row = within(screen.getByRole("group", { name: id }))
+    expect(row.getByText("route-with-a…tifier")).toBeVisible()
+    await user.click(row.getByRole("button", { pressed: false }))
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith(id)
+  })
+
+  it("distinguishes equal group prices from the lowest price after expanding", async () => {
+    const user = userEvent.setup()
+    const groups = ["Base", "Equal", "Premium", "Plus", "Cheaper"]
+    const rows = groups.map((id, index) => ({
+      offer: { scope: { kind: OFFER_SCOPE.GROUP, id, label: id } },
+      price: { quote: quote([2, 2, 3, 4, 1][index]!) },
+    }))
+    render(
+      <ModelGroupQuotes
+        groups={groups}
+        currentGroup="Base"
+        currentOffer={rows[0]!.offer}
+        readRows={rowsFor(rows)}
+        onSelect={vi.fn()}
+        showQuickSwitch
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    expect(
+      screen.getByRole("button", { name: /Equal.*samePrice/ }),
+    ).toBeVisible()
+    expect(screen.queryByText(/groupQuotes.lowest/)).toBeNull()
+    await user.click(screen.getByRole("button", { name: /directory.expand/ }))
+    expect(
+      screen.getByRole("button", { name: /Cheaper.*lowest/ }),
+    ).toBeVisible()
+  })
+
+  function renderFactRoutes(
+    details: ModelOfferScopeDetail[][],
+    fifthScope?: { description: string; label: string },
+  ) {
+    const onSelect = vi.fn()
+    const groups = details.map((_, index) => "route-" + (index + 1))
+    const rows = groups.map((id, index) => ({
+      offer: {
+        scope: {
+          kind: OFFER_SCOPE.ROUTE,
+          id,
+          label: id,
+          details: details[index],
+          ...(index === 4 && fifthScope),
+        },
+        billingType: BILLING.TOKEN,
+      },
+      price: { publishedPricing },
+    }))
+    render(
+      <ModelGroupQuotes
+        groups={groups}
+        currentOffer={rows[0]!.offer}
+        publishedOffers={rows.map(({ offer }) => offer)}
+        readRows={(limit) => rowsFor(rows.slice(0, limit))()}
+        onSelect={onSelect}
+        showQuickSwitch
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+
+    return onSelect
+  }
+
+  it("keeps a short route list usable with malformed native metric details", async () => {
+    const user = userEvent.setup()
+    const nativeDetails = [
+      [null, { kind: MODEL_OFFER_DETAIL_KINDS.CACHE_HIT_RATE, percent: 0 }],
+      { kind: MODEL_OFFER_DETAIL_KINDS.MEDIAN_TTFT },
+      [
+        {
+          kind: MODEL_OFFER_DETAIL_KINDS.MEDIAN_TTFT,
+          milliseconds: { toString: null },
+        },
+      ],
+    ] as unknown as ModelOfferScopeDetail[][]
+    const onSelect = renderFactRoutes(nativeDetails)
+    expect(screen.getByRole("group", { name: "route-1" })).toHaveTextContent(
+      "0%",
+    )
+    expect(screen.queryByText(/medianTtft/)).toBeNull()
+    await user.click(screen.getByRole("button", { name: "route-3" }))
+    expect(onSelect).toHaveBeenCalledWith("route-3")
+  })
+
+  it.each(["latency", "hit"] as const)(
+    "omits invalid %s in the fifth preview row and counts only usable metrics beyond it",
+    async (invalid) => {
+      const user = userEvent.setup()
+      const bad = { toString: null } as unknown as number
+      const metrics = (
+        milliseconds: number,
+        percent: number,
+      ): ModelOfferScopeDetail[] => [
+        { kind: MODEL_OFFER_DETAIL_KINDS.MEDIAN_TTFT, milliseconds },
+        { kind: MODEL_OFFER_DETAIL_KINDS.CACHE_HIT_RATE, percent },
+      ]
+      const details = [
+        metrics(0, 100),
+        [],
+        [],
+        [],
+        invalid === "latency" ? metrics(bad, 0) : metrics(125, bad),
+        metrics(-1, 101),
+        metrics(Infinity, -1),
+        metrics(80, 10),
+      ]
+      const onSelect = renderFactRoutes(details)
+      expect(
+        screen.getAllByRole("definition").map((el) => el.textContent),
+      ).toEqual(["0 ms", "100%"])
+      const coverage = { name: /directory.coverage.*3\/8/ }
+      expect(screen.getByRole("button", coverage)).toBeVisible()
+      await user.click(screen.getByRole("button", { name: /directory.expand/ }))
+      expect(screen.getByRole("button", coverage)).toBeVisible()
+      const fifth = within(screen.getByRole("group", { name: "route-5" }))
+      expect(fifth.getByText(/\$0.2500/)).toBeVisible()
+      expect(fifth.getByTitle(/medianTtft/)).toHaveTextContent(
+        invalid === "latency" ? "—" : "125 ms",
+      )
+      expect(fifth.getByTitle(/cacheHitRate/)).toHaveTextContent(
+        invalid === "hit" ? "—" : "0%",
+      )
+      await user.click(fifth.getByRole("button", { name: "route-5" }))
+      expect(onSelect).toHaveBeenCalledWith("route-5")
+    },
+  )
+
+  it("keeps prices, selection and valid facts when the fifth route has malformed terms", async () => {
+    const user = userEvent.setup()
+    const kinds = MODEL_OFFER_DETAIL_KINDS
+    const video = { kind: kinds.REFERENCE_VIDEO, currency: CURRENCIES.USD }
+    const peak = {
+      kind: kinds.PEAK_WINDOW,
+      timeZone: "Asia/Shanghai",
+      days: [1],
+      windows: [{ startMinute: 540, endMinute: 720 }],
+    }
+    const malformed = [
+      { ...video, rates: {} },
+      { ...video, rates: [null] },
+      { ...video, rates: [{ label: "HD", amount: {} }] },
+      { ...peak, days: [1e15] },
+      { ...peak, windows: [null] },
+      { ...peak, windows: [{ startMinute: 1, endMinute: {} }] },
+      { kind: kinds.EXCESS_INPUT_IMAGE, currency: CURRENCIES.USD, amount: {} },
+      { kind: kinds.DISCOUNT, percent: {} },
+      { kind: kinds.FREE_INPUT_IMAGES, count: {} },
+      { kind: kinds.CUSTOM_BADGE, text: {} },
+      { kind: "unsupported" },
+    ] as unknown as ModelOfferScopeDetail[]
+    const onSelect = renderFactRoutes(
+      [
+        [],
+        [],
+        [],
+        [],
+        [
+          ...malformed,
+          { kind: kinds.CUSTOM_BADGE, text: "Special route" },
+          { kind: kinds.CACHE_HIT_RATE, percent: 0 },
+        ],
+      ],
+      { description: {} as unknown as string, label: {} as unknown as string },
+    )
+    await user.click(screen.getByRole("button", { name: /directory.expand/ }))
+    const fifth = within(screen.getByRole("group", { name: "route-5" }))
+    expect(fifth.getByText("Special route")).toBeVisible()
+    expect(fifth.getByText(/\$0.2500/)).toBeVisible()
+    expect(fifth.getByTitle(/cacheHitRate/)).toHaveTextContent("0%")
+    expect(
+      fifth.queryByText(
+        /groupQuotes\.(referenceVideo|peakWindow|excessInputImage|discount|freeInputImages)/,
+      ),
+    ).toBeNull()
+    await user.click(fifth.getByRole("button", { name: "route-5" }))
+    expect(onSelect).toHaveBeenCalledWith("route-5")
+  })
+
+  function renderRouteTiming(windowSeconds: number, computedAtSeconds: number) {
+    const user = userEvent.setup()
+    const onSelect = vi.fn()
+    const first = routeOffer("A", { publishedPricing })
+    const active = {
+      scope: {
+        ...first.offer.scope,
+        details: [
+          {
+            kind: MODEL_OFFER_DETAIL_KINDS.CACHE_HIT_RATE,
+            percent: 0,
+            windowSeconds,
+            computedAtSeconds,
+          },
+        ],
+      },
+    }
+    const rows = [
+      { ...first, offer: active },
+      ...["B", "C", "D", "E"].map((id) => routeOffer(id, { publishedPricing })),
+    ] satisfies ModelOfferPrice[]
+    render(
+      <ModelGroupQuotes
+        groups={rows.map(({ offer }) => offer.scope.id)}
+        currentOffer={active}
+        readRows={rowsFor(rows)}
+        onSelect={onSelect}
+        showQuickSwitch
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+
+    const selected = within(screen.getByRole("group", { name: "A" }))
+    expect(selected.getByText("0%")).toBeVisible()
+    expect(selected.getByText(/\$0.2500/)).toBeVisible()
+    return async () => {
+      await user.click(screen.getByRole("button", { name: "B" }))
+      expect(onSelect).toHaveBeenCalledWith("B")
+    }
+  }
+
+  it.each([1e15, 0, -1])(
+    "keeps route rates and controls usable without an invalid update time (%s)",
+    async (computedAtSeconds) => {
+      const switchRoute = renderRouteTiming(90, computedAtSeconds)
+      expect(screen.queryByRole("time")).toBeNull()
+      expect(
+        screen.getByTitle(/directory.window/).parentElement,
+      ).toHaveTextContent(/^90 sec$/)
+      await switchRoute()
+    },
+  )
+
+  it.each([0, -1, Infinity, { toString: null } as unknown as number])(
+    "ignores an invalid cache window but keeps the update time (case %#)",
+    async (windowSeconds) => {
+      const switchRoute = renderRouteTiming(windowSeconds, 1797879551)
+      expect(screen.queryByTitle(/directory.window/)).toBeNull()
+      const time = screen.getByRole("time")
+      expect(time).toHaveAttribute(
+        "datetime",
+        new Date(1797879551000).toISOString(),
+      )
+      expect(time.parentElement?.textContent).toBe(time.textContent)
+      await switchRoute()
+    },
+  )
+
+  it("keeps mismatched meters and sub-hour windows visible in the route directory", async () => {
+    const user = userEvent.setup()
+    const onSelect = vi.fn()
+    const short = routeOffer("Short", { publishedPricing })
+    const active = {
+      ...short.offer,
+      scope: {
+        ...short.offer.scope,
+        details: [
+          {
+            kind: MODEL_OFFER_DETAIL_KINDS.CACHE_HIT_RATE,
+            percent: 80,
+            windowSeconds: 90,
+          },
+        ],
+      },
+    }
+    const rows = [
+      {
+        ...short,
+        offer: active,
+        publishedUnitPrices: [
+          {
+            meter: "output",
+            unit: "token",
+            asset: { kind: "currency", code: "USD" },
+            amount: 3,
+            per: 1_000_000,
+            condition: "Off peak",
+          },
+        ],
+      },
+      {
+        ...routeOffer("Long"),
+        quotaPricing: {
+          unit: {
+            id: "points",
+            label: "points",
+            displayLabel: "points",
+            displayScale: 1,
+          },
+          rates: {
+            input: { amount: 1, per: 1_000_000 },
+            output: { amount: 2, per: 1_000_000 },
+            cacheRead: { amount: 3, per: 1_000_000 },
+          },
+          adjustments: [],
+          comparisonScope: "unit",
+          rounding: "none",
+        },
+      },
+      ...["B", "C", "D"].map((name) => routeOffer(name, rates(1, 2))),
+    ] satisfies ModelOfferPrice[]
+    render(
+      <ModelGroupQuotes
+        groups={rows.map(({ offer }) => offer.scope.id)}
+        currentOffer={active}
+        readRows={rowsFor(rows)}
+        onSelect={onSelect}
+        showQuickSwitch
+      />,
+      { withUserPreferencesProvider: false, withThemeProvider: false },
+    )
+    expect(screen.getByTitle(/directory.window/)).toHaveTextContent("90 sec")
+    expect(screen.getByText("Off peak")).toBeVisible()
+    await user.click(
+      screen.getByRole("button", { name: "Short", pressed: true }),
+    )
+    expect(onSelect).not.toHaveBeenCalled()
+    await user.click(screen.getByRole("button", { name: /directory.expand/ }))
+    const shortRow = within(screen.getByRole("group", { name: "Short" }))
+    const longRow = within(screen.getByRole("group", { name: "Long" }))
+    expect(shortRow.getAllByText(/\$0.2500/)).toHaveLength(1)
+    expect(longRow.getAllByText(/points\/M/)).toHaveLength(3)
+  })
+
   it("reveals previews for hidden routes and only ranks a complete list", async () => {
     const user = userEvent.setup()
     const rows = [1, 2, 3, 4, 0].map((amount, index) =>
@@ -863,8 +1311,8 @@ describe("ModelGroupQuotes", () => {
       { withUserPreferencesProvider: false, withThemeProvider: false },
     )
     expect(screen.queryByText(/groupQuotes.lowest/)).toBeNull()
-    expect(screen.queryByText("Option 4")).toBeNull()
-    await user.click(screen.getByRole("button", { name: /disclosure.expand/ }))
+    expect(screen.queryByRole("button", { name: "Option 4" })).toBeNull()
+    await user.click(screen.getByRole("button", { name: /directory.expand/ }))
     const last = screen.getByRole("group", { name: "Option 4" })
     expect(last).toHaveTextContent("groupQuotes.lowest")
     await user.click(within(last).getByText("-100%"))
@@ -873,7 +1321,7 @@ describe("ModelGroupQuotes", () => {
     await user.click(
       screen.getByRole("button", { name: /disclosure.collapse/ }),
     )
-    expect(screen.queryByText("Option 4")).toBeNull()
+    expect(screen.queryByRole("button", { name: "Option 4" })).toBeNull()
   })
 
   it("explains opposing changes, the lowest marker, and omitted meters in the preview", async () => {
@@ -948,8 +1396,10 @@ describe("ModelGroupQuotes", () => {
       { withUserPreferencesProvider: false, withThemeProvider: false },
     )
     const row = (name: string) => screen.getByRole("group", { name })
-    expect(row("Base")).not.toHaveTextContent("$")
-    expect(row("Premium")).not.toHaveTextContent("$")
+    const user = userEvent.setup()
+    await user.click(screen.getByRole("button", { name: /directory.expand/ }))
+    expect(row("Base")).toHaveTextContent("$10.00/M")
+    expect(row("Premium")).toHaveTextContent("$18.00/M")
     expect(row("Premium")).toHaveTextContent("+44%~+80%")
     expect(row("Uniform")).toHaveTextContent("-38%")
     expect(row("Uniform")).not.toHaveTextContent("-37%")
@@ -958,7 +1408,6 @@ describe("ModelGroupQuotes", () => {
     expect(row("Missing")).toHaveTextContent("groupQuotes.noQuote")
     expect(row("Call")).not.toHaveTextContent("%")
     expect(row("Equal")).toHaveTextContent("groupQuotes.samePrice")
-    const user = userEvent.setup()
     await user.click(screen.getByText("+44%~+80%"))
     const details = screen.getByRole("dialog")
     expect(details).toHaveTextContent(
@@ -1097,6 +1546,9 @@ describe("ModelGroupQuotes", () => {
     )
     const row = (index: number) =>
       screen.getByRole("group", { name: new RegExp("^Rate " + index) })
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: /directory.expand/ }))
     expect.soft(row(1)).toHaveTextContent("+<1%")
     expect.soft(row(2)).toHaveTextContent("-<1%")
     await userEvent.setup().click(within(row(3)).getByText("-100%"))

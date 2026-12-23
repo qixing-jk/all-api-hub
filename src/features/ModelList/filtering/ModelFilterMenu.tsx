@@ -111,6 +111,7 @@ export function ModelFilterMenu({
             <CompactMultiSelect
               aria-label={hasPublishedGroups ? groupFilterLabel : undefined}
               options={groupOptions}
+              wrapOptionLabels
               selected={selectedGroups}
               onChange={handleGroupSelectionChange}
               size="default"

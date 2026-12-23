@@ -20,7 +20,7 @@ import {
 
 const PREVIEW_DELAY_MS = 150
 
-type LedgerRow = RouteComparison & {
+export type LedgerRow = RouteComparison & {
   entries: {
     key: PriceMeter | typeof ROUTE_QUOTE_KEY
     label?: string
@@ -145,7 +145,7 @@ export function ModelRouteLedger({
 }
 
 /** Keep preview and pin actions independent of the row's selection button. */
-function RouteComparisonBadge({
+export function RouteComparisonBadge({
   route,
   currentLabel,
   t,
@@ -155,6 +155,7 @@ function RouteComparisonBadge({
   t: TFunction<"modelList">
 }) {
   const { scope, entries, text, tone } = route
+  const rangeBreak = text.indexOf("~") + 1
   const Icon = route.mixed ? ArrowDownUp : Info
   const label = [
     t("modelList:groupQuotes.compareRoutes"),
@@ -186,7 +187,15 @@ function RouteComparisonBadge({
                 "bg-success-soft text-success-text",
             )}
           >
-            {text}
+            {rangeBreak ? (
+              <span className="wrap-normal">
+                {text.slice(0, rangeBreak)}
+                <wbr />
+                {text.slice(rangeBreak)}
+              </span>
+            ) : (
+              text
+            )}
             <Icon aria-hidden="true" className="size-3 shrink-0" />
           </span>
         </button>

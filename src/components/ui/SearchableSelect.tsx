@@ -125,6 +125,8 @@ export interface SearchableSelectProps extends Omit<
   listClassName?: string
   /** Optional dropdown sizing and appearance, independent of the trigger. */
   contentClassName?: string
+  /** Show the complete label in dropdown rows while keeping the trigger compact. */
+  wrapOptionLabels?: boolean
 
   /**
    * Optional stable test id resolver for option rows.
@@ -167,6 +169,7 @@ export const SearchableSelect = React.forwardRef<
     portalContainer,
     listClassName,
     contentClassName,
+    wrapOptionLabels = false,
     getOptionTestId,
     searchInputTestId,
     className,
@@ -344,7 +347,14 @@ export const SearchableSelect = React.forwardRef<
                       setResolvedOpen(false)
                     }}
                   >
-                    <span className="min-w-0 flex-1 truncate">
+                    <span
+                      className={cn(
+                        "min-w-0 flex-1",
+                        wrapOptionLabels
+                          ? "wrap-anywhere whitespace-normal"
+                          : "truncate",
+                      )}
+                    >
                       {option.label}
                     </span>
                     {option.suffix}

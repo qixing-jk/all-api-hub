@@ -19,6 +19,7 @@ import {
   AccountKeyResourceError,
   ACCOUNT_KEY_DEFAULT_CREATION_POLICIES as creationPolicies,
 } from "~/services/apiAdapters/contracts/accountKeyResource"
+import { createPointsKeyEditor } from "~/services/apiAdapters/newApi/keys/qulinkEditor"
 import {
   PRODUCT_ANALYTICS_ACTION_IDS,
   PRODUCT_ANALYTICS_ENTRYPOINTS,
@@ -165,10 +166,13 @@ vi.mock("~/features/TokenProvisioning/creation/AddTokenDialog", () => ({
     createPrefill,
   }: {
     isOpen: boolean
-    createPrefill: { allowedGroups?: string[] }
+    createPrefill: { allowedGroups?: string[]; defaultName?: string }
   }) =>
     isOpen ? (
-      <div data-groups={createPrefill.allowedGroups?.join(",")}>
+      <div
+        data-groups={createPrefill.allowedGroups?.join(",")}
+        data-name={createPrefill.defaultName}
+      >
         Native key editor
       </div>
     ) : null,
@@ -535,6 +539,320 @@ describe("ModelKeyDialog", () => {
 
     expect(screen.getByText("shared key · default")).toBeInTheDocument()
     expect(screen.getByText("shared key · vip")).toBeInTheDocument()
+  })
+
+  it("distinguishes same-named keys even when one group alias matches another ID", async () => {
+    fetchAccountTokensMock.mockResolvedValueOnce([
+      { ...TOKEN, id: 1, name: "shared key", group: "default" },
+      { ...TOKEN, id: 2, name: "shared key", group: "vip" },
+    ])
+    const user = userEvent.setup()
+    render(
+      <ModelKeyDialog
+        isOpen
+        onClose={() => {}}
+        account={ACCOUNT}
+        modelId="gpt-4"
+        modelEnableGroups={["default", "vip"]}
+        groupDisplayNames={{ default: "vip" }}
+      />,
+    )
+    await user.click(await screen.findByRole("combobox"))
+    expect(
+      screen.getByRole("option", { name: "shared key · vip (default)" }),
+    ).toBeVisible()
+    expect(
+      screen.getByRole("option", { name: "shared key · vip" }),
+    ).toBeVisible()
+  })
+
+  it("uses the selected ID for both automatic and custom key name hints", async () => {
+    fetchAccountTokensMock.mockResolvedValueOnce([])
+    prepareCreationMock.mockResolvedValueOnce({ kind: "input-required" })
+    const user = userEvent.setup()
+    render(
+      <ModelKeyDialog
+        isOpen
+        onClose={() => {}}
+        account={ACCOUNT}
+        modelId="gpt-4"
+        modelEnableGroups={["standard", "premium"]}
+        groupDisplayNames={{ standard: "premium", premium: "standard" }}
+      />,
+    )
+    await user.click(await screen.findByRole("combobox"))
+    await user.click(screen.getByRole("option", { name: "standard (premium)" }))
+    await user.click(
+      screen.getByRole("button", { name: "modelList:keyDialog.createKey" }),
+    )
+    expect(await screen.findByText("Native key editor")).toHaveAttribute(
+      "data-name",
+      "premium group (auto)",
+    )
+    expect(prepareCreationMock).toHaveBeenCalledWith(
+      ACCOUNT,
+      expect.objectContaining({
+        intent: expect.objectContaining({
+          nameHint: "premium group (auto)",
+          preferredGroup: "premium",
+        }),
+      }),
+    )
+  })
+
+  it.each(["🟢".repeat(27), "route-" + "🟢".repeat(40) + "-end"])(
+    "keeps Qulink default and custom name hints within the native limit for route %s",
+    async (id) => {
+      fetchAccountTokensMock.mockResolvedValueOnce([])
+      prepareCreationMock.mockResolvedValueOnce({ kind: "input-required" })
+      const user = userEvent.setup()
+      render(
+        <ModelKeyDialog
+          isOpen
+          onClose={() => {}}
+          account={pointsAccount}
+          modelId="gpt-4"
+          modelEnableGroups={[id]}
+          groupDisplayNames={{ [id]: "Alpha" }}
+        />,
+      )
+      await user.click(
+        await screen.findByRole("button", {
+          name: "modelList:keyDialog.createKey",
+        }),
+      )
+      const editorView = await screen.findByText("Native key editor")
+      const { intent } = prepareCreationMock.mock.calls[0]![1]
+      expect(intent.preferredGroup).toBe(id)
+      expect(editorView).toHaveAttribute("data-name", intent.nameHint)
+      expect([...intent.nameHint]).toHaveLength(40)
+      expect(intent.nameHint).toBe(
+        id.startsWith("route-")
+          ? "route-" +
+              "🟢".repeat(7) +
+              "…" +
+              "🟢".repeat(9) +
+              "-end group (auto)"
+          : id + " group (auto)",
+      )
+      const editor = createPointsKeyEditor(
+        {
+          maxPoints: 100,
+          routes: [
+            { id, asset: "free", public_code: "Alpha", models: ["gpt-4"] },
+          ],
+        },
+        intent,
+      )
+      expect(editor.validate(editor.initialValues)).toEqual({ valid: true })
+      expect(editor.buildCommand(editor.initialValues)).toMatchObject({
+        routeChoice: id,
+        name: intent.nameHint,
+      })
+      expect(
+        editor.validate({ ...editor.initialValues, name: "🟢".repeat(41) }),
+      ).toMatchObject({ valid: false })
+    },
+  )
+
+  it("shows the original ID for duplicate aliases and creates in the chosen group", async () => {
+    fetchAccountTokensMock.mockResolvedValueOnce([])
+    prepareCreationMock.mockResolvedValueOnce({ kind: "input-required" })
+    const user = userEvent.setup()
+    render(
+      <ModelKeyDialog
+        isOpen
+        onClose={() => {}}
+        account={ACCOUNT}
+        modelId="gpt-4"
+        modelEnableGroups={["default", "vip"]}
+        groupDisplayNames={{ default: "Shared", vip: "Shared" }}
+      />,
+    )
+    const picker = await screen.findByRole("combobox")
+    await user.click(picker)
+    expect(
+      screen.getByRole("option", { name: "Shared (default)" }),
+    ).toBeVisible()
+    await user.click(screen.getByRole("option", { name: "Shared (vip)" }))
+    expect(picker).toHaveTextContent("Shared (vip)")
+    await user.click(
+      screen.getByRole("button", { name: "modelList:keyDialog.createKey" }),
+    )
+    expect(prepareCreationMock).toHaveBeenCalledWith(
+      ACCOUNT,
+      expect.objectContaining({
+        intent: expect.objectContaining({ preferredGroup: "vip" }),
+      }),
+    )
+  })
+
+  it.each([false, true])(
+    "reserves literal group IDs before appending IDs to aliases (existing keys: %s)",
+    async (existing) => {
+      const groups = [
+        "default",
+        "vip (default)",
+        "other",
+        "one",
+        "Gold  (one)",
+        "two",
+        "Gold\u200b (two)",
+      ]
+      fetchAccountTokensMock.mockResolvedValueOnce(
+        existing
+          ? groups.map((group, i) => ({
+              ...TOKEN,
+              id: i + 1,
+              name: "same",
+              group,
+            }))
+          : [],
+      )
+      const user = userEvent.setup()
+      render(
+        <ModelKeyDialog
+          isOpen
+          onClose={() => {}}
+          account={ACCOUNT}
+          modelId="gpt-4"
+          modelEnableGroups={groups}
+          groupDisplayNames={{
+            default: "vip",
+            other: "Standard",
+            one: "Gold",
+            two: "Gold",
+          }}
+        />,
+      )
+      await user.click(await screen.findByRole("combobox"))
+      const prefix = existing ? "same · " : ""
+      for (const label of [
+        "default",
+        "vip (default)",
+        "Standard (other)",
+        "one",
+        "Gold (one)",
+        "two",
+        "Gold\u200b (two)",
+      ]) {
+        expect(
+          screen.getByRole("option", { name: prefix + label }),
+        ).toBeVisible()
+      }
+      if (!existing) {
+        prepareCreationMock.mockResolvedValueOnce({ kind: "input-required" })
+        await user.click(screen.getByRole("option", { name: "Gold (one)" }))
+        await user.click(
+          screen.getByRole("button", { name: "modelList:keyDialog.createKey" }),
+        )
+        expect(prepareCreationMock).toHaveBeenCalledWith(
+          ACCOUNT,
+          expect.objectContaining({
+            intent: expect.objectContaining({ preferredGroup: "Gold  (one)" }),
+          }),
+        )
+      }
+    },
+  )
+
+  it("disambiguates the complete key label when an alias includes the key separator", async () => {
+    fetchAccountTokensMock.mockResolvedValueOnce([
+      { ...TOKEN, id: 1, name: "Client", group: "default", key: "sk-first" },
+      {
+        ...TOKEN,
+        id: 2,
+        name: "Client · Pro",
+        group: "vip (default)",
+        key: "sk-second",
+      },
+    ])
+    const user = userEvent.setup()
+    const writeText = vi
+      .spyOn(navigator.clipboard, "writeText")
+      .mockResolvedValue(undefined)
+    render(
+      <ModelKeyDialog
+        isOpen
+        onClose={() => {}}
+        account={ACCOUNT}
+        modelId="gpt-4"
+        modelEnableGroups={["default", "vip (default)"]}
+        groupDisplayNames={{ default: "Pro · vip" }}
+      />,
+    )
+    await user.click(await screen.findByRole("combobox"))
+    expect(
+      screen.getByRole("option", { name: "Client · default" }),
+    ).toBeVisible()
+    await user.click(
+      screen.getByRole("option", { name: "Client · Pro · vip (default)" }),
+    )
+    await user.click(
+      screen.getByRole("button", { name: "common:actions.copyKey" }),
+    )
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("sk-second"))
+  })
+
+  it("identifies keys when even their unaliased labels collide", async () => {
+    fetchAccountTokensMock.mockResolvedValueOnce([
+      { ...TOKEN, id: 31, name: "A", group: "x · y", key: "sk-first" },
+      { ...TOKEN, id: 42, name: "A · x", group: "y", key: "sk-second" },
+      { ...TOKEN, id: 53, name: "A · B", group: "C (x · y)" },
+    ])
+    const user = userEvent.setup()
+    const writeText = vi
+      .spyOn(navigator.clipboard, "writeText")
+      .mockResolvedValue(undefined)
+    render(
+      <ModelKeyDialog
+        isOpen
+        onClose={() => {}}
+        account={ACCOUNT}
+        modelId="gpt-4"
+        modelEnableGroups={["x · y", "y", "C (x · y)"]}
+        groupDisplayNames={{ "x · y": "B · C", "C (x · y)": "D" }}
+      />,
+    )
+    await user.click(await screen.findByRole("combobox"))
+    expect(
+      screen.getByRole("option", { name: "#31 · A · B · C (x · y)" }),
+    ).toBeVisible()
+    await user.click(screen.getByRole("option", { name: "#42 · A · x · y" }))
+    await user.click(
+      screen.getByRole("button", { name: "common:actions.copyKey" }),
+    )
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("sk-second"))
+  })
+
+  it("distinguishes visually identical group IDs without aliases and keeps the selected ID", async () => {
+    fetchAccountTokensMock.mockResolvedValueOnce([])
+    prepareCreationMock.mockResolvedValueOnce({ kind: "input-required" })
+    const user = userEvent.setup()
+    render(
+      <ModelKeyDialog
+        isOpen
+        onClose={() => {}}
+        account={ACCOUNT}
+        modelId="gpt-4"
+        modelEnableGroups={["default", "de\u200bfault", "#1 · default"]}
+      />,
+    )
+    await user.click(await screen.findByRole("combobox"))
+    const labels = screen
+      .getAllByRole("option")
+      .map((option) => option.textContent?.replaceAll("\u200b", ""))
+    expect(new Set(labels).size).toBe(3)
+    await user.click(screen.getByRole("option", { name: "#2 · de\u200bfault" }))
+    await user.click(
+      screen.getByRole("button", { name: "modelList:keyDialog.createKey" }),
+    )
+    expect(prepareCreationMock).toHaveBeenCalledWith(
+      ACCOUNT,
+      expect.objectContaining({
+        intent: expect.objectContaining({ preferredGroup: "de\u200bfault" }),
+      }),
+    )
   })
 
   it("copies the runtime key selected from multiple compatible options", async () => {

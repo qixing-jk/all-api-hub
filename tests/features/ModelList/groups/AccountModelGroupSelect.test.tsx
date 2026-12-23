@@ -86,6 +86,53 @@ it("shows how many model groups are included by all groups", () => {
   )
 })
 
+it("keeps repeated aliases distinct from each other and the all-groups option", async () => {
+  const user = userEvent.setup()
+  const onChange = vi.fn()
+  render(
+    <AccountModelGroupSelect
+      groups={["default", "vip", "third"]}
+      excludedGroups={[]}
+      groupRatios={{ default: 1, vip: 1 }}
+      displayNames={{
+        default: "Gold",
+        vip: "Gold",
+        third: "modelList:allAccountGroups (3)",
+      }}
+      onChange={onChange}
+    />,
+  )
+  await user.click(screen.getByRole("combobox"))
+  expect(
+    screen.getByRole("option", {
+      name: "third · modelList:allAccountGroups (3)",
+    }),
+  ).toBeVisible()
+  await user.click(screen.getByRole("option", { name: "vip · Gold (1x)" }))
+  expect(onChange).toHaveBeenCalledWith({ kind: "group", group: "vip" })
+})
+
+it("keeps alias targets identifiable after other groups are excluded", async () => {
+  const user = userEvent.setup()
+  const props = {
+    groups: ["default", "vip"],
+    groupRatios: { default: 1, vip: 1 },
+    displayNames: { default: "vip", vip: "default" },
+    onChange: vi.fn(),
+  }
+  const view = render(
+    <AccountModelGroupSelect {...props} excludedGroups={[]} />,
+  )
+  await user.click(screen.getByRole("combobox"))
+  expect(screen.getByText("vip · default (1x)")).toHaveClass("wrap-anywhere")
+  await user.click(screen.getByRole("option", { name: "vip · default (1x)" }))
+  expect(props.onChange).toHaveBeenCalledWith({ kind: "group", group: "vip" })
+  view.rerender(
+    <AccountModelGroupSelect {...props} excludedGroups={["default"]} />,
+  )
+  expect(screen.getByText("vip · default (1x)")).toBeVisible()
+})
+
 it("selects one account group and restores all groups", async () => {
   const user = userEvent.setup()
   const onChange = vi.fn()

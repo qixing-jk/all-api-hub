@@ -6,7 +6,10 @@ import {
   type LoadedModelCardSample,
   type SyncModelSample,
 } from "~/features/DevPanel/modelCardLoaders"
-import { projectModelCard } from "~/features/ModelList/presentation/modelCardProjection"
+import {
+  projectModelCard,
+  projectOfferPrice,
+} from "~/features/ModelList/presentation/modelCardProjection"
 import { calculateModelListPrices } from "~/features/ModelList/pricing/priceEvaluation"
 import { SITE_TYPES } from "~/services/accountSiteDefinitions/identifiers"
 import {
@@ -17,6 +20,44 @@ import { MODEL_OFFER_SCOPE_KINDS as OFFER_SCOPE } from "~/services/modelPricing/
 import { buildModelListItemFixture } from "~~/tests/test-utils/modelListSource"
 
 describe("projectModelCard", () => {
+  it.each([0.02, Number.NaN])(
+    "retains a standalone reference-image charge unless its detail displays the price (%s)",
+    (amount) => {
+      const rate = {
+        amount: 0.02,
+        currency: CURRENCIES.USD,
+        unit: "image",
+        per: 1,
+      } as const
+      const projection = projectOfferPrice(
+        {
+          publishedPricing: {
+            source: { kind: "catalog" },
+            schedule: [
+              { id: "base", conditions: [], rates: { referenceImage: rate } },
+            ],
+          },
+        },
+        undefined,
+        {
+          kind: OFFER_SCOPE.ROUTE,
+          id: "fifth",
+          label: "Route five",
+          details: [
+            {
+              kind: MODEL_OFFER_DETAIL_KINDS.EXCESS_INPUT_IMAGE,
+              currency: CURRENCIES.USD,
+              amount,
+            },
+          ],
+        },
+      )
+      expect(projection.rates).toEqual(
+        Number.isNaN(amount) ? [["referenceImage", rate]] : [],
+      )
+    },
+  )
+
   it("projects only supported groups when access is unknown and skips blank endpoints", () => {
     const raw = buildModelListItemFixture("unknown", {}, [])
     raw.groupContext.accessState = "unknown"

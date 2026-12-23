@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react"
+import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type React from "react"
 import { VirtuosoMockContext } from "react-virtuoso"
@@ -26,6 +26,7 @@ import {
 } from "~/services/modelCatalog/sourceIdentity"
 import {
   MODEL_PRICING_BILLING_TYPES as BILLING,
+  MODEL_OFFER_DETAIL_KINDS as DETAIL,
   type ModelPricing,
 } from "~/services/modelList/pricingModel"
 import {
@@ -315,6 +316,61 @@ async function pricedSample(id: Parameters<typeof loadModelCardSample>[0]) {
 }
 
 describe("ModelItem", () => {
+  it.each([
+    { ratio: 1, large: false },
+    { ratio: undefined, large: false },
+    { ratio: 1, large: true },
+  ])(
+    "keeps the winning ID in both the best-group chip and its title (ratio $ratio, large $large)",
+    async ({ ratio, large }) => {
+      const props = createExpandableProps()
+      const groups = large
+        ? ["default", "vip", "a", "b", "c"]
+        : ["default", "vip"]
+      const offer = (id: string) => ({
+        scope: { kind: OFFER_SCOPE.GROUP, id, label: "Gold" },
+        multiplier: id === "default" ? ratio : 2,
+      })
+      renderWithProviders(
+        <ModelItem
+          {...props}
+          model={{
+            ...props.model,
+            enable_groups: groups,
+            groupDisplayNames: { default: "Gold", vip: "Gold" },
+          }}
+          groupContext={{
+            ...props.groupContext,
+            usableGroups: groups,
+            supportedGroups: groups,
+          }}
+          groupRatios={
+            ratio === undefined ? { vip: 2 } : { vip: 2, default: ratio }
+          }
+          effectiveGroup="default"
+          effectiveOffer={offer("default")}
+          readOfferPrices={(ids) => ids.map((id) => ({ offer: offer(id) }))}
+          showsOptimalGroup
+          onModelGroupChange={vi.fn()}
+        />,
+      )
+      const expected =
+        ratio === undefined ? "default · Gold" : "default · Gold (1x)"
+      const winner = await screen.findByRole("button", { pressed: true })
+      expect(winner).toHaveTextContent(
+        `optimalGroup:${large ? "default · Gold (1×)" : expected}`,
+      )
+      expect(winner.textContent?.match(/\(1[x×]\)/g) ?? []).toHaveLength(
+        ratio === undefined ? 0 : 1,
+      )
+      expect(winner).toHaveAttribute(
+        "title",
+        `optimalGroupWithinSelectedGroups:${expected}`,
+      )
+      expect(screen.getByRole("button", { name: /^vip · Gold/ })).toBeVisible()
+    },
+  )
+
   it("switches candidate group chips locally without locking the current chip", async () => {
     const item = await pricedSample("pm-candidates")
     const change = vi.fn()
@@ -336,6 +392,153 @@ describe("ModelItem", () => {
     expect(
       screen.getByTestId(MODEL_LIST_TEST_IDS.modelExpandButton),
     ).toHaveAttribute("aria-expanded", "false")
+  })
+
+  it("copies the current alias ID without changing groups and recovers from a denied clipboard", async () => {
+    const props = createExpandableProps()
+    const id = "supply-f7294d1"
+    const groups = ["basic", "plus", "team", "pro", id]
+    const offer = (key: string) => ({
+      scope: {
+        kind: OFFER_SCOPE.GROUP,
+        id: key,
+        label: key === id ? "Bedrock" : key,
+      },
+    })
+    const user = userEvent.setup()
+    const change = vi.fn()
+    const copy = vi
+      .spyOn(navigator.clipboard, "writeText")
+      .mockRejectedValueOnce(new Error("denied"))
+    try {
+      renderWithProviders(
+        <ModelItem
+          {...props}
+          groupContext={{
+            ...props.groupContext,
+            usableGroups: groups,
+            supportedGroups: groups,
+          }}
+          effectiveGroup={id}
+          effectiveOffer={offer(id)}
+          readOfferPrices={(ids) => ids.map((key) => ({ offer: offer(key) }))}
+          onModelGroupChange={change}
+        />,
+      )
+      const button = await screen.findByRole("button", {
+        name: "directory.copy",
+      })
+      await user.click(button)
+      expect(copy).toHaveBeenCalledWith(id)
+      expect(toast.error).toHaveBeenCalledWith("common:feedback.copyFailed")
+      await user.click(button)
+      expect(toast.success).toHaveBeenCalledWith("common:secret.copied")
+      expect(change).not.toHaveBeenCalled()
+      expect(screen.queryByRole("searchbox")).toBeNull()
+    } finally {
+      copy.mockRestore()
+    }
+  })
+
+  it("filters route facts by stable ID, keeping zero and missing distinct in the full panel", async () => {
+    const props = createExpandableProps()
+    const groups = Array.from({ length: 7 }, (_, index) => "supply-" + index)
+    const offer = (id: string) => ({
+      billingType: BILLING.TOKEN,
+      scope: {
+        kind: OFFER_SCOPE.ROUTE,
+        id,
+        label: id === "supply-6" ? "Late provider" : id,
+        details:
+          id === "supply-6" || id === "supply-5" || id === "excluded"
+            ? [
+                {
+                  kind: DETAIL.CACHE_HIT_RATE,
+                  percent: 0,
+                  windowSeconds: 86400,
+                  computedAtSeconds: 1797879551,
+                },
+                ...(id === "supply-5"
+                  ? [{ kind: DETAIL.MEDIAN_TTFT, milliseconds: 200 } as const]
+                  : []),
+              ]
+            : id === "supply-2"
+              ? [{ kind: DETAIL.MEDIAN_TTFT, milliseconds: 85 }]
+              : [],
+      },
+    })
+    const change = vi.fn()
+    const user = userEvent.setup()
+    renderWithProviders(
+      <ModelItem
+        {...props}
+        groupContext={{
+          ...props.groupContext,
+          usableGroups: groups,
+          supportedGroups: groups,
+        }}
+        model={{
+          ...props.model,
+          publishedOffers: [...groups, "excluded"].map(offer),
+        }}
+        effectiveGroup="supply-6"
+        effectiveOffer={offer("supply-6")}
+        readOfferPrices={(ids) => ids.map((id) => ({ offer: offer(id) }))}
+        onModelGroupChange={change}
+      />,
+    )
+    const definitions = await screen.findAllByRole("definition")
+    expect(screen.queryByRole("button", { name: "directory.panel" })).toBeNull()
+    expect(screen.queryByRole("button", { name: /directory.info/ })).toBeNull()
+    expect(definitions.map((el) => el.textContent)).toEqual(["—", "0%"])
+    const coverage = screen.getByRole("button", {
+      name: /directory.coverage.*3\/7/,
+    })
+    await user.click(coverage)
+    expect(screen.getByRole("dialog")).toHaveTextContent("directory.none 4")
+    await user.keyboard("{Escape}")
+    expect(screen.queryByRole("searchbox")).toBeNull()
+    await user.click(screen.getByRole("button", { name: "directory.search" }))
+    expect(screen.getByRole("searchbox")).toHaveFocus()
+    await user.click(screen.getByRole("button", { name: "directory.panel" }))
+    const dialog = within(screen.getByRole("dialog"))
+    const list = within(
+      dialog.getByRole("region", { name: "groupQuotes.allRoutes" }),
+    )
+    expect(dialog.getByText(/24 hr/)).toBeVisible()
+    expect(dialog.getByTitle(/2026/)).toBeVisible()
+    await user.click(dialog.getByRole("button", { name: /directory.has/ }))
+    expect(list.getAllByRole("group")).toHaveLength(3)
+    await user.click(dialog.getByRole("button", { name: /directory.both/ }))
+    expect(list.getAllByRole("group")).toHaveLength(1)
+    expect(list.getByRole("group", { name: "supply-5" })).toHaveTextContent(
+      "0%",
+    )
+    await user.click(dialog.getByRole("button", { name: /directory.hit/ }))
+    expect(
+      list.getByRole("group", { name: "Late provider" }),
+    ).toHaveTextContent("0%")
+    expect(list.queryByRole("group", { name: "supply-2" })).toBeNull()
+    await user.click(dialog.getByRole("button", { name: /directory.none/ }))
+    expect(list.queryByText("0%")).toBeNull()
+    expect(list.getByRole("group", { name: "supply-1" })).toHaveTextContent("—")
+    await user.type(dialog.getByRole("searchbox"), "SUPPLY-6")
+    expect(list.getByText("ui:searchableSelect.empty")).toBeVisible()
+    await user.click(dialog.getByRole("button", { name: "directory.locate" }))
+    expect(list.getByRole("button", { name: "Late provider" })).toHaveFocus()
+    await user.click(dialog.getByRole("button", { name: "directory.back" }))
+    expect(dialog.getByRole("searchbox")).toHaveValue("SUPPLY-6")
+    await user.click(list.getByRole("button", { name: "emptySource.clearAll" }))
+    await user.click(dialog.getByRole("button", { name: "directory.locate" }))
+    await user.click(dialog.getByRole("button", { name: /directory.latency/ }))
+    expect(dialog.queryByRole("button", { name: "directory.back" })).toBeNull()
+    await user.type(dialog.getByRole("searchbox"), "supply-2")
+    await user.click(list.getByRole("button", { name: "supply-2" }))
+    expect(change).toHaveBeenCalledExactlyOnceWith("supply-2")
+    await user.keyboard("{Escape}")
+    expect(dialog.getByRole("searchbox")).toHaveValue("")
+    await user.keyboard("{Escape}")
+    expect(screen.queryByRole("dialog")).toBeNull()
   })
 
   it.each([OFFER_SCOPE.GROUP, OFFER_SCOPE.ROUTE] as const)(
@@ -370,11 +573,78 @@ describe("ModelItem", () => {
         expect(screen.getByText(/groupQuotes.allRoutes/)).toHaveTextContent(
           "(12)",
         )
-      expect(read).toHaveBeenCalledWith(groups.slice(0, 3), undefined)
-      const show = screen.getByRole("button", { name: /\+8/ })
+      expect(read).toHaveBeenCalledWith(groups.slice(0, 4), undefined)
+      const show = screen.getByRole("button", { name: /directory.expand/ })
       await user.click(show)
       expect(screen.getAllByRole("button", { pressed: false })).toHaveLength(11)
-      await user.click(show)
+      const search = screen.getByRole("searchbox")
+      if (kind === OFFER_SCOPE.GROUP) {
+        expect(search).toHaveFocus()
+        expect(
+          screen.queryByRole("button", { name: "directory.panel" }),
+        ).toBeNull()
+        expect(
+          screen.queryByRole("button", { name: "directory.copy" }),
+        ).toBeNull()
+        expect(
+          screen.queryByRole("button", {
+            name: /directory.info|directory.supply/,
+          }),
+        ).toBeNull()
+      } else expect(search).not.toHaveFocus()
+      await user.type(search, "TION-1")
+      expect(screen.getAllByRole("button", { pressed: false })).toHaveLength(2)
+      expect(screen.getByRole("button", { pressed: true })).toHaveTextContent(
+        "option-11",
+      )
+      await user.clear(search)
+      await user.type(search, "OPTION-9")
+      expect(
+        screen.getByRole("button", { name: /option-9/, pressed: false }),
+      ).toBeVisible()
+      expect(screen.queryByRole("button", { pressed: true })).toBeNull()
+      if (kind === OFFER_SCOPE.ROUTE) {
+        await user.click(
+          screen.getByRole("button", { name: "directory.locate" }),
+        )
+        await user.type(search, "OPTION-9")
+        expect(
+          screen.queryByRole("button", { name: "directory.back" }),
+        ).toBeNull()
+        await user.click(
+          screen.getByRole("button", { name: /directory.coverage/ }),
+        )
+        await user.keyboard("{Escape}")
+        expect(search).toHaveValue("OPTION-9")
+      } else {
+        await user.type(search, "missing")
+        expect(screen.getByText("ui:searchableSelect.empty")).toBeVisible()
+        await user.click(
+          screen.getByRole("button", { name: "common:actions.clear" }),
+        )
+        expect(search).toHaveFocus()
+        expect(search).toHaveValue("")
+        await user.type(search, "OPTION-9")
+        await user.keyboard("{Escape}")
+        expect(search).toHaveValue("")
+        expect(search).toHaveFocus()
+        await user.type(search, "missing")
+        await user.tab()
+        await user.tab()
+        expect(
+          screen.getByRole("button", { name: "common:actions.clear" }),
+        ).toHaveFocus()
+      }
+      await user.keyboard("{Escape}")
+      expect(search).toHaveValue("")
+      if (kind === OFFER_SCOPE.GROUP) expect(search).toHaveFocus()
+      expect(
+        screen.getByRole("button", { name: /option-11/, pressed: true }),
+      ).toBeVisible()
+      await user.keyboard("{Escape}")
+      expect(
+        screen.getByRole("button", { name: /directory.expand/ }),
+      ).toHaveFocus()
       expect(screen.getAllByRole("button", { pressed: false })).toHaveLength(3)
     },
   )
