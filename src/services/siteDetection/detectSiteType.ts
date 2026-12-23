@@ -172,6 +172,7 @@ function hasNewApiSignature({ headers, body }: ApiTransportResponse): boolean {
 async function detectNewApiFamilySiteType(
   url: string,
   statusIdentifiesNewApi: boolean,
+  authType: AuthTypeEnum.Cookie | AuthTypeEnum.None,
   protectionBypassExecution?: ProtectionBypassExecution,
 ): Promise<AccountSiteType> {
   let identifiesNewApi = statusIdentifiesNewApi
@@ -180,7 +181,7 @@ async function detectNewApiFamilySiteType(
       bindApiTransportRequest(
         {
           baseUrl: url,
-          auth: { authType: AuthTypeEnum.Cookie },
+          auth: { authType },
           protectionBypassExecution,
         },
         API_DIRECT_REQUEST_REASONS.CallerManaged,
@@ -522,15 +523,21 @@ export const getAccountSiteType = async (
     return identifyingTextSiteType
   }
 
-  const identity = detectNewApiFamilySiteType(
+  if ("value" in title) {
+    return detectNewApiFamilySiteType(
+      url,
+      publicSiteStatus.identifiesNewApi,
+      AuthTypeEnum.Cookie,
+      protectionBypassExecution,
+    )
+  }
+
+  // A failed title only warrants a direct anonymous probe, without browser recovery.
+  const siteType = await detectNewApiFamilySiteType(
     url,
     publicSiteStatus.identifiesNewApi,
-    protectionBypassExecution,
-  )
-  if ("value" in title) return identity
-
-  // Keep the original failure when neither probe can identify the site.
-  const siteType = await identity.catch(() => SITE_TYPES.UNKNOWN)
+    AuthTypeEnum.None,
+  ).catch(() => SITE_TYPES.UNKNOWN)
   if (siteType === SITE_TYPES.UNKNOWN) throw title.error
   return siteType
 }

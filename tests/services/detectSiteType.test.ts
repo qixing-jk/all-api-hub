@@ -810,19 +810,22 @@ describe("detectSiteType", () => {
         },
       )
 
-      it("uses a signed identity when the title fails and status is unavailable", async () => {
+      it("uses an anonymous identity probe when the title fails and status is unavailable", async () => {
+        const credentials: RequestCredentials[] = []
         server.use(
           http.get("https://example.com", () => HttpResponse.error()),
-          http.get("https://example.com/api/user/self", () =>
-            HttpResponse.json(
+          http.get("https://example.com/api/user/self", ({ request }) => {
+            credentials.push(request.credentials)
+            return HttpResponse.json(
               { success: false, message: "auth.not_logged_in" },
               { status: 401, headers: { "X-New-Api-Version": "v1" } },
-            ),
-          ),
+            )
+          }),
         )
         await expect(getAccountSiteType("https://example.com")).resolves.toBe(
           SITE_TYPES.NEW_API,
         )
+        expect(credentials).toEqual(["omit"])
       })
 
       it.each(["unsigned", "unreachable"])(
@@ -927,6 +930,7 @@ describe("detectSiteType", () => {
       ] as const)(
         "recognizes a branded New API console on %s with self status %i",
         async (origin, status) => {
+          const credentials: RequestCredentials[] = []
           server.use(
             http.get(origin, () =>
               HttpResponse.html("<title>CaMeL AI</title>"),
@@ -937,8 +941,9 @@ describe("detectSiteType", () => {
                 data: { system_name: "CaMeL AI" },
               }),
             ),
-            http.get(origin + "/api/user/self", () =>
-              HttpResponse.json(
+            http.get(origin + "/api/user/self", ({ request }) => {
+              credentials.push(request.credentials)
+              return HttpResponse.json(
                 status === 401
                   ? { success: false, message: "auth.not_logged_in" }
                   : { success: true, data: { id: 7 } },
@@ -946,12 +951,13 @@ describe("detectSiteType", () => {
                   status,
                   headers: { "X-New-Api-Version": "v2.6.1208-u16375" },
                 },
-              ),
-            ),
+              )
+            }),
           )
           await expect(getAccountSiteType(origin)).resolves.toBe(
             SITE_TYPES.NEW_API,
           )
+          expect(credentials).toEqual(["include"])
         },
       )
 
