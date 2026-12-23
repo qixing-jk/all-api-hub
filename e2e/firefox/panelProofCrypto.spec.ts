@@ -82,16 +82,19 @@ test("Firefox persists non-exportable P-256 extension keys across document reloa
     db.close()
     return await crypto.subtle.exportKey('jwk', pair.publicKey)
   })()`)
-  await options.evaluate(
-    "(() => { window.__panelProofBeforeReload = true; setTimeout(() => location.reload(), 0); return true })()",
-  )
+  // The old console actor may disappear before it can reply. Reload from
+  // browser chrome and wait for the watcher to replace the document target.
+  const previousTarget = await options.pageTarget()
+  await options.evaluate("(window.__panelProofBeforeReload = true)")
+  await options.driver.executeScript("gBrowser.selectedBrowser.reload()")
   await expect
-    .poll(() =>
-      options.evaluate(
-        "typeof window.__panelProofBeforeReload === 'undefined'",
-      ),
-    )
+    .poll(async () => (await options.pageTarget()) !== previousTarget)
     .toBe(true)
+  expect(
+    await options.evaluate(
+      "typeof window.__panelProofBeforeReload === 'undefined'",
+    ),
+  ).toBe(true)
   const after = await options.evaluateAsync<{
     jwk: JsonWebKey
     exportable: boolean
