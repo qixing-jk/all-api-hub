@@ -1,10 +1,8 @@
 import {
   ArrowLeftRight,
-  CalendarDays,
   MessageSquarePlus,
   RotateCcw,
   ScanSearch,
-  Ticket,
 } from "lucide-react"
 import { useEffect, useReducer } from "react"
 import { useTranslation } from "react-i18next"
@@ -13,7 +11,6 @@ import {
   Button,
   FormField,
   InlineMessage,
-  Input,
   Label,
   Notice,
   Select,
@@ -61,7 +58,10 @@ import {
   useCheckInFeedback,
   type CheckInFeedbackSource,
 } from "~/features/CheckInFeedback/useCheckInFeedback"
-import { getAccountSiteDefinition } from "~/services/accountSiteDefinitions"
+import {
+  getAccountSiteDefinition,
+  isBalanceOnlyAccountSite,
+} from "~/services/accountSiteDefinitions"
 import { setCheckInSelection } from "~/services/checkin/autoCheckin/discovery/discovery"
 import { inspectAccountCheckIn } from "~/services/checkin/autoCheckin/discovery/inspection"
 import {
@@ -78,6 +78,7 @@ import { getCheckInDayDispatchDeadline } from "~/services/checkin/statusObservat
 import type { CheckInConfig } from "~/types"
 
 import { AccountCheckInPageField } from "./AccountCheckInPageField"
+import { AccountExternalCheckInFields } from "./AccountExternalCheckInFields"
 import { AccountVerificationContinuation } from "./AccountVerificationContinuation"
 import type { NativePageDiscoveryIdentity } from "./useNativeCheckInPageDiscovery"
 
@@ -86,7 +87,6 @@ const CHECK_IN_METHOD_HELPER_ID = "check-in-method-helper"
 const CHECK_IN_METHOD_ATTENTION_ID = "check-in-method-attention"
 const CHECK_IN_METHOD_STATUS_ID = "check-in-method-status"
 const CHECK_IN_METHOD_REDETECTION_HINT_ID = "check-in-method-redetection-hint"
-const OPEN_REDEEM_WITH_CHECKIN_CONTROL_ID = "open-redeem-with-checkin"
 const CHECK_IN_ACTION_SIZE =
   "min-h-(--density-control-sm) sm:min-h-(--density-control-xs)"
 
@@ -97,8 +97,6 @@ const ACCOUNT_CHECK_IN_TARGET_IDS = {
   automaticExecution: "account-check-in-automatic-execution",
   verificationContinuation: "account-check-in-verification-continuation",
   redetect: "account-check-in-redetect",
-  customUrl: "account-custom-check-in-url",
-  redeemUrl: "account-custom-redeem-url",
 } as const
 
 interface AccountCheckInSectionProps {
@@ -713,87 +711,24 @@ export function AccountCheckInSection({
         candidateMethodIds={candidateMethodIds}
         onCheckInChange={onCheckInChange}
       />
-      <AccountCheckInPageField
-        checkIn={checkIn}
-        onCheckInChange={onCheckInChange}
-        siteUrl={siteUrl}
-        siteType={siteType}
-        discoveryEnabled={candidateMethodIds.includes(
-          AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
-        )}
-        discoveryIdentity={nativePageDiscoveryIdentity}
-      />
-      <FormField
-        label={t("accountDialog:form.checkIn.external.url")}
-        description={t("accountDialog:form.checkIn.external.description")}
-      >
-        <Input
-          type="url"
-          id={ACCOUNT_CHECK_IN_TARGET_IDS.customUrl}
-          value={checkIn.customCheckIn?.url ?? ""}
-          onChange={(event) =>
-            onCheckInChange({
-              ...checkIn,
-              customCheckIn: {
-                ...(checkIn.customCheckIn ?? {
-                  openRedeemWithCheckIn: true,
-                }),
-                url: event.target.value,
-              },
-            })
-          }
-          placeholder="https://cdk.example.com/"
-          leftIcon={<CalendarDays className="h-5 w-5" />}
-        />
-      </FormField>
-
-      {checkIn.customCheckIn?.url && (
-        <div className="flex w-full items-center justify-between gap-x-4 gap-y-density-4">
-          <label
-            htmlFor={OPEN_REDEEM_WITH_CHECKIN_CONTROL_ID}
-            className="text-sm font-medium text-secondary-foreground"
-          >
-            {t("accountDialog:form.checkIn.external.openRedeem")}
-          </label>
-          <Switch
-            checked={checkIn.customCheckIn?.openRedeemWithCheckIn ?? true}
-            onChange={(openRedeemWithCheckIn) =>
-              onCheckInChange({
-                ...checkIn,
-                customCheckIn: {
-                  ...(checkIn.customCheckIn ?? { url: "" }),
-                  openRedeemWithCheckIn,
-                },
-              })
-            }
-            id={OPEN_REDEEM_WITH_CHECKIN_CONTROL_ID}
+      {!isBalanceOnlyAccountSite(siteType) && (
+        <>
+          <AccountCheckInPageField
+            checkIn={checkIn}
+            onCheckInChange={onCheckInChange}
+            siteUrl={siteUrl}
+            siteType={siteType}
+            discoveryEnabled={candidateMethodIds.includes(
+              AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
+            )}
+            discoveryIdentity={nativePageDiscoveryIdentity}
           />
-        </div>
+          <AccountExternalCheckInFields
+            checkIn={checkIn}
+            onCheckInChange={onCheckInChange}
+          />
+        </>
       )}
-
-      <FormField
-        label={t("accountDialog:form.checkIn.external.redeemUrl")}
-        description={t(
-          "accountDialog:form.checkIn.external.redeemUrlDescription",
-        )}
-      >
-        <Input
-          type="text"
-          id={ACCOUNT_CHECK_IN_TARGET_IDS.redeemUrl}
-          value={checkIn.customCheckIn?.redeemUrl ?? ""}
-          onChange={(event) =>
-            onCheckInChange({
-              ...checkIn,
-              customCheckIn: {
-                ...(checkIn.customCheckIn ?? { url: "" }),
-                redeemUrl: event.target.value,
-              },
-            })
-          }
-          placeholder="https://example.com/console/topup"
-          leftIcon={<Ticket className="h-5 w-5" />}
-        />
-      </FormField>
       {feedbackDialog}
     </AccountFormSection>
   )

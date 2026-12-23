@@ -271,9 +271,11 @@
   "providerFallback": {
     "alreadyCheckedToday": "Already checked in today",
     "authorizationVerification": "{{provider}} verification blocked sign-in to AgentRouter.",
+    "checkinAppRequired": "The site declined check-in. Check your eligibility in the official app.",
     "checkinFailed": "Check-in failed and the site did not say why. Try again later, or check in manually.",
     "checkinSuccessful": "Check-in successful",
     "checkinVerificationRequired": "Complete verification on the check-in page. Check today’s record, then refresh the account in the extension. {{checkInUrl}}",
+    "creditDelayed": "Check-in succeeded. Credits will arrive later.",
     "endpointNotSupported": "A request made during check-in reached an unavailable or unsupported endpoint. Open the site to check its login and check-in flow; include a fresh execution report if the problem persists.",
     "linuxDoLogin": "AgentRouter sign-in stopped at the Linux DO login page. Sign in to Linux DO in this browser, then retry.",
     "linuxDoTimeout": "AgentRouter did not confirm sign-in via Linux DO in time. Check your Linux DO session and today’s check-in before retrying.",

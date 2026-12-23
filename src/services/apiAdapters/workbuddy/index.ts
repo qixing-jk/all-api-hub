@@ -31,6 +31,7 @@ export const workBuddyCapabilities: SiteTypeCapabilities = {
       SITE_TYPES.WORKBUDDY,
       WORKBUDDY_DISPLAY_NAME,
       fetchWorkBuddyUserInfo,
+      { checkInSupported: true },
     ),
     data: {
       fetchData: fetchWorkBuddyAccountData,

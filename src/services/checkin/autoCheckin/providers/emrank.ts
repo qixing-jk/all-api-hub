@@ -4,7 +4,6 @@ import {
   CHECK_IN_METHOD_STATUS_OUTCOMES,
   CHECK_IN_METHOD_TODAY_STATUSES,
 } from "~/constants/checkIn"
-import { createAccountApiRequestFromStoredAccount } from "~/services/accounts/utils/apiServiceRequest"
 import {
   ASSET_KINDS,
   AWARD_FULFILLMENT,
@@ -20,7 +19,6 @@ import {
   EMRANK_ENDPOINTS,
   EMRANK_TOKEN_ASSET,
 } from "~/services/apiService/emrank/constants"
-import { composeAbortSignals } from "~/services/apiTransport/abortableTask"
 import { accountAward } from "~/services/checkin/autoCheckin/awards"
 import {
   CHECK_IN_CONFIRMATION_KINDS,
@@ -28,13 +26,15 @@ import {
   withCheckInConfirmation,
   withCheckInResponseConfirmation,
 } from "~/services/checkin/autoCheckin/confirmation"
-import { getCheckInMethodUnknownReason } from "~/services/checkin/autoCheckin/errors"
 import type { SiteAccount } from "~/types"
 import { CHECKIN_RESULT_STATUS } from "~/types/autoCheckin"
 import type { CheckInMethodStatus } from "~/types/checkIn"
 import { parseDayKey } from "~/utils/core/dayKey"
 
-import { createAccountCheckInRequest } from "./accountRequest"
+import {
+  createAccountCheckInRequest,
+  createAccountStatusReader,
+} from "./accountRequest"
 import type { AutoCheckinProvider } from "./contracts"
 import { detectWithStatusReadback } from "./detection"
 import {
@@ -65,32 +65,7 @@ function normalizeStatus(
   }
 }
 
-const getStatus: NonNullable<AutoCheckinProvider["getStatus"]> = async (
-  context,
-) => {
-  const request =
-    context.request ??
-    (context.account
-      ? createAccountApiRequestFromStoredAccount(context.account).request
-      : undefined)
-  if (!request) return undefined
-  const composed = composeAbortSignals([request.abortSignal, context.signal])
-  try {
-    const state = await fetchCheckInState({
-      ...request,
-      ...(composed.signal ? { abortSignal: composed.signal } : {}),
-    })
-    return normalizeStatus(state, context.observedAt)
-  } catch (error) {
-    return {
-      outcome: CHECK_IN_METHOD_STATUS_OUTCOMES.Unknown,
-      reason: getCheckInMethodUnknownReason(error),
-      attemptedAt: context.observedAt,
-    }
-  } finally {
-    composed.dispose()
-  }
-}
+const getStatus = createAccountStatusReader(fetchCheckInState, normalizeStatus)
 
 export const emRankProvider: AutoCheckinProvider = {
   requiresAuthoritativeStatusBeforeMutation: true,

@@ -106,6 +106,9 @@ export default function AccountActionButtons({
     rowActionsSurface,
   } = actions
   const balanceOnly = isBalanceOnlyAccountSite(site.siteType)
+  const hasCheckInCandidates =
+    getAutoCheckinCandidateMethodIds(site.siteType, site.baseUrl, site.authType)
+      .length > 0
   return (
     <ProductAnalyticsScope
       entrypoint={optionsEntrypoint}
@@ -237,11 +240,7 @@ export default function AccountActionButtons({
                   testId={ACCOUNT_MANAGEMENT_TEST_IDS.rowRefreshMenuItem}
                 />
 
-                {getAutoCheckinCandidateMethodIds(
-                  site.siteType,
-                  site.baseUrl,
-                  site.authType,
-                ).length > 0 && (
+                {hasCheckInCandidates && (
                   <AccountActionMenuItem
                     onClick={() => {
                       setIsMoreActionsOpen(false)
@@ -339,7 +338,7 @@ export default function AccountActionButtons({
                   />
                 </AccountActionSubmenu>
 
-                {!balanceOnly && (
+                {(!balanceOnly || hasCheckInCandidates) && (
                   <AccountActionMenuItem
                     onClick={() => openFeedback({ accountId: site.id })}
                     icon={MessageSquarePlus}

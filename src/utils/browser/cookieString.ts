@@ -46,12 +46,14 @@ export function parseCookieHeader(header: string): CookieMap {
   return map
 }
 
+/** A browser's numbered session chunks must never supplement a saved login. */
+export function isSessionCookieName(name: string): boolean {
+  return /^session(?:_(?:[2-9]|[1-9]\d+))?$/i.test(name)
+}
+
 /**
- * Extracts only the "session" cookie from a Cookie header string.
- *
- * This is used for cookie-auth accounts: the persisted per-account cookie bundle
- * should only contain the session cookie, while WAF/other cookies are fetched
- * dynamically at request time.
+ * Keep the login and consecutive chunks from this header together. Other
+ * cookies (e.g. WAF clearance) are resolved at request time.
  *
  * If no "session" cookie is present, this returns the normalized input string
  * unchanged (to avoid breaking sites that use a different session cookie name).
@@ -61,11 +63,14 @@ export function extractSessionCookieHeader(header: string): string {
   if (!normalized) return ""
 
   const parsed = parseCookieHeader(normalized)
-  if (parsed.size === 0) return normalized
-
   for (const [name, value] of parsed.entries()) {
-    if (name.trim().toLowerCase() === "session") {
-      return `${name}=${value}`
+    if (name.toLowerCase() === "session") {
+      const parts = [`${name}=${value}`]
+      for (let index = 2; parsed.has(`${name}_${index}`); index++) {
+        const chunk = `${name}_${index}`
+        parts.push(`${chunk}=${parsed.get(chunk)}`)
+      }
+      return parts.join("; ")
     }
   }
 

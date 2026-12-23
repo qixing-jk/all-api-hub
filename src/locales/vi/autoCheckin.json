@@ -267,9 +267,11 @@
   "providerFallback": {
     "alreadyCheckedToday": "Hôm nay đã điểm danh",
     "authorizationVerification": "Xác minh trên {{provider}} đã chặn đăng nhập vào AgentRouter.",
+    "checkinAppRequired": "Trang web từ chối điểm danh. Hãy kiểm tra điều kiện nhận thưởng trong ứng dụng chính thức.",
     "checkinFailed": "Điểm danh thất bại và trang không nêu lý do. Hãy thử lại sau hoặc điểm danh thủ công.",
     "checkinSuccessful": "Điểm danh thành công",
     "checkinVerificationRequired": "Hoàn tất xác minh trên trang điểm danh. Kiểm tra lịch sử điểm danh hôm nay rồi làm mới tài khoản trong tiện ích. {{checkInUrl}}",
+    "creditDelayed": "Điểm danh thành công. Điểm sẽ được cộng sau.",
     "endpointNotSupported": "Điểm cuối được yêu cầu trong quá trình điểm danh không khả dụng hoặc không được hỗ trợ. Hãy mở trang web để kiểm tra đăng nhập và quy trình điểm danh; nếu vẫn lỗi, hãy cung cấp báo cáo thực thi mới.",
     "linuxDoLogin": "Quá trình đăng nhập AgentRouter dừng ở trang đăng nhập Linux DO. Hãy đăng nhập Linux DO trên trình duyệt này rồi thử lại.",
     "linuxDoTimeout": "Đã hết thời gian đăng nhập AgentRouter qua Linux DO. Hãy kiểm tra phiên Linux DO và kết quả điểm danh hôm nay trước khi thử lại.",

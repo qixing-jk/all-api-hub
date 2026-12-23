@@ -178,7 +178,7 @@ export interface AccountSiteDefinitionOnboardingMetadata {
   displayName?: string
   /** Offer the console login when detection cannot confirm a browser identity. */
   offerLoginOnMissingIdentity?: boolean
-  /** Personal balance readers have no gateway keys, check-in or monetary settings. */
+  /** Personal balance readers have no gateway keys, external links or monetary settings. */
   balanceOnly?: boolean
   accountForm?: {
     fixedSiteUrl?: string
