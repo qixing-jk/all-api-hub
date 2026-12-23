@@ -175,10 +175,19 @@ function hasNewApiSignature({ headers, body }: ApiTransportResponse): boolean {
 /** Check the existing identity probe even when a signed-in console returns no auth error. */
 async function detectNewApiFamilySiteType(
   url: string,
-  statusIdentifiesNewApi: boolean,
-  authType: AuthTypeEnum.Cookie | AuthTypeEnum.None,
-  isCurrent?: () => boolean,
-  protectionBypassExecution?: ProtectionBypassExecution,
+  {
+    statusIdentifiesNewApi,
+    authType,
+    isCurrent,
+    protectionBypassExecution,
+    deferNewApi,
+  }: {
+    statusIdentifiesNewApi: boolean
+    authType: AuthTypeEnum.Cookie | AuthTypeEnum.None
+    isCurrent?: () => boolean
+    protectionBypassExecution?: ProtectionBypassExecution
+    deferNewApi?: () => void
+  },
 ): Promise<AccountSiteType> {
   let identifiesNewApi = statusIdentifiesNewApi
   let observedIdentity = false
@@ -235,7 +244,10 @@ async function detectNewApiFamilySiteType(
   } finally {
     deadline?.dispose()
   }
-  return identifiesNewApi ? SITE_TYPES.NEW_API : SITE_TYPES.UNKNOWN
+  if (!identifiesNewApi) return SITE_TYPES.UNKNOWN
+  if (!deferNewApi) return SITE_TYPES.NEW_API
+  deferNewApi()
+  return SITE_TYPES.UNKNOWN
 }
 
 /**
@@ -499,7 +511,12 @@ export const getAccountSiteType = async (
   url: string,
   protectionBypassExecution?: ProtectionBypassExecution,
   isCurrent?: () => boolean,
-  options?: { deferTitleRecovery?: boolean },
+  recovery?: {
+    /** Retain a generic signature for the existing tab's authorized retry. */
+    deferNewApi?: () => void
+    /** Used only after the retry has checked for specific or conflicting signals. */
+    priorNewApiSignature?: boolean
+  },
 ): Promise<AccountSiteType> => {
   if (isAnyRouterConsole(url)) return SITE_TYPES.NEW_API
 
@@ -572,25 +589,29 @@ export const getAccountSiteType = async (
     return identifyingTextSiteType
   }
 
+  const statusIdentifiesNewApi =
+    publicSiteStatus.identifiesNewApi || recovery?.priorNewApiSignature === true
   if ("value" in title) {
-    return detectNewApiFamilySiteType(
-      url,
-      publicSiteStatus.identifiesNewApi,
-      AuthTypeEnum.Cookie,
+    return detectNewApiFamilySiteType(url, {
+      statusIdentifiesNewApi,
+      authType: AuthTypeEnum.Cookie,
       isCurrent,
       protectionBypassExecution,
-    )
+      deferNewApi: recovery?.deferNewApi,
+    })
   }
 
   // Let the reusable-tab caller try its authorized title lookup before
   // committing to a generic signature. Only the final pass probes identity.
-  if (options?.deferTitleRecovery) return SITE_TYPES.UNKNOWN
-  const siteType = await detectNewApiFamilySiteType(
-    url,
-    publicSiteStatus.identifiesNewApi,
-    AuthTypeEnum.None,
+  if (recovery?.deferNewApi) {
+    if (publicSiteStatus.identifiesNewApi) recovery.deferNewApi()
+    return SITE_TYPES.UNKNOWN
+  }
+  const siteType = await detectNewApiFamilySiteType(url, {
+    statusIdentifiesNewApi,
+    authType: AuthTypeEnum.None,
     isCurrent,
-  ).catch(() => SITE_TYPES.UNKNOWN)
+  }).catch(() => SITE_TYPES.UNKNOWN)
   if (siteType === SITE_TYPES.UNKNOWN) throw title.error
   return siteType
 }

@@ -37,23 +37,39 @@ export async function autoDetectFromExistingTab(
   if (!candidateTabs.length || isCurrent?.() === false) return null
 
   let siteType: AccountSiteType
+  let hasNewApiFallback = false
   // An authorized title probe opens a temporary page, so keep reusable-tab
   // detection direct unless the site's protection prevents classification.
   try {
-    siteType = await getAccountSiteType(url, undefined, isCurrent, {
-      deferTitleRecovery: Boolean(protectionBypassExecution),
-    })
+    siteType = await getAccountSiteType(
+      url,
+      undefined,
+      isCurrent,
+      protectionBypassExecution
+        ? {
+            deferNewApi: () => {
+              hasNewApiFallback = true
+            },
+          }
+        : undefined,
+    )
   } catch (error) {
     if (!protectionBypassExecution) throw error
     siteType = SITE_TYPES.UNKNOWN
   }
   if (isCurrent?.() === false) return null
   if (siteType === SITE_TYPES.UNKNOWN && protectionBypassExecution) {
-    siteType = await getAccountSiteType(
-      url,
-      protectionBypassExecution,
-      isCurrent,
-    )
+    try {
+      siteType = await getAccountSiteType(
+        url,
+        protectionBypassExecution,
+        isCurrent,
+        { priorNewApiSignature: hasNewApiFallback },
+      )
+    } catch (error) {
+      if (!hasNewApiFallback) throw error
+      siteType = SITE_TYPES.NEW_API
+    }
     if (isCurrent?.() === false) return null
   }
 

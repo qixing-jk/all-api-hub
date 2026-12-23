@@ -664,7 +664,7 @@ describe("autoDetectSmart", () => {
       "https://example.invalid",
       undefined,
       undefined,
-      { deferTitleRecovery: true },
+      { deferNewApi: expect.any(Function) },
     )
     expect(mockGetAccountSiteType).toHaveBeenCalledWith(
       "https://example.invalid",
@@ -730,7 +730,7 @@ describe("autoDetectSmart", () => {
         "https://example.invalid",
         undefined,
         undefined,
-        { deferTitleRecovery: true },
+        { deferNewApi: expect.any(Function) },
       )
       if (classification !== "direct") {
         expect(mockGetAccountSiteType).toHaveBeenNthCalledWith(
@@ -738,6 +738,7 @@ describe("autoDetectSmart", () => {
           "https://example.invalid",
           testExecution,
           undefined,
+          { priorNewApiSignature: false },
         )
       }
     },
@@ -922,7 +923,7 @@ describe("autoDetectSmart", () => {
         "https://example.invalid",
         undefined,
         undefined,
-        { deferTitleRecovery: true },
+        { deferNewApi: expect.any(Function) },
       )
     },
   )
@@ -995,6 +996,82 @@ describe("autoDetectSmart", () => {
     expect(browserAny.tabs.sendMessage).not.toHaveBeenCalled()
   })
 
+  it("uses direct evidence immediately without browser recovery authority", async () => {
+    const url = "https://example.invalid"
+    mockGetActiveOrAllTabs.mockResolvedValue([
+      { id: 10, active: true, url: "chrome-extension://test/options.html" },
+    ])
+    browserAny.tabs.query.mockResolvedValue([{ id: 20, url }])
+    browserAny.tabs.sendMessage.mockResolvedValue({
+      success: true,
+      data: { userId: "12" },
+    })
+    const result = await autoDetectSmartProduction(url)
+    expect(result.data).toMatchObject({
+      userId: "12",
+      siteType: SITE_TYPES.NEW_API,
+    })
+    expect(mockGetAccountSiteType).toHaveBeenCalledExactlyOnceWith(
+      url,
+      undefined,
+      undefined,
+      undefined,
+    )
+    expect(mockSendRuntimeMessage).not.toHaveBeenCalled()
+  })
+
+  it.each(["specific", "failed", "superseded"])(
+    "keeps direct New API evidence for an existing tab when browser classification is %s",
+    async (retry) => {
+      const url = "https://example.invalid"
+      let current = true
+      mockGetActiveOrAllTabs.mockResolvedValue([
+        { id: 10, active: true, url: "chrome-extension://test/options.html" },
+      ])
+      browserAny.tabs.query.mockResolvedValue([{ id: 20, url }])
+      browserAny.tabs.sendMessage.mockResolvedValue({
+        success: true,
+        data: { userId: "12" },
+      })
+      mockGetAccountSiteType
+        .mockImplementationOnce(
+          async (_url, _execution, _isCurrent, recovery) => {
+            recovery.deferNewApi()
+            return SITE_TYPES.UNKNOWN
+          },
+        )
+        .mockImplementationOnce(async () => {
+          if (retry === "superseded") current = false
+          if (retry === "failed" || !current) throw new Error("retry failed")
+          return SITE_TYPES.VELOERA
+        })
+      const result = await autoDetectSmartProduction(
+        url,
+        testExecution,
+        undefined,
+        () => current,
+      )
+      expect(mockGetAccountSiteType).toHaveBeenCalledTimes(2)
+      expect(mockGetAccountSiteType.mock.lastCall?.[3]).toEqual({
+        priorNewApiSignature: true,
+      })
+      if (retry === "superseded") {
+        expect(result.success).toBe(false)
+        expect(browserAny.tabs.sendMessage).not.toHaveBeenCalled()
+      } else {
+        expect(result.data).toMatchObject({
+          userId: "12",
+          siteType:
+            retry === "specific" ? SITE_TYPES.VELOERA : SITE_TYPES.NEW_API,
+        })
+        expect(result.autoDetectContext?.strategy).toBe(
+          AUTO_DETECT_STRATEGIES.ExistingTab,
+        )
+      }
+      expect(mockSendRuntimeMessage).not.toHaveBeenCalled()
+    },
+  )
+
   it.each([SITE_TYPES.NEW_API, SITE_TYPES.UNKNOWN])(
     "uses bypass-aware classification for an existing session without a recognized site type: %s",
     async (classifiedType) => {
@@ -1036,6 +1113,7 @@ describe("autoDetectSmart", () => {
         "https://example.invalid",
         testExecution,
         undefined,
+        { priorNewApiSignature: false },
       )
     },
   )

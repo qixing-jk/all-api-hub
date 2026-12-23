@@ -856,24 +856,88 @@ describe("detectSiteType", () => {
         )
       })
 
-      it("defers anonymous title recovery when an existing tab can retry with browser assistance", async () => {
-        const identity = vi.fn(() => HttpResponse.error())
+      it.each(["missing", "empty", "branded"])(
+        "retains generic evidence while deferring to browser assistance (title: %s)",
+        async (title) => {
+          const identity = vi.fn(() => HttpResponse.error())
+          server.use(
+            http.get("https://example.com", () =>
+              title === "missing"
+                ? HttpResponse.error()
+                : HttpResponse.html(
+                    title === "empty" ? "" : "<title>Portal</title>",
+                  ),
+            ),
+            http.get("https://example.com/api/status", () =>
+              HttpResponse.json(
+                { success: true, data: { system_name: "Portal" } },
+                { headers: { "X-New-Api-Version": "v1" } },
+              ),
+            ),
+            http.get("https://example.com/api/user/self", identity),
+          )
+          const deferNewApi = vi.fn()
+          await expect(
+            getAccountSiteType("https://example.com", undefined, undefined, {
+              deferNewApi,
+            }),
+          ).resolves.toBe(SITE_TYPES.UNKNOWN)
+          expect(deferNewApi).toHaveBeenCalledOnce()
+          expect(identity).toHaveBeenCalledTimes(title === "missing" ? 0 : 1)
+        },
+      )
+
+      it.each([
+        ["unavailable", undefined, SITE_TYPES.NEW_API],
+        ["specific", "Missing X-ModelFlare-User", SITE_TYPES.MODELFLARE],
+        ["conflicting", undefined, SITE_TYPES.UNKNOWN],
+      ] as const)(
+        "uses a prior signature only as fallback when retry evidence is %s",
+        async (scenario, message, expected) => {
+          server.use(
+            http.get("https://example.com", () => HttpResponse.error()),
+            http.get("https://example.com/api/status", () =>
+              scenario === "conflicting"
+                ? HttpResponse.json({
+                    success: true,
+                    data: {
+                      ShellApiLogOptimizerEnabled: true,
+                      rix_version_message: "6.5.17",
+                    },
+                  })
+                : HttpResponse.error(),
+            ),
+            http.get("https://example.com/api/user/self", () =>
+              message
+                ? HttpResponse.json(
+                    { success: false, message },
+                    { status: 401 },
+                  )
+                : HttpResponse.error(),
+            ),
+          )
+          await expect(
+            getAccountSiteType("https://example.com", undefined, undefined, {
+              priorNewApiSignature: true,
+            }),
+          ).resolves.toBe(expected)
+        },
+      )
+
+      it("keeps recovery pending without retaining evidence when neither status nor title responds", async () => {
+        const deferNewApi = vi.fn()
         server.use(
           http.get("https://example.com", () => HttpResponse.error()),
           http.get("https://example.com/api/status", () =>
-            HttpResponse.json(
-              { success: true, data: { system_name: "Portal" } },
-              { headers: { "X-New-Api-Version": "v1" } },
-            ),
+            HttpResponse.error(),
           ),
-          http.get("https://example.com/api/user/self", identity),
         )
         await expect(
           getAccountSiteType("https://example.com", undefined, undefined, {
-            deferTitleRecovery: true,
+            deferNewApi,
           }),
         ).resolves.toBe(SITE_TYPES.UNKNOWN)
-        expect(identity).not.toHaveBeenCalled()
+        expect(deferNewApi).not.toHaveBeenCalled()
       })
 
       it("does not select a failed-title adapter from an unsigned name before a signed identity", async () => {
