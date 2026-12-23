@@ -11,7 +11,11 @@ import { t } from "~/utils/i18n/core"
 
 type Snapshot =
   | { header: string }
-  | { cookies: browser.cookies.Cookie[]; loginCookie?: string }
+  | {
+      cookies: browser.cookies.Cookie[]
+      loginCookie?: string
+      rejectedHeader?: string
+    }
 
 /** Resolve the same saved credential for both capture and provider retry policy. */
 export function getSavedCookieHeader(request: ApiServiceRequest): string {
@@ -56,6 +60,7 @@ export function createCookieOperationSession({
   async function withSession<TRequest extends ApiServiceRequest, T>(
     request: TRequest,
     run: (request: TRequest) => Promise<T>,
+    rejectedHeader?: string,
   ): Promise<T> {
     if (snapshots.has(request)) return run(request)
     // Caller cancellation covers the operation; only Cookie preparation has an overall limit.
@@ -113,7 +118,10 @@ export function createCookieOperationSession({
                   timeoutMs: request.requestTimeoutMs ?? 15_000,
                 },
               )
-              snapshot = { cookies: cookies.map((cookie) => ({ ...cookie })) }
+              snapshot = {
+                cookies: cookies.map((cookie) => ({ ...cookie })),
+                rejectedHeader,
+              }
             }
             preparationSignal?.throwIfAborted()
             return snapshot
@@ -203,7 +211,11 @@ export function createCookieOperationSession({
         cookieHeader = ""
       }
     }
-    if (!cookieHeader)
+    // Compare the actual URL-scoped candidate before dispatching the identity probe.
+    if (
+      !cookieHeader ||
+      ("rejectedHeader" in snapshot && cookieHeader === snapshot.rejectedHeader)
+    )
       throw new ApiError(
         t("messages:cookieTransport.sessionUnavailable"),
         401,

@@ -94,3 +94,30 @@ export const hasSameCheckInRequestCredentials = (
   account.authType === snapshot.authType &&
   account.account_info.access_token === snapshot.account_info.access_token &&
   account.cookieAuth?.sessionCookie === snapshot.cookieAuth?.sessionCookie
+
+/** Bind one browser handoff to the original saved credential, even when sending a replacement. */
+export async function savedReadFingerprint(
+  account: SiteAccount,
+  requestId: string,
+  generation = account.balanceRefreshGeneration,
+) {
+  const input = JSON.stringify([
+    requestId,
+    account.id,
+    generation,
+    !!account.disabled,
+    account.site_type,
+    account.site_url,
+    normalizeAccountIdentity(account.account_info.id),
+    account.authType,
+    account.account_info.access_token,
+    account.cookieAuth?.sessionCookie,
+  ])
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(input),
+  )
+  return Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("")
+}

@@ -6,5 +6,5 @@ import {
 
 export const voApiV2AccountRefresh: AccountRefreshCapability = {
   fetchCheckInSupport: (request) => fetchSupportCheckIn(request),
-  refreshAccount: (request) => refreshAccountData(request),
+  refreshAccount: refreshAccountData,
 }

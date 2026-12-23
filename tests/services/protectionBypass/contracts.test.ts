@@ -447,6 +447,28 @@ describe("protection bypass runtime contracts", () => {
   })
 
   it.each([
+    [{}, true],
+    [{ accountId: undefined }, false],
+    [{ requestId: undefined }, false],
+    [{ savedReadFingerprint: "invalid" }, false],
+    [{ fetchOptions: { method: "POST" } }, false],
+  ] as const)("validates saved read handoff %j", (overrides, valid) => {
+    expect(
+      isTempContextTask({
+        kind: TEMP_CONTEXT_TASK_KINDS.ApiFallbackFetch,
+        params: {
+          originUrl: "https://example.invalid",
+          fetchUrl: "https://example.invalid/api/user/info",
+          accountId: "saved",
+          requestId: "request",
+          savedReadFingerprint: "a".repeat(64),
+          ...overrides,
+        },
+      }),
+    ).toBe(valid)
+  })
+
+  it.each([
     ["", false],
     ["   ", false],
     [42, false],

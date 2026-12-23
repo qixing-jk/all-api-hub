@@ -3,6 +3,7 @@ import {
   ACCOUNT_BROWSER_SESSION_SOURCES,
   resolveAccountBrowserSession,
   type AccountBrowserSession,
+  type AccountBrowserSessionScope,
 } from "~/services/accountBrowserSession"
 import type { ProtectionBypassExecution } from "~/services/protectionBypass/contracts"
 import type { TempWindowRequestSource } from "~/types/tempWindowFetch"
@@ -40,6 +41,7 @@ export function createBrowserTokenResync(policy: {
   return async (options: {
     baseUrl: string
     expectedUserId?: string | number
+    browserContext?: AccountBrowserSessionScope
     tempWindowRequestSource?: TempWindowRequestSource
     protectionBypassExecution?: ProtectionBypassExecution
   }): Promise<BrowserResyncedToken | null> => {
@@ -60,6 +62,9 @@ export function createBrowserTokenResync(policy: {
       useExistingTabs: true,
       useTempWindow: true,
       requestIdPrefix: policy.requestIdPrefix,
+      ...(options.browserContext
+        ? { browserContext: options.browserContext }
+        : {}),
       ...(options.tempWindowRequestSource
         ? { tempWindowRequestSource: options.tempWindowRequestSource }
         : {}),
