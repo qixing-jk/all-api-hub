@@ -5,6 +5,7 @@ import { FINANCIAL_COVERAGE } from "~/services/amounts/financialConstants"
 import type { SiteTypeCapabilities } from "~/services/apiAdapters/contracts/siteTypeCapabilities"
 import {
   fetchNofxoneAccountData,
+  fetchNofxoneRefreshData,
   fetchNofxoneUserInfo,
 } from "~/services/apiService/nofxone"
 import { SiteHealthStatus } from "~/types"
@@ -29,7 +30,7 @@ export const nofxoneCapabilities: SiteTypeCapabilities = {
     refresh: {
       async refreshAccount(request) {
         try {
-          const data = await fetchNofxoneAccountData(request)
+          const data = await fetchNofxoneRefreshData(request)
           return {
             success: true,
             data,

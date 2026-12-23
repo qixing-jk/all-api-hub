@@ -9,6 +9,12 @@ export const NOFXONE_ENDPOINTS = {
 /** The NofxOne HTTPS console uses Better Auth's secure session cookie. */
 export const NOFXONE_SESSION_COOKIE_NAME = "__Secure-better-auth.session_token"
 
+export const NOFXONE_SESSION_HTTP = {
+  Ok: 200,
+  BadRequest: 400,
+  Unauthorized: 401,
+} as const
+
 export const NOFXONE_KEY_STATUSES = {
   Active: "active",
   Inactive: "inactive",

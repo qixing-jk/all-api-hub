@@ -9,19 +9,21 @@ import {
   accountBalanceScope,
   accountReportingScope,
 } from "~/services/accounts/balanceSnapshot"
+import { normalizeAccountIdentity } from "~/services/accounts/identity/accountIdentity"
 import { createUnsupportedTodayStatsAvailability } from "~/services/accounts/metrics/accountTodayStats"
 import { balancePosition, observeAmount } from "~/services/amounts/balance"
 import {
   EVIDENCE_KINDS,
   FINANCIAL_ENUMERATION,
 } from "~/services/amounts/financialConstants"
+import { getSavedCookieHeader } from "~/services/apiTransport/cookieOperationSession"
 import {
   ACCOUNT_TODAY_METRIC_REASONS,
   ACCOUNT_TODAY_METRIC_STATUSES,
 } from "~/types"
 
 import { NOFXONE_ENDPOINTS, NOFXONE_POINTS_ASSET } from "./constants"
-import { fetchNofxoneIdentity } from "./identity"
+import { fetchNofxoneIdentity, NofxoneSignedOutError } from "./identity"
 import { readNofxoneDashboard, withNofxoneSession } from "./transport"
 
 const dashboardLabels = {
@@ -59,6 +61,30 @@ function count(value?: string) {
   if (!value || !/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(value)) return undefined
   const result = Number(value.replaceAll(",", ""))
   return Number.isSafeInteger(result) ? result : undefined
+}
+
+/** Only a saved refresh can borrow a browser session, verified again before the dashboard. */
+export async function fetchNofxoneRefreshData(
+  request: ApiServiceAccountRequest,
+): Promise<AccountData> {
+  try {
+    return await fetchNofxoneAccountData(request)
+  } catch (error) {
+    if (
+      !(error instanceof NofxoneSignedOutError) ||
+      !request.allowAccountCredentialRecovery ||
+      !request.accountId?.trim() ||
+      !normalizeAccountIdentity(request.auth.userId) ||
+      !getSavedCookieHeader(request)
+    )
+      throw error
+
+    return fetchNofxoneAccountData({
+      ...request,
+      auth: { ...request.auth, cookie: undefined },
+      cookieAuthSessionCookie: undefined,
+    })
+  }
 }
 
 /** Verify the session before collecting optional site-day metrics and available points. */
