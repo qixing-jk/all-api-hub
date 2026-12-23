@@ -15,3 +15,7 @@ export const ACCOUNT_REFRESH_SKIP_REASONS = {
   IntervalNotElapsed: "interval_not_elapsed",
   AccountIdentityChanged: "account_identity_changed",
 } as const
+
+export const ACCOUNT_REFRESH_FAILURE_MODES = {
+  UnverifiedAccount: "unverifiedAccount",
+} as const
