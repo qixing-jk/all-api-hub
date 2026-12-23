@@ -95,6 +95,26 @@ describe("public site status name probe", () => {
     })
   })
 
+  it("skips the plain status retry after the draft is superseded", async () => {
+    let current = true
+    readPublicSiteStatusMock.mockImplementationOnce(async () => {
+      current = false
+      throw new Error("shielded attempt could not load")
+    })
+    await expect(
+      getAccountSiteType(
+        "https://example.com",
+        automaticExecution(
+          PROTECTION_BYPASS_FEATURES.LdohSiteLookup,
+          PROTECTION_BYPASS_AUTOMATIC_TRIGGERS.UiLifecycle,
+          TEMP_WINDOW_REQUEST_SOURCES.Options,
+        ),
+        () => current,
+      ),
+    ).resolves.toBe(SITE_TYPES.UNKNOWN)
+    expect(readPublicSiteStatusMock).toHaveBeenCalledOnce()
+  })
+
   it("reports no signals when neither status probe attempt answers", async () => {
     readPublicSiteStatusMock.mockRejectedValue(new Error("status unavailable"))
 

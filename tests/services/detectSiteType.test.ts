@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { ACCOUNT_SITE_TITLE_RULES, SITE_TYPES } from "~/constants/siteType"
 import { newApiFamilyRequests } from "~/services/apiService/newApiFamily/request"
+import * as siteLimiter from "~/services/apiTransport/siteRequestLimiter"
 import {
   fetchSiteOriginalTitle,
   getAccountSiteType,
@@ -882,6 +883,48 @@ describe("detectSiteType", () => {
         }
       })
 
+      it("bounds anonymous identity admission without bypassing a 429 cooldown", async () => {
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] })
+        const limit = siteLimiter.createSiteRequestLeaseLimiter({
+          maxConcurrentPerSite: 4,
+          requestsPerMinute: 600,
+          burst: 10,
+        })
+        const lease = vi
+          .spyOn(siteLimiter, "withSiteApiRequestLease")
+          .mockImplementation(limit)
+        const pause = vi
+          .spyOn(siteLimiter, "reportSiteRateLimit")
+          .mockImplementation(limit.pause)
+        const identity = vi.fn(() => HttpResponse.error())
+        server.use(
+          http.get("https://example.com", () =>
+            HttpResponse.text("slow down", {
+              status: 429,
+              headers: { "Retry-After": "3600" },
+            }),
+          ),
+          http.get("https://example.com/api/user/self", identity),
+        )
+        try {
+          const result = getAccountSiteType("https://example.com").catch(
+            (error) => error,
+          )
+          await vi.advanceTimersByTimeAsync(0)
+          expect(pause).toHaveBeenCalledWith(expect.any(String), "3600")
+          await vi.advanceTimersByTimeAsync(5001)
+          expect(
+            await Promise.race([result, Promise.resolve("pending")]),
+          ).toMatchObject({ statusCode: 429 })
+          await vi.advanceTimersByTimeAsync(3_600_000)
+          expect(identity).not.toHaveBeenCalled()
+        } finally {
+          lease.mockRestore()
+          pause.mockRestore()
+          vi.useRealTimers()
+        }
+      })
+
       it("preserves the title failure when an anonymous identity body never finishes", async () => {
         let finish!: () => void
         let started!: () => void
@@ -1082,6 +1125,30 @@ describe("detectSiteType", () => {
           SITE_TYPES.NEW_API,
         )
       })
+
+      it.each([
+        ["Please sign in to One API", SITE_TYPES.NEW_API],
+        ["Missing X-ModelFlare-User", SITE_TYPES.MODELFLARE],
+      ])(
+        "allows only protocol-specific anonymous errors to override a signed status (%s)",
+        async (message, expected) => {
+          server.use(
+            http.get("https://example.com", () => HttpResponse.error()),
+            http.get("https://example.com/api/status", () =>
+              HttpResponse.json(
+                { success: true, data: { system_name: "Portal" } },
+                { headers: { "X-New-Api-Version": "v1" } },
+              ),
+            ),
+            http.get("https://example.com/api/user/self", () =>
+              HttpResponse.json({ success: false, message }, { status: 401 }),
+            ),
+          )
+          await expect(getAccountSiteType("https://example.com")).resolves.toBe(
+            expected,
+          )
+        },
+      )
 
       it("ignores a proxy message when a failed title leaves only a signed status", async () => {
         server.use(

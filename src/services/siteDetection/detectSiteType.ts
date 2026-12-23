@@ -9,6 +9,7 @@ import { readPublicSiteStatus } from "~/services/apiService/newApiFamily/default
 import { newApiFamilyRequests } from "~/services/apiService/newApiFamily/request"
 import { detectsPmplan } from "~/services/apiService/pmplan/detection"
 import { SUB2API_AUTH_ME_ENDPOINT } from "~/services/apiService/sub2api/type"
+import { createDeferredAbortDeadline } from "~/services/apiTransport/abortableTask"
 import { ApiError } from "~/services/apiTransport/errors"
 import { bindApiTransportRequest } from "~/services/apiTransport/recovery"
 import { fetchApi } from "~/services/apiTransport/request"
@@ -139,10 +140,11 @@ function matchFirstIdentifyingText(
 /**
  * Runs ordered matching against an API error message:
  * 1. Known site-specific compat user-id header markers from upstream auth errors
- * 2. Whole-message matching against existing site detection rules
+ * 2. Legacy Cookie probes also match the full text against title rules.
  */
 function detectAccountSiteTypeFromApiErrorMessage(
   message: string,
+  authType: AuthTypeEnum.Cookie | AuthTypeEnum.None,
 ): AccountSiteType {
   const normalizedMessage = message.trim()
   if (!normalizedMessage) {
@@ -155,7 +157,9 @@ function detectAccountSiteTypeFromApiErrorMessage(
     }
   }
 
-  return matchAccountSiteTitleRules(normalizedMessage)
+  return authType === AuthTypeEnum.Cookie
+    ? matchAccountSiteTitleRules(normalizedMessage)
+    : SITE_TYPES.UNKNOWN
 }
 
 /** Branded forks can share this header, so more specific protocol evidence wins. */
@@ -178,15 +182,19 @@ async function detectNewApiFamilySiteType(
 ): Promise<AccountSiteType> {
   let identifiesNewApi = statusIdentifiesNewApi
   let observedIdentity = false
+  // The anonymous probe must not wait out a long origin cooldown after a 429.
+  const deadline =
+    authType === AuthTypeEnum.None
+      ? createDeferredAbortDeadline(PUBLIC_PROBE_TIMEOUT_MS)
+      : undefined
+  deadline?.start()
   try {
     await newApiFamilyRequests.data<unknown>(
       bindApiTransportRequest(
         {
           baseUrl: url,
           auth: { authType },
-          ...(authType === AuthTypeEnum.None
-            ? { requestTimeoutMs: PUBLIC_PROBE_TIMEOUT_MS }
-            : {}),
+          abortSignal: deadline?.signal,
           protectionBypassExecution,
         },
         API_DIRECT_REQUEST_REASONS.CallerManaged,
@@ -215,12 +223,17 @@ async function detectNewApiFamilySiteType(
         authType === AuthTypeEnum.Cookie ||
         (observedIdentity && identifiesNewApi && !error.unattributedMessage)
       ) {
-        const matched = detectAccountSiteTypeFromApiErrorMessage(error.message)
+        const matched = detectAccountSiteTypeFromApiErrorMessage(
+          error.message,
+          authType,
+        )
         if (matched !== SITE_TYPES.UNKNOWN) return matched
       }
     } else if (!statusIdentifiesNewApi) {
       throw error
     }
+  } finally {
+    deadline?.dispose()
   }
   return identifiesNewApi ? SITE_TYPES.NEW_API : SITE_TYPES.UNKNOWN
 }
@@ -373,6 +386,7 @@ interface PublicSiteStatusSignals {
 async function fetchPublicSiteStatusSignals(
   url: string,
   protectionBypassExecution?: ProtectionBypassExecution,
+  isCurrent?: () => boolean,
 ): Promise<PublicSiteStatusSignals> {
   const fallback: PublicSiteStatusSignals = {
     identifiesRixApi: false,
@@ -448,7 +462,7 @@ async function fetchPublicSiteStatusSignals(
     logger.debug("public site status probe failed", { url, error })
   }
 
-  if (!protectionBypassExecution) return fallback
+  if (!protectionBypassExecution || isCurrent?.() === false) return fallback
 
   // A shielded attempt needs a browser context that some deployments never let
   // load, and a plain read is enough for this public endpoint.
@@ -496,6 +510,7 @@ export const getAccountSiteType = async (
   const statusRead = fetchPublicSiteStatusSignals(
     url,
     protectionBypassExecution,
+    isCurrent,
   )
   const pmplanRead = detectsPmplan(url)
   const voApiV2SiteType = await detectVoApiV2FromProtectedEndpoint(url)
