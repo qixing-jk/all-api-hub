@@ -654,6 +654,6 @@
   "workBuddy": {
     "personalOnly": "Hãy chuyển sang tài khoản WorkBuddy cá nhân và thử lại.",
     "summaryUnavailable": "Không đọc được điểm WorkBuddy. Hãy làm mới sau.",
-    "unit": "điểm"
+    "unit_other": "điểm"
   }
 }

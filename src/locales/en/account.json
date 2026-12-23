@@ -686,6 +686,7 @@
   "workBuddy": {
     "personalOnly": "Switch to your personal WorkBuddy account and retry.",
     "summaryUnavailable": "Could not read WorkBuddy credits. Try refreshing again.",
-    "unit": "Credits"
+    "unit_one": "Credit",
+    "unit_other": "Credits"
   }
 }

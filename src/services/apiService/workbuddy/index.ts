@@ -53,6 +53,7 @@ async function read(
         endpoint,
         options: {
           cache: "no-store",
+          redirect: "manual",
           ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
         },
         ...prepared.transport,
@@ -63,7 +64,8 @@ async function read(
     // An expired web session redirects to the HTML OIDC sign-in page.
     if (
       error instanceof ApiError &&
-      (error.code === API_ERROR_CODES.CONTENT_TYPE_MISMATCH ||
+      (error.code === API_ERROR_CODES.HTTP_REDIRECT ||
+        error.code === API_ERROR_CODES.CONTENT_TYPE_MISMATCH ||
         error.code === API_ERROR_CODES.HTTP_401)
     )
       throw signedOut(endpoint)

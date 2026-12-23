@@ -29,6 +29,22 @@ describe("WorkBuddy Cookie persistence before deferred refresh", () => {
     await accountStorage.clearAllData()
   })
 
+  it("preserves the personal account type and its Cookie through backup and restore", async () => {
+    const saved = await validateAndSaveAccount({ ...input, url: origin })
+    expect(saved.success).toBe(true)
+    const backup = await accountStorage.exportData()
+    await accountStorage.clearAllData()
+    await accountStorage.importData(backup)
+    expect(await accountStorage.getAccountById(saved.accountId!)).toMatchObject(
+      {
+        site_type: input.siteType,
+        site_url: origin,
+        authType: input.authType,
+        cookieAuth: { sessionCookie: input.cookieAuthSessionCookie },
+      },
+    )
+  })
+
   it("cannot reuse a WorkBuddy Cookie after a token edit moves the account to New API", async () => {
     const saved = await validateAndSaveAccount({ ...input, url: origin })
     expect(saved.success).toBe(true)

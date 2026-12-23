@@ -654,6 +654,6 @@
   "workBuddy": {
     "personalOnly": "WorkBuddy の個人アカウントに切り替えて再試行してください。",
     "summaryUnavailable": "WorkBuddy のポイントを取得できません。後でもう一度更新してください。",
-    "unit": "ポイント"
+    "unit_other": "ポイント"
   }
 }

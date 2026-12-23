@@ -721,6 +721,8 @@
   "workBuddy": {
     "personalOnly": "Cambia a tu cuenta personal de WorkBuddy y vuelve a intentarlo.",
     "summaryUnavailable": "No se pudieron consultar los créditos de WorkBuddy. Vuelve a actualizar más tarde.",
-    "unit": "créditos"
+    "unit_one": "crédito",
+    "unit_many": "créditos",
+    "unit_other": "créditos"
   }
 }

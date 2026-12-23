@@ -403,6 +403,8 @@ describe("AccountDialog AccountForm", () => {
     async ({ siteType, token }) => {
       const props = createProps()
       props.draft.siteType = siteType
+      if (siteType === SITE_TYPES.FREEMODEL)
+        props.siteUrl = "https://freemodel.dev"
       props.draft.authType = AuthTypeEnum.Cookie
       props.draft.accessToken = token
       render(<AccountForm {...withSitePolicy(props)} />)
@@ -921,8 +923,45 @@ describe("AccountDialog AccountForm", () => {
     },
   )
 
+  it.each([
+    ["", "7.2", false],
+    ["5", "7.2", true],
+    ["", "invalid", true],
+  ] as const)(
+    "shows balance fields for WorkBuddy only to correct a retained override %s or rate %s",
+    async (manualBalanceUsd, exchangeRate, visible) => {
+      const props = createProps()
+      props.siteUrl = "https://www.workbuddy.cn"
+      Object.assign(props.draft, {
+        siteType: SITE_TYPES.WORKBUDDY,
+        authType: AuthTypeEnum.Cookie,
+        manualBalanceUsd,
+        exchangeRate,
+      })
+      render(<AccountForm {...withSitePolicy(props)} continuous />)
+      expect(
+        await screen.findByTestId(
+          ACCOUNT_MANAGEMENT_TEST_IDS.accountFormSectionAuth,
+        ),
+      ).toBeVisible()
+      expect(
+        Boolean(
+          screen.queryByTestId(
+            ACCOUNT_MANAGEMENT_TEST_IDS.accountFormSectionBalance,
+          ),
+        ),
+      ).toBe(visible)
+      expect(
+        screen.queryByTestId(
+          ACCOUNT_MANAGEMENT_TEST_IDS.accountFormSectionCheckIn,
+        ),
+      ).not.toBeInTheDocument()
+    },
+  )
+
   it("labels the editable Cookie and explains browser-session mode once", async () => {
     const props = createProps()
+    props.siteUrl = "https://cubence.com"
     props.draft.siteType = SITE_TYPES.CUBENCE
     props.draft.authType = AuthTypeEnum.Cookie
     render(<AccountForm {...withSitePolicy(props)} continuous />)
@@ -1026,6 +1065,7 @@ describe("AccountDialog AccountForm", () => {
 
   it("explains that Cubence uses the browser login session without requiring an imported Cookie", async () => {
     const props = createProps()
+    props.siteUrl = "https://cubence.com"
     props.draft.siteType = SITE_TYPES.CUBENCE
     props.draft.authType = AuthTypeEnum.Cookie
     render(<AccountForm {...withSitePolicy(props)} />)

@@ -756,6 +756,9 @@
   "workBuddy": {
     "personalOnly": "Переключитесь на личный аккаунт WorkBuddy и повторите попытку.",
     "summaryUnavailable": "Не удалось получить баллы WorkBuddy. Повторите обновление позже.",
-    "unit": "балл."
+    "unit_one": "балл",
+    "unit_few": "балла",
+    "unit_many": "баллов",
+    "unit_other": "балла"
   }
 }

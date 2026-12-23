@@ -78,8 +78,8 @@ test("WorkBuddy personal Cookie onboarding, credits and recovery", async ({
     if (key === "GET /console/account") {
       if (state === sessionState.Expired)
         return route.fulfill({
-          contentType: "text/html",
-          body: "<!doctype html><title>Sign in</title>",
+          status: 302,
+          headers: { location: origin + "/login" },
         })
       return route.fulfill({
         json: {

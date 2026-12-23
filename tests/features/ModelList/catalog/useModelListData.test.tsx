@@ -373,6 +373,15 @@ describe("useModelListData", () => {
     )
   })
 
+  it("keeps an account deep link pending while account data is unavailable", () => {
+    mockUseAccountData.mockReturnValue({ isInitialLoad: true })
+    const { result } = renderHook(() =>
+      useModelListData({ accountId: ACCOUNT.id }),
+    )
+    expect(result.current.accounts).toEqual([])
+    expect(result.current.selectedSource).toBeNull()
+  })
+
   it("excludes balance-only accounts from sources and direct selection", () => {
     const reader = { ...SECOND_ACCOUNT, siteType: SITE_TYPES.WORKBUDDY }
     mockUseAccountData.mockReturnValue({

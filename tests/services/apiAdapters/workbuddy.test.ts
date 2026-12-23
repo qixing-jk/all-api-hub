@@ -5,6 +5,7 @@ import { SITE_TYPES } from "~/constants/siteType"
 import { getAccountSiteDefinition } from "~/services/accountSiteDefinitions"
 import { balanceSnapshotSchema } from "~/services/amounts/balance"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
+import { workBuddyBrowserIdentity } from "~/services/apiAdapters/workbuddy/browserIdentity"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import { AuthTypeEnum } from "~/types"
 import { server } from "~~/tests/msw/server"
@@ -48,6 +49,110 @@ describe("WorkBuddy personal console", () => {
       healthStatus: { code: "authentication_required" },
     })
   })
+  it.each([identity, summary, packages, paidPackages])(
+    "stops on sign-in redirects from %s without sending credentials to the next hop",
+    async (endpoint) => {
+      const followed = vi.fn(() => HttpResponse.error())
+      const redirect = () => HttpResponse.redirect(origin + "/login", 302)
+      server.use(
+        http.post(summary, () =>
+          ok({ TotalCredits: 2, Packages: [{ PackageCode: "demo" }] }),
+        ),
+        http.post(packages, () => ok({ Accounts: [] })),
+        http.all(origin + "/login", followed),
+      )
+      server.use(http.all(endpoint, redirect))
+      expect(await refresh()).toMatchObject({
+        success: false,
+        healthStatus: { code: "authentication_required" },
+      })
+      expect(followed).not.toHaveBeenCalled()
+    },
+  )
+
+  it("recognizes Chromium's opaque redirect without following the Location header", async () => {
+    const redirect = Object.defineProperty(Response.error(), "type", {
+      value: "opaqueredirect",
+    })
+    const fetch = vi.mocked(globalThis.fetch).mockResolvedValueOnce(redirect)
+    expect(await refresh()).toMatchObject({
+      success: false,
+      healthStatus: { code: "authentication_required" },
+    })
+    expect(fetch).toHaveBeenCalledWith(
+      identity,
+      expect.objectContaining({ redirect: "manual", credentials: "omit" }),
+    )
+  })
+
+  it("keeps a failed fetch distinct from an expired session", async () => {
+    server.use(http.get(identity, () => HttpResponse.error()))
+    const result = await refresh()
+    expect(result.success).toBe(false)
+    expect(result.healthStatus?.code).not.toBe("authentication_required")
+  })
+
+  it("does not fall back to gateway usage logs", async () => {
+    await expect(
+      account().usageHistory!.fetchPage(request, {
+        page: 1,
+        pageSize: 20,
+        startTimestamp: 0,
+        endTimestamp: 100,
+      }),
+    ).rejects.toMatchObject({ code: "FEATURE_UNSUPPORTED" })
+  })
+
+  it("checks the current personal identity only on the console and never caches the result", async () => {
+    const context = {
+      origin,
+      siteType: SITE_TYPES.WORKBUDDY,
+      candidateUserIds: ["009"],
+    }
+    expect(workBuddyBrowserIdentity.canObserve(context)).toBe(true)
+    expect(
+      workBuddyBrowserIdentity.canObserve({
+        ...context,
+        origin: "https://other.example",
+      }),
+    ).toBe(false)
+    expect(
+      workBuddyBrowserIdentity.canObserve({
+        ...context,
+        siteType: SITE_TYPES.NEW_API,
+      }),
+    ).toBe(false)
+    const observation = workBuddyBrowserIdentity.observe(context)!
+    expect(observation.cacheResult).toBe(false)
+    const read = vi.fn(async () => ({ code: 0, data: { uid: 9 } }))
+    expect(await observation.verify(read)).toBe("9")
+    expect(read).toHaveBeenCalledWith({ url: identity })
+    expect(
+      await observation.verify(async () => ({
+        code: 0,
+        data: { uid: "009", type: "enterprise" },
+      })),
+    ).toBeNull()
+  })
+
+  it.each([null, {}, { PackageCode: " " }, { PackageCode: 1 }])(
+    "omits expiry rather than querying an incomplete package set with %j",
+    async (invalid) => {
+      const query = vi.fn(() => ok({ Accounts: [] }))
+      server.use(
+        http.post(summary, () =>
+          ok({ TotalCredits: 2, Packages: [{ PackageCode: "ok" }, invalid] }),
+        ),
+        http.post(packages, query),
+      )
+      const data = await account().data!.fetchData(request)
+      expect(data.balance?.positions).toMatchObject([
+        { id: "credits", amount: { value: "2" } },
+      ])
+      expect(query).not.toHaveBeenCalled()
+    },
+  )
+
   it("reports the total if the package query fails", async () => {
     server.use(
       http.post(summary, () =>
@@ -156,6 +261,7 @@ describe("WorkBuddy personal console", () => {
     ["missing list", {}],
     ["truncated", { Accounts: [], TotalCount: 1 }],
     ["full page", { Accounts: Array(200).fill({ CapacityRemain: 0 }) }],
+    ["malformed package", { Accounts: [null] }],
     ["undated", { Accounts: [{ CapacityRemain: 1 }] }],
     [
       "missing the current balance",
@@ -322,6 +428,9 @@ describe("WorkBuddy personal console", () => {
   })
 
   it.each([
+    { uid: 0 },
+    { uid: " " },
+    { uid: 1.5 },
     { uid: "other" },
     { uid: "009", type: "enterprise" },
     { uid: "009", enterpriseId: "team" },

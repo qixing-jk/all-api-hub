@@ -654,6 +654,6 @@
   "workBuddy": {
     "personalOnly": "請切換到 WorkBuddy 個人帳號後重試。",
     "summaryUnavailable": "無法讀取 WorkBuddy 點數，請稍後重新整理。",
-    "unit": "點數"
+    "unit_other": "點數"
   }
 }

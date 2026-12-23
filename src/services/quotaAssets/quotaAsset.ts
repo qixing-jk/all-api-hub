@@ -1,4 +1,5 @@
-import type { QuotaAsset } from "~/services/amounts/assets"
+import { WORKBUDDY_WEB_ORIGIN } from "~/services/accountSiteDefinitions/identifiers"
+import { portfolioQuotaId, type QuotaAsset } from "~/services/amounts/assets"
 import {
   compareDecimal,
   divideDecimalByInteger,
@@ -14,6 +15,11 @@ import { t } from "~/utils/i18n/core"
 
 export type { QuotaAsset } from "~/services/amounts/assets"
 
+const workBuddyPortfolioId = portfolioQuotaId(
+  WORKBUDDY_WEB_ORIGIN,
+  WORKBUDDY_CREDITS.id,
+)
+
 /** Stored amounts are atomic; scaling belongs only at the display boundary. */
 export function formatQuotaAmount(
   amount: number | string,
@@ -24,8 +30,12 @@ export function formatQuotaAmount(
 ) {
   const value = parseDecimal(amount)
   // The stored unit is language independent, including for a restored account.
-  if (asset.id === WORKBUDDY_CREDITS.id) {
-    const unit = t("account:workBuddy.unit", { lng: locale })
+  if (asset.id === WORKBUDDY_CREDITS.id || asset.id === workBuddyPortfolioId) {
+    // WorkBuddy reports credits directly (display scale 1).
+    const unit = t("account:workBuddy.unit", {
+      lng: locale,
+      count: Number(value),
+    })
     if (unit) asset = { ...asset, label: unit, displayLabel: unit }
   }
   if (value === undefined) return `- ${asset.label}`

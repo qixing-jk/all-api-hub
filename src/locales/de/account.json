@@ -686,6 +686,7 @@
   "workBuddy": {
     "personalOnly": "Wechsle zu deinem persönlichen WorkBuddy-Konto und versuche es erneut.",
     "summaryUnavailable": "WorkBuddy-Punkte konnten nicht geladen werden. Versuche es später erneut.",
-    "unit": "Punkte"
+    "unit_one": "Punkt",
+    "unit_other": "Punkte"
   }
 }
