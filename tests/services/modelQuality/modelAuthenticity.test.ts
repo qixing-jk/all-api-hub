@@ -5,6 +5,7 @@ import {
   API_TYPES,
   API_VERIFICATION_REQUEST_PROFILES,
 } from "~/services/verification/aiApiVerification/types"
+import { IDENTITY_COMPLETION_ERRORS as COMPLETION } from "~/services/verification/modelQuality/identityConstants"
 import { createIdentityDiagnostics } from "~/services/verification/modelQuality/identityDiagnostics"
 import { runIdentityProbe } from "~/services/verification/modelQuality/identityProbe"
 import { server } from "~~/tests/msw/server"
@@ -787,6 +788,59 @@ it("distinguishes a failed refresh from an unsupported model without generation"
   ).toMatchObject({ verdict: "unknown", reason: "unavailable", valid: 0 })
   expect(progress).not.toHaveBeenCalled()
 })
+
+it.each([
+  ["MAX_TOKENS", "", COMPLETION.Truncated, "length", "incomplete"],
+  ["STOP", "", COMPLETION.Empty, "stop", "incomplete"],
+  ["OTHER", "1,2", COMPLETION.Truncated, "OTHER", "incomplete"],
+  ["SAFETY", "", COMPLETION.Refused, "content_filter", "refused"],
+  ["BLOCKLIST", "", COMPLETION.Refused, "content_filter", "refused"],
+] as const)(
+  "explains Gemini %s replies and keeps per-request diagnostics",
+  async (finishReason, text, errorCategory, finish, diagnosticCode) => {
+    serveFingerprintDownloads()
+    server.use(
+      http.post(
+        target.baseUrl + "/v1beta/models/gemini-2.5-pro:streamGenerateContent",
+        () =>
+          HttpResponse.json({
+            modelVersion: "gemini-2.5-pro",
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    { text: "private reasoning", thought: true },
+                    { text },
+                  ],
+                },
+                finishReason,
+              },
+            ],
+          }),
+      ),
+    )
+    const report = await runIdentityProbe({
+      ...target,
+      apiType: API_TYPES.GOOGLE,
+      modelId: "gemini-2.5-pro",
+    })
+    expect(report).toMatchObject({
+      errorCategory,
+      valid: 0,
+      ids: [{ count: 3, match: true }],
+    })
+    expect(report.requests).toHaveLength(3)
+    for (const request of report.requests!) {
+      expect(request.message).toContain(finish)
+      expect(request.output).toMatchObject({
+        status: 200,
+        error: diagnosticCode,
+        body: { finishReason: finish, textLength: text.length },
+      })
+      expect(JSON.stringify(request)).not.toMatch(/入库|private reasoning/)
+    }
+  },
+)
 
 it("reports incomplete replies with wire IDs and no score", async () => {
   serveFingerprintDownloads()

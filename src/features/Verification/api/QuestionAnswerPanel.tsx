@@ -210,10 +210,15 @@ export function QuestionAnswerPanel({
                 <div
                   role="group"
                   aria-label={t("verifyDialog.tools.questionAnswer.comparison")}
-                  className="space-y-2"
+                  className="verification-disclosure -mx-2 space-y-2"
                 >
                   {ruleFallback && (
-                    <InlineMessage tone="warning" role="note" size="sm">
+                    <InlineMessage
+                      tone="warning"
+                      role="note"
+                      size="sm"
+                      className="mx-2"
+                    >
                       {t(
                         "verifyDialog.tools.questionAnswer.gradingSource.fallbackHint",
                       )}
@@ -221,8 +226,7 @@ export function QuestionAnswerPanel({
                   )}
                   <CollapsibleSection
                     title={t("verifyDialog.tools.questionAnswer.comparison")}
-                    buttonClassName="px-0"
-                    panelClassName="space-y-2 border-0 bg-transparent px-0 shadow-none"
+                    panelClassName="space-y-2 border-0 bg-transparent shadow-none"
                   >
                     <dl className="grid min-w-0 gap-3 @sm/qa-result:grid-cols-2">
                       <div className="min-w-0 space-y-2 rounded-lg bg-surface-subtle p-3">

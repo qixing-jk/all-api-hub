@@ -50,6 +50,8 @@ export function VerificationResultCard({
       data-slot="verification-result"
       className={cn(
         "flex flex-col overflow-hidden",
+        // Allow full-width hover targets inside the scroller without shifting the text.
+        inline && "has-[.verification-disclosure]:-mx-1",
         !workspace &&
           "rounded-xl border border-border bg-card dark:bg-background",
         // Small dialogs scroll the outer pane instead of crushing evidence and
@@ -153,7 +155,9 @@ export function VerificationResultCard({
           hidden={bodyHidden}
           className={cn(
             "flex min-h-0 flex-1 flex-col gap-density-3 [&>*:not(:first-child)]:shrink-0 [@container(min-width:52rem)]:overflow-y-auto",
-            inline ? "p-1" : "border-t border-border p-3 sm:p-4",
+            inline
+              ? "p-1 has-[.verification-disclosure]:px-2"
+              : "border-t border-border p-3 sm:p-4",
           )}
         >
           {children}

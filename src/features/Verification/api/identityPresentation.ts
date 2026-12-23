@@ -3,6 +3,7 @@ import type { TFunction } from "i18next"
 import { PRODUCT_ANALYTICS_ERROR_CATEGORIES as ERRORS } from "~/services/productAnalytics/contracts"
 import { API_VERIFICATION_PROBE_STATUSES as PROBE } from "~/services/verification/aiApiVerification/types"
 import {
+  IDENTITY_COMPLETION_ERRORS,
   IDENTITY_SERVER_ERROR,
   IDENTITY_REASONS as REASON,
   IDENTITY_VERDICTS as VERDICT,
@@ -29,6 +30,8 @@ export function getIdentityPresentation(
       report.ids.length > 0 ||
       report.dubias.ranking?.length ||
       report.modelTrace.ranking?.length)
+  const referenceIssue = unsupported || report?.reason === REASON.Unavailable
+  const blocked = referenceIssue && !hasEvidence && !report?.requests?.length
   const pass = overall === VERDICT.Pass
   const suspect = overall === VERDICT.Suspect
   const labels = {
@@ -65,6 +68,12 @@ export function getIdentityPresentation(
           return t("verifyDialog.tools.identity.authHint")
         case ERRORS.RateLimit:
           return t("verifyDialog.tools.identity.rateLimitHint")
+        case IDENTITY_COMPLETION_ERRORS.Truncated:
+          return t("verifyDialog.tools.identity.truncatedHint")
+        case IDENTITY_COMPLETION_ERRORS.Empty:
+          return t("verifyDialog.tools.identity.emptyHint")
+        case IDENTITY_COMPLETION_ERRORS.Refused:
+          return t("verifyDialog.tools.identity.refusedHint")
         case IDENTITY_SERVER_ERROR:
           return t("verifyDialog.tools.identity.serverHint")
         case ERRORS.Network:
@@ -95,15 +104,18 @@ export function getIdentityPresentation(
     status,
     label,
     summary: !idle && !running ? summary() : undefined,
-    showCost: !unsupported && report?.reason !== REASON.Unavailable,
+    blocked,
+    showCost: blocked || !referenceIssue,
     hasEvidence: !!hasEvidence,
     statusVariant: failure
       ? RAIL.Danger
       : pass
         ? RAIL.Success
-        : !idle && !running
+        : suspect
           ? RAIL.Warning
-          : undefined,
+          : idle || running
+            ? undefined
+            : RAIL.Neutral,
     tone: failure
       ? "destructive"
       : suspect

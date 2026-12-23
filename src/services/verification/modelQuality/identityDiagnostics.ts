@@ -4,6 +4,7 @@ import { getErrorMessage } from "~/utils/core/error"
 
 import { nowMs, okLatency } from "../aiApiVerification/probeTiming"
 import { toSanitizedErrorSummary } from "../aiApiVerification/utils"
+import type { IDENTITY_COMPLETION_CODES as CODE } from "./identityConstants"
 import type { IdentityExchange, IdentityTarget } from "./modelAuthenticity"
 
 const SUMMARY_LIMIT = 400
@@ -64,7 +65,16 @@ export function createIdentityDiagnostics(
     }
 
   const exchange = async (
-    result: { error: unknown } | { text: string },
+    result:
+      | {
+          error: unknown
+          completion?: {
+            code: (typeof CODE)[keyof typeof CODE]
+            finishReason?: string
+            textLength: number
+          }
+        }
+      | { text: string },
   ): Promise<IdentityExchange | undefined> => {
     if (!request) return
     const input = {
@@ -84,6 +94,21 @@ export function createIdentityDiagnostics(
         ...common,
         message: text.slice(0, SUMMARY_LIMIT),
         output: { status: response?.status, body: { text } },
+      }
+    }
+    if (response?.ok && result.completion) {
+      const { code, finishReason, textLength } = result.completion
+      return {
+        ...common,
+        message: [code, finishReason]
+          .filter(Boolean)
+          .join(" · ")
+          .slice(0, SUMMARY_LIMIT),
+        output: {
+          status: response.status,
+          error: code,
+          body: { finishReason, textLength },
+        },
       }
     }
     if (!response || response.ok) {

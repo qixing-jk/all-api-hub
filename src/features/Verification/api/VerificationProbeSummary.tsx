@@ -16,6 +16,7 @@ import type { ApiVerificationProbeId } from "~/services/verification/aiApiVerifi
 const RAIL_STATUS_CLASSES = {
   [VERIFICATION_RAIL_STATUS_VARIANTS.Success]: "bg-success-indicator",
   [VERIFICATION_RAIL_STATUS_VARIANTS.Danger]: "bg-destructive",
+  [VERIFICATION_RAIL_STATUS_VARIANTS.Neutral]: "bg-muted-foreground",
   [VERIFICATION_RAIL_STATUS_VARIANTS.Warning]: "bg-warning-indicator",
   [VERIFICATION_RAIL_STATUS_VARIANTS.Running]: "animate-pulse bg-primary",
 } as const

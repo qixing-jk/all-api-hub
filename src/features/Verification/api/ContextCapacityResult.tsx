@@ -207,9 +207,9 @@ export function ContextCapacityDiagnostics({
   return observation || controller.error ? (
     <CollapsibleSection
       title={t("verifyDialog.tools.context.details")}
-      className="overflow-hidden"
-      buttonClassName="px-0 py-1"
-      panelClassName="bg-transparent mt-2 rounded-none border-0 px-0 py-2"
+      className="verification-disclosure -mx-2"
+      buttonClassName="py-1"
+      panelClassName="bg-transparent mt-2 rounded-none border-0 py-2"
     >
       <section aria-label={t("verifyDialog.tools.context.details")}>
         <div className="space-y-density-3 text-xs text-muted-foreground">
