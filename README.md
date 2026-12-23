@@ -150,19 +150,6 @@ Thank you to all our sponsors for supporting the project's long-term feature dev
 <hr>
 
 <div>
-  <a href="https://ai.centos.hk">
-    <img src="resources/partners/xingchen.png" alt="Xingchen AI" width="64" align="left" hspace="10" vspace="4">
-  </a>
-  <p>
-    Xingchen AI is a stable and efficient API relay service provider, offering relay services for Claude Code, Codex,
-    Gemini, and more. It offers a 1:1 recharge ratio with invoice support and Claude from 40% pricing. Learn more using
-    <a href="https://ai.centos.hk">this link</a> (<a href="https://all-api-hub.qixing1217.top/en/sponsor-guides/xingchen.html">setup guide</a>).
-  </p>
-</div>
-
-<hr>
-
-<div>
   <a href="https://sui-xiang.com/">
     <img src="resources/partners/suixiang.jpg" alt="Suixiang AI Relay" width="128" align="left" hspace="10" vspace="4">
   </a>

@@ -21,10 +21,10 @@ describe("SponsorBrandIcon component", () => {
   it("resolves all bundled sponsor icons properly", () => {
     const sponsorIds = [
       "packycode",
-      "xingchen-ai",
       "suixiang",
       "volcengine-coding-plan",
       "88api",
+      "noonoo-ai",
     ]
 
     for (const id of sponsorIds) {
@@ -98,7 +98,7 @@ describe("SponsorBrandIcon component", () => {
   })
 
   it("falls back to local default icon when sponsorId is omitted", () => {
-    render(<SponsorBrandIcon name="星辰AI" />)
+    render(<SponsorBrandIcon name="Test" />)
 
     const img = screen.getByTestId("sponsor-brand-image")
     expect(img).toBeInTheDocument()

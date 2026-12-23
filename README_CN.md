@@ -149,17 +149,6 @@ GitHub Stable 和 Nightly 属于手动安装通道。必须从 GitHub 安装时�
 <hr>
 
 <div>
-  <a href="https://ai.centos.hk">
-    <img src="resources/partners/xingchen.png" alt="星辰AI" width="64" align="left" hspace="10" vspace="4">
-  </a>
-  <p>
-    星辰AI是一家稳定、高效的 API 中转服务商，提供 Claude Code、Codex、Gemini 等多种中转服务。充值比例 1:1，可开发票；Claude 低至 4 折。欢迎通过<a href="https://ai.centos.hk">此链接</a>了解和使用（<a href="https://all-api-hub.qixing1217.top/sponsor-guides/xingchen.html">使用教程</a>）。
-  </p>
-</div>
-
-<hr>
-
-<div>
   <a href="https://sui-xiang.com/">
     <img src="resources/partners/suixiang.jpg" alt="随想AI中转站" width="128" align="left" hspace="10" vspace="4">
   </a>

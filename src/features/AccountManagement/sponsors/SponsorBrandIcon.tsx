@@ -7,7 +7,6 @@ import noonooIcon from "~~/resources/partners/icons/noonoo-ai.jpg"
 import packycodeIcon from "~~/resources/partners/icons/packycode.png"
 import suixiangIcon from "~~/resources/partners/icons/suixiang.png"
 import volcengineIcon from "~~/resources/partners/icons/volcengine-coding-plan.png"
-import xingchenIcon from "~~/resources/partners/icons/xingchen-ai.png"
 
 import { SPONSOR_REMOTE_ICON_BASE_URL } from "./constants"
 
@@ -37,7 +36,6 @@ export interface SponsorBrandIconProps {
  */
 const LOCAL_SPONSOR_ICONS: Record<string, string> = {
   packycode: packycodeIcon,
-  "xingchen-ai": xingchenIcon,
   suixiang: suixiangIcon,
   "volcengine-coding-plan": volcengineIcon,
   "88api": api88Icon,

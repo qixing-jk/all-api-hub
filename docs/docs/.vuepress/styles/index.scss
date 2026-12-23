@@ -38,10 +38,6 @@
   margin: 1.5rem 0;
 }
 
-.readme-sponsor-logo img.readme-sponsor-logo-small {
-  width: 64px;
-}
-
 .readme-sponsor-copy {
   flex: 1;
   min-width: 0;
@@ -86,10 +82,6 @@
   height: auto;
 }
 
-.sponsor-logo-small img {
-  width: 64px;
-}
-
 @media (max-width: 640px) {
   .vp-hero-image {
     max-height: 140px;
@@ -110,9 +102,5 @@
 
   .readme-sponsor-logo img {
     width: 96px;
-  }
-
-  .readme-sponsor-logo img.readme-sponsor-logo-small {
-    width: 64px;
   }
 }

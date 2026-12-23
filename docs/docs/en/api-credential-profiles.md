@@ -39,7 +39,6 @@ The **`API Key`** entry in the extension popup also provides quick access to cre
 If you need stable and CLI-friendly API interfaces to fill your credential library, try our partners:
 
 - [PackyCode](https://www.packyapi.ai/register?aff=all-api-hub): Enter the `all-api-hub` promo code during recharge to get 10% off. [Setup guide](./sponsor-guides/packycode.md)
-- [Xingchen AI](https://ai.centos.hk): 1:1 top-up ratio, invoicing support, and Claude pricing as low as 40% of the standard price. [Setup guide](./sponsor-guides/xingchen.md)
 - [Suixiang AI Relay](https://sui-xiang.com/): API relay services for Claude, Codex, Gemini, and more, with pay-as-you-go billing, daily check-in test credits, redundant routes, and automatic failover. [Setup guide](./service-guides/suixiang.md)
 - [88API Token Aggregation Platform](https://88api.net/sign-up?aff=XcTj): A one-stop multi-model API platform operated by a Hong Kong company, with a unified API for text, image, speech, and video models. Supports adding and switching providers in CC Switch, major international payment methods, and invoicing. Register through the dedicated link for bonus credits.
 - [noonoo.ai](https://noonoo.ai/login?aff=Y3u6): A one-stop AI API platform for developers and businesses with Claude, GPT, Gemini, and other models, compatible with OpenAI and Anthropic APIs. Several Claude models cost as little as approximately 7.5% of official list prices; input or output rates for some GPT models are as low as approximately 7%.

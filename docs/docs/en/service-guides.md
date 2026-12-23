@@ -11,7 +11,6 @@ If you have not installed All API Hub yet, start with [Getting Started](./get-st
 | Service | Use Case | Guide |
 | --- | --- | --- |
 | PackyCode | Add a PackyCode account, view model pricing, and save or export API credentials. | [View guide](./service-guides/packycode.md) |
-| Xingchen AI | Add a Xingchen AI account, view model pricing, and save or export API credentials. | [View guide](./service-guides/xingchen.md) |
 | Suixiang AI Relay | Add a Suixiang account, view model pricing, and save or export API credentials. | [View guide](./service-guides/suixiang.md) |
 | OpenRouter | Add an OpenRouter account, manage API Keys, and view model pricing. | [View guide](./service-guides/openrouter.md) |
 | AIHubMix | Add an AIHubMix account, save one-time full API keys, and view model pricing. | [View guide](./service-guides/aihubmix.md) |
