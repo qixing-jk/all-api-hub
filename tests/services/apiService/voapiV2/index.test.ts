@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
 import type { ApiServiceAccountRequest } from "~/services/accounts/accountDataModel"
+import { ACCOUNT_REFRESH_FAILURE_MODES } from "~/services/accounts/refresh/constants"
 import { fetchAccountDataWithCheckInStatus } from "~/services/accounts/refresh/fetchAccountData"
 import {
   fetchSupportCheckIn,
@@ -542,6 +543,7 @@ describe("apiService VoAPI v2", () => {
 
     await expect(refreshAccountData(createVoApiV2Request())).resolves.toEqual({
       success: false,
+      failureMode: ACCOUNT_REFRESH_FAILURE_MODES.UnverifiedAccount,
       healthStatus: expect.objectContaining({
         status: SiteHealthStatus.Warning,
       }),
@@ -552,7 +554,7 @@ describe("apiService VoAPI v2", () => {
     const authorizations: (string | null)[] = []
     mockResyncVoApiV2AuthToken.mockResolvedValueOnce({
       accessToken: "resynced-dashboard-token",
-      userId: "8",
+      userId: "7",
       username: "resynced-owner",
       source: "existing_tab",
     })
@@ -573,7 +575,7 @@ describe("apiService VoAPI v2", () => {
         return HttpResponse.json({
           code: 0,
           data: {
-            id: 8,
+            id: 7,
             username: "resynced-owner",
             basicBalance: "2",
             bindBalance: "0",
@@ -604,7 +606,6 @@ describe("apiService VoAPI v2", () => {
         success: true,
         authUpdate: {
           accessToken: "resynced-dashboard-token",
-          userId: "8",
           username: "resynced-owner",
         },
       }),
@@ -616,13 +617,14 @@ describe("apiService VoAPI v2", () => {
       "https://example.invalid",
       TEMP_WINDOW_REQUEST_SOURCES.Popup,
       undefined,
+      "7",
     )
   })
 
   it("reports the retry auth-expired message after dashboard JWT re-sync", async () => {
     mockResyncVoApiV2AuthToken.mockResolvedValueOnce({
       accessToken: "resynced-dashboard-token",
-      userId: "8",
+      userId: "7",
       username: "resynced-owner",
       source: "existing_tab",
     })
@@ -657,6 +659,7 @@ describe("apiService VoAPI v2", () => {
 
     await expect(refreshAccountData(createVoApiV2Request())).resolves.toEqual({
       success: false,
+      failureMode: ACCOUNT_REFRESH_FAILURE_MODES.UnverifiedAccount,
       healthStatus: {
         status: SiteHealthStatus.Warning,
         message: "account:healthStatus.httpError",
@@ -666,13 +669,14 @@ describe("apiService VoAPI v2", () => {
       "https://example.invalid",
       undefined,
       undefined,
+      "7",
     )
   })
 
   it("reports non-auth retry failures after dashboard JWT re-sync", async () => {
     mockResyncVoApiV2AuthToken.mockResolvedValueOnce({
       accessToken: "resynced-dashboard-token",
-      userId: "8",
+      userId: "7",
       username: "resynced-owner",
       source: "existing_tab",
     })

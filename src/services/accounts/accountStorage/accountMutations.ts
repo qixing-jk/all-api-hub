@@ -26,6 +26,7 @@ import {
   snapshotRefreshParts,
   staleBalancePosition,
 } from "~/services/accounts/refresh/balanceAcceptance"
+import { ACCOUNT_REFRESH_FAILURE_MODES } from "~/services/accounts/refresh/constants"
 import { acceptPeriodAmounts } from "~/services/accounts/refresh/periodAmountAcceptance"
 import { acceptUsageState } from "~/services/accounts/refresh/usageAcceptance"
 import {
@@ -606,13 +607,15 @@ class AccountMutations {
     updates: DeepPartial<SiteAccount>,
     refreshedCheckIn?: SiteAccount["checkIn"],
     requestSnapshot?: SiteAccount,
-    providerBalance?: Pick<
-      AccountData,
-      | "quota"
-      | "balanceUnavailable"
-      | "balanceRefreshParts"
-      | "allowanceRefreshParts"
-    >,
+    observation?:
+      | typeof ACCOUNT_REFRESH_FAILURE_MODES.UnverifiedAccount
+      | Pick<
+          AccountData,
+          | "quota"
+          | "balanceUnavailable"
+          | "balanceRefreshParts"
+          | "allowanceRefreshParts"
+        >,
     balanceGeneration?: number,
   ): Promise<SiteAccount | null> {
     try {
@@ -622,12 +625,16 @@ class AccountMutations {
           account.balanceRefreshGeneration !== balanceGeneration
         )
           return { nextAccount: account, result: null, changed: false }
-        if (
-          requestSnapshot &&
-          !hasSameAccountRequestIdentity(account, requestSnapshot)
-        ) {
+        // Only the failed credential can invalidate the saved observations.
+        const unverified =
+          observation === ACCOUNT_REFRESH_FAILURE_MODES.UnverifiedAccount
+        const matchesRequest = unverified
+          ? hasSameCheckInRequestCredentials
+          : hasSameAccountRequestIdentity
+        if (requestSnapshot && !matchesRequest(account, requestSnapshot)) {
           return { nextAccount: account, result: null, changed: false }
         }
+        const providerBalance = unverified ? undefined : observation
         const effectiveUpdates = {
           ...updates,
           account_info: { ...updates.account_info },

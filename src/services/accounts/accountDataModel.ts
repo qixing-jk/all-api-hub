@@ -2,6 +2,7 @@ import type {
   AccountAllowanceRefreshPart,
   AccountAllowanceSnapshot,
 } from "~/services/accounts/allowances"
+import type { ACCOUNT_REFRESH_FAILURE_MODES } from "~/services/accounts/refresh/constants"
 import type {
   BalanceRefreshPart,
   BalanceSnapshot,
@@ -131,6 +132,8 @@ export type RefreshAccountResult =
   | (RefreshAccountResultBase & {
       success: false
       data?: never
+      /** Mark saved observations stale only for the same credentials, without recording history. */
+      failureMode?: typeof ACCOUNT_REFRESH_FAILURE_MODES.UnverifiedAccount
     })
 
 export interface HealthCheckResult {
