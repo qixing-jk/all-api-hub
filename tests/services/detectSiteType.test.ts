@@ -828,7 +828,7 @@ describe("detectSiteType", () => {
         expect(credentials).toEqual(["omit"])
       })
 
-      it.each(["unsigned", "unreachable"])(
+      it.each(["unsigned", "message-only", "unreachable"])(
         "preserves the title failure when identity is %s",
         async (identity) => {
           server.use(
@@ -840,7 +840,10 @@ describe("detectSiteType", () => {
                 ? HttpResponse.error()
                 : HttpResponse.json({
                     success: false,
-                    message: "auth.not_logged_in",
+                    message:
+                      identity === "message-only"
+                        ? "Unauthorized, New-Api-User header not provided"
+                        : "auth.not_logged_in",
                   }),
             ),
           )
