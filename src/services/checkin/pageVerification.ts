@@ -1,11 +1,7 @@
 import {
-  TURNSTILE_ASSIST_TURN_WAIT_MS,
   TURNSTILE_CONTAINER_SELECTOR,
-  TURNSTILE_DEFAULT_WAIT_TIMEOUT_MS,
   TURNSTILE_IFRAME_SELECTOR,
   TURNSTILE_RESPONSE_FIELD_SELECTOR,
-  VERIFICATION_AUTO_WAIT_MS,
-  VERIFICATION_REMINDER_WAIT_MS,
 } from "~/constants/turnstile"
 import { isCheckInElementShown } from "~/services/checkin/discovery/evidence/visibility"
 import {
@@ -15,21 +11,17 @@ import {
   type PageVerificationResult,
 } from "~/types/turnstile"
 
+import { altchaWidget, capWidget, observeProofWidgets } from "./nativeProof"
 import {
   observeTurnstileInteraction,
-  shouldRequestVerificationAssist,
   VERIFICATION_INTERACTION_STATES,
-  type VerificationInteractionState,
 } from "./turnstile/interaction"
-import { createVerificationManualWindow } from "./verificationManualWindow"
-
-const APPEARANCE_WAIT_MS = 2_000
-const POLL_INTERVAL_MS = 250
-const ALTCHA_STATES = {
-  Unverified: "unverified",
-  Verifying: "verifying",
-  Verified: "verified",
-} as const
+import {
+  waitForVerificationAppearance,
+  waitForVerificationCompletion,
+  type ObservedVerification,
+  type VerificationWaitOptions,
+} from "./verificationWait"
 
 // Scripts and page text alone do not establish that this action needs a captcha.
 const WIDGETS = [
@@ -50,14 +42,6 @@ const WIDGETS = [
     response: '[name="h-captcha-response"]',
   },
 ] as const
-
-type ObservedVerification = {
-  provider: PageVerificationProvider
-  surfaces: readonly Element[]
-  isPending: () => boolean
-  interactionState?: () => VerificationInteractionState
-  tryAutoVerify?: () => void
-}
 
 type PageVerificationBaseline = {
   widgets: ReadonlySet<Element>
@@ -312,7 +296,8 @@ export function capturePageVerificationBaseline(): PageVerificationBaseline {
   return {
     widgets: new Set([
       ...WIDGETS.flatMap((widget) => shownVendorWidgets(widget.widget)),
-      ...shownVendorWidgets("altcha-widget"),
+      ...shownVendorWidgets(altchaWidget.selector),
+      ...shownVendorWidgets(capWidget.selector),
       ...shownTurnstileResponseFields(document, VERIFICATION_SURFACES.Page),
     ]),
     surfaces: new Map(
@@ -324,65 +309,21 @@ export function capturePageVerificationBaseline(): PageVerificationBaseline {
   }
 }
 
-/** Let ALTCHA's own checkbox run its PoW and native callback, without exporting proof. */
-function observeAltcha(
+/** Let the native widget run its own proof and callback without exporting proof. */
+function observeNativeProof(
+  widget: typeof altchaWidget | typeof capWidget,
   readRoot: () => VerificationRoot | undefined,
   existingWidgets?: ReadonlySet<Element>,
 ): ObservedVerification | undefined {
-  // Native ALTCHA activation can replace the root widget. Keep following that
+  // Native activation can replace the root widget. Keep following that
   // container without repeating activation; ordinary vendor roots retain identity.
   const currentWidgets = observeVendorWidgets(
-    "altcha-widget",
+    widget.selector,
     readRoot,
     existingWidgets,
     true,
   )
-  const initialWidgets = currentWidgets()
-  if (!initialWidgets.length) return undefined
-  let activated = false
-  const root = (element: Element) => element.shadowRoot ?? element
-  const state = (element: Element) =>
-    root(element)
-      .querySelector(".altcha[data-state]")
-      ?.getAttribute("data-state")
-  return {
-    provider: PAGE_VERIFICATION_PROVIDERS.Altcha,
-    surfaces: initialWidgets,
-    isPending: () =>
-      currentWidgets().some(
-        (element) => state(element) !== ALTCHA_STATES.Verified,
-      ),
-    interactionState: () => {
-      const pending = currentWidgets()
-        .map(state)
-        .filter((value) => value !== ALTCHA_STATES.Verified)
-      return pending.length &&
-        pending.every((value) => value === ALTCHA_STATES.Verifying)
-        ? VERIFICATION_INTERACTION_STATES.Verifying
-        : VERIFICATION_INTERACTION_STATES.Unknown
-    },
-    tryAutoVerify: () => {
-      // Multiple new challenges cannot be attributed to one native action.
-      // Leave their completion to the existing manual-assistance path.
-      const widgets = currentWidgets()
-      if (activated || widgets.length !== 1) return
-      const element = widgets[0]!
-      if (state(element) !== ALTCHA_STATES.Unverified) return
-      const checkbox = root(element).querySelector<HTMLInputElement>(
-        'input[type="checkbox"]',
-      )
-      if (
-        !checkbox ||
-        checkbox.disabled ||
-        checkbox.checked ||
-        !isCheckInElementShown(checkbox)
-      )
-        return
-      // Native callbacks may replace the widget; that must not authorize replay.
-      activated = true
-      checkbox.click()
-    },
-  }
+  return observeProofWidgets(widget, currentWidgets)
 }
 
 /** Accept tokens only from an unambiguous container of the active widgets. */
@@ -488,8 +429,13 @@ function collectVerification(
   if (!root) return []
   const existingWidgets = baseline?.widgets
   const observations: ObservedVerification[] = []
-  const altcha = observeAltcha(readRoot, existingWidgets)
+  const altcha = observeNativeProof(altchaWidget, readRoot, existingWidgets)
   if (altcha) observations.push(altcha)
+  // Leave pre-existing page checkpoints to the browser's Cap guard.
+  if (baseline) {
+    const cap = observeNativeProof(capWidget, readRoot, existingWidgets)
+    if (cap) observations.push(cap)
+  }
   for (const widget of WIDGETS) {
     const activeWidgets = observeVendorWidgets(
       widget.widget,
@@ -631,7 +577,7 @@ function observeVerification(
 function combineVerificationObservations(observations: ObservedVerification[]) {
   if (!observations.length) return undefined
   // Retain every challenge seen for this action. Switching providers must not
-  // reacquire unrelated dialogs or reset an ALTCHA activation/reminder window.
+  // reacquire unrelated dialogs or reset a native activation/reminder window.
   const current = () =>
     observations.find((observation) => observation.isPending()) ??
     observations[0]!
@@ -685,7 +631,7 @@ function trackPostClickDialogs(
           !observation.isPending()
         )
           continue
-        // Each provider keeps its original observer, including ALTCHA's one activation.
+        // Each provider keeps its original observer and one activation.
         providers.add(observation.provider)
         retained.push(observation)
       }
@@ -724,29 +670,17 @@ export function inspectPageVerification(
 }
 
 /** Observes native-page verification; the page owns submission and token use. */
-export async function waitForPageVerification(params: {
-  allowManualVerification?: boolean
-  requestId?: string
-  baseline?: PageVerificationBaseline
-  resolveScope?: ResolveVerificationScope
-  requestAssist: () => Promise<unknown> | unknown
-}): Promise<PageVerificationResult> {
+export async function waitForPageVerification(
+  params: VerificationWaitOptions & {
+    baseline?: PageVerificationBaseline
+    resolveScope?: ResolveVerificationScope
+  },
+): Promise<PageVerificationResult> {
   const interaction = observeTurnstileInteraction()
-  const manualWindow = createVerificationManualWindow(
-    params.allowManualVerification === false ? undefined : params.requestId,
-  )
   try {
-    const appearanceDeadline = Date.now() + APPEARANCE_WAIT_MS
-    let observed: ReturnType<typeof observeVerification>
-    while (Date.now() <= appearanceDeadline) {
-      observed = observeVerification(
-        params.baseline,
-        interaction,
-        params.resolveScope,
-      )
-      if (observed) break
-      await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS))
-    }
+    const observed = await waitForVerificationAppearance(() =>
+      observeVerification(params.baseline, interaction, params.resolveScope),
+    )
     if (!observed) return { status: PAGE_VERIFICATION_STATUSES.NotPresent }
 
     const refreshPostClickDialogs =
@@ -757,70 +691,14 @@ export async function waitForPageVerification(params: {
             interaction,
           )
         : undefined
-    let provider = observed.provider
-    const startedAt = Date.now()
-    const autoDeadline = startedAt + TURNSTILE_DEFAULT_WAIT_TIMEOUT_MS
-    let deadline = autoDeadline
-    let assistPendingUntil = 0
-    let assistRequested = false
-    // Sample state once more after a timer wakes at or beyond the deadline.
-    while (true) {
-      if (!observed.isPending()) {
-        // Before a claim, finishing one challenge must not hide another. Keep
-        // the same reminder/deadline while switching to current page evidence.
-        const next = params.resolveScope
-          ? observeVerification(
-              params.baseline,
-              interaction,
-              params.resolveScope,
-            )
-          : refreshPostClickDialogs?.()
-        if (next?.isPending()) {
-          observed = next
-          provider = next.provider
-        } else {
-          // Completion only permits the native action; status still needs readback.
-          return { status: PAGE_VERIFICATION_STATUSES.Completed, provider }
-        }
-      }
-
-      provider = observed.provider
-      observed.tryAutoVerify?.()
-
-      const state =
-        observed.interactionState?.() ?? VERIFICATION_INTERACTION_STATES.Unknown
-      if (state === VERIFICATION_INTERACTION_STATES.Verifying) {
-        deadline = Math.max(deadline, startedAt + VERIFICATION_AUTO_WAIT_MS)
-      }
-      if (
-        !assistRequested &&
-        shouldRequestVerificationAssist(state, autoDeadline)
-      ) {
-        if (params.allowManualVerification === false) break
-        assistRequested = true
-        assistPendingUntil = Date.now() + TURNSTILE_ASSIST_TURN_WAIT_MS
-        void Promise.resolve()
-          .then(() => params.requestAssist())
-          .then(
-            (accepted) => accepted !== false,
-            () => false,
-          )
-          .then((accepted) => {
-            assistPendingUntil = 0
-            if (accepted) deadline = Date.now() + VERIFICATION_REMINDER_WAIT_MS
-          })
-      }
-      if (
-        Date.now() >=
-        manualWindow.getDeadline(Math.max(deadline, assistPendingUntil))
-      )
-        break
-      await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS))
-    }
-
-    return { status: PAGE_VERIFICATION_STATUSES.Required, provider }
+    // Before a claim, finishing one challenge must not hide another. Keep
+    // the same reminder/deadline while switching to current page evidence.
+    const refresh = params.resolveScope
+      ? () =>
+          observeVerification(params.baseline, interaction, params.resolveScope)
+      : refreshPostClickDialogs
+    return await waitForVerificationCompletion(observed, params, refresh)
   } finally {
     interaction.dispose()
-    manualWindow.dispose()
   }
 }

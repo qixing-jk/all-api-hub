@@ -21,7 +21,10 @@ import {
   type TempWindowTurnstileFetch,
   type TempWindowTurnstileMeta,
 } from "~/types/tempWindowFetch"
-import { TURNSTILE_PRE_TRIGGER_KINDS } from "~/types/turnstile"
+import {
+  PAGE_VERIFICATION_PROVIDERS,
+  TURNSTILE_PRE_TRIGGER_KINDS,
+} from "~/types/turnstile"
 import { normalizeRequestInitForMessage } from "~/utils/browser/requestInitMessage"
 import { isAllowedIncognitoAccess } from "~/utils/browser/runtime"
 import { sendTabMessageWithRetry } from "~/utils/browser/runtimeMessages"
@@ -414,11 +417,18 @@ export async function executeTempWindowTurnstileFetch(
       resolvedPageUrl = discovered
     }
 
+    const origin = normalizeOrigin(originUrl)
+    const allowSignInCap =
+      request.allowSignInCap &&
+      resolvedAuthType === AuthTypeEnum.AccessToken &&
+      normalizeOrigin(pageUrl) === origin &&
+      normalizeOrigin(fetchUrl) === origin
     const turnstileResponse = await sendTabMessageWithRetry(tabId, {
       action: RuntimeActionIds.ContentWaitForTurnstileToken,
       requestId: tempRequestId,
       timeoutMs: turnstileTimeoutMs,
       preTrigger: turnstilePreTrigger,
+      ...(allowSignInCap ? { signInCapOrigin: origin } : {}),
       allowManualVerification: request.allowManualVerification,
     })
 
@@ -442,6 +452,8 @@ export async function executeTempWindowTurnstileFetch(
       status === TEMP_WINDOW_TURNSTILE_STATUSES.Timeout
         ? status
         : TEMP_WINDOW_TURNSTILE_STATUSES.Error
+    if (turnstileResponse?.provider === PAGE_VERIFICATION_PROVIDERS.Cap)
+      turnstile.provider = PAGE_VERIFICATION_PROVIDERS.Cap
     turnstile.hasTurnstile = Boolean(turnstileResponse?.detection?.hasTurnstile)
 
     if (!token) {

@@ -129,7 +129,11 @@ export function reconcileCheckInResult<
   }
   // An inconclusive or lagging read must not erase a confirmed provider grant.
   if (!uncertain) return result
-  if (input.requiresPositiveReadback)
+  // A negative calendar observation cannot disprove a possibly applied claim.
+  if (
+    input.requiresPositiveReadback ||
+    result.reasonCode === AUTO_CHECKIN_SKIP_REASON.MUTATION_OUTCOME_UNKNOWN
+  )
     return unresolved(CHECKIN_RECONCILIATION_OUTCOME.UNKNOWN)
   if (status.campaignEnd && status.today === undefined) {
     return {

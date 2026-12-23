@@ -1,4 +1,6 @@
 import { waitForTurnstileToken } from "~/entrypoints/content/messageHandlers/utils/turnstileGuard"
+import { waitForSignInCap } from "~/services/checkin/signInCap"
+import { TURNSTILE_PRE_TRIGGER_KINDS } from "~/types/turnstile"
 import type {
   TurnstilePreTrigger,
   TurnstileTokenWaitResult,
@@ -9,6 +11,7 @@ import { createLogger } from "~/utils/core/logger"
 import { createTurnstileUserAssist } from "../utils/turnstileUserAssist"
 
 interface WaitForTurnstileTokenRequest {
+  signInCapOrigin?: string
   allowManualVerification?: boolean
   expectTurnstile?: boolean
   requestId?: string
@@ -36,8 +39,8 @@ const logger = createLogger("TurnstileGuardHandler")
 /**
  * Handle Turnstile token wait requests.
  *
- * This handler is designed for temporary contexts: it performs a bounded wait
- * for a `cf-turnstile-response` token without attempting to solve Turnstile.
+ * New API can opt into its same-origin sign-in widget. Otherwise the existing
+ * Turnstile wait owns the tab, including pre-trigger and page API handling.
  */
 export function handleWaitForTurnstileToken(
   request: WaitForTurnstileTokenRequest,
@@ -45,14 +48,29 @@ export function handleWaitForTurnstileToken(
 ) {
   const perform = async () => {
     try {
-      const result = await waitForTurnstileToken({
-        requestId: request.requestId,
-        timeoutMs: request.timeoutMs,
-        preTrigger: request.preTrigger,
-        ...(request.expectTurnstile === true ? { expectTurnstile: true } : {}),
-        allowManualVerification: request.allowManualVerification,
-        userAssist: createTurnstileUserAssist(request.requestId),
-      })
+      const userAssist = createTurnstileUserAssist(request.requestId)
+      const cap =
+        request.signInCapOrigin &&
+        request.preTrigger?.kind === TURNSTILE_PRE_TRIGGER_KINDS.None
+          ? await waitForSignInCap({
+              origin: request.signInCapOrigin,
+              requestId: request.requestId,
+              allowManualVerification: request.allowManualVerification,
+              requestAssist: userAssist.requestAssist,
+            })
+          : undefined
+      const result =
+        cap ??
+        (await waitForTurnstileToken({
+          requestId: request.requestId,
+          timeoutMs: request.timeoutMs,
+          preTrigger: request.preTrigger,
+          ...(request.expectTurnstile === true
+            ? { expectTurnstile: true }
+            : {}),
+          allowManualVerification: request.allowManualVerification,
+          userAssist,
+        }))
 
       logger.debug("Turnstile token wait completed", {
         requestId: request.requestId ?? null,

@@ -2,6 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { ACCOUNT_LOGIN_PROVIDERS } from "~/constants/accountLogin"
 import { LOGIN_VERIFICATION_REASONS } from "~/constants/browserLogin"
+import {
+  AUTO_CHECKIN_METHOD_IDS,
+  CHECK_IN_ROUTE_OVERRIDE_SOURCES,
+} from "~/constants/checkIn"
 import { RuntimeActionIds } from "~/constants/runtimeActions"
 import { SITE_TYPES } from "~/constants/siteType"
 import { accountCheckInState } from "~/services/accounts/accountStorage/accountCheckInState"
@@ -36,9 +40,13 @@ import {
 import {
   TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS,
   TEMP_WINDOW_REQUEST_SOURCES,
+  TEMP_WINDOW_TURNSTILE_STATUSES,
   type TempWindowTurnstileFetch,
 } from "~/types/tempWindowFetch"
-import { TURNSTILE_PRE_TRIGGER_KINDS } from "~/types/turnstile"
+import {
+  PAGE_VERIFICATION_PROVIDERS,
+  TURNSTILE_PRE_TRIGGER_KINDS,
+} from "~/types/turnstile"
 import { isAllowedIncognitoAccess } from "~/utils/browser/runtime"
 import {
   tempWindowTriggerCheckinPageAction,
@@ -4411,6 +4419,288 @@ describe("newApiProvider", () => {
       expect(tempWindowTurnstileFetch).not.toHaveBeenCalled()
     })
 
+    /** Return the saved account's final status only after the Cap replay. */
+    function executeSignInCap(
+      today: boolean | undefined,
+      options: {
+        receipt?: { checkin_date?: string; quota_awarded?: number }
+        records?: { checkin_date: string; quota_awarded: number }[]
+        duplicate?: boolean
+      } = {},
+    ) {
+      vi.mocked(newApiFamilyRequests.data).mockResolvedValue({
+        enabled: true,
+        stats: { checked_in_today: false },
+      })
+      vi.mocked(newApiFamilyRequests.envelope).mockResolvedValueOnce({
+        success: false,
+        message: "请完成人机验证",
+        data: null,
+      })
+      vi.mocked(isAllowedIncognitoAccess).mockResolvedValue(false)
+      vi.mocked(tempWindowTurnstileFetch).mockImplementationOnce(async () => {
+        vi.mocked(newApiFamilyRequests.data).mockResolvedValueOnce(
+          today === undefined
+            ? undefined
+            : {
+                enabled: true,
+                stats: { checked_in_today: today, records: options.records },
+              },
+        )
+        return {
+          success: true,
+          data: {
+            success: !options.duplicate,
+            message: options.duplicate ? "今日已签到" : "签到成功",
+            data: options.receipt,
+          },
+          turnstile: {
+            provider: PAGE_VERIFICATION_PROVIDERS.Cap,
+            status: TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained,
+            hasTurnstile: false,
+          },
+        }
+      })
+      return executeSelectedCheckIn({
+        account: {
+          ...mockAccount,
+          checkIn: createCompatibilityCheckInConfig({
+            siteType: SITE_TYPES.NEW_API,
+            supported: true,
+            automaticExecutionEnabled: true,
+          }),
+        },
+        globalAutomaticExecutionEnabled: true,
+        context: DEFAULT_PROVIDER_CONTEXT,
+      })
+    }
+
+    it.each([true, false, undefined])(
+      "checks the original account after sign-in Cap (today=%s)",
+      async (today) => {
+        const outcome = await executeSignInCap(today)
+        expect(tempWindowTurnstileFetch).toHaveBeenCalledWith(
+          expect.objectContaining({
+            allowSignInCap: true,
+            accountId: mockAccount.id,
+            fetchOptions: expect.objectContaining({ credentials: "omit" }),
+          }),
+        )
+        expect(outcome).toMatchObject({
+          kind: "executed",
+          result: today
+            ? { status: "success" }
+            : {
+                status: "uncertain",
+                reasonCode: "mutation_outcome_unknown",
+                reconciliation: today === false ? "unknown" : "unavailable",
+              },
+          confirmation: {
+            kind: today === undefined ? "unavailable" : "observed",
+          },
+          retryable: false,
+        })
+        expect(tempWindowTurnstileFetch).toHaveBeenCalledOnce()
+        expect(newApiFamilyRequests.data).toHaveBeenCalledTimes(3)
+      },
+    )
+
+    it.each(["undated", "dated", "duplicate"] as const)(
+      "includes today's recorded award after sign-in Cap when the %s reply omits it",
+      async (kind) => {
+        const today = formatLocalDayKey()
+        const outcome = await executeSignInCap(true, {
+          duplicate: kind === "duplicate",
+          receipt: kind === "dated" ? { checkin_date: today } : undefined,
+          records: [
+            { checkin_date: "2000-01-01", quota_awarded: 250_000 },
+            { checkin_date: today, quota_awarded: 500_000 },
+          ],
+        })
+        expect(outcome).toMatchObject({
+          kind: "executed",
+          result: {
+            status: kind === "duplicate" ? "already_checked" : "success",
+            rawMessage: kind === "duplicate" ? "今日已签到" : "签到成功",
+            awards: [
+              {
+                amount: {
+                  value: "1",
+                  source: { inputs: ["stats.records[].quota_awarded"] },
+                },
+                event: { id: today },
+              },
+            ],
+          },
+          confirmation: { kind: kind === "dated" ? "response" : "observed" },
+          retryable: false,
+        })
+        expect(newApiFamilyRequests.data).toHaveBeenCalledTimes(3)
+      },
+    )
+
+    it("keeps the original zero award after sign-in Cap when the record disagrees", async () => {
+      const outcome = await executeSignInCap(true, {
+        receipt: { quota_awarded: 0 },
+        records: [
+          { checkin_date: formatLocalDayKey(), quota_awarded: 500_000 },
+        ],
+      })
+      expect(outcome).toMatchObject({
+        result: {
+          status: "success",
+          awards: [
+            { amount: { value: "0", source: { inputs: ["quota_awarded"] } } },
+          ],
+        },
+      })
+    })
+
+    it("does not attach today's award to a previous day's sign-in Cap grant", async () => {
+      const outcome = await executeSignInCap(true, {
+        receipt: { checkin_date: "2000-01-01" },
+        records: [
+          { checkin_date: formatLocalDayKey(), quota_awarded: 500_000 },
+        ],
+      })
+      expect(outcome).toMatchObject({
+        result: { status: "success", awards: undefined },
+        confirmation: { kind: "response" },
+      })
+    })
+
+    it("keeps custom check-in routes on the existing Turnstile path", async () => {
+      vi.mocked(newApiFamilyRequests.envelope).mockResolvedValueOnce({
+        success: false,
+        message: "Turnstile token is empty",
+        data: null,
+      })
+      vi.mocked(tempWindowTurnstileFetch).mockResolvedValueOnce({
+        success: true,
+        data: { success: true },
+        turnstile: {
+          status: TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained,
+          hasTurnstile: true,
+        },
+      })
+      await checkInForTest({
+        ...mockAccount,
+        checkIn: {
+          ...mockAccount.checkIn,
+          routeOverrides: {
+            [AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn]: {
+              path: "/api/rewards",
+              source: CHECK_IN_ROUTE_OVERRIDE_SOURCES.Manual,
+              observedAt: Date.now(),
+            },
+          },
+        },
+      })
+      const request = vi.mocked(tempWindowTurnstileFetch).mock.calls[0]?.[0]
+      expect(request?.fetchUrl).toBe(mockAccount.site_url + "/api/rewards")
+      expect(request?.allowSignInCap).toBeUndefined()
+    })
+
+    it("rejects a replaced access token before submitting from a sign-in page", async () => {
+      vi.mocked(newApiFamilyRequests.envelope).mockResolvedValueOnce({
+        success: false,
+        message: "Turnstile token is empty",
+        data: null,
+      })
+      const submit = vi.fn()
+      vi.mocked(tempWindowTurnstileFetch).mockImplementationOnce(
+        async (_params, hooks) => {
+          await hooks?.beforeFetchDispatch?.()
+          submit()
+          return {
+            success: true,
+            data: { success: true },
+            turnstile: {
+              provider: PAGE_VERIFICATION_PROVIDERS.Cap,
+              status: TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained,
+              hasTurnstile: false,
+            },
+          }
+        },
+      )
+      const result = await checkInForTest(mockAccount, {
+        ...DEFAULT_PROVIDER_CONTEXT,
+        beforeRecoveredMutation: async (admit) => {
+          admit?.({
+            ...mockAccount,
+            account_info: {
+              ...mockAccount.account_info,
+              access_token: "replacement",
+            },
+          })
+          return true
+        },
+      })
+      expect(submit).not.toHaveBeenCalled()
+      expect(result.reasonCode).toBe(
+        AUTO_CHECKIN_SKIP_REASON.ACCOUNT_UNAVAILABLE,
+      )
+    })
+
+    it("keeps the dated Cap grant if the status check lags", async () => {
+      vi.mocked(newApiFamilyRequests.envelope).mockResolvedValueOnce({
+        success: false,
+        message: "Turnstile token is empty",
+        data: null,
+      })
+      vi.mocked(tempWindowTurnstileFetch).mockImplementationOnce(async () => {
+        mockCheckInStatusSequence(false)
+        return {
+          success: true,
+          data: {
+            success: true,
+            data: { checkin_date: "2026-01-01", quota_awarded: 7 },
+          },
+          turnstile: {
+            provider: PAGE_VERIFICATION_PROVIDERS.Cap,
+            status: TEMP_WINDOW_TURNSTILE_STATUSES.TokenObtained,
+            hasTurnstile: false,
+          },
+        }
+      })
+      expect(await checkInForTest(mockAccount)).toMatchObject({
+        status: "success",
+        confirmation: { kind: "response" },
+        data: { quota_awarded: 7 },
+      })
+    })
+
+    it("does not open sign-in Cap for a rate limit mentioning verification", async () => {
+      vi.mocked(newApiFamilyRequests.envelope).mockResolvedValueOnce({
+        success: false,
+        message: "人机验证请求过于频繁",
+        data: null,
+      })
+      await checkInForTest(mockAccount)
+      expect(tempWindowTriggerCheckinPageAction).not.toHaveBeenCalled()
+      expect(tempWindowTurnstileFetch).not.toHaveBeenCalled()
+    })
+
+    it("does not start another verification when an incognito Cap control stalls", async () => {
+      vi.mocked(newApiFamilyRequests.envelope).mockResolvedValueOnce({
+        success: false,
+        message: "Turnstile token is empty",
+        data: null,
+      })
+      vi.mocked(isAllowedIncognitoAccess).mockResolvedValue(true)
+      vi.mocked(tempWindowTurnstileFetch).mockResolvedValueOnce({
+        success: false,
+        turnstile: {
+          provider: PAGE_VERIFICATION_PROVIDERS.Cap,
+          status: TEMP_WINDOW_TURNSTILE_STATUSES.Timeout,
+          hasTurnstile: false,
+        },
+      })
+      const result = await checkInForTest(mockAccount)
+      expect(tempWindowTurnstileFetch).toHaveBeenCalledOnce()
+      expect(result.reasonCode).toBe("manual_verification_required")
+    })
+
     it("captures an existing Turnstile token without clicking a native submission control", async () => {
       vi.mocked(newApiFamilyRequests.envelope).mockResolvedValueOnce({
         success: false,
@@ -4627,6 +4917,9 @@ describe("newApiProvider", () => {
 
       await checkInForTest(account)
 
+      expect(
+        vi.mocked(tempWindowTurnstileFetch).mock.calls[0]?.[0].allowSignInCap,
+      ).toBeUndefined()
       expect(tempWindowTurnstileFetch).toHaveBeenCalledWith(
         expect.objectContaining({
           authType: AuthTypeEnum.Cookie,

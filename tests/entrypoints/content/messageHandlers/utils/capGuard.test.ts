@@ -14,6 +14,23 @@ describe("capGuard", () => {
   })
 
   describe("detectCapChallengePage", () => {
+    it("leaves the inline sign-in widget to the form but still detects a clearance checkpoint", () => {
+      const originalUrl = location.href
+      try {
+        history.replaceState(null, "", "/sign-in?redirect=%2Fprofile")
+        document.body.innerHTML =
+          '<form><input type="password"><cap-widget data-cap-api-endpoint="/cap/site/"></cap-widget></form>'
+        expect(detectCapChallengePage().isChallenge).toBe(false)
+        document.body.insertAdjacentHTML(
+          "beforeend",
+          '<cap-widget data-cap-api-endpoint="/__cap_clearance"></cap-widget>',
+        )
+        expect(detectCapChallengePage().apiEndpoint).toBe("/__cap_clearance")
+      } finally {
+        history.replaceState(null, "", originalUrl)
+      }
+    })
+
     it("returns non-challenge when cap-widget is absent", () => {
       const detection = detectCapChallengePage()
       expect(detection.isChallenge).toBe(false)

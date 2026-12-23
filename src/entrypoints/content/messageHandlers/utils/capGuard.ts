@@ -1,3 +1,4 @@
+import { capWidget, isSignInCapWidget } from "~/services/checkin/nativeProof"
 import { createLogger } from "~/utils/core/logger"
 import { sanitizeUrlForLog } from "~/utils/core/sanitizeUrlForLog"
 
@@ -53,6 +54,13 @@ export function clearCapAutoStartState(requestId?: string | null): void {
   }
 }
 
+/** Only a page checkpoint should block transport or receive a clearance click. */
+function findCheckpointWidget() {
+  return Array.from(
+    document.querySelectorAll<HTMLElement>(capWidget.selector),
+  ).find((element) => !isSignInCapWidget(element))
+}
+
 /**
  * Detect whether the current page looks like a CAP (cap.js) checkpoint page.
  *
@@ -77,15 +85,9 @@ export function detectCapChallengePage(): CapChallengeDetection {
     }
   })()
 
-  const capWidget = (() => {
-    try {
-      return document.querySelector("cap-widget") as HTMLElement | null
-    } catch {
-      return null
-    }
-  })()
+  const checkpoint = findCheckpointWidget()
 
-  const hasCapWidget = Boolean(capWidget)
+  const hasCapWidget = Boolean(checkpoint)
   if (hasCapWidget) {
     score += 3
     reasons.push("cap-widget")
@@ -93,8 +95,8 @@ export function detectCapChallengePage(): CapChallengeDetection {
 
   const apiEndpoint = (() => {
     try {
-      if (!capWidget) return null
-      const raw = capWidget.getAttribute("data-cap-api-endpoint")
+      if (!checkpoint) return null
+      const raw = checkpoint.getAttribute(capWidget.endpointAttribute)
       return raw && raw.trim() ? raw.trim() : null
     } catch {
       return null
@@ -204,8 +206,10 @@ function getCapWidgetClickTarget(widget: HTMLElement): HTMLElement {
 
       // Only treat #my-widget as the CAP host when it looks like a CAP widget.
       if (byId === widget) return byId
-      if (String(byId.tagName || "").toLowerCase() === "cap-widget") return byId
-      if (byId.getAttribute("data-cap-api-endpoint")) return byId
+      if (isSignInCapWidget(byId)) return widget
+      if (String(byId.tagName || "").toLowerCase() === capWidget.selector)
+        return byId
+      if (byId.getAttribute(capWidget.endpointAttribute)) return byId
 
       return widget
     } catch {
@@ -213,10 +217,7 @@ function getCapWidgetClickTarget(widget: HTMLElement): HTMLElement {
     }
   })()
 
-  const shadowRoot = (shadowHost as any).shadowRoot as
-    | ShadowRoot
-    | null
-    | undefined
+  const shadowRoot = shadowHost.shadowRoot
   if (!shadowRoot) {
     return widget
   }
@@ -275,13 +276,7 @@ export function maybeAutoStartCapChallenge(params: {
     return { attempted: false, method: "none", reason: "throttled" }
   }
 
-  const widget = (() => {
-    try {
-      return document.querySelector("cap-widget") as any
-    } catch {
-      return null
-    }
-  })()
+  const widget = findCheckpointWidget()
 
   if (!widget) {
     return { attempted: false, method: "none", reason: "noWidget" }
@@ -294,10 +289,10 @@ export function maybeAutoStartCapChallenge(params: {
 
   const endpointForLog =
     params.detection?.apiEndpoint ??
-    widget?.getAttribute?.("data-cap-api-endpoint")
+    widget?.getAttribute?.(capWidget.endpointAttribute)
 
   try {
-    const target = getCapWidgetClickTarget(widget as HTMLElement)
+    const target = getCapWidgetClickTarget(widget)
     simulateClick(target)
     logger.debug("CAP auto-start via click()", {
       requestId,

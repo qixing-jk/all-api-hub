@@ -57,9 +57,9 @@ import {
 } from "~/services/checkin/autoCheckin/providers/newApiProtocol"
 import {
   isTurnstileRelatedMessage,
-  isTurnstileRequiredMessage,
-  resolveTurnstileAssistedCheckinResult,
-} from "~/services/checkin/autoCheckin/providers/newApiTurnstile"
+  isVerificationRequiredMessage,
+  resolveAssistedCheckinResult,
+} from "~/services/checkin/autoCheckin/providers/newApiVerification"
 import {
   getQulinkCheckInStatus,
   isQulinkCheckInAccount,
@@ -520,10 +520,16 @@ async function checkinNewApi(
       )
         return nativeFallback(responseMessage)
 
-      if (responseMessage && isTurnstileRequiredMessage(responseMessage)) {
+      if (
+        !isRateLimitedMessage(responseMessage) &&
+        isVerificationRequiredMessage(account, responseMessage)
+      ) {
         if (configuredLogin) return nativeFallback(responseMessage)
-        return await resolveTurnstileAssistedCheckinResult({
+        return await resolveAssistedCheckinResult({
           account,
+          beforeFetchDispatch: context.beforeRecoveredMutation
+            ? recovery.browserSessionFallback?.beforeMutationReplay
+            : undefined,
           responseMessage,
           tempWindowRequestSource,
           protectionBypassExecution: context.protectionBypassExecution,

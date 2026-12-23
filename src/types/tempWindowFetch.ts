@@ -13,6 +13,7 @@ import {
   TURNSTILE_TOKEN_WAIT_STATUSES,
   type CheckinPageActionTriggerResult,
   type TurnstilePreTrigger,
+  type TurnstileTokenWaitResult,
 } from "~/types/turnstile"
 import type { DispatchBoundRequestInit } from "~/utils/browser/requestInitMessage"
 
@@ -114,6 +115,7 @@ export type TempWindowTurnstileStatus =
   (typeof TEMP_WINDOW_TURNSTILE_STATUSES)[keyof typeof TEMP_WINDOW_TURNSTILE_STATUSES]
 
 export interface TempWindowTurnstileMeta {
+  provider?: TurnstileTokenWaitResult["provider"]
   status: TempWindowTurnstileStatus
   hasTurnstile: boolean
 }
@@ -135,6 +137,8 @@ export interface TempWindowTurnstileFetchParams extends TempWindowFetchParams {
   useIncognito?: boolean
   /** Timeout (ms) for Turnstile token wait in the content script. */
   turnstileTimeoutMs?: number
+  /** New API can use a same-origin sign-in Cap widget on a signed-out page. */
+  allowSignInCap?: boolean
   /** Token field name (default: `turnstile`); applies to the chosen placement. */
   turnstileParamName?: string
   /** Defaults to query for existing callers; JSON APIs can opt into body attachment. */

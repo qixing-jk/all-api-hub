@@ -859,6 +859,7 @@ export function isTempContextTask(value: unknown): value is TempContextTask {
         isHttpUrl(params.pageUrl) &&
         isOptionalBoolean(params.discoverCheckInPage) &&
         isOptionalBoolean(params.allowManualVerification) &&
+        isOptionalBoolean(params.allowSignInCap) &&
         isOptionalPositiveNumber(params.turnstileTimeoutMs) &&
         isOptionalString(params.turnstileParamName) &&
         (params.turnstileTokenPlacement === undefined ||

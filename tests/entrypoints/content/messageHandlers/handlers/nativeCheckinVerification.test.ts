@@ -1709,6 +1709,116 @@ describe("native check-in verification", () => {
     expect(sendRuntimeMessage).not.toHaveBeenCalled()
   })
 
+  it("starts only the new Cap widget and keeps waiting while the site verifies", async () => {
+    const unrelated = document.createElement("cap-widget")
+    const markup =
+      '<div class="captcha"><div class="captcha-trigger" role="button" part="trigger"></div></div>'
+    const other = vi.fn()
+    unrelated.attachShadow({ mode: "open" }).innerHTML = markup
+    unrelated
+      .shadowRoot!.querySelector("[role=button]")!
+      .addEventListener("click", other)
+    document.body.append(unrelated)
+    const widget = document.createElement("cap-widget")
+    const root = widget.attachShadow({ mode: "open" })
+    const activate = vi.fn(() => {
+      root.querySelector(".captcha")!.setAttribute("data-state", "verifying")
+    })
+    document.querySelector("button")!.addEventListener("click", () => {
+      const dialog = document.createElement("dialog")
+      dialog.open = true
+      dialog.append(widget)
+      document.body.append(dialog)
+    })
+    const response = vi.fn()
+    handleTriggerCheckinPageAction(
+      {
+        requestId: "native-cap",
+        trigger: { kind: TURNSTILE_PRE_TRIGGER_KINDS.CheckinButton },
+      },
+      response,
+    )
+    await vi.advanceTimersByTimeAsync(500)
+    expect(widget.isConnected).toBe(true)
+    root.innerHTML = markup
+    root.querySelector("[role=button]")!.addEventListener("click", activate)
+    await vi.advanceTimersByTimeAsync(13_000)
+    expect(activate).toHaveBeenCalledOnce()
+    expect(other).not.toHaveBeenCalled()
+    expect(response).not.toHaveBeenCalled()
+    expect(sendRuntimeMessage).not.toHaveBeenCalled()
+    root.querySelector(".captcha")!.setAttribute("data-state", "done")
+    await vi.advanceTimersByTimeAsync(500)
+    expect(response).toHaveBeenCalledWith(
+      expect.objectContaining({
+        clicked: true,
+        verification: { status: "completed", provider: "cap" },
+      }),
+    )
+  })
+
+  it("reports a failed Cap check promptly without activating the replacement", async () => {
+    const retry = vi.fn()
+    const createWidget = (onClick: () => void) => {
+      const widget = document.createElement("cap-widget")
+      const root = widget.attachShadow({ mode: "open" })
+      root.innerHTML =
+        '<div class="captcha"><div class="captcha-trigger" role="button"></div></div>'
+      root.querySelector("[role=button]")!.addEventListener("click", onClick)
+      return widget
+    }
+    const replacement = createWidget(retry)
+    const initial = createWidget(() => initial.replaceWith(replacement))
+    document.querySelector("button")!.addEventListener("click", () => {
+      document.body.append(initial)
+    })
+    const response = vi.fn()
+    handleTriggerCheckinPageAction(
+      {
+        requestId: "cap-error",
+        trigger: { kind: TURNSTILE_PRE_TRIGGER_KINDS.CheckinButton },
+        allowManualVerification: false,
+      },
+      response,
+    )
+    await vi.advanceTimersByTimeAsync(500)
+    expect(replacement.isConnected).toBe(true)
+    expect(response).not.toHaveBeenCalled()
+    replacement
+      .shadowRoot!.querySelector(".captcha")!
+      .setAttribute("data-state", "error")
+    await vi.advanceTimersByTimeAsync(500)
+    expect(retry).not.toHaveBeenCalled()
+    expect(response).toHaveBeenCalledWith(
+      expect.objectContaining({
+        verification: { status: "required", provider: "cap" },
+      }),
+    )
+    expect(sendRuntimeMessage).not.toHaveBeenCalled()
+  })
+
+  it("ends the Cap processing wait after an error when no reminder was delivered", async () => {
+    const baseline = pageVerification.capturePageVerificationBaseline()
+    const widget = document.createElement("cap-widget")
+    const root = widget.attachShadow({ mode: "open" })
+    root.innerHTML = '<div class="captcha" data-state="verifying"></div>'
+    document.body.append(widget)
+    const requestAssist = vi.fn(() => false)
+    const response = vi.fn()
+    void pageVerification
+      .waitForPageVerification({ baseline, requestAssist })
+      .then(response)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(requestAssist).not.toHaveBeenCalled()
+    root.querySelector(".captcha")!.setAttribute("data-state", "error")
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(requestAssist).toHaveBeenCalledOnce()
+    expect(response).toHaveBeenCalledWith({
+      status: "required",
+      provider: "cap",
+    })
+  })
+
   it("handles ALTCHA in open shadow DOM without page-world methods", async () => {
     let root: ShadowRoot
     const activate = vi.fn(() => {
