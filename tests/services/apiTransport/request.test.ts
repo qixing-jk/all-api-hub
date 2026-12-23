@@ -234,6 +234,39 @@ async function expectTempWindowDisabledFallback(
 }
 
 describe("apiTransport request helpers", () => {
+  it("isolates response inspection from HTTP and envelope decisions", async () => {
+    server.use(
+      http.get(API_URL, () =>
+        HttpResponse.json(
+          { success: false, message: "denied" },
+          { status: 401 },
+        ),
+      ),
+    )
+    const result = fetchApiData(
+      {
+        baseUrl: BASE_URL,
+        auth: { authType: AuthTypeEnum.None },
+        directRequestReason: API_DIRECT_REQUEST_REASONS.CallerManaged,
+      },
+      {
+        endpoint: ENDPOINT,
+        errorResponseDecoder: decodeNewApiResponseError,
+        onParsedResponse(response) {
+          Object.assign(response, { ok: true, status: 200 })
+          Object.assign(response.body as object, {
+            success: true,
+            data: "changed",
+          })
+        },
+      },
+    )
+    await expect(result).rejects.toMatchObject({
+      statusCode: 401,
+      message: "denied",
+    })
+  })
+
   it.each(["direct", "current-tab", "temp-window"])(
     "audits the raw pricing response exactly once before extracting data through %s",
     async (route) => {

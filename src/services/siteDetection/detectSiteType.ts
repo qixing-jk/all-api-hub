@@ -198,12 +198,14 @@ async function detectNewApiFamilySiteType(
     )
   } catch (error) {
     if (error instanceof ApiError) {
-      // After a title failure, a compatibility message alone cannot identify a site.
-      if (authType === AuthTypeEnum.None && !identifiesNewApi) {
-        return SITE_TYPES.UNKNOWN
+      // Anonymous hints require protocol evidence and a provider-decoded message.
+      if (
+        authType === AuthTypeEnum.Cookie ||
+        (identifiesNewApi && !error.unattributedMessage)
+      ) {
+        const matched = detectAccountSiteTypeFromApiErrorMessage(error.message)
+        if (matched !== SITE_TYPES.UNKNOWN) return matched
       }
-      const matched = detectAccountSiteTypeFromApiErrorMessage(error.message)
-      if (matched !== SITE_TYPES.UNKNOWN) return matched
     } else if (!statusIdentifiesNewApi) {
       throw error
     }

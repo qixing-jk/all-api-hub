@@ -853,6 +853,27 @@ describe("detectSiteType", () => {
         },
       )
 
+      it("ignores a proxy message when a failed title leaves only a signed status", async () => {
+        server.use(
+          http.get("https://example.com", () => HttpResponse.error()),
+          http.get("https://example.com/api/status", () =>
+            HttpResponse.json(
+              { success: true, data: { system_name: "Portal" } },
+              { headers: { "X-New-Api-Version": "v1" } },
+            ),
+          ),
+          http.get("https://example.com/api/user/self", () =>
+            HttpResponse.json(
+              { error: "Missing X-ModelFlare-User" },
+              { status: 403 },
+            ),
+          ),
+        )
+        await expect(getAccountSiteType("https://example.com")).resolves.toBe(
+          SITE_TYPES.NEW_API,
+        )
+      })
+
       it("uses the public version header when the title and identity probes fail", async () => {
         server.use(
           http.get("https://example.com", () => HttpResponse.error()),
