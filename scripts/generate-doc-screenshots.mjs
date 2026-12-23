@@ -249,8 +249,7 @@ async function renderOptionsBatch(localeKey, requestedPages) {
       const p = await context.newPage()
       if (key === "models") await p.route(/^https?:/u, (route) => route.abort())
       const captureHeight =
-        frameHeight ??
-        (key === "account" ? 1020 : key === "keys" ? 1080 : FRAME_HEIGHT)
+        frameHeight ?? (key === "account" ? 1020 : FRAME_HEIGHT)
       await p.setViewportSize({
         width: STANDARD_WIDTH,
         height: captureHeight + HEADER_HEIGHT,
@@ -315,8 +314,13 @@ async function renderOptionsBatch(localeKey, requestedPages) {
       await p.close()
     }
 
-    // 1. Overview Dashboard (Hero)
-    await capturePage("overview", "overview", DOC_SCREENSHOT_PAGES.overview[0])
+    // 1. Overview Dashboard
+    await capturePage(
+      "overview",
+      "overview",
+      DOC_SCREENSHOT_PAGES.overview[0],
+      { clipHeight: 705 },
+    )
 
     // 2. Account Management
     await capturePage("account", "account", DOC_SCREENSHOT_PAGES.account[0], {
@@ -341,6 +345,7 @@ async function renderOptionsBatch(localeKey, requestedPages) {
       DOC_SCREENSHOT_PAGES.models[0],
       {
         frameHeight: 1080,
+        clipHeight: 963,
         scrollToSelector: '[data-testid="model-list-page"]',
         beforeScreenshot: async (p) => {
           const copy = JSON.parse(
@@ -428,7 +433,8 @@ async function renderOptionsBatch(localeKey, requestedPages) {
       "keys?accountId=acc-my-newapi",
       DOC_SCREENSHOT_PAGES.keys[0],
       {
-        clipHeight: 1045,
+        frameHeight: 1290,
+        clipHeight: localeKey === "zh" ? 1180 : 1225,
         beforeScreenshot: async (p) => {
           // Wait until pending state clears
           await p.waitForFunction(
@@ -525,6 +531,8 @@ async function renderOptionsBatch(localeKey, requestedPages) {
       "usageAnalytics",
       DOC_SCREENSHOT_PAGES.usage[0],
       {
+        frameHeight: 1180,
+        clipHeight: 1005,
         scrollToSelector: '[data-testid="usage-analytics-charts-section"]',
         beforeScreenshot: async (p) => {
           await p.waitForSelector("canvas, .echarts-for-react", {
@@ -562,6 +570,7 @@ async function renderOptionsBatch(localeKey, requestedPages) {
       DOC_SCREENSHOT_PAGES.balance[0],
       {
         frameHeight: 1020,
+        clipHeight: 640,
         scrollToSelector: '[data-testid="balance-history-overview"]',
         beforeScreenshot: async (p) => {
           const copy = JSON.parse(
@@ -580,28 +589,12 @@ async function renderOptionsBatch(localeKey, requestedPages) {
               exact: true,
             })
             .click()
-          for (const name of [
-            "OpenRouter",
-            "Vercel AI Gateway",
-            "AIHubMix",
-            "New API",
-          ]) {
+          // Match account order to descending balances so both chart legends agree.
+          for (const name of ["OpenRouter", "AIHubMix", "Sub2API"]) {
             await filters.getByRole("button", { name, exact: true }).click()
           }
           await p.keyboard.press("Escape")
           await filters.waitFor({ state: "hidden" })
-          await p
-            .getByRole("button", {
-              name: `${copy.breakdown.title}: ${copy.metrics.balance}`,
-              exact: true,
-            })
-            .click()
-          await p
-            .getByRole("menuitemradio", {
-              name: copy.metrics.outcome,
-              exact: true,
-            })
-            .click()
           await p
             .getByTestId("balance-history-overview")
             .waitFor({ state: "visible" })
@@ -615,9 +608,13 @@ async function renderOptionsBatch(localeKey, requestedPages) {
           })
           await breakdown
             .getByRole("button", {
-              name: `${copy.breakdown.title}: ${copy.metrics.outcome}`,
+              name: copy.breakdown.chartTypes.pie,
               exact: true,
             })
+            .click()
+          await breakdown
+            .locator("canvas, [_echarts_instance_] svg")
+            .first()
             .waitFor({ state: "visible" })
         },
       },
