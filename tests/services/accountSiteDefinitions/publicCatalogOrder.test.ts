@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
-import { describe, expect, it } from "vitest"
+import { assert, describe, expect, it } from "vitest"
 
 import { MANAGED_SITE_TYPES, SITE_TYPES } from "~/constants/siteType"
 import { supportsManagedSiteModelSync } from "~/services/managedSites/utils/managedSite"
@@ -29,7 +29,7 @@ const gateways = [
   "Octopus",
   "Veloera",
   "DoneHub",
-]
+] as const
 const editors = ["CC Switch", "Kilo Code", "Roo Code", "AI Toolbox", "Cursor++"]
 const exports = [
   "CC Switch",
@@ -40,7 +40,7 @@ const exports = [
   "Kelivo",
   "AI Toolbox",
   "Cursor++",
-]
+] as const
 const read = (file: string) => readFileSync(resolve(file), "utf8")
 
 /** Read rendered name cells, including names linked to integration guides. */
@@ -93,6 +93,7 @@ describe.each(["", "en/", "ja/"])("public catalog order (%s)", (locale) => {
     const [systems] = tables(
       read(`docs/docs/${locale}managed-site-model-sync.md`),
     )
+    assert.isDefined(systems, "Missing model sync table")
     const normalize = (name: string) =>
       name.toLowerCase().replace(/[*\s-]/g, "")
     const documented = systems.flatMap((cell) => cell.split("/")).map(normalize)
@@ -126,10 +127,11 @@ it.each([
 ])("keeps the same popularity order in %s", (file, locale) => {
   const markdown = read(file)
   const lines = markdown.split(/\r?\n/)
-  const highlights = markdown
+  const features = markdown
     .split('<a id="features">')[1]
-    .split('<a id="installation">')[0]
-    .split(/\r?\n/)
+    ?.split('<a id="installation">')[0]
+  assert.isDefined(features, "Missing README features section")
+  const highlights = features.split(/\r?\n/)
 
   for (const [names, count] of [
     [gateways, 4],
@@ -145,6 +147,7 @@ it.each([
     read(`docs/docs/${locale}supported-sites.md`),
   )
   for (const expected of [accountSites, platforms, gateways, exports]) {
+    assert.isDefined(expected, "Missing supported sites table")
     const matching = lines.filter(
       (text) =>
         text.startsWith("- **") &&
