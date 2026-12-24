@@ -240,7 +240,14 @@ for (const { width, height } of DIRECTORY_VIEWPORTS)
       const edge = (locator: Locator, side: "left" | "right") =>
         locator.evaluate((el, key) => el.getBoundingClientRect()[key], side)
       const expectRightAligned = async (anchor: Locator) => {
-        const right = await edge(anchor, "right")
+        // The fixed panel can extend into the stable scrollbar gutter on
+        // older Chrome. Coverage keeps 12px clear of the visible edge.
+        const right = await anchor.evaluate((el) =>
+          Math.min(
+            el.getBoundingClientRect().right,
+            document.documentElement.getBoundingClientRect().right - 12,
+          ),
+        )
         await expect
           .poll(async () => Math.abs((await edge(popover, "right")) - right))
           .toBeLessThanOrEqual(1)
@@ -275,6 +282,7 @@ for (const { width, height } of DIRECTORY_VIEWPORTS)
             await expect(popover).toBeVisible()
             if (surface === dialog) await expectRightAligned(anchor)
             await page.keyboard.press("Escape")
+            await expect(anchor).toBeFocused()
             await expect(input).toHaveValue("Path")
             expect(await rows.evaluate((el) => el.scrollTop)).toBe(before)
           }
@@ -327,6 +335,7 @@ for (const { width, height } of DIRECTORY_VIEWPORTS)
       }
       await expect(list).toBeVisible()
       await page.keyboard.press("Escape")
+      await expect(coverage).toBeFocused()
       await expect(search).toHaveValue("identifier")
       expect(await position()).toBe(previous)
       await page.keyboard.press("Escape")
