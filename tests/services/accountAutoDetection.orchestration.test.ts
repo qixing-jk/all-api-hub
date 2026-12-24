@@ -370,6 +370,7 @@ describe("accountAutoDetection", () => {
   })
 
   it("forwards the onboarding execution to smart detection", async () => {
+    const isCurrent = () => true
     const protectionBypassExecution = userCommandExecution(
       PROTECTION_BYPASS_USER_COMMANDS.DetectAccount,
     )
@@ -382,12 +383,15 @@ describe("accountAutoDetection", () => {
       "https://example.invalid",
       AuthTypeEnum.AccessToken,
       protectionBypassExecution,
+      undefined,
+      { isCurrent },
     )
 
     expect(mockAutoDetectSmart).toHaveBeenCalledWith(
       "https://example.invalid",
       protectionBypassExecution,
       expect.objectContaining({ requestId: expect.any(String) }),
+      isCurrent,
     )
   })
 
@@ -414,6 +418,7 @@ describe("accountAutoDetection", () => {
       "https://sub2.example.com",
       undefined,
       expect.objectContaining({ requestId: expect.any(String) }),
+      undefined,
     )
     expect(mockLoadBootstrapFacts).toHaveBeenCalledWith(
       expect.objectContaining({ baseUrl: "https://sub2.example.com" }),

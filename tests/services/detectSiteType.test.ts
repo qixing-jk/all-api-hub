@@ -2,6 +2,8 @@ import { http, HttpResponse } from "msw"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { ACCOUNT_SITE_TITLE_RULES, SITE_TYPES } from "~/constants/siteType"
+import { newApiFamilyRequests } from "~/services/apiService/newApiFamily/request"
+import * as siteLimiter from "~/services/apiTransport/siteRequestLimiter"
 import {
   fetchSiteOriginalTitle,
   getAccountSiteType,
@@ -783,6 +785,698 @@ describe("detectSiteType", () => {
     })
 
     describe("Fallback to API detection", () => {
+      it.each([
+        [200, "auth.not_logged_in", SITE_TYPES.NEW_API],
+        [401, "auth.not_logged_in", SITE_TYPES.NEW_API],
+        [401, "Missing X-ModelFlare-User", SITE_TYPES.MODELFLARE],
+      ] as const)(
+        "retains a signed status failure (%i) behind the identity hint %s",
+        async (status, message, expected) => {
+          server.use(
+            http.get("https://example.com", () =>
+              HttpResponse.html("<title>Portal</title>"),
+            ),
+            http.get("https://example.com/api/status", () =>
+              HttpResponse.json(
+                { success: false, message: "auth.not_logged_in" },
+                { status, headers: { "X-New-Api-Version": "v1" } },
+              ),
+            ),
+            http.get("https://example.com/api/user/self", () =>
+              HttpResponse.json({ success: false, message }, { status: 401 }),
+            ),
+          )
+          await expect(getAccountSiteType("https://example.com")).resolves.toBe(
+            expected,
+          )
+        },
+      )
+
+      it.each(["/api/user/info", "/api/v1/auth/me"])(
+        "skips later probes when the draft changes during %s",
+        async (path) => {
+          let current = true
+          const late: string[] = []
+          server.use(
+            ...["/api/user/info", "/api/v1/auth/me", "/", "/api/user/self"].map(
+              (endpoint) =>
+                http.get(`https://example.com${endpoint}`, () => {
+                  if (!current) late.push(endpoint)
+                  if (endpoint === path) current = false
+                  return HttpResponse.json({}, { status: 404 })
+                }),
+            ),
+          )
+          await expect(
+            getAccountSiteType("https://example.com", undefined, () => current),
+          ).resolves.toBe(SITE_TYPES.UNKNOWN)
+          expect(current).toBe(false)
+          expect(late).toEqual([])
+        },
+      )
+
+      it("does not treat a versioned status display name as evidence for a different adapter when the title fails", async () => {
+        server.use(
+          http.get("https://example.com", () => HttpResponse.error()),
+          http.get("https://example.com/api/status", () =>
+            HttpResponse.json(
+              { success: true, data: { system_name: "One API" } },
+              { headers: { "X-New-Api-Version": "v1" } },
+            ),
+          ),
+          http.get("https://example.com/api/user/self", () =>
+            HttpResponse.json(
+              { success: false, message: "Missing X-ModelFlare-User" },
+              { status: 401 },
+            ),
+          ),
+        )
+        await expect(getAccountSiteType("https://example.com")).resolves.toBe(
+          SITE_TYPES.MODELFLARE,
+        )
+      })
+
+      it.each(["missing", "empty", "branded"])(
+        "retains generic evidence while deferring to browser assistance (title: %s)",
+        async (title) => {
+          const identity = vi.fn(() => HttpResponse.error())
+          server.use(
+            http.get("https://example.com", () =>
+              title === "missing"
+                ? HttpResponse.error()
+                : HttpResponse.html(
+                    title === "empty" ? "" : "<title>Portal</title>",
+                  ),
+            ),
+            http.get("https://example.com/api/status", () =>
+              HttpResponse.json(
+                { success: true, data: { system_name: "Portal" } },
+                { headers: { "X-New-Api-Version": "v1" } },
+              ),
+            ),
+            http.get("https://example.com/api/user/self", identity),
+          )
+          const deferNewApi = vi.fn()
+          await expect(
+            getAccountSiteType("https://example.com", undefined, undefined, {
+              deferNewApi,
+            }),
+          ).resolves.toBe(SITE_TYPES.UNKNOWN)
+          expect(deferNewApi).toHaveBeenCalledOnce()
+          expect(identity).toHaveBeenCalledTimes(title === "missing" ? 0 : 1)
+        },
+      )
+
+      it.each([
+        ["unavailable", undefined, SITE_TYPES.NEW_API],
+        ["specific", "Missing X-ModelFlare-User", SITE_TYPES.MODELFLARE],
+        ["conflicting", undefined, SITE_TYPES.UNKNOWN],
+      ] as const)(
+        "uses a prior signature only as fallback when retry evidence is %s",
+        async (scenario, message, expected) => {
+          server.use(
+            http.get("https://example.com", () => HttpResponse.error()),
+            http.get("https://example.com/api/status", () =>
+              scenario === "conflicting"
+                ? HttpResponse.json({
+                    success: true,
+                    data: {
+                      ShellApiLogOptimizerEnabled: true,
+                      rix_version_message: "6.5.17",
+                    },
+                  })
+                : HttpResponse.error(),
+            ),
+            http.get("https://example.com/api/user/self", () =>
+              message
+                ? HttpResponse.json(
+                    { success: false, message },
+                    { status: 401 },
+                  )
+                : HttpResponse.error(),
+            ),
+          )
+          await expect(
+            getAccountSiteType("https://example.com", undefined, undefined, {
+              priorNewApiSignature: true,
+            }),
+          ).resolves.toBe(expected)
+        },
+      )
+
+      it("keeps recovery pending without retaining evidence when neither status nor title responds", async () => {
+        const deferNewApi = vi.fn()
+        server.use(
+          http.get("https://example.com", () => HttpResponse.error()),
+          http.get("https://example.com/api/status", () =>
+            HttpResponse.error(),
+          ),
+        )
+        await expect(
+          getAccountSiteType("https://example.com", undefined, undefined, {
+            deferNewApi,
+          }),
+        ).resolves.toBe(SITE_TYPES.UNKNOWN)
+        expect(deferNewApi).not.toHaveBeenCalled()
+      })
+
+      it("does not select a failed-title adapter from an unsigned name before a signed identity", async () => {
+        server.use(
+          http.get("https://example.com", () => HttpResponse.error()),
+          http.get("https://example.com/api/status", () =>
+            HttpResponse.json({
+              success: true,
+              data: { system_name: "One API" },
+            }),
+          ),
+          http.get("https://example.com/api/user/self", () =>
+            HttpResponse.json(
+              { success: false, message: "auth.not_logged_in" },
+              { status: 401, headers: { "X-New-Api-Version": "v1" } },
+            ),
+          ),
+        )
+        await expect(
+          getAccountSiteType("https://example.com", undefined, () => true),
+        ).resolves.toBe(SITE_TYPES.NEW_API)
+      })
+
+      it("stops an anonymous identity probe superseded between admission and dispatch", async () => {
+        let current = true
+        const identity = vi.fn(() => HttpResponse.error())
+        server.use(
+          http.get("https://example.com", () =>
+            HttpResponse.text("unavailable", { status: 503 }),
+          ),
+          http.get("https://example.com/api/user/self", identity),
+        )
+        const data = newApiFamilyRequests.data
+        const admitted = vi
+          .spyOn(newApiFamilyRequests, "data")
+          .mockImplementationOnce((request, options) => {
+            current = false
+            return data(request, options)
+          })
+        try {
+          await expect(
+            getAccountSiteType("https://example.com", undefined, () => current),
+          ).rejects.toMatchObject({ statusCode: 503 })
+          expect(admitted).toHaveBeenCalledOnce()
+          expect(identity).not.toHaveBeenCalled()
+        } finally {
+          admitted.mockRestore()
+        }
+      })
+
+      it.each(["anonymous identity", "existing tab retry", "superseded retry"])(
+        "bounds %s admission without bypassing a 429 cooldown",
+        async (scenario) => {
+          vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] })
+          const limit = siteLimiter.createSiteRequestLeaseLimiter({
+            maxConcurrentPerSite: 4,
+            requestsPerMinute: 600,
+            burst: 10,
+          })
+          const lease = vi
+            .spyOn(siteLimiter, "withSiteApiRequestLease")
+            .mockImplementation(limit)
+          const pause = vi
+            .spyOn(siteLimiter, "reportSiteRateLimit")
+            .mockImplementation(limit.pause)
+          const identity = vi.fn(() => HttpResponse.error())
+          const title = vi.fn(() =>
+            HttpResponse.text("slow down", {
+              status: 429,
+              headers: { "Retry-After": "3600" },
+            }),
+          )
+          const status = vi.fn(() => HttpResponse.error())
+          server.use(
+            http.get("https://example.com", title),
+            http.get("https://example.com/api/status", status),
+            http.get("https://example.com/api/user/self", identity),
+          )
+          try {
+            const retry = scenario !== "anonymous identity"
+            let current = true
+            if (retry) {
+              limit.pause(
+                siteLimiter.resolveSiteRequestLimitKey("https://example.com"),
+                "3600",
+              )
+            }
+            const result = getAccountSiteType(
+              "https://example.com",
+              undefined,
+              () => current,
+              { priorNewApiSignature: retry },
+            ).catch((error) => error)
+            await vi.advanceTimersByTimeAsync(0)
+            if (scenario === "superseded retry") current = false
+            if (!retry)
+              expect(pause).toHaveBeenCalledWith(expect.any(String), "3600")
+            await vi.advanceTimersByTimeAsync(5001)
+            const outcome = await Promise.race([
+              result,
+              Promise.resolve("pending"),
+            ])
+            if (!current) expect(outcome).toBe(SITE_TYPES.UNKNOWN)
+            else if (retry) expect(outcome).toBe(SITE_TYPES.NEW_API)
+            else expect(outcome).toMatchObject({ statusCode: 429 })
+            await vi.advanceTimersByTimeAsync(3_600_000)
+            expect(identity).not.toHaveBeenCalled()
+            expect(title).toHaveBeenCalledTimes(retry ? 0 : 1)
+            expect(status).toHaveBeenCalledTimes(retry ? 0 : 1)
+          } finally {
+            lease.mockRestore()
+            pause.mockRestore()
+            vi.useRealTimers()
+          }
+        },
+      )
+
+      it.each([
+        ["Rix", { rix_version_message: "6.5.17" }, SITE_TYPES.RIX_API],
+        ["Shell", { ShellApiLogOptimizerEnabled: true }, SITE_TYPES.SHELL_API],
+        [
+          "conflicting",
+          { ShellApiLogOptimizerEnabled: true, rix_version_message: "6.5.17" },
+          SITE_TYPES.UNKNOWN,
+        ],
+        ["title", undefined, SITE_TYPES.MODELFLARE],
+        ["generic", { system_name: "Portal" }, SITE_TYPES.NEW_API],
+      ] as const)(
+        "keeps completed %s evidence when the other retry probe times out",
+        async (_, data, expected) => {
+          vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+          let release!: () => void
+          const stalled = new Promise<void>((resolve) => {
+            release = resolve
+          })
+          const identity = vi.fn(() => HttpResponse.error())
+          server.use(
+            http.get("https://example.com", async () => {
+              if (data) await stalled
+              return HttpResponse.html("<title>Model Flare</title>")
+            }),
+            http.get("https://example.com/api/status", async () => {
+              if (!data) await stalled
+              return HttpResponse.json({ success: true, data })
+            }),
+            http.get("https://example.com/api/user/self", identity),
+          )
+          try {
+            const result = getAccountSiteType(
+              "https://example.com",
+              undefined,
+              undefined,
+              {
+                priorNewApiSignature: true,
+              },
+            )
+            await vi.advanceTimersByTimeAsync(5001)
+            expect(
+              await Promise.race([result, Promise.resolve("pending")]),
+            ).toBe(expected)
+            expect(identity).not.toHaveBeenCalled()
+          } finally {
+            release()
+            vi.useRealTimers()
+          }
+        },
+      )
+
+      it("does not turn a failed retry guard into a timeout match", async () => {
+        const failure = new Error("Attempt context unavailable")
+        await expect(
+          getAccountSiteType(
+            "https://example.com",
+            undefined,
+            () => {
+              throw failure
+            },
+            { priorNewApiSignature: true },
+          ),
+        ).rejects.toBe(failure)
+      })
+
+      it("preserves the title failure when an anonymous identity body never finishes", async () => {
+        let finish!: () => void
+        let started!: () => void
+        const reading = new Promise<void>((resolve) => {
+          started = resolve
+        })
+        server.use(
+          http.get("https://example.com", () =>
+            HttpResponse.text("unavailable", { status: 503 }),
+          ),
+          http.get(
+            "https://example.com/api/user/self",
+            () =>
+              new HttpResponse(
+                new ReadableStream({
+                  start(controller) {
+                    controller.enqueue(new TextEncoder().encode("{"))
+                    finish = () => controller.close()
+                    started()
+                  },
+                }),
+                { headers: { "Content-Type": "application/json" } },
+              ),
+          ),
+        )
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+        try {
+          const result = getAccountSiteType("https://example.com").catch(
+            (error) => error,
+          )
+          await reading
+          await vi.advanceTimersByTimeAsync(5001)
+          expect(
+            await Promise.race([result, Promise.resolve("pending")]),
+          ).toMatchObject({ statusCode: 503 })
+        } finally {
+          vi.useRealTimers()
+          finish?.()
+        }
+      })
+
+      it("uses an anonymous identity probe when the title fails and status is unavailable", async () => {
+        const credentials: RequestCredentials[] = []
+        server.use(
+          http.get("https://example.com", () => HttpResponse.error()),
+          http.get("https://example.com/api/user/self", ({ request }) => {
+            credentials.push(request.credentials)
+            return HttpResponse.json(
+              { success: false, message: "auth.not_logged_in" },
+              { status: 401, headers: { "X-New-Api-Version": "v1" } },
+            )
+          }),
+        )
+        await expect(getAccountSiteType("https://example.com")).resolves.toBe(
+          SITE_TYPES.NEW_API,
+        )
+        expect(credentials).toEqual(["omit"])
+      })
+
+      it.each(["/api/status", "/api/user/self"])(
+        "ignores a different origin's version signature after a redirect from %s",
+        async (endpoint) => {
+          server.use(
+            http.get("https://example.com", () =>
+              HttpResponse.text("unavailable", { status: 503 }),
+            ),
+            http.get("https://example.com/api/user/self", () =>
+              HttpResponse.error(),
+            ),
+            http.get("https://other.example.com/identity", () =>
+              HttpResponse.json(
+                { success: false, message: "auth.not_logged_in" },
+                { status: 401, headers: { "X-New-Api-Version": "v1" } },
+              ),
+            ),
+          )
+          server.use(
+            http.get(`https://example.com${endpoint}`, () =>
+              HttpResponse.redirect("https://other.example.com/identity"),
+            ),
+          )
+          await expect(
+            getAccountSiteType("https://example.com"),
+          ).rejects.toMatchObject({
+            statusCode: 503,
+          })
+        },
+      )
+
+      it.each([{ system_name: "One API" }, { rix_version_message: "6.5.17" }])(
+        "does not recover a failed title with redirected status data %o",
+        async (data) => {
+          server.use(
+            http.get("https://example.com", () =>
+              HttpResponse.text("unavailable", { status: 503 }),
+            ),
+            http.get("https://example.com/api/status", () =>
+              HttpResponse.redirect("https://other.example.com/status"),
+            ),
+            http.get("https://other.example.com/status", () =>
+              HttpResponse.json({ success: true, data }),
+            ),
+            http.get("https://example.com/api/user/self", () =>
+              HttpResponse.error(),
+            ),
+          )
+          await expect(
+            getAccountSiteType("https://example.com"),
+          ).rejects.toMatchObject({
+            statusCode: 503,
+          })
+        },
+      )
+
+      it.each([200, 503])(
+        "does not start an identity request when the draft changes during title lookup (%i)",
+        async (status) => {
+          let current = true
+          const identity = vi.fn(() => HttpResponse.error())
+          server.use(
+            http.get("https://example.com", () => {
+              current = false
+              return HttpResponse.html("<title>Portal</title>", { status })
+            }),
+            http.get("https://example.com/api/user/self", identity),
+          )
+          await expect(
+            getAccountSiteType("https://example.com", undefined, () => current),
+          ).resolves.toBe(SITE_TYPES.UNKNOWN)
+          expect(current).toBe(false)
+          expect(identity).not.toHaveBeenCalled()
+        },
+      )
+
+      it("accepts the anonymous signature after a same-origin redirect", async () => {
+        server.use(
+          http.get("https://example.com", () => HttpResponse.error()),
+          http.get("https://example.com/api/user/self", () =>
+            HttpResponse.redirect("https://example.com/identity"),
+          ),
+          http.get("https://example.com/identity", () =>
+            HttpResponse.json(
+              { success: false, message: "auth.not_logged_in" },
+              { status: 401, headers: { "X-New-Api-Version": "v1" } },
+            ),
+          ),
+        )
+        await expect(getAccountSiteType("https://example.com")).resolves.toBe(
+          SITE_TYPES.NEW_API,
+        )
+      })
+
+      it.each(["unsigned", "message-only", "unreachable"])(
+        "preserves the title failure when identity is %s",
+        async (identity) => {
+          server.use(
+            http.get("https://example.com", () =>
+              HttpResponse.text("unavailable", { status: 503 }),
+            ),
+            http.get("https://example.com/api/user/self", () =>
+              identity === "unreachable"
+                ? HttpResponse.error()
+                : HttpResponse.json({
+                    success: false,
+                    message:
+                      identity === "message-only"
+                        ? "Unauthorized, New-Api-User header not provided"
+                        : "auth.not_logged_in",
+                  }),
+            ),
+          )
+          await expect(
+            getAccountSiteType("https://example.com"),
+          ).rejects.toMatchObject({ statusCode: 503 })
+        },
+      )
+
+      it("does not let a different origin override a signed status on anonymous detection", async () => {
+        server.use(
+          http.get("https://example.com", () => HttpResponse.error()),
+          http.get("https://example.com/api/status", () =>
+            HttpResponse.json(
+              { success: true, data: { system_name: "Portal" } },
+              { headers: { "X-New-Api-Version": "v1" } },
+            ),
+          ),
+          http.get("https://example.com/api/user/self", () =>
+            HttpResponse.redirect("https://other.example.com/identity"),
+          ),
+          http.get("https://other.example.com/identity", () =>
+            HttpResponse.json(
+              { success: false, message: "Missing X-ModelFlare-User" },
+              { status: 401 },
+            ),
+          ),
+        )
+        await expect(getAccountSiteType("https://example.com")).resolves.toBe(
+          SITE_TYPES.NEW_API,
+        )
+      })
+
+      it.each([
+        ["Please sign in to One API", SITE_TYPES.NEW_API],
+        ["Missing X-ModelFlare-User", SITE_TYPES.MODELFLARE],
+      ])(
+        "allows only protocol-specific anonymous errors to override a signed status (%s)",
+        async (message, expected) => {
+          server.use(
+            http.get("https://example.com", () => HttpResponse.error()),
+            http.get("https://example.com/api/status", () =>
+              HttpResponse.json(
+                { success: true, data: { system_name: "Portal" } },
+                { headers: { "X-New-Api-Version": "v1" } },
+              ),
+            ),
+            http.get("https://example.com/api/user/self", () =>
+              HttpResponse.json({ success: false, message }, { status: 401 }),
+            ),
+          )
+          await expect(getAccountSiteType("https://example.com")).resolves.toBe(
+            expected,
+          )
+        },
+      )
+
+      it("ignores a proxy message when a failed title leaves only a signed status", async () => {
+        server.use(
+          http.get("https://example.com", () => HttpResponse.error()),
+          http.get("https://example.com/api/status", () =>
+            HttpResponse.json(
+              { success: true, data: { system_name: "Portal" } },
+              { headers: { "X-New-Api-Version": "v1" } },
+            ),
+          ),
+          http.get("https://example.com/api/user/self", () =>
+            HttpResponse.json(
+              { error: "Missing X-ModelFlare-User" },
+              { status: 403 },
+            ),
+          ),
+        )
+        await expect(getAccountSiteType("https://example.com")).resolves.toBe(
+          SITE_TYPES.NEW_API,
+        )
+      })
+
+      it("uses the public version header when the title and identity probes fail", async () => {
+        server.use(
+          http.get("https://example.com", () => HttpResponse.error()),
+          http.get("https://example.com/api/status", () =>
+            HttpResponse.json(
+              { success: true, data: { system_name: "Portal" } },
+              { headers: { "X-New-Api-Version": "v2.6.1208-u16375" } },
+            ),
+          ),
+          http.get("https://example.com/api/user/self", () =>
+            HttpResponse.error(),
+          ),
+        )
+        await expect(getAccountSiteType("https://example.com")).resolves.toBe(
+          SITE_TYPES.NEW_API,
+        )
+      })
+
+      it.each([
+        ["branded console", "Portal", "auth.not_logged_in", SITE_TYPES.NEW_API],
+        ["known fork", "Veloera", "auth.not_logged_in", SITE_TYPES.VELOERA],
+        [
+          "specific user header",
+          "Portal",
+          "Missing X-ModelFlare-User",
+          SITE_TYPES.MODELFLARE,
+        ],
+      ] as const)(
+        "uses the public New API header as a fallback for %s",
+        async (_, name, message, expected) => {
+          server.use(
+            http.get("https://example.com", () =>
+              HttpResponse.html("<title>Portal</title>"),
+            ),
+            http.get("https://example.com/api/status", () =>
+              HttpResponse.json(
+                { success: true, data: { system_name: name } },
+                { headers: { "X-New-Api-Version": "v2.6.1208-u16375" } },
+              ),
+            ),
+            http.get("https://example.com/api/user/self", () =>
+              HttpResponse.json({ success: false, message }, { status: 401 }),
+            ),
+          )
+          await expect(getAccountSiteType("https://example.com")).resolves.toBe(
+            expected,
+          )
+        },
+      )
+
+      it.each([
+        [" ", { success: false, message: "auth.not_logged_in" }],
+        ["v1.0.0", { message: "Unauthorized" }],
+      ] as const)(
+        "ignores an incomplete New API signature (%s)",
+        async (version, body) => {
+          server.use(
+            http.get("https://example.com", () =>
+              HttpResponse.html("<title>Portal</title>"),
+            ),
+            http.get("https://example.com/api/user/self", () =>
+              HttpResponse.json(body, {
+                status: 401,
+                headers: { "X-New-Api-Version": version },
+              }),
+            ),
+          )
+          await expect(getAccountSiteType("https://example.com")).resolves.toBe(
+            SITE_TYPES.UNKNOWN,
+          )
+        },
+      )
+
+      it.each([
+        ["https://camel.kr777.top", 401],
+        ["https://api.camel-hub.com", 200],
+        ["https://white-label.example", 401],
+      ] as const)(
+        "recognizes a branded New API console on %s with self status %i",
+        async (origin, status) => {
+          const credentials: RequestCredentials[] = []
+          server.use(
+            http.get(origin, () =>
+              HttpResponse.html("<title>CaMeL AI</title>"),
+            ),
+            http.get(origin + "/api/status", () =>
+              HttpResponse.json({
+                success: true,
+                data: { system_name: "CaMeL AI" },
+              }),
+            ),
+            http.get(origin + "/api/user/self", ({ request }) => {
+              credentials.push(request.credentials)
+              return HttpResponse.json(
+                status === 401
+                  ? { success: false, message: "auth.not_logged_in" }
+                  : { success: true, data: { id: 7 } },
+                {
+                  status,
+                  headers: { "X-New-Api-Version": "v2.6.1208-u16375" },
+                },
+              )
+            }),
+          )
+          await expect(getAccountSiteType(origin)).resolves.toBe(
+            SITE_TYPES.NEW_API,
+          )
+          expect(credentials).toEqual(["include"])
+        },
+      )
+
       it("does not classify a generic protected endpoint auth error as VoAPI v2", async () => {
         let titleFetched = false
         server.use(

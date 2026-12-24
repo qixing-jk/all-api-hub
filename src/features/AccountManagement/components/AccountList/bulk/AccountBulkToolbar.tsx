@@ -44,6 +44,12 @@ function useToolbarLayout() {
     const element = ref.current
     if (!element) return
     const measure = () => {
+      // Older Chrome includes the stable scrollbar gutter in a fixed
+      // element's percentage width. Keep both edges inside the visible page.
+      element.style.setProperty(
+        "--dock-page-width",
+        `${document.documentElement.getBoundingClientRect().width}px`,
+      )
       const rem = Number.parseFloat(
         getComputedStyle(document.documentElement).fontSize,
       )
@@ -196,7 +202,7 @@ export function AccountBulkToolbar({
     <div ref={ref}>
       <SelectionDock
         label={t("account:bulk.manage")}
-        className="max-[480px]:max-w-[calc(100%-0.5rem)] max-[464px]:gap-0.5 max-[464px]:px-1 max-[340px]:gap-0 max-[340px]:px-0.5"
+        className="max-[480px]:max-w-[calc(var(--dock-page-width,100%)-0.5rem)] max-[464px]:gap-0.5 max-[464px]:px-1 max-[340px]:gap-0 max-[340px]:px-0.5"
         testId={ACCOUNT_MANAGEMENT_TEST_IDS.accountListBulkToolbar}
         closeLabel={t("account:bulk.exit")}
         onClose={onExit}

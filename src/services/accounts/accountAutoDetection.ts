@@ -72,6 +72,8 @@ import { getDocsAutoDetectUrl } from "~/utils/navigation/docsLinks"
 const logger = createLogger("AccountOperations")
 
 type AccountDetectionOptions = {
+  /** Local dialog lifetime, never forwarded to browser messages. */
+  isCurrent?: () => boolean
   existingAccount?: AccountAutoDetectExistingAccount
   allowCredentialCreation?: boolean
   connectBrowserCookieSession?: boolean
@@ -325,6 +327,7 @@ async function runAutoDetectAccount(
           normalizedUrl,
           protectionBypassExecution,
           diagnostics,
+          options?.isCurrent,
         )
     autoDetectContext = detectResult.autoDetectContext
     recoveryData = mergeAccountAutoDetectRecoveryData(

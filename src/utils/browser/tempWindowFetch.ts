@@ -748,6 +748,7 @@ async function fetchViaTempWindow<TResult>(
     payload.savedReadFingerprint = await remoteRead.fingerprint(requestId)
     await guard()
   }
+  context.beforeHandoff?.()
 
   logger.debug("Using temp window fetch fallback", {
     endpoint: context.endpoint,

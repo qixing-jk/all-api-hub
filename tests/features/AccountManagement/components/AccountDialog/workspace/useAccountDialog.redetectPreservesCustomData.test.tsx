@@ -246,7 +246,7 @@ describe("useAccountDialog re-detect preservation", () => {
       expect.anything(),
       expect.anything(),
       undefined,
-      { allowCredentialCreation: true },
+      { allowCredentialCreation: true, isCurrent: expect.any(Function) },
     )
   })
 
@@ -279,6 +279,7 @@ describe("useAccountDialog re-detect preservation", () => {
       expect.anything(),
       undefined,
       expect.objectContaining({
+        isCurrent: expect.any(Function),
         allowCredentialCreation: false,
         existingAccount: expect.objectContaining({
           siteType: SITE_TYPES.AIMLAPI,
@@ -321,6 +322,7 @@ describe("useAccountDialog re-detect preservation", () => {
       expect.anything(),
       undefined,
       {
+        isCurrent: expect.any(Function),
         allowCredentialCreation: false,
         existingAccount: {
           aimlApiKey: "",
@@ -367,6 +369,7 @@ describe("useAccountDialog re-detect preservation", () => {
       expect.anything(),
       undefined,
       {
+        isCurrent: expect.any(Function),
         allowCredentialCreation: false,
         existingAccount: {
           aimlApiKey: "",
@@ -479,6 +482,7 @@ describe("useAccountDialog re-detect preservation", () => {
       expect.anything(),
       undefined,
       {
+        isCurrent: expect.any(Function),
         allowCredentialCreation: false,
         existingAccount: {
           aimlApiKey: "",
@@ -533,6 +537,7 @@ describe("useAccountDialog re-detect preservation", () => {
         expect.anything(),
         "session=current",
         {
+          isCurrent: expect.any(Function),
           allowCredentialCreation: false,
           existingAccount: {
             aimlApiKey: "",
@@ -594,6 +599,7 @@ describe("useAccountDialog re-detect preservation", () => {
       expect.anything(),
       undefined,
       {
+        isCurrent: expect.any(Function),
         allowCredentialCreation: false,
         existingAccount: {
           aimlApiKey: "",
@@ -674,6 +680,7 @@ describe("useAccountDialog re-detect preservation", () => {
       expect.anything(),
       undefined,
       {
+        isCurrent: expect.any(Function),
         allowCredentialCreation: false,
         existingAccount: {
           aimlApiKey: "",
@@ -731,6 +738,7 @@ describe("useAccountDialog re-detect preservation", () => {
       expect.anything(),
       undefined,
       {
+        isCurrent: expect.any(Function),
         allowCredentialCreation: false,
         existingAccount: {
           aimlApiKey: "",
@@ -2642,12 +2650,16 @@ describe("useAccountDialog re-detect preservation", () => {
         AuthTypeEnum.AccessToken,
         expect.anything(),
         undefined,
+        { isCurrent: expect.any(Function) },
       )
     })
 
+    const isCurrent = mockAutoDetectAccount.mock.lastCall?.[4].isCurrent
+    expect(isCurrent()).toBe(true)
     act(() => {
       result.current.setters.setUrl("https://second.example.invalid")
     })
+    expect(isCurrent()).toBe(false)
     detectDeferred.resolve({
       kind: "detected",
       success: false,

@@ -508,14 +508,23 @@ offlineTest(
 for (const language of ["en", "zh-CN"] as const) {
   test(`filters results by status and reason (${language})`, async ({
     context,
+    extensionDir,
     extensionId,
     page,
   }, testInfo) => {
     const copy = language === "en" ? enCheckin : zhCheckin
     const filters = copy.execution.filters
     const skipReasons = copy.skipReasons
-    const serviceWorker = await getServiceWorker(context)
     await stubLlmMetadataIndex(context)
+    const serviceWorker = await getServiceWorker(context)
+    const captureReasonMenu = (id: string) =>
+      captureVisualViews({
+        page,
+        extensionDir,
+        ready: page.getByRole("menu"),
+        captureTarget: page.getByRole("menu"),
+        id: language === "en" ? id : `${id}-${language}`,
+      })
     // Keep the scheduled run off so the seeded status stays authoritative.
     await seedUserPreferences(serviceWorker, {
       autoCheckin: {
@@ -680,6 +689,24 @@ for (const language of ["en", "zh-CN"] as const) {
       "Success Account",
     ])
 
+    await reasonTrigger().click()
+    await expect(checkboxItem(skipReasons.credentials_missing, 1)).toBeVisible()
+    await captureReasonMenu("attention-reasons")
+    await expect(
+      checkboxItem(filters.skipCategoryActionRequired, 2),
+    ).toBeVisible()
+    await checkboxItem(skipReasons.credentials_missing, 1).click()
+    await page.keyboard.press("Escape")
+    await expectRowsVisible([
+      "Credentials Account",
+      "Failed Account",
+      "Failed Timeout Account",
+      "Failed Network Account",
+      "Failed Turnstile Account",
+      "Uncertain Account",
+    ])
+    await expectRowsHidden(["Action Account", "Waiting Account"])
+
     // Clearing filters restores every row.
     await page.getByRole("button", { name: filters.clearAll }).click()
     await expectRowsVisible(["Routine Account", "Method Off Account"])
@@ -762,10 +789,25 @@ for (const language of ["en", "zh-CN"] as const) {
       })
     }
 
-    // The account-disabled category narrows on its own as well, and the
-    // explicit reason reset keeps the status selection intact.
     await page.setViewportSize({ width: 1600, height: 1100 })
+    // Searching outside the category must leave its selected reason removable.
+    const search = page.getByLabel(filters.searchLabel)
+    await search.fill("Waiting Account")
     await reasonTrigger().click()
+    await expect(
+      checkboxItem(filters.skipCategoryActionRequired, 0),
+    ).toBeVisible()
+    const selectedReason = checkboxItem(skipReasons.credentials_missing, 0)
+    await expect(selectedReason).toBeChecked()
+    await captureReasonMenu("selected-reason-zero")
+    await selectedReason.click()
+    await page.keyboard.press("Escape")
+    await expect(row("Waiting Account")).toBeVisible()
+    await search.clear()
+
+    // The explicit reason reset keeps the status selection intact.
+    await reasonTrigger().click()
+    await checkboxItem(skipReasons.credentials_missing, 1).click()
     await page.getByRole("menuitem", { name: filters.clearReasons }).click()
     await expect(reasonTrigger()).toHaveAccessibleName(
       `${filters.reasonLabel}: ${filters.reasonAll}`,

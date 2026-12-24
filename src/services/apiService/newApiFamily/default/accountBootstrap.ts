@@ -12,7 +12,10 @@ import type {
 import { newApiFamilyRequests } from "~/services/apiService/newApiFamily/request"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import { API_OPERATION_SEMANTICS } from "~/services/apiTransport/type"
-import type { ApiServiceRequest } from "~/services/apiTransport/type"
+import type {
+  ApiServiceRequest,
+  FetchApiOptions,
+} from "~/services/apiTransport/type"
 import { AuthTypeEnum } from "~/types"
 import { createLogger } from "~/utils/core/logger"
 import { isRecord } from "~/utils/core/object"
@@ -74,10 +77,11 @@ interface AccountBootstrapImplementation {
 /** Reads the shared public status protocol, leaving transport failures to the caller. */
 export async function readPublicSiteStatus(
   request: ApiServiceRequest,
+  onParsedResponse?: FetchApiOptions["onParsedResponse"],
 ): Promise<(SiteStatusInfo & Record<string, unknown>) | null> {
   const response = await newApiFamilyRequests.envelope<unknown>(
     { ...request, auth: { authType: AuthTypeEnum.None } },
-    { endpoint: "/api/status" },
+    { endpoint: "/api/status", onParsedResponse },
   )
   return response?.success === true && isRecord(response.data)
     ? response.data

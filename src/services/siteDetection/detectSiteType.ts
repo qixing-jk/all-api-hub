@@ -9,10 +9,17 @@ import { readPublicSiteStatus } from "~/services/apiService/newApiFamily/default
 import { newApiFamilyRequests } from "~/services/apiService/newApiFamily/request"
 import { detectsPmplan } from "~/services/apiService/pmplan/detection"
 import { SUB2API_AUTH_ME_ENDPOINT } from "~/services/apiService/sub2api/type"
+import {
+  createDeferredAbortDeadline,
+  runAbortableTask,
+} from "~/services/apiTransport/abortableTask"
 import { ApiError } from "~/services/apiTransport/errors"
 import { bindApiTransportRequest } from "~/services/apiTransport/recovery"
 import { fetchApi } from "~/services/apiTransport/request"
-import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
+import {
+  API_DIRECT_REQUEST_REASONS,
+  type ApiTransportResponse,
+} from "~/services/apiTransport/type"
 import type { ProtectionBypassExecution } from "~/services/protectionBypass/contracts"
 import { AuthTypeEnum } from "~/types"
 import {
@@ -32,7 +39,7 @@ const COMPAT_USER_ID_HEADER_MESSAGE_RULES =
     ),
   }))
 const VOAPI_V2_USER_INFO_ENDPOINT = "/api/user/info"
-const PUBLIC_STATUS_TIMEOUT_MS = 5_000
+const PUBLIC_PROBE_TIMEOUT_MS = 5_000
 
 /**
  * Fetch the raw HTML title from the site root.
@@ -42,6 +49,7 @@ const PUBLIC_STATUS_TIMEOUT_MS = 5_000
 export const fetchSiteOriginalTitle = async (
   url: string,
   protectionBypassExecution?: ProtectionBypassExecution,
+  signal?: AbortSignal,
 ) => {
   const parseTitle = (html: string) => {
     const match = html.match(/<title>(.*?)<\/title>/i) // simple, case-insensitive title extract
@@ -54,6 +62,7 @@ export const fetchSiteOriginalTitle = async (
   // 尝试临时上下文获取标题，确保通过 WAF/盾后读取真实页面内容
   try {
     if (protectionBypassExecution && (await canUseTempWindowFetch())) {
+      signal?.throwIfAborted()
       const tempResult = await tempWindowFetch({
         originUrl: fetchUrl,
         fetchUrl,
@@ -77,11 +86,13 @@ export const fetchSiteOriginalTitle = async (
   }
 
   // 临时上下文失败则直接 fetch，可能拿到缓存或被 WAF 误拦截，但总比没有数据好
+  signal?.throwIfAborted()
   const html = await fetchApi<string>(
     bindApiTransportRequest(
       {
         baseUrl: url,
         auth: { authType: AuthTypeEnum.None },
+        abortSignal: signal,
         protectionBypassExecution,
       },
       API_DIRECT_REQUEST_REASONS.CallerManaged,
@@ -136,10 +147,11 @@ function matchFirstIdentifyingText(
 /**
  * Runs ordered matching against an API error message:
  * 1. Known site-specific compat user-id header markers from upstream auth errors
- * 2. Whole-message matching against existing site detection rules
+ * 2. Legacy Cookie probes also match the full text against title rules.
  */
 function detectAccountSiteTypeFromApiErrorMessage(
   message: string,
+  authType: AuthTypeEnum.Cookie | AuthTypeEnum.None,
 ): AccountSiteType {
   const normalizedMessage = message.trim()
   if (!normalizedMessage) {
@@ -152,29 +164,66 @@ function detectAccountSiteTypeFromApiErrorMessage(
     }
   }
 
-  return matchAccountSiteTitleRules(normalizedMessage)
+  return authType === AuthTypeEnum.Cookie
+    ? matchAccountSiteTitleRules(normalizedMessage)
+    : SITE_TYPES.UNKNOWN
 }
 
-/**
- * Probes the /api/user/self endpoint using cookie auth and infers the site
- * type from One/New API-family auth error messages when title detection fails.
- */
-async function detectNewApiFamilySiteTypeFromCompatAuthError(
+/** Branded forks can share this header, so more specific protocol evidence wins. */
+function hasNewApiSignature({ headers, body }: ApiTransportResponse): boolean {
+  return Boolean(
+    headers["x-new-api-version"]?.trim() &&
+    isJsonObject(body) &&
+    ((body.success === true && isJsonObject(body.data)) ||
+      (body.success === false && typeof body.message === "string")),
+  )
+}
+
+/** Check the existing identity probe even when a signed-in console returns no auth error. */
+async function detectNewApiFamilySiteType(
   url: string,
-  protectionBypassExecution?: ProtectionBypassExecution,
+  {
+    statusIdentifiesNewApi,
+    authType,
+    isCurrent,
+    protectionBypassExecution,
+    deferNewApi,
+    signal,
+  }: {
+    statusIdentifiesNewApi: boolean
+    authType: AuthTypeEnum.Cookie | AuthTypeEnum.None
+    isCurrent?: () => boolean
+    protectionBypassExecution?: ProtectionBypassExecution
+    deferNewApi?: () => void
+    signal?: AbortSignal
+  },
 ): Promise<AccountSiteType> {
+  let identifiesNewApi = statusIdentifiesNewApi
+  let observedIdentity = false
+  // The anonymous probe must not wait out a long origin cooldown after a 429.
+  const deadline =
+    authType === AuthTypeEnum.None && !signal
+      ? createDeferredAbortDeadline(PUBLIC_PROBE_TIMEOUT_MS)
+      : undefined
+  deadline?.start()
   try {
     await newApiFamilyRequests.data<unknown>(
       bindApiTransportRequest(
         {
           baseUrl: url,
-          auth: { authType: AuthTypeEnum.Cookie },
+          auth: { authType },
+          abortSignal: signal ?? deadline?.signal,
           protectionBypassExecution,
+          ...(isCurrent ? { isRequestCurrent: isCurrent } : {}),
         },
         API_DIRECT_REQUEST_REASONS.CallerManaged,
       ),
       {
         endpoint: "/api/user/self",
+        onParsedResponse: (response) => {
+          observedIdentity = true
+          identifiesNewApi ||= hasNewApiSignature(response)
+        },
         options: {
           cache: "no-store",
         },
@@ -182,10 +231,26 @@ async function detectNewApiFamilySiteTypeFromCompatAuthError(
     )
   } catch (error) {
     if (error instanceof ApiError) {
-      return detectAccountSiteTypeFromApiErrorMessage(error.message)
+      // Anonymous hints require protocol evidence and a provider-decoded message.
+      if (
+        authType === AuthTypeEnum.Cookie ||
+        (observedIdentity && identifiesNewApi && !error.unattributedMessage)
+      ) {
+        const matched = detectAccountSiteTypeFromApiErrorMessage(
+          error.message,
+          authType,
+        )
+        if (matched !== SITE_TYPES.UNKNOWN) return matched
+      }
+    } else if (!statusIdentifiesNewApi) {
+      throw error
     }
-    throw error
+  } finally {
+    deadline?.dispose()
   }
+  if (!identifiesNewApi) return SITE_TYPES.UNKNOWN
+  if (!deferNewApi) return SITE_TYPES.NEW_API
+  deferNewApi()
   return SITE_TYPES.UNKNOWN
 }
 
@@ -207,9 +272,11 @@ function isJsonObject(value: unknown): value is Record<string, unknown> {
  */
 async function detectSub2ApiFromAuthEndpoint(
   url: string,
+  signal?: AbortSignal,
 ): Promise<AccountSiteType> {
   try {
     const response = await fetch(new URL(SUB2API_AUTH_ME_ENDPOINT, url), {
+      signal,
       method: "GET",
       cache: "no-store",
       credentials: "omit",
@@ -248,9 +315,11 @@ async function detectSub2ApiFromAuthEndpoint(
  */
 async function detectVoApiV2FromProtectedEndpoint(
   url: string,
+  signal?: AbortSignal,
 ): Promise<AccountSiteType> {
   try {
     const response = await fetch(new URL(VOAPI_V2_USER_INFO_ENDPOINT, url), {
+      signal,
       method: "GET",
       cache: "no-store",
       credentials: "omit",
@@ -314,12 +383,21 @@ const SHELL_API_STATUS_AUXILIARY_FIELDS = [
 ] as const
 
 interface PublicSiteStatusSignals {
+  /** Only an observed API response can replace a failed title lookup. */
+  canRecoverTitle?: boolean
   /** Operator-configured brand, used by the shared title rules. */
   systemName?: string
   /** Whether the deployment reports the RixAPI licence signature. */
   identifiesRixApi: boolean
   identifiesShellApi: boolean
+  identifiesNewApi: boolean
   shellAuxiliaryFields?: string[]
+}
+
+const NO_STATUS_SIGNALS: PublicSiteStatusSignals = {
+  identifiesRixApi: false,
+  identifiesShellApi: false,
+  identifiesNewApi: false,
 }
 
 /**
@@ -334,25 +412,31 @@ interface PublicSiteStatusSignals {
 async function fetchPublicSiteStatusSignals(
   url: string,
   protectionBypassExecution?: ProtectionBypassExecution,
+  isCurrent?: () => boolean,
+  signal?: AbortSignal,
 ): Promise<PublicSiteStatusSignals> {
-  const noSignals: PublicSiteStatusSignals = {
-    identifiesRixApi: false,
-    identifiesShellApi: false,
-  }
+  const fallback = { ...NO_STATUS_SIGNALS }
 
   const readSignals = async (attempt?: ProtectionBypassExecution) => {
+    let observedStatus = false
     const siteStatus = await readPublicSiteStatus(
       bindApiTransportRequest(
         {
           baseUrl: new URL("/", url).toString(),
           auth: { authType: AuthTypeEnum.None },
-          requestTimeoutMs: PUBLIC_STATUS_TIMEOUT_MS,
+          requestTimeoutMs: PUBLIC_PROBE_TIMEOUT_MS,
+          abortSignal: signal,
           ...(attempt ? { protectionBypassExecution: attempt } : {}),
         },
         API_DIRECT_REQUEST_REASONS.CallerManaged,
       ),
+      (response) => {
+        observedStatus = true
+        // A signed error can identify the protocol even when decoding throws.
+        fallback.identifiesNewApi ||= hasNewApiSignature(response)
+      },
     )
-    if (!siteStatus) return noSignals
+    if (!siteStatus) return fallback
 
     const systemName =
       typeof siteStatus.system_name === "string" &&
@@ -366,6 +450,8 @@ async function fetchPublicSiteStatusSignals(
 
     return {
       ...(systemName ? { systemName } : {}),
+      canRecoverTitle: observedStatus,
+      identifiesNewApi: fallback.identifiesNewApi,
       identifiesRixApi: RIX_API_STATUS_SIGNATURE_FIELDS.some((field) =>
         Object.hasOwn(siteStatus, field),
       ),
@@ -386,6 +472,7 @@ async function fetchPublicSiteStatusSignals(
     logger.info("public site status signals", {
       url,
       systemName: signals.systemName,
+      identifiesNewApi: signals.identifiesNewApi,
       identifiesRixApi: signals.identifiesRixApi,
       identifiesShellApi: signals.identifiesShellApi,
       shellAuxiliaryFields: signals.shellAuxiliaryFields,
@@ -399,7 +486,8 @@ async function fetchPublicSiteStatusSignals(
     logger.debug("public site status probe failed", { url, error })
   }
 
-  if (!protectionBypassExecution) return noSignals
+  if (!protectionBypassExecution || signal?.aborted || isCurrent?.() === false)
+    return fallback
 
   // A shielded attempt needs a browser context that some deployments never let
   // load, and a plain read is enough for this public endpoint.
@@ -410,7 +498,7 @@ async function fetchPublicSiteStatusSignals(
       url,
       error,
     })
-    return noSignals
+    return fallback
   }
 }
 
@@ -432,10 +520,52 @@ function detectAccountSiteTypeFromDomain(url: string): AccountSiteType {
   }
 }
 
-export const getAccountSiteType = async (
+interface ExistingTabRecovery {
+  /** Retain a generic signature for the existing tab's authorized retry. */
+  deferNewApi?: () => void
+  /** Consulted only after checking more specific or conflicting signals. */
+  priorNewApiSignature?: boolean
+}
+
+/** A second pass with usable evidence must not wait out a shared origin cooldown. */
+export async function getAccountSiteType(
   url: string,
   protectionBypassExecution?: ProtectionBypassExecution,
-): Promise<AccountSiteType> => {
+  isCurrent?: () => boolean,
+  recovery?: ExistingTabRecovery,
+): Promise<AccountSiteType> {
+  if (!recovery?.priorNewApiSignature)
+    return classifyAccountSite(
+      url,
+      protectionBypassExecution,
+      isCurrent,
+      recovery,
+    )
+
+  const deadline = createDeferredAbortDeadline(PUBLIC_PROBE_TIMEOUT_MS)
+  deadline.start()
+  try {
+    const result = await classifyAccountSite(
+      url,
+      protectionBypassExecution,
+      isCurrent,
+      recovery,
+      deadline.signal,
+    )
+    return isCurrent?.() === false ? SITE_TYPES.UNKNOWN : result
+  } finally {
+    deadline.dispose()
+  }
+}
+
+/** Keep the retry's abort signal local to the requests that can still be cancelled. */
+async function classifyAccountSite(
+  url: string,
+  protectionBypassExecution?: ProtectionBypassExecution,
+  isCurrent?: () => boolean,
+  recovery?: ExistingTabRecovery,
+  signal?: AbortSignal,
+): Promise<AccountSiteType> {
   if (isAnyRouterConsole(url)) return SITE_TYPES.NEW_API
 
   const domainSiteType = detectAccountSiteTypeFromDomain(url)
@@ -443,18 +573,42 @@ export const getAccountSiteType = async (
     return domainSiteType
   }
 
-  const statusRead = fetchPublicSiteStatusSignals(
-    url,
-    protectionBypassExecution,
+  // Expire only unfinished probes. Completed signals still participate in the
+  // same precedence and conflict checks, even if a browser message never returns.
+  const probe = <T>(read: () => Promise<T>, fallback?: T): Promise<T> => {
+    if (!signal) return read()
+    return runAbortableTask(read, { signals: [signal] }).catch((error) => {
+      if (signal.aborted && fallback !== undefined) return fallback
+      throw error
+    })
+  }
+  const statusRead = probe(
+    () =>
+      fetchPublicSiteStatusSignals(
+        url,
+        protectionBypassExecution,
+        isCurrent,
+        signal,
+      ),
+    NO_STATUS_SIGNALS,
   )
-  const pmplanRead = detectsPmplan(url)
-  const voApiV2SiteType = await detectVoApiV2FromProtectedEndpoint(url)
+  const pmplanRead = probe(() => detectsPmplan(url), false)
+  const voApiV2SiteType = await probe(
+    () => detectVoApiV2FromProtectedEndpoint(url, signal),
+    SITE_TYPES.UNKNOWN,
+  )
+  if (isCurrent?.() === false) return SITE_TYPES.UNKNOWN
   const protectedSiteType =
     voApiV2SiteType !== SITE_TYPES.UNKNOWN
       ? voApiV2SiteType
-      : await detectSub2ApiFromAuthEndpoint(url)
+      : await probe(
+          () => detectSub2ApiFromAuthEndpoint(url, signal),
+          SITE_TYPES.UNKNOWN,
+        )
 
-  if (await pmplanRead) {
+  const isPmplan = await pmplanRead
+  if (isCurrent?.() === false) return SITE_TYPES.UNKNOWN
+  if (isPmplan) {
     const status = await statusRead
     return protectedSiteType !== SITE_TYPES.UNKNOWN ||
       status.identifiesShellApi ||
@@ -470,25 +624,29 @@ export const getAccountSiteType = async (
   }
 
   const [title, publicSiteStatus] = await Promise.all([
-    fetchSiteOriginalTitle(url, protectionBypassExecution).then(
+    probe(() =>
+      fetchSiteOriginalTitle(url, protectionBypassExecution, signal),
+    ).then(
       (value) => ({ value }),
       (error: unknown) => ({ error }),
     ),
     statusRead,
   ])
 
-  // An unavailable title does not invalidate independent Shell status evidence.
-  if ("error" in title && !publicSiteStatus.identifiesShellApi)
-    throw title.error
-
-  if (publicSiteStatus.identifiesRixApi) {
+  if (isCurrent?.() === false) return SITE_TYPES.UNKNOWN
+  // Preserve the existing title and Shell paths. A redirected status body
+  // cannot supply new evidence when the original site's title failed.
+  const needsRecovery = "error" in title && !publicSiteStatus.identifiesShellApi
+  const useStatusBody = !needsRecovery || publicSiteStatus.canRecoverTitle
+  if (useStatusBody && publicSiteStatus.identifiesRixApi) {
     return publicSiteStatus.identifiesShellApi
       ? SITE_TYPES.UNKNOWN
       : SITE_TYPES.RIX_API
   }
 
   const identifyingTextSiteType = matchFirstIdentifyingText(
-    publicSiteStatus.systemName,
+    // A version header identifies a protocol, not the fork named by its branding.
+    needsRecovery ? undefined : publicSiteStatus.systemName,
     "value" in title ? title.value : undefined,
   )
   if (publicSiteStatus.identifiesShellApi) {
@@ -501,8 +659,29 @@ export const getAccountSiteType = async (
     return identifyingTextSiteType
   }
 
-  return await detectNewApiFamilySiteTypeFromCompatAuthError(
-    url,
-    protectionBypassExecution,
+  // Let the reusable-tab caller try its authorized title lookup before
+  // committing to a generic signature. Only the final pass probes identity.
+  if ("error" in title && recovery?.deferNewApi) {
+    if (publicSiteStatus.identifiesNewApi) recovery.deferNewApi()
+    return SITE_TYPES.UNKNOWN
+  }
+  const statusIdentifiesNewApi =
+    publicSiteStatus.identifiesNewApi || recovery?.priorNewApiSignature === true
+  const identity = probe(
+    () =>
+      detectNewApiFamilySiteType(url, {
+        statusIdentifiesNewApi,
+        authType: "value" in title ? AuthTypeEnum.Cookie : AuthTypeEnum.None,
+        isCurrent,
+        protectionBypassExecution:
+          "value" in title ? protectionBypassExecution : undefined,
+        deferNewApi: recovery?.deferNewApi,
+        signal,
+      }),
+    statusIdentifiesNewApi ? SITE_TYPES.NEW_API : SITE_TYPES.UNKNOWN,
   )
+  if ("value" in title) return identity
+  const siteType = await identity.catch(() => SITE_TYPES.UNKNOWN)
+  if (siteType === SITE_TYPES.UNKNOWN) throw title.error
+  return siteType
 }

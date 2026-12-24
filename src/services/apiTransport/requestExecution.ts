@@ -32,6 +32,7 @@ type RequestExecutionControls = Pick<
   | "requestTimeoutMs"
   | "requestScheduling"
   | "bypassSiteRequestLimit"
+  | "isRequestCurrent"
   | "beforeDispatch"
   | "observer"
   | "requestHeaders"
@@ -48,6 +49,8 @@ interface PreparedHttpRequest {
 interface PreparedRequestExecution {
   options: RequestInit
   beforeDispatch?: () => Promise<void>
+  beforeLocalDispatch?: () => Promise<void>
+  beforeHandoff?: () => void
   dispatch: () => Promise<Response>
   onDispatch: () => void
   onResponse: () => void
@@ -103,11 +106,20 @@ export async function executePreparedRequest<T>(
 ): Promise<T> {
   const abortSignal = prepared.options.signal ?? request.abortSignal
   const signals = [abortSignal, request.abortDeadline?.signal]
+  const { isRequestCurrent } = request
+  const beforeHandoff = isRequestCurrent
+    ? () => {
+        if (!isRequestCurrent()) {
+          throw new DOMException("Superseded", "AbortError")
+        }
+      }
+    : undefined
   const startRequest = () => {
     let taskFailure: { error: unknown } | undefined
     const execution = startAbortableTask(
       async (signal) => {
         try {
+          beforeHandoff?.()
           request.abortDeadline?.start()
           let dispatchObserved = false
           const onDispatch = () => {
@@ -136,10 +148,21 @@ export async function executePreparedRequest<T>(
             request.beforeDispatch,
             prepared.beforeDispatch,
           )
+          // A draft belongs to the initiating page. Check it locally without
+          // treating it as a guard the background must run after handoff.
+          const beforeLocalDispatch = beforeHandoff
+            ? async () => {
+                if (beforeDispatch) await beforeDispatch()
+                signal?.throwIfAborted()
+                beforeHandoff()
+              }
+            : beforeDispatch
 
           return await run({
             options,
             beforeDispatch,
+            beforeLocalDispatch,
+            beforeHandoff,
             dispatch: async () => {
               const overrides = normalizeHeaderOverrides(request.requestHeaders)
               const send = async (requestOptions: RequestInit) => {
@@ -168,7 +191,7 @@ export async function executePreparedRequest<T>(
                   finalOverrides,
                   {
                     cookieSession,
-                    beforeDispatch,
+                    beforeDispatch: beforeLocalDispatch,
                     onDispatch,
                   },
                 )

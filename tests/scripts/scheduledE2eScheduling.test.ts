@@ -375,7 +375,8 @@ describe("scheduled E2E build reuse", () => {
     const minutes = (text: string) =>
       Number(text.match(/timeout-minutes: (\d+)/)?.[1])
     const budget = Number(suite.match(/--global-timeout=(\d+)/)?.[1]) / 60_000
-    expect(budget).toBeGreaterThanOrEqual(60)
+    // Slow two-worker shards have still been running tests at 60 minutes.
+    expect(budget).toBeGreaterThanOrEqual(70)
     expect(minutes(suite)).toBeGreaterThan(budget)
     expect(minutes(header)).toBeGreaterThan(
       minutes(suite) + minutes(performance),

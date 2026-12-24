@@ -456,6 +456,7 @@ describe("useAccountDialog current tab detection", () => {
         "background",
       ),
       undefined,
+      { isCurrent: expect.any(Function) },
     )
   })
 

@@ -422,13 +422,14 @@ export function useAccountAutoDetection({
                       authType,
                       protectionBypassExecution,
                       cookieAuthSessionCookie.trim() || undefined,
-                      ...(getSub2ApiBrowserSessionPolicy({
-                        url: requestedUrl,
-                        authType,
-                        siteType,
-                      })?.browserOwnedCookieSession
-                        ? [
-                            {
+                      {
+                        isCurrent: isCurrentAutoDetectRun,
+                        ...(getSub2ApiBrowserSessionPolicy({
+                          url: requestedUrl,
+                          authType,
+                          siteType,
+                        })?.browserOwnedCookieSession
+                          ? {
                               connectBrowserCookieSession: true,
                               ...(mode === DIALOG_MODES.EDIT && userId.trim()
                                 ? {
@@ -440,27 +441,25 @@ export function useAccountAutoDetection({
                                     },
                                   }
                                 : {}),
-                            },
-                          ]
-                        : (userId.trim() ||
-                              (isCanonicalTeamorouterUrl(requestedUrl) &&
-                                accessToken.trim()) ||
-                              (isCanonicalAimlApiUrl(requestedUrl) &&
-                                accessToken.trim()) ||
-                              (isCanonicalNovitaUrl(requestedUrl) &&
-                                (accessToken.trim() ||
-                                  input.novitaAcquireConsole ||
-                                  draft.novitaCredentialMode ===
-                                    ACCOUNT_CREDENTIAL_OPERATIONS.ApiKey))) &&
-                            (mode === DIALOG_MODES.EDIT ||
-                              accessToken.trim() ||
-                              cookieAuthSessionCookie.trim() ||
-                              sub2apiRefreshToken.trim() ||
-                              input.novitaAcquireConsole ||
-                              draft.novitaCredentialMode ===
-                                ACCOUNT_CREDENTIAL_OPERATIONS.ApiKey)
-                          ? [
-                              {
+                            }
+                          : (userId.trim() ||
+                                (isCanonicalTeamorouterUrl(requestedUrl) &&
+                                  accessToken.trim()) ||
+                                (isCanonicalAimlApiUrl(requestedUrl) &&
+                                  accessToken.trim()) ||
+                                (isCanonicalNovitaUrl(requestedUrl) &&
+                                  (accessToken.trim() ||
+                                    input.novitaAcquireConsole ||
+                                    draft.novitaCredentialMode ===
+                                      ACCOUNT_CREDENTIAL_OPERATIONS.ApiKey))) &&
+                              (mode === DIALOG_MODES.EDIT ||
+                                accessToken.trim() ||
+                                cookieAuthSessionCookie.trim() ||
+                                sub2apiRefreshToken.trim() ||
+                                input.novitaAcquireConsole ||
+                                draft.novitaCredentialMode ===
+                                  ACCOUNT_CREDENTIAL_OPERATIONS.ApiKey)
+                            ? {
                                 allowCredentialCreation:
                                   isCanonicalAimlApiUrl(requestedUrl) &&
                                   !accessToken.trim(),
@@ -478,11 +477,11 @@ export function useAccountAutoDetection({
                                         ? ACCOUNT_CREDENTIAL_OPERATIONS.ApiKey
                                         : undefined,
                                 },
-                              },
-                            ]
-                          : isCanonicalAimlApiUrl(requestedUrl)
-                            ? [{ allowCredentialCreation: !accessToken.trim() }]
-                            : []),
+                              }
+                            : isCanonicalAimlApiUrl(requestedUrl)
+                              ? { allowCredentialCreation: !accessToken.trim() }
+                              : {}),
+                      },
                     ),
             )
             if (!isCurrentAutoDetectRun()) {
