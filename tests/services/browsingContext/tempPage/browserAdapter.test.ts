@@ -829,6 +829,86 @@ describe("browserAdapter", () => {
       },
     )
 
+    it.each([
+      { originUrl: "https://other.example", useIncognito: false },
+      { originUrl: "https://cubence.com", useIncognito: true },
+    ])(
+      "rejects an unbound console page before reading supplements ($originUrl, private=$useIncognito)",
+      async (scope) => {
+        const read = vi.spyOn(cookieHelper, "getCookieHeaderForUrl")
+        await expect(
+          prepareTempContextFetchOptions({
+            ...scope,
+            tabId: 5,
+            siteType: "cubence",
+            url: "https://cubence.com/api/auth/me",
+            rawOptions: {},
+            resolvedAuthType: AuthTypeEnum.Cookie,
+            cookieAuthSessionCookie: "token=saved",
+          }),
+        ).rejects.toMatchObject({ code: "COOKIE_REQUEST_UNAVAILABLE" })
+        expect(read).not.toHaveBeenCalled()
+      },
+    )
+
+    it("keeps a private Firefox GET in its named store without reloading a newer account", async () => {
+      vi.spyOn(
+        protectionBypass,
+        "isProtectionBypassFirefoxEnv",
+      ).mockReturnValue(true)
+      vi.spyOn(browser.permissions, "contains").mockResolvedValue(true)
+      const lookup = vi.spyOn(accountQueries, "getAccountById")
+      const read = vi
+        .spyOn(cookieHelper, "getCookieHeaderForUrl")
+        .mockResolvedValue("token=other; waf=private")
+      const originUrl = "https://cubence.com"
+      const url = originUrl + "/api/auth/me"
+      const prepared = await prepareTempContextFetchOptions({
+        tabId: 5,
+        url,
+        originUrl,
+        siteType: "cubence",
+        accountId: "saved",
+        useIncognito: true,
+        cookieStoreId: "firefox-private",
+        rawOptions: { redirect: "manual" },
+        resolvedAuthType: AuthTypeEnum.Cookie,
+        cookieAuthSessionCookie: "token=saved",
+      })
+      expect(lookup).not.toHaveBeenCalled()
+      expect(read).toHaveBeenCalledWith(
+        url,
+        expect.objectContaining({ storeId: "firefox-private" }),
+      )
+      expect(prepared.firefoxCookie).toEqual({
+        cookie: "waf=private; token=saved",
+        method: "GET",
+      })
+      expect(prepared.effectiveFetchOptions).toMatchObject({
+        credentials: "omit",
+        redirect: "manual",
+      })
+    })
+
+    it("does not inject an empty override when a saved header contains no Cookie pairs", async () => {
+      vi.spyOn(cookieHelper, "getCookieHeaderForUrl").mockResolvedValue(
+        "token=other",
+      )
+      const inject = vi.spyOn(dnrCookieInjector, "applyTempWindowCookieRule")
+      await expect(
+        prepareTempContextFetchOptions({
+          tabId: 5,
+          siteType: "cubence",
+          originUrl: "https://cubence.com",
+          url: "https://cubence.com/api/auth/me",
+          rawOptions: {},
+          resolvedAuthType: AuthTypeEnum.Cookie,
+          cookieAuthSessionCookie: "malformed",
+        }),
+      ).rejects.toMatchObject({ code: "COOKIE_REQUEST_UNAVAILABLE" })
+      expect(inject).not.toHaveBeenCalled()
+    })
+
     it("uses the stored deployment for a page request with only an account reference", async () => {
       const origin = "https://gptgod.online"
       vi.spyOn(accountQueries, "getAccountById").mockResolvedValue(
@@ -941,10 +1021,10 @@ describe("browserAdapter", () => {
       }
     })
 
-    it("installs one combined Cookie rule instead of a preliminary WAF rule for an explicit session", async () => {
-      vi.spyOn(cookieHelper, "getCookieHeaderForUrl").mockResolvedValue(
-        "acw_sc__v2=clearance",
-      )
+    it("installs one combined Cookie rule using the selected store for an explicit session", async () => {
+      const read = vi
+        .spyOn(cookieHelper, "getCookieHeaderForUrl")
+        .mockResolvedValue("acw_sc__v2=clearance")
       const inject = vi
         .spyOn(dnrCookieInjector, "applyTempWindowCookieRule")
         .mockResolvedValue(1001)
@@ -953,8 +1033,16 @@ describe("browserAdapter", () => {
         url: "https://anyrouter.top/api/user/self",
         rawOptions: { credentials: "omit", method: "POST" },
         resolvedAuthType: AuthTypeEnum.Cookie,
+        cookieStoreId: "selected",
         cookieAuthSessionCookie: "session=draft",
       })
+      expect(read).toHaveBeenCalledExactlyOnceWith(
+        "https://anyrouter.top/api/user/self",
+        {
+          includeSession: false,
+          storeId: "selected",
+        },
+      )
       expect(inject).toHaveBeenCalledExactlyOnceWith({
         tabId: 5,
         url: "https://anyrouter.top/api/user/self",

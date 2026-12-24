@@ -236,7 +236,8 @@ export async function executeAuthorizedTempContextTask(
       case TEMP_CONTEXT_TASK_KINDS.ExplicitPageFetch:
       case TEMP_CONTEXT_TASK_KINDS.ProfileIsolatedFetch:
         await executeTempWindowFetch(
-          task.params,
+          // The authorized task owns the mode, even when the optional hint is absent.
+          { ...task.params, tempContextTaskKind: task.kind },
           suppressMinimize,
           sendResponse,
           authorizeAtAcquire,

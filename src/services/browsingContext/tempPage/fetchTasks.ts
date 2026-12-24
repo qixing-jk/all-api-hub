@@ -215,10 +215,13 @@ export async function executeTempWindowFetch(
     }
 
     const contextPageUrl = executionOptions.contextPageUrl ?? originUrl
-    const cookieFallback =
+    const scopedCookieFetch =
       resolvedAuthType === AuthTypeEnum.Cookie &&
       "tempContextTaskKind" in request &&
-      request.tempContextTaskKind === TEMP_CONTEXT_TASK_KINDS.ApiFallbackFetch
+      (request.tempContextTaskKind ===
+        TEMP_CONTEXT_TASK_KINDS.ApiFallbackFetch ||
+        request.tempContextTaskKind ===
+          TEMP_CONTEXT_TASK_KINDS.ProfileIsolatedFetch)
     const context = await tempWindowBackgroundRuntime.acquire(
       contextPageUrl,
       tempRequestId,
@@ -226,7 +229,8 @@ export async function executeTempWindowFetch(
       {
         incognito: Boolean(useIncognito),
         // The challenge document itself must load in the original store.
-        ...((resolvedAuthType === AuthTypeEnum.AccessToken || cookieFallback) &&
+        ...((resolvedAuthType === AuthTypeEnum.AccessToken ||
+          scopedCookieFetch) &&
         cookieStoreId
           ? { cookieStoreId }
           : {}),

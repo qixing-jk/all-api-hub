@@ -86,6 +86,117 @@ it("opens a temporary bearer request in its pinned browser cookie store", async 
   }
 })
 
+it.each([
+  TEMP_CONTEXT_TASK_KINDS.ProfileIsolatedFetch,
+  TEMP_CONTEXT_TASK_KINDS.ApiFallbackFetch,
+])(
+  "uses one Cubence store for the page and saved Cookie in %s",
+  async (kind) => {
+    const origin = "https://cubence.com"
+    const cookieStoreId = "firefox-container-2"
+    const acquire = vi
+      .spyOn(tempWindowBackgroundRuntime, "acquire")
+      .mockResolvedValue({
+        tabId: 14,
+      } as Awaited<ReturnType<typeof tempWindowBackgroundRuntime.acquire>>)
+    const prepare = vi
+      .spyOn(tempWindowBackgroundRuntime, "prepareFetchOptions")
+      .mockRejectedValue(new Error("Fixture stopped before dispatch"))
+    vi.spyOn(tempWindowBackgroundRuntime, "release").mockResolvedValue(
+      undefined,
+    )
+    try {
+      await executeAuthorizedTempContextTask(
+        {
+          kind,
+          params: {
+            siteType: SITE_TYPES.CUBENCE,
+            originUrl: origin,
+            fetchUrl: origin + "/api/v1/auth/me",
+            requestId: "cubence-profile",
+            authType: AuthTypeEnum.Cookie,
+            cookieAuthSessionCookie: "token=saved",
+            cookieStoreId,
+          },
+        },
+        PROTECTION_BYPASS_SURFACES.Background,
+        authorizeAtAcquire,
+        vi.fn(),
+      )
+      expect(acquire).toHaveBeenCalledExactlyOnceWith(
+        origin,
+        "cubence-profile",
+        false,
+        { incognito: false, cookieStoreId },
+        authorizeAtAcquire,
+      )
+      expect(prepare).toHaveBeenCalledWith(
+        expect.objectContaining({
+          tabId: 14,
+          cookieStoreId,
+          cookieAuthSessionCookie: "token=saved",
+        }),
+      )
+    } finally {
+      vi.restoreAllMocks()
+    }
+  },
+)
+
+it("keeps the console login separate from browser cookies on a Turnstile replay", async () => {
+  const origin = "https://cubence.com"
+  vi.spyOn(tempWindowBackgroundRuntime, "acquire").mockResolvedValue({
+    tabId: 14,
+    navigate: vi.fn(),
+  } as unknown as Awaited<
+    ReturnType<typeof tempWindowBackgroundRuntime.acquire>
+  >)
+  vi.spyOn(tempWindowBackgroundRuntime, "release").mockResolvedValue(undefined)
+  vi.spyOn(protectionBypass, "isProtectionBypassFirefoxEnv").mockReturnValue(
+    false,
+  )
+  vi.spyOn(cookieHelper, "getCookieHeaderForUrl").mockResolvedValue(
+    "token=other; waf=fresh",
+  )
+  const inject = vi
+    .spyOn(dnr, "applyTempWindowCookieRule")
+    .mockResolvedValue(14)
+  vi.spyOn(dnr, "removeTempWindowCookieRule").mockResolvedValue(true)
+  vi.spyOn(browser.tabs, "sendMessage")
+    .mockResolvedValueOnce({ success: true, token: "fixture" })
+    .mockResolvedValueOnce({ success: true })
+  const respond = vi.fn()
+  try {
+    await executeAuthorizedTempContextTask(
+      {
+        kind: TEMP_CONTEXT_TASK_KINDS.TurnstileFetch,
+        params: {
+          siteType: SITE_TYPES.CUBENCE,
+          originUrl: origin,
+          pageUrl: origin + "/console",
+          fetchUrl: origin + "/api/check-in",
+          authType: AuthTypeEnum.Cookie,
+          cookieAuthSessionCookie: "session=saved",
+        },
+      },
+      PROTECTION_BYPASS_SURFACES.Options,
+      authorizeAtAcquire,
+      respond,
+    )
+    expect(inject).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        tabId: 14,
+        cookieHeader: "waf=fresh; session=saved",
+      }),
+    )
+    expect(respond).toHaveBeenCalledWith(
+      expect.objectContaining({ success: true }),
+    )
+  } finally {
+    vi.restoreAllMocks()
+  }
+})
+
 it("holds Qulink cookie setup, dispatch and rule removal in one same-origin operation", async () => {
   const origin = "https://qulink.cyou"
   const events: string[] = []

@@ -194,7 +194,7 @@ test("Firefox isolates private Cookie requests and PM-Plan deployment sessions",
           await check("EGG_SESS=a", ["EGG_SESS=a", "waf=b"], "anonymous")
         await check(full.join("; "), [...full, "waf=b"], "a")
         if (site === "pmplan") {
-          await test.step("Auto-detection retries a challenged identity in the original store", async () => {
+          await test.step("Profile-isolated pages and challenged identity retries use the original store", async () => {
             await firefoxExtension.driver.executeScript(
               'Services.prefs.setBoolPref("privacy.userContext.enabled", true)',
             )
@@ -203,6 +203,15 @@ test("Firefox isolates private Cookie requests and PM-Plan deployment sessions",
             await options.evaluateAsync(
               `Promise.all(["pmplan_session","waf"].map(name => browser.cookies.set({url:${JSON.stringify(originA)},storeId:"${store}",name,value:name==="waf"?"container":"b",path:"/"}))).then(()=>true)`,
             )
+            const identity = await probe.evaluateAsync(
+              `window.profileCookieProbe(${port}, "${store}")`,
+            )
+            expect(identity).toBe(42)
+            expect(requests.at(-1)).toEqual({
+              host: `127.0.0.1:${port}`,
+              cookie: "waf=container; pmplan_session=a",
+            })
+            expect(pageCookies.length).toBeGreaterThan(0)
             const checkChallenge = async (
               saved: string,
               expected: string,
@@ -224,7 +233,6 @@ test("Firefox isolates private Cookie requests and PM-Plan deployment sessions",
             }
             await checkChallenge("session=aux", "HTTP_401", store)
             await checkChallenge("pmplan_session=a", "42", store)
-            expect(pageCookies.length).toBeGreaterThan(0)
             for (const header of pageCookies)
               expect(header.split("; ").sort()).toEqual([
                 "pmplan_session=b",

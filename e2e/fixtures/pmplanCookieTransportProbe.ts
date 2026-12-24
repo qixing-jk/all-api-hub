@@ -89,6 +89,28 @@ async function privateCookieTransportProbe(port: number, account: "a" | "b") {
   return result.user.id
 }
 
+/** Exercise a page-first onboarding read with a saved login and a selected container. */
+async function profileCookieProbe(port: number, cookieStoreId: string) {
+  const result = await fetchApi<{ user: { id: number } }>(
+    {
+      baseUrl: `http://127.0.0.1:${port}`,
+      siteType: "pmplan",
+      auth: { authType: AuthTypeEnum.Cookie, cookie: "pmplan_session=a" },
+      protectionBypassExecution: createUserCommandProtectionBypassExecution(
+        PROTECTION_BYPASS_USER_COMMANDS.DetectAccount,
+        PROTECTION_BYPASS_SURFACES.Options,
+      ),
+      fetchContext: {
+        kind: API_TRANSPORT_FETCH_CONTEXT_KINDS.BROWSER_CONTEXT,
+        cookieStoreId,
+      },
+    },
+    { endpoint: "/api/me", options: { cache: "no-store" } },
+    true,
+  )
+  return result.user.id
+}
+
 /** Run a write and readback through the console transport, restricted to loopback. */
 async function consoleCookieProbe(
   port: number,
@@ -150,11 +172,13 @@ declare global {
     consoleCookieProbe: typeof consoleCookieProbe
     pmplanCookieTransportProbe: typeof pmplanCookieTransportProbe
     privateCookieTransportProbe: typeof privateCookieTransportProbe
+    profileCookieProbe: typeof profileCookieProbe
   }
 }
 
 window.pmplanCookieTransportProbe = pmplanCookieTransportProbe
 window.completePmplanProbe = completePmplanProbe
 window.privateCookieTransportProbe = privateCookieTransportProbe
+window.profileCookieProbe = profileCookieProbe
 
 window.consoleCookieProbe = consoleCookieProbe

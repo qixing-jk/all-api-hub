@@ -101,6 +101,13 @@ describe("account Cookie persistence", () => {
     const mixed = "session=first; token=other; session=last; uid=4"
     expect(save("new-api", "https://cubence.com", mixed)).toBe("session=last")
     expect(save("cubence", "https://other.test", mixed)).toBe("session=last")
+    expect(
+      save(
+        "weiwan",
+        "https://other.test",
+        "session=aux; storefront_qiyu_customer=x",
+      ),
+    ).toBe("session=aux")
     expect(save("unknown", "https://other.test", mixed)).toBe("session=last")
     expect(
       save(

@@ -67,6 +67,18 @@ afterEach(() => {
   fetchApi.mockReset()
 })
 
+it("refuses a saved Firefox login in a private context without a store", async () => {
+  vi.stubEnv("BROWSER", "firefox")
+  vi.spyOn(browser.permissions, "contains").mockResolvedValue(true)
+  await expect(
+    fetchUserInfo({
+      ...request,
+      fetchContext: { kind: "browser-context", incognito: true },
+    }),
+  ).rejects.toMatchObject({ code: "COOKIE_REQUEST_UNAVAILABLE" })
+  expect(fetchApi).not.toHaveBeenCalled()
+})
+
 it("requires Firefox's Cookie interceptor before attempting console requests", async () => {
   vi.stubEnv("BROWSER", "firefox")
   vi.spyOn(browser.permissions, "contains").mockResolvedValue(false)

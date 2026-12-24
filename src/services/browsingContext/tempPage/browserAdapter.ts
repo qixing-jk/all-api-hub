@@ -164,6 +164,7 @@ function resolvePageCredential(
     !target ||
     credential.origin !== target.origin ||
     (params.siteType && params.siteType !== siteType) ||
+    // A private tab alone cannot scope the browser Cookie query to its store.
     (params.useIncognito && !params.cookieStoreId) ||
     (params.originUrl &&
       tryParseHttpUrl(params.originUrl)?.origin !== credential.origin)
