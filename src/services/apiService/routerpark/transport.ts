@@ -1,7 +1,5 @@
-import {
-  ROUTERPARK_SESSION_COOKIE_NAME,
-  ROUTERPARK_WEB_ORIGIN,
-} from "~/services/accountSiteDefinitions/identifiers"
+import { CONSOLE_COOKIE_SESSIONS } from "~/services/accountSiteDefinitions/cookieSessions"
+import { ROUTERPARK_WEB_ORIGIN } from "~/services/accountSiteDefinitions/identifiers"
 import { createCookieOperationSession } from "~/services/apiTransport/cookieOperationSession"
 import {
   API_ERROR_CODES,
@@ -23,10 +21,7 @@ import { ROUTERPARK_ENDPOINTS } from "./constants"
  * that serves the account API; console-issued `sk-…` keys answer 401 on every
  * route except `/api/user/balance`. Verified 2026-10-28.
  */
-const session = createCookieOperationSession({
-  origin: ROUTERPARK_WEB_ORIGIN,
-  loginCookieName: ROUTERPARK_SESSION_COOKIE_NAME,
-})
+const session = createCookieOperationSession(CONSOLE_COOKIE_SESSIONS.routerpark)
 const operationReads = new WeakMap<
   ApiServiceRequest,
   Map<string, Promise<unknown>>

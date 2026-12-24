@@ -18,6 +18,7 @@ import { PROTECTION_BYPASS_USER_COMMANDS } from "~/services/protectionBypass/con
 import { AuthTypeEnum } from "~/types"
 import { CHECKIN_RESULT_STATUS } from "~/types/autoCheckin"
 import { TEMP_WINDOW_REQUEST_SOURCES } from "~/types/tempWindowFetch"
+import * as runtimeMessages from "~/utils/browser/runtimeMessages"
 import { server } from "~~/tests/msw/server"
 import { userCommandExecution } from "~~/tests/services/protectionBypass/fixtures"
 import { installCookieTransport } from "~~/tests/test-utils/cookieTransport"
@@ -117,6 +118,113 @@ describe("GPT-GOD account workflows", () => {
   afterEach(() => {
     vi.restoreAllMocks()
     vi.unstubAllEnvs()
+  })
+
+  it("keeps the Firefox console login pair separate from browser and fallback credentials", async () => {
+    vi.stubEnv("BROWSER", "firefox")
+    const [cookie] = await browser.cookies.getAll({})
+    vi.mocked(browser.cookies.getAll).mockResolvedValue([
+      { ...cookie!, name: "EGG_SESS", value: "b" },
+      { ...cookie!, name: "EGG_SESS.sig", value: "b" },
+      { ...cookie!, name: "waf", value: "fresh" },
+    ])
+    const received: string[] = []
+    server.use(
+      http.get(`${origin}/api/user/info`, ({ request }) => {
+        const header = request.headers.get("cookie") ?? ""
+        received.push(header)
+        if (header.includes("EGG_SESS=b"))
+          return respond({ ...userFacts, uid: 987 })
+        if (!header.includes("EGG_SESS.sig=a"))
+          return new HttpResponse(null, { status: 401 })
+        return respond(userFacts)
+      }),
+    )
+    const read = (cookie: string) =>
+      gptGodCapabilities.account!.bootstrap!.fetchUserInfo({
+        ...request,
+        auth: { ...request.auth, cookie },
+        cookieAuthSessionCookie: "EGG_SESS=a; EGG_SESS.sig=a",
+      })
+    await expect(read("EGG_SESS=a")).rejects.toMatchObject({ statusCode: 401 })
+    await expect(read(" ")).resolves.toMatchObject({ id: userId })
+    expect(received).toEqual([
+      "waf=fresh; EGG_SESS=a",
+      "waf=fresh; EGG_SESS=a; EGG_SESS.sig=a",
+    ])
+  })
+
+  it("keeps the console deployment and private profile on a Firefox challenge retry", async () => {
+    vi.stubEnv("BROWSER", "firefox")
+    const direct: string[] = []
+    server.use(
+      http.get(`${origin}/api/user/info`, ({ request }) => {
+        direct.push(request.headers.get("cookie") ?? "")
+        return new HttpResponse("<html>Challenge</html>", {
+          headers: { "content-type": "text/html", "cf-mitigated": "challenge" },
+        })
+      }),
+    )
+    const page = vi
+      .spyOn(runtimeMessages, "sendRuntimeMessage")
+      .mockResolvedValue({
+        success: true,
+        status: 200,
+        data: { code: 0, data: userFacts },
+      })
+    const cookie = "EGG_SESS=a; EGG_SESS.sig=a"
+    await expect(
+      gptGodCapabilities.account!.bootstrap!.fetchUserInfo({
+        baseUrl: origin,
+        auth: { ...request.auth, cookie },
+        fetchContext: {
+          kind: "browser-context",
+          incognito: true,
+          cookieStoreId: "firefox-private",
+        },
+        protectionBypassExecution: userCommandExecution(
+          PROTECTION_BYPASS_USER_COMMANDS.DetectAccount,
+        ),
+      }),
+    ).resolves.toMatchObject({ id: userId })
+    expect(direct).toEqual([cookie])
+    expect(page).toHaveBeenCalledWith(
+      expect.objectContaining({
+        task: expect.objectContaining({
+          kind: "api_fallback_fetch",
+          params: expect.objectContaining({
+            originUrl: origin,
+            siteType: "gptgod",
+            cookieAuthSessionCookie: cookie,
+            cookieStoreId: "firefox-private",
+            useIncognito: true,
+          }),
+        }),
+      }),
+    )
+  })
+
+  it("does not dispatch a cancelled Firefox read after browser supplements arrive", async () => {
+    vi.stubEnv("BROWSER", "firefox")
+    const abort = new AbortController()
+    let release!: (cookies: browser.cookies.Cookie[]) => void
+    const pending = new Promise<browser.cookies.Cookie[]>((resolve) => {
+      release = resolve
+    })
+    const read = vi
+      .mocked(browser.cookies.getAll)
+      .mockClear()
+      .mockReturnValue(pending)
+    const result = gptGodCapabilities.account!.bootstrap!.fetchUserInfo({
+      ...request,
+      abortSignal: abort.signal,
+      auth: { ...request.auth, cookie: "EGG_SESS=a" },
+    })
+    await vi.waitFor(() => expect(read).toHaveBeenCalled())
+    abort.abort()
+    release([])
+    await expect(result).rejects.toMatchObject({ name: "AbortError" })
+    expect(fetch).not.toHaveBeenCalled()
   })
 
   it("normalizes Cookie-only onboarding facts and routes", async () => {
@@ -252,6 +360,46 @@ describe("GPT-GOD account workflows", () => {
       success: false,
       healthStatus: { status: "warning", code: "authentication_required" },
     })
+  })
+
+  it("keeps the signed login on edit and sends it without borrowing the browser account", async () => {
+    const stored = account()
+    const accountId = await accountMutations.addAccount(stored)
+    const expected = "session=aux; EGG_SESS=A%3D; EGG_SESS.sig=B=="
+    await expect(
+      validateAndUpdateAccount({
+        accountId,
+        authType: AuthTypeEnum.Cookie,
+        checkInConfig: stored.checkIn,
+        siteType: SITE_TYPES.GPTGOD,
+        cookieAuthSessionCookie: `Cookie: waf=temporary; ${expected}; uid=42`,
+        url: origin,
+        siteName: "GPT-GOD fixture",
+        username: userFacts.email,
+        userId,
+        accessToken: "",
+        exchangeRate: "7",
+        notes: "",
+        tagIds: [],
+        options: { deferDataRefresh: true },
+      }),
+    ).resolves.toMatchObject({ success: true })
+    const saved = (await accountQueries.getAccountById(accountId))?.cookieAuth
+      ?.sessionCookie
+    let received: string | null = null
+    server.use(
+      http.get(`${origin}/api/user/info`, ({ request }) => {
+        received = request.headers.get("cookie")
+        return respond(userFacts)
+      }),
+    )
+    vi.mocked(browser.cookies.getAll).mockClear()
+    await gptGodCapabilities.account!.bootstrap!.fetchUserInfo({
+      ...request,
+      cookieAuthSessionCookie: saved,
+    })
+    expect({ saved, received }).toEqual({ saved: expected, received: expected })
+    expect(browser.cookies.getAll).not.toHaveBeenCalled()
   })
 
   it("validates a replacement backup key before saving and lets users clear it", async () => {

@@ -1,3 +1,4 @@
+import { CONSOLE_COOKIE_SESSIONS } from "~/services/accountSiteDefinitions/cookieSessions"
 import { XIAOEN_WEB_ORIGIN } from "~/services/accountSiteDefinitions/identifiers"
 import { createCookieOperationSession } from "~/services/apiTransport/cookieOperationSession"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
@@ -8,10 +9,7 @@ import { isRecord } from "~/utils/core/object"
 
 import { XIAOEN_ENDPOINTS } from "./constants"
 
-const session = createCookieOperationSession({
-  origin: XIAOEN_WEB_ORIGIN,
-  loginCookieName: "auth_token",
-})
+const session = createCookieOperationSession(CONSOLE_COOKIE_SESSIONS.xiaoen)
 const operationReads = new WeakMap<
   ApiServiceRequest,
   Map<string, Promise<Record<string, unknown>>>

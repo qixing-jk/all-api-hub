@@ -22,6 +22,24 @@ describe("Cubence direct Cookie transport", () => {
   })
   afterEach(() => vi.restoreAllMocks())
 
+  it.each(["user", ":pass"])(
+    "rejects URL userinfo (%s) before using the saved login",
+    async (userinfo) => {
+      await expect(
+        readCubenceResponse(
+          {
+            directRequestReason: API_DIRECT_REQUEST_REASONS.Passive,
+            baseUrl: `https://${userinfo}@cubence.com`,
+            auth: { authType: AuthTypeEnum.Cookie, cookie: "token=saved" },
+          },
+          "/api/v1/auth/me",
+        ),
+      ).rejects.toMatchObject({ code: "COOKIE_REQUEST_UNAVAILABLE" })
+      expect(browserBoundary.fetch).not.toHaveBeenCalled()
+      expect(browserBoundary.cookies).not.toHaveBeenCalled()
+    },
+  )
+
   it("preserves the nested business rejection message", async () => {
     server.use(
       http.get("https://cubence.com/api/test", () =>

@@ -694,8 +694,12 @@ async function fetchViaTempWindow<TResult>(
   }
 
   const requestId = safeRandomUUID()
+  // Apply the operation's trusted deployment and profile only to the page
+  // request. They do not force a page or change the reason for the retry.
+  const binding = context.firefoxCookieBinding
+  const siteType = binding?.siteType ?? context.siteType
   const payload: TempWindowFetchParams = {
-    ...(context.siteType ? { siteType: context.siteType } : {}),
+    ...(siteType ? { siteType } : {}),
     originUrl: context.baseUrl,
     fetchUrl: context.url,
     fetchOptions,
@@ -724,9 +728,10 @@ async function fetchViaTempWindow<TResult>(
       : {}),
     accountId: context.accountId,
     authType: context.authType,
-    cookieAuthSessionCookie: context.cookieAuthSessionCookie,
-    useIncognito: context.useIncognito,
-    cookieStoreId: context.cookieStoreId,
+    cookieAuthSessionCookie:
+      binding?.cookieHeader ?? context.cookieAuthSessionCookie,
+    useIncognito: binding?.incognito ?? context.useIncognito,
+    cookieStoreId: binding?.storeId ?? context.cookieStoreId,
   }
 
   // A page can hand off a saved read, never a mutation or an arbitrary local hook.

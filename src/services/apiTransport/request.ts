@@ -496,7 +496,7 @@ const _fetchApiWithMapper = async <T, TResult>(
     authType: request.auth?.authType ?? AuthTypeEnum.None,
     userId: userId,
     accessToken: request.auth?.accessToken,
-    cookie: request.auth?.cookie,
+    cookie: request.firefoxCookieBinding ? undefined : request.auth?.cookie,
   }
 
   const browserSessionFallback =
@@ -517,6 +517,7 @@ const _fetchApiWithMapper = async <T, TResult>(
 
   const context = {
     siteType: request.siteType,
+    firefoxCookieBinding: request.firefoxCookieBinding,
     baseUrl: baseUrl,
     url,
     endpoint: options.endpoint,

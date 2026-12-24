@@ -65,7 +65,13 @@ export async function readCubenceResponse(
           ? { forceTempWindow: true }
           : {}),
       },
-      { endpoint, options: { cache: "no-store", ...options } },
+      {
+        endpoint,
+        options: { cache: "no-store", ...options },
+        ...(request.firefoxCookieBinding
+          ? { currentTabTransport: "disabled" as const }
+          : {}),
+      },
       true,
     )
     if (!isRecord(body)) return invalidCubenceResponse(endpoint)

@@ -59,6 +59,11 @@ interface CookieImportResponse {
 
 const logger = createLogger("AccountDialogHook")
 
+const COOKIE_IMPORT_SOURCE = {
+  Manual: "manual",
+  Automatic: "automatic",
+} as const
+
 type CookieImportContext = {
   cookieStoreId?: string
   sourceTabId?: number
@@ -170,21 +175,24 @@ export function useAccountCookieSession({
 
   const readCookies = async ({
     source,
+    siteType = validationTarget?.site_type,
     isCurrent = () => true,
   }: {
-    source: "manual" | "automatic"
+    source: (typeof COOKIE_IMPORT_SOURCE)[keyof typeof COOKIE_IMPORT_SOURCE]
+    siteType?: string
     isCurrent?: () => boolean
   }) => {
     const generation = ++importGeneration.current
     const ownsRequest = () => generation === importGeneration.current
     const current = () => ownsRequest() && isCurrent()
-    setIsImportingCookies(source === "manual")
+    setIsImportingCookies(source === COOKIE_IMPORT_SOURCE.Manual)
     let sourceContext: CookieImportContext = {}
     try {
       sourceContext = getContext(url.trim())
       const response = await sendRuntimeMessage<CookieImportResponse>({
         action: RuntimeActionIds.AccountDialogImportCookieAuthSessionCookie,
         url: url.trim(),
+        siteType,
         ...sourceContext,
       })
       return {
@@ -288,7 +296,9 @@ export function useAccountCookieSession({
       return
     }
     try {
-      const completion = await readCookies({ source: "manual" })
+      const completion = await readCookies({
+        source: COOKIE_IMPORT_SOURCE.Manual,
+      })
       if (!completion.current) {
         analyticsAction.complete(PRODUCT_ANALYTICS_RESULTS.Cancelled)
         return
@@ -469,7 +479,11 @@ export function useAccountCookieSession({
   ) => {
     const generation = importGeneration.current + 1
     const current = () => generation === importGeneration.current && isCurrent()
-    const completion = await readCookies({ source: "automatic", isCurrent })
+    const completion = await readCookies({
+      source: COOKIE_IMPORT_SOURCE.Automatic,
+      siteType: detectedTarget?.site_type,
+      isCurrent,
+    })
     if (!completion.current) return false
     if (completion.failed) {
       logger.warn("Auto-import cookie failed", {

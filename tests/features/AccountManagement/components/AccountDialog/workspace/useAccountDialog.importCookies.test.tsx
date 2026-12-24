@@ -256,6 +256,12 @@ describe("useAccountDialog cookie import feedback", () => {
       result.current.handlers.handleImportCookieAuthSessionCookie(),
     )
     expect(result.current.state.cookieAuthSessionCookie).toBe("session=nofxone")
+    expect(sendRuntimeMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: RuntimeActionIds.AccountDialogImportCookieAuthSessionCookie,
+        siteType: "nofxone",
+      }),
+    )
     act(() => result.current.setters.setSiteType("workbuddy"))
     expect(result.current.state.url).toBe("https://www.workbuddy.cn")
     expect(result.current.state.cookieAuthSessionCookie).toBe("")
@@ -734,6 +740,7 @@ describe("useAccountDialog cookie import feedback", () => {
 
     expect(sendRuntimeMessage).toHaveBeenCalledWith({
       action: RuntimeActionIds.AccountDialogImportCookieAuthSessionCookie,
+      siteType: "unknown",
       url: "https://other.example.com",
     })
   })
@@ -843,6 +850,7 @@ describe("useAccountDialog cookie import feedback", () => {
 
     expect(sendRuntimeMessage).toHaveBeenCalledWith({
       action: RuntimeActionIds.AccountDialogImportCookieAuthSessionCookie,
+      siteType: "unknown",
       url: "https://example.com",
     })
     expect(toast.success).toHaveBeenCalledWith(

@@ -2,6 +2,7 @@ import { z } from "zod"
 
 import { isAccountSiteType, SITE_TYPES } from "~/constants/siteType"
 import type { TagIdsInput } from "~/services/accounts/accountPersistence/shared"
+import { selectForStorage } from "~/services/accountSiteDefinitions/accountCookies"
 import { getSub2ApiBrowserSessionPolicy } from "~/services/accountSiteDefinitions/sub2apiBrowserSessions"
 import type { ProtectionBypassExecution } from "~/services/protectionBypass/contracts"
 import {
@@ -14,7 +15,6 @@ import {
 import type { AccountLoginConfiguration } from "~/types/accountLogin"
 import type { CheckInMethodSelection } from "~/types/checkIn"
 import type { AccountMigrationConfirmation } from "~/types/serviceResponse"
-import { extractSessionCookieHeader } from "~/utils/browser/cookieString"
 
 /** Form data shared by account creation and editing. */
 export interface AccountSaveInput {
@@ -104,7 +104,11 @@ export function normalizeAccountSaveInput(input: AccountSaveInput) {
     browserOwnedCookieSession,
     sessionCookieHeader:
       input.authType === AuthTypeEnum.Cookie && !browserOwnedCookieSession
-        ? extractSessionCookieHeader(input.cookieAuthSessionCookie)
+        ? selectForStorage(
+            normalizedSiteType,
+            input.url,
+            input.cookieAuthSessionCookie,
+          )
         : "",
   }
 }

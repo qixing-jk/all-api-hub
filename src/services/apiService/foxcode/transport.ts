@@ -1,3 +1,4 @@
+import { CONSOLE_COOKIE_SESSIONS } from "~/services/accountSiteDefinitions/cookieSessions"
 import { FOXCODE_WEB_ORIGIN } from "~/services/accountSiteDefinitions/identifiers"
 import { createCookieOperationSession } from "~/services/apiTransport/cookieOperationSession"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
@@ -5,16 +6,12 @@ import { isSafeHttpMethod } from "~/services/apiTransport/httpMethods"
 import { fetchApi } from "~/services/apiTransport/request"
 import { notifyApiTransportObserver } from "~/services/apiTransport/requestExecution"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
-import { hasCookieInterceptorPermissions } from "~/services/permissions/permissionManager"
 import { isRecord } from "~/utils/core/object"
 
 import { FOXCODE_ENDPOINTS } from "./constants"
 
 export const FOXCODE_CONSOLE_ORIGIN = FOXCODE_WEB_ORIGIN
-const session = createCookieOperationSession({
-  origin: FOXCODE_CONSOLE_ORIGIN,
-  loginCookieName: "auth_token",
-})
+const session = createCookieOperationSession(CONSOLE_COOKIE_SESSIONS.foxcode)
 /** Reads one non-blank string field off a failure envelope. */
 function readNonBlankString(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value : undefined
@@ -61,41 +58,20 @@ async function readFoxCodeUncached(
   options: RequestInit = {},
 ): Promise<Record<string, unknown>> {
   return withFoxCodeSession(request, async (request) => {
-    const cookieSession = session.getSession(
+    const prepared = await session.prepareRequest(
       request,
       new URL(endpoint, FOXCODE_CONSOLE_ORIGIN),
     )
-    const firefox = import.meta.env.BROWSER === "firefox"
-    if (firefox && !(await hasCookieInterceptorPermissions()))
-      throw new ApiError(
-        "FoxCode requires Cookie interceptor permissions",
-        undefined,
-        endpoint,
-        API_ERROR_CODES.COOKIE_PERMISSION_REQUIRED,
-      )
     const method = (options.method ?? "GET").toUpperCase()
     const body = await fetchApi<unknown>(
       {
-        ...request,
-        auth: {
-          ...request.auth,
-          accessToken: undefined,
-          ...(firefox ? { cookie: cookieSession.cookieHeader } : {}),
-        },
-        ...(firefox
-          ? {
-              cookieSession: undefined,
-              fetchContext: undefined,
-              forceTempWindow: false,
-            }
-          : { cookieSession }),
+        ...prepared.request,
         observer: isSafeHttpMethod(method) ? undefined : request.observer,
       },
       {
         endpoint,
         options: { cache: "no-store", ...options },
-        currentTabTransport: "disabled",
-        ...(firefox ? { tempWindowFallback: {} } : {}),
+        ...prepared.transport,
       },
       true,
     )

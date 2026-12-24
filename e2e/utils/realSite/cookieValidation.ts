@@ -6,8 +6,8 @@ import {
   ACCOUNT_MANAGEMENT_TEST_IDS,
   getAccountManagementListItemTestId,
 } from "~/features/AccountManagement/testIds"
+import { selectForStorage } from "~/services/accountSiteDefinitions/accountCookies"
 import { AuthTypeEnum } from "~/types"
-import { extractSessionCookieHeader } from "~/utils/browser/cookieString"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
 import {
   readStoredAccounts,
@@ -133,8 +133,11 @@ export async function verifyRealSiteCookieThroughUi(params: {
       )
       const safeHeaders = {
         sentExpectedCookie:
-          extractSessionCookieHeader(String(normalized.cookie ?? "")) ===
-          expectedCookie,
+          selectForStorage(
+            params.siteType,
+            origin,
+            String(normalized.cookie ?? ""),
+          ) === expectedCookie,
         authorizationAbsent: !normalized.authorization,
       }
       headers.set(requestId, safeHeaders)

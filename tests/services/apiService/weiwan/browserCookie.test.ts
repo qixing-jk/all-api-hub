@@ -1,5 +1,5 @@
 import { http, HttpResponse } from "msw"
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
@@ -15,6 +15,31 @@ const sessions = [
 ] as const
 
 describe("Weiwan browser Cookie identity", () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it.each(sessions)(
+    "rejects conflicting saved logins for %s without sending or reading browser cookies",
+    async (baseUrl, host, name) => {
+      const transport = installCookieTransport(name, host)
+      await expect(
+        getSiteTypeCapabilities(
+          SITE_TYPES.WEIWAN,
+        ).account!.bootstrap!.fetchUserInfo({
+          baseUrl,
+          auth: {
+            authType: AuthTypeEnum.Cookie,
+            cookie: `${name}=one; ${name}=two`,
+          },
+          directRequestReason: API_DIRECT_REQUEST_REASONS.Passive,
+        }),
+      ).rejects.toMatchObject({ code: "COOKIE_REQUEST_UNAVAILABLE" })
+      expect(transport.cookies).not.toHaveBeenCalled()
+      expect(transport.fetch).not.toHaveBeenCalled()
+    },
+  )
+
   it("recognizes each verified storefront customer-cookie name", async () => {
     const transport = installCookieTransport(
       "storefront_qiyu_customer",

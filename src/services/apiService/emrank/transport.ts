@@ -1,3 +1,4 @@
+import { CONSOLE_COOKIE_SESSIONS } from "~/services/accountSiteDefinitions/cookieSessions"
 import { EMRANK_WEB_ORIGIN } from "~/services/accountSiteDefinitions/identifiers"
 import { createCookieOperationSession } from "~/services/apiTransport/cookieOperationSession"
 import {
@@ -13,7 +14,6 @@ import { fetchApiResponse } from "~/services/apiTransport/request"
 import { notifyApiTransportObserver } from "~/services/apiTransport/requestExecution"
 import { assertNotProtectionResponse } from "~/services/apiTransport/response"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
-import { hasCookieInterceptorPermissions } from "~/services/permissions/permissionManager"
 import { AuthTypeEnum } from "~/types"
 import { isRecord } from "~/utils/core/object"
 
@@ -21,7 +21,6 @@ import {
   EMRANK_CSRF_HEADER_NAME,
   EMRANK_CSRF_HEADER_VALUE,
   EMRANK_ENDPOINTS,
-  EMRANK_SESSION_COOKIE_NAME,
 } from "./constants"
 
 const EMRANK_ACCOUNT_REFRESH = "accountRefresh"
@@ -30,10 +29,7 @@ const EMRANK_ACCOUNT_REFRESH = "accountRefresh"
  * `__Host-gateway_session` is the console login credential: an HttpOnly
  * `Path=/` session Cookie. Verified 2026-10-16 on https://emrank.tech.
  */
-const session = createCookieOperationSession({
-  origin: EMRANK_WEB_ORIGIN,
-  loginCookieName: EMRANK_SESSION_COOKIE_NAME,
-})
+const session = createCookieOperationSession(CONSOLE_COOKIE_SESSIONS.emrank)
 /** Only the saved refresh gets the stricter challenge and rejection parser. */
 export const emRankRefreshSession = {
   withSession<TRequest extends ApiServiceRequest, T>(
@@ -150,37 +146,17 @@ async function readEmRankUncached(
         API_ERROR_CODES.FEATURE_UNSUPPORTED,
       )
     }
-    const cookieSession = session.getSession(
+    const prepared = await session.prepareRequest(
       request,
       new URL(endpoint, EMRANK_WEB_ORIGIN),
     )
-    const firefox = import.meta.env.BROWSER === "firefox"
-    if (firefox && !(await hasCookieInterceptorPermissions()))
-      throw new ApiError(
-        "EMRank requires Cookie interceptor permissions",
-        undefined,
-        endpoint,
-        API_ERROR_CODES.COOKIE_PERMISSION_REQUIRED,
-      )
     const headers = new Headers(options.headers)
     // The gateway rejects every mutating console write without this marker.
     if (!isSafeHttpMethod(method))
       headers.set(EMRANK_CSRF_HEADER_NAME, EMRANK_CSRF_HEADER_VALUE)
     const response = await fetchApiResponse<string>(
       {
-        ...request,
-        auth: {
-          ...request.auth,
-          accessToken: undefined,
-          ...(firefox ? { cookie: cookieSession.cookieHeader } : {}),
-        },
-        ...(firefox
-          ? {
-              cookieSession: undefined,
-              fetchContext: undefined,
-              forceTempWindow: false,
-            }
-          : { cookieSession }),
+        ...prepared.request,
         // Identity/inventory reads do not establish that a mutation was sent.
         observer: isSafeHttpMethod(method) ? undefined : request.observer,
       },
@@ -188,8 +164,7 @@ async function readEmRankUncached(
         endpoint,
         responseType: "text",
         options: { cache: "no-store", ...options, headers },
-        currentTabTransport: "disabled",
-        ...(firefox ? { tempWindowFallback: {} } : {}),
+        ...prepared.transport,
       },
     )
     // Preserve verification guidance before either JSON parsing or HTTP

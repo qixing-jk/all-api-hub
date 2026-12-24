@@ -5,9 +5,9 @@ import {
   ACCOUNT_MANAGEMENT_TEST_IDS,
   getAccountManagementSiteTypeOptionTestId,
 } from "~/features/AccountManagement/testIds"
+import { selectForStorage } from "~/services/accountSiteDefinitions/accountCookies"
 import { OPTIONAL_PERMISSION_IDS } from "~/services/permissions/permissionManager"
 import { AuthTypeEnum } from "~/types"
-import { extractSessionCookieHeader } from "~/utils/browser/cookieString"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
 import {
   readStoredAccounts,
@@ -712,7 +712,7 @@ function resolveMockedAuthenticatedAccount(headers: Record<string, string>) {
   }
 
   const cookieHeader = headers.cookie ?? ""
-  const sessionCookie = extractSessionCookieHeader(cookieHeader)
+  const sessionCookie = selectForStorage(undefined, "", cookieHeader)
   if (sessionCookie && sessionCookie in MOCKED_ACCOUNT_BY_SESSION_COOKIE) {
     return MOCKED_ACCOUNT_BY_SESSION_COOKIE[
       sessionCookie as keyof typeof MOCKED_ACCOUNT_BY_SESSION_COOKIE

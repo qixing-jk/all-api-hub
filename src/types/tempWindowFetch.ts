@@ -2,6 +2,7 @@ import type { AccountSiteType, SiteType } from "~/constants/siteType"
 import type { ApiErrorCode } from "~/services/apiTransport/errors"
 import type {
   ApiOperationSemantics,
+  ApiTransportRequest,
   BrowserSessionFallback,
 } from "~/services/apiTransport/type"
 import type {
@@ -268,6 +269,8 @@ export interface TempWindowFallbackAllowlist {
 export interface TempWindowFallbackContext {
   savedRead?: SavedReadHandoff
   siteType?: SiteType
+  /** A direct-first console request retains this binding for an admitted retry. */
+  firefoxCookieBinding?: ApiTransportRequest["firefoxCookieBinding"]
   baseUrl: string
   url: string
   endpoint: string

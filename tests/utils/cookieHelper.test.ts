@@ -38,6 +38,27 @@ describe("cookieHelper", () => {
     })
   })
 
+  it("only supplements a console from its own host or a matching parent domain", async () => {
+    const cookie = { value: "1", path: "/", hostOnly: false }
+    vi.mocked(browser.cookies.getAll).mockResolvedValue([
+      { ...cookie, name: "parent", domain: ".example.com" },
+      {
+        ...cookie,
+        name: "host",
+        domain: "console.example.com",
+        hostOnly: true,
+      },
+      { ...cookie, name: "restricted", domain: "example.com", hostOnly: true },
+      { ...cookie, name: "suffix", domain: ".ample.com" },
+    ] as browser.cookies.Cookie[])
+    await expect(
+      getCookieHeaderForUrl("https://console.example.com/api", {
+        consoleScope: true,
+        includeSession: false,
+      }),
+    ).resolves.toBe("parent=1; host=1")
+  })
+
   it("filters out expired cookies", async () => {
     const getAll = vi.fn().mockResolvedValue([
       {

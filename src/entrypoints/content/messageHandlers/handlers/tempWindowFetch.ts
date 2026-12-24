@@ -45,6 +45,7 @@ interface TempWindowContentFetchRequest {
   siteType?: SiteType
   browserSession?: ApiTransportBrowserSessionBinding
   scriptChallengeRead?: boolean
+  privateFirefoxCookie?: boolean
 }
 
 /**
@@ -91,9 +92,13 @@ export function handlePerformTempWindowFetch(
       }
 
       const requestHeaders = new Headers(normalizedOptions.headers)
-      if (useNativeSessionCookies === true || request.scriptChallengeRead) {
-        // Skip the Firefox cookie interceptor. Native sessions use browser
-        // credentials, while challenged Bearer reads retain credentials=omit.
+      if (
+        useNativeSessionCookies === true ||
+        request.scriptChallengeRead ||
+        request.privateFirefoxCookie
+      ) {
+        // Skip the ordinary interceptor. A private Firefox request keeps
+        // only its correlation ID for the per-request listener.
         requestHeaders.delete(EXTENSION_HEADER_NAME)
         requestHeaders.delete(COOKIE_AUTH_HEADER_NAME)
         requestHeaders.delete(COOKIE_SESSION_OVERRIDE_HEADER_NAME)

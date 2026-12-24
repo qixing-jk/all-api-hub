@@ -1,8 +1,14 @@
 import { RuntimeActionIds } from "~/constants/runtimeActions"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
+import { getAccountCookieCredential } from "~/services/accountSiteDefinitions/cookieSessions"
 import { WEIWAN_ORIGINS } from "~/services/accountSiteDefinitions/identifiers"
 import { startAbortableTask } from "~/services/apiTransport/abortableTask"
+import {
+  composeBrowserCookieSession,
+  cookieScopeUnavailable,
+} from "~/services/apiTransport/cookieOperationSession"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
+import { HTTP_METHODS } from "~/services/apiTransport/httpMethods"
 import {
   checkTempContextProtectionGuards,
   ProtectionPageTimeoutError,
@@ -134,6 +140,40 @@ export async function resolveTempContextPreferenceMode(): Promise<
   }
 }
 
+/** Recheck page and account scope before reading any browser supplements. */
+function resolvePageCredential(
+  params: {
+    siteType?: string
+    originUrl?: string
+    url: string
+    useIncognito?: boolean
+    cookieStoreId?: string
+  },
+  account?: { site_type?: string; site_url: string } | null,
+) {
+  const siteType = account?.site_type ?? params.siteType
+  const source = account?.site_url ?? params.originUrl
+  const credential = getAccountCookieCredential(siteType, source ?? "")
+  const target = getAccountCookieCredential(
+    params.siteType ?? siteType,
+    params.url,
+  )
+  if (!credential && !target) return
+  if (
+    !credential ||
+    !target ||
+    credential.origin !== target.origin ||
+    (params.siteType && params.siteType !== siteType) ||
+    // A private tab alone cannot scope the browser Cookie query to its store.
+    (params.useIncognito && !params.cookieStoreId) ||
+    (params.originUrl &&
+      tryParseHttpUrl(params.originUrl)?.origin !== credential.origin)
+  ) {
+    throw cookieScopeUnavailable()
+  }
+  return credential
+}
+
 /**
  * Prepares fetch options for temp-context requests by applying cookie/session overrides when needed.
  */
@@ -142,6 +182,9 @@ export async function prepareTempContextFetchOptions(params: {
   url: string
   rawOptions: RequestInit
   resolvedAuthType?: AuthTypeEnum
+  siteType?: string
+  originUrl?: string
+  useIncognito?: boolean
   accountId?: string
   cookieAuthSessionCookie?: string
   cookieStoreId?: string
@@ -149,23 +192,25 @@ export async function prepareTempContextFetchOptions(params: {
   scriptChallengeRead?: boolean
 }): Promise<{
   ruleIds: number[]
-  firefoxClearance?: { cookie: string; method: string }
+  firefoxCookie?: { cookie: string; method: string }
   effectiveFetchOptions: RequestInit
 }> {
   const { tabId, url, rawOptions, resolvedAuthType } = params
 
   const ruleIds = new Set<number>()
   let effectiveFetchOptions: RequestInit = rawOptions
-  const sessionCookie =
-    resolvedAuthType === AuthTypeEnum.Cookie
-      ? typeof params.cookieAuthSessionCookie === "string" &&
-        params.cookieAuthSessionCookie.trim()
-        ? params.cookieAuthSessionCookie
-        : params.accountId
-          ? (await accountQueries.getAccountById(params.accountId))?.cookieAuth
-              ?.sessionCookie
-          : undefined
+  const explicit =
+    resolvedAuthType === AuthTypeEnum.Cookie &&
+    typeof params.cookieAuthSessionCookie === "string"
+      ? params.cookieAuthSessionCookie.trim()
       : undefined
+  const account =
+    resolvedAuthType === AuthTypeEnum.Cookie &&
+    params.accountId &&
+    (!explicit || !params.siteType)
+      ? await accountQueries.getAccountById(params.accountId)
+      : undefined
+  const sessionCookie = explicit || account?.cookieAuth?.sessionCookie
 
   const firefox = isProtectionBypassFirefoxEnv()
   if (
@@ -195,7 +240,7 @@ export async function prepareTempContextFetchOptions(params: {
       return {
         ruleIds: [],
         effectiveFetchOptions: rawOptions,
-        firefoxClearance: {
+        firefoxCookie: {
           cookie: cookieHeader,
           method: method.toUpperCase(),
         },
@@ -237,18 +282,45 @@ export async function prepareTempContextFetchOptions(params: {
     }
   }
 
-  // Multi-account cookie auth: merge WAF cookies (no session) + per-account session cookie bundle.
+  // Only registered deployments can identify browser login fields beyond session.
   if (resolvedAuthType === AuthTypeEnum.Cookie) {
     if (sessionCookie && sessionCookie.trim()) {
-      const wafCookieHeader = await getCookieHeaderForUrl(url, {
-        includeSession: false,
-        ...(params.cookieStoreId ? { storeId: params.cookieStoreId } : {}),
-      })
-      const mergedCookieHeader = mergeCookieHeaders(
-        wafCookieHeader,
-        sessionCookie,
-      )
+      const credential = resolvePageCredential(params, account)
+      const mergedCookieHeader = credential
+        ? (
+            await composeBrowserCookieSession(
+              {
+                ...credential,
+                cookieHeader: sessionCookie,
+              },
+              new URL(url),
+              params.cookieStoreId,
+            )
+          ).cookieHeader
+        : mergeCookieHeaders(
+            await getCookieHeaderForUrl(url, {
+              includeSession: false,
+              ...(params.cookieStoreId
+                ? { storeId: params.cookieStoreId }
+                : {}),
+            }),
+            sessionCookie,
+          )
 
+      if (firefox && credential) {
+        return {
+          ruleIds: [],
+          effectiveFetchOptions: {
+            ...rawOptions,
+            credentials: "omit",
+            redirect: rawOptions.redirect === "manual" ? "manual" : "error",
+          },
+          firefoxCookie: {
+            cookie: mergedCookieHeader,
+            method: (rawOptions.method ?? HTTP_METHODS.Get).toUpperCase(),
+          },
+        }
+      }
       if (!firefox) {
         // Weiwan verifies the saved login for one key write in this tab.
         const method = rawOptions.method?.toLowerCase()

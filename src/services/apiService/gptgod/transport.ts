@@ -1,3 +1,4 @@
+import { CONSOLE_COOKIE_SESSIONS } from "~/services/accountSiteDefinitions/cookieSessions"
 import { GPTGOD_WEB_ORIGIN } from "~/services/accountSiteDefinitions/identifiers"
 import { createCookieOperationSession } from "~/services/apiTransport/cookieOperationSession"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
@@ -5,11 +6,7 @@ import { fetchApi } from "~/services/apiTransport/request"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
 import { isRecord } from "~/utils/core/object"
 
-import {
-  GPTGOD_ENDPOINTS,
-  GPTGOD_RESPONSE_CODES,
-  GPTGOD_SESSION_COOKIE_NAME,
-} from "./constants"
+import { GPTGOD_ENDPOINTS, GPTGOD_RESPONSE_CODES } from "./constants"
 
 /**
  * GPT-GOD's only console credential is the HttpOnly `EGG_SESS` + `EGG_SESS.sig`
@@ -17,10 +14,7 @@ import {
  * client exposes no personal access token: `POST /api/user/app-auth-token`
  * mints a single-use app login ticket that cannot call console routes.
  */
-const session = createCookieOperationSession({
-  origin: GPTGOD_WEB_ORIGIN,
-  loginCookieName: GPTGOD_SESSION_COOKIE_NAME,
-})
+const session = createCookieOperationSession(CONSOLE_COOKIE_SESSIONS.gptgod)
 
 const operationReads = new WeakMap<
   ApiServiceRequest,

@@ -1,12 +1,18 @@
-import { WEIWAN_ORIGINS } from "~/services/accountSiteDefinitions/identifiers"
+import {
+  WEIWAN_SITE_IDS,
+  weiwanLoginCookieName,
+  type WeiwanOrigin,
+} from "~/services/accountSiteDefinitions/cookieSessions"
+import {
+  SITE_TYPES,
+  WEIWAN_ORIGINS,
+} from "~/services/accountSiteDefinitions/identifiers"
 import { createCookieOperationSession } from "~/services/apiTransport/cookieOperationSession"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import { isSafeHttpMethod } from "~/services/apiTransport/httpMethods"
 import { fetchApi } from "~/services/apiTransport/request"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
 import { isRecord } from "~/utils/core/object"
-
-type WeiwanOrigin = (typeof WEIWAN_ORIGINS)[number]
 
 /** Resolve one of the explicitly supported storefront deployments. */
 export function resolveWeiwanOrigin(
@@ -44,25 +50,19 @@ export function resolveWeiwanOrigin(
   return url.origin as WeiwanOrigin
 }
 
-// Public storefront site IDs also identify the deployment's customer cookie.
-const siteIds: Record<WeiwanOrigin, string> = {
-  "https://weiwan.me": "qiyu",
-  "https://mujian.online": "mujian",
-  "https://manliao.cyou": "manliao",
-}
-
 /** Map a validated origin to its storefront identity without a second account read. */
 export function resolveWeiwanSiteId(
   request: Pick<ApiServiceRequest, "baseUrl">,
 ) {
-  return siteIds[resolveWeiwanOrigin(request)]
+  return WEIWAN_SITE_IDS[resolveWeiwanOrigin(request)]
 }
 
 const session = createCookieOperationSession({
+  siteType: SITE_TYPES.WEIWAN,
   origin: resolveWeiwanOrigin,
   // Each verified deployment uses its own storefront customer-cookie name.
   loginCookieName: (request) =>
-    `storefront_${resolveWeiwanSiteId(request)}_customer`,
+    weiwanLoginCookieName(resolveWeiwanOrigin(request)),
 })
 
 export const invalidWeiwanResponse = (endpoint: string) =>
@@ -91,6 +91,7 @@ export function prepareWeiwanPageRequest(
   return {
     ...scoped,
     baseUrl: origin,
+    siteType: SITE_TYPES.WEIWAN,
     managementApiBaseUrl: undefined,
     // The background applies this override to the tab. Keep it out of page headers.
     auth: { ...scoped.auth, accessToken: undefined, cookie: undefined },

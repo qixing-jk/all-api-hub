@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import {
   getTempContextTabSnapshot,
   isTempContextContentReady,
@@ -21,6 +22,7 @@ import * as firefoxBlocker from "~/utils/browser/firefoxTempWindowDownloadBlocke
 import * as protectionBypass from "~/utils/browser/protectionBypass"
 import * as browserApi_runtimeMessages from "~/utils/browser/runtimeMessages"
 import * as browserApi_tabs from "~/utils/browser/tabs"
+import { buildSiteAccount } from "~~/tests/test-utils/factories"
 
 vi.mock(
   "~/services/browsingContext/tempPage/tempContextProtectionGuards",
@@ -760,10 +762,269 @@ describe("browserAdapter", () => {
       },
     )
 
-    it("installs one combined Cookie rule instead of a preliminary WAF rule for an explicit session", async () => {
-      vi.spyOn(cookieHelper, "getCookieHeaderForUrl").mockResolvedValue(
-        "acw_sc__v2=clearance",
+    it.each([
+      ["pmplan", "http://localhost:8000", "pmplan_session=b", "session=aux"],
+      [
+        "gptgod",
+        "https://gptgod.online",
+        "EGG_SESS=b; EGG_SESS.sig=b",
+        "EGG_SESS=a",
+      ],
+      [
+        "weiwan",
+        "https://mujian.online",
+        "storefront_mujian_customer=b",
+        "session=aux",
+      ],
+      ["cubence", "https://cubence.com", "token=b", "session=aux"],
+    ])(
+      "does not borrow the %s browser login or signature",
+      async (siteType, originUrl, ambient, saved) => {
+        vi.spyOn(cookieHelper, "getCookieHeaderForUrl").mockResolvedValue(
+          `${ambient}; waf=fresh`,
+        )
+        const inject = vi
+          .spyOn(dnrCookieInjector, "applyTempWindowCookieRule")
+          .mockResolvedValue(1001)
+        await prepareTempContextFetchOptions({
+          tabId: 5,
+          url: originUrl + "/api/me",
+          siteType,
+          originUrl,
+          rawOptions: { method: "GET" },
+          resolvedAuthType: AuthTypeEnum.Cookie,
+          cookieAuthSessionCookie: saved,
+        })
+        expect(inject).toHaveBeenCalledWith(
+          expect.objectContaining({ cookieHeader: `waf=fresh; ${saved}` }),
+        )
+      },
+    )
+
+    it.each([
+      ["http://localhost:8001", "session=aux"],
+      ["http://localhost:8000", "pmplan_session=a; pmplan_session=b"],
+    ])(
+      "refuses an unbound or ambiguous PM-Plan header at %s before reading cookies",
+      async (url, saved) => {
+        const read = vi
+          .spyOn(cookieHelper, "getCookieHeaderForUrl")
+          .mockResolvedValue("")
+        const inject = vi
+          .spyOn(dnrCookieInjector, "applyTempWindowCookieRule")
+          .mockResolvedValue(1001)
+        await expect(
+          prepareTempContextFetchOptions({
+            tabId: 5,
+            url,
+            siteType: "pmplan",
+            originUrl: "http://localhost:8000",
+            rawOptions: {},
+            resolvedAuthType: AuthTypeEnum.Cookie,
+            cookieAuthSessionCookie: saved,
+          }),
+        ).rejects.toMatchObject({ code: "COOKIE_REQUEST_UNAVAILABLE" })
+        expect(read).not.toHaveBeenCalled()
+        expect(inject).not.toHaveBeenCalled()
+      },
+    )
+
+    it.each([
+      { originUrl: "https://other.example", useIncognito: false },
+      { originUrl: "https://cubence.com", useIncognito: true },
+    ])(
+      "rejects an unbound console page before reading supplements ($originUrl, private=$useIncognito)",
+      async (scope) => {
+        const read = vi.spyOn(cookieHelper, "getCookieHeaderForUrl")
+        await expect(
+          prepareTempContextFetchOptions({
+            ...scope,
+            tabId: 5,
+            siteType: "cubence",
+            url: "https://cubence.com/api/auth/me",
+            rawOptions: {},
+            resolvedAuthType: AuthTypeEnum.Cookie,
+            cookieAuthSessionCookie: "token=saved",
+          }),
+        ).rejects.toMatchObject({ code: "COOKIE_REQUEST_UNAVAILABLE" })
+        expect(read).not.toHaveBeenCalled()
+      },
+    )
+
+    it("keeps a private Firefox GET in its named store without reloading a newer account", async () => {
+      vi.spyOn(
+        protectionBypass,
+        "isProtectionBypassFirefoxEnv",
+      ).mockReturnValue(true)
+      vi.spyOn(browser.permissions, "contains").mockResolvedValue(true)
+      const lookup = vi.spyOn(accountQueries, "getAccountById")
+      const read = vi
+        .spyOn(cookieHelper, "getCookieHeaderForUrl")
+        .mockResolvedValue("token=other; waf=private")
+      const originUrl = "https://cubence.com"
+      const url = originUrl + "/api/auth/me"
+      const prepared = await prepareTempContextFetchOptions({
+        tabId: 5,
+        url,
+        originUrl,
+        siteType: "cubence",
+        accountId: "saved",
+        useIncognito: true,
+        cookieStoreId: "firefox-private",
+        rawOptions: { redirect: "manual" },
+        resolvedAuthType: AuthTypeEnum.Cookie,
+        cookieAuthSessionCookie: "token=saved",
+      })
+      expect(lookup).not.toHaveBeenCalled()
+      expect(read).toHaveBeenCalledWith(
+        url,
+        expect.objectContaining({ storeId: "firefox-private" }),
       )
+      expect(prepared.firefoxCookie).toEqual({
+        cookie: "waf=private; token=saved",
+        method: "GET",
+      })
+      expect(prepared.effectiveFetchOptions).toMatchObject({
+        credentials: "omit",
+        redirect: "manual",
+      })
+    })
+
+    it("does not inject an empty override when a saved header contains no Cookie pairs", async () => {
+      vi.spyOn(cookieHelper, "getCookieHeaderForUrl").mockResolvedValue(
+        "token=other",
+      )
+      const inject = vi.spyOn(dnrCookieInjector, "applyTempWindowCookieRule")
+      await expect(
+        prepareTempContextFetchOptions({
+          tabId: 5,
+          siteType: "cubence",
+          originUrl: "https://cubence.com",
+          url: "https://cubence.com/api/auth/me",
+          rawOptions: {},
+          resolvedAuthType: AuthTypeEnum.Cookie,
+          cookieAuthSessionCookie: "malformed",
+        }),
+      ).rejects.toMatchObject({ code: "COOKIE_REQUEST_UNAVAILABLE" })
+      expect(inject).not.toHaveBeenCalled()
+    })
+
+    it("uses the stored deployment for a page request with only an account reference", async () => {
+      const origin = "https://gptgod.online"
+      vi.spyOn(accountQueries, "getAccountById").mockResolvedValue(
+        buildSiteAccount({
+          authType: AuthTypeEnum.Cookie,
+          site_type: "gptgod",
+          site_url: origin,
+          cookieAuth: { sessionCookie: "EGG_SESS=a" },
+        }),
+      )
+      vi.spyOn(cookieHelper, "getCookieHeaderForUrl").mockResolvedValue(
+        "EGG_SESS.sig=b; lang=en; session_2=other",
+      )
+      const inject = vi
+        .spyOn(dnrCookieInjector, "applyTempWindowCookieRule")
+        .mockResolvedValue(1001)
+      await prepareTempContextFetchOptions({
+        tabId: 5,
+        url: origin + "/api/me",
+        accountId: "legacy",
+        originUrl: origin,
+        rawOptions: {},
+        resolvedAuthType: AuthTypeEnum.Cookie,
+      })
+      expect(inject).toHaveBeenCalledWith(
+        expect.objectContaining({ cookieHeader: "lang=en; EGG_SESS=a" }),
+      )
+    })
+
+    it("refuses to reinterpret a saved console login as another account type", async () => {
+      const origin = "https://gptgod.online"
+      vi.spyOn(accountQueries, "getAccountById").mockResolvedValue(
+        buildSiteAccount({
+          authType: AuthTypeEnum.Cookie,
+          site_type: "gptgod",
+          site_url: origin,
+          cookieAuth: { sessionCookie: "session=aux" },
+        }),
+      )
+      const read = vi
+        .spyOn(cookieHelper, "getCookieHeaderForUrl")
+        .mockResolvedValue("EGG_SESS=b")
+      vi.spyOn(
+        dnrCookieInjector,
+        "applyTempWindowCookieRule",
+      ).mockResolvedValue(1001)
+      await expect(
+        prepareTempContextFetchOptions({
+          tabId: 5,
+          url: origin + "/api/me",
+          siteType: "new-api",
+          accountId: "existing",
+          originUrl: origin,
+          rawOptions: {},
+          resolvedAuthType: AuthTypeEnum.Cookie,
+        }),
+      ).rejects.toMatchObject({ code: "COOKIE_REQUEST_UNAVAILABLE" })
+      expect(read).not.toHaveBeenCalled()
+    })
+
+    it("isolates Firefox page overrides by store and keeps the saved priority for other fields", async () => {
+      vi.spyOn(
+        protectionBypass,
+        "isProtectionBypassFirefoxEnv",
+      ).mockReturnValue(true)
+      vi.spyOn(browser.permissions, "contains").mockResolvedValue(true)
+      const read = vi.spyOn(browser.cookies, "getAll").mockImplementation(
+        async ({ storeId }) =>
+          [
+            { name: "waf", value: storeId, storeId },
+            { name: "lang", value: "new", storeId },
+            { name: "uid", value: "wrong", storeId: "other" },
+            {
+              name: "partitioned",
+              value: "wrong",
+              storeId,
+              partitionKey: { topLevelSite: "https://elsewhere.example" },
+            },
+            { name: "old", value: "expired", storeId, expirationDate: 1 },
+            { name: "token", value: "b", storeId },
+          ].map((cookie) => ({
+            ...cookie,
+            path: "/",
+            domain: "cubence.com",
+          })) as browser.cookies.Cookie[],
+      )
+      const originUrl = "https://cubence.com"
+      for (const cookieStoreId of ["one", "two"]) {
+        const prepared = await prepareTempContextFetchOptions({
+          tabId: 5,
+          url: originUrl + "/api/me",
+          siteType: "cubence",
+          originUrl,
+          rawOptions: { method: "POST" },
+          resolvedAuthType: AuthTypeEnum.Cookie,
+          cookieStoreId,
+          cookieAuthSessionCookie: "session=aux; lang=saved",
+        })
+        expect(prepared.firefoxCookie).toEqual({
+          method: "POST",
+          cookie: `waf=${cookieStoreId}; lang=saved; session=aux`,
+        })
+        expect(prepared.effectiveFetchOptions).toMatchObject({
+          credentials: "omit",
+          redirect: "error",
+        })
+        expect(read).toHaveBeenCalledWith(
+          expect.objectContaining({ storeId: cookieStoreId }),
+        )
+      }
+    })
+
+    it("installs one combined Cookie rule using the selected store for an explicit session", async () => {
+      const read = vi
+        .spyOn(cookieHelper, "getCookieHeaderForUrl")
+        .mockResolvedValue("acw_sc__v2=clearance")
       const inject = vi
         .spyOn(dnrCookieInjector, "applyTempWindowCookieRule")
         .mockResolvedValue(1001)
@@ -772,8 +1033,16 @@ describe("browserAdapter", () => {
         url: "https://anyrouter.top/api/user/self",
         rawOptions: { credentials: "omit", method: "POST" },
         resolvedAuthType: AuthTypeEnum.Cookie,
+        cookieStoreId: "selected",
         cookieAuthSessionCookie: "session=draft",
       })
+      expect(read).toHaveBeenCalledExactlyOnceWith(
+        "https://anyrouter.top/api/user/self",
+        {
+          includeSession: false,
+          storeId: "selected",
+        },
+      )
       expect(inject).toHaveBeenCalledExactlyOnceWith({
         tabId: 5,
         url: "https://anyrouter.top/api/user/self",

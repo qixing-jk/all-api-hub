@@ -3,6 +3,7 @@ import type {
   ApiServiceAccountRequest,
 } from "~/services/accounts/accountDataModel"
 import { createUnsupportedTodayStatsAvailability } from "~/services/accounts/metrics/accountTodayStats"
+import { CONSOLE_COOKIE_SESSIONS } from "~/services/accountSiteDefinitions/cookieSessions"
 import { WORKBUDDY_WEB_ORIGIN } from "~/services/accountSiteDefinitions/identifiers"
 import { parseDecimal } from "~/services/amounts/decimal"
 import { createCookieOperationSession } from "~/services/apiTransport/cookieOperationSession"
@@ -26,10 +27,7 @@ import {
 import { isWorkBuddyEnterprise, parseWorkBuddyIdentity } from "./identity"
 import { readWorkBuddyData } from "./response"
 
-const session = createCookieOperationSession({
-  origin: WORKBUDDY_WEB_ORIGIN,
-  loginCookieName: WORKBUDDY_CONSOLE.SessionCookie,
-})
+const session = createCookieOperationSession(CONSOLE_COOKIE_SESSIONS.workbuddy)
 
 /** Give the login redirect and explicit 401 the same recovery action. */
 function signedOut(endpoint: string) {

@@ -1,3 +1,4 @@
+import { CONSOLE_COOKIE_SESSIONS } from "~/services/accountSiteDefinitions/cookieSessions"
 import { ASSET_KINDS } from "~/services/amounts/financialConstants"
 
 export const NOFXONE_ENDPOINTS = {
@@ -7,7 +8,8 @@ export const NOFXONE_ENDPOINTS = {
 } as const
 
 /** The NofxOne HTTPS console uses Better Auth's secure session cookie. */
-export const NOFXONE_SESSION_COOKIE_NAME = "__Secure-better-auth.session_token"
+export const NOFXONE_SESSION_COOKIE_NAME =
+  CONSOLE_COOKIE_SESSIONS.nofxone.loginCookieName
 
 export const NOFXONE_SESSION_HTTP = {
   Ok: 200,

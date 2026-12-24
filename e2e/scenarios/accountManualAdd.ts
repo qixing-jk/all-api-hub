@@ -5,6 +5,7 @@ import {
   ACCOUNT_MANAGEMENT_TEST_IDS,
   getAccountManagementListItemTestId,
 } from "~/features/AccountManagement/testIds"
+import { selectForStorage } from "~/services/accountSiteDefinitions/accountCookies"
 import type { Asset } from "~/services/amounts/assets"
 import { STORAGE_KEYS } from "~/services/core/storageKeys"
 import {
@@ -12,7 +13,6 @@ import {
   type AccountStorageConfig,
   type SiteAccount,
 } from "~/types"
-import { extractSessionCookieHeader } from "~/utils/browser/cookieString"
 import { expect } from "~~/e2e/fixtures/extensionTest"
 import { getPlasmoStorageRawValue } from "~~/e2e/utils/extensionState"
 import {
@@ -231,7 +231,11 @@ async function waitForManualSavedAccount(params: {
 
             return (
               account.cookieAuth?.sessionCookie ===
-              extractSessionCookieHeader(params.account.cookieAuthSessionCookie)
+              selectForStorage(
+                params.siteType,
+                params.baseUrl,
+                params.account.cookieAuthSessionCookie,
+              )
             )
           }) ?? null
 

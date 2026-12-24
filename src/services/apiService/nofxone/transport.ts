@@ -1,3 +1,4 @@
+import { CONSOLE_COOKIE_SESSIONS } from "~/services/accountSiteDefinitions/cookieSessions"
 import { NOFXONE_WEB_ORIGIN } from "~/services/accountSiteDefinitions/identifiers"
 import { mapCompatibilityResponse } from "~/services/apiTransport/compatibilityResponse"
 import { createCookieOperationSession } from "~/services/apiTransport/cookieOperationSession"
@@ -12,16 +13,9 @@ import { AuthTypeEnum } from "~/types"
 import { TEMP_WINDOW_RESPONSE_TYPES } from "~/types/tempWindowFetch"
 import { isRecord } from "~/utils/core/object"
 
-import {
-  NOFXONE_ENDPOINTS,
-  NOFXONE_SESSION_COOKIE_NAME,
-  NOFXONE_SESSION_HTTP,
-} from "./constants"
+import { NOFXONE_ENDPOINTS, NOFXONE_SESSION_HTTP } from "./constants"
 
-const session = createCookieOperationSession({
-  origin: NOFXONE_WEB_ORIGIN,
-  loginCookieName: NOFXONE_SESSION_COOKIE_NAME,
-})
+const session = createCookieOperationSession(CONSOLE_COOKIE_SESSIONS.nofxone)
 
 export const withNofxoneSession = session.withSession
 

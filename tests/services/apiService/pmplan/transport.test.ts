@@ -50,6 +50,7 @@ it("normalizes a dashboard path and forwards explicit cancellation to a captured
 })
 it("refuses to prepare captured Cookies for another deployment", async () => {
   const session = createCookieOperationSession({
+    siteType: "pmplan",
     origin: request.baseUrl,
     loginCookieName: "pmplan_session",
   })
@@ -64,6 +65,18 @@ afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
   fetchApi.mockReset()
+})
+
+it("refuses a saved Firefox login in a private context without a store", async () => {
+  vi.stubEnv("BROWSER", "firefox")
+  vi.spyOn(browser.permissions, "contains").mockResolvedValue(true)
+  await expect(
+    fetchUserInfo({
+      ...request,
+      fetchContext: { kind: "browser-context", incognito: true },
+    }),
+  ).rejects.toMatchObject({ code: "COOKIE_REQUEST_UNAVAILABLE" })
+  expect(fetchApi).not.toHaveBeenCalled()
 })
 
 it("requires Firefox's Cookie interceptor before attempting console requests", async () => {

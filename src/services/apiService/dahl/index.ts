@@ -31,7 +31,6 @@ import { isSafeHttpMethod } from "~/services/apiTransport/httpMethods"
 import { fetchApi } from "~/services/apiTransport/request"
 import { notifyApiTransportObserver } from "~/services/apiTransport/requestExecution"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
-import { hasCookieInterceptorPermissions } from "~/services/permissions/permissionManager"
 import { AuthTypeEnum } from "~/types"
 import { isRecord } from "~/utils/core/object"
 
@@ -46,7 +45,7 @@ import {
   type DahlTransferDirection,
 } from "./constants"
 import { parseDahlIdentity } from "./identity"
-import { getDahlCookieSession, withDahlSession } from "./session"
+import { prepareDahlRequest, withDahlSession } from "./session"
 
 const origin = DAHL_WEB_ORIGIN
 const keyStatuses: readonly string[] = Object.values(DAHL_KEY_STATUSES)
@@ -76,40 +75,20 @@ async function read(
     )
   return withDahlSession(request, async (request) => {
     const method = (options.method ?? "GET").toUpperCase()
-    const session = getDahlCookieSession(request, new URL(endpoint, origin))
-    const firefox = import.meta.env.BROWSER === "firefox"
-    if (firefox && !(await hasCookieInterceptorPermissions()))
-      throw new ApiError(
-        "Dahl requires Cookie interceptor permissions",
-        undefined,
-        endpoint,
-        API_ERROR_CODES.COOKIE_PERMISSION_REQUIRED,
-      )
+    const prepared = await prepareDahlRequest(
+      request,
+      new URL(endpoint, origin),
+    )
     const body = await fetchApi<unknown>(
       {
-        ...request,
-        auth: {
-          ...request.auth,
-          accessToken: undefined,
-          ...(firefox ? { cookie: session.cookieHeader } : {}),
-        },
-        ...(firefox
-          ? {
-              // The existing interceptor sends the captured Cookie; never delegate
-              // this operation to a page using its mutable ambient login.
-              cookieSession: undefined,
-              fetchContext: undefined,
-              forceTempWindow: false,
-            }
-          : { cookieSession: session }),
+        ...prepared.request,
         // Preflight and readback failures cannot establish mutation dispatch.
         observer: isSafeHttpMethod(method) ? undefined : request.observer,
       },
       {
         endpoint,
         options: { cache: "no-store", ...options },
-        currentTabTransport: "disabled",
-        ...(firefox ? { tempWindowFallback: {} } : {}),
+        ...prepared.transport,
       },
       true,
     )
