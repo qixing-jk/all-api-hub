@@ -240,7 +240,14 @@ for (const { width, height } of DIRECTORY_VIEWPORTS)
       const edge = (locator: Locator, side: "left" | "right") =>
         locator.evaluate((el, key) => el.getBoundingClientRect()[key], side)
       const expectRightAligned = async (anchor: Locator) => {
-        const right = await edge(anchor, "right")
+        // The fixed panel can extend into the stable scrollbar gutter on
+        // older Chrome. Coverage keeps 12px clear of the visible edge.
+        const right = await anchor.evaluate((el) =>
+          Math.min(
+            el.getBoundingClientRect().right,
+            document.documentElement.getBoundingClientRect().right - 12,
+          ),
+        )
         await expect
           .poll(async () => Math.abs((await edge(popover, "right")) - right))
           .toBeLessThanOrEqual(1)
@@ -275,6 +282,7 @@ for (const { width, height } of DIRECTORY_VIEWPORTS)
             await expect(popover).toBeVisible()
             if (surface === dialog) await expectRightAligned(anchor)
             await page.keyboard.press("Escape")
+            await expect(anchor).toBeFocused()
             await expect(input).toHaveValue("Path")
             expect(await rows.evaluate((el) => el.scrollTop)).toBe(before)
           }
@@ -327,6 +335,7 @@ for (const { width, height } of DIRECTORY_VIEWPORTS)
       }
       await expect(list).toBeVisible()
       await page.keyboard.press("Escape")
+      await expect(coverage).toBeFocused()
       await expect(search).toHaveValue("identifier")
       expect(await position()).toBe(previous)
       await page.keyboard.press("Escape")
@@ -585,10 +594,12 @@ for (const { width, height } of DIRECTORY_VIEWPORTS)
         .locator("section")
         .filter({ hasText: "Native Pricing Account" })
       await expect(section).toContainText("9 selected / 9")
-      await section.getByRole("combobox").click()
+      const groupPicker = section.getByRole("combobox")
+      await groupPicker.click()
       await page.locator("[cmdk-input]:visible").fill("AWS Bedrock-I")
       await page.getByRole("option", { name: /AWS Bedrock-I/ }).click()
       await page.keyboard.press("Escape")
+      await expect(groupPicker).toBeFocused()
       await expect(section).toContainText("8 selected / 9")
       await expect(
         page
@@ -598,6 +609,8 @@ for (const { width, height } of DIRECTORY_VIEWPORTS)
       ).toContainText("1 selected / 1")
       await capture("excluded", page.getByRole("dialog"))
       await page.keyboard.press("Escape")
+      // A closing filter can still consume Escape until focus returns.
+      await expect(filter).toBeFocused()
       const directory = card.getByRole("group", {
         name: "Model group",
         exact: true,
@@ -626,6 +639,7 @@ for (const { width, height } of DIRECTORY_VIEWPORTS)
       await section.getByText("Select all", { exact: true }).click()
       await expect(section).toContainText("9 selected / 9")
       await page.keyboard.press("Escape")
+      await expect(filter).toBeFocused()
       await expand.click()
       await directory.getByRole("searchbox").fill("aws")
       await expect(
