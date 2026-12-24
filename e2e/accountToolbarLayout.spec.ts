@@ -487,6 +487,7 @@ for (const [count, textSize] of [
       .click()
     const summary = toolbar.getByRole("status")
     await expect(summary).toContainText(`${count} selected`)
+    const minPageInsetPx = 4
     for (const text of [
       "Clear selection",
       "Copy invite links",
@@ -521,11 +522,11 @@ for (const [count, textSize] of [
           .toBeLessThanOrEqual(bounds.y)
         expect
           .soft(bounds.x, `left edge at ${width}`)
-          .toBeGreaterThanOrEqual(width >= 768 ? list.x : 4)
+          .toBeGreaterThanOrEqual(width >= 768 ? list.x : minPageInsetPx)
         expect
           .soft(bounds.x + bounds.width, `right edge at ${width}`)
           .toBeLessThanOrEqual(
-            width >= 768 ? list.x + list.width : contentRight - 4,
+            width >= 768 ? list.x + list.width : contentRight - minPageInsetPx,
           )
         const missedActions = await toolbar
           .getByRole("button")
@@ -560,6 +561,29 @@ for (const [count, textSize] of [
           .toBe(true)
       },
     })
+    if (textSize === "extra-large") {
+      // Exercise wider system digits even on hosts with narrow default fonts.
+      const spacing = await page.addStyleTag({
+        content:
+          '[data-slot="selection-dock"] .tabular-nums { letter-spacing: 1.5px }',
+      })
+      for (const width of [320, 440]) {
+        await page.setViewportSize({ width, height: 740 })
+        await expect
+          .poll(
+            () =>
+              toolbar.evaluate((node) => {
+                const bounds = node.getBoundingClientRect()
+                const right =
+                  document.documentElement.getBoundingClientRect().right
+                return Math.min(bounds.left, right - bounds.right)
+              }),
+            { message: `Toolbar inset with wide digits at ${width}px` },
+          )
+          .toBeGreaterThanOrEqual(minPageInsetPx)
+      }
+      await spacing.evaluate((node) => node.parentNode?.removeChild(node))
+    }
     await page.setViewportSize({ width: 360, height: 740 })
     const scope = toolbar.getByRole("button", {
       name: "Selection",
