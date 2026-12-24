@@ -69,6 +69,7 @@ export async function getUserDataViaAPI({
           auth: {
             authType: AuthTypeEnum.Cookie,
           },
+          ...(isCurrent ? { isRequestCurrent: isCurrent } : {}),
           ...(fetchContext ? { fetchContext } : {}),
           ...(tempWindowRequestSource ? { tempWindowRequestSource } : {}),
           ...(protectionBypassExecution ? { protectionBypassExecution } : {}),

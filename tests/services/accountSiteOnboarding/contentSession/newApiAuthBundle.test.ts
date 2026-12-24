@@ -178,10 +178,28 @@ describe("newApiAuthBundleContentSessionExtractor", () => {
     )
   })
 
+  it("rejects a redirected AuthBundle from another origin before reading its identity", async () => {
+    const response = {
+      ...createResponse(createAuthBundle()),
+      url: "https://other.example.invalid/refresh",
+      redirected: true,
+    }
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response))
+
+    await expect(
+      newApiAuthBundleContentSessionExtractor.extract({
+        siteTypeHint: SITE_TYPES.NEW_API,
+      }),
+    ).rejects.toThrow(INVALID_AUTH_BUNDLE_ERROR)
+    expect(response.json).not.toHaveBeenCalled()
+  })
+
   it("extracts a future, current AuthBundle from the actual page origin without writing storage", async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValue(createResponse(createAuthBundle()))
+    const fetchMock = vi.fn().mockResolvedValue({
+      ...createResponse(createAuthBundle()),
+      url: `${PAGE_ORIGIN}/refresh`,
+      redirected: true,
+    })
     vi.stubGlobal("fetch", fetchMock)
 
     await expect(

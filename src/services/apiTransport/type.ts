@@ -214,6 +214,8 @@ export interface ApiTransportRequestFields {
   forceTempWindow?: boolean
   /** Skip the generic per-site limiter when the caller already applies a narrower limiter. */
   bypassSiteRequestLimit?: boolean
+  /** Local check after waiting for a site slot, before selecting a transport. */
+  isRequestCurrent?: () => boolean
   /** Process-local operation guard for each dispatch, including queued follow-up reads. */
   beforeDispatch?: (() => Promise<void>) & { savedRead?: SavedReadHandoff }
   /** Process-local lifecycle evidence; callbacks must never cross extension messaging. */

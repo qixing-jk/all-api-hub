@@ -31,6 +31,7 @@ type RequestExecutionControls = Pick<
   | "requestTimeoutMs"
   | "requestScheduling"
   | "bypassSiteRequestLimit"
+  | "isRequestCurrent"
   | "beforeDispatch"
   | "observer"
   | "requestHeaders"
@@ -106,6 +107,9 @@ export async function executePreparedRequest<T>(
     const execution = startAbortableTask(
       async (signal) => {
         try {
+          if (request.isRequestCurrent?.() === false) {
+            throw new DOMException("Superseded", "AbortError")
+          }
           request.abortDeadline?.start()
           let dispatchObserved = false
           const onDispatch = () => {

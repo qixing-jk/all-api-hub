@@ -16,6 +16,7 @@ import {
   type ContentSessionExtractionResult,
   type ContentSessionExtractor,
 } from "../contracts"
+import { matchesContentSessionOrigin } from "./origin"
 
 const CONTROLLED_ERROR_STATUSES = new Set([401, 409, 429])
 const AUTH_REFRESH_REQUEST_ERROR = "New API session refresh request failed"
@@ -73,6 +74,17 @@ async function extractNewApiAuthBundle(
     throw new Error(AUTH_REFRESH_REQUEST_ERROR, { cause: error })
   }
   diagnostics?.record("refresh_response", { status: response.status })
+
+  // A redirect may change the path, but the session must come from this site.
+  if (
+    (response.redirected || response.url) &&
+    !matchesContentSessionOrigin(response.url, origin)
+  ) {
+    diagnostics?.record("refresh_invalid", { reason: "origin_mismatch" })
+    throw new ContentSessionProtocolError(
+      NEW_API_DASHBOARD_AUTH_INVALID_RESPONSE,
+    )
+  }
 
   if (response.status === 404 || response.status === 405) {
     diagnostics?.record("refresh_unsupported", { status: response.status })
