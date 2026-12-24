@@ -214,17 +214,12 @@ async function detectNewApiFamilySiteType(
           auth: { authType },
           abortSignal: signal ?? deadline?.signal,
           protectionBypassExecution,
+          ...(isCurrent ? { isRequestCurrent: isCurrent } : {}),
         },
         API_DIRECT_REQUEST_REASONS.CallerManaged,
       ),
       {
         endpoint: "/api/user/self",
-        beforeDispatch: isCurrent
-          ? async () => {
-              if (!isCurrent())
-                throw new DOMException("Superseded", "AbortError")
-            }
-          : undefined,
         onParsedResponse: (response) => {
           observedIdentity = true
           identifiesNewApi ||= hasNewApiSignature(response)

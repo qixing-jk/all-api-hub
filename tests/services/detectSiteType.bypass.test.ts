@@ -6,10 +6,13 @@ import {
   createAutomaticProtectionBypassExecution,
   PROTECTION_BYPASS_AUTOMATIC_TRIGGERS,
   PROTECTION_BYPASS_FEATURES,
+  PROTECTION_BYPASS_USER_COMMANDS,
 } from "~/services/protectionBypass/contracts"
 import { getAccountSiteType } from "~/services/siteDetection/detectSiteType"
 import { TEMP_WINDOW_REQUEST_SOURCES } from "~/types/tempWindowFetch"
+import * as runtimeMessages from "~/utils/browser/runtimeMessages"
 import { server } from "~~/tests/msw/server"
+import { userCommandExecution } from "~~/tests/services/protectionBypass/fixtures"
 
 const { siteStatusRequest } = vi.hoisted(() => ({
   siteStatusRequest: vi.fn(),
@@ -71,6 +74,56 @@ describe("site type detection under a bypass context", () => {
       ),
     )
   })
+
+  it.each([true, false])(
+    "recovers a specific identity hint through the authorized browser only for a current draft (current: %s)",
+    async (stillCurrent) => {
+      let current = true
+      siteStatusRequest.mockResolvedValue({ success: true, data: {} })
+      const url = "https://example.com"
+      const identityUrl = `${url}/api/user/self`
+      const execution = userCommandExecution(
+        PROTECTION_BYPASS_USER_COMMANDS.DetectAccount,
+      )
+      server.use(
+        http.get(url, () => HttpResponse.html("<title>White Label</title>")),
+        http.get(identityUrl, () => {
+          current = stillCurrent
+          return HttpResponse.json({}, { status: 403 })
+        }),
+      )
+      const send = vi
+        .spyOn(runtimeMessages, "sendRuntimeMessage")
+        .mockResolvedValueOnce({
+          success: true,
+          status: 200,
+          data: {
+            success: false,
+            message: "Unauthorized, X-ModelFlare-User header not provided",
+          },
+        })
+      try {
+        const result = getAccountSiteType(url, execution, () => current)
+        if (!stillCurrent) {
+          await expect(result).rejects.toMatchObject({ name: "AbortError" })
+          expect(send).not.toHaveBeenCalled()
+          return
+        }
+        await expect(result).resolves.toBe(SITE_TYPES.MODELFLARE)
+        expect(send).toHaveBeenCalledOnce()
+        expect(send).toHaveBeenCalledWith(
+          expect.objectContaining({
+            execution,
+            task: expect.objectContaining({
+              params: expect.objectContaining({ fetchUrl: identityUrl }),
+            }),
+          }),
+        )
+      } finally {
+        send.mockRestore()
+      }
+    },
+  )
 
   it("reads the public status name under the caller's execution", async () => {
     siteStatusRequest.mockResolvedValue({
