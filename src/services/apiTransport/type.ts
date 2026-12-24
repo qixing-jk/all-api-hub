@@ -214,6 +214,8 @@ export interface ApiTransportRequestFields {
   forceTempWindow?: boolean
   /** Skip the generic per-site limiter when the caller already applies a narrower limiter. */
   bypassSiteRequestLimit?: boolean
+  /** Local check on site admission and before sending or handing off a request. */
+  isRequestCurrent?: () => boolean
   /** Process-local operation guard for each dispatch, including queued follow-up reads. */
   beforeDispatch?: (() => Promise<void>) & { savedRead?: SavedReadHandoff }
   /** Process-local lifecycle evidence; callbacks must never cross extension messaging. */
@@ -251,6 +253,8 @@ export interface FetchApiOptions {
   authTokenMode?: ApiAuthTokenMode
   /** Process-local provider decoder; it never crosses extension messaging. */
   errorResponseDecoder?: ApiResponseErrorDecoder
+  /** Inspect an isolated snapshot before decoding, excluding direct cross-origin redirects. */
+  onParsedResponse?: (response: Readonly<ApiTransportResponse>) => void
 }
 
 export interface OpenAIAuthParams {

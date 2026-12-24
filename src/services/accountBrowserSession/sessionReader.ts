@@ -235,7 +235,7 @@ export async function readAccountBrowserSessionFromTab(
     const allowSessionProbe =
       options.source === ACCOUNT_BROWSER_SESSION_SOURCES.CURRENT_TAB &&
       options.allowSessionProbe === true
-    const response = await sendTabMessageWithRetry(options.tabId, {
+    const message = {
       action: RuntimeActionIds.ContentGetUserFromLocalStorage,
       url: options.baseUrl,
       siteType: options.siteType,
@@ -248,7 +248,15 @@ export async function readAccountBrowserSessionFromTab(
           }
         : {}),
       ...(allowSessionProbe ? { allowSessionProbe: true } : {}),
-    })
+    }
+    const { isCurrent } = options
+    const response = isCurrent
+      ? await sendTabMessageWithRetry(options.tabId, message, {
+          beforeSend: async () => {
+            if (!isCurrent()) throw new DOMException("Superseded", "AbortError")
+          },
+        })
+      : await sendTabMessageWithRetry(options.tabId, message)
 
     if (!response?.success || !response.data) {
       diagnostics.record("session_read_failed", {
@@ -280,6 +288,7 @@ export async function readAccountBrowserSessionFromTab(
       diagnostics,
     })
   } catch (error) {
+    if (options.isCurrent?.() === false) return null
     diagnostics.record("session_read_failed", {
       source: options.source,
       reason: "message_error",
@@ -415,11 +424,13 @@ export async function readAccountBrowserSessionFromExistingTabs(
   })
 
   for (const tab of tabs) {
+    if (options.isCurrent?.() === false) return null
     const tabId = tab.id
     if (typeof tabId !== "number") continue
 
     const session = await readAccountBrowserSessionFromTab({
       tabId,
+      isCurrent: options.isCurrent,
       baseUrl: options.baseUrl,
       siteType: options.siteType,
       source: ACCOUNT_BROWSER_SESSION_SOURCES.EXISTING_TAB,

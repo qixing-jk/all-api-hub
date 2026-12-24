@@ -1,12 +1,9 @@
 import {
   getCoreRowModel,
-  getFilteredRowModel,
   getPaginationRowModel,
   getSortedRowModel,
   useReactTable,
   type ColumnDef,
-  type ColumnFiltersState,
-  type FilterFn,
   type PaginationState,
   type SortingState,
 } from "@tanstack/react-table"
@@ -35,8 +32,6 @@ import {
   countActiveResultFilterDimensions,
   EMPTY_AUTO_CHECKIN_RESULT_FILTER,
   filterAutoCheckinResults,
-  getAutoCheckinResultMessage,
-  isAutoCheckinReasonFilterActive,
   type AutoCheckinResultFilter,
 } from "~/features/AutoCheckin/utils/autoCheckin"
 import FilterBar from "~/features/AutoCheckin/workspace/FilterBar"
@@ -100,7 +95,7 @@ export default function ResultsTable({
   globalWebAssistEnabled,
   ...actionProps
 }: ResultsTableProps) {
-  const { t } = useTranslation(["autoCheckin", "account"])
+  const { t } = useTranslation(["autoCheckin", "account", "accountDialog"])
   const forceShowActions = Boolean(actionProps.showDevActions)
   const [keyword, setKeyword] = useState("")
   const [filter, setFilter] = useState<AutoCheckinResultFilter>(
@@ -119,14 +114,12 @@ export default function ResultsTable({
       {
         accessorKey: SORTABLE_RESULT_COLUMNS.AccountName,
         header: t("execution.table.accountName"),
-        enableGlobalFilter: true,
         sortingFn: (left, right) =>
           compareAccountTableIdentity(left.original, right.original),
       },
       {
         accessorKey: SORTABLE_RESULT_COLUMNS.Status,
         header: t("execution.table.status"),
-        enableGlobalFilter: false,
         sortingFn: (left, right) => {
           return (
             RESULT_STATUS_SORT_RANK[left.original.status] -
@@ -134,70 +127,47 @@ export default function ResultsTable({
             right.original.timestamp - left.original.timestamp
           )
         },
-        filterFn: ((row, _columnId, value: AutoCheckinResultFilter) =>
-          filterAutoCheckinResults([row.original], value, "", t).length >
-          0) as FilterFn<CheckinAccountResult>,
       },
       {
         id: "message",
-        accessorFn: (result) => getAutoCheckinResultMessage(t, result),
         header: t("execution.table.message"),
-        enableGlobalFilter: false,
         enableSorting: false,
       },
       {
         accessorKey: SORTABLE_RESULT_COLUMNS.Timestamp,
         header: t("execution.table.time"),
-        enableGlobalFilter: false,
         sortDescFirst: true,
       },
       {
         id: "actions",
         header: t("execution.table.actions"),
-        enableGlobalFilter: false,
         enableSorting: false,
       },
     ],
     [t],
   )
 
-  const globalFilterFn = useMemo<FilterFn<CheckinAccountResult>>(
-    () => (row, _columnId, value) =>
-      filterAutoCheckinResults(
-        [row.original],
-        EMPTY_AUTO_CHECKIN_RESULT_FILTER,
-        String(value),
-        t,
-      ).length > 0,
-    [t],
-  )
-
-  const columnFilters = useMemo<ColumnFiltersState>(
-    () =>
-      filter.statuses.length === 0 && !isAutoCheckinReasonFilterActive(filter)
-        ? []
-        : [{ id: SORTABLE_RESULT_COLUMNS.Status, value: filter }],
-    [filter],
+  const filteredResults = useMemo(
+    () => filterAutoCheckinResults(results, filter, keyword, t),
+    [results, filter, keyword, t],
   )
 
   const table = useReactTable({
-    data: results,
+    data: filteredResults,
     columns,
-    state: { sorting, pagination, globalFilter: keyword, columnFilters },
+    state: { sorting, pagination },
+    manualFiltering: true,
     onSortingChange: setSorting,
     onPaginationChange: setPagination,
-    onGlobalFilterChange: setKeyword,
-    globalFilterFn,
     getRowId: (result) => result.accountId,
     getCoreRowModel: getCoreRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
     getSortedRowModel: getSortedRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
     enableMultiSort: false,
     enableSortingRemoval: false,
   })
 
-  const filteredCount = table.getFilteredRowModel().rows.length
+  const filteredCount = filteredResults.length
   useClampedTablePagination(table)
 
   const setResultFilter = (nextFilter: AutoCheckinResultFilter) => {

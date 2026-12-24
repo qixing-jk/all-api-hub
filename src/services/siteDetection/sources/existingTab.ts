@@ -19,30 +19,58 @@ import {
 } from "./resultAssembly"
 
 /** Reads a reusable session without opening a temporary page for site detection. */
-export async function autoDetectFromExistingTab({
-  url,
-  browserContext,
-  protectionBypassExecution,
-  diagnostics,
-}: ExistingTabAutoDetectRequest): Promise<AutoDetectResult | null> {
+export async function autoDetectFromExistingTab(
+  request: ExistingTabAutoDetectRequest,
+): Promise<AutoDetectResult | null> {
+  const {
+    url,
+    isCurrent,
+    browserContext,
+    protectionBypassExecution,
+    diagnostics,
+  } = request
   const candidateTabs = await getAccountBrowserSessionTabs(
     url,
     browserContext,
     diagnostics,
   )
-  if (!candidateTabs.length) return null
+  if (!candidateTabs.length || isCurrent?.() === false) return null
 
   let siteType: AccountSiteType
+  let hasNewApiFallback = false
   // An authorized title probe opens a temporary page, so keep reusable-tab
   // detection direct unless the site's protection prevents classification.
   try {
-    siteType = await getAccountSiteType(url)
+    siteType = await getAccountSiteType(
+      url,
+      undefined,
+      isCurrent,
+      protectionBypassExecution
+        ? {
+            deferNewApi: () => {
+              hasNewApiFallback = true
+            },
+          }
+        : undefined,
+    )
   } catch (error) {
     if (!protectionBypassExecution) throw error
     siteType = SITE_TYPES.UNKNOWN
   }
+  if (isCurrent?.() === false) return null
   if (siteType === SITE_TYPES.UNKNOWN && protectionBypassExecution) {
-    siteType = await getAccountSiteType(url, protectionBypassExecution)
+    try {
+      siteType = await getAccountSiteType(
+        url,
+        protectionBypassExecution,
+        isCurrent,
+        { priorNewApiSignature: hasNewApiFallback },
+      )
+    } catch (error) {
+      if (!hasNewApiFallback) throw error
+      siteType = SITE_TYPES.NEW_API
+    }
+    if (isCurrent?.() === false) return null
   }
 
   const session = siteType
@@ -51,11 +79,12 @@ export async function autoDetectFromExistingTab({
         siteType,
         browserContext,
         candidateTabs,
+        isCurrent,
         protectionBypassExecution,
         diagnostics,
       })
     : null
-  if (!session) return null
+  if (!session || isCurrent?.() === false) return null
 
   const sessionSiteType = normalizeSiteTypeHint(session.siteTypeHint)
   const result = await combineUserDataAndSiteType(
@@ -68,9 +97,7 @@ export async function autoDetectFromExistingTab({
             ? siteType
             : undefined,
     },
-    url,
-    protectionBypassExecution,
-    diagnostics,
+    request,
   )
   if (
     !result.success ||

@@ -183,6 +183,7 @@ function StatefulFilterBar() {
 }
 
 function StatefulSubtypeFilterBar() {
+  const [keyword, setKeyword] = useState("")
   const [filter, setFilter] = useState<AutoCheckinResultFilter>(
     EMPTY_AUTO_CHECKIN_RESULT_FILTER,
   )
@@ -191,9 +192,9 @@ function StatefulSubtypeFilterBar() {
     <FilterBar
       accountResults={subtypeResults}
       filter={filter}
-      keyword=""
+      keyword={keyword}
       onFilterChange={setFilter}
-      onKeywordChange={vi.fn()}
+      onKeywordChange={setKeyword}
     />
   )
 }
@@ -274,6 +275,31 @@ describe("AutoCheckin FilterBar", () => {
       "Filter by execution status: All",
     )
     expect(screen.getByText("6 total")).toBeVisible()
+  })
+
+  it("keeps all failures and uncertain results through needs-attention reason edits", async () => {
+    const user = await renderSubtypeResults()
+    await user.click(statusTrigger())
+    await user.click(screen.getByRole("menuitem", { name: /Needs attention/ }))
+    await user.click(reasonTrigger())
+    await user.click(
+      screen.getByRole("menuitemcheckbox", {
+        name: /^Sign-in credentials are missing.*1$/,
+      }),
+    )
+    await user.keyboard("{Escape}")
+    expect(screen.getByText("Showing 5 of 10")).toBeVisible()
+    await user.click(reasonTrigger())
+    expect(
+      screen.queryByRole("menuitemcheckbox", {
+        name: /Will retry automatically/,
+      }),
+    ).not.toBeInTheDocument()
+    await user.click(
+      screen.getByRole("menuitemcheckbox", { name: /^Disabled 2$/ }),
+    )
+    await user.keyboard("{Escape}")
+    expect(screen.getByText("Showing 7 of 10")).toBeVisible()
   })
 
   it("uses one multi-select menu for the five result statuses", async () => {
@@ -554,6 +580,28 @@ describe("AutoCheckin FilterBar", () => {
       "Filter by execution status: Not executed",
     )
     expect(screen.getByText("Showing 6 of 10")).toBeVisible()
+  })
+
+  it("keeps the last selected reason removable when a search hides its siblings", async () => {
+    const user = await renderSubtypeResults()
+    await user.click(reasonTrigger())
+    const credentials = () =>
+      screen.getByRole("menuitemcheckbox", {
+        name: /^Sign-in credentials are missing.*1$/,
+      })
+    await user.click(credentials())
+    await user.keyboard("{Escape}")
+    await user.type(
+      screen.getByRole("textbox", { name: "Search execution results" }),
+      "credentials",
+    )
+    await user.click(reasonTrigger())
+    expect(credentials()).toBeChecked()
+    await user.click(credentials())
+    await user.keyboard("{Escape}")
+    expect(reasonTrigger()).toHaveAccessibleName(
+      "Filter by reason: All reasons",
+    )
   })
 
   it("clears the reason selection without touching the status filter", async () => {

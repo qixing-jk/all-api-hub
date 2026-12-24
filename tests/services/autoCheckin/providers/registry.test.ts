@@ -49,6 +49,14 @@ const OFFICIAL_METHOD_SOURCE = {
   kind: AUTO_CHECKIN_METHOD_SOURCE_KINDS.Official,
 } as const
 
+it("does not infer a New API check-in method from the CaMeL hostname alone", () => {
+  const url = "https://camel.kr777.top"
+  expect(getAutoCheckinCandidateMethodIds(SITE_TYPES.UNKNOWN, url)).toEqual([])
+  expect(
+    autoCheckinMethodRegistry.getCandidates(SITE_TYPES.UNKNOWN, url),
+  ).toEqual([])
+})
+
 it("uses GPT-GOD's server day rather than the device day", () => {
   expect(
     getCheckInResetTimeZone(AUTO_CHECKIN_METHOD_IDS.GptGodDailyCheckIn),

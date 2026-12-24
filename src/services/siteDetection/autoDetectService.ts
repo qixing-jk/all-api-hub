@@ -46,11 +46,14 @@ function resolveAutoDetectUrl(url: string): string {
 async function runAutoDetectSmart(
   request: AutoDetectRequest,
 ): Promise<AutoDetectResult> {
+  if (request.isCurrent?.() === false) return { success: false }
   const browserOutcome = await detectFromBrowser(request)
+  if (request.isCurrent?.() === false) return { success: false }
   if (browserOutcome.status === AUTO_DETECT_BROWSER_OUTCOMES.Detected)
     return browserOutcome.result
 
   const directResult = await autoDetectDirect(request)
+  if (request.isCurrent?.() === false) return { success: false }
   recordAutoDetectStrategyResult({
     strategy: AUTO_DETECT_STRATEGIES.DirectApi,
     result: directResult,
@@ -72,23 +75,28 @@ export async function autoDetectSmart(
   url: string,
   protectionBypassExecution?: ProtectionBypassExecution,
   diagnostics?: AccountDetectionDiagnostics,
+  isCurrent?: () => boolean,
 ): Promise<AutoDetectResult> {
   const trace = diagnostics ?? createAccountDetectionDiagnostics()
   trace.record(AUTO_DETECT_DIAGNOSTIC_EVENTS.DetectionStarted)
   try {
-    const result = await runAutoDetectSmart({
+    const detected = await runAutoDetectSmart({
       url: resolveAutoDetectUrl(url),
       protectionBypassExecution,
       diagnostics: trace,
+      isCurrent,
     })
+    const superseded = isCurrent?.() === false
+    const result: AutoDetectResult = superseded ? { success: false } : detected
     const details = {
       success: result.success,
       strategy: result.autoDetectContext?.strategy,
-      reason:
-        result.errorCode ??
-        (result.success
-          ? undefined
-          : AUTO_DETECT_FAILURE_REASONS.UserDataMissing),
+      reason: superseded
+        ? AUTO_DETECT_SOURCE_REASONS.Superseded
+        : (result.errorCode ??
+          (result.success
+            ? undefined
+            : AUTO_DETECT_FAILURE_REASONS.UserDataMissing)),
     }
     if (diagnostics)
       trace.record(AUTO_DETECT_DIAGNOSTIC_EVENTS.SiteDetectionFinished, details)

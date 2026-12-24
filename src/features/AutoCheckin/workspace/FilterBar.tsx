@@ -23,25 +23,18 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu"
-import {
-  AUTO_CHECKIN_SKIP_CATEGORIES,
-  AUTO_CHECKIN_SKIP_CATEGORY_REASONS,
-} from "~/features/AutoCheckin/results/skipCategories"
 import TableFilterToolbar from "~/features/AutoCheckin/table/TableFilterToolbar"
 import {
   countActiveResultFilterDimensions,
-  countAutoCheckinResultReasonCategories,
-  countAutoCheckinResultReasons,
   countAutoCheckinResults,
   countAutoCheckinResultsNeedingAttention,
   createNeedsAttentionResultFilter,
   EMPTY_AUTO_CHECKIN_RESULT_FILTER,
   filterAutoCheckinResults,
   isAutoCheckinNeedsAttentionFilter,
-  isAutoCheckinReasonFilterActive,
-  resolveAutoCheckinReasonScope,
   type AutoCheckinResultFilter,
 } from "~/features/AutoCheckin/utils/autoCheckin"
+import { getResultReasonOptions } from "~/features/AutoCheckin/workspace/resultReasonOptions"
 import { cn } from "~/lib/utils"
 import {
   getCheckinSkipReasonCategory,
@@ -59,7 +52,6 @@ import {
 } from "~/services/productAnalytics/contracts"
 import {
   CHECKIN_RESULT_STATUS,
-  translateAutoCheckinSkipReason,
   type AutoCheckinSkipReason,
   type CheckinAccountResult,
   type CheckinResultStatus,
@@ -78,35 +70,6 @@ interface StatusFilterOption {
   label: string
   count: number
   icon: ReactNode
-}
-
-interface ReasonFilterOption {
-  value: AutoCheckinSkipReason
-  label: string
-  count: number
-}
-
-interface ReasonCategoryFilterOption {
-  value: AutoCheckinSkipCategory
-  label: string
-  count: number
-  selected: boolean
-  /** Precise reasons this category resolves to, derived from the results. */
-  reasons: ReasonFilterOption[]
-  selectedReasonCount: number
-}
-
-const REASON_CATEGORY_LABEL_KEYS: Record<
-  AutoCheckinSkipCategory,
-  `execution.filters.${string}`
-> = {
-  action_required: "execution.filters.skipCategoryActionRequired",
-  waiting: "execution.filters.skipCategoryWaiting",
-  account_disabled: "execution.filters.skipCategoryAccountDisabled",
-  disabled: "execution.filters.skipCategoryDisabled",
-  unsupported: "execution.filters.skipCategoryUnsupported",
-  expected: "execution.filters.skipCategoryExpected",
-  unclassified: "execution.filters.skipCategoryUnclassified",
 }
 
 /** Right-aligned count rendered next to a filter entry label. */
@@ -129,7 +92,7 @@ export default function FilterBar({
   onFilterChange,
   onKeywordChange,
 }: FilterBarProps) {
-  const { t } = useTranslation("autoCheckin")
+  const { t } = useTranslation(["autoCheckin", "account", "accountDialog"])
 
   const resultCounts = countAutoCheckinResults(accountResults)
   const needsAttentionCount =
@@ -167,6 +130,15 @@ export default function FilterBar({
     },
   ]
 
+  const {
+    reasonScope,
+    reasonOptions,
+    isReasonFilterActive,
+    selectedReasonFilterCount,
+    reasonSummary,
+    showsReasonControl,
+  } = getResultReasonOptions(t, accountResults, filter, keyword)
+
   const getFilteredResultCount = (
     nextFilter: AutoCheckinResultFilter,
     nextKeyword: string,
@@ -175,7 +147,7 @@ export default function FilterBar({
   const filteredCount = getFilteredResultCount(filter, keyword)
   const isFiltered =
     filter.statuses.length > 0 ||
-    isAutoCheckinReasonFilterActive(filter) ||
+    isReasonFilterActive ||
     Boolean(keyword.trim())
   const countLabel = isFiltered
     ? t("execution.filters.countFiltered", {
@@ -199,70 +171,6 @@ export default function FilterBar({
               count: filter.statuses.length,
             })
   const selectedStatusSummary = statusSummary ?? t("execution.filters.all")
-
-  // The reason control narrows the reason-carrying statuses currently in the
-  // result scope; without a status selection it covers all of them.
-  const reasonScope = resolveAutoCheckinReasonScope(filter.statuses)
-  const scopedResults =
-    reasonScope.length > 0
-      ? filterAutoCheckinResults(
-          accountResults,
-          {
-            statuses: reasonScope,
-            reason: {
-              appliesTo: [],
-              categories: [],
-              reasons: [],
-            },
-          },
-          keyword,
-          t,
-        )
-      : []
-  const reasonCategoryCounts =
-    countAutoCheckinResultReasonCategories(scopedResults)
-  const reasonCounts = countAutoCheckinResultReasons(scopedResults)
-  const reasonOptions: ReasonCategoryFilterOption[] =
-    AUTO_CHECKIN_SKIP_CATEGORIES.map((category) => {
-      const reasons = AUTO_CHECKIN_SKIP_CATEGORY_REASONS[category]
-        .filter(
-          (reason) =>
-            reasonCounts[reason] > 0 || filter.reason.reasons.includes(reason),
-        )
-        .map((reason) => ({
-          value: reason,
-          label: translateAutoCheckinSkipReason(t, reason),
-          count: reasonCounts[reason],
-        }))
-
-      return {
-        value: category,
-        label: t(REASON_CATEGORY_LABEL_KEYS[category]),
-        count: reasonCategoryCounts[category],
-        selected: filter.reason.categories.includes(category),
-        reasons,
-        selectedReasonCount: reasons.filter((reason) =>
-          filter.reason.reasons.includes(reason.value),
-        ).length,
-      }
-    }).filter(
-      (option) =>
-        option.count > 0 || option.selected || option.selectedReasonCount > 0,
-    )
-  const isReasonFilterActive = isAutoCheckinReasonFilterActive(filter)
-  const selectedReasonFilterCount =
-    filter.reason.categories.length + filter.reason.reasons.length
-  const [singleReasonCategory] = filter.reason.categories
-  const reasonSummary = !isReasonFilterActive
-    ? t("execution.filters.reasonAll")
-    : filter.reason.reasons.length === 0 &&
-        singleReasonCategory !== undefined &&
-        filter.reason.categories.length === 1
-      ? t(REASON_CATEGORY_LABEL_KEYS[singleReasonCategory])
-      : t("execution.filters.selectedReasons", {
-          count: selectedReasonFilterCount,
-        })
-  const showsReasonControl = reasonOptions.length > 0 || isReasonFilterActive
 
   const trackFilterSelection = (
     mode:
@@ -422,11 +330,11 @@ export default function FilterBar({
             className="w-full justify-between lg:w-52"
             aria-label={`${t("execution.filters.statusLabel")}: ${selectedStatusSummary}`}
           >
-            <span className="gap-y-density-2 flex min-w-0 items-center gap-x-2">
+            <span className="flex min-w-0 items-center gap-x-2 gap-y-density-2">
               <List className="h-4 w-4 shrink-0" />
               <span className="truncate">{selectedStatusSummary}</span>
             </span>
-            <span className="gap-y-density-1-5 flex shrink-0 items-center gap-x-1.5">
+            <span className="flex shrink-0 items-center gap-x-1.5 gap-y-density-1-5">
               {isFiltered && filter.statuses.length > 0 ? (
                 <Badge variant="secondary" size="sm">
                   {filter.statuses.length}
@@ -450,7 +358,7 @@ export default function FilterBar({
           <DropdownMenuItem
             onSelect={() => applyFilter(createNeedsAttentionResultFilter())}
           >
-            <CircleAlert className="text-destructive-indicator h-4 w-4" />
+            <CircleAlert className="h-4 w-4 text-destructive-indicator" />
             <span>{t("execution.filters.needsAttention")}</span>
             <MenuCount count={needsAttentionCount} />
           </DropdownMenuItem>
@@ -510,7 +418,7 @@ export default function FilterBar({
                   <span className="text-muted-foreground">{option.label}</span>
                   <MenuCount count={option.count} />
                 </DropdownMenuCheckboxItem>
-                {option.reasons.length > 1
+                {option.reasons.length > 1 || option.selectedReasonCount > 0
                   ? option.reasons.map((reason) => (
                       <DropdownMenuCheckboxItem
                         key={reason.value}

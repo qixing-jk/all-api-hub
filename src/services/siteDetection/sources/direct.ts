@@ -31,11 +31,10 @@ const logger = createLogger("AutoDetectService")
  * 2) Read user identity through the registered account-bootstrap capability
  * 3) Assemble the unified detection result
  */
-export async function autoDetectDirect({
-  url,
-  protectionBypassExecution,
-  diagnostics,
-}: AutoDetectRequest): Promise<AutoDetectResult> {
+export async function autoDetectDirect(
+  request: AutoDetectRequest,
+): Promise<AutoDetectResult> {
+  const { url, protectionBypassExecution, diagnostics, isCurrent } = request
   diagnostics?.record(AUTO_DETECT_DIAGNOSTIC_EVENTS.StrategyStarted, {
     strategy: AUTO_DETECT_STRATEGIES.DirectApi,
   })
@@ -43,7 +42,12 @@ export async function autoDetectDirect({
 
   try {
     // 检测站点类型，避免在未知站点上下文中使用默认 API
-    const siteType = await getAccountSiteType(url, protectionBypassExecution)
+    const siteType = await getAccountSiteType(
+      url,
+      protectionBypassExecution,
+      isCurrent,
+    )
+    if (isCurrent?.() === false) return { success: false }
 
     // 直接方式走 Cookie 认证：目标站点没有任何 Cookie 时不存在可复用的会话，
     // 请求必然失败。提前跳过，避免空发一条注定失败的请求（手机上它常是最后的
@@ -68,20 +72,17 @@ export async function autoDetectDirect({
 
     // 通过 API 获取用户数据
     const userData = await getUserDataViaAPI({
+      isCurrent,
       url,
       siteType,
       protectionBypassExecution,
       diagnostics,
     })
+    if (isCurrent?.() === false) return { success: false }
 
     // 组合用户数据和站点类型（公共逻辑）
     return withAutoDetectContext(
-      await combineUserDataAndSiteType(
-        userData,
-        url,
-        protectionBypassExecution,
-        diagnostics,
-      ),
+      await combineUserDataAndSiteType(userData, request),
       createAutoDetectContext({
         strategy: AUTO_DETECT_STRATEGIES.DirectApi,
         siteType,

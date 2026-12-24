@@ -56,6 +56,7 @@ interface CurrentTabUserDataResult {
  */
 async function getUserDataFromCurrentTab({
   url,
+  isCurrent,
   siteType,
   tabId,
   incognito,
@@ -80,9 +81,10 @@ async function getUserDataFromCurrentTab({
   })
 
   try {
-    const readSession = (recovering = false) =>
+    const readSession = () =>
       readAccountBrowserSessionFromTab({
         diagnostics,
+        isCurrent,
         tabId,
         baseUrl: url,
         siteType,
@@ -90,7 +92,8 @@ async function getUserDataFromCurrentTab({
         fetchContext,
         ...(siteType === SITE_TYPES.UNKNOWN ? { allowSessionProbe: true } : {}),
         protectionBypassExecution,
-        ...(recovering ? { expectedOrigin: new URL(url).origin } : {}),
+        // A tab can navigate while site classification or reinjection is pending.
+        expectedOrigin: fetchContext.origin,
         onError(error) {
           contentScriptUnavailable = isMessageReceiverUnavailableError(error)
 
@@ -111,18 +114,20 @@ async function getUserDataFromCurrentTab({
     if (
       !session &&
       contentScriptUnavailable &&
+      isCurrent?.() !== false &&
       protectionBypassExecution?.kind ===
         PROTECTION_BYPASS_EXECUTION_KINDS.UserCommand &&
       protectionBypassExecution.command ===
         PROTECTION_BYPASS_USER_COMMANDS.DetectAccount &&
-      (await injectContentScript(tabId, url))
+      (await injectContentScript(tabId, url, isCurrent))
     ) {
       const { maxAttempts, delayMs } = SITE_TAB_REINJECT_RETRY_OPTIONS
       for (let attempt = 0; attempt < maxAttempts; attempt++) {
         if (attempt > 0) await sleep(delayMs)
+        if (isCurrent?.() === false) break
         // A responsive content script with no session needs sign-in guidance.
         contentScriptUnavailable = false
-        session = await readSession(true)
+        session = await readSession()
         if (session || !contentScriptUnavailable) break
       }
     }
@@ -144,6 +149,7 @@ async function getUserDataFromCurrentTab({
         : AUTO_DETECT_SOURCE_REASONS.NoSession,
     })
     const fallbackUserData = await getUserDataViaAPI({
+      isCurrent,
       url,
       siteType,
       fetchContext,
@@ -186,6 +192,7 @@ export async function autoDetectFromCurrentTab(
   request: CurrentTabAutoDetectRequest,
 ): Promise<AutoDetectResult> {
   const { url, tabId, protectionBypassExecution, diagnostics } = request
+  if (request.isCurrent?.() === false) return { success: false }
   diagnostics?.record(AUTO_DETECT_DIAGNOSTIC_EVENTS.StrategyStarted, {
     strategy: AUTO_DETECT_STRATEGIES.CurrentTab,
     tabId,
@@ -193,19 +200,20 @@ export async function autoDetectFromCurrentTab(
   logger.info("使用当前标签页方式", { url, tabId })
 
   // 检测站点类型，避免在未知站点上下文中使用默认 API
-  const siteType = await getAccountSiteType(url, protectionBypassExecution)
+  const siteType = await getAccountSiteType(
+    url,
+    protectionBypassExecution,
+    request.isCurrent,
+  )
+  if (request.isCurrent?.() === false) return { success: false }
 
   // 从当前标签页获取用户数据
   const { userData, contentScriptUnavailable, strategy, fetchContext } =
     await getUserDataFromCurrentTab({ ...request, siteType })
+  if (request.isCurrent?.() === false) return { success: false }
 
   // 组合用户数据和站点类型（公共逻辑）
-  const result = await combineUserDataAndSiteType(
-    userData,
-    url,
-    protectionBypassExecution,
-    diagnostics,
-  )
+  const result = await combineUserDataAndSiteType(userData, request)
   const autoDetectContext = createAutoDetectContext({
     strategy:
       contentScriptUnavailable && !result.success

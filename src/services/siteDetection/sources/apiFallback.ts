@@ -26,12 +26,15 @@ const logger = createLogger("AutoDetectService")
  */
 export async function getUserDataViaAPI({
   url,
+  isCurrent,
   siteType,
   fetchContext,
   tempWindowRequestSource,
   protectionBypassExecution,
   diagnostics,
 }: ApiAutoDetectRequest): Promise<UserDataResult | null> {
+  // Session lookup can outlive a draft. Never start a new Cookie read for it.
+  if (isCurrent?.() === false) return null
   diagnostics?.record(AUTO_DETECT_DIAGNOSTIC_EVENTS.ApiSessionStarted, {
     siteType,
   })
@@ -66,6 +69,7 @@ export async function getUserDataViaAPI({
           auth: {
             authType: AuthTypeEnum.Cookie,
           },
+          ...(isCurrent ? { isRequestCurrent: isCurrent } : {}),
           ...(fetchContext ? { fetchContext } : {}),
           ...(tempWindowRequestSource ? { tempWindowRequestSource } : {}),
           ...(protectionBypassExecution ? { protectionBypassExecution } : {}),

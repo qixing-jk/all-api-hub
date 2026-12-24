@@ -10,12 +10,12 @@ import { isAccountSiteType, type AccountSiteType } from "~/constants/siteType"
 import { type AccountBrowserSession } from "~/services/accountBrowserSession"
 import { type AccountDetectionDiagnostics } from "~/services/accountSiteOnboarding/diagnostics"
 import { API_SERVICE_FETCH_CONTEXT_KINDS } from "~/services/apiTransport/type"
-import type { ProtectionBypassExecution } from "~/services/protectionBypass/contracts"
 import { getErrorMessage } from "~/utils/core/error"
 import { t } from "~/utils/i18n/core"
 
 import type {
   AutoDetectFetchContext,
+  AutoDetectRequest,
   AutoDetectResult,
 } from "../autoDetectContracts"
 import { getAccountSiteType } from "../detectSiteType"
@@ -124,14 +124,12 @@ export function withAutoDetectContext(
 /**
  * Merge user data (if any) with detected site type into a unified result.
  * @param userData User info resolved from upstream source; null when missing.
- * @param url Current site URL for site type detection.
+ * @param request Detection context, including the lifetime of the original draft.
  * @returns Successful result with user + siteType, or failure with message.
  */
 export async function combineUserDataAndSiteType(
   userData: UserDataResult | null,
-  url: string,
-  protectionBypassExecution?: ProtectionBypassExecution,
-  diagnostics?: AccountDetectionDiagnostics,
+  { url, protectionBypassExecution, diagnostics, isCurrent }: AutoDetectRequest,
 ): Promise<AutoDetectResult> {
   if (!userData) {
     diagnostics?.record(AUTO_DETECT_DIAGNOSTIC_EVENTS.SessionInvalid, {
@@ -146,7 +144,7 @@ export async function combineUserDataAndSiteType(
   try {
     const siteType =
       userData.siteTypeHint ||
-      (await getAccountSiteType(url, protectionBypassExecution))
+      (await getAccountSiteType(url, protectionBypassExecution, isCurrent))
     return {
       success: true,
       data: {
