@@ -9,6 +9,8 @@ import {
 } from "~/constants/autoDetect"
 import { RuntimeActionIds } from "~/constants/runtimeActions"
 import { SITE_TYPES } from "~/constants/siteType"
+import { handleGetUserFromLocalStorage } from "~/entrypoints/content/messageHandlers/handlers/storage"
+import { readAccountBrowserSessionFromTab } from "~/services/accountBrowserSession/sessionReader"
 import { ACCOUNT_BROWSER_SESSION_SOURCES } from "~/services/accountBrowserSession/types"
 import { NEW_API_DASHBOARD_TRANSIENT_AUTH_KIND } from "~/services/accountSiteOnboarding/contracts"
 import { createAccountDetectionDiagnostics } from "~/services/accountSiteOnboarding/diagnostics"
@@ -1184,6 +1186,7 @@ describe("autoDetectSmart", () => {
       diagnostics: expect.objectContaining({ requestId: expect.any(String) }),
       tabId: 101,
       baseUrl: "https://example.com/console",
+      expectedOrigin: "https://example.com",
       siteType: SITE_TYPES.NEW_API,
       source: ACCOUNT_BROWSER_SESSION_SOURCES.CURRENT_TAB,
       fetchContext: {
@@ -1499,6 +1502,7 @@ describe("autoDetectSmart", () => {
       diagnostics: expect.objectContaining({ requestId: expect.any(String) }),
       tabId: 201,
       baseUrl: "https://sub2.example.com/console",
+      expectedOrigin: "https://sub2.example.com",
       siteType: SITE_TYPES.SUB2API,
       source: ACCOUNT_BROWSER_SESSION_SOURCES.CURRENT_TAB,
       fetchContext: {
@@ -1559,6 +1563,7 @@ describe("autoDetectSmart", () => {
       diagnostics: expect.objectContaining({ requestId: expect.any(String) }),
       tabId: 201,
       baseUrl: "https://platform.kimi.ai/console",
+      expectedOrigin: "https://platform.kimi.ai",
       siteType: SITE_TYPES.KIMI_GLOBAL,
       source: ACCOUNT_BROWSER_SESSION_SOURCES.CURRENT_TAB,
       fetchContext: {
@@ -1610,6 +1615,7 @@ describe("autoDetectSmart", () => {
       expect.objectContaining({
         tabId: 301,
         siteType: SITE_TYPES.UNKNOWN,
+        expectedOrigin: "https://white-label.example.invalid",
         allowSessionProbe: true,
       }),
     )
@@ -1840,6 +1846,7 @@ describe("autoDetectSmart", () => {
       diagnostics: expect.objectContaining({ requestId: expect.any(String) }),
       tabId: 101,
       baseUrl: "https://example.com/console",
+      expectedOrigin: "https://example.com",
       siteType: SITE_TYPES.NEW_API,
       source: ACCOUNT_BROWSER_SESSION_SOURCES.CURRENT_TAB,
       fetchContext: {
@@ -2046,6 +2053,7 @@ describe("autoDetectSmart", () => {
       diagnostics: expect.objectContaining({ requestId: expect.any(String) }),
       tabId: 2,
       baseUrl: "https://aihubmix.com",
+      expectedOrigin: "https://aihubmix.com",
       siteType: SITE_TYPES.AIHUBMIX,
       source: ACCOUNT_BROWSER_SESSION_SOURCES.CURRENT_TAB,
       fetchContext: {
@@ -2087,6 +2095,56 @@ describe("autoDetectSmart", () => {
       errorCode: AUTO_DETECT_ERROR_CODES.CURRENT_TAB_CONTENT_SCRIPT_UNAVAILABLE,
     })
   })
+
+  it.each([
+    "https://other.example.invalid",
+    "https://site.example.invalid",
+    "https://site.example.invalid:8443",
+  ])(
+    "only refreshes the selected origin when the current tab navigates to %s during classification",
+    async (destination) => {
+      const origin = "https://site.example.invalid:8443"
+      const url = `${origin}/console`
+      mockGetActiveOrAllTabs.mockResolvedValue([{ id: 7, active: true, url }])
+      mockGetAccountSiteType.mockImplementationOnce(async () => {
+        vi.stubGlobal("location", new URL("/dashboard", destination))
+        return SITE_TYPES.NEW_API
+      })
+      mockReadAccountBrowserSessionFromTab.mockImplementationOnce(
+        readAccountBrowserSessionFromTab,
+      )
+      browserAny.tabs.sendMessage.mockImplementation(
+        (_tabId: number, message: unknown) =>
+          new Promise((resolve) =>
+            handleGetUserFromLocalStorage(message, resolve),
+          ),
+      )
+      const refresh = vi
+        .fn()
+        .mockResolvedValue(new Response(null, { status: 404 }))
+      vi.stubGlobal("fetch", refresh)
+      try {
+        await autoDetectSmart(url, testExecution)
+        expect(browserAny.tabs.sendMessage).toHaveBeenCalledOnce()
+        if (destination === origin) {
+          expect(refresh).toHaveBeenCalledWith(
+            `${origin}/api/user/auth/refresh`,
+            expect.objectContaining({ method: "POST", credentials: "include" }),
+          )
+        } else {
+          expect(refresh).not.toHaveBeenCalled()
+          expect(mockFetchUserInfo).toHaveBeenCalledWith(
+            expect.objectContaining({
+              baseUrl: url,
+              fetchContext: expect.objectContaining({ origin, tabId: 7 }),
+            }),
+          )
+        }
+      } finally {
+        vi.unstubAllGlobals()
+      }
+    },
+  )
 
   it("recovers an old current tab on explicit detection without refreshing the page", async () => {
     const url = "https://site.example.invalid"

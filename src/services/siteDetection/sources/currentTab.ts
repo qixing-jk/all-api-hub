@@ -81,7 +81,7 @@ async function getUserDataFromCurrentTab({
   })
 
   try {
-    const readSession = (recovering = false) =>
+    const readSession = () =>
       readAccountBrowserSessionFromTab({
         diagnostics,
         isCurrent,
@@ -92,7 +92,8 @@ async function getUserDataFromCurrentTab({
         fetchContext,
         ...(siteType === SITE_TYPES.UNKNOWN ? { allowSessionProbe: true } : {}),
         protectionBypassExecution,
-        ...(recovering ? { expectedOrigin: new URL(url).origin } : {}),
+        // A tab can navigate while site classification or reinjection is pending.
+        expectedOrigin: fetchContext.origin,
         onError(error) {
           contentScriptUnavailable = isMessageReceiverUnavailableError(error)
 
@@ -126,7 +127,7 @@ async function getUserDataFromCurrentTab({
         if (isCurrent?.() === false) break
         // A responsive content script with no session needs sign-in guidance.
         contentScriptUnavailable = false
-        session = await readSession(true)
+        session = await readSession()
         if (session || !contentScriptUnavailable) break
       }
     }
