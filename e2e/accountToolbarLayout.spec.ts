@@ -487,7 +487,22 @@ for (const [count, textSize] of [
       .click()
     const summary = toolbar.getByRole("status")
     await expect(summary).toContainText(`${count} selected`)
-    const minPageInsetPx = 4
+    // Resizing the viewport can return before the dock's ResizeObserver runs.
+    // Read both insets in one layout, excluding the stable scrollbar gutter.
+    const expectPageInset = (width: number) =>
+      expect
+        .configure({ soft: true })
+        .poll(
+          () =>
+            toolbar.evaluate((node) => {
+              const bounds = node.getBoundingClientRect()
+              const right =
+                document.documentElement.getBoundingClientRect().right
+              return Math.min(bounds.left, right - bounds.right)
+            }),
+          { message: `Toolbar page inset at ${width}px` },
+        )
+        .toBeGreaterThanOrEqual(4)
     for (const text of [
       "Clear selection",
       "Copy invite links",
@@ -510,24 +525,21 @@ for (const [count, textSize] of [
       ),
       assertView: async () => {
         const width = page.viewportSize()!.width
+        if (width < 768) await expectPageInset(width)
         const bounds = (await toolbar.boundingBox())!
-        const list = (await card.boundingBox())!
-        // The stable scrollbar gutter can be inside clientWidth.
-        const contentRight = await page.evaluate(
-          () => document.documentElement.getBoundingClientRect().right,
-        )
         const star = (await prompt.boundingBox())!
         expect
           .soft(star.y + star.height, `Star at ${width}`)
           .toBeLessThanOrEqual(bounds.y)
-        expect
-          .soft(bounds.x, `left edge at ${width}`)
-          .toBeGreaterThanOrEqual(width >= 768 ? list.x : minPageInsetPx)
-        expect
-          .soft(bounds.x + bounds.width, `right edge at ${width}`)
-          .toBeLessThanOrEqual(
-            width >= 768 ? list.x + list.width : contentRight - minPageInsetPx,
-          )
+        if (width >= 768) {
+          const list = (await card.boundingBox())!
+          expect
+            .soft(bounds.x, `left edge at ${width}`)
+            .toBeGreaterThanOrEqual(list.x)
+          expect
+            .soft(bounds.x + bounds.width, `right edge at ${width}`)
+            .toBeLessThanOrEqual(list.x + list.width)
+        }
         const missedActions = await toolbar
           .getByRole("button")
           .evaluateAll((buttons) =>
@@ -567,20 +579,10 @@ for (const [count, textSize] of [
         content:
           '[data-slot="selection-dock"] .tabular-nums { letter-spacing: 1.5px }',
       })
-      for (const width of [320, 440]) {
+      // Even a one-pixel shrink from 341 can briefly leave only 3.5px per side.
+      for (const width of [450, 440, 341, 340, 320]) {
         await page.setViewportSize({ width, height: 740 })
-        await expect
-          .poll(
-            () =>
-              toolbar.evaluate((node) => {
-                const bounds = node.getBoundingClientRect()
-                const right =
-                  document.documentElement.getBoundingClientRect().right
-                return Math.min(bounds.left, right - bounds.right)
-              }),
-            { message: `Toolbar inset with wide digits at ${width}px` },
-          )
-          .toBeGreaterThanOrEqual(minPageInsetPx)
+        await expectPageInset(width)
       }
       await spacing.evaluate((node) => node.parentNode?.removeChild(node))
     }

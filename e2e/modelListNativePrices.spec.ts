@@ -594,10 +594,12 @@ for (const { width, height } of DIRECTORY_VIEWPORTS)
         .locator("section")
         .filter({ hasText: "Native Pricing Account" })
       await expect(section).toContainText("9 selected / 9")
-      await section.getByRole("combobox").click()
+      const groupPicker = section.getByRole("combobox")
+      await groupPicker.click()
       await page.locator("[cmdk-input]:visible").fill("AWS Bedrock-I")
       await page.getByRole("option", { name: /AWS Bedrock-I/ }).click()
       await page.keyboard.press("Escape")
+      await expect(groupPicker).toBeFocused()
       await expect(section).toContainText("8 selected / 9")
       await expect(
         page
@@ -607,6 +609,8 @@ for (const { width, height } of DIRECTORY_VIEWPORTS)
       ).toContainText("1 selected / 1")
       await capture("excluded", page.getByRole("dialog"))
       await page.keyboard.press("Escape")
+      // A closing filter can still consume Escape until focus returns.
+      await expect(filter).toBeFocused()
       const directory = card.getByRole("group", {
         name: "Model group",
         exact: true,
@@ -635,6 +639,7 @@ for (const { width, height } of DIRECTORY_VIEWPORTS)
       await section.getByText("Select all", { exact: true }).click()
       await expect(section).toContainText("9 selected / 9")
       await page.keyboard.press("Escape")
+      await expect(filter).toBeFocused()
       await expand.click()
       await directory.getByRole("searchbox").fill("aws")
       await expect(
