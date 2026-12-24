@@ -298,5 +298,7 @@ export interface TempWindowFallbackContext {
   /** Local observer for the remote upstream fetch lifecycle. */
   transportLifecycleObserver?: ApiTransportRemoteLifecycleObserver
   browserSessionFallback?: BrowserSessionFallback
+  /** Check local state just before handing the request to the background. */
+  beforeHandoff?: () => void
   beforeDispatch?: () => Promise<void>
 }

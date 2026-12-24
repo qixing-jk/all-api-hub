@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
 import { newApiAuthBundleContentSessionExtractor } from "~/services/accountSiteOnboarding/contentSession/newApiAuthBundle"
@@ -178,6 +178,38 @@ describe("newApiAuthBundleContentSessionExtractor", () => {
     )
   })
 
+  it.each([true, false])(
+    "uses same-origin Firefox page fetch or disables redirects when it is unavailable (available: %s)",
+    async (available) => {
+      vi.stubEnv("BROWSER", "firefox")
+      onTestFinished(() => {
+        vi.unstubAllEnvs()
+      })
+      const extensionFetch = vi.fn().mockResolvedValue(createResponse({}, 404))
+      const pageFetch = vi.fn().mockResolvedValue(createResponse({}, 404))
+      vi.stubGlobal("fetch", extensionFetch)
+      vi.stubGlobal("content", available ? { fetch: pageFetch } : undefined)
+      const signal = new AbortController().signal
+      await expect(
+        newApiAuthBundleContentSessionExtractor.extract({
+          siteTypeHint: SITE_TYPES.NEW_API,
+          abortSignal: signal,
+        }),
+      ).resolves.toBeNull()
+      expect(available ? pageFetch : extensionFetch).toHaveBeenCalledWith(
+        `${PAGE_ORIGIN}/api/user/auth/refresh`,
+        expect.objectContaining({
+          signal,
+          mode: "same-origin",
+          credentials: "include",
+          method: "POST",
+          ...(available ? {} : { redirect: "error" }),
+        }),
+      )
+      expect(available ? extensionFetch : pageFetch).not.toHaveBeenCalled()
+    },
+  )
+
   it("rejects a redirected AuthBundle from another origin before reading its identity", async () => {
     const response = {
       ...createResponse(createAuthBundle()),
@@ -227,6 +259,7 @@ describe("newApiAuthBundleContentSessionExtractor", () => {
       expect.objectContaining({
         credentials: "include",
         method: "POST",
+        mode: "same-origin",
       }),
     )
     expect(fetchMock.mock.calls[0]?.[1]).not.toHaveProperty("redirect")

@@ -21,6 +21,24 @@ import { matchesContentSessionOrigin } from "./origin"
 const CONTROLLED_ERROR_STATUSES = new Set([401, 409, 429])
 const AUTH_REFRESH_REQUEST_ERROR = "New API session refresh request failed"
 
+/** Firefox MV2's privileged fetch can follow cross-origin redirects despite same-origin mode. */
+function fetchDashboardRefresh(url: string, signal?: AbortSignal) {
+  const options: RequestInit = {
+    credentials: "include",
+    mode: "same-origin",
+    method: "POST",
+    ...(signal ? { signal } : {}),
+  }
+  if (import.meta.env.BROWSER === "firefox") {
+    const { content } = globalThis as typeof globalThis & {
+      content?: { fetch: typeof fetch }
+    }
+    if (content?.fetch) return content.fetch(url, options)
+    return fetch(url, { ...options, redirect: "error" })
+  }
+  return fetch(url, options)
+}
+
 /** Builds a status-only error without exposing the response body. */
 function createRefreshStatusError(status: number): Error {
   return new Error(`New API session refresh failed (${status})`)
@@ -61,11 +79,10 @@ async function extractNewApiAuthBundle(
 
   try {
     context.abortSignal?.throwIfAborted()
-    response = await fetch(`${origin}${NEW_API_DASHBOARD_AUTH_REFRESH_PATH}`, {
-      credentials: "include",
-      method: "POST",
-      ...(context.abortSignal ? { signal: context.abortSignal } : {}),
-    })
+    response = await fetchDashboardRefresh(
+      `${origin}${NEW_API_DASHBOARD_AUTH_REFRESH_PATH}`,
+      context.abortSignal,
+    )
   } catch (error) {
     diagnostics?.record("refresh_failed", {
       reason: "network_error",

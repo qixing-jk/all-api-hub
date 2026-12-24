@@ -3625,6 +3625,94 @@ describe("apiTransport request helpers", () => {
     })
   }
 
+  it.each(["direct", "current-tab", "temp-window"] as const)(
+    "stops a superseded identity read at the last local %s dispatch",
+    async (route) => {
+      let current = true
+      const sent = vi.fn()
+      const handoff = {
+        success: true,
+        status: 200,
+        data: { success: true, data: 42 },
+      }
+      mockSendTabMessageWithRetry.mockImplementation(
+        async (_tab, _message, options) => {
+          current = false
+          await options.beforeSend?.()
+          sent()
+          return handoff
+        },
+      )
+      mockSendRuntimeMessage.mockResolvedValue(handoff)
+      server.use(
+        http.get(API_URL, () => {
+          if (route === "temp-window") {
+            current = false
+            return HttpResponse.json({}, { status: 403 })
+          }
+          sent()
+          return HttpResponse.json(handoff.data)
+        }),
+      )
+      await expect(
+        fetchApiData(
+          {
+            baseUrl: BASE_URL,
+            auth: { authType: AuthTypeEnum.Cookie },
+            protectionBypassExecution: backgroundProtectionBypassExecution,
+            isRequestCurrent: () => current,
+            ...(route === "current-tab"
+              ? {
+                  fetchContext: {
+                    kind: API_TRANSPORT_FETCH_CONTEXT_KINDS.CURRENT_TAB,
+                    tabId: 456,
+                    origin: "https://example.com",
+                  },
+                }
+              : {}),
+          },
+          {
+            endpoint: ENDPOINT,
+            ...(route === "direct"
+              ? {
+                  beforeDispatch: async () => {
+                    current = false
+                  },
+                }
+              : {}),
+          },
+        ),
+      ).rejects.toMatchObject({ name: "AbortError" })
+      expect(current).toBe(false)
+      expect(sent).not.toHaveBeenCalled()
+      expect(mockSendRuntimeMessage).not.toHaveBeenCalled()
+    },
+  )
+
+  it("can hand off a current draft without sending its local predicate", async () => {
+    mockSendRuntimeMessage.mockResolvedValueOnce({
+      success: true,
+      status: 200,
+      data: { success: true, data: 42 },
+    })
+    await expect(
+      fetchApiData(
+        {
+          baseUrl: BASE_URL,
+          auth: { authType: AuthTypeEnum.Cookie },
+          protectionBypassExecution: backgroundProtectionBypassExecution,
+          forceTempWindow: true,
+          isRequestCurrent: () => true,
+        },
+        { endpoint: ENDPOINT },
+      ),
+    ).resolves.toBe(42)
+    expect(mockSendRuntimeMessage).toHaveBeenCalledOnce()
+    expect(() =>
+      structuredClone(mockSendRuntimeMessage.mock.calls[0]),
+    ).not.toThrow()
+  })
+
   it("does not forward a saved read when a local endpoint guard would be lost", async () => {
     forceTempWindowRoute()
     const fingerprint = vi.fn(async () => "unused")

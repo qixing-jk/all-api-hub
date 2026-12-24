@@ -591,6 +591,8 @@ const _fetchApiWithMapper = async <T, TResult>(
     async ({
       options: dispatchedFetchOptions,
       beforeDispatch,
+      beforeLocalDispatch,
+      beforeHandoff,
       dispatch,
       onDispatch,
       onResponse,
@@ -711,6 +713,7 @@ const _fetchApiWithMapper = async <T, TResult>(
             protectionBypassExecution: execution,
             browserSessionFallback,
             beforeDispatch,
+            beforeHandoff,
             // Endpoint guards must still execute in the background that owns them.
             savedRead: options.beforeDispatch
               ? undefined
@@ -772,7 +775,9 @@ const _fetchApiWithMapper = async <T, TResult>(
           endpoint: options.endpoint,
           fetchOptions: dispatchedFetchOptions,
           responseType,
-          options: beforeDispatch ? { ...options, beforeDispatch } : options,
+          options: beforeLocalDispatch
+            ? { ...options, beforeDispatch: beforeLocalDispatch }
+            : options,
           onDispatch,
           onResponse,
         },
