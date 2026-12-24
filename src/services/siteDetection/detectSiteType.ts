@@ -382,6 +382,20 @@ const SHELL_API_STATUS_AUXILIARY_FIELDS = [
   "CustomAppList",
 ] as const
 
+/**
+ * Some branded consoles (e.g. SheApi) omit X-New-Api-Version. Match the
+ * combination of New API console settings, independent of feature enablement.
+ * https://github.com/QuantumNous/new-api/blob/669d774976369e986f03b6e24fff1042f6f94832/controller/misc.go
+ */
+function hasNewApiConsoleSettings(status: Record<string, unknown>): boolean {
+  return (
+    typeof status.HeaderNavModules === "string" &&
+    typeof status.SidebarModulesAdmin === "string" &&
+    typeof status.quota_display_type === "string" &&
+    typeof status.checkin_enabled === "boolean"
+  )
+}
+
 interface PublicSiteStatusSignals {
   /** Only an observed API response can replace a failed title lookup. */
   canRecoverTitle?: boolean
@@ -403,11 +417,9 @@ const NO_STATUS_SIGNALS: PublicSiteStatusSignals = {
 /**
  * Reads the public status signals used for site-type detection.
  *
- * Both signals come from one request to the New API-family status endpoint. The
- * endpoint is rooted at the origin, and an absent or unreachable status is not an
- * error: the caller keeps title detection. The caller's bypass context is
- * forwarded so a shielded deployment still answers; whether it applies is the
- * bypass policy's call.
+ * Each attempt reads all signals from the origin's New API-family status
+ * endpoint. Title detection still runs when the status is unavailable.
+ * The bypass policy decides whether to use the caller's bypass context.
  */
 async function fetchPublicSiteStatusSignals(
   url: string,
@@ -451,7 +463,9 @@ async function fetchPublicSiteStatusSignals(
     return {
       ...(systemName ? { systemName } : {}),
       canRecoverTitle: observedStatus,
-      identifiesNewApi: fallback.identifiesNewApi,
+      identifiesNewApi:
+        fallback.identifiesNewApi ||
+        (observedStatus && hasNewApiConsoleSettings(siteStatus)),
       identifiesRixApi: RIX_API_STATUS_SIGNATURE_FIELDS.some((field) =>
         Object.hasOwn(siteStatus, field),
       ),
@@ -645,7 +659,7 @@ async function classifyAccountSite(
   }
 
   const identifyingTextSiteType = matchFirstIdentifyingText(
-    // A version header identifies a protocol, not the fork named by its branding.
+    // Neither the version header nor console settings prove the operator's chosen brand.
     needsRecovery ? undefined : publicSiteStatus.systemName,
     "value" in title ? title.value : undefined,
   )

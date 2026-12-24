@@ -784,6 +784,144 @@ describe("detectSiteType", () => {
       })
     })
 
+    describe("New API consoles without a version header", () => {
+      const consoleSettings = {
+        HeaderNavModules: '{"home":true,"console":true}',
+        SidebarModulesAdmin: '{"console":{"enabled":true}}',
+        quota_display_type: "USD",
+        checkin_enabled: true,
+      }
+
+      it("recognizes SheApi without a version header or a user-id hint", async () => {
+        const origin = "https://yt.sheapi.top"
+        const headers = { "X-Oneapi-Request-Id": "request-id" }
+        server.use(
+          http.get(origin, () => HttpResponse.html("<title>SheApi</title>")),
+          http.get(origin + "/api/status", () =>
+            HttpResponse.json(
+              {
+                success: true,
+                data: {
+                  system_name: "SheApi",
+                  version: "",
+                  ...consoleSettings,
+                  checkin_captcha_enabled: true,
+                },
+              },
+              { headers },
+            ),
+          ),
+          http.get(origin + "/api/user/self", () =>
+            HttpResponse.json(
+              {
+                success: false,
+                code: "AUTH_UNAUTHORIZED",
+                message: "Unauthorized, invalid access token",
+              },
+              { status: 401, headers },
+            ),
+          ),
+        )
+        await expect(getAccountSiteType(origin)).resolves.toBe(
+          SITE_TYPES.NEW_API,
+        )
+      })
+
+      const portal = "https://example.com"
+      const servePortal = (title = "Portal", userError?: string) => [
+        http.get(portal, () => HttpResponse.html(`<title>${title}</title>`)),
+        http.get(portal + "/api/user/self", () =>
+          userError
+            ? HttpResponse.json(
+                { success: false, message: userError },
+                { status: 401 },
+              )
+            : HttpResponse.json({ success: true, data: { id: 7 } }),
+        ),
+      ]
+      const serveConsoleStatus = (overrides: Record<string, unknown> = {}) =>
+        http.get(portal + "/api/status", () =>
+          HttpResponse.json({
+            success: true,
+            data: { ...consoleSettings, ...overrides },
+          }),
+        )
+
+      it.each([
+        ["disabled check-in", { checkin_enabled: false }, SITE_TYPES.NEW_API],
+        ["invalid navigation", { HeaderNavModules: {} }, SITE_TYPES.UNKNOWN],
+        [
+          "missing sidebar",
+          { SidebarModulesAdmin: undefined },
+          SITE_TYPES.UNKNOWN,
+        ],
+        [
+          "missing quota display",
+          { quota_display_type: undefined },
+          SITE_TYPES.UNKNOWN,
+        ],
+        ["invalid switch", { checkin_enabled: "true" }, SITE_TYPES.UNKNOWN],
+        ["explicit One API", { system_name: "One API" }, SITE_TYPES.ONE_API],
+        ["known fork", { rix_version_message: "6.5.17" }, SITE_TYPES.RIX_API],
+      ] as const)(
+        "handles %s on another console",
+        async (_, overrides, expected) => {
+          server.use(...servePortal(), serveConsoleStatus(overrides))
+          await expect(getAccountSiteType(portal)).resolves.toBe(expected)
+        },
+      )
+
+      it("prefers an explicit HTML title over console settings", async () => {
+        server.use(...servePortal("One API"), serveConsoleStatus())
+        await expect(getAccountSiteType(portal)).resolves.toBe(
+          SITE_TYPES.ONE_API,
+        )
+      })
+
+      it("prefers a specific user header hint over console settings", async () => {
+        server.use(
+          ...servePortal("Portal", "Missing X-ModelFlare-User"),
+          serveConsoleStatus(),
+        )
+        await expect(getAccountSiteType(portal)).resolves.toBe(
+          SITE_TYPES.MODELFLARE,
+        )
+      })
+
+      it.each([
+        [200, false],
+        [503, true],
+      ] as const)(
+        "ignores settings on HTTP %i with success %s",
+        async (status, success) => {
+          server.use(
+            ...servePortal(),
+            http.get(portal + "/api/status", () =>
+              HttpResponse.json({ success, data: consoleSettings }, { status }),
+            ),
+          )
+          await expect(getAccountSiteType(portal)).resolves.toBe(
+            SITE_TYPES.UNKNOWN,
+          )
+        },
+      )
+
+      it("ignores console settings from a redirected origin", async () => {
+        server.use(
+          ...servePortal(),
+          http.get(portal + "/api/status", () =>
+            HttpResponse.redirect("https://other.example.com/status"),
+          ),
+          http.get("https://other.example.com/status", () =>
+            HttpResponse.json({ success: true, data: consoleSettings }),
+          ),
+        )
+        await expect(getAccountSiteType(portal)).resolves.toBe(
+          SITE_TYPES.UNKNOWN,
+        )
+      })
+    })
+
     describe("Fallback to API detection", () => {
       it.each([
         [200, "auth.not_logged_in", SITE_TYPES.NEW_API],
