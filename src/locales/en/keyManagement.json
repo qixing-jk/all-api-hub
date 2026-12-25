@@ -607,6 +607,8 @@
         "authenticationFailed": "Sign in again or update this account's credentials, then retry.",
         "error": "Follow the error details below, then retry.",
         "permissionDenied": "Use credentials that can view and manage keys, then retry.",
+        "rateLimited": "The site is rate limiting requests. Try again later.",
+        "rateLimitedUncertain": "The site rate-limited this request, but the change may have been applied. Refresh and verify before retrying.",
         "title": "Could not save key",
         "unavailable": "The service is temporarily unavailable. Try again shortly.",
         "uncertain": "The service may have applied this change. Refresh keys to confirm the current state before deciding whether to retry.",

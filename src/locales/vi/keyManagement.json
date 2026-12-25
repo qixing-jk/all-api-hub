@@ -595,6 +595,8 @@
         "authenticationFailed": "Đăng nhập lại hoặc cập nhật thông tin xác thực của tài khoản này, rồi thử lại.",
         "error": "Làm theo chi tiết lỗi rồi thử lại.",
         "permissionDenied": "Sử dụng thông tin xác thực có quyền xem và quản lý khóa, rồi thử lại.",
+        "rateLimited": "Trang web đang giới hạn tần suất yêu cầu. Vui lòng thử lại sau.",
+        "rateLimitedUncertain": "Trang web đã giới hạn yêu cầu này, nhưng thay đổi có thể đã được áp dụng. Hãy làm mới và kiểm tra trạng thái trước khi thử lại.",
         "title": "Không thể lưu khóa",
         "unavailable": "Dịch vụ tạm thời không khả dụng. Hãy thử lại sau.",
         "uncertain": "Dịch vụ có thể đã áp dụng thay đổi này. Hãy làm mới khóa để xác nhận trạng thái hiện tại trước khi quyết định có thử lại hay không.",

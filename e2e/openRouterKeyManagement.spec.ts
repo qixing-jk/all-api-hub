@@ -166,7 +166,7 @@ async function chooseOption(page: Page, trigger: Locator, optionText: string) {
   await option.click()
 }
 
-for (const status of [400, 409, 503]) {
+for (const status of [400, 409, 429, 503]) {
   test(`native key mutation handles ${status} through shared feedback`, async ({
     context,
     page,
@@ -191,6 +191,7 @@ for (const status of [400, 409, 503]) {
       writes += 1
       await route.fulfill({
         status,
+        headers: status === 429 ? { "Retry-After": "2" } : undefined,
         contentType: "application/json",
         body: JSON.stringify({
           error: { message: "Fixture key refusal", code: status },
@@ -231,8 +232,8 @@ for (const status of [400, 409, 503]) {
     await editor
       .getByTestId(KEY_MANAGEMENT_TEST_IDS.nativeEditorSubmitButton)
       .click()
-    if (status < 500) {
-      await expect(editor.getByText(/Fixture key refusal/)).toBeVisible()
+    if (status < 500 && status !== 429) {
+      await expect(page.getByText(/Fixture key refusal/)).toBeVisible()
       await expect(editor.getByLabel("Key name")).toHaveValue("Review failure")
       expect(listReads()).toBe(initialReads)
       await captureVisualViews({
@@ -244,10 +245,20 @@ for (const status of [400, 409, 503]) {
     } else {
       await expect(editor).toBeHidden()
       await expect.poll(listReads).toBeGreaterThan(initialReads)
-      const warning = page
-        .getByRole("status")
-        .filter({ hasText: "The service may have applied this change" })
+      const warning = page.getByRole("status").filter({
+        hasText:
+          status === 429
+            ? "The site rate-limited this request, but the change may have been applied. Refresh and verify before retrying."
+            : "The service may have applied this change",
+      })
       await expect(warning).toBeVisible()
+      if (status === 429)
+        await captureVisualViews({
+          page,
+          ready: warning,
+          id: "key-rate-limited-uncertain",
+          extensionDir,
+        })
       // A second user refresh must not clear the unresolved mutation warning.
       const readsBeforeRefresh = listReads()
       await page

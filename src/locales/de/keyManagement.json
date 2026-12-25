@@ -607,6 +607,8 @@
         "authenticationFailed": "Melden Sie sich erneut an oder aktualisieren Sie die Zugangsdaten dieses Kontos und versuchen Sie es erneut.",
         "error": "Befolgen Sie die Fehlerdetails unten und versuchen Sie es dann erneut.",
         "permissionDenied": "Verwenden Sie Zugangsdaten mit Berechtigung zum Anzeigen und Verwalten von Schlüsseln und versuchen Sie es erneut.",
+        "rateLimited": "Die Website begrenzt derzeit die Anfragerate. Versuchen Sie es später erneut.",
+        "rateLimitedUncertain": "Die Website hat diese Anfrage begrenzt, die Änderung könnte jedoch angewendet worden sein. Aktualisieren und prüfen Sie den Status, bevor Sie es erneut versuchen.",
         "title": "Schlüssel konnte nicht gespeichert werden",
         "unavailable": "Der Dienst ist vorübergehend nicht verfügbar. Versuchen Sie es in Kürze noch einmal.",
         "uncertain": "Der Dienst hat diese Änderung möglicherweise übernommen. Aktualisieren Sie die Schlüssel, um den aktuellen Status zu bestätigen, bevor Sie entscheiden, ob Sie es erneut versuchen.",

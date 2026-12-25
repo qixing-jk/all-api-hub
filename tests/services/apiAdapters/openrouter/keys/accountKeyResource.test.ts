@@ -706,7 +706,14 @@ describe("openRouterAccountKeyResources", () => {
 
       await expect(
         editor.submit({ ...editor.initialValues, name: "Created key" }),
-      ).rejects.toMatchObject({ failure: { code: expectedCode } })
+      ).rejects.toMatchObject({
+        failure: {
+          code: expectedCode,
+          ...(error instanceof ApiError && error.statusCode === 429
+            ? { rateLimited: true }
+            : {}),
+        },
+      })
       expect(createOpenRouterKey).toHaveBeenCalledTimes(1)
     },
   )
