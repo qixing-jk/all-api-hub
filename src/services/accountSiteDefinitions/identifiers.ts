@@ -82,6 +82,8 @@ export const LAOZHANG_HOSTNAMES = [
   "api-cf.laozhang.ai",
 ] as const
 
+export const STELLAISLE_ORIGIN = "https://token.stellaisle.com"
+
 export const AGENT_ROUTER_ORIGIN = "https://agentrouter.org"
 
 export const HANHEGUFEI_ORIGIN = "https://panel.hanhegufei.online"

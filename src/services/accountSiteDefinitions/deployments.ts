@@ -1,8 +1,16 @@
+import { tryParseHttpUrl } from "~/utils/core/urlParsing"
+
 import {
   AGENT_ROUTER_ORIGIN,
   QULINK_HOSTNAMES,
   SITE_TYPES,
+  STELLAISLE_ORIGIN,
 } from "./identifiers"
+
+/** Only this New API console has the verified /start calendar and verification flow. */
+export function isStellaisleDeployment(siteUrl: string | undefined): boolean {
+  return tryParseHttpUrl(siteUrl)?.origin === STELLAISLE_ORIGIN
+}
 
 /** Identify accounts using Qulink's points inventory within the New API family. */
 export function isQulinkSiteType(siteType: string): boolean {

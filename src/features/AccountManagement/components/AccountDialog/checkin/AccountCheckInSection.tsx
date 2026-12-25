@@ -143,11 +143,11 @@ export function AccountCheckInSection({
   }
   const inspection = inspectAccountCheckIn(selectionInput)
   const candidateMethodIds = inspection.choices.map((choice) => choice.methodId)
-  const loginMode = getCheckInAccountLoginMode(
+  const activeMethodId =
     inspection.selectionState.status === CHECK_IN_SELECTION_STATUSES.Selected
       ? inspection.selectionState.methodId
-      : undefined,
-  )
+      : undefined
+  const loginMode = getCheckInAccountLoginMode(activeMethodId, siteUrl)
   const loginNoticeCopy =
     loginMode === CHECK_IN_ACCOUNT_LOGIN_MODES.Session
       ? {
@@ -171,15 +171,11 @@ export function AccountCheckInSection({
     attentionMessage,
     description: methodDescription,
   } = getCheckInSelectionPresentation(t, inspection, checkIn.selection)
-  const hasSelectedMethod =
-    hasCandidates &&
-    inspection.selectionState.status === CHECK_IN_SELECTION_STATUSES.Selected
+  const hasSelectedMethod = hasCandidates && activeMethodId !== undefined
   const supportsWebAssist = supportsCheckInWebAssist(selectedMethodId, siteUrl)
-  const selectedStatus =
-    inspection.selectionState.status === CHECK_IN_SELECTION_STATUSES.Selected
-      ? checkIn.methodKnowledge.methods[inspection.selectionState.methodId]
-          ?.status
-      : undefined
+  const selectedStatus = activeMethodId
+    ? checkIn.methodKnowledge.methods[activeMethodId]?.status
+    : undefined
   const isSelectedMethodDisabled =
     selectedStatus?.outcome === CHECK_IN_METHOD_STATUS_OUTCOMES.Known &&
     selectedStatus.availability === CHECK_IN_METHOD_AVAILABILITIES.Disabled

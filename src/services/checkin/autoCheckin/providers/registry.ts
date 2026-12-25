@@ -14,6 +14,7 @@ import {
   AGENT_ROUTER_ORIGINS,
   ANYROUTER_CONSOLE,
   isQulinkBaseUrl,
+  isStellaisleDeployment,
 } from "~/services/accountSiteDefinitions/deployments"
 import {
   HANHEGUFEI_CHECK_IN_PAGE_PATH,
@@ -1436,8 +1437,30 @@ export function supportsCheckInStatusReadback(
   )
 }
 
-/** Qulink uses a points API even though it shares the New API method ID. */
+/** On this console the user handles both login and verification on the site. */
+function requiresManualCheckInPage(
+  methodId: string | null | undefined,
+  siteUrl?: string,
+) {
+  return (
+    methodId === AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn &&
+    isStellaisleDeployment(siteUrl)
+  )
+}
+
+/** A user can open a verification page even when the extension cannot assist there. */
 export function supportsCheckInWebAssist(
+  methodId: string | null | undefined,
+  siteUrl?: string,
+): boolean {
+  return (
+    supportsManualCheckInRecovery(methodId, siteUrl) &&
+    !requiresManualCheckInPage(methodId, siteUrl)
+  )
+}
+
+/** Qulink uses a points API even though it shares the New API method ID. */
+export function supportsManualCheckInRecovery(
   methodId: string | null | undefined,
   siteUrl?: string,
 ): boolean {
@@ -1470,7 +1493,9 @@ export function supportsCheckInRouteOverride(
 /** Returns how a selected check-in method uses the account's login configuration. */
 export function getCheckInAccountLoginMode(
   methodId: string | null | undefined,
+  siteUrl?: string,
 ) {
+  if (requiresManualCheckInPage(methodId, siteUrl)) return undefined
   if (!isCheckInMethodId(methodId)) return undefined
   const definition: AutoCheckinMethodDefinition =
     AUTO_CHECKIN_METHOD_DEFINITIONS[methodId]

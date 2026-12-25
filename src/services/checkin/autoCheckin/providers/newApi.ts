@@ -8,6 +8,7 @@ import {
   isAccountLoginConfigured,
   resolveAccountLogin,
 } from "~/services/accountLogin/configCodec"
+import { isStellaisleDeployment } from "~/services/accountSiteDefinitions/deployments"
 import type {
   NewApiCheckInRecord,
   NewApiCheckInResponse,
@@ -367,15 +368,47 @@ function createDailyClaimRecovery(
   }
 }
 
-/**
- * Provider entry: execute check-in directly and normalize the response.
- */
+/** Scope the shared provider's login and revalidation policies to this deployment. */
+function isStellaisleCheckIn(account: SiteAccount) {
+  return isStellaisleDeployment(account.site_url)
+}
+
+/** Only the website can verify the user and submit this claim. */
+async function handOffStellaisleCheckIn(
+  account: SiteAccount,
+  proof: AutoCheckinProviderContext["statusProof"],
+): Promise<CheckinResult> {
+  if (!proof?.requiresManualVerification)
+    return {
+      status: CHECKIN_RESULT_STATUS.SKIPPED,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE,
+    }
+  return withCheckInConfirmation(
+    account,
+    {
+      status: CHECKIN_RESULT_STATUS.FAILED,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+      messageKey:
+        AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS.checkinVerificationRequired,
+      messageParams: {
+        checkInUrl: (await resolveCheckInUrl(account)) ?? account.site_url,
+      },
+    },
+    // Nothing was submitted. A later positive read belongs to the website,
+    // and can only establish "already checked" on the next run.
+    { kind: CHECK_IN_CONFIRMATION_KINDS.NotRequired },
+  )
+}
+
+/** Route deployment-specific check-ins before attempting the generic claim. */
 async function checkinNewApi(
   account: SiteAccount,
   context: AutoCheckinProviderContext,
 ): Promise<CheckinResult> {
   if (isQulinkCheckInAccount(account))
     return performQulinkCheckIn(account, context)
+  if (isStellaisleCheckIn(account))
+    return handOffStellaisleCheckIn(account, context.statusProof)
 
   const tempWindowRequestSource = normalizeTempWindowRequestSource(
     context.tempWindowRequestSource,
@@ -697,7 +730,11 @@ function getReadiness(account: SiteAccount) {
 
   const authType = getEffectiveAuthType(account)
   const login = resolveAccountLogin(account)
-  if (login && isAccountLoginConfigured(login, getAccountLoginMethods(account)))
+  if (
+    !isStellaisleCheckIn(account) &&
+    login &&
+    isAccountLoginConfigured(login, getAccountLoginMethods(account))
+  )
     return { ready: true } as const
 
   if (authType === AuthTypeEnum.AccessToken) {
@@ -779,7 +816,9 @@ function classifyStatusError(error: unknown) {
 
 export const newApiProvider: AutoCheckinProvider = {
   requiresAuthoritativeStatusBeforeMutation: true,
-  ownsStatusAdmission: (account) => Boolean(resolveAccountLogin(account)),
+  revalidateDisabledStatusOnRun: isStellaisleCheckIn,
+  ownsStatusAdmission: (account) =>
+    !isStellaisleCheckIn(account) && Boolean(resolveAccountLogin(account)),
   supportsRouteOverride: true,
   canonicalRoutePath: AUTO_CHECKIN_USER_CHECKIN_ENDPOINT,
   probeRouteOverride: ({ account, path, signal }) =>

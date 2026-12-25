@@ -22,7 +22,10 @@ import { ProtectionBypassHistoryLink } from "~/features/ProtectionBypass/compone
 import { cn } from "~/lib/utils"
 import { resolveSelectedCheckInMethod } from "~/services/checkin/autoCheckin/discovery/inspection"
 import { isAgentRouterAuthorizationFailure } from "~/services/checkin/autoCheckin/execution/resultPolicy"
-import { supportsCheckInWebAssist } from "~/services/checkin/autoCheckin/providers/registry"
+import {
+  supportsCheckInWebAssist,
+  supportsManualCheckInRecovery,
+} from "~/services/checkin/autoCheckin/providers/registry"
 import type { SiteTypeMismatch } from "~/services/siteDetection/siteTypeMismatch"
 import type { CurrencyType, DisplaySiteData } from "~/types"
 import {
@@ -71,9 +74,10 @@ export default function ResultsTableRow({
     result.reasonCode ===
       AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED &&
     account !== undefined &&
-    supportsCheckInWebAssist(result.methodId, account.baseUrl)
+    supportsManualCheckInRecovery(result.methodId, account.baseUrl)
   const shouldRecommendWebAssist =
     offerManualRecovery &&
+    supportsCheckInWebAssist(result.methodId, account.baseUrl) &&
     result.status === CHECKIN_RESULT_STATUS.FAILED &&
     troubleshootingHintKey !==
       AUTO_CHECKIN_TROUBLESHOOTING_HINT_KEYS.oauthVerification &&

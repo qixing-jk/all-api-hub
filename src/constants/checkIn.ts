@@ -153,6 +153,7 @@ export const CHECK_IN_CAMPAIGN_END_MESSAGES = {
 
 /** Localizable explanations accepted from saved check-in status. */
 export const CHECK_IN_AVAILABILITY_MESSAGE_KEYS = {
+  MonthlyRechargeRequired: "autoCheckin:methods.stellaisle.monthlyRecharge",
   HanhegufeiHold: "autoCheckin:methods.hanhegufei.hold",
   HanhegufeiMigration: "autoCheckin:methods.hanhegufei.migration",
   HanhegufeiIneligible: "autoCheckin:methods.hanhegufei.ineligible",

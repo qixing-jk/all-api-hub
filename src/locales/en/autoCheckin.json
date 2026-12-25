@@ -254,6 +254,9 @@
       "xishuApi": "Xishu API",
       "ybo": "YBO"
     },
+    "stellaisle": {
+      "monthlyRecharge": "This site requires a top-up of any amount this month to unlock daily check-in."
+    },
     "vcGift": {
       "description": "Rewards go to the gift wallet for eligible groups only. They cannot be withdrawn or transferred. If security verification is required, check in on the site dashboard."
     },

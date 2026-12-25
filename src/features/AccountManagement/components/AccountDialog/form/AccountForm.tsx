@@ -362,6 +362,7 @@ export default function AccountForm({
   const usesLoginCheckIn = Boolean(
     getCheckInAccountLoginMode(
       resolveSelectedCheckInMethod({ config: checkIn, siteType, siteUrl }),
+      siteUrl,
     ) && loginMethods.length,
   )
   const usesAccountLogin =
