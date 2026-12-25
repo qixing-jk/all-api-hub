@@ -23,9 +23,13 @@
     "loadFailed": "加载失败",
     "loading": "加载中",
     "models": "{{count}} 个模型",
+    "noMatches": "未找到匹配的错误",
     "only": "仅看 {{name}}",
     "partialLoadFailed": "部分加载",
     "partialLoadFailedReason": "部分密钥加载失败。首个原因：{{reason}}",
+    "scrollLeft": "向左滚动账号",
+    "scrollRight": "向右滚动账号",
+    "searchErrors": "搜索账号或错误原因",
     "title": "渠道信息",
     "unavailableAccounts": "未能加载模型 · {{count}}",
     "unsupported": "暂未适配"
@@ -679,6 +683,7 @@
     "allAccountsDescription": "以下账号的实际可用模型范围尚未确认，当前列出站点完整模型目录。部分模型可能无法通过这些账号调用，请以账号权限和实际验证结果为准。",
     "badge": "站点完整目录",
     "description": "未能确认该账号的实际可用模型范围，当前显示站点完整模型目录。部分模型可能无法通过此账号调用，请以站点账号权限和实际验证结果为准。",
+    "summary": "完整目录 · {{total}} · 可用性未确认",
     "title": "已回退到站点完整模型目录"
   },
   "providerGroup": {

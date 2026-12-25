@@ -23,9 +23,13 @@
     "loadFailed": "Tải thất bại",
     "loading": "Đang tải",
     "models_other": "{{count}} mô hình",
+    "noMatches": "Không có lỗi phù hợp",
     "only": "Chỉ {{name}}",
     "partialLoadFailed": "Tải một phần",
     "partialLoadFailedReason": "Một số khóa tải thất bại. Lỗi đầu tiên: {{reason}}",
+    "scrollLeft": "Cuộn tài khoản sang trái",
+    "scrollRight": "Cuộn tài khoản sang phải",
+    "searchErrors": "Tìm theo tài khoản hoặc thông báo lỗi",
     "title": "Tài khoản",
     "unavailableAccounts_other": "Không tải được mô hình · {{count}}",
     "unsupported": "chưa hỗ trợ"
@@ -681,6 +685,7 @@
     "allAccountsDescription": "Chưa xác nhận phạm vi mô hình mà các tài khoản bên dưới có thể sử dụng. Hiện đang hiển thị toàn bộ danh mục mô hình của trang; một số mô hình có thể không gọi được bằng các tài khoản này. Hãy kiểm tra quyền tài khoản và kết quả xác minh.",
     "badge": "Toàn bộ danh mục của trang",
     "description": "Chưa thể xác nhận phạm vi mô hình thực sự khả dụng của tài khoản này, nên toàn bộ danh mục mô hình của nhà cung cấp đang được hiển thị. Một số mô hình có thể không gọi được bằng tài khoản này; hãy lấy quyền của tài khoản trên trang và kết quả xác minh thực tế làm nguồn xác thực cuối cùng.",
+    "summary": "Toàn bộ danh mục · {{total}} · Chưa xác nhận quyền truy cập",
     "title": "Đã chuyển về toàn bộ danh mục mô hình của nhà cung cấp"
   },
   "providerGroup": {

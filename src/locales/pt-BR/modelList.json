@@ -27,9 +27,13 @@
     "models_one": "{{count}} modelo",
     "models_many": "{{count}} modelos",
     "models_other": "{{count}} modelos",
+    "noMatches": "Nenhum erro encontrado",
     "only": "Só {{name}}",
     "partialLoadFailed": "parcial",
     "partialLoadFailedReason": "Falha ao carregar algumas chaves. Primeira falha: {{reason}}",
+    "scrollLeft": "Rolar contas para a esquerda",
+    "scrollRight": "Rolar contas para a direita",
+    "searchErrors": "Pesquisar por conta ou mensagem de erro",
     "title": "Contas",
     "unavailableAccounts_one": "Modelos indisponíveis · {{count}}",
     "unavailableAccounts_many": "Modelos indisponíveis · {{count}}",
@@ -712,6 +716,7 @@
     "allAccountsDescription": "O acesso aos modelos das contas abaixo não foi confirmado. Os catálogos completos dos sites são exibidos; alguns modelos podem não estar disponíveis para essas contas. Confira as permissões das contas e os resultados da verificação.",
     "badge": "Catálogo completo do site",
     "description": "Não foi possível confirmar o conjunto de modelos realmente disponível para esta conta, por isso o catálogo completo do provedor é exibido. Alguns modelos talvez não possam ser usados por esta conta; considere as permissões da conta no site e os resultados de verificações reais como a fonte definitiva.",
+    "summary": "Catálogo completo · {{total}} · Acesso não confirmado",
     "title": "Usando o catálogo completo de modelos do provedor"
   },
   "providerGroup": {

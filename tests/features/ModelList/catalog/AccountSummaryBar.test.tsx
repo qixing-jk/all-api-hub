@@ -17,6 +17,120 @@ vi.mock("react-i18next", async (importOriginal) => {
 })
 
 describe("AccountSummaryBar", () => {
+  it("keeps the full catalog warning visible and opens one source detail at a time", async () => {
+    const user = userEvent.setup()
+    const select = vi.fn()
+    render(
+      <AccountSummaryBar
+        items={[
+          { accountId: "ok", name: "Working", count: 2 },
+          {
+            accountId: "failed",
+            name: "Failed",
+            count: 0,
+            hasData: false,
+            errorType: MODEL_LIST_ACCOUNT_ERROR_TYPES.LOAD_FAILED,
+            errorMessage: "Denied",
+          },
+        ]}
+        fallbackAccounts={[{ id: "unknown", name: "Unconfirmed" }]}
+        onAccountClick={select}
+      />,
+    )
+    const catalog = screen.getByRole("button", {
+      name: /providerCatalogFallbackNotice.summary/,
+    })
+    const failed = screen.getByRole("button", {
+      name: "accountSummary.unavailableAccounts",
+    })
+    expect(catalog).toHaveAttribute("aria-expanded", "false")
+    expect(screen.queryByText("Unconfirmed")).toBeNull()
+    await user.click(failed)
+    expect(screen.getByText("Denied")).toBeVisible()
+    await user.click(catalog)
+    expect(screen.queryByText("Denied")).toBeNull()
+    expect(
+      screen.getByText("providerCatalogFallbackNotice.allAccountsDescription"),
+    ).toBeVisible()
+    await user.click(screen.getByRole("button", { name: "Unconfirmed" }))
+    expect(select).toHaveBeenCalledWith("unknown")
+    await user.click(failed)
+    expect(screen.queryByText("Unconfirmed")).toBeNull()
+    expect(catalog).toHaveAttribute("aria-expanded", "false")
+  })
+
+  it("identifies a selected full catalog without claiming zero usable models", () => {
+    render(
+      <AccountSummaryBar
+        items={[
+          {
+            accountId: "unknown",
+            name: "Unconfirmed",
+            count: 0,
+            hasData: true,
+          },
+        ]}
+        fallbackAccounts={[{ id: "unknown", name: "Unconfirmed" }]}
+        activeAccountIds={["unknown"]}
+      />,
+    )
+    const account = screen.getByRole("button", { pressed: true })
+    expect(account).toHaveAccessibleName(
+      "Unconfirmed providerCatalogFallbackNotice.badge",
+    )
+    expect(account).not.toHaveTextContent("0")
+  })
+
+  it("finds a failed account by name or reason without narrowing the retry scope", async () => {
+    const user = userEvent.setup()
+    const retry = vi.fn()
+    const unavailable = {
+      count: 0,
+      hasData: false,
+      errorType: MODEL_LIST_ACCOUNT_ERROR_TYPES.LOAD_FAILED,
+    }
+    render(
+      <AccountSummaryBar
+        onRetry={retry}
+        items={[
+          { accountId: "ok", name: "Working", count: 1 },
+          {
+            ...unavailable,
+            accountId: "a",
+            name: "Alpha",
+            errorMessage: "Denied",
+          },
+          {
+            ...unavailable,
+            accountId: "b",
+            name: "Beta",
+            errorMessage: "Timeout",
+          },
+        ]}
+      />,
+    )
+    await user.click(
+      screen.getByRole("button", {
+        name: "accountSummary.unavailableAccounts",
+      }),
+    )
+    const search = screen.getByRole("searchbox", {
+      name: "accountSummary.searchErrors",
+    })
+    await user.type(search, "ALP")
+    expect(screen.getByText("Denied")).toBeVisible()
+    expect(screen.queryByText("Timeout")).toBeNull()
+    await user.clear(search)
+    await user.type(search, "time")
+    expect(screen.getByText("Beta")).toBeVisible()
+    await user.type(search, "xyz")
+    expect(screen.getByText("accountSummary.noMatches")).toBeVisible()
+    await user.click(
+      screen.getByRole("button", { name: "common:actions.retry" }),
+    )
+    expect(retry).toHaveBeenCalledExactlyOnceWith()
+  })
+
   it("renders multiple active account badges and forwards click ids", async () => {
     const user = userEvent.setup()
     const onAccountClick = vi.fn()
