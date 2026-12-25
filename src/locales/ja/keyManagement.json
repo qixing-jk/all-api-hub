@@ -847,7 +847,7 @@
   "noMatchingKeysAccountDescription": "選択したアカウントに一致するキーはありません。",
   "noMatchingKeysAccountFilter": "アカウント",
   "noMatchingKeysFilters": "絞り込み",
-  "noMatchingKeysSearchDescription": "キー名、完全なキー、またはカードに表示される先頭・末尾などの見える部分で検索してください。",
+  "noMatchingKeysSearchDescription": "キー名、キー全体、またはキーの一部で検索するか、絞り込み条件を確認してください。",
   "noMatchingKeysStatusDescription": "選択したステータスに一致するキーはありません。",
   "oneTimeKey": {
     "closeConfirm": {
@@ -1183,7 +1183,12 @@
     "waiting": "最初の確認結果を待っています…"
   },
   "resetStatusFilter": "ステータスをリセット",
-  "searchPlaceholder": "名前、完全なキー、見える前後の文字で検索...",
+  "searchAllKeys": "すべてのキーを検索",
+  "searchAllKeysDescription": "現在の絞り込み範囲で未確認のキーをサイトから取得し、キーの一部でもローカルで照合できます。",
+  "searchChecking": "サイトから完全なキーを取得し、ローカルで照合しています…",
+  "searchIncomplete": "一部のキーを確認できませんでした。先頭や末尾だけが一致する候補が含まれる場合があります。",
+  "searchPlaceholder": "名前、キー全体、またはキーの一部を検索…",
+  "searchRetryUnchecked": "未確認のキーを再確認",
   "selectAccount": "アカウントを選択",
   "selectAccountToContinue": "上のアカウントを選択してから、キーの確認または作成を行ってください。",
   "serviceCredential": {

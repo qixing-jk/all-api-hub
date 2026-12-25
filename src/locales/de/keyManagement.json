@@ -860,7 +860,7 @@
   "noMatchingKeysAccountDescription": "Keine Schlüssel entsprechen den ausgewählten Konten.",
   "noMatchingKeysAccountFilter": "Konto",
   "noMatchingKeysFilters": "Filter",
-  "noMatchingKeysSearchDescription": "Suchen Sie nach dem Schlüsselnamen, dem vollständigen Schlüssel oder einem sichtbaren Präfix oder Suffix auf der Karte.",
+  "noMatchingKeysSearchDescription": "Suchen Sie nach dem Namen, dem vollständigen Schlüssel oder einem Teil davon. Prüfen Sie auch die aktiven Filter.",
   "noMatchingKeysStatusDescription": "Keine Schlüssel entsprechen dem ausgewählten Schlüsselstatus.",
   "oneTimeKey": {
     "closeConfirm": {
@@ -1210,7 +1210,12 @@
     "waiting": "Warten auf das erste Ergebnis…"
   },
   "resetStatusFilter": "Statusfilter zurücksetzen",
-  "searchPlaceholder": "Namen, vollständige Schlüssel oder sichtbare Präfixe/Suffixe suchen...",
+  "searchAllKeys": "Alle Schlüssel durchsuchen",
+  "searchAllKeysDescription": "Die noch ungeprüften Schlüssel der aktuellen Auswahl von der Website abrufen und lokal nach einem beliebigen Teil suchen.",
+  "searchChecking": "Vollständige Schlüssel werden von der Website abgerufen und lokal geprüft…",
+  "searchIncomplete": "Einige Schlüssel konnten nicht geprüft werden. Die Ergebnisse können Treffer enthalten, bei denen nur die sichtbaren Teile übereinstimmen.",
+  "searchPlaceholder": "Namen, ganze Schlüssel oder Teile davon suchen…",
+  "searchRetryUnchecked": "Ungeprüfte Schlüssel erneut prüfen",
   "selectAccount": "Konto auswählen",
   "selectAccountToContinue": "Wählen Sie oben ein Konto aus, bevor Sie Schlüssel anzeigen oder erstellen.",
   "serviceCredential": {

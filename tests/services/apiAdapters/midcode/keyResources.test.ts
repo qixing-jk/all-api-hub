@@ -486,6 +486,20 @@ describe("MidCode key resources", () => {
     ).resolves.toMatchObject({ kind: "resolved", secret: "b".repeat(64) })
   })
 
+  it("reports the current read permission even if the key ID has not changed", async () => {
+    mockKeys([{}])
+    const collection = await openCollection()
+    const readable = (await collection.list()).items[0]!
+    expect(readable.runtimeSecret).toBe(wireRow.raw_key)
+    expect(readable.runtimeKey?.secretAvailable).toBe(true)
+
+    mockKeys([{ viewable: false, raw_key: "" }])
+    const restricted = (await collection.list()).items[0]!
+    expect(restricted.ref).toEqual(readable.ref)
+    expect(restricted.runtimeSecret).toBeUndefined()
+    expect(restricted.runtimeKey?.secretAvailable).toBe(false)
+  })
+
   it("does not offer a non-viewable key as a runtime credential", async () => {
     mockKeys([{ viewable: false, raw_key: "" }])
     expect(await (await openSession()).runtimeKey!.resolve(ref)).toMatchObject({

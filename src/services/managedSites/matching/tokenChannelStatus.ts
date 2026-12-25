@@ -313,6 +313,7 @@ export async function getManagedSiteTokenChannelStatus(
         runtimeKey.account,
         runtimeKey,
         {
+          shareInventoryRead: true,
           protectionBypassExecution: params.protectionBypassExecution,
           abortSignal: params.signal,
           requestScheduling: params.requestScheduling,

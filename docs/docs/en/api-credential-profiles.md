@@ -19,7 +19,7 @@ The complete API key is stored in the extension's local storage. Masking in the 
 ## Feature Overview
 
 - **Credential Library Management**: Store name, `Base URL`, API key, tags, and notes without relying on a site account.
-- **Search and Filter**: Supports filtering by name, `Base URL`, tags, notes, source page, and API type.
+- **Search and Filter** by name, `Base URL`, tags, notes, source page, API type, or any part of an API key. Key searches run locally.
 - **Allowance and Usage Overview**: View balance, remaining quota windows, reset countdowns, today's usage, today's requests, available models, last refresh time, and health status when the endpoint provides that data.
 - **API Testing**: Supports verifying API availability and separately testing CLI compatibility.
 - **Model Integration**: Directly open the current credentials in the model list to view the model catalog and verification results.

@@ -12,6 +12,7 @@ import { AssociateApiCredentialProfileDialog } from "~/features/KeyManagement/as
 import { AccountSelectorPanel } from "~/features/KeyManagement/inventory/AccountSelectorPanel"
 import { AccountSummaryBar } from "~/features/KeyManagement/inventory/AccountSummaryBar"
 import { KeyInventoryCountSummary } from "~/features/KeyManagement/inventory/KeyInventoryCountSummary"
+import { KeySearchStatus } from "~/features/KeyManagement/inventory/KeySearchStatus"
 import { TokenList } from "~/features/KeyManagement/inventory/TokenList"
 import { TokenSearchBar } from "~/features/KeyManagement/inventory/TokenSearchBar"
 import { LinkedChannelCleanupPending } from "~/features/KeyManagement/managedSite/LinkedChannelCleanup"
@@ -122,6 +123,7 @@ export default function KeyManagement(props: {
     getProfileForLocator,
     allNativeRows,
     nativeRows,
+    secretSearch,
     combinedAccountSummaryItems,
     combinedFailedAccounts,
     combinedTokenLoadProgress,
@@ -364,7 +366,10 @@ export default function KeyManagement(props: {
         <KeyInventoryCountSummary counts={aggregateCounts} />
       ) : null}
 
+      <KeySearchStatus {...secretSearch} />
       <TokenList
+        searchPending={secretSearch.pending}
+        onSearchAllKeys={secretSearch.onSearchAllKeys}
         isLoading={isLoading}
         searchTerm={searchTerm}
         onClearSearch={() => handleSearchTermChange("")}

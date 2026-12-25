@@ -29,6 +29,7 @@ export class AccountRuntimeKeySecretUnavailableError extends Error {
   constructor(
     readonly reason: string,
     readonly recoveryHint?: ResourceFailure["recoveryHint"],
+    readonly rateLimited = false,
   ) {
     super(`account_runtime_key_secret_unavailable:${reason}`)
     this.name = "AccountRuntimeKeySecretUnavailableError"

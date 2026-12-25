@@ -258,7 +258,7 @@ export function AssociateApiCredentialProfileDialog({
                 "apiCredentialProfiles:association.profilePlaceholder",
               )}
               searchPlaceholder={t(
-                "apiCredentialProfiles:controls.searchPlaceholder",
+                "apiCredentialProfiles:association.profileSearchPlaceholder",
               )}
             />
             {selectedProfileMatch ? (

@@ -301,9 +301,7 @@ test("renders stale native costs, exact decimals and captured quota scales in cr
   )
   await waitForExtensionRoot(page)
   for (const entry of entries) {
-    await page
-      .getByPlaceholder("Search by name, base URL, tag, source page, or notes")
-      .fill(entry.id)
+    await page.getByPlaceholder(/name, base URL/).fill(entry.id)
     const row = page.getByTestId(getApiCredentialProfileRowTestId(entry.id))
     const toggle = row.getByTestId(
       API_CREDENTIAL_PROFILES_TEST_IDS.telemetryToggle,

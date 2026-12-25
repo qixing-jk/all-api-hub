@@ -18,7 +18,9 @@ import {
 } from "~/features/KeyManagement/resources/workflows/accountKeyResourceWorkflowSupport"
 import type { AccountKeyResourceEditorStateOwner } from "~/features/KeyManagement/resources/workflows/useAccountKeyResourceEditorState"
 import type { AccountKeyResourceRequestLifecycle } from "~/features/KeyManagement/resources/workflows/useAccountKeyResourceRequestLifecycle"
+import { accountRuntimeKeySecretCache } from "~/services/accounts/keys/accountRuntimeKeySecretCache"
 import {
+  ACCOUNT_KEY_RESOURCE_EDIT_ACTIONS,
   ACCOUNT_KEY_RESOURCE_FAILURE_CODES,
   type AccountKeyEditorSubmitResult,
   type AccountKeyResourceEditor,
@@ -140,6 +142,14 @@ export function useAccountKeyEditorSubmission({
       const run = (async () =>
         nativeEditor.submit(values, { signal: controller.signal }))()
         .then(async (result) => {
+          // A rotation can retain the same resource ID and visible edges.
+          if (
+            result.facts &&
+            (nativeEditor.action === ACCOUNT_KEY_RESOURCE_EDIT_ACTIONS.Rotate ||
+              result.createdSecret ||
+              state.mode === editorModes.Create)
+          )
+            accountRuntimeKeySecretCache.invalidate(result.facts.ref)
           if (version !== requests.version() || !submission.isCurrent()) {
             requireFreshRead(boundary)
           } else {

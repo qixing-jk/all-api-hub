@@ -206,7 +206,7 @@ for (const count of [10, 100]) {
           page.getByText("1/100 eligible keys selected", { exact: true }),
         ).toBeVisible()
         const search = page.getByPlaceholder(
-          "Search names, full keys, or visible key prefixes/suffixes...",
+          "Search names, full keys, or key fragments…",
         )
         await search.fill("does-not-exist")
         await expect(

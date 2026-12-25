@@ -11,6 +11,7 @@ import {
   BANANAROUTER_KEY_EDITOR_FIELDS as fields,
 } from "~/services/apiAdapters/bananarouter/keyResourceFields"
 import { bananaRouterKeyResources } from "~/services/apiAdapters/bananarouter/keyResources"
+import { ACCOUNT_KEY_RUNTIME_KEY_RESOLUTION_KINDS } from "~/services/apiAdapters/contracts/accountKeyResource"
 import {
   BANANAROUTER_ENDPOINTS,
   BANANAROUTER_KEY_STATUSES,
@@ -217,11 +218,28 @@ describe("BananaRouter key resources", () => {
     ])
     expect((await session.resolveDefaultScope()).scopeKey).toBe("account")
     await expect(session.runtimeKey!.resolve(ref)).resolves.toMatchObject({
-      kind: "unavailable",
+      kind: ACCOUNT_KEY_RUNTIME_KEY_RESOLUTION_KINDS.Unavailable,
       failure: { code: "unavailable" },
     })
     await (await session.openCollection("account")).delete(ref)
     expect(remove).toHaveBeenCalledTimes(1)
+  })
+
+  it("returns a preflight 429 as a rate-limited reveal failure", async () => {
+    const session = await openSession([
+      http.get(`${origin}${BANANAROUTER_ENDPOINTS.Tokens}`, ({ request }) =>
+        new URL(request.url).searchParams.get("page") === "1"
+          ? HttpResponse.json(
+              { message: "slow down" },
+              { status: 429, headers: { "Retry-After": "1" } },
+            )
+          : HttpResponse.json({ items: [], total: 0 }),
+      ),
+    ])
+    await expect(session.runtimeKey!.resolve(ref)).resolves.toMatchObject({
+      kind: ACCOUNT_KEY_RUNTIME_KEY_RESOLUTION_KINDS.Unavailable,
+      failure: { rateLimited: true },
+    })
   })
 
   it("keeps route identifiers when the console omits display labels", () => {
@@ -424,7 +442,7 @@ describe("BananaRouter key resources", () => {
       ),
     ])
     await expect(session.runtimeKey!.resolve(ref)).resolves.toMatchObject({
-      kind: "unavailable",
+      kind: ACCOUNT_KEY_RUNTIME_KEY_RESOLUTION_KINDS.Unavailable,
       failure: {
         code: "unavailable",
         message: "secret unavailable",
@@ -450,7 +468,7 @@ describe("BananaRouter key resources", () => {
         ),
       ])
       await expect(session.runtimeKey!.resolve(ref)).resolves.toMatchObject({
-        kind: "unavailable",
+        kind: ACCOUNT_KEY_RUNTIME_KEY_RESOLUTION_KINDS.Unavailable,
         failure: { code, message, upstreamCode },
       })
     },

@@ -45,6 +45,7 @@ import {
 import {
   API_CREDENTIAL_PROFILES_CONFIG_VERSION,
   type ApiCredentialProfile,
+  type ApiCredentialProfileLink,
 } from "~/types/apiCredentialProfiles"
 import type {
   AutoCheckinStatus,
@@ -613,6 +614,7 @@ export function createStoredApiCredentialProfile(
 export async function seedApiCredentialProfiles(
   serviceWorker: Worker,
   profiles: ApiCredentialProfile[],
+  links?: ApiCredentialProfileLink[],
 ) {
   await setPlasmoStorageValue(
     serviceWorker,
@@ -620,6 +622,7 @@ export async function seedApiCredentialProfiles(
     {
       version: API_CREDENTIAL_PROFILES_CONFIG_VERSION,
       profiles,
+      ...(links ? { links } : {}),
       lastUpdated: Date.now(),
     },
     { lock: STORAGE_LOCKS.API_CREDENTIAL_PROFILES },
@@ -728,6 +731,32 @@ export async function waitForExtensionPage(
     for (const [page, listener] of navigationListeners) {
       page.off("framenavigated", listener)
     }
+  }
+}
+
+/** Default synthetic New API row for key-management workflows. */
+export function createStubApiToken(
+  overrides: Partial<NewApiToken> = {},
+): NewApiToken {
+  const nowSeconds = Math.floor(Date.now() / 1000)
+
+  return {
+    id: 1,
+    user_id: 1,
+    key: "sk-existing-token",
+    status: 1,
+    name: "Existing Key",
+    created_time: nowSeconds,
+    accessed_time: nowSeconds,
+    expired_time: -1,
+    remain_quota: -1,
+    unlimited_quota: true,
+    model_limits_enabled: false,
+    model_limits: "",
+    allow_ips: "",
+    used_quota: 0,
+    group: "default",
+    ...overrides,
   }
 }
 

@@ -31,6 +31,12 @@ const {
   mockResolveApiTokenKey: vi.fn(),
   mockSyncResolvedApiTokenKeyCache: vi.fn(),
 }))
+const mockLogger = vi.hoisted(() => ({
+  debug: vi.fn(),
+  error: vi.fn(),
+  info: vi.fn(),
+  warn: vi.fn(),
+}))
 
 vi.mock("~/services/accountTokens/tokenKeyResolver", () => ({
   invalidateResolvedApiTokenKeyCache: mockInvalidateResolvedApiTokenKeyCache,
@@ -49,12 +55,7 @@ vi.mock("~/services/apiService/newApiFamily/request", () => ({
 }))
 
 vi.mock("~/utils/core/logger", () => ({
-  createLogger: vi.fn(() => ({
-    debug: vi.fn(),
-    error: vi.fn(),
-    info: vi.fn(),
-    warn: vi.fn(),
-  })),
+  createLogger: vi.fn(() => mockLogger),
 }))
 
 describe("newApiFamily keyManagement", () => {
@@ -605,6 +606,26 @@ describe("newApiFamily keyManagement", () => {
     await expect(fetchUserGroups(request)).rejects.toBe(groupsError)
     await expect(fetchSiteUserGroups(request)).rejects.toBe(siteGroupsError)
     await expect(fetchTokenById(request, 9)).rejects.toBe(tokenError)
+  })
+
+  it("does not log response-provided token details on a failed detail read", async () => {
+    const tokenError = new Error("sk-ResponseSecretMustNotBeLogged")
+    mockFetchApiData.mockRejectedValueOnce(tokenError)
+    mockLogger.error.mockClear()
+
+    await expect(fetchTokenById(request, 9)).rejects.toBe(tokenError)
+
+    expect(mockLogger.error).toHaveBeenCalledWith("获取令牌详情失败")
+    expect(mockLogger.error).not.toHaveBeenCalledWith(
+      "获取令牌详情失败",
+      expect.anything(),
+    )
+
+    mockLogger.error.mockClear()
+    const abortError = new DOMException("sk-AbortMarker", "AbortError")
+    mockFetchApiData.mockRejectedValueOnce(abortError)
+    await expect(fetchTokenById(request, 9)).rejects.toBe(abortError)
+    expect(mockLogger.error).toHaveBeenCalledWith("获取令牌详情失败")
   })
 
   it("fetchAccountAvailableModels and fetchUserGroups delegate to their endpoints", async () => {

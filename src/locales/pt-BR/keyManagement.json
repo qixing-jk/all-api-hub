@@ -873,7 +873,7 @@
   "noMatchingKeysAccountDescription": "Nenhuma chave corresponde às contas selecionadas.",
   "noMatchingKeysAccountFilter": "Conta",
   "noMatchingKeysFilters": "Filtros",
-  "noMatchingKeysSearchDescription": "Pesquise pelo nome, pela chave completa ou por um prefixo ou sufixo visível, como os primeiros ou últimos caracteres do cartão.",
+  "noMatchingKeysSearchDescription": "Tente o nome da chave, a chave completa ou parte dela. Confira também os filtros ativos.",
   "noMatchingKeysStatusDescription": "Nenhuma chave corresponde ao status selecionado.",
   "oneTimeKey": {
     "closeConfirm": {
@@ -1237,7 +1237,12 @@
     "waiting": "Aguardando o primeiro resultado…"
   },
   "resetStatusFilter": "Redefinir filtro de status",
-  "searchPlaceholder": "Pesquisar nomes, chaves completas ou prefixos/sufixos visíveis...",
+  "searchAllKeys": "Pesquisar em todas as chaves",
+  "searchAllKeysDescription": "Obtenha do site as chaves ainda não verificadas nos filtros atuais e pesquise qualquer trecho localmente.",
+  "searchChecking": "Obtendo as chaves completas do site para comparação local…",
+  "searchIncomplete": "Não foi possível verificar algumas chaves. Os resultados podem incluir correspondências apenas com as partes visíveis das chaves.",
+  "searchPlaceholder": "Pesquisar nomes, chaves completas ou trechos…",
+  "searchRetryUnchecked": "Tentar novamente com as chaves não verificadas",
   "selectAccount": "Selecionar conta",
   "selectAccountToContinue": "Selecione uma conta acima antes de visualizar ou criar chaves.",
   "serviceCredential": {

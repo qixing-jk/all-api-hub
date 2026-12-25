@@ -105,9 +105,10 @@ describe("TokenList empty states", () => {
     ).toBeVisible()
     expect(
       screen.getByText(
-        /missing · keyManagement:native.statusFilter.label: keyManagement:native.status.disabled · keyManagement:noMatchingKeysAccountFilter: Account A/,
+        /keyManagement:native.statusFilter.label: keyManagement:native.status.disabled · keyManagement:noMatchingKeysAccountFilter: Account A/,
       ),
     ).toBeVisible()
+    expect(screen.queryByText(/missing/)).not.toBeInTheDocument()
     expect(
       screen.getByText("keyManagement:noMatchingKeysSearchDescription"),
     ).toBeVisible()
@@ -188,6 +189,39 @@ describe("TokenList empty states", () => {
       screen.getByRole("button", { name: "keyManagement:clearSearch" }),
     )
     expect(onClearSearch).toHaveBeenCalledOnce()
+  })
+
+  it("offers an explicit full key search when hidden keys may still match", async () => {
+    const user = userEvent.setup()
+    const account = createAccount({ id: "full-key-search-account" })
+    const onSearchAllKeys = vi.fn()
+    render(
+      <TokenList
+        isLoading={false}
+        entries={[]}
+        filteredEntries={[]}
+        handleAddToken={vi.fn()}
+        selectedAccount={account.id}
+        displayData={[account]}
+        nativeRows={[]}
+        nativeUnfilteredRows={[
+          nativeRowFromSeed(
+            account,
+            createToken({ name: "Hidden key", accountId: account.id }),
+          ),
+        ]}
+        searchTerm="middle-fragment"
+        onSearchAllKeys={onSearchAllKeys}
+      />,
+    )
+
+    expect(
+      await screen.findByText("keyManagement:searchAllKeysDescription"),
+    ).toBeVisible()
+    await user.click(
+      screen.getByRole("button", { name: "keyManagement:searchAllKeys" }),
+    )
+    expect(onSearchAllKeys).toHaveBeenCalledOnce()
   })
 
   it("shows and clears All-Accounts chip filters in the empty state", async () => {

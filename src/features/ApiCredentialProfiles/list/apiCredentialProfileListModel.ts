@@ -98,6 +98,7 @@ export function buildApiCredentialProfileListModel({
     }
 
     if (!query) return true
+    if (normalizeForSearch(profile.apiKey).includes(query)) return true
 
     const searchableText = normalizeForSearch(
       [
@@ -129,12 +130,12 @@ export function buildApiCredentialProfileListModel({
   const analyticsMode =
     activeFilterCount === 0
       ? null
-      : lastFilterMode ??
+      : (lastFilterMode ??
         (searchTerm.trim()
           ? PRODUCT_ANALYTICS_MODE_IDS.SearchFilter
           : normalizedApiTypeFilter
             ? PRODUCT_ANALYTICS_MODE_IDS.ProviderFilter
-            : PRODUCT_ANALYTICS_MODE_IDS.GroupFilter)
+            : PRODUCT_ANALYTICS_MODE_IDS.GroupFilter))
 
   return {
     filteredProfiles,

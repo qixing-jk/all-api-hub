@@ -9,6 +9,7 @@ import {
   buildServiceCredentialRuntimeKey,
   type AccountRuntimeKey,
 } from "~/services/accounts/keys/accountRuntimeKeys"
+import { MANAGED_SITE_TOKEN_CHANNEL_STATUSES as statuses } from "~/services/managedSites/matching/tokenChannelStatus"
 import { buildUserPreferences } from "~~/tests/test-utils/factories"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 import { matchingResourceRef } from "~~/tests/test-utils/managedResourceMatching"
@@ -92,12 +93,12 @@ const renderStatuses = (keys: AccountRuntimeKey[]) =>
 describe("managed-site status for runtime keys", () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    check.mockReset().mockResolvedValue({ status: "not-added" })
+    check.mockReset().mockResolvedValue({ status: statuses.NOT_ADDED })
     resolveSecret.mockReset().mockImplementation(async (_account, value) => ({
       ...value,
       secret: "resolved-secret",
     }))
-    verifyKey.mockReset().mockReturnValue({ status: "added" })
+    verifyKey.mockReset().mockReturnValue({ status: statuses.ADDED })
     analytics.mockReturnValue({ complete })
     preferences = buildUserPreferences({
       newApi: {
@@ -119,7 +120,7 @@ describe("managed-site status for runtime keys", () => {
       isAuthenticated: true,
     })
     check.mockResolvedValue({
-      status: "not-added",
+      status: statuses.NOT_ADDED,
       resolvedChannelKeysByResourceKey: { channel: "private-channel-secret" },
     })
     const view = renderStatuses([native, service])
@@ -162,9 +163,9 @@ describe("managed-site status for runtime keys", () => {
     expect(atIndex(check.mock.calls, 1)[0].operationContext).not.toBe(
       atIndex(check.mock.calls, 0)[0].operationContext,
     )
-    await act(async () => pending.resolve({ status: "added" }))
+    await act(async () => pending.resolve({ status: statuses.ADDED }))
     expect(atIndex(view.result.current.states, first.id).result?.status).toBe(
-      "added",
+      statuses.ADDED,
     )
   })
 
@@ -183,6 +184,34 @@ describe("managed-site status for runtime keys", () => {
       scanContext,
     )
   })
+
+  it.each([
+    { keyMask: { prefix: "updated", suffix: "456" } },
+    { createdAt: 1234 },
+    { providerSecretAvailable: false as const },
+  ])(
+    "rechecks a masked source when its inventory evidence changes (%o)",
+    async (change) => {
+      const before = {
+        ...key(),
+        keyMask: { prefix: "original", suffix: "123" },
+      }
+      check.mockResolvedValueOnce({ status: statuses.ADDED })
+      const view = renderStatuses([before])
+      await waitFor(() =>
+        expect(view.result.current.states[before.id]?.result?.status).toBe(
+          statuses.ADDED,
+        ),
+      )
+      view.rerender({ keys: [{ ...before, ...change }] })
+      await waitFor(() =>
+        expect(view.result.current.states[before.id]?.result?.status).toBe(
+          statuses.NOT_ADDED,
+        ),
+      )
+      expect(check).toHaveBeenCalledTimes(2)
+    },
+  )
 
   it.each(["credentials", "endpoint", "models"])(
     "invalidates the same identity when its %s change",
@@ -215,10 +244,10 @@ describe("managed-site status for runtime keys", () => {
       view.rerender({ keys: [after] })
       await waitFor(() => expect(check).toHaveBeenCalledTimes(2))
       expect(signal.aborted).toBe(true)
-      await act(async () => pending.resolve({ status: "added" }))
+      await act(async () => pending.resolve({ status: statuses.ADDED }))
       expect(
         atIndex(view.result.current.states, before.id).result?.status,
-      ).toBe("not-added")
+      ).toBe(statuses.NOT_ADDED)
     },
   )
 
@@ -238,12 +267,12 @@ describe("managed-site status for runtime keys", () => {
     expect(signal.aborted).toBe(true)
     await act(async () =>
       pending.resolve({
-        status: "added",
+        status: statuses.ADDED,
         resolvedChannelKeysByResourceKey: { channel: "stale-secret" },
       }),
     )
     expect(atIndex(view.result.current.states, source.id).result?.status).toBe(
-      "not-added",
+      statuses.NOT_ADDED,
     )
     await act(async () => view.result.current.refreshKey(source))
     expect(
@@ -266,7 +295,7 @@ describe("managed-site status for runtime keys", () => {
     await act(async () => view.result.current.refreshKey(original))
     expect(signal.aborted).toBe(false)
     expect(check).toHaveBeenCalledTimes(2)
-    await act(async () => pending.resolve({ status: "not-added" }))
+    await act(async () => pending.resolve({ status: statuses.NOT_ADDED }))
   })
 
   it("forces only the requested key and discards its superseded result", async () => {
@@ -292,27 +321,27 @@ describe("managed-site status for runtime keys", () => {
       channel: "verified-key",
     })
     await act(async () => {
-      firstResponse.resolve({ status: "added" })
-      otherResponse.resolve({ status: "added" })
+      firstResponse.resolve({ status: statuses.ADDED })
+      otherResponse.resolve({ status: statuses.ADDED })
     })
     expect(atIndex(view.result.current.states, first.id).result?.status).toBe(
-      "not-added",
+      statuses.NOT_ADDED,
     )
     expect(atIndex(view.result.current.states, other.id).result?.status).toBe(
-      "added",
+      statuses.ADDED,
     )
   })
 
   it("removes disappeared keys and does not reuse their evidence on return", async () => {
     const source = key()
     check.mockResolvedValueOnce({
-      status: "added",
+      status: statuses.ADDED,
       resolvedChannelKeysByResourceKey: { channel: "old" },
     })
     const view = renderStatuses([source])
     await waitFor(() =>
       expect(view.result.current.states[source.id]?.result?.status).toBe(
-        "added",
+        statuses.ADDED,
       ),
     )
     view.rerender({ keys: [] })
@@ -336,7 +365,7 @@ describe("managed-site status for runtime keys", () => {
     )
     await act(async () => view.result.current.refresh())
     expect(atIndex(view.result.current.states, source.id).result?.status).toBe(
-      "not-added",
+      statuses.NOT_ADDED,
     )
     expect(analytics).toHaveBeenCalledTimes(1)
   })
@@ -367,7 +396,7 @@ describe("managed-site status for runtime keys", () => {
     )
     expect(check).toHaveBeenCalledTimes(1)
     expect(atIndex(view.result.current.states, source.id).result?.status).toBe(
-      "added",
+      statuses.ADDED,
     )
   })
 
@@ -400,7 +429,7 @@ describe("managed-site status for runtime keys", () => {
     })
     expect(verifyKey).not.toHaveBeenCalled()
     expect(atIndex(view.result.current.states, source.id).result?.status).toBe(
-      "not-added",
+      statuses.NOT_ADDED,
     )
   })
 
@@ -413,14 +442,14 @@ describe("managed-site status for runtime keys", () => {
     })
     await waitFor(() =>
       expect(view.result.current.states[source.id]?.result?.status).toBe(
-        "not-added",
+        statuses.NOT_ADDED,
       ),
     )
     expect(
       (atIndex(check.mock.calls, 0)[0].signal as AbortSignal).aborted,
     ).toBe(true)
     view.unmount()
-    await act(async () => pending.resolve({ status: "added" }))
+    await act(async () => pending.resolve({ status: statuses.ADDED }))
   })
 
   it("does no provider work when matching is unsupported", async () => {
@@ -439,13 +468,15 @@ describe("managed-site status for runtime keys", () => {
     const view = renderStatuses(keys)
     await waitFor(() => expect(check).toHaveBeenCalledTimes(4))
     view.rerender({ keys: keys.filter((_, index) => index !== 4) })
-    await act(async () => atIndex(pending, 0).resolve({ status: "added" }))
+    await act(async () =>
+      atIndex(pending, 0).resolve({ status: statuses.ADDED }),
+    )
     await waitFor(() => expect(check).toHaveBeenCalledTimes(5))
     expect(check.mock.lastCall?.[0].runtimeKey.id).toBe(atIndex(keys, 5).id)
     expect(view.result.current.states[atIndex(keys, 4).id]).toBeUndefined()
     await act(async () => {
       for (const response of pending.slice(1))
-        response.resolve({ status: "added" })
+        response.resolve({ status: statuses.ADDED })
     })
     expect(
       Object.values(view.result.current.states).every(

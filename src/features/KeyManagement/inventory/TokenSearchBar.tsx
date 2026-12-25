@@ -23,6 +23,9 @@ export function TokenSearchBar({
       <Input
         type="text"
         placeholder={t("searchPlaceholder")}
+        autoComplete="off"
+        spellCheck={false}
+        autoCapitalize="none"
         value={searchTerm}
         onChange={(e) => setSearchTerm(e.target.value)}
         leftIcon={<Search className="h-4 w-4" />}

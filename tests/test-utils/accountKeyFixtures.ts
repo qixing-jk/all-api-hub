@@ -4,6 +4,7 @@ import {
   buildAccountKeyResourceRuntimeKey,
   buildAccountKeyResourceRuntimeKeyId,
 } from "~/services/accounts/keys/accountRuntimeKeys"
+import { projectTokenCreatedAt } from "~/services/accountTokens/tokenCreatedAt"
 import {
   ASSET_KINDS,
   BUDGET_LIMIT_STATES,
@@ -19,7 +20,6 @@ import {
   RESOURCE_FAILURE_CODES,
   RESOURCE_FAILURE_RECOVERY_HINTS,
 } from "~/services/apiAdapters/contracts/resourceNative"
-import { projectTokenCreatedAt } from "~/services/apiAdapters/newApi/keys/tokenCreatedAt"
 import { projectNewApiTokenModelAccess } from "~/services/apiAdapters/newApi/keys/tokenModelAccess"
 import { newApiQuotaAsset } from "~/services/apiService/newApiFamily/quotaAsset"
 import type { NewApiToken } from "~/services/apiService/newApiFamily/tokenTypes"

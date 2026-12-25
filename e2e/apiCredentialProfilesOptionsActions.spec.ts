@@ -249,7 +249,7 @@ test("batch imports selected credentials across endpoints and retries only faile
   await expect(all).not.toBeChecked()
   await all.check()
   await expect(open).toHaveAccessibleName(/\(2\)/)
-  const search = page.getByPlaceholder(/Search by name, base URL/)
+  const search = page.getByPlaceholder(/name, base URL/)
   await search.fill("no matching credentials")
   await expect(open).toHaveAccessibleName(/\(2\)/)
   await search.fill("Team")
@@ -820,9 +820,7 @@ test("filters options-page profiles and copies reusable credentials", async ({
   await addToEndpointDialog.getByRole("button", { name: "Close" }).click()
   await expect(addToEndpointDialog).toHaveCount(0)
 
-  const searchInput = page.getByPlaceholder(
-    "Search by name, base URL, tag, source page, or notes",
-  )
+  const searchInput = page.getByPlaceholder(/name, base URL/)
   await searchInput.fill("daily driver")
 
   await expect(

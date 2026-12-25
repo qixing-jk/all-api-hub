@@ -388,6 +388,10 @@ describe("EMRank key resources", () => {
       },
     })
     // A legacy row keeps its own reveal gate; the mask never claims plaintext.
+    expect(items.map((row) => row.runtimeKey?.secretAvailable)).toEqual([
+      true,
+      false,
+    ])
     expect(items[1]!.maskedLabel).toBe("sk-emr-••••_IvA")
     expect(items[1]!.runtimeSecret).toBeUndefined()
   })

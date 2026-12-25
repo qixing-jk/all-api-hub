@@ -1,4 +1,5 @@
 import { buildAccountKeyResourceOpenInput } from "~/services/accounts/keys/accountKeyResourceOpenInput"
+import { accountRuntimeKeySecretCache } from "~/services/accounts/keys/accountRuntimeKeySecretCache"
 import {
   createDisplayAccountKeyReadContext,
   type DisplayAccountApiSnapshot,
@@ -52,6 +53,7 @@ export async function fetchDisplayAccountKeyResourceInventory(
     options.signal,
   )
   const items = await collectAccountKeyResourceInventory(collection, options)
+  accountRuntimeKeySecretCache.syncInventory(account, scope.scopeKey, items)
 
   return { scope, items }
 }

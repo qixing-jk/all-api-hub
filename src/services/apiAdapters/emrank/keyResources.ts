@@ -105,6 +105,7 @@ const facts = (
           ? statuses.Disabled
           : statuses.Unknown,
   runtimeKey: {
+    secretAvailable: key.canCopy,
     modelAccess: UNRESTRICTED_RUNTIME_KEY_MODEL_ACCESS,
     baseUrl: EMRANK_API_BASE_URL,
     createdAt: key.createdAt * 1000,

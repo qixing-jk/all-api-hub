@@ -1,10 +1,19 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
 import { accountSub2ApiAuthSession } from "~/services/accounts/accountSiteProfile/sub2apiAuthSession"
 import { prepareDefaultAccountKeyCreation } from "~/services/accounts/keys/accountKeyCreation"
 import { prepareAccountKeyProvisioning } from "~/services/accounts/keys/accountKeyProvisioning"
 import { buildAccountKeyResourceRuntimeKey } from "~/services/accounts/keys/accountRuntimeKeys"
+import { accountRuntimeKeySecretCache } from "~/services/accounts/keys/accountRuntimeKeySecretCache"
 import { openAccountKeyResourceSession } from "~/services/accounts/keys/openAccountKeyResourceSession"
 import {
   ACCOUNT_RUNTIME_KEY_SECRET_SOURCES,
@@ -1382,6 +1391,60 @@ describe("display account API context and native runtime keys", () => {
     )
     expect(result.secret).toBe("sk-plain-secret")
     expect(resolve).toHaveBeenCalledTimes(1)
+  })
+
+  it("shares a recovered native plaintext between account-key consumers", async () => {
+    const sharedAccount = {
+      ...ACCOUNT,
+      id: "shared-key-cache-account",
+      siteType: SITE_TYPES.NEW_API,
+      tagIds: [],
+    }
+    const resolve = vi.fn().mockResolvedValue({
+      kind: ACCOUNT_KEY_RUNTIME_KEY_RESOLUTION_KINDS.Resolved,
+      secret: "shared-provider-secret",
+    })
+    vi.mocked(getSiteTypeCapabilities).mockReturnValue({
+      siteType: SITE_TYPES.NEW_API,
+      account: {
+        keyResourceManagement: {
+          open: vi.fn().mockResolvedValue({ runtimeKey: { resolve } }),
+        },
+      },
+    })
+    const runtimeKey = buildAccountKeyResourceRuntimeKey(sharedAccount, {
+      ref: {
+        accountId: sharedAccount.id,
+        siteType: SITE_TYPES.NEW_API,
+        scopeKey: "account",
+        resourceId: "shared-secret-resource",
+      },
+      label: "Shared secret",
+      secret: "",
+    })
+
+    onTestFinished(() => {
+      accountRuntimeKeySecretCache.invalidate(runtimeKey.resourceRef)
+    })
+    await expect(
+      resolveDisplayAccountRuntimeKeySecret(sharedAccount, runtimeKey, {
+        shareInventoryRead: true,
+      }),
+    ).resolves.toMatchObject({ secret: "sk-shared-provider-secret" })
+    await expect(
+      resolveDisplayAccountRuntimeKeySecret(
+        sharedAccount,
+        { ...runtimeKey },
+        { shareInventoryRead: true },
+      ),
+    ).resolves.toMatchObject({ secret: "sk-shared-provider-secret" })
+
+    expect(resolve).toHaveBeenCalledOnce()
+    await resolveDisplayAccountRuntimeKeySecret(sharedAccount, runtimeKey, {
+      shareInventoryRead: true,
+      secretSource: ACCOUNT_RUNTIME_KEY_SECRET_SOURCES.Provider,
+    })
+    expect(resolve).toHaveBeenCalledTimes(2)
   })
 
   it("throws when adapter invite-link loading is not implemented", async () => {

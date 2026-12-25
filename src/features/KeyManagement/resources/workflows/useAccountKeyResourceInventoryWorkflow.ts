@@ -25,6 +25,7 @@ import type { AccountKeyResourceEditorStateOwner } from "~/features/KeyManagemen
 import type { AccountKeyResourceInventoryStateOwner } from "~/features/KeyManagement/resources/workflows/useAccountKeyResourceInventoryState"
 import type { AccountKeyResourceRequestLifecycle } from "~/features/KeyManagement/resources/workflows/useAccountKeyResourceRequestLifecycle"
 import type { AccountKeyResourceRouteStateOwner } from "~/features/KeyManagement/resources/workflows/useAccountKeyResourceRouteState"
+import { accountRuntimeKeySecretCache } from "~/services/accounts/keys/accountRuntimeKeySecretCache"
 import {
   ACCOUNT_KEY_RESOURCE_FAILURE_CODES,
   AccountKeyResourceError,
@@ -240,6 +241,11 @@ export function useAccountKeyResourceInventoryWorkflow({
             if (result.status === "fulfilled") {
               if (result.value.scope) {
                 const scope = result.value.scope
+                accountRuntimeKeySecretCache.syncInventory(
+                  account,
+                  scope.scopeKey,
+                  result.value.rows,
+                )
                 rememberResourceScopes(
                   { accountId: account.id, siteType: account.siteType },
                   [scope],
@@ -423,6 +429,11 @@ export function useAccountKeyResourceInventoryWorkflow({
           )
         }
         if (current !== requests.version()) return false
+        accountRuntimeKeySecretCache.syncInventory(
+          account,
+          scope.scopeKey,
+          rows,
+        )
         acceptInventory({
           session,
           collection,

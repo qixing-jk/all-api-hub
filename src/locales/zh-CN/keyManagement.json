@@ -847,7 +847,7 @@
   "noMatchingKeysAccountDescription": "所选账号下没有匹配的密钥。",
   "noMatchingKeysAccountFilter": "账号",
   "noMatchingKeysFilters": "筛选条件",
-  "noMatchingKeysSearchDescription": "可搜索密钥名称、完整密钥，或卡片上可见的前缀和后缀（如首尾字符）。",
+  "noMatchingKeysSearchDescription": "试试密钥名称、完整密钥或其中一段，也可以检查当前筛选条件。",
   "noMatchingKeysStatusDescription": "当前账号下没有符合所选密钥状态的密钥。",
   "oneTimeKey": {
     "closeConfirm": {
@@ -1183,7 +1183,12 @@
     "waiting": "正在等待首个检查结果…"
   },
   "resetStatusFilter": "重置状态筛选",
-  "searchPlaceholder": "搜索名称、完整密钥或可见的密钥前后缀...",
+  "searchAllKeys": "搜索全部密钥",
+  "searchAllKeysDescription": "可从站点读取当前筛选范围内尚未核对的密钥，在本地匹配任意片段。",
+  "searchChecking": "正在向站点读取完整密钥并在本地匹配…",
+  "searchIncomplete": "部分密钥暂时无法核对，结果可能包含仅首尾相符的候选项。",
+  "searchPlaceholder": "搜索名称、完整密钥或密钥片段…",
+  "searchRetryUnchecked": "重试未核对的密钥",
   "selectAccount": "选择账号",
   "selectAccountToContinue": "请先在上方选择一个账号，然后查看或创建密钥。",
   "serviceCredential": {

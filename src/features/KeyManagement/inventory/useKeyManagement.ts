@@ -128,10 +128,7 @@ export function useKeyManagement(routeParams?: Record<string, string>) {
           (!isAllAccountsMode ||
             !allAccountsFilterAccountIds.length ||
             allAccountsFilterAccountIds.includes(entry.runtimeKey.accountId)) &&
-          matchesKeyInventorySearch(searchTerm, {
-            label: entry.runtimeKey.label,
-            secret: entry.runtimeKey.secret,
-          }),
+          matchesKeyInventorySearch(searchTerm, entry.runtimeKey),
       ),
     [entries, searchTerm, isAllAccountsMode, allAccountsFilterAccountIds],
   )

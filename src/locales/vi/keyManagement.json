@@ -847,7 +847,7 @@
   "noMatchingKeysAccountDescription": "Không có khóa nào khớp với các tài khoản đã chọn.",
   "noMatchingKeysAccountFilter": "Tài khoản",
   "noMatchingKeysFilters": "Bộ lọc",
-  "noMatchingKeysSearchDescription": "Tìm theo tên khóa, khóa đầy đủ hoặc tiền tố/hậu tố hiển thị, chẳng hạn các ký tự đầu hoặc cuối trên thẻ.",
+  "noMatchingKeysSearchDescription": "Thử tìm theo tên khóa, toàn bộ khóa hoặc một phần của khóa. Bạn cũng có thể kiểm tra các bộ lọc đang áp dụng.",
   "noMatchingKeysStatusDescription": "Không có khóa nào khớp với trạng thái đã chọn.",
   "oneTimeKey": {
     "closeConfirm": {
@@ -1183,7 +1183,12 @@
     "waiting": "Đang chờ kết quả đầu tiên…"
   },
   "resetStatusFilter": "Đặt lại bộ lọc trạng thái",
-  "searchPlaceholder": "Tìm tên, khóa đầy đủ hoặc tiền tố/hậu tố hiển thị...",
+  "searchAllKeys": "Tìm trong tất cả khóa",
+  "searchAllKeysDescription": "Lấy các khóa chưa kiểm tra từ trang web theo bộ lọc hiện tại rồi tìm đoạn bất kỳ trên thiết bị.",
+  "searchChecking": "Đang lấy khóa đầy đủ từ trang web để so khớp cục bộ…",
+  "searchIncomplete": "Không thể xác minh một số khóa. Kết quả có thể bao gồm các khóa chỉ khớp phần hiển thị.",
+  "searchPlaceholder": "Tìm tên, toàn bộ khóa hoặc một phần của khóa…",
+  "searchRetryUnchecked": "Thử lại với các khóa chưa xác minh",
   "selectAccount": "Chọn tài khoản",
   "selectAccountToContinue": "Vui lòng chọn một tài khoản ở trên trước, sau đó xem hoặc tạo khóa.",
   "serviceCredential": {
