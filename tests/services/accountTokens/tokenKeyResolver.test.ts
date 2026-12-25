@@ -21,7 +21,12 @@ import {
   API_DIRECT_REQUEST_REASONS,
   API_OPERATION_SEMANTICS,
 } from "~/services/apiTransport/type"
+import { PROTECTION_BYPASS_USER_COMMANDS } from "~/services/protectionBypass/contracts"
 import { AuthTypeEnum } from "~/types"
+import {
+  modelListExecution,
+  userCommandExecution,
+} from "~~/tests/services/protectionBypass/fixtures"
 import { createDeferred } from "~~/tests/test-utils/deferred"
 
 const { mockedFetchApiData } = vi.hoisted(() => ({
@@ -166,6 +171,34 @@ describe("token key resolver", () => {
     expect(mockedFetchApiData).toHaveBeenCalledTimes(1)
     expect(first).toBe("deduped-secret")
     expect(second).toBe("deduped-secret")
+  })
+
+  it("keeps a pending automatic refusal separate from a manual token read", async () => {
+    const { baseUrl, accountId, auth } = tokenRequest("execution")
+    const request = { baseUrl, accountId, auth }
+    const token = { id: 94, key: "sk-abc***123" }
+    const load = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("unavailable"))
+      .mockResolvedValueOnce("manual-result")
+    const automatic = resolveApiTokenKeyWithFetcher(
+      { ...request, protectionBypassExecution: modelListExecution },
+      token,
+      load,
+    )
+    const manual = resolveApiTokenKeyWithFetcher(
+      {
+        ...request,
+        protectionBypassExecution: userCommandExecution(
+          PROTECTION_BYPASS_USER_COMMANDS.ManageApiKeys,
+        ),
+      },
+      token,
+      load,
+    )
+    await expect(automatic).rejects.toThrow("unavailable")
+    await expect(manual).resolves.toBe("manual-result")
+    expect(load).toHaveBeenCalledTimes(2)
   })
 
   it("keeps a shared reveal alive when one consumer cancels", async () => {

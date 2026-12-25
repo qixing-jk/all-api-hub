@@ -24,6 +24,7 @@ import {
   type AccountRuntimeKey,
 } from "~/services/accounts/keys/accountRuntimeKeys"
 import { accountRuntimeKeySecretCache } from "~/services/accounts/keys/accountRuntimeKeySecretCache"
+import { getKeyReadExecutionScope } from "~/services/accountTokens/tokenKeyResolver"
 import {
   ACCOUNT_KEY_RUNTIME_KEY_RESOLUTION_KINDS,
   AccountKeyResourceError,
@@ -362,7 +363,7 @@ export async function fetchDisplayAccountInviteLink(
 export interface ResolveAccountRuntimeKeySecretOptions {
   /** Share provider reads between inventory search and managed-site checks. */
   shareInventoryRead?: boolean
-  /** Signals reuse of a previously completed read without disclosing the value. */
+  /** Signals reuse of a pending or completed read without disclosing the value. */
   onInventoryCacheHit?: () => void
   requestScheduling?: RequestScheduling
   abortSignal?: AbortSignal
@@ -713,6 +714,7 @@ export async function resolveDisplayAccountRuntimeKeySecret<
         runtimeKey,
         resolveProvider,
         {
+          executionScope: getKeyReadExecutionScope(context.request),
           onCacheHit: options.onInventoryCacheHit,
           signal: options.abortSignal,
           requestScheduling: options.requestScheduling,

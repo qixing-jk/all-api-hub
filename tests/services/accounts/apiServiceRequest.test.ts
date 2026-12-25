@@ -45,6 +45,7 @@ import { PROTECTION_BYPASS_USER_COMMANDS } from "~/services/protectionBypass/con
 import { AuthTypeEnum } from "~/types"
 import { ACCOUNT_KEY_AUTO_PROVISION_MODES } from "~/types/accountKeyAutoProvisioning"
 import { userCommandExecution } from "~~/tests/services/protectionBypass/fixtures"
+import { createDeferred } from "~~/tests/test-utils/deferred"
 import { buildDisplaySiteData } from "~~/tests/test-utils/factories"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
@@ -1392,6 +1393,86 @@ describe("display account API context and native runtime keys", () => {
     expect(result.secret).toBe("sk-plain-secret")
     expect(resolve).toHaveBeenCalledTimes(1)
   })
+
+  it.each([true, false])(
+    "isolates concurrent Qulink reads by execution policy (command first: %s)",
+    async (commandFirst) => {
+      const account = buildDisplaySiteData({
+        siteType: SITE_TYPES.QULINK,
+        authType: AuthTypeEnum.Cookie,
+      })
+      const key = buildAccountKeyResourceRuntimeKey(account, {
+        ref: {
+          accountId: account.id,
+          siteType: account.siteType,
+          scopeKey: "account",
+          resourceId: "overlap",
+        },
+        label: "Overlapping",
+        secret: "",
+      })
+      onTestFinished(() => {
+        accountRuntimeKeySecretCache.invalidate(key.resourceRef)
+      })
+      const gate = createDeferred<void>()
+      const command = userCommandExecution(
+        PROTECTION_BYPASS_USER_COMMANDS.ManageApiKeys,
+      )
+      const controller = new AbortController()
+      let commandSignal: AbortSignal | undefined
+      const open = vi.fn().mockImplementation(async ({ request }) => {
+        const manual = request.protectionBypassExecution?.kind === command.kind
+        if (manual) commandSignal = request.abortSignal
+        await gate.promise
+        return {
+          runtimeKey: {
+            resolve: async () =>
+              manual
+                ? {
+                    kind: ACCOUNT_KEY_RUNTIME_KEY_RESOLUTION_KINDS.Resolved,
+                    secret: "command-result",
+                  }
+                : {
+                    kind: ACCOUNT_KEY_RUNTIME_KEY_RESOLUTION_KINDS.Unavailable,
+                  },
+          },
+        }
+      })
+      vi.mocked(getSiteTypeCapabilities).mockReturnValue({
+        siteType: account.siteType,
+        account: { keyResourceManagement: { open } },
+      })
+      const read = (manual: boolean) =>
+        resolveDisplayAccountRuntimeKeySecret(account, key, {
+          shareInventoryRead: true,
+          ...(manual
+            ? {
+                protectionBypassExecution: command,
+                abortSignal: controller.signal,
+              }
+            : {}),
+        }).then(
+          (value) => value.secret,
+          (error: unknown) => error,
+        )
+      const first = read(commandFirst)
+      const second = read(!commandFirst)
+      if (commandFirst) controller.abort()
+      gate.resolve()
+      const [a, b] = await Promise.all([first, second])
+      expect(open).toHaveBeenCalledTimes(2)
+      expect(commandFirst ? b : a).toBeInstanceOf(Error)
+      if (commandFirst) {
+        expect(commandSignal?.aborted).toBe(true)
+        expect(a).toMatchObject({ name: "AbortError" })
+      } else {
+        expect(b).toBe("command-result")
+        expect(accountRuntimeKeySecretCache.peek(account, key)).toBe(
+          "command-result",
+        )
+      }
+    },
+  )
 
   it("shares a recovered native plaintext between account-key consumers", async () => {
     const sharedAccount = {

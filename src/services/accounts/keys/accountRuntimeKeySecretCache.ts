@@ -16,7 +16,7 @@ type Read = {
   scopeKey: string
   mask: AccountKeyResourceRuntimeKey["keyMask"]
   createdAt?: number
-  pending?: SharedRead<string>
+  pending: Map<string, SharedRead<string>>
   secret?: string
 }
 
@@ -49,8 +49,7 @@ export function createAccountRuntimeKeySecretCache() {
     if (!entry || key.providerSecretAvailable === false) return
     if (
       !sameLogin(entry.account, account) ||
-      !sameKey(entry, key.keyMask, key.createdAt) ||
-      entry.pending?.signal.aborted
+      !sameKey(entry, key.keyMask, key.createdAt)
     )
       return
     return entry
@@ -88,7 +87,10 @@ export function createAccountRuntimeKeySecretCache() {
     account: DisplayAccountApiSnapshot,
     key: AccountKeyResourceRuntimeKey,
     load: (options: Required<ScheduledReadOptions>) => Promise<string>,
-    options: ScheduledReadOptions & { onCacheHit?: () => void } = {},
+    options: ScheduledReadOptions & {
+      executionScope?: string
+      onCacheHit?: () => void
+    } = {},
   ): Promise<string> => {
     if (options.signal?.aborted) return Promise.reject(options.signal.reason)
     const existing = lookup(account, key)
@@ -96,10 +98,16 @@ export function createAccountRuntimeKeySecretCache() {
       options.onCacheHit?.()
       return Promise.resolve(existing.secret)
     }
-    if (existing?.pending) return existing.pending.read(options)
+    const scope = options.executionScope ?? ""
+    const pending = existing?.pending.get(scope)
+    if (pending && !pending.signal.aborted) {
+      options.onCacheHit?.()
+      return pending.read(options)
+    }
 
     const ref = accountKeyResourceRefIdentity(key.resourceRef)
-    const entry: Read = {
+    const entry: Read = existing ?? {
+      pending: new Map(),
       account: {
         id: account.id,
         siteType: account.siteType,
@@ -125,11 +133,11 @@ export function createAccountRuntimeKeySecretCache() {
         }
         return secret
       } finally {
-        entry.pending = undefined
-        if (!entry.secret) evict()
+        if (entry.pending.get(scope) === read) entry.pending.delete(scope)
+        if (!entry.secret && !entry.pending.size) evict()
       }
     })
-    entry.pending = read
+    entry.pending.set(scope, read)
     reads.set(ref, entry)
     return read.read(options)
   }

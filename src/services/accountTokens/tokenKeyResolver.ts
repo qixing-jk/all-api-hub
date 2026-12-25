@@ -17,6 +17,7 @@ type TokenSecretKeyFetcher = (
 type SharedTokenSecretResolution = {
   auth: Pick<ApiServiceRequest["auth"], "authType" | "accessToken" | "cookie">
   cookieAuthSessionCookie?: string
+  executionScope: string
   controller: AbortController
   consumers: number
   promise: Promise<string>
@@ -25,7 +26,13 @@ type SharedTokenSecretResolution = {
 
 const resolvedTokenKeyPromises = new Map<string, SharedTokenSecretResolution>()
 
-// Keep login values out of serialized cache identities.
+/** Pending reads may share a request only under the same execution policy. Never serialize login data. */
+export function getKeyReadExecutionScope(request: ApiServiceRequest): string {
+  return JSON.stringify(
+    request.protectionBypassExecution ?? request.directRequestReason,
+  )
+}
+
 const sameLogin = (
   entry: SharedTokenSecretResolution,
   request: ApiServiceRequest,
@@ -126,7 +133,13 @@ export async function resolveApiTokenKeyWithFetcher(
 
   const cacheKey = buildTokenResolutionCacheKey(request, token)
   const cached = resolvedTokenKeyPromises.get(cacheKey)
-  if (cached && sameLogin(cached, request))
+  const executionScope = getKeyReadExecutionScope(request)
+  if (
+    cached &&
+    sameLogin(cached, request) &&
+    !cached.controller.signal.aborted &&
+    (cached.settled || cached.executionScope === executionScope)
+  )
     return consumeSharedResolution(cached, request.abortSignal)
 
   const controller = new AbortController()
@@ -137,6 +150,7 @@ export async function resolveApiTokenKeyWithFetcher(
       cookie: request.auth?.cookie,
     },
     cookieAuthSessionCookie: request.cookieAuthSessionCookie,
+    executionScope,
     controller,
     consumers: 0,
     promise: Promise.resolve(""),

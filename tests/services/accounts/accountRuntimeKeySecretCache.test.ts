@@ -25,12 +25,16 @@ describe("account runtime key secret cache", () => {
     const { promise, resolve: release } = createDeferred<string>()
     const load = vi.fn(() => promise)
 
-    const first = cache.resolve(account, key, load)
+    const onCacheHit = vi.fn()
+    const first = cache.resolve(account, key, load, { onCacheHit })
+    expect(onCacheHit).not.toHaveBeenCalled()
     const second = cache.resolve(
       account,
       { ...key, resourceRef: { ...key.resourceRef } },
       load,
+      { onCacheHit },
     )
+    expect(onCacheHit).toHaveBeenCalledExactlyOnceWith()
     expect(load).toHaveBeenCalledOnce()
 
     release("plaintext")
