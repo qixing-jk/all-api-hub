@@ -9,7 +9,11 @@ import BalanceSection from "~/entrypoints/popup/components/BalanceSection"
 import { UpdateTimeAndWarning } from "~/entrypoints/popup/components/BalanceSection/UpdateTimeAndWarning"
 import AccountBalanceSummary from "~/features/AccountManagement/components/AccountBalanceSummary"
 import { TokenStats } from "~/features/AccountManagement/components/TokenStats"
-import { accountBalanceSnapshot } from "~/services/accounts/balanceSnapshot"
+import { ACCOUNT_SUMMARY_ZONES } from "~/features/AccountManagement/testIds"
+import {
+  accountBalanceSnapshot,
+  readAccountBalance,
+} from "~/services/accounts/balanceSnapshot"
 import {
   ASSET_KINDS,
   BALANCE_NATURES,
@@ -446,6 +450,44 @@ describe("popup BalanceSection components", () => {
     expect(
       screen.getByText("account:todayMetricAvailability.partial"),
     ).toHaveClass("text-xs")
+    expect(
+      within(
+        screen.getByRole("region", { name: "account:stats.todayTokens" }),
+      ).getByLabelText("account:todayMetricAvailability.partial"),
+    ).toBeVisible()
+  })
+
+  it("marks only the partial amount when daily coverage differs", () => {
+    mockUseAccountDataContext.mockReturnValue(
+      createAccountDataContextValue({
+        displayData: [
+          buildDisplaySiteData({
+            id: "mixed",
+            settledConsumption: [
+              buildPeriodConsumption(
+                "mixed",
+                "3",
+                CURRENCIES.USD,
+                FINANCIAL_COVERAGE.Partial,
+              ),
+            ],
+            reportedIncome: [buildPeriodIncome("mixed", "12")],
+          }),
+        ],
+      }),
+    )
+    render(<BalanceSection />)
+    const marker = "account:todayMetricAvailability.partial"
+    expect(
+      within(
+        screen.getByRole("region", { name: "account:stats.todayConsumption" }),
+      ).getByLabelText(marker),
+    ).toBeVisible()
+    expect(
+      within(
+        screen.getByRole("region", { name: "account:filteredTotals.income" }),
+      ).queryByLabelText(marker),
+    ).not.toBeInTheDocument()
   })
 
   it.each([0, 1])(
@@ -566,7 +608,9 @@ describe("popup BalanceSection components", () => {
     const siteDay = screen.getByRole("region", {
       name: "optionsOverview:usage.siteDay",
     })
-    expect(net.parentElement).toHaveClass("col-span-full")
+    expect(
+      net.closest(`[data-summary-zone="${ACCOUNT_SUMMARY_ZONES.Telemetry}"]`),
+    ).toContainElement(net)
     expect(
       net.compareDocumentPosition(siteDay) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
@@ -638,6 +682,43 @@ describe("popup BalanceSection components", () => {
     },
   )
 
+  it("keeps the legacy balance visible in the popup when daily cashflow is disabled", () => {
+    const data = createAccountDataContextValue()
+    const legacy = buildDisplaySiteData({
+      id: "saved",
+      balanceSnapshot: readAccountBalance(
+        { quota: 6_250_000 },
+        buildPeriodConsumption("saved", "0").scope,
+        Date.now(),
+      ),
+    })
+    mockUseAccountDataContext.mockReturnValue({
+      ...data,
+      displayData: [...data.displayData, legacy],
+    })
+    mockUseUserPreferencesContext.mockReturnValue({
+      currencyType: CURRENCIES.USD,
+      showTodayCashflow: false,
+      preferences: {},
+    })
+
+    render(<BalanceSection />)
+    const summary = screen.getByRole("region", {
+      name: "account:financial.summary",
+    })
+    expect(summary).toHaveTextContent("$10.00")
+    expect(summary).toHaveTextContent("account:financial.lastKnown · $12.50")
+    expect(summary.textContent?.match(/\$12\.50/g)).toHaveLength(1)
+    expect(summary).not.toHaveTextContent("account:stats.todayConsumption")
+    expect(summary).not.toHaveTextContent("account:filteredTotals.income")
+    expect(summary).not.toHaveTextContent("account:stats.todayTokens")
+    expect(
+      within(summary).queryByRole("group", {
+        name: "optionsOverview:usage.siteDay",
+      }),
+    ).toBeNull()
+  })
+
   it("hides cashflow when disabled and keeps original USD balance in details under the CNY preference", () => {
     mockUseUserPreferencesContext.mockReturnValue({
       currencyType: CURRENCIES.CNY,
@@ -698,6 +779,7 @@ describe("popup BalanceSection components", () => {
     expect(screen.getByRole("time")).toHaveTextContent(
       "Updated at 5 minutes ago",
     )
+    expect(screen.getByRole("time")).toHaveClass("text-2xs")
     expect(screen.getByText("currentLoginAdded")).toBeInTheDocument()
 
     act(() => {
@@ -879,7 +961,7 @@ describe("popup BalanceSection components", () => {
     )
   })
 
-  it("keeps an unavailable token metric visible instead of removing the third summary column", () => {
+  it("keeps an unavailable token metric visible alongside site-day actions", () => {
     const data = createAccountDataContextValue()
     mockUseAccountDataContext.mockReturnValue({
       ...data,

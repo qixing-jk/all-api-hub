@@ -2,6 +2,7 @@ import type { ReactNode } from "react"
 
 import AccountBalanceSummary from "~/features/AccountManagement/components/AccountBalanceSummary"
 import { TokenStats } from "~/features/AccountManagement/components/TokenStats"
+import { SITE_DAY_MODES } from "~/features/UsageAnalytics/siteDayUsageModel"
 
 import { UpdateTimeAndWarning } from "./UpdateTimeAndWarning"
 
@@ -20,17 +21,17 @@ const BalanceSection = ({
   onFilterCurrentSiteAccounts,
 }: BalanceSectionProps) => {
   return (
-    <>
-      <AccountBalanceSummary
-        shareAction={shareAction}
-        additionalSummary={<TokenStats showCoverage={false} />}
-        additionalDetails={<TokenStats detailed />}
-        siteDaySummaryMode="hotspot"
-      />
-      <UpdateTimeAndWarning
-        onFilterCurrentSiteAccounts={onFilterCurrentSiteAccounts}
-      />
-    </>
+    <AccountBalanceSummary
+      shareAction={shareAction}
+      additionalSummary={<TokenStats compactCoverage />}
+      additionalDetails={<TokenStats detailed />}
+      telemetryFooter={
+        <UpdateTimeAndWarning
+          onFilterCurrentSiteAccounts={onFilterCurrentSiteAccounts}
+        />
+      }
+      siteDaySummaryMode={SITE_DAY_MODES.Hotspot}
+    />
   )
 }
 

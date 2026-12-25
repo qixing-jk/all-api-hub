@@ -12,6 +12,16 @@ import {
 } from "~/services/amounts/financialConstants"
 import type { AccountTodayMetricReason } from "~/types/accountTodayStats"
 
+export const SITE_DAY_MODES = {
+  Inline: "inline",
+  Popover: "popover",
+  Hotspot: "hotspot",
+} as const
+
+export type SiteDayMode = (typeof SITE_DAY_MODES)[keyof typeof SITE_DAY_MODES]
+
+export type SiteDaySummaryMode = (typeof SITE_DAY_MODES)["Popover" | "Hotspot"]
+
 export const SITE_DAY_GROUPS = {
   All: "all",
   Active: "active",

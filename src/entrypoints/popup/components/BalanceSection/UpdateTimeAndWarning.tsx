@@ -101,9 +101,13 @@ export const UpdateTimeAndWarning = ({
         })
 
   return (
-    <div className="flex items-center justify-between gap-x-2 gap-y-density-2">
-      <Caption className="shrink-0 whitespace-nowrap">
-        <DateTime value={lastUpdateTime} mode={TIME_DISPLAY_MODES.Relative}>
+    <div className="flex min-w-0 grow flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+      <Caption className="min-w-0 wrap-anywhere">
+        <DateTime
+          value={lastUpdateTime}
+          mode={TIME_DISPLAY_MODES.Relative}
+          className="text-2xs leading-none"
+        >
           {(time) => t("common:time.updatedAt", { time })}
         </DateTime>
       </Caption>
@@ -118,7 +122,7 @@ export const UpdateTimeAndWarning = ({
               <button
                 type="button"
                 onClick={handleFilterCurrentSite}
-                className="min-w-0 cursor-pointer"
+                className="max-w-full min-w-0 cursor-pointer"
                 data-testid={POPUP_TEST_IDS.detectedSiteFilterButton}
               >
                 {/* The site name truncates while the action word stays visible. */}
@@ -131,7 +135,7 @@ export const UpdateTimeAndWarning = ({
             </Badge>
           </Tooltip>
         ) : (
-          <Badge variant="info" size="sm" className="min-w-0">
+          <Badge variant="info" size="sm" className="max-w-full min-w-0">
             <span className="min-w-0 truncate">{detectedMessage}</span>
           </Badge>
         ))}

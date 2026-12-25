@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from "vitest"
 import { ACCOUNT_USAGE_SCOPES } from "~/constants/accountUsage"
 import { ProviderDayUsageSummary } from "~/features/AccountManagement/components/ProviderDayUsageSummary"
 import { DialogActionsContext } from "~/features/AccountManagement/dialogs/useDialogStateContext"
+import { SITE_DAY_MODES } from "~/features/UsageAnalytics/siteDayUsageModel"
 import enAccount from "~/locales/en/account.json"
 import enOverview from "~/locales/en/optionsOverview.json"
 import enUsage from "~/locales/en/usageAnalytics.json"
@@ -257,7 +258,10 @@ it("keeps sites without site-day readings available in the popup hotspot", async
           closeEditAccount: vi.fn(),
         }}
       >
-        <ProviderDayUsageSummary sites={[activeSite, site]} mode="hotspot" />
+        <ProviderDayUsageSummary
+          sites={[activeSite, site]}
+          mode={SITE_DAY_MODES.Hotspot}
+        />
       </DialogActionsContext.Provider>
     </I18nextProvider>,
     { withUserPreferencesProvider: false, withThemeProvider: false },

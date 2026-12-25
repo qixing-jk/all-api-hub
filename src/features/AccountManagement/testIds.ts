@@ -181,3 +181,8 @@ export function getAccountManagementSelectionCheckboxTestId(accountId: string) {
 export function getCopyKeyDialogRuntimeKeyItemTestId(runtimeKeyId: string) {
   return `${ACCOUNT_MANAGEMENT_TEST_IDS.copyKeyDialogRuntimeKeyItem}-${runtimeKeyId}`
 }
+
+export const ACCOUNT_SUMMARY_ZONES = {
+  Primary: "primary",
+  Telemetry: "telemetry",
+} as const

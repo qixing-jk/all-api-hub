@@ -3,7 +3,11 @@ import { useTranslation } from "react-i18next"
 
 import { useBalanceAsOf } from "~/features/AccountManagement/data/useBalanceAsOf"
 import { DialogActionsContext } from "~/features/AccountManagement/dialogs/useDialogStateContext"
-import type { SiteDayUsagePanelReading } from "~/features/UsageAnalytics/siteDayUsageModel"
+import {
+  SITE_DAY_MODES,
+  type SiteDaySummaryMode,
+  type SiteDayUsagePanelReading,
+} from "~/features/UsageAnalytics/siteDayUsageModel"
 import { SiteDayUsagePanel } from "~/features/UsageAnalytics/SiteDayUsagePanel"
 import { getSiteDayReadings } from "~/services/accounts/metrics/accountTodayStats"
 import { isKnownOrStaleObservation } from "~/services/amounts/balance"
@@ -14,10 +18,10 @@ import { ACCOUNT_TODAY_METRIC_REASONS } from "~/types/accountTodayStats"
 /** Renders site-day usage in a compact popup or filtered-account summary. */
 export function ProviderDayUsageSummary({
   sites,
-  mode = "popover",
+  mode = SITE_DAY_MODES.Popover,
 }: {
   sites: readonly DisplaySiteData[]
-  mode?: "popover" | "hotspot"
+  mode?: SiteDaySummaryMode
 }) {
   const { t } = useTranslation("optionsOverview")
   const dialogActions = useContext(DialogActionsContext)
@@ -64,7 +68,7 @@ export function ProviderDayUsageSummary({
         }
       }),
     )
-  if (mode === "hotspot") {
+  if (mode === SITE_DAY_MODES.Hotspot) {
     const representedAccounts = new Set(
       readings.map(({ accountId }) => accountId),
     )

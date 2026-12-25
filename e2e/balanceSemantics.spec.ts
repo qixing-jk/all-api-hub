@@ -796,7 +796,7 @@ test("keeps multi-asset net inflow separate from confirmed income across account
       await expect(consumptionSummary).toContainText(/CNY\s*5/)
       await expect(consumptionSummary.locator("..")).toHaveCSS(
         "border-top-width",
-        "0px",
+        "1px",
       )
       await expect(
         overview.getByRole("region", { name: "Tokens today" }),

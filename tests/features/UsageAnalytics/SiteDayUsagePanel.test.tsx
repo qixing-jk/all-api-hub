@@ -4,6 +4,7 @@ import { I18nextProvider } from "react-i18next"
 import { expect, it } from "vitest"
 
 import { Dialog, DialogContent, DialogTitle } from "~/components/ui/dialog"
+import { SITE_DAY_MODES } from "~/features/UsageAnalytics/siteDayUsageModel"
 import {
   SiteDayUsagePanel,
   type SiteDayUsagePanelReading,
@@ -37,7 +38,7 @@ it("shows cents and sub-cent limits while preserving exact native costs", async 
   const asset = { kind: ASSET_KINDS.Currency, code: "USD" } as const
   render(
     <SiteDayUsagePanel
-      mode="inline"
+      mode={SITE_DAY_MODES.Inline}
       focusLimit={3}
       readings={[
         reading({ id: "precise", cost: { asset, value: "48.1756334528" } }),
@@ -56,7 +57,7 @@ it("shows the leading site and data coverage in one popup hotspot row", async ()
   const user = userEvent.setup()
   render(
     <SiteDayUsagePanel
-      mode="hotspot"
+      mode={SITE_DAY_MODES.Hotspot}
       focusLimit={3}
       readings={[
         reading({
@@ -105,7 +106,7 @@ it("shows the leading site and data coverage in one popup hotspot row", async ()
 it("keeps request activity visible when site cost collection fails", async () => {
   render(
     <SiteDayUsagePanel
-      mode="hotspot"
+      mode={SITE_DAY_MODES.Hotspot}
       focusLimit={3}
       readings={[
         reading({
@@ -137,7 +138,7 @@ it("uses singular site labels for one site", async () => {
   const { rerender } = render(
     <I18nextProvider i18n={i18n}>
       <SiteDayUsagePanel
-        mode="inline"
+        mode={SITE_DAY_MODES.Inline}
         focusLimit={0}
         readings={[reading({ id: "zero", requests: 0 })]}
       />
@@ -152,7 +153,7 @@ it("uses singular site labels for one site", async () => {
   rerender(
     <I18nextProvider i18n={i18n}>
       <SiteDayUsagePanel
-        mode="inline"
+        mode={SITE_DAY_MODES.Inline}
         focusLimit={0}
         readings={[reading({ id: "active", requests: 1 })]}
       />
@@ -167,7 +168,7 @@ it("uses singular site labels for one site", async () => {
 it("shows partial usage coverage in the compact hotspot", async () => {
   render(
     <SiteDayUsagePanel
-      mode="hotspot"
+      mode={SITE_DAY_MODES.Hotspot}
       focusLimit={3}
       readings={[
         reading({
@@ -187,7 +188,7 @@ it("shows partial usage coverage in the compact hotspot", async () => {
 it("shows token or request activity when the hotspot leader has no cost", async () => {
   const { rerender } = render(
     <SiteDayUsagePanel
-      mode="hotspot"
+      mode={SITE_DAY_MODES.Hotspot}
       focusLimit={3}
       readings={[
         reading({
@@ -206,7 +207,7 @@ it("shows token or request activity when the hotspot leader has no cost", async 
 
   rerender(
     <SiteDayUsagePanel
-      mode="hotspot"
+      mode={SITE_DAY_MODES.Hotspot}
       focusLimit={3}
       readings={[
         reading({
@@ -226,7 +227,7 @@ it("shows token or request activity when the hotspot leader has no cost", async 
 it("formats crypto usage in the hotspot leader", async () => {
   render(
     <SiteDayUsagePanel
-      mode="hotspot"
+      mode={SITE_DAY_MODES.Hotspot}
       focusLimit={3}
       readings={[
         reading({
@@ -246,7 +247,13 @@ it("formats crypto usage in the hotspot leader", async () => {
 })
 
 it("shows an empty inline state when no site-day readings are available", async () => {
-  render(<SiteDayUsagePanel readings={[]} mode="inline" focusLimit={3} />)
+  render(
+    <SiteDayUsagePanel
+      readings={[]}
+      mode={SITE_DAY_MODES.Inline}
+      focusLimit={3}
+    />,
+  )
 
   expect(
     await screen.findByText("optionsOverview:usage.noSiteDayUsage"),
@@ -261,7 +268,7 @@ it("uses the numeric count in Russian one-category site plurals", async () => {
   render(
     <I18nextProvider i18n={i18n}>
       <SiteDayUsagePanel
-        mode="inline"
+        mode={SITE_DAY_MODES.Inline}
         focusLimit={3}
         readings={Array.from({ length: 21 }, (_, index) =>
           reading({
@@ -285,7 +292,7 @@ it("returns focus to the hotspot control when details close", async () => {
   const user = userEvent.setup()
   render(
     <SiteDayUsagePanel
-      mode="hotspot"
+      mode={SITE_DAY_MODES.Hotspot}
       focusLimit={3}
       readings={[reading({ id: "active", label: "Active site" })]}
     />,
@@ -303,7 +310,7 @@ it("collapses inline details when readings shrink below the focus limit", async 
   const user = userEvent.setup()
   const { rerender } = render(
     <SiteDayUsagePanel
-      mode="inline"
+      mode={SITE_DAY_MODES.Inline}
       focusLimit={1}
       readings={[
         reading({ id: "one", label: "One site" }),
@@ -320,7 +327,7 @@ it("collapses inline details when readings shrink below the focus limit", async 
 
   rerender(
     <SiteDayUsagePanel
-      mode="inline"
+      mode={SITE_DAY_MODES.Inline}
       focusLimit={1}
       readings={[reading({ id: "one", label: "One site" })]}
     />,
@@ -337,7 +344,7 @@ it("collapses inline details when readings shrink below the focus limit", async 
 it("gives the leading-site action a full row in narrow hotspot layouts", async () => {
   render(
     <SiteDayUsagePanel
-      mode="hotspot"
+      mode={SITE_DAY_MODES.Hotspot}
       focusLimit={3}
       readings={[
         reading({
@@ -367,7 +374,7 @@ it("gives the leading-site action a full row in narrow hotspot layouts", async (
 it("uses readable semantic warning colors for pending and failed badges", async () => {
   render(
     <SiteDayUsagePanel
-      mode="hotspot"
+      mode={SITE_DAY_MODES.Hotspot}
       focusLimit={3}
       readings={[
         reading({
@@ -400,7 +407,7 @@ it("opens pending and other unavailable readings from their hotspot badges", asy
   const user = userEvent.setup()
   render(
     <SiteDayUsagePanel
-      mode="hotspot"
+      mode={SITE_DAY_MODES.Hotspot}
       focusLimit={3}
       readings={[
         reading({ id: "zero", label: "Zero site", requests: 0 }),
@@ -448,7 +455,7 @@ it("preserves positive activity with failed costs and opens that reading from it
   const user = userEvent.setup()
   render(
     <SiteDayUsagePanel
-      mode="hotspot"
+      mode={SITE_DAY_MODES.Hotspot}
       focusLimit={3}
       readings={[
         reading({ id: "zero-a", label: "Zero site A", requests: 0 }),
@@ -493,7 +500,7 @@ it("closes site details before opening and interacting with the account editor",
     return (
       <>
         <SiteDayUsagePanel
-          mode="hotspot"
+          mode={SITE_DAY_MODES.Hotspot}
           focusLimit={3}
           readings={[
             reading({
@@ -551,7 +558,7 @@ it("keeps provider reporting context visible in popup site details", async () =>
   const observedAt = new Date("2026-12-03T12:34:56Z").getTime()
   render(
     <SiteDayUsagePanel
-      mode="hotspot"
+      mode={SITE_DAY_MODES.Hotspot}
       focusLimit={3}
       readings={[
         reading({
@@ -602,7 +609,7 @@ it("keeps provider reporting context visible in popup site details", async () =>
 it("keeps all-zero and unavailable site-day states distinct in the hotspot", async () => {
   const { rerender } = render(
     <SiteDayUsagePanel
-      mode="hotspot"
+      mode={SITE_DAY_MODES.Hotspot}
       focusLimit={3}
       readings={[reading({ id: "zero", label: "Zero site", requests: 0 })]}
     />,
@@ -613,7 +620,7 @@ it("keeps all-zero and unavailable site-day states distinct in the hotspot", asy
 
   rerender(
     <SiteDayUsagePanel
-      mode="hotspot"
+      mode={SITE_DAY_MODES.Hotspot}
       focusLimit={3}
       readings={[
         reading({ id: "zero", label: "Zero site", requests: 0 }),
@@ -672,7 +679,13 @@ it("shows only active rows, orders them by exact reference-currency cost, and sh
     }),
     reading({ id: "zero", label: "Zero site", requests: 0 }),
   ]
-  render(<SiteDayUsagePanel readings={readings} mode="inline" focusLimit={1} />)
+  render(
+    <SiteDayUsagePanel
+      readings={readings}
+      mode={SITE_DAY_MODES.Inline}
+      focusLimit={1}
+    />,
+  )
 
   const panel = await screen.findByRole("region", {
     name: "optionsOverview:usage.siteDay",
@@ -727,7 +740,7 @@ it("orders equal-cost activity by token count, requests, and freshness", async (
           observedAt: asOf + 1_000,
         }),
       ]}
-      mode="inline"
+      mode={SITE_DAY_MODES.Inline}
       focusLimit={1}
     />,
   )
@@ -762,7 +775,11 @@ it("supports filtered popover details and Escape-to-clear-then-close", async () 
   ]
   const user = userEvent.setup()
   render(
-    <SiteDayUsagePanel readings={readings} mode="popover" focusLimit={2} />,
+    <SiteDayUsagePanel
+      readings={readings}
+      mode={SITE_DAY_MODES.Popover}
+      focusLimit={2}
+    />,
   )
   const trigger = await screen.findByRole("button", {
     name: "optionsOverview:usage.showAllSites",
@@ -825,7 +842,7 @@ it("keeps unavailable costs with zero counters in the no-data group", async () =
           unavailableReason: ACCOUNT_TODAY_METRIC_REASONS.RequestFailed,
         }),
       ]}
-      mode="popover"
+      mode={SITE_DAY_MODES.Popover}
       focusLimit={3}
     />,
   )
@@ -860,7 +877,7 @@ it("explains missing costs when counters exist and falls back without a reason",
           requests: 1,
         }),
       ]}
-      mode="inline"
+      mode={SITE_DAY_MODES.Inline}
       focusLimit={0}
     />,
   )
@@ -878,7 +895,13 @@ it("keeps non-active rows discoverable when the site count is below the focus li
     reading({ id: "active", label: "Active site", requests: 2 }),
     reading({ id: "zero", label: "Zero site", requests: 0 }),
   ]
-  render(<SiteDayUsagePanel readings={readings} mode="inline" focusLimit={3} />)
+  render(
+    <SiteDayUsagePanel
+      readings={readings}
+      mode={SITE_DAY_MODES.Inline}
+      focusLimit={3}
+    />,
+  )
 
   const panel = await screen.findByRole("region", {
     name: "optionsOverview:usage.siteDay",
@@ -899,7 +922,7 @@ it("hides search for short lists and offers a clear button for longer lists", as
   const { rerender } = render(
     <SiteDayUsagePanel
       readings={[reading({ requests: 2 })]}
-      mode="inline"
+      mode={SITE_DAY_MODES.Inline}
       focusLimit={0}
     />,
   )
@@ -911,7 +934,7 @@ it("hides search for short lists and offers a clear button for longer lists", as
       readings={Array.from({ length: 9 }, (_, index) =>
         reading({ id: String(index), label: `Site ${index}`, requests: 2 }),
       )}
-      mode="inline"
+      mode={SITE_DAY_MODES.Inline}
       focusLimit={0}
     />,
   )
@@ -930,7 +953,7 @@ it("shows All groups with headings and keeps zero-use rows collapsed until reque
         reading({ id: "zero", label: "Zero row", requests: 0 }),
         reading({ id: "unknown", label: "Unknown row", requests: undefined }),
       ]}
-      mode="inline"
+      mode={SITE_DAY_MODES.Inline}
       focusLimit={0}
     />,
   )
@@ -957,7 +980,7 @@ it("shows a close-details label when expanding an all-zero list", async () => {
   render(
     <SiteDayUsagePanel
       readings={[reading({ requests: 0 })]}
-      mode="inline"
+      mode={SITE_DAY_MODES.Inline}
       focusLimit={3}
     />,
   )
