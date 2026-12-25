@@ -17,3 +17,15 @@ it("explains a rate-limited uncertain mutation without suggesting an unsafe retr
     ),
   ).toBe("keyManagement:native.editor.feedback.rateLimitedUncertain")
 })
+
+it("uses the regular rate-limit guidance for a definite failure", () => {
+  expect(
+    feedbackDescription(
+      {
+        code: ACCOUNT_KEY_RESOURCE_FAILURE_CODES.Unavailable,
+        rateLimited: true,
+      },
+      translate,
+    ),
+  ).toBe("keyManagement:native.editor.feedback.rateLimited")
+})
