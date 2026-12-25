@@ -82,6 +82,7 @@ export function createAccountKeyResourceEditor<
       const failure = mapFailure(resolution.failure)
       throw new AccountKeyResourceError({
         code: ACCOUNT_KEY_RESOURCE_FAILURE_CODES.MutationStateUncertain,
+        ...(failure.rateLimited ? { rateLimited: true } : {}),
         ...(failure.message ? { message: failure.message } : {}),
         ...(failure.upstreamCode ? { upstreamCode: failure.upstreamCode } : {}),
       })

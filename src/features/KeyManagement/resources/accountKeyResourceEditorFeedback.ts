@@ -4,6 +4,10 @@ import { ACCOUNT_KEY_RESOURCE_FAILURE_CODES as failureCodes } from "~/services/a
 import type { ResourceFailure } from "~/services/apiAdapters/contracts/accountKeyResource"
 
 const feedbackMessage = (failure: ResourceFailure, t: TFunction) => {
+  if (failure.rateLimited)
+    return failure.code === failureCodes.MutationStateUncertain
+      ? t("keyManagement:native.editor.feedback.rateLimitedUncertain")
+      : t("keyManagement:native.editor.feedback.rateLimited")
   switch (failure.code) {
     case failureCodes.Unexpected:
       return t("keyManagement:native.editor.feedback.unexpected")

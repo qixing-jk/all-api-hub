@@ -619,6 +619,8 @@
         "authenticationFailed": "Vuelve a iniciar sesión o actualiza las credenciales de esta cuenta y vuelve a intentarlo.",
         "error": "Sigue los detalles del error y vuelve a intentarlo.",
         "permissionDenied": "Usa credenciales con permiso para ver y administrar claves y vuelve a intentarlo.",
+        "rateLimited": "El sitio está limitando las solicitudes. Vuelve a intentarlo más tarde.",
+        "rateLimitedUncertain": "El sitio limitó esta solicitud, pero es posible que el cambio se haya aplicado. Actualiza y verifica el estado antes de volver a intentarlo.",
         "title": "No se pudo guardar la clave",
         "unavailable": "El servicio no está disponible temporalmente. Inténtalo pronto.",
         "uncertain": "El servicio pudo haber aplicado este cambio. Actualiza las claves para confirmar el estado actual antes de decidir si vuelves a intentarlo.",

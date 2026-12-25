@@ -69,6 +69,7 @@ const mapNativeFailure = (
 
   return {
     code,
+    ...(status === 429 ? { rateLimited: true } : {}),
     message: message || t("account:healthStatus.unknownError"),
     ...(error instanceof ApiError && error.upstreamCode
       ? { upstreamCode: error.upstreamCode }

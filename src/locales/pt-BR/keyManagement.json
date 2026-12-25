@@ -619,6 +619,8 @@
         "authenticationFailed": "Entre novamente ou atualize as credenciais desta conta e tente outra vez.",
         "error": "Siga os detalhes do erro e tente novamente.",
         "permissionDenied": "Use credenciais com permissão para visualizar e gerenciar chaves e tente novamente.",
+        "rateLimited": "O site está limitando as solicitações. Tente novamente mais tarde.",
+        "rateLimitedUncertain": "O site limitou esta solicitação, mas a alteração pode ter sido aplicada. Atualize e verifique o estado antes de tentar novamente.",
         "title": "Não foi possível salvar a chave",
         "unavailable": "O serviço está temporariamente indisponível. Tente novamente em instantes.",
         "uncertain": "O serviço pode ter aplicado esta alteração. Atualize as chaves para confirmar o estado atual antes de decidir se deve tentar novamente.",
