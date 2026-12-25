@@ -3,6 +3,7 @@ import type { ComponentProps, ReactNode, RefObject } from "react"
 import { DIALOG_MODES, type DialogMode } from "~/constants/dialogModes"
 import { ACCOUNT_CREDENTIAL_OPERATIONS } from "~/features/AccountManagement/components/AccountDialog/models"
 import { useAccountDataContext } from "~/features/AccountManagement/data/AccountDataContext"
+import { resolveAccountLogin } from "~/services/accountLogin/configCodec"
 import { isAccessTokenRecoveryError } from "~/services/accounts/utils/autoDetectUtils"
 import {
   ACCOUNT_SITE_ACCESS_TOKEN_GUIDES,
@@ -32,6 +33,9 @@ export function AccountDialogEditor({
   siteInfoInput,
   sitePolicy,
   claimedLoginProviders,
+  loginProviderEvidence,
+  checkInResult,
+  onEditClaimOwner,
   feedbackStage,
   focusSection,
   tokenSetup,
@@ -54,6 +58,9 @@ export function AccountDialogEditor({
   siteInfoInput: ReactNode
   sitePolicy: AccountDialogSitePolicy
   claimedLoginProviders: AccountFormProps["claimedLoginProviders"]
+  loginProviderEvidence: AccountFormProps["loginProviderEvidence"]
+  checkInResult: AccountFormProps["checkInResult"]
+  onEditClaimOwner: AccountFormProps["onEditClaimOwner"]
   feedbackStage: AccountFormProps["feedbackStage"]
   focusSection: AccountFormProps["focusSection"]
   tokenSetup: Pick<
@@ -75,8 +82,9 @@ export function AccountDialogEditor({
     typeof InfoPanel
   >["manualAddGuideAnchor"]
 }) {
-  const { tags, tagCountsById, createTag, renameTag, deleteTag } =
+  const { accounts, tags, tagCountsById, createTag, renameTag, deleteTag } =
     useAccountDataContext()
+  const storedAccount = accounts.find((item) => item.id === account?.id)
   const verificationGuide = getAccountSiteDefinition(state.siteType)?.onboarding
     ?.accessTokenVerificationGuide
   return (
@@ -142,6 +150,16 @@ export function AccountDialogEditor({
       feedbackOriginalBaseUrl={account?.baseUrl}
       sitePolicy={sitePolicy}
       claimedLoginProviders={claimedLoginProviders}
+      loginProviderEvidence={loginProviderEvidence}
+      savedLogin={storedAccount && resolveAccountLogin(storedAccount)}
+      checkInResult={
+        storedAccount &&
+        checkInResult &&
+        checkInResult.timestamp >= storedAccount.user_updated_at
+          ? checkInResult
+          : undefined
+      }
+      onEditClaimOwner={onEditClaimOwner}
       isDetected={state.isDetected}
       showAccessTokenGuidance={
         hasInlineCredentialError ||

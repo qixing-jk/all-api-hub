@@ -12,7 +12,7 @@ import {
 } from "./Sub2ApiSessionAction"
 
 export type Sub2ApiLoginSessionState =
-  | { configured: true }
+  | { configured: true; tokenExpiresAt?: number | null }
   | { configured: false; action: Sub2ApiSessionActionState }
 
 /** Owns the Account Login acquisition action and its focusable confirmation. */
@@ -90,7 +90,15 @@ export function Sub2ApiLoginSession({
                 aria-hidden="true"
                 className="mt-0.5 size-4 shrink-0 text-success-text"
               />
-              {t("login.sub2apiSessionReady")}
+              <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                {t("login.sub2apiSessionReady")}
+                {session.tokenExpiresAt ? (
+                  <span className="text-xs font-normal text-muted-foreground">
+                    {t("form.session.sub2api.tokenExpiresAt")} ·{" "}
+                    {new Date(session.tokenExpiresAt).toLocaleString()}
+                  </span>
+                ) : null}
+              </span>
             </p>
           )}
         </div>

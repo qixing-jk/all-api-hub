@@ -10,7 +10,7 @@ import {
 } from "react"
 import { useTranslation } from "react-i18next"
 
-import { Alert, Button, InlineMessage } from "~/components/ui"
+import { Alert, Button, ConfirmDialog, InlineMessage } from "~/components/ui"
 import { Modal, MODAL_BODY_SELECTOR } from "~/components/ui/Dialog/Modal"
 import { DIALOG_MODES, type DialogMode } from "~/constants/dialogModes"
 import AutoDetectErrorAlert from "~/features/AccountManagement/components/AccountDialog/detection/AutoDetectErrorAlert"
@@ -69,6 +69,8 @@ import DialogHeader from "./DialogHeader"
 import { AccountDialogEditor } from "./form/AccountDialogEditor"
 import { AccountDialogSiteStep } from "./form/AccountDialogSiteStep"
 import type { AccountFormHandle } from "./form/AccountForm"
+import { useLoginCheckInResult } from "./login/useLoginCheckInResult"
+import { useLoginClaimNavigation } from "./login/useLoginClaimNavigation"
 import {
   ACCOUNT_CREDENTIAL_VERIFICATION_STATUSES,
   ACCOUNT_DIALOG_PHASES,
@@ -264,6 +266,8 @@ export default function AccountDialog({
     saveAccountForm,
   })
 
+  const checkInResult = useLoginCheckInResult(isOpen ? account?.id : undefined)
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (tokenStep) {
@@ -442,6 +446,18 @@ export default function AccountDialog({
     state.phase === ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM &&
     !state.isLoadingAccount &&
     !state.accountLoadError
+  const { requestClaimOwnerEdit, confirmation } = useLoginClaimNavigation({
+    editableAccountId:
+      isOpen && !recoveryState && mode === DIALOG_MODES.EDIT
+        ? account?.id
+        : undefined,
+    showAccountForm,
+    url: state.url,
+    draft: state.draft,
+    displayData,
+    openEditAccount,
+  })
+
   const isAccountSubmissionBlocked =
     !showAccountForm || (mode === DIALOG_MODES.ADD && needsAimlApiVerification)
   const validationIssues = state.validationIssues
@@ -940,6 +956,9 @@ export default function AccountDialog({
                 siteInfoInput={<SiteInfoInput {...siteInfoInputProps} />}
                 sitePolicy={currentSitePolicy}
                 claimedLoginProviders={claimedLoginProviders}
+                loginProviderEvidence={loginProviderEvidence}
+                checkInResult={checkInResult}
+                onEditClaimOwner={requestClaimOwnerEdit}
                 feedbackStage={feedbackStage}
                 focusSection={focusSection}
                 tokenSetup={tokenSetup}
@@ -960,6 +979,15 @@ export default function AccountDialog({
       </Modal>
 
       <AccountDialogWorkflowDialogs state={state} handlers={handlers} />
+      <ConfirmDialog
+        {...confirmation}
+        intent="warning"
+        autoFocusCancel
+        title={tAccountDialog("login.leaveWithUnsavedChangesTitle")}
+        description={tAccountDialog("login.leaveWithUnsavedChangesDescription")}
+        confirmLabel={tAccountDialog("login.leaveAndEditOwner")}
+        cancelLabel={tAccountDialog("login.keepEditing")}
+      />
     </>
   )
 }

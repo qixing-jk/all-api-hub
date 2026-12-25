@@ -50,6 +50,7 @@ interface ConfirmDialogProps {
    */
   cancelLabel: string
   hideCancelOnNarrow?: boolean
+  autoFocusCancel?: boolean
   /**
    * Called when the user confirms the action.
    */
@@ -117,6 +118,7 @@ export function ConfirmDialog({
   workingLabel,
   cancelLabel,
   hideCancelOnNarrow,
+  autoFocusCancel,
   onConfirm,
   details,
   isWorking = false,
@@ -174,6 +176,7 @@ export function ConfirmDialog({
               hideCancelOnNarrow ? "hidden flex-1 sm:inline-flex" : "flex-1"
             }
             disabled={isWorking}
+            autoFocus={autoFocusCancel}
             data-testid={cancelButtonTestId}
           >
             {cancelLabel}

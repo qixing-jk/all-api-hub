@@ -1434,17 +1434,18 @@ describe("AccountDialog AccountForm", () => {
     render(<AccountForm {...withSitePolicy(props)} />)
     const user = userEvent.setup()
 
-    expect(await screen.findByText(/loginProviderInUse/)).toBeInTheDocument()
+    expect(
+      await screen.findByText("accountDialog:login.claimedMethodsUnavailable"),
+    ).toBeVisible()
 
     await user.click(
       await screen.findByRole("combobox", {
         name: "accountDialog:login.method",
       }),
     )
-    expect(screen.getByRole("option", { name: "GitHub" })).toHaveAttribute(
-      "aria-disabled",
-      "true",
-    )
+    expect(
+      screen.getByRole("option", { name: /GitHub.*login.claimedBy/ }),
+    ).toHaveAttribute("aria-disabled", "true")
     expect(
       screen.getByRole("option", { name: "Linux DO" }),
     ).not.toHaveAttribute("aria-disabled", "true")

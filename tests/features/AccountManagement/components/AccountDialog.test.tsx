@@ -5,12 +5,20 @@ import { createRef, useState, type ComponentProps, type ReactNode } from "react"
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
 
 import { NotificationMessage } from "~/components/toast/NotificationMessage"
+import { ACCOUNT_LOGIN_PROVIDERS } from "~/constants/accountLogin"
 import { AUTO_DETECT_RECOVERY_ACTIONS } from "~/constants/autoDetect"
+import {
+  AUTO_CHECKIN_METHOD_IDS,
+  CHECK_IN_METHOD_DETECTION_EVIDENCE_SOURCES,
+  CHECK_IN_METHOD_DETECTION_OUTCOMES,
+  CHECK_IN_SELECTION_MODES,
+} from "~/constants/checkIn"
 import { DIALOG_MODES } from "~/constants/dialogModes"
 import { SITE_TYPES } from "~/constants/siteType"
 import AccountDialog, {
   type AccountDialogHandle,
 } from "~/features/AccountManagement/components/AccountDialog"
+import { ACCOUNT_FORM_SECTIONS } from "~/features/AccountManagement/components/AccountDialog/form/accountFormSections"
 import {
   ACCOUNT_DIALOG_FORM_SOURCES,
   ACCOUNT_DIALOG_PHASES,
@@ -44,7 +52,11 @@ import * as browserUtils from "~/utils/browser"
 import * as browserTabs from "~/utils/browser/tabs"
 import { server } from "~~/tests/msw/server"
 import { createDeferred } from "~~/tests/test-utils/deferred"
-import { buildDisplaySiteData } from "~~/tests/test-utils/factories"
+import {
+  buildCheckInConfig,
+  buildDisplaySiteData,
+  buildSiteAccount,
+} from "~~/tests/test-utils/factories"
 import { testI18n } from "~~/tests/test-utils/i18n"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 import { act, render, screen, waitFor } from "~~/tests/test-utils/render"
@@ -418,10 +430,12 @@ vi.mock("~/utils/core/logger", () => ({
   }),
 }))
 
+const claimOwners: ReturnType<typeof buildSiteAccount>[] = []
+const ownerRows: ReturnType<typeof buildDisplaySiteData>[] = []
 vi.mock("~/features/AccountManagement/data/AccountDataContext", () => ({
   useAccountDataContext: () => ({
-    accounts: [],
-    displayData: [],
+    accounts: claimOwners,
+    displayData: ownerRows,
     detectedSiteAccounts: [],
     detectedAccount: null,
     tags: [],
@@ -489,6 +503,111 @@ vi.mock("~/services/productAnalytics/runtime/dispatch", () => ({
 }))
 
 describe("AccountDialog", () => {
+  it.each([false, true])(
+    "only confirms a switch to the login owner when the draft has edits (dirty %s)",
+    async (dirty) => {
+      const user = userEvent.setup()
+      const siteUrl = "https://agentrouter.org"
+      const methodId = AUTO_CHECKIN_METHOD_IDS.AgentRouterLoginCheckIn
+      const checkIn = buildCheckInConfig({
+        automaticExecutionEnabled: true,
+        methodKnowledge: {
+          methods: {
+            [methodId]: {
+              detection: {
+                outcome: CHECK_IN_METHOD_DETECTION_OUTCOMES.Matched,
+                evidence: {
+                  source: CHECK_IN_METHOD_DETECTION_EVIDENCE_SOURCES.Probe,
+                  observedAt: Date.now(),
+                },
+              },
+            },
+          },
+        },
+        selection: {
+          mode: CHECK_IN_SELECTION_MODES.Manual,
+          methodId,
+        },
+      })
+      const common = {
+        siteType: SITE_TYPES.NEW_API,
+        authType: AuthTypeEnum.Cookie,
+        checkIn,
+      }
+      Object.assign(mockState, {
+        ...common,
+        url: siteUrl,
+        phase: ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM,
+        formSource: ACCOUNT_DIALOG_FORM_SOURCES.EXISTING_ACCOUNT,
+      })
+      Object.assign(mockState.draft, common)
+      const owner = buildDisplaySiteData({
+        id: "owner",
+        baseUrl: siteUrl,
+        siteType: SITE_TYPES.NEW_API,
+      })
+      ownerRows.push(owner)
+      claimOwners.push(
+        buildSiteAccount({
+          id: "owner",
+          site_url: siteUrl,
+          site_type: SITE_TYPES.NEW_API,
+          authType: AuthTypeEnum.Cookie,
+          login: { methodId: ACCOUNT_LOGIN_PROVIDERS.LinuxDo },
+          checkIn,
+        }),
+      )
+      onTestFinished(() => {
+        ownerRows.length = 0
+        claimOwners.length = 0
+      })
+      const account = buildDisplaySiteData({
+        id: "target",
+        baseUrl: siteUrl,
+        siteType: SITE_TYPES.NEW_API,
+      })
+      const editor = () => (
+        <AccountDialog
+          isOpen
+          mode={DIALOG_MODES.EDIT}
+          account={account}
+          onClose={vi.fn()}
+          onSuccess={vi.fn()}
+          onError={vi.fn()}
+        />
+      )
+      const view = render(editor())
+      const openOwner = async () =>
+        user.click(
+          await screen.findByRole("button", {
+            name: "accountDialog:login.editClaimOwnerMethod",
+          }),
+        )
+      if (dirty) {
+        mockState.draft = { ...mockState.draft, notes: "Unsaved note" }
+        view.rerender(editor())
+      }
+      await openOwner()
+      if (dirty) {
+        const cancel = await screen.findByRole("button", {
+          name: "accountDialog:login.keepEditing",
+        })
+        expect(cancel).toHaveFocus()
+        await user.keyboard("{Escape}")
+        expect(mockOpenEditAccount).not.toHaveBeenCalled()
+        await openOwner()
+        await user.click(
+          screen.getByRole("button", {
+            name: "accountDialog:login.leaveAndEditOwner",
+          }),
+        )
+      }
+      expect(mockOpenEditAccount).toHaveBeenCalledExactlyOnceWith(owner, {
+        focusSection: ACCOUNT_FORM_SECTIONS.LOGIN,
+      })
+    },
+  )
+
   it.each([
     {
       label: "expected verification in popup",
@@ -804,6 +923,7 @@ describe("AccountDialog", () => {
   beforeEach(() => {
     server.use(http.get("https://api.example.com/", () => HttpResponse.error()))
     vi.resetAllMocks()
+    vi.mocked(autoCheckinStorage.getStatus).mockResolvedValue(null)
     verifyEnteredToken.mockImplementation(() => new Promise(() => {}))
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,
@@ -860,6 +980,39 @@ describe("AccountDialog", () => {
       isLoading: false,
       items: mockSponsorRecommendationItems,
     }))
+  })
+
+  it("keeps the login selector usable when check-in history is malformed", async () => {
+    mockState.phase = ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM
+    mockState.siteType = SITE_TYPES.SUB2API
+    mockState.draft.siteType = SITE_TYPES.SUB2API
+    mockState.draft.authType = AuthTypeEnum.AccessToken
+    vi.mocked(autoCheckinStorage.getStatus).mockRejectedValueOnce(
+      new Error("invalid_checkin_status"),
+    )
+    render(
+      <AccountDialog
+        isOpen
+        mode={DIALOG_MODES.EDIT}
+        account={buildDisplaySiteData({
+          id: "edited",
+          baseUrl: mockState.url,
+          siteType: SITE_TYPES.SUB2API,
+          userId: "12",
+        })}
+        onClose={vi.fn()}
+        onSuccess={vi.fn()}
+        onError={vi.fn()}
+      />,
+    )
+    await userEvent.click(
+      await screen.findByRole("combobox", {
+        name: "accountDialog:login.method",
+      }),
+    )
+    expect(
+      await screen.findByRole("option", { name: "Linux DO" }),
+    ).toBeVisible()
   })
 
   it.each(["same", "changed-url", "changed-user", "changed-site-type"])(
@@ -1723,11 +1876,13 @@ describe("AccountDialog", () => {
       ).toContainElement(
         screen.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.siteUrlInput),
       )
-      expect(screen.getByRole("note")).toHaveTextContent(
-        formSource === ACCOUNT_DIALOG_FORM_SOURCES.DETECTED
-          ? "accountDialog:infoPanel.confirmAddInfo"
-          : "accountDialog:infoPanel.manualInfo",
-      )
+      expect(
+        screen.getByText(
+          formSource === ACCOUNT_DIALOG_FORM_SOURCES.DETECTED
+            ? "accountDialog:infoPanel.confirmAddInfo"
+            : "accountDialog:infoPanel.manualInfo",
+        ),
+      ).toBeVisible()
     },
   )
 
