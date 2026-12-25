@@ -8,6 +8,20 @@ import { normalizeUrlForOriginKey } from "~/utils/core/urlParsing"
 import type { AccountSiteProductProfile } from "./contracts"
 import { getAccountSiteProductProfile } from "./registry"
 
+// CubeAI links to the dashboard from https://cubeai.chat. The console root returns 404 (#1786).
+const CUBEAI_CONSOLE = {
+  origin: "https://c.icooku.com",
+  homePath: "/dashboard",
+} as const
+
+/** Resolve the browser entry point without changing the saved API base URL. */
+export function resolveAccountSiteHomeUrl(baseUrl: string): string {
+  const root = baseUrl.replace(/\/$/, "").toLowerCase()
+  return root === CUBEAI_CONSOLE.origin
+    ? `${root}${CUBEAI_CONSOLE.homePath}`
+    : baseUrl
+}
+
 /** Resolves a verified pricing page on the account's deployment, preserving subpaths. */
 export function resolveAccountSitePricingUrl({
   siteType,
