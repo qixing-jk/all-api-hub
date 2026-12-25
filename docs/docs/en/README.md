@@ -110,6 +110,19 @@ Thank you to all our sponsors for supporting the project's long-term feature dev
 
 <div class="readme-sponsor">
   <div class="readme-sponsor-logo">
+    <a href="https://apinebula.cc/ref/97b659cbbcbd035f">
+      <img src="../../../resources/partners/apinebula.png" alt="APINEBULA">
+    </a>
+  </div>
+  <p class="readme-sponsor-copy">
+    APINEBULA is an enterprise AI platform from 银河录像局. It offers Claude, GPT, Gemini and other models through one API, with support for high concurrency, formal contracts, corporate bank transfers and invoicing. Model prices start at 6% of the regular price, with 6.3 Astra at 4.7% for a limited time. <a href="https://apinebula.cc/ref/97b659cbbcbd035f">Sign up here</a> and enter <code>AIHUB</code> when you top up for 10% off.
+  </p>
+</div>
+
+<hr class="readme-sponsor-divider">
+
+<div class="readme-sponsor">
+  <div class="readme-sponsor-logo">
     <a href="https://www.packyapi.ai/register?aff=all-api-hub">
       <img src="../../../resources/partners/packycode.png" alt="PackyCode">
     </a>

@@ -38,6 +38,7 @@ The **`API Key`** entry in the extension popup also provides quick access to cre
 ::: tip Looking for High-Quality API Interfaces?
 If you need stable and CLI-friendly API interfaces to fill your credential library, try our partners:
 
+- [APINEBULA](https://apinebula.cc/ref/97b659cbbcbd035f): Use Claude, GPT, Gemini and more through one API. Prices start at 6% of the regular price, with 6.3 Astra at 4.7% for a limited time. Sign up through this link and enter `AIHUB` when you top up for 10% off.
 - [PackyCode](https://www.packyapi.ai/register?aff=all-api-hub): Enter the `all-api-hub` promo code during recharge to get 10% off. [Setup guide](./sponsor-guides/packycode.md)
 - [Suixiang AI Relay](https://sui-xiang.com/): API relay services for Claude, Codex, Gemini, and more, with pay-as-you-go billing, daily check-in test credits, redundant routes, and automatic failover. [Setup guide](./service-guides/suixiang.md)
 - [88API Token Aggregation Platform](https://88api.net/sign-up?aff=XcTj): A one-stop multi-model API platform operated by a Hong Kong company, with a unified API for text, image, speech, and video models. Supports adding and switching providers in CC Switch, major international payment methods, and invoicing. Register through the dedicated link for bonus credits.

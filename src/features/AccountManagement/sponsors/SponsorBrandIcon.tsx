@@ -2,6 +2,7 @@ import { useMemo, useState } from "react"
 
 import { cn } from "~/lib/utils"
 import api88Icon from "~~/resources/partners/icons/88api.jpg"
+import apinebulaIcon from "~~/resources/partners/icons/apinebula.png"
 import defaultSponsorIcon from "~~/resources/partners/icons/default.png"
 import kejicodeIcon from "~~/resources/partners/icons/kejicode.png"
 import noonooIcon from "~~/resources/partners/icons/noonoo-ai.jpg"
@@ -36,6 +37,7 @@ export interface SponsorBrandIconProps {
  * Bundled statically to ensure instant, offline-capable display.
  */
 const LOCAL_SPONSOR_ICONS: Record<string, string> = {
+  apinebula: apinebulaIcon,
   packycode: packycodeIcon,
   suixiang: suixiangIcon,
   "volcengine-coding-plan": volcengineIcon,

@@ -38,6 +38,7 @@ API Key 会以完整值保存在扩展的本地 Storage。列表里的遮罩只�
 ::: tip 寻找优质 API 接口？
 如果你需要稳定且支持 CLI 的 API 接口来填充你的凭据库，可以尝试我们的合作伙伴：
 
+- [APINEBULA](https://apinebula.cc/ref/97b659cbbcbd035f)：通过一个 API 使用 Claude、GPT、Gemini 等模型，价格低至 0.6 折，6.3 Astra 限时 0.47 折。通过此链接注册并在充值时填写优惠码 `AIHUB` 可享九折优惠。
 - [PackyCode](https://www.packyapi.ai/register?aff=all-api-hub)：注册并充值时填写 `all-api-hub` 优惠码可享 9 折。[使用教程](./sponsor-guides/packycode.md)
 - [随想AI中转站](https://sui-xiang.com/)：提供 Claude、Codex、Gemini 等 API 中继服务，按量付费，支持每日签到测试额度、多线路冗余和自动故障切换。[使用教程](./service-guides/suixiang.md)
 - [88API Token聚合平台](https://88api.net/sign-up?aff=XcTj)：由香港企业运营的一站式多模型 API 平台，通过统一接口接入文本、图片、语音和视频模型，支持在 CC Switch 中添加并切换 Provider、国际主流付款方式及开票。通过专属链接注册可获取赠送额度。

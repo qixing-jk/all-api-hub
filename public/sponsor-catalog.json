@@ -2,6 +2,68 @@
   "schemaVersion": 3,
   "items": [
     {
+      "id": "apinebula",
+      "enabled": true,
+      "rank": 90,
+      "supportStatus": "supported",
+      "urls": {
+        "primaryAffiliate": "https://apinebula.cc/ref/97b659cbbcbd035f",
+        "website": "https://apinebula.cc"
+      },
+      "locales": {
+        "zh-CN": {
+          "name": "APINEBULA",
+          "tagline": "Claude、GPT、Gemini 等模型低至 0.6 折，6.3 Astra 限时 0.47 折。",
+          "postClickNote": "通过专属链接注册，充值时填写优惠码 AIHUB 可享九折优惠。"
+        },
+        "zh-TW": {
+          "name": "APINEBULA",
+          "tagline": "Claude、GPT、Gemini 等模型低至 0.6 折，6.3 Astra 限時 0.47 折。",
+          "postClickNote": "透過專屬連結註冊，儲值時輸入優惠碼 AIHUB 可享九折優惠。"
+        },
+        "en": {
+          "name": "APINEBULA",
+          "tagline": "Models from 6% of regular prices. 6.3 Astra at 4.7% for a limited time.",
+          "postClickNote": "Sign up on the page opened from the sponsor card in All API Hub. Enter AIHUB when you top up for 10% off."
+        },
+        "pt-BR": {
+          "name": "APINEBULA",
+          "tagline": "Modelos a partir de 6% do preço normal. 6.3 Astra a 4,7% por tempo limitado.",
+          "postClickNote": "Cadastre-se na página aberta pelo cartão de patrocinador do All API Hub. Use AIHUB na recarga para obter 10% de desconto."
+        },
+        "ja": {
+          "name": "APINEBULA",
+          "tagline": "モデル料金は通常価格の 6% から。6.3 Astra は期間限定で通常価格の 4.7% です。",
+          "postClickNote": "専用リンクから登録し、チャージ時に AIHUB を入力すると 10% オフになります。"
+        },
+        "vi": {
+          "name": "APINEBULA",
+          "tagline": "Giá chỉ từ 6% giá gốc. 6.3 Astra chỉ còn 4,7% giá gốc trong thời gian giới hạn.",
+          "postClickNote": "Đăng ký trên trang mở từ thẻ nhà tài trợ trong All API Hub. Nhập mã AIHUB khi nạp tiền để được giảm 10%."
+        },
+        "ru": {
+          "name": "APINEBULA",
+          "tagline": "Цены от 6% обычной стоимости. Для 6.3 Astra временно действует цена 4,7% от обычной.",
+          "postClickNote": "Зарегистрируйтесь на странице, открытой из карточки спонсора в All API Hub. При пополнении введите код AIHUB для скидки 10%."
+        },
+        "de": {
+          "name": "APINEBULA",
+          "tagline": "Modelle ab 6 % des regulären Preises. 6.3 Astra für kurze Zeit für 4,7 %.",
+          "postClickNote": "Registriere dich auf der Seite, die sich über die Sponsorenkarte in All API Hub öffnet. Mit AIHUB sparst du beim Aufladen 10 %."
+        },
+        "es-419": {
+          "name": "APINEBULA",
+          "tagline": "Modelos desde el 6% del precio habitual. 6.3 Astra al 4.7% por tiempo limitado.",
+          "postClickNote": "Regístrate en la página que abre la tarjeta del patrocinador en All API Hub. Usa AIHUB al recargar para ahorrar un 10%."
+        }
+      },
+      "accountPrefill": {
+        "siteType": "new-api",
+        "siteUrl": "https://apinebula.cc",
+        "authType": "access_token"
+      }
+    },
+    {
       "id": "packycode",
       "enabled": true,
       "rank": 95,

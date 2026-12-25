@@ -38,6 +38,7 @@
 ::: tip 高品質な API インターフェースをお探しですか？
 認証情報庫を充実させるために、安定していて CLI にも対応した API インターフェースが必要な場合は、次のパートナーをお試しください。
 
+- [APINEBULA](https://apinebula.cc/ref/97b659cbbcbd035f)：1 つの API で Claude、GPT、Gemini などを利用できます。料金は通常価格の 6% からで、6.3 Astra は期間限定で通常価格の 4.7% です。このリンクから登録し、チャージ時に `AIHUB` を入力すると 10% オフになります。
 - [PackyCode](https://www.packyapi.ai/register?aff=all-api-hub)：チャージ時に `all-api-hub` クーポンコードを入力すると 10% オフになります。[設定ガイド](./sponsor-guides/packycode.md)
 - [Suixiang AI Relay](https://sui-xiang.com/)：Claude、Codex、Gemini などの API 中継サービスを提供し、従量課金、毎日のチェックインによるテストクレジット、複数回線冗長、自動フェイルオーバーに対応します。[設定ガイド](./service-guides/suixiang.md)
 - [88API Token集約プラットフォーム](https://88api.net/sign-up?aff=XcTj)：香港企業が運営するマルチモデル API プラットフォーム。統一 API でテキスト・画像・音声・動画モデルに接続し、CC Switch での Provider 追加・切り替え、主要な国際決済、請求書発行に対応します。専用リンクから登録すると特典クレジットを受け取れます。

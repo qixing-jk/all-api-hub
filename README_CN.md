@@ -144,6 +144,17 @@ GitHub Stable 和 Nightly 属于手动安装通道。必须从 GitHub 安装时�
 > [想出现在这里？](mailto:street-anime-olive@duck.com)
 
 <div>
+  <a href="https://apinebula.cc/ref/97b659cbbcbd035f">
+    <img src="resources/partners/apinebula.png" alt="APINEBULA" width="128" align="left" hspace="10" vspace="4">
+  </a>
+  <p>
+    APINEBULA 是银河录像局旗下的企业级 AI 聚合平台，通过一个接口提供 Claude、GPT、Gemini 等模型，支持高并发、签订正式合同、对公打款和开票。模型价格低至 0.6 折，6.3 Astra 限时 0.47 折。通过<a href="https://apinebula.cc/ref/97b659cbbcbd035f">此链接</a>注册，充值时填写优惠码 <code>AIHUB</code> 可享九折优惠。
+  </p>
+</div>
+
+<hr>
+
+<div>
   <a href="https://www.packyapi.ai/register?aff=all-api-hub">
     <img src="resources/partners/packycode.png" alt="PackyCode" width="128" align="left" hspace="10" vspace="4">
   </a>

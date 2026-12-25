@@ -110,6 +110,19 @@ AI の時代には、節約したり別のモデルを試したりするため�
 
 <div class="readme-sponsor">
   <div class="readme-sponsor-logo">
+    <a href="https://apinebula.cc/ref/97b659cbbcbd035f">
+      <img src="../../../resources/partners/apinebula.png" alt="APINEBULA">
+    </a>
+  </div>
+  <p class="readme-sponsor-copy">
+    APINEBULA は、银河录像局が運営する企業向け AI プラットフォームです。1 つの API で Claude、GPT、Gemini などを利用でき、多数の同時リクエスト、正式な契約、法人名義の振り込み、請求書の発行に対応しています。モデル料金は通常価格の 6% からで、6.3 Astra は期間限定で通常価格の 4.7% です。<a href="https://apinebula.cc/ref/97b659cbbcbd035f">こちらから登録</a>し、チャージ時にクーポンコード <code>AIHUB</code> を入力すると 10% オフになります。
+  </p>
+</div>
+
+<hr class="readme-sponsor-divider">
+
+<div class="readme-sponsor">
+  <div class="readme-sponsor-logo">
     <a href="https://www.packyapi.ai/register?aff=all-api-hub">
       <img src="../../../resources/partners/packycode.png" alt="PackyCode">
     </a>
