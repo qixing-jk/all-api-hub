@@ -33,6 +33,7 @@ import {
 import type { ModelPricing } from "~/services/modelList/pricingModel"
 import { MODEL_METADATA_URL } from "~/services/models/modelMetadata/constants"
 import { PRODUCT_ANNOUNCEMENT_REMOTE_URL } from "~/services/productAnnouncements/remoteFeed"
+import { AutoCheckinMessageTypes } from "~/services/runtimeMessaging/messageTypes"
 import { SITE_ANNOUNCEMENTS_STORE_SCHEMA_VERSION } from "~/services/siteAnnouncements/constants"
 import { API_TYPES } from "~/services/verification/aiApiVerification/types"
 import {
@@ -60,6 +61,7 @@ import {
 } from "~/types/usageHistory"
 import type { DeepPartial } from "~/types/utils"
 import { deepOverride } from "~/utils"
+import { sendTypedRuntimeMessageFromPage } from "~~/e2e/utils/runtimeMessaging"
 import bundledAnnouncements from "~~/public/product-announcements.json" with { type: "json" }
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
@@ -551,6 +553,18 @@ export async function seedUserPreferences(
     STORAGE_KEYS.USER_PREFERENCES,
     createStoredUserPreferences(overrides),
   )
+}
+
+/** Use the scheduler's locked same-day command instead of seeding alarm/state separately. */
+export async function seedTodayDailyRunTarget(page: Page) {
+  const response = await sendTypedRuntimeMessageFromPage<{
+    success: boolean
+    scheduledTime?: number
+    error?: string
+  }>(page, AutoCheckinMessageTypes.DebugScheduleDailyAlarmForToday, {
+    minutesFromNow: 60,
+  })
+  expect(response).toMatchObject({ success: true })
 }
 
 /** Preserve result-status discriminants when fixture identity is added later. */
