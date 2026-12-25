@@ -11,14 +11,15 @@ import {
 } from "~/utils/core/formatters"
 
 import { formatAccountMetricCoverage } from "./accountMetricCoverage"
+import { PartialDailyMarker } from "./DailyMetric"
 
 /** Shows the token total in the overview and reliable counts and coverage in details. */
 export function TokenStats({
   detailed = false,
-  showCoverage = true,
+  compactCoverage = false,
 }: {
   detailed?: boolean
-  showCoverage?: boolean
+  compactCoverage?: boolean
 }) {
   const { t, i18n } = useTranslation("account")
   const { stats } = useAccountDataContext()
@@ -36,13 +37,34 @@ export function TokenStats({
       : "financial.unavailable",
   )
 
+  if (compactCoverage && !detailed) {
+    return (
+      <section
+        aria-label={label}
+        className="flex min-w-0 flex-wrap items-baseline gap-x-1"
+      >
+        <Caption className="after:ml-1 after:content-['·']">{label}</Caption>
+        {value === null ? (
+          <Caption>{status}</Caption>
+        ) : (
+          <strong className="font-semibold whitespace-nowrap text-secondary-foreground tabular-nums">
+            {formatTokenCount(value)}
+            {coverage.status === ACCOUNT_TODAY_METRIC_STATUSES.Partial && (
+              <PartialDailyMarker />
+            )}
+          </strong>
+        )}
+      </section>
+    )
+  }
+
   return (
     <section aria-label={label} className="min-w-0 space-y-1">
       <div
         className={
           detailed
             ? "flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1"
-            : undefined
+            : "self-end"
         }
       >
         <Caption
@@ -102,18 +124,17 @@ export function TokenStats({
       ) : value === null ? (
         <p className="text-sm text-muted-foreground">{status}</p>
       ) : (
-        <p className="text-base leading-snug font-semibold tracking-tight tabular-nums">
+        <p className="flex items-start text-base leading-snug font-semibold tracking-tight tabular-nums @max-[21rem]:text-sm">
           {formatTokenCount(value)}
-          {showCoverage &&
-            coverage.status === ACCOUNT_TODAY_METRIC_STATUSES.Partial && (
-              <Caption as="span" className="ml-1.5">
-                {t(
-                  coverage.legacyUnclassifiedCount > 0
-                    ? "todayMetricAvailability.includesPendingRefresh"
-                    : "todayMetricAvailability.partial",
-                )}
-              </Caption>
-            )}
+          {coverage.status === ACCOUNT_TODAY_METRIC_STATUSES.Partial && (
+            <Caption as="span" className="ml-1.5">
+              {t(
+                coverage.legacyUnclassifiedCount > 0
+                  ? "todayMetricAvailability.includesPendingRefresh"
+                  : "todayMetricAvailability.partial",
+              )}
+            </Caption>
+          )}
         </p>
       )}
     </section>

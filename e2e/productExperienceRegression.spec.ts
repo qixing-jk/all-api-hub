@@ -206,7 +206,18 @@ for (const { path, width } of [
       await expect(
         summary.getByText(total, { exact: true }).first(),
       ).toBeVisible()
-      await summary.getByRole("button", { name: /2 sites/ }).click()
+      const sites = summary.getByRole("button", { name: /2 sites/ })
+      const leader = summary.getByRole("button", { name: /Top rate-/ })
+      await expect(leader).toBeVisible()
+      // With no status badges the site count fits beside the leading site.
+      const siteTop = await sites.evaluate(
+        (el) => el.getBoundingClientRect().top,
+      )
+      const leaderTop = await leader.evaluate(
+        (el) => el.getBoundingClientRect().top,
+      )
+      expect(Math.abs(siteTop - leaderTop)).toBeLessThan(4)
+      await sites.click()
       const day = page.getByRole("dialog", {
         name: "Usage by site day",
         exact: true,

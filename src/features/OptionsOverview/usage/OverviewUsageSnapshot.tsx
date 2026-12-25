@@ -8,6 +8,7 @@ import { useUserPreferencesContext } from "~/contexts/UserPreferencesContext"
 import type { OptionsOverviewUsageSnapshot } from "~/features/OptionsOverview/types"
 import { getUsagePercentShare } from "~/features/OptionsOverview/usage/usageSnapshotMath"
 import { OverviewMetricTile } from "~/features/OptionsOverview/workspace/OverviewMetricTile"
+import { SITE_DAY_MODES } from "~/features/UsageAnalytics/siteDayUsageModel"
 import { SiteDayUsagePanel } from "~/features/UsageAnalytics/SiteDayUsagePanel"
 import {
   displayCashflowAmount,
@@ -233,7 +234,7 @@ export function OverviewUsageSnapshot({
                 ? { asset: reading.cost.asset, value: reading.cost.value }
                 : undefined,
             }))}
-            mode="inline"
+            mode={SITE_DAY_MODES.Inline}
             focusLimit={5}
           />
         </div>

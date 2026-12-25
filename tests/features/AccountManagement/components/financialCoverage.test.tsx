@@ -93,7 +93,9 @@ it("shows the native amounts and how many further assets are available", () => {
     />,
   )
   expect(screen.getByText(/USD\s1/)).toBeVisible()
-  expect(screen.getByText(/EUR\s2/)).toBeVisible()
+  const secondaryAmount = screen.getByText(/EUR\s2/)
+  expect(secondaryAmount).toBeVisible()
+  expect(secondaryAmount).toHaveClass("text-muted-foreground")
   expect(screen.getByText("+1")).toBeVisible()
 })
 

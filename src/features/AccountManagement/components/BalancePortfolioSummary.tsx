@@ -12,13 +12,10 @@ import {
   CollapsibleTrigger,
 } from "~/components/ui/collapsible"
 import { CURRENCIES, CURRENCY_DISPLAY_MODES } from "~/constants/money"
-import { useUserPreferencesContext } from "~/contexts/UserPreferencesContext"
-import { useBalanceAsOf } from "~/features/AccountManagement/data/useBalanceAsOf"
+import { useBalancePortfolio } from "~/features/AccountManagement/data/useBalancePortfolio"
 import { cn } from "~/lib/utils"
 import {
   BALANCE_EXCLUSION_REASONS,
-  BALANCE_PURPOSES,
-  getDisplayBalancePortfolio,
   getPortfolioAsset,
 } from "~/services/accounts/metrics/balanceProjection"
 import { assetIdentity, type Asset } from "~/services/amounts/assets"
@@ -27,10 +24,7 @@ import {
   FINANCIAL_ACCOUNT_EXCLUSION_REASONS,
   FINANCIAL_COVERAGE,
 } from "~/services/amounts/financialConstants"
-import {
-  getDisplayCurrency,
-  getNextCurrencyDisplay,
-} from "~/services/preferences/currencyDisplay"
+import { getNextCurrencyDisplay } from "~/services/preferences/currencyDisplay"
 import type { DisplaySiteData } from "~/types"
 import {
   formatAssetAmount,
@@ -46,22 +40,36 @@ import { AllowanceDetailsPopover } from "./AccountList/rows/AllowanceDetailsPopo
 import { getBalancePortfolioPresentation } from "./balancePortfolioPresentation"
 import { FinancialAccountExclusions } from "./FinancialAccountExclusions"
 
-/** Shared native-asset totals for the popup and filtered account groups. */
-export function BalancePortfolioSummary({
-  sites,
-  compact = false,
-  inline = false,
-  overviewAction,
-  showAccountBreakdown = false,
-  allowCurrencyToggle = false,
-}: {
-  sites: DisplaySiteData[]
+interface BalancePortfolioOptions {
   compact?: boolean
   /** A small always-visible total beside the daily cashflow metrics. */
   inline?: boolean
   overviewAction?: ReactNode
   showAccountBreakdown?: boolean
   allowCurrencyToggle?: boolean
+  showReferenceSummary?: boolean
+}
+
+/** Standalone totals for the filtered list and financial details. */
+export function BalancePortfolioSummary({
+  sites,
+  ...options
+}: BalancePortfolioOptions & { sites: DisplaySiteData[] }) {
+  const balance = useBalancePortfolio(sites)
+  return <BalancePortfolioContent balance={balance} {...options} />
+}
+
+/** The popup also uses the same portfolio in its secondary summary. */
+export function BalancePortfolioContent({
+  balance,
+  compact = false,
+  inline = false,
+  overviewAction,
+  showAccountBreakdown = false,
+  allowCurrencyToggle = false,
+  showReferenceSummary = true,
+}: BalancePortfolioOptions & {
+  balance: ReturnType<typeof useBalancePortfolio>
 }) {
   const { t, i18n } = useTranslation([
     "account",
@@ -70,17 +78,13 @@ export function BalancePortfolioSummary({
     "settings",
   ])
   const {
-    currencyType,
-    currencyDisplay = currencyType,
+    sites,
+    portfolio,
+    referenceText,
+    displayCurrency,
+    currencyDisplay,
     updateCurrencyDisplay,
-  } = useUserPreferencesContext()
-  const displayCurrency = getDisplayCurrency(currencyDisplay, currencyType)
-  const referenceCurrency = displayCurrency ?? CURRENCIES.USD
-  const asOf = useBalanceAsOf(sites)
-  const portfolio = useMemo(
-    () => getDisplayBalancePortfolio(sites, BALANCE_PURPOSES.Available, asOf),
-    [sites, asOf],
-  )
+  } = balance
   const quotaSiteNames = useMemo(() => {
     const namesByAsset = new Map<string, Set<string>>()
     for (const { site, positions } of portfolio.contributions) {
@@ -106,15 +110,6 @@ export function BalancePortfolioSummary({
     displayCurrency,
     allowCurrencyToggle,
   )
-  const referenceText = portfolio.referenceUsd
-    ? formatBalanceAmount(
-        {
-          asset: { kind: ASSET_KINDS.Currency, code: referenceCurrency },
-          value: portfolio.referenceUsd[referenceCurrency],
-        },
-        i18n.language,
-      )
-    : undefined
   const primaryText = primaryAmount
     ? formatBalanceAmount(primaryAmount, i18n.language)
     : undefined
@@ -173,6 +168,43 @@ export function BalancePortfolioSummary({
       ))}
     </dl>
   )
+  const assetsAction = primary &&
+    !showAccountBreakdown &&
+    (!inline || hasAdditionalAssetGroups) &&
+    (!overviewAction || compact || hasAdditionalAssetGroups) && (
+      <AllowanceDetailsPopover
+        label={t("account:financial.details")}
+        trigger={
+          amounts.length > 1 ? (
+            <>
+              {t("account:financial.assetCount", {
+                total: amounts.length,
+              })}
+              {overviewAction && (
+                <ChevronDown aria-hidden="true" className="size-3" />
+              )}
+            </>
+          ) : undefined
+        }
+        triggerClassName={
+          amounts.length > 1
+            ? cn(
+                "h-7 w-auto px-2",
+                overviewAction &&
+                  "gap-1 rounded-md px-1 text-primary hover:bg-primary/10",
+                inline && "h-5 px-0",
+                compact &&
+                  "shrink-0 rounded-md border border-border/70 bg-card",
+              )
+            : undefined
+        }
+      >
+        <h3 className="mb-2 text-sm font-semibold">
+          {t("account:financial.details")}
+        </h3>
+        {renderAssets()}
+      </AllowanceDetailsPopover>
+    )
   return (
     <Collapsible
       role={showAccountBreakdown ? "group" : undefined}
@@ -191,7 +223,9 @@ export function BalancePortfolioSummary({
             ? showAccountBreakdown
               ? "space-y-1"
               : "flex flex-col gap-2"
-            : "space-y-1.5",
+            : overviewAction
+              ? "space-y-0.5"
+              : "space-y-1.5",
       )}
     >
       {showAccountBreakdown && (
@@ -213,7 +247,7 @@ export function BalancePortfolioSummary({
         </div>
       )}
       {(!compact || inline) && (
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-x-1.5">
           <Caption
             data-filtered-summary-label={inline ? "" : undefined}
             className={cn(
@@ -235,6 +269,7 @@ export function BalancePortfolioSummary({
               {balanceLabel}
             </FinancialMetricLabel>
           </Caption>
+          {overviewAction && assetsAction}
           {overviewAction}
         </div>
       )}
@@ -248,7 +283,12 @@ export function BalancePortfolioSummary({
       >
         {primary ? (
           <div className="flex min-w-0 flex-wrap items-center gap-2 gap-y-1">
-            <div className="flex max-w-full min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <div
+              className={cn(
+                "flex max-w-full min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5",
+                overviewAction && "@max-[21rem]:items-center",
+              )}
+            >
               <BalanceValue
                 {...(canToggleCurrency
                   ? {
@@ -282,48 +322,28 @@ export function BalancePortfolioSummary({
                   primaryText
                 )}
               </BalanceValue>
-              {(useConvertedPrimary || (!inline && amounts.length > 1)) && (
-                <Caption
-                  className="block min-w-0 truncate"
-                  title={primaryLabel}
-                >
-                  {primaryLabel}
-                </Caption>
-              )}
-              {portfolio.lastKnownCount > 0 && (
-                <Caption>{t("account:financial.lastKnown")}</Caption>
-              )}
+              <div
+                className={cn(
+                  "contents",
+                  overviewAction &&
+                    "@max-[21rem]:flex @max-[21rem]:min-w-0 @max-[21rem]:flex-col",
+                )}
+              >
+                {(useConvertedPrimary || (!inline && amounts.length > 1)) && (
+                  <Caption
+                    className="block min-w-0 truncate"
+                    title={primaryLabel}
+                  >
+                    {primaryLabel}
+                  </Caption>
+                )}
+                {portfolio.lastKnownCount > 0 && (
+                  <Caption>{t("account:financial.lastKnown")}</Caption>
+                )}
+              </div>
             </div>
             {coverageHint}
-            {!showAccountBreakdown &&
-              (!inline || hasAdditionalAssetGroups) &&
-              (!overviewAction || compact || hasAdditionalAssetGroups) && (
-                <AllowanceDetailsPopover
-                  label={t("account:financial.details")}
-                  trigger={
-                    amounts.length > 1
-                      ? t("account:financial.assetCount", {
-                          total: amounts.length,
-                        })
-                      : undefined
-                  }
-                  triggerClassName={
-                    amounts.length > 1
-                      ? cn(
-                          "h-7 w-auto px-2",
-                          inline && "h-5 px-0",
-                          compact &&
-                            "shrink-0 rounded-md border border-border/70 bg-card",
-                        )
-                      : undefined
-                  }
-                >
-                  <h3 className="mb-2 text-sm font-semibold">
-                    {t("account:financial.details")}
-                  </h3>
-                  {renderAssets()}
-                </AllowanceDetailsPopover>
-              )}
+            {!overviewAction && assetsAction}
           </div>
         ) : (
           <div className="flex items-center gap-2 text-muted-foreground">
@@ -331,7 +351,7 @@ export function BalancePortfolioSummary({
             {coverageHint}
           </div>
         )}
-        {referenceText !== undefined && (
+        {showReferenceSummary && referenceText !== undefined && (
           <Caption>
             {t("account:financial.lastKnown")} · {referenceText}
           </Caption>

@@ -5,7 +5,9 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import AccountBalanceSummary from "~/features/AccountManagement/components/AccountBalanceSummary"
 import { AccountListFilteredSummary } from "~/features/AccountManagement/components/AccountList/AccountListFilteredSummary"
 import { BalancePortfolioSummary } from "~/features/AccountManagement/components/BalancePortfolioSummary"
+import { ACCOUNT_SUMMARY_ZONES } from "~/features/AccountManagement/testIds"
 import { buildDevSiteFinancialScenarios } from "~/features/DevPanel/fixtureSiteBalances"
+import { SITE_DAY_MODES } from "~/features/UsageAnalytics/siteDayUsageModel"
 import enAccount from "~/locales/en/account.json"
 import {
   accountBalanceScope,
@@ -75,6 +77,39 @@ vi.mock("~/contexts/UserPreferencesContext", () => ({
 }))
 
 describe("AccountBalanceSummary", () => {
+  it("separates the popup primary summary from its telemetry footer", () => {
+    netEnabled.value = true
+    const sites = [buildDisplaySiteData({ id: "telemetry-layout" })]
+    context.mockReturnValue({ displayData: sites })
+
+    render(
+      <AccountBalanceSummary
+        siteDaySummaryMode={SITE_DAY_MODES.Hotspot}
+        telemetryFooter={<button type="button">Updated at 3 hours ago</button>}
+      />,
+    )
+
+    const summary = screen.getByRole("region", {
+      name: "account:financial.summary",
+    })
+    const primary = summary.querySelector<HTMLElement>(
+      `[data-summary-zone="${ACCOUNT_SUMMARY_ZONES.Primary}"]`,
+    )
+    const telemetry = summary.querySelector<HTMLElement>(
+      `[data-summary-zone="${ACCOUNT_SUMMARY_ZONES.Telemetry}"]`,
+    )
+    const consumption = within(summary).getByRole("region", {
+      name: "account:stats.todayConsumption",
+    })
+    expect(primary).toContainElement(consumption)
+    expect(telemetry).toContainElement(
+      within(summary).getByRole("button", {
+        name: "Updated at 3 hours ago",
+      }),
+    )
+    expect(telemetry).not.toContainElement(consumption)
+  })
+
   it("labels reference totals when rendered as the compact hotspot", () => {
     netEnabled.value = true
     displayCurrency.mode = CURRENCIES.CNY
@@ -90,7 +125,9 @@ describe("AccountBalanceSummary", () => {
     ]
     context.mockReturnValue({ displayData: sites })
 
-    render(<AccountBalanceSummary siteDaySummaryMode="hotspot" />)
+    render(
+      <AccountBalanceSummary siteDaySummaryMode={SITE_DAY_MODES.Hotspot} />,
+    )
 
     expect(
       screen.getByRole("region", { name: "account:financial.summary" }),

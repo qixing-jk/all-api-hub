@@ -28,11 +28,14 @@ import {
   getSiteDayGroupOptions,
   groupSiteDayReadings,
   SITE_DAY_GROUPS,
+  SITE_DAY_MODES,
   type SiteDayBuckets,
   type SiteDayGroup,
+  type SiteDayMode,
   type SiteDayUsagePanelReading,
 } from "~/features/UsageAnalytics/siteDayUsageModel"
 import { SiteDayUsageRow } from "~/features/UsageAnalytics/SiteDayUsageRow"
+import { cn } from "~/lib/utils"
 import {
   ASSET_KINDS,
   FINANCIAL_COVERAGE,
@@ -47,14 +50,6 @@ import {
 import { TIME_DISPLAY_MODES } from "~/utils/core/timeDisplay"
 
 export type { SiteDayUsagePanelReading } from "~/features/UsageAnalytics/siteDayUsageModel"
-
-const SITE_DAY_MODES = {
-  Inline: "inline",
-  Popover: "popover",
-  Hotspot: "hotspot",
-} as const
-
-type SiteDayMode = (typeof SITE_DAY_MODES)[keyof typeof SITE_DAY_MODES]
 
 const triggerClass =
   "h-auto min-h-8 justify-start whitespace-normal px-1 text-left text-xs"
@@ -207,6 +202,28 @@ export function SiteDayUsagePanel({
         reading.unavailableReason !==
           ACCOUNT_TODAY_METRIC_REASONS.RequestFailed,
     ).length
+
+    /** All status buttons open the same site list and restore focus to their own trigger. */
+    function renderStatusAction(label: string, className: string) {
+      return (
+        <Button
+          type="button"
+          size="xs"
+          variant="ghost"
+          aria-label={label}
+          className={cn(
+            "h-auto min-h-6 shrink-0 rounded-full px-1.5 py-0.5 text-2xs",
+            className,
+          )}
+          onClick={(event) => openDetails(event.currentTarget)}
+        >
+          {label}
+        </Button>
+      )
+    }
+    const siteCountLabel = t("optionsOverview:usage.hotspot.details", {
+      count: readings.length,
+    })
     const hasPartialCost = readings.some(
       (reading) => reading.costCoverage === FINANCIAL_COVERAGE.Partial,
     )
@@ -233,11 +250,16 @@ export function SiteDayUsagePanel({
     return (
       <section aria-label={detailsLabel} className="@container min-w-0">
         <Dialog open={isOpen} onOpenChange={changeOpen}>
-          <div className="flex min-w-0 flex-wrap items-center gap-1 rounded-lg bg-muted/30 p-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5">
             <Button
               type="button"
               variant="ghost"
-              className="min-h-8 min-w-0 grow basis-full justify-start gap-x-1.5 px-1.5 text-left text-xs @min-[22rem]:grow @min-[22rem]:basis-auto"
+              size="xs"
+              className={cn(
+                "min-h-6 min-w-0 grow justify-start gap-x-1.5 px-0 text-left text-xs",
+                pendingCount + failedCount + otherUnknownCount > 0 &&
+                  "basis-full @min-[22rem]:basis-auto",
+              )}
               aria-expanded={isOpen}
               aria-haspopup="dialog"
               onClick={(event) => openDetails(event.currentTarget)}
@@ -271,71 +293,43 @@ export function SiteDayUsagePanel({
                 </span>
               )}
             </Button>
-            {pendingCount > 0 && (
+            {/* Keep site counts with their status actions when the row wraps. */}
+            <div className="flex min-w-0 grow flex-wrap items-center gap-1">
+              {pendingCount > 0 &&
+                renderStatusAction(
+                  t("optionsOverview:usage.hotspot.pendingRefresh", {
+                    number: pendingCount,
+                  }),
+                  "bg-warning-soft text-warning-soft-foreground hover:bg-warning-soft-hover",
+                )}
+              {failedCount > 0 &&
+                renderStatusAction(
+                  t("optionsOverview:usage.hotspot.requestFailed", {
+                    number: failedCount,
+                  }),
+                  "bg-destructive-soft text-destructive-soft-foreground hover:bg-destructive-soft-hover",
+                )}
+              {otherUnknownCount > 0 &&
+                renderStatusAction(
+                  t("optionsOverview:usage.siteGroups.unknown", {
+                    number: otherUnknownCount,
+                  }),
+                  "bg-muted text-muted-foreground",
+                )}
               <Button
                 type="button"
                 size="xs"
                 variant="ghost"
-                aria-label={t("optionsOverview:usage.hotspot.pendingRefresh", {
-                  number: pendingCount,
-                })}
-                className="h-auto min-h-7 shrink-0 rounded-full bg-warning-soft px-1.5 py-0.5 text-2xs text-warning-soft-foreground hover:bg-warning-soft-hover"
+                aria-label={siteCountLabel}
+                className="ml-auto min-h-6 shrink-0 gap-1 px-1 text-xs text-primary"
+                aria-expanded={isOpen}
+                aria-haspopup="dialog"
                 onClick={(event) => openDetails(event.currentTarget)}
               >
-                {t("optionsOverview:usage.hotspot.pendingRefresh", {
-                  number: pendingCount,
-                })}
+                {siteCountLabel}
+                <ChevronRight aria-hidden="true" className="size-3" />
               </Button>
-            )}
-            {failedCount > 0 && (
-              <Button
-                type="button"
-                size="xs"
-                variant="ghost"
-                aria-label={t("optionsOverview:usage.hotspot.requestFailed", {
-                  number: failedCount,
-                })}
-                className="h-auto min-h-7 shrink-0 rounded-full bg-destructive-soft px-1.5 py-0.5 text-2xs text-destructive-soft-foreground hover:bg-destructive-soft-hover"
-                onClick={(event) => openDetails(event.currentTarget)}
-              >
-                {t("optionsOverview:usage.hotspot.requestFailed", {
-                  number: failedCount,
-                })}
-              </Button>
-            )}
-            {otherUnknownCount > 0 && (
-              <Button
-                type="button"
-                size="xs"
-                variant="ghost"
-                aria-label={t("optionsOverview:usage.siteGroups.unknown", {
-                  number: otherUnknownCount,
-                })}
-                className="h-auto min-h-7 shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-2xs text-muted-foreground"
-                onClick={(event) => openDetails(event.currentTarget)}
-              >
-                {t("optionsOverview:usage.siteGroups.unknown", {
-                  number: otherUnknownCount,
-                })}
-              </Button>
-            )}
-            <Button
-              type="button"
-              size="xs"
-              variant="ghost"
-              aria-label={t("optionsOverview:usage.hotspot.details", {
-                count: readings.length,
-              })}
-              className="ml-auto min-h-8 shrink-0 gap-1 px-1.5 text-xs text-primary"
-              aria-expanded={isOpen}
-              aria-haspopup="dialog"
-              onClick={(event) => openDetails(event.currentTarget)}
-            >
-              {t("optionsOverview:usage.hotspot.details", {
-                count: readings.length,
-              })}
-              <ChevronRight aria-hidden="true" className="size-3" />
-            </Button>
+            </div>
           </div>
           <DialogContent
             showCloseButton={false}
