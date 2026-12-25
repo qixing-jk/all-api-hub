@@ -1234,6 +1234,31 @@ describe("newApiProvider", () => {
     expect(tempWindowTurnstileFetch).not.toHaveBeenCalled()
   })
 
+  it("returns a dispatched HTTP 429 promptly for background retry, without replaying the claim inline", async () => {
+    const rateLimit = new ApiError("Too many requests", 429)
+    vi.mocked(newApiFamilyRequests.envelope).mockRejectedValueOnce(rateLimit)
+    const mutationLifecycle = createAutoCheckinMutationLifecycle()
+    mutationLifecycle.onDispatch()
+    mutationLifecycle.onResponse()
+
+    const result = await checkInForTest(tokenAssistedAccount, {
+      ...DEFAULT_PROVIDER_CONTEXT,
+      mutationLifecycle,
+    })
+
+    expect(result).toMatchObject({
+      status: CHECKIN_RESULT_STATUS.FAILED,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.UPSTREAM_REJECTED,
+      rawMessage: "Too many requests",
+    })
+    expect(
+      canAutomaticallyRetryCheckinResult(result, "new-api:daily-checkin"),
+    ).toBe(true)
+    expect(newApiFamilyRequests.envelope).toHaveBeenCalledTimes(1)
+    expect(newApiFamilyRequests.data).not.toHaveBeenCalled()
+    expect(tempWindowTriggerCheckinPageAction).not.toHaveBeenCalled()
+  })
+
   it("explains a message-less refusal when check-in has been disabled", async () => {
     vi.mocked(newApiFamilyRequests.envelope).mockResolvedValueOnce({
       success: false,

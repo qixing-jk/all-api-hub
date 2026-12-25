@@ -27,12 +27,16 @@ import {
   getServiceWorker,
 } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 
 const AUTO_CHECKIN_STATUS_STORAGE_KEY = "autoCheckin_status"
 const AUTO_CHECKIN_RETRY_ALARM_NAME = "autoCheckinRetry"
 const ACCOUNT_ID = "uncertain-reentry-account"
 const ACCOUNT_NAME = "Uncertain Re-entry Account"
 const SITE_URL = "https://auto-checkin-uncertain.example.invalid"
+const RATE_LIMIT_ACCOUNT_ID = "rate-limit-retry-account"
+const RATE_LIMIT_ACCOUNT_NAME = "Rate-Limited Retry Account"
+const RATE_LIMIT_SITE_URL = "https://auto-checkin-rate-limit.example.invalid"
 
 function getLocalDay(date = new Date()) {
   const year = date.getFullYear()
@@ -255,4 +259,175 @@ test("reconciles a persisted uncertain check-in on retry re-entry without a dupl
   await expect(
     accountRow.getByText("Not executed", { exact: true }),
   ).toBeVisible()
+})
+
+test("shows a 429 result promptly and status-checks before the background retry", async ({
+  context,
+  extensionId,
+  extensionDir,
+  page,
+}) => {
+  // The test extension intentionally disables production token-bucket delays;
+  // Retry-After admission timing is covered by siteRequestLimiter unit tests.
+  const serviceWorker = await getServiceWorker(context)
+  const today = getLocalDay()
+  let statusReadCount = 0
+  let mutationPostCount = 0
+  let rateLimitAt = 0
+  const protocolMethods: string[] = []
+
+  await stubLlmMetadataIndex(context)
+  await context.route(
+    `${RATE_LIMIT_SITE_URL}/api/user/checkin**`,
+    async (route) => {
+      protocolMethods.push(route.request().method())
+      if (route.request().method() === "GET") {
+        statusReadCount += 1
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            success: true,
+            data: {
+              enabled: true,
+              stats: { checked_in_today: mutationPostCount > 1 },
+            },
+          }),
+        })
+        return
+      }
+      if (route.request().method() === "POST") {
+        mutationPostCount += 1
+        if (mutationPostCount === 1) {
+          rateLimitAt = Date.now()
+          await route.fulfill({
+            status: 429,
+            headers: { "Retry-After": "3" },
+            contentType: "application/json",
+            body: JSON.stringify({
+              success: false,
+              message: "Too many requests",
+            }),
+          })
+          return
+        }
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            success: true,
+            message: "Checked in",
+            data: { checkin_date: today, quota_awarded: 0 },
+          }),
+        })
+        return
+      }
+      await route.fallback()
+    },
+  )
+
+  await seedStoredAccounts(serviceWorker, [
+    createStoredAccount({
+      id: RATE_LIMIT_ACCOUNT_ID,
+      site_name: RATE_LIMIT_ACCOUNT_NAME,
+      site_url: RATE_LIMIT_SITE_URL,
+      site_type: SITE_TYPES.NEW_API,
+      account_info: {
+        id: "rate-limit-user",
+        username: "rate-limit-user",
+        access_token: "rate-limit-token",
+      },
+      checkIn: createCompatibilityCheckInConfig({
+        siteType: SITE_TYPES.NEW_API,
+        supported: true,
+        automaticExecutionEnabled: true,
+      }),
+    }),
+  ])
+  await seedUserPreferences(serviceWorker, {
+    autoCheckin: {
+      ...DEFAULT_PREFERENCES.autoCheckin!,
+      globalEnabled: true,
+      pretriggerDailyOnUiOpen: false,
+      windowStart: "00:00",
+      windowEnd: "23:59",
+      scheduleMode: AUTO_CHECKIN_SCHEDULE_MODE.DETERMINISTIC,
+      deterministicTime: "23:58",
+      retryStrategy: {
+        enabled: true,
+        intervalMinutes: 30,
+        maxAttemptsPerDay: 2,
+      },
+    },
+  })
+
+  await expect
+    .poll(
+      async () => (await readAutoCheckinStatus(serviceWorker))?.pendingRetry,
+    )
+    .toBe(false)
+  await openAutoCheckinOptionsPage(page, extensionId)
+  await serviceWorker.evaluate(async (alarmName) => {
+    const chromeApi = (globalThis as any).chrome
+    await chromeApi.alarms.create(alarmName, { when: Date.now() + 500 })
+  }, "autoCheckinDaily")
+
+  await expect
+    .poll(async () => await readAutoCheckinStatus(serviceWorker), {
+      message:
+        "the initial rate-limited attempt should finish without an inline replay",
+      timeout: 15_000,
+    })
+    .toEqual(
+      expect.objectContaining({
+        lastDailyRunDay: today,
+        pendingRetry: true,
+        perAccount: expect.objectContaining({
+          [RATE_LIMIT_ACCOUNT_ID]: expect.objectContaining({
+            status: CHECKIN_RESULT_STATUS.FAILED,
+            reasonCode: "upstream_rejected",
+            retryable: true,
+          }),
+        }),
+      }),
+    )
+  expect(mutationPostCount).toBe(1)
+  const accountRow = page
+    .getByRole("row")
+    .filter({ hasText: RATE_LIMIT_ACCOUNT_NAME })
+  await expect(accountRow).toBeVisible()
+  await expect(page.getByText("Retry pending", { exact: true })).toBeVisible()
+  await captureVisualViews({
+    page,
+    ready: accountRow,
+    captureTarget: accountRow,
+    id: "checkin-rate-limited-pending-retry",
+    extensionDir,
+  })
+
+  await serviceWorker.evaluate(async (alarmName) => {
+    const chromeApi = (globalThis as any).chrome
+    await chromeApi.alarms.create(alarmName, { when: Date.now() + 500 })
+  }, AUTO_CHECKIN_RETRY_ALARM_NAME)
+
+  await expect
+    .poll(async () => await readAutoCheckinStatus(serviceWorker), {
+      message:
+        "the background retry should wait, read status, then execute once",
+      timeout: 15_000,
+    })
+    .toEqual(
+      expect.objectContaining({
+        pendingRetry: false,
+        perAccount: expect.objectContaining({
+          [RATE_LIMIT_ACCOUNT_ID]: expect.objectContaining({
+            status: CHECKIN_RESULT_STATUS.SUCCESS,
+          }),
+        }),
+      }),
+    )
+  expect(mutationPostCount).toBe(2)
+  expect(statusReadCount).toBeGreaterThan(1)
+  expect(protocolMethods.slice(-2)).toEqual(["GET", "POST"])
+  expect(rateLimitAt).toBeGreaterThan(0)
 })
