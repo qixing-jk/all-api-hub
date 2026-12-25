@@ -62,6 +62,41 @@ const valley = {
   endMinute: 510,
 } as const
 
+function expandClock() {
+  const toggle = screen.getByRole("button", { name: /pricePreview.adjust/ })
+  if (toggle.getAttribute("aria-expanded") === "false") fireEvent.click(toggle)
+}
+
+function previewTimeInput() {
+  return screen.getByLabelText(/pricePreview.time/, { selector: "input" })
+}
+
+function setTime(value: string) {
+  expandClock()
+  fireEvent.change(previewTimeInput(), { target: { value } })
+}
+
+it("offers manual preview on demand without inventing list-wide periods", async () => {
+  const user = userEvent.setup()
+  renderModelList(<PricePreview timeZone="UTC">{null}</PricePreview>)
+  const controls = within(screen.getByRole("region"))
+  expect(controls.queryByRole("slider")).toBeNull()
+  expect(controls.queryByRole("combobox")).toBeNull()
+  const adjust = controls.getByRole("button", { name: /pricePreview.adjust/ })
+  await user.click(adjust)
+  expect(controls.getByRole("slider")).toBeVisible()
+  expect(controls.queryByRole("button", { name: "14:30" })).toBeNull()
+  fireEvent.change(
+    controls.getByLabelText(/pricePreview.time/, { selector: "input" }),
+    { target: { value: "10:17" } },
+  )
+  await user.click(adjust)
+  expect(controls.queryByRole("slider")).toBeNull()
+  expect(controls.getByText(/10:17/)).toBeVisible()
+  await user.click(controls.getByText(/pricePreview.restore/))
+  expect(controls.getByText(/pricePreview.now/)).toBeVisible()
+})
+
 it("keeps the same instant across sites and shows both daily rates once across midnight", () => {
   const rules = [row("ordinary", 0.55), row("night", 0.1375, valley)]
   const before = projectPriceSchedule(rules, new Date("2026-12-16T00:29:00Z"))
@@ -195,7 +230,6 @@ it("keeps 21 weekly time and length tiers partitioned between the summary and de
 })
 
 it("moves the local input-price recommendation without changing the selected route or committing a lock", async () => {
-  const user = userEvent.setup()
   const select = vi.fn()
   const offers = [
     ["A", 5, 1],
@@ -233,7 +267,7 @@ it("moves the local input-price recommendation without changing the selected rou
       />
     </PricePreview>,
   )
-  await user.click(screen.getByRole("button", { name: "00:30" }))
+  setTime("00:30")
   const selected = () =>
     screen.getByRole("button", { pressed: true, name: "A" })
   const lowest = () => screen.getByText("modelList:groupQuotes.lowestComplete")
@@ -241,7 +275,7 @@ it("moves the local input-price recommendation without changing the selected rou
   expect(selected()).toBeVisible()
   expect(screen.getByText("$1.00/M")).toBeVisible()
   expect(screen.getByRole("group", { name: "A" })).toContainElement(lowest())
-  await user.click(screen.getByRole("button", { name: "14:30" }))
+  setTime("14:30")
   expect(
     screen.getByRole("button", { pressed: false, name: "B" }),
   ).toBeVisible()
@@ -279,7 +313,7 @@ it("ranks complete directory prices without replacing a separate rate preview", 
       />
     </PricePreview>,
   )
-  await user.click(screen.getByRole("button", { name: "00:30" }))
+  setTime("00:30")
   await user.click(screen.getByRole("button", { name: /directory.expand/ }))
   expect(screen.getByText("Separate rate preview")).toBeVisible()
   expect(screen.getByRole("group", { name: "active" })).toHaveTextContent(
@@ -324,7 +358,7 @@ it("resumes live prices immediately after a fixed-only filter and preserves manu
       "aria-valuenow",
       "545",
     )
-    fireEvent.click(screen.getByText("08:30"))
+    setTime("08:30")
     rerender(list())
     rerender(list("UTC"))
     expect(active()).toHaveTextContent("$1.0000")
@@ -351,11 +385,12 @@ it("follows midnight, freezes a preview across ticks, and resumes at the real ti
         />
       </PricePreview>,
     )
+    expandClock()
     const date = screen.getByLabelText(/pricePreview.date/) as HTMLInputElement
     expect(date.value).toBe("2026-12-16")
     act(() => vi.advanceTimersByTime(500))
     expect(date.value).toBe("2026-12-17")
-    fireEvent.click(screen.getByText("08:30"))
+    setTime("08:30")
     act(() => vi.advanceTimersByTime(60000))
     for (const slider of screen.getAllByRole("slider"))
       expect(slider).toHaveAttribute("aria-valuenow", "510")
@@ -424,11 +459,12 @@ it("restores the preview after filtering the last timed model out of the list", 
     />
   )
   const { rerender } = renderModelList(list(false))
-  fireEvent.click(screen.getByText("08:30"))
+  setTime("08:30")
   for (const source of [false, true]) {
     rerender(list(true, source))
     expect(screen.queryByRole("slider")).toBeNull()
     rerender(list(false))
+    expandClock()
     expect(screen.getAllByRole("slider")[0]).toHaveAttribute(
       "aria-valuenow",
       "510",
@@ -440,8 +476,9 @@ it("preserves the previous preview when the chosen minute is skipped by daylight
   renderModelList(
     <PricePreview timeZone="America/New_York">{null}</PricePreview>,
   )
+  expandClock()
   const date = screen.getByLabelText(/pricePreview.date/)
-  const time = screen.getByLabelText(/pricePreview.time/, { selector: "input" })
+  const time = previewTimeInput()
   fireEvent.change(time, { target: { value: "01:30" } })
   fireEvent.change(date, { target: { value: "2026-03-08" } })
   fireEvent.change(time, { target: { value: "02:30" } })
@@ -618,25 +655,19 @@ it("updates timed route alternatives while a group remains selected", () => {
       />
     </PricePreview>,
   )
-  fireEvent.click(screen.getByText("00:30"))
+  setTime("00:30")
   expect(screen.getByText("-50%")).toBeVisible()
   expect(screen.getByText("$2.00/M")).toBeVisible()
 })
 
 it("supports keyboard and pointer navigation without choosing a price during a vertical scroll", () => {
   renderModelList(<PricePreview timeZone="UTC">{null}</PricePreview>)
+  expandClock()
   const slider = screen.getByRole("slider")
   const date = screen.getByLabelText(/pricePreview.date/)
   fireEvent.change(date, { target: { value: "2026-12-16" } })
-  expect(
-    screen
-      .getAllByRole("option")
-      .slice(1)
-      .map((option) => option.textContent),
-  ).toEqual(["Wed 03:15", "Wed 14:30", "Fri 20:30", "Sat 10:00", "Sun 02:00"])
-  fireEvent.change(screen.getByLabelText(/pricePreview.presets/), {
-    target: { value: "3" },
-  })
+  fireEvent.click(screen.getByRole("button", { name: "Sat" }), { detail: 0 })
+  setTime("10:00")
   expect(date).toHaveValue("2026-12-19")
   expect(slider).toHaveAttribute("aria-valuenow", "600")
   fireEvent.keyDown(slider, { key: "PageUp" })
@@ -696,7 +727,27 @@ it("supports keyboard and pointer navigation without choosing a price during a v
   expect(date).toHaveValue("2026-12-20")
 })
 
-it("shows a gap and the next price when switching between multiple daily periods", () => {
+it("offers the day's slots even when both prices fit in the summary", async () => {
+  const user = userEvent.setup()
+  const schedule = [row("base", 2), row("night", 1, valley)]
+  renderModelList(
+    <PricePreview timeZone={zone}>
+      <ModelPublishedPricing
+        pricing={{ source: { kind: PRICING_SOURCE_KINDS.CATALOG }, schedule }}
+      />
+    </PricePreview>,
+  )
+  setTime("12:17")
+  const period = screen.getByRole("combobox", { name: /pricePreview.period/ })
+  expect(period).toHaveTextContent("08:30–24:00")
+  await user.click(period)
+  await user.click(screen.getByRole("option", { name: "00:30–08:30" }))
+  expect(period).toHaveTextContent("00:30–08:30")
+  expect(previewTimeInput()).toHaveValue("00:30")
+})
+
+it("shows a gap and the next price when switching between multiple daily periods", async () => {
+  const user = userEvent.setup()
   const schedule = [0, 60, 120, 180].map((startMinute, i) =>
     row(String(i), i + 1, {
       ...valley,
@@ -711,11 +762,19 @@ it("shows a gap and the next price when switching between multiple daily periods
       />
     </PricePreview>,
   )
-  fireEvent.click(screen.getByText("08:30"))
+  setTime("08:30")
   expect(screen.getByText(/pricePreview.next/)).toHaveTextContent("00:00")
-  fireEvent.change(screen.getByLabelText(/pricePreview.period/), {
-    target: { value: "120" },
-  })
+  const period = screen.getByRole("combobox", { name: /pricePreview.period/ })
+  expect(period).toHaveTextContent("04:00–24:00")
+  await user.click(period)
+  const options = within(await screen.findByRole("listbox"))
+  expect(options.getAllByRole("option")).toHaveLength(5)
+  expect(
+    options.getByRole("option", { name: /04:00–24:00/ }),
+  ).toHaveTextContent(/pricePreview.gap/)
+  await user.click(options.getByRole("option", { name: "02:00–03:00" }))
+  expect(period).toHaveTextContent("02:00–03:00")
+  expect(previewTimeInput()).toHaveValue("02:00")
   expect(screen.queryByText(/pricePreview.gap/)).toBeNull()
   expect(
     container.querySelector('[data-slot="model-rate-value"]'),
@@ -742,7 +801,7 @@ it.each([false, true])(
       </PricePreview>,
     )
     expect(screen.queryByText(/scenario.publishedPrices/)).toBeNull()
-    fireEvent.click(screen.getByText("08:30"))
+    setTime("08:30")
     expect(screen.getByText(/scenario.publishedPrices/)).toBeVisible()
     expect(screen.getAllByRole("slider")).toHaveLength(2)
     fireEvent.click(screen.getByText(/pricePreview.restore/))
@@ -811,13 +870,21 @@ it("keeps weekday strips and the next available rate in sync across a day withou
       />
     </PricePreview>,
   )
-  fireEvent.change(screen.getByLabelText(/pricePreview.presets/), {
-    target: { value: "3" },
+  expandClock()
+  const controls = within(
+    screen.getByRole("region", { name: /pricePreview.title/ }),
+  )
+  fireEvent.click(controls.getByRole("button", { name: "Sat" }), {
+    detail: 0,
   })
   expect(screen.getByText(/pricePreview.next/)).toHaveTextContent("00:30")
-  const monday = screen.getAllByRole("button", { name: "Mon" })[1]!
+  expect(
+    screen.queryByRole("combobox", { name: /pricePreview.period/ }),
+  ).toBeNull()
+  fireEvent.click(controls.getByRole("button", { name: /pricePreview.adjust/ }))
+  const monday = screen.getByRole("button", { name: "Mon" })
   fireEvent.click(monday, { detail: 0 })
-  fireEvent.click(screen.getByText("00:30"))
+  setTime("00:30")
   expect(screen.queryByText(/pricePreview.gap/)).toBeNull()
   expect(monday).toHaveAttribute("aria-pressed", "true")
 })
@@ -929,7 +996,7 @@ it.each([2, 5])(
       within(screen.getByRole("list")).getByText("mixed").parentElement!,
     )
     expect(detailLabel.getByText(/scenario.baseRates/)).toBeVisible()
-    fireEvent.click(screen.getByText("00:30"))
+    setTime("00:30")
     expect(mixed.queryByText("-50%")).toBeNull()
     expect(mixed.queryByText(/scenario.baseRates/)).toBeNull()
     expect(detailLabel.queryByText(/scenario.baseRates/)).toBeNull()
@@ -989,7 +1056,7 @@ it("keeps pairwise deltas but withholds the minimum when a timed route cannot be
       />
     </PricePreview>,
   )
-  fireEvent.click(screen.getByText("00:30"))
+  setTime("00:30")
   expect(screen.getByText("-50%")).toBeVisible()
   expect(screen.queryByText("modelList:groupQuotes.lowest")).toBeNull()
   fireEvent.click(screen.getByText(/pricePreview.restore/))
@@ -1023,7 +1090,7 @@ it("keeps the USD minimum independent of token meters in a different currency", 
       />
     </PricePreview>,
   )
-  fireEvent.click(screen.getByText("00:30"))
+  setTime("00:30")
   expect(screen.getByText("-50%")).toBeVisible()
   expect(screen.getByRole("group", { name: "valid" })).toContainElement(
     screen.getByText("modelList:groupQuotes.lowest"),

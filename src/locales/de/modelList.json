@@ -656,6 +656,7 @@
   },
   "priceCurrency": "Preiswährung",
   "pricePreview": {
+    "adjust": "Zeit anpassen",
     "date": "Vorschaudatum",
     "gap": "Kein veröffentlichter Preis für diesen Zeitraum.",
     "hint": "Abrechnung, Sortierung und Vergleichseinstellungen bleiben unverändert.",
@@ -663,7 +664,6 @@
     "next": "Nächster Tarif",
     "now": "Jetzt",
     "period": "Zeitfenster",
-    "presets": "Voreinstellungen",
     "preview": "Vorschau",
     "restore": "Zurück zu jetzt",
     "time": "Vorschauzeit",

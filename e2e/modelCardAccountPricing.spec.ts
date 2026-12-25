@@ -28,6 +28,7 @@ import {
 } from "~~/e2e/utils/commonUserFlows"
 import { getServiceWorker } from "~~/e2e/utils/extensionState"
 import { assertSixMeterLayout } from "~~/e2e/utils/modelCardLayout"
+import { openPreviewTime } from "~~/e2e/utils/modelListDisclosure"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 
 const user = { id: 1, username: "e2e-user" }
@@ -430,7 +431,9 @@ for (const fixture of cases) {
         const controls = page.getByRole("region", { name: "Preview prices" })
         const top = controls.getByRole("slider")
         const slider = card.getByRole("slider")
-        await controls.getByRole("button", { name: "08:30" }).click()
+        await expect(top).toHaveCount(0)
+        const time = await openPreviewTime(controls)
+        await time.fill("08:30")
         await expect(top).toHaveAttribute("aria-valuenow", "510")
         await slider.press("PageUp")
         await expect(top).toHaveAttribute("aria-valuenow", "570")
@@ -451,30 +454,20 @@ for (const fixture of cases) {
         await top.press("ArrowLeft")
         await expect(slider).toHaveAttribute("aria-valuenow", "1438")
         await controls.getByLabel("Preview date").fill("2026-12-16")
-        await controls
-          .getByLabel("Preview time", { exact: true })
-          .first()
-          .fill("08:59")
+        await time.fill("08:59")
         await expect(slider).toHaveAttribute("aria-valuenow", "539")
         await slider.press("ArrowRight")
         await expect(
           card.locator('[data-slot="model-rate-value"]').first(),
         ).toHaveText("$3.00/M")
-        const presets = controls.getByRole("combobox", { name: "Presets" })
-        await expect(presets.getByRole("option")).toHaveText([
-          "Presets",
-          "Wed 03:15",
-          "Wed 14:30",
-          "Fri 20:30",
-          "Sat 10:00",
-          "Sun 02:00",
-        ])
-        await presets.selectOption("2")
+        await expect(controls.getByRole("combobox")).toHaveCount(0)
+        await controls.getByRole("button", { name: "Fri", exact: true }).click()
+        await time.fill("20:30")
         await expect(slider).toHaveAttribute("aria-valuenow", "1230")
         await expect(controls.getByLabel("Preview date")).toHaveValue(
           "2026-12-18",
         )
-        await record("friday-preset", controls)
+        await record("friday-manual", controls)
         for (const track of [top, slider]) {
           await track.scrollIntoViewIfNeeded()
           const box = (await track.boundingBox())!

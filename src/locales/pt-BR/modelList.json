@@ -672,6 +672,7 @@
   },
   "priceCurrency": "Moeda do preço",
   "pricePreview": {
+    "adjust": "Ajustar horário",
     "date": "Data da prévia",
     "gap": "Nenhuma tarifa publicada para este horário.",
     "hint": "A prévia não altera a cobrança, a ordem nem as configurações de comparação.",
@@ -679,7 +680,6 @@
     "next": "Próxima tarifa",
     "now": "Agora",
     "period": "Faixa horária",
-    "presets": "Predefinições",
     "preview": "Prévia",
     "restore": "Voltar à hora atual",
     "time": "Hora da prévia",

@@ -14,6 +14,7 @@ import { getServiceWorker } from "~~/e2e/utils/extensionState"
 import {
   closeModelListEditor,
   openModelListEditor,
+  openPreviewTime,
 } from "~~/e2e/utils/modelListDisclosure"
 import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 
@@ -539,7 +540,8 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
   const lockedStatus = routeBand.getByText("Pinned · Premium")
   await expect(lockedStatus).toBeVisible()
   const clock = page.getByRole("region", { name: "Preview prices" })
-  await clock.getByRole("button", { name: "00:30" }).click()
+  const previewTime = await openPreviewTime(clock)
+  await previewTime.fill("00:30")
   await expect(lockedStatus).toBeVisible()
   const alternative = groupRows
     .getByRole("listitem")
@@ -548,6 +550,9 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
   await expect(alternative).toContainText("-67%")
   await captureExpanded("locked-off-peak")
   await clock.getByRole("button", { name: "Back to now" }).click()
+  await clock
+    .getByRole("button", { name: "Adjust time", expanded: true })
+    .click()
   await expect(lockedStatus).toBeVisible()
   await expect(alternative).toContainText("¥20.00/M")
   await expect(alternative).toContainText("-33%")
@@ -982,7 +987,8 @@ test("shows BananaRouter pricing shapes, currencies and failure recovery", async
   await expect(comparedCard.getByRole("table")).toHaveCount(1)
   const formula = comparedCard.getByRole("region", { name: /Price breakdown/ })
   await expect(comparedCard).toContainText("¥29.28")
-  await clock.getByRole("button", { name: "00:30" }).click()
+  await openPreviewTime(clock)
+  await previewTime.fill("00:30")
   await expect(comparedCard.getByRole("slider")).toHaveAttribute(
     "aria-valuenow",
     "30",

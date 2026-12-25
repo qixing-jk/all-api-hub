@@ -656,6 +656,7 @@
   },
   "priceCurrency": "Price currency",
   "pricePreview": {
+    "adjust": "Adjust time",
     "date": "Preview date",
     "gap": "No published rate for this time.",
     "hint": "Preview only. Billing, order and comparison settings stay unchanged.",
@@ -663,7 +664,6 @@
     "next": "Next rate",
     "now": "Now",
     "period": "Time slot",
-    "presets": "Presets",
     "preview": "Preview",
     "restore": "Back to now",
     "time": "Preview time",

@@ -148,3 +148,11 @@ export async function closeModelListEditor(page: Page) {
   await page.keyboard.press("Escape")
   await expect(page.getByRole("dialog")).toHaveCount(0)
 }
+
+/** The slider shares the input's accessible label. Limit edits to the time field. */
+export async function openPreviewTime(controls: Locator) {
+  await controls
+    .getByRole("button", { name: "Adjust time", expanded: false })
+    .click()
+  return controls.locator('input[type="time"]')
+}

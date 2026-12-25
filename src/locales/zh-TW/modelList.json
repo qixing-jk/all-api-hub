@@ -641,6 +641,7 @@
   },
   "priceCurrency": "價格幣別",
   "pricePreview": {
+    "adjust": "調整時間",
     "date": "預覽日期",
     "gap": "此時段未公布價格。",
     "hint": "僅供預覽，不影響實際計費、排序和比價條件。",
@@ -648,7 +649,6 @@
     "next": "下一個有價格的時段",
     "now": "目前",
     "period": "時段",
-    "presets": "常用預設",
     "preview": "預覽",
     "restore": "回到目前時間",
     "time": "預覽時間",

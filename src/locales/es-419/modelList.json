@@ -672,6 +672,7 @@
   },
   "priceCurrency": "Moneda del precio",
   "pricePreview": {
+    "adjust": "Ajustar hora",
     "date": "Fecha de vista previa",
     "gap": "Sin tarifa publicada para esta hora.",
     "hint": "No afecta al cobro, el orden ni las condiciones de comparación.",
@@ -679,7 +680,6 @@
     "next": "Próxima tarifa",
     "now": "Ahora",
     "period": "Franja horaria",
-    "presets": "Ajustes rápidos",
     "preview": "Vista previa",
     "restore": "Volver a la hora actual",
     "time": "Hora de vista previa",
