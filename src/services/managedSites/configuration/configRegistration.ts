@@ -1,4 +1,5 @@
 import { SITE_TYPES, type ManagedSiteType } from "~/constants/siteType"
+import { cliProxyApiManagementUrl } from "~/services/apiService/cliProxyApi"
 import { isManagedSiteAdminUserId } from "~/services/managedSites/utils/adminUserId"
 import type { UserPreferences } from "~/services/preferences/preferencesSchema"
 import {
@@ -68,6 +69,7 @@ export type ManagedSiteRuntimeConfigValueForType<
 > = ManagedSiteRuntimeConfigForType<TSiteType>["config"]
 
 type ConfigRegistration<Config> = {
+  channelScopeKey?(baseUrl: string): string
   select(preferences: UserPreferences): Config | undefined
   hasInput(preferences: UserPreferences): boolean
   resolve(preferences: UserPreferences): Config | null
@@ -79,6 +81,7 @@ const hasText = (value: unknown): value is string =>
 
 /** Keeps stored input, settings defaults and runnable configuration distinct. */
 function defineConfig<Config>(options: {
+  channelScopeKey?(baseUrl: string): string
   read(preferences: UserPreferences): Config | undefined
   required: readonly (keyof Config)[]
   defaultConfig?: Config
@@ -87,6 +90,7 @@ function defineConfig<Config>(options: {
   principal?(config: Config): string
 }): ConfigRegistration<Config> {
   return {
+    channelScopeKey: options.channelScopeKey,
     select: (preferences) => options.read(preferences) ?? options.defaultConfig,
     hasInput: (preferences) => {
       const config = options.read(preferences)
@@ -151,6 +155,8 @@ const registrations = {
     ...accessTokenRules,
   }),
   [SITE_TYPES.CLI_PROXY_API]: defineConfig<CliProxyApiConfig>({
+    // Native provider references distinguish deployments behind one reverse proxy.
+    channelScopeKey: (baseUrl) => cliProxyApiManagementUrl(baseUrl).href,
     read: (prefs) => prefs.cliProxyApi,
     defaultConfig: DEFAULT_CLI_PROXY_API_CONFIG,
     required: ["baseUrl", "adminToken"],

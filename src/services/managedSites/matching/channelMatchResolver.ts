@@ -22,6 +22,7 @@ import type { ManagedSiteRuntimeConfigValue } from "~/services/managedSites/conf
 import {
   areManagedResourceRefsEqual,
   assertManagedResourceRefForSite,
+  getManagedChannelScopeKey,
   getManagedResourceRefKey,
 } from "~/services/managedSites/managedResourceIdentity"
 import {
@@ -52,7 +53,6 @@ import type {
   ManagedResourceMatchCandidate,
   ManagedResourceMatchList,
 } from "~/types/managedResourceMatching"
-import { normalizeManagedUpstreamResourceScopeKey } from "~/types/managedUpstreamResource"
 
 export type ManagedSiteChannelMatchContext = Pick<
   ManagedSiteCapabilities,
@@ -162,8 +162,7 @@ interface ResolveManagedSiteChannelMatchParams extends ScheduledReadOptions {
   protectionBypassExecution?: ProtectionBypassExecution
 }
 
-interface ManagedSiteChannelMatchResolution
-  extends ManagedSiteChannelMatchInspection {
+interface ManagedSiteChannelMatchResolution extends ManagedSiteChannelMatchInspection {
   urlCandidates?: ManagedResourceMatchCandidate[]
   resolvedChannelKeysByResourceKey?: Record<string, string>
   unresolvedReason?: ManagedSiteChannelMatchUnresolvedReason
@@ -296,7 +295,7 @@ export async function resolveManagedSiteChannelMatch(
   }
   const searchCacheKey = JSON.stringify([
     managedSite.siteType,
-    normalizeManagedUpstreamResourceScopeKey(managedConfig.baseUrl),
+    getManagedChannelScopeKey(managedSite.siteType, managedConfig.baseUrl),
     searchBaseUrl,
   ])
 
@@ -517,8 +516,8 @@ export async function resolveManagedSiteChannelMatch(
           channel:
             managedSite.matching.exactMatchBasis ===
             MANAGED_RESOURCE_EXACT_MATCH_BASES.URL_KEY
-              ? keyAssessment.channel ?? urlBucket[0] ?? null
-              : urlBucket[0] ?? null,
+              ? (keyAssessment.channel ?? urlBucket[0] ?? null)
+              : (urlBucket[0] ?? null),
           candidateCount: urlBucket.length,
         },
         key: keyAssessment,
@@ -546,7 +545,7 @@ export async function resolveManagedSiteChannelMatch(
     const resolvedUrlChannel =
       urlBucket.length === 1
         ? urlBucket[0]
-        : keyAssessment.channel ?? modelsAssessment.channel
+        : (keyAssessment.channel ?? modelsAssessment.channel)
     const rankedRecoverableCandidate =
       getRecoverableManagedSiteChannelCandidate({
         url: {
@@ -668,7 +667,7 @@ export async function resolveManagedSiteChannelMatch(
           channel:
             urlBucket.length === 1
               ? urlBucket[0]
-              : keyAssessment.channel ?? modelsAssessment.channel,
+              : (keyAssessment.channel ?? modelsAssessment.channel),
           candidateCount: urlBucket.length,
         },
         models: {

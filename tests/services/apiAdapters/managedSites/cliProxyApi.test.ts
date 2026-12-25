@@ -3,6 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { cliProxyApiRef } from "~/services/apiAdapters/managedResources/cliProxyApi/nativeRuntime"
 import { cliProxyApiCapabilities } from "~/services/apiAdapters/managedSites/cliProxyApi"
 import type { CliProxyApiResource } from "~/services/apiService/cliProxyApi"
+import { isManagedResourceRefForSite } from "~/services/managedSites/managedResourceIdentity"
+import {
+  createManagedSiteChannelMatchRequestCache,
+  resolveManagedSiteChannelMatch,
+} from "~/services/managedSites/matching/channelMatchResolver"
 import { API_TYPES } from "~/services/verification/aiApiVerification"
 import { createDeferred } from "~~/tests/test-utils/deferred"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
@@ -54,6 +59,30 @@ beforeEach(() => {
 })
 
 describe("CLIProxyAPI configuration and credential matching", () => {
+  it("matches native provider refs only within the same management deployment", async () => {
+    const ref = cliProxyApiRef(config, resource)
+    const siteType = cliProxyApiCapabilities.siteType
+    const other = { ...config, baseUrl: `${config.baseUrl}/other` }
+    expect(isManagedResourceRefForSite(ref, { siteType, config: other })).toBe(
+      false,
+    )
+    const match = {
+      managedSite: cliProxyApiCapabilities,
+      accountBaseUrl: "https://upstream.example/v1",
+      key: "key-one",
+      models: [],
+      requestCache: createManagedSiteChannelMatchRequestCache(),
+    }
+    await expect(
+      resolveManagedSiteChannelMatch({ ...match, managedConfig: config }),
+    ).resolves.toMatchObject({ key: { matched: true, channel: { ref } } })
+    mocks.list.mockResolvedValueOnce([])
+    await expect(
+      resolveManagedSiteChannelMatch({ ...match, managedConfig: other }),
+    ).resolves.toMatchObject({ url: { matched: false } })
+    expect(mocks.list).toHaveBeenCalledTimes(2)
+  })
+
   it("shares equivalent configs but isolates credentials and deployment paths", async () => {
     const inventory = createDeferred<CliProxyApiResource[]>()
     mocks.list.mockReturnValue(inventory.promise)
