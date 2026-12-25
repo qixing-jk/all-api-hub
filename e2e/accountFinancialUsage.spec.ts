@@ -1611,7 +1611,7 @@ testInUtc(
         name: "Today's Consumption",
         exact: true,
       }),
-    ).toContainText("USD 0.12")
+    ).toContainText(/USD\s*0\.12(?![\d.])/u)
     await expect(
       balanceSummary.getByRole("region", {
         name: "Today's income",
