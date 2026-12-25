@@ -1,7 +1,7 @@
 # APINebula access-token investigation
 
 Date: 2026-12-25
-Repository: `qixing-jk/apinebula-token-audit` at `6cd47866dc`
+Repository: `qixing-jk/all-api-hub` at `6cd47866dc`
 
 ## Finding
 
@@ -12,7 +12,7 @@ This evidence does not establish that APINebula uses a different account API pro
 ## Repository contracts inspected
 
 - No `apinebula` registration or provider adapter exists in `src`, `tests`, or the integration guide.
-- New API-family account completion treats a returned `access_token` as the saved account PAT and validates it by fetching user info before saving it (`src/services/apiAdapters/newApi/account/accountCompletion.ts`). If a recognized New API dashboard session exists, it can exchange the transient session credential for the account PAT; that session token itself is not persisted as `account_info.access_token` (`src/services/accountSiteOnboarding/contentSession/newApiAuthBundle.ts`, `src/services/accountSiteOnboarding/contracts.ts`).
+- New API-family account completion treats a returned `access_token` as the saved account PAT. A newly created PAT is rechecked by fetching user info with that PAT, while an existing PAT retrieved through a recognized dashboard session is returned after user info was fetched with the dashboard bearer; that session token itself is not persisted as `account_info.access_token` (`src/services/apiAdapters/newApi/account/accountCompletion.ts`, `src/services/accountSiteOnboarding/contentSession/newApiAuthBundle.ts`, `src/services/accountSiteOnboarding/contracts.ts`).
 - The dashboard extractor refreshes through the same-origin `POST /api/user/auth/refresh`, validates origin and response shape, and requires a stable user ID before yielding transient auth. Those behaviors are conditional on the New API AuthBundle contract; they are not established for APINebula.
 - Persisted access-token requests use the account's selected auth type and site API origin; compatible account operations use the New API-family request/auth machinery and user identity. Auth headers and endpoints vary by operation/variant, so the public inference API's Bearer example is not evidence that an inference key can authenticate account operations.
 - The account-family token inventory and native key-resource flows are separate from `account_info.access_token`. Token-key normalization/resolution in `src/services/accountTokens/tokenKeyResolver.ts` resolves masked API-key inventory entries; it is not discovery or refresh of the saved account PAT.

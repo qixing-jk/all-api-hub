@@ -49,6 +49,25 @@ function autoCheckinOptionsUrl(extensionId: string) {
   return `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}#${MENU_ITEM_IDS.AUTO_CHECKIN}`
 }
 
+async function installServiceWorkerClock(worker: Worker, date: Date) {
+  await worker.evaluate((timestamp) => {
+    const NativeDate = Date
+    const FixedDate = function (...args: unknown[]) {
+      return args.length === 0
+        ? new NativeDate(timestamp)
+        : new NativeDate(...(args as [string | number | Date]))
+    }
+    Object.setPrototypeOf(FixedDate, NativeDate)
+    FixedDate.prototype = NativeDate.prototype
+    Object.defineProperties(FixedDate, {
+      now: { value: () => timestamp },
+      parse: { value: NativeDate.parse },
+      UTC: { value: NativeDate.UTC },
+    })
+    globalThis.Date = FixedDate as unknown as DateConstructor
+  }, date.getTime())
+}
+
 async function readAutoCheckinStatus(
   serviceWorker: Worker,
 ): Promise<AutoCheckinStatus | null> {
@@ -270,7 +289,9 @@ test("shows a 429 result promptly and status-checks before the background retry"
   // The test extension intentionally disables production token-bucket delays;
   // Retry-After admission timing is covered by siteRequestLimiter unit tests.
   const serviceWorker = await getServiceWorker(context)
-  const today = getLocalDay()
+  const fixedNow = new Date("2026-12-25T12:00:00.000Z")
+  const today = getLocalDay(fixedNow)
+  await installServiceWorkerClock(serviceWorker, fixedNow)
   let statusReadCount = 0
   let mutationPostCount = 0
   let rateLimitAt = 0
@@ -367,10 +388,14 @@ test("shows a 429 result promptly and status-checks before the background retry"
     )
     .toBe(false)
   await openAutoCheckinOptionsPage(page, extensionId)
-  await serviceWorker.evaluate(async (alarmName) => {
-    const chromeApi = (globalThis as any).chrome
-    await chromeApi.alarms.create(alarmName, { when: Date.now() + 500 })
-  }, "autoCheckinDaily")
+  const dailyAlarmAt = Date.now() + 500
+  await serviceWorker.evaluate(
+    async ({ alarmName, when }) => {
+      const chromeApi = (globalThis as any).chrome
+      await chromeApi.alarms.create(alarmName, { when })
+    },
+    { alarmName: "autoCheckinDaily", when: dailyAlarmAt },
+  )
 
   await expect
     .poll(async () => await readAutoCheckinStatus(serviceWorker), {
@@ -405,10 +430,14 @@ test("shows a 429 result promptly and status-checks before the background retry"
     extensionDir,
   })
 
-  await serviceWorker.evaluate(async (alarmName) => {
-    const chromeApi = (globalThis as any).chrome
-    await chromeApi.alarms.create(alarmName, { when: Date.now() + 500 })
-  }, AUTO_CHECKIN_RETRY_ALARM_NAME)
+  const retryAlarmAt = Date.now() + 500
+  await serviceWorker.evaluate(
+    async ({ alarmName, when }) => {
+      const chromeApi = (globalThis as any).chrome
+      await chromeApi.alarms.create(alarmName, { when })
+    },
+    { alarmName: AUTO_CHECKIN_RETRY_ALARM_NAME, when: retryAlarmAt },
+  )
 
   await expect
     .poll(async () => await readAutoCheckinStatus(serviceWorker), {
