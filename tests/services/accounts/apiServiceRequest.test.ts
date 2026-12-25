@@ -1426,19 +1426,23 @@ describe("display account API context and native runtime keys", () => {
     onTestFinished(() => {
       accountRuntimeKeySecretCache.invalidate(runtimeKey.resourceRef)
     })
+    const onInventoryCacheHit = vi.fn()
     await expect(
       resolveDisplayAccountRuntimeKeySecret(sharedAccount, runtimeKey, {
+        onInventoryCacheHit,
         shareInventoryRead: true,
       }),
     ).resolves.toMatchObject({ secret: "sk-shared-provider-secret" })
+    expect(onInventoryCacheHit).not.toHaveBeenCalled()
     await expect(
       resolveDisplayAccountRuntimeKeySecret(
         sharedAccount,
         { ...runtimeKey },
-        { shareInventoryRead: true },
+        { shareInventoryRead: true, onInventoryCacheHit },
       ),
     ).resolves.toMatchObject({ secret: "sk-shared-provider-secret" })
 
+    expect(onInventoryCacheHit).toHaveBeenCalledExactlyOnceWith()
     expect(resolve).toHaveBeenCalledOnce()
     await resolveDisplayAccountRuntimeKeySecret(sharedAccount, runtimeKey, {
       shareInventoryRead: true,

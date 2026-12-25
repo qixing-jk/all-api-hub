@@ -313,12 +313,15 @@ describe("apiService wong", () => {
       } as any),
     ).resolves.toBe("resolved-secret")
 
-    expect(mockFetchApiData).toHaveBeenCalledWith(baseRequest, {
-      endpoint: "/api/token/7/key",
-      options: {
-        method: "GET",
+    expect(mockFetchApiData).toHaveBeenCalledWith(
+      { ...baseRequest, abortSignal: expect.any(AbortSignal) },
+      {
+        endpoint: "/api/token/7/key",
+        options: {
+          method: "GET",
+        },
       },
-    })
+    )
   })
 
   it("surfaces missing WONG token secret payloads as resolution failures", async () => {

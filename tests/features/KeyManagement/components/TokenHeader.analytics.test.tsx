@@ -1122,6 +1122,25 @@ describe("RuntimeKeyHeader analytics", () => {
     ).not.toContain("cli verification exposed")
   })
 
+  it("identifies cached source evidence in managed-site details", async () => {
+    renderRuntimeKeyHeader({
+      managedSiteStatus: {
+        status: MANAGED_SITE_TOKEN_CHANNEL_STATUSES.UNKNOWN,
+        reason:
+          MANAGED_SITE_TOKEN_CHANNEL_STATUS_UNKNOWN_REASONS.EXACT_VERIFICATION_UNAVAILABLE,
+        sourceKeyFromCache: true,
+      },
+    })
+    await userEvent
+      .setup()
+      .click(screen.getByTestId("managed-site-status-details"))
+    expect(
+      await screen.findByText(
+        "keyManagement:managedSiteStatus.descriptions.cachedSource",
+      ),
+    ).toBeVisible()
+  })
+
   it("tracks managed-site token verification retry as sanitized success after callback completion", async () => {
     const onManagedSiteVerificationRetry = vi
       .fn()

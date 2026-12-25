@@ -1,5 +1,5 @@
 import { SITE_TYPES, type ManagedSiteType } from "~/constants/siteType"
-import { cliProxyApiManagementUrl } from "~/services/apiService/cliProxyApi"
+import { cliProxyApiManagementUrl } from "~/services/apiService/cliProxyApi/managementUrl"
 import { isManagedSiteAdminUserId } from "~/services/managedSites/utils/adminUserId"
 import type { UserPreferences } from "~/services/preferences/preferencesSchema"
 import {

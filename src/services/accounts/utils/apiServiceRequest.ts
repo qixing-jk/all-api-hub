@@ -362,6 +362,8 @@ export async function fetchDisplayAccountInviteLink(
 export interface ResolveAccountRuntimeKeySecretOptions {
   /** Share provider reads between inventory search and managed-site checks. */
   shareInventoryRead?: boolean
+  /** Signals reuse of a previously completed read without disclosing the value. */
+  onInventoryCacheHit?: () => void
   requestScheduling?: RequestScheduling
   abortSignal?: AbortSignal
   protectionBypassExecution?: ProtectionBypassExecution
@@ -711,6 +713,7 @@ export async function resolveDisplayAccountRuntimeKeySecret<
         runtimeKey,
         resolveProvider,
         {
+          onCacheHit: options.onInventoryCacheHit,
           signal: options.abortSignal,
           requestScheduling: options.requestScheduling,
         },

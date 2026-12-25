@@ -730,6 +730,20 @@ test("shares source reads both ways between key search and managed-site checks",
     .getByRole("button", { name: "Refresh Managed-Site Channel Status" })
     .click()
   await expect(badge("New key")).toContainText("Added")
+  await getAccountKeyResourceRow(page, "New key")
+    .getByTestId("managed-site-status-details")
+    .click()
+  const cachedNotice = page.getByText("Compared with a cached source key.", {
+    exact: false,
+  })
+  await expect(cachedNotice).toBeVisible()
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: cachedNotice,
+    id: "managed-cached-source",
+  })
+  await page.keyboard.press("Escape")
   await captureVisualViews({
     page,
     extensionDir,

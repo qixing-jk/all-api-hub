@@ -182,18 +182,21 @@ export function KeyInventoryList({
       (!groupFilter || item.groups.includes(groupFilter)),
     [groupFilter, statusFilter],
   )
-  const searchRows = useMemo(
+  const readableRows = useMemo(
     () =>
-      allItems.flatMap((item) =>
-        item.kind === ITEM_KINDS.Native && matchesFilters(item)
-          ? [item.row]
-          : [],
+      new Set(
+        allItems.flatMap((item) =>
+          item.kind === ITEM_KINDS.Native && matchesFilters(item)
+            ? [item.row]
+            : [],
+        ),
       ),
     [allItems, matchesFilters],
   )
   const secretSearch = useKeySecretSearch({
     search,
-    rows: searchRows,
+    rows: nativeKeyRows,
+    readableRows,
     accounts,
     getLinkedKey,
   })

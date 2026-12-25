@@ -384,6 +384,7 @@
     "descriptions": {
       "backendSearchFailed": "Não foi possível concluir as verificações do site gerenciado.",
       "baseUrlSearchUnsupported": "Este recurso não é compatível com o site gerenciado atual, pois ele não permite buscar canais pela URL base.",
+      "cachedSource": "A comparação usou a chave de origem em cache. Se você trocou a chave no site, recarregue esta página para verificar novamente.",
       "configMissingOptional": "As verificações opcionais dos canais do site gerenciado ainda não estão ativadas. Você ainda pode ver, copiar e criar chaves.",
       "inputPreparationFailed": "A verificação não conseguiu preparar dados de canal comparáveis.",
       "newApiRetrieveKeyHint": "No New API, a comparação completa depende da chave do canal. Como visualizar essa chave exige verificação em duas etapas (2FA), a comparação completa não está disponível no momento."

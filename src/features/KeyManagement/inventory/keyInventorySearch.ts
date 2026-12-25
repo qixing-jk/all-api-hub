@@ -32,14 +32,13 @@ export function matchesKeyMask(
 ) {
   // A visible "s" or "sk" may be part of the original sk- or of the raw
   // key. Both copied forms retain that edge before prefix normalization.
-  const candidate = PARTIAL_SK_PREFIXES.includes(keyMask.prefix)
-    ? search.trim()
-    : formatOptionalSkPrefixSiteTokenComparableKey(search, siteType)
-  const prefix = formatOptionalSkPrefixSiteTokenComparableKey(
-    keyMask.prefix,
-    siteType,
-  )
-  const { suffix } = keyMask
+  const query = search.trim().toLowerCase()
+  const edge = keyMask.prefix.toLowerCase()
+  const candidate = PARTIAL_SK_PREFIXES.includes(edge)
+    ? query
+    : formatOptionalSkPrefixSiteTokenComparableKey(query, siteType)
+  const prefix = formatOptionalSkPrefixSiteTokenComparableKey(edge, siteType)
+  const suffix = keyMask.suffix.toLowerCase()
   return (
     Boolean(prefix || suffix) &&
     candidate.length > prefix.length + suffix.length &&

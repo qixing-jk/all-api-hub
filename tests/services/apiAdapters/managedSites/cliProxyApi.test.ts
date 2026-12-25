@@ -66,6 +66,18 @@ describe("CLIProxyAPI configuration and credential matching", () => {
     expect(isManagedResourceRefForSite(ref, { siteType, config: other })).toBe(
       false,
     )
+    expect(
+      isManagedResourceRefForSite(ref, {
+        siteType,
+        config: { baseUrl: config.baseUrl + "/v0/management/" },
+      }),
+    ).toBe(true)
+    expect(
+      isManagedResourceRefForSite(ref, {
+        siteType,
+        config: { baseUrl: "invalid" },
+      }),
+    ).toBe(false)
     const match = {
       managedSite: cliProxyApiCapabilities,
       accountBaseUrl: "https://upstream.example/v1",

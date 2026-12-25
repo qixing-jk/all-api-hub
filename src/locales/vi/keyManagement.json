@@ -362,6 +362,7 @@
     "descriptions": {
       "backendSearchFailed": "Kiểm tra trang web quản lý tạm thời không thể hoàn tất.",
       "baseUrlSearchUnsupported": "Tính năng này không được hỗ trợ trên trang web lưu trữ hiện tại vì trang web lưu trữ hiện tại không hỗ trợ tìm kiếm kênh theo địa chỉ cơ sở.",
+      "cachedSource": "Đã so sánh với khóa nguồn trong bộ nhớ đệm. Nếu bạn đã đổi khóa trên trang web, hãy tải lại trang này để kiểm tra lại.",
       "configMissingOptional": "Kiểm tra kênh trang web quản lý là tùy chọn và chưa được bật; việc xem, sao chép hoặc tạo khóa vẫn hoạt động.",
       "inputPreparationFailed": "Không thể chuẩn bị dữ liệu nhập kênh có thể so sánh, tạm thời không thể hoàn tất kiểm tra.",
       "newApiRetrieveKeyHint": "Đối với New API, việc so sánh toàn bộ key phụ thuộc vào key kênh, và việc xem key kênh yêu cầu phải hoàn tất xác minh 2FA trước, do đó hiện tại chưa thể hoàn tất so sánh toàn bộ key."

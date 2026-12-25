@@ -16,13 +16,14 @@ import {
   ACCOUNT_CREDENTIAL_EVIDENCE_SOURCES,
   ACCOUNT_CREDENTIAL_IDENTITY_STATUSES,
 } from "~/services/accounts/keys/accountCredentialIdentityFacts"
-import { resolveAccountKeyForUserCommand } from "~/services/accounts/keys/accountKeyCommands"
 import {
   AccountRuntimeKeySecretUnavailableError,
   buildAccountKeyResourceRuntimeKeyFromFacts,
 } from "~/services/accounts/keys/accountRuntimeKeys"
 import { accountRuntimeKeySecretCache } from "~/services/accounts/keys/accountRuntimeKeySecretCache"
-import type { DisplaySiteData } from "~/types"
+import { resolveDisplayAccountRuntimeKeySecret } from "~/services/accounts/utils/apiServiceRequest"
+import { PROTECTION_BYPASS_USER_COMMANDS } from "~/services/protectionBypass/contracts"
+import { AuthTypeEnum, type DisplaySiteData } from "~/types"
 import { createDeferred } from "~~/tests/test-utils/deferred"
 import { nativeRowFromSeed } from "~~/tests/test-utils/keyManagement/TokenListHarness"
 import {
@@ -30,11 +31,17 @@ import {
   createToken,
 } from "~~/tests/utils/keyManagementFactories"
 
-vi.mock("~/services/accounts/keys/accountKeyCommands", () => ({
-  resolveAccountKeyForUserCommand: vi.fn(),
-}))
+vi.mock(
+  "~/services/accounts/utils/apiServiceRequest",
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import("~/services/accounts/utils/apiServiceRequest")
+    >()),
+    resolveDisplayAccountRuntimeKeySecret: vi.fn(),
+  }),
+)
 
-const resolve = vi.mocked(resolveAccountKeyForUserCommand)
+const resolve = vi.mocked(resolveDisplayAccountRuntimeKeySecret)
 const account: DisplaySiteData = createAccount({})
 const other: DisplaySiteData = createAccount({
   id: "other",
@@ -59,9 +66,58 @@ const advance = (ms = 500) =>
 describe("full key inventory searches", () => {
   beforeEach(() => {
     vi.useFakeTimers()
+    vi.clearAllMocks()
     resolve.mockReset()
   })
   afterEach(() => vi.useRealTimers())
+
+  it("reserves command execution for an explicit retry after an automatic read fails", async () => {
+    const owner = createAccount({
+      siteType: SITE_TYPES.QULINK,
+      authType: AuthTypeEnum.Cookie,
+    })
+    const accounts = [owner]
+    const rows = [masked(1, owner)]
+    resolve
+      .mockRejectedValueOnce(new Error("unavailable"))
+      .mockImplementation(async (_, key) => ({
+        ...key,
+        secret: "sk-DemoMiddle123",
+      }))
+    const { result } = renderHook(() =>
+      useKeySecretSearch({ rows, accounts, search: "DemoMiddle123" }),
+    )
+    expect(result.current.pending).toBe(true)
+    act(() => result.current.searchAll())
+    await advance()
+    expect(resolve).toHaveBeenCalledOnce()
+    expect(
+      resolve.mock.calls[0]?.[2]?.protectionBypassExecution,
+    ).toBeUndefined()
+    expect(result.current.incomplete).toBe(true)
+    act(() => result.current.searchAll())
+    await advance()
+    expect(resolve.mock.calls[1]?.[2]?.protectionBypassExecution).toMatchObject(
+      { command: PROTECTION_BYPASS_USER_COMMANDS.ManageApiKeys },
+    )
+    expect(result.current.incomplete).toBe(false)
+  })
+
+  it("checks pasted keys case-insensitively even with an uppercase optional prefix", async () => {
+    const row = masked(1)
+    row.facts.keyMask.suffix = "End"
+    const rows = [row]
+    resolve.mockImplementation(async (_, key) => ({
+      ...key,
+      secret: "sk-DemoMiddleEnd",
+    }))
+    const { result } = renderHook(() =>
+      useKeySecretSearch({ rows, accounts, search: "SK-demomiddleEND" }),
+    )
+    await advance()
+    expect(resolve).toHaveBeenCalledOnce()
+    expect(result.current.matches(row)).toBe(true)
+  })
 
   it("checks a mask exposing only the optional sk- prefix even without identifying edges", async () => {
     const seed = masked(1)
@@ -246,6 +302,7 @@ describe("full key inventory searches", () => {
       const { promise: wait, resolve: release } = createDeferred<void>()
       resolve.mockImplementation(async (_, key) => {
         await wait
+        if (mode === "manual") throw new Error("cancelled read")
         return { ...key, secret: "sk-DemoRight123" }
       })
       const { result, rerender } = renderHook(

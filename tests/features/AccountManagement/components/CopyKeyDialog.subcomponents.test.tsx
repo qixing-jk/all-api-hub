@@ -13,6 +13,8 @@ import { RuntimeKeyItem } from "~/features/AccountManagement/components/CopyKeyD
 import type { KeyResourceCardPresentation } from "~/features/KeyManagement/presentation/keyResourceCard"
 import { buildServiceCredentialRuntimeKey } from "~/services/accounts/keys/accountRuntimeKeys"
 import { PRODUCT_ANALYTICS_ACTION_IDS } from "~/services/productAnalytics/contracts"
+import { buildApiCredentialProfile } from "~~/tests/test-utils/factories"
+import { nativeRowFromSeed } from "~~/tests/test-utils/keyManagement/TokenListHarness"
 import { render, screen, waitFor } from "~~/tests/test-utils/render"
 
 import {
@@ -171,6 +173,52 @@ describe("CopyKeyDialog subcomponents", () => {
     expect(
       screen.queryByRole("button", { name: message }),
     ).not.toBeInTheDocument()
+  })
+
+  it("keeps linked matches in the status counts without reading filtered keys", async () => {
+    const user = userEvent.setup()
+    const row = nativeRowFromSeed(ACCOUNT, {
+      ...TOKEN,
+      key: "Demo***123",
+      status: 2,
+    })
+    const other = nativeRowFromSeed(ACCOUNT, {
+      ...TOKEN,
+      id: 42,
+      key: "Demo***123",
+      status: 2,
+    })
+    const profile = buildApiCredentialProfile({ apiKey: "sk-DemoMiddle123" })
+    render(
+      <KeyInventoryList
+        runtimeKeys={[]}
+        nativeKeyRows={[row, other]}
+        getCredentialProfile={(candidate) =>
+          candidate === row ? profile : undefined
+        }
+        expandedRuntimeKeys={new Set()}
+        copiedRuntimeKeyId={null}
+        onToggleRuntimeKey={vi.fn()}
+        onCopyKey={vi.fn()}
+        account={ACCOUNT}
+      />,
+    )
+    await user.click(
+      screen.getByRole("button", {
+        name: "keyManagement:native.status.enabled 0",
+      }),
+    )
+    await user.type(screen.getByRole("textbox"), "Middle")
+    expect(
+      screen.getByRole("button", {
+        name: "keyManagement:native.status.disabled 1",
+      }),
+    ).toBeVisible()
+    expect(
+      screen.getByRole("button", { name: "keyManagement:native.status.all 1" }),
+    ).toBeVisible()
+    expect(screen.queryByText("keyManagement:searchAllKeys")).toBeNull()
+    expect(resolveApiTokenKeyMock).not.toHaveBeenCalled()
   })
 
   it("uses a compact status select on narrow layouts and omits zero-count chips", () => {

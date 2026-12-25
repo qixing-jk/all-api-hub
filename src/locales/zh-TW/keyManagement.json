@@ -362,6 +362,7 @@
     "descriptions": {
       "backendSearchFailed": "管理站點校驗暫時無法完成。",
       "baseUrlSearchUnsupported": "該功能在目前的託管站點上不受支援，因為目前的託管站點不支援按基礎地址搜尋渠道。",
+      "cachedSource": "本次比對使用了快取的來源金鑰。如果你已在站點更換金鑰，請重新載入此頁面再核對。",
       "configMissingOptional": "可選的管理站點渠道校驗尚未啟用；不影響金鑰檢視、複製或建立。",
       "inputPreparationFailed": "無法準備可比對的渠道輸入，暫時無法完成校驗。",
       "newApiRetrieveKeyHint": "對於 New API，完整的 key 比對依賴渠道 key，而檢視渠道 key 本身需要先完成 2FA 驗證，因此當前暫無法完成完整 key 比對。"

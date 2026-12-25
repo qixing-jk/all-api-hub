@@ -203,36 +203,83 @@ describe("token key resolver", () => {
     expect(mockedFetchApiData).toHaveBeenCalledTimes(1)
   })
 
-  it("aborts an exclusive reveal when its only consumer cancels", async () => {
-    let fetchSignal: AbortSignal | undefined
-    mockedFetchApiData.mockImplementationOnce(
-      (request: { abortSignal?: AbortSignal }) => {
-        fetchSignal = request.abortSignal
-        return new Promise((_resolve, reject) => {
-          request.abortSignal?.addEventListener("abort", () =>
-            reject(request.abortSignal?.reason),
-          )
-        })
-      },
-    )
-    const controller = new AbortController()
-    const pending = resolveApiTokenKey(
-      {
-        baseUrl: "https://example.com",
-        accountId: "account-exclusive-cancel",
-        directRequestReason: API_DIRECT_REQUEST_REASONS.Passive,
-        abortSignal: controller.signal,
-        auth: { authType: AuthTypeEnum.AccessToken, accessToken: "token" },
-      },
-      { id: 91, key: "sk-exclusive************mask" },
-    )
-    await vi.waitFor(() => expect(fetchSignal).toBeDefined())
+  it.each([null, new DOMException("Cancelled", "AbortError")])(
+    "rejects an already cancelled read before fetching (%s)",
+    async (reason) => {
+      const request = tokenRequest("cancelled")
+      const token = { id: 42, key: "Demo***123" }
+      const controller = new AbortController()
+      const load = vi.fn()
+      controller.abort(reason)
+      await expect(
+        resolveApiTokenKeyWithFetcher(
+          { ...request, abortSignal: controller.signal },
+          token,
+          load,
+        ),
+      ).rejects.toMatchObject({ name: "AbortError" })
+      expect(load).not.toHaveBeenCalled()
+    },
+  )
 
-    controller.abort()
-
-    await expect(pending).rejects.toMatchObject({ name: "AbortError" })
-    expect(fetchSignal?.aborted).toBe(true)
+  it("does not evict a refreshed login's result when the previous read fails late", async () => {
+    const token = { id: 42, key: "Demo***123" }
+    const request = tokenRequest("late-failure")
+    const updated = {
+      ...request,
+      auth: { ...request.auth, accessToken: "changed" },
+    }
+    const stale = createDeferred<string>()
+    const load = vi
+      .fn()
+      .mockReturnValueOnce(stale.promise)
+      .mockResolvedValueOnce("replacement")
+    const pending = resolveApiTokenKeyWithFetcher(request, token, load)
+    await expect(
+      resolveApiTokenKeyWithFetcher(updated, token, load),
+    ).resolves.toBe("replacement")
+    stale.reject(new Error("previous login"))
+    await expect(pending).rejects.toThrow("previous login")
+    syncResolvedApiTokenKeyCache(updated, [token])
+    await expect(
+      resolveApiTokenKeyWithFetcher(updated, token, load),
+    ).resolves.toBe("replacement")
+    expect(load).toHaveBeenCalledTimes(2)
   })
+
+  it.each([null, new DOMException("Cancelled", "AbortError")])(
+    "aborts an exclusive reveal when its only consumer cancels (%s)",
+    async (reason) => {
+      let fetchSignal: AbortSignal | undefined
+      mockedFetchApiData.mockImplementationOnce(
+        (request: { abortSignal?: AbortSignal }) => {
+          fetchSignal = request.abortSignal
+          return new Promise((_resolve, reject) => {
+            request.abortSignal?.addEventListener("abort", () =>
+              reject(request.abortSignal?.reason),
+            )
+          })
+        },
+      )
+      const controller = new AbortController()
+      const pending = resolveApiTokenKey(
+        {
+          baseUrl: "https://example.com",
+          accountId: "account-exclusive-cancel",
+          directRequestReason: API_DIRECT_REQUEST_REASONS.Passive,
+          abortSignal: controller.signal,
+          auth: { authType: AuthTypeEnum.AccessToken, accessToken: "token" },
+        },
+        { id: 91, key: "sk-exclusive************mask" },
+      )
+      await vi.waitFor(() => expect(fetchSignal).toBeDefined())
+
+      controller.abort(reason)
+
+      await expect(pending).rejects.toMatchObject({ name: "AbortError" })
+      expect(fetchSignal?.aborted).toBe(true)
+    },
+  )
 
   it("resolveApiTokenKeyWithFetcher reuses the shared dedupe/cache path for custom site fetchers", async () => {
     const fetchSecretKey = vi.fn().mockImplementationOnce(

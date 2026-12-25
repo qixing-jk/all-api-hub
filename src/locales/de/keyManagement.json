@@ -373,6 +373,7 @@
     "descriptions": {
       "backendSearchFailed": "Die Prüfungen für die verwaltete Website konnten nicht abgeschlossen werden.",
       "baseUrlSearchUnsupported": "Diese Funktion wird auf der aktuell verwalteten Website nicht unterstützt, da sie die Basis-URL-Suche für die Kanalsuche nicht unterstützt.",
+      "cachedSource": "Der Vergleich verwendet den zwischengespeicherten Quellschlüssel. Wenn du den Schlüssel auf der Website geändert hast, lade diese Seite zur erneuten Prüfung neu.",
       "configMissingOptional": "Optionale Kanalprüfungen für verwaltete Websites sind noch nicht aktiviert. Das Anzeigen, Kopieren und Erstellen von Schlüsseln funktioniert weiterhin.",
       "inputPreparationFailed": "Die Verifizierung konnte keine vergleichbaren Kanaleingaben vorbereiten.",
       "newApiRetrieveKeyHint": "Für New API hängt der vollständige Schlüsselvergleich vom Kanalschlüssel ab und die Anzeige dieses Kanalschlüssels selbst erfordert eine 2FA-Verifizierung, sodass ein vollständiger Schlüsselvergleich derzeit nicht verfügbar ist."

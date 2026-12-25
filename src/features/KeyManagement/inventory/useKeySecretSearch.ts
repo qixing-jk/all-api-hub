@@ -8,7 +8,7 @@ import {
 } from "~/features/KeyManagement/inventory/keyInventorySearch"
 import type { NativeKeyManagementRow } from "~/features/KeyManagement/types"
 import { getInHandResourceSecret } from "~/services/accounts/keys/accountKeyAuthenticationSecret"
-import { resolveAccountKeyForUserCommand } from "~/services/accounts/keys/accountKeyCommands"
+import { resolveAccountKeyForSearch } from "~/services/accounts/keys/accountKeyCommands"
 import {
   AccountRuntimeKeySecretUnavailableError,
   buildAccountKeyResourceRuntimeKeyFromFacts,
@@ -24,7 +24,6 @@ import {
   hasUsableApiTokenKey,
   isMaskedApiTokenKey,
 } from "~/services/accountTokens/apiTokenKey"
-import { REQUEST_SCHEDULING_PRIORITIES } from "~/services/apiTransport/requestScheduling"
 import { resolveSiteRequestLimitKey } from "~/services/apiTransport/siteRequestLimiter"
 import type { DisplaySiteData } from "~/types"
 import { mapWithConcurrency } from "~/utils/core/mapWithConcurrency"
@@ -46,6 +45,7 @@ const SEARCH_DELAY_MS = 400
 type SearchInventory = {
   rows: readonly NativeKeyManagementRow[]
   accounts: readonly DisplaySiteData[]
+  readableRows?: ReadonlySet<NativeKeyManagementRow>
   getLinkedKey?: (row: NativeKeyManagementRow) => string | undefined
 }
 
@@ -65,7 +65,7 @@ function getLinkedSecret(
 /** Compute local matches and eligible reads without dispatching provider requests. */
 function planKeySearch(
   query: string,
-  { rows, accounts, getLinkedKey }: SearchInventory,
+  { rows, accounts, getLinkedKey, readableRows }: SearchInventory,
 ) {
   const local = new Map<string, boolean>()
   const automatic: Candidate[] = []
@@ -99,6 +99,7 @@ function planKeySearch(
       continue
     }
     if (
+      (readableRows && !readableRows.has(row)) ||
       !recoverable ||
       !canRead ||
       matchesKeyResourceSearch(query, { ...facts, keyMask: undefined })
@@ -119,7 +120,10 @@ function planKeySearch(
       opaque.push(candidate)
     } else if (
       matchesKeyMask(
-        formatOptionalSkPrefixSiteTokenAuthKey(query, account.siteType),
+        formatOptionalSkPrefixSiteTokenAuthKey(
+          query.toLowerCase(),
+          account.siteType,
+        ),
         mask,
       )
     )
@@ -135,6 +139,7 @@ function planKeySearch(
 export function useKeySecretSearch({
   search,
   rows,
+  readableRows,
   accounts,
   getLinkedKey,
 }: SearchInventory & { search: string }) {
@@ -147,10 +152,10 @@ export function useKeySecretSearch({
   }>()
   const { local, automatic, remaining, generation } = useMemo(
     () => ({
-      ...planKeySearch(query, { rows, accounts, getLinkedKey }),
+      ...planKeySearch(query, { rows, accounts, getLinkedKey, readableRows }),
       generation: Symbol(),
     }),
-    [accounts, getLinkedKey, query, rows],
+    [accounts, getLinkedKey, query, rows, readableRows],
   )
 
   // A manual scan belongs to exactly one query and filter snapshot, including on retry.
@@ -180,19 +185,10 @@ export function useKeySecretSearch({
             return
           }
           try {
-            const resolved = await resolveAccountKeyForUserCommand(
-              account,
-              key,
-              {
-                abortSignal: signal,
-                shareInventoryRead: true,
-                requestScheduling: {
-                  priority: full
-                    ? REQUEST_SCHEDULING_PRIORITIES.Foreground
-                    : REQUEST_SCHEDULING_PRIORITIES.Background,
-                },
-              },
-            )
+            const resolved = await resolveAccountKeyForSearch(account, key, {
+              manual: Boolean(full),
+              signal,
+            })
             if (signal.aborted) return
             if (!hasUsableApiTokenKey(resolved.secret)) {
               incomplete = true

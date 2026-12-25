@@ -98,6 +98,24 @@ describe("account runtime key secret cache", () => {
     ).resolves.toBe("third")
   })
 
+  it("ignores another account's refresh and rejects a cancelled cache hit", async () => {
+    const cache = createAccountRuntimeKeySecretCache()
+    const load = vi.fn().mockResolvedValue("cached")
+    await cache.resolve(account, key, load)
+    cache.syncInventory(
+      { ...account, id: "other" },
+      key.resourceRef.scopeKey,
+      [],
+    )
+    const controller = new AbortController()
+    controller.abort()
+    await expect(
+      cache.resolve(account, key, load, { signal: controller.signal }),
+    ).rejects.toBe(controller.signal.reason)
+    expect(cache.peek(account, key)).toBe("cached")
+    expect(load).toHaveBeenCalledOnce()
+  })
+
   it("binds a read to the login at the time it started", async () => {
     const cache = createAccountRuntimeKeySecretCache()
     const current = { ...account }

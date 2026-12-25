@@ -148,6 +148,10 @@ export const getManagedSiteStatusDescription = (
     return null
   }
 
+  if (managedSiteStatus.sourceKeyFromCache) {
+    return t("keyManagement:managedSiteStatus.descriptions.cachedSource")
+  }
+
   if ("assessment" in managedSiteStatus) {
     return null
   }

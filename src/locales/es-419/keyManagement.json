@@ -384,6 +384,7 @@
     "descriptions": {
       "backendSearchFailed": "No se pudieron completar las comprobaciones del sitio administrado.",
       "baseUrlSearchUnsupported": "Esta función no es compatible con el sitio administrado actual porque no admite búsqueda de canales por URL base.",
+      "cachedSource": "Se comparó con una clave de origen en caché. Si cambiaste la clave en el sitio, vuelve a cargar esta página para verificarla.",
       "configMissingOptional": "Las comprobaciones opcionales de canales del sitio administrado aún no están habilitadas. Ver, copiar y crear claves siguen funcionando.",
       "inputPreparationFailed": "La verificación no pudo preparar entradas de canal comparables.",
       "newApiRetrieveKeyHint": "En New API, la comparación completa de claves depende de la clave del canal, y ver esa clave del canal requiere verificación 2FA, por lo que la comparación completa de claves no está disponible actualmente."

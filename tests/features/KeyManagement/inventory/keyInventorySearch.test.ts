@@ -30,6 +30,7 @@ describe("matchesKeyInventorySearch", () => {
       keyMask: { prefix: "DemoAB", suffix: "5678" },
     }
     expect(matchesKeyInventorySearch("sk-DemoABFixture5678", row)).toBe(true)
+    expect(matchesKeyInventorySearch("SK-demoabfixture5678", row)).toBe(true)
     expect(matchesKeyInventorySearch("DemoABFixture5678", row)).toBe(true)
     expect(matchesKeyInventorySearch("sk-DemoCDFixture5678", row)).toBe(false)
     expect(matchesKeyInventorySearch("sk-DemoABFixture9999", row)).toBe(false)

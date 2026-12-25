@@ -88,11 +88,14 @@ export function createAccountRuntimeKeySecretCache() {
     account: DisplayAccountApiSnapshot,
     key: AccountKeyResourceRuntimeKey,
     load: (options: Required<ScheduledReadOptions>) => Promise<string>,
-    options: ScheduledReadOptions = {},
+    options: ScheduledReadOptions & { onCacheHit?: () => void } = {},
   ): Promise<string> => {
     if (options.signal?.aborted) return Promise.reject(options.signal.reason)
     const existing = lookup(account, key)
-    if (existing?.secret) return Promise.resolve(existing.secret)
+    if (existing?.secret) {
+      options.onCacheHit?.()
+      return Promise.resolve(existing.secret)
+    }
     if (existing?.pending) return existing.pending.read(options)
 
     const ref = accountKeyResourceRefIdentity(key.resourceRef)
