@@ -49,6 +49,7 @@ midnightTest(
   async ({ context, extensionDir, extensionId, page }, testInfo) => {
     const id = "zdxjl"
     const methodId = "zdxjl:daily-checkin"
+    await stubLlmMetadataIndex(context)
     const worker = await getServiceWorker(context)
     // The page clock does not control the MV3 worker's batch or provider clocks.
     const start = await worker.evaluate(() => {
@@ -65,7 +66,6 @@ midnightTest(
       }, time)
     }
     await setTime(start)
-    await stubLlmMetadataIndex(context)
     const calls: string[] = []
     let posts = 0
     await context.route(origin + "/**", async (route) => {
@@ -172,6 +172,7 @@ test("Zdxjl detects an already checked member with standard Sub2API identity res
   extensionId,
   page,
 }) => {
+  await stubLlmMetadataIndex(context)
   const worker = await getServiceWorker(context)
   await seedUserPreferences(worker, {
     autoFillCurrentSiteUrlOnAccountAdd: false,
@@ -181,7 +182,6 @@ test("Zdxjl detects an already checked member with standard Sub2API identity res
   const user = { id: 123, username: "member", balance: 2 }
   const token = "e2e-member-session"
   const identityReads: number[] = []
-  await stubLlmMetadataIndex(context)
   await context.route(origin + "/**", async (route) => {
     const request = route.request()
     const path = new URL(request.url()).pathname

@@ -70,6 +70,28 @@ describe("Zdxjl discovery and execution", () => {
     vi.restoreAllMocks()
   })
 
+  it("checks the site again after a duplicate saved entry finishes", async () => {
+    let checked = false
+    fetchMock.mockImplementation(async (_, init) => {
+      if (init?.method === "GET")
+        return Response.json({ checked_in_today: checked })
+      checked = true
+      return Response.json({ already_checked_in: false, amount: 1 })
+    })
+    const run = (id: string) =>
+      executeSelectedCheckIn({
+        account: selectedAccount(id),
+        globalAutomaticExecutionEnabled: true,
+        context: command(),
+      })
+    await Promise.all([run("original"), run("duplicate")])
+    expect(fetchMock.mock.calls.map(([, init]) => init?.method)).toEqual([
+      "GET",
+      "POST",
+      "GET",
+    ])
+  })
+
   describe("activity receipts at local midnight", () => {
     const tomorrow = new Date(2026, 11, 27, 0, 0, 1)
     const state = (checked: boolean) =>

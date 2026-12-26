@@ -678,6 +678,7 @@ type AccountExecutionGroup = {
 }
 
 const accountExecutionQueue = createKeyedTaskQueue()
+const zdxjlUserQueue = createKeyedTaskQueue()
 const activeAccountExecutions = new Map<string, AccountExecutionGroup>()
 
 /** Use the same period as result attribution, including a grant confirmed after reset. */
@@ -944,7 +945,17 @@ export async function executeSelectedCheckIn(
     }
     // Register before waiting for batch capacity. A manual check-in can run
     // meanwhile, and its receipt must survive until this caller observes it.
-    const admit = () => accountExecutionQueue.run(input.account.id, start)
+    // Duplicate entries share the site's daily check-in, but keep separate
+    // admission and receipts. Queue before the status read so each sees the
+    // previous entry's completed submission under its own credentials.
+    const admit = () =>
+      accountExecutionQueue.run(input.account.id, () => {
+        const { checkIn, account_info } = input.account
+        return checkIn.selection.methodId ===
+          AUTO_CHECKIN_METHOD_IDS.ZdxjlDailyCheckIn
+          ? zdxjlUserQueue.run(String(account_info?.id).trim(), start)
+          : start()
+      })
     return await (input.batchQueue
       ? input.batchQueue.run(input.account.id, admit)
       : admit())
