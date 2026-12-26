@@ -1,5 +1,31 @@
 # Changelog
 
+## [4.17.0](https://github.com/qixing-jk/all-api-hub/compare/v4.16.0...v4.17.0) (2026-12-26)
+
+
+### Features
+
+* **balance-history:** compare archived balances with wallet history ([#2197](https://github.com/qixing-jk/all-api-hub/issues/2197)) ([e8a5696](https://github.com/qixing-jk/all-api-hub/commit/e8a5696a24d1febd19378e4ddbd3a2d05df16d69))
+* **keys:** find full keys and fragments while keeping results masked ([#2192](https://github.com/qixing-jk/all-api-hub/issues/2192)) ([7e4865c](https://github.com/qixing-jk/all-api-hub/commit/7e4865ccdd28f61ed5fe44408b8c71e79d684007))
+* **model-list:** clarify catalog access and preview model-specific time slots ([#2193](https://github.com/qixing-jk/all-api-hub/issues/2193)) ([c26a402](https://github.com/qixing-jk/all-api-hub/commit/c26a402445febbfa598aaa8fc334305b39c7e814))
+
+
+### Bug Fixes
+
+* **accounts:** preserve console login cookies and isolate them across requests and retries ([#2183](https://github.com/qixing-jk/all-api-hub/issues/2183)) ([6cd4786](https://github.com/qixing-jk/all-api-hub/commit/6cd47866dcc03913e7059d629408b351857ecb4f))
+* **checkin:** select a matching Sub2API method when other routes return JSON 404 or 405 ([#2199](https://github.com/qixing-jk/all-api-hub/issues/2199)) ([441d6d3](https://github.com/qixing-jk/all-api-hub/commit/441d6d376f1922c5d5489c981e5e733e1ebc34a5))
+* **detection:** recognize New API consoles without version headers ([#2184](https://github.com/qixing-jk/all-api-hub/issues/2184)) ([1427822](https://github.com/qixing-jk/all-api-hub/commit/14278227248174e806402dde911685e2ce9999ad))
+* **lint:** preserve the full ESLint cache during uncached fixes ([#2194](https://github.com/qixing-jk/all-api-hub/issues/2194)) ([9a5778d](https://github.com/qixing-jk/all-api-hub/commit/9a5778dc213dc6e82d4f5ba7f8c012b2b8ec6a11))
+* **popup:** make room for accounts below the balance summary ([#2191](https://github.com/qixing-jk/all-api-hub/issues/2191)) ([ba1ecae](https://github.com/qixing-jk/all-api-hub/commit/ba1ecae6bcc4eb4b861d0dfde74b4fcd719f8562))
+* preserve rate-limit certainty for dispatched mutations ([#2189](https://github.com/qixing-jk/all-api-hub/issues/2189)) ([5e752f8](https://github.com/qixing-jk/all-api-hub/commit/5e752f8837712a9ef84cd02793dde213180f0e5e))
+
+
+### Performance Improvements
+
+* **model-list:** reuse refreshed prices across account switches and batch cache updates ([#2198](https://github.com/qixing-jk/all-api-hub/issues/2198)) ([1a3ddad](https://github.com/qixing-jk/all-api-hub/commit/1a3ddad2357b5d42188705fc900af838854a2c20))
+* **model-list:** speed up search, filter resets and price comparison ([#2200](https://github.com/qixing-jk/all-api-hub/issues/2200)) ([b1f6ffc](https://github.com/qixing-jk/all-api-hub/commit/b1f6ffc223773d664fb10a01b03884ed1210e8cb))
+* **tooling:** warm the first TypeScript check in linked worktrees ([#2195](https://github.com/qixing-jk/all-api-hub/issues/2195)) ([b930408](https://github.com/qixing-jk/all-api-hub/commit/b93040840aa744d6d4c1100117a4e31c6fa914d5))
+
 ## [4.16.0](https://github.com/qixing-jk/all-api-hub/compare/v4.15.0...v4.16.0) (2026-12-24)
 
 
