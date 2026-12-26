@@ -48,6 +48,10 @@ function manualRead<
 }
 
 type CookieReads<Profile> = {
+  canReEnable?: (data: AccountData) => boolean
+  healthStatus?: (
+    profile: Profile,
+  ) => RefreshAccountResult["healthStatus"] | undefined
   session: Pick<
     ReturnType<typeof createCookieOperationSession>,
     "withSession" | "forFollowUp"
@@ -75,6 +79,8 @@ type TokenReads<Profile> = {
 }
 
 type Observation = {
+  canReEnable?: boolean
+  healthStatus?: RefreshAccountResult["healthStatus"]
   data: AccountData
   checkInRequest?: ApiServiceRequest
   authUpdate?: Pick<BrowserResyncedToken, "accessToken" | "username">
@@ -116,12 +122,15 @@ export function resolveSavedReadPlan(
   plan: SavedReadPlan | undefined,
   request: RefreshRequest,
 ) {
-  if (!plan)
+  if (!plan || plan.source === "current")
     return {
       owner: SAVED_READ_OWNERS.Native,
       reason: "adapterManaged",
     } as const
-  if (!request.accountId || request.allowAccountCredentialRecovery !== true)
+  if (
+    !request.accountId?.trim() ||
+    request.allowAccountCredentialRecovery !== true
+  )
     return manualRead(MANUAL_READ_REASONS.NotAdmitted)
   if (request.auth.authType !== plan.authType)
     return manualRead(MANUAL_READ_REASONS.UnsupportedAuth)
@@ -249,7 +258,7 @@ function defineSavedRead(
       return {
         success: true,
         ...observation,
-        healthStatus: {
+        healthStatus: observation.healthStatus ?? {
           status: SiteHealthStatus.Healthy,
           message: t("account:healthStatus.normal"),
         },
@@ -260,6 +269,29 @@ function defineSavedRead(
     }
   }
   return Object.assign(refreshAccount, { savedRead: plan })
+}
+
+/** Share saved-read cancellation and identity safeguards without selecting a second session. */
+export function defineCurrentCookieRefresh<Profile extends { id: unknown }>(
+  protocol: Pick<CookieReads<Profile>, "identity" | "readBalance"> & {
+    withSession?: CookieReads<Profile>["session"]["withSession"]
+  },
+) {
+  return defineSavedRead(
+    SAVED_READ_PLANS.CurrentCookie,
+    () => false,
+    async (request, expected, _replacement, isCurrent) => {
+      const read = async (scoped: RefreshRequest) => {
+        const identity = await protocol.identity(scoped)
+        verifySavedReadIdentity(identity?.id, expected, true)
+        await assertCurrentRead(scoped, isCurrent)
+        return { data: await protocol.readBalance(scoped, identity) }
+      }
+      return protocol.withSession
+        ? protocol.withSession(request, read)
+        : read(request)
+    },
+  )
 }
 
 /** A rejected saved Cookie may borrow a verified, URL-scoped snapshot for this refresh only. */
@@ -295,6 +327,12 @@ export function defineCookieAccountRefresh<Profile extends { id: unknown }>(
           const data = await protocol.readBalance(scoped, identity)
           return {
             data,
+            ...(protocol.canReEnable
+              ? { canReEnable: protocol.canReEnable(data) }
+              : {}),
+            ...(protocol.healthStatus
+              ? { healthStatus: protocol.healthStatus(identity) }
+              : {}),
             ...(borrowed
               ? { checkInRequest: protocol.session.forFollowUp(scoped) }
               : {}),

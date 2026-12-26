@@ -142,3 +142,23 @@ Review `ctx_420f6d206a3c` identified two user-visible changes when the user sele
 [Manual validation tests](../../tests/services/accountLogin/cookieValidation.test.ts) exercise both pairs through `validateAccountCookie` with simulated responses. The [33 passing checks](artifacts/manual-validation/unit.log) include the offline inventory. Reproduce with `pnpm exec vitest run tests/services/accountLogin/cookieValidation.test.ts tests/services/accounts/savedRefreshInventory.test.ts --reporter=verbose`. The displayed wording was checked in source, without a rendered browser run.
 
 The [registry snapshot](../../tests/services/accounts/__snapshots__/savedRefreshInventory.test.ts.snap) still shows no shared saved-read migration for Cubence, Krill, GptGod, WorkBuddy, Freemodel, Sharedchat, Nofxone or Refable. This follow-up changes only tests and reporting. No Chromium fixture or live CDP run covered those eight sites in this round.
+
+## Eight remaining console sites, S1
+
+Compare the existing eight Cookie account types at b6f13365fb with the saved
+refresh capability and stored account results. The branch baseline is still
+4fae0c7c21. The shared read migration is local to the branch. Keep the existing
+site registrations, typed transports, amounts, direct reads and user settings.
+Check identity before accepting balances, discard superseded reads and preserve
+provider-specific restrictions, backup warnings and browser-managed rotation.
+Exercise matching and conflicting users, rejected and inconclusive responses,
+cancellation, optional metrics and recovery in isolated fixtures. Track live
+evidence separately. No change to Sub2API, writes or active login.
+
+The eight existing adapters now use shared saved refresh. Five use the
+operation-scoped browser plan. FreeModel, SharedChat and Refable use the
+current-session plan, as does Cubence on Firefox. See the
+[eight-site review report](report.md) for the before/after inventory, evidence
+and deployment gaps. The preceding inventory notes describe their original
+commits. The [current inventory](../../tests/services/accounts/__snapshots__/savedRefreshInventory.test.ts.snap)
+records the Chromium/default branch.

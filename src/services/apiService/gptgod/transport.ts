@@ -14,7 +14,9 @@ import { GPTGOD_ENDPOINTS, GPTGOD_RESPONSE_CODES } from "./constants"
  * client exposes no personal access token: `POST /api/user/app-auth-token`
  * mints a single-use app login ticket that cannot call console routes.
  */
-const session = createCookieOperationSession(CONSOLE_COOKIE_SESSIONS.gptgod)
+export const gptgodSession = createCookieOperationSession(
+  CONSOLE_COOKIE_SESSIONS.gptgod,
+)
 
 const operationReads = new WeakMap<
   ApiServiceRequest,
@@ -28,7 +30,7 @@ export async function withGptGodSession<TRequest extends ApiServiceRequest, T>(
   request: TRequest,
   run: (request: TRequest) => Promise<T>,
 ): Promise<T> {
-  return session.withSession(request, async (scoped) => {
+  return gptgodSession.withSession(request, async (scoped) => {
     if (operationReads.has(scoped)) return run(scoped)
     operationReads.set(scoped, new Map())
     try {
@@ -38,6 +40,9 @@ export async function withGptGodSession<TRequest extends ApiServiceRequest, T>(
     }
   })
 }
+
+/** Only provider sign-out evidence qualifies for saved refresh recovery. */
+export class GptGodSignedOutError extends ApiError {}
 
 export const invalidGptGodResponse = (endpoint: string) =>
   new ApiError(
@@ -54,7 +59,7 @@ async function fetchGptGodRaw(
   options: RequestInit = {},
 ): Promise<unknown> {
   return withGptGodSession(request, async (request) => {
-    const prepared = await session.prepareRequest(
+    const prepared = await gptgodSession.prepareRequest(
       request,
       new URL(endpoint, GPTGOD_WEB_ORIGIN),
     )
@@ -106,7 +111,7 @@ export async function fetchGptGodEnvelope(
     throw invalidGptGodResponse(endpoint)
   const msg = typeof body.msg === "string" ? body.msg : ""
   if (body.code === GPTGOD_RESPONSE_CODES.Unauthenticated)
-    throw new ApiError(
+    throw new GptGodSignedOutError(
       msg || "GPT-GOD console session expired",
       401,
       endpoint,
