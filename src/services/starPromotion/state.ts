@@ -113,34 +113,27 @@ class StarPromotionStateService {
       this.readAccountCount(),
     ])
 
-    // A default zero baseline would count every existing account as new.
     if (!snapshot) return false
-    const { state, hasBaseline } = snapshot
-    const accountCount = hasBaseline ? liveCount : undefined
 
-    const resolvedBaseline = resolveAccountBaseline(state, accountCount)
-    if (resolvedBaseline !== state.baselineAccountCount) {
-      // A deferral may have replaced both the baseline and the cooldown
-      // while we waited. Recheck both inputs before lowering the baseline.
-      return this.recheckThresholdAfterAccountDecrease()
-    }
-
-    return shouldShowThresholdPromptOnState(state, {
-      now: Date.now(),
-      accountCount,
-    })
-  }
-
-  private async recheckThresholdAfterAccountDecrease(): Promise<boolean> {
+    // A deferral can land during the count, even if no accounts were removed.
+    // Decide against the latest promotion state without nesting storage locks.
     try {
       return await withExtensionStorageWriteLock(
         STORAGE_LOCKS.STAR_PROMOTION,
         async () => {
           const raw = await this.storage.get(STORAGE_KEYS.STAR_PROMOTION_STATE)
           const state = normalizeStarPromotionState(raw)
-          const accountCount = this.hasStoredAccountBaseline(raw)
-            ? await this.readAccountCount()
-            : undefined
+          let accountCount =
+            snapshot.hasBaseline && this.hasStoredAccountBaseline(raw)
+              ? liveCount
+              : undefined
+          // Only a decrease can write a new baseline. Confirm it under the lock.
+          if (
+            accountCount !== undefined &&
+            accountCount < state.baselineAccountCount
+          ) {
+            accountCount = await this.readAccountCount()
+          }
           const baseline = resolveAccountBaseline(state, accountCount)
           if (baseline !== state.baselineAccountCount) {
             state.baselineAccountCount = baseline

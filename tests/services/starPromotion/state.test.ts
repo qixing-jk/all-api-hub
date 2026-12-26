@@ -203,6 +203,20 @@ describe("starPromotionState", () => {
     expect(mocks.set.mock.calls[0]?.[1].baselineAccountCount).toBeUndefined()
   })
 
+  it("honors a deferral saved during a count even when the count grows", async () => {
+    mocks.get.mockResolvedValue({ baselineAccountCount: 1 })
+    mocks.getManagedAccountCount.mockImplementationOnce(async () => {
+      mocks.get.mockResolvedValue({
+        baselineAccountCount: 7,
+        deferredUntil: Date.now() + 60_000,
+      })
+      return 7
+    })
+
+    await expect(starPromotionState.isThresholdPromptDue()).resolves.toBe(false)
+    expect(mocks.set).not.toHaveBeenCalled()
+  })
+
   it("honors a deferral saved while waiting to lower the account baseline", async () => {
     mocks.get
       .mockResolvedValueOnce({
