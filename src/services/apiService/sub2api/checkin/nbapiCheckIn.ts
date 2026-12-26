@@ -179,11 +179,13 @@ export function performNbapiDailyCheckIn(
       )
       const claim = parseNbapiClaimResponse(response)
       options.onReceipt?.(claim)
+      // A failed GET after a receipt must never trigger recovery of the POST.
+      // Let the caller reconcile the receipt just like an unchecked readback.
       const readback = await fetchNbapiCheckInStatus(
         { ...authenticated, observer: undefined },
         { allowAuthenticationRecovery: false },
-      )
-      if (!readback.checkedInToday)
+      ).catch(() => undefined)
+      if (!readback?.checkedInToday)
         throw invalidResponse(NBAPI_DAILY_CHECK_IN_CLAIM_ENDPOINT)
       const day = readback.checkinDate
       if (claim.kind === NBAPI_DAILY_CHECK_IN_RESULT_KINDS.AlreadyChecked)

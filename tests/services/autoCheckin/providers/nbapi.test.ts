@@ -510,11 +510,14 @@ describe("NBAPI check-in execution", () => {
   })
 
   it.each([
-    { claimed: true, expected: "success" },
-    { claimed: false, expected: "already_checked" },
+    { code: 401, claimed: true, expected: "success" },
+    { code: 404, claimed: true, expected: "success" },
+    { code: 405, claimed: false, expected: "already_checked" },
+    { code: 500, claimed: true, expected: "success" },
+    { code: 500, claimed: false, expected: "already_checked" },
   ])(
-    "preserves the $expected receipt when the first readback fails",
-    async ({ claimed, expected }) => {
+    "preserves the $expected receipt when the first readback returns $code",
+    async ({ code, claimed, expected }) => {
       const { run, calls, claims } = claimScenario({
         receipt: () => claimReceipt({ claimed, already_checked_in: !claimed }),
         status: (checked) => ({
@@ -522,10 +525,7 @@ describe("NBAPI check-in execution", () => {
           reward: checked ? 7 : null,
         }),
         readbackFailure: () =>
-          HttpResponse.json(
-            { code: 500, message: "temporary" },
-            { status: 500 },
-          ),
+          HttpResponse.json({ code, message: "temporary" }, { status: code }),
       })
       const attempt = await run()
       expect(claims()).toBe(1)
