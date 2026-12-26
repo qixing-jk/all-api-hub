@@ -3,7 +3,10 @@ import { describe, expect, it, vi } from "vitest"
 
 import * as charts from "~/components/charts/EChart"
 import { CURRENCIES } from "~/constants/money"
-import { HISTORY_METRIC_PREFIXES } from "~/features/BalanceHistory/contracts"
+import {
+  BALANCE_HISTORY_TREND_CHART_TYPES,
+  HISTORY_METRIC_PREFIXES,
+} from "~/features/BalanceHistory/contracts"
 import { createBalanceHistoryPreview } from "~/features/BalanceHistory/data/createBalanceHistoryPreview"
 import { BalanceHistoryOverview } from "~/features/BalanceHistory/reporting/BalanceHistoryOverview"
 import { BalanceHistoryTrend } from "~/features/BalanceHistory/reporting/BalanceHistoryTrend"
@@ -52,6 +55,34 @@ import {
 } from "~~/tests/test-utils/render"
 
 const DAY_MS = 86_400_000
+
+it("identifies a cross-year archive and explains its CNY conversion on the bar chart", async ({
+  onTestFinished,
+}) => {
+  vi.useFakeTimers({ toFake: ["Date"] })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  vi.setSystemTime(new Date(2026, 0, 1, 12))
+  const canvas = vi.spyOn(charts, "EChart").mockImplementation(() => <canvas />)
+  onTestFinished(() => canvas.mockRestore())
+  const preview = comparisonPreview(1, 2)
+  const { result } = renderHook(() => useBalanceHistoryViewModel(preview))
+  await waitFor(() =>
+    expect(result.current?.nativeTrendPresentation?.comparison).toBeDefined(),
+  )
+  act(() => {
+    result.current.handleCurrencyChange(CURRENCIES.CNY)
+    result.current.setTrendChartType(BALANCE_HISTORY_TREND_CHART_TYPES.Bar)
+  })
+  render(<BalanceHistoryTrend model={result.current} wide={false} />)
+  expect(await screen.findByText(/trend.leftArchive.*2025.*2026/)).toBeVisible()
+  expect(screen.getByText(/trend.archiveRate/)).toBeVisible()
+  expect(screen.getByText(/trend.independentScales/)).toBeVisible()
+  expect(
+    screen.getByRole("button", { name: /trend.archive · Site 1/ }),
+  ).toHaveAttribute("aria-pressed", "true")
+})
 
 it("does not transfer a hidden archive to a different account with the same name", async ({
   onTestFinished,

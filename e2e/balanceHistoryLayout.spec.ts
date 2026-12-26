@@ -192,14 +192,21 @@ for (const scenario of [
     )
     const box = (await canvas.boundingBox())!
     const tooltip = chartTooltip(trend, "钱包 · Site 1")
+    // Both axes have three-digit labels. Their width varies by platform, and
+    // one day can be only seven pixels wide on the narrow plot.
+    const axisInset = await canvas.evaluate((el) => {
+      const measure = document.createElement("canvas").getContext("2d")!
+      measure.font = `12px ${getComputedStyle(el).fontFamily}`
+      return 16 + 8 + Math.ceil(measure.measureText("806").width)
+    })
+    const tick = (box.width - 2 * axisInset) / 30
     for (const [side, daysAgo, first, last] of [
       ["left", 28, "147 USD", "$139.00"],
       ["right", 1, "174 USD", "$166.00"],
     ] as const) {
       const day = subtractDaysFromDayKey(formatLocalDayKey(), daysAgo)
       // Second and penultimate ticks of the 30-day plot.
-      const tick = (box.width - 92) / 30
-      const inset = 46 + 1.5 * tick
+      const inset = axisInset + 1.5 * tick
       const startX = box.x + (side === "left" ? inset : box.width - inset)
       const wideJitter = width === widePlot.width && path === "jitter"
       const startY = box.y + box.height * (wideJitter ? 0.75 : 0.5)
@@ -242,7 +249,11 @@ for (const scenario of [
       const targetX = bounds.x + bounds.width / 2
       const targetY = bounds.y + bounds.height / 2
       const fraction = wideJitter ? 0.47 : 0.25
-      const midX = x + (targetX - x) * fraction
+      // Keep the turn inside the next date column even when the tooltip is
+      // narrower than on the development machine.
+      const midX = wideJitter
+        ? x + direction * tick * 0.75
+        : x + (targetX - x) * fraction
       const midY = y + (targetY - y) * fraction
       if (edge) {
         // Rounding can make the first step as wide as it is tall, or wider.
