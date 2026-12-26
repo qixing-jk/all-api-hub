@@ -597,6 +597,18 @@ class AccountMutations {
             nextAccount.checkIn.methodKnowledge = getOriginCheckInKnowledge(
               hasFreshDraftDiscovery ? draft.methodKnowledge : undefined,
             )
+            // A save-time refresh can be newer than destination discovery.
+            // Never reintroduce a previous console's status after a failed probe.
+            if (
+              nextAccount.checkIn.methodKnowledge.lastFullDiscoveryAt !==
+                undefined &&
+              mutationOptions.refreshed
+            ) {
+              nextAccount.checkIn = mergeRefreshedCheckInStatus({
+                latest: nextAccount.checkIn,
+                refreshed: mutationOptions.refreshed,
+              })
+            }
           }
           return {
             nextAccount,

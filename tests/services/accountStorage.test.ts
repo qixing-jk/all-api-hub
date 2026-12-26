@@ -6043,6 +6043,7 @@ describe("accountStorage core behaviors", () => {
       to: string,
       original: SiteAccount["checkIn"],
       discovery?: SiteAccount["checkIn"],
+      refreshed?: SiteAccount["checkIn"],
     ) {
       const account = createAccount({
         site_type: SITE_TYPES.XIAOEN,
@@ -6059,6 +6060,7 @@ describe("accountStorage core behaviors", () => {
           {
             userTimestampMode: AccountUpdateUserTimestampMode.Touch,
             discoveryBaseSelection: discovery && original.selection,
+            refreshed,
           },
         ),
       ).toBe(true)
@@ -6117,6 +6119,21 @@ describe("accountStorage core behaviors", () => {
                 },
               }
             : {},
+        })
+        const refreshed = replaceCheckInMethodStatus({
+          config: draft,
+          methodId,
+          status: {
+            outcome: "known",
+            today: "checked",
+            evidence: { source: "probe", observedAt: 300 },
+          },
+        })
+        expect(await edit(go, free, checkIn, draft, refreshed)).toEqual({
+          ...checkIn,
+          methodKnowledge: confirmed
+            ? refreshed.methodKnowledge
+            : { methods: {} },
         })
         expect(await edit(go, free, checkIn, draft)).toEqual({
           ...checkIn,

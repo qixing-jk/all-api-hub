@@ -1,6 +1,5 @@
 import type { AccountSiteType } from "~/constants/siteType"
 import { normalizeAccountLogin } from "~/services/accountLogin/configCodec"
-import { getAccountSiteProductProfile } from "~/services/accounts/accountSiteProfile"
 import { normalizeAccountSiteSupplementalAuth } from "~/services/accounts/accountSiteProfile/supplementalAuth"
 import { normalizeAccountSiteProfileUrlForStorage } from "~/services/accounts/accountSiteProfile/urls"
 import {
@@ -198,10 +197,7 @@ export function buildAccountPersistenceContext(
   return {
     sessionCookieHeader: input.sessionCookieHeader,
     manualQuota,
-    requestBaseUrl: getAccountSiteProductProfile(input.siteType).urls
-      .storeOriginOnly
-      ? siteUrl
-      : input.url.trim(),
+    requestBaseUrl: input.url.trim(),
     requestAccountIdentity: getSiteTypeCapabilities(input.siteType).account
       ?.persistence?.usePreparedIdentityForRequests
       ? input.accountIdentity
