@@ -388,35 +388,75 @@ it("keeps the UTC reservation when the device moves west before fallback", async
   }
 })
 
-it("keeps a pending UTC claim after westward travel repeats the date", async () => {
-  const settings = Intl.DateTimeFormat().resolvedOptions()
-  const zone = vi
-    .spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions")
-    .mockReturnValue({ ...settings, timeZone: "UTC" })
-  try {
-    const { site, result, pending } = await loseWidgetReceipt(
-      false,
-      new Date("2026-12-26T23:00:00Z"),
-    )
-    expect(pending?.[0]?.resetTimeZone).toBe("UTC")
-    zone.mockReturnValue({ ...settings, timeZone: "America/Los_Angeles" })
-    vi.setSystemTime(new Date("2026-12-27T01:00:00Z"))
-    replay(checked, undefined, checked)
-    await expect(
-      verifyAutoCheckinAccountStatus(
-        site.id,
-        userCommandExecution(
-          PROTECTION_BYPASS_USER_COMMANDS.VerifyCheckinStatus,
+it.each(["America/Los_Angeles", "Asia/Shanghai"])(
+  "verifies travel against the UTC reservation in %s",
+  async (destination) => {
+    const east = destination === "Asia/Shanghai"
+    const settings = Intl.DateTimeFormat().resolvedOptions()
+    const zone = vi
+      .spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions")
+      .mockReturnValue({ ...settings, timeZone: "UTC" })
+    try {
+      const { site, result, pending } = await loseWidgetReceipt(
+        false,
+        new Date("2026-12-26T23:00:00Z"),
+      )
+      expect(pending?.[0]?.resetTimeZone).toBe("UTC")
+      zone.mockReturnValue({ ...settings, timeZone: destination })
+      vi.setSystemTime(
+        new Date(east ? "2026-12-26T23:30:00Z" : "2026-12-27T01:00:00Z"),
+      )
+      replay(checked, undefined, checked)
+      await expect(
+        verifyAutoCheckinAccountStatus(
+          site.id,
+          userCommandExecution(
+            PROTECTION_BYPASS_USER_COMMANDS.VerifyCheckinStatus,
+          ),
         ),
-      ),
-    ).resolves.toMatchObject({ success: true, verifiedStatus: "checked" })
-    expect(methods()).toEqual(["GET", "POST", "GET", "GET"])
-    const run = await autoCheckinStorage.getStatus()
-    expect(run?.pendingClaims).toEqual(pending)
-    expect(run?.perAccount?.[site.id]).toEqual(result)
-  } finally {
-    zone.mockRestore()
+      ).resolves.toMatchObject({ success: true, verifiedStatus: "checked" })
+      expect(methods()).toEqual(["GET", "POST", "GET", "GET"])
+      const run = await autoCheckinStorage.getStatus()
+      if (east) {
+        expect(run?.pendingClaims).toEqual([])
+        expect(run?.perAccount?.[site.id]).toMatchObject({
+          status: statuses.ALREADY_CHECKED,
+          siteDay: "2026-12-26",
+          resetTimeZone: "UTC",
+        })
+      } else {
+        expect(run?.pendingClaims).toEqual(pending)
+        expect(run?.perAccount?.[site.id]).toEqual(result)
+        await runAutoCheckinNow({
+          protectionBypassExecution: userCommandExecution(
+            PROTECTION_BYPASS_USER_COMMANDS.ManualCheckin,
+          ),
+        })
+        const repeat = await autoCheckinStorage.getStatus()
+        expect(repeat?.pendingClaims).toEqual(pending)
+        expect(repeat?.perAccount?.[site.id]).toEqual(result)
+      }
+    } finally {
+      zone.mockRestore()
+    }
+  },
+)
+
+it("keeps the first account's reservation when a second account cancels the next day", async () => {
+  const { pending } = await loseWidgetReceipt(false)
+  const first = pending![0]!
+  const second = {
+    ...first,
+    accountId: "other-account",
+    pendingClaimIdentity: "other-user",
+    executionReceiptId: "other-receipt",
+    timestamp: tomorrow.getTime(),
+    siteDay: "2026-12-27",
   }
+  await autoCheckinStorage.reserveClaim(second)
+  expect((await autoCheckinStorage.getStatus())?.pendingClaims).toHaveLength(2)
+  await autoCheckinStorage.releaseClaim(second.executionReceiptId)
+  expect((await autoCheckinStorage.getStatus())?.pendingClaims).toEqual(pending)
 })
 
 it("rechecks a previously paused deployment on the next scheduled day", async () => {

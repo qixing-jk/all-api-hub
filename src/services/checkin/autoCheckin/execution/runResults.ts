@@ -114,8 +114,9 @@ export function selectCurrentRunResults(
             ) &&
             (result.status === CHECKIN_RESULT_STATUS.FAILED ||
               (result.status === CHECKIN_RESULT_STATUS.SKIPPED &&
-                result.reasonCode !==
-                  AUTO_CHECKIN_SKIP_REASON.ALREADY_CHECKED_TODAY))) ||
+                (result.reasonCode !==
+                  AUTO_CHECKIN_SKIP_REASON.ALREADY_CHECKED_TODAY ||
+                  !matchesCheckInClaimDay(previous, result))))) ||
           (previous.timestamp === result.timestamp &&
             isSuccessfulCheckinStatus(previous.status) &&
             !isSuccessfulCheckinStatus(result.status)))
@@ -132,12 +133,11 @@ export function matchesCheckInClaimDay(
   claim: CheckinAccountResult,
   observation: CheckinAccountResult,
 ) {
-  if (claim.siteDay !== observation.siteDay) return false
   if (
     claim.methodId !== AUTO_CHECKIN_METHOD_IDS.HqbDailyCheckIn ||
     !claim.resetTimeZone
   )
-    return true
+    return claim.siteDay === observation.siteDay
   return (
     getDayKeyFromUnixSeconds(
       observation.timestamp / 1000,

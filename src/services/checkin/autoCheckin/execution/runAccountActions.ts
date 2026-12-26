@@ -431,6 +431,14 @@ export async function verifyAccountStatus(
             : null,
         result: verifiedToday,
       }
+    if (
+      selectedMethodId === AUTO_CHECKIN_METHOD_IDS.HqbDailyCheckIn &&
+      currentResult?.methodId === selectedMethodId &&
+      currentResult.status === CHECKIN_RESULT_STATUS.UNCERTAIN
+    ) {
+      updatedResult.siteDay = currentResult.siteDay
+      updatedResult.resetTimeZone = currentResult.resetTimeZone
+    }
     updatedResult = preserveCheckinAwards(currentResult, updatedResult)
 
     const perAccount: Record<string, CheckinAccountResult> = {

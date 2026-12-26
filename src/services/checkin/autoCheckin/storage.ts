@@ -337,6 +337,9 @@ class AutoCheckinStorage {
       const active = (current?.pendingClaims ?? []).filter(
         (row) =>
           row.methodId !== claim.methodId ||
+          (claim.methodId === AUTO_CHECKIN_METHOD_IDS.HqbDailyCheckIn &&
+            (row.accountId !== claim.accountId ||
+              row.pendingClaimIdentity !== claim.pendingClaimIdentity)) ||
           row.siteDay > claim.siteDay ||
           onReservedDay(row),
       )
