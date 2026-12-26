@@ -203,6 +203,50 @@ describe("starPromotionState", () => {
     expect(mocks.set.mock.calls[0]?.[1].baselineAccountCount).toBeUndefined()
   })
 
+  it("honors a deferral saved while waiting to lower the account baseline", async () => {
+    mocks.get
+      .mockResolvedValueOnce({
+        baselineAccountCount: 10,
+        lifetimeCheckinSuccesses: STAR_PROMOTION_INITIAL_THRESHOLD,
+      })
+      .mockResolvedValueOnce({
+        baselineAccountCount: 20,
+        deferredUntil: Date.now() + 60_000,
+      })
+    mocks.getManagedAccountCount.mockResolvedValueOnce(7).mockResolvedValue(20)
+
+    const due = await starPromotionState.isThresholdPromptDue()
+
+    expect(mocks.set).not.toHaveBeenCalled()
+    expect(due).toBe(false)
+  })
+
+  it("skips evaluation if the locked promotion read fails", async () => {
+    mocks.get
+      .mockResolvedValueOnce({ baselineAccountCount: 10 })
+      .mockRejectedValueOnce(new Error("promotion unavailable"))
+
+    await expect(starPromotionState.isThresholdPromptDue()).resolves.toBe(false)
+    expect(mocks.set).not.toHaveBeenCalled()
+  })
+
+  it("does not recreate a baseline cleared while waiting for the lock", async () => {
+    mocks.get.mockResolvedValueOnce({ baselineAccountCount: 10 })
+
+    await expect(starPromotionState.isThresholdPromptDue()).resolves.toBe(false)
+    expect(mocks.set).not.toHaveBeenCalled()
+  })
+
+  it("does not lower the baseline if the locked count fails", async () => {
+    mocks.get.mockResolvedValue({ baselineAccountCount: 10 })
+    mocks.getManagedAccountCount
+      .mockResolvedValueOnce(7)
+      .mockRejectedValueOnce(new Error("accounts unavailable"))
+
+    await expect(starPromotionState.isThresholdPromptDue()).resolves.toBe(false)
+    expect(mocks.set).not.toHaveBeenCalled()
+  })
+
   it("lowers a stale account baseline before evaluating the prompt", async () => {
     mocks.get.mockResolvedValue({
       status: "active",

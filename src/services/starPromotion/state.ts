@@ -117,18 +117,44 @@ class StarPromotionStateService {
 
     const resolvedBaseline = resolveAccountBaseline(state, accountCount)
     if (resolvedBaseline !== state.baselineAccountCount) {
-      // Persist the lowered high-water mark so a user who deleted accounts is
-      // not stranded below an old peak until their next deferral.
-      await this.mutateState((current) => ({
-        ...current,
-        baselineAccountCount: resolveAccountBaseline(current, accountCount),
-      }))
+      // A deferral may have replaced both the baseline and the cooldown
+      // while we waited. Recheck both inputs before lowering the baseline.
+      return this.recheckThresholdAfterAccountDecrease()
     }
 
     return shouldShowThresholdPromptOnState(state, {
       now: Date.now(),
       accountCount,
     })
+  }
+
+  private async recheckThresholdAfterAccountDecrease(): Promise<boolean> {
+    try {
+      return await withExtensionStorageWriteLock(
+        STORAGE_LOCKS.STAR_PROMOTION,
+        async () => {
+          const raw = await this.storage.get(STORAGE_KEYS.STAR_PROMOTION_STATE)
+          const state = normalizeStarPromotionState(raw)
+          const accountCount = this.hasStoredAccountBaseline(raw)
+            ? await this.readAccountCount()
+            : undefined
+          const baseline = resolveAccountBaseline(state, accountCount)
+          if (baseline !== state.baselineAccountCount) {
+            state.baselineAccountCount = baseline
+            await this.storage.set(STORAGE_KEYS.STAR_PROMOTION_STATE, state)
+          }
+          return shouldShowThresholdPromptOnState(state, {
+            now: Date.now(),
+            accountCount,
+          })
+        },
+      )
+    } catch (error) {
+      logger.warn("Failed to recheck star promotion baseline", {
+        error: error instanceof Error ? error.message : String(error),
+      })
+      return false
+    }
   }
 
   /** Accumulates successful auto check-ins toward the next threshold. */
