@@ -1,5 +1,6 @@
 import type { AccountSiteType } from "~/constants/siteType"
 import { normalizeAccountLogin } from "~/services/accountLogin/configCodec"
+import { getAccountSiteProductProfile } from "~/services/accounts/accountSiteProfile"
 import { normalizeAccountSiteSupplementalAuth } from "~/services/accounts/accountSiteProfile/supplementalAuth"
 import { normalizeAccountSiteProfileUrlForStorage } from "~/services/accounts/accountSiteProfile/urls"
 import {
@@ -184,6 +185,7 @@ export function buildAccountPersistenceContext(
   },
 ) {
   const manualQuota = parseManualQuotaFromUsd(input.manualBalanceUsd)
+  const siteUrl = normalizeAccountSiteProfileUrlForStorage(input)
   const browserOwned =
     getSub2ApiBrowserSessionPolicy(input)?.browserOwnedCookieSession
   const cookieFields: Pick<SiteAccount, "cookieAuth"> =
@@ -196,7 +198,10 @@ export function buildAccountPersistenceContext(
   return {
     sessionCookieHeader: input.sessionCookieHeader,
     manualQuota,
-    requestBaseUrl: input.url.trim(),
+    requestBaseUrl: getAccountSiteProductProfile(input.siteType).urls
+      .storeOriginOnly
+      ? siteUrl
+      : input.url.trim(),
     requestAccountIdentity: getSiteTypeCapabilities(input.siteType).account
       ?.persistence?.usePreparedIdentityForRequests
       ? input.accountIdentity
@@ -206,10 +211,7 @@ export function buildAccountPersistenceContext(
         ? { login: normalizeAccountLogin(input.loginChange) }
         : {}),
       site_name: input.siteName.trim(),
-      site_url: normalizeAccountSiteProfileUrlForStorage({
-        siteType: input.siteType,
-        url: input.url,
-      }),
+      site_url: siteUrl,
       site_type: input.siteType,
       authType: input.authType,
       excludeFromTotalBalance: input.excludeFromTotalBalance === true,

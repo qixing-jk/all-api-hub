@@ -28,6 +28,17 @@ import {
   openAccountManagementPage,
   waitForSavedAccount,
 } from "~~/e2e/utils/realSite/accountAdd"
+import { captureVisualViews } from "~~/e2e/utils/visualCapture"
+
+function capturePanel(extensionDir: string, target: Locator, id: string) {
+  return captureVisualViews({
+    page: target.page(),
+    extensionDir,
+    id,
+    ready: target,
+    captureTarget: target,
+  })
+}
 
 const CONSOLES = {
   Free: "https://free.supxh.xin",
@@ -105,7 +116,8 @@ for (const [mode, destination, capture] of [
     context,
     page,
     extensionId,
-  }, testInfo) => {
+    extensionDir,
+  }) => {
     const worker = await prepareManualEntry(context)
     const editing = mode === DIALOG_MODES.EDIT
     const saved = createXiaoenAccount({
@@ -142,10 +154,7 @@ for (const [mode, destination, capture] of [
         "data-auth-type",
         AuthTypeEnum.AccessToken,
       )
-      await dialog.screenshot({
-        path: testInfo.outputPath("custom-initial.png"),
-        animations: "disabled",
-      })
+      await capturePanel(extensionDir, dialog, "custom-initial")
       await auth.click()
       await page.getByRole("option", { name: "Cookie Authentication" }).click()
     }
@@ -153,10 +162,7 @@ for (const [mode, destination, capture] of [
     await url.press("Tab")
     await expect(url).not.toHaveAttribute("aria-invalid", "true")
     await expect(sessionCookie(dialog)).toHaveValue("")
-    await dialog.screenshot({
-      path: testInfo.outputPath(capture + ".png"),
-      animations: "disabled",
-    })
+    await capturePanel(extensionDir, dialog, capture)
     await dialog.getByTestId(ids.confirmAddButton).click()
     await expect(dialog).toBeHidden()
     const accounts = await readStoredAccounts(worker)
@@ -178,7 +184,8 @@ test("Xiaoen keeps the Cookie and check-in on a dashboard path but isolates a ne
   context,
   page,
   extensionId,
-}, testInfo) => {
+  extensionDir,
+}) => {
   const worker = await getServiceWorker(context)
   const reads: string[] = []
   let recovered = false
@@ -243,10 +250,7 @@ test("Xiaoen keeps the Cookie and check-in on a dashboard path but isolates a ne
     await page.getByTitle("All check-in states").click()
     const option = page.getByRole("option", { name: expected })
     await expect(option).toBeVisible()
-    await page.screenshot({
-      path: testInfo.outputPath(name + ".png"),
-      animations: "disabled",
-    })
+    await captureVisualViews({ page, extensionDir, ready: option, id: name })
     await expect(option).toHaveAttribute("data-count", "1")
     await page.keyboard.press("Escape")
   }
@@ -287,10 +291,7 @@ test("Xiaoen keeps the Cookie and check-in on a dashboard path but isolates a ne
   await url.fill(new URL(CONSOLES.Go).hostname)
   await url.press("Tab")
   await expect(sessionCookie(dialog)).toHaveValue("")
-  await dialog.screenshot({
-    path: testInfo.outputPath("stored-go.toter.me.png"),
-    animations: "disabled",
-  })
+  await capturePanel(extensionDir, dialog, "stored-go")
   await dialog.getByTestId(ids.confirmAddButton).click()
   await expect(dialog).toBeHidden()
   const changed = await waitForFailedRefresh(
@@ -343,7 +344,8 @@ test("Xiaoen keeps both console accounts independent in one browser", async ({
   context,
   page,
   extensionId,
-}, testInfo) => {
+  extensionDir,
+}) => {
   const free = {
     origin: CONSOLES.Free,
     id: "free-account",
@@ -421,10 +423,7 @@ test("Xiaoen keeps both console accounts independent in one browser", async ({
       "data-site-type",
       "xiaoen",
     )
-    await form.dialog.screenshot({
-      path: testInfo.outputPath(site.id + "-detect.png"),
-      animations: "disabled",
-    })
+    await capturePanel(extensionDir, form.dialog, site.id + "-detect")
     await expect(form.siteNameInput).toHaveValue("肖恩 AI")
     await form.confirmAddButton.click()
     const saved = await waitForSavedAccount({
@@ -469,10 +468,7 @@ test("Xiaoen keeps both console accounts independent in one browser", async ({
   const selected = accounts.find((account) => account.site_url === go.origin)!
   const row = await expectAccountListItemVisible(page, selected.id)
   const capture = async (name: string) =>
-    page.getByTestId(ids.accountListView).screenshot({
-      path: testInfo.outputPath(name + ".png"),
-      animations: "disabled",
-    })
+    capturePanel(extensionDir, page.getByTestId(ids.accountListView), name)
   const refresh = async () => {
     await row.hover({ position: { x: 8, y: 8 } })
     await row.getByTestId(ids.rowMoreActionsButton).press("Enter")
@@ -511,9 +507,12 @@ test("Xiaoen keeps both console accounts independent in one browser", async ({
   await health.hover()
   await expect(page.getByText(/HTTP 401: 未登录/).first()).toBeVisible()
   await expect(row).toContainText("12.5K credits")
-  await page.screenshot({
-    path: testInfo.outputPath("expired.png"),
-    animations: "disabled",
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: page.getByText(/HTTP 401: 未登录/).first(),
+    id: "expired",
+    preserveHover: true,
   })
   await page.mouse.move(0, 0)
   expired = false
