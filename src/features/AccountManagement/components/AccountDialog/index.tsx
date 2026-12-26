@@ -10,7 +10,7 @@ import {
 } from "react"
 import { useTranslation } from "react-i18next"
 
-import { Alert, Button, InlineMessage } from "~/components/ui"
+import { Alert, Button, ConfirmDialog, InlineMessage } from "~/components/ui"
 import { Modal, MODAL_BODY_SELECTOR } from "~/components/ui/Dialog/Modal"
 import { DIALOG_MODES, type DialogMode } from "~/constants/dialogModes"
 import AutoDetectErrorAlert from "~/features/AccountManagement/components/AccountDialog/detection/AutoDetectErrorAlert"
@@ -69,6 +69,8 @@ import DialogHeader from "./DialogHeader"
 import { AccountDialogEditor } from "./form/AccountDialogEditor"
 import { AccountDialogSiteStep } from "./form/AccountDialogSiteStep"
 import type { AccountFormHandle } from "./form/AccountForm"
+import { useLoginCheckInResult } from "./login/useLoginCheckInResult"
+import { useLoginClaimNavigation } from "./login/useLoginClaimNavigation"
 import {
   ACCOUNT_CREDENTIAL_VERIFICATION_STATUSES,
   ACCOUNT_DIALOG_PHASES,
@@ -201,32 +203,34 @@ export default function AccountDialog({
     enabled: isOpen,
     refreshKey: accounts,
   })
-  const claimedLoginProviders = useMemo(
-    () =>
-      resolveLoginProviderClaims({
-        accounts,
-        target: {
-          site_url: state.url,
-          site_type: state.siteType,
-          authType: state.authType,
-          checkIn: state.checkIn,
-          login: state.login,
-          disabled: account?.disabled,
-        },
-        accountId: account?.id,
-        evidence: loginProviderEvidence,
-      }),
+  const claimTarget = useMemo(
+    () => ({
+      site_url: state.url,
+      site_type: state.siteType,
+      authType: state.authType,
+      checkIn: state.checkIn,
+      login: state.login,
+      disabled: account?.disabled,
+      id: account?.id,
+    }),
     [
-      accounts,
       account?.id,
       account?.disabled,
-      loginProviderEvidence,
       state.url,
       state.siteType,
       state.authType,
       state.checkIn,
       state.login,
     ],
+  )
+  const claimedLoginProviders = useMemo(
+    () =>
+      resolveLoginProviderClaims({
+        accounts,
+        target: claimTarget,
+        evidence: loginProviderEvidence,
+      }),
+    [accounts, claimTarget, loginProviderEvidence],
   )
 
   const saveAccountForm = async (options?: {
@@ -263,6 +267,8 @@ export default function AccountDialog({
     state,
     saveAccountForm,
   })
+
+  const checkInResult = useLoginCheckInResult(isOpen ? account?.id : undefined)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -442,6 +448,19 @@ export default function AccountDialog({
     state.phase === ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM &&
     !state.isLoadingAccount &&
     !state.accountLoadError
+  const { requestClaimOwnerEdit, confirmation } = useLoginClaimNavigation({
+    editableAccountId:
+      isOpen && !recoveryState && mode === DIALOG_MODES.EDIT
+        ? account?.id
+        : undefined,
+    showAccountForm: isOpen && showAccountForm,
+    claimTarget,
+    claimedLoginProviders,
+    draft: state.draft,
+    displayData,
+    openEditAccount,
+  })
+
   const isAccountSubmissionBlocked =
     !showAccountForm || (mode === DIALOG_MODES.ADD && needsAimlApiVerification)
   const validationIssues = state.validationIssues
@@ -940,6 +959,9 @@ export default function AccountDialog({
                 siteInfoInput={<SiteInfoInput {...siteInfoInputProps} />}
                 sitePolicy={currentSitePolicy}
                 claimedLoginProviders={claimedLoginProviders}
+                loginProviderEvidence={loginProviderEvidence}
+                checkInResult={checkInResult}
+                onEditClaimOwner={requestClaimOwnerEdit}
                 feedbackStage={feedbackStage}
                 focusSection={focusSection}
                 tokenSetup={tokenSetup}
@@ -960,6 +982,15 @@ export default function AccountDialog({
       </Modal>
 
       <AccountDialogWorkflowDialogs state={state} handlers={handlers} />
+      <ConfirmDialog
+        {...confirmation}
+        intent="warning"
+        autoFocusCancel
+        title={tAccountDialog("login.leaveWithUnsavedChangesTitle")}
+        description={tAccountDialog("login.leaveWithUnsavedChangesDescription")}
+        confirmLabel={tAccountDialog("login.leaveAndEditOwner")}
+        cancelLabel={tAccountDialog("login.keepEditing")}
+      />
     </>
   )
 }

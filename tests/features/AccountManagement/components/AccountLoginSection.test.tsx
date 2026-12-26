@@ -1,16 +1,30 @@
 import userEvent from "@testing-library/user-event"
+import { I18nextProvider } from "react-i18next"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import {
   ACCOUNT_LOGIN_CONFIGURATION_KINDS,
+  ACCOUNT_LOGIN_METHODS,
+  ACCOUNT_LOGIN_PROVIDERS,
   ACCOUNT_PASSWORD_IDENTITIES,
 } from "~/constants/accountLogin"
+import {
+  AGENT_ROUTER_AUTHORIZATION_MESSAGES,
+  AUTO_CHECKIN_METHOD_IDS,
+} from "~/constants/checkIn"
 import { SITE_TYPES } from "~/constants/siteType"
 import { AccountLoginSection } from "~/features/AccountManagement/components/AccountDialog/login/AccountLoginSection"
 import { ACCOUNT_MANAGEMENT_TEST_IDS } from "~/features/AccountManagement/testIds"
 import { IncognitoAccessNotice } from "~/features/Permissions/components/IncognitoAccessNotice"
+import enAccountDialog from "~/locales/en/accountDialog.json"
 import * as loginCapabilities from "~/services/accountLogin/capabilities"
 import { AuthTypeEnum } from "~/types"
+import {
+  AUTO_CHECKIN_SKIP_REASON,
+  CHECKIN_RESULT_STATUS,
+  getAutoCheckinSkipReasonTranslationKey,
+} from "~/types/autoCheckin"
+import { LOGIN_PROVIDER_EVIDENCE_OUTCOMES } from "~/types/loginProviderEvidence"
 import {
   detectBrowserFamily,
   isDesktopDevice,
@@ -18,6 +32,7 @@ import {
 } from "~/utils/browser/index"
 import { isAllowedIncognitoAccess } from "~/utils/browser/runtime"
 import { createTab } from "~/utils/browser/tabs"
+import { createResourceTestI18n } from "~~/tests/test-utils/i18n"
 import {
   fireEvent,
   render,
@@ -42,13 +57,561 @@ const props = {
   authType: AuthTypeEnum.Cookie,
   siteUrl: "https://agentrouter.org",
   login: {
-    methodId: "password" as const,
+    methodId: ACCOUNT_LOGIN_METHODS.Password,
     credentials: { username: "", password: "" },
   },
   onChange: vi.fn(),
 }
 
-describe("account password login guidance", () => {
+const accountDialogLocales = import.meta.glob<typeof enAccountDialog>(
+  "../../../../src/locales/*/accountDialog.json",
+  { eager: true, import: "default" },
+)
+
+it.each(
+  Object.entries(accountDialogLocales).filter(
+    ([path]) => !path.includes("/en/"),
+  ),
+)("localizes the login issue title and details in %s", (_, { login }) => {
+  for (const key of ["identityMismatch", "evidenceExplanation"] as const) {
+    expect(login[key]).toBeTruthy()
+    expect.soft(login[key]).not.toBe(enAccountDialog.login[key])
+  }
+})
+
+describe("account login guidance", () => {
+  const savedLogin = { methodId: ACCOUNT_LOGIN_PROVIDERS.LinuxDo }
+  const claim = {
+    provider: ACCOUNT_LOGIN_PROVIDERS.LinuxDo,
+    providerLabel: "Linux DO",
+    owner: { id: "owner-1", site_name: "Other account" },
+  }
+  const success = {
+    provider: ACCOUNT_LOGIN_PROVIDERS.LinuxDo,
+    scope: props.siteUrl,
+    identity: "811",
+    outcome: LOGIN_PROVIDER_EVIDENCE_OUTCOMES.Success,
+    at: 1700000000000,
+  } as const
+  it.each([
+    { state: "saved", login: savedLogin, loginEvidence: undefined },
+    { state: "unset", login: undefined, loginEvidence: undefined },
+    { state: "success", login: savedLogin, loginEvidence: success },
+  ])(
+    "opens the $state method directly without extra status or evidence rows",
+    async ({ login, loginEvidence }) => {
+      render(
+        <AccountLoginSection
+          {...props}
+          siteType={SITE_TYPES.NEW_API}
+          login={login}
+          userId={success.identity}
+          savedLogin={login}
+          loginEvidence={loginEvidence}
+        />,
+      )
+      const method = await screen.findByRole("combobox", {
+        name: "accountDialog:login.method",
+      })
+      expect(method).toHaveTextContent(
+        login ? "Linux DO" : "accountDialog:login.notConfigured",
+      )
+      expect(screen.queryByRole("alert")).toBeNull()
+      expect(screen.queryByRole("note")).toBeNull()
+      expect(screen.queryByRole("status")).toBeNull()
+      expect(
+        screen.queryByRole("button", {
+          name: "accountDialog:login.viewEvidence",
+        }),
+      ).toBeNull()
+      method.focus()
+      await userEvent.keyboard("{Enter}")
+      expect(
+        await screen.findByRole("option", { name: "Linux DO" }),
+      ).toBeVisible()
+    },
+  )
+
+  it("labels the Sub2API access token expiry separately from session readiness", async () => {
+    render(
+      <AccountLoginSection
+        {...props}
+        siteUrl="https://sub.example.org"
+        siteType={SITE_TYPES.SUB2API}
+        authType={AuthTypeEnum.AccessToken}
+        sub2apiSession={{ configured: true, tokenExpiresAt: 1800000000000 }}
+      />,
+    )
+    expect(
+      await screen.findByText("accountDialog:login.sub2apiSessionReady"),
+    ).toBeVisible()
+    expect(
+      screen.getByText(/accountDialog:form.session.sub2api.tokenExpiresAt/),
+    ).toBeVisible()
+  })
+
+  const failure = {
+    accountId: "account-1",
+    accountName: "Example",
+    status: CHECKIN_RESULT_STATUS.FAILED,
+    reasonCode: AUTO_CHECKIN_SKIP_REASON.AUTHENTICATION_REQUIRED,
+    rawMessage: "Login expired",
+    timestamp: 1700000000000,
+  } as const
+  const savedProps = {
+    ...props,
+    siteType: SITE_TYPES.NEW_API,
+    userId: "811",
+    login: savedLogin,
+    savedLogin,
+  }
+
+  it.each([
+    { login: savedLogin, label: "Linux DO" },
+    { login: props.login, label: enAccountDialog.login.passwordMethod },
+  ])(
+    "uses the same $label in the selector and saved login details",
+    async ({ login, label }) => {
+      const i18n = await createResourceTestI18n({
+        en: { accountDialog: enAccountDialog },
+      })
+      render(
+        <I18nextProvider i18n={i18n}>
+          <AccountLoginSection
+            {...savedProps}
+            login={login}
+            savedLogin={login}
+            checkInResult={failure}
+          />
+        </I18nextProvider>,
+      )
+      expect(await screen.findByRole("combobox")).toHaveTextContent(label)
+      const alert = await screen.findByRole("alert")
+      await userEvent.click(
+        within(alert).getByRole("button", {
+          name: enAccountDialog.login.viewEvidence,
+        }),
+      )
+      expect(alert).toHaveTextContent("Login method: " + label)
+    },
+  )
+
+  it("shows a single login failure with an actionable selector and optional details", async () => {
+    render(<AccountLoginSection {...savedProps} checkInResult={failure} />)
+    const alert = await screen.findByRole("alert")
+    expect(screen.getAllByText("Login expired")).toHaveLength(1)
+    expect(alert.querySelector("time")).toHaveAttribute(
+      "datetime",
+      "2023-11-14T22:13:20.000Z",
+    )
+    await userEvent.click(
+      within(alert).getByRole("button", { name: "accountDialog:login.change" }),
+    )
+    expect(screen.getByRole("combobox")).toHaveFocus()
+    const detail = within(alert).getByRole("button", {
+      name: "accountDialog:login.viewEvidence",
+    })
+    detail.focus()
+    await userEvent.keyboard("{Enter}")
+    expect(detail).toHaveAttribute("aria-expanded", "true")
+    expect(
+      within(alert).getByText("accountDialog:login.evidenceExplanation"),
+    ).toBeVisible()
+  })
+
+  it("retains expanded details when a draft switches back to the saved method", async () => {
+    const view = (login: { methodId: string } = savedLogin) => (
+      <AccountLoginSection
+        {...savedProps}
+        login={login}
+        checkInResult={failure}
+      />
+    )
+    const { rerender } = render(view())
+    await userEvent.click(
+      await screen.findByRole("button", {
+        name: "accountDialog:login.viewEvidence",
+      }),
+    )
+    rerender(view({ methodId: ACCOUNT_LOGIN_PROVIDERS.Github }))
+    expect(screen.queryByRole("alert")).toBeNull()
+    rerender(view())
+    expect(
+      screen.getByText("accountDialog:login.evidenceExplanation"),
+    ).toBeVisible()
+  })
+
+  it("keeps legacy authentication messages actionable without a reason code", async () => {
+    render(
+      <AccountLoginSection
+        {...savedProps}
+        checkInResult={{
+          ...failure,
+          reasonCode: undefined,
+          messageKey: getAutoCheckinSkipReasonTranslationKey(
+            AUTO_CHECKIN_SKIP_REASON.AUTHENTICATION_REQUIRED,
+          ),
+        }}
+      />,
+    )
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "accountDialog:login.checkInFailureDescription",
+    )
+  })
+
+  it("does not label an unrelated failed check-in as a login failure", async () => {
+    render(
+      <AccountLoginSection
+        {...savedProps}
+        checkInResult={{
+          ...failure,
+          reasonCode: AUTO_CHECKIN_SKIP_REASON.NETWORK_ERROR,
+          rawMessage: "Network error",
+        }}
+      />,
+    )
+    expect(await screen.findByRole("combobox")).toBeVisible()
+    expect(screen.queryByText(/Network error/)).toBeNull()
+    expect(screen.queryByRole("alert")).toBeNull()
+  })
+
+  const mismatch = {
+    ...success,
+    outcome: LOGIN_PROVIDER_EVIDENCE_OUTCOMES.IdentityMismatch,
+    at: 1700000001000,
+  } as const
+
+  it.each([false, true])(
+    "only shows failures newer than the matching login success (newer %s)",
+    async (newer) => {
+      render(
+        <AccountLoginSection
+          {...savedProps}
+          loginEvidence={{
+            ...mismatch,
+            outcome: LOGIN_PROVIDER_EVIDENCE_OUTCOMES.Success,
+          }}
+          checkInResult={{
+            ...failure,
+            timestamp: mismatch.at + (newer ? 1 : -1),
+          }}
+        />,
+      )
+      expect(await screen.findByRole("combobox")).toBeVisible()
+      if (newer)
+        expect(screen.getByRole("alert")).toHaveTextContent("Login expired")
+      else expect(screen.queryByRole("alert")).toBeNull()
+    },
+  )
+
+  const agentRouterFailure = {
+    ...failure,
+    methodId: AUTO_CHECKIN_METHOD_IDS.AgentRouterLoginCheckIn,
+    timestamp: mismatch.at + 60000,
+  }
+
+  it.each([
+    AGENT_ROUTER_AUTHORIZATION_MESSAGES.Login,
+    AGENT_ROUTER_AUTHORIZATION_MESSAGES.Timeout,
+  ])(
+    "shows a newer AgentRouter %s instead of a stale mismatch",
+    async (messageKey) => {
+      render(
+        <AccountLoginSection
+          {...savedProps}
+          loginEvidence={mismatch}
+          checkInResult={{ ...agentRouterFailure, messageKey }}
+        />,
+      )
+      await screen.findByRole("combobox")
+      const alert = screen.getByRole("alert")
+      expect(alert).toHaveTextContent(messageKey)
+      expect(alert.querySelector("time")).toHaveAttribute(
+        "datetime",
+        "2023-11-14T22:14:21.000Z",
+      )
+      expect(alert).toHaveTextContent(
+        "accountDialog:login.checkInFailureDescription",
+      )
+      expect(
+        screen.queryByText("accountDialog:login.identityMismatchHelp"),
+      ).toBeNull()
+      await userEvent.click(
+        within(alert).getByRole("button", {
+          name: "accountDialog:login.change",
+        }),
+      )
+      expect(screen.getByRole("combobox")).toHaveFocus()
+    },
+  )
+
+  it.each([
+    { ...failure, timestamp: mismatch.at - 1 },
+    { ...failure, timestamp: mismatch.at },
+    { ...failure, timestamp: mismatch.at + 1 },
+    agentRouterFailure,
+    {
+      ...agentRouterFailure,
+      messageKey: AGENT_ROUTER_AUTHORIZATION_MESSAGES.Login,
+      timestamp: mismatch.at,
+    },
+    {
+      ...agentRouterFailure,
+      messageKey: AGENT_ROUTER_AUTHORIZATION_MESSAGES.Timeout,
+      timestamp: mismatch.at - 1,
+    },
+    {
+      ...agentRouterFailure,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED,
+      messageKey: AGENT_ROUTER_AUTHORIZATION_MESSAGES.Verification,
+    },
+    {
+      ...agentRouterFailure,
+      methodId: AUTO_CHECKIN_METHOD_IDS.NewApiDailyCheckIn,
+      messageKey: AGENT_ROUTER_AUTHORIZATION_MESSAGES.Login,
+    },
+  ] as const)(
+    "keeps identity mismatch actions for %j",
+    async (checkInResult) => {
+      const onChange = vi.fn()
+      render(
+        <AccountLoginSection
+          {...savedProps}
+          onChange={onChange}
+          loginEvidence={mismatch}
+          checkInResult={checkInResult}
+        />,
+      )
+      const notice = await screen.findByRole("note")
+      expect(notice.querySelector("time")).toHaveAttribute(
+        "datetime",
+        "2023-11-14T22:13:21.000Z",
+      )
+      expect(notice).toHaveTextContent(
+        "accountDialog:login.identityMismatchHelp",
+      )
+      expect(screen.queryByText("Login expired")).toBeNull()
+      await userEvent.click(
+        within(notice).getByRole("button", {
+          name: "accountDialog:login.chooseAnotherMethod",
+        }),
+      )
+      expect(screen.getByRole("combobox")).toHaveFocus()
+      await userEvent.click(
+        within(notice).getByRole("button", {
+          name: "accountDialog:login.clearSelection",
+        }),
+      )
+      expect(onChange).toHaveBeenCalledWith(undefined)
+    },
+  )
+
+  it.each([
+    { identity: "812" },
+    { scope: "https://other.example" },
+    { provider: ACCOUNT_LOGIN_PROVIDERS.Github },
+    { at: Date.now() + 86400000 },
+  ])("ignores unrelated mismatch evidence %j", async (patch) => {
+    render(
+      <AccountLoginSection
+        {...savedProps}
+        loginEvidence={{ ...mismatch, ...patch }}
+      />,
+    )
+    expect(await screen.findByRole("combobox")).toBeVisible()
+    expect(
+      screen.queryByText("accountDialog:login.identityMismatch"),
+    ).toBeNull()
+  })
+
+  it.each([{ checkInResult: failure }, { loginEvidence: mismatch }])(
+    "downgrades old login problems after changing methods %j",
+    async (history) => {
+      render(
+        <AccountLoginSection
+          {...savedProps}
+          {...history}
+          login={{ methodId: ACCOUNT_LOGIN_PROVIDERS.Github }}
+        />,
+      )
+      expect(
+        await screen.findByText("accountDialog:login.previousMethodIssue"),
+      ).toBeVisible()
+      expect(screen.queryByRole("alert")).toBeNull()
+      expect(
+        screen.queryByRole("button", {
+          name: "accountDialog:login.clearSelection",
+        }),
+      ).toBeNull()
+    },
+  )
+
+  it("keeps provider conflicts and recovery actions visible next to the selector", async () => {
+    const onEditClaimOwner = vi.fn()
+    const onChange = vi.fn()
+    render(
+      <AccountLoginSection
+        {...savedProps}
+        loginEvidence={mismatch}
+        onChange={onChange}
+        claimedLoginProviders={[claim]}
+        onEditClaimOwner={onEditClaimOwner}
+      />,
+    )
+
+    const conflict = await screen.findByRole("note")
+    expect(conflict).toHaveTextContent(
+      "messages:errors.validation.loginProviderInUse",
+    )
+    const editOwner = within(conflict).getByRole("button", {
+      name: "accountDialog:login.editClaimOwnerMethod",
+    })
+    expect(
+      screen.queryByText("accountDialog:login.identityMismatchHelp"),
+    ).toBeNull()
+    await userEvent.click(editOwner)
+    expect(onEditClaimOwner).toHaveBeenCalledWith("owner-1")
+    await userEvent.click(
+      within(conflict).getByRole("button", {
+        name: "accountDialog:login.clearSelection",
+      }),
+    )
+    expect(onChange).toHaveBeenCalledWith(undefined)
+    expect(
+      screen.queryByRole("combobox", { name: "accountDialog:login.method" }),
+    ).toBeVisible()
+  })
+
+  it("explains claimed login methods and offers owner recovery before a choice is made", async () => {
+    const onEditClaimOwner = vi.fn()
+    render(
+      <AccountLoginSection
+        {...props}
+        siteType={SITE_TYPES.NEW_API}
+        login={undefined}
+        claimedLoginProviders={[claim]}
+        onEditClaimOwner={onEditClaimOwner}
+      />,
+    )
+
+    const guidance = await screen.findByRole("note")
+    expect(guidance).toHaveTextContent(
+      "accountDialog:login.claimedMethodsUnavailable",
+    )
+    const editOwner = within(guidance).getByRole("button", {
+      name: "accountDialog:login.editClaimOwnerMethod",
+    })
+    await userEvent.click(editOwner)
+    expect(onEditClaimOwner).toHaveBeenCalledWith("owner-1")
+    const methodSelector = screen.getByRole("combobox", {
+      name: "accountDialog:login.method",
+    })
+    expect(methodSelector).toBeInTheDocument()
+    await userEvent.click(methodSelector)
+    expect(
+      await screen.findByRole("option", { name: /Linux DO.*login.claimedBy/ }),
+    ).toHaveAttribute("aria-disabled", "true")
+  })
+
+  it("explains disabled claimed methods when password is already selected", async () => {
+    render(
+      <AccountLoginSection
+        {...props}
+        siteType={SITE_TYPES.NEW_API}
+        claimedLoginProviders={[claim]}
+        onEditClaimOwner={vi.fn()}
+      />,
+    )
+
+    expect(
+      await screen.findByText("accountDialog:login.claimedMethodsUnavailable"),
+    ).toBeVisible()
+    await userEvent.click(
+      screen.getByRole("combobox", { name: "accountDialog:login.method" }),
+    )
+    expect(
+      await screen.findByRole("option", { name: /Linux DO.*login.claimedBy/ }),
+    ).toHaveAttribute("aria-disabled", "true")
+  })
+
+  it("maps claimed methods to same-named owners and deduplicates owner actions", async () => {
+    const user = userEvent.setup()
+    const onEditClaimOwner = vi.fn()
+    const i18n = await createResourceTestI18n({
+      en: {
+        accountDialog: enAccountDialog,
+      },
+    })
+    render(
+      <I18nextProvider i18n={i18n}>
+        <AccountLoginSection
+          {...props}
+          siteType={SITE_TYPES.NEW_API}
+          claimedLoginProviders={[
+            {
+              provider: ACCOUNT_LOGIN_PROVIDERS.Github,
+              providerLabel: "GitHub",
+              owner: { id: "owner-1", site_name: "Shared account name" },
+            },
+            {
+              provider: ACCOUNT_LOGIN_PROVIDERS.LinuxDo,
+              providerLabel: "Linux DO",
+              owner: { id: "owner-1", site_name: "Shared account name" },
+            },
+            {
+              provider: ACCOUNT_LOGIN_PROVIDERS.Github,
+              providerLabel: "GitHub",
+              owner: { id: "owner-1", site_name: "Shared account name" },
+            },
+            {
+              provider: "claude",
+              providerLabel: "Claude",
+              owner: { id: "owner-2", site_name: "Shared account name" },
+            },
+          ]}
+          onEditClaimOwner={onEditClaimOwner}
+        />
+      </I18nextProvider>,
+    )
+
+    const guidance = await screen.findByRole("note")
+    expect(within(guidance).getAllByRole("button")).toHaveLength(2)
+    await user.click(
+      within(guidance).getByRole("button", {
+        name: "Edit Shared account name (GitHub, Linux DO)",
+      }),
+    )
+    expect(onEditClaimOwner).toHaveBeenLastCalledWith("owner-1")
+    await user.click(
+      within(guidance).getByRole("button", {
+        name: "Edit Shared account name (Claude)",
+      }),
+    )
+    expect(onEditClaimOwner).toHaveBeenLastCalledWith("owner-2")
+  })
+
+  it("points Sub2API session setup back to account authentication", async () => {
+    render(
+      <AccountLoginSection
+        {...props}
+        siteType={SITE_TYPES.SUB2API}
+        authType={AuthTypeEnum.AccessToken}
+        sub2apiSession={{
+          configured: false,
+          action: {
+            onAcquire: vi.fn(),
+            isImporting: false,
+            isAcquiring: false,
+          },
+        }}
+      />,
+    )
+
+    expect(
+      await screen.findByText("accountDialog:login.sub2apiSessionSettings"),
+    ).toBeVisible()
+  })
+
   it.each([
     [" ", "existing password", "usernameOrEmail"],
     ["member", "", "password"],
@@ -60,7 +623,10 @@ describe("account password login guidance", () => {
           {...props}
           siteType={SITE_TYPES.NEW_API}
           siteUrl="https://gateway.example"
-          login={{ methodId: "password", credentials: { username, password } }}
+          login={{
+            methodId: ACCOUNT_LOGIN_METHODS.Password,
+            credentials: { username, password },
+          }}
           validationProps={{
             "aria-invalid": true,
             "aria-describedby": "login-error",
@@ -297,6 +863,29 @@ describe("account password login guidance", () => {
     ).toBeChecked()
     expect(props.onChange).not.toHaveBeenCalled()
   })
+  it("keeps the recovery preference and exposes the selector via callback ref", async () => {
+    const methodRef = vi.fn()
+    render(
+      <AccountLoginSection
+        {...props}
+        methodRef={methodRef}
+        login={{ methodId: "linuxdo", automaticRecovery: false }}
+        siteUrl="https://gateway.example"
+        siteType={SITE_TYPES.NEW_API}
+      />,
+    )
+    const method = await screen.findByRole("combobox", {
+      name: "accountDialog:login.method",
+    })
+    expect(methodRef).toHaveBeenCalledWith(method)
+    await userEvent.click(method)
+    await userEvent.click(screen.getByRole("option", { name: "Discord" }))
+    expect(props.onChange).toHaveBeenLastCalledWith({
+      methodId: "discord",
+      automaticRecovery: false,
+    })
+  })
+
   it("offers and configures the actual adapter's Discord method", async () => {
     render(
       <AccountLoginSection
@@ -444,7 +1033,7 @@ describe("account password login guidance", () => {
       { target: { value: "a@example.com" } },
     )
     expect(props.onChange).toHaveBeenLastCalledWith({
-      methodId: "password",
+      methodId: ACCOUNT_LOGIN_METHODS.Password,
       credentials: { username: "a@example.com", password: "" },
     })
   })
@@ -561,7 +1150,12 @@ describe("account password login guidance", () => {
   })
 
   it("does not check private access or recommend it for OAuth", async () => {
-    render(<AccountLoginSection {...props} login={{ methodId: "github" }} />)
+    render(
+      <AccountLoginSection
+        {...props}
+        login={{ methodId: ACCOUNT_LOGIN_PROVIDERS.Github }}
+      />,
+    )
     await screen.findByRole("combobox", { name: "accountDialog:login.method" })
     expect(isAllowedIncognitoAccess).not.toHaveBeenCalled()
     expect(
