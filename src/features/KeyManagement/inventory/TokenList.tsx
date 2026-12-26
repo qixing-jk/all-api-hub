@@ -470,7 +470,7 @@ export function TokenList(props: TokenListProps) {
 
             <KeyAccountGroups
               groups={groupedRows}
-              allExpanded={collapsedAccountIds.size === 0}
+              collapsedAccountIds={collapsedAccountIds}
               hasNavigationTarget={Boolean(
                 associationTarget || guidedManagedSiteImport?.accountId,
               )}

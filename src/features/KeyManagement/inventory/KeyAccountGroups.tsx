@@ -13,12 +13,12 @@ export function KeyAccountGroups<Group extends { account: { id: string } }>({
   groups,
   renderGroup,
   hasNavigationTarget,
-  allExpanded,
+  collapsedAccountIds,
 }: {
   groups: Group[]
   renderGroup: (group: Group) => ReactNode
   hasNavigationTarget: boolean
-  allExpanded: boolean
+  collapsedAccountIds: ReadonlySet<string>
 }) {
   // Targeted workflows locate and focus a concrete DOM row. Keep that row
   // mounted for their existing navigation and guided-action lifecycle.
@@ -34,6 +34,9 @@ export function KeyAccountGroups<Group extends { account: { id: string } }>({
 
   // On search recovery, estimate one expanded card per group until Virtuoso
   // measures the actual content. Header height alone overmounts expensive cards.
+  const allExpanded =
+    collapsedAccountIds.size === 0 ||
+    groups.every(({ account }) => !collapsedAccountIds.has(account.id))
   return (
     <Virtuoso
       data={groups}

@@ -72,10 +72,16 @@ export async function readAllAccountKeyResourceInventories({
 /** Coalesce intermediate responses without delaying the first keys or completion. */
 export async function readAccountInventoryBatches({
   hasSettledAccounts,
+  onScopeRead,
   onBatch,
   ...options
 }: InventoryReadOptions & {
   hasSettledAccounts: () => boolean
+  onScopeRead: (
+    account: DisplaySiteData,
+    scope: AccountKeyScope,
+    rows: AccountKeyResourceFacts[],
+  ) => void
   onBatch: (batch: readonly AccountSettlement[]) => void
 }) {
   let pending: AccountSettlement[] = []
@@ -93,6 +99,11 @@ export async function readAccountInventoryBatches({
     await readAllAccountKeyResourceInventories({
       ...options,
       onSettled(account, result) {
+        if (options.signal.aborted) return
+        // A later mutation can require another fresh read before the UI flushes.
+        if (result.status === INVENTORY_FULFILLED && result.value.scope) {
+          onScopeRead(account, result.value.scope, result.value.rows)
+        }
         pending.push({ account, result })
         const firstRows =
           !hasRows &&

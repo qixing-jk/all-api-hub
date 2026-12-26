@@ -236,29 +236,27 @@ export function useAccountKeyResourceInventoryWorkflow({
             openSession: (account, signal) =>
               openSession(account, signal, options.protectionBypassExecution),
             hasSettledAccounts: () => settledAccounts.size > 0,
+            onScopeRead: (account, scope, rows) => {
+              accountRuntimeKeySecretCache.syncInventory(
+                account,
+                scope.scopeKey,
+                rows,
+              )
+              rememberResourceScopes(
+                { accountId: account.id, siteType: account.siteType },
+                [scope],
+              )
+              acceptFreshRead({
+                accountId: account.id,
+                siteType: account.siteType,
+                scopeKey: scope.scopeKey,
+                routeKey: scope.routeKey,
+              })
+            },
             onBatch: (batch) => {
-              if (current !== requests.version()) return
               let rowsChanged = false
               for (const { account, result } of batch) {
                 if (result.status === INVENTORY_FULFILLED) {
-                  if (result.value.scope) {
-                    const scope = result.value.scope
-                    accountRuntimeKeySecretCache.syncInventory(
-                      account,
-                      scope.scopeKey,
-                      result.value.rows,
-                    )
-                    rememberResourceScopes(
-                      { accountId: account.id, siteType: account.siteType },
-                      [scope],
-                    )
-                    acceptFreshRead({
-                      accountId: account.id,
-                      siteType: account.siteType,
-                      scopeKey: scope.scopeKey,
-                      routeKey: scope.routeKey,
-                    })
-                  }
                   rowsByAccount.set(account.id, result.value.rows)
                   rowsChanged = true
                   acceptProgress(true)

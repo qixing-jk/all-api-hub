@@ -3707,7 +3707,7 @@ describe("useAccountKeyResourceController", () => {
     expect(maximumActive).toBe(32)
   })
 
-  function setupInventoryPages(ids: string[]) {
+  function setupInventoryPages(ids: string[], deleteKey?: () => Promise<void>) {
     const accounts = ids.map(createAccount)
     const pages = ids.map(() =>
       deferred<{ items: ReturnType<typeof createFacts>[] }>(),
@@ -3722,6 +3722,7 @@ describe("useAccountKeyResourceController", () => {
         }),
         openCollection: async () => ({
           list: () => atIndex(pages, ids.indexOf(account.id)).promise,
+          delete: deleteKey,
         }),
       })),
     )
@@ -3734,6 +3735,83 @@ describe("useAccountKeyResourceController", () => {
     }
     return { accounts, pages, settle }
   }
+
+  it("keeps a newer uncertain delete locked when an earlier inventory batch publishes", async () => {
+    const deletion = deferred<void>()
+    const deleteKey = vi.fn(() => deletion.promise)
+    const original = setupInventoryPages(["target"], deleteKey)
+    const { result, rerender } = renderHook(
+      (accounts) =>
+        useAccountKeyResourceController({
+          accounts,
+          selectedAccount: KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE,
+        }),
+      { initialProps: original.accounts },
+    )
+    await original.settle(0)
+    const ref = atIndex(result.current.rows, 0).ref
+    act(() => {
+      expect(result.current.openDelete(ref)).toBe(true)
+    })
+    let pending!: Promise<unknown>
+    await act(async () => {
+      pending = result.current.confirmDelete()
+    })
+    expect(deleteKey).toHaveBeenCalledOnce()
+
+    const replacement = setupInventoryPages(["first", "target", "last"])
+    vi.useFakeTimers()
+    try {
+      rerender(replacement.accounts)
+      await replacement.settle(0)
+      await replacement.settle(1)
+      expect(result.current.settledAccountIds).toEqual(["first"])
+      await act(async () => {
+        deletion.reject(
+          new AccountKeyResourceError({
+            code: ACCOUNT_KEY_RESOURCE_FAILURE_CODES.MutationStateUncertain,
+          }),
+        )
+        await pending
+      })
+      await replacement.settle(2)
+      expect(result.current.isLoading).toBe(false)
+      expect(result.current.rows.map((row) => row.ref)).toContainEqual(ref)
+      act(() => {
+        expect(result.current.openDelete(ref)).toBe(false)
+      })
+      await act(async () => result.current.refresh())
+      act(() => {
+        expect(result.current.openDelete(ref)).toBe(true)
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("skips an aborted account without reporting a failed key read", async () => {
+    const { accounts, pages, settle } = setupInventoryPages([
+      "cancelled",
+      "healthy",
+    ])
+    const { result } = renderHook(() =>
+      useAccountKeyResourceController({
+        accounts,
+        selectedAccount: KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE,
+      }),
+    )
+    await act(async () =>
+      atIndex(pages, 0).reject(
+        new AccountKeyResourceError({
+          code: ACCOUNT_KEY_RESOURCE_FAILURE_CODES.Aborted,
+        }),
+      ),
+    )
+    await settle(1)
+    expect(result.current.settledAccountIds).toEqual(["healthy"])
+    expect(result.current.progress.error).toBe(0)
+    expect(result.current.isLoading).toBe(false)
+  })
 
   it("batches early empty and failed retries but shows the first recovered key immediately", async () => {
     const ids = ["healthy", "empty", "failed", "recovered", "last"]
