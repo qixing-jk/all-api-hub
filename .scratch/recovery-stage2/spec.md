@@ -23,12 +23,28 @@ identity checks.
 | New API common Cookie quota | Self quota accepted even for a conflicting ID | [Tests](../../tests/services/accounts/newApiSavedRead.test.ts) reject a conflicting ID. Preserve missing IDs on existing credentials. No new session source or branch for custom quota protocols. |
 | Sub2API | Identity drift gave a warning but still reached daily history | Keep native renewal and configured login. Suppress history on saved identity mismatch. [Storage test](../../tests/services/accounts/accountStorage/sub2apiLoginRecovery.test.ts) and [Chromium fixtures](../../e2e/sub2apiLoginRecovery.spec.ts). |
 | EMRank and VoAPI v2 | Shared read | Existing regression suites exercise status, generation changes, cancellation and verification. |
-| Other adapters, account editor, pagination, active login and writes | Provider-specific behavior | Unchanged. Keep the existing user choice. No additional permissions or write retries. |
+| AnyRouter editor | Choosing a first method in the inline recovery guide still left recovery off | The explicit Cookie recovery action preselects the switch on first eligible selection. Users can uncheck it. Saving remains required. [Chromium fixture](../../e2e/dnrRequired/accountCredentialRecovery.spec.ts). |
+| Login method changes | Enabled recovery carried over to another method | A newly selected method requires a fresh choice. Opening existing settings alone leaves the choice unchanged. Normal login, status checks and independent-session setup do not enable recovery. |
+| Other adapters, pagination, active login and writes | Provider-specific behavior | Unchanged. Keep the existing user choice. No additional permissions or write retries. |
 
-The Daya fixture uses a numeric 401 and message following the console error
-envelope. The live dashboard returned HTTP 200 in fresh Chromium but did not
-present an authenticated profile. The expiration envelope and successful live
-recovery still need confirmation in an isolated, normally signed-in test account.
+On 2026-12-27, a fresh Chromium profile with credentials omitted received
+HTTP 401 and JSON code `UNAUTHORIZED` from Daya's identity route, with message
+"Authorization header is required". Numeric 401 was only a fixture. The
+string variant failed the first regression and now passes alongside it.
+The login route returned HTTP 200, but no password form or supported sign-in
+provider was visible to the check. An expired session, authenticated profile,
+status continuity and recovery success still need live verification.
+
+## S2 review scope
+
+Compare the candidate with 4fae0c7c21. Local evidence in `artifacts/s1b/`
+includes `daya-cdp.json`, the three red tests, `candidate.log` (592 Vitest
+checks across 15 files), `compile.log`, and `chromium.log` (AnyRouter with
+the DNR-required build and simulated site). Earlier Sub2API Chromium results
+in `artifacts/s1/chromium.log` predate this editor change. Review the method
+selection and cancel paths separately from existing login and account focus
+navigation. Only the inline Cookie recovery action proposes a default. Other
+entry points do not carry a distinct setup intent yet.
 
 Before wider migration, distinguish each site's signed-out response from
 protection pages. For New API, require a verified identity across the whole

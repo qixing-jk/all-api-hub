@@ -1264,6 +1264,18 @@ describe("AccountDialog AccountForm", () => {
       expect(props.onLoginChange).not.toHaveBeenCalled()
       expect(props.onCookieAuthSessionCookieChange).not.toHaveBeenCalled()
       expect(props.onCheckInChange).not.toHaveBeenCalled()
+      await user.click(within(loginSection).getByRole("combobox"))
+      await user.click(
+        screen.getByRole("option", {
+          name: "accountDialog:login.passwordMethod",
+        }),
+      )
+      expect(props.onLoginChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          methodId: ACCOUNT_LOGIN_METHODS.Password,
+          automaticRecovery: true,
+        }),
+      )
     },
   )
 

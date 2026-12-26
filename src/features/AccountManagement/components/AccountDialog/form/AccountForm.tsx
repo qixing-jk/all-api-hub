@@ -430,11 +430,19 @@ export default function AccountForm({
     />
   )
 
+  // A generic login focus can also come from check-in or independent-session setup.
+  const recoverySetup = useRef<typeof loginTarget | null>(null)
   const cookieRecoveryAction = supportsCookieRecovery ? (
     <AccountCredentialRecoveryGuidance
       compact
       account={{ siteType, authType, baseUrl: siteUrl ?? "" }}
-      onConfigure={handleConfigureLogin}
+      onConfigure={() => {
+        recoverySetup.current =
+          !savedLogin && !draft.login && !draft.loginChanged
+            ? loginTarget
+            : null
+        handleConfigureLogin()
+      }}
     />
   ) : null
 
@@ -857,7 +865,24 @@ export default function AccountForm({
           login={draft.login}
           authType={authType}
           claimedLoginProviders={claimedLoginProviders}
-          onChange={onLoginChange}
+          onChange={(next) => {
+            const setup = recoverySetup.current
+            recoverySetup.current = null
+            if (
+              setup &&
+              next &&
+              !savedLogin &&
+              !draft.login &&
+              !draft.loginChanged &&
+              setup.site_type === siteType &&
+              setup.site_url === loginTarget.site_url &&
+              setup.account_info.id === userId &&
+              setup.authType === authType &&
+              supportsAccountCookieRecovery(loginTarget, next.methodId)
+            ) {
+              onLoginChange({ ...next, automaticRecovery: true })
+            } else onLoginChange(next)
+          }}
           methodRef={loginMethodRef}
           validationProps={fieldStatusProps(ACCOUNT_FORM_FIELDS.LOGIN)}
           feedback={fieldStatus(ACCOUNT_FORM_FIELDS.LOGIN)}

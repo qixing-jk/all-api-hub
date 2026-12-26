@@ -186,7 +186,10 @@ export function AccountLoginSection({
                 : {}),
               ...(login?.automaticRecovery === undefined
                 ? {}
-                : { automaticRecovery: login.automaticRecovery }),
+                : {
+                    automaticRecovery:
+                      login.methodId === methodId && login.automaticRecovery,
+                  }),
             })
           }}
         >

@@ -14,7 +14,8 @@ import { isRecord } from "~/utils/core/object"
 import { DAYA_ENDPOINTS } from "./constants"
 
 const decodeSessionError = createMessageEnvelopeResponseErrorDecoder({
-  isBusinessEnvelope: (body) => body.code === 401,
+  isBusinessEnvelope: (body) =>
+    body.code === 401 || body.code === "UNAUTHORIZED",
 })
 
 /**

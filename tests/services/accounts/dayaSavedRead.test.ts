@@ -36,32 +36,35 @@ const request = bindSavedAccountRequest(
 const refresh = getSiteTypeCapabilities(SITE_TYPES.DAYA).account!.refresh!
   .refreshAccount
 
-it("reuses the verified Daya profile for balance without a third request or a credential update", async () => {
-  installCookieTransport("daya_sid", new URL(DAYA_WEB_ORIGIN).hostname)
-  let reads = 0
-  server.use(
-    http.get(DAYA_WEB_ORIGIN + DAYA_ENDPOINTS.Identity, ({ request }) => {
-      reads++
-      if (request.headers.get("cookie") === "daya_sid=expired")
-        return HttpResponse.json(
-          { code: 401, message: "Unauthorized" },
-          { status: 401 },
-        )
-      return HttpResponse.json({
-        code: 0,
-        data: { id: 7, username: "member", balance: "2.5" },
-      })
-    }),
-  )
-  const result = await refresh(request)
-  expect(result).toMatchObject({
-    success: true,
-    data: { balance: { positions: [{ scope: { walletId: "7" } }] } },
-  })
-  expect(reads).toBe(2)
-  expect(result).not.toHaveProperty("authUpdate")
-  expect(result).toHaveProperty("checkInRequest")
-})
+it.each([
+  { code: 401, message: "Unauthorized" },
+  { code: "UNAUTHORIZED", message: "Authorization header is required" },
+])(
+  "reuses the verified Daya profile on $code without a third request or credential update",
+  async (body) => {
+    installCookieTransport("daya_sid", new URL(DAYA_WEB_ORIGIN).hostname)
+    let reads = 0
+    server.use(
+      http.get(DAYA_WEB_ORIGIN + DAYA_ENDPOINTS.Identity, ({ request }) => {
+        reads++
+        if (request.headers.get("cookie") === "daya_sid=expired")
+          return HttpResponse.json(body, { status: 401 })
+        return HttpResponse.json({
+          code: 0,
+          data: { id: 7, username: "member", balance: "2.5" },
+        })
+      }),
+    )
+    const result = await refresh(request)
+    expect(result).toMatchObject({
+      success: true,
+      data: { balance: { positions: [{ scope: { walletId: "7" } }] } },
+    })
+    expect(reads).toBe(2)
+    expect(result).not.toHaveProperty("authUpdate")
+    expect(result).toHaveProperty("checkInRequest")
+  },
+)
 
 it.each([
   [

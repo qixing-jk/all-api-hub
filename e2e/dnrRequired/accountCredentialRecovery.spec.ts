@@ -418,7 +418,12 @@ test("AnyRouter authentication failures guide login setup and recover the saved 
       .click()
     await login.getByLabel(/Login username/u).fill("member")
     await login.getByLabel(/^Login password/u).fill("fixture-password")
+    await expect(recoverySwitch).toBeChecked()
     await recoverySwitch.click()
+    await expect(recoverySwitch).not.toBeChecked()
+    expect((await readStoredAccounts(worker))[0]?.login).toBeUndefined()
+    await recoverySwitch.click()
+    await expect(recoverySwitch).toBeChecked()
     expect(logins).toBe(0)
     await dialog
       .getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.confirmAddButton)
