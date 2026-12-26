@@ -18,6 +18,13 @@ export type TurnstilePageApiProbe = {
   executed: boolean
 }
 
+/** Presence-only result for callers that keep the response inside the page. */
+export type TurnstilePageStatusProbe = {
+  hasApi: boolean
+  hasToken: boolean
+  executed: boolean
+}
+
 /**
  * Observes the page's Turnstile client. Safe to inject into the page world.
  */
@@ -67,4 +74,57 @@ export function probeTurnstilePageApi(
   }
 
   return { hasApi: true, token: null, executed: true }
+}
+
+/**
+ * Reports whether the page's Turnstile widget has produced a response without
+ * returning the response value to the extension.
+ *
+ * Like `probeTurnstilePageApi`, this is injected into the page world and must
+ * not close over module bindings.
+ */
+export function probeTurnstilePageStatus(
+  allowExecute: boolean,
+): TurnstilePageStatusProbe {
+  const maxTokenLength = 4096
+  const target = window as Window & {
+    turnstile?: {
+      getResponse?: (widgetId?: string) => unknown
+      execute?: (container?: unknown) => unknown
+    }
+    __aahTurnstileExecuteAttempted?: boolean
+  }
+  const api = target.turnstile
+  if (!api || typeof api.getResponse !== "function") {
+    return { hasApi: false, hasToken: false, executed: false }
+  }
+
+  let hasToken = false
+  try {
+    const value = api.getResponse()
+    hasToken =
+      typeof value === "string" &&
+      value.trim().length > 0 &&
+      value.trim().length <= maxTokenLength
+  } catch {
+    // A destroyed widget has no usable response.
+  }
+
+  if (hasToken) {
+    return { hasApi: true, hasToken: true, executed: false }
+  }
+
+  const alreadyAttempted = target.__aahTurnstileExecuteAttempted === true
+  if (!allowExecute || alreadyAttempted || typeof api.execute !== "function") {
+    return { hasApi: true, hasToken: false, executed: alreadyAttempted }
+  }
+
+  target.__aahTurnstileExecuteAttempted = true
+  try {
+    api.execute()
+  } catch {
+    // The widget decides whether execute applies to its current mode.
+  }
+
+  return { hasApi: true, hasToken: false, executed: true }
 }

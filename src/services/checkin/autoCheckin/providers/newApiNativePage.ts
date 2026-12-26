@@ -15,8 +15,13 @@ import {
   NewApiSessionIdentityError,
 } from "~/services/apiAdapters/newApi/account/authenticatedSession"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
+import type { TempContextTaskLocalHooks } from "~/services/browsingContext/tempPage/contracts"
 import { ProtectionPageTimeoutError } from "~/services/browsingContext/tempPage/tempContextProtectionGuards"
 import { readNativeCheckInPageHint } from "~/services/checkin/autoCheckin/configuration/nativePagePath"
+import {
+  CHECK_IN_CONFIRMATION_KINDS,
+  withCheckInConfirmation,
+} from "~/services/checkin/autoCheckin/confirmation"
 import type { AutoCheckinProviderContext } from "~/services/checkin/autoCheckin/providers/contracts"
 import {
   fetchCheckedInTodayStatus,
@@ -418,30 +423,46 @@ export async function resolveNativePageCheckinResult(
         throttle: { maxAttempts: 1 },
       }
     : resolveTurnstilePreTrigger(params.account)
+  const beforeNativePageAction: NonNullable<
+    TempContextTaskLocalHooks["beforeNativePageAction"]
+  > = async () => {
+    if (
+      params.beforeRecoveredMutation &&
+      !(await params.beforeRecoveredMutation())
+    )
+      return TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.AccountUnavailable
+  }
+  const actionParams = {
+    allowManualVerification,
+    originUrl: params.account.site_url,
+    pageUrl: checkInUrl,
+    // The registered /start route renders its verification widget directly,
+    // and its check-in control is disabled until that widget has a token.
+    discoverCheckInPage: !isStellaisle,
+    ...(isStellaisle
+      ? { waitForVerificationBeforeClick: true }
+      : {
+          learnedPagePath: readNativeCheckInPageHint(params.account),
+        }),
+    requestId: safeRandomUUID(`native-checkin-${params.account.id}`),
+    accountId: params.account.id,
+    authType: getEffectiveAuthType(params.account),
+    cookieAuthSessionCookie: params.account.cookieAuth?.sessionCookie,
+    siteType: params.account.site_type,
+    expectedUserId,
+    trigger,
+    tempWindowRequestSource: params.tempWindowRequestSource,
+    protectionBypassExecution: params.protectionBypassExecution,
+  }
+  const localHooks =
+    isStellaisle || params.beforeRecoveredMutation
+      ? { beforeNativePageAction }
+      : undefined
   let action: TempWindowCheckinPageAction
   try {
-    action = await tempWindowTriggerCheckinPageAction({
-      allowManualVerification,
-      originUrl: params.account.site_url,
-      pageUrl: checkInUrl,
-      // The registered /start route renders its verification widget directly,
-      // and its check-in control is disabled until that widget has a token.
-      discoverCheckInPage: !isStellaisle,
-      ...(isStellaisle
-        ? { waitForVerificationBeforeClick: true }
-        : {
-            learnedPagePath: readNativeCheckInPageHint(params.account),
-          }),
-      requestId: safeRandomUUID(`native-checkin-${params.account.id}`),
-      accountId: params.account.id,
-      authType: getEffectiveAuthType(params.account),
-      cookieAuthSessionCookie: params.account.cookieAuth?.sessionCookie,
-      siteType: params.account.site_type,
-      expectedUserId,
-      trigger,
-      tempWindowRequestSource: params.tempWindowRequestSource,
-      protectionBypassExecution: params.protectionBypassExecution,
-    })
+    action = localHooks
+      ? await tempWindowTriggerCheckinPageAction(actionParams, localHooks)
+      : await tempWindowTriggerCheckinPageAction(actionParams)
   } catch (error: unknown) {
     const errorMessage = getProviderErrorMessage(error)
     return {
@@ -459,7 +480,17 @@ export async function resolveNativePageCheckinResult(
     !action.success ||
     action.reason !== TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.Clicked
   ) {
-    return resolveNativePageFailureResult({ action, checkInUrl })
+    const failure = resolveNativePageFailureResult({ action, checkInUrl })
+    // An explicit manual-verification failure submitted nothing. Keep that
+    // signal so a later status read cannot credit another page's claim here.
+    return !action.clickUnconfirmed &&
+      failure.status === CHECKIN_RESULT_STATUS.FAILED &&
+      failure.reasonCode ===
+        AUTO_CHECKIN_SKIP_REASON.MANUAL_VERIFICATION_REQUIRED
+      ? withCheckInConfirmation(params.account, failure, {
+          kind: CHECK_IN_CONFIRMATION_KINDS.NotRequired,
+        })
+      : failure
   }
 
   const observedAfterNativeAction = await pollCheckedInTodayStatus(

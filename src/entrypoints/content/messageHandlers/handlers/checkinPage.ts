@@ -68,7 +68,9 @@ export function handleTriggerCheckinPageAction(
             : CHECKIN_ACTION_TARGET_READINESS.Actionable,
         )
       }
-      const assist = createTurnstileUserAssist(request.requestId)
+      const assist = createTurnstileUserAssist(request.requestId, undefined, {
+        statusOnly: true,
+      })
       const verificationRequired = (verification: PageVerificationResult) =>
         sendResponse({
           success: true,

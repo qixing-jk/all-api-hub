@@ -286,7 +286,7 @@ describe("newApiProvider", () => {
     const siteStart = "https://token.stellaisle.com/start"
     const runStellaisle = (
       site: typeof account = account,
-      extra: Record<string, unknown> = {},
+      extra: Partial<Parameters<typeof executeSelectedCheckIn>[0]> = {},
     ) =>
       executeSelectedCheckIn({
         account: site,
@@ -431,6 +431,9 @@ describe("newApiProvider", () => {
             throttle: { maxAttempts: 1 },
           }),
         }),
+        expect.objectContaining({
+          beforeNativePageAction: expect.any(Function),
+        }),
       )
       expect(newApiFamilyRequests.data).toHaveBeenCalledTimes(2)
       expect(newApiFamilyRequests.envelope).not.toHaveBeenCalled()
@@ -458,7 +461,9 @@ describe("newApiProvider", () => {
     )
 
     it("keeps verification failure or expiry as a manual retry result", async () => {
-      vi.mocked(newApiFamilyRequests.data).mockResolvedValueOnce(eligible)
+      vi.mocked(newApiFamilyRequests.data)
+        .mockResolvedValueOnce(eligible)
+        .mockResolvedValue({ ...eligible, checked_today: true })
       vi.mocked(resolveAccountSiteRouteUrl).mockResolvedValue(siteStart)
       vi.mocked(tempWindowTriggerCheckinPageAction).mockResolvedValueOnce({
         success: false,
@@ -486,7 +491,68 @@ describe("newApiProvider", () => {
             "autoCheckin:providerFallback.nativePageVerificationRequired",
           messageParams: { checkInUrl: siteStart },
         },
+        confirmation: { kind: "not_required" },
       })
+      expect(newApiFamilyRequests.data).toHaveBeenCalledTimes(1)
+      expect(newApiFamilyRequests.envelope).not.toHaveBeenCalled()
+    })
+
+    it("blocks the native click when admission is revoked during the wait", async () => {
+      vi.mocked(newApiFamilyRequests.data).mockResolvedValueOnce(eligible)
+      vi.mocked(resolveAccountSiteRouteUrl).mockResolvedValue(siteStart)
+      const guard = vi.fn(async () => false)
+      const hookResult = vi.fn()
+      vi.mocked(tempWindowTriggerCheckinPageAction).mockImplementationOnce(
+        async (_params, hooks) => {
+          hookResult(await hooks?.beforeNativePageAction?.())
+          return {
+            success: false,
+            reason: TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.AccountUnavailable,
+          }
+        },
+      )
+      await expect(
+        runStellaisle(account, {
+          context: {
+            ...DEFAULT_PROVIDER_CONTEXT,
+            beforeRecoveredMutation: guard,
+          },
+        }),
+      ).resolves.toMatchObject({
+        kind: "executed",
+        result: {
+          status: "skipped",
+          reasonCode: "account_unavailable",
+        },
+        confirmation: { kind: "not_required" },
+      })
+      expect(hookResult).toHaveBeenCalledExactlyOnceWith("account_unavailable")
+      expect(guard).toHaveBeenCalledOnce()
+      expect(newApiFamilyRequests.envelope).not.toHaveBeenCalled()
+    })
+
+    it("stops the native click when admission is revoked without a fresh account", async () => {
+      vi.mocked(newApiFamilyRequests.data).mockResolvedValueOnce(eligible)
+      vi.mocked(resolveAccountSiteRouteUrl).mockResolvedValue(siteStart)
+      const hookResult = vi.fn()
+      vi.mocked(tempWindowTriggerCheckinPageAction).mockImplementationOnce(
+        async (_params, hooks) => {
+          hookResult(await hooks?.beforeNativePageAction?.())
+          return {
+            success: false,
+            reason: TEMP_WINDOW_CHECKIN_PAGE_ACTION_REASONS.AccountUnavailable,
+          }
+        },
+      )
+      await expect(runStellaisle()).resolves.toMatchObject({
+        kind: "executed",
+        result: {
+          status: "skipped",
+          reasonCode: "account_unavailable",
+        },
+        confirmation: { kind: "not_required" },
+      })
+      expect(hookResult).toHaveBeenCalledExactlyOnceWith(undefined)
       expect(newApiFamilyRequests.envelope).not.toHaveBeenCalled()
     })
 
