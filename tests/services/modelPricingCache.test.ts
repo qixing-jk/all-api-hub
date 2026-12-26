@@ -8,6 +8,7 @@ import {
   MODEL_VENDOR_EVIDENCE_KINDS,
   type ModelVendorEvidence,
 } from "~/services/models/modelDescriptor"
+import { createDeferred } from "~~/tests/test-utils/deferred"
 
 const createPricingResponse = (
   modelName: string,
@@ -71,6 +72,120 @@ describe("modelPricingCache", () => {
     vi.resetModules()
     vi.clearAllMocks()
     mocks.storageMap.clear()
+  })
+
+  it("reads the whole table once per concurrent wave with independent expiry", async () => {
+    const { modelPricingCache } =
+      await import("~/services/models/modelPricingCache")
+    vi.spyOn(Date, "now").mockReturnValue(1000)
+    const pricing = createPricingResponse("live")
+    mocks.storageMap.set("modelCatalog_cache_v2", {
+      current: { pricing, lastUpdated: 950 },
+    })
+    await expect(
+      Promise.all([
+        modelPricingCache.get("current", 100),
+        modelPricingCache.get("current", 10),
+        modelPricingCache.get("absent"),
+      ]),
+    ).resolves.toEqual([pricing, null, null])
+    expect(mocks.get).toHaveBeenCalledTimes(1)
+    mocks.storageMap.clear()
+    await expect(modelPricingCache.get("current")).resolves.toBeNull()
+    expect(mocks.get).toHaveBeenCalledTimes(2)
+  })
+
+  it("commits concurrent sets and invalidations in order with a single locked read and write", async () => {
+    const { modelPricingCache } =
+      await import("~/services/models/modelPricingCache")
+    const pricing = createPricingResponse("latest")
+    const duringWrite = createDeferred<void>()
+    const release = createDeferred<void>()
+    mocks.set.mockImplementationOnce(async (key, value) => {
+      duringWrite.resolve()
+      await release.promise
+      mocks.storageMap.set(key, value)
+    })
+    const finished = vi.fn()
+    const batch = Promise.all(
+      [
+        modelPricingCache.set("a", createPricingResponse("old")),
+        modelPricingCache.invalidate("a"),
+        modelPricingCache.set("b", pricing),
+        modelPricingCache.set("a", pricing),
+      ].map(async (pending) => {
+        await pending
+        finished()
+      }),
+    )
+    await duringWrite.promise
+    expect(finished).not.toHaveBeenCalled()
+    const next = modelPricingCache.invalidate("b")
+    release.resolve()
+    await Promise.all([batch, next])
+    expect(mocks.set).toHaveBeenCalledTimes(2)
+    expect(mocks.get).toHaveBeenCalledTimes(2)
+    await expect(modelPricingCache.get("a")).resolves.toEqual(pricing)
+    await expect(modelPricingCache.get("b")).resolves.toBeNull()
+  })
+
+  it("skips a canceled result during the locked read without losing other updates", async () => {
+    const { modelPricingCache } =
+      await import("~/services/models/modelPricingCache")
+    const controller = new AbortController()
+    const fresh = createPricingResponse("current")
+    const read = createDeferred<unknown>()
+    const started = createDeferred<void>()
+    mocks.get.mockImplementationOnce(() => {
+      started.resolve()
+      return read.promise
+    })
+    const canceled = modelPricingCache.set(
+      "same",
+      createPricingResponse("old"),
+      controller.signal,
+    )
+    const valid = modelPricingCache.set("other", fresh)
+    await started.promise
+    controller.abort()
+    read.resolve({ same: { pricing: fresh, lastUpdated: Date.now() } })
+    await Promise.all([canceled, valid])
+    await expect(modelPricingCache.get("same")).resolves.toEqual(fresh)
+    await expect(modelPricingCache.get("other")).resolves.toEqual(fresh)
+  })
+
+  it("isolates pending reads from writes and subsequent reads even if the old read resolves last", async () => {
+    const { modelPricingCache } =
+      await import("~/services/models/modelPricingCache")
+    const old = createDeferred<unknown>()
+    mocks.get.mockReturnValueOnce(old.promise)
+    const before = modelPricingCache.get("a")
+    const fresh = createPricingResponse("new")
+    await modelPricingCache.set("a", fresh)
+    await expect(modelPricingCache.get("a")).resolves.toEqual(fresh)
+    old.resolve(undefined)
+    await expect(before).resolves.toBeNull()
+    await expect(modelPricingCache.get("a")).resolves.toEqual(fresh)
+  })
+
+  it("does not overwrite an unreadable table and releases a failed batch", async () => {
+    const { modelPricingCache } =
+      await import("~/services/models/modelPricingCache")
+    const existing = createPricingResponse("existing")
+    const pricing = createPricingResponse("new")
+    mocks.storageMap.set("modelCatalog_cache_v2", {
+      existing: { pricing: existing, lastUpdated: Date.now() },
+    })
+    mocks.get.mockRejectedValueOnce(new Error("unavailable"))
+    await Promise.all([
+      modelPricingCache.set("a", pricing),
+      modelPricingCache.invalidate("existing"),
+    ])
+    expect(mocks.set).not.toHaveBeenCalled()
+    await modelPricingCache.set("b", pricing)
+    await expect(modelPricingCache.get("existing")).resolves.toEqual(existing)
+    await expect(modelPricingCache.get("a")).resolves.toBeNull()
+    await expect(modelPricingCache.get("b")).resolves.toEqual(pricing)
   })
 
   it("round-trips pricing rows with vendor evidence", async () => {
