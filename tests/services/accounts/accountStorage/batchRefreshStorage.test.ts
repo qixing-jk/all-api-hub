@@ -137,6 +137,7 @@ it("skips the result write when every refresh has been superseded", async () => 
     ).toBe(true)
   } finally {
     release.resolve()
+    await batch.catch(() => undefined)
     writes.mockRestore()
   }
 })
