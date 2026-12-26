@@ -289,6 +289,7 @@ const tomorrow = new Date(2026, 11, 27, 0, 0, 0, 500)
 async function loseWidgetReceipt(
   crossMidnight: boolean,
   at = new Date(2026, 11, 26, 23, 59, 59),
+  onLoss?: () => void,
 ) {
   const site = account()
   await accountConfigStore.mutate((config) => {
@@ -299,7 +300,8 @@ async function loseWidgetReceipt(
   replay(
     available,
     () => {
-      if (crossMidnight) vi.setSystemTime(tomorrow)
+      if (onLoss) onLoss()
+      else if (crossMidnight) vi.setSystemTime(tomorrow)
       throw new TypeError("Response lost")
     },
     crossMidnight ? checked : available,
@@ -364,6 +366,27 @@ it.each(["same day", "next day"])(
     }
   },
 )
+
+it("keeps the UTC reservation when the device moves west before fallback", async () => {
+  const settings = Intl.DateTimeFormat().resolvedOptions()
+  const zone = vi
+    .spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions")
+    .mockReturnValue({ ...settings, timeZone: "UTC" })
+  try {
+    const { pending, result } = await loseWidgetReceipt(
+      true,
+      new Date("2026-12-26T23:00:00Z"),
+      () => {
+        zone.mockReturnValue({ ...settings, timeZone: "America/Los_Angeles" })
+        vi.setSystemTime(new Date("2026-12-27T01:00:00Z"))
+      },
+    )
+    expect(pending?.[0]?.resetTimeZone).toBe("UTC")
+    expect(result?.resetTimeZone).toBe("UTC")
+  } finally {
+    zone.mockRestore()
+  }
+})
 
 it("keeps a pending UTC claim after westward travel repeats the date", async () => {
   const settings = Intl.DateTimeFormat().resolvedOptions()

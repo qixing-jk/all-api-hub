@@ -1426,6 +1426,10 @@ export function getCheckInResetTimeZone(
 ): string | undefined {
   const definition: AutoCheckinMethodDefinition =
     AUTO_CHECKIN_METHOD_DEFINITIONS[methodId]
+  // The widget has no server calendar. Keep a captured device zone through
+  // fallback and history attribution even if the live device zone changes.
+  if (methodId === AUTO_CHECKIN_METHOD_IDS.HqbDailyCheckIn && observedTimeZone)
+    return observedTimeZone
   return (
     (definition.reportsResetTimeZone ? observedTimeZone : undefined) ??
     definition.resetTimeZone
