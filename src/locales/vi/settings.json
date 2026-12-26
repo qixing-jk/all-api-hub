@@ -139,7 +139,7 @@
   "autoProvisionKeyOnAccountAdd": {
     "description": "Tự động chuẩn bị khóa API sau khi thêm tài khoản: khóa mặc định hoặc khóa cho tất cả nhóm khả dụng.",
     "manualHint": "Với tài khoản đã lưu, dùng Quản lý khóa → {{actionLabel}} để bổ sung khóa còn thiếu cho tất cả nhóm khả dụng.",
-    "modeDescription": "Chế độ mặc định tạo một khóa khi chưa có khóa hoạt động. Chế độ tất cả nhóm bổ sung khóa cho từng nhóm còn thiếu và dùng chế độ mặc định nếu không yêu cầu nhóm. Nếu cần nhập thêm, hãy tiếp tục từ danh sách tài khoản.",
+    "modeDescription": "Chế độ mặc định tạo một khóa khi chưa có khóa hoạt động. Với AIHubMix, nếu đã có khóa, kể cả khóa không hoạt động, hệ thống sẽ không tạo thêm khóa. Chế độ tất cả nhóm bổ sung khóa cho từng nhóm còn thiếu và dùng chế độ mặc định nếu không yêu cầu nhóm. Nếu cần nhập thêm, hãy tiếp tục từ danh sách tài khoản.",
     "modeLabel": "Phạm vi tạo tự động",
     "modes": {
       "allGroups": "Tất cả nhóm khả dụng",

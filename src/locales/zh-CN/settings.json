@@ -139,7 +139,7 @@
   "autoProvisionKeyOnAccountAdd": {
     "description": "添加账号后自动准备 API 密钥，可选择默认密钥或所有可用分组。",
     "manualHint": "已保存的账号可在“密钥管理 → {{actionLabel}}”中手动补齐所有可用分组的密钥。",
-    "modeDescription": "默认模式只在缺少有效密钥时创建。全部分组模式会补齐每个缺失分组，无分组要求时使用默认模式。需补充参数时可从账号列表继续。",
+    "modeDescription": "默认模式只在缺少有效密钥时创建。AIHubMix 只要已有密钥就不会再创建，即使密钥已停用。全部分组模式会补齐每个缺失分组，无分组要求时使用默认模式。需补充参数时可从账号列表继续。",
     "modeLabel": "自动创建范围",
     "modes": {
       "allGroups": "所有可用分组",

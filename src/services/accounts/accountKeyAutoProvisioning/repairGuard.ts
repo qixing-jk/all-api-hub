@@ -264,9 +264,25 @@ export async function checkAddJobBeforeRepair(
       return result
     })
   }
+  // A tab handoff reserves its claim at the receiver. A local transport
+  // must reserve it here, before the initiating page can disappear.
+  const admitDirect = async () => {
+    await assertCurrent()
+    if (!input || input.claim || !job || !target) return
+    const requestId = crypto.randomUUID()
+    const claim = await repairFingerprint(requestId, job, target, input.key)
+    const admission = createRepairAdmission(
+      account.id,
+      requestId,
+      claim,
+      input.key,
+    )
+    if (!(await admission.admit())) throw provisioningUnavailable()
+    input.claim = claim
+  }
   const beforeMutationDispatch =
     job && target
-      ? Object.assign(assertCurrent, {
+      ? Object.assign(admitDirect, {
           repairHandoff: async (requestId: string) => {
             if (!job) throw provisioningUnavailable()
             const fingerprint = await repairFingerprint(

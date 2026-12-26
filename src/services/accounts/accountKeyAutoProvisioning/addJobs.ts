@@ -34,6 +34,8 @@ export type AddJob = {
   covered?: number
   stopRequested?: boolean
   pending?: string
+  /** Only the response from this write can recover a suspended job. */
+  deliveryId?: string
   /** Digest of the input handoff allowed to settle this pending write. */
   repairClaim?: string
   profileIds: string[]
@@ -89,7 +91,9 @@ export async function withNewAddJob(
 /** Mutate only a still-current job. Returning null removes it, undefined leaves it untouched. */
 export function updateAddJob(
   accountId: string,
-  change: (current: AddJob) => AddJob | null | undefined,
+  change: (
+    current: AddJob,
+  ) => AddJob | null | undefined | Promise<AddJob | null | undefined>,
 ) {
   return withExtensionStorageWriteLock(
     STORAGE_LOCKS.ACCOUNT_STORAGE,
@@ -97,7 +101,7 @@ export function updateAddJob(
       const jobs = await readAddJobs()
       const index = jobs.findIndex((job) => job.accountId === accountId)
       if (index < 0) return
-      const next = change(jobs[index]!)
+      const next = await change(jobs[index]!)
       if (next === undefined) return
       if (next === null) jobs.splice(index, 1)
       else jobs[index] = { ...next, updatedAt: Date.now() }
@@ -167,17 +171,18 @@ export function actOnAddJob(job: AddJob, action: AddJobAction) {
 
 /** Remove local job state after account deletion. Profiles have an independent lifetime. */
 export async function forgetAddJobs(ids: Set<string>) {
-  const removed = await withExtensionStorageWriteLock(
+  if (!ids.size) return
+  await withExtensionStorageWriteLock(
     STORAGE_LOCKS.ACCOUNT_STORAGE,
     async () => {
       const jobs = await readAddJobs()
       const remaining = jobs.filter((job) => !ids.has(job.accountId))
-      if (remaining.length === jobs.length) return []
-      await storage.set(keys.ADD_JOBS, remaining)
-      return jobs
-        .filter((job) => ids.has(job.accountId))
-        .map((job) => keys.ADD_SECRET_PREFIX + job.accountId)
+      if (remaining.length !== jobs.length)
+        await storage.set(keys.ADD_JOBS, remaining)
+      // A prior cleanup may have committed the queue but failed to clear the session.
+      await removeSessionStorageValues(
+        Array.from(ids, (id) => keys.ADD_SECRET_PREFIX + id),
+      )
     },
   )
-  if (removed.length) await removeSessionStorageValues(removed)
 }

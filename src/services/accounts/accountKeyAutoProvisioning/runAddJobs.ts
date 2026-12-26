@@ -1,3 +1,4 @@
+import { accountConfigStore } from "~/services/accounts/accountStorage/accountConfigStore"
 import { accountPresentation } from "~/services/accounts/accountStorage/accountPresentation"
 import { accountQueries } from "~/services/accounts/accountStorage/accountQueries"
 import { accountRequestIdentityFingerprint } from "~/services/accounts/identity/accountIdentity"
@@ -55,8 +56,13 @@ function updateAttempt(
 }
 
 /** Recheck the saved identity and provider permissions before every write. */
-async function currentAccount(job: AddJob) {
-  const account = await accountQueries.getAccountById(job.accountId)
+async function currentAccount(job: AddJob, locked = false) {
+  // The migrating reader can take the storage lock itself.
+  const account = locked
+    ? (await accountConfigStore.read()).accounts.find(
+        (item) => item.id === job.accountId,
+      )
+    : await accountQueries.getAccountById(job.accountId)
   if (
     !account ||
     account.disabled ||
@@ -74,17 +80,18 @@ async function currentAccount(job: AddJob) {
 
 /** Record the pending group only once the transport is ready to send its write. */
 async function admitWrite(job: AddJob, key: string) {
-  const eligible = await currentAccount(job)
-  const updated = await updateAttempt(job, (current) => {
-    if (!eligible)
-      return isAddJobActive(current)
-        ? { ...current, status: Status.Changed }
-        : undefined
-    return current.status === Status.Queued
-      ? { ...current, status: Status.Writing, pending: key }
-      : undefined
+  const updated = await updateAttempt(job, async (current) => {
+    if (current.status !== Status.Queued) return
+    if (!(await currentAccount(current, true)))
+      return { ...current, status: Status.Changed }
+    return {
+      ...current,
+      status: Status.Writing,
+      pending: key,
+      deliveryId: crypto.randomUUID(),
+    }
   })
-  if (!eligible || !updated)
+  if (!updated || updated.status !== Status.Writing)
     throw new AccountKeyResourceError(
       { code: Failure.Unavailable },
       Certainty.NotApplied,
@@ -98,6 +105,15 @@ type Delivery = {
 }
 
 const cacheKey = (job: AddJob) => keys.ADD_SECRET_PREFIX + job.accountId
+
+/** Only accept session data for this exact provider write. */
+async function retainedResponse(job: AddJob) {
+  if (!job.deliveryId) return
+  const key = cacheKey(job)
+  const cached = (await getSessionStorageValues(key))[key] as
+    { deliveryId: string; secret: CreatedRuntimeSecret } | undefined
+  return cached?.deliveryId === job.deliveryId ? cached.secret : undefined
+}
 
 /** Cache only an undelivered response. Never fall back to persistent job metadata for plaintext. */
 async function capture(
@@ -113,9 +129,14 @@ async function capture(
       unlinked: job.unlinked || result.status !== captures.Captured,
     }
   } catch {
-    const retained =
-      job.status === Status.Retry ||
-      (await setSessionStorageValues({ [cacheKey(job)]: secret }))
+    if (job.status === Status.Retry) return { status: Status.Temporary }
+    let retained = false
+    await updateAttempt(job, async (current) => {
+      if (current.status !== Status.Writing || !current.deliveryId) return
+      retained = await setSessionStorageValues({
+        [cacheKey(job)]: { deliveryId: current.deliveryId, secret },
+      })
+    })
     return { status: retained ? Status.Temporary : Status.Lost }
   }
 }
@@ -123,8 +144,7 @@ async function capture(
 /** Retry only the failed capture, using this browser session's response. */
 async function retryCapture(job: AddJob) {
   const key = cacheKey(job)
-  const secret = (await getSessionStorageValues(key))[key] as
-    CreatedRuntimeSecret | undefined
+  const secret = await retainedResponse(job)
   const result: Delivery = secret
     ? await capture(job, secret)
     : { status: Status.Lost }
@@ -167,15 +187,30 @@ async function run(job: AddJob) {
         ? {
             ...current,
             status,
-            ...(status === Status.Verified && { repairClaim: undefined }),
           }
         : undefined,
     )
+  if (job.status === Status.Writing) {
+    // If the session read fails, leave Writing intact until the next wake.
+    const response = await retainedResponse(job)
+    await updateAttempt(job, (current) => {
+      if (
+        current.status !== Status.Writing ||
+        current.deliveryId !== job.deliveryId
+      )
+        return
+      if (!response || !current.pending)
+        return { ...current, status: Status.Uncertain }
+      return {
+        ...current,
+        status: Status.Temporary,
+        completed: [...current.completed, current.pending],
+        pending: undefined,
+      }
+    })
+    return
+  }
   try {
-    if (job.status === Status.Writing) {
-      await finish(Status.Uncertain)
-      return
-    }
     const account = await currentAccount(job)
     if (!account) {
       // Unavailability proves neither coverage nor loss of a cached response.
@@ -199,11 +234,26 @@ async function run(job: AddJob) {
     })
     if (job.status === Status.Checking) {
       // Check only. A delayed inventory cannot disprove a previous dispatch.
-      await finish(
-        job.pending && plan.coveredKeys?.has(job.pending)
-          ? Status.Verified
-          : Status.Uncertain,
-      )
+      const pending = job.pending
+      if (!pending || !plan.coveredKeys?.has(pending)) {
+        await finish(Status.Uncertain)
+        return
+      }
+      await updateAttempt(job, (current) => {
+        if (current.status !== Status.Checking || current.pending !== pending)
+          return
+        const completed = [...current.completed, pending]
+        const remaining = plan.entries.some(
+          (entry) => !completed.includes(entry.key),
+        )
+        return {
+          ...current,
+          completed,
+          pending: undefined,
+          repairClaim: undefined,
+          status: remaining ? Status.Stopped : Status.Verified,
+        }
+      })
       return
     }
     const remaining = plan.entries.filter(
@@ -267,8 +317,7 @@ export async function resumeAddJobs() {
   await Promise.all(
     jobs.map(async (job) => {
       if (job.status === Status.Temporary) {
-        const key = cacheKey(job)
-        if (!(await getSessionStorageValues(key))[key])
+        if (!(await retainedResponse(job)))
           await updateAddJob(job.accountId, (current) =>
             current.status === Status.Temporary
               ? { ...current, status: Status.Lost }

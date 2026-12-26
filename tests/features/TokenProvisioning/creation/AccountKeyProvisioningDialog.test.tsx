@@ -254,6 +254,42 @@ describe("account list key provisioning notices", () => {
       }
     },
   )
+  it("keeps preparation alive when the account is filtered out", async () => {
+    const pending = createDeferred<any>()
+    prepare.mockReturnValue(pending.promise)
+    const job = buildAccountKeyAddJob(account.id, Status.Input)
+    job.identityFingerprint = await identity()
+    const storage = new Storage({ area: "local" })
+    await storage.set(keys.ADD_JOBS, [job])
+    try {
+      const list = (visible: boolean) => (
+        <ProvisioningNotices
+          accounts={[account]}
+          visibleIds={visible ? [account.id] : []}
+        >
+          {visible && <AccountProvisioningNotice account={account} />}
+        </ProvisioningNotices>
+      )
+      const { rerender } = render(list(true))
+      const button = await screen.findByRole("button", {
+        name: "keyManagement:provisioning.continue",
+      })
+      await waitFor(() => expect(button).toBeEnabled())
+      await userEvent.setup().click(button)
+      await waitFor(() => expect(prepare).toHaveBeenCalled())
+      const signal = prepare.mock.lastCall![2].signal
+      expect(signal.aborted).toBe(false)
+      rerender(list(false))
+      expect(signal.aborted).toBe(false)
+      await act(async () =>
+        pending.resolve({ coveredCount: 0, entries: [entry("first", true)] }),
+      )
+      expect(await screen.findByText("Accept input")).toBeVisible()
+    } finally {
+      await storage.remove(keys.ADD_JOBS)
+    }
+  })
+
   it.each(["success", "cancelled", "failed", "covered"] as const)(
     "settles the input notice for %s manual provisioning",
     async (outcome) => {

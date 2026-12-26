@@ -62,6 +62,7 @@ describe("background onSuspend temp-context cleanup", () => {
     onStartupListener = undefined
     onSuspendListener = undefined
     cleanupTempContextsOnSuspendMock = vi.fn().mockResolvedValue(undefined)
+    setupAddJobsMock.mockReset()
     applyActionClickBehaviorMock.mockReset().mockResolvedValue(undefined)
     getPreferencesMock.mockReset().mockResolvedValue({
       actionClickBehavior: "popup",

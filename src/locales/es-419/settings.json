@@ -139,7 +139,7 @@
   "autoProvisionKeyOnAccountAdd": {
     "description": "Prepara claves API al agregar una cuenta: una clave predeterminada o claves para todos los grupos disponibles.",
     "manualHint": "Para cuentas guardadas, usa Administración de claves → {{actionLabel}} para completar las claves faltantes de todos los grupos disponibles.",
-    "modeDescription": "El modo predeterminado crea una clave si no hay ninguna activa. Todos los grupos completa los grupos sin clave y usa el modo predeterminado si no hay grupos requeridos. Si faltan datos, continúa desde la lista de cuentas.",
+    "modeDescription": "El modo predeterminado crea una clave si no hay ninguna activa. En AIHubMix, si ya existe una clave, aunque esté inactiva, no se crea otra. Todos los grupos completa los grupos sin clave y usa el modo predeterminado si no hay grupos requeridos. Si faltan datos, continúa desde la lista de cuentas.",
     "modeLabel": "Alcance de la creación automática",
     "modes": {
       "allGroups": "Todos los grupos disponibles",

@@ -5,6 +5,7 @@ import { Storage } from "@plasmohq/storage"
 import { SITE_TYPES } from "~/constants/siteType"
 import {
   actOnAddJob,
+  forgetAddJobs,
   readAddJobs,
   updateAddJob,
 } from "~/services/accounts/accountKeyAutoProvisioning/addJobs"
@@ -146,6 +147,141 @@ describe("adding an account with background key creation", () => {
     }))
     await background.release()
     expect(await readAddJobs()).toEqual([replacement])
+  })
+
+  it("settles direct input on a confirmed response", async () => {
+    const id = await add()
+    const account = (await accountQueries.getAccountById(id))!
+    const job = await updateAddJob(id, (current) => ({
+      ...current,
+      status: Status.Input,
+    }))
+    const guard = await checkAddJobBeforeRepair(account, job!)
+    await guard.run(async () => {
+      await guard.beforeMutationDispatch!()
+      expect((await readAddJobs())[0]).toMatchObject({
+        status: Status.Uncertain,
+        pending: "first",
+      })
+    }, "first")
+    expect((await readAddJobs())[0]).toMatchObject({
+      status: Status.Input,
+      completed: ["first"],
+    })
+  })
+
+  it("keeps direct submissions pending when a response is lost", async () => {
+    const id = await add()
+    const account = (await accountQueries.getAccountById(id))!
+    const job = await updateAddJob(id, (current) => ({
+      ...current,
+      status: Status.Input,
+    }))
+    const guard = await checkAddJobBeforeRepair(account, job!)
+    await expect(
+      guard.run(async () => {
+        await guard.beforeMutationDispatch!()
+        throw new Error("lost response")
+      }, "first"),
+    ).rejects.toThrow("lost response")
+    expect((await readAddJobs())[0]).toMatchObject({
+      status: Status.Uncertain,
+      pending: "first",
+    })
+    await expect(checkAddJobBeforeRepair(account, job!)).rejects.toThrow()
+  })
+
+  it("offers Continue for missing groups after confirming a pending group", async () => {
+    await checkDuringRepair(false)
+    const create = vi.fn()
+    prepare.mockResolvedValue({
+      coveredCount: 1,
+      coveredKeys: new Set(["second"]),
+      entries: [{ key: "third", label: "third", create }],
+    })
+    await resumeAddJobs()
+    const [job] = await readAddJobs()
+    expect(job).toMatchObject({
+      status: Status.Stopped,
+      completed: ["first", "second"],
+    })
+    expect(job?.pending).toBeUndefined()
+    expect(create).not.toHaveBeenCalled()
+    create.mockResolvedValue({})
+    await actOnAddJob(job!, Action.Continue)
+    await resumeAddJobs()
+    expect(create).toHaveBeenCalledOnce()
+  })
+
+  it("retries session cleanup after removing the job", async () => {
+    const id = await add()
+    const key = keys.ADD_SECRET_PREFIX + id
+    await browserStorage.setSessionStorageValues({ [key]: oneTime(id) })
+    vi.spyOn(
+      browserStorage,
+      "removeSessionStorageValues",
+    ).mockRejectedValueOnce(new Error("busy"))
+    await expect(forgetAddJobs(new Set([id]))).rejects.toThrow("busy")
+    await forgetAddJobs(new Set([id]))
+    expect(
+      (await browserStorage.getSessionStorageValues(key))[key],
+    ).toBeUndefined()
+  })
+
+  it("does not cache a late response after deletion", async () => {
+    const id = await add()
+    const key = keys.ADD_SECRET_PREFIX + id
+    vi.spyOn(
+      apiCredentialProfilesStorage,
+      "captureProfile",
+    ).mockImplementationOnce(async () => {
+      await forgetAddJobs(new Set([id]))
+      throw new Error("storage full")
+    })
+    prepare.mockResolvedValue({
+      coveredCount: 0,
+      entries: [
+        {
+          key: "first",
+          label: "first",
+          create: vi.fn().mockResolvedValue({ createdSecret: oneTime(id) }),
+        },
+      ],
+    })
+    await resumeAddJobs()
+    expect(await readAddJobs()).toEqual([])
+    expect(
+      (await browserStorage.getSessionStorageValues(key))[key],
+    ).toBeUndefined()
+  })
+
+  it("recovers a retained response if interrupted before marking Temporary", async () => {
+    const id = await add()
+    vi.spyOn(
+      apiCredentialProfilesStorage,
+      "captureProfile",
+    ).mockRejectedValueOnce(new Error("full"))
+    let snapshot: Awaited<ReturnType<typeof readAddJobs>> = []
+    const create = vi.fn(async () => {
+      snapshot = await readAddJobs()
+      return { createdSecret: oneTime(id), ref: null, facts: null }
+    })
+    prepare.mockResolvedValue({
+      coveredCount: 0,
+      entries: [{ key: "first", label: "first", create }],
+    })
+    await resumeAddJobs()
+    await storage.set(keys.ADD_JOBS, snapshot)
+    await resumeAddJobs()
+    const [job] = await readAddJobs()
+    expect(job).toMatchObject({
+      status: Status.Temporary,
+      completed: ["first"],
+    })
+    await actOnAddJob(job!, Action.RetryCapture)
+    await resumeAddJobs()
+    expect((await readAddJobs())[0]?.profileIds).toHaveLength(1)
+    expect(create).toHaveBeenCalledOnce()
   })
 
   it("preserves verified coverage when non-delivery arrives later", async () => {
@@ -321,6 +457,27 @@ describe("adding an account with background key creation", () => {
     }
     expect(prepare).not.toHaveBeenCalled()
   })
+  it("rejects an admission when disable wins the storage lock after the final lookup", async () => {
+    const id = await add()
+    const create = vi.fn().mockResolvedValue({})
+    prepare.mockImplementation(async () => {
+      const saved = await accountQueries.getAccountById(id)
+      vi.spyOn(accountQueries, "getAccountById").mockImplementationOnce(
+        async () => {
+          await accountMutations.setAccountDisabled(id, true)
+          return saved
+        },
+      )
+      return {
+        coveredCount: 0,
+        entries: [{ key: "first", label: "first", create }],
+      }
+    })
+    await resumeAddJobs()
+    expect(create).not.toHaveBeenCalled()
+    expect((await readAddJobs())[0]?.status).toBe(Status.Changed)
+  })
+
   it("rechecks account eligibility immediately before writing", async () => {
     const id = await add()
     const create = vi.fn()

@@ -38,7 +38,10 @@ import {
 } from "~/types/accountKeyAutoProvisioning"
 import { openApiCredentialProfilesPage, openKeysPage } from "~/utils/navigation"
 
-const Jobs = createContext<ReadonlyMap<string, AddJob>>(new Map())
+const Jobs = createContext<{
+  jobs: ReadonlyMap<string, AddJob>
+  open: ReturnType<typeof useAccountKeyProvisioning>["open"]
+} | null>(null)
 
 /** Ignore late reads and wake the background at most once per mounted list. */
 function useProvisioningJobs() {
@@ -92,8 +95,9 @@ export function ProvisioningNotices({
   children: ReactNode
 }) {
   const jobs = useProvisioningJobs()
+  const manual = useAccountKeyProvisioning()
   return (
-    <Jobs.Provider value={jobs}>
+    <Jobs.Provider value={{ jobs, open: manual.open }}>
       {jobs.size > 0 &&
         accounts
           .filter(
@@ -106,6 +110,7 @@ export function ProvisioningNotices({
             </div>
           ))}
       {children}
+      {manual.dialog}
     </Jobs.Provider>
   )
 }
@@ -118,7 +123,7 @@ export function AccountProvisioningNotice({
   account: DisplaySiteData
   hiddenByFilter?: boolean
 }) {
-  const job = useContext(Jobs).get(account.id)
+  const job = useContext(Jobs)?.jobs.get(account.id)
   return job ? (
     <JobNotice account={account} job={job} hiddenByFilter={hiddenByFilter} />
   ) : null
@@ -211,7 +216,7 @@ function JobNotice({
     "keyManagement",
     "common",
   ])
-  const manual = useAccountKeyProvisioning()
+  const manual = useContext(Jobs)!
   const active = isAddJobActive(job)
   const saved = job.status === Status.Saved
   const hasProfiles = job.profileIds.length > 0
@@ -270,97 +275,92 @@ function JobNotice({
   const blocked = !identityMatches || !!hint
   const success = saved && !job.unlinked
   return (
-    <>
-      <Notice
-        size="sm"
-        tone={active ? "info" : success ? "success" : "warning"}
-        className="mt-2 scroll-my-2"
-        data-provisioning-status={job.status}
-        data-provisioning-blocked={blocked || undefined}
-        icon={
-          active ? (
-            <LoaderCircle className="size-4 text-primary motion-safe:animate-spin" />
-          ) : success ? (
-            <CircleCheck className="size-4 text-success" />
-          ) : (
-            <Info className="size-4 text-warning-text" />
-          )
-        }
-        description={
-          <span className="min-w-0 break-words">
-            {hiddenByFilter && <strong>{account.name} · </strong>}
-            <JobMessage job={job} />
-            {hint && (
-              <span className="block font-medium text-foreground">{hint}</span>
-            )}{" "}
-            {hasProfiles &&
-              (job.unlinked
-                ? t("backgroundKeys.unlinked")
-                : t("backgroundKeys.stored"))}
-          </span>
-        }
-        actionsLayout="inline"
-        actions={
-          <>
-            {hasProfiles && (
+    <Notice
+      size="sm"
+      tone={active ? "info" : success ? "success" : "warning"}
+      className="mt-2 scroll-my-2"
+      data-provisioning-status={job.status}
+      data-provisioning-blocked={blocked || undefined}
+      icon={
+        active ? (
+          <LoaderCircle className="size-4 text-primary motion-safe:animate-spin" />
+        ) : success ? (
+          <CircleCheck className="size-4 text-success" />
+        ) : (
+          <Info className="size-4 text-warning-text" />
+        )
+      }
+      description={
+        <span className="min-w-0 break-words">
+          {hiddenByFilter && <strong>{account.name} · </strong>}
+          <JobMessage job={job} />
+          {hint && (
+            <span className="block font-medium text-foreground">{hint}</span>
+          )}{" "}
+          {hasProfiles &&
+            (job.unlinked
+              ? t("backgroundKeys.unlinked")
+              : t("backgroundKeys.stored"))}
+        </span>
+      }
+      actionsLayout="inline"
+      actions={
+        <>
+          {hasProfiles && (
+            <Button
+              size="xs"
+              variant="link"
+              onClick={() =>
+                void openApiCredentialProfilesPage({
+                  profileId:
+                    job.profileIds.length === 1 ? job.profileIds[0] : undefined,
+                })
+              }
+            >
+              {t("keyManagement:actions.openApiProfiles")}
+            </Button>
+          )}
+          {(job.status === Status.Queued || job.status === Status.Writing) &&
+            !job.stopRequested && (
               <Button
                 size="xs"
-                variant="link"
-                onClick={() =>
-                  void openApiCredentialProfilesPage({
-                    profileId:
-                      job.profileIds.length === 1
-                        ? job.profileIds[0]
-                        : undefined,
-                  })
-                }
+                variant="outline"
+                onClick={() => act(Action.Stop)}
               >
-                {t("keyManagement:actions.openApiProfiles")}
+                {t("backgroundKeys.stop")}
               </Button>
             )}
-            {(job.status === Status.Queued || job.status === Status.Writing) &&
-              !job.stopRequested && (
-                <Button
-                  size="xs"
-                  variant="outline"
-                  onClick={() => act(Action.Stop)}
-                >
-                  {t("backgroundKeys.stop")}
-                </Button>
-              )}
-            {action && (
-              <Button
-                size="xs"
-                variant="link"
-                disabled={blocked}
-                onClick={action.run}
-              >
-                {action.label}
-              </Button>
-            )}
-            {!active && (!saved || !hasProfiles) && (
-              <Button
-                size="xs"
-                variant="link"
-                onClick={() => void openKeysPage(account.id)}
-              >
-                {t("account:actions.keyManagement")}
-              </Button>
-            )}
-            {canDismissAddJob(job) && (
-              <IconButton
-                variant="ghost"
-                size="xs"
-                aria-label={t("common:actions.close")}
-                onClick={() => act(Action.Dismiss)}
-              >
-                <X className="size-3.5" />
-              </IconButton>
-            )}
-          </>
-        }
-      />
-      {manual.dialog}
-    </>
+          {action && (
+            <Button
+              size="xs"
+              variant="link"
+              disabled={blocked}
+              onClick={action.run}
+            >
+              {action.label}
+            </Button>
+          )}
+          {!active && (!saved || !hasProfiles) && (
+            <Button
+              size="xs"
+              variant="link"
+              onClick={() => void openKeysPage(account.id)}
+            >
+              {t("account:actions.keyManagement")}
+            </Button>
+          )}
+          {canDismissAddJob(job) && (
+            <IconButton
+              variant="ghost"
+              size="xs"
+              aria-label={t("common:actions.close")}
+              onClick={() => act(Action.Dismiss)}
+            >
+              <X className="size-3.5" />
+            </IconButton>
+          )}
+        </>
+      }
+    />
   )
 }
