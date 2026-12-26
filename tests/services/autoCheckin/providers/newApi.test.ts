@@ -305,6 +305,13 @@ describe("newApiProvider", () => {
         ).toBe(verify)
       },
     )
+    it("leaves eligibility unknown for an empty calendar response", async () => {
+      vi.mocked(newApiFamilyRequests.data).mockResolvedValueOnce(null)
+      expect(await detect()).toMatchObject({
+        outcome: "unknown",
+        reason: "invalid_response",
+      })
+    })
     it.each(Object.keys(locked))("rejects a non-boolean %s", async (field) => {
       vi.mocked(newApiFamilyRequests.data).mockResolvedValueOnce({
         ...locked,
@@ -352,6 +359,26 @@ describe("newApiProvider", () => {
       expect(resolveAccountSiteRouteUrl).not.toHaveBeenCalled()
       expect(newApiFamilyRequests.envelope).not.toHaveBeenCalled()
       expect(tempWindowTriggerCheckinPageAction).not.toHaveBeenCalled()
+    })
+
+    it("falls back to the site when no check-in page can be resolved", async () => {
+      vi.mocked(newApiFamilyRequests.data).mockResolvedValueOnce(eligible)
+      vi.mocked(resolveAccountSiteRouteUrl).mockResolvedValueOnce(null)
+      expect(
+        await executeSelectedCheckIn({
+          account,
+          globalAutomaticExecutionEnabled: true,
+          context: DEFAULT_PROVIDER_CONTEXT,
+        }),
+      ).toMatchObject({
+        kind: "executed",
+        result: {
+          reasonCode: "manual_verification_required",
+          messageParams: { checkInUrl: STELLAISLE_ORIGIN },
+        },
+        retryable: false,
+      })
+      expect(newApiFamilyRequests.envelope).not.toHaveBeenCalled()
     })
 
     it("keeps an overridden route read-only and hands off only with complete site status", async () => {
