@@ -360,12 +360,16 @@ describe("useAccountDialog save and auto-config flows", () => {
     expect(toast.success).toHaveBeenCalled()
   })
 
-  it("saves APIONE with its personal balance without a second post-save read", async () => {
+  it("requests background key creation for opted-in APIONE adds without a second wallet read", async () => {
+    mockAutoProvisionKeyOnAccountAdd(true)
     await saveApione()
     expect(mockValidateAndSaveAccount).toHaveBeenCalledWith(
       expect.objectContaining({
         siteType: SITE_TYPES.APIONE,
-        options: expect.objectContaining({ deferDataRefresh: false }),
+        options: expect.objectContaining({
+          deferDataRefresh: false,
+          backgroundProvisioning: ACCOUNT_KEY_AUTO_PROVISION_MODES.Default,
+        }),
       }),
     )
     expect(accountStorage.refreshAccount).not.toHaveBeenCalled()

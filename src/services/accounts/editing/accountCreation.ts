@@ -38,7 +38,7 @@ import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
 import { userPreferences } from "~/services/preferences/userPreferences"
-import { SiteHealthStatus, type SiteAccount } from "~/types"
+import { SiteHealthStatus } from "~/types"
 import type { AccountSaveResponse } from "~/types/serviceResponse"
 import { getErrorMessage } from "~/utils/core/error"
 import { t } from "~/utils/i18n/core"
@@ -204,11 +204,36 @@ export async function validateAndSaveAccount(
     Date.now(),
   )
 
+  // Immediate wallet reads and configuration-only saves must honor the same
+  // background job request as deferred saves, without creating a second key.
+  type NewAccount = Parameters<typeof accountMutations.addAccount>[0]
+  const persistAccount = async (accountData: NewAccount) => {
+    if (
+      shouldAutoProvisionKeyOnAccountAdd &&
+      !options.skipAutoProvisionKeyOnAccountAdd &&
+      options.backgroundProvisioning
+    ) {
+      return accountMutations.addAccountWithProvisioning(
+        accountData,
+        options.backgroundProvisioning,
+        loginProviderGuard,
+      )
+    }
+    const accountId = await accountMutations.addAccount(accountData, {
+      guard: loginProviderGuard,
+    })
+    if (!options.skipAutoProvisionKeyOnAccountAdd) {
+      void autoProvisionKeyOnAccountAdd(
+        accountId,
+        shouldAutoProvisionKeyOnAccountAdd,
+        autoProvisionKeyOnAccountAddMode,
+      )
+    }
+    return { accountId }
+  }
+
   if (options.deferDataRefresh === true) {
-    const accountData: Omit<
-      SiteAccount,
-      "id" | "created_at" | "updated_at" | "user_updated_at"
-    > = {
+    const accountData: NewAccount = {
       ...fields,
       disabled: false,
       checkIn: checkInConfig,
@@ -224,21 +249,7 @@ export async function validateAndSaveAccount(
     }
 
     try {
-      const backgroundMode =
-        shouldAutoProvisionKeyOnAccountAdd &&
-        !options.skipAutoProvisionKeyOnAccountAdd &&
-        options.backgroundProvisioning
-      const saved = backgroundMode
-        ? await accountMutations.addAccountWithProvisioning(
-            accountData,
-            backgroundMode,
-            loginProviderGuard,
-          )
-        : {
-            accountId: await accountMutations.addAccount(accountData, {
-              guard: loginProviderGuard,
-            }),
-          }
+      const saved = await persistAccount(accountData)
       const { accountId } = saved
       logger.info(
         "Account saved before deferred data refresh",
@@ -255,14 +266,6 @@ export async function validateAndSaveAccount(
           },
         ),
       )
-      if (!options.skipAutoProvisionKeyOnAccountAdd && !backgroundMode) {
-        void autoProvisionKeyOnAccountAdd(
-          accountId,
-          shouldAutoProvisionKeyOnAccountAdd,
-          autoProvisionKeyOnAccountAddMode,
-        )
-      }
-
       return {
         success: true,
         message: t("messages:toast.success.accountSaveSuccess"),
@@ -321,10 +324,7 @@ export async function validateAndSaveAccount(
       },
     )
     const capturedAt = Date.now()
-    const accountData: Omit<
-      SiteAccount,
-      "id" | "created_at" | "updated_at" | "user_updated_at"
-    > = {
+    const accountData: NewAccount = {
       ...fields,
       health: { status: SiteHealthStatus.Healthy }, // 成功获取数据说明状态正常
       disabled: false,
@@ -359,9 +359,8 @@ export async function validateAndSaveAccount(
       last_sync_time: capturedAt,
     }
 
-    const accountId = await accountMutations.addAccount(accountData, {
-      guard: loginProviderGuard,
-    })
+    const saved = await persistAccount(accountData)
+    const { accountId } = saved
     logger.info(
       "Account saved with data refresh",
       getAccountOperationLogDetails(
@@ -377,18 +376,10 @@ export async function validateAndSaveAccount(
         },
       ),
     )
-    if (!options.skipAutoProvisionKeyOnAccountAdd) {
-      void autoProvisionKeyOnAccountAdd(
-        accountId,
-        shouldAutoProvisionKeyOnAccountAdd,
-        autoProvisionKeyOnAccountAddMode,
-      )
-    }
-
     return {
       success: true,
       message: t("messages:toast.success.accountSaveSuccess"),
-      accountId,
+      ...saved,
       feedbackLevel: ACCOUNT_SAVE_FEEDBACK_LEVELS.Success,
     }
   } catch (error) {
@@ -406,10 +397,7 @@ export async function validateAndSaveAccount(
       }),
     )
 
-    const partialAccountData: Omit<
-      SiteAccount,
-      "id" | "created_at" | "updated_at" | "user_updated_at"
-    > = {
+    const partialAccountData: NewAccount = {
       ...fields,
       disabled: false,
       checkIn: checkInConfig,
@@ -429,9 +417,8 @@ export async function validateAndSaveAccount(
 
     // Try to save partial account data
     try {
-      const accountId = await accountMutations.addAccount(partialAccountData, {
-        guard: loginProviderGuard,
-      })
+      const saved = await persistAccount(partialAccountData)
+      const { accountId } = saved
       logger.warn(
         "Account saved without data refresh",
         getAccountOperationLogDetails(
@@ -448,18 +435,10 @@ export async function validateAndSaveAccount(
         ),
       )
 
-      if (!options.skipAutoProvisionKeyOnAccountAdd) {
-        void autoProvisionKeyOnAccountAdd(
-          accountId,
-          shouldAutoProvisionKeyOnAccountAdd,
-          autoProvisionKeyOnAccountAddMode,
-        )
-      }
-
       return {
         success: true,
         message: t("messages:warnings.accountSavedWithoutDataRefresh"),
-        accountId,
+        ...saved,
         feedbackLevel: ACCOUNT_SAVE_FEEDBACK_LEVELS.Warning,
       }
     } catch (saveError) {

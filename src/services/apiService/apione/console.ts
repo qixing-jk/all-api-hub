@@ -96,7 +96,9 @@ async function readConsole(config: typeof consoleRead) {
 }
 
 /** Open a fresh inactive tab so the user’s existing workspace stays untouched. */
-async function loadConsole() {
+export async function withApioneConsole<T>(
+  read: (tabId: number) => Promise<T>,
+) {
   const tab = await createTab(APIONE_ORIGIN + APIONE_WALLET_PATH, false)
   if (tab?.id === undefined) throw new ApiError("APIONE console unavailable")
   try {
@@ -113,7 +115,7 @@ async function loadConsole() {
       if (Date.now() >= until) throw new ApiError("APIONE console unavailable")
       await new Promise((resolve) => setTimeout(resolve, 100))
     }
-    return await executeIsolatedFunction(tab.id, readConsole, [consoleRead])
+    return await read(tab.id)
   } finally {
     await removeTab(tab.id).catch(() => undefined)
   }
@@ -125,7 +127,9 @@ export async function fetchApioneWallet(
 ) {
   if (new URL(request.baseUrl).origin !== APIONE_ORIGIN)
     throw new ApiError("Invalid APIONE console origin")
-  const view = await loadConsole()
+  const view = await withApioneConsole((id) =>
+    executeIsolatedFunction(id, readConsole, [consoleRead]),
+  )
   if (
     view === consoleRead.login ||
     (view &&

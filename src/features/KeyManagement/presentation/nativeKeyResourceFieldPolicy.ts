@@ -5,7 +5,7 @@ import { ACCOUNT_KEY_AUTOMATIC_NAME_KINDS } from "~/features/KeyManagement/prese
 import { defineResourceEditorFieldPolicy } from "~/features/ResourceEditor/model/resourceFieldPolicy"
 import { ACCOUNT_KEY_RESOURCE_EDIT_ACTIONS as editActions } from "~/services/apiAdapters/contracts/accountKeyResource"
 import type { AccountKeyResourceEditAction } from "~/services/apiAdapters/contracts/accountKeyResource"
-import { type ResourceFieldDescriptor } from "~/services/apiAdapters/contracts/resourceNative"
+import type { ResourceFieldDescriptor } from "~/services/apiAdapters/contracts/resourceNative"
 
 import type {
   AccountKeyResourceFieldConfiguration,
@@ -13,6 +13,7 @@ import type {
 } from "./accountKeyResourceEditorPresentation"
 import { buildAiHubMixFields } from "./aiHubMixKeyResourceFieldPolicy"
 import { buildAimlApiFields } from "./aimlApiKeyResourceFieldPolicy"
+import { buildApioneFields } from "./apioneKeyResourceFieldPolicy"
 import { buildBananaRouterKeyFields } from "./bananaRouterKeyResourceFieldPolicy"
 import { buildCubenceFields } from "./cubenceKeyResourceFieldPolicy"
 import { getDahlKeyResourceEditorPresentation } from "./dahlKeyResourceEditorPresentation"
@@ -73,6 +74,7 @@ const resolveSiteFields = (
       fields: [],
       automaticName: { kind: ACCOUNT_KEY_AUTOMATIC_NAME_KINDS.Fixed } as const,
     }),
+    [editorKinds.Apione]: () => buildApioneFields(mode, descriptors),
     [editorKinds.Emrank]: () => buildEmRankFields(mode),
     [editorKinds.VercelAiGateway]: () =>
       buildVercelAiGatewayFields(descriptors),

@@ -7,16 +7,26 @@ import {
   fetchAccountData,
   fetchApioneUserInfo,
 } from "~/services/apiService/apione"
+import {
+  fetchAnnouncements,
+  fetchInviteLink,
+} from "~/services/apiService/apione/surfaces"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
 import { AuthTypeEnum, SiteHealthStatus } from "~/types"
 import { t } from "~/utils/i18n/core"
 
 import { resolveStaticAccountRoutePath } from "../accountRoutes"
+import { apioneKeyResources } from "./keyResources"
+import { apioneModelPricing } from "./modelCatalog"
 
 export const apioneCapabilities: SiteTypeCapabilities = {
   siteType: SITE_TYPES.APIONE,
   family: ACCOUNT_SITE_ADAPTER_FAMILIES.Apione,
+  site: { announcements: { fetch: fetchAnnouncements } },
   account: {
+    inviteLink: { fetchInviteLink },
+    modelPricing: apioneModelPricing,
+    keyResourceManagement: apioneKeyResources,
     usageHistory: {
       // No APIONE event history adapter. Never fall through to New API logs.
       fetchPage: async () => {

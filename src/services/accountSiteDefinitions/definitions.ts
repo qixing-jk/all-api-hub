@@ -93,6 +93,7 @@ import {
   APIONE_BILLING_PATH,
   APIONE_DISPLAY_NAME,
   APIONE_HOSTNAMES,
+  APIONE_MODELS_PATH,
   APIONE_ORIGIN,
   APIYI_HOSTNAME,
   BANANAROUTER_API_BASE_URL,
@@ -613,7 +614,7 @@ const ACCOUNT_SITE_DEFINITIONS = [
         loginPath: APIONE_BILLING_PATH,
         usagePath: "/zh/app/usage",
         adminCredentialsPath: "/zh/app/api-keys",
-        pricingPath: "/zh/models",
+        pricingPath: APIONE_MODELS_PATH,
         checkInPath: null,
         accessTokenPath: null,
         redeemPath: null,
@@ -639,6 +640,10 @@ const ACCOUNT_SITE_DEFINITIONS = [
         displayCapabilitiesSource:
           ACCOUNT_SITE_MODEL_LIST_DISPLAY_CAPABILITY_SOURCES.Profile,
         groupSemantics: ACCOUNT_SITE_MODEL_LIST_GROUP_SEMANTICS.NOT_APPLICABLE,
+      },
+      createdToken: {
+        secretHandling:
+          ACCOUNT_SITE_CREATED_TOKEN_SECRET_HANDLING.OneTimeSecretDialog,
       },
       urls: {
         recognizedHostnames: APIONE_HOSTNAMES,

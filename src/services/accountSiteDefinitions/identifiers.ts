@@ -348,6 +348,7 @@ export const KRILL_API_BASE_URL = "https://api.krill-ai.net/v1"
 
 export const APIONE_DISPLAY_NAME = "APIONE"
 export const APIONE_API_BASE_URL = "https://api.apione.ai/v1"
+export const APIONE_MODELS_PATH = "/zh/models"
 export const APIONE_BILLING_PATH = "/zh/app/billing"
 export const APIONE_ORIGIN = "https://apione.ai"
 export const APIONE_HOSTNAMES = ["apione.ai"] as const

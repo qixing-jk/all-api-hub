@@ -263,6 +263,8 @@ export type AccountKeyDisplayFact =
   | {
       readonly fieldId: string
       readonly kind: typeof ACCOUNT_KEY_DISPLAY_FACT_KINDS.Expiry
+      /** Idle period awaiting first use, before an absolute deadline exists. */
+      readonly idleDays?: number
       readonly timestampMs:
         number | typeof ACCOUNT_KEY_EXPIRY_STATES.Never | null
     }
