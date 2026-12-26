@@ -248,6 +248,7 @@ it("merges against edits, deletion, disablement, supersession and a failed site 
     await accountMutations.beginBalanceRefresh("four", current!)
   } finally {
     release.resolve()
+    await batch.catch(() => undefined)
   }
   expect(await batch).toMatchObject({
     success: 3,
@@ -300,7 +301,7 @@ it("skips a late refresh when disablement already queued behind another reservat
   ])
   const reservations = vi.spyOn(accountMutations, "beginBalanceRefresh")
   const batch = accountRefresh.refreshAllAccounts(true)
-  let disabled: Promise<boolean>
+  let disabled: Promise<boolean> | undefined
   try {
     await vi.waitFor(() => expect(reservations).toHaveBeenCalledTimes(1))
     disabled = accountMutations.setAccountDisabled("late", true)
@@ -309,9 +310,10 @@ it("skips a late refresh when disablement already queued behind another reservat
   } finally {
     late.resolve()
     store.resolve()
-    await held
+    await Promise.allSettled([held, batch, disabled])
     reservations.mockRestore()
   }
+  await held
   expect(await disabled).toBe(true)
   const result = await batch
   expect(refresh.mock.calls.map(([request]) => request.accountId)).toEqual([
