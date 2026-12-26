@@ -326,6 +326,37 @@ describe("AccountDialog AccountForm", () => {
     ).toBeInTheDocument()
   })
 
+  it("omits login guidance when login is not available for the current authentication mode", () => {
+    const props = createProps()
+    props.siteUrl = "https://anyrouter.top"
+    props.draft.siteType = SITE_TYPES.ANYROUTER
+    props.draft.authType = AuthTypeEnum.AccessToken
+    props.draft.checkIn = createCheckIn({ siteType: SITE_TYPES.ANYROUTER })
+
+    render(<AccountForm {...withSitePolicy(props)} />)
+
+    expect(
+      screen.queryByRole("combobox", { name: "accountDialog:login.method" }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.accountFormSectionLogin),
+    ).not.toBeInTheDocument()
+  })
+
+  it("omits guidance when account login has no current purpose", () => {
+    const props = createProps()
+    props.draft.login = undefined
+
+    render(<AccountForm {...withSitePolicy(props)} />)
+
+    expect(
+      screen.queryByRole("combobox", { name: "accountDialog:login.method" }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.accountFormSectionLogin),
+    ).not.toBeInTheDocument()
+  })
+
   it("propagates auth type changes from the grouped auth section", async () => {
     const user = userEvent.setup()
     const props = createProps()

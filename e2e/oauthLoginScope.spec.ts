@@ -13,6 +13,7 @@ import {
   createStoredAccount,
   forceExtensionLanguage,
   installExtensionPageGuards,
+  seedAutoCheckinStatus,
   seedStoredAccounts,
   seedUserPreferences,
   stubLlmMetadataIndex,
@@ -171,17 +172,24 @@ test("OAuth selection follows destination origin and verified mirrors", async ({
       })
     }
     await method.click()
-    const linuxDo = page.getByRole("option", { name: "Linux DO", exact: true })
+    const linuxDo = page.getByRole("option", {
+      name: /^Linux DO(?: \(used by .+\))?$/,
+    })
+    const owner =
+      scenario.id === "mirror" ? "AgentRouter owner" : "Recovery owner"
+    const ownerAction = section.getByRole("button", {
+      name: `Edit ${owner} (Linux DO)`,
+      exact: true,
+      includeHidden: true,
+    })
     if (scenario.conflict) {
+      await expect(linuxDo).toHaveText(`Linux DO (used by ${owner})`)
       await expect(linuxDo).toHaveAttribute("aria-disabled", "true")
-      await expect(
-        section.getByText(/already used for automatic login/),
-      ).toBeVisible()
+      await expect(ownerAction).toBeVisible()
     } else {
-      await expect(linuxDo).not.toHaveAttribute("aria-disabled", "true")
-      await expect(
-        section.getByText(/already used for automatic login/),
-      ).toHaveCount(0)
+      await expect(linuxDo).toHaveText("Linux DO")
+      await expect(linuxDo).toBeEnabled()
+      await expect(ownerAction).toHaveCount(0)
     }
     await captureVisualViews({
       page,
@@ -194,10 +202,9 @@ test("OAuth selection follows destination origin and verified mirrors", async ({
       await page.keyboard.press("Escape")
       await section.getByRole("switch").click()
       await method.click()
-      await expect(linuxDo).not.toHaveAttribute("aria-disabled", "true")
-      await expect(
-        section.getByText(/already used for automatic login/),
-      ).toHaveCount(0)
+      await expect(linuxDo).toHaveText("Linux DO")
+      await expect(linuxDo).toBeEnabled()
+      await expect(ownerAction).toHaveCount(0)
       await captureVisualViews({
         page,
         ready: linuxDo,
@@ -238,4 +245,99 @@ test("OAuth selection follows destination origin and verified mirrors", async ({
     }
     await expect(dialog).toBeHidden()
   }
+})
+
+// Synthetic failures belong in the disposable browser, never the shared CDP profile.
+test("saved login failure links to the selector and explains the evidence", async ({
+  context,
+  page,
+  extensionId,
+  extensionDir,
+}) => {
+  await stubLlmMetadataIndex(context, { rejectUnmatchedRequests: true })
+  installExtensionPageGuards(page)
+  await forceExtensionLanguage(page, "en")
+  const worker = await getServiceWorker(context)
+  await seedUserPreferences(worker, {
+    preferencesVersion: DEFAULT_PREFERENCES.preferencesVersion,
+    openChangelogOnUpdate: false,
+    autoCheckin: {
+      ...DEFAULT_PREFERENCES.autoCheckin!,
+      globalEnabled: false,
+      pretriggerDailyOnUiOpen: false,
+    },
+  })
+  const siteUrl = "https://agentrouter.org"
+  await stubNewApiSiteRoutes(context, {
+    baseUrl: siteUrl,
+    userId: 17,
+    systemName: "New API",
+  })
+  const methodId = AUTO_CHECKIN_METHOD_IDS.AgentRouterLoginCheckIn
+  const account = createStoredAccount({
+    id: "guidance-result",
+    site_name: "Login guidance",
+    site_url: siteUrl,
+    site_type: SITE_TYPES.NEW_API,
+    authType: AuthTypeEnum.Cookie,
+    account_info: { id: "17" },
+    login: { methodId: "linuxdo" },
+    checkIn: {
+      automaticExecutionEnabled: false,
+      selection: { mode: "manual", methodId },
+      methodKnowledge: {
+        methods: {
+          [methodId]: {
+            detection: {
+              outcome: "matched",
+              evidence: { source: "probe", observedAt: Date.now() },
+            },
+          },
+        },
+      },
+    },
+  })
+  await seedStoredAccounts(worker, [account])
+  await seedAutoCheckinStatus(worker, {
+    perAccount: {
+      [account.id]: {
+        accountId: account.id,
+        accountName: account.site_name,
+        status: "failed",
+        reasonCode: "authentication_required",
+        rawMessage: "Synthetic acceptance result",
+        timestamp: Date.now(),
+      },
+    },
+  })
+  await page.goto(
+    `chrome-extension://${extensionId}/${OPTIONS_PAGE_PATH}#account`,
+  )
+  await waitForExtensionRoot(page)
+  const row = page.getByTestId(getAccountManagementListItemTestId(account.id))
+  await row.hover()
+  await row.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.rowEditButton).click()
+  const section = page
+    .getByRole("dialog")
+    .getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.accountFormSectionLogin)
+  await expect(
+    section.getByText("Synthetic acceptance result", { exact: true }),
+  ).toBeVisible()
+  await section
+    .getByRole("button", { name: "Change login", exact: true })
+    .click()
+  await expect(
+    section.getByRole("combobox", { name: "Login method" }),
+  ).toBeFocused()
+  await section.getByRole("button", { name: "View details" }).click()
+  await expect(
+    section.getByText(/Only an observed login verifies the account/),
+  ).toBeVisible()
+  await captureVisualViews({
+    page,
+    ready: section,
+    captureTarget: section,
+    id: "saved-login-failure",
+    extensionDir,
+  })
 })

@@ -34,8 +34,11 @@ import type { LoginProviderClaimConflict } from "~/services/accountLogin/provide
 import type { AccountSiteType } from "~/services/accountSiteDefinitions"
 import type { AuthTypeEnum } from "~/types"
 import type { AccountLoginConfiguration } from "~/types/accountLogin"
+import type { CheckinAccountResult } from "~/types/autoCheckin"
+import type { LoginProviderEvidence } from "~/types/loginProviderEvidence"
 
 import { getAccountDialogSitePolicy } from "../form/sitePolicy"
+import { LoginClaimNotice, LoginIssueNotice } from "./LoginNotices"
 import {
   Sub2ApiLoginSession,
   type Sub2ApiLoginSessionState,
@@ -60,6 +63,11 @@ export function AccountLoginSection({
   open,
   onOpenChange,
   sub2apiSession,
+  savedLogin,
+  userId,
+  loginEvidence,
+  checkInResult,
+  onEditClaimOwner,
 }: {
   continuous?: boolean
   siteUrl?: string
@@ -79,21 +87,30 @@ export function AccountLoginSection({
   }
   feedback?: ReactNode
   sub2apiSession?: Sub2ApiLoginSessionState
+  savedLogin?: AccountLoginConfiguration
+  userId?: string
+  loginEvidence?: LoginProviderEvidence
+  checkInResult?: CheckinAccountResult
+  onEditClaimOwner?: (accountId: string) => void
 }) {
-  const { t } = useTranslation(["accountDialog", "messages"])
-  const passwordDraft = useRef(
-    login?.credentials ?? { username: "", password: "" },
-  )
-  const [showPassword, setShowPassword] = useState(false)
+  const { t } = useTranslation("accountDialog")
   const credentials = login?.credentials ?? { username: "", password: "" }
+  const passwordDraft = useRef(credentials)
+  const [showPassword, setShowPassword] = useState(false)
+  const [evidenceOpen, setEvidenceOpen] = useState(false)
+  const methodButtonRef = useRef<HTMLButtonElement | null>(null)
   const target = {
     authType,
     site_type: siteType,
     site_url: siteUrl ?? "",
-    account_info: {},
+    account_info: { id: userId },
   }
   const methods = getAccountLoginMethods(target)
-    .slice()
+    .map((method) =>
+      method.configuration.kind === ACCOUNT_LOGIN_CONFIGURATION_KINDS.Password
+        ? { ...method, label: t("login.passwordMethod") }
+        : method,
+    )
     .sort(
       (a, b) =>
         Number(
@@ -104,6 +121,9 @@ export function AccountLoginSection({
         ),
     )
   const selectedMethod = methods.find((method) => method.id === login?.methodId)
+  const savedMethod = methods.find(
+    (method) => method.id === savedLogin?.methodId,
+  )
   const passwordIdentity =
     selectedMethod?.configuration.kind ===
     ACCOUNT_LOGIN_CONFIGURATION_KINDS.Password
@@ -113,6 +133,14 @@ export function AccountLoginSection({
     siteType &&
     getAccountDialogSitePolicy(siteType, siteUrl, undefined, authType)
       .allowSub2ApiRefreshTokenState
+  const currentMethodConflicts = claimedLoginProviders.filter(
+    (claim) => claim.provider === login?.methodId,
+  )
+  const unavailableMethodClaims = claimedLoginProviders.filter(
+    (claim) => claim.provider !== login?.methodId,
+  )
+  const focusLoginMethod = () => methodButtonRef.current?.focus()
+  const clearLogin = () => onChange(undefined)
   const recoveryLabel = offersIndependentSession
     ? t("login.sub2apiAutomaticRecovery")
     : t("login.automaticRecovery")
@@ -147,23 +175,27 @@ export function AccountLoginSection({
           onValueChange={(methodId) => {
             if (passwordIdentity) passwordDraft.current = credentials
             setShowPassword(false)
-            if (methodId === UNSET_LOGIN_METHOD) onChange(undefined)
-            else if (methods.some((method) => method.id === methodId))
-              onChange({
-                methodId,
-                ...(methods.find((method) => method.id === methodId)
-                  ?.configuration.kind ===
-                ACCOUNT_LOGIN_CONFIGURATION_KINDS.Password
-                  ? { credentials: passwordDraft.current }
-                  : {}),
-                ...(login?.automaticRecovery === undefined
-                  ? {}
-                  : { automaticRecovery: login.automaticRecovery }),
-              })
+            if (methodId === UNSET_LOGIN_METHOD) return clearLogin()
+            const method = methods.find((item) => item.id === methodId)
+            if (!method) return
+            onChange({
+              methodId,
+              ...(method.configuration.kind ===
+              ACCOUNT_LOGIN_CONFIGURATION_KINDS.Password
+                ? { credentials: passwordDraft.current }
+                : {}),
+              ...(login?.automaticRecovery === undefined
+                ? {}
+                : { automaticRecovery: login.automaticRecovery }),
+            })
           }}
         >
           <SelectTrigger
-            ref={methodRef}
+            ref={(element) => {
+              methodButtonRef.current = element
+              if (typeof methodRef === "function") methodRef(element)
+              else if (methodRef) methodRef.current = element
+            }}
             aria-label={t("login.method")}
             {...(!invalidUsername && !invalidPassword
               ? validationProps
@@ -180,36 +212,46 @@ export function AccountLoginSection({
                 {login.methodId}
               </SelectItem>
             )}
-            {methods.map((method) => (
-              <SelectItem
-                key={method.id}
-                value={method.id}
-                disabled={
-                  method.id !== login?.methodId &&
-                  claimedLoginProviders.some(
-                    (claim) => claim.provider === method.id,
-                  )
-                }
-              >
-                {method.configuration.kind ===
-                ACCOUNT_LOGIN_CONFIGURATION_KINDS.Password
-                  ? t("login.passwordMethod")
-                  : method.label}
-              </SelectItem>
-            ))}
+            {methods.map((method) => {
+              const claim = unavailableMethodClaims.find(
+                (item) => item.provider === method.id,
+              )
+              return (
+                <SelectItem
+                  key={method.id}
+                  value={method.id}
+                  disabled={Boolean(claim)}
+                >
+                  {method.label}
+                  {claim &&
+                    t("login.claimedBy", { account: claim.owner.site_name })}
+                </SelectItem>
+              )
+            })}
           </SelectContent>
         </Select>
+        {currentMethodConflicts.length === 0 && (
+          <LoginIssueNotice
+            target={target}
+            login={login}
+            savedLogin={savedLogin}
+            savedMethod={savedMethod}
+            loginEvidence={loginEvidence}
+            checkInResult={checkInResult}
+            evidenceOpen={evidenceOpen}
+            onToggleEvidence={() => setEvidenceOpen((value) => !value)}
+            onFocusMethod={focusLoginMethod}
+            onClear={clearLogin}
+          />
+        )}
         {claimedLoginProviders.length > 0 && (
-          <p className="mt-density-1 text-xs text-muted-foreground">
-            {t("messages:errors.validation.loginProviderInUse", {
-              provider: claimedLoginProviders
-                .map((claim) => claim.providerLabel)
-                .join(" / "),
-              account: claimedLoginProviders
-                .map((claim) => claim.owner.site_name)
-                .join(" / "),
-            })}
-          </p>
+          <LoginClaimNotice
+            claims={claimedLoginProviders}
+            conflicts={currentMethodConflicts}
+            onFocusMethod={focusLoginMethod}
+            onClear={clearLogin}
+            onEditClaimOwner={onEditClaimOwner}
+          />
         )}
         {feedback}
       </FormField>
@@ -258,8 +300,10 @@ export function AccountLoginSection({
               onChange={(event) =>
                 onChange({
                   ...login,
-                  methodId: login.methodId,
-                  credentials: { ...credentials, username: event.target.value },
+                  credentials: {
+                    ...credentials,
+                    username: event.target.value,
+                  },
                 })
               }
               required
@@ -287,8 +331,10 @@ export function AccountLoginSection({
               onChange={(event) =>
                 onChange({
                   ...login,
-                  methodId: login.methodId,
-                  credentials: { ...credentials, password: event.target.value },
+                  credentials: {
+                    ...credentials,
+                    password: event.target.value,
+                  },
                 })
               }
               required
@@ -298,6 +344,11 @@ export function AccountLoginSection({
       )}
       {offersIndependentSession && sub2apiSession && (
         <Sub2ApiLoginSession session={sub2apiSession} />
+      )}
+      {offersIndependentSession && (
+        <p className="text-xs text-muted-foreground">
+          {t("login.sub2apiSessionSettings")}
+        </p>
       )}
     </AccountFormSection>
   )
