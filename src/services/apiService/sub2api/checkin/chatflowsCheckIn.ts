@@ -1,10 +1,15 @@
-import { compareDecimal, parseDecimal } from "~/services/amounts/decimal"
-import {
-  CHATFLOWS_CHECK_IN_ENDPOINT,
-  CHATFLOWS_CHECK_IN_STATUS_ENDPOINT,
-  getChatflowsCheckInPeriodBounds,
-} from "~/services/apiService/sub2api/checkin/chatflowsCheckInProtocol"
 import { createCheckInCodeEnvelopeParser } from "~/services/apiService/sub2api/checkin/codeEnvelope"
+import {
+  STANDALONE_CLAIM_KINDS as claims,
+  STANDALONE_CHECK_IN_CODES as codes,
+  hasStandaloneTimestampZone,
+  readStandaloneCheckInPeriod,
+  readStandaloneClaimAmount,
+  STANDALONE_CALENDARS,
+  STANDALONE_CHECK_IN_ENDPOINT,
+  STANDALONE_CHECK_IN_STATUS_ENDPOINT,
+  withStandaloneCheckInMessage,
+} from "~/services/apiService/sub2api/checkin/standaloneCheckInProtocol"
 import {
   readAuthenticatedCheckInStatus,
   type Sub2ApiCheckInStatusAuth,
@@ -18,27 +23,27 @@ import type {
   ApiServiceRequest,
   ApiTransportResponse,
 } from "~/services/apiTransport/type"
+import { isRecord } from "~/utils/core/object"
+
+import { ForeignCheckInContractError } from "./foreignCheckInContract"
+import {
+  getCheckInStatusResponse,
+  type CheckInDiscoveryReads,
+} from "./statusRequest"
 
 const { parseEnvelopeData, invalidResponse } =
   createCheckInCodeEnvelopeParser("ChatflowsAI")
 
-const toRecord = (value: unknown): Record<string, unknown> | null =>
-  value !== null && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null
-
 /** The standalone page checks numeric code and allows an absent message. */
 function parseData(response: ApiTransportResponse<unknown>, endpoint: string) {
-  const envelope = toRecord(response.body)
+  const envelope = isRecord(response.body) ? response.body : undefined
   return parseEnvelopeData(
     {
       ...response,
-      ...(response.ok && envelope?.code === 401
-        ? { ok: false, status: 401 }
+      ...(response.ok && envelope?.code === codes.Unauthorized
+        ? { ok: false, status: codes.Unauthorized }
         : {}),
-      body: envelope
-        ? { ...envelope, message: envelope.message ?? "" }
-        : response.body,
+      body: envelope ? withStandaloneCheckInMessage(envelope) : response.body,
     },
     endpoint,
   )
@@ -53,32 +58,24 @@ function parseData(response: ApiTransportResponse<unknown>, endpoint: string) {
 export function parseChatflowsCheckInStatusResponse(
   response: ApiTransportResponse<unknown>,
 ) {
-  const data = parseData(response, CHATFLOWS_CHECK_IN_STATUS_ENDPOINT)
-  const observedAt = Date.now()
-  const currentPeriod = getChatflowsCheckInPeriodBounds(observedAt)
-  const nextResetAt =
-    typeof data.next_reset_at === "string"
-      ? Date.parse(data.next_reset_at)
-      : Number.NaN
-  if (
-    typeof data.can_checkin !== "boolean" ||
-    data.period_key !== currentPeriod.periodKey ||
-    nextResetAt !== currentPeriod.nextResetAt
-  ) {
-    throw invalidResponse(CHATFLOWS_CHECK_IN_STATUS_ENDPOINT)
-  }
+  const data = parseData(response, STANDALONE_CHECK_IN_STATUS_ENDPOINT)
+  const period = readStandaloneCheckInPeriod(data)
+  if (!period) throw invalidResponse(STANDALONE_CHECK_IN_STATUS_ENDPOINT)
+  if (period.kind !== STANDALONE_CALENDARS.Chatflows)
+    throw new ForeignCheckInContractError(
+      STANDALONE_CHECK_IN_STATUS_ENDPOINT,
+      data,
+    )
   const checkedInAtValue = data.checked_in_at
-  const checkedInAt =
-    typeof checkedInAtValue === "string" &&
-    /(?:Z|[+-]\d{2}:\d{2})$/i.test(checkedInAtValue)
-      ? Date.parse(checkedInAtValue)
-      : Number.NaN
+  const checkedInAt = hasStandaloneTimestampZone(checkedInAtValue)
+    ? Date.parse(checkedInAtValue)
+    : Number.NaN
   return {
-    enabled: true,
-    checkedInToday: !data.can_checkin,
-    observedAt,
-    periodKey: currentPeriod.periodKey,
-    nextResetAt,
+    enabled: period.enabled,
+    checkedInToday: period.checkedInToday,
+    observedAt: period.observedAt,
+    periodKey: period.periodKey,
+    nextResetAt: period.nextResetAt,
     checkedInAt: Number.isFinite(checkedInAt) ? checkedInAt : undefined,
   }
 }
@@ -89,33 +86,34 @@ export function parseChatflowsCheckInMutationResponse(
 ) {
   // The page's API wrapper handles authentication before the click handler
   // interprets duplicates, including mixed HTTP/envelope errors.
-  if (response.status === 401 || toRecord(response.body)?.code === 401) {
-    parseData(response, CHATFLOWS_CHECK_IN_ENDPOINT)
+  const code = isRecord(response.body) ? response.body.code : undefined
+  if (response.status === codes.Unauthorized || code === codes.Unauthorized) {
+    parseData(response, STANDALONE_CHECK_IN_ENDPOINT)
   }
-  if (response.status === 409 || toRecord(response.body)?.code === 409) {
-    return { kind: "already_checked" as const }
+  if (response.status === codes.Conflict || code === codes.Conflict) {
+    return { kind: claims.AlreadyChecked } as const
   }
-  const data = parseData(response, CHATFLOWS_CHECK_IN_ENDPOINT)
-  const amount = parseDecimal(data.amount)
-  if (amount === undefined || compareDecimal(amount, "0") < 0) {
-    throw invalidResponse(CHATFLOWS_CHECK_IN_ENDPOINT)
-  }
-  return { kind: "applied" as const, amount: data.amount as string | number }
+  const data = parseData(response, STANDALONE_CHECK_IN_ENDPOINT)
+  const amount = readStandaloneClaimAmount(data.amount)
+  if (!amount) throw invalidResponse(STANDALONE_CHECK_IN_ENDPOINT)
+  return { kind: claims.Applied, amount: amount.raw } as const
 }
 
 /** Passive by default; only admitted execution reads may renew credentials. */
 export async function fetchChatflowsCheckInStatus(
   request: ApiServiceRequest,
   authentication?: Sub2ApiCheckInStatusAuth,
+  discoveryReads?: CheckInDiscoveryReads,
 ) {
   return readAuthenticatedCheckInStatus(
     request,
-    CHATFLOWS_CHECK_IN_STATUS_ENDPOINT,
+    STANDALONE_CHECK_IN_STATUS_ENDPOINT,
     async (authenticated) => {
-      const response = await fetchApiResponse<unknown>(authenticated, {
-        endpoint: CHATFLOWS_CHECK_IN_STATUS_ENDPOINT,
-        options: { method: "GET", cache: "no-store" },
-      })
+      const response = await getCheckInStatusResponse(
+        authenticated,
+        STANDALONE_CHECK_IN_STATUS_ENDPOINT,
+        discoveryReads,
+      )
       return parseChatflowsCheckInStatusResponse(response)
     },
     authentication,
@@ -129,10 +127,10 @@ export async function performChatflowsCheckIn(
 ) {
   return executeSub2ApiCheckInWithRecovery(
     request,
-    CHATFLOWS_CHECK_IN_ENDPOINT,
+    STANDALONE_CHECK_IN_ENDPOINT,
     async (authenticated) => {
       const response = await fetchApiResponse<unknown>(authenticated, {
-        endpoint: CHATFLOWS_CHECK_IN_ENDPOINT,
+        endpoint: STANDALONE_CHECK_IN_ENDPOINT,
         options: { method: "POST", cache: "no-store" },
       })
       return parseChatflowsCheckInMutationResponse(response)
