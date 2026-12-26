@@ -208,6 +208,15 @@ describe("siteUrlNormalization", () => {
     ).toBe("https://openrouter.ai")
   })
 
+  it("does not invent a Xiaoen origin for an incomplete dashboard address", () => {
+    expect(
+      normalizeAccountSiteProfileUrlForStorage({
+        siteType: SITE_TYPES.XIAOEN,
+        url: " /dashboard ",
+      }),
+    ).toBe("/dashboard")
+  })
+
   it("keeps Xiaoen console origins distinct and stores only the selected root", () => {
     const free = { siteType: SITE_TYPES.XIAOEN, url: "https://free.supxh.xin" }
     const go = { siteType: SITE_TYPES.XIAOEN, url: "https://go.toter.me" }
