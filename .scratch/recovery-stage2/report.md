@@ -53,3 +53,32 @@ prove wire cookies in Chromium. Both final screenshots were reviewed.
 - [Chromium build and scenario](artifacts/s2-eight/final-browser.log) via `$env:AAH_E2E_BUILD_VARIANT='dnr-required'; pnpm exec playwright test e2e/dnrRequired/consoleSavedRead.spec.ts --project=chromium --workers=1 --timeout=135000`.
 - [Browser records](artifacts/s2-eight/processes.json) include workspace, temporary profiles and estimated local start times from run durations. All three Playwright instances used a pipe without a debugging port. PIDs 306800, 330032 and 245536 exited normally. All three profiles were removed and no process or listener remained.
 - No live account CDP, Firefox, Safari or hosted CI run in this increment. Cubence rejection shape and WorkBuddy redirect attribution warrant live confirmation. The [earlier spec](spec.md) records other sites' live checks separately.
+
+## Remaining stage 2 and 3 review
+
+Review 601bb905d8 against c26d681244. The local merge brings 33ab04d0fb up to origin/main 12dce2b4b0. It keeps both Xiaoen console origins and the shared session export. Main's decoder narrows recognition to the exact signed-out identity response with the 未登录 message. Other HTTP 401 envelopes no longer establish a rejected Xiaoen session through the earlier broad decoder. [126 checks](artifacts/s3/merge-green.log) passed after adapting the old single-origin fixture. Branch baseline remains 4fae0c7c21.
+
+| Scope | Decision and user impact | Coverage |
+| --- | --- | --- |
+| History sync | Implemented. Previous page one could drive a commit even after recovery on page two. A successful mid-run Cookie recovery now discards collected rows and restarts once with the same time range. This costs extra reads. First-page recovery continues directly. Failed retry still leaves the cursor untouched. | [Failing example](artifacts/s3/history-red.log), [107 checks](artifacts/s3/history-green.log) including opt-out and cancellation. |
+| New API family keys, today's usage logs and income | Implemented. Previous pages or source totals could survive recovery. Recalculate the inventory, counts, native amounts and source coverage from a fresh first page. The shared [collector](../../src/services/accountCredentialRecovery/sessionRequest.ts) disables further recovery inside this collection after a successful recovery. Existing partial metrics rules still apply. | [Before](artifacts/s3/reads-red.log), [after](artifacts/s3/reads-green.log). The [fixture](../../tests/services/apiService/anyrouter.credentialRecovery.test.ts) changes total from 1000 to 1. Pagination evidence is at service level. |
+| Active login | Already covered for eligible AnyRouter Cookie accounts. Explicit inline setup can suggest the first method with recovery enabled. Saving is required. Ordinary login, directory navigation, cancellation and existing opt-outs keep prior behavior. No automatic enrollment or settings migration. | [Chromium](artifacts/s3/browser.log) and component regressions below. See [prior editor comparisons](spec.md#inspected-comparisons). |
+| Write retries | Intentional exception. [Provider requests](../../src/services/apiService/common/providerRequest.ts) admit only declared replay-safe GET reads. A rejected check-in POST or mutating GET may already have effects. No new replay authority or idempotence contract was established. Keep identity recovery before dispatch, with no generic resend after dispatch. | [Check-in tests](../../tests/services/autoCheckin/providers/anyrouter.test.ts) and AnyRouter request tests exercise rejected POST and token creation. No live write. |
+| Sub2API | Native rotation remains with the existing owner. A refresh token can be consumed before any page is available. | Stored login recovery suite included in [726 checks](artifacts/s3/unit.log). |
+
+### S2 manual verification follow-up
+
+The parsers added in 33ab04d0fb also affect Verify in the editor. Previously an unattributed HTTP 401 could only produce an inconclusive result. Cubence now identifies HTTP 401 with error Unauthorized, and Krill identifies HTTP 401 with success false and numeric code 401. These show an invalid Cookie. A different Cubence error or a Krill code without success false still prompts a later retry. [Validator assertions](../../tests/services/accountLogin/cookieValidation.test.ts) and the [Chromium rerun](artifacts/s3/manual-browser.log) checked both pairs and the browser checked saved values after reloading. The first run's Escape did not close the dialog. The rerun reloads between accounts. Reviewed the four feedback lines below. A hover tooltip obscures part of the input in the captures.
+
+![cubence invalid](artifacts/s3/manual-browser/dnrRequired-consoleSavedRe-613b1-on-from-an-inconclusive-401-chromium/cubence-invalid.png)
+
+![cubence retry](artifacts/s3/manual-browser/dnrRequired-consoleSavedRe-613b1-on-from-an-inconclusive-401-chromium/cubence-retry.png)
+
+![krill invalid](artifacts/s3/manual-browser/dnrRequired-consoleSavedRe-613b1-on-from-an-inconclusive-401-chromium/krill-invalid.png)
+
+![krill retry](artifacts/s3/manual-browser/dnrRequired-consoleSavedRe-613b1-on-from-an-inconclusive-401-chromium/krill-retry.png)
+
+
+[Anonymous identity GETs](artifacts/s3/live.json) on December 27 timed out for Cubence and returned JSON 401 without success or code on Krill. Neither establishes the expired Cookie shape on a logged-in deployment. No authenticated live pagination, login, Firefox, Safari or hosted CI run. Recommend local review of page restarts with these live gaps explicit.
+
+[Type check](artifacts/s3/compile2.log), [commit hook](artifacts/s3/commit.log) and [15 regression files](artifacts/s3/unit.log) passed. Reproduce the browser cases with AAH_E2E_BUILD_VARIANT set to dnr-required and `pnpm exec playwright test e2e/dnrRequired/consoleSavedRead.spec.ts e2e/dnrRequired/accountCredentialRecovery.spec.ts --project=chromium --workers=1 --timeout=155000`. The AnyRouter and eight-console scenarios passed in the [first run](artifacts/s3/browser.log). [Process records](artifacts/s3/processes.json) contain workspace, profile and UTC start for PIDs 274324, 295984, 252056 and 277564. All used pipes, exited normally and left no profile or listener. The [merge hook](artifacts/s3/merge-commit.log) also ran the repository-managed permission warning smoke test without separate PID logging.

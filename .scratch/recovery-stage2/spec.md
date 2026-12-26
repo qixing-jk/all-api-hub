@@ -162,3 +162,7 @@ current-session plan, as does Cubence on Firefox. See the
 and deployment gaps. The preceding inventory notes describe their original
 commits. The [current inventory](../../tests/services/accounts/__snapshots__/savedRefreshInventory.test.ts.snap)
 records the Chromium/default branch.
+
+## Item 310 stages 2 and 3, remaining scope at 601bb905d8
+
+Use the recovery boundaries described above for item 241 and the [account recovery decision](../account-auth-recovery/spec.md). This round used the recorded decisions in these files. The original event bodies were unavailable independently. Preserve opt-in and mutation admission. Discard previously collected pages on a verified Cookie change, recalculate pagination and aggregates once, retain time bounds and policy checks, and advance storage only from the final collection. Cover both manual verification outcomes on Cubence and Krill. [Scope and evidence](report.md#remaining-stage-2-and-3-review).
