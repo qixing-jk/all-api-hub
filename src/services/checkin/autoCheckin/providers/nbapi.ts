@@ -42,6 +42,7 @@ function receiptOutcome(site: SiteAccount, result: NbapiDailyCheckInResult) {
     } as const
   return {
     status: CHECKIN_RESULT_STATUS.SUCCESS,
+    ...(result.day ? { grantDay: result.day } : {}),
     messageKey: AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS.checkinSuccessful,
     awards: readUsdAwards(site, result.rewardAmount, {
       operation: NBAPI_DAILY_CHECK_IN_CLAIM_ENDPOINT,
@@ -97,10 +98,18 @@ export const nbapiProvider = withSub2ApiCheckInExecution(
         const failure = mapSub2ApiCheckInMutationError(error, context, site)
         if (!receipt || failure.status !== CHECKIN_RESULT_STATUS.UNCERTAIN)
           return failure
-        return withCheckInConfirmation(site, failure, {
-          kind: CHECK_IN_CONFIRMATION_KINDS.PendingReceipt,
-          receipt: receiptOutcome(site, receipt),
-        })
+        // A receipt makes verification read-only even when both status reads fail.
+        return withCheckInConfirmation(
+          site,
+          {
+            ...failure,
+            reasonCode: AUTO_CHECKIN_SKIP_REASON.MUTATION_OUTCOME_UNKNOWN,
+          },
+          {
+            kind: CHECK_IN_CONFIRMATION_KINDS.PendingReceipt,
+            receipt: receiptOutcome(site, receipt),
+          },
+        )
       }
     },
   },

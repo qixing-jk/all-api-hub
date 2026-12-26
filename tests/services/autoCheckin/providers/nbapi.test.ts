@@ -438,6 +438,7 @@ describe("NBAPI check-in execution", () => {
         retryable: false,
         result: {
           status: "success",
+          grantDay: shanghaiDay(),
           awards: [
             {
               asset: { kind: "currency", code: "USD" },
@@ -543,14 +544,15 @@ describe("NBAPI check-in execution", () => {
     expect(claims()).toBe(1)
   })
 
-  it("does not report success when the post-claim status is still unchecked", async () => {
+  it("does not queue another claim when the receipt cannot be confirmed", async () => {
     const { run, calls, claims } = claimScenario({
       status: () => memberStatus(false),
     })
-    const attempt = await run()
+    const attempt = await run(true)
     expect(attempt).toMatchObject({
       kind: "executed",
-      result: { status: "failed", reasonCode: "status_unavailable" },
+      retryable: false,
+      result: { status: "uncertain", reasonCode: "mutation_outcome_unknown" },
     })
     if (attempt.kind === "executed")
       expect(attempt.result.awards ?? []).toEqual([])
