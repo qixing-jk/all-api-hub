@@ -296,6 +296,8 @@
   },
   "title": "Histórico de saldo",
   "trend": {
+    "archive": "Histórico",
+    "archiveRate": "Somente os valores históricos são convertidos em CNY pela taxa de câmbio atual de cada conta.",
     "chartTypes": {
       "bar": "Barra",
       "line": "Linha"
@@ -306,14 +308,19 @@
     },
     "emptyMetric": "Não há dados {{metric}} neste intervalo.",
     "gapBridge": "Sem registros",
+    "independentScales": "Escalas independentes. Os valores não são somados.",
+    "leftArchive": "Esquerda · Saldos antigos convertidos ({{unit}})",
     "noRecordForDay": "Sem registro nesse dia",
+    "rightWallet": "Direita · Saldo da carteira ({{unit}})",
     "scopes": {
       "accounts": "Por conta",
       "total": "Total"
     },
+    "sharedScale": "Mesma escala. Os valores não são somados.",
     "subtitle": "Série por conta com intervalos para dias faltantes.",
     "subtitleTotal": "Total (soma) das contas selecionadas; os valores podem ser subestimados em dias com cobertura incompleta.",
-    "title": "Tendência"
+    "title": "Tendência",
+    "wallet": "Carteira"
   },
   "warnings": {
     "cashflowDisabled": {

@@ -47,6 +47,7 @@ describe("Denxio daily check-in protocol parsing", () => {
   })
 
   it.each([
+    ["a null payload", null],
     ["missing normal status", { config: { normal_checkin_enabled: true } }],
     ["missing config", { normal_done: false }],
     [

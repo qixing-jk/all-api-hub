@@ -1,4 +1,4 @@
-import { type QueryClient } from "@tanstack/react-query"
+import type { QueryClient } from "@tanstack/react-query"
 
 import {
   MODEL_LIST_QUERY_KEYS,
@@ -9,7 +9,6 @@ import type { ProviderModelCatalogCapability } from "~/services/apiAdapters/cont
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import {
   createProviderModelCatalogCacheKey,
-  isUnsupportedModelPricingError,
   type AllAccountsModelLoadTarget,
 } from "~/services/modelCatalog/loader"
 import { MODEL_LIST_ACCOUNT_SOURCE_ROUTES } from "~/services/modelList/accountSources"
@@ -20,24 +19,33 @@ import {
 import { modelPricingCache } from "~/services/models/modelPricingCache"
 import type { DisplaySiteData } from "~/types"
 
-export const shouldRetryModelPricingQuery = (
-  failureCount: number,
-  error: Error,
-) => !isUnsupportedModelPricingError(error) && failureCount < 1
+type PricingAccount = Pick<
+  DisplaySiteData,
+  "id" | "baseUrl" | "userId" | "siteType" | "authType"
+>
 
-/** Shares the adapter revision across account and all-account query scopes. */
-function accountPricingRevision(siteType: DisplaySiteData["siteType"]) {
-  const revision =
-    getSiteTypeCapabilities(siteType).account?.modelPricing?.cacheVersion
-  return revision ? [revision] : []
+/** Keep the same account fields in direct and personalized query keys. */
+function accountIdentity(account: PricingAccount) {
+  return [
+    account.id,
+    account.baseUrl,
+    account.userId,
+    account.siteType,
+    account.authType,
+  ]
+}
+
+/** The adapter revision applies to account pricing, outside provider catalogs. */
+function accountPricingIdentity(account: PricingAccount) {
+  const revision = getSiteTypeCapabilities(account.siteType).account
+    ?.modelPricing?.cacheVersion
+  const identity = accountIdentity(account)
+  return revision ? [...identity, revision] : identity
 }
 
 /** Builds an account- or provider-scoped pricing query key. */
 export function createModelPricingQueryKey(
-  account?: Pick<
-    DisplaySiteData,
-    "id" | "baseUrl" | "userId" | "siteType" | "authType"
-  >,
+  account?: PricingAccount,
   providerCatalog?: ProviderModelCatalogCapability,
 ) {
   if (account && providerCatalog) {
@@ -47,11 +55,7 @@ export function createModelPricingQueryKey(
             providerCatalog.source.id,
           ),
           MODEL_CATALOG_SCOPES.PERSONALIZED,
-          account.id,
-          account.baseUrl,
-          account.userId,
-          account.siteType,
-          account.authType,
+          ...accountIdentity(account),
         ]
       : createProviderModelCatalogQueryKey(
           providerCatalog.source.id,
@@ -60,15 +64,7 @@ export function createModelPricingQueryKey(
   }
 
   return account
-    ? [
-        MODEL_LIST_QUERY_KEYS.PRICING,
-        account.id,
-        account.baseUrl,
-        account.userId,
-        account.siteType,
-        account.authType,
-        ...accountPricingRevision(account.siteType),
-      ]
+    ? [MODEL_LIST_QUERY_KEYS.PRICING, ...accountPricingIdentity(account)]
     : [MODEL_LIST_QUERY_KEYS.PRICING, MODEL_LIST_QUERY_SCOPE_VALUES.NONE]
 }
 
@@ -82,26 +78,21 @@ function createProviderModelCatalogQueryKeyPrefix(sourceId: string) {
 }
 
 /** Keeps provider-catalog result shapes separate by management scope. */
-function createProviderModelCatalogQueryKey(sourceId: string, scope: string) {
+function createProviderModelCatalogQueryKey(
+  sourceId: string,
+  scope:
+    | typeof MODEL_MANAGEMENT_SOURCE_KINDS.ACCOUNT
+    | typeof MODEL_MANAGEMENT_SOURCE_KINDS.ALL_ACCOUNTS,
+) {
   return [...createProviderModelCatalogQueryKeyPrefix(sourceId), scope]
 }
 
 /** Builds an all-accounts pricing query key without changing persistence cache scope. */
-function createAllAccountsModelPricingQueryKey(
-  account: Pick<
-    DisplaySiteData,
-    "id" | "baseUrl" | "userId" | "siteType" | "authType"
-  >,
-) {
+function createAllAccountsModelPricingQueryKey(account: PricingAccount) {
   return [
     MODEL_LIST_QUERY_KEYS.PRICING,
     MODEL_MANAGEMENT_SOURCE_KINDS.ALL_ACCOUNTS,
-    account.id,
-    account.baseUrl,
-    account.userId,
-    account.siteType,
-    account.authType,
-    ...accountPricingRevision(account.siteType),
+    ...accountPricingIdentity(account),
   ]
 }
 
@@ -109,6 +100,11 @@ function createAllAccountsModelPricingQueryKey(
 export function createAllAccountsModelLoadTargetQueryKey(
   target: AllAccountsModelLoadTarget,
 ) {
+  // Only direct pricing returns the same account snapshot and identity in
+  // both views. Provider actions and runtime-key discovery depend on scope.
+  if (target.readiness.route === MODEL_LIST_ACCOUNT_SOURCE_ROUTES.DirectPricing)
+    return createModelPricingQueryKey(target.account)
+
   return target.readiness.route ===
     MODEL_LIST_ACCOUNT_SOURCE_ROUTES.ProviderCatalog &&
     !target.readiness.providerModelCatalog.personalized

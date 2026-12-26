@@ -223,8 +223,8 @@ function BreakdownBars({
 
   return (
     <ul className="max-h-80 space-y-density-3 overflow-y-auto pr-1 min-[1200px]:max-h-56">
-      {entries.map(({ name, value, formattedValue }) => (
-        <li key={name} className="min-w-0 space-y-1">
+      {entries.map(({ accountId, name, value, formattedValue }) => (
+        <li key={accountId} className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-xs [overflow-wrap:anywhere]">
             <span>{name}</span>
             <span className="ms-auto text-[length:calc(0.8125rem+var(--text-size-increment))] font-semibold tabular-nums">

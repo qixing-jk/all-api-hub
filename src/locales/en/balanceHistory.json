@@ -290,6 +290,8 @@
   },
   "title": "Balance History",
   "trend": {
+    "archive": "Archive",
+    "archiveRate": "Only archived amounts are converted to CNY at each account’s current exchange rate.",
     "chartTypes": {
       "bar": "Bar",
       "line": "Line"
@@ -300,14 +302,19 @@
     },
     "emptyMetric": "No {{metric}} data in this range.",
     "gapBridge": "No records",
+    "independentScales": "Separate scales. Amounts are not added.",
+    "leftArchive": "Left · Converted snapshots ({{unit}})",
     "noRecordForDay": "No record that day",
+    "rightWallet": "Right · Wallet balance ({{unit}})",
     "scopes": {
       "accounts": "By account",
       "total": "Total"
     },
+    "sharedScale": "Same scale. Amounts are not added.",
     "subtitle": "Per-account series with gaps for missing days.",
     "subtitleTotal": "Total (sum) across selected accounts; values may be underestimated on days with incomplete coverage.",
-    "title": "Trend"
+    "title": "Trend",
+    "wallet": "Wallet"
   },
   "warnings": {
     "cashflowDisabled": {

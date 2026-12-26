@@ -24,6 +24,7 @@ import {
   CHECK_IN_ROUTE_OVERRIDE_SOURCES,
   normalizeCheckInRoutePath,
 } from "~/services/checkin/autoCheckin/configuration/routeOverrides"
+import { withoutStaleCheckInAttempt } from "~/services/checkin/autoCheckin/detection"
 import {
   decodePersistedCheckInMethodId,
   isCheckInMethodId,
@@ -496,7 +497,7 @@ export function normalizeCheckInConfigV7(
     if (!detection) continue
     const status = normalizeStatus(rawKnowledge.status, methodId, siteUrl)
     methods[methodId] = {
-      detection,
+      detection: withoutStaleCheckInAttempt(detection),
       ...(status ? { status } : {}),
     }
   }

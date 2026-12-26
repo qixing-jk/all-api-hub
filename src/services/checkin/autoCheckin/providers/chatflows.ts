@@ -26,9 +26,11 @@ import {
   withCheckInResponseConfirmation,
 } from "~/services/checkin/autoCheckin/confirmation"
 import { getCheckInMethodUnknownReason } from "~/services/checkin/autoCheckin/errors"
-import { detectWithStatusReadback } from "~/services/checkin/autoCheckin/providers/detection"
 import { AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS } from "~/services/checkin/autoCheckin/providers/shared"
-import { withSub2ApiCheckInExecution } from "~/services/checkin/autoCheckin/providers/sub2apiExecution"
+import {
+  createSub2ApiStatusDetector,
+  withSub2ApiCheckInExecution,
+} from "~/services/checkin/autoCheckin/providers/sub2apiExecution"
 import type { SiteAccount } from "~/types"
 import {
   AUTO_CHECKIN_SKIP_REASON,
@@ -79,14 +81,9 @@ const readStatus = async (
 export const chatflowsProvider = withSub2ApiCheckInExecution({
   requiresAuthoritativeStatusBeforeMutation: true,
   getReadiness: getSub2ApiCheckInReadiness,
-  detect: (
-    context: AutoCheckinProviderReadContext,
-    authentication?: Sub2ApiCheckInStatusAuth,
-  ) =>
-    detectWithStatusReadback(
-      { ...context, authenticationRecovery: undefined },
-      (context) => fetchStatus(context, authentication),
-    ),
+  detect: createSub2ApiStatusDetector((context, auth) =>
+    fetchStatus({ ...context, authenticationRecovery: undefined }, auth),
+  ),
   getStatus: readStatus,
 
   async checkIn(account, context, attempt) {
