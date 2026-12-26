@@ -41,9 +41,11 @@ it("refreshes from the Xiaoen root when adding and editing a dashboard path", as
     siteType: SITE_TYPES.XIAOEN,
     authType: AuthTypeEnum.Cookie,
     cookieAuthSessionCookie: "auth_token=fixture",
-    options: { skipAutoProvisionKeyOnAccountAdd: true },
   }
-  const created = await validateAndSaveAccount(input)
+  const created = await validateAndSaveAccount({
+    ...input,
+    options: { skipAutoProvisionKeyOnAccountAdd: true },
+  })
   expect(created.success).toBe(true)
   expect.soft(new Set(paths)).toEqual(new Set(["/api/auth/me"]))
   paths.length = 0
