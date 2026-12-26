@@ -4,6 +4,7 @@ import {
   DEFAULT_USD_TO_CNY_RATE,
   QUOTA_PER_USD,
 } from "~/constants/money"
+import { verifySavedReadIdentity } from "~/services/accountCredentialRecovery/savedRead"
 import type {
   AccountData,
   ApiServiceAccountRequest,
@@ -16,6 +17,7 @@ import {
   accountBalanceScope,
   accountReportingScope as createAccountReportingScope,
 } from "~/services/accounts/balanceSnapshot"
+import { normalizeAccountIdentity } from "~/services/accounts/identity/accountIdentity"
 import { balancePosition, observeAmount } from "~/services/amounts/balance"
 import { parseDecimal, sumDecimals } from "~/services/amounts/decimal"
 import {
@@ -59,6 +61,7 @@ import type {
 import {
   ACCOUNT_TODAY_METRIC_REASONS,
   ACCOUNT_TODAY_METRIC_STATUSES,
+  AuthTypeEnum,
   type AccountTodayMetricAvailability,
 } from "~/types"
 import { createLogger } from "~/utils/core/logger"
@@ -245,14 +248,25 @@ export async function fetchAccountQuota(
   if (isQulinkBaseUrl(request.baseUrl)) {
     return (await fetchQulinkPointsWalletBalance(request)).points
   }
-  const userData = await newApiFamilyRequests.data<{ quota?: unknown }>(
-    request,
-    {
-      endpoint: "/api/user/self",
-      credentialRecovery: ACCOUNT_CREDENTIAL_RECOVERY_OPERATIONS.Read,
-    },
-  )
+  const userData = await newApiFamilyRequests.data<{
+    id?: unknown
+    quota?: unknown
+  }>(request, {
+    endpoint: "/api/user/self",
+    credentialRecovery: ACCOUNT_CREDENTIAL_RECOVERY_OPERATIONS.Read,
+  })
 
+  if (
+    request.accountId &&
+    request.allowAccountCredentialRecovery &&
+    request.auth.authType === AuthTypeEnum.Cookie
+  ) {
+    verifySavedReadIdentity(
+      userData?.id,
+      normalizeAccountIdentity(request.auth.userId),
+      false,
+    )
+  }
   return userData?.quota
 }
 

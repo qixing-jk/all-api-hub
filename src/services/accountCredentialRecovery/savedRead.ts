@@ -47,13 +47,16 @@ function manualRead<
   return { owner: SAVED_READ_OWNERS.Manual, reason } as const
 }
 
-type CookieReads = {
+type CookieReads<Profile> = {
   session: Pick<
     ReturnType<typeof createCookieOperationSession>,
     "withSession" | "forFollowUp"
   >
-  identity: (request: RefreshRequest) => Promise<{ id: unknown }>
-  readBalance: (request: RefreshRequest) => Promise<AccountData>
+  identity: (request: RefreshRequest) => Promise<Profile>
+  readBalance: (
+    request: RefreshRequest,
+    profile: Profile,
+  ) => Promise<AccountData>
   isRejected: (error: unknown) => boolean
 }
 
@@ -77,15 +80,18 @@ type Observation = {
   authUpdate?: Pick<BrowserResyncedToken, "accessToken" | "username">
 }
 
-/** Only a pre-existing token may tolerate an omitted profile ID. */
-function verifyIdentity(
+/** An account-bound read cannot be published or recorded as history. */
+export class SavedReadIdentityError extends ApiError {}
+
+/** Only pre-existing credentials may tolerate a legacy response with no profile ID. */
+export function verifySavedReadIdentity(
   id: unknown,
   expected: string | null,
   requireId: boolean,
 ) {
   const actual = normalizeAccountIdentity(id)
   if ((!actual && requireId) || (actual && expected && actual !== expected)) {
-    throw new ApiError(
+    throw new SavedReadIdentityError(
       actual
         ? t("accountDialog:messages.autoDetectIdentityMismatch")
         : t("messages:errors.api.invalidResponseFormat"),
@@ -257,7 +263,9 @@ function defineSavedRead(
 }
 
 /** A rejected saved Cookie may borrow a verified, URL-scoped snapshot for this refresh only. */
-export function defineCookieAccountRefresh(protocol: CookieReads) {
+export function defineCookieAccountRefresh<Profile extends { id: unknown }>(
+  protocol: CookieReads<Profile>,
+) {
   return defineSavedRead(
     { ...SAVED_READ_PLANS.Cookie },
     protocol.isRejected,
@@ -282,9 +290,9 @@ export function defineCookieAccountRefresh(protocol: CookieReads) {
           if (!getSavedCookieHeader(scoped))
             await assertCurrentRead(scoped, isCurrent)
           const identity = await protocol.identity(scoped)
-          verifyIdentity(identity?.id, expected, true)
+          verifySavedReadIdentity(identity?.id, expected, true)
           await assertCurrentRead(scoped, isCurrent)
-          const data = await protocol.readBalance(scoped)
+          const data = await protocol.readBalance(scoped, identity)
           return {
             data,
             ...(borrowed
@@ -315,7 +323,7 @@ export function defineBrowserTokenAccountRefresh<
           profile,
           protocol.readBalance(request, profile),
         ])
-        verifyIdentity(user?.id, expected, false)
+        verifySavedReadIdentity(user?.id, expected, false)
         return { data }
       }
       if (!expected) return null
@@ -341,7 +349,7 @@ export function defineBrowserTokenAccountRefresh<
         cookieAuthSessionCookie: undefined,
       }
       const profile = await protocol.identity(scoped)
-      verifyIdentity(profile?.id, expected, true)
+      verifySavedReadIdentity(profile?.id, expected, true)
       await assertCurrentRead(scoped, isCurrent)
       const data = await protocol.readBalance(scoped, Promise.resolve(profile))
       return {
