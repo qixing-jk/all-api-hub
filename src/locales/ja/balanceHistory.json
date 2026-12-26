@@ -284,6 +284,8 @@
   },
   "title": "残高履歴",
   "trend": {
+    "archive": "旧記録",
+    "archiveRate": "旧記録のみ、各アカウントの現在の為替レートで中国元に換算されます。",
     "chartTypes": {
       "bar": "棒グラフ",
       "line": "折れ線"
@@ -294,14 +296,19 @@
     },
     "emptyMetric": "この期間には {{metric}} データがありません。",
     "gapBridge": "記録なし",
+    "independentScales": "左右の目盛りは異なり、金額は合算されません。",
+    "leftArchive": "左軸 · 旧記録の換算額（{{unit}}）",
     "noRecordForDay": "この日の記録はありません",
+    "rightWallet": "右軸 · ウォレット残高（{{unit}}）",
     "scopes": {
       "accounts": "アカウント別",
       "total": "合計"
     },
+    "sharedScale": "目盛りは共通で、金額は合算されません。",
     "subtitle": "欠損日はギャップとして扱うアカウント別系列です。",
     "subtitleTotal": "選択したアカウント全体の合計です。不完全な日には実際より少なく見積もられる場合があります。",
-    "title": "推移"
+    "title": "推移",
+    "wallet": "ウォレット"
   },
   "warnings": {
     "cashflowDisabled": {

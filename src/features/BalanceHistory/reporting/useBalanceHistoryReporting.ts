@@ -16,6 +16,7 @@ import {
 import {
   buildAccountBreakdownPieOption,
   buildMultiSeriesTrendOption,
+  distinguishSeriesNames,
 } from "~/features/BalanceHistory/reporting/echartsOptions"
 import { getFinancialHistoryPresentation } from "~/features/BalanceHistory/reporting/financialHistoryPresentation"
 import {
@@ -49,6 +50,7 @@ import {
   buildHistoryTrendCoverage,
   buildHistoryTrendTotals,
   matchesHistoryCurrency,
+  observedTrendRange,
 } from "./reportingSelectors"
 
 /** Derive chart and account-summary projections through existing history selectors. */
@@ -437,35 +439,97 @@ export function useBalanceHistoryReporting({
   const nativeTrendCanSum = nativeTotalSeries !== undefined
   const nativeTrendWindow = useMemo(() => {
     if (!nativeTrend) return
-    const trendSeries =
+    const total =
       trendScope === BALANCE_HISTORY_TREND_SERIES_SCOPES.Total &&
       nativeTotalSeries
-        ? [nativeTotalSeries]
-        : nativeTrend.series
+    // Only compare account-level records. Neither a matching currency nor a
+    // matching day identifies a wallet for an archived account total.
+    const selected = new Set(effectiveAccountIds)
+    const archive =
+      !total && "isWallet" in nativeTrend && nativeTrend.isWallet
+        ? allAccountIds.flatMap((id) => {
+            if (!selected.has(id)) return []
+            const values = perAccountSeries.seriesByAccountId[id]?.balance
+            return values?.some(Number.isFinite)
+              ? [
+                  {
+                    accountId: id,
+                    name: historyAccountLabel(accountDisplayLabelById, id),
+                    values,
+                    valueFormatter: formatTooltipMoneyValue,
+                    archived: true,
+                  },
+                ]
+              : []
+          })
+        : []
     const dates = financialHistory.dayKeys
-    const hasValueAt = (index: number) =>
-      trendSeries.some(({ values }) => Number.isFinite(values[index]))
-    const first = dates.findIndex((_, index) => hasValueAt(index))
-    if (first < 0) return
-    let last = dates.length - 1
-    while (last > first && !hasValueAt(last)) last -= 1
+    const native = total
+      ? [{ ...total, accountId: undefined }]
+      : nativeTrend.series
+    const nativeRange = observedTrendRange(dates, native)
+    if (!nativeRange) return
+    const archivedRange = archive.length
+      ? observedTrendRange(dates, archive)
+      : undefined
+    const first = Math.min(
+      nativeRange.first,
+      archivedRange?.first ?? nativeRange.first,
+    )
+    const last = Math.max(
+      nativeRange.last,
+      archivedRange?.last ?? nativeRange.last,
+    )
     const dayKeys = dates.slice(first, last + 1)
-    const series = trendSeries.map(({ name, values, valueFormatter }) => ({
-      name,
-      values: values.slice(first, last + 1),
-      valueFormatter: (value: number | string, index: number) =>
-        valueFormatter(value, index + first),
+    // Number the union once in account order, even if a wallet or archive is missing.
+    const names = new Map<string, string>()
+    if (archivedRange) {
+      const participants = new Set(
+        [...nativeTrend.series, ...archive].map(({ accountId }) => accountId),
+      )
+      const ids = allAccountIds.filter((id) => participants.has(id))
+      const labels = distinguishSeriesNames(
+        ids.map((id) => historyAccountLabel(accountDisplayLabelById, id)),
+      )
+      ids.forEach((id, index) => names.set(id, labels[index]!))
+    }
+    const series = [...native, ...archive].map((entry) => ({
+      ...entry,
+      name:
+        entry.accountId === undefined
+          ? entry.name
+          : (names.get(entry.accountId) ?? entry.name),
+      values: entry.values.slice(first, last + 1),
+      valueFormatter: (value: number | string, day: number) =>
+        entry.valueFormatter(value, day + first),
     }))
     return {
       dayKeys,
       series,
       presentation: {
+        comparison: archivedRange && {
+          archive: archivedRange,
+          wallet: nativeRange,
+          legend: series.map((entry) => {
+            const archived = "archived" in entry && entry.archived === true
+            const value = entry.values[0]
+            return {
+              accountId: entry.accountId,
+              archived,
+              name: entry.name,
+              amount:
+                first === last && value != null
+                  ? entry.valueFormatter(value, 0)
+                  : undefined,
+            }
+          }),
+        },
         start: dates[first]!,
         end: dates[last]!,
         isCropped: first > 0 || last < dates.length - 1,
         hasGaps: series.some(({ values }) => values.includes(null)),
         singleDayRows:
-          first === last
+          first === last && !archive.length
             ? series.flatMap(({ name, values, valueFormatter }) => {
                 const value = values[0]
                 return value == null
@@ -475,10 +539,21 @@ export function useBalanceHistoryReporting({
             : undefined,
       },
     }
-  }, [financialHistory.dayKeys, nativeTotalSeries, nativeTrend, trendScope])
+  }, [
+    accountDisplayLabelById,
+    allAccountIds,
+    effectiveAccountIds,
+    financialHistory.dayKeys,
+    formatTooltipMoneyValue,
+    nativeTotalSeries,
+    nativeTrend,
+    perAccountSeries,
+    trendScope,
+  ])
 
   const trendOption = useMemo(() => {
     if (nativeTrend && nativeTrendWindow) {
+      const { comparison } = nativeTrendWindow.presentation
       return buildMultiSeriesTrendOption({
         dayKeys: nativeTrendWindow.dayKeys,
         series: nativeTrendWindow.series,
@@ -487,6 +562,15 @@ export function useBalanceHistoryReporting({
         missingValueLabel: t("trend.noRecordForDay"),
         scaleY: trendChartType === BALANCE_HISTORY_TREND_CHART_TYPES.Line,
         yAxisLabel: nativeTrend.unit,
+        comparison: comparison
+          ? {
+              walletStart: comparison.wallet.start,
+              archiveEnd: comparison.archive.end,
+              unit: currencyType,
+              archive: t("trend.archive"),
+              wallet: t("trend.wallet"),
+            }
+          : undefined,
       })
     }
     const metricLabel = getBalanceHistoryMetricLabel(t, effectiveTrendMetric)
@@ -501,6 +585,7 @@ export function useBalanceHistoryReporting({
     })
   }, [
     currencySymbol,
+    currencyType,
     nativeTrend,
     nativeTrendWindow,
     formatAxisMoneyValue,
@@ -526,6 +611,7 @@ export function useBalanceHistoryReporting({
     breakdownBalanceDayKey || latestBalanceDayKey || effectiveRange.endDayKey
   const breakdownData = useMemo(() => {
     const entries: Array<{
+      accountId: string
       name: string
       value: number
       formattedValue: string
@@ -543,6 +629,7 @@ export function useBalanceHistoryReporting({
           : entry.values[referenceIndex]
         if (typeof value !== "number" || !Number.isFinite(value)) continue
         entries.push({
+          accountId: entry.accountId,
           name: entry.name,
           value,
           formattedValue:
@@ -568,6 +655,7 @@ export function useBalanceHistoryReporting({
         if (typeof value !== "number" || !Number.isFinite(value)) continue
 
         entries.push({
+          accountId,
           name: historyAccountLabel(accountDisplayLabelById, accountId),
           value,
           formattedValue: formatTooltipMoneyValue(value, referenceIndex),
@@ -588,6 +676,7 @@ export function useBalanceHistoryReporting({
         if (typeof value !== "number" || !Number.isFinite(value)) continue
 
         entries.push({
+          accountId: summary.accountId,
           name: historyAccountLabel(accountDisplayLabelById, summary.accountId),
           value,
           formattedValue: formatTooltipMoneyValue(value, 0),

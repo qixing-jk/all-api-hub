@@ -25,6 +25,7 @@ import {
   subtractDaysFromDayKey,
 } from "~/utils/core/dayKey"
 import { expect, test } from "~~/e2e/fixtures/extensionTest"
+import { chartTooltip } from "~~/e2e/utils/chartTooltip"
 import {
   createStoredAccount,
   forceExtensionLanguage,
@@ -190,6 +191,32 @@ for (const { scenario, duplicate } of [
       extensionId,
       preview,
     )
+    if (duplicate) {
+      const trend = page.getByRole("region", { name: "Trend", exact: true })
+      const first = trend.getByRole("button", {
+        name: /Wallet · #1 New API · alice/,
+      })
+      const second = trend.getByRole("button", {
+        name: /Wallet · #2 New API · alice/,
+      })
+      await first.click()
+      await expect(first).toHaveAttribute("aria-pressed", "false")
+      await expect(second).toHaveAttribute("aria-pressed", "true")
+      await trend.locator("canvas").hover()
+      const tooltip = chartTooltip(trend, "#2 New API")
+      await expect(tooltip).toBeVisible()
+      await expect(tooltip).not.toContainText("Wallet · #1 New API")
+      await expect(tooltip).toContainText("Archive · #1 New API")
+      await captureVisualViews({
+        page,
+        extensionDir,
+        ready: tooltip,
+        captureTarget: trend,
+        id: "balance-duplicate",
+        preserveHover: true,
+      })
+      await first.click()
+    }
     await pie.click()
     await expect(canvas).toBeVisible()
     if (duplicate) {

@@ -415,6 +415,13 @@ for (const fixture of [
         convertedTrend,
         "Converted balance · Converted history",
       )
+      await expect(trend.locator("canvas")).toBeVisible()
+      await captureVisualViews({
+        page,
+        ready: trend,
+        id: "balance-legacy-history-with-native-records",
+        extensionDir,
+      })
       await expect(
         summary
           .getByRole("row", { name: /Cedar Tokens/ })

@@ -16,6 +16,7 @@ import {
   canSumFinancialHistory,
   getFinancialHistoryDayEntries,
   groupFinancialHistoryMetrics,
+  isWallet,
   latestHistoryIndex,
   summarizeHistoryPositions,
 } from "./financialHistorySelection"
@@ -147,6 +148,7 @@ export function buildNativeBalanceHistoryMetrics({
           : isAllowance
             ? FINANCIAL_METRIC_KINDS.Allowance
             : FINANCIAL_METRIC_KINDS.Balance,
+      isWallet: items.every(isWallet),
       latest,
       excluded,
       label:
@@ -194,6 +196,7 @@ export function buildNativeBalanceHistoryMetrics({
               ],
       ),
       series: items.map((item) => ({
+        accountId: item.accountId,
         name: historyAccountLabel(accountDisplayLabelById, item.accountId),
         values: item.values.map((value) =>
           value === null
