@@ -335,6 +335,11 @@ describe("check-in method replacement feedback", () => {
         })
         expect(screen.queryByText(hint)).toBeNull()
         expect(
+          screen.queryByText(
+            enAccountDialog.form.checkIn.automatic.pausedBySiteDesc,
+          ),
+        ).toBeNull()
+        expect(
           screen.getByText(
             enAccountDialog.messages.checkInRedetectSaveRequired,
           ),

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
 
 import {
   CHECK_IN_AVAILABILITY_MESSAGE_KEYS,
@@ -56,6 +56,11 @@ const claimableStatus = {
 const envelope = vi.mocked(newApiFamilyRequests.envelope)
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] })
+  vi.setSystemTime(observedAt)
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
   envelope.mockReset()
 })
 
@@ -233,6 +238,19 @@ describe("Infistar Rewards Center", () => {
     )
   })
 
+  it("does not submit a claim without a current Beijing-day observation", async () => {
+    vi.setSystemTime(Date.parse("2026-12-26T16:00:00Z"))
+    for (const statusProof of [undefined, claimableStatus]) {
+      expect(
+        await provider.checkIn(account, { ...executionContext, statusProof }),
+      ).toMatchObject({
+        status: "failed",
+        reasonCode: "status_unavailable",
+      })
+    }
+    expect(envelope).not.toHaveBeenCalled()
+  })
+
   it("claims the daily reward through the Rewards Center endpoint", async () => {
     envelope.mockResolvedValueOnce({
       success: true,
@@ -288,6 +306,7 @@ describe("Infistar Rewards Center", () => {
         endpoint: "/api/user/rewards/checkin",
         options: expect.objectContaining({
           method: "POST",
+          dispatchDeadlineAt: Date.parse("2026-12-26T16:00:00Z"),
           body: "null",
           headers: { "Content-Type": "application/json" },
         }),
@@ -434,6 +453,19 @@ describe("Infistar Rewards Center", () => {
         { ...executionContext, statusProof: claimableStatus },
       ),
     ).toMatchObject({ status: "failed", reasonCode: "credentials_missing" })
+    expect(envelope).not.toHaveBeenCalled()
+  })
+
+  it("stops if automatic execution is disabled during account revalidation", async () => {
+    const result = await provider.checkIn(account, {
+      ...executionContext,
+      statusProof: claimableStatus,
+      beforeRecoveredMutation: async () => false,
+    })
+    expect(result).toMatchObject({
+      status: "skipped",
+      reasonCode: "auto_checkin_disabled",
+    })
     expect(envelope).not.toHaveBeenCalled()
   })
 

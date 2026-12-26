@@ -755,7 +755,7 @@ export function AccountCheckInSection({
                 ? t("accountDialog:form.checkIn.automatic.manualOnlyDesc")
                 : campaignEnded
                   ? t("autoCheckin:methods.wuxiankeneng.ended")
-                  : isSelectedMethodDisabled && !eligibilityMessage
+                  : showDisabledStatus && !eligibilityMessage
                     ? t("accountDialog:form.checkIn.automatic.pausedBySiteDesc")
                     : hasSelectedMethod || !checkIn.automaticExecutionEnabled
                       ? t("accountDialog:form.checkIn.automatic.enabledDesc")

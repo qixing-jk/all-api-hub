@@ -355,6 +355,67 @@ it.each(triggers)(
   },
 )
 
+it.each([false, true])(
+  "keeps a lost claim pending without a second POST (blocked readback: %s)",
+  async (blocked) => {
+    setClock(observedAt)
+    let posts = 0
+    server.use(
+      http.all(origin + "/*", ({ request }) => {
+        if (request.method === "POST") {
+          posts++
+          return HttpResponse.error()
+        }
+        return HttpResponse.json({
+          success: true,
+          data: { ...claimable, reward_blocked: posts > 0 && blocked },
+        })
+      }),
+    )
+    const account = claimableAccount(CHECK_IN_SELECTION_MODES.Automatic)
+    await runBatch("daily", [account])
+    const status = await autoCheckinStorage.getStatus()
+    expect(status?.perAccount?.[account.id]).toMatchObject({
+      status: "uncertain",
+      retryable: false,
+    })
+    expect(status?.summary?.needsRetry).toBe(false)
+    await runBatch("manual", [account])
+    expect(posts).toBe(1)
+  },
+)
+
+it("expires eligibility if reserving a claim crosses Beijing midnight", async () => {
+  setClock(midnight - 1)
+  const requests: string[] = []
+  server.use(
+    http.all(origin + "/*", ({ request }) => {
+      if (new URL(request.url).pathname.startsWith("/api/user/rewards"))
+        requests.push(request.method)
+      return HttpResponse.json({ success: true, data: claimable })
+    }),
+  )
+  const reserve = autoCheckinStorage.reserveClaim.bind(autoCheckinStorage)
+  const slowReservation = vi
+    .spyOn(autoCheckinStorage, "reserveClaim")
+    .mockImplementationOnce(async (claim) => {
+      const result = await reserve(claim)
+      vi.setSystemTime(midnight)
+      return result
+    })
+  onTestFinished(() => {
+    slowReservation.mockRestore()
+  })
+  const account = claimableAccount(CHECK_IN_SELECTION_MODES.Automatic)
+  await runBatch("manual", [account])
+  expect(requests).toContain("GET")
+  expect(requests).not.toContain("POST")
+  requests.length = 0
+  await runBatch("manual", [account])
+  expect(requests.slice(0, 2)).toEqual(["GET", "POST"])
+  expect(requests.filter((method) => method === "POST")).toHaveLength(1)
+})
+
 it("revalidates a stale Beijing-day status and claims on the new day", async () => {
   setClock(midnight + 1000)
   const requests: string[] = []

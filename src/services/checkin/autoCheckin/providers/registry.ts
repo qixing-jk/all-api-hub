@@ -302,6 +302,7 @@ interface AutoCheckinMethodDefinitionBase {
 export const NON_REPEAT_SAFE_CHECKIN_METHOD_IDS: ReadonlySet<CheckInMethodId> =
   new Set([
     AUTO_CHECKIN_METHOD_IDS.WorkBuddyDailyCheckIn,
+    AUTO_CHECKIN_METHOD_IDS.InfistarDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.BizDecipherFreeCheckIn,
     AUTO_CHECKIN_METHOD_IDS.HiyoDailyCheckIn,
     AUTO_CHECKIN_METHOD_IDS.YboDailyCheckIn,

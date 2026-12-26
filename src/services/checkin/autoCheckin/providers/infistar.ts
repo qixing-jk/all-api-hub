@@ -1,4 +1,5 @@
 import {
+  AUTO_CHECKIN_METHOD_IDS,
   CHECK_IN_AVAILABILITY_MESSAGE_KEYS,
   CHECK_IN_METHOD_AVAILABILITIES,
   CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES,
@@ -24,12 +25,14 @@ import {
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
 import { accountAward } from "~/services/checkin/autoCheckin/awards"
 import { withCheckInResponseConfirmation } from "~/services/checkin/autoCheckin/confirmation"
+import { getCheckInDayDispatchDeadline } from "~/services/checkin/statusObservation"
 import type { SiteAccount } from "~/types"
 import { AuthTypeEnum } from "~/types/auth"
 import {
   AUTO_CHECKIN_SKIP_REASON,
   CHECKIN_RESULT_STATUS,
 } from "~/types/autoCheckin"
+import { getDayKeyFromUnixSeconds } from "~/utils/core/dayKey"
 import { sanitizeOriginUrl } from "~/utils/core/url"
 
 import type {
@@ -39,6 +42,7 @@ import type {
 } from "./contracts"
 import { detectWithStatusReadback } from "./detection"
 import { createCheckInRequest } from "./newApiProtocol"
+import { AUTO_CHECKIN_METHOD_DEFINITIONS } from "./registry"
 import {
   AUTO_CHECKIN_PROVIDER_FALLBACK_MESSAGE_KEYS,
   createTerminalFailureResult,
@@ -175,20 +179,22 @@ async function checkIn(
 ) {
   const siteAccount = account as SiteAccount
   const proof = context.statusProof
-  if (proof) {
-    if (proof.today === CHECK_IN_METHOD_TODAY_STATUSES.Checked)
-      return {
-        status: CHECKIN_RESULT_STATUS.SKIPPED,
-        reasonCode: AUTO_CHECKIN_SKIP_REASON.ALREADY_CHECKED_TODAY,
-      }
-    if (
-      proof.availability !== CHECK_IN_METHOD_AVAILABILITIES.Enabled ||
-      proof.today !== CHECK_IN_METHOD_TODAY_STATUSES.NotChecked
-    )
-      return createTerminalFailureResult({
-        reasonCode: AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED,
-      })
-  }
+  if (!proof || !("observedAt" in proof.evidence))
+    return createTerminalFailureResult({
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE,
+    })
+  if (proof.today === CHECK_IN_METHOD_TODAY_STATUSES.Checked)
+    return {
+      status: CHECKIN_RESULT_STATUS.SKIPPED,
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.ALREADY_CHECKED_TODAY,
+    }
+  if (
+    proof.availability !== CHECK_IN_METHOD_AVAILABILITIES.Enabled ||
+    proof.today !== CHECK_IN_METHOD_TODAY_STATUSES.NotChecked
+  )
+    return createTerminalFailureResult({
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.METHOD_DISABLED,
+    })
   const request = checkInRequestFor(siteAccount, context)
   if (!isInfistarRequest(request))
     return createTerminalFailureResult({
@@ -203,6 +209,24 @@ async function checkIn(
       reasonCode: AUTO_CHECKIN_SKIP_REASON.AUTO_CHECKIN_DISABLED,
     }
 
+  const resetTimeZone =
+    AUTO_CHECKIN_METHOD_DEFINITIONS[
+      AUTO_CHECKIN_METHOD_IDS.InfistarDailyCheckIn
+    ].resetTimeZone
+  const siteDay = getDayKeyFromUnixSeconds(
+    proof.evidence.observedAt / 1000,
+    resetTimeZone,
+  )
+  const dispatchDeadlineAt = getCheckInDayDispatchDeadline(
+    siteDay,
+    resetTimeZone,
+    Date.now(),
+  )
+  if (!dispatchDeadlineAt)
+    return createTerminalFailureResult({
+      reasonCode: AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE,
+    })
+  const lifecycle = context.mutationLifecycle
   let response: {
     success?: boolean
     message?: unknown
@@ -215,7 +239,13 @@ async function checkIn(
       InfistarRewardsCheckinData | undefined
     >(request, {
       endpoint: INFISTAR_REWARDS_CHECKIN,
+      beforeDispatch: async () => {
+        const mutation = { startedAt: Date.now(), resetTimeZone }
+        await lifecycle?.reserveClaim?.({ ...mutation, siteDay })
+        if (lifecycle) lifecycle.admittedMutation = mutation
+      },
       options: {
+        dispatchDeadlineAt,
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: "null",
@@ -264,6 +294,7 @@ async function checkIn(
 }
 
 export const infistarProvider = {
+  requiresPositiveReadback: true,
   requiresAuthoritativeStatusBeforeMutation: true,
   revalidateDisabledStatusOnRun: true,
   getReadiness: getAccountIdentityCheckinReadiness,
