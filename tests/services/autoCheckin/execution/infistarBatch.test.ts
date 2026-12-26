@@ -385,6 +385,42 @@ it.each([false, true])(
   },
 )
 
+it.each(["disabled", "credentials"])(
+  "cancels a queued claim after an account edit (%s) and releases it for a new run",
+  async (edit) => {
+    setClock(observedAt)
+    const account = claimableAccount(CHECK_IN_SELECTION_MODES.Automatic)
+    let posts = 0
+    server.use(
+      http.all(origin + "/*", ({ request }) => {
+        if (request.method === "POST") posts++
+        return HttpResponse.json({ success: true, data: claimable })
+      }),
+    )
+    const reserve = autoCheckinStorage.reserveClaim.bind(autoCheckinStorage)
+    const reservation = vi
+      .spyOn(autoCheckinStorage, "reserveClaim")
+      .mockImplementationOnce(async (claim) => {
+        const result = await reserve(claim)
+        await accountConfigStore.mutate((config) => {
+          const saved = config.accounts.find((row) => row.id === account.id)!
+          if (edit === "disabled") saved.disabled = true
+          else saved.account_info.access_token = "replacement-fixture"
+          return { changed: true, result: undefined }
+        })
+        return result
+      })
+    onTestFinished(() => {
+      reservation.mockRestore()
+    })
+    await runBatch("daily", [account])
+    expect(reservation).toHaveBeenCalledOnce()
+    expect(posts).toBe(0)
+    await runBatch("manual", [account])
+    expect(posts).toBe(1)
+  },
+)
+
 it("expires eligibility if reserving a claim crosses Beijing midnight", async () => {
   setClock(midnight - 1)
   const requests: string[] = []

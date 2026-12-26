@@ -7,6 +7,7 @@ import {
   CHECK_IN_METHOD_TODAY_STATUSES,
 } from "~/constants/checkIn"
 import { CURRENCIES } from "~/constants/money"
+import { hasSameCheckInRequestCredentials } from "~/services/accounts/identity/accountIdentity"
 import {
   ASSET_KINDS,
   AWARD_FULFILLMENT,
@@ -227,6 +228,7 @@ async function checkIn(
       reasonCode: AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE,
     })
   const lifecycle = context.mutationLifecycle
+  let accountChanged = false
   let response: {
     success?: boolean
     message?: unknown
@@ -242,6 +244,19 @@ async function checkIn(
       beforeDispatch: async () => {
         const mutation = { startedAt: Date.now(), resetTimeZone }
         await lifecycle?.reserveClaim?.({ ...mutation, siteDay })
+        // The account can change while transport or the claim reservation waits.
+        if (context.beforeRecoveredMutation) {
+          const admitted = await context.beforeRecoveredMutation((latest) => {
+            accountChanged = !hasSameCheckInRequestCredentials(
+              siteAccount,
+              latest,
+            )
+          })
+          if (!admitted || accountChanged) {
+            accountChanged = true
+            throw new Error("infistar_account_changed")
+          }
+        }
         if (lifecycle) lifecycle.admittedMutation = mutation
       },
       options: {
@@ -252,6 +267,11 @@ async function checkIn(
       },
     })
   } catch (error) {
+    if (accountChanged)
+      return {
+        status: CHECKIN_RESULT_STATUS.SKIPPED,
+        reasonCode: AUTO_CHECKIN_SKIP_REASON.ACCOUNT_UNAVAILABLE,
+      }
     return resolveProviderErrorResult({
       error,
       isAlreadyChecked: isInfistarAlreadyChecked,
