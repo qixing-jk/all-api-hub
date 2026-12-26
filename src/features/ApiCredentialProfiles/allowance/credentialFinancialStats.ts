@@ -20,6 +20,12 @@ import {
 } from "~/types/apiCredentialProfiles"
 import { getDayKeyFromUnixSeconds } from "~/utils/core/dayKey"
 
+import {
+  API_CREDENTIAL_ALLOWANCE_LEVELS,
+  buildExpiryAllowanceSignal,
+  getCredentialAllowanceFacts,
+} from "./apiCredentialAllowance"
+
 /** Public credential summary projection; scope, observation and interval gates live together. */
 export function projectCredentialFinancialStats(
   profiles: ApiCredentialProfile[],
@@ -29,7 +35,13 @@ export function projectCredentialFinancialStats(
     (acc, profile) => {
       const snapshot = profile.telemetrySnapshot
       if (!snapshot) return acc
-      if (snapshot.health.status === SiteHealthStatus.Healthy) {
+      if (
+        snapshot.health.status === SiteHealthStatus.Healthy &&
+        buildExpiryAllowanceSignal(
+          getCredentialAllowanceFacts(profile)?.usage?.expiresAt,
+          now,
+        )[0]?.level !== API_CREDENTIAL_ALLOWANCE_LEVELS.Critical
+      ) {
         acc.healthyCount += 1
       } else {
         acc.unhealthyTelemetryCount += 1

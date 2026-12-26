@@ -103,7 +103,7 @@ export function planApiCredentialProfileUpdate(
           sourceUrl:
             updates.sourceUrl.trim() === ""
               ? undefined
-              : normalizeSourceUrl(updates.sourceUrl) ?? current.sourceUrl,
+              : (normalizeSourceUrl(updates.sourceUrl) ?? current.sourceUrl),
         }
       : {}),
     ...(nextExpiresAt !== undefined ? { expiresAt: nextExpiresAt } : {}),
@@ -117,6 +117,11 @@ export function planApiCredentialProfileUpdate(
         ? undefined
         : current.telemetrySnapshot,
     updatedAt: Date.now(),
+  }
+
+  if (!next.telemetrySnapshot) {
+    delete next.pausedExpiry
+    delete next.pausedBeforeExpiry
   }
 
   const merged = profiles.map((p) => (p.id === id ? next : p))

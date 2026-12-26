@@ -20,6 +20,9 @@ import { OBSERVATION_STATUSES } from "~/services/amounts/financialConstants"
 import type { ApiCredentialTelemetryQuotaWindowFact } from "~/types/apiCredentialProfiles"
 import { TIME_DISPLAY_MODES } from "~/utils/core/timeDisplay"
 
+import { quotaPace } from "./quotaPace"
+import { QuotaPaceBadge } from "./QuotaPaceBadge"
+
 type ApiCredentialProfileQuotaMetersProps = {
   windows: ApiCredentialTelemetryQuotaWindowFact[]
 }
@@ -67,7 +70,7 @@ const RETAINED_QUOTA_FIELDS = [
 export function ApiCredentialProfileQuotaMeters({
   windows,
 }: ApiCredentialProfileQuotaMetersProps) {
-  const { t } = useTranslation(["apiCredentialProfiles", "common"])
+  const { t, i18n } = useTranslation(["apiCredentialProfiles", "common"])
   const now = useAllowanceClock()
 
   return (
@@ -85,6 +88,8 @@ export function ApiCredentialProfileQuotaMeters({
         const level = getQuotaAllowanceLevel(remainingPercent)
         const levelClasses = API_CREDENTIAL_ALLOWANCE_LEVEL_CLASSES[level]
         const countdown = getAllowanceCountdown(window.resetTime, now)
+        const pace = quotaPace(window, Date.now())
+        const untilEmpty = getAllowanceCountdown(pace?.exhaustAt, Date.now())
         const amountLabel = formatQuotaWindowAmount(window, t)
 
         return (
@@ -94,7 +99,7 @@ export function ApiCredentialProfileQuotaMeters({
           >
             <div className="flex min-w-0 items-baseline justify-between gap-density-1">
               <span className="min-w-0 text-xs break-words text-muted-foreground">
-                {windowLabel}
+                {windowLabel} <QuotaPaceBadge pace={pace} />
                 {window.status === OBSERVATION_STATUSES.Stale
                   ? ` (${t("apiCredentialProfiles:telemetry.balanceSemantics.stale")})`
                   : ""}
@@ -120,19 +125,43 @@ export function ApiCredentialProfileQuotaMeters({
             </div>
 
             {hasPercent ? (
-              <Progress
-                className="mt-density-1-5 h-1.5"
-                value={remainingPercent}
-                max={100}
-                indicatorClassName={levelClasses.indicator}
-                aria-label={t(
-                  "apiCredentialProfiles:telemetry.quotaWindows.meterLabel",
-                  {
-                    window: windowLabel,
-                  },
+              <div className="relative">
+                <Progress
+                  className="mt-density-1-5 h-1.5"
+                  value={remainingPercent}
+                  max={100}
+                  indicatorClassName={levelClasses.indicator}
+                  aria-label={t(
+                    "apiCredentialProfiles:telemetry.quotaWindows.meterLabel",
+                    {
+                      window: windowLabel,
+                    },
+                  )}
+                />
+                {pace?.elapsedPercent !== undefined && (
+                  <span
+                    aria-hidden
+                    className="absolute -inset-y-1 w-0.5 rounded bg-foreground ring-1 ring-card"
+                    style={{ left: 100 - pace.elapsedPercent + "%" }}
+                  />
                 )}
-              />
+              </div>
             ) : null}
+            {pace?.elapsedPercent !== undefined && (
+              <div className="mt-2 text-xs text-muted-foreground">
+                {t("apiCredentialProfiles:pace.detail", {
+                  used: pace.usedPercent,
+                  elapsed: pace.elapsedPercent,
+                })}
+                {untilEmpty && (
+                  <div className="font-medium text-foreground">
+                    {t("apiCredentialProfiles:pace.empty", {
+                      time: formatDuration(untilEmpty.totalMs, i18n.language),
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
 
             <div className="mt-density-1 flex min-w-0 flex-wrap items-center justify-between gap-x-density-2 text-3xs text-muted-foreground">
               {observedPercent !== undefined && amountLabel ? (
@@ -191,4 +220,28 @@ export function ApiCredentialProfileQuotaMeters({
       })}
     </div>
   )
+}
+
+/** Show at most two units and never round up to the reset deadline. */
+function formatDuration(ms: number, locale: string) {
+  const minutes = Math.floor(ms / 60000)
+  const format = (n: number, unit: string) =>
+    new Intl.NumberFormat(locale, {
+      style: "unit",
+      unit,
+      unitDisplay: "short",
+    }).format(n)
+  const hours = Math.floor(minutes / 60)
+  if (!hours) return format(minutes, "minute")
+  const days = Math.floor(hours / 24)
+  if (days)
+    return [format(days, "day"), hours % 24 ? format(hours % 24, "hour") : ""]
+      .join(" ")
+      .trim()
+  return [
+    format(hours, "hour"),
+    minutes % 60 ? format(minutes % 60, "minute") : "",
+  ]
+    .join(" ")
+    .trim()
 }

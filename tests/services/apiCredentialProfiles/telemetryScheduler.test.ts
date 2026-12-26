@@ -1,0 +1,742 @@
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+import {
+  API_CREDENTIAL_ALLOWANCE_LEVELS,
+  buildAllowanceSignals,
+} from "~/features/ApiCredentialProfiles/allowance/apiCredentialAllowance"
+import { MEASUREMENT_UNIT_KINDS } from "~/services/amounts/financialConstants"
+import { credentialTelemetryScheduler } from "~/services/apiCredentialProfiles/telemetryScheduler"
+import { SiteHealthStatus } from "~/types"
+import type { ApiCredentialProfile } from "~/types/apiCredentialProfiles"
+import {
+  API_CREDENTIAL_TELEMETRY_ATTEMPT_STATUSES,
+  API_CREDENTIAL_TELEMETRY_MODES,
+  API_CREDENTIAL_TELEMETRY_SOURCES,
+  API_CREDENTIAL_TELEMETRY_QUOTA_WINDOW_TYPES as WINDOWS,
+} from "~/types/apiCredentialProfiles"
+import {
+  TASK_NOTIFICATION_STATUSES,
+  TASK_NOTIFICATION_TASKS,
+} from "~/types/taskNotifications"
+
+const {
+  mockListProfiles,
+  mockGetProfileById,
+  mockListProfileIdsOrThrow,
+  mockRefreshTelemetry,
+  mockGetLevel,
+  mockRecordLevel,
+  mockPrune,
+  mockNotifyTaskResult,
+  mockCreateAlarm,
+  mockClearAlarm,
+  mockGetAlarm,
+  mockHasAlarmsAPI,
+  mockOnAlarm,
+  mockBackoffGetEntry,
+  mockBackoffRecordOutcome,
+  mockBackoffPrune,
+} = vi.hoisted(() => ({
+  mockListProfiles: vi.fn(),
+  mockGetProfileById: vi.fn(),
+  mockListProfileIdsOrThrow: vi.fn(),
+  mockRefreshTelemetry: vi.fn(),
+  mockGetLevel: vi.fn(),
+  mockRecordLevel: vi.fn(),
+  mockPrune: vi.fn(),
+  mockNotifyTaskResult: vi.fn(),
+  mockCreateAlarm: vi.fn(),
+  mockClearAlarm: vi.fn(),
+  mockGetAlarm: vi.fn(),
+  mockHasAlarmsAPI: vi.fn(),
+  mockOnAlarm: vi.fn(),
+  mockBackoffGetEntry: vi.fn(),
+  mockBackoffRecordOutcome: vi.fn(),
+  mockBackoffPrune: vi.fn(),
+}))
+
+vi.mock("~/services/apiCredentialProfiles/storage/profiles", () => ({
+  apiCredentialProfilesStorage: {
+    listProfiles: mockListProfiles,
+    getProfileById: mockGetProfileById,
+  },
+}))
+
+vi.mock("~/services/apiCredentialProfiles/storage/configCodec", () => ({
+  coerceApiCredentialTelemetryConfig: vi.fn((raw: unknown) => raw),
+}))
+
+vi.mock("~/services/apiCredentialProfiles/storage/configReader", () => ({
+  listApiCredentialProfileIdsOrThrow: mockListProfileIdsOrThrow,
+}))
+
+vi.mock("~/services/apiCredentialProfiles/telemetry", () => ({
+  refreshApiCredentialProfileTelemetry: mockRefreshTelemetry,
+}))
+
+vi.mock(
+  "~/services/apiCredentialProfiles/allowanceAlertState",
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import("~/services/apiCredentialProfiles/allowanceAlertState")
+    >()),
+    apiCredentialAllowanceAlertState: {
+      getLevel: mockGetLevel,
+      recordLevel: mockRecordLevel,
+      pruneDeletedProfiles: mockPrune,
+    },
+  }),
+)
+
+vi.mock(
+  "~/services/apiCredentialProfiles/telemetryRefreshBackoff",
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import("~/services/apiCredentialProfiles/telemetryRefreshBackoff")
+      >()
+    return {
+      ...actual,
+      apiCredentialTelemetryBackoff: {
+        getEntry: mockBackoffGetEntry,
+        recordOutcome: mockBackoffRecordOutcome,
+        pruneDeletedProfiles: mockBackoffPrune,
+      },
+    }
+  },
+)
+
+vi.mock("~/services/notifications/taskNotificationService", () => ({
+  notifyTaskResult: mockNotifyTaskResult,
+}))
+
+vi.mock("~/utils/browser/alarms", () => ({
+  clearAlarm: mockClearAlarm,
+  createAlarm: mockCreateAlarm,
+  getAlarm: mockGetAlarm,
+  hasAlarmsAPI: mockHasAlarmsAPI,
+  onAlarm: mockOnAlarm,
+}))
+
+vi.mock("~/utils/i18n/core", () => ({
+  t: vi.fn(
+    (key: string, options?: Record<string, unknown>) =>
+      key.replace(/^.*:/, "") + (options ? ` ${JSON.stringify(options)}` : ""),
+  ),
+}))
+
+const usdMoney = {
+  kind: MEASUREMENT_UNIT_KINDS.Money,
+  currency: "USD",
+  decimalPlaces: 2,
+} as const
+
+function buildProfile(
+  overrides: Partial<ApiCredentialProfile> = {},
+): ApiCredentialProfile {
+  return {
+    id: "profile-1",
+    name: "Profile One",
+    apiType: "openai",
+    baseUrl: "https://relay.example.invalid/v1",
+    apiKey: "sk-test",
+    createdAt: 1,
+    updatedAt: 1,
+    telemetryConfig: { mode: API_CREDENTIAL_TELEMETRY_MODES.Auto },
+    telemetrySnapshot: {
+      lastSyncTime: 1000,
+      health: { status: SiteHealthStatus.Healthy },
+      // A usage adapter's source is the signal the scheduler reads as
+      // "this provider is readable"; without it the refresh counts as failed.
+      source: API_CREDENTIAL_TELEMETRY_SOURCES.NewApiTokenUsage,
+      attempts: [],
+      facts: {
+        quota: {
+          windows: [
+            {
+              type: WINDOWS.FiveHour,
+              unit: { kind: MEASUREMENT_UNIT_KINDS.Percent },
+              remainingPercent: 10,
+            },
+          ],
+        },
+      },
+    },
+    ...overrides,
+  } as ApiCredentialProfile
+}
+
+describe("credentialTelemetryScheduler", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockHasAlarmsAPI.mockReturnValue(true)
+    mockGetAlarm.mockResolvedValue(null)
+    mockCreateAlarm.mockResolvedValue(undefined)
+    mockClearAlarm.mockResolvedValue(true)
+    mockOnAlarm.mockReturnValue(vi.fn())
+    mockPrune.mockResolvedValue({ removed: 0 })
+    mockNotifyTaskResult.mockResolvedValue(true)
+    mockGetLevel.mockResolvedValue(undefined)
+    mockRecordLevel.mockResolvedValue(undefined)
+    mockBackoffGetEntry.mockResolvedValue(undefined)
+    mockBackoffRecordOutcome.mockResolvedValue(undefined)
+    mockBackoffPrune.mockResolvedValue({ removed: 0 })
+  })
+
+  it("registers a periodic alarm on initialize", async () => {
+    await credentialTelemetryScheduler.initialize()
+
+    expect(mockOnAlarm).toHaveBeenCalled()
+    expect(mockCreateAlarm).toHaveBeenCalledWith(
+      "credentialTelemetryRefresh",
+      expect.objectContaining({ periodInMinutes: 30 }),
+    )
+  })
+
+  it("does not refresh profiles with telemetry disabled", async () => {
+    mockListProfiles.mockResolvedValue([
+      buildProfile({
+        id: "disabled",
+        telemetryConfig: { mode: API_CREDENTIAL_TELEMETRY_MODES.Disabled },
+      }),
+    ])
+
+    const result = await credentialTelemetryScheduler.runScheduledRefresh()
+
+    expect(mockRefreshTelemetry).not.toHaveBeenCalled()
+    expect(result).toEqual({ refreshed: 0, failed: 0, skipped: 0, notified: 0 })
+  })
+
+  it("isolates per-profile refresh failures", async () => {
+    mockListProfiles.mockResolvedValue([
+      buildProfile({ id: "a" }),
+      buildProfile({ id: "b" }),
+    ])
+    mockRefreshTelemetry.mockImplementation(async (id: string) => {
+      if (id === "a") throw new Error("boom")
+      return { source: API_CREDENTIAL_TELEMETRY_SOURCES.GlmQuota } as never
+    })
+    mockGetProfileById.mockImplementation(async (id: string) =>
+      id === "b"
+        ? buildProfile({
+            id: "b",
+            telemetrySnapshot: {
+              lastSyncTime: 1,
+              health: { status: SiteHealthStatus.Healthy },
+              source: API_CREDENTIAL_TELEMETRY_SOURCES.GlmQuota,
+              attempts: [],
+              facts: {},
+            } as never,
+          })
+        : null,
+    )
+
+    const result = await credentialTelemetryScheduler.runScheduledRefresh()
+
+    expect(result.refreshed).toBe(1)
+    expect(result.failed).toBe(1)
+  })
+
+  it("counts a models-only success as a failed usage attempt", async () => {
+    const modelsOnly = buildProfile({
+      telemetrySnapshot: {
+        lastSyncTime: 1,
+        health: { status: SiteHealthStatus.Healthy },
+        // No `source`: only the model list answered, so no usage was read.
+        attempts: [],
+        facts: {},
+      } as never,
+    })
+    mockListProfiles.mockResolvedValue([modelsOnly])
+    mockRefreshTelemetry.mockResolvedValue({} as never)
+
+    const result = await credentialTelemetryScheduler.runScheduledRefresh()
+
+    expect(result.refreshed).toBe(0)
+    expect(result.failed).toBe(1)
+    expect(mockBackoffRecordOutcome).toHaveBeenCalledWith(
+      expect.objectContaining({
+        profileId: "profile-1",
+        usageSucceeded: false,
+      }),
+    )
+  })
+
+  it("skips a profile that is still inside its backoff window", async () => {
+    mockListProfiles.mockResolvedValue([buildProfile()])
+    mockBackoffGetEntry.mockResolvedValue({
+      profileId: "profile-1",
+      consecutiveFailures: 5,
+      lastAttemptAt: Date.now() - 60_000,
+    })
+
+    const result = await credentialTelemetryScheduler.runScheduledRefresh()
+
+    expect(mockRefreshTelemetry).not.toHaveBeenCalled()
+    expect(result.skipped).toBe(1)
+    expect(result.refreshed).toBe(0)
+  })
+
+  it("records the server cooldown when a refresh returns a 429 attempt", async () => {
+    const profile = buildProfile()
+    mockListProfiles.mockResolvedValue([profile])
+    mockRefreshTelemetry.mockResolvedValue({
+      attempts: [
+        {
+          source: API_CREDENTIAL_TELEMETRY_SOURCES.GlmQuota,
+          endpoint: "/usage",
+          status: API_CREDENTIAL_TELEMETRY_ATTEMPT_STATUSES.Error,
+          message: "请求失败: 429",
+          retryAfterMs: 300_000,
+        },
+      ],
+    } as never)
+
+    await credentialTelemetryScheduler.runScheduledRefresh()
+
+    expect(mockBackoffRecordOutcome).toHaveBeenCalledWith(
+      expect.objectContaining({
+        profileId: "profile-1",
+        usageSucceeded: false,
+        retryAfterMs: 300_000,
+      }),
+    )
+  })
+
+  it("recovers the persisted cooldown when the refresh throws", async () => {
+    const profile = buildProfile({
+      telemetrySnapshot: {
+        lastSyncTime: 1,
+        health: { status: SiteHealthStatus.Warning },
+        attempts: [
+          {
+            source: API_CREDENTIAL_TELEMETRY_SOURCES.GlmQuota,
+            endpoint: "/usage",
+            status: API_CREDENTIAL_TELEMETRY_ATTEMPT_STATUSES.Error,
+            message: "请求失败: 429",
+            retryAfterMs: 60_000,
+          },
+        ],
+        facts: {},
+      } as never,
+    })
+    mockListProfiles.mockResolvedValue([profile])
+    mockRefreshTelemetry.mockRejectedValue(new Error("boom"))
+    mockGetProfileById.mockResolvedValue(profile)
+
+    await credentialTelemetryScheduler.runScheduledRefresh()
+
+    expect(mockBackoffRecordOutcome).toHaveBeenCalledWith(
+      expect.objectContaining({
+        profileId: "profile-1",
+        usageSucceeded: false,
+        retryAfterMs: 60_000,
+      }),
+    )
+  })
+
+  it("resets the failure streak when usage is readable", async () => {
+    const profile = buildProfile()
+    mockListProfiles.mockResolvedValue([profile])
+    mockRefreshTelemetry.mockResolvedValue(profile.telemetrySnapshot)
+    mockGetProfileById.mockResolvedValue(profile)
+
+    await credentialTelemetryScheduler.runScheduledRefresh()
+
+    expect(mockBackoffRecordOutcome).toHaveBeenCalledWith(
+      expect.objectContaining({ profileId: "profile-1", usageSucceeded: true }),
+    )
+  })
+
+  it("tracks weekly depletion through missing and restored five-hour windows", async () => {
+    const profile = buildProfile()
+    const quota = profile.telemetrySnapshot!.facts!.quota!
+    const fiveHour = { ...quota.windows[0]!, remainingPercent: 90 }
+    const levels = new Map<string, string>()
+    mockListProfiles.mockResolvedValue([profile])
+    mockGetProfileById.mockResolvedValue(profile)
+    mockRefreshTelemetry.mockResolvedValue(profile.telemetrySnapshot)
+    mockGetLevel.mockImplementation((_, id) => levels.get(id))
+    mockRecordLevel.mockImplementation(({ signalId, nextLevel }) =>
+      levels.set(signalId, nextLevel),
+    )
+    const deliveries = []
+    for (const [active, remainingPercent] of [
+      [true, 10],
+      [false, 10],
+      [false, 90],
+      [true, 10],
+    ] as const) {
+      quota.windows = [
+        ...(active ? [fiveHour] : []),
+        {
+          type: WINDOWS.Weekly,
+          unit: { kind: MEASUREMENT_UNIT_KINDS.Percent },
+          remainingPercent,
+        },
+      ]
+      deliveries.push(
+        (await credentialTelemetryScheduler.runScheduledRefresh()).notified,
+      )
+    }
+    expect(deliveries).toEqual([1, 0, 0, 1])
+  })
+
+  it("does not deliver or record a manual observation made during another scheduled refresh", async () => {
+    const first = buildProfile()
+    const scheduled = structuredClone(first.telemetrySnapshot!)
+    scheduled.facts!.quota!.windows[0]!.remainingPercent = 90
+    const second = buildProfile({ id: "second" })
+    mockListProfiles.mockResolvedValue([first, second])
+    mockRefreshTelemetry
+      .mockResolvedValueOnce(scheduled)
+      .mockImplementationOnce(async () => {
+        first.telemetrySnapshot!.lastSyncTime += 1
+        return { attempts: [] }
+      })
+    mockGetProfileById.mockResolvedValue(first)
+    expect(
+      (await credentialTelemetryScheduler.runScheduledRefresh()).notified,
+    ).toBe(0)
+    expect(mockRecordLevel).not.toHaveBeenCalled()
+  })
+
+  it("isolates an unreadable cooldown without changing it or losing other alerts", async () => {
+    const profiles = ["a", "b", "c"].map((id) => buildProfile({ id }))
+    mockListProfiles.mockResolvedValue(profiles)
+    mockBackoffGetEntry
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("storage"))
+    mockRefreshTelemetry.mockResolvedValue(profiles[0]!.telemetrySnapshot)
+    mockGetProfileById.mockImplementation((id) =>
+      profiles.find((profile) => profile.id === id),
+    )
+    expect(
+      await credentialTelemetryScheduler.runScheduledRefresh(),
+    ).toMatchObject({ refreshed: 2, failed: 1, notified: 2 })
+    expect(mockRefreshTelemetry).not.toHaveBeenCalledWith("b")
+    expect(mockBackoffRecordOutcome).toHaveBeenCalledTimes(2)
+  })
+
+  it("includes reset countdown and avoids rounding ten minutes to a day", async () => {
+    const profile = buildProfile()
+    const facts = profile.telemetrySnapshot!.facts!
+    facts.quota!.windows[0]!.resetTime = Date.now() + 90.5 * 60_000
+    facts.usage = { expiresAt: Date.now() + 10.5 * 60_000 }
+    mockListProfiles.mockResolvedValue([profile])
+    mockGetProfileById.mockResolvedValue(profile)
+    mockRefreshTelemetry.mockResolvedValue(profile.telemetrySnapshot)
+    await credentialTelemetryScheduler.runScheduledRefresh()
+    const message = mockNotifyTaskResult.mock.calls[0]![0].message
+    expect
+      .soft(message)
+      .toContain('countdown.hoursMinutes {"hours":1,"minutes":30}')
+    expect(message).toContain("expiresSoon")
+    expect(message).not.toContain('"days":1')
+  })
+
+  it.each([
+    ["/usage", "independent", false],
+    ["https://other.example.invalid/usage", undefined, false],
+    ["/usage", undefined, true],
+  ] as const)(
+    "only delivers key expiry when the custom query uses the profile key (%s, %s)",
+    async (endpoint, bearerToken, bound) => {
+      const profile = buildProfile({
+        telemetryConfig: {
+          mode: API_CREDENTIAL_TELEMETRY_MODES.CustomReadOnlyEndpoint,
+          customEndpoint: {
+            endpoint,
+            bearerToken,
+            jsonPaths: { expiresAt: "expiry" },
+          },
+        },
+      })
+      const snapshot = profile.telemetrySnapshot!
+      snapshot.source = API_CREDENTIAL_TELEMETRY_SOURCES.CustomReadOnlyEndpoint
+      snapshot.facts!.usage = { expiresAt: Date.now() - 1000 }
+      mockListProfiles.mockResolvedValue([profile])
+      mockGetProfileById.mockResolvedValue(profile)
+      mockRefreshTelemetry.mockResolvedValue(snapshot)
+      expect(
+        (await credentialTelemetryScheduler.runScheduledRefresh()).notified,
+      ).toBe(1)
+      // The low quota still reaches the channel independently of the expiry.
+      expect(mockRecordLevel).toHaveBeenCalledTimes(bound ? 2 : 1)
+      expect(
+        mockNotifyTaskResult.mock.calls[0]![0].message.includes("expired"),
+      ).toBe(bound)
+    },
+  )
+
+  it("rearms a delivered expiry while the renewed advance warning is paused", async () => {
+    const profile = buildProfile()
+    const snapshot = profile.telemetrySnapshot!
+    mockListProfiles.mockResolvedValue([profile])
+    mockGetProfileById.mockResolvedValue(profile)
+    mockRefreshTelemetry.mockResolvedValue(snapshot)
+    mockRecordLevel.mockImplementation(({ nextLevel }) => {
+      mockGetLevel.mockResolvedValue(nextLevel)
+    })
+    const start = Date.now()
+    const renewal = start + 3_600_000
+    const now = vi.spyOn(Date, "now")
+    const deliveries = []
+    try {
+      for (const minutes of [-1, 0, 30, 60, 61]) {
+        now.mockReturnValue(start + minutes * 60_000)
+        if (minutes === 0) {
+          profile.pausedExpiry = renewal
+          profile.pausedBeforeExpiry = true
+        }
+        snapshot.facts = {
+          usage: { expiresAt: minutes < 0 ? start - 120_000 : renewal },
+        }
+        deliveries.push(
+          (await credentialTelemetryScheduler.runScheduledRefresh()).notified,
+        )
+      }
+    } finally {
+      now.mockRestore()
+    }
+    expect(deliveries).toEqual([1, 0, 0, 1, 0])
+  })
+
+  it("delivers the actual expiry after a paused advance warning", async () => {
+    const expiresAt = Date.now() + 60_000
+    const profile = buildProfile({
+      pausedExpiry: expiresAt,
+      pausedBeforeExpiry: true,
+    })
+    profile.telemetrySnapshot!.facts = { usage: { expiresAt } }
+    mockListProfiles.mockResolvedValue([profile])
+    mockGetProfileById.mockResolvedValue(profile)
+    mockRefreshTelemetry.mockResolvedValue(profile.telemetrySnapshot)
+    expect(
+      (await credentialTelemetryScheduler.runScheduledRefresh()).notified,
+    ).toBe(0)
+    const now = vi.spyOn(Date, "now").mockReturnValue(expiresAt)
+    try {
+      expect(
+        (await credentialTelemetryScheduler.runScheduledRefresh()).notified,
+      ).toBe(1)
+    } finally {
+      now.mockRestore()
+    }
+  })
+
+  it("retries an undelivered crossing, then suppresses duplicates", async () => {
+    const profile = buildProfile()
+    const levels = new Map<string, string>()
+    mockListProfiles.mockResolvedValue([profile])
+    mockGetProfileById.mockResolvedValue(profile)
+    mockRefreshTelemetry.mockResolvedValue(profile.telemetrySnapshot)
+    mockGetLevel.mockImplementation((_, id) => levels.get(id))
+    mockRecordLevel.mockImplementation(({ signalId, nextLevel }) =>
+      levels.set(signalId, nextLevel),
+    )
+    mockNotifyTaskResult.mockResolvedValueOnce(false)
+    for (const notified of [0, 1, 0]) {
+      expect(
+        (await credentialTelemetryScheduler.runScheduledRefresh()).notified,
+      ).toBe(notified)
+    }
+    expect(mockNotifyTaskResult).toHaveBeenCalledTimes(2)
+  })
+
+  it("rearms a recovered wallet even behind an unchanged critical quota", async () => {
+    const profile = buildProfile()
+    const facts = profile.telemetrySnapshot!.facts!
+    const levels = new Map<string, string>()
+    mockListProfiles.mockResolvedValue([profile])
+    mockGetProfileById.mockResolvedValue(profile)
+    mockRefreshTelemetry.mockResolvedValue(profile.telemetrySnapshot)
+    mockGetLevel.mockImplementation((_, id) => levels.get(id))
+    mockRecordLevel.mockImplementation(({ signalId, nextLevel }) =>
+      levels.set(signalId, nextLevel),
+    )
+    for (const [value, notified] of [
+      [0, 1],
+      [1, 0],
+      [0, 1],
+    ] as const) {
+      facts.usage = { userAvailable: { value, unit: usdMoney } }
+      expect(
+        (await credentialTelemetryScheduler.runScheduledRefresh()).notified,
+      ).toBe(notified)
+    }
+    expect(mockNotifyTaskResult.mock.calls[0]?.[0].message).toContain("\n")
+    expect(mockNotifyTaskResult.mock.calls[1]?.[0].message).not.toContain("\n")
+  })
+
+  it("mutes only the paused expiry and evaluates other signals", async () => {
+    const profile = buildProfile({ pausedExpiry: 1000 })
+    const facts = profile.telemetrySnapshot!.facts!
+    facts.usage = { expiresAt: 1000 }
+    mockListProfiles.mockResolvedValue([profile])
+    mockGetProfileById.mockResolvedValue(profile)
+    mockRefreshTelemetry.mockResolvedValue(profile.telemetrySnapshot)
+    await credentialTelemetryScheduler.runScheduledRefresh()
+    expect(mockRecordLevel).toHaveBeenCalledTimes(1)
+    expect(mockRecordLevel).toHaveBeenCalledWith(
+      expect.objectContaining({ signalId: expect.stringMatching(/^quota:/) }),
+    )
+    facts.usage.expiresAt = 2000
+    await credentialTelemetryScheduler.runScheduledRefresh()
+    expect(mockRecordLevel).toHaveBeenCalledWith(
+      expect.objectContaining({ signalId: "expiry:token" }),
+    )
+  })
+
+  it("notifies once when a level crosses into critical", async () => {
+    const critical = buildProfile()
+    mockListProfiles.mockResolvedValue([critical])
+    mockRefreshTelemetry.mockResolvedValue(critical.telemetrySnapshot)
+    mockGetProfileById.mockResolvedValue(critical)
+    // First run: nothing stored yet.
+    mockGetLevel.mockResolvedValue(undefined)
+
+    const first = await credentialTelemetryScheduler.runScheduledRefresh()
+
+    expect(first.notified).toBe(1)
+    expect(mockNotifyTaskResult).toHaveBeenCalledTimes(1)
+    expect(mockNotifyTaskResult).toHaveBeenCalledWith(
+      expect.objectContaining({
+        task: TASK_NOTIFICATION_TASKS.CredentialAllowance,
+        status: TASK_NOTIFICATION_STATUSES.Success,
+      }),
+    )
+    expect(mockRecordLevel).toHaveBeenCalledWith({
+      profileId: "profile-1",
+      signalId: expect.any(String),
+      nextLevel: API_CREDENTIAL_ALLOWANCE_LEVELS.Critical,
+    })
+  })
+
+  it("does not re-notify when the level stays critical", async () => {
+    const critical = buildProfile()
+    mockListProfiles.mockResolvedValue([critical])
+    mockRefreshTelemetry.mockResolvedValue(critical.telemetrySnapshot)
+    mockGetProfileById.mockResolvedValue(critical)
+    mockGetLevel.mockResolvedValue(API_CREDENTIAL_ALLOWANCE_LEVELS.Critical)
+
+    const result = await credentialTelemetryScheduler.runScheduledRefresh()
+
+    expect(result.notified).toBe(0)
+    expect(mockNotifyTaskResult).not.toHaveBeenCalled()
+  })
+
+  it("notifies again after a recovery reset", async () => {
+    const normal = buildProfile({
+      telemetrySnapshot: {
+        lastSyncTime: 1,
+        health: { status: SiteHealthStatus.Healthy },
+        source: API_CREDENTIAL_TELEMETRY_SOURCES.GlmQuota,
+        attempts: [],
+        facts: {
+          quota: {
+            windows: [
+              {
+                type: WINDOWS.FiveHour,
+                unit: { kind: MEASUREMENT_UNIT_KINDS.Percent },
+                remainingPercent: 80,
+              },
+            ],
+          },
+        },
+      } as never,
+    })
+    mockListProfiles.mockResolvedValue([normal])
+    mockRefreshTelemetry.mockResolvedValue(normal.telemetrySnapshot)
+    mockGetProfileById.mockResolvedValue(normal)
+    mockGetLevel.mockResolvedValue(API_CREDENTIAL_ALLOWANCE_LEVELS.Critical)
+
+    const result = await credentialTelemetryScheduler.runScheduledRefresh()
+
+    expect(result.notified).toBe(0)
+    expect(mockNotifyTaskResult).not.toHaveBeenCalled()
+    expect(mockRecordLevel).toHaveBeenCalledWith({
+      profileId: "profile-1",
+      signalId: expect.any(String),
+      nextLevel: API_CREDENTIAL_ALLOWANCE_LEVELS.Normal,
+    })
+  })
+
+  it("skips notification when telemetry produces no usable signal", async () => {
+    const profile = buildProfile({
+      telemetrySnapshot: {
+        lastSyncTime: 1,
+        health: { status: SiteHealthStatus.Healthy },
+        source: API_CREDENTIAL_TELEMETRY_SOURCES.DeepSeekBalance,
+        attempts: [],
+        facts: {
+          balances: [{ amount: 30, unit: usdMoney, semantics: "cash" }],
+        },
+      } as never,
+    })
+    mockListProfiles.mockResolvedValue([profile])
+    mockRefreshTelemetry.mockResolvedValue(profile.telemetrySnapshot)
+    mockGetProfileById.mockResolvedValue(profile)
+
+    // Balance without spend rate yields runway=undefined -> unknown level.
+    const signals = buildAllowanceSignals(
+      (profile.telemetrySnapshot as never as { facts: never }).facts,
+    )
+    expect(signals.every((s) => s.level === "unknown")).toBe(true)
+
+    const result = await credentialTelemetryScheduler.runScheduledRefresh()
+    expect(result.notified).toBe(0)
+    expect(mockNotifyTaskResult).not.toHaveBeenCalled()
+  })
+
+  it("notifies from a new-api grant crossing even without today's spend", async () => {
+    // The pre-new-api-judgment gap: a New API token without todayCost
+    // produced only an unknown-runway balance signal and never notified.
+    // The grant signal now judges remaining/granted the way new-api does.
+    const budgetUnit = {
+      kind: MEASUREMENT_UNIT_KINDS.Quota,
+      code: "usd-equivalent",
+      label: "USD-equivalent budget",
+    } as const
+    const profile = buildProfile({
+      telemetrySnapshot: {
+        lastSyncTime: 1,
+        health: { status: SiteHealthStatus.Healthy },
+        source: API_CREDENTIAL_TELEMETRY_SOURCES.NewApiTokenUsage,
+        attempts: [],
+        facts: {
+          balances: [
+            {
+              amount: 0.4,
+              unit: budgetUnit,
+              semantics: "budget-equivalent",
+            },
+          ],
+          usage: {
+            totalGranted: { value: 100, unit: budgetUnit },
+            totalAvailable: { value: 0.4, unit: budgetUnit },
+          },
+        },
+      } as never,
+    })
+    mockListProfiles.mockResolvedValue([profile])
+    mockRefreshTelemetry.mockResolvedValue(profile.telemetrySnapshot)
+    mockGetProfileById.mockResolvedValue(profile)
+    mockGetLevel.mockResolvedValue(undefined)
+
+    const result = await credentialTelemetryScheduler.runScheduledRefresh()
+
+    expect(result.notified).toBe(1)
+    expect(mockNotifyTaskResult).toHaveBeenCalledWith(
+      expect.objectContaining({
+        task: TASK_NOTIFICATION_TASKS.CredentialAllowance,
+      }),
+    )
+    expect(mockRecordLevel).toHaveBeenCalledWith(
+      expect.objectContaining({
+        signalId: "grant:total",
+        nextLevel: API_CREDENTIAL_ALLOWANCE_LEVELS.Critical,
+      }),
+    )
+  })
+})

@@ -75,6 +75,9 @@ const TASK_NAVIGATION_TARGETS: Record<
   [TASK_NOTIFICATION_TASKS.SiteAnnouncements]: {
     menuItemId: MENU_ITEM_IDS.SITE_ANNOUNCEMENTS,
   },
+  [TASK_NOTIFICATION_TASKS.CredentialAllowance]: {
+    menuItemId: MENU_ITEM_IDS.API_CREDENTIAL_PROFILES,
+  },
 }
 
 let unsubscribeNotificationClicked: (() => void) | null = null

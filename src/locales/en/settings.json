@@ -1132,6 +1132,7 @@
     "taskDescriptions": {
       "autoCheckin": "Notify after daily automatic check-in and automatic retry runs finish.",
       "balanceHistoryCapture": "Notify after the end-of-day balance history capture finishes.",
+      "credentialAllowance": "Notify when a key quota window or balance drops to the low or critical allowance level.",
       "managedSiteModelSync": "Notify after scheduled managed-site model sync finishes.",
       "usageHistorySync": "Notify after scheduled usage history sync finishes.",
       "webdavAutoSync": "Notify after scheduled WebDAV automatic sync finishes."
@@ -1139,6 +1140,7 @@
     "tasks": {
       "autoCheckin": "Auto check-in",
       "balanceHistoryCapture": "End-of-day balance capture",
+      "credentialAllowance": "Credential allowance alerts",
       "managedSiteModelSync": "Model sync",
       "usageHistorySync": "Usage history sync",
       "webdavAutoSync": "WebDAV auto sync"

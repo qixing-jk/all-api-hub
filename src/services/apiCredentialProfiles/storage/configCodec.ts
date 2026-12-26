@@ -437,6 +437,8 @@ export function coerceApiCredentialProfilesConfigWithRemap(
         candidate.telemetryConfig,
         { baseUrl },
       ),
+      pausedExpiry: coerceOptionalTimestamp(candidate.pausedExpiry),
+      pausedBeforeExpiry: candidate.pausedBeforeExpiry === true || undefined,
       telemetrySnapshot: coerceTelemetrySnapshot(candidate.telemetrySnapshot),
       ...(candidate.telemetryRefreshGeneration !== undefined
         ? {

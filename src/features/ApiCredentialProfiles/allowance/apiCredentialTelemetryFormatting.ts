@@ -288,6 +288,40 @@ export function formatAllowanceSignalLabel(
       : formatQuotaWindowLabel(t, signal.windowType)
   }
 
+  if (signal.kind === API_CREDENTIAL_ALLOWANCE_SIGNAL_KINDS.Grant) {
+    return t("apiCredentialProfiles:telemetry.allowance.grantRemaining", {
+      percent: Math.round(signal.remainingPercent),
+    })
+  }
+
+  if (signal.kind === API_CREDENTIAL_ALLOWANCE_SIGNAL_KINDS.Expiry) {
+    if (signal.daysLeft > 0 && signal.daysLeft < 1)
+      return t("apiCredentialProfiles:telemetry.allowance.expiresSoon", {
+        time: new Date(signal.expiresAt).toLocaleString(),
+      })
+    return signal.daysLeft <= 0
+      ? t("apiCredentialProfiles:telemetry.allowance.expired")
+      : t("apiCredentialProfiles:telemetry.allowance.expiresIn", {
+          days: formatRunwayDays(signal.daysLeft),
+        })
+  }
+
+  if (signal.kind === API_CREDENTIAL_ALLOWANCE_SIGNAL_KINDS.Wallet) {
+    const amountLabel =
+      signal.unit.kind === API_CREDENTIAL_TELEMETRY_FACT_UNITS.kinds.Money
+        ? new Intl.NumberFormat(undefined, {
+            style: "currency",
+            currency: signal.unit.currency,
+            maximumFractionDigits: 2,
+          }).format(signal.amount)
+        : signal.amount.toLocaleString(undefined, {
+            maximumFractionDigits: 2,
+          })
+    return t("apiCredentialProfiles:telemetry.allowance.walletRemaining", {
+      amount: amountLabel,
+    })
+  }
+
   const balanceLabel = formatProviderBalance(signal, t)
   if (
     signal.budget?.stateObservation?.status === OBSERVATION_STATUSES.Stale ||

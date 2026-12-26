@@ -489,6 +489,7 @@ describe("settings product analytics snapshots", () => {
           usageHistorySync: false,
           balanceHistoryCapture: false,
           siteAnnouncements: true,
+          credentialAllowance: true,
         },
         channels: {
           browser: { enabled: true },
@@ -708,8 +709,9 @@ describe("settings product analytics snapshots", () => {
         usage_history_sync_task_enabled: false,
         balance_history_capture_task_enabled: false,
         site_announcements_task_enabled: true,
+        credential_allowance_task_enabled: true,
         third_party_channel_count: 3,
-        task_enabled_count: 4,
+        task_enabled_count: 5,
       },
       {
         setting_id:

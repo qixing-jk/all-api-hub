@@ -23,6 +23,8 @@ const TASK_LABEL_KEYS: Record<TaskNotificationTask, string> = {
     "settings:taskNotifications.tasks.balanceHistoryCapture",
   [TASK_NOTIFICATION_TASKS.SiteAnnouncements]:
     "settings:taskNotifications.siteAnnouncements.enable",
+  [TASK_NOTIFICATION_TASKS.CredentialAllowance]:
+    "settings:taskNotifications.tasks.credentialAllowance",
 }
 
 /**

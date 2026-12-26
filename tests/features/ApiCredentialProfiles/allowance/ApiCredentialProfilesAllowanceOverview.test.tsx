@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react"
+import { act, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { ReactElement } from "react"
 import { I18nextProvider } from "react-i18next"
@@ -103,6 +103,29 @@ function profile(amount: number, spend?: number): ApiCredentialProfile {
 }
 
 describe("allowance overview", () => {
+  it("updates when a key expires without changing the profile list", () => {
+    vi.useFakeTimers()
+    try {
+      const item = profile(2)
+      item.telemetrySnapshot!.facts = {
+        usage: { expiresAt: Date.now() + 30_000 },
+      }
+      const { container } = renderOverview(
+        <ApiCredentialProfilesAllowanceOverview profiles={[item]} />,
+      )
+      const expired = testI18n.t(
+        "apiCredentialProfiles:telemetry.allowance.expired",
+      )
+      expect(container).not.toHaveTextContent(expired)
+      act(() => {
+        vi.advanceTimersByTime(60_000)
+      })
+      expect(container).toHaveTextContent(expired)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it.each([
     ["es-419", es, "1 crítica", "1 baja", "2 críticas", "2 bajas"],
     ["pt-BR", pt, "1 crítica", "1 baixa", "2 críticas", "2 baixas"],

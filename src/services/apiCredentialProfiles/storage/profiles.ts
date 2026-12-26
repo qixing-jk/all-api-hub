@@ -402,10 +402,20 @@ class ApiCredentialProfilesStorageService {
   async updateProfile(
     id: string,
     updates: ApiCredentialProfileUpdateInput,
+    expectedProfile?: ApiCredentialProfile,
   ): Promise<ApiCredentialProfile> {
     const { profile, reconciliation } = await this.withStorageWriteLock(
       async () => {
         const config = cloneConfig(await readApiCredentialProfilesConfig())
+        if (expectedProfile) {
+          const current = config.profiles.find((item) => item.id === id)
+          if (
+            !current ||
+            current.id !== expectedProfile.id ||
+            getIdentityKey(current) !== getIdentityKey(expectedProfile)
+          )
+            throw new Error("Credential changed")
+        }
         const plan = planApiCredentialProfileUpdate(config, id, updates)
         await this.saveConfig(plan.config)
         return plan
@@ -421,9 +431,32 @@ class ApiCredentialProfilesStorageService {
     return profile
   }
 
-  /**
-   * Persist the latest read-only telemetry query snapshot for a profile.
-   */
+  /** Change only the reminder seen by the caller, never a new key or date. */
+  async setExpiryPaused(expected: ApiCredentialProfile, paused: boolean) {
+    await this.withStorageWriteLock(async () => {
+      const config = cloneConfig(await readApiCredentialProfilesConfig())
+      const current = config.profiles.find((item) => item.id === expected.id)
+      const expiry = expected.telemetrySnapshot?.facts?.usage?.expiresAt
+      if (
+        !expiry ||
+        !current ||
+        getIdentityKey(current) !== getIdentityKey(expected) ||
+        expiry !== current.telemetrySnapshot?.facts?.usage?.expiresAt
+      )
+        throw new Error("Expiry changed")
+      current.pausedExpiry = paused ? expiry : undefined
+      current.pausedBeforeExpiry = (paused && expiry > Date.now()) || undefined
+      await this.saveConfig(
+        createNextConfig({
+          current: config,
+          profiles: config.profiles,
+          now: Date.now(),
+        }),
+      )
+    })
+  }
+
+  /** Reserve the next generation before querying telemetry. */
   async beginTelemetryRefresh(id: string): Promise<ApiCredentialProfile> {
     return this.withStorageWriteLock(async () => {
       const config = cloneConfig(await readApiCredentialProfilesConfig())
@@ -489,6 +522,12 @@ class ApiCredentialProfilesStorageService {
           telemetrySnapshot,
           balanceEnumeration,
         ),
+      }
+
+      const expiry = telemetrySnapshot.facts?.usage?.expiresAt
+      if (expiry !== undefined && expiry !== current.pausedExpiry) {
+        delete nextProfile.pausedExpiry
+        delete nextProfile.pausedBeforeExpiry
       }
 
       const nextProfiles = profiles.map((profile) =>

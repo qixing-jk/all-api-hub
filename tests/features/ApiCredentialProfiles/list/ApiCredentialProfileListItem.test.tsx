@@ -25,6 +25,8 @@ import {
 } from "~/features/ApiCredentialProfiles/testIds"
 import enApiCredentialProfiles from "~/locales/en/apiCredentialProfiles.json"
 import { MEASUREMENT_UNIT_KINDS } from "~/services/amounts/financialConstants"
+import { apiCredentialProfilesStorage } from "~/services/apiCredentialProfiles/storage/profiles"
+import * as telemetry from "~/services/apiCredentialProfiles/telemetry"
 import {
   PRODUCT_ANALYTICS_ACTION_IDS,
   PRODUCT_ANALYTICS_ENTRYPOINTS,
@@ -32,7 +34,10 @@ import {
   PRODUCT_ANALYTICS_SURFACE_IDS,
 } from "~/services/productAnalytics/contracts"
 import { SiteHealthStatus } from "~/types"
-import { API_CREDENTIAL_TELEMETRY_SOURCES } from "~/types/apiCredentialProfiles"
+import {
+  API_CREDENTIAL_TELEMETRY_ATTEMPT_STATUSES,
+  API_CREDENTIAL_TELEMETRY_SOURCES,
+} from "~/types/apiCredentialProfiles"
 import type { ApiCredentialProfile } from "~/types/apiCredentialProfiles"
 import { testI18n } from "~~/tests/test-utils/i18n"
 import { fireEvent, render, screen, within } from "~~/tests/test-utils/render"
@@ -197,11 +202,12 @@ function renderListItem(
 ) {
   const onRefreshTelemetry = overrides.onRefreshTelemetry ?? vi.fn()
   const buildElement = (requests: {
+    profile?: ApiCredentialProfile
     focusRequest?: number
     guidedImportEntryRequest?: number
   }) => (
     <ApiCredentialProfileListItem
-      profile={profile}
+      profile={requests.profile ?? profile}
       verificationSummary={null}
       tagNames={[]}
       visibleKeys={overrides.visibleKeys ?? new Set()}
@@ -243,10 +249,8 @@ function renderListItem(
   )
 
   return Object.assign(result, {
-    rerenderWith: (requests: {
-      focusRequest?: number
-      guidedImportEntryRequest?: number
-    }) => result.rerender(buildElement(requests)),
+    rerenderWith: (requests: Parameters<typeof buildElement>[0]) =>
+      result.rerender(buildElement(requests)),
   })
 }
 
@@ -336,6 +340,7 @@ describe("ApiCredentialProfileListItem", () => {
   })
 
   afterEach(() => {
+    vi.restoreAllMocks()
     vi.useRealTimers()
     vi.unstubAllGlobals()
   })
@@ -820,6 +825,222 @@ describe("ApiCredentialProfileListItem", () => {
       "title",
       updatedAtFull,
     )
+  })
+
+  it("retains the local date when a provider also reports expiry", () => {
+    const profile = buildProfile({ expiresAt: Date.now() + 86400000 })
+    profile.telemetrySnapshot!.facts!.usage = {
+      expiresAt: Date.now() - 3600000,
+    }
+    renderListItem(profile)
+    expect(
+      screen.getByText(
+        testI18n.t("apiCredentialProfiles:expiry.localDate", {
+          date: new Date(profile.expiresAt!).toLocaleDateString(),
+        }),
+      ),
+    ).toBeVisible()
+  })
+
+  it("offers both date editing and replacement when only the local date has passed", () => {
+    renderListItem(buildProfile({ expiresAt: Date.now() - 172800000 }))
+    for (const name of ["expiry.updateDate", "expiry.replace"])
+      expect(
+        screen.getByRole("button", { name: "apiCredentialProfiles:" + name }),
+      ).toBeVisible()
+  })
+
+  it.each([
+    ["newApiTokenUsage", "error", true],
+    ["models", "error", false],
+    ["newApiTokenUsage", "unsupported", false],
+  ] as const)(
+    "restores pending expiry only for unresolved usage errors (%s, %s)",
+    (source, status, pending) => {
+      const profile = buildProfile()
+      profile.telemetrySnapshot!.source = undefined
+      profile.telemetrySnapshot!.attempts = [
+        { source, status, endpoint: "/usage", httpStatus: 503 },
+      ]
+      renderListItem(profile)
+      expect(!!screen.queryByText("apiCredentialProfiles:expiry.pending")).toBe(
+        pending,
+      )
+      expect(
+        !!screen.queryByText(
+          testI18n.t("apiCredentialProfiles:list.expirationStatus.none"),
+        ),
+      ).toBe(!pending)
+    },
+  )
+
+  it("attributes custom dates without declaring the key expired", () => {
+    const profile = buildProfile()
+    profile.telemetrySnapshot!.source =
+      API_CREDENTIAL_TELEMETRY_SOURCES.CustomReadOnlyEndpoint
+    profile.telemetrySnapshot!.facts!.usage = {
+      expiresAt: Date.now() - 3600000,
+    }
+    renderListItem(profile)
+    expect(screen.queryByText("apiCredentialProfiles:expiry.badge")).toBeNull()
+    expect(
+      screen.getByText("apiCredentialProfiles:expiry.pending"),
+    ).toBeVisible()
+    expect(screen.queryByText("apiCredentialProfiles:expiry.pause")).toBeNull()
+    expect(
+      screen
+        .getByText("apiCredentialProfiles:expiry.custom")
+        .closest('[role="status"]'),
+    ).toBeTruthy()
+    expect(
+      screen.getByText("apiCredentialProfiles:expiry.custom"),
+    ).toBeVisible()
+  })
+
+  it.each([
+    ["http", "retryHttp"],
+    ["missing", "retryMissing"],
+    ["unknown", "retryUnknown"],
+  ])(
+    "reports the expiry check result (%s) for the action taken",
+    async (result, retry) => {
+      const user = userEvent.setup()
+      const source = API_CREDENTIAL_TELEMETRY_SOURCES.CustomReadOnlyEndpoint
+      const profile = buildProfile({
+        telemetryConfig: {
+          mode: source,
+          customEndpoint: {
+            endpoint: "/usage",
+            bearerToken: "independent",
+            jsonPaths: { expiresAt: "expiresAt", todayRequests: "count" },
+          },
+        },
+      })
+      profile.telemetrySnapshot!.source = source
+      profile.telemetrySnapshot!.facts!.usage = {
+        expiresAt: Date.now() - 3600000,
+      }
+      const replacement = {
+        ...profile,
+        apiKey: "sk-replacement",
+        updatedAt: 2,
+        telemetrySnapshot: undefined,
+      }
+      const update = vi
+        .spyOn(apiCredentialProfilesStorage, "updateProfile")
+        .mockResolvedValue(replacement)
+      const refresh = vi.spyOn(
+        telemetry,
+        "refreshApiCredentialProfileTelemetry",
+      )
+      const { rerenderWith } = renderListItem(profile)
+      const click = (action: string) =>
+        user.click(
+          screen.getByRole("button", {
+            name: "apiCredentialProfiles:expiry." + action,
+          }),
+        )
+
+      const check = async (
+        action: "save" | "retry",
+        current: ApiCredentialProfile,
+        expected: string,
+      ) => {
+        const snapshot = buildProfile().telemetrySnapshot!
+        snapshot.lastSyncTime = refresh.mock.calls.length + 2
+        snapshot.source = source
+        if (result === "http") {
+          snapshot.source = undefined
+          snapshot.attempts = [
+            {
+              source,
+              status: API_CREDENTIAL_TELEMETRY_ATTEMPT_STATUSES.Error,
+              endpoint: "/usage",
+              httpStatus: 503,
+            },
+          ]
+          snapshot.facts = undefined
+        }
+        if (result === "unknown")
+          refresh.mockRejectedValueOnce(new Error("offline"))
+        else refresh.mockResolvedValueOnce(snapshot)
+        await click(action)
+        expect(refresh).toHaveBeenLastCalledWith(profile.id)
+        rerenderWith({
+          profile:
+            result === "unknown"
+              ? current
+              : { ...current, telemetrySnapshot: snapshot },
+        })
+        expect(
+          screen.getByText("apiCredentialProfiles:expiry." + expected),
+        ).toBeVisible()
+      }
+
+      await check("retry", profile, retry)
+      expect(update).not.toHaveBeenCalled()
+
+      await click("replace")
+      await user.type(
+        screen.getByLabelText("apiCredentialProfiles:expiry.replace"),
+        replacement.apiKey,
+      )
+      await check("save", replacement, result)
+      expect(update).toHaveBeenCalledExactlyOnceWith(
+        profile.id,
+        { apiKey: replacement.apiKey },
+        expect.objectContaining({ id: profile.id, apiKey: profile.apiKey }),
+      )
+
+      await check("retry", replacement, retry)
+      expect(update).toHaveBeenCalledTimes(1)
+      expect(refresh).toHaveBeenCalledTimes(3)
+    },
+  )
+
+  it("shows provider expiry actions without contradicting the provider", () => {
+    const profile = buildProfile()
+    profile.telemetrySnapshot!.facts!.usage = {
+      expiresAt: Date.now() - 3600000,
+    }
+    renderListItem(profile)
+    expect(
+      screen.queryByText(
+        testI18n.t("apiCredentialProfiles:list.expirationStatus.none"),
+      ),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByRole("button", {
+        name: testI18n.t("apiCredentialProfiles:expiry.replace"),
+      }),
+    ).toBeVisible()
+    expect(
+      screen.getByRole("button", {
+        name: testI18n.t("apiCredentialProfiles:expiry.pause"),
+      }),
+    ).toBeVisible()
+  })
+
+  it("shows consumption pace in the summary and a projection in the meter", () => {
+    const profile = buildProfile()
+    const now = Date.now()
+    profile.telemetrySnapshot!.facts = {
+      quota: {
+        windows: [
+          {
+            type: "fiveHour",
+            unit: { kind: "percent" },
+            remainingPercent: 10,
+            observedAt: now,
+            resetTime: now + 90 * 60000,
+          },
+        ],
+      },
+    }
+    renderListItem(profile)
+    expect(
+      screen.getAllByText(testI18n.t("apiCredentialProfiles:pace.fast")),
+    ).toHaveLength(2)
   })
 
   it("distinguishes expired credentials from credentials without an expiration date", () => {

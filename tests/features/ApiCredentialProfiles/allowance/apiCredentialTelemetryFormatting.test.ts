@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest"
 import { CURRENCIES } from "~/constants/money"
 import {
   ALLOWANCE_COUNTDOWN_LABELS,
+  ALLOWANCE_SIGNAL_IDS,
+  API_CREDENTIAL_ALLOWANCE_LEVELS,
   API_CREDENTIAL_ALLOWANCE_SIGNAL_KINDS,
   buildAllowanceSignals,
   getAllowanceCountdown,
@@ -53,7 +55,11 @@ describe("credential telemetry presentation", () => {
       formatTelemetryAmount(
         {
           value: "25",
-          unit: { kind: "quota", code: "credits", label: "Credits" },
+          unit: {
+            kind: MEASUREMENT_UNIT_KINDS.Quota,
+            code: "credits",
+            label: "Credits",
+          },
         },
         t,
       ),
@@ -288,12 +294,96 @@ describe("credential telemetry presentation", () => {
       formatAllowanceSignalLabel(t, {
         kind: API_CREDENTIAL_ALLOWANCE_SIGNAL_KINDS.QuotaWindow,
         id: "quota",
-        level: "unknown",
+        level: API_CREDENTIAL_ALLOWANCE_LEVELS.Unknown,
         urgency: Infinity,
         windowType: "monthly",
         unit: quota,
         remainingPercent: NaN,
       }),
     ).toBe(en.telemetry.quotaWindows.monthly)
+  })
+
+  it("keeps the grant identity and percentage for a canonical New API budget", () => {
+    const facts = normalizeTelemetryPatchToFacts(
+      {
+        budget: {
+          asset: { kind: "currency", code: "USD" },
+          limit: "2",
+          remaining: "0.2",
+        },
+      },
+      "newApiTokenUsage",
+      {
+        profileId: "fixture",
+        baseUrl: "https://fixture.example",
+        observedAt: 1000,
+      },
+    )
+    const signals = buildAllowanceSignals(facts)
+    expect(signals).toHaveLength(1)
+    expect(signals[0]).toMatchObject({
+      id: "grant:total",
+      level: API_CREDENTIAL_ALLOWANCE_LEVELS.Critical,
+      remainingPercent: 10,
+    })
+    expect(formatAllowanceSignalLabel(t, signals[0]!)).toBe(
+      en.telemetry.allowance.grantRemaining.replace("{{percent}}", "10"),
+    )
+  })
+
+  it("names the grant share with its remaining percentage", () => {
+    expect(
+      formatAllowanceSignalLabel(t, {
+        kind: API_CREDENTIAL_ALLOWANCE_SIGNAL_KINDS.Grant,
+        id: ALLOWANCE_SIGNAL_IDS.Grant,
+        level: API_CREDENTIAL_ALLOWANCE_LEVELS.Critical,
+        urgency: 0.004,
+        unit: quota,
+        remainingPercent: 0.4,
+        granted: 100,
+        remaining: 0.4,
+      }),
+    ).toBe(en.telemetry.allowance.grantRemaining.replace("{{percent}}", "0"))
+  })
+
+  it("distinguishes an expired token from one about to expire", () => {
+    const base = {
+      kind: API_CREDENTIAL_ALLOWANCE_SIGNAL_KINDS.Expiry,
+      id: ALLOWANCE_SIGNAL_IDS.Expiry,
+      level: API_CREDENTIAL_ALLOWANCE_LEVELS.Critical,
+      urgency: 0,
+      expiresAt: 1,
+    }
+
+    expect(formatAllowanceSignalLabel(t, { ...base, daysLeft: 0 })).toBe(
+      en.telemetry.allowance.expired,
+    )
+    expect(formatAllowanceSignalLabel(t, { ...base, daysLeft: 3 })).toBe(
+      en.telemetry.allowance.expiresIn.replace("{{days}}", "3"),
+    )
+  })
+
+  it("formats the account wallet amount in its own unit", () => {
+    expect(
+      formatAllowanceSignalLabel(t, {
+        kind: API_CREDENTIAL_ALLOWANCE_SIGNAL_KINDS.Wallet,
+        id: ALLOWANCE_SIGNAL_IDS.Wallet,
+        level: API_CREDENTIAL_ALLOWANCE_LEVELS.Critical,
+        urgency: 0,
+        amount: 0,
+        unit: quota,
+      }),
+    ).toBe(en.telemetry.allowance.walletRemaining.replace("{{amount}}", "0"))
+
+    expect(
+      formatAllowanceSignalLabel(t, {
+        kind: API_CREDENTIAL_ALLOWANCE_SIGNAL_KINDS.Wallet,
+        id: ALLOWANCE_SIGNAL_IDS.Wallet,
+        level: API_CREDENTIAL_ALLOWANCE_LEVELS.Normal,
+        urgency: Infinity,
+        amount: 12.5,
+        unit: money,
+      }),
+    ).toContain("12.5")
   })
 })

@@ -238,3 +238,45 @@ describe("apiCredentialProfilesStorage", () => {
     ).toBe(true)
   })
 })
+
+it("only pauses the current expiry, rejecting stale edits after replacement", async () => {
+  const storage = apiCredentialProfilesStorage
+  const original = await storage.createProfile({
+    name: "pause",
+    apiType: "openai-compatible",
+    baseUrl: "https://pause.example",
+    apiKey: "demo",
+  })
+  const snapshot = {
+    health: { status: SiteHealthStatus.Healthy },
+    attempts: [],
+    lastSyncTime: 1000,
+    facts: { usage: { expiresAt: 900 } },
+  }
+  const { profile } = await storage.updateTelemetrySnapshot(
+    original.id,
+    snapshot,
+  )
+  await storage.setExpiryPaused(profile, true)
+  expect((await storage.getProfileById(profile.id))?.pausedExpiry).toBe(900)
+  await storage.updateTelemetrySnapshot(profile.id, {
+    ...snapshot,
+    facts: { usage: { expiresAt: 950 } },
+  })
+  expect(
+    (await storage.getProfileById(profile.id))?.pausedExpiry,
+  ).toBeUndefined()
+  await expect(storage.setExpiryPaused(profile, true)).rejects.toThrow()
+  await storage.updateTelemetrySnapshot(profile.id, snapshot)
+  await storage.setExpiryPaused(profile, true)
+  const replaced = await storage.updateProfile(
+    profile.id,
+    { apiKey: "new" },
+    profile,
+  )
+  expect(replaced.pausedExpiry).toBeUndefined()
+  await expect(
+    storage.updateProfile(profile.id, { apiKey: "stale" }, profile),
+  ).rejects.toThrow()
+  expect((await storage.getProfileById(profile.id))?.apiKey).toBe("new")
+})

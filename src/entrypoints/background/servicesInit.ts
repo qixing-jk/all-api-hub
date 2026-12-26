@@ -1,4 +1,5 @@
 import { autoRefreshService } from "~/services/accounts/refresh/autoRefreshService"
+import { credentialTelemetryScheduler } from "~/services/apiCredentialProfiles/telemetryScheduler"
 import { autoCheckinScheduler } from "~/services/checkin/autoCheckin/scheduling/schedulerCore"
 import { dailyBalanceHistoryScheduler } from "~/services/history/dailyBalanceHistory/scheduler"
 import { usageHistoryScheduler } from "~/services/history/usageHistory/scheduler"
@@ -62,6 +63,7 @@ export async function initializeServices() {
         autoCheckinScheduler.initialize(),
         dailyBalanceHistoryScheduler.initialize(),
         siteAnnouncementScheduler.initialize(),
+        credentialTelemetryScheduler.initialize(),
         productAnnouncementService.initialize(),
         releaseUpdateService.initialize(),
         newApiOwnedSessionLifecycle.initialize(),
