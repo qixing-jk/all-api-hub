@@ -25,9 +25,13 @@
     "loading": "wird geladen",
     "models_one": "{{count}} Modell",
     "models_other": "{{count}} Modelle",
+    "noMatches": "Keine passenden Fehler",
     "only": "Nur {{name}}",
     "partialLoadFailed": "teilweise",
     "partialLoadFailedReason": "Einige Schlüssel konnten nicht geladen werden. Erster Fehler: {{reason}}",
+    "scrollLeft": "Konten nach links scrollen",
+    "scrollRight": "Konten nach rechts scrollen",
+    "searchErrors": "Nach Konto oder Fehlermeldung suchen",
     "title": "Konten",
     "unavailableAccounts_one": "Modelle nicht verfügbar · {{count}}",
     "unavailableAccounts_other": "Modelle nicht verfügbar · {{count}}",
@@ -652,6 +656,7 @@
   },
   "priceCurrency": "Preiswährung",
   "pricePreview": {
+    "adjust": "Zeit anpassen",
     "date": "Vorschaudatum",
     "gap": "Kein veröffentlichter Preis für diesen Zeitraum.",
     "hint": "Abrechnung, Sortierung und Vergleichseinstellungen bleiben unverändert.",
@@ -659,7 +664,6 @@
     "next": "Nächster Tarif",
     "now": "Jetzt",
     "period": "Zeitfenster",
-    "presets": "Voreinstellungen",
     "preview": "Vorschau",
     "restore": "Zurück zu jetzt",
     "time": "Vorschauzeit",
@@ -696,6 +700,7 @@
     "allAccountsDescription": "Der Modellzugriff für die folgenden Konten wurde nicht bestätigt. Die vollständigen Modellkataloge der Websites werden angezeigt; einige Modelle sind mit diesen Konten möglicherweise nicht aufrufbar. Prüfen Sie die Kontoberechtigungen und Verifizierungsergebnisse.",
     "badge": "Vollständiger Website-Katalog",
     "description": "Der tatsächlich verfügbare Modellumfang dieses Kontos konnte nicht bestätigt werden, daher wird der vollständige Modellkatalog des Anbieters angezeigt. Einige Modelle können mit diesem Konto möglicherweise nicht aufgerufen werden. Maßgeblich sind die Kontoberechtigungen der Website und die tatsächlichen Verifizierungsergebnisse.",
+    "summary": "Vollständiger Katalog · {{total}} · Zugriff unbestätigt",
     "title": "Zurück zum vollständigen Modellkatalog des Anbieters"
   },
   "providerGroup": {

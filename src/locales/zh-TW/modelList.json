@@ -23,9 +23,13 @@
     "loadFailed": "載入失敗",
     "loading": "載入中",
     "models_other": "{{count}} 個模型",
+    "noMatches": "找不到相符的錯誤",
     "only": "只看 {{name}}",
     "partialLoadFailed": "部分載入",
     "partialLoadFailedReason": "部分金鑰載入失敗。第一個原因：{{reason}}",
+    "scrollLeft": "向左捲動帳號",
+    "scrollRight": "向右捲動帳號",
+    "searchErrors": "搜尋帳號或錯誤原因",
     "title": "管道資訊",
     "unavailableAccounts_other": "未能載入模型 · {{count}}",
     "unsupported": "尚未支援"
@@ -637,6 +641,7 @@
   },
   "priceCurrency": "價格幣別",
   "pricePreview": {
+    "adjust": "調整時間",
     "date": "預覽日期",
     "gap": "此時段未公布價格。",
     "hint": "僅供預覽，不影響實際計費、排序和比價條件。",
@@ -644,7 +649,6 @@
     "next": "下一個有價格的時段",
     "now": "目前",
     "period": "時段",
-    "presets": "常用預設",
     "preview": "預覽",
     "restore": "回到目前時間",
     "time": "預覽時間",
@@ -681,6 +685,7 @@
     "allAccountsDescription": "以下帳號的實際可用模型範圍尚未確認，目前列出站點完整模型目錄。部分模型可能無法透過這些帳號呼叫，請以帳號權限和實際驗證結果為準。",
     "badge": "站點完整目錄",
     "description": "未能確認此帳號的實際可用模型範圍，目前顯示站點完整模型目錄。部分模型可能無法透過此帳號呼叫，請以站點帳號權限和實際驗證結果為準。",
+    "summary": "完整目錄 · {{total}} · 可用性未確認",
     "title": "已回退到站點完整模型目錄"
   },
   "providerGroup": {

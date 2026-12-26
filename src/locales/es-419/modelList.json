@@ -27,9 +27,13 @@
     "models_one": "{{count}} modelo",
     "models_many": "{{count}} modelos",
     "models_other": "{{count}} modelos",
+    "noMatches": "No hay errores que coincidan",
     "only": "Solo {{name}}",
     "partialLoadFailed": "parcial",
     "partialLoadFailedReason": "No se pudieron cargar algunas claves. Primer error: {{reason}}",
+    "scrollLeft": "Desplazar cuentas a la izquierda",
+    "scrollRight": "Desplazar cuentas a la derecha",
+    "searchErrors": "Buscar por cuenta o mensaje de error",
     "title": "Cuentas",
     "unavailableAccounts_one": "Modelos no disponibles · {{count}}",
     "unavailableAccounts_many": "Modelos no disponibles · {{count}}",
@@ -668,6 +672,7 @@
   },
   "priceCurrency": "Moneda del precio",
   "pricePreview": {
+    "adjust": "Ajustar hora",
     "date": "Fecha de vista previa",
     "gap": "Sin tarifa publicada para esta hora.",
     "hint": "No afecta al cobro, el orden ni las condiciones de comparación.",
@@ -675,7 +680,6 @@
     "next": "Próxima tarifa",
     "now": "Ahora",
     "period": "Franja horaria",
-    "presets": "Ajustes rápidos",
     "preview": "Vista previa",
     "restore": "Volver a la hora actual",
     "time": "Hora de vista previa",
@@ -712,6 +716,7 @@
     "allAccountsDescription": "No se confirmó el acceso a los modelos de las siguientes cuentas. Se muestran los catálogos completos de sus sitios; es posible que algunos modelos no puedan usarse con estas cuentas. Consulta los permisos de las cuentas y los resultados de verificación.",
     "badge": "Catálogo completo del sitio",
     "description": "No se pudo confirmar el alcance real de modelos disponibles de esta cuenta, por lo que se muestra el catálogo completo de modelos del proveedor. Es posible que algunos modelos no se puedan llamar con esta cuenta; usa los permisos de la cuenta del sitio y los resultados reales de verificación como fuente final de verdad.",
+    "summary": "Catálogo completo · {{total}} · Acceso sin confirmar",
     "title": "Se recurrió al catálogo completo de modelos del proveedor"
   },
   "providerGroup": {

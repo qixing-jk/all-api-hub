@@ -1,7 +1,9 @@
+import { ChevronDown, Clock3 } from "lucide-react"
 import {
   createContext,
   useContext,
   useEffect,
+  useId,
   useRef,
   useState,
   type PointerEvent,
@@ -10,7 +12,14 @@ import {
 } from "react"
 import { useTranslation } from "react-i18next"
 
-import { Button } from "~/components/ui"
+import {
+  Button,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "~/components/ui"
 import { cn } from "~/lib/utils"
 import { parseDayKey } from "~/utils/core/dayKey"
 
@@ -27,7 +36,9 @@ import {
 import type { PriceSlot, projectPriceSchedule } from "./priceSchedule"
 
 type Clock = ReturnType<typeof priceClock>
-type Timeline = NonNullable<ReturnType<typeof projectPriceSchedule>>["time"]
+type Timeline = NonNullable<
+  NonNullable<ReturnType<typeof projectPriceSchedule>>["time"]
+>
 const PreviewContext = createContext<{
   at: Date
   invalidTime: boolean
@@ -253,13 +264,54 @@ function TimeScale({
   )
 }
 
-/** Show a schedule in its own zone while sharing the selected instant with the list. */
-export function CardPriceTime({ time }: { time: NonNullable<Timeline> }) {
+/** Choose from this card's local day, including gaps without a published rate. */
+function PricePeriod({ time }: { time: Timeline }) {
   const { t } = useTranslation("modelList")
   const state = usePricePreview()
-  const { clock, weekly, slots, active, scoped } = time
+  const { clock, slots, active } = time
   const label = (slot: PriceSlot) =>
     clockText(slot.start) + "–" + clockText(slot.end)
+  if (!state || slots.length <= 1) {
+    return <span className="ms-auto tabular-nums">{label(active)}</span>
+  }
+
+  return (
+    <Select
+      value={String(active.start)}
+      onValueChange={(value) =>
+        state.select({ ...clock, minute: Number(value) })
+      }
+    >
+      <SelectTrigger
+        size="sm"
+        className="ms-auto w-auto max-w-full px-2 text-xs tabular-nums"
+        aria-label={t("pricePreview.period")}
+      >
+        <SelectValue>{label(active)}</SelectValue>
+      </SelectTrigger>
+      <SelectContent align="end">
+        {slots.map((slot) => (
+          <SelectItem
+            key={slot.start}
+            value={String(slot.start)}
+            className="text-xs tabular-nums"
+          >
+            {label(slot)}
+            {!slot.rules.length && (
+              <span className="text-warning-text">{t("pricePreview.gap")}</span>
+            )}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
+
+/** Show a schedule in its own zone while sharing the selected instant with the list. */
+export function CardPriceTime({ time }: { time: Timeline }) {
+  const { t } = useTranslation("modelList")
+  const state = usePricePreview()
+  const { clock, weekly, slots, active } = time
   return (
     <div className="space-y-density-1.5 min-w-0 text-xs">
       <div className="flex flex-wrap items-center gap-2">
@@ -273,24 +325,7 @@ export function CardPriceTime({ time }: { time: NonNullable<Timeline> }) {
           {clockText(clock.minute)}
         </strong>
         <span className="text-muted-foreground">{clock.timeZone}</span>
-        {state && scoped && slots.length > 1 ? (
-          <select
-            className={cn(control, "ms-auto")}
-            aria-label={t("pricePreview.period")}
-            value={active.start}
-            onChange={(e) =>
-              state.select({ ...clock, minute: Number(e.target.value) })
-            }
-          >
-            {slots.map((slot) => (
-              <option key={slot.start} value={slot.start}>
-                {label(slot)}
-              </option>
-            ))}
-          </select>
-        ) : (
-          <span className="ms-auto tabular-nums">{label(active)}</span>
-        )}
+        <PricePeriod time={time} />
       </div>
       <TimeScale clock={clock} slots={slots} weekly={weekly} days={time.days} />
       {!active.rules.length && (
@@ -308,16 +343,7 @@ export function CardPriceTime({ time }: { time: NonNullable<Timeline> }) {
   )
 }
 
-const shortcuts = [30, 510, 870, 1230] as const
-const presets = [
-  [2, 195],
-  [2, 870],
-  [4, 1230],
-  [5, 600],
-  [6, 120],
-] as const
-
-/** Offer precise wall-clock inputs, shortcuts and a way back to live time. */
+/** All cards share an instant. Each card supplies its own schedule. */
 function PreviewControls({
   timeZone,
   sticky,
@@ -328,6 +354,8 @@ function PreviewControls({
   reset: () => void
 }) {
   const { t, i18n } = useTranslation("modelList")
+  const [expanded, setExpanded] = useState(false)
+  const panelId = useId()
   const state = usePricePreview()!
   const clock = priceClock(state.at, timeZone)
   const { minute, date } = clock
@@ -341,99 +369,78 @@ function PreviewControls({
           "lg:sticky lg:top-[calc(var(--options-header-height)+var(--model-toolbar-height,0px))] lg:z-10",
       )}
     >
-      <div className="grid grid-cols-2 items-center gap-1.5 @min-[36rem]:flex @min-[36rem]:flex-wrap">
-        <div className="col-span-full flex flex-wrap items-center gap-1 @min-[36rem]:contents">
-          <strong
-            className={cn(
-              "me-auto wrap-anywhere tabular-nums",
-              state.preview && "text-warning-text",
-            )}
-          >
+      <div className="flex flex-wrap items-center gap-2">
+        <strong
+          className={cn(
+            "me-auto flex min-w-0 items-center gap-1.5 wrap-anywhere tabular-nums",
+            state.preview && "text-warning-text",
+          )}
+        >
+          <Clock3 aria-hidden className="size-4 shrink-0" />
+          <span>
             {state.preview ? t("pricePreview.preview") : t("pricePreview.now")}{" "}
-            · {weekday.format(new Date(date))} {clockText(minute)} · {timeZone}
-          </strong>
-          <Button
-            className="@min-[36rem]:order-last"
-            type="button"
-            variant="outline"
-            size="xs"
-            onClick={reset}
-            disabled={!state.preview}
-          >
+            · {date} {weekday.format(new Date(date))} {clockText(minute)} ·{" "}
+            {timeZone}
+          </span>
+        </strong>
+        {state.preview && (
+          <Button type="button" variant="ghost" size="xs" onClick={reset}>
             {t("pricePreview.restore")}
           </Button>
-        </div>
-        <input
-          type="date"
-          aria-label={t("pricePreview.date")}
-          className={control}
-          value={date}
-          onChange={(e) => {
-            if (parseDayKey(e.target.value))
-              state.select({ ...clock, date: e.target.value })
-          }}
-        />
-        <input
-          type="time"
-          aria-label={t("pricePreview.time")}
-          className={control}
-          value={clockText(minute)}
-          onChange={(e) => {
-            if (e.target.value)
-              state.select({
-                ...clock,
-                minute: e.target.valueAsNumber / MS_PER_MINUTE,
-              })
-          }}
-        />
-      </div>
-      <div className="grid items-center gap-1.5 @min-[50rem]:grid-cols-[1fr_auto]">
-        <div className="flex min-w-0 flex-wrap items-center gap-1">
-          {shortcuts.map((value) => (
-            <button
-              type="button"
-              key={value}
-              className="min-h-7 cursor-pointer rounded-md bg-muted/60 px-1.5 tabular-nums hover:bg-primary-soft aria-pressed:text-link"
-              aria-pressed={value === minute}
-              onClick={() => state.select({ ...clock, minute: value })}
-            >
-              {clockText(value)}
-            </button>
-          ))}
-          <select
-            aria-label={t("pricePreview.presets")}
-            className={cn(control, "@max-[36rem]:w-20 @max-[36rem]:grow")}
-            value=""
-            onChange={(e) => {
-              const preset = presets[Number(e.target.value)]
-              if (preset)
-                state.select({
-                  ...clock,
-                  date: weekDate(date, preset[0]),
-                  minute: preset[1],
-                })
-            }}
-          >
-            <option value="" disabled>
-              {t("pricePreview.presets")}
-            </option>
-            {presets.map(([index, value], i) => (
-              <option key={i} value={i}>
-                {weekday.format(new Date(weekDate(date, index)))}{" "}
-                {clockText(value)}
-              </option>
-            ))}
-          </select>
-        </div>
-        {state.invalidTime ? (
-          <p role="alert" className="text-warning-text">
-            {t("pricePreview.invalidTime")}
-          </p>
-        ) : (
-          <p className="text-muted-foreground">{t("pricePreview.hint")}</p>
         )}
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          aria-expanded={expanded}
+          aria-controls={expanded ? panelId : undefined}
+          onClick={() => setExpanded(!expanded)}
+        >
+          {t("pricePreview.adjust")}
+          <ChevronDown
+            aria-hidden
+            className={cn("size-3", expanded && "rotate-180")}
+          />
+        </Button>
       </div>
-      <TimeScale clock={clock} />
+      {state.invalidTime && (
+        <p role="alert" className="text-warning-text">
+          {t("pricePreview.invalidTime")}
+        </p>
+      )}
+      {(expanded || state.preview) && (
+        <p className="text-muted-foreground">{t("pricePreview.hint")}</p>
+      )}
+      {expanded && (
+        <div id={panelId} className="space-y-density-1.5">
+          <div className="grid grid-cols-2 items-center gap-2 @min-[36rem]:flex">
+            <input
+              type="date"
+              aria-label={t("pricePreview.date")}
+              className={control}
+              value={date}
+              onChange={(e) => {
+                if (parseDayKey(e.target.value))
+                  state.select({ ...clock, date: e.target.value })
+              }}
+            />
+            <input
+              type="time"
+              aria-label={t("pricePreview.time")}
+              className={control}
+              value={clockText(minute)}
+              onChange={(e) => {
+                if (e.target.value)
+                  state.select({
+                    ...clock,
+                    minute: e.target.valueAsNumber / MS_PER_MINUTE,
+                  })
+              }}
+            />
+          </div>
+          <TimeScale clock={clock} />
+        </div>
+      )}
     </section>
   )
 }
