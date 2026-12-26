@@ -25,6 +25,7 @@ import * as browserAuth from "~/services/apiService/sub2api/auth/browserAuth"
 import { getChatflowsCheckInPeriodBounds } from "~/services/apiService/sub2api/checkin/chatflowsCheckInProtocol"
 import * as limiter from "~/services/apiTransport/siteRequestLimiter"
 import { buildAutoCheckinAccountSnapshot } from "~/services/checkin/autoCheckin/accountSnapshot"
+import { resolveNewAccountAutomaticExecutionEnabled } from "~/services/checkin/autoCheckin/configuration/compatibilityConfig"
 import { discoverCheckInMethods } from "~/services/checkin/autoCheckin/discovery/discovery"
 import { inspectAccountCheckIn } from "~/services/checkin/autoCheckin/discovery/inspection"
 import { executeAccountCheckin } from "~/services/checkin/autoCheckin/execution/accountExecution"
@@ -2803,7 +2804,9 @@ describe("Sub2API sibling status routes", () => {
     { path, status: 404, body: {} },
     { path, status: 404, body: { message: "Not found" } },
     { path, status: 404, body: { code: 404, message: "Not found" } },
+    { path, status: 405, body: {} },
     { path, status: 405, body: { message: "Not allowed" } },
+    { path, status: 405, body: { code: 404, message: "Not found" } },
     { status: 404, body: {} },
     { status: 405, body: { message: "Not allowed" } },
   ])(
@@ -2828,22 +2831,42 @@ describe("Sub2API sibling status routes", () => {
     },
   )
 
-  it("rejects every missing route even when none matches", async () => {
-    const missing = { status: 404, body: {} }
-    const { result } = await withHttpSite(
-      { ...chatflows, statusFailure: missing, siblingResponse: missing },
-      SCENARIOS.Healthy,
-      discover,
-    )
-    for (const [id, detection] of Object.entries(result.detections))
-      expect(detection.outcome, id).toBe(
-        CHECK_IN_METHOD_DETECTION_OUTCOMES.Unsupported,
+  it.each([404, 405])(
+    "defaults new accounts to off when every route returns HTTP %i",
+    async (status) => {
+      const missing = { status, body: {} }
+      const { result } = await withHttpSite(
+        { ...chatflows, statusFailure: missing, siblingResponse: missing },
+        SCENARIOS.Healthy,
+        discover,
       )
-    expect(result.decision.outcome).toBe(
-      CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Unsupported,
-    )
-    expect(result.config.selection.methodId).toBeUndefined()
-  })
+      for (const [id, detection] of Object.entries(result.detections))
+        expect(detection.outcome, id).toBe(
+          CHECK_IN_METHOD_DETECTION_OUTCOMES.Unsupported,
+        )
+      expect(result.decision.outcome).toBe(
+        CHECK_IN_DISCOVERY_DECISION_OUTCOMES.Unsupported,
+      )
+      expect(result.config.selection.methodId).toBeUndefined()
+      const draft = {
+        siteType: SITE_TYPES.SUB2API,
+        currentAutomaticExecutionEnabled: true,
+        checkIn: result.config,
+      }
+      expect(
+        resolveNewAccountAutomaticExecutionEnabled({
+          ...draft,
+          userPreferenceChanged: false,
+        }),
+      ).toBe(false)
+      expect(
+        resolveNewAccountAutomaticExecutionEnabled({
+          ...draft,
+          userPreferenceChanged: true,
+        }),
+      ).toBe(true)
+    },
+  )
 
   it.each([
     { status: 200, body: {} },

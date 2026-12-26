@@ -17,8 +17,8 @@ Sub2API origin. No new site registration, live account, claim or issue closure.
   selected automatically. Missing routes alone cannot create a match.
 - Keep malformed 200, authentication, rate limiting, outages, cancellation
   and timeouts inconclusive under existing priority rules. Never infer HTTP
-  status from business fields. Keep manual choices and the automatic
-  execution switch independent of detection. Leave POST uncertainty intact
+  status from business fields. Preserve manual choices and explicit
+  automatic execution preferences. Leave POST uncertainty intact
   even when status and claim share a path.
 - Verify the existing account editor in isolated Chromium before and after
   with controlled responses. Compare unresolved and resolved states, save
@@ -29,6 +29,13 @@ The same discovery decision feeds account detection and completion, saved
 account redetection, site migration and background discovery. Preserve the
 existing merge policy, including replacement of an unsupported automatic
 selection. An unknown peer of equal priority still blocks new selection.
+
+For a new account with no explicit switch preference, the existing default
+turns automatic execution off when every candidate is unsupported. Empty
+JSON responses with HTTP 404 or 405 can now trigger that default where
+discovery previously stayed inconclusive. Saving with the switch off skips
+scheduled discovery. If the site later recovers, redetect the method and
+enable automatic execution to resume scheduled check-ins.
 
 ## Decision and reproduction
 
