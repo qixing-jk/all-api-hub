@@ -13,7 +13,7 @@ import {
   ROUTERPARK_SESSION_COOKIE_NAME,
   ROUTERPARK_WEB_ORIGIN,
   WEIWAN_ORIGINS,
-  XIAOEN_WEB_ORIGIN,
+  XIAOEN_HOSTNAMES,
 } from "~/services/accountSiteDefinitions/identifiers"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
@@ -22,6 +22,8 @@ import i18n from "~/utils/i18n/core"
 import { server } from "~~/tests/msw/server"
 import { installCookieTransport } from "~~/tests/test-utils/cookieTransport"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
+
+const XIAOEN_WEB_ORIGIN = `https://${XIAOEN_HOSTNAMES[0]}`
 
 beforeAll(() => {
   i18n.addResourceBundle("en", "account", enAccount)

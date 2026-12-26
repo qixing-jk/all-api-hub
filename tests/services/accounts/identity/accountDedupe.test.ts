@@ -11,6 +11,25 @@ import { buildSiteAccount } from "~~/tests/test-utils/factories"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
 describe("scanDuplicateAccounts", () => {
+  it("does not group the same Xiaoen user ID on different consoles for deletion", () => {
+    const free = buildSiteAccount({
+      id: "free",
+      site_type: SITE_TYPES.XIAOEN,
+      site_url: "https://free.supxh.xin",
+    })
+    const go = { ...free, id: "go", site_url: "https://go.toter.me" }
+    const result = scanDuplicateAccounts({
+      accounts: [free, go, { ...go, id: "go-copy" }],
+      strategy: ACCOUNT_DEDUPE_KEEP_STRATEGIES.KeepPinned,
+    })
+    expect(result.groups).toHaveLength(1)
+    expect(
+      atIndex(result.groups, 0)
+        .accounts.map((account) => account.id)
+        .sort(),
+    ).toEqual(["go", "go-copy"])
+  })
+
   it("groups the same LaoZhang identity across aliases while keeping other users separate", () => {
     const makeAccount = (id: string, hostname: string, userId: string) =>
       buildSiteAccount({

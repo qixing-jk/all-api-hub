@@ -207,4 +207,27 @@ describe("siteUrlNormalization", () => {
       }),
     ).toBe("https://openrouter.ai")
   })
+
+  it("does not invent a Xiaoen origin for an incomplete dashboard address", () => {
+    expect(
+      normalizeAccountSiteProfileUrlForStorage({
+        siteType: SITE_TYPES.XIAOEN,
+        url: " /dashboard ",
+      }),
+    ).toBe("/dashboard")
+  })
+
+  it("keeps Xiaoen console origins distinct and stores only the selected root", () => {
+    const free = { siteType: SITE_TYPES.XIAOEN, url: "https://free.supxh.xin" }
+    const go = { siteType: SITE_TYPES.XIAOEN, url: "https://go.toter.me" }
+    for (const site of [free, go]) {
+      const dashboard = { ...site, url: site.url + "/dashboard?tab=keys" }
+      expect(normalizeAccountSiteProfileUrlForStorage(dashboard)).toBe(site.url)
+      expect(normalizeAccountSiteProfileUrlForOriginKey(dashboard)).toBe(
+        site.url,
+      )
+      expect(isSameAccountSiteOrigin(site, dashboard)).toBe(true)
+    }
+    expect(isSameAccountSiteOrigin(free, go)).toBe(false)
+  })
 })

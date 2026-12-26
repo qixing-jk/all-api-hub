@@ -1,6 +1,12 @@
 import { http, HttpResponse } from "msw"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { SITE_TYPES } from "~/constants/siteType"
+import { validateAccountCookie } from "~/services/accounts/cookieValidation"
+import {
+  analyzeAutoDetectError,
+  AutoDetectErrorType,
+} from "~/services/accounts/utils/autoDetectUtils"
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import { performCheckIn } from "~/services/apiService/xiaoen/checkIn"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
@@ -13,9 +19,11 @@ import {
   buildDisplaySiteData,
   buildSiteAccount,
 } from "~~/tests/test-utils/factories"
+import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
 import { createCheckInConfig } from "../../apiAdapters/checkInFixtures"
 
+const capabilities = getSiteTypeCapabilities(SITE_TYPES.XIAOEN)
 const origin = "https://free.supxh.xin"
 const user = {
   id: "sample-account",
@@ -40,7 +48,7 @@ describe("肖恩 AI console", () => {
   it("keeps two day-crossing identity reads unavailable without sending a sign-in", async () => {
     const startedAt = new Date(2026, 0, 31, 23, 59, 59).getTime()
     const account = buildSiteAccount({
-      site_type: "xiaoen",
+      site_type: SITE_TYPES.XIAOEN,
       site_url: origin,
       authType: AuthTypeEnum.Cookie,
       account_info: { ...buildSiteAccount().account_info, id: user.id },
@@ -113,7 +121,7 @@ describe("肖恩 AI console", () => {
   it("confirms an already-checked read after midnight using a fresh GET and one Cookie capture", async () => {
     const startedAt = new Date(2026, 0, 31, 23, 59, 59).getTime()
     const account = buildSiteAccount({
-      site_type: "xiaoen",
+      site_type: SITE_TYPES.XIAOEN,
       site_url: origin,
       authType: AuthTypeEnum.Cookie,
       account_info: { ...buildSiteAccount().account_info, id: user.id },
@@ -209,7 +217,7 @@ describe("肖恩 AI console", () => {
     const result = await loadAccountCatalogSource({
       account: buildDisplaySiteData({
         id: "xiaoen-loader",
-        siteType: "xiaoen",
+        siteType: SITE_TYPES.XIAOEN,
         baseUrl: origin,
         authType: AuthTypeEnum.Cookie,
         userId: user.id,
@@ -241,10 +249,83 @@ describe("肖恩 AI console", () => {
       price_metadata: { unavailable_reason: "official-price-missing" },
     })
   })
-  it("rejects another console origin and token auth without borrowing Cookie sessions", async () => {
-    const capability = getSiteTypeCapabilities("xiaoen").account!.bootstrap!
+  it("checks in with only the selected console login, including when the other is already checked", async () => {
+    const go = "https://go.toter.me"
+    const freeCookie = atIndex(await browser.cookies.getAll({}), 0)
+    vi.mocked(browser.cookies.getAll).mockResolvedValue([
+      freeCookie,
+      { ...freeCookie, domain: new URL(go).hostname, value: "go-login" },
+    ])
+    const requests: string[] = []
+    server.use(
+      http.get(`${go}/api/auth/me`, ({ request }) => {
+        requests.push("go identity " + request.headers.get("cookie"))
+        return HttpResponse.json({
+          success: true,
+          data: { ...user, id: "go-account", hasSignedInToday: false },
+        })
+      }),
+      http.post(`${go}/api/user/signin`, ({ request }) => {
+        requests.push("go sign-in " + request.headers.get("cookie"))
+        return HttpResponse.json({ success: true, data: { bonus: 123 } })
+      }),
+      http.get(`${origin}/api/auth/me`, ({ request }) => {
+        requests.push("free identity " + request.headers.get("cookie"))
+        return HttpResponse.json({ success: true, data: user })
+      }),
+    )
+    const selected = {
+      ...request,
+      baseUrl: go,
+      auth: { ...request.auth, userId: "go-account" },
+    }
     await expect(
-      capability.fetchUserInfo({ ...request, baseUrl: "https://go.toter.me" }),
+      Promise.all([performCheckIn(request), performCheckIn(selected)]),
+    ).resolves.toMatchObject([
+      { alreadyChecked: true },
+      { status: "success", data: { bonus: 123 } },
+    ])
+    expect(requests.sort()).toEqual([
+      "free identity auth_token=browser-account",
+      "go identity auth_token=go-login",
+      "go sign-in auth_token=go-login",
+    ])
+    requests.length = 0
+    await expect(
+      performCheckIn({ ...request, baseUrl: go }),
+    ).rejects.toMatchObject({ code: "ACCOUNT_IDENTITY_MISMATCH" })
+    expect(requests).toEqual(["go identity auth_token=go-login"])
+    vi.mocked(browser.cookies.getAll).mockResolvedValue([freeCookie])
+    await expect(performCheckIn(selected)).rejects.toMatchObject({
+      statusCode: 401,
+    })
+    expect(requests).toHaveLength(1)
+  })
+
+  it("uses an explicitly selected deployment outside the known hostnames", async () => {
+    const baseUrl = "http://another.example:8443"
+    const reads: string[] = []
+    server.use(
+      http.get(baseUrl + "/api/auth/me", ({ request }) => {
+        reads.push(request.headers.get("cookie") ?? "")
+        return HttpResponse.json({ success: true, data: user })
+      }),
+    )
+    await capabilities.account!.bootstrap!.fetchUserInfo({
+      ...request,
+      baseUrl,
+      auth: { ...request.auth, cookie: "auth_token=custom" },
+    })
+    expect(reads).toEqual(["auth_token=custom"])
+  })
+
+  it("rejects invalid console URLs and token auth without borrowing Cookie sessions", async () => {
+    const capability = capabilities.account!.bootstrap!
+    await expect(
+      capability.fetchUserInfo({
+        ...request,
+        baseUrl: "https://user@go.toter.me",
+      }),
     ).rejects.toMatchObject({ code: "FEATURE_UNSUPPORTED" })
     await expect(
       capability.fetchUserInfo({
@@ -267,9 +348,9 @@ describe("肖恩 AI console", () => {
       ),
     )
     await expect(
-      getSiteTypeCapabilities("xiaoen").account!.data!.fetchData({
+      capabilities.account!.data!.fetchData({
         ...request,
-        checkIn: createCheckInConfig("xiaoen"),
+        checkIn: createCheckInConfig(SITE_TYPES.XIAOEN),
       }),
     ).resolves.toMatchObject({
       balance: {
@@ -296,11 +377,9 @@ describe("肖恩 AI console", () => {
           }),
         ),
       )
-      const data = await getSiteTypeCapabilities(
-        "xiaoen",
-      ).account!.data!.fetchData({
+      const data = await capabilities.account!.data!.fetchData({
         ...request,
-        checkIn: createCheckInConfig("xiaoen"),
+        checkIn: createCheckInConfig(SITE_TYPES.XIAOEN),
       })
       expect(data.balance?.positions).toMatchObject([
         { id: "available", amount: { status: "unavailable" } },
@@ -320,9 +399,7 @@ describe("肖恩 AI console", () => {
       ),
     )
     await expect(
-      getSiteTypeCapabilities("xiaoen").account!.serviceCredential!.fetch(
-        request,
-      ),
+      capabilities.account!.serviceCredential!.fetch(request),
     ).rejects.toMatchObject({ code: "JSON_PARSE_ERROR" })
   })
   it("reports authoritative status using only the identity GET", async () => {
@@ -398,20 +475,14 @@ describe("肖恩 AI console", () => {
         })
       }),
     )
-    const models = await getSiteTypeCapabilities(
-      "xiaoen",
-    ).account!.modelCatalog!.fetchModels(
+    const models = await capabilities.account!.modelCatalog!.fetchModels(
       { ...request, auth: { ...request.auth, apiKey: user.apiKey } },
       { accountRequest: request },
     )
     expect(models).toMatchObject([{ id: "visible-model" }])
   })
-  beforeEach(async () => {
-    const transport = installCookieTransport()
-    const cookie = (await browser.cookies.getAll({}))[0]!
-    transport.cookies.mockResolvedValue([
-      { ...cookie, name: "auth_token", domain: "free.supxh.xin" },
-    ])
+  beforeEach(() => {
+    installCookieTransport("auth_token", new URL(origin).hostname)
     server.use(
       http.get(`${origin}/api/auth/me`, () =>
         HttpResponse.json({ success: true, data: user }),
@@ -420,12 +491,64 @@ describe("肖恩 AI console", () => {
   })
   afterEach(() => vi.restoreAllMocks())
 
-  it("refreshes native expiring credits without assigning a dollar value", async () => {
-    const data = await getSiteTypeCapabilities(
-      "xiaoen",
-    ).account!.data!.fetchData({
+  it.each([
+    [{ success: false, message: "未登录" }, "authentication_required"],
+    [{ message: "未登录" }, undefined],
+    [{ success: false, message: "gateway refused" }, undefined],
+  ] as const)(
+    "attributes a 401 only to Xiaoen's signed-out identity response %j",
+    async (body, code) => {
+      server.use(
+        http.get(`${origin}/api/auth/me`, () =>
+          HttpResponse.json(body, { status: 401 }),
+        ),
+      )
+      const result = await capabilities.account!.refresh!.refreshAccount({
+        ...request,
+        checkIn: createCheckInConfig(SITE_TYPES.XIAOEN),
+      })
+      expect(result.healthStatus.status).toBe("warning")
+      expect(result.healthStatus.code).toBe(code)
+      const bootstrap = capabilities.account!.bootstrap!
+      const failure = bootstrap
+        .fetchUserInfo(request)
+        .catch(analyzeAutoDetectError)
+      await expect(failure).resolves.toMatchObject({
+        type: code
+          ? AutoDetectErrorType.UNAUTHORIZED
+          : AutoDetectErrorType.UNKNOWN,
+      })
+      await expect(
+        validateAccountCookie({
+          site_type: SITE_TYPES.XIAOEN,
+          site_url: origin,
+          account_info: { id: user.id },
+          cookieAuth: { sessionCookie: "auth_token=fixture" },
+        }),
+      ).resolves.toEqual(
+        code
+          ? { status: "invalid" }
+          : { status: "unavailable", reason: "invalid_response" },
+      )
+    },
+  )
+
+  it("reports the missing console session without trying another origin", async () => {
+    vi.mocked(browser.cookies.getAll).mockResolvedValue([])
+    const result = await capabilities.account!.refresh!.refreshAccount({
       ...request,
-      checkIn: createCheckInConfig("xiaoen"),
+      checkIn: createCheckInConfig(SITE_TYPES.XIAOEN),
+    })
+    expect(result.healthStatus).toMatchObject({
+      status: "warning",
+      code: "authentication_required",
+    })
+  })
+
+  it("refreshes native expiring credits without assigning a dollar value", async () => {
+    const data = await capabilities.account!.data!.fetchData({
+      ...request,
+      checkIn: createCheckInConfig(SITE_TYPES.XIAOEN),
     })
     expect(data).toMatchObject({
       balance: {
@@ -455,17 +578,13 @@ describe("肖恩 AI console", () => {
   })
   it("exports the singleton inference credential to its account-specific route", async () => {
     expect(
-      await getSiteTypeCapabilities("xiaoen").account!.serviceCredential!.fetch(
-        request,
-      ),
+      await capabilities.account!.serviceCredential!.fetch(request),
     ).toMatchObject({
       kind: "singleton_service_key",
       key: "sk-test-service-key",
       baseUrl: "https://speed27.toter.me/v1",
     })
-    expect(
-      getSiteTypeCapabilities("xiaoen").account!.serviceCredential!.rotate,
-    ).toBeUndefined()
+    expect(capabilities.account!.serviceCredential!.rotate).toBeUndefined()
   })
   it("uses the official invitation host and encodes the native code", async () => {
     server.use(
@@ -477,14 +596,12 @@ describe("肖恩 AI console", () => {
       ),
     )
     expect(
-      await getSiteTypeCapabilities(
-        "xiaoen",
-      ).account!.inviteLink!.fetchInviteLink({ request }),
+      await capabilities.account!.inviteLink!.fetchInviteLink({ request }),
     ).toBe("https://go.toter.me/register?code=CODE")
   })
   it("rejects another identity before accepting account facts or inference secrets", async () => {
     await expect(
-      getSiteTypeCapabilities("xiaoen").account!.serviceCredential!.fetch({
+      capabilities.account!.serviceCredential!.fetch({
         ...request,
         auth: { ...request.auth, userId: "other" },
       }),
@@ -526,14 +643,26 @@ describe("肖恩 AI console", () => {
       ),
     )
     const catalog =
-      await getSiteTypeCapabilities(
-        "xiaoen",
-      ).account!.modelPricing!.fetchPricing(request)
+      await capabilities.account!.modelPricing!.fetchPricing(request)
     expect(catalog.data[0]).toMatchObject({
       model_name: "example",
       model_description: "300 额度/1K tokens",
       price_metadata: { precision: "unavailable" },
     })
+  })
+  it("does not follow a redirect to another console for public data", async () => {
+    const other = vi.fn(() => HttpResponse.json({ success: true, data: [] }))
+    const target = "https://go.toter.me/api/announcements"
+    server.use(
+      http.get(`${origin}/api/announcements`, () =>
+        HttpResponse.redirect(target),
+      ),
+      http.get(target, other),
+    )
+    await expect(
+      capabilities.site!.announcements!.fetch(request),
+    ).rejects.toThrow()
+    expect(other).not.toHaveBeenCalled()
   })
   it("reads public announcements without acknowledging upstream messages", async () => {
     server.use(
@@ -551,11 +680,7 @@ describe("肖恩 AI console", () => {
         }),
       ),
     )
-    expect(
-      await getSiteTypeCapabilities("xiaoen").site!.announcements!.fetch(
-        request,
-      ),
-    ).toEqual([
+    expect(await capabilities.site!.announcements!.fetch(request)).toEqual([
       {
         id: "announcement",
         content: "Migration",

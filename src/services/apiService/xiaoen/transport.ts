@@ -1,8 +1,14 @@
-import { CONSOLE_COOKIE_SESSIONS } from "~/services/accountSiteDefinitions/cookieSessions"
-import { XIAOEN_WEB_ORIGIN } from "~/services/accountSiteDefinitions/identifiers"
+import {
+  parseConsoleCookieUrl,
+  XIAOEN_SESSION_COOKIE_NAME,
+} from "~/services/accountSiteDefinitions/cookieSessions"
+import { SITE_TYPES } from "~/services/accountSiteDefinitions/identifiers"
 import { createCookieOperationSession } from "~/services/apiTransport/cookieOperationSession"
 import { API_ERROR_CODES, ApiError } from "~/services/apiTransport/errors"
-import { isSafeHttpMethod } from "~/services/apiTransport/httpMethods"
+import {
+  HTTP_METHODS,
+  isSafeHttpMethod,
+} from "~/services/apiTransport/httpMethods"
 import { fetchApi } from "~/services/apiTransport/request"
 import type {
   ApiResponseErrorDecoder,
@@ -12,7 +18,36 @@ import { isRecord } from "~/utils/core/object"
 
 import { XIAOEN_ENDPOINTS } from "./constants"
 
-const session = createCookieOperationSession(CONSOLE_COOKIE_SESSIONS.xiaoen)
+const SIGNED_OUT = { status: 401, message: "未登录" } as const
+
+/** Only the console's signed-out identity envelope establishes an HTTP login failure. */
+const decodeXiaoenLoginError: ApiResponseErrorDecoder = (
+  { status, body },
+  { endpoint },
+) =>
+  endpoint === XIAOEN_ENDPOINTS.Identity &&
+  status === SIGNED_OUT.status &&
+  isRecord(body) &&
+  body.success === false &&
+  body.message === SIGNED_OUT.message
+    ? { kind: "http", message: body.message }
+    : null
+
+const session = createCookieOperationSession({
+  siteType: SITE_TYPES.XIAOEN,
+  origin: ({ baseUrl }) => {
+    const origin = parseConsoleCookieUrl(baseUrl)?.origin
+    if (!origin)
+      throw new ApiError(
+        "Unsupported Xiaoen console",
+        undefined,
+        undefined,
+        API_ERROR_CODES.FEATURE_UNSUPPORTED,
+      )
+    return origin
+  },
+  loginCookieName: XIAOEN_SESSION_COOKIE_NAME,
+})
 export const xiaoenSession = {
   withSession: session.withSession,
   forFollowUp: session.forFollowUp,
@@ -50,17 +85,6 @@ export const invalidXiaoenResponse = (endpoint: string) =>
     API_ERROR_CODES.JSON_PARSE_ERROR,
   )
 
-/** Signed-out console answers keep the site's `{success:false,message}` envelope. */
-const decodeXiaoenResponseError: ApiResponseErrorDecoder = (response) => {
-  if (response.ok || !isRecord(response.body)) return null
-  if (response.body.success !== false) return null
-  const message =
-    typeof response.body.message === "string" && response.body.message.trim()
-      ? response.body.message.trim()
-      : undefined
-  return message ? { kind: "business", message } : null
-}
-
 /** Bind the HttpOnly console login across identity checks, native writes and readback. */
 export async function fetchXiaoenRaw(
   request: ApiServiceRequest,
@@ -70,9 +94,9 @@ export async function fetchXiaoenRaw(
   return withXiaoenSession(request, async (request) => {
     const prepared = await session.prepareRequest(
       request,
-      new URL(endpoint, XIAOEN_WEB_ORIGIN),
+      new URL(endpoint, request.baseUrl),
     )
-    const method = (options.method ?? "GET").toUpperCase()
+    const method = (options.method ?? HTTP_METHODS.Get).toUpperCase()
     return fetchApi<unknown>(
       {
         ...prepared.request,
@@ -81,7 +105,7 @@ export async function fetchXiaoenRaw(
       {
         endpoint,
         options: { cache: "no-store", ...options },
-        errorResponseDecoder: decodeXiaoenResponseError,
+        errorResponseDecoder: decodeXiaoenLoginError,
         ...prepared.transport,
       },
       false,
@@ -101,13 +125,12 @@ export async function fetchXiaoenEnvelope(
   if (!body.success) {
     const message =
       typeof body.message === "string" ? body.message : "肖恩 AI request failed"
+    const signedOut = message === SIGNED_OUT.message
     throw new ApiError(
       message,
-      message === "未登录" ? 401 : undefined,
+      signedOut ? SIGNED_OUT.status : undefined,
       endpoint,
-      message === "未登录"
-        ? API_ERROR_CODES.HTTP_401
-        : API_ERROR_CODES.BUSINESS_ERROR,
+      signedOut ? API_ERROR_CODES.HTTP_401 : API_ERROR_CODES.BUSINESS_ERROR,
     )
   }
   return body
@@ -132,7 +155,7 @@ export async function readXiaoen(
 ): Promise<Record<string, unknown>> {
   return withXiaoenSession(request, async (scoped) => {
     const reusable =
-      (options.method ?? "GET").toUpperCase() === "GET" &&
+      (options.method ?? HTTP_METHODS.Get).toUpperCase() === HTTP_METHODS.Get &&
       options.cache !== "no-store" &&
       reusableEndpoints.has(endpoint)
     if (!reusable) return readXiaoenUncached(scoped, endpoint, options)

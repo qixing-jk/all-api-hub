@@ -692,6 +692,37 @@ describe("accountSiteProfile", () => {
     ).toBe(SITE_TYPES.NEW_API)
   })
 
+  it("defaults a typed Xiaoen prefill to Cookie without inferring it for unknown hosts", () => {
+    const url = "https://another.example:8443"
+    expect(resolveAccountSiteDefaultAuthType({ url })).toBe(
+      AuthTypeEnum.AccessToken,
+    )
+    expect(
+      resolveAccountSiteDefaultAuthType({ url, siteType: SITE_TYPES.XIAOEN }),
+    ).toBe(AuthTypeEnum.Cookie)
+  })
+
+  it.each([
+    ["free.supxh.xin", true],
+    ["go.toter.me", true],
+    ["go.toter.me.example", false],
+    ["speed27.toter.me", false],
+  ] as const)(
+    "recognizes Xiaoen by exact hostname at %s",
+    (hostname, expected) => {
+      expect(isAccountSiteProfileUrl(SITE_TYPES.XIAOEN, hostname)).toBe(
+        expected,
+      )
+      expect(
+        resolveAccountSiteDefaultAuthType({ url: "https://" + hostname }),
+      ).toBe(expected ? AuthTypeEnum.Cookie : AuthTypeEnum.AccessToken)
+      expect(
+        findAccountSiteProfileForHostname(hostname)?.siteType ===
+          SITE_TYPES.XIAOEN,
+      ).toBe(expected)
+    },
+  )
+
   it("returns defensive copies so callers cannot mutate source profiles", () => {
     const first = getAccountSiteProductProfile(SITE_TYPES.AIHUBMIX)
     const mutableHostnames = first.urls.recognizedHostnames as string[]

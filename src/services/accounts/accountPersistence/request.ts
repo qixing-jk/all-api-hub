@@ -2,6 +2,8 @@ import { z } from "zod"
 
 import { isAccountSiteType, SITE_TYPES } from "~/constants/siteType"
 import type { TagIdsInput } from "~/services/accounts/accountPersistence/shared"
+import { getAccountSiteProductProfile } from "~/services/accounts/accountSiteProfile"
+import { normalizeAccountSiteProfileUrlForStorage } from "~/services/accounts/accountSiteProfile/urls"
 import { selectForStorage } from "~/services/accountSiteDefinitions/accountCookies"
 import { getSub2ApiBrowserSessionPolicy } from "~/services/accountSiteDefinitions/sub2apiBrowserSessions"
 import type { ProtectionBypassExecution } from "~/services/protectionBypass/contracts"
@@ -87,14 +89,23 @@ export function normalizeAccountSaveInput(input: AccountSaveInput) {
   const normalizedSiteType = isAccountSiteType(input.siteType)
     ? input.siteType
     : SITE_TYPES.UNKNOWN
+  // Cookie selection and the save-time refresh must use the same console.
+  const url = getAccountSiteProductProfile(normalizedSiteType).urls
+    .storeOriginOnly
+    ? normalizeAccountSiteProfileUrlForStorage({
+        siteType: normalizedSiteType,
+        url: input.url,
+      })
+    : input.url
   const browserOwnedCookieSession =
     getSub2ApiBrowserSessionPolicy({
-      url: input.url,
+      url,
       siteType: normalizedSiteType,
       authType: input.authType,
     })?.browserOwnedCookieSession === true
   return {
     ...input,
+    url,
     ...(browserOwnedCookieSession
       ? { accessToken: "", cookieAuthSessionCookie: "", sub2apiAuth: undefined }
       : {}),
@@ -106,7 +117,7 @@ export function normalizeAccountSaveInput(input: AccountSaveInput) {
       input.authType === AuthTypeEnum.Cookie && !browserOwnedCookieSession
         ? selectForStorage(
             normalizedSiteType,
-            input.url,
+            url,
             input.cookieAuthSessionCookie,
           )
         : "",
