@@ -1,7 +1,9 @@
 import { http, HttpResponse } from "msw"
-import { afterEach, expect, it, vi } from "vitest"
+import { afterEach, beforeAll, expect, it, vi } from "vitest"
 
 import { SITE_TYPES, type AccountSiteType } from "~/constants/siteType"
+import enAccount from "~/locales/en/account.json"
+import enMessages from "~/locales/en/messages.json"
 import type { RefreshAccountResult } from "~/services/accounts/accountDataModel"
 import { bindSavedAccountRequest } from "~/services/accounts/accountSiteProfile/authSession"
 import { ACCOUNT_REFRESH_FAILURE_MODES } from "~/services/accounts/refresh/constants"
@@ -16,9 +18,15 @@ import {
 import { getSiteTypeCapabilities } from "~/services/apiAdapters/registry"
 import { API_DIRECT_REQUEST_REASONS } from "~/services/apiTransport/type"
 import { AuthTypeEnum } from "~/types"
+import i18n from "~/utils/i18n/core"
 import { server } from "~~/tests/msw/server"
 import { installCookieTransport } from "~~/tests/test-utils/cookieTransport"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
+
+beforeAll(() => {
+  i18n.addResourceBundle("en", "account", enAccount)
+  i18n.addResourceBundle("en", "messages", enMessages)
+})
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -31,6 +39,7 @@ type SiteCase = {
   origin: string
   cookieName: string
   userId: string
+  otherUserId: string
   savedCookie: string
   /** Register the site's console handlers; the browser cookie is always valid. */
   serve: (reads: Read[], browserUserId: string) => void
@@ -40,12 +49,20 @@ type SiteCase = {
 const dahlUserId = "00000000-0000-4000-8000-000000000001"
 const routerParkUserId = "0f9f4d1e-6a3b-4c58-9d27-2b8e5a7c1f30"
 
-const cases: Record<string, SiteCase> = {
+const cases: {
+  dahl: SiteCase
+  xiaoen: SiteCase
+  foxcode: SiteCase
+  weiwan: SiteCase
+  routerpark: SiteCase
+  pmplan: SiteCase
+} = {
   dahl: {
     siteType: SITE_TYPES.DAHL,
     origin: DAHL_WEB_ORIGIN,
     cookieName: "dahl_session",
     userId: dahlUserId,
+    otherUserId: "00000000-0000-4000-8000-000000000002",
     savedCookie: "dahl_session=expired",
     serve(reads, browserUserId) {
       server.use(
@@ -89,6 +106,7 @@ const cases: Record<string, SiteCase> = {
     origin: XIAOEN_WEB_ORIGIN,
     cookieName: "auth_token",
     userId: "sample-account",
+    otherUserId: "other-valid-account",
     savedCookie: "auth_token=expired",
     serve(reads, browserUserId) {
       server.use(
@@ -131,6 +149,7 @@ const cases: Record<string, SiteCase> = {
     origin: FOXCODE_WEB_ORIGIN,
     cookieName: "auth_token",
     userId: "sample-cuid-account",
+    otherUserId: "other-valid-cuid",
     savedCookie: "auth_token=expired",
     serve(reads, browserUserId) {
       const user = { id: browserUserId, name: "member" }
@@ -174,6 +193,7 @@ const cases: Record<string, SiteCase> = {
     origin: WEIWAN_ORIGINS[0],
     cookieName: "storefront_qiyu_customer",
     userId: "3956",
+    otherUserId: "9999",
     savedCookie: "storefront_qiyu_customer=expired",
     serve(reads, browserUserId) {
       server.use(
@@ -242,6 +262,7 @@ const cases: Record<string, SiteCase> = {
     origin: ROUTERPARK_WEB_ORIGIN,
     cookieName: ROUTERPARK_SESSION_COOKIE_NAME,
     userId: routerParkUserId,
+    otherUserId: "00000000-0000-4000-8000-000000000002",
     savedCookie: `${ROUTERPARK_SESSION_COOKIE_NAME}=expired`,
     serve(reads, browserUserId) {
       const session = {
@@ -304,6 +325,7 @@ const cases: Record<string, SiteCase> = {
     origin: "https://plan.pmcat.top",
     cookieName: "pmplan_session",
     userId: "661",
+    otherUserId: "999",
     savedCookie: "pmplan_session=expired",
     serve(reads, browserUserId) {
       server.use(
@@ -394,7 +416,7 @@ it.each(Object.entries(cases))(
   async (_, site) => {
     installCookieTransport(site.cookieName, new URL(site.origin).hostname)
     const reads: Read[] = []
-    site.serve(reads, "different-user")
+    site.serve(reads, site.otherUserId)
     const result = await refreshFor(site.siteType)(savedRequest(site))
     expect(result).toMatchObject({
       success: false,
@@ -404,6 +426,9 @@ it.each(Object.entries(cases))(
     expect(result).not.toHaveProperty("authUpdate")
     expect(result).not.toHaveProperty("checkInRequest")
     expect(reads.length).toBe(2)
+    expect(
+      reads.slice(1).every((read) => read.cookie?.includes("browser-account")),
+    ).toBe(true)
   },
 )
 
@@ -425,6 +450,159 @@ it.each(Object.entries(cases))(
     expect(cookies).not.toHaveBeenCalled()
   },
 )
+
+it.each([
+  ["empty object", {}],
+  ["missing user", { user: {} }],
+  ["missing name", { user: { id: routerParkUserId } }],
+])(
+  "does not borrow browser Cookies for a malformed Routerpark identity (%s)",
+  async (_, body) => {
+    const { cookies } = installCookieTransport(
+      ROUTERPARK_SESSION_COOKIE_NAME,
+      "routerpark.com",
+    )
+    const reads: Read[] = []
+    server.use(
+      http.get(ROUTERPARK_WEB_ORIGIN + "/api/auth/session", ({ request }) => {
+        reads.push({
+          endpoint: "/api/auth/session",
+          cookie: request.headers.get("cookie"),
+        })
+        return HttpResponse.json(body)
+      }),
+    )
+    const result = await refreshFor(SITE_TYPES.ROUTERPARK)(
+      savedRequest(cases.routerpark),
+    )
+    expect(result.success).toBe(false)
+    expect(reads).toEqual([
+      {
+        endpoint: "/api/auth/session",
+        cookie: cases.routerpark.savedCookie,
+      },
+    ])
+    expect(cookies).not.toHaveBeenCalled()
+  },
+)
+
+it("does not borrow browser Cookies for a generic Routerpark identity JSON 401", async () => {
+  const { cookies } = installCookieTransport(
+    ROUTERPARK_SESSION_COOKIE_NAME,
+    "routerpark.com",
+  )
+  const reads: Read[] = []
+  server.use(
+    http.get(ROUTERPARK_WEB_ORIGIN + "/api/auth/session", ({ request }) => {
+      reads.push({
+        endpoint: "/api/auth/session",
+        cookie: request.headers.get("cookie"),
+      })
+      return HttpResponse.json({ error: "Unauthorized" }, { status: 401 })
+    }),
+  )
+  const result = await refreshFor(SITE_TYPES.ROUTERPARK)(
+    savedRequest(cases.routerpark),
+  )
+  expect(result.success).toBe(false)
+  expect(result.healthStatus.message).toContain("Unauthorized")
+  expect(reads).toHaveLength(1)
+  expect(cookies).not.toHaveBeenCalled()
+})
+
+it("does not borrow browser Cookies when Routerpark stats reject after a valid identity", async () => {
+  const { cookies } = installCookieTransport(
+    ROUTERPARK_SESSION_COOKIE_NAME,
+    "routerpark.com",
+  )
+  const reads: Read[] = []
+  server.use(
+    http.get(ROUTERPARK_WEB_ORIGIN + "/api/auth/session", ({ request }) => {
+      reads.push({
+        endpoint: "/api/auth/session",
+        cookie: request.headers.get("cookie"),
+      })
+      return HttpResponse.json({
+        user: {
+          id: routerParkUserId,
+          name: "member",
+          email: "member@example.com",
+          createdAt: 1783582668000,
+        },
+        expires: "2027-11-27T12:01:13.061Z",
+      })
+    }),
+    http.get(ROUTERPARK_WEB_ORIGIN + "/api/user/stats", ({ request }) => {
+      reads.push({
+        endpoint: "/api/user/stats",
+        cookie: request.headers.get("cookie"),
+      })
+      return HttpResponse.json({ error: "请先登录" }, { status: 401 })
+    }),
+  )
+  const result = await refreshFor(SITE_TYPES.ROUTERPARK)(
+    savedRequest(cases.routerpark),
+  )
+  expect(result.success).toBe(false)
+  expect(result.healthStatus.message).toContain("请先登录")
+  expect(reads.map((read) => read.endpoint)).toEqual([
+    "/api/auth/session",
+    "/api/user/stats",
+  ])
+  expect(cookies).not.toHaveBeenCalled()
+})
+
+it("does not borrow browser Cookies for a PM-Plan proxy 401 carrying only a message", async () => {
+  const { cookies } = installCookieTransport("pmplan_session", "plan.pmcat.top")
+  const reads: Read[] = []
+  server.use(
+    http.get("https://plan.pmcat.top/api/me", ({ request }) => {
+      reads.push({ endpoint: "/api/me", cookie: request.headers.get("cookie") })
+      return HttpResponse.json({ message: "proxy" }, { status: 401 })
+    }),
+  )
+  const result = await refreshFor(SITE_TYPES.PMPLAN)(savedRequest(cases.pmplan))
+  expect(result.success).toBe(false)
+  expect(result.healthStatus).toMatchObject({ status: "warning" })
+  expect(result.healthStatus.message).toContain("proxy")
+  expect(result.healthStatus.code).toBeUndefined()
+  expect(reads).toHaveLength(1)
+  expect(cookies).not.toHaveBeenCalled()
+})
+
+it("still borrows for a PM-Plan structured error envelope", async () => {
+  installCookieTransport("pmplan_session", "plan.pmcat.top")
+  const reads: Read[] = []
+  server.use(
+    http.get("https://plan.pmcat.top/api/me", ({ request }) => {
+      const cookie = request.headers.get("cookie")
+      reads.push({ endpoint: "/api/me", cookie })
+      if (cookie === "pmplan_session=expired")
+        return HttpResponse.json(
+          { error: { message: "Expired session" } },
+          { status: 401 },
+        )
+      return HttpResponse.json({
+        user: { id: 661, username: "member" },
+        plan: { name: "Lite" },
+        usage: {
+          h5_used: 250000,
+          h5_limit: 1000000,
+          weekly_used: 500000,
+          weekly_limit: 2000000,
+          monthly_used: 1000000,
+          monthly_limit: 5000000,
+          requests_30d: 12,
+          tokens_30d: 450,
+        },
+      })
+    }),
+  )
+  const result = await refreshFor(SITE_TYPES.PMPLAN)(savedRequest(cases.pmplan))
+  cases.pmplan.expectSuccess(result)
+  expect(result).toHaveProperty("checkInRequest")
+  expect(reads).toHaveLength(2)
+})
 
 it.each(Object.entries(cases))(
   "does not read browser Cookies for a challenge or forbidden answer on %s",

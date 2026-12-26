@@ -46,10 +46,10 @@ const pmplanSavedSession = {
   forFollowUp: session.forFollowUp,
 }
 
-/** PM-Plan answers rejected console sessions with an `error` message field. */
+/** PM-Plan answers rejected console sessions with its `error` envelope. */
 const decodePmplanResponseError: ApiResponseErrorDecoder = (response) => {
   if (response.ok || !isRecord(response.body)) return null
-  const { error, message: bodyMessage } = response.body
+  const { error } = response.body
   const message =
     typeof error === "string" && error.trim()
       ? error.trim()
@@ -57,9 +57,7 @@ const decodePmplanResponseError: ApiResponseErrorDecoder = (response) => {
           typeof error.message === "string" &&
           error.message.trim()
         ? error.message.trim()
-        : typeof bodyMessage === "string" && bodyMessage.trim()
-          ? bodyMessage.trim()
-          : undefined
+        : undefined
   return message ? { kind: "http", message } : null
 }
 

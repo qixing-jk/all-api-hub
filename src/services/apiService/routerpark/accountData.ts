@@ -20,7 +20,6 @@ import {
   EVIDENCE_KINDS,
   FINANCIAL_ENUMERATION,
 } from "~/services/amounts/financialConstants"
-import { isAuthenticationRequiredError } from "~/services/apiTransport/errors"
 import type { AccountUsageSummary } from "~/types"
 import {
   ACCOUNT_TODAY_METRIC_REASONS,
@@ -31,6 +30,7 @@ import { isRecord } from "~/utils/core/object"
 import { ROUTERPARK_CENTS_PER_USD, ROUTERPARK_ENDPOINTS } from "./constants"
 import {
   fetchRouterParkIdentity,
+  RouterParkSignedOutError,
   withRouterParkAccountSession,
 } from "./identity"
 import {
@@ -86,7 +86,7 @@ export const refreshAccount = defineCookieAccountRefresh<RouterParkProfile>({
     id: (await fetchRouterParkIdentity(request)).id,
   }),
   readBalance: (request) => buildAccountData(request),
-  isRejected: isAuthenticationRequiredError,
+  isRejected: (error) => error instanceof RouterParkSignedOutError,
 })
 
 /** Build Router Park balance and usage facts from the verified stats route. */
