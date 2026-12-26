@@ -9,7 +9,7 @@ import {
   RefreshCw,
   type LucideIcon,
 } from "lucide-react"
-import { useEffect, useId, useRef, useState } from "react"
+import { useEffect, useId, useReducer, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { DateTime } from "~/components/DateTime"
@@ -41,6 +41,7 @@ import {
 } from "~/features/ApiCredentialProfiles/testIds"
 import { BatchSelectionControl } from "~/features/KeyManagement/inventory/BatchSelectionControl"
 import { VerificationHistorySummary } from "~/features/Verification/api/VerificationHistorySummary"
+import { useCurrentTime } from "~/hooks/useCurrentTime"
 import { cn } from "~/lib/utils"
 import { isPmplanModelOnlyTelemetry } from "~/services/apiCredentialProfiles/telemetry/modePlanner"
 import {
@@ -75,7 +76,6 @@ import {
   buildExpiryAllowanceSignal,
   getCredentialAllowanceFacts,
 } from "../allowance/apiCredentialAllowance"
-import { useAllowanceClock } from "../allowance/useAllowanceClock"
 import {
   CredentialExpiryNotice,
   type ExpiryCheck,
@@ -278,11 +278,24 @@ export function ApiCredentialProfileListItem({
     "account",
   ])
   const telemetry = profile.telemetrySnapshot
-  useAllowanceClock()
-  const [providerExpiry] = buildExpiryAllowanceSignal(
-    telemetry?.facts?.usage?.expiresAt,
-    Date.now(),
-  )
+  const now = useCurrentTime()
+  const expiresAtProvider = telemetry?.facts?.usage?.expiresAt
+  const [providerExpiry] = buildExpiryAllowanceSignal(expiresAtProvider, now)
+  // Only wake this row if the deadline falls before the next shared minute tick.
+  const [, refreshExpiry] = useReducer((tick) => tick + 1, 0)
+  useEffect(() => {
+    if (
+      !expiresAtProvider ||
+      expiresAtProvider <= now ||
+      expiresAtProvider - now > 60_000
+    )
+      return
+    const timer = setTimeout(
+      refreshExpiry,
+      Math.max(0, expiresAtProvider - Date.now()),
+    )
+    return () => clearTimeout(timer)
+  }, [expiresAtProvider, now])
   const allowanceFacts = getCredentialAllowanceFacts(profile)
   const customExpiry = !!providerExpiry && !allowanceFacts?.usage?.expiresAt
   const [checkResult, setCheckResult] = useState<ExpiryCheck>()
@@ -334,7 +347,7 @@ export function ApiCredentialProfileListItem({
   const isExpired =
     expiresAt !== undefined &&
     hasExpiration &&
-    getStartOfLocalDay(expiresAt) < getStartOfLocalDay(Date.now())
+    getStartOfLocalDay(expiresAt) < getStartOfLocalDay(now)
   const expirationStatusLabel = hasExpiration
     ? isExpired
       ? t("apiCredentialProfiles:list.expirationStatus.expired", {
@@ -573,6 +586,7 @@ export function ApiCredentialProfileListItem({
                 <CredentialExpiryNotice
                   profile={profile}
                   expiry={providerExpiry}
+                  now={now}
                   customExpiry={customExpiry}
                   httpStatus={usageError?.httpStatus}
                   checked={checked}

@@ -432,7 +432,11 @@ class ApiCredentialProfilesStorageService {
   }
 
   /** Change only the reminder seen by the caller, never a new key or date. */
-  async setExpiryPaused(expected: ApiCredentialProfile, paused: boolean) {
+  async setExpiryPaused(
+    expected: ApiCredentialProfile,
+    paused: boolean,
+    displayedAt = Date.now(),
+  ) {
     await this.withStorageWriteLock(async () => {
       const config = cloneConfig(await readApiCredentialProfilesConfig())
       const current = config.profiles.find((item) => item.id === expected.id)
@@ -445,7 +449,7 @@ class ApiCredentialProfilesStorageService {
       )
         throw new Error("Expiry changed")
       current.pausedExpiry = paused ? expiry : undefined
-      current.pausedBeforeExpiry = (paused && expiry > Date.now()) || undefined
+      current.pausedBeforeExpiry = (paused && expiry > displayedAt) || undefined
       await this.saveConfig(
         createNextConfig({
           current: config,

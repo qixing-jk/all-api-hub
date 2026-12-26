@@ -697,13 +697,32 @@ export function getAllowanceCountdown(
 
   return {
     totalMs,
+    isElapsed: false,
+    ...splitDuration(totalMs),
+  }
+}
+
+/** Keep elapsed expiry and remaining reset times on the same rolling units. */
+function splitDuration(totalMs: number) {
+  return {
     days: Math.floor(totalMs / MILLISECONDS_PER_DAY),
     hours: Math.floor((totalMs % MILLISECONDS_PER_DAY) / MILLISECONDS_PER_HOUR),
     minutes: Math.floor(
       (totalMs % MILLISECONDS_PER_HOUR) / MILLISECONDS_PER_MINUTE,
     ),
-    isElapsed: false,
   }
+}
+
+/** A recent expiry stays relative through the last millisecond of the horizon. */
+export function getExpiryDistance(expiresAt: number, now: number) {
+  const elapsed = now - expiresAt
+  if (
+    elapsed >
+    API_CREDENTIAL_ALLOWANCE_THRESHOLDS.expiryLowHorizonDays *
+      MILLISECONDS_PER_DAY
+  )
+    return undefined
+  return splitDuration(Math.abs(elapsed))
 }
 
 /**

@@ -1,6 +1,8 @@
+import type { TFunction } from "i18next"
 import { useState, type ReactNode } from "react"
 import { Trans, useTranslation } from "react-i18next"
 
+import { DateTime } from "~/components/DateTime"
 import {
   Button,
   InlineMessage,
@@ -11,15 +13,18 @@ import { cn } from "~/lib/utils"
 import { apiCredentialProfilesStorage as storage } from "~/services/apiCredentialProfiles/storage/profiles"
 import { refreshApiCredentialProfileTelemetry } from "~/services/apiCredentialProfiles/telemetry"
 import { type ApiCredentialProfile } from "~/types/apiCredentialProfiles"
+import { TIME_DISPLAY_MODES } from "~/utils/core/timeDisplay"
 
 import {
   API_CREDENTIAL_ALLOWANCE_LEVELS,
+  getExpiryDistance,
   isExpiryPaused,
   type ApiCredentialExpiryAllowanceSignal,
 } from "../allowance/apiCredentialAllowance"
 
 type Props = {
   profile: ApiCredentialProfile
+  now: number
   expiry?: ApiCredentialExpiryAllowanceSignal
   customExpiry: boolean
   httpStatus?: number
@@ -98,9 +103,34 @@ function formatExpiry(expiresAt: number) {
   })
 }
 
+/** Show only the largest whole unit so the remaining time is never rounded up. */
+function formatRelativeExpiry(t: TFunction, expiresAt: number, now: number) {
+  const distance = getExpiryDistance(expiresAt, now)
+  if (!distance) return undefined
+
+  const { days, hours, minutes } = distance
+  const expired = expiresAt <= now
+  if (days)
+    return expired
+      ? t("apiCredentialProfiles:expiry.expiredAgo.days", { count: days })
+      : t("apiCredentialProfiles:expiry.expiresIn.days", { count: days })
+  if (hours)
+    return expired
+      ? t("apiCredentialProfiles:expiry.expiredAgo.hours", { count: hours })
+      : t("apiCredentialProfiles:expiry.expiresIn.hours", { count: hours })
+  if (minutes)
+    return expired
+      ? t("apiCredentialProfiles:expiry.expiredAgo.minutes", { count: minutes })
+      : t("apiCredentialProfiles:expiry.expiresIn.minutes", { count: minutes })
+  return expired
+    ? t("apiCredentialProfiles:expiry.expiredAgo.justNow")
+    : t("apiCredentialProfiles:expiry.expiresIn.imminent")
+}
+
 /** Keep the replacement draft and result local to the key row. */
 export function CredentialExpiryNotice({
   profile,
+  now,
   expiry,
   customExpiry,
   httpStatus,
@@ -291,7 +321,7 @@ export function CredentialExpiryNotice({
   const toggle = (
     <NoticeActionButton
       onClick={() =>
-        void perform(() => storage.setExpiryPaused(profile, !paused))
+        void perform(() => storage.setExpiryPaused(profile, !paused, now))
       }
     >
       {paused
@@ -316,26 +346,50 @@ export function CredentialExpiryNotice({
       </div>
     )
 
-  const message =
-    expired && !replaced ? (
-      <>
-        <strong className="font-semibold">
-          {t("apiCredentialProfiles:expiry.expired", { date })}
-        </strong>{" "}
-        · {t("apiCredentialProfiles:expiry.warning")}
-      </>
-    ) : (
-      <Trans
-        t={t}
-        i18nKey={
-          expired
-            ? "apiCredentialProfiles:expiry.still"
-            : "apiCredentialProfiles:expiry.soon"
-        }
-        components={{ status: <strong className="font-semibold" /> }}
-        values={{ date }}
-      />
-    )
+  const relative = formatRelativeExpiry(t, expiry.expiresAt, now)
+  const expiredAtReplacement =
+    replaced &&
+    checked.checkedAt !== undefined &&
+    expiry.expiresAt <= checked.checkedAt
+  const message = soon ? (
+    <>
+      <strong className="font-semibold">
+        <time dateTime={new Date(expiry.expiresAt).toISOString()}>
+          {relative}
+        </time>
+      </strong>
+      <span className="font-normal">
+        {t("apiCredentialProfiles:expiry.soonDate", { date })}
+      </span>
+    </>
+  ) : expiredAtReplacement ? (
+    <Trans
+      t={t}
+      i18nKey="apiCredentialProfiles:expiry.still"
+      components={{ status: <strong className="font-semibold" /> }}
+      values={{ date }}
+    />
+  ) : (
+    <>
+      <strong className="font-semibold">
+        {relative ? (
+          <DateTime
+            value={expiry.expiresAt}
+            absoluteText={date}
+            includeAccessibleDescription={false}
+            className="-mx-0.5 px-0.5 underline decoration-current/50 decoration-dotted underline-offset-2 ring-offset-1 ring-offset-destructive-soft"
+            mode={TIME_DISPLAY_MODES.Absolute}
+          >
+            {() => relative}
+          </DateTime>
+        ) : (
+          t("apiCredentialProfiles:expiry.expired", { date })
+        )}
+      </strong>
+      {" · "}
+      {t("apiCredentialProfiles:expiry.warning")}
+    </>
+  )
   return (
     <>
       <ExpiryStrip expired={expired} message={message}>

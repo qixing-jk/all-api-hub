@@ -24,6 +24,10 @@ interface DateTimeProps {
   className?: string
   /** Optional context for the exact timestamp shown on hover, focus or tap. */
   label?: string
+  /** Domain-specific formatting for the disclosed local date and time. */
+  absoluteText?: string
+  /** Set false in live regions to describe the timestamp only on disclosure. */
+  includeAccessibleDescription?: boolean
   /** Existing tooltips expose exact details inline, without a nested control. */
   disclosure?: (typeof DATE_TIME_DISCLOSURES)[keyof typeof DATE_TIME_DISCLOSURES]
   children?: (text: string) => ReactNode
@@ -36,6 +40,8 @@ export function DateTime({
   fallback = "—",
   className,
   label,
+  absoluteText,
+  includeAccessibleDescription = true,
   disclosure = DATE_TIME_DISCLOSURES.Tooltip,
   children,
 }: DateTimeProps) {
@@ -46,19 +52,28 @@ export function DateTime({
   const content = children ? children(text) : text
   if (!display) return <span className={className}>{content}</span>
 
-  const exact = label ? `${label}: ${display.absolute}` : display.absolute
+  const absolute = absoluteText ?? display.absolute
+  const exact = label ? `${label}: ${absolute}` : absolute
   if (disclosure === DATE_TIME_DISCLOSURES.Inline) {
     return (
       <time dateTime={display.dateTime} title={exact} className={className}>
-        {content} ({display.absolute})
+        {content} ({absolute})
       </time>
     )
   }
   return (
-    <Tooltip content={exact} anchorAsChild openOnClick positionStrategy="fixed">
+    <Tooltip
+      content={exact}
+      anchorAsChild
+      openOnClick
+      positionStrategy="fixed"
+      includeAccessibleDescription={
+        includeAccessibleDescription ? true : "whenOpen"
+      }
+    >
       <time
         dateTime={display.dateTime}
-        title={display.absolute}
+        title={absolute}
         tabIndex={0}
         onClick={(event) => event.stopPropagation()}
         onKeyDown={(event) => {

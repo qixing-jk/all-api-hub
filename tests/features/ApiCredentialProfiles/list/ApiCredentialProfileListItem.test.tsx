@@ -41,7 +41,13 @@ import {
 } from "~/types/apiCredentialProfiles"
 import type { ApiCredentialProfile } from "~/types/apiCredentialProfiles"
 import { testI18n } from "~~/tests/test-utils/i18n"
-import { fireEvent, render, screen, within } from "~~/tests/test-utils/render"
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "~~/tests/test-utils/render"
 
 vi.mock("~/features/Verification/api/VerificationHistorySummary", () => ({
   VerificationHistorySummary: () => <div data-testid="verification-summary" />,
@@ -310,6 +316,14 @@ describe("ApiCredentialProfileListItem", () => {
   })
 
   beforeAll(() => {
+    testI18n.addResourceBundle("en", "apiCredentialProfiles", {
+      expiry: {
+        expiresIn: enApiCredentialProfiles.expiry.expiresIn,
+        soonDate: enApiCredentialProfiles.expiry.soonDate,
+        expiredAgo: enApiCredentialProfiles.expiry.expiredAgo,
+        still: enApiCredentialProfiles.expiry.still,
+      },
+    })
     testI18n.addResource(
       "en",
       "apiCredentialProfiles",
@@ -1071,6 +1085,182 @@ describe("ApiCredentialProfileListItem", () => {
       }
     },
   )
+
+  it.each([
+    [7 * 86_400_000 - 1, "Expires in 6d"],
+    [86_400_000, "Expires in 1d"],
+    [86_399_999, "Expires in 23h"],
+    [3_600_000, "Expires in 1h"],
+    [3_599_999, "Expires in 59m"],
+    [60_000, "Expires in 1m"],
+    [59_999, "Expires in under 1m"],
+    [0, "Just expired"],
+    [-59_999, "Just expired"],
+    [-60_000, "Expired 1m ago"],
+    [-3_600_000, "Expired 1h ago"],
+    [-86_400_000, "Expired 1d ago"],
+    [-7 * 86_400_000, "Expired 7d ago"],
+  ])("shows relative provider expiry at offset %i", (offset, text) => {
+    const expiry = new Date(2026, 11, 25, 14, 30, 5)
+    vi.useFakeTimers().setSystemTime(expiry.getTime() - offset)
+    const profile = buildProfile()
+    profile.telemetrySnapshot!.facts!.usage = { expiresAt: expiry.getTime() }
+    renderListItem(profile)
+    const time = screen.getByText(text)
+    const notice = time.closest(
+      offset > 0 ? '[role="status"]' : '[role="alert"]',
+    )
+    expect(notice).toBeVisible()
+    expect(time).toHaveAttribute("datetime", expiry.toISOString())
+    if (offset > 0) {
+      expect(notice).toHaveTextContent(`${text} (${expiry.toLocaleString()})`)
+      expect(time).not.toHaveAttribute("tabindex")
+      expect(time).not.toHaveAttribute("title")
+      expect(time).not.toHaveAttribute("aria-describedby")
+      return
+    }
+    expect(time).toHaveAttribute("title", expiry.toLocaleString())
+    expect(time).toHaveAttribute("tabindex", "0")
+  })
+
+  it.each([15_000, 0])(
+    "only reports a replacement as still expired if expired at check time (remaining ms: %i)",
+    async (remaining) => {
+      vi.useFakeTimers()
+      const profile = buildProfile()
+      profile.telemetrySnapshot!.facts!.usage = {
+        expiresAt: Date.now() - 3600000,
+      }
+      const replacement = buildProfile({
+        apiKey: "sk-replacement",
+        updatedAt: Date.now(),
+        telemetrySnapshot: undefined,
+      })
+      const snapshot = buildProfile().telemetrySnapshot!
+      snapshot.lastSyncTime = Date.now()
+      snapshot.facts!.usage = { expiresAt: Date.now() + remaining }
+      vi.spyOn(apiCredentialProfilesStorage, "updateProfile").mockResolvedValue(
+        replacement,
+      )
+      vi.spyOn(
+        telemetry,
+        "refreshApiCredentialProfileTelemetry",
+      ).mockResolvedValue(snapshot)
+
+      const { rerenderWith } = renderListItem(profile)
+      fireEvent.click(screen.getByText("apiCredentialProfiles:expiry.replace"))
+      fireEvent.change(
+        screen.getByLabelText("apiCredentialProfiles:expiry.replace"),
+        {
+          target: { value: replacement.apiKey },
+        },
+      )
+      await act(async () => {
+        fireEvent.click(screen.getByText("apiCredentialProfiles:expiry.save"))
+      })
+      rerenderWith({ profile: { ...replacement, telemetrySnapshot: snapshot } })
+
+      if (remaining === 0) {
+        expect(screen.getByRole("alert")).toHaveTextContent("Still expired")
+        return
+      }
+      expect(screen.getByText("Expires in under 1m")).toBeVisible()
+      act(() => vi.advanceTimersByTime(60_000))
+      const alert = screen.getByRole("alert")
+      expect(alert).toHaveTextContent("Just expired")
+      expect(alert).not.toHaveTextContent("Still expired")
+    },
+  )
+
+  it("keeps the displayed advance pause scope when the clock crosses expiry before the click", async () => {
+    vi.useFakeTimers()
+    const expiresAt = Date.now() + 15_000
+    const storage = apiCredentialProfilesStorage
+    const original = await storage.createProfile(buildProfile())
+    const { profile } = await storage.updateTelemetrySnapshot(original.id, {
+      ...buildProfile().telemetrySnapshot!,
+      lastSyncTime: Date.now(),
+      facts: { usage: { expiresAt } },
+    })
+    const { rerenderWith } = renderListItem(profile)
+
+    // Simulate a suspended timer while the advance warning is still on screen.
+    vi.setSystemTime(expiresAt + 5_000)
+    expect(screen.getByText("Expires in under 1m")).toBeVisible()
+    await act(async () => {
+      fireEvent.click(screen.getByText("apiCredentialProfiles:expiry.pause"))
+    })
+    const saved = await storage.getProfileById(profile.id)
+    if (!saved) throw new Error("Missing profile after pause")
+    expect(saved.pausedExpiry).toBe(expiresAt)
+    expect(saved.pausedBeforeExpiry).toBe(true)
+    rerenderWith({ profile: saved })
+    expect(screen.getByRole("alert")).toHaveTextContent("Just expired")
+  })
+
+  it("switches to expired between minute ticks at the provider deadline", () => {
+    vi.useFakeTimers()
+    const profile = buildProfile()
+    profile.telemetrySnapshot!.facts!.usage = { expiresAt: Date.now() + 15_000 }
+    renderListItem(profile)
+
+    act(() => vi.advanceTimersByTime(14_999))
+    expect(screen.getByText("Expires in under 1m")).toBeVisible()
+    act(() => vi.advanceTimersByTime(1))
+    expect(screen.queryByText("Expires in under 1m")).toBeNull()
+    expect(screen.getByRole("alert")).toHaveTextContent("Just expired")
+    expect(screen.getByText("apiCredentialProfiles:expiry.badge")).toBeVisible()
+  })
+
+  it("refreshes provider expiry on focus, minute ticks and visibility changes", () => {
+    const expiry = new Date(2026, 11, 25)
+    const week = 7 * 86_400_000
+    vi.useFakeTimers().setSystemTime(expiry.getTime() - week)
+    const profile = buildProfile()
+    profile.telemetrySnapshot!.facts!.usage = { expiresAt: expiry.getTime() }
+    renderListItem(profile)
+    expect(screen.queryByText("apiCredentialProfiles:expiry.pause")).toBeNull()
+
+    vi.setSystemTime(expiry.getTime() - 60_000)
+    fireEvent.focus(window)
+    expect(
+      screen.getByText("Expires in 1m").closest('[role="status"]'),
+    ).toHaveTextContent(`Expires in 1m (${expiry.toLocaleDateString()})`)
+    act(() => vi.advanceTimersByTime(60_000))
+    expect(screen.getByRole("alert")).toHaveTextContent("Just expired")
+
+    vi.setSystemTime(expiry.getTime() + week + 1)
+    fireEvent(document, new Event("visibilitychange"))
+    const alert = screen.getByRole("alert")
+    expect(alert).toHaveTextContent("Expired " + expiry.toLocaleDateString())
+    expect(alert.querySelector("time")).toBeNull()
+  })
+
+  it("describes recent expiry with the exact date only while the tooltip is open", async () => {
+    const user = userEvent.setup()
+    const profile = buildProfile()
+    const expiry = new Date(Date.now() - 2 * 86_400_000 - 60_000)
+    const expiresAt = expiry.setSeconds(1)
+    const exact = new Date(expiresAt).toLocaleString()
+    profile.telemetrySnapshot!.facts!.usage = { expiresAt }
+    renderListItem(profile)
+    const alert = screen.getByRole("alert")
+    const time = within(alert).getByText("Expired 2d ago")
+    expect(alert).not.toHaveTextContent(exact)
+    expect(time).not.toHaveAttribute("aria-describedby")
+    act(() => time.focus())
+    const tooltip = await screen.findByRole("tooltip")
+    expect(tooltip).toHaveTextContent(exact)
+    expect(time).toHaveAttribute("aria-describedby", tooltip.id)
+    expect(time).toHaveAccessibleDescription(exact)
+    await user.keyboard("{Escape}")
+    expect(time).toHaveFocus()
+    expect(time).not.toHaveAttribute("aria-describedby")
+    await user.tab()
+    expect(
+      within(alert).getByText("apiCredentialProfiles:expiry.replace"),
+    ).toHaveFocus()
+  })
 
   it("shows provider expiry actions without contradicting the provider", () => {
     const profile = buildProfile()
