@@ -362,6 +362,7 @@
     "descriptions": {
       "backendSearchFailed": "管理対象サイトの確認を完了できませんでした。",
       "baseUrlSearchUnsupported": "現在の管理対象サイトはチャネル検索時の Base URL 検索をサポートしていないため、この機能は利用できません。",
+      "cachedSource": "キャッシュされた元のキーと照合しました。サイトでキーを更新した場合は、このページを再読み込みして確認してください。",
       "configMissingOptional": "任意の管理対象サイトのチャネル確認はまだ有効化されていません。キーの表示、コピー、作成は引き続き利用できます。",
       "inputPreparationFailed": "検証に必要な比較用チャネル入力を準備できませんでした。",
       "newApiRetrieveKeyHint": "New API では完全なキー比較がチャネルキーに依存しますが、そのチャネルキー自体の表示に 2FA 認証が必要なため、現時点では完全なキー比較は利用できません。"
@@ -847,7 +848,7 @@
   "noMatchingKeysAccountDescription": "選択したアカウントに一致するキーはありません。",
   "noMatchingKeysAccountFilter": "アカウント",
   "noMatchingKeysFilters": "絞り込み",
-  "noMatchingKeysSearchDescription": "キー名、完全なキー、またはカードに表示される先頭・末尾などの見える部分で検索してください。",
+  "noMatchingKeysSearchDescription": "キー名、キー全体、またはキーの一部で検索するか、絞り込み条件を確認してください。",
   "noMatchingKeysStatusDescription": "選択したステータスに一致するキーはありません。",
   "oneTimeKey": {
     "closeConfirm": {
@@ -1183,7 +1184,12 @@
     "waiting": "最初の確認結果を待っています…"
   },
   "resetStatusFilter": "ステータスをリセット",
-  "searchPlaceholder": "名前、完全なキー、見える前後の文字で検索...",
+  "searchAllKeys": "すべてのキーを検索",
+  "searchAllKeysDescription": "現在の絞り込み範囲で未確認のキーをサイトから取得し、キーの一部でもローカルで照合できます。",
+  "searchChecking": "サイトから完全なキーを取得し、ローカルで照合しています…",
+  "searchIncomplete": "一部のキーを確認できませんでした。先頭や末尾だけが一致する候補が含まれる場合があります。",
+  "searchPlaceholder": "名前、キー全体、またはキーの一部を検索…",
+  "searchRetryUnchecked": "未確認のキーを再確認",
   "selectAccount": "アカウントを選択",
   "selectAccountToContinue": "上のアカウントを選択してから、キーの確認または作成を行ってください。",
   "serviceCredential": {

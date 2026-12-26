@@ -2,8 +2,12 @@ import { useCallback, useMemo, useRef } from "react"
 import { useTranslation } from "react-i18next"
 
 import type { useKeyCredentialAssociations } from "~/features/KeyManagement/associations/useKeyCredentialAssociations"
-import { KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE } from "~/features/KeyManagement/constants"
+import {
+  ACCOUNT_KEY_STATUS_FILTERS,
+  KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE,
+} from "~/features/KeyManagement/constants"
 import type { useKeyManagement } from "~/features/KeyManagement/inventory/useKeyManagement"
+import { useKeySecretSearch } from "~/features/KeyManagement/inventory/useKeySecretSearch"
 import type { useAccountKeyResourceController } from "~/features/KeyManagement/resources/workflows/useAccountKeyResourceController"
 import {
   KEY_MANAGEMENT_DISPLAY_ROW_KINDS,
@@ -29,6 +33,8 @@ type NativeInventory = Pick<
   ReturnType<typeof useAccountKeyResourceController>,
   | "allRows"
   | "rows"
+  | "statusFilter"
+  | "search"
   | "selectedScope"
   | "getResourceScope"
   | "failures"
@@ -118,7 +124,7 @@ export function useKeyManagementInventoryPresentation({
         buildAccountKeyResourceRuntimeKeyFromFacts(
           account,
           facts,
-          profile?.apiKey ?? "",
+          profile?.apiKey ?? facts.runtimeSecret ?? "",
         ),
       ]
     })
@@ -175,21 +181,39 @@ export function useKeyManagementInventoryPresentation({
       ),
     [allAccountsFilterAccountIds, allNativeRows, selectedAccount],
   )
-  const nativeRows = useMemo(
+  const statusRows = useMemo(
     () =>
-      toNativeRows(nativeKeys.rows).filter(
+      nativeUnfilteredRows.filter(
         (row) =>
-          selectedAccount !== KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE ||
-          allAccountsFilterAccountIds.length === 0 ||
-          allAccountsFilterAccountIds.includes(row.accountId),
+          nativeKeys.statusFilter === ACCOUNT_KEY_STATUS_FILTERS.All ||
+          row.facts.status === nativeKeys.statusFilter,
       ),
-    [
-      allAccountsFilterAccountIds,
-      nativeKeys.rows,
-      selectedAccount,
-      toNativeRows,
-    ],
+    [nativeUnfilteredRows, nativeKeys.statusFilter],
   )
+  const getLinkedKey = useCallback(
+    (row: NativeKeyManagementRow) =>
+      getProfileForLocator(
+        {
+          source: ACCOUNT_RUNTIME_KEY_SOURCES.AccountKeyResource,
+          ref: row.facts.ref,
+        },
+        row.facts,
+      )?.apiKey,
+    [getProfileForLocator],
+  )
+  const secretSearch = useKeySecretSearch({
+    search: nativeKeys.search,
+    rows: statusRows,
+    accounts: displayData,
+    getLinkedKey,
+  })
+  const { matches } = secretSearch
+  const nativeRows = useMemo(() => {
+    const local = new Set(nativeKeys.rows)
+    return statusRows.filter((row) =>
+      matches(row, undefined, local.has(row.facts)),
+    )
+  }, [matches, nativeKeys.rows, statusRows])
   const combinedAccountSummaryItems = useMemo(() => {
     const nativeCountByAccount = new Map<string, number>()
     for (const facts of nativeKeys.allRows) {
@@ -359,6 +383,7 @@ export function useKeyManagementInventoryPresentation({
     managedRuntimeKeys,
     allNativeRows,
     nativeRows,
+    secretSearch,
     combinedAccountSummaryItems,
     combinedFailedAccounts,
     combinedTokenLoadProgress,

@@ -378,10 +378,12 @@ describe("getManagedSiteTokenChannelStatus", () => {
       ...buildNewApiRuntimeKey(account, buildNewApiToken({ key: "" })),
       keyMask: { prefix: "abcd", suffix: "1234" },
     }
-    resolveDisplayAccountRuntimeKeySecretMock.mockResolvedValue({
-      ...runtimeKey,
-      secret: "sk-abcd-original-1234",
-    })
+    resolveDisplayAccountRuntimeKeySecretMock.mockImplementation(
+      async (_, key, options) => {
+        options.onInventoryCacheHit?.()
+        return { ...key, secret: "sk-abcd-original-1234" }
+      },
+    )
     const managedSite = createManagedSiteCapabilitiesStub({
       siteType: SITE_TYPES.CLAUDE_CODE_HUB,
       channelDrafts: {
@@ -420,6 +422,7 @@ describe("getManagedSiteTokenChannelStatus", () => {
       runtimeKey,
       managedSite,
     })
+    expect(result.sourceKeyFromCache).toBe(true)
     expect(result.status).toBe("added")
     expect(resolveDisplayAccountRuntimeKeySecretMock).toHaveBeenCalledOnce()
   })

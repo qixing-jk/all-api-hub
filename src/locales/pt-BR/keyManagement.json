@@ -384,6 +384,7 @@
     "descriptions": {
       "backendSearchFailed": "Não foi possível concluir as verificações do site gerenciado.",
       "baseUrlSearchUnsupported": "Este recurso não é compatível com o site gerenciado atual, pois ele não permite buscar canais pela URL base.",
+      "cachedSource": "A comparação usou a chave de origem em cache. Se você trocou a chave no site, recarregue esta página para verificar novamente.",
       "configMissingOptional": "As verificações opcionais dos canais do site gerenciado ainda não estão ativadas. Você ainda pode ver, copiar e criar chaves.",
       "inputPreparationFailed": "A verificação não conseguiu preparar dados de canal comparáveis.",
       "newApiRetrieveKeyHint": "No New API, a comparação completa depende da chave do canal. Como visualizar essa chave exige verificação em duas etapas (2FA), a comparação completa não está disponível no momento."
@@ -873,7 +874,7 @@
   "noMatchingKeysAccountDescription": "Nenhuma chave corresponde às contas selecionadas.",
   "noMatchingKeysAccountFilter": "Conta",
   "noMatchingKeysFilters": "Filtros",
-  "noMatchingKeysSearchDescription": "Pesquise pelo nome, pela chave completa ou por um prefixo ou sufixo visível, como os primeiros ou últimos caracteres do cartão.",
+  "noMatchingKeysSearchDescription": "Tente o nome da chave, a chave completa ou parte dela. Confira também os filtros ativos.",
   "noMatchingKeysStatusDescription": "Nenhuma chave corresponde ao status selecionado.",
   "oneTimeKey": {
     "closeConfirm": {
@@ -1237,7 +1238,12 @@
     "waiting": "Aguardando o primeiro resultado…"
   },
   "resetStatusFilter": "Redefinir filtro de status",
-  "searchPlaceholder": "Pesquisar nomes, chaves completas ou prefixos/sufixos visíveis...",
+  "searchAllKeys": "Pesquisar em todas as chaves",
+  "searchAllKeysDescription": "Obtenha do site as chaves ainda não verificadas nos filtros atuais e pesquise qualquer trecho localmente.",
+  "searchChecking": "Obtendo as chaves completas do site para comparação local…",
+  "searchIncomplete": "Não foi possível verificar algumas chaves. Os resultados podem incluir correspondências apenas com as partes visíveis das chaves.",
+  "searchPlaceholder": "Pesquisar nomes, chaves completas ou trechos…",
+  "searchRetryUnchecked": "Tentar novamente com as chaves não verificadas",
   "selectAccount": "Selecionar conta",
   "selectAccountToContinue": "Selecione uma conta acima antes de visualizar ou criar chaves.",
   "serviceCredential": {

@@ -8,8 +8,12 @@ import {
 } from "react"
 
 import { useUserPreferencesContext } from "~/contexts/UserPreferencesContext"
+import { KEY_INVENTORY_CHECK_CONCURRENCY } from "~/features/KeyManagement/constants"
 import { resolveAccountKeyForUserCommand } from "~/services/accounts/keys/accountKeyCommands"
-import type { AccountRuntimeKey } from "~/services/accounts/keys/accountRuntimeKeys"
+import {
+  isAccountKeyResourceRuntimeKey,
+  type AccountRuntimeKey,
+} from "~/services/accounts/keys/accountRuntimeKeys"
 import type { ManagedResourceRef } from "~/services/apiAdapters/contracts/managedResourceNative"
 import { REQUEST_SCHEDULING_PRIORITIES } from "~/services/apiTransport/requestScheduling"
 import { hashProviderCatalogValue } from "~/services/integrations/providerCatalogExport"
@@ -67,6 +71,9 @@ const getStatusCacheKey = (key: AccountRuntimeKey, configFingerprint: string) =>
       key.account,
       key.baseUrl,
       key.secret,
+      key.keyMask,
+      key.createdAt,
+      isAccountKeyResourceRuntimeKey(key) && key.providerSecretAvailable,
       key.modelAccess,
       configFingerprint,
     ]),
@@ -191,8 +198,9 @@ export function useManagedSiteKeyStatuses(
         ),
       })
       const results: Record<string, ManagedSiteTokenChannelStatus> = {}
+      const length = Math.min(KEY_INVENTORY_CHECK_CONCURRENCY, queue.length)
       await Promise.allSettled(
-        Array.from({ length: Math.min(4, queue.length) }, async () => {
+        Array.from({ length }, async () => {
           while (queue.length) {
             const target = queue.shift()!
             const current = () =>

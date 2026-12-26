@@ -10,6 +10,7 @@ import {
   type DisplayAccountApiSnapshot,
   type ResolveAccountRuntimeKeySecretOptions,
 } from "~/services/accounts/utils/apiServiceRequest"
+import { REQUEST_SCHEDULING_PRIORITIES } from "~/services/apiTransport/requestScheduling"
 import type { DisplaySiteData } from "~/types"
 
 /**
@@ -30,6 +31,26 @@ export function resolveAccountKeyForUserCommand<T extends AccountRuntimeKey>(
   return resolveDisplayAccountRuntimeKeySecret(account, key, {
     ...options,
     protectionBypassExecution: execution,
+  })
+}
+
+/** Delayed search uses automatic key-management policy. Only a click grants command intent. */
+export function resolveAccountKeyForSearch(
+  account: DisplayAccountApiSnapshot,
+  key: AccountRuntimeKey,
+  { manual, signal }: { manual: boolean; signal: AbortSignal },
+) {
+  const resolveKey = manual
+    ? resolveAccountKeyForUserCommand
+    : resolveDisplayAccountRuntimeKeySecret
+  return resolveKey(account, key, {
+    abortSignal: signal,
+    shareInventoryRead: true,
+    requestScheduling: {
+      priority: manual
+        ? REQUEST_SCHEDULING_PRIORITIES.Foreground
+        : REQUEST_SCHEDULING_PRIORITIES.Background,
+    },
   })
 }
 

@@ -6,6 +6,10 @@ import {
 } from "~/services/apiTransport/siteRequestLimiter"
 import type { CliProxyApiConfig } from "~/types/cliProxyApiConfig"
 
+import { CliProxyApiError, cliProxyApiManagementUrl } from "./managementUrl"
+
+export { cliProxyApiManagementUrl, CliProxyApiError }
+
 export const CLI_PROXY_API_PROVIDER_KINDS = [
   "openai-compatibility",
   "codex-api-key",
@@ -28,39 +32,6 @@ export type CliProxyApiResource = {
   id: string
   kind: CliProxyApiProviderKind
   value: CliProxyApiProvider
-}
-
-export class CliProxyApiError extends Error {
-  constructor(readonly status?: number) {
-    // Management replies may contain credentials: never forward raw bodies.
-    super(
-      status === undefined
-        ? "CLIProxyAPI request failed"
-        : `CLIProxyAPI HTTP ${status}`,
-    )
-    this.name = "CliProxyApiError"
-  }
-}
-
-/** Accept a deployment root or the released /v0/management setting, including reverse-proxy prefixes. */
-export function cliProxyApiManagementUrl(baseUrl: string): URL {
-  const url = new URL(baseUrl.trim())
-  if (
-    !["http:", "https:"].includes(url.protocol) ||
-    url.username ||
-    url.password
-  ) {
-    throw new CliProxyApiError(400)
-  }
-  url.search = ""
-  url.hash = ""
-  const pathname = url.pathname
-    .replace(/\/+$/, "")
-    .replace(/\/management\.html$/, "")
-  url.pathname = pathname.endsWith("/v0/management")
-    ? pathname
-    : `${pathname}/v0/management`
-  return url
 }
 
 /** CLIProxyAPI config_lists.go at 7fac6b15: Bearer management key, GET envelopes, PUT collection replacement. */

@@ -33,6 +33,7 @@ import {
 import type { ModelPricing } from "~/services/modelList/pricingModel"
 import { MODEL_METADATA_URL } from "~/services/models/modelMetadata/constants"
 import { PRODUCT_ANNOUNCEMENT_REMOTE_URL } from "~/services/productAnnouncements/remoteFeed"
+import { AutoCheckinMessageTypes } from "~/services/runtimeMessaging/messageTypes"
 import { SITE_ANNOUNCEMENTS_STORE_SCHEMA_VERSION } from "~/services/siteAnnouncements/constants"
 import { API_TYPES } from "~/services/verification/aiApiVerification/types"
 import {
@@ -45,6 +46,7 @@ import {
 import {
   API_CREDENTIAL_PROFILES_CONFIG_VERSION,
   type ApiCredentialProfile,
+  type ApiCredentialProfileLink,
 } from "~/types/apiCredentialProfiles"
 import type {
   AutoCheckinStatus,
@@ -59,6 +61,7 @@ import {
 } from "~/types/usageHistory"
 import type { DeepPartial } from "~/types/utils"
 import { deepOverride } from "~/utils"
+import { sendTypedRuntimeMessageFromPage } from "~~/e2e/utils/runtimeMessaging"
 import bundledAnnouncements from "~~/public/product-announcements.json" with { type: "json" }
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
@@ -552,6 +555,18 @@ export async function seedUserPreferences(
   )
 }
 
+/** Use the scheduler's locked same-day command instead of seeding alarm/state separately. */
+export async function seedTodayDailyRunTarget(page: Page) {
+  const response = await sendTypedRuntimeMessageFromPage<{
+    success: boolean
+    scheduledTime?: number
+    error?: string
+  }>(page, AutoCheckinMessageTypes.DebugScheduleDailyAlarmForToday, {
+    minutesFromNow: 60,
+  })
+  expect(response).toMatchObject({ success: true })
+}
+
 /** Preserve result-status discriminants when fixture identity is added later. */
 export type AutoCheckinAccountResultFixture<T = CheckinAccountResult> =
   T extends CheckinAccountResult
@@ -613,6 +628,7 @@ export function createStoredApiCredentialProfile(
 export async function seedApiCredentialProfiles(
   serviceWorker: Worker,
   profiles: ApiCredentialProfile[],
+  links?: ApiCredentialProfileLink[],
 ) {
   await setPlasmoStorageValue(
     serviceWorker,
@@ -620,6 +636,7 @@ export async function seedApiCredentialProfiles(
     {
       version: API_CREDENTIAL_PROFILES_CONFIG_VERSION,
       profiles,
+      ...(links ? { links } : {}),
       lastUpdated: Date.now(),
     },
     { lock: STORAGE_LOCKS.API_CREDENTIAL_PROFILES },
@@ -728,6 +745,32 @@ export async function waitForExtensionPage(
     for (const [page, listener] of navigationListeners) {
       page.off("framenavigated", listener)
     }
+  }
+}
+
+/** Default synthetic New API row for key-management workflows. */
+export function createStubApiToken(
+  overrides: Partial<NewApiToken> = {},
+): NewApiToken {
+  const nowSeconds = Math.floor(Date.now() / 1000)
+
+  return {
+    id: 1,
+    user_id: 1,
+    key: "sk-existing-token",
+    status: 1,
+    name: "Existing Key",
+    created_time: nowSeconds,
+    accessed_time: nowSeconds,
+    expired_time: -1,
+    remain_quota: -1,
+    unlimited_quota: true,
+    model_limits_enabled: false,
+    model_limits: "",
+    allow_ips: "",
+    used_quota: 0,
+    group: "default",
+    ...overrides,
   }
 }
 

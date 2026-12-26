@@ -30,6 +30,7 @@ import {
   forceExtensionLanguage,
   installExtensionPageGuards,
   seedStoredAccounts,
+  seedTodayDailyRunTarget,
   seedUserPreferences,
   stubLlmMetadataIndex,
 } from "~~/e2e/utils/commonUserFlows"
@@ -110,18 +111,6 @@ async function readAutoCheckinStatus(
   if (typeof raw !== "string") return null
 
   return JSON.parse(raw) as AutoCheckinStatus
-}
-
-/** Use the scheduler's locked same-day command instead of seeding alarm/state separately. */
-async function seedTodayDailyRunTarget(page: Page) {
-  const response = await sendTypedRuntimeMessageFromPage<{
-    success: boolean
-    scheduledTime?: number
-    error?: string
-  }>(page, AutoCheckinMessageTypes.DebugScheduleDailyAlarmForToday, {
-    minutesFromNow: 60,
-  })
-  expect(response).toMatchObject({ success: true })
 }
 
 async function installUiOpenPretriggerObservation(page: Page) {

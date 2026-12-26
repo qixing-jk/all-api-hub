@@ -233,8 +233,8 @@ export const bananaRouterKeyResources = defineAccountKeyResourceCapability({
   runtimeKey: {
     async resolve(config, ref, options) {
       const request = withSignal(config.request, options)
-      await findBananaRouterKey(request, ref.resourceId)
       try {
+        await findBananaRouterKey(request, ref.resourceId)
         const secret = await fetchBananaRouterKeySecret(request, ref.resourceId)
         if (!hasUsableApiTokenKey(secret))
           return {

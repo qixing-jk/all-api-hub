@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
 import { KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE } from "~/features/KeyManagement/constants"
+import { KeySearchStatus } from "~/features/KeyManagement/inventory/KeySearchStatus"
 import { TokenEmptyState } from "~/features/KeyManagement/inventory/TokenEmptyState"
 import { TokenList } from "~/features/KeyManagement/inventory/TokenList"
 import { createTab } from "~/utils/browser/tabs"
@@ -105,9 +106,10 @@ describe("TokenList empty states", () => {
     ).toBeVisible()
     expect(
       screen.getByText(
-        /missing · keyManagement:native.statusFilter.label: keyManagement:native.status.disabled · keyManagement:noMatchingKeysAccountFilter: Account A/,
+        /keyManagement:native.statusFilter.label: keyManagement:native.status.disabled · keyManagement:noMatchingKeysAccountFilter: Account A/,
       ),
     ).toBeVisible()
+    expect(screen.queryByText(/missing/)).not.toBeInTheDocument()
     expect(
       screen.getByText("keyManagement:noMatchingKeysSearchDescription"),
     ).toBeVisible()
@@ -188,6 +190,77 @@ describe("TokenList empty states", () => {
       screen.getByRole("button", { name: "keyManagement:clearSearch" }),
     )
     expect(onClearSearch).toHaveBeenCalledOnce()
+  })
+
+  it("offers a retry for incomplete searches only when the current search stops", async () => {
+    const user = userEvent.setup()
+    const searchAll = vi.fn()
+    const view = render(
+      <KeySearchStatus
+        pending
+        incomplete
+        canSearchAll={false}
+        searchAll={searchAll}
+      />,
+    )
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "searchChecking",
+    )
+    expect(screen.queryByRole("button")).toBeNull()
+    view.rerender(
+      <KeySearchStatus
+        pending={false}
+        incomplete
+        canSearchAll
+        searchAll={searchAll}
+      />,
+    )
+    expect(screen.getByRole("status")).toHaveTextContent("searchIncomplete")
+    await user.click(
+      screen.getByRole("button", { name: /searchRetryUnchecked/ }),
+    )
+    expect(searchAll).toHaveBeenCalledOnce()
+  })
+
+  it("offers an explicit full key search when hidden keys may still match", async () => {
+    const user = userEvent.setup()
+    const account = createAccount({ id: "full-key-search-account" })
+    const onSearchAllKeys = vi.fn()
+    const list = (isLoading: boolean) => (
+      <TokenList
+        isLoading={isLoading}
+        entries={[]}
+        filteredEntries={[]}
+        handleAddToken={vi.fn()}
+        selectedAccount={account.id}
+        displayData={[account]}
+        nativeRows={[]}
+        nativeUnfilteredRows={[
+          nativeRowFromSeed(
+            account,
+            createToken({ name: "Hidden key", accountId: account.id }),
+          ),
+        ]}
+        searchTerm="middle-fragment"
+        onSearchAllKeys={onSearchAllKeys}
+      />
+    )
+    const view = render(list(true))
+    expect(
+      await screen.findByText("keyManagement:noMatchingKeys"),
+    ).toBeVisible()
+    expect(
+      screen.queryByRole("button", { name: "keyManagement:searchAllKeys" }),
+    ).toBeNull()
+    view.rerender(list(false))
+
+    expect(
+      await screen.findByText("keyManagement:searchAllKeysDescription"),
+    ).toBeVisible()
+    await user.click(
+      screen.getByRole("button", { name: "keyManagement:searchAllKeys" }),
+    )
+    expect(onSearchAllKeys).toHaveBeenCalledOnce()
   })
 
   it("shows and clears All-Accounts chip filters in the empty state", async () => {

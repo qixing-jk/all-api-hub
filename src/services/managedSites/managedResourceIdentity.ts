@@ -7,10 +7,19 @@ import {
   ManagedResourceError,
   type ManagedResourceRef,
 } from "~/services/apiAdapters/contracts/managedResourceNative"
+import { getManagedSiteConfigRegistration } from "~/services/managedSites/configuration/configRegistration"
 import {
   createManagedUpstreamResourceRef,
   normalizeManagedUpstreamResourceScopeKey,
 } from "~/types/managedUpstreamResource"
+
+/** Keep reference validation and cached lookups in the same native scope. */
+export const getManagedChannelScopeKey = (
+  siteType: ManagedSiteType,
+  baseUrl: string,
+) =>
+  getManagedSiteConfigRegistration(siteType)?.channelScopeKey?.(baseUrl) ??
+  normalizeManagedUpstreamResourceScopeKey(baseUrl)
 
 /** Shared identity for native channel workflows; only adapters interpret resourceId. */
 export function createManagedChannelResourceRef(
@@ -21,7 +30,7 @@ export function createManagedChannelResourceRef(
   return {
     siteType,
     kind: MANAGED_RESOURCE_KINDS.Channel,
-    scopeKey: normalizeManagedUpstreamResourceScopeKey(baseUrl),
+    scopeKey: getManagedChannelScopeKey(siteType, baseUrl),
     resourceId: String(resourceId),
   }
 }
@@ -37,8 +46,8 @@ export const areManagedResourceRefsEqual = (
 ): boolean =>
   Boolean(
     left &&
-      right &&
-      getManagedResourceRefKey(left) === getManagedResourceRefKey(right),
+    right &&
+    getManagedResourceRefKey(left) === getManagedResourceRefKey(right),
   )
 
 /** Reads an optional resource deep link without coercing native identifiers. */
@@ -58,12 +67,23 @@ export function parseManagedResourceRef(
 export const isManagedResourceRefForSite = (
   ref: unknown,
   target: { siteType: ManagedSiteType; config: { baseUrl: string } },
-): ref is ManagedResourceRef =>
-  isManagedResourceRefFor(ref, {
-    siteType: target.siteType,
-    kind: MANAGED_RESOURCE_KINDS.Channel,
-    scopeKey: normalizeManagedUpstreamResourceScopeKey(target.config.baseUrl),
-  })
+): ref is ManagedResourceRef => {
+  if (
+    !isManagedResourceRefFor(ref, {
+      siteType: target.siteType,
+      kind: MANAGED_RESOURCE_KINDS.Channel,
+    })
+  )
+    return false
+  try {
+    return (
+      ref.scopeKey ===
+      getManagedChannelScopeKey(target.siteType, target.config.baseUrl)
+    )
+  } catch {
+    return false
+  }
+}
 
 /** Rejects stale or foreign selections before any provider operation. */
 export function assertManagedResourceRefForSite(

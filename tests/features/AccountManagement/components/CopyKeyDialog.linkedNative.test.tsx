@@ -100,6 +100,29 @@ describe("CopyKeyDialog linked native keys", () => {
     linksState.links = [link]
   })
 
+  it("does not use a linked credential for search until links have loaded", async () => {
+    const user = userEvent.setup()
+    linksState.isLoading = true
+    const view = render(
+      <CopyKeyDialog isOpen onClose={() => {}} account={account} />,
+    )
+    try {
+      await user.type(
+        await screen.findByRole("textbox", {
+          name: "keyManagement:searchPlaceholder",
+        }),
+        "complete",
+      )
+      expect(
+        await screen.findByText("keyManagement:noMatchingKeys"),
+      ).toBeVisible()
+    } finally {
+      linksState.isLoading = false
+    }
+    view.rerender(<CopyKeyDialog isOpen onClose={() => {}} account={account} />)
+    expect(await screen.findByText(facts.displayName)).toBeVisible()
+  })
+
   it("uses the provider mask and reveals/copies a linked credential without a provider reveal call", async () => {
     const { user } = await renderExpandedKey()
     expect(screen.getByText("fe_o••••••9bf5")).toBeVisible()

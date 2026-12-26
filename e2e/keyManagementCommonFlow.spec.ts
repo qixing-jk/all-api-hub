@@ -20,7 +20,6 @@ import {
   ACCOUNT_KEY_REQUIREMENT_PROVISIONING_KINDS,
   type AccountKeyResourceRef,
 } from "~/services/apiAdapters/contracts/accountKeyResource"
-import type { NewApiToken } from "~/services/apiService/newApiFamily/tokenTypes"
 import {
   ACCOUNT_KEY_AUTO_PROVISIONING_STORAGE_KEYS,
   ACCOUNT_STORAGE_KEYS,
@@ -52,6 +51,7 @@ import {
 import {
   createStoredAccount,
   createStoredApiCredentialProfile,
+  createStubApiToken,
   forceExtensionLanguage,
   installExtensionPageGuards,
   seedApiCredentialProfiles,
@@ -86,29 +86,6 @@ import { createDeferred } from "~~/tests/test-utils/deferred"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
 
 parallelizeShardableSpec()
-
-function createStubApiToken(overrides: Partial<NewApiToken> = {}): NewApiToken {
-  const nowSeconds = Math.floor(Date.now() / 1000)
-
-  return {
-    id: 1,
-    user_id: 1,
-    key: "sk-existing-token",
-    status: 1,
-    name: "Existing Key",
-    created_time: nowSeconds,
-    accessed_time: nowSeconds,
-    expired_time: -1,
-    remain_quota: -1,
-    unlimited_quota: true,
-    model_limits_enabled: false,
-    model_limits: "",
-    allow_ips: "",
-    used_quota: 0,
-    group: "default",
-    ...overrides,
-  }
-}
 
 const MANAGED_SITE_IMPORT_TARGET_ORIGIN =
   "https://managed-target.example.invalid"
@@ -1443,7 +1420,7 @@ test("filters keys by search query and shows the no-results state", async ({
   await expectPermissionOnboardingHidden(page)
 
   const searchInput = page.getByPlaceholder(
-    "Search names, full keys, or visible key prefixes/suffixes...",
+    "Search names, full keys, or key fragments…",
   )
   await expect(searchInput).toBeVisible()
 
@@ -2409,6 +2386,9 @@ test("links an existing API credential and recovers the association after key ro
     name: /Manual Association Profile/,
   })
   await expect(profileOption).toBeVisible()
+  await expect(
+    page.getByPlaceholder("Search by name or base URL"),
+  ).toBeVisible()
   await expect(profileOption).toContainText(baseUrl)
   await expect(profileOption).toContainText("sk-m••••••tion")
   await expect(profileOption).toContainText("Visible fragments match")

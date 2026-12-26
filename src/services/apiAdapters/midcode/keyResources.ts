@@ -165,6 +165,7 @@ const facts = (
     status: key.isActive ? statuses.Enabled : statuses.Disabled,
     detailAvailability: ACCOUNT_KEY_DETAIL_AVAILABILITIES.Complete,
     runtimeKey: {
+      secretAvailable: key.viewable,
       modelAccess: {
         // Selected groups restrict which routing pools the key may call.
         groups: groupNames,

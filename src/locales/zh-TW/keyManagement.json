@@ -362,6 +362,7 @@
     "descriptions": {
       "backendSearchFailed": "管理站點校驗暫時無法完成。",
       "baseUrlSearchUnsupported": "該功能在目前的託管站點上不受支援，因為目前的託管站點不支援按基礎地址搜尋渠道。",
+      "cachedSource": "本次比對使用了快取的來源金鑰。如果你已在站點更換金鑰，請重新載入此頁面再核對。",
       "configMissingOptional": "可選的管理站點渠道校驗尚未啟用；不影響金鑰檢視、複製或建立。",
       "inputPreparationFailed": "無法準備可比對的渠道輸入，暫時無法完成校驗。",
       "newApiRetrieveKeyHint": "對於 New API，完整的 key 比對依賴渠道 key，而檢視渠道 key 本身需要先完成 2FA 驗證，因此當前暫無法完成完整 key 比對。"
@@ -847,7 +848,7 @@
   "noMatchingKeysAccountDescription": "所選帳號中沒有符合條件的金鑰。",
   "noMatchingKeysAccountFilter": "帳號",
   "noMatchingKeysFilters": "篩選條件",
-  "noMatchingKeysSearchDescription": "可搜尋金鑰名稱、完整金鑰，或卡片上可見的前綴與後綴（例如首尾字元）。",
+  "noMatchingKeysSearchDescription": "試試金鑰名稱、完整金鑰或其中一段，也可以檢查目前的篩選條件。",
   "noMatchingKeysStatusDescription": "目前帳號沒有符合所選金鑰狀態的金鑰。",
   "oneTimeKey": {
     "closeConfirm": {
@@ -1183,7 +1184,12 @@
     "waiting": "正在等待第一筆檢查結果…"
   },
   "resetStatusFilter": "重設狀態篩選",
-  "searchPlaceholder": "搜尋名稱、完整金鑰或可見的金鑰前後綴...",
+  "searchAllKeys": "搜尋全部金鑰",
+  "searchAllKeysDescription": "可從網站讀取目前篩選範圍內尚未核對的金鑰，在本機比對任意片段。",
+  "searchChecking": "正在向網站讀取完整金鑰並在本機比對…",
+  "searchIncomplete": "部分金鑰暫時無法核對，結果可能包含僅首尾相符的候選項。",
+  "searchPlaceholder": "搜尋名稱、完整金鑰或金鑰片段…",
+  "searchRetryUnchecked": "重試未核對的金鑰",
   "selectAccount": "選擇帳號",
   "selectAccountToContinue": "請先在上方選擇一個帳號，然後查看或建立金鑰。",
   "serviceCredential": {

@@ -1,17 +1,48 @@
 import {
   hasUsableApiTokenKey,
-  isMaskedApiTokenKey,
   normalizeApiTokenKeyValue,
 } from "~/services/accountTokens/apiTokenKey"
+import {
+  readSharedSecret,
+  type SecretReadEntry,
+} from "~/services/accountTokens/sharedSecretRead"
+import {
+  projectTokenCreatedAt,
+  type TokenCreationTime,
+} from "~/services/accountTokens/tokenCreatedAt"
 import type { ApiServiceRequest } from "~/services/apiTransport/type"
 
-type TokenKeyLike = { id: number; key: string }
+type TokenKeyLike = { id: number; key: string } & TokenCreationTime
 type TokenSecretKeyFetcher = (
   request: ApiServiceRequest,
   tokenId: number,
 ) => Promise<string>
 
-const resolvedTokenKeyPromises = new Map<string, Promise<string>>()
+type SharedTokenSecretResolution = SecretReadEntry & {
+  auth: Pick<ApiServiceRequest["auth"], "authType" | "accessToken" | "cookie">
+  cookieAuthSessionCookie?: string
+}
+
+const resolvedTokenKeyPromises = new Map<string, SharedTokenSecretResolution>()
+
+/** Pending reads may share a request only under the same execution policy. Never serialize login data. */
+export function getKeyReadExecutionScope(request: ApiServiceRequest): string {
+  return JSON.stringify(
+    request.protectionBypassExecution ?? request.directRequestReason,
+  )
+}
+
+const sameLogin = (
+  entry: SharedTokenSecretResolution,
+  request: ApiServiceRequest,
+) =>
+  entry.auth.authType === request.auth?.authType &&
+  entry.auth.accessToken === request.auth?.accessToken &&
+  entry.auth.cookie === request.auth?.cookie &&
+  entry.cookieAuthSessionCookie === request.cookieAuthSessionCookie
+
+const createAbortError = () =>
+  new DOMException("The operation was aborted", "AbortError")
 
 const buildTokenResolutionScopeKey = (request: ApiServiceRequest) =>
   [
@@ -22,24 +53,24 @@ const buildTokenResolutionScopeKey = (request: ApiServiceRequest) =>
 
 const buildTokenResolutionCacheKey = (
   request: ApiServiceRequest,
-  tokenId: number,
-  inventoryKey: string,
+  token: TokenKeyLike,
 ) =>
   [
     buildTokenResolutionScopeKey(request),
-    Number.isFinite(tokenId) ? tokenId : "unknown",
-    inventoryKey,
+    token.id,
+    projectTokenCreatedAt(token),
+    normalizeApiTokenKeyValue(token.key ?? ""),
   ].join("|")
 
 const deleteTokenResolutionScopeEntries = (
   request: ApiServiceRequest,
-  predicate?: (cacheKey: string) => boolean,
+  retainedKeys?: ReadonlySet<string>,
 ) => {
   const scopePrefix = `${buildTokenResolutionScopeKey(request)}|`
 
-  for (const cacheKey of resolvedTokenKeyPromises.keys()) {
+  for (const [cacheKey, entry] of resolvedTokenKeyPromises) {
     if (!cacheKey.startsWith(scopePrefix)) continue
-    if (predicate && !predicate(cacheKey)) continue
+    if (retainedKeys?.has(cacheKey) && sameLogin(entry, request)) continue
     resolvedTokenKeyPromises.delete(cacheKey)
   }
 }
@@ -54,39 +85,42 @@ export async function resolveApiTokenKeyWithFetcher(
   fetchTokenSecretKey: TokenSecretKeyFetcher,
 ): Promise<string> {
   const normalizedInventoryKey = normalizeApiTokenKeyValue(token.key ?? "")
-  if (!normalizedInventoryKey) {
-    return normalizedInventoryKey
-  }
-
-  if (hasUsableApiTokenKey(normalizedInventoryKey)) {
-    return normalizedInventoryKey
-  }
-
-  if (!isMaskedApiTokenKey(normalizedInventoryKey)) {
+  if (!normalizedInventoryKey || hasUsableApiTokenKey(normalizedInventoryKey)) {
     return normalizedInventoryKey
   }
 
   if (!Number.isFinite(token.id)) {
     throw new Error("token_secret_key_unresolvable")
   }
+  if (request.abortSignal?.aborted)
+    throw request.abortSignal.reason ?? createAbortError()
 
-  const cacheKey = buildTokenResolutionCacheKey(
-    request,
-    token.id,
-    normalizedInventoryKey,
+  const cacheKey = buildTokenResolutionCacheKey(request, token)
+  const cached = resolvedTokenKeyPromises.get(cacheKey)
+  const entry: SharedTokenSecretResolution =
+    cached && sameLogin(cached, request)
+      ? cached
+      : {
+          auth: {
+            authType: request.auth?.authType,
+            accessToken: request.auth?.accessToken,
+            cookie: request.auth?.cookie,
+          },
+          cookieAuthSessionCookie: request.cookieAuthSessionCookie,
+          pending: new Map(),
+        }
+  return readSharedSecret(
+    resolvedTokenKeyPromises,
+    cacheKey,
+    entry,
+    ({ signal }) =>
+      fetchTokenSecretKey({ ...request, abortSignal: signal }, token.id),
+    {
+      signal: request.abortSignal,
+      executionScope: getKeyReadExecutionScope(request),
+      requestScheduling: request.requestScheduling,
+    },
   )
-  const cachedPromise = resolvedTokenKeyPromises.get(cacheKey)
-  if (cachedPromise) {
-    return cachedPromise
-  }
-
-  const promise = fetchTokenSecretKey(request, token.id).catch((error) => {
-    resolvedTokenKeyPromises.delete(cacheKey)
-    throw error
-  })
-
-  resolvedTokenKeyPromises.set(cacheKey, promise)
-  return promise
 }
 
 /**
@@ -97,8 +131,7 @@ export function invalidateResolvedApiTokenKeyCache(request: ApiServiceRequest) {
 }
 
 /**
- * Removes stale resolved-key cache entries when a token inventory reload shows a
- * different set of ids or masked inventory values.
+ * Keep only secrets for the current login and unchanged tokens in this inventory.
  */
 export function syncResolvedApiTokenKeyCache(
   request: ApiServiceRequest,
@@ -107,17 +140,8 @@ export function syncResolvedApiTokenKeyCache(
   const validEntries = new Set(
     tokens
       .filter((token) => Number.isFinite(token.id))
-      .map((token) =>
-        buildTokenResolutionCacheKey(
-          request,
-          token.id,
-          normalizeApiTokenKeyValue(token.key ?? ""),
-        ),
-      ),
+      .map((token) => buildTokenResolutionCacheKey(request, token)),
   )
 
-  deleteTokenResolutionScopeEntries(
-    request,
-    (cacheKey) => !validEntries.has(cacheKey),
-  )
+  deleteTokenResolutionScopeEntries(request, validEntries)
 }

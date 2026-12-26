@@ -145,11 +145,7 @@ test("keeps an empty credential library focused on adding a credential", async (
   await expect(
     page.getByTestId(POPUP_TEST_IDS.apiCredentialProfilesPrimaryAction),
   ).toHaveCount(0)
-  await expect(
-    page.getByPlaceholder(
-      "Search by name, base URL, tag, source page, or notes",
-    ),
-  ).toHaveCount(0)
+  await expect(page.getByPlaceholder(/name, base URL/)).toHaveCount(0)
   await expect(page.getByRole("combobox")).toHaveCount(0)
   await expect(
     page.getByText("Total credentials", { exact: true }),

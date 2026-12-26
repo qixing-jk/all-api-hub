@@ -1,6 +1,6 @@
 import type { TFunction } from "i18next"
 import { KeyRound, Pencil, Plus } from "lucide-react"
-import { useMemo, useState } from "react"
+import { useCallback, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import {
@@ -16,9 +16,12 @@ import {
 import type { DeeplinkExportTarget } from "~/features/CredentialExport/DeeplinkExportDialog"
 import { ACCOUNT_KEY_STATUS_FILTERS } from "~/features/KeyManagement/constants"
 import { matchesKeyInventorySearch } from "~/features/KeyManagement/inventory/keyInventorySearch"
+import { KeySearchStatus } from "~/features/KeyManagement/inventory/KeySearchStatus"
 import { TokenEmptyState } from "~/features/KeyManagement/inventory/TokenEmptyState"
+import { useKeySecretSearch } from "~/features/KeyManagement/inventory/useKeySecretSearch"
 import type { NativeKeyManagementRow } from "~/features/KeyManagement/types"
 import {
+  ACCOUNT_RUNTIME_KEY_SOURCES,
   ACCOUNT_RUNTIME_KEY_STATUSES,
   type AccountRuntimeKey,
 } from "~/services/accounts/keys/accountRuntimeKeys"
@@ -33,7 +36,13 @@ import type { ApiCredentialProfile } from "~/types/apiCredentialProfiles"
 import { AccountKeyResourceItem } from "./AccountKeyResourceItem"
 import { RuntimeKeyItem } from "./RuntimeKeyItem"
 
-export type KeyEditorAction = "default" | "custom"
+export const KEY_EDITOR_ACTIONS = {
+  Default: "default",
+  Custom: "custom",
+} as const
+export type KeyEditorAction =
+  (typeof KEY_EDITOR_ACTIONS)[keyof typeof KEY_EDITOR_ACTIONS]
+const ITEM_KINDS = { Runtime: "runtime", Native: "native" } as const
 
 interface KeyInventoryListProps {
   getCredentialProfile?: (
@@ -61,29 +70,22 @@ interface KeyInventoryListProps {
 
 type InventoryStatus =
   (typeof ACCOUNT_KEY_STATUS_FILTERS)[keyof typeof ACCOUNT_KEY_STATUS_FILTERS]
-type AccountKeyStatusFilter = InventoryStatus
 
 type InventoryItem =
   | {
-      kind: "runtime"
+      kind: typeof ITEM_KINDS.Runtime
       key: AccountRuntimeKey
       groups: string[]
       status: InventoryStatus
     }
   | {
-      kind: "native"
+      kind: typeof ITEM_KINDS.Native
       row: NativeKeyManagementRow
       groups: string[]
       status: InventoryStatus
     }
 
-const statusFilters: AccountKeyStatusFilter[] = [
-  ACCOUNT_KEY_STATUS_FILTERS.All,
-  ACCOUNT_KEY_STATUS_FILTERS.Enabled,
-  ACCOUNT_KEY_STATUS_FILTERS.Disabled,
-  ACCOUNT_KEY_STATUS_FILTERS.Expired,
-  ACCOUNT_KEY_STATUS_FILTERS.Unknown,
-]
+const statusFilters = Object.values(ACCOUNT_KEY_STATUS_FILTERS)
 
 /** Returns provider-declared groups, falling back to the inventory scope. */
 function getNativeGroups(row: NativeKeyManagementRow, t: TFunction) {
@@ -147,17 +149,17 @@ export function KeyInventoryList({
   const allItems = useMemo<InventoryItem[]>(
     () => [
       ...runtimeKeys.map((key) => ({
-        kind: "runtime" as const,
+        kind: ITEM_KINDS.Runtime,
         key,
         groups: [
-          key.source === "service_credential"
+          key.source === ACCOUNT_RUNTIME_KEY_SOURCES.ServiceCredential
             ? t("keyManagement:copyKeyDialog.serviceCredentialGroup")
             : t("keyManagement:copyKeyDialog.defaultGroup"),
         ],
         status: getRuntimeStatus(key),
       })),
       ...nativeKeyRows.map((row) => ({
-        kind: "native" as const,
+        kind: ITEM_KINDS.Native,
         row,
         groups: getNativeGroups(row, t),
         status: row.facts.status,
@@ -169,27 +171,51 @@ export function KeyInventoryList({
     () => [...new Set(allItems.flatMap((item) => item.groups))],
     [allItems],
   )
+  const accounts = useMemo(() => [account], [account])
+  const getLinkedKey = useCallback(
+    (row: NativeKeyManagementRow) => getCredentialProfile?.(row)?.apiKey,
+    [getCredentialProfile],
+  )
+  const matchesFilters = useCallback(
+    (item: InventoryItem) =>
+      matchesStatus(item.status, statusFilter) &&
+      (!groupFilter || item.groups.includes(groupFilter)),
+    [groupFilter, statusFilter],
+  )
+  const readableRows = useMemo(
+    () =>
+      new Set(
+        allItems.flatMap((item) =>
+          item.kind === ITEM_KINDS.Native && matchesFilters(item)
+            ? [item.row]
+            : [],
+        ),
+      ),
+    [allItems, matchesFilters],
+  )
+  const secretSearch = useKeySecretSearch({
+    search,
+    rows: nativeKeyRows,
+    readableRows,
+    accounts,
+    getLinkedKey,
+  })
+  const { matches } = secretSearch
   const matchingItems = useMemo(
     () =>
       allItems.filter((item) => {
-        if (item.kind === "runtime") {
+        if (item.kind === ITEM_KINDS.Runtime) {
           return matchesKeyInventorySearch(search, {
             label: item.key.label,
+            siteType: item.key.siteType,
             secret: item.key.secret,
+            keyMask: item.key.keyMask,
             searchValues: item.groups,
           })
         }
-        return matchesKeyInventorySearch(search, {
-          label: item.row.facts.displayName,
-          secret: item.row.facts.runtimeSecret,
-          maskedLabel: item.row.facts.maskedLabel,
-          searchValues: [
-            ...(item.row.facts.searchValues ?? []),
-            ...item.groups,
-          ],
-        })
+        return matches(item.row, item.groups)
       }),
-    [allItems, search],
+    [allItems, matches, search],
   )
   const statusCounts = useMemo(() => {
     const itemsInSelectedGroup = matchingItems.filter(
@@ -205,11 +231,7 @@ export function KeyInventoryList({
       ]),
     )
   }, [groupFilter, matchingItems])
-  const visibleItems = matchingItems.filter(
-    (item) =>
-      matchesStatus(item.status, statusFilter) &&
-      (!groupFilter || item.groups.includes(groupFilter)),
-  )
+  const visibleItems = matchingItems.filter(matchesFilters)
   const totalCount = runtimeKeys.length + nativeKeyRows.length
   const noInventory = totalCount === 0
 
@@ -221,14 +243,16 @@ export function KeyInventoryList({
                 {
                   label: t("keyManagement:copyKeyDialog.createKey"),
                   loadingLabel:
-                    openingEditorAction === "default"
+                    openingEditorAction === KEY_EDITOR_ACTIONS.Default
                       ? t("keyManagement:native.editor.opening.loading")
                       : t("keyManagement:copyKeyDialog.creatingKey"),
                   onClick: onCreateDefaultKey,
                   icon: <Plus className="h-4 w-4" />,
                   disabled:
                     !canCreateDefaultKey || isCreating || isOpeningEditor,
-                  loading: isCreating || openingEditorAction === "default",
+                  loading:
+                    isCreating ||
+                    openingEditorAction === KEY_EDITOR_ACTIONS.Default,
                 },
               ]
             : []),
@@ -239,7 +263,7 @@ export function KeyInventoryList({
                   loadingLabel: t(
                     "keyManagement:native.editor.opening.loading",
                   ),
-                  loading: openingEditorAction === "custom",
+                  loading: openingEditorAction === KEY_EDITOR_ACTIONS.Custom,
                   onClick: onOpenAddTokenDialog,
                   icon: <Pencil className="h-4 w-4" />,
                   variant: "outline" as const,
@@ -290,6 +314,9 @@ export function KeyInventoryList({
             placeholder={t(
               "keyManagement:copyKeyDialog.searchPlaceholderCompact",
             )}
+            autoComplete="off"
+            spellCheck={false}
+            autoCapitalize="none"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             onClear={() => setSearch("")}
@@ -376,12 +403,15 @@ export function KeyInventoryList({
           </div>
         ) : null}
       </div>
+      <KeySearchStatus {...secretSearch} />
       {hasActiveFilters ? (
         <div className="text-xs text-muted-foreground">
           {t("keyManagement:showingCount", { count: visibleItems.length })}
         </div>
       ) : null}
-      {visibleItems.length === 0 && hasActiveFilters ? (
+      {visibleItems.length === 0 &&
+      hasActiveFilters &&
+      !secretSearch.pending ? (
         <TokenEmptyState
           selectedAccount={account.id}
           totalCount={totalCount}
@@ -389,6 +419,7 @@ export function KeyInventoryList({
           canCreateTokens={supportsApiTokenCreation}
           displayData={[account]}
           searchTerm={search}
+          onSearchAllKeys={secretSearch.onSearchAllKeys}
           statusFilterLabel={activeStatusLabel}
           otherFilterLabels={groupFilter ? [groupFilter] : []}
           onClearFilters={() => {
@@ -400,7 +431,7 @@ export function KeyInventoryList({
       ) : (
         <div className="divide-y divide-border-subtle dark:divide-border">
           {visibleItems.map((item) =>
-            item.kind === "runtime" ? (
+            item.kind === ITEM_KINDS.Runtime ? (
               <RuntimeKeyItem
                 key={item.key.id}
                 runtimeKey={item.key}

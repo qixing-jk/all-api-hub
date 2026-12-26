@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { Alert, Button, Modal } from "~/components/ui"
@@ -38,7 +38,11 @@ import { openTargetedOptionsPage } from "~/utils/navigation/optionsPage"
 import { DialogFooter } from "./DialogFooter"
 import { DialogHeader } from "./DialogHeader"
 import { ErrorDisplay } from "./ErrorDisplay"
-import { KeyInventoryList, type KeyEditorAction } from "./KeyInventoryList"
+import {
+  KEY_EDITOR_ACTIONS,
+  KeyInventoryList,
+  type KeyEditorAction,
+} from "./KeyInventoryList"
 import { LoadingIndicator } from "./LoadingIndicator"
 
 interface CopyKeyDialogProps {
@@ -94,7 +98,7 @@ export default function CopyKeyDialog({
     onCreated: refreshRuntimeKeysAfterCreate,
     onInputRequired: () => {
       setIsCreateEditorReady(false)
-      setCreateEditorAction("default")
+      setCreateEditorAction(KEY_EDITOR_ACTIONS.Default)
     },
   })
   const {
@@ -112,18 +116,21 @@ export default function CopyKeyDialog({
           source: "CopyKeyDialog",
         })
       : undefined
-  const getCredentialProfile = (row: NativeKeyManagementRow) => {
-    if (profilesLoading || linksLoading || linksError) return undefined
-    return getCredentialProfileForLocator(
-      links,
-      profiles,
-      {
-        source: ACCOUNT_RUNTIME_KEY_SOURCES.AccountKeyResource,
-        ref: row.facts.ref,
-      },
-      row.facts,
-    )
-  }
+  const getCredentialProfile = useCallback(
+    (row: NativeKeyManagementRow) => {
+      if (profilesLoading || linksLoading || linksError) return undefined
+      return getCredentialProfileForLocator(
+        links,
+        profiles,
+        {
+          source: ACCOUNT_RUNTIME_KEY_SOURCES.AccountKeyResource,
+          ref: row.facts.ref,
+        },
+        row.facts,
+      )
+    },
+    [links, profiles, profilesLoading, linksLoading, linksError],
+  )
   const showCreateResponseOnlyWarning =
     account !== null &&
     !isLoading &&
@@ -140,7 +147,7 @@ export default function CopyKeyDialog({
   const handleOpenAddTokenDialog = () => {
     defaultTokenQuickCreate.reset()
     setIsCreateEditorReady(false)
-    setCreateEditorAction("custom")
+    setCreateEditorAction(KEY_EDITOR_ACTIONS.Custom)
   }
   const handleCloseAddTokenDialog = () => {
     setCreateEditorAction(null)

@@ -28,6 +28,7 @@ const logger = createLogger("TokenList")
  * @param props.onAddAccount Optional callback to open the add-account flow.
  * @param props.onRequestAccountSelection Optional callback to focus the account selector.
  * @param props.searchTerm Active search text, if any.
+ * @param props.onSearchAllKeys Check remaining readable keys in the current filters.
  * @param props.statusFilterLabel Selected status filter label, if any.
  * @param props.accountFilterLabels Selected account-chip filter labels, if any.
  * @param props.otherFilterLabels Other active filter labels, if any.
@@ -45,6 +46,7 @@ export function TokenEmptyState({
   onAddAccount,
   onRequestAccountSelection,
   searchTerm = "",
+  onSearchAllKeys,
   statusFilterLabel,
   accountFilterLabels = [],
   otherFilterLabels = [],
@@ -61,6 +63,7 @@ export function TokenEmptyState({
   onAddAccount?: () => void
   onRequestAccountSelection?: () => void
   searchTerm?: string
+  onSearchAllKeys?: () => void
   statusFilterLabel?: string
   accountFilterLabels?: string[]
   otherFilterLabels?: string[]
@@ -228,7 +231,7 @@ export function TokenEmptyState({
 
   // 搜索无结果
   const activeFilters = [
-    normalizedSearchTerm,
+    // The search box may contain a full secret. Do not repeat it in the summary.
     statusFilterLabel
       ? `${t("native.statusFilter.label")}: ${statusFilterLabel}`
       : "",
@@ -249,7 +252,7 @@ export function TokenEmptyState({
         : statusFilterLabel
           ? t("resetStatusFilter")
           : t("clearAccountFilter")
-  const hasSearchFilter = Boolean(normalizedSearchTerm)
+  const searchAll = normalizedSearchTerm && onSearchAllKeys
   return (
     <EmptyState
       icon={<KeyRound className="h-12 w-12" />}
@@ -257,11 +260,13 @@ export function TokenEmptyState({
       description={
         <span className="space-y-density-2">
           <span className="block">
-            {hasSearchFilter
-              ? t("noMatchingKeysSearchDescription")
-              : accountFilterLabels.length > 0
-                ? t("noMatchingKeysAccountDescription")
-                : t("noMatchingKeysStatusDescription")}
+            {searchAll
+              ? t("searchAllKeysDescription")
+              : normalizedSearchTerm
+                ? t("noMatchingKeysSearchDescription")
+                : accountFilterLabels.length > 0
+                  ? t("noMatchingKeysAccountDescription")
+                  : t("noMatchingKeysStatusDescription")}
           </span>
           {activeFilters ? (
             <span className="block text-xs text-muted-foreground">
@@ -270,15 +275,20 @@ export function TokenEmptyState({
           ) : null}
         </span>
       }
-      action={
-        onClearFilters && activeFilterCount > 0
-          ? {
-              label: clearActionLabel,
-              onClick: onClearFilters,
-              variant: "outline",
-            }
-          : undefined
-      }
+      actions={[
+        ...(searchAll
+          ? [{ label: t("searchAllKeys"), onClick: searchAll }]
+          : []),
+        ...(onClearFilters && activeFilterCount > 0
+          ? [
+              {
+                label: clearActionLabel,
+                onClick: onClearFilters,
+                variant: "outline" as const,
+              },
+            ]
+          : []),
+      ]}
     />
   )
 }

@@ -3,6 +3,9 @@
  */
 export const KEY_MANAGEMENT_ALL_ACCOUNTS_VALUE = "all" as const
 
+/** Both inventory scans still go through the per-site transport queue. */
+export const KEY_INVENTORY_CHECK_CONCURRENCY = 4
+
 /** Inventory modes owned by the account-key controller. */
 export const ACCOUNT_KEY_RESOURCE_CONTROLLER_MODES = {
   Idle: "idle",

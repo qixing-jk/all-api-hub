@@ -17,6 +17,7 @@ import {
   getServiceWorker,
 } from "~~/e2e/utils/extensionState"
 import { waitForExtensionRoot } from "~~/e2e/utils/lazyLoading"
+import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 
 test.beforeEach(async ({ context, page }) => {
   installExtensionPageGuards(page)
@@ -37,6 +38,7 @@ test.beforeEach(async ({ context, page }) => {
 })
 
 test("creates an API credential profile from the popup tab", async ({
+  extensionDir,
   extensionId,
   page,
 }) => {
@@ -68,10 +70,27 @@ test("creates an API credential profile from the popup tab", async ({
     POPUP_TEST_IDS.apiCredentialProfilesPrimaryAction,
   )
   await expect(primaryAction).toBeVisible()
-  await page
-    .getByPlaceholder("Search by name, base URL, tag, source page, or notes")
-    .fill("no-such-credential")
+  const search = page.getByPlaceholder(/name, base URL/)
+  await expect(search).toHaveAttribute(
+    "placeholder",
+    /^Search by key or key fragment/,
+  )
+  await captureVisualViews({
+    page,
+    extensionDir,
+    ready: search,
+    captureTarget: page.getByTestId(API_CREDENTIAL_PROFILES_TEST_IDS.popupView),
+    id: "library-popup-prompt",
+  })
+  await search.fill("no-such-credential")
   await expect(page.getByText("No matching credentials")).toBeVisible()
+  await search.fill("sk-popup-profile")
+  await expect(
+    page.getByRole("heading", { name: "Popup Profile" }),
+  ).toBeVisible()
+  await expect(page.getByText("sk-popup-profile", { exact: true })).toHaveCount(
+    0,
+  )
   await expect(primaryAction).toBeVisible()
   await page.getByTestId(POPUP_TEST_IDS.bookmarksTab).click()
   await page.getByTestId(POPUP_TEST_IDS.apiCredentialProfilesTab).click()

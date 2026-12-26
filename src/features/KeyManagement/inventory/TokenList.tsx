@@ -364,7 +364,7 @@ export function TokenList(props: TokenListProps) {
       </InlineMessage>
     ) : null
   if (filteredDisplayRows.length === 0) {
-    if (inventoryUnavailable) {
+    if (inventoryUnavailable || props.searchPending) {
       return (
         <>
           {batchExportDialog}
@@ -392,6 +392,9 @@ export function TokenList(props: TokenListProps) {
           onAddAccount={onAddAccount}
           onRequestAccountSelection={onRequestAccountSelection}
           searchTerm={searchTerm}
+          onSearchAllKeys={
+            isInventoryLoading ? undefined : props.onSearchAllKeys
+          }
           statusFilterLabel={statusFilterLabel}
           accountFilterLabels={accountFilterLabels}
           onClearFilters={() => {

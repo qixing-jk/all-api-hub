@@ -384,6 +384,7 @@
     "descriptions": {
       "backendSearchFailed": "No se pudieron completar las comprobaciones del sitio administrado.",
       "baseUrlSearchUnsupported": "Esta función no es compatible con el sitio administrado actual porque no admite búsqueda de canales por URL base.",
+      "cachedSource": "Se comparó con una clave de origen en caché. Si cambiaste la clave en el sitio, vuelve a cargar esta página para verificarla.",
       "configMissingOptional": "Las comprobaciones opcionales de canales del sitio administrado aún no están habilitadas. Ver, copiar y crear claves siguen funcionando.",
       "inputPreparationFailed": "La verificación no pudo preparar entradas de canal comparables.",
       "newApiRetrieveKeyHint": "En New API, la comparación completa de claves depende de la clave del canal, y ver esa clave del canal requiere verificación 2FA, por lo que la comparación completa de claves no está disponible actualmente."
@@ -873,7 +874,7 @@
   "noMatchingKeysAccountDescription": "No hay claves que coincidan con las cuentas seleccionadas.",
   "noMatchingKeysAccountFilter": "Cuenta",
   "noMatchingKeysFilters": "Filtros",
-  "noMatchingKeysSearchDescription": "Busca por nombre, clave completa o un prefijo o sufijo visible, como los primeros o últimos caracteres de la tarjeta.",
+  "noMatchingKeysSearchDescription": "Prueba con el nombre de la clave, la clave completa o una parte de ella. También puedes revisar los filtros activos.",
   "noMatchingKeysStatusDescription": "No hay claves que coincidan con el estado seleccionado.",
   "oneTimeKey": {
     "closeConfirm": {
@@ -1237,7 +1238,12 @@
     "waiting": "Esperando el primer resultado…"
   },
   "resetStatusFilter": "Restablecer filtro de estado",
-  "searchPlaceholder": "Buscar nombres, claves completas o prefijos/sufijos visibles...",
+  "searchAllKeys": "Buscar en todas las claves",
+  "searchAllKeysDescription": "Obtén del sitio las claves pendientes según los filtros actuales y busca cualquier fragmento de forma local.",
+  "searchChecking": "Obteniendo las claves completas del sitio para compararlas localmente…",
+  "searchIncomplete": "No se pudieron verificar algunas claves. Los resultados pueden incluir coincidencias basadas solo en las partes visibles de la clave.",
+  "searchPlaceholder": "Buscar nombres, claves completas o fragmentos…",
+  "searchRetryUnchecked": "Reintentar con las claves sin verificar",
   "selectAccount": "Seleccionar cuenta",
   "selectAccountToContinue": "Selecciona una cuenta arriba antes de ver o crear claves.",
   "serviceCredential": {

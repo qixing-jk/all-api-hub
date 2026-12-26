@@ -1,5 +1,6 @@
 import { SITE_TYPES } from "~/constants/siteType"
 import { readEdgeKeyMask } from "~/services/accountTokens/keyMaskEvidence"
+import { projectTokenCreatedAt } from "~/services/accountTokens/tokenCreatedAt"
 import {
   BUDGET_LIMIT_STATES,
   BUDGET_WINDOW_KINDS,
@@ -23,7 +24,6 @@ import {
   type ACCOUNT_KEY_PROVISIONING_COVERAGE,
   type AccountKeyResourceFacts,
 } from "~/services/apiAdapters/contracts/accountKeyResource"
-import { projectTokenCreatedAt } from "~/services/apiAdapters/newApi/keys/tokenCreatedAt"
 import { projectNewApiTokenModelAccess } from "~/services/apiAdapters/newApi/keys/tokenModelAccess"
 import { newApiFinancialAmount } from "~/services/apiService/newApiFamily/quotaAsset"
 import type { NewApiToken } from "~/services/apiService/newApiFamily/tokenTypes"

@@ -373,6 +373,7 @@
     "descriptions": {
       "backendSearchFailed": "Managed-site checks could not be completed.",
       "baseUrlSearchUnsupported": "This feature is not supported on the current managed site because it does not support base URL search for channel lookup.",
+      "cachedSource": "Compared with a cached source key. If you rotated the key on the site, reload this page to check again.",
       "configMissingOptional": "Optional managed-site channel checks are not enabled yet. Viewing, copying, and creating keys still work.",
       "inputPreparationFailed": "Verification could not prepare comparable channel inputs.",
       "newApiRetrieveKeyHint": "For New API, full key comparison depends on the channel key, and viewing that channel key itself requires 2FA verification, so full key comparison is currently unavailable."
@@ -860,7 +861,7 @@
   "noMatchingKeysAccountDescription": "No keys match the selected accounts.",
   "noMatchingKeysAccountFilter": "Account",
   "noMatchingKeysFilters": "Filters",
-  "noMatchingKeysSearchDescription": "Search the key name, full key, or a visible prefix or suffix such as the first or last characters on the card.",
+  "noMatchingKeysSearchDescription": "Try a key name, a full key, or part of a key. You can also check the active filters.",
   "noMatchingKeysStatusDescription": "No keys match the selected key status.",
   "oneTimeKey": {
     "closeConfirm": {
@@ -1210,7 +1211,12 @@
     "waiting": "Waiting for the first result…"
   },
   "resetStatusFilter": "Reset status filter",
-  "searchPlaceholder": "Search names, full keys, or visible key prefixes/suffixes...",
+  "searchAllKeys": "Search all keys",
+  "searchAllKeysDescription": "Retrieve unchecked keys from the site within the current filters and match any part locally.",
+  "searchChecking": "Checking full keys locally after retrieving them from the site…",
+  "searchIncomplete": "Some keys could not be checked. Results may include matches based only on visible key fragments.",
+  "searchPlaceholder": "Search names, full keys, or key fragments…",
+  "searchRetryUnchecked": "Retry unchecked keys",
   "selectAccount": "Select Account",
   "selectAccountToContinue": "Select an account above before viewing or creating keys.",
   "serviceCredential": {

@@ -361,6 +361,9 @@ export function ApiCredentialProfilesListView({
               <Input
                 autoFocus={autoFocusSearch}
                 size={searchInputSize}
+                autoComplete="off"
+                spellCheck={false}
+                autoCapitalize="none"
                 value={searchTerm}
                 onChange={handleSearchChange}
                 onKeyDown={handleSearchKeyDown}

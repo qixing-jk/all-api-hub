@@ -14,6 +14,8 @@ import { isAccountKeyResourceRouteTransitionAcknowledged } from "~/features/KeyM
 import { useAccountKeyResourceController } from "~/features/KeyManagement/resources/workflows/useAccountKeyResourceController"
 import { useKeyManagementRouteCoordinator } from "~/features/KeyManagement/workspace/useKeyManagementRouteCoordinator"
 import { NATIVE_RESOURCE_EDITOR_LOADING_REVEALS } from "~/features/ResourceEditor/opening/nativeResourceEditorOpeningState"
+import { buildAccountKeyResourceRuntimeKey } from "~/services/accounts/keys/accountRuntimeKeys"
+import { accountRuntimeKeySecretCache } from "~/services/accounts/keys/accountRuntimeKeySecretCache"
 import { CREATED_RUNTIME_SECRET_CORRELATION_KINDS as correlationKinds } from "~/services/accounts/keys/createdRuntimeSecret"
 import {
   ACCOUNT_KEY_RESOURCE_FAILURE_CODES,
@@ -387,6 +389,73 @@ describe("useAccountKeyResourceController", () => {
       })
       unmount()
       expect(canLeaveOptionsWorkflow()).toBe(true)
+    },
+  )
+
+  it.each(["rotate", "delete"] as const)(
+    "forgets the previous secret on %s even when the ID and mask don't change",
+    async (action) => {
+      const account = createAccount("account-example")
+      const facts = createFacts("default", `invalidate-${action}`)
+      const key = buildAccountKeyResourceRuntimeKey(account, {
+        ref: facts.ref,
+        label: facts.displayName,
+        secret: "",
+      })
+      const scope = {
+        scopeKey: "default",
+        routeKey: "default",
+        displayName: "Default",
+        isDefault: true,
+      }
+      const submit = vi.fn().mockResolvedValue({ facts })
+      const remove = vi.fn().mockResolvedValue(undefined)
+      mockNativeResourceSession(
+        vi.fn().mockResolvedValue({
+          resolveDefaultScope: async () => scope,
+          listScopes: async () => [scope],
+          openCollection: async () => ({
+            list: async () => ({ items: [facts] }),
+            delete: remove,
+            openEditEditor: async () => ({
+              action: editActions.Rotate,
+              fields: [],
+              initialValues: {},
+              validate: () => ({ valid: true }),
+              submit,
+            }),
+          }),
+        }),
+      )
+      const { result } = renderHook(() =>
+        useAccountKeyResourceController({
+          accounts: [account],
+          selectedAccount: account.id,
+          routeParams: { accountId: account.id },
+        }),
+      )
+      await waitFor(() => expect(result.current.rows).toHaveLength(1))
+      await accountRuntimeKeySecretCache.resolve(
+        account,
+        key,
+        async () => "before-change",
+      )
+      if (action === "rotate") {
+        await act(async () =>
+          result.current.openEdit(facts.ref, editActions.Rotate),
+        )
+        await act(async () =>
+          result.current.submitEditor(result.current.editor!.editorId, {}),
+        )
+        expect(submit).toHaveBeenCalledOnce()
+      } else {
+        act(() => result.current.openDelete(facts.ref))
+        await act(async () => {
+          expect(await result.current.confirmDelete()).toBe(true)
+        })
+        expect(remove).toHaveBeenCalledOnce()
+      }
+      expect(accountRuntimeKeySecretCache.peek(account, key)).toBeUndefined()
     },
   )
 
@@ -6070,6 +6139,16 @@ describe("useAccountKeyResourceController", () => {
       }),
     )
     await waitFor(() => expect(result.current.rows).toHaveLength(1))
+    const key = buildAccountKeyResourceRuntimeKey(account, {
+      ref: facts.ref,
+      label: facts.displayName,
+      secret: "",
+    })
+    await accountRuntimeKeySecretCache.resolve(
+      account,
+      key,
+      async () => "before-revoke",
+    )
     act(() => {
       expect(result.current.openRevoke(facts.ref)).toBe(true)
     })
@@ -6077,6 +6156,7 @@ describe("useAccountKeyResourceController", () => {
       expect(await result.current.confirmDelete()).toBe(true)
     })
     expect(collection.revoke).toHaveBeenCalledTimes(1)
+    expect(accountRuntimeKeySecretCache.peek(account, key)).toBeUndefined()
     expect(collection.delete).not.toHaveBeenCalled()
     expect(result.current.rows[0]!.status).toBe("disabled")
     expect(result.current.rows).toHaveLength(1)

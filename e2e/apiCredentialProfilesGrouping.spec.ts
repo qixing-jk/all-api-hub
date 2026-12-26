@@ -412,7 +412,7 @@ test("keeps Chinese selection counts readable across three endpoints", async ({
   )
   await waitForExtensionRoot(page)
   await expectPermissionOnboardingHidden(page)
-  const search = page.getByPlaceholder(/按名称、Base URL/)
+  const search = page.getByPlaceholder(/按完整密钥、密钥片段、名称、Base URL/)
   const atlas = "https://atlas.example.invalid"
   await page.getByRole("button", { name: atlas, exact: true }).click()
   const current = page.getByRole("checkbox", { name: /已选 \d\/2 条凭据/ })

@@ -31,6 +31,8 @@ export interface TokenListProps {
   isLoading: boolean
   entries: KeyManagementEntry[]
   filteredEntries: KeyManagementEntry[]
+  searchPending?: boolean
+  onSearchAllKeys?: () => void
   searchTerm?: string
   onClearSearch?: () => void
   onClearStatusFilter?: () => void

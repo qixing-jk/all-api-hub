@@ -23,6 +23,8 @@ import {
   type AccountKeyResourceRuntimeKey,
   type AccountRuntimeKey,
 } from "~/services/accounts/keys/accountRuntimeKeys"
+import { accountRuntimeKeySecretCache } from "~/services/accounts/keys/accountRuntimeKeySecretCache"
+import { getKeyReadExecutionScope } from "~/services/accountTokens/tokenKeyResolver"
 import {
   ACCOUNT_KEY_RUNTIME_KEY_RESOLUTION_KINDS,
   AccountKeyResourceError,
@@ -359,6 +361,10 @@ export async function fetchDisplayAccountInviteLink(
 }
 
 export interface ResolveAccountRuntimeKeySecretOptions {
+  /** Share provider reads between inventory search and managed-site checks. */
+  shareInventoryRead?: boolean
+  /** Signals reuse of a pending or completed read without disclosing the value. */
+  onInventoryCacheHit?: () => void
   requestScheduling?: RequestScheduling
   abortSignal?: AbortSignal
   protectionBypassExecution?: ProtectionBypassExecution
@@ -451,6 +457,7 @@ export async function fetchDisplayAccountRuntimeKeys(
         collection,
         options,
       )
+      accountRuntimeKeySecretCache.syncInventory(account, scope.scopeKey, facts)
       const runtimeKeys = [
         ...serviceKeys,
         ...facts
@@ -548,6 +555,7 @@ const requireResolvedProviderAccountKeyResourceSecret = (
     throw new AccountRuntimeKeySecretUnavailableError(
       resolution.failure?.code || "provider-resolution-failed",
       resolution.failure?.recoveryHint,
+      resolution.failure?.rateLimited,
     )
   }
   if (!resolution.secret.trim()) {
@@ -628,15 +636,21 @@ export async function resolveDisplayAccountRuntimeKeySecret<
         )
       return associated
     }
-    const resolveProvider = async () =>
-      requireResolvedProviderAccountKeyResourceSecret(
+    const resolveProvider = async ({
+      signal = options.abortSignal,
+      requestScheduling = options.requestScheduling,
+    } = {}) => {
+      context.request.abortSignal = signal
+      context.request.requestScheduling = requestScheduling
+      return requireResolvedProviderAccountKeyResourceSecret(
         await resolveProviderAccountKeyResourceSecret(
           account,
           runtimeKey,
           context,
-          options.abortSignal,
+          signal,
         ),
       )
+    }
     const projectResolvedRuntimeKey = (
       secret: string,
       linkedProfile?: AccountKeyResourceRuntimeKey["linkedProfile"],
@@ -688,6 +702,25 @@ export async function resolveDisplayAccountRuntimeKeySecret<
           throw providerError
         }
       }
+    }
+
+    if (
+      options.shareInventoryRead &&
+      source === ACCOUNT_RUNTIME_KEY_SECRET_SOURCES.Auto &&
+      availability === INVENTORY_SECRET_AVAILABILITIES.Recoverable
+    ) {
+      const secret = await accountRuntimeKeySecretCache.resolve(
+        account,
+        runtimeKey,
+        resolveProvider,
+        {
+          executionScope: getKeyReadExecutionScope(context.request),
+          onCacheHit: options.onInventoryCacheHit,
+          signal: options.abortSignal,
+          requestScheduling: options.requestScheduling,
+        },
+      )
+      return projectResolvedRuntimeKey(secret)
     }
 
     const secret = await resolveProvider()

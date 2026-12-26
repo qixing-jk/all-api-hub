@@ -316,7 +316,7 @@ for (const scenario of cases) {
       page.getByTestId(KEY_MANAGEMENT_TEST_IDS.managedSiteStatusBadge),
     ).toContainText(
       scenario.site === SITE_TYPES.CLI_PROXY_API
-        ? "Unknown"
+        ? "Added"
         : /Added|Not added|Needs confirmation|Cannot fully verify/u,
     )
     await page.getByRole("button", { name: "Delete Key", exact: true }).click()

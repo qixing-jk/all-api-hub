@@ -311,7 +311,8 @@ export async function fetchTokenById(
     })
     return normalizeApiTokenKey(token)
   } catch (error) {
-    logger.error("获取令牌详情失败", error)
+    // Upstream error messages may contain credentials; keep the safe context only.
+    logger.error("获取令牌详情失败")
     throw error
   }
 }

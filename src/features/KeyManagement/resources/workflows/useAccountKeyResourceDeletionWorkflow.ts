@@ -25,6 +25,7 @@ import type { AccountKeyResourceInventoryStateOwner } from "~/features/KeyManage
 import type { AccountKeyResourceRequestLifecycle } from "~/features/KeyManagement/resources/workflows/useAccountKeyResourceRequestLifecycle"
 import type { AccountKeyResourceRouteStateOwner } from "~/features/KeyManagement/resources/workflows/useAccountKeyResourceRouteState"
 import { buildAccountKeyResourceLinkedCleanupInput } from "~/services/accounts/keys/accountKeyResourceCleanup"
+import { accountRuntimeKeySecretCache } from "~/services/accounts/keys/accountRuntimeKeySecretCache"
 import {
   ACCOUNT_KEY_RESOURCE_FAILURE_CODES,
   AccountKeyResourceError,
@@ -208,9 +209,11 @@ export function useAccountKeyResourceDeletionWorkflow({
               throw new AccountKeyResourceError({
                 code: ACCOUNT_KEY_RESOURCE_FAILURE_CODES.Unavailable,
               })
-            return actionContext.collection.revoke(ref, {
+            const revoked = await actionContext.collection.revoke(ref, {
               signal: controller.signal,
             })
+            accountRuntimeKeySecretCache.invalidate(ref)
+            return revoked
           }
           let cleanupInput: Parameters<
             typeof deleteWithLinkedChannelCleanup
@@ -239,6 +242,7 @@ export function useAccountKeyResourceDeletionWorkflow({
             await actionContext.collection.delete(ref, {
               signal: controller.signal,
             })
+            accountRuntimeKeySecretCache.invalidate(ref)
           })
         })
         .then(async (revokedFacts) => {

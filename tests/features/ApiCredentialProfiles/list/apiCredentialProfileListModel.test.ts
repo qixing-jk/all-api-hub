@@ -28,6 +28,33 @@ const tags: Tag[] = [
 ]
 
 describe("buildApiCredentialProfileListModel", () => {
+  it("finds full and partial local key values without bypassing tags", () => {
+    const input = {
+      profiles: [
+        buildProfile({ apiKey: "abc-hidden-xyz", tagIds: ["team"] }),
+        buildProfile({ id: "other", apiKey: "abc-hidden-xyz" }),
+        buildProfile({
+          id: "similar",
+          apiKey: "abc-change-xyz",
+          tagIds: ["team"],
+        }),
+      ],
+      tags,
+      tagNameById: new Map<string, string>(),
+      selectedTagIds: ["team"],
+      apiTypeFilter: "",
+      lastFilterMode: null,
+    }
+    const ids = (searchTerm: string) =>
+      buildApiCredentialProfileListModel({
+        ...input,
+        searchTerm,
+      }).filteredProfiles.map(({ id }) => id)
+    expect(ids(" abc-hidden-xyz ")).toEqual(["profile-1"])
+    expect(ids("HIDDEN")).toEqual(["profile-1"])
+    expect(ids("change")).toEqual(["similar"])
+  })
+
   it("normalizes case, whitespace, and full-width search text across profile fields", () => {
     const profile = buildProfile({
       name: "Production Gateway",

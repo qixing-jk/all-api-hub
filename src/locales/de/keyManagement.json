@@ -373,6 +373,7 @@
     "descriptions": {
       "backendSearchFailed": "Die Prüfungen für die verwaltete Website konnten nicht abgeschlossen werden.",
       "baseUrlSearchUnsupported": "Diese Funktion wird auf der aktuell verwalteten Website nicht unterstützt, da sie die Basis-URL-Suche für die Kanalsuche nicht unterstützt.",
+      "cachedSource": "Der Vergleich verwendet den zwischengespeicherten Quellschlüssel. Wenn du den Schlüssel auf der Website geändert hast, lade diese Seite zur erneuten Prüfung neu.",
       "configMissingOptional": "Optionale Kanalprüfungen für verwaltete Websites sind noch nicht aktiviert. Das Anzeigen, Kopieren und Erstellen von Schlüsseln funktioniert weiterhin.",
       "inputPreparationFailed": "Die Verifizierung konnte keine vergleichbaren Kanaleingaben vorbereiten.",
       "newApiRetrieveKeyHint": "Für New API hängt der vollständige Schlüsselvergleich vom Kanalschlüssel ab und die Anzeige dieses Kanalschlüssels selbst erfordert eine 2FA-Verifizierung, sodass ein vollständiger Schlüsselvergleich derzeit nicht verfügbar ist."
@@ -860,7 +861,7 @@
   "noMatchingKeysAccountDescription": "Keine Schlüssel entsprechen den ausgewählten Konten.",
   "noMatchingKeysAccountFilter": "Konto",
   "noMatchingKeysFilters": "Filter",
-  "noMatchingKeysSearchDescription": "Suchen Sie nach dem Schlüsselnamen, dem vollständigen Schlüssel oder einem sichtbaren Präfix oder Suffix auf der Karte.",
+  "noMatchingKeysSearchDescription": "Suchen Sie nach dem Namen, dem vollständigen Schlüssel oder einem Teil davon. Prüfen Sie auch die aktiven Filter.",
   "noMatchingKeysStatusDescription": "Keine Schlüssel entsprechen dem ausgewählten Schlüsselstatus.",
   "oneTimeKey": {
     "closeConfirm": {
@@ -1210,7 +1211,12 @@
     "waiting": "Warten auf das erste Ergebnis…"
   },
   "resetStatusFilter": "Statusfilter zurücksetzen",
-  "searchPlaceholder": "Namen, vollständige Schlüssel oder sichtbare Präfixe/Suffixe suchen...",
+  "searchAllKeys": "Alle Schlüssel durchsuchen",
+  "searchAllKeysDescription": "Die noch ungeprüften Schlüssel der aktuellen Auswahl von der Website abrufen und lokal nach einem beliebigen Teil suchen.",
+  "searchChecking": "Vollständige Schlüssel werden von der Website abgerufen und lokal geprüft…",
+  "searchIncomplete": "Einige Schlüssel konnten nicht geprüft werden. Die Ergebnisse können Treffer enthalten, bei denen nur die sichtbaren Teile übereinstimmen.",
+  "searchPlaceholder": "Namen, ganze Schlüssel oder Teile davon suchen…",
+  "searchRetryUnchecked": "Ungeprüfte Schlüssel erneut prüfen",
   "selectAccount": "Konto auswählen",
   "selectAccountToContinue": "Wählen Sie oben ein Konto aus, bevor Sie Schlüssel anzeigen oder erstellen.",
   "serviceCredential": {

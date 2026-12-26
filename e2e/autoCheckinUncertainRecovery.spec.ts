@@ -18,6 +18,7 @@ import {
   installExtensionPageGuards,
   seedAutoCheckinStatus,
   seedStoredAccounts,
+  seedTodayDailyRunTarget,
   seedUserPreferences,
   stubLlmMetadataIndex,
 } from "~~/e2e/utils/commonUserFlows"
@@ -289,7 +290,11 @@ test("shows a 429 result promptly and status-checks before the background retry"
   // The test extension intentionally disables production token-bucket delays;
   // Retry-After admission timing is covered by siteRequestLimiter unit tests.
   const serviceWorker = await getServiceWorker(context)
-  const fixedNow = new Date("2026-12-25T12:00:00.000Z")
+  // Native alarms still use the real clock. Keep both scheduled alarms in the
+  // future until the test triggers each one, even across local midnight.
+  const fixedNow = new Date()
+  fixedNow.setDate(fixedNow.getDate() + 1)
+  fixedNow.setHours(12, 0, 0, 0)
   const today = getLocalDay(fixedNow)
   await installServiceWorkerClock(serviceWorker, fixedNow)
   let statusReadCount = 0
@@ -382,12 +387,15 @@ test("shows a 429 result promptly and status-checks before the background retry"
     },
   })
 
-  await expect
-    .poll(
-      async () => (await readAutoCheckinStatus(serviceWorker))?.pendingRetry,
-    )
-    .toBe(false)
   await openAutoCheckinOptionsPage(page, extensionId)
+  // Startup may have restored the real day's target before we installed the worker clock.
+  await seedTodayDailyRunTarget(page)
+  await expect
+    .poll(() => readAutoCheckinStatus(serviceWorker))
+    .toMatchObject({
+      dailyAlarmTargetDay: today,
+      pendingRetry: false,
+    })
   const dailyAlarmAt = Date.now() + 500
   await serviceWorker.evaluate(
     async ({ alarmName, when }) => {
@@ -430,6 +438,11 @@ test("shows a 429 result promptly and status-checks before the background retry"
     extensionDir,
   })
 
+  await expect
+    .poll(() => readAutoCheckinStatus(serviceWorker))
+    .toMatchObject({
+      retryAlarmTargetDay: today,
+    })
   const retryAlarmAt = Date.now() + 500
   await serviceWorker.evaluate(
     async ({ alarmName, when }) => {

@@ -68,6 +68,7 @@ export type ManagedSiteTokenChannelAssessment =
   ManagedSiteVerifiedKeyAssessment<ManagedSiteTokenChannelStatusMatchedChannel>
 
 interface ManagedSiteTokenChannelResolvedKeys {
+  sourceKeyFromCache?: boolean
   resolvedChannelKeysByResourceKey?: Record<string, string>
 }
 
@@ -234,6 +235,7 @@ export async function getManagedSiteTokenChannelStatus(
   }
 
   params.signal?.throwIfAborted()
+  let sourceKeyFromCache = false
   let resolvedRuntimeKey = runtimeKey
   let secretsToRedact = collectSecrets(runtimeKey, managedConfig)
   const operationContext =
@@ -313,6 +315,10 @@ export async function getManagedSiteTokenChannelStatus(
         runtimeKey.account,
         runtimeKey,
         {
+          onInventoryCacheHit: () => {
+            sourceKeyFromCache = true
+          },
+          shareInventoryRead: true,
           protectionBypassExecution: params.protectionBypassExecution,
           abortSignal: params.signal,
           requestScheduling: params.requestScheduling,
@@ -379,21 +385,22 @@ export async function getManagedSiteTokenChannelStatus(
     )
     const exactVerificationUnavailable =
       isExactVerificationUnavailable(resolution)
-    const resolvedChannelKeys =
+    const keyEvidence: ManagedSiteTokenChannelResolvedKeys = {}
+    if (sourceKeyFromCache) keyEvidence.sourceKeyFromCache = true
+    if (
       resolution.resolvedChannelKeysByResourceKey &&
       Object.keys(resolution.resolvedChannelKeysByResourceKey).length > 0
-        ? {
-            resolvedChannelKeysByResourceKey:
-              resolution.resolvedChannelKeysByResourceKey,
-          }
-        : {}
+    ) {
+      keyEvidence.resolvedChannelKeysByResourceKey =
+        resolution.resolvedChannelKeysByResourceKey
+    }
 
     if (exactMatch) {
       return {
         status: MANAGED_SITE_TOKEN_CHANNEL_STATUSES.ADDED,
         matchedChannel: toManagedSiteAssessmentChannel(exactMatch),
         assessment,
-        ...resolvedChannelKeys,
+        ...keyEvidence,
       }
     }
 
@@ -436,7 +443,7 @@ export async function getManagedSiteTokenChannelStatus(
           MANAGED_SITE_TOKEN_CHANNEL_STATUS_UNKNOWN_REASONS.EXACT_VERIFICATION_UNAVAILABLE,
         assessment,
         ...(recovery ? { recovery } : {}),
-        ...resolvedChannelKeys,
+        ...keyEvidence,
       }
     }
 
@@ -444,7 +451,7 @@ export async function getManagedSiteTokenChannelStatus(
       return {
         status: MANAGED_SITE_TOKEN_CHANNEL_STATUSES.NOT_ADDED,
         assessment,
-        ...resolvedChannelKeys,
+        ...keyEvidence,
       }
     }
 
@@ -458,14 +465,14 @@ export async function getManagedSiteTokenChannelStatus(
         reason:
           MANAGED_SITE_TOKEN_CHANNEL_STATUS_UNKNOWN_REASONS.MATCH_REQUIRES_CONFIRMATION,
         assessment,
-        ...resolvedChannelKeys,
+        ...keyEvidence,
       }
     }
 
     return {
       status: MANAGED_SITE_TOKEN_CHANNEL_STATUSES.NOT_ADDED,
       assessment,
-      ...resolvedChannelKeys,
+      ...keyEvidence,
     }
   } catch (error) {
     params.signal?.throwIfAborted()
