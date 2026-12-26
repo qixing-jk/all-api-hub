@@ -8,6 +8,10 @@ import { accountQueries } from "~/services/accounts/accountStorage/accountQuerie
 import { accountRefresh } from "~/services/accounts/accountStorage/accountRefresh"
 import { createRefreshStorageBatch } from "~/services/accounts/accountStorage/refreshStorageBatch"
 import {
+  accountBalanceScope,
+  accountBalanceSnapshot,
+} from "~/services/accounts/balanceSnapshot"
+import {
   AccountUpdateUserTimestampMode,
   createDefaultAccountStorageConfig,
 } from "~/services/accounts/editing/accountDefaults"
@@ -15,8 +19,10 @@ import {
   ACCOUNT_STORAGE_KEYS,
   STORAGE_LOCKS,
   sub2ApiRefreshLockName,
+  USER_PREFERENCES_STORAGE_KEYS,
 } from "~/services/core/storageKeys"
 import { withExtensionStorageWriteLock } from "~/services/core/storageWriteLock"
+import { dailyBalanceHistoryStorage } from "~/services/history/dailyBalanceHistory/storage"
 import { SiteHealthStatus } from "~/types"
 import { createDeferred } from "~~/tests/test-utils/deferred"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
@@ -81,6 +87,82 @@ it("shares envelope IO for concurrent refreshes while reserving distinct generat
   expect(
     saved.every((account) => account.last_sync_time > originalSyncTime),
   ).toBe(true)
+})
+
+function failSecondRead(key: string) {
+  const get = browser.storage.local.get.bind(browser.storage.local)
+  let reads = 0
+  return vi
+    .spyOn(browser.storage.local, "get")
+    .mockImplementation(async (keys) => {
+      if (JSON.stringify(keys)?.includes(key) && ++reads === 2) {
+        throw new Error("Storage unavailable after batch selection")
+      }
+      return get(keys)
+    })
+}
+
+it("skips history but still refreshes when the shared policy read fails", async () => {
+  refresh.mockImplementation(async ({ accountId, baseUrl, auth }) => ({
+    success: true,
+    data: {
+      balance: accountBalanceSnapshot(
+        accountBalanceScope({ accountId, baseUrl, auth }),
+        [],
+        Date.now(),
+      ),
+    },
+    healthStatus: { status: SiteHealthStatus.Healthy },
+  }))
+  const append = vi
+    .spyOn(dailyBalanceHistoryStorage, "appendFinancialSnapshot")
+    .mockResolvedValue(true)
+  const reads = failSecondRead(USER_PREFERENCES_STORAGE_KEYS.USER_PREFERENCES)
+  try {
+    const result = await accountRefresh.refreshAllAccounts(true)
+    expect(result.refreshedCount).toBe(ids.length)
+    expect(result.balanceHistoryCapturedCount).toBeUndefined()
+    expect(append).not.toHaveBeenCalled()
+    const recovered = await accountRefresh.refreshAllAccounts(true)
+    expect(recovered.balanceHistoryCapturedCount).toBe(ids.length)
+  } finally {
+    reads.mockRestore()
+    append.mockRestore()
+  }
+})
+
+it("stops before reserving Sub2API generations when the shared lock lookup fails", async () => {
+  const config = createDefaultAccountStorageConfig()
+  config.accounts = ids.map((id) =>
+    buildSiteAccount({
+      id,
+      site_type: SITE_TYPES.SUB2API,
+      sub2apiAuth: { refreshToken: "fixture-refresh" },
+    }),
+  )
+  await new Storage({ area: "local" }).set(
+    ACCOUNT_STORAGE_KEYS.ACCOUNTS,
+    config,
+  )
+  const selected = await accountQueries.getAllAccounts()
+  const reads = vi
+    .spyOn(accountQueries, "getAllAccountsOrThrow")
+    .mockResolvedValueOnce(selected)
+    .mockRejectedValueOnce(new Error("Account storage unavailable"))
+  try {
+    const result = await accountRefresh.refreshAllAccounts(true)
+    expect(result.failed).toBe(ids.length)
+    expect(refresh).not.toHaveBeenCalled()
+    const saved = await accountQueries.getAllAccounts()
+    expect(saved.map((a) => a.balanceRefreshGeneration)).toEqual(
+      config.accounts.map((a) => a.balanceRefreshGeneration),
+    )
+  } finally {
+    reads.mockRestore()
+  }
+  expect((await accountRefresh.refreshAllAccounts(true)).refreshedCount).toBe(
+    ids.length,
+  )
 })
 
 it("keeps reservation results aligned when a disabled account is skipped in the middle", async () => {

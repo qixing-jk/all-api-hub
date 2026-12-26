@@ -197,7 +197,7 @@ async function runRefreshAttempt(
   const prefs = await (options?.batch?.readPreferences() ??
     userPreferences.getPreferences())
   const includeTodayCashflow =
-    options?.includeTodayCashflow ?? prefs.showTodayCashflow ?? true
+    options?.includeTodayCashflow ?? prefs?.showTodayCashflow ?? true
   const balanceGeneration = await accountMutations.beginBalanceRefresh(
     id,
     account,
@@ -288,6 +288,7 @@ async function runRefreshAttempt(
   let balanceHistoryCaptured = false
   if (
     persistedAccount &&
+    prefs &&
     observation !== ACCOUNT_REFRESH_FAILURE_MODES.UnverifiedAccount
   ) {
     try {

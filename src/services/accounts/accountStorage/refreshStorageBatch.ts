@@ -58,8 +58,18 @@ type Update = { id: string; mutation: AccountMutation<SiteAccount | null> }
 /** One instance per batch. Never reuse a snapshot across a network or lock wait. */
 export function createRefreshStorageBatch() {
   return {
-    readAccounts: shareRead(() => accountQueries.getAllAccounts()),
-    readPreferences: shareRead(() => userPreferences.getPreferences()),
+    readAccounts: shareRead(() => accountQueries.getAllAccountsOrThrow()),
+    readPreferences: shareRead(async () => {
+      try {
+        return await userPreferences.getPreferencesStrict()
+      } catch (error) {
+        logger.warn(
+          "Skipping balance history because preferences are unavailable",
+          error,
+        )
+        return null
+      }
+    }),
     reserve: groupWrites<Reservation, number | null>(
       async (transaction, entries) => {
         const config = await transaction.read()
