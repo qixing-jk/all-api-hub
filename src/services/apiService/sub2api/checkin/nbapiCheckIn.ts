@@ -4,6 +4,7 @@ import type {
   ApiServiceRequest,
   ApiTransportResponse,
 } from "~/services/apiTransport/type"
+import { isCheckInObservationCurrent } from "~/services/checkin/statusObservation"
 import { parseDayKey } from "~/utils/core/dayKey"
 import { isRecord } from "~/utils/core/object"
 
@@ -172,6 +173,7 @@ export function performNbapiDailyCheckIn(
     request,
     NBAPI_DAILY_CHECK_IN_CLAIM_ENDPOINT,
     async (authenticated) => {
+      const startedAt = Date.now()
       const response = await postSub2ApiCheckIn<unknown>(
         authenticated,
         NBAPI_DAILY_CHECK_IN_CLAIM_ENDPOINT,
@@ -185,7 +187,11 @@ export function performNbapiDailyCheckIn(
         { ...authenticated, observer: undefined },
         { allowAuthenticationRecovery: false },
       ).catch(() => undefined)
-      if (!readback?.checkedInToday)
+      // A separate check-in after Shanghai midnight cannot confirm this receipt.
+      if (
+        !readback?.checkedInToday ||
+        !isCheckInObservationCurrent(startedAt, "Asia/Shanghai")
+      )
         throw invalidResponse(NBAPI_DAILY_CHECK_IN_CLAIM_ENDPOINT)
       const day = readback.checkinDate
       if (claim.kind === NBAPI_DAILY_CHECK_IN_RESULT_KINDS.AlreadyChecked)

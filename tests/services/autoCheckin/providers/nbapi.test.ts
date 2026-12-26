@@ -614,27 +614,37 @@ describe("NBAPI check-in execution", () => {
     },
   )
 
-  it("does not credit a pending receipt from a later Shanghai day's status", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] })
-    try {
-      vi.setSystemTime(new Date("2026-12-27T23:59:59+08:00"))
-      const { run, claims } = claimScenario({
-        readbackFailure: () => {
-          vi.setSystemTime(new Date("2026-12-28T00:00:01+08:00"))
-          return new HttpResponse(null, { status: 500 })
-        },
-      })
-      const attempt = await run()
-      expect(claims()).toBe(1)
-      expect(attempt).toMatchObject({
-        kind: "executed",
-        result: { status: "uncertain" },
-        confirmation: { kind: "observed", status: { today: "checked" } },
-      })
-      if (attempt.kind === "executed")
-        expect(attempt.result.awards ?? []).toEqual([])
-    } finally {
-      vi.useRealTimers()
-    }
-  })
+  it.each([200, 500])(
+    "does not credit a receipt from a later Shanghai day's status (first GET %i)",
+    async (code) => {
+      vi.useFakeTimers({ toFake: ["Date"] })
+      try {
+        vi.setSystemTime(new Date("2026-12-27T23:59:59+08:00"))
+        const { run, claims } = claimScenario({
+          receipt: () =>
+            claimReceipt({
+              checked_in_at:
+                code === 200 ? undefined : new Date().toISOString(),
+            }),
+          readbackFailure: () => {
+            vi.setSystemTime(new Date("2026-12-28T00:00:01+08:00"))
+            return code === 200
+              ? envelope(memberStatus(true))
+              : new HttpResponse(null, { status: 500 })
+          },
+        })
+        const attempt = await run()
+        expect(claims()).toBe(1)
+        expect(attempt).toMatchObject({
+          kind: "executed",
+          result: { status: "uncertain" },
+          confirmation: { kind: "observed", status: { today: "checked" } },
+        })
+        if (attempt.kind === "executed")
+          expect(attempt.result.awards ?? []).toEqual([])
+      } finally {
+        vi.useRealTimers()
+      }
+    },
+  )
 })
