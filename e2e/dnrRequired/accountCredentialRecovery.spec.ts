@@ -412,6 +412,32 @@ test("AnyRouter authentication failures guide login setup and recover the saved 
       .click()
     await expect(loginMethod).toBeFocused()
     await expect(recoverySwitch).not.toBeChecked()
+    const directory = dialog.getByRole("navigation")
+    await directory
+      .getByRole("button", { name: "Account Authentication", exact: true })
+      .click()
+    await directory
+      .getByRole("button", { name: "Account login", exact: true })
+      .click()
+    await loginMethod.click()
+    await page
+      .getByRole("option", { name: "Password login", exact: true })
+      .click()
+    await login.screenshot({
+      path: testInfo.outputPath("anyrouter-left-setup.png"),
+      animations: "disabled",
+    })
+    await expect(recoverySwitch).not.toBeChecked()
+    await page.keyboard.press("Escape")
+    await expect(dialog).not.toBeVisible()
+    expect((await readStoredAccounts(worker))[0]?.login).toBeUndefined()
+
+    await row.hover()
+    await row.getByTestId(ACCOUNT_MANAGEMENT_TEST_IDS.rowEditButton).click()
+    await authentication
+      .getByRole("button", { name: "Configure login recovery" })
+      .click()
+    await expect(loginMethod).toBeFocused()
     await loginMethod.click()
     await page
       .getByRole("option", { name: "Password login", exact: true })
@@ -419,6 +445,13 @@ test("AnyRouter authentication failures guide login setup and recover the saved 
     await login.getByLabel(/Login username/u).fill("member")
     await login.getByLabel(/^Login password/u).fill("fixture-password")
     await expect(recoverySwitch).toBeChecked()
+    await login.screenshot({
+      path: testInfo.outputPath("anyrouter-first-setup.png"),
+      animations: "disabled",
+    })
+    await expect(
+      login.getByText(/web page.*OAuth.*verification.*check-in/u),
+    ).toBeVisible()
     await recoverySwitch.click()
     await expect(recoverySwitch).not.toBeChecked()
     expect((await readStoredAccounts(worker))[0]?.login).toBeUndefined()
@@ -857,6 +890,9 @@ test("AnyRouter authentication failures guide login setup and recover the saved 
     await expect(
       narrowLogin.getByRole("combobox", { name: "登录方式" }),
     ).toBeFocused()
+    await expect(
+      narrowLogin.getByText(/网页.*OAuth.*验证.*签到/u),
+    ).toBeVisible()
     await narrowLogin.scrollIntoViewIfNeeded()
     await narrowLogin.screenshot({
       path: testInfo.outputPath("anyrouter-login-recovery-zh-narrow.png"),

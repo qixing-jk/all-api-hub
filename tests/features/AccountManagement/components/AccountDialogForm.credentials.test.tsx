@@ -1279,6 +1279,55 @@ describe("AccountDialog AccountForm", () => {
     },
   )
 
+  it.each(["collapse", "cancel"])(
+    "discards the AnyRouter recovery suggestion on %s",
+    async (exit) => {
+      mediaQueryState.isSmallScreen = true
+      const props = createProps()
+      props.siteUrl = "https://anyrouter.top"
+      props.draft.siteType = SITE_TYPES.ANYROUTER
+      props.draft.authType = AuthTypeEnum.Cookie
+      props.draft.cookieAuthSessionCookie = "session=existing"
+      render(<AccountForm {...withSitePolicy(props)} />)
+      const user = userEvent.setup()
+      const login = within(
+        await screen.findByTestId(
+          ACCOUNT_MANAGEMENT_TEST_IDS.accountFormSectionLogin,
+        ),
+      )
+      await user.click(
+        within(
+          screen.getByTestId(
+            ACCOUNT_MANAGEMENT_TEST_IDS.accountFormSectionAuth,
+          ),
+        ).getByRole("button", {
+          name: "accountDialog:login.configureRecovery",
+        }),
+      )
+      expect(login.getByRole("combobox")).toHaveFocus()
+      if (exit === "collapse") {
+        const heading = login.getByRole("button", { name: /login.title/ })
+        await user.click(heading)
+        expect(login.queryByRole("combobox")).not.toBeInTheDocument()
+        await user.click(heading)
+      } else {
+        await user.click(login.getByRole("combobox"))
+        await user.keyboard("{Escape}")
+        expect(screen.queryByRole("listbox")).not.toBeInTheDocument()
+      }
+      await user.click(login.getByRole("combobox"))
+      await user.click(
+        screen.getByRole("option", {
+          name: "accountDialog:login.passwordMethod",
+        }),
+      )
+      expect(props.onLoginChange).toHaveBeenLastCalledWith({
+        methodId: ACCOUNT_LOGIN_METHODS.Password,
+        credentials: { username: "", password: "" },
+      })
+    },
+  )
+
   it("does not suggest automatic recovery for AgentRouter Cookie authentication", async () => {
     const props = createAgentRouterProps()
     props.draft.authType = AuthTypeEnum.Cookie

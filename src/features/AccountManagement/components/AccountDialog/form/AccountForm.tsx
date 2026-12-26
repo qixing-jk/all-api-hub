@@ -883,11 +883,22 @@ export default function AccountForm({
               onLoginChange({ ...next, automaticRecovery: true })
             } else onLoginChange(next)
           }}
+          automaticRecoveryDescription={
+            siteType === SITE_TYPES.ANYROUTER
+              ? t("login.anyRouterAutomaticRecoveryDescription")
+              : undefined
+          }
           methodRef={loginMethodRef}
+          onMethodExit={() => {
+            recoverySetup.current = null
+          }}
           validationProps={fieldStatusProps(ACCOUNT_FORM_FIELDS.LOGIN)}
           feedback={fieldStatus(ACCOUNT_FORM_FIELDS.LOGIN)}
           open={isLoginSectionOpen}
-          onOpenChange={setIsLoginSectionOpen}
+          onOpenChange={(open) => {
+            if (!open) recoverySetup.current = null
+            setIsLoginSectionOpen(open)
+          }}
           sub2apiSession={
             sub2apiUseRefreshToken && sub2apiSessionAction
               ? sub2apiRefreshToken.trim()
