@@ -294,6 +294,24 @@ describe("token key resolver", () => {
     },
   )
 
+  it("does not deliver a previous login's secret to pending callers", async () => {
+    const request = tokenRequest("pending-login")
+    const token = { id: 42, key: "Demo***123" }
+    const stale = createDeferred<string>()
+    const pending = resolveApiTokenKeyWithFetcher(
+      request,
+      token,
+      () => stale.promise,
+    )
+    const updated = {
+      ...request,
+      auth: { ...request.auth, accessToken: "changed" },
+    }
+    await resolveApiTokenKeyWithFetcher(updated, token, async () => "current")
+    stale.resolve("previous")
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" })
+  })
+
   it("does not evict a refreshed login's result when the previous read fails late", async () => {
     const token = { id: 42, key: "Demo***123" }
     const request = tokenRequest("late-failure")

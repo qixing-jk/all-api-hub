@@ -128,6 +128,28 @@ describe("account runtime key secret cache", () => {
     expect(cache.peek(current, key)).toBeUndefined()
   })
 
+  it.each(["invalidate", "syncInventory"])(
+    "rejects stale results for every waiting consumer after %s",
+    async (action) => {
+      const cache = createAccountRuntimeKeySecretCache()
+      const pending = createDeferred<string>()
+      const load = vi.fn(() => pending.promise)
+      const first = cache.resolve(account, key, load)
+      const second = cache.resolve(account, key, load)
+      if (action === "invalidate") cache.invalidate(key.resourceRef)
+      else cache.syncInventory(account, key.resourceRef.scopeKey, [])
+
+      await cache.resolve(account, key, async () => "new-value")
+      pending.resolve("stale-value")
+      await Promise.all([
+        expect(first).rejects.toMatchObject({ name: "AbortError" }),
+        expect(second).rejects.toMatchObject({ name: "AbortError" }),
+      ])
+      expect(cache.peek(account, key)).toBe("new-value")
+      expect(load).toHaveBeenCalledOnce()
+    },
+  )
+
   it("discards late results from an abandoned read even if it finishes last", async () => {
     const cache = createAccountRuntimeKeySecretCache()
     const controller = new AbortController()

@@ -39,6 +39,9 @@ export function readSharedSecret<T extends SecretReadEntry>(
   const read = new SharedRead<string>(async (shared) => {
     try {
       const secret = await load(shared)
+      // A refresh, mutation or login change can retire this read mid-flight.
+      if (cache.get(key) !== entry)
+        throw new DOMException("Key read invalidated", "AbortError")
       if (!shared.signal.aborted && hasUsableApiTokenKey(secret))
         entry.secret = secret
       return secret
