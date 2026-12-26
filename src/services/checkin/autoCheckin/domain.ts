@@ -13,6 +13,7 @@ import {
   CHECK_IN_SELECTION_STALE_REASONS,
   CHECK_IN_SELECTION_STATUSES,
 } from "~/constants/checkIn"
+import { withoutStaleCheckInAttempt } from "~/services/checkin/autoCheckin/detection"
 import {
   getCheckInDiscoveryPriority,
   getCheckInMethodStatusPeriodKey,
@@ -136,10 +137,10 @@ export function resolveCheckInSelectionPolicy(
 }
 
 const getEffectiveDetectionOutcome = (
-  detection: CheckInMethodDetection | undefined,
+  raw: CheckInMethodDetection | undefined,
 ): CheckInMethodDetection["outcome"] => {
-  // A failed rediscovery attempt must not erase established positive or
-  // negative evidence, but it does keep the overall decision non-definitive.
+  const detection = raw && withoutStaleCheckInAttempt(raw)
+  // A current failure keeps the decision open without erasing earlier evidence.
   if (
     !detection ||
     detection.outcome === CHECK_IN_METHOD_DETECTION_OUTCOMES.Unknown ||

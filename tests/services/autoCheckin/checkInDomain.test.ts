@@ -87,6 +87,50 @@ function createConfig(
 }
 
 describe("inconclusive selected-method detection", () => {
+  it.each(["matched", "unsupported"] as const)(
+    "uses a later %s probe when inspecting an old record without normalizing it",
+    (outcome) => {
+      const config = createConfig({
+        [NEW_API_METHOD_ID]: {
+          outcome,
+          evidence: { source: "probe", observedAt: 200 },
+          lastUnknownAttempt: { reason: "timeout", attemptedAt: 100 },
+        },
+      })
+      config.methodKnowledge.lastFullDiscoveryAt = 200
+      const state = inspectCheckInMethods({
+        config,
+        candidateMethodIds: [NEW_API_METHOD_ID],
+      })
+
+      expect(state.choices[0]?.detectionOutcome).toBe(outcome)
+      expect(state.rediscoveryRecommended).toBe(false)
+    },
+  )
+
+  it.each(["legacy_migration", "compatibility_registration"] as const)(
+    "retains a timeout alongside undated %s evidence",
+    (source) => {
+      const detection = {
+        outcome: "matched",
+        evidence: { source },
+        lastUnknownAttempt: { reason: "timeout", attemptedAt: 100 },
+      } as const
+      const config = normalizeCheckInConfigV7(
+        createConfig({ [NEW_API_METHOD_ID]: detection }),
+      )
+      expect(
+        config.methodKnowledge.methods[NEW_API_METHOD_ID]?.detection,
+      ).toEqual(detection)
+      expect(
+        inspectCheckInMethods({
+          config,
+          candidateMethodIds: [NEW_API_METHOD_ID],
+        }).choices[0]?.detectionOutcome,
+      ).toBe("unknown")
+    },
+  )
+
   it("reports timeout as waiting and allows a later automatic rediscovery", () => {
     const config = createConfig({
       [NEW_API_METHOD_ID]: {
