@@ -87,5 +87,10 @@ export type TelemetryPatch = {
   totalGrantedUsd?: number | string
   /** Availability in the mapped asset, otherwise unverified. */
   totalAvailableUsd?: number | string
+  /**
+   * USD-equivalent account-wallet balance the token is allowed to expose.
+   * new-api's `user_quota.total_available`, gated by `allow_user_quota_query`.
+   */
+  userAvailableUsd?: number | string
   expiresAt?: number
 }

@@ -99,6 +99,19 @@ describe("api credential telemetry snapshot codec", () => {
         },
         { source: "unknown", endpoint: "/bad", status: "error" },
         null,
+        {
+          source: API_CREDENTIAL_TELEMETRY_SOURCES.DeepSeekBalance,
+          endpoint: "/rate-limited",
+          status: API_CREDENTIAL_TELEMETRY_ATTEMPT_STATUSES.Error,
+          message: "请求失败: 429",
+          retryAfterMs: 2700000,
+        },
+        {
+          source: API_CREDENTIAL_TELEMETRY_SOURCES.DeepSeekBalance,
+          endpoint: "/bad-cooldown",
+          status: API_CREDENTIAL_TELEMETRY_ATTEMPT_STATUSES.Error,
+          retryAfterMs: -1,
+        },
       ],
       facts: {
         balances: [
@@ -164,6 +177,18 @@ describe("api credential telemetry snapshot codec", () => {
           endpoint: "/balance",
           status: API_CREDENTIAL_TELEMETRY_ATTEMPT_STATUSES.Success,
           message: "ok",
+        },
+        {
+          source: API_CREDENTIAL_TELEMETRY_SOURCES.DeepSeekBalance,
+          endpoint: "/rate-limited",
+          status: API_CREDENTIAL_TELEMETRY_ATTEMPT_STATUSES.Error,
+          message: "请求失败: 429",
+          retryAfterMs: 2700000,
+        },
+        {
+          source: API_CREDENTIAL_TELEMETRY_SOURCES.DeepSeekBalance,
+          endpoint: "/bad-cooldown",
+          status: API_CREDENTIAL_TELEMETRY_ATTEMPT_STATUSES.Error,
         },
       ],
       facts: {

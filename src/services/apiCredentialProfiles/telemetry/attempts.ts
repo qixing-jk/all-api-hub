@@ -2,6 +2,8 @@ import { toSanitizedErrorSummary } from "~/services/verification/aiApiVerificati
 import type { ApiCredentialTelemetryAttempt } from "~/types/apiCredentialProfiles"
 import { API_CREDENTIAL_TELEMETRY_ATTEMPT_STATUSES } from "~/types/apiCredentialProfiles"
 
+import { coerceRetryAfterMs } from "./retryAfter"
+
 const REDACTED_QUERY_VALUE = "[REDACTED]"
 
 export class TelemetryEndpointError extends Error {
@@ -9,6 +11,9 @@ export class TelemetryEndpointError extends Error {
     message: string,
     public endpoint: string,
     public unsupported: boolean = false,
+    /** Server-provided cooldown from a 429/503 `Retry-After`, in milliseconds. */
+    public retryAfterMs?: number,
+    public httpStatus?: number,
   ) {
     super(message)
     this.name = "TelemetryEndpointError"
@@ -58,12 +63,18 @@ export function createAttempt(
   status: ApiCredentialTelemetryAttempt["status"],
   message?: string,
   secrets: string[] = [],
+  retryAfterMs?: number,
+  httpStatus?: number,
 ): ApiCredentialTelemetryAttempt {
+  const cooldown = coerceRetryAfterMs(retryAfterMs)
+
   return {
     source,
     endpoint: sanitizeTelemetryEndpoint(endpoint, secrets),
     status,
     ...(message ? { message: toSanitizedErrorSummary(message, secrets) } : {}),
+    ...(httpStatus !== undefined ? { httpStatus } : {}),
+    ...(cooldown !== undefined ? { retryAfterMs: cooldown } : {}),
   }
 }
 
@@ -85,6 +96,8 @@ export function attemptFromError(
         : API_CREDENTIAL_TELEMETRY_ATTEMPT_STATUSES.Error,
       toSanitizedErrorSummary(error, secrets),
       secrets,
+      error.retryAfterMs,
+      error.httpStatus,
     )
   }
 

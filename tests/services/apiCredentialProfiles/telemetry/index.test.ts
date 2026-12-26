@@ -906,6 +906,53 @@ describe("api credential profile telemetry", () => {
     ])
   })
 
+  it("captures the new-api account wallet when the token exposes it", async () => {
+    const profile = await apiCredentialProfilesStorage.createProfile({
+      name: "NewAPI User Quota",
+      apiType: API_TYPES.OPENAI_COMPATIBLE,
+      baseUrl: "https://newapi-userquota.example.com",
+      apiKey: "sk-newapi-userquota",
+      telemetryConfig: { mode: "newApiTokenUsage" },
+    })
+
+    // new-api returns user_quota only when the token sets
+    // allow_user_quota_query; its total_available is the account wallet that
+    // funds requests behind the token's own quota.
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({
+        code: true,
+        message: "ok",
+        data: {
+          object: "token_usage",
+          total_granted: 1000000,
+          total_used: 250000,
+          total_available: 750000,
+          unlimited_quota: false,
+          expires_at: -1,
+          user_quota: {
+            total_available: 400000,
+            total_used: 600000,
+          },
+        },
+      }),
+    )
+    vi.stubGlobal("fetch", fetchMock)
+
+    const snapshot = await refreshApiCredentialProfileTelemetry(profile.id)
+
+    expect(snapshot.facts?.budgets?.[0]).toMatchObject({
+      limit: knownAmount("2"),
+      remaining: knownAmount("1.5"),
+    })
+    const stored = await apiCredentialProfilesStorage.getProfileById(profile.id)
+    expect(
+      stored?.telemetrySnapshot?.facts?.usage?.userAvailable,
+    ).toMatchObject({
+      value: "0.8",
+      unit: { kind: "money", currency: "USD" },
+    })
+  })
+
   it("refreshes NewAPI token telemetry and persists a healthy snapshot", async () => {
     const profile = await apiCredentialProfilesStorage.createProfile({
       name: "NewAPI",

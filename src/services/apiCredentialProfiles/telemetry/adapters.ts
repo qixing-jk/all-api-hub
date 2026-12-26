@@ -5,7 +5,7 @@ import {
   attemptFromError,
   createAttempt,
 } from "~/services/apiCredentialProfiles/telemetry/attempts"
-import { resolveApiCredentialTelemetryRequestTarget } from "~/services/apiCredentialProfiles/telemetry/config"
+import { resolveCustomTelemetryTarget } from "~/services/apiCredentialProfiles/telemetry/config"
 import {
   TELEMETRY_PROVIDER_PROTOCOL,
   type TelemetryPatch,
@@ -273,6 +273,11 @@ async function queryNewApiTokenUsage(
   const totalGranted = data.total_granted
   const totalUsed = data.total_used
   const totalAvailable = data.total_available
+  // Only tokens with allow_user_quota_query expose their funding wallet.
+  const userAvailableUsd = isRecord(data.user_quota)
+    ? newApiTokenUsageAmount(data.user_quota.total_available, profile.baseUrl)
+        .value
+    : undefined
   const denomination = newApiTokenUsageAmount(undefined, profile.baseUrl)
   const monetary = (value: unknown) =>
     value == null
@@ -313,6 +318,7 @@ async function queryNewApiTokenUsage(
         used: monetary(totalUsed),
       },
       ...(unlimitedQuota ? { unlimitedQuota: true } : {}),
+      ...(userAvailableUsd !== undefined ? { userAvailableUsd } : {}),
       ...(normalizeTimestamp(data.expires_at) !== undefined
         ? { expiresAt: normalizeTimestamp(data.expires_at) }
         : {}),
@@ -384,9 +390,9 @@ async function queryCustomReadOnlyEndpoint(
     throw new Error("Custom endpoint is not configured")
   }
 
-  const requestTarget = resolveApiCredentialTelemetryRequestTarget(
+  const requestTarget = resolveCustomTelemetryTarget(
     profile.baseUrl,
-    config.customEndpoint.endpoint,
+    config.customEndpoint,
   )
   const result = await fetchTelemetryJson({
     baseUrl: requestTarget.baseUrl,
@@ -394,9 +400,9 @@ async function queryCustomReadOnlyEndpoint(
       ? undefined
       : profile.requestHeaders,
     endpoint: requestTarget.endpoint,
-    bearerToken:
-      config.customEndpoint.bearerToken ??
-      (requestTarget.isCrossOrigin ? undefined : profile.apiKey),
+    bearerToken: requestTarget.usesProfileKey
+      ? profile.apiKey
+      : config.customEndpoint.bearerToken,
   })
 
   return {

@@ -104,6 +104,21 @@ export function resolveApiCredentialTelemetryRequestTarget(
   }
 }
 
+/** Keep expiry attribution aligned with the credentials sent by the adapter. */
+export function resolveCustomTelemetryTarget(
+  baseUrl: string,
+  config: ApiCredentialTelemetryCustomEndpoint,
+) {
+  const target = resolveApiCredentialTelemetryRequestTarget(
+    baseUrl,
+    config.endpoint,
+  )
+  return {
+    ...target,
+    usesProfileKey: !target.isCrossOrigin && config.bearerToken == null,
+  }
+}
+
 /**
  * Accepts root-relative paths or absolute HTTP(S) telemetry URLs.
  */
