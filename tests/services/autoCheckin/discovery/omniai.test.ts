@@ -73,6 +73,7 @@ async function probe(
   data: unknown,
   {
     at = afternoon,
+    receivedAt,
     status = 200,
     path = route,
     site = origin,
@@ -83,6 +84,7 @@ async function probe(
     siblingStatus,
   }: {
     at?: string
+    receivedAt?: string
     status?: number
     path?: string
     site?: string
@@ -127,6 +129,7 @@ async function probe(
       return siblingStatus === undefined
         ? Response.json({ code: 404, message: "Absent" }, { status: 404 })
         : Response.json({}, { status: siblingStatus })
+    if (receivedAt) vi.setSystemTime(new Date(receivedAt))
     return Response.json(
       status === 200 ? body : { code: status, message: "Denied" },
       { status },
@@ -184,6 +187,15 @@ async function probe(
     selected,
   }
 }
+
+it("does not carry yesterday's widget status across device midnight on a shared GET", async () => {
+  const { detections, selected } = await probe(
+    { ...widget, checked: true },
+    { at: "2026-12-26T23:59:59", receivedAt: "2026-12-27T00:00:01" },
+  )
+  expect(detections[ids.HqbDailyCheckIn]?.outcome).toBe(outcomes.Unknown)
+  expect(selected).toBeUndefined()
+})
 
 it.each([
   [404, midnight, ids.OmniAiDailyCheckIn, noon],

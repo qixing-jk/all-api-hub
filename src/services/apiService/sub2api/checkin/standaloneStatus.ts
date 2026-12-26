@@ -2,16 +2,17 @@ import type {
   ApiServiceRequest,
   ApiTransportResponse,
 } from "~/services/apiTransport/type"
+import { isCheckInObservationCurrent } from "~/services/checkin/statusObservation"
 import { isRecord } from "~/utils/core/object"
 
 import { createCheckInCodeEnvelopeParser } from "./codeEnvelope"
 import { ForeignCheckInContractError } from "./foreignCheckInContract"
 import {
   readStandaloneCheckInPeriod,
+  STANDALONE_CALENDARS,
   STANDALONE_CHECK_IN_CODES,
   STANDALONE_CHECK_IN_STATUS_ENDPOINT as status,
   withStandaloneCheckInMessage,
-  type STANDALONE_CALENDARS,
 } from "./standaloneCheckInProtocol"
 import {
   readAuthenticatedCheckInStatus,
@@ -52,6 +53,7 @@ export function createStandaloneStatusReader<
       request,
       status,
       async (authenticated) => {
+        const requestedAt = reads?.get(status)?.requestedAt ?? Date.now()
         const response = await getCheckInStatusResponse(
           authenticated,
           status,
@@ -65,6 +67,16 @@ export function createStandaloneStatusReader<
         if (!period) throw invalidResponse(status)
         if (period.kind !== kind)
           throw new ForeignCheckInContractError(status, data)
+        // The undated widget cannot establish which day a midnight-spanning GET describes.
+        if (
+          period.kind === STANDALONE_CALENDARS.Hqb &&
+          !isCheckInObservationCurrent(
+            requestedAt,
+            undefined,
+            period.observedAt,
+          )
+        )
+          throw invalidResponse(status)
         return period as Extract<typeof period, { kind: K }>
       },
       auth,

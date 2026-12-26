@@ -17,6 +17,7 @@ import { accountRefresh } from "~/services/accounts/accountStorage/accountRefres
 import { CURRENT_CONFIG_VERSION } from "~/services/accounts/migrations/accountDataMigration"
 import { discoverCheckInMethods } from "~/services/checkin/autoCheckin/discovery/discovery"
 import { executeSelectedCheckIn } from "~/services/checkin/autoCheckin/methods"
+import { hqbProvider } from "~/services/checkin/autoCheckin/providers/hqb"
 import {
   runAutoCheckinNow,
   triggerAutoCheckinDailyAlarmNow,
@@ -27,7 +28,10 @@ import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
 import { userPreferences } from "~/services/preferences/userPreferences"
 import { PROTECTION_BYPASS_USER_COMMANDS } from "~/services/protectionBypass/contracts"
 import { AuthTypeEnum } from "~/types"
-import { CHECKIN_RESULT_STATUS as statuses } from "~/types/autoCheckin"
+import {
+  AUTO_CHECKIN_SKIP_REASON,
+  CHECKIN_RESULT_STATUS as statuses,
+} from "~/types/autoCheckin"
 import { TEMP_WINDOW_REQUEST_SOURCES } from "~/types/tempWindowFetch"
 import { userCommandExecution } from "~~/tests/services/protectionBypass/fixtures"
 import { buildSiteAccount } from "~~/tests/test-utils/factories"
@@ -65,16 +69,17 @@ const checked = {
 }
 const ok = (data: unknown) => Response.json({ code: 0, data })
 const receipt = () => ok({ amount: 8.75, balance: 12.75 })
+const context = () => ({
+  tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Background,
+  protectionBypassExecution: userCommandExecution(
+    PROTECTION_BYPASS_USER_COMMANDS.ManualCheckin,
+  ),
+})
 const execute = () =>
   executeSelectedCheckIn({
     account: account(),
     globalAutomaticExecutionEnabled: true,
-    context: {
-      tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Background,
-      protectionBypassExecution: userCommandExecution(
-        PROTECTION_BYPASS_USER_COMMANDS.ManualCheckin,
-      ),
-    },
+    context: context(),
   })
 const requests: Request[] = []
 const methods = () => requests.map((r) => r.method)
@@ -94,6 +99,27 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.useRealTimers()
+})
+
+it("does not send a claim with missing or previous-day widget proof", async () => {
+  replay(available)
+  const site = account()
+  const statusProof = {
+    outcome: CHECK_IN_METHOD_STATUS_OUTCOMES.Known,
+    availability: CHECK_IN_METHOD_AVAILABILITIES.Enabled,
+    today: CHECK_IN_METHOD_TODAY_STATUSES.NotChecked,
+    evidence: {
+      source: CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES.Probe,
+      observedAt: new Date(2026, 11, 26, 23, 59, 59).getTime(),
+    },
+  }
+  vi.setSystemTime(tomorrow)
+  for (const proof of [undefined, statusProof]) {
+    expect(
+      await hqbProvider.checkIn(site, { ...context(), statusProof: proof }),
+    ).toMatchObject({ reasonCode: AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE })
+  }
+  expect(methods()).toEqual([])
 })
 
 it("reads the widget back and credits only the receipt in site units", async () => {
@@ -260,13 +286,16 @@ it.each(["missing token", "timeout", "abort"])(
 const tomorrow = new Date(2026, 11, 27, 0, 0, 0, 500)
 
 /** Lose the response just before local midnight and inspect the saved run. */
-async function loseWidgetReceipt(crossMidnight: boolean) {
+async function loseWidgetReceipt(
+  crossMidnight: boolean,
+  at = new Date(2026, 11, 26, 23, 59, 59),
+) {
   const site = account()
   await accountConfigStore.mutate((config) => {
     config.accounts = [{ ...site, configVersion: CURRENT_CONFIG_VERSION }]
     return { changed: true, result: undefined }
   })
-  vi.setSystemTime(new Date(2026, 11, 26, 23, 59, 59))
+  vi.setSystemTime(at)
   replay(
     available,
     () => {
@@ -335,6 +364,37 @@ it.each(["same day", "next day"])(
     }
   },
 )
+
+it("keeps a pending UTC claim after westward travel repeats the date", async () => {
+  const settings = Intl.DateTimeFormat().resolvedOptions()
+  const zone = vi
+    .spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions")
+    .mockReturnValue({ ...settings, timeZone: "UTC" })
+  try {
+    const { site, result, pending } = await loseWidgetReceipt(
+      false,
+      new Date("2026-12-26T23:00:00Z"),
+    )
+    expect(pending?.[0]?.resetTimeZone).toBe("UTC")
+    zone.mockReturnValue({ ...settings, timeZone: "America/Los_Angeles" })
+    vi.setSystemTime(new Date("2026-12-27T01:00:00Z"))
+    replay(checked, undefined, checked)
+    await expect(
+      verifyAutoCheckinAccountStatus(
+        site.id,
+        userCommandExecution(
+          PROTECTION_BYPASS_USER_COMMANDS.VerifyCheckinStatus,
+        ),
+      ),
+    ).resolves.toMatchObject({ success: true, verifiedStatus: "checked" })
+    expect(methods()).toEqual(["GET", "POST", "GET", "GET"])
+    const run = await autoCheckinStorage.getStatus()
+    expect(run?.pendingClaims).toEqual(pending)
+    expect(run?.perAccount?.[site.id]).toEqual(result)
+  } finally {
+    zone.mockRestore()
+  }
+})
 
 it("rechecks a previously paused deployment on the next scheduled day", async () => {
   const site = account()

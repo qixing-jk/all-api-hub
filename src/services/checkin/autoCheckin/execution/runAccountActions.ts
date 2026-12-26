@@ -29,6 +29,7 @@ import { accountCheckinRunWorkflow } from "~/services/checkin/autoCheckin/execut
 import type { AutoCheckinRetryScheduling } from "~/services/checkin/autoCheckin/execution/runContracts"
 import {
   isSuccessfulCheckinStatus,
+  matchesCheckInClaimDay,
   recalculateSummaryFromResults,
   remainingPendingClaims,
   selectCurrentRunResults,
@@ -418,7 +419,7 @@ export async function verifyAccountStatus(
       autoCheckinMethodRegistry.resolveById(selectedMethodId)?.provider
         .requiresPositiveReadback &&
       (!isCheckedInToday ||
-        currentResult.siteDay !== attribution.siteDay ||
+        !matchesCheckInClaimDay(currentResult, updatedResult) ||
         (currentResult.pendingClaimIdentity &&
           currentResult.pendingClaimIdentity !==
             checkInAccountIdentity(account)))

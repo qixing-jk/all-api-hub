@@ -1,4 +1,7 @@
-import { CHECK_IN_CAMPAIGN_END_MESSAGES } from "~/constants/checkIn"
+import {
+  AUTO_CHECKIN_METHOD_IDS,
+  CHECK_IN_CAMPAIGN_END_MESSAGES,
+} from "~/constants/checkIn"
 import { buildAutoCheckinAccountSnapshot } from "~/services/checkin/autoCheckin/accountSnapshot"
 import { preserveCheckinAwards } from "~/services/checkin/autoCheckin/awards"
 import { checkInAccountIdentity } from "~/services/checkin/autoCheckin/execution/checkInMutationAdmission"
@@ -16,6 +19,7 @@ import {
   type CheckinResultStatus,
   type PendingCheckinClaim,
 } from "~/types/autoCheckin"
+import { getDayKeyFromUnixSeconds } from "~/utils/core/dayKey"
 
 /** Lets a ready provider confirm a cached status before attempting a check-in. */
 export function allowSnapshotStatusRecheck(
@@ -123,6 +127,25 @@ export function selectCurrentRunResults(
   )
 }
 
+/** A repeated date after travel may already be tomorrow in the widget claim's original zone. */
+export function matchesCheckInClaimDay(
+  claim: CheckinAccountResult,
+  observation: CheckinAccountResult,
+) {
+  if (claim.siteDay !== observation.siteDay) return false
+  if (
+    claim.methodId !== AUTO_CHECKIN_METHOD_IDS.HqbDailyCheckIn ||
+    !claim.resetTimeZone
+  )
+    return true
+  return (
+    getDayKeyFromUnixSeconds(
+      observation.timestamp / 1000,
+      claim.resetTimeZone,
+    ) === claim.siteDay
+  )
+}
+
 /** Settle only this execution or a matching later receipt, under the history write lock. */
 export function remainingPendingClaims(
   claims: PendingCheckinClaim[] | undefined,
@@ -137,7 +160,7 @@ export function remainingPendingClaims(
     if (
       result.timestamp < claim.timestamp ||
       result.methodId !== claim.methodId ||
-      result.siteDay !== claim.siteDay ||
+      !matchesCheckInClaimDay(claim, result) ||
       !(
         isSuccessfulCheckinStatus(result.status) ||
         result.reasonCode === AUTO_CHECKIN_SKIP_REASON.ALREADY_CHECKED_TODAY
