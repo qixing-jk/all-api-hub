@@ -17,6 +17,7 @@ import { accountRefresh } from "~/services/accounts/accountStorage/accountRefres
 import { CURRENT_CONFIG_VERSION } from "~/services/accounts/migrations/accountDataMigration"
 import { discoverCheckInMethods } from "~/services/checkin/autoCheckin/discovery/discovery"
 import { executeSelectedCheckIn } from "~/services/checkin/autoCheckin/methods"
+import { omniAiProvider } from "~/services/checkin/autoCheckin/providers/omniAi"
 import { triggerAutoCheckinDailyAlarmNow } from "~/services/checkin/autoCheckin/scheduling/schedulerMessaging"
 import { autoCheckinStorage } from "~/services/checkin/autoCheckin/storage"
 import { DEFAULT_PREFERENCES } from "~/services/preferences/preferencesDefaults"
@@ -78,17 +79,28 @@ const checked = {
   history: [record],
 }
 const ok = (data: unknown) => Response.json({ code: 0, data })
+const context = () => ({
+  tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Background,
+  protectionBypassExecution: userCommandExecution(
+    PROTECTION_BYPASS_USER_COMMANDS.ManualCheckin,
+  ),
+})
 const execute = () =>
   executeSelectedCheckIn({
     account: account(),
     globalAutomaticExecutionEnabled: true,
-    context: {
-      tempWindowRequestSource: TEMP_WINDOW_REQUEST_SOURCES.Background,
-      protectionBypassExecution: userCommandExecution(
-        PROTECTION_BYPASS_USER_COMMANDS.ManualCheckin,
-      ),
-    },
+    context: context(),
   })
+const proof = () => ({
+  outcome: CHECK_IN_METHOD_STATUS_OUTCOMES.Known,
+  availability: CHECK_IN_METHOD_AVAILABILITIES.Enabled,
+  today: CHECK_IN_METHOD_TODAY_STATUSES.NotChecked,
+  evidence: {
+    source: CHECK_IN_METHOD_STATUS_EVIDENCE_SOURCES.Probe,
+    observedAt: Date.now(),
+    periodKey: available.period_key,
+  },
+})
 const requests: Request[] = []
 const methods = () => requests.map((r) => r.method)
 function replay(initial: unknown, reply?: () => Response, final?: unknown) {
@@ -107,6 +119,45 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.useRealTimers()
+})
+
+it("rejects missing or expired eligibility before sending a claim", async () => {
+  replay(available)
+  const site = account()
+  const statusProof = proof()
+  expect(await omniAiProvider.checkIn(site, context())).toMatchObject({
+    reasonCode: AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE,
+  })
+  vi.setSystemTime(new Date(available.next_reset_at))
+  expect(
+    await omniAiProvider.checkIn(site, { ...context(), statusProof }),
+  ).toMatchObject({ reasonCode: AUTO_CHECKIN_SKIP_REASON.STATUS_UNAVAILABLE })
+  expect(methods()).toEqual([])
+})
+
+it("stops before submitting if the account is no longer admitted", async () => {
+  replay(available)
+  const result = await omniAiProvider.checkIn(account(), {
+    ...context(),
+    statusProof: proof(),
+    beforeRecoveredMutation: async () => false,
+  })
+  expect(result).toMatchObject({
+    status: CHECKIN_RESULT_STATUS.FAILED,
+    reasonCode: AUTO_CHECKIN_SKIP_REASON.ACCOUNT_UNAVAILABLE,
+  })
+  expect(methods()).toEqual([])
+})
+
+it("keeps a receipt unconfirmed when the calendar readback is malformed", async () => {
+  replay({}, () => ok({ amount: record.amount }))
+  const result = await omniAiProvider.checkIn(account(), {
+    ...context(),
+    statusProof: proof(),
+  })
+  expect(result.status).toBe(CHECKIN_RESULT_STATUS.UNCERTAIN)
+  expect(result.awards).toBeUndefined()
+  expect(methods()).toEqual(["POST", "GET"])
 })
 
 it("does not attribute a new grant to a lost POST solely from today's checked flag", async () => {
