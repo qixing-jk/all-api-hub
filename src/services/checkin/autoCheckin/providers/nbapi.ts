@@ -72,6 +72,7 @@ export const nbapiProvider = withSub2ApiCheckInExecution(
       }
       const site = account as SiteAccount
       let receipt: NbapiDailyCheckInResult | undefined
+      let receivedAt: string | undefined
       try {
         const result = await performNbapiDailyCheckIn(
           attempt?.request ??
@@ -81,6 +82,7 @@ export const nbapiProvider = withSub2ApiCheckInExecution(
             beforeRecoveredMutation: context.beforeRecoveredMutation,
             onReceipt: (claim) => {
               receipt = claim
+              receivedAt = new Date().toISOString()
             },
           },
         )
@@ -89,27 +91,25 @@ export const nbapiProvider = withSub2ApiCheckInExecution(
           receiptOutcome(site, result),
           {
             ...(result.day ? { day: result.day } : {}),
-            ...("checkedInAt" in result
-              ? { timestamp: result.checkedInAt }
-              : {}),
+            // Anchor undated status to receipt time, before the later readback.
+            timestamp:
+              ("checkedInAt" in result ? result.checkedInAt : undefined) ??
+              receivedAt,
           },
         )
       } catch (error) {
         const failure = mapSub2ApiCheckInMutationError(error, context, site)
-        if (!receipt || failure.status !== CHECKIN_RESULT_STATUS.UNCERTAIN)
-          return failure
-        // A receipt makes verification read-only even when both status reads fail.
-        return withCheckInConfirmation(
-          site,
-          {
-            ...failure,
-            reasonCode: AUTO_CHECKIN_SKIP_REASON.MUTATION_OUTCOME_UNKNOWN,
-          },
-          {
-            kind: CHECK_IN_CONFIRMATION_KINDS.PendingReceipt,
-            receipt: receiptOutcome(site, receipt),
-          },
-        )
+        if (failure.status !== CHECKIN_RESULT_STATUS.UNCERTAIN) return failure
+        // A lost response can still mean a successful claim. Only recheck status.
+        const pending = {
+          ...failure,
+          reasonCode: AUTO_CHECKIN_SKIP_REASON.MUTATION_OUTCOME_UNKNOWN,
+        } as const
+        if (!receipt) return pending
+        return withCheckInConfirmation(site, pending, {
+          kind: CHECK_IN_CONFIRMATION_KINDS.PendingReceipt,
+          receipt: receiptOutcome(site, receipt),
+        })
       }
     },
   },

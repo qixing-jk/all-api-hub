@@ -544,6 +544,42 @@ describe("NBAPI check-in execution", () => {
     expect(claims()).toBe(1)
   })
 
+  it("does not retry a dispatched claim after a lost response and an unchecked status", async () => {
+    const { run, claims, calls } = claimScenario({
+      claimResponse: () => HttpResponse.error(),
+    })
+    const attempt = await run(true)
+    expect(attempt).toMatchObject({
+      kind: "executed",
+      retryable: false,
+      result: { status: "uncertain", reasonCode: "mutation_outcome_unknown" },
+    })
+    expect(claims()).toBe(1)
+    expect(calls.map((call) => call.method)).toEqual(["GET", "POST", "GET"])
+  })
+
+  it("dates an untimed grant at receipt before a later verification", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] })
+    try {
+      const receivedAt = Date.parse("2026-12-27T23:59:57+08:00")
+      vi.setSystemTime(receivedAt)
+      const { run } = claimScenario({
+        receipt: () => claimReceipt({ checked_in_at: undefined }),
+        status: (checked) => {
+          if (checked) vi.setSystemTime(receivedAt + 2000)
+          return memberStatus(checked)
+        },
+      })
+      expect(await run()).toMatchObject({
+        kind: "executed",
+        completedAt: receivedAt,
+        result: { status: "success", grantDay: "2026-12-27" },
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it("does not queue another claim when the receipt cannot be confirmed", async () => {
     const { run, calls, claims } = claimScenario({
       status: () => memberStatus(false),
