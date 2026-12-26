@@ -7,6 +7,8 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { loadPlaywrightEnvFiles } from "~~/e2e/utils/playwrightEnv"
 
+import { createGitWorktrees } from "./gitWorktrees"
+
 const tempDirs: string[] = []
 
 /** Create an isolated environment-file directory registered for test cleanup. */
@@ -70,36 +72,7 @@ describe("loadPlaywrightEnvFiles", () => {
   /** Create real Git worktrees with distinct branch and shared-local defaults. */
   async function createWorktrees() {
     const root = await createTempDir()
-    const primary = path.join(root, "primary checkout")
-    const linked = path.join(root, "linked checkout")
-    await fs.mkdir(primary)
-    const gitEnv = { ...process.env }
-    for (const key of execFileSync("git", ["rev-parse", "--local-env-vars"], {
-      encoding: "utf8",
-    })
-      .trim()
-      .split(/\r?\n/u)) {
-      delete gitEnv[key]
-    }
-    const git = (...args: string[]) =>
-      execFileSync("git", ["-C", primary, ...args], {
-        stdio: "pipe",
-        env: gitEnv,
-      })
-    git("init", "-b", "trunk")
-    git(
-      "-c",
-      "user.name=Env Test",
-      "-c",
-      "user.email=env@example.com",
-      "-c",
-      "commit.gpgsign=false",
-      "commit",
-      "--allow-empty",
-      "-m",
-      "fixture",
-    )
-    git("worktree", "add", "-b", "feature", linked)
+    const { primary, linked } = await createGitWorktrees(root)
     await fs.writeFile(
       path.join(primary, ".env"),
       "PRIMARY_BRANCH_ONLY=wrong\n",
