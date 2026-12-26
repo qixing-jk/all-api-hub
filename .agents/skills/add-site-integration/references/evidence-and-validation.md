@@ -56,6 +56,8 @@ Link capability dispositions and tests to these evidence IDs. A 404 or 401 from 
 
 Default to a complete acceptance pass for the integration or workflow in scope, not a smoke subset. Build the scenario inventory from the native console, the extension's rendered actions and adapter contracts **before** inspecting what the runner happens to implement. Reconcile all three sources: a missing control is a possible adaptation defect; an advertised action without a handler is a contract defect. Neither disappears from acceptance because the script lacks a test. Reuse the existing task table rather than maintaining a parallel checklist.
 
+Exercise each requested capability from the candidate extension UI on the target site. Record any intentional site handoff separately from manual website actions. Check console and network evidence, including whether the test harness intercepted a failed request, before attributing a failure to the extension.
+
 For each applicable task, include the following branches. Mark genuinely absent branches not applicable with contract evidence; do not silently omit them.
 
 | Surface | Required scenario inventory |

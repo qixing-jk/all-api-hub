@@ -41,6 +41,10 @@ Read the closest provider under `src/services/checkin/autoCheckin/providers/`. I
 
 ## Execute and reconcile rewards
 
+Default to extension submission and status readback. Use the verified claim endpoint or reuse existing page assistance when the site requires its own UI. In that flow the extension opens the page and triggers the native control, the site handles submission, and the extension checks the result. Leave any required human verification to the user and offer a retry if verification expires or fails. Avoid new token relays.
+
+Distinguish direct submission, page assistance and manual-only claims in acceptance. A status check or website link alone cannot establish automatic check-in. When only manual claims are possible, document the site restriction and why neither submission path works.
+
 Verify successful execution, duplicate/already-checked semantics and authoritative readback. Use existing centralized retry/reconciliation policy. After an uncertain response, read status where available rather than blindly replaying a mutation. Record timezone/reset semantics and whether an extension run observed a fresh grant or only the already-completed state; do not perform extra daily mutations solely for evidence.
 
 Keep points, expiring bonus credit, subscription allowance and cash balance distinct using the [balance contract](balance-semantics.md). Populate quota rewards only from a verified balance-equivalent amount and valid finite conversion. Preserve authoritative reward/status data through polling, retry and result-replacement paths; absence of a reward field is not zero reward. Include manual/automatic execution, feedback and result UI consumers affected by the method.
@@ -50,6 +54,8 @@ Set `AutoCheckinProviderOutcome.reward` from the granted amount using the existi
 ## Verify the candidate
 
 Start implementation with focused failing tests for the affected discovery, provider, transport and consumers. Cover missing credentials without recovery side effects, duplicates, uncertainty, cancellation and rewards where applicable. Explain whether discovery is structurally reusable or hostname-specific.
+
+For a new method or provider, test an existing Auto account using a generic method. Verify it discovers and selects the applicable replacement when eligible. Respect the discovery cooldown and preserve manual selections, custom paths and disabled settings.
 
 As soon as the candidate runs, verify the worktree build via CDP on the real deployment with an authorized logged-in session. Follow [live extension automation](../../live-extension-ui-automation/SKILL.md) from the normal extension entry point and [persist the probe and flow](evidence-and-validation.md#persist-probes-and-cdp-automation). Use an isolated profile and keep any authorized daily-browser session transfer read-only at the source. Claim only within site rules and authorization, in a natural eligible window. If login, a saved account or eligibility is missing, identify the minimum step needed and continue independent checks.
 

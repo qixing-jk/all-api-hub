@@ -18,9 +18,10 @@ Single-context layout: read root `CONTEXT.md` and root `docs/adr/` when present.
 
 Read only the guidance relevant to the current task; reuse unchanged material already read. These links are task routes, not a startup reading list.
 
+- For site support reports, compare each requested extension action on the reported version, latest stable release and `main`. Give a verified upgrade path for released fixes, identify fixes only on `main` as unreleased, and address remaining gaps within scope. An old version alone cannot establish the cause. Include any steps needed for saved accounts in the handoff, such as confirming the site type, using edit and save to re-detect a method, or enabling both account and global automation switches.
 - For site-specific check-in additions and isolated fixes, follow the [check-in workflow](.agents/skills/add-site-integration/references/check-in.md) from the original report through extension verification and handoff. For a fix, use it directly with the owning code and tests.
 - For new or extended integrations (account, managed site or check-in), native editor improvements or UX comparisons, and site-type decisions, use the project [`add-site-integration` skill](.agents/skills/add-site-integration/SKILL.md) and only its relevant references. The [integration guide](docs/agents/site-integrations.md) maps types, upstream material and owners. Start other isolated fixes with the owning adapter and tests.
-- Integration defaults and frontend validation, UI design, dependencies, settings navigation, analytics, or user-facing errors: [product guidance](docs/agents/product.md).
+- Integration defaults and frontend validation, UI design and performance, dependencies, settings navigation, analytics, or user-facing errors: [product guidance](docs/agents/product.md).
 - Persistent stores, data migrations or compatibility, storage keys, or writes that cross extension contexts: [storage guidance](docs/agents/storage.md).
 - Translation keys, resources, or language behavior: [i18n guidance](docs/agents/i18n.md). Use `add-app-language` only when adding a supported application language.
 - Sponsor catalog changes or audits use the project `sponsor-catalog` skill, not ordinary documentation edits.
@@ -51,7 +52,6 @@ Read only the guidance relevant to the current task; reuse unchanged material al
 
 ## Documentation
 
-- Under `docs/docs/`, Chinese is the source; finalize source edits first. Pushes to `main` affecting `docs/docs/**/*.md` outside `en/` and `ja/` trigger [automatic translation PRs](.github/workflows/translate-docs.yml). Scoped manual sync remains available; report pending translations separately from source completion.
-- Root `README*.md` and public catalogs still require explicit synchronization under the catalog rule below. Catalog Markdown is included in the translation trigger, but that does not synchronize root compatibility lists. If affected translations require an undecided synchronization choice, ask once; reuse existing decisions.
+- Finalize Chinese Markdown changes under `docs/docs/` first. Include the corresponding `en/` and `ja/` translations on the same branch before pushing or opening a PR. Report missing translations as a delivery gap. The [automatic translation workflow](.github/workflows/translate-docs.yml) runs after changes land on `main` and does not cover root READMEs.
 - When a public catalog's supported entries, names, links, introductions, ordering, or support boundaries change, synchronize `docs/docs/supported-sites.md` and/or `docs/docs/supported-export-tools.md`, their `en/` and `ja/` counterparts, and the root compatibility lists in `README.md`, `README_CN.md`, and `README_JA.md`. Follow [public catalog conventions](docs/agents/site-integrations.md#public-catalog-conventions), including popularity order and evidence; capability-only changes do not require catalog edits when those contents remain accurate.
 - Adding or removing documentation pages requires updating locale navigation in `docs/docs/.vuepress/config.js`.
