@@ -643,6 +643,9 @@ export function coerceTelemetrySnapshot(
     ...(obj.schemaVersion === 2 ? { schemaVersion: 2 as const } : {}),
     health,
     lastSyncTime,
+    ...(!source && toOptionalFiniteNumber(obj.lastConfirmedExpiry)
+      ? { lastConfirmedExpiry: toOptionalFiniteNumber(obj.lastConfirmedExpiry) }
+      : {}),
     ...(toOptionalFiniteNumber(obj.lastSuccessTime)
       ? { lastSuccessTime: toOptionalFiniteNumber(obj.lastSuccessTime) }
       : {}),

@@ -158,6 +158,7 @@ export default function TaskNotificationSettings() {
                 description={getTaskDescription(t, item.task)}
                 actions={
                   <Switch
+                    aria-label={getTaskLabel(t, item.task)}
                     checked={taskNotifications.tasks[item.task]}
                     disabled={!taskNotifications.enabled}
                     onChange={(enabled) =>

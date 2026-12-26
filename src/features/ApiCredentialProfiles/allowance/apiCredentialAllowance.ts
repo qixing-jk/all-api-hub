@@ -8,7 +8,7 @@ import {
   OBSERVATION_STATUSES,
   SCOPE_SELECTION_KINDS,
 } from "~/services/amounts/financialConstants"
-import { resolveCustomTelemetryTarget } from "~/services/apiCredentialProfiles/telemetry/config"
+import { confirmedProfileExpiry } from "~/services/apiCredentialProfiles/telemetry/config"
 import {
   LEGACY_TELEMETRY_BALANCE_POSITION_ID,
   quotaWindowKey,
@@ -564,8 +564,14 @@ function buildBalanceAllowanceSignals(
       budget.stateObservation?.status !== OBSERVATION_STATUSES.Stale &&
       budget.limit.status === OBSERVATION_STATUSES.Known &&
       budget.remaining.status === OBSERVATION_STATUSES.Known &&
-      Number(budget.limit.value) > 0
-        ? (Number(budget.remaining.value) / Number(budget.limit.value)) * 100
+      (Number(budget.limit.value) > 0 ||
+        (budget.limit.source.adapter ===
+          API_CREDENTIAL_TELEMETRY_SOURCES.NewApiTokenUsage &&
+          Number(budget.limit.value) === 0 &&
+          Number(budget.remaining.value) === 0))
+        ? Number(budget.limit.value) === 0
+          ? 0
+          : (Number(budget.remaining.value) / Number(budget.limit.value)) * 100
         : undefined
     if (
       budget?.limit.source.adapter ===
@@ -613,23 +619,8 @@ export function getCredentialAllowanceFacts(
   snapshot = profile.telemetrySnapshot,
 ): ApiCredentialTelemetryFacts | undefined {
   const facts = snapshot?.facts
-  if (
-    snapshot?.source !==
-      API_CREDENTIAL_TELEMETRY_SOURCES.CustomReadOnlyEndpoint ||
-    !facts?.usage?.expiresAt
-  )
+  if (!facts?.usage?.expiresAt || confirmedProfileExpiry(profile, snapshot))
     return facts
-
-  const custom = profile.telemetryConfig?.customEndpoint
-  try {
-    if (
-      custom &&
-      resolveCustomTelemetryTarget(profile.baseUrl, custom).usesProfileKey
-    )
-      return facts
-  } catch {
-    // A legacy or invalid endpoint cannot establish which key was used.
-  }
   return { ...facts, usage: { ...facts.usage, expiresAt: undefined } }
 }
 

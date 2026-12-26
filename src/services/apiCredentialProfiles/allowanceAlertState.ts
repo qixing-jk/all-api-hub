@@ -19,6 +19,7 @@ const logger = createLogger("ApiCredentialAllowanceAlertState")
 export type ApiCredentialAllowanceAlertEntry = {
   /** Profile id the entry belongs to. */
   profileId: string
+  context?: string
   /** Signal id the stored level was observed on. */
   signalId: string
   /** Level that was last notified. `normal` means "recovered, ready to re-fire". */
@@ -52,6 +53,7 @@ function coerceEntry(
   if (key !== `${entry.profileId}:${entry.signalId}`) return null
   return {
     profileId: entry.profileId,
+    ...(typeof entry.context === "string" ? { context: entry.context } : {}),
     signalId: entry.signalId,
     level,
     notifiedAt: entry.notifiedAt,
@@ -104,8 +106,10 @@ class ApiCredentialAllowanceAlertStateService {
   async getLevel(
     profileId: string,
     signalId: string,
+    context?: string,
   ): Promise<ApiCredentialAllowanceLevel | undefined> {
-    return (await this.state.get(`${profileId}:${signalId}`))?.level
+    const entry = await this.state.get(`${profileId}:${signalId}`)
+    return entry?.context === context ? entry?.level : undefined
   }
 
   /**
@@ -117,6 +121,7 @@ class ApiCredentialAllowanceAlertStateService {
   async recordLevel(params: {
     profileId: string
     signalId: string
+    context?: string
     nextLevel: ApiCredentialAllowanceLevel | undefined
     now?: number
   }): Promise<void> {
@@ -127,6 +132,7 @@ class ApiCredentialAllowanceAlertStateService {
 
     await this.state.update(`${params.profileId}:${params.signalId}`, () => ({
       profileId: params.profileId,
+      ...(params.context ? { context: params.context } : {}),
       signalId: params.signalId,
       level,
       notifiedAt,

@@ -2,13 +2,15 @@ import { z } from "zod"
 
 import { assetSchema } from "~/services/amounts/assets"
 import { ASSET_KINDS } from "~/services/amounts/financialConstants"
+import {
+  API_CREDENTIAL_TELEMETRY_SOURCES,
+  TELEMETRY_FINANCIAL_ROLES,
+  TELEMETRY_FINANCIAL_SCOPES,
+  type ApiCredentialProfile,
+} from "~/types/apiCredentialProfiles"
 import type {
   ApiCredentialTelemetryCustomEndpoint,
   ApiCredentialTelemetryJsonPathMap,
-} from "~/types/apiCredentialProfiles"
-import {
-  TELEMETRY_FINANCIAL_ROLES,
-  TELEMETRY_FINANCIAL_SCOPES,
 } from "~/types/apiCredentialProfiles"
 
 export const telemetryFinancialMappingSchema = z.strictObject({
@@ -175,5 +177,34 @@ export function coerceApiCredentialTelemetryCustomEndpoint(
             financialMapping as ApiCredentialTelemetryCustomEndpoint["financialMapping"],
         }
       : {}),
+  }
+}
+
+/** An overridden Authorization header can identify a different key. */
+export function confirmedProfileExpiry(
+  profile: ApiCredentialProfile,
+  snapshot = profile.telemetrySnapshot,
+) {
+  const expiry = snapshot?.facts?.usage?.expiresAt
+  if (
+    !expiry ||
+    Object.keys(profile.requestHeaders ?? {}).some(
+      (name) => name.trim().toLowerCase() === "authorization",
+    )
+  )
+    return undefined
+  if (
+    snapshot?.source !== API_CREDENTIAL_TELEMETRY_SOURCES.CustomReadOnlyEndpoint
+  )
+    return expiry
+  const custom = profile.telemetryConfig?.customEndpoint
+  try {
+    return custom &&
+      resolveCustomTelemetryTarget(profile.baseUrl, custom).usesProfileKey
+      ? expiry
+      : undefined
+  } catch {
+    // Invalid legacy endpoints cannot establish which key was queried.
+    return undefined
   }
 }

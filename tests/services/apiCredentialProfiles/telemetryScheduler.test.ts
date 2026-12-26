@@ -436,13 +436,15 @@ describe("credentialTelemetryScheduler", () => {
   })
 
   it.each([
-    ["/usage", "independent", false],
-    ["https://other.example.invalid/usage", undefined, false],
-    ["/usage", undefined, true],
+    ["/usage", "independent", false, undefined],
+    ["https://other.example.invalid/usage", undefined, false, undefined],
+    ["/usage", undefined, true, undefined],
+    ["/usage", undefined, false, { aUThorization: "Bearer override" }],
   ] as const)(
     "only delivers key expiry when the custom query uses the profile key (%s, %s)",
-    async (endpoint, bearerToken, bound) => {
+    async (endpoint, bearerToken, bound, requestHeaders) => {
       const profile = buildProfile({
+        requestHeaders,
         telemetryConfig: {
           mode: API_CREDENTIAL_TELEMETRY_MODES.CustomReadOnlyEndpoint,
           customEndpoint: {
@@ -607,6 +609,7 @@ describe("credentialTelemetryScheduler", () => {
       }),
     )
     expect(mockRecordLevel).toHaveBeenCalledWith({
+      context: expect.stringMatching(/^[a-f0-9]{64}$/),
       profileId: "profile-1",
       signalId: expect.any(String),
       nextLevel: API_CREDENTIAL_ALLOWANCE_LEVELS.Critical,
@@ -656,6 +659,7 @@ describe("credentialTelemetryScheduler", () => {
     expect(result.notified).toBe(0)
     expect(mockNotifyTaskResult).not.toHaveBeenCalled()
     expect(mockRecordLevel).toHaveBeenCalledWith({
+      context: expect.stringMatching(/^[a-f0-9]{64}$/),
       profileId: "profile-1",
       signalId: expect.any(String),
       nextLevel: API_CREDENTIAL_ALLOWANCE_LEVELS.Normal,
@@ -738,5 +742,91 @@ describe("credentialTelemetryScheduler", () => {
         nextLevel: API_CREDENTIAL_ALLOWANCE_LEVELS.Critical,
       }),
     )
+  })
+  it.each(["failure", "backoff", "throw"])(
+    "uses only the last confirmed deadline during %s",
+    async (reason) => {
+      const expiresAt = Date.now() - 1000
+      const profile = buildProfile({
+        pausedExpiry: expiresAt,
+        pausedBeforeExpiry: true,
+      })
+      const snapshot = profile.telemetrySnapshot!
+      snapshot.facts!.usage = { expiresAt }
+      mockListProfiles.mockResolvedValue([profile])
+      if (reason === "backoff")
+        mockBackoffGetEntry.mockResolvedValue({
+          lastAttemptAt: Date.now(),
+          consecutiveFailures: 2,
+        })
+      else if (reason === "throw")
+        mockRefreshTelemetry.mockRejectedValue(new Error("offline"))
+      else {
+        const failed = {
+          ...snapshot,
+          source: undefined,
+          lastConfirmedExpiry: expiresAt,
+          lastSyncTime: 2000,
+          facts: {},
+        }
+        mockRefreshTelemetry.mockResolvedValue(failed)
+        mockGetProfileById.mockResolvedValue({
+          ...profile,
+          telemetrySnapshot: failed,
+        })
+      }
+      if (reason !== "failure") mockGetProfileById.mockResolvedValue(profile)
+      expect(
+        (await credentialTelemetryScheduler.runScheduledRefresh()).notified,
+      ).toBe(1)
+      expect(mockNotifyTaskResult.mock.calls[0]![0].message).toMatch(
+        /^allowanceAlert.lastConfirmedExpiry .+$/,
+      )
+      expect(mockRecordLevel).toHaveBeenCalledTimes(1)
+    },
+  )
+  it("honors a pause completed during an alert history read", async () => {
+    const profile = buildProfile()
+    const expiresAt = Date.now() + 86400000
+    profile.telemetrySnapshot!.facts = { usage: { expiresAt } }
+    mockListProfiles.mockResolvedValue([profile])
+    mockGetProfileById.mockResolvedValue(profile)
+    mockRefreshTelemetry.mockResolvedValue(profile.telemetrySnapshot)
+    mockGetLevel.mockImplementationOnce(async () => {
+      mockGetProfileById.mockResolvedValue({
+        ...profile,
+        pausedExpiry: expiresAt,
+        pausedBeforeExpiry: true,
+      })
+    })
+    expect(
+      (await credentialTelemetryScheduler.runScheduledRefresh()).notified,
+    ).toBe(0)
+  })
+  it("starts a cooldown at completion and skips acknowledgment after a key change", async () => {
+    const profile = buildProfile()
+    mockListProfiles.mockResolvedValue([profile])
+    mockGetProfileById.mockResolvedValue(profile)
+    const clock = vi.spyOn(Date, "now").mockReturnValue(100)
+    try {
+      mockRefreshTelemetry.mockImplementationOnce(async () => {
+        clock.mockReturnValue(4500)
+        return profile.telemetrySnapshot
+      })
+      mockNotifyTaskResult.mockImplementationOnce(async () => {
+        mockGetProfileById.mockResolvedValue({
+          ...profile,
+          apiKey: "replacement",
+        })
+        return true
+      })
+      await credentialTelemetryScheduler.runScheduledRefresh()
+      expect(mockBackoffRecordOutcome).toHaveBeenCalledWith(
+        expect.objectContaining({ now: 4500 }),
+      )
+      expect(mockRecordLevel).not.toHaveBeenCalled()
+    } finally {
+      clock.mockRestore()
+    }
   })
 })

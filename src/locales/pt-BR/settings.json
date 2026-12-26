@@ -1136,7 +1136,7 @@
     "taskDescriptions": {
       "autoCheckin": "Notificar após o término do check-in automático diário e das novas tentativas automáticas.",
       "balanceHistoryCapture": "Notificar após o término da captura do histórico de saldo de final de dia.",
-      "credentialAllowance": "Notifica quando a janela de cota ou o saldo de uma chave cai para o nível baixo ou crítico.",
+      "credentialAllowance": "Notificar quando a cota ou o saldo estiver baixo ou esgotado, ou quando uma chave estiver prestes a expirar ou já tiver expirado.",
       "managedSiteModelSync": "Notificar após o término da sincronização agendada do modelo de site gerenciado.",
       "usageHistorySync": "Notificar após o término da sincronização do histórico de uso programado.",
       "webdavAutoSync": "Notificar após o término da sincronização automática programada do WebDAV."

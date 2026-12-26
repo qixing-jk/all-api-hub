@@ -380,6 +380,8 @@ export type ApiCredentialTelemetrySnapshot = {
   health: HealthStatus
   lastSyncTime: number
   lastSuccessTime?: number
+  /** Deadline for scheduled reminders only, never a fresh usage fact. */
+  lastConfirmedExpiry?: number
   lastError?: string
   source?: ApiCredentialTelemetrySource
   /** Canonical unit-aware product facts. */

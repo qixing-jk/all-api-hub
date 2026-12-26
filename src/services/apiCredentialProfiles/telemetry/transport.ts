@@ -53,6 +53,7 @@ export async function fetchTelemetryJson(params: {
           ? { authTokenMode: params.authTokenMode }
           : {}),
       },
+      true, // Read Retry-After even when an HTTP error has no JSON body.
     )
     if (!response.ok) {
       // Carry the server's cooldown as a structured field so the background

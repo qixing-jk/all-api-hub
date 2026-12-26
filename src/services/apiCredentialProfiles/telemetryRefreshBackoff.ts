@@ -1,12 +1,10 @@
 import { API_CREDENTIAL_PROFILES_STORAGE_KEYS } from "~/services/core/storageKeys"
-import {
-  API_CREDENTIAL_TELEMETRY_ATTEMPT_STATUSES,
-  type ApiCredentialTelemetryAttempt,
-} from "~/types/apiCredentialProfiles"
 import { createLogger } from "~/utils/core/logger"
 
 import { ScheduledProfileState } from "./storage/scheduledProfileState"
 import { coerceRetryAfterMs } from "./telemetry/retryAfter"
+
+export { getRetryAfterDelayMs } from "./telemetry/retryAfter"
 
 const logger = createLogger("ApiCredentialTelemetryBackoff")
 
@@ -33,6 +31,7 @@ const MINUTE_MS = 60_000
 
 export type ApiCredentialTelemetryBackoffEntry = {
   profileId: string
+  context?: string
   /** Consecutive refreshes where no usage mode returned usable data. */
   consecutiveFailures: number
   lastAttemptAt: number
@@ -61,6 +60,7 @@ function coerceEntry(
   const retryAfterMs = coerceRetryAfterMs(entry.retryAfterMs)
   return {
     profileId: entry.profileId,
+    ...(typeof entry.context === "string" ? { context: entry.context } : {}),
     consecutiveFailures: entry.consecutiveFailures,
     lastAttemptAt: entry.lastAttemptAt,
     ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
@@ -85,31 +85,6 @@ export function getEffectiveRefreshIntervalMinutes(
   const exponent = Math.min(failures, 16)
   const minutes = TELEMETRY_REFRESH_INTERVAL_MINUTES * 2 ** exponent
   return Math.min(minutes, TELEMETRY_BACKOFF_MAX_INTERVAL_MINUTES)
-}
-
-/**
- * Extracts the largest server-provided cooldown from a set of failed attempts.
- *
- * Only attempts that failed may carry a cooldown; the field is set at parse
- * time from a 429/503 `Retry-After` header rather than recovered from the
- * human-readable message.
- */
-export function getRetryAfterDelayMs(
-  attempts: ReadonlyArray<
-    Pick<ApiCredentialTelemetryAttempt, "status" | "retryAfterMs">
-  >,
-): number | undefined {
-  let largest: number | undefined
-
-  for (const attempt of attempts) {
-    if (attempt.status !== API_CREDENTIAL_TELEMETRY_ATTEMPT_STATUSES.Error)
-      continue
-    const delay = coerceRetryAfterMs(attempt.retryAfterMs)
-    if (delay === undefined) continue
-    if (largest === undefined || delay > largest) largest = delay
-  }
-
-  return largest
 }
 
 /**
@@ -149,8 +124,10 @@ class ApiCredentialTelemetryBackoffService {
   /** Loads the stored entry for one profile, if any. */
   async getEntry(
     profileId: string,
+    context?: string,
   ): Promise<ApiCredentialTelemetryBackoffEntry | undefined> {
-    return this.state.get(profileId)
+    const entry = await this.state.get(profileId)
+    return entry?.context === context ? entry : undefined
   }
 
   /** Loads just the consecutive failure count for one profile. */
@@ -161,25 +138,29 @@ class ApiCredentialTelemetryBackoffService {
   /**
    * Records the outcome of one refresh attempt.
    *
-   * Any usable usage data resets the streak and clears the server cooldown; a
-   * failure increments the streak and carries any 429 cooldown forward. The
+   * Usable data resets the streak, but a failed sibling read may still
+   * require a server cooldown. The
    * attempt timestamp is always refreshed so the backoff window measures from
    * the last real attempt rather than from the last success.
    */
   async recordOutcome(params: {
     profileId: string
+    context?: string
     usageSucceeded: boolean
     retryAfterMs?: number
     now?: number
   }): Promise<void> {
     const now = params.now ?? Date.now()
 
-    const retryAfterMs = params.usageSucceeded ? undefined : params.retryAfterMs
+    const retryAfterMs = coerceRetryAfterMs(params.retryAfterMs)
     await this.state.update(params.profileId, (previous) => ({
       profileId: params.profileId,
+      ...(params.context ? { context: params.context } : {}),
       consecutiveFailures: params.usageSucceeded
         ? 0
-        : (previous?.consecutiveFailures ?? 0) + 1,
+        : (previous && previous.context === params.context
+            ? previous.consecutiveFailures
+            : 0) + 1,
       lastAttemptAt: now,
       ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
     }))

@@ -110,6 +110,8 @@ A warning appears below the key field when the provider confirms that the key ex
 
 If you pause advance warnings, you’ll still get an alert when the key expires. Warnings resume automatically when you replace the key or the provider changes the expiry date. A date you enter locally serves only as a reminder. If a query uses a separate token or a custom endpoint on another site, the date it returns cannot confirm whether the current key has expired.
 
+If a check fails or a retry is pending, reminders show the last confirmed key expiry. They do not reuse old quota or balance readings. Replacing the key, changing or disabling the query, or a successful check that no longer confirms that date stops reminders based on it. An overridden Authorization header also prevents confirmation of the current key’s expiry. Editing profiles in an older version can clear pauses. Check them again after upgrading.
+
 Select **Replace key → Save and check** to save the new key before checking it. If the check fails or the provider returns no date, select **Check again** without saving the key again.
 
 The extension normally checks models and usage in the background every 30 minutes, including for older credentials with no query method set. It waits longer after repeated failures or when the provider asks it to retry later. Checks continue even if you turn off [credential allowance alerts](./task-notifications.md). To stop background checks for a credential, set its query method to **Disabled**.

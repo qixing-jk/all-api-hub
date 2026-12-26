@@ -226,4 +226,27 @@ describe("apiCredentialAllowanceAlertState", () => {
     expect(result.removed).toBe(0)
     expect(storageMock.set).not.toHaveBeenCalled()
   })
+  it("does not silence the replacement when the previous key had already expired", async () => {
+    await apiCredentialAllowanceAlertState.recordLevel({
+      profileId: "one",
+      signalId: "expiry:token",
+      nextLevel: API_CREDENTIAL_ALLOWANCE_LEVELS.Critical,
+      context: "old",
+    })
+    storageMock.get.mockResolvedValue(storageMock.set.mock.lastCall![1])
+    expect(
+      await apiCredentialAllowanceAlertState.getLevel(
+        "one",
+        "expiry:token",
+        "old",
+      ),
+    ).toBe("critical")
+    expect(
+      await apiCredentialAllowanceAlertState.getLevel(
+        "one",
+        "expiry:token",
+        "replacement",
+      ),
+    ).toBeUndefined()
+  })
 })

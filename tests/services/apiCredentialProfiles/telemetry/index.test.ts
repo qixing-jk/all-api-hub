@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { buildAllowanceSignals } from "~/features/ApiCredentialProfiles/allowance/apiCredentialAllowance"
 import { OBSERVATION_STATUSES } from "~/services/amounts/financialConstants"
 import { apiCredentialProfilesStorage } from "~/services/apiCredentialProfiles/storage/profiles"
 import { refreshApiCredentialProfileTelemetry } from "~/services/apiCredentialProfiles/telemetry"
@@ -1687,5 +1688,72 @@ describe("api credential profile telemetry", () => {
         message: "No models returned",
       }),
     )
+  })
+  it("reports exhausted finite zero grants without dividing by zero", async () => {
+    const profile = await apiCredentialProfilesStorage.createProfile({
+      name: "NewAPI",
+      apiType: API_TYPES.OPENAI_COMPATIBLE,
+      baseUrl: "https://newapi.example.com",
+      apiKey: "sk-newapi",
+      telemetryConfig: { mode: "newApiTokenUsage" },
+    })
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse({
+          code: true,
+          data: {
+            object: "token_usage",
+            total_granted: "0",
+            total_used: "0",
+            total_available: "0",
+            unlimited_quota: false,
+          },
+        }),
+      ),
+    )
+    const snapshot = await refreshApiCredentialProfileTelemetry(profile.id)
+    expect(buildAllowanceSignals(snapshot.facts)[0]).toMatchObject({
+      level: "critical",
+      id: "grant:total",
+    })
+  })
+  it("retains only confirmed expiry through failed reads and clears it on a successful response without a date", async () => {
+    const profile = await apiCredentialProfilesStorage.createProfile({
+      name: "NewAPI",
+      apiType: API_TYPES.OPENAI_COMPATIBLE,
+      baseUrl: "https://newapi.example.com",
+      apiKey: "sk-newapi",
+      telemetryConfig: { mode: "newApiTokenUsage" },
+    })
+    const refresh = () => refreshApiCredentialProfileTelemetry(profile.id)
+    let expires = 1900000000
+    const success = () =>
+      jsonResponse({
+        code: true,
+        data: {
+          object: "token_usage",
+          total_granted: 500000,
+          total_used: 0,
+          total_available: 500000,
+          unlimited_quota: false,
+          expires_at: expires,
+        },
+      })
+    const fetchMock = vi.fn(async () => success())
+    vi.stubGlobal("fetch", fetchMock)
+    expect((await refresh()).facts?.usage?.expiresAt).toBe(1900000000000)
+    fetchMock.mockImplementation(
+      async () => new Response("{}", { status: 401 }),
+    )
+    expect((await refresh()).facts?.usage?.expiresAt).toBeUndefined()
+    expect((await refresh()).lastConfirmedExpiry).toBe(1900000000000)
+    expires = -1
+    fetchMock.mockImplementation(async () => success())
+    expect((await refresh()).lastConfirmedExpiry).toBeUndefined()
+    fetchMock.mockImplementation(
+      async () => new Response("{}", { status: 401 }),
+    )
+    expect((await refresh()).lastConfirmedExpiry).toBeUndefined()
   })
 })

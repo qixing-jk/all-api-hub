@@ -17,6 +17,8 @@ import {
 } from "~/types/apiCredentialProfiles"
 import { isRecord } from "~/utils/core/object"
 
+import { getRetryAfterDelayMs } from "./retryAfter"
+
 export const TEAMOROUTER_TELEMETRY_ENDPOINTS = {
   balance: "/v1/billing/balance",
   costs: "/v1/billing/costs",
@@ -150,6 +152,8 @@ export async function queryTeamorouterUsage(
     throw new TelemetryEndpointError(
       attempts[0]?.message ?? "TeamoRouter telemetry unavailable",
       TEAMOROUTER_TELEMETRY_ENDPOINTS.balance,
+      false,
+      getRetryAfterDelayMs(attempts),
     )
   return {
     source: API_CREDENTIAL_TELEMETRY_SOURCES.TeamorouterUsage,

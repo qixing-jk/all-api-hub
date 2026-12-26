@@ -63,6 +63,8 @@ import { API_CREDENTIAL_PROFILES_CONFIG_VERSION } from "~/types/apiCredentialPro
 import { onStorageChanged } from "~/utils/browser/storage"
 import { createLogger } from "~/utils/core/logger"
 
+import { confirmedProfileExpiry } from "../telemetry/config"
+
 /**
  * Unified logger scoped to API credential profiles storage.
  */
@@ -519,6 +521,15 @@ class ApiCredentialProfilesStorageService {
         throw new Error("Invalid telemetry snapshot.")
       }
 
+      // A failed observation replaces the current facts. Only the previous
+      // credential-bound deadline survives for scheduled reminders.
+      if (!telemetrySnapshot.source && current.telemetrySnapshot) {
+        const previous = current.telemetrySnapshot
+        const deadline = previous.source
+          ? confirmedProfileExpiry(current)
+          : previous.lastConfirmedExpiry
+        if (deadline) telemetrySnapshot.lastConfirmedExpiry = deadline
+      }
       const nextProfile: ApiCredentialProfile = {
         ...current,
         telemetrySnapshot: acceptTelemetrySnapshot(

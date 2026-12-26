@@ -28,6 +28,7 @@ import {
 import { notifyTaskResult } from "~/services/notifications/taskNotificationService"
 import {
   API_CREDENTIAL_TELEMETRY_MODES,
+  type ApiCredentialProfile,
   type ApiCredentialTelemetrySnapshot,
 } from "~/types/apiCredentialProfiles"
 import {
@@ -45,7 +46,51 @@ import { getErrorMessage } from "~/utils/core/error"
 import { createLogger } from "~/utils/core/logger"
 import { t } from "~/utils/i18n/core"
 
+import { confirmedProfileExpiry } from "./telemetry/config"
+import { TelemetryRefreshSupersededError } from "./telemetry/contracts"
+
 const logger = createLogger("CredentialTelemetryScheduler")
+
+/** Keep alert and retry records local to the same query without storing credentials twice. */
+async function scheduledContext(profile: ApiCredentialProfile) {
+  const input = JSON.stringify([
+    profile.id,
+    profile.apiType,
+    profile.baseUrl,
+    profile.apiKey,
+    profile.requestHeaders,
+    profile.telemetryConfig,
+  ])
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(input),
+  )
+  return Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("")
+}
+
+type ScheduledObservation = {
+  context: string
+  snapshot: ApiCredentialTelemetrySnapshot
+  expiryOnly: boolean
+}
+
+/** A manual refresh, replacement or change of query settings supersedes this sweep. */
+async function currentObservation(
+  profileId: string,
+  observation: ScheduledObservation,
+) {
+  const profile = await apiCredentialProfilesStorage.getProfileById(profileId)
+  if (
+    !profile?.telemetrySnapshot ||
+    profile.telemetrySnapshot.lastSyncTime !==
+      observation.snapshot.lastSyncTime ||
+    (await scheduledContext(profile)) !== observation.context
+  )
+    return
+  return profile
+}
 
 /** Include a reset countdown only for windows with a usable reset time. */
 function formatAlertLine(signal: ApiCredentialAllowanceSignal) {
@@ -182,16 +227,19 @@ class CredentialTelemetryScheduler {
       return config.mode !== API_CREDENTIAL_TELEMETRY_MODES.Disabled
     })
 
-    const now = Date.now()
     let refreshed = 0
     let failed = 0
     let skipped = 0
-    const snapshots = new Map<string, ApiCredentialTelemetrySnapshot>()
+    const snapshots = new Map<string, ScheduledObservation>()
 
     for (const profile of eligible) {
+      const context = await scheduledContext(profile)
       let entry
       try {
-        entry = await apiCredentialTelemetryBackoff.getEntry(profile.id)
+        entry = await apiCredentialTelemetryBackoff.getEntry(
+          profile.id,
+          context,
+        )
       } catch (error) {
         failed += 1
         logger.warn("Failed to read telemetry cooldown", {
@@ -205,9 +253,15 @@ class CredentialTelemetryScheduler {
           consecutiveFailures: entry?.consecutiveFailures ?? 0,
           lastAttemptAt: entry?.lastAttemptAt,
           retryAfterMs: entry?.retryAfterMs,
-          now,
+          now: Date.now(),
         })
       ) {
+        if (profile.telemetrySnapshot)
+          snapshots.set(profile.id, {
+            context,
+            snapshot: profile.telemetrySnapshot,
+            expiryOnly: true,
+          })
         skipped += 1
         continue
       }
@@ -224,12 +278,17 @@ class CredentialTelemetryScheduler {
           profileId: profile.id,
           usageSucceeded,
           ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
-          now,
+          context,
+          now: Date.now(),
         })
 
+        snapshots.set(profile.id, {
+          context,
+          snapshot,
+          expiryOnly: !usageSucceeded,
+        })
         if (usageSucceeded) {
           refreshed += 1
-          snapshots.set(profile.id, snapshot)
         } else {
           failed += 1
         }
@@ -237,12 +296,21 @@ class CredentialTelemetryScheduler {
         // One bad endpoint must not abort the sweep. A fetch that threw still
         // leaves any 429 cooldown in the persisted snapshot, so read it back.
         failed += 1
+        if (error instanceof TelemetryRefreshSupersededError) continue
+        const now = Date.now()
+        if (profile.telemetrySnapshot)
+          snapshots.set(profile.id, {
+            context,
+            snapshot: profile.telemetrySnapshot,
+            expiryOnly: true,
+          })
         const retryAfterMs = await readPersistedRetryAfterMs(profile.id)
         await apiCredentialTelemetryBackoff
           .recordOutcome({
             profileId: profile.id,
             usageSucceeded: false,
             ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
+            context,
             now,
           })
           .catch(() => {})
@@ -283,49 +351,54 @@ class CredentialTelemetryScheduler {
    * notification per profile whose signals crossed into low/critical.
    */
   private async evaluateAllowanceAlerts(
-    refreshed: ReadonlyMap<string, ApiCredentialTelemetrySnapshot>,
+    refreshed: ReadonlyMap<string, ScheduledObservation>,
   ): Promise<number> {
     let notified = 0
 
-    for (const [profileId, snapshot] of refreshed) {
+    for (const [profileId, observation] of refreshed) {
       try {
-        const profile =
-          await apiCredentialProfilesStorage.getProfileById(profileId)
-        // A manual refresh or replacement may have superseded this sweep.
-        if (
-          !profile?.telemetrySnapshot ||
-          profile.telemetrySnapshot.lastSyncTime !== snapshot.lastSyncTime
-        )
-          continue
+        const { context, snapshot, expiryOnly } = observation
+        const profile = await currentObservation(profileId, observation)
+        if (!profile) continue
 
+        // A failed or deferred read cannot confirm any current financial facts.
+        const expiresAt = snapshot.source
+          ? confirmedProfileExpiry(profile)
+          : snapshot.lastConfirmedExpiry
         const signals = buildAllowanceSignals(
-          getCredentialAllowanceFacts(profile, snapshot),
+          expiryOnly
+            ? { usage: { expiresAt } }
+            : getCredentialAllowanceFacts(profile, snapshot),
         ).filter(
           (signal) => signal.level !== API_CREDENTIAL_ALLOWANCE_LEVELS.Unknown,
         )
-        const crossings = []
+        const pending: ApiCredentialAllowanceSignal[] = []
         for (const signal of signals) {
           const previous = await apiCredentialAllowanceAlertState.getLevel(
             profileId,
             signal.id,
+            context,
           )
           if (shouldNotifyAllowanceCrossing(signal.level, previous)) {
-            // A pause mutes delivery, but must still allow recovery below.
-            if (
-              signal.kind === API_CREDENTIAL_ALLOWANCE_SIGNAL_KINDS.Expiry &&
-              isExpiryPaused(profile, signal)
-            )
-              continue
-            crossings.push(signal)
+            pending.push(signal)
           } else if (previous !== undefined && previous !== signal.level) {
             // Recovery is independent of which other signals need delivery.
             await apiCredentialAllowanceAlertState.recordLevel({
               profileId,
+              context,
               signalId: signal.id,
               nextLevel: signal.level,
             })
           }
         }
+        if (!pending.length) continue
+        const latest = await currentObservation(profileId, observation)
+        if (!latest) continue
+        const crossings = pending.filter(
+          (signal) =>
+            signal.kind !== API_CREDENTIAL_ALLOWANCE_SIGNAL_KINDS.Expiry ||
+            !isExpiryPaused(latest, signal),
+        )
         if (!crossings.length) continue
 
         const levelLabel = crossings.some(
@@ -337,17 +410,29 @@ class CredentialTelemetryScheduler {
           task: TASK_NOTIFICATION_TASKS.CredentialAllowance,
           status: TASK_NOTIFICATION_STATUSES.Success,
           title: t("apiCredentialProfiles:allowanceAlert.title", {
-            profile: profile.name,
+            profile: latest.name,
             level: levelLabel,
           }),
-          message: crossings.map(formatAlertLine).join("\n"),
+          message: crossings
+            .map((signal) =>
+              expiryOnly &&
+              signal.kind === API_CREDENTIAL_ALLOWANCE_SIGNAL_KINDS.Expiry
+                ? t(
+                    "apiCredentialProfiles:allowanceAlert.lastConfirmedExpiry",
+                    { date: new Date(signal.expiresAt).toLocaleString() },
+                  )
+                : formatAlertLine(signal),
+            )
+            .join("\n"),
         })
 
         if (!sent) continue
         notified += 1
+        if (!(await currentObservation(profileId, observation))) continue
         for (const signal of crossings) {
           await apiCredentialAllowanceAlertState.recordLevel({
             profileId,
+            context,
             signalId: signal.id,
             nextLevel: signal.level,
           })

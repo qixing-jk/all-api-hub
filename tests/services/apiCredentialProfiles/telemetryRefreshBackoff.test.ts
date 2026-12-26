@@ -84,6 +84,7 @@ describe("parseRetryAfterHeader", () => {
     expect(parseRetryAfterHeader(undefined, now)).toBe(undefined)
     expect(parseRetryAfterHeader("", now)).toBe(undefined)
     expect(parseRetryAfterHeader("abc", now)).toBe(undefined)
+    expect(parseRetryAfterHeader("-3600", now)).toBeUndefined()
     expect(parseRetryAfterHeader("-5", now)).toBe(undefined)
     const past = new Date(now - 60_000).toUTCString()
     expect(parseRetryAfterHeader(past, now)).toBe(undefined)
@@ -436,5 +437,47 @@ describe("apiCredentialTelemetryBackoff", () => {
     )
     expect(result.removed).toBe(0)
     expect(storageMock.set).not.toHaveBeenCalled()
+  })
+  it("resets failures without discarding a partial response cooldown", async () => {
+    storageMock.get.mockResolvedValue(undefined)
+    await apiCredentialTelemetryBackoff.recordOutcome({
+      profileId: "one",
+      usageSucceeded: true,
+      retryAfterMs: 7200000,
+      now: 200,
+    })
+    expect(storageMock.set).toHaveBeenCalledWith(
+      STATE_KEY,
+      expect.objectContaining({
+        entries: {
+          one: {
+            profileId: "one",
+            consecutiveFailures: 0,
+            lastAttemptAt: 200,
+            retryAfterMs: 7200000,
+          },
+        },
+      }),
+    )
+  })
+  it("starts the new credential with an independent failure streak", async () => {
+    storageMock.get.mockResolvedValue(undefined)
+    const fail = async (context: string) => {
+      await apiCredentialTelemetryBackoff.recordOutcome({
+        profileId: "one",
+        usageSucceeded: false,
+        context,
+      })
+      storageMock.get.mockResolvedValue(storageMock.set.mock.lastCall![1])
+    }
+    await fail("old")
+    expect(
+      await apiCredentialTelemetryBackoff.getEntry("one", "replacement"),
+    ).toBeUndefined()
+    await fail("replacement")
+    expect(
+      (await apiCredentialTelemetryBackoff.getEntry("one", "replacement"))
+        ?.consecutiveFailures,
+    ).toBe(1)
   })
 })
