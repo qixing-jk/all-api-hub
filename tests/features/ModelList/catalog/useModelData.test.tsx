@@ -565,6 +565,39 @@ describe("useModelData all-accounts loading", () => {
     },
   )
 
+  it("does not fetch an abandoned offline profile on reconnect", async () => {
+    const account = createDisplayAccount({ id: "online-target" })
+    vi.mocked(getSiteTypeCapabilities).mockReturnValue(
+      createMockSiteTypeCapabilities(
+        vi.fn().mockResolvedValue(pricedCatalog("live")),
+      ),
+    )
+    const accounts = [account]
+    onlineManager.setOnline(false)
+    try {
+      const view = renderHook(
+        (selectedSource: ModelManagementSource) =>
+          useModelData({ accounts, selectedSource }),
+        {
+          initialProps: switchProfile(
+            "paused-profile",
+          ) as ModelManagementSource,
+          wrapper: createWrapper(),
+        },
+      )
+      view.rerender(createAccountSource(account))
+      await act(async () => onlineManager.setOnline(true))
+      await waitFor(() =>
+        expect(view.result.current.pricingData?.data[0]?.model_name).toBe(
+          "live",
+        ),
+      )
+      expect(mockFetchApiCredentialModelIds).not.toHaveBeenCalled()
+    } finally {
+      onlineManager.setOnline(true)
+    }
+  })
+
   it("releases only the last aggregate observer when switching to a profile", async () => {
     const account = createDisplayAccount({ id: "aggregate-to-profile" })
     const pending = createDeferred<ReturnType<typeof pricedCatalog>>()
@@ -683,7 +716,7 @@ describe("useModelData all-accounts loading", () => {
     )
   })
 
-  it.each(["stalled", "responded"])(
+  it.each(["stalled", "responded", "target dispatched", "shared settled"])(
     "yields only a stalled slot for a waiting selection, protecting active views and received prices (%s)",
     async (state) => {
       const accounts = ["shared", "stalled", "target", "remote"].map((id) =>
@@ -694,11 +727,13 @@ describe("useModelData all-accounts loading", () => {
         }),
       )
       const pending = createDeferred<void>()
+      const shared = createDeferred<void>()
       const fetchPricing = vi.fn(async ({ accountId, observer }) => {
-        if (accountId !== "target") observer?.onDispatch()
+        if (accountId !== "target" || state === "target dispatched")
+          observer.onDispatch()
         if (accountId === "stalled" && state === "responded")
           observer.onResponse()
-        await pending.promise
+        await (accountId === "shared" ? shared : pending).promise
         return pricedCatalog(accountId)
       })
       vi.mocked(getSiteTypeCapabilities).mockReturnValue(
@@ -731,6 +766,7 @@ describe("useModelData all-accounts loading", () => {
         rerender(createAccountSource(accounts[2]!))
         expect(cancelled()).toEqual([])
         await act(async () => {
+          if (state === "shared settled") shared.resolve()
           await vi.advanceTimersByTimeAsync(349)
         })
         expect(cancelled()).toEqual([])
@@ -740,7 +776,10 @@ describe("useModelData all-accounts loading", () => {
         expect(cancelled()).toEqual(state === "stalled" ? ["stalled"] : [])
       } finally {
         vi.useRealTimers()
-        await act(async () => pending.resolve())
+        await act(async () => {
+          shared.resolve()
+          pending.resolve()
+        })
       }
     },
   )
@@ -774,6 +813,8 @@ describe("useModelData all-accounts loading", () => {
     expect(fetchPricing.mock.calls[1]![0].abortSignal.aborted).toBe(true)
     expect(fetchPricing.mock.calls[0]![0].abortSignal.aborted).toBe(false)
     rerender(true)
+    // A delayed adapter notification must not revive the cancelled attempt.
+    fetchPricing.mock.calls[1]![0].observer.onDispatch()
     await act(async () => current.resolve(pricedCatalog("retained")))
     await waitFor(() => expect(result.current.isLoading).toBe(false))
     await act(async () => obsolete.resolve(pricedCatalog("old")))

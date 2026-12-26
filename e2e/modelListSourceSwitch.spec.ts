@@ -17,6 +17,7 @@ import {
   getServiceWorker,
   normalizePlasmoStorageJsonValue,
 } from "~~/e2e/utils/extensionState"
+import { captureVisualViews } from "~~/e2e/utils/visualCapture"
 import { createDeferred } from "~~/tests/test-utils/deferred"
 
 test.use({ isolatedProfile: true, viewport: { width: 1440, height: 900 } })
@@ -51,6 +52,7 @@ for (const scenario of Object.values(scenarios)) {
 
   test(`measures model source switching (${scenario})`, async ({
     context,
+    extensionDir,
     extensionId,
     page,
   }, testInfo) => {
@@ -283,10 +285,21 @@ for (const scenario of Object.values(scenarios)) {
       body: report,
       contentType: "application/json",
     })
-    await page.screenshot({
-      path: testInfo.outputPath("returned.png"),
-      animations: "disabled",
-    })
+    // Production benchmarks also capture stale baseline rows before the price
+    // assertion. These builds lack the test runner's visual capture metadata.
+    if (productionBuild) {
+      await page.screenshot({
+        path: testInfo.outputPath("returned.png"),
+        animations: "disabled",
+      })
+    } else {
+      await captureVisualViews({
+        page,
+        extensionDir,
+        ready: display,
+        id: `model-switch-${scenario.replaceAll(" ", "-")}`,
+      })
+    }
     const expectedTarget = `fixture-${target}-v${version}`
     const targetRequests = quick ? 1 : 2
     expect(persisted).toHaveLength(users.length)

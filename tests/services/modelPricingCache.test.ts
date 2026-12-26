@@ -154,6 +154,36 @@ describe("modelPricingCache", () => {
     await expect(modelPricingCache.get("other")).resolves.toEqual(fresh)
   })
 
+  it("does not rewrite storage when the whole batch is cancelled", async () => {
+    const { modelPricingCache } =
+      await import("~/services/models/modelPricingCache")
+    const controller = new AbortController()
+    const batch = ["a", "b"].map((key) =>
+      modelPricingCache.set(key, createPricingResponse(key), controller.signal),
+    )
+    controller.abort()
+    await Promise.all(batch)
+    expect(mocks.set).not.toHaveBeenCalled()
+  })
+
+  it("accepts new writes after the browser rejects a lock request", async () => {
+    const { modelPricingCache } =
+      await import("~/services/models/modelPricingCache")
+    const request = vi.fn().mockRejectedValueOnce(new Error("lock unavailable"))
+    vi.stubGlobal("navigator", { locks: { request } })
+    try {
+      await modelPricingCache.set("failed", createPricingResponse("old"))
+      expect(request).toHaveBeenCalledOnce()
+      expect(mocks.set).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+    const fresh = createPricingResponse("fresh")
+    await modelPricingCache.set("next", fresh)
+    await expect(modelPricingCache.get("failed")).resolves.toBeNull()
+    await expect(modelPricingCache.get("next")).resolves.toEqual(fresh)
+  })
+
   it("isolates pending reads from writes and subsequent reads even if the old read resolves last", async () => {
     const { modelPricingCache } =
       await import("~/services/models/modelPricingCache")
