@@ -36,6 +36,7 @@ import { useAccountDialogActions } from "~/features/AccountManagement/dialogs/us
 import type { AddAccountPrefill } from "~/features/AccountManagement/sponsors/types"
 import { ACCOUNT_MANAGEMENT_TEST_IDS } from "~/features/AccountManagement/testIds"
 import { resolveLoginProviderClaims } from "~/services/accountLogin/providerClaims"
+import { findAccountSiteProfileForHostname } from "~/services/accounts/accountSiteProfile/urls"
 import {
   ACCOUNT_FORM_FIELDS,
   type AccountFormIssue,
@@ -312,8 +313,16 @@ export default function AccountDialog({
     isRequestingCookieAuthPermissions: state.isRequestingCookieAuthPermissions,
     onRequestCookieAuthPermissions: handlers.handleRequestCookieAuthPermissions,
   }
+  // Use the console's browser-login guidance before detection sets the draft type.
+  const entryUrl = showEntryAuthTypeSelector ? tryParseHttpUrl(state.url) : null
+  const entryProfile = entryUrl
+    ? findAccountSiteProfileForHostname(entryUrl.hostname)
+    : null
+  const consoleEntry =
+    entryProfile?.auth.readsWalletFromConsole &&
+    entryProfile.urls.storageOrigin === entryUrl?.origin
   const currentSitePolicy = getAccountDialogSitePolicy(
-    state.siteType,
+    consoleEntry ? entryProfile.siteType : state.siteType,
     state.url,
     mode,
     state.authType,
@@ -425,6 +434,10 @@ export default function AccountDialog({
       ? {
           ...sharedSiteInfoInputProps,
           showAuthTypeSelector: true,
+          // Show the browser login option without enabling stored Cookie import.
+          sitePolicy: consoleEntry
+            ? { ...currentSitePolicy, allowCookieAuthSession: true }
+            : currentSitePolicy,
           authType: state.authType,
           onAuthTypeChange: setters.setAuthType,
         }

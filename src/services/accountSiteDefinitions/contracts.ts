@@ -56,6 +56,7 @@ export const ACCOUNT_SITE_ADAPTER_FAMILIES = {
   Pmplan: "pmplan",
   Emrank: "emrank",
   Krill: "krill",
+  Apione: "apione",
   Daya: "daya",
   Pmapi: "pmapi",
   Cubence: "cubence",

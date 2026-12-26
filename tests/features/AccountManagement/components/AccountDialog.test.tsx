@@ -1193,6 +1193,32 @@ describe("AccountDialog", () => {
       }
     },
   )
+  it("explains APIONE browser login before detection without asking for Cookie import", async () => {
+    mockState.phase = ACCOUNT_DIALOG_PHASES.SITE_INPUT
+    mockState.siteType = SITE_TYPES.UNKNOWN
+    mockState.authType = AuthTypeEnum.Cookie
+    mockState.url = "https://apione.ai"
+    render(
+      <AccountDialog
+        isOpen
+        mode={DIALOG_MODES.ADD}
+        onClose={vi.fn()}
+        onSuccess={vi.fn()}
+        onError={vi.fn()}
+      />,
+    )
+    expect(
+      await screen.findByLabelText(
+        "accountDialog:siteInfo.browserCookieSessionOnly",
+      ),
+    ).toBeVisible()
+    expect(
+      screen.queryByTestId(
+        ACCOUNT_MANAGEMENT_TEST_IDS.cookiePermissionRecommendation,
+      ),
+    ).not.toBeInTheDocument()
+  })
+
   it("offers reconnection for a saved Luna Cookie account without Cookie import", async () => {
     mockState.phase = ACCOUNT_DIALOG_PHASES.ACCOUNT_FORM
     mockState.siteType = SITE_TYPES.SUB2API

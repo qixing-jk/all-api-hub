@@ -122,6 +122,7 @@ const policies = {
   [families.Grsai]: { ...native, editor: KEY_RESOURCE_EDITOR_KINDS.Grsai },
   [families.Cubence]: { ...native, editor: KEY_RESOURCE_EDITOR_KINDS.Cubence },
   [families.Krill]: { ...native, editor: KEY_RESOURCE_EDITOR_KINDS.Krill },
+  [families.Apione]: generic,
   [families.Daya]: { ...native, editor: KEY_RESOURCE_EDITOR_KINDS.Daya },
   [families.Pmapi]: { ...native, editor: KEY_RESOURCE_EDITOR_KINDS.Pmapi },
   [families.FoxCode]: { ...native, editor: KEY_RESOURCE_EDITOR_KINDS.FoxCode },

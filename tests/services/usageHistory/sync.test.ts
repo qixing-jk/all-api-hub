@@ -174,23 +174,26 @@ describe("usageHistory sync (MSW)", () => {
   // Inject failures and cancellation into this history store only.
   const historyBackend = usageHistoryStorage["storage"]
 
-  it("marks GPT-GOD history unsupported without dispatching New API log requests", async () => {
-    const accountId = await createTestAccount(
-      "https://gptgod.online",
-      SITE_TYPES.GPTGOD,
-    )
-    const fetch = vi
-      .spyOn(newApiFamilyRequests, "data")
-      .mockResolvedValue({ items: [], total: 0 })
-    expect(
-      await syncUsageHistoryForAccount({
-        accountId,
-        trigger: USAGE_HISTORY_SYNC_TRIGGERS.Manual,
-        force: true,
-      }),
-    ).toMatchObject({ status: "unsupported", ingestedCount: 0 })
-    expect(fetch).not.toHaveBeenCalled()
-  })
+  it.each([
+    [SITE_TYPES.GPTGOD, "https://gptgod.online"],
+    [SITE_TYPES.APIONE, "https://apione.ai"],
+  ] as const)(
+    "marks %s history unsupported without dispatching New API log requests",
+    async (siteType, url) => {
+      const accountId = await createTestAccount(url, siteType)
+      const fetch = vi
+        .spyOn(newApiFamilyRequests, "data")
+        .mockResolvedValue({ items: [], total: 0 })
+      expect(
+        await syncUsageHistoryForAccount({
+          accountId,
+          trigger: USAGE_HISTORY_SYNC_TRIGGERS.Manual,
+          force: true,
+        }),
+      ).toMatchObject({ status: "unsupported", ingestedCount: 0 })
+      expect(fetch).not.toHaveBeenCalled()
+    },
+  )
   it.each([
     USAGE_HISTORY_SYNC_TRIGGERS.Manual,
     USAGE_HISTORY_SYNC_TRIGGERS.AfterRefresh,

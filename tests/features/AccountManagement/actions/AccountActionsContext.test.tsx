@@ -21,7 +21,11 @@ import {
   PRODUCT_ANALYTICS_SURFACE_IDS,
 } from "~/services/productAnalytics/contracts"
 import { PROTECTION_BYPASS_EXECUTION_VERSION } from "~/services/protectionBypass/contracts"
-import { AuthTypeEnum, SiteHealthStatus } from "~/types"
+import {
+  ACCOUNT_AUTH_HEALTH_STATUS_CODES,
+  AuthTypeEnum,
+  SiteHealthStatus,
+} from "~/types"
 import { TEMP_WINDOW_REQUEST_SOURCES } from "~/types/tempWindowFetch"
 import { openTargetedOptionsPage } from "~/utils/navigation/optionsPage"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
@@ -629,6 +633,31 @@ describe("AccountActionsContext", () => {
     )
   })
 
+  it("guides APIONE users back to the saved browser login after a rejected refresh", async () => {
+    const { getContext } = await renderContext()
+    const account = createAccount({
+      siteType: SITE_TYPES.APIONE,
+      authType: AuthTypeEnum.Cookie,
+    })
+    mockRefreshAccount.mockResolvedValueOnce(null)
+    mockGetAccountById.mockResolvedValueOnce({
+      id: account.id,
+      site_type: SITE_TYPES.APIONE,
+      authType: AuthTypeEnum.Cookie,
+      health: {
+        status: SiteHealthStatus.Warning,
+        code: ACCOUNT_AUTH_HEALTH_STATUS_CODES.AUTHENTICATION_REQUIRED,
+      },
+    })
+    await act(async () => {
+      await getContext().handleRefreshAccount(account)
+    })
+    expect(mockToast.warning).toHaveBeenCalledWith(
+      "accountDialog:siteInfo.browserCookieSessionOnly",
+      { title: "messages:toast.error.refreshAccount" },
+    )
+  })
+
   it.each(["returned", "persisted"] as const)(
     "guides a rejected Cookie refresh using %s health to login configuration",
     async (healthSource) => {
@@ -644,7 +673,7 @@ describe("AccountActionsContext", () => {
         authType: AuthTypeEnum.Cookie,
         health: {
           status: SiteHealthStatus.Warning,
-          code: "authentication_required",
+          code: ACCOUNT_AUTH_HEALTH_STATUS_CODES.AUTHENTICATION_REQUIRED,
         },
       }
       mockRefreshAccount.mockResolvedValueOnce(
@@ -713,7 +742,7 @@ describe("AccountActionsContext", () => {
         authType: AuthTypeEnum.Cookie,
         health: {
           status: SiteHealthStatus.Warning,
-          code: "authentication_required",
+          code: ACCOUNT_AUTH_HEALTH_STATUS_CODES.AUTHENTICATION_REQUIRED,
         },
       },
     })
@@ -753,7 +782,7 @@ describe("AccountActionsContext", () => {
         account: {
           health: {
             status: SiteHealthStatus.Warning,
-            code: "authentication_required",
+            code: ACCOUNT_AUTH_HEALTH_STATUS_CODES.AUTHENTICATION_REQUIRED,
           },
           ...overrides,
         },

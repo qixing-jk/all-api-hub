@@ -181,6 +181,7 @@ type ExpectedAccountSiteType =
   | typeof SITE_TYPES.WEIWAN
   | typeof SITE_TYPES.EMRANK
   | typeof SITE_TYPES.KRILL
+  | typeof SITE_TYPES.APIONE
   | typeof SITE_TYPES.DAYA
   | typeof SITE_TYPES.PMAPI
   | typeof SITE_TYPES.PMPLAN
@@ -620,6 +621,7 @@ describe("account site definition registry", () => {
       SITE_TYPES.WEIWAN,
       SITE_TYPES.EMRANK,
       SITE_TYPES.KRILL,
+      SITE_TYPES.APIONE,
       SITE_TYPES.DAYA,
       SITE_TYPES.PMAPI,
       SITE_TYPES.PMPLAN,

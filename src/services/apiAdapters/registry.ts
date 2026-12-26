@@ -17,6 +17,7 @@ import type { ManagedSiteRuntimeConfigValueForType } from "~/services/managedSit
 
 import { aihubmixCapabilities } from "./aihubmix"
 import { aimlApiCapabilities } from "./aimlapi"
+import { apioneCapabilities } from "./apione"
 import { bananaRouterCapabilities } from "./bananarouter"
 import type {
   AccountLoginCapability,
@@ -117,6 +118,7 @@ const accountCapabilityFactories = {
   [ACCOUNT_SITE_ADAPTER_FAMILIES.Xiaoen]: () => xiaoenCapabilities,
   [ACCOUNT_SITE_ADAPTER_FAMILIES.Weiwan]: () => weiwanCapabilities,
   [ACCOUNT_SITE_ADAPTER_FAMILIES.Krill]: () => krillCapabilities,
+  [ACCOUNT_SITE_ADAPTER_FAMILIES.Apione]: () => apioneCapabilities,
   [ACCOUNT_SITE_ADAPTER_FAMILIES.Daya]: () => dayaCapabilities,
   [ACCOUNT_SITE_ADAPTER_FAMILIES.Pmapi]: () => pmApiCapabilities,
   [ACCOUNT_SITE_ADAPTER_FAMILIES.Pmplan]: () => pmplanCapabilities,

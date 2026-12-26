@@ -4,6 +4,7 @@ import {
   AUTO_DETECT_SOURCE_REASONS,
   AUTO_DETECT_STRATEGIES,
 } from "~/constants/autoDetect"
+import { APIONE_ORIGIN } from "~/services/accountSiteDefinitions/identifiers"
 import { hasCookiesForUrl } from "~/utils/browser/cookieHelper"
 import { getErrorMessage } from "~/utils/core/error"
 import { createLogger } from "~/utils/core/logger"
@@ -22,6 +23,11 @@ import {
 } from "./resultAssembly"
 
 const logger = createLogger("AutoDetectService")
+
+/** Only the APIONE console root can skip browser and Cookie discovery. */
+export function usesDirectConsoleDetection(url: string) {
+  return url === APIONE_ORIGIN || url === APIONE_ORIGIN + "/"
+}
 
 /**
  * Direct auto-detect: use upstream API to fetch user info (cookie-based).
@@ -52,7 +58,7 @@ export async function autoDetectDirect(
     // 直接方式走 Cookie 认证：目标站点没有任何 Cookie 时不存在可复用的会话，
     // 请求必然失败。提前跳过，避免空发一条注定失败的请求（手机上它常是最后的
     // 兜底，不能因为它在桌面端多半失败就直接去掉）。
-    if (!(await hasCookiesForUrl(url))) {
+    if (!usesDirectConsoleDetection(url) && !(await hasCookiesForUrl(url))) {
       diagnostics?.record(AUTO_DETECT_DIAGNOSTIC_EVENTS.SourceSkipped, {
         source: AUTO_DETECT_STRATEGIES.DirectApi,
         reason: AUTO_DETECT_SOURCE_REASONS.CookiesMissing,

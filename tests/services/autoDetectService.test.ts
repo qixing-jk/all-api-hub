@@ -193,6 +193,27 @@ describe("autoDetectSmart", () => {
     })
   })
 
+  it.each(["https://apione.ai", "https://apione.ai/"])(
+    "detects %s through the console without inspecting browser cookies",
+    async (url) => {
+      mockGetAccountSiteType.mockResolvedValue(SITE_TYPES.APIONE)
+      mockHasCookiesForUrl.mockResolvedValue(false)
+      mockFetchUserInfo.mockResolvedValue({
+        id: "alice@example.org",
+        username: "Alice",
+      })
+
+      const result = await autoDetectSmart(url)
+
+      expect(result).toMatchObject({
+        success: true,
+        data: { userId: "alice@example.org", siteType: SITE_TYPES.APIONE },
+      })
+      expect(mockHasCookiesForUrl).not.toHaveBeenCalled()
+      expect(mockReadAccountBrowserSessionFromTab).not.toHaveBeenCalled()
+    },
+  )
+
   it.each([true, false])(
     "records an unexpected browser capability failure and preserves the error (caller trace: %s)",
     async (callerOwnsTrace) => {
