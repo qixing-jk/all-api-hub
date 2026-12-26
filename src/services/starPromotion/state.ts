@@ -87,16 +87,19 @@ class StarPromotionStateService {
 
   private async normalizeStateAtStorageBoundary(
     raw: unknown,
-    liveCount?: number,
+    refreshCount = false,
   ) {
     const state = normalizeStarPromotionState(raw)
-    if (this.hasStoredAccountBaseline(raw)) return { state, hasBaseline: true }
-
-    const count = liveCount ?? (await this.readAccountCount())
-    if (count === undefined) return { state, hasBaseline: false }
-
-    state.baselineAccountCount = count
-    return { state, hasBaseline: true }
+    const stored = this.hasStoredAccountBaseline(raw)
+    const accountCount =
+      refreshCount || !stored ? await this.readAccountCount() : undefined
+    if (!stored && accountCount !== undefined)
+      state.baselineAccountCount = accountCount
+    return {
+      state,
+      accountCount,
+      hasBaseline: stored || accountCount !== undefined,
+    }
   }
 
   /**
@@ -168,13 +171,10 @@ class StarPromotionStateService {
 
   /** Applies a non-star exit ("not now" or the close control). */
   async deferThresholdPrompt(): Promise<void> {
-    // Pass the live count: a deferral anchors the next ask to the accounts the
-    // user actually has right now.
-    const accountCount = await this.readAccountCount()
     await this.mutateState(
-      (state) =>
+      (state, accountCount) =>
         deferThresholdPromptOnState(state, { now: Date.now(), accountCount }),
-      accountCount,
+      { refreshCount: true },
     )
   }
 
@@ -191,42 +191,44 @@ class StarPromotionStateService {
     starred: boolean,
     observation?: { starRemoved: boolean },
   ): Promise<void> {
-    const accountCount = starred ? undefined : await this.readAccountCount()
-    await this.mutateState((state) => {
-      // An initial unstarred page can be stale in a different repository tab.
-      if (
-        !starred &&
-        !observation?.starRemoved &&
-        state.completionSource === STAR_PROMOTION_COMPLETION_SOURCES.Detected
-      )
-        return state
-      if (
-        !starred &&
-        state.completionSource === STAR_PROMOTION_COMPLETION_SOURCES.Detected
-      ) {
-        return {
-          ...deferThresholdPromptOnState(
-            {
-              ...state,
-              status: STAR_PROMOTION_STATUSES.Active,
-              completionSource: undefined,
-            },
-            { now: Date.now(), accountCount },
-          ),
-          githubStarred: false,
+    await this.mutateState(
+      (state, accountCount) => {
+        // An initial unstarred page can be stale in a different repository tab.
+        if (
+          !starred &&
+          !observation?.starRemoved &&
+          state.completionSource === STAR_PROMOTION_COMPLETION_SOURCES.Detected
+        )
+          return state
+        if (
+          !starred &&
+          state.completionSource === STAR_PROMOTION_COMPLETION_SOURCES.Detected
+        ) {
+          return {
+            ...deferThresholdPromptOnState(
+              {
+                ...state,
+                status: STAR_PROMOTION_STATUSES.Active,
+                completionSource: undefined,
+              },
+              { now: Date.now(), accountCount },
+            ),
+            githubStarred: false,
+          }
         }
-      }
-      return {
-        ...(starred ? completeStarPromotionOnState(state) : state),
-        ...(starred &&
-        state.completionSource !==
-          STAR_PROMOTION_COMPLETION_SOURCES.Confirmed &&
-        state.status !== STAR_PROMOTION_STATUSES.Completed
-          ? { completionSource: STAR_PROMOTION_COMPLETION_SOURCES.Detected }
-          : {}),
-        githubStarred: starred,
-      }
-    }, accountCount)
+        return {
+          ...(starred ? completeStarPromotionOnState(state) : state),
+          ...(starred &&
+          state.completionSource !==
+            STAR_PROMOTION_COMPLETION_SOURCES.Confirmed &&
+          state.status !== STAR_PROMOTION_STATUSES.Completed
+            ? { completionSource: STAR_PROMOTION_COMPLETION_SOURCES.Detected }
+            : {}),
+          githubStarred: starred,
+        }
+      },
+      { refreshCount: !starred && !!observation?.starRemoved },
+    )
   }
 
   /** Subscribes to normalized promotion-state changes across extension contexts. */
@@ -270,19 +272,22 @@ class StarPromotionStateService {
   }
 
   private async mutateState(
-    transform: (state: StarPromotionState) => StarPromotionState,
-    liveCount?: number,
+    transform: (
+      state: StarPromotionState,
+      accountCount?: number,
+    ) => StarPromotionState,
+    options?: { refreshCount: boolean },
   ): Promise<void> {
     try {
       await withExtensionStorageWriteLock(
         STORAGE_LOCKS.STAR_PROMOTION,
         async () => {
-          const { state, hasBaseline } =
+          const { state, hasBaseline, accountCount } =
             await this.normalizeStateAtStorageBoundary(
               await this.storage.get(STORAGE_KEYS.STAR_PROMOTION_STATE),
-              liveCount,
+              options?.refreshCount,
             )
-          const next = transform(state)
+          const next = transform(state, accountCount)
           // Save independent choices without persisting the normalized placeholder zero.
           await this.storage.set(
             STORAGE_KEYS.STAR_PROMOTION_STATE,

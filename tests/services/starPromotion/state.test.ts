@@ -221,14 +221,19 @@ describe("starPromotionState", () => {
     expect(due).toBe(false)
   })
 
-  it("skips evaluation if the locked promotion read fails", async () => {
-    mocks.get
-      .mockResolvedValueOnce({ baselineAccountCount: 10 })
-      .mockRejectedValueOnce(new Error("promotion unavailable"))
+  it.each([new Error("promotion unavailable"), "storage offline"])(
+    "skips evaluation if the locked promotion read rejects with %s",
+    async (error) => {
+      mocks.get
+        .mockResolvedValueOnce({ baselineAccountCount: 10 })
+        .mockRejectedValueOnce(error)
 
-    await expect(starPromotionState.isThresholdPromptDue()).resolves.toBe(false)
-    expect(mocks.set).not.toHaveBeenCalled()
-  })
+      await expect(starPromotionState.isThresholdPromptDue()).resolves.toBe(
+        false,
+      )
+      expect(mocks.set).not.toHaveBeenCalled()
+    },
+  )
 
   it("does not recreate a baseline cleared while waiting for the lock", async () => {
     mocks.get.mockResolvedValueOnce({ baselineAccountCount: 10 })
@@ -269,6 +274,38 @@ describe("starPromotionState", () => {
     expect(mocks.get).not.toHaveBeenCalled()
     expect(mocks.set).not.toHaveBeenCalled()
   })
+
+  it.each(["defer", "revoke"])(
+    "anchors %s to the count after acquiring the promotion lock",
+    async (action) => {
+      mocks.get.mockResolvedValue({
+        status: action === "defer" ? "active" : "completed",
+        completionSource:
+          action === "revoke"
+            ? STAR_PROMOTION_COMPLETION_SOURCES.Detected
+            : undefined,
+        baselineAccountCount: 20,
+      })
+      mocks.withWriteLock.mockImplementationOnce(async (_name, task) => {
+        mocks.getManagedAccountCount.mockResolvedValue(20)
+        return task()
+      })
+
+      if (action === "defer") await starPromotionState.deferThresholdPrompt()
+      else
+        await starPromotionState.recordGitHubStarState(false, {
+          starRemoved: true,
+        })
+
+      expect(mocks.set).toHaveBeenCalledWith(
+        STORAGE_KEYS.STAR_PROMOTION_STATE,
+        expect.objectContaining({
+          baselineAccountCount: 20,
+          deferredUntil: expect.any(Number),
+        }),
+      )
+    },
+  )
 
   it("anchors a deferral to the live account count", async () => {
     mocks.get.mockResolvedValue({
