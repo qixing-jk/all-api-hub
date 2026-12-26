@@ -151,14 +151,17 @@ describe("account catalog loader", () => {
         usableGroups: [],
       },
     }
+    const { signal } = new AbortController()
     const result = await loadAccountModelCatalog({
       account: buildDisplaySiteData(),
       capability: { fetchPricing: vi.fn().mockResolvedValue(pricing) },
+      abortSignal: signal,
     })
     expect(result).toEqual({ pricing, cacheHit: false })
     expect(modelPricingCache.set).toHaveBeenCalledWith(
       expect.any(String),
       pricing,
+      signal,
     )
   })
   it("does not publish or cache a late result after caller cancellation", async () => {

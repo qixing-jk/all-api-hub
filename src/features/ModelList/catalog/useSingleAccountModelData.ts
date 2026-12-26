@@ -13,7 +13,6 @@ import {
 import {
   createModelPricingQueryKey,
   invalidateProviderModelCatalogCaches,
-  shouldRetryModelPricingQuery,
 } from "~/features/ModelList/catalog/modelDataQueryPolicy"
 import type {
   PersonalizedCatalogFallbackControls,
@@ -24,6 +23,7 @@ import {
   type ModelManagementSource,
 } from "~/features/ModelList/catalog/modelManagementSources"
 import { useAccountCatalogFallback } from "~/features/ModelList/catalog/useAccountCatalogFallback"
+import { accountCatalogQueryOptions } from "~/features/ModelList/catalog/useModelQueryLifecycle"
 import toast from "~/lib/notify"
 import { isAccountVisiblePlazaModelList } from "~/services/accounts/accountSiteProfile/modelList"
 import { API_ERROR_CODES } from "~/services/apiTransport/errors"
@@ -38,10 +38,7 @@ import {
   MODEL_LIST_ACCOUNT_SOURCE_ROUTES,
   resolveModelListAccountSourceReadiness,
 } from "~/services/modelList/accountSources"
-import {
-  MODEL_PRICING_CACHE_TTL_MS,
-  modelPricingCache,
-} from "~/services/models/modelPricingCache"
+import { modelPricingCache } from "~/services/models/modelPricingCache"
 import {
   PRODUCT_ANALYTICS_ERROR_CATEGORIES,
   PRODUCT_ANALYTICS_FAILURE_STAGES,
@@ -101,37 +98,25 @@ export function useSingleAccountModelData(params: {
     [currentAccount, currentReadiness],
   )
   const trackedDirectLoadKeyRef = useRef<string | null>(null)
-  const directLoadCacheHitRef = useRef(false)
 
   const query = useQuery<
     Awaited<ReturnType<typeof loadAccountCatalogSource>>,
     Error
   >({
-    queryKey,
+    ...accountCatalogQueryOptions(
+      queryClient,
+      queryKey,
+      currentReadiness,
+      (request) => {
+        if (!currentAccount) throw new Error("No account selected")
+        return loadAccountCatalogSource({
+          ...request,
+          account: currentAccount,
+          forSelectedAccount: true,
+        })
+      },
+    ),
     enabled: !!currentAccount,
-    staleTime:
-      currentReadiness?.route ===
-      MODEL_LIST_ACCOUNT_SOURCE_ROUTES.ProviderCatalog
-        ? (currentReadiness.providerModelCatalog.personalized?.cacheTtlMs ??
-          currentReadiness.providerModelCatalog.source.cacheTtlMs)
-        : MODEL_PRICING_CACHE_TTL_MS,
-    refetchOnWindowFocus: false,
-    retry: shouldRetryModelPricingQuery,
-    queryFn: async ({ signal }) => {
-      if (!currentAccount) {
-        throw new Error("No account selected")
-      }
-
-      const result = await loadAccountCatalogSource({
-        account: currentAccount,
-        loadScope: queryClient,
-        abortSignal: signal,
-        bypassPricingCache: queryClient.getQueryState(queryKey)?.isInvalidated,
-        forSelectedAccount: true,
-      })
-      directLoadCacheHitRef.current = result.cacheHit ?? false
-      return result
-    },
   })
 
   const errorCode = (query.error as { code?: string } | null)?.code
@@ -209,7 +194,7 @@ export function useSingleAccountModelData(params: {
           sourceKind: PRODUCT_ANALYTICS_SOURCE_KINDS.ModelAccount,
           siteType: currentAccount.siteType,
           requestedAuthMode: currentAccount.authType,
-          cacheHit: directLoadCacheHitRef.current,
+          cacheHit: query.data.cacheHit ?? false,
           ...(directPricingData?.model_list_source?.catalogFallback
             ? { fallbackAvailable: true, fallbackUsed: true }
             : {}),

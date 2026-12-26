@@ -1,16 +1,22 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import {
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query"
 import { act, renderHook, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { I18nextProvider } from "react-i18next"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { SITE_TYPES } from "~/constants/siteType"
+import { createModelPricingQueryKey } from "~/features/ModelList/catalog/modelDataQueryPolicy"
 import {
   createAccountSource,
   createAllAccountsSource,
   createProfileSource,
   type ModelManagementSource,
 } from "~/features/ModelList/catalog/modelManagementSources"
+import { useAllAccountsModelData } from "~/features/ModelList/catalog/useAllAccountsModelData"
 import { useModelData } from "~/features/ModelList/catalog/useModelData"
 import type { AccountRuntimeKey } from "~/services/accounts/keys/accountRuntimeKeys"
 import { AccountKeyResourceError } from "~/services/apiAdapters/contracts/accountKeyResource"
@@ -44,6 +50,7 @@ import { AuthTypeEnum, SiteHealthStatus, type DisplaySiteData } from "~/types"
 import { modelListExecution } from "~~/tests/services/protectionBypass/fixtures"
 import { buildCompleteTodayStatsAvailability } from "~~/tests/test-utils/accountTodayStats"
 import { buildCheckInConfig } from "~~/tests/test-utils/checkIn"
+import { createDeferred } from "~~/tests/test-utils/deferred"
 import { buildNewApiToken } from "~~/tests/test-utils/factories"
 import { testI18n } from "~~/tests/test-utils/i18n"
 import { atIndex } from "~~/tests/test-utils/indexedAccess"
@@ -185,17 +192,6 @@ const createDisplayAccount = (
   ...overrides,
 })
 
-const createDeferred = <T,>() => {
-  let resolve!: (value: T | PromiseLike<T>) => void
-  let reject!: (reason?: unknown) => void
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res
-    reject = rej
-  })
-
-  return { promise, resolve, reject }
-}
-
 const createMockSiteTypeCapabilities = (
   fetchPricing: ReturnType<typeof vi.fn>,
   overrides: {
@@ -245,7 +241,7 @@ const createMockSiteTypeCapabilities = (
           }
         : {}),
     },
-  } as any
+  } as ReturnType<typeof getSiteTypeCapabilities>
 }
 
 const createProviderCatalogModelListSource = () => ({
@@ -278,16 +274,16 @@ const createProviderCatalogModel = (modelName: string) => ({
   supported_endpoint_types: [],
 })
 
-const createWrapper = () => {
-  const queryClient = new QueryClient({
+const createWrapper = (
+  queryClient = new QueryClient({
     defaultOptions: {
       queries: {
         retry: false,
         retryDelay: 0,
       },
     },
-  })
-
+  }),
+) => {
   return ({ children }: { children: ReactNode }) => (
     <I18nextProvider i18n={testI18n}>
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
@@ -500,6 +496,421 @@ describe("useModelData all-accounts loading", () => {
       kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.AUTHORITATIVE,
       usableGroups: [],
     },
+  })
+
+  const switchProfile = (id: string) =>
+    createProfileSource({
+      id,
+      name: "Profile",
+      apiType: API_TYPES.OPENAI_COMPATIBLE,
+      baseUrl: "https://profile.example.com",
+      apiKey: "fixture",
+      tagIds: [],
+      notes: "",
+      createdAt: 1,
+      updatedAt: 2,
+    })
+
+  it.each(["single", "profile", "shared"])(
+    "resumes only observed pricing after an offline switch to %s",
+    async (destination) => {
+      const a = createDisplayAccount({ id: "paused-a" })
+      const b = createDisplayAccount({ id: "paused-b" })
+      const accounts = [a, b]
+      const fetchPricing = vi.fn().mockResolvedValue(pricedCatalog("price"))
+      vi.mocked(getSiteTypeCapabilities).mockReturnValue(
+        createMockSiteTypeCapabilities(fetchPricing),
+      )
+      mockFetchApiCredentialModelIds.mockResolvedValue(["profile-model"])
+      const wrapper = createWrapper()
+      const observe = (initialProps: ModelManagementSource) =>
+        renderHook(
+          (selectedSource) => useModelData({ accounts, selectedSource }),
+          { initialProps, wrapper },
+        )
+      onlineManager.setOnline(false)
+      try {
+        const view = observe(createAllAccountsSource())
+        const shared =
+          destination === "shared" ? observe(createAccountSource(a)) : null
+        view.rerender(
+          destination === "profile"
+            ? switchProfile("offline-profile")
+            : createAccountSource(b),
+        )
+        expect(fetchPricing).not.toHaveBeenCalled()
+        await act(async () => onlineManager.setOnline(true))
+        await waitFor(() => {
+          expect(view.result.current.pricingData?.data[0]?.model_name).toBe(
+            destination === "profile" ? "profile-model" : "price",
+          )
+          if (shared)
+            expect(shared.result.current.pricingData?.data[0]?.model_name).toBe(
+              "price",
+            )
+        })
+        const ids = () =>
+          fetchPricing.mock.calls.map(([request]) => request.accountId).sort()
+        expect(ids()).toEqual(
+          destination === "profile" ? [] : shared ? [a.id, b.id] : [b.id],
+        )
+        view.rerender(createAllAccountsSource())
+        await waitFor(() =>
+          expect(view.result.current.pricingContexts).toHaveLength(2),
+        )
+        expect(ids()).toEqual([a.id, b.id])
+      } finally {
+        onlineManager.setOnline(true)
+      }
+    },
+  )
+
+  it("releases only the last aggregate observer when switching to a profile", async () => {
+    const account = createDisplayAccount({ id: "aggregate-to-profile" })
+    const pending = createDeferred<ReturnType<typeof pricedCatalog>>()
+    const fetchPricing = vi.fn().mockReturnValue(pending.promise)
+    vi.mocked(getSiteTypeCapabilities).mockReturnValue(
+      createMockSiteTypeCapabilities(fetchPricing),
+    )
+    mockFetchApiCredentialModelIds.mockResolvedValue(["profile-model"])
+    const profile = switchProfile("profile-switch")
+    const wrapper = createWrapper()
+    const observe = () =>
+      renderHook(
+        (all: boolean) =>
+          useModelData({
+            accounts: [account],
+            selectedSource: all ? createAllAccountsSource() : profile,
+          }),
+        { initialProps: true, wrapper },
+      )
+    const first = observe()
+    const second = observe()
+    await waitFor(() => expect(fetchPricing).toHaveBeenCalledTimes(1))
+    const { abortSignal } = fetchPricing.mock.calls[0]![0]
+    first.rerender(false)
+    expect(abortSignal.aborted).toBe(false)
+    second.rerender(false)
+    expect(abortSignal.aborted).toBe(true)
+    await act(async () => pending.resolve(pricedCatalog("abandoned")))
+    await waitFor(() =>
+      expect(second.result.current.pricingData?.data[0]?.model_name).toBe(
+        "profile-model",
+      ),
+    )
+    expect(mockTrackProductAnalyticsActionCompleted).not.toHaveBeenCalledWith(
+      expect.objectContaining({ result: PRODUCT_ANALYTICS_RESULTS.Failure }),
+    )
+  })
+
+  it("reuses dispatched prices across multiple selections but releases queued work", async () => {
+    const first = createDisplayAccount({ id: "first" })
+    const other = createDisplayAccount({
+      id: "other",
+      baseUrl: "https://other.example",
+    })
+    const queued = createDisplayAccount({ id: "queued" })
+    const accounts = [first, other, queued]
+    const pending = createDeferred<void>()
+    const fetchPricing = vi.fn(async ({ accountId, observer }) => {
+      if (accountId !== queued.id) observer?.onDispatch()
+      await pending.promise
+      return pricedCatalog(accountId)
+    })
+    vi.mocked(getSiteTypeCapabilities).mockReturnValue(
+      createMockSiteTypeCapabilities(fetchPricing),
+    )
+    const { result, rerender } = renderHook(
+      (selectedSource: ModelManagementSource) =>
+        useModelData({ accounts, selectedSource }),
+      {
+        initialProps: createAllAccountsSource() as ModelManagementSource,
+        wrapper: createWrapper(),
+      },
+    )
+    await waitFor(() => expect(fetchPricing).toHaveBeenCalledTimes(3))
+    rerender(createAccountSource(first))
+    rerender(createAccountSource(other))
+    expect(
+      fetchPricing.mock.calls.map(([req]) => req.abortSignal.aborted),
+    ).toEqual([false, false, true])
+    rerender(createAllAccountsSource())
+    await act(async () => pending.resolve())
+    await waitFor(() => expect(result.current.pricingContexts).toHaveLength(3))
+    expect(fetchPricing.mock.calls.map(([req]) => req.accountId)).toEqual([
+      "first",
+      "other",
+      "queued",
+      "queued",
+    ])
+  })
+
+  it("releases a retained price after it settles so the cache can collect it", async () => {
+    const accounts = ["selected", "retained"].map((id) =>
+      createDisplayAccount({ id }),
+    )
+    const pending = createDeferred<void>()
+    const fetchPricing = vi.fn(async ({ accountId, observer }) => {
+      observer.onDispatch()
+      await pending.promise
+      return pricedCatalog(accountId)
+    })
+    vi.mocked(getSiteTypeCapabilities).mockReturnValue(
+      createMockSiteTypeCapabilities(fetchPricing),
+    )
+    const client = new QueryClient({
+      defaultOptions: { queries: { gcTime: 0 } },
+    })
+    const { result, rerender } = renderHook(
+      (selectedSource: ModelManagementSource) =>
+        useModelData({ accounts, selectedSource }),
+      {
+        initialProps: createAllAccountsSource() as ModelManagementSource,
+        wrapper: createWrapper(client),
+      },
+    )
+    await waitFor(() => expect(fetchPricing).toHaveBeenCalledTimes(2))
+    rerender(createAccountSource(accounts[0]!))
+    await act(async () => pending.resolve())
+    await waitFor(() =>
+      expect(result.current.pricingData?.data[0]?.model_name).toBe("selected"),
+    )
+    expect(fetchPricing.mock.calls[1]![0].abortSignal.aborted).toBe(false)
+    await waitFor(() =>
+      expect(
+        client.getQueryState(createModelPricingQueryKey(accounts[1])),
+      ).toBeUndefined(),
+    )
+  })
+
+  it.each(["stalled", "responded"])(
+    "yields only a stalled slot for a waiting selection, protecting active views and received prices (%s)",
+    async (state) => {
+      const accounts = ["shared", "stalled", "target", "remote"].map((id) =>
+        createDisplayAccount({
+          id,
+          baseUrl:
+            id === "remote" ? "https://other.example" : "https://example.com",
+        }),
+      )
+      const pending = createDeferred<void>()
+      const fetchPricing = vi.fn(async ({ accountId, observer }) => {
+        if (accountId !== "target") observer?.onDispatch()
+        if (accountId === "stalled" && state === "responded")
+          observer.onResponse()
+        await pending.promise
+        return pricedCatalog(accountId)
+      })
+      vi.mocked(getSiteTypeCapabilities).mockReturnValue(
+        createMockSiteTypeCapabilities(fetchPricing),
+      )
+      const wrapper = createWrapper()
+      const { rerender } = renderHook(
+        (selectedSource: ModelManagementSource) =>
+          useModelData({ accounts, selectedSource }),
+        {
+          initialProps: createAllAccountsSource() as ModelManagementSource,
+          wrapper,
+        },
+      )
+      renderHook(
+        () =>
+          useModelData({
+            accounts,
+            selectedSource: createAccountSource(accounts[0]!),
+          }),
+        { wrapper },
+      )
+      await waitFor(() => expect(fetchPricing).toHaveBeenCalledTimes(4))
+      const cancelled = () =>
+        fetchPricing.mock.calls
+          .filter(([request]) => request.abortSignal.aborted)
+          .map(([request]) => request.accountId)
+      vi.useFakeTimers()
+      try {
+        rerender(createAccountSource(accounts[2]!))
+        expect(cancelled()).toEqual([])
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(349)
+        })
+        expect(cancelled()).toEqual([])
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(1)
+        })
+        expect(cancelled()).toEqual(state === "stalled" ? ["stalled"] : [])
+      } finally {
+        vi.useRealTimers()
+        await act(async () => pending.resolve())
+      }
+    },
+  )
+
+  it("keeps the selected direct request and drops obsolete results on a quick return", async () => {
+    const selected = createDisplayAccount({ id: "switch-selected" })
+    const other = createDisplayAccount({ id: "switch-other" })
+    const accounts = [selected, other]
+    const current = createDeferred<ReturnType<typeof pricedCatalog>>()
+    const obsolete = createDeferred<ReturnType<typeof pricedCatalog>>()
+    const fetchPricing = vi
+      .fn()
+      .mockReturnValueOnce(current.promise)
+      .mockReturnValueOnce(obsolete.promise)
+      .mockResolvedValue(pricedCatalog("restarted"))
+    vi.mocked(getSiteTypeCapabilities).mockReturnValue(
+      createMockSiteTypeCapabilities(fetchPricing),
+    )
+    const { result, rerender } = renderHook(
+      (all: boolean) =>
+        useModelData({
+          accounts,
+          selectedSource: all
+            ? createAllAccountsSource()
+            : createAccountSource(selected),
+        }),
+      { initialProps: true, wrapper: createWrapper() },
+    )
+    await waitFor(() => expect(fetchPricing).toHaveBeenCalledTimes(2))
+    rerender(false)
+    expect(fetchPricing.mock.calls[1]![0].abortSignal.aborted).toBe(true)
+    expect(fetchPricing.mock.calls[0]![0].abortSignal.aborted).toBe(false)
+    rerender(true)
+    await act(async () => current.resolve(pricedCatalog("retained")))
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    await act(async () => obsolete.resolve(pricedCatalog("old")))
+    expect(
+      result.current.pricingContexts.map(
+        ({ pricing }) => pricing.data[0]?.model_name,
+      ),
+    ).toEqual(["retained", "restarted"])
+    expect(fetchPricing).toHaveBeenCalledTimes(3)
+    expectLastModelDataAnalyticsCompletion({
+      result: PRODUCT_ANALYTICS_RESULTS.Success,
+      sourceKind: PRODUCT_ANALYTICS_SOURCE_KINDS.ModelAllAccounts,
+      failureCount: 0,
+      successCount: 2,
+      modelCount: 2,
+    })
+  })
+
+  it("does not let a late public response replace a newer selected catalog", async () => {
+    const sourceId = "public-late-response"
+    const key = "provider-catalog|" + sourceId
+    const response = (name: string) => ({
+      ...pricedCatalog(name),
+      groupAccess: { kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.NOT_APPLICABLE },
+      model_list_source: createProviderCatalogModelListSource(),
+    })
+    const obsolete = createDeferred<ReturnType<typeof response>>()
+    const fetchPricing = vi
+      .fn()
+      .mockReturnValueOnce(obsolete.promise)
+      .mockResolvedValueOnce(response("fresh"))
+    vi.mocked(getSiteTypeCapabilities).mockReturnValue({
+      siteType: SITE_TYPES.OPENROUTER,
+      account: {
+        providerModelCatalog: {
+          source: {
+            id: sourceId,
+            provider: SITE_TYPES.OPENROUTER,
+            displayName: "Example Provider",
+            cacheTtlMs: 300000,
+          },
+          fetchPricing,
+        },
+      },
+    } as ReturnType<typeof getSiteTypeCapabilities>)
+    const account = createDisplayAccount({
+      id: "switch-catalog",
+      siteType: SITE_TYPES.OPENROUTER,
+    })
+    const { result, rerender } = renderHook(
+      (all: boolean) =>
+        useModelData({
+          accounts: [account],
+          selectedSource: all
+            ? createAllAccountsSource()
+            : createAccountSource(account),
+        }),
+      { initialProps: true, wrapper: createWrapper() },
+    )
+    await waitFor(() => expect(fetchPricing).toHaveBeenCalledOnce())
+    rerender(false)
+    await waitFor(() =>
+      expect(result.current.pricingData?.data[0]?.model_name).toBe("fresh"),
+    )
+    await act(async () => obsolete.resolve(response("old")))
+    expect((await modelPricingCache.get(key))?.data[0]?.model_name).toBe(
+      "fresh",
+    )
+  })
+
+  it("keeps valid direct prices on refresh failure, then shares the retry with both views", async () => {
+    const account = createDisplayAccount({ id: "switch-retry" })
+    let failing = false
+    let current = "before"
+    const fetchPricing = vi.fn(async () => {
+      if (failing) throw new Error("temporary outage")
+      return pricedCatalog(current)
+    })
+    vi.mocked(getSiteTypeCapabilities).mockReturnValue(
+      createMockSiteTypeCapabilities(fetchPricing),
+    )
+    const { result, rerender } = renderHook(
+      (all: boolean) =>
+        useModelData({
+          accounts: [account],
+          selectedSource: all
+            ? createAllAccountsSource()
+            : createAccountSource(account),
+        }),
+      { initialProps: false, wrapper: createWrapper() },
+    )
+    const model = () =>
+      result.current.pricingContexts[0]?.pricing.data[0]?.model_name
+    await waitFor(() => expect(model()).toBe("before"))
+    rerender(true)
+    failing = true
+    await act(async () => result.current.loadPricingData())
+    await waitFor(() =>
+      expect(result.current.accountQueryStates[0]?.hasError).toBe(true),
+    )
+    expect(model()).toBe("before")
+    failing = false
+    current = "after"
+    await act(async () => result.current.retryFailedAccounts?.())
+    await waitFor(() => expect(model()).toBe("after"))
+    expect(result.current.accountQueryStates[0]?.hasError).toBe(false)
+    rerender(false)
+    expect(model()).toBe("after")
+    expect(result.current.loadErrorMessage).toBeNull()
+    expect(fetchPricing).toHaveBeenCalledTimes(4)
+  })
+
+  it("keeps all refresh targets while aggregate observers are inactive", async () => {
+    const accounts = ["inactive-first", "inactive-second"].map((id) =>
+      createDisplayAccount({ id }),
+    )
+    const fetchPricing = vi.fn().mockResolvedValue(pricedCatalog("original"))
+    vi.mocked(getSiteTypeCapabilities).mockReturnValue(
+      createMockSiteTypeCapabilities(fetchPricing),
+    )
+    const { result, rerender } = renderHook(
+      (active: boolean) => useAllAccountsModelData(accounts, active),
+      { initialProps: true, wrapper: createWrapper() },
+    )
+    await waitFor(() => expect(result.current.pricingContexts).toHaveLength(2))
+    rerender(false)
+    fetchPricing.mockResolvedValue(pricedCatalog("refreshed"))
+    await act(async () => result.current.loadPricingData())
+    expect(fetchPricing).toHaveBeenCalledTimes(2)
+    rerender(true)
+    await waitFor(() =>
+      expect(
+        result.current.pricingContexts.map(
+          ({ pricing }) => pricing.data[0]?.model_name,
+        ),
+      ).toEqual(["refreshed", "refreshed"]),
+    )
   })
 
   it.each(["single", "all"] as const)(
@@ -1176,7 +1587,7 @@ describe("useModelData all-accounts loading", () => {
       const capabilities = createMockSiteTypeCapabilities(fetchPricing, {
         siteType: SITE_TYPES.AIHUBMIX,
       })
-      capabilities.account.modelPricing.invalidateCache = () => {
+      capabilities.account!.modelPricing!.invalidateCache = () => {
         events.push("invalidate")
       }
       vi.mocked(getSiteTypeCapabilities).mockReturnValue(capabilities)
@@ -1222,7 +1633,7 @@ describe("useModelData all-accounts loading", () => {
     const capabilities = createMockSiteTypeCapabilities(fetchPricing, {
       siteType: SITE_TYPES.AIHUBMIX,
     })
-    capabilities.account.modelPricing.invalidateCache = invalidate
+    capabilities.account!.modelPricing!.invalidateCache = invalidate
     vi.mocked(getSiteTypeCapabilities).mockReturnValue(capabilities)
     const accounts = ["retry-healthy", "retry-failed"].map((id) =>
       createDisplayAccount({ id, siteType: SITE_TYPES.AIHUBMIX }),
@@ -2611,128 +3022,61 @@ describe("useModelData all-accounts loading", () => {
     expect(fetchPricing).not.toHaveBeenCalled()
   })
 
-  it("refetches all-accounts pricing after single-account query cache was populated", async () => {
-    toastSuccessMock.mockReset()
-    toastErrorMock.mockReset()
-
-    const fetchPricing = vi
-      .fn()
-      .mockResolvedValueOnce({
-        data: [
-          {
-            model_name: "single-account-cached-model",
-            quota_type: 0,
-            model_ratio: 1,
-            model_price: 1,
-            completion_ratio: 1,
-            enable_groups: ["default"],
-            supported_endpoint_types: [],
-          },
-        ],
-        groupRatios: { default: 1 },
-        success: true,
-        groupAccess: {
-          kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.AUTHORITATIVE,
-          usableGroups: ["default"],
-        },
+  it.each([true, false])(
+    "shares direct pricing after refreshing from all=%s without a second fetch",
+    async (fromAll) => {
+      const account = createDisplayAccount({ id: `direct-refresh-${fromAll}` })
+      const fetchPricing = vi
+        .fn()
+        .mockResolvedValueOnce(pricedCatalog("original"))
+        .mockResolvedValueOnce(pricedCatalog("fresh"))
+      vi.mocked(getSiteTypeCapabilities).mockReturnValue(
+        createMockSiteTypeCapabilities(fetchPricing),
+      )
+      const { result, rerender } = renderHook(
+        (all: boolean) =>
+          useModelData({
+            accounts: [account],
+            selectedSource: all
+              ? createAllAccountsSource()
+              : createAccountSource(account),
+          }),
+        { initialProps: !fromAll, wrapper: createWrapper() },
+      )
+      const model = () =>
+        result.current.pricingContexts[0]?.pricing.data[0]?.model_name
+      await waitFor(() => expect(model()).toBe("original"))
+      rerender(fromAll)
+      await waitFor(() => expect(model()).toBe("original"))
+      await act(async () => result.current.loadPricingData())
+      await waitFor(() => expect(model()).toBe("fresh"))
+      const refreshedAt = result.current.dataUpdatedAt
+      rerender(!fromAll)
+      await waitFor(() => expect(model()).toBe("fresh"))
+      expect(result.current.dataUpdatedAt).toBe(refreshedAt)
+      expect(result.current.pricingContexts[0]?.sourceIdentity).toEqual({
+        id: account.id,
+        kind: MODEL_LIST_SOURCE_IDENTITY_KINDS.ACCOUNT,
       })
-      .mockResolvedValueOnce({
-        data: [
-          {
-            model_name: "all-accounts-refetched-model",
-            quota_type: 0,
-            model_ratio: 1,
-            model_price: 1,
-            completion_ratio: 1,
-            enable_groups: ["default"],
-            supported_endpoint_types: [],
-          },
-        ],
-        groupRatios: { default: 1 },
-        success: true,
-        groupAccess: {
-          kind: MODEL_GROUP_ACCESS_EVIDENCE_KINDS.AUTHORITATIVE,
-          usableGroups: ["default"],
-        },
+      expect(fetchPricing).toHaveBeenCalledTimes(2)
+
+      // Switch back while the next refresh is still on the wire. Both views
+      // should retain the previous quote until the new snapshot is ready.
+      const pending = createDeferred<ReturnType<typeof pricedCatalog>>()
+      fetchPricing.mockReturnValueOnce(pending.promise)
+      const refresh = result.current.loadPricingData()
+      await waitFor(() => expect(fetchPricing).toHaveBeenCalledTimes(3))
+      rerender(fromAll)
+      expect(model()).toBe("fresh")
+      expect(fetchPricing.mock.calls[2]![0].abortSignal.aborted).toBe(false)
+      await act(async () => {
+        pending.resolve(pricedCatalog("latest"))
+        await refresh
       })
-    vi.mocked(getSiteTypeCapabilities).mockReturnValue(
-      createMockSiteTypeCapabilities(fetchPricing),
-    )
-
-    const account = createDisplayAccount({
-      id: "query-key-scope-account",
-      name: "Query Key Scope Account",
-      baseUrl: "https://query-key-scope.example.invalid",
-      userId: "query-key-user",
-    })
-    const cacheKey = [
-      account.id,
-      account.baseUrl,
-      account.userId,
-      account.siteType,
-      account.authType,
-    ].join("|")
-    type HookProps = {
-      selectedSource: ModelManagementSource
-      accounts: DisplaySiteData[]
-    }
-    const initialProps: HookProps = {
-      selectedSource: createAccountSource(account),
-      accounts: [account],
-    }
-
-    const { result, rerender } = renderHook(
-      ({ selectedSource, accounts }: HookProps) =>
-        useModelData({
-          selectedSource,
-          accounts,
-        }),
-      {
-        initialProps,
-        wrapper: createWrapper(),
-      },
-    )
-
-    await waitFor(
-      () => {
-        expect(result.current.pricingData?.data[0]?.model_name).toBe(
-          "single-account-cached-model",
-        )
-      },
-      { timeout: 3000 },
-    )
-    await modelPricingCache.invalidate(cacheKey)
-
-    rerender({
-      selectedSource: createAllAccountsSource(),
-      accounts: [account],
-    })
-
-    await waitFor(
-      () => {
-        expect(result.current.pricingContexts).toEqual([
-          {
-            account,
-            pricing: expect.objectContaining({
-              data: [
-                expect.objectContaining({
-                  model_name: "all-accounts-refetched-model",
-                }),
-              ],
-            }),
-            sourceIdentity: {
-              kind: "account",
-              id: "query-key-scope-account",
-            },
-          },
-        ])
-      },
-      { timeout: 3000 },
-    )
-
-    expect(fetchPricing).toHaveBeenCalledTimes(2)
-    expect(result.current.loadErrorMessage).toBeNull()
-  })
+      await waitFor(() => expect(model()).toBe("latest"))
+      expect(fetchPricing).toHaveBeenCalledTimes(3)
+    },
+  )
 
   it("tracks single-account pricing load success with model-count insight once", async () => {
     toastSuccessMock.mockReset()

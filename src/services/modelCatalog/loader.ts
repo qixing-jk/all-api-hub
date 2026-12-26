@@ -12,6 +12,7 @@ import {
   fetchApiCredentialModelIds,
 } from "~/services/apiCredentialProfiles/modelCatalog"
 import { API_ERROR_CODES } from "~/services/apiTransport/errors"
+import type { ApiTransportRequestObserver } from "~/services/apiTransport/type"
 import { MODEL_GROUP_ACCESS_EVIDENCE_KINDS } from "~/services/modelCatalog/snapshot"
 import {
   loadAccountRuntimeKeyFallbackPricingResponse,
@@ -49,6 +50,7 @@ export async function loadAccountModelCatalog(params: {
   account: DisplaySiteData
   capability: ModelPricingCapability
   abortSignal?: AbortSignal
+  pricingObserver?: ApiTransportRequestObserver
   bypassPricingCache?: boolean
 }): Promise<{ pricing: ModelCatalogSnapshot; cacheHit: boolean }> {
   throwIfCatalogLoadAborted(params.abortSignal)
@@ -66,12 +68,15 @@ export async function loadAccountModelCatalog(params: {
       notePricingCacheHit(params.account.siteType)
     return { pricing: cached, cacheHit: true }
   }
-  const pricing = await params.capability.fetchPricing(
-    createAccountModelPricingRequest(params.account, params.abortSignal),
+  const request = createAccountModelPricingRequest(
+    params.account,
+    params.abortSignal,
   )
+  if (params.pricingObserver) request.observer = params.pricingObserver
+  const pricing = await params.capability.fetchPricing(request)
   throwIfCatalogLoadAborted(params.abortSignal)
   if (!hasValidCatalogFacts(pricing)) throw createInvalidFormatError()
-  await modelPricingCache.set(cacheKey, pricing)
+  await modelPricingCache.set(cacheKey, pricing, params.abortSignal)
   throwIfCatalogLoadAborted(params.abortSignal)
   return { pricing, cacheHit: false }
 }
@@ -179,6 +184,7 @@ async function loadProviderModelCatalogPricing(params: {
     cacheKey,
     capability.source.cacheTtlMs,
   )
+  throwIfCatalogLoadAborted(abortSignal)
   if (
     cached &&
     isValidProviderModelCatalogPricing(cached, capability.source.provider)
@@ -191,6 +197,7 @@ async function loadProviderModelCatalogPricing(params: {
     return { pricing: cached, cacheHit: true }
   }
   if (cached) await modelPricingCache.invalidate(cacheKey)
+  throwIfCatalogLoadAborted(abortSignal)
 
   let pricing: ModelCatalogSnapshot
   try {
@@ -201,13 +208,15 @@ async function loadProviderModelCatalogPricing(params: {
     throw normalizeProviderModelCatalogError(error)
   }
 
+  throwIfCatalogLoadAborted(abortSignal)
   if (
     !isValidProviderModelCatalogPricing(pricing, capability.source.provider)
   ) {
     throw createInvalidFormatError()
   }
 
-  await modelPricingCache.set(cacheKey, pricing)
+  await modelPricingCache.set(cacheKey, pricing, abortSignal)
+  throwIfCatalogLoadAborted(abortSignal)
   return { pricing, cacheHit: false }
 }
 
@@ -487,6 +496,7 @@ export async function loadAccountCatalogSource(params: {
   account: DisplaySiteData
   loadScope: object
   abortSignal?: AbortSignal
+  pricingObserver?: ApiTransportRequestObserver
   bypassPricingCache?: boolean
   includeRuntimeKeyCatalogs?: boolean
   forSelectedAccount?: boolean
@@ -554,6 +564,7 @@ export async function loadAccountCatalogSource(params: {
     account,
     capability: readiness.modelPricing,
     abortSignal,
+    pricingObserver: params.pricingObserver,
     bypassPricingCache: params.bypassPricingCache,
   })
   return {
